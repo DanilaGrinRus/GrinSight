@@ -22,8 +22,8 @@ use grin_util::ToHex;
 use sha2::{Digest, Sha256};
 use std::path::Path;
 
-const HEADER: &str = "UNITY-RELEASE-CHECKPOINT/1";
-const DOMAIN: &[u8] = b"unity/release-checkpoint/v1\0";
+const HEADER: &str = "GRINSIGHT-RELEASE-CHECKPOINT/1";
+const DOMAIN: &[u8] = b"grinsight/release-checkpoint/v1\0";
 
 /// Public keys allowed to sign releases: "KEY_ID HEX32" per line, compiled in.
 const KEYS: &str = include_str!("../release-keys.txt");
@@ -279,7 +279,7 @@ mod tests {
     #[test]
     fn sign_verify_and_tamper() {
         global::set_local_chain_type(ChainTypes::Testnet);
-        let dir = std::env::temp_dir().join(format!("unity-rel-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("grinsight-rel-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         // Genesis checkpoint (valid by construction) + some history bytes.

@@ -1238,6 +1238,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "grinsight-state"
+version = "0.1.0"
+dependencies = [
+ "bit-vec",
+ "blake2-rfc",
+ "chrono",
+ "croaring",
+ "ed25519-dalek",
+ "enum_primitive",
+ "grin_chain",
+ "grin_core",
+ "grin_keychain",
+ "grin_util",
+ "grin_wallet_libwallet",
+ "hkdf",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+]
+
+[[package]]
 name = "hashbrown"
 version = "0.14.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2437,12 +2458,12 @@ dependencies = [
  "grin_p2p",
  "grin_util",
  "grin_wallet_libwallet",
+ "grinsight-state",
  "hkdf",
  "scrypt",
  "serde",
  "serde_json",
  "sha2 0.10.9",
- "unity-state",
  "zeroize",
 ]
 
@@ -3029,25 +3050,6 @@ name = "unicode-xid"
 version = "0.2.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ebc1c04c71510c7f702b52b7c350734c9ff1295c464a03335b00bb84fc54f853"
-
-[[package]]
-name = "unity-state"
-version = "0.1.0"
-dependencies = [
- "blake2-rfc",
- "chrono",
- "croaring",
- "ed25519-dalek",
- "grin_chain",
- "grin_core",
- "grin_keychain",
- "grin_util",
- "grin_wallet_libwallet",
- "hkdf",
- "serde",
- "serde_json",
- "sha2 0.10.9",
-]
 
 [[package]]
 name = "universal-hash"

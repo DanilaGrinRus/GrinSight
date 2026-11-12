@@ -27,7 +27,7 @@ class RealWalletCore implements WalletCore {
   }
 
   @override
-  Future<String> newPhrase() => _service.newPhrase();
+  Future<String> newPhrase({int words = 24}) => _service.newPhrase(words: words);
 
   @override
   Future<void> checkPhrase(String phrase) => _service.checkPhrase(phrase);
@@ -96,8 +96,12 @@ class RealWalletCore implements WalletCore {
         openedAt: DateTime.tryParse((last['at'] ?? '').toString()),
         sessionPath: last['session']?.toString(),
         proofVerdict: last['proof_verdict']?.toString(),
+        // Строго: без явного ok от ядра баланс не считается доказанным.
+        balanceOk: (json['balance_check'] as Map?)?['ok'] == true,
+        balanceProblem: (json['balance_check'] as Map?)?['reason']?.toString(),
       ),
       torRunning: ((json['tor'] as Map?)?['running']) == true,
+      verifyMode: (json['verify_mode'] ?? 'checkpoint').toString(),
     );
   }
 
@@ -163,6 +167,29 @@ class RealWalletCore implements WalletCore {
   }
 
   @override
+  Future<String> showPhrase(String password) async {
+    final Map<String, dynamic> r = await _service.showPhrase(password);
+    return (r['phrase'] ?? '').toString();
+  }
+
+  @override
+  Future<void> changePassword(String oldPassword, String newPassword) async {
+    await _service.changePassword(oldPassword, newPassword);
+  }
+
+  @override
+  Future<void> renameWallet(String name) async {
+    await _service.renameWallet(name);
+  }
+
+  @override
+  Future<void> renameContact(String id, String name) async {
+    final List<ContactInfo> all = await contacts();
+    final ContactInfo? cur = all.where((ContactInfo c) => c.id == id).firstOrNull;
+    await _service.addContact(id: id, name: name.trim(), messenger: cur?.messenger, auto: cur?.auto ?? true);
+  }
+
+  @override
   Future<void> autoAccept(String mode) async {
     await _service.autoAccept(mode);
   }
@@ -171,13 +198,114 @@ class RealWalletCore implements WalletCore {
   Future<void> torStart() => _service.torStart();
 
   @override
+  Future<TorStatusInfo> torStatus() async {
+    final dynamic raw = await _service.call('tor.status');
+    final Map<String, dynamic> j = raw is Map ? raw.cast<String, dynamic>() : <String, dynamic>{};
+    final Map<String, dynamic> api = (j['foreign_api'] as Map?)?.cast<String, dynamic>() ?? <String, dynamic>{};
+    return TorStatusInfo(
+      running: j['running'] == true,
+      pendingCount: _i(j['pending_count']),
+      foreignAddress: api['address']?.toString(),
+      foreignOnion: api['onion']?.toString(),
+    );
+  }
+
+  @override
+  Future<List<PendingPayment>> torPending() async {
+    final dynamic raw = await _service.call('tor.pending');
+    if (raw is! List) return const <PendingPayment>[];
+    final List<PendingPayment> out = <PendingPayment>[];
+    for (final dynamic e in raw) {
+      final Map<String, dynamic> j = (e as Map).cast<String, dynamic>();
+      out.add(PendingPayment(
+        slateId: (j['slate_id'] ?? '').toString(),
+        amountNano: _i(j['amount']),
+        feeNano: j['fee'] == null ? null : _i(j['fee']),
+        from: j['from']?.toString(),
+        channel: (j['channel'] ?? 'tor-foreign').toString(),
+        expiresInSeconds: _i(j['expires_in_s']),
+        waiting: j['waiting'] == true,
+      ));
+    }
+    return out;
+  }
+
+  @override
+  Future<PendingDecision> torDecide({
+    required String slateId,
+    required bool accept,
+    bool addContact = true,
+    String name = '',
+  }) async {
+    final dynamic raw = await _service.call('tor.decide', <String, dynamic>{
+      'slate_id': slateId,
+      'accept': accept,
+      'add_contact': addContact,
+      'name': name,
+    });
+    final Map<String, dynamic> j = raw is Map ? raw.cast<String, dynamic>() : <String, dynamic>{};
+    return PendingDecision(
+      accepted: j['accepted'] == true,
+      answeredOverTor: j['answered_over_tor'] == true,
+      contactAdded: j['contact_added'] == true,
+    );
+  }
+
+  @override
+  Future<List<InboxItem>> torInbox() async {
+    final dynamic raw = await _service.call('tor.inbox');
+    if (raw is! List) return const <InboxItem>[];
+    final List<InboxItem> out = <InboxItem>[];
+    for (final dynamic e in raw) {
+      final Map<String, dynamic> j = (e as Map).cast<String, dynamic>();
+      final int at = _i(j['received_at']);
+      out.add(InboxItem(
+        file: (j['file'] ?? '').toString(),
+        kind: (j['kind'] ?? 'payment').toString(),
+        amountNano: j['amount'] == null ? null : _i(j['amount']),
+        feeNano: j['fee'] == null ? null : _i(j['fee']),
+        from: j['from']?.toString(),
+        receivedAt: at > 0 ? DateTime.fromMillisecondsSinceEpoch(at * 1000) : null,
+      ));
+    }
+    return out;
+  }
+
+  @override
+  Future<ReceiveResult> receiveInbox(String inboxFile) async {
+    final dynamic raw = await _service.call('wallet.receive', <String, dynamic>{'inbox_file': inboxFile});
+    final Map<String, dynamic> r = raw is Map ? raw.cast<String, dynamic>() : <String, dynamic>{};
+    final String s2 = (r['slatepack'] ?? r['answer'] ?? '').toString();
+    return ReceiveResult(
+      txId: (r['tx_id'] ?? '').toString(),
+      answer: (r['answer'] ?? s2).toString(),
+      slatepack: s2,
+      amountNano: _i(r['amount']),
+      from: r['from']?.toString(),
+      senderVerified: r['sender_verified'] == true,
+    );
+  }
+
+  @override
+  Future<WalletJob> payInvoiceInboxJob(String inboxFile) async =>
+      WalletJob(id: await _service.payInvoice(inboxFile: inboxFile), core: this);
+
+  @override
   Future<void> setExtraPeers(List<String> peers) async {
     await _service.setSettings(extraPeers: peers);
   }
 
   @override
-  Future<CheckpointInfo> checkpointInfo() async {
-    final Map<String, dynamic> j = await _service.checkpointInfo();
+  Future<void> setVerifyMode(String mode) async {
+    if (mode != 'checkpoint' && mode != 'header_proof') {
+      throw ArgumentError('verify_mode must be checkpoint or header_proof');
+    }
+    await _service.setSettings(verifyMode: mode);
+  }
+
+  @override
+  Future<CheckpointInfo> checkpointInfo({String? network}) async {
+    final Map<String, dynamic> j = await _service.checkpointInfo(network: network);
     final Map<String, dynamic> shipped = (j['shipped'] as Map?)?.cast<String, dynamic>() ?? <String, dynamic>{};
     final Map<String, dynamic> own = (j['own'] as Map?)?.cast<String, dynamic>() ?? <String, dynamic>{};
     return CheckpointInfo(
@@ -195,7 +323,8 @@ class RealWalletCore implements WalletCore {
   }
 
   @override
-  Future<WalletJob> ownCheckpointJob() async => WalletJob(id: await _service.ownCheckpoint(), core: this);
+  Future<WalletJob> ownCheckpointJob({String? network}) async =>
+      WalletJob(id: await _service.ownCheckpoint(network: network), core: this);
 
   @override
   Future<void> setCheckpointSource(String source) async {

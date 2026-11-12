@@ -136,7 +136,7 @@ fn main() {
         .flag_if_supported("-Wuninitialized");
 
     // On Windows, link explicitly advapi32 for security functions.
-    // UNITY PATCH: decided by the TARGET (CARGO_CFG_TARGET_OS), not by the
+    // GRINSIGHT PATCH: decided by the TARGET (CARGO_CFG_TARGET_OS), not by the
     // build machine: `#[cfg(target_os)]` in a build script is the host, so a
     // Windows -> Android build asked the Android linker for advapi32.
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {

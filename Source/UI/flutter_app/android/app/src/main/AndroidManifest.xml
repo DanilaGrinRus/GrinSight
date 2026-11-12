@@ -1,5 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.CAMERA"/>
+    <!-- Flutter добавляет INTERNET только в debug-сборку; release-APK без него
+         не выйдет в сеть (Tor, GlauxNet, синхронизация заголовков). -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
         android:label="GrinSight"
         android:name="${applicationName}"

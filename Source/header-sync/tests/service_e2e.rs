@@ -19,7 +19,16 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 const CORE: &str = "reverse-wtema-header-sync";
-const TOR: &str = "unity-tor";
+const TOR: &str = "grinsight-tor";
+
+// Files the simulated Tor daemon leaves for the service (see fake_tor).
+const ONION: &str = "fakefakefake.onion";
+const PENDING_ID: &str = "11111111-2222-4333-8444-555555555555";
+const PAY_ID: &str = "5f0c1111-2222-4333-8444-555555555555";
+const INV_ID: &str = "6f0c1111-2222-4333-8444-555555555555";
+const BARE_ID: &str = "7f0c1111-2222-4333-8444-555555555555";
+const ACCEPT_ID: &str = "9f0c1111-2222-4333-8444-555555555555";
+const SENDER: &str = "tgrin1senderfake";
 
 fn main() {
     let me = std::env::current_exe().unwrap();
@@ -187,29 +196,138 @@ fn copy_core(bin: &Path) {
     }
 }
 
-/// Simulated unity-tor daemon: takes the phrase on stdin, reports a local
+/// Simulated grinsight-tor daemon. Started by the service under the name
+/// `grinsight-tor`: `serve` takes the phrase on stdin, reports a local
 /// GlauxNet (or the remote one when --relay is given, as when Tor fails),
-/// then idles until the service kills it (at most 5 minutes).
+/// leaves the pending-requests / inbox files the real daemon writes, then
+/// idles until the service kills it (at most 5 minutes). `book …` is the
+/// address-book CLI the service calls for contacts and for a manual "Да".
 fn fake_tor() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    match args.first().map(String::as_str) {
+        Some("book") => fake_tor_book(&args),
+        Some("serve") => fake_tor_serve(&args),
+        other => panic!("fake grinsight-tor: unexpected mode {other:?} {args:?}"),
+    }
+}
+
+fn fake_tor_serve(args: &[String]) {
     let val = |k: &str| args.iter().position(|a| a == k).and_then(|i| args.get(i + 1)).cloned();
-    assert_eq!(args.first().map(String::as_str), Some("serve"), "{args:?}");
     assert_eq!(val("--seeds").as_deref(), Some("-"));
     let mut phrase = String::new();
     std::io::stdin().read_to_string(&mut phrase).unwrap();
     assert!(phrase.split_whitespace().count() >= 12, "phrase must arrive on stdin");
     let work = PathBuf::from(val("--user-dir").unwrap()).join("tor-wallet-1");
-    std::fs::create_dir_all(&work).unwrap();
+    for d in ["pending", "decisions", "inbox"] {
+        std::fs::create_dir_all(work.join(d)).unwrap();
+    }
+    let now = now();
+    // A request held for a manual answer (Tor foreign API, sender waits 40 s).
+    std::fs::write(
+        work.join("pending").join(format!("{PENDING_ID}.json")),
+        json!({
+            "slate_id": PENDING_ID, "amount": 25_000_000_000u64, "fee": 1_000_000u64, "from": SENDER,
+            "channel": "tor-foreign", "received_at": now, "expires_at": now + 40, "sender_verified": false, "peer": Value::Null,
+        })
+        .to_string(),
+    )
+    .unwrap();
+    std::fs::write(work.join("pending").join(format!("{PENDING_ID}.s1.json")), r#"{"sta":"S1","amt":"25000000000"}"#).unwrap();
+    // Inbox: a payment with a meta sidecar, an invoice, and a bare payment
+    // without any meta (the fallback path). The `.peer`/`.s2.txt` side files
+    // and `*.meta.json` sidecars must never be listed as payments anyway.
+    let inbox = work.join("inbox");
+    std::fs::write(inbox.join(format!("{PAY_ID}.json")), r#"{"sta":"S1","amt":"500000000"}"#).unwrap();
+    std::fs::write(
+        inbox.join(format!("{PAY_ID}.meta.json")),
+        json!({ "kind": "payment", "amount": 500_000_000u64, "fee": 1_000_000u64, "from": SENDER,
+                "channel": "tor-foreign", "received_at": now - 50, "slate_id": PAY_ID, "file": format!("{PAY_ID}.json") }).to_string(),
+    )
+    .unwrap();
+    std::fs::write(inbox.join(format!("{PAY_ID}.peer")), "grinmsg1peer").unwrap();
+    std::fs::write(inbox.join(format!("{PAY_ID}.s2.txt")), "BEGINSLATEPACK. fake .ENDSLATEPACK.").unwrap();
+    std::fs::write(inbox.join(format!("invoice-{INV_ID}.txt")), "BEGINSLATEPACK. invoice .ENDSLATEPACK.").unwrap();
+    std::fs::write(
+        inbox.join(format!("invoice-{INV_ID}.meta.json")),
+        json!({ "kind": "invoice", "amount": 7_000_000_000u64, "fee": Value::Null, "from": Value::Null,
+                "channel": "tor-foreign", "received_at": now - 70, "slate_id": INV_ID, "file": format!("invoice-{INV_ID}.txt") }).to_string(),
+    )
+    .unwrap();
+    std::fs::write(inbox.join(format!("{BARE_ID}.json")), r#"{"sta":"S1","amt":"2500000000"}"#).unwrap();
     let glaux = match val("--relay") {
         Some(r) => format!("remote {r}"),
         None => "local".into(),
     };
     std::fs::write(
         work.join("status.json"),
-        json!({ "onion": "fakefakefake.onion", "messenger_address": "grinmsg1fake", "tor": "ready", "glauxnet": glaux }).to_string(),
+        json!({
+            "onion": ONION, "address": "tgrin1daemonfake", "messenger_address": "grinmsg1fake", "tor": "ready",
+            "glauxnet": glaux, "foreign_api": { "address": "tgrin1daemonfake", "onion": ONION }, "pending_count": 1,
+        })
+        .to_string(),
     )
     .unwrap();
     std::thread::sleep(Duration::from_secs(300));
+}
+
+/// The daemon's `book add|remove|auto-accept|list` used by contacts.* and by
+/// tor.decide (the real daemon additionally validates the onion of an id).
+fn fake_tor_book(args: &[String]) {
+    let val = |k: &str| args.iter().position(|a| a == k).and_then(|i| args.get(i + 1)).cloned();
+    let user = PathBuf::from(val("--user-dir").expect("--user-dir"));
+    std::fs::create_dir_all(&user).unwrap();
+    let path = user.join("address-book.json");
+    let mut book: Value = std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_else(|| json!({ "version": 2, "auto_accept": "ask", "contacts": [] }));
+    let sub = args.iter().skip(1).find(|a| ["add", "remove", "auto-accept", "list"].contains(&a.as_str())).cloned().unwrap_or_else(|| "list".into());
+    match sub.as_str() {
+        "add" => {
+            let id = val("--id").expect("--id");
+            let c = json!({
+                "id": id,
+                "name": val("--name").unwrap_or_default(),
+                "messenger": val("--messenger"),
+                "auto": val("--auto").map_or(true, |a| a != "no"),
+                "onion": "fakeonion",
+            });
+            let contacts = book["contacts"].as_array_mut().unwrap();
+            contacts.retain(|x| x["id"].as_str() != Some(id.as_str()));
+            contacts.push(c);
+            std::fs::write(&path, serde_json::to_string_pretty(&book).unwrap()).unwrap();
+            println!("CONTACT_SAVED={id}");
+        }
+        "remove" => {
+            let id = val("--id").expect("--id");
+            let contacts = book["contacts"].as_array_mut().unwrap();
+            let before = contacts.len();
+            contacts.retain(|x| x["id"].as_str() != Some(id.as_str()));
+            let removed = before != contacts.len();
+            std::fs::write(&path, serde_json::to_string_pretty(&book).unwrap()).unwrap();
+            println!("CONTACT_REMOVED={removed}");
+        }
+        "auto-accept" => {
+            let i = args.iter().position(|a| a == "auto-accept").unwrap();
+            let mode = args.get(i + 1).cloned().expect("mode");
+            book["auto_accept"] = json!(mode);
+            std::fs::write(&path, serde_json::to_string_pretty(&book).unwrap()).unwrap();
+            println!("AUTO_ACCEPT={mode}");
+        }
+        _ => {
+            println!("AUTO_ACCEPT={}", book["auto_accept"].as_str().unwrap_or("ask"));
+            for c in book["contacts"].as_array().cloned().unwrap_or_default() {
+                println!(
+                    "CONTACT id={} name={:?} auto={} messenger={} onion={}.onion",
+                    c["id"].as_str().unwrap_or(""),
+                    c["name"].as_str().unwrap_or(""),
+                    if c["auto"].as_bool().unwrap_or(true) { "yes" } else { "no" },
+                    c["messenger"].as_str().unwrap_or("-"),
+                    c["onion"].as_str().unwrap_or("fakeonion")
+                );
+            }
+        }
+    }
 }
 
 fn start(root: &Path) -> Svc {
@@ -251,7 +369,7 @@ fn scenario() {
     std::fs::write(root.join("cp/floonet/recent-headers.bin"), hi).unwrap();
     std::fs::write(
         root.join("cp/floonet/pin.txt"),
-        format!("checkpoint_sha256={}\nhistory_sha256={}\n", unity_state::session::sha256_hex(cp), unity_state::session::sha256_hex(hi)),
+        format!("checkpoint_sha256={}\nhistory_sha256={}\n", grinsight_state::session::sha256_hex(cp), grinsight_state::session::sha256_hex(hi)),
     )
     .unwrap();
 
@@ -264,12 +382,44 @@ fn scenario() {
     assert_eq!(svc.ok("service.info", json!({}))["profiles"], json!([]));
     assert!(svc.call("wallet.status", json!({})).unwrap_err().contains("locked"));
 
+    // Choices made on the login screen (no wallet yet) go to the wallet that opens next, once.
+    assert_eq!(svc.ok("wallet.settings", json!({}))["verify_mode"], "checkpoint");
+    assert!(svc.call("wallet.set_settings", json!({ "verify_mode": "nonsense" })).is_err());
+    assert!(svc.call("wallet.set_settings", json!({ "auto_broadcast": false })).unwrap_err().contains("locked"));
+    svc.ok("wallet.set_settings", json!({ "verify_mode": "header_proof" }));
+    assert_eq!(svc.ok("wallet.settings", json!({}))["verify_mode"], "header_proof");
+
+    // The checkpoint is visible (and can be checked from genesis) before login.
+    let ci = svc.ok("wallet.checkpoint_info", json!({ "network": "floonet" }));
+    assert_eq!(ci["network"], "floonet");
+    assert_eq!(ci["source"], "release");
+    assert_eq!(ci["own"]["built"], false);
+    assert!(svc.call("wallet.checkpoint_info", json!({ "network": "moon" })).is_err());
+
     // Two new wallets (phrases made by the service).
     let pa = svc.ok("wallet.new_phrase", json!({}))["phrase"].as_str().unwrap().to_string();
     let pb = svc.ok("wallet.new_phrase", json!({}))["phrase"].as_str().unwrap().to_string();
     assert_eq!(pa.split(' ').count(), 24);
+    // 12 and 18 words are made on request; other lengths are refused.
+    for n in [12usize, 18] {
+        let r = svc.ok("wallet.new_phrase", json!({ "words": n }));
+        assert_eq!(r["phrase"].as_str().unwrap().split(' ').count(), n);
+        assert_eq!(r["words"], n);
+    }
+    assert!(svc.call("wallet.new_phrase", json!({ "words": 15 })).is_err());
+    let p12 = svc.ok("wallet.new_phrase", json!({ "words": 12 }))["phrase"].as_str().unwrap().to_string();
+    assert_eq!(svc.ok("wallet.create", json!({ "name": "short12", "network": "floonet", "phrase": p12, "password": "short-pass-12" }))["origin"], "new");
+    // short12 is the first wallet opened after the login-screen choice: it took it.
+    assert_eq!(svc.ok("wallet.settings", json!({}))["verify_mode"], "header_proof", "the first wallet took the login-screen choice");
+    // Own checkpoint cannot be chosen before it is built; the offer flag is kept.
+    assert!(svc.call("wallet.set_settings", json!({ "checkpoint_source": "own" })).unwrap_err().contains("not built"));
+    assert!(svc.call("wallet.set_settings", json!({ "checkpoint_source": "moon" })).is_err());
+    svc.ok("wallet.set_settings", json!({ "checkpoint_offer_seen": true }));
+    assert_eq!(svc.ok("wallet.checkpoint_info", json!({}))["offer_seen"], true);
     assert_eq!(svc.ok("wallet.create", json!({ "name": "alice", "network": "floonet", "phrase": pa, "password": "alice-pass-1" }))["origin"], "new");
+    assert_eq!(svc.ok("wallet.settings", json!({}))["verify_mode"], "checkpoint", "the choice was used once");
     assert_eq!(svc.ok("wallet.create", json!({ "name": "bob", "network": "floonet", "phrase": pb, "password": "bob-pass-12" }))["origin"], "new");
+    assert_eq!(svc.ok("wallet.settings", json!({}))["verify_mode"], "checkpoint", "the choice was used once");
     // A phrase the service did not make is a restore (scan before keys).
     assert_eq!(svc.ok("wallet.create", json!({ "name": "carol", "network": "floonet", "phrase": pa, "password": "carol-pass" }))["origin"], "restored");
     assert!(svc.call("wallet.create", json!({ "name": "alice", "network": "floonet", "phrase": pb, "password": "xxxxxxxxx" })).is_err(), "exists");
@@ -314,6 +464,75 @@ fn scenario() {
     assert_eq!(u["glauxnet"]["state"], "off");
     svc.ok("glauxnet.enable", json!({ "enabled": true }));
     glaux("local");
+
+    // ---- Tor manual acceptance: files the fake daemon left ------------------
+    let tor_wallet = root.join("data/profiles/floonet/bob/tor-wallet-1");
+    let ts = svc.ok("tor.status", json!({}));
+    assert_eq!(ts["pending_count"], 1, "{ts}");
+    assert_eq!(ts["foreign_api"]["address"].as_str(), Some(addr_b.as_str()), "the profile's own address wins");
+    assert_eq!(ts["foreign_api"]["onion"], ONION, "{ts}");
+
+    let pending = svc.ok("tor.pending", json!({}));
+    let arr = pending.as_array().unwrap();
+    assert_eq!(arr.len(), 1, "{pending}");
+    let p0 = &arr[0];
+    assert_eq!(p0["slate_id"], PENDING_ID);
+    assert_eq!(p0["amount"], 25_000_000_000u64);
+    assert_eq!(p0["fee"], 1_000_000u64);
+    assert_eq!(p0["from"].as_str(), Some(SENDER));
+    assert_eq!(p0["channel"], "tor-foreign");
+    assert_eq!(p0["waiting"], true);
+    assert!(p0["expires_in_s"].as_i64().unwrap() > 0 && p0["expires_in_s"].as_i64().unwrap() <= 40, "{p0}");
+
+    // A slate id is a UUID and a pending file must exist; nothing else is written.
+    assert!(svc.call("tor.decide", json!({ "slate_id": "../../bob", "accept": true })).unwrap_err().contains("UUID"));
+    assert!(svc.call("tor.decide", json!({ "slate_id": "22222222-3333-4444-8555-666666666666", "accept": true })).unwrap_err().contains("no such pending request"));
+    // Accept: the daemon's decision file (atomic tmp+rename) + the contact.
+    let dec = svc.ok("tor.decide", json!({ "slate_id": PENDING_ID, "accept": true, "add_contact": true, "name": "Tor sender" }));
+    assert_eq!(dec, json!({ "accepted": true, "answered_over_tor": true, "contact_added": true }));
+    let df = tor_wallet.join("decisions").join(format!("{PENDING_ID}.json"));
+    let dv: Value = serde_json::from_str(&std::fs::read_to_string(&df).unwrap()).unwrap();
+    assert_eq!(dv, json!({ "slate_id": PENDING_ID, "accept": true, "add_contact": true, "name": "Tor sender" }));
+    assert!(!tor_wallet.join("decisions").join(format!("{PENDING_ID}.tmp-write")).exists(), "atomic write leaves no temp file");
+    let cl = svc.ok("contacts.list", json!({}));
+    assert!(
+        cl["contacts"].as_array().unwrap().iter().any(|c| c["id"].as_str() == Some(SENDER) && c["name"] == "Tor sender" && c["auto"] == true),
+        "{cl}"
+    );
+    // Add contact true but without an address: nothing to add (grin-wallet
+    // without a payment proof); this request has one, so a decline adds nothing.
+    let dec2 = svc.ok("tor.decide", json!({ "slate_id": PENDING_ID, "accept": false, "add_contact": true }));
+    assert_eq!(dec2, json!({ "accepted": false, "answered_over_tor": false, "contact_added": false }));
+
+    // Inbox: meta sidecars first, then plain files (`amt` from the slate JSON);
+    // sidecars themselves are never listed as payments.
+    let ib = svc.ok("tor.inbox", json!({}));
+    let entries = ib.as_array().unwrap();
+    assert_eq!(entries.len(), 3, "{ib}");
+    let entry = |f: &str| entries.iter().find(|e| e["file"].as_str() == Some(f)).cloned().unwrap_or_else(|| panic!("{f} not in {ib}"));
+    let pay = entry(&format!("{PAY_ID}.json"));
+    assert_eq!((pay["kind"].as_str(), pay["amount"].as_u64(), pay["from"].as_str()), (Some("payment"), Some(500_000_000), Some(SENDER)));
+    let inv = entry(&format!("invoice-{INV_ID}.txt"));
+    assert_eq!((inv["kind"].as_str(), inv["amount"].as_u64()), (Some("invoice"), Some(7_000_000_000)));
+    let bare = entry(&format!("{BARE_ID}.json"));
+    assert_eq!((bare["kind"].as_str(), bare["amount"].as_u64()), (Some("payment"), Some(2_500_000_000)));
+    assert!(entries.iter().all(|e| {
+        let f = e["file"].as_str().unwrap_or("");
+        !f.ends_with(".meta.json") && !f.ends_with(".peer") && !f.ends_with(".s2.txt")
+    }), "{ib}");
+
+    // An invoice is never received by hand here (it must be paid), and only a
+    // plain payment file name from the inbox folder is accepted.
+    let e = svc.call("wallet.receive", json!({ "inbox_file": format!("invoice-{INV_ID}.txt") })).unwrap_err();
+    assert!(e.contains("invoice"), "{e}");
+    assert!(svc.call("wallet.receive", json!({ "inbox_file": "../pending/x.json" })).is_err(), "path escape");
+    assert!(svc.call("wallet.receive", json!({ "inbox_file": format!("{PAY_ID}.meta.json") })).unwrap_err().contains("bad inbox file"));
+    assert!(svc.call("wallet.receive", json!({ "inbox_file": "nope.json" })).unwrap_err().contains("no such inbox file"));
+
+    // Auto-accept accepts the new default mode "ask" (and only known modes).
+    let aa = svc.ok("contacts.auto_accept", json!({ "mode": "ask" }));
+    assert_eq!(aa["auto_accept"], "ask");
+    assert!(svc.call("contacts.auto_accept", json!({ "mode": "sometimes" })).is_err());
 
     // Carol (restored, never opened): may not hand out keys yet.
     svc.ok("wallet.unlock", json!({ "name": "carol", "network": "floonet", "password": "carol-pass" }));
@@ -379,10 +598,46 @@ fn scenario() {
     assert_eq!(pb_list["payments"].as_array().unwrap().len(), 2);
     assert!(svc.call("wallet.slatepack", json!({ "tx_id": "../../alice" })).is_err(), "path escape");
 
+    // ---- Manual acceptance of a real S1 JSON from the inbox -----------------
+    // Alice pays Bob again; the real core writes the plain S1 JSON next to the
+    // armor. It lies in Bob's inbox like a held Tor payment; accepting it by
+    // hand must give the armored S2 for `grin-wallet finalize`.
+    svc.ok("wallet.unlock", json!({ "name": "alice", "network": "floonet", "password": "alice-pass-1" }));
+    let sent2 = svc.job("wallet.send", json!({ "to": addr_b, "amount": 1_000_000_000u64 }));
+    let tx2 = sent2["tx_id"].as_str().unwrap().to_string();
+    let s1_json_path = root.join("data/profiles/floonet/alice/txs").join(&tx2).join("slatepack-s1.json");
+    assert!(s1_json_path.is_file(), "the core writes the JSON S1 next to the armor");
+    let s1_json = std::fs::read_to_string(&s1_json_path).unwrap();
+    let inbox_dir = tor_wallet.join("inbox");
+    std::fs::copy(&s1_json_path, inbox_dir.join(format!("{ACCEPT_ID}.json"))).unwrap();
+    std::fs::write(
+        inbox_dir.join(format!("{ACCEPT_ID}.meta.json")),
+        json!({ "kind": "payment", "amount": 1_000_000_000u64, "fee": 0, "from": Value::Null,
+                "channel": "tor-foreign", "received_at": 1_700_000_100, "slate_id": ACCEPT_ID,
+                "file": format!("{ACCEPT_ID}.json") }).to_string(),
+    )
+    .unwrap();
+    svc.ok("wallet.unlock", json!({ "name": "bob", "network": "floonet", "password": "bob-pass-12" }));
+    let accepted = svc.ok("wallet.receive", json!({ "inbox_file": format!("{ACCEPT_ID}.json") }));
+    assert_eq!(accepted["amount"], 1_000_000_000u64, "{accepted}");
+    let answer = accepted["answer"].as_str().unwrap().to_string();
+    assert!(answer.starts_with("BEGINSLATEPACK"), "{}", &answer[..answer.len().min(40)]);
+    assert_eq!(accepted["answer"], accepted["slatepack"], "answer and slatepack are the same armor");
+    assert_eq!(accepted["resent"], false);
+    assert!(accepted["slate_id"].as_str().is_some_and(|s| s.len() == 36), "{accepted}");
+    assert!(!inbox_dir.join(format!("{ACCEPT_ID}.json")).exists(), "the accepted inbox payment is removed");
+    assert!(!inbox_dir.join(format!("{ACCEPT_ID}.meta.json")).exists(), "its meta sidecar is removed");
+    assert!(svc.call("wallet.receive", json!({ "inbox_file": format!("{ACCEPT_ID}.json") })).unwrap_err().contains("no such inbox file"));
+    // Plain S1 JSON is accepted by wallet.receive too: the same, already
+    // received slate gives its S2 again (`resent`), never a second key.
+    let dup = svc.ok("wallet.receive", json!({ "slatepack": s1_json }));
+    assert_eq!(dup["resent"], true);
+    assert_eq!(dup["slate_id"].as_str(), accepted["slate_id"].as_str());
+
     // Locked again: nothing works without the password.
     svc.ok("wallet.lock", json!({}));
     assert!(svc.call("wallet.payments", json!({})).unwrap_err().contains("locked"));
-    assert_eq!(svc.ok("service.info", json!({}))["profiles"].as_array().unwrap().len(), 3);
+    assert_eq!(svc.ok("service.info", json!({}))["profiles"].as_array().unwrap().len(), 4);
 
     // Closing stdin (the app exited) stops the service.
     let Svc { mut child, .. } = svc;

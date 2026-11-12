@@ -1,3 +1,5 @@
+import 'dart:math' show Random;
+
 import 'package:flutter/material.dart';
 
 import '../components.dart';
@@ -7,6 +9,21 @@ import '../theme.dart';
 import '../wallet_model.dart';
 
 enum LoginMode { open, restore, create }
+
+/// Две позиции (с 0) слов для проверки записи фразы: выбираются случайно
+/// (Random.secure) и не ближе друг к другу, чем [minGap] слов: 12 слов -> 4,
+/// 18 -> 6, 24 -> 10. Всегда `a < b`.
+List<int> pickCheckPositions(int n, {Random? rng}) {
+  final int gap = n >= 24 ? 10 : (n >= 18 ? 6 : 4);
+  final Random r = rng ?? Random.secure();
+  final int a = r.nextInt(n);
+  final List<int> far = <int>[for (int j = 0; j < n; j++) if ((j - a).abs() >= gap) j];
+  final int b = far[r.nextInt(far.length)];
+  return a < b ? <int>[a, b] : <int>[b, a];
+}
+
+/// Допустимая длина фразы при восстановлении (BIP39).
+bool isPhraseLength(int n) => n == 12 || n == 15 || n == 18 || n == 21 || n == 24;
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({
@@ -36,13 +53,16 @@ class _LoginScreenState extends State<LoginScreen> {
   final TextEditingController _login = TextEditingController();
   final TextEditingController _pass = TextEditingController();
   final TextEditingController _seed = TextEditingController();
-  final TextEditingController _word7 = TextEditingController();
-  final TextEditingController _word15 = TextEditingController();
+  final TextEditingController _wordA = TextEditingController();
+  final TextEditingController _wordB = TextEditingController();
 
   LoginMode _mode = LoginMode.open;
   int _network = 0;
   int _createStage = 0;
   bool _seedHidden = true;
+  bool _passHidden = true;
+  int _words = 24; // длина создаваемой фразы: 12 | 18 | 24
+  List<int> _checkIdx = <int>[0, 0]; // позиции слов для проверки (с 0)
   bool _savedPhrase = false;
   bool _busy = false;
   bool _profilesLoading = true;
@@ -74,8 +94,8 @@ class _LoginScreenState extends State<LoginScreen> {
     _login.dispose();
     _pass.dispose();
     _seed.dispose();
-    _word7.dispose();
-    _word15.dispose();
+    _wordA.dispose();
+    _wordB.dispose();
     super.dispose();
   }
 
@@ -107,6 +127,8 @@ class _LoginScreenState extends State<LoginScreen> {
         _network = pick?.network == 'floonet' ? 1 : 0;
         _advanced = _network == 1;
         _profilesLoading = false;
+        // Профилей нет: вкладки «Открыть» нет, начинаем с «Создать».
+        if (profiles.isEmpty && _mode == LoginMode.open) _mode = LoginMode.create;
       });
     } catch (e) {
       if (!mounted) return;
@@ -122,8 +144,8 @@ class _LoginScreenState extends State<LoginScreen> {
       _mode = mode;
       _createStage = 0;
       _savedPhrase = false;
-      _word7.clear();
-      _word15.clear();
+      _wordA.clear();
+      _wordB.clear();
       _seed.clear();
       _error = null;
     });
@@ -180,7 +202,7 @@ class _LoginScreenState extends State<LoginScreen> {
       showToast(context, s.enterSeed);
       return;
     }
-    if (words.length != 24) {
+    if (!isPhraseLength(words.length)) {
       showToast(context, s.seedNeeds24);
       return;
     }
@@ -216,10 +238,11 @@ class _LoginScreenState extends State<LoginScreen> {
       _error = null;
     });
     try {
-      final String phrase = await widget.core.newPhrase();
+      final String phrase = await widget.core.newPhrase(words: _words);
       if (!mounted) return;
       setState(() {
         _phrase = phrase.trim().split(RegExp(r'\s+'));
+        _checkIdx = pickCheckPositions(_phrase.length);
         _createStage = 1;
         _savedPhrase = false;
       });
@@ -241,11 +264,11 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _create() async {
-    if (_phrase.length < 24) {
+    if (_phrase.isEmpty) {
       await _generatePhrase();
       return;
     }
-    if (_word7.text.trim().toLowerCase() != _phrase[6] || _word15.text.trim().toLowerCase() != _phrase[14]) {
+    if (_wordA.text.trim().toLowerCase() != _phrase[_checkIdx[0]] || _wordB.text.trim().toLowerCase() != _phrase[_checkIdx[1]]) {
       showToast(context, s.wordsMismatch);
       return;
     }
@@ -274,7 +297,7 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  Widget _profileRow() {
+  Widget _profileField() {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
@@ -304,30 +327,59 @@ class _LoginScreenState extends State<LoginScreen> {
               ],
             ),
           ),
-          if (_profiles.isNotEmpty)
-            PopupMenuButton<WalletProfile>(
-              tooltip: '',
-              color: UPalette.surface2,
-              onSelected: (WalletProfile p) {
-                setState(() {
-                  _selectedProfile = p;
-                  _network = p.network == 'floonet' ? 1 : 0;
-                });
-              },
-              itemBuilder: (BuildContext context) => _profiles
-                  .map((WalletProfile p) => PopupMenuItem<WalletProfile>(
-                        value: p,
-                        child: Text('${p.name} · ${networkLabel(p.network)}', style: uiStyle(12)),
-                      ))
-                  .toList(),
-              child: const Icon(Icons.keyboard_arrow_down_rounded, size: 19, color: UPalette.text3),
-            )
-          else
-            const Icon(Icons.person_outline_rounded, size: 18, color: UPalette.text3),
+          Icon(_profiles.isNotEmpty ? Icons.keyboard_arrow_down_rounded : Icons.person_outline_rounded, size: 19, color: UPalette.text3),
         ],
       ),
     );
   }
+
+  /// Поле профиля: тап по всему полю открывает список под ним (раньше меню
+  /// привязывалось к стрелке и рисовалось поверх поля пароля).
+  Widget _profileRow() {
+    final Widget field = _profileField();
+    if (_profiles.isEmpty) return field;
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints c) => PopupMenuButton<WalletProfile>(
+        tooltip: '',
+        color: UPalette.surface2,
+        surfaceTintColor: Colors.transparent,
+        position: PopupMenuPosition.under,
+        offset: const Offset(0, 6),
+        constraints: BoxConstraints(minWidth: c.maxWidth, maxWidth: c.maxWidth),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: const BorderSide(color: UPalette.lineStrong),
+        ),
+        onSelected: (WalletProfile p) {
+          setState(() {
+            _selectedProfile = p;
+            _network = p.network == 'floonet' ? 1 : 0;
+          });
+        },
+        itemBuilder: (BuildContext context) => _profiles
+            .map((WalletProfile p) => PopupMenuItem<WalletProfile>(
+                  value: p,
+                  height: 44,
+                  child: Text('${p.name} · ${networkLabel(p.network)}', style: uiStyle(14)),
+                ))
+            .toList(),
+        child: field,
+      ),
+    );
+  }
+
+  /// Действие главной кнопки (его же вызывает Enter в полях); null, пока идёт работа.
+  VoidCallback? get _primaryAction => _busy
+      ? null
+      : switch (_mode) {
+          LoginMode.open => _open,
+          LoginMode.restore => _restore,
+          LoginMode.create => _createStage == 0
+              ? _generatePhrase
+              : _createStage == 1
+                  ? _phraseContinue
+                  : _create,
+        };
 
   Widget _seedField() {
     return UTextField(
@@ -364,10 +416,10 @@ class _LoginScreenState extends State<LoginScreen> {
             children: <Widget>[
               for (int i = 0; i < _phrase.length; i++)
                 SizedBox(
-                  width: 88,
+                  width: 100,
                   child: Text(
                     '${i + 1}. ${_phrase[i]}',
-                    style: monoStyle(11, weight: FontWeight.w400, color: UPalette.text2, spacing: 0),
+                    style: monoStyle(12, weight: FontWeight.w400, color: UPalette.text2, spacing: 0),
                   ),
                 ),
             ],
@@ -387,22 +439,46 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Widget _phraseCheckPanel() {
+    final int a = _checkIdx[0] + 1;
+    final int b = _checkIdx[1] + 1;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(s.phraseHiddenNote, style: uiStyle(11, color: UPalette.text3, height: 1.5)),
+        Text(s.phraseCheckNote(a, b), style: uiStyle(12, color: UPalette.text3, height: 1.5)),
         const SizedBox(height: 10),
         Row(
           children: [
             Expanded(
-              child: UTextField(label: s.word7, controller: _word7, fieldKey: const Key('login-word-7')),
+              child: UTextField(label: s.wordNo(a), controller: _wordA, fieldKey: const Key('login-word-a')),
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: UTextField(label: s.word15, controller: _word15, fieldKey: const Key('login-word-15')),
+              child: UTextField(label: s.wordNo(b), controller: _wordB, fieldKey: const Key('login-word-b')),
             ),
           ],
         ),
+      ],
+    );
+  }
+
+  /// Выбор длины новой фразы (до генерации).
+  Widget _phraseLengthPicker() {
+    const List<int> options = <int>[12, 18, 24];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(s.phraseLength, style: uiStyle(12, weight: FontWeight.w600, color: UPalette.text2)),
+        const SizedBox(height: 6),
+        USegmented(
+          options: <String>[for (final int n in options) '$n'],
+          selected: options.indexOf(_words),
+          expand: true,
+          height: 36,
+          fontSize: 13,
+          onChanged: (int i) => setState(() => _words = options[i]),
+        ),
+        const SizedBox(height: 6),
+        Text(s.phraseLengthHint, style: uiStyle(12, color: UPalette.text3, height: 1.5)),
       ],
     );
   }
@@ -427,9 +503,19 @@ class _LoginScreenState extends State<LoginScreen> {
           label: s.password,
           controller: _pass,
           hint: s.passwordHint,
-          obscure: true,
+          obscure: _passHidden,
           fieldKey: const Key('login-pass'),
+          onSubmitted: _primaryAction,
+          suffix: IconButton(
+            icon: Icon(_passHidden ? Icons.visibility_outlined : Icons.visibility_off_outlined, size: 18, color: UPalette.text3),
+            onPressed: () => setState(() => _passHidden = !_passHidden),
+            tooltip: _passHidden ? s.showSeed : s.hideSeed,
+          ),
         ),
+        if (_mode == LoginMode.create && _createStage == 0) ...[
+          const SizedBox(height: 14),
+          _phraseLengthPicker(),
+        ],
         if (_mode == LoginMode.restore) ...[
           const SizedBox(height: 12),
           _seedField(),
@@ -465,17 +551,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     : s.createWallet,
           },
           primary: true,
-          onTap: _busy
-              ? null
-              : switch (_mode) {
-                  LoginMode.open => _open,
-                  LoginMode.restore => _restore,
-                  LoginMode.create => _createStage == 0
-                      ? _generatePhrase
-                      : _createStage == 1
-                          ? _phraseContinue
-                          : _create,
-                },
+          onTap: _primaryAction,
         ),
       ],
     );
@@ -523,9 +599,7 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
               const SizedBox(height: 16),
               Text(s.loginTitle, style: uiStyle(25, weight: FontWeight.w700).copyWith(letterSpacing: -0.3)),
-              const SizedBox(height: 5),
-              Text(s.loginSubtitle, style: uiStyle(12, color: UPalette.text2, height: 1.6)),
-              const SizedBox(height: 18),
+              const SizedBox(height: 14),
               UCard(
                 padding: const EdgeInsets.all(18),
                 child: Column(
@@ -556,21 +630,32 @@ class _LoginScreenState extends State<LoginScreen> {
                         options: const ['Mainnet', 'Testnet'],
                         selected: _network,
                         height: 26,
-                        fontSize: 10.5,
+                        fontSize: 12,
                         onChanged: (int i) => setState(() => _network = i),
                       ),
+                      const SizedBox(height: 6),
+                      Text(s.networkHint, style: uiStyle(12, color: UPalette.text3, height: 1.5)),
                     ],
-                    const SizedBox(height: 6),
-                    Text(s.networkHint, style: uiStyle(10.5, color: UPalette.text3, height: 1.5)),
                     const SizedBox(height: 12),
-                    USegmented(
-                      options: <String>[s.modeOpen, s.modeRestore, s.modeCreate],
-                      selected: _mode.index,
-                      expand: true,
-                      height: 30,
-                      fontSize: 11,
-                      onChanged: (int i) => _changeMode(LoginMode.values[i]),
-                    ),
+                    Builder(builder: (BuildContext context) {
+                      // Пока профилей нет, вкладки «Открыть» нет.
+                      final List<LoginMode> modes = (_profiles.isEmpty && !_profilesLoading)
+                          ? const <LoginMode>[LoginMode.restore, LoginMode.create]
+                          : LoginMode.values;
+                      String label(LoginMode m) => switch (m) {
+                            LoginMode.open => s.modeOpen,
+                            LoginMode.restore => s.modeRestore,
+                            LoginMode.create => s.modeCreate,
+                          };
+                      return USegmented(
+                        options: <String>[for (final LoginMode m in modes) label(m)],
+                        selected: modes.contains(_mode) ? modes.indexOf(_mode) : 0,
+                        expand: true,
+                        height: 36,
+                        fontSize: 13,
+                        onChanged: (int i) => _changeMode(modes[i]),
+                      );
+                    }),
                     const SizedBox(height: 14),
                     _formFields(),
                   ],

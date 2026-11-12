@@ -14,7 +14,7 @@ class PackageCheck(unittest.TestCase):
             'TESTNET_FUNDED_SEEDS.local.txt': 'x',
             'notes/wallet.txt': f'# my wallet\n{self.phrase()}\n',
             'run/send-context.json': '{"ctx":{"sec_' + 'key":"0a0b0c"}}',  # split: this file is shipped
-            'user/wallet-outputs.jsonl': '{"meta":"unity-wallet"}',
+            'user/wallet-outputs.jsonl': '{"meta":"grinsight-wallet"}',
             'user/pending-receives.jsonl': '{"kind":"rec' + 'eive","wallet":1,"slate_id":"x"}',
             'doc/keys.md': 'ADDRESS_SECRET_HEX=' + 'ab' * 32,
             'doc/pay.md': 'BEGINSLATEPACK. ' + ('4H1qx1wHe668tFW ' * 12) + 'ENDSLATEPACK.',
@@ -43,7 +43,7 @@ class PackageCheck(unittest.TestCase):
             'src/lib.rs': 'fn main() { let w = vec!["abandon"; 23]; }  // test data in code\n',
             'README.md': 'Give the slatepack (BEGINSLATEPACK. ... ENDSLATEPACK.) to the receiver.\n'
                          'These are the funded testnet wallets for the experiment, keep them offline please\n',
-            'unity-state/release-keys.txt': '1 abcdef\n',
+            'grinsight-state/release-keys.txt': '1 abcdef\n',
             # the signed release checkpoint: top of the pack and in the GitHub tree
             'release/checkpoint.rwm': 'version 1\n',
             'Source/release/checkpoint.rwm': 'version 1\n',

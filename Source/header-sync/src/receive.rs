@@ -1,2 +1,2 @@
-//! Slatepacks live in `unity_state::receive` (network-free).
-pub(super) use unity_state::receive::*;
+//! Slatepacks live in `grinsight_state::receive` (network-free).
+pub(super) use grinsight_state::receive::*;

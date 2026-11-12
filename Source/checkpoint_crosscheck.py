@@ -6,6 +6,8 @@ for the header at the same height and every field it provides is compared.
 
 Sources (each optional, configurable):
   * node API v2 foreign `get_header` (JSON-RPC): local node and public nodes
+  * block explorer JSON APIs (--json): the full header, every field compared
+    (e.g. scan=https://scan.grin.money/api/block/{height}); counts like a node
   * block explorer pages: only the block hash is compared (HASH_ONLY)
 
 PASS needs at least --min-full full-field matches (default 2), at least one of
@@ -19,7 +21,7 @@ import argparse, base64, datetime, json, os, re, subprocess, sys, urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-BIN = Path(os.environ.get('UNITY_BIN_DIR', ROOT / '.build' / 'target' / 'release'))
+BIN = Path(os.environ.get('GRINSIGHT_BIN_DIR', ROOT / '.build' / 'target' / 'release'))
 EXE = BIN / ('reverse-wtema-header-sync' + ('.exe' if os.name == 'nt' else ''))
 
 FIELDS = ['hash', 'version', 'previous', 'prev_root', 'timestamp_unix', 'output_root', 'output_mmr_size',
@@ -66,9 +68,24 @@ def api_header(url, height, secret_file):
     return {f: norm(f, h.get(f)) for f in FIELDS if h.get(f) is not None}
 
 
+def json_header(url_template, height):
+    """Header from an explorer JSON API: {"header": {...}} or the header itself,
+    with the same field names as the node API (hash, previous, output_root ...)."""
+    url = url_template.format(height=height)
+    req = urllib.request.Request(url, headers={'User-Agent': 'grinsight-checkpoint-crosscheck', 'Accept': 'application/json'})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        data = json.loads(r.read(5_000_000))
+    h = data.get('header', data) if isinstance(data, dict) else None
+    if not isinstance(h, dict) or int(h.get('height', -1)) != int(height):
+        raise ValueError(f'no header for height {height} in response')
+    h = dict(h)
+    h['timestamp_unix'] = h.get('timestamp')
+    return {f: norm(f, h.get(f)) for f in FIELDS if h.get(f) is not None}
+
+
 def explorer_hash(url_template, height):
     url = url_template.format(height=height)
-    req = urllib.request.Request(url, headers={'User-Agent': 'unity-checkpoint-crosscheck'})
+    req = urllib.request.Request(url, headers={'User-Agent': 'grinsight-checkpoint-crosscheck'})
     with urllib.request.urlopen(req, timeout=20) as r:
         text = r.read(2_000_000).decode('utf-8', 'replace')
     hashes = set(re.findall(r'\b[0-9a-f]{64}\b', text))
@@ -180,6 +197,8 @@ def main():
                    help='NAME=URL of a node foreign API v2, e.g. local=http://127.0.0.1:3413/v2/foreign')
     p.add_argument('--secret', action='append', default=[],
                    help='NAME=PATH of a .foreign_api_secret file for API NAME (read locally, never printed)')
+    p.add_argument('--json', action='append', default=[],
+                   help='NAME=URL template with {height} of an explorer JSON API, e.g. scan=https://scan.grin.money/api/block/{height}')
     p.add_argument('--explorer', action='append', default=[],
                    help='NAME=URL template with {height}, e.g. scan=https://scan.grin.money/block/{height}')
     p.add_argument('--min-full', type=int, default=2)
@@ -208,12 +227,13 @@ def main():
 
     full_ok, remote_ok, mismatch = 0, 0, False
     secrets = dict(x.partition('=')[::2] for x in a.secret)
-    for spec in a.api:
+    sources = [(s, 'api') for s in a.api] + [(s, 'json') for s in a.json]
+    for spec, kind in sources:
         name, _, url = spec.partition('=')
         secret = secrets.get(name)
         local = any(x in url for x in ('127.0.0.1', 'localhost', '[::1]'))
         try:
-            theirs = api_header(url, height, secret or None)
+            theirs = api_header(url, height, secret or None) if kind == 'api' else json_header(url, height)
         except Exception as e:
             print(f'SOURCE={name} UNREACHABLE {type(e).__name__}: {str(e)[:150]}')
             continue

@@ -16,10 +16,11 @@ All files are on the [Releases](../../releases) page / Все файлы — н�
 
 | | File / Файл |
 |---|---|
-| **Windows 10/11 x64** — ready to run, mainnet checkpoint inside / готово к запуску, контрольная точка внутри | `GrinSight-0.1.0-windows-x64.zip` → unzip, run `grinsight.exe` |
-| Android 7+ (arm64) | coming soon / скоро |
-| Documents / Документы | `GrinSight-0.1.0-documents.zip` (also in [Documents](Documents)) |
-| Source code / Исходники | `GrinSight-0.1.0-source.zip` (also in [Source](Source)) |
+| **Windows 10/11 x64** — installer, mainnet checkpoint inside / установщик, контрольная точка внутри | `GrinSight-0.2.0-windows-x64-setup.exe` |
+| Android 7+ (arm64) — preview / предварительная сборка | `GrinSight-0.2.0-android-arm64.apk` |
+| Signed checkpoint inside / подписанная контрольная точка внутри | `GrinSight-0.2.0-CHECKPOINT.txt` |
+| Documents / Документы | [Documents](Documents) |
+| Source code / Исходники | `GrinSight-0.2.0-source.zip` (also in [Source](Source)) |
 
 Check the files against `SHA256SUMS.txt` / Сверьте файлы с `SHA256SUMS.txt`.
 

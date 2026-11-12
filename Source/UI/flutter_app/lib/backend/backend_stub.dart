@@ -7,3 +7,7 @@ Future<WalletCore> startBackend() async {
 String get devAutoProfile => '';
 String get devAutoPassword => '';
 String get devAutoNetwork => '';
+
+/// На вебе чекпоинтов из APK нет.
+bool get checkpointAssetsUpdated => false;
+

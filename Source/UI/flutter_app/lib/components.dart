@@ -31,10 +31,12 @@ class UButton extends StatelessWidget {
     final Color fg = primary ? UPalette.mintInk : UPalette.text2;
     final Color border = primary ? UPalette.mint : UPalette.lineStrong;
     final double radius = height >= 60 ? 18 : 14;
+    // Зона касания не ниже 36 (основные кнопки 48+): раньше встречались 30 и 32.
+    final double h = height < 36 ? 36 : height;
 
     final Widget content = Container(
       width: expand ? double.infinity : null,
-      height: height,
+      height: h,
       padding: EdgeInsets.symmetric(horizontal: dense ? 13 : 18),
       decoration: BoxDecoration(
         color: bg,
@@ -43,9 +45,11 @@ class UButton extends StatelessWidget {
         boxShadow: primary
             ? [
                 BoxShadow(
-                  color: UPalette.mint.withValues(alpha: 0.18),
-                  blurRadius: 24,
-                  offset: const Offset(0, 8),
+                  // Мягкая тень по форме кнопки: большой blur давал «пятно»,
+                  // которое выходило за край экрана.
+                  color: UPalette.mint.withValues(alpha: 0.12),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4),
                 ),
               ]
             : null,
@@ -102,7 +106,7 @@ class UIconButton extends StatelessWidget {
     super.key,
     required this.icon,
     this.onTap,
-    this.size = 36,
+    this.size = 44,
     this.iconSize = 18,
     this.tooltip,
   });
@@ -115,14 +119,16 @@ class UIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Зона касания не меньше 40x40 (значок остаётся своего размера).
+    final double box = size < 40 ? 40 : size;
     final Widget button = Material(
       color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(size * 0.3),
+        borderRadius: BorderRadius.circular(box * 0.3),
         onTap: onTap,
         child: SizedBox(
-          width: size,
-          height: size,
+          width: box,
+          height: box,
           child: Icon(icon, size: iconSize, color: UPalette.text2),
         ),
       ),
@@ -156,7 +162,11 @@ class UCard extends StatelessWidget {
         border: Border.all(color: UPalette.line),
         borderRadius: BorderRadius.circular(radius),
         boxShadow: const [
-          BoxShadow(color: Color(0x2E000000), blurRadius: 40, offset: Offset(0, 12)),
+          BoxShadow(
+            color: Color(0x2E000000),
+            blurRadius: 40,
+            offset: Offset(0, 12),
+          ),
         ],
       ),
       child: child,
@@ -174,7 +184,11 @@ class SectionLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       text.toUpperCase(),
-      style: uiStyle(10.5, weight: FontWeight.w700, color: color).copyWith(letterSpacing: 1.2),
+      style: uiStyle(
+        10.5,
+        weight: FontWeight.w700,
+        color: color,
+      ).copyWith(letterSpacing: 1.2),
     );
   }
 }
@@ -189,7 +203,8 @@ class USegmented extends StatelessWidget {
     this.expand = false,
     this.height = 28,
     this.fontSize = 11.5,
-  });  final List<String> options;
+  });
+  final List<String> options;
   final int selected;
   final ValueChanged<int> onChanged;
   final bool expand;
@@ -216,7 +231,11 @@ class USegmented extends StatelessWidget {
             ),
             child: Text(
               options[i],
-              style: uiStyle(fontSize, weight: FontWeight.w600, color: active ? UPalette.text : UPalette.text3),
+              style: uiStyle(
+                fontSize,
+                weight: FontWeight.w600,
+                color: active ? UPalette.text : UPalette.text3,
+              ),
             ),
           ),
         ),
@@ -237,6 +256,88 @@ class USegmented extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: children,
       ),
+    );
+  }
+}
+
+/// Вертикальный список взаимоисключающих опций (радиокнопки).
+///
+/// Нужен там, где подписи длинные и [USegmented] не помещается: автоприём
+/// (4 режима) в настройках и на карточке мессенджера.
+class UOptionList extends StatelessWidget {
+  const UOptionList({
+    super.key,
+    required this.options,
+    required this.selected,
+    required this.onChanged,
+    this.compact = false,
+  });
+
+  final List<String> options;
+  final int selected;
+  final ValueChanged<int> onChanged;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        for (int i = 0; i < options.length; i++)
+          Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(9),
+              onTap: () => onChanged(i),
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  vertical: compact ? 5 : 7,
+                  horizontal: 4,
+                ),
+                child: Row(
+                  children: <Widget>[
+                    Container(
+                      width: 16,
+                      height: 16,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: i == selected
+                              ? UPalette.mint
+                              : UPalette.lineStrong,
+                        ),
+                      ),
+                      child: i == selected
+                          ? Container(
+                              width: 8,
+                              height: 8,
+                              decoration: const BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: UPalette.mint,
+                              ),
+                            )
+                          : null,
+                    ),
+                    const SizedBox(width: 9),
+                    Expanded(
+                      child: Text(
+                        options[i],
+                        style: uiStyle(
+                          compact ? 11.5 : 12.5,
+                          weight: i == selected
+                              ? FontWeight.w600
+                              : FontWeight.w400,
+                          color: i == selected ? UPalette.text : UPalette.text2,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }
@@ -270,7 +371,9 @@ class UCheckline extends StatelessWidget {
             margin: const EdgeInsets.only(top: 1),
             decoration: BoxDecoration(
               color: value ? UPalette.mint : UPalette.fieldBg,
-              border: Border.all(color: value ? UPalette.mint : UPalette.lineStrong),
+              border: Border.all(
+                color: value ? UPalette.mint : UPalette.lineStrong,
+              ),
               borderRadius: BorderRadius.circular(6),
             ),
             child: value
@@ -302,26 +405,33 @@ class USwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Зона касания 46x44 вокруг самого переключателя 38x22.
     return GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onTap: () => onChanged(!value),
-      child: Container(
-        width: 38,
-        height: 22,
-        padding: const EdgeInsets.all(2),
-        decoration: BoxDecoration(
-          color: value ? UPalette.mintBg : UPalette.surface3,
-          border: Border.all(color: value ? UPalette.mintLine : UPalette.lineStrong),
-          borderRadius: BorderRadius.circular(999),
-        ),
-        child: AnimatedAlign(
-          duration: const Duration(milliseconds: 150),
-          alignment: value ? Alignment.centerRight : Alignment.centerLeft,
-          child: Container(
-            width: 16,
-            height: 16,
-            decoration: BoxDecoration(
-              color: value ? UPalette.mint : const Color(0xFF8FA0B3),
-              borderRadius: BorderRadius.circular(999),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 11),
+        child: Container(
+          width: 38,
+          height: 22,
+          padding: const EdgeInsets.all(2),
+          decoration: BoxDecoration(
+            color: value ? UPalette.mintBg : UPalette.surface3,
+            border: Border.all(
+              color: value ? UPalette.mintLine : UPalette.lineStrong,
+            ),
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: AnimatedAlign(
+            duration: const Duration(milliseconds: 150),
+            alignment: value ? Alignment.centerRight : Alignment.centerLeft,
+            child: Container(
+              width: 16,
+              height: 16,
+              decoration: BoxDecoration(
+                color: value ? UPalette.mint : UPalette.text3,
+                borderRadius: BorderRadius.circular(999),
+              ),
             ),
           ),
         ),
@@ -344,6 +454,7 @@ class UTextField extends StatelessWidget {
     this.autocorrect = true,
     this.enableSuggestions = true,
     this.suffix,
+    this.onSubmitted,
   });
 
   final String label;
@@ -358,6 +469,9 @@ class UTextField extends StatelessWidget {
   final bool enableSuggestions;
   final Widget? suffix;
 
+  /// Enter в поле (например, «войти» после пароля).
+  final VoidCallback? onSubmitted;
+
   @override
   Widget build(BuildContext context) {
     final Widget field = TextField(
@@ -369,6 +483,8 @@ class UTextField extends StatelessWidget {
       maxLines: obscure ? 1 : maxLines,
       minLines: obscure ? 1 : minLines,
       keyboardType: keyboardType,
+      textInputAction: onSubmitted == null ? null : TextInputAction.done,
+      onSubmitted: onSubmitted == null ? null : (_) => onSubmitted!(),
       cursorColor: UPalette.mint,
       style: uiStyle(13.5, color: UPalette.text),
       decoration: InputDecoration(
@@ -378,7 +494,10 @@ class UTextField extends StatelessWidget {
         filled: true,
         fillColor: UPalette.fieldBg,
         isDense: true,
-        contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: maxLines > 1 ? 12 : 14),
+        contentPadding: EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: maxLines > 1 ? 12 : 14,
+        ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(13),
           borderSide: const BorderSide(color: UPalette.lineStrong),
@@ -397,7 +516,10 @@ class UTextField extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: uiStyle(11.5, weight: FontWeight.w600, color: UPalette.text2)),
+        Text(
+          label,
+          style: uiStyle(11.5, weight: FontWeight.w600, color: UPalette.text2),
+        ),
         const SizedBox(height: 6),
         field,
       ],
@@ -427,7 +549,9 @@ class UProgress extends StatelessWidget {
             widthFactor: value.clamp(0.0, 1.0),
             child: Container(
               decoration: const BoxDecoration(
-                gradient: LinearGradient(colors: [Color(0xFF2FBF85), UPalette.mint]),
+                gradient: LinearGradient(
+                  colors: [Color(0xFF2FBF85), UPalette.mint],
+                ),
               ),
             ),
           ),
@@ -439,7 +563,14 @@ class UProgress extends StatelessWidget {
 
 /// Маленький «пакетный» индикатор иконки (menu / inbox).
 class UIconBadge extends StatelessWidget {
-  const UIconBadge({super.key, required this.icon, this.color = UPalette.text2, this.background = UPalette.surface3, this.border = UPalette.line, this.size = 32});
+  const UIconBadge({
+    super.key,
+    required this.icon,
+    this.color = UPalette.text2,
+    this.background = UPalette.surface3,
+    this.border = UPalette.line,
+    this.size = 32,
+  });
 
   final IconData icon;
   final Color color;
@@ -512,7 +643,8 @@ class USheetCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final double maxHeight = MediaQuery.sizeOf(context).height * maxHeightFactor;
+    final double maxHeight =
+        MediaQuery.sizeOf(context).height * maxHeightFactor;
     return Container(
       width: width,
       constraints: BoxConstraints(maxHeight: maxHeight),
@@ -526,7 +658,11 @@ class USheetCard extends StatelessWidget {
         border: Border.all(color: UPalette.lineStrong),
         borderRadius: BorderRadius.circular(radius),
         boxShadow: const [
-          BoxShadow(color: Color(0x73000000), blurRadius: 64, offset: Offset(0, 24)),
+          BoxShadow(
+            color: Color(0x73000000),
+            blurRadius: 64,
+            offset: Offset(0, 24),
+          ),
         ],
       ),
       child: Column(
@@ -538,18 +674,22 @@ class USheetCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   title,
-                  style: uiStyle(17, weight: FontWeight.w600).copyWith(letterSpacing: -0.2),
+                  style: uiStyle(
+                    17,
+                    weight: FontWeight.w600,
+                  ).copyWith(letterSpacing: -0.2),
                 ),
               ),
-              UIconButton(icon: Icons.close, onTap: onClose, size: 32, iconSize: 17),
+              UIconButton(
+                icon: Icons.close,
+                onTap: onClose,
+                size: 32,
+                iconSize: 17,
+              ),
             ],
           ),
           const SizedBox(height: 16),
-          Flexible(
-            child: SingleChildScrollView(
-              child: child,
-            ),
-          ),
+          Flexible(child: SingleChildScrollView(child: child)),
         ],
       ),
     );
@@ -557,6 +697,14 @@ class USheetCard extends StatelessWidget {
 }
 
 /// Открывает лист: на телефоне — снизу, на широком экране — по центру.
+///
+/// Android рисует приложение edge-to-edge (targetSdk 36), а модальные маршруты
+/// находятся вне `SafeArea` страницы. Высокий лист прижимается к низу, и его верх
+/// иначе уезжает под статус-бар и вырез камеры — вместе с заголовком и крестиком.
+/// Поэтому включён `useSafeArea`: сам Flutter добавляет `SafeArea` сверху и по
+/// бокам. Без него модальный лист делает `MediaQuery.removePadding(removeTop: true)`,
+/// и `SafeArea` внутри листа на верх не действует. Низ листа `SafeArea` не
+/// трогает (`bottom: false`): там нужна клавиатура или системная панель.
 Future<T?> showUSheet<T>(
   BuildContext context,
   Widget Function(BuildContext context, VoidCallback close) builder,
@@ -568,10 +716,16 @@ Future<T?> showUSheet<T>(
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       barrierColor: const Color(0xA604070B),
+      useSafeArea: true,
       builder: (ctx) {
         void close() => Navigator.of(ctx).pop();
+        final EdgeInsets viewPadding = MediaQuery.viewPaddingOf(ctx);
+        final EdgeInsets viewInsets = MediaQuery.viewInsetsOf(ctx);
+        final double bottomInset = viewInsets.bottom > viewPadding.bottom
+            ? viewInsets.bottom
+            : viewPadding.bottom;
         return Padding(
-          padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
+          padding: EdgeInsets.only(bottom: bottomInset),
           child: Align(
             alignment: Alignment.bottomCenter,
             child: Padding(
@@ -594,11 +748,13 @@ Future<T?> showUSheet<T>(
     barrierColor: const Color(0xA604070B),
     builder: (ctx) {
       void close() => Navigator.of(ctx).pop();
-      return Align(
-        alignment: Alignment.center,
-        child: Material(
-          type: MaterialType.transparency,
-          child: builder(ctx, close),
+      return SafeArea(
+        child: Align(
+          alignment: Alignment.center,
+          child: Material(
+            type: MaterialType.transparency,
+            child: builder(ctx, close),
+          ),
         ),
       );
     },
@@ -638,13 +794,121 @@ class URowTile extends StatelessWidget {
               children: [
                 Text(title, style: uiStyle(13, weight: FontWeight.w600)),
                 const SizedBox(height: 1),
-                Text(hint, style: uiStyle(11.5, color: UPalette.text3, height: 1.3)),
+                Text(
+                  hint,
+                  style: uiStyle(11.5, color: UPalette.text3, height: 1.3),
+                ),
               ],
             ),
           ),
           const SizedBox(width: 14),
-          Flexible(child: Align(alignment: Alignment.centerRight, child: trailing)),
+          Flexible(
+            child: Align(alignment: Alignment.centerRight, child: trailing),
+          ),
         ],
+      ),
+    );
+  }
+}
+
+/// Контроллер поля в диалоге нельзя освобождать сразу после закрытия: диалог ещё
+/// играет анимацию закрытия и перестраивает поле (иначе «used after being disposed»).
+void disposeLater(ChangeNotifier c) => Future<void>.delayed(const Duration(milliseconds: 600), c.dispose);
+
+/// Раскрывающийся блок: заголовок со счётчиком и стрелкой, содержимое сворачивается.
+class UExpandSection extends StatefulWidget {
+  const UExpandSection({
+    super.key,
+    required this.title,
+    required this.child,
+    this.count,
+    this.initiallyExpanded = true,
+  });
+
+  final Widget title;
+  final Widget child;
+  final int? count;
+  final bool initiallyExpanded;
+
+  @override
+  State<UExpandSection> createState() => _UExpandSectionState();
+}
+
+class _UExpandSectionState extends State<UExpandSection> {
+  late bool _open = widget.initiallyExpanded;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: () => setState(() => _open = !_open),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
+            child: Row(
+              children: [
+                widget.title,
+                const Spacer(),
+                if (widget.count != null)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+                    decoration: BoxDecoration(color: UPalette.line, borderRadius: BorderRadius.circular(999)),
+                    child: Text('${widget.count}', style: monoStyle(12, weight: FontWeight.w500, color: UPalette.text2, spacing: 0)),
+                  ),
+                const SizedBox(width: 4),
+                AnimatedRotation(
+                  turns: _open ? 0.5 : 0,
+                  duration: const Duration(milliseconds: 160),
+                  child: const Icon(Icons.keyboard_arrow_down_rounded, size: 20, color: UPalette.text3),
+                ),
+              ],
+            ),
+          ),
+        ),
+        AnimatedSize(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOut,
+          alignment: Alignment.topCenter,
+          // Содержимое остаётся в дереве (состояние и загрузка не теряются), просто скрыто.
+          child: Offstage(offstage: !_open, child: widget.child),
+        ),
+      ],
+    );
+  }
+}
+
+/// Компактная кнопка языка для шапки: показывает язык, на который переключит.
+class ULanguageChip extends StatelessWidget {
+  const ULanguageChip({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocale locale = AppLocale.of(context);
+    final bool en = locale.lang == 'en';
+    return Tooltip(
+      message: locale.s.language,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => locale.onLangChanged(en ? 'ru' : 'en'),
+          child: SizedBox(
+            height: 40,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.language_rounded, size: 17, color: UPalette.text2),
+                  const SizedBox(width: 5),
+                  Text(en ? 'EN' : 'RU', style: uiStyle(12.5, weight: FontWeight.w700, color: UPalette.text2)),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -663,9 +927,31 @@ class ULanguageToggle extends StatelessWidget {
       options: const <String>['RU', 'EN'],
       selected: locale.lang == 'en' ? 1 : 0,
       height: height,
-      fontSize: 10.5,
+      fontSize: 12,
       onChanged: (int i) => locale.onLangChanged(i == 1 ? 'en' : 'ru'),
     );
   }
 }
 
+
+/// Состояние идущего обновления проверки (job «open»): его ведёт приложение
+/// (main.dart), а полоса проверки на кошельке показывает прогресс и «Отмена».
+/// Закрытие листа или клик мимо не теряют обновление: состояние живёт здесь.
+class RefreshScope extends InheritedWidget {
+  const RefreshScope({
+    super.key,
+    required this.active,
+    required this.phase,
+    required this.onCancel,
+    required super.child,
+  });
+
+  final bool active;
+  final String phase;
+  final VoidCallback onCancel;
+
+  static RefreshScope? maybeOf(BuildContext context) => context.dependOnInheritedWidgetOfExactType<RefreshScope>();
+
+  @override
+  bool updateShouldNotify(RefreshScope old) => active != old.active || phase != old.phase;
+}

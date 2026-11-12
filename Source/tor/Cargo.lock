@@ -1292,93 +1292,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "flint-gateway"
-version = "0.1.0"
-dependencies = [
- "data-encoding",
- "flint-messenger",
- "serde",
- "serde_json",
- "uuid",
-]
-
-[[package]]
-name = "flint-messenger"
-version = "0.1.0"
-dependencies = [
- "argon2",
- "base64 0.13.1",
- "bech32",
- "chacha20 0.8.2",
- "chacha20poly1305",
- "curve25519-dalek",
- "data-encoding",
- "ed25519-dalek",
- "getrandom 0.2.17",
- "hkdf",
- "hmac",
- "ring",
- "rustls",
- "secp256k1",
- "serde",
- "serde_json",
- "sha2",
- "sha3 0.10.9",
- "thiserror 2.0.21",
- "tungstenite",
- "url",
- "uuid",
- "x25519-dalek",
- "zeroize",
-]
-
-[[package]]
-name = "flint-messenger-wallet"
-version = "0.1.0"
-dependencies = [
- "chacha20poly1305",
- "data-encoding",
- "flint-gateway",
- "flint-messenger",
- "flint-tor-arti",
- "getrandom 0.2.17",
- "hkdf",
- "serde",
- "serde_json",
- "sha2",
- "thiserror 2.0.21",
- "zeroize",
-]
-
-[[package]]
-name = "flint-tor-arti"
-version = "0.1.0"
-dependencies = [
- "arti-client",
- "bech32",
- "bytes",
- "data-encoding",
- "ed25519-dalek",
- "fs-mistrust",
- "fslock-guard 0.8.2",
- "futures",
- "http-body-util",
- "hyper",
- "hyper-util",
- "log",
- "sha2",
- "sha3 0.10.9",
- "thiserror 2.0.21",
- "tokio",
- "tor-hscrypto",
- "tor-hsrproxy",
- "tor-hsservice",
- "tor-keymgr",
- "tor-llcrypto",
- "tor-rtcompat",
-]
-
-[[package]]
 name = "fluid-let"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1542,6 +1455,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "futures-rustls"
+version = "0.26.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a8f2f12607f92c69b12ed746fabf9ca4f5c482cba46679c1a75b874ed7c26adb"
+dependencies = [
+ "futures-io",
+ "rustls",
+ "rustls-pki-types",
+]
+
+[[package]]
 name = "futures-sink"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1634,10 +1558,112 @@ dependencies = [
 ]
 
 [[package]]
+name = "glaux-gateway"
+version = "0.1.0"
+dependencies = [
+ "data-encoding",
+ "glaux-messenger",
+ "serde",
+ "serde_json",
+ "uuid",
+]
+
+[[package]]
+name = "glaux-messenger"
+version = "0.1.0"
+dependencies = [
+ "argon2",
+ "base64 0.13.1",
+ "bech32",
+ "chacha20 0.8.2",
+ "chacha20poly1305",
+ "curve25519-dalek",
+ "data-encoding",
+ "ed25519-dalek",
+ "getrandom 0.2.17",
+ "hkdf",
+ "hmac",
+ "ring",
+ "rustls",
+ "secp256k1",
+ "serde",
+ "serde_json",
+ "sha2",
+ "sha3 0.10.9",
+ "thiserror 2.0.21",
+ "tungstenite",
+ "url",
+ "uuid",
+ "x25519-dalek",
+ "zeroize",
+]
+
+[[package]]
+name = "glaux-messenger-wallet"
+version = "0.1.0"
+dependencies = [
+ "chacha20poly1305",
+ "data-encoding",
+ "getrandom 0.2.17",
+ "glaux-gateway",
+ "glaux-messenger",
+ "glaux-tor-arti",
+ "hkdf",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror 2.0.21",
+ "zeroize",
+]
+
+[[package]]
+name = "glaux-tor-arti"
+version = "0.1.0"
+dependencies = [
+ "arti-client",
+ "bech32",
+ "bytes",
+ "data-encoding",
+ "ed25519-dalek",
+ "fs-mistrust",
+ "fslock-guard 0.8.2",
+ "futures",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "log",
+ "rustls",
+ "sha2",
+ "sha3 0.10.9",
+ "thiserror 2.0.21",
+ "tokio",
+ "tor-hscrypto",
+ "tor-hsrproxy",
+ "tor-hsservice",
+ "tor-keymgr",
+ "tor-llcrypto",
+ "tor-rtcompat",
+]
+
+[[package]]
 name = "glob-match"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9985c9503b412198aa4197559e9a318524ebc4519c229bfa05a535828c950b9d"
+
+[[package]]
+name = "grinsight-tor"
+version = "0.1.0"
+dependencies = [
+ "data-encoding",
+ "glaux-messenger",
+ "glaux-messenger-wallet",
+ "glaux-tor-arti",
+ "libsqlite3-sys",
+ "serde",
+ "serde_json",
+ "zeroize",
+]
 
 [[package]]
 name = "group"
@@ -3263,6 +3289,7 @@ version = "0.23.46"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "48e13bd8c0e9365c43cfa5c9e8f9ad49d3c8444926c9aac819e0e4dc503c8fdf"
 dependencies = [
+ "log",
  "once_cell",
  "ring",
  "rustls-pki-types",
@@ -5236,11 +5263,15 @@ dependencies = [
  "dyn-clone",
  "educe",
  "futures",
+ "futures-rustls",
  "hex",
  "libc",
  "native-tls",
  "paste",
  "pin-project",
+ "rustls",
+ "rustls-pki-types",
+ "rustls-webpki",
  "socket2",
  "thiserror 2.0.21",
  "tokio",
@@ -5462,20 +5493,6 @@ name = "unicode-xid"
 version = "0.2.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ebc1c04c71510c7f702b52b7c350734c9ff1295c464a03335b00bb84fc54f853"
-
-[[package]]
-name = "unity-tor"
-version = "0.1.0"
-dependencies = [
- "data-encoding",
- "flint-messenger",
- "flint-messenger-wallet",
- "flint-tor-arti",
- "libsqlite3-sys",
- "serde",
- "serde_json",
- "zeroize",
-]
 
 [[package]]
 name = "universal-hash"

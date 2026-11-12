@@ -3,7 +3,7 @@
 #   .\make_release.ps1 -Keygen
 #        once: new release key. The secret seed goes to C:\DHW\release-key\
 #        (outside the app folder, never shipped, never in backups); its public
-#        key is added to unity-state\release-keys.txt and compiled into the app.
+#        key is added to grinsight-state\release-keys.txt and compiled into the app.
 #
 #   .\make_release.ps1
 #        take the newest cross-checked mainnet checkpoint (mainnet-cp-run-* with
@@ -11,14 +11,14 @@
 #        would. Then ship release\ with the app.
 #
 #   -Seed <file>  -KeyId <n>  -From <mainnet-cp-run folder>   (optional)
-param([switch]$Keygen, [string]$Seed = 'C:\DHW\release-key\unity-release.seed', [int]$KeyId = 1, [string]$From = '')
+param([switch]$Keygen, [string]$Seed = 'C:\DHW\release-key\grinsight-release.seed', [int]$KeyId = 1, [string]$From = '')
 
 $ErrorActionPreference = 'Stop'
 Set-Location -Path $PSScriptRoot
 $env:CARGO_TARGET_DIR = "$PSScriptRoot\.build\target"
 $env:CARGO_HOME = "$PSScriptRoot\.build\cargo-home"
 $exe = "$PSScriptRoot\.build\target\release\reverse-wtema-header-sync.exe"
-$keys = Join-Path $PSScriptRoot 'unity-state\release-keys.txt'
+$keys = Join-Path $PSScriptRoot 'grinsight-state\release-keys.txt'
 
 function Build() {
     cmd /c "cargo build --offline --locked --release --manifest-path header-sync\Cargo.toml 1> .build\release-build.log 2>&1"
@@ -34,7 +34,7 @@ if ($Keygen) {
     $pk = ($out | Where-Object { $_ -like 'RELEASE_PUBKEY=*' } | Select-Object -First 1)
     if (-not $pk) { throw 'keygen failed' }
     Add-Content -Path $keys -Value "$KeyId $($pk.Substring(15))" -Encoding ASCII
-    Write-Host "public key $KeyId added to unity-state\release-keys.txt (compiled into the app on the next build)"
+    Write-Host "public key $KeyId added to grinsight-state\release-keys.txt (compiled into the app on the next build)"
     Write-Host "SECRET seed: $Seed - back it up offline; whoever has it can sign checkpoints for every user"
     exit 0
 }

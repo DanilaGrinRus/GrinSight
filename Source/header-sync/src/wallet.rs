@@ -1,8 +1,8 @@
 //! Network side of the wallet: broadcast a finished transaction to peers.
-//! Keys, discovery and transactions live in `unity_state::wallet`.
+//! Keys, discovery and transactions live in `grinsight_state::wallet`.
 
 use super::*;
-pub(super) use unity_state::wallet::*;
+pub(super) use grinsight_state::wallet::*;
 use grin_core::core::{Transaction, Weighting};
 
 /// Send `tx` to a peer as a fluff transaction and keep the connection open

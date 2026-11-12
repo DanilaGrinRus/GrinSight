@@ -31,9 +31,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 // Network-free core (stage 1): header verification, header MMR, checkpoints,
 // signed releases, chain choice.
-use unity_state::headers::*;
-use unity_state::{mmr, release};
-use unity_state::outputs::bind_block;
+use grinsight_state::headers::*;
+use grinsight_state::{mmr, release};
+use grinsight_state::outputs::bind_block;
 
 mod pibd;
 mod gap;
@@ -645,7 +645,7 @@ fn usage() -> ! {
          [--state-dir DIR] [--batches N] [--write-checkpoint FILE] \
          [--tail-blocks N | --fetch-all-blocks] [--blocks-dir DIR] [--digest-run] [--stop-at HEIGHT] [--confirm-peer IP:PORT ...] [--mainnet]\n  \
          describe: reverse-wtema-header-sync [--mainnet] --describe-checkpoint FILE   (validate + print header fields)\n  \
-         probe:    reverse-wtema-header-sync [--mainnet] --probe-peer IP:PORT ...   (handshake; print agent, capabilities, PIBD support)\n  \
+         header-proof-peers: reverse-wtema-header-sync [--mainnet] --header-proof-peers   (DNS seeds; print patched peers)\n  probe:    reverse-wtema-header-sync [--mainnet] --probe-peer IP:PORT ...   (handshake; print agent, capabilities, PIBD support)\n  \
          address:  reverse-wtema-header-sync [--mainnet] --slatepack-address --seeds FILE\n  \
          receive:  reverse-wtema-header-sync [--mainnet] --receive-slatepack S1.txt --seeds FILE [--wallet N] --response-out S2.txt --pending FILE [--known-outputs FILE] [--tip-height H]\n  \
          finalize: reverse-wtema-header-sync [--mainnet] --finalize-slatepack S2.txt --seeds FILE --send-context FILE --tx-out FILE   (sender side; then --broadcast-tx)\n  \
@@ -1099,9 +1099,9 @@ fn main() {
         }
     }
     if rest.iter().any(|a| a == "--finalize-invoice") {
-        let m = parse_or_usage(rest, &[("--finalize-invoice", true, false), ("--seeds", true, false), ("--invoice-context", true, false), ("--tx-out", true, false)]);
+        let m = parse_or_usage(rest, &[("--finalize-invoice", true, false), ("--seeds", true, false), ("--invoice-context", true, false), ("--tx-out", true, false), ("--slate-json-out", true, false)]);
         let (Some(i2), Some(seeds), Some(ctx), Some(out)) = (one(&m, "--finalize-invoice"), one(&m, "--seeds"), one(&m, "--invoice-context"), one(&m, "--tx-out")) else { usage() };
-        match receive::finalize_invoice_file(seeds, ctx, i2, out) {
+        match receive::finalize_invoice_file(seeds, ctx, i2, out, one(&m, "--slate-json-out")) {
             Ok(()) => std::process::exit(0),
             Err(e) => { eprintln!("FINALIZE=FAIL {e}"); println!("FINALIZE=FAIL {e}"); std::process::exit(1) }
         }
@@ -1129,16 +1129,27 @@ fn main() {
         let m = parse_or_usage(rest, &[
             ("--receive-slatepack", true, false), ("--seeds", true, false), ("--wallet", true, false),
             ("--response-out", true, false), ("--known-outputs", true, false), ("--pending", true, false),
-            ("--tip-height", true, false),
+            ("--tip-height", true, false), ("--armor-out", true, false),
         ]);
         let (Some(input), Some(seeds), Some(out), Some(pending)) =
             (one(&m, "--receive-slatepack"), one(&m, "--seeds"), one(&m, "--response-out"), one(&m, "--pending")) else { usage() };
         let wallet: usize = one(&m, "--wallet").and_then(|x| x.parse().ok()).unwrap_or(1);
         let tip = one(&m, "--tip-height").and_then(|x| x.parse().ok());
-        match receive::receive_file(seeds, wallet, input, out, one(&m, "--known-outputs"), pending, tip) {
+        match receive::receive_file(seeds, wallet, input, out, one(&m, "--known-outputs"), pending, tip, one(&m, "--armor-out")) {
             Ok(()) => std::process::exit(0),
             Err(e) => { eprintln!("RECEIVE=FAIL {e}"); println!("RECEIVE=FAIL {e}"); std::process::exit(1) }
         }
+    }
+    if rest.iter().any(|a| a == "--header-proof-peers") {
+        let m = parse_or_usage(rest, &[("--header-proof-peers", false, false), ("--header-proof-peer", true, true)]);
+        let extra = m.get("--header-proof-peer").cloned().unwrap_or_default();
+        let (checked, peers) = gap::find_header_proof_peers(mainnet, &extra);
+        for p in &peers {
+            println!("HEADER_PROOF_PEER={} agent={:?} height={}", p.addr, p.agent, p.height);
+        }
+        println!("HEADER_PROOF_CHECKED={checked}");
+        println!("HEADER_PROOF_PATCHED={}", peers.len());
+        std::process::exit(if peers.is_empty() { 3 } else { 0 });
     }
     if rest.iter().any(|a| a == "--probe-peer") {
         let m = parse_or_usage(rest, &[("--probe-peer", true, true), ("--discover", false, false)]);
@@ -1605,7 +1616,7 @@ mod tests {
     #[test]
     fn progress_snapshots_resume() {
         setup();
-        let dir = std::env::temp_dir().join(format!("unity-progress-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("grinsight-progress-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let d = dir.to_str().unwrap();
         assert!(load_progress(d).is_none());

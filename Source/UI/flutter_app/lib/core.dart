@@ -12,7 +12,8 @@ abstract class WalletCore {
   Future<List<WalletProfile>> profiles();
 
   /// Фраза нового кошелька из системного CSPRNG ядра.
-  Future<String> newPhrase();
+  /// words: 12 | 18 | 24 (по умолчанию 24)
+  Future<String> newPhrase({int words = 24});
 
   /// Проверка контрольной суммы/слов до restore.
   Future<void> checkPhrase(String phrase);
@@ -49,15 +50,59 @@ abstract class WalletCore {
 
   Future<void> autoAccept(String mode);
 
+  /// Seed-фраза открытого кошелька (только при верном пароле).
+  Future<String> showPhrase(String password);
+
+  Future<void> changePassword(String oldPassword, String newPassword);
+
+  /// Переименовать открытый кошелёк (имя профиля на устройстве).
+  Future<void> renameWallet(String name);
+
+  /// Своё имя контакта (адрес не меняется; повторное `contacts.add` заменяет запись).
+  Future<void> renameContact(String id, String name);
+
   /// Запустить Tor (если ядро собрано с Tor).
   Future<void> torStart();
 
+  /// Статус Tor: запущен ли и сколько платежей ждёт ручного решения.
+  ///
+  /// Опрашивается часто (2 с), пока [TorStatusInfo.pendingCount] > 0, иначе редко.
+  Future<TorStatusInfo> torStatus();
+
+  /// Входящие платежи, ожидающие решения пользователя (`tor.pending`).
+  Future<List<PendingPayment>> torPending();
+
+  /// Решение по входящему платежу (`tor.decide`).
+  ///
+  /// [addContact] — добавить отправителя в адресную книгу с автоприёмом;
+  /// [name] — имя контакта. Для отказа оба поля не важны.
+  Future<PendingDecision> torDecide({
+    required String slateId,
+    required bool accept,
+    bool addContact = true,
+    String name = '',
+  });
+
+  /// Входящие платежи и счета, сохранённые для ручного приёма (`tor.inbox`).
+  Future<List<InboxItem>> torInbox();
+
+  /// Принять платёж из входящих файлом (`wallet.receive` + `inbox_file`).
+  /// Результат содержит S2 для ручной передачи отправителю.
+  Future<ReceiveResult> receiveInbox(String inboxFile);
+
+  /// Оплатить счёт из входящих файлом (`wallet.pay_invoice` + `inbox_file`).
+  Future<WalletJob> payInvoiceInboxJob(String inboxFile);
+
   Future<void> setExtraPeers(List<String> peers);
 
-  Future<CheckpointInfo> checkpointInfo();
+  /// checkpoint | header_proof; persisted in the profile settings.
+  Future<void> setVerifyMode(String mode);
+
+  /// [network] — до входа (без кошелька); после входа берётся сеть кошелька.
+  Future<CheckpointInfo> checkpointInfo({String? network});
 
   /// Создание своей контрольной точки от genesis; cancel = пауза (resume).
-  Future<WalletJob> ownCheckpointJob();
+  Future<WalletJob> ownCheckpointJob({String? network});
 
   Future<void> setCheckpointSource(String source);
 

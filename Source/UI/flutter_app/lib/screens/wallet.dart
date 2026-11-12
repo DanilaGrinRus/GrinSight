@@ -1,14 +1,17 @@
 import 'package:flutter/material.dart';
 
 import '../components.dart';
+import '../core.dart';
 import '../l10n.dart';
 import '../messenger.dart';
+import '../sheets.dart';
 import '../theme.dart';
 import '../wallet_model.dart';
 
 class WalletScreen extends StatelessWidget {
   const WalletScreen({
     super.key,
+    required this.core,
     required this.wide,
     required this.status,
     required this.transactions,
@@ -22,6 +25,7 @@ class WalletScreen extends StatelessWidget {
     required this.onCheckpointOffer,
     required this.onDismissCheckpointOffer,
     required this.onSettings,
+    required this.onLogout,
     required this.onSend,
     required this.onReceive,
     required this.onOpenMessenger,
@@ -32,6 +36,7 @@ class WalletScreen extends StatelessWidget {
     required this.onRefresh,
   });
 
+  final WalletCore core;
   final bool wide;
   final WalletStatus status;
   final List<WalletTx> transactions;
@@ -45,6 +50,7 @@ class WalletScreen extends StatelessWidget {
   final VoidCallback onCheckpointOffer;
   final VoidCallback onDismissCheckpointOffer;
   final VoidCallback onSettings;
+  final VoidCallback onLogout;
   final VoidCallback onSend;
   final VoidCallback onReceive;
   final VoidCallback onOpenMessenger;
@@ -62,11 +68,13 @@ class WalletScreen extends StatelessWidget {
           status: status,
           wide: wide,
           onSettings: onSettings,
+          onLogout: onLogout,
           onVerification: onVerification,
         ),
         Expanded(
           child: wide
               ? _WideBody(
+                  core: core,
                   status: status,
                   transactions: transactions,
                   contacts: contacts,
@@ -79,7 +87,6 @@ class WalletScreen extends StatelessWidget {
                   onDismissCheckpointOffer: onDismissCheckpointOffer,
                   onDeliveryChanged: onDeliveryChanged,
                   onAutoAcceptChanged: onAutoAcceptChanged,
-                  onSettings: onSettings,
                   onContact: onContact,
                   onSend: onSend,
                   onReceive: onReceive,
@@ -87,6 +94,7 @@ class WalletScreen extends StatelessWidget {
                   onRefresh: onRefresh,
                 )
               : _NarrowBody(
+                  core: core,
                   status: status,
                   transactions: transactions,
                   delivery: delivery,
@@ -111,21 +119,24 @@ class _WalletHeader extends StatelessWidget {
     required this.status,
     required this.wide,
     required this.onSettings,
+    required this.onLogout,
     required this.onVerification,
   });
 
   final WalletStatus status;
   final bool wide;
   final VoidCallback onSettings;
+  final VoidCallback onLogout;
   final VoidCallback onVerification;
 
   @override
   Widget build(BuildContext context) {
     final S s = AppLocale.of(context).s;
-    final WalletProof proof = status.proof;
-    final bool verified = proof.verified && proof.tipHeight != null;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 14, 24, 8),
+    return Center(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: wide ? 1040 : double.infinity),
+        child: Padding(
+      padding: EdgeInsets.fromLTRB(wide ? 32 : 24, 10, wide ? 32 : 24, 6),
       child: Row(
         children: [
           const ULogo(size: 32),
@@ -138,7 +149,12 @@ class _WalletHeader extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text('GrinSight', style: uiStyle(15, weight: FontWeight.w700)),
-                  if (wide && status.network == 'floonet') ...[
+                  if (status.profile.isNotEmpty) ...[
+                    const SizedBox(width: 8),
+                    Text(status.profile, style: uiStyle(12, color: UPalette.text3)),
+                  ],
+                  // Тестовая сеть помечена на любой ширине; mainnet без метки.
+                  if (status.network == 'floonet') ...[
                     const SizedBox(width: 10),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
@@ -154,45 +170,25 @@ class _WalletHeader extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          Material(
-            color: Colors.transparent,
-            child: InkWell(
-              borderRadius: BorderRadius.circular(999),
-              onTap: onVerification,
-              child: Container(
-                height: 32,
-                padding: const EdgeInsets.symmetric(horizontal: 11),
-                decoration: BoxDecoration(
-                  color: verified ? UPalette.mintBg : UPalette.amberBg,
-                  border: Border.all(color: verified ? UPalette.mintLine : UPalette.amberLine),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 7,
-                      height: 7,
-                      decoration: BoxDecoration(
-                        color: verified ? UPalette.mint : UPalette.amber,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                    ),
-                    const SizedBox(width: 7),
-                    Text(
-                      verified ? (wide ? s.verifiedBlock(proof.tipHeight!) : s.verified) : (wide ? s.notVerified : s.refreshAction),
-                      style: uiStyle(11.5, weight: FontWeight.w600, color: verified ? UPalette.mint : UPalette.amber),
-                    ),
-                    const SizedBox(width: 2),
-                    Icon(Icons.chevron_right_rounded, size: 15, color: verified ? UPalette.mint : UPalette.amber),
-                  ],
-                ),
-              ),
+          // Все служебные действия — в одной плашке справа.
+          Container(
+            decoration: BoxDecoration(
+              color: UPalette.surface,
+              border: Border.all(color: UPalette.line),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const ULanguageChip(),
+                UIconButton(icon: Icons.settings_outlined, onTap: onSettings, tooltip: s.settings),
+                UIconButton(icon: Icons.logout_rounded, onTap: onLogout, tooltip: s.logout),
+              ],
             ),
           ),
-          const SizedBox(width: 6),
-          UIconButton(icon: Icons.settings_outlined, onTap: onSettings, tooltip: s.settings),
         ],
+      ),
+        ),
       ),
     );
   }
@@ -200,6 +196,7 @@ class _WalletHeader extends StatelessWidget {
 
 class _WideBody extends StatelessWidget {
   const _WideBody({
+    required this.core,
     required this.status,
     required this.transactions,
     required this.contacts,
@@ -212,7 +209,6 @@ class _WideBody extends StatelessWidget {
     required this.onDismissCheckpointOffer,
     required this.onDeliveryChanged,
     required this.onAutoAcceptChanged,
-    required this.onSettings,
     required this.onContact,
     required this.onSend,
     required this.onReceive,
@@ -220,6 +216,7 @@ class _WideBody extends StatelessWidget {
     required this.onRefresh,
   });
 
+  final WalletCore core;
   final WalletStatus status;
   final List<WalletTx> transactions;
   final List<UContact> contacts;
@@ -232,7 +229,6 @@ class _WideBody extends StatelessWidget {
   final VoidCallback onDismissCheckpointOffer;
   final ValueChanged<String> onDeliveryChanged;
   final ValueChanged<String> onAutoAcceptChanged;
-  final VoidCallback onSettings;
   final ValueChanged<UContact> onContact;
   final VoidCallback onSend;
   final VoidCallback onReceive;
@@ -247,11 +243,15 @@ class _WideBody extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(32, 2, 32, 8),
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               SizedBox(
-                width: 320,
-                child: UCard(
+                width: 340,
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                  UCard(
                   padding: const EdgeInsets.all(18),
                   child: MessengerContent(
                     delivery: delivery,
@@ -261,8 +261,12 @@ class _WideBody extends StatelessWidget {
                     onTorStart: onTorStart,
                     onDelivery: onDeliveryChanged,
                     onAutoAccept: onAutoAcceptChanged,
-                    onSettings: onSettings,
                     onContact: onContact,
+                  ),
+                ),
+                      const SizedBox(height: 14),
+                      _HistoryCard(transactions: transactions, network: status.network),
+                    ],
                   ),
                 ),
               ),
@@ -274,15 +278,21 @@ class _WideBody extends StatelessWidget {
                     children: [
                       _BalanceCard(status: status),
                       const SizedBox(height: 10),
+                      // Настоящая проверка показывается всегда; режим «будущее» —
+                      // только пометка (живой header-proof путь ещё не подключён).
                       _VerificationStrip(status: status, onTap: onVerification, onRefresh: onRefresh),
+                      if (status.headerProof) ...[
+                        const SizedBox(height: 8),
+                        const _FutureStrip(),
+                      ],
                       const SizedBox(height: 14),
                       _Actions(onSend: onSend, onReceive: onReceive),
+                      const SizedBox(height: 10),
+                      InboxCard(core: core, network: status.network),
                       if (showCheckpointOffer) ...[
                         const SizedBox(height: 10),
                         _CheckpointOfferCard(onOpen: onCheckpointOffer, onDismiss: onDismissCheckpointOffer),
                       ],
-                      const SizedBox(height: 14),
-                      _HistoryCard(transactions: transactions, network: status.network),
                     ],
                   ),
                 ),
@@ -297,6 +307,7 @@ class _WideBody extends StatelessWidget {
 
 class _NarrowBody extends StatelessWidget {
   const _NarrowBody({
+    required this.core,
     required this.status,
     required this.transactions,
     required this.delivery,
@@ -311,6 +322,7 @@ class _NarrowBody extends StatelessWidget {
     required this.onRefresh,
   });
 
+  final WalletCore core;
   final WalletStatus status;
   final List<WalletTx> transactions;
   final String delivery;
@@ -327,52 +339,24 @@ class _NarrowBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final S s = AppLocale.of(context).s;
-    final String deliveryLabel = delivery == 'grinmail' ? 'Relay' : 'Tor';
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 2, 18, 20),
       children: [
-        _BalanceCard(status: status),
+        _BalanceCard(status: status, compact: true),
         const SizedBox(height: 10),
         _VerificationStrip(status: status, onTap: onVerification, onRefresh: onRefresh),
+        if (status.headerProof) ...[
+          const SizedBox(height: 8),
+          const _FutureStrip(),
+        ],
         const SizedBox(height: 14),
         _Actions(onSend: onSend, onReceive: onReceive),
-        if (showCheckpointOffer) ...[
-          const SizedBox(height: 10),
-          _CheckpointOfferCard(onOpen: onCheckpointOffer, onDismiss: onDismissCheckpointOffer),
-        ],
+        const SizedBox(height: 10),
+        InboxCard(core: core, network: status.network),
         const SizedBox(height: 14),
         _HistoryCard(transactions: transactions, network: status.network),
         const SizedBox(height: 12),
-        Material(
-          color: Colors.transparent,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(18),
-            onTap: onOpenMessenger,
-            child: UCard(
-              padding: const EdgeInsets.all(14),
-              child: Row(
-                children: [
-                  const UIconBadge(icon: Icons.chat_bubble_outline_rounded, color: UPalette.mint, background: UPalette.mintBg, border: UPalette.mintLine, size: 34),
-                  const SizedBox(width: 11),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(s.messenger, style: uiStyle(13, weight: FontWeight.w600)),
-                        const SizedBox(height: 1),
-                        Text(
-                          '$deliveryLabel · ${s.autoAccept.toLowerCase()}: ${s.autoAcceptValue(autoAccept)}',
-                          style: uiStyle(11, color: UPalette.text3),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const Icon(Icons.chevron_right_rounded, size: 20, color: UPalette.text3),
-                ],
-              ),
-            ),
-          ),
-        ),
+        const SizedBox(height: 8),
         const SizedBox(height: 12),
         Text(s.keysStayOnDevice, textAlign: TextAlign.center, style: uiStyle(11, color: UPalette.text3)),
       ],
@@ -381,16 +365,17 @@ class _NarrowBody extends StatelessWidget {
 }
 
 class _BalanceCard extends StatelessWidget {
-  const _BalanceCard({required this.status});
+  const _BalanceCard({required this.status, this.compact = false});
 
   final WalletStatus status;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final S s = AppLocale.of(context).s;
     final WalletBalance b = status.balance;
-    final WalletProof p = status.proof;
-    final bool verified = p.verified;
+    // Строки «зарезервировано / входит / созревает» только если там не ноль.
+    final bool hasDetails = b.reservedNano != 0 || b.incomingNano != 0 || b.immatureNano != 0;
     return UCard(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
       child: Column(
@@ -400,25 +385,7 @@ class _BalanceCard extends StatelessWidget {
             children: [
               SectionLabel(s.available),
               const Spacer(),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: verified ? UPalette.mintBg : UPalette.amberBg,
-                  border: Border.all(color: verified ? UPalette.mintLine : UPalette.amberLine),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(verified ? Icons.verified : Icons.help_outline, size: 11, color: verified ? UPalette.mint : UPalette.amber),
-                    const SizedBox(width: 4),
-                    Text(
-                      verified ? s.proven.toUpperCase() : s.notVerified.toUpperCase(),
-                      style: uiStyle(9.5, weight: FontWeight.w700, color: verified ? UPalette.mint : UPalette.amber).copyWith(letterSpacing: 0.6),
-                    ),
-                  ],
-                ),
-              ),
+              _StatusBadge(status: status),
             ],
           ),
           const SizedBox(height: 6),
@@ -439,17 +406,87 @@ class _BalanceCard extends StatelessWidget {
           ),
           const SizedBox(height: 2),
           Text(s.spendableHint, style: uiStyle(11, color: UPalette.text3)),
-          const SizedBox(height: 10),
-          const Divider(height: 1, color: UPalette.line),
-          const SizedBox(height: 6),
-          _BalanceRow(label: s.reservedLabel, nano: b.reservedNano, hint: s.reservedHint, unit: unitFor(status.network)),
-          _BalanceRow(label: s.incomingLabel, nano: b.incomingNano, hint: s.incomingHint, unit: unitFor(status.network)),
-          _BalanceRow(label: s.immatureLabel, nano: b.immatureNano, hint: s.immatureHint, unit: unitFor(status.network)),
-          const SizedBox(height: 4),
-          Text(
-            '${s.totalLabel}: ${shortGrin(b.totalNano)} ${unitFor(status.network)}',
-            style: uiStyle(11, color: UPalette.text3),
-          ),
+          if (hasDetails && compact) ...[
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                if (b.reservedNano != 0) _MiniBalance(label: s.reservedLabel, nano: b.reservedNano, unit: unitFor(status.network)),
+                if (b.incomingNano != 0) _MiniBalance(label: s.incomingLabel, nano: b.incomingNano, unit: unitFor(status.network)),
+                if (b.immatureNano != 0) _MiniBalance(label: s.immatureLabel, nano: b.immatureNano, unit: unitFor(status.network)),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Text(
+              '${s.totalLabel}: ${shortGrin(b.totalNano)} ${unitFor(status.network)}',
+              style: uiStyle(12, color: UPalette.text3),
+            ),
+          ] else if (hasDetails) ...[
+            const SizedBox(height: 10),
+            const Divider(height: 1, color: UPalette.line),
+            const SizedBox(height: 6),
+            if (b.reservedNano != 0) _BalanceRow(label: s.reservedLabel, nano: b.reservedNano, hint: s.reservedHint, unit: unitFor(status.network)),
+            if (b.incomingNano != 0) _BalanceRow(label: s.incomingLabel, nano: b.incomingNano, hint: s.incomingHint, unit: unitFor(status.network)),
+            if (b.immatureNano != 0) _BalanceRow(label: s.immatureLabel, nano: b.immatureNano, hint: s.immatureHint, unit: unitFor(status.network)),
+            const SizedBox(height: 4),
+            Text(
+              '${s.totalLabel}: ${shortGrin(b.totalNano)} ${unitFor(status.network)}',
+              style: uiStyle(12, color: UPalette.text3),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Единственный индикатор проверки на кошельке: доказан / не проверен /
+/// режим «Будущее» (эксперимент).
+class _StatusBadge extends StatelessWidget {
+  const _StatusBadge({required this.status});
+
+  final WalletStatus status;
+
+  @override
+  Widget build(BuildContext context) {
+    final S s = AppLocale.of(context).s;
+    // Бейдж показывает фактическую проверку; режим «будущее» её не меняет.
+    final bool verified = status.proof.verified;
+    final Color c = verified ? UPalette.mint : UPalette.amber;
+    final Color bg = verified ? UPalette.mintBg : UPalette.amberBg;
+    final Color line = verified ? UPalette.mintLine : UPalette.amberLine;
+    final IconData icon = verified ? Icons.verified : Icons.help_outline;
+    final String label = verified ? s.proven : s.notVerified;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(color: bg, border: Border.all(color: line), borderRadius: BorderRadius.circular(999)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13, color: c),
+          const SizedBox(width: 4),
+          Text(label.toUpperCase(), style: uiStyle(12, weight: FontWeight.w700, color: c).copyWith(letterSpacing: 0.5)),
+        ],
+      ),
+    );
+  }
+}
+
+class _MiniBalance extends StatelessWidget {
+  const _MiniBalance({required this.label, required this.nano, required this.unit});
+
+  final String label;
+  final int nano;
+  final String unit;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('${shortGrin(nano)} $unit', style: monoStyle(12, weight: FontWeight.w600, color: UPalette.text2, spacing: -0.2)),
+          const SizedBox(height: 2),
+          Text(label, style: uiStyle(9.5, color: UPalette.text3), maxLines: 1, overflow: TextOverflow.ellipsis),
         ],
       ),
     );
@@ -491,6 +528,39 @@ class _BalanceRow extends StatelessWidget {
   }
 }
 
+class _FutureStrip extends StatelessWidget {
+  const _FutureStrip();
+
+  @override
+  Widget build(BuildContext context) {
+    final S s = AppLocale.of(context).s;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: UPalette.violetBg,
+        border: Border.all(color: const Color(0x57A78BFA)),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.science_outlined, size: 18, color: UPalette.violet),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(s.futureNoCheckpoint, style: uiStyle(11.5, weight: FontWeight.w700, color: UPalette.violet)),
+                const SizedBox(height: 2),
+                Text(s.futureNoCheckpointNote, style: uiStyle(10.5, color: UPalette.text2, height: 1.4)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _VerificationStrip extends StatelessWidget {
   const _VerificationStrip({required this.status, required this.onTap, required this.onRefresh});
 
@@ -502,12 +572,60 @@ class _VerificationStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     final S s = AppLocale.of(context).s;
     final WalletProof p = status.proof;
-    final bool ok = p.canSpend && p.hasSession && p.fresh && p.tipHeight != null;
+    // Единый критерий с бейджем и окном «Проверка»: WalletProof.verified
+    // (сессия свежая, можно тратить И файл баланса привязан к ней).
+    final bool ok = p.verified && p.tipHeight != null;
     final String text = ok
         ? s.proofLine(p.tipHeight!, p.independentNets > 0 ? p.independentNets : 1, p.tipAgeSeconds ?? 0)
-        : p.hasSession
-            ? s.staleProof
-            : s.refreshNeeded;
+        : !p.balanceOk && p.hasSession
+            ? s.balanceUnproven
+            : p.hasSession
+                ? s.staleProof
+                : s.refreshNeeded;
+    final RefreshScope? refresh = RefreshScope.maybeOf(context);
+    if (refresh != null && refresh.active) {
+      // Идёт обновление: прогресс-полоса, этап и «Отмена» вместо кнопки.
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: UPalette.surface,
+          border: Border.all(color: UPalette.line),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.sync_rounded, size: 18, color: UPalette.mint),
+            const SizedBox(width: 9),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    refresh.phase.isNotEmpty ? refresh.phase : s.refreshing,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: uiStyle(12, weight: FontWeight.w600, color: UPalette.text2),
+                  ),
+                  const SizedBox(height: 6),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(3),
+                    child: const LinearProgressIndicator(
+                      key: Key('refresh-progress'),
+                      minHeight: 4,
+                      color: UPalette.mint,
+                      backgroundColor: UPalette.line,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            UButton(label: s.jobCancel, dense: true, height: 36, expand: false, onTap: refresh.onCancel),
+          ],
+        ),
+      );
+    }
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -527,14 +645,18 @@ class _VerificationStrip extends StatelessWidget {
               Expanded(
                 child: Text(
                   text,
+                  maxLines: 2,
+                  softWrap: true,
+                  overflow: TextOverflow.ellipsis,
                   style: uiStyle(11.5, weight: FontWeight.w600, color: UPalette.text2),
                 ),
               ),
               const SizedBox(width: 8),
-              if (ok)
-                UIconButton(icon: Icons.refresh_rounded, onTap: onRefresh, size: 30, iconSize: 16, tooltip: s.update)
+              if (!ok)
+                // expand: false = ширина по тексту (раньше фикс. 96 px обрезал «Обновить»).
+                UButton(label: s.refreshAction, dense: true, height: 36, expand: false, onTap: onRefresh)
               else
-                UButton(label: s.refreshAction, dense: true, height: 32, onTap: onRefresh),
+                const Icon(Icons.chevron_right_rounded, size: 18, color: UPalette.text3),
             ],
           ),
         ),
@@ -613,34 +735,22 @@ class _HistoryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final S s = AppLocale.of(context).s;
     return UCard(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(s.historyTitle, style: uiStyle(13, weight: FontWeight.w600)),
-                    const SizedBox(height: 1),
-                    Text(s.historySub, style: uiStyle(11, color: UPalette.text3)),
-                  ],
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
+      child: UExpandSection(
+        title: Text(s.historyTitle, style: uiStyle(14, weight: FontWeight.w600)),
+        count: transactions.length,
+        child: transactions.isEmpty
+            ? Padding(
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                child: Tooltip(
+                  message: s.noTransactionsRestoredNote,
+                  child: Text(s.noTransactions, textAlign: TextAlign.center, style: uiStyle(12, color: UPalette.text3)),
                 ),
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [for (final WalletTx tx in transactions) _TxRow(tx: tx, unit: unitFor(network))],
               ),
-              Text('${transactions.length}', style: monoStyle(10.5, weight: FontWeight.w500, color: UPalette.text3, spacing: 0)),
-            ],
-          ),
-          const SizedBox(height: 4),
-          if (transactions.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              child: Text(s.noTransactions, textAlign: TextAlign.center, style: uiStyle(11.5, color: UPalette.text3)),
-            )
-          else
-            for (final WalletTx tx in transactions) _TxRow(tx: tx, unit: unitFor(network)),
-        ],
       ),
     );
   }
@@ -666,6 +776,8 @@ class _TxRow extends StatelessWidget {
         return (color: UPalette.red, bg: UPalette.amberBg, border: UPalette.amberLine, icon: Icons.sync_problem_rounded);
       case TxStage.cancelled:
         return (color: UPalette.text3, bg: UPalette.surface3, border: UPalette.line, icon: Icons.block_rounded);
+      case TxStage.unknown:
+        return (color: UPalette.amber, bg: UPalette.amberBg, border: UPalette.amberLine, icon: Icons.help_outline);
     }
   }
 
@@ -699,12 +811,14 @@ class _TxRow extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 1),
-                Text(
-                  tx.counterparty.isEmpty ? s.txNote(tx) : '${_shortAddress(tx.counterparty)} · ${s.txNote(tx)}',
-                  style: uiStyle(11, color: UPalette.text3),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
+                // «подтверждён» уже есть в бейдже справа: не повторять.
+                if (_subtitle(s).isNotEmpty)
+                  Text(
+                    _subtitle(s),
+                    style: uiStyle(12, color: UPalette.text3),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 if (tx.proof) ...[
                   const SizedBox(height: 1),
                   Row(
@@ -758,9 +872,17 @@ class _TxRow extends StatelessWidget {
     );
   }
 
+  String _subtitle(S s) {
+    final String note = tx.stage == TxStage.confirmed ? '' : s.txNote(tx);
+    final String who = tx.counterparty.isEmpty ? '' : _shortAddress(tx.counterparty);
+    if (who.isEmpty) return note;
+    return note.isEmpty ? who : '$who · $note';
+  }
+
   static String _shortAddress(String value) {
     if (value.length <= 18) return value;
     return '${value.substring(0, 8)}…${value.substring(value.length - 6)}';
   }
 }
+
 

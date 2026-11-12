@@ -128,7 +128,7 @@ class _SlatepackQrViewState extends State<SlatepackQrView> {
               options: <String>[s.qrText, s.qrCode],
               selected: _qr ? 1 : 0,
               height: 26,
-              fontSize: 10.5,
+              fontSize: 12,
               onChanged: (int i) => _setQr(i == 1),
             ),
           ],

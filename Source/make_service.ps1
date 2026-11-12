@@ -1,19 +1,21 @@
 # GrinSight wallet core for the app: builds grinsight-service, the core
-# (reverse-wtema-header-sync) and unity-tor (release, offline, locked) and
+# (reverse-wtema-header-sync) and grinsight-tor (release, offline, locked) and
 # assembles dist\grinsight-core\ - the folder the Flutter app ships next to
 # grinsight.exe. No Python is needed at run time.
 #
 #   .\make_service.ps1            all three programs
-#   .\make_service.ps1 -NoTor     without unity-tor (Tor / messenger off)
-#   -AllowOldCheckpoint            build even if the mainnet checkpoint is older than 25 days
+#   .\make_service.ps1 -NoTor     without grinsight-tor (Tor / messenger off)
+#   -AllowOldCheckpoint            build even if the mainnet checkpoint is older than 90 days
 #
-# A new wallet checks every header from the shipped checkpoint to the tip, and
-# the core takes at most 50 000 headers in one run (about 34 days of Grin):
-# a release checkpoint older than 25 days is refused here. Fresh one:
+# A new wallet checks every header from the shipped checkpoint to the tip
+# (one run takes up to ~355 days of headers; the balance step only needs the
+# last ~3 days). Release policy: a checkpoint is at most 90 days old when the
+# app is built. A user with an older one builds his own in the app
+# («Проверить сам»: every header from genesis). Fresh one:
 #   .\run_mainnet.ps1 -NewCheckpoint -CheckpointOnly; .\make_release.ps1
 #
 # dist\grinsight-core\
-#   grinsight-service.exe  reverse-wtema-header-sync.exe  unity-tor.exe
+#   grinsight-service.exe  reverse-wtema-header-sync.exe  grinsight-tor.exe
 #   checkpoints\floonet\   checkpoint.rwm recent-headers.bin pin.txt
 #   checkpoints\mainnet\   signed release (release\) or the developer pin
 param([switch]$NoTor, [switch]$AllowOldCheckpoint)
@@ -29,7 +31,7 @@ function Build([string[]]$argv) {
 }
 Build @('build', '--offline', '--locked', '--release', '--manifest-path', 'header-sync\Cargo.toml')
 if (-not $NoTor) {
-    Build @('--config', 'tor\vendor.toml', 'build', '--offline', '--locked', '--release', '--manifest-path', 'tor\Cargo.toml', '-p', 'unity-tor')
+    Build @('--config', 'tor\vendor.toml', 'build', '--offline', '--locked', '--release', '--manifest-path', 'tor\Cargo.toml', '-p', 'grinsight-tor')
 }
 
 $rel = "$PSScriptRoot\.build\target\release"
@@ -38,7 +40,7 @@ $fl = Join-Path $out 'checkpoints\floonet'
 $mn = Join-Path $out 'checkpoints\mainnet'
 foreach ($d in $out, $fl, $mn) { New-Item -ItemType Directory -Force -Path $d | Out-Null }
 Copy-Item "$rel\grinsight-service.exe", "$rel\reverse-wtema-header-sync.exe" $out -Force
-if (-not $NoTor) { Copy-Item "$rel\unity-tor.exe" $out -Force }
+if (-not $NoTor) { Copy-Item "$rel\grinsight-tor.exe" $out -Force }
 
 function Sha($f) { (Get-FileHash -Algorithm SHA256 $f).Hash.ToLower() }
 
@@ -86,8 +88,8 @@ foreach ($net in 'mainnet', 'floonet') {
     if (-not (Test-Path $f)) { continue }
     $age = Cp-Age $f
     Write-Host ("{0} checkpoint: height {1}, {2} days old" -f $net, $age.Height, $age.Days)
-    if ($age.Days -gt 25) {
-        $msg = "$net checkpoint is $($age.Days) days old: new wallets will fail after about 34 days (50 000 headers)"
+    if ($age.Days -gt 90) {
+        $msg = "$net checkpoint is $($age.Days) days old (release policy: at most 90)"
         if ($net -eq 'mainnet' -and -not $AllowOldCheckpoint) { throw "$msg. Fresh one: .\run_mainnet.ps1 -NewCheckpoint -CheckpointOnly; .\make_release.ps1 (or -AllowOldCheckpoint)" }
         Write-Host "WARNING: $msg"
     }

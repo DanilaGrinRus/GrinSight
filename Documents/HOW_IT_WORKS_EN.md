@@ -15,11 +15,11 @@ GrinSight is a light Grin wallet that checks everything itself. You don't need y
 
 ## Your keys
 
-Your 24-word phrase is encrypted with your password and never leaves your device.
+Your phrase (12, 18 or 24 words) is encrypted with your password and never leaves your device.
 
 ## How to use it
 
-- **Start:** create a new wallet (write down the 24 words) or restore one from your phrase, then set a password.
+- **Start:** create a new wallet (choose 12, 18 or 24 words and write them down) or restore one from your phrase, then set a password.
 - **Update:** the first time takes a few minutes, while the wallet builds a verified state. After that it only checks new blocks, which takes seconds.
 - **Receive:** share your address, or paste the sender's slatepack and send back the answer. The coins appear once the transaction is in a block.
 - **Send:** enter an address and amount, give the slatepack to the receiver, then paste their answer. The wallet signs and broadcasts the transaction.

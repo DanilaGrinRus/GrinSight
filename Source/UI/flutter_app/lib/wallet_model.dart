@@ -22,6 +22,10 @@ enum TxStage {
 
   /// Отменён/освобождён.
   cancelled,
+
+  /// Блок платежа ещё не перепроверен на текущей проверенной цепочке
+  /// (после обновления станет «в блоке» / «подтверждён» / «блок отменён»).
+  unknown,
 }
 
 String nanoToGrin(int nano) {
@@ -69,6 +73,8 @@ TxStage txStageFromService(String stage) {
       return TxStage.reorged;
     case 'cancelled':
       return TxStage.cancelled;
+    case 'unknown':
+      return TxStage.unknown;
     default:
       return TxStage.waitingAnswer;
   }
@@ -121,6 +127,8 @@ class WalletProof {
     this.openedAt,
     this.sessionPath,
     this.proofVerdict,
+    this.balanceOk = true,
+    this.balanceProblem,
   });
 
   final int? tipHeight;
@@ -139,8 +147,13 @@ class WalletProof {
   final String? sessionPath;
   final String? proofVerdict;
 
+  /// Файл баланса подписан (MAC) seed-фразой этого кошелька и описывает ту же
+  /// вершину, что и сессия доказательства. Иначе баланс нельзя показывать как доказанный.
+  final bool balanceOk;
+  final String? balanceProblem;
+
   bool get fresh => freshness.toUpperCase() == 'FRESH';
-  bool get verified => hasSession && canSpend && fresh;
+  bool get verified => hasSession && canSpend && fresh && balanceOk;
 }
 
 class WalletStatus {
@@ -151,6 +164,7 @@ class WalletStatus {
     required this.balance,
     required this.proof,
     required this.torRunning,
+    this.verifyMode = 'checkpoint',
   });
 
   final String profile;
@@ -159,6 +173,8 @@ class WalletStatus {
   final WalletBalance balance;
   final WalletProof proof;
   final bool torRunning;
+  final String verifyMode;
+  bool get headerProof => verifyMode == 'header_proof';
 }
 
 class WalletTx {
@@ -207,6 +223,7 @@ class ReceiveResult {
     required this.amountNano,
     this.from,
     this.senderVerified = false,
+    this.slatepack = '',
   });
 
   final String txId;
@@ -214,6 +231,113 @@ class ReceiveResult {
   final int amountNano;
   final String? from;
   final bool senderVerified;
+
+  /// S2-слейтпак для ручной передачи отправителю. У `wallet.receive` с
+  /// `inbox_file` ядро отдаёт его отдельным полем; иначе он же лежит в [answer].
+  final String slatepack;
+
+  /// Ответ для показа: S2 из `slatepack`, а если его нет — [answer].
+  String get handoverSlatepack => slatepack.isNotEmpty ? slatepack : answer;
+}
+
+/// Статус Tor из `tor.status`: нужен, чтобы опрашивать входящие и показывать
+/// счётчик платежей, ожидающих ручного решения.
+class TorStatusInfo {
+  const TorStatusInfo({
+    required this.running,
+    this.pendingCount = 0,
+    this.foreignAddress,
+    this.foreignOnion,
+  });
+
+  final bool running;
+
+  /// Сколько платежей ждёт решения пользователя.
+  final int pendingCount;
+
+  /// Slatepack-адрес (grin1…/tgrin1…), на который grin-wallet и Grin++ шлют
+  /// Tor-платежи. Тот же адрес, что показывает экран «Получить».
+  final String? foreignAddress;
+
+  /// Onion Foreign API, куда ходят grin-wallet и Grin++.
+  final String? foreignOnion;
+}
+
+/// Входящий платёж, ожидающий решения пользователя (`tor.pending`).
+class PendingPayment {
+  const PendingPayment({
+    required this.slateId,
+    required this.amountNano,
+    required this.channel,
+    this.feeNano,
+    this.from,
+    this.expiresInSeconds = 0,
+    this.waiting = false,
+  });
+
+  final String slateId;
+  final int amountNano;
+  final int? feeNano;
+
+  /// Заявленный адрес отправителя; null — отправитель неизвестен.
+  final String? from;
+
+  /// `tor-foreign` (grin-wallet / Grin++ по Tor) или `messenger` (GlauxNet).
+  final String channel;
+
+  /// Сколько секунд отправитель ещё ждёт ответа (0 — не удерживается).
+  final int expiresInSeconds;
+
+  /// Запрос удерживается до решения: grin-wallet ждёт S2 в этом же ответе.
+  final bool waiting;
+
+  bool get overMessenger => channel == 'messenger';
+
+  /// Пришёл по Foreign API: отправитель grin-wallet / Grin++. Адрес в этом
+  /// случае только заявлен (`proof.saddr`), а не подтверждён подписью.
+  bool get overForeignApi => !overMessenger;
+}
+
+/// Результат `tor.decide`.
+class PendingDecision {
+  const PendingDecision({
+    required this.accepted,
+    this.answeredOverTor = false,
+    this.contactAdded = false,
+  });
+
+  final bool accepted;
+
+  /// Ответ (S2) ушёл тому же отправителю по Tor в удержанном запросе.
+  final bool answeredOverTor;
+
+  /// Отправитель добавлен в адресную книгу.
+  final bool contactAdded;
+}
+
+/// Входящие (`tor.inbox`): платёж или счёт, сохранённый для ручного приёма.
+class InboxItem {
+  const InboxItem({
+    required this.file,
+    required this.kind,
+    this.amountNano,
+    this.feeNano,
+    this.from,
+    this.receivedAt,
+  });
+
+  /// Имя файла во входящих (передаётся в `wallet.receive`/`wallet.pay_invoice`).
+  final String file;
+
+  /// `payment` — платёж (S1), `invoice` — счёт (I1).
+  final String kind;
+  final int? amountNano;
+  final int? feeNano;
+  final String? from;
+  final DateTime? receivedAt;
+
+  bool get isPayment => kind == 'payment';
+  bool get isInvoice => kind == 'invoice';
 }
 
 class InvoiceResult {

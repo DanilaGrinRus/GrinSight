@@ -21,7 +21,7 @@
 //! a pinned, validated session transcript. This module re-checks linkage only.
 
 use super::*;
-use unity_state::outputs::*;
+use grinsight_state::outputs::*;
 use croaring::Bitmap;
 use grin_chain::txhashset::BitmapSegment;
 use grin_core::core::TxKernel;
@@ -232,6 +232,57 @@ fn check_block(prev: &BlockHeader, hdr: &BlockHeader, b: &core::Block) -> Result
     Ok(())
 }
 
+/// One HEADER_PROOF_HIST peer found by DNS-seed discovery.
+pub struct HeaderProofPeer {
+    pub addr: String,
+    pub agent: String,
+    pub height: u64,
+}
+
+/// Resolve the network seeds, handshake in parallel, and keep peers that set
+/// the raw HEADER_PROOF_HIST bit 0x100. Empty list is not an error.
+pub fn find_header_proof_peers(mainnet: bool, extra: &[String]) -> (usize, Vec<HeaderProofPeer>) {
+    use grinsight_state::session::{dns_resolve, seed_peers, FLOONET_DNS_SEEDS, MAINNET_DNS_SEEDS};
+    let (seeds, port) = if mainnet {
+        (MAINNET_DNS_SEEDS, 3414u16)
+    } else {
+        (FLOONET_DNS_SEEDS, 13414u16)
+    };
+    let answers: Vec<Vec<std::net::IpAddr>> = seeds
+        .iter()
+        .map(|s| dns_resolve(s, port).unwrap_or_default())
+        .collect();
+    let mut candidates = seed_peers(&answers, port, 64);
+    for p in extra {
+        if !candidates.contains(p) {
+            candidates.push(p.clone());
+        }
+    }
+    let found = std::sync::Mutex::new(Vec::new());
+    let checked = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        for addr in &candidates {
+            let addr = addr.clone();
+            let found = &found;
+            let checked = &checked;
+            scope.spawn(move || {
+                let Ok(c) = Conn::open_once_t(&addr, Capabilities::default() | Capabilities::PIBD_HIST, PROBE_CONNECT_TIMEOUT) else { return };
+                checked.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let info = &c.peer.info;
+                if (info.capabilities.bits() & 0x100) != 0 {
+                    found.lock().unwrap().push(HeaderProofPeer {
+                        addr,
+                        agent: info.user_agent.clone(),
+                        height: info.height(),
+                    });
+                }
+                c.close();
+            });
+        }
+    });
+    (checked.load(std::sync::atomic::Ordering::Relaxed), found.into_inner().unwrap())
+}
+
 /// Handshake with each peer and print what it advertises: user agent,
 /// protocol version, capabilities and whether it can serve PIBD segments
 /// (needed for `--prove` and the wallet rangeproof scan) and blocks.
@@ -263,13 +314,18 @@ fn probe_one(p: &str, discover: bool) -> (String, bool) {
                 let i = &c.peer.info;
                 let pibd = i.capabilities.contains(Capabilities::PIBD_HIST);
                 let blocks = i.capabilities.contains(Capabilities::BLOCK_HIST);
+                // HEADER_PROOF_HIST (bit 0x100) is not in the stock grin_p2p
+                // Capabilities enum (it is our fork's PR #3963), so read the
+                // raw bit: nodes with our patch advertise it.
+                let header_proof = (i.capabilities.bits() & 0x100) != 0;
                 let line = format!(
-                    "PROBE_PEER={p} OK agent={:?} version={:?} caps=0x{:x} pibd={} block_hist={} total_difficulty={}",
+                    "PROBE_PEER={p} OK agent={:?} version={:?} caps=0x{:x} pibd={} block_hist={} header_proof={} total_difficulty={}",
                     i.user_agent,
                     i.version,
                     i.capabilities.bits(),
                     if pibd { "yes" } else { "no" },
                     if blocks { "yes" } else { "no" },
+                    if header_proof { "yes" } else { "no" },
                     i.total_difficulty().to_num()
                 );
                 if discover {
@@ -1668,7 +1724,7 @@ fn load_known_outputs(path: &str, position_of: &dyn Fn(&[u8]) -> Option<u64>) ->
             continue;
         }
         if line.contains("\"meta\":") {
-            // {"meta":"unity-wallet","tip_height":N}: height of the whole file.
+            // {"meta":"grinsight-wallet","tip_height":N}: height of the whole file.
             if let Some(h) = field(line, "tip_height").and_then(|v| v.parse::<u64>().ok()) {
                 tip = Some(tip.map_or(h, |t: u64| t.min(h)));
             }
@@ -1982,7 +2038,7 @@ fn wallet_report(
     }
     println!("GAP_WALLET_BALANCE_AUTHENTICATION=OUTPUT_ROOT_AT_TIP (headers: caller-pinned session; discovery: range_proof_root at archive + proven block bodies)");
     if let Some(path) = o.wallet_out {
-        let mut text = format!("{{\"meta\":\"unity-wallet\",\"tip_height\":{},\"tip_hash\":\"{}\"}}\n", tip.height, tip.hash().to_hex());
+        let mut text = format!("{{\"meta\":\"grinsight-wallet\",\"tip_height\":{},\"tip_hash\":\"{}\"}}\n", tip.height, tip.hash().to_hex());
         for (f, (spent, _c, pos)) in found.iter().zip(&proof.per) {
             text.push_str(&format!(
                 "{{\"wallet\":{},\"commit\":\"{}\",\"amount\":{},\"key_id\":\"{}\",\"features\":\"{:?}\",\"created\":{},\"unspent_at_tip\":{},\"spent_height\":{},\"tip_height\":{}}}\n",
@@ -2203,12 +2259,12 @@ mod tests {
 
     #[test]
     fn known_outputs_file_roundtrip_and_height_guard() {
-        let dir = std::env::temp_dir().join(format!("unity-known-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("grinsight-known-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("w.jsonl");
         let commit = "08".to_string() + &"11".repeat(32);
         let text = format!(
-            "{{\"meta\":\"unity-wallet\",\"tip_height\":4100448}}\n{{\"wallet\":4,\"commit\":\"{commit}\",\"amount\":6475000000,\"key_id\":\"0300000000000000000000000200000000\",\"features\":\"Plain\",\"created\":4100442,\"unspent_at_tip\":true,\"spent_height\":null,\"tip_height\":4100448}}\n"
+            "{{\"meta\":\"grinsight-wallet\",\"tip_height\":4100448}}\n{{\"wallet\":4,\"commit\":\"{commit}\",\"amount\":6475000000,\"key_id\":\"0300000000000000000000000200000000\",\"features\":\"Plain\",\"created\":4100442,\"unspent_at_tip\":true,\"spent_height\":null,\"tip_height\":4100448}}\n"
         );
         std::fs::write(&path, text).unwrap();
         let kf = load_known_outputs(path.to_str().unwrap(), &|_| Some(42)).unwrap();
@@ -2223,7 +2279,7 @@ mod tests {
         assert_eq!(outs[0].commit.0.to_vec(), grin_util::from_hex(&commit).unwrap());
         assert_eq!(created.get(&outs[0].commit.0), Some(&4100442));
         // Empty wallet with only the meta line keeps its height.
-        std::fs::write(&path, "{\"meta\":\"unity-wallet\",\"tip_height\":7}\n").unwrap();
+        std::fs::write(&path, "{\"meta\":\"grinsight-wallet\",\"tip_height\":7}\n").unwrap();
         let kf = load_known_outputs(path.to_str().unwrap(), &|_| None).unwrap();
         let (outs, tip) = (kf.outputs, kf.tip);
         assert!(outs.is_empty());
@@ -2232,22 +2288,22 @@ mod tests {
         std::fs::write(&path, "").unwrap();
         assert!(load_known_outputs(path.to_str().unwrap(), &|_| None).is_err());
         // Meta line with the tip hash (new format).
-        std::fs::write(&path, "{\"meta\":\"unity-wallet\",\"tip_height\":7,\"tip_hash\":\"00ab\"}\n").unwrap();
+        std::fs::write(&path, "{\"meta\":\"grinsight-wallet\",\"tip_height\":7,\"tip_hash\":\"00ab\"}\n").unwrap();
         let kf = load_known_outputs(path.to_str().unwrap(), &|_| None).unwrap();
         assert_eq!((kf.tip, kf.tip_hash.as_deref()), (7, Some("00ab")));
         // Duplicate commitment: refused.
         let rec = format!("{{\"wallet\":4,\"commit\":\"{commit}\",\"amount\":5,\"key_id\":\"0300000000000000000000000200000000\",\"features\":\"Plain\",\"tip_height\":7}}\n");
-        std::fs::write(&path, format!("{{\"meta\":\"unity-wallet\",\"tip_height\":7}}\n{rec}{rec}")).unwrap();
+        std::fs::write(&path, format!("{{\"meta\":\"grinsight-wallet\",\"tip_height\":7}}\n{rec}{rec}")).unwrap();
         assert!(load_known_outputs(path.to_str().unwrap(), &|_| None).unwrap_err().contains("duplicate"));
         // mac line: body is every byte before it; nothing may follow it.
-        let body = format!("{{\"meta\":\"unity-wallet\",\"tip_height\":7}}\n{rec}");
+        let body = format!("{{\"meta\":\"grinsight-wallet\",\"tip_height\":7}}\n{rec}");
         std::fs::write(&path, format!("{body}{{\"mac\":\"abcd\",\"records\":1}}\n")).unwrap();
         let kf = load_known_outputs(path.to_str().unwrap(), &|_| None).unwrap();
         assert_eq!((kf.body.as_str(), kf.mac.as_deref()), (body.as_str(), Some("abcd")));
         std::fs::write(&path, format!("{body}{{\"mac\":\"abcd\",\"records\":1}}\n{rec}")).unwrap();
         assert!(load_known_outputs(path.to_str().unwrap(), &|_| None).is_err());
         // Broken line: refused.
-        std::fs::write(&path, "{\"meta\":\"unity-wallet\",\"tip_height\":7}\n{\"wallet\":1,\"commit\":\"zz\"}\n").unwrap();
+        std::fs::write(&path, "{\"meta\":\"grinsight-wallet\",\"tip_height\":7}\n{\"wallet\":1,\"commit\":\"zz\"}\n").unwrap();
         assert!(load_known_outputs(path.to_str().unwrap(), &|_| None).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -2263,7 +2319,7 @@ mod tests {
     /// Robustness fuzzing of what PEERS send: headers, blocks, PIBD segments
     /// and P2P handshake / segment messages, in every protocol version we
     /// speak. Property: decoding returns Ok or an error, never panics.
-    /// Iterations: UNITY_FUZZ_ITERS (default 2000 per type).
+    /// Iterations: GRINSIGHT_FUZZ_ITERS (default 2000 per type).
     #[test]
     fn fuzz_peer_messages() {
         use grin_core::ser::{deserialize, DeserializationMode, ProtocolVersion};
@@ -2295,7 +2351,7 @@ mod tests {
         hand.extend_from_slice(b"MW/x");
         hand.extend_from_slice(&[0u8; 32]);
         seeds.push(hand);
-        let iters: usize = std::env::var("UNITY_FUZZ_ITERS").ok().and_then(|v| v.parse().ok()).unwrap_or(2000);
+        let iters: usize = std::env::var("GRINSIGHT_FUZZ_ITERS").ok().and_then(|v| v.parse().ok()).unwrap_or(2000);
         let mut st = 0x9e3779b97f4a7c15u64;
         let mut rnd = move || { st ^= st << 13; st ^= st >> 7; st ^= st << 17; st };
         for i in 0..iters {
@@ -2329,7 +2385,7 @@ mod tests {
                 }
             });
             if res.is_err() {
-                let p = std::env::temp_dir().join("unity-fuzz-peer-message.bin");
+                let p = std::env::temp_dir().join("grinsight-fuzz-peer-message.bin");
                 let _ = std::fs::write(&p, &d);
                 panic!("peer message decoding PANIC on mutation {i}; input saved to {}", p.display());
             }

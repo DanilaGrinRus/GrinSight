@@ -49,9 +49,23 @@ class GrinSightService {
   int _id = 0;
 
   /// Starts `grinsight-service serve`. [exePath]: the service next to the core
-  /// binaries (reverse-wtema-header-sync, unity-tor) and `checkpoints\`.
-  static Future<GrinSightService> start({required String exePath, String? dataDir}) async {
-    final List<String> args = <String>['serve', if (dataDir != null) ...<String>['--data-dir', dataDir]];
+  /// binaries (reverse-wtema-header-sync, grinsight-tor) and `checkpoints\`.
+  ///
+  /// On Android the programs live in `nativeLibraryDir` as `lib*.so` and cannot
+  /// find each other or the checkpoints by themselves, so [binDir] and
+  /// [checkpointsDir] are always passed there.
+  static Future<GrinSightService> start({
+    required String exePath,
+    String? dataDir,
+    String? binDir,
+    String? checkpointsDir,
+  }) async {
+    final List<String> args = <String>[
+      'serve',
+      if (binDir != null) ...<String>['--bin-dir', binDir],
+      if (checkpointsDir != null) ...<String>['--checkpoints', checkpointsDir],
+      if (dataDir != null) ...<String>['--data-dir', dataDir],
+    ];
     final Process p = await Process.start(exePath, args, runInShell: false);
     final Completer<GrinSightService> ready = Completer<GrinSightService>();
     int? port;
@@ -108,7 +122,8 @@ class GrinSightService {
   // ---- profiles and keys --------------------------------------------------
 
   Future<Map<String, dynamic>> info() => _map('service.info');
-  Future<String> newPhrase() async => (await _map('wallet.new_phrase'))['phrase'] as String;
+  Future<String> newPhrase({int words = 24}) async =>
+      (await _map('wallet.new_phrase', <String, dynamic>{'words': words}))['phrase'] as String;
   Future<void> checkPhrase(String phrase) => call('wallet.check_phrase', <String, dynamic>{'phrase': phrase});
 
   /// New wallet from a phrase made by [newPhrase] in this service run.
@@ -133,18 +148,26 @@ class GrinSightService {
   Future<Map<String, dynamic>> payments() => _map('wallet.payments');
   Future<String> slatepack(String txId) async => (await _map('wallet.slatepack', <String, dynamic>{'tx_id': txId}))['slatepack'] as String;
   Future<Map<String, dynamic>> settings() => _map('wallet.settings');
-  Future<Map<String, dynamic>> setSettings({bool? autoBroadcast, List<String>? extraPeers, String? checkpointSource, bool? checkpointOfferSeen}) => _map('wallet.set_settings', <String, dynamic>{
+  Future<Map<String, dynamic>> showPhrase(String password) => _map('wallet.show_phrase', <String, dynamic>{'password': password});
+  Future<Map<String, dynamic>> changePassword(String oldPassword, String newPassword) =>
+      _map('wallet.change_password', <String, dynamic>{'old': oldPassword, 'new': newPassword});
+  Future<Map<String, dynamic>> renameWallet(String name) => _map('wallet.rename', <String, dynamic>{'name': name});
+  Future<Map<String, dynamic>> setSettings({bool? autoBroadcast, List<String>? extraPeers, String? checkpointSource, bool? checkpointOfferSeen, String? verifyMode}) => _map('wallet.set_settings', <String, dynamic>{
         if (autoBroadcast != null) 'auto_broadcast': autoBroadcast,
         if (extraPeers != null) 'extra_peers': extraPeers,
         if (checkpointSource != null) 'checkpoint_source': checkpointSource,
         if (checkpointOfferSeen != null) 'checkpoint_offer_seen': checkpointOfferSeen,
+        if (verifyMode != null) 'verify_mode': verifyMode,
       });
 
   /// Source (release|own), shipped/own heights+hashes, match of own with supply.
-  Future<Map<String, dynamic>> checkpointInfo() => _map('wallet.checkpoint_info');
+  /// [network] only matters before login (an open wallet uses its own network).
+  Future<Map<String, dynamic>> checkpointInfo({String? network}) =>
+      _map('wallet.checkpoint_info', <String, dynamic>{if (network != null) 'network': network});
 
   /// Builds an own checkpoint from genesis (resumable job; cancel = pause).
-  Future<String> ownCheckpoint() => _job('wallet.own_checkpoint');
+  Future<String> ownCheckpoint({String? network}) =>
+      _job('wallet.own_checkpoint', <String, dynamic>{if (network != null) 'network': network});
 
   // ---- jobs: return the job id (waitJob) ----------------------------------
 

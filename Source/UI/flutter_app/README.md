@@ -8,7 +8,7 @@
 
 - **Старт/остановка сервиса.** `main()` находит `grinsight-core\grinsight-service.exe`
   (рядом с `grinsight.exe`, через `GRINSIGHT_SERVICE_EXE` или dev-путь
-  `C:\DHW\GrinFlyClient\Unity\dist\grinsight-core`), запускает `serve` и читает
+  `C:\DHW\GrinFlyClient\GrinSight\dist\grinsight-core`), запускает `serve` и читает
   порт/токен. На выходе приложения `close()` останавливает сервис; stdin-закрытие
   останавливает его и при аварийном завершении.
 - **Вход.** `service.info` → список профилей; «Открыть» показывает реальный профиль
@@ -107,10 +107,19 @@ UI: в листе «Доказательство баланса» блок «К�
   повреждении, проверка сети адреса (`grin1`/`tgrin1`). После подстановки ничего
   не отправляется — пользователь жмёт «Принять»/«Финализировать»/«Оплатить».
 - **Windows** — только показ QR; кнопка «Сканировать» скрыта.
-- Android: проект создан, `CAMERA`, `GrinSight`, network security config только
-  для `127.0.0.1`/`10.0.2.2`. APK в этом окружении **не собран**: нет JDK
-  (`JAVA_HOME`/`java`), поэтому камера и QR-перевод на устройстве не проверены.
-  Стрелка в обе стороны требует Android-сборки и телефона.
+- Android: проект переведён на боевое ядро. `applicationId`/`namespace` —
+  `io.github.danilagrinrus.grinsight`, minSdk 24, ABI — из поставки ядра
+  (`arm64-v8a` для телефонов и `x86_64` для эмулятора), есть `INTERNET`
+  (release-сборка без него не выходит в сеть). Программы ядра лежат в
+  `nativeLibraryDir` как `lib*.so` и запускаются оттуда, чекпоинты едут в assets и
+  сверяются по SHA-256 при каждом запуске. Проверено: release-APK 42,73 МБ с
+  `native-code: arm64-v8a, x86_64`. Подпись пока debug-ключом.
+  Камера и QR-перевод на устройстве **не проверены** (отчёт:
+  `evidence/android-2026-11-12/REPORT_RU.md`).
+- Модальные листы не уезжают под системные области: `showUSheet` включает
+  `useSafeArea` (верх/бока) и учитывает клавиатуру/панель снизу, поэтому заголовок
+  и крестик не попадают под статус-бар и вырез. Регрессия —
+  `test/insets_test.dart`.
 
 Подробно: [QR_REPORT_2026-11-11_RU.md](QR_REPORT_2026-11-11_RU.md).
 
@@ -131,8 +140,8 @@ UI: в листе «Доказательство баланса» блок «К�
 
 ## Живая проверка
 
-- Профиль `floonet1` из `evidence\grinsight-data`, сеть Testnet.
-- Запуск с `--data-dir evidence\grinsight-data`, авто-вход через env:
+- Профиль `floonet1` из `dev-data`, сеть Testnet.
+- Запуск с `--data-dir dev-data`, авто-вход через env:
   `GRINSIGHT_DATA_DIR`, `GRINSIGHT_DEV_PROFILE=floonet1`,
   `GRINSIGHT_DEV_PASSWORD=<пароль>` (в код не записан), `GRINSIGHT_DEV_NETWORK=floonet`.
 - Получено в UI: **1394.71 tGRIN** (`1394.710999`), доказательство:
@@ -150,8 +159,10 @@ UI: в листе «Доказательство баланса» блок «К�
 | Проверка | Результат |
 |---|---|
 | `dart analyze` | PASS, 0 issues |
-| `flutter test` | PASS, 23/23 (QR-кодек, QR адреса/слейтпака, вход, чекпоинт) |
+| `flutter test` | PASS, 24/24 (QR-кодек, QR адреса/слейтпака, вход, чекпоинт, отступы листов) |
 | `flutter build windows --release` | PASS |
+| `flutter build apk --release` (arm64 + x86_64) | PASS: 42,73 МБ, debug-подпись |
+| Установка APK на arm64-телефон | NOT VERIFIED (нет устройства) |
 | Живой Testnet в UI | PASS: 1394.710999 tGRIN, `can_spend=true`, блок 3 332 390 |
 | `wallet.open` из UI | PASS: лист прогресса `headers`/`peers`, обновление доказательства |
 | Упакованный exe | PASS: `grinsight-core` рядом, сервис стартует/останавливается |
@@ -169,7 +180,7 @@ $env:TMP          = 'C:\DHW\.tmp\flutter-temp'
 
 $dart = "$env:FLUTTER_ROOT\bin\cache\dart-sdk\bin\dart.exe"
 $snap = "$env:FLUTTER_ROOT\bin\cache\flutter_tools.snapshot"
-cd C:\DHW\GrinFlyClient\Unity\UI\flutter_app
+cd C:\DHW\GrinFlyClient\GrinSight\UI\flutter_app
 & $dart $snap run -d windows
 & $dart $snap test
 & $dart $snap build windows --release
@@ -180,8 +191,8 @@ cd C:\DHW\GrinFlyClient\Unity\UI\flutter_app
 `build\windows\x64\runner\Release\grinsight-core` (уже входит в
 `dist\grinsight-windows-x64.zip`; пользовательские данные туда не кладутся).
 
-Портативная сборка: `dist\grinsight-windows-x64.zip` (23,30 МБ, SHA-256
-`CF144C74D85A9BF6481285FBAF19ECA9461742329ABDB5EA567E6F1597436843`).
+Портативная сборка: `dist\grinsight-windows-x64.zip` (23,28 МБ, SHA-256
+`ED959145421220415ADCC296C8945040EB574E79A65D4B0F047CA204CC4E9A2B`).
 
 ## Структура
 

@@ -94,7 +94,7 @@ impl Jobs {
             id: id.clone(),
             kind: kind.into(),
             state: Mutex::new("running".into()),
-            started: unity_state::session::now_unix() as u64,
+            started: grinsight_state::session::now_unix() as u64,
             ..Default::default()
         });
         self.map.lock().unwrap().insert(id.clone(), job.clone());
@@ -110,7 +110,7 @@ impl Jobs {
             *job.result.lock().unwrap() = res;
             *job.error.lock().unwrap() = err;
             *job.state.lock().unwrap() = state.into();
-            job.finished.store(unity_state::session::now_unix() as u64, Ordering::SeqCst);
+            job.finished.store(grinsight_state::session::now_unix() as u64, Ordering::SeqCst);
             if exclusive {
                 *me.busy.lock().unwrap() = None;
             }
@@ -258,7 +258,7 @@ pub fn run_exe(
 /// Lines worth showing as progress (no per-output detail, no keys).
 fn progress_line(l: &str) -> bool {
     const KEYS: &[&str] = &[
-        "HEADER_SYNC=", "HEADER_SYNC_LAST_HEIGHT=", "HEADER_SYNC_PEERS_OK=", "HEADER_SYNC_PEER_RESULT=", "HEADER_SYNC_BLOCK_BATCH=",
+        "HEADER_SYNC=", "HEADER_SYNC_LAST_HEIGHT=", "HEADER_SYNC_PROGRESS=", "HEADER_SYNC_SAVED_PROGRESS", "HEADER_SYNC_PEERS_OK=", "HEADER_SYNC_PEER_RESULT=", "HEADER_SYNC_BLOCK_BATCH=",
         "GAP_INSTALL_MODE=", "GAP_ARCHIVE_HEIGHT=", "GAP_TIP_HEIGHT=", "GAP_PROVE_SEGMENTS=", "GAP_SCAN_RPROOF_PROGRESS=",
         "GAP_PEER_BLOCKS=", "GAP_BLOCKS_SECONDS=", "GAP_WALLET=", "GAP_STATE_SAVED=", "GAP_PROVE_VERDICT=", "GAP=FAIL",
         "PROBE_PEER=", "BROADCAST_TX=", "FINALIZE=", "RECEIVE=", "INVOICE=", "SEND=", "PAY_INVOICE=", "GAP_KERNEL=",

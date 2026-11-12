@@ -49,7 +49,7 @@ class GrinSightService {
   int _id = 0;
 
   /// Starts `grinsight-service serve`. [exePath]: the service next to the core
-  /// binaries (reverse-wtema-header-sync, unity-tor) and `checkpoints\`.
+  /// binaries (reverse-wtema-header-sync, grinsight-tor) and `checkpoints\`.
   static Future<GrinSightService> start({required String exePath, String? dataDir}) async {
     final List<String> args = <String>['serve', if (dataDir != null) ...<String>['--data-dir', dataDir]];
     final Process p = await Process.start(exePath, args, runInShell: false);

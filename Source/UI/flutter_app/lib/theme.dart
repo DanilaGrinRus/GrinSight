@@ -36,16 +36,23 @@ class UPalette {
   static const lineStrong = Color(0x3D94A3B8);
 }
 
+/// Релизная сборка: `--dart-define=GS_RELEASE=true`. В ней нет надписей
+/// «исследовательский прототип» и других заметок разработки.
+const bool kReleaseBuild = bool.fromEnvironment('GS_RELEASE');
+
 const kUiFont = 'Segoe UI';
 const List<String> kUiFallback = <String>['Arial', 'Roboto', 'Helvetica Neue'];
 const kMonoFont = 'Consolas';
 const List<String> kMonoFallback = <String>['Cascadia Mono', 'Roboto Mono', 'Menlo', 'monospace'];
 
+/// Минимальный размер текста во всём интерфейсе (мельче читать трудно).
+const double kMinFont = 12;
+
 TextStyle monoStyle(double size, {FontWeight weight = FontWeight.w600, Color color = UPalette.text, double? height, double spacing = -0.2}) {
   return TextStyle(
     fontFamily: kMonoFont,
     fontFamilyFallback: kMonoFallback,
-    fontSize: size,
+    fontSize: size < kMinFont ? kMinFont : size,
     fontWeight: weight,
     color: color,
     height: height,
@@ -57,14 +64,14 @@ TextStyle uiStyle(double size, {FontWeight weight = FontWeight.w400, Color color
   return TextStyle(
     fontFamily: kUiFont,
     fontFamilyFallback: kUiFallback,
-    fontSize: size,
+    fontSize: size < kMinFont ? kMinFont : size,
     fontWeight: weight,
     color: color,
     height: height,
   );
 }
 
-ThemeData buildUnityTheme() {
+ThemeData buildGrinSightTheme() {
   const scheme = ColorScheme.dark(
     primary: UPalette.mint,
     onPrimary: UPalette.mintInk,

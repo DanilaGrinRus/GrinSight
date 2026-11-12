@@ -1,4 +1,4 @@
-//! Unity: verify a sidecar state proof against an explicitly pinned full header.
+//! GrinSight: verify a sidecar state proof against an explicitly pinned full header.
 //! This command does not establish that a header is canonical or fresh.
 use grin_core::{core::{BlockHeader, OutputIdentifier, merkle_proof::MerkleProof, hash::{Hash, Hashed}, pmmr}, global::{self, ChainTypes}, ser};
 use grin_util::from_hex;
@@ -54,7 +54,7 @@ fn verdict_exit_code(verdict: &str) -> i32 {
 }
 fn run()->Result<(),String>{
     let a:Vec<String>=env::args().skip(1).collect();
-    if a.len()!=8 {return Err("usage: unity-state --header FILE --header-sha256 HEX --commitment HEX --proof FILE".into());}
+    if a.len()!=8 {return Err("usage: grinsight-state --header FILE --header-sha256 HEX --commitment HEX --proof FILE".into());}
     let get=|k:&str|->Result<&str,String>{let i=a.iter().position(|x|x==k).ok_or_else(||format!("missing {k}"))?;a.get(i+1).map(String::as_str).ok_or_else(||format!("missing value for {k}"))};
     for k in ["--header","--header-sha256","--commitment","--proof"] {if a.iter().filter(|x|x.as_str()==k).count()!=1{return Err(format!("duplicate or missing {k}"));}}
     let raw=read_limited(get("--header")?,4096)?;

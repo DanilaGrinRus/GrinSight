@@ -1,5 +1,5 @@
 //! grinsight-service: the wallet core for the GrinSight app (replaces
-//! run_user.ps1 and unity.py; no Python, no PowerShell).
+//! run_user.ps1 and grinsight.py; no Python, no PowerShell).
 //!
 //! The app starts it and reads two lines from its stdout:
 //!   GRINSIGHT_SERVICE_PORT=<port>
@@ -16,6 +16,7 @@
 //!   grinsight-service status --name X --network floonet|mainnet
 //!   grinsight-service address --name X --network floonet|mainnet
 //!   grinsight-service payments --name X --network floonet|mainnet
+//!   grinsight-service new-phrase [--words 12|18|24]   (prints a new phrase; for interop checks, see check_phrases.ps1)
 //! The password comes from GRINSIGHT_PASSWORD or is read from stdin.
 //!
 //! Defaults: data dir = %APPDATA%\GrinSight (Windows) or ~/.grinsight;
@@ -50,7 +51,7 @@ fn config(v: &[String]) -> Config {
     let bin_dir = arg(v, "--bin-dir").map(PathBuf::from).unwrap_or(exe_dir);
     Config {
         // Absolute: paths saved in the profile must not depend on the current folder.
-        data_dir: unity_state::session::resolve_path(&arg(v, "--data-dir").map(PathBuf::from).unwrap_or_else(default_data_dir))
+        data_dir: grinsight_state::session::resolve_path(&arg(v, "--data-dir").map(PathBuf::from).unwrap_or_else(default_data_dir))
             .unwrap_or_else(|_| default_data_dir()),
         checkpoints_dir: arg(v, "--checkpoints").map(PathBuf::from).unwrap_or_else(|| bin_dir.join("checkpoints")),
         bin_dir,
@@ -81,15 +82,25 @@ pub fn dispatch(svc: &Arc<Service>, method: &str, p: &Value) -> Result<Value, St
         "service.info" => Ok(json!({
             "version": env!("CARGO_PKG_VERSION"), "schema_version": 1,
             "profiles": svc.profiles(),
-            "unlocked": svc.wallet().ok().map(|w| json!({ "name": w.name, "network": if w.network == unity_state::session::Network::Mainnet { "mainnet" } else { "floonet" } })),
+            "unlocked": svc.wallet().ok().map(|w| json!({ "name": w.name, "network": if w.network == grinsight_state::session::Network::Mainnet { "mainnet" } else { "floonet" } })),
         })),
-        "wallet.new_phrase" => Ok(json!({ "phrase": *svc.new_phrase()? })),
+        "wallet.new_phrase" => {
+            // words: 12 | 18 | 24 (default 24)
+            let words = match p.get("words") {
+                None | Some(Value::Null) => 24,
+                Some(v) => v.as_u64().ok_or("words: 12, 18 or 24")? as usize,
+            };
+            Ok(json!({ "phrase": *svc.new_phrase(words)?, "words": words }))
+        }
         "wallet.check_phrase" => vault::normalize_phrase(p_str(p, "phrase")?).map(|_| json!({ "ok": true })),
         "wallet.create" | "wallet.restore" => {
             let net = network_from(p_str(p, "network")?)?;
             svc.create(p_str(p, "name")?, net, p_str(p, "phrase")?, p_str(p, "password")?, method == "wallet.restore")
         }
         "wallet.unlock" => svc.unlock(p_str(p, "name")?, network_from(p_str(p, "network")?)?, p_str(p, "password")?),
+        "wallet.show_phrase" => svc.show_phrase(p_str(p, "password")?),
+        "wallet.change_password" => svc.change_password(p_str(p, "old")?, p_str(p, "new")?),
+        "wallet.rename" => svc.rename_profile(p_str(p, "name")?),
         "wallet.lock" => {
             svc.lock();
             Ok(json!({ "locked": true }))
@@ -99,7 +110,14 @@ pub fn dispatch(svc: &Arc<Service>, method: &str, p: &Value) -> Result<Value, St
         "wallet.set_settings" => svc.set_settings(p),
         "wallet.address" => svc.address(),
         "wallet.open" => svc.start_open(),
-        "wallet.receive" => svc.receive(p_str(p, "slatepack")?),
+        "wallet.checkpoint_info" => svc.checkpoint_info(p),
+        "wallet.own_checkpoint" => svc.start_own_checkpoint(p),
+        "experiment.header_proof_peers" => svc.header_proof_peers(p),
+        "experiment.header_proof_sample" => svc.header_proof_sample(p),
+        "wallet.receive" => match p.get("inbox_file").and_then(Value::as_str) {
+            Some(f) => svc.receive_inbox(f),
+            None => svc.receive(p_str(p, "slatepack")?),
+        },
         "wallet.send" => svc.start_send(p_str(p, "to")?, p_u64(p, "amount")?),
         "wallet.finalize" => svc.start_finalize(p_str(p, "tx_id")?, p_str(p, "answer")?, p.get("broadcast").and_then(Value::as_bool)),
         "wallet.broadcast" => svc.start_broadcast(p_str(p, "tx_id")?),
@@ -124,6 +142,14 @@ pub fn dispatch(svc: &Arc<Service>, method: &str, p: &Value) -> Result<Value, St
             Ok(json!({ "running": false }))
         }
         "tor.status" => svc.tor_status(),
+        "tor.pending" => svc.tor_pending(),
+        "tor.decide" => svc.tor_decide(
+            p_str(p, "slate_id")?,
+            p.get("accept").and_then(Value::as_bool).ok_or("accept: true/false is required")?,
+            p.get("add_contact").and_then(Value::as_bool).unwrap_or(true),
+            p.get("name").and_then(Value::as_str),
+        ),
+        "tor.inbox" => svc.tor_inbox(),
         "glauxnet.status" => svc.glauxnet_status(),
         "glauxnet.enable" => svc.glauxnet_enable(p.get("enabled").and_then(Value::as_bool).ok_or("enabled: true/false")?),
         "tor.deliver" => svc.tor_deliver(p_str(p, "tx_id")?, p.get("messenger").and_then(Value::as_str), p.get("messenger_only").and_then(Value::as_bool).unwrap_or(false)),
@@ -238,6 +264,13 @@ fn main() {
     let mode = v.first().cloned().unwrap_or_default();
     let r = match mode.as_str() {
         "serve" => serve(&v[1..]).map(|_| Value::Null),
+        "new-phrase" => {
+            let words = arg(&v[1..], "--words").and_then(|x| x.parse::<usize>().ok()).unwrap_or(24);
+            vault::new_phrase(words).map(|p| {
+                println!("{}", *p);
+                Value::Null
+            })
+        }
         "import-seed-file" | "open" | "status" | "address" | "payments" => cli(&mode, &v[1..]),
         _ => {
             eprintln!("usage: grinsight-service serve|import-seed-file|open|status|address|payments [options] (see the top of main.rs)");

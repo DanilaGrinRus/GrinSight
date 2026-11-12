@@ -7,8 +7,28 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'fake_core.dart';
 
 void main() {
+  testWidgets('checkpoint can be checked from genesis before login', (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1180, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(GrinSightApp(core: FakeWalletCore()));
+    await tester.pumpAndSettle();
+    if (find.byKey(const Key('launch-own-checkpoint')).evaluate().isEmpty) {
+      await tester.tap(find.text('Опции'));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(find.byKey(const Key('launch-own-checkpoint')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Проверка чекпоинта с нуля'), findsOneWidget);
+    expect(find.textContaining('Чекпоинт в поставке'), findsOneWidget);
+    expect(find.text('Начать проверку'), findsOneWidget);
+  });
+
   testWidgets('launch → login → wallet', (WidgetTester tester) async {
-    await tester.pumpWidget(UnityApp(core: FakeWalletCore(), ));
+    await tester.pumpWidget(GrinSightApp(core: FakeWalletCore(), ));
 
     expect(find.text('Войти'), findsOneWidget);
     expect(find.text('Опции'), findsOneWidget);
@@ -31,7 +51,7 @@ void main() {
   });
 
   testWidgets('login validates empty fields', (WidgetTester tester) async {
-    await tester.pumpWidget(UnityApp(core: FakeWalletCore(), initialScreen: 'login'));
+    await tester.pumpWidget(GrinSightApp(core: FakeWalletCore(), initialScreen: 'login'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const Key('login-submit')));
@@ -40,7 +60,7 @@ void main() {
   });
 
   testWidgets('restore mode shows protected seed field', (WidgetTester tester) async {
-    await tester.pumpWidget(UnityApp(core: FakeWalletCore(), initialScreen: 'login'));
+    await tester.pumpWidget(GrinSightApp(core: FakeWalletCore(), initialScreen: 'login'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Восстановить'));
@@ -60,7 +80,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(UnityApp(core: FakeWalletCore(), initialScreen: 'wallet'));
+    await tester.pumpWidget(GrinSightApp(core: FakeWalletCore(), initialScreen: 'wallet'));
     await tester.pumpAndSettle();
 
     expect(find.text('Мессенджер'), findsOneWidget);
@@ -68,7 +88,6 @@ void main() {
     expect(find.text('Включить'), findsOneWidget);
     expect(find.text('11.00 tGRIN'), findsOneWidget);
     expect(find.textContaining('Доказан на проверенной вершине 4 100 208'), findsOneWidget);
-    expect(find.textContaining('Проверено: блок 4 100 208'), findsOneWidget);
     expect(find.text('Операции'), findsOneWidget);
     expect(find.text('Отправить'), findsOneWidget);
   });
@@ -79,7 +98,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(UnityApp(core: FakeWalletCore(), initialScreen: 'wallet'));
+    await tester.pumpWidget(GrinSightApp(core: FakeWalletCore(), initialScreen: 'wallet'));
     await tester.pumpAndSettle();
 
     expect(find.text('11.00 tGRIN'), findsOneWidget);
@@ -93,7 +112,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(UnityApp(core: FakeWalletCore(), initialScreen: 'wallet', initialSheet: 'verification'));
+    await tester.pumpWidget(GrinSightApp(core: FakeWalletCore(), initialScreen: 'wallet', initialSheet: 'verification'));
     await tester.pumpAndSettle();
 
     expect(find.text('Доказательство баланса'), findsOneWidget);
@@ -111,7 +130,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(UnityApp(core: FakeWalletCore(), initialScreen: 'wallet'));
+    await tester.pumpWidget(GrinSightApp(core: FakeWalletCore(), initialScreen: 'wallet'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Отправить'));
@@ -135,17 +154,18 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(UnityApp(core: FakeWalletCore(), initialScreen: 'wallet', initialLanguage: 'en'));
+    await tester.pumpWidget(GrinSightApp(core: FakeWalletCore(), initialScreen: 'wallet', initialLanguage: 'en'));
     await tester.pumpAndSettle();
 
     expect(find.text('AVAILABLE'), findsOneWidget);
     expect(find.text('Activity'), findsOneWidget);
     expect(find.text('Send'), findsOneWidget);
-    expect(find.textContaining('Verified: block 4 100 208'), findsOneWidget);
+    // статус проверки показан одной строкой на кошельке (пилюли в шапке больше нет)
+    expect(find.textContaining('4 100 208'), findsOneWidget);
   });
 
   testWidgets('language toggle switches to English', (WidgetTester tester) async {
-    await tester.pumpWidget(UnityApp(core: FakeWalletCore(), initialScreen: 'login'));
+    await tester.pumpWidget(GrinSightApp(core: FakeWalletCore(), initialScreen: 'login'));
     await tester.pumpAndSettle();
 
     expect(find.text('Вход'), findsOneWidget);
@@ -157,18 +177,20 @@ void main() {
   });
 
   testWidgets('create flow hides phrase before verification', (WidgetTester tester) async {
-    await tester.pumpWidget(UnityApp(core: FakeWalletCore(), initialScreen: 'login'));
+    await tester.pumpWidget(GrinSightApp(core: FakeWalletCore(), initialScreen: 'login'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Создать'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('login-name')), 'alex');
     await tester.enterText(find.byKey(const Key('login-pass')), 'secret12');
+    // форма стала выше (выбор длины фразы): кнопка может быть за краем экрана
+    await tester.ensureVisible(find.byKey(const Key('login-submit')));
     await tester.tap(find.byKey(const Key('login-submit')));
     await tester.pumpAndSettle();
 
     expect(find.text('Я записал(а) фразу'), findsOneWidget);
-    expect(find.text('Слово № 7'), findsNothing);
+    expect(find.textContaining('Слово №'), findsNothing);
     await tester.ensureVisible(find.text('Я записал(а) фразу'));
     await tester.tap(find.text('Я записал(а) фразу'));
     await tester.pumpAndSettle();
@@ -176,8 +198,8 @@ void main() {
     await tester.tap(find.byKey(const Key('login-submit')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Слово № 7'), findsOneWidget);
-    expect(find.text('Слово № 15'), findsOneWidget);
+    // два слова для проверки на случайных позициях
+    expect(find.textContaining('Слово №'), findsNWidgets(2));
   });
 
   testWidgets('send rejects amount above available with a clear message', (WidgetTester tester) async {
@@ -186,7 +208,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(UnityApp(core: FakeWalletCore(), initialScreen: 'wallet'));
+    await tester.pumpWidget(GrinSightApp(core: FakeWalletCore(), initialScreen: 'wallet'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Отправить'));
     await tester.pumpAndSettle();
@@ -201,7 +223,7 @@ void main() {
   });
 
   testWidgets('dev auto-login does nothing if the profile is missing', (WidgetTester tester) async {
-    await tester.pumpWidget(UnityApp(core: FakeWalletCore(), autoProfile: 'missing', autoPassword: 'password'));
+    await tester.pumpWidget(GrinSightApp(core: FakeWalletCore(), autoProfile: 'missing', autoPassword: 'password'));
     await tester.pumpAndSettle();
 
     expect(find.text('Войти'), findsOneWidget);
@@ -214,7 +236,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(UnityApp(core: FakeWalletCore(), initialScreen: 'wallet', initialSheet: 'verification'));
+    await tester.pumpWidget(GrinSightApp(core: FakeWalletCore(), initialScreen: 'wallet', initialSheet: 'verification'));
     await tester.pumpAndSettle();
 
     expect(find.text('Контрольная точка'), findsOneWidget);
@@ -228,7 +250,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(UnityApp(core: FakeWalletCore(), initialScreen: 'wallet'));
+    await tester.pumpWidget(GrinSightApp(core: FakeWalletCore(), initialScreen: 'wallet'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Получить'));
     await tester.pumpAndSettle();
@@ -242,7 +264,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(UnityApp(core: FakeWalletCore(), initialScreen: 'wallet'));
+    await tester.pumpWidget(GrinSightApp(core: FakeWalletCore(), initialScreen: 'wallet'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Отправить'));
     await tester.pumpAndSettle();
@@ -260,13 +282,13 @@ void main() {
   });
 
   testWidgets('login does not auto-select a floonet profile', (WidgetTester tester) async {
-    await tester.pumpWidget(UnityApp(core: _OnlyFloonetCore(), initialScreen: 'login'));
+    await tester.pumpWidget(GrinSightApp(core: _OnlyFloonetCore(), initialScreen: 'login'));
     await tester.pumpAndSettle();
     expect(find.text('Выберите профиль'), findsOneWidget);
   });
 
   testWidgets('login falls back to the first mainnet profile', (WidgetTester tester) async {
-    await tester.pumpWidget(UnityApp(core: _MainnetAndFloonetCore(), initialScreen: 'login'));
+    await tester.pumpWidget(GrinSightApp(core: _MainnetAndFloonetCore(), initialScreen: 'login'));
     await tester.pumpAndSettle();
     expect(find.text('main-profile'), findsWidgets);
   });

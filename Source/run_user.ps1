@@ -38,7 +38,7 @@
 #                                     open + pay an invoice (I2 answer to the clipboard).
 #                                     The issuer then runs -Finalize, -Broadcast, -Confirm.
 #
-# Tor / messenger (automatic slatepack exchange; unity-tor daemon, one per wallet):
+# Tor / messenger (automatic slatepack exchange; grinsight-tor daemon, one per wallet):
 #   .\run_user.ps1 -TorStart [-Wallet 4] [-Relay http://relay:8080]
 #                                     start the daemon of this wallet in its own window:
 #                                     grin-wallet compatible onion (from the slatepack
@@ -69,7 +69,7 @@ param([switch]$Send, [int]$Wallet = 4, [switch]$Broadcast, [switch]$Confirm, [st
 
 $ErrorActionPreference = 'Continue'
 Set-Location -Path $PSScriptRoot
-if ($PSScriptRoot -match '\s') { Write-Host 'Unity path must not contain spaces'; exit 1 }
+if ($PSScriptRoot -match '\s') { Write-Host 'GrinSight path must not contain spaces'; exit 1 }
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $runDir = Join-Path $PSScriptRoot "evidence\user-run-$stamp"
 New-Item -ItemType Directory -Path $runDir | Out-Null
@@ -96,11 +96,11 @@ if (-not $env:RUSTUP_TOOLCHAIN) {
         }
     }
 }
-$env:UNITY_BIN_DIR = "$PSScriptRoot\.build\target\release"
-$exe = "$env:UNITY_BIN_DIR\reverse-wtema-header-sync.exe"
-# Session and policy tool (Rust; replaces unity.py), built with header-sync.
-$unity = "$env:UNITY_BIN_DIR\unity.exe"
-$torExe = "$env:UNITY_BIN_DIR\unity-tor.exe"
+$env:GRINSIGHT_BIN_DIR = "$PSScriptRoot\.build\target\release"
+$exe = "$env:GRINSIGHT_BIN_DIR\reverse-wtema-header-sync.exe"
+# Session and policy tool (Rust; replaces grinsight.py), built with header-sync.
+$grinsight = "$env:GRINSIGHT_BIN_DIR\grinsight-sync.exe"
+$torExe = "$env:GRINSIGHT_BIN_DIR\grinsight-tor.exe"
 
 $userDir = Join-Path $PSScriptRoot 'evidence\user-mainnet'
 $stateDir = Join-Path $userDir 'state'
@@ -434,8 +434,8 @@ function Build-Tor() {
     # Separate workspace (tor\): GrinMessenger crates + Arti from the offline
     # vendor C:\DHW\vendor (tor\.cargo\config.toml). First build takes minutes.
     if ((Check-Vendor 'C:\DHW\vendor' $false) -gt 0) { Stop-Run 'files missing in C:\DHW\vendor (see vendor-missing.txt)' }
-    $c = Step '06-build-tor' 'cargo --config tor\vendor.toml build --offline --locked --release --manifest-path tor\Cargo.toml -p unity-tor'
-    if ($c -ne 0) { Stop-Run 'unity-tor build failed (see 06-build-tor.log)' }
+    $c = Step '06-build-tor' 'cargo --config tor\vendor.toml build --offline --locked --release --manifest-path tor\Cargo.toml -p grinsight-tor'
+    if ($c -ne 0) { Stop-Run 'grinsight-tor build failed (see 06-build-tor.log)' }
 }
 if ($Contact -or $AutoAccept) {
     Build-Tor
@@ -454,7 +454,7 @@ if ($Contact -or $AutoAccept) {
     } else {
         $c = Step '07-book' "$torExe book list --user-dir $userDir"
     }
-    Lines '07-book' '^(CONTACT|AUTO_ACCEPT|UNITY_TOR)'
+    Lines '07-book' '^(CONTACT|AUTO_ACCEPT|GRINSIGHT_TOR)'
     if ($c -ne 0) { Stop-Run 'address book command failed' }
     if (-not $AutoAccept) { $c = Step '07-book-list' "$torExe book list --user-dir $userDir"; Lines '07-book-list' '^(CONTACT|AUTO_ACCEPT)' }
     Finish
@@ -464,7 +464,7 @@ if ($TorStart) {
     $args5 = "serve --mainnet --exe `"$exe`" --seeds `"$seeds`" --wallet $Wallet --user-dir `"$userDir`""
     if ($Relay) { $args5 += " --relay $Relay" }
     Start-Process powershell -ArgumentList '-NoExit', '-Command', "& `"$torExe`" $args5" | Out-Null
-    Note "  unity-tor for wallet $Wallet started in its own window (keep it open; close it to stop)"
+    Note "  grinsight-tor for wallet $Wallet started in its own window (keep it open; close it to stop)"
     Note '  first Tor start: 30-150 s; then  .\run_user.ps1 -TorStatus -Wallet ' + $Wallet
     Finish
 }
@@ -622,7 +622,7 @@ if ($installedNow -and $cacheFresh -and $cachedOk.Count -ge 6 -and -not $Probe) 
     $ok = $cachedOk
     Note "  peers: from the peer store ($($ok.Count)), no probe"
 } else {
-    $c = Step '01-dns-seeds' "$unity dns-seeds"
+    $c = Step '01-dns-seeds' "$grinsight dns-seeds"
     $seedPeers = @(Get-Content (Join-Path $runDir '01-dns-seeds.log') | Where-Object { $_ -like 'KNOWN_PEER=*' } |
         ForEach-Object { ($_ -split ' ')[0].Substring(11) } | Select-Object -First 16)
     $extra = @($ExtraPeers | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
@@ -785,7 +785,7 @@ if ($lastTip -gt 0) {
         $snapArgs = "--snapshot-at $rollTarget --snapshot-dir `"$rollNew`""
     }
 }
-$c = Step '20-sync' "$unity sync --mainnet --checkpoint $cp --checkpoint-sha256 $cpSha --history $hist --history-sha256 $hiSha $syncPeers $snapArgs"
+$c = Step '20-sync' "$grinsight sync --mainnet --checkpoint $cp --checkpoint-sha256 $cpSha --history $hist --history-sha256 $hiSha $syncPeers $snapArgs"
 $json = Get-Content -Path (Join-Path $runDir '20-sync.log') | Where-Object { $_.StartsWith('{') } | Select-Object -Last 1
 if (-not $json) { Stop-Run 'header sync failed' }
 $s = $json | ConvertFrom-Json
@@ -830,7 +830,7 @@ if ($Confirm) {
     if (Test-Path $confirmed) { $prev = Get-Content $confirmed | Where-Object { $_ -like "$kx *" } | Select-Object -Last 1 }
     $prevBlock = $null
     if ($prev) { $pf = $prev -split ' '; if ($pf.Count -ge 4 -and $pf[2] -match '^[0-9a-f]{64}$') { $prevBlock = "$($pf[1]):$($pf[2])"; $args3 += " --check-block $prevBlock" } }
-    $c = Step '30-wallet' "$unity gap --mainnet $sess --segment-height 13 $args3 $gapPeers --prove --state-dir $stateDir --seeds $seeds --pending $pendingFile --wallet-in $walletState --wallet-out $walletState --timeout 3600"
+    $c = Step '30-wallet' "$grinsight gap --mainnet $sess --segment-height 13 $args3 $gapPeers --prove --state-dir $stateDir --seeds $seeds --pending $pendingFile --wallet-in $walletState --wallet-out $walletState --timeout 3600"
     Lines '30-wallet' '^(GAP_KERNEL|GAP_BLOCK_CHECK|GAP_PROVE_KERNEL_FOUND|GAP_PROVE_COMMIT|GAP_START_SOURCE|GAP_TIP_HEIGHT|GAP_BLOCKS=|GAP_WALLET|GAP_STATE_SAVED|GAP=FAIL)'
     $fail = Select-String -Path (Join-Path $runDir '30-wallet.log') -Pattern '^GAP=FAIL' -Quiet
     if (($c -notin 0, 3, 5) -or $fail) { Stop-Run 'confirm failed' }
@@ -961,12 +961,12 @@ if ($installed) {
     Note '  first run on this computer: install (archive rebuild + full rangeproof scan)'
 }
 Note "  wallet_mode=$mode"
-$c = Step '30-wallet' "$unity gap --mainnet $sess --segment-height 13 --commitment $probeCommitment $gapPeers --prove --state-dir $stateDir --seeds $seeds --pending $pendingFile $walletArgs --timeout 7200 $spendArgs"
+$c = Step '30-wallet' "$grinsight gap --mainnet $sess --segment-height 13 --commitment $probeCommitment $gapPeers --prove --state-dir $stateDir --seeds $seeds --pending $pendingFile $walletArgs --timeout 7200 $spendArgs"
 if ($mode -eq 'QUICK' -and (Select-String -Path (Join-Path $runDir '30-wallet.log') -Pattern '^GAP_WALLET_STALE=' -Quiet)) {
     Note '  saved wallet is older than the saved state: full scan once'
     $mode = 'INSTALL'
     Move-Item (Join-Path $runDir '30-wallet.log') (Join-Path $runDir '30-wallet-stale.log')
-    $c = Step '30-wallet' "$unity gap --mainnet $sess --segment-height 13 --commitment $probeCommitment $gapPeers --prove --state-dir $stateDir --seeds $seeds --pending $pendingFile --wallet-out $walletState --timeout 7200 $spendArgs"
+    $c = Step '30-wallet' "$grinsight gap --mainnet $sess --segment-height 13 --commitment $probeCommitment $gapPeers --prove --state-dir $stateDir --seeds $seeds --pending $pendingFile --wallet-out $walletState --timeout 7200 $spendArgs"
 }
 Lines '30-wallet' '^(GAP_INSTALL|GAP_WALLET_EARLY|GAP_PROVE_SEGMENTS_SECONDS|GAP_SCAN_RPROOF_SECONDS|GAP_WALLET_SOURCE|GAP_WALLET_NEW_BLOCKS_SCANNED|GAP_START_SOURCE|GAP_ARCHIVE_HEIGHT|GAP_TIP_HEIGHT|GAP_BLOCKS=|GAP_BLOCKS_SECONDS|GAP_PEER_BLOCKS|GAP_PROVE_SEGMENT_PEER|GAP_PROVE_DOWNLOAD_BYTES|GAP_SCAN_RPROOF_(BYTES|SECONDS|CHECKED)|GAP_WALLET|GAP_STATE_SAVED|GAP=FAIL)'
 $fail = Select-String -Path (Join-Path $runDir '30-wallet.log') -Pattern '^GAP=FAIL' -Quiet

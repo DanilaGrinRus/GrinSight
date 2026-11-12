@@ -7,12 +7,12 @@
 #    file, package id), refused if user data or secrets would go with it;
 # 2. dependency inventory of every Cargo.lock (sources, checksums) and the
 #    RustSec advisories against it (each one fixed or reviewed);
-# 3. unit / integration / fuzz tests: unity-state (incl. payment-failure tests
+# 3. unit / integration / fuzz tests: grinsight-state (incl. payment-failure tests
 #    and fuzzing of every parser of foreign / on-disk data),
-#    header-sync (incl. reorg + payment confirmation), unity-ffi + C API,
-#    unity-tor (incl. restart after ACK, double finalize, fuzzing of the HTTP /
+#    header-sync (incl. reorg + payment confirmation), grinsight-ffi + C API,
+#    grinsight-tor (incl. restart after ACK, double finalize, fuzzing of the HTTP /
 #    foreign API / messenger input), Python policy tests;
-#    longer fuzzing:  $env:UNITY_FUZZ_ITERS=50000  before the run;
+#    longer fuzzing:  $env:GRINSIGHT_FUZZ_ITERS=50000  before the run;
 # 4. checks that the sources did not change during the run (same package id).
 #
 # Result: evidence\acceptance-<time>\SUMMARY.txt  (ACCEPTANCE=PASS|FAIL|INCOMPLETE)
@@ -56,7 +56,7 @@ Note ("cargo: " + ((& cargo --version) -join ' '))
 Note ("python: " + ((& python --version 2>&1) -join ' '))
 
 # 1. fixed build + supply check
-Run-Step 'package' 'python' @('package_check.py', 'pack', '--out', (Join-Path $out 'unity-src.zip'))
+Run-Step 'package' 'python' @('package_check.py', 'pack', '--out', (Join-Path $out 'grinsight-src.zip'))
 function Pack-Id($log) {
     $m = Select-String -Path (Join-Path $out $log) -Pattern '^PACK_ID=(.*)$' | Select-Object -First 1
     if ($m) { return $m.Matches[0].Groups[1].Value } else { return 'NONE' }
@@ -66,7 +66,7 @@ Note "BUILD_ID (package id) = $pkgId"
 # Known vulnerabilities (RustSec): a local clone of the advisory database,
 # kept current with  git -C C:\DHW\advisory-db pull  (older than 30 days: FAIL).
 # Every advisory must be fixed or reviewed in deps-accepted.txt.
-$advDb = if ($env:UNITY_ADVISORY_DB) { $env:UNITY_ADVISORY_DB } else { Join-Path (Split-Path (Split-Path $PSScriptRoot)) 'advisory-db' }
+$advDb = if ($env:GRINSIGHT_ADVISORY_DB) { $env:GRINSIGHT_ADVISORY_DB } else { Join-Path (Split-Path (Split-Path $PSScriptRoot)) 'advisory-db' }
 if (Test-Path (Join-Path $advDb 'crates')) {
     Run-Step 'dependencies' 'python' @('package_check.py', 'deps', '--advisory-db', $advDb, '--out', (Join-Path $out 'DEPENDENCIES.txt'))
 } else {
@@ -76,24 +76,24 @@ if (Test-Path (Join-Path $advDb 'crates')) {
 }
 
 # 2. tests
-Run-Step 'unity-state' 'cargo' @('test', '--offline', '--locked', '--features', 'testkit', '--lib') (Join-Path $PSScriptRoot 'unity-state')
+Run-Step 'grinsight-state' 'cargo' @('test', '--offline', '--locked', '--features', 'testkit', '--lib') (Join-Path $PSScriptRoot 'grinsight-state')
 Run-Step 'header-sync' 'cargo' @('test', '--offline', '--locked') (Join-Path $PSScriptRoot 'header-sync')
-Run-Step 'unity-ffi' 'cargo' @('test', '--offline', '--locked') (Join-Path $PSScriptRoot 'unity-ffi')
+Run-Step 'grinsight-ffi' 'cargo' @('test', '--offline', '--locked') (Join-Path $PSScriptRoot 'grinsight-ffi')
 $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
 if (Test-Path $vswhere) {
-    Run-Step 'c-api' 'powershell' @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'unity-ffi\tests\run_c_test.ps1'))
+    Run-Step 'c-api' 'powershell' @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'grinsight-ffi\tests\run_c_test.ps1'))
 } else {
     $results['c-api'] = 'SKIPPED'
     Note ("{0,-22} SKIPPED (no MSVC Build Tools: vswhere.exe not found)" -f 'c-api')
 }
-Run-Step 'unity-tor' 'cargo' @('--config', 'tor\vendor.toml', 'test', '--offline', '--locked', '--manifest-path', 'tor\Cargo.toml', '-p', 'unity-tor')
+Run-Step 'grinsight-tor' 'cargo' @('--config', 'tor\vendor.toml', 'test', '--offline', '--locked', '--manifest-path', 'tor\Cargo.toml', '-p', 'grinsight-tor')
 Run-Step 'python' 'python' @('-m', 'unittest', 'test_package_check')
 
 # 3. the sources are still the ones that were tested
-Run-Step 'package-after' 'python' @('package_check.py', 'pack', '--out', (Join-Path $out 'unity-src-after.zip'))
+Run-Step 'package-after' 'python' @('package_check.py', 'pack', '--out', (Join-Path $out 'grinsight-src-after.zip'))
 $after = Pack-Id 'package-after.log'
 if ($after -ne $pkgId -or $after -eq 'NONE') { $results['same-sources'] = 'FAIL'; Note "SOURCES CHANGED DURING THE RUN ($pkgId -> $after)" }
-else { $results['same-sources'] = 'PASS'; Remove-Item (Join-Path $out 'unity-src-after.zip') -ErrorAction SilentlyContinue }
+else { $results['same-sources'] = 'PASS'; Remove-Item (Join-Path $out 'grinsight-src-after.zip') -ErrorAction SilentlyContinue }
 
 $failed = @($results.GetEnumerator() | Where-Object { $_.Value -like 'FAIL*' })
 $skipped = @($results.GetEnumerator() | Where-Object { $_.Value -eq 'SKIPPED' })

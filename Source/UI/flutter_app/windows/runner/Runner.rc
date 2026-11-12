@@ -93,7 +93,7 @@ BEGIN
             VALUE "FileDescription", "GrinSight - Revelio for your coins" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "grinsight" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 com.unity. All rights reserved." "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 DanilaBear. All rights reserved." "\0"
             VALUE "OriginalFilename", "grinsight.exe" "\0"
             VALUE "ProductName", "GrinSight" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
@@ -119,4 +119,5 @@ END
 
 /////////////////////////////////////////////////////////////////////////////
 #endif    // not APSTUDIO_INVOKED
+
 

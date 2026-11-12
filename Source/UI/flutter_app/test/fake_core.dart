@@ -1,15 +1,31 @@
+import 'dart:async';
+
 import 'package:grinsight/core.dart';
 import 'package:grinsight/wallet_model.dart';
 
 /// Поддельное ядро только для виджет-тестов. Никаких сетевых/демо-данных в UI.
 class FakeWalletCore implements WalletCore {
-  FakeWalletCore();
+  FakeWalletCore({this.proofMissing = false, this.slowOpen = false, this.balanceBroken = false});
+
+  /// Сессия свежая, но файл баланса не прошёл проверку (MAC / другая вершина).
+  final bool balanceBroken;
+
+  /// Вернуть статус без доказательства (для проверки полосы «нужно обновить»).
+  final bool proofMissing;
+
+  /// Обновление (openJob) не завершается, пока не вызван [finishOpen]: проверка прогресс-полосы.
+  final bool slowOpen;
+  Completer<void>? _gate;
+  String? _slowId;
+
+  void finishOpen() => _gate?.complete();
 
   final Map<String, Map<String, dynamic>> _jobs = <String, Map<String, dynamic>>{};
   int _next = 1;
   bool locked = false;
   String? unlockedProfile;
   int openCalls = 0;
+  String verifyMode = 'checkpoint';
 
   @override
   Future<void> close() async {}
@@ -20,12 +36,15 @@ class FakeWalletCore implements WalletCore {
       ];
 
   @override
-  Future<String> newPhrase() async =>
-      'orbit velvet canyon harbor mirror lemon tiger galaxy pencil crystal meadow rocket anchor violin saddle thunder island copper blossom falcon marble whisper garden puzzle';
+  Future<String> newPhrase({int words = 24}) async {
+    const String all =
+        'orbit velvet canyon harbor mirror lemon tiger galaxy pencil crystal meadow rocket anchor violin saddle thunder island copper blossom falcon marble whisper garden puzzle';
+    return all.split(' ').take(words).join(' ');
+  }
 
   @override
   Future<void> checkPhrase(String phrase) async {
-    if (phrase.trim().split(RegExp(r'\s+')).length != 24) throw Exception('seed: 24 words');
+    if (!<int>[12, 15, 18, 21, 24].contains(phrase.trim().split(RegExp(r'\s+')).length)) throw Exception('seed: 12/18/24 words');
   }
 
   @override
@@ -66,7 +85,12 @@ class FakeWalletCore implements WalletCore {
           tipHeight: 4100208,
           unspentOutputs: 2,
         ),
-        proof: const WalletProof(
+        verifyMode: verifyMode,
+        proof: proofMissing
+            ? const WalletProof()
+            : WalletProof(
+          balanceOk: !balanceBroken,
+          balanceProblem: balanceBroken ? 'wallet-outputs.jsonl: mac mismatch' : null,
           tipHeight: 4100208,
           tipAgeSeconds: 31,
           freshness: 'FRESH',
@@ -121,13 +145,59 @@ class FakeWalletCore implements WalletCore {
   Future<void> autoAccept(String mode) async {}
 
   @override
+  Future<String> showPhrase(String password) async {
+    if (password != 'secret12') throw Exception('wrong password');
+    return 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
+  }
+
+  @override
+  Future<void> changePassword(String oldPassword, String newPassword) async {}
+
+  @override
+  Future<void> renameWallet(String name) async {}
+
+  @override
+  Future<void> renameContact(String id, String name) async {}
+
+  @override
   Future<void> torStart() async {}
+
+  @override
+  Future<TorStatusInfo> torStatus() async => const TorStatusInfo(running: false, pendingCount: 0);
+
+  @override
+  Future<List<PendingPayment>> torPending() async => const <PendingPayment>[];
+
+  @override
+  Future<PendingDecision> torDecide({
+    required String slateId,
+    required bool accept,
+    bool addContact = true,
+    String name = '',
+  }) async =>
+      PendingDecision(accepted: accept);
+
+  @override
+  Future<List<InboxItem>> torInbox() async => const <InboxItem>[];
+
+  @override
+  Future<ReceiveResult> receiveInbox(String inboxFile) async =>
+      const ReceiveResult(txId: 'rx', answer: 'S2 ANSWER TEST', slatepack: 'S2 ANSWER TEST', amountNano: 0);
+
+  @override
+  Future<WalletJob> payInvoiceInboxJob(String inboxFile) async =>
+      _job(<String, dynamic>{'tx_id': 'invoice-pay', 'answer': 'I2 ANSWER TEST'});
 
   @override
   Future<void> setExtraPeers(List<String> peers) async {}
 
   @override
-  Future<CheckpointInfo> checkpointInfo() async => const CheckpointInfo(
+  Future<void> setVerifyMode(String mode) async {
+    verifyMode = mode;
+  }
+
+  @override
+  Future<CheckpointInfo> checkpointInfo({String? network}) async => const CheckpointInfo(
         source: 'release',
         shippedExists: true,
         shippedHeight: 3332461,
@@ -137,7 +207,7 @@ class FakeWalletCore implements WalletCore {
       );
 
   @override
-  Future<WalletJob> ownCheckpointJob() async => _job(<String, dynamic>{'height': 3332461, 'hash': 'deadbeef', 'matches': true});
+  Future<WalletJob> ownCheckpointJob({String? network}) async => _job(<String, dynamic>{'height': 3332461, 'hash': 'deadbeef', 'matches': true});
 
   @override
   Future<void> setCheckpointSource(String source) async {}
@@ -154,7 +224,12 @@ class FakeWalletCore implements WalletCore {
   @override
   Future<WalletJob> openJob() async {
     openCalls++;
-    return _job(<String, dynamic>{});
+    final WalletJob job = _job(<String, dynamic>{});
+    if (slowOpen) {
+      _gate = Completer<void>();
+      _slowId = job.id;
+    }
+    return job;
   }
 
   @override
@@ -178,6 +253,10 @@ class FakeWalletCore implements WalletCore {
 
   @override
   Future<JobProgress> waitJob(String id, {void Function(JobProgress)? onProgress}) async {
+    if (id == _slowId) {
+      onProgress?.call(JobProgress(id: id, state: 'running', phase: 'Поиск узлов', lines: const <String>[]));
+      await _gate!.future;
+    }
     final JobProgress p = JobProgress(id: id, state: 'done', phase: 'done', lines: const <String>[], result: _jobs[id] ?? <String, dynamic>{});
     onProgress?.call(p);
     return p;

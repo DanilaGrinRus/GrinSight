@@ -72,7 +72,6 @@ class MessengerContent extends StatelessWidget {
     required this.autoAccept,
     required this.onDelivery,
     required this.onAutoAccept,
-    required this.onSettings,
     required this.onContact,
     required this.contacts,
     this.torRunning = false,
@@ -84,23 +83,11 @@ class MessengerContent extends StatelessWidget {
   final String autoAccept;
   final ValueChanged<String> onDelivery;
   final ValueChanged<String> onAutoAccept;
-  final VoidCallback onSettings;
   final ValueChanged<UContact> onContact;
   final List<UContact> contacts;
   final bool torRunning;
   final VoidCallback? onTorStart;
   final bool showHeader;
-
-  int get _autoIndex {
-    switch (autoAccept) {
-      case 'all':
-        return 2;
-      case 'off':
-        return 0;
-      default:
-        return 1;
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -130,14 +117,6 @@ class MessengerContent extends StatelessWidget {
                   ),
                   const SizedBox(width: 6),
                   Text(torRunning ? s.online : s.torOffline, style: uiStyle(10.5, color: torRunning ? UPalette.text3 : UPalette.amber)),
-                  const SizedBox(width: 8),
-                  UIconButton(
-                    icon: Icons.settings_outlined,
-                    onTap: onSettings,
-                    size: 30,
-                    iconSize: 15,
-                    tooltip: s.settingsWallet,
-                  ),
                 ],
               ),
             ],
@@ -165,50 +144,24 @@ class MessengerContent extends StatelessWidget {
           UButton(label: s.torStart, height: 32, dense: true, onTap: onTorStart),
           const SizedBox(height: 10),
         ],
-        USegmented(
-          options: const ['Tor', 'Relay'],
-          selected: delivery == 'grinmail' ? 1 : 0,
-          onChanged: (int i) => onDelivery(i == 1 ? 'grinmail' : 'tor'),
-          expand: true,
+        // Управление доставкой и автоприёмом живёт только здесь, в блоке мессенджера.
+        _ControlRow(
+          label: s.delivery,
+          child: USegmented(
+            options: const ['Tor', 'Relay'],
+            selected: delivery == 'grinmail' ? 1 : 0,
+            height: 30,
+            fontSize: 12,
+            onChanged: (int i) => onDelivery(i == 1 ? 'grinmail' : 'tor'),
+          ),
         ),
-        const SizedBox(height: 16),
-        Text(s.autoAccept, style: uiStyle(12.5, weight: FontWeight.w600)),
-        const SizedBox(height: 7),
-        USegmented(
-          options: <String>[s.autoOff, s.autoContacts, s.autoAll],
-          selected: _autoIndex,
-          onChanged: (int i) => onAutoAccept(i == 2 ? 'all' : i == 1 ? 'contacts' : 'off'),
-          expand: true,
-          height: 26,
-          fontSize: 11,
+        const SizedBox(height: 8),
+        _ControlRow(
+          label: s.autoAccept,
+          child: UAutoAcceptPicker(mode: autoAccept, onChanged: onAutoAccept),
         ),
         const SizedBox(height: 18),
-        Row(
-          children: [
-            SectionLabel(s.addressBook),
-            const Spacer(),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-              decoration: BoxDecoration(
-                color: UPalette.line,
-                borderRadius: BorderRadius.circular(999),
-              ),
-              child: Text(
-                '${contacts.length}',
-                style: monoStyle(10, weight: FontWeight.w500, color: UPalette.text2, spacing: 0),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 4),
-        if (contacts.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Text(s.noContacts, textAlign: TextAlign.center, style: uiStyle(11, color: UPalette.text3)),
-          )
-        else
-          for (final UContact c in contacts)
-            _ContactRow(contact: c, onTap: () => onContact(c)),
+        _AddressBook(contacts: contacts, onContact: onContact),
         if (_recentMessages(contacts).isNotEmpty) ...[
           const SizedBox(height: 18),
           SectionLabel(s.recentMessages),
@@ -221,6 +174,152 @@ class MessengerContent extends StatelessWidget {
   }
 }
 
+class _AddressBook extends StatefulWidget {
+  const _AddressBook({required this.contacts, required this.onContact});
+
+  final List<UContact> contacts;
+  final ValueChanged<UContact> onContact;
+
+  @override
+  State<_AddressBook> createState() => _AddressBookState();
+}
+
+class _AddressBookState extends State<_AddressBook> {
+  final TextEditingController _q = TextEditingController();
+
+  @override
+  void dispose() {
+    _q.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocale locale = AppLocale.of(context);
+    final S s = locale.s;
+    final String q = _q.text.trim().toLowerCase();
+    final List<UContact> shown = q.isEmpty
+        ? widget.contacts
+        : widget.contacts
+            .where((UContact c) => c.nameFor(locale.lang).toLowerCase().contains(q) || c.fullAddress.toLowerCase().contains(q))
+            .toList();
+    return UExpandSection(
+      title: SectionLabel(s.addressBook),
+      count: widget.contacts.length,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (widget.contacts.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            TextField(
+              controller: _q,
+              onChanged: (_) => setState(() {}),
+              cursorColor: UPalette.mint,
+              style: uiStyle(13, color: UPalette.text),
+              decoration: InputDecoration(
+                hintText: s.searchContacts,
+                hintStyle: uiStyle(12.5, color: UPalette.text3),
+                prefixIcon: const Icon(Icons.search_rounded, size: 18, color: UPalette.text3),
+                suffixIcon: q.isEmpty
+                    ? null
+                    : IconButton(
+                        icon: const Icon(Icons.close_rounded, size: 16, color: UPalette.text3),
+                        onPressed: () => setState(_q.clear),
+                      ),
+                filled: true,
+                fillColor: UPalette.fieldBg,
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: UPalette.lineStrong)),
+                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: UPalette.lineStrong)),
+                focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: UPalette.mintLine)),
+              ),
+            ),
+            const SizedBox(height: 4),
+          ],
+          if (widget.contacts.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Text(s.noContacts, textAlign: TextAlign.center, style: uiStyle(12, color: UPalette.text3)),
+            )
+          else if (shown.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Text(s.noMatches, textAlign: TextAlign.center, style: uiStyle(12, color: UPalette.text3)),
+            )
+          else
+            for (final UContact c in shown) _ContactRow(contact: c, onTap: () => widget.onContact(c)),
+        ],
+      ),
+    );
+  }
+}
+
+class _ControlRow extends StatelessWidget {
+  const _ControlRow({required this.label, required this.child});
+
+  final String label;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(child: Text(label, style: uiStyle(12.5, color: UPalette.text2), maxLines: 1, overflow: TextOverflow.ellipsis)),
+        const SizedBox(width: 8),
+        child,
+      ],
+    );
+  }
+}
+
+/// Автоприём: компактный выпадающий выбор (ask / contacts / all / off).
+class UAutoAcceptPicker extends StatelessWidget {
+  const UAutoAcceptPicker({super.key, required this.mode, required this.onChanged});
+
+  final String mode;
+  final ValueChanged<String> onChanged;
+
+  static const List<String> _modes = <String>['ask', 'contacts', 'all', 'off'];
+
+  @override
+  Widget build(BuildContext context) {
+    final List<String> options = AppLocale.of(context).s.autoAcceptOptions;
+    final int index = _modes.contains(mode) ? _modes.indexOf(mode) : 0;
+    return PopupMenuButton<int>(
+      tooltip: '',
+      color: UPalette.surface2,
+      surfaceTintColor: Colors.transparent,
+      initialValue: index,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: const BorderSide(color: UPalette.lineStrong),
+      ),
+      onSelected: (int i) => onChanged(_modes[i]),
+      itemBuilder: (BuildContext context) => <PopupMenuEntry<int>>[
+        for (int i = 0; i < options.length; i++)
+          PopupMenuItem<int>(value: i, height: 44, child: Text(options[i], style: uiStyle(14))),
+      ],
+      child: Container(
+        height: 30,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: BoxDecoration(
+          color: UPalette.surface,
+          border: Border.all(color: UPalette.lineStrong),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(options[index], style: uiStyle(12.5, weight: FontWeight.w600, color: UPalette.text2)),
+            const SizedBox(width: 2),
+            const Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: UPalette.text3),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 List<(UContact, UFeedItem)> _recentMessages(List<UContact> contacts) {
   final List<(UContact, UFeedItem)> result = <(UContact, UFeedItem)>[];

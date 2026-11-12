@@ -16,7 +16,7 @@ Flutter UI (Dart)
         ▼
 grinsight-core/grinsight-service.exe serve [--data-dir …]
         ├── reverse-wtema-header-sync.exe   заголовки/доказательство
-        ├── unity-tor.exe                   Tor/адресная книга
+        ├── grinsight-tor.exe                   Tor/адресная книга
         └── checkpoints/
 ```
 
@@ -32,11 +32,11 @@ grinsight-core/grinsight-service.exe serve [--data-dir …]
 ## Пути и данные
 
 - exe: `GRINSIGHT_SERVICE_EXE`, затем `<папка grinsight.exe>\grinsight-core\…`,
-  затем dev-путь `C:\DHW\GrinFlyClient\Unity\dist\grinsight-core\…`.
-- data-dir: `GRINSIGHT_DATA_DIR`; в dev — `evidence\grinsight-data` (профиль
+  затем dev-путь `C:\DHW\GrinFlyClient\GrinSight\dist\grinsight-core\…`.
+- data-dir: `GRINSIGHT_DATA_DIR`; в dev — `dev-data` (профиль
   `floonet1`), иначе `%APPDATA%\GrinSight`.
 - Для проверки без ввода фразы:
-  `GRINSIGHT_DATA_DIR=…\evidence\grinsight-data`,
+  `GRINSIGHT_DATA_DIR=…\dev-data`,
   `GRINSIGHT_DEV_PROFILE=floonet1`,
   `GRINSIGHT_DEV_PASSWORD=<тестовый пароль>` (в код не записан),
   `GRINSIGHT_DEV_NETWORK=floonet`. Приложение само откроет кошелёк.
@@ -117,7 +117,7 @@ TxStage.waitingAnswer`; неизвестная стадия тоже `waitingAns
 - Контакты/мессенджер требуют запущенного Tor; Tor-демон из UI пока не стартует.
 - Смена пароля и показ seed в настройках не реализованы.
 - Полный own-checkpoint от genesis на Testnet завершён (3 327 840, matches=true).
-- Альтернатива FFI (unity-ffi C ABI) не используется: выбран JSON-RPC, как в готовом
+- Альтернатива FFI (grinsight-ffi C ABI) не используется: выбран JSON-RPC, как в готовом
   ядре. Ранее описанный FFI-план остаётся возможным путём для мобильных сборок.
 
 ## QR (UI)

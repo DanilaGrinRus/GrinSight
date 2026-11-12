@@ -1,7 +1,7 @@
-"""Supply check for Unity: what is shipped, with which dependencies, and that
+"""Supply check for GrinSight: what is shipped, with which dependencies, and that
 no user data or secret goes with it.
 
-  python package_check.py pack [--out dist\\unity-src.zip] [--with-vendor]
+  python package_check.py pack [--out dist\\grinsight-src.zip] [--with-vendor]
       build the source package from an ALLOW-list (nothing else can get in),
       scan it, write a manifest (SHA-256 of every file + package id) next to it.
       Refuses to write the package if the scan finds anything.
@@ -20,20 +20,32 @@ ROOT = pathlib.Path(__file__).resolve().parent
 # What a source package may contain (relative to ROOT). Directories are taken
 # recursively, but EXCLUDE_DIRS below is applied inside them too.
 ALLOW = [
-    'README.md', 'run_user.ps1', 'make_release.ps1', 'broadcast_saved_tx.ps1',
+    'README.md', 'run_user.ps1', 'make_release.ps1', 'make_app.ps1', 'recheck_checkpoint.ps1', 'installer', 'broadcast_saved_tx.ps1',
     'run_acceptance_tests.ps1', 'package_check.py', 'checkpoint_crosscheck.py',
     'test_package_check.py',
-    'CHECKPOINT_TRUST_RU.md', 'ACCEPTANCE_RU.md', 'deps-accepted.txt', 'PLAN_VERIFIED_LIGHT_MODE_RU.md', 'HEADER_MMR_PROOFS_PROPOSAL_RU.md',
+    'docs/CHECKPOINT_TRUST_RU.md', 'docs/ACCEPTANCE_RU.md', 'deps-accepted.txt', 'docs/PLAN_VERIFIED_LIGHT_MODE_RU.md', 'docs/HEADER_MMR_PROOFS_PROPOSAL_RU.md',
     'header-sync/Cargo.toml', 'header-sync/Cargo.lock', 'header-sync/src', 'header-sync/tests', 'header-sync/patches',
-    'make_service.ps1', 'make_android.ps1', 'make_github_release.ps1', 'publish_github.ps1', 'UI/backend', 'GrinSight/release-docs',
-    'unity-state/Cargo.toml', 'unity-state/Cargo.lock', 'unity-state/src', 'unity-state/fuzz-corpus', 'unity-state/release-keys.txt',
-    'unity-ffi/Cargo.toml', 'unity-ffi/Cargo.lock', 'unity-ffi/src', 'unity-ffi/include', 'unity-ffi/tests', 'unity-ffi/README.md',
+    'make_service.ps1', 'make_android.ps1', 'make_github_release.ps1', 'publish_github.ps1', 'make_deb.sh', 'UI/backend', 'GrinSight/release-docs',
+    'grinsight-state/Cargo.toml', 'grinsight-state/Cargo.lock', 'grinsight-state/src', 'grinsight-state/fuzz-corpus', 'grinsight-state/release-keys.txt',
+    'grinsight-ffi/Cargo.toml', 'grinsight-ffi/Cargo.lock', 'grinsight-ffi/src', 'grinsight-ffi/include', 'grinsight-ffi/tests', 'grinsight-ffi/README.md',
     'state-verify/Cargo.toml', 'state-verify/Cargo.lock', 'state-verify/src',
-    'tor/Cargo.toml', 'tor/Cargo.lock', 'tor/README.md', 'tor/vendor.toml', 'tor/unity-tor', 'tor/grinmessenger', 'tor/patches', 'tor/build_android_wsl.sh',
+    'tor/Cargo.toml', 'tor/Cargo.lock', 'tor/README.md', 'tor/vendor.toml', 'tor/grinsight-tor', 'tor/grinmessenger', 'tor/patches', 'tor/build_android_wsl.sh',
     'release',
+    'web-core/Cargo.toml', 'web-core/Cargo.lock', 'web-core/src', 'web-core/README.md',
+    'web-core/build_wasm.ps1', 'web-core/test/harness.c', 'web/README_RU.md',
+    'web-core/build_browser.ps1', 'web-core/browser/grinsight_api.mjs',
+    'web-core/test/pibd_fixture.bin',
+    'web/pwa/index.html', 'web/pwa/manifest.webmanifest', 'web/pwa/sw.js',
+    'web/pwa/worker.mjs', 'web/pwa/worker-selftest.mjs', 'web/pwa/build_pwa.ps1', 'web/pwa/README.md',
+    'web/pwa/transport.mjs', 'web/pwa/transport-selftest.mjs', 'web/pwa/gateway-mock.mjs',
+    'web/pwa/gateway-live-selftest.mjs', 'web/pwa/gateway-pool-selftest.mjs', 'web/pwa/gateway-verify-selftest.mjs', 'web/pwa/gateway-chain-selftest.mjs', 'web/pwa/wss-selftest.mjs', 'web/pwa/mainnet-chain-selftest.mjs', 'web/pwa/gateway-auto-selftest.mjs',
+    'web-gateway/tls_proxy.py', 'web-gateway/deploy/Caddyfile', 'docs/WEB_APP_STATUS_2026-11-12_RU.md',
+    'web-gateway/Cargo.toml', 'web-gateway/Cargo.lock', 'web-gateway/src', 'web-gateway/README.md',
+    'checkpoints/floonet/checkpoint.rwm', 'checkpoints/floonet/recent-headers.bin',
+    'web-core/browser/package.json', 'web-core/browser/README.md', 'web-core/browser/selftest.mjs',
 ]
 VENDOR = ['vendor']
-EXCLUDE_DIRS = {'target', '.build', '.git', '__pycache__', '.pytest_cache', 'evidence', 'sessions', '.data',
+EXCLUDE_DIRS = {'target', '.build', '.git', '__pycache__', '.pytest_cache', 'evidence', 'sessions', '.data', 'dev-data', '_archive',
                 'data', 'messenger', 'arti', 'inbox', 'outbox', 'sends', 'replies'}
 
 # Names that are user data or secrets wherever they appear.
@@ -49,9 +61,14 @@ BAD_NAMES = [
     (re.compile(r'messenger-processed\.txt$', re.I), 'messenger state (user data)'),
     (re.compile(r'.*\.(ust|rwm|ugb)$', re.I), 'wallet / chain state (user data)'),
 ]
-BAD_DIR_PARTS = {'evidence', 'sessions', '.data', 'release-key', 'user-run'}
+BAD_DIR_PARTS = {'evidence', 'sessions', '.data', 'dev-data', 'release-key', 'user-run'}
 # Allowed by name although they match a pattern above (code, not data).
 NAME_OK = {'release-keys.txt'}
+# Public, non-secret checkpoints shipped for the browser core. They are not user data.
+PUBLIC_ARTIFACTS = {
+    'checkpoints/floonet/checkpoint.rwm',
+    'checkpoints/floonet/recent-headers.bin',
+}
 
 SECRET_TEXT = [
     (re.compile(r'(ADDRESS_SECRET_HEX|MESSAGING_SEED_HEX)=[0-9a-fA-F]{32,}'), 'printed secret key'),
@@ -101,7 +118,11 @@ def scan_bytes(rel, data):
     signed_release = rel.startswith('release/') or rel.startswith('Source/release/')
     if name not in NAME_OK:
         for rx, why in BAD_NAMES:
-            if signed_release and why.startswith('wallet / chain state'):
+            bare = rel.removeprefix('Source/')
+            # The app's copy of the shipped checkpoints (signed mainnet release,
+            # pinned floonet), made by make_android.ps1: public, not user data.
+            public = bare in PUBLIC_ARTIFACTS or bare.startswith('UI/flutter_app/assets/checkpoints/')
+            if (signed_release or public) and why.startswith('wallet / chain state'):
                 continue
             if rx.fullmatch(name):
                 out.append((rel, 0, why))
@@ -192,7 +213,7 @@ def cmd_pack(a):
     return rc
 
 
-LOCKS = ['header-sync/Cargo.lock', 'unity-state/Cargo.lock', 'unity-ffi/Cargo.lock', 'state-verify/Cargo.lock', 'tor/Cargo.lock']
+LOCKS = ['header-sync/Cargo.lock', 'grinsight-state/Cargo.lock', 'grinsight-ffi/Cargo.lock', 'state-verify/Cargo.lock', 'tor/Cargo.lock']
 MAX_DB_AGE_DAYS = 30
 CRATES_IO = 'registry+https://github.com/rust-lang/crates.io-index'
 
@@ -396,7 +417,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest='mode', required=True)
     s = sub.add_parser('scan'); s.add_argument('path')
-    k = sub.add_parser('pack'); k.add_argument('--out', default=str(ROOT / 'dist' / 'unity-src.zip')); k.add_argument('--with-vendor', action='store_true')
+    k = sub.add_parser('pack'); k.add_argument('--out', default=str(ROOT / 'dist' / 'grinsight-src.zip')); k.add_argument('--with-vendor', action='store_true')
     d = sub.add_parser('deps'); d.add_argument('--out'); d.add_argument('--advisory-db'); d.add_argument('--accepted', default=str(ROOT / 'deps-accepted.txt'))
     a = p.parse_args()
     return {'scan': cmd_scan, 'pack': cmd_pack, 'deps': cmd_deps}[a.mode](a)
@@ -404,3 +425,7 @@ def main():
 
 if __name__ == '__main__':
     sys.exit(main())
+
+
+
+

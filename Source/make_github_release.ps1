@@ -3,12 +3,13 @@
 #   .\make_github_release.ps1 -Version 0.1.0 -Author "Name or handle"
 #
 # Result in dist\release\<version>\:
-#   assets\  files for the GitHub release:
-#            GrinSight-<v>-windows-x64.zip   the app, ready to run, signed mainnet checkpoint inside
-#            GrinSight-<v>-android-arm64.apk (when built)
-#            GrinSight-<v>-documents.zip     = repo\Documents
-#            GrinSight-<v>-source.zip        = repo\Source
+#   assets\  files for the GitHub release (direct files; only the source is a zip):
+#            GrinSight-<v>-windows-x64-setup.exe  installer, signed mainnet checkpoint inside
+#            GrinSight-<v>-android-arm64.apk      (when built), same checkpoint
+#            GrinSight-<v>-CHECKPOINT.txt         which signed checkpoint is inside
+#            GrinSight-<v>-source.zip             = repo\Source
 #            SHA256SUMS.txt
+#            (the documents are in the repository, Documents\, not an asset)
 #   repo\    the repository (branch GrinSight):
 #            README.md LICENSE LICENSE-DOCS.md NOTICE.md
 #            Documents\  how it works, mathematics, release notes, diagrams, DEPENDENCIES.txt
@@ -16,7 +17,7 @@
 # Publish with .\publish_github.ps1 -Version <v>.
 #
 # Refuses when: the last acceptance run is not PASS (-SkipAcceptanceCheck to override),
-# the Windows package is missing, or its mainnet checkpoint is older than 25 days.
+# the Windows package is missing, or its mainnet checkpoint is older than 90 days.
 # The author can also be kept in GrinSight\release-docs\AUTHOR.txt (one line).
 param([Parameter(Mandatory = $true)][string]$Version, [string]$Author = '', [switch]$SkipAcceptanceCheck)
 $ErrorActionPreference = 'Stop'
@@ -56,9 +57,12 @@ try {
     if (-not $entry) { throw 'the Windows package has no mainnet checkpoint (grinsight-core\checkpoints\mainnet)' }
     $r = New-Object IO.StreamReader($entry.Open()); $rwm = $r.ReadToEnd(); $r.Close()
     $hasSig = [bool]($zip.Entries | Where-Object { ($_.FullName -replace '\\', '/') -like '*grinsight-core/checkpoints/mainnet/release.sig' })
+    # The signed release in the package must be exactly the one in release\ (this version's checkpoint).
+    $relEntry = $zip.Entries | Where-Object { ($_.FullName -replace '\\', '/') -like '*grinsight-core/checkpoints/mainnet/release.txt' } | Select-Object -First 1
+    $pkgRel = if ($relEntry) { $rr = New-Object IO.StreamReader($relEntry.Open()); $x = $rr.ReadToEnd(); $rr.Close(); $x } else { '' }
     # The core in the zip must be the one just built and tested (dist\grinsight-core).
     $stale = @()
-    foreach ($exe in 'grinsight-service.exe', 'reverse-wtema-header-sync.exe', 'unity-tor.exe') {
+    foreach ($exe in 'grinsight-service.exe', 'reverse-wtema-header-sync.exe', 'grinsight-tor.exe') {
         $built = Join-Path $PSScriptRoot "dist\grinsight-core\$exe"
         if (-not (Test-Path $built)) { continue }
         $e = $zip.Entries | Where-Object { ($_.FullName -replace '\\', '/') -like "*grinsight-core/$exe" } | Select-Object -First 1
@@ -75,12 +79,30 @@ $cpTs = [Convert]::ToInt64($hex.Substring(20, 16), 16)
 $cpDays = [math]::Round(((Get-Date).ToUniversalTime() - [DateTimeOffset]::FromUnixTimeSeconds($cpTs).UtcDateTime).TotalDays, 1)
 Write-Host "mainnet checkpoint in the package: height $cpHeight, $cpDays days old, signed release: $hasSig"
 if (-not $hasSig) { throw 'the mainnet checkpoint in the package is not a signed release (.\make_release.ps1, .\make_service.ps1, rebuild the app)' }
-if ($cpDays -gt 25) { throw "mainnet checkpoint is $cpDays days old: .\run_mainnet.ps1 -NewCheckpoint -CheckpointOnly; .\make_release.ps1; .\make_service.ps1; rebuild the app" }
-Copy-Item $win (Join-Path $assets "GrinSight-$Version-windows-x64.zip")
+$relTxtPath = Join-Path $PSScriptRoot 'release\release.txt'
+if (-not (Test-Path $relTxtPath)) { throw 'no signed checkpoint in release\ (.\make_release.ps1)' }
+$relNow = [IO.File]::ReadAllText($relTxtPath)
+if ($pkgRel.Trim() -ne $relNow.Trim()) { throw 'the Windows package carries another signed checkpoint than release\: rebuild with .\make_app.ps1' }
+if ($cpDays -gt 90) { throw "mainnet checkpoint is $cpDays days old: .\run_mainnet.ps1 -NewCheckpoint -CheckpointOnly; .\make_release.ps1; .\make_service.ps1; rebuild the app" }
+# The asset is the installer built from the same app folder as the checked zip.
+$setup = Join-Path $PSScriptRoot 'UI\flutter_app\dist\GrinSight-setup.exe'
+if (-not (Test-Path $setup)) { throw 'no installer UI\flutter_app\dist\GrinSight-setup.exe: .\make_app.ps1 -Version <v>' }
+if ((Get-Item $setup).LastWriteTime -lt (Get-Item $win).LastWriteTime) { throw 'the installer is older than the checked app package: .\make_app.ps1 -Version <v>' }
+Copy-Item $setup (Join-Path $assets "GrinSight-$Version-windows-x64-setup.exe")
 
 # 3. Android (optional) -------------------------------------------------------------------
 $apk = Join-Path $PSScriptRoot 'UI\flutter_app\build\app\outputs\flutter-apk\app-release.apk'
-if (Test-Path $apk) { Copy-Item $apk (Join-Path $assets "GrinSight-$Version-android-arm64.apk"); Write-Host 'android: included' }
+if (Test-Path $apk) {
+    # The APK must carry the same signed checkpoint (assets\checkpoints\mainnet).
+    $az = [IO.Compression.ZipFile]::OpenRead($apk)
+    try {
+        $ae = $az.Entries | Where-Object { $_.FullName -like '*assets/checkpoints/mainnet/release.txt' } | Select-Object -First 1
+        $as = [bool]($az.Entries | Where-Object { $_.FullName -like '*assets/checkpoints/mainnet/release.sig' })
+        $apkRel = if ($ae) { $rr = New-Object IO.StreamReader($ae.Open()); $x = $rr.ReadToEnd(); $rr.Close(); $x } else { '' }
+    } finally { $az.Dispose() }
+    if (-not $as -or $apkRel.Trim() -ne $relNow.Trim()) { throw 'the APK has no signed checkpoint or another one than release\: .\make_app.ps1 -Android' }
+    Copy-Item $apk (Join-Path $assets "GrinSight-$Version-android-arm64.apk"); Write-Host 'android: included (same signed checkpoint)'
+}
 else { Write-Host 'android: no APK yet, not included' }
 
 # 4. Repository: root files + Documents\ (version, author, checkpoint filled in) ------------
@@ -123,8 +145,11 @@ if ($LASTEXITCODE -ge 8) { throw "copying the Flutter app failed (robocopy $LAST
 if ($LASTEXITCODE -ne 0) { throw "secret scan failed on $repo (see the FINDING lines above)" }
 
 # 6. Archives + checksums -------------------------------------------------------------------
-Compress-Archive -Path $documents -DestinationPath (Join-Path $assets "GrinSight-$Version-documents.zip")
 Compress-Archive -Path $source -DestinationPath (Join-Path $assets "GrinSight-$Version-source.zip")
+# Which signed checkpoint this version ships (the same file is in every package).
+$cpNote = Join-Path $PSScriptRoot 'UI\flutter_app\dist\CHECKPOINT.txt'
+if (Test-Path $cpNote) { Copy-Item $cpNote (Join-Path $assets "GrinSight-$Version-CHECKPOINT.txt") }
+else { Copy-Item (Join-Path $PSScriptRoot 'release\release.txt') (Join-Path $assets "GrinSight-$Version-CHECKPOINT.txt") }
 $lines = Get-ChildItem $assets -File | Where-Object { $_.Name -ne 'SHA256SUMS.txt' } | Sort-Object Name | ForEach-Object {
     '{0}  {1}' -f (Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLower(), $_.Name
 }
