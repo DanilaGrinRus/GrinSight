@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'gold_layer.dart';
 import 'l10n.dart';
 import 'theme.dart';
 
 /// Основная кнопка (мята) или вторичная (тёмная с рамкой).
-class UButton extends StatelessWidget {
+/// Все кнопки подсвечены: светлая верхняя грань и рамка, при наведении —
+/// мятное свечение, чтобы кнопки сразу отличались от карточек и текста.
+class UButton extends StatefulWidget {
   const UButton({
     super.key,
     required this.label,
@@ -26,82 +29,120 @@ class UButton extends StatelessWidget {
   final bool dense;
 
   @override
-  Widget build(BuildContext context) {
-    final Color bg = primary ? UPalette.mint : UPalette.surface;
-    final Color fg = primary ? UPalette.mintInk : UPalette.text2;
-    final Color border = primary ? UPalette.mint : UPalette.lineStrong;
-    final double radius = height >= 60 ? 18 : 14;
-    // Зона касания не ниже 36 (основные кнопки 48+): раньше встречались 30 и 32.
-    final double h = height < 36 ? 36 : height;
+  State<UButton> createState() => _UButtonState();
+}
 
-    final Widget content = Container(
-      width: expand ? double.infinity : null,
+class _UButtonState extends State<UButton> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool primary = widget.primary;
+    final bool enabled = widget.onTap != null;
+    final bool lit = _hover && enabled;
+    final Color fg = primary ? UPalette.mintInk : (lit ? UPalette.text : UPalette.text2);
+    final Color border = primary ? UPalette.mint : (lit ? UPalette.mintLine : const Color(0x5294A3B8));
+    final double radius = widget.height >= 60 ? 18 : 14;
+    // Зона касания не ниже 36 (основные кнопки 48+): раньше встречались 30 и 32.
+    final double h = widget.height < 36 ? 36 : widget.height;
+    final bool dense = widget.dense;
+
+    final Widget content = AnimatedContainer(
+      duration: const Duration(milliseconds: 140),
+      width: widget.expand ? double.infinity : null,
       height: h,
       padding: EdgeInsets.symmetric(horizontal: dense ? 13 : 18),
       decoration: BoxDecoration(
-        color: bg,
-        border: Border.all(color: border),
+        color: primary ? UPalette.mint : null,
+        // Вторичная: лёгкий градиент сверху вниз — кнопка «выпуклая», а не плоская.
+        gradient: primary
+            ? null
+            : LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: lit ? const [Color(0xFF223246), UPalette.surface2] : const [UPalette.surface3, UPalette.surface],
+              ),
+        border: Border.all(color: enabled ? border : UPalette.line),
         borderRadius: BorderRadius.circular(radius),
-        boxShadow: primary
-            ? [
-                BoxShadow(
-                  // Мягкая тень по форме кнопки: большой blur давал «пятно»,
-                  // которое выходило за край экрана.
-                  color: UPalette.mint.withValues(alpha: 0.12),
-                  blurRadius: 12,
-                  offset: const Offset(0, 4),
-                ),
-              ]
-            : null,
+        boxShadow: [
+          if (primary)
+            BoxShadow(
+              // Мягкая тень по форме кнопки: большой blur давал «пятно»,
+              // которое выходило за край экрана.
+              color: UPalette.mint.withValues(alpha: lit ? 0.30 : 0.16),
+              blurRadius: lit ? 16 : 12,
+              offset: const Offset(0, 4),
+            )
+          else if (lit)
+            BoxShadow(color: UPalette.mint.withValues(alpha: 0.14), blurRadius: 12, offset: const Offset(0, 2)),
+        ],
       ),
       child: Row(
-        mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+        mainAxisSize: widget.expand ? MainAxisSize.max : MainAxisSize.min,
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          if (icon != null) Icon(icon, size: dense ? 15 : 18, color: fg),
-          if (icon != null) const SizedBox(width: 9),
-          if (expand)
+          if (widget.icon != null) Icon(widget.icon, size: dense ? 15 : 18, color: primary ? fg : (lit ? UPalette.mint : fg)),
+          if (widget.icon != null) const SizedBox(width: 9),
+          if (widget.expand)
             Flexible(
               child: Text(
-                label,
+                widget.label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
-                style: uiStyle(
-                  dense ? 12 : 13,
-                  weight: FontWeight.w600,
-                  color: fg,
-                ),
+                style: uiStyle(dense ? 12 : 13, weight: FontWeight.w600, color: fg),
               ),
             )
           else
             Text(
-              label,
+              widget.label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: uiStyle(
-                dense ? 12 : 13,
-                weight: FontWeight.w600,
-                color: fg,
-              ),
+              style: uiStyle(dense ? 12 : 13, weight: FontWeight.w600, color: fg),
             ),
         ],
       ),
     );
 
-    if (onTap == null) return content;
+    if (!enabled) return Opacity(opacity: 0.55, child: content);
+    // Монохромная тема: под курсором кнопка становится чёрно-золотой.
+    final Widget gold = Container(
+      width: widget.expand ? double.infinity : null,
+      height: h,
+      padding: EdgeInsets.symmetric(horizontal: dense ? 13 : 18),
+      decoration: BoxDecoration(
+        color: const Color(0xFF0B0B0B),
+        border: Border.all(color: UPalette.gold, width: 1.5),
+        borderRadius: BorderRadius.circular(radius),
+        boxShadow: [BoxShadow(color: UPalette.gold.withValues(alpha: 0.28), blurRadius: 14, offset: const Offset(0, 2))],
+      ),
+      child: Row(
+        mainAxisSize: widget.expand ? MainAxisSize.max : MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          if (widget.icon != null) Icon(widget.icon, size: dense ? 15 : 18, color: UPalette.gold),
+          if (widget.icon != null) const SizedBox(width: 9),
+          Flexible(
+            child: Text(widget.label, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
+              style: uiStyle(dense ? 12 : 13, weight: FontWeight.w600, color: UPalette.gold)),
+          ),
+        ],
+      ),
+    );
     return Material(
       color: Colors.transparent,
       child: InkWell(
         borderRadius: BorderRadius.circular(radius),
-        onTap: onTap,
-        child: content,
+        onTap: widget.onTap,
+        onHover: (bool v) => setState(() => _hover = v),
+        child: GoldTarget(active: lit, gold: gold, child: content),
       ),
     );
   }
 }
 
-class UIconButton extends StatelessWidget {
+/// Кнопка-значок. Подсвечена мягкой подложкой и рамкой; при наведении — мята.
+class UIconButton extends StatefulWidget {
   const UIconButton({
     super.key,
     required this.icon,
@@ -118,23 +159,63 @@ class UIconButton extends StatelessWidget {
   final String? tooltip;
 
   @override
+  State<UIconButton> createState() => _UIconButtonState();
+}
+
+class _UIconButtonState extends State<UIconButton> {
+  bool _hover = false;
+
+  @override
   Widget build(BuildContext context) {
     // Зона касания не меньше 40x40 (значок остаётся своего размера).
-    final double box = size < 40 ? 40 : size;
-    final Widget button = Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(box * 0.3),
-        onTap: onTap,
-        child: SizedBox(
-          width: box,
-          height: box,
-          child: Icon(icon, size: iconSize, color: UPalette.text2),
+    final double box = widget.size < 40 ? 40 : widget.size;
+    final bool lit = _hover && widget.onTap != null;
+    final double r = box * 0.3;
+    // Монохромная тема: под курсором значок чёрно-золотой.
+    final Widget gold = SizedBox(
+      width: box,
+      height: box,
+      child: Center(
+        child: Container(
+          width: box - 6,
+          height: box - 6,
+          decoration: BoxDecoration(
+            color: const Color(0xFF0B0B0B),
+            border: Border.all(color: UPalette.gold, width: 1.5),
+            borderRadius: BorderRadius.circular(r - 2),
+            boxShadow: [BoxShadow(color: UPalette.gold.withValues(alpha: 0.28), blurRadius: 10)],
+          ),
+          child: Icon(widget.icon, size: widget.iconSize, color: UPalette.gold),
         ),
       ),
     );
-    if (tooltip == null) return button;
-    return Tooltip(message: tooltip!, child: button);
+    final Widget button = Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(r),
+        onTap: widget.onTap,
+        onHover: (bool v) => setState(() => _hover = v),
+        child: GoldTarget(active: lit, gold: gold, child: SizedBox(
+          width: box,
+          height: box,
+          child: Center(
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 140),
+              width: box - 6,
+              height: box - 6,
+              decoration: BoxDecoration(
+                color: lit ? UPalette.mintBg : const Color(0x0FFFFFFF),
+                border: Border.all(color: lit ? UPalette.mintLine : const Color(0x1F94A3B8)),
+                borderRadius: BorderRadius.circular(r - 2),
+              ),
+              child: Icon(widget.icon, size: widget.iconSize, color: lit ? UPalette.mint : UPalette.text2),
+            ),
+          ),
+        )),
+      ),
+    );
+    if (widget.tooltip == null) return button;
+    return Tooltip(message: widget.tooltip!, child: button);
   }
 }
 
@@ -707,13 +788,17 @@ class USheetCard extends StatelessWidget {
 /// трогает (`bottom: false`): там нужна клавиатура или системная панель.
 Future<T?> showUSheet<T>(
   BuildContext context,
-  Widget Function(BuildContext context, VoidCallback close) builder,
+  Widget Function(BuildContext context, VoidCallback close) builder, {
+  bool disableBarrierAndDrag = false,
+}
 ) {
   final double width = MediaQuery.sizeOf(context).width;
   if (width < 700) {
     return showModalBottomSheet<T>(
       context: context,
       isScrollControlled: true,
+      isDismissible: !disableBarrierAndDrag,
+      enableDrag: !disableBarrierAndDrag,
       backgroundColor: Colors.transparent,
       barrierColor: const Color(0xA604070B),
       useSafeArea: true,
@@ -745,6 +830,7 @@ Future<T?> showUSheet<T>(
   }
   return showDialog<T>(
     context: context,
+    barrierDismissible: !disableBarrierAndDrag,
     barrierColor: const Color(0xA604070B),
     builder: (ctx) {
       void close() => Navigator.of(ctx).pop();
@@ -849,8 +935,8 @@ class _UExpandSectionState extends State<UExpandSection> {
             padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
             child: Row(
               children: [
-                widget.title,
-                const Spacer(),
+                // Длинный заголовок на узком экране сжимается, а не вылезает за край.
+                Expanded(child: Align(alignment: Alignment.centerLeft, child: widget.title)),
                 if (widget.count != null)
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
@@ -915,6 +1001,31 @@ class ULanguageChip extends StatelessWidget {
 }
 
 /// Переключатель языка RU/EN (RU — по умолчанию).
+/// Выбор темы «Цвет / Ч/Б» — такой же переключатель, как язык RU/EN.
+class UThemeToggle extends StatelessWidget {
+  const UThemeToggle({super.key, this.height = 26});
+
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    final GoldLayerScope? scope = GoldLayerScope.maybeOf(context);
+    if (scope == null || scope.onMonoChanged == null) return const SizedBox.shrink();
+    final bool en = AppLocale.of(context).lang == 'en';
+    return Tooltip(
+      message: en ? 'Theme: colour or monochrome' : 'Тема: цветная или монохромная',
+      child: USegmented(
+        key: const Key('theme-toggle'),
+        options: en ? const <String>['Colour', 'B/W'] : const <String>['Цвет', 'Ч/Б'],
+        selected: scope.mono ? 1 : 0,
+        height: height,
+        fontSize: 12,
+        onChanged: (int i) => scope.onMonoChanged!(i == 1),
+      ),
+    );
+  }
+}
+
 class ULanguageToggle extends StatelessWidget {
   const ULanguageToggle({super.key, this.height = 26});
 
@@ -933,6 +1044,22 @@ class ULanguageToggle extends StatelessWidget {
   }
 }
 
+
+/// Действия над платежами из истории.
+class PaymentActions extends InheritedWidget {
+  const PaymentActions({super.key, required this.onCancel, required this.onConfirm, required this.onResume, this.onHideCancelled, this.onHideAllCancelled, required super.child});
+
+  final ValueChanged<String> onCancel;
+  final ValueChanged<String>? onConfirm;
+  final ValueChanged<String> onResume;
+  final ValueChanged<String>? onHideCancelled;
+  final VoidCallback? onHideAllCancelled;
+
+  static PaymentActions? maybeOf(BuildContext context) => context.dependOnInheritedWidgetOfExactType<PaymentActions>();
+
+  @override
+  bool updateShouldNotify(PaymentActions old) => (onConfirm == null) != (old.onConfirm == null) || (onHideCancelled == null) != (old.onHideCancelled == null) || (onHideAllCancelled == null) != (old.onHideAllCancelled == null);
+}
 
 /// Состояние идущего обновления проверки (job «open»): его ведёт приложение
 /// (main.dart), а полоса проверки на кошельке показывает прогресс и «Отмена».

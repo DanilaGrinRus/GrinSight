@@ -92,7 +92,7 @@ bool _packagedExists() {
 /// Dev-ядро из репозитория, когда `flutter run` пускают из `UI/flutter_app`.
 String? _devService() {
   if (Platform.isWindows) {
-    const String dev = r'C:\DHW\GrinFlyClient\GrinSight\dist\grinsight-core\grinsight-service.exe';
+    const String dev = r'C:\DHW\GrinSight\Source\dist\grinsight-core\grinsight-service.exe';
     return File(dev).existsSync() ? dev : null;
   }
   final String appDir = Directory.current.path;
@@ -113,11 +113,27 @@ String _serviceExe() {
       : 'grinsight-service не найден. Положите папку grinsight-core рядом с приложением grinsight.');
 }
 
+/// Preview builds must not open the installed application's profiles.
+/// Fail closed if Windows does not provide an application-data directory.
+String? previewWindowsDataDir({required bool enabled, required bool windows, required String? appData}) {
+  if (!enabled || !windows) return null;
+  if (appData == null || appData.trim().isEmpty) {
+    throw GrinSightError('Windows APPDATA is unavailable; preview profiles cannot be isolated.');
+  }
+  return '${appData.trim()}\\GrinSight-Preview';
+}
+
 String? _dataDir({required bool dev}) {
+  final preview = previewWindowsDataDir(
+    enabled: const bool.fromEnvironment('GS_PREVIEW_ISOLATED'),
+    windows: Platform.isWindows,
+    appData: _env('APPDATA'),
+  );
+  if (preview != null) return preview;
   final String? env = _env('GRINSIGHT_DATA_DIR');
   if (env != null) return env;
   if (dev) {
-    const String evidence = r'C:\DHW\GrinFlyClient\GrinSight\dev-data';
+    const String evidence = r'C:\DHW\GrinSight\dev-data';
     if (Directory(evidence).existsSync()) return evidence;
   }
   return null;

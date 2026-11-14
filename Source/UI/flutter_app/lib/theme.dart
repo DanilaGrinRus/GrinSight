@@ -1,4 +1,8 @@
+import 'dart:ui' show PointMode;
+
 import 'package:flutter/material.dart';
+
+import 'gold_layer.dart';
 
 /// Палитра, согласованная в HTML-прототипе.
 class UPalette {
@@ -31,6 +35,9 @@ class UPalette {
   static const violetBg = Color(0x1FA78BFA);
 
   static const red = Color(0xFFFF6B6B);
+
+  /// Фирменное золото знака и «Sight» (docs/brand).
+  static const gold = Color(0xFFF5C518);
 
   static const line = Color(0x2194A3B8);
   static const lineStrong = Color(0x3D94A3B8);
@@ -100,6 +107,12 @@ class ULogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // В монохромной теме логотип остаётся чёрно-золотым (цветная копия над фильтром).
+    final Widget logo = _body();
+    return GoldTarget(active: true, gold: logo, child: logo);
+  }
+
+  Widget _body() {
     return Container(
       width: size,
       height: size,
@@ -128,4 +141,32 @@ class ULogo extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Растровая сетка точек поверх монохромной темы (как дизеринг на grin.mw).
+/// Очень бледная: создаёт фактуру «печати», не мешая читать текст.
+class HalftonePainter extends CustomPainter {
+  const HalftonePainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const double step = 4;
+    final List<Offset> dots = <Offset>[];
+    for (double y = 1; y < size.height; y += step) {
+      final double shift = ((y ~/ step) % 2 == 0) ? 0 : step / 2;
+      for (double x = 1 + shift; x < size.width; x += step) {
+        dots.add(Offset(x, y));
+      }
+    }
+    final Paint paint = Paint()
+      // Было 5% белого — на экране не видно. 14% даёт заметную «печать»,
+      // текст при этом читается.
+      ..color = const Color(0x24FFFFFF)
+      ..strokeWidth = 1.5
+      ..strokeCap = StrokeCap.round;
+    canvas.drawPoints(PointMode.points, dots, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant HalftonePainter oldDelegate) => false;
 }

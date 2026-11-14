@@ -22,6 +22,7 @@
 
 use super::*;
 use grinsight_state::outputs::*;
+use grinsight_state::helper::HelperState;
 use croaring::Bitmap;
 use grin_chain::txhashset::BitmapSegment;
 use grin_core::core::TxKernel;
@@ -51,6 +52,8 @@ pub(super) struct BulkInbox {
     rproof: Vec<Segment<RangeProof>>,
     want_kernel: Option<u64>,
     kernel: Option<Segment<TxKernel>>,
+    want_kernels: HashSet<u64>,
+    kernels: Vec<Segment<TxKernel>>,
 }
 
 impl BulkInbox {
@@ -67,11 +70,19 @@ impl BulkInbox {
     }
     pub(super) fn accept_kernel(&mut self, b: Hash, s: Segment<TxKernel>) -> bool {
         let id = s.identifier();
-        if b != self.hash || id.height != KERNEL_SEGMENT_HEIGHT || self.want_kernel != Some(id.idx) {
+        if b != self.hash || id.height != KERNEL_SEGMENT_HEIGHT {
             return false;
         }
-        self.want_kernel = None;
-        self.kernel = Some(s);
+        let wanted_one = self.want_kernel == Some(id.idx);
+        let wanted_many = self.want_kernels.remove(&id.idx);
+        if !wanted_one && !wanted_many {
+            return false;
+        }
+        if wanted_one {
+            self.want_kernel = None;
+            self.kernel = Some(s.clone());
+        }
+        self.kernels.push(s);
         true
     }
     pub(super) fn accept_rproof(&mut self, b: Hash, s: Segment<RangeProof>) -> bool {
@@ -208,11 +219,13 @@ impl Conn {
     }
 }
 
+
 #[cfg(test)]
 static SKIP_BODY_VALIDATE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn check_block(prev: &BlockHeader, hdr: &BlockHeader, b: &core::Block) -> Result<(), String> {
-    #[cfg(test)]
+    
+#[cfg(test)]
     if SKIP_BODY_VALIDATE.load(std::sync::atomic::Ordering::Relaxed) {
         // Synthetic test bodies have no real rangeproofs/kernels; keep the
         // header-bytes binding, skip `Block::validate`.
@@ -473,7 +486,8 @@ fn fetch_blocks_split(peers: &[String], headers: &[BlockHeader], per_min: u64) -
         println!("GAP_PEER_BLOCKS={p} n={n}{}", err.as_ref().map(|e| format!(" FAIL {e}")).unwrap_or_else(|| " OK".into()));
     }
     if !pool.finished() {
-        return Err(format!("{} block windows missing (all peers failed)", pool.missing()));
+        let why: Vec<String> = results.iter().filter_map(|(p, _, e)| e.as_ref().map(|e| format!("{p}: {e}"))).take(4).collect();
+        return Err(format!("{} block windows missing (all peers failed) [{}]", pool.missing(), why.join("; ")));
     }
     Ok(got.into_inner().unwrap().into_iter().map(|x| x.unwrap()).collect())
 }
@@ -681,11 +695,13 @@ fn fetch_segments(
     want_kernel: bool,
     rate: &mut Rate,
 ) -> (usize, Option<String>) {
+    eprintln!("DBG seg open {peer_arg}");
     let c = match Conn::open_pibd_or_abort(peer_arg, &|| pool.finished()) {
         Ok(c) => c,
         Err(e) if e == ABORTED => return (0, None),
-        Err(e) => return (0, Some(e)),
+        Err(e) => { eprintln!("DBG seg open err {peer_arg}: {e}"); return (0, Some(e)); }
     };
+    eprintln!("DBG seg opened {peer_arg}");
     let (delivered, result) = segments_on(&c, archive, output_height, nb, pool, store, want_kernel, rate);
     c.close();
     (delivered, result.err())
@@ -719,6 +735,8 @@ fn segments_on(
             rproof: Vec::new(),
             want_kernel: None,
             kernel: None,
+            want_kernels: HashSet::new(),
+            kernels: Vec::new(),
         });
     }
     let mut delivered = 0usize;
@@ -819,6 +837,7 @@ fn fetch_rproofs(
     pool: &WorkPool,
     rate: &mut Rate,
     sink: &(dyn Fn(u64, Vec<(u64, RangeProof)>) + Sync),
+    collect: Option<&Mutex<Vec<Segment<RangeProof>>>>,
 ) -> Result<(u64, usize), String> {
     if pool.finished() {
         return Ok((0, 0));
@@ -828,7 +847,7 @@ fn fetch_rproofs(
         Err(e) if e == ABORTED => return Ok((0, 0)),
         Err(e) => return Err(e),
     };
-    let r = rproofs_on(&c, peer_arg, archive, leaves, pool, rate, sink);
+    let r = rproofs_on(&c, peer_arg, archive, leaves, pool, rate, sink, collect);
     c.close();
     r
 }
@@ -842,6 +861,7 @@ fn rproofs_on(
     pool: &WorkPool,
     rate: &mut Rate,
     sink: &(dyn Fn(u64, Vec<(u64, RangeProof)>) + Sync),
+    collect: Option<&Mutex<Vec<Segment<RangeProof>>>>,
 ) -> Result<(u64, usize), String> {
     if pool.finished() {
         return Ok((0, 0));
@@ -862,6 +882,8 @@ fn rproofs_on(
             rproof: Vec::new(),
             want_kernel: None,
             kernel: None,
+            want_kernels: HashSet::new(),
+            kernels: Vec::new(),
         });
     }
     let result = (|| {
@@ -878,6 +900,9 @@ fn rproofs_on(
             for s in got {
                 s.validate(archive.output_mmr_size, Some(leaves), archive.range_proof_root)
                     .map_err(|e| format!("rangeproof segment {} invalid: {e:?}", s.identifier().idx))?;
+                if let Some(c) = collect {
+                    c.lock().unwrap().push(s.clone());
+                }
                 received += 1;
                 last_progress = Instant::now();
                 if pool.complete(s.identifier().idx) {
@@ -920,6 +945,128 @@ fn rproofs_on(
     result
 }
 
+
+/// Fetch every kernel segment of the archive from one peer and validate each
+/// against `kernel_root`. Used by the helper bootstrap, not by `--prove`
+/// (which needs only the last segment for peaks).
+fn fetch_all_kernels(peer_arg: &str, archive: &BlockHeader, per_min: u64) -> Result<Vec<Segment<TxKernel>>, String> {
+    let count = SegmentIdentifier::count_segments_required(archive.kernel_mmr_size, KERNEL_SEGMENT_HEIGHT) as u64;
+    if count == 0 {
+        return Err("archive has no kernel segments".into());
+    }
+    let c = Conn::open_pibd_or_abort(peer_arg, &|| false)?;
+    let result = (|| {
+        {
+            let mut inbox = c.segments.lock().unwrap();
+            inbox.bulk = Some(BulkInbox {
+                hash: archive.hash(),
+                bitmap_height: 0,
+                output_height: 0,
+                want_bitmap: HashSet::new(),
+                want_output: HashSet::new(),
+                bitmap: Vec::new(),
+                output: Vec::new(),
+                bytes: 0,
+                want_rproof: HashSet::new(),
+                rproof: Vec::new(),
+                want_kernel: None,
+                kernel: None,
+                want_kernels: HashSet::new(),
+                kernels: Vec::new(),
+            });
+        }
+        let mut asked: HashSet<u64> = HashSet::new();
+        let mut got: BTreeMap<u64, Segment<TxKernel>> = BTreeMap::new();
+        let mut rate = Rate::new(per_min);
+        let mut last_progress = Instant::now();
+        loop {
+            let (batch, pending) = {
+                let mut inbox = c.segments.lock().unwrap();
+                let b = inbox.bulk.as_mut().unwrap();
+                (std::mem::take(&mut b.kernels), b.want_kernels.len())
+            };
+            for s in batch {
+                got.insert(s.identifier().idx, s);
+                last_progress = Instant::now();
+            }
+            if got.len() as u64 >= count {
+                break;
+            }
+            let mut pending = pending;
+            while pending < 8 {
+                let Some(idx) = (0..count).find(|i| !asked.contains(i) && !got.contains_key(i)) else { break };
+                asked.insert(idx);
+                c.segments.lock().unwrap().bulk.as_mut().unwrap().want_kernels.insert(idx);
+                rate.wait();
+                c.peer
+                    .send_kernel_segment_request(archive.hash(), SegmentIdentifier { height: KERNEL_SEGMENT_HEIGHT, idx })
+                    .map_err(|e| format!("kernel segment request: {e:?}"))?;
+                pending += 1;
+            }
+            if pending == 0 {
+                break;
+            }
+            if last_progress.elapsed() > Duration::from_secs(60) {
+                return Err(format!("kernel segments stalled ({}/{} received)", got.len(), count));
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        if got.len() as u64 != count {
+            return Err(format!("kernel segments {} != expected {count}", got.len()));
+        }
+        let segments: Vec<_> = got.into_values().collect();
+        for s in &segments {
+            s.validate(archive.kernel_mmr_size, None, archive.kernel_root)
+                .map_err(|e| format!("kernel segment {} invalid: {e:?}", s.identifier().idx))?;
+        }
+        Ok(segments)
+    })();
+    c.close();
+    result
+}
+
+/// Fetch every rangeproof segment from one peer and keep the segments so the
+/// archive verifier can check `range_proof_root` and each proof.
+fn fetch_all_rproofs(peer_arg: &str, archive: &BlockHeader, leaves: &Bitmap, per_min: u64) -> Result<Vec<Segment<RangeProof>>, String> {
+    let count = SegmentIdentifier::count_segments_required(archive.output_mmr_size, RPROOF_SEGMENT_HEIGHT) as u64;
+    if count == 0 {
+        return Err("archive has no rangeproof segments".into());
+    }
+    let pool = WorkPool::new((0..count).collect());
+    let collected: Mutex<Vec<Segment<RangeProof>>> = Mutex::new(Vec::new());
+    fetch_rproofs(peer_arg, archive, leaves, &pool, &mut Rate::new(per_min), &|_, _| {}, Some(&collected))?;
+    if pool.finished() {
+        Ok(collected.into_inner().unwrap())
+    } else {
+        Err(format!("{} rangeproof segments missing", pool.missing()))
+    }
+}
+
+/// Stage-1 helper bootstrap: fetch bitmap/output/all rangeproofs/all kernels
+/// for `archive` and run the full `grinsight-state` archive verification.
+pub(super) fn bootstrap_verified_archive(
+    peers: &[String],
+    archive: &BlockHeader,
+    output_height: u8,
+    per_min: u64,
+  ) -> Result<(VerifiedArchive, Vec<Segment<RangeProof>>, Option<Segment<TxKernel>>, Vec<Segment<OutputIdentifier>>), String> {
+    eprintln!("DBG bootstrap peers={} archive={} hash={}", peers.len(), archive.height, archive.hash());
+    let peer = peers.first().ok_or("at least one --peer is required")?;
+    eprintln!("DBG bootstrap fetching segments from {}", peer);
+    let (bitmap, output, _, _) = fetch_segments_split(peers, archive, output_height, per_min)?;
+    eprintln!("DBG bootstrap segments ok bitmap={} output={}", bitmap.len(), output.len());
+    let state0 = OutputState::from_segments(archive, &bitmap, &output)?;
+    let rangeproofs = fetch_all_rproofs(peer, archive, &state0.leaves, per_min)?;
+    let kernels = fetch_all_kernels(peer, archive, per_min)?;
+    let verified = build_verified_archive_state(archive, &bitmap, &output, &rangeproofs, &kernels)?;
+    let kernel_last = kernels.last().cloned();
+    println!(
+        "HELPER_BOOTSTRAP=VERIFIED height={} utxo={} kernels={} rangeproofs={}",
+        archive.height, verified.state.utxo_count(), verified.kernels, verified.rangeproofs
+    );
+    println!("NODE_SUPPLY=VERIFIED height={}", archive.height);
+    Ok((verified, rangeproofs, kernel_last, output))
+}
 pub(super) struct Opts<'a> {
     pub headers: &'a str,
     pub commitments: Vec<String>,
@@ -965,6 +1112,10 @@ pub(super) struct Opts<'a> {
     /// Fetch every block from every peer (cross-peer comparison) instead of
     /// splitting the range across peers.
     pub blocks_all_peers: bool,
+    /// Stage-1 helper bootstrap: fetch all archive segments and verify them.
+    pub bootstrap: bool,
+    /// Store output segments too (adds ~2 GB; off by default).
+    pub helper_output_segments: bool,
 }
 
 /// Returns the process exit code.
@@ -978,10 +1129,10 @@ pub(super) fn run(o: Opts) -> Result<i32, String> {
         }
         commits.push(b);
     }
-    if commits.is_empty() {
+    if commits.is_empty() && !o.bootstrap {
         return Err("at least one --commitment is required".into());
     }
-    if o.state_dir.is_some() && !o.prove {
+    if o.state_dir.is_some() && !o.prove && !o.bootstrap {
         return Err("--gap-state needs --prove".into());
     }
     let all = read_headers(o.headers)?;
@@ -991,6 +1142,53 @@ pub(super) fn run(o: Opts) -> Result<i32, String> {
         Some(h) => all.iter().position(|x| x.height == h).ok_or("archive height not in headers")?,
     };
     let mut archive = &all[archive_idx];
+    if o.bootstrap {
+        let (verified, rangeproof_segments, kernel_last, output_segments) =
+            bootstrap_verified_archive(&o.peers, archive, o.segment_height, o.per_min)?;
+        let rangeproofs: Vec<(u64, RangeProof)> = rangeproof_segments
+            .iter()
+            .flat_map(|s| s.leaf_iter().map(|(p, rp)| (p, *rp)))
+            .collect();
+        let spent_outputs: Vec<(u64, OutputIdentifier)> = output_segments
+            .iter()
+            .flat_map(|s| s.leaf_iter())
+            .filter(|(_, id)| !verified.state.utxo.contains_key(&id.commit.0))
+            .map(|(p, id)| (p, *id))
+            .collect();
+        let utxo_count = verified.state.utxo_count();
+        let kernel_count = verified.kernels;
+        let rproof_count = verified.rangeproofs;
+        if let Some(dir) = o.state_dir {
+            std::fs::create_dir_all(dir).map_err(|e| format!("helper state dir: {e}"))?;
+            let helper = HelperState {
+                base: verified.state,
+                header: archive.clone(),
+                rangeproofs,
+                coinbase_heights: Vec::new(),
+                excess_sum: Vec::new(),
+                offset_sum: Vec::new(),
+                header_window: all[archive_idx..].to_vec(),
+                rangeproof_segments,
+                kernel_last,
+                output_segments: if o.helper_output_segments {
+                    output_segments
+                } else {
+                    Vec::new()
+                },
+                spent_outputs,
+            };
+            let path = format!("{dir}/helper.ust2");
+            helper.save_split(&path)?;
+            println!("HELPER_STATE_SAVED={path} height={}", archive.height);
+        }
+        println!(
+            "HELPER_BOOTSTRAP_UTXO={} KERNELS={} RANGEPROOFS={}",
+            utxo_count,
+            kernel_count,
+            rproof_count
+        );
+        return Ok(0);
+    }
     println!("GAP_ARCHIVE_HEIGHT={}\nGAP_TIP_HEIGHT={}", archive.height, tip.height);
     for cb in &o.check_blocks {
         println!("GAP_BLOCK_CHECK={cb} {}", check_block_on_chain(&all, cb));
@@ -1573,7 +1771,7 @@ fn install_parallel(o: &Opts, archive: &BlockHeader, headers: &[BlockHeader], w:
                                 std::thread::sleep(Duration::from_millis(200));
                             };
                             if let Some(st) = st {
-                                match rproofs_on(&c, p, archive, &st.leaves, rpool, &mut rate, sink) {
+                                match rproofs_on(&c, p, archive, &st.leaves, rpool, &mut rate, sink, None) {
                                     Ok((b, d)) => {
                                         rep.rproofs = d;
                                         rep.rbytes = b;
@@ -1620,7 +1818,9 @@ fn install_parallel(o: &Opts, archive: &BlockHeader, headers: &[BlockHeader], w:
         rbytes += r.rbytes;
     }
     if !bpool.finished() {
-        return Err(format!("{} block windows missing (all peers failed)", bpool.missing()));
+        // Say why: the first error of each peer (connect, refused, timeout ...).
+        let why: Vec<String> = reports.iter().filter_map(|r| r.err.first().map(|e| format!("{}: {e}", r.peer))).take(4).collect();
+        return Err(format!("{} block windows missing (all peers failed) [{}]", bpool.missing(), why.join("; ")));
     }
     let bs = blocks_secs.load(SeqCst);
     println!("GAP_BLOCKS_SECONDS={}", if bs == u64::MAX { t0.elapsed().as_secs() } else { bs });
@@ -1870,7 +2070,7 @@ fn scan_rproofs(o: &Opts, w: &wallet::Wallets, archive: &BlockHeader, start: &Ou
                 let sink = &sink;
                 let leaves = &start.leaves;
                 let pool = &pool;
-                s.spawn(move || (p.clone(), fetch_rproofs(p, archive, leaves, pool, &mut Rate::new(o.per_min), sink)))
+                s.spawn(move || (p.clone(), fetch_rproofs(p, archive, leaves, pool, &mut Rate::new(o.per_min), sink, None)))
             })
             .collect();
         handles.into_iter().map(|h| h.join().unwrap_or_else(|_| ("?".into(), Err("thread panic".into())))).collect()
@@ -2072,7 +2272,7 @@ fn wallet_report(
         if let (Some(i1_path), Some(wi)) = (o.pay_invoice, spend_wallet(&found, sel)) {
             let i1 = std::fs::read_to_string(i1_path).map_err(|e| format!("invoice file: {e}"))?;
             let out = o.slatepack_out.ok_or("needs --gap-slatepack-out")?;
-            if super::receive::resend_paid_invoice(w, wi, pending, &i1, out)?.is_some() {
+            if super::receive::resend_paid_invoice(w, wi, pending, &i1, out, Some(tip.height))?.is_some() {
                 return Ok(code);
             }
         }
@@ -2102,7 +2302,7 @@ fn wallet_report(
                 super::receive::start_send(w, pick.wallet, &cands, &used, amount, dest, pending, out, ctx_out, tip.height, None)?;
             } else if let Some(i1_path) = o.pay_invoice {
                 let i1 = std::fs::read_to_string(i1_path).map_err(|e| format!("invoice file: {e}"))?;
-                if super::receive::resend_paid_invoice(w, pick.wallet, pending, &i1, out)?.is_some() {
+                if super::receive::resend_paid_invoice(w, pick.wallet, pending, &i1, out, Some(tip.height))?.is_some() {
                     return Ok(code);
                 }
                 let paid = super::receive::start_invoice_payment(w, pick.wallet, &cands, &used, &i1, pending, out, tip.height, None)?;
@@ -2253,6 +2453,7 @@ fn loaded_is_none(start_idx: usize, archive_idx: usize) -> bool {
 // ---------------------------------------------------------------------------
 // Tests: differential against grin-5.5.2 PMMR / BitmapAccumulator
 // ---------------------------------------------------------------------------
+
 
 #[cfg(test)]
 mod tests {
@@ -2668,7 +2869,7 @@ mod tests {
         mk(&mut r, &mut headers, &mut blocks, vec![id(1), id(4)]);
         mk(&mut r, &mut headers, &mut blocks, vec![id(5)]);
         write_headers_file(&d("h1.bin"), &headers);
-        write_bundle(&d("b1.ugb"), &Bundle { peers: vec!["p".into()], blocks: vec![blocks.clone()], bitmap: bm.clone(), output: out.clone(), kernel: None }).unwrap();
+        write_bundle(&d("b1.ugb"), &Bundle { peers: vec!["p".into()], blocks: vec![blocks.clone()], bitmap: bm.clone(), output: out.clone(), kernel: None, ..Default::default() }).unwrap();
         let opts = |headers: String, replay: String, commits: Vec<&str>| Opts {
             headers: Box::leak(headers.into_boxed_str()),
             commitments: commits.into_iter().map(String::from).collect(),
@@ -2696,6 +2897,8 @@ mod tests {
             kernels: vec![],
             check_blocks: vec![],
             blocks_all_peers: true,
+            bootstrap: false,
+            helper_output_segments: false,
         };
         let w = id(1).commit.0.to_hex();
         let u = id(7).commit.0.to_hex();
@@ -2836,4 +3039,16 @@ mod tests {
         assert!(select_spend(&found, &per, &st, &created_at, &hs, tip, &id(2).commit.0.to_hex(), &res).unwrap_err().contains("slate-x"));
         global::set_local_chain_type(ChainTypes::Testnet);
     }
+}
+
+/// Ask a peer for the legacy TxHashSet archive at a specific header. The node
+/// snapshots its current txhashset into its temp directory and streams it.
+pub(super) fn request_txhashset(peer_arg: &str, hash_hex: &str, height: u64) -> Result<(), String> {
+    use grin_core::core::hash::Hash;
+    let hash = Hash::from_hex(hash_hex).map_err(|_| "bad header hash")?;
+    let c = Conn::open(peer_arg, Capabilities::default() | Capabilities::TXHASHSET_HIST | Capabilities::BLOCK_HIST)?;
+    c.peer.send_txhashset_request(height, hash).map_err(|e| format!("txhashset request: {e:?}"))?;
+    std::thread::sleep(Duration::from_secs(60));
+    c.close();
+    Ok(())
 }

@@ -1,12 +1,179 @@
+import 'package:grinsight/qr_widgets.dart';
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:grinsight/main.dart';
+import 'package:grinsight/core.dart';
+import 'package:grinsight/l10n.dart';
+import 'package:grinsight/sheets.dart';
 import 'package:grinsight/wallet_model.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import 'fake_core.dart';
 
+class SlowTorSendCore extends FakeWalletCore {
+  final sendGate = Completer<void>();
+  final queueGate = Completer<void>();
+  String? sendId;
+
+  @override
+  Future<WalletJob> sendJob({required String to, required int amountNano, Map<String, String>? backupIntent}) async {
+    final job = await super.sendJob(to: to, amountNano: amountNano, backupIntent: backupIntent);
+    sendId = job.id;
+    return job;
+  }
+
+  @override
+  Future<JobProgress> waitJob(String id, {void Function(JobProgress)? onProgress}) async {
+    if (id == sendId) await sendGate.future;
+    return super.waitJob(id, onProgress: onProgress);
+  }
+
+  @override
+  Future<void> deliverTor(String txId) async {
+    await queueGate.future;
+    return super.deliverTor(txId);
+  }
+}
+
 void main() {
+  for (final size in [const Size(1180, 1000), const Size(400, 850)]) {
+    testWidgets('send cannot dismiss while building or queueing at width ${size.width}', (tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final core = SlowTorSendCore();
+      // Сценарий доставки через Tor; по умолчанию теперь ручная.
+      await tester.pumpWidget(GrinSightApp(core: core, initialScreen: 'wallet', initialDelivery: 'tor'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Отправить').first);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('send-to')), 'tgrin1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
+      await tester.enterText(find.byKey(const Key('send-amount')), '1');
+      await tester.ensureVisible(find.byKey(const Key('send-continue')));
+      await tester.tap(find.byKey(const Key('send-continue')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('send-submit')));
+      await tester.tap(find.byKey(const Key('send-submit')));
+      await tester.pump();
+      expect(core.sendCalls, 1);
+
+      Future<void> checkProtected() async {
+        await tester.tap(find.byIcon(Icons.close).last);
+        await tester.pump();
+        expect(find.byType(SendFlowSheet), findsOneWidget);
+        await tester.tapAt(const Offset(3, 3));
+        await tester.pump();
+        expect(find.byType(SendFlowSheet), findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+        expect(find.byType(SendFlowSheet), findsOneWidget);
+        if (size.width < 700) {
+          await tester.drag(find.byType(SendFlowSheet), const Offset(0, 500));
+          await tester.pump();
+          expect(find.byType(SendFlowSheet), findsOneWidget);
+        }
+      }
+
+      await checkProtected();
+      core.sendGate.complete();
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Платёж создан'), findsWidgets);
+      await checkProtected();
+      core.queueGate.complete();
+      await tester.pumpAndSettle();
+      expect(core.torDeliveries, ['tx-send']);
+      await tester.tap(find.byIcon(Icons.close).last);
+      await tester.pumpAndSettle();
+      expect(find.byType(SendFlowSheet), findsNothing);
+    });
+  }
+  Future<void> openDeliverySheet(WidgetTester tester, FakeWalletCore core, String delivery) async {
+    tester.view.physicalSize = const Size(1180, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final status = await core.status();
+    await tester.pumpWidget(AppLocale(s: const S('ru'), lang: 'ru', onLangChanged: (_) {},
+      child: MaterialApp(home: Scaffold(body: SendFlowSheet(onClose: () {}, core: core, status: status, delivery: delivery)))));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('manual delivery does not enqueue Tor and exposes S2', (tester) async {
+    final core = FakeWalletCore();
+    await openDeliverySheet(tester, core, 'manual');
+    await tester.enterText(find.byKey(const Key('send-to')), 'tgrin1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
+    await tester.enterText(find.byKey(const Key('send-amount')), '1');
+    await tester.tap(find.byKey(const Key('send-continue')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('send-submit')));
+    await tester.pumpAndSettle();
+    expect(core.sendCalls, 1);
+    expect(core.torDeliveries, isEmpty);
+    expect(find.byKey(const Key('send-answer')), findsOneWidget);
+    final slatepack = find.byType(SlatepackQrView);
+    expect(slatepack, findsOneWidget);
+    final slateTop = tester.getTopLeft(slatepack).dy;
+    for (final key in ['send-copy-slatepack', 'send-answer', 'send-finalize', 'send-check-confirmation']) {
+      expect(tester.getTopLeft(find.byKey(Key(key))).dy, lessThan(slateTop), reason: '$key must precede the long Slatepack');
+    }
+  });
+
+  testWidgets('unsupported Relay never creates or queues a payment', (tester) async {
+    final core = FakeWalletCore();
+    await openDeliverySheet(tester, core, 'grinmail');
+    await tester.enterText(find.byKey(const Key('send-to')), 'tgrin1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
+    await tester.enterText(find.byKey(const Key('send-amount')), '1');
+    await tester.tap(find.byKey(const Key('send-continue')));
+    await tester.pump();
+    expect(core.sendCalls, 0);
+    expect(core.torDeliveries, isEmpty);
+    expect(find.byKey(const Key('send-submit')), findsNothing);
+  });
+  testWidgets('unfinished outgoing payment can be cancelled', (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1180, 1000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final FakeWalletCore core = FakeWalletCore();
+    await tester.pumpWidget(GrinSightApp(core: core, initialScreen: 'wallet'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('cancel-tx1')), findsNothing, reason: 'incoming confirmed: nothing to cancel');
+    await tester.ensureVisible(find.byKey(const Key('cancel-tx2')));
+    await tester.tap(find.byKey(const Key('cancel-tx2')));
+    await tester.pumpAndSettle();
+    expect(find.text('Отменить платёж?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, 'Отменить').last);
+    await tester.pumpAndSettle();
+    expect(core.cancelled, <String>['tx2']);
+  });
+
+  testWidgets('broadcast payment does not offer unsafe cancellation', (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1180, 1000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final core = FakeWalletCore()..broadcastTx2 = true;
+    await tester.pumpWidget(GrinSightApp(core: core, initialScreen: 'wallet'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('cancel-tx2')), findsNothing);
+  });
+
+  testWidgets('a delayed Tor failure is visible in payment history', (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1180, 1000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final core = FakeWalletCore()..failedTorTx2 = true;
+    await tester.pumpWidget(GrinSightApp(core: core, initialScreen: 'wallet'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Ошибка обработки Tor'), findsOneWidget);
+  });
+
   testWidgets('checkpoint can be checked from genesis before login', (WidgetTester tester) async {
     tester.view.physicalSize = const Size(1180, 900);
     tester.view.devicePixelRatio = 1.0;
@@ -46,7 +213,7 @@ void main() {
 
     expect(find.text('ДОСТУПНО'), findsOneWidget);
     expect(find.text('11.00 tGRIN'), findsOneWidget);
-    expect(find.text('Операции'), findsOneWidget);
+    expect(find.byKey(const Key('wallet-history')), findsOneWidget);
     expect(find.text('Отправить'), findsOneWidget);
   });
 
@@ -85,11 +252,30 @@ void main() {
 
     expect(find.text('Мессенджер'), findsOneWidget);
     expect(find.text('не подключён'), findsOneWidget);
-    expect(find.text('Включить'), findsOneWidget);
+    // Tor включается переключателем в строке статуса, независимо от мессенджера.
+    expect(find.byKey(const Key('tor-switch')), findsOneWidget);
+    expect(find.byKey(const Key('tor-bridges-status')), findsOneWidget);
     expect(find.text('11.00 tGRIN'), findsOneWidget);
     expect(find.textContaining('Доказан на проверенной вершине 4 100 208'), findsOneWidget);
-    expect(find.text('Операции'), findsOneWidget);
+    expect(find.byKey(const Key('wallet-history')), findsOneWidget);
     expect(find.text('Отправить'), findsOneWidget);
+  });
+
+  testWidgets('wide wallet starts at top and keeps recovery actions in menu', (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1180, 1100);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(GrinSightApp(core: FakeWalletCore(), initialScreen: 'wallet'));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.text('Мессенджер')).dy, lessThan(150));
+    expect(tester.getTopLeft(find.byKey(const Key('wallet-history'))).dx, greaterThan(700));
+    expect(find.text('Необработанные сообщения'), findsNothing);
+    await tester.tap(find.byKey(const Key('messenger-tools')));
+    await tester.pumpAndSettle();
+    expect(find.text('Необработанные сообщения'), findsOneWidget);
+    expect(find.text('Карантин сообщений'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('narrow wallet shows balance and actions', (WidgetTester tester) async {
@@ -103,7 +289,7 @@ void main() {
 
     expect(find.text('11.00 tGRIN'), findsOneWidget);
     expect(find.text('Отправить'), findsOneWidget);
-    expect(find.text('Операции'), findsOneWidget);
+    expect(find.byKey(const Key('wallet-history')), findsOneWidget);
   });
 
   testWidgets('verification sheet shows kernel lines', (WidgetTester tester) async {
@@ -137,7 +323,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Продолжить'), findsOneWidget);
 
-    await tester.enterText(find.byKey(const Key('send-to')), 'grin1demo');
+    await tester.enterText(find.byKey(const Key('send-to')), 'tgrin1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
     await tester.enterText(find.byKey(const Key('send-amount')), '1.0');
     await tester.tap(find.byKey(const Key('send-continue')));
     await tester.pumpAndSettle();
@@ -148,6 +334,64 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('S1 SLATEPACK TEST'), findsOneWidget);
   });
+  testWidgets('send queues Tor once and does not claim delivery', (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1180, 1000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final core = FakeWalletCore();
+    await tester.pumpWidget(GrinSightApp(core: core, initialScreen: 'wallet'));
+    await tester.pumpAndSettle();
+    // По умолчанию доставка ручная — выбираем Tor.
+    await tester.tap(find.byKey(const Key('messenger-delivery-toggle')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tor'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Отправить'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('send-to')), 'tgrin1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
+    await tester.enterText(find.byKey(const Key('send-amount')), '1');
+    await tester.tap(find.byKey(const Key('send-continue')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('send-submit')));
+    await tester.pumpAndSettle();
+    expect(core.sendCalls, 1);
+    expect(core.torDeliveries, ['tx-send']);
+    expect(find.textContaining('поставлен в очередь Tor'), findsOneWidget);
+    expect(find.byKey(const Key('send-answer')), findsNothing);
+  });
+
+  testWidgets('Tor queue error preserves the created payment for manual delivery', (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1180, 1000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final core = FakeWalletCore()..failTorDelivery = true;
+    await tester.pumpWidget(GrinSightApp(core: core, initialScreen: 'wallet'));
+    await tester.pumpAndSettle();
+    // По умолчанию доставка ручная — выбираем Tor.
+    await tester.tap(find.byKey(const Key('messenger-delivery-toggle')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tor'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Отправить'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('send-to')), 'tgrin1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
+    await tester.enterText(find.byKey(const Key('send-amount')), '1');
+    await tester.tap(find.byKey(const Key('send-continue')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('send-submit')));
+    await tester.pumpAndSettle();
+    expect(core.sendCalls, 1);
+    expect(core.torDeliveries, ['tx-send']);
+    expect(find.text('S1 SLATEPACK TEST'), findsOneWidget);
+    // Точный фрагмент: «не удалось» встречается и в пустом списке «Файлы slatepack»,
+    // который на главном экране теперь раскрыт.
+    expect(find.textContaining('в очередь Tor не удалось'), findsOneWidget);
+    expect(find.byKey(const Key('send-answer')), findsNothing);
+    expect(find.byKey(const Key('send-submit')), findsNothing);
+  });
+
   testWidgets('english locale renders EN strings', (WidgetTester tester) async {
     tester.view.physicalSize = const Size(1180, 800);
     tester.view.devicePixelRatio = 1.0;
@@ -158,7 +402,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('AVAILABLE'), findsOneWidget);
-    expect(find.text('Activity'), findsOneWidget);
+    expect(find.byKey(const Key('wallet-history')), findsOneWidget);
     expect(find.text('Send'), findsOneWidget);
     // статус проверки показан одной строкой на кошельке (пилюли в шапке больше нет)
     expect(find.textContaining('4 100 208'), findsOneWidget);
@@ -213,7 +457,7 @@ void main() {
     await tester.tap(find.text('Отправить'));
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.byKey(const Key('send-to')), 'grin1demo');
+    await tester.enterText(find.byKey(const Key('send-to')), 'tgrin1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
     await tester.enterText(find.byKey(const Key('send-amount')), '999');
     await tester.tap(find.byKey(const Key('send-continue')));
     await tester.pumpAndSettle();
@@ -268,7 +512,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Отправить'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const Key('send-to')), 'grin1demo');
+    await tester.enterText(find.byKey(const Key('send-to')), 'tgrin1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
     await tester.enterText(find.byKey(const Key('send-amount')), '1.0');
     await tester.tap(find.byKey(const Key('send-continue')));
     await tester.pumpAndSettle();

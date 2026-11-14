@@ -68,6 +68,9 @@ impl NostrKeys {
         &self.secret
     }
 
+    pub fn unwrap_event(&self,event:&super::Event)->Result<(secp256k1::XOnlyPublicKey,super::Rumor)> { super::unwrap(event,&self.secret) }
+    pub fn wrap_event(&self,recipient:&secp256k1::XOnlyPublicKey,content:String,now:u64)->Result<super::Event> { super::gift_wrap(&self.secret,recipient,content,now) }
+
     /// Load a key file, or create one when it does not exist yet.
     pub fn load_or_create(path: &Path) -> Result<Self> {
         if path.exists() {

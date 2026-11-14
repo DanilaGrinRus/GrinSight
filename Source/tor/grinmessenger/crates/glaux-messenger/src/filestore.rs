@@ -7,6 +7,7 @@
 //! storage step; the UI/history layer is still to come.
 
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -45,10 +46,42 @@ impl FileMailbox {
         self.root.join(recipient.to_string())
     }
 
-    fn guard(&self) -> Result<std::sync::MutexGuard<'_, ()>> {
-        self.lock
-            .lock()
-            .map_err(|_| Error::Store("mailbox poisoned".into()))
+    fn guard(&self) -> Result<(std::sync::MutexGuard<'_, ()>, fs::File)> {
+        let started=std::time::Instant::now();
+        let guard = loop {
+            match self.lock.try_lock() {
+                Ok(g) => break g,
+                Err(std::sync::TryLockError::WouldBlock) if started.elapsed() < std::time::Duration::from_secs(3) => std::thread::sleep(std::time::Duration::from_millis(20)),
+                Err(std::sync::TryLockError::WouldBlock) => return Err(Error::Store("mailbox lock timed out".into())),
+                Err(_) => return Err(Error::Store("mailbox poisoned".into())),
+            }
+        };
+        let file = fs::OpenOptions::new().read(true).write(true).create(true).open(self.root.join("mailbox.lock"))
+            .map_err(|e| Error::Store(format!("mailbox lock: {e}")))?;
+        loop {
+            match file.try_lock() {
+                Ok(()) => break,
+                Err(std::fs::TryLockError::WouldBlock) if started.elapsed() < std::time::Duration::from_secs(3) => std::thread::sleep(std::time::Duration::from_millis(20)),
+                Err(std::fs::TryLockError::WouldBlock) => return Err(Error::Store("mailbox lock timed out".into())),
+                Err(e) => return Err(Error::Store(format!("mailbox lock: {e}"))),
+            }
+        }
+        Ok((guard,file))
+    }
+
+    pub fn ack_exact(&self, recipient: &Address, tokens: &[String]) -> Result<usize> {
+        let _guard=self.guard()?; let mut removed=0;
+        for token in tokens {
+            let (id,digest)=token.split_once(':').ok_or_else(|| Error::Store("mailbox content-specific ACK required".into()))?;
+            if uuid::Uuid::parse_str(id).is_err() { return Err(Error::Store("invalid mailbox id".into())); }
+            let path=self.recipient_dir(recipient).join(format!("{id}.json"));
+            if !path.exists() { continue; }
+            let bytes=fs::read(&path).map_err(|e|Error::Store(format!("mailbox read: {e}")))?;
+            let envelope:Envelope=serde_json::from_slice(&bytes).map_err(|e|Error::Store(format!("mailbox envelope: {e}")))?;
+            if crate::ack::envelope_digest(&envelope)? != digest { return Err(Error::Store("mailbox ACK content conflict".into())); }
+            fs::remove_file(path).map_err(|e|Error::Store(format!("mailbox remove: {e}")))?;removed+=1;
+        }
+        Ok(removed)
     }
 }
 
@@ -78,8 +111,10 @@ impl Transport for FileMailbox {
         purge_expired(&dir, unix_now());
         let path = dir.join(format!("{}.json", envelope.id));
         if path.exists() {
-            // At-least-once delivery: stored once, retries are no-ops.
-            return Ok(());
+            // Retries are accepted only if they contain the identical envelope.
+            let bytes=fs::read(&path).map_err(|_| Error::Store("mailbox duplicate unreadable".into()))?;
+            let existing:Envelope=serde_json::from_slice(&bytes).map_err(|_| Error::Store("mailbox duplicate invalid".into()))?;
+            return if existing == *envelope { Ok(()) } else { Err(Error::Store("conflicting envelope id".into())) };
         }
         if count_json(&dir) >= self.max_per_recipient {
             return Err(Error::Quota(format!(
@@ -175,12 +210,19 @@ fn purge_expired(dir: &Path, now: u64) {
 }
 
 fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
-    let tmp = path.with_extension("json.tmp");
-    fs::write(&tmp, bytes).map_err(|e| Error::Store(format!("mailbox write: {e}")))?;
+    let tmp = path.with_extension(format!("{}.tmp",uuid::Uuid::new_v4()));
+    let mut f=fs::OpenOptions::new().write(true).create_new(true).open(&tmp)
+        .map_err(|e| Error::Store(format!("mailbox write: {e}")))?;
+    f.write_all(bytes).and_then(|_|f.sync_all()).map_err(|e| Error::Store(format!("mailbox write: {e}")))?;
+    drop(f);
     fs::rename(&tmp, path).map_err(|e| {
         let _ = fs::remove_file(&tmp);
         Error::Store(format!("mailbox rename: {e}"))
-    })
+    })?;
+    #[cfg(unix)]
+    fs::File::open(path.parent().ok_or_else(||Error::Store("mailbox parent missing".into()))?)
+        .and_then(|dir|dir.sync_all()).map_err(|e|Error::Store(format!("mailbox directory sync: {e}")))?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -208,6 +250,48 @@ mod tests {
             DEFAULT_TTL_SECS,
         )
         .unwrap()
+    }
+
+    #[test]
+    fn duplicate_id_with_different_ciphertext_is_not_acknowledged() {
+        let dir=temp_dir("conflict"); let (alice,bob)=identities();
+        let store=FileMailbox::open(&dir).unwrap();
+        let original=envelope(&alice,&bob,"sample"); store.deliver(&original).unwrap();
+        store.deliver(&original).unwrap();
+        let mut conflicting=original.clone(); conflicting.ciphertext[0]^=1;
+        assert!(store.deliver(&conflicting).is_err());
+        assert_eq!(store.fetch(bob.address(),unix_now(),10).unwrap(),vec![original.clone()]);
+        store.ack(bob.address(), &[original.id]).unwrap();
+        let _=std::fs::remove_dir(dir.join(bob.address().to_string()));
+        let _=std::fs::remove_dir(dir);
+    }
+
+    #[test]
+    fn exact_ack_does_not_remove_a_replacement() {
+        let dir=temp_dir("exact-ack");let (a,b)=identities();let mailbox=FileMailbox::open(&dir).unwrap();
+        let old=envelope(&a,&b,"old");let token=format!("{}:{}",old.id,crate::ack::envelope_digest(&old).unwrap());
+        mailbox.deliver(&old).unwrap();assert_eq!(mailbox.ack_exact(b.address(),&[token.clone()]).unwrap(),1);
+        let mut replacement=old.clone();replacement.ciphertext[0]^=1;mailbox.deliver(&replacement).unwrap();
+        assert!(mailbox.ack_exact(b.address(),&[token]).is_err());
+        assert_eq!(mailbox.fetch(b.address(),unix_now(),10).unwrap(),vec![replacement]);
+        drop(mailbox);let _=std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn another_process_holding_mailbox_lock_times_out() {
+        const DIR:&str="GS_MAILBOX_LOCK_CHILD";
+        if let Some(dir)=std::env::var_os(DIR) {
+            let mailbox=FileMailbox::open(&dir).unwrap();let _guard=mailbox.guard().unwrap();
+            fs::write(PathBuf::from(dir).join("ready"),b"ready").unwrap();
+            std::thread::sleep(std::time::Duration::from_secs(8));return;
+        }
+        let dir=temp_dir("lock-timeout");let mailbox=FileMailbox::open(&dir).unwrap();
+        let mut child=std::process::Command::new(std::env::current_exe().unwrap()).arg("--exact").arg("filestore::tests::another_process_holding_mailbox_lock_times_out").env(DIR,&dir).spawn().unwrap();
+        let start=std::time::Instant::now();while !dir.join("ready").exists() && start.elapsed()<std::time::Duration::from_secs(5) { std::thread::sleep(std::time::Duration::from_millis(10)); }
+        assert!(dir.join("ready").exists());let start=std::time::Instant::now();
+        let err=mailbox.fetch(identities().1.address(),unix_now(),10).err().unwrap().to_string();
+        assert!(err.contains("timed out"));assert!(start.elapsed()<std::time::Duration::from_secs(5));
+        child.kill().unwrap();child.wait().unwrap();drop(mailbox);let _=fs::remove_dir_all(dir);
     }
 
     #[test]

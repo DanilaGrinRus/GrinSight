@@ -71,6 +71,7 @@ pub struct GatewayConfig {
     /// Public relays should require a signed recipient ack, otherwise anyone
     /// knowing an address can delete its mail.
     pub require_signed_ack: bool,
+    pub require_v2_ack: bool,
     /// Reject envelopes without a valid proof of work. The P2P listener and
     /// public relays set this; the default keeps internal tests/legacy simple.
     pub require_pow: bool,
@@ -99,6 +100,7 @@ impl Default for GatewayConfig {
             bind: "127.0.0.1:0".parse().expect("gateway bind"),
             store_dir: None,
             require_signed_ack: false,
+            require_v2_ack: false,
             require_pow: false,
             require_fetch_proof: false,
             ttl_secs: DEFAULT_TTL_SECS,
@@ -128,7 +130,9 @@ pub struct Gateway {
 }
 
 impl Gateway {
-    pub fn start(config: GatewayConfig) -> Result<Self> {
+    pub fn start(config: GatewayConfig) -> Result<Self> { Self::start_guarded(config, None) }
+
+    pub fn start_guarded(config: GatewayConfig, gate: Option<glaux_messenger::channel_drain::ChannelDrain>) -> Result<Self> {
         let listener = TcpListener::bind(config.bind).map_err(Error::Io)?;
         let addr = listener.local_addr().map_err(Error::Io)?;
         listener.set_nonblocking(true).map_err(Error::Io)?;
@@ -166,7 +170,8 @@ impl Gateway {
         std::thread::spawn(move || {
             while running_thread.load(Ordering::Relaxed) {
                 match listener.accept() {
-                    Ok((stream, _)) => {
+                    Ok((mut stream, _)) => {
+                        let permit = match &gate { Some(g) => match g.enter() { Some(p) => Some(p), None => { let _ = write_response(&mut stream, 503, "application/json", b"{\"error\":\"channel switching\"}"); continue; } }, None => None };
                         // On Windows an accepted socket inherits the listener's
                         // nonblocking flag. Under Tor the request headers may
                         // arrive in a later packet, so a nonblocking first read
@@ -185,6 +190,7 @@ impl Gateway {
                         }
                         let state = state_thread.clone();
                         std::thread::spawn(move || {
+                            let _permit = permit;
                             let _ = handle(stream, state.clone());
                             state.active.fetch_sub(1, Ordering::Relaxed);
                         });
@@ -219,6 +225,7 @@ impl Drop for Gateway {
     }
 }
 
+#[derive(Debug)]
 enum PutError {
     Quota,
     Invalid(String),
@@ -411,7 +418,43 @@ fn handle(mut stream: TcpStream, state: Arc<State>) -> Result<()> {
                 ),
             }
         }
+        ("POST", _) if route.starts_with("/glaux/v1/raw-reject/") => {
+            let raw=route.trim_start_matches("/glaux/v1/raw-reject/").trim_end_matches('/');
+            let Some(id)=canonical_message_id(raw) else {return write_response(&mut stream,400,"application/json",b"{\"error\":\"bad id\"}")};
+            let proof: glaux_messenger::ack::RawRejectProof=match serde_json::from_slice(&body) {
+                Ok(p)=>p, Err(_)=>return write_response(&mut stream,400,"application/json",b"{\"error\":\"bad reject proof\"}"),
+            };
+            let now=glaux_messenger::envelope::unix_now();
+            if !same_uuid(&proof.id,&id) || proof.ts.abs_diff(now)>MAX_SKEW_SECS || proof.verify().map(|a|a.to_string()!=proof.to).unwrap_or(true) {
+                return write_response(&mut stream,401,"application/json",b"{\"error\":\"bad reject proof\"}");
+            }
+            match reject_raw(&state,&id,&proof.to,&proof.digest) {
+                Ok(true)=>write_response(&mut stream,200,"application/json",b"{\"ok\":true}"),
+                Ok(false)=>write_response(&mut stream,409,"application/json",b"{\"error\":\"not rejected\"}"),
+                Err(_)=>write_response(&mut stream,500,"application/json",b"{\"error\":\"storage error\"}"),
+            }
+        }
+        ("POST", _) if route.starts_with("/glaux/v2/msg/") && route.ends_with("/ack") => {
+            let raw = route.trim_start_matches("/glaux/v2/msg/").trim_end_matches("/ack").trim_end_matches('/');
+            let Some(id) = canonical_message_id(raw) else { return write_response(&mut stream, 400, "application/json", b"{\"error\":\"bad id\"}"); };
+            let proof: glaux_messenger::ack::AckProofV2 = match serde_json::from_slice(&body) {
+                Ok(p) => p,
+                Err(_) => return write_response(&mut stream, 400, "application/json", b"{\"error\":\"bad v2 proof\"}"),
+            };
+            let now = glaux_messenger::envelope::unix_now();
+            if !same_uuid(&proof.id, &id) || proof.ts.abs_diff(now) > MAX_SKEW_SECS || proof.verify().is_err() {
+                return write_response(&mut stream, 401, "application/json", b"{\"error\":\"invalid v2 proof\"}");
+            }
+            match ack_v2(&state, &id, &proof.to, &proof.digest) {
+                Ok(true) => write_response(&mut stream, 200, "application/json", b"{\"removed\":true}"),
+                Ok(false) => write_response(&mut stream, 409, "application/json", b"{\"error\":\"not found or content changed\"}"),
+                Err(_) => write_response(&mut stream, 500, "application/json", b"{\"error\":\"store failure\"}"),
+            }
+        }
         ("POST", _) if route.starts_with("/glaux/v1/msg/") && route.ends_with("/ack") => {
+            if state.config.require_v2_ack {
+                return write_response(&mut stream, 426, "application/json", b"{\"error\":\"v2 ack required\"}");
+            }
             let id = route
                 .trim_start_matches("/glaux/v1/msg/")
                 .trim_end_matches("/ack")
@@ -535,6 +578,9 @@ fn store(
     if let Some(existing) = guard.get(id) {
         if existing.to != to {
             return Err(PutError::Invalid("id belongs to another recipient".into()));
+        }
+        if existing.payload != payload {
+            return Err(PutError::Invalid("conflicting envelope id".into()));
         }
         return Ok(existing.clone());
     }
@@ -664,6 +710,32 @@ fn ack(state: &State, id: &str, to: &str) -> std::result::Result<bool, PutError>
         std::fs::remove_file(dir.join(format!("{id}.json")))
             .map_err(|e| PutError::Io(e.to_string()))?;
     }
+    Ok(true)
+}
+
+/// The digest and recipient are rechecked while holding the message lock; the
+/// disk entry is removed before memory to fail closed on I/O failure.
+fn reject_raw(state: &State, id: &str, to: &str, digest: &str) -> std::result::Result<bool, PutError> {
+    let mut guard=state.messages.lock().map_err(|_|PutError::Io("store busy".into()))?;
+    let Some(message)=guard.get(id) else {return Ok(false)};
+    if message.to != to || glaux_messenger::ack::raw_payload_digest(&message.payload) != digest || !glaux_messenger::ack::definitely_malformed_raw(&message.payload) {return Ok(false)}
+    if let Some(dir)=&state.config.store_dir {
+        std::fs::remove_file(dir.join(format!("{id}.json"))).map_err(|e|PutError::Io(e.to_string()))?;
+    }
+    guard.remove(id);
+    Ok(true)
+}
+
+fn ack_v2(state: &State, id: &str, to: &str, digest: &str) -> std::result::Result<bool, PutError> {
+    let mut guard = state.messages.lock().map_err(|_| PutError::Io("store busy".into()))?;
+    let Some(message) = guard.get(id) else { return Ok(false) };
+    if message.to != to { return Ok(false); }
+    let envelope: glaux_messenger::Envelope = serde_json::from_str(&message.payload).map_err(|_| PutError::Invalid("invalid stored envelope".into()))?;
+    if glaux_messenger::ack::envelope_digest(&envelope).map_err(|_| PutError::Invalid("invalid stored envelope".into()))? != digest { return Ok(false); }
+    if let Some(dir) = &state.config.store_dir {
+        std::fs::remove_file(dir.join(format!("{id}.json"))).map_err(|e| PutError::Io(e.to_string()))?;
+    }
+    guard.remove(id);
     Ok(true)
 }
 
@@ -821,6 +893,107 @@ mod tests {
         Address::from_key("tgrin", [seed; 32])
             .expect("address")
             .to_string()
+    }
+
+    #[test]
+    fn mixed_gateway_page_drains_bounded_poison_after_encrypted_quarantine() {
+        let config=GatewayConfig {require_signed_ack:true,require_v2_ack:true,require_fetch_proof:true,..GatewayConfig::default()};
+        let (gateway,url)=start_gateway(config);
+        let a=Identity::from_seed([5;32],"tgrin").unwrap();let b=Identity::from_seed([6;32],"tgrin").unwrap();
+        let to=b.address().to_string();
+        for n in 1..=70 {
+            let id=format!("00000000-0000-4000-8000-{n:012}");
+            let body=json!({"id":id,"to":to,"payload":"{damaged","ttl_secs":900}).to_string();
+            assert_eq!(post(&format!("{url}/glaux/v1/msg"),&body).0,200);
+        }
+        let valid=Envelope::seal_now(&a,b.address(),MessageKind::Text{text:"deliver".into()},900).unwrap();
+        let client=GatewayTransport::new(&url).unwrap();client.deliver(&valid).unwrap();
+        let dir=std::env::temp_dir().join(format!("gs-poison-gateway-{}",uuid::Uuid::new_v4()));
+        let quarantine=glaux_messenger::raw_quarantine::RawQuarantine::open(&dir,b.address().clone(),[8;32]).unwrap();
+        let first=client.fetch_signed_mixed(&b,glaux_messenger::envelope::unix_now(),100).unwrap();
+        assert_eq!(first.envelopes.len(),1);assert_eq!(first.malformed.len(),32);assert_eq!(first.omitted_malformed,38);
+        for item in first.malformed {let saved=quarantine.save(&item.id,&item.payload).unwrap();client.reject_saved_raw(&b,&quarantine,&saved).unwrap();}
+        let second=client.fetch_signed_mixed(&b,glaux_messenger::envelope::unix_now(),100).unwrap();
+        assert_eq!(second.envelopes.len(),1);assert_eq!(second.malformed.len(),32);assert_eq!(second.omitted_malformed,6);
+        for item in second.malformed {let saved=quarantine.save(&item.id,&item.payload).unwrap();client.reject_saved_raw(&b,&quarantine,&saved).unwrap();}
+        let third=client.fetch_signed_mixed(&b,glaux_messenger::envelope::unix_now(),100).unwrap();
+        assert_eq!(third.malformed.len(),6);assert_eq!(third.envelopes.len(),1,"valid message is not acknowledged by raw rejects");
+        assert_eq!(std::fs::read_dir(&dir).unwrap().filter(|e|e.as_ref().unwrap().path().extension().and_then(|x|x.to_str())==Some("raw")).count(),64);
+        drop(gateway);let _=std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn raw_reject_is_authenticated_content_specific_and_preserves_unknown_versions() {
+        let config=GatewayConfig { require_signed_ack:true, require_v2_ack:true, ..GatewayConfig::default() };
+        let (gateway,url)=start_gateway(config);
+        let owner=Identity::from_seed([2;32],"tgrin").unwrap();
+        let stranger=Identity::from_seed([3;32],"tgrin").unwrap();
+        let id="11111111-2222-4333-8444-555555555555";
+        let payload="{not valid json";
+        let body=json!({"to":owner.address().to_string(),"id":id,"payload":payload,"ttl_secs":900}).to_string();
+        assert_eq!(post(&format!("{url}/glaux/v1/msg"),&body).0,200);
+        let digest=glaux_messenger::ack::raw_payload_digest(payload);
+        let now=glaux_messenger::envelope::unix_now();
+        let wrong=glaux_messenger::ack::RawRejectProof::sign(&stranger,id,&digest,now);
+        assert_ne!(post(&format!("{url}/glaux/v1/raw-reject/{id}"),&serde_json::to_string(&wrong).unwrap()).0,200);
+        let mut forged=glaux_messenger::ack::RawRejectProof::sign(&owner,id,&digest,now);
+        forged.digest="00".repeat(32);
+        assert_eq!(post(&format!("{url}/glaux/v1/raw-reject/{id}"),&serde_json::to_string(&forged).unwrap()).0,401);
+        let v2=glaux_messenger::ack::AckProofV2::sign(&owner,id,&digest,now);
+        assert_eq!(post(&format!("{url}/glaux/v1/raw-reject/{id}"),&serde_json::to_string(&v2).unwrap()).0,401,"v2 ACK proof must not authorize raw rejection");
+        let proof=glaux_messenger::ack::RawRejectProof::sign(&owner,id,&digest,now);
+        assert_eq!(post(&format!("{url}/glaux/v1/raw-reject/{id}"),&serde_json::to_string(&proof).unwrap()).0,200);
+        let future=r#"{"version":99,"future":"format"}"#;
+        let body=json!({"to":owner.address().to_string(),"id":id,"payload":future,"ttl_secs":900}).to_string();
+        assert_eq!(post(&format!("{url}/glaux/v1/msg"),&body).0,200);
+        assert_ne!(post(&format!("{url}/glaux/v1/raw-reject/{id}"),&serde_json::to_string(&proof).unwrap()).0,200,"old digest must not delete replacement");
+        let proof2=glaux_messenger::ack::RawRejectProof::sign(&owner,id,&glaux_messenger::ack::raw_payload_digest(future),now);
+        assert_ne!(post(&format!("{url}/glaux/v1/raw-reject/{id}"),&serde_json::to_string(&proof2).unwrap()).0,200,"unknown version remains untouched");
+        assert!(!glaux_messenger::ack::definitely_malformed_raw(r#"{"other":"future"}"#));
+        assert!(glaux_messenger::ack::definitely_malformed_raw(r#"{"version":2,"invalid":true}"#));
+        drop(gateway);
+    }
+
+    #[test]
+    fn v2_ack_never_deletes_replacement_and_conflicting_store_fails_closed() {
+        let state = State { config: GatewayConfig::default(), messages: Mutex::new(HashMap::new()), posts: Mutex::new(HashMap::new()), active: AtomicUsize::new(0) };
+        let a=Identity::from_seed([1;32],"tgrin").unwrap(); let b=Identity::from_seed([2;32],"tgrin").unwrap();
+        let first=Envelope::seal_now(&a,b.address(),MessageKind::Text{text:"one".into()},900).unwrap();
+        let mut replacement=first.clone(); replacement.ciphertext.push(7);
+        let one=serde_json::to_string(&first).unwrap();let two=serde_json::to_string(&replacement).unwrap();
+        let ip="127.0.0.1".parse().unwrap();let to=b.address().to_string();
+        store(&state,&first.id,&to,&one,900,ip).unwrap();
+        assert!(store(&state,&first.id,&to,&two,900,ip).is_err());
+        let digest=glaux_messenger::ack::envelope_digest(&first).unwrap();
+        assert!(ack_v2(&state,&first.id,&to,&digest).unwrap());
+        store(&state,&first.id,&to,&two,900,ip).unwrap();
+        assert!(!ack_v2(&state,&first.id,&to,&digest).unwrap());
+        assert_eq!(list(&state,&to,10).unwrap().len(),1);
+    }
+
+    #[test]
+    fn http_v2_ack_requires_valid_exact_proof_and_rejects_legacy() {
+        let config=GatewayConfig { require_signed_ack:true, require_v2_ack:true, ..GatewayConfig::default() };
+        let (gateway,url)=start_gateway(config);
+        let a=Identity::from_seed([1;32],"tgrin").unwrap();let b=Identity::from_seed([2;32],"tgrin").unwrap();
+        let e=Envelope::seal_now(&a,b.address(),MessageKind::Text{text:"v2".into()},900).unwrap();
+        let client=GatewayTransport::new(&url).unwrap();client.deliver(&e).unwrap();
+        let page=client.fetch_signed_tagged(&b,glaux_messenger::envelope::unix_now(),10).unwrap();
+        assert_eq!(page.len(),1); let token=page[0].1.clone().unwrap();
+        let (id,digest)=token.split_once(':').unwrap();
+        let wrong=glaux_messenger::ack::AckProofV2::sign(&a,id,digest,glaux_messenger::envelope::unix_now());
+        let (status,_)=post(&format!("{url}/glaux/v2/msg/{id}/ack"),&serde_json::to_string(&wrong).unwrap());
+        assert_eq!(status,409);
+        let mut forged=glaux_messenger::ack::AckProofV2::sign(&b,id,digest,glaux_messenger::envelope::unix_now());
+        forged.digest="00".repeat(32);
+        let (status,_)=post(&format!("{url}/glaux/v2/msg/{id}/ack"),&serde_json::to_string(&forged).unwrap());
+        assert_eq!(status,401);
+        let old=glaux_messenger::AckProof::sign(&b,id,glaux_messenger::envelope::unix_now());
+        let (status,_)=post(&format!("{url}/glaux/v1/msg/{id}/ack"),&serde_json::to_string(&old).unwrap());
+        assert_eq!(status,426);
+        assert_eq!(client.ack_signed(&b,&[token]).unwrap(),1);
+        assert!(client.fetch_signed(&b,glaux_messenger::envelope::unix_now(),10).unwrap().is_empty());
+        drop(gateway);
     }
 
     #[test]
@@ -1228,8 +1401,9 @@ mod tests {
         );
         assert_eq!(status, 401, "{body}");
 
+        let token = format!("{}:{}", envelope.id, glaux_messenger::ack::envelope_digest(&envelope).unwrap());
         let signed = transport
-            .ack_signed(&bob, std::slice::from_ref(&envelope.id))
+            .ack_signed(&bob, std::slice::from_ref(&token))
             .expect("signed ack");
         assert_eq!(signed, 1);
         assert!(transport
@@ -1277,7 +1451,8 @@ mod tests {
             .fetch(bob.address(), glaux_messenger::envelope::unix_now(), 10)
             .unwrap();
         assert_eq!(fetched.len(), 1);
-        assert_eq!(transport.ack_signed(&bob, &[envelope.id]).unwrap(), 1);
+        let token = format!("{}:{}", envelope.id, glaux_messenger::ack::envelope_digest(&envelope).unwrap());
+        assert_eq!(transport.ack_signed(&bob, &[token]).unwrap(), 1);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

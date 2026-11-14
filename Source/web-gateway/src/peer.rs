@@ -28,6 +28,8 @@ struct Adapter {
     wanted: Arc<Mutex<Option<(Hash, SegmentIdentifier, SegmentIdentifier)>>>,
     bitmap: Arc<Mutex<Option<(Hash, Hash, Segment<grin_chain::txhashset::BitmapChunk>)>>>,
     output: Arc<Mutex<Option<(Hash, Hash, Segment<OutputIdentifier>)>>>,
+    blocks: Arc<Mutex<Vec<core::Block>>>,
+    want_block: Arc<Mutex<Option<Hash>>>,
 }
 
 fn not_served() -> grin_chain::Error {
@@ -42,7 +44,10 @@ impl ChainAdapter for Adapter {
     fn transaction_received(&self, _t: core::Transaction, _stem: bool) -> Result<bool, grin_chain::Error> { Ok(true) }
     fn compact_block_received(&self, _b: core::CompactBlock, _p: &PeerInfo) -> Result<bool, grin_chain::Error> { Ok(true) }
     fn header_received(&self, _h: BlockHeader, _p: &PeerInfo) -> Result<bool, grin_chain::Error> { Ok(true) }
-    fn block_received(&self, _b: core::Block, _p: &PeerInfo, _o: Options) -> Result<bool, grin_chain::Error> { Ok(true) }
+    fn block_received(&self, b: core::Block, _p: &PeerInfo, _o: Options) -> Result<bool, grin_chain::Error> {
+        self.blocks.lock().map_err(|_| not_served())?.push(b);
+        Ok(true)
+    }
     fn headers_received(&self, hs: &[BlockHeader], _p: &PeerInfo) -> Result<bool, grin_chain::Error> {
         self.headers.lock().unwrap().extend(hs.iter().cloned());
         Ok(true)
@@ -95,6 +100,8 @@ pub fn probe(peer_arg: &str, timeout: Duration) -> Result<Capabilities, String> 
         wanted: Arc::new(Mutex::new(None)),
         bitmap: Arc::new(Mutex::new(None)),
         output: Arc::new(Mutex::new(None)),
+        blocks: Arc::new(Mutex::new(Vec::new())),
+        want_block: Arc::new(Mutex::new(None)),
     });
     let peer = Peer::connect(
         conn,
@@ -113,15 +120,8 @@ pub fn probe(peer_arg: &str, timeout: Duration) -> Result<Capabilities, String> 
 /// Fetch headers starting at the checkpoint locator. Returns raw headers; the
 /// gateway deliberately does not validate them.
 pub fn fetch_headers(peer_arg: &str, locator: Hash, max_wait: Duration) -> Result<Vec<BlockHeader>, String> {
-    let mut last = String::new();
-    for attempt in 0..4 {
-        if attempt > 0 { std::thread::sleep(Duration::from_secs(7)); }
-        match fetch_headers_once(peer_arg, locator, max_wait) {
-            Ok(v) => return Ok(v),
-            Err(e) => last = e,
-        }
-    }
-    Err(last)
+    // See fetch_pibd: no immediate reconnects, rotate peers in the caller.
+    fetch_headers_once(peer_arg, locator, max_wait)
 }
 
 fn fetch_headers_once(peer_arg: &str, locator: Hash, max_wait: Duration) -> Result<Vec<BlockHeader>, String> {
@@ -138,8 +138,10 @@ fn fetch_headers_once(peer_arg: &str, locator: Hash, max_wait: Duration) -> Resu
         wanted: Arc::new(Mutex::new(None)),
         bitmap: Arc::new(Mutex::new(None)),
         output: Arc::new(Mutex::new(None)),
+        blocks: Arc::new(Mutex::new(Vec::new())),
+        want_block: Arc::new(Mutex::new(None)),
     });
-    let peer = Peer::connect(conn, Capabilities::default() | Capabilities::BLOCK_HIST, Difficulty::min_dma(), PeerAddr(local), &hs, adapter)
+    let peer = Peer::connect(conn, Capabilities::default(), Difficulty::min_dma(), PeerAddr(local), &hs, adapter)
         .map_err(|e| format!("handshake {e:?}"))?;
     if let Err(e) = peer.send_header_request(vec![locator]) {
         peer.stop();
@@ -168,18 +170,164 @@ fn fetch_headers_once(peer_arg: &str, locator: Hash, max_wait: Duration) -> Resu
     Ok(out)
 }
 
+
+
+
+/// Fetch headers archive→tip and all blocks in one persistent P2P connection.
+/// Returns a BLK1 packet: headers then blocks, each length-prefixed.
+pub fn fetch_block_bundle(peer_arg: &str, archive: Hash, max_wait: Duration) -> Result<Vec<u8>, String> {
+    let conn = TcpStream::connect_timeout(
+        &peer_arg.parse().map_err(|_| format!("peer must be IP:PORT, got {peer_arg}"))?,
+        Duration::from_secs(15),
+    ).map_err(|e| format!("connect {e}"))?;
+    let local = conn.local_addr().map_err(|e| format!("local addr {e}"))?;
+    let hs = Handshake::new(global::get_genesis_block().header.hash(), P2PConfig::default());
+    let headers = Arc::new(Mutex::new(Vec::new()));
+    let blocks = Arc::new(Mutex::new(Vec::new()));
+    let adapter = Arc::new(Adapter {
+        headers: headers.clone(),
+        peer_claim: Arc::new(Mutex::new((0, 0))),
+        wanted: Arc::new(Mutex::new(None)),
+        bitmap: Arc::new(Mutex::new(None)),
+        output: Arc::new(Mutex::new(None)),
+        blocks: blocks.clone(),
+        want_block: Arc::new(Mutex::new(None)),
+    });
+    let peer = Peer::connect(conn, Capabilities::default() | Capabilities::BLOCK_HIST,
+        Difficulty::min_dma(), PeerAddr(local), &hs, adapter).map_err(|e| format!("handshake {e:?}"))?;
+    let result = (|| {
+        let mut locator = archive;
+        for _ in 0..24 {
+            let before = headers.lock().map_err(|_| "headers lock")?.len();
+            peer.send_header_request(vec![locator]).map_err(|e| format!("getheaders: {e:?}"))?;
+            let start = Instant::now();
+            let mut last = before;
+            loop {
+                let n = headers.lock().map_err(|_| "headers lock")?.len();
+                if n != last { last = n; }
+                if last > before && start.elapsed() > Duration::from_secs(2) { break; }
+                if start.elapsed() > Duration::from_secs(20) { break; }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            let now = headers.lock().map_err(|_| "headers lock")?.len();
+            if now == before { break; }
+            let batch = now - before;
+            let hs_now = headers.lock().map_err(|_| "headers lock")?.clone();
+            locator = hs_now[now - 1].hash();
+            if batch < 512 { break; }
+        }
+        let hs_now = headers.lock().map_err(|_| "headers lock")?.clone();
+        if hs_now.is_empty() { return Err("no headers".into()); }
+        let hashes: Vec<_> = hs_now.iter().map(|h| h.hash()).collect();
+        // Blocks on a fresh connection: mixing header and block phases on one
+        // peer connection stalls public nodes after the first block window.
+        peer.stop();
+        let _ = peer.wait();
+        let blks = fetch_blocks(peer_arg, &hashes, Duration::from_secs(900))?;
+        let mut out = b"BLK1".to_vec();
+        out.extend_from_slice(&(hs_now.len() as u32).to_le_bytes());
+        for h in &hs_now {
+            let raw = ser::ser_vec(h, ProtocolVersion::local()).map_err(|e| format!("header ser: {e:?}"))?;
+            out.extend_from_slice(&(raw.len() as u32).to_le_bytes());
+            out.extend_from_slice(&raw);
+        }
+        out.extend_from_slice(&(blks.len() as u32).to_le_bytes());
+        for b in &blks {
+            let raw = ser::ser_vec(b, ProtocolVersion::local()).map_err(|e| format!("block ser: {e:?}"))?;
+            out.extend_from_slice(&(raw.len() as u32).to_le_bytes());
+            out.extend_from_slice(&raw);
+        }
+        Ok(out)
+    })();
+    peer.stop();
+    let _ = peer.wait();
+    result
+}
+
+/// Fetch several blocks over one persistent connection. Public peers ban
+/// clients that open a new connection per block.
+pub fn fetch_blocks(peer_arg: &str, hashes: &[Hash], max_wait: Duration) -> Result<Vec<core::Block>, String> {
+    let conn = TcpStream::connect_timeout(
+        &peer_arg.parse().map_err(|_| format!("peer must be IP:PORT, got {peer_arg}"))?,
+        Duration::from_secs(15),
+    ).map_err(|e| format!("connect {e}"))?;
+    let local = conn.local_addr().map_err(|e| format!("local addr {e}"))?;
+    let hs = Handshake::new(global::get_genesis_block().header.hash(), P2PConfig::default());
+    let blocks = Arc::new(Mutex::new(Vec::new()));
+    let adapter = Arc::new(Adapter {
+        headers: Arc::new(Mutex::new(Vec::new())),
+        peer_claim: Arc::new(Mutex::new((0, 0))),
+        wanted: Arc::new(Mutex::new(None)),
+        bitmap: Arc::new(Mutex::new(None)),
+        output: Arc::new(Mutex::new(None)),
+        blocks: blocks.clone(),
+        want_block: Arc::new(Mutex::new(None)),
+    });
+    let peer = Peer::connect(conn, Capabilities::default() | Capabilities::BLOCK_HIST,
+        Difficulty::min_dma(), PeerAddr(local), &hs, adapter).map_err(|e| format!("handshake {e:?}"))?;
+    let result = (|| {
+        for h in hashes {
+            peer.send_block_request(*h, Options::NONE).map_err(|e| format!("getblock: {e:?}"))?;
+            std::thread::sleep(Duration::from_millis(80));
+        }
+        let start = Instant::now();
+        loop {
+            let have = blocks.lock().map_err(|_| "blocks lock")?.len();
+            if have >= hashes.len() { break; }
+            if start.elapsed() > max_wait { return Err(format!("block timeout {have}/{}", hashes.len())); }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        Ok(blocks.lock().map_err(|_| "blocks lock")?.clone())
+    })();
+    peer.stop();
+    let _ = peer.wait();
+    result
+}
+
+/// Fetch one block by hash from a peer that advertises BLOCK_HIST.
+pub fn fetch_block(peer_arg: &str, hash: Hash, max_wait: Duration) -> Result<core::Block, String> {
+    let conn = TcpStream::connect_timeout(
+        &peer_arg.parse().map_err(|_| format!("peer must be IP:PORT, got {peer_arg}"))?,
+        Duration::from_secs(15),
+    ).map_err(|e| format!("connect {e}"))?;
+    let local = conn.local_addr().map_err(|e| format!("local addr {e}"))?;
+    let hs = Handshake::new(global::get_genesis_block().header.hash(), P2PConfig::default());
+    let blocks = Arc::new(Mutex::new(Vec::new()));
+    let adapter = Arc::new(Adapter {
+        headers: Arc::new(Mutex::new(Vec::new())),
+        peer_claim: Arc::new(Mutex::new((0, 0))),
+        wanted: Arc::new(Mutex::new(None)),
+        bitmap: Arc::new(Mutex::new(None)),
+        output: Arc::new(Mutex::new(None)),
+        blocks: blocks.clone(),
+        want_block: Arc::new(Mutex::new(Some(hash))),
+    });
+    let peer = Peer::connect(conn, Capabilities::default() | Capabilities::BLOCK_HIST,
+        Difficulty::min_dma(), PeerAddr(local), &hs, adapter).map_err(|e| format!("handshake {e:?}"))?;
+    if let Err(e) = peer.send_block_request(hash, Options::NONE) {
+        peer.stop(); let _ = peer.wait();
+        return Err(format!("getblock: {e:?}"));
+    }
+    let start = Instant::now();
+    loop {
+        if let Some(b) = blocks.lock().unwrap().first().cloned() {
+            peer.stop(); let _ = peer.wait();
+            return Ok(b);
+        }
+        if start.elapsed() > max_wait {
+            peer.stop(); let _ = peer.wait();
+            return Err("block timeout".into());
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
 /// Fetch one bitmap + one output PIBD segment and return a UPB1 bundle.
 /// Public peers frequently close the first handshake; retry like header-sync.
 pub fn fetch_pibd(peer_arg: &str, archive: Hash, leaf: u64) -> Result<Vec<u8>, String> {
-    let mut last = String::new();
-    for attempt in 0..6 {
-        if attempt > 0 { std::thread::sleep(Duration::from_secs(7)); }
-        match fetch_pibd_once(peer_arg, archive, leaf) {
-            Ok(v) => return Ok(v),
-            Err(e) => last = e,
-        }
-    }
-    Err(last)
+    // One connection per request. Reconnect storms make Grin nodes ban the
+    // source IP; the caller rotates peers instead.
+    fetch_pibd_once(peer_arg, archive, leaf)
 }
 
 fn fetch_pibd_once(peer_arg: &str, archive: Hash, leaf: u64) -> Result<Vec<u8>, String> {
@@ -197,6 +345,8 @@ fn fetch_pibd_once(peer_arg: &str, archive: Hash, leaf: u64) -> Result<Vec<u8>, 
         wanted: Arc::new(Mutex::new(Some((archive, bid, oid)))),
         bitmap: Arc::new(Mutex::new(None)),
         output: Arc::new(Mutex::new(None)),
+        blocks: Arc::new(Mutex::new(Vec::new())),
+        want_block: Arc::new(Mutex::new(None)),
     });
     let peer = Peer::connect(conn, Capabilities::default() | Capabilities::PIBD_HIST | Capabilities::PIBD_HIST_1,
         Difficulty::min_dma(), PeerAddr(local), &hs, adapter.clone()).map_err(|e| format!("handshake {e:?}"))?;
@@ -228,3 +378,4 @@ fn fetch_pibd_once(peer_arg: &str, archive: Hash, leaf: u64) -> Result<Vec<u8>, 
     let _ = peer.wait();
     result
 }
+

@@ -154,7 +154,8 @@ pub fn balance(known_text: &str, pending_text: &str, wallet: usize) -> Result<Ba
             seen_mac = true;
             continue;
         }
-        if s(r, "meta") == Some("grinsight-wallet") {
+        // "unity-wallet" is the meta name of files written before the rename.
+        if matches!(s(r, "meta"), Some("grinsight-wallet") | Some("unity-wallet")) {
             b.tip_height = n(r, "tip_height").ok_or("wallet outputs: meta without tip_height")?;
             b.tip_hash = s(r, "tip_hash").map(|x| x.to_ascii_lowercase());
             continue;
@@ -261,6 +262,13 @@ mod tests {
         t += &rec(2, &c(6), 999, "Plain", "4000", true);
         t += "{\"mac\":\"00\",\"records\":6}\n";
         t
+    }
+
+    #[test]
+    fn legacy_meta_name_is_read() {
+        let text = known().replacen("grinsight-wallet", "unity-wallet", 1);
+        let b = balance(&text, "", 1).expect("legacy meta must parse");
+        assert_eq!(b.tip_height, 5000);
     }
 
     #[test]

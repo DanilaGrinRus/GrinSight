@@ -20,7 +20,6 @@ use std::time::Duration;
 
 use serde_json::Value;
 
-use crate::ack::AckProof;
 use crate::address::{fetch_proof_transcript, Address};
 use crate::envelope::{unix_now, Envelope, Identity};
 use crate::error::{Error, Result};
@@ -171,7 +170,7 @@ fn split_http_url(url: &str) -> Result<(String, u16, String)> {
     Ok((host, port, path))
 }
 
-fn socks5_connect(socks: &str, target: &str, port: u16, timeout: Duration) -> Result<TcpStream> {
+pub(crate) fn socks5_connect(socks: &str, target: &str, port: u16, timeout: Duration) -> Result<TcpStream> {
     let addr = socks
         .to_socket_addrs()
         .map_err(|e| Error::Store(format!("socks: {e}")))?
@@ -346,9 +345,26 @@ impl DirectOnionTransport {
     fn local_transport(&self) -> Result<GatewayTransport> {
         GatewayTransport::new(&self.local)
     }
+    /// Mixed-page API for a local gateway, with the same save-before-reject contract.
+    pub fn fetch_signed_mixed(&self, recipient:&Identity, now:u64, limit:usize)->Result<MixedGatewayPage> {
+        self.local_transport()?.fetch_signed_mixed(recipient,now,limit)
+    }
+    pub fn reject_saved_raw(&self,recipient:&Identity,quarantine:&crate::raw_quarantine::RawQuarantine,saved:&crate::raw_quarantine::QuarantinedRaw)->Result<()> {
+        self.local_transport()?.reject_saved_raw(recipient,quarantine,saved)
+    }
 }
 
 impl Transport for DirectOnionTransport {
+    fn fetch_signed_page(&self,recipient:&Identity,now:u64,limit:usize)->Result<crate::store::TransportPage> {
+        let page=DirectOnionTransport::fetch_signed_mixed(self,recipient,now,limit)?;
+        Ok(crate::store::TransportPage {envelopes:page.envelopes.into_iter().map(|(e,t)|(e,Some(t))).collect(),malformed:page.malformed,omitted_malformed:page.omitted_malformed,unknown_formats:page.unknown_formats})
+    }
+    fn reject_saved_raw(&self,recipient:&Identity,quarantine:&crate::raw_quarantine::RawQuarantine,saved:&crate::raw_quarantine::QuarantinedRaw)->Result<()> {
+        DirectOnionTransport::reject_saved_raw(self,recipient,quarantine,saved)
+    }
+    fn fetch_signed_tagged(&self, recipient: &Identity, now: u64, limit: usize) -> Result<Vec<(Envelope, Option<String>)>> {
+        self.local_transport()?.fetch_signed_tagged(recipient, now, limit)
+    }
     fn deliver(&self, envelope: &Envelope) -> Result<()> {
         let recipient = Address::parse(&envelope.recipient)?;
         let remote =
@@ -370,6 +386,20 @@ impl Transport for DirectOnionTransport {
 }
 
 impl Transport for GatewayTransport {
+    fn fetch_signed_page(&self,recipient:&Identity,now:u64,limit:usize)->Result<crate::store::TransportPage> {
+        let page=GatewayTransport::fetch_signed_mixed(self,recipient,now,limit)?;
+        Ok(crate::store::TransportPage {envelopes:page.envelopes.into_iter().map(|(e,t)|(e,Some(t))).collect(),malformed:page.malformed,omitted_malformed:page.omitted_malformed,unknown_formats:page.unknown_formats})
+    }
+    fn reject_saved_raw(&self,recipient:&Identity,quarantine:&crate::raw_quarantine::RawQuarantine,saved:&crate::raw_quarantine::QuarantinedRaw)->Result<()> {
+        GatewayTransport::reject_saved_raw(self,recipient,quarantine,saved)
+    }
+    fn fetch_signed_tagged(&self, recipient: &Identity, now: u64, limit: usize) -> Result<Vec<(Envelope, Option<String>)>> {
+        self.fetch_signed(recipient, now, limit)?.into_iter().map(|e| {
+            let digest = crate::ack::envelope_digest(&e)?;
+            let token = format!("{}:{digest}", e.id);
+            Ok((e, Some(token)))
+        }).collect()
+    }
     fn deliver(&self, envelope: &Envelope) -> Result<()> {
         let recipient: Address = envelope.recipient.parse()?;
         let payload = serde_json::to_string(envelope)
@@ -418,13 +448,78 @@ impl Transport for GatewayTransport {
 
     fn ack_signed(&self, recipient: &Identity, ids: &[String]) -> Result<usize> {
         let mut acked = 0;
-        for id in ids {
-            let proof = AckProof::sign(recipient, id, unix_now());
+        for token in ids {
+            let (id, digest) = token.split_once(':').ok_or_else(|| Error::Store("gateway requires v2 content-specific ACK".into()))?;
+            let proof = crate::ack::AckProofV2::sign(recipient, id, digest, unix_now());
             let body =
                 serde_json::to_vec(&proof).map_err(|e| Error::Store(format!("ack proof: {e}")))?;
-            acked += self.ack_one(id, &body)?;
+            let (status, response) = self.request("POST", &format!("/glaux/v2/msg/{id}/ack"), &body)?;
+            self.expect_ok(status, &response)?;
+            acked += 1;
         }
         Ok(acked)
+    }
+}
+
+/// One exact raw gateway item. The opaque payload must be preserved in an
+/// encrypted quarantine before a reject capability can be created.
+#[derive(Debug)]
+pub struct RawGatewayItem { pub id: String, pub payload: String }
+#[derive(Debug)]
+pub struct MixedGatewayPage {
+    pub envelopes: Vec<(Envelope, String)>,
+    pub malformed: Vec<RawGatewayItem>,
+    pub omitted_malformed: usize,
+    /// Unknown future formats remain unacknowledged.
+    pub unknown_formats: usize,
+}
+
+impl GatewayTransport {
+    /// Additive API: existing fetch paths still fail closed on malformed data.
+    /// Caller must process each item durably before acknowledging anything.
+    pub fn fetch_signed_mixed(&self, recipient:&Identity, now:u64, limit:usize)->Result<MixedGatewayPage> {
+        let address=recipient.address();let to=address.to_string();let page=limit.clamp(1,100);
+        let sig=data_encoding::HEXLOWER.encode(&recipient.sign_bytes(&fetch_proof_transcript(address,now)));
+        let (status,response)=self.request("GET",&format!("/glaux/v1/msg?to={to}&limit={page}&ts={now}&sig={sig}"),b"")?;
+        self.parse_mixed(address,status,&response)
+    }
+    fn parse_mixed(&self,recipient:&Address,status:u16,response:&[u8])->Result<MixedGatewayPage>{
+        self.expect_ok(status,response)?;
+        let value:Value=serde_json::from_slice(response).map_err(|_|Error::Store("invalid gateway response".into()))?;
+        let items=value.get("messages").and_then(Value::as_array).ok_or_else(||Error::Store("invalid gateway page".into()))?;
+        if items.len()>100 {return Err(Error::Quota("gateway page too large".into()))}
+        let mut page=MixedGatewayPage{envelopes:Vec::new(),malformed:Vec::new(),omitted_malformed:0,unknown_formats:0};
+        for item in items {
+            let id=item.get("id").and_then(Value::as_str).ok_or_else(||Error::Store("gateway item has no id".into()))?;
+            let parsed=uuid::Uuid::parse_str(id).map_err(|_|Error::Store("invalid gateway id".into()))?;
+            if parsed.to_string()!=id || item.get("to").and_then(Value::as_str)!=Some(recipient.to_string().as_str()) {return Err(Error::Store("gateway item identity mismatch".into()))}
+            let payload=item.get("payload").and_then(Value::as_str).ok_or_else(||Error::Store("gateway item has no payload".into()))?;
+            if payload.len()>64*1024 {return Err(Error::Quota("gateway payload too large".into()))}
+            match serde_json::from_str::<Envelope>(payload) {
+                Ok(e) => {
+                    if e.id!=id || e.recipient!=recipient.to_string(){return Err(Error::Store("gateway envelope identity mismatch".into()))}
+                    if !matches!(e.version, 1 | 2) {page.unknown_formats=page.unknown_formats.saturating_add(1);continue;}
+                    let digest=crate::ack::envelope_digest(&e)?;
+                    page.envelopes.push((e,format!("{id}:{digest}")));
+                },
+                Err(_) if crate::ack::definitely_malformed_raw(payload) => {
+                    if page.malformed.len()<MAX_BAD_ACKS {page.malformed.push(RawGatewayItem{id:id.into(),payload:payload.into()});}
+                    else {page.omitted_malformed=page.omitted_malformed.saturating_add(1);}
+                },
+                Err(_) => page.unknown_formats=page.unknown_formats.saturating_add(1),
+            }
+        }
+        Ok(page)
+    }
+    /// Reject only with capability issued by RawQuarantine after persistence.
+    pub fn reject_saved_raw(&self,recipient:&Identity,quarantine:&crate::raw_quarantine::RawQuarantine,saved:&crate::raw_quarantine::QuarantinedRaw)->Result<()> {
+        if saved.owner!=recipient.address().to_string() {return Err(Error::Store("raw quarantine owner mismatch".into()))}
+        quarantine.with_saved(saved,|| {
+            let proof=crate::ack::RawRejectProof::sign(recipient,&saved.id,&saved.digest,unix_now());
+            let body=serde_json::to_vec(&proof).map_err(|_|Error::Store("raw reject proof encoding".into()))?;
+            let (status,response)=self.request("POST",&format!("/glaux/v1/raw-reject/{}",saved.id),&body)?;
+            self.expect_ok(status,&response)
+        })
     }
 }
 
@@ -447,12 +542,8 @@ impl GatewayTransport {
             .unwrap_or_default();
         let mut out = Vec::new();
         let mut rejected = Vec::new();
-        // One malformed payload must not poison the whole batch. Parse every
-        // item, skip only the bad one, and keep scanning until the requested
-        // number of valid envelopes is reached; otherwise the first 20 broken
-        // envelopes would hide good messages behind them forever. A bounded
-        // number of malformed relay ids is acked as quarantine so they do not
-        // occupy the queue until TTL.
+        // Until raw-payload quarantine is available, malformed records fail
+        // the page explicitly rather than acknowledging an unverified UUID.
         for item in items {
             let Some(payload) = item.get("payload").and_then(Value::as_str) else {
                 if let Some(id) = item.get("id").and_then(Value::as_str) {
@@ -475,13 +566,11 @@ impl GatewayTransport {
                 break;
             }
         }
-        // This is not a sender-authenticated ack: only malformed items are
-        // removed and a relay that requires a signed ack rejects it harmlessly.
         if !rejected.is_empty() {
-            let _ = self.ack(recipient, &rejected);
+            return Err(Error::Store("gateway returned malformed envelopes; no unsafe ACK was sent".into()));
         }
         // `now` is the caller's clock; envelope TTL is enforced by `open`.
-        let _ = now;
+        let _ = (now, recipient);
         Ok(out)
     }
 
@@ -509,6 +598,24 @@ mod tests {
     use crate::envelope::MessageKind;
     use std::sync::Mutex;
 
+    #[test]
+    fn mixed_page_limits_poison_but_preserves_valid_and_unknown() {
+        let alice=Identity::from_seed([3;32],"tgrin").unwrap();
+        let bob=Identity::from_seed([4;32],"tgrin").unwrap();
+        let valid=Envelope::seal_now(&alice,bob.address(),MessageKind::Text{text:"ok".into()},900).unwrap();
+        let to=bob.address().to_string();
+        let mut items=Vec::new();
+        for n in 1..=70 {items.push(serde_json::json!({"id":format!("00000000-0000-4000-8000-{n:012}"),"to":to,"payload":"{broken"}));}
+        items.push(serde_json::json!({"id":valid.id,"to":to,"payload":serde_json::to_string(&valid).unwrap()}));
+        items.push(serde_json::json!({"id":"00000000-0000-4000-8000-000000000099","to":to,"payload":"{\"version\":99}"}));
+        let mut future=valid.clone();future.version=99;future.id="00000000-0000-4000-8000-000000000100".into();
+        items.push(serde_json::json!({"id":future.id,"to":to,"payload":serde_json::to_string(&future).unwrap()}));
+        let bytes=serde_json::to_vec(&serde_json::json!({"messages":items})).unwrap();
+        let transport=GatewayTransport::new("http://127.0.0.1:1").unwrap();
+        let page=transport.parse_mixed(bob.address(),200,&bytes).unwrap();
+        assert_eq!(page.envelopes.len(),1);assert_eq!(page.malformed.len(),32);assert_eq!(page.omitted_malformed,38);assert_eq!(page.unknown_formats,2);
+    }
+
     #[derive(Default)]
     struct RecordingConnector {
         requests: Mutex<Vec<(String, String, Vec<u8>)>>,
@@ -535,6 +642,21 @@ mod tests {
                 .clone()
                 .unwrap_or_else(|| (200, b"{}".to_vec())))
         }
+    }
+
+    #[test]
+    fn missing_saved_raw_never_sends_reject_request() {
+        let bob=Identity::from_seed([9;32],"tgrin").unwrap();
+        let dir=std::env::temp_dir().join(format!("gs-raw-missing-{}",uuid::Uuid::new_v4()));
+        let quarantine=crate::raw_quarantine::RawQuarantine::open(&dir,bob.address().clone(),[7;32]).unwrap();
+        let id="11111111-2222-4333-8444-555555555555";
+        let saved=quarantine.save(id,"{broken").unwrap();
+        std::fs::remove_file(dir.join(format!("{}-{}.raw",id,saved.digest()))).unwrap();
+        let connector=Arc::new(RecordingConnector::default());
+        let transport=GatewayTransport::with_connector("http://relay.example",connector.clone()).unwrap();
+        assert!(transport.reject_saved_raw(&bob,&quarantine,&saved).is_err());
+        assert!(connector.take_requests().is_empty());
+        let _=std::fs::remove_dir_all(dir);
     }
 
     fn parties() -> (Identity, Identity) {
@@ -611,9 +733,10 @@ mod tests {
             .expect("transport");
         let (_alice, bob) = parties();
         let id = "11111111-1111-4111-8111-111111111111".to_string();
+        let token=format!("{id}:{}", "01".repeat(32));
         assert_eq!(
             transport
-                .ack_signed(&bob, std::slice::from_ref(&id))
+                .ack_signed(&bob, std::slice::from_ref(&token))
                 .expect("ack"),
             1
         );
@@ -623,7 +746,7 @@ mod tests {
         assert_eq!(requests[0].0, "POST");
         assert_eq!(
             requests[0].1,
-            format!("http://relay.onion/glaux/v1/msg/{id}/ack")
+            format!("http://relay.onion/glaux/v2/msg/{id}/ack")
         );
         let proof: Value = serde_json::from_slice(&requests[0].2).expect("proof json");
         assert_eq!(
@@ -631,6 +754,16 @@ mod tests {
             Some(bob.address().to_string().as_str())
         );
         assert_eq!(proof.get("id").and_then(Value::as_str), Some(id.as_str()));
+    }
+
+    #[test]
+    fn gateway_v2_404_never_falls_back_to_v1() {
+        let connector=Arc::new(RecordingConnector::default());
+        *connector.response.lock().unwrap()=Some((404,b"unsupported".to_vec()));
+        let transport=GatewayTransport::with_connector("http://relay.onion",connector.clone()).unwrap();
+        let (_,bob)=parties();let token=format!("{}:{}",uuid::Uuid::new_v4(),"01".repeat(32));
+        assert!(transport.ack_signed(&bob,&[token]).is_err());
+        let requests=connector.take_requests();assert_eq!(requests.len(),1);assert!(requests[0].1.contains("/glaux/v2/"));
     }
 
     #[test]

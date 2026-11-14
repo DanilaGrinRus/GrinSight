@@ -10,9 +10,11 @@ use crate::bitmap::{BitmapAccumulator, BitmapChunk, BitmapSegment};
 #[cfg(not(feature = "web"))]
 use grin_chain::txhashset::{BitmapAccumulator, BitmapChunk, BitmapSegment};
 use grin_core::core::hash::{Hash, Hashed};
-use grin_core::core::{self, pmmr, BlockHeader, HeaderVersion, Inputs, OutputIdentifier, Segment, SegmentIdentifier, TxKernel};
+use grin_core::global;
+use grin_core::core::{self, committed::Committed, pmmr, BlockHeader, HeaderVersion, Inputs, Output, OutputIdentifier, Segment, SegmentIdentifier, TransactionBody, TxKernel};
 use grin_core::ser::{self, PMMRIndexHashable, ProtocolVersion};
-use grin_util::secp::pedersen::Commitment;
+use grin_util::secp::pedersen::{Commitment, RangeProof};
+use grin_util::static_secp_instance;
 use std::collections::{BTreeMap, HashMap};
 use std::io::Read;
 
@@ -751,6 +753,8 @@ pub struct Bundle {
     pub bitmap: Vec<Segment<BitmapChunk>>,
     pub output: Vec<Segment<OutputIdentifier>>,
     pub kernel: Option<Segment<TxKernel>>,
+    pub rangeproofs: Vec<Segment<RangeProof>>,
+    pub kernels: Vec<Segment<TxKernel>>,
 }
 
 pub fn rec(out: &mut Vec<u8>, kind: u8, payload: &[u8]) {
@@ -780,6 +784,12 @@ pub fn write_bundle(path: &str, b: &Bundle) -> Result<(), String> {
     }
     if let Some(k) = &b.kernel {
         rec(&mut out, 5, &ser::ser_vec(k, pv).map_err(|e| format!("{e:?}"))?);
+    }
+    for s in &b.rangeproofs {
+        rec(&mut out, 6, &ser::ser_vec(s, pv).map_err(|e| format!("{e:?}"))?);
+    }
+    for s in &b.kernels {
+        rec(&mut out, 7, &ser::ser_vec(s, pv).map_err(|e| format!("{e:?}"))?);
     }
     std::fs::OpenOptions::new()
         .write(true)
@@ -827,6 +837,8 @@ pub fn read_bundle(path: &str) -> Result<Bundle, String> {
             }
             2 => b.output.push(ser::deserialize_default(&mut &p[..]).map_err(|e| format!("bundle output: {e:?}"))?),
             5 => b.kernel = Some(ser::deserialize_default(&mut &p[..]).map_err(|e| format!("bundle kernel: {e:?}"))?),
+            6 => b.rangeproofs.push(ser::deserialize_default(&mut &p[..]).map_err(|e| format!("bundle rangeproof: {e:?}"))?),
+            7 => b.kernels.push(ser::deserialize_default(&mut &p[..]).map_err(|e| format!("bundle kernels: {e:?}"))?),
             _ => return Err("unknown bundle record".into()),
         }
     }
@@ -981,6 +993,186 @@ pub fn save_state(dir: &str, st: &OutputState, header: &BlockHeader) -> Result<(
 }
 
 
+
+/// Verifies every rangeproof segment against `range_proof_root` and then
+/// verifies each proof against the commitment of its unspent output. This is
+/// the archive-level check a full node performs for UTXO rangeproofs.
+pub fn verify_archive_rangeproofs(
+    archive: &BlockHeader,
+    segments: &[Segment<RangeProof>],
+    state: &OutputState,
+) -> Result<usize, String> {
+    const RPROOF_HEIGHT: u8 = 11;
+    let expected = SegmentIdentifier::count_segments_required(archive.output_mmr_size, RPROOF_HEIGHT) as u64;
+    if expected == 0 {
+        return Err("archive has no rangeproof segments".into());
+    }
+    if segments.len() as u64 != expected {
+        return Err(format!("rangeproof segments {} != expected {expected}", segments.len()));
+    }
+
+    let mut by_idx: HashMap<u64, &Segment<RangeProof>> = HashMap::new();
+    for s in segments {
+        let id = s.identifier();
+        if id.height != RPROOF_HEIGHT || id.idx >= expected || by_idx.insert(id.idx, s).is_some() {
+            return Err("rangeproof segments malformed, duplicated or out of range".into());
+        }
+        s.validate(archive.output_mmr_size, Some(&state.leaves), archive.range_proof_root)
+            .map_err(|e| format!("rangeproof segment {} invalid: {e:?}", id.idx))?;
+    }
+
+    let mut proofs: HashMap<u64, RangeProof> = HashMap::new();
+    for s in by_idx.values() {
+        for (pos0, proof) in s.leaf_iter() {
+            if proofs.insert(pos0, proof.clone()).is_some() {
+                return Err("duplicate rangeproof leaf".into());
+            }
+        }
+    }
+
+    let mut commits = Vec::with_capacity(state.utxo.len());
+    let mut items = Vec::with_capacity(state.utxo.len());
+    for (_, (pos0, id)) in &state.utxo {
+        let proof = proofs
+            .get(pos0)
+            .ok_or_else(|| format!("rangeproof missing for unspent output at {pos0}"))?;
+        commits.push(id.commit);
+        items.push(proof.clone());
+    }
+    if commits.is_empty() {
+        return Err("archive has no unspent outputs to verify".into());
+    }
+    Output::batch_verify_proofs(&commits, &items)
+        .map_err(|e| format!("rangeproof verification failed: {e:?}"))?;
+    Ok(commits.len())
+}
+
+/// Verifies all kernel segments against `kernel_root`, every kernel signature,
+/// and rebuilds the peak set from the last segment.
+pub fn verify_archive_kernels(
+    archive: &BlockHeader,
+    segments: &[Segment<TxKernel>],
+ ) -> Result<(KernelPeaks, usize, Commitment), String> {
+    const KERNEL_HEIGHT: u8 = KERNEL_SEGMENT_HEIGHT;
+    let expected = SegmentIdentifier::count_segments_required(archive.kernel_mmr_size, KERNEL_HEIGHT) as u64;
+    if expected == 0 {
+        return Err("archive has no kernel segments".into());
+    }
+    if segments.len() as u64 != expected {
+        return Err(format!("kernel segments {} != expected {expected}", segments.len()));
+    }
+
+    let mut by_idx: HashMap<u64, &Segment<TxKernel>> = HashMap::new();
+    let mut kernels = Vec::new();
+    for s in segments {
+        let id = s.identifier();
+        if id.height != KERNEL_HEIGHT || id.idx >= expected || by_idx.insert(id.idx, s).is_some() {
+            return Err("kernel segments malformed, duplicated or out of range".into());
+        }
+        s.validate(archive.kernel_mmr_size, None, archive.kernel_root)
+            .map_err(|e| format!("kernel segment {} invalid: {e:?}", id.idx))?;
+        kernels.extend(s.leaf_iter().map(|(_, k)| *k));
+    }
+    if kernels.is_empty() {
+        return Err("archive has no kernels".into());
+    }
+    TxKernel::batch_sig_verify(&kernels)
+        .map_err(|e| format!("kernel signature verification failed: {e:?}"))?;
+
+    let last_idx = *by_idx.keys().max().ok_or("no kernel segments")?;
+    let peaks = KernelPeaks::from_last_segment(archive, by_idx[&last_idx])?;
+    let secp = static_secp_instance();
+    let secp = secp.lock();
+    let excess_sum = secp
+        .commit_sum(kernels.iter().map(|k| k.excess).collect(), vec![])
+        .map_err(|e| format!("kernel excess sum: {e:?}"))?;
+    Ok((peaks, kernels.len(), excess_sum))
+}
+
+
+fn collect_rangeproof_leaves(segments: &[Segment<RangeProof>]) -> Result<HashMap<u64, RangeProof>, String> {
+    let mut proofs = HashMap::new();
+    for s in segments {
+        for (pos0, proof) in s.leaf_iter() {
+            if proofs.insert(pos0, proof.clone()).is_some() {
+                return Err("duplicate rangeproof leaf".into());
+            }
+        }
+    }
+    Ok(proofs)
+}
+
+fn collect_kernel_leaves(segments: &[Segment<TxKernel>]) -> Vec<TxKernel> {
+    let mut kernels = Vec::new();
+    for s in segments {
+        kernels.extend(s.leaf_iter().map(|(_, k)| *k));
+    }
+    kernels
+}
+
+/// Full-chain emission check at the archive height:
+/// sum(UTXO commitments) + total_overage*H = sum(kernel excess) + offset*G.
+pub fn verify_emission(
+    archive: &BlockHeader,
+    state: &OutputState,
+    rangeproofs: &[Segment<RangeProof>],
+    kernels: &[Segment<TxKernel>],
+) -> Result<(), String> {
+    let proofs = collect_rangeproof_leaves(rangeproofs)?;
+    let mut outputs = Vec::with_capacity(state.utxo.len());
+    for (_, (pos0, id)) in &state.utxo {
+        let proof = proofs
+            .get(pos0)
+            .ok_or_else(|| format!("rangeproof missing for unspent output at {pos0}"))?;
+        outputs.push(Output::new(id.features, id.commit, proof.clone()));
+    }
+
+    let body = TransactionBody {
+        inputs: Inputs::default(),
+        outputs,
+        kernels: collect_kernel_leaves(kernels),
+    };
+    let genesis_had_reward = global::get_genesis_block().header.kernel_mmr_size > 0;
+    let overage = archive.total_overage(genesis_had_reward);
+    body.verify_kernel_sums(overage, archive.total_kernel_offset())
+        .map_err(|e| format!("emission check failed: {e:?}"))?;
+    Ok(())
+}
+/// Result of a full archive check: UTXO state with roots verified, every
+/// rangeproof and kernel signature checked, and kernel peaks retained.
+pub struct VerifiedArchive {
+    pub state: OutputState,
+    pub kernel_peaks: KernelPeaks,
+    pub rangeproofs: usize,
+    pub kernels: usize,
+    pub kernel_excess_sum: Commitment,
+}
+
+/// Stage-1 bootstrap core: verifies output/kernel roots, every rangeproof
+/// against its UTXO commitment, every kernel signature, and returns the state
+/// that can be persisted as the helper's snapshot.
+pub fn build_verified_archive_state(
+    archive: &BlockHeader,
+    bitmap: &[Segment<BitmapChunk>],
+    output: &[Segment<OutputIdentifier>],
+    rangeproofs: &[Segment<RangeProof>],
+    kernels: &[Segment<TxKernel>],
+) -> Result<VerifiedArchive, String> {
+    let mut state = OutputState::from_segments(archive, bitmap, output)?;
+    let rangeproofs_count = verify_archive_rangeproofs(archive, rangeproofs, &state)?;
+    let (kernel_peaks, kernels_count, kernel_excess_sum) = verify_archive_kernels(archive, kernels)?;
+    // Full-node emission check: the verified UTXO set plus the verified kernel
+    // set must balance against the archive header's kernel offset/overage.
+    verify_emission(archive, &state, rangeproofs, kernels)?;
+    state.set_kernels(kernel_peaks.clone());
+    Ok(VerifiedArchive {
+        state,
+        kernel_peaks,
+        rangeproofs: rangeproofs_count,
+        kernels: kernels_count,
+        kernel_excess_sum,
+    })
+}
 /// The archive UTXO state from its PIBD segments, checked against the archive
 /// header's output_root (and kernel_root when the last kernel segment came).
 pub fn build_archive_state(archive: &BlockHeader, bundle: &Bundle) -> Result<OutputState, String> {
@@ -1351,7 +1543,7 @@ mod tests {
         // Bundle round-trip keeps everything needed for offline replay.
         let dir = std::env::temp_dir().join(format!("gap-bundle-{}", std::process::id()));
         let _ = std::fs::remove_file(&dir);
-        let b = Bundle { peers: vec!["a".into(), "b".into()], blocks: vec![honest.clone(), lying.clone()], bitmap: bm.clone(), output: out.clone(), kernel: None };
+        let b = Bundle { peers: vec!["a".into(), "b".into()], blocks: vec![honest.clone(), lying.clone()], bitmap: bm.clone(), output: out.clone(), kernel: None, ..Default::default() };
         write_bundle(dir.to_str().unwrap(), &b).unwrap();
         assert!(write_bundle(dir.to_str().unwrap(), &b).is_err(), "must not overwrite");
         let back = read_bundle(dir.to_str().unwrap()).unwrap();
@@ -1625,5 +1817,23 @@ mod tests {
         let mut st = st0.clone();
         st.apply_body(&[new], &[z.commit]).unwrap();
         assert_ne!(st.output_root(), target.output_root);
+    }
+
+    #[test]
+    fn verified_archive_rejects_missing_rangeproofs_and_kernels() {
+        global::set_local_chain_type(ChainTypes::Mainnet);
+        let header = BlockHeader::default();
+        assert!(verify_archive_kernels(&header, &[]).is_err());
+        let state = OutputState {
+            size: 0,
+            peaks: vec![],
+            leaves: Bitmap::new(),
+            utxo: HashMap::new(),
+            acc: BitmapAccumulator::new(),
+            pruned: BTreeMap::new(),
+            kern: None,
+        };
+        assert!(verify_archive_rangeproofs(&header, &[], &state).is_err());
+        assert!(verify_emission(&header, &state, &[], &[]).is_err());
     }
 }

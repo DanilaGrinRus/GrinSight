@@ -8,8 +8,10 @@
 mod ws;
 mod peer;
 mod discovery;
+mod full_pibd;
 
 use grin_core::core::hash::{Hash, Hashed};
+use grin_core::core::{BlockHeader, SegmentIdentifier};
 use grin_core::ser::{self, ProtocolVersion};
 use grin_util::ToHex;
 use serde_json::{json, Value};
@@ -38,6 +40,7 @@ struct Data {
     max_peers: usize,
     locator: Option<String>,
     max_requests: u64,
+    bundle: std::sync::Arc<std::sync::Mutex<Vec<u8>>>,
 }
 
 fn load(release_dir: &str) -> Result<Data, String> {
@@ -78,6 +81,7 @@ fn load(release_dir: &str) -> Result<Data, String> {
         max_peers: 5,
         locator: None,
         max_requests: 128,
+        bundle: std::sync::Arc::new(std::sync::Mutex::new(Vec::new())),
     })
 }
 
@@ -181,6 +185,212 @@ fn handle(mut stream: TcpStream, data: Arc<Data>) {
                 };
                 Ok(json!({"headers": hs, "more": false, "source": if peers.is_empty() {"shipped-release"} else {"live-peer"}}))
             }
+            "blocks_bundle_hashes" => {
+                let params = req.get("params").cloned().unwrap_or(Value::Null);
+                let arr = params.get("hashes").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+                let mut hashes = Vec::new();
+                for h in arr { if let Some(s) = h.as_str() { if let Ok(hh) = Hash::from_hex(s) { hashes.push(hh); } } }
+                if hashes.is_empty() { let _ = reply(&mut stream, id, false, json!({"code":"bad_hashes","message":"hashes"})); continue; }
+                let peers = data.peers.read().map(|p| p.clone()).unwrap_or_default();
+                let mut got = None; let mut errors = Vec::new();
+                for peer_arg in &peers {
+                    match peer::fetch_blocks(peer_arg, &hashes, std::time::Duration::from_secs(900)) {
+                        Ok(v) => { got = Some(v); break; }
+                        Err(e) => errors.push(format!("{peer_arg}: {e}")),
+                    }
+                }
+                match got {
+                    Some(blocks) => {
+                        let mut out = b"BLK1".to_vec();
+                        out.extend_from_slice(&(blocks.len() as u32).to_le_bytes());
+                        for b in &blocks {
+                            let raw = ser::ser_vec(b, ProtocolVersion::local()).unwrap_or_default();
+                            out.extend_from_slice(&(raw.len() as u32).to_le_bytes());
+                            out.extend_from_slice(&raw);
+                        }
+                        let n = out.len();
+                        if let Ok(mut w) = data.bundle.lock() { *w = out; }
+                        Ok(json!({"size": n, "blocks": blocks.len()}))
+                    }
+                    None => { let _ = reply(&mut stream, id, false, json!({"code":"peer","message": errors.join("; ")})); continue; }
+                }
+            }
+            "blocks_bundle" => {
+                let params = req.get("params").cloned().unwrap_or(Value::Null);
+                let archive_hex = params.get("archive").and_then(|v| v.as_str()).unwrap_or("");
+                let archive = match Hash::from_hex(archive_hex) {
+                    Ok(h) => h,
+                    Err(_) => { let _ = reply(&mut stream, id, false, json!({"code":"bad_archive","message":"archive hash"})); continue; }
+                };
+                let peers = data.peers.read().map(|p| p.clone()).unwrap_or_default();
+                let mut got = None; let mut errors = Vec::new();
+                for peer_arg in &peers {
+                    match peer::fetch_block_bundle(peer_arg, archive, std::time::Duration::from_secs(60)) {
+                        Ok(v) => { got = Some(v); break; }
+                        Err(e) => errors.push(format!("{peer_arg}: {e}")),
+                    }
+                }
+                match got {
+                    Some(bundle) => {
+                        let n = bundle.len();
+                        if let Ok(mut w) = data.bundle.lock() { *w = bundle; }
+                        Ok(json!({"size": n, "source": "block_bundle"}))
+                    }
+                    None => { let _ = reply(&mut stream, id, false, json!({"code":"peer","message": errors.join("; ")})); continue; }
+                }
+            }
+            "blocks" => {
+                let params = req.get("params").cloned().unwrap_or(Value::Null);
+                let hashes_json = params.get("hashes").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+                let mut hashes = Vec::new();
+                for h in hashes_json {
+                    if let Some(s) = h.as_str() { if let Ok(hh) = Hash::from_hex(s) { hashes.push(hh); } }
+                }
+                if hashes.is_empty() { let _ = reply(&mut stream, id, false, json!({"code":"bad_hashes","message":"hashes"})); continue; }
+                let peers = data.peers.read().map(|p| p.clone()).unwrap_or_default();
+                let mut got = None;
+                let mut errors = Vec::new();
+                for peer_arg in &peers {
+                    match peer::fetch_blocks(peer_arg, &hashes, std::time::Duration::from_secs(60)) {
+                        Ok(b) => { got = Some(b); break; }
+                        Err(e) => errors.push(format!("{peer_arg}: {e}")),
+                    }
+                }
+                match got {
+                    Some(blocks) => {
+                        let mut out = Vec::new();
+                        for b in blocks {
+                            let raw = ser::ser_vec(&b, ProtocolVersion::local()).unwrap_or_default();
+                            out.push(json!({"height": b.header.height, "hash": b.header.hash().to_hex(), "size": raw.len(), "block": raw.iter().map(|x| format!("{x:02x}")).collect::<String>()}));
+                        }
+                        Ok(json!({"blocks": out}))
+                    }
+                    None => { let _ = reply(&mut stream, id, false, json!({"code":"peer","message": errors.join("; ")})); continue; }
+                }
+            }
+            "block" => {
+                let params = req.get("params").cloned().unwrap_or(Value::Null);
+                let hash_hex = params.get("hash").and_then(|v| v.as_str()).unwrap_or("");
+                let hash = match Hash::from_hex(hash_hex) {
+                    Ok(h) => h,
+                    Err(_) => { let _ = reply(&mut stream, id, false, json!({"code":"bad_hash","message":"block hash"})); continue; }
+                };
+                let peers = data.peers.read().map(|p| p.clone()).unwrap_or_default();
+                let mut got = None;
+                let mut errors = Vec::new();
+                for peer_arg in &peers {
+                    match peer::fetch_block(peer_arg, hash, std::time::Duration::from_secs(30)) {
+                        Ok(b) => { got = Some(b); break; }
+                        Err(e) => errors.push(format!("{peer_arg}: {e}")),
+                    }
+                }
+                match got {
+                    Some(b) => match ser::ser_vec(&b, ProtocolVersion::local()) {
+                        Ok(raw) => Ok(json!({"height": b.header.height, "hash": b.header.hash().to_hex(), "size": raw.len(), "block": raw.iter().map(|x| format!("{x:02x}")).collect::<String>()})),
+                        Err(e) => Err(json!({"code":"serialize","message": format!("{e:?}")})),
+                    }
+                    None => { let _ = reply(&mut stream, id, false, json!({"code":"peer","message": errors.join("; ")})); continue; }
+                }
+            }
+            "pibd_full" => {
+                let params = req.get("params").cloned().unwrap_or(Value::Null);
+                let archive_hex = params.get("archive").and_then(|v| v.as_str()).unwrap_or("");
+                let header_hex = params.get("header").and_then(|v| v.as_str()).unwrap_or("");
+                let archive = match Hash::from_hex(archive_hex) {
+                    Ok(h) => h,
+                    Err(_) => { let _ = reply(&mut stream, id, false, json!({"code":"bad_archive","message":"archive hash"})); continue; }
+                };
+                let hbytes: Vec<u8> = match (0..header_hex.len()).step_by(2)
+                    .map(|i| u8::from_str_radix(&header_hex[i..i+2], 16).ok()).collect::<Option<Vec<u8>>>() {
+                    Some(v) if v.len() > 100 => v,
+                    _ => { let _ = reply(&mut stream, id, false, json!({"code":"bad_header","message":"header hex"})); continue; }
+                };
+                let header: BlockHeader = match ser::deserialize_default(&mut &hbytes[..]) {
+                    Ok(h) => h,
+                    Err(_) => { let _ = reply(&mut stream, id, false, json!({"code":"bad_header","message":"header decode"})); continue; }
+                };
+                let peers = data.peers.read().map(|p| p.clone()).unwrap_or_default();
+                if peers.is_empty() {
+                    let _ = reply(&mut stream, id, false, json!({"code":"peers_not_found","message":"no PIBD peers"}));
+                    continue;
+                }
+                let nout = grin_core::core::pmmr::n_leaves(header.output_mmr_size);
+                let bc = (nout + 1024 * 512 - 1) / (1024 * 512);
+                let oc = SegmentIdentifier::count_segments_required(header.output_mmr_size, 11) as u64;
+                let rc = 0u64; // rangeproof/kernel are fetched after the UTXO root passes
+                let kc = 0u64;
+                let mut got = None;
+                let mut errors = Vec::new();
+                for peer_arg in &peers {
+                    match full_pibd::fetch_full(peer_arg, archive, &header, bc, oc, rc, kc) {
+                        Ok(v) => { got = Some(v); break; }
+                        Err(e) => errors.push(format!("{peer_arg}: {e}")),
+                    }
+                }
+                match got {
+                    Some(bundle) => {
+                        let n = bundle.len();
+                        if let Ok(mut w) = data.bundle.lock() { *w = bundle; }
+                        Ok(json!({"size": n, "bitmap_count": bc, "output_count": oc, "rangeproof_count": rc, "kernel_count": kc}))
+                    }
+                    None => { let _ = reply(&mut stream, id, false, json!({"code":"peer","message": errors.join("; ")})); continue; }
+                }
+            }
+            "pibd_rproof" => {
+                let params = req.get("params").cloned().unwrap_or(Value::Null);
+                let archive_hex = params.get("archive").and_then(|v| v.as_str()).unwrap_or("");
+                let header_hex = params.get("header").and_then(|v| v.as_str()).unwrap_or("");
+                let archive = match Hash::from_hex(archive_hex) {
+                    Ok(h) => h,
+                    Err(_) => { let _ = reply(&mut stream, id, false, json!({"code":"bad_archive","message":"archive hash"})); continue; }
+                };
+                let hbytes: Vec<u8> = match (0..header_hex.len()).step_by(2)
+                    .map(|i| u8::from_str_radix(&header_hex[i..i+2], 16).ok()).collect::<Option<Vec<u8>>>() {
+                    Some(v) if v.len() > 100 => v,
+                    _ => { let _ = reply(&mut stream, id, false, json!({"code":"bad_header","message":"header hex"})); continue; }
+                };
+                let header: BlockHeader = match ser::deserialize_default(&mut &hbytes[..]) {
+                    Ok(h) => h,
+                    Err(_) => { let _ = reply(&mut stream, id, false, json!({"code":"bad_header","message":"header decode"})); continue; }
+                };
+                let peers = data.peers.read().map(|p| p.clone()).unwrap_or_default();
+                if peers.is_empty() {
+                    let _ = reply(&mut stream, id, false, json!({"code":"peers_not_found","message":"no PIBD peers"}));
+                    continue;
+                }
+                let oc = SegmentIdentifier::count_segments_required(header.output_mmr_size, 11) as u64;
+                let rc = oc;
+                let mut got = None;
+                let mut errors = Vec::new();
+                for peer_arg in &peers {
+                    match full_pibd::fetch_full(peer_arg, archive, &header, 0, 0, rc, 0) {
+                        Ok(v) => { got = Some(v); break; }
+                        Err(e) => errors.push(format!("{peer_arg}: {e}")),
+                    }
+                }
+                match got {
+                    Some(bundle) => {
+                        let n = bundle.len();
+                        if let Ok(mut w) = data.bundle.lock() { *w = bundle; }
+                        Ok(json!({"size": n, "bitmap_count": 0, "output_count": 0, "rangeproof_count": rc, "kernel_count": 0}))
+                    }
+                    None => { let _ = reply(&mut stream, id, false, json!({"code":"peer","message": errors.join("; ")})); continue; }
+                }
+            }
+            "bundle_info" => {
+                let b = match data.bundle.lock() { Ok(b) => b, Err(_) => { let _ = reply(&mut stream, id, false, json!({"code":"bundle","message":"lock"})); continue; } };
+                Ok(json!({"size": b.len(), "ready": !b.is_empty()}))
+            }
+            "pibd_chunk" => {
+                let params = req.get("params").cloned().unwrap_or(Value::Null);
+                let off = params.get("offset").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+                let len = params.get("length").and_then(|v| v.as_u64()).unwrap_or(262144).min(262144) as usize;
+                let b = match data.bundle.lock() { Ok(b) => b, Err(_) => { let _ = reply(&mut stream, id, false, json!({"code":"bundle","message":"lock"})); continue; } };
+                let end = off.saturating_add(len).min(b.len());
+                if off > b.len() { let _ = reply(&mut stream, id, false, json!({"code":"range","message":"offset"})); continue; }
+                let hex: String = b[off..end].iter().map(|x| format!("{x:02x}")).collect();
+                Ok(json!({"offset": off, "length": end - off, "total": b.len(), "data": hex}))
+            }
             "pibd" => {
                 let params = req.get("params").cloned().unwrap_or(Value::Null);
                 let archive_hex = params.get("archive").and_then(|v| v.as_str()).unwrap_or("");
@@ -236,6 +446,7 @@ fn main() {
     let mut discovery_interval = 300u64;
     let mut max_peers = 5usize;
     let mut args_mainnet = false;
+    let mut bundle_file_arg: Option<String> = None;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -244,6 +455,7 @@ fn main() {
             "--release-dir" => release_dir = args.next().unwrap_or(release_dir),
             "--peer" => { if let Some(p) = args.next() { peer_args.push(p); } },
             "--locator" => locator_arg = args.next(),
+            "--bundle-file" => bundle_file_arg = args.next(),
             "--max-requests-per-conn" => max_requests = args.next().and_then(|v| v.parse().ok()).unwrap_or(max_requests),
             "--max-connections" => max_connections = args.next().and_then(|v| v.parse().ok()).unwrap_or(max_connections),
             "--no-discovery" => no_discovery = true,
@@ -270,6 +482,9 @@ fn main() {
             d.max_peers = max_peers;
             d.max_requests = max_requests;
             d.network = if args_mainnet { "mainnet".into() } else { "floonet".into() };
+            if let Some(path) = bundle_file_arg.as_deref() {
+                d.bundle = std::sync::Arc::new(std::sync::Mutex::new(std::fs::read(path).map_err(|e| format!("{path}: {e}")).unwrap_or_default()));
+            }
             d.locator = match locator_arg.as_deref() {
                 Some("genesis") => Some(grin_core::global::get_genesis_block().header.hash().to_hex()),
                 Some(h) => Some(h.to_string()),
@@ -320,5 +535,7 @@ fn main() {
         }
     }
 }
+
+
 
 

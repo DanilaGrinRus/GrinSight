@@ -14,7 +14,8 @@ void main() {
     expect(txStageFromService('building'), TxStage.waitingAnswer);
     expect(txStageFromService('waiting_answer'), TxStage.waitingAnswer);
     expect(txStageFromService('waiting_sender'), TxStage.waitingAnswer);
-    expect(txStageFromService('finalized'), TxStage.broadcast);
+    expect(txStageFromService('finalized'), TxStage.finalized);
+    expect(txStageFromService('broadcast'), TxStage.broadcast);
     expect(txStageFromService('in_block'), TxStage.inBlock);
     expect(txStageFromService('confirmed'), TxStage.confirmed);
     expect(txStageFromService('reorged'), TxStage.reorged);

@@ -37,8 +37,34 @@ use grinsight_state::outputs::bind_block;
 
 mod pibd;
 mod gap;
+mod helper_p2p;
 mod wallet;
 mod receive;
+
+/// Load a recent verified tip bound to this wallet's authenticated output file.
+/// Never accept the numeric height from the output file as proof by itself.
+fn verified_profile_tip(profile: &std::path::Path, seeds: &str, mainnet: bool) -> Result<u64, String> {
+    use grinsight_state::session::{header_age, now_unix, Freshness, Network, Session, DEFAULT_MAX_TIP_AGE_SEC};
+    let last: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(profile.join("last-open.json")).map_err(|_| "verified session is unavailable")?).map_err(|_| "invalid verified session pointer")?;
+    let folder = last["session"].as_str().ok_or("verified session folder missing")?;
+    let pin = last["manifest_sha256"].as_str().ok_or("verified session pin missing")?;
+    let session = Session::open(std::path::Path::new(folder), pin)?;
+    let expected = if mainnet { Network::Mainnet } else { Network::Floonet };
+    if session.manifest.network != expected { return Err("verified session belongs to a different network".into()); }
+    session.spend_gate(now_unix())?;
+    if header_age(session.tip_header(), DEFAULT_MAX_TIP_AGE_SEC, now_unix())?.0 != Freshness::Fresh {
+        return Err("verified session tip is too old; refresh before accepting a timed payment".into());
+    }
+    let height = session.tip_height();
+    if last["tip_height"].as_u64() != Some(height) { return Err("session height mismatch".into()); }
+    let hash = session.tip_hash().ok_or("cannot read verified tip header")?;
+    let known = std::fs::read_to_string(profile.join("wallet-outputs.jsonl")).map_err(|_| "verified wallet outputs unavailable")?;
+    let wallets = grinsight_state::wallet::Wallets::from_file(seeds)?;
+    let mut entropy = zeroize::Zeroizing::new(Vec::new());
+    for i in 0..wallets.len() { entropy.push(wallets.entropy(i).ok_or("wallet entropy unavailable")?.to_vec()); }
+    grinsight_state::balance::check_binding(&known, &entropy, Some((height, hash.as_str())))?;
+    Ok(height)
+}
 
 struct SyncAdapter {
     peer_claim: Arc<Mutex<(u64, u64)>>,
@@ -726,6 +752,8 @@ const GAP_SPEC: &[(&str, bool, bool)] = &[
     ("--gap-kernel", true, true),
     ("--gap-check-block", true, true),
     ("--gap-blocks-all-peers", false, false),
+    ("--gap-bootstrap", false, false),
+    ("--helper-output-segments", false, false),
     ("--allow-mainnet-spend", false, false),
     ("--peer", true, true),
     ("--prove", false, false),
@@ -974,7 +1002,20 @@ fn main() {
     println!("NETWORK={}", if mainnet { "MAINNET" } else { "FLOONET" });
     let rest_owned: Vec<String> = args[1..].iter().filter(|a| a.as_str() != "--mainnet").cloned().collect();
     let rest = &rest_owned[..];
-    if rest.iter().any(|a| a == "--broadcast-tx") {
+    if rest.iter().any(|a| a == "--txhashset-request") {
+        let m = parse_or_usage(rest, &[
+            ("--txhashset-request", false, false),
+            ("--txhashset-peer", true, false),
+            ("--txhashset-hash", true, false),
+            ("--txhashset-height", true, false),
+        ]);
+        let (Some(peer), Some(hash), Some(height)) = (one(&m, "--txhashset-peer"), one(&m, "--txhashset-hash"), one(&m, "--txhashset-height")) else { usage() };
+        let height: u64 = height.parse().unwrap_or_else(|_| usage());
+        match gap::request_txhashset(peer, hash, height) {
+            Ok(()) => { println!("TXHASHSET_REQUEST=SENT"); std::process::exit(0); }
+            Err(e) => { eprintln!("TXHASHSET_REQUEST=FAIL {e}"); std::process::exit(1); }
+        }
+    }    if rest.iter().any(|a| a == "--broadcast-tx") {
         let m = parse_or_usage(rest, &[("--broadcast-tx", true, false), ("--peer", true, true), ("--allow-mainnet-spend", false, false)]);
         if mainnet && !m.contains_key("--allow-mainnet-spend") {
             eprintln!("BROADCAST_TX=FAIL mainnet needs --allow-mainnet-spend");
@@ -1129,12 +1170,16 @@ fn main() {
         let m = parse_or_usage(rest, &[
             ("--receive-slatepack", true, false), ("--seeds", true, false), ("--wallet", true, false),
             ("--response-out", true, false), ("--known-outputs", true, false), ("--pending", true, false),
-            ("--tip-height", true, false), ("--armor-out", true, false),
+            ("--tip-height", true, false), ("--verified-profile-dir", true, false), ("--armor-out", true, false),
         ]);
         let (Some(input), Some(seeds), Some(out), Some(pending)) =
             (one(&m, "--receive-slatepack"), one(&m, "--seeds"), one(&m, "--response-out"), one(&m, "--pending")) else { usage() };
         let wallet: usize = one(&m, "--wallet").and_then(|x| x.parse().ok()).unwrap_or(1);
-        let tip = one(&m, "--tip-height").and_then(|x| x.parse().ok());
+        let tip = if let Some(profile) = one(&m, "--verified-profile-dir") {
+            // Failure remains None: cutoff-bearing slates fail closed; legacy
+            // slates without a cutoff can still be accepted.
+            verified_profile_tip(std::path::Path::new(profile), seeds, mainnet).ok()
+        } else { one(&m, "--tip-height").and_then(|x| x.parse().ok()) };
         match receive::receive_file(seeds, wallet, input, out, one(&m, "--known-outputs"), pending, tip, one(&m, "--armor-out")) {
             Ok(()) => std::process::exit(0),
             Err(e) => { eprintln!("RECEIVE=FAIL {e}"); println!("RECEIVE=FAIL {e}"); std::process::exit(1) }
@@ -1169,7 +1214,8 @@ fn main() {
         let m = parse_or_usage(rest, GAP_SPEC);
         let Some(headers) = one(&m, "--gap-headers") else { usage() };
         let commitments = m.get("--commitment").cloned().unwrap_or_default();
-        if commitments.is_empty() || commitments.len() > 64 { eprintln!("argument error: 1..64 --commitment values"); usage() }
+        let bootstrap = m.contains_key("--gap-bootstrap");
+    if (commitments.is_empty() && !bootstrap) || commitments.len() > 64 { eprintln!("argument error: 1..64 --commitment values"); usage() }
         let small = |k: &str, d: u64, lo: u64, hi: u64| -> u64 {
             let v = one(&m, k).map_or(Some(d), |v| v.parse::<u64>().ok());
             match v { Some(v) if (lo..=hi).contains(&v) => v, _ => { eprintln!("argument error: {k} must be {lo}..={hi}"); usage() } }
@@ -1206,6 +1252,8 @@ fn main() {
             kernels: m.get("--gap-kernel").cloned().unwrap_or_default(),
             check_blocks: m.get("--gap-check-block").cloned().unwrap_or_default(),
             blocks_all_peers: m.contains_key("--gap-blocks-all-peers"),
+            bootstrap: m.contains_key("--gap-bootstrap"),
+            helper_output_segments: m.contains_key("--helper-output-segments"),
             prove: m.contains_key("--prove"),
             out: one(&m, "--gap-out"),
             replay,
@@ -1750,3 +1798,57 @@ mod tests {
     }
 
 }
+
+#[cfg(test)]
+mod verified_tip_regression {
+    use super::*;
+    use grinsight_state::session::{encode_transcript, sha256_hex, now_unix, MANIFEST_FILE, TRANSCRIPT_FILE};
+
+    fn fixture(age: i64, max_age: i64) -> (std::path::PathBuf, String, u64) {
+        grin_core::global::set_local_chain_type(grin_core::global::ChainTypes::Testnet);
+        static SEQ: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let base = std::env::temp_dir().join(format!("gs-verified-tip-{}-{}", std::process::id(), SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+        std::fs::create_dir_all(&base).unwrap();
+        let checkpoint = include_str!("../../checkpoints/floonet/checkpoint.rwm");
+        let hex = checkpoint.lines().find_map(|l| l.strip_prefix("header ")).unwrap().trim();
+        let mut raw = grin_util::from_hex(hex).unwrap();
+        let height = u64::from_be_bytes(raw[2..10].try_into().unwrap());
+        raw[10..18].copy_from_slice(&(now_unix()-age).to_be_bytes());
+        let hash = grinsight_state::outputs::header_hash_hex(&raw, false).unwrap();
+        let transcript = encode_transcript([raw.as_slice()]);
+        std::fs::write(base.join(TRANSCRIPT_FILE), &transcript).unwrap();
+        let manifest = serde_json::json!({"version":1,"network":"FLOONET","transcript_sha256":sha256_hex(&transcript),"tip_header_sha256":sha256_hex(&raw),"tip_height":height,"sync_status":"PASS","max_tip_age_sec":max_age}).to_string();
+        std::fs::write(base.join(MANIFEST_FILE), &manifest).unwrap();
+        std::fs::write(base.join("last-open.json"), serde_json::json!({"session":base.display().to_string(),"manifest_sha256":sha256_hex(manifest.as_bytes()),"tip_height":height}).to_string()).unwrap();
+        let phrase = grin_keychain::mnemonic::from_entropy(&[7;32]).unwrap();
+        let seeds = base.join("seeds.txt");
+        std::fs::write(&seeds, phrase).unwrap();
+        let wallets = grinsight_state::wallet::Wallets::from_file(seeds.to_str().unwrap()).unwrap();
+        let body = format!("{{\"meta\":\"grinsight-wallet\",\"tip_height\":{height},\"tip_hash\":\"{hash}\"}}\n");
+        let mac = wallets.file_mac(body.as_bytes());
+        std::fs::write(base.join("wallet-outputs.jsonl"), format!("{body}{{\"mac\":\"{mac}\",\"records\":0}}\n")).unwrap();
+        (base, seeds.display().to_string(), height)
+    }
+
+    #[test]
+    fn verifies_fresh_session_network_and_wallet_binding() {
+        let (base, seeds, height) = fixture(5, 10800);
+        assert_eq!(verified_profile_tip(&base, &seeds, false).unwrap(), height);
+        assert!(verified_profile_tip(&base, &seeds, true).is_err());
+        let known = base.join("wallet-outputs.jsonl");
+        let original = std::fs::read_to_string(&known).unwrap();
+        std::fs::write(&known, original.replace(&height.to_string(), &(height+1).to_string())).unwrap();
+        assert!(verified_profile_tip(&base, &seeds, false).is_err());
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn stale_session_does_not_authorize_a_tip() {
+        // A manipulated or overly permissive manifest must not extend the
+        // acceptance window for time-limited payments beyond our cap.
+        let (base, seeds, _) = fixture(20_000, 604_800);
+        assert!(verified_profile_tip(&base, &seeds, false).is_err());
+        let _ = std::fs::remove_dir_all(base);
+    }
+}
+

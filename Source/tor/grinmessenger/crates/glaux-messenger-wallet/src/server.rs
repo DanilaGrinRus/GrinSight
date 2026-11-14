@@ -91,15 +91,18 @@ pub fn serve(
     token: Arc<AuthToken>,
     stop: Arc<AtomicBool>,
 ) -> Result<(), String> {
+    serve_guarded(listener, service, token, stop, None)
+}
+
+pub fn serve_guarded(listener: TcpListener, service: Arc<WalletService>, token: Arc<AuthToken>, stop: Arc<AtomicBool>, gate: Option<glaux_messenger::channel_drain::ChannelDrain>) -> Result<(), String> {
+    let hold: Arc<std::sync::Mutex<Option<glaux_messenger::channel_drain::Drained>>> = Arc::new(std::sync::Mutex::new(None));
+    let control_busy = Arc::new(AtomicBool::new(false));
     for incoming in listener.incoming() {
-        if stop.load(Ordering::Relaxed) {
-            return Ok(());
-        }
+        if stop.load(Ordering::Relaxed) { return Ok(()); }
         match incoming {
             Ok(stream) => {
-                let service = service.clone();
-                let token = token.clone();
-                std::thread::spawn(move || handle_connection(stream, service, token));
+                let service=service.clone(); let token=token.clone(); let gate=gate.clone(); let hold=hold.clone(); let busy=control_busy.clone();
+                std::thread::spawn(move || handle_guarded_connection(stream, service, token, gate, hold, busy));
             }
             Err(error) => return Err(format!("accept: {error}")),
         }
@@ -125,15 +128,34 @@ pub fn bind(listen: &str) -> Result<(TcpListener, SocketAddr), String> {
     Ok((listener, local))
 }
 
-fn handle_connection(mut stream: TcpStream, service: Arc<WalletService>, token: Arc<AuthToken>) {
+fn handle_guarded_connection(mut stream: TcpStream, service: Arc<WalletService>, token: Arc<AuthToken>, gate: Option<glaux_messenger::channel_drain::ChannelDrain>, hold: Arc<std::sync::Mutex<Option<glaux_messenger::channel_drain::Drained>>>, busy: Arc<AtomicBool>) {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
     let response = match read_request(&mut stream) {
-        Ok(request) => route(&service, &token, &request),
-        Err(error) => (400, json!({"error": error})),
+        Err(error) => (400, json!({"error":error})),
+        Ok(request) if request.method == "POST" && request.path == "/v1/channel/drain" => {
+            if !authorized(&request, &token) { (401,json!({"error":"missing or invalid bearer token"})) }
+            else if busy.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire).is_err() { (503,json!({"error":"channel switch already in progress"})) }
+            else if let Some(gate) = gate {
+                match gate.drain(Duration::from_secs(35)) {
+                    Err(error) => { busy.store(false, Ordering::Release); (503,json!({"error":error})) },
+                    Ok(drained) => match service.shutdown_and_wait(Duration::from_secs(20)) {
+                        Err(error) => { drop(drained); let recovery=service.clone(); let recovering=busy.clone(); std::thread::spawn(move || { if recovery.shutdown_and_wait(Duration::from_secs(180)).is_ok() { recovery.restart_network_after_shutdown(); recovering.store(false, Ordering::Release); } }); (503,json!({"error":error})) },
+                        Ok(()) => {
+                            *hold.lock().unwrap_or_else(|p| p.into_inner())=Some(drained);
+                            let lease=hold.clone(); let recovery=service.clone(); let recovering=busy.clone(); std::thread::spawn(move || { std::thread::sleep(Duration::from_secs(30)); if let Some(drained) = lease.lock().unwrap_or_else(|p| p.into_inner()).take() { recovery.restart_network_after_shutdown(); drop(drained); recovering.store(false, Ordering::Release); } });
+                            (200,json!({"drained":true}))
+                        }
+                    }
+                }
+            } else { busy.store(false, Ordering::Release); (503,json!({"error":"drain unavailable"})) }
+        }
+        Ok(request) => {
+            let permit=match &gate { Some(g) => match g.enter() { Some(p) => Some(p), None => { let _=write_response(&mut stream,503,&json!({"error":"channel is switching"})); return; } }, None => None };
+            let response=route(&service,&token,&request); drop(permit); response
+        }
     };
-    let _ = stream.set_read_timeout(None);
-    let _ = write_response(&mut stream, response.0, &response.1);
+    let _=stream.set_read_timeout(None); let _=write_response(&mut stream,response.0,&response.1);
 }
 
 struct Request {
@@ -235,6 +257,92 @@ fn route(service: &WalletService, token: &AuthToken, request: &Request) -> (u16,
     let result = match (request.method.as_str(), request.path.as_str()) {
         ("GET", "/v1/capabilities") => Ok(json!(capabilities())),
         ("GET", "/v1/status") => Ok(json!(service.status())),
+        ("GET", "/v1/nostr/deferred") => service.deferred_status().map(|(items,more)|json!({"items":items.into_iter().map(|(id,received_at,route)|json!({"id":id,"received_at":received_at,"route":route})).collect::<Vec<_>>(),"limit":1000,"more":more})).map_err(ApiError::internal),
+        ("POST", "/v1/nostr/deferred/retry") => {
+            let body=match body_json(request){Ok(v)=>v,Err(e)=>return (e.status,json!({"error":e.message}))};
+            match body.get("route").and_then(Value::as_str) {Some(route)=>service.retry_deferred(route).map(|_|json!({"ok":true})).map_err(ApiError::bad),None=>Err(ApiError::bad("route required"))}
+        },
+        ("POST", "/v1/nostr/deferred/discard") => {
+            let body=match body_json(request){Ok(v)=>v,Err(e)=>return (e.status,json!({"error":e.message}))};
+            match (body.get("id").and_then(Value::as_str),body.get("route").and_then(Value::as_str)) {(Some(id),Some(route))=>service.discard_deferred(id,route,body.get("confirm_permanent_deletion").and_then(Value::as_bool)==Some(true)).map(|_|json!({"ok":true})).map_err(ApiError::bad),_=>Err(ApiError::bad("event id and route required"))}
+        },
+        ("GET", "/v1/quarantine/envelopes") => service.quarantined_envelopes().map(|items|json!({"items":items.into_iter().map(|(id,digest,kind,corrupt,name_token)|json!({"id":id,"digest":digest,"kind":kind,"corrupt":corrupt,"name_token":name_token})).collect::<Vec<_>>()})).map_err(ApiError::internal),
+        ("POST", "/v1/quarantine/envelopes/export") => {
+            let body=match body_json(request){Ok(v)=>v,Err(e)=>return (e.status,json!({"error":e.message}))};
+            match (body.get("id").and_then(Value::as_str),body.get("digest").and_then(Value::as_str)) {
+                (Some(id),Some(digest))=>service.export_quarantined_envelope(id,digest).map(|envelope|json!({"envelope":envelope})).map_err(ApiError::bad),
+                _=>Err(ApiError::bad("id and digest required")),
+            }
+        },
+        ("POST", "/v1/quarantine/envelopes/discard") => {
+            let body=match body_json(request){Ok(v)=>v,Err(e)=>return (e.status,json!({"error":e.message}))};
+            match (body.get("id").and_then(Value::as_str),body.get("digest").and_then(Value::as_str)) {
+                (Some(id),Some(digest))=>service.discard_quarantined_envelope(id,digest,body.get("confirm_permanent_deletion").and_then(Value::as_bool)==Some(true),body.get("confirm_corrupt").and_then(Value::as_bool)==Some(true)).map(|_|json!({"ok":true})).map_err(ApiError::bad),
+                _=>Err(ApiError::bad("id and digest required")),
+            }
+        },
+        ("POST", "/v1/quarantine/invalid-name/export") => {
+            let body=match body_json(request){Ok(v)=>v,Err(e)=>return (e.status,json!({"error":e.message}))};
+            match body.get("name_token").and_then(Value::as_str) {Some(token)=>service.export_quarantined_invalid_envelope(token).map(|envelope|json!({"envelope":envelope})).map_err(ApiError::bad),_=>Err(ApiError::bad("name token required"))}
+        },
+        ("POST", "/v1/quarantine/invalid-name/discard") => {
+            let body=match body_json(request){Ok(v)=>v,Err(e)=>return (e.status,json!({"error":e.message}))};
+            match body.get("name_token").and_then(Value::as_str) {Some(token)=>service.discard_quarantined_invalid_name(token,body.get("confirm_permanent_deletion").and_then(Value::as_bool)==Some(true)).map(|_|json!({"ok":true})).map_err(ApiError::bad),_=>Err(ApiError::bad("name token required"))}
+        },
+        ("POST", "/v1/quarantine/cleanup-temps") => {
+            let body=match body_json(request){Ok(v)=>v,Err(e)=>return (e.status,json!({"error":e.message}))};
+            service.cleanup_quarantine_temps(body.get("confirm_cleanup").and_then(Value::as_bool)==Some(true)).map(|removed|json!({"removed":removed})).map_err(ApiError::bad)
+        },
+        ("GET", "/v1/nostr/binding") => service.nostr_binding().map(|binding| json!({"binding": binding})).map_err(ApiError::internal),
+        ("POST", "/v1/catalog/draft") => {
+            let body = match body_json(request) { Ok(value) => value, Err(error) => return (error.status, json!({"error":error.message})) };
+            match (body.get("name").and_then(Value::as_str), body.get("wallet_address").and_then(Value::as_str), body.get("sequence").and_then(Value::as_u64), body.get("revoked").and_then(Value::as_bool)) {
+                (Some(name), Some(wallet), Some(sequence), Some(revoked)) => service.catalogue_draft(name, wallet, sequence, revoked).map_err(ApiError::bad),
+                _ => Err(ApiError::bad("name, wallet_address, sequence and revoked are required")),
+            }
+        },
+        ("POST", "/v1/catalog/publish") => {
+            let body = match body_json(request) { Ok(value) => value, Err(error) => return (error.status, json!({"error":error.message})) };
+            if body.get("consent_public").and_then(Value::as_bool) != Some(true) { return (400, json!({"error":"explicit consent to a public profile is required"})); }
+            match (body.get("profile").cloned().and_then(|v| serde_json::from_value(v).ok()), body.get("expected_route").and_then(Value::as_str)) {
+                (Some(profile), Some(route)) => service.catalogue_publish(&profile,route).map(|code| json!({"ok":true,"comparison_code":code})).map_err(ApiError::bad),
+                _ => Err(ApiError::bad("profile and expected route required")),
+            }
+        },
+        ("POST", "/v1/catalog/search") => {
+            let body = match body_json(request) { Ok(value) => value, Err(error) => return (error.status, json!({"error":error.message})) };
+            match (body.get("name").and_then(Value::as_str),body.get("expected_route").and_then(Value::as_str)) {
+                (Some(name),Some(route)) => service.catalogue_search(name,route).map(|results| json!({"results":results,"complete":false})).map_err(ApiError::bad),
+                _ => Err(ApiError::bad("name and expected route required")),
+            }
+        },
+        ("POST", "/v1/catalog/add") => {
+            let body = match body_json(request) { Ok(value) => value, Err(error) => return (error.status, json!({"error":error.message})) };
+            let profile = body.get("profile").cloned().and_then(|v| serde_json::from_value(v).ok());
+            match (profile, body.get("name").and_then(Value::as_str)) {
+                (Some(profile), Some(name)) => service.catalogue_add(&profile,name,body.get("identity_checked").and_then(Value::as_bool)==Some(true)).map(|contact| json!({"contact":contact})).map_err(ApiError::bad),
+                _ => Err(ApiError::bad("profile and name required")),
+            }
+        },
+        ("GET", "/v1/i2p/binding") => service.i2p_binding().map(|binding| json!({"binding": binding})).map_err(ApiError::bad),
+        ("POST", "/v1/i2p/contact") => {
+            let body = match body_json(request) { Ok(value) => value, Err(error) => return (error.status, json!({"error":error.message})) };
+            let binding = body.get("binding").cloned().and_then(|v| serde_json::from_value(v).ok());
+            let name = body.get("name").and_then(Value::as_str);
+            match (binding, name) {
+                (Some(binding), Some(name)) => service.add_i2p_binding(&binding, name).map(|contact| json!({"contact":contact})).map_err(ApiError::bad),
+                _ => Err(ApiError::bad("binding and name are required")),
+            }
+        },
+        ("POST", "/v1/nostr/contact") => {
+            let body = match body_json(request) { Ok(value) => value, Err(error) => return (error.status, json!({"error":error.message})) };
+            let binding = body.get("binding").cloned().and_then(|v| serde_json::from_value(v).ok());
+            let name = body.get("name").and_then(Value::as_str);
+            match (binding, name) {
+                (Some(binding), Some(name)) => service.add_nostr_binding(&binding, name).map(|contact| json!({"contact":contact})).map_err(ApiError::bad),
+                _ => Err(ApiError::bad("binding and name are required")),
+            }
+        },
         ("GET", "/v1/identity") => {
             let status = service.status();
             Ok(json!({
@@ -262,6 +370,14 @@ fn route(service: &WalletService, token: &AuthToken, request: &Request) -> (u16,
                     .map_err(ApiError::bad)
             }
         }
+        ("GET", "/v1/payment-recovery") => {
+            let offset=query_u64(&request.query,"offset").unwrap_or(0).min(usize::MAX as u64) as usize;
+            let limit=query_u64(&request.query,"limit").unwrap_or(50).min(100) as usize;
+            service.recovery_page(offset,limit).map(|(items,next,more)|json!({
+                "items":items.into_iter().map(|m|json!({"peer":m.peer,"id":m.id,"armor":m.armor,"created_at":m.created_at,"status":"review_required","sender_cancellation":"unknown","payment_status":"unknown"})).collect::<Vec<_>>(),
+                "next_offset":next,"has_more":more
+            })).map_err(ApiError::internal)
+        },
         ("GET", "/v1/messages") => {
             let after = query_u64(&request.query, "after").unwrap_or(0);
             let limit = query_u64(&request.query, "limit").unwrap_or(100) as usize;
@@ -462,8 +578,96 @@ mod tests {
     }
 
     #[test]
+    fn chat_api_requires_bearer_token() {
+        let token = AuthToken::from_env("0123456789abcdef0123456789abcdef".into(), PathBuf::new());
+        let mut request = Request { method: "GET".into(), path: "/v1/messages".into(), query: "".into(), headers: vec![], body: vec![] };
+        assert!(!authorized(&request, &token));
+        request.headers.push(("authorization".into(), "Bearer wrong".into()));
+        assert!(!authorized(&request, &token));
+        request.headers[0].1 = "Bearer 0123456789abcdef0123456789abcdef".into();
+        assert!(authorized(&request, &token));
+    }
+
+    #[test]
+    fn nostr_binding_api_requires_bearer_and_rejects_tampering() {
+        use crate::{NetworkMode, ServiceConfig};
+        use zeroize::Zeroizing;
+        let dir=std::env::temp_dir().join(format!("gs-nostr-api-{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        let cfg=ServiceConfig {data_dir:dir,network:"tgrin".into(),mode:NetworkMode::Direct,..ServiceConfig::default()};
+        let service=WalletService::open(cfg,Zeroizing::new([9;32])).unwrap();
+        let token=AuthToken::from_env("0123456789abcdef0123456789abcdef".into(),PathBuf::new());
+        let mut request=Request {method:"GET".into(),path:"/v1/nostr/binding".into(),query:"".into(),headers:vec![],body:vec![]};
+        assert_eq!(route(&service,&token,&request).0,401);
+        request.headers.push(("authorization".into(),"Bearer 0123456789abcdef0123456789abcdef".into()));
+        let (status,value)=route(&service,&token,&request); assert_eq!(status,200);
+        request.path="/v1/i2p/binding".into();
+        assert_eq!(route(&service,&token,&request).0,400);
+        let mut binding=value["binding"].clone(); binding["signature_hex"]=json!("00");
+        request.method="POST".into(); request.path="/v1/nostr/contact".into();
+        request.body=serde_json::to_vec(&json!({"binding":binding,"name":"test"})).unwrap();
+        assert_eq!(route(&service,&token,&request).0,400);
+    }
+
+    #[test]
+    fn quarantine_export_requires_auth_and_exact_item() {
+        use crate::{NetworkMode,ServiceConfig};use zeroize::Zeroizing;
+        let dir=std::env::temp_dir().join(format!("gs-quarantine-api-{}",std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        let service=WalletService::open(ServiceConfig{data_dir:dir.clone(),network:"tgrin".into(),mode:NetworkMode::Direct,..Default::default()},Zeroizing::new([9;32])).unwrap();
+        let token=AuthToken::from_env("0123456789abcdef0123456789abcdef".into(),PathBuf::new());
+        let mut req=Request{method:"GET".into(),path:"/v1/quarantine/envelopes".into(),query:"".into(),headers:vec![],body:vec![]};
+        assert_eq!(route(&service,&token,&req).0,401);req.headers.push(("authorization".into(),"Bearer 0123456789abcdef0123456789abcdef".into()));
+        assert_eq!(route(&service,&token,&req).0,200);req.method="POST".into();req.path="/v1/quarantine/envelopes/export".into();
+        req.body=serde_json::to_vec(&json!({"id":"missing","digest":"00"})).unwrap();assert_eq!(route(&service,&token,&req).0,400);
+        drop(service);let _=std::fs::remove_dir_all(dir);
+    }
+    #[test]
+    fn deferred_api_requires_bearer_and_explicit_discard_consent() {
+        use crate::{NetworkMode,ServiceConfig};use zeroize::Zeroizing;
+        let dir=std::env::temp_dir().join(format!("gs-deferred-api-{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        let service=WalletService::open(ServiceConfig{data_dir:dir.clone(),network:"tgrin".into(),mode:NetworkMode::Direct,..Default::default()},Zeroizing::new([9;32])).unwrap();
+        service.test_enable_nostr();
+        let token=AuthToken::from_env("0123456789abcdef0123456789abcdef".into(),PathBuf::new());
+        let mut req=Request{method:"GET".into(),path:"/v1/nostr/deferred".into(),query:"".into(),headers:vec![],body:vec![]};
+        assert_eq!(route(&service,&token,&req).0,401);req.headers.push(("authorization".into(),"Bearer 0123456789abcdef0123456789abcdef".into()));
+        let (status,body)=route(&service,&token,&req);assert_eq!(status,200);assert_eq!(body["limit"],1000);
+        req.method="POST".into();req.path="/v1/nostr/deferred/discard".into();req.body=serde_json::to_vec(&json!({"id":"a".repeat(64)})).unwrap();
+        assert_eq!(route(&service,&token,&req).0,400);
+        drop(service);let _=std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn drain_control_requires_token_and_closes_admission() {
+        use crate::{NetworkMode, ServiceConfig};
+        use zeroize::Zeroizing;
+        use std::io::{Read, Write};
+        let dir=std::env::temp_dir().join(format!("gs-drain-api-{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        let cfg=ServiceConfig {data_dir:dir,network:"tgrin".into(),mode:NetworkMode::Direct,..ServiceConfig::default()};
+        let service=Arc::new(WalletService::open(cfg,Zeroizing::new([9;32])).unwrap());
+        let token=Arc::new(AuthToken::from_env("0123456789abcdef0123456789abcdef".into(),PathBuf::new()));
+        let gate=glaux_messenger::channel_drain::ChannelDrain::default();
+        let hold=Arc::new(std::sync::Mutex::new(None));
+        let busy=Arc::new(AtomicBool::new(false));
+        let run = |auth: &str| {
+            let listener=TcpListener::bind("127.0.0.1:0").unwrap(); let addr=listener.local_addr().unwrap();
+            let svc=service.clone(); let tok=token.clone(); let gate=gate.clone(); let hold=hold.clone(); let busy=busy.clone();
+            let thread=std::thread::spawn(move || {let (s,_)=listener.accept().unwrap();handle_guarded_connection(s,svc,tok,Some(gate),hold,busy);});
+            let mut stream=TcpStream::connect(addr).unwrap();
+            write!(stream,"POST /v1/channel/drain HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer {}\r\nContent-Length: 0\r\n\r\n",auth).unwrap();
+            let mut response=String::new(); stream.read_to_string(&mut response).unwrap(); thread.join().unwrap(); response
+        };
+        assert!(run("wrong").starts_with("HTTP/1.1 401"));
+        assert!(gate.enter().is_some());
+        assert!(run("0123456789abcdef0123456789abcdef").starts_with("HTTP/1.1 200"));
+        assert!(gate.enter().is_none());
+        assert!(run("0123456789abcdef0123456789abcdef").starts_with("HTTP/1.1 503"));
+        hold.lock().unwrap().take();
+        assert!(gate.enter().is_some());
+    }
+
+    #[test]
     fn non_loopback_bind_is_refused() {
         assert!(bind("0.0.0.0:0").is_err());
         assert!(bind("[::]:0").is_err());
     }
 }
+

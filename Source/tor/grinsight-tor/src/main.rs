@@ -7,10 +7,8 @@
 //!   `check_version` / `receive_tx` / `finalize_tx`). The onion is derived from
 //!   the wallet's slatepack address, exactly like grin-wallet and Grin++, so
 //!   they can pay us and we can pay them. On this transport the sender is NOT
-//!   authenticated: the address in the payment proof is only CLAIMED. Since
-//!   address-book v2 that claimed address is nevertheless trusted for
-//!   automatic acceptance of a PAYMENT (the worst case is that someone names a
-//!   contact and sends us money; the history shows it under that contact).
+//!   authenticated: the address in the payment proof is only CLAIMED and is
+//!   never used to identify a contact or to grant contact-based auto-accept.
 //!   Invoices are never paid automatically.
 //! * **GrinMessenger envelopes** (signed by the sender's messenger key, ACKed):
 //!   direct to the peer's messenger onion over Arti, or through a
@@ -25,15 +23,20 @@
 //!   the user answers in the app (`pending/` + `decisions/` files). 3 requests
 //!   may wait at once, 10 new strangers per hour; over the limit the S1 goes
 //!   to the inbox and the sender is told to hand over a slatepack.
-//! * `contacts`: a contact with `auto` is accepted by its claimed address; a
-//!   stranger goes to the inbox without a question.
+//! * `contacts`: a contact with `auto` is accepted only for an authenticated
+//!   messenger identity; other requests go to the inbox without a question.
 //! * `all`: anyone is accepted. `off`: everything goes to the inbox.
 //! A request that is not answered in time is sent to the sender as a slatepack
 //! fallback by grin-wallet; the S1 stays in the inbox for a manual receive.
 
+use glaux_messenger::channel_drain;
+
 use glaux_messenger_wallet::{NetworkMode, ServiceConfig, WalletService};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+#[cfg(windows)]
+mod managed_i2p;
+use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -70,7 +73,7 @@ fn yes() -> bool {
 
 /// Current address-book format: v2 added the "ask" mode. A file without
 /// "version" is v1.
-const BOOK_VERSION: u32 = 2;
+const BOOK_VERSION: u32 = 3;
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 struct Book {
@@ -84,7 +87,7 @@ struct Book {
 
 /// A new book asks about the first payment from a stranger.
 fn default_policy() -> String {
-    "ask".into()
+    "ask_all".into()
 }
 
 impl Default for Book {
@@ -94,16 +97,11 @@ impl Default for Book {
 }
 
 impl Book {
-    /// v1 -> v2: the old default "contacts" becomes "ask" (the first payment
-    /// from a stranger is confirmed by hand). Other modes stay as the user set
-    /// them. Returns whether anything changed (the caller then saves it).
+    /// On upgrade retain disabled mode; enabled legacy modes now ask for
+    /// confirmation for every sender as requested by the wallet user.
     fn migrate(&mut self) -> bool {
-        if self.version >= BOOK_VERSION {
-            return false;
-        }
-        if self.version == 0 && self.auto_accept == "contacts" {
-            self.auto_accept = "ask".into();
-        }
+        if self.version >= BOOK_VERSION { return false; }
+        if self.auto_accept != "off" { self.auto_accept = "ask_all".into(); }
         self.version = BOOK_VERSION;
         true
     }
@@ -113,16 +111,31 @@ fn book_path(user_dir: &Path) -> PathBuf {
     user_dir.join("address-book.json")
 }
 
+/// Book writers in the daemon and the CLI are separate processes. The stable
+/// lock file serializes each complete read-modify-write transaction.
+fn lock_book(user_dir: &Path) -> Result<std::fs::File, String> {
+    fs::create_dir_all(user_dir).map_err(|e| format!("address book directory: {e}"))?;
+    let lock = fs::OpenOptions::new().read(true).write(true).create(true)
+        .open(user_dir.join("address-book.lock")).map_err(|e| format!("address book lock: {e}"))?;
+    lock.lock().map_err(|e| format!("address book lock: {e}"))?;
+    Ok(lock)
+}
+
+/// Existing unreadable or malformed books must never be replaced by defaults.
+fn load_book_checked(user_dir: &Path) -> Result<Book, String> {
+    let text = match fs::read_to_string(book_path(user_dir)) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Book::default()),
+        Err(e) => return Err(format!("address book cannot be read: {e}")),
+    };
+    let mut book: Book = serde_json::from_str(&text).map_err(|e| format!("address book is corrupt: {e}"))?;
+    book.migrate();
+    Ok(book)
+}
+
+/// Payment policy must fail closed when book metadata cannot be read.
 fn load_book(user_dir: &Path) -> Book {
-    match fs::read_to_string(book_path(user_dir)).ok().and_then(|t| serde_json::from_str::<Book>(&t).ok()) {
-        Some(mut b) => {
-            if b.migrate() {
-                let _ = save_book(user_dir, &b);
-            }
-            b
-        }
-        None => Book::default(),
-    }
+    load_book_checked(user_dir).unwrap_or_else(|_| Book { version: BOOK_VERSION, auto_accept: "off".into(), contacts: vec![] })
 }
 
 fn save_book(user_dir: &Path, b: &Book) -> Result<(), String> {
@@ -163,22 +176,19 @@ enum Decision {
 
 /// Policy: accept / ask / inbox.
 ///
-/// A signed messenger envelope is authenticated by the key that signed it. A
-/// Tor foreign API request only CLAIMS an address (`proof.saddr`); since book
-/// v2 that claimed address is trusted for automatic acceptance of a PAYMENT in
-/// `ask`/`contacts` too: the worst case is that someone names a contact and
-/// sends us money, and the history shows the payment under that contact. The
-/// money is ours either way. Invoices never come through here: they are kept
-/// in the inbox and are only paid by hand.
+/// Only the key of a signed messenger envelope authenticates the sender.
+/// A Tor foreign API request merely claims an address (`proof.saddr`), so it
+/// cannot match an address-book contact or trigger contact-based auto-accept.
+/// Invoices never come through here and are paid only by hand.
 fn decide(book: &Book, s: &Sender) -> Decision {
     let find = || -> Option<&Contact> {
-        match &s.messenger {
-            Some(m) => book.contacts.iter().find(|c| c.messenger.as_deref() == Some(m.as_str()) || c.id == *m),
-            None => s.claimed.as_ref().and_then(|a| book.contacts.iter().find(|c| c.id == *a)),
-        }
+        s.messenger.as_ref().and_then(|m| {
+            book.contacts.iter().find(|c| c.messenger.as_deref() == Some(m.as_str()) || c.id == *m)
+        })
     };
     let how = if s.messenger.is_some() { "signed envelope" } else { "address claimed in the slate (Tor, not authenticated)" };
     match book.auto_accept.as_str() {
+        "ask_all" => Decision::Ask,
         "all" => Decision::Accept(match find() {
             Some(c) => format!("contact '{}' ({how})", c.name),
             None => format!("anyone ({})", s.describe()),
@@ -198,6 +208,7 @@ fn decide(book: &Book, s: &Sender) -> Decision {
 // ---------------------------------------------------------------------------
 
 struct Ctx {
+    channel_drain: channel_drain::ChannelDrain,
     exe: PathBuf,
     seeds: PathBuf,
     /// `--seeds -`: the phrases came on our standard input (wallet service);
@@ -211,6 +222,9 @@ struct Ctx {
     overrides: BTreeMap<String, String>,
     tor: Mutex<Option<Arc<glaux_tor_arti::TorHttpClient>>>,
     messenger: Mutex<Option<Arc<WalletService>>>,
+    /// Tag captured when the messaging session starts, never reinterpreted
+    /// from mutable settings while that session is running.
+    messenger_route: Mutex<Option<String>>,
     log: Mutex<()>,
     /// (minute, files saved in it) for `inbox_save`.
     inbox_rate: Mutex<(u64, u32)>,
@@ -229,6 +243,12 @@ struct Ctx {
 
 /// Written into a run folder once its answer is finalized.
 const FINALIZED_MARK: &str = "FINALIZED";
+
+#[derive(Debug, PartialEq, Eq)]
+enum FinishOutcome {
+    Broadcast,
+    AlreadyFinalized,
+}
 
 /// Exclusive per-slate lock (`<dir>/<slate_id>.lock`), released on drop.
 /// File locks conflict between handles of the same process too, so this
@@ -388,10 +408,8 @@ impl Ctx {
             args.push("--known-outputs".into());
             args.push(self.wallet_file().display().to_string());
         }
-        if let Some(t) = self.tip_height() {
-            args.push("--tip-height".into());
-            args.push(t);
-        }
+        args.push("--verified-profile-dir".into());
+        args.push(self.user_dir.display().to_string());
         let a: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
         let (code, out) = self.exe(&a)?;
         if code != 0 {
@@ -441,11 +459,7 @@ impl Ctx {
 
     /// Finalize the answer to one of our sends / invoices, write the
     /// transaction into its run folder and broadcast it.
-    fn finish(&self, req: &SendRequest, answer: &str) -> Result<(), String> {
-        #[cfg(test)]
-        if let Some(f) = &self.finish_fn {
-            return f(req, answer);
-        }
+    fn finish(&self, req: &SendRequest, answer: &str) -> Result<FinishOutcome, String> {
         // One finalization per slate: the Foreign API, the messenger and the
         // outgoing thread may deliver the same answer at the same time. The
         // file lock serializes them (also across processes); whoever comes
@@ -454,8 +468,12 @@ impl Ctx {
         let folder = PathBuf::from(&req.tx_folder);
         if folder.join(FINALIZED_MARK).exists() {
             self.log(&format!("slate={} already finalized: second answer ignored", req.slate_id));
-            return Ok(());
+            return Ok(FinishOutcome::AlreadyFinalized);
         }
+        check_payment_not_cancelled(req, req.expected_mode.as_deref().map_or(false, is_backup_mode))?;
+        if req.expected_mode.as_deref().map_or(false, is_backup_mode) { check_payment_reservation(self, req)?; }
+        #[cfg(test)]
+        if let Some(f) = &self.finish_fn { return f(req, answer).map(|_| FinishOutcome::Broadcast); }
         let ext = if answer.trim_start().starts_with('{') { "json" } else { "txt" };
         let ans = folder.join(format!("slatepack-answer.{ext}"));
         fs::write(&ans, answer).map_err(|e| format!("{e}"))?;
@@ -483,6 +501,11 @@ impl Ctx {
         fs::write(folder.join(FINALIZED_MARK), format!("{}\n", now())).map_err(|e| format!("finalized, marker not written: {e}"))?;
         // -Broadcast / -Confirm read the details from the run folder's log.
         let spend: String = out.lines().filter(|l| l.starts_with("GAP_SPEND_")).map(|l| format!("{l}\n")).collect();
+        // The service uses this record for chain confirmation. Keep the
+        // complete finalize log as recovery evidence if this write fails.
+        let spend_tmp = folder.join("spend-tor.tmp");
+        fs::write(&spend_tmp, &spend).and_then(|_| fs::rename(&spend_tmp, folder.join("spend.txt")))
+            .map_err(|e| format!("finalized, but spend record not written: {e}"))?;
         if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(folder.join("30-wallet.log")) {
             let _ = f.write_all(spend.as_bytes());
         }
@@ -502,14 +525,14 @@ impl Ctx {
         let sent = bout.lines().filter(|l| l.starts_with("BROADCAST_TX=") && l.ends_with("SENT")).count();
         fs::write(
             folder.join("AUTO_RESULT.txt"),
-            format!("finalized and broadcast: sent to {sent} peer(s), exit {bcode}\nkernel {}\n", Self::line(&out, "GAP_SPEND_KERNEL_EXCESS").unwrap_or("?")),
+            format!("finalized: sent to {sent} peer(s), exit {bcode}\nkernel {}\n", Self::line(&out, "GAP_SPEND_KERNEL_EXCESS").unwrap_or("?")),
         )
         .ok();
-        if sent == 0 {
-            return Err("finalized, broadcast failed on every peer: run -Broadcast".into());
+        if bcode != 0 || sent == 0 {
+            return Err(format!("finalized, broadcast not confirmed (sent to {sent} peer(s), exit {bcode}): run -Broadcast"));
         }
         self.log(&format!("FINALIZED+BROADCAST slate={} peers={sent} kernel={}", req.slate_id, Self::line(&out, "GAP_SPEND_KERNEL_EXCESS").unwrap_or("?")));
-        Ok(())
+        Ok(FinishOutcome::Broadcast)
     }
 
     fn sends_dir(&self) -> PathBuf {
@@ -577,6 +600,11 @@ struct Pending {
     /// Messenger address to answer to (channel "messenger").
     #[serde(default)]
     peer: Option<String>,
+    /// Authenticated messenger route at receipt; absent only in legacy records.
+    #[serde(default)]
+    transport_mode: Option<String>,
+    #[serde(default)]
+    transport_route: Option<String>,
 }
 
 /// The user's answer, written by the app (`decisions/<slate_id>.json`).
@@ -722,13 +750,38 @@ impl Ctx {
     }
 }
 
-/// Add/replace a contact (the same id is one entry). Used when the user accepts
-/// a stranger's payment and keeps the "add to the address book" checkbox.
-fn book_add(user_dir: &Path, id: &str, name: &str, messenger: Option<&str>) -> Result<(), String> {
-    let mut b = load_book(user_dir);
-    b.contacts.retain(|c| c.id != id);
-    b.contacts.push(Contact { id: id.to_string(), name: name.to_string(), messenger: messenger.map(str::to_string), auto: true });
+/// Add a new accepted messenger contact without replacing or aliasing an
+/// existing contact. The slate's claimed id is not authenticated by the
+/// messenger signature, so it must never overwrite another entry.
+fn book_add(user_dir: &Path, id: &str, name: &str, messenger: Option<&str>, auto: bool) -> Result<(), String> {
+    let _guard = lock_book(user_dir)?;
+    let mut b = load_book_checked(user_dir)?;
+    if b.contacts.iter().any(|c| {
+        c.id == id || c.messenger.as_deref() == Some(id) ||
+            messenger.is_some_and(|m| c.id == m || c.messenger.as_deref() == Some(m))
+    }) {
+        return Err("contact id or messenger already belongs to an existing contact".into());
+    }
+    b.contacts.push(Contact { id: id.to_string(), name: name.to_string(), messenger: messenger.map(str::to_string), auto });
     save_book(user_dir, &b)
+}
+
+/// Called only while holding the book lock. A catalogue binding must not
+/// replace a saved key or change the existing local name and trust policy.
+fn bind_compatible(b: &mut Book, id: &str, messenger: &str, name: &str) -> Result<(), String> {
+    if id.is_empty() || messenger.is_empty() { return Err("missing contact binding".into()); }
+    if b.contacts.iter().any(|c| c.id != id && (c.id == messenger || c.messenger.as_deref() == Some(messenger) || c.messenger.as_deref() == Some(id))) {
+        return Err("contact or messenger belongs to another contact".into());
+    }
+    if let Some(existing) = b.contacts.iter_mut().find(|c| c.id == id) {
+        if existing.messenger.as_deref().is_some_and(|old| old != messenger) {
+            return Err("existing contact has a different messenger".into());
+        }
+        existing.messenger = Some(messenger.to_string());
+    } else {
+        b.contacts.push(Contact { id: id.to_string(), name: name.to_string(), messenger: Some(messenger.to_string()), auto: false });
+    }
+    Ok(())
 }
 
 fn parse_amount(v: &Value) -> u64 {
@@ -787,6 +840,8 @@ fn ask_foreign(ctx: &Ctx, id: &Value, slate: &Value, sid: &str, claimed: Option<
         expires_at: t0 + ctx.hold.as_secs().max(1),
         sender_verified: false,
         peer: None,
+        transport_mode: None,
+        transport_route: None,
     };
     if let Err(e) = ctx.add_pending(&p, s1.as_bytes(), &format!("{sid}.s1.json")) {
         return answer_not_accepted(ctx, id, sid, s1.as_bytes(), "tor-foreign", amount, fee, claimed, &format!("cannot keep the request ({e})"));
@@ -799,17 +854,19 @@ fn ask_foreign(ctx: &Ctx, id: &Value, slate: &Value, sid: &str, claimed: Option<
     ));
     match ctx.wait_decision(sid, ctx.hold) {
         Some(d) if d.accept => {
-            if d.add_contact {
-                if let Some(from) = claimed {
-                    match book_add(&ctx.user_dir, from, &d.name, None) {
-                        Ok(()) => ctx.log(&format!("CONTACT ADDED {from} (accepted the payment); further payments from it are automatic")),
-                        Err(e) => ctx.log(&format!("CONTACT {from} not added: {e}")),
-                    }
-                }
-            }
             let s1 = fs::read_to_string(ctx.pending_dir().join(format!("{sid}.s1.json"))).unwrap_or(s1);
             let who = format!("{} (address claimed in the slate over Tor; accepted by the user)", claimed.unwrap_or("a stranger"));
             let ans = answer_received(ctx, id, &s1, &who, sid);
+            // A claimed address is not authenticated: save only on explicit
+            // request after successful receive, with auto-accept disabled.
+            let received = serde_json::from_str::<Value>(&ans).is_ok_and(|v| v.get("error").is_none());
+            if received && d.add_contact {
+                if let Some(address) = claimed {
+                    if book_add(&ctx.user_dir, address, &d.name, None, false).is_err() {
+                        ctx.log("CONTACT NOT ADDED: existing entry or storage error");
+                    }
+                }
+            }
             ctx.remove_pending(sid);
             ans
         }
@@ -829,7 +886,7 @@ fn ask_foreign(ctx: &Ctx, id: &Value, slate: &Value, sid: &str, claimed: Option<
 
 /// Mode "ask" for a messenger envelope: no connection is held; the answer goes
 /// back as a signed envelope when the user accepts (`process_decisions`).
-fn ask_messenger(ctx: &Ctx, peer: &str, armor: &str, sid: &str, from: Option<&str>, amount: u64, fee: u64) -> Result<(), String> {
+fn ask_messenger(ctx: &Ctx, peer: &str, armor: &str, sid: &str, from: Option<&str>, amount: u64, fee: u64, transport_mode: Option<&str>) -> Result<(), String> {
     if ctx.pending_count() >= PENDING_MAX_HELD || ctx.strangers_recent() >= STRANGERS_PER_HOUR {
         return Err("too many requests are waiting for confirmation".into());
     }
@@ -844,6 +901,8 @@ fn ask_messenger(ctx: &Ctx, peer: &str, armor: &str, sid: &str, from: Option<&st
         expires_at: t0 + PENDING_MESSENGER_HOURS * 3600,
         sender_verified: true,
         peer: Some(peer.to_string()),
+        transport_mode: transport_mode.map(str::to_string),
+        transport_route: ctx.messenger_route.lock().unwrap().clone(),
     };
     ctx.add_pending(&p, armor.as_bytes(), &format!("{sid}.s1.txt"))?;
     ctx.record_stranger();
@@ -855,51 +914,62 @@ fn ask_messenger(ctx: &Ctx, peer: &str, armor: &str, sid: &str, from: Option<&st
 /// envelope cannot be sent yet, then add the contact and drop the request.
 fn accept_messenger_pending(ctx: &Ctx, p: &Pending, d: &DecisionFile) {
     let Some(peer) = p.peer.clone() else {
-        ctx.log(&format!("pending slate={} has no messenger address: dropped", p.slate_id));
-        ctx.remove_pending(&p.slate_id);
+        ctx.log(&format!("pending slate={} has no messenger address; retained", p.slate_id));
         return;
     };
     let s2path = ctx.pending_dir().join(format!("{}.s2.txt", p.slate_id));
     let answer = if s2path.exists() {
-        fs::read_to_string(&s2path).unwrap_or_default()
+        match fs::read_to_string(&s2path) {
+            Ok(answer) if !answer.trim().is_empty() => answer,
+            _ => { ctx.log(&format!("pending slate={} has an unreadable saved answer; retained", p.slate_id)); return; }
+        }
     } else {
         let s1 = match fs::read_to_string(ctx.pending_dir().join(format!("{}.s1.txt", p.slate_id))) {
             Ok(t) => t,
             Err(e) => {
-                ctx.log(&format!("pending slate={} has no S1 left: {e}", p.slate_id));
-                ctx.remove_pending(&p.slate_id);
+                ctx.log(&format!("pending slate={} has no readable S1; retained: {e}", p.slate_id));
                 return;
             }
         };
         let who = format!("{} (signed messenger envelope; accepted by the user)", p.from.clone().unwrap_or_else(|| peer.clone()));
         match ctx.receive(&s1, &who) {
             Ok(a) => {
-                let _ = write_atomic(&s2path, a.as_bytes());
+                if let Err(error) = write_atomic(&s2path, a.as_bytes()).and_then(|_| fs::OpenOptions::new().write(true).open(&s2path).and_then(|f| f.sync_all()).map_err(|e| format!("sync answer: {e}"))) {
+                    ctx.log(&format!("pending slate={} answer could not be saved; retained: {error}", p.slate_id));
+                    return;
+                }
                 a
             }
             Err(e) => {
                 ctx.log(&format!("RECEIVE FAILED slate={} from {peer}: {e}", p.slate_id));
-                if now() > p.received_at + PENDING_MESSENGER_HOURS * 3600 {
-                    let _ = ctx.inbox_payment(&p.slate_id, s1.as_bytes(), "messenger", p.amount, p.fee, p.from.as_deref());
-                    ctx.remove_pending(&p.slate_id);
-                }
                 return;
             }
         }
     };
     let svc = ctx.messenger.lock().unwrap().clone();
-    let Some(svc) = svc else {
-        ctx.log(&format!("answer for slate={} waits: the messenger is not running", p.slate_id));
-        return;
+    let Some(svc) = svc else { ctx.log("answer waits: messenger is not running"); return; };
+    let active_route = ctx.messenger_route.lock().unwrap().clone();
+    let configured = match configured_backup_route(&ctx.user_dir) {
+        Ok(route) => route,
+        Err(error) => { ctx.log(&format!("pending route settings invalid: {error}")); return; }
     };
+    let configured = configured.as_ref().map(|(m, t)| (m.as_str(), t.as_str()));
+    if !pending_route_matches(p.transport_mode.as_deref(), p.transport_route.as_deref(), &svc.status().mode, active_route.as_deref(), configured) {
+        ctx.log(&format!("pending slate={} waits: original messaging route is not active", p.slate_id));
+        return;
+    }
+    if d.add_contact {
+        let id = p.from.clone().unwrap_or_else(|| peer.clone());
+        match book_add(&ctx.user_dir, &id, &d.name, Some(&peer), false) {
+            Ok(()) => ctx.log(&format!("CONTACT ADDED {id} (messenger {peer}); saved without automatic acceptance")),
+            Err(e) => ctx.log(&format!("CONTACT {id} not added: {e}")),
+        }
+    }
     match svc.send_slatepack(&peer, &answer, None) {
         Ok(_) => {
-            if d.add_contact {
-                let id = p.from.clone().unwrap_or_else(|| peer.clone());
-                match book_add(&ctx.user_dir, &id, &d.name, Some(&peer)) {
-                    Ok(()) => ctx.log(&format!("CONTACT ADDED {id} (messenger {peer}); further payments from it are automatic")),
-                    Err(e) => ctx.log(&format!("CONTACT {id} not added: {e}")),
-                }
+            if let Err(error) = mark_inbound_outcome(ctx, &p.slate_id, "accepted") {
+                ctx.log(&format!("answer for slate={} was queued but outcome could not be saved: {error}", p.slate_id));
+                return;
             }
             ctx.log(&format!("ANSWERED (messenger) slate={} to {peer}", p.slate_id));
             ctx.remove_pending(&p.slate_id);
@@ -911,6 +981,7 @@ fn accept_messenger_pending(ctx: &Ctx, p: &Pending, d: &DecisionFile) {
 /// One pass over pending requests: answer messenger ones whose decision came,
 /// expire requests nobody can answer any more.
 fn process_decisions(ctx: &Ctx) {
+    let Some(_permit) = ctx.channel_drain.enter() else { return };
     let _ = fs::create_dir_all(ctx.pending_dir());
     let _ = fs::create_dir_all(ctx.decisions_dir());
     let t = now();
@@ -926,18 +997,37 @@ fn process_decisions(ctx: &Ctx) {
             }
             continue;
         }
+        let _guard = match incoming_slate_lock(ctx, &p.slate_id) {
+            Ok(guard) => guard, Err(error) => { ctx.log(&format!("pending lock failed: {error}")); continue; }
+        };
+        // The snapshot may be stale after waiting for the per-slate lock.
+        let Some(p) = ctx.find_pending(&p.slate_id) else { continue; };
+        let Some(peer) = p.peer.as_deref() else { ctx.log("pending request has no peer; retained"); continue; };
+        let armor = match fs::read_to_string(ctx.pending_dir().join(format!("{}.s1.txt", p.slate_id))) {
+            Ok(armor) => armor, Err(error) => { ctx.log(&format!("pending request has no readable S1: {error}")); continue; }
+        };
+        let active = ctx.messenger.lock().unwrap().clone().map(|svc| svc.status().mode);
+        let mode = match (&p.transport_mode, active.as_deref()) {
+            (Some(mode), _) => mode.as_str(),
+            (None, Some("direct")) => "direct",
+            (None, Some("relay")) => "relay",
+            _ => { ctx.log("pending request has no known original route; retained"); continue; }
+        };
+        if let Err(error) = ensure_inbound_claim(ctx, &p.slate_id, peer, &armor, mode, p.transport_route.as_deref()) {
+            ctx.log(&format!("pending request replay guard failed: {error}")); continue;
+        }
         match ctx.decision(&p.slate_id) {
             Some(d) if d.accept => accept_messenger_pending(ctx, &p, &d),
             Some(_) => {
+                if let Err(error) = mark_inbound_outcome(ctx, &p.slate_id, "declined") { ctx.log(&format!("cannot record declined request: {error}")); continue; }
                 ctx.log(&format!("DECLINED (messenger) slate={} by the user", p.slate_id));
                 ctx.remove_pending(&p.slate_id);
             }
             None if t > p.received_at + PENDING_MESSENGER_HOURS * 3600 => {
-                if let Ok(s1) = fs::read_to_string(ctx.pending_dir().join(format!("{}.s1.txt", p.slate_id))) {
-                    let _ = ctx.inbox_payment(&p.slate_id, s1.as_bytes(), "messenger", p.amount, p.fee, p.from.as_deref());
-                    if let Some(peer) = &p.peer {
-                        let _ = fs::write(ctx.work.join("inbox").join(format!("{}.peer", p.slate_id)), peer);
-                    }
+                let name = format!("{}.txt", p.slate_id);
+                let meta = json!({"kind":"payment", "amount":p.amount, "fee":p.fee, "from":p.from, "channel":"messenger", "transport_mode":mode, "transport_route":p.transport_route, "received_at":now(), "slate_id":p.slate_id, "file":name});
+                if let Err(error) = persist_messenger_inbox(ctx, &name, peer, &armor, &meta).and_then(|_| mark_inbound_outcome(ctx, &p.slate_id, "inbox")) {
+                    ctx.log(&format!("cannot move expired pending request to inbox: {error}")); continue;
                 }
                 ctx.remove_pending(&p.slate_id);
             }
@@ -966,7 +1056,7 @@ fn process_decisions(ctx: &Ctx) {
 // Requests the scripts put into the outbox
 // ---------------------------------------------------------------------------
 
-#[derive(Serialize, Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 struct SendRequest {
     /// "send" (we pay; S1 out, S2 back) or "invoice" (we invoice; I1 out, I2 back).
     kind: String,
@@ -985,6 +1075,15 @@ struct SendRequest {
     /// (signed envelope: the receiver can authenticate the sender).
     #[serde(default)]
     messenger_only: bool,
+    /// Exact route explicitly chosen when this operation was created.
+    #[serde(default)]
+    expected_mode: Option<String>,
+    #[serde(default)]
+    expected_route: Option<String>,
+    /// Digest captured at first queueing, to prevent a retry from using a
+    /// modified S1 while retaining the original slate and route.
+    #[serde(default)]
+    armor_sha256: Option<String>,
 }
 
 // ---------------------------------------------------------------------------
@@ -1146,6 +1245,7 @@ fn handle_foreign(ctx: &Ctx, body: &[u8]) -> String {
         Err(e) => return rpc_err(&Value::Null, &format!("bad JSON-RPC: {e}")),
     };
     let id = req["id"].clone();
+    let Some(_permit) = ctx.channel_drain.enter() else { return rpc_err(&id, "channel is switching; please retry"); };
     match req["method"].as_str().unwrap_or("") {
         "check_version" => rpc_ok(&id, json!({"foreign_api_version": 2, "supported_slate_versions": ["V4"]})),
         "receive_tx" => {
@@ -1178,16 +1278,20 @@ fn handle_foreign(ctx: &Ctx, body: &[u8]) -> String {
             }
             match ctx.find_send(&sid) {
                 Some(r) if r.kind == "invoice" => match ctx.finish(&r, &slate.to_string()) {
-                    Ok(()) => {
-                        ctx.mark_send(&r, "PAID_FINALIZED_BROADCAST");
-                        // grin-wallet's foreign::finalize_tx answers with the
-                        // finalized I3 slate; our wallet writes it next to the
-                        // transaction (the I2 echo is only a fallback).
+                    Ok(outcome) => {
+                        ctx.mark_send(&r, match outcome {
+                            FinishOutcome::Broadcast => "PAID_FINALIZED_BROADCAST",
+                            FinishOutcome::AlreadyFinalized => "PAID_ALREADY_FINALIZED: broadcast status unknown",
+                        });
+                        // Do not report the payer's I2 as a finalized I3 if
+                        // the actual response was lost or is unreadable.
                         let i3 = fs::read_to_string(PathBuf::from(&r.tx_folder).join("invoice-i3.json"))
                             .ok()
-                            .and_then(|t| serde_json::from_str::<Value>(&t).ok())
-                            .unwrap_or_else(|| slate.clone());
-                        rpc_ok(&id, i3)
+                            .and_then(|t| serde_json::from_str::<Value>(&t).ok());
+                        match i3 {
+                            Some(i3) => rpc_ok(&id, i3),
+                            None => rpc_err(&id, "invoice finalized but I3 response is unavailable"),
+                        }
                     }
                     Err(e) => {
                         ctx.mark_send(&r, &format!("FAILED {e}"));
@@ -1363,7 +1467,13 @@ fn accept_file(p: &Path, sends: &Path, replies: &Path) -> Accept {
         // A reply (our I2) whose earlier delivery FAILED may be queued again
         // (same slate, new run folder): it replaces the failed one. Anything
         // else with the same slate id is refused.
-        let failed_reply = req.kind == "reply"
+        let original: SendRequest = match serde_json::from_str(&stored) {
+            Ok(original) => original, Err(_) => return Accept::Retry("invalid stored payment request".into()),
+        };
+        let backup = req.expected_mode.as_deref().map_or(false, is_backup_mode)
+            || original.expected_mode.as_deref().map_or(false, is_backup_mode);
+        if backup && original != req { return park("conflicting backup request for slate id".into()); }
+        let failed_reply = req.kind == "reply" && !backup
             && fs::read_to_string(target.with_extension("status"))
                 .map(|st| st.split_once(' ').map_or(false, |(_, s)| s.starts_with("FAILED")))
                 .unwrap_or(false);
@@ -1400,6 +1510,10 @@ fn accept_file(p: &Path, sends: &Path, replies: &Path) -> Accept {
 }
 
 fn accept_outbox_file(ctx: &Ctx, p: &Path) -> Option<SendRequest> {
+    let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+    let _guard = if valid_slate_id(stem) {
+        match slate_lock(&ctx.sends_dir(), stem) { Ok(g) => Some(g), Err(e) => { ctx.log(&format!("outbox lock failed: {e}")); return None; } }
+    } else { None };
     match accept_file(p, &ctx.sends_dir(), &ctx.work.join("replies")) {
         Accept::Dispatch(r) => Some(r),
         Accept::AlreadyStored => {
@@ -1421,6 +1535,7 @@ fn accept_outbox_file(ctx: &Ctx, p: &Path) -> Option<SendRequest> {
 /// (a stop between accepting and delivering): dispatch them again. A second
 /// delivery is harmless: the receiver refuses a slate it already answered.
 fn resume_undispatched(ctx: &Arc<Ctx>) {
+    let Some(parent_permit) = ctx.channel_drain.enter() else { return };
     for dir in [ctx.sends_dir(), ctx.work.join("replies")] {
         let Ok(rd) = fs::read_dir(&dir) else { continue };
         for e in rd.flatten() {
@@ -1438,13 +1553,15 @@ fn resume_undispatched(ctx: &Arc<Ctx>) {
             if !valid_slate_id(&req.slate_id) {
                 continue;
             }
+            if ctx.work.join("outbox").join(retry_marker_name(&req, "retry-running")).exists() { continue; }
             ctx.log(&format!("RESUME {} slate={} (stored, never dispatched)", req.kind, req.slate_id));
-            dispatch(ctx, req);
+            dispatch(ctx, req, &parent_permit);
         }
     }
 }
 
 fn process_outbox(ctx: &Arc<Ctx>) {
+    let Some(parent_permit) = ctx.channel_drain.enter() else { return };
     let dir = ctx.work.join("outbox");
     let Ok(rd) = fs::read_dir(&dir) else { return };
     for e in rd.flatten() {
@@ -1453,17 +1570,193 @@ fn process_outbox(ctx: &Arc<Ctx>) {
             continue;
         }
         if let Some(req) = accept_outbox_file(ctx, &p) {
-            dispatch(ctx, req);
+            dispatch(ctx, req, &parent_permit);
         }
     }
 }
 
-fn dispatch(ctx: &Arc<Ctx>, req: SendRequest) {
+fn is_backup_mode(mode: &str) -> bool { matches!(mode, "i2p_direct" | "nostr_i2p" | "nostr_direct") }
+fn payment_route_tag(mode: &str, url: &str, proxy_identity: &str) -> String {
+    let mut digest = Sha256::new();
+    digest.update(b"grinsight-payment-route-v1\0"); digest.update(mode.as_bytes()); digest.update(b"\0");
+    digest.update(url.as_bytes()); digest.update(b"\0"); digest.update(proxy_identity.as_bytes());
+    data_encoding::HEXLOWER.encode(&digest.finalize())
+}
+fn valid_route_tag(tag: &str) -> bool {
+    tag.len() == 64 && tag.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
+}
+fn configured_backup_route(user_dir: &Path) -> Result<Option<(String, String)>, String> {
+    let data = match fs::read_to_string(user_dir.join("settings.json")) {
+        Ok(data) => data, Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err("cannot read messaging settings".into()),
+    };
+    let value: Value = serde_json::from_str(&data).map_err(|_| "invalid messaging settings")?;
+    let mode = match value.get("messenger_nostr_mode").and_then(Value::as_str).unwrap_or("off") {
+        "off" => return Ok(None), "i2p_direct" => "i2p_direct", "i2p" => "nostr_i2p", "direct" => "nostr_direct", _ => return Err("invalid messaging mode".into()),
+    };
+    let url = if mode == "i2p_direct" { "" } else { value.get("messenger_nostr_url").and_then(Value::as_str).ok_or("Nostr server required")?.trim() };
+    if mode != "i2p_direct" && (url.is_empty() || url.len() > 2048 || url.chars().any(char::is_control)) { return Err("invalid Nostr server".into()); }
+    if mode == "nostr_direct" && value.get("messenger_nostr_consent_url").and_then(Value::as_str) != Some(url) { return Err("direct Nostr consent missing for server".into()); }
+    let proxy = if mode == "nostr_direct" { String::new() } else {
+        let raw = value.get("messenger_nostr_proxy").and_then(Value::as_str).ok_or("I2P proxy required")?.trim();
+        if raw == "bundled" { "bundled".to_string() } else {
+            let addr: std::net::SocketAddr = raw.parse().map_err(|_| "invalid local I2P proxy")?;
+            if !addr.ip().is_loopback() || addr.port() == 0 { return Err("I2P proxy must be local".into()); }
+            addr.to_string()
+        }
+    };
+    Ok(Some((mode.to_string(), payment_route_tag(mode, url, &proxy))))
+}
+/// `logical_proxy` is `Some("bundled")` only after an owned router guard is live.
+fn active_backup_route(mode: &NetworkMode, logical_proxy: Option<&str>, configured: Option<(&str, &str)>) -> Result<Option<String>, String> {
+    if logical_proxy.is_some() && logical_proxy != Some("bundled") { return Err("invalid logical proxy identity".into()); }
+    let (label, tag) = match mode {
+        NetworkMode::NostrDirect { relay, .. } => ("nostr_direct", payment_route_tag("nostr_direct", relay, "")),
+        NetworkMode::NostrI2p { relay, socks, .. } => ("nostr_i2p", payment_route_tag("nostr_i2p", relay, &logical_proxy.map(str::to_string).unwrap_or_else(|| socks.to_string()))),
+        NetworkMode::I2p { sam } => ("i2p_direct", payment_route_tag("i2p_direct", "", &logical_proxy.map(str::to_string).unwrap_or_else(|| sam.to_string()))),
+        _ => return Ok(None),
+    };
+    if configured != Some((label, tag.as_str())) { return Err("messaging settings changed during startup".into()); }
+    Ok(Some(tag))
+}
+fn validate_payment_route(req: &SendRequest, active_mode: Option<&str>, active_route: Option<&str>, configured: Option<(&str, &str)>) -> Result<(), String> {
+    match req.expected_mode.as_deref() {
+        Some("tor") => {
+            if req.expected_route.is_some() { return Err("unexpected route tag for Tor".into()); }
+            if req.messenger_only && active_mode != Some("direct") { return Err("Tor messenger is not active; no other route attempted".into()); }
+        }
+        Some(expected) if is_backup_mode(expected) => {
+            let tag = req.expected_route.as_deref().ok_or("explicit messaging route tag required")?;
+            if !valid_route_tag(tag) || !req.messenger_only || req.messenger.as_deref().map_or(true, |m| m.trim().is_empty()) { return Err("invalid explicitly selected messaging route".into()); }
+            if active_mode != Some(expected) || active_route != Some(tag) || configured != Some((expected, tag)) { return Err("selected messaging route is not active; no other route attempted".into()); }
+        }
+        Some(_) => return Err("invalid explicitly selected messaging route".into()),
+        None if req.expected_route.is_some() || active_mode.map_or(false, is_backup_mode) || configured.is_some() => return Err("messaging route must be selected explicitly; no other route attempted".into()),
+        None => {},
+    }
+    Ok(())
+}
+
+/// Check cancellation while holding the same per-slate lock as wallet release.
+fn check_payment_not_cancelled(req: &SendRequest, strict: bool) -> Result<(), String> {
+    let meta_path = PathBuf::from(&req.tx_folder).join("meta.json");
+    let text = match fs::read_to_string(&meta_path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound && !strict => return Ok(()),
+        Err(e) => return Err(format!("cannot verify payment state: {e}")),
+    };
+    let meta: Value = serde_json::from_str(&text).map_err(|_| "invalid payment metadata")?;
+    if strict && meta.get("slate_id").and_then(Value::as_str) != Some(req.slate_id.as_str()) { return Err("payment slate identity mismatch".into()); }
+    let stage = meta.get("stage").and_then(Value::as_str);
+    if stage == Some("cancelled") { return Err("payment was cancelled; no delivery or finalization attempted".into()); }
+    if strict {
+        let kind = meta.get("kind").and_then(Value::as_str).ok_or("payment kind is missing")?;
+        let valid = matches!((req.kind.as_str(), kind), ("send", "send") | ("invoice", "invoice") | ("reply", "pay_invoice") | ("reply", "receive"));
+        if !valid { return Err("payment kind mismatch".into()); }
+        if stage.is_none() && !matches!(kind, "invoice" | "receive") { return Err("payment stage is missing".into()); }
+    }
+    Ok(())
+}
+/// The reservation journal, not UI metadata, is authoritative after release.
+/// Called under the shared wallet/daemon per-slate lock.
+fn check_payment_reservation(ctx: &Ctx, req: &SendRequest) -> Result<(), String> {
+    let meta: Value = serde_json::from_slice(&fs::read(PathBuf::from(&req.tx_folder).join("meta.json")).map_err(|e| format!("payment metadata unavailable: {e}"))?).map_err(|_| "invalid payment metadata")?;
+    let kind = meta.get("kind").and_then(Value::as_str).ok_or("payment kind missing")?;
+    let what = match (req.kind.as_str(), kind) { ("send", "send") => "send", ("reply", "pay_invoice") => "invoice", _ => return Ok(()) };
+    let pending = ctx.pending_file();
+    let mut lock_name = pending.as_os_str().to_os_string(); lock_name.push(".lock");
+    let lock_path = PathBuf::from(lock_name);
+    let lock = fs::OpenOptions::new().create(true).truncate(false).write(true).open(lock_path).map_err(|e| format!("reservation lock: {e}"))?;
+    lock.lock().map_err(|e| format!("reservation lock: {e}"))?;
+    const MAX_JOURNAL: u64 = 64 * 1024 * 1024;
+    let file = fs::File::open(&pending).map_err(|e| format!("reservation journal unavailable: {e}"))?;
+    if file.metadata().map_err(|e| format!("reservation journal metadata: {e}"))?.len() > MAX_JOURNAL { return Err("reservation journal exceeds safe read limit".into()); }
+    let mut data = Vec::new();
+    file.take(MAX_JOURNAL + 1).read_to_end(&mut data).map_err(|e| format!("reservation journal read: {e}"))?;
+    if data.len() as u64 > MAX_JOURNAL { return Err("reservation journal exceeds safe read limit".into()); }
+    let text = std::str::from_utf8(&data).map_err(|_| "reservation journal contains invalid UTF-8")?;
+    if !text.is_empty() && !text.ends_with('\n') { return Err("reservation journal truncated".into()); }
+    let mut reserved = false;
+    let mut released = false;
+    for line in text.lines().filter(|line| !line.trim().is_empty()) {
+        let row: Value = serde_json::from_str(line).map_err(|_| "reservation journal corrupted")?;
+        let row = row.as_object().ok_or("reservation journal corrupted")?;
+        let row_kind = row.get("kind").and_then(Value::as_str);
+        if row_kind == Some("release") {
+            let sid = row.get("slate_id").and_then(Value::as_str).filter(|s| !s.is_empty()).ok_or("invalid release record")?;
+            if sid == req.slate_id { released = true; }
+        }
+        if matches!(row_kind, Some("inputs" | "payment")) {
+            let sid = row.get("slate_id").and_then(Value::as_str).filter(|s| !s.is_empty()).ok_or("invalid reservation record")?;
+            let purpose = row.get("what").and_then(Value::as_str).filter(|w| matches!(*w,"send"|"invoice"|"self")).ok_or("invalid reservation record")?;
+            let wallet = row.get("wallet").and_then(Value::as_u64).ok_or("invalid reservation record")?;
+            row.get("tip_height").and_then(Value::as_u64).ok_or("invalid reservation record")?;
+            let commits = row.get("commits").and_then(Value::as_str).ok_or("invalid reservation record")?;
+            if commits.split(',').any(|c| c.len() != 66 || !c.bytes().all(|b| b.is_ascii_hexdigit())) { return Err("invalid reservation record".into()); }
+            if sid == req.slate_id {
+                if wallet != ctx.wallet as u64 || purpose != what { return Err("payment reservation identity mismatch".into()); }
+                reserved = true;
+            }
+        }
+    }
+    if released { return Err("payment inputs were released; no delivery or finalization attempted".into()); }
+    if !reserved { return Err("payment reservation could not be verified".into()); }
+    if what == "send" && (req.context.is_empty() || !Path::new(&req.context).is_file()) { return Err("send context unavailable; no delivery or finalization attempted".into()); }
+    Ok(())
+}
+
+/// Never hold this lock across the Tor foreign API path: that path may call
+/// finish(), which takes the same lock. This helper is for backup envelopes.
+fn with_backup_send_lock<T>(ctx: &Ctx, req: &SendRequest, send: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+    if req.expected_mode.as_deref().map_or(false, is_backup_mode) {
+        let _guard = slate_lock(&ctx.sends_dir(), &req.slate_id)?;
+        check_payment_not_cancelled(req, true)?;
+        check_payment_reservation(ctx, req)?;
+        let folder = PathBuf::from(&req.tx_folder);
+        if folder.join(FINALIZED_MARK).exists() || folder.join("spend-tx.hex").exists() {
+            return Err("payment already finalized; no new delivery attempted".into());
+        }
+        send()
+    } else { send() }
+}
+
+/// Do not overwrite a cancellation or a concurrently finalized payment with
+/// stale DISPATCHED/SENT/FAILED state from an earlier network attempt.
+fn mark_delivery_if_pending(ctx: &Ctx, req: &SendRequest, status: &str) -> bool {
+    if req.expected_mode.as_deref().map_or(false, is_backup_mode) {
+        let _guard = match slate_lock(&ctx.sends_dir(), &req.slate_id) { Ok(guard) => guard, Err(e) => { ctx.log(&format!("cannot lock payment status: {e}")); return false; } };
+        if check_payment_not_cancelled(req, true).is_err() { return false; }
+        let folder = PathBuf::from(&req.tx_folder);
+        if folder.join(FINALIZED_MARK).exists() || folder.join("spend-tx.hex").exists() { return false; }
+        ctx.mark_send(req, status);
+        true
+    } else { ctx.mark_send(req, status); true }
+}
+
+struct RetryCompletion(Option<PathBuf>);
+impl Drop for RetryCompletion { fn drop(&mut self) { if let Some(path) = &self.0 { let _ = fs::remove_file(path); } } }
+fn dispatch(ctx: &Arc<Ctx>, req: SendRequest, parent: &channel_drain::Permit) { dispatch_inner(ctx, req, None, parent) }
+fn dispatch_inner(ctx: &Arc<Ctx>, req: SendRequest, retry_marker: Option<PathBuf>, parent: &channel_drain::Permit) {
+    let permit = match parent.child() { Ok(p) => p, Err(e) => { ctx.log(e); return; } };
     {
-        ctx.mark_send(&req, "DISPATCHED");
+        let completion = RetryCompletion(retry_marker);
+        if !mark_delivery_if_pending(ctx, &req, "DISPATCHED") { return; }
         ctx.log(&format!("OUTGOING {} slate={} to {}", req.kind, req.slate_id, req.to));
         let ctx = ctx.clone();
         std::thread::spawn(move || {
+            let _permit = permit;
+            let _completion = completion;
+            let active = ctx.messenger.lock().unwrap().clone().map(|svc| svc.status().mode);
+            let active_route = ctx.messenger_route.lock().unwrap().clone();
+            let configured = match configured_backup_route(&ctx.user_dir) {
+                Ok(route) => route,
+                Err(error) => { mark_delivery_if_pending(&ctx, &req, &format!("FAILED: invalid messaging settings: {error}")); return; }
+            };
+            let configured = configured.as_ref().map(|(m, t)| (m.as_str(), t.as_str()));
+            if let Err(error) = validate_payment_route(&req, active.as_deref(), active_route.as_deref(), configured) {
+                mark_delivery_if_pending(&ctx, &req, &format!("FAILED: {error}"));
+                return;
+            }
             // 1) grin-wallet / Grin++ Tor foreign API: payments (S1 -> S2) and
             //    answers to our invoice (I2 -> finalize_tx). A synchronous answer.
             let tor_call = if req.messenger_only {
@@ -1481,7 +1774,8 @@ fn dispatch(ctx: &Arc<Ctx>, req: SendRequest) {
                         if req.kind == "send" {
                             ctx.log(&format!("S2 received over the Tor foreign API for slate={}", req.slate_id));
                             match ctx.finish(&req, &answer) {
-                                Ok(()) => ctx.mark_send(&req, "DONE via Tor foreign API: finalized and broadcast"),
+                                Ok(FinishOutcome::Broadcast) => ctx.mark_send(&req, "DONE via Tor foreign API: finalized and broadcast"),
+                                Ok(FinishOutcome::AlreadyFinalized) => ctx.mark_send(&req, "ALREADY_FINALIZED: broadcast status unknown"),
                                 Err(e) => ctx.mark_send(&req, &format!("FAILED after S2: {e}")),
                             }
                         } else {
@@ -1502,23 +1796,36 @@ fn dispatch(ctx: &Arc<Ctx>, req: SendRequest) {
                 .or_else(|| book.contacts.iter().find(|c| c.id == req.to).and_then(|c| c.messenger.clone()));
             let svc = ctx.messenger.lock().unwrap().clone();
             match (target, svc) {
-                (Some(m), Some(svc)) => match svc.send_slatepack(&m, &fs::read_to_string(&req.armor).unwrap_or_default(), None) {
+                (Some(_), Some(svc)) if req.expected_mode.as_deref() == Some("tor") && svc.status().mode != "direct" => {
+                    mark_delivery_if_pending(&ctx, &req, "FAILED: Tor messenger unavailable; no other messaging route attempted");
+                },
+                (Some(m), Some(svc)) => match with_backup_send_lock(&ctx, &req, || {
+                    let armor = fs::read_to_string(&req.armor).map_err(|e| format!("cannot read saved slatepack: {e}"))?;
+                    if req.expected_mode.as_deref().map_or(false, is_backup_mode) {
+                        let digest = slatepack_digest(&armor)?;
+                        if req.armor_sha256.as_deref() != Some(digest.as_str()) { return Err("saved slatepack changed; no delivery attempted".into()); }
+                    }
+                    svc.send_slatepack(&m, &armor, None).map_err(|e| format!("{e}"))
+                }) {
                     Ok(_) if req.kind == "reply" => {
-                        ctx.mark_send(&req, &format!("DONE: answer sent via messenger to {m}; the issuer finalizes and broadcasts"));
+                        mark_delivery_if_pending(&ctx, &req, &format!("DONE: answer sent via messenger to {m}; the issuer finalizes and broadcasts"));
                         ctx.log(&format!("answer for slate={} sent via messenger to {m}", req.slate_id));
                     }
                     Ok(_) => {
-                        ctx.mark_send(&req, &format!("SENT via messenger to {m}; waiting for the answer"));
+                        mark_delivery_if_pending(&ctx, &req, &format!("SENT via messenger to {m}; waiting for the answer"));
                         ctx.log(&format!("sent slate={} via messenger to {m}", req.slate_id));
                     }
-                    Err(e) => ctx.mark_send(&req, &format!("FAILED: messenger send: {e}")),
+                    Err(e) => { mark_delivery_if_pending(&ctx, &req, &format!("FAILED: messenger send: {e}")); },
                 },
-                (None, _) => ctx.mark_send(&req, "FAILED: receiver not reachable over Tor and has no messenger address in the address book"),
-                (_, None) => ctx.mark_send(&req, "FAILED: messenger not running"),
+                (None, _) => { mark_delivery_if_pending(&ctx, &req, "FAILED: receiver not reachable over Tor and has no messenger address in the address book"); },
+                (_, None) => { mark_delivery_if_pending(&ctx, &req, "FAILED: messenger not running"); },
             }
         });
     }
 }
+
+type PaymentWatch=glaux_messenger_wallet::service::PaymentWatch;
+use glaux_messenger_wallet::service::incremental_payment_events;
 
 /// (id, peer, armor) of every incoming slatepack in the messenger history.
 fn incoming_slatepacks(svc: &WalletService) -> Vec<(String, String, String)> {
@@ -1546,13 +1853,16 @@ fn incoming_slatepacks(svc: &WalletService) -> Vec<(String, String, String)> {
 
 /// One pass: every incoming slatepack (id, peer, armor) of the history that is
 /// not in `done` is handed to `handle`, then marked. Returns errors to log.
-fn process_unhandled(msgs: Vec<(String, String, String)>, done: &mut Processed, mut handle: impl FnMut(&str, &str)) -> Vec<String> {
+fn process_unhandled(msgs: Vec<(String, String, String)>, done: &mut Processed, mut handle: impl FnMut(&str, &str) -> Result<(), String>) -> Vec<String> {
     let mut errs = Vec::new();
     for (id, peer, armor) in msgs {
         if done.contains(&id) {
             continue;
         }
-        handle(&peer, &armor);
+        if let Err(e) = handle(&peer, &armor) {
+            errs.push(format!("processing failed for {id}: {e}"));
+            continue;
+        }
         if let Err(e) = done.mark(&id) {
             errs.push(format!("processing list not updated for {id}: {e}"));
         }
@@ -1574,23 +1884,41 @@ struct Processed {
     baselined: usize,
 }
 
+fn usable_message_id(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 256 && !id.chars().any(|c| c.is_control() || c.is_whitespace())
+}
+
 impl Processed {
-    fn open(path: &Path, existing: impl FnOnce() -> Vec<String>) -> Processed {
+    fn open(path: &Path, existing: impl FnOnce() -> Vec<String>) -> Result<Processed, String> {
         let mut p = Processed { path: path.to_path_buf(), ids: Default::default(), baselined: 0 };
         match fs::read_to_string(path) {
-            Ok(t) => p.ids = t.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect(),
-            Err(_) => {
-                for id in existing() {
-                    if p.mark(&id).is_ok() {
-                        p.baselined += 1;
-                    }
-                }
-                if p.baselined == 0 {
-                    let _ = fs::write(path, "");
+            Ok(t) => {
+                if !t.is_empty() && !t.ends_with('\n') { return Err("truncated processed-message list".into()); }
+                for id in t.lines() {
+                    if !usable_message_id(id) { return Err("invalid processed-message record".into()); }
+                    p.ids.insert(id.to_string());
                 }
             }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                let mut data = String::new();
+                for id in existing() {
+                    if !usable_message_id(&id) { return Err("invalid earlier message id".into()); }
+                    if p.ids.insert(id.clone()) { data.push_str(&id); data.push('\n'); }
+                }
+                let dir = path.parent().ok_or("processed-message path has no parent")?;
+                fs::create_dir_all(dir).map_err(|e| format!("cannot create processed-message directory: {e}"))?;
+                let tmp = dir.join(format!(".processed-init-{}.tmp", stamp()));
+                let mut file = fs::OpenOptions::new().write(true).create_new(true).open(&tmp)
+                    .map_err(|e| format!("cannot create processed-message list: {e}"))?;
+                file.write_all(data.as_bytes()).and_then(|_| file.sync_all())
+                    .map_err(|e| format!("cannot persist processed-message list: {e}"))?;
+                drop(file);
+                fs::rename(&tmp, path).map_err(|e| format!("cannot install processed-message list: {e}"))?;
+                p.baselined = p.ids.len();
+            }
+            Err(e) => return Err(format!("cannot read processed-message list: {e}")),
         }
-        p
+        Ok(p)
     }
 
     fn contains(&self, id: &str) -> bool {
@@ -1598,7 +1926,7 @@ impl Processed {
     }
 
     fn mark(&mut self, id: &str) -> Result<(), String> {
-        if id.is_empty() || id.len() > 256 || id.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        if !usable_message_id(id) {
             return Err("unusable message id".into());
         }
         let mut f = fs::OpenOptions::new().create(true).append(true).open(&self.path).map_err(|e| format!("{e}"))?;
@@ -1609,78 +1937,248 @@ impl Processed {
     }
 }
 
-/// An envelope with a slatepack arrived (sender authenticated by signature).
-fn handle_envelope(ctx: &Ctx, svc: &WalletService, peer: &str, armor: &str) {
+/// Persistent identity of an incoming S1, retained after user decisions so
+/// an envelope replay cannot create another approval or change its peer/route.
+#[derive(Serialize, Deserialize, PartialEq, Eq, Debug)]
+struct InboundClaim { peer: String, armor: String, transport_mode: String, #[serde(default)] transport_route: Option<String> }
+
+fn inbound_claim_dir(ctx: &Ctx) -> PathBuf { ctx.work.join("messenger-inbound") }
+fn incoming_slate_lock(ctx: &Ctx, sid: &str) -> Result<fs::File, String> {
+    slate_lock(&inbound_claim_dir(ctx).join("locks"), sid)
+}
+fn ensure_inbound_claim(ctx: &Ctx, sid: &str, peer: &str, armor: &str, mode: &str, route: Option<&str>) -> Result<(), String> {
+    if !valid_slate_id(sid) || armor.len() > INBOX_MAX_ITEM { return Err("invalid incoming claim".into()); }
+    let dir = inbound_claim_dir(ctx); fs::create_dir_all(&dir).map_err(|e| format!("claim directory: {e}"))?;
+    let path = dir.join(format!("{sid}.json"));
+    if is_backup_mode(mode) && !route.map_or(false, valid_route_tag) { return Err("missing original backup route".into()); }
+    let claim = InboundClaim { peer: peer.into(), armor: armor.into(), transport_mode: mode.into(), transport_route: route.map(str::to_string) };
+    match fs::read(&path) {
+        Ok(bytes) => {
+            let stored: InboundClaim = serde_json::from_slice(&bytes).map_err(|_| "corrupt incoming claim")?;
+            if stored != claim { return Err("conflicting incoming slatepack, peer, or route".into()); }
+            return Ok(());
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {},
+        Err(e) => return Err(format!("cannot read incoming claim: {e}")),
+    }
+    // Bounded records protect disk space. Fail closed instead of evicting a
+    // replay guard which could otherwise cause a second user approval.
+    let mut count = 0usize; let mut total = 0u64;
+    for entry in fs::read_dir(&dir).map_err(|e| format!("claim directory: {e}"))? {
+        let entry = entry.map_err(|e| format!("claim directory: {e}"))?;
+        let meta = entry.metadata().map_err(|e| format!("claim metadata: {e}"))?;
+        if meta.is_file() { count += 1; total = total.saturating_add(meta.len()); }
+    }
+    if count >= 100_000 || total.saturating_add(armor.len() as u64) > 256 * 1024 * 1024 {
+        return Err("incoming replay-protection storage is full".into());
+    }
+    let data = serde_json::to_vec(&claim).map_err(|e| format!("incoming claim: {e}"))?;
+    let temp = dir.join(format!(".claim-{}.tmp", stamp()));
+    let mut f = fs::OpenOptions::new().write(true).create_new(true).open(&temp).map_err(|e| format!("claim create: {e}"))?;
+    f.write_all(&data).and_then(|_| f.sync_all()).map_err(|e| format!("claim write: {e}"))?; drop(f);
+    fs::rename(&temp, &path).map_err(|e| format!("claim install: {e}"))?;
+    Ok(())
+}
+fn inbound_outcome(ctx: &Ctx, sid: &str) -> Result<Option<String>, String> {
+    match fs::read_to_string(inbound_claim_dir(ctx).join(format!("{sid}.done"))) {
+        Ok(s) if matches!(s.as_str(), "accepted" | "declined" | "inbox") => Ok(Some(s)),
+        Ok(_) => Err("corrupt incoming outcome".into()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(format!("cannot read incoming outcome: {e}")),
+    }
+}
+fn mark_inbound_outcome(ctx: &Ctx, sid: &str, outcome: &str) -> Result<(), String> {
+    if !valid_slate_id(sid) || !matches!(outcome, "accepted" | "declined" | "inbox") { return Err("invalid incoming outcome".into()); }
+    if let Some(old) = inbound_outcome(ctx, sid)? {
+        return if old == outcome { Ok(()) } else { Err("conflicting incoming outcome".into()) };
+    }
+    let dir = inbound_claim_dir(ctx); fs::create_dir_all(&dir).map_err(|e| format!("claim directory: {e}"))?;
+    let claim = fs::read(dir.join(format!("{sid}.json"))).map_err(|e| format!("missing incoming claim: {e}"))?;
+    let _: InboundClaim = serde_json::from_slice(&claim).map_err(|_| "corrupt incoming claim")?;
+    let tmp = dir.join(format!(".outcome-{}.tmp", stamp()));
+    let mut f = fs::OpenOptions::new().write(true).create_new(true).open(&tmp).map_err(|e| format!("outcome create: {e}"))?;
+    f.write_all(outcome.as_bytes()).and_then(|_| f.sync_all()).map_err(|e| format!("outcome write: {e}"))?; drop(f);
+    fs::rename(&tmp, dir.join(format!("{sid}.done"))).map_err(|e| format!("outcome install: {e}"))?;
+    Ok(())
+}
+fn pending_route_matches(expected: Option<&str>, expected_route: Option<&str>, active: &str, active_route: Option<&str>, configured: Option<(&str, &str)>) -> bool {
+    match expected {
+        Some(mode) if is_backup_mode(mode) => {
+            mode == active && expected_route.map_or(false, valid_route_tag) && expected_route == active_route
+                && configured == expected_route.map(|tag| (mode, tag))
+        }
+        Some(mode) => mode == active && expected_route.is_none(),
+        None => !is_backup_mode(active) && expected_route.is_none(),
+    }
+}
+
+/// Persist a received item idempotently before marking its envelope processed.
+fn persist_messenger_inbox(ctx: &Ctx, name: &str, peer: &str, armor: &str, meta: &Value) -> Result<(), String> {
+    let inbox = ctx.work.join("inbox");
+    let path = inbox.join(name);
+    match fs::read(&path) {
+        Ok(existing) if existing == armor.as_bytes() => {},
+        Ok(_) => return Err("conflicting slatepack for this slate id".into()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => { inbox_save(&inbox, name, armor.as_bytes(), &ctx.inbox_rate, now())?; },
+        Err(e) => return Err(format!("cannot read saved slatepack: {e}")),
+    }
+    fs::OpenOptions::new().write(true).open(&path).and_then(|f| f.sync_all()).map_err(|e| format!("cannot sync saved slatepack: {e}"))?;
+    let stem = name.rsplit_once('.').map(|(s, _)| s).unwrap_or(name);
+    let peer_path = inbox.join(format!("{stem}.peer"));
+    match fs::read_to_string(&peer_path) {
+        Ok(existing) if existing != peer => return Err("conflicting messenger peer for this slate id".into()),
+        Ok(_) => {},
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => write_atomic(&peer_path, peer.as_bytes())?,
+        Err(e) => return Err(format!("cannot read saved peer: {e}")),
+    }
+    let meta_path = inbox.join(format!("{stem}.meta.json"));
+    match fs::read(&meta_path) {
+        Ok(old) => {
+            let old: Value = serde_json::from_slice(&old).map_err(|_| "corrupt inbox metadata")?;
+            if old.get("transport_mode").and_then(Value::as_str) != meta.get("transport_mode").and_then(Value::as_str)
+                || old.get("transport_route").and_then(Value::as_str) != meta.get("transport_route").and_then(Value::as_str) {
+                return Err("conflicting route for this slate id".into());
+            }
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {},
+        Err(e) => return Err(format!("cannot read inbox metadata: {e}")),
+    }
+    write_atomic(&meta_path, meta.to_string().as_bytes())?;
+    for p in [&peer_path, &meta_path] {
+        fs::OpenOptions::new().write(true).open(p).and_then(|f| f.sync_all()).map_err(|e| format!("cannot sync inbox metadata: {e}"))?;
+    }
+    Ok(())
+}
+
+/// A reply may only finalize the payment when it arrived over the selected
+/// route and, for backup channels, from the exact signed messenger peer.
+fn validate_answer_route(ctx: &Ctx, req: &SendRequest, peer: &str, active_mode: &str, active_route: Option<&str>) -> Result<(), String> {
+    if req.expected_mode.as_deref().map_or(false, is_backup_mode) && req.messenger.as_deref() != Some(peer) {
+        return Err("answer from an unexpected signed messenger peer".into());
+    }
+    if req.expected_mode.as_deref() == Some("tor") && active_mode != "direct" {
+        return Err("answer arrived over a different channel".into());
+    }
+    let configured = configured_backup_route(&ctx.user_dir)?;
+    let configured = configured.as_ref().map(|(m, t)| (m.as_str(), t.as_str()));
+    validate_payment_route(req, Some(active_mode), active_route, configured)
+}
+
+fn validate_incoming_slate_state(state:&str,sid:&str)->Result<(),String> {
+    if !valid_slate_id(sid) {return Err("invalid slate id; retained for recovery".into());}
+    if !matches!(state,"S1"|"S2"|"I1"|"I2") {return Err("unsupported slate state; retained for recovery".into());}
+    Ok(())
+}
+fn sync_finalized_result(req:&SendRequest)->Result<(),String> {
+    let folder=PathBuf::from(&req.tx_folder);
+    for name in [FINALIZED_MARK,"spend-tx.hex"] {
+        let path=folder.join(name);
+        let f=fs::OpenOptions::new().write(true).open(&path).map_err(|e|format!("finalized result unavailable: {e}"))?;
+        if f.metadata().map_err(|e|format!("finalized result metadata: {e}"))?.len()==0{return Err("finalized result is empty".into());}
+        f.sync_all().map_err(|e|format!("finalized result sync: {e}"))?;
+    }
+    Ok(())
+}
+
+/// A signed Slatepack is marked processed only after its result is saved.
+fn handle_envelope(ctx: &Ctx, svc: &WalletService, peer: &str, armor: &str) -> Result<(), String> {
+    let _permit = ctx.channel_drain.enter().ok_or("channel is switching; retain for retry")?;
     let (state, sid, sender, amount, fee) = match ctx.info(armor) {
         Ok(x) => x,
-        Err(e) => {
-            ctx.log(&format!("envelope from {peer}: not a slatepack for this wallet: {e}"));
-            return;
-        }
+        Err(e) => return Err(format!("slatepack inspection failed: {e}")),
     };
-    if !valid_slate_id(&sid) {
-        ctx.log(&format!("envelope from {peer}: bad slate id, ignored"));
-        return;
-    }
+    validate_incoming_slate_state(&state,&sid)?;
     match state.as_str() {
         "S1" => {
+            let mode = svc.status().mode;
+            let route = ctx.messenger_route.lock().unwrap().clone();
+            let _guard = incoming_slate_lock(ctx, &sid)?;
+            ensure_inbound_claim(ctx, &sid, peer, armor, &mode, route.as_deref())?;
+            if let Some(outcome) = inbound_outcome(ctx, &sid)? {
+                if outcome == "accepted" {
+                    let configured = configured_backup_route(&ctx.user_dir)?;
+                    let configured = configured.as_ref().map(|(m, t)| (m.as_str(), t.as_str()));
+                    if !pending_route_matches(Some(&mode), route.as_deref(), &mode, route.as_deref(), configured) { return Err("original messaging route is not active".into()); }
+                    let answer = ctx.receive(armor, "previously accepted signed messenger envelope")?;
+                    svc.send_slatepack(peer, &answer, None).map_err(|e| format!("answer redelivery failed: {e}"))?;
+                }
+                return Ok(());
+            }
             let claimed = Some(sender.clone()).filter(|x| !x.is_empty());
-            let s = Sender { claimed: claimed.clone(), messenger: Some(peer.to_string()) };
-            match decide(&load_book(&ctx.user_dir), &s) {
-                Decision::Accept(who) => match ctx.receive(armor, &who) {
-                    Ok(answer) => {
-                        if let Err(e) = svc.send_slatepack(peer, &answer, None) {
-                            ctx.log(&format!("answer to {peer} for slate={sid} not sent: {e}"));
+            let sender = Sender { claimed: claimed.clone(), messenger: Some(peer.to_string()) };
+            match decide(&load_book(&ctx.user_dir), &sender) {
+                Decision::Accept(who) => {
+                    let configured = configured_backup_route(&ctx.user_dir)?;
+                    let configured = configured.as_ref().map(|(m, t)| (m.as_str(), t.as_str()));
+                    if !pending_route_matches(Some(&mode), route.as_deref(), &mode, route.as_deref(), configured) { return Err("original messaging route is not active".into()); }
+                    let answer = ctx.receive(armor, &who).map_err(|e| format!("receive failed: {e}"))?;
+                    svc.send_slatepack(peer, &answer, None).map_err(|e| format!("answer delivery failed: {e}"))?;
+                    mark_inbound_outcome(ctx, &sid, "accepted")?;
+                }
+                decision => {
+                    if matches!(decision, Decision::Ask) {
+                        let pending_file = ctx.pending_json(&sid);
+                        match fs::read_to_string(&pending_file) {
+                            Ok(text) => {
+                                let pending: Pending = serde_json::from_str(&text).map_err(|_| "corrupt existing pending request")?;
+                                let saved = fs::read(ctx.pending_dir().join(format!("{sid}.s1.txt"))).map_err(|e| format!("cannot read pending request: {e}"))?;
+                                if pending.peer.as_deref() != Some(peer) || saved != armor.as_bytes() { return Err("conflicting pending slatepack".into()); }
+                                for p in [&pending_file, &ctx.pending_dir().join(format!("{sid}.s1.txt"))] {
+                                    fs::OpenOptions::new().write(true).open(p).and_then(|f| f.sync_all()).map_err(|e| format!("cannot sync pending request: {e}"))?;
+                                }
+                                return Ok(());
+                            }
+                            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {},
+                            Err(e) => return Err(format!("cannot read pending request: {e}")),
+                        }
+                        let orphan = ctx.pending_dir().join(format!("{sid}.s1.txt"));
+                        match fs::read(&orphan) {
+                            Ok(saved) if saved != armor.as_bytes() => return Err("conflicting incomplete pending slatepack".into()),
+                            Ok(_) => {},
+                            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {},
+                            Err(e) => return Err(format!("cannot read incomplete pending request: {e}")),
+                        }
+                        if ask_messenger(ctx, peer, armor, &sid, claimed.as_deref(), amount, fee, Some(&mode)).is_ok() {
+                            for p in [&pending_file, &ctx.pending_dir().join(format!("{sid}.s1.txt"))] {
+                                fs::OpenOptions::new().write(true).open(p).and_then(|f| f.sync_all()).map_err(|e| format!("cannot sync pending request: {e}"))?;
+                            }
+                            return Ok(());
                         }
                     }
-                    Err(e) => ctx.log(&format!("RECEIVE FAILED slate={sid} from {peer}: {e}")),
-                },
-                Decision::Ask => match ask_messenger(ctx, peer, armor, &sid, claimed.as_deref(), amount, fee) {
-                    Ok(()) => {}
-                    Err(reason) => {
-                        let saved = ctx.inbox_payment(&sid, armor.as_bytes(), "messenger", amount, fee, claimed.as_deref()).unwrap_or_else(|e| e);
-                        let _ = fs::write(ctx.work.join("inbox").join(format!("{sid}.peer")), peer);
-                        ctx.log(&format!("NOT ACCEPTED slate={sid} from {peer}: {reason} ({saved})"));
-                    }
-                },
-                Decision::Inbox(reason) => {
-                    let saved = ctx.inbox_payment(&sid, armor.as_bytes(), "messenger", amount, fee, claimed.as_deref()).unwrap_or_else(|e| e);
-                    let _ = fs::write(ctx.work.join("inbox").join(format!("{sid}.peer")), peer);
-                    ctx.log(&format!("NOT ACCEPTED slate={sid} from {peer}: {reason} ({saved})"));
+                    let name = format!("{sid}.txt");
+                    let meta = json!({"kind":"payment", "amount":amount, "fee":fee, "from":claimed, "channel":"messenger", "transport_mode":mode, "transport_route":route, "received_at":now(), "slate_id":sid, "file":name});
+                    persist_messenger_inbox(ctx, &name, peer, armor, &meta)?;
+                    mark_inbound_outcome(ctx, &sid, "inbox")?;
+                    ctx.log(&format!("saved S1 for slate={sid} in the inbox"));
                 }
             }
         }
         "S2" | "I2" => match ctx.find_send(&sid) {
-            Some(r) => match ctx.finish(&r, armor) {
-                Ok(()) => ctx.mark_send(&r, &format!("DONE via messenger ({state}): finalized and broadcast")),
-                Err(e) => ctx.mark_send(&r, &format!("FAILED after {state}: {e}")),
+            Some(r) => {
+                let mode = svc.status().mode;
+                let route = ctx.messenger_route.lock().unwrap().clone();
+                validate_answer_route(ctx, &r, peer, &mode, route.as_deref())?;
+                match ctx.finish(&r, armor) {
+                Ok(FinishOutcome::Broadcast) => { sync_finalized_result(&r)?; ctx.mark_send(&r, &format!("DONE via messenger ({state}): finalized and broadcast")); },
+                Ok(FinishOutcome::AlreadyFinalized) => { sync_finalized_result(&r)?; ctx.mark_send(&r, "ALREADY_FINALIZED: broadcast status unknown"); },
+                Err(e) => { ctx.mark_send(&r, &format!("FAILED after {state}: {e}")); return Err(format!("finalization failed: {e}")); }
+                }
             },
-            None => ctx.log(&format!("{state} from {peer} for unknown slate={sid}: ignored")),
+            None => { ctx.log(&format!("{state} for unknown slate={sid}: retained for retry")); return Err("pending transaction not found".into()); }
         },
         "I1" => {
-            let inbox = ctx.work.join("inbox");
             let name = format!("invoice-{sid}.txt");
-            if inbox.join(&name).exists() {
-                ctx.log(&format!("INVOICE from {peer} slate={sid}: already in the inbox"));
-                return;
-            }
-            match inbox_save(&inbox, &name, armor.as_bytes(), &ctx.inbox_rate, now()) {
-                Ok(_) => {
-                    // Whom to send the answer to (the signed envelope's sender).
-                    let _ = fs::write(inbox.join(format!("invoice-{sid}.peer")), peer);
-                    let from = Some(sender.clone()).filter(|x| !x.is_empty());
-                    ctx.inbox_meta(
-                        &name,
-                        &json!({ "kind": "invoice", "amount": amount, "fee": fee, "from": from,
-                            "channel": "messenger", "received_at": now(), "slate_id": sid, "file": name }),
-                    );
-                    ctx.log(&format!("INVOICE from {peer} slate={sid}: never paid automatically; pay it with -PayInvoice inbox -Tor"));
-                }
-                Err(e) => ctx.log(&format!("INVOICE from {peer} slate={sid}: NOT saved: {e}")),
-            }
+            let from = Some(sender).filter(|x| !x.is_empty());
+            let mode = svc.status().mode;
+            let route = ctx.messenger_route.lock().unwrap().clone();
+            if is_backup_mode(&mode) && !route.as_deref().map_or(false, valid_route_tag) { return Err("missing active messaging route".into()); }
+            let meta = json!({"kind":"invoice", "amount":amount, "fee":fee, "from":from, "channel":"messenger", "transport_mode":mode, "transport_route":route, "received_at":now(), "slate_id":sid, "file":name});
+            persist_messenger_inbox(ctx, &name, peer, armor, &meta)?;
+            ctx.log(&format!("invoice slate={sid} saved for manual approval"));
         }
-        other => ctx.log(&format!("{other} from {peer} slate={sid}: ignored")),
+        _ => return Err("unsupported slate state; retained for recovery".into()),
     }
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------
@@ -1709,10 +2207,152 @@ fn write_status(ctx: &Ctx, v: &Value) {
     let _ = fs::write(ctx.work.join("status.json"), serde_json::to_string_pretty(v).unwrap());
 }
 
+fn select_messenger_mode(relay: Option<&str>, tor_ok: bool, bridge_configured: bool, plain: bool) -> Option<NetworkMode> {
+    match (relay, tor_ok, bridge_configured) {
+        (_, true, _) => Some(NetworkMode::Direct),
+        (Some(url), false, false) => Some(NetworkMode::Relay { url: url.to_owned(), plain }),
+        _ => None,
+    }
+}
+
+/// Explicit profile choice. Direct mode requires consent bound to this exact
+/// server URL; neither mode falls back to another network on error.
+fn read_nostr_settings(user_dir: &Path) -> Result<Value, String> {
+    let text = match fs::read_to_string(user_dir.join("settings.json")) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(json!({})),
+        Err(_) => return Err("cannot read messenger settings".into()),
+    };
+    serde_json::from_str(&text).map_err(|_| "invalid messenger settings".into())
+}
+fn uses_bundled_i2p(value: &Value) -> bool {
+    matches!(value.get("messenger_nostr_mode").and_then(Value::as_str), Some("i2p" | "i2p_direct"))
+        && value.get("messenger_nostr_proxy").and_then(Value::as_str) == Some("bundled")
+}
+#[cfg(test)]
+fn read_nostr_mode(user_dir: &Path) -> Result<Option<NetworkMode>, String> {
+    parse_nostr_snapshot(&read_nostr_settings(user_dir)?, None)
+}
+fn parse_nostr_snapshot(value: &Value, bundled: Option<(std::net::SocketAddr, std::net::SocketAddr)>) -> Result<Option<NetworkMode>, String> {
+    let mode = value.get("messenger_nostr_mode").and_then(Value::as_str).unwrap_or("off");
+    if mode == "off" { return Ok(None); }
+    if mode == "i2p_direct" {
+        let raw = value.get("messenger_nostr_proxy").and_then(Value::as_str).ok_or("I2P SAM required")?;
+        let sam: std::net::SocketAddr = if raw == "bundled" { bundled.ok_or("bundled I2P router unavailable")?.0 } else { raw.parse().map_err(|_| "invalid I2P SAM")? };
+        if !sam.ip().is_loopback() || sam.port() == 0 { return Err("I2P SAM must be local".into()); }
+        return Ok(Some(NetworkMode::I2p { sam }));
+    }
+    let relay = value.get("messenger_nostr_url").and_then(Value::as_str).ok_or("Nostr server required")?.trim();
+    if relay.is_empty() || relay.len() > 2048 || relay.chars().any(char::is_control) { return Err("invalid Nostr server".into()); }
+    let expiration_tag = value.get("messenger_nostr_expiry").and_then(Value::as_bool).unwrap_or(false);
+    match mode {
+        "i2p" => {
+            let raw = value.get("messenger_nostr_proxy").and_then(Value::as_str).ok_or("I2P proxy required")?;
+            let socks: std::net::SocketAddr = if raw == "bundled" { bundled.ok_or("bundled I2P router unavailable")?.1 } else { raw.parse().map_err(|_| "invalid I2P proxy")? };
+            if !socks.ip().is_loopback() || socks.port() == 0 { return Err("I2P proxy must be local".into()); }
+            Ok(Some(NetworkMode::NostrI2p { relay: relay.to_string(), socks, expiration_tag }))
+        }
+        "direct" => {
+            let agreed = value.get("messenger_nostr_consent_url").and_then(Value::as_str) == Some(relay);
+            if !agreed || !relay.starts_with("wss://") { return Err("direct Nostr requires WSS and explicit consent for this server".into()); }
+            Ok(Some(NetworkMode::NostrDirect { relay: relay.to_string(), consent: true, expiration_tag }))
+        }
+        _ => Err("unsupported messenger mode".into()),
+    }
+}
+
+#[derive(Clone)]
+struct BridgeSpec { line: String, binary: PathBuf }
+
+/// Start the Tor foreign API and outgoing client; used synchronously for Tor
+/// mode and in the background when a separate messenger mode is selected.
+fn bootstrap_wallet_tor(
+    ctx: &Ctx, status: &Arc<Mutex<Value>>, seed: &[u8; 32], local: &str,
+    cfg: &glaux_tor_arti::TorConfig, has_bridge: bool,
+) -> Option<glaux_tor_arti::OnionService> {
+    ctx.log("Tor: bootstrapping Arti (30-150 s the first time)...");
+    let mut onion = None;
+    match glaux_tor_arti::OnionService::start(seed, local, cfg) {
+        Ok(s) => {
+            ctx.log(&format!("Tor: onion service published: {}", s.url()));
+            onion = Some(s);
+            match glaux_tor_arti::TorHttpClient::bootstrap(cfg) {
+                Ok(c) => { *ctx.tor.lock().unwrap() = Some(Arc::new(c)); status.lock().unwrap()["tor"] = json!("ready"); }
+                Err(e) => {
+                    if has_bridge { ctx.log("Tor bridge client failed"); } else { ctx.log(&format!("Tor client: {e}")); }
+                    status.lock().unwrap()["tor"] = json!("failed: outgoing Tor client unavailable");
+                }
+            }
+        }
+        Err(e) => {
+            if has_bridge { ctx.log("Tor bridge failed; no fallback was attempted"); status.lock().unwrap()["tor"] = json!("failed: bridge connection failed"); }
+            else { ctx.log(&format!("Tor FAILED: {e} (the messenger relay is used if configured)")); status.lock().unwrap()["tor"] = json!(format!("failed: {e}")); }
+        }
+    }
+    write_status(ctx, &status.lock().unwrap());
+    onion
+}
+
+/// Reads private bridge configuration without putting it in logs or argv.
+fn read_bridge_settings(user_dir: &Path) -> Result<Option<BridgeSpec>, String> {
+    let text = match fs::read_to_string(user_dir.join("settings.json")) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err("cannot read Tor bridge settings".into()),
+    };
+    let v: Value = serde_json::from_str(&text).map_err(|_| "invalid Tor settings")?;
+    let mode = match v.get("tor_bridge_mode") {
+        None => "direct",
+        Some(v) => v.as_str().ok_or("invalid Tor bridge mode")?,
+    };
+    if mode == "direct" { return Ok(None); }
+    if !matches!(mode, "obfs4" | "snowflake") { return Err("unsupported Tor bridge mode".into()); }
+    let raw_line = v["tor_bridge_line"].as_str().ok_or("missing bridge line")?.trim();
+    let line = raw_line.strip_prefix("Bridge ").unwrap_or(raw_line);
+    let binary = v["tor_bridge_binary"].as_str().ok_or("missing bridge program")?.trim();
+    if line.len() > 2048 || line.contains(['\n', '\r']) || line.split_whitespace().next() != Some(mode) {
+        return Err("invalid bridge line for selected transport".into());
+    }
+    let path = if binary == "bundled" {
+        let exe = std::env::current_exe().map_err(|_| "cannot locate bundled Tor transport")?;
+        let parent = exe.parent().ok_or("cannot locate bundled Tor transport")?;
+        #[cfg(target_os = "windows")]
+        let filename = "lyrebird.exe";
+        #[cfg(target_os = "android")]
+        let filename = "libgrinsight_pt.so";
+        #[cfg(not(any(target_os = "windows", target_os = "android")))]
+        let filename = "lyrebird";
+        parent.join(filename)
+    } else { PathBuf::from(binary) };
+    if binary.len() > 1024 || !path.is_absolute() || !path.is_file() {
+        return Err("transport program must be an existing absolute file path".into());
+    }
+    Ok(Some(BridgeSpec { line: line.to_owned(), binary: path }))
+}
+
 fn serve(args: &[String]) -> Result<(), String> {
     let exe = PathBuf::from(arg(args, "--exe").ok_or("--exe")?);
     let seeds = PathBuf::from(arg(args, "--seeds").ok_or("--seeds")?);
-    let seed_text = if seeds.as_os_str() == "-" {
+    // --watch-stdin: seeds come framed ("LEN <n>\n" + n bytes) and standard input
+    // stays open afterwards as a lifeline. When the parent (grinsight-service)
+    // exits for any reason - normal close, crash, killed - the OS closes the
+    // pipe, the read returns EOF and this daemon exits instead of staying
+    // orphaned with the wallet's Tor identity running.
+    let watch_stdin = flag(args, "--watch-stdin");
+    let seed_text = if seeds.as_os_str() == "-" && watch_stdin {
+        let mut input = std::io::stdin().lock();
+        let mut header = String::new();
+        std::io::BufRead::read_line(&mut input, &mut header).map_err(|e| format!("seeds on standard input: {e}"))?;
+        let n: usize = header
+            .trim()
+            .strip_prefix("LEN ")
+            .and_then(|v| v.parse().ok())
+            .filter(|n| *n <= 64 * 1024)
+            .ok_or("seeds on standard input: bad length header")?;
+        let mut buf = vec![0u8; n];
+        std::io::Read::read_exact(&mut input, &mut buf).map_err(|e| format!("seeds on standard input: {e}"))?;
+        Some(String::from_utf8(buf).map_err(|_| "seeds on standard input: not UTF-8")?)
+    } else if seeds.as_os_str() == "-" {
         let mut t = String::new();
         std::io::Read::read_to_string(&mut std::io::Read::take(std::io::stdin(), 64 * 1024), &mut t)
             .map_err(|e| format!("seeds on standard input: {e}"))?;
@@ -1720,7 +2360,25 @@ fn serve(args: &[String]) -> Result<(), String> {
     } else {
         None
     };
+    if watch_stdin {
+        std::thread::spawn(|| {
+            let mut sink = [0u8; 64];
+            let mut input = std::io::stdin();
+            loop {
+                match std::io::Read::read(&mut input, &mut sink) {
+                    Ok(0) | Err(_) => {
+                        eprintln!("parent closed standard input: exiting");
+                        std::process::exit(0);
+                    }
+                    Ok(_) => {}
+                }
+            }
+        });
+    }
     let user_dir = PathBuf::from(arg(args, "--user-dir").ok_or("--user-dir")?);
+    let bridge = read_bridge_settings(&user_dir)?;
+    let nostr_snapshot = read_nostr_settings(&user_dir)?;
+    let bundled_selected = uses_bundled_i2p(&nostr_snapshot);
     let wallet: usize = arg(args, "--wallet").and_then(|w| w.parse().ok()).unwrap_or(1);
     let mainnet = flag(args, "--mainnet");
     let no_tor = flag(args, "--no-tor");
@@ -1773,6 +2431,8 @@ fn serve(args: &[String]) -> Result<(), String> {
         overrides,
         tor: Mutex::new(None),
         messenger: Mutex::new(None),
+        messenger_route: Mutex::new(None),
+        channel_drain: channel_drain::ChannelDrain::default(),
         log: Mutex::new(()),
         inbox_rate: Mutex::new((0, 0)),
         hold: Duration::from_secs(hold_secs),
@@ -1807,57 +2467,107 @@ fn serve(args: &[String]) -> Result<(), String> {
     })));
     write_status(&ctx, &status.lock().unwrap());
 
-    // Tor: onion service for the foreign API + client for outgoing requests.
+    #[cfg(windows)]
+    let _managed_i2p = if bundled_selected {
+        let exe = std::env::current_exe().map_err(|_| "cannot locate bundled I2P")?;
+        let bundle = exe.parent().ok_or("cannot locate bundled I2P")?.join("i2p");
+        Some(managed_i2p::windows::start(&bundle, &work.join("i2p-router"), Duration::from_secs(180))?)
+    } else { None };
+    #[cfg(not(windows))]
+    if bundled_selected { return Err("bundled I2P is unavailable on this platform".into()); }
+    #[cfg(windows)]
+    let bundled_endpoints = _managed_i2p.as_ref().map(|g| (g.sam(), g.socks()));
+    #[cfg(not(windows))]
+    let bundled_endpoints = None;
+    let nostr_mode = parse_nostr_snapshot(&nostr_snapshot, bundled_endpoints)?;
+
+    // Keep Tor payments available while an explicitly chosen backup messenger
+    // starts independently. Without a backup, preserve the existing synchronous
+    // Tor selection behavior.
     let mut onion_service = None;
     if !no_tor {
-        let cfg = glaux_tor_arti::TorConfig::new(work.join("arti"));
-        ctx.log("Tor: bootstrapping Arti (30-150 s the first time)...");
-        match glaux_tor_arti::OnionService::start(&addr_seed, &local, &cfg) {
-            Ok(s) => {
-                ctx.log(&format!("Tor: onion service published: {}", s.url()));
-                onion_service = Some(s);
-                match glaux_tor_arti::TorHttpClient::bootstrap(&cfg) {
-                    Ok(c) => *ctx.tor.lock().unwrap() = Some(Arc::new(c)),
-                    Err(e) => ctx.log(&format!("Tor client: {e}")),
-                }
-                status.lock().unwrap()["tor"] = json!("ready");
-            }
-            Err(e) => {
-                ctx.log(&format!("Tor FAILED: {e} (the messenger relay is used if configured)"));
-                status.lock().unwrap()["tor"] = json!(format!("failed: {e}"));
-            }
+        let mut cfg = glaux_tor_arti::TorConfig::new(work.join("arti"));
+        if let Some(spec) = &bridge { cfg = cfg.with_bridge(spec.line.clone(), Some(spec.binary.clone())); }
+        if nostr_mode.is_some() {
+            let c = ctx.clone(); let st = status.clone(); let local_addr = local.clone();
+            let key = zeroize::Zeroizing::new(addr_seed); let has_bridge = bridge.is_some();
+            let bootstrap_permit = ctx.channel_drain.enter().ok_or("channel is switching")?;
+            std::thread::spawn(move || {
+                let service = bootstrap_wallet_tor(&c, &st, &key, &local_addr, &cfg, has_bridge);
+                drop(bootstrap_permit);
+                // The onion service must live for as long as the daemon does.
+                if let Some(_service) = service { loop { std::thread::park(); } }
+            });
+        } else {
+            onion_service = bootstrap_wallet_tor(&ctx, &status, &addr_seed, &local, &cfg, bridge.is_some());
         }
-        write_status(&ctx, &status.lock().unwrap());
     }
 
     // GrinMessenger: direct over Tor when it works, else the relay.
     let tor_ok = ctx.tor.lock().unwrap().is_some();
-    let mode = match (&relay, tor_ok) {
-        (_, true) => Some(NetworkMode::Direct),
-        (Some(url), false) => Some(NetworkMode::Relay { url: url.clone(), plain: flag(args, "--relay-plain") }),
-        (None, false) => None,
-    };
+    let mode = nostr_mode.or_else(|| select_messenger_mode(relay.as_deref(), tor_ok, bridge.is_some(), flag(args, "--relay-plain")));
     // GlauxNet = where messages wait for us: "local" is our own mailbox
     // (loopback gateway published as our onion), "remote" a configured relay.
     status.lock().unwrap()["glauxnet"] = json!(match &mode {
         Some(NetworkMode::Direct) => "local".to_string(),
         Some(NetworkMode::Relay { url, .. }) => format!("remote {url}"),
+        Some(NetworkMode::NostrI2p { .. }) => "nostr_i2p".to_string(),
+        Some(NetworkMode::NostrDirect { .. }) => "nostr_direct".to_string(),
+        Some(NetworkMode::I2p { .. }) => "i2p_direct".to_string(),
         None => "off".to_string(),
     });
     if let Some(mode) = mode {
         let label = mode.label();
+        let configured = configured_backup_route(&ctx.user_dir)?;
+        let configured = configured.as_ref().map(|(m, t)| (m.as_str(), t.as_str()));
+        // Integrator: pass Some("bundled") only with a live owned RouterGuard
+        // created from the same immutable settings snapshot as `mode`.
+        let logical_proxy = bundled_selected.then(|| "bundled".to_string());
+        let active_route = active_backup_route(&mode, logical_proxy.as_deref(), configured)?;
+        let ttl = if matches!(&mode, NetworkMode::NostrI2p { .. } | NetworkMode::NostrDirect { .. } | NetworkMode::I2p { .. }) { 13 * 60 * 60 } else { 12 * 60 * 60 };
         let cfg = ServiceConfig {
             data_dir: work.join("messenger"),
             network: if mainnet { "mainnet".into() } else { "testnet".into() },
             mode,
+            logical_proxy,
             poll_secs: 2,
             fetch_limit: 100,
-            ttl_secs: 12 * 60 * 60,
+            ttl_secs: ttl,
+            history_days: match nostr_snapshot.get("messenger_history_days") {
+                None => 0,
+                Some(v) => match v.as_u64() {Some(0)=>0,Some(30)=>30,_=>return Err("invalid local history retention".into())},
+            },
             tor_state: Some(work.join("arti")),
+            bridge_line: bridge.as_ref().map(|b| b.line.clone()),
+            bridge_binary: bridge.as_ref().map(|b| b.binary.clone()),
         };
         match WalletService::open(cfg, msg_seed) {
             Ok(svc) => {
+                *ctx.messenger_route.lock().unwrap() = active_route.clone();
+                status.lock().unwrap()["glaux_route"] = active_route.map_or(Value::Null, Value::String);
                 let svc = Arc::new(svc);
+                // Private local control API: never expose this listener over the
+                // onion. The owner-only token protects chat history and sends.
+                match (glaux_messenger_wallet::server::bind("127.0.0.1:0"),
+                    glaux_messenger_wallet::AuthToken::load_or_create(work.join("chat-api.token"))) {
+                    (Ok((listener, addr)), Ok(token)) => {
+                        let api = svc.clone();
+                        let token = Arc::new(token);
+                        let chat_gate = ctx.channel_drain.clone();
+                        std::thread::spawn(move || {
+                            let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+                            let _ = glaux_messenger_wallet::server::serve_guarded(listener, api, token, stop, Some(chat_gate));
+                        });
+                        {
+                            let mut s = status.lock().unwrap();
+                            s["chat_port"] = json!(addr.port());
+                            s["messenger_address"] = json!(svc.address());
+                        }
+                        write_status(&ctx, &status.lock().unwrap());
+                    }
+                    (Err(e), _) | (_, Err(e)) => ctx.log(&format!("chat API unavailable: {e}")),
+                }
+                svc.set_channel_gate(ctx.channel_drain.clone());
                 svc.start_network();
                 let st = svc.wait_ready(Duration::from_secs(180));
                 ctx.log(&format!("messenger ({label}): {} {} address {}", st.phase, st.detail, svc.address()));
@@ -1867,6 +2577,22 @@ fn serve(args: &[String]) -> Result<(), String> {
                     s["messenger_address"] = json!(svc.address());
                 }
                 *ctx.messenger.lock().unwrap() = Some(svc.clone());
+                // Keep UI status current after slow bootstrap or recovery.
+                let status_monitor = status.clone();
+                let svc_monitor = svc.clone();
+                let ctx_monitor = ctx.clone();
+                std::thread::spawn(move || loop {
+                    let state = svc_monitor.status();
+                    let label = format!("{} ({})", state.phase, state.mode);
+                    {
+                        let mut current = status_monitor.lock().unwrap();
+                        if current["messenger"].as_str() != Some(label.as_str()) {
+                            current["messenger"] = json!(label);
+                            write_status(&ctx_monitor, &current);
+                        }
+                    }
+                    std::thread::sleep(Duration::from_secs(2));
+                });
                 let c = ctx.clone();
                 std::thread::spawn(move || {
                     // The messenger ACKs an envelope once it is in its history,
@@ -1876,28 +2602,64 @@ fn serve(args: &[String]) -> Result<(), String> {
                     // (written after handling: at least once; handling is
                     // idempotent: a received slate resends its saved answer, a
                     // finalized one is skipped, an invoice is kept once).
-                    let mut done = Processed::open(&c.work.join("messenger-processed.txt"), || all_incoming_ids(&svc));
-                    if done.baselined > 0 {
-                        c.log(&format!("messenger: {} earlier messages marked as handled (first start with the processing list)", done.baselined));
-                    }
-                    let mut since = 0u64;
+                    if let Err(error)=svc.initialize_payment_checkpoint() {c.log(&format!("payment recovery unavailable: {error}"));return;}
+                    let mut since=0u64;
+                    let mut cached:Option<glaux_messenger::history::PaymentScan>=None;
+                    let mut completed:Option<PaymentWatch>=None;
+                    let mut retry_watch:Option<PaymentWatch>=None;
+                    let mut retry_after=std::time::Instant::now();
                     loop {
-                        for e in process_unhandled(incoming_slatepacks(&svc), &mut done, |peer, armor| handle_envelope(&c, &svc, peer, armor)) {
-                            c.log(&format!("messenger: {e}"));
-                        }
-                        // Wait for news (or 5 s), then scan the history again.
-                        let page = svc.events(since, Duration::from_secs(5));
-                        since = page.next;
-                        for ev in page.events {
-                            let v = serde_json::to_value(&ev).unwrap_or(Value::Null);
-                            if v["type"] == "rejected" || v["type"] == "error" {
-                                c.log(&format!("messenger event: {v}"));
+                        if cached.is_none() {
+                            let before=match svc.payment_watch(){Ok(w)=>w,Err(error)=>{c.log(&format!("payment watch: {error}"));std::thread::sleep(Duration::from_secs(5));continue;}};
+                            if retry_watch==Some(before) && std::time::Instant::now()<retry_after {std::thread::sleep(Duration::from_secs(5));continue;}
+                            let mut scan=match svc.begin_payment_scan(){Ok(scan)=>scan,Err(error)=>{c.log(&format!("payment scan: {error}"));std::thread::sleep(Duration::from_secs(5));continue;}};
+                            let mut good=true;
+                            loop {
+                                let (page,done)=match svc.next_payment_scan(&mut scan,1000){Ok(p)=>p,Err(error)=>{c.log(&format!("payment scan: {error}"));good=false;break;}};
+                                for (message,review) in page {
+                                    if review {continue;}
+                                    let Some(armor)=message.armor.as_deref() else {good=false;continue;};
+                                    if let Err(error)=handle_envelope(&c,&svc,&message.peer,armor) {c.log(&format!("payment processing failed: {error}"));good=false;continue;}
+                                    if let Err(error)=svc.mark_payment_processed_after_durable_handler(&mut scan,&message.peer,&message.id) {c.log(&format!("payment checkpoint write failed: {error}"));good=false;break;}
+                                }
+                                if done || !good {break;}
                             }
+                            if !good {retry_watch=svc.payment_watch().ok();retry_after=std::time::Instant::now()+Duration::from_secs(30);continue;}
+                            // Capture an event cursor after the snapshot. A concurrent
+                            // arrival changes generation and forces a fresh full scan.
+                            let cursor=svc.events(0,Duration::ZERO).next;
+                            match svc.payment_watch() {
+                                Ok(after) if after.0==before.0=>{cached=Some(scan);completed=Some(after);since=cursor;retry_watch=None;},
+                                _=>{cached=None;completed=None;}
+                            }
+                            continue;
                         }
+                        let page=svc.events(since,Duration::from_secs(5));
+                        let after=match svc.payment_watch(){Ok(w)=>w,Err(error)=>{c.log(&format!("payment watch: {error}"));cached=None;continue;}};
+                        let Some(before)=completed else {cached=None;continue;};
+                        let Some(messages)=incremental_payment_events(&page,since,&before,&after) else {cached=None;completed=None;continue;};
+                        let mut good=true;
+                        let scan=cached.as_mut().expect("scan present");
+                        for event in messages {
+                            let candidate=match svc.payment_event_candidate(scan,&event.peer,&event.id) {Ok(Some(m))=>m,Ok(None)=>{good=false;break;},Err(error)=>{c.log(&format!("payment event: {error}"));good=false;break;}};
+                            let Some(armor)=candidate.armor.as_deref() else {good=false;break;};
+                            if let Err(error)=handle_envelope(&c,&svc,&candidate.peer,armor) {c.log(&format!("payment processing failed: {error}"));good=false;break;}
+                            if let Err(error)=svc.mark_payment_processed_after_durable_handler(scan,&candidate.peer,&candidate.id) {c.log(&format!("payment checkpoint write failed: {error}"));good=false;break;}
+                        }
+                        if !good {cached=None;completed=None;retry_watch=svc.payment_watch().ok();retry_after=std::time::Instant::now()+Duration::from_secs(30);continue;}
+                        since=page.next;
+                        match svc.payment_watch() {Ok(final_watch) if final_watch.0==after.0=>completed=Some(final_watch),_=>{cached=None;completed=None;}}
                     }
                 });
             }
-            Err(e) => ctx.log(&format!("messenger: {e}")),
+            Err(e) => {
+                ctx.log(&format!("messenger: {e}"));
+                if e.starts_with("Cannot load message history") || e.starts_with("read_state") {
+                    let mut s = status.lock().unwrap();
+                    s["last_error"] = json!("message_history_unavailable");
+                    write_status(&ctx, &s);
+                }
+            },
         }
     } else {
         ctx.log("messenger: off (no Tor and no --relay)");
@@ -1907,8 +2669,10 @@ fn serve(args: &[String]) -> Result<(), String> {
     ctx.log("ready: waiting for payments and for outgoing requests");
     let _keep = onion_service;
     resume_undispatched(&ctx);
+    process_backup_retries(&ctx, true);
     loop {
         process_outbox(&ctx);
+        process_backup_retries(&ctx, false);
         process_decisions(&ctx);
         {
             let mut s = status.lock().unwrap();
@@ -1926,15 +2690,27 @@ fn serve(args: &[String]) -> Result<(), String> {
 
 fn book_cmd(args: &[String]) -> Result<(), String> {
     let user_dir = PathBuf::from(arg(args, "--user-dir").ok_or("--user-dir")?);
-    let mut b = load_book(&user_dir);
+    let _guard = lock_book(&user_dir)?;
+    let mut b = load_book_checked(&user_dir)?;
     let sub = args.iter().skip(2).map(|s| s.as_str()).find(|a| ["add", "remove", "auto-accept", "list"].contains(a)).unwrap_or("list");
     match sub {
         "add" => {
             let id = arg(args, "--id").ok_or("--id grin1...")?;
             glaux_tor_arti::onion_from_address(&id).map_err(|e| format!("--id {id}: {e}"))?;
+            if args.iter().any(|a| a == "--insert-only") && b.contacts.iter().any(|c| c.id == id || c.messenger.as_deref() == Some(id.as_str())) {
+                return Err("contact already exists".into());
+            }
             let messenger = arg(args, "--messenger");
             if let Some(m) = &messenger {
                 glaux_tor_arti::onion_from_address(m).map_err(|e| format!("--messenger {m}: {e}"))?;
+            }
+            if args.iter().any(|a| a == "--bind-if-compatible") {
+                let peer = messenger.as_deref().ok_or("--messenger required for binding")?;
+                let name = arg(args, "--name").unwrap_or_default();
+                bind_compatible(&mut b, &id, peer, &name)?;
+                save_book(&user_dir, &b)?;
+                println!("CONTACT_SAVED={id}");
+                return Ok(());
             }
             let c = Contact {
                 id: id.clone(),
@@ -1956,9 +2732,9 @@ fn book_cmd(args: &[String]) -> Result<(), String> {
         }
         "auto-accept" => {
             let i = args.iter().position(|a| a == "auto-accept").unwrap_or(0);
-            let p = args.get(i + 1).ok_or("off|ask|contacts|all")?;
-            if !["off", "ask", "contacts", "all"].contains(&p.as_str()) {
-                return Err("auto-accept: off | ask | contacts | all".into());
+            let p = args.get(i + 1).ok_or("off|ask|ask_all|contacts|all")?;
+            if !["off", "ask", "ask_all", "contacts", "all"].contains(&p.as_str()) {
+                return Err("auto-accept: off | ask | ask_all | contacts | all".into());
             }
             b.auto_accept = p.clone();
             save_book(&user_dir, &b)?;
@@ -1984,7 +2760,7 @@ fn book_cmd(args: &[String]) -> Result<(), String> {
 fn queue(args: &[String]) -> Result<(), String> {
     let user_dir = PathBuf::from(arg(args, "--user-dir").ok_or("--user-dir")?);
     let wallet: usize = arg(args, "--wallet").and_then(|w| w.parse().ok()).unwrap_or(1);
-    let req = SendRequest {
+    let mut req = SendRequest {
         kind: arg(args, "--kind").unwrap_or_else(|| "send".into()),
         slate_id: arg(args, "--slate-id").ok_or("--slate-id")?,
         to: arg(args, "--to").ok_or("--to")?,
@@ -1994,17 +2770,177 @@ fn queue(args: &[String]) -> Result<(), String> {
         tx_folder: arg(args, "--tx-folder").ok_or("--tx-folder")?,
         messenger: arg(args, "--messenger"),
         messenger_only: args.iter().any(|a| a == "--messenger-only"),
+        expected_mode: arg(args, "--expected-mode"),
+        expected_route: arg(args, "--expected-route"),
+        armor_sha256: None,
     };
+    match req.expected_mode.as_deref() {
+        Some("tor") if req.expected_route.is_none() => {},
+        Some(expected) if is_backup_mode(expected) && req.messenger_only && req.messenger.as_deref().map_or(false, |m| !m.trim().is_empty())
+            && req.expected_route.as_deref().map_or(false, valid_route_tag) => {},
+        None if req.expected_route.is_none() => {},
+        _ => return Err("invalid explicitly selected messaging route".into()),
+    }
     if !valid_slate_id(&req.slate_id) {
         return Err(format!("bad slate id {} (expected a UUID)", req.slate_id));
     }
-    let dir = user_dir.join(format!("tor-wallet-{wallet}")).join("outbox");
+    let work = user_dir.join(format!("tor-wallet-{wallet}"));
+    if req.expected_mode.as_deref().map_or(false, is_backup_mode) {
+        req.armor_sha256 = Some(backup_armor_digest(&req.armor)?);
+    }
+    if flag(args, "--retry") {
+        queue_backup_retry(&work, &req)?;
+        println!("RETRY=QUEUED (same saved slatepack and messaging route; delivery is not confirmed)");
+        return Ok(());
+    }
+    if req.expected_mode.as_deref().map_or(false, is_backup_mode) {
+        let _guard = slate_lock(&work.join("sends"), &req.slate_id)?;
+        check_payment_not_cancelled(&req, true)?;
+        verify_backup_intent(&req)?;
+        enqueue_backup_initial_locked(&work, &req)?;
+        println!("QUEUED={} (delivery is not confirmed)", req.slate_id);
+        return Ok(());
+    }
+    let dir = work.join("outbox");
     fs::create_dir_all(&dir).map_err(|e| format!("{e}"))?;
     let tmp = dir.join(format!("{}.tmp", req.slate_id));
     fs::write(&tmp, serde_json::to_string_pretty(&req).unwrap()).map_err(|e| format!("{e}"))?;
     fs::rename(&tmp, dir.join(format!("{}.json", req.slate_id))).map_err(|e| format!("{e}"))?;
     println!("QUEUED={} (the Tor daemon of wallet {wallet} delivers it)", req.slate_id);
     Ok(())
+}
+
+fn slatepack_digest(armor: &str) -> Result<String, String> {
+    let armor = armor.trim();
+    if armor.is_empty() || armor.len() > 128 * 1024 { return Err("invalid saved slatepack".into()); }
+    let mut hash = Sha256::new(); hash.update(armor.as_bytes());
+    Ok(data_encoding::HEXLOWER.encode(&hash.finalize()))
+}
+fn backup_armor_digest(path: &str) -> Result<String, String> {
+    let armor = fs::read_to_string(path).map_err(|e| format!("cannot read saved slatepack: {e}"))?;
+    slatepack_digest(&armor)
+}
+/// Verify the saved route intent and original S1 before retry, or before a
+/// first queue after a crash. The service writes it before exposing the result.
+fn verify_backup_intent(req: &SendRequest) -> Result<(), String> {
+    let intent: Value = serde_json::from_slice(&fs::read(PathBuf::from(&req.tx_folder).join("backup-route.json")).map_err(|_| "saved backup route not found")?).map_err(|_| "invalid saved backup route")?;
+    if intent.get("peer").and_then(Value::as_str) != req.messenger.as_deref()
+        || intent.get("mode").and_then(Value::as_str) != req.expected_mode.as_deref()
+        || intent.get("route").and_then(Value::as_str) != req.expected_route.as_deref()
+        || intent.get("armor_sha256").and_then(Value::as_str) != req.armor_sha256.as_deref() {
+        return Err("saved backup route or slatepack digest does not match".into());
+    }
+    let digest = req.armor_sha256.as_deref().filter(|d| valid_route_tag(d)).ok_or("original slatepack digest is missing")?;
+    if backup_armor_digest(&req.armor)? != digest { return Err("saved slatepack changed; retry refused".into()); }
+    Ok(())
+}
+fn validate_retry_state(req: &SendRequest) -> Result<(), String> {
+    if !matches!(req.kind.as_str(), "send" | "invoice" | "reply") || !req.expected_mode.as_deref().map_or(false, is_backup_mode) || !req.messenger_only {
+        return Err("retry is available only for an existing backup-channel payment".into());
+    }
+    check_payment_not_cancelled(req, true)?;
+    let folder = PathBuf::from(&req.tx_folder);
+    if folder.join(FINALIZED_MARK).exists() || folder.join("spend-tx.hex").exists() { return Err("payment is already finalized".into()); }
+    let meta: Value = serde_json::from_slice(&fs::read(folder.join("meta.json")).map_err(|_| "cannot read payment metadata")?).map_err(|_| "invalid payment metadata")?;
+    let kind = meta.get("kind").and_then(Value::as_str).unwrap_or("");
+    let stage = meta.get("stage").and_then(Value::as_str);
+    let retryable = match (req.kind.as_str(), kind, stage) {
+        ("send", "send", Some("waiting_answer")) => true,
+        ("invoice", "invoice", None | Some("waiting_payer")) => true,
+        ("reply", "pay_invoice", Some("waiting_issuer")) => true,
+        ("reply", "receive", None | Some("waiting_sender")) => true,
+        _ => false,
+    };
+    if !retryable { return Err("payment stage is not eligible for retry".into()); }
+    verify_backup_intent(req)
+}
+fn same_saved_request(path: &Path, req: &SendRequest) -> Result<bool, String> {
+    match fs::read(path) {
+        Ok(data) => {
+            let old: SendRequest = serde_json::from_slice(&data).map_err(|_| "invalid saved payment request")?;
+            if old != *req { return Err("retry does not match the original payment and route".into()); }
+            Ok(true)
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(format!("cannot read original payment request: {e}")),
+    }
+}
+fn write_queue_entry(path: &Path, req: &SendRequest) -> Result<(), String> {
+    let data = serde_json::to_vec_pretty(req).map_err(|e| format!("queue request: {e}"))?;
+    let mut f = fs::OpenOptions::new().write(true).create_new(true).open(path).map_err(|e| format!("queue create: {e}"))?;
+    f.write_all(&data).and_then(|_| f.sync_all()).map_err(|e| format!("queue write: {e}"))
+}
+/// The caller holds the payment lock, so daemon acceptance cannot read a
+/// partially written entry and cannot race a retry against cancellation.
+fn saved_queue_dir(work: &Path, req: &SendRequest) -> PathBuf {
+    work.join(if req.kind == "reply" { "replies" } else { "sends" })
+}
+fn retry_marker_name(req: &SendRequest, suffix: &str) -> String {
+    if req.kind == "send" { format!("{}.{suffix}", req.slate_id) }
+    else { format!("{}.{}.{suffix}", req.slate_id, req.kind) }
+}
+fn enqueue_backup_initial_locked(work: &Path, req: &SendRequest) -> Result<(), String> {
+    let saved = saved_queue_dir(work, req); let dir = work.join("outbox");
+    fs::create_dir_all(&dir).map_err(|e| format!("outbox directory: {e}"))?;
+    if same_saved_request(&saved.join(format!("{}.json", req.slate_id)), req)? { return Err("payment was already queued; use retry".into()); }
+    let target = dir.join(format!("{}.json", req.slate_id));
+    if same_saved_request(&target, req)? { return Ok(()); }
+    write_queue_entry(&target, req)
+}
+fn queue_backup_retry(work: &Path, req: &SendRequest) -> Result<(), String> {
+    let _guard = slate_lock(&work.join("sends"), &req.slate_id)?;
+    validate_retry_state(req)?;
+    let dir = work.join("outbox"); fs::create_dir_all(&dir).map_err(|e| format!("retry queue directory: {e}"))?;
+    let original = saved_queue_dir(work, req).join(format!("{}.json", req.slate_id));
+    if !same_saved_request(&original, req)? {
+        // The daemon never accepted the first request (or crashed before it
+        // was written): queue the exact S1 from the durable intent instead.
+        return enqueue_backup_initial_locked(work, req);
+    }
+    for suffix in ["retry", "retry-running"] {
+        if same_saved_request(&dir.join(retry_marker_name(req, suffix)), req)? { return Ok(()); }
+    }
+    let target = dir.join(retry_marker_name(req, "retry"));
+    let tmp = dir.join(format!(".retry-{}.tmp", stamp()));
+    write_queue_entry(&tmp, req)?;
+    fs::rename(&tmp, target).map_err(|e| format!("retry queue: {e}"))?;
+    Ok(())
+}
+fn process_backup_retries(ctx: &Arc<Ctx>, recover_running: bool) {
+    let Some(parent_permit) = ctx.channel_drain.enter() else { return };
+    let dir = ctx.work.join("outbox");
+    let Ok(entries) = fs::read_dir(&dir) else { return };
+    for entry in entries.flatten() {
+        let path = entry.path(); let ext = path.extension().and_then(|s| s.to_str()).unwrap_or("");
+        if ext != "retry" && !(recover_running && ext == "retry-running") { continue; }
+        let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+        let sid = stem.split('.').next().unwrap_or("");
+        if !valid_slate_id(sid) { continue; }
+        let (req, running) = {
+            let _guard = match slate_lock(&ctx.sends_dir(), sid) { Ok(g) => g, Err(e) => { ctx.log(&format!("retry lock failed: {e}")); continue; } };
+            let req: SendRequest = match fs::read(&path).ok().and_then(|b| serde_json::from_slice(&b).ok()) {
+                Some(req) => req, None => { ctx.log("invalid backup retry retained for inspection"); continue; }
+            };
+            if req.slate_id != sid || path.file_name().and_then(|s| s.to_str()) != Some(retry_marker_name(&req, ext).as_str()) {
+                ctx.log("invalid backup retry identity; retained"); continue;
+            }
+            let original = saved_queue_dir(&ctx.work, &req).join(format!("{}.json", req.slate_id));
+            let valid = validate_retry_state(&req).and_then(|_| if same_saved_request(&original, &req)? { Ok(()) } else { Err("original payment not found".into()) });
+            if let Err(error) = valid {
+                ctx.log(&format!("backup retry not dispatched: {error}"));
+                continue;
+            }
+            let running = dir.join(retry_marker_name(&req, "retry-running"));
+            if ext == "retry" {
+                if running.exists() { continue; }
+                if let Err(error) = fs::rename(&path, &running) { ctx.log(&format!("cannot claim backup retry: {error}")); continue; }
+            }
+            (req, running)
+        };
+        // Marker survives a crash. Re-dispatch uses the exact same immutable
+        // envelope; only the completion guard removes this marker.
+        dispatch_inner(ctx, req, Some(running), &parent_permit);
+    }
 }
 
 fn main() {
@@ -2053,6 +2989,8 @@ mod tests {
             overrides: BTreeMap::new(),
             tor: Mutex::new(None),
             messenger: Mutex::new(None),
+            messenger_route: Mutex::new(None),
+        channel_drain: channel_drain::ChannelDrain::default(),
             log: Mutex::new(()),
             inbox_rate: Mutex::new((0, 0)),
             hold: Duration::from_secs(1),
@@ -2060,6 +2998,17 @@ mod tests {
             receive_fn: None,
             finish_fn: None,
         }
+    }
+
+    #[test]
+    fn duplicate_answer_is_not_reported_as_new_broadcast() {
+        let ctx = test_ctx("duplicate-outcome");
+        let folder = ctx.user_dir.join("payment");
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join(FINALIZED_MARK), "already finalized").unwrap();
+        let req: SendRequest = serde_json::from_str(&req_json("send", "5436430c-2b02-624c-2032-570501212b00")).unwrap();
+        let req = SendRequest { tx_folder: folder.display().to_string(), ..req };
+        assert_eq!(ctx.finish(&req, "duplicate"), Ok(FinishOutcome::AlreadyFinalized));
     }
 
     fn book(policy: &str) -> Book {
@@ -2094,6 +3043,7 @@ mod tests {
     fn policy_table() {
         let alice_env = Sender { claimed: Some("grin1x".into()), messenger: Some("grin1alicemsg".into()) };
         let alice_tor = Sender { claimed: Some("grin1alice".into()), messenger: None };
+        let bob_env = Sender { claimed: None, messenger: Some("grin1bob".into()) };
         let bob = Sender { claimed: Some("grin1bob".into()), messenger: None };
         let stranger = Sender { claimed: Some("grin1eve".into()), messenger: None };
         let no_addr = Sender { claimed: None, messenger: None };
@@ -2102,16 +3052,21 @@ mod tests {
         for s in [&alice_env, &alice_tor, &bob, &stranger, &no_addr] {
             assert!(inboxed(&decide(&book("off"), s)), "off {s:?}");
         }
-        // ask (default): a contact with auto is accepted (its CLAIMED address is
-        // enough since book v2); a stranger is asked about; a contact with
-        // auto=no and a request with no address are not accepted automatically.
+        // ask_all must ask for every sender, including saved contacts.
+        for s in [&alice_env, &alice_tor, &bob_env, &bob, &stranger, &no_addr] {
+            assert!(asks(&decide(&book("ask_all"), s)), "ask_all {s:?}");
+        }
+        // ask: only the authenticated contact with auto is accepted; a Tor
+        // sender is asked even when it claims the address of a known contact.
         assert!(accepted(&decide(&book("ask"), &alice_env)));
-        assert!(accepted(&decide(&book("ask"), &alice_tor)), "the claimed address of a contact is trusted for a payment");
-        assert!(inboxed(&decide(&book("ask"), &bob)), "contact with auto off");
+        assert!(inboxed(&decide(&book("ask"), &bob_env)), "authenticated contact with auto disabled stays in inbox");
+        assert!(asks(&decide(&book("ask"), &alice_tor)), "a claimed contact address is not authenticated");
+        assert!(asks(&decide(&book("ask"), &bob)), "a claimed address cannot identify even a disabled contact");
         assert!(asks(&decide(&book("ask"), &stranger)));
         assert!(asks(&decide(&book("ask"), &no_addr)), "no address: still a stranger");
         // contacts: the same automatic contact acceptance, strangers to the inbox.
-        assert!(accepted(&decide(&book("contacts"), &alice_tor)));
+        assert!(accepted(&decide(&book("contacts"), &alice_env)));
+        assert!(inboxed(&decide(&book("contacts"), &alice_tor)));
         assert!(inboxed(&decide(&book("contacts"), &stranger)));
         assert!(inboxed(&decide(&book("contacts"), &no_addr)));
         assert!(inboxed(&decide(&book("contacts"), &bob)));
@@ -2119,6 +3074,11 @@ mod tests {
         for s in [&alice_env, &alice_tor, &bob, &stranger, &no_addr] {
             assert!(accepted(&decide(&book("all"), s)), "all {s:?}");
         }
+        let who = match decide(&book("all"), &alice_tor) {
+            Decision::Accept(w) => w,
+            other => panic!("{other:?}"),
+        };
+        assert!(!who.contains("Alice"), "unverified Tor sender labeled as contact: {who}");
         // A signed envelope from an unknown messenger key stays a stranger even
         // if it claims a contact's slatepack address.
         let impostor = Sender { claimed: Some("grin1alice".into()), messenger: Some("grin1evilmsg".into()) };
@@ -2131,40 +3091,180 @@ mod tests {
         assert!(!who.contains("Alice"), "{who}");
     }
 
-    /// Old books (no "version") keep their mode except the old default
-    /// "contacts", which becomes "ask"; the file is rewritten as v2.
+    #[test]
+    fn corrupted_book_is_not_replaced_and_policy_fails_closed() {
+        let dir = temp_dir("corrupt-book-preserved");
+        fs::create_dir_all(&dir).unwrap();
+        let bad = b"{ corrupt";
+        fs::write(book_path(&dir), bad).unwrap();
+        assert_eq!(load_book(&dir).auto_accept, "off");
+        assert!(book_add(&dir, "grin1new", "New", None, false).is_err());
+        assert_eq!(fs::read(book_path(&dir)).unwrap(), bad);
+    }
+
+    #[test]
+    fn concurrent_book_inserts_do_not_lose_or_replace_entries() {
+        let dir = temp_dir("book-concurrent-insert");
+        fs::create_dir_all(&dir).unwrap();
+        let barrier = std::sync::Arc::new(std::sync::Barrier::new(12));
+        let mut threads = Vec::new();
+        for i in 0..12 {
+            let dir = dir.clone(); let barrier = barrier.clone();
+            threads.push(std::thread::spawn(move || {
+                barrier.wait();
+                book_add(&dir, &format!("grin1{i}"), "Test", None, false)
+            }));
+        }
+        for t in threads { t.join().unwrap().unwrap(); }
+        let b = load_book_checked(&dir).unwrap();
+        assert_eq!(b.contacts.len(), 12);
+        assert!(b.contacts.iter().all(|c| !c.auto));
+        assert!(book_add(&dir, "grin10", "Replacement", None, false).is_err());
+    }
+
+    #[test]
+    fn cli_insert_only_is_atomic_and_disables_auto_accept() {
+        let dir = temp_dir("book-cli-insert-only");
+        fs::create_dir_all(&dir).unwrap();
+        let id = glaux_tor_arti::address_from_key("tgrin", &[7; 32]).unwrap();
+        let barrier = std::sync::Arc::new(std::sync::Barrier::new(2));
+        let mut threads = Vec::new();
+        for name in ["Alice", "Other"] {
+            let dir = dir.clone(); let id = id.clone(); let barrier = barrier.clone();
+            threads.push(std::thread::spawn(move || {
+                let args = vec!["grinsight-tor".into(), "book".into(), "add".into(), "--user-dir".into(), dir.to_string_lossy().into_owned(), "--id".into(), id, "--name".into(), name.into(), "--auto".into(), "no".into(), "--insert-only".into()];
+                barrier.wait();
+                book_cmd(&args)
+            }));
+        }
+        let successes = threads.into_iter().map(|t| t.join().unwrap()).filter(Result::is_ok).count();
+        assert_eq!(successes, 1);
+        let book = load_book_checked(&dir).unwrap();
+        assert_eq!(book.contacts.len(), 1);
+        assert!(!book.contacts[0].auto);
+    }
+
+    #[test]
+    fn catalogue_bind_race_preserves_name_and_trust_and_rejects_conflicts() {
+        let dir = temp_dir("book-bind-race");
+        fs::create_dir_all(&dir).unwrap();
+        let id = glaux_tor_arti::address_from_key("tgrin", &[7; 32]).unwrap();
+        let peer_a = glaux_tor_arti::address_from_key("tgrin", &[8; 32]).unwrap();
+        let peer_b = glaux_tor_arti::address_from_key("tgrin", &[9; 32]).unwrap();
+        book_add(&dir, &id, "Local name", None, true).unwrap();
+        let barrier = std::sync::Arc::new(std::sync::Barrier::new(2));
+        let mut threads = Vec::new();
+        for peer in [peer_a.clone(), peer_b.clone()] {
+            let dir = dir.clone(); let id = id.clone(); let barrier = barrier.clone();
+            threads.push(std::thread::spawn(move || {
+                let args = vec!["grinsight-tor".into(), "book".into(), "add".into(), "--user-dir".into(), dir.to_string_lossy().into_owned(), "--id".into(), id, "--name".into(), "Remote name".into(), "--messenger".into(), peer, "--bind-if-compatible".into()];
+                barrier.wait();
+                book_cmd(&args)
+            }));
+        }
+        let successes = threads.into_iter().map(|t| t.join().unwrap()).filter(Result::is_ok).count();
+        assert_eq!(successes, 1);
+        let book = load_book_checked(&dir).unwrap();
+        assert_eq!(book.contacts.len(), 1);
+        assert_eq!(book.contacts[0].name, "Local name");
+        assert!(book.contacts[0].auto);
+        assert!(matches!(book.contacts[0].messenger.as_deref(), Some(x) if x == peer_a.as_str() || x == peer_b.as_str()));
+    }
+
+    #[test]
+    fn accepted_messenger_cannot_overwrite_or_alias_existing_contact() {
+        let dir = temp_dir("contact-collision");
+        fs::create_dir_all(&dir).unwrap();
+        save_book(&dir, &book("ask")).unwrap();
+        let before = fs::read_to_string(book_path(&dir)).unwrap();
+        // Attacker signs with their own key while claiming Alice's slate address.
+        assert!(book_add(&dir, "grin1alice", "Attacker", Some("grin1evilmsg"), true).is_err());
+        assert!(book_add(&dir, "grin1new", "Attacker", Some("grin1alicemsg"), true).is_err());
+        assert!(book_add(&dir, "grin1alicemsg", "Attacker", Some("grin1evilmsg"), true).is_err());
+        assert!(book_add(&dir, "grin1new", "Attacker", Some("grin1alice"), true).is_err());
+        assert_eq!(before, fs::read_to_string(book_path(&dir)).unwrap());
+        assert!(book_add(&dir, "grin1new", "New", Some("grin1newmsg"), true).is_ok());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn manually_saved_foreign_contact_is_not_auto_trusted() {
+        let dir = temp_dir("unverified-contact");
+        fs::create_dir_all(&dir).unwrap();
+        save_book(&dir, &book("ask_all")).unwrap();
+        assert!(book_add(&dir, "grin1foreign", "New", None, false).is_ok());
+        let b = load_book(&dir);
+        let c = b.contacts.iter().find(|c| c.id == "grin1foreign").unwrap();
+        assert!(!c.auto);
+        assert!(c.messenger.is_none());
+        assert!(book_add(&dir, "grin1alice", "Replacement", None, false).is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn nostr_mode_requires_local_proxy_or_explicit_consent_for_exact_url() {
+        let dir = temp_dir("nostr-settings"); fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("settings.json");
+        assert!(read_nostr_mode(&dir).unwrap().is_none());
+        fs::write(&path, json!({"messenger_nostr_mode":"i2p","messenger_nostr_url":"ws://relay.test.i2p","messenger_nostr_proxy":"127.0.0.1:7656"}).to_string()).unwrap();
+        assert!(matches!(read_nostr_mode(&dir).unwrap(), Some(NetworkMode::NostrI2p { .. })));
+        fs::write(&path, json!({"messenger_nostr_mode":"i2p","messenger_nostr_url":"ws://relay.test.i2p","messenger_nostr_proxy":"192.0.2.5:7656"}).to_string()).unwrap();
+        assert!(read_nostr_mode(&dir).is_err());
+        fs::write(&path, json!({"messenger_nostr_mode":"direct","messenger_nostr_url":"wss://relay.test","messenger_nostr_consent_url":"wss://another.test"}).to_string()).unwrap();
+        assert!(read_nostr_mode(&dir).is_err());
+        fs::write(&path, json!({"messenger_nostr_mode":"direct","messenger_nostr_url":"wss://relay.test","messenger_nostr_consent_url":"wss://relay.test"}).to_string()).unwrap();
+        assert!(matches!(read_nostr_mode(&dir).unwrap(), Some(NetworkMode::NostrDirect { consent: true, .. })));
+        fs::write(&path, json!({"messenger_nostr_mode":"i2p_direct","messenger_nostr_proxy":"127.0.0.1:7656"}).to_string()).unwrap();
+        assert!(matches!(read_nostr_mode(&dir).unwrap(), Some(NetworkMode::I2p { .. })));
+        fs::write(&path, json!({"messenger_nostr_mode":"i2p_direct","messenger_nostr_proxy":"192.0.2.5:7656"}).to_string()).unwrap();
+        assert!(read_nostr_mode(&dir).is_err());
+        let _ = fs::remove_file(path); let _ = fs::remove_dir(dir);
+    }
+
+    #[test]
+    fn bridge_selection_fails_closed_and_does_not_expose_configuration() {
+        let dir = temp_dir("bridge-settings");
+        fs::create_dir_all(&dir).unwrap();
+        assert!(read_bridge_settings(&dir).unwrap().is_none());
+        let program = dir.join("transport-test");
+        fs::write(&program, "test").unwrap();
+        let path = dir.join("settings.json");
+        let cfg = json!({"tor_bridge_mode":"obfs4", "tor_bridge_line":"obfs4 example:443 secret", "tor_bridge_binary":program});
+        fs::write(&path, cfg.to_string()).unwrap();
+        let selected = read_bridge_settings(&dir).unwrap().unwrap();
+        assert_eq!(selected.line, "obfs4 example:443 secret");
+        let snowflake = json!({"tor_bridge_mode":"snowflake", "tor_bridge_line":"Bridge snowflake example:443 token", "tor_bridge_binary":program});
+        fs::write(&path, snowflake.to_string()).unwrap();
+        assert_eq!(read_bridge_settings(&dir).unwrap().unwrap().line, "snowflake example:443 token");
+        assert!(matches!(select_messenger_mode(Some("http://relay"), false, true, true), None));
+        let broken = json!({"tor_bridge_mode":"snowflake", "tor_bridge_line":"obfs4 bad secret", "tor_bridge_binary":program});
+        fs::write(&path, broken.to_string()).unwrap();
+        let err = match read_bridge_settings(&dir) { Err(e) => e, _ => panic!("invalid config accepted") };
+        assert!(!err.contains("secret"));
+        fs::write(&path, "{").unwrap();
+        assert!(read_bridge_settings(&dir).is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn book_v1_migration_and_default() {
         let dir = temp_dir("book-migrate");
         fs::create_dir_all(&dir).unwrap();
         let p = book_path(&dir);
-        fs::write(&p, r#"{"auto_accept":"contacts","contacts":[]}"#).unwrap();
-        let b = load_book(&dir);
-        assert_eq!((b.version, b.auto_accept.as_str()), (BOOK_VERSION, "ask"));
-        let saved: Value = serde_json::from_str(&fs::read_to_string(&p).unwrap()).unwrap();
-        assert_eq!(saved["version"], 2, "{saved}");
-        assert_eq!(saved["auto_accept"], "ask");
-        for mode in ["off", "all"] {
-            fs::write(&p, format!(r#"{{"auto_accept":"{mode}","contacts":[]}}"#)).unwrap();
+        for old in ["ask", "contacts", "all", "off"] {
+            fs::write(&p, format!(r#"{{"version":2,"auto_accept":"{old}","contacts":[]}}"#)).unwrap();
             let b = load_book(&dir);
-            assert_eq!(b.auto_accept, mode, "the user's mode is not changed");
             assert_eq!(b.version, BOOK_VERSION);
+            assert_eq!(b.auto_accept, if old == "off" { "off" } else { "ask_all" });
         }
-        // A missing file is the new default ("ask").
-        let empty = temp_dir("book-default");
-        let b = load_book(&empty);
-        assert_eq!((b.version, b.auto_accept.as_str()), (BOOK_VERSION, "ask"));
-        assert_eq!(default_policy(), "ask");
+        assert_eq!(default_policy(), "ask_all");
         let _ = fs::remove_dir_all(&dir);
-        let _ = fs::remove_dir_all(&empty);
     }
 
-    // ---- grin-wallet 5.5.1 (commit f097811) foreign API exact bytes --------
+
+
     const GW: &str = include_str!("../tests/fixtures/grin_wallet_5_5_1_foreign.json");
-
-    fn gw() -> Value {
-        serde_json::from_str(GW).unwrap()
-    }
+    fn gw() -> Value { serde_json::from_str(GW).unwrap() }
 
     /// The request and the expected answer are the doctest of
     /// `api/src/foreign_rpc.rs` of grin-wallet 5.5.1: our handler answers it
@@ -2211,6 +3311,9 @@ mod tests {
             tx_folder: folder.display().to_string(),
             messenger: None,
             messenger_only: false,
+            expected_mode: None,
+            expected_route: None,
+            armor_sha256: None,
         };
         fs::write(ctx.sends_dir().join(format!("{sid}.json")), serde_json::to_string(&req).unwrap()).unwrap();
         // The real wallet writes the finalized I3 slate next to the tx; the
@@ -2220,6 +3323,10 @@ mod tests {
         ctx.finish_fn = Some(Arc::new(move |_r, _a| fs::write(folder2.join("invoice-i3.json"), &i3).map_err(|e| e.to_string())));
         let ans: Value = serde_json::from_str(&handle_foreign(&ctx, f["blocks"]["finalize_tx_request"].to_string().as_bytes())).unwrap();
         assert_eq!(ans, f["blocks"]["finalize_tx_response"], "finalize_tx answers with the finalized I3 slate");
+        fs::remove_file(folder.join("invoice-i3.json")).unwrap();
+        ctx.finish_fn = Some(Arc::new(|_, _| Ok(())));
+        let missing: Value = serde_json::from_str(&handle_foreign(&ctx, f["blocks"]["finalize_tx_request"].to_string().as_bytes())).unwrap();
+        assert!(missing["error"]["message"].as_str().unwrap().contains("I3"));
         let _ = fs::remove_dir_all(ctx.user_dir.parent().unwrap());
     }
 
@@ -2245,7 +3352,7 @@ mod tests {
     }
 
     #[test]
-    fn ask_accept_within_the_hold_returns_s2_and_adds_the_contact() {
+    fn ask_accept_within_the_hold_returns_s2_without_trusting_claimed_contact() {
         let f = gw();
         let mut ctx = test_ctx("ask-accept");
         write_book(&ctx, "ask");
@@ -2265,9 +3372,9 @@ mod tests {
         t.join().unwrap();
         assert_eq!(ans, f["blocks"]["receive_tx_response"], "S2 in the same answer");
         let b = load_book(&ctx.user_dir);
-        let alice = b.contacts.iter().find(|c| c.id == claimed).expect("contact added");
-        assert!(alice.auto);
-        assert_eq!(alice.name, "Alice");
+        let contact = b.contacts.iter().find(|c| c.id == claimed).expect("requested contact");
+        assert!(!contact.auto, "unverified contact must not be auto-trusted");
+        assert!(contact.messenger.is_none(), "unverified contact must not have a trusted messenger binding");
         assert!(!ctx.pending_json(&sid).exists(), "cleaned up");
         assert_eq!(ctx.pending_count(), 0);
         let _ = fs::remove_dir_all(ctx.user_dir.parent().unwrap());
@@ -2326,7 +3433,7 @@ mod tests {
             let sid = format!("3436430c-2b02-624c-2032-570501212b{:02}", i);
             let p = Pending {
                 slate_id: sid.clone(), amount: 1, fee: 0, from: None, channel: "tor-foreign".into(),
-                received_at: now(), expires_at: now() + 40, sender_verified: false, peer: None,
+                received_at: now(), expires_at: now() + 40, sender_verified: false, peer: None, transport_mode: None, transport_route: None,
             };
             write_atomic(&ctx.pending_json(&sid), serde_json::to_string(&p).unwrap().as_bytes()).unwrap();
         }
@@ -2360,7 +3467,7 @@ mod tests {
         }));
         let sid = "6436430c-2b02-624c-2032-570501212b00";
         let armor = "BEGINSLATEPACK. x. ENDSLATEPACK.";
-        ask_messenger(&ctx, "grinmsg1peer", armor, sid, Some("tgrin1sender"), 25_000_000_000, 10_000_000).unwrap();
+        ask_messenger(&ctx, "grinmsg1peer", armor, sid, Some("tgrin1sender"), 25_000_000_000, 10_000_000, None).unwrap();
         assert_eq!(ctx.pending_count(), 1);
         let p = ctx.find_pending(sid).expect("pending");
         assert_eq!((p.channel.as_str(), p.sender_verified, p.peer.as_deref()), ("messenger", true, Some("grinmsg1peer")));
@@ -2488,6 +3595,9 @@ mod tests {
             tx_folder: "t".into(),
             messenger: None,
             messenger_only: false,
+            expected_mode: None,
+            expected_route: None,
+            armor_sha256: None,
         })
         .unwrap()
     }
@@ -2615,23 +3725,23 @@ mod tests {
         fs::create_dir_all(&dir).unwrap();
         let f = dir.join("messenger-processed.txt");
         // first start: what is already in the history counts as handled
-        let p = Processed::open(&f, || vec!["old-1".into(), "old-2".into()]);
+        let p = Processed::open(&f, || vec!["old-1".into(), "old-2".into()]).unwrap();
         assert_eq!(p.baselined, 2);
         assert!(p.contains("old-1"));
         drop(p);
         // later start: the file is the truth; history is NOT re-baselined, so a
         // message ACKed but not handled before the stop is handled now
-        let mut p = Processed::open(&f, || vec!["acked-not-handled".into()]);
+        let mut p = Processed::open(&f, || vec!["acked-not-handled".into()]).unwrap();
         assert_eq!(p.baselined, 0);
         assert!(!p.contains("acked-not-handled"));
         p.mark("acked-not-handled").unwrap();
         assert!(p.mark("bad\nid").is_err());
         drop(p);
-        let p = Processed::open(&f, Vec::new);
+        let p = Processed::open(&f, Vec::new).unwrap();
         assert!(p.contains("acked-not-handled") && p.contains("old-2"));
         // empty history on first start still creates the file
         let g = dir.join("empty.txt");
-        let _ = Processed::open(&g, Vec::new);
+        let _ = Processed::open(&g, Vec::new).unwrap();
         assert!(g.exists());
         let _ = fs::remove_dir_all(&dir);
     }
@@ -2648,25 +3758,498 @@ mod tests {
         let f = dir.join("messenger-processed.txt");
         let msg = |id: &str| (id.to_string(), "peer".to_string(), format!("armor-{id}"));
         // run 1: history = [m1]; handled
-        let mut done = Processed::open(&f, Vec::new);
+        let mut done = Processed::open(&f, Vec::new).unwrap();
         let mut seen = Vec::new();
-        process_unhandled(vec![msg("m1")], &mut done, |_, a| seen.push(a.to_string()));
+        process_unhandled(vec![msg("m1")], &mut done, |_, a| { seen.push(a.to_string()); Ok(()) });
         assert_eq!(seen, vec!["armor-m1"]);
         // m2 arrives, is stored in the history and ACKed; the daemon stops
         // before the handler ran (nothing marked)
         drop(done);
         // run 2 (restart): live events are empty, the history has m1 + m2
-        let mut done = Processed::open(&f, || vec!["m1".into(), "m2".into()]);
+        let mut done = Processed::open(&f, || vec!["m1".into(), "m2".into()]).unwrap();
         let mut seen = Vec::new();
-        process_unhandled(vec![msg("m1"), msg("m2")], &mut done, |_, a| seen.push(a.to_string()));
+        process_unhandled(vec![msg("m1"), msg("m2")], &mut done, |_, a| { seen.push(a.to_string()); Ok(()) });
         assert_eq!(seen, vec!["armor-m2"], "only the ACKed but unhandled message");
         drop(done);
         // run 3: nothing left
-        let mut done = Processed::open(&f, Vec::new);
+        let mut done = Processed::open(&f, Vec::new).unwrap();
         let mut seen = Vec::new();
-        process_unhandled(vec![msg("m1"), msg("m2")], &mut done, |_, a| seen.push(a.to_string()));
+        process_unhandled(vec![msg("m1"), msg("m2")], &mut done, |_, a| { seen.push(a.to_string()); Ok(()) });
         assert!(seen.is_empty());
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn processed_message_list_read_error_does_not_rebaseline() {
+        let dir = std::env::temp_dir().join(format!("grinsight-processed-unreadable-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let called = std::cell::Cell::new(false);
+        let result = Processed::open(&dir, || { called.set(true); vec!["must-not-be-marked".into()] });
+        assert!(result.is_err());
+        assert!(!called.get());
+        let _ = fs::remove_dir(&dir);
+    }
+
+    #[test]
+    fn corrupt_processed_message_list_fails_closed() {
+        let dir = std::env::temp_dir().join(format!("grinsight-processed-corrupt-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("processed.txt");
+        fs::write(&file, "ok\nbad id\n").unwrap();
+        assert!(Processed::open(&file, Vec::new).is_err());
+        fs::write(&file, "partial-record").unwrap();
+        assert!(Processed::open(&file, Vec::new).is_err());
+        let _ = fs::remove_file(&file); let _ = fs::remove_dir(&dir);
+    }
+
+    #[test]
+    fn explicit_payment_route_rejects_fallback_and_legacy_backup_send() {
+        let mut req: SendRequest = serde_json::from_str(&req_json("send", "5436430c-2b02-624c-2032-570501212b00")).unwrap();
+        let a = "a".repeat(64); let b = "b".repeat(64);
+        assert!(validate_payment_route(&req, Some("direct"), None, None).is_ok());
+        assert!(validate_payment_route(&req, None, None, Some(("nostr_direct", &a))).is_err());
+        assert!(validate_payment_route(&req, Some("nostr_direct"), Some(&a), Some(("nostr_direct", &a))).is_err());
+        req.expected_mode = Some("nostr_direct".into()); req.expected_route = Some(a.clone());
+        assert!(validate_payment_route(&req, Some("nostr_direct"), Some(&a), Some(("nostr_direct", &a))).is_err());
+        req.messenger_only = true; req.messenger = Some("grinmsg1test".into());
+        assert!(validate_payment_route(&req, Some("nostr_direct"), Some(&a), Some(("nostr_direct", &a))).is_ok());
+        assert!(validate_payment_route(&req, Some("nostr_direct"), Some(&b), Some(("nostr_direct", &a))).is_err());
+        assert!(validate_payment_route(&req, Some("nostr_direct"), Some(&a), Some(("nostr_direct", &b))).is_err());
+        assert!(validate_payment_route(&req, Some("i2p_direct"), Some(&a), Some(("nostr_direct", &a))).is_err());
+        assert!(validate_payment_route(&req, Some("nostr_direct"), Some(&a), None).is_err());
+        assert!(validate_payment_route(&req, None, None, Some(("nostr_direct", &a))).is_err());
+        req.expected_mode = Some("tor".into()); req.expected_route = None; req.messenger_only = false;
+        assert!(validate_payment_route(&req, Some("nostr_direct"), Some(&a), Some(("nostr_direct", &a))).is_ok());
+        req.messenger_only = true;
+        assert!(validate_payment_route(&req, Some("nostr_direct"), Some(&a), Some(("nostr_direct", &a))).is_err());
+        assert!(validate_payment_route(&req, Some("direct"), None, None).is_ok());
+        assert!(validate_payment_route(&req, Some("relay"), None, None).is_err());
+        req.expected_mode = Some("bad".into());
+        assert!(validate_payment_route(&req, Some("direct"), None, None).is_err());
+    }
+
+    #[test]
+    fn route_hash_agrees_with_service_vectors_and_normalizes_local_proxy() {
+        assert_eq!(payment_route_tag("nostr_direct", "wss://relay.example", ""), "a17d971cda8df9b709f186a50812bc7831a508eaa3598e966ab9521a1563594f");
+        assert_eq!(payment_route_tag("i2p_direct", "", "bundled"), "ab3b2b6387d0c99825b3bbd4e58d428bde07de872aed03c0e318ee951c29b4ab");
+        let dir = temp_dir("route-tag-settings"); fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("settings.json"), json!({"messenger_nostr_mode":"i2p", "messenger_nostr_url":"ws://relay.example.i2p", "messenger_nostr_proxy":"127.0.0.1:4447"}).to_string()).unwrap();
+        assert_eq!(configured_backup_route(&dir).unwrap().unwrap().1, "264d0e20ae47ca5547f468b6a392e8b8238740746a00fe71dcbbd7be10a4e7fb");
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn processing_failure_is_not_marked_and_can_be_retried_after_restart() {
+        let dir = std::env::temp_dir().join(format!("grinsight-process-retry-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("processed.txt");
+        let msg = || ("m1".to_string(), "peer".to_string(), "armor".to_string());
+        let mut done = Processed::open(&path, Vec::new).unwrap();
+        let errors = process_unhandled(vec![msg()], &mut done, |_, _| Err("synthetic write failure".into()));
+        assert_eq!(errors.len(), 1); assert!(!done.contains("m1")); drop(done);
+        let mut done = Processed::open(&path, Vec::new).unwrap();
+        assert!(process_unhandled(vec![msg()], &mut done, |_, _| Ok(())).is_empty());
+        assert!(done.contains("m1")); drop(done);
+        assert!(Processed::open(&path, Vec::new).unwrap().contains("m1"));
+        let _ = fs::remove_file(&path); let _ = fs::remove_dir(&dir);
+    }
+
+    #[test]
+    fn recovery_real_invoice_child() {
+        let Ok(root)=std::env::var("GS_REAL_RECOVERY_CHILD") else{return;};
+        let mut ctx=test_ctx("v2-real-child");ctx.user_dir=Path::new(&root).join("user");ctx.work=Path::new(&root).join("work");
+        ctx.exe=std::env::var_os("GS_REAL_CORE").expect("GS_REAL_CORE").into();ctx.seeds=Path::new(&std::env::var("GS_REAL_I1_DIR").unwrap()).join("seed.txt");
+        let mut cfg=ServiceConfig::default();cfg.data_dir=ctx.work.join("messenger");cfg.network="tgrin".into();
+        let svc=WalletService::open(cfg,zeroize::Zeroizing::new([37;32])).unwrap();let mut scan=svc.begin_payment_scan().unwrap();let (page,_)=svc.next_payment_scan(&mut scan,10).unwrap();
+        assert_eq!(page.len(),1);assert!(!page[0].1);let m=&page[0].0;
+        handle_envelope(&ctx,&svc,&m.peer,m.armor.as_deref().unwrap()).unwrap();
+        let mut signal=fs::OpenOptions::new().create_new(true).write(true).open(Path::new(&root).join("result-synced")).unwrap();signal.write_all(b"ok").unwrap();signal.sync_all().unwrap();
+        std::thread::sleep(Duration::from_secs(30));
+    }
+
+    #[test]
+    #[ignore = "requires synthetic I1 fixture and GS_REAL_CORE"]
+    fn real_daemon_handler_kill_after_durable_invoice_before_journal_mark() {
+        use glaux_messenger::history::{History,MessageRecord,Direction};use glaux_messenger::envelope::MessageKind;
+        use std::process::{Command,Stdio};use std::time::Instant;
+        let fixture=std::env::var("GS_REAL_I1_DIR").expect("fixture");let mut ctx=test_ctx("v2-real-parent");let root=ctx.user_dir.parent().unwrap().to_path_buf();
+        ctx.exe=std::env::var_os("GS_REAL_CORE").expect("GS_REAL_CORE").into();ctx.seeds=Path::new(&fixture).join("seed.txt");
+        let armor=fs::read_to_string(Path::new(&fixture).join("i1.txt")).unwrap();let (state,sid,_,_,_)=ctx.info(&armor).unwrap();assert_eq!(state,"I1");
+        let seed=[37u8;32];let mut cfg=ServiceConfig::default();cfg.data_dir=ctx.work.join("messenger");cfg.network="tgrin".into();
+        let svc=WalletService::open(cfg.clone(),zeroize::Zeroizing::new(seed)).unwrap();svc.initialize_payment_checkpoint().unwrap();
+        let peer=glaux_messenger::Identity::from_seed([38;32],"tgrin").unwrap().address().clone();let r=MessageRecord{id:"00000000-0000-4000-8000-000000000078".into(),direction:Direction::Incoming,signature_verified:true,kind:MessageKind::Slatepack{armor:armor.clone(),encrypted:true},created_at:1,expires_at:None,local_expiry_opt_in:false};
+        let h=History::open(cfg.data_dir.join("history"),glaux_messenger_wallet::identity::storage_key(&seed,"tgrin")).unwrap();h.record(&peer,&r).unwrap();drop(h);drop(svc);
+        let mut child=Command::new(std::env::current_exe().unwrap()).args(["--exact","tests::recovery_real_invoice_child","--nocapture"]).env("GS_REAL_RECOVERY_CHILD",&root).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
+        let deadline=Instant::now()+Duration::from_secs(10);while !root.join("result-synced").exists()&&Instant::now()<deadline{std::thread::sleep(Duration::from_millis(20));}
+        if !root.join("result-synced").exists(){let _=child.kill();let _=child.wait();panic!("child did not persist result");}child.kill().unwrap();child.wait().unwrap();
+        assert_eq!(fs::read_to_string(ctx.work.join("inbox").join(format!("invoice-{sid}.txt"))).unwrap(),armor);
+        let svc=WalletService::open(cfg,zeroize::Zeroizing::new(seed)).unwrap();let mut scan=svc.begin_payment_scan().unwrap();let (page,_)=svc.next_payment_scan(&mut scan,10).unwrap();assert_eq!(page.len(),1);let m=&page[0].0;
+        handle_envelope(&ctx,&svc,&m.peer,m.armor.as_deref().unwrap()).unwrap();svc.mark_payment_processed_after_durable_handler(&mut scan,&m.peer,&m.id).unwrap();drop(svc);
+        let mut cfg=ServiceConfig::default();cfg.data_dir=ctx.work.join("messenger");cfg.network="tgrin".into();let svc=WalletService::open(cfg,zeroize::Zeroizing::new(seed)).unwrap();let mut scan=svc.begin_payment_scan().unwrap();let (page,done)=svc.next_payment_scan(&mut scan,10).unwrap();assert!(done&&page.is_empty());
+        let _=fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn incremental_stream_requires_contiguous_events_and_exact_generation() {
+        use glaux_messenger_wallet::service::{EventKind,EventsPage,WalletEvent,MessageView};
+        let view=MessageView{seq:0,id:"id".into(),peer:"peer".into(),direction:"incoming".into(),verified:true,kind:"slatepack".into(),text:None,armor:Some("s1".into()),encrypted:Some(true),created_at:1,expires_at:None};
+        let mut before:PaymentWatch=(0,32,[0;32],32,[0;32]);let start=std::time::Instant::now();
+        for n in 1..=1000u64 {
+            let page=EventsPage{epoch:"e".into(),next:n,events:vec![WalletEvent{seq:n,event:EventKind::Message{message:view.clone()}}]};
+            let mut after=before;after.0+=1;assert_eq!(incremental_payment_events(&page,n-1,&before,&after).unwrap().len(),1);before=after;
+        }
+        eprintln!("INCREMENTAL_EVENTS_1000_MS={}",start.elapsed().as_millis());
+        let gap=EventsPage{epoch:"e".into(),next:1002,events:vec![WalletEvent{seq:1002,event:EventKind::Message{message:view.clone()}}]};let mut after=before;after.0+=1;
+        assert!(incremental_payment_events(&gap,1000,&before,&after).is_none());
+        let missing=EventsPage{epoch:"e".into(),next:1001,events:vec![]};assert!(incremental_payment_events(&missing,1000,&before,&after).is_none());
+        let valid=EventsPage{epoch:"e".into(),next:1001,events:vec![WalletEvent{seq:1001,event:EventKind::Message{message:view}}]};
+        assert!(incremental_payment_events(&valid,1000,&before,&before).is_none());
+        after.2=[1;32];assert!(incremental_payment_events(&valid,1000,&before,&after).is_none());
+    }
+
+    #[test]
+    fn unsupported_states_and_missing_finalized_data_are_never_terminal() {
+        let ctx=test_ctx("missing-terminal");let sid="5436430c-2b02-624c-2032-570501212b00";
+        assert!(validate_incoming_slate_state("unknown",sid).is_err());assert!(validate_incoming_slate_state("S1","bad").is_err());
+        let folder=ctx.user_dir.join("tx");fs::create_dir_all(&folder).unwrap();let mut req:SendRequest=serde_json::from_str(&req_json("send",sid)).unwrap();req.tx_folder=folder.display().to_string();
+        fs::write(folder.join(FINALIZED_MARK),"done").unwrap();assert!(sync_finalized_result(&req).is_err());
+        fs::write(folder.join("spend-tx.hex"),"valid-synthetic").unwrap();assert!(sync_finalized_result(&req).is_ok());
+        let _=fs::remove_dir_all(ctx.user_dir.parent().unwrap());
+    }
+
+    #[test]
+    fn inbox_retry_is_idempotent_and_rejects_conflicting_message_or_peer() {
+        let ctx = test_ctx("retry-inbox");
+        let meta = json!({"kind":"invoice"});
+        let name = "invoice-test.txt";
+        persist_messenger_inbox(&ctx, name, "peer-a", "armor-a", &meta).unwrap();
+        persist_messenger_inbox(&ctx, name, "peer-a", "armor-a", &meta).unwrap();
+        assert!(persist_messenger_inbox(&ctx, name, "peer-b", "armor-a", &meta).is_err());
+        assert!(persist_messenger_inbox(&ctx, name, "peer-a", "armor-b", &meta).is_err());
+        assert_eq!(fs::read(ctx.work.join("inbox").join(name)).unwrap(), b"armor-a");
+        let _ = fs::remove_dir_all(ctx.user_dir.parent().unwrap());
+    }
+
+    #[test]
+    fn failed_inbox_metadata_can_be_retried_without_replacing_slatepack() {
+        let ctx = test_ctx("retry-inbox-metadata");
+        let dir = ctx.work.join("inbox"); fs::create_dir_all(&dir).unwrap();
+        let blocked = dir.join("invoice-test.meta.json"); fs::create_dir(&blocked).unwrap();
+        assert!(persist_messenger_inbox(&ctx, "invoice-test.txt", "peer-a", "armor-a", &json!({})).is_err());
+        fs::remove_dir(&blocked).unwrap();
+        persist_messenger_inbox(&ctx, "invoice-test.txt", "peer-a", "armor-a", &json!({})).unwrap();
+        assert_eq!(fs::read(dir.join("invoice-test.txt")).unwrap(), b"armor-a");
+        let _ = fs::remove_dir_all(ctx.user_dir.parent().unwrap());
+    }
+
+    #[test]
+    fn incoming_claim_prevents_peer_route_and_content_equivocation_after_restart() {
+        let ctx = test_ctx("incoming-claim");
+        let sid = "5436430c-2b02-624c-2032-570501212b00";
+        {
+            let _guard = incoming_slate_lock(&ctx, sid).unwrap();
+            ensure_inbound_claim(&ctx, sid, "peer-a", "armor-a", "nostr_direct", Some(&"a".repeat(64))).unwrap();
+            ensure_inbound_claim(&ctx, sid, "peer-a", "armor-a", "nostr_direct", Some(&"a".repeat(64))).unwrap();
+            assert!(ensure_inbound_claim(&ctx, sid, "peer-b", "armor-a", "nostr_direct", Some(&"a".repeat(64))).is_err());
+            assert!(ensure_inbound_claim(&ctx, sid, "peer-a", "armor-b", "nostr_direct", Some(&"a".repeat(64))).is_err());
+            assert!(ensure_inbound_claim(&ctx, sid, "peer-a", "armor-a", "i2p_direct", Some(&"b".repeat(64))).is_err());
+            mark_inbound_outcome(&ctx, sid, "accepted").unwrap();
+        }
+        assert_eq!(inbound_outcome(&ctx, sid).unwrap().as_deref(), Some("accepted"));
+        assert!(mark_inbound_outcome(&ctx, sid, "declined").is_err());
+        let _ = fs::remove_dir_all(ctx.user_dir.parent().unwrap());
+    }
+
+    #[test]
+    fn pending_answer_stays_on_original_route_and_legacy_backup_is_rejected() {
+        let a = "a".repeat(64); let b = "b".repeat(64);
+        assert!(pending_route_matches(Some("i2p_direct"), Some(&a), "i2p_direct", Some(&a), Some(("i2p_direct", &a))));
+        assert!(!pending_route_matches(Some("i2p_direct"), Some(&a), "i2p_direct", Some(&b), Some(("i2p_direct", &b))));
+        assert!(!pending_route_matches(Some("i2p_direct"), Some(&a), "nostr_direct", Some(&a), Some(("i2p_direct", &a))));
+        assert!(!pending_route_matches(Some("nostr_direct"), Some(&a), "direct", None, None));
+        assert!(!pending_route_matches(None, None, "nostr_direct", Some(&a), Some(("nostr_direct", &a))));
+        assert!(pending_route_matches(None, None, "direct", None, None));
+    }
+
+    #[test]
+    fn inbox_refuses_replay_over_a_different_channel() {
+        let ctx = test_ctx("retry-inbox-route");
+        let a = json!({"transport_mode":"nostr_i2p"});
+        let b = json!({"transport_mode":"nostr_direct"});
+        persist_messenger_inbox(&ctx, "invoice-test.txt", "peer-a", "armor-a", &a).unwrap();
+        assert!(persist_messenger_inbox(&ctx, "invoice-test.txt", "peer-a", "armor-a", &b).is_err());
+        let _ = fs::remove_dir_all(ctx.user_dir.parent().unwrap());
+    }
+
+    #[test]
+    fn released_journal_blocks_s1_and_i2_before_metadata_updates() {
+        let mut ctx = test_ctx("release-before-meta");
+        let folder=ctx.user_dir.join("tx"); fs::create_dir_all(&folder).unwrap();
+        let sid="5436430c-2b02-624c-2032-570501212b00";
+        let mut req:SendRequest=serde_json::from_str(&req_json("send",sid)).unwrap();
+        req.tx_folder=folder.display().to_string(); req.expected_mode=Some("nostr_direct".into());
+        req.context=folder.join("send-context.json").display().to_string(); fs::write(&req.context,"{}").unwrap();
+        fs::write(folder.join("meta.json"),json!({"slate_id":sid,"kind":"send","stage":"waiting_answer"}).to_string()).unwrap();
+        let journal=ctx.pending_file();
+        fs::write(&journal,format!("{}\n",json!({"kind":"payment","what":"send","slate_id":sid,"wallet":1,"tip_height":1,"commits":"a".repeat(66)}))).unwrap();
+        assert!(with_backup_send_lock(&ctx,&req,||Ok(())).is_ok());
+        fs::remove_file(&req.context).unwrap(); assert!(with_backup_send_lock(&ctx,&req,||Ok(())).is_err()); fs::write(&req.context,"{}").unwrap();
+        fs::write(&journal,format!("{}\n{}\n",json!({"kind":"payment","what":"send","slate_id":sid,"wallet":1,"tip_height":1,"commits":"a".repeat(66)}),json!({"kind":"release","slate_id":sid}))).unwrap();
+        assert!(with_backup_send_lock(&ctx,&req,||Ok(())).is_err());
+        let finalized=Arc::new(std::sync::atomic::AtomicBool::new(false)); let flag=finalized.clone();
+        ctx.finish_fn=Some(Arc::new(move |_,_| { flag.store(true,Ordering::SeqCst); Ok(()) }));
+        assert!(ctx.finish(&req,"late S2").is_err()); assert!(!finalized.load(Ordering::SeqCst));
+        req.kind="reply".into(); fs::write(folder.join("meta.json"),json!({"slate_id":sid,"kind":"pay_invoice","stage":"waiting_answer"}).to_string()).unwrap();
+        fs::write(&journal,format!("{}\n",json!({"kind":"payment","what":"invoice","slate_id":sid,"wallet":1,"tip_height":1,"commits":"a".repeat(66)}))).unwrap();
+        assert!(with_backup_send_lock(&ctx,&req,||Ok(())).is_ok());
+        fs::write(&journal,format!("{}\n{}\n",json!({"kind":"payment","what":"invoice","slate_id":sid,"wallet":1,"tip_height":1,"commits":"a".repeat(66)}),json!({"kind":"release","slate_id":sid}))).unwrap();
+        assert!(with_backup_send_lock(&ctx,&req,||Ok(())).is_err());
+        fs::write(&journal,format!("{}\n{}\n",json!({"kind":"payment","what":"invoice","slate_id":sid,"wallet":1,"tip_height":1,"commits":"a".repeat(66)}),json!({"kind":"inputs","what":"send","wallet":1}))).unwrap();
+        assert!(with_backup_send_lock(&ctx,&req,||Ok(())).is_err());
+        fs::write(&journal,"{broken").unwrap(); assert!(with_backup_send_lock(&ctx,&req,||Ok(())).is_err());
+        let mut name=journal.as_os_str().to_os_string(); name.push(".lock");
+        let lock=fs::OpenOptions::new().write(true).open(PathBuf::from(name)).unwrap(); assert!(lock.try_lock().is_ok()); drop(lock);
+        fs::remove_file(&journal).unwrap(); assert!(with_backup_send_lock(&ctx,&req,||Ok(())).is_err());
+        fs::File::create(&journal).unwrap().set_len(64 * 1024 * 1024 + 1).unwrap(); assert!(with_backup_send_lock(&ctx,&req,||Ok(())).is_err());
+        let _=fs::remove_dir_all(ctx.user_dir.parent().unwrap());
+    }
+
+    #[test]
+    fn backup_send_and_s2_refuse_a_cancelled_payment() {
+        let mut ctx = test_ctx("backup-cancel-before");
+        let folder = ctx.user_dir.join("tx"); fs::create_dir_all(&folder).unwrap();
+        let sid = "5436430c-2b02-624c-2032-570501212b00";
+        fs::write(folder.join("meta.json"), json!({"slate_id":sid,"kind":"send","stage":"cancelled"}).to_string()).unwrap();
+        let mut req: SendRequest = serde_json::from_str(&req_json("send", sid)).unwrap();
+        req.tx_folder = folder.display().to_string(); req.expected_mode = Some("nostr_direct".into());
+        let called = std::sync::atomic::AtomicBool::new(false);
+        assert!(with_backup_send_lock(&ctx, &req, || { called.store(true, Ordering::SeqCst); Ok(()) }).is_err());
+        assert!(!called.load(Ordering::SeqCst));
+        let finalized = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let flag = finalized.clone(); ctx.finish_fn = Some(Arc::new(move |_, _| { flag.store(true, Ordering::SeqCst); Ok(()) }));
+        assert!(ctx.finish(&req, "synthetic S2").is_err());
+        assert!(!finalized.load(Ordering::SeqCst));
+        let _ = fs::remove_dir_all(ctx.user_dir.parent().unwrap());
+    }
+
+    #[test]
+    fn backup_reply_and_invoice_allow_only_expected_stage_less_metadata() {
+        let ctx = test_ctx("backup-stage-less");
+        let folder = ctx.user_dir.join("tx"); fs::create_dir_all(&folder).unwrap();
+        let sid = "7436430c-2b02-624c-2032-570501212b00";
+        let mut req: SendRequest = serde_json::from_str(&req_json("invoice", sid)).unwrap();
+        req.tx_folder = folder.display().to_string(); req.expected_mode = Some("nostr_direct".into());
+        fs::write(folder.join("meta.json"), json!({"slate_id":sid,"kind":"invoice"}).to_string()).unwrap();
+        assert!(with_backup_send_lock(&ctx, &req, || Ok(())).is_ok());
+        req.kind = "reply".into();
+        assert!(with_backup_send_lock(&ctx, &req, || Ok(())).is_err());
+        fs::write(folder.join("meta.json"), json!({"slate_id":sid,"kind":"receive"}).to_string()).unwrap();
+        assert!(with_backup_send_lock(&ctx, &req, || Ok(())).is_ok());
+        fs::write(folder.join("meta.json"), json!({"slate_id":sid,"kind":"pay_invoice"}).to_string()).unwrap();
+        assert!(with_backup_send_lock(&ctx, &req, || Ok(())).is_err());
+        fs::write(folder.join("meta.json"), json!({"slate_id":sid,"kind":"pay_invoice","stage":"waiting_issuer"}).to_string()).unwrap();
+        fs::write(ctx.pending_file(),format!("{}\n",json!({"kind":"payment","what":"invoice","slate_id":sid,"wallet":1,"tip_height":1,"commits":"a".repeat(66)}))).unwrap();
+        assert!(with_backup_send_lock(&ctx, &req, || Ok(())).is_ok());
+        fs::write(folder.join("meta.json"), json!({"slate_id":sid,"kind":"receive","stage":"cancelled"}).to_string()).unwrap();
+        assert!(with_backup_send_lock(&ctx, &req, || Ok(())).is_err());
+        let _ = fs::remove_dir_all(ctx.user_dir.parent().unwrap());
+    }
+
+    #[test]
+    fn cancellation_waits_until_backup_send_releases_slate_lock() {
+        let ctx = Arc::new(test_ctx("backup-cancel-during"));
+        let folder = ctx.user_dir.join("tx"); fs::create_dir_all(&folder).unwrap();
+        let sid = "6436430c-2b02-624c-2032-570501212b00";
+        fs::write(folder.join("meta.json"), json!({"slate_id":sid,"kind":"send","stage":"waiting_answer"}).to_string()).unwrap();
+        let mut req: SendRequest = serde_json::from_str(&req_json("send", sid)).unwrap();
+        req.tx_folder = folder.display().to_string(); req.expected_mode = Some("nostr_direct".into());
+        req.context=folder.join("send-context.json").display().to_string();fs::write(&req.context,"{}").unwrap();
+        fs::write(ctx.pending_file(),format!("{}\n",json!({"kind":"payment","what":"send","slate_id":sid,"wallet":1,"tip_height":1,"commits":"a".repeat(66)}))).unwrap();
+        let (entered_tx, entered_rx) = std::sync::mpsc::channel();
+        let (release_tx, release_rx) = std::sync::mpsc::channel();
+        let send_ctx = ctx.clone(); let send_req = req.clone();
+        let sender = std::thread::spawn(move || with_backup_send_lock(&send_ctx, &send_req, || { entered_tx.send(()).unwrap(); release_rx.recv().unwrap(); Ok(()) }));
+        entered_rx.recv_timeout(Duration::from_secs(3)).unwrap();
+        let cancel_ctx = ctx.clone(); let cancel_folder = folder.clone();
+        let (cancel_tx, cancel_rx) = std::sync::mpsc::channel();
+        let cancel = std::thread::spawn(move || { let _guard = slate_lock(&cancel_ctx.sends_dir(), sid).unwrap(); fs::write(cancel_folder.join("meta.json"), json!({"slate_id":sid,"kind":"send","stage":"cancelled"}).to_string()).unwrap(); cancel_tx.send(()).unwrap(); });
+        assert!(cancel_rx.recv_timeout(Duration::from_millis(150)).is_err());
+        release_tx.send(()).unwrap(); sender.join().unwrap().unwrap();
+        cancel_rx.recv_timeout(Duration::from_secs(3)).unwrap(); cancel.join().unwrap();
+        assert!(with_backup_send_lock(&ctx, &req, || Ok(())).is_err());
+        let _ = fs::remove_dir_all(ctx.user_dir.parent().unwrap());
+    }
+
+    fn backup_retry_fixture(tag: &str) -> (Ctx, SendRequest) {
+        let ctx = test_ctx(tag); let sid = "8436430c-2b02-624c-2032-570501212b00";
+        let folder = ctx.user_dir.join("tx"); fs::create_dir_all(&folder).unwrap();
+        let armor = folder.join("s1.txt"); fs::write(&armor, "synthetic encrypted S1\n").unwrap();
+        fs::write(folder.join("meta.json"), json!({"slate_id":sid,"kind":"send","stage":"waiting_answer"}).to_string()).unwrap();
+        let mut req: SendRequest = serde_json::from_str(&req_json("send", sid)).unwrap();
+        req.tx_folder = folder.display().to_string(); req.armor = armor.display().to_string();
+        req.messenger_only = true; req.messenger = Some("grinmsg1test".into());
+        req.expected_mode = Some("nostr_direct".into()); req.expected_route = Some("a".repeat(64));
+        req.armor_sha256 = Some(backup_armor_digest(&req.armor).unwrap());
+        fs::write(folder.join("backup-route.json"), json!({"peer":req.messenger,"mode":req.expected_mode,"route":req.expected_route,"armor_sha256":req.armor_sha256}).to_string()).unwrap();
+        (ctx, req)
+    }
+
+    #[test]
+    fn manual_retry_reuses_exact_stored_request_and_survives_restart_marker() {
+        let (ctx, req) = backup_retry_fixture("retry-original");
+        fs::create_dir_all(ctx.sends_dir()).unwrap();
+        fs::write(ctx.sends_dir().join(format!("{}.json", req.slate_id)), serde_json::to_vec(&req).unwrap()).unwrap();
+        queue_backup_retry(&ctx.work, &req).unwrap();
+        let marker = ctx.work.join("outbox").join(format!("{}.retry", req.slate_id));
+        let saved: SendRequest = serde_json::from_slice(&fs::read(&marker).unwrap()).unwrap(); assert_eq!(saved, req);
+        queue_backup_retry(&ctx.work, &req).unwrap();
+        let running = ctx.work.join("outbox").join(format!("{}.retry-running", req.slate_id)); fs::rename(&marker, &running).unwrap();
+        queue_backup_retry(&ctx.work, &req).unwrap();
+        assert!(running.exists()); assert!(!marker.exists());
+        let _ = fs::remove_dir_all(ctx.user_dir.parent().unwrap());
+    }
+
+    #[test]
+    fn manual_retry_before_first_queue_uses_original_s1_and_does_not_duplicate() {
+        let (ctx, req) = backup_retry_fixture("retry-before-queue");
+        queue_backup_retry(&ctx.work, &req).unwrap();
+        let queued = ctx.work.join("outbox").join(format!("{}.json", req.slate_id));
+        let saved: SendRequest = serde_json::from_slice(&fs::read(&queued).unwrap()).unwrap(); assert_eq!(saved, req);
+        queue_backup_retry(&ctx.work, &req).unwrap();
+        assert_eq!(fs::read_dir(ctx.work.join("outbox")).unwrap().count(), 1);
+        let _ = fs::remove_dir_all(ctx.user_dir.parent().unwrap());
+    }
+
+    #[test]
+    fn manual_retry_rejects_changed_s1_route_peer_and_cancellation() {
+        let (ctx, req) = backup_retry_fixture("retry-reject");
+        let mut altered = req.clone(); altered.expected_route = Some("b".repeat(64));
+        assert!(queue_backup_retry(&ctx.work, &altered).is_err());
+        altered = req.clone(); altered.messenger = Some("other-peer".into());
+        assert!(queue_backup_retry(&ctx.work, &altered).is_err());
+        fs::write(&req.armor, "different synthetic S1").unwrap();
+        let mut changed = req.clone(); changed.armor_sha256 = Some(backup_armor_digest(&changed.armor).unwrap());
+        assert!(queue_backup_retry(&ctx.work, &changed).is_err());
+        fs::write(&req.armor, "synthetic encrypted S1\n").unwrap();
+        fs::write(PathBuf::from(&req.tx_folder).join("meta.json"), json!({"slate_id":req.slate_id,"kind":"send","stage":"cancelled"}).to_string()).unwrap();
+        assert!(queue_backup_retry(&ctx.work, &req).is_err());
+        let _ = fs::remove_dir_all(ctx.user_dir.parent().unwrap());
+    }
+
+    #[test]
+    fn retry_accepts_original_i1_i2_and_s2_without_allowing_route_changes() {
+        for (tag, wire_kind, meta_kind, stage) in [
+            ("retry-i1", "invoice", "invoice", None),
+            ("retry-i2", "reply", "pay_invoice", Some("waiting_issuer")),
+            ("retry-s2", "reply", "receive", None),
+        ] {
+            let (ctx, mut req) = backup_retry_fixture(tag);
+            req.kind = wire_kind.into();
+            let folder = PathBuf::from(&req.tx_folder);
+            let mut meta = json!({"slate_id":req.slate_id,"kind":meta_kind});
+            if let Some(stage) = stage { meta["stage"] = json!(stage); }
+            fs::write(folder.join("meta.json"), meta.to_string()).unwrap();
+            let saved = saved_queue_dir(&ctx.work, &req); fs::create_dir_all(&saved).unwrap();
+            fs::write(saved.join(format!("{}.json", req.slate_id)), serde_json::to_vec(&req).unwrap()).unwrap();
+            queue_backup_retry(&ctx.work, &req).unwrap();
+            let marker = ctx.work.join("outbox").join(retry_marker_name(&req, "retry"));
+            assert!(marker.exists(), "{tag}");
+            let mut other_route = req.clone(); other_route.expected_route = Some("b".repeat(64));
+            assert!(queue_backup_retry(&ctx.work, &other_route).is_err(), "{tag}");
+            meta["stage"] = json!("cancelled"); fs::write(folder.join("meta.json"), meta.to_string()).unwrap();
+            assert!(queue_backup_retry(&ctx.work, &req).is_err(), "{tag}");
+            let _ = fs::remove_dir_all(ctx.user_dir.parent().unwrap());
+        }
+    }
+
+    #[test]
+    fn retry_before_first_i1_i2_and_s2_queue_preserves_exact_request() {
+        for (tag, wire_kind, meta_kind, stage) in [
+            ("retry-first-i1", "invoice", "invoice", None),
+            ("retry-first-i2", "reply", "pay_invoice", Some("waiting_issuer")),
+            ("retry-first-s2", "reply", "receive", None),
+        ] {
+            let (ctx, mut req) = backup_retry_fixture(tag); req.kind = wire_kind.into();
+            let mut meta = json!({"slate_id":req.slate_id,"kind":meta_kind});
+            if let Some(stage) = stage { meta["stage"] = json!(stage); }
+            fs::write(PathBuf::from(&req.tx_folder).join("meta.json"), meta.to_string()).unwrap();
+            queue_backup_retry(&ctx.work, &req).unwrap();
+            let path = ctx.work.join("outbox").join(format!("{}.json", req.slate_id));
+            let queued: SendRequest = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+            assert_eq!(queued, req, "{tag}");
+            let _ = fs::remove_dir_all(ctx.user_dir.parent().unwrap());
+        }
+    }
+
+    #[test]
+    fn retry_markers_separate_send_invoice_and_reply_for_same_slate() {
+        let (ctx, mut req) = backup_retry_fixture("retry-marker-names");
+        let send = retry_marker_name(&req, "retry-running"); req.kind = "invoice".into();
+        let invoice = retry_marker_name(&req, "retry-running"); req.kind = "reply".into();
+        let reply = retry_marker_name(&req, "retry-running");
+        assert_ne!(send, invoice); assert_ne!(send, reply); assert_ne!(invoice, reply);
+        let _ = fs::remove_dir_all(ctx.user_dir.parent().unwrap());
+    }
+
+    #[test]
+    fn running_retry_marker_recovers_without_sending_over_an_unselected_route() {
+        let (raw, req) = backup_retry_fixture("recover-running-retry"); let ctx = Arc::new(raw);
+        fs::create_dir_all(ctx.sends_dir()).unwrap(); fs::create_dir_all(ctx.work.join("outbox")).unwrap();
+        fs::write(ctx.sends_dir().join(format!("{}.json", req.slate_id)), serde_json::to_vec(&req).unwrap()).unwrap();
+        let marker = ctx.work.join("outbox").join(retry_marker_name(&req, "retry-running"));
+        fs::write(&marker, serde_json::to_vec(&req).unwrap()).unwrap();
+        process_backup_retries(&ctx, true);
+        let until = std::time::Instant::now() + Duration::from_secs(3);
+        while marker.exists() && std::time::Instant::now() < until { std::thread::sleep(Duration::from_millis(10)); }
+        assert!(!marker.exists());
+        let status = fs::read_to_string(ctx.sends_dir().join(format!("{}.status", req.slate_id))).unwrap();
+        assert!(status.contains("FAILED"));
+        let _ = fs::remove_dir_all(ctx.user_dir.parent().unwrap());
+    }
+
+    #[test]
+    fn cancelled_retry_marker_is_never_dispatched_during_recovery() {
+        let (raw, req) = backup_retry_fixture("cancelled-running-retry"); let ctx = Arc::new(raw);
+        fs::create_dir_all(ctx.sends_dir()).unwrap(); fs::create_dir_all(ctx.work.join("outbox")).unwrap();
+        fs::write(ctx.sends_dir().join(format!("{}.json", req.slate_id)), serde_json::to_vec(&req).unwrap()).unwrap();
+        let marker = ctx.work.join("outbox").join(retry_marker_name(&req, "retry-running"));
+        fs::write(&marker, serde_json::to_vec(&req).unwrap()).unwrap();
+        fs::write(PathBuf::from(&req.tx_folder).join("meta.json"), json!({"slate_id":req.slate_id,"kind":"send","stage":"cancelled"}).to_string()).unwrap();
+        process_backup_retries(&ctx, true);
+        assert!(marker.exists());
+        assert!(!ctx.sends_dir().join(format!("{}.status", req.slate_id)).exists());
+        let _ = fs::remove_dir_all(ctx.user_dir.parent().unwrap());
+    }
+
+    #[test]
+    fn stale_network_result_cannot_replace_cancelled_or_finalized_status() {
+        let (ctx, req) = backup_retry_fixture("retry-terminal");
+        let folder = PathBuf::from(&req.tx_folder);
+        fs::write(folder.join("meta.json"), json!({"slate_id":req.slate_id,"kind":"send","stage":"cancelled"}).to_string()).unwrap();
+        assert!(!mark_delivery_if_pending(&ctx, &req, "SENT"));
+        fs::write(folder.join("meta.json"), json!({"slate_id":req.slate_id,"kind":"send","stage":"waiting_answer"}).to_string()).unwrap();
+        fs::write(folder.join(FINALIZED_MARK), b"done").unwrap();
+        assert!(!mark_delivery_if_pending(&ctx, &req, "FAILED"));
+        let _ = fs::remove_dir_all(ctx.user_dir.parent().unwrap());
+    }
+
+    #[test]
+    fn answer_requires_original_signed_peer_and_exact_route() {
+        let ctx = test_ctx("answer-route");
+        let url = "wss://relay.example";
+        fs::write(ctx.user_dir.join("settings.json"), json!({"messenger_nostr_mode":"direct","messenger_nostr_url":url,"messenger_nostr_consent_url":url}).to_string()).unwrap();
+        let tag = payment_route_tag("nostr_direct", url, "");
+        let mut req: SendRequest = serde_json::from_str(&req_json("send", "5436430c-2b02-624c-2032-570501212b00")).unwrap();
+        req.expected_mode = Some("nostr_direct".into()); req.expected_route = Some(tag.clone());
+        req.messenger_only = true; req.messenger = Some("peer-a".into());
+        assert!(validate_answer_route(&ctx, &req, "peer-a", "nostr_direct", Some(&tag)).is_ok());
+        assert!(validate_answer_route(&ctx, &req, "peer-b", "nostr_direct", Some(&tag)).is_err());
+        assert!(validate_answer_route(&ctx, &req, "peer-a", "nostr_direct", Some(&"a".repeat(64))).is_err());
+        assert!(validate_answer_route(&ctx, &req, "peer-a", "i2p_direct", Some(&tag)).is_err());
+        req.expected_mode = Some("tor".into()); req.expected_route = None; req.messenger_only = false;
+        assert!(validate_answer_route(&ctx, &req, "peer-a", "nostr_direct", Some(&tag)).is_err());
+        assert!(validate_answer_route(&ctx, &req, "peer-a", "direct", None).is_ok());
+        let _ = fs::remove_dir_all(ctx.user_dir.parent().unwrap());
     }
 
     /// ACCEPTANCE (two finalizers): the Foreign API, the messenger and the
@@ -2706,6 +4289,8 @@ mod tests {
             overrides: BTreeMap::new(),
             tor: Mutex::new(None),
             messenger: Mutex::new(None),
+            messenger_route: Mutex::new(None),
+        channel_drain: channel_drain::ChannelDrain::default(),
             log: Mutex::new(()),
             inbox_rate: Mutex::new((0, 0)),
             hold: Duration::from_secs(1),

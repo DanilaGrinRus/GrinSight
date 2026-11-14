@@ -184,7 +184,7 @@ fn fuzz_chain_files() {
     let state = st.to_bytes(&r.header()).unwrap();
     let bundle_path = tmp("b.ugb");
     let blk = block(&r.header(), &[id(5_000_001)], &[id(1)]);
-    write_bundle(&bundle_path, &Bundle { peers: vec!["p".into()], blocks: vec![vec![blk]], bitmap: bm, output: out, kernel: None }).unwrap();
+    write_bundle(&bundle_path, &Bundle { peers: vec!["p".into()], blocks: vec![vec![blk]], bitmap: bm, output: out, kernel: None, ..Default::default() }).unwrap();
     let bundle = std::fs::read(&bundle_path).unwrap();
     let release = format!(
         "{}\nnetwork=testnet\ngenesis={}\nheight=0\nheader_hash={}\nmmr_root=00\nmmr_leaves=1\ncheckpoint_sha256=00\nhistory_sha256=00\nsequence=1\nkey_id=1\n",

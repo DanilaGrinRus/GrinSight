@@ -74,6 +74,7 @@ fn main() {
     let gateway = Gateway::start(GatewayConfig {
         bind,
         require_signed_ack: true,
+        require_v2_ack: true,
         require_pow: true,
         require_fetch_proof,
         store_dir: Some(store.clone()),

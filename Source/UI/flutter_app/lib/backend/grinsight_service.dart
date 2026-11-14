@@ -137,6 +137,9 @@ class GrinSightService {
   Future<Map<String, dynamic>> unlock({required String name, required String network, required String password}) =>
       _map('wallet.unlock', <String, dynamic>{'name': name, 'network': network, 'password': password});
 
+  Future<Map<String, dynamic>> unlockBound({required String name, required String network, required String password, required String vaultDigest}) =>
+      _map('wallet.unlock_bound', <String, dynamic>{'name': name, 'network': network, 'password': password, 'vault_digest': vaultDigest});
+
   Future<void> lock() => call('wallet.lock');
 
   // ---- state ----------------------------------------------------------------
@@ -147,11 +150,15 @@ class GrinSightService {
   Future<String> address() async => (await _map('wallet.address'))['address'] as String;
   Future<Map<String, dynamic>> payments() => _map('wallet.payments');
   Future<String> slatepack(String txId) async => (await _map('wallet.slatepack', <String, dynamic>{'tx_id': txId}))['slatepack'] as String;
+  Future<Map<String, dynamic>> slatepacks(String txId) => _map('wallet.slatepacks', <String, dynamic>{'tx_id': txId});
   Future<Map<String, dynamic>> settings() => _map('wallet.settings');
   Future<Map<String, dynamic>> showPhrase(String password) => _map('wallet.show_phrase', <String, dynamic>{'password': password});
   Future<Map<String, dynamic>> changePassword(String oldPassword, String newPassword) =>
       _map('wallet.change_password', <String, dynamic>{'old': oldPassword, 'new': newPassword});
+  Future<Map<String, dynamic>> verifyPasswordBound(String name, String network, String password) =>
+      _map('wallet.verify_password_bound', <String, dynamic>{'name': name, 'network': network, 'password': password});
   Future<Map<String, dynamic>> renameWallet(String name) => _map('wallet.rename', <String, dynamic>{'name': name});
+  Future<Map<String, dynamic>> mutationIdentity() => _map('wallet.mutation_identity');
   Future<Map<String, dynamic>> setSettings({bool? autoBroadcast, List<String>? extraPeers, String? checkpointSource, bool? checkpointOfferSeen, String? verifyMode}) => _map('wallet.set_settings', <String, dynamic>{
         if (autoBroadcast != null) 'auto_broadcast': autoBroadcast,
         if (extraPeers != null) 'extra_peers': extraPeers,
@@ -175,7 +182,7 @@ class GrinSightService {
   Future<String> open() => _job('wallet.open');
 
   /// Pay [to] (grin1.../tgrin1...): result {tx_id, slatepack (S1), fee}.
-  Future<String> send({required String to, required int amount}) => _job('wallet.send', <String, dynamic>{'to': to, 'amount': amount});
+  Future<String> send({required String to, required int amount, Map<String, String>? backupIntent}) => _job('wallet.send', <String, dynamic>{'to': to, 'amount': amount, if (backupIntent != null) 'backup_intent': backupIntent});
 
   /// Their answer (S2 to our send, I2 to our invoice): sign; broadcast if
   /// [broadcast] (default: the auto_broadcast setting).
@@ -199,8 +206,8 @@ class GrinSightService {
   Future<Map<String, dynamic>> receive(String slatepack) => _map('wallet.receive', <String, dynamic>{'slatepack': slatepack});
 
   /// Ask for [amount]: {tx_id, slatepack (I1)}.
-  Future<Map<String, dynamic>> invoice({required int amount, String? payer}) =>
-      _map('wallet.invoice', <String, dynamic>{'amount': amount, if (payer != null) 'payer': payer});
+  Future<Map<String, dynamic>> invoice({required int amount, String? payer, Map<String, String>? backupIntent}) =>
+      _map('wallet.invoice', <String, dynamic>{'amount': amount, if (payer != null) 'payer': payer, if (backupIntent != null) 'backup_intent': backupIntent});
 
   /// Give up a payment that never completed (its coins can be spent again).
   Future<void> release(String txId, {bool force = false}) => call('wallet.release', <String, dynamic>{'tx_id': txId, 'force': force});
@@ -212,9 +219,30 @@ class GrinSightService {
   Future<Map<String, dynamic>> torStatus() => _map('tor.status');
   Future<void> torDeliver(String txId, {String? messenger, bool messengerOnly = false}) =>
       call('tor.deliver', <String, dynamic>{'tx_id': txId, if (messenger != null) 'messenger': messenger, 'messenger_only': messengerOnly});
+  Future<Map<String, dynamic>> chatInfo() => _map('chat.info');
+  Future<Map<String, dynamic>> chatStatus() => _map('chat.status');
+  Future<Map<String, dynamic>> chatQuarantineInvalidExport(String token) => _map('chat.quarantine_invalid_export', <String, dynamic>{'name_token': token});
+  Future<void> chatQuarantineInvalidDiscard(String token) => call('chat.quarantine_invalid_discard', <String, dynamic>{'name_token': token, 'confirm': true});
+  Future<Map<String, dynamic>> chatQuarantineList() => _map('chat.quarantine_list');
+  Future<Map<String, dynamic>> chatQuarantineExport(String id, String digest) => _map('chat.quarantine_export', <String, dynamic>{'id': id, 'digest': digest});
+  Future<void> chatQuarantineDiscard(String id, String digest, bool corrupt) => call('chat.quarantine_discard', <String, dynamic>{'id': id, 'digest': digest, 'confirm': true, 'confirm_corrupt': corrupt});
+  Future<void> chatQuarantineCleanup() => call('chat.quarantine_cleanup', <String, dynamic>{'confirm': true});
+  Future<Map<String, dynamic>> chatDeferredList() => _map('chat.deferred_list');
+  Future<void> chatDeferredRetry(String route) => call('chat.deferred_retry', <String, dynamic>{'route': route});
+  Future<void> chatDeferredDiscard(String id, String route) => call('chat.deferred_discard', <String, dynamic>{'id': id, 'route': route, 'confirm': true});
+  Future<Map<String, dynamic>> backupPaymentRetryInfo(String txId) => _map('chat.payment_retry_info', <String, dynamic>{'tx_id': txId});
+  Future<void> retryBackupPayment(String txId) => call('chat.payment_retry', <String, dynamic>{'tx_id': txId});
+  Future<void> validateBackupInboxInvoice(String file) => call('chat.inbox_invoice_validate', <String, dynamic>{'file': file});
+  Future<void> deliverBackupInboxInvoice(String file, String txId) => call('chat.inbox_invoice_deliver', <String, dynamic>{'file': file, 'tx_id': txId});
+  Future<Map<String, dynamic>> backupPaymentContacts() => _map('chat.payment_contacts');
+  Future<void> deliverBackup(String txId, String peer, String mode, String route) => call('chat.payment_deliver', <String, dynamic>{'tx_id': txId, 'peer': peer, 'mode': mode, 'route': route});
+  Future<Map<String, dynamic>> chatMessages([int after = 0]) => _map('chat.messages', <String, dynamic>{'after': after});
+  Future<Map<String, dynamic>> chatSend(String to, String text) => _map('chat.send', <String, dynamic>{'to': to, 'text': text});
   Future<Map<String, dynamic>> contacts() => _map('contacts.list');
   Future<Map<String, dynamic>> addContact({required String id, String? name, String? messenger, bool auto = true}) =>
       _map('contacts.add', <String, dynamic>{'id': id, if (name != null) 'name': name, if (messenger != null) 'messenger': messenger, 'auto': auto});
+  Future<Map<String, dynamic>> insertContact({required String id, required String name}) =>
+      _map('contacts.insert', <String, dynamic>{'id': id, 'name': name, 'auto': false});
   Future<Map<String, dynamic>> removeContact(String id) => _map('contacts.remove', <String, dynamic>{'id': id});
   Future<Map<String, dynamic>> autoAccept(String mode) => _map('contacts.auto_accept', <String, dynamic>{'mode': mode});
 

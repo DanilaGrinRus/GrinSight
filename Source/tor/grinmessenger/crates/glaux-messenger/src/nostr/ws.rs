@@ -68,12 +68,17 @@ fn store(message: impl Into<String>) -> Error {
 pub struct WsRelay {
     url: String,
     keys: NostrKeys,
+    proxy: Option<SocketAddr>,
 }
 
 impl WsRelay {
     /// Parse and enforce the relay URL policy. The host is compared as a parsed
     /// host, not as a string prefix: `ws://localhost.attacker.invalid` is remote.
     fn parse_url(url: &str) -> Result<Url> {
+        Self::parse_url_for(url, false)
+    }
+
+    fn parse_url_for(url: &str, anonymous_proxy: bool) -> Result<Url> {
         let trimmed = url.trim();
         if trimmed.is_empty() {
             return Err(store("empty relay URL"));
@@ -86,7 +91,9 @@ impl WsRelay {
                 let loopback = matches!(parsed.host(), Some(Host::Domain(host)) if host.eq_ignore_ascii_case("localhost"))
                     || matches!(parsed.host(), Some(Host::Ipv4(ip)) if ip.is_loopback())
                     || matches!(parsed.host(), Some(Host::Ipv6(ip)) if ip.is_loopback());
-                if !loopback {
+                let hidden_service = matches!(parsed.host(), Some(Host::Domain(host))
+                    if host.ends_with(".onion") || host.ends_with(".i2p"));
+                if !loopback && !(anonymous_proxy && hidden_service) {
                     return Err(store("relay URL must be wss:// (ws:// only for loopback)"));
                 }
             }
@@ -106,7 +113,39 @@ impl WsRelay {
         Ok(Self {
             url: url.trim().to_string(),
             keys,
+            proxy: None,
         })
+    }
+
+    /// Route every request through a local SOCKS5 proxy. Relay DNS resolution
+    /// is performed by the proxy, never by the wallet. No direct fallback.
+    pub fn new_anonymous(url: &str, keys: NostrKeys, proxy: SocketAddr) -> Result<Self> {
+        if !proxy.ip().is_loopback() || proxy.port() == 0 {
+            return Err(store("SOCKS proxy must use a local loopback address"));
+        }
+        Self::parse_url_for(url, true)?;
+        Ok(Self { url: url.trim().to_string(), keys, proxy: Some(proxy) })
+    }
+
+    /// Nostr relay inside I2P only. A loopback SOCKS proxy must already be
+    /// configured to use I2P; the presence of a port is not proof of anonymity.
+    pub fn new_i2p(url: &str, keys: NostrKeys, proxy: SocketAddr) -> Result<Self> {
+        let parsed = Self::parse_url_for(url, true)?;
+        let i2p = matches!(parsed.host(), Some(Host::Domain(host)) if host.ends_with(".i2p") && host.len() > 4);
+        if !i2p || !parsed.username().is_empty() || parsed.password().is_some() || parsed.fragment().is_some() {
+            return Err(store("I2P relay must be an .i2p address without credentials or fragment"));
+        }
+        Self::new_anonymous(url, keys, proxy)
+    }
+
+    /// Direct internet route. The caller must obtain user consent before use.
+    pub fn new_direct(url: &str, keys: NostrKeys) -> Result<Self> {
+        let parsed = Self::parse_url(url)?;
+        let hidden = matches!(parsed.host(), Some(Host::Domain(host)) if host.ends_with(".i2p") || host.ends_with(".onion"));
+        if parsed.scheme() != "wss" || hidden || !parsed.username().is_empty() || parsed.password().is_some() || parsed.fragment().is_some() {
+            return Err(store("direct relay requires an ordinary wss address without credentials or fragment"));
+        }
+        Self::new(url, keys)
     }
 
     /// Signed NIP-42 authentication event for one challenge.
@@ -156,7 +195,7 @@ impl WsRelay {
 
     fn open(&self) -> Result<WebSocket<MaybeTlsStream<TcpStream>>> {
         install_crypto_provider();
-        let parsed = Self::parse_url(&self.url)?;
+        let parsed = Self::parse_url_for(&self.url, self.proxy.is_some())?;
         let host = match parsed.host() {
             Some(Host::Domain(host)) => host.to_string(),
             Some(Host::Ipv4(ip)) => ip.to_string(),
@@ -167,9 +206,19 @@ impl WsRelay {
             .port_or_known_default()
             .ok_or_else(|| store("relay URL has no port"))?;
         let deadline = Instant::now() + connect_budget();
-        let addrs = Self::resolve_with_budget(&host, port, deadline)?;
+        // Never resolve the target locally for an anonymous route.
+        let addrs = if self.proxy.is_some() { Vec::new() } else { Self::resolve_with_budget(&host, port, deadline)? };
         let mut last_error = None;
         let mut socket = None;
+        if let Some(proxy) = self.proxy {
+            let stream = crate::transport::socks5_connect(&proxy.to_string(), &host, port, connect_budget())?;
+            let mut config = WebSocketConfig::default();
+            config.max_message_size = Some(MAX_MESSAGE_BYTES);
+            config.max_frame_size = Some(MAX_FRAME_BYTES);
+            let (ws, _) = client_tls_with_config(self.url.as_str(), stream, Some(config), None)
+                .map_err(|_| store("anonymous websocket handshake failed"))?;
+            socket = Some(ws);
+        }
         for addr in addrs {
             let remaining = deadline.saturating_duration_since(Instant::now());
             if remaining.is_zero() {
@@ -449,7 +498,11 @@ fn req_payload(filter: &RelayFilter, subscription: &str) -> String {
     if let Some(recipient) = &filter.recipient {
         object.insert("#p".into(), json!([recipient]));
     }
+    if let Some(topic) = &filter.topic {
+        object.insert("#t".into(), json!([topic]));
+    }
     object.insert("since".into(), json!(filter.since));
+    if let Some(until) = filter.until { object.insert("until".into(), json!(until)); }
     if filter.limit > 0 {
         object.insert("limit".into(), json!(filter.limit));
     }
@@ -547,6 +600,53 @@ mod tests {
     }
 
     #[test]
+    fn anonymous_route_uses_local_socks_without_resolving_relay_locally() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let proxy = listener.local_addr().unwrap();
+        let thread = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut greeting = [0; 3]; stream.read_exact(&mut greeting).unwrap();
+            assert_eq!(greeting, [5, 1, 0]); stream.write_all(&[5, 0]).unwrap();
+            let mut header = [0; 5]; stream.read_exact(&mut header).unwrap();
+            assert_eq!(&header[..4], &[5, 1, 0, 3]);
+            let mut host = vec![0; header[4] as usize]; stream.read_exact(&mut host).unwrap();
+            let mut port = [0;2]; stream.read_exact(&mut port).unwrap();
+            assert_eq!(host, b"relay.example.i2p"); assert_eq!(u16::from_be_bytes(port), 80);
+            stream.write_all(&[5, 0, 0, 1, 127, 0, 0, 1, 0, 0]).unwrap();
+            let mut ws = tungstenite::accept(stream).unwrap();
+            let message = ws.read().unwrap().into_text().unwrap();
+            let request: serde_json::Value = serde_json::from_str(&message).unwrap();
+            assert_eq!(request[0], "REQ");
+            let id = request[1].as_str().unwrap();
+            ws.send(tungstenite::Message::Text(serde_json::json!(["EOSE",id]).to_string().into())).unwrap();
+        });
+        let relay = WsRelay::new_i2p("ws://relay.example.i2p", test_keys(), proxy).unwrap();
+        assert!(relay.query(&RelayFilter { kinds: vec![1059], recipient: None, topic: None, since: 0, until: None, limit: 10 }).unwrap().is_empty());
+        thread.join().unwrap();
+    }
+
+    #[test]
+    fn anonymous_route_fails_closed_and_rejects_nonlocal_proxy() {
+        let remote = "192.0.2.1:9050".parse().unwrap();
+        assert!(WsRelay::new_anonymous("wss://relay.example.com", test_keys(), remote).is_err());
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let closed = listener.local_addr().unwrap(); drop(listener);
+        let relay = WsRelay::new_anonymous("wss://relay.example.com", test_keys(), closed).unwrap();
+        assert!(relay.query(&RelayFilter { kinds: vec![1059], recipient: None, topic: None, since: 0, until: None, limit: 10 }).is_err());
+        assert!(WsRelay::new_anonymous("ws://clearnet.example.com", test_keys(), closed).is_err());
+        assert!(WsRelay::new_i2p("ws://relay.example.i2p", test_keys(), closed).is_ok());
+        assert!(WsRelay::new_i2p("wss://relay.example.com", test_keys(), closed).is_err());
+        assert!(WsRelay::new_i2p("ws://localhost:1234", test_keys(), closed).is_err());
+        assert!(WsRelay::new_i2p("ws://user@relay.example.i2p", test_keys(), closed).is_err());
+        assert!(WsRelay::new_direct("wss://relay.example.com", test_keys()).is_ok());
+        assert!(WsRelay::new_direct("wss://relay.example.i2p", test_keys()).is_err());
+        assert!(WsRelay::new_direct("wss://relay.example.onion", test_keys()).is_err());
+        assert!(WsRelay::new_direct("wss://user@relay.example.com", test_keys()).is_err());
+    }
+
+    #[test]
     fn auth_event_carries_relay_and_challenge() {
         let relay = WsRelay::new("wss://relay.example.com/", test_keys()).expect("relay");
         let event = relay.auth_event("challenge-1").expect("auth event");
@@ -581,8 +681,8 @@ mod tests {
 
         let filter = RelayFilter {
             kinds: vec![1059],
-            recipient: Some("cd".repeat(32)),
-            since: 5,
+            recipient: Some("cd".repeat(32)), topic: None,
+            since: 5, until: None,
             limit: 7,
         };
         let request: Value = serde_json::from_str(&req_payload(&filter, "sub")).expect("json");
@@ -721,8 +821,8 @@ mod tests {
         let relay = WsRelay::new(&url, test_keys()).expect("relay");
         let filter = RelayFilter {
             kinds: vec![1],
-            recipient: None,
-            since: super::super::unix_now_secs().saturating_sub(60),
+            recipient: None, topic: None,
+            since: super::super::unix_now_secs().saturating_sub(60), until: None,
             limit: 2,
         };
         let events = relay.query(&filter).expect("query after auth");
@@ -757,8 +857,8 @@ mod tests {
         let relay = WsRelay::new(&format!("ws://{address}"), test_keys()).expect("relay");
         let filter = RelayFilter {
             kinds: vec![1],
-            recipient: None,
-            since: super::super::unix_now_secs().saturating_sub(60),
+            recipient: None, topic: None,
+            since: super::super::unix_now_secs().saturating_sub(60), until: None,
             limit: 2,
         };
         let started = Instant::now();
@@ -808,8 +908,8 @@ mod tests {
         let relay = WsRelay::new(&format!("ws://{address}"), test_keys()).expect("relay");
         let filter = RelayFilter {
             kinds: vec![1],
-            recipient: None,
-            since: super::super::unix_now_secs().saturating_sub(60),
+            recipient: None, topic: None,
+            since: super::super::unix_now_secs().saturating_sub(60), until: None,
             limit: 2,
         };
         let error = relay.query(&filter).expect_err("flood must fail the query");
@@ -842,8 +942,8 @@ mod tests {
         let relay = WsRelay::new(&format!("ws://{address}"), test_keys()).expect("relay");
         let filter = RelayFilter {
             kinds: vec![1],
-            recipient: None,
-            since: super::super::unix_now_secs().saturating_sub(60),
+            recipient: None, topic: None,
+            since: super::super::unix_now_secs().saturating_sub(60), until: None,
             limit: 2,
         };
         assert!(relay.query(&filter).is_err());
@@ -871,7 +971,8 @@ mod tests {
         let filter = RelayFilter {
             kinds: vec![kind],
             recipient,
-            since: super::super::unix_now_secs().saturating_sub(600),
+            topic: None,
+            since: super::super::unix_now_secs().saturating_sub(600), until: None,
             limit: 3,
         };
         let events = relay.query(&filter).expect("query");

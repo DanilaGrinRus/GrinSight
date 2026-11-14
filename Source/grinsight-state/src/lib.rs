@@ -19,6 +19,7 @@ pub mod headers;
 pub mod header_proof;
 pub mod mmr;
 pub mod outputs;
+pub mod helper;
 pub mod receive;
 pub mod wallet;
 pub mod release;

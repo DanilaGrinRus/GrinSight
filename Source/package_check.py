@@ -77,6 +77,7 @@ SECRET_TEXT = [
     (re.compile(r'BEGINSLATEPACK\.\s*[1-9A-HJ-NP-Za-km-z\s]{120,}?ENDSLATEPACK'), 'slatepack (user payment data)'),
     (re.compile(r'"kind"\s*:\s*"(receive|invoice|change|payment|inputs)".{0,200}"slate_id"'), 'pending journal record (user data)'),
 ]
+SOURCE_EXT = {'.rs', '.py', '.ps1', '.sh', '.dart', '.c', '.h', '.cpp'}
 TEXT_EXT = {'.rs', '.py', '.ps1', '.sh', '.md', '.txt', '.toml', '.lock', '.json', '.jsonl', '.c', '.h', '.cpp',
             '.patch', '.cfg', '.yml', '.yaml', '.log', ''}
 
@@ -132,7 +133,13 @@ def scan_bytes(rel, data):
             break
     if pathlib.PurePosixPath(rel).suffix.lower() in TEXT_EXT and len(data) < 8 * 1024 * 1024:
         text = data.decode('utf-8', 'replace')
+        suffix = pathlib.PurePosixPath(rel).suffix.lower()
         for rx, why in SECRET_TEXT:
+            # A journal record is user DATA (.jsonl/.json/.txt/.log). In source code the
+            # same shape is the code that writes it (json!(...)) or a synthetic test
+            # fixture: not user data, so the rule applies to data files only.
+            if why.startswith('pending journal record') and suffix in SOURCE_EXT:
+                continue
             for m in rx.finditer(text):
                 out.append((rel, text.count('\n', 0, m.start()) + 1, why))
         for n in mnemonic_lines(text):

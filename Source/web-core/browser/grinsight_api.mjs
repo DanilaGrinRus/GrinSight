@@ -179,3 +179,71 @@ export async function chainHeaderHash(height) {
     mod._free(ptr);
   }
 }
+
+export async function utxoBundle(bytes) {
+  const mod = await loadCore();
+  const ptr = mod._malloc(bytes.length);
+  try {
+    mod.HEAPU8.set(bytes, ptr);
+    return Number(mod._gs_utxo_bundle(ptr, bytes.length));
+  } finally {
+    mod._free(ptr);
+  }
+}
+
+export async function setWalletPhrase(phrase) {
+  const mod = await loadCore();
+  const bytes = new TextEncoder().encode(phrase);
+  const ptr = mod._malloc(bytes.length);
+  try {
+    mod.HEAPU8.set(bytes, ptr);
+    return mod._gs_wallet_set_phrase(ptr, bytes.length);
+  } finally {
+    mod._free(ptr);
+  }
+}
+
+export async function walletAddress() {
+  const mod = await loadCore();
+  const ptr = mod._malloc(256);
+  try {
+    const n = mod._gs_wallet_address(ptr, 256);
+    if (n < 0) return null;
+    return new TextDecoder().decode(readBytes(mod, ptr, n));
+  } finally {
+    mod._free(ptr);
+  }
+}
+
+export async function newWalletPhrase(words = 24) {
+  const mod = await loadCore();
+  const ptr = mod._malloc(512);
+  try {
+    const n = mod._gs_wallet_new_phrase(words, ptr, 512);
+    if (n < 0) return null;
+    return new TextDecoder().decode(readBytes(mod, ptr, n));
+  } finally {
+    mod._free(ptr);
+  }
+}
+
+export async function clearWallet() {
+  const mod = await loadCore();
+  return mod._gs_wallet_clear();
+}
+
+export async function walletScanBundle(bytes) {
+  const mod = await loadCore();
+  const ptr = mod._malloc(bytes.length);
+  const countPtr = mod._malloc(8);
+  try {
+    mod.HEAPU8.set(bytes, ptr);
+    const amount = Number(mod._gs_wallet_scan_bundle(ptr, bytes.length, countPtr));
+    if (amount < 0) throw new Error('wallet scan failed: code ' + amount);
+    const count = Number(new DataView(mod.HEAPU8.buffer).getBigUint64(countPtr, true));
+    return { amount, count };
+  } finally {
+    mod._free(ptr);
+    mod._free(countPtr);
+  }
+}

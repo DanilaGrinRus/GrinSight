@@ -1,4 +1,4 @@
-# GrinSight 0.2.0 — release notes
+# GrinSight 0.4.0 — release notes
 
 "Revelio for your coins" 🐻 — a light Grin wallet that verifies the chain itself.
 
@@ -6,11 +6,11 @@
 
 | File | For |
 |---|---|
-| `GrinSight-0.2.0-windows-x64-setup.exe` | **installer** for Windows 10/11 x64, the signed mainnet checkpoint inside; no administrator rights needed |
-| `GrinSight-0.2.0-android-arm64.apk` | Android 7+ (preview build), the same signed checkpoint inside |
-| `GrinSight-0.2.0-linux-amd64.deb` | **Debian/Ubuntu** amd64 package (.deb), the same signed checkpoint inside; the app, launcher and Tor are included |
-| `GrinSight-0.2.0-CHECKPOINT.txt` | which signed mainnet checkpoint is inside every package of this version (height, hash, SHA-256) |
-| `GrinSight-0.2.0-source.zip` | source code: core, Tor/GlauxNet, C API, Flutter app, build scripts (no user data or secrets) |
+| `GrinSight-0.4.0-windows-x64-setup.exe` | **installer** for Windows 10/11 x64, the signed mainnet checkpoint inside; no administrator rights needed |
+| `GrinSight-0.4.0-android-arm64.apk` | Android 7+ (preview build), the same signed checkpoint inside |
+| `GrinSight-0.4.0-linux-amd64.deb` | **Debian/Ubuntu** amd64 package (.deb), the same signed checkpoint inside; the app, launcher and Tor are included |
+| `GrinSight-0.4.0-CHECKPOINT.txt` | which signed mainnet checkpoint is inside every package of this version (height, hash, SHA-256) |
+| `GrinSight-0.4.0-source.zip` | source code: core, Tor/GlauxNet, C API, Flutter app, build scripts (no user data or secrets) |
 | `SHA256SUMS.txt` | checksums of every file above |
 
 The documents (how it works, mathematics, diagrams, dependencies) are in the repository, folder `Documents`.
@@ -18,33 +18,34 @@ The documents (how it works, mathematics, diagrams, dependencies) are in the rep
 **Check the download before running it** (PowerShell):
 
 ```powershell
-Get-FileHash .\GrinSight-0.2.0-windows-x64-setup.exe -Algorithm SHA256
+Get-FileHash .\GrinSight-0.4.0-windows-x64-setup.exe -Algorithm SHA256
 ```
 
 The hash must equal the line for that file in `SHA256SUMS.txt`.
 
 ## What's new in this version
 
-- **Linux build:** a `.deb` package for Debian/Ubuntu amd64 with the same verifying core, signed checkpoint and Tor.
-- **Check the checkpoint yourself — before signing in.** "Check myself" downloads every
-  header from the first block from independent nodes, checks each one, builds a fresh
-  checkpoint and checks that the shipped one is on the same chain. Wallets switch to it
-  by themselves, so a wallet works even with an outdated shipped checkpoint.
-- **An aging checkpoint no longer breaks the wallet.** A new wallet used to stop opening
-  about two weeks after the checkpoint was cut; now it is about a year. Release policy:
-  a checkpoint at most 90 days old.
-- **A balance is shown as proven only when it is:** the balance file is checked by a MAC
-  keyed with your seed and must describe the same tip (height and block hash) as the
-  proof; a lost reservations journal is reported too.
-- **History after a reorg:** blocks of recent payments are re-checked on every update;
-  without that a payment shows "not re-checked", never "confirmed".
-- **Seed phrase of 12, 18 or 24 words** (compatible with grin-wallet and Grin++), check of
-  two random words; show seed and change password; rename a wallet.
-- **Interface:** one "Verification" window with status, checkpoint and own peer; compact
-  Send and Receive, QR from an image file, incoming payments on the main screen, address
-  book search and own contact names, Enter to sign in.
-- **"Try the future"** is marked honestly as an experiment: header-proof verification is
-  not wired in yet, the balance is checked the usual way.
+- **New main screen.** Balance and verification status in one card (a single
+  "PROVEN / NOT VERIFIED" line with Refresh); incoming amounts turn green only once
+  confirmed. "My details": the wallet address and the Nostr search phrase copy on a tap.
+  A log of warnings and errors where every entry has a "?" — what it means and what to do.
+  "Incoming slatepacks" and "Messages" side by side; the columns line up.
+- **More honest Tor:** "process running" and "connected to the network" are different
+  states; until Tor connects, "Bridge settings" is right there. Tor is turned on and off
+  separately from the messenger and closes together with the app (no leftover process).
+- **Payment delivery as explicit buttons** Tor / Manual / GlauxMail. "Manual" lists every
+  slatepack of the last payment (S1, S2, I1, I2) with Copy and Show.
+- **The messenger can be turned off entirely;** message channels are a window with
+  buttons Tor, Direct I2P, Nostr via I2P, Direct Nostr and the plain properties of each
+  (is your IP visible, is a server needed, delivery while the contact is offline).
+- **Header:** every action is an icon in one line, nothing hidden; "Try the future" is a
+  switch. Settings keep only the name, password and seed phrase.
+- **Style:** the bear in a hexagon, GrinSight, "Revelio for your coins"; a "B/W"
+  monochrome theme in the spirit of grin.mw (pick it right on the sign-in screen); the logo
+  and the button under the pointer stay black and gold.
+- **Fixes:** signing in to wallets in the old format ("malformed"); "another wallet
+  operation is running" when sending after Refresh; Refresh without an own checkpoint;
+  a clear error when an address is pasted instead of a slatepack.
 
 ## What's inside
 
@@ -87,12 +88,15 @@ The hash must equal the line for that file in `SHA256SUMS.txt`.
   later updates take seconds.
 - **Android (preview build):** install the APK (allow installs from this source). Use Wi-Fi
   for the first update.
-- **Linux (Debian/Ubuntu):** `sudo apt install ./GrinSight-0.2.0-linux-amd64.deb`,
+- **Linux (Debian/Ubuntu):** `sudo apt install ./GrinSight-0.4.0-linux-amd64.deb`,
   then GrinSight from the applications menu. Wallet data: `~/.grinsight`. The first
   "Update" is the same 10–20 minutes; later updates take seconds.
 
 ## Known limitations
 
+- The monochrome theme is not remembered yet: after a restart the app is in colour again.
+- "Turn messenger off" hides contacts and conversations in the interface; the messaging service keeps running.
+- The core acceptance tests were not re-run for this version (changes are the interface and the wallet service); app widget tests 148/148 PASS.
 - A shipped checkpoint older than ~300 days: the wallet asks you to build your own ("Check myself").
 - "Try the future" (header-proof) is experimental and does not affect verification yet.
 - The web version (PWA) is not part of this release.

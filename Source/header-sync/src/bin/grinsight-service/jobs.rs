@@ -252,6 +252,13 @@ pub fn run_exe(
     if timed_out {
         return Err(format!("timed out after {}s", timeout.as_secs()));
     }
+    // The core reports a failed run on stderr ("GAP=FAIL ...", "HEADER_SYNC=FAIL ...");
+    // pass those lines on so the error the user sees says what went wrong.
+    let mut stdout = stdout;
+    for l in stderr.lines().filter(|l| l.contains("=FAIL")) {
+        stdout.push_str(l.trim());
+        stdout.push('\n');
+    }
     Ok(Done { code: status.code().unwrap_or(-1), stdout })
 }
 

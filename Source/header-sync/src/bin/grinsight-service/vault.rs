@@ -121,9 +121,47 @@ pub fn change_password(path: &Path, old: &str, new: &str) -> Result<(), String> 
     store(path, &doc)
 }
 
+pub fn verify_and_hash(path: &Path, password: &str, expected_phrase: &str) -> Result<String, String> {
+    let bytes = read_bounded(path)?;
+    let text = std::str::from_utf8(&bytes).map_err(|_| "wallet file is damaged")?;
+    let phrase = open_text(text, password)?;
+    if phrase.as_str() != expected_phrase { return Err("wallet changed; use wallet password".into()); }
+    Ok(grinsight_state::session::sha256_hex(&bytes))
+}
+
+fn read_bounded(path: &Path) -> Result<Vec<u8>, String> {
+    use std::io::Read;
+    let file = std::fs::File::open(path).map_err(|_| "no such wallet".to_string())?;
+    let mut bytes = Vec::new();
+    file.take(1_048_577).read_to_end(&mut bytes).map_err(|_| "wallet unavailable")?;
+    if bytes.len() > 1_048_576 { return Err("wallet file too large".into()); }
+    Ok(bytes)
+}
+
+pub fn fingerprint(path: &Path) -> Result<String, String> {
+    Ok(grinsight_state::session::sha256_hex(&read_bounded(path)?))
+}
+
 /// The phrase, or an error for a wrong password / damaged file.
 pub fn open(path: &Path, password: &str) -> Result<Zeroizing<String>, String> {
     let text = std::fs::read_to_string(path).map_err(|_| "no such wallet".to_string())?;
+    open_text(&text, password)
+}
+
+/// Bound biometric unlock: hash and decrypt the exact same bounded bytes.
+pub fn open_bound(path: &Path, password: &str, expected: &str) -> Result<Zeroizing<String>, String> {
+    if expected.len() != 64 || !expected.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) {
+        return Err("invalid wallet binding".into());
+    }
+    let bytes = read_bounded(path)?;
+    if grinsight_state::session::sha256_hex(&bytes) != expected {
+        return Err("wallet changed; use wallet password".into());
+    }
+    let text = std::str::from_utf8(&bytes).map_err(|_| "wallet file is damaged")?;
+    open_text(text, password)
+}
+
+fn open_text(text: &str, password: &str) -> Result<Zeroizing<String>, String> {
     let v: Value = serde_json::from_str(&text).map_err(|_| "the wallet file is damaged")?;
     let s = |k: &str| v.get(k).and_then(Value::as_str).and_then(unhex).ok_or("the wallet file is damaged");
     let n = |k: &str| v.get(k).and_then(Value::as_u64).ok_or("the wallet file is damaged");
@@ -159,6 +197,23 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[test]
+    fn bound_credential_rejects_replaced_seed_with_same_password() {
+        let d = dir("bound-other-seed");
+        let file = d.join("vault.json");
+        let first = new_phrase(12).unwrap();
+        let second = new_phrase(12).unwrap();
+        create(&file, &first, "synthetic password").unwrap();
+        let digest = verify_and_hash(&file, "synthetic password", &first).unwrap();
+        assert!(open_bound(&file, "synthetic password", &digest).is_ok());
+        std::fs::remove_file(&file).unwrap();
+        create(&file, &second, "synthetic password").unwrap();
+        assert!(verify_and_hash(&file, "synthetic password", &first).is_err());
+        assert!(open_bound(&file, "synthetic password", &digest).is_err());
+        let _ = std::fs::remove_file(&file);
+        let _ = std::fs::remove_dir(&d);
     }
 
     #[test]

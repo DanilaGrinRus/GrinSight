@@ -2446,6 +2446,7 @@ checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 name = "reverse-wtema-header-sync"
 version = "0.1.0"
 dependencies = [
+ "bech32 0.7.3",
  "blake2-rfc",
  "chacha20poly1305",
  "chrono",

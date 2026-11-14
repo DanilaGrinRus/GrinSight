@@ -5,6 +5,38 @@ import 'package:grinsight/main.dart';
 import 'fake_core.dart';
 
 void main() {
+  testWidgets('проверенный баланс можно обновить без открытия деталей', (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final core = FakeWalletCore(slowOpen: true);
+    await tester.pumpWidget(GrinSightApp(core: core, initialScreen: 'wallet'));
+    await tester.pumpAndSettle();
+    expect(find.text('ДОКАЗАН'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('refresh-start')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(core.openCalls, 1);
+    expect(find.byKey(const Key('refresh-progress')), findsOneWidget);
+    expect(find.byKey(const Key('refresh-cancel')), findsOneWidget);
+    expect(find.text('Доказательство баланса'), findsNothing);
+    core.finishOpen();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('нажатие на проверенный баланс открывает подробности', (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final core = FakeWalletCore();
+    await tester.pumpWidget(GrinSightApp(core: core, initialScreen: 'wallet'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Доказан на проверенной вершине'));
+    await tester.pumpAndSettle();
+    expect(find.text('Доказательство баланса'), findsOneWidget);
+    expect(core.openCalls, 0);
+  });
+
   testWidgets('полоса «нужно обновить» не сжимается в колонку из букв', (WidgetTester tester) async {
     // Узкий телефон: раньше UButton с expand=true забирал всю ширину Row,
     // Expanded-текст получал 0 и каждая буква переносилась на новую строку.
@@ -38,7 +70,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
 
     expect(find.byKey(const Key('refresh-progress')), findsOneWidget);
-    expect(find.text('Отменить'), findsOneWidget);
+    // «Отменить» обновления (у неисходящих в блоке платежей своя «Отменить»).
+    expect(find.byKey(const Key('refresh-cancel')), findsOneWidget);
     expect(find.text('Обновить'), findsNothing);
     expect(core.openCalls, 1);
 

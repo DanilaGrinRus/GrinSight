@@ -23,7 +23,7 @@
 param(
     [string]$Ndk = '27.2.12479018',
     [int]$Api = 24,
-    [ValidateSet('arm64-v8a', 'x86_64')][string[]]$Abis = @('arm64-v8a', 'x86_64'),
+    [ValidateSet('armeabi-v7a', 'arm64-v8a', 'x86_64')][string[]]$Abis = @('arm64-v8a', 'x86_64'),
     [switch]$NoTor,
     [switch]$WithTor
 )
@@ -42,7 +42,7 @@ Remove-Item $log -ErrorAction SilentlyContinue
 $out = Join-Path $PSScriptRoot 'dist\android'
 
 # ABI -> (rust target triple, NDK tool prefix)
-$triple = @{ 'arm64-v8a' = 'aarch64-linux-android'; 'x86_64' = 'x86_64-linux-android' }
+$triple = @{ 'armeabi-v7a' = 'armv7-linux-androideabi'; 'arm64-v8a' = 'aarch64-linux-android'; 'x86_64' = 'x86_64-linux-android' }
 
 function Invoke-CargoLogged([string[]]$CargoArgs) {
     $ErrorActionPreference = 'Continue'
@@ -56,7 +56,8 @@ function Invoke-CargoLogged([string[]]$CargoArgs) {
 
 foreach ($abi in $Abis) {
     $t = $triple[$abi]
-    $clang = Join-Path $ndkBin "$t$Api-clang.cmd"
+    $clangPrefix = if ($abi -eq 'armeabi-v7a') { 'armv7a-linux-androideabi' } else { $t }
+    $clang = Join-Path $ndkBin "$clangPrefix$Api-clang.cmd"
     $ar = Join-Path $ndkBin 'llvm-ar.exe'
     if (-not (Test-Path $clang)) { throw "NDK tool not found: $clang" }
 
@@ -64,7 +65,7 @@ foreach ($abi in $Abis) {
     # var names carry the triple with underscores, e.g. CC_x86_64_linux_android.
     $u = $t.Replace('-', '_')
     Set-Item "env:CC_$u" $clang
-    Set-Item "env:CXX_$u" (Join-Path $ndkBin "$t$Api-clang++.cmd")
+    Set-Item "env:CXX_$u" (Join-Path $ndkBin "$clangPrefix$Api-clang++.cmd")
     Set-Item "env:AR_$u" $ar
     Set-Item "env:CARGO_TARGET_$($u.ToUpper())_LINKER" $clang
 
@@ -86,6 +87,18 @@ foreach ($abi in $Abis) {
             '--target', $t, '--manifest-path', 'tor\Cargo.toml', '-p', 'grinsight-tor', '--no-default-features', '--features', 'rustls')
         if ($code -ne 0) { throw "grinsight-tor android build failed for $abi (full output: $log)" }
         Copy-Item "$rel\grinsight-tor" (Join-Path $jni 'libgrinsight_tor.so') -Force
+        $ptName = switch ($abi) {
+            'armeabi-v7a' { 'lyrebird-android-armv7' }
+            'arm64-v8a' { 'lyrebird-android-arm64' }
+            'x86_64' { 'lyrebird-android-x86_64' }
+        }
+        $ptPath = Join-Path $PSScriptRoot "third_party\tor-transport\16.0.1\$ptName"
+        if ($abi -eq 'armeabi-v7a') {
+            if (-not (Test-Path -LiteralPath $ptPath -PathType Leaf)) { throw 'Missing armv7 Lyrebird; see docs/ANDROID_ARMV7_BUILD_RU.md.' }
+            $ptHash = (Get-FileHash -LiteralPath $ptPath -Algorithm SHA256).Hash
+            if ($ptHash -ne 'D79A929A63E23D68526A42F22EA0FCE99DD93D91AD36550C20C141A1BC8D57FD') { throw 'Invalid armv7 Lyrebird hash; see docs/ANDROID_ARMV7_BUILD_RU.md.' }
+        }
+        Copy-Item -LiteralPath $ptPath -Destination (Join-Path $jni 'libgrinsight_pt.so') -Force
     }
 }
 

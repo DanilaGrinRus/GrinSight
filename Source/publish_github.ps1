@@ -22,8 +22,11 @@ $assets = Join-Path $rel 'assets'
 if (-not (Test-Path (Join-Path $tree 'README.md'))) { throw "no release ${Version}: .\make_github_release.ps1 -Version $Version" }
 if (-not (Test-Path (Join-Path $tree 'Source'))) { throw "release ${Version} has the old layout: .\make_github_release.ps1 -Version $Version" }
 
-gh auth status 2>$null | Out-Null
-if ($LASTEXITCODE -ne 0) { throw 'GitHub CLI is not signed in: gh auth login --hostname github.com --git-protocol https --web' }
+$ErrorActionPreference = 'Continue'
+gh auth status 2>&1 | Out-Null
+$signedIn = ($LASTEXITCODE -eq 0)
+$ErrorActionPreference = 'Stop'
+if (-not $signedIn) { throw 'GitHub CLI is not signed in: gh auth login --hostname github.com --git-protocol https --web' }
 $user = gh api user | ConvertFrom-Json; Run 'gh api user'
 $full = "$($user.login)/$Repo"
 $author = (Get-Content (Join-Path $PSScriptRoot 'GrinSight\release-docs\AUTHOR.txt') -TotalCount 1).Trim()
@@ -50,16 +53,24 @@ try {
     git commit -q -m "GrinSight $Version"; Run 'git commit'
     git tag -a $tag -m "GrinSight $Version"; Run 'git tag'
 
-    gh repo view $full 2>$null | Out-Null
-    if ($LASTEXITCODE -ne 0) {
+    $ErrorActionPreference = 'Continue'
+    gh repo view $full 2>&1 | Out-Null
+    $repoExists = ($LASTEXITCODE -eq 0)
+    $ErrorActionPreference = 'Stop'
+    if (-not $repoExists) {
         gh repo create $full --public --description 'GrinSight - Revelio for your coins. Grin light wallet that proves its balance.'; Run 'gh repo create'
     }
     git remote add origin "https://github.com/$full.git"
     git push -f origin $Branch; Run 'git push (branch)'
     gh repo edit $full --default-branch $Branch | Out-Null; Run 'gh repo edit'
 
-    gh release view $tag --repo $full 2>$null | Out-Null
-    if ($LASTEXITCODE -eq 0) { gh release delete $tag --repo $full --yes; Run 'gh release delete' }
+    # "release not found" on stderr is the normal answer for a new version:
+    # Windows PowerShell would turn it into a terminating error under Stop.
+    $ErrorActionPreference = 'Continue'
+    gh release view $tag --repo $full 2>&1 | Out-Null
+    $exists = ($LASTEXITCODE -eq 0)
+    $ErrorActionPreference = 'Stop'
+    if ($exists) { gh release delete $tag --repo $full --yes; Run 'gh release delete' }
     git push -f origin "refs/tags/$tag"; Run 'git push (tag)'
 
     # Release text: English, then Russian.

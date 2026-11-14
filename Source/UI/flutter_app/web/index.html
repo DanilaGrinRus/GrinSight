@@ -17,6 +17,7 @@
   <base href="$FLUTTER_BASE_HREF">
 
   <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' ws: wss: https:; worker-src 'self' blob:; child-src 'self' blob:; object-src 'none'; base-uri 'self';">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
   <meta name="description" content="GrinSight — Revelio for your coins. Лёгкий кошелёк Grin (прототип).">
@@ -42,7 +43,15 @@
     For more details:
     * https://docs.flutter.dev/platform-integration/web/initialization
   -->
+  <script type="module" src="backend_web_bridge.mjs"></script>
+  <script>
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("pwa-sw.js");
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>
+
+
+
+
 

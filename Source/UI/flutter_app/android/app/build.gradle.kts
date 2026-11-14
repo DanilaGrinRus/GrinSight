@@ -25,6 +25,36 @@ if (!androidCoreJniLibs.isDirectory) {
     )
 }
 
+// Flutter передаёт выбранные архитектуры в -Ptarget-platform. Нельзя класть
+// ABI, для которого Flutter не собрал libflutter.so: Android предпочтёт его
+// на соответствующем устройстве и приложение не запустится.
+val coreTargets = mapOf("android-arm" to "armeabi-v7a", "android-arm64" to "arm64-v8a", "android-x64" to "x86_64")
+val targetProperty = project.findProperty("target-platform")?.toString()
+val targetPlatforms = if (targetProperty == null) listOf("android-arm64", "android-x64") else targetProperty.split(",")
+val targetAbis = targetPlatforms.map { target ->
+    coreTargets[target] ?: throw GradleException(
+        "Для платформы $target нет ядра GrinSight. Выберите android-arm, android-arm64 и/или android-x64.",
+    )
+}.distinct()
+val requiredCoreLibraries = listOf("libgrinsight_service.so", "libgrinsight_tor.so", "libgrinsight_pt.so", "libreverse_wtema_header_sync.so")
+for (abi in targetAbis) {
+    for (library in requiredCoreLibraries) {
+        val binary = androidCoreJniLibs.resolve("$abi/$library")
+        if (!binary.isFile) {
+            throw GradleException("Нет ядра $library для ABI $abi в $androidCoreJniLibs. Соберите ядро до сборки APK.")
+        }
+        val header = binary.inputStream().use { it.readNBytes(20) }
+        val expectedMachine = when (abi) { "armeabi-v7a" -> 40; "arm64-v8a" -> 183; else -> 62 }
+        val expectedClass = if (abi == "armeabi-v7a") 1 else 2
+        val machine = if (header.size >= 20) (header[18].toInt() and 0xff) or ((header[19].toInt() and 0xff) shl 8) else -1
+        if (header.size < 20 || header[0] != 0x7f.toByte() || header[1] != 'E'.code.toByte() ||
+            header[2] != 'L'.code.toByte() || header[3] != 'F'.code.toByte() ||
+            header[4] != expectedClass.toByte() || header[5] != 1.toByte() || machine != expectedMachine) {
+            throw GradleException("Неверная архитектура или ELF-заголовок $binary (ожидается $abi).")
+        }
+    }
+}
+
 android {
     namespace = "io.github.danilagrinrus.grinsight"
     compileSdk = flutter.compileSdkVersion
@@ -44,14 +74,10 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
-        // Ядро собрано только под arm64. Flutter-плагин к этому моменту уже
-        // положил в abiFilters полный список (arm64-v8a, armeabi-v7a, x86_64),
-        // поэтому не добавляем, а заменяем его.
+        // Состав APK должен совпадать с тем, что собирает Flutter.
         ndk {
             abiFilters.clear()
-            abiFilters.add("arm64-v8a")
-            // x86_64 нужен только для эмулятора (реальные телефоны — arm64).
-            abiFilters.add("x86_64")
+            abiFilters.addAll(targetAbis)
         }
     }
 

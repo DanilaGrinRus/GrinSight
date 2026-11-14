@@ -34,6 +34,17 @@ pub struct Contact {
     /// Kept in the encrypted contact file, not in the address itself.
     #[serde(default)]
     pub nostr: Option<String>,
+    /// Verified signed binding; absence on older contacts is expected.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nostr_binding: Option<crate::nostr::binding::NostrBinding>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub i2p_binding: Option<crate::i2p_binding::Binding>,
+    /// User-approved signed catalogue profile; identity is never implied.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub catalog_profile: Option<crate::nostr::catalog::Profile>,
+    /// Full key-set fingerprint explicitly confirmed by the user.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub identity_verified_fingerprint: Option<String>,
 }
 
 pub struct ContactBook {
@@ -201,6 +212,14 @@ impl ContactBook {
     pub fn list(&self) -> Result<Vec<Contact>> {
         let _guard = self.guard()?;
         let mut contacts = self.load()?;
+        for c in &mut contacts {
+            let valid = c.catalog_profile.as_ref().is_some_and(|p| {
+                p.claims.binding.owner == c.address && !p.claims.revoked && c.nostr_binding.as_ref().is_some_and(|b| b.transport_key == p.claims.binding.transport_key) &&
+                crate::nostr::catalog::validate_profile(p, &p.claims.binding.transport_key, unix_now()).is_ok() &&
+                c.identity_verified_fingerprint.as_deref() == Some(crate::nostr::catalog::identity_fingerprint(p).as_str())
+            });
+            if !valid { c.identity_verified_fingerprint = None; }
+        }
         sort(&mut contacts);
         Ok(contacts)
     }
@@ -241,6 +260,10 @@ impl ContactBook {
                 created_at: now,
                 updated_at: now,
                 nostr: None,
+                nostr_binding: None,
+                i2p_binding: None,
+                catalog_profile: None,
+                identity_verified_fingerprint: None,
             };
             contacts.push(contact.clone());
             contact
@@ -282,6 +305,97 @@ impl ContactBook {
         sort(&mut contacts);
         self.store(&contacts)?;
         Ok(updated)
+    }
+
+    /// Atomically validate and store a signed Nostr contact binding. The
+    /// previously accepted sequence remains in the encrypted contact file.
+    pub fn save_nostr_binding(&self, binding: &crate::nostr::binding::NostrBinding, name: &str, now: u64) -> Result<Contact> {
+        let owner = Address::parse(&binding.owner)?;
+        let address = owner.to_string();
+        let name = name.trim();
+        if name.is_empty() || name.chars().count() > MAX_NAME_CHARS || name.chars().any(char::is_control) {
+            return Err(Error::Store("invalid contact name".into()));
+        }
+        let _file_lock = ContactFileLock::acquire(&self.root)?;
+        let _guard = self.guard()?;
+        let mut contacts = self.load()?;
+        let existing = contacts.iter().position(|c| c.address == address);
+        if existing.is_none() && contacts.len() >= MAX_CONTACTS { return Err(Error::Quota("contact limit".into())); }
+        let previous = existing.and_then(|i| contacts[i].nostr_binding.as_ref());
+        binding.verify_update(&owner, now, previous).map_err(|_| Error::Store("invalid, expired, conflicting or stale Nostr binding".into()))?;
+        if let Some(profile) = existing.and_then(|i| contacts[i].catalog_profile.as_ref()) {
+            if profile.claims.binding.transport_key != binding.transport_key {
+                return Err(Error::Store("contact key changed; verify the profile again".into()));
+            }
+        }
+        let contact = if let Some(i) = existing {
+            let c = &mut contacts[i]; c.name = name.to_string(); c.updated_at = now;
+            c.nostr = Some(binding.transport_key.clone()); c.nostr_binding = Some(binding.clone()); c.clone()
+        } else {
+            let c = Contact { address, name: name.to_string(), created_at: now, updated_at: now,
+                nostr: Some(binding.transport_key.clone()), nostr_binding: Some(binding.clone()), i2p_binding: None, catalog_profile: None, identity_verified_fingerprint: None };
+            contacts.push(c.clone()); c
+        };
+        sort(&mut contacts); self.store(&contacts)?; Ok(contact)
+    }
+
+    /// Persist the exact approved signed profile. Existing wallet/key changes
+    /// or stale/conflicting sequences cannot silently replace a pinned contact.
+    pub fn save_catalog_profile(&self, profile: &crate::nostr::catalog::Profile, name: &str, now: u64, identity_checked: bool) -> Result<Contact> {
+        use crate::nostr::catalog::{identity_fingerprint, validate_profile};
+        let claims=&profile.claims;
+        validate_profile(profile, &claims.binding.transport_key, now)?;
+        if claims.revoked { return Err(Error::Store("profile is revoked".into())); }
+        let owner=Address::parse(&claims.binding.owner)?;
+        let name=name.trim();
+        if name.is_empty() || name.chars().count()>MAX_NAME_CHARS || name.chars().any(char::is_control) { return Err(Error::Store("invalid contact name".into())); }
+        let _file_lock=ContactFileLock::acquire(&self.root)?;
+        let _guard=self.guard()?;
+        let mut contacts=self.load()?;
+        let existing=contacts.iter().position(|c| c.address==claims.binding.owner);
+        if existing.is_none() && contacts.len()>=MAX_CONTACTS { return Err(Error::Quota("contact limit".into())); }
+        let previous=existing.and_then(|i| contacts[i].nostr_binding.as_ref());
+        claims.binding.verify_update(&owner,now,previous).map_err(|_| Error::Store("stale or conflicting binding".into()))?;
+        if let Some(old)=existing.and_then(|i| contacts[i].catalog_profile.as_ref()) {
+            if old.claims.wallet_address!=claims.wallet_address || old.claims.binding.transport_key!=claims.binding.transport_key || claims.sequence<old.claims.sequence || (claims.sequence==old.claims.sequence && old!=profile) {
+                return Err(Error::Store("profile changed or was rolled back; verify contact again".into()));
+            }
+        }
+        let out=if let Some(i)=existing {
+            let c=&mut contacts[i]; c.name=name.into(); c.updated_at=now; c.nostr=Some(claims.binding.transport_key.clone()); c.nostr_binding=Some(claims.binding.clone()); c.catalog_profile=Some(profile.clone());
+            let fingerprint=identity_fingerprint(profile);
+            if identity_checked {c.identity_verified_fingerprint=Some(fingerprint.clone());}
+            else if c.identity_verified_fingerprint.as_deref()!=Some(fingerprint.as_str()) {c.identity_verified_fingerprint=None;}
+            c.clone()
+        } else {
+            let c=Contact {address:claims.binding.owner.clone(),name:name.into(),created_at:now,updated_at:now,nostr:Some(claims.binding.transport_key.clone()),nostr_binding:Some(claims.binding.clone()),i2p_binding:None,catalog_profile:Some(profile.clone()),identity_verified_fingerprint:if identity_checked {Some(identity_fingerprint(profile))} else {None}};
+            contacts.push(c.clone()); c
+        };
+        sort(&mut contacts); self.store(&contacts)?; Ok(out)
+    }
+
+    /// Store the I2P destination only after checking the Glaux signature and
+    /// comparing the sequence against the encrypted previous value.
+    pub fn save_i2p_binding(&self, binding: &crate::i2p_binding::Binding, name: &str, now: u64) -> Result<Contact> {
+        let owner = Address::parse(&binding.owner)?;
+        let address = owner.to_string(); let name = name.trim();
+        if name.is_empty() || name.chars().count() > MAX_NAME_CHARS || name.chars().any(char::is_control) {
+            return Err(Error::Store("invalid contact name".into()));
+        }
+        let _file_lock = ContactFileLock::acquire(&self.root)?; let _guard = self.guard()?;
+        let mut contacts = self.load()?;
+        let existing = contacts.iter().position(|c| c.address == address);
+        if existing.is_none() && contacts.len() >= MAX_CONTACTS { return Err(Error::Quota("contact limit".into())); }
+        let previous = existing.and_then(|i| contacts[i].i2p_binding.as_ref());
+        binding.verify_update(&owner, now, previous).map_err(|_| Error::Store("invalid, expired, conflicting or stale I2P binding".into()))?;
+        let contact = if let Some(i) = existing {
+            let c = &mut contacts[i]; c.name = name.to_string(); c.updated_at = now; c.i2p_binding = Some(binding.clone()); c.clone()
+        } else {
+            let c = Contact { address, name: name.to_string(), created_at: now, updated_at: now,
+                nostr: None, nostr_binding: None, i2p_binding: Some(binding.clone()), catalog_profile: None, identity_verified_fingerprint: None };
+            contacts.push(c.clone()); c
+        };
+        sort(&mut contacts); self.store(&contacts)?; Ok(contact)
     }
 
     pub fn delete(&self, address: &str) -> Result<bool> {
@@ -344,6 +458,43 @@ mod tests {
     fn addr(seed: u8) -> String {
         let address = Address::from_key("tgrin", [seed; 32]).unwrap();
         address.to_string()
+    }
+
+    #[test]
+    fn signed_i2p_binding_is_encrypted_and_rejects_conflicts_after_restart() {
+        let dir=std::env::temp_dir().join(format!("gs-i2p-binding-{}",uuid::Uuid::new_v4()));
+        let seed=[5u8;32]; let identity=crate::Identity::from_seed([9;32],"tgrin").unwrap();
+        let first=crate::i2p_binding::Binding::create(&identity,"abc-def",2,1000,1500).unwrap();
+        { let book=ContactBook::open(&dir,seed).unwrap(); book.save_i2p_binding(&first,"test",1100).unwrap(); }
+        let book=ContactBook::open(&dir,seed).unwrap();
+        let bad=crate::i2p_binding::Binding::create(&identity,"other-def",2,1000,1500).unwrap();
+        assert!(book.save_i2p_binding(&bad,"test",1100).is_err());
+        let next=crate::i2p_binding::Binding::create(&identity,"other-def",3,1000,1500).unwrap();
+        book.save_i2p_binding(&next,"test",1100).unwrap();
+        assert!(book.save_i2p_binding(&first,"test",1100).is_err());
+        assert_eq!(book.list().unwrap()[0].i2p_binding.as_ref().unwrap().sequence,3);
+        let raw=std::fs::read(dir.join("contacts.enc")).unwrap(); assert!(!String::from_utf8_lossy(&raw).contains("other-def"));
+        let _=std::fs::remove_file(dir.join("contacts.enc")); let _=std::fs::remove_dir(dir);
+    }
+
+    #[test]
+    fn signed_nostr_binding_survives_restart_and_rejects_rollback_or_conflict() {
+        let dir=std::env::temp_dir().join(format!("gs-nostr-binding-{}",uuid::Uuid::new_v4()));
+        let seed=[5u8;32];
+        let identity=crate::Identity::from_seed([9;32],"tgrin").unwrap();
+        let a=crate::NostrKeys::from_hex(&format!("{:064x}",1)).unwrap();
+        let b=crate::NostrKeys::from_hex(&format!("{:064x}",2)).unwrap();
+        let first=crate::nostr::binding::NostrBinding::create(&identity,&a.public_hex(),2,1000,1500).unwrap();
+        { let book=ContactBook::open(&dir,seed).unwrap(); book.save_nostr_binding(&first,"test",1100).unwrap(); }
+        let book=ContactBook::open(&dir,seed).unwrap();
+        let older=crate::nostr::binding::NostrBinding::create(&identity,&b.public_hex(),1,1000,1500).unwrap();
+        let conflict=crate::nostr::binding::NostrBinding::create(&identity,&b.public_hex(),2,1000,1500).unwrap();
+        assert!(book.save_nostr_binding(&older,"test",1100).is_err());
+        assert!(book.save_nostr_binding(&conflict,"test",1100).is_err());
+        let next=crate::nostr::binding::NostrBinding::create(&identity,&b.public_hex(),3,1000,1500).unwrap();
+        book.save_nostr_binding(&next,"test",1100).unwrap();
+        assert_eq!(book.list().unwrap()[0].nostr_binding.as_ref().unwrap().sequence,3);
+        let _=std::fs::remove_file(dir.join("contacts.enc")); let _=std::fs::remove_dir(dir);
     }
 
     #[test]

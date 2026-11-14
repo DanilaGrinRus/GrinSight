@@ -40,7 +40,15 @@ $fl = Join-Path $out 'checkpoints\floonet'
 $mn = Join-Path $out 'checkpoints\mainnet'
 foreach ($d in $out, $fl, $mn) { New-Item -ItemType Directory -Force -Path $d | Out-Null }
 Copy-Item "$rel\grinsight-service.exe", "$rel\reverse-wtema-header-sync.exe" $out -Force
-if (-not $NoTor) { Copy-Item "$rel\grinsight-tor.exe" $out -Force }
+if (-not $NoTor) {
+    Copy-Item "$rel\grinsight-tor.exe" $out -Force
+    Copy-Item (Join-Path $PSScriptRoot 'third_party\tor-transport\16.0.1\lyrebird-windows-x64.exe') (Join-Path $out 'lyrebird.exe') -Force
+    Copy-Item (Join-Path $PSScriptRoot 'third_party\tor-transport\16.0.1\LICENSES.txt') (Join-Path $out 'lyrebird-LICENSES.txt') -Force
+    $i2pBundle = Join-Path $PSScriptRoot 'third_party\i2p-router'
+    if (-not (Test-Path (Join-Path $i2pBundle 'runtime\bin\java.exe'))) { throw 'Bundled I2P runtime missing' }
+    robocopy $i2pBundle (Join-Path $out 'i2p') /E /XJ /R:0 /W:0 /NFL /NDL /NJH /NJS | Out-Null
+    if ($LASTEXITCODE -ge 8) { throw 'Bundled I2P copy failed' }
+}
 
 function Sha($f) { (Get-FileHash -Algorithm SHA256 $f).Hash.ToLower() }
 

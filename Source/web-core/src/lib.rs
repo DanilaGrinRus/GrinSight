@@ -12,7 +12,8 @@ use grin_core::core::hash::Hashed;
 use grin_core::global::{self, ChainTypes};
 use grin_core::ser::{self, DeserializationMode, ProtocolVersion};
 use grin_core::genesis;
-use grin_keychain::{ExtKeychain, Keychain, SwitchCommitmentType};
+use grin_keychain::{mnemonic, ExtKeychain, Keychain, SwitchCommitmentType};
+use grin_util::secp::pedersen::RangeProof;
 use grinsight_state::headers::{header_digest, load_checkpoint_storage, parse_state_headers};
 use grinsight_state::storage::{MemoryStorage, Storage};
 use grinsight_state::bitmap::BitmapSegment;
@@ -31,10 +32,14 @@ const SEED: [u8; 32] = [7u8; 32];
 static INIT: std::sync::Once = std::sync::Once::new();
 static MAINNET: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static CHAIN: Mutex<Option<grinsight_state::headers::Verifier>> = Mutex::new(None);
+static WALLET: Mutex<Option<ExtKeychain>> = Mutex::new(None);
 static CHAIN_HEADERS: Mutex<Vec<BlockHeader>> = Mutex::new(Vec::new());
 
 fn init() {
-    INIT.call_once(|| global::set_global_chain_type(ChainTypes::Testnet));
+    INIT.call_once(|| {
+        let t = if MAINNET.load(std::sync::atomic::Ordering::Relaxed) { ChainTypes::Mainnet } else { ChainTypes::Testnet };
+        global::set_global_chain_type(t);
+    });
 }
 
 fn cp_text() -> &'static str {
@@ -112,6 +117,81 @@ pub extern "C" fn gs_test_s1(out: *mut u8, cap: usize) -> i32 {
         Ok(built) => copy_out(built.s1.as_bytes(), out, cap),
         Err(_) => -5,
     }
+}
+
+
+/// Load a wallet keychain from a BIP39 phrase. The phrase is validated here;
+/// it is never stored by this ABI. Returns 0 or a negative error.
+#[no_mangle]
+pub extern "C" fn gs_wallet_set_phrase(ptr: *const u8, len: usize) -> i32 {
+    init();
+    if ptr.is_null() || len == 0 || len > 4096 {
+        return -1;
+    }
+    let raw = unsafe { slice::from_raw_parts(ptr, len) };
+    let phrase = match std::str::from_utf8(raw) {
+        Ok(s) => s.trim(),
+        Err(_) => return -2,
+    };
+    let entropy = match mnemonic::to_entropy(phrase) {
+        Ok(e) => e,
+        Err(_) => return -3,
+    };
+    let is_test = !MAINNET.load(std::sync::atomic::Ordering::Relaxed);
+    let keychain = match ExtKeychain::from_seed(&entropy, is_test) {
+        Ok(k) => k,
+        Err(_) => return -4,
+    };
+    *WALLET.lock().unwrap() = Some(keychain);
+    0
+}
+
+#[no_mangle]
+pub extern "C" fn gs_wallet_clear() -> i32 {
+    *WALLET.lock().unwrap() = None;
+    0
+}
+
+/// Slatepack address of the loaded wallet (no keys cross the ABI).
+#[no_mangle]
+pub extern "C" fn gs_wallet_address(out: *mut u8, cap: usize) -> i32 {
+    let guard = WALLET.lock().unwrap();
+    let Some(keychain) = guard.as_ref() else { return -1; };
+    match slatepack_address(keychain) {
+        Ok(addr) => copy_out(addr.as_bytes(), out, cap),
+        Err(_) => -2,
+    }
+}
+
+/// Generate a fresh BIP39 phrase using the platform CSPRNG.
+/// 12/15/18/21/24 words. Returns phrase length or a negative error.
+#[no_mangle]
+pub extern "C" fn gs_wallet_new_phrase(words: i32, out: *mut u8, cap: usize) -> i32 {
+    init();
+    let entropy_len = match words {
+        12 => 16,
+        15 => 20,
+        18 => 24,
+        21 => 28,
+        24 => 32,
+        _ => return -1,
+    };
+    let mut entropy = [0u8; 32];
+    #[cfg(target_os = "emscripten")]
+    {
+        if getrandom03::fill(&mut entropy[..entropy_len]).is_err() {
+            return -2;
+        }
+    }
+    #[cfg(not(target_os = "emscripten"))]
+    {
+        return -2;
+    }
+    let phrase = match mnemonic::from_entropy(&entropy[..entropy_len]) {
+        Ok(p) => p,
+        Err(_) => return -3,
+    };
+    copy_out(phrase.as_bytes(), out, cap)
 }
 
 /// Verify the shipped Floonet checkpoint without touching the file system.
@@ -324,6 +404,143 @@ pub extern "C" fn gs_utxo_fixture() -> i64 {
     }
 }
 
+/// Rebuild UTXO state from a full GPF1 PIBD container.
+/// Format: GPF1, header, bitmap_count + bitmap segments, output_count +
+/// output segments, rproof_count + rproof segments, kernel_count + kernels.
+/// The header must have been verified by the caller; output_root is checked here.
+#[no_mangle]
+pub extern "C" fn gs_utxo_bundle(ptr: *const u8, len: usize) -> i64 {
+    init();
+    if ptr.is_null() || len < 8 || len > 1024 * 1024 * 1024 {
+        return -1;
+    }
+    let b = unsafe { slice::from_raw_parts(ptr, len) };
+    if &b[..4] != b"GPF1" {
+        return -2;
+    }
+    let mut off = 4usize;
+    fn take<'a>(b: &'a [u8], off: &mut usize) -> Result<&'a [u8], ()> {
+        if *off + 4 > b.len() { return Err(()); }
+        let n = u32::from_le_bytes(b[*off..*off + 4].try_into().unwrap()) as usize;
+        *off += 4;
+        if n > b.len().saturating_sub(*off) { return Err(()); }
+        let out = &b[*off..*off + n];
+        *off += n;
+        Ok(out)
+    }
+    let header: BlockHeader = match take(b, &mut off)
+        .and_then(|x| ser::deserialize_default(&mut &x[..]).map_err(|_| ())) {
+        Ok(h) => h,
+        Err(_) => return -3,
+    };
+    let nbm = match b.get(off..off + 4) { Some(x) => u32::from_le_bytes(x.try_into().unwrap()) as usize, None => return -4 };
+    off += 4;
+    let mut bitmaps = Vec::with_capacity(nbm.min(1024));
+    for _ in 0..nbm {
+        let raw = match take(b, &mut off) { Ok(x) => x, Err(_) => return -5 };
+        let wire: BitmapSegment = match ser::deserialize_default(&mut &raw[..]) { Ok(x) => x, Err(_) => return -6 };
+        match wire.into_segment() { Ok(x) => bitmaps.push(x), Err(_) => return -7 }
+    }
+    let nout = match b.get(off..off + 4) { Some(x) => u32::from_le_bytes(x.try_into().unwrap()) as usize, None => return -8 };
+    off += 4;
+    let mut outputs = Vec::with_capacity(nout.min(16384));
+    for _ in 0..nout {
+        let raw = match take(b, &mut off) { Ok(x) => x, Err(_) => return -9 };
+        let seg: Result<Segment<OutputIdentifier>, _> = ser::deserialize_default(&mut &raw[..]);
+        match seg {
+            Ok(x) => outputs.push(x),
+            Err(_) => return -10,
+        }
+    }
+    let nrp = match b.get(off..off + 4) { Some(x) => u32::from_le_bytes(x.try_into().unwrap()) as usize, None => return -11 };
+    off += 4;
+    for _ in 0..nrp { if take(b, &mut off).is_err() { return -12; } }
+    let nk = match b.get(off..off + 4) { Some(x) => u32::from_le_bytes(x.try_into().unwrap()) as usize, None => return -13 };
+    off += 4;
+    for _ in 0..nk { if take(b, &mut off).is_err() { return -14; } }
+    if off != b.len() { return -15; }
+    match OutputState::from_segments(&header, &bitmaps, &outputs) {
+        Ok(st) => st.utxo_count() as i64,
+        Err(_) => -16,
+    }
+}
+
+
+/// Scan a GPF1 bundle (bitmap+output+rproof) against the loaded wallet.
+/// Streams rproof segments; never keeps all proofs in memory.
+/// Returns total discovered amount (nanogrin) and writes the output count.
+#[no_mangle]
+pub extern "C" fn gs_wallet_scan_bundle(ptr: *const u8, len: usize, out_count: *mut u64) -> i64 {
+    init();
+    if ptr.is_null() || len < 8 || len > 1024 * 1024 * 1024 || out_count.is_null() {
+        return -1;
+    }
+    let b = unsafe { slice::from_raw_parts(ptr, len) };
+    if &b[..4] != b"GPF1" { return -2; }
+    let mut off = 4usize;
+    fn take<'a>(b: &'a [u8], off: &mut usize) -> Result<&'a [u8], ()> {
+        if *off + 4 > b.len() { return Err(()); }
+        let n = u32::from_le_bytes(b[*off..*off + 4].try_into().unwrap()) as usize;
+        *off += 4;
+        if n > b.len().saturating_sub(*off) { return Err(()); }
+        let out = &b[*off..*off + n];
+        *off += n;
+        Ok(out)
+    }
+    let header: BlockHeader = match take(b, &mut off)
+        .and_then(|x| ser::deserialize_default(&mut &x[..]).map_err(|_| ())) {
+        Ok(h) => h, Err(_) => return -3,
+    };
+    let nbm = match b.get(off..off + 4) { Some(x) => u32::from_le_bytes(x.try_into().unwrap()) as usize, None => return -4 };
+    off += 4;
+    let mut bitmaps = Vec::with_capacity(nbm.min(1024));
+    for _ in 0..nbm {
+        let raw = match take(b, &mut off) { Ok(x) => x, Err(_) => return -5 };
+        let wire: BitmapSegment = match ser::deserialize_default(&mut &raw[..]) { Ok(x) => x, Err(_) => return -6 };
+        match wire.into_segment() { Ok(x) => bitmaps.push(x), Err(_) => return -7 }
+    }
+    let nout = match b.get(off..off + 4) { Some(x) => u32::from_le_bytes(x.try_into().unwrap()) as usize, None => return -8 };
+    off += 4;
+    let mut outputs = Vec::with_capacity(nout.min(16384));
+    for _ in 0..nout {
+        let raw = match take(b, &mut off) { Ok(x) => x, Err(_) => return -9 };
+        let seg: Result<Segment<OutputIdentifier>, _> = ser::deserialize_default(&mut &raw[..]);
+        match seg { Ok(x) => outputs.push(x), Err(_) => return -10 }
+    }
+    let nrp = match b.get(off..off + 4) { Some(x) => u32::from_le_bytes(x.try_into().unwrap()) as usize, None => return -11 };
+    off += 4;
+    let state = match OutputState::from_segments(&header, &bitmaps, &outputs) {
+        Ok(s) => s,
+        Err(_) => return -17,
+    };
+    let keychain = match WALLET.lock().unwrap().clone() { Some(k) => k, None => return -18 };
+    let wallets = Wallets::from_keychains(vec![keychain]);
+    let mut by_pos = std::collections::HashMap::with_capacity(state.utxo.len());
+    for (_, (pos, id)) in &state.utxo { by_pos.insert(*pos, *id); }
+    let mut total: i64 = 0;
+    let mut found_count: u64 = 0;
+    for _ in 0..nrp {
+        let raw = match take(b, &mut off) { Ok(x) => x, Err(_) => return -12 };
+        let seg: Result<Segment<RangeProof>, _> = ser::deserialize_default(&mut &raw[..]);
+        let seg = match seg { Ok(s) => s, Err(_) => return -13 };
+        let mut items: Vec<(u64, OutputIdentifier, RangeProof)> = Vec::new();
+        for (pos, rp) in seg.leaf_iter() {
+            if let Some(id) = by_pos.get(&pos) { items.push((pos, *id, *rp)); }
+        }
+        if items.is_empty() { continue; }
+        let found = match wallets.discover_single(&items) { Ok(f) => f, Err(_) => return -20 };
+        for f in &found {
+            total = match total.checked_add(f.amount as i64) { Some(x) => x, None => return -21 };
+        }
+        found_count += found.len() as u64;
+    }
+    let nk = match b.get(off..off + 4) { Some(x) => u32::from_le_bytes(x.try_into().unwrap()) as usize, None => return -14 };
+    off += 4;
+    for _ in 0..nk { if take(b, &mut off).is_err() { return -15; } }
+    if off != b.len() { return -16; }
+    unsafe { *out_count = found_count };
+    total
+}
 /// Return the verified header at `height` as raw bytes.
 #[no_mangle]
 pub extern "C" fn gs_chain_header(height: u64, out: *mut u8, cap: usize) -> i32 {
@@ -387,6 +604,9 @@ mod tests {
         println!("UTXO_FIXTURE={}", gs_utxo_fixture());
     }
 }
+
+
+
 
 
 

@@ -18,7 +18,11 @@
 //! payments; the messenger address is shown next to it for chat/Slatepack
 //! transport.
 
+mod deferred;
 pub mod identity;
+#[doc(hidden)]
+pub mod i2p_identity;
+pub mod payment_outbox;
 pub mod read_state;
 pub mod server;
 pub mod service;

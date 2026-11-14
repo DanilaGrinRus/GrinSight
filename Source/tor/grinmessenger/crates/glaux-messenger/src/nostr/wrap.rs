@@ -57,6 +57,28 @@ pub fn gift_wrap(
     content: String,
     now: u64,
 ) -> Result<Event> {
+    gift_wrap_with_expiration(sender, recipient, content, now, None)
+}
+
+/// Include an optional NIP-40 expiry in the outer event. This reveals timing
+/// metadata and is only a request: a relay may retain the ciphertext anyway.
+pub fn gift_wrap_with_expiration(
+    sender: &SecretKey,
+    recipient: &XOnlyPublicKey,
+    content: String,
+    now: u64,
+    expiration: Option<u64>,
+) -> Result<Event> {
+    gift_wrap_inner(sender,recipient,content,now,expiration,None)
+}
+
+#[cfg(test)]
+pub(crate) fn gift_wrap_with_test_jitter(sender:&SecretKey,recipient:&XOnlyPublicKey,content:String,now:u64,jitter:u64)->Result<Event> {
+    gift_wrap_inner(sender,recipient,content,now,None,Some(jitter))
+}
+
+fn gift_wrap_inner(sender:&SecretKey,recipient:&XOnlyPublicKey,content:String,now:u64,expiration:Option<u64>, forced_jitter:Option<u64>) -> Result<Event> {
+    if expiration.is_some_and(|when| when <= now) { return Err(crypto("expiration is not in the future")); }
     let sender_hex = xonly_hex(sender);
     let recipient_hex = hex_encode(&recipient.to_byte_array());
 
@@ -85,15 +107,17 @@ pub fn gift_wrap(
         &random_bytes::<32>()?,
     )?;
 
-    let jitter = {
+    let jitter = if let Some(jitter)=forced_jitter { jitter } else {
         let bytes = random_bytes::<4>()?;
         (u32::from_be_bytes(bytes) as u64) % 172_800
     };
+    let mut tags = vec![vec!["p".to_string(), recipient_hex]];
+    if let Some(expires) = expiration { tags.push(vec!["expiration".to_string(), expires.to_string()]); }
     Event::unsigned(
         ephemeral_hex,
         now.saturating_sub(jitter),
         KIND_GIFT_WRAP,
-        vec![vec!["p".to_string(), recipient_hex]],
+        tags,
         wrap_content,
     )
     .sign(&ephemeral)
@@ -157,6 +181,19 @@ mod tests {
         assert_eq!(rumor.content, "slatepack-envelope");
         assert_eq!(rumor.kind, KIND_DM);
         assert_eq!(rumor.pubkey, xonly_hex(&alice));
+    }
+
+    #[test]
+    fn optional_expiration_is_signed_and_does_not_prevent_decryption() {
+        let alice = secret("0000000000000000000000000000000000000000000000000000000000000001");
+        let bob = secret("0000000000000000000000000000000000000000000000000000000000000002");
+        let peer = PublicKey::from_secret_key(&bob).x_only_public_key().0;
+        let event = gift_wrap_with_expiration(&alice, &peer, "test".into(), 1000, Some(2000)).unwrap();
+        assert!(event.tags.contains(&vec!["expiration".to_string(), "2000".to_string()]));
+        assert_eq!(unwrap(&event, &bob).unwrap().1.content, "test");
+        let mut altered=event; altered.tags[1][1] = "3000".into();
+        assert!(altered.verify().is_err());
+        assert!(gift_wrap_with_expiration(&alice, &peer, "test".into(), 1000, Some(1000)).is_err());
     }
 
     #[test]

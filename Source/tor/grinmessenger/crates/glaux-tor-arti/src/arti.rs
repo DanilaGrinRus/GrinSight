@@ -317,17 +317,20 @@ impl TorHttpClient {
 
 fn build_client_config(config: &TorConfig) -> Result<TorClientConfig> {
     let (state_path, cache_path) = config.state_cache_paths();
-    std::fs::create_dir_all(&state_path)?;
-    std::fs::create_dir_all(&cache_path)?;
-    // Arti's fs-mistrust refuses state directories readable by group/others,
-    // but create_dir_all honours the umask (typically 022 -> 0755), so a fresh
-    // Linux profile could not start Tor. Tighten both directories on every
-    // start: this also repairs profiles created before the fix.
+    // Arti's fs-mistrust wants 0700 on every directory from its state root
+    // down. create_dir_all alone leaves the umask default (0755) on a fresh
+    // Linux profile, so create the chain and tighten it here. Running this on
+    // every start also repairs profiles created before the fix.
+    let root = state_path.parent().map(Path::to_path_buf).unwrap_or_else(|| state_path.clone());
+    let dirs: [&Path; 4] = [&config.state_dir, &root, &state_path, &cache_path];
+    for dir in dirs {
+        std::fs::create_dir_all(dir)?;
+    }
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        for path in [&state_path, &cache_path] {
-            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700))?;
+        for dir in dirs {
+            std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
         }
     }
 
@@ -337,12 +340,10 @@ fn build_client_config(config: &TorConfig) -> Result<TorClientConfig> {
     if let Some(bridge_line) = config.bridge_line.as_ref() {
         let bridge: BridgeConfigBuilder = bridge_line
             .parse()
-            .map_err(|e| TorError::Config(format!("bridge line: {e}")))?;
+            .map_err(|_| TorError::Config("invalid bridge configuration".into()))?;
         builder.bridges().bridges().push(bridge.clone());
         let Some(transport_name) = bridge.get_transport() else {
-            return Err(TorError::Config(format!(
-                "в bridge line нет транспорта: {bridge_line}"
-            )));
+            return Err(TorError::Config("bridge transport is missing".into()));
         };
         let bin_path = config
             .bridge_bin_path
@@ -361,7 +362,9 @@ fn build_client_config(config: &TorConfig) -> Result<TorClientConfig> {
 
     builder
         .build()
-        .map_err(|e| TorError::Config(format!("Tor client config: {e:?}")))
+        .map_err(|e| if config.bridge_line.is_some() {
+            TorError::Config("invalid Tor bridge configuration".into())
+        } else { TorError::Config(format!("Tor client config: {e:?}")) })
 }
 
 /// Build (or reuse) the process-wide Arti client and bootstrap it.
@@ -584,6 +587,24 @@ fn _no_external_tor(_path: &Path) {}
 
 #[cfg(test)]
 mod runtime_tests {
+    #[test]
+    fn bridge_configuration_is_not_silently_direct_and_errors_are_redacted() {
+        let dir = std::env::temp_dir().join(format!("gs-bridge-config-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let bin = dir.join("transport-test");
+        std::fs::write(&bin, "test").unwrap();
+        let direct = super::TorConfig::new(&dir);
+        let bridge = super::TorConfig::new(&dir).with_bridge(
+            "obfs4 192.0.2.55:38114 316E643333645F6D79216558614D3931657A5F5F cert=YXJlIGZyZXF1ZW50bHkgZnVsbCBvZiBsaXR0bGUgbWVzc2FnZXMgeW91IGNhbiBmaW5kLg iat-mode=0", Some(bin));
+        let a = super::build_client_config(&direct).unwrap();
+        let b = super::build_client_config(&bridge).unwrap();
+        assert_ne!(a, b, "bridge configuration must differ from direct Tor");
+        let invalid = super::TorConfig::new(&dir).with_bridge("invalid private-token", None);
+        let err = match super::build_client_config(&invalid) { Err(e) => e.to_string(), Ok(_) => panic!("bad bridge accepted") };
+        assert!(!err.contains("private-token"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// The Tokio/TLS runtime Arti runs on can be created (with `rustls` this
     /// needs the crypto provider installed first, otherwise Arti panics).
     #[test]

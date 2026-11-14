@@ -6,6 +6,8 @@
 //! It is off by default, uses a transport key that never touches funds, and has
 //! no forward secrecy — see the contract before enabling it.
 
+pub mod binding;
+pub mod catalog;
 pub mod event;
 pub mod keys;
 pub mod nip44;
@@ -13,6 +15,7 @@ pub mod relay;
 pub mod transport;
 pub mod wrap;
 pub mod ws;
+pub mod cursor;
 
 pub use event::Event;
 pub use keys::NostrKeys;

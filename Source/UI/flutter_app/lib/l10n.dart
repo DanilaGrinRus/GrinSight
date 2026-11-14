@@ -50,6 +50,12 @@ String shortAddress(String value) {
   return '${value.substring(0, 8)}…${value.substring(value.length - 6)}';
 }
 
+/// Адрес кошелька (grin1…/tgrin1…), а не slatepack: одно слово без пробелов.
+bool looksLikeAddress(String text) {
+  final String v = text.trim().toLowerCase();
+  return (v.startsWith('grin1') || v.startsWith('tgrin1')) && !v.contains(RegExp(r'\s')) && v.length < 120;
+}
+
 /// Локализация UI: RU/EN, без внешних зависимостей.
 class S {
   const S(this.lang);
@@ -83,12 +89,12 @@ class S {
   String get demo => _t('демо', 'demo');
 
   // Launch
-  String get lightWallet => _t('лёгкий кошелёк Grin', 'a light Grin wallet');
+  String get lightWallet => _t('Медвежьи поделки', 'Bear crafts');
   String get checkpointStatus => _t('Чекпоинт ядра · проверяется при обновлении', 'Core checkpoint · verified on update');
   String get checkpointRevised => _t('Чекпоинт обновлён только что', 'Checkpoint updated just now');
   String get localKeysHint => _t('Ключи остаются на этом устройстве. Локальная нода не нужна.',
       'Keys stay on this device. No local node required.');
-  String get prototypeDemo => _t('Исследовательский прототип · тестовая сеть', 'Research prototype · testnet');
+  String get prototypeDemo => _t('GrinSight 0.4 · Кошелёк для людей (2026)', 'GrinSight 0.4 · A wallet for people (2026)');
   String get menuCheckpoint => _t('Обновить чекпоинт', 'Update checkpoint');
   String get menuCheckpointHint => _t('Проверить состояние сети вручную', 'Check network state manually');
   String get menuFuture => _t('Пощупать будущее', 'Try the future');
@@ -96,7 +102,7 @@ class S {
   String get menuPeer => _t('Свой пир', 'Custom peer');
   String get menuPeerHint => _t('P2P-пир, порт 3414', 'P2P peer, port 3414');
   String get futureOffHint => _t('Выкл · проверка по чекпоинту', 'Off · checkpoint verification');
-  String get futureOnHint => _t('Вкл · эксперимент: ищем узлы с header-proof; баланс пока проверяется по чекпоинту', 'On · experiment: looking for header-proof nodes; the balance is still checked from the checkpoint');
+  String get futureOnHint => _t('Вкл · экспериментальная настройка; баланс проверяется по чекпоинту', 'On · experimental setting; balance is checked from the checkpoint');
   String get checkpointBundledOk => _t('Чекпоинт из приложения · проверен', 'Bundled checkpoint · verified');
 
   // Login
@@ -173,7 +179,7 @@ class S {
   String get balance => _t('Баланс', 'Balance');
   String get proven => _t('Доказан', 'Proven');
   String outputsCount(int n) => _t('$n выхода · проверено локально', '$n outputs · verified locally');
-  String peersSummary(int n) => _t('$n независимых пира · sync: DISTINCT_NETS_2', '$n independent peers · sync: DISTINCT_NETS_2');
+  String peersSummary(int n) => _t('Сетей /16: $n · sync: DISTINCT_NETS_2', '/16 networks: $n · sync: DISTINCT_NETS_2');
   /// Человеческий возраст: 45 мин, 1 ч 5 мин, 2 д 3 ч.
   String formatAge(int seconds) {
     final int s = seconds < 0 ? 0 : seconds;
@@ -190,17 +196,21 @@ class S {
     return hours == 0 ? _t('$days д', '${days}d') : _t('$days д $hours ч', '${days}d ${hours}h');
   }
 
-  String proofLine(int block, int peers, int seconds) {
-    final String peerWord = peers == 1 ? _t('независимый пир', 'independent peer') : _t('независимых пира', 'independent peers');
-    return _t('Доказан на проверенной вершине ${formatHeight(block)} · $peers $peerWord · ${formatAge(seconds)} назад',
-        'Proven on the verified tip ${formatHeight(block)} · $peers $peerWord · ${formatAge(seconds)} ago');
+  String proofLine(int block, int networks, int seconds) {
+    // Неразрывные пробелы: «сетей /16: 4» и «2 ч 15 мин назад» не рвутся
+    // посередине при переносе строки.
+    const String nb = '\u00A0';
+    final String count = (networks > 0 ? _t('сетей /16: $networks', '/16 networks: $networks') : _t('число сетей неизвестно', 'network count unknown')).replaceAll(' ', nb);
+    final String age = formatAge(seconds).replaceAll(' ', nb);
+    return _t('Доказан на проверенной вершине ${formatHeight(block)} · $count · $age$nbназад',
+        'Proven on the verified tip ${formatHeight(block)} · $count · $age${nb}ago');
   }
   String get technicalDetails => _t('Технические детали', 'Technical details');
   String get showTechnicalDetails => _t('Показать технические детали', 'Show technical details');
   String get hideTechnicalDetails => _t('Скрыть технические детали', 'Hide technical details');
   String get canonicalCaveat => _t(
-      'Каждый заголовок после контрольной точки проверен по PoW. Что это основная цепочка сети, подтверждают независимые узлы.',
-      'Every header after the checkpoint is checked by PoW. That it is the main chain of the network is confirmed by independent nodes.');
+      'Заголовки после контрольной точки проверяются по PoW. Разные сети /16 не доказывают независимость пиров или каноничность вершины.',
+      'Headers after the checkpoint are checked by PoW. Different /16 networks do not prove peer independence or a canonical tip.');
   String get peerIndependenceValue => _t('DISTINCT_NETS_2 · проверено sync', 'DISTINCT_NETS_2 · checked by sync');
   String get addressLabel => _t('Ваш адрес', 'Your address');
   String get keysStayOnDevice => _t('Адрес и ключи остаются на устройстве', 'Address and keys stay on this device');
@@ -209,6 +219,8 @@ class S {
   String get send => _t('Отправить', 'Send');
   String get receive => _t('Получить', 'Receive');
   String get historyTitle => _t('Операции', 'Activity');
+  String get walletTab => _t('Кошелёк', 'Wallet');
+  String get allLink => _t('Все', 'All');
   String get historySub => _t('статусы по проверенной цепи', 'statuses come from the verified chain');
   String get historyFootnote => '';
   String get historyEmpty => _t('Операций пока нет', 'No activity yet');
@@ -245,6 +257,8 @@ class S {
         return direction == TxDirection.incoming
             ? _t('ЖДЁМ ОТПРАВИТЕЛЯ', 'AWAITING SENDER')
             : _t('ЖДЁМ ПОЛУЧАТЕЛЯ', 'AWAITING RECIPIENT');
+      case TxStage.finalized:
+        return _t('ГОТОВ К РАССЫЛКЕ', 'READY TO BROADCAST');
       case TxStage.broadcast:
         return _t('В СЕТИ', 'IN NETWORK');
       case TxStage.inBlock:
@@ -268,6 +282,8 @@ class S {
         return tx.incoming
             ? _t('ждём отправителя', 'waiting for the sender')
             : _t('получатель не ответил', 'recipient has not replied');
+      case TxStage.finalized:
+        return _t('транзакция создана, рассылка не подтверждена', 'transaction created; broadcast not confirmed');
       case TxStage.broadcast:
         return _t('разослано, ждём блок', 'broadcast, waiting for a block');
       case TxStage.inBlock:
@@ -285,7 +301,29 @@ class S {
 
   // Messenger
   String get messenger => _t('Мессенджер', 'Messenger');
-  String get online => _t('на связи', 'online');
+  String get torStatusUnknown => _t('Tor: статус неизвестен', 'Tor: status unknown');
+  String get torStatusStopped => _t('Tor: не запущен', 'Tor: not running');
+  // «Процесс запущен» и «подключён к сети» — разные состояния: процесс может
+  // работать, но так и не достучаться до сети Tor (блокировка — нужны мосты).
+  String get torStatusStarting => _t('Tor: процесс запущен, подключение к сети…', 'Tor: process running, connecting to the network…');
+  String get torStatusOnionStarted => _t('Tor: подключён к сети', 'Tor: connected to the network');
+  String get torStatusFailed => _t('Tor: не удалось подключиться к сети', 'Tor: could not connect to the network');
+  String get torProcessUnconfirmed => _t('Tor: процесс запущен, связь с сетью не подтверждена', 'Tor: process running, network connection not confirmed');
+  String get torBridges => _t('Настройки мостов', 'Bridge settings');
+  String get torBridgesDelivery => _t('Настроить мосты Tor', 'Configure Tor bridges');
+  String get messengerOff => _t('Выключить мессенджер', 'Turn messenger off');
+  String get messengerOn => _t('Включить мессенджер', 'Turn messenger on');
+  String get messengerIsOff => _t('Мессенджер выключен', 'Messenger is off');
+  String get messengerOffHint => _t('Контакты и переписка скрыты. Tor включается отдельно — он нужен и для платежей.', 'Contacts and conversations are hidden. Tor is controlled separately — payments use it too.');
+  String get messagesTitle => _t('Сообщения', 'Messages');
+  String get messagesEmpty => _t('Сообщений пока нет', 'No messages yet');
+  String get messageChannel => _t('Канал сообщений', 'Message channel');
+  String get lastSlatepacks => _t('Slatepack последнего платежа', 'Slatepacks of the last payment');
+  String get noSlatepacks => _t('У последнего платежа нет slatepack', 'The last payment has no slatepack');
+  String get noPaymentsYet => _t('Платежей пока нет', 'No payments yet');
+  String get serviceUnreachable => _t('Служба кошелька не отвечает. Перезапустите приложение; если повторится — пришлите журнал service.', 'The wallet service is not responding. Restart the app; if it happens again, send the service log.');
+  String get torStatusDetail => _t('Состояние локального Tor. Доступность для собеседника не проверена.', 'Local Tor state. Remote reachability has not been verified.');
+  String get online => _t('процесс Tor запущен', 'Tor process running');
   String get torOffline => _t('не подключён', 'not connected');
   String get torStart => _t('Включить', 'Turn on');
   String get glauxPhoneNote => _t(
@@ -293,6 +331,9 @@ class S {
       'On a phone the inbox works while GrinSight is open.');
   String get settingsWallet => _t('Настройки кошелька', 'Wallet settings');
   String get autoAccept => _t('Автоприём', 'Auto-accept');
+  String get autoEnable => _t('Включить', 'Enable');
+  String get autoDisable => _t('Выключить', 'Disable');
+  String get autoAcceptUnknown => _t('Неизвестно', 'Unknown');
   String get autoAsk => _t('Спрашивать о новых', 'Ask about new');
   String get autoOff => _t('Выключен', 'Off');
   String get autoContacts => _t('Только контакты', 'Contacts only');
@@ -329,20 +370,21 @@ class S {
   String incomingPaymentTitle(String amount) => _t('Входящий платёж $amount', 'Incoming payment $amount');
   String incomingPaymentFrom(String shortAddress) => _t('от $shortAddress', 'from $shortAddress');
   String get sourceClaimed => _t(
-      'Адрес назвал отправитель (grin-wallet / Grin++ по Tor)',
-      'Address claimed by the sender (grin-wallet / Grin++ over Tor)');
-  String get sourceSigned => _t('Адрес подтверждён подписью (GlauxNet)', 'Address confirmed by signature (GlauxNet)');
+      'Адрес указан отправителем и не подтверждён. Такие Tor-переводы требуют ручного решения.',
+      'The sender-provided address is not verified. Such Tor payments require a manual decision.');
+  String get sourceSigned => _t('Ключ мессенджера подтверждён подписью; указанный адрес кошелька отдельно не проверен.', 'The messenger key is verified by signature; the stated wallet address is not separately verified.');
   String get senderUnknown => _t(
       'Адрес отправителя неизвестен: добавить в адресную книгу нельзя.',
       'The sender address is unknown, so it cannot be added to the address book.');
   String get contactNameLabel => _t('Имя контакта', 'Contact name');
   String get contactNameHint => _t('необязательно', 'optional');
-  String get addContactAndAuto => _t(
-      'Добавить в адресную книгу и дальше принимать автоматически',
-      'Add to the address book and auto-accept from now on');
+  String get addContactAndAuto => _t('Сохранить в адресную книгу', 'Save to address book');
   String get addContactAndAutoHint => _t(
-      'Следующие переводы с этого адреса будут приниматься сразу.',
-      'Future payments from this address will be accepted automatically.');
+      'Ключ мессенджера подтверждён подписью; адрес кошелька отдельно не проверен. Автоматический приём не включается.',
+      'The messenger key is signed; the wallet address is not independently verified. Automatic acceptance stays off.');
+  String get addUnverifiedContactHint => _t(
+      'Адрес заявлен отправителем и не подтверждён. Сохраняется без автоматического приёма.',
+      'The address is claimed by the sender and unverified. It is saved without automatic acceptance.');
   String get declineAction => _t('Отклонить', 'Decline');
   String secondsLeft(int seconds) => _t('Осталось $seconds с', '$seconds s left');
   String get pendingTimeoutMessage => _t(
@@ -351,6 +393,8 @@ class S {
 
   // Входящие (tor.inbox)
   String get inboxTitle => _t('Входящие', 'Inbox');
+  /// На главном экране: чтобы не путать с входящими платежами в «Операциях».
+  String get inboxCardTitle => _t('Входящие slatepack', 'Incoming slatepacks');
   String get inboxEmpty => _t(
       'Входящих пока нет. Здесь окажутся платежи и счета по Tor, которые не удалось принять сразу.',
       'No incoming items yet. Tor payments and invoices that could not be accepted immediately appear here.');
@@ -408,11 +452,16 @@ class S {
   String get verifyRowHint => _t('Чекпоинт, режим «будущее», свой пир', 'Checkpoint, «future» mode, own peer');
   String get open => _t('Открыть', 'Open');
   String get balanceUnproven => _t('Баланс не доказан: файл баланса не прошёл проверку', 'Balance not proven: the balance file failed the check');
+  String get cancelPayment => _t('Отменить', 'Cancel');
+  String get cancelPaymentTitle => _t('Отменить платёж?', 'Cancel the payment?');
+  String get cancelPaymentNote => _t('Монеты, отложенные под этот платёж, снова станут доступны. Если получатель уже ответил и транзакция ушла в сеть, отменить нельзя: она может попасть в блок.', 'The coins held for this payment become available again. If the recipient already answered and the transaction was broadcast, it cannot be cancelled: it may still be mined.');
+  String get cancelPaymentDone => _t('Платёж отменён, монеты доступны', 'Payment cancelled, coins available');
+  String get keep => _t('Оставить', 'Keep');
   String get checkFromGenesis => _t('Проверить сам', 'Check myself');
   String get ownCpTitle => _t('Проверка чекпоинта с нуля', 'Check the checkpoint from scratch');
   String get ownCpNote => _t(
-      'Кошелёк скачает все заголовки от первого блока (genesis) у независимых узлов, проверит каждый, построит свежую точку и проверит, что поставочная лежит на той же цепочке. Подходит и когда поставочная точка устарела. Вход не нужен. На mainnet это десятки минут; можно поставить на паузу и продолжить позже.',
-      'The wallet downloads every header from the first block (genesis) from independent nodes, checks each one, builds a fresh checkpoint and checks that the shipped one is on the same chain. Works also when the shipped one is outdated. No sign-in needed. On mainnet this takes tens of minutes; you can pause and continue later.');
+      'Кошелёк скачает заголовки от genesis у пиров, проверит их и сравнит результат с поставочной точкой. Разные сети /16 не доказывают независимость пиров. На mainnet проверка может занять длительное время.',
+      'The wallet downloads headers from genesis, verifies them and compares the result with the shipped checkpoint. Different /16 networks do not prove peer independence. On mainnet this can take a long time.');
   String ownCpShipped(String h) => _t('Чекпоинт в поставке: высота $h', 'Shipped checkpoint: height $h');
   String get ownCpNoShipped => _t('Чекпоинта в поставке нет: своя точка будет единственной', 'No shipped checkpoint: your own will be the only one');
   String get ownCpStart => _t('Начать проверку', 'Start the check');
@@ -422,6 +471,36 @@ class S {
   String get ownCpPausedNote => _t('Проверка на паузе, продолжится с места остановки', 'The check is paused and continues where it stopped');
   String ownCpMatch(String h) => _t('Своя точка готова (высота $h), поставочная точка есть на проверенной вами цепочке. Кошельки будут открываться от своей.', 'Own checkpoint ready (height $h); the shipped one is on the chain you checked. Wallets will open from your own.');
   String ownCpMismatch(String h) => _t('Поставочной точки НЕТ на проверенной вами цепочке (своя точка: высота $h). Не доверяйте поставке, сообщите разработчикам.', 'The shipped checkpoint is NOT on the chain you checked (own point: height $h). Do not trust the shipped one; tell the developers.');
+  String get addressNotSlatepack => _t(
+      'Это адрес кошелька, а не slatepack. Здесь вставляют ответ отправителя: текст от BEGINSLATEPACK до ENDSLATEPACK. Свой адрес отправьте ему — кнопка «Скопировать адрес» выше.',
+      'This is a wallet address, not a slatepack. Paste the sender\'s message here: the text from BEGINSLATEPACK to ENDSLATEPACK. Give the sender your own address — the Copy address button above.');
+
+  /// Понятный текст вместо служебной ошибки сервиса (исходная — в логах).
+  String humanError(String raw) {
+    final String t = raw.trim();
+    if (t.contains('another wallet operation is running')) {
+      return t.contains('(job open-')
+          ? _t('Кошелёк сейчас обновляется. Дождитесь конца обновления (или нажмите «Отменить» у полосы обновления) и повторите.',
+              'The wallet is refreshing. Wait until it finishes (or press Cancel on the refresh bar) and try again.')
+          : _t('Сейчас идёт другая операция с кошельком. Дождитесь её окончания и повторите.',
+              'Another wallet operation is running. Wait until it finishes and try again.');
+    }
+    if (t.contains('this payment is not finalized here') || t.contains('no kernel in the payment record')) {
+      return _t('Пока нечего проверять: дождитесь ответа получателя и завершения платежа. Затем проверьте подтверждение снова.',
+          'There is nothing to check yet: wait for the recipient and finalize the payment, then check again.');
+    }
+    // Сокет к локальной службе кошелька отклонён/оборван: служба остановилась.
+    if (t.contains('errno = 1225') || t.contains('errno = 111') || t.contains('errno = 10061') ||
+        (t.contains('127.0.0.1') && (t.contains('Socket') || t.contains('Connection refused')))) {
+      return serviceUnreachable;
+    }
+    if (t.startsWith('not a slatepack')) {
+      return _t('Это не slatepack. Вставьте сообщение целиком: от BEGINSLATEPACK до ENDSLATEPACK.',
+          'This is not a slatepack. Paste the whole message: from BEGINSLATEPACK to ENDSLATEPACK.');
+    }
+    return raw;
+  }
+
   String get checkpointTooOld => _t('Чекпоинт в поставке слишком старый: соберите свою точку (проверка с нуля)', 'The shipped checkpoint is too old: build your own (check from scratch)');
   String ownCpBuilt(String h) => _t('Своя точка готова: высота $h', 'Own checkpoint ready: height $h');
   String get qrFromImage => _t('QR из картинки', 'QR from image');
@@ -440,6 +519,8 @@ class S {
   String get copySlatepack => _t('Скопировать slatepack', 'Copy slatepack');
   String get copiedSlatepack => _t('Slatepack скопирован', 'Slatepack copied');
   String get answerLabel => _t('Ответ получателя (S2)', 'Recipient answer (S2)');
+  String get resumePayment => _t('Slatepack / ответ S2', 'Slatepack / S2 reply');
+  String get resumePaymentNote => _t('Вставьте ответ получателя целиком. Финализация относится к выбранному существующему платежу. После неё проверьте статус и подтверждение в сети.', 'Paste the complete recipient reply. Finalization applies to the selected existing payment. Afterwards check its status and network confirmation.');
   String get finalizeAction => _t('Финализировать', 'Finalize');
   String get broadcastAction => _t('Разослать', 'Broadcast');
   String get confirmAction => _t('Проверить подтверждение', 'Check confirmation');
@@ -447,6 +528,12 @@ class S {
   String get receiveAction => _t('Принять', 'Receive');
   String get receiveAnswerTitle => _t('Ответ для отправителя (S2)', 'Answer for the sender (S2)');
   String get invoiceAmount => _t('Сумма счёта', 'Invoice amount');
+  String get invoicePendingLabel => _t('Завершить выставленный счёт', 'Finalize an issued invoice');
+  String get invoiceSelectHint => _t('Выберите счёт', 'Select an invoice');
+  String get invoiceAnswerLabel => _t('Ответ плательщика (I2)', 'Payer response (I2)');
+  String get invoiceFinalizeAction => _t('Завершить счёт', 'Finalize invoice');
+  String get invoiceBroadcastPending => _t('Счёт завершён, рассылка не подтверждена', 'Invoice finalized; broadcast not confirmed');
+  String get invoiceBroadcastRetry => _t('Разослать транзакцию', 'Broadcast transaction');
   String get createInvoice => _t('Создать счёт', 'Create invoice');
   String get payInvoice => _t('Оплатить счёт', 'Pay invoice');
   String get invoiceSlatepack => _t('Slatepack счёта', 'Invoice slatepack');
@@ -464,13 +551,21 @@ class S {
   String get delivery => _t('Доставка', 'Delivery');
   String get deliveryManual => _t('Вручную', 'Manual');
   String get deliveryTor => 'Tor';
-  String get deliveryMail => 'Relay';
+  String get deliveryMail => 'GlauxMail';
+  String get relayUnavailable => _t('Платежи через GlauxMail пока недоступны. Для платежа выберите Tor или ручную доставку. Переписка через I2P и Nostr настраивается отдельно.', 'GlauxMail payments are not available yet. Choose Tor or manual delivery for payments. I2P and Nostr messaging are configured separately.');
+  String get torQueued => _t('Платёж поставлен в очередь Tor. Это ещё не подтверждает доставку: нужен работающий Tor и ответ получателя.', 'Payment queued for Tor. This does not confirm delivery: Tor must be running and the recipient must reply.');
+  String get torQueueUnconfirmed => _t('Состояние доставки Tor неизвестно.', 'Tor delivery status is unknown.');
+  String get paymentCreated => _t('Платёж создан', 'Payment created');
+  String get torManualFallback => _t('S1 создан. Скопируйте его и передайте получателю.', 'S1 created. Copy it and deliver it to the recipient.');
+  String get torS1Warning => _t('Не передавайте S1 другим способом, пока доставка Tor может выполняться. При сбое проверьте операцию в истории.', 'Do not deliver S1 through another channel while Tor delivery may be running. If it fails, check the payment history.');
+  String get torHistoryFailed => _t('Ошибка обработки Tor. Проверьте состояние операции; не создавайте повторный перевод.', 'Tor processing failed. Check the payment status; do not create a duplicate payment.');
+  String get torQueueFailed => _t('Платёж создан; подтвердить постановку в очередь Tor не удалось. Доставка могла начаться: проверьте статус, не создавайте повторный перевод', 'Payment created; Tor queueing could not be confirmed. Delivery may have started: check its status and do not create a duplicate');
   String get deliveryManualHint => _t(
-      'S1 slatepack будет скопирован — передайте его получателю любым каналом.',
-      'S1 slatepack will be copied — deliver it to the recipient by any channel.');
+      'Скопируйте S1 slatepack и передайте его получателю любым каналом.',
+      'Copy the S1 slatepack and deliver it to the recipient by any channel.');
   String deliveryAutoHint(String via) => _t(
-      'Получатель ответит автоматически (S2) через $via.',
-      'The recipient will reply automatically (S2) via $via.');
+      'Доставка через $via требует работающего соединения; получателю может потребоваться принять платёж.',
+      'Delivery via $via requires a working connection; the recipient may need to accept the payment.');
   String get s2Note => _t(
       'Grin — интерактивный протокол: получатель должен ответить (S2). Только после ответа транзакция финализируется и сможет попасть в блок.',
       'Grin is interactive: the recipient must reply (S2). Only after that the transaction is finalized and can be mined.');
@@ -565,8 +660,8 @@ class S {
   String networkHintWallet(String network) => _t('$network · выбирается только при входе',
       '$network · chosen at sign-in only');
   String get checkpointVerified => _t('10 ноября · проверен', 'Nov 10 · verified');
-  String get deliveryHint => _t('Tor или Relay', 'Tor or Relay');
-  String get relayHint => _t('Relay — если Tor недоступен', 'Relay — if Tor is unavailable');
+  String get deliveryHint => _t('Tor или GlauxMail', 'Tor or GlauxMail');
+  String get relayHint => _t('GlauxMail пока недоступен', 'GlauxMail is not available yet');
   String get autoAcceptHint => _t('Когда принимать платежи', 'When to accept payments');
   String get peer => _t('Свой пир', 'Custom peer');
   String get peerHint => _t('Не подключён · порт 3414', 'Not connected · port 3414');
@@ -579,8 +674,8 @@ class S {
   String get logoutHint => _t('Заблокировать кошелёк на этом устройстве', 'Lock the wallet on this device');
   String get logoutAction => _t('Выйти', 'Sign out');
   String get language => _t('Язык', 'Language');
-  String get prototypeFooter => _t('GrinSight 0.1 · исследовательский прототип · не продукт',
-      'GrinSight 0.1 · research prototype · not a product');
+  String get prototypeFooter => _t('GrinSight 0.4 · Кошелёк для людей (2026)',
+      'GrinSight 0.4 · A wallet for people (2026)');
   String get renameWalletTitle => _t('Новое название кошелька', 'New wallet name');
   String get renameWalletHint => _t('Только на этом устройстве: 1–32 латинских букв, цифр, «-» или «_». Кошелёк ненадолго перезапустится.', 'Only on this device: 1–32 letters, digits, "-" or "_". The wallet restarts briefly.');
   String get walletRenamed => _t('Название сохранено', 'Wallet name saved');
@@ -603,22 +698,22 @@ class S {
   String get experimentalMode => _t('Экспериментальный режим', 'Experimental mode');
   String get experimentalModeHint => _t('В этом кошельке', 'In this wallet');
   String get futureBadge => _t('Будущее', 'Future');
-  String get futureNoCheckpoint => _t('Эксперимент «Пощупать будущее»', 'Experiment «Try the future»');
+  String get futureNoCheckpoint => _t('Без контрольной точки', 'No checkpoint');
   String get futureNoCheckpointNote => _t(
-      'Проверка по header-proof ещё не подключена: кошелёк ищет узлы, которые её поддерживают. Баланс проверяется как обычно — по подписанному чекпоинту и PIBD.',
-      'Header-proof verification is not wired in yet: the wallet looks for nodes that support it. The balance is checked as usual, from the signed checkpoint and PIBD.');
+      'Проверка идёт по header-proof от свежего якоря. Подписанный чекпоинт и PIBD в этом режиме не используются.',
+      'Verification uses header proofs from a fresh anchor. The signed checkpoint and PIBD are not used in this mode.');
   String get futureNoPeers => _t(
       'Патченные header-proof ноды не найдены. Вернитесь в обычный режим.',
       'No patched header-proof peers found. Switch back to normal mode.');
   String get experimentalModeNote => _t(
-      'Обычные средства не затрагиваются. В прототипе переключатель только меняет состояние.',
-      'Regular funds are untouched. In the prototype the switch only changes state.');
+      'Переключатель сохраняет настройку, но не включает проверку header-proof.',
+      'The switch saves a setting; it does not enable header-proof verification.');
 
   // Peer
   String get peerTitle => _t('Свой пир', 'Custom peer');
   String get peerNote => _t(
-      'Кошелёк общается с пирами по P2P (порт 3414) и проверяет данные сам. Нужен ещё как минимум один независимый пир — иначе независимость пиров не подтверждена.',
-      'The wallet talks to peers over P2P (port 3414) and verifies data itself. At least one more independent peer is needed; otherwise peer independence is not confirmed.');
+      'Кошелёк проверяет данные пиров по P2P. Для выбора цепочки нужны сторонники из разных сетей /16; это не доказывает их независимость.',
+      'The wallet checks peer data over P2P. Chain selection requires supporters from different /16 networks; this does not prove independence.');
   String get peerAddress => _t('Адрес пира', 'Peer address');
   String get notConnected => _t('Не подключён', 'Not connected');
   String get peerFootnote => _t('Данные всё равно проверяются по заголовкам.', 'Data is still verified against headers.');
@@ -633,10 +728,11 @@ class S {
   String get copiedAddress => _t('Адрес скопирован', 'Address copied');
   
   String get recipientRequired => _t('Укажите адрес получателя', 'Enter the recipient address');
+  String get recipientInvalid => _t('Введите корректный адрес кошелька Grin', 'Enter a valid Grin wallet address');
   String get amountRequired => _t('Укажите сумму', 'Enter the amount');
   String get insufficientFunds => _t('Недостаточно средств с учётом комиссии', 'Insufficient funds including the fee');
   String get messengerTor => _t('Доставка через Tor (демо)', 'Delivery via Tor (demo)');
-  String get messengerMail => _t('Доставка через Relay (демо)', 'Delivery via Relay (demo)');
+  String get messengerMail => _t('GlauxMail пока недоступен', 'GlauxMail is not available yet');
 }
 
 /// Доступ к строкам и переключателю языка из любого места дерева, включая листы.

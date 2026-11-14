@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'dart:math' show Random;
 
 import 'package:flutter/material.dart';
@@ -5,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../components.dart';
 import '../core.dart';
 import '../l10n.dart';
+import '../session_biometrics.dart';
 import '../theme.dart';
 import '../wallet_model.dart';
 
@@ -71,6 +73,12 @@ class _LoginScreenState extends State<LoginScreen> {
   List<String> _phrase = <String>[];
   List<WalletProfile> _profiles = <WalletProfile>[];
   WalletProfile? _selectedProfile;
+  bool _deviceSignInSupported = false;
+  bool _biometricAvailable = false;
+  bool _biometricSaved = false;
+  bool _biometricStored = false;
+  bool _enrollBiometric = false;
+  int _biometricSerial = 0;
 
   @override
   void initState() {
@@ -87,6 +95,7 @@ class _LoginScreenState extends State<LoginScreen> {
         _mode = LoginMode.open;
     }
     _loadProfiles();
+    unawaited(_checkDeviceSignInSupport());
   }
 
   @override
@@ -130,6 +139,7 @@ class _LoginScreenState extends State<LoginScreen> {
         // Профилей нет: вкладки «Открыть» нет, начинаем с «Создать».
         if (profiles.isEmpty && _mode == LoginMode.open) _mode = LoginMode.create;
       });
+      unawaited(_checkBiometrics());
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -139,7 +149,52 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  Future<void> _checkDeviceSignInSupport() async {
+    final supported = await SessionBiometrics.supported();
+    if (mounted) setState(() => _deviceSignInSupported = supported == true);
+  }
+
+  Future<void> _checkBiometrics() async {
+    final profile = _selectedProfile;
+    final serial = ++_biometricSerial;
+    if (profile == null) return;
+    final available = await SessionBiometrics.available();
+    final saved = await SessionBiometrics.hasCredential(profile.name, profile.network);
+    final stored = await SessionBiometrics.hasStoredCredential(profile.name, profile.network);
+    if (!mounted || serial != _biometricSerial || _selectedProfile != profile) return;
+    setState(() { _biometricAvailable = available; _biometricSaved = saved; _biometricStored = stored; _enrollBiometric = false; });
+  }
+
+  Future<void> _openWithBiometrics() async {
+    final profile = _selectedProfile;
+    if (profile == null || _busy || !_biometricSaved) return;
+    setState(() { _busy = true; _error = null; });
+    var unlockSubmitted = false;
+    try {
+      final credential = await SessionBiometrics.unlockSecret(profile.name, profile.network);
+      if (!mounted || credential == null || _selectedProfile != profile) return;
+      final core = widget.core;
+      if (core is! BoundWalletUnlock) throw StateError('bound unlock unavailable');
+      unlockSubmitted = true;
+      await (core as BoundWalletUnlock).unlockBound(login: profile.name, password: credential['password']!, network: profile.network, vaultDigest: credential['vault_digest']!);
+      if (!mounted || _selectedProfile != profile || _mode != LoginMode.open) {
+        await widget.core.lock();
+        return;
+      }
+      widget.onLoggedIn(profile.name, profile.network);
+    } catch (_) {
+      var lockFailed = false;
+      if (unlockSubmitted) {
+        try { await widget.core.lock(); } catch (_) { lockFailed = true; }
+      }
+      if (mounted) { setState(() => _error = lockFailed
+          ? (AppLocale.of(context).lang == 'en' ? 'Wallet status is unknown. Close and reopen the app.' : 'Состояние кошелька неизвестно. Закройте и снова откройте приложение.')
+          : (AppLocale.of(context).lang == 'en' ? 'Device unlock failed. Enter your wallet password.' : 'Не удалось войти через устройство. Введите пароль кошелька.')); }
+    } finally { if (mounted) setState(() => _busy = false); }
+  }
+
   void _changeMode(LoginMode mode) {
+    if (_busy) return;
     setState(() {
       _mode = mode;
       _createStage = 0;
@@ -181,16 +236,52 @@ class _LoginScreenState extends State<LoginScreen> {
       _busy = true;
       _error = null;
     });
+    var unlockSubmitted = false;
+    var handedOff = false;
     try {
-      await widget.core.unlock(login: _selectedProfile!.name, password: _pass.text, network: _selectedProfile!.network);
+      final profile = _selectedProfile!;
+      unlockSubmitted = true;
+      await widget.core.unlock(login: profile.name, password: _pass.text, network: profile.network);
+      if (!mounted) return;
+      if (_enrollBiometric && _biometricAvailable) {
+        var saved = false;
+        try {
+          final core = widget.core;
+          final digest = core is BoundWalletUnlock
+              ? await (core as BoundWalletUnlock).credentialDigest(login: profile.name, network: profile.network, password: _pass.text)
+              : null;
+          saved = digest != null && await SessionBiometrics.enroll(profile.name, profile.network, _pass.text, digest);
+        } catch (_) { saved = false; }
+        if (!mounted) return;
+        if (!saved) { showToast(context, AppLocale.of(context).lang == 'en'
+            ? 'Biometric setup cancelled; password login remains available.'
+            : 'Биометрия не настроена; вход по паролю остаётся доступен.'); }
+      }
+      final activeCore = widget.core;
+      if (_enrollBiometric && _biometricAvailable && activeCore is BoundWalletUnlock) {
+        var matches = false;
+        try { matches = await (activeCore as BoundWalletUnlock).isActiveProfile(profile.name, profile.network); } catch (_) {}
+        if (!matches) {
+          try { await widget.core.lock(); } catch (_) {}
+          throw StateError('Wallet state changed; close and reopen the application');
+        }
+      }
       if (!mounted) return;
       _pass.clear();
-      widget.onLoggedIn(_selectedProfile!.name, _selectedProfile!.network);
+      if (mounted) {
+        widget.onLoggedIn(profile.name, profile.network);
+        handedOff = true;
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() => _error = widget.core.describeError(e));
       showToast(context, widget.core.describeError(e));
     } finally {
+      if (unlockSubmitted && !handedOff) {
+        try { await widget.core.lock(); } catch (_) {
+          if (mounted) setState(() => _error = 'Состояние кошелька неизвестно. Закройте и снова откройте приложение.');
+        }
+      }
       if (mounted) setState(() => _busy = false);
     }
   }
@@ -218,6 +309,8 @@ class _LoginScreenState extends State<LoginScreen> {
         password: _pass.text,
         network: _networkName,
       );
+      if (!mounted) return;
+      await _showMessengerSetupWarning();
       if (!mounted) return;
       _seed.clear();
       _pass.clear();
@@ -263,6 +356,20 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() => _createStage = 2);
   }
 
+  Future<void> _showMessengerSetupWarning() async {
+    final core = widget.core;
+    if (core is! WalletInitializationWarnings || !mounted) return;
+    if ((core as WalletInitializationWarnings).takeWalletInitializationWarning() == null) return;
+    final en = AppLocale.of(context).lang == 'en';
+    await showDialog<void>(context: context, barrierDismissible: false, builder: (c) => AlertDialog(
+      title: Text(en ? 'Wallet created' : 'Кошелёк создан'),
+      content: Text(en
+        ? 'The wallet was saved, but the messaging channel could not start. Check its settings or try again later.'
+        : 'Кошелёк сохранён, но канал переписки не запустился. Проверьте его настройки или повторите позже.'),
+      actions: [TextButton(onPressed: () => Navigator.pop(c), child: Text(en ? 'Continue' : 'Продолжить'))],
+    ));
+  }
+
   Future<void> _create() async {
     if (_phrase.isEmpty) {
       await _generatePhrase();
@@ -284,6 +391,8 @@ class _LoginScreenState extends State<LoginScreen> {
         password: _pass.text,
         network: _networkName,
       );
+      if (!mounted) return;
+      await _showMessengerSetupWarning();
       if (!mounted) return;
       _phrase = <String>[];
       _pass.clear();
@@ -340,6 +449,7 @@ class _LoginScreenState extends State<LoginScreen> {
     if (_profiles.isEmpty) return field;
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints c) => PopupMenuButton<WalletProfile>(
+        enabled: !_busy,
         tooltip: '',
         color: UPalette.surface2,
         surfaceTintColor: Colors.transparent,
@@ -355,6 +465,7 @@ class _LoginScreenState extends State<LoginScreen> {
             _selectedProfile = p;
             _network = p.network == 'floonet' ? 1 : 0;
           });
+          unawaited(_checkBiometrics());
         },
         itemBuilder: (BuildContext context) => _profiles
             .map((WalletProfile p) => PopupMenuItem<WalletProfile>(
@@ -512,6 +623,59 @@ class _LoginScreenState extends State<LoginScreen> {
             tooltip: _passHidden ? s.showSeed : s.hideSeed,
           ),
         ),
+        if (_mode == LoginMode.open && _biometricAvailable && !_biometricSaved)
+          Material(color: Colors.transparent, child: CheckboxListTile(
+            key: const Key('biometric-enroll'), contentPadding: EdgeInsets.zero,
+            value: _enrollBiometric, onChanged: _busy ? null : (v) => setState(() => _enrollBiometric = v == true),
+            title: Text(AppLocale.of(context).lang == 'en' ? 'Enable sign-in with this device’s security' : 'Включить вход через защиту телефона', style: uiStyle(11.5)),
+            subtitle: Text(AppLocale.of(context).lang == 'en' ? 'Your encrypted password is stored on this device. Device PIN or strong biometrics unlock it. Renaming or changing the password leaves the old entry, which may work again if the old name or file is restored. Delete all entries below.' : 'Зашифрованный пароль хранится на устройстве: код телефона или надёжная биометрия откроют кошелёк. После смены имени или пароля старая запись сохраняется и может снова работать при возврате прежнего имени или файла. Удалить все записи можно ниже.', style: uiStyle(10)),
+          )),
+        if (_mode == LoginMode.open && _biometricAvailable && _biometricSaved)
+          TextButton.icon(
+            key: const Key('biometric-unlock'), onPressed: _busy ? null : _openWithBiometrics,
+            icon: const Icon(Icons.fingerprint),
+            label: Text(AppLocale.of(context).lang == 'en' ? 'Unlock with device security' : 'Войти через защиту телефона'),
+          ),
+        if (_mode == LoginMode.open && _biometricStored)
+          TextButton(
+            key: const Key('biometric-forget'), onPressed: _busy ? null : () async {
+              final profile = _selectedProfile;
+              if (profile == null) return;
+              final removed = await SessionBiometrics.forget(profile.name, profile.network);
+              if (!mounted || _selectedProfile != profile) return;
+              if (removed) { await _checkBiometrics(); }
+              else { showToast(context, AppLocale.of(context).lang == 'en' ? 'Could not disable biometric sign-in.' : 'Не удалось отключить вход по биометрии.'); }
+            },
+            child: Text(AppLocale.of(context).lang == 'en' ? 'Disable device sign-in' : 'Отключить вход через телефон'),
+          ),
+        if (_deviceSignInSupported)
+          Material(color: Colors.transparent, child: ExpansionTile(
+            key: const Key('biometric-advanced'),
+            title: Text(AppLocale.of(context).lang == 'en' ? 'More' : 'Дополнительно', style: uiStyle(11)),
+            children: [TextButton(
+            key: const Key('biometric-forget-all'),
+            onPressed: _busy ? null : () async {
+              final en = AppLocale.of(context).lang == 'en';
+              final confirm = await showDialog<bool>(context: context, builder: (dialog) => AlertDialog(
+                title: Text(en ? 'Remove all device sign-ins?' : 'Удалить все входы через телефон?'),
+                content: Text(en ? 'This disables saved device sign-in for every wallet on this device.' : 'Вход через защиту телефона будет отключён для всех кошельков на этом устройстве.'),
+                actions: [
+                  TextButton(onPressed: () => Navigator.pop(dialog, false), child: Text(en ? 'Cancel' : 'Отмена')),
+                  TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(en ? 'Remove' : 'Удалить')),
+                ],
+              ));
+              if (!mounted || confirm != true) return;
+              setState(() => _busy = true);
+              final removed = await SessionBiometrics.forgetAll();
+              if (!mounted) return;
+              setState(() => _busy = false);
+              if (removed) { await _checkBiometrics(); }
+              if (mounted) { showToast(context, removed
+                  ? (AppLocale.of(context).lang == 'en' ? 'All device sign-ins removed.' : 'Все сохранённые входы удалены.')
+                  : (AppLocale.of(context).lang == 'en' ? 'Some device sign-ins may remain. Try again.' : 'Некоторые записи могли остаться. Повторите удаление.')); }
+            },
+            child: Text(AppLocale.of(context).lang == 'en' ? 'Remove all saved device sign-ins' : 'Удалить все сохранённые входы через телефон'),
+          )])),
         if (_mode == LoginMode.create && _createStage == 0) ...[
           const SizedBox(height: 14),
           _phraseLengthPicker(),
@@ -560,7 +724,9 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final S s = AppLocale.of(context).s;
-    return Center(
+    return PopScope(
+      canPop: !_busy,
+      child: Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: ConstrainedBox(
@@ -578,7 +744,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         color: Colors.transparent,
                         child: InkWell(
                           borderRadius: BorderRadius.circular(8),
-                          onTap: widget.onBack,
+                          onTap: _busy ? null : widget.onBack,
                           child: Padding(
                             padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
                             child: Row(
@@ -594,6 +760,9 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                     ),
                   ),
+                  // Тема и язык — сразу на экране входа.
+                  const UThemeToggle(),
+                  const SizedBox(width: 6),
                   ULanguageToggle(),
                 ],
               ),
@@ -631,7 +800,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         selected: _network,
                         height: 26,
                         fontSize: 12,
-                        onChanged: (int i) => setState(() => _network = i),
+                        onChanged: (int i) { if (!_busy) setState(() => _network = i); },
                       ),
                       const SizedBox(height: 6),
                       Text(s.networkHint, style: uiStyle(12, color: UPalette.text3, height: 1.5)),
@@ -675,6 +844,7 @@ class _LoginScreenState extends State<LoginScreen> {
             ],
           ),
         ),
+      ),
       ),
     );
   }

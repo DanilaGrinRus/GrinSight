@@ -8,7 +8,10 @@ enum TxStage {
   /// S1/I1 отправлен, ждём ответа (S2/I2) или входящий ещё не в цепи.
   waitingAnswer,
 
-  /// Ответ получен, транзакция финализирована и/или разослана пирам.
+  /// Транзакция готова, но успешная рассылка не подтверждена.
+  finalized,
+
+  /// Транзакция разослана пирам.
   broadcast,
 
   /// В блоке, подтверждений меньше порога.
@@ -63,6 +66,7 @@ TxStage txStageFromService(String stage) {
     case 'building':
       return TxStage.waitingAnswer;
     case 'finalized':
+      return TxStage.finalized;
     case 'broadcast':
       return TxStage.broadcast;
     case 'in_block':
@@ -191,6 +195,9 @@ class WalletTx {
     this.created,
     this.cancelled = false,
     this.proof = false,
+    this.kind = '',
+    this.torStatus,
+    this.backupRetry = false,
   });
 
   final String txId;
@@ -205,6 +212,11 @@ class WalletTx {
   final DateTime? created;
   final bool cancelled;
   final bool proof;
+  /// Original service kind, retained to distinguish issued invoices from receives.
+  final String kind;
+  final String? torStatus;
+  /// Saved route and original slatepack are intact; final authority remains the daemon.
+  final bool backupRetry;
 
   bool get incoming => direction == TxDirection.incoming;
 }
@@ -224,6 +236,8 @@ class ReceiveResult {
     this.from,
     this.senderVerified = false,
     this.slatepack = '',
+    this.deliveryQueued,
+    this.deliveryError,
   });
 
   final String txId;
@@ -231,6 +245,8 @@ class ReceiveResult {
   final int amountNano;
   final String? from;
   final bool senderVerified;
+  final bool? deliveryQueued;
+  final String? deliveryError;
 
   /// S2-слейтпак для ручной передачи отправителю. У `wallet.receive` с
   /// `inbox_file` ядро отдаёт его отдельным полем; иначе он же лежит в [answer].
@@ -242,15 +258,29 @@ class ReceiveResult {
 
 /// Статус Tor из `tor.status`: нужен, чтобы опрашивать входящие и показывать
 /// счётчик платежей, ожидающих ручного решения.
+enum TorPhase { stopped, starting, onionStarted, failed, unknown }
+
 class TorStatusInfo {
   const TorStatusInfo({
     required this.running,
+    this.phase = TorPhase.unknown,
     this.pendingCount = 0,
     this.foreignAddress,
     this.foreignOnion,
   });
 
   final bool running;
+  /// The daemon's reported phase; it does not prove external reachability.
+  final TorPhase phase;
+
+  static TorPhase phaseFromService(bool running, Object? status) {
+    if (!running) return TorPhase.stopped;
+    if (status is! String) return TorPhase.unknown;
+    if (status == 'starting') return TorPhase.starting;
+    if (status == 'ready') return TorPhase.onionStarted;
+    if (status.startsWith('failed:')) return TorPhase.failed;
+    return TorPhase.unknown;
+  }
 
   /// Сколько платежей ждёт решения пользователя.
   final int pendingCount;
@@ -271,6 +301,7 @@ class PendingPayment {
     required this.channel,
     this.feeNano,
     this.from,
+    this.messengerPeer,
     this.expiresInSeconds = 0,
     this.waiting = false,
   });
@@ -281,6 +312,9 @@ class PendingPayment {
 
   /// Заявленный адрес отправителя; null — отправитель неизвестен.
   final String? from;
+
+  /// Verified messenger key; distinct from the claimed wallet address.
+  final String? messengerPeer;
 
   /// `tor-foreign` (grin-wallet / Grin++ по Tor) или `messenger` (GlauxNet).
   final String channel;
@@ -324,6 +358,7 @@ class InboxItem {
     this.feeNano,
     this.from,
     this.receivedAt,
+    this.transportMode,
   });
 
   /// Имя файла во входящих (передаётся в `wallet.receive`/`wallet.pay_invoice`).
@@ -335,15 +370,18 @@ class InboxItem {
   final int? feeNano;
   final String? from;
   final DateTime? receivedAt;
+  final String? transportMode;
+  bool get viaBackup => const {'i2p_direct', 'nostr_i2p', 'nostr_direct'}.contains(transportMode);
 
   bool get isPayment => kind == 'payment';
   bool get isInvoice => kind == 'invoice';
 }
 
 class InvoiceResult {
-  const InvoiceResult({required this.txId, required this.slatepack});
+  const InvoiceResult({required this.txId, required this.slatepack, this.backupIntentError});
   final String txId;
   final String slatepack;
+  final String? backupIntentError;
 }
 
 class ConfirmResult {

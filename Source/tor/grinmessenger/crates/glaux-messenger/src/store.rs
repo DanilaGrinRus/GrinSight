@@ -8,15 +8,25 @@
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
+use sha2::{Digest, Sha256};
 
 use crate::address::Address;
 use crate::envelope::{unix_now, Envelope, Identity, MessageKind, Opened};
 use crate::error::{Error, Result};
 use crate::MAX_TTL_SECS;
 
+/// A single transport fetch; raw candidates cannot be acknowledged as normal envelopes.
+pub struct TransportPage {
+    pub envelopes: Vec<(Envelope, Option<String>)>,
+    pub malformed: Vec<crate::transport::RawGatewayItem>,
+    pub omitted_malformed: usize,
+    pub unknown_formats: usize,
+}
+
 /// Minimal delivery contract. Implementations may be in-memory, file-backed,
 /// Tor-direct or HTTP relay clients.
 pub trait Transport: Send + Sync {
+    fn take_warning(&self) -> Option<String> { None }
     fn deliver(&self, envelope: &Envelope) -> Result<()>;
     fn fetch(&self, recipient: &Address, now: u64, limit: usize) -> Result<Vec<Envelope>>;
 
@@ -24,6 +34,15 @@ pub trait Transport: Send + Sync {
     /// proof override this; local mailboxes keep the legacy behaviour.
     fn fetch_signed(&self, recipient: &Identity, now: u64, limit: usize) -> Result<Vec<Envelope>> {
         self.fetch(recipient.address(), now, limit)
+    }
+    fn fetch_signed_tagged(&self, recipient: &Identity, now: u64, limit: usize) -> Result<Vec<(Envelope, Option<String>)>> {
+        Ok(self.fetch_signed(recipient, now, limit)?.into_iter().map(|e| (e, None)).collect())
+    }
+    fn fetch_signed_page(&self,recipient:&Identity,now:u64,limit:usize)->Result<TransportPage> {
+        Ok(TransportPage { envelopes:self.fetch_signed_tagged(recipient,now,limit)?,malformed:Vec::new(),omitted_malformed:0,unknown_formats:0 })
+    }
+    fn reject_saved_raw(&self,_recipient:&Identity,_quarantine:&crate::raw_quarantine::RawQuarantine,_saved:&crate::raw_quarantine::QuarantinedRaw)->Result<()> {
+        Err(Error::Store("raw rejection unsupported".into()))
     }
     fn ack(&self, recipient: &Address, ids: &[String]) -> Result<usize>;
 
@@ -150,7 +169,14 @@ pub struct Messenger<T: Transport> {
     transport: T,
     /// Replay guard: id -> expiry. Kept for the envelope's TTL, so a relay that
     /// replays an already-acked message does not surface it twice.
-    seen: Mutex<HashMap<String, u64>>,
+    seen: Mutex<ReplayState>,
+}
+
+#[derive(Default)]
+struct ReplayState {
+    committed: HashMap<String, u64>,
+    pending: HashMap<String, u64>,
+    sdk_seen: HashMap<String, (Vec<u8>, u64)>,
 }
 
 /// An envelope that arrived but failed authentication/decryption. It is not
@@ -159,6 +185,9 @@ pub struct Messenger<T: Transport> {
 pub struct FailedEnvelope {
     pub id: String,
     pub error: String,
+    pub transport_token: Option<String>,
+    pub quarantine_allowed: bool,
+    pub encrypted_envelope: Option<Envelope>,
     /// Envelope expiry, so a durable quarantine entry can be cleaned up.
     pub expires_at: u64,
 }
@@ -170,13 +199,18 @@ pub struct ReceiveBatch {
     pub opened: Vec<Opened>,
     pub duplicates: Vec<String>,
     pub failed: Vec<FailedEnvelope>,
+    pub malformed: Vec<crate::transport::RawGatewayItem>,
+    pub omitted_malformed: usize,
+    pub unknown_formats: usize,
+    pub truncated: bool,
 }
 
 impl<T: Transport> Messenger<T> {
+    pub fn take_warning(&self) -> Option<String> { self.transport.take_warning() }
     pub fn new(transport: T) -> Self {
         Self {
             transport,
-            seen: Mutex::new(HashMap::new()),
+            seen: Mutex::new(ReplayState::default()),
         }
     }
 
@@ -215,42 +249,73 @@ impl<T: Transport> Messenger<T> {
             .saturating_add(skip.len())
             .max(limit.saturating_add(64))
             .min(1000);
-        let envelopes = self.transport.fetch_signed(recipient, now, fetch_limit)?;
+        let page = self.transport.fetch_signed_page(recipient, now, fetch_limit)?;
+        let envelopes = page.envelopes;
         let mut batch = ReceiveBatch {
             opened: Vec::new(),
             duplicates: Vec::new(),
             failed: Vec::new(),
+            malformed: page.malformed,
+            omitted_malformed: page.omitted_malformed,
+            unknown_formats: page.unknown_formats,
+            truncated: false,
         };
         let mut seen = self
             .seen
             .lock()
             .map_err(|_| Error::Store("replay guard poisoned".into()))?;
-        seen.retain(|_, expires_at| *expires_at >= now);
-        for envelope in envelopes {
-            if skip.contains(&envelope.id) {
+        seen.committed.retain(|_, expires_at| *expires_at >= now);
+        seen.pending.retain(|_, expires_at| *expires_at >= now);
+        let mut legacy_counts = HashMap::<String, HashSet<String>>::new();
+        for (envelope, token) in &envelopes {
+            if token.is_none() {
+                let encoded = serde_json::to_string(envelope).map_err(|e| Error::Envelope(format!("envelope identity: {e}")))?;
+                legacy_counts.entry(envelope.id.clone()).or_default().insert(encoded);
+            }
+        }
+        let mut legacy_emitted = HashSet::new();
+        for (envelope, token) in envelopes {
+            if token.is_none() && skip.contains(&envelope.id) {
                 continue;
             }
-            let message = match envelope.open(recipient, now) {
+            if token.is_none() && legacy_counts.get(&envelope.id).map_or(0, |v| v.len()) > 1 {
+                batch.failed.push(FailedEnvelope { id: envelope.id.clone(), error: "ambiguous legacy transport identifier; no ACK".into(), transport_token: None, quarantine_allowed: false, encrypted_envelope:None, expires_at: bounded_expires_at(envelope.created_at, envelope.ttl, now) });
+                continue;
+            }
+            if token.is_none() && !legacy_emitted.insert(envelope.id.clone()) { continue; }
+            let mut message = match envelope.open(recipient, now) {
                 Ok(message) => message,
                 Err(e) => {
                     batch.failed.push(FailedEnvelope {
-                        id: envelope.id,
+                        id: envelope.id.clone(),
+                        encrypted_envelope:Some(envelope.clone()),
                         error: e.to_string(),
+                        transport_token: token.clone(),
+                        quarantine_allowed: true,
                         expires_at: bounded_expires_at(envelope.created_at, envelope.ttl, now),
                     });
                     continue;
                 }
             };
+            if let Some(token) = token {
+                message.transport_token = Some(token);
+                if batch.opened.len() < limit { batch.opened.push(message); } else { batch.truncated=true;break; }
+                continue;
+            }
             let expires_at = bounded_expires_at(envelope.created_at, envelope.ttl, now);
-            if seen.insert(message.id.clone(), expires_at).is_some() {
-                batch.duplicates.push(envelope.id);
-            } else if batch.opened.len() < limit {
+            if batch.opened.len() < limit {
+                seen.pending.insert(message.id.clone(), expires_at);
                 batch.opened.push(message);
             } else {
+                batch.truncated = true;
                 break;
             }
         }
         Ok(batch)
+    }
+
+    pub fn reject_saved_raw(&self,recipient:&Identity,quarantine:&crate::raw_quarantine::RawQuarantine,saved:&crate::raw_quarantine::QuarantinedRaw)->Result<()> {
+        self.transport.reject_saved_raw(recipient,quarantine,saved)
     }
 
     /// Sign and send acks for ids the caller has already persisted.
@@ -258,7 +323,14 @@ impl<T: Transport> Messenger<T> {
         if ids.is_empty() {
             return Ok(0);
         }
-        self.transport.ack_signed(recipient, ids)
+        let count = self.transport.ack_signed(recipient, ids)?;
+        let mut state = self.seen.lock().map_err(|_| Error::Store("replay guard poisoned".into()))?;
+        for id in ids {
+            if let Some(expiry) = state.pending.remove(id) {
+                state.committed.insert(id.clone(), expiry);
+            }
+        }
+        Ok(count)
     }
 
     /// Fetch, authenticate/decrypt, deduplicate by id, then ack. Only
@@ -268,10 +340,33 @@ impl<T: Transport> Messenger<T> {
     /// written before the ack.
     pub fn receive(&self, recipient: &Identity, limit: usize) -> Result<Vec<Opened>> {
         let batch = self.fetch_open(recipient, limit)?;
+        if !batch.malformed.is_empty() || batch.omitted_malformed>0 || batch.unknown_formats>0 {
+            return Err(Error::Store("raw or unknown gateway items require durable handling".into()));
+        }
         let mut acked = batch.duplicates;
-        acked.extend(batch.opened.iter().map(|message| message.id.clone()));
+        let mut fresh = Vec::new();
+        let mut staged = HashMap::<String, Vec<u8>>::new();
+        {
+            let mut state = self.seen.lock().map_err(|_| Error::Store("replay guard poisoned".into()))?;
+            state.sdk_seen.retain(|_, (_, expiry)| *expiry >= unix_now());
+            for message in batch.opened {
+                let key = format!("{}\0{}", message.sender, message.id);
+                let data = serde_json::to_vec(&(&message.kind, message.created_at)).map_err(|e| Error::Envelope(format!("replay identity: {e}")))?;
+                let digest = Sha256::digest(data).to_vec();
+                if let Some(old) = state.sdk_seen.get(&key).map(|(digest,_)|digest).or_else(|| staged.get(&key)) {
+                    if old != &digest { return Err(Error::Store("replay identity conflict".into())); }
+                } else {
+                    staged.insert(key, digest);
+                    fresh.push(message.clone());
+                }
+                acked.push(message.transport_token.unwrap_or(message.id));
+            }
+        }
         self.ack_signed(recipient, &acked)?;
-        Ok(batch.opened)
+        let mut state = self.seen.lock().map_err(|_| Error::Store("replay guard poisoned".into()))?;
+        let expiry = unix_now().saturating_add(MAX_TTL_SECS);
+        for (key, digest) in staged { state.sdk_seen.insert(key, (digest, expiry)); }
+        Ok(fresh)
     }
 }
 
@@ -284,6 +379,49 @@ mod tests {
 
     fn alice() -> Identity {
         Identity::from_seed([7u8; 32], "tgrin").unwrap()
+    }
+
+    #[test]
+    fn tagged_events_with_same_uuid_are_opened_independently() {
+        struct Tagged(Vec<Envelope>);
+        impl Transport for Tagged {
+            fn deliver(&self, _: &Envelope) -> Result<()> { Ok(()) }
+            fn fetch(&self, _: &Address, _: u64, _: usize) -> Result<Vec<Envelope>> { Ok(self.0.clone()) }
+            fn fetch_signed_tagged(&self, _: &Identity, _: u64, _: usize) -> Result<Vec<(Envelope, Option<String>)>> {
+                Ok(self.0.iter().enumerate().map(|(i,e)| (e.clone(),Some(format!("event-{i}")))).collect())
+            }
+            fn ack(&self, _: &Address, ids: &[String]) -> Result<usize> { Ok(ids.len()) }
+        }
+        let bob = bob(); let now = unix_now(); let id = uuid::Uuid::new_v4().to_string();
+        let senders = [alice(), Identity::from_seed([8u8; 32], "tgrin").unwrap()];
+        let envelopes = senders.iter().map(|s| Envelope::seal_with_id(s, bob.address(), MessageKind::Text { text: "hello".into() }, 900, now, id.clone()).unwrap()).collect();
+        let batch = Messenger::new(Tagged(envelopes)).fetch_open(&bob, 10).unwrap();
+        assert_eq!(batch.opened.len(), 2);
+        assert_ne!(batch.opened[0].sender, batch.opened[1].sender);
+        assert_ne!(batch.opened[0].transport_token, batch.opened[1].transport_token);
+        assert!(batch.duplicates.is_empty());
+    }
+
+    #[test]
+    fn evidence_tagged_page_without_cursor_repeats_first_item() {
+        struct Tagged(Vec<Envelope>);
+        impl Transport for Tagged {
+            fn deliver(&self,_:&Envelope)->Result<()> {Ok(())}
+            fn fetch(&self,_:&Address,_:u64,_:usize)->Result<Vec<Envelope>> {Ok(self.0.clone())}
+            fn fetch_signed_tagged(&self,_:&Identity,_:u64,_:usize)->Result<Vec<(Envelope,Option<String>)>> {
+                Ok(self.0.iter().enumerate().map(|(i,e)|(e.clone(),Some(format!("event-{i}")))).collect())
+            }
+            fn ack(&self,_:&Address,ids:&[String])->Result<usize> {Ok(ids.len())}
+        }
+        let a=alice();let b=bob();
+        let first=Envelope::seal_now(&a,b.address(),MessageKind::Text{text:"first".into()},900).unwrap();
+        let second=Envelope::seal_now(&a,b.address(),MessageKind::Text{text:"second".into()},900).unwrap();
+        let messenger=Messenger::new(Tagged(vec![first,second]));
+        let first_poll=messenger.fetch_open(&b,1).unwrap();
+        assert!(first_poll.truncated);
+        messenger.ack_signed(&b,&[first_poll.opened[0].transport_token.clone().unwrap()]).unwrap();
+        let next_poll=messenger.fetch_open(&b,1).unwrap();
+        assert_eq!(next_poll.opened[0].id,first_poll.opened[0].id,"documents current cursor starvation, not desired behavior");
     }
 
     fn bob() -> Identity {
@@ -301,6 +439,42 @@ mod tests {
         .unwrap();
         envelope.id = id.to_string();
         envelope
+    }
+
+    #[test]
+    fn failed_history_write_does_not_suppress_unacknowledged_message() {
+        let alice = alice(); let bob = bob();
+        let envelope = Envelope::seal_now(&alice, bob.address(), MessageKind::Text { text: "retry".into() }, 600).unwrap();
+        let mailbox = MemoryMailbox::default(); mailbox.deliver(&envelope).unwrap();
+        let messenger = Messenger::new(mailbox);
+        let first = messenger.fetch_open(&bob, 10).unwrap();
+        assert_eq!(first.opened.len(), 1);
+        // Simulate history persistence failure: do not acknowledge.
+        let retry = messenger.fetch_open(&bob, 10).unwrap();
+        assert_eq!(retry.opened.len(), 1);
+        assert!(retry.duplicates.is_empty());
+        messenger.ack_signed(&bob, &[retry.opened[0].id.clone()]).unwrap();
+        assert!(messenger.fetch_open(&bob, 10).unwrap().opened.is_empty());
+    }
+
+    #[test]
+    fn duplicate_in_same_batch_is_never_acked_before_first_copy_is_saved() {
+        struct DuplicateTransport(Envelope);
+        impl Transport for DuplicateTransport {
+            fn deliver(&self, _: &Envelope) -> Result<()> { Ok(()) }
+            fn fetch(&self, _: &Address, _: u64, _: usize) -> Result<Vec<Envelope>> { Ok(vec![self.0.clone(), self.0.clone()]) }
+            fn ack(&self, _: &Address, ids: &[String]) -> Result<usize> { Ok(ids.len()) }
+        }
+        let alice = alice(); let bob = bob();
+        let envelope = Envelope::seal_now(&alice, bob.address(), MessageKind::Text { text: "retry".into() }, 600).unwrap();
+        let messenger = Messenger::new(DuplicateTransport(envelope));
+        let first = messenger.fetch_open(&bob, 10).unwrap();
+        assert_eq!(first.opened.len(), 1);
+        assert!(first.duplicates.is_empty());
+        // No ack occurs if the single history write fails.
+        let retry = messenger.fetch_open(&bob, 10).unwrap();
+        assert_eq!(retry.opened.len(), 1);
+        assert!(retry.duplicates.is_empty());
     }
 
     #[test]

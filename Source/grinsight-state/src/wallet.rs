@@ -157,6 +157,21 @@ impl Wallets {
         self.discover_with(items, check_one)
     }
 
+    /// Single-threaded discovery for Wasm and other targets without threads.
+    /// Same checks as `discover`; no worker threads, no partial result.
+    pub fn discover_single(&self, items: &[(u64, OutputIdentifier, RangeProof)]) -> Result<Vec<Found>, String> {
+        let builders: Vec<_> = self.keychains.iter().map(ProofBuilder::new).collect();
+        let mut out = Vec::new();
+        for (pos0, id, rp) in items {
+            for (w, (k, b)) in self.keychains.iter().zip(&builders).enumerate() {
+                if let Some(f) = check_one(w, k, b, *pos0, id, rp) {
+                    out.push(f);
+                }
+            }
+        }
+        Ok(out)
+    }
+
     fn discover_with<F>(&self, items: &[(u64, OutputIdentifier, RangeProof)], check: F) -> Result<Vec<Found>, String>
     where
         F: Fn(usize, &ExtKeychain, &ProofBuilder<ExtKeychain>, u64, &OutputIdentifier, &RangeProof) -> Option<Found> + Sync,

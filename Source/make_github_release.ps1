@@ -1,4 +1,4 @@
-﻿# GitHub release package of GrinSight. Collects, checks and hashes; uploads nothing.
+# GitHub release package of GrinSight. Collects, checks and hashes; uploads nothing.
 #
 #   .\make_github_release.ps1 -Version 0.1.0 -Author "Name or handle"
 #
@@ -6,12 +6,13 @@
 #   assets\  files for the GitHub release (direct files; only the source is a zip):
 #            GrinSight-<v>-windows-x64-setup.exe  installer, signed mainnet checkpoint inside
 #            GrinSight-<v>-android-arm64.apk      (when built), same checkpoint
+#            GrinSight-<v>-linux-amd64.deb        (when built by make_deb.sh), same checkpoint
 #            GrinSight-<v>-CHECKPOINT.txt         which signed checkpoint is inside
 #            GrinSight-<v>-source.zip             = repo\Source
 #            SHA256SUMS.txt
 #            (the documents are in the repository, Documents\, not an asset)
 #   repo\    the repository (branch GrinSight):
-#            README.md LICENSE LICENSE-DOCS.md NOTICE.md
+#            README.md README.ru.md LICENSE LICENSE-DOCS.md NOTICE.md assets\readme\
 #            Documents\  how it works, mathematics, release notes, diagrams, DEPENDENCIES.txt
 #            Source\     the code (allow-listed core + the Flutter app), scanned for secrets
 # Publish with .\publish_github.ps1 -Version <v>.
@@ -39,13 +40,20 @@ foreach ($d in $assets, $repo) { New-Item -ItemType Directory -Force -Path $d | 
 
 # 1. Acceptance ---------------------------------------------------------------------------
 $acc = Get-ChildItem -Directory (Join-Path $PSScriptRoot 'evidence') -Filter 'acceptance-*' -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -Last 1
-if (-not $acc) { throw 'no acceptance run: .\run_acceptance_tests.ps1' }
-$sum = Get-Content (Join-Path $acc.FullName 'SUMMARY.txt') -Raw
-if ($sum -notmatch 'ACCEPTANCE=PASS') {
-    if (-not $SkipAcceptanceCheck) { throw "last acceptance run $($acc.Name) is not PASS: .\run_acceptance_tests.ps1" }
-    Write-Host "WARNING: acceptance $($acc.Name) is not PASS (skipped by -SkipAcceptanceCheck)"
-} else { Write-Host "acceptance: $($acc.Name) PASS" }
-$deps = Join-Path $acc.FullName 'DEPENDENCIES.txt'
+# This tree (C:\DHW\GrinSight\Source) may have no acceptance run at all: -SkipAcceptanceCheck
+# then releases without one and says so (the release notes must say it too).
+$deps = ''
+if (-not $acc) {
+    if (-not $SkipAcceptanceCheck) { throw 'no acceptance run: .\run_acceptance_tests.ps1 (or -SkipAcceptanceCheck)' }
+    Write-Host 'WARNING: no acceptance run in this tree (skipped by -SkipAcceptanceCheck)'
+} else {
+    $sum = Get-Content (Join-Path $acc.FullName 'SUMMARY.txt') -Raw
+    if ($sum -notmatch 'ACCEPTANCE=PASS') {
+        if (-not $SkipAcceptanceCheck) { throw "last acceptance run $($acc.Name) is not PASS: .\run_acceptance_tests.ps1" }
+        Write-Host "WARNING: acceptance $($acc.Name) is not PASS (skipped by -SkipAcceptanceCheck)"
+    } else { Write-Host "acceptance: $($acc.Name) PASS" }
+    $deps = Join-Path $acc.FullName 'DEPENDENCIES.txt'
+}
 
 # 2. Windows package + its mainnet checkpoint age ----------------------------------------
 $win = Join-Path $PSScriptRoot 'UI\flutter_app\dist\grinsight-windows-x64.zip'
@@ -105,6 +113,15 @@ if (Test-Path $apk) {
 }
 else { Write-Host 'android: no APK yet, not included' }
 
+# 3b. Linux (optional) ---------------------------------------------------------------------
+# Built by make_deb.sh in WSL: dist\linux\grinsight_<version>_amd64.deb. make_deb.sh copies
+# the signed checkpoint from release\, so the .deb ships the same one as the other packages.
+$deb = Join-Path $PSScriptRoot "dist\linux\grinsight_${Version}_amd64.deb"
+if (Test-Path $deb) {
+    Copy-Item $deb (Join-Path $assets "GrinSight-$Version-linux-amd64.deb"); Write-Host 'linux: included'
+}
+else { Write-Host "linux: no dist\linux\grinsight_${Version}_amd64.deb yet, not included" }
+
 # 4. Repository: root files + Documents\ (version, author, checkpoint filled in) ------------
 $utf8 = New-Object Text.UTF8Encoding $false
 $documents = Join-Path $repo 'Documents'
@@ -117,12 +134,16 @@ function Put-Doc([string]$src, [string]$dst) {
         [IO.File]::WriteAllText($dst, $t, $utf8)
     } else { Copy-Item $src $dst }
 }
-foreach ($f in 'README.md', 'LICENSE', 'LICENSE-DOCS.md', 'NOTICE.md') { Put-Doc (Join-Path $docs $f) (Join-Path $repo $f) }
+foreach ($f in 'README.md', 'README.ru.md', 'LICENSE', 'LICENSE-DOCS.md', 'NOTICE.md') { Put-Doc (Join-Path $docs $f) (Join-Path $repo $f) }
+# README images (hero SVGs). The README also uses site\app-mark.png and site\app-wallet.png (step 5b).
+Get-ChildItem (Join-Path $docs 'assets') -Recurse -File | ForEach-Object {
+    Put-Doc $_.FullName (Join-Path $repo ('assets\' + $_.FullName.Substring((Join-Path $docs 'assets').Length + 1)))
+}
 foreach ($f in 'RELEASE_NOTES_EN.md', 'RELEASE_NOTES_RU.md') { Put-Doc (Join-Path $docs $f) (Join-Path $documents $f) }
 Get-ChildItem (Join-Path $docs 'docs') -Recurse -File | ForEach-Object {
     Put-Doc $_.FullName (Join-Path $documents $_.FullName.Substring((Join-Path $docs 'docs').Length + 1))
 }
-if (Test-Path $deps) { Copy-Item $deps (Join-Path $documents 'DEPENDENCIES.txt') }
+if ($deps -and (Test-Path $deps)) { Copy-Item $deps (Join-Path $documents 'DEPENDENCIES.txt') }
 
 # 5. Repository: Source\ = allow-listed core + the Flutter app (no builds, no keys) ----------
 $source = Join-Path $repo 'Source'
@@ -135,9 +156,12 @@ Remove-Item $tmp, (Join-Path $out 'pack-tmp.manifest.txt') -ErrorAction Silently
 Remove-Item -Recurse -Force (Join-Path $source 'GrinSight') -ErrorAction SilentlyContinue
 Remove-Item -Force (Join-Path $source 'MANIFEST.sha256') -ErrorAction SilentlyContinue
 & robocopy (Join-Path $PSScriptRoot 'UI\flutter_app') (Join-Path $source 'UI\flutter_app') /E /NFL /NDL /NJH /NJS /NP `
-    /XD build .dart_tool dist shots .idea ephemeral .gradle .cxx `
+    /XD build .dart_tool dist shots .idea ephemeral .gradle .cxx .kotlin `
     /XF *.iml local.properties key.properties *.jks *.keystore .flutter-plugins-dependencies TRANSFER_TEST_*.md QR_REPORT_*.md | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "copying the Flutter app failed (robocopy $LASTEXITCODE)" }
+# 5b. GitHub Pages site + its workflow: the site is deployed from this branch by Actions.
+Copy-Item (Join-Path $PSScriptRoot 'site') (Join-Path $repo 'site') -Recurse -Force
+Copy-Item (Join-Path $PSScriptRoot '.github') (Join-Path $repo '.github') -Recurse -Force
 [IO.File]::WriteAllText((Join-Path $repo '.gitignore'), "target/`n.build/`ndist/`nevidence/`n**/build/`n**/.dart_tool/`n*.local.txt`n*.jks`n*.keystore`nkey.properties`nlocal.properties`n", $utf8)
 
 # Nothing secret may leave: seed phrases, seed files, keys.
@@ -159,5 +183,5 @@ Write-Host ""
 Write-Host "release $Version ready: $out"
 Write-Host "  assets\ (GitHub release):"
 Get-ChildItem $assets -File | ForEach-Object { Write-Host ("    {0,14:N0}  {1}" -f $_.Length, $_.Name) }
-Write-Host "  repo\   (branch GrinSight): README.md LICENSE LICENSE-DOCS.md NOTICE.md Documents\ Source\"
+Write-Host "  repo\   (branch GrinSight): README.md README.ru.md LICENSE LICENSE-DOCS.md NOTICE.md assets\ Documents\ Source\ site\"
 Write-Host "next: .\publish_github.ps1 -Version $Version"

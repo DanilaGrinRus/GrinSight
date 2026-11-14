@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Собирает GrinSight .deb (amd64). Запускать в WSL2/Linux.
 #
-#   bash make_deb.sh [--version 0.1.0] [--repo /mnt/c/DHW/GrinFlyClient/GrinSight] [--win-vendor /mnt/c/DHW/vendor]
+#   bash make_deb.sh [--version 0.2.0] [--repo /mnt/c/DHW/GrinSight/Source] [--win-vendor /mnt/c/DHW/GrinSight/Source/tor-vendor]
 #
 # Нужно в WSL: rustup+cargo с target x86_64-unknown-linux-gnu; flutter с включённым
 # Linux-desktop (см. tasks/TASK_LINUX_DEB_RU.md); GTK3 dev-библиотеки; dpkg-deb; clang/cc.
@@ -12,9 +12,9 @@
 # Результат: dist/linux/grinsight_<version>_amd64.deb
 set -euo pipefail
 
-VERSION=0.1.0
-REPO="/mnt/c/DHW/GrinFlyClient/GrinSight"
-WINVENDOR="/mnt/c/DHW/vendor"
+VERSION=0.2.0
+REPO="/mnt/c/DHW/GrinSight/Source"
+WINVENDOR="/mnt/c/DHW/GrinSight/Source/tor-vendor"
 while [ $# -gt 0 ]; do
   case "$1" in
     --version) VERSION="$2"; shift 2;;
@@ -25,6 +25,11 @@ while [ $# -gt 0 ]; do
 done
 cd "$REPO"
 
+# Инструменты, установленные не в PATH (wsl bash без профиля их не видит).
+for d in "$HOME/.cargo/bin" /opt/flutter/bin "$HOME/flutter/bin"; do
+  [ -d "$d" ] && PATH="$d:$PATH"
+done
+export PATH
 command -v dpkg-deb >/dev/null || { echo "нужен dpkg-deb:  sudo apt install -y dpkg-dev"; exit 1; }
 command -v cargo    >/dev/null || { echo "нужен cargo (rustup)";                           exit 1; }
 rustup target list --installed 2>/dev/null | grep -q x86_64-unknown-linux-gnu \
@@ -33,7 +38,13 @@ rustup target list --installed 2>/dev/null | grep -q x86_64-unknown-linux-gnu \
 OUT="$REPO/dist/linux"
 CORE="$OUT/grinsight-core"
 rm -rf "$OUT"; mkdir -p "$CORE"
-export CARGO_TARGET_DIR="$REPO/.build/target-linux"
+# Промежуточные файлы сборки — на диске самой WSL, а не на /mnt/c: доступ к диску Windows
+# из WSL идёт через медленную прослойку, а Rust при сборке трогает тысячи файлов
+# (в 3–10 раз быстрее). Исходники остаются на месте. Переопределяется переменной.
+export CARGO_TARGET_DIR="${GS_LINUX_TARGET:-$HOME/.cache/grinsight/target-linux}"
+mkdir -p "$CARGO_TARGET_DIR"
+# Строка прогресса cargo видна и при выводе в файл / Tee-Object (без терминала её нет).
+export CARGO_TERM_PROGRESS_WHEN=always CARGO_TERM_PROGRESS_WIDTH=80
 REL="$CARGO_TARGET_DIR/release"
 
 echo ">> ядро: grinsight-service + reverse-wtema-header-sync (offline, locked)"
@@ -75,7 +86,11 @@ if [ ! -x "$BUNDLE/grinsight" ]; then
 fi
 
 echo ">> сборка дерева .deb"
-PKG="$OUT/pkgroot"
+# Дерево пакета — на диске WSL: на /mnt/c у всех папок права 777, а dpkg-deb требует
+# 0755 для DEBIAN ("control directory has bad permissions 777").
+PKGTMP="$(mktemp -d "${TMPDIR:-/tmp}/grinsight-deb.XXXXXX")"
+trap 'rm -rf "$PKGTMP"' EXIT
+PKG="$PKGTMP/pkgroot"
 APPDIR="$PKG/opt/grinsight"
 mkdir -p "$APPDIR" "$PKG/usr/bin" \
          "$PKG/usr/share/applications" \
@@ -106,6 +121,11 @@ Categories=Finance;Network;
 Terminal=false
 D
 
+# Права как у обычного пакета: каталоги 0755, файлы 0644, исполняемые 0755.
+find "$PKG" -type d -exec chmod 0755 {} +
+find "$PKG" -type f -exec chmod u+rw,go+r,go-w {} +
+chmod 0755 "$PKG/usr/bin/grinsight" "$APPDIR/grinsight" "$APPDIR/grinsight-core"/grinsight-service \
+  "$APPDIR/grinsight-core"/reverse-wtema-header-sync "$APPDIR/grinsight-core"/grinsight-tor
 SIZE=$(du -sk "$PKG" | cut -f1)
 cat > "$PKG/DEBIAN/control" <<C
 Package: grinsight

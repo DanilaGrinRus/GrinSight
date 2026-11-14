@@ -254,6 +254,40 @@ fn fake_tor_serve(args: &[String]) {
     )
     .unwrap();
     std::fs::write(inbox.join(format!("{BARE_ID}.json")), r#"{"sta":"S1","amt":"2500000000"}"#).unwrap();
+    // Loopback fake chat API exercises service routing and bearer auth only.
+    let chat_token = "0123456789abcdef0123456789abcdef";
+    std::fs::write(work.join("chat-api.token"), chat_token).unwrap();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let chat_port = listener.local_addr().unwrap().port();
+    let profile = PathBuf::from(val("--user-dir").unwrap()).file_name().unwrap().to_string_lossy().to_string();
+    let control_work = work.clone();
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let _ = stream.set_read_timeout(Some(Duration::from_secs(3)));
+            let mut data = Vec::new();
+            let mut buf = [0u8; 4096];
+            let req = loop {
+                match stream.read(&mut buf) {
+                    Ok(0) | Err(_) => break String::new(),
+                    Ok(n) => data.extend_from_slice(&buf[..n]),
+                }
+                if let Some(pos) = data.windows(4).position(|w| w == b"\r\n\r\n") {
+                    let head = String::from_utf8_lossy(&data[..pos]);
+                    let len = head.lines().find_map(|l| l.strip_prefix("Content-Length: ")).and_then(|x| x.parse::<usize>().ok()).unwrap_or(0);
+                    if data.len() >= pos + 4 + len { break String::from_utf8_lossy(&data).into_owned(); }
+                }
+            };
+            let good = req.contains(&format!("Authorization: Bearer {chat_token}\r\n"));
+            let payload = if !good { json!({"error":"unauthorized"}) }
+            else if req.starts_with("GET /v1/messages?") { json!({"epoch":profile,"next":1,"messages":[{"id":"m1","peer":"tgrin1peer","direction":"incoming","kind":"text","text":"hello","created_at":1,"verified":true}]}) }
+            else if req.starts_with("POST /v1/channel/drain ") { json!({"drained":!control_work.join("deny-drain").exists()}) }
+            else if req.starts_with("POST /v1/send ") { json!({"message":{"id":"m2","peer":"tgrin1peer","direction":"outgoing","kind":"text","text":"hi","created_at":2,"verified":false}}) }
+            else { json!({"error":"bad request"}) };
+            let body = payload.to_string();
+            let status = if good { "200 OK" } else { "401 Unauthorized" };
+            let _ = write!(stream, "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+        }
+    });
     let glaux = match val("--relay") {
         Some(r) => format!("remote {r}"),
         None => "local".into(),
@@ -262,7 +296,7 @@ fn fake_tor_serve(args: &[String]) {
         work.join("status.json"),
         json!({
             "onion": ONION, "address": "tgrin1daemonfake", "messenger_address": "grinmsg1fake", "tor": "ready",
-            "glauxnet": glaux, "foreign_api": { "address": "tgrin1daemonfake", "onion": ONION }, "pending_count": 1,
+            "glauxnet": glaux, "messenger": "ready (fake)", "chat_port": chat_port, "foreign_api": { "address": "tgrin1daemonfake", "onion": ONION }, "pending_count": 1,
         })
         .to_string(),
     )
@@ -446,6 +480,14 @@ fn scenario() {
             std::thread::sleep(Duration::from_millis(100));
         }
     };
+    // Configuration round trip only; no real bridge is contacted.
+    let transport = std::env::current_exe().unwrap();
+    svc.ok("wallet.set_settings", json!({"tor_bridge_mode":"obfs4", "tor_bridge_line":"Bridge obfs4 example:443 test", "tor_bridge_binary":transport}));
+    let bridge = svc.ok("wallet.settings", json!({}));
+    assert_eq!(bridge["tor_bridge_mode"], "obfs4");
+    assert_eq!(bridge["tor_bridge_line"], "obfs4 example:443 test");
+    assert!(svc.call("wallet.set_settings", json!({"tor_bridge_mode":"snowflake", "tor_bridge_line":"obfs4 wrong"})).is_err());
+    svc.ok("wallet.set_settings", json!({"tor_bridge_mode":"direct"}));
     assert_eq!(svc.ok("wallet.settings", json!({}))["glauxnet"], true);
     let g = glaux("local");
     assert_eq!(g["onion"], "fakefakefake.onion");
@@ -464,6 +506,25 @@ fn scenario() {
     assert_eq!(u["glauxnet"]["state"], "off");
     svc.ok("glauxnet.enable", json!({ "enabled": true }));
     glaux("local");
+
+    // The service proxies only the selected profile's authenticated local API.
+    let info = svc.ok("chat.info", json!({}));
+    assert_eq!(info["ready"], true);
+    assert_eq!(info["address"], "grinmsg1fake");
+    let messages = svc.ok("chat.messages", json!({"after":0}));
+    assert_eq!(messages["epoch"], "bob");
+    assert_eq!(messages["messages"][0]["verified"], true);
+    let token_file = root.join("data/profiles/floonet/bob/tor-wallet-1/chat-api.token");
+    std::fs::write(&token_file, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap();
+    assert!(svc.call("chat.messages", json!({})).is_err(), "wrong bearer must be rejected");
+    std::fs::write(&token_file, "0123456789abcdef0123456789abcdef").unwrap();
+    assert_eq!(svc.ok("chat.send", json!({"to":"tgrin1peer","text":"hi"}))["message"]["verified"], false);
+    assert!(svc.call("chat.send", json!({"to":"tgrin1peer","text":""})).is_err());
+    svc.ok("glauxnet.enable", json!({"enabled":false}));
+    assert!(svc.call("chat.messages", json!({})).is_err());
+    svc.ok("glauxnet.enable", json!({"enabled":true}));
+    glaux("local");
+    assert_eq!(svc.ok("chat.messages", json!({"after":0}))["epoch"], "bob");
 
     // ---- Tor manual acceptance: files the fake daemon left ------------------
     let tor_wallet = root.join("data/profiles/floonet/bob/tor-wallet-1");
@@ -487,16 +548,16 @@ fn scenario() {
     // A slate id is a UUID and a pending file must exist; nothing else is written.
     assert!(svc.call("tor.decide", json!({ "slate_id": "../../bob", "accept": true })).unwrap_err().contains("UUID"));
     assert!(svc.call("tor.decide", json!({ "slate_id": "22222222-3333-4444-8555-666666666666", "accept": true })).unwrap_err().contains("no such pending request"));
-    // Accept: the daemon's decision file (atomic tmp+rename) + the contact.
+    // Accept writes the daemon decision. An unverified Foreign API address is not added to contacts.
     let dec = svc.ok("tor.decide", json!({ "slate_id": PENDING_ID, "accept": true, "add_contact": true, "name": "Tor sender" }));
-    assert_eq!(dec, json!({ "accepted": true, "answered_over_tor": true, "contact_added": true }));
+    assert_eq!(dec, json!({ "accepted": true, "answered_over_tor": true, "contact_added": false }));
     let df = tor_wallet.join("decisions").join(format!("{PENDING_ID}.json"));
     let dv: Value = serde_json::from_str(&std::fs::read_to_string(&df).unwrap()).unwrap();
     assert_eq!(dv, json!({ "slate_id": PENDING_ID, "accept": true, "add_contact": true, "name": "Tor sender" }));
     assert!(!tor_wallet.join("decisions").join(format!("{PENDING_ID}.tmp-write")).exists(), "atomic write leaves no temp file");
     let cl = svc.ok("contacts.list", json!({}));
     assert!(
-        cl["contacts"].as_array().unwrap().iter().any(|c| c["id"].as_str() == Some(SENDER) && c["name"] == "Tor sender" && c["auto"] == true),
+        !cl["contacts"].as_array().unwrap().iter().any(|c| c["id"].as_str() == Some(SENDER)),
         "{cl}"
     );
     // Add contact true but without an address: nothing to add (grin-wallet
@@ -540,6 +601,8 @@ fn scenario() {
 
     // Alice: open (checkpoint -> peers -> sync -> proven update).
     svc.ok("wallet.unlock", json!({ "name": "alice", "network": "floonet", "password": "alice-pass-1" }));
+    glaux("local");
+    assert_eq!(svc.ok("chat.messages", json!({"after":0}))["epoch"], "alice", "chat must follow selected profile");
     svc.ok("wallet.set_settings", json!({ "extra_peers": ["192.0.2.1:13414", "198.51.100.7:13414"], "auto_broadcast": true }));
     let opened = svc.job("wallet.open", json!({}));
     assert_eq!(opened["last_open"]["tip_height"], 10010);
@@ -633,6 +696,58 @@ fn scenario() {
     let dup = svc.ok("wallet.receive", json!({ "slatepack": s1_json }));
     assert_eq!(dup["resent"], true);
     assert_eq!(dup["slate_id"].as_str(), accepted["slate_id"].as_str());
+
+    // Isolated cancelled history can be removed without deleting its files.
+    let txroot = root.join("data/profiles/floonet/bob/txs");
+    for (id, stage) in [("history-cancelled", "cancelled"), ("history-active", "waiting_answer")] {
+        let d = txroot.join(id);
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("meta.json"), json!({"kind":"send", "stage":stage, "slate_id":PENDING_ID}).to_string()).unwrap();
+    }
+    assert!(svc.call("wallet.hide_cancelled", json!({"tx_id":"history-active"})).is_err());
+    assert_eq!(svc.ok("wallet.hide_cancelled", json!({"tx_id":"history-cancelled"}))["hidden"], "history-cancelled");
+    assert!(txroot.join("history-cancelled/meta.json").exists());
+    let rows = svc.ok("wallet.payments", json!({}));
+    let rows = rows["payments"].as_array().unwrap();
+    assert!(rows.iter().all(|x| x["tx_id"] != "history-cancelled"));
+    assert!(rows.iter().any(|x| x["tx_id"] == "history-active"));
+    std::fs::write(txroot.join("history-cancelled/spend-tx.hex"), "test").unwrap();
+    let rows = svc.ok("wallet.payments", json!({}));
+    assert!(rows["payments"].as_array().unwrap().iter().any(|x| x["tx_id"] == "history-cancelled"));
+
+    // A channel switch does not request another password and never proceeds
+    // if the old daemon refuses to acknowledge a safe drain.
+    let settings = json!({"messenger_nostr_mode":"direct", "messenger_nostr_url":"wss://relay.primal.net", "messenger_nostr_proxy":"", "messenger_nostr_consent":true, "messenger_nostr_expiry":false});
+    let mut no_consent=settings.clone(); no_consent["messenger_nostr_consent"]=json!(false);
+    assert!(svc.call("wallet.set_settings", no_consent).is_err());
+    let previous=svc.ok("wallet.settings", json!({}));
+    std::fs::write(tor_wallet.join("deny-drain"), "test").unwrap();
+    assert!(svc.call("wallet.set_settings", settings.clone()).is_err());
+    assert_eq!(svc.ok("wallet.settings", json!({}))["messenger_nostr_mode"], previous["messenger_nostr_mode"]);
+    assert_eq!(svc.ok("service.info", json!({}))["unlocked"]["name"],"bob");
+    std::fs::remove_file(tor_wallet.join("deny-drain")).unwrap();
+    svc.ok("wallet.set_settings", settings);
+    assert_eq!(svc.ok("wallet.settings", json!({}))["messenger_nostr_mode"],"direct");
+    assert_eq!(svc.ok("service.info", json!({}))["unlocked"]["name"],"bob");
+
+    // Changing a channel after the daemon stopped starts it without logout.
+    svc.ok("tor.stop", json!({}));
+    assert_eq!(svc.ok("glauxnet.status", json!({}))["running"],false);
+    svc.ok("wallet.set_settings", json!({"messenger_nostr_mode":"direct", "messenger_nostr_url":"wss://second.example", "messenger_nostr_consent":true}));
+    assert_eq!(svc.ok("glauxnet.status", json!({}))["running"],true);
+    assert_eq!(svc.ok("service.info", json!({}))["unlocked"]["name"],"bob");
+
+    // Tor bridge settings take effect through the same checked drain without
+    // closing the wallet. The fake daemon requires a short startup interval.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        if svc.ok("chat.info", json!({}))["ready"] == true { break; }
+        assert!(Instant::now() < deadline, "fake daemon not ready for bridge switch");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    svc.ok("wallet.set_settings", json!({"tor_bridge_mode":"obfs4", "tor_bridge_line":"obfs4 192.0.2.1:443 cert=test iat-mode=0", "tor_bridge_binary":"bundled"}));
+    assert_eq!(svc.ok("wallet.settings",json!({}))["tor_bridge_mode"],"obfs4");
+    assert_eq!(svc.ok("service.info",json!({}))["unlocked"]["name"],"bob");
 
     // Locked again: nothing works without the password.
     svc.ok("wallet.lock", json!({}));

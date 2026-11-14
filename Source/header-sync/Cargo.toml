@@ -12,8 +12,9 @@ grin_p2p = { path = "../vendor/grin-5.5.2/p2p" }
 grin_util = { path = "../vendor/grin-5.5.2/util" }
 grin_keychain = { path = "../vendor/grin-5.5.2/keychain" }
 grin_wallet_libwallet = { path = "../vendor/grin-wallet/libwallet" }
-grinsight-state = { path = "../grinsight-state" }
+grinsight-state = { path = "../grinsight-state", features = ["testkit"] }
 ed25519-dalek = "2"
+bech32 = "0.7"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 hkdf = "0.12"

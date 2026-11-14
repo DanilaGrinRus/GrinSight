@@ -17,8 +17,12 @@ pub struct RelayFilter {
     pub kinds: Vec<u32>,
     /// `p` tag value to match (the recipient's transport key).
     pub recipient: Option<String>,
+    /// Exact NIP-01 #t tag, used for opt-in profile lookup.
+    pub topic: Option<String>,
     /// Lower bound for `created_at`, inclusive.
     pub since: u64,
+    /// Upper timestamp bound, inclusive.
+    pub until: Option<u64>,
     /// Upper bound for returned events; `0` means no explicit limit.
     pub limit: usize,
 }
@@ -68,24 +72,27 @@ impl Relay for MemoryRelay {
             .events
             .lock()
             .map_err(|_| Error::Store("nostr: relay lock poisoned".into()))?;
-        let deleted: Vec<String> = events
+        // NIP-09 deletion is only valid for events by the same author.
+        let deleted: Vec<(String, String)> = events
             .iter()
             .filter(|event| event.kind == KIND_DELETE)
-            .flat_map(Event::e_tags)
+            .flat_map(|event| event.e_tags().into_iter().map(move |id| (event.pubkey.clone(), id)))
             .collect();
         let mut matched: Vec<Event> = events
             .iter()
             .filter(|event| event.kind != KIND_DELETE)
-            .filter(|event| deleted.iter().all(|id| id != &event.id))
+            .filter(|event| deleted.iter().all(|(author, id)| author != &event.pubkey || id != &event.id))
             .filter(|event| filter.kinds.is_empty() || filter.kinds.contains(&event.kind))
             .filter(|event| match &filter.recipient {
                 Some(recipient) => event.p_tags().iter().any(|tag| tag == recipient),
                 None => true,
             })
+            .filter(|event| filter.topic.as_ref().is_none_or(|topic| event.tags.iter().any(|t| t.len() >= 2 && t[0] == "t" && t[1] == *topic)))
             .filter(|event| event.created_at >= filter.since)
+            .filter(|event| filter.until.is_none_or(|until| event.created_at <= until))
             .cloned()
             .collect();
-        matched.sort_by_key(|event| event.created_at);
+        matched.sort_by_key(|event| std::cmp::Reverse(event.created_at));
         if filter.limit > 0 {
             matched.truncate(filter.limit);
         }
@@ -102,6 +109,29 @@ mod tests {
 
     fn secret(hex: &str) -> SecretKey {
         SecretKey::from_str(hex).expect("secret")
+    }
+
+    #[test]
+    fn until_is_inclusive_and_order_is_newest_first() {
+        let key=secret("0000000000000000000000000000000000000000000000000000000000000001");
+        let relay=MemoryRelay::new();
+        for (ts,text) in [(100,"old"),(101,"one"),(101,"two"),(102,"new")] {
+            relay.publish(&Event::unsigned(xonly_hex(&key),ts,14,vec![],text.into()).sign(&key).unwrap()).unwrap();
+        }
+        let filter=RelayFilter{kinds:vec![14],recipient:None,topic:None,since:0,until:Some(101),limit:10};
+        let found=relay.query(&filter).unwrap();
+        assert_eq!(found.iter().map(|e|e.created_at).collect::<Vec<_>>(),vec![101,101,100]);
+    }
+
+    #[test]
+    fn legacy_61_hour_window_includes_boundary() {
+        let key=secret("0000000000000000000000000000000000000000000000000000000000000001");
+        let relay=MemoryRelay::new();let now=300_000u64;let boundary=now-(61*3600+300);
+        for ts in [boundary-1,boundary,boundary+1] {
+            relay.publish(&Event::unsigned(xonly_hex(&key),ts,14,vec![],ts.to_string()).sign(&key).unwrap()).unwrap();
+        }
+        let filter=RelayFilter{kinds:vec![14],recipient:None,topic:None,since:boundary,until:None,limit:10};
+        assert_eq!(relay.query(&filter).unwrap().iter().map(|e|e.created_at).collect::<Vec<_>>(),vec![boundary+1,boundary]);
     }
 
     #[test]
@@ -129,11 +159,18 @@ mod tests {
 
         let filter = RelayFilter {
             kinds: vec![14],
-            recipient: Some(recipient),
-            since: 0,
+            recipient: Some(recipient), topic: None,
+            since: 0, until: None,
             limit: 10,
         };
         assert_eq!(relay.query(&filter).expect("query").len(), 1);
+
+        let attacker = secret("0000000000000000000000000000000000000000000000000000000000000002");
+        let forged = Event::unsigned(xonly_hex(&attacker), 101, KIND_DELETE,
+            vec![vec!["e".to_string(), event.id.clone()]], String::new())
+            .sign(&attacker).unwrap();
+        relay.publish(&forged).unwrap();
+        assert_eq!(relay.query(&filter).unwrap().len(), 1);
 
         let deletion = Event::unsigned(
             xonly_hex(&keys),

@@ -1,5 +1,31 @@
 import 'wallet_model.dart';
 
+/// Optional device-secured unlock, bound to the exact encrypted vault bytes.
+abstract interface class BoundWalletUnlock {
+  Future<bool> isActiveProfile(String login, String network);
+  Future<String> credentialDigest({required String login, required String network, required String password});
+  Future<void> unlockBound({required String login, required String network, required String password, required String vaultDigest});
+}
+
+/// Одно slatepack-сообщение платежа: имя файла в папке платежа и текст.
+class SlatepackFile {
+  const SlatepackFile(this.file, this.text);
+  final String file;
+  final String text;
+}
+
+/// Необязательно: все slatepack-сообщения платежа (S1, S2, I1, I2…).
+/// Если ядро этого не умеет (старый сервис, web), UI берёт одно через
+/// [WalletCore.slatepack].
+abstract interface class SlatepackHistoryApi {
+  Future<List<SlatepackFile>> slatepacks(String txId);
+}
+
+/// Необязательно: остановка Tor (запуск — [WalletCore.torStart]).
+abstract interface class TorControlApi {
+  Future<void> torStop();
+}
+
 /// Граница с ядром кошелька.
 ///
 /// В приложении — [RealWalletCore] поверх `grinsight-service` (JSON-RPC).
@@ -47,6 +73,29 @@ abstract class WalletCore {
   Future<List<WalletTx>> payments();
 
   Future<List<ContactInfo>> contacts();
+  /// Add an unverified wallet contact without enabling automatic acceptance.
+  Future<void> addContact(String address, String name);
+  Future<Map<String, dynamic>> nostrSettings();
+  Future<void> setNostrSettings({required String mode, required String url, required String proxy, required bool consent, required bool expiry, required int historyDays, bool? catalogueAutoPublish});
+  Future<Map<String, dynamic>> chatNostrBinding();
+  Future<void> chatNostrAdd(Map<String, dynamic> binding, String name);
+  Future<Map<String, dynamic>> chatI2pBinding();
+  Future<void> chatI2pAdd(Map<String, dynamic> binding, String name);
+  Future<Map<String, dynamic>> chatInfo();
+  Future<Map<String, dynamic>> chatStatus();
+  Future<Map<String, dynamic>> chatQuarantineInvalidExport(String token);
+  Future<void> chatQuarantineInvalidDiscard(String token);
+  Future<Map<String, dynamic>> chatQuarantineList();
+  Future<Map<String, dynamic>> chatQuarantineExport(String id, String digest);
+  Future<void> chatQuarantineDiscard(String id, String digest, bool corrupt);
+  Future<void> chatQuarantineCleanup();
+  Future<Map<String, dynamic>> chatDeferredList();
+  Future<void> chatDeferredRetry(String route);
+  Future<void> chatDeferredDiscard(String id, String route);
+  Future<Map<String, dynamic>> chatMessages([int after = 0]);
+  Future<Map<String, dynamic>> chatSend(String to, String text);
+  /// Saved incoming-payment policy, or null when the service cannot determine it.
+  Future<String?> autoAcceptPolicy();
 
   Future<void> autoAccept(String mode);
 
@@ -54,6 +103,10 @@ abstract class WalletCore {
   Future<String> showPhrase(String password);
 
   Future<void> changePassword(String oldPassword, String newPassword);
+
+  /// Отменить незавершённый исходящий платёж: его входы снова можно тратить
+  /// (`wallet.release`). Ядро откажет, если платёж мог уже уйти в сеть.
+  Future<void> cancelPayment(String txId);
 
   /// Переименовать открытый кошелёк (имя профиля на устройстве).
   Future<void> renameWallet(String name);
@@ -63,6 +116,9 @@ abstract class WalletCore {
 
   /// Запустить Tor (если ядро собрано с Tor).
   Future<void> torStart();
+
+  Future<Map<String, dynamic>> torBridgeSettings();
+  Future<void> setTorBridgeSettings({required String mode, required String line, required String binary});
 
   /// Статус Tor: запущен ли и сколько платежей ждёт ручного решения.
   ///
@@ -97,6 +153,7 @@ abstract class WalletCore {
 
   /// checkpoint | header_proof; persisted in the profile settings.
   Future<void> setVerifyMode(String mode);
+  Future<String> getVerifyMode();
 
   /// [network] — до входа (без кошелька); после входа берётся сеть кошелька.
   Future<CheckpointInfo> checkpointInfo({String? network});
@@ -110,7 +167,19 @@ abstract class WalletCore {
 
   /// Долгие операции ядра. Возвращают [WalletJob] — его можно отменить.
   Future<WalletJob> openJob();
-  Future<WalletJob> sendJob({required String to, required int amountNano});
+  Future<WalletJob> sendJob({required String to, required int amountNano, Map<String, String>? backupIntent});
+
+  /// Queue an already-created payment for asynchronous Tor delivery.
+  /// A successful return confirms queuing, not delivery or confirmation.
+  Future<void> deliverTor(String txId);
+
+  /// Current backup channel and verified contacts. No direct-route fallback.
+  Future<Map<String, dynamic>> backupPaymentContacts();
+  Future<void> deliverBackup(String txId, {required String peer, required String mode, required String route});
+  Future<void> validateBackupInboxInvoice(String file);
+  Future<void> deliverBackupInboxInvoice(String file, String txId);
+  Future<Map<String, dynamic>> backupPaymentRetryInfo(String txId);
+  Future<void> retryBackupPayment(String txId);
   Future<WalletJob> finalizeJob({required String txId, required String answer});
   Future<WalletJob> broadcastJob(String txId);
   Future<WalletJob> confirmJob(String txId);
@@ -121,8 +190,9 @@ abstract class WalletCore {
 
   Future<SendResult> send({required String to, required int amountNano});
   Future<ReceiveResult> receive(String slatepack);
-  Future<InvoiceResult> invoice({required int amountNano});
+  Future<InvoiceResult> invoice({required int amountNano, String? payer, Map<String, String>? backupIntent});
   Future<String> slatepack(String txId);
+  Future<void> hideCancelled(String txId);
 
   /// Подмигивает ошибке сервиса понятным текстом; UI показывает message.
   String describeError(Object error);
@@ -156,6 +226,7 @@ class ContactInfo {
     this.messenger,
     this.auto = true,
     this.onion,
+    this.identityChecked = false,
   });
 
   final String id;
@@ -163,4 +234,12 @@ class ContactInfo {
   final String? messenger;
   final bool auto;
   final String? onion;
+  /// The user compared the full pinned profile with the current contact.
+  final bool identityChecked;
+}
+
+/// Optional notice after a wallet was created successfully but its messaging
+/// service did not initialize. The vault remains usable.
+abstract interface class WalletInitializationWarnings {
+  String? takeWalletInitializationWarning();
 }

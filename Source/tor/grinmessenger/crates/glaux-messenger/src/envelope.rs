@@ -93,6 +93,7 @@ pub struct Opened {
     pub sender: Address,
     pub kind: MessageKind,
     pub created_at: u64,
+    pub transport_token: Option<String>,
 }
 
 #[derive(Clone)]
@@ -137,6 +138,10 @@ impl Envelope {
         ttl: u64,
         now: u64,
     ) -> Result<Self> {
+        Self::seal_with_id(sender, recipient, kind, ttl, now, Uuid::new_v4().to_string())
+    }
+
+    pub(crate) fn seal_with_id(sender: &Identity, recipient: &Address, kind: MessageKind, ttl: u64, now: u64, id: String) -> Result<Self> {
         validate_ttl(ttl)?;
         if matches!(
             kind,
@@ -148,7 +153,6 @@ impl Envelope {
             return Err(Error::PlaintextSlatepack);
         }
 
-        let id = Uuid::new_v4().to_string();
         let recipient_text = recipient.to_string();
         let sender_address = sender.address();
         let sender_signature = sender.sign_bytes(&sender_transcript(
@@ -385,6 +389,7 @@ impl Envelope {
             sender,
             kind: payload.kind,
             created_at: self.created_at,
+            transport_token: None,
         })
     }
 
@@ -417,6 +422,7 @@ impl Envelope {
             sender,
             kind: payload.kind,
             created_at: self.created_at,
+            transport_token: None,
         })
     }
 

@@ -21,6 +21,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 zeroize = "1"
 data-encoding = "2"
+sha2 = "0.10"
 
 [dev-dependencies]
 # only to check the version of the bundled SQLite the Tor client links

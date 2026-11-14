@@ -22,11 +22,15 @@
 //! Defaults: data dir = %APPDATA%\GrinSight (Windows) or ~/.grinsight;
 //! bin dir = folder of this program; checkpoints = <bin dir>\checkpoints.
 
+#[path = "../../helper_p2p.rs"]
+mod helper_p2p;
 mod http;
 mod jobs;
 mod vault;
 mod wallet;
 
+use grin_core::core::Transaction;
+use grin_core::ser;
 use serde_json::{json, Value};
 use std::io::{BufRead, Write};
 use std::net::TcpListener;
@@ -34,6 +38,23 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use wallet::{network_from, Config, Service};
 
+fn hex_to_bytes(s: &str) -> Result<Vec<u8>, String> {
+    if s.len() % 2 != 0 {
+        return Err("odd hex length".into());
+    }
+    (0..s.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&s[i..i + 2], 16).map_err(|e| format!("hex: {e}")))
+        .collect()
+}
+
+fn relay_tx(hex: &str) -> Result<Value, String> {
+    let bytes = hex_to_bytes(hex)?;
+    let tx: Transaction = ser::deserialize_default(&mut &bytes[..])
+        .map_err(|e| format!("transaction decode: {e:?}"))?;
+    crate::helper_p2p::relay_transaction(&tx)?;
+    Ok(json!({"relayed": true}))
+}
 fn arg(v: &[String], k: &str) -> Option<String> {
     v.iter().position(|a| a == k).and_then(|i| v.get(i + 1)).cloned()
 }
@@ -78,6 +99,10 @@ fn p_u64(p: &Value, k: &str) -> Result<u64, String> {
 
 /// Every RPC method. Amounts are nanogrin (1 GRIN = 1e9).
 pub fn dispatch(svc: &Arc<Service>, method: &str, p: &Value) -> Result<Value, String> {
+    // Serialize channel switches and wallet lifecycle against all RPC work.
+    let exclusive = matches!(method, "wallet.set_settings" | "wallet.create" | "wallet.restore" | "wallet.unlock" | "wallet.unlock_bound" | "wallet.verify_password_bound" | "wallet.change_password" | "wallet.lock" | "wallet.rename" | "tor.start" | "tor.stop" | "glauxnet.enable");
+    let _write = if exclusive { Some(svc.rpc_lifecycle.write().map_err(|_| "wallet lifecycle lock poisoned")?) } else { None };
+    let _read = if exclusive { None } else { Some(svc.rpc_lifecycle.read().map_err(|_| "wallet lifecycle lock poisoned")?) };
     match method {
         "service.info" => Ok(json!({
             "version": env!("CARGO_PKG_VERSION"), "schema_version": 1,
@@ -98,8 +123,11 @@ pub fn dispatch(svc: &Arc<Service>, method: &str, p: &Value) -> Result<Value, St
             svc.create(p_str(p, "name")?, net, p_str(p, "phrase")?, p_str(p, "password")?, method == "wallet.restore")
         }
         "wallet.unlock" => svc.unlock(p_str(p, "name")?, network_from(p_str(p, "network")?)?, p_str(p, "password")?),
+        "wallet.unlock_bound" => svc.unlock_bound(p_str(p, "name")?, network_from(p_str(p, "network")?)?, p_str(p, "password")?, p_str(p, "vault_digest")?),
         "wallet.show_phrase" => svc.show_phrase(p_str(p, "password")?),
         "wallet.change_password" => svc.change_password(p_str(p, "old")?, p_str(p, "new")?),
+        "wallet.mutation_identity" => svc.mutation_identity(),
+        "wallet.verify_password_bound" => svc.verify_password_bound(p_str(p, "name")?, network_from(p_str(p, "network")?)?, p_str(p, "password")?),
         "wallet.rename" => svc.rename_profile(p_str(p, "name")?),
         "wallet.lock" => {
             svc.lock();
@@ -118,21 +146,24 @@ pub fn dispatch(svc: &Arc<Service>, method: &str, p: &Value) -> Result<Value, St
             Some(f) => svc.receive_inbox(f),
             None => svc.receive(p_str(p, "slatepack")?),
         },
-        "wallet.send" => svc.start_send(p_str(p, "to")?, p_u64(p, "amount")?),
+        "wallet.send" => svc.start_send(p_str(p, "to")?, p_u64(p, "amount")?, p.get("backup_intent")),
         "wallet.finalize" => svc.start_finalize(p_str(p, "tx_id")?, p_str(p, "answer")?, p.get("broadcast").and_then(Value::as_bool)),
+        "helper.relay" => relay_tx(p_str(p, "tx")?),
         "wallet.broadcast" => svc.start_broadcast(p_str(p, "tx_id")?),
         "wallet.confirm" => svc.start_confirm(p_str(p, "tx_id")?),
         "wallet.release" => svc.release(p_str(p, "tx_id")?, p.get("force").and_then(Value::as_bool).unwrap_or(false)),
-        "wallet.invoice" => svc.invoice_create(p_u64(p, "amount")?, p.get("payer").and_then(Value::as_str)),
+        "wallet.invoice" => svc.invoice_create(p_u64(p, "amount")?, p.get("payer").and_then(Value::as_str), p.get("backup_intent")),
         "wallet.pay_invoice" => {
-            let text = match p.get("inbox_file").and_then(Value::as_str) {
-                Some(f) => svc.inbox_invoice(f)?,
-                None => p_str(p, "slatepack")?.to_string(),
+            let (text, intent) = match p.get("inbox_file").and_then(Value::as_str) {
+                Some(f) => (svc.inbox_invoice(f)?, svc.backup_inbox_invoice_intent(f)?),
+                None => (p_str(p, "slatepack")?.to_string(), None),
             };
-            svc.start_pay_invoice(&text)
+            svc.start_pay_invoice(&text, intent.as_ref())
         }
+        "wallet.hide_cancelled" => svc.hide_cancelled(p_str(p, "tx_id")?),
         "wallet.payments" => svc.payments(),
         "wallet.slatepack" => svc.slatepack(p_str(p, "tx_id")?),
+        "wallet.slatepacks" => svc.slatepacks(p_str(p, "tx_id")?),
         "job.status" => svc.jobs.get(p_str(p, "id")?).map(|j| j.json(p.get("all").and_then(Value::as_bool).unwrap_or(false))).ok_or_else(|| "no such job".into()),
         "job.list" => Ok(json!({ "jobs": svc.jobs.list() })),
         "job.cancel" => svc.jobs.cancel(p_str(p, "id")?).map(|_| json!({ "cancelling": true })),
@@ -150,11 +181,55 @@ pub fn dispatch(svc: &Arc<Service>, method: &str, p: &Value) -> Result<Value, St
             p.get("name").and_then(Value::as_str),
         ),
         "tor.inbox" => svc.tor_inbox(),
+        "chat.info" => svc.chat_info(),
+        "chat.status" => svc.chat_status(),
+        "chat.quarantine_invalid_export" => svc.chat_quarantine_invalid_export(p_str(p, "name_token")?),
+        "chat.quarantine_invalid_discard" => {
+            if p.get("confirm").and_then(Value::as_bool) != Some(true) { return Err("confirmation required".into()); }
+            svc.chat_quarantine_invalid_discard(p_str(p, "name_token")?)
+        },
+        "chat.quarantine_list" => svc.chat_quarantine_list(),
+        "chat.quarantine_export" => svc.chat_quarantine_export(p_str(p, "id")?, p_str(p, "digest")?),
+        "chat.quarantine_discard" => {
+            if p.get("confirm").and_then(Value::as_bool) != Some(true) { return Err("confirmation required".into()); }
+            svc.chat_quarantine_discard(p_str(p, "id")?, p_str(p, "digest")?, p.get("confirm_corrupt").and_then(Value::as_bool) == Some(true))
+        },
+        "chat.quarantine_cleanup" => {
+            if p.get("confirm").and_then(Value::as_bool) != Some(true) { return Err("confirmation required".into()); }
+            svc.chat_quarantine_cleanup()
+        },
+        "chat.deferred_list" => svc.chat_deferred_list(),
+        "chat.deferred_retry" => svc.chat_deferred_retry(p_str(p, "route")?),
+        "chat.deferred_discard" => {
+            if p.get("confirm").and_then(Value::as_bool) != Some(true) { return Err("confirmation required".into()); }
+            svc.chat_deferred_discard(p_str(p, "id")?, p_str(p, "route")?)
+        },
+        "chat.payment_contacts" => svc.backup_payment_contacts(),
+        "chat.payment_deliver" => svc.backup_payment_deliver(p_str(p, "tx_id")?, p_str(p, "peer")?, p_str(p, "mode")?, p_str(p, "route")?),
+        "chat.payment_retry_info" => svc.backup_payment_retry_info(p_str(p, "tx_id")?),
+        "chat.payment_retry" => svc.backup_payment_retry(p_str(p, "tx_id")?),
+        "chat.inbox_invoice_validate" => svc.backup_inbox_invoice_validate(p_str(p, "file")?),
+        "chat.inbox_invoice_deliver" => svc.backup_inbox_invoice_deliver(p_str(p, "file")?, p_str(p, "tx_id")?),
+        "chat.nostr_binding" => svc.chat_nostr_binding(),
+        "chat.catalog_search" => svc.chat_catalog_search(p_str(p, "name")?),
+        "chat.catalog_own_code" => svc.chat_catalog_own_code(),
+        "chat.catalog_identity" => svc.chat_catalog_identity(),
+        "chat.catalog_add" => svc.chat_catalog_add(p.get("profile").ok_or("profile required")?, p_str(p, "name")?, p.get("identity_checked").and_then(Value::as_bool)==Some(true)),
+        "chat.catalog_publish" => {
+            if p.get("consent_public").and_then(Value::as_bool) != Some(true) { return Err("explicit consent to a public profile is required".into()); }
+            svc.chat_catalog_publish(p_str(p, "name")?, p.get("revoked").and_then(Value::as_bool).unwrap_or(false))
+        },
+        "chat.nostr_add" => svc.chat_nostr_add(p.get("binding").ok_or("binding required")?, p_str(p, "name")?),
+        "chat.i2p_binding" => svc.chat_i2p_binding(),
+        "chat.i2p_add" => svc.chat_i2p_add(p.get("binding").ok_or("binding required")?, p_str(p, "name")?),
+        "chat.messages" => svc.chat_messages(p.get("after").and_then(Value::as_u64).unwrap_or(0)),
+        "chat.send" => svc.chat_send(p_str(p, "to")?, p_str(p, "text")?),
         "glauxnet.status" => svc.glauxnet_status(),
         "glauxnet.enable" => svc.glauxnet_enable(p.get("enabled").and_then(Value::as_bool).ok_or("enabled: true/false")?),
         "tor.deliver" => svc.tor_deliver(p_str(p, "tx_id")?, p.get("messenger").and_then(Value::as_str), p.get("messenger_only").and_then(Value::as_bool).unwrap_or(false)),
         "contacts.list" => svc.contacts("list", p),
         "contacts.add" => svc.contacts("add", p),
+        "contacts.insert" => svc.contacts("insert", p),
         "contacts.remove" => svc.contacts("remove", p),
         "contacts.auto_accept" => svc.contacts("auto_accept", p),
         _ => Err(format!("unknown method {method}")),
@@ -185,7 +260,10 @@ fn serve(v: &[String]) -> Result<(), String> {
             while matches!(l.read_line(&mut sink), Ok(n) if n > 0) {
                 sink.clear();
             }
-            svc.lock();
+            // The app is gone: stop Tor first, without waiting for in-flight
+            // calls, so the daemon never outlives the app.
+            svc.tor_stop();
+            if let Ok(_lifecycle) = svc.rpc_lifecycle.write() { svc.lock(); }
             std::process::exit(0);
         });
     }
@@ -195,6 +273,7 @@ fn serve(v: &[String]) -> Result<(), String> {
         std::thread::spawn(move || {
             http::serve_one(s, &token, |m, p| {
                 if m == "service.shutdown" {
+                    let _lifecycle = svc.rpc_lifecycle.write().map_err(|_| "wallet lifecycle lock poisoned")?;
                     svc.lock();
                     std::thread::spawn(|| {
                         std::thread::sleep(std::time::Duration::from_millis(200));
@@ -259,6 +338,78 @@ fn cli(mode: &str, v: &[String]) -> Result<Value, String> {
     }
 }
 
+
+fn node_cli(v: &[String]) -> Result<Value, String> {
+    let sub = v.first().map(String::as_str).unwrap_or("");
+    if sub == "serve" {
+        grin_core::global::init_global_chain_type(grin_core::global::ChainTypes::Mainnet);
+        let data_dir = arg(v, "--data-dir").map(PathBuf::from).unwrap_or_else(default_data_dir);
+        let port: u16 = arg(v, "--p2p-port").and_then(|x| x.parse().ok()).unwrap_or(3414);
+        let host: std::net::IpAddr = arg(v, "--p2p-host")
+            .and_then(|x| x.parse().ok())
+            .unwrap_or(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST));
+        let state_path = data_dir.join("helper").join("helper.ust2");
+        let (state, legacy) = grinsight_state::helper::HelperState::load(
+            state_path.to_str().ok_or("bad helper state path")?,
+        )?;
+        if legacy {
+            return Err("helper.ust2 is legacy UST1; run node bootstrap first".into());
+        }
+        let chain = std::sync::Arc::new(std::sync::Mutex::new(
+            grinsight_state::helper::HelperChain::new(state, 10080),
+        ));
+        eprintln!("HELPER_P2P_START host={host} port={port}");
+        return crate::helper_p2p::serve(chain, &data_dir, host, port).map(|_| serde_json::Value::Null);
+    }
+    if sub != "bootstrap" {
+        return Err(format!("unknown node command {sub}"));
+    }
+    let data_dir = arg(v, "--data-dir").map(PathBuf::from).unwrap_or_else(default_data_dir);
+    let headers = arg(v, "--headers").ok_or("--headers FILE is required (validated header transcript)")?;
+    let bin_dir = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|x| x.to_path_buf()))
+        .unwrap_or_else(|| PathBuf::from("."));
+    let exe = bin_dir.join(if cfg!(windows) { "reverse-wtema-header-sync.exe" } else { "reverse-wtema-header-sync" });
+    if !exe.exists() {
+        return Err(format!("bootstrap binary not found: {}", exe.display()));
+    }
+    let helper_dir = data_dir.join("helper");
+    std::fs::create_dir_all(&helper_dir).map_err(|e| format!("helper dir: {e}"))?;
+    let mut cmd = std::process::Command::new(&exe);
+    cmd.arg("--mainnet")
+        .arg("--gap-headers")
+        .arg(&headers)
+        .arg("--gap-bootstrap")
+        .arg("--gap-state")
+        .arg(&helper_dir);
+    let mut i = 0usize;
+    while i < v.len() {
+        if v[i] == "--peer" {
+            if let Some(p) = v.get(i + 1) {
+                cmd.arg("--peer").arg(p);
+                i += 1;
+            }
+        } else if v[i] == "--helper-output-segments" {
+            cmd.arg("--helper-output-segments");
+        } else if v[i] == "--max-msgs-per-min" || v[i] == "--segment-height" || v[i] == "--gap-archive" {
+            if let Some(x) = v.get(i + 1) {
+                cmd.arg(&v[i]).arg(x);
+                i += 1;
+            }
+        }
+        i += 1;
+    }
+    let out = cmd.output().map_err(|e| format!("run bootstrap: {e}"))?;
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    print!("{stdout}");
+    eprint!("{stderr}");
+    if !out.status.success() {
+        return Err(format!("bootstrap failed with {}", out.status));
+    }
+    Ok(serde_json::json!({"helper_state": helper_dir.join("helper.ust2"), "ok": true}))
+}
 fn main() {
     let v: Vec<String> = std::env::args().skip(1).collect();
     let mode = v.first().cloned().unwrap_or_default();
@@ -272,8 +423,9 @@ fn main() {
             })
         }
         "import-seed-file" | "open" | "status" | "address" | "payments" => cli(&mode, &v[1..]),
+        "node" => node_cli(&v[1..]),
         _ => {
-            eprintln!("usage: grinsight-service serve|import-seed-file|open|status|address|payments [options] (see the top of main.rs)");
+            eprintln!("usage: grinsight-service serve|import-seed-file|open|status|address|payments|node bootstrap [options] (see the top of main.rs)");
             std::process::exit(2);
         }
     };

@@ -14,6 +14,7 @@
 //!   relay never carries a readable transaction;
 //! * TTL is enforced twice: by the mailbox and by the recipient.
 
+pub mod channel_drain;
 pub mod ack;
 pub mod address;
 pub mod contacts;
@@ -22,7 +23,15 @@ pub mod envelope;
 pub mod error;
 pub mod filestore;
 pub mod history;
+/// Experimental I2P components; not connected to wallet delivery.
+#[doc(hidden)]
+pub mod i2p_sam;
+#[doc(hidden)]
+pub mod i2p_binding;
+#[doc(hidden)]
+pub mod i2p_transport;
 pub mod keywrap;
+pub mod raw_quarantine;
 pub mod nostr;
 pub mod store;
 pub mod transport;

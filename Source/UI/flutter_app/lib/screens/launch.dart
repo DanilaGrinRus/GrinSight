@@ -17,6 +17,8 @@ class LaunchScreen extends StatefulWidget {
     required this.future,
     required this.onFutureChanged,
     this.menuInitiallyOpen = false,
+    this.mono = false,
+    this.onMonoToggle,
   });
 
   final bool checkpointUpdated;
@@ -27,6 +29,9 @@ class LaunchScreen extends StatefulWidget {
   final bool future;
   final ValueChanged<bool> onFutureChanged;
   final bool menuInitiallyOpen;
+  /// Монохромная тема — переключатель в углу, рядом с языком.
+  final bool mono;
+  final VoidCallback? onMonoToggle;
 
   @override
   State<LaunchScreen> createState() => _LaunchScreenState();
@@ -170,32 +175,86 @@ class _LaunchScreenState extends State<LaunchScreen> {
     );
   }
 
-  /// «✦ Revelio for your coins»: заклинание акцентом, остальное тише.
+  /// Слоган «Revelio for your coins» как маленькое заклинание: при открытии по
+  /// золотому «Revelio» проходит блик (слово «проявляется»), «for your coins»
+  /// проступает следом, по краям — тонкие золотые росчерки. Без курсива и звёздочек.
   Widget _slogan() {
-    return Text.rich(
-      TextSpan(
-        children: [
-          TextSpan(
-            text: '✦ ',
-            style: uiStyle(16, color: UPalette.violet),
-          ),
-          TextSpan(
-            text: 'Revelio',
-            style: uiStyle(19, weight: FontWeight.w700, color: UPalette.mint).copyWith(fontStyle: FontStyle.italic, letterSpacing: 0.2),
-          ),
-          TextSpan(
-            text: ' for your coins',
-            style: uiStyle(15, color: UPalette.text2).copyWith(fontStyle: FontStyle.italic),
-          ),
-        ],
+    Widget flourish(bool left) => Container(
+      width: 34,
+      height: 1.2,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: left
+              ? [UPalette.gold.withValues(alpha: 0), UPalette.gold.withValues(alpha: 0.7)]
+              : [UPalette.gold.withValues(alpha: 0.7), UPalette.gold.withValues(alpha: 0)],
+        ),
       ),
-      textAlign: TextAlign.center,
+    );
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 1700),
+      curve: Curves.easeOutCubic,
+      builder: (BuildContext context, double t, Widget? _) {
+        // Полоса блика идёт слева направо и уходит за край.
+        final double s = -0.3 + 1.6 * t;
+        double c(double v) => v < 0 ? 0 : (v > 1 ? 1 : v);
+        // FittedBox: на узком экране слоган уменьшается, а не вылезает за край.
+        return FittedBox(fit: BoxFit.scaleDown, child: Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Opacity(opacity: t, child: flourish(true)),
+            const SizedBox(width: 10),
+            ShaderMask(
+              blendMode: BlendMode.srcIn,
+              shaderCallback: (Rect r) => LinearGradient(
+                colors: const [UPalette.gold, Color(0xFFFFF1B8), UPalette.gold],
+                stops: [c(s - 0.22), c(s), c(s + 0.22)],
+              ).createShader(r),
+              child: Text('Revelio', style: uiStyle(19, weight: FontWeight.w700, color: Colors.white).copyWith(letterSpacing: 1.4)),
+            ),
+            Opacity(
+              opacity: c(t * 1.4 - 0.3),
+              child: Text(' for your coins', style: uiStyle(17, weight: FontWeight.w300, color: UPalette.text2).copyWith(letterSpacing: 0.4)),
+            ),
+            const SizedBox(width: 10),
+            Opacity(opacity: t, child: flourish(false)),
+          ],
+        ));
+      },
+    );
+  }
+
+  /// Название по фирменному стилю: «Grin» светлым, «Sight» золотым.
+  Widget _wordmark() {
+    return Text.rich(
+      TextSpan(children: [
+        TextSpan(text: 'Grin', style: uiStyle(30, weight: FontWeight.w800).copyWith(letterSpacing: -0.4)),
+        TextSpan(text: 'Sight', style: uiStyle(30, weight: FontWeight.w800, color: UPalette.gold).copyWith(letterSpacing: -0.4)),
+      ]),
+      semanticsLabel: 'GrinSight',
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final S s = AppLocale.of(context).s;
+    // Язык и тема — в правом верхнем углу окна, а не над логотипом.
+    return Stack(children: [
+      Positioned.fill(child: _content(s)),
+      Positioned(
+        top: 12,
+        right: 16,
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          const UThemeToggle(),
+          const SizedBox(width: 6),
+          ULanguageToggle(),
+        ]),
+      ),
+    ]);
+  }
+
+  Widget _content(S s) {
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
@@ -205,8 +264,7 @@ class _LaunchScreenState extends State<LaunchScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Align(alignment: Alignment.centerRight, child: ULanguageToggle()),
-              const SizedBox(height: 6),
+              const SizedBox(height: 28),
               TweenAnimationBuilder<double>(
                 tween: Tween<double>(begin: 0, end: 1),
                 duration: const Duration(milliseconds: 420),
@@ -220,11 +278,11 @@ class _LaunchScreenState extends State<LaunchScreen> {
                     children: [
                       const ULogo(size: 64),
                       const SizedBox(height: 16),
-                      Text('GrinSight', style: uiStyle(28, weight: FontWeight.w700).copyWith(letterSpacing: -0.4)),
+                      _wordmark(),
                       const SizedBox(height: 8),
                       _slogan(),
                       const SizedBox(height: 6),
-                      Text(s.lightWallet, style: uiStyle(12, color: UPalette.text3)),
+                      Text(s.lightWallet, style: uiStyle(12, weight: FontWeight.w500, color: UPalette.text3).copyWith(letterSpacing: 0.6)),
                     ],
                   ),
                 ),
@@ -243,7 +301,8 @@ class _LaunchScreenState extends State<LaunchScreen> {
                 const SizedBox(height: 10),
                 _optionsPanel(s),
               ],
-              if (!kReleaseBuild) ...[
+              // Версия и подпись — и в релизной сборке.
+              ...[
                 const SizedBox(height: 28),
                 Text(
                   s.prototypeDemo,

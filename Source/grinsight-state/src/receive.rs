@@ -37,6 +37,17 @@ pub fn slatepack_address(k: &ExtKeychain) -> Result<String, String> {
     Ok(a.to_string())
 }
 
+/// Domain-separated proof that this wallet controls its published address.
+/// Callers must validate all profile claims and the user's publication consent.
+pub fn sign_public_contact(k: &ExtKeychain, transcript: &[u8]) -> Result<[u8; 64], String> {
+    use ed25519_dalek::Signer;
+    if transcript.len() > 8192 || !transcript.starts_with(b"grinsight-public-contact-v1\0") {
+        return Err("invalid contact profile transcript".into());
+    }
+    let sec = address_secret(k)?;
+    Ok(ed25519_dalek::SigningKey::from_bytes(&sec.0).sign(transcript).to_bytes())
+}
+
 /// Next output key m/0/0/n: one above every index already used (known own
 /// outputs and outputs promised in earlier, not yet confirmed receives).
 pub fn next_key_id(used: &[Identifier]) -> Identifier {
@@ -85,7 +96,31 @@ pub fn slate_to_json(slate: &Slate) -> Result<String, String> {
 }
 
 /// Decode an S1 slatepack (armored text, encrypted to our address or plain)
-/// and build the S2 answer. `tip_height` is used for the TTL check.
+/// and build the S2 answer. `tip_height` must be a verified, fresh tip for TTL checks.
+/// Request identity is recorded beside the reservation, before an answer is handed out.
+fn request_hash(text: &str) -> String {
+    use sha2::{Digest, Sha256};
+    format!("{:x}", Sha256::digest(text.trim().as_bytes()))
+}
+
+fn validate_saved_request(path: &str, sid: &str, wallet: usize, kind: &str, text: &str, cutoff: u64) -> Result<(), String> {
+    let records = journal(path)?;
+    let mut found = records.iter().filter(|r| rkind(r) == Some(kind) && rs(r, "slate_id") == Some(sid) && r.get("wallet").and_then(|v|v.as_u64()) == Some(wallet as u64));
+    let saved = found.next().ok_or("original request identity unavailable; use manual recovery")?;
+    if found.next().is_some() { return Err("duplicate original request identity; manual recovery required".into()); }
+    if rs(saved, "request_hash") != Some(request_hash(text).as_str()) || saved.get("cutoff_height").and_then(|v|v.as_u64()) != Some(cutoff) {
+        return Err("original request changed or predates request identity protection; manual recovery required".into());
+    }
+    Ok(())
+}
+
+fn check_slate_cutoff(cutoff: u64, tip: Option<u64>, kind: &str) -> Result<(), String> {
+    if cutoff == 0 { return Ok(()); }
+    let tip = tip.ok_or_else(|| format!("{kind} has a cutoff at height {cutoff}; a fresh verified chain tip is required"))?;
+    if tip >= cutoff { return Err(format!("{kind} expired at height {cutoff} (tip {tip})")); }
+    Ok(())
+}
+
 pub fn receive(w: &Wallets, wallet: usize, used: &[Identifier], armored: &str, tip_height: Option<u64>) -> Result<Received, String> {
     let k = w.keychain(wallet).ok_or("no such wallet")?;
     let parent = parent_key_id();
@@ -118,11 +153,7 @@ pub fn receive(w: &Wallets, wallet: usize, used: &[Identifier], armored: &str, t
     if slate.amount == 0 {
         return Err("slate amount is 0".into());
     }
-    if let Some(tip) = tip_height {
-        if slate.ttl_cutoff_height != 0 && tip >= slate.ttl_cutoff_height {
-            return Err(format!("slate expired at height {} (tip {tip})", slate.ttl_cutoff_height));
-        }
-    }
+    check_slate_cutoff(slate.ttl_cutoff_height, tip_height, "slate")?;
     let our_addr = SlatepackAddress::try_from(&sec).map_err(|e| format!("address: {e}"))?;
     if let Some(p) = &slate.payment_proof {
         if p.receiver_address != our_addr.pub_key {
@@ -201,6 +232,15 @@ mod tests {
     use grin_core::global::{self, ChainTypes};
     use grin_wallet_libwallet::{SlateVersion, VersionedSlate};
 
+    #[test]
+    fn cutoff_requires_tip_and_expires_at_boundary() {
+        assert!(check_slate_cutoff(0, None, "slate").is_ok());
+        assert!(check_slate_cutoff(100, None, "slate").unwrap_err().contains("fresh verified chain tip"));
+        assert!(check_slate_cutoff(100, Some(99), "slate").is_ok());
+        assert!(check_slate_cutoff(100, Some(100), "slate").unwrap_err().contains("expired"));
+        assert!(check_slate_cutoff(100, Some(101), "invoice").unwrap_err().contains("expired"));
+    }
+
     fn keychain(seed: u8) -> ExtKeychain {
         ExtKeychain::from_seed(&[seed; 32], true).unwrap()
     }
@@ -225,6 +265,7 @@ mod tests {
         let change = in_amount - amount - fee;
         let mut s1 = Slate::blank(2, false);
         s1.amount = amount;
+        s1.ttl_cutoff_height = 101;
         s1.kernel_features = 0;
         s1.fee_fields = FeeFields::new(0, fee).unwrap();
         s1.add_transaction_elements(&ks, &ProofBuilder::new(&ks), vec![build::input(in_amount, in_id.clone()), build::output(change, change_id.clone())])
@@ -260,6 +301,8 @@ mod tests {
 
         // --- receiver ---
         let used = vec![ExtKeychain::derive_key_id(3, 0, 0, 0, 0), ExtKeychain::derive_key_id(3, 0, 0, 3, 0)];
+        assert!(receive(&w, 0, &used, &armored_s1, None).err().unwrap().contains("fresh verified chain tip"));
+        assert!(receive(&w, 0, &used, &armored_s1, Some(101)).err().unwrap().contains("expired"));
         let r = receive(&w, 0, &used, &armored_s1, Some(100)).unwrap();
         assert_eq!(r.amount, amount);
         assert_eq!(r.encrypted_in, encrypt);
@@ -771,11 +814,7 @@ pub fn pay_invoice(w: &Wallets, wallet: usize, candidates: &[InputSel], used: &[
     if slate.amount == 0 {
         return Err("invoice amount is 0".into());
     }
-    if let Some(tip) = tip_height {
-        if slate.ttl_cutoff_height != 0 && tip >= slate.ttl_cutoff_height {
-            return Err(format!("invoice expired at height {} (tip {tip})", slate.ttl_cutoff_height));
-        }
-    }
+    check_slate_cutoff(slate.ttl_cutoff_height, tip_height, "invoice")?;
     let amount = slate.amount;
     let inputs = select_inputs(candidates, amount)?;
     let fee = send_fee_for(inputs.len());
@@ -935,11 +974,19 @@ pub fn start_send(
 
 /// Invoice already paid by this wallet: write the SAME saved answer to `out`
 /// and return its slate id; None if it was not paid yet.
-pub fn resend_paid_invoice(w: &Wallets, wallet: usize, pending: &str, i1: &str, out: &str) -> Result<Option<String>, String> {
+pub fn resend_paid_invoice(w: &Wallets, wallet: usize, pending: &str, i1: &str, out: &str, tip_height: Option<u64>) -> Result<Option<String>, String> {
+    let k = w.keychain(wallet).ok_or("wallet unavailable")?;
+    let (slate, _) = unarmor(k, i1)?;
+    if slate.state != SlateState::Invoice1 { return Err("not an invoice (expected I1)".into()); }
+    check_slate_cutoff(slate.ttl_cutoff_height, tip_height, "invoice")?;
     let Some(sid) = invoice_slate_id(w, wallet, i1) else { return Ok(None) };
+    if journal(pending)?.iter().any(|r| rkind(r) == Some("release") && rs(r, "slate_id") == Some(sid.as_str())) {
+        return Err(format!("invoice {sid} was cancelled; do not resend its signed answer"));
+    }
     if !pending_has_change(pending, &sid)? {
         return Ok(None);
     }
+    validate_saved_request(pending, &sid, wallet + 1, "invoice_request", i1, slate.ttl_cutoff_height)?;
     let saved = saved_answer(pending, &sid).ok_or(format!(
         "invoice {sid} is already paid by this wallet but its saved answer is missing; \
          do not pay it again (that would spend the same coins twice)"
@@ -971,6 +1018,15 @@ pub fn start_invoice_payment(
         return Err(format!("invoice {} is already paid by this wallet", paid.slate_id));
     }
     let issuer = paid.issuer.clone().unwrap_or_else(|| "(no address given)".into());
+    let (input_slate, _) = unarmor(w.keychain(wallet).ok_or("wallet unavailable")?, i1)?;
+    let has_claim = journal(pending)?.iter().any(|r| rkind(r) == Some("invoice_request") && rs(r, "slate_id") == Some(paid.slate_id.as_str()) && r.get("wallet").and_then(|v|v.as_u64()) == Some((wallet + 1) as u64));
+    if has_claim {
+        validate_saved_request(pending, &paid.slate_id, wallet + 1, "invoice_request", i1, input_slate.ttl_cutoff_height)?;
+    } else {
+        // A prior reservation without a claim is a legacy operation; never
+        // invent its original identity. Existing reservations were rejected above.
+        append_record(pending, format!("{{\"kind\":\"invoice_request\",\"wallet\":{},\"slate_id\":{},\"request_hash\":{},\"cutoff_height\":{}}}", wallet + 1, q(&paid.slate_id), q(&request_hash(i1)), input_slate.ttl_cutoff_height))?;
+    }
     save_answer(pending, &paid.slate_id, &format!("{}\n", paid.i2))?;
     // The plain I2 JSON goes out with the answer (the issuer's Tor foreign API
     // takes JSON, not an armor). Written BEFORE the reservation: a crash later
@@ -1325,21 +1381,72 @@ mod send_tests {
         // crash after the saved answer: nothing reserved, nothing handed out
         assert!(start_invoice_payment(&w, 0, &cands, &used, &i1, &pend, &p("i2a.txt"), 100, Some(CrashAt::AfterSavedAnswer)).is_err());
         assert!(reserved_inputs(&pend).unwrap().is_empty());
-        assert!(resend_paid_invoice(&w, 0, &pend, &i1, &p("x.txt")).unwrap().is_none(), "not paid yet");
+        assert!(resend_paid_invoice(&w, 0, &pend, &i1, &p("x.txt"), Some(100)).unwrap().is_none(), "not paid yet");
         // retry, crash after the reservation: no answer file yet
         assert!(start_invoice_payment(&w, 0, &cands, &used, &i1, &pend, &p("i2b.txt"), 100, Some(CrashAt::AfterReservation)).is_err());
         assert!(!std::path::Path::new(&p("i2b.txt")).exists());
         assert_eq!(reserved_inputs(&pend).unwrap().len(), 1);
         // the retry recognises the payment and hands out the saved answer
-        let sid = resend_paid_invoice(&w, 0, &pend, &i1, &p("i2c.txt")).unwrap().expect("already paid");
+        let sid = resend_paid_invoice(&w, 0, &pend, &i1, &p("i2c.txt"), Some(100)).unwrap().expect("already paid");
         let saved = std::fs::read_to_string(p("i2c.txt")).unwrap();
         assert_eq!(saved_answer(&pend, &sid).unwrap(), saved);
         // the answer is lost again: still the same text, still one reservation
-        resend_paid_invoice(&w, 0, &pend, &i1, &p("i2d.txt")).unwrap();
+        resend_paid_invoice(&w, 0, &pend, &i1, &p("i2d.txt"), Some(100)).unwrap();
         assert_eq!(std::fs::read_to_string(p("i2d.txt")).unwrap(), saved);
         assert_eq!(reserved_inputs(&pend).unwrap().len(), 1);
+        let (mut changed_invoice, issuer_addr) = unarmor(w.keychain(0).unwrap(), &i1).unwrap();
+        changed_invoice.ttl_cutoff_height = 200;
+        let payer_addr = SlatepackAddress::try_from(&address_secret(w.keychain(0).unwrap()).unwrap()).unwrap();
+        let changed_i1 = armor(issuer_addr, Some(payer_addr), &changed_invoice).unwrap();
+        assert!(resend_paid_invoice(&w, 0, &pend, &changed_i1, &p("changed-i2.txt"), Some(100)).unwrap_err().contains("original request changed"));
+        assert!(!std::path::Path::new(&p("changed-i2.txt")).exists());
+        release_inputs(&pend, &sid, None, true).unwrap();
+        assert!(resend_paid_invoice(&w, 0, &pend, &i1, &p("cancelled-i2.txt"), Some(100)).unwrap_err().contains("cancelled"));
+        assert!(!std::path::Path::new(&p("cancelled-i2.txt")).exists());
+        let legacy = std::fs::read_to_string(&pend).unwrap().lines().filter(|line| !line.contains("invoice_request") && !line.contains("\"kind\":\"release\"")).collect::<Vec<_>>().join("\n") + "\n";
+        std::fs::write(p("legacy-pending.jsonl"), legacy).unwrap();
+        assert!(resend_paid_invoice(&w, 0, &p("legacy-pending.jsonl"), &i1, &p("legacy-i2.txt"), Some(100)).unwrap_err().contains("manual recovery"));
+        assert!(!std::path::Path::new(&p("legacy-i2.txt")).exists());
         // and a direct second payment attempt is refused
         assert!(start_invoice_payment(&w, 0, &cands, &used, &i1, &pend, &p("i2e.txt"), 100, None).err().unwrap().contains("already paid"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn expired_duplicate_never_returns_cached_s2() {
+        global::set_local_chain_type(ChainTypes::Testnet);
+        let w = wallets();
+        let dir = tmpdir("cutoff-s2-retry");
+        let p = |n: &str| dir.join(n).to_str().unwrap().to_string();
+        let phrases = format!("{}\n{}\n", grin_keychain::mnemonic::from_entropy(&[3;32]).unwrap(), grin_keychain::mnemonic::from_entropy(&[4;32]).unwrap());
+        std::fs::write(p("seeds.txt"), phrases).unwrap();
+        let address = slatepack_address(w.keychain(1).unwrap()).unwrap();
+        let cands = vec![input(&w, 0, 1, 4_000_000_000)];
+        let built = build_send(&w, 0, &cands, &[cands[0].id().unwrap()], 1_000_000_000, &address).unwrap();
+        let (mut slate, sender) = unarmor(w.keychain(1).unwrap(), &built.s1).unwrap();
+        slate.ttl_cutoff_height = 101;
+        let receiver = SlatepackAddress::try_from(&address_secret(w.keychain(1).unwrap()).unwrap()).unwrap();
+        std::fs::write(p("s1.txt"), armor(sender, Some(receiver), &slate).unwrap()).unwrap();
+        let pending = p("pending.jsonl");
+        receive_file(&p("seeds.txt"), 2, &p("s1.txt"), &p("s2.txt"), None, &pending, Some(100), None).unwrap();
+        assert!(receive_file(&p("seeds.txt"), 2, &p("s1.txt"), &p("missing.txt"), None, &pending, None, None).unwrap_err().contains("fresh verified chain tip"));
+        assert!(receive_file(&p("seeds.txt"), 2, &p("s1.txt"), &p("expired.txt"), None, &pending, Some(101), None).unwrap_err().contains("expired"));
+        assert!(!std::path::Path::new(&p("expired.txt")).exists());
+        assert_eq!(read_key_ids(&pending, 2).unwrap().len(), 1);
+        let (mut changed, sender) = unarmor(w.keychain(1).unwrap(), &std::fs::read_to_string(p("s1.txt")).unwrap()).unwrap();
+        changed.ttl_cutoff_height = 0;
+        let receiver = SlatepackAddress::try_from(&address_secret(w.keychain(1).unwrap()).unwrap()).unwrap();
+        std::fs::write(p("changed.txt"), armor(sender, Some(receiver), &changed).unwrap()).unwrap();
+        assert!(receive_file(&p("seeds.txt"), 2, &p("changed.txt"), &p("changed-s2.txt"), None, &pending, Some(100), None).unwrap_err().contains("original request changed"));
+        assert!(!std::path::Path::new(&p("changed-s2.txt")).exists());
+        let lines = std::fs::read_to_string(&pending).unwrap();
+        let legacy = lines.lines().map(|line| {
+            let mut v: serde_json::Value = serde_json::from_str(line).unwrap();
+            v.as_object_mut().unwrap().remove("request_hash");
+            serde_json::to_string(&v).unwrap()
+        }).collect::<Vec<_>>().join("\n") + "\n";
+        std::fs::write(&pending, legacy).unwrap();
+        assert!(receive_file(&p("seeds.txt"), 2, &p("s1.txt"), &p("legacy-s2.txt"), None, &pending, Some(100), None).unwrap_err().contains("manual recovery"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1427,6 +1534,39 @@ mod send_tests {
         match build_send(&w, 0, &picked, &[], u64::MAX - send_fee_for(2) - 10, &b_addr) {
             Err(e) => assert!(e.contains("overflow"), "{e}"),
             Ok(_) => panic!("overflowing inputs accepted"),
+        }
+    }
+
+    #[test]
+    #[ignore = "synthetic two-wallet transport fixture"]
+    fn synthetic_two_wallet_transport_fixture() {
+        global::set_local_chain_type(ChainTypes::Testnet);
+        let w=wallets(); let dir=std::path::PathBuf::from(std::env::var("GS_CHAIN_FIXTURE").expect("fixture dir"));
+        std::fs::create_dir_all(&dir).unwrap(); let file=|name:&str| dir.join(name);
+        if std::env::var("GS_CHAIN_PHASE").unwrap()=="generate" {
+            let b=slatepack_address(w.keychain(1).unwrap()).unwrap();
+            let in1=input(&w,0,10,4_000_000_000);
+            let built=build_send(&w,0,&[in1.clone()],&[in1.id().unwrap()],1_000_000_000,&b).unwrap();
+            let response=receive(&w,1,&[],&built.s1,None).unwrap();
+            let a=slatepack_address(w.keychain(0).unwrap()).unwrap();
+            let (i1,ictx,_)=issue_invoice(&w,1,&[],1_000_000_000,Some(&a)).unwrap();
+            let in2=input(&w,0,11,4_000_000_000);
+            let i2=pay_invoice(&w,0,&[in2.clone()],&[in2.id().unwrap()],&i1,Some(10)).unwrap().i2;
+            for (name,text) in [("s1.txt",built.s1),("s2.txt",response.response),("i1.txt",i1),("i2.txt",i2),("send-context.json",serde_json::to_string(&built.context).unwrap()),("invoice-context.json",serde_json::to_string(&ictx).unwrap())] {std::fs::write(file(name),text).unwrap();}
+        } else if std::env::var("GS_CHAIN_PHASE").unwrap()=="respond" {
+            let s1=std::fs::read_to_string(file("delivered-s1.txt")).unwrap();
+            let i1=std::fs::read_to_string(file("delivered-i1.txt")).unwrap();
+            let response=receive(&w,1,&[],&s1,None).unwrap();
+            let in2=input(&w,0,11,4_000_000_000);
+            let i2=pay_invoice(&w,0,&[in2.clone()],&[in2.id().unwrap()],&i1,Some(10)).unwrap().i2;
+            std::fs::write(file("s2.txt"),response.response).unwrap();
+            std::fs::write(file("i2.txt"),i2).unwrap();
+        } else {
+            let sc:SendContext=serde_json::from_slice(&std::fs::read(file("send-context.json")).unwrap()).unwrap();
+            let ic:SendContext=serde_json::from_slice(&std::fs::read(file("invoice-context.json")).unwrap()).unwrap();
+            let s2=std::fs::read_to_string(file("delivered-s2.txt")).unwrap();let i2=std::fs::read_to_string(file("delivered-i2.txt")).unwrap();
+            let (tx,_,proof)=finalize(&w,&sc,&s2).unwrap();assert_eq!(tx.inputs().len(),1);assert!(proof.is_some());
+            let (tx,_)=finalize_invoice(&w,&ic,&i2).unwrap();assert_eq!(tx.inputs().len(),1);
         }
     }
 
@@ -1896,6 +2036,12 @@ pub fn receive_file(
         return Err(format!("wallet {wallet} not in the seed file (1..={})", w.len()));
     }
     let text = std::fs::read_to_string(input).map_err(|e| format!("slatepack file: {e}"))?;
+    // Validate expiry even when returning a cached S2 after a previous receive.
+    // Do this before any write or journal mutation.
+    let k = w.keychain(wallet - 1).ok_or("wallet unavailable")?;
+    let (slate, _) = unarmor(k, &text)?;
+    if slate.state != SlateState::Standard1 { return Err("not a payment to receive (expected S1)".into()); }
+    check_slate_cutoff(slate.ttl_cutoff_height, tip_height, "slate")?;
     let _lock = lock_pending(pending)?;
     let mut used = read_key_ids(pending, wallet)?;
     if let Some(k) = known {
@@ -1905,6 +2051,7 @@ pub fn receive_file(
     // pending file), never a second one with another key.
     if let Some(sid) = w.keychain(wallet - 1).and_then(|k| unarmor(k, &text).ok()).map(|(s, _)| s.id.to_string()) {
         if pending_has_slate(pending, &sid)? {
+            validate_saved_request(pending, &sid, wallet, "receive", &text, slate.ttl_cutoff_height)?;
             let saved = saved_answer(pending, &sid).ok_or(format!(
                 "slate {sid} was already received (see {pending}) but its saved answer is missing; give the sender the answer made then"
             ))?;
@@ -1927,9 +2074,9 @@ pub fn receive_file(
     append_record(
         pending,
         format!(
-            "{{\"kind\":\"receive\",\"wallet\":{wallet},\"slate_id\":{},\"amount\":{},\"fee\":{},\"key_id\":{},\"commit\":{},\"sender\":{},\"received_at\":{},\"tip_height\":{}}}",
+            "{{\"kind\":\"receive\",\"wallet\":{wallet},\"slate_id\":{},\"amount\":{},\"fee\":{},\"key_id\":{},\"commit\":{},\"sender\":{},\"received_at\":{},\"tip_height\":{},\"request_hash\":{},\"cutoff_height\":{}}}",
             q(&r.slate_id), r.amount, r.fee, q(&r.key_id.to_hex()), q(&r.commit.0.to_hex()),
-            q(&r.sender.clone().unwrap_or_default()), q(&stamp_now()), tip_height.map_or("null".to_string(), |h| h.to_string())
+            q(&r.sender.clone().unwrap_or_default()), q(&stamp_now()), tip_height.map_or("null".to_string(), |h| h.to_string()), q(&request_hash(&text)), slate.ttl_cutoff_height
         ),
     )?;
     std::fs::write(response_out, format!("{}\n", r.response)).map_err(|e| format!("response out: {e}"))?;

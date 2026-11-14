@@ -70,6 +70,35 @@ pub fn identity_from_seed(seed: [u8; 32], network: &str) -> Result<Identity> {
     Identity::from_seed(seed, network_hrp(network))
 }
 
+/// Deterministic Nostr transport key, domain-separated from wallet and Glaux
+/// signing keys. No plaintext Nostr key file is created.
+pub fn nostr_keys_from_messaging_seed(seed: &[u8; 32], network: &str) -> std::result::Result<glaux_messenger::NostrKeys, String> {
+    let hk = Hkdf::<Sha256>::new(Some(b"grinsight/nostr-transport/v1"), seed);
+    for counter in 0u8..=u8::MAX {
+        let mut material = Zeroizing::new([0u8; 32]);
+        let mut info = b"nostr/secp256k1/".to_vec();
+        info.extend_from_slice(network_hrp(network).as_bytes());
+        info.push(counter);
+        hk.expand(&info, material.as_mut()).map_err(|_| "Nostr key derivation failed".to_string())?;
+        let encoded = Zeroizing::new(data_encoding::HEXLOWER.encode(material.as_ref()));
+        if let Ok(key) = glaux_messenger::NostrKeys::from_hex(&encoded) { return Ok(key); }
+    }
+    Err("Nostr key derivation exhausted".into())
+}
+
+#[cfg(test)]
+mod nostr_derived_key_tests {
+    use super::*;
+    #[test]
+    fn key_is_recoverable_and_domain_separated() {
+        let seed=[7u8;32];
+        let a=nostr_keys_from_messaging_seed(&seed,"mainnet").unwrap().public_hex();
+        assert_eq!(a,nostr_keys_from_messaging_seed(&seed,"mainnet").unwrap().public_hex());
+        assert_ne!(a,nostr_keys_from_messaging_seed(&seed,"testnet").unwrap().public_hex());
+        assert_ne!(a,nostr_keys_from_messaging_seed(&[8u8;32],"mainnet").unwrap().public_hex());
+    }
+}
+
 /// Read a seed from a file. Accepts one line of 64 hex chars (with optional
 /// `0x`) or base64 of the 32 bytes. The file is expected to be `0600`; the
 /// daemon never prints the seed.

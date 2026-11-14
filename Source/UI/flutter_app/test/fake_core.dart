@@ -5,6 +5,53 @@ import 'package:grinsight/wallet_model.dart';
 
 /// Поддельное ядро только для виджет-тестов. Никаких сетевых/демо-данных в UI.
 class FakeWalletCore implements WalletCore {
+  @override
+  Future<Map<String, dynamic>> nostrSettings() async => {'mode':'off','url':'','proxy':'','expiry':false};
+  @override
+  Future<void> setNostrSettings({required String mode, required String url, required String proxy, required bool consent, required bool expiry, required int historyDays, bool? catalogueAutoPublish}) async {}
+  @override
+  Future<Map<String, dynamic>> chatNostrBinding() async => {'binding': <String,dynamic>{}};
+  @override
+  Future<Map<String, dynamic>> chatI2pBinding() async => {'binding': <String,dynamic>{}};
+  @override
+  Future<void> chatI2pAdd(Map<String, dynamic> binding, String name) async {}
+  @override
+  Future<void> chatNostrAdd(Map<String, dynamic> binding, String name) async {}
+
+  @override
+  Future<Map<String, dynamic>> torBridgeSettings() async => {'mode': 'direct', 'line': '', 'binary': ''};
+  @override
+  Future<void> setTorBridgeSettings({required String mode, required String line, required String binary}) async {}
+
+  @override
+  Future<void> hideCancelled(String txId) async {}
+  @override
+  Future<Map<String, dynamic>> chatStatus() async => <String, dynamic>{'last_error': null};
+  @override
+  Future<Map<String, dynamic>> chatQuarantineInvalidExport(String token) async => throw UnsupportedError('Quarantine unavailable');
+  @override
+  Future<void> chatQuarantineInvalidDiscard(String token) async => throw UnsupportedError('Quarantine unavailable');
+  @override
+  Future<Map<String, dynamic>> chatQuarantineList() async => throw UnsupportedError('Quarantine unavailable');
+  @override
+  Future<Map<String, dynamic>> chatQuarantineExport(String id, String digest) async => throw UnsupportedError('Quarantine unavailable');
+  @override
+  Future<void> chatQuarantineDiscard(String id, String digest, bool corrupt) async => throw UnsupportedError('Quarantine unavailable');
+  @override
+  Future<void> chatQuarantineCleanup() async => throw UnsupportedError('Quarantine unavailable');
+  @override
+  Future<Map<String, dynamic>> chatDeferredList() async => throw UnsupportedError('Deferred messages unavailable');
+  @override
+  Future<void> chatDeferredRetry(String route) async => throw UnsupportedError('Deferred messages unavailable');
+  @override
+  Future<void> chatDeferredDiscard(String id, String route) async => throw UnsupportedError('Deferred messages unavailable');
+  @override
+  Future<Map<String, dynamic>> chatInfo() async => <String, dynamic>{'ready': true, 'address': 'tgrin1test'};
+  @override
+  Future<Map<String, dynamic>> chatMessages([int after = 0]) async => <String, dynamic>{'messages': <dynamic>[], 'next': after, 'epoch': 'test'};
+  @override
+  Future<Map<String, dynamic>> chatSend(String to, String text) async => <String, dynamic>{};
+
   FakeWalletCore({this.proofMissing = false, this.slowOpen = false, this.balanceBroken = false});
 
   /// Сессия свежая, но файл баланса не прошёл проверку (MAC / другая вершина).
@@ -25,6 +72,11 @@ class FakeWalletCore implements WalletCore {
   bool locked = false;
   String? unlockedProfile;
   int openCalls = 0;
+  int sendCalls = 0;
+  final List<String> torDeliveries = <String>[];
+  bool failTorDelivery = false;
+  bool broadcastTx2 = false;
+  bool failedTorTx2 = false;
   String verifyMode = 'checkpoint';
 
   @override
@@ -127,7 +179,8 @@ class FakeWalletCore implements WalletCore {
         WalletTx(
           txId: 'tx2',
           direction: TxDirection.outgoing,
-          stage: TxStage.broadcast,
+          stage: broadcastTx2 ? TxStage.broadcast : TxStage.waitingAnswer,
+          torStatus: failedTorTx2 ? 'FAILED after S2' : null,
           amountNano: 500000000,
           feeNano: 25000000,
           counterparty: 'tgrin1anya',
@@ -142,7 +195,16 @@ class FakeWalletCore implements WalletCore {
       ];
 
   @override
-  Future<void> autoAccept(String mode) async {}
+  Future<void> autoAccept(String mode) async { savedAutoAccept = mode; }
+
+  String? savedAutoAccept = 'ask';
+  @override
+  Future<String?> autoAcceptPolicy() async => savedAutoAccept;
+
+  final List<String> cancelled = <String>[];
+
+  @override
+  Future<void> cancelPayment(String txId) async => cancelled.add(txId);
 
   @override
   Future<String> showPhrase(String password) async {
@@ -158,6 +220,9 @@ class FakeWalletCore implements WalletCore {
 
   @override
   Future<void> renameContact(String id, String name) async {}
+
+  @override
+  Future<void> addContact(String address, String name) async {}
 
   @override
   Future<void> torStart() async {}
@@ -197,6 +262,9 @@ class FakeWalletCore implements WalletCore {
   }
 
   @override
+  Future<String> getVerifyMode() async => verifyMode;
+
+  @override
   Future<CheckpointInfo> checkpointInfo({String? network}) async => const CheckpointInfo(
         source: 'release',
         shippedExists: true,
@@ -232,12 +300,33 @@ class FakeWalletCore implements WalletCore {
     return job;
   }
 
+  Map<String, String>? lastBackupIntent;
   @override
-  Future<WalletJob> sendJob({required String to, required int amountNano}) async => _job(<String, dynamic>{
+  Future<WalletJob> sendJob({required String to, required int amountNano, Map<String, String>? backupIntent}) async { lastBackupIntent = backupIntent; sendCalls++; return _job(<String, dynamic>{
         'tx_id': 'tx-send',
         'slatepack': 'S1 SLATEPACK TEST',
         'fee': 25000000,
-      });
+      }); }
+
+  @override
+  Future<void> deliverTor(String txId) async {
+    torDeliveries.add(txId);
+    if (failTorDelivery) throw Exception('Tor queue failed');
+  }
+
+  @override
+  Future<Map<String, dynamic>> backupPaymentContacts() async => {'mode': 'nostr_direct', 'route': 'route-test', 'contacts': <Map<String, dynamic>>[]};
+
+  @override
+  Future<void> deliverBackup(String txId, {required String peer, required String mode, required String route}) async {}
+  @override
+  Future<void> validateBackupInboxInvoice(String file) async {}
+  @override
+  Future<void> deliverBackupInboxInvoice(String file, String txId) async {}
+  @override
+  Future<Map<String, dynamic>> backupPaymentRetryInfo(String txId) async => {'available': false};
+  @override
+  Future<void> retryBackupPayment(String txId) async {}
 
   @override
   Future<WalletJob> finalizeJob({required String txId, required String answer}) async => _job(<String, dynamic>{'tx_id': txId});
@@ -274,7 +363,7 @@ class FakeWalletCore implements WalletCore {
       const ReceiveResult(txId: 'rx', answer: 'S2 ANSWER TEST', amountNano: 1000000000);
 
   @override
-  Future<InvoiceResult> invoice({required int amountNano}) async =>
+  Future<InvoiceResult> invoice({required int amountNano, String? payer, Map<String, String>? backupIntent}) async =>
       const InvoiceResult(txId: 'inv', slatepack: 'I1 SLATEPACK TEST');
 
   @override

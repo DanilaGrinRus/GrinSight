@@ -44,6 +44,9 @@ pub const MAX_WRAPPED_BYTES: usize = 4096;
 /// Domain separation: v1 and v2 blobs must not be interchangeable.
 const AAD_V1: &[u8] = b"glaux-messenger-history-key-v1";
 const AAD_V2: &[u8] = b"glaux-messenger-history-key-v2\x00";
+// Historical AEAD associated-data bytes; read only, never written.
+const HISTORICAL_AAD_V1: &[u8] = b"\x66\x6c\x69\x6e\x74\x2d\x6d\x65\x73\x73\x65\x6e\x67\x65\x72\x2d\x68\x69\x73\x74\x6f\x72\x79\x2d\x6b\x65\x79\x2d\x76\x31";
+const HISTORICAL_AAD_V2: &[u8] = b"\x66\x6c\x69\x6e\x74\x2d\x6d\x65\x73\x73\x65\x6e\x67\x65\x72\x2d\x68\x69\x73\x74\x6f\x72\x79\x2d\x6b\x65\x79\x2d\x76\x32\x00";
 
 // Argon2id cost for the history-key wrapper (`docs/PROTOCOL.md`, «Ключ истории
 // и пароль»). Fixed to keep test vectors reproducible; a change means a new
@@ -221,6 +224,7 @@ fn unwrap_v1(password: &str, wrapped: &[u8]) -> Result<Zeroizing<[u8; KEY_LEN]>>
                     aad: AAD_V1,
                 },
             )
+            .or_else(|_| cipher.decrypt(Nonce::from_slice(&value.nonce), Payload { msg: &value.ciphertext, aad: HISTORICAL_AAD_V1 }))
             .map_err(|_| {
                 Error::Crypto("ключ истории: неверный пароль или повреждённый файл".into())
             })?,
@@ -254,6 +258,8 @@ fn unwrap_v2(password: &str, wrapped: &[u8]) -> Result<Zeroizing<[u8; KEY_LEN]>>
     }
 
     let aad = aad_v2(&value.kdf, &nonce)?;
+    let mut historical_aad = HISTORICAL_AAD_V2.to_vec();
+    historical_aad.extend_from_slice(&aad[AAD_V2.len()..]);
     let kek = derive_v2(password, &salt, value.kdf.m_kib, value.kdf.t, value.kdf.p)?;
     let cipher = ChaCha20Poly1305::new(Key::from_slice(&kek[..]));
     let plaintext = Zeroizing::new(
@@ -265,6 +271,7 @@ fn unwrap_v2(password: &str, wrapped: &[u8]) -> Result<Zeroizing<[u8; KEY_LEN]>>
                     aad: &aad,
                 },
             )
+            .or_else(|_| cipher.decrypt(Nonce::from_slice(&nonce), Payload { msg: &value.ciphertext, aad: &historical_aad }))
             .map_err(|_| {
                 Error::Crypto("ключ истории: неверный пароль или повреждённый файл".into())
             })?,
@@ -435,6 +442,25 @@ mod tests {
             !text.contains(&base64::encode(&key[..])),
             "key leaked into the blob"
         );
+    }
+
+    #[test]
+    fn historical_v2_is_readable_but_wrong_password_and_tampering_fail() {
+        let (key, bytes) = create("old-password").unwrap();
+        let mut value: WrappedKeyV2 = serde_json::from_slice(&bytes).unwrap();
+        let salt = base64::decode(&value.kdf.salt).unwrap();
+        let nonce_bytes = base64::decode(&value.cipher.nonce).unwrap();
+        let nonce: [u8; NONCE_LEN] = nonce_bytes.try_into().unwrap();
+        let aad = aad_v2(&value.kdf, &nonce).unwrap();
+        let mut historic = HISTORICAL_AAD_V2.to_vec(); historic.extend_from_slice(&aad[AAD_V2.len()..]);
+        let kek = derive_v2("old-password", &salt, value.kdf.m_kib, value.kdf.t, value.kdf.p).unwrap();
+        let cipher = ChaCha20Poly1305::new(Key::from_slice(&kek[..]));
+        value.ciphertext = cipher.encrypt(Nonce::from_slice(&nonce), Payload { msg: &key[..], aad: &historic }).unwrap();
+        let historic_bytes = serde_json::to_vec(&value).unwrap();
+        assert_eq!(&unwrap("old-password", &historic_bytes).unwrap()[..], &key[..]);
+        assert!(unwrap("wrong-password", &historic_bytes).is_err());
+        value.ciphertext[0] ^= 1;
+        assert!(unwrap("old-password", &serde_json::to_vec(&value).unwrap()).is_err());
     }
 
     #[test]
