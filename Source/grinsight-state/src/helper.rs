@@ -404,12 +404,16 @@ impl HelperState {
         }
         bind_block(header, Some(&self.header), block)?;
 
-        // Coinbase outputs may not be spent before their maturity.
+        // Coinbase outputs may not be spent before their maturity. Creation
+        // heights recorded since the snapshot give an early, exact answer;
+        // the consensus rule itself (grin `verify_coinbase_maturity`, by MMR
+        // position against the header `coinbase_maturity()` blocks back) is
+        // checked by `OutputState::apply_block` below for every coinbase,
+        // including those created before the snapshot.
         let heights: std::collections::HashMap<u64, u64> = self.coinbase_heights.iter().copied().collect();
         for commit in crate::outputs::input_commits(block) {
             if let Some((pos, id)) = self.base.utxo.get(&commit.0) {
-                if id.features.is_coinbase() && heights.get(pos).copied().unwrap_or(0) > 0 {
-                    let created = heights[pos];
+                if let Some(&created) = heights.get(pos).filter(|_| id.features.is_coinbase()) {
                     if header.height < created.saturating_add(global::coinbase_maturity()) {
                         return Err(format!(
                             "helper: coinbase output at {pos} is immature at height {}",
@@ -428,7 +432,7 @@ impl HelperState {
             }
         }
 
-        let new_state = self.base.apply_block(header, block)?;
+        let new_state = self.base.apply_block_h(header, block, &self.header_window)?;
         for out in block.outputs() {
             let commit = out.commitment();
             let pos = new_state
@@ -542,6 +546,7 @@ mod tests {
                 acc: grin_chain::txhashset::BitmapAccumulator::new(),
                 pruned: std::collections::BTreeMap::new(),
                 kern: None,
+                verified: false,
             },
             header: {
                 let mut h = BlockHeader::default();

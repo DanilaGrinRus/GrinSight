@@ -29,6 +29,10 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 Set-Location -Path $PSScriptRoot
+# Offline from the vendored crates when they are here (local-vendor, tor-vendor);
+# a source package has none: cargo then takes the same --locked versions from crates.io.
+$net = if (Test-Path "$PSScriptRoot\local-vendor") { @('--offline') } else { @() }
+$torNet = if (Test-Path "$PSScriptRoot\tor-vendor") { @('--config', 'tor\vendor.toml', 'build', '--offline') } else { @('build') }
 $env:CARGO_TARGET_DIR = "$PSScriptRoot\.build\target"
 $env:CARGO_HOME = "$PSScriptRoot\.build\cargo-home"
 
@@ -70,8 +74,8 @@ foreach ($abi in $Abis) {
     Set-Item "env:CARGO_TARGET_$($u.ToUpper())_LINKER" $clang
 
     Write-Host "cargo build ($t, API $Api, NDK $Ndk)"
-    $code = Invoke-CargoLogged @('build', '--offline', '--locked', '--release', '--target', $t,
-        '--manifest-path', 'header-sync\Cargo.toml', '--bin', 'grinsight-service', '--bin', 'reverse-wtema-header-sync')
+    $code = Invoke-CargoLogged (@('build') + $net + @('--locked', '--release', '--target', $t,
+        '--manifest-path', 'header-sync\Cargo.toml', '--bin', 'grinsight-service', '--bin', 'reverse-wtema-header-sync'))
     if ($code -ne 0) { throw "android build failed for $abi (full output: $log)" }
 
     $rel = "$PSScriptRoot\.build\target\$t\release"
@@ -83,8 +87,8 @@ foreach ($abi in $Abis) {
     # -WithTor is accepted for old command lines: Tor is built by default now.
     if (-not $NoTor) {
         Write-Host "grinsight-tor ($t, rustls, no OpenSSL)"
-        $code = Invoke-CargoLogged @('--config', 'tor\vendor.toml', 'build', '--offline', '--locked', '--release',
-            '--target', $t, '--manifest-path', 'tor\Cargo.toml', '-p', 'grinsight-tor', '--no-default-features', '--features', 'rustls')
+        $code = Invoke-CargoLogged ($torNet + @('--locked', '--release',
+            '--target', $t, '--manifest-path', 'tor\Cargo.toml', '-p', 'grinsight-tor', '--no-default-features', '--features', 'rustls'))
         if ($code -ne 0) { throw "grinsight-tor android build failed for $abi (full output: $log)" }
         Copy-Item "$rel\grinsight-tor" (Join-Path $jni 'libgrinsight_tor.so') -Force
         $ptName = switch ($abi) {

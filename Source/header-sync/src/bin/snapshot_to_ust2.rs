@@ -84,7 +84,7 @@ fn main() -> Result<(), String> {
 
     let peak_positions = pmmr::peaks(op.size);
     let peaks: Vec<(u64, Hash)> = peak_positions.iter().filter_map(|&p| om.get_hash(p).map(|h| (p, h))).collect();
-    let mut state = OutputState { size: op.size, peaks, leaves: leaves.clone(), utxo, acc, pruned: Default::default(), kern: None };
+    let mut state = OutputState { size: op.size, peaks, leaves: leaves.clone(), utxo, acc, pruned: Default::default(), kern: None, verified: false };
     if state.output_root() != header.output_root {
         return Err("output root mismatch after snapshot rebuild".into());
     }

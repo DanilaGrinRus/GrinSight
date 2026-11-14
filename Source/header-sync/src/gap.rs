@@ -1067,6 +1067,35 @@ pub(super) fn bootstrap_verified_archive(
     println!("NODE_SUPPLY=VERIFIED height={}", archive.height);
     Ok((verified, rangeproofs, kernel_last, output))
 }
+/// Full-node check of an archive state built from bitmap/output segments:
+/// fetch every rangeproof and every kernel segment (one peer after another
+/// until one serves them all) and run `verify_archive_state`. A peer that
+/// cannot serve them is skipped; a consensus failure of correctly rooted
+/// segments is a hard error.
+fn verify_archive_full(peers: &[String], archive: &BlockHeader, st: &mut OutputState, per_min: u64) -> Result<(), String> {
+    let t0 = Instant::now();
+    let mut errs = Vec::new();
+    for p in peers {
+        let fetched = fetch_all_rproofs(p, archive, &st.leaves, per_min).and_then(|rp| Ok((rp, fetch_all_kernels(p, archive, per_min)?)));
+        match fetched {
+            Ok((rp, ks)) => {
+                let (n_rp, n_k) = verify_archive_state(archive, st, &rp, &ks)?;
+                println!(
+                    "GAP_PROVE_ARCHIVE_CHECK=FULL height={} rangeproofs={n_rp} kernels={n_k} kernel_root=VERIFIED emission=VERIFIED seconds={}",
+                    archive.height,
+                    t0.elapsed().as_secs()
+                );
+                return Ok(());
+            }
+            Err(e) => {
+                println!("GAP_PROVE_ARCHIVE_CHECK_PEER={p} FAIL {e}");
+                errs.push(e);
+            }
+        }
+    }
+    Err(format!("archive check: no peer served all rangeproof and kernel segments ({})", errs.join("; ")))
+}
+
 pub(super) struct Opts<'a> {
     pub headers: &'a str,
     pub commitments: Vec<String>,
@@ -1167,7 +1196,7 @@ pub(super) fn run(o: Opts) -> Result<i32, String> {
                 coinbase_heights: Vec::new(),
                 excess_sum: Vec::new(),
                 offset_sum: Vec::new(),
-                header_window: all[archive_idx..].to_vec(),
+                header_window: all[all.partition_point(|x| x.height < archive.height.saturating_sub(global::coinbase_maturity()))..].to_vec(),
                 rangeproof_segments,
                 kernel_last,
                 output_segments: if o.helper_output_segments {
@@ -1392,7 +1421,10 @@ pub(super) fn run(o: Opts) -> Result<i32, String> {
     if o.prove {
         let state = match (loaded, pre_state) {
             (Some((st, _)), _) => st,
-            (None, Some(st)) => st,
+            (None, Some(mut st)) => {
+                verify_archive_full(&o.peers, archive, &mut st, o.per_min)?;
+                st
+            }
             (None, None) => {
                 if o.replay.is_none() {
                     let t0 = Instant::now();
@@ -1448,7 +1480,17 @@ pub(super) fn run(o: Opts) -> Result<i32, String> {
                         return Err(format!("archive segments unavailable: {last_err}"));
                     }
                 }
-                build_archive_state(archive, &bundle)?
+                let mut st = build_archive_state(archive, &bundle)?;
+                if o.replay.is_none() {
+                    verify_archive_full(&o.peers, archive, &mut st, o.per_min)?;
+                }
+                #[cfg(test)]
+                if o.replay.is_some() && SKIP_BODY_VALIDATE.load(std::sync::atomic::Ordering::Relaxed) && archive.kernel_mmr_size == 0 {
+                    // Synthetic test chains: no kernels, no rangeproofs.
+                    st.set_kernels(KernelPeaks { size: 0, peaks: vec![] });
+                    st.verified = true;
+                }
+                st
             }
         };
         for (c, hex) in commits.iter().zip(&o.commitments) {
@@ -1473,6 +1515,15 @@ pub(super) fn run(o: Opts) -> Result<i32, String> {
             }
             excesses.push(b);
         }
+        // Fail closed: the start state must come from an archive that passed
+        // the full-node check (every UTXO rangeproof, every kernel signature,
+        // kernel_root, emission), so every block after it is checked against
+        // kernel_root too. Offline replay bundles carry no rangeproof/kernel
+        // segments: their result is printed but never saved as verified.
+        if o.replay.is_none() && !(state.verified && state.kernels_tracked()) {
+            return Err("start state is not fully verified (archive check missing): rebuild from the archive".into());
+        }
+        println!("GAP_PROVE_ARCHIVE_CHECK={}", if state.verified { "FULL" } else { "NOT_FULL_OFFLINE_REPLAY" });
         if !excesses.is_empty() && !state.kernels_tracked() {
             return Err("--gap-kernel needs kernel tracking (state saved without kernel peaks; rebuild from the archive)".into());
         }
@@ -1481,7 +1532,7 @@ pub(super) fn run(o: Opts) -> Result<i32, String> {
         let mut proven: Option<Proven> = None;
         let mut ok_peer: Option<usize> = None;
         for (i, p) in bundle.peers.iter().enumerate() {
-            match prove_bodies_k(&state, headers, &bundle.blocks[i], &commits, &excesses) {
+            match prove_bodies_hk(&state, &all, headers, &bundle.blocks[i], &commits, &excesses) {
                 Ok(r) => {
                     println!("GAP_PROVE_PEER_BODIES={p} ROOTS_OK {}/{}", headers.len() - 1, headers.len() - 1);
                     proven.get_or_insert(r);
@@ -2198,7 +2249,7 @@ fn wallet_report(
         t_blocks.elapsed().as_secs()
     );
     let commits: Vec<Vec<u8>> = found.iter().map(|f| f.commit.0.to_vec()).collect();
-    let proof = prove_bodies(start, headers, &bundle.blocks[peer_idx], &commits)?;
+    let proof = prove_bodies_hk(start, all, headers, &bundle.blocks[peer_idx], &commits, &[])?;
     let mut code = 0;
     for wi in 0..w.len() {
         let mut outs = 0;

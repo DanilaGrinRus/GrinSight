@@ -148,7 +148,7 @@ if ($deps -and (Test-Path $deps)) { Copy-Item $deps (Join-Path $documents 'DEPEN
 # 5. Repository: Source\ = allow-listed core + the Flutter app (no builds, no keys) ----------
 $source = Join-Path $repo 'Source'
 $tmp = Join-Path $out 'pack-tmp.zip'
-& python package_check.py pack --out $tmp
+& python package_check.py pack --with-vendor --out $tmp
 if ($LASTEXITCODE -ne 0) { throw 'source package failed (package_check.py pack)' }
 Expand-Archive $tmp $source
 Remove-Item $tmp, (Join-Path $out 'pack-tmp.manifest.txt') -ErrorAction SilentlyContinue
@@ -179,7 +179,13 @@ $lines = Get-ChildItem $assets -File | Where-Object { $_.Name -ne 'SHA256SUMS.tx
 }
 [IO.File]::WriteAllText((Join-Path $assets 'SHA256SUMS.txt'), (($lines -join "`n") + "`n"), $utf8)
 
+# The packages + sources also go next to Source\: C:\DHW\GrinSight\GrinSight-<version>\
+$top = Join-Path (Split-Path $PSScriptRoot -Parent) "GrinSight-$Version"
+if (Test-Path $top) { Remove-Item -Recurse -Force $top }
+New-Item -ItemType Directory -Force -Path $top | Out-Null
+Copy-Item (Join-Path $assets '*') $top
 Write-Host ""
+Write-Host "packages: $top"
 Write-Host "release $Version ready: $out"
 Write-Host "  assets\ (GitHub release):"
 Get-ChildItem $assets -File | ForEach-Object { Write-Host ("    {0,14:N0}  {1}" -f $_.Length, $_.Name) }

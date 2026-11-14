@@ -94,7 +94,7 @@ class S {
   String get checkpointRevised => _t('Чекпоинт обновлён только что', 'Checkpoint updated just now');
   String get localKeysHint => _t('Ключи остаются на этом устройстве. Локальная нода не нужна.',
       'Keys stay on this device. No local node required.');
-  String get prototypeDemo => _t('GrinSight 0.4 · Кошелёк для людей (2026)', 'GrinSight 0.4 · A wallet for people (2026)');
+  String get prototypeDemo => _t('GrinSight 0.4.1 · Кошелёк для людей (2026)', 'GrinSight 0.4.1 · A wallet for people (2026)');
   String get menuCheckpoint => _t('Обновить чекпоинт', 'Update checkpoint');
   String get menuCheckpointHint => _t('Проверить состояние сети вручную', 'Check network state manually');
   String get menuFuture => _t('Пощупать будущее', 'Try the future');
@@ -674,8 +674,8 @@ class S {
   String get logoutHint => _t('Заблокировать кошелёк на этом устройстве', 'Lock the wallet on this device');
   String get logoutAction => _t('Выйти', 'Sign out');
   String get language => _t('Язык', 'Language');
-  String get prototypeFooter => _t('GrinSight 0.4 · Кошелёк для людей (2026)',
-      'GrinSight 0.4 · A wallet for people (2026)');
+  String get prototypeFooter => _t('GrinSight 0.4.1 · Кошелёк для людей (2026)',
+      'GrinSight 0.4.1 · A wallet for people (2026)');
   String get renameWalletTitle => _t('Новое название кошелька', 'New wallet name');
   String get renameWalletHint => _t('Только на этом устройстве: 1–32 латинских букв, цифр, «-» или «_». Кошелёк ненадолго перезапустится.', 'Only on this device: 1–32 letters, digits, "-" or "_". The wallet restarts briefly.');
   String get walletRenamed => _t('Название сохранено', 'Wallet name saved');

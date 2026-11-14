@@ -13,18 +13,18 @@ GrinSight — исследовательский лёгкий кошелёк Gri
 
 ## Скачать
 
-Версия **0.4.0** — [все файлы и суммы SHA-256](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.4.0). В каждом пакете — подписанная контрольная точка mainnet.
+Версия **0.4.1-ThxWiesche** — [все файлы и суммы SHA-256](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.4.1-ThxWiesche). В каждом пакете — подписанная контрольная точка mainnet.
 
 | Платформа | Файл |
 |---|---|
-| **Windows 10/11 x64** — установщик, права администратора не нужны | [GrinSight-0.4.0-windows-x64-setup.exe](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.0/GrinSight-0.4.0-windows-x64-setup.exe) |
-| **Linux** — Debian / Ubuntu amd64, Tor внутри | [GrinSight-0.4.0-linux-amd64.deb](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.0/GrinSight-0.4.0-linux-amd64.deb) |
-| **Android 7+** (arm64) — предварительная сборка | [GrinSight-0.4.0-android-arm64.apk](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.0/GrinSight-0.4.0-android-arm64.apk) |
+| **Windows 10/11 x64** — установщик, права администратора не нужны | [GrinSight-0.4.1-ThxWiesche-windows-x64-setup.exe](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.1-ThxWiesche/GrinSight-0.4.1-ThxWiesche-windows-x64-setup.exe) |
+| **Linux** — Debian / Ubuntu amd64, Tor внутри | [GrinSight-0.4.1-ThxWiesche-linux-amd64.deb](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.1-ThxWiesche/GrinSight-0.4.1-ThxWiesche-linux-amd64.deb) |
+| **Android 7+** (arm64) — предварительная сборка | [GrinSight-0.4.1-ThxWiesche-android-arm64.apk](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.1-ThxWiesche/GrinSight-0.4.1-ThxWiesche-android-arm64.apk) |
 
 Проверьте файл перед запуском — хэш должен совпасть со строкой этого файла в `SHA256SUMS.txt`:
 
 ```powershell
-Get-FileHash .\GrinSight-0.4.0-windows-x64-setup.exe -Algorithm SHA256
+Get-FileHash .\GrinSight-0.4.1-ThxWiesche-windows-x64-setup.exe -Algorithm SHA256
 ```
 
 **Первый запуск — 10–20 минут** (около 670 МБ): кошелёк собирает проверенное состояние. Дальше каждый запуск — короткое обновление за секунды.

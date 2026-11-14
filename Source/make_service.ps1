@@ -21,6 +21,10 @@
 param([switch]$NoTor, [switch]$AllowOldCheckpoint)
 $ErrorActionPreference = 'Stop'
 Set-Location -Path $PSScriptRoot
+# Offline from the vendored crates when they are here (local-vendor, tor-vendor);
+# a source package has none: cargo then takes the same --locked versions from crates.io.
+$net = if (Test-Path "$PSScriptRoot\local-vendor") { @('--offline') } else { @() }
+$torNet = if (Test-Path "$PSScriptRoot\tor-vendor") { @('--config', 'tor\vendor.toml', 'build', '--offline') } else { @('build') }
 $env:CARGO_TARGET_DIR = "$PSScriptRoot\.build\target"
 $env:CARGO_HOME = "$PSScriptRoot\.build\cargo-home"
 
@@ -29,9 +33,9 @@ function Build([string[]]$argv) {
     & cargo @argv
     if ($LASTEXITCODE -ne 0) { throw "build failed: cargo $($argv -join ' ')" }
 }
-Build @('build', '--offline', '--locked', '--release', '--manifest-path', 'header-sync\Cargo.toml')
+Build (@('build') + $net + @('--locked', '--release', '--manifest-path', 'header-sync\Cargo.toml'))
 if (-not $NoTor) {
-    Build @('--config', 'tor\vendor.toml', 'build', '--offline', '--locked', '--release', '--manifest-path', 'tor\Cargo.toml', '-p', 'grinsight-tor')
+    Build ($torNet + @('--locked', '--release', '--manifest-path', 'tor\Cargo.toml', '-p', 'grinsight-tor'))
 }
 
 $rel = "$PSScriptRoot\.build\target\release"

@@ -48,14 +48,17 @@ export CARGO_TERM_PROGRESS_WHEN=always CARGO_TERM_PROGRESS_WIDTH=80
 REL="$CARGO_TARGET_DIR/release"
 
 echo ">> ядро: grinsight-service + reverse-wtema-header-sync (offline, locked)"
-cargo build --offline --locked --release \
+# Офлайн из local-vendor, если он есть; в пакете исходников его нет — тогда те же
+# версии (--locked) берутся с crates.io.
+NET=""; [ -d local-vendor ] && NET="--offline"
+cargo build $NET --locked --release \
   --manifest-path header-sync/Cargo.toml \
   --bin grinsight-service --bin reverse-wtema-header-sync
 
 echo ">> grinsight-tor (rustls, без OpenSSL)"
 # Перекрываем путь к Arti-вендору на Linux-путь (в файле tor/vendor.toml он Windows-ный).
-cargo --config "source.vendored-sources.directory=\"$WINVENDOR\"" \
-  build --offline --locked --release \
+if [ -d "$WINVENDOR" ]; then TORCFG=(--config "source.vendored-sources.directory=\"$WINVENDOR\"" build --offline); else TORCFG=(build); fi
+cargo "${TORCFG[@]}" --locked --release \
   --manifest-path tor/Cargo.toml -p grinsight-tor \
   --no-default-features --features rustls
 

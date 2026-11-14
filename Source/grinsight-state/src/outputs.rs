@@ -42,6 +42,11 @@ pub struct OutputState {
     pub pruned: BTreeMap<u64, Hash>,
     /// Kernel MMR peaks, when known (from the archive's last kernel segment).
     pub kern: Option<KernelPeaks>,
+    /// The archive this state grew from passed the full-node archive check
+    /// (`verify_archive_state`: every UTXO rangeproof, every kernel signature,
+    /// kernel_root, emission). Kept in the saved file (`VFY1`); a state
+    /// without it (older versions) is not reused: it is rebuilt once.
+    pub verified: bool,
 }
 
 /// Append a leaf hash to an MMR given only by its peaks (grin PMMR::push).
@@ -417,7 +422,7 @@ impl OutputState {
         for (p, _) in &peaks {
             collect_pruned(*p, &leaves, &all_nodes, &mut pruned)?;
         }
-        let state = OutputState { size, peaks, leaves, utxo, acc, pruned, kern: None };
+        let state = OutputState { size, peaks, leaves, utxo, acc, pruned, kern: None, verified: false };
         if state.output_root() != header.output_root {
             return Err("rebuilt output state does not match archive output_root".into());
         }
@@ -500,6 +505,9 @@ impl OutputState {
                 out.extend_from_slice(&p.to_le_bytes());
                 out.extend_from_slice(h.as_bytes());
             }
+            if self.verified {
+                out.extend_from_slice(b"VFY1");
+            }
         }
         Ok(out)
     }
@@ -563,6 +571,7 @@ impl OutputState {
             }
         }
         let mut kern = None;
+        let mut verified = false;
         if off < raw.len() {
             if tk(&raw, &mut off, 4)? != b"KRN1" {
                 return Err("state file trailing bytes".into());
@@ -585,13 +594,19 @@ impl OutputState {
                 return Err("saved kernel peaks do not reproduce the header kernel_root".into());
             }
             kern = Some(k);
+            if off < raw.len() {
+                if tk(&raw, &mut off, 4)? != b"VFY1" {
+                    return Err("state file trailing bytes".into());
+                }
+                verified = true;
+            }
         }
         if off != raw.len() {
             return Err("state file trailing bytes".into());
         }
         let mut acc = BitmapAccumulator::new();
         acc.init(leaves.iter().map(|x| x as u64), n).map_err(|e| format!("bitmap init: {e:?}"))?;
-        let mut st = OutputState { size, peaks: vec![], leaves, utxo, acc, pruned, kern };
+        let mut st = OutputState { size, peaks: vec![], leaves, utxo, acc, pruned, kern, verified };
         st.peaks = st.peaks_from_parts()?;
         if st.output_root() != header.output_root {
             return Err("saved state does not reproduce the header output_root".into());
@@ -634,9 +649,39 @@ impl OutputState {
         }
     }
 
-    /// When kernels are tracked, the kernel MMR must match the header.
+    /// The kernel MMR must match the header. Fails closed: a state without
+    /// kernel peaks cannot show that a block hides or invents no kernel.
     pub fn kernels_match(&self, h: &BlockHeader) -> bool {
-        self.kern.as_ref().map_or(true, |k| k.size == h.kernel_mmr_size && k.root() == h.kernel_root)
+        self.kern.as_ref().map_or(false, |k| k.size == h.kernel_mmr_size && k.root() == h.kernel_root)
+    }
+
+    /// Grin `UTXOView::verify_coinbase_maturity`: a block at `height` may
+    /// spend a coinbase output only if its MMR position (1-based) is at or
+    /// below the output MMR size of the header `coinbase_maturity()` blocks
+    /// earlier. `history` must hold that header (verified chain, sorted by
+    /// height); if it does not, the block is rejected (fail closed).
+    pub fn check_coinbase_maturity(&self, inputs: &[Commitment], height: u64, history: &[BlockHeader]) -> Result<(), String> {
+        let max_pos1 = inputs
+            .iter()
+            .filter_map(|c| self.utxo.get(&c.0))
+            .filter(|(_, id)| id.features.is_coinbase())
+            .map(|(pos0, _)| pos0 + 1)
+            .max();
+        let Some(pos1) = max_pos1 else { return Ok(()) };
+        let m = global::coinbase_maturity();
+        if height < m {
+            return Err(format!("height {height}: immature coinbase spend"));
+        }
+        let cutoff = height - m;
+        let i = history.partition_point(|h| h.height < cutoff);
+        let hdr = history
+            .get(i)
+            .filter(|h| h.height == cutoff)
+            .ok_or_else(|| format!("height {height}: coinbase maturity needs header {cutoff}, not in the verified window"))?;
+        if pos1 > hdr.output_mmr_size {
+            return Err(format!("height {height}: immature coinbase spend"));
+        }
+        Ok(())
     }
 
     /// Apply a block body as grin-5.5.2 `apply_block` does: outputs first,
@@ -713,8 +758,9 @@ pub fn read_headers(path: &str) -> Result<Vec<BlockHeader>, String> {
         return Err("headers file size invalid".into());
     }
     let n = u32::from_le_bytes(raw[0..4].try_into().unwrap()) as usize;
-    if n < 2 || n > MAX_GAP_HEADERS {
-        return Err(format!("headers count {n} not in 2..={MAX_GAP_HEADERS}"));
+    let max = MAX_GAP_HEADERS + crate::balance::COINBASE_MATURITY as usize;
+    if n < 2 || n > max {
+        return Err(format!("headers count {n} not in 2..={max}"));
     }
     let mut off = 4usize;
     let mut out: Vec<BlockHeader> = Vec::with_capacity(n);
@@ -869,6 +915,20 @@ pub fn prove_bodies(start: &OutputState, headers: &[BlockHeader], blocks: &[core
 }
 
 pub fn prove_bodies_k(start: &OutputState, headers: &[BlockHeader], blocks: &[core::Block], commits: &[Vec<u8>], excesses: &[Vec<u8>]) -> Result<Proven, String> {
+    prove_bodies_hk(start, headers, headers, blocks, commits, excesses)
+}
+
+/// `prove_bodies_k` with the verified header `history` (a superset of
+/// `headers` reaching `coinbase_maturity()` blocks below `headers[0]`) for the
+/// coinbase maturity rule.
+pub fn prove_bodies_hk(
+    start: &OutputState,
+    history: &[BlockHeader],
+    headers: &[BlockHeader],
+    blocks: &[core::Block],
+    commits: &[Vec<u8>],
+    excesses: &[Vec<u8>],
+) -> Result<Proven, String> {
     let mut st = start.clone();
     let mut kernels: Vec<Option<u64>> = vec![None; excesses.len()];
     let mut per: Vec<(Option<u64>, Option<u64>, Option<u64>)> = vec![(None, None, None); commits.len()];
@@ -884,6 +944,7 @@ pub fn prove_bodies_k(start: &OutputState, headers: &[BlockHeader], blocks: &[co
                 sample.push((h.height, *c));
             }
         }
+        st.check_coinbase_maturity(&ins, h.height, history)?;
         st.apply_body(&outs, &ins).map_err(|e| format!("height {}: {e}", h.height))?;
         if st.size != h.output_mmr_size || st.output_root() != h.output_root {
             return Err(format!("height {}: output_root mismatch", h.height));
@@ -961,6 +1022,9 @@ pub fn load_state(dir: &str, headers: &[BlockHeader]) -> Option<(OutputState, us
         }
         match OutputState::load(&path) {
             Err(e) => println!("GAP_STATE_LOAD={name} REJECTED {e}"),
+            Ok((st, _)) if !st.verified => {
+                println!("GAP_STATE_LOAD={name} UNVERIFIED (saved before the full archive check; rebuilding once)");
+            }
             Ok((st, h)) => {
                 let want = header_bytes(&h);
                 match headers.iter().position(|x| x.height == h.height && header_bytes(x) == want) {
@@ -1165,6 +1229,7 @@ pub fn build_verified_archive_state(
     // set must balance against the archive header's kernel offset/overage.
     verify_emission(archive, &state, rangeproofs, kernels)?;
     state.set_kernels(kernel_peaks.clone());
+    state.verified = true;
     Ok(VerifiedArchive {
         state,
         kernel_peaks,
@@ -1173,6 +1238,58 @@ pub fn build_verified_archive_state(
         kernel_excess_sum,
     })
 }
+/// Commitments for the archive-wide emission check: every unspent output on
+/// one side, the sum of every kernel excess on the other.
+struct ArchiveSums<'a> {
+    utxo: Vec<Commitment>,
+    excess_sum: &'a Commitment,
+}
+
+impl Committed for ArchiveSums<'_> {
+    fn inputs_committed(&self) -> Vec<Commitment> {
+        Vec::new()
+    }
+    fn outputs_committed(&self) -> Vec<Commitment> {
+        self.utxo.clone()
+    }
+    fn kernels_committed(&self) -> Vec<Commitment> {
+        vec![*self.excess_sum]
+    }
+}
+
+/// Full-node archive check of a state built from bitmap/output segments (whose
+/// output_root is already verified): every UTXO rangeproof (segments against
+/// range_proof_root, then each proof against its commitment), every kernel
+/// segment against kernel_root and every kernel signature, and the emission
+/// sum sum(UTXO) + overage*H = sum(kernel excess) + offset*G. On success the
+/// state carries the kernel peaks and is marked verified.
+pub fn verify_archive_state(
+    archive: &BlockHeader,
+    state: &mut OutputState,
+    rangeproofs: &[Segment<RangeProof>],
+    kernels: &[Segment<TxKernel>],
+) -> Result<(usize, usize), String> {
+    if state.size != archive.output_mmr_size || state.output_root() != archive.output_root {
+        return Err("archive state does not match the archive header".into());
+    }
+    let n_rp = verify_archive_rangeproofs(archive, rangeproofs, state)?;
+    let (peaks, n_k, excess_sum) = verify_archive_kernels(archive, kernels)?;
+    verify_emission_sums(archive, state, &excess_sum)?;
+    state.set_kernels(peaks);
+    state.verified = true;
+    Ok((n_rp, n_k))
+}
+
+/// Emission check with the kernel excesses already summed.
+pub fn verify_emission_sums(archive: &BlockHeader, state: &OutputState, excess_sum: &Commitment) -> Result<(), String> {
+    let sums = ArchiveSums { utxo: state.utxo.values().map(|(_, id)| id.commit).collect(), excess_sum };
+    let genesis_had_reward = global::get_genesis_block().header.kernel_mmr_size > 0;
+    let overage = archive.total_overage(genesis_had_reward);
+    sums.verify_kernel_sums(overage, archive.total_kernel_offset())
+        .map_err(|e| format!("emission check failed: {e:?}"))?;
+    Ok(())
+}
+
 /// The archive UTXO state from its PIBD segments, checked against the archive
 /// header's output_root (and kernel_root when the last kernel segment came).
 pub fn build_archive_state(archive: &BlockHeader, bundle: &Bundle) -> Result<OutputState, String> {
@@ -1220,11 +1337,21 @@ impl OutputState {
     /// result reproduces the header's output (and, when tracked, kernel)
     /// root: a body that hides or invents a spend cannot pass. `bind_block`
     /// is the separate consensus check of the body itself.
+    ///
+    /// Without a header `history` (see `apply_block_h`) a coinbase spend
+    /// cannot be shown mature, so it is rejected (fail closed).
     pub fn apply_block(&self, header: &BlockHeader, b: &core::Block) -> Result<OutputState, String> {
+        self.apply_block_h(header, b, &[])
+    }
+
+    /// `apply_block` with the verified headers needed for coinbase maturity
+    /// (from `header.height - coinbase_maturity()` on).
+    pub fn apply_block_h(&self, header: &BlockHeader, b: &core::Block, history: &[BlockHeader]) -> Result<OutputState, String> {
         if header_bytes(&b.header) != header_bytes(header) {
             return Err(format!("block at height {} is not the given header", header.height));
         }
         let mut st = self.clone();
+        st.check_coinbase_maturity(&input_commits(b), header.height, history)?;
         st.apply_body(&output_ids(b), &input_commits(b)).map_err(|e| format!("height {}: {e}", header.height))?;
         if st.size != header.output_mmr_size || st.output_root() != header.output_root {
             return Err(format!("height {}: output_root mismatch", header.height));
@@ -1492,7 +1619,12 @@ mod tests {
         global::set_local_chain_type(ChainTypes::Testnet);
         let mut r = reference(3000, 4);
         let (bm, out) = r.compacted_segments(5);
-        let st = OutputState::from_segments(&r.header(), &bm, &out).unwrap();
+        let mut st = OutputState::from_segments(&r.header(), &bm, &out).unwrap();
+        // Synthetic bodies carry no kernels: an empty kernel MMR (kernels
+        // must be tracked, see `kernels_match`).
+        let no_kernels = KernelPeaks { size: 0, peaks: vec![] };
+        assert!(st.kernels_match(&r.header()) == false);
+        st.set_kernels(no_kernels.clone());
         let mut headers = vec![r.header()];
         let mut honest = vec![];
         let watched = id(1); // unspent at archive (1 % 4 != 0)
@@ -1550,7 +1682,8 @@ mod tests {
         std::fs::remove_file(&dir).unwrap();
         assert_eq!(back.peers, b.peers);
         assert_eq!(back.blocks[1].iter().map(body_digest).collect::<Vec<_>>(), lying.iter().map(body_digest).collect::<Vec<_>>());
-        let st2 = OutputState::from_segments(&headers[0], &back.bitmap, &back.output).unwrap();
+        let mut st2 = OutputState::from_segments(&headers[0], &back.bitmap, &back.output).unwrap();
+        st2.set_kernels(no_kernels);
         assert_eq!(prove_bodies(&st2, &headers, &back.blocks[0], &one(&watched.commit.0)).unwrap().per[0].0, Some(2));
     }
 
@@ -1560,7 +1693,7 @@ mod tests {
     fn bench_floonet_sized_apply() {
         global::set_local_chain_type(ChainTypes::Testnet);
         let n = 3_427_686u32;
-        let mut st = OutputState { size: 0, peaks: vec![], leaves: Bitmap::new(), utxo: HashMap::new(), acc: BitmapAccumulator::new(), pruned: BTreeMap::new(), kern: None };
+        let mut st = OutputState { size: 0, peaks: vec![], leaves: Bitmap::new(), utxo: HashMap::new(), acc: BitmapAccumulator::new(), pruned: BTreeMap::new(), kern: None, verified: false };
         for i in 0..n {
             let o = id(i);
             let p = st.push(&o);
@@ -1832,8 +1965,118 @@ mod tests {
             acc: BitmapAccumulator::new(),
             pruned: BTreeMap::new(),
             kern: None,
+            verified: false,
         };
         assert!(verify_archive_rangeproofs(&header, &[], &state).is_err());
         assert!(verify_emission(&header, &state, &[], &[]).is_err());
+    }
+
+    fn empty_state() -> OutputState {
+        OutputState { size: 0, peaks: vec![], leaves: Bitmap::new(), utxo: HashMap::new(), acc: BitmapAccumulator::new(), pruned: BTreeMap::new(), kern: None, verified: false }
+    }
+
+    fn hdr_at(height: u64, output_mmr_size: u64) -> BlockHeader {
+        let mut h = BlockHeader::default();
+        h.height = height;
+        h.output_mmr_size = output_mmr_size;
+        h
+    }
+
+    /// Review finding 1: the normal sync must reject a block spending an
+    /// immature coinbase, as grin `verify_coinbase_maturity` does.
+    #[test]
+    fn immature_coinbase_spend_is_rejected() {
+        global::set_local_chain_type(ChainTypes::Mainnet);
+        let m = global::coinbase_maturity();
+        assert_eq!(m, 1440);
+        let mut st = empty_state();
+        let plain: Vec<OutputIdentifier> = (0..10).map(id).collect();
+        st.apply_body(&plain, &[]).unwrap();
+        let mut cb = id(77);
+        cb.features = OutputFeatures::Coinbase;
+        st.apply_body(&[cb], &[]).unwrap();
+        let cb_pos1 = st.utxo[&cb.commit.0].0 + 1;
+        // Created at height 5000: before it the MMR had cb_pos1 - 1 nodes.
+        let history: Vec<BlockHeader> = (3000..=7000u64)
+            .map(|h| hdr_at(h, if h < 5000 { cb_pos1 - 1 } else { cb_pos1 }))
+            .collect();
+        // Spend at 5000 + 1439: cutoff header 3561 predates it -> immature.
+        let e = st.check_coinbase_maturity(&[cb.commit], 5000 + m - 1, &history).unwrap_err();
+        assert!(e.contains("immature"), "{e}");
+        // Spend at 5000 + 1440: cutoff header 5000 contains it -> mature.
+        st.check_coinbase_maturity(&[cb.commit], 5000 + m, &history).unwrap();
+        // A plain output is never subject to maturity.
+        st.check_coinbase_maturity(&[id(3).commit], 5001, &history).unwrap();
+        // Cutoff header not given: fail closed.
+        let e = st.check_coinbase_maturity(&[cb.commit], 5000 + m, &history[2100..]).unwrap_err();
+        assert!(e.contains("not in the verified window"), "{e}");
+        // Below the maturity height nothing can be spent.
+        assert!(st.check_coinbase_maturity(&[cb.commit], m - 1, &history).is_err());
+    }
+
+    /// Review finding 2: an archive UTXO set that does not balance against
+    /// the header's overage and kernel offset (inflation) is rejected.
+    #[test]
+    fn inflated_archive_fails_emission_check() {
+        global::set_local_chain_type(ChainTypes::Mainnet);
+        let secp = static_secp_instance();
+        let mut archive = BlockHeader::default();
+        archive.height = 1000;
+        let genesis_had_reward = global::get_genesis_block().header.kernel_mmr_size > 0;
+        let supply = (-archive.total_overage(genesis_had_reward)) as u64;
+        let (honest, excess, inflated) = {
+            let secp = secp.lock();
+            let blind = grin_util::secp::key::SecretKey::from_slice(&secp, &[7u8; 32]).unwrap();
+            let honest = secp.commit(supply, blind.clone()).unwrap();
+            let inflated = secp.commit(supply + 1, blind.clone()).unwrap();
+            let excess = secp.commit(0, blind).unwrap();
+            (honest, excess, inflated)
+        };
+        let mk = |c: Commitment| {
+            let mut st = empty_state();
+            st.utxo.insert(c.0, (0, OutputIdentifier { features: OutputFeatures::Coinbase, commit: c }));
+            st
+        };
+        verify_emission_sums(&archive, &mk(honest), &excess).unwrap();
+        let e = verify_emission_sums(&archive, &mk(inflated), &excess).unwrap_err();
+        assert!(e.contains("emission"), "{e}");
+    }
+
+    /// Review finding 4: without kernel peaks a block cannot be checked
+    /// against kernel_root, so it is rejected (fail closed).
+    #[test]
+    fn untracked_kernels_fail_closed() {
+        global::set_local_chain_type(ChainTypes::Mainnet);
+        let st = empty_state();
+        assert!(!st.kernels_match(&BlockHeader::default()));
+        let mut st = st;
+        st.set_kernels(KernelPeaks { size: 0, peaks: vec![] });
+        assert!(st.kernels_match(&BlockHeader::default()));
+    }
+
+    /// Review finding 3 (rollout): a state saved before the full archive
+    /// check is not reused; the verified flag survives a save/load.
+    #[test]
+    fn unverified_saved_state_is_rebuilt() {
+        global::set_local_chain_type(ChainTypes::Testnet);
+        let r = reference(300, 3);
+        let (bm, out) = r.segments(5);
+        let header = r.header();
+        let mut st = OutputState::from_segments(&header, &bm, &out).unwrap();
+        st.set_kernels(KernelPeaks { size: 0, peaks: vec![] });
+        let dir = std::env::temp_dir().join(format!("gs-vfy-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let d = dir.to_str().unwrap();
+        save_state(d, &st, &header).unwrap();
+        assert!(!OutputState::load(&format!("{d}/state.ust")).unwrap().0.verified);
+        assert!(load_state(d, &[header.clone()]).is_none(), "older unverified state must not be reused");
+        st.verified = true;
+        save_state(d, &st, &header).unwrap();
+        assert!(OutputState::load(&format!("{d}/state.ust")).unwrap().0.verified);
+        let (back, i) = load_state(d, &[header.clone()]).unwrap();
+        assert!(back.verified && i == 0);
+        // The flag is carried by every later state.
+        assert!(back.clone().verified);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

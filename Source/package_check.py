@@ -24,8 +24,8 @@ ALLOW = [
     'run_acceptance_tests.ps1', 'package_check.py', 'checkpoint_crosscheck.py',
     'test_package_check.py',
     'docs/CHECKPOINT_TRUST_RU.md', 'docs/ACCEPTANCE_RU.md', 'deps-accepted.txt', 'docs/PLAN_VERIFIED_LIGHT_MODE_RU.md', 'docs/HEADER_MMR_PROOFS_PROPOSAL_RU.md',
-    'header-sync/Cargo.toml', 'header-sync/Cargo.lock', 'header-sync/src', 'header-sync/tests', 'header-sync/patches',
-    'make_service.ps1', 'make_android.ps1', 'make_github_release.ps1', 'publish_github.ps1', 'make_deb.sh', 'UI/backend', 'GrinSight/release-docs',
+    'header-sync/Cargo.toml', 'header-sync/Cargo.lock', 'header-sync/src', 'header-sync/tests', 'header-sync/patches', 'header-sync/release-keys.txt',
+    'make_service.ps1', 'make_android.ps1', 'make_github_release.ps1', 'make_full_release.ps1', 'publish_github.ps1', 'make_deb.sh', 'UI/backend', 'GrinSight/release-docs',
     'grinsight-state/Cargo.toml', 'grinsight-state/Cargo.lock', 'grinsight-state/src', 'grinsight-state/fuzz-corpus', 'grinsight-state/release-keys.txt',
     'grinsight-ffi/Cargo.toml', 'grinsight-ffi/Cargo.lock', 'grinsight-ffi/src', 'grinsight-ffi/include', 'grinsight-ffi/tests', 'grinsight-ffi/README.md',
     'state-verify/Cargo.toml', 'state-verify/Cargo.lock', 'state-verify/src',
@@ -77,6 +77,7 @@ SECRET_TEXT = [
     (re.compile(r'BEGINSLATEPACK\.\s*[1-9A-HJ-NP-Za-km-z\s]{120,}?ENDSLATEPACK'), 'slatepack (user payment data)'),
     (re.compile(r'"kind"\s*:\s*"(receive|invoice|change|payment|inputs)".{0,200}"slate_id"'), 'pending journal record (user data)'),
 ]
+UPSTREAM_BIP39_VECTORS = '31ba2a50442ea7a0554e4fa3f9a17e5a03827071d8f0c05af997c16bcb961ad7'
 SOURCE_EXT = {'.rs', '.py', '.ps1', '.sh', '.dart', '.c', '.h', '.cpp'}
 TEXT_EXT = {'.rs', '.py', '.ps1', '.sh', '.md', '.txt', '.toml', '.lock', '.json', '.jsonl', '.c', '.h', '.cpp',
             '.patch', '.cfg', '.yml', '.yaml', '.log', ''}
@@ -142,7 +143,11 @@ def scan_bytes(rel, data):
                 continue
             for m in rx.finditer(text):
                 out.append((rel, text.count('\n', 0, m.start()) + 1, why))
-        for n in mnemonic_lines(text):
+        # Grin's own BIP39 unit-test vectors (public, from the BIP39 spec), pinned
+        # by hash: any change to the file makes the rule apply again.
+        upstream_vectors = (rel.removeprefix('Source/') == 'vendor/grin-5.5.2/keychain/src/mnemonic.rs'
+                            and hashlib.sha256(data).hexdigest() == UPSTREAM_BIP39_VECTORS)
+        for n in ([] if upstream_vectors else mnemonic_lines(text)):
             out.append((rel, n, 'seed phrase (12+ BIP39 words in a row)'))
     return out
 

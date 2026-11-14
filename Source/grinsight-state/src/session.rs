@@ -731,15 +731,22 @@ pub fn plan_gap(s: &Session, r: &GapRequest, root: &Path, headers_path: &Path, n
     }
     let pick = |floor: u64| -> Vec<&[u8]> { s.headers.iter().filter(|(h, _)| *h >= floor).map(|(_, x)| x.as_slice()).collect() };
     let mut selected = pick(floor);
+    let mut start = floor;
     if selected.len() > MAX_GAP_HEADERS && floor < archive {
         // The saved state (or a checked block) is too far back: start from the
         // archive instead. The gap step then sees the old state as not linked
         // and rebuilds it from the archive (slower, same proof).
         selected = pick(archive);
+        start = archive;
     }
     if selected.len() > MAX_GAP_HEADERS {
         return Err(format!("{} headers from the archive to the tip (more than {MAX_GAP_HEADERS})", selected.len()));
     }
+    // Coinbase maturity (grin `verify_coinbase_maturity`) needs, for a block
+    // at height H, the header at H - 1440: also pass the 1440 headers below
+    // the start (as many as the session has; the gap step fails closed if a
+    // coinbase spend needs one it was not given).
+    selected = pick(start.saturating_sub(crate::balance::COINBASE_MATURITY));
     if !(1..=7200).contains(&r.timeout_sec) {
         return Err("timeout must be 1..7200 seconds".into());
     }
@@ -1077,8 +1084,10 @@ mod tests {
         let plan = plan_gap(&s, &req(true), d, &d.join("h.bin"), NOW).unwrap();
         assert_eq!(plan.archive, 3327120);
         let hs = decode_transcript(&plan.headers_file).unwrap();
-        assert_eq!(hs.len() as u64, 3330478 - 3327120 + 1);
-        assert_eq!(hs[0].0, 3327120);
+        // From the archive, plus the 1440 headers below it that coinbase
+        // maturity needs (as many as the session has: it starts at 3326000).
+        assert_eq!(hs.len() as u64, 3330478 - 3326000 + 1);
+        assert_eq!(hs[0].0, 3326000);
         assert!(plan.args.contains(&"--prove".to_string()));
         let report = gap_report(&s, "GAP_PROVE_VERDICT=UNSPENT_AT_TIP\n", 0, NOW);
         assert!(report.contains("CURRENT_TIP_STATE=AT_VERIFIED_TIP_ONLY"));
@@ -1215,7 +1224,7 @@ mod tests {
         r.kernels = vec![format!("09{}", "22".repeat(32))];
         // No saved state yet: from the archive (not the whole range since the checkpoint).
         let plan = plan_gap(&s, &r, d, &d.join("h"), NOW).unwrap();
-        assert_eq!(decode_transcript(&plan.headers_file).unwrap()[0].0, 3327120);
+        assert_eq!(decode_transcript(&plan.headers_file).unwrap()[0].0, 3327120 - 1120);
         // A saved state below the archive: from its height (only its first bytes are read).
         std::fs::create_dir_all(d.join("st")).unwrap();
         let mut ust = b"UST1".to_vec();
@@ -1226,8 +1235,8 @@ mod tests {
         assert_eq!(crate::outputs::saved_state_height(&d.join("st").join("state.ust")), Some(3326500));
         let plan = plan_gap(&s, &r, d, &d.join("h"), NOW).unwrap();
         let hs = decode_transcript(&plan.headers_file).unwrap();
-        assert_eq!(hs[0].0, 3326500);
-        assert_eq!(hs.len() as u64, 3330478 - 3326500 + 1);
+        assert_eq!(hs[0].0, 3326000);
+        assert_eq!(hs.len() as u64, 3330478 - 3326000 + 1);
         let a = &plan.args;
         let after = |f: &str| a[a.iter().position(|x| x == f).unwrap() + 1].clone();
         assert_eq!(after("--gap-archive"), "3327120");

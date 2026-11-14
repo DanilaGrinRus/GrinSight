@@ -1,4 +1,4 @@
-# GrinSight 0.4.0 — release notes
+# GrinSight 0.4.1-ThxWiesche — release notes
 
 "Revelio for your coins" 🐻 — a light Grin wallet that verifies the chain itself.
 
@@ -6,11 +6,11 @@
 
 | File | For |
 |---|---|
-| `GrinSight-0.4.0-windows-x64-setup.exe` | **installer** for Windows 10/11 x64, the signed mainnet checkpoint inside; no administrator rights needed |
-| `GrinSight-0.4.0-android-arm64.apk` | Android 7+ (preview build), the same signed checkpoint inside |
-| `GrinSight-0.4.0-linux-amd64.deb` | **Debian/Ubuntu** amd64 package (.deb), the same signed checkpoint inside; the app, launcher and Tor are included |
-| `GrinSight-0.4.0-CHECKPOINT.txt` | which signed mainnet checkpoint is inside every package of this version (height, hash, SHA-256) |
-| `GrinSight-0.4.0-source.zip` | source code: core, Tor/GlauxNet, C API, Flutter app, build scripts (no user data or secrets) |
+| `GrinSight-0.4.1-ThxWiesche-windows-x64-setup.exe` | **installer** for Windows 10/11 x64, the signed mainnet checkpoint inside; no administrator rights needed |
+| `GrinSight-0.4.1-ThxWiesche-android-arm64.apk` | Android 7+ (preview build), the same signed checkpoint inside |
+| `GrinSight-0.4.1-ThxWiesche-linux-amd64.deb` | **Debian/Ubuntu** amd64 package (.deb), the same signed checkpoint inside; the app, launcher and Tor are included |
+| `GrinSight-0.4.1-ThxWiesche-CHECKPOINT.txt` | which signed mainnet checkpoint is inside every package of this version (height, hash, SHA-256) |
+| `GrinSight-0.4.1-ThxWiesche-source.zip` | source code: core, Tor/GlauxNet, C API, Flutter app, build scripts (no user data or secrets) |
 | `SHA256SUMS.txt` | checksums of every file above |
 
 The documents (how it works, mathematics, diagrams, dependencies) are in the repository, folder `Documents`.
@@ -18,13 +18,18 @@ The documents (how it works, mathematics, diagrams, dependencies) are in the rep
 **Check the download before running it** (PowerShell):
 
 ```powershell
-Get-FileHash .\GrinSight-0.4.0-windows-x64-setup.exe -Algorithm SHA256
+Get-FileHash .\GrinSight-0.4.1-ThxWiesche-windows-x64-setup.exe -Algorithm SHA256
 ```
 
 The hash must equal the line for that file in `SHA256SUMS.txt`.
 
 ## What's new in this version
 
+- **Chain checks on par with a full node (after an external review).** When it builds the
+  state from the archive, the wallet now verifies every unspent output's rangeproof, every
+  kernel signature, kernel_root and the emission sum (no inflated supply); a missing kernel
+  segment is a failure, not a skip. Every block is checked for coinbase maturity (1440
+  blocks), as in Grin. A state saved by an older version is rebuilt once (slower first sync).
 - **New main screen.** Balance and verification status in one card (a single
   "PROVEN / NOT VERIFIED" line with Refresh); incoming amounts turn green only once
   confirmed. "My details": the wallet address and the Nostr search phrase copy on a tap.
@@ -88,7 +93,7 @@ The hash must equal the line for that file in `SHA256SUMS.txt`.
   later updates take seconds.
 - **Android (preview build):** install the APK (allow installs from this source). Use Wi-Fi
   for the first update.
-- **Linux (Debian/Ubuntu):** `sudo apt install ./GrinSight-0.4.0-linux-amd64.deb`,
+- **Linux (Debian/Ubuntu):** `sudo apt install ./GrinSight-0.4.1-ThxWiesche-linux-amd64.deb`,
   then GrinSight from the applications menu. Wallet data: `~/.grinsight`. The first
   "Update" is the same 10–20 minutes; later updates take seconds.
 
@@ -96,7 +101,7 @@ The hash must equal the line for that file in `SHA256SUMS.txt`.
 
 - The monochrome theme is not remembered yet: after a restart the app is in colour again.
 - "Turn messenger off" hides contacts and conversations in the interface; the messaging service keeps running.
-- The core acceptance tests were not re-run for this version (changes are the interface and the wallet service); app widget tests 148/148 PASS.
+- The full core acceptance suite was not re-run for this version; core unit tests (including new ones for coinbase maturity, emission and fail-closed kernels) PASS; app widget tests 148/148 PASS.
 - A shipped checkpoint older than ~300 days: the wallet asks you to build your own ("Check myself").
 - "Try the future" (header-proof) is experimental and does not affect verification yet.
 - The web version (PWA) is not part of this release.

@@ -37,7 +37,9 @@ fn main() {
     for (i, s) in out.iter().enumerate() {
         w(dir, &format!("output_{i:03}.bin"), s);
     }
-    let st0 = OutputState::from_segments(&archive, &bm, &out).unwrap();
+    let mut st0 = OutputState::from_segments(&archive, &bm, &out).unwrap();
+    // Synthetic chain without kernels: an empty kernel MMR (kernels must be tracked).
+    st0.set_kernels(grinsight_state::outputs::KernelPeaks { size: 0, peaks: vec![] });
 
     let watched = id(1);
     let script: Vec<(Vec<OutputIdentifier>, Vec<OutputIdentifier>)> = vec![
