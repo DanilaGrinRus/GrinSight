@@ -1,4 +1,4 @@
-# GrinSight 0.4.1-ThxWiesche — release notes
+# GrinSight 0.4.2 — release notes
 
 "Revelio for your coins" 🐻 — a light Grin wallet that verifies the chain itself.
 
@@ -6,11 +6,11 @@
 
 | File | For |
 |---|---|
-| `GrinSight-0.4.1-ThxWiesche-windows-x64-setup.exe` | **installer** for Windows 10/11 x64, the signed mainnet checkpoint inside; no administrator rights needed |
-| `GrinSight-0.4.1-ThxWiesche-android-arm64.apk` | Android 7+ (preview build), the same signed checkpoint inside |
-| `GrinSight-0.4.1-ThxWiesche-linux-amd64.deb` | **Debian/Ubuntu** amd64 package (.deb), the same signed checkpoint inside; the app, launcher and Tor are included |
-| `GrinSight-0.4.1-ThxWiesche-CHECKPOINT.txt` | which signed mainnet checkpoint is inside every package of this version (height, hash, SHA-256) |
-| `GrinSight-0.4.1-ThxWiesche-source.zip` | source code: core, Tor/GlauxNet, C API, Flutter app, build scripts (no user data or secrets) |
+| `GrinSight-0.4.2-windows-x64-setup.exe` | **installer** for Windows 10/11 x64, the signed mainnet checkpoint inside; no administrator rights needed |
+| `GrinSight-0.4.2-android-arm64.apk` | Android 7+ (preview build), the same signed checkpoint inside |
+| `GrinSight-0.4.2-linux-amd64.deb` | **Debian/Ubuntu** amd64 package (.deb), the same signed checkpoint inside; the app, launcher and Tor are included |
+| `GrinSight-0.4.2-CHECKPOINT.txt` | which signed mainnet checkpoint is inside every package of this version (height, hash, SHA-256) |
+| `GrinSight-0.4.2-source.zip` | source code: core, Tor/GlauxNet, C API, Flutter app, build scripts (no user data or secrets) |
 | `SHA256SUMS.txt` | checksums of every file above |
 
 The documents (how it works, mathematics, diagrams, dependencies) are in the repository, folder `Documents`.
@@ -18,13 +18,20 @@ The documents (how it works, mathematics, diagrams, dependencies) are in the rep
 **Check the download before running it** (PowerShell):
 
 ```powershell
-Get-FileHash .\GrinSight-0.4.1-ThxWiesche-windows-x64-setup.exe -Algorithm SHA256
+Get-FileHash .\GrinSight-0.4.2-windows-x64-setup.exe -Algorithm SHA256
 ```
 
 The hash must equal the line for that file in `SHA256SUMS.txt`.
 
 ## What's new in this version
 
+- **Rangeproof root on every block (review follow-up).** The wallet keeps the rangeproof MMR
+  peaks (from the archive segments, checked against range_proof_root) and checks them against
+  each header's range_proof_root after every block; without them it fails. A 0.4.1 state is
+  rebuilt once.
+- **The source builds from the repository:** the release `.gitignore` hid
+  `vendor/grin-5.5.2/p2p/src/build/build.rs`; fixed, and publishing now fails if any release
+  file is hidden.
 - **Chain checks on par with a full node (after an external review).** When it builds the
   state from the archive, the wallet now verifies every unspent output's rangeproof, every
   kernel signature, kernel_root and the emission sum (no inflated supply); a missing kernel
@@ -93,7 +100,7 @@ The hash must equal the line for that file in `SHA256SUMS.txt`.
   later updates take seconds.
 - **Android (preview build):** install the APK (allow installs from this source). Use Wi-Fi
   for the first update.
-- **Linux (Debian/Ubuntu):** `sudo apt install ./GrinSight-0.4.1-ThxWiesche-linux-amd64.deb`,
+- **Linux (Debian/Ubuntu):** `sudo apt install ./GrinSight-0.4.2-linux-amd64.deb`,
   then GrinSight from the applications menu. Wallet data: `~/.grinsight`. The first
   "Update" is the same 10–20 minutes; later updates take seconds.
 

@@ -4,6 +4,7 @@
 #![allow(dead_code)]
 
 use crate::outputs::*;
+pub use crate::outputs::{dummy_rangeproof, dummy_rproof_peaks};
 use croaring::Bitmap;
 #[cfg(feature = "web")]
 use crate::bitmap::{BitmapAccumulator, BitmapChunk};
@@ -69,6 +70,7 @@ impl Reference {
         h.output_mmr_size = self.size();
         let root = ReadonlyPMMR::at(&self.backend, self.size()).root().unwrap();
         h.output_root = (root, self.acc.root()).hash_with_index(self.size());
+        h.range_proof_root = crate::outputs::dummy_rproof_peaks(self.size()).root();
         h
     }
     pub fn segments(&self, h: u8) -> (Vec<Segment<BitmapChunk>>, Vec<Segment<OutputIdentifier>>) {

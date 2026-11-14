@@ -13,18 +13,18 @@ GrinSight is a research light Grin wallet. No own full node is required: it down
 
 ## Download
 
-Version **0.4.1-ThxWiesche** — [all files and SHA-256 sums](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.4.1-ThxWiesche). Every package has the signed mainnet checkpoint inside.
+Version **0.4.2** — [all files and SHA-256 sums](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.4.2). Every package has the signed mainnet checkpoint inside.
 
 | Platform | File |
 |---|---|
-| **Windows 10/11 x64** — installer, no administrator rights needed | [GrinSight-0.4.1-ThxWiesche-windows-x64-setup.exe](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.1-ThxWiesche/GrinSight-0.4.1-ThxWiesche-windows-x64-setup.exe) |
-| **Linux** — Debian / Ubuntu amd64, Tor included | [GrinSight-0.4.1-ThxWiesche-linux-amd64.deb](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.1-ThxWiesche/GrinSight-0.4.1-ThxWiesche-linux-amd64.deb) |
-| **Android 7+** (arm64) — preview build | [GrinSight-0.4.1-ThxWiesche-android-arm64.apk](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.1-ThxWiesche/GrinSight-0.4.1-ThxWiesche-android-arm64.apk) |
+| **Windows 10/11 x64** — installer, no administrator rights needed | [GrinSight-0.4.2-windows-x64-setup.exe](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.2/GrinSight-0.4.2-windows-x64-setup.exe) |
+| **Linux** — Debian / Ubuntu amd64, Tor included | [GrinSight-0.4.2-linux-amd64.deb](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.2/GrinSight-0.4.2-linux-amd64.deb) |
+| **Android 7+** (arm64) — preview build | [GrinSight-0.4.2-android-arm64.apk](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.2/GrinSight-0.4.2-android-arm64.apk) |
 
 Check a file before running it — the hash must match its line in `SHA256SUMS.txt`:
 
 ```powershell
-Get-FileHash .\GrinSight-0.4.1-ThxWiesche-windows-x64-setup.exe -Algorithm SHA256
+Get-FileHash .\GrinSight-0.4.2-windows-x64-setup.exe -Algorithm SHA256
 ```
 
 **First launch takes 10–20 minutes** (about 670 MB) while the wallet builds its verified state. After that, every launch is a short update — seconds.

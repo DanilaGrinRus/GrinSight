@@ -1488,6 +1488,7 @@ pub(super) fn run(o: Opts) -> Result<i32, String> {
                 if o.replay.is_some() && SKIP_BODY_VALIDATE.load(std::sync::atomic::Ordering::Relaxed) && archive.kernel_mmr_size == 0 {
                     // Synthetic test chains: no kernels, no rangeproofs.
                     st.set_kernels(KernelPeaks { size: 0, peaks: vec![] });
+                    st.rproof = Some(grinsight_state::testkit::dummy_rproof_peaks(archive.output_mmr_size));
                     st.verified = true;
                 }
                 st
@@ -1520,7 +1521,7 @@ pub(super) fn run(o: Opts) -> Result<i32, String> {
         // kernel_root, emission), so every block after it is checked against
         // kernel_root too. Offline replay bundles carry no rangeproof/kernel
         // segments: their result is printed but never saved as verified.
-        if o.replay.is_none() && !(state.verified && state.kernels_tracked()) {
+        if o.replay.is_none() && !(state.verified && state.kernels_tracked() && state.rproofs_tracked()) {
             return Err("start state is not fully verified (archive check missing): rebuild from the archive".into());
         }
         println!("GAP_PROVE_ARCHIVE_CHECK={}", if state.verified { "FULL" } else { "NOT_FULL_OFFLINE_REPLAY" });
@@ -2776,6 +2777,7 @@ mod tests {
             h.output_mmr_size = self.size();
             let root = ReadonlyPMMR::at(&self.backend, self.size()).root().unwrap();
             h.output_root = (root, self.acc.root()).hash_with_index(self.size());
+            h.range_proof_root = grinsight_state::outputs::dummy_rproof_peaks(self.size()).root();
             h
         }
         fn segments(&self, h: u8) -> (Vec<Segment<BitmapChunk>>, Vec<Segment<OutputIdentifier>>) {

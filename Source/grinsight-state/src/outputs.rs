@@ -12,7 +12,7 @@ use grin_chain::txhashset::{BitmapAccumulator, BitmapChunk, BitmapSegment};
 use grin_core::core::hash::{Hash, Hashed};
 use grin_core::global;
 use grin_core::core::{self, committed::Committed, pmmr, BlockHeader, HeaderVersion, Inputs, Output, OutputIdentifier, Segment, SegmentIdentifier, TransactionBody, TxKernel};
-use grin_core::ser::{self, PMMRIndexHashable, ProtocolVersion};
+use grin_core::ser::{self, PMMRIndexHashable, PMMRable, ProtocolVersion};
 use grin_util::secp::pedersen::{Commitment, RangeProof};
 use grin_util::static_secp_instance;
 use std::collections::{BTreeMap, HashMap};
@@ -42,6 +42,9 @@ pub struct OutputState {
     pub pruned: BTreeMap<u64, Hash>,
     /// Kernel MMR peaks, when known (from the archive's last kernel segment).
     pub kern: Option<KernelPeaks>,
+    /// Rangeproof MMR peaks (same size as the output MMR), checked against
+    /// `range_proof_root` at the archive and after every block.
+    pub rproof: Option<KernelPeaks>,
     /// The archive this state grew from passed the full-node archive check
     /// (`verify_archive_state`: every UTXO rangeproof, every kernel signature,
     /// kernel_root, emission). Kept in the saved file (`VFY1`); a state
@@ -84,6 +87,15 @@ impl KernelPeaks {
     pub fn append(&mut self, k: &TxKernel) {
         let pos0 = self.size;
         mmr_append(&mut self.peaks, &mut self.size, k.hash_with_index(pos0));
+    }
+    /// Append one rangeproof (the rangeproof MMR uses the same peak form).
+    pub fn append_rproof(&mut self, p: &RangeProof) {
+        let pos0 = self.size;
+        mmr_append(&mut self.peaks, &mut self.size, p.hash_with_index(pos0));
+    }
+    /// Peaks read from a state file must sit exactly where an MMR of `size` has them.
+    fn check_shape(&self, size: u64, root: Hash) -> bool {
+        self.size == size && self.peaks.iter().map(|x| x.0).collect::<Vec<_>>() == pmmr::peaks(size) && self.root() == root
     }
 
     /// All peaks of the kernel MMR at `header`, from its LAST kernel segment.
@@ -249,14 +261,14 @@ pub fn bag(peaks: &[(u64, Hash)], size: u64) -> Hash {
 /// `Segment::root` in grin-5.5.2 (leaf data is hashed; a provided hash is
 /// used only for a pruned sibling or a wholly pruned peak), but returning
 /// every computed node instead of only the bagged root.
-pub fn segment_nodes(
-    seg: &Segment<OutputIdentifier>,
+pub fn segment_nodes<T: PMMRable>(
+    seg: &Segment<T>,
     mmr_size: u64,
     bitmap: &Bitmap,
 ) -> Result<HashMap<u64, Option<Hash>>, String> {
     let (first, last) = seg.segment_pos_range(mmr_size);
     let provided: HashMap<u64, Hash> = seg.hash_iter().collect();
-    let data: HashMap<u64, &OutputIdentifier> = seg.leaf_iter().collect();
+    let data: HashMap<u64, &T> = seg.leaf_iter().collect();
     let get = |pos0: u64| provided.get(&pos0).copied().ok_or(format!("segment hash missing at {pos0}"));
     let mut out: HashMap<u64, Option<Hash>> = HashMap::new();
     let mut stack: Vec<Option<Hash>> = Vec::new();
@@ -294,6 +306,102 @@ pub fn segment_nodes(
         }
     }
     Ok(out)
+}
+
+/// Every peak of a pruned MMR (output or rangeproof MMR, leaf set `leaves`)
+/// from ALL its segments, computed like `OutputState::from_segments` does
+/// for the output MMR. The caller compares the bagged peaks with the root
+/// in the header.
+pub fn peaks_from_segments<T: PMMRable>(size: u64, segs: &[Segment<T>], leaves: &Bitmap) -> Result<Vec<(u64, Hash)>, String> {
+    let h = segs.first().map(|s| s.identifier().height).ok_or("no segments")?;
+    let count = SegmentIdentifier::count_segments_required(size, h) as u64;
+    let mut by_idx: BTreeMap<u64, &Segment<T>> = BTreeMap::new();
+    for s in segs {
+        let id = s.identifier();
+        if id.height != h || id.idx >= count || by_idx.insert(id.idx, s).is_some() {
+            return Err("segments malformed, duplicated or out of range".into());
+        }
+    }
+    if by_idx.len() as u64 != count {
+        return Err(format!("segments {} != expected {count}", by_idx.len()));
+    }
+    let mut seg_roots: HashMap<u64, Hash> = HashMap::new();
+    let mut provided: HashMap<u64, Hash> = HashMap::new();
+    let mut low_peaks: HashMap<u64, Hash> = HashMap::new();
+    for (_, s) in by_idx {
+        let (first, last) = s.segment_pos_range(size);
+        let nodes = segment_nodes(s, size, leaves)?;
+        let full = pmmr::bintree_postorder_height(last) == h as u64 && last - first + 1 == (2u64 << h) - 1;
+        if full {
+            match nodes.get(&last).copied().flatten() {
+                Some(root) => {
+                    seg_roots.insert(last, root);
+                }
+                None => {
+                    let (hash, pos1) = s.first_unpruned_parent(size, Some(leaves)).map_err(|e| format!("pruned segment: {e:?}"))?;
+                    provided.insert(pos1 - 1, hash);
+                }
+            }
+        } else {
+            for p in pmmr::peaks(size).into_iter().filter(|&p| p >= first && p <= last) {
+                low_peaks.insert(p, nodes.get(&p).copied().flatten().ok_or("partial segment peak missing")?);
+            }
+        }
+    }
+    fn compute(pos0: u64, h: u64, seg: &HashMap<u64, Hash>, prov: &HashMap<u64, Hash>) -> Result<Option<Hash>, String> {
+        let ht = pmmr::bintree_postorder_height(pos0);
+        if ht == h {
+            return Ok(seg.get(&pos0).or(prov.get(&pos0)).copied());
+        }
+        if ht < h {
+            return Err("peak below segment height outside the last segment".into());
+        }
+        let l = compute(pos0 - (1 << ht), h, seg, prov)?;
+        let r = compute(pos0 - 1, h, seg, prov)?;
+        match (l, r) {
+            (Some(l), Some(r)) => Ok(Some((l, r).hash_with_index(pos0))),
+            (None, None) => Ok(prov.get(&pos0).copied()),
+            _ => Err(format!("missing pruned subtree hash under {pos0}")),
+        }
+    }
+    let mut peaks = Vec::new();
+    for p in pmmr::peaks(size) {
+        let hash = if pmmr::bintree_postorder_height(p) >= h as u64 {
+            compute(p, h as u64, &seg_roots, &provided)?.ok_or(format!("peak {p} unavailable"))?
+        } else {
+            *low_peaks.get(&p).ok_or(format!("peak {p} unavailable"))?
+        };
+        peaks.push((p, hash));
+    }
+    Ok(peaks)
+}
+
+/// Synthetic chains (tests, `testkit`): the placeholder rangeproof every
+/// synthetic output carries, and the rangeproof MMR peaks of `size` such leaves.
+#[cfg(any(test, feature = "testkit"))]
+pub fn dummy_rangeproof() -> RangeProof {
+    let mut p = RangeProof::zero();
+    p.plen = grin_util::secp::constants::SINGLE_BULLET_PROOF_SIZE;
+    p
+}
+#[cfg(any(test, feature = "testkit"))]
+pub fn dummy_rproof_peaks(size: u64) -> KernelPeaks {
+    let p = dummy_rangeproof();
+    let mut r = KernelPeaks { size: 0, peaks: vec![] };
+    while r.size < size {
+        r.append_rproof(&p);
+    }
+    r
+}
+
+/// Rangeproof MMR peaks at `archive` from all its rangeproof segments; they
+/// must bag to the header's `range_proof_root`.
+pub fn rproof_peaks_at_archive(archive: &BlockHeader, segs: &[Segment<RangeProof>], leaves: &Bitmap) -> Result<KernelPeaks, String> {
+    let rp = KernelPeaks { size: archive.output_mmr_size, peaks: peaks_from_segments(archive.output_mmr_size, segs, leaves)? };
+    if rp.root() != archive.range_proof_root {
+        return Err("rebuilt rangeproof peaks do not match range_proof_root".into());
+    }
+    Ok(rp)
 }
 
 impl OutputState {
@@ -422,7 +530,7 @@ impl OutputState {
         for (p, _) in &peaks {
             collect_pruned(*p, &leaves, &all_nodes, &mut pruned)?;
         }
-        let state = OutputState { size, peaks, leaves, utxo, acc, pruned, kern: None, verified: false };
+        let state = OutputState { size, peaks, leaves, utxo, acc, pruned, kern: None, rproof: None, verified: false };
         if state.output_root() != header.output_root {
             return Err("rebuilt output state does not match archive output_root".into());
         }
@@ -505,7 +613,19 @@ impl OutputState {
                 out.extend_from_slice(&p.to_le_bytes());
                 out.extend_from_slice(h.as_bytes());
             }
-            if self.verified {
+            if let Some(r) = &self.rproof {
+                if !r.check_shape(header.output_mmr_size, header.range_proof_root) {
+                    return Err("rangeproof peaks do not match the header they are saved under".into());
+                }
+                out.extend_from_slice(b"RPF1");
+                out.extend_from_slice(&r.size.to_le_bytes());
+                out.extend_from_slice(&(r.peaks.len() as u32).to_le_bytes());
+                for (p, h) in &r.peaks {
+                    out.extend_from_slice(&p.to_le_bytes());
+                    out.extend_from_slice(h.as_bytes());
+                }
+            }
+            if self.verified && self.rproof.is_some() {
                 out.extend_from_slice(b"VFY1");
             }
         }
@@ -571,6 +691,7 @@ impl OutputState {
             }
         }
         let mut kern = None;
+        let mut rproof = None;
         let mut verified = false;
         if off < raw.len() {
             if tk(&raw, &mut off, 4)? != b"KRN1" {
@@ -594,11 +715,31 @@ impl OutputState {
                 return Err("saved kernel peaks do not reproduce the header kernel_root".into());
             }
             kern = Some(k);
-            if off < raw.len() {
-                if tk(&raw, &mut off, 4)? != b"VFY1" {
-                    return Err("state file trailing bytes".into());
+            let mut tag = if off < raw.len() { Some(tk(&raw, &mut off, 4)?) } else { None };
+            if tag == Some(b"RPF1".as_slice()) {
+                let rsize = u64::from_le_bytes(tk(&raw, &mut off, 8)?.try_into().unwrap());
+                let rc = u32::from_le_bytes(tk(&raw, &mut off, 4)?.try_into().unwrap()) as usize;
+                if rc > 64 {
+                    return Err("state rangeproof peaks malformed".into());
                 }
-                verified = true;
+                let mut peaks = Vec::with_capacity(rc);
+                for _ in 0..rc {
+                    let p = u64::from_le_bytes(tk(&raw, &mut off, 8)?.try_into().unwrap());
+                    peaks.push((p, Hash::from_vec(tk(&raw, &mut off, 32)?)));
+                }
+                let r = KernelPeaks { size: rsize, peaks };
+                if !r.check_shape(header.output_mmr_size, header.range_proof_root) {
+                    return Err("saved rangeproof peaks do not reproduce the header range_proof_root".into());
+                }
+                rproof = Some(r);
+                tag = if off < raw.len() { Some(tk(&raw, &mut off, 4)?) } else { None };
+            }
+            match tag {
+                None => {}
+                // A state verified before rangeproof peaks were kept (0.4.1) is
+                // not "verified" any more: it is rebuilt once.
+                Some(t) if t == b"VFY1" => verified = rproof.is_some(),
+                Some(_) => return Err("state file trailing bytes".into()),
             }
         }
         if off != raw.len() {
@@ -606,7 +747,7 @@ impl OutputState {
         }
         let mut acc = BitmapAccumulator::new();
         acc.init(leaves.iter().map(|x| x as u64), n).map_err(|e| format!("bitmap init: {e:?}"))?;
-        let mut st = OutputState { size, peaks: vec![], leaves, utxo, acc, pruned, kern, verified };
+        let mut st = OutputState { size, peaks: vec![], leaves, utxo, acc, pruned, kern, rproof, verified };
         st.peaks = st.peaks_from_parts()?;
         if st.output_root() != header.output_root {
             return Err("saved state does not reproduce the header output_root".into());
@@ -647,6 +788,25 @@ impl OutputState {
                 k.append(x);
             }
         }
+    }
+
+    pub fn rproofs_tracked(&self) -> bool {
+        self.rproof.is_some()
+    }
+
+    /// Append a block's rangeproofs (output order, as grin `apply_output`).
+    pub fn apply_rproofs(&mut self, outs: &[Output]) {
+        if let Some(r) = self.rproof.as_mut() {
+            for o in outs {
+                r.append_rproof(&o.proof);
+            }
+        }
+    }
+
+    /// The rangeproof MMR must match the header (size = output MMR size, root
+    /// = range_proof_root). Fails closed without rangeproof peaks.
+    pub fn rproofs_match(&self, h: &BlockHeader) -> bool {
+        self.rproof.as_ref().map_or(false, |r| r.size == h.output_mmr_size && r.root() == h.range_proof_root)
     }
 
     /// The kernel MMR must match the header. Fails closed: a state without
@@ -953,6 +1113,10 @@ pub fn prove_bodies_hk(
         if !st.kernels_match(h) {
             return Err(format!("height {}: kernel_root mismatch", h.height));
         }
+        st.apply_rproofs(b.outputs());
+        if !st.rproofs_match(h) {
+            return Err(format!("height {}: range_proof_root mismatch", h.height));
+        }
         for (i, e) in excesses.iter().enumerate() {
             if b.kernels().iter().any(|k| k.excess.0.as_slice() == e.as_slice()) {
                 kernels[i] = Some(h.height);
@@ -1228,6 +1392,7 @@ pub fn build_verified_archive_state(
     // Full-node emission check: the verified UTXO set plus the verified kernel
     // set must balance against the archive header's kernel offset/overage.
     verify_emission(archive, &state, rangeproofs, kernels)?;
+    state.rproof = Some(rproof_peaks_at_archive(archive, rangeproofs, &state.leaves)?);
     state.set_kernels(kernel_peaks.clone());
     state.verified = true;
     Ok(VerifiedArchive {
@@ -1273,9 +1438,11 @@ pub fn verify_archive_state(
         return Err("archive state does not match the archive header".into());
     }
     let n_rp = verify_archive_rangeproofs(archive, rangeproofs, state)?;
+    let rp = rproof_peaks_at_archive(archive, rangeproofs, &state.leaves)?;
     let (peaks, n_k, excess_sum) = verify_archive_kernels(archive, kernels)?;
     verify_emission_sums(archive, state, &excess_sum)?;
     state.set_kernels(peaks);
+    state.rproof = Some(rp);
     state.verified = true;
     Ok((n_rp, n_k))
 }
@@ -1360,6 +1527,10 @@ impl OutputState {
         if !st.kernels_match(header) {
             return Err(format!("height {}: kernel_root mismatch", header.height));
         }
+        st.apply_rproofs(b.outputs());
+        if !st.rproofs_match(header) {
+            return Err(format!("height {}: range_proof_root mismatch", header.height));
+        }
         Ok(st)
     }
 }
@@ -1429,6 +1600,7 @@ mod tests {
             h.output_mmr_size = self.size();
             let root = ReadonlyPMMR::at(&self.backend, self.size()).root().unwrap();
             h.output_root = (root, self.acc.root()).hash_with_index(self.size());
+            h.range_proof_root = crate::outputs::dummy_rproof_peaks(self.size()).root();
             h
         }
         fn segments(&self, h: u8) -> (Vec<Segment<BitmapChunk>>, Vec<Segment<OutputIdentifier>>) {
@@ -1625,6 +1797,7 @@ mod tests {
         let no_kernels = KernelPeaks { size: 0, peaks: vec![] };
         assert!(st.kernels_match(&r.header()) == false);
         st.set_kernels(no_kernels.clone());
+        st.rproof = Some(dummy_rproof_peaks(st.size));
         let mut headers = vec![r.header()];
         let mut honest = vec![];
         let watched = id(1); // unspent at archive (1 % 4 != 0)
@@ -1684,6 +1857,7 @@ mod tests {
         assert_eq!(back.blocks[1].iter().map(body_digest).collect::<Vec<_>>(), lying.iter().map(body_digest).collect::<Vec<_>>());
         let mut st2 = OutputState::from_segments(&headers[0], &back.bitmap, &back.output).unwrap();
         st2.set_kernels(no_kernels);
+        st2.rproof = Some(dummy_rproof_peaks(st2.size));
         assert_eq!(prove_bodies(&st2, &headers, &back.blocks[0], &one(&watched.commit.0)).unwrap().per[0].0, Some(2));
     }
 
@@ -1693,7 +1867,7 @@ mod tests {
     fn bench_floonet_sized_apply() {
         global::set_local_chain_type(ChainTypes::Testnet);
         let n = 3_427_686u32;
-        let mut st = OutputState { size: 0, peaks: vec![], leaves: Bitmap::new(), utxo: HashMap::new(), acc: BitmapAccumulator::new(), pruned: BTreeMap::new(), kern: None, verified: false };
+        let mut st = OutputState { size: 0, peaks: vec![], leaves: Bitmap::new(), utxo: HashMap::new(), acc: BitmapAccumulator::new(), pruned: BTreeMap::new(), kern: None, rproof: None, verified: false };
         for i in 0..n {
             let o = id(i);
             let p = st.push(&o);
@@ -1852,6 +2026,7 @@ mod tests {
         h0.kernel_root = kh.kernel_root;
         let mut st = OutputState::from_segments(&h0, &bm, &out).unwrap();
         st.set_kernels(KernelPeaks::from_last_segment(&h0, &last_kernel_segment(&kbe)).unwrap());
+        st.rproof = Some(dummy_rproof_peaks(st.size));
         // Two blocks, each with one kernel.
         let mut headers = vec![h0.clone()];
         let mut blocks = vec![];
@@ -1887,11 +2062,18 @@ mod tests {
         let (back, _) = OutputState::load(path).unwrap();
         assert!(back.kernels_tracked());
         assert_eq!(back.kern, fin.kern);
-        let mut raw = std::fs::read(path).unwrap();
-        let n = raw.len();
-        raw[n - 3] ^= 1; // inside the last kernel peak hash
+        assert!(back.rproofs_tracked());
+        let good = std::fs::read(path).unwrap();
+        let rpf = good.windows(4).rposition(|w| w == b"RPF1").unwrap();
+        let mut raw = good.clone();
+        raw[rpf - 3] ^= 1; // inside the last kernel peak hash
         std::fs::write(path, &raw).unwrap();
         assert!(OutputState::load(path).err().unwrap().contains("kernel_root"));
+        let mut raw = good.clone();
+        let n = raw.len();
+        raw[n - 3] ^= 1; // inside the last rangeproof peak hash
+        std::fs::write(path, &raw).unwrap();
+        assert!(OutputState::load(path).err().unwrap().contains("range_proof_root"));
         std::fs::remove_file(path).unwrap();
         // States saved without kernels still load (kernels not tracked).
         let mut plain = fin.clone();
@@ -1965,6 +2147,7 @@ mod tests {
             acc: BitmapAccumulator::new(),
             pruned: BTreeMap::new(),
             kern: None,
+            rproof: None,
             verified: false,
         };
         assert!(verify_archive_rangeproofs(&header, &[], &state).is_err());
@@ -1972,7 +2155,7 @@ mod tests {
     }
 
     fn empty_state() -> OutputState {
-        OutputState { size: 0, peaks: vec![], leaves: Bitmap::new(), utxo: HashMap::new(), acc: BitmapAccumulator::new(), pruned: BTreeMap::new(), kern: None, verified: false }
+        OutputState { size: 0, peaks: vec![], leaves: Bitmap::new(), utxo: HashMap::new(), acc: BitmapAccumulator::new(), pruned: BTreeMap::new(), kern: None, rproof: None, verified: false }
     }
 
     fn hdr_at(height: u64, output_mmr_size: u64) -> BlockHeader {
@@ -2064,6 +2247,7 @@ mod tests {
         let header = r.header();
         let mut st = OutputState::from_segments(&header, &bm, &out).unwrap();
         st.set_kernels(KernelPeaks { size: 0, peaks: vec![] });
+        st.rproof = Some(dummy_rproof_peaks(st.size));
         let dir = std::env::temp_dir().join(format!("gs-vfy-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let d = dir.to_str().unwrap();
@@ -2075,8 +2259,64 @@ mod tests {
         assert!(OutputState::load(&format!("{d}/state.ust")).unwrap().0.verified);
         let (back, i) = load_state(d, &[header.clone()]).unwrap();
         assert!(back.verified && i == 0);
+        assert!(back.rproofs_tracked());
+        // A 0.4.1 file (verified, but no rangeproof peaks) is rebuilt once.
+        let mut old = st.clone();
+        old.rproof = None;
+        let mut raw = old.to_bytes(&header).unwrap();
+        raw.extend_from_slice(b"VFY1");
+        let (o, _) = OutputState::from_bytes(&raw).unwrap();
+        assert!(!o.verified && !o.rproofs_tracked());
         // The flag is carried by every later state.
         assert!(back.clone().verified);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Review finding 5: every block must reproduce the header's
+    /// range_proof_root (a body with another valid-looking proof fails).
+    #[test]
+    fn per_block_range_proof_root_is_checked() {
+        global::set_local_chain_type(ChainTypes::Testnet);
+        let mut r = reference(500, 3);
+        let (bm, out) = r.compacted_segments(4);
+        let mut st = OutputState::from_segments(&r.header(), &bm, &out).unwrap();
+        st.set_kernels(KernelPeaks { size: 0, peaks: vec![] });
+        let mut headers = vec![r.header()];
+        let mut b = block(&BlockHeader::default(), &[id(7_000_001)], &[id(1)]);
+        r.apply(&output_ids(&b), &[id(1)]);
+        let mut h = r.header();
+        h.height = 1;
+        b.header = h.clone();
+        headers.push(h.clone());
+        // No rangeproof peaks: fail closed.
+        let e = prove_bodies(&st, &headers, &[b.clone()], &[]).err().unwrap();
+        assert!(e.contains("range_proof_root"), "{e}");
+        st.rproof = Some(dummy_rproof_peaks(st.size));
+        prove_bodies(&st, &headers, &[b.clone()], &[]).unwrap();
+        st.apply_block(&h, &b).unwrap();
+        // Same commitment, other proof bytes: output_root still matches,
+        // range_proof_root does not.
+        let mut lying = b.clone();
+        let mut p = dummy_rangeproof();
+        p.proof[0] = 1;
+        lying.body.outputs[0].proof = p;
+        let e = prove_bodies(&st, &headers, &[lying], &[]).err().unwrap();
+        assert!(e.contains("range_proof_root mismatch"), "{e}");
+    }
+
+    /// The generic segment-peaks rebuild (used for the rangeproof MMR) agrees
+    /// with the output-MMR rebuild already checked against grin.
+    #[test]
+    fn peaks_from_segments_match_output_rebuild() {
+        global::set_local_chain_type(ChainTypes::Testnet);
+        for (n, every, h) in [(3000u32, 4u32, 5u8), (2000, 3, 4), (777, 2, 3), (5000, 1, 6)] {
+            let r = reference(n, every);
+            for compact in [false, true] {
+                let (bm, out) = if compact { r.compacted_segments(h) } else { r.segments(h) };
+                let st = OutputState::from_segments(&r.header(), &bm, &out).unwrap();
+                let peaks = peaks_from_segments(st.size, &out, &st.leaves).unwrap();
+                assert_eq!(peaks, st.peaks, "n={n} every={every} h={h} compact={compact}");
+            }
+        }
     }
 }

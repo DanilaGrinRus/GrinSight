@@ -1,4 +1,4 @@
-# GrinSight 0.4.1-ThxWiesche — что в релизе
+# GrinSight 0.4.2 — что в релизе
 
 «Revelio for your coins» 🐻 — лёгкий кошелёк Grin, который сам проверяет цепочку.
 
@@ -6,11 +6,11 @@
 
 | Файл | Для чего |
 |---|---|
-| `GrinSight-0.4.1-ThxWiesche-windows-x64-setup.exe` | **установщик** для Windows 10/11 x64, подписанная контрольная точка mainnet внутри; права администратора не нужны |
-| `GrinSight-0.4.1-ThxWiesche-android-arm64.apk` | Android 7+ (предварительная сборка), та же подписанная контрольная точка внутри |
-| `GrinSight-0.4.1-ThxWiesche-linux-amd64.deb` | **Debian/Ubuntu** amd64, пакет `.deb`, та же подписанная контрольная точка внутри; приложение, ярлык и Tor включены |
-| `GrinSight-0.4.1-ThxWiesche-CHECKPOINT.txt` | какая подписанная контрольная точка mainnet внутри всех пакетов этой версии (высота, хэш, SHA-256) |
-| `GrinSight-0.4.1-ThxWiesche-source.zip` | исходники: ядро, Tor/GlauxNet, C API, приложение на Flutter, скрипты сборки (без данных пользователя и секретов) |
+| `GrinSight-0.4.2-windows-x64-setup.exe` | **установщик** для Windows 10/11 x64, подписанная контрольная точка mainnet внутри; права администратора не нужны |
+| `GrinSight-0.4.2-android-arm64.apk` | Android 7+ (предварительная сборка), та же подписанная контрольная точка внутри |
+| `GrinSight-0.4.2-linux-amd64.deb` | **Debian/Ubuntu** amd64, пакет `.deb`, та же подписанная контрольная точка внутри; приложение, ярлык и Tor включены |
+| `GrinSight-0.4.2-CHECKPOINT.txt` | какая подписанная контрольная точка mainnet внутри всех пакетов этой версии (высота, хэш, SHA-256) |
+| `GrinSight-0.4.2-source.zip` | исходники: ядро, Tor/GlauxNet, C API, приложение на Flutter, скрипты сборки (без данных пользователя и секретов) |
 | `SHA256SUMS.txt` | контрольные суммы всех файлов |
 
 Документы (как это работает, математика, схемы, зависимости) — в репозитории, папка `Documents`.
@@ -18,13 +18,19 @@
 **Проверьте файл перед запуском** (PowerShell):
 
 ```powershell
-Get-FileHash .\GrinSight-0.4.1-ThxWiesche-windows-x64-setup.exe -Algorithm SHA256
+Get-FileHash .\GrinSight-0.4.2-windows-x64-setup.exe -Algorithm SHA256
 ```
 
 Хеш должен совпасть со строкой этого файла в `SHA256SUMS.txt`.
 
 ## Что нового в этой версии
 
+- **Корень rangeproof в каждом блоке (дополнение ревью).** Кошелёк хранит вершины MMR rangeproof
+  (из сегментов архива, сверены с range_proof_root) и после каждого блока сверяет их с
+  range_proof_root заголовка; без них — отказ. Состояние от 0.4.1 один раз пересобирается.
+- **Исходники собираются из репозитория:** `.gitignore` релиза прятал
+  `vendor/grin-5.5.2/p2p/src/build/build.rs`; исправлено, публикация теперь проверяет,
+  что ни один файл релиза не скрыт.
 - **Проверка цепочки — как у полного узла (по внешнему ревью).** При сборке состояния из архива
   кошелёк теперь проверяет rangeproof каждого непотраченного выхода, подпись каждого ядра,
   kernel_root и эмиссию (нет «напечатанных» монет); без сегментов ядер — отказ, а не
@@ -93,7 +99,7 @@ Get-FileHash .\GrinSight-0.4.1-ThxWiesche-windows-x64-setup.exe -Algorithm SHA25
   дальше — секунды.
 - **Android (предварительная сборка):** установить APK (разрешить установку из этого
   источника). Первое обновление — по Wi‑Fi.
-- **Linux (Debian/Ubuntu):** `sudo apt install ./GrinSight-0.4.1-ThxWiesche-linux-amd64.deb`,
+- **Linux (Debian/Ubuntu):** `sudo apt install ./GrinSight-0.4.2-linux-amd64.deb`,
   затем GrinSight из меню приложений. Данные кошельков: `~/.grinsight`. Первое
   «Обновить» — те же 10–20 минут, дальше — секунды.
 

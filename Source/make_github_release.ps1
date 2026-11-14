@@ -162,7 +162,9 @@ if ($LASTEXITCODE -ge 8) { throw "copying the Flutter app failed (robocopy $LAST
 # 5b. GitHub Pages site + its workflow: the site is deployed from this branch by Actions.
 Copy-Item (Join-Path $PSScriptRoot 'site') (Join-Path $repo 'site') -Recurse -Force
 Copy-Item (Join-Path $PSScriptRoot '.github') (Join-Path $repo '.github') -Recurse -Force
-[IO.File]::WriteAllText((Join-Path $repo '.gitignore'), "target/`n.build/`ndist/`nevidence/`n**/build/`n**/.dart_tool/`n*.local.txt`n*.jks`n*.keystore`nkey.properties`nlocal.properties`n", $utf8)
+# Only the Flutter build output is ignored by name: a generic **/build/ also hid
+# vendor/grin-5.5.2/p2p/src/build/build.rs (and src/build/) and the pushed source did not build.
+[IO.File]::WriteAllText((Join-Path $repo '.gitignore'), "target/`n.build/`ndist/`nevidence/`nSource/UI/flutter_app/build/`n**/.dart_tool/`n*.local.txt`n*.jks`n*.keystore`nkey.properties`nlocal.properties`n", $utf8)
 
 # Nothing secret may leave: seed phrases, seed files, keys.
 & python package_check.py scan $repo

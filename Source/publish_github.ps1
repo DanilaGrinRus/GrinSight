@@ -50,6 +50,16 @@ try {
     git config user.email $email
     git config core.autocrlf false
     git add -A; Run 'git add'
+    # Every file of the release tree must be committed: a .gitignore rule that hides
+    # a source file (it happened: **/build/ hid grin's build.rs) breaks the build.
+    # Allowed: Flutter's own generated Android files (its standard android/.gitignore;
+    # flutter build makes them again).
+    $flutterGen = '^Source/UI/flutter_app/android/(gradlew(\.bat)?|gradle/wrapper/gradle-wrapper\.jar|app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant\.java)$'
+    $ignored = @(git ls-files --others --ignored --exclude-standard | Where-Object { $_ -notmatch $flutterGen })
+    if ($ignored.Count -gt 0) {
+        $ignored | Select-Object -First 20 | ForEach-Object { Write-Host "  ignored: $_" }
+        throw "$($ignored.Count) release files are hidden by .gitignore (see above): fix the .gitignore in make_github_release.ps1"
+    }
     git commit -q -m "GrinSight $Version"; Run 'git commit'
     git tag -a $tag -m "GrinSight $Version"; Run 'git tag'
 

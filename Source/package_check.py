@@ -25,7 +25,7 @@ ALLOW = [
     'test_package_check.py',
     'docs/CHECKPOINT_TRUST_RU.md', 'docs/ACCEPTANCE_RU.md', 'deps-accepted.txt', 'docs/PLAN_VERIFIED_LIGHT_MODE_RU.md', 'docs/HEADER_MMR_PROOFS_PROPOSAL_RU.md',
     'header-sync/Cargo.toml', 'header-sync/Cargo.lock', 'header-sync/src', 'header-sync/tests', 'header-sync/patches', 'header-sync/release-keys.txt',
-    'make_service.ps1', 'make_android.ps1', 'make_github_release.ps1', 'make_full_release.ps1', 'publish_github.ps1', 'make_deb.sh', 'UI/backend', 'GrinSight/release-docs',
+    'make_service.ps1', 'make_android.ps1', 'make_github_release.ps1', 'make_full_release.ps1', 'mark_release_buggy.ps1', 'publish_github.ps1', 'make_deb.sh', 'UI/backend', 'GrinSight/release-docs',
     'grinsight-state/Cargo.toml', 'grinsight-state/Cargo.lock', 'grinsight-state/src', 'grinsight-state/fuzz-corpus', 'grinsight-state/release-keys.txt',
     'grinsight-ffi/Cargo.toml', 'grinsight-ffi/Cargo.lock', 'grinsight-ffi/src', 'grinsight-ffi/include', 'grinsight-ffi/tests', 'grinsight-ffi/README.md',
     'state-verify/Cargo.toml', 'state-verify/Cargo.lock', 'state-verify/src',

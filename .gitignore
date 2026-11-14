@@ -2,7 +2,7 @@ target/
 .build/
 dist/
 evidence/
-**/build/
+Source/UI/flutter_app/build/
 **/.dart_tool/
 *.local.txt
 *.jks

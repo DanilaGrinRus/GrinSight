@@ -546,6 +546,7 @@ mod tests {
                 acc: grin_chain::txhashset::BitmapAccumulator::new(),
                 pruned: std::collections::BTreeMap::new(),
                 kern: None,
+                rproof: None,
                 verified: false,
             },
             header: {
