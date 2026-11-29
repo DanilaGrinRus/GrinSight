@@ -12,7 +12,9 @@
 //! in the verified chain - ends the file there. What the roots cannot
 //! tell, whether the contents are a valid block, was checked when the
 //! block arrived and cannot have changed without the roots changing.
-use crate::advance::{Applied, Check, Live, Rejected};
+//! If a coinbase spend lacks its maturity header, opening fails without
+//! shortening the file.
+use crate::advance::{Applied, Check, Live, Maturity, Rejected};
 use crate::archive::State;
 use grin_core::core::hash::{Hash, Hashed, HashWriter};
 use grin_core::core::{Block, BlockHeader};
@@ -46,6 +48,8 @@ pub enum BlocksError {
     Other(u64, Hash),
     /// The state handed in cannot be carried forward.
     State,
+    /// A replayed coinbase spend needs a missing maturity header.
+    MaturityUnknown(u64),
 }
 
 /// Why a block was not added.
@@ -121,22 +125,47 @@ fn decode(mut bytes: &[u8]) -> Option<Block> {
     bytes.is_empty().then_some(block)
 }
 
+/// Proof held in process memory that these exact serialized bytes passed
+/// Grin's independent block checks under their verified predecessor.
+pub struct BodyReceipt {
+    digest: Hash,
+    previous: BlockHeader,
+}
+
+impl BodyReceipt {
+    /// Check the network block before it is eligible to wait for the archive.
+    pub fn verify(bytes: &[u8], expected: &BlockHeader, previous: BlockHeader) -> Result<Self, Rejected> {
+        let block = decode(bytes).ok_or(Rejected::Body)?;
+        if block.header != *expected
+            || block.header.prev_hash != previous.hash()
+            || previous.height.checked_add(1) != Some(block.header.height)
+        {
+            return Err(Rejected::Header);
+        }
+        block.validate(&previous.total_kernel_offset).map_err(|_| Rejected::Body)?;
+        let digest = record_digest(bytes).map_err(|_| Rejected::Body)?;
+        Ok(Self { digest, previous })
+    }
+
+}
+
 impl Blocks {
     /// Open the file in `dir` for the blocks after the header `state` is
     /// at, and apply what it holds. `verified` gives the header of the
     /// verified chain at a height, if there is one. With `over`, a file for
     /// another archive header is started over.
     pub fn open(dir: &Path, state: State, over: bool, verified: impl Fn(u64) -> Option<BlockHeader>) -> Result<(Blocks, Reopened), BlocksError> {
-        Self::open_with_state(dir, || Ok(state), over, verified)
+        Self::open_with_state(dir, || Ok(state), over, |height| Ok(verified(height)))
     }
 
     /// Acquire the block file before consuming the caller's archive state.
-    /// A busy file leaves the state available for a later attempt.
+    /// A busy file leaves the state available for a later attempt. If a
+    /// verified header cannot be read, leave the saved bodies intact.
     pub fn open_with_state(
         dir: &Path,
         state: impl FnOnce() -> Result<State, BlocksError>,
         over: bool,
-        verified: impl Fn(u64) -> Option<BlockHeader>,
+        verified: impl Fn(u64) -> io::Result<Option<BlockHeader>>,
     ) -> Result<(Blocks, Reopened), BlocksError> {
         std::fs::create_dir_all(dir).map_err(BlocksError::Io)?;
         let mut file = OpenOptions::new()
@@ -184,7 +213,7 @@ impl Blocks {
             blocks.file.sync_data().map_err(BlocksError::Io)?;
             return Ok((blocks, Reopened { kept: 0, cut_bytes: 0 }));
         }
-        blocks.replay(verified).map_err(BlocksError::Io)?;
+        blocks.replay(verified)?;
         let len = blocks.len();
         let cut_bytes = total.saturating_sub(len);
         if cut_bytes > 0 {
@@ -200,10 +229,10 @@ impl Blocks {
         self.records.last().map(|record| record.end).unwrap_or(START_LEN)
     }
 
-    fn replay(&mut self, verified: impl Fn(u64) -> Option<BlockHeader>) -> io::Result<()> {
+    fn replay(&mut self, verified: impl Fn(u64) -> io::Result<Option<BlockHeader>>) -> Result<(), BlocksError> {
         loop {
             let mut head = [0u8; 4];
-            if read_up_to(&mut self.file, &mut head)? != head.len() {
+            if read_up_to(&mut self.file, &mut head).map_err(BlocksError::Io)? != head.len() {
                 return Ok(());
             }
             let length = u32::from_be_bytes(head);
@@ -211,21 +240,27 @@ impl Blocks {
                 return Ok(());
             };
             let mut body = vec![0u8; size];
-            if read_up_to(&mut self.file, &mut body)? != size {
+            if read_up_to(&mut self.file, &mut body).map_err(BlocksError::Io)? != size {
                 return Ok(());
             }
             let next = self.live.header().height.saturating_add(1);
-            let applied = decode(&body).zip(verified(next)).is_some_and(|(block, header)| {
-                // the block was checked when it arrived; here the roots say
-                // whether it is still that block
-                self.live.apply(&block, &header, Check::Kept, None).is_ok()
-            });
-            if !applied {
+            let Some(block) = decode(&body) else {
                 return Ok(());
+            };
+            let Some(header) = verified(next).map_err(BlocksError::Io)? else {
+                return Ok(());
+            };
+            // The block was checked when it arrived. Check the current
+            // state and roots again before exposing this record.
+            let maturity = Maturity::try_at(next, &verified).map_err(BlocksError::Io)?;
+            match self.live.apply(&block, &header, Check::Kept, maturity) {
+                Ok(_) => {}
+                Err(Rejected::MaturityUnknown) => return Err(BlocksError::MaturityUnknown(next)),
+                Err(_) => return Ok(()),
             }
             self.records.push(Record {
                 end: self.len().saturating_add(4).saturating_add(u64::from(length)),
-                digest: record_digest(&body)?,
+                digest: record_digest(&body).map_err(BlocksError::Io)?,
             });
         }
     }
@@ -268,9 +303,35 @@ impl Blocks {
     }
 
     /// Apply the block that follows the state, with every check, and write
-    /// it down. `verified` and `mature_below` as for [`Live::apply`].
-    pub fn add(&mut self, block: &Block, verified: &BlockHeader, mature_below: Option<u64>) -> Result<Applied, AddError> {
-        let applied = self.live.apply(block, verified, Check::Arrived, mature_below).map_err(AddError::Rejected)?;
+    /// it down. The verified header and maturity boundary are the same as in Live::apply.
+    pub fn add(&mut self, block: &Block, verified: &BlockHeader, maturity: Maturity) -> Result<Applied, AddError> {
+        self.add_under(block, verified, Check::Arrived, maturity)
+    }
+
+    /// Rebind temporary disk bytes to their in-memory verification receipt.
+    /// Input membership, maturity and all resulting roots are checked in order.
+    pub fn add_received(
+        &mut self,
+        bytes: &[u8],
+        receipt: BodyReceipt,
+        verified: &BlockHeader,
+        maturity: Maturity,
+    ) -> Result<Applied, AddError> {
+        if receipt.previous != *self.live.header() {
+            return Err(AddError::Rejected(Rejected::NotNext));
+        }
+        if record_digest(bytes).map_err(AddError::Io)? != receipt.digest {
+            return Err(AddError::Io(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "temporary block changed after verification",
+            )));
+        }
+        let block = decode(bytes).ok_or_else(|| AddError::Io(io::Error::other("unreadable verified block")))?;
+        self.add_under(&block, verified, Check::Kept, maturity)
+    }
+
+    fn add_under(&mut self, block: &Block, verified: &BlockHeader, check: Check, maturity: Maturity) -> Result<Applied, AddError> {
+        let applied = self.live.apply(block, verified, check, maturity).map_err(AddError::Rejected)?;
         match self.write(block, File::sync_data) {
             Ok(()) => Ok(applied),
             Err(e) => {

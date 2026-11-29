@@ -4,6 +4,12 @@
 //! Everything read here comes from whoever is at the other end. Every
 //! length is bounded before anything is kept.
 
+#[cfg(test)]
+#[path = "../../test-support/checked.rs"]
+mod checked;
+#[cfg(test)]
+use checked::{Checked, TestResult};
+
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncReadExt};
 
 /// Longest head of a request or an answer, in bytes.
@@ -24,6 +30,10 @@ pub enum Bad {
     Large,
     /// A request for something else than a wallet's post.
     Other,
+    /// The other wallet has limited requests. An optional delay is in seconds.
+    RateLimited(Option<u64>),
+    /// The other wallet is busy. An optional delay is in seconds.
+    Busy(Option<u64>),
 }
 
 // Limit the reader itself, including an unterminated line. Each byte is read once.
@@ -41,6 +51,12 @@ fn header<'a>(head: &'a str, name: &str) -> Option<&'a str> {
         let (key, value) = line.split_once(':')?;
         key.trim().eq_ignore_ascii_case(name).then_some(value.trim())
     })
+}
+
+fn retry_after(head: &str) -> Option<u64> {
+    header(head, "retry-after")
+        .filter(|value| value.bytes().all(|byte| byte.is_ascii_digit()))
+        .and_then(|value| value.parse().ok())
 }
 
 fn length(head: &str, max: usize) -> Result<Option<usize>, Bad> {
@@ -79,6 +95,8 @@ pub async fn read<R: AsyncBufRead + Unpin>(
     match message {
         Message::Request if first != "POST" || !is_wallet_path(second) => return Err(Bad::Other),
         Message::Response if !first.starts_with("HTTP/1.") => return Err(Bad::Form),
+        Message::Response if second == "429" => return Err(Bad::RateLimited(retry_after(head))),
+        Message::Response if second == "503" => return Err(Bad::Busy(retry_after(head))),
         Message::Response if second != "200" => return Err(Bad::Other),
         _ => {}
     }
@@ -135,14 +153,17 @@ pub fn answer(body: &str) -> Vec<u8> {
     .into_bytes()
 }
 
-/// An answer that says no and nothing else.
+/// A refusal with an empty body and an optional retry hint.
 pub fn refusal(bad: Bad) -> Vec<u8> {
-    let line = match bad {
-        Bad::Large => "413 Payload Too Large",
-        Bad::Other => "404 Not Found",
-        Bad::Short | Bad::Form => "400 Bad Request",
+    let (line, retry) = match bad {
+        Bad::Large => ("413 Payload Too Large", None),
+        Bad::Other => ("404 Not Found", None),
+        Bad::Short | Bad::Form => ("400 Bad Request", None),
+        Bad::RateLimited(delay) => ("429 Too Many Requests", delay),
+        Bad::Busy(delay) => ("503 Service Unavailable", delay),
     };
-    format!("HTTP/1.1 {line}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").into_bytes()
+    let hint = retry.map_or_else(String::new, |seconds| format!("Retry-After: {seconds}\r\n"));
+    format!("HTTP/1.1 {line}\r\n{hint}Content-Length: 0\r\nConnection: close\r\n\r\n").into_bytes()
 }
 
 /// A wallet's post to the onion service `host`.
@@ -179,7 +200,6 @@ async fn read_chunks<R: AsyncBufRead + Unpin>(reader: &mut R, max: usize, body: 
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 
@@ -210,17 +230,18 @@ mod tests {
     }
 
     #[test]
-    fn a_wallets_post_is_read_whole_or_not_at_all() {
+    fn a_wallets_post_is_read_whole_or_not_at_all() -> TestResult {
         let whole = request("abc.onion", "{\"a\":1}");
         assert_eq!(request_body(&whole, 100), Ok("{\"a\":1}".to_string()));
         // every shorter piece asks for more, none is taken for the whole
         for cut in 0..whole.len() {
-            assert_eq!(request_body(whole.get(..cut).unwrap(), 100), Err(Bad::Short), "{cut}");
+            assert_eq!(request_body(whole.get(..cut).checked()?, 100), Err(Bad::Short), "{cut}");
         }
         // what grin-wallet sends: other headers, any case
         let other = b"POST /v2/foreign HTTP/1.1\r\ncontent-type: application/json\r\nCONTENT-LENGTH: 2\r\nhost: x.onion\r\n\r\n{}";
         assert_eq!(request_body(other, 100), Ok("{}".to_string()));
         assert_eq!(request_body(b"POST /v2/foreign/ HTTP/1.1\r\nContent-Length: 2\r\n\r\n{}", 100), Ok("{}".to_string()));
+        Ok(())
     }
 
     #[test]
@@ -260,17 +281,18 @@ mod tests {
     }
 
     #[test]
-    fn an_answer_is_read_in_the_forms_wallets_give_it() {
+    fn an_answer_is_read_in_the_forms_wallets_give_it() -> TestResult {
         let plain = answer("{\"ok\":1}");
         assert_eq!(answer_body(&plain, 100), Ok("{\"ok\":1}".to_string()));
         for cut in 0..plain.len() {
-            assert_eq!(answer_body(plain.get(..cut).unwrap(), 100), Err(Bad::Short), "{cut}");
+            assert_eq!(answer_body(plain.get(..cut).checked()?, 100), Err(Bad::Short), "{cut}");
         }
         let chunked = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n4\r\n{\"ok\r\n4;x=1\r\n\":1}\r\n0\r\n\r\n";
         assert_eq!(answer_body(chunked, 100), Ok("{\"ok\":1}".to_string()));
-        assert_eq!(answer_body(chunked.get(..chunked.len().saturating_sub(9)).unwrap(), 100), Err(Bad::Short));
+        assert_eq!(answer_body(chunked.get(..chunked.len().saturating_sub(9)).checked()?, 100), Err(Bad::Short));
         let to_the_end = b"HTTP/1.0 200 OK\r\n\r\n{}";
         assert_eq!(answer_body(to_the_end, 100), Ok("{}".to_string()));
+        Ok(())
     }
 
     #[test]
@@ -287,6 +309,22 @@ mod tests {
         assert_eq!(answer_body(&long, 100), Err(Bad::Large));
     }
 
+    #[test]
+    fn overload_uses_a_numeric_retry_after_without_reading_the_body() -> TestResult {
+        let response = b"HTTP/1.1 429 Too Many Requests\r\nrEtRy-AfTeR: 002\r\nContent-Length: 256\r\n\r\n";
+        assert_eq!(answer_body(response, 0), Err(Bad::RateLimited(Some(2))));
+        assert_eq!(answer_body(&refusal(Bad::RateLimited(None)), 0), Err(Bad::RateLimited(None)));
+        let response = refusal(Bad::Busy(Some(1)));
+        assert_eq!(answer_body(&response, 0), Err(Bad::Busy(Some(1))));
+        assert!(std::str::from_utf8(&response).checked()?.contains("\r\nRetry-After: 1\r\n"));
+        for invalid in ["", "-2", "+2", "1, 2", "Sat, 28 Nov 2026 09:00:00 GMT", "18446744073709551616"] {
+            let response = format!("HTTP/1.1 503 Service Unavailable\r\nRetry-After: {invalid}\r\n\r\n");
+            assert_eq!(answer_body(response.as_bytes(), 0), Err(Bad::Busy(None)));
+        }
+        assert_eq!(answer_body(b"HTTP/1.1 200 OK\r\nRetry-After: 2\r\nContent-Length: 2\r\n\r\n{}", 2), Ok("{}".into()));
+        Ok(())
+    }
+
     /// An answer leaves the connection open for the sender's next request;
     /// a refusal ends it.
     #[test]
@@ -301,10 +339,11 @@ mod tests {
     }
 
     #[test]
-    fn refusals_say_no_and_nothing_else() {
+    fn refusals_say_no_and_nothing_else() -> TestResult {
         for bad in [Bad::Short, Bad::Form, Bad::Large, Bad::Other] {
-            let text = String::from_utf8(refusal(bad)).unwrap();
+            let text = String::from_utf8(refusal(bad)).checked()?;
             assert!(text.starts_with("HTTP/1.1 4") && text.ends_with("Connection: close\r\n\r\n"), "{text}");
         }
+        Ok(())
     }
 }

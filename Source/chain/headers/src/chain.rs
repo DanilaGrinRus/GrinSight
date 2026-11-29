@@ -177,6 +177,63 @@ struct Side {
     state: State,
 }
 
+/// A bounded, read-only investigation. Neither its headers nor its work are
+/// published to the wallet. Only consensus-checked work can justify replay.
+pub struct ForkProbe {
+    cursor: ForkCursor,
+    steps: usize,
+    diverged: bool,
+}
+
+enum ForkCursor {
+    Tail(State),
+    Genesis(crate::genesis::GenesisVerifier),
+}
+
+impl ForkProbe {
+    fn tip(&self) -> &BlockHeader {
+        match &self.cursor {
+            ForkCursor::Tail(state) => &state.last,
+            ForkCursor::Genesis(state) => state.tip(),
+        }
+    }
+
+    /// Locator for a continuation from the same source.
+    pub fn hash(&self) -> [u8; 32] {
+        hash_bytes(self.tip())
+    }
+
+    /// Fully validate a contiguous response, including DAA and header PMMR.
+    /// On failure the caller discards the entire probe.
+    pub fn extend(&mut self, chain: &HeaderChain, headers: &[BlockHeader], now: u64) -> bool {
+        let Some(steps) = self.steps.checked_add(headers.len()) else {
+            return false;
+        };
+        if headers.is_empty() || headers.len() > MAX_BATCH || steps > MAX_SIDE {
+            return false;
+        }
+        for header in headers {
+            let valid = match &mut self.cursor {
+                ForkCursor::Tail(state) => !rules::ahead_of(header, now) && state.step(header).is_ok(),
+                ForkCursor::Genesis(state) => state.push(header, now).is_ok(),
+            };
+            if !valid {
+                return false;
+            }
+            if chain.hash_at(header.height).is_some_and(|local| local != hash_bytes(header)) {
+                self.diverged = true;
+            }
+        }
+        self.steps = steps;
+        true
+    }
+
+    /// A gap above our tip cannot establish a competing branch.
+    pub fn heavier_than(&self, chain: &HeaderChain) -> bool {
+        self.diverged && self.tip().total_difficulty().to_num() > chain.tip.work()
+    }
+}
+
 /// The verified header chain of one network from one starting point.
 pub struct HeaderChain {
     net: Net,
@@ -197,6 +254,15 @@ pub struct HeaderChain {
 
 fn io_error(e: io::Error) -> OpenError {
     OpenError::Io(e.kind())
+}
+
+/// Persist names published into a directory on platforms with directory fsync.
+pub fn sync_directory(dir: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    File::open(dir)?.sync_all()?;
+    #[cfg(not(unix))]
+    let _ = dir;
+    Ok(())
 }
 
 /// The file at `path`, open for reading and writing and locked against
@@ -273,6 +339,22 @@ fn reorg_limit(depth: u64, limit: u64) -> Option<Outcome> {
 }
 
 impl HeaderChain {
+    /// Start only at a locally verified parent, or exact genesis on a chain
+    /// short enough to check within the same bounded probe.
+    pub fn fork_probe(&self, first: &BlockHeader) -> io::Result<Option<ForkProbe>> {
+        let Some(parent) = first.height.checked_sub(1) else { return Ok(None) };
+        let cursor = if self.hash_at(parent).is_some_and(|h| first.prev_hash.as_bytes() == h) {
+            ForkCursor::Tail(self.state_at(parent)?)
+        } else if parent == 0 && self.tip.last.height < MAX_SIDE as u64
+            && first.prev_hash.as_bytes() == self.net.genesis_hash() {
+            let state = crate::genesis::GenesisVerifier::new(self.net).map_err(|_| io::Error::other("invalid network genesis"))?;
+            ForkCursor::Genesis(state)
+        } else {
+            return Ok(None);
+        };
+        Ok(Some(ForkProbe { cursor, steps: 0, diverged: false }))
+    }
+
     /// Open the chain in `dir` for the starting point in `record`, creating
     /// the file if there is none. Every stored header is verified again.
     ///
@@ -289,6 +371,7 @@ impl HeaderChain {
         if len == 0 {
             file.write_all(&head).map_err(io_error)?;
             file.sync_all().map_err(io_error)?;
+            sync_directory(dir).map_err(io_error)?;
         } else {
             let mut found = vec![0u8; head.len()];
             file.seek(SeekFrom::Start(0)).map_err(io_error)?;
@@ -368,6 +451,7 @@ impl HeaderChain {
         // both files are closed before one takes the other's name
         drop(old);
         std::fs::rename(&next_path, dir.join(FILE_NAME)).map_err(io_error)?;
+        sync_directory(dir).map_err(io_error)?;
         let (mut chain, opened) = Self::open(dir, net, record)?;
         chain.replaced = Some(old_height);
         Ok((chain, opened))
@@ -384,13 +468,36 @@ impl HeaderChain {
     ) -> Result<(HeaderChain, Opened), OpenError> {
         let start = checkpoint::check(record, net).map_err(OpenError::Start)?;
         net.enter();
-        let mut file = OpenOptions::new()
+        let file = OpenOptions::new()
             .read(true)
             .write(true)
             .open(dir.join(FILE_NAME))
             .map_err(io_error)?;
         #[cfg(not(target_os = "emscripten"))]
         file.try_lock().map_err(|_| OpenError::Busy)?;
+        let (mut chain, cut_bytes) = Self::checked_publication(file, start, work, hash)?;
+        if cut_bytes > 0 {
+            chain.file.set_len(chain.end()).map_err(io_error)?;
+            chain.file.sync_all().map_err(io_error)?;
+        }
+        chain.protect_reorg(dir);
+        let kept = u64::try_from(chain.entries.len()).unwrap_or(u64::MAX);
+        Ok((chain, Opened { kept, cut_bytes }))
+    }
+
+    /// Inspect an offline compact tail without creating, repairing or truncating
+    /// any files. The shared lock lasts through the caller's membership checks.
+    pub fn inspect_published<T>(dir: &Path, start: Start, work: u64, hash: [u8; 32],
+        inspect: impl FnOnce(&HeaderChain) -> T) -> Result<T, OpenError> {
+        start.net.enter();
+        let file = File::open(dir.join(FILE_NAME)).map_err(io_error)?;
+        #[cfg(not(target_os = "emscripten"))]
+        file.try_lock_shared().map_err(|_| OpenError::Busy)?;
+        let (chain, _) = Self::checked_publication(file, start, work, hash)?;
+        Ok(inspect(&chain))
+    }
+
+    fn checked_publication(mut file: File, start: Start, work: u64, hash: [u8; 32]) -> Result<(Self, u64), OpenError> {
         let expected = head_of(&start);
         let mut head = vec![0; expected.len()];
         file.read_exact(&mut head).map_err(io_error)?;
@@ -398,7 +505,7 @@ impl HeaderChain {
             return Err(OpenError::OtherStart);
         }
         let len = file.metadata().map_err(io_error)?.len();
-        let mut chain = Self::on(file, net, start);
+        let mut chain = Self::on(file, start.net, start);
         let cut_bytes = chain.read_stored(len).map_err(io_error)?;
         let tip = chain.tip();
         let corrupt = OpenError::Io(io::ErrorKind::InvalidData);
@@ -416,12 +523,8 @@ impl HeaderChain {
                     return Err(corrupt);
                 }
             }
-            chain.file.set_len(end).map_err(io_error)?;
-            chain.file.sync_all().map_err(io_error)?;
         }
-        chain.protect_reorg(dir);
-        let kept = u64::try_from(chain.entries.len()).unwrap_or(u64::MAX);
-        Ok((chain, Opened { kept, cut_bytes }))
+        Ok((chain, cut_bytes))
     }
 
     /// Install all future branch replacements as complete files before dropping the old branch.
@@ -550,6 +653,17 @@ impl HeaderChain {
     /// point. The record says nothing about how final the header is; that
     /// is for the caller to decide.
     pub fn record_at(&self, height: u64, release_time: u64) -> io::Result<Option<Vec<u8>>> {
+        self.tracked_record(height, release_time, self.start.track.clone())
+    }
+
+    /// A waypoint explicitly rooted at this instance's starting header.
+    /// A valid imported Sampled record can itself contain a path to an older
+    /// ancestor; that older ancestor is not the start named by its GSHP1.
+    pub fn waypoint_record_at(&self, height: u64, release_time: u64) -> io::Result<Option<Vec<u8>>> {
+        self.tracked_record(height, release_time, self.start.anchor_track.clone())
+    }
+
+    fn tracked_record(&self, height: u64, release_time: u64, mut track: crate::peaks::Track) -> io::Result<Option<Vec<u8>>> {
         self.net.enter();
         let lowest = height.checked_sub(3).filter(|low| *low >= self.start.height());
         let Some(lowest) = lowest.filter(|_| height <= self.tip.last.height) else {
@@ -568,7 +682,6 @@ impl HeaderChain {
         before_prev.append(&older).map_err(|_| lost())?;
         // K202: the point this chain came from, followed up to S-1, so that
         // the new record carries its path
-        let mut track = self.start.track.clone();
         let mut at = self.start.height().checked_add(1).ok_or_else(lost)?;
         while at < height {
             track.append(&header(Some(at))?).map_err(|_| lost())?;
@@ -709,7 +822,7 @@ impl HeaderChain {
 
     /// Replace the end of the chain by the waiting branch if that branch
     /// carries more work.
-    fn settle(&mut self) -> io::Result<Outcome> {
+    fn settle(&mut self, before_switch: impl FnOnce(&Self, u64, u64) -> io::Result<()>) -> io::Result<Outcome> {
         let Some(side) = self.side.take() else {
             return Ok(Outcome::Nothing);
         };
@@ -724,13 +837,20 @@ impl HeaderChain {
             }
             return Ok(Outcome::Side { height });
         }
+        if let Err(error) = before_switch(self, side.base, height) {
+            self.side = Some(side);
+            return Err(error);
+        }
         if let Some(dir) = self.published_dir.clone() {
             let stage = dir.join(NEXT_FILE_NAME);
             let mut file = locked(&stage, true)
                 .map_err(|e| io::Error::other(format!("open staged branch: {e:?}")))?;
-            let prefix = self
-                .index_of(side.base)
-                .map_or(HEAD_LEN, |i| self.entries[i].end);
+            let prefix = match self.index_of(side.base) {
+                Some(index) => self.entries.get(index)
+                    .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "missing branch prefix"))?
+                    .end,
+                None => HEAD_LEN,
+            };
             self.file.seek(SeekFrom::Start(0))?;
             if io::copy(&mut (&self.file).take(prefix), &mut file)? != prefix {
                 return Err(io::Error::new(
@@ -750,6 +870,7 @@ impl HeaderChain {
             replacement.protect_reorg(&dir);
             std::fs::rename(stage, dir.join(FILE_NAME))?;
             *self = replacement;
+            sync_directory(&dir)?;
         } else {
             self.truncate(side.base)?;
             self.append(&side.headers, side.state)?;
@@ -761,10 +882,34 @@ impl HeaderChain {
         })
     }
 
+    /// Whether a verified heavier branch still waits for its pre-switch
+    /// write. Ordinary side branches cannot have more work than the tip.
+    pub fn switch_pending(&self) -> bool {
+        self.side.as_ref().is_some_and(|side| side.state.work() > self.tip.work())
+    }
+
+    /// Retry a verified switch after its pre-switch write failed. No
+    /// further headers or work announcements are needed.
+    pub fn retry_switch(&mut self, before_switch: impl FnOnce(&Self, u64, u64) -> io::Result<()>) -> io::Result<Outcome> {
+        if !self.switch_pending() {
+            return Ok(Outcome::Nothing);
+        }
+        self.net.enter();
+        self.settle(before_switch)
+    }
+
     /// Offer headers from anybody: consecutive, oldest first. `now` is the
     /// clock in Unix seconds, used only to leave headers "from the future"
     /// for later. An error is a failure of the file, never of the headers.
     pub fn offer(&mut self, headers: &[BlockHeader], now: u64) -> io::Result<Offered> {
+        self.offer_before_switch(headers, now, |_, _, _| Ok(()))
+    }
+
+    /// As [`Self::offer`], with access to the former verified chain just
+    /// before a heavier branch replaces it. The callback gets the shared
+    /// ancestor height and the candidate tip height. A callback error
+    /// leaves the selected branch intact.
+    pub fn offer_before_switch(&mut self, headers: &[BlockHeader], now: u64, before_switch: impl FnOnce(&Self, u64, u64) -> io::Result<()>) -> io::Result<Offered> {
         self.net.enter();
         let mut fresh = headers.get(..headers.len().min(MAX_BATCH)).unwrap_or(headers);
         // what the chain already has is not news
@@ -799,10 +944,28 @@ impl HeaderChain {
         if parent_height == self.tip.last.height && parent == hash_bytes(&self.tip.last) {
             let mut state = self.tip.clone();
             let (good, bad, held) = Self::verify(&mut state, fresh, now);
+            let pending = self.switch_pending();
+            // Keep a stronger deferred branch within the same reorg limit
+            // while we can still retry it. A verified extension with at
+            // least its work may overtake it.
+            if pending && self.side.as_ref().is_some_and(|side| {
+                state.work() < side.state.work()
+                    && reorg_limit(state.last.height.saturating_sub(side.base), self.max_reorg).is_some()
+            }) {
+                return Ok(Offered { bad, held, ..nothing });
+            }
             self.append(&good, state)?;
+            if pending && !self.switch_pending() {
+                self.side = None;
+            }
             let added = u64::try_from(good.len()).unwrap_or(u64::MAX);
             let outcome = if added == 0 { Outcome::Nothing } else { Outcome::Extended { added } };
             return Ok(Offered { outcome, bad, held });
+        }
+        // Keep the bounded, already checked candidate until the local
+        // write has been retried or the selected chain overtakes it.
+        if self.switch_pending() {
+            return Ok(nothing);
         }
         // on top of the waiting branch
         if let Some(side) = &mut self.side {
@@ -811,7 +974,7 @@ impl HeaderChain {
                 let (good, bad, held) = Self::verify(&mut state, fresh, now);
                 side.headers.extend(good);
                 side.state = state;
-                let outcome = self.settle()?;
+                let outcome = self.settle(before_switch)?;
                 return Ok(Offered { outcome, bad, held });
             }
         }
@@ -834,7 +997,7 @@ impl HeaderChain {
                 headers: good,
                 state,
             });
-            let outcome = self.settle()?;
+            let outcome = self.settle(before_switch)?;
             return Ok(Offered { outcome, bad, held });
         }
         Ok(Offered {

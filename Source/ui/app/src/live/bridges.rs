@@ -78,8 +78,8 @@ pub(super) fn offered() -> bool {
 
 fn signs(f: &Facts) -> Signs {
     Signs {
-        transport_configured: f.transport.configured,
-        transport_ready: f.transport.phase == "ready",
+        transport_configured: f.transport.configured && !f.direct_chat && !f.socks_chat,
+        transport_ready: f.transport.phase == "ready" && !f.direct_chat && !f.socks_chat,
         transport_starts: f.transport.starts,
         onion_configured: f.onion.configured,
         onion_up: f.onion.phase == "up" || f.onion.phase == "listening",

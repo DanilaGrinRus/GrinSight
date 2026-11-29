@@ -1370,6 +1370,7 @@ dependencies = [
  "fly-tor",
  "futures-util",
  "getrandom 0.2.17",
+ "goblin-codec-snapshot",
  "hkdf 0.12.4",
  "nip44",
  "nostr-sdk",
@@ -1644,6 +1645,17 @@ dependencies = [
  "futures-core",
  "js-sys",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "goblin-codec-snapshot"
+version = "0.0.0"
+dependencies = [
+ "nip44",
+ "nostr-sdk",
+ "regex",
+ "secp256k1 0.31.1",
+ "zeroize",
 ]
 
 [[package]]

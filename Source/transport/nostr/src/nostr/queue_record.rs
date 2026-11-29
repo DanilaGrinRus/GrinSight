@@ -109,14 +109,14 @@ fn seal_recoverable_inner(key: &QueueKey, identity: &QueueIdentity, prepared: &P
     let magic = if source.is_some() { CORRELATED_MAGIC } else { RECOVERABLE_MAGIC };
     let aad = recoverable_aad(magic, identity.network, &identity.wallet_id, &identity.slot, &identity.sender)?;
     let inner = Zeroizing::new(seal(key, identity, prepared, now)?);
-    let mut plaintext = Zeroizing::new(Vec::with_capacity(64 + inner.len()));
+    let mut plaintext = Zeroizing::new(Vec::with_capacity(64usize.saturating_add(inner.len())));
     plaintext.extend_from_slice(identity.recipient.as_bytes());
     if let Some(source) = source { plaintext.extend_from_slice(source); }
     plaintext.extend_from_slice(&inner);
     let mut nonce = [0u8; 24]; getrandom::getrandom(&mut nonce).map_err(|_| QueueError)?;
     let cipher = XChaCha20Poly1305::new_from_slice(key.0.as_ref()).map_err(|_| QueueError)?;
     let encrypted = cipher.encrypt(XNonce::from_slice(&nonce), Payload { msg: &plaintext, aad: &aad }).map_err(|_| QueueError)?;
-    let mut record = Vec::with_capacity(8 + 24 + encrypted.len());
+    let mut record = Vec::with_capacity(32usize.saturating_add(encrypted.len()));
     record.extend_from_slice(magic); record.extend_from_slice(&nonce); record.extend_from_slice(&encrypted);
     if record.len() > MAX_RECORD { return Err(QueueError); }
     Ok(record)
@@ -128,7 +128,7 @@ fn seal_recoverable_inner(key: &QueueKey, identity: &QueueIdentity, prepared: &P
 pub fn open_recoverable(key: &QueueKey, network: Network, wallet_id: &[u8; 32], slot: &[u8; 16],
     sender: PublicKey, record: &[u8], now: u64) -> Result<(QueueIdentity, PreparedMessage), QueueError> {
     let (identity, plaintext, offset) = decode_recoverable(key, network, wallet_id, slot, sender, record)?;
-    let prepared = open(key, &identity, &plaintext[offset..], now)?;
+    let prepared = open(key, &identity, plaintext.get(offset..).ok_or(QueueError)?, now)?;
     Ok((identity, prepared))
 }
 
@@ -137,15 +137,15 @@ pub fn open_recoverable(key: &QueueKey, network: Network, wallet_id: &[u8; 32], 
 pub fn open_correlated_recoverable(key: &QueueKey, network: Network, wallet_id: &[u8;32], slot: &[u8;16],
     sender: PublicKey, source: &[u8;32], record: &[u8], now: u64) -> Result<(QueueIdentity, PreparedMessage), QueueError> {
     let (identity, plaintext, offset) = decode_recoverable(key, network, wallet_id, slot, sender, record)?;
-    if offset != 64 || plaintext[32..64] != source[..] { return Err(QueueError); }
-    let prepared = open(key, &identity, &plaintext[offset..], now)?;
+    if offset != 64 || plaintext.get(32..64) != Some(source.as_slice()) { return Err(QueueError); }
+    let prepared = open(key, &identity, plaintext.get(offset..).ok_or(QueueError)?, now)?;
     Ok((identity, prepared))
 }
 
 pub(super) fn recoverable_metadata(key: &QueueKey, network: Network, wallet_id: &[u8; 32], slot: &[u8; 16],
     sender: PublicKey, record: &[u8]) -> Result<(QueueIdentity, OutgoingMetadata), QueueError> {
     let (identity, plaintext, offset) = decode_recoverable(key, network, wallet_id, slot, sender, record)?;
-    let metadata = open_metadata(key, &identity, &plaintext[offset..])?;
+    let metadata = open_metadata(key, &identity, plaintext.get(offset..).ok_or(QueueError)?)?;
     Ok((identity, metadata))
 }
 
@@ -154,21 +154,21 @@ pub(super) fn recoverable_metadata(key: &QueueKey, network: Network, wallet_id: 
 pub fn open_recoverable_history(key: &QueueKey, network: Network, wallet_id: &[u8;32], slot: &[u8;16],
     sender: PublicKey, record: &[u8]) -> Result<(QueueIdentity, OutgoingHistory), QueueError> {
     let (identity, plaintext, offset) = decode_recoverable(key, network, wallet_id, slot, sender, record)?;
-    let history = open_history(key, &identity, &plaintext[offset..])?;
+    let history = open_history(key, &identity, plaintext.get(offset..).ok_or(QueueError)?)?;
     Ok((identity, history))
 }
 
 fn decode_recoverable(key: &QueueKey, network: Network, wallet_id: &[u8; 32], slot: &[u8; 16],
     sender: PublicKey, record: &[u8]) -> Result<(QueueIdentity, Zeroizing<Vec<u8>>, usize), QueueError> {
     if record.len() < 8 + 24 + 32 + 16 || record.len() > MAX_RECORD { return Err(QueueError); }
-    let (magic, offset) = if &record[..8] == RECOVERABLE_MAGIC { (RECOVERABLE_MAGIC, 32) }
-        else if &record[..8] == CORRELATED_MAGIC { (CORRELATED_MAGIC, 64) } else { return Err(QueueError); };
+    let (magic, offset) = if record.starts_with(RECOVERABLE_MAGIC) { (RECOVERABLE_MAGIC, 32) }
+        else if record.starts_with(CORRELATED_MAGIC) { (CORRELATED_MAGIC, 64) } else { return Err(QueueError); };
     let aad = recoverable_aad(magic, network, wallet_id, slot, &sender)?;
     let cipher = XChaCha20Poly1305::new_from_slice(key.0.as_ref()).map_err(|_| QueueError)?;
-    let plaintext = Zeroizing::new(cipher.decrypt(XNonce::from_slice(&record[8..32]),
-        Payload { msg: &record[32..], aad: &aad }).map_err(|_| QueueError)?);
+    let plaintext = Zeroizing::new(cipher.decrypt(XNonce::from_slice(record.get(8..32).ok_or(QueueError)?),
+        Payload { msg: record.get(32..).ok_or(QueueError)?, aad: &aad }).map_err(|_| QueueError)?);
     if plaintext.len() < offset { return Err(QueueError); }
-    let recipient = PublicKey::from_slice(&plaintext[..32]).map_err(|_| QueueError)?;
+    let recipient = PublicKey::from_slice(plaintext.get(..32).ok_or(QueueError)?).map_err(|_| QueueError)?;
     if recipient == sender { return Err(QueueError); }
     let identity = QueueIdentity { network, wallet_id: *wallet_id, slot: *slot, sender, recipient };
     Ok((identity, plaintext, offset))
@@ -196,7 +196,7 @@ pub fn payment_operation_slot(key: &QueueKey, identity: &QueueIdentity,
     mac.update(slate_id);
     let digest = mac.finalize().into_bytes();
     let mut slot = [0u8; 16];
-    slot.copy_from_slice(&digest[..16]);
+    slot.copy_from_slice(digest.first_chunk::<16>().ok_or(QueueError)?);
     if slot.iter().all(|b| *b == 0) { return Err(QueueError); }
     Ok(slot)
 }
@@ -212,7 +212,7 @@ pub fn incoming_event_reply_slot(key: &QueueKey, network: Network, wallet_id: &[
     mac.update(b"GrinSight Fly incoming envelope reply slot v1\0");
     mac.update(&[network.byte()]); mac.update(wallet_id); mac.update(local_sender.as_bytes()); mac.update(source);
     let digest = mac.finalize().into_bytes();
-    let mut slot = [0u8;16]; slot.copy_from_slice(&digest[..16]);
+    let mut slot = [0u8;16]; slot.copy_from_slice(digest.first_chunk::<16>().ok_or(QueueError)?);
     if slot.iter().all(|b| *b == 0) { return Err(QueueError); }
     Ok(slot)
 }
@@ -238,7 +238,7 @@ pub fn seal_bound_reply(key: &QueueKey, identity: &QueueIdentity, slate_id: &[u8
     }
     let digest = request_digest(request)?;
     let inner = Zeroizing::new(seal(key, identity, prepared, now)?);
-    let mut plaintext = Zeroizing::new(Vec::with_capacity(32 + inner.len()));
+    let mut plaintext = Zeroizing::new(Vec::with_capacity(32usize.saturating_add(inner.len())));
     plaintext.extend_from_slice(&digest);
     plaintext.extend_from_slice(&inner);
     let mut nonce = [0u8; 24];
@@ -248,7 +248,7 @@ pub fn seal_bound_reply(key: &QueueKey, identity: &QueueIdentity, slate_id: &[u8
     context.extend_from_slice(BOUND_REPLY_MAGIC);
     let encrypted = cipher.encrypt(XNonce::from_slice(&nonce),
         Payload { msg: &plaintext, aad: &context }).map_err(|_| QueueError)?;
-    let mut record = Vec::with_capacity(8 + 24 + encrypted.len());
+    let mut record = Vec::with_capacity(32usize.saturating_add(encrypted.len()));
     record.extend_from_slice(BOUND_REPLY_MAGIC);
     record.extend_from_slice(&nonce);
     record.extend_from_slice(&encrypted);
@@ -261,19 +261,19 @@ pub fn seal_bound_reply(key: &QueueKey, identity: &QueueIdentity, slate_id: &[u8
 pub fn open_bound_reply(key: &QueueKey, identity: &QueueIdentity, slate_id: &[u8; 16],
     request: &str, record: &[u8], now: u64) -> Result<PreparedMessage, QueueError> {
     let plaintext = decode_bound_reply(key, identity, slate_id, request, record)?;
-    open(key, identity, &plaintext[32..], now)
+    open(key, identity, plaintext.get(32..).ok_or(QueueError)?, now)
 }
 
 pub(super) fn open_bound_metadata(key: &QueueKey, identity: &QueueIdentity, slate_id: &[u8; 16],
     request: &str, record: &[u8]) -> Result<OutgoingMetadata, QueueError> {
     let plaintext = decode_bound_reply(key, identity, slate_id, request, record)?;
-    open_metadata(key, identity, &plaintext[32..])
+    open_metadata(key, identity, plaintext.get(32..).ok_or(QueueError)?)
 }
 
 fn decode_bound_reply(key: &QueueKey, identity: &QueueIdentity, slate_id: &[u8; 16],
     request: &str, record: &[u8]) -> Result<Zeroizing<Vec<u8>>, QueueError> {
     if record.len() < 8 + 24 + 32 + 16 || record.len() > MAX_RECORD
-        || &record[..8] != BOUND_REPLY_MAGIC
+        || !record.starts_with(BOUND_REPLY_MAGIC)
         || identity.slot != payment_operation_slot(key, identity, slate_id, PaymentStage::Standard1)? {
         return Err(QueueError);
     }
@@ -281,9 +281,9 @@ fn decode_bound_reply(key: &QueueKey, identity: &QueueIdentity, slate_id: &[u8; 
     let cipher = XChaCha20Poly1305::new_from_slice(key.0.as_ref()).map_err(|_| QueueError)?;
     let mut context = aad(identity);
     context.extend_from_slice(BOUND_REPLY_MAGIC);
-    let plaintext = Zeroizing::new(cipher.decrypt(XNonce::from_slice(&record[8..32]),
-        Payload { msg: &record[32..], aad: &context }).map_err(|_| QueueError)?);
-    if plaintext.len() < 32 || plaintext[..32] != digest { return Err(QueueError); }
+    let plaintext = Zeroizing::new(cipher.decrypt(XNonce::from_slice(record.get(8..32).ok_or(QueueError)?),
+        Payload { msg: record.get(32..).ok_or(QueueError)?, aad: &context }).map_err(|_| QueueError)?);
+    if !plaintext.starts_with(&digest) { return Err(QueueError); }
     Ok(plaintext)
 }
 
@@ -316,16 +316,16 @@ pub(super) fn seal_incoming(key: &QueueKey, identity: &QueueIdentity, event: &Ev
     let cipher = XChaCha20Poly1305::new_from_slice(key.0.as_ref()).map_err(|_| QueueError)?;
     let mut context = aad(identity); context.extend_from_slice(INBOX_MAGIC);
     let encrypted = cipher.encrypt(XNonce::from_slice(&nonce), Payload { msg: json.as_bytes(), aad: &context }).map_err(|_| QueueError)?;
-    let mut result = Vec::with_capacity(8 + 24 + encrypted.len());
+    let mut result = Vec::with_capacity(32usize.saturating_add(encrypted.len()));
     result.extend_from_slice(INBOX_MAGIC); result.extend_from_slice(&nonce); result.extend_from_slice(&encrypted);
     Ok(result)
 }
 
 pub(super) fn open_incoming(key: &QueueKey, identity: &QueueIdentity, bytes: &[u8]) -> Result<Event, QueueError> {
-    if bytes.len() < 8 + 24 + 16 || bytes.len() > MAX_RECORD || &bytes[..8] != INBOX_MAGIC { return Err(QueueError); }
+    if bytes.len() < 8 + 24 + 16 || bytes.len() > MAX_RECORD || !bytes.starts_with(INBOX_MAGIC) { return Err(QueueError); }
     let cipher = XChaCha20Poly1305::new_from_slice(key.0.as_ref()).map_err(|_| QueueError)?;
     let mut context = aad(identity); context.extend_from_slice(INBOX_MAGIC);
-    let json = Zeroizing::new(cipher.decrypt(XNonce::from_slice(&bytes[8..32]), Payload { msg: &bytes[32..], aad: &context }).map_err(|_| QueueError)?);
+    let json = Zeroizing::new(cipher.decrypt(XNonce::from_slice(bytes.get(8..32).ok_or(QueueError)?), Payload { msg: bytes.get(32..).ok_or(QueueError)?, aad: &context }).map_err(|_| QueueError)?);
     let event = Event::from_json(&*json).map_err(|_| QueueError)?;
     if !incoming_event_valid(&event, identity) { return Err(QueueError); }
     Ok(event)
@@ -342,10 +342,10 @@ pub(super) fn seal_ack(key: &QueueKey, identity: &QueueIdentity, event_id: &[u8;
 }
 
 pub(super) fn verify_ack(key: &QueueKey, identity: &QueueIdentity, record: &[u8], event_id: &[u8; 32]) -> Result<(), QueueError> {
-    if record.len() != 8 + 24 + 32 + 16 || &record[..8] != ACK_MAGIC { return Err(QueueError); }
+    if record.len() != 8 + 24 + 32 + 16 || !record.starts_with(ACK_MAGIC) { return Err(QueueError); }
     let cipher = XChaCha20Poly1305::new_from_slice(key.0.as_ref()).map_err(|_| QueueError)?;
     let mut context = aad(identity); context.extend_from_slice(ACK_MAGIC);
-    let value = Zeroizing::new(cipher.decrypt(XNonce::from_slice(&record[8..32]), Payload { msg: &record[32..], aad: &context }).map_err(|_| QueueError)?);
+    let value = Zeroizing::new(cipher.decrypt(XNonce::from_slice(record.get(8..32).ok_or(QueueError)?), Payload { msg: record.get(32..).ok_or(QueueError)?, aad: &context }).map_err(|_| QueueError)?);
     if value.as_slice() != event_id { return Err(QueueError); }
     Ok(())
 }
@@ -394,15 +394,15 @@ pub fn seal(key: &QueueKey, identity: &QueueIdentity, prepared: &PreparedMessage
     let plaintext = if let Some(history) = &prepared.local_history {
         if history.is_empty() || history.len() > protocol::MAX_RUMOR_CONTENT { return Err(QueueError); }
         context.extend_from_slice(HISTORY_MAGIC);
-        let mut bytes = Zeroizing::new(Vec::with_capacity(8 + json.len() + history.len()));
-        bytes.extend_from_slice(&(json.len() as u32).to_be_bytes());
-        bytes.extend_from_slice(&(history.len() as u32).to_be_bytes());
+        let mut bytes = Zeroizing::new(Vec::with_capacity(8usize.saturating_add(json.len()).saturating_add(history.len())));
+        bytes.extend_from_slice(&u32::try_from(json.len()).map_err(|_| QueueError)?.to_be_bytes());
+        bytes.extend_from_slice(&u32::try_from(history.len()).map_err(|_| QueueError)?.to_be_bytes());
         bytes.extend_from_slice(json.as_bytes());
         bytes.extend_from_slice(history.as_bytes());
         bytes
     } else { Zeroizing::new(json.as_bytes().to_vec()) };
     let ciphertext = cipher.encrypt(XNonce::from_slice(&nonce), Payload { msg: &plaintext, aad: &context }).map_err(|_| QueueError)?;
-    let mut record = Vec::with_capacity(8 + 24 + ciphertext.len());
+    let mut record = Vec::with_capacity(32usize.saturating_add(ciphertext.len()));
     record.extend_from_slice(magic); record.extend_from_slice(&nonce); record.extend_from_slice(&ciphertext);
     Ok(record)
 }
@@ -416,20 +416,20 @@ pub fn open(key: &QueueKey, identity: &QueueIdentity, record: &[u8], now: u64) -
 
 fn decode_event(key: &QueueKey, identity: &QueueIdentity, record: &[u8]) -> Result<(Event, Option<Zeroizing<String>>), QueueError> {
     if record.len() < 8 + 24 + 16 || record.len() > MAX_RECORD { return Err(QueueError); }
-    let history = &record[..8] == HISTORY_MAGIC;
-    if !history && &record[..8] != MAGIC { return Err(QueueError); }
+    let history = record.starts_with(HISTORY_MAGIC);
+    if !history && !record.starts_with(MAGIC) { return Err(QueueError); }
     let cipher = XChaCha20Poly1305::new_from_slice(key.0.as_ref()).map_err(|_| QueueError)?;
     let mut context = aad(identity); if history { context.extend_from_slice(HISTORY_MAGIC); }
-    let plaintext = Zeroizing::new(cipher.decrypt(XNonce::from_slice(&record[8..32]), Payload { msg: &record[32..], aad: &context }).map_err(|_| QueueError)?);
+    let plaintext = Zeroizing::new(cipher.decrypt(XNonce::from_slice(record.get(8..32).ok_or(QueueError)?), Payload { msg: record.get(32..).ok_or(QueueError)?, aad: &context }).map_err(|_| QueueError)?);
     let (json, retained) = if history {
         if plaintext.len() < 8 { return Err(QueueError); }
-        let json_len = u32::from_be_bytes(plaintext[0..4].try_into().map_err(|_| QueueError)?) as usize;
-        let text_len = u32::from_be_bytes(plaintext[4..8].try_into().map_err(|_| QueueError)?) as usize;
+        let json_len = u32::from_be_bytes(*plaintext.first_chunk::<4>().ok_or(QueueError)?) as usize;
+        let text_len = u32::from_be_bytes(plaintext.get(4..8).ok_or(QueueError)?.try_into().map_err(|_| QueueError)?) as usize;
         let split = 8usize.checked_add(json_len).ok_or(QueueError)?;
         if json_len > MAX_JSON || text_len == 0 || text_len > protocol::MAX_RUMOR_CONTENT
             || split.checked_add(text_len) != Some(plaintext.len()) { return Err(QueueError); }
-        let text = std::str::from_utf8(&plaintext[split..]).map_err(|_| QueueError)?;
-        (&plaintext[8..split], Some(Zeroizing::new(text.to_owned())))
+        let text = std::str::from_utf8(plaintext.get(split..).ok_or(QueueError)?).map_err(|_| QueueError)?;
+        (plaintext.get(8..split).ok_or(QueueError)?, Some(Zeroizing::new(text.to_owned())))
     } else {
         if plaintext.len() > MAX_JSON { return Err(QueueError); }
         (plaintext.as_slice(), None)
@@ -453,29 +453,30 @@ pub fn open_history(key: &QueueKey, identity: &QueueIdentity, record: &[u8]) -> 
 
 #[cfg(test)]
 mod tests {
+    use crate::checked::{Checked, TestResult};
     use super::*;
     use nostr_sdk::{EventBuilder, Keys, Tag, Timestamp};
 
-    async fn fixture() -> (QueueIdentity, PreparedMessage) {
+    async fn fixture() -> TestResult<(QueueIdentity, PreparedMessage)> {
         let alice = Keys::generate(); let bob = Keys::generate();
         let identity = QueueIdentity { network: Network::Floonet, wallet_id: [7; 32], slot: [3; 16], sender: alice.public_key(), recipient: bob.public_key() };
         let rumor = EventBuilder::new(Kind::PrivateDirectMessage, "FLY_SYNTHETIC_PLAINTEXT")
             .tag(Tag::public_key(bob.public_key())).build(alice.public_key());
-        let event = EventBuilder::gift_wrap(&alice, &bob.public_key(), rumor, [Tag::expiration(Timestamp::from(1900))]).await.unwrap();
+        let event = EventBuilder::gift_wrap(&alice, &bob.public_key(), rumor, [Tag::expiration(Timestamp::from(1900))]).await.checked()?;
         let prepared = PreparedMessage { event, sender: identity.sender, recipient: identity.recipient, expires_at: 1900, local_history: None };
-        (identity, prepared)
+        Ok((identity, prepared))
     }
 
     #[tokio::test]
-    async fn recoverable_record_binds_wallet_slot_sender_and_encrypted_recipient() {
-        let (identity, prepared) = fixture().await;
+    async fn recoverable_record_binds_wallet_slot_sender_and_encrypted_recipient() -> TestResult {
+        let (identity, prepared) = fixture().await?;
         let entropy = [0x41; 32];
-        let key = QueueKey::derive_from_wallet_entropy(&entropy, &identity).unwrap();
-        let recovered_key = QueueKey::derive_for_wallet_entropy(&entropy, identity.network, &identity.wallet_id).unwrap();
-        let record = seal_recoverable(&key, &identity, &prepared, 1000).unwrap();
+        let key = QueueKey::derive_from_wallet_entropy(&entropy, &identity).checked()?;
+        let recovered_key = QueueKey::derive_for_wallet_entropy(&entropy, identity.network, &identity.wallet_id).checked()?;
+        let record = seal_recoverable(&key, &identity, &prepared, 1000).checked()?;
         assert!(!record.windows(32).any(|w| w == identity.recipient.as_bytes()));
         let (recovered, event) = open_recoverable(&recovered_key, identity.network, &identity.wallet_id,
-            &identity.slot, identity.sender, &record, 1000).unwrap();
+            &identity.slot, identity.sender, &record, 1000).checked()?;
         assert_eq!(recovered.recipient, identity.recipient);
         assert_eq!(event.event.id, prepared.event.id);
         assert!(open_recoverable(&recovered_key, Network::Mainnet, &identity.wallet_id, &identity.slot, identity.sender, &record, 1000).is_err());
@@ -483,69 +484,72 @@ mod tests {
         assert!(open_recoverable(&recovered_key, identity.network, &identity.wallet_id, &[4; 16], identity.sender, &record, 1000).is_err());
         assert!(open_recoverable(&recovered_key, identity.network, &identity.wallet_id, &identity.slot, Keys::generate().public_key(), &record, 1000).is_err());
         assert!(open_recoverable(&recovered_key, identity.network, &identity.wallet_id, &identity.slot, identity.sender, &record, 1900).is_err());
-        let mut damaged = record; *damaged.last_mut().unwrap() ^= 1;
+        let mut damaged = record; *damaged.last_mut().checked()? ^= 1;
         assert!(open_recoverable(&recovered_key, identity.network, &identity.wallet_id, &identity.slot, identity.sender, &damaged, 1000).is_err());
+        Ok(())
     }
 
     #[tokio::test]
-    async fn correlated_reply_requires_original_event_and_preserves_old_formats() {
-        let (identity, prepared) = fixture().await;
-        let key = QueueKey::derive(&[9;32], &identity).unwrap();
+    async fn correlated_reply_requires_original_event_and_preserves_old_formats() -> TestResult {
+        let (identity, prepared) = fixture().await?;
+        let key = QueueKey::derive(&[9;32], &identity).checked()?;
         let source = [0x51;32];
-        let slot = incoming_event_reply_slot(&key, identity.network, &identity.wallet_id, identity.sender, &source).unwrap();
-        assert_eq!(slot, incoming_event_reply_slot(&key, identity.network, &identity.wallet_id, identity.sender, &source).unwrap());
-        assert_ne!(slot, incoming_event_reply_slot(&key, identity.network, &identity.wallet_id, identity.sender, &[0x52;32]).unwrap());
-        assert_ne!(slot, incoming_event_reply_slot(&key, Network::Mainnet, &identity.wallet_id, identity.sender, &source).unwrap());
-        let record = seal_correlated_recoverable(&key, &identity, &prepared, 1000, &source).unwrap();
+        let slot = incoming_event_reply_slot(&key, identity.network, &identity.wallet_id, identity.sender, &source).checked()?;
+        assert_eq!(slot, incoming_event_reply_slot(&key, identity.network, &identity.wallet_id, identity.sender, &source).checked()?);
+        assert_ne!(slot, incoming_event_reply_slot(&key, identity.network, &identity.wallet_id, identity.sender, &[0x52;32]).checked()?);
+        assert_ne!(slot, incoming_event_reply_slot(&key, Network::Mainnet, &identity.wallet_id, identity.sender, &source).checked()?);
+        let record = seal_correlated_recoverable(&key, &identity, &prepared, 1000, &source).checked()?;
         assert!(!record.windows(32).any(|part| part == source));
         assert_eq!(open_correlated_recoverable(&key, identity.network, &identity.wallet_id, &identity.slot,
-            identity.sender, &source, &record, 1000).unwrap().1.event.id, prepared.event.id);
+            identity.sender, &source, &record, 1000).checked()?.1.event.id, prepared.event.id);
         assert_eq!(open_recoverable(&key, identity.network, &identity.wallet_id, &identity.slot,
-            identity.sender, &record, 1000).unwrap().1.event.id, prepared.event.id);
+            identity.sender, &record, 1000).checked()?.1.event.id, prepared.event.id);
         assert!(open_correlated_recoverable(&key, identity.network, &identity.wallet_id, &identity.slot,
             identity.sender, &[0x52;32], &record, 1000).is_err());
-        let old = seal_recoverable(&key, &identity, &prepared, 1000).unwrap();
+        let old = seal_recoverable(&key, &identity, &prepared, 1000).checked()?;
         assert!(open_correlated_recoverable(&key, identity.network, &identity.wallet_id, &identity.slot,
             identity.sender, &source, &old, 1000).is_err());
         assert!(seal_correlated_recoverable(&key, &identity, &prepared, 1000, &[0;32]).is_err());
+        Ok(())
     }
 
     #[tokio::test]
-    async fn payment_operation_slots_are_stable_across_contacts_and_bound_to_wallet_and_stage() {
-        let (identity, _) = fixture().await;
-        let key = QueueKey::derive(&[9; 32], &identity).unwrap();
+    async fn payment_operation_slots_are_stable_across_contacts_and_bound_to_wallet_and_stage() -> TestResult {
+        let (identity, _) = fixture().await?;
+        let key = QueueKey::derive(&[9; 32], &identity).checked()?;
         let slate_id = [10; 16];
-        let first = payment_operation_slot(&key, &identity, &slate_id, PaymentStage::Standard1).unwrap();
+        let first = payment_operation_slot(&key, &identity, &slate_id, PaymentStage::Standard1).checked()?;
         let mut different_transport_slot = identity;
         different_transport_slot.slot = [11; 16];
         assert_eq!(first, payment_operation_slot(&key, &different_transport_slot,
-            &slate_id, PaymentStage::Standard1).unwrap());
-        assert_ne!(first, payment_operation_slot(&key, &identity, &slate_id, PaymentStage::Standard2).unwrap());
-        assert_ne!(first, payment_operation_slot(&key, &identity, &[12; 16], PaymentStage::Standard1).unwrap());
+            &slate_id, PaymentStage::Standard1).checked()?);
+        assert_ne!(first, payment_operation_slot(&key, &identity, &slate_id, PaymentStage::Standard2).checked()?);
+        assert_ne!(first, payment_operation_slot(&key, &identity, &[12; 16], PaymentStage::Standard1).checked()?);
         let mut other = identity;
         other.recipient = Keys::generate().public_key();
-        assert_eq!(first, payment_operation_slot(&key, &other, &slate_id, PaymentStage::Standard1).unwrap());
+        assert_eq!(first, payment_operation_slot(&key, &other, &slate_id, PaymentStage::Standard1).checked()?);
         other = identity;
         other.network = Network::Mainnet;
-        assert_ne!(first, payment_operation_slot(&key, &other, &slate_id, PaymentStage::Standard1).unwrap());
+        assert_ne!(first, payment_operation_slot(&key, &other, &slate_id, PaymentStage::Standard1).checked()?);
         other = identity;
         other.wallet_id[0] ^= 1;
-        assert_ne!(first, payment_operation_slot(&key, &other, &slate_id, PaymentStage::Standard1).unwrap());
-        let other_key = QueueKey::derive(&[8; 32], &identity).unwrap();
-        assert_ne!(first, payment_operation_slot(&other_key, &identity, &slate_id, PaymentStage::Standard1).unwrap());
+        assert_ne!(first, payment_operation_slot(&key, &other, &slate_id, PaymentStage::Standard1).checked()?);
+        let other_key = QueueKey::derive(&[8; 32], &identity).checked()?;
+        assert_ne!(first, payment_operation_slot(&other_key, &identity, &slate_id, PaymentStage::Standard1).checked()?);
         assert!(payment_operation_slot(&key, &identity, &[0; 16], PaymentStage::Standard1).is_err());
+        Ok(())
     }
 
     #[tokio::test]
-    async fn bound_reply_refuses_modified_request_peer_and_storage_corruption() {
-        let (mut identity, prepared) = fixture().await;
-        let key = QueueKey::derive(&[9; 32], &identity).unwrap();
+    async fn bound_reply_refuses_modified_request_peer_and_storage_corruption() -> TestResult {
+        let (mut identity, prepared) = fixture().await?;
+        let key = QueueKey::derive(&[9; 32], &identity).checked()?;
         let slate_id = [10; 16];
-        identity.slot = payment_operation_slot(&key, &identity, &slate_id, PaymentStage::Standard1).unwrap();
+        identity.slot = payment_operation_slot(&key, &identity, &slate_id, PaymentStage::Standard1).checked()?;
         let request = "BEGINSLATEPACK. synthetic ENDSLATEPACK.";
-        let record = seal_bound_reply(&key, &identity, &slate_id, request, &prepared, 1000).unwrap();
+        let record = seal_bound_reply(&key, &identity, &slate_id, request, &prepared, 1000).checked()?;
         assert!(!record.windows(request.len()).any(|window| window == request.as_bytes()));
-        assert_eq!(open_bound_reply(&key, &identity, &slate_id, request, &record, 1000).unwrap().event.id,
+        assert_eq!(open_bound_reply(&key, &identity, &slate_id, request, &record, 1000).checked()?.event.id,
             prepared.event.id);
         assert!(open_bound_reply(&key, &identity, &slate_id,
             "BEGINSLATEPACK. modified ENDSLATEPACK.", &record, 1000).is_err());
@@ -554,82 +558,85 @@ mod tests {
         other.recipient = Keys::generate().public_key();
         assert!(open_bound_reply(&key, &other, &slate_id, request, &record, 1000).is_err());
         let mut corrupt = record.clone();
-        let last = corrupt.len() - 1;
-        corrupt[last] ^= 1;
+        *corrupt.last_mut().checked()? ^= 1;
         assert!(open_bound_reply(&key, &identity, &slate_id, request, &corrupt, 1000).is_err());
         assert!(open_bound_reply(&key, &identity, &slate_id, request, &record, 1900).is_err());
+        Ok(())
     }
 
     #[tokio::test]
-    async fn offline_window_limit_is_enforced_by_the_record_codec() {
+    async fn offline_window_limit_is_enforced_by_the_record_codec() -> TestResult {
         let alice = Keys::generate();
         let bob = Keys::generate();
         let identity = QueueIdentity { network: Network::Floonet, wallet_id: [7; 32], slot: [3; 16],
             sender: alice.public_key(), recipient: bob.public_key() };
-        let key = QueueKey::derive(&[9; 32], &identity).unwrap();
+        let key = QueueKey::derive(&[9; 32], &identity).checked()?;
         for (extra, valid) in [(MAX_DELIVERY_TTL, true), (MAX_DELIVERY_TTL + 1, false)] {
-            let expiry = 1000 + extra;
+            let expiry = 1000u64.checked_add(extra).checked()?;
             let rumor = EventBuilder::new(Kind::PrivateDirectMessage, "synthetic")
                 .tag(Tag::public_key(identity.recipient)).build(identity.sender);
             let event = EventBuilder::gift_wrap(&alice, &identity.recipient, rumor,
-                [Tag::expiration(Timestamp::from(expiry))]).await.unwrap();
+                [Tag::expiration(Timestamp::from(expiry))]).await.checked()?;
             let prepared = PreparedMessage { event, sender: identity.sender, recipient: identity.recipient,
                 expires_at: expiry, local_history: None };
             let record = seal(&key, &identity, &prepared, 1000);
             assert_eq!(record.is_ok(), valid);
             if let Ok(record) = record {
-                assert_eq!(open(&key, &identity, &record, 1000 + 3600).unwrap().event.id, prepared.event.id);
+                assert_eq!(open(&key, &identity, &record, 1000 + 3600).checked()?.event.id, prepared.event.id);
                 assert!(open(&key, &identity, &record, expiry).is_err());
             }
         }
+        Ok(())
     }
 
     #[tokio::test]
-    async fn encrypted_roundtrip_preserves_event_id_and_refuses_tampering() {
-        let (identity, prepared) = fixture().await;
-        let key = QueueKey::derive(&[9; 32], &identity).unwrap();
-        let record = seal(&key, &identity, &prepared, 1000).unwrap();
-        let other = seal(&key, &identity, &prepared, 1000).unwrap();
+    async fn encrypted_roundtrip_preserves_event_id_and_refuses_tampering() -> TestResult {
+        let (identity, prepared) = fixture().await?;
+        let key = QueueKey::derive(&[9; 32], &identity).checked()?;
+        let record = seal(&key, &identity, &prepared, 1000).checked()?;
+        let other = seal(&key, &identity, &prepared, 1000).checked()?;
         assert_ne!(record, other);
         assert!(!record.windows(b"FLY_SYNTHETIC_PLAINTEXT".len()).any(|s| s == b"FLY_SYNTHETIC_PLAINTEXT"));
         assert!(!record.windows(32).any(|s| s == identity.recipient.as_bytes()));
-        let recovered = open(&key, &identity, &record, 1000).unwrap();
+        let recovered = open(&key, &identity, &record, 1000).checked()?;
         assert_eq!(recovered.event.id, prepared.event.id);
         assert_eq!(recovered.event.as_json(), prepared.event.as_json());
-        for index in [0, 8, 31, record.len() - 1] {
-            let mut corrupt = record.clone(); corrupt[index] ^= 1;
+        for index in [0, 8, 31, record.len().checked_sub(1).checked()?] {
+            let mut corrupt = record.clone(); *corrupt.get_mut(index).checked()? ^= 1;
             assert!(open(&key, &identity, &corrupt, 1000).is_err());
         }
-        for n in [0, 8, 31, record.len() - 1] { assert!(open(&key, &identity, &record[..n], 1000).is_err()); }
+        for n in [0, 8, 31, record.len().checked_sub(1).checked()?] { assert!(open(&key, &identity, record.get(..n).checked()?, 1000).is_err()); }
         assert!(open(&key, &identity, &record, 1900).is_err());
         assert!(open_history(&key, &identity, &record).is_err());
+        Ok(())
     }
 
     #[tokio::test]
-    async fn optional_outgoing_history_survives_expiry_without_enabling_resend() {
-        let (identity, mut prepared) = fixture().await;
-        let key = QueueKey::derive(&[9; 32], &identity).unwrap();
+    async fn optional_outgoing_history_survives_expiry_without_enabling_resend() -> TestResult {
+        let (identity, mut prepared) = fixture().await?;
+        let key = QueueKey::derive(&[9; 32], &identity).checked()?;
         prepared.local_history = Some(Zeroizing::new("FLY_SYNTHETIC_PLAINTEXT".to_owned()));
-        let record = seal(&key, &identity, &prepared, 1000).unwrap();
+        let record = seal(&key, &identity, &prepared, 1000).checked()?;
         assert!(!record.windows(b"FLY_SYNTHETIC_PLAINTEXT".len()).any(|v| v == b"FLY_SYNTHETIC_PLAINTEXT"));
-        assert_eq!(open(&key, &identity, &record, 1000).unwrap().event.id, prepared.event.id);
+        assert_eq!(open(&key, &identity, &record, 1000).checked()?.event.id, prepared.event.id);
         assert!(open(&key, &identity, &record, 1900).is_err());
-        let history = open_history(&key, &identity, &record).unwrap();
+        let history = open_history(&key, &identity, &record).checked()?;
         assert_eq!(history.event_id, prepared.event.id);
         assert_eq!(history.expires_at, 1900);
         assert_eq!(history.text(), "FLY_SYNTHETIC_PLAINTEXT");
-        let wrong_key = QueueKey::derive(&[8; 32], &identity).unwrap();
+        let wrong_key = QueueKey::derive(&[8; 32], &identity).checked()?;
         assert!(open_history(&wrong_key, &identity, &record).is_err());
-        let mut corrupt = record.clone(); let last = corrupt.len()-1; corrupt[last] ^= 1;
+        let mut corrupt = record.clone(); *corrupt.last_mut().checked()? ^= 1;
         assert!(open_history(&key, &identity, &corrupt).is_err());
+        Ok(())
     }
 
     #[tokio::test]
-    async fn wrong_wallet_network_contact_or_key_is_rejected() {
-        let (identity, prepared) = fixture().await;
-        let key = QueueKey::derive(&[9; 32], &identity).unwrap();
-        let record = seal(&key, &identity, &prepared, 1000).unwrap();
-        let wrong_key = QueueKey::derive(&[8; 32], &identity).unwrap();
+    async fn wrong_wallet_network_contact_or_key_is_rejected() -> TestResult {
+        let (identity, prepared) = fixture().await?;
+        let key = QueueKey::derive(&[9; 32], &identity).checked()?;
+        let record = seal(&key, &identity, &prepared, 1000).checked()?;
+        let wrong_key = QueueKey::derive(&[8; 32], &identity).checked()?;
         assert!(open(&wrong_key, &identity, &record, 1000).is_err());
         let mut changed = identity; changed.network = Network::Mainnet;
         assert!(open(&key, &changed, &record, 1000).is_err());
@@ -641,41 +648,44 @@ mod tests {
         assert!(open(&key, &changed, &record, 1000).is_err());
         assert!(seal(&key, &changed, &prepared, 1000).is_err());
         assert!(QueueKey::derive(&[0; 32], &identity).is_err());
+        Ok(())
     }
 
     #[tokio::test]
-    async fn wallet_entropy_derives_stable_scoped_key_without_storing_entropy() {
-        let (identity, prepared) = fixture().await;
+    async fn wallet_entropy_derives_stable_scoped_key_without_storing_entropy() -> TestResult {
+        let (identity, prepared) = fixture().await?;
         let seed = [0x42; 16];
-        let first = QueueKey::derive_from_wallet_entropy(&seed, &identity).unwrap();
-        let again = QueueKey::derive_from_wallet_entropy(&seed, &identity).unwrap();
-        let record = seal(&first, &identity, &prepared, 1000).unwrap();
-        assert_eq!(open(&again, &identity, &record, 1000).unwrap().event.id, prepared.event.id);
+        let first = QueueKey::derive_from_wallet_entropy(&seed, &identity).checked()?;
+        let again = QueueKey::derive_from_wallet_entropy(&seed, &identity).checked()?;
+        let record = seal(&first, &identity, &prepared, 1000).checked()?;
+        assert_eq!(open(&again, &identity, &record, 1000).checked()?.event.id, prepared.event.id);
         assert!(!record.windows(seed.len()).any(|window| window == seed));
-        let wrong = QueueKey::derive_from_wallet_entropy(&[0x43; 16], &identity).unwrap();
+        let wrong = QueueKey::derive_from_wallet_entropy(&[0x43; 16], &identity).checked()?;
         assert!(open(&wrong, &identity, &record, 1000).is_err());
         assert!(QueueKey::derive_from_wallet_entropy(&[1; 15], &identity).is_err());
         let mut other = identity; other.wallet_id[0] ^= 1;
-        let other_key = QueueKey::derive_from_wallet_entropy(&seed, &other).unwrap();
+        let other_key = QueueKey::derive_from_wallet_entropy(&seed, &other).checked()?;
         assert!(open(&other_key, &identity, &record, 1000).is_err());
+        Ok(())
     }
 
     #[cfg(windows)]
-    #[cfg(feature = "repo-linked-tests")]
+    #[cfg(feature = "windows-vault-queue-research")]
     #[tokio::test]
-    async fn vault_opened_synthetic_wallet_recovers_queue_key() {
+    async fn vault_opened_synthetic_wallet_recovers_queue_key() -> TestResult {
         use fly_vault_research::{Network as VaultNetwork, WalletIdentity};
-        let (identity, prepared) = fixture().await;
+        let (identity, prepared) = fixture().await?;
         let vault_id = WalletIdentity { network: VaultNetwork::Floonet, wallet_id: identity.wallet_id };
         let seed = Zeroizing::new([0x42u8; 16]);
-        let container = fly_vault_research::seal(&*seed, "synthetic-password", &vault_id).unwrap();
+        let container = fly_vault_research::seal(&*seed, "synthetic-password", &vault_id).checked()?;
         assert!(fly_vault_research::open(&container, "wrong-password", &vault_id).is_err());
-        let unlocked = fly_vault_research::open(&container, "synthetic-password", &vault_id).unwrap();
-        let key = QueueKey::derive_from_wallet_entropy(&unlocked, &identity).unwrap();
-        let record = seal(&key, &identity, &prepared, 1000).unwrap();
+        let unlocked = fly_vault_research::open(&container, "synthetic-password", &vault_id).checked()?;
+        let key = QueueKey::derive_from_wallet_entropy(&unlocked, &identity).checked()?;
+        let record = seal(&key, &identity, &prepared, 1000).checked()?;
         drop(key); drop(unlocked);
-        let reopened = fly_vault_research::open(&container, "synthetic-password", &vault_id).unwrap();
-        let key = QueueKey::derive_from_wallet_entropy(&reopened, &identity).unwrap();
-        assert_eq!(open(&key, &identity, &record, 1000).unwrap().event.id, prepared.event.id);
+        let reopened = fly_vault_research::open(&container, "synthetic-password", &vault_id).checked()?;
+        let key = QueueKey::derive_from_wallet_entropy(&reopened, &identity).checked()?;
+        assert_eq!(open(&key, &identity, &record, 1000).checked()?.event.id, prepared.event.id);
+        Ok(())
     }
 }

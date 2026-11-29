@@ -2,6 +2,13 @@
 //! (specification 7.19): a wallet made from an existing seed, or one that
 //! was away for longer than the chain layer keeps blocks, is handed what is
 //! unspent piece by piece and keeps what its seed opens.
+#[path = "../../../test-support/checked.rs"]
+mod checked;
+use checked::{Checked, TestFailure, TestResult};
+#[path = "support/signing.rs"]
+mod signing;
+use signing::FixtureSigning;
+
 use fly_paycore_keys::path::KeyPath;
 use fly_paycore_store::sim::{Sim, SimDir, SimGuard};
 use fly_paycore_store::{Identity, RootKey};
@@ -27,14 +34,14 @@ fn id() -> Identity {
         instance: [9; 16],
     }
 }
-fn kc(seed: u8) -> ExtKeychain {
-    ExtKeychain::from_seed(&[seed; 32], true).unwrap()
+fn kc(seed: u8) -> TestResult<ExtKeychain> {
+    Ok(ExtKeychain::from_seed(&[seed; 32], true).checked()?)
 }
-fn create(sim: &Sim, seed: u8) -> C {
-    Core::create(sim.dir(), sim.guard(), &RootKey::new([0x42; 32]), id(), kc(seed), 0, MATURITY).unwrap()
+fn create(sim: &Sim, seed: u8) -> TestResult<C> {
+    Ok(Core::create(sim.dir(), sim.guard(), &RootKey::new([0x42; 32]), id(), kc(seed)?, 0, MATURITY).checked()?)
 }
-fn open(sim: &Sim, seed: u8) -> C {
-    Core::open(sim.dir(), sim.guard(), &RootKey::new([0x42; 32]), id(), kc(seed), MATURITY).unwrap().0
+fn open(sim: &Sim, seed: u8) -> TestResult<C> {
+    Ok(Core::open(sim.dir(), sim.guard(), &RootKey::new([0x42; 32]), id(), kc(seed)?, MATURITY).checked()?.0)
 }
 
 #[derive(Clone)]
@@ -56,6 +63,14 @@ struct World {
     blocks: Vec<Advance>,
     paths: u32,
 }
+fn fixture_hash(height: u64) -> [u8; 32] {
+    let [low, high, ..] = height.to_le_bytes();
+    let mut result = [low; 32];
+    let [_, second, ..] = &mut result;
+    *second = high;
+    result
+}
+
 impl World {
     fn new() -> World {
         World {
@@ -66,26 +81,26 @@ impl World {
             paths: 0,
         }
     }
-    fn hash(&self, height: u64) -> [u8; 32] {
-        self.blocks[height as usize - 1].hash
+    fn hash(&self, height: u64) -> TestResult<[u8; 32]> {
+        let offset = height.checked_sub(1).checked()?;
+        Ok(self.blocks.get(usize::try_from(offset).checked()?).checked()?.hash)
     }
     /// The next block: it pays `(seed, value, coinbase)` and spends `spend`.
-    fn block(&mut self, pay: &[(u8, u64, bool)], spend: &[Commitment]) -> Vec<Commitment> {
-        self.height += 1;
+    fn block(&mut self, pay: &[(u8, u64, bool)], spend: &[Commitment]) -> TestResult<Vec<Commitment>> {
+        self.height = self.height.checked_add(1).checked()?;
         let mut a = Advance {
             height: self.height,
-            hash: [self.height as u8; 32],
+            hash: fixture_hash(self.height),
             ..Advance::default()
         };
-        a.hash[1] = (self.height >> 8) as u8;
         a.hash[2] = self.branch;
         let mut made = Vec::new();
         for (seed, value, coinbase) in pay {
-            let k = kc(*seed);
+            let k = kc(*seed)?;
             let key = KeyPath::Legacy { account: 0, index: self.paths }.to_identifier();
-            self.paths += 1;
-            let commit = k.commit(*value, &key, SwitchCommitmentType::Regular).unwrap();
-            let rp = proof::create(&k, &ProofBuilder::new(&k), *value, &key, SwitchCommitmentType::Regular, commit, None).unwrap();
+            self.paths = self.paths.checked_add(1).checked()?;
+            let commit = k.commit(*value, &key, SwitchCommitmentType::Regular).checked()?;
+            let rp = proof::create(&k, &ProofBuilder::new(&k), *value, &key, SwitchCommitmentType::Regular, commit, None).checked()?;
             a.outputs.push((commit, rp, self.outs.len() as u64, *coinbase));
             self.outs.push(Out {
                 commit,
@@ -97,24 +112,23 @@ impl World {
             made.push(commit);
         }
         for c in spend {
-            let out = self.outs.iter_mut().find(|o| o.commit == *c && o.died.is_none()).expect("spends what is unspent");
+            let out = self.outs.iter_mut().find(|o| o.commit == *c && o.died.is_none()).checked().map_err(|error| TestFailure::new(format_args!("{}: {error}", "spends what is unspent")))?;
             out.died = Some(self.height);
             a.inputs.push(*c);
         }
         self.blocks.push(a);
-        made
+        Ok(made)
     }
     /// The next block: it holds this transaction and nothing else.
-    fn mine_tx(&mut self, tx: &[u8]) -> Vec<Commitment> {
+    fn mine_tx(&mut self, tx: &[u8]) -> TestResult<Vec<Commitment>> {
         let tx: grin_core::core::Transaction =
-            grin_core::ser::deserialize(&mut &tx[..], grin_core::ser::ProtocolVersion::local(), grin_core::ser::DeserializationMode::default()).unwrap();
-        self.height += 1;
+            grin_core::ser::deserialize(&mut &tx[..], grin_core::ser::ProtocolVersion::local(), grin_core::ser::DeserializationMode::default()).checked()?;
+        self.height = self.height.checked_add(1).checked()?;
         let mut a = Advance {
             height: self.height,
-            hash: [self.height as u8; 32],
+            hash: fixture_hash(self.height),
             ..Advance::default()
         };
-        a.hash[1] = (self.height >> 8) as u8;
         a.hash[2] = self.branch;
         let mut made = Vec::new();
         for o in tx.outputs() {
@@ -131,38 +145,51 @@ impl World {
         let inputs: Vec<grin_core::core::transaction::CommitWrapper> = tx.inputs().into();
         for i in inputs {
             let c = i.commitment();
-            self.outs.iter_mut().find(|o| o.commit == c && o.died.is_none()).expect("spends what is unspent").died = Some(self.height);
+            self.outs.iter_mut().find(|o| o.commit == c && o.died.is_none()).checked().map_err(|error| TestFailure::new(format_args!("{}: {error}", "spends what is unspent")))?.died = Some(self.height);
             a.inputs.push(c);
         }
         a.kernels = tx.kernels().iter().map(|k| k.excess).collect();
         self.blocks.push(a);
-        made
+        Ok(made)
     }
-    fn empty(&mut self, n: u64) {
-        (0..n).for_each(|_| {
-            self.block(&[], &[]);
-        });
+    /// Put a spent output's commitment and proof at a new live leaf.
+    fn repeat_spent_leaf(&mut self, commit: Commitment) -> TestResult {
+        assert!(self.outs.iter().filter(|o| o.commit == commit).all(|o| o.died.is_some()));
+        let mut output = self.outs.iter().find(|o| o.commit == commit).checked()?.clone();
+        self.block(&[], &[])?;
+        output.born = self.height;
+        output.died = None;
+        self.blocks.last_mut().checked()?.outputs.push((commit, output.proof, self.outs.len() as u64, output.coinbase));
+        self.outs.push(output);
+        Ok(())
+    }
+    fn empty(&mut self, count: u64) -> TestResult {
+        for _ in 0..count {
+            self.block(&[], &[])?;
+        }
+        Ok(())
     }
     /// Give the wallet every block above its position.
-    fn feed(&self, w: &mut C) {
+    fn feed(&self, w: &mut C) -> TestResult {
         let from = w.tip_height().unwrap_or(0);
-        for a in &self.blocks[from as usize..] {
-            w.chain_advance(a).unwrap();
+        for a in self.blocks.get(usize::try_from(from).checked()?..).checked()? {
+            w.chain_advance(a).checked()?;
         }
+        Ok(())
     }
     fn pieces(&self, before: u64) -> u64 {
         (self.outs.iter().filter(|o| o.born <= before).count() as u64).div_ceil(STRETCH).max(1)
     }
     /// Piece `i` as an honest chain layer gives it while it stands at the
     /// tip: complete up to `before`.
-    fn piece(&self, i: u64, before: u64) -> OldPiece {
+    fn piece(&self, i: u64, before: u64) -> TestResult<OldPiece> {
         let pieces = self.pieces(before);
         let mut p = OldPiece {
             piece: i,
-            last: i + 1 == pieces,
+            last: i.checked_add(1).checked()? == pieces,
             pieces,
             before,
-            at: (self.height, self.hash(self.height)),
+            at: (self.height, self.hash(self.height)?),
             outputs: Vec::new(),
             bare: None,
         };
@@ -171,64 +198,65 @@ impl World {
                 p.outputs.push((o.commit, o.proof, pos as u64, o.coinbase));
             }
         }
-        p
+        Ok(p)
     }
     /// The same piece without range proofs: what is unspent in it.
-    fn bare(&self, i: u64, before: u64) -> OldPiece {
-        let mut p = self.piece(i, before);
+    fn bare(&self, i: u64, before: u64) -> TestResult<OldPiece> {
+        let mut p = self.piece(i, before)?;
         p.bare = Some(p.outputs.drain(..).map(|(commit, _, pos, _)| (commit.0, pos)).collect());
-        p
+        Ok(p)
     }
     /// Piece `i` as an honest chain layer gives it to a wallet that says
     /// it knew its outputs up to the block `since`: without range proofs
     /// if the stretch was full by that block and the block is of this
     /// chain, whole otherwise.
-    fn piece_since(&self, i: u64, before: u64, since: (u64, [u8; 32])) -> OldPiece {
-        let on_chain = since.0 >= 1 && since.0 <= self.height && self.hash(since.0) == since.1;
+    fn piece_since(&self, i: u64, before: u64, since: (u64, [u8; 32])) -> TestResult<OldPiece> {
+        let on_chain = since.0 >= 1 && since.0 <= self.height && self.hash(since.0)? == since.1;
         let there = self.outs.iter().filter(|o| o.born <= since.0).count() as u64;
-        if on_chain && (i + 1) * STRETCH <= there {
-            self.bare(i, before)
+        Ok(if on_chain && i.checked_add(1).and_then(|n| n.checked_mul(STRETCH)).checked()? <= there {
+            self.bare(i, before)?
         } else {
-            self.piece(i, before)
-        }
+            self.piece(i, before)?
+        })
     }
     /// Read every piece that is left the way the handler does: with the
     /// block the search names, if it names one. Returns how many pieces
     /// came without range proofs and how many whole.
-    fn search_since(&self, w: &mut C, before: u64) -> (u64, u64) {
-        let (mut bare, mut whole) = (0, 0);
+    fn search_since(&self, w: &mut C, before: u64) -> TestResult<(u64, u64)> {
+        let (mut bare, mut whole) = (0u64, 0u64);
         while let Some(s) = w.old_search().filter(|s| s.next.is_some()) {
-            let i = s.next.unwrap();
+            let i = s.next.checked()?;
             let piece = match s.since {
-                Some(since) => self.piece_since(i, before, since),
-                None => self.piece(i, before),
+                Some(since) => self.piece_since(i, before, since)?,
+                None => self.piece(i, before)?,
             };
             if piece.bare.is_some() {
-                bare += 1;
+                bare = bare.checked_add(1).checked()?;
             } else {
-                whole += 1;
+                whole = whole.checked_add(1).checked()?;
             }
-            w.old_apply(&piece).unwrap();
+            w.old_apply(&piece).checked()?;
         }
-        (bare, whole)
+        Ok((bare, whole))
     }
     /// Read every piece that is left, complete up to `before`.
-    fn search(&self, w: &mut C, before: u64) {
+    fn search(&self, w: &mut C, before: u64) -> TestResult {
         while let Some(i) = w.old_search().and_then(|s| s.next) {
-            w.old_apply(&self.piece(i, before)).unwrap();
+            w.old_apply(&self.piece(i, before)?).checked()?;
         }
+        Ok(())
     }
     /// What `seed` holds unspent, as the chain has it.
-    fn holds(&self, seed: u8) -> Vec<([u8; 33], u64)> {
-        let k = kc(seed);
-        let mut all: Vec<([u8; 33], u64)> = self
-            .outs
-            .iter()
-            .filter(|o| o.died.is_none())
-            .filter_map(|o| fly_paycore_keys::scan::rewind(&k, o.commit, o.proof).unwrap().map(|f| (o.commit.0, f.amount)))
-            .collect();
+    fn holds(&self, seed: u8) -> TestResult<Vec<([u8; 33], u64)>> {
+        let k = kc(seed)?;
+        let mut all = Vec::new();
+        for output in self.outs.iter().filter(|output| output.died.is_none()) {
+            if let Some(owned) = fly_paycore_keys::scan::rewind(&k, output.commit, output.proof).checked()? {
+                all.push((output.commit.0, owned.amount));
+            }
+        }
         all.sort();
-        all
+        Ok(all)
     }
 }
 
@@ -237,11 +265,12 @@ fn held(w: &C) -> Vec<([u8; 33], u64)> {
     all.sort();
     all
 }
-fn refused(r: Result<usize, CoreError>, why: &str) {
-    match r {
-        Err(CoreError::Refused(said)) => assert_eq!(said, why),
-        other => panic!("expected the refusal \"{why}\", got {other:?}"),
-    }
+fn refused(r: Result<usize, CoreError>, why: &str) -> TestResult {
+    let Err(CoreError::Refused(said)) = r else {
+        return Err(TestFailure::new(format_args!("expected refusal {why:?}, got {r:?}")));
+    };
+    assert_eq!(said, why);
+    Ok(())
 }
 /// Where the search stands, without the block it began with.
 fn search_of(w: &C) -> Option<(Option<u64>, u64, u64, u64)> {
@@ -257,7 +286,7 @@ fn since_of(w: &C) -> Option<u64> {
 /// Real proofs from the two wallet codecs. The archived piece contains no
 /// creation heights, even when the anchor is many years past the fork.
 #[test]
-fn legacy_and_modern_proofs_reach_the_same_balance_via_blocks_and_a_late_archive() {
+fn legacy_and_modern_proofs_reach_the_same_balance_via_blocks_and_a_late_archive() -> TestResult {
     use grin_core::consensus::{HARD_FORK_INTERVAL, TESTNET_FIRST_HARD_FORK, WEEK_HEIGHT};
     use grin_core::libtx::proof::LegacyProofBuilder;
     global::set_local_chain_type(ChainTypes::Mainnet);
@@ -266,15 +295,15 @@ fn legacy_and_modern_proofs_reach_the_same_balance_via_blocks_and_a_late_archive
         .into_iter()
         .enumerate()
     {
-        let k = kc(seed);
+        let k = kc(seed)?;
         let path = KeyPath::Legacy {
             account: 0,
-            index: i as u32,
+            index: u32::try_from(i).checked()?,
         }
         .to_identifier();
         let amount = value * GRIN;
         let kind = SwitchCommitmentType::Regular;
-        let c = k.commit(amount, &path, kind).unwrap();
+        let c = k.commit(amount, &path, kind).checked()?;
         let rp = if legacy {
             proof::create(
                 &k,
@@ -285,9 +314,9 @@ fn legacy_and_modern_proofs_reach_the_same_balance_via_blocks_and_a_late_archive
                 c,
                 None,
             )
-            .unwrap()
+            .checked()?
         } else {
-            proof::create(&k, &ProofBuilder::new(&k), amount, &path, kind, c, None).unwrap()
+            proof::create(&k, &ProofBuilder::new(&k), amount, &path, kind, c, None).checked()?
         };
         mixed.push((c, rp, i as u64, false));
     }
@@ -301,19 +330,19 @@ fn legacy_and_modern_proofs_reach_the_same_balance_via_blocks_and_a_late_archive
                 sim.guard(),
                 &RootKey::new([0x42; 32]),
                 ident,
-                kc(1),
+                kc(1)?,
                 0,
                 MATURITY,
             )
-            .unwrap();
-            w.chain_reanchor(height - 1, [1; 32]).unwrap();
+            .checked()?;
+            w.chain_reanchor(height - 1, [1; 32]).checked()?;
             w.chain_advance(&Advance {
                 height,
                 hash: [2; 32],
                 outputs: mixed.clone(),
                 ..Advance::default()
             })
-            .unwrap();
+            .checked()?;
             assert_eq!(
                 w.balance().spendable,
                 value * GRIN,
@@ -322,9 +351,9 @@ fn legacy_and_modern_proofs_reach_the_same_balance_via_blocks_and_a_late_archive
         }
     }
     let sim = Sim::new();
-    let mut w = create(&sim, 1);
+    let mut w = create(&sim, 1)?;
     let anchor = (4_000_000, [3; 32]);
-    w.chain_reanchor(anchor.0, anchor.1).unwrap();
+    w.chain_reanchor(anchor.0, anchor.1).checked()?;
     let piece = OldPiece {
         piece: 0,
         last: true,
@@ -335,30 +364,79 @@ fn legacy_and_modern_proofs_reach_the_same_balance_via_blocks_and_a_late_archive
         bare: None,
     };
     for _ in 0..2 {
-        w.old_search_start().unwrap();
-        assert_eq!(w.old_apply(&piece).unwrap(), 2);
+        w.old_search_start().checked()?;
+        assert_eq!(w.old_apply(&piece).checked()?, 2);
         assert_eq!(w.balance().spendable, 12 * GRIN);
         assert_eq!(w.unspent().len(), 2);
     }
     drop(w);
-    assert_eq!(open(&sim, 1).balance().spendable, 12 * GRIN);
+    assert_eq!(open(&sim, 1)?.balance().spendable, 12 * GRIN);
+    Ok(())
+}
+
+#[test]
+fn archive_batch_matches_serial_recovery_across_worker_boundaries() -> TestResult {
+    use grin_core::libtx::proof::LegacyProofBuilder;
+    use std::time::Instant;
+    net();
+    let keys = kc(1)?;
+    let foreign = kc(2)?;
+    let sim = Sim::new();
+    let mut wallet = create(&sim, 1)?;
+    let at = (4_000_000, [3; 32]);
+    wallet.chain_reanchor(at.0, at.1).checked()?;
+    wallet.old_search_start().checked()?;
+    let mut outputs = Vec::new();
+    for pos in 0..256u32 {
+        let mine = matches!(pos, 0 | 63 | 64 | 127 | 128 | 255);
+        let k = if mine { &keys } else { &foreign };
+        let path = KeyPath::Legacy { account: 0, index: pos }.to_identifier();
+        let amount = (u64::from(pos) + 1) * GRIN;
+        let kind = SwitchCommitmentType::Regular;
+        let c = k.commit(amount, &path, kind).checked()?;
+        let proof = if pos % 2 == 0 {
+            proof::create(k, &LegacyProofBuilder::new(k), amount, &path, kind, c, None)
+        } else {
+            proof::create(k, &ProofBuilder::new(k), amount, &path, kind, c, None)
+        }.checked()?;
+        outputs.push((c, proof, u64::from(pos), false));
+    }
+    let start = Instant::now();
+    let serial = fly_paycore_keys::scan::OutputRewinder::new(&keys, None);
+    let mut expected = Vec::new();
+    for (commit, proof, _, _) in &outputs {
+        if let Some(found) = serial.rewind(*commit, *proof).checked()? {
+            expected.push(found.amount);
+        }
+    }
+    let serial_time = start.elapsed();
+    let start = Instant::now();
+    let piece = OldPiece { piece: 0, last: true, pieces: 1, before: at.0, at, outputs, bare: None };
+    assert_eq!(wallet.old_apply(&piece).checked()?, expected.len());
+    let elapsed = start.elapsed();
+    assert_eq!(expected.len(), 6);
+    assert_eq!(wallet.balance().spendable, expected.iter().sum::<u64>());
+    drop(wallet);
+    assert_eq!(open(&sim, 1)?.balance().spendable, expected.iter().sum::<u64>());
+    eprintln!("256 archive proofs: serial {:.3}s, wallet batch and journal {:.3}s", serial_time.as_secs_f64(), elapsed.as_secs_f64());
+    Ok(())
 }
 
 /// A history in which seed 1 was paid before the wallet's blocks begin:
 /// two outputs it still has, one it spent early, one it spends later, and
 /// outputs of somebody else all around. Blocks 1..=10.
-fn history() -> (World, Vec<Commitment>) {
+fn history() -> TestResult<(World, Vec<Commitment>)> {
     net();
     let mut w = World::new();
     let mut own = Vec::new();
-    w.block(&[(2, 7 * GRIN, false), (2, GRIN, true)], &[]);
-    own.extend(w.block(&[(1, 5 * GRIN, false), (2, 3 * GRIN, false)], &[]).drain(..1));
-    own.extend(w.block(&[(2, 2 * GRIN, false), (1, 4 * GRIN, false), (1, 6 * GRIN, false)], &[]).drain(1..));
-    own.extend(w.block(&[(1, 9 * GRIN, false)], &[]));
+    w.block(&[(2, 7 * GRIN, false), (2, GRIN, true)], &[])?;
+    own.extend(w.block(&[(1, 5 * GRIN, false), (2, 3 * GRIN, false)], &[])?.drain(..1));
+    own.extend(w.block(&[(2, 2 * GRIN, false), (1, 4 * GRIN, false), (1, 6 * GRIN, false)], &[])?.drain(1..));
+    own.extend(w.block(&[(1, 9 * GRIN, false)], &[])?);
     // seed 1 spends its 4: gone before the wallet is restored
-    w.block(&[(2, 4 * GRIN, false)], &[own[1]]);
-    w.empty(5);
-    (w, own)
+    w.block(&[(2, 4 * GRIN, false)], &[(*own.get(1).checked()?)])?;
+    w.empty(5)?;
+    Ok((w, own))
 }
 
 /// A wallet made from a seed that already has a history starts at the block
@@ -368,51 +446,52 @@ fn history() -> (World, Vec<Commitment>) {
 /// what a wallet that followed the chain from its first block holds, and
 /// the journal brings the same state back.
 #[test]
-fn a_restored_wallet_finds_what_the_seed_holds() {
-    let (mut world, own) = history();
+fn a_restored_wallet_finds_what_the_seed_holds() -> TestResult {
+    let (mut world, own) = history()?;
     let sim_all = Sim::new();
-    let mut all_along = create(&sim_all, 1);
-    world.feed(&mut all_along);
+    let mut all_along = create(&sim_all, 1)?;
+    world.feed(&mut all_along)?;
 
     let sim = Sim::new();
-    let mut w = create(&sim, 1);
+    let mut w = create(&sim, 1)?;
     assert_eq!(w.old_search(), None, "nobody asked for a search");
-    w.old_search_start().unwrap();
+    w.old_search_start().checked()?;
     assert_eq!(search_of(&w), progress(Some(0), 0, 0, 0));
     // the first position of a new wallet is not a gap: the search is as it was
-    w.chain_reanchor(8, world.hash(8)).unwrap();
+    w.chain_reanchor(8, world.hash(8)?).checked()?;
     assert_eq!(search_of(&w), progress(Some(0), 0, 0, 0));
-    world.feed(&mut w);
+    world.feed(&mut w)?;
     assert_eq!(held(&w), Vec::new(), "nothing is known before the search");
 
     assert_eq!(world.pieces(8), 3);
-    assert_eq!(w.old_apply(&world.piece(0, 8)).unwrap(), 1);
+    assert_eq!(w.old_apply(&world.piece(0, 8)?).checked()?, 1);
     assert_eq!(search_of(&w), progress(Some(1), 3, 1, 0));
-    assert_eq!(w.old_apply(&world.piece(1, 8)).unwrap(), 2);
-    assert_eq!(w.old_apply(&world.piece(2, 8)).unwrap(), 0);
+    assert_eq!(w.old_apply(&world.piece(1, 8)?).checked()?, 2);
+    assert_eq!(w.old_apply(&world.piece(2, 8)?).checked()?, 0);
     assert_eq!(search_of(&w), progress(None, 3, 3, 0));
-    assert_eq!(held(&w), world.holds(1));
+    assert_eq!(held(&w), world.holds(1)?);
     assert_eq!(held(&w), held(&all_along));
     assert_eq!(w.balance().spendable, 20 * GRIN);
     assert_eq!(w.balance(), all_along.balance());
 
     // what happens to the found outputs later the blocks tell
-    world.block(&[(1, GRIN, false)], &[own[3]]);
-    world.feed(&mut w);
-    world.feed(&mut all_along);
-    assert_eq!(held(&w), world.holds(1));
+    world.block(&[(1, GRIN, false)], &[(*own.get(3).checked()?)])?;
+    world.feed(&mut w)?;
+    world.feed(&mut all_along)?;
+    assert_eq!(held(&w), world.holds(1)?);
     assert_eq!(held(&w), held(&all_along));
     assert_eq!(w.balance().spendable, 12 * GRIN);
 
     // the journal brings the same state back, and so does a snapshot
     let before = (held(&w), w.balance(), w.old_search(), w.tip());
     drop(w);
-    let mut w = open(&sim, 1);
+    let mut w = open(&sim, 1)?;
     assert_eq!((held(&w), w.balance(), w.old_search(), w.tip()), before);
-    w.checkpoint(None).unwrap();
+    w.checkpoint(None).checked()?;
     drop(w);
-    let w = open(&sim, 1);
+    let w = open(&sim, 1)?;
     assert_eq!((held(&w), w.balance(), w.old_search(), w.tip()), before);
+    Ok(())
 }
 
 /// A piece says what is unspent after one block. It is taken only by a
@@ -420,62 +499,63 @@ fn a_restored_wallet_finds_what_the_seed_holds() {
 /// only if it reaches the blocks the wallet has. A refused piece changes
 /// nothing.
 #[test]
-fn a_piece_is_taken_only_where_it_is_true() {
-    let (mut world, own) = history();
+fn a_piece_is_taken_only_where_it_is_true() -> TestResult {
+    let (mut world, own) = history()?;
     let sim = Sim::new();
-    let mut w = create(&sim, 1);
-    refused(w.old_apply(&world.piece(0, 8)), "no search for old outputs is under way");
-    w.old_search_start().unwrap();
-    refused(w.old_apply(&world.piece(0, 8)), "the piece is for another block");
-    w.chain_reanchor(8, world.hash(8)).unwrap();
+    let mut w = create(&sim, 1)?;
+    refused(w.old_apply(&world.piece(0, 8)?), "no search for old outputs is under way")?;
+    w.old_search_start().checked()?;
+    refused(w.old_apply(&world.piece(0, 8)?), "the piece is for another block")?;
+    w.chain_reanchor(8, world.hash(8)?).checked()?;
     // the wallet is behind the block the piece is for: a spend in between
     // it has not seen yet would be lost
-    refused(w.old_apply(&world.piece(0, 8)), "the piece is for another block");
-    world.feed(&mut w);
+    refused(w.old_apply(&world.piece(0, 8)?), "the piece is for another block")?;
+    world.feed(&mut w)?;
 
-    let good = world.piece(0, 8);
+    let good = world.piece(0, 8)?;
     let change = |f: &dyn Fn(&mut OldPiece)| {
         let mut p = good.clone();
         f(&mut p);
         p
     };
-    refused(w.old_apply(&world.piece(1, 8)), "not the piece that is next");
-    refused(w.old_apply(&change(&|p| p.at.0 = 9)), "the piece is for another block");
-    refused(w.old_apply(&change(&|p| p.at.0 = 11)), "the piece is for another block");
-    refused(w.old_apply(&change(&|p| p.at.1[5] ^= 1)), "the piece is for another block");
-    refused(w.old_apply(&change(&|p| p.before = 11)), "the piece does not reach the wallet's blocks");
+    refused(w.old_apply(&world.piece(1, 8)?), "not the piece that is next")?;
+    refused(w.old_apply(&change(&|p| p.at.0 = 9)), "the piece is for another block")?;
+    refused(w.old_apply(&change(&|p| p.at.0 = 11)), "the piece is for another block")?;
+    refused(w.old_apply(&change(&|p| p.at.1[5] ^= 1)), "the piece is for another block")?;
+    refused(w.old_apply(&change(&|p| p.before = 11)), "the piece does not reach the wallet's blocks")?;
     // complete only up to a block below the wallet's first: what was
     // created in between neither the piece nor the blocks would show
-    refused(w.old_apply(&change(&|p| p.before = 7)), "the piece does not reach the wallet's blocks");
-    refused(w.old_apply(&change(&|p| p.last = true)), "the piece does not fit the number of pieces");
-    refused(w.old_apply(&change(&|p| p.pieces = 1)), "the piece does not fit the number of pieces");
-    refused(w.old_apply(&change(&|p| p.pieces = 0)), "the piece does not fit the number of pieces");
+    refused(w.old_apply(&change(&|p| p.before = 7)), "the piece does not reach the wallet's blocks")?;
+    refused(w.old_apply(&change(&|p| p.last = true)), "the piece does not fit the number of pieces")?;
+    refused(w.old_apply(&change(&|p| p.pieces = 1)), "the piece does not fit the number of pieces")?;
+    refused(w.old_apply(&change(&|p| p.pieces = 0)), "the piece does not fit the number of pieces")?;
     assert_eq!(search_of(&w), progress(Some(0), 0, 0, 0));
     assert_eq!(held(&w), Vec::new());
 
-    w.old_apply(&good).unwrap();
-    refused(w.old_apply(&good), "not the piece that is next");
-    refused(w.old_apply(&world.piece(2, 8)), "not the piece that is next");
+    w.old_apply(&good).checked()?;
+    refused(w.old_apply(&good), "not the piece that is next")?;
+    refused(w.old_apply(&world.piece(2, 8)?), "not the piece that is next")?;
     // a block arrives: a piece read before it is no longer for the wallet's block
-    let stale = world.piece(1, 8);
-    world.block(&[], &[own[2]]);
-    world.feed(&mut w);
-    refused(w.old_apply(&stale), "the piece is for another block");
+    let stale = world.piece(1, 8)?;
+    world.block(&[], &[(*own.get(2).checked()?)])?;
+    world.feed(&mut w)?;
+    refused(w.old_apply(&stale), "the piece is for another block")?;
     // the last piece must be the last
-    refused(w.old_apply(&OldPiece { last: true, ..world.piece(1, 8) }), "the piece does not fit the number of pieces");
-    refused(w.old_apply(&OldPiece { last: false, ..world.piece(2, 8) }), "not the piece that is next");
-    w.old_apply(&world.piece(1, 8)).unwrap();
-    refused(w.old_apply(&OldPiece { last: false, ..world.piece(2, 8) }), "the piece does not fit the number of pieces");
-    refused(w.old_apply(&OldPiece { pieces: 4, ..world.piece(2, 8) }), "the piece does not fit the number of pieces");
-    w.old_apply(&world.piece(2, 8)).unwrap();
-    refused(w.old_apply(&world.piece(2, 8)), "not the piece that is next");
-    assert_eq!(held(&w), world.holds(1));
+    refused(w.old_apply(&OldPiece { last: true, ..world.piece(1, 8)? }), "the piece does not fit the number of pieces")?;
+    refused(w.old_apply(&OldPiece { last: false, ..world.piece(2, 8)? }), "not the piece that is next")?;
+    w.old_apply(&world.piece(1, 8)?).checked()?;
+    refused(w.old_apply(&OldPiece { last: false, ..world.piece(2, 8)? }), "the piece does not fit the number of pieces")?;
+    refused(w.old_apply(&OldPiece { pieces: 4, ..world.piece(2, 8)? }), "the piece does not fit the number of pieces")?;
+    w.old_apply(&world.piece(2, 8)?).checked()?;
+    refused(w.old_apply(&world.piece(2, 8)?), "not the piece that is next")?;
+    assert_eq!(held(&w), world.holds(1)?);
 
     // nothing of the refused pieces is in the journal
     let before = (held(&w), w.old_search());
     drop(w);
-    let w = open(&sim, 1);
+    let w = open(&sim, 1)?;
     assert_eq!((held(&w), w.old_search()), before);
+    Ok(())
 }
 
 /// The archive point moves while the wallet reads: later pieces are
@@ -483,39 +563,40 @@ fn a_piece_is_taken_only_where_it_is_true() {
 /// lost and nothing is counted twice - what is young the wallet has from
 /// its blocks.
 #[test]
-fn the_pieces_may_grow_while_they_are_read() {
-    let (mut world, _) = history();
+fn the_pieces_may_grow_while_they_are_read() -> TestResult {
+    let (mut world, _) = history()?;
     let sim = Sim::new();
-    let mut w = create(&sim, 1);
-    w.old_search_start().unwrap();
-    w.chain_reanchor(8, world.hash(8)).unwrap();
-    world.feed(&mut w);
-    w.old_apply(&world.piece(0, 8)).unwrap();
+    let mut w = create(&sim, 1)?;
+    w.old_search_start().checked()?;
+    w.chain_reanchor(8, world.hash(8)?).checked()?;
+    world.feed(&mut w)?;
+    w.old_apply(&world.piece(0, 8)?).checked()?;
     // five more outputs, two of them the wallet's, which it sees in the block
-    world.block(&[(1, GRIN, false), (2, GRIN, false), (2, GRIN, false), (1, 2 * GRIN, false), (2, GRIN, false)], &[]);
-    world.feed(&mut w);
+    world.block(&[(1, GRIN, false), (2, GRIN, false), (2, GRIN, false), (1, 2 * GRIN, false), (2, GRIN, false)], &[])?;
+    world.feed(&mut w)?;
     assert_eq!((world.pieces(8), world.pieces(11)), (3, 4));
-    w.old_apply(&world.piece(1, 11)).unwrap();
-    w.old_apply(&world.piece(2, 11)).unwrap();
+    w.old_apply(&world.piece(1, 11)?).checked()?;
+    w.old_apply(&world.piece(2, 11)?).checked()?;
     assert_eq!(search_of(&w), progress(Some(3), 4, 3, 0));
-    w.old_apply(&world.piece(3, 11)).unwrap();
+    w.old_apply(&world.piece(3, 11)?).checked()?;
     assert_eq!(search_of(&w), progress(None, 4, 3, 0), "the young outputs were known already");
-    assert_eq!(held(&w), world.holds(1));
+    assert_eq!(held(&w), world.holds(1)?);
     assert_eq!(w.balance().spendable, 23 * GRIN);
 
     // And the other way round: the chain layer starts anew in the middle
     // and its later pieces are complete only up to a lower block. An
     // output younger than that is missing from them; it is the wallet's
     // from its block and is not given up for being missing.
-    w.old_search_start().unwrap();
-    w.old_apply(&world.piece(0, 11)).unwrap();
-    w.old_apply(&world.piece(1, 11)).unwrap();
-    let low = world.piece(2, 8);
+    w.old_search_start().checked()?;
+    w.old_apply(&world.piece(0, 11)?).checked()?;
+    w.old_apply(&world.piece(1, 11)?).checked()?;
+    let low = world.piece(2, 8)?;
     assert!(low.last && low.outputs.len() == 1, "of this stretch only somebody's output of block 5; those of block 11 are too young");
-    w.old_apply(&low).unwrap();
+    w.old_apply(&low).checked()?;
     assert_eq!(search_of(&w), progress(None, 3, 0, 0));
-    assert_eq!(held(&w), world.holds(1));
+    assert_eq!(held(&w), world.holds(1)?);
     assert_eq!(w.balance().spendable, 23 * GRIN);
+    Ok(())
 }
 
 /// A wallet that was away for longer than the chain layer keeps blocks is
@@ -524,62 +605,65 @@ fn the_pieces_may_grow_while_they_are_read() {
 /// and settles both; an operation that counted on a spent output is
 /// contested.
 #[test]
-fn a_wallet_that_missed_blocks_learns_what_is_gone_and_what_came() {
+fn a_wallet_that_missed_blocks_learns_what_is_gone_and_what_came() -> TestResult {
     net();
     let mut world = World::new();
-    let own = world.block(&[(1, 5 * GRIN, false), (1, 3 * GRIN, false), (2, GRIN, false), (1, 2 * GRIN, false)], &[]);
-    world.empty(4);
+    let own = world.block(&[(1, 5 * GRIN, false), (1, 3 * GRIN, false), (2, GRIN, false), (1, 2 * GRIN, false)], &[])?;
+    world.empty(4)?;
     let sim = Sim::new();
-    let mut w = create(&sim, 1);
-    w.chain_reanchor(0, [0; 32]).unwrap();
+    let mut w = create(&sim, 1)?;
+    w.chain_reanchor(0, [0; 32]).checked()?;
     assert_eq!(w.old_search(), None, "the first position of a wallet is not a gap");
-    world.feed(&mut w);
+    world.feed(&mut w)?;
     assert_eq!(w.balance().spendable, 10 * GRIN);
     // an operation that reserves all three
-    let p = w.send_prepare(9 * GRIN, 0, None, false).unwrap();
+    let p = w.send_prepare(9 * GRIN, 0, None, false).checked()?;
     assert_eq!(w.send_status(&p.op), Some(SendStatus::Prepared));
 
     // the blocks the wallet does not get: its 3 is spent, a 7 comes in
-    let came = world.block(&[(2, GRIN, false), (1, 7 * GRIN, false)], &[own[1]]);
-    assert_eq!(world.holds(1).len(), 3);
-    world.empty(8);
-    w.chain_reanchor_extending(12, world.hash(12)).unwrap();
+    let came = world.block(&[(2, GRIN, false), (1, 7 * GRIN, false)], &[(*own.get(1).checked()?)])?;
+    assert_eq!(world.holds(1)?.len(), 3);
+    world.empty(8)?;
+    w.chain_reanchor_extending(12, world.hash(12)?).checked()?;
     assert_eq!(search_of(&w), progress(Some(0), 0, 0, 0), "the search starts with the gap");
-    world.feed(&mut w);
+    world.feed(&mut w)?;
     // until the search is over the wallet shows what it knew
     assert_eq!(w.balance().reserved, 10 * GRIN);
     assert_eq!(w.send_status(&p.op), Some(SendStatus::Prepared));
 
     assert_eq!(world.pieces(12), 2);
-    w.old_apply(&world.piece(0, 12)).unwrap();
+    w.old_apply(&world.piece(0, 12)?).checked()?;
     assert_eq!(search_of(&w), progress(Some(1), 2, 0, 0));
     assert_eq!(w.balance().reserved, 10 * GRIN, "nothing is given up before every piece is read");
-    w.old_apply(&world.piece(1, 12)).unwrap();
+    w.old_apply(&world.piece(1, 12)?).checked()?;
     assert_eq!(search_of(&w), progress(None, 2, 1, 1));
-    assert_eq!(held(&w), world.holds(1));
-    assert!(held(&w).iter().any(|(c, v)| *c == came[1].0 && *v == 7 * GRIN));
-    assert!(!held(&w).iter().any(|(c, _)| *c == own[1].0));
+    assert_eq!(held(&w), world.holds(1)?);
+    let checked_commit = came.get(1).checked()?.0;
+    assert!(held(&w).iter().any(|(c, v)| *c == checked_commit && *v == 7 * GRIN));
+    let checked_commit = own.get(1).checked()?.0;
+    assert!(!held(&w).iter().any(|(c, _)| *c == checked_commit));
     assert_eq!(w.send_status(&p.op), Some(SendStatus::Contested));
 
     let before = (held(&w), w.balance(), w.old_search(), w.send_status(&p.op));
     drop(w);
-    let mut w = open(&sim, 1);
+    let mut w = open(&sim, 1)?;
     assert_eq!((held(&w), w.balance(), w.old_search(), w.send_status(&p.op)), before);
 
     // a second search on the user's word finds nothing new and gives up nothing
-    w.old_search_start().unwrap();
+    w.old_search_start().checked()?;
     assert_eq!(search_of(&w), progress(Some(0), 0, 0, 0));
-    world.search(&mut w, 12);
+    world.search(&mut w, 12)?;
     assert_eq!(search_of(&w), progress(None, 2, 0, 0));
     assert_eq!(held(&w), before.0);
     // an output created after the pieces were complete is not given up
     // for not being in them
-    world.block(&[(1, GRIN, false)], &[]);
-    world.feed(&mut w);
-    w.old_search_start().unwrap();
-    world.search(&mut w, 12);
+    world.block(&[(1, GRIN, false)], &[])?;
+    world.feed(&mut w)?;
+    w.old_search_start().checked()?;
+    world.search(&mut w, 12)?;
     assert_eq!(search_of(&w), progress(None, 2, 0, 0));
-    assert_eq!(held(&w), world.holds(1));
+    assert_eq!(held(&w), world.holds(1)?);
+    Ok(())
 }
 
 /// What a piece said was true on the branch the wallet stood on. When
@@ -587,63 +671,64 @@ fn a_wallet_that_missed_blocks_learns_what_is_gone_and_what_came() {
 /// output spent on the abandoned branch, and so missing from its piece, is
 /// alive on the other one.
 #[test]
-fn pieces_read_on_an_abandoned_branch_are_read_again() {
-    let (mut world, own) = history();
+fn pieces_read_on_an_abandoned_branch_are_read_again() -> TestResult {
+    let (mut world, own) = history()?;
     let sim = Sim::new();
-    let mut w = create(&sim, 1);
-    w.old_search_start().unwrap();
-    w.chain_reanchor(8, world.hash(8)).unwrap();
-    world.feed(&mut w);
-    w.old_apply(&world.piece(0, 8)).unwrap();
+    let mut w = create(&sim, 1)?;
+    w.old_search_start().checked()?;
+    w.chain_reanchor(8, world.hash(8)?).checked()?;
+    world.feed(&mut w)?;
+    w.old_apply(&world.piece(0, 8)?).checked()?;
     let fork = world.clone();
     // on this branch the seed's 6 is spent in block 11
-    world.block(&[], &[own[2]]);
-    world.feed(&mut w);
-    w.old_apply(&world.piece(1, 8)).unwrap();
+    world.block(&[], &[(*own.get(2).checked()?)])?;
+    world.feed(&mut w)?;
+    w.old_apply(&world.piece(1, 8)?).checked()?;
     assert_eq!(search_of(&w), progress(Some(2), 3, 2, 0));
     assert_eq!(w.balance().spendable, 14 * GRIN);
 
     // the other branch: block 11 spends nothing
     let mut world = fork;
     world.branch = 1;
-    w.chain_rollback(10).unwrap();
-    assert_eq!(w.old_search().unwrap().next, Some(1), "the piece read at block 11 is read again");
-    world.empty(1);
-    world.feed(&mut w);
-    world.search(&mut w, 8);
-    assert_eq!(held(&w), world.holds(1));
+    w.chain_rollback(10).checked()?;
+    assert_eq!(w.old_search().checked()?.next, Some(1), "the piece read at block 11 is read again");
+    world.empty(1)?;
+    world.feed(&mut w)?;
+    world.search(&mut w, 8)?;
+    assert_eq!(held(&w), world.holds(1)?);
     assert_eq!(w.balance().spendable, 20 * GRIN);
     assert_eq!(search_of(&w), progress(None, 3, 3, 0));
 
     // the same after the search was over: read again, and nothing the
     // wallet holds is given up for not being in the pieces read again
     let fork = world.clone();
-    let mut w2 = create(&Sim::new(), 1);
-    w2.old_search_start().unwrap();
-    w2.chain_reanchor(8, world.hash(8)).unwrap();
-    world.feed(&mut w2);
-    w2.old_apply(&world.piece(0, 8)).unwrap();
-    world.block(&[], &[own[3]]);
-    world.feed(&mut w2);
-    world.search(&mut w2, 8);
+    let mut w2 = create(&Sim::new(), 1)?;
+    w2.old_search_start().checked()?;
+    w2.chain_reanchor(8, world.hash(8)?).checked()?;
+    world.feed(&mut w2)?;
+    w2.old_apply(&world.piece(0, 8)?).checked()?;
+    world.block(&[], &[(*own.get(3).checked()?)])?;
+    world.feed(&mut w2)?;
+    world.search(&mut w2, 8)?;
     assert_eq!(search_of(&w2), progress(None, 3, 2, 0));
     assert_eq!(w2.balance().spendable, 11 * GRIN);
     let mut world = fork;
     world.branch = 2;
-    w2.chain_rollback(11).unwrap();
-    assert_eq!(w2.old_search().unwrap().next, Some(1));
-    world.empty(1);
-    world.feed(&mut w2);
-    world.search(&mut w2, 8);
-    assert_eq!(held(&w2), world.holds(1));
+    w2.chain_rollback(11).checked()?;
+    assert_eq!(w2.old_search().checked()?.next, Some(1));
+    world.empty(1)?;
+    world.feed(&mut w2)?;
+    world.search(&mut w2, 8)?;
+    assert_eq!(held(&w2), world.holds(1)?);
     assert_eq!(w2.balance().spendable, 20 * GRIN);
     assert_eq!(search_of(&w2), progress(None, 3, 3, 0));
 
     // a step back that does not reach the block a piece was read at changes nothing
-    world.empty(2);
-    world.feed(&mut w2);
-    w2.chain_rollback(13).unwrap();
+    world.empty(2)?;
+    world.feed(&mut w2)?;
+    w2.chain_rollback(13).checked()?;
     assert_eq!(search_of(&w2), progress(None, 3, 3, 0));
+    Ok(())
 }
 
 /// An output the search added is known to have existed by the block the
@@ -652,49 +737,114 @@ fn pieces_read_on_an_abandoned_branch_are_read_again() {
 /// over. And a coinbase output found by the search matures from that
 /// block, never earlier.
 #[test]
-fn a_found_output_is_as_old_as_its_piece_says_and_no_older() {
+fn a_found_output_is_as_old_as_its_piece_says_and_no_older() -> TestResult {
     net();
     let mut world = World::new();
-    world.block(&[(1, 5 * GRIN, false), (1, 60 * GRIN, true)], &[]);
-    world.empty(1);
-    let mut w = create(&Sim::new(), 1);
-    w.old_search_start().unwrap();
-    w.chain_reanchor(1, world.hash(1)).unwrap();
-    world.feed(&mut w);
+    world.block(&[(1, 5 * GRIN, false), (1, 60 * GRIN, true)], &[])?;
+    world.empty(1)?;
+    let mut w = create(&Sim::new(), 1)?;
+    w.old_search_start().checked()?;
+    w.chain_reanchor(1, world.hash(1)?).checked()?;
+    world.feed(&mut w)?;
     // complete up to block 2, where the wallet stands
-    world.search(&mut w, 2);
+    world.search(&mut w, 2)?;
     assert_eq!(search_of(&w), progress(None, 1, 2, 0));
     assert_eq!((w.balance().spendable, w.balance().immature), (5 * GRIN, 60 * GRIN));
-    world.empty(2);
-    world.feed(&mut w);
+    world.empty(2)?;
+    world.feed(&mut w)?;
     assert_eq!(w.balance().immature, 60 * GRIN, "block 4: two blocks after the piece");
-    world.empty(1);
-    world.feed(&mut w);
+    world.empty(1)?;
+    world.feed(&mut w)?;
     assert_eq!((w.balance().spendable, w.balance().immature), (65 * GRIN, 0));
 
     // back to block 1: below the block the piece was complete up to
     for to in [4, 3, 2] {
-        w.chain_rollback(to).unwrap();
+        w.chain_rollback(to).checked()?;
         assert_eq!(search_of(&w), progress(None, 1, 2, 0), "block {to} is not below the piece");
     }
-    w.chain_rollback(1).unwrap();
+    w.chain_rollback(1).checked()?;
     assert_eq!(search_of(&w), progress(Some(0), 0, 0, 0));
     assert_eq!(held(&w), Vec::new());
+    Ok(())
+}
+
+#[test]
+fn a_reorg_can_make_a_reserved_coinbase_immature_before_the_first_signature() -> TestResult {
+    net();
+    let mut world = World::new();
+    world.block(&[(1, 60 * GRIN, true)], &[])?;
+    world.empty(MATURITY)?;
+    let mut payer = create(&Sim::new(), 1)?;
+    let mut payee = create(&Sim::new(), 2)?;
+    world.feed(&mut payer)?;
+    world.feed(&mut payee)?;
+    let prepared = payer.send_prepare(GRIN, 0, None, false).checked()?;
+    let reply = payee.receive_draft(&prepared.s1, None).checked()?;
+    payer.send_hold_reply(&prepared.op, &reply).checked()?;
+
+    payer.chain_rollback(MATURITY).checked()?;
+    let before = (payer.journal_tail(), payer.balance());
+    assert_eq!(
+        payer.send_finalize_held_if_current(&prepared.op, payer.tip(), || true),
+        Err(CoreError::Refused("the reserved inputs are not available on the selected chain")),
+    );
+    assert_eq!((payer.journal_tail(), payer.balance()), before);
+    assert_eq!(payer.armed_at(&prepared.op), None);
+    assert_eq!(payer.signatures_made(), 0);
+
+    world.feed(&mut payer)?;
+    payer.send_finalize_held_if_current(&prepared.op, payer.tip(), || true).checked()?;
+    assert_eq!(payer.signatures_made(), 1);
+    Ok(())
+}
+
+#[test]
+fn invoice_inputs_are_chosen_again_after_a_spend_or_a_reorg() -> TestResult {
+    net();
+    for spent in [false, true] {
+        let mut world = World::new();
+        let funding = world.block(&[(1, 60 * GRIN, true)], &[])?;
+        world.empty(MATURITY)?;
+        let mut payer = create(&Sim::new(), 1)?;
+        let mut issuer = create(&Sim::new(), 2)?;
+        world.feed(&mut payer)?;
+        world.feed(&mut issuer)?;
+        let (_, invoice) = issuer.invoice_issue(GRIN, None).checked()?;
+        let limits = payer.invoice_review(&invoice).checked()?;
+        if spent {
+            world.block(&[], &funding)?;
+            world.feed(&mut payer)?;
+        } else {
+            payer.chain_rollback(MATURITY).checked()?;
+        }
+
+        let before = (payer.journal_tail(), payer.balance());
+        let mut checks = 0_u8;
+        let result = payer.invoice_pay_agreed_if_current(&invoice, limits.amount, limits.fee, payer.tip(), || {
+            checks = checks.saturating_add(1);
+            true
+        });
+        assert!(matches!(result, Err(CoreError::InsufficientFunds)));
+        assert_eq!(checks, 0);
+        assert_eq!(payer.signatures_made(), 0);
+        assert_eq!((payer.journal_tail(), payer.balance()), before);
+    }
+    Ok(())
 }
 
 /// A history for a wallet that follows the chain from its first block:
 /// seed 1 is paid in blocks 1..=5 among outputs of others - enough of
 /// them for several stretches. Returns the outputs of seed 1.
-fn followed() -> (World, Vec<Commitment>) {
+fn followed() -> TestResult<(World, Vec<Commitment>)> {
     net();
     let mut w = World::new();
     let mut own = Vec::new();
-    own.extend(w.block(&[(1, 5 * GRIN, false), (2, GRIN, false), (2, GRIN, false), (1, 3 * GRIN, false)], &[]).into_iter().step_by(3));
-    w.block(&[(2, GRIN, false), (2, GRIN, false), (2, GRIN, false)], &[]);
-    own.extend(w.block(&[(2, GRIN, false), (1, 2 * GRIN, false), (2, GRIN, false)], &[]).drain(1..2));
-    w.block(&[(2, GRIN, false), (2, GRIN, false)], &[]);
-    own.extend(w.block(&[(1, 4 * GRIN, false)], &[]));
-    (w, own)
+    own.extend(w.block(&[(1, 5 * GRIN, false), (2, GRIN, false), (2, GRIN, false), (1, 3 * GRIN, false)], &[])?.into_iter().step_by(3));
+    w.block(&[(2, GRIN, false), (2, GRIN, false), (2, GRIN, false)], &[])?;
+    own.extend(w.block(&[(2, GRIN, false), (1, 2 * GRIN, false), (2, GRIN, false)], &[])?.drain(1..2));
+    w.block(&[(2, GRIN, false), (2, GRIN, false)], &[])?;
+    own.extend(w.block(&[(1, 4 * GRIN, false)], &[])?);
+    Ok((w, own))
 }
 
 /// A wallet that knew every output of its own and then missed blocks does
@@ -706,29 +856,29 @@ fn followed() -> (World, Vec<Commitment>) {
 /// as ever. The wallet ends up holding what a search for everything
 /// gives it.
 #[test]
-fn a_wallet_that_was_away_searches_only_what_is_new() {
-    let (mut world, own) = followed();
+fn a_wallet_that_was_away_searches_only_what_is_new() -> TestResult {
+    let (mut world, own) = followed()?;
     assert_eq!(world.outs.len(), 13, "three stretches full, a fourth begun");
     let sim = Sim::new();
-    let mut w = create(&sim, 1);
-    w.chain_reanchor(0, [0; 32]).unwrap();
-    world.feed(&mut w);
+    let mut w = create(&sim, 1)?;
+    w.chain_reanchor(0, [0; 32]).checked()?;
+    world.feed(&mut w)?;
     assert_eq!(w.balance().spendable, 14 * GRIN);
     assert_eq!(w.old_search(), None);
-    let stood = (5, world.hash(5));
+    let stood = (5, world.hash(5)?);
     // the same wallet, to be searched for everything
     let sim2 = Sim::new();
-    let mut twin = create(&sim2, 1);
-    twin.chain_reanchor(0, [0; 32]).unwrap();
-    world.feed(&mut twin);
+    let mut twin = create(&sim2, 1)?;
+    twin.chain_reanchor(0, [0; 32]).checked()?;
+    world.feed(&mut twin)?;
 
     // The blocks neither wallet gets: the 3 is spent, a 7 and a 6 come
     // in - one in the stretch that was begun, one in a new stretch.
-    let came = world.block(&[(1, 7 * GRIN, false), (2, GRIN, false), (2, GRIN, false), (2, GRIN, false), (1, 6 * GRIN, false)], &[own[1]]);
-    world.empty(6);
+    let came = world.block(&[(1, 7 * GRIN, false), (2, GRIN, false), (2, GRIN, false), (2, GRIN, false), (1, 6 * GRIN, false)], &[(*own.get(1).checked()?)])?;
+    world.empty(6)?;
     assert_eq!(world.pieces(12), 5);
-    w.chain_reanchor_extending(12, world.hash(12)).unwrap();
-    assert_eq!(w.old_search().unwrap().since, Some(stood), "the search is told where the wallet stood");
+    w.chain_reanchor_extending(12, world.hash(12)?).checked()?;
+    assert_eq!(w.old_search().checked()?.since, Some(stood), "the search is told where the wallet stood");
     assert_eq!(search_of(&w), progress(Some(0), 0, 0, 0));
     // Until the search is over the wallet does not know what it holds -
     // its 3 is spent, and it counts it: nothing is prepared for sending.
@@ -738,35 +888,39 @@ fn a_wallet_that_was_away_searches_only_what_is_new() {
     assert_eq!(w.balance(), counted, "and nothing is reserved");
     // the journal keeps it
     drop(w);
-    let mut w = open(&sim, 1);
-    assert_eq!(w.old_search().unwrap().since, Some(stood));
+    let mut w = open(&sim, 1)?;
+    assert_eq!(w.old_search().checked()?.since, Some(stood));
 
     // three stretches were full by block 5: those come bare
-    let (bare, whole) = world.search_since(&mut w, 12);
+    let (bare, whole) = world.search_since(&mut w, 12)?;
     assert_eq!((bare, whole), (3, 2));
     assert_eq!(search_of(&w), progress(None, 5, 2, 1), "two found, one gone");
-    assert_eq!(held(&w), world.holds(1));
+    assert_eq!(held(&w), world.holds(1)?);
     // the search is over: the wallet sends from what it has
-    let p = w.send_prepare(GRIN, 0, None, false).unwrap();
-    w.send_cancel(&p.op).unwrap();
-    assert!(held(&w).iter().any(|(c, v)| *c == came[0].0 && *v == 7 * GRIN));
-    assert!(held(&w).iter().any(|(c, v)| *c == came[4].0 && *v == 6 * GRIN));
-    assert!(!held(&w).iter().any(|(c, _)| *c == own[1].0));
+    let p = w.send_prepare(GRIN, 0, None, false).checked()?;
+    w.send_cancel(&p.op).checked()?;
+    let checked_commit = came.get(0).checked()?.0;
+    assert!(held(&w).iter().any(|(c, v)| *c == checked_commit && *v == 7 * GRIN));
+    let checked_commit = came.get(4).checked()?.0;
+    assert!(held(&w).iter().any(|(c, v)| *c == checked_commit && *v == 6 * GRIN));
+    let checked_commit = own.get(1).checked()?.0;
+    assert!(!held(&w).iter().any(|(c, _)| *c == checked_commit));
     assert_eq!(w.balance().spendable, 24 * GRIN);
 
     // the search for everything ends at the same
-    twin.chain_reanchor_extending(12, world.hash(12)).unwrap();
-    twin.old_search_start().unwrap();
-    assert_eq!(twin.old_search().unwrap().since, None, "on the user's word everything is searched");
-    assert_eq!(world.search_since(&mut twin, 12), (0, 5));
+    twin.chain_reanchor_extending(12, world.hash(12)?).checked()?;
+    twin.old_search_start().checked()?;
+    assert_eq!(twin.old_search().checked()?.since, None, "on the user's word everything is searched");
+    assert_eq!(world.search_since(&mut twin, 12)?, (0, 5));
     assert_eq!(held(&twin), held(&w));
     assert_eq!(twin.balance(), w.balance());
 
     // and the journal brings the same state back
     let before = (held(&w), w.balance(), w.old_search());
     drop(w);
-    let w = open(&sim, 1);
+    let w = open(&sim, 1)?;
     assert_eq!((held(&w), w.balance(), w.old_search()), before);
+    Ok(())
 }
 
 /// A piece without range proofs is taken only by a search that began with
@@ -774,52 +928,54 @@ fn a_wallet_that_was_away_searches_only_what_is_new() {
 /// refuses it: nothing can be found in it, and "nothing found" would
 /// stand for "nothing of mine". Refused, it changes nothing.
 #[test]
-fn a_piece_without_range_proofs_is_not_taken_by_a_search_for_everything() {
-    let (world, own) = history();
+fn a_piece_without_range_proofs_is_not_taken_by_a_search_for_everything() -> TestResult {
+    let (world, own) = history()?;
     // restored from the seed: everything is searched
     let sim = Sim::new();
-    let mut w = create(&sim, 1);
-    w.old_search_start().unwrap();
-    w.chain_reanchor(8, world.hash(8)).unwrap();
-    world.feed(&mut w);
-    assert_eq!(w.old_search().unwrap().since, None);
+    let mut w = create(&sim, 1)?;
+    w.old_search_start().checked()?;
+    w.chain_reanchor(8, world.hash(8)?).checked()?;
+    world.feed(&mut w)?;
+    assert_eq!(w.old_search().checked()?.since, None);
     let state = (held(&w), w.old_search());
-    refused(w.old_apply(&world.bare(0, 8)), "a piece without range proofs in a search for everything");
+    refused(w.old_apply(&world.bare(0, 8)?), "a piece without range proofs in a search for everything")?;
     assert_eq!((held(&w), w.old_search()), state);
     // no search at all
     let sim3 = Sim::new();
-    let mut fresh = create(&sim3, 1);
-    fresh.chain_reanchor(8, world.hash(8)).unwrap();
-    world.feed(&mut fresh);
-    refused(fresh.old_apply(&world.bare(0, 8)), "a piece without range proofs in a search for everything");
+    let mut fresh = create(&sim3, 1)?;
+    fresh.chain_reanchor(8, world.hash(8)?).checked()?;
+    world.feed(&mut fresh)?;
+    refused(fresh.old_apply(&world.bare(0, 8)?), "a piece without range proofs in a search for everything")?;
     // read whole, the same piece gives the wallet its outputs
-    w.old_apply(&world.piece(0, 8)).unwrap();
-    assert!(held(&w).iter().any(|(c, _)| *c == own[0].0));
+    w.old_apply(&world.piece(0, 8)?).checked()?;
+    let checked_commit = own.get(0).checked()?.0;
+    assert!(held(&w).iter().any(|(c, _)| *c == checked_commit));
 
     // In a search that takes bare pieces, a piece is one or the other.
-    let (mut world, _) = followed();
+    let (mut world, _) = followed()?;
     let sim2 = Sim::new();
-    let mut w = create(&sim2, 1);
-    w.chain_reanchor(0, [0; 32]).unwrap();
-    world.feed(&mut w);
-    world.empty(7);
-    w.chain_reanchor_extending(12, world.hash(12)).unwrap();
+    let mut w = create(&sim2, 1)?;
+    w.chain_reanchor(0, [0; 32]).checked()?;
+    world.feed(&mut w)?;
+    world.empty(7)?;
+    w.chain_reanchor_extending(12, world.hash(12)?).checked()?;
     assert_eq!(since_of(&w), Some(5));
-    let mut both = world.bare(0, 12);
-    both.outputs = world.piece(0, 12).outputs;
+    let mut both = world.bare(0, 12)?;
+    both.outputs = world.piece(0, 12)?.outputs;
     let state = (held(&w), w.old_search());
-    refused(w.old_apply(&both), "a piece without range proofs that has some");
+    refused(w.old_apply(&both), "a piece without range proofs that has some")?;
     assert_eq!((held(&w), w.old_search()), state);
     // the rules of a piece hold for a bare one as well
-    refused(w.old_apply(&world.bare(1, 12)), "not the piece that is next");
-    let mut other = world.bare(0, 12);
+    refused(w.old_apply(&world.bare(1, 12)?), "not the piece that is next")?;
+    let mut other = world.bare(0, 12)?;
     other.at.1[5] ^= 1;
-    refused(w.old_apply(&other), "the piece is for another block");
+    refused(w.old_apply(&other), "the piece is for another block")?;
     assert_eq!((held(&w), w.old_search()), state);
     // a bare piece shows only what the wallet knows: an output of its
     // seed that it has no record of is not found in one
-    w.old_apply(&world.bare(0, 12)).unwrap();
+    w.old_apply(&world.bare(0, 12)?).checked()?;
     assert_eq!(search_of(&w), progress(Some(1), 4, 0, 0));
+    Ok(())
 }
 
 /// What the wallet knew before a gap it still knows after the next one.
@@ -830,52 +986,52 @@ fn a_piece_without_range_proofs_is_not_taken_by_a_search_for_everything() {
 /// when blocks are taken back and the search starts over, it starts with
 /// what it had.
 #[test]
-fn what_the_wallet_knew_is_carried_through_gaps() {
-    let (mut world, _) = followed();
+fn what_the_wallet_knew_is_carried_through_gaps() -> TestResult {
+    let (mut world, _) = followed()?;
     let sim = Sim::new();
-    let mut w = create(&sim, 1);
-    w.chain_reanchor(0, [0; 32]).unwrap();
-    world.feed(&mut w);
-    world.block(&[(1, 7 * GRIN, false)], &[]);
-    world.empty(6);
+    let mut w = create(&sim, 1)?;
+    w.chain_reanchor(0, [0; 32]).checked()?;
+    world.feed(&mut w)?;
+    world.block(&[(1, 7 * GRIN, false)], &[])?;
+    world.empty(6)?;
     // the first gap: the wallet stood at 5
-    w.chain_reanchor_extending(12, world.hash(12)).unwrap();
+    w.chain_reanchor_extending(12, world.hash(12)?).checked()?;
     assert_eq!(since_of(&w), Some(5));
-    w.old_apply(&world.piece_since(0, 12, (5, world.hash(5)))).unwrap();
+    w.old_apply(&world.piece_since(0, 12, (5, world.hash(5)?))?).checked()?;
     assert_eq!(search_of(&w), progress(Some(1), 4, 0, 0));
     // a second gap before that search is over: still 5, not 12 - the 7
     // of block 6 has not been found yet
-    world.empty(8);
-    w.chain_reanchor_extending(20, world.hash(20)).unwrap();
+    world.empty(8)?;
+    w.chain_reanchor_extending(20, world.hash(20)?).checked()?;
     assert_eq!(since_of(&w), Some(5));
     assert_eq!(search_of(&w), progress(Some(0), 0, 0, 0), "from the first piece");
-    world.feed(&mut w);
-    assert_eq!(world.search_since(&mut w, 20), (3, 1));
-    assert_eq!(held(&w), world.holds(1));
+    world.feed(&mut w)?;
+    assert_eq!(world.search_since(&mut w, 20)?, (3, 1));
+    assert_eq!(held(&w), world.holds(1)?);
     assert_eq!(w.balance().spendable, 21 * GRIN);
     // the search is over; the wallet follows to 23 and misses blocks again:
     // now it knows everything up to 23
-    world.empty(3);
-    world.feed(&mut w);
-    world.block(&[(2, GRIN, false), (2, GRIN, false), (1, 9 * GRIN, false)], &[]);
-    world.empty(5);
-    w.chain_reanchor_extending(27, world.hash(27)).unwrap();
-    assert_eq!(w.old_search().unwrap().since, Some((23, world.hash(23))));
+    world.empty(3)?;
+    world.feed(&mut w)?;
+    world.block(&[(2, GRIN, false), (2, GRIN, false), (1, 9 * GRIN, false)], &[])?;
+    world.empty(5)?;
+    w.chain_reanchor_extending(27, world.hash(27)?).checked()?;
+    assert_eq!(w.old_search().checked()?.since, Some((23, world.hash(23)?)));
     // blocks are taken back below what a piece was complete up to: the
     // search starts over and still knows where the wallet stood
-    world.feed(&mut w);
-    w.old_apply(&world.piece_since(0, 29, (23, world.hash(23)))).unwrap();
+    world.feed(&mut w)?;
+    w.old_apply(&world.piece_since(0, 29, (23, world.hash(23)?))?).checked()?;
     assert_eq!(search_of(&w), progress(Some(1), 5, 0, 0));
-    w.chain_rollback(28).unwrap();
+    w.chain_rollback(28).checked()?;
     assert_eq!(search_of(&w), progress(Some(0), 0, 0, 0));
     assert_eq!(since_of(&w), Some(23));
     world.height = 28;
     world.blocks.truncate(28);
     world.branch = 1;
-    world.empty(2);
-    world.feed(&mut w);
-    assert_eq!(world.search_since(&mut w, 28), (3, 2));
-    assert_eq!(held(&w), world.holds(1));
+    world.empty(2)?;
+    world.feed(&mut w)?;
+    assert_eq!(world.search_since(&mut w, 28)?, (3, 2));
+    assert_eq!(held(&w), world.holds(1)?);
     assert_eq!(w.balance().spendable, 30 * GRIN);
 
     // The search is over. A block is taken back, above what the pieces
@@ -883,34 +1039,35 @@ fn what_the_wallet_knew_is_carried_through_gaps() {
     // Until they are, the wallet may lack an output that was spent in
     // the block taken back; a gap now leaves it knowing what it knew
     // when that search began.
-    w.chain_rollback(29).unwrap();
+    w.chain_rollback(29).checked()?;
     assert_eq!(search_of(&w), progress(Some(0), 5, 1, 0));
-    world.empty(9);
-    w.chain_reanchor_extending(37, world.hash(37)).unwrap();
+    world.empty(9)?;
+    w.chain_reanchor_extending(37, world.hash(37)?).checked()?;
     assert_eq!(since_of(&w), Some(23), "not 29");
-    world.feed(&mut w);
-    assert_eq!(world.search_since(&mut w, 37), (3, 2));
-    assert_eq!(held(&w), world.holds(1));
+    world.feed(&mut w)?;
+    assert_eq!(world.search_since(&mut w, 37)?, (3, 2));
+    assert_eq!(held(&w), world.holds(1)?);
 
     // A wallet restored from its seed, cut off in the middle of its
     // search for everything: the next search is for everything too.
-    let (mut world, _) = history();
+    let (mut world, _) = history()?;
     let sim = Sim::new();
-    let mut w = create(&sim, 1);
-    w.old_search_start().unwrap();
-    w.chain_reanchor(8, world.hash(8)).unwrap();
-    world.feed(&mut w);
-    w.old_apply(&world.piece(0, 8)).unwrap();
-    world.empty(10);
-    w.chain_reanchor_extending(20, world.hash(20)).unwrap();
-    assert_eq!(w.old_search().unwrap().since, None);
+    let mut w = create(&sim, 1)?;
+    w.old_search_start().checked()?;
+    w.chain_reanchor(8, world.hash(8)?).checked()?;
+    world.feed(&mut w)?;
+    w.old_apply(&world.piece(0, 8)?).checked()?;
+    world.empty(10)?;
+    w.chain_reanchor_extending(20, world.hash(20)?).checked()?;
+    assert_eq!(w.old_search().checked()?.since, None);
     assert_eq!(search_of(&w), progress(Some(0), 0, 0, 0));
-    assert_eq!(world.search_since(&mut w, 20), (0, 3));
-    assert_eq!(held(&w), world.holds(1));
+    assert_eq!(world.search_since(&mut w, 20)?, (0, 3));
+    assert_eq!(held(&w), world.holds(1)?);
     // finished; from here on the wallet knows all it has
-    world.empty(10);
-    w.chain_reanchor_extending(30, world.hash(30)).unwrap();
-    assert_eq!(w.old_search().unwrap().since, Some((20, world.hash(20))));
+    world.empty(10)?;
+    w.chain_reanchor_extending(30, world.hash(30)?).checked()?;
+    assert_eq!(w.old_search().checked()?.since, Some((20, world.hash(20)?)));
+    Ok(())
 }
 
 /// The block a wallet says it knew its outputs up to may not be of the
@@ -919,28 +1076,30 @@ fn what_the_wallet_knew_is_carried_through_gaps() {
 /// the search for everything sets right what the wallet had seen on that
 /// branch.
 #[test]
-fn a_wallet_that_stood_on_an_abandoned_branch_is_searched_whole() {
-    let (mut world, own) = followed();
+fn a_wallet_that_stood_on_an_abandoned_branch_is_searched_whole() -> TestResult {
+    let (mut world, own) = followed()?;
     let sim = Sim::new();
-    let mut w = create(&sim, 1);
-    w.chain_reanchor(0, [0; 32]).unwrap();
-    world.feed(&mut w);
+    let mut w = create(&sim, 1)?;
+    w.chain_reanchor(0, [0; 32]).checked()?;
+    world.feed(&mut w)?;
     // The branch the wallet saw is abandoned from block 5 on: on the
     // other one its 4 of block 5 never existed, and a 2 comes instead.
-    let seen = world.hash(5);
+    let seen = world.hash(5)?;
     world.height = 4;
     world.blocks.truncate(4);
     world.outs.truncate(12);
     world.branch = 1;
-    world.block(&[(1, 2 * GRIN, false)], &[]);
-    assert_ne!(world.hash(5), seen);
-    world.empty(7);
-    w.chain_reanchor(12, world.hash(12)).unwrap();
-    assert_eq!(w.old_search().unwrap().since, None);
-    assert_eq!(world.search_since(&mut w, 12), (0, 4), "no piece comes bare");
-    assert_eq!(held(&w), world.holds(1));
-    assert!(!held(&w).iter().any(|(c, _)| *c == own[3].0), "what the abandoned branch paid is gone");
+    world.block(&[(1, 2 * GRIN, false)], &[])?;
+    assert_ne!(world.hash(5)?, seen);
+    world.empty(7)?;
+    w.chain_reanchor(12, world.hash(12)?).checked()?;
+    assert_eq!(w.old_search().checked()?.since, None);
+    assert_eq!(world.search_since(&mut w, 12)?, (0, 4), "no piece comes bare");
+    assert_eq!(held(&w), world.holds(1)?);
+    let checked_commit = own.get(3).checked()?.0;
+    assert!(!held(&w).iter().any(|(c, _)| *c == checked_commit), "what the abandoned branch paid is gone");
     assert_eq!(w.balance().spendable, 12 * GRIN);
+    Ok(())
 }
 
 /// A payment the wallet sent and then did not see confirmed, because it
@@ -953,46 +1112,48 @@ fn a_wallet_that_stood_on_an_abandoned_branch_is_searched_whole() {
 /// operation is contested, as before: the wallet cannot tell who spent
 /// its inputs.
 #[test]
-fn a_payment_confirmed_while_the_wallet_was_away_is_confirmed() {
-    let (mut world, sim, mut w, op, tx) = sent();
+fn a_payment_confirmed_while_the_wallet_was_away_is_confirmed() -> TestResult {
+    let (mut world, sim, mut w, op, tx) = sent()?;
     assert!(w.balance().reserved >= 6 * GRIN);
 
     // the block with the payment, and more, while the wallet is away
-    let made = world.mine_tx(&tx);
+    let made = world.mine_tx(&tx)?;
     assert_eq!(made.len(), 2, "the payment and the change");
-    world.empty(6);
-    w.chain_reanchor_extending(12, world.hash(12)).unwrap();
+    world.empty(6)?;
+    w.chain_reanchor_extending(12, world.hash(12)?).checked()?;
     assert_eq!(since_of(&w), Some(5));
-    world.feed(&mut w);
+    world.feed(&mut w)?;
     assert_eq!(w.send_status(&op), Some(SendStatus::Finalized), "nothing is concluded before the search");
-    world.search_since(&mut w, 12);
+    world.search_since(&mut w, 12)?;
     assert_eq!(w.send_status(&op), Some(SendStatus::Confirmed));
-    assert_eq!(held(&w), world.holds(1));
+    assert_eq!(held(&w), world.holds(1)?);
     assert_eq!(w.balance().reserved, 0);
-    assert_eq!(w.balance().spendable + w.balance().immature, 14 * GRIN - 6 * GRIN - fin_fee(&w, &op));
+    assert_eq!(w.balance().spendable + w.balance().immature, 14 * GRIN - 6 * GRIN - fin_fee(&w, &op)?);
     // the journal brings it back
     let state = (held(&w), w.balance(), w.send_status(&op), w.old_search());
     drop(w);
-    let mut w = open(&sim, 1);
+    let mut w = open(&sim, 1)?;
     assert_eq!((held(&w), w.balance(), w.send_status(&op), w.old_search()), state);
     // a search for everything says the same
-    w.old_search_start().unwrap();
-    world.search_since(&mut w, 12);
+    w.old_search_start().checked()?;
+    world.search_since(&mut w, 12)?;
     assert_eq!((held(&w), w.balance(), w.send_status(&op)), (state.0.clone(), state.1, state.2));
 
     // The same payment, but the change was spent by the time the wallet
     // looked - a copy of the wallet elsewhere did it. Nothing on the
     // chain says whose transaction took the inputs: contested.
-    let (mut world, _sim, mut w, op, tx) = sent();
-    let made = world.mine_tx(&tx);
-    let change = *made.iter().find(|c| world.holds(1).iter().any(|(held, _)| *held == c.0)).unwrap();
-    world.block(&[], &[change]);
-    world.empty(5);
-    w.chain_reanchor_extending(12, world.hash(12)).unwrap();
-    world.feed(&mut w);
-    world.search_since(&mut w, 12);
+    let (mut world, _sim, mut w, op, tx) = sent()?;
+    let made = world.mine_tx(&tx)?;
+    let owned = world.holds(1)?;
+    let change = *made.iter().find(|c| owned.iter().any(|(held, _)| *held == c.0)).checked()?;
+    world.block(&[], &[change])?;
+    world.empty(5)?;
+    w.chain_reanchor_extending(12, world.hash(12)?).checked()?;
+    world.feed(&mut w)?;
+    world.search_since(&mut w, 12)?;
     assert_eq!(w.send_status(&op), Some(SendStatus::Contested));
-    assert_eq!(held(&w), world.holds(1));
+    assert_eq!(held(&w), world.holds(1)?);
+    Ok(())
 }
 
 /// What a search concluded about an operation holds as long as what it
@@ -1002,220 +1163,347 @@ fn a_payment_confirmed_while_the_wallet_was_away_is_confirmed() {
 /// the wallet is later put on a chain where the operation's inputs are
 /// unspent, the operation is not in that chain: it is in flight again.
 #[test]
-fn a_confirmation_by_search_holds_while_what_was_read_holds() {
-    let (mut world, _sim, mut w, op, tx) = sent();
-    world.empty(3);
+fn a_confirmation_by_search_holds_while_what_was_read_holds() -> TestResult {
+    let (mut world, _sim, mut w, op, tx) = sent()?;
+    world.empty(3)?;
     // The payment is in block 10. The wallet is put at block 10: it has
     // not seen that block. A chain that parts at block 9 is kept aside.
     let mut other = world.clone();
-    world.empty(1);
-    world.mine_tx(&tx);
-    world.empty(2);
-    w.chain_reanchor_extending(10, world.hash(10)).unwrap();
-    world.feed(&mut w);
-    world.search_since(&mut w, 12);
+    world.empty(1)?;
+    world.mine_tx(&tx)?;
+    world.empty(2)?;
+    w.chain_reanchor_extending(10, world.hash(10)?).checked()?;
+    world.feed(&mut w)?;
+    world.search_since(&mut w, 12)?;
     assert_eq!(w.send_status(&op), Some(SendStatus::Confirmed));
     assert_eq!(w.balance().reserved, 0);
 
     // A step back to block 11, below what the pieces were complete up to:
     // the search starts over, and until it has read the pieces again the
     // operation is in flight.
-    w.chain_rollback(11).unwrap();
+    w.chain_rollback(11).checked()?;
     assert_eq!(w.send_status(&op), Some(SendStatus::Finalized));
     world.height = 11;
     world.blocks.truncate(11);
     world.branch = 2;
-    world.empty(2);
-    world.feed(&mut w);
-    world.search_since(&mut w, 13);
+    world.empty(2)?;
+    world.feed(&mut w)?;
+    world.search_since(&mut w, 13)?;
     assert_eq!(w.send_status(&op), Some(SendStatus::Confirmed), "block 10 is still in the chain");
-    assert_eq!(held(&w), world.holds(1));
+    assert_eq!(held(&w), world.holds(1)?);
 
     // The chain turns below block 10, deeper than the wallet can step
     // back: it is put on the other branch, where the payment is not in a
     // block and its inputs are unspent.
     other.branch = 1;
-    other.empty(5);
-    w.chain_reanchor(11, other.hash(11)).unwrap();
+    other.empty(5)?;
+    w.chain_reanchor(11, other.hash(11)?).checked()?;
     assert_eq!(w.send_status(&op), Some(SendStatus::Finalized), "the previous inclusion is unproven on this branch");
-    other.feed(&mut w);
-    assert_eq!(other.search_since(&mut w, 13).0, 0, "the wallet stood on another branch: every piece whole");
+    other.feed(&mut w)?;
+    assert_eq!(other.search_since(&mut w, 13)?.0, 0, "the wallet stood on another branch: every piece whole");
     assert_eq!(w.send_status(&op), Some(SendStatus::Finalized), "its inputs are unspent: it may yet be mined");
-    assert_eq!(held(&w), other.holds(1));
+    assert_eq!(held(&w), other.holds(1)?);
     assert!(w.balance().reserved >= 6 * GRIN);
     // and there it is mined, in a block the wallet sees
-    other.mine_tx(&tx);
-    other.feed(&mut w);
+    other.mine_tx(&tx)?;
+    other.feed(&mut w)?;
     assert_eq!(w.send_status(&op), Some(SendStatus::Confirmed));
-    assert_eq!(held(&w), other.holds(1));
+    assert_eq!(held(&w), other.holds(1)?);
+    Ok(())
+}
+
+#[test]
+fn a_repeated_leaf_across_a_gap_replaces_the_instance_and_keeps_the_reservation() -> TestResult {
+    for in_archive in [true, false] {
+        let (mut world, sim, mut wallet, op, tx) = sent()?;
+        let input = Commitment(wallet.outputs().into_iter().find(|o| o.reserved).checked()?.commit.try_into().checked()?);
+        let saved = wallet.send_result(&op).checked()?;
+        assert_eq!(tx, saved.tx);
+        world.block(&[], &[input])?;
+        if in_archive { world.repeat_spent_leaf(input)?; }
+        world.empty(2)?;
+        let archive = world.height;
+        wallet.chain_reanchor_extending(archive, world.hash(archive)?).checked()?;
+        if in_archive { world.empty(1)?; } else { world.repeat_spent_leaf(input)?; }
+        world.feed(&mut wallet)?;
+        world.search_since(&mut wallet, archive)?;
+        let row = wallet.outputs().into_iter().find(|o| o.commit == input.0).checked()?;
+        assert!(row.reserved);
+        assert_eq!(row.height, if in_archive { archive } else { archive + 1 });
+        assert_eq!(row.old, in_archive);
+        let pos = (world.outs.len() - 1) as u64;
+        assert!(!wallet.archive_position_changed(&input.0, pos));
+        assert_eq!(wallet.send_status(&op), Some(SendStatus::Finalized));
+        wallet.chain_rollback(archive).checked()?;
+        assert!(wallet.archive_position_changed(&input.0, pos));
+        assert!(wallet.outputs().iter().any(|o| o.commit == input.0 && o.reserved));
+        world.feed(&mut wallet)?;
+        world.search_since(&mut wallet, archive)?;
+        wallet.checkpoint(None).checked()?;
+        drop(wallet);
+        let wallet = open(&sim, 1)?;
+        assert!(!wallet.archive_position_changed(&input.0, pos));
+        assert_eq!(wallet.send_result(&op), Some(saved));
+        assert!(wallet.outputs().iter().any(|o| o.commit == input.0 && o.reserved));
+    }
+    Ok(())
+}
+
+#[test]
+fn simultaneous_change_and_live_input_keep_the_reserve_in_any_piece_order() -> TestResult {
+    for layout in 0..3 {
+        let (mut world, sim, mut wallet, op, tx) = sent()?;
+        let held_input = wallet.outputs().into_iter().find(|o| o.reserved).checked()?;
+        let input = Commitment(held_input.commit.try_into().checked()?);
+        let saved = wallet.send_result(&op).checked()?;
+        world.mine_tx(&tx)?;
+        world.repeat_spent_leaf(input)?;
+        let archive = world.height;
+        wallet.chain_reanchor_extending(archive, world.hash(archive)?).checked()?;
+        let mut leaves = Vec::new();
+        for piece in 0..world.pieces(archive) {
+            leaves.extend(world.piece(piece, archive)?.outputs);
+        }
+        let input_leaf = leaves.remove(leaves.iter().position(|o| o.0 == input).checked()?);
+        let pieces = match layout {
+            0 => vec![vec![input_leaf], leaves],
+            1 => vec![leaves, vec![input_leaf]],
+            _ => { leaves.push(input_leaf); vec![leaves] }
+        };
+        let n = pieces.len() as u64;
+        for (i, outputs) in pieces.into_iter().enumerate() {
+            let i = i as u64;
+            wallet.old_apply(&OldPiece {
+                piece: i, pieces: n, last: i + 1 == n, at: (archive, world.hash(archive)?), before: archive, outputs, bare: None,
+            }).checked()?;
+            assert_eq!(wallet.send_status(&op), Some(SendStatus::Finalized));
+            assert!(wallet.balance().reserved >= held_input.value);
+            if i + 1 < n {
+                wallet.checkpoint(None).checked()?;
+                drop(wallet);
+                wallet = open(&sim, 1)?;
+                assert_eq!(wallet.old_search().checked()?.next, Some(i + 1));
+                assert_eq!(wallet.send_status(&op), Some(SendStatus::Finalized));
+            }
+        }
+        drop(wallet);
+        let mut wallet = open(&sim, 1)?;
+        world.empty(fly_paycore_wallet::R_UNDO)?;
+        world.feed(&mut wallet)?;
+        assert_eq!(wallet.send_status(&op), Some(SendStatus::Finalized));
+        assert_eq!(wallet.send_result(&op), Some(saved));
+        assert!(wallet.outputs().iter().any(|o| o.commit == input.0 && o.reserved));
+    }
+    Ok(())
+}
+
+#[test]
+fn a_folded_change_only_confirmation_is_rechecked_once_on_upgrade() -> TestResult {
+    use fly_paycore_store::Store;
+    let (mut world, sim, mut wallet, op, tx) = sent()?;
+    let input = Commitment(wallet.outputs().into_iter().find(|o| o.reserved).checked()?.commit.try_into().checked()?);
+    world.mine_tx(&tx)?;
+    world.repeat_spent_leaf(input)?;
+    let archive = world.height;
+    wallet.chain_reanchor_extending(archive, world.hash(archive)?).checked()?;
+    world.search_since(&mut wallet, archive)?;
+    assert_eq!(wallet.send_status(&op), Some(SendStatus::Finalized));
+    let reserved = wallet.balance().reserved;
+    assert!(reserved > 0);
+    wallet.checkpoint(None).checked()?;
+    drop(wallet);
+    let mut old = Store::open(sim.dir(), sim.guard(), &RootKey::new([0x42; 32]), id()).checked()?;
+    let mut snapshot: serde_json::Value = serde_json::from_slice(old.snapshot.as_ref().checked()?).checked()?;
+    snapshot.as_object_mut().checked()?.remove("archive_instances").checked()?;
+    let send = (*snapshot.get_mut("sends").checked()?).as_object_mut().checked()?.values_mut().next().checked()?;
+    send["kernel_height"] = archive.into();
+    send["by_search"] = true.into();
+    old.store.checkpoint(&serde_json::to_vec(&snapshot).checked()?).checked()?;
+    drop(old);
+    let mut wallet = open(&sim, 1)?;
+    assert_eq!(wallet.tip(), Some((archive, world.hash(archive)?)));
+    assert_eq!(wallet.send_status(&op), Some(SendStatus::Finalized));
+    assert_eq!(wallet.send_result(&op).checked()?.tx, tx);
+    assert_eq!(wallet.old_search().checked()?.next, Some(0));
+    assert_eq!(wallet.balance().reserved, reserved);
+    world.search(&mut wallet, archive)?;
+    assert_eq!(wallet.send_status(&op), Some(SendStatus::Finalized));
+    assert_eq!(wallet.balance().reserved, reserved);
+    let tail = wallet.journal_tail();
+    drop(wallet);
+    assert_eq!(open(&sim, 1)?.journal_tail(), tail);
+    Ok(())
 }
 
 /// The wallet of seed 1 on the chain of `followed`, at block 5, with a
 /// payment of 6 to seed 2 signed and not yet in a block: the chain, the
 /// wallet's machine, the wallet, the operation and its transaction.
-fn sent() -> (World, Sim, C, fly_paycore_wallet::OpId, Vec<u8>) {
-    let (world, _) = followed();
+fn sent() -> TestResult<(World, Sim, C, fly_paycore_wallet::OpId, Vec<u8>)> {
+    let (world, _) = followed()?;
     let (sim, sim_b) = (Sim::new(), Sim::new());
-    let mut w = create(&sim, 1);
-    let mut b = create(&sim_b, 2);
+    let mut w = create(&sim, 1)?;
+    let mut b = create(&sim_b, 2)?;
     for c in [&mut w, &mut b] {
-        c.chain_reanchor(0, [0; 32]).unwrap();
-        world.feed(c);
+        c.chain_reanchor(0, [0; 32]).checked()?;
+        world.feed(c)?;
     }
     assert_eq!(w.balance().spendable, 14 * GRIN);
-    let p = w.send_prepare(6 * GRIN, 0, None, false).unwrap();
-    let s2 = b.receive_draft(&p.s1, None).unwrap();
-    let fin = w.send_finalize(&p.op, &s2).unwrap();
+    let p = w.send_prepare(6 * GRIN, 0, None, false).checked()?;
+    let s2 = b.receive_draft(&p.s1, None).checked()?;
+    let fin = w.send_finalize(&p.op, &s2).checked()?;
     assert_eq!(w.send_status(&p.op), Some(SendStatus::Finalized));
-    (world, sim, w, p.op, fin.tx)
+    Ok((world, sim, w, p.op, fin.tx))
 }
 
 /// The fee of an operation, from the history.
-fn fin_fee(w: &C, op: &fly_paycore_wallet::OpId) -> u64 {
-    w.sends().into_iter().find(|(o, ..)| o == op).map(|(_, _, _, fee)| fee).unwrap()
+fn fin_fee(w: &C, op: &fly_paycore_wallet::OpId) -> TestResult<u64> {
+    Ok(w.sends().into_iter().find(|(o, ..)| o == op).map(|(_, _, _, fee)| fee).checked()?)
 }
 
 #[test]
-fn rollback_revokes_an_archive_conflict_and_keeps_the_signed_payment_reserved() {
-    let (mut chain, sim, mut wallet, op, bytes) = sent();
+fn rollback_revokes_an_archive_conflict_and_keeps_the_signed_payment_reserved() -> TestResult {
+    let (mut chain, sim, mut wallet, op, bytes) = sent()?;
     let reserved = wallet.balance().reserved;
     let tx: grin_core::core::Transaction = grin_core::ser::deserialize(
         &mut &bytes[..], grin_core::ser::ProtocolVersion::local(), grin_core::ser::DeserializationMode::default(),
-    ).unwrap();
+    ).checked()?;
     let inputs: Vec<grin_core::core::transaction::CommitWrapper> = tx.inputs().into();
-    chain.empty(5);
+    chain.empty(5)?;
     let common = chain.height;
     let mut other = chain.clone();
     // The input is unknown to the wallet until its archive scan completes.
-    wallet.chain_reanchor(common, chain.hash(common)).unwrap();
-    chain.block(&[], &[inputs[0].commitment()]);
-    chain.feed(&mut wallet);
-    chain.search(&mut wallet, common);
+    wallet.chain_reanchor(common, chain.hash(common)?).checked()?;
+    chain.block(&[], &[(*inputs.get(0).checked()?).commitment()])?;
+    chain.feed(&mut wallet)?;
+    chain.search(&mut wallet, common)?;
     assert_eq!(wallet.send_status(&op), Some(SendStatus::Contested));
 
-    wallet.checkpoint(None).unwrap();
+    wallet.checkpoint(None).checked()?;
     drop(wallet);
-    let mut wallet = open(&sim, 1);
-    wallet.chain_rollback(common).unwrap();
+    let mut wallet = open(&sim, 1)?;
+    wallet.chain_rollback(common).checked()?;
     assert_eq!(wallet.send_status(&op), Some(SendStatus::Finalized));
-    assert_eq!(wallet.old_search().unwrap().next, Some(0));
+    assert_eq!(wallet.old_search().checked()?.next, Some(0));
     drop(wallet);
-    let mut wallet = open(&sim, 1);
+    let mut wallet = open(&sim, 1)?;
     other.branch = 1;
-    other.empty(1);
-    other.feed(&mut wallet);
-    other.search(&mut wallet, common);
+    other.empty(1)?;
+    other.feed(&mut wallet)?;
+    other.search(&mut wallet, common)?;
     assert_eq!(wallet.balance().reserved, reserved);
-    other.empty(fly_paycore_wallet::R_UNDO);
-    other.feed(&mut wallet);
+    other.empty(fly_paycore_wallet::R_UNDO)?;
+    other.feed(&mut wallet)?;
     assert_eq!(wallet.send_status(&op), Some(SendStatus::Finalized));
     assert_eq!(wallet.balance().reserved, reserved);
+    Ok(())
 }
 
 #[test]
-fn older_folded_archive_conflicts_are_rechecked_before_releasing_live_inputs() {
+fn older_folded_archive_conflicts_are_rechecked_before_releasing_live_inputs() -> TestResult {
     use fly_paycore_store::Store;
-    let (chain, sim, mut wallet, op, _) = sent();
+    let (chain, sim, mut wallet, op, _) = sent()?;
     let reserved = wallet.balance().reserved;
-    wallet.old_search_start().unwrap();
-    chain.search(&mut wallet, chain.height);
-    wallet.checkpoint(None).unwrap();
+    wallet.old_search_start().checked()?;
+    chain.search(&mut wallet, chain.height)?;
+    wallet.checkpoint(None).checked()?;
     drop(wallet);
-    let mut old = Store::open(sim.dir(), sim.guard(), &RootKey::new([0x42; 32]), id()).unwrap();
-    let mut snapshot: serde_json::Value = serde_json::from_slice(old.snapshot.as_ref().unwrap()).unwrap();
-    snapshot.as_object_mut().unwrap().remove("archive_conflict_undo").unwrap();
+    let mut old = Store::open(sim.dir(), sim.guard(), &RootKey::new([0x42; 32]), id()).checked()?;
+    let mut snapshot: serde_json::Value = serde_json::from_slice(old.snapshot.as_ref().checked()?).checked()?;
+    snapshot.as_object_mut().checked()?.remove("archive_conflict_undo").checked()?;
     // Shape of a previously folded state with a conflict from an abandoned archive.
-    let send = snapshot["sends"].as_object_mut().unwrap().values_mut().next().unwrap();
+    let send = (*snapshot.get_mut("sends").checked()?).as_object_mut().checked()?.values_mut().next().checked()?;
     send["conflict_height"] = 4.into();
     send["dead"] = true.into();
-    old.store.checkpoint(&serde_json::to_vec(&snapshot).unwrap()).unwrap();
+    old.store.checkpoint(&serde_json::to_vec(&snapshot).checked()?).checked()?;
     drop(old);
 
-    let mut wallet = open(&sim, 1);
+    let mut wallet = open(&sim, 1)?;
     assert_eq!(wallet.send_status(&op), Some(SendStatus::Finalized));
     assert_eq!(wallet.balance().reserved, reserved);
-    assert_eq!(wallet.old_search().unwrap().next, Some(0));
-    chain.search(&mut wallet, chain.height);
+    assert_eq!(wallet.old_search().checked()?.next, Some(0));
+    chain.search(&mut wallet, chain.height)?;
     let tail = wallet.journal_tail();
     drop(wallet);
-    let wallet = open(&sim, 1);
+    let wallet = open(&sim, 1)?;
     assert_eq!(wallet.journal_tail(), tail);
     assert_eq!(wallet.balance().reserved, reserved);
-    assert_eq!(wallet.old_search().unwrap().next, None);
+    assert_eq!(wallet.old_search().checked()?.next, None);
+    Ok(())
 }
 
 #[test]
-fn a_detached_payment_loses_both_chain_confirmations() -> Result<(), &'static str> {
+fn a_detached_payment_loses_both_chain_confirmations() -> TestResult {
     use fly_paycore_wallet::{ChainState, Row};
-    let (mut world, _) = followed();
+    let (mut world, _) = followed()?;
     let mut other = world.clone();
     let (sa, sb) = (Sim::new(), Sim::new());
-    let mut a = create(&sa, 1);
-    let mut b = create(&sb, 2);
-    world.feed(&mut a);
-    world.feed(&mut b);
+    let mut a = create(&sa, 1)?;
+    let mut b = create(&sb, 2)?;
+    world.feed(&mut a)?;
+    world.feed(&mut b)?;
     let p = a.send_prepare(6 * GRIN, 0, None, false).map_err(|_| "prepare")?;
     let s2 = b.receive_draft(&p.s1, None).map_err(|_| "receive")?;
     let id = fly_paycore_wallet::slate_summary(&s2).map_err(|_| "slate")?.id;
     let fin = a.send_finalize(&p.op, &s2).map_err(|_| "finalize")?;
-    world.mine_tx(&fin.tx);
-    world.feed(&mut a);
-    world.feed(&mut b);
+    world.mine_tx(&fin.tx)?;
+    world.feed(&mut a)?;
+    world.feed(&mut b)?;
     assert_eq!(b.incoming_row(&id, ChainState::AtTip, 1), Some(Row::S8));
     assert_eq!(a.send_status(&p.op), Some(SendStatus::Confirmed));
     other.branch = 1;
-    other.empty(8);
+    other.empty(8)?;
     for wallet in [&mut a, &mut b] {
-        wallet.chain_reanchor(other.height, other.hash(other.height)).map_err(|_| "new anchor")?;
-        other.search(wallet, other.height);
+        wallet.chain_reanchor(other.height, other.hash(other.height)?).map_err(|_| "new anchor")?;
+        other.search(wallet, other.height)?;
     }
     drop(a);
     drop(b);
-    let (mut a, mut b) = (open(&sa, 1), open(&sb, 2));
+    let (mut a, mut b) = (open(&sa, 1)?, open(&sb, 2)?);
     assert_eq!(b.incoming_row(&id, ChainState::AtTip, 1), Some(Row::S4));
     assert_eq!(a.send_status(&p.op), Some(SendStatus::Finalized));
     assert!(a.balance().reserved >= 6 * GRIN);
-    other.mine_tx(&fin.tx);
-    other.feed(&mut a);
-    other.feed(&mut b);
+    other.mine_tx(&fin.tx)?;
+    other.feed(&mut a)?;
+    other.feed(&mut b)?;
     assert_eq!(a.send_status(&p.op), Some(SendStatus::Confirmed));
     assert_eq!(b.incoming_row(&id, ChainState::AtTip, 1), Some(Row::S7a));
     Ok(())
 }
 
 #[test]
-fn old_reanchors_and_folded_snapshots_recheck_chain_facts_once() {
+fn old_reanchors_and_folded_snapshots_recheck_chain_facts_once() -> TestResult {
     use fly_paycore_store::Store;
     for folded in [false, true] {
-        let (mut world, sim, mut wallet, op, tx) = sent();
-        world.mine_tx(&tx);
-        world.feed(&mut wallet);
+        let (mut world, sim, mut wallet, op, tx) = sent()?;
+        world.mine_tx(&tx)?;
+        world.feed(&mut wallet)?;
         assert_eq!(wallet.send_status(&op), Some(SendStatus::Confirmed));
         if folded {
-            wallet.old_search_start().unwrap();
-            world.search(&mut wallet, world.height);
-            wallet.checkpoint(None).unwrap();
+            wallet.old_search_start().checked()?;
+            world.search(&mut wallet, world.height)?;
+            wallet.checkpoint(None).checked()?;
         }
         drop(wallet);
-        let mut old = Store::open(sim.dir(), sim.guard(), &RootKey::new([0x42; 32]), id()).unwrap();
+        let mut old = Store::open(sim.dir(), sim.guard(), &RootKey::new([0x42; 32]), id()).checked()?;
         if folded {
-            let mut snapshot: serde_json::Value = serde_json::from_slice(old.snapshot.as_ref().unwrap()).unwrap();
-            snapshot.as_object_mut().unwrap().remove("legacy_chain_evidence").unwrap();
-            old.store.checkpoint(&serde_json::to_vec(&snapshot).unwrap()).unwrap();
+            let mut snapshot: serde_json::Value = serde_json::from_slice(old.snapshot.as_ref().checked()?).checked()?;
+            snapshot.as_object_mut().checked()?.remove("legacy_chain_evidence").checked()?;
+            old.store.checkpoint(&serde_json::to_vec(&snapshot).checked()?).checked()?;
         } else {
             let event = serde_json::json!({"Reanchor":{"height":world.height+10, "hash":vec![17u8;32], "since":null}});
-            old.store.commit(fly_paycore_wallet::KIND_EVENT, &serde_json::to_vec(&event).unwrap()).unwrap();
+            old.store.commit(fly_paycore_wallet::KIND_EVENT, &serde_json::to_vec(&event).checked()?).checked()?;
         }
         drop(old);
-        let wallet = open(&sim, 1);
+        let wallet = open(&sim, 1)?;
         assert_eq!(wallet.send_status(&op), Some(SendStatus::Finalized));
         assert!(wallet.tip().is_none());
-        let progress = wallet.old_search().unwrap();
+        let progress = wallet.old_search().checked()?;
         assert_eq!((progress.next, progress.since), (Some(0), None));
         let tip = wallet.journal_tail();
         drop(wallet);
-        let wallet = open(&sim, 1);
+        let wallet = open(&sim, 1)?;
         assert_eq!(wallet.journal_tail(), tip, "migration must not repeat");
         assert_eq!(wallet.send_status(&op), Some(SendStatus::Finalized));
     }
+    Ok(())
 }

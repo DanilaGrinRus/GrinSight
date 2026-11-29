@@ -1,0 +1,223 @@
+use crate::ports::{Envelope, GlauxControl, Incoming, Mailbox, Published};
+use std::collections::BTreeSet;
+
+pub(super) struct Mailboxes {
+    pub nostr: Option<Box<dyn Mailbox>>,
+    pub glaux: Option<Box<dyn GlauxControl>>,
+    pub glaux_keys: BTreeSet<[u8; 32]>,
+    // Fast path for handling the item just returned by next_incoming. All older
+    // requests resolve through the transports' own inbox or retained reply.
+    current: Option<([u8; 32], bool)>,
+    glaux_first: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::VecDeque;
+
+    struct Local {
+        records: BTreeSet<[u8; 32]>,
+        inbox: VecDeque<[u8; 32]>,
+    }
+    impl Local {
+        fn new(ids: &[[u8; 32]]) -> Self {
+            Self {
+                records: ids.iter().copied().collect(),
+                inbox: ids.iter().copied().collect(),
+            }
+        }
+    }
+    impl Mailbox for Local {
+        fn seal(&mut self, _: &[u8; 32], _: &str) -> Result<Envelope, String> {
+            Err("unused".into())
+        }
+        fn publish(&mut self, _: &Envelope) -> Published {
+            Published::Busy
+        }
+        fn next_incoming(&mut self) -> Option<Incoming> {
+            self.inbox.pop_front().map(|id| Incoming {
+                id,
+                from: [1; 32],
+                text: "message".into(),
+            })
+        }
+        fn owns_incoming(&mut self, id: &[u8; 32]) -> Result<bool, String> {
+            Ok(self.records.contains(id))
+        }
+        fn resend_reply(&mut self, id: &[u8; 32]) -> Option<Published> {
+            self.records.contains(id).then_some(Published::Accepted)
+        }
+        fn reply(&mut self, _: &[u8; 32], _: &str) -> Published {
+            Published::Unknown
+        }
+        fn done(&mut self, id: &[u8; 32]) {
+            self.records.remove(id);
+        }
+    }
+    impl GlauxControl for Local {
+        fn active(&self) -> bool {
+            true
+        }
+        fn status(&self) -> serde_json::Value {
+            serde_json::Value::Null
+        }
+        fn configure(&mut self, _: bool, _: &str, _: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn inspect_invite(&self, _: &str) -> Result<([u8; 32], Option<[u8; 32]>, String), String> {
+            Err("unused".into())
+        }
+        fn update_contacts(&mut self, _: &[([u8; 32], String)]) {}
+    }
+    #[test]
+    fn unresolved_requests_do_not_limit_new_mail_and_restart_resolves_the_original_transport() {
+        let ids: Vec<_> = (0u8..160).map(|n| [n; 32]).collect();
+        let mut routes = Mailboxes::new(Some(Box::new(Local::new(&[]))));
+        routes.glaux = Some(Box::new(Local::new(&ids)));
+        for expected in &ids {
+            assert_eq!(routes.next_incoming().map(|m| m.id), Some(*expected));
+        }
+        let mut restored = Mailboxes::new(Some(Box::new(Local::new(&[]))));
+        restored.glaux = Some(Box::new(Local::new(&ids)));
+        let first_id = [0; 32];
+        assert_eq!(restored.resend_reply(&first_id), Some(Published::Accepted));
+        assert!(restored.finish_incoming(&first_id).is_ok());
+        assert!(restored.for_reply(&first_id).is_err());
+        assert!(restored.finish_incoming(&[255; 32]).is_err());
+    }
+}
+
+impl Mailboxes {
+    pub fn new(nostr: Option<Box<dyn Mailbox>>) -> Self {
+        Self {
+            nostr,
+            glaux: None,
+            glaux_keys: BTreeSet::new(),
+            current: None,
+            glaux_first: false,
+        }
+    }
+
+    pub fn running(&self) -> bool {
+        self.nostr.is_some() || self.glaux.as_ref().is_some_and(|m| m.active())
+    }
+    pub fn is_current_glaux(&self, id: &[u8; 32]) -> bool {
+        self.current == Some((*id, true))
+    }
+
+    fn for_envelope(&mut self, envelope: &Envelope) -> Option<&mut dyn Mailbox> {
+        if envelope
+            .bytes
+            .starts_with(fly_paycore_mailbox::GLAUX_ENVELOPE_MAGIC)
+        {
+            return self.glaux.as_deref_mut().map(|m| m as &mut dyn Mailbox);
+        }
+        self.nostr.as_deref_mut().map(|m| m as &mut dyn Mailbox)
+    }
+
+    pub fn for_reply(&mut self, id: &[u8; 32]) -> Result<&mut dyn Mailbox, String> {
+        let glaux = match self.current.filter(|(current, _)| current == id) {
+            Some((_, route)) => route,
+            None => {
+                if self
+                    .glaux
+                    .as_mut()
+                    .map(|m| m.owns_incoming(id))
+                    .transpose()?
+                    .unwrap_or(false)
+                {
+                    true
+                } else if self
+                    .nostr
+                    .as_mut()
+                    .map(|m| m.owns_incoming(id))
+                    .transpose()?
+                    .unwrap_or(false)
+                {
+                    false
+                } else {
+                    return Err("Unknown incoming message or its transport is unavailable".into());
+                }
+            }
+        };
+        if glaux {
+            return self
+                .glaux
+                .as_deref_mut()
+                .map(|m| m as &mut dyn Mailbox)
+                .ok_or_else(|| "GlauxMail is unavailable".into());
+        }
+        self.nostr
+            .as_deref_mut()
+            .map(|m| m as &mut dyn Mailbox)
+            .ok_or_else(|| "Relay mailbox is unavailable".into())
+    }
+
+    fn next_glaux(&mut self) -> Option<Incoming> {
+        let next = self.glaux.as_mut()?.next_incoming()?;
+        self.current = Some((next.id, true));
+        Some(next)
+    }
+
+    fn next_nostr(&mut self) -> Option<Incoming> {
+        let next = self.nostr.as_mut()?.next_incoming()?;
+        self.current = Some((next.id, false));
+        Some(next)
+    }
+}
+
+impl Mailbox for Mailboxes {
+    fn seal(&mut self, to: &[u8; 32], text: &str) -> Result<Envelope, String> {
+        let route: Option<&mut dyn Mailbox> = if self.glaux_keys.contains(to) {
+            self.glaux.as_deref_mut().map(|m| m as &mut dyn Mailbox)
+        } else {
+            self.nostr.as_deref_mut().map(|m| m as &mut dyn Mailbox)
+        };
+        route
+            .ok_or_else(|| "the contact's transport is unavailable".to_string())?
+            .seal(to, text)
+    }
+
+    fn publish(&mut self, envelope: &Envelope) -> Published {
+        self.for_envelope(envelope)
+            .map_or(Published::Busy, |m| m.publish(envelope))
+    }
+
+    fn publish_chat(&mut self, envelope: &Envelope) -> Published {
+        self.for_envelope(envelope)
+            .map_or(Published::Busy, |m| m.publish_chat(envelope))
+    }
+
+    fn next_incoming(&mut self) -> Option<Incoming> {
+        self.glaux_first = !self.glaux_first;
+        if self.glaux_first {
+            self.next_glaux().or_else(|| self.next_nostr())
+        } else {
+            self.next_nostr().or_else(|| self.next_glaux())
+        }
+    }
+
+    fn resend_reply(&mut self, id: &[u8; 32]) -> Option<Published> {
+        match self.for_reply(id) {
+            Ok(m) => m.resend_reply(id),
+            Err(_) => Some(Published::Busy),
+        }
+    }
+
+    fn reply(&mut self, id: &[u8; 32], text: &str) -> Published {
+        self.for_reply(id)
+            .map_or(Published::Busy, |m| m.reply(id, text))
+    }
+
+    fn done(&mut self, id: &[u8; 32]) {
+        let _ = self.finish_incoming(id);
+    }
+    fn finish_incoming(&mut self, id: &[u8; 32]) -> Result<(), String> {
+        self.for_reply(id)?.finish_incoming(id)?;
+        if self.current.is_some_and(|(key, _)| key == *id) {
+            self.current = None;
+        }
+        Ok(())
+    }
+}

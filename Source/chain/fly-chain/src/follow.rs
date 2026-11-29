@@ -8,7 +8,7 @@
 //!
 //! From what has been applied the wallet is answered: the block after its
 //! position, or how far to go back, or where to start over.
-use crate::schedule::Schedule;
+use crate::schedule::{Schedule, PER_PEER};
 use fly_chain_headers::chain::HeaderChain;
 use fly_chain_headers::hash_bytes;
 use fly_chain_state::advance::{Live, Rejected};
@@ -16,20 +16,19 @@ use fly_chain_state::archive::State;
 use fly_chain_state::blocks::{AddError, Blocks, BlocksError, Reopened};
 use fly_paycore_chain_port::{BlockFacts, OutputFact, Step, Tip, Unknown};
 use grin_core::core::{pmmr, Block, BlockHeader, CommitWrapper, OutputFeatures};
-use grin_core::global;
-use std::collections::BTreeMap;
+mod buffer;
+pub(crate) use buffer::BodyQueue;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::time::Instant;
 
-/// Blocks asked for ahead of the one whose turn it is.
+/// At this distance, keep looking for additional bulk peers.
 pub const WINDOW: u64 = 16;
+const MAX_WINDOW: u64 = 128;
 
-/// How long the block whose turn it is may stay unanswered before it is
-/// asked of a second node as well: everything after it waits for it, and
-/// a node that keeps silent would otherwise hold all of them up until its
-/// request times out.
-pub const HEDGE_AFTER: std::time::Duration = std::time::Duration::from_secs(if cfg!(feature = "test-net") { 1 } else { 3 });
+pub(crate) fn window(peers: usize) -> u64 {
+    u64::try_from(peers.saturating_mul(PER_PEER)).unwrap_or(MAX_WINDOW).min(MAX_WINDOW)
+}
 
 /// What became of a block that arrived.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,42 +40,44 @@ pub enum Got {
     Unasked,
     /// The same, and this peer has now sent too many of these in a row.
     Pushy,
-    /// It is not the block its header is about, or not a valid block.
-    Invalid,
+    /// This peer sent a block that failed validation. It may have been buffered.
+    Invalid(SocketAddr),
+    /// The local maturity boundary for this height is unavailable.
+    MaturityUnknown(u64),
 }
 
 /// The state, the blocks that led to it, and the requests for more.
 pub struct Follow {
     blocks: Blocks,
-    schedule: Schedule<u64>,
-    ahead: BTreeMap<u64, Block>,
+    pub(crate) queue: BodyQueue,
     reopened: Reopened,
     file_trouble: bool,
+    read_retry_at: Option<Instant>,
     /// The height of a block that was refused, and why.
     refused: Option<(u64, Rejected)>,
 }
 
 /// The heights to have asked for when the state is at `at` and the header
-/// chain at `tip`: the next [`WINDOW`], less those that wait for their turn.
-fn ask_ahead(at: u64, tip: u64, waiting: impl Fn(u64) -> bool) -> Vec<u64> {
+/// chain at `tip`: the peer-sized window, less those that wait for their turn.
+fn ask_ahead(at: u64, tip: u64, capacity: u64, waiting: impl Fn(u64) -> bool) -> Vec<u64> {
     let first = at.saturating_add(1);
-    let end = first.saturating_add(WINDOW).min(tip.saturating_add(1));
+    let end = first.saturating_add(capacity).min(tip.saturating_add(1));
     (first..end).filter(|height| !waiting(*height)).collect()
 }
 
 /// The requests to send now when the state is at `at` and the header chain
 /// at `tip`: the window ahead, and the block whose turn it is once more of
-/// a second peer when the first has kept it for [`HEDGE_AFTER`].
-fn asks(schedule: &mut Schedule<u64>, now: Instant, at: u64, tip: u64, waiting: impl Fn(u64) -> bool, peers: &[SocketAddr]) -> Vec<(SocketAddr, u64)> {
+/// a second peer when the first has kept it for its measured response deadline.
+fn asks(schedule: &mut Schedule<u64>, now: Instant, at: u64, tip: u64, waiting: impl Fn(u64) -> bool, peers: &[SocketAddr], capacity: u64) -> Vec<(SocketAddr, u64)> {
     // what everything waits on comes first
     let mut asks = Vec::new();
     let next = at.saturating_add(1);
-    if next <= tip {
-        if let Some(addr) = schedule.hedge(now, next, HEDGE_AFTER, peers) {
+    if next <= tip && !waiting(next) {
+        if let Some(addr) = schedule.hedge(now, next, schedule.hedge_after(next), peers) {
             asks.push((addr, next));
         }
     }
-    let wanted = ask_ahead(at, tip, waiting);
+    let wanted = ask_ahead(at, tip, capacity, waiting);
     asks.extend(schedule.plan(now, &wanted, peers));
     asks
 }
@@ -126,13 +127,13 @@ impl Follow {
         state: impl FnOnce() -> Result<State, BlocksError>,
         chain: &HeaderChain,
     ) -> Result<Follow, BlocksError> {
-        let (blocks, reopened) = Blocks::open_with_state(dir, state, true, |height| verified(chain, height))?;
+        let (blocks, reopened) = Blocks::open_with_state(dir, state, true, |height| chain.header_at(height))?;
         Ok(Follow {
             blocks,
-            schedule: Schedule::new(),
-            ahead: BTreeMap::new(),
+            queue: BodyQueue::new(dir, chain.net()),
             reopened,
             file_trouble: false,
+            read_retry_at: None,
             refused: None,
         })
     }
@@ -157,6 +158,11 @@ impl Follow {
         self.blocks.base().height
     }
 
+    pub(crate) fn archive_tip(&self) -> Tip {
+        let base = self.blocks.base();
+        Tip { height: base.height, hash: hash_bytes(base) }
+    }
+
     /// How many outputs are unspent.
     pub fn unspent(&self) -> usize {
         self.blocks.live().unspent_count()
@@ -174,7 +180,11 @@ impl Follow {
 
     /// Whether a block could not be written to the file.
     pub fn file_trouble(&self) -> bool {
-        self.file_trouble
+        self.file_trouble || self.queue.storage_trouble
+    }
+
+    pub(crate) fn body_read_pending(&self) -> bool {
+        self.read_retry_at.is_some()
     }
 
     /// The last block that was refused: its height and why.
@@ -202,92 +212,92 @@ impl Follow {
         }
         if undone > 0 {
             // what waited was for the branch that is gone
-            self.ahead.clear();
+            self.queue.discard_except(chain, self.blocks.live().header().height);
         }
         undone
     }
 
-    fn blocks_at(&self) -> u64 {
-        self.header().height
-    }
-
-    /// The requests to send now: `(peer, height, hash of the verified
-    /// header)`.
+    /// Schedule downloads for the connected peers.
     pub fn plan(&mut self, now: Instant, chain: &HeaderChain, peers: &[SocketAddr]) -> Vec<(SocketAddr, u64, [u8; 32])> {
-        let at = self.blocks_at();
-        let ahead = &self.ahead;
-        asks(&mut self.schedule, now, at, chain.tip().height, |height| ahead.contains_key(&height), peers)
-            .into_iter()
-            .filter_map(|(addr, height)| Some((addr, height, chain.hash_at(height)?)))
-            .collect()
+        if self.maturity_failure().is_some() {
+            return Vec::new();
+        }
+        self.queue.plan(now, chain, peers, self.blocks.live().header().height, window(peers.len()))
     }
 
-    /// Give up on requests that were not answered in time; the peers that
-    /// have left too many unanswered.
+    /// Release requests that have timed out, returning sources that repeatedly stayed silent.
     pub fn expire(&mut self, now: Instant) -> Vec<SocketAddr> {
-        self.schedule.expire(now)
+        if self.maturity_failure().is_some() {
+            return Vec::new();
+        }
+        self.queue.expire(now)
     }
 
-    /// A peer is gone.
+    /// Redistribute unanswered requests from a disconnected peer.
     pub fn forget(&mut self, addr: SocketAddr) {
-        self.schedule.forget(addr);
+        self.queue.forget(addr);
     }
 
-    fn add(&mut self, block: &Block, chain: &HeaderChain) -> Got {
-        let height = block.header.height;
-        let Some(header) = verified(chain, height) else {
-            return Got::Unasked;
-        };
-        // where the output MMR ended at the last height whose coinbase
-        // outputs may be spent in this block - if the verified chain
-        // reaches that far down
-        let mature_below = height
-            .checked_sub(global::coinbase_maturity())
-            .and_then(|last| verified(chain, last))
-            .map(|last| last.output_mmr_size);
-        match self.blocks.add(block, &header, mature_below) {
-            Ok(_) => Got::Taken,
-            Err(AddError::Rejected(Rejected::NotNext)) => Got::Unasked,
-            Err(AddError::Rejected(why)) => {
-                self.refused = Some((height, why));
-                Got::Invalid
-            }
-            Err(AddError::Io(_)) => {
-                self.file_trouble = true;
-                Got::Unasked
-            }
-        }
-    }
-
-    /// A block from `from`.
+    /// A single arrival processed to completion, used by synchronous callers.
     pub fn arrived(&mut self, from: SocketAddr, block: Block, chain: &HeaderChain) -> Got {
-        let height = block.header.height;
-        if !self.schedule.answered(from, height) {
-            return if self.schedule.stray(from) { Got::Pushy } else { Got::Unasked };
+        if let Some(height) = self.maturity_failure() {
+            return Got::MaturityUnknown(height);
         }
-        let next = self.header().height.saturating_add(1);
-        if height == next {
-            let got = self.add(&block, chain);
-            if got == Got::Taken {
-                // the ones that waited for it
-                while let Some(waiting) = self.ahead.remove(&self.header().height.saturating_add(1)) {
-                    if self.add(&waiting, chain) != Got::Taken {
-                        break;
+        let height = block.header.height;
+        let accepted = self.queue.receive(from, block, chain, self.blocks.live().header().height);
+        if accepted != Got::Taken {
+            return accepted;
+        }
+        if let Some((source, bad_height, why)) = self.queue.wait_for(height, chain) {
+            self.refused = Some((bad_height, why));
+            return Got::Invalid(source);
+        }
+        self.apply_ready(chain)
+    }
+
+    pub(crate) fn apply_ready(&mut self, chain: &HeaderChain) -> Got {
+        if let Some(height) = self.maturity_failure() {
+            return Got::MaturityUnknown(height);
+        }
+        let now = Instant::now();
+        if self.read_retry_at.is_some_and(|next| now < next) {
+            return Got::Taken;
+        }
+        self.read_retry_at = None;
+        loop {
+            let at = self.blocks.live().header().height;
+            let body = match self.queue.next(at, |height| chain.header_at(height)) {
+                Ok(Some(body)) => body,
+                Ok(None) => break,
+                Err(_) => {
+                    self.read_retry_at = now.checked_add(crate::state::STORAGE_RETRY);
+                    break;
+                }
+            };
+            let height = body.header.height;
+            match self.blocks.add_received(&body.bytes, body.receipt, &body.header, body.maturity) {
+                Ok(_) => {}
+                Err(AddError::Rejected(Rejected::NotNext)) => break,
+                Err(AddError::Rejected(why)) => {
+                    self.refused = Some((height, why));
+                    if why == Rejected::MaturityUnknown {
+                        return Got::MaturityUnknown(height);
                     }
+                    return Got::Invalid(body.from);
+                }
+                Err(AddError::Io(_)) => {
+                    self.file_trouble = true;
+                    break;
                 }
             }
-            got
-        } else if height > next {
-            // before its turn: it waits only if it comes under a verified
-            // header - the header whole, not its hash
-            if verified(chain, height).is_some_and(|header| header == block.header) {
-                self.ahead.insert(height, block);
-                Got::Taken
-            } else {
-                Got::Invalid
-            }
-        } else {
-            Got::Unasked
+        }
+        Got::Taken
+    }
+
+    fn maturity_failure(&self) -> Option<u64> {
+        match self.refused {
+            Some((height, Rejected::MaturityUnknown)) => Some(height),
+            _ => None,
         }
     }
 
@@ -302,14 +312,15 @@ impl Follow {
     /// the state stands at the tip of the header chain and no node claims
     /// more.
     pub fn step(&mut self, at: Option<Tip>, chain: &HeaderChain, at_tip: bool) -> Result<Step, Unknown> {
+        self.step_with_displaced_archive(at, chain, at_tip, None)
+    }
+
+    pub(crate) fn step_with_displaced_archive(&mut self, at: Option<Tip>, chain: &HeaderChain, at_tip: bool, displaced: Option<(Tip, Tip)>) -> Result<Step, Unknown> {
         if !self.on_chain(chain) {
             return Err(Unknown);
         }
         let base = self.blocks.base();
-        let anchor = Tip {
-            height: base.height,
-            hash: hash_bytes(base),
-        };
+        let anchor = self.archive_tip();
         let Some(at) = at else {
             return Ok(Step::Reanchor(anchor));
         };
@@ -322,10 +333,25 @@ impl Follow {
             });
         }
         if at.height > ours {
-            // the wallet is ahead of what has been applied here
+            // A shorter, heavier branch can cross the old archive. An
+            // archive awaiting its header is not evidence of that switch.
+            if at_tip && displaced.is_some_and(|(cursor, old)| cursor == at && at.height >= old.height
+                && chain.hash_at(old.height).is_some_and(|hash| hash != old.hash)) {
+                return Ok(Step::Reanchor(anchor));
+            }
             return Err(Unknown);
         }
-        if chain.hash_at(at.height) != Some(at.hash) {
+        // Rotation can pass an idle wallet while the applied state stays
+        // on the verified branch. Its saved bodies are still that state's
+        // verified ancestry. Don't interpret a compacted header as a fork.
+        let compacted = if at.height >= chain.start().height() {
+            None
+        } else if at.height == anchor.height {
+            Some(base.clone())
+        } else {
+            Some(self.blocks.read(at.height).map_err(|_| Unknown)?.ok_or(Unknown)?.header)
+        };
+        if compacted.as_ref().map(hash_bytes).or_else(|| chain.hash_at(at.height)) != Some(at.hash) {
             return Ok(match at.height.checked_sub(1) {
                 Some(to) if at.height > anchor.height => Step::Rollback { to },
                 _ => Step::Reanchor(anchor),
@@ -336,7 +362,7 @@ impl Follow {
             return if at_tip { Ok(Step::Nothing) } else { Err(Unknown) };
         }
         let height = at.height.saturating_add(1);
-        let before = verified(chain, at.height).ok_or(Unknown)?;
+        let before = compacted.or_else(|| verified(chain, at.height)).ok_or(Unknown)?;
         let block = self.blocks.read(height).ok().flatten().ok_or(Unknown)?;
         facts(&block, &before).map(|facts| Step::Block(Box::new(facts))).ok_or(Unknown)
     }
@@ -347,17 +373,48 @@ impl Follow {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_wallet_above_the_followed_height_reanchors_only_on_a_displaced_archive() -> Result<(), String> {
+        use fly_chain_headers::{testkit::TestChain, Net};
+        use fly_chain_state::testkit::{Source, Temp};
+
+        let mut source = Source::thin(40);
+        let old = source.archive();
+        let displaced = Tip { height: old.height, hash: hash_bytes(&old) };
+        let old_head = &source.blocks.last().ok_or("old head")?.header;
+        let wallet = Tip { height: old_head.height, hash: hash_bytes(old_head) };
+        source.branch(18, 26);
+        let anchor = source.archive();
+        let current = Tip { height: anchor.height, hash: hash_bytes(&anchor) };
+        assert_eq!(displaced.height, current.height);
+        assert_ne!(displaced.hash, current.hash);
+
+        // Isolate the feed's decision when the applied and verified head is
+        // below the previous wallet cursor. Fork choice is checked elsewhere.
+        let dir = Temp::new("wallet-ahead-of-replaced-archive");
+        let record = TestChain::from_headers(source.headers()).record(anchor.height);
+        let (chain, _) = HeaderChain::open(&dir.0, Net::Automated, &record).map_err(|e| format!("{e:?}"))?;
+        let mut follow = Follow::open(&dir.0, source.collect(), &chain).map_err(|e| format!("{e:?}"))?;
+        assert_eq!(follow.step(Some(wallet), &chain, true), Err(Unknown));
+        assert_eq!(follow.step_with_displaced_archive(Some(wallet), &chain, true, Some((wallet, current))), Err(Unknown));
+        assert_eq!(follow.step_with_displaced_archive(Some(wallet), &chain, true, Some((current, displaced))), Err(Unknown));
+        assert_eq!(follow.step_with_displaced_archive(Some(wallet), &chain, false, Some((wallet, displaced))), Err(Unknown));
+        assert_eq!(follow.step_with_displaced_archive(Some(wallet), &chain, true, Some((wallet, displaced))), Ok(Step::Reanchor(current)));
+        Ok(())
+    }
+
     /// Blocks are asked for a window ahead of the state, never past the
     /// tip of the header chain, and not those that already wait.
     #[test]
     fn blocks_are_asked_for_a_window_ahead() {
         let none = |_| false;
-        assert_eq!(ask_ahead(100, 1000, none), (101..101 + WINDOW).collect::<Vec<u64>>());
-        assert_eq!(ask_ahead(995, 1000, none), (996..=1000).collect::<Vec<u64>>(), "not past the tip");
-        assert_eq!(ask_ahead(1000, 1000, none), Vec::<u64>::new());
-        assert_eq!(ask_ahead(1005, 1000, none), Vec::<u64>::new(), "the header chain is shorter for a moment");
+        assert_eq!((window(1),window(8),window(40)),(4,32,128));
+        assert_eq!(ask_ahead(100, 1000, WINDOW, none), (101..101 + WINDOW).collect::<Vec<u64>>());
+        assert_eq!(ask_ahead(995, 1000, WINDOW, none), (996..=1000).collect::<Vec<u64>>(), "not past the tip");
+        assert_eq!(ask_ahead(1000, 1000, WINDOW, none), Vec::<u64>::new());
+        assert_eq!(ask_ahead(1005, 1000, WINDOW, none), Vec::<u64>::new(), "the header chain is shorter for a moment");
         let waiting = |height: u64| height == 102 || height == 103;
-        assert_eq!(ask_ahead(100, 1000, waiting), (101..101 + WINDOW).filter(|h| *h != 102 && *h != 103).collect::<Vec<u64>>());
+        assert_eq!(ask_ahead(100, 1000, WINDOW, waiting), (101..101 + WINDOW).filter(|h| *h != 102 && *h != 103).collect::<Vec<u64>>());
     }
 
     /// The block whose turn it is goes to a second peer when the first has
@@ -365,25 +422,26 @@ mod tests {
     #[test]
     fn the_block_whose_turn_it_is_is_asked_twice() {
         let (a, b): (SocketAddr, SocketAddr) = ("127.0.0.1:1".parse().unwrap(), "127.0.0.1:2".parse().unwrap());
+        let hedge_after = std::time::Duration::from_secs(1);
         let mut schedule = Schedule::new();
         let t0 = Instant::now();
-        let first = asks(&mut schedule, t0, 100, 1000, |_| false, &[a]);
+        let first = asks(&mut schedule, t0, 100, 1000, |_| false, &[a], window(1));
         assert_eq!(first, vec![(a, 101)], "one at a time to one node");
         // b comes; before the moment is up it gets what is next in the
         // window, and 101 stays with a alone
-        let soon = t0 + HEDGE_AFTER / 2;
-        let then = asks(&mut schedule, soon, 100, 1000, |_| false, &[a, b]);
+        let soon = t0 + hedge_after / 2;
+        let then = asks(&mut schedule, soon, 100, 1000, |_| false, &[a, b], window(2));
         assert!(then.contains(&(b, 102)) && !then.iter().any(|(_, height)| *height == 101), "{then:?}");
         // once it is up, b is asked for 101 too - and only for that
-        let later = t0 + HEDGE_AFTER + crate::schedule::ASK_GAP;
-        let now = asks(&mut schedule, later, 100, 1000, |_| false, &[a, b]);
+        let later = t0 + hedge_after + crate::schedule::ASK_GAP;
+        let now = asks(&mut schedule, later, 100, 1000, |_| false, &[a, b], window(2));
         assert!(now.contains(&(b, 101)), "{now:?}");
         assert_eq!(now.iter().filter(|(_, height)| *height == 101).count(), 1, "{now:?}");
         // and never a third time
-        let much_later = later + HEDGE_AFTER * 10;
-        assert!(!asks(&mut schedule, much_later, 100, 1000, |_| false, &[a, b]).iter().any(|(_, height)| *height == 101));
+        let much_later = later + hedge_after * 10;
+        assert!(!asks(&mut schedule, much_later, 100, 1000, |_| false, &[a, b], window(2)).iter().any(|(_, height)| *height == 101));
         // at the tip there is nothing whose turn it is
         let mut schedule = Schedule::new();
-        assert!(asks(&mut schedule, t0, 1000, 1000, |_| false, &[a, b]).is_empty());
+        assert!(asks(&mut schedule, t0, 1000, 1000, |_| false, &[a, b], window(2)).is_empty());
     }
 }

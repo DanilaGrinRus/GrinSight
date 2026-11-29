@@ -3,6 +3,7 @@
 import { Theme, Device, Settings } from "theme.slint";
 import { Card, Btn, Choice, Chip, Heading, Muted, Logo, Ground, Ask, Explained, Icons, Icon, IconBtn, MenuItem } from "parts.slint";
 import { Field, Sheet, TextBox, PasswordAdvice } from "flows.slint";
+import { WalletActions, WalletReleaseLine } from "wallet-header.slint";
 
 // One line of a conversation. `mine` decides the side and the look; the
 // contact's words never look like the wallet's, and the other way round (О9).
@@ -145,9 +146,10 @@ export component ChatBox inherits VerticalLayout {
     if root.error != "": Text { text: root.error; color: Theme.warn; font-size: 13px; wrap: word-wrap; }
     if root.can-write: HorizontalLayout {
         spacing: 8px;
+        vertical-stretch: 0;
         Rectangle {
             horizontal-stretch: 1;
-            min-height: 46px;
+            min-height: max(46px, box.preferred-height + 24px);
             border-radius: 12px;
             border-width: 1px;
             border-color: box.has-focus ? Theme.accent : Theme.line;
@@ -186,6 +188,7 @@ export component ChatBox inherits VerticalLayout {
         }
         VerticalLayout {
             alignment: end;
+            horizontal-stretch: 0;
             Btn {
                 text: root.busy ? "…" : @tr("Send");
                 primary: true;
@@ -212,13 +215,17 @@ export component ChatPage inherits Rectangle {
     // actions on the contact are in the main window
     in property <bool> apart;
     in property <bool> checked;
+    in property <string> app-version;
     callback back();
     callback send(string);
     callback pay();
     callback ask();
     callback edit();
     callback remove();
+    callback settings();
+    callback lock();
     property <bool> small: root.width < 600px;
+    property <bool> compact: root.width < 760px;
     Ground { }
     VerticalLayout {
         // placed by hand: the page takes its size from what holds it (the
@@ -239,12 +246,17 @@ export component ChatPage inherits Rectangle {
                 VerticalLayout {
                     alignment: center;
                     horizontal-stretch: 1;
+                    min-width: 0px;
                     spacing: 2px;
                     Text { text: root.checked ? root.name + " ✓" : root.name; color: Theme.text; font-size: 16px; font-weight: 700; overflow: elide; }
                     if root.note != "": Text { text: root.note; color: Theme.warn; font-size: 12px; overflow: elide; }
                 }
                 VerticalLayout { alignment: center; Btn { text: root.small ? "GRIN" : @tr("Send GRIN"); primary: true; font-size: 14px; min-height: 42px; clicked => { root.pay(); } } }
                 if !root.apart: VerticalLayout { alignment: center; IconBtn { sign: Icons.more; says: @tr("More"); side: 42px; clicked => { menu.show(); } } }
+                if !root.apart: VerticalLayout {
+                    alignment: center;
+                    WalletActions { version: root.app-version; compact: root.compact; settings => { root.settings(); } lock => { root.lock(); } }
+                }
             }
             menu := PopupWindow {
                 x: parent.width - 282px;
@@ -267,6 +279,7 @@ export component ChatPage inherits Rectangle {
                 }
             }
         }
+        if !root.apart && root.compact: WalletReleaseLine { version: root.app-version; padding-right: 8px; }
         Rectangle { height: 1px; background: Theme.line; }
         VerticalLayout {
             vertical-stretch: 1;
@@ -321,6 +334,7 @@ export component ChatWindow inherits Window {
 // Every payment, newest first.
 export component OpsPage inherits Rectangle {
     in property <[OpLine]> ops;
+    in property <string> app-version;
     // confirmations after which an incoming payment is called received (K190)
     in property <int> confirmations: 10;
     callback set-confirmations(int);
@@ -331,6 +345,8 @@ export component OpsPage inherits Rectangle {
     in property <[string]> contacts;
     callback hide();
     callback unhide();
+    callback settings();
+    callback lock();
     // 0 all, 1 incoming, 2 outgoing, 3 one contact
     property <int> filter: 0;
     property <string> who;
@@ -346,9 +362,11 @@ export component OpsPage inherits Rectangle {
         HorizontalLayout {
             spacing: 10px;
             height: 46px;
-            Btn { text: @tr("Back"); font-size: 13px; clicked => { root.back(); } }
-            Heading { text: @tr("All payments"); font-size: 17px; vertical-alignment: center; horizontal-stretch: 1; }
+            VerticalLayout { alignment: center; Btn { text: root.wide ? @tr("Back") : "‹"; accessible-label: @tr("Back"); font-size: root.wide ? 13px : 20px; clicked => { root.back(); } } }
+            Heading { text: @tr("All payments"); font-size: 17px; vertical-alignment: center; horizontal-stretch: 1; min-width: 0px; overflow: elide; }
+            VerticalLayout { alignment: center; WalletActions { version: root.app-version; compact: !root.wide; settings => { root.settings(); } lock => { root.lock(); } } }
         }
+        if !root.wide: WalletReleaseLine { version: root.app-version; }
         Card {
             VerticalLayout {
                 padding: 12px;
@@ -475,21 +493,63 @@ export component OpsPage inherits Rectangle {
 
 // The password and the words.
 // A path on this computer, whole, with a button that copies it.
-component PathLine inherits Rectangle {
+export component PathLine inherits Rectangle {
     in property <string> path;
+    in property <bool> compact-copy: false;
     property <bool> copied: false;
+    changed path => { root.copied = false; }
+    function copy-path() {
+        hidden.select-all();
+        hidden.copy();
+        hidden.clear-selection();
+        root.copied = true;
+    }
+    min-width: 0px;
     background: Theme.bg;
     border-radius: 10px;
     HorizontalLayout {
         padding: 10px;
         spacing: 8px;
-        Text { text: root.path; color: Theme.text; font-family: "DejaVu Sans Mono"; font-size: 12px; wrap: char-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+        path-label := Text {
+            text: root.path;
+            color: Theme.text;
+            font-family: "DejaVu Sans Mono";
+            font-size: 12px;
+            wrap: char-wrap;
+            min-width: 0px;
+            preferred-width: 0px;
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+            accessible-role: text;
+            accessible-label: root.path;
+        }
         VerticalLayout {
             alignment: center;
-            Btn { text: root.copied ? @tr("Copied") : @tr("Copy"); font-size: 13px; min-height: 28px; clicked => { hidden.select-all(); hidden.copy(); hidden.clear-selection(); root.copied = true; } }
+            horizontal-stretch: 0;
+            if root.compact-copy: copy-icon := IconBtn {
+                sign: root.copied ? Icons.tick : Icons.copy;
+                says: root.copied ? @tr("Copied") : @tr("Copy");
+                side: root.width < 360px ? 44px : 34px;
+                clicked => { root.copy-path(); }
+            }
+            if !root.compact-copy: Btn {
+                text: root.copied ? @tr("Copied") : @tr("Copy");
+                font-size: 13px;
+                min-height: 28px;
+                clicked => { root.copy-path(); }
+            }
         }
     }
-    hidden := TextInput { text: root.path; visible: false; width: 0px; height: 0px; }
+    hidden := TextInput { text: root.path; read-only: true; visible: false; width: 0px; height: 0px; }
+}
+
+export component WalletPaths inherits VerticalLayout {
+    in property <string> files-path;
+    in property <string> guard-path;
+    spacing: 8px;
+    Explained { title: @tr("Where the wallet's files are"); words: @tr("Everything this wallet keeps on this computer is in the first folder. The 24 words are not there as text: without the password the files are of no use. The second folder holds a small file that guards against a wallet rolled back to an old copy."); }
+    if root.files-path != "": PathLine { path: root.files-path; }
+    if root.guard-path != "": PathLine { path: root.guard-path; }
 }
 
 export component SecuritySheet inherits Sheet {
@@ -512,11 +572,23 @@ export component SecuritySheet inherits Sheet {
     property <string> new1;
     property <string> new2;
     property <string> pw;
+    private property <bool> stack-fields: root.width < 520px;
     title: @tr("Password and words");
+    row-spacing: 8px;
     Explained { title: @tr("Change the password"); words: @tr("Any characters will do: letters of any language, digits, signs and spaces. Capital and small letters differ."); }
-    Field { label: @tr("Current password"); secret: true; text <=> root.old; }
-    Field { label: @tr("New password"); secret: true; text <=> root.new1; }
-    Field { label: @tr("Once more"); secret: true; text <=> root.new2; }
+    Field { label: @tr("Current password"); secret: true; text <=> root.old; input-height: 42px; }
+    GridLayout {
+        spacing: 8px;
+        new-password := Field { row: 0; col: 0; label: @tr("New password"); secret: true; text <=> root.new1; input-height: 42px; }
+        repeat-password := Field {
+            row: root.stack-fields ? 1 : 0;
+            col: root.stack-fields ? 0 : 1;
+            label: @tr("Once more");
+            secret: true;
+            text <=> root.new2;
+            input-height: 42px;
+        }
+    }
     PasswordAdvice { password: root.new1; }
     Btn {
         text: root.busy ? "…" : @tr("Change the password");
@@ -533,7 +605,7 @@ export component SecuritySheet inherits Sheet {
     Rectangle { height: 1px; background: Theme.line; }
     Heading { text: @tr("Show the 24 words"); }
     Muted { text: @tr("Make sure nobody sees the screen. Whoever knows the words controls the money."); }
-    Field { label: @tr("Password"); secret: true; text <=> root.pw; }
+    Field { label: @tr("Password"); secret: true; text <=> root.pw; input-height: 42px; }
     Btn {
         text: root.busy ? "…" : @tr("Show the words");
         height: 46px;
@@ -545,16 +617,19 @@ export component SecuritySheet inherits Sheet {
         }
     }
     Rectangle { height: 1px; background: Theme.line; }
-    Explained { title: @tr("Where the wallet's files are"); words: @tr("Everything this wallet keeps on this computer is in the first folder. The 24 words are not there as text: without the password the files are of no use. The second folder holds a small file that guards against a wallet rolled back to an old copy."); }
-    PathLine { path: root.files-path; }
-    if root.guard-path != "": PathLine { path: root.guard-path; }
+    WalletPaths { files-path: root.files-path; guard-path: root.guard-path; }
     Rectangle { height: 1px; background: Theme.line; }
     Heading { text: @tr("Delete the wallet"); }
     Text { text: @tr("The wallet and everything it keeps are removed from this computer. After that only your 24 words bring the money back. To show that you have them, type the two words with these numbers."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
-    Field { label: @tr("Word number ") + root.place-a; text <=> root.word-a; }
-    Field { label: @tr("Word number ") + root.place-b; text <=> root.word-b; }
-    Field { label: @tr("Password"); secret: true; text <=> root.del-pw; }
-    Btn {
+    GridLayout {
+        spacing: 8px;
+        Row {
+            Field { label: @tr("Word number ") + root.place-a; text <=> root.word-a; input-height: 42px; }
+            Field { label: @tr("Word number ") + root.place-b; text <=> root.word-b; input-height: 42px; }
+        }
+    }
+    Field { label: @tr("Password"); secret: true; text <=> root.del-pw; input-height: 42px; }
+    delete-button := Btn {
         text: root.busy ? "…" : @tr("Delete the wallet for good");
         height: 46px;
         clicked => {

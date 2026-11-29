@@ -8,7 +8,7 @@ use crate::format::{
     valid_frame_follows, EncodeError, Header, HeaderError, Identity, Parsed, RawFrame, Rotate,
     HEADER_LEN, KIND_RECOVERY, KIND_ROTATE, MAX_FILE_LEN, MAX_USER_KIND, ROTATE_FRAME_LEN,
 };
-use crate::io::{Dir, Guard, GuardValue, Medium};
+use crate::io::{Dir, Guard, GuardValue, LockedDir, Medium};
 use zeroize::Zeroizing;
 
 /// One committed frame as returned by [`Store::open`].
@@ -231,7 +231,17 @@ impl<D: Dir, G: Guard> Store<D, G> {
         root: &RootKey,
         id: Identity,
     ) -> Result<Store<D, G>, OpenError> {
-        let lock = dir.lock()?;
+        Self::create_locked(LockedDir::acquire(dir)?, guard, root, id)
+    }
+
+    /// Create a journal under the same lock used to prepare its guard.
+    pub fn create_locked(
+        locked: LockedDir<D>,
+        guard: G,
+        root: &RootKey,
+        id: Identity,
+    ) -> Result<Store<D, G>, OpenError> {
+        let LockedDir { dir, lock } = locked;
         let keys = Keys::derive(root, &id).map_err(|_| OpenError::Crypto)?;
         for name in dir.list()? {
             match parse_journal_name(&name) {
@@ -289,7 +299,17 @@ impl<D: Dir, G: Guard> Store<D, G> {
     /// Open an existing journal: verify every frame, drop an un-synced last
     /// frame, and compare the tail with the guard.
     pub fn open(dir: D, guard: G, root: &RootKey, id: Identity) -> Result<Opened<D, G>, OpenError> {
-        let lock = dir.lock()?;
+        Self::open_locked(LockedDir::acquire(dir)?, guard, root, id)
+    }
+
+    /// Open a journal under the same lock used to prepare its guard.
+    pub fn open_locked(
+        locked: LockedDir<D>,
+        guard: G,
+        root: &RootKey,
+        id: Identity,
+    ) -> Result<Opened<D, G>, OpenError> {
+        let LockedDir { dir, lock } = locked;
         let keys = Keys::derive(root, &id).map_err(|_| OpenError::Crypto)?;
         let names = dir.list()?;
         let mut generations: Vec<u64> =
@@ -663,13 +683,13 @@ impl<D: Dir, G: Guard> Store<D, G> {
 }
 
 #[cfg(test)]
-#[allow(
-    clippy::unwrap_used,
-    clippy::arithmetic_side_effects,
-    clippy::cast_possible_truncation
-)]
+#[path = "../../../test-support/checked.rs"]
+mod checked;
+
+#[cfg(test)]
 mod file_limit_tests {
     use super::*;
+    use super::checked::{Checked, TestResult};
     use crate::sim::Sim;
 
     fn id() -> Identity {
@@ -681,36 +701,37 @@ mod file_limit_tests {
     }
 
     #[test]
-    fn checkpoint_at_file_limit_reopens_and_next_byte_is_refused() {
+    fn checkpoint_at_file_limit_reopens_and_next_byte_is_refused() -> TestResult {
         let sim = Sim::new();
         let key = RootKey::new([21; 32]);
-        let mut store = Store::create(sim.dir(), sim.guard(), &key, id()).unwrap();
+        let mut store = Store::create(sim.dir(), sim.guard(), &key, id()).checked()?;
         // Snapshot header: magic, generation and nonce; ciphertext adds a tag.
-        let at_limit = vec![3; MAX_FILE_LEN as usize - (8 + 8 + 24 + 16)];
-        store.checkpoint(&at_limit).unwrap();
+        let at_limit = vec![3; usize::try_from(MAX_FILE_LEN).checked()?.checked_sub(8 + 8 + 24 + 16).checked()?];
+        store.checkpoint(&at_limit).checked()?;
         let tail = store.tail();
-        let too_large = vec![4; at_limit.len() + 1];
+        let too_large = vec![4; at_limit.len().checked_add(1).checked()?];
         assert!(matches!(
             store.checkpoint(&too_large),
             Err(CommitError::NotWritten(NotWritten::TooLarge))
         ));
         assert_eq!(store.tail(), tail);
         drop(store);
-        let opened = Store::open(sim.dir(), sim.guard(), &key, id()).unwrap();
-        assert_eq!(opened.snapshot.unwrap().as_slice(), at_limit.as_slice());
+        let opened = Store::open(sim.dir(), sim.guard(), &key, id()).checked()?;
+        assert_eq!(opened.snapshot.checked()?.as_slice(), at_limit.as_slice());
+        Ok(())
     }
 
     #[test]
-    fn near_limit_journal_reserves_space_for_rotation_across_reopen() {
+    fn near_limit_journal_reserves_space_for_rotation_across_reopen() -> TestResult {
         let sim = Sim::new();
         let key = RootKey::new([22; 32]);
-        let mut store = Store::create(sim.dir(), sim.guard(), &key, id()).unwrap();
+        let mut store = Store::create(sim.dir(), sim.guard(), &key, id()).checked()?;
         // Each frame adds 85 bytes; the rotate body is 72 bytes.
-        let body = vec![5; MAX_FILE_LEN as usize - HEADER_LEN - 85 - (85 + 72)];
-        store.commit(1, &body).unwrap();
+        let body = vec![5; usize::try_from(MAX_FILE_LEN).checked()?.checked_sub(HEADER_LEN + 85 + 85 + 72).checked()?];
+        store.commit(1, &body).checked()?;
         drop(store);
         let mut store = Store::open(sim.dir(), sim.guard(), &key, id())
-            .unwrap()
+            .checked()?
             .store;
         let tail = store.tail();
         assert!(matches!(
@@ -718,21 +739,22 @@ mod file_limit_tests {
             Err(CommitError::NotWritten(NotWritten::TooLarge))
         ));
         assert_eq!(store.tail(), tail);
-        store.checkpoint(b"fold").unwrap();
-        store.commit(1, b"later").unwrap();
+        store.checkpoint(b"fold").checked()?;
+        store.commit(1, b"later").checked()?;
         drop(store);
-        let opened = Store::open(sim.dir(), sim.guard(), &key, id()).unwrap();
-        assert_eq!(opened.snapshot.unwrap().as_slice(), b"fold");
+        let opened = Store::open(sim.dir(), sim.guard(), &key, id()).checked()?;
+        assert_eq!(opened.snapshot.checked()?.as_slice(), b"fold");
         assert_eq!(opened.frames.len(), 1);
+        Ok(())
     }
 
     #[test]
-    fn legacy_journal_without_rotate_space_still_reopens_unchanged() {
+    fn legacy_journal_without_rotate_space_still_reopens_unchanged() -> TestResult {
         let sim = Sim::new();
         let key = RootKey::new([23; 32]);
-        let store = Store::create(sim.dir(), sim.guard(), &key, id()).unwrap();
+        let store = Store::create(sim.dir(), sim.guard(), &key, id()).checked()?;
         // A valid old-format frame, ending exactly at the reader's limit.
-        let body = vec![6; MAX_FILE_LEN as usize - HEADER_LEN - 85];
+        let body = vec![6; usize::try_from(MAX_FILE_LEN).checked()?.checked_sub(HEADER_LEN + 85).checked()?];
         let (frame, _) = encode_frame(
             &store.keys,
             &store.header.hash,
@@ -742,13 +764,13 @@ mod file_limit_tests {
             &body,
         )
         .ok()
-        .unwrap();
+        .checked()?;
         drop(store);
         let name = journal_name(0);
-        let mut bytes = sim.file(&name).unwrap();
+        let mut bytes = sim.file(&name).checked()?;
         bytes.extend_from_slice(&frame);
         sim.set_file(&name, &bytes);
-        let opened = Store::open(sim.dir(), sim.guard(), &key, id()).unwrap();
+        let opened = Store::open(sim.dir(), sim.guard(), &key, id()).checked()?;
         assert_eq!(opened.frames.len(), 1);
         let mut store = opened.store;
         assert!(matches!(
@@ -756,9 +778,10 @@ mod file_limit_tests {
             Err(CommitError::NotWritten(NotWritten::TooLarge))
         ));
         drop(store);
-        assert_eq!(sim.file(&name).unwrap(), bytes);
-        let opened = Store::open(sim.dir(), sim.guard(), &key, id()).unwrap();
+        assert_eq!(sim.file(&name).checked()?, bytes);
+        let opened = Store::open(sim.dir(), sim.guard(), &key, id()).checked()?;
         assert_eq!(opened.frames.len(), 1);
         assert!(opened.snapshot.is_none());
+        Ok(())
     }
 }

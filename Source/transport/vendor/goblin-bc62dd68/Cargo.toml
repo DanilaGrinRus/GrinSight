@@ -1,0 +1,26 @@
+[package]
+name = "goblin-codec-snapshot"
+version = "0.0.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[workspace]
+
+[lib]
+path = "lib.rs"
+
+[dependencies]
+nip44 = "=0.3.2"
+nostr-sdk = { version = "=0.44.1", default-features = false, features = ["nip44", "nip59"] }
+regex = "1"
+secp256k1 = "=0.31.1"
+zeroize = "1"
+
+[dev-dependencies]
+base64 = "0.22"
+tokio = { version = "1", features = ["macros", "rt"] }
+
+[patch.crates-io]
+nostr-relay-pool = { path = "../nostr-relay-pool-0.44.3-privacy" }
+nostr-sdk = { path = "../nostr-sdk-0.44.1-privacy" }

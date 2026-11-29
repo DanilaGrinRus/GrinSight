@@ -15,8 +15,8 @@
 //! * [`serve`] is the chain process's side.
 //!
 //! The wallet tells the chain process its position (a height and a header
-//! hash) and hands it finished transactions. Nothing else about the wallet
-//! crosses this pipe.
+//! hash), public history intervals needed for missed payments, and finished
+//! transactions. A kernel excess matched in a history segment stays here.
 #![forbid(unsafe_code)]
 #![deny(
     clippy::unwrap_used,
@@ -31,6 +31,7 @@
 #[cfg(feature = "stub")]
 pub mod stub;
 pub mod wire;
+mod kernel;
 
 pub use wire::{Config, MAX_FRAME, VERSION};
 
@@ -230,6 +231,18 @@ impl ChainFeed for PipeChain {
         self.old_answer(answer, piece, true)
     }
 
+    fn historical_kernel(&mut self, query: kernel::Query) -> Result<kernel::Answer, Unknown> {
+        match self.ask(wire::KERNEL, &kernel::encode_query(query)) {
+            Some((wire::KERNEL_IS, body)) => match kernel::decode_answer(query, &body) {
+                Some(answer) => Ok(answer),
+                None => self.confused(Err(Unknown)),
+            },
+            Some((wire::UNKNOWN, body)) if body.is_empty() => Err(Unknown),
+            Some(_) => self.confused(Err(Unknown)),
+            None => Err(Unknown),
+        }
+    }
+
     fn set_tor(&mut self, off: bool) -> bool {
         match self.ask(wire::TOR, &[u8::from(off)]) {
             Some((wire::DONE, body)) if body.is_empty() => true,
@@ -250,6 +263,22 @@ impl ChainFeed for PipeChain {
             },
             Some(_) => self.confused(Err(silent())),
             None => Err(silent()),
+        }
+    }
+
+    fn checkpoint_control(&mut self, request: &str) -> Result<String, String> {
+        if request.is_empty() || request.len() > fly_paycore_chain_port::MAX_CHECKPOINT_CONTROL {
+            return Err("invalid checkpoint request size".into());
+        }
+        // A transfer checks the complete 420-sample proof and persists a file.
+        // Normal status and block requests retain their short response budget.
+        let timeout = self.timeout.max(Duration::from_secs(300));
+        match self.link.exchange(wire::CHECKPOINT, request.as_bytes(), timeout) {
+            Some((wire::CHECKPOINT_RECEIPT, bytes)) if !bytes.is_empty() && bytes.len() <= fly_paycore_chain_port::MAX_CHECKPOINT_CONTROL =>
+                String::from_utf8(bytes).map_err(|_| "invalid checkpoint receipt".to_string()),
+            Some((wire::TEXT, bytes)) => std::str::from_utf8(&bytes)
+                .ok().map(plain_problem).filter(|s| !s.is_empty()).map_or_else(|| self.confused(Err(NO_POINT_ANSWER.into())), Err),
+            _ => self.confused(Err(NO_POINT_ANSWER.into())),
         }
     }
 }
@@ -361,6 +390,13 @@ where
                     None => write_frame(writer, wire::UNKNOWN, &[], MAX_FRAME)?,
                 }
             }
+            wire::KERNEL => {
+                let query = kernel::decode_query(&body).ok_or_else(bad)?;
+                match feed.historical_kernel(query).ok().and_then(|answer| kernel::encode_answer(&answer)) {
+                    Some(bytes) => write_frame(writer, wire::KERNEL_IS, &bytes, MAX_FRAME)?,
+                    None => write_frame(writer, wire::UNKNOWN, &[], MAX_FRAME)?,
+                }
+            }
             wire::POINT if body.is_empty() => {
                 // a record or the reason there is none: never an empty answer
                 let answer = feed.point().and_then(|record| {
@@ -377,6 +413,15 @@ where
                         let text = if text.is_empty() { POINT_UNFIT } else { text.as_str() };
                         write_frame(writer, wire::TEXT, text.as_bytes(), MAX_FRAME)?;
                     }
+                }
+            }
+            wire::CHECKPOINT if !body.is_empty() && body.len() <= fly_paycore_chain_port::MAX_CHECKPOINT_CONTROL => {
+                let request = std::str::from_utf8(&body).map_err(|_| bad())?;
+                match feed.checkpoint_control(request) {
+                    Ok(receipt) if !receipt.is_empty() && receipt.len() <= fly_paycore_chain_port::MAX_CHECKPOINT_CONTROL =>
+                        write_frame(writer, wire::CHECKPOINT_RECEIPT, receipt.as_bytes(), MAX_FRAME)?,
+                    Ok(_) => write_frame(writer, wire::TEXT, b"invalid checkpoint receipt", MAX_FRAME)?,
+                    Err(why) => write_frame(writer, wire::TEXT, plain_problem(&why).as_bytes(), MAX_FRAME)?,
                 }
             }
             _ => return Err(bad()),

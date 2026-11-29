@@ -3,6 +3,41 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Language: fr\n"
 
+#. runtime
+msgid "{} of about {} headers"
+msgstr "{} en-têtes sur environ {}"
+
+#. runtime
+msgid "{} headers converted"
+msgstr "{} en-têtes convertis"
+
+#. runtime
+msgid "Converting saved history"
+msgstr "Conversion de l’historique enregistré"
+
+#. runtime
+msgid "Verified {} of about {} headers · about {} min left"
+msgstr "{} en-têtes vérifiés sur environ {} · reste environ {} min"
+
+#. runtime
+msgid "Verified {} of about {} headers"
+msgstr "{} en-têtes vérifiés sur environ {}"
+
+#. runtime
+msgid "Verified {} headers"
+msgstr "{} en-têtes vérifiés"
+
+#. runtime
+msgid "Paused for disk space"
+msgstr "En pause faute d’espace disque"
+
+#. runtime
+msgid "Need about {} GB, {} GB free"
+msgstr "Environ {} Go nécessaires, {} Go libres"
+
+msgid "For this check, use Wi-Fi and keep the device plugged in if possible."
+msgstr "Si possible, utilisez le Wi-Fi et branchez l’appareil pendant la vérification."
+
 msgid " · nodes will see the IP of "
 msgstr " · les nœuds verront l'IP de "
 
@@ -83,9 +118,6 @@ msgstr "Un point peut être fait une fois que le portefeuille se trouve à la po
 #. runtime
 msgid "A recipient without an address"
 msgstr "Un destinataire sans adresse"
-
-msgid "A short password. Whoever gets the wallet file can try short passwords one after another; twelve characters or more are advised."
-msgstr "Ce mot de passe est court. Une personne qui obtient le fichier du portefeuille peut essayer de nombreux mots de passe courts. Utilisez de préférence au moins douze caractères."
 
 msgid "A starting point your wallet made on another device of yours (Details → Make my own starting point) can be pasted here whole, so that this wallet starts shorter. It keeps the proof of the built-in point. Leave empty for the built-in point."
 msgstr "Un point de départ que votre portefeuille a créé sur un autre appareil (Détails → Créer mon propre point de départ) peut être collé ici entier, de sorte que ce portefeuille commence plus court. Il conserve la preuve du point intégré. Laissez vide pour le point intégrée."
@@ -195,9 +227,6 @@ msgstr "Une autre réponse a déjà été choisie pour ce paiement"
 msgid "Any characters will do: letters of any language, digits, signs and spaces. Capital and small letters differ."
 msgstr "Tous les caractères sont acceptés: lettres de n'importe quelle langue, chiffres, signes et espaces, les lettres majuscules et minuscules sont différentes."
 
-msgid "Any password is accepted. Twelve characters or more are advised: the password is all that protects the wallet file on this device."
-msgstr "N'importe quel mot de passe est accepté, il est conseillé d'utiliser douze caractères ou plus : le mot de passe n'est que ce qui protège le fichier du portefeuille sur cet appareil."
-
 msgid "Any program on this computer can read the clipboard. In a minute the wallet empties it if the words are still there; the clipboard history of Windows (Win+V) it cannot empty."
 msgstr "Tout programme sur cet ordinateur peut lire le presse-papiers. Le portefeuille l’efface après une minute si les mots s’y trouvent encore. Il ne peut pas effacer l’historique du presse-papiers Windows (Win+V)."
 
@@ -212,6 +241,7 @@ msgstr "Au plus 200 contacts à la fois"
 msgid "At most 4 nodes"
 msgstr "Au plus 4 nœuds"
 
+#. runtime
 msgid "Auto-receive"
 msgstr "Réception automatique"
 
@@ -237,6 +267,22 @@ msgstr "Solde indisponible"
 
 msgid "Bear crafts"
 msgstr "Atelier de l’ours"
+
+msgid "You found the bear’s den!"
+msgstr "Tu as trouvé la tanière de l’ours !"
+
+#. runtime
+msgid "Waiting for the verified chain to sign. Funds are reserved."
+msgstr "En attente de la chaîne vérifiée pour signer. Les fonds restent réservés."
+
+msgid "GlauxMail could not read an inbox file. It will retry."
+msgstr "GlauxMail n’a pas pu lire un fichier de la boîte de réception. Une nouvelle tentative suivra."
+
+msgid "Some inbox files could not be verified. Archiving keeps a copy outside the delivery queue."
+msgstr "Certains fichiers de la boîte de réception n’ont pas pu être vérifiés. L’archivage conserve une copie hors de la file de livraison."
+
+msgid "Archive damaged messages"
+msgstr "Archiver les messages endommagés"
 
 msgid "Block"
 msgstr "Bloc"
@@ -293,12 +339,12 @@ msgid "C"
 msgstr "C"
 
 #. runtime
-msgid "C:\\Users\\you\\AppData\\Local\\GrinSightLight\\data"
-msgstr "C:\\Users\\you\\AppData\\Local\\GrinSightLight\\data"
+msgid "C:\\Users\\you\\AppData\\Local\\GrinSight\\data"
+msgstr "C:\\Users\\you\\AppData\\Local\\GrinSight\\data"
 
 #. runtime
-msgid "C:\\Users\\you\\AppData\\Local\\GrinSightLight\\guard"
-msgstr "C:\\Users\\you\\AppData\\Local\\GrinSightLight\\guard"
+msgid "C:\\Users\\you\\AppData\\Local\\GrinSight\\guard"
+msgstr "C:\\Users\\you\\AppData\\Local\\GrinSight\\guard"
 
 #. runtime
 msgid "CATCHING UP"
@@ -1278,6 +1324,10 @@ msgstr "Adresse du destinataire (facultatif)"
 msgid "Release starting point. History up to it was checked by sampling its work."
 msgstr "L'historique jusqu'à ce jour a été vérifié par l'échantillonnage de son travail."
 
+#. runtime
+msgid "History checked at {} sampled points. Under the sampling assumptions, at least {}.{}% of the claimed work is backed by valid PoW."
+msgstr "L’historique a été vérifié sur {} points d’échantillonnage. Selon les hypothèses d’échantillonnage, au moins {},{} % du travail déclaré est étayé par des preuves de travail valides."
+
 msgid "Release the reserve"
 msgstr "Lever la réserve"
 
@@ -1899,6 +1949,18 @@ msgid "The wallet at this address refused: {}"
 msgstr "Le portefeuille à cette adresse a refusé: {}"
 
 #. runtime
+msgid "The recipient wallet is busy (HTTP {}). Try again in {} s."
+msgstr "Le portefeuille du destinataire est occupé (HTTP {}). Réessayez dans {} s."
+
+#. runtime
+msgid "The recipient wallet is busy (HTTP {}). Try again later."
+msgstr "Le portefeuille du destinataire est occupé (HTTP {}). Réessayez plus tard."
+
+#. runtime
+msgid "The reply was saved. Tor did not confirm it queued the reply. Pass this Slatepack to the sender by hand."
+msgstr "La réponse est enregistrée. Tor n’a pas confirmé sa mise en file d’envoi. Transmettez ce Slatepack manuellement à l’expéditeur."
+
+#. runtime
 msgid "The wallet closed before a signed result for {} GRIN was saved in this profile. This Slatepack can no longer be signed. Check the original payment and its reserve before starting another exchange."
 msgstr "Le portefeuille a été fermé avant qu'un résultat signé pour {} GRIN ne soit enregistré dans ce profil. Ce Slatepack ne peut plus être signé, vérifiez le paiement original et sa réserve avant de commencer un nouvel échange."
 
@@ -2006,8 +2068,8 @@ msgid "The wallet's files are damaged"
 msgstr "Les fichiers du wallet sont endommagés"
 
 #. runtime
-msgid "The wallet's files are held by another GrinSight process: this wallet is open in another window, or a process of the last run has not ended. Close the other window, or end the processes fly-paycore-host and fly-chain, and open the wallet again."
-msgstr "Les fichiers du portefeuille sont détenus par un autre processus GrinSight : ce portefeuille est ouvert dans une autre fenêtre, ou un processus de la dernière exécution n'a pas été terminé.Fermez l'autre fenêtre ou terminez les processus fly-paycore-host et fly-chain, et rouvrez le portefeuille."
+msgid "The wallet's files are held by another GrinSight process: this wallet is open in another window, or a process of the last run has not ended. Close the other window, or end the processes grinsight-host and grinsight-chain, and open the wallet again."
+msgstr "Les fichiers du portefeuille sont détenus par un autre processus GrinSight : ce portefeuille est ouvert dans une autre fenêtre, ou un processus de la dernière exécution n'a pas été terminé.Fermez l'autre fenêtre ou terminez les processus grinsight-host et grinsight-chain, et rouvrez le portefeuille."
 
 #. runtime
 msgid "The wallet's files could not be read or written"
@@ -3323,3 +3385,1143 @@ msgstr "✓ Dépensez-le dans ce paiement"
 
 msgid "✓ checked: the check code was compared"
 msgstr "✓ vérifié: le code de vérification a été comparé"
+
+msgid "Nostr relay settings"
+msgstr "Configurer le relais Nostr"
+
+msgid "Relay address (optional)"
+msgstr "Adresse du relais (facultative)"
+
+msgid "Leave blank for the default relay. Both contacts need a shared relay."
+msgstr "Laissez ce champ vide pour utiliser le relais par défaut. Les deux contacts doivent utiliser un relais commun."
+
+msgid "Connect directly for chat"
+msgstr "Connexion directe pour le chat"
+
+msgid "Tor and its bridges hide your IP. A direct connection shows your IP to the relay and carries chat only. Saving a change locks the wallet."
+msgstr "Tor et ses ponts masquent votre adresse IP. En connexion directe, le relais voit votre IP. Cette connexion est réservée au chat. Enregistrer une modification verrouille le portefeuille."
+
+msgid "Use Tor for messages and contact payments, or choose direct chat in Nostr relay settings."
+msgstr "Utilisez Tor pour les messages et les paiements aux contacts, ou sélectionnez le chat direct dans les réglages du relais Nostr."
+
+#. runtime
+msgid "Direct chat"
+msgstr "Chat direct"
+
+msgid "Contact payments use manual Slatepack. Payments to a grin1 address still use Tor."
+msgstr "Les paiements aux contacts se transmettent manuellement par Slatepack. Les paiements à une adresse grin1 passent toujours par Tor."
+
+msgid "Tor bridges help when Tor is blocked. Turning Tor off stops address payments and sends transactions directly to nodes, exposing your IP. Direct chat is a separate choice."
+msgstr "Si Tor est bloqué, essayez les ponts. Désactiver Tor interrompt les paiements par adresse et diffuse les transactions directement aux nœuds, qui voient alors votre IP. Le chat direct se règle séparément."
+
+#. runtime
+msgid "Chat service ready. Direct connections expose your IP to the relay."
+msgstr "Service de chat prêt. En connexion directe, le relais voit votre IP."
+
+#. runtime
+msgid "Chat service ready. Messages use Tor."
+msgstr "Service de chat prêt. Les messages passent par Tor."
+
+#. runtime
+msgid "Create a message key under My details to start chat."
+msgstr "Pour discuter, créez une clé de messagerie dans vos coordonnées."
+
+#. runtime
+msgid "Connecting directly to the chat relay…"
+msgstr "Connexion directe au relais de chat…"
+
+#. runtime
+msgid "Direct chat is unavailable. Check the relay settings."
+msgstr "Chat direct indisponible. Vérifiez les réglages du relais."
+
+#. runtime
+msgid "Enter a wss:// relay address without credentials or a query string."
+msgstr "Saisissez une adresse de relais wss:// sans identifiants ni paramètres de requête."
+
+#. runtime
+msgid "Wait for the current operation to finish."
+msgstr "Attendez la fin de l’opération en cours."
+
+#. runtime
+msgid "Relay settings could not be read. Check the address and save again."
+msgstr "Les réglages du relais sont illisibles. Vérifiez l’adresse et enregistrez à nouveau."
+
+#. runtime
+msgid "This choice could not be saved."
+msgstr "Impossible d’enregistrer ce choix."
+
+msgid "Check for new versions at startup"
+msgstr "Rechercher une nouvelle version au démarrage"
+
+msgid "Checks GitHub through Tor. Paused while Tor is off."
+msgstr "La vérification de GitHub passe par Tor et se suspend lorsque Tor est désactivé."
+
+msgid "New GrinSight version: {}"
+msgstr "Nouvelle version de GrinSight : {}"
+
+msgid "Copy release link"
+msgstr "Copier le lien de la version"
+
+msgid "Dismiss"
+msgstr "Masquer"
+
+#. runtime
+msgid "Relay accepted the message"
+msgstr "Le relais a accepté le message"
+
+msgid "Updates"
+msgstr "Mises à jour"
+
+msgid "Return to the release checkpoint"
+msgstr "Revenir au point de contrôle intégré"
+
+msgid "Archive the current chain data and start from the built-in point. You can then import another checkpoint."
+msgstr "Archivez les données de la chaîne et repartez du point intégré. Vous pourrez ensuite importer un autre point."
+
+msgid "Keep the current chain data in a backup and lock the wallet? Unlock to sync from the release checkpoint."
+msgstr "Sauvegarder les données actuelles de la chaîne et verrouiller le portefeuille ? Déverrouillez-le pour synchroniser depuis le point intégré."
+
+#. runtime
+msgid "Release checkpoint selected. Unlock to sync."
+msgstr "Point de contrôle intégré sélectionné. Déverrouillez pour synchroniser."
+
+#. runtime
+msgid "Could not confirm the checkpoint change. Unlock and check Details."
+msgstr "Le changement de point de contrôle n’a pas pu être confirmé. Déverrouillez et consultez les détails."
+
+#. runtime
+msgid "Damaged imported checkpoint archived. Using the release checkpoint."
+msgstr "Le point importé endommagé a été archivé. Le point intégré est utilisé."
+
+#. runtime
+msgid "Legacy user checkpoint. You can return to the release checkpoint in Settings."
+msgstr "Un ancien point de contrôle personnel est utilisé. Vous pouvez revenir au point intégré dans les réglages."
+
+msgid "Relay addresses (up to 5, comma-separated)"
+msgstr "Adresses des relais (jusqu’à 5, séparées par des virgules)"
+
+msgid "Leave blank for the three wallet relays. Contacts need at least one shared relay."
+msgstr "Laissez vide pour utiliser les trois relais du portefeuille. Les contacts doivent avoir au moins un relais en commun."
+
+msgid "Use SOCKS5 for chat"
+msgstr "Utiliser SOCKS5 pour la messagerie"
+
+msgid "SOCKS5 proxy (IP:port)"
+msgstr "Proxy SOCKS5 (IP:port)"
+
+msgid "Only chat uses this proxy. Relay names are resolved by the proxy."
+msgstr "Ce proxy sert uniquement à la messagerie. Il résout les noms des relais."
+
+#. runtime
+msgid "Check the relay list and proxy address (IP:port)."
+msgstr "Vérifiez la liste des relais et l’adresse du proxy (IP:port)."
+
+msgid "Send and receive contact payments over Nostr without Tor"
+msgstr "Envoyer et recevoir les paiements des contacts via Nostr sans Tor"
+
+msgid "This also delivers pending Slatepack messages. It does not change how transactions reach the Grin network."
+msgstr "Cela inclut les messages Slatepack en attente. Le mode de diffusion des transactions sur le réseau Grin reste inchangé."
+
+msgid "For contact payments, both wallets need the same first relay. Leave blank to use the wallet defaults."
+msgstr "Pour les paiements entre contacts, les deux portefeuilles doivent avoir le même premier relais. Laissez vide pour utiliser les relais par défaut."
+
+msgid "The proxy resolves relay names and sees your IP."
+msgstr "Le proxy résout les noms des relais et voit votre adresse IP."
+
+msgid "Direct connections show your IP to the relay. Saving changes locks the wallet."
+msgstr "Avec une connexion directe, le relais voit votre adresse IP. Enregistrer les modifications verrouille le portefeuille."
+
+msgid "Contact payments use the selected Nostr route."
+msgstr "Les paiements entre contacts empruntent la connexion Nostr choisie."
+
+msgid "Automatically finalize after the reply"
+msgstr "Finaliser automatiquement après la réponse"
+
+msgid "When enabled, the unlocked wallet signs and submits this payment after checking the reply and chain. Otherwise you sign it yourself."
+msgstr "Si cette option est activée, le portefeuille déverrouillé vérifie la réponse et la chaîne, puis signe et transmet ce paiement. Sinon, vous le signez vous-même."
+
+#. runtime
+msgid "Contact delivery is unavailable. Choose manual Slatepack or check the Nostr route."
+msgstr "La livraison au contact est indisponible. Choisissez Slatepack manuel ou vérifiez la connexion Nostr."
+
+#. runtime
+msgid "Queued for {} over Nostr. Keep the wallet unlocked for automatic finalization after a verified reply."
+msgstr "En attente de livraison à {} via Nostr. Gardez le portefeuille déverrouillé pour finaliser automatiquement après vérification de la réponse."
+
+#. runtime
+msgid "Queued for {} over Nostr. Sign the reply under Waiting for you."
+msgstr "En attente de livraison à {} via Nostr. Signez la réponse dans « En attente de vous »."
+
+msgid "Use Tor for Nostr"
+msgstr "Utiliser Tor pour Nostr"
+
+msgid "Saving a relay change locks the wallet."
+msgstr "Enregistrer les réglages des relais verrouille le portefeuille."
+
+msgid "Choose a Nostr route or use manual Slatepack while delivery is unavailable."
+msgstr "Choisissez une connexion Nostr ou transmettez le Slatepack à la main pendant l’interruption."
+
+msgid "Tor is off or its connection is unconfirmed. You can use manual Slatepack now or choose a Nostr route."
+msgstr "Tor est désactivé ou sa connexion reste à confirmer. Transmettez le Slatepack à la main ou choisissez une connexion Nostr."
+
+msgid "Turn Tor on"
+msgstr "Activer Tor"
+
+msgid "Enable Nostr and lock the wallet"
+msgstr "Activer Nostr et verrouiller le portefeuille"
+
+msgid "Direct connection"
+msgstr "Connexion directe"
+
+msgid "For payments, put a shared relay first. If it fails, the wallet tries other relays on the same route. Leave blank for the defaults."
+msgstr "Pour les paiements, placez un relais commun en premier. S’il échoue, le portefeuille essaie les autres relais par la même connexion. Laissez vide pour les relais par défaut."
+
+#. runtime
+msgid "Delivery to a grin1 address requires Tor. Choose a delivery method again."
+msgstr "La livraison à une adresse grin1 nécessite Tor. Choisissez à nouveau le mode de livraison."
+
+msgid "Choose GlauxMail contacts in Send."
+msgstr "Choisissez les contacts GlauxMail dans « Envoyer »."
+
+msgid "Direct IP connection without relays or discovery: your contact sees your IP. Both wallets must be unlocked and online. Locking the wallet closes the listener."
+msgstr "Connexion IP directe sans relais ni découverte. Votre contact voit votre IP. Les deux portefeuilles doivent être en ligne et déverrouillés. Le verrouillage arrête l’écoute."
+
+msgid "Status unavailable"
+msgstr "État indisponible"
+
+msgid "Listening"
+msgstr "En écoute"
+
+msgid "Listener off"
+msgstr "Écoute désactivée"
+
+msgid "Listen address (numeric IP:port)"
+msgstr "Adresse d’écoute (IP numérique:port)"
+
+msgid "Invitation address (required for a wildcard listen address)"
+msgstr "Adresse d’invitation (obligatoire pour une écoute sur toutes les interfaces)"
+
+msgid "Apply listener settings"
+msgstr "Appliquer les réglages d’écoute"
+
+msgid "Enable listener"
+msgstr "Activer l’écoute"
+
+msgid "Stop listener"
+msgstr "Arrêter l’écoute"
+
+msgid "Your invitation"
+msgstr "Votre invitation"
+
+msgid "Contact name"
+msgstr "Nom du contact"
+
+msgid "Contact invitation"
+msgstr "Invitation du contact"
+
+msgid "Save GlauxMail contact"
+msgstr "Enregistrer le contact GlauxMail"
+
+msgid "Allow delivery to contacts"
+msgstr "Autoriser la livraison aux contacts"
+
+#. runtime
+msgid "Contact delivery is unavailable. Choose manual Slatepack or review the contact's connection."
+msgstr "La livraison au contact est indisponible. Choisissez Slatepack manuel ou vérifiez sa connexion."
+
+#. runtime
+msgid "Queued for {} via {}. Keep the wallet unlocked for automatic finalization after a verified reply."
+msgstr "En attente de livraison à {} via {}. Gardez le portefeuille déverrouillé pour finaliser après vérification de la réponse."
+
+#. runtime
+msgid "Queued for {} via {}. Sign the reply under Waiting for you."
+msgstr "En attente de livraison à {} via {}. Signez la réponse dans « En attente de vous »."
+
+#. runtime
+msgid "GlauxMail listener is off"
+msgstr "L’écoute GlauxMail est désactivée"
+
+#. runtime
+msgid "Enter numeric IP:port addresses. A wildcard listener needs a reachable invitation address."
+msgstr "Saisissez des adresses IP numériques avec leur port. L’écoute sur toutes les interfaces exige une adresse d’invitation joignable."
+
+#. runtime
+msgid "Enter a contact name and paste a complete invitation."
+msgstr "Saisissez le nom du contact et collez l’invitation complète."
+
+#. runtime
+msgid "Contact saved"
+msgstr "Contact enregistré"
+
+#. runtime
+msgid "Contact save could not be confirmed"
+msgstr "L’enregistrement du contact n’a pas pu être confirmé"
+
+msgid "Check invitation"
+msgstr "Vérifier l’invitation"
+
+msgid "Compare this code with your contact using a separate channel before saving."
+msgstr "Avant d’enregistrer, comparez ce code avec votre contact par un autre canal."
+
+#. runtime
+msgid "Paste a complete GlauxMail invitation."
+msgstr "Collez l’invitation GlauxMail complète."
+
+#. runtime
+msgid "Invitation could not be verified."
+msgstr "L’invitation n’a pas pu être vérifiée."
+
+#. runtime
+msgid "Contact’s wallet accepted the message"
+msgstr "Le portefeuille du contact a accepté le message"
+
+#. runtime
+msgid "Nostr is off. GlauxMail contacts use a direct connection."
+msgstr "Nostr est désactivé. Les contacts GlauxMail utilisent une connexion directe."
+
+#. runtime
+msgid "This invitation is for another Grin network."
+msgstr "Cette invitation concerne un autre réseau Grin."
+
+#. runtime
+msgid "This is your own invitation."
+msgstr "Il s’agit de votre propre invitation."
+
+#. runtime
+msgid "This contact’s encryption key changed. The wallet kept the saved key."
+msgstr "La clé de chiffrement de ce contact a changé. Le portefeuille a conservé la clé enregistrée."
+
+msgid "Saved contact address"
+msgstr "Adresse enregistrée du contact"
+
+msgid "Address in the signed invitation"
+msgstr "Adresse de l’invitation signée"
+
+#. runtime
+msgid "GlauxMail is unavailable"
+msgstr "GlauxMail est indisponible"
+
+#. runtime
+msgid "Ask your contact for a new signed GlauxMail invitation (glaux2)."
+msgstr "Demandez à votre contact une nouvelle invitation GlauxMail signée (glaux2)."
+
+msgid "Listener state unknown"
+msgstr "État de l’écoute inconnu"
+
+#. runtime
+msgid "This invitation belongs to a different contact."
+msgstr "Cette invitation appartient à un autre contact."
+
+#. runtime
+msgid "Open the saved contact and choose Edit to update its invitation."
+msgstr "Ouvrez le contact enregistré et choisissez « Modifier » pour mettre à jour son invitation."
+
+#. runtime
+msgid "Edit this contact to replace its old GlauxMail invitation."
+msgstr "Modifiez ce contact pour remplacer son ancienne invitation GlauxMail."
+
+msgid "Update invitation"
+msgstr "Mettre à jour l’invitation"
+
+msgid "The delivery window for a saved payment reply expired. Check the payment in Recent payments."
+msgstr "Le délai de livraison d’une réponse de paiement enregistrée a expiré. Vérifiez le paiement dans les opérations récentes."
+
+#. runtime
+msgid "Use at least twelve characters for the new password."
+msgstr "Utilisez au moins douze caractères pour le nouveau mot de passe."
+
+msgid "Wallet files are in a shared folder. Move the profile to a private folder."
+msgstr "Les fichiers du portefeuille se trouvent dans un dossier partagé. Déplacez le profil dans un dossier privé."
+
+msgid "This wallet uses a short password. Change it in Settings."
+msgstr "Ce portefeuille utilise un mot de passe court. Modifiez-le dans les paramètres."
+
+msgid "Auto-receive: when on, payments from verified Nostr contacts can be accepted automatically. Other payments still need your approval."
+msgstr "Réception automatique : les paiements des contacts Nostr vérifiés peuvent être acceptés automatiquement. Les autres demandent votre accord."
+
+msgid "Collapse {}"
+msgstr "Réduire {}"
+
+msgid "Expand {}"
+msgstr "Développer {}"
+
+msgid "Copy link: {}"
+msgstr "Copier le lien : {}"
+
+msgid "Could not open the browser. Copy the link instead."
+msgstr "Impossible d’ouvrir le navigateur. Copiez le lien."
+
+msgid "GitHub: release {}"
+msgstr "GitHub : version {}"
+
+msgid "GlauxMail: send directly to contacts with a GlauxMail invitation."
+msgstr "GlauxMail : envoyer directement aux contacts ayant une invitation GlauxMail."
+
+msgid "Hide until the next version"
+msgstr "Masquer jusqu’à la prochaine version"
+
+msgid "Installed {}"
+msgstr "Installée : {}"
+
+msgid "Installed {}, available v{}"
+msgstr "Installée : {}, disponible : v{}"
+
+msgid "Message key (npub1): copy it and share it so a contact can save you."
+msgstr "Clé de messagerie (npub1) : copiez-la et partagez-la pour qu’un contact puisse vous enregistrer."
+
+msgid "Telegram: GrinSight group"
+msgstr "Telegram : groupe GrinSight"
+
+msgid "This release cannot be verified here. Download it from the GitHub release page."
+msgstr "Cette version ne peut pas être vérifiée ici. Téléchargez-la depuis la page de version GitHub."
+
+msgid "Update"
+msgstr "Mettre à jour"
+
+msgid "Update available"
+msgstr "Mise à jour disponible"
+
+msgid "Wallet address (grin1): share it to get paid. Copy it or show its QR code."
+msgstr "Adresse du portefeuille (grin1) : partagez-la pour être payé. Copiez-la ou affichez son code QR."
+
+msgid "Website"
+msgstr "Site web"
+
+#. runtime
+msgid "Could not check the destination. Choose a writable folder."
+msgstr "Impossible de vérifier la destination. Choisissez un dossier accessible en écriture."
+
+#. runtime
+msgid "Save cancelled."
+msgstr "Enregistrement annulé."
+
+#. runtime
+msgid "The file already exists. Choose a new name."
+msgstr "Le fichier existe déjà. Choisissez un autre nom."
+
+#. runtime
+msgid "The wallet was locked or switched. Check the chosen folder before trying again."
+msgstr "Le portefeuille a été verrouillé ou changé. Vérifiez le dossier choisi avant de réessayer."
+
+#. runtime
+msgid "and {} more"
+msgstr "et {} de plus"
+
+msgid "To a contact…"
+msgstr "À un contact…"
+
+msgid "To a contact: {} · {}"
+msgstr "Au contact : {} · {}"
+
+msgid "Choose a payment contact"
+msgstr "Choisir un contact pour le paiement"
+
+msgid "Nostr is turned off."
+msgstr "Nostr est désactivé."
+
+msgid "GlauxMail is turned off."
+msgstr "GlauxMail est désactivé."
+
+msgid "A payment route for this Nostr contact is unavailable."
+msgstr "Aucun mode de livraison n’est disponible pour ce contact Nostr."
+
+msgid "Amount including fee, GRIN"
+msgstr "Montant avec les frais, GRIN"
+
+msgid "Fee from amount"
+msgstr "Déduire les frais du montant"
+
+msgid "Automatic fee"
+msgstr "Frais automatiques"
+
+msgid "Grin multiplies the transaction weight by the network fee rate. Weight is 1 per input, 21 per output and 3 per kernel. The wallet uses that rate. “Fee from amount” deducts the fee from what the recipient gets. “Automatic fee” reduces the amount if the available outputs cannot cover the payment and fee."
+msgstr "Grin multiplie le poids de la transaction par le tarif du réseau. Une entrée pèse 1, une sortie 21 et un noyau 3. Le portefeuille applique ce tarif. « Déduire les frais du montant » déduit les frais du montant reçu. « Frais automatiques » réduit le montant si les sorties disponibles ne couvrent pas le paiement et les frais."
+
+#. runtime
+msgid "Calculating network fee…"
+msgstr "Calcul des frais de réseau…"
+
+#. runtime
+msgid "Cannot read the network fee"
+msgstr "Impossible de lire les frais de réseau"
+
+#. runtime
+msgid "Network fee {} GRIN · recipient gets {} · total debit {}"
+msgstr "Frais de réseau {} GRIN · montant reçu {} · total débité {}"
+
+#. runtime
+msgid "Amount reduced to the maximum: {}. The fee is {}"
+msgstr "Montant ramené au maximum : {}. Frais : {}"
+
+#. runtime
+msgid "The amount must be greater than the network fee"
+msgstr "Le montant doit dépasser les frais de réseau"
+
+#. runtime
+msgid "Need {} GRIN more to cover the amount and the fee"
+msgstr "Il manque {} GRIN pour couvrir le montant et les frais"
+
+#. runtime
+msgid "The payment amounts changed. Review the new fee before sending."
+msgstr "Les montants ont changé. Vérifiez les nouveaux frais avant l’envoi."
+
+#. runtime
+msgid "Recipient gets {} GRIN · Network fee {} GRIN"
+msgstr "Montant reçu {} GRIN · frais de réseau {} GRIN"
+
+#. runtime
+msgid "Network fee {} GRIN"
+msgstr "Frais de réseau {} GRIN"
+
+msgid "Compare this chain with another device. The file contains no wallet keys. An extension checks the same branch on both devices; it still relies on their common starting point."
+msgstr "Comparez la chaîne avec un autre appareil. Le fichier ne contient aucune clé du portefeuille. Une extension vérifie la branche des deux appareils à partir de leur point de départ commun."
+
+msgid "Choose a checkpoint file. Review the verified height and what the import will change before continuing."
+msgstr "Choisissez un fichier de point de contrôle. Avant l’importation, vérifiez la hauteur validée et les changements annoncés."
+
+#. runtime
+msgid "New starting point at block {}. Import locks the wallet and ends pending signing sessions."
+msgstr "Nouveau point de départ au bloc {}. L’importation verrouille le portefeuille et termine les sessions de signature en cours."
+
+#. runtime
+msgid "Comparison point at block {}. Your starting point and signing sessions stay as they are. The wallet will check that the chain passes through this block."
+msgstr "Point de comparaison au bloc {}. Le point de départ et les sessions de signature sont conservés. Le portefeuille vérifiera que la chaîne passe par ce bloc."
+
+msgid "Import this checkpoint"
+msgstr "Importer ce point"
+
+#. runtime
+msgid "This file uses another starting point. Update the application or use a file made by checking from the first block."
+msgstr "Ce fichier utilise un autre point de départ. Mettez l’application à jour ou utilisez un fichier produit par une vérification depuis le premier bloc."
+
+#. runtime
+msgid "Comparison point saved at block {}."
+msgstr "Point de comparaison enregistré au bloc {}."
+
+msgid "Remove comparison point"
+msgstr "Retirer le point de comparaison"
+
+msgid "Archive this comparison point? The wallet will stop checking this block against your other device."
+msgstr "Archiver ce point de comparaison ? Le portefeuille cessera de comparer ce bloc avec votre autre appareil."
+
+#. runtime
+msgid "Comparison point archived."
+msgstr "Point de comparaison archivé."
+
+#. runtime
+msgid "Could not archive the comparison point. Check Details and try again."
+msgstr "Impossible d’archiver le point. Consultez les détails et réessayez."
+
+#. runtime
+msgid "Comparison with another device"
+msgstr "Comparaison avec un autre appareil"
+
+#. runtime
+msgid "Waiting for block {}."
+msgstr "En attente du bloc {}."
+
+#. runtime
+msgid "Matched at block {}."
+msgstr "Concordance au bloc {}."
+
+#. runtime
+msgid "The peers’ chain differs from the comparison point at block {}. Automatic signing is paused."
+msgstr "La chaîne des pairs diverge du point de comparaison au bloc {}. La signature automatique est suspendue."
+
+#. runtime
+msgid "Transferable checkpoint"
+msgstr "Point transférable"
+
+#. runtime
+msgid "Own check from the first block"
+msgstr "Vérification locale depuis le premier bloc"
+
+#. runtime
+msgid "Extension of the starting point"
+msgstr "Extension du point de départ"
+
+#. runtime
+msgid "{} · block {} · created {} UTC"
+msgstr "{} · bloc {} · créé le {} UTC"
+
+#. runtime
+msgid "Preparing the transfer file."
+msgstr "Préparation du fichier de transfert."
+
+#. runtime
+msgid "Waiting for a tip confirmed by public nodes and verified time."
+msgstr "En attente de la confirmation de la pointe par les nœuds publics et de la vérification de l’heure."
+
+#. runtime
+msgid "This network has no built-in history proof for export."
+msgstr "Cette version ne contient aucune preuve d’historique exportable pour ce réseau."
+
+#. runtime
+msgid "No checkpoint is ready yet. The check from the first block must finish first."
+msgstr "Aucun point prêt. Attendez la fin de la vérification depuis le premier bloc."
+
+#. runtime
+msgid "No published checkpoint belongs to the active chain."
+msgstr "Aucun point publié n’appartient à la chaîne active."
+
+#. runtime
+msgid "Transfer file unavailable. The wallet will retry after restart."
+msgstr "Fichier de transfert indisponible. Le portefeuille réessaiera au redémarrage."
+
+msgid "Do not save the transfer file"
+msgstr "Ne pas enregistrer le fichier de transfert"
+
+#. runtime
+msgid "The owner chose to skip the transfer file."
+msgstr "Le fichier de transfert a été ignoré à votre demande."
+
+#. runtime
+msgid "Could not save this choice. Check Details and try again."
+msgstr "Choix non enregistré. Consultez les détails et réessayez."
+
+#. runtime
+msgid "Transfer file could not be stored. The wallet will retry after restart."
+msgstr "L’enregistrement du fichier a échoué. Le portefeuille réessaiera au redémarrage."
+
+#. runtime
+msgid "The history proof could not be created. The wallet will retry after restart."
+msgstr "La preuve d’historique n’a pas pu être créée. Le portefeuille réessaiera au redémarrage."
+
+#. runtime
+msgid "The archive has not advanced beyond this profile’s starting point."
+msgstr "L’archive n’a pas encore dépassé le point de départ de ce profil."
+
+#. runtime
+msgid "The file changed after review. Choose it again."
+msgstr "Le fichier a changé depuis sa vérification. Sélectionnez-le à nouveau."
+
+#. runtime
+msgid "The chain is not ready to export this checkpoint. Check Details."
+msgstr "La chaîne ne permet pas encore d’exporter ce point. Consultez les détails."
+
+#. runtime
+msgid "{} saved at block {}."
+msgstr "{} enregistré au bloc {}."
+
+#. runtime
+msgid "Extension of the release checkpoint"
+msgstr "Extension du point de la version"
+
+#. runtime
+msgid "First sync milestones"
+msgstr "Étapes de cette synchronisation"
+
+#. runtime
+msgid "Elapsed ms / cumulative sync payload B / connected peers · First peer {} · Headers {} · State {} · Blocks {} · Quorum {} · Wallet ready {}"
+msgstr "ms écoulées / octets de synchronisation cumulés / pairs connectés · Premier pair {} · En-têtes {} · État {} · Blocs {} · Quorum {} · Portefeuille prêt {}"
+
+msgid "Discard the saved index for the transfer file? You can still use the verified checkpoint on this device."
+msgstr "Supprimer l’index enregistré pour le fichier de transfert ? Le point de contrôle vérifié reste utilisable sur cet appareil."
+
+msgid "Retry the transfer file"
+msgstr "Réessayer de préparer le fichier de transfert"
+
+msgid "Ask peers for the headers needed to prepare the transfer file."
+msgstr "Demander aux pairs les en-têtes nécessaires au fichier de transfert."
+
+#. runtime
+msgid "Retrying the transfer file."
+msgstr "Nouvelle tentative de préparation du fichier de transfert."
+
+#. runtime
+msgid "Could not retry the transfer file. Check Details."
+msgstr "Impossible de relancer la préparation du fichier de transfert. Consultez les détails."
+
+#. runtime
+msgid "Transfer file unavailable. No peer supplied the required headers."
+msgstr "Fichier de transfert indisponible. Aucun pair n’a fourni les en-têtes nécessaires."
+
+#. runtime
+msgid "Checking from the first block"
+msgstr "Vérification depuis le premier bloc"
+
+#. runtime
+msgid "The saved state was damaged. Verification restarted from the first block."
+msgstr "L’état enregistré était endommagé. La vérification a repris depuis le premier bloc."
+
+#. runtime
+msgid "Converting saved history to the new format. The wallet checks every saved header."
+msgstr "Conversion de l’historique enregistré vers le nouveau format. Le portefeuille vérifie chaque en-tête enregistré."
+
+msgid "Save previous checkpoint"
+msgstr "Enregistrer le point de contrôle précédent"
+
+msgid "Delete previous chain data"
+msgstr "Supprimer les anciennes données de la chaîne"
+
+msgid "Delete saved copies of previous chain data? Your current chain and saved checkpoints will be kept."
+msgstr "Supprimer les copies des anciennes données de la chaîne ? La chaîne actuelle et les points de contrôle enregistrés seront conservés."
+
+#. runtime
+msgid "Previous chain data · Copies: {} · {} GB"
+msgstr "Anciennes données de la chaîne · Copies : {} · {} Go"
+
+#. runtime
+msgid "Previous chain data deleted."
+msgstr "Les anciennes données de la chaîne ont été supprimées."
+
+#. runtime
+msgid "Could not finish deleting previous chain data. Reopen Details to check it."
+msgstr "La suppression des anciennes données de la chaîne n’a pas pu être terminée. Rouvrez les détails pour vérifier."
+
+#. runtime
+msgid "Could not read previous chain data."
+msgstr "Impossible de lire les anciennes données de la chaîne."
+
+#. runtime
+msgid "Kernel proved in history · at least {} confirmations"
+msgstr "Noyau prouvé dans l’historique · au moins {} confirmations"
+
+#. runtime
+msgid "Kernel proved in history · confirmations: {}"
+msgstr "Noyau prouvé dans l’historique · confirmations : {}"
+
+#. runtime
+msgid "Checking payment in kernel history…"
+msgstr "Vérification du paiement dans l’historique des noyaux…"
+
+#. runtime
+msgid "Confirming this payment requires about {} MB of history."
+msgstr "Confirmer ce paiement nécessite environ {} Mo d’historique."
+
+#. runtime
+msgid "Download history"
+msgstr "Télécharger l’historique"
+
+#. runtime
+msgid "Coinbase maturity"
+msgstr "Maturité de la récompense de bloc"
+
+#. runtime
+msgid "Coinbase maturity needs headers from block {} or earlier. Return to the release checkpoint (block {}) in Settings, or wait {} blocks."
+msgstr "Le contrôle exige les en-têtes à partir du bloc {} ou d’un bloc antérieur. Revenez au point de contrôle de la version (bloc {}) dans les paramètres ou attendez {} blocs."
+
+#. runtime
+msgid "Coinbase maturity needs headers from block {} or earlier. Start from the first block in Settings, or wait {} blocks."
+msgstr "Le contrôle exige les en-têtes à partir du bloc {} ou d’un bloc antérieur. Dans les paramètres, démarrez depuis le premier bloc ou attendez encore {} blocs."
+
+#. runtime
+msgid "A wallet error prevented the reward maturity check at block {}. Block synchronization stopped."
+msgstr "Une erreur du portefeuille a empêché de vérifier la maturité de la récompense au bloc {}. La synchronisation des blocs s’est arrêtée."
+
+#. runtime
+msgid "The wallet is open in another copy of GrinSight, possibly an older version. Close it and try again."
+msgstr "Le portefeuille est ouvert dans une autre copie de GrinSight, peut-être une version antérieure. Fermez-la et réessayez."
+
+#. runtime
+msgid "Wallet storage"
+msgstr "Stockage du portefeuille"
+
+#. runtime
+msgid "The new wallet folder belongs to another installation. Using the previous folder."
+msgstr "Le nouveau dossier du portefeuille appartient à une autre installation. L’ancien dossier est utilisé."
+
+#. runtime
+msgid "The wallet folder move is paused. Close other copies and restart GrinSight."
+msgstr "Le déplacement du dossier du portefeuille est suspendu. Fermez les autres copies et redémarrez GrinSight."
+
+#. runtime
+msgid "The wallet storage could not be opened. Close other copies of GrinSight and try again."
+msgstr "Impossible d’ouvrir le stockage du portefeuille. Fermez les autres copies de GrinSight, puis réessayez."
+
+#. runtime
+msgid "The previous folder also protects other wallet profiles. It stays in use."
+msgstr "Le dossier précédent protège aussi d’autres profils de portefeuille. Il reste utilisé."
+
+msgid "Find profiles"
+msgstr "Rechercher des profils"
+
+msgid "Move profile"
+msgstr "Déplacer le profil"
+
+msgid "Choose this profile"
+msgstr "Choisir ce profil"
+
+msgid "Move this wallet and its protection into the new folder?"
+msgstr "Déplacer ce portefeuille et sa protection dans le nouveau dossier ?"
+
+msgid "Move"
+msgstr "Déplacer"
+
+#. runtime
+msgid "Ready to move"
+msgstr "Prêt à être déplacé"
+
+#. runtime
+msgid "In the new folder"
+msgstr "Dans le nouveau dossier"
+
+#. runtime
+msgid "Wallet protection was not found"
+msgstr "Protection du portefeuille introuvable"
+
+#. runtime
+msgid "Several copies were found"
+msgstr "Plusieurs copies ont été trouvées"
+
+#. runtime
+msgid "This profile is unavailable"
+msgstr "Ce profil est indisponible"
+
+#. runtime
+msgid "Currently selected"
+msgstr "Profil sélectionné"
+
+#. runtime
+msgid "No profiles were found in the known folders."
+msgstr "Aucun profil trouvé dans les dossiers connus."
+
+#. runtime
+msgid "Looking for profiles…"
+msgstr "Recherche de profils…"
+
+#. runtime
+msgid "Could not search for profiles."
+msgstr "La recherche de profils a échoué."
+
+#. runtime
+msgid "Opening the selected profile…"
+msgstr "Ouverture du profil sélectionné…"
+
+#. runtime
+msgid "Close other copies of GrinSight and try again."
+msgstr "Fermez les autres instances de GrinSight, puis réessayez."
+
+#. runtime
+msgid "Could not open this profile. Search again."
+msgstr "Impossible d’ouvrir ce profil. Relancez la recherche."
+
+msgid "Check access"
+msgstr "Vérifier l’accès"
+
+msgid "Choose a contact to open the conversation."
+msgstr "Choisissez un contact pour ouvrir la conversation."
+
+msgid "Hide browser links"
+msgstr "Masquer les liens du navigateur"
+
+msgid "Hide routes"
+msgstr "Masquer les routes"
+
+msgid "Hide the message key QR code"
+msgstr "Masquer le QR code de la clé de messagerie"
+
+msgid "Nostr relays"
+msgstr "Relais Nostr"
+
+msgid "Open conversation with {}"
+msgstr "Ouvrir la conversation avec {}"
+
+msgid "Payments"
+msgstr "Paiements"
+
+msgid "QR code for the message key"
+msgstr "QR code de la clé de messagerie"
+
+msgid "Recent contacts"
+msgstr "Contacts récents"
+
+msgid "Show browser links"
+msgstr "Afficher les liens du navigateur"
+
+msgid "Show routes"
+msgstr "Afficher les routes"
+
+msgid "The wallet password is too short"
+msgstr "Le mot de passe est trop court"
+
+msgid "Wallet files have shared access"
+msgstr "Les fichiers du portefeuille sont accessibles à d’autres utilisateurs"
+
+#. runtime
+msgid "Access not checked"
+msgstr "Accès non vérifié"
+
+#. runtime
+msgid "Checking access…"
+msgstr "Vérification de l’accès…"
+
+#. runtime
+msgid "Could not check access."
+msgstr "Impossible de vérifier l’accès."
+
+#. runtime
+msgid "Encrypted wallet file"
+msgstr "Fichier de portefeuille chiffré"
+
+#. runtime
+msgid "For the listed paths, use Properties → Security to limit access, then check again."
+msgstr "Limitez l’accès aux chemins indiqués dans « Propriétés → Sécurité », puis vérifiez à nouveau."
+
+#. runtime
+msgid "If you moved the wallet, reopen it from the new location or use Find profiles at sign-in."
+msgstr "Si vous avez déplacé le portefeuille, rouvrez-le au nouvel emplacement ou utilisez « Rechercher les profils » à la connexion."
+
+#. runtime
+msgid "Journal folder"
+msgstr "Dossier du journal"
+
+#. runtime
+msgid "Limit access to the listed paths, then check again."
+msgstr "Limitez l’accès aux chemins indiqués, puis vérifiez à nouveau."
+
+#. runtime
+msgid "No shared access found."
+msgstr "Aucun accès partagé détecté."
+
+#. runtime
+msgid "Path not found"
+msgstr "Chemin introuvable"
+
+#. runtime
+msgid "Profile folder"
+msgstr "Dossier du profil"
+
+#. runtime
+msgid "Protection folder"
+msgstr "Dossier de protection"
+
+#. runtime
+msgid "Shared access"
+msgstr "Accès partagé"
+
+#. runtime
+msgid "Sign in to check the journal and protection files."
+msgstr "Connectez-vous pour vérifier le journal et les fichiers de protection."
+
+#. runtime
+msgid "Wallet protection"
+msgstr "Protection du portefeuille"
+
+msgid "Contact list"
+msgstr "Contacts"
+
+msgid "Problem log"
+msgstr "Journal"
+
+msgid "Allow a short password"
+msgstr "Autoriser un mot de passe court"
+
+msgid "A short password is easier to guess."
+msgstr "Un mot de passe court est plus facile à deviner."
+
+msgid "Open"
+msgstr "Ouvrir"
+
+msgid "Help"
+msgstr "Aide"
+
+msgid "Check the amount you can spend and whether synchronisation is complete."
+msgstr "Vérifiez le montant que vous pouvez dépenser et si la synchronisation est terminée."
+
+msgid "Choose a delivery method. Review the amount and fee before sending. To receive, share your address or use a Slatepack."
+msgstr "Choisissez un mode de transmission. Vérifiez le montant et les frais avant l’envoi. Pour recevoir, partagez votre adresse ou utilisez un Slatepack."
+
+msgid "Copy your wallet address or public Nostr key, or show its QR code."
+msgstr "Copiez votre adresse de portefeuille ou votre clé publique Nostr, ou affichez son code QR."
+
+msgid "Open a contact to write a message or start a payment from the conversation."
+msgstr "Ouvrez un contact pour lui écrire ou lancer un paiement depuis la conversation."
+
+msgid "Open the history to see payment status. Waiting for you lists items that need your approval or signature."
+msgstr "L’historique affiche l’état des paiements. La liste d’attente contient les opérations à approuver ou à signer."
+
+msgid "The counter shows open problems. Settings holds appearance, security, network and recovery controls."
+msgstr "Le compteur affiche les problèmes en cours. Les paramètres regroupent l’apparence, la sécurité, le réseau et la restauration."
+
+msgid "Fit to window"
+msgstr "Adapter à la fenêtre"
+
+msgid "Actual size"
+msgstr "Taille réelle"
+
+msgid "Show the picture"
+msgstr "Afficher l’image"
+
+msgid "Choose a comparison point"
+msgstr "Choisir un point de comparaison"
+
+msgid "Choose a file to compare chains. Your starting point and signing sessions stay as they are."
+msgstr "Choisissez un fichier pour comparer les chaînes. Le point de départ et les signatures en cours sont conservés."
+
+msgid "Use this comparison point"
+msgstr "Utiliser ce point de comparaison"
+
+msgid "Archive the current chain data and start from the built-in point."
+msgstr "Archiver les données actuelles de la chaîne et repartir du point intégré."
+
+msgid "Starting points from files are now disabled. The wallet starts from its built-in checkpoint, from the first block, or from a point it made. Your previous starting point was moved to this folder."
+msgstr "Les points de départ fournis par fichier sont désactivés. Le portefeuille démarre depuis le point intégré, le premier bloc ou un point qu’il a créé. L’ancien point de départ a été déplacé dans ce dossier."
+
+msgid "Open folder"
+msgstr "Ouvrir le dossier"
+
+#. runtime
+msgid "This file provides a starting point. Choose an extension for comparison."
+msgstr "Ce fichier contient un point de départ. Choisissez une extension pour la comparaison."
+
+#. runtime
+msgid "Comparison refused. Check the file and the open profile."
+msgstr "Comparaison refusée. Vérifiez le fichier et le profil ouvert."
+
+#. runtime
+msgid "Could not confirm that the wallet saved its starting point. Check Details and try again."
+msgstr "L’enregistrement du point de départ propre n’a pas pu être confirmé. Consultez les détails et réessayez."
+
+#. runtime
+msgid "Could not open the folder. Copy the path to open it yourself."
+msgstr "Impossible d’ouvrir le dossier. Copiez le chemin pour l’ouvrir vous-même."
+
+#. runtime
+msgid "Could not dismiss the notice. Try again."
+msgstr "Impossible de fermer l’avis. Réessayez."
+
+#. runtime
+msgid "The saved starting point could not be authenticated. The files are still in place."
+msgstr "Le point de départ enregistré n’a pas pu être authentifié. Les fichiers sont toujours en place."
+
+#. runtime
+msgid "The previous starting point could not be archived. Check the profile permissions."
+msgstr "L’ancien point de départ n’a pas pu être archivé. Vérifiez les droits du profil."
+
+#. runtime
+msgid "The previous starting point belongs to another network. The files are still in place."
+msgstr "L’ancien point de départ appartient à un autre réseau. Les fichiers sont toujours en place."
+
+#. runtime
+msgid "The program vouches for the built-in checkpoint."
+msgstr "L’application se porte garante du point de contrôle intégré."
+
+#. runtime
+msgid "Built-in checkpoint selected after the former start was archived."
+msgstr "Le point de contrôle intégré est utilisé après archivage de l’ancien point de départ."
+
+#. runtime
+msgid "Checkpoint made by this wallet from its verified chain."
+msgstr "Point créé par ce portefeuille à partir de sa chaîne vérifiée."
+
+#. runtime
+msgid "Comparison result is unknown. Check Details."
+msgstr "Le résultat de la comparaison est inconnu. Consultez les détails."
+
+msgid "Make a starting point"
+msgstr "Créer son point de départ"
+
+msgid "Save a starting point from the chain this wallet has verified. It takes effect on the next unlock."
+msgstr "Enregistrez un point de départ de la chaîne vérifiée par ce portefeuille. Il sera utilisé au prochain déverrouillage."
+
+#. runtime
+msgid "The archive did not assemble. Collecting it again (attempt {} of {})."
+msgstr "L’état de l’archive n’a pas pu être assemblé. Nouvelle collecte (tentative {} sur {})."
+
+#. runtime
+msgid "Archive collection stopped because the wallet could not assemble the state."
+msgstr "La collecte de l’archive s’est arrêtée car le portefeuille n’a pas pu assembler l’état."
+
+#. runtime
+msgid "Waiting for a connection to verify the chain."
+msgstr "En attente d’une connexion pour vérifier la chaîne."
+
+#. runtime
+msgid "Waiting for verification up to the chain tip."
+msgstr "En attente de la vérification jusqu’au dernier bloc de la chaîne."
+
+#. runtime
+msgid "The comparison point disagrees with the chain. Check it in Settings."
+msgstr "Le point de comparaison ne correspond pas à la chaîne. Vérifiez-le dans les paramètres."
+
+#. runtime
+msgid "Chain verification is still preliminary."
+msgstr "La vérification de la chaîne est encore provisoire."
+
+#. runtime
+msgid "Waiting for confirmed network time."
+msgstr "En attente de la confirmation de l’heure du réseau."
+
+#. runtime
+msgid "Waiting for the search for your older funds to finish."
+msgstr "En attente de la fin de la recherche de vos anciens fonds."
+
+msgid "This release cannot be verified. Download it from GitHub."
+msgstr "Cette version ne peut pas être vérifiée. Téléchargez-la depuis GitHub."
+
+msgid "Checking the update signature…"
+msgstr "Vérification de la signature de la mise à jour…"
+
+msgid "Starting download…"
+msgstr "Démarrage du téléchargement…"
+
+msgid "{} of {} MiB downloaded"
+msgstr "{} Mio téléchargés sur {} Mio"
+
+msgid "Using a direct connection to GitHub."
+msgstr "Utilisation d’une connexion directe à GitHub."
+
+msgid "Cancelling…"
+msgstr "Annulation en cours…"
+
+msgid "Install the verified update? The wallet will lock first."
+msgstr "Installer la mise à jour vérifiée ? Le portefeuille sera d’abord verrouillé."
+
+msgid "Payments are waiting for signatures. Locking ends unfinished signing sessions."
+msgstr "Des paiements attendent une signature. Le verrouillage met fin aux sessions de signature en cours."
+
+msgid "Install update"
+msgstr "Installer la mise à jour"
+
+msgid "Preparing to install the update…"
+msgstr "Préparation de l’installation de la mise à jour…"
+
+msgid "Confirm installation in the system window."
+msgstr "Confirmez l’installation dans la fenêtre système."
+
+msgid "The verified update was handed to the system installer."
+msgstr "La mise à jour vérifiée a été transmise au programme d’installation du système."
+
+msgid "The connection was interrupted."
+msgstr "La connexion a été interrompue."
+
+msgid "The update files could not be accessed."
+msgstr "Impossible d’accéder aux fichiers de mise à jour."
+
+msgid "The downloaded update failed verification."
+msgstr "La vérification de la mise à jour téléchargée a échoué."
+
+msgid "Update cancelled."
+msgstr "Mise à jour annulée."
+
+msgid "Another update is in progress."
+msgstr "Une autre mise à jour est en cours."
+
+msgid "The wallet could not confirm that it is locked."
+msgstr "Le portefeuille n’a pas pu confirmer son verrouillage."
+
+msgid "The update could not restore the previous file automatically."
+msgstr "Impossible de restaurer automatiquement le fichier précédent du programme."
+
+msgid "The installer could not complete the update."
+msgstr "Le programme d’installation n’a pas pu terminer la mise à jour."
+
+msgid "Resume download"
+msgstr "Reprendre le téléchargement"
+
+msgid "Try again"
+msgstr "Réessayer"
+
+msgid "A direct connection shows your IP address to GitHub."
+msgstr "Une connexion directe révèle votre adresse IP à GitHub."
+
+msgid "Connect directly"
+msgstr "Se connecter directement"
+
+msgid "Allow GrinSight to install apps in Android settings, then try again."
+msgstr "Autorisez GrinSight à installer des applications dans les paramètres Android, puis réessayez."
+
+#. runtime
+msgid "Nostr settings changed in another window. Reopen the editor and try again."
+msgstr "Les paramètres Nostr ont été modifiés dans une autre fenêtre. Rouvrez l’éditeur et réessayez."

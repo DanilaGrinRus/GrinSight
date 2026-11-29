@@ -3,6 +3,9 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Language: ru\n"
 
+msgid "For this check, use Wi-Fi and keep the device plugged in if possible."
+msgstr "Для этой проверки лучше подключиться к Wi-Fi и поставить устройство на зарядку."
+
 msgid " · nodes will see the IP of "
 msgstr " · ноды увидят IP "
 
@@ -152,6 +155,21 @@ msgstr "Лёд"
 
 msgid "Bear crafts"
 msgstr "Медвежьи поделки"
+
+msgid "You found the bear’s den!"
+msgstr "Медвежья берлога найдена!"
+
+msgid "Waiting for the verified chain to sign. Funds are reserved."
+msgstr "Ждём проверенную цепь, чтобы подписать платёж. Средства в резерве."
+
+msgid "GlauxMail could not read an inbox file. It will retry."
+msgstr "GlauxMail не смог прочитать файл входящих. Чтение будет повторено."
+
+msgid "Some inbox files could not be verified. Archiving keeps a copy outside the delivery queue."
+msgstr "Часть файлов входящих не прошла проверку. При архивировании копии сохраняются вне очереди доставки."
+
+msgid "Archive damaged messages"
+msgstr "Архивировать повреждённые сообщения"
 
 msgid "My details"
 msgstr "Мои реквизиты"
@@ -512,12 +530,6 @@ msgstr "Сделать текст Slatepack"
 
 msgid "Send to the contact"
 msgstr "Отправить контакту"
-
-msgid "Any password is accepted. Twelve characters or more are advised: the password is all that protects the wallet file on this device."
-msgstr "Подойдёт любой пароль. Советуем двенадцать знаков и больше: кроме пароля, файл кошелька на этом устройстве ничто не защищает."
-
-msgid "A short password. Whoever gets the wallet file can try short passwords one after another; twelve characters or more are advised."
-msgstr "Короткий пароль. Тот, к кому попадёт файл кошелька, сможет перебрать короткие пароли; советуем двенадцать знаков и больше."
 
 msgid "The password is twelve characters or longer."
 msgstr "В пароле двенадцать знаков или больше."
@@ -912,9 +924,6 @@ msgstr "Брать мелкие с платежами"
 msgid "A payment that has change now also spends up to eight of the smallest outputs, and they come back inside the change. The amount paid is the same; the fee is a little higher; the outputs spent together are seen to have one owner. Marked outputs are not touched."
 msgstr "Платёж со сдачей теперь заодно тратит до восьми самых мелких выходов, и они возвращаются в составе сдачи. Сумма платежа та же; комиссия чуть выше; по выходам, потраченным вместе, видно, что у них один владелец. Помеченные выходы не трогаются."
 
-msgid "Signing…"
-msgstr "Подписываю…"
-
 msgid "Collect"
 msgstr "Собрать"
 
@@ -959,9 +968,6 @@ msgstr "Остальные — в «Контактах»."
 
 msgid "Add"
 msgstr "Добавить"
-
-msgid "Hide details"
-msgstr "Скрыть подробности"
 
 msgid "you have paid them: a payment is in a block"
 msgstr "вы ему платили: платёж в блоке"
@@ -1262,3 +1268,570 @@ msgstr "Готово к работе"
 
 msgid "Font license"
 msgstr "Лицензия шрифта"
+
+msgid "Nostr relay settings"
+msgstr "Настройки релея Nostr"
+
+msgid "Relay address (optional)"
+msgstr "Адрес релея (необязательно)"
+
+msgid "Leave blank for the default relay. Both contacts need a shared relay."
+msgstr "Оставьте поле пустым для штатного релея. У обоих собеседников должен быть общий релей."
+
+msgid "Connect directly for chat"
+msgstr "Подключаться для чата напрямую"
+
+msgid "Tor and its bridges hide your IP. A direct connection shows your IP to the relay and carries chat only. Saving a change locks the wallet."
+msgstr "Tor и его мосты скрывают ваш IP. При прямом подключении релей видит ваш IP. Этот режим только для чата. При сохранении изменений кошелёк заблокируется."
+
+msgid "Use Tor for messages and contact payments, or choose direct chat in Nostr relay settings."
+msgstr "Используйте Tor для чата и платежей контактам или включите прямой чат в настройках релея Nostr."
+
+msgid "Direct chat"
+msgstr "Прямой чат"
+
+msgid "Contact payments use manual Slatepack. Payments to a grin1 address still use Tor."
+msgstr "Платежи контактам передаются вручную через Slatepack. Платежи на адрес grin1 по-прежнему идут через Tor."
+
+msgid "Tor bridges help when Tor is blocked. Turning Tor off stops address payments and sends transactions directly to nodes, exposing your IP. Direct chat is a separate choice."
+msgstr "Если Tor заблокирован, попробуйте мосты. При выключенном Tor платежи на адрес недоступны, а транзакции отправляются напрямую и ноды видят ваш IP. Прямой чат включается отдельно."
+
+msgid "Chat service ready. Direct connections expose your IP to the relay."
+msgstr "Служба чата готова. При прямом подключении релей видит ваш IP."
+
+msgid "Chat service ready. Messages use Tor."
+msgstr "Служба чата готова. Сообщения идут через Tor."
+
+msgid "Create a message key under My details to start chat."
+msgstr "Для переписки создайте ключ сообщений в «Моих реквизитах»."
+
+msgid "Connecting directly to the chat relay…"
+msgstr "Подключение к релею чата напрямую…"
+
+msgid "Direct chat is unavailable. Check the relay settings."
+msgstr "Прямой чат недоступен. Проверьте настройки релея."
+
+msgid "Enter a wss:// relay address without credentials or a query string."
+msgstr "Введите адрес релея с wss:// без пароля и параметров запроса."
+
+msgid "Wait for the current operation to finish."
+msgstr "Дождитесь завершения текущей операции."
+
+msgid "Relay settings could not be read. Check the address and save again."
+msgstr "Не удалось прочитать настройки релея. Проверьте адрес и сохраните ещё раз."
+
+msgid "This choice could not be saved."
+msgstr "Не удалось сохранить выбор."
+
+msgid "Check for new versions at startup"
+msgstr "Проверять новые версии при запуске"
+
+msgid "Checks GitHub through Tor. Paused while Tor is off."
+msgstr "Проверка GitHub идёт через Tor. При выключенном Tor она приостановлена."
+
+msgid "New GrinSight version: {}"
+msgstr "Новая версия GrinSight: {}"
+
+msgid "Copy release link"
+msgstr "Скопировать ссылку на выпуск"
+
+msgid "Dismiss"
+msgstr "Скрыть"
+
+msgid "Relay accepted the message"
+msgstr "Релей принял сообщение"
+
+msgid "Updates"
+msgstr "Обновления"
+
+msgid "Return to the release checkpoint"
+msgstr "Вернуться к точке выпуска"
+
+msgid "Archive the current chain data and start from the built-in point. You can then import another checkpoint."
+msgstr "Сохранить текущие данные цепи в архиве и начать со встроенной точки. После этого можно импортировать другую точку."
+
+msgid "Keep the current chain data in a backup and lock the wallet? Unlock to sync from the release checkpoint."
+msgstr "Сохранить текущие данные цепи и заблокировать кошелёк? После входа синхронизация пойдёт от точки выпуска."
+
+msgid "Relay addresses (up to 5, comma-separated)"
+msgstr "Адреса релеев (до 5, через запятую)"
+
+msgid "Leave blank for the three wallet relays. Contacts need at least one shared relay."
+msgstr "Оставьте пустым для трёх штатных релеев. У собеседников должен быть хотя бы один общий релей."
+
+msgid "Use SOCKS5 for chat"
+msgstr "Использовать SOCKS5 для чата"
+
+msgid "SOCKS5 proxy (IP:port)"
+msgstr "Прокси SOCKS5 (IP:порт)"
+
+msgid "Only chat uses this proxy. Relay names are resolved by the proxy."
+msgstr "Этот прокси используется только для чата. Имена релеев разрешает прокси."
+
+msgid "Check the relay list and proxy address (IP:port)."
+msgstr "Проверьте список релеев и адрес прокси (IP:порт)."
+
+msgid "Send and receive contact payments over Nostr without Tor"
+msgstr "Отправлять и получать платежи контактов через Nostr без Tor"
+
+msgid "This also delivers pending Slatepack messages. It does not change how transactions reach the Grin network."
+msgstr "Это разрешает доставку и тех сообщений Slatepack, которые уже в очереди. Отправка транзакций в сеть Grin работает как прежде."
+
+msgid "For contact payments, both wallets need the same first relay. Leave blank to use the wallet defaults."
+msgstr "Для платежей между контактами у обоих кошельков первым должен быть один и тот же релей. Пустое поле оставляет штатные релеи."
+
+msgid "The proxy resolves relay names and sees your IP."
+msgstr "Прокси видит ваш IP и разрешает имена релеев."
+
+msgid "Direct connections show your IP to the relay. Saving changes locks the wallet."
+msgstr "При прямом соединении релей видит ваш IP. После сохранения изменений кошелёк заблокируется."
+
+msgid "Contact payments use the selected Nostr route."
+msgstr "Платежи контактам доставляются по выбранному маршруту Nostr."
+
+msgid "Automatically finalize after the reply"
+msgstr "Автоматически завершить после ответа"
+
+msgid "When enabled, the unlocked wallet signs and submits this payment after checking the reply and chain. Otherwise you sign it yourself."
+msgstr "Если включено, разблокированный кошелёк проверит ответ и цепь, подпишет и отправит этот платёж. Иначе вы подписываете его вручную."
+
+msgid "Use Tor for Nostr"
+msgstr "Использовать Tor для Nostr"
+
+msgid "Saving a relay change locks the wallet."
+msgstr "После сохранения изменений кошелёк заблокируется."
+
+msgid "Choose a Nostr route or use manual Slatepack while delivery is unavailable."
+msgstr "Пока доставка недоступна, выберите маршрут Nostr или передайте Slatepack вручную."
+
+msgid "Tor is off or its connection is unconfirmed. You can use manual Slatepack now or choose a Nostr route."
+msgstr "Tor выключен или соединение ещё не подтверждено. Можно передать Slatepack вручную или выбрать маршрут Nostr."
+
+msgid "Turn Tor on"
+msgstr "Включить Tor"
+
+msgid "Enable Nostr and lock the wallet"
+msgstr "Включить Nostr и заблокировать кошелёк"
+
+msgid "Direct connection"
+msgstr "Напрямую"
+
+msgid "For payments, put a shared relay first. If it fails, the wallet tries other relays on the same route. Leave blank for the defaults."
+msgstr "Для платежей поставьте общий релей первым. Если он недоступен, кошелёк попробует запасные по тому же маршруту. Пустое поле оставляет штатные релеи."
+
+msgid "Choose GlauxMail contacts in Send."
+msgstr "Выбирайте контакты GlauxMail в окне отправки."
+
+msgid "Direct IP connection without relays or discovery: your contact sees your IP. Both wallets must be unlocked and online. Locking the wallet closes the listener."
+msgstr "Прямая связь по IP без релеев и поиска узлов. Контакт видит ваш IP. Оба кошелька должны быть в сети и разблокированы. При блокировке приём прекращается."
+
+msgid "Status unavailable"
+msgstr "Статус недоступен"
+
+msgid "Listening"
+msgstr "Слушает"
+
+msgid "Listener off"
+msgstr "Приём выключен"
+
+msgid "Listen address (numeric IP:port)"
+msgstr "Адрес прослушивания (IP:порт)"
+
+msgid "Invitation address (required for a wildcard listen address)"
+msgstr "Адрес для приглашения (обязателен при прослушивании всех интерфейсов)"
+
+msgid "Apply listener settings"
+msgstr "Применить настройки приёма"
+
+msgid "Enable listener"
+msgstr "Включить приём"
+
+msgid "Stop listener"
+msgstr "Остановить приём"
+
+msgid "Your invitation"
+msgstr "Ваше приглашение"
+
+msgid "Contact name"
+msgstr "Имя контакта"
+
+msgid "Contact invitation"
+msgstr "Приглашение от контакта"
+
+msgid "Save GlauxMail contact"
+msgstr "Сохранить контакт GlauxMail"
+
+msgid "Allow delivery to contacts"
+msgstr "Разрешить доставку контактам"
+
+msgid "Check invitation"
+msgstr "Проверить приглашение"
+
+msgid "Compare this code with your contact using a separate channel before saving."
+msgstr "Перед сохранением сверьте этот код с контактом по другому каналу."
+
+msgid "Saved contact address"
+msgstr "Сохранённый адрес контакта"
+
+msgid "Address in the signed invitation"
+msgstr "Адрес в подписанном приглашении"
+
+msgid "GlauxMail is unavailable"
+msgstr "GlauxMail недоступен"
+
+msgid "Ask your contact for a new signed GlauxMail invitation (glaux2)."
+msgstr "Попросите у контакта новое подписанное приглашение GlauxMail (glaux2)."
+
+msgid "Listener state unknown"
+msgstr "Состояние слушателя неизвестно"
+
+msgid "This invitation belongs to a different contact."
+msgstr "Это приглашение принадлежит другому контакту."
+
+msgid "Open the saved contact and choose Edit to update its invitation."
+msgstr "Чтобы обновить приглашение, откройте сохранённый контакт и выберите «Изменить»."
+
+msgid "Edit this contact to replace its old GlauxMail invitation."
+msgstr "Откройте «Изменить контакт» и замените старое приглашение GlauxMail."
+
+msgid "Update invitation"
+msgstr "Обновить приглашение"
+
+msgid "The delivery window for a saved payment reply expired. Check the payment in Recent payments."
+msgstr "Срок доставки сохранённого ответа на платёж истёк. Проверьте платёж в разделе «Последние операции»."
+
+msgid "Use at least twelve characters for the new password."
+msgstr "Для нового пароля нужно не меньше двенадцати символов."
+
+msgid "Wallet files are in a shared folder. Move the profile to a private folder."
+msgstr "Файлы кошелька находятся в общей папке. Переместите профиль в закрытую папку."
+
+msgid "This wallet uses a short password. Change it in Settings."
+msgstr "У этого кошелька короткий пароль. Смените его в настройках."
+
+msgid "Auto-receive: when on, payments from verified Nostr contacts can be accepted automatically. Other payments still need your approval."
+msgstr "Автоприём: платежи от проверенных контактов Nostr могут приниматься автоматически. Остальные платежи нужно подтвердить."
+
+msgid "Collapse {}"
+msgstr "Свернуть {}"
+
+msgid "Expand {}"
+msgstr "Развернуть {}"
+
+msgid "Copy link: {}"
+msgstr "Скопировать ссылку: {}"
+
+msgid "Could not open the browser. Copy the link instead."
+msgstr "Не удалось открыть браузер. Скопируйте ссылку."
+
+msgid "GitHub: release {}"
+msgstr "GitHub: выпуск {}"
+
+msgid "GlauxMail: send directly to contacts with a GlauxMail invitation."
+msgstr "GlauxMail: отправляйте напрямую контактам с приглашением GlauxMail."
+
+msgid "Hide until the next version"
+msgstr "Скрыть до следующей версии"
+
+msgid "Installed {}"
+msgstr "Установлена {}"
+
+msgid "Installed {}, available v{}"
+msgstr "Установлена {}, доступна v{}"
+
+msgid "Message key (npub1): copy it and share it so a contact can save you."
+msgstr "Ключ для сообщений (npub1): скопируйте и передайте контакту, чтобы он мог вас добавить."
+
+msgid "Telegram: GrinSight group"
+msgstr "Telegram: группа GrinSight"
+
+msgid "This release cannot be verified here. Download it from the GitHub release page."
+msgstr "Этот выпуск нельзя проверить здесь. Скачайте его со страницы выпуска на GitHub."
+
+msgid "Update"
+msgstr "Обновить"
+
+msgid "Update available"
+msgstr "Доступно обновление"
+
+msgid "Wallet address (grin1): share it to get paid. Copy it or show its QR code."
+msgstr "Адрес кошелька (grin1): передайте его для получения платежа. Можно скопировать адрес или показать QR-код."
+
+msgid "Website"
+msgstr "Сайт"
+
+msgid "To a contact…"
+msgstr "Контакту…"
+
+msgid "To a contact: {} · {}"
+msgstr "Контакту: {} · {}"
+
+msgid "Choose a payment contact"
+msgstr "Выберите контакт для платежа"
+
+msgid "Nostr is turned off."
+msgstr "Nostr выключен."
+
+msgid "GlauxMail is turned off."
+msgstr "GlauxMail выключен."
+
+msgid "A payment route for this Nostr contact is unavailable."
+msgstr "Маршрут платежей этому контакту Nostr недоступен."
+
+msgid "Amount including fee, GRIN"
+msgstr "Сумма вместе с комиссией, GRIN"
+
+msgid "Fee from amount"
+msgstr "Комиссия из суммы отправки"
+
+msgid "Automatic fee"
+msgstr "Автокомиссия"
+
+msgid "Grin multiplies the transaction weight by the network fee rate. Weight is 1 per input, 21 per output and 3 per kernel. The wallet uses that rate. “Fee from amount” deducts the fee from what the recipient gets. “Automatic fee” reduces the amount if the available outputs cannot cover the payment and fee."
+msgstr "Grin умножает вес транзакции на ставку сети. Каждый вход весит 1, выход — 21, ядро — 3. Кошелёк использует эту ставку. «Комиссия из суммы» вычитает комиссию из суммы получателя. «Автокомиссия» уменьшает сумму, если доступных выходов не хватает на платёж с комиссией."
+
+msgid "Compare this chain with another device. The file contains no wallet keys. An extension checks the same branch on both devices; it still relies on their common starting point."
+msgstr "Сверьте цепь с другим устройством. Файл не содержит ключей кошелька. Продолжение сверяет ветку на обоих устройствах и опирается на общую стартовую точку."
+
+msgid "Choose a checkpoint file. Review the verified height and what the import will change before continuing."
+msgstr "Выберите файл точки. Перед импортом проверьте высоту и прочитайте, что изменится."
+
+msgid "Import this checkpoint"
+msgstr "Импортировать эту точку"
+
+msgid "Remove comparison point"
+msgstr "Убрать точку сверки"
+
+msgid "Archive this comparison point? The wallet will stop checking this block against your other device."
+msgstr "Убрать точку сверки в архив? Кошелёк перестанет сравнивать этот блок с другим устройством."
+
+msgid "Do not save the transfer file"
+msgstr "Не сохранять файл для переноса"
+
+msgid "Discard the saved index for the transfer file? You can still use the verified checkpoint on this device."
+msgstr "Удалить сохранённый индекс для файла переноса? Проверенная точка останется доступной на этом устройстве."
+
+msgid "Retry the transfer file"
+msgstr "Повторить подготовку файла для переноса"
+
+msgid "Ask peers for the headers needed to prepare the transfer file."
+msgstr "Запросить у пиров заголовки, необходимые для файла переноса."
+
+msgid "Save previous checkpoint"
+msgstr "Сохранить прежнюю контрольную точку"
+
+msgid "Delete previous chain data"
+msgstr "Удалить прежние данные цепи"
+
+msgid "Delete saved copies of previous chain data? Your current chain and saved checkpoints will be kept."
+msgstr "Удалить сохранённые копии прежних данных цепи? Текущая цепь и сохранённые контрольные точки останутся."
+
+msgid "Find profiles"
+msgstr "Поиск профилей"
+
+msgid "Move profile"
+msgstr "Перенести профиль"
+
+msgid "Choose this profile"
+msgstr "Выбрать этот профиль"
+
+msgid "Move this wallet and its protection into the new folder?"
+msgstr "Перенести этот кошелёк и его защиту в новую папку?"
+
+msgid "Move"
+msgstr "Перенести"
+
+msgid "Check access"
+msgstr "Проверить доступ"
+
+msgid "Choose a contact to open the conversation."
+msgstr "Выберите контакт, чтобы открыть переписку."
+
+msgid "Hide browser links"
+msgstr "Скрыть ссылки для браузера"
+
+msgid "Hide routes"
+msgstr "Скрыть маршруты"
+
+msgid "Hide the message key QR code"
+msgstr "Скрыть QR-код ключа Nostr"
+
+msgid "Nostr relays"
+msgstr "Релеи Nostr"
+
+msgid "Open conversation with {}"
+msgstr "Открыть переписку с {}"
+
+msgid "Payments"
+msgstr "Операции"
+
+msgid "QR code for the message key"
+msgstr "QR-код ключа Nostr"
+
+msgid "Recent contacts"
+msgstr "Недавние"
+
+msgid "Show browser links"
+msgstr "Показать ссылки для браузера"
+
+msgid "Show routes"
+msgstr "Показать маршруты"
+
+msgid "The wallet password is too short"
+msgstr "Пароль слишком короткий"
+
+msgid "Wallet files have shared access"
+msgstr "Открыт общий доступ к файлам кошелька"
+
+msgid "Contact list"
+msgstr "Контакты"
+
+msgid "Problem log"
+msgstr "Журнал"
+
+msgid "Allow a short password"
+msgstr "Разрешить простой пароль"
+
+msgid "A short password is easier to guess."
+msgstr "Короткий пароль легче подобрать."
+
+msgid "Open"
+msgstr "Открыть"
+
+msgid "Help"
+msgstr "Помощь"
+
+msgid "Check the amount you can spend and whether synchronisation is complete."
+msgstr "Посмотрите, сколько можно потратить и завершилась ли синхронизация."
+
+msgid "Choose a delivery method. Review the amount and fee before sending. To receive, share your address or use a Slatepack."
+msgstr "Выберите способ доставки. Перед отправкой проверьте сумму и комиссию. Чтобы получить платёж, поделитесь адресом или используйте Slatepack."
+
+msgid "Copy your wallet address or public Nostr key, or show its QR code."
+msgstr "Скопируйте адрес кошелька или публичный ключ Nostr либо покажите QR-код."
+
+msgid "Open a contact to write a message or start a payment from the conversation."
+msgstr "Откройте контакт, чтобы написать ему или начать платёж из переписки."
+
+msgid "Open the history to see payment status. Waiting for you lists items that need your approval or signature."
+msgstr "Откройте историю, чтобы увидеть статусы платежей. В разделе «Ждут вас» показаны операции, которым нужно ваше согласие или подпись."
+
+msgid "The counter shows open problems. Settings holds appearance, security, network and recovery controls."
+msgstr "Счётчик показывает открытые неполадки. В настройках есть параметры оформления, безопасности, сети и восстановления."
+
+msgid "Fit to window"
+msgstr "По размеру окна"
+
+msgid "Actual size"
+msgstr "Исходный размер"
+
+msgid "Show the picture"
+msgstr "Показать картинку"
+
+msgid "Choose a comparison point"
+msgstr "Выбрать точку сверки"
+
+msgid "Choose a file to compare chains. Your starting point and signing sessions stay as they are."
+msgstr "Выберите файл для сверки цепей. Стартовая точка и сеансы подписи сохранятся."
+
+msgid "Use this comparison point"
+msgstr "Использовать эту точку сверки"
+
+msgid "Archive the current chain data and start from the built-in point."
+msgstr "Сохранить текущие данные цепи в архиве и начать со встроенной точки."
+
+msgid "Starting points from files are now disabled. The wallet starts from its built-in checkpoint, from the first block, or from a point it made. Your previous starting point was moved to this folder."
+msgstr "Стартовые точки из файлов больше не принимаются. Кошелёк начинает со встроенной точки, с первого блока или с точки, которую сделал сам. Прежняя точка перенесена в эту папку."
+
+msgid "Open folder"
+msgstr "Открыть папку"
+
+msgid "Make a starting point"
+msgstr "Сделать свою стартовую точку"
+
+msgid "Save a starting point from the chain this wallet has verified. It takes effect on the next unlock."
+msgstr "Сохраните стартовую точку из цепи, проверенной этим кошельком. Она будет использована при следующем входе."
+
+msgid "The archive did not assemble. Collecting it again (attempt {} of {})."
+msgstr "Не удалось собрать состояние архива. Собираем заново (попытка {} из {})."
+
+msgid "Archive collection stopped because the wallet could not assemble the state."
+msgstr "Не удалось собрать состояние архива. Сбор остановлен из-за ошибки кошелька."
+
+msgid "This release cannot be verified. Download it from GitHub."
+msgstr "Этот выпуск нельзя проверить — скачайте его со страницы GitHub."
+
+msgid "Checking the update signature…"
+msgstr "Проверяем подпись обновления…"
+
+msgid "Starting download…"
+msgstr "Начинаем загрузку…"
+
+msgid "{} of {} MiB downloaded"
+msgstr "Загружено {} из {} МиБ"
+
+msgid "Using a direct connection to GitHub."
+msgstr "Используется прямое подключение к GitHub."
+
+msgid "Cancelling…"
+msgstr "Отменяем…"
+
+msgid "Install the verified update? The wallet will lock first."
+msgstr "Установить проверенное обновление? Сначала кошелёк заблокируется."
+
+msgid "Payments are waiting for signatures. Locking ends unfinished signing sessions."
+msgstr "Есть платежи, ожидающие подписи. Блокировка завершит незаконченные сеансы подписи."
+
+msgid "Install update"
+msgstr "Установить обновление"
+
+msgid "Preparing to install the update…"
+msgstr "Готовим обновление к установке…"
+
+msgid "Confirm installation in the system window."
+msgstr "Подтвердите установку в системном окне."
+
+msgid "The verified update was handed to the system installer."
+msgstr "Проверенное обновление передано системному установщику."
+
+msgid "The connection was interrupted."
+msgstr "Подключение прервалось."
+
+msgid "The update files could not be accessed."
+msgstr "Не удалось получить доступ к файлам обновления."
+
+msgid "The downloaded update failed verification."
+msgstr "Скачанное обновление не прошло проверку."
+
+msgid "Update cancelled."
+msgstr "Обновление отменено."
+
+msgid "Another update is in progress."
+msgstr "Уже выполняется другое обновление."
+
+msgid "The wallet could not confirm that it is locked."
+msgstr "Кошелёк не подтвердил блокировку."
+
+msgid "The update could not restore the previous file automatically."
+msgstr "Не удалось автоматически вернуть прежний файл программы."
+
+msgid "The installer could not complete the update."
+msgstr "Установщик не смог завершить обновление."
+
+msgid "Resume download"
+msgstr "Продолжить загрузку"
+
+msgid "Try again"
+msgstr "Повторить"
+
+msgid "A direct connection shows your IP address to GitHub."
+msgstr "При прямом подключении GitHub видит ваш IP-адрес."
+
+msgid "Connect directly"
+msgstr "Подключиться напрямую"
+
+msgid "Allow GrinSight to install apps in Android settings, then try again."
+msgstr "Разрешите GrinSight установку приложений в настройках Android и повторите."
+
+msgid "Nostr settings changed in another window. Reopen the editor and try again."
+msgstr "Настройки Nostr изменились в другом окне. Откройте редактор заново."

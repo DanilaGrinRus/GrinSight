@@ -1,8 +1,14 @@
 # Check the packaged Java activity and x86_64 native code on a new, disposable AVD.
 param([Parameter(Mandatory)][string]$Apk, [Parameter(Mandatory)][string]$Evidence,
-      [string]$Sdk='C:\DHW\.toolchain\android-sdk', [string]$VersionName='0.4.7A', [int]$VersionCode=407,
+      [string]$Sdk='C:\DHW\.toolchain\android-sdk', [string]$VersionName, [int]$VersionCode,
       [ValidateSet('x86_64','arm64-v8a')][string]$ExpectedAbi='x86_64')
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'package-version.ps1')
+if (!$VersionName -or !$VersionCode) {
+    $packageVersion = Get-GrinSightPackageVersion
+    if (!$VersionName) { $VersionName = $packageVersion.display }
+    if (!$VersionCode) { $VersionCode = $packageVersion.android }
+}
 $apkPath = (Resolve-Path -LiteralPath $Apk).Path
 $out = (Get-Item -LiteralPath $Evidence).FullName
 $testRoot = [IO.Path]::GetTempPath()

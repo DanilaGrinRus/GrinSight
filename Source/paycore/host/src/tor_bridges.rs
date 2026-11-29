@@ -13,6 +13,12 @@
 //! that cannot be read, is too long or is not text is passed on as
 //! [`UNUSABLE`], which is not a bridge line, so the processes refuse to
 //! start Tor instead of reaching it directly against the user's choice.
+#[cfg(test)]
+#[path = "../../../test-support/checked.rs"]
+mod checked;
+#[cfg(test)]
+use checked::{Checked, TestResult};
+
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -61,47 +67,48 @@ pub fn count(text: &str) -> usize {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 
-    fn temp(tag: &str) -> PathBuf {
+    fn temp(tag: &str) -> TestResult<PathBuf> {
         let dir = std::env::temp_dir().join(format!("fly-host-bridges-{tag}-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
+        std::fs::create_dir_all(&dir).checked()?;
+        Ok(dir)
     }
 
     #[test]
-    fn no_file_is_no_bridges_and_a_file_is_passed_on_as_it_is() {
-        let dir = temp("plain");
+    fn no_file_is_no_bridges_and_a_file_is_passed_on_as_it_is() -> TestResult {
+        let dir = temp("plain")?;
         let file = dir.join("tor-bridges.txt");
         assert_eq!(read(&file), "");
         let lines = "# mine\nobfs4 192.0.2.55:38114 316E643333645F6D79216558614D3931657A5F5F cert=abc iat-mode=0\n\n198.51.100.25:443 7DD62766BF2052432051D7B7E08A22F7E34A4543\n";
-        std::fs::write(&file, lines).unwrap();
+        std::fs::write(&file, lines).checked()?;
         assert_eq!(read(&file), lines);
         assert_eq!(count(&read(&file)), 2);
-        std::fs::write(&file, "").unwrap();
+        std::fs::write(&file, "").checked()?;
         assert_eq!(read(&file), "");
         assert_eq!(count(""), 0);
+        Ok(())
     }
 
     #[test]
-    fn a_file_that_cannot_be_used_is_never_taken_for_no_bridges() {
-        let dir = temp("unusable");
+    fn a_file_that_cannot_be_used_is_never_taken_for_no_bridges() -> TestResult {
+        let dir = temp("unusable")?;
         // a folder in the file's place
         assert_eq!(read(&dir), UNUSABLE);
         let file = dir.join("tor-bridges.txt");
-        std::fs::write(&file, "a".repeat(MAX_FILE)).unwrap();
+        std::fs::write(&file, "a".repeat(MAX_FILE)).checked()?;
         assert_eq!(read(&file).len(), MAX_FILE);
-        std::fs::write(&file, "a".repeat(MAX_FILE.saturating_add(1))).unwrap();
+        std::fs::write(&file, "a".repeat(MAX_FILE.saturating_add(1))).checked()?;
         assert_eq!(read(&file), UNUSABLE);
-        std::fs::write(&file, [0xff, 0xfe, 0x00]).unwrap();
+        std::fs::write(&file, [0xff, 0xfe, 0x00]).checked()?;
         assert_eq!(read(&file), UNUSABLE);
-        std::fs::write(&file, "obfs4\0x").unwrap();
+        std::fs::write(&file, "obfs4\0x").checked()?;
         assert_eq!(read(&file), UNUSABLE);
         // what is passed on then is not empty and is one line that no
         // reader of bridge lines takes
         assert_eq!(count(UNUSABLE), 1);
         assert!(!UNUSABLE.is_empty() && !UNUSABLE.contains(' '));
+        Ok(())
     }
 }

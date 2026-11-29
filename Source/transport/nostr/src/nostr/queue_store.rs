@@ -23,6 +23,16 @@ pub(super) fn safe_metadata(md: &fs::Metadata) -> bool {
     }
     true
 }
+pub(super) fn decode_slot(hex: &str) -> Result<[u8; 16], StoreError> {
+    let mut slot = [0u8; 16];
+    if hex.len() != 32 { return Err(StoreError::InvalidRecord); }
+    for (out, pair) in slot.iter_mut().zip(hex.as_bytes().chunks_exact(2)) {
+        let pair = std::str::from_utf8(pair).map_err(|_| StoreError::InvalidRecord)?;
+        *out = u8::from_str_radix(pair, 16).map_err(|_| StoreError::InvalidRecord)?;
+    }
+    Ok(slot)
+}
+
 pub(super) fn check_dir(dir: &Path) -> Result<(), StoreError> {
     let md = fs::symlink_metadata(dir).map_err(|_| StoreError::BeforePublication)?;
     if !safe_metadata(&md) || !md.is_dir() { return Err(StoreError::BeforePublication); }
@@ -78,11 +88,7 @@ fn discover_outgoing_bounded(dir: &Path, max_directory: usize, max_outgoing: usi
         if !safe_metadata(&md) || !md.is_file() || md.len() < 48 || md.len() > MAX_RECORD as u64 {
             return Err(StoreError::InvalidRecord);
         }
-        let mut slot = [0u8; 16];
-        for (i, pair) in hex.as_bytes().chunks_exact(2).enumerate() {
-            let value = |b: u8| if b <= b'9' { b - b'0' } else { b - b'a' + 10 };
-            slot[i] = value(pair[0]) * 16 + value(pair[1]);
-        }
+        let slot = decode_slot(hex)?;
         if slot.iter().all(|b| *b == 0) { return Err(StoreError::InvalidRecord); }
         slots.push(slot);
     }
@@ -110,11 +116,7 @@ fn discover_incoming_bounded(dir: &Path, max_directory: usize, max_inbox: usize)
         if !safe_metadata(&md) || !md.is_file() || md.len() < 48 || md.len() > MAX_RECORD as u64 {
             return Err(StoreError::InvalidRecord);
         }
-        let mut slot = [0u8; 16];
-        for (i, pair) in hex.as_bytes().chunks_exact(2).enumerate() {
-            let value = |b: u8| if b <= b'9' { b - b'0' } else { b - b'a' + 10 };
-            slot[i] = value(pair[0]) * 16 + value(pair[1]);
-        }
+        let slot = decode_slot(hex)?;
         if slot.iter().all(|b| *b == 0) { return Err(StoreError::InvalidRecord); }
         slots.push(slot);
     }
@@ -254,8 +256,6 @@ fn persist_inner(dir: &Path, key: &QueueKey, identity: &QueueIdentity, prepared:
 
 pub(super) fn publish_bytes(dir: &Path, destination: &Path, bytes: &[u8], stage_prefix: &str, after_sync: impl FnOnce(), after_link: impl FnOnce())
     -> Result<(), StoreError> {
-    let mut after_sync = Some(after_sync);
-    let mut after_link = Some(after_link);
     for _ in 0..16 {
         let mut random = [0u8; 16];
         getrandom::getrandom(&mut random).map_err(|_| StoreError::BeforePublication)?;
@@ -269,9 +269,9 @@ pub(super) fn publish_bytes(dir: &Path, destination: &Path, bytes: &[u8], stage_
         file.write_all(bytes).map_err(|_| StoreError::BeforePublication)?;
         file.sync_all().map_err(|_| StoreError::BeforePublication)?;
         drop(file);
-        after_sync.take().expect("single stage")();
+        after_sync();
         let result = fs::hard_link(&path, destination);
-        if result.is_ok() { after_link.take().expect("single link")(); }
+        if result.is_ok() { after_link(); }
         // Only our unique encrypted stage is removed, under the trusted-directory
         // assumption. A crash may leave it behind; no automatic scanning/deletion.
         let _ = fs::remove_file(&path);
@@ -324,7 +324,7 @@ fn outbox_usage(dir: &Path) -> Result<(usize, u64), StoreError> {
     }
     let mut scanned = 0usize;
     for entry in fs::read_dir(dir).map_err(|_| StoreError::InvalidRecord)? {
-        scanned += 1; if scanned > MAX_DIRECTORY_ENTRIES { return Err(StoreError::InvalidRecord); }
+        scanned = scanned.checked_add(1).ok_or(StoreError::InvalidRecord)?; if scanned > MAX_DIRECTORY_ENTRIES { return Err(StoreError::InvalidRecord); }
         let entry = entry.map_err(|_| StoreError::InvalidRecord)?;
         let os_name = entry.file_name(); let name = os_name.to_str().ok_or(StoreError::InvalidRecord)?;
         let lower = name.to_ascii_lowercase();
@@ -356,7 +356,7 @@ fn inbox_usage(dir: &Path) -> Result<(usize, u64), StoreError> {
     // them automatically: their publication outcome may be unknown.
     let mut scanned = 0usize;
     for entry in fs::read_dir(dir).map_err(|_| StoreError::InvalidRecord)? {
-        scanned += 1;
+        scanned = scanned.checked_add(1).ok_or(StoreError::InvalidRecord)?;
         if scanned > MAX_DIRECTORY_ENTRIES { return Err(StoreError::InvalidRecord); }
         let entry = entry.map_err(|_| StoreError::InvalidRecord)?;
         let os_name = entry.file_name(); let name = os_name.to_str().ok_or(StoreError::InvalidRecord)?;
@@ -526,14 +526,14 @@ pub fn recover_correlated_stage(dir: &Path, key: &QueueKey, identity: &QueueIden
     let mut scanned = 0usize; let mut candidates = 0usize; let mut stage_bytes = 0u64;
     let mut matched: Option<PathBuf> = None;
     for entry in fs::read_dir(dir).map_err(|_| StoreError::InvalidRecord)? {
-        scanned += 1; if scanned > MAX_DIRECTORY_ENTRIES { return Err(StoreError::InvalidRecord); }
+        scanned = scanned.checked_add(1).ok_or(StoreError::InvalidRecord)?; if scanned > MAX_DIRECTORY_ENTRIES { return Err(StoreError::InvalidRecord); }
         let entry = entry.map_err(|_| StoreError::InvalidRecord)?;
         let os_name = entry.file_name(); let name = os_name.to_str().ok_or(StoreError::InvalidRecord)?;
         if !name.to_ascii_lowercase().starts_with(".flyr-") { continue; }
         name.strip_prefix(".flyr-").and_then(|v| v.strip_suffix(".tmp"))
             .filter(|v| v.len() == 32 && v.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)))
             .ok_or(StoreError::InvalidRecord)?;
-        candidates += 1; if candidates > MAX_OUTBOX_ENTRIES { return Err(StoreError::Capacity); }
+        candidates = candidates.checked_add(1).ok_or(StoreError::Capacity)?; if candidates > MAX_OUTBOX_ENTRIES { return Err(StoreError::Capacity); }
         let md = fs::symlink_metadata(entry.path()).map_err(|_| StoreError::InvalidRecord)?;
         if !safe_metadata(&md) || !md.is_file() || md.len() > MAX_RECORD as u64 { return Err(StoreError::InvalidRecord); }
         stage_bytes = stage_bytes.checked_add(md.len()).ok_or(StoreError::Capacity)?;
@@ -628,603 +628,617 @@ pub fn bound_reply_status(dir: &Path, key: &QueueKey, identity: &QueueIdentity,
 
 #[cfg(all(test, windows))]
 mod tests {
+    use crate::checked::{Checked, TestFailure, TestResult};
     use super::*;
-    use std::{os::windows::fs::MetadataExt, sync::{Arc, Barrier}, time::Duration};
+    use std::{sync::{Arc, Barrier}, time::Duration};
     use nostr_sdk::{Event, EventBuilder, JsonUtil, Keys, Kind, PublicKey, Tag, Timestamp};
     use super::super::queue_record::Network;
-    fn directory() -> PathBuf {
-        let root = PathBuf::from(std::env::var_os("FLY_ROOT").expect("FLY_ROOT required"));
-        assert_eq!(fs::canonicalize(&root).unwrap(), fs::canonicalize(r"C:\DHW\GrinSight\FlyClient").unwrap());
-        let tmp = root.join(".tmp");
-        assert_eq!(fs::canonicalize(std::env::temp_dir()).unwrap(), fs::canonicalize(&tmp).unwrap());
-        for p in [&root, &tmp] { assert_eq!(fs::symlink_metadata(p).unwrap().file_attributes() & 0x400, 0); }
-        let mut random = [0u8; 16]; getrandom::getrandom(&mut random).unwrap();
+    fn directory() -> TestResult<PathBuf> {
+        let tmp = crate::synthetic_test_temp()?;
+        let mut random = [0u8; 16]; getrandom::getrandom(&mut random).checked()?;
         let suffix: String = random.iter().map(|b| format!("{b:02x}")).collect();
         let dir = tmp.join(format!("fly-queue-store-test-{suffix}"));
-        fs::create_dir(&dir).unwrap(); dir
+        fs::create_dir(&dir).checked()?; Ok(dir)
     }
 
     #[test]
-    fn inbox_discovery_is_bounded_and_rejects_suspicious_names() {
-        let dir = directory();
-        fs::write(dir.join("in-bad"), [0u8; 48]).unwrap();
+    fn inbox_discovery_is_bounded_and_rejects_suspicious_names() -> TestResult {
+        let dir = directory()?;
+        fs::write(dir.join("in-bad"), [0u8; 48]).checked()?;
         assert_eq!(discover_incoming(&dir), Err(StoreError::InvalidRecord));
-        let clean = directory();
-        fs::write(clean.join("in-01010101010101010101010101010101.flyi"), [0u8; 48]).unwrap();
-        fs::write(clean.join("in-02020202020202020202020202020202.flyi"), [0u8; 48]).unwrap();
-        fs::write(clean.join("unrelated"), b"test").unwrap();
-        assert_eq!(discover_incoming_bounded(&clean, 3, 2).unwrap(), vec![[1; 16], [2; 16]]);
+        let clean = directory()?;
+        fs::write(clean.join("in-01010101010101010101010101010101.flyi"), [0u8; 48]).checked()?;
+        fs::write(clean.join("in-02020202020202020202020202020202.flyi"), [0u8; 48]).checked()?;
+        fs::write(clean.join("unrelated"), b"test").checked()?;
+        assert_eq!(discover_incoming_bounded(&clean, 3, 2).checked()?, vec![[1; 16], [2; 16]]);
         assert_eq!(discover_incoming_bounded(&clean, 3, 1), Err(StoreError::InvalidRecord));
         assert_eq!(discover_incoming_bounded(&clean, 2, 2), Err(StoreError::InvalidRecord));
-        let uppercase = directory();
-        fs::write(uppercase.join("IN-01010101010101010101010101010101.FLYI"), [0u8; 48]).unwrap();
+        let uppercase = directory()?;
+        fs::write(uppercase.join("IN-01010101010101010101010101010101.FLYI"), [0u8; 48]).checked()?;
         assert_eq!(discover_incoming(&uppercase), Err(StoreError::InvalidRecord));
+        Ok(())
     }
     #[tokio::test]
-    async fn outgoing_discovery_requires_authenticated_readback() {
-        let dir = directory(); let (identity, prepared, _) = fixture().await;
-        let key = QueueKey::derive(&[9; 32], &identity).unwrap();
-        persist(&dir, &key, &identity, &prepared, 1000).unwrap();
-        fs::write(dir.join(".flyq-unfinished.tmp"), b"stage").unwrap();
-        fs::write(dir.join("ack-unrelated.flyq"), b"ack").unwrap();
-        assert_eq!(discover_outgoing(&dir).unwrap(), vec![identity.slot]);
+    async fn outgoing_discovery_requires_authenticated_readback() -> TestResult {
+        let dir = directory()?; let (identity, prepared, _) = fixture().await?;
+        let key = QueueKey::derive(&[9; 32], &identity).checked()?;
+        persist(&dir, &key, &identity, &prepared, 1000).checked()?;
+        fs::write(dir.join(".flyq-unfinished.tmp"), b"stage").checked()?;
+        fs::write(dir.join("ack-unrelated.flyq"), b"ack").checked()?;
+        assert_eq!(discover_outgoing(&dir).checked()?, vec![identity.slot]);
         assert_eq!(outgoing_status(&dir, &key, &identity, 1000), Ok(OutgoingStatus::Unacknowledged { delivery_window_expired:false }));
-        let other = QueueKey::derive(&[8; 32], &identity).unwrap();
+        let other = QueueKey::derive(&[8; 32], &identity).checked()?;
         assert!(outgoing_status(&dir, &other, &identity, 1000).is_err());
         assert_eq!(discover_outgoing_bounded(&dir, 2, 5), Err(StoreError::InvalidRecord));
         assert_eq!(discover_outgoing_bounded(&dir, 3, 0), Err(StoreError::InvalidRecord));
-        fs::write(dir.join("OUT-bad.flyq"), [0u8; 48]).unwrap();
+        fs::write(dir.join("OUT-bad.flyq"), [0u8; 48]).checked()?;
         assert_eq!(discover_outgoing(&dir), Err(StoreError::InvalidRecord));
+        Ok(())
     }
-    async fn fixture() -> (QueueIdentity, PreparedMessage, PreparedMessage) {
+    async fn fixture() -> TestResult<(QueueIdentity, PreparedMessage, PreparedMessage)> {
         let alice = Keys::generate(); let bob = Keys::generate();
         let identity = QueueIdentity { network: Network::Floonet, wallet_id: [7; 32], slot: [3; 16], sender: alice.public_key(), recipient: bob.public_key() };
         let rumor = EventBuilder::new(Kind::PrivateDirectMessage, "synthetic queue test")
             .tag(Tag::public_key(identity.recipient)).build(identity.sender);
-        let event1 = EventBuilder::gift_wrap(&alice, &identity.recipient, rumor.clone(), [Tag::expiration(Timestamp::from(1900))]).await.unwrap();
-        let event2 = EventBuilder::gift_wrap(&alice, &identity.recipient, rumor, [Tag::expiration(Timestamp::from(1900))]).await.unwrap();
+        let event1 = EventBuilder::gift_wrap(&alice, &identity.recipient, rumor.clone(), [Tag::expiration(Timestamp::from(1900))]).await.checked()?;
+        let event2 = EventBuilder::gift_wrap(&alice, &identity.recipient, rumor, [Tag::expiration(Timestamp::from(1900))]).await.checked()?;
         let prepared = |event| PreparedMessage { event, sender: identity.sender, recipient: identity.recipient, expires_at: 1900, local_history: None };
-        (identity, prepared(event1), prepared(event2))
+        Ok((identity, prepared(event1), prepared(event2)))
     }
 
     #[tokio::test]
-    async fn committed_delivery_only_reopens_the_exact_record_in_its_window() {
-        let dir = directory();
-        let (id, first, second) = fixture().await;
-        let key = QueueKey::derive(&[9; 32], &id).unwrap();
-        let a = queue_record::seal_recoverable(&key, &id, &first, 1000).unwrap();
-        let b = queue_record::seal_recoverable(&key, &id, &second, 1000).unwrap();
+    async fn committed_delivery_only_reopens_the_exact_record_in_its_window() -> TestResult {
+        let dir = directory()?;
+        let (id, first, second) = fixture().await?;
+        let key = QueueKey::derive(&[9; 32], &id).checked()?;
+        let a = queue_record::seal_recoverable(&key, &id, &first, 1000).checked()?;
+        let b = queue_record::seal_recoverable(&key, &id, &second, 1000).checked()?;
         let mut wrong = id;
         wrong.recipient = Keys::generate().public_key();
         assert_eq!(restore_committed_outgoing(&dir, &key, &wrong, &a, 1000), Err(StoreError::InvalidRecord));
-        assert!(discover_outgoing(&dir).unwrap().is_empty());
-        restore_committed_outgoing(&dir, &key, &id, &a, 1000).unwrap();
-        restore_committed_outgoing(&dir, &key, &id, &a, 1001).unwrap();
+        assert!(discover_outgoing(&dir).checked()?.is_empty());
+        restore_committed_outgoing(&dir, &key, &id, &a, 1000).checked()?;
+        restore_committed_outgoing(&dir, &key, &id, &a, 1001).checked()?;
         assert_eq!(restore_committed_outgoing(&dir, &key, &id, &b, 1002), Err(StoreError::Indeterminate));
         assert_eq!(restore_committed_outgoing(&dir, &key, &id, &a, 1900), Err(StoreError::InvalidRecord));
-        assert!(read_outgoing(&dir, &id).unwrap() == a);
+        assert!(read_outgoing(&dir, &id).checked()? == a);
+        Ok(())
     }
 
     #[tokio::test]
-    async fn outgoing_status_distinguishes_acknowledgement_and_expiry() {
-        let dir = directory(); let (identity, mut prepared, _) = fixture().await;
+    async fn outgoing_status_distinguishes_acknowledgement_and_expiry() -> TestResult {
+        let dir = directory()?; let (identity, mut prepared, _) = fixture().await?;
         prepared.local_history = Some(zeroize::Zeroizing::new("synthetic queue test".to_owned()));
-        let key = QueueKey::derive(&[9;32], &identity).unwrap();
-        persist(&dir, &key, &identity, &prepared, 1000).unwrap();
+        let key = QueueKey::derive(&[9;32], &identity).checked()?;
+        persist(&dir, &key, &identity, &prepared, 1000).checked()?;
         assert_eq!(outgoing_status(&dir, &key, &identity, 1000), Ok(OutgoingStatus::Unacknowledged { delivery_window_expired:false }));
         assert_eq!(outgoing_status(&dir, &key, &identity, 1900), Ok(OutgoingStatus::Unacknowledged { delivery_window_expired:true }));
-        mark_acknowledged(&dir, &key, &identity, &prepared).unwrap();
+        mark_acknowledged(&dir, &key, &identity, &prepared).checked()?;
         assert_eq!(outgoing_status(&dir, &key, &identity, 1000), Ok(OutgoingStatus::RelayAccepted { delivery_window_expired:false }));
         assert_eq!(outgoing_status(&dir, &key, &identity, 1900), Ok(OutgoingStatus::RelayAccepted { delivery_window_expired:true }));
-        let other = QueueKey::derive(&[8;32], &identity).unwrap();
+        let other = QueueKey::derive(&[8;32], &identity).checked()?;
         assert!(outgoing_status(&dir, &other, &identity, 1900).is_err());
-        let path = ack_target(&dir, &identity).unwrap();
-        let mut bytes = fs::read(&path).unwrap(); let last=bytes.len()-1; bytes[last]^=1;
-        fs::write(path, bytes).unwrap();
+        let path = ack_target(&dir, &identity).checked()?;
+        let mut bytes = fs::read(&path).checked()?; *bytes.last_mut().checked()? ^= 1;
+        fs::write(path, bytes).checked()?;
         assert!(outgoing_status(&dir, &key, &identity, 1900).is_err());
+        Ok(())
     }
 
     #[tokio::test]
-    async fn incoming_quota_refuses_new_items_without_replacing_existing() {
-        let dir = directory(); let (base, first, second) = fixture().await;
+    async fn incoming_quota_refuses_new_items_without_replacing_existing() -> TestResult {
+        let dir = directory()?; let (base, first, second) = fixture().await?;
         let mut a = base; a.slot.copy_from_slice(&first.event.id.as_bytes()[..16]);
         let mut b = base; b.slot.copy_from_slice(&second.event.id.as_bytes()[..16]);
         assert_ne!(a.slot, b.slot);
-        let key = QueueKey::derive(&[9; 32], &a).unwrap();
+        let key = QueueKey::derive(&[9; 32], &a).checked()?;
         assert_eq!(persist_incoming_bounded(&dir, &key, &a, &first.event, 1, MAX_INBOX_BYTES), Ok(()));
         assert_eq!(persist_incoming_bounded(&dir, &key, &b, &second.event, 1, MAX_INBOX_BYTES), Err(StoreError::Capacity));
-        assert_eq!(load_incoming(&dir, &key, &a).unwrap().id, first.event.id);
-        assert_eq!(discover_incoming(&dir).unwrap(), vec![a.slot]);
+        assert_eq!(load_incoming(&dir, &key, &a).checked()?.id, first.event.id);
+        assert_eq!(discover_incoming(&dir).checked()?, vec![a.slot]);
         assert_eq!(persist_incoming_bounded(&dir, &key, &a, &first.event, 1, MAX_INBOX_BYTES), Err(StoreError::Indeterminate));
-        let busy = inbox_lock(&dir).unwrap();
+        let busy = inbox_lock(&dir).checked()?;
         assert_eq!(persist_incoming_bounded(&dir, &key, &b, &second.event, 2, MAX_INBOX_BYTES), Err(StoreError::Busy));
         drop(busy);
 
-        let staged = directory();
-        fs::write(staged.join(".flyi-01010101010101010101010101010101.tmp"), [0u8; 100]).unwrap();
+        let staged = directory()?;
+        fs::write(staged.join(".flyi-01010101010101010101010101010101.tmp"), [0u8; 100]).checked()?;
         assert_eq!(persist_incoming_bounded(&staged, &key, &b, &second.event, 2, 100), Err(StoreError::Capacity));
-        assert!(discover_incoming(&staged).unwrap().is_empty());
+        assert!(discover_incoming(&staged).checked()?.is_empty());
+        Ok(())
     }
 
     #[tokio::test]
-    async fn recoverable_outbox_quota_preserves_existing_and_counts_stages() {
-        let dir = directory(); let (a, first, second) = fixture().await;
+    async fn recoverable_outbox_quota_preserves_existing_and_counts_stages() -> TestResult {
+        let dir = directory()?; let (a, first, second) = fixture().await?;
         let mut b = a; b.slot = [4;16];
-        let key = QueueKey::derive(&[9;32], &a).unwrap();
+        let key = QueueKey::derive(&[9;32], &a).checked()?;
         assert_eq!(persist_recoverable_bounded(&dir, &key, &a, &first, 1000, 1, MAX_OUTBOX_BYTES), Ok(()));
         assert_eq!(persist_recoverable_bounded(&dir, &key, &b, &second, 1000, 1, MAX_OUTBOX_BYTES), Err(StoreError::Capacity));
         assert_eq!(persist_recoverable_bounded(&dir, &key, &a, &second, 1000, 1, MAX_OUTBOX_BYTES), Err(StoreError::Indeterminate));
-        assert_eq!(load_recoverable(&dir, &key, a.network, &a.wallet_id, &a.slot, a.sender, 1000).unwrap().1.event.id, first.event.id);
-        let lock = outbox_lock(&dir).unwrap();
+        assert_eq!(load_recoverable(&dir, &key, a.network, &a.wallet_id, &a.slot, a.sender, 1000).checked()?.1.event.id, first.event.id);
+        let lock = outbox_lock(&dir).checked()?;
         assert_eq!(persist_recoverable_bounded(&dir, &key, &b, &second, 1000, 2, MAX_OUTBOX_BYTES), Err(StoreError::Busy));
         drop(lock);
-        let staged = directory();
-        fs::write(staged.join(".flyr-01010101010101010101010101010101.tmp"), [0u8;100]).unwrap();
+        let staged = directory()?;
+        fs::write(staged.join(".flyr-01010101010101010101010101010101.tmp"), [0u8;100]).checked()?;
         assert_eq!(persist_recoverable_bounded(&staged, &key, &b, &second, 1000, 2, 100), Err(StoreError::Capacity));
-        assert!(discover_outgoing(&staged).unwrap().is_empty());
+        assert!(discover_outgoing(&staged).checked()?.is_empty());
+        Ok(())
     }
 
     #[tokio::test]
-    async fn all_outgoing_formats_share_the_same_capacity_boundary() {
-        let dir = directory(); let (base, prepared, _) = fixture().await;
-        let key = QueueKey::derive(&[9;32], &base).unwrap();
-        for index in 1u16..=MAX_OUTBOX_ENTRIES as u16 {
+    async fn all_outgoing_formats_share_the_same_capacity_boundary() -> TestResult {
+        let dir = directory()?; let (base, prepared, _) = fixture().await?;
+        let key = QueueKey::derive(&[9;32], &base).checked()?;
+        for index in 1u16..=u16::try_from(MAX_OUTBOX_ENTRIES).checked()? {
             let mut slot = [0u8;16]; slot[14..].copy_from_slice(&index.to_be_bytes());
             let name: String = slot.iter().map(|b| format!("{b:02x}")).collect();
-            fs::write(dir.join(format!("out-{name}.flyq")), [0u8;48]).unwrap();
+            fs::write(dir.join(format!("out-{name}.flyq")), [0u8;48]).checked()?;
         }
         let mut ordinary = base; ordinary.slot = [4;16];
         assert_eq!(persist(&dir, &key, &ordinary, &prepared, 1000), Err(StoreError::Capacity));
         let mut recoverable = base; recoverable.slot = [5;16];
         assert_eq!(persist_recoverable(&dir, &key, &recoverable, &prepared, 1000), Err(StoreError::Capacity));
         let mut bound = base; let slate_id = [10;16];
-        bound.slot = queue_record::payment_operation_slot(&key, &bound, &slate_id, queue_record::PaymentStage::Standard1).unwrap();
+        bound.slot = queue_record::payment_operation_slot(&key, &bound, &slate_id, queue_record::PaymentStage::Standard1).checked()?;
         assert_eq!(persist_bound_reply(&dir, &key, &bound, &slate_id, "BEGINSLATEPACK. synthetic ENDSLATEPACK.", &prepared, 1000), Err(StoreError::Capacity));
         let mut correlated = base; correlated.slot = [6;16];
         assert_eq!(persist_correlated_recoverable(&dir, &key, &correlated, &prepared, 1000, &[0x51;32]), Err(StoreError::Capacity));
-        assert_eq!(discover_outgoing(&dir).unwrap().len(), MAX_OUTBOX_ENTRIES);
+        assert_eq!(discover_outgoing(&dir).checked()?.len(), MAX_OUTBOX_ENTRIES);
+        Ok(())
     }
 
     #[tokio::test]
-    async fn mixed_formats_cannot_both_take_last_slot_concurrently() {
-        let dir = directory(); let (a, first, second) = fixture().await;
+    async fn mixed_formats_cannot_both_take_last_slot_concurrently() -> TestResult {
+        let dir = directory()?; let (a, first, second) = fixture().await?;
         let mut b = a; b.slot = [4;16];
-        let key = QueueKey::derive(&[9;32], &a).unwrap();
-        let ordinary = queue_record::seal(&key, &a, &first, 1000).unwrap();
-        let correlated = queue_record::seal_correlated_recoverable(&key, &b, &second, 1000, &[0x51;32]).unwrap();
-        let first_path = target(&dir, &a).unwrap(); let second_path = target(&dir, &b).unwrap();
+        let key = QueueKey::derive(&[9;32], &a).checked()?;
+        let ordinary = queue_record::seal(&key, &a, &first, 1000).checked()?;
+        let correlated = queue_record::seal_correlated_recoverable(&key, &b, &second, 1000, &[0x51;32]).checked()?;
+        let first_path = target(&dir, &a).checked()?; let second_path = target(&dir, &b).checked()?;
         let barrier = Arc::new(Barrier::new(2));
-        let results = std::thread::scope(|scope| {
+        let results = std::thread::scope(|scope| -> TestResult<_> {
             let first_barrier = barrier.clone(); let second_barrier = barrier.clone(); let d = &dir;
             let one = scope.spawn(move || { first_barrier.wait(); persist_outbox_bytes(d, &first_path, &ordinary, 1, MAX_OUTBOX_BYTES, ".flyq-", || {}, || {}) });
             let two = scope.spawn(move || { second_barrier.wait(); persist_outbox_bytes(d, &second_path, &correlated, 1, MAX_OUTBOX_BYTES, ".flyr-", || {}, || {}) });
-            [one.join().unwrap(), two.join().unwrap()]
-        });
+            Ok([one.join().checked()?, two.join().checked()?])
+        })?;
         assert_eq!(results.iter().filter(|result| result.is_ok()).count(), 1);
         assert_eq!(results.iter().filter(|result| matches!(result, Err(StoreError::Busy | StoreError::Capacity))).count(), 1);
-        assert_eq!(discover_outgoing(&dir).unwrap().len(), 1);
+        assert_eq!(discover_outgoing(&dir).checked()?.len(), 1);
+        Ok(())
     }
 
     #[test]
-    fn outbox_quota_child() {
+    fn outbox_quota_child() -> TestResult {
         use std::io::Read;
-        let Some(which) = std::env::var_os("FLY_OUTBOX_QUOTA_CHILD") else { return; };
-        let which = which.to_str().unwrap(); assert!(matches!(which, "a" | "b"));
-        let dir = PathBuf::from(std::env::var_os("FLY_OUTBOX_QUOTA_DIR").unwrap());
-        let root = PathBuf::from(std::env::var_os("FLY_ROOT").unwrap());
-        assert_eq!(fs::canonicalize(dir.parent().unwrap()).unwrap(), fs::canonicalize(root.join(".tmp")).unwrap());
-        assert!(dir.file_name().unwrap().to_string_lossy().starts_with("fly-queue-store-test-"));
-        assert!(safe_metadata(&fs::symlink_metadata(&dir).unwrap()));
-        let sender = PublicKey::parse(&std::env::var("FLY_OUTBOX_QUOTA_SENDER").unwrap()).unwrap();
-        let recipient = PublicKey::parse(&std::env::var("FLY_OUTBOX_QUOTA_RECIPIENT").unwrap()).unwrap();
-        let event = Event::from_json(std::env::var("FLY_OUTBOX_QUOTA_EVENT").unwrap()).unwrap();
+        let Some(which) = std::env::var_os("FLY_OUTBOX_QUOTA_CHILD") else { return Ok(()); };
+        let which = which.to_str().checked()?; assert!(matches!(which, "a" | "b"));
+        let dir = PathBuf::from(std::env::var_os("FLY_OUTBOX_QUOTA_DIR").checked()?);
+        assert_eq!(fs::canonicalize(dir.parent().checked()?).checked()?, crate::synthetic_test_temp()?);
+        assert!(dir.file_name().checked()?.to_string_lossy().starts_with("fly-queue-store-test-"));
+        assert!(safe_metadata(&fs::symlink_metadata(&dir).checked()?));
+        let sender = PublicKey::parse(&std::env::var("FLY_OUTBOX_QUOTA_SENDER").checked()?).checked()?;
+        let recipient = PublicKey::parse(&std::env::var("FLY_OUTBOX_QUOTA_RECIPIENT").checked()?).checked()?;
+        let event = Event::from_json(std::env::var("FLY_OUTBOX_QUOTA_EVENT").checked()?).checked()?;
         let identity = QueueIdentity { network: Network::Floonet, wallet_id: [7;32],
             slot: if which == "a" { [1;16] } else { [2;16] }, sender, recipient };
         let prepared = PreparedMessage { event, sender, recipient, expires_at:1900, local_history:None };
-        let key = QueueKey::derive(&[9;32], &identity).unwrap();
-        OpenOptions::new().write(true).create_new(true).open(dir.join(format!("outbox-ready-{which}"))).unwrap();
-        let mut signal = [0u8;1]; std::io::stdin().read_exact(&mut signal).unwrap(); assert_eq!(signal, [1]);
+        let key = QueueKey::derive(&[9;32], &identity).checked()?;
+        OpenOptions::new().write(true).create_new(true).open(dir.join(format!("outbox-ready-{which}"))).checked()?;
+        let mut signal = [0u8;1]; std::io::stdin().read_exact(&mut signal).checked()?; assert_eq!(signal, [1]);
         match persist_recoverable_bounded(&dir, &key, &identity, &prepared, 1000, 1, MAX_OUTBOX_BYTES) {
             Ok(()) => println!("SYNTHETIC_OUTBOX_STORED"),
             Err(StoreError::Busy | StoreError::Capacity) => println!("SYNTHETIC_OUTBOX_REFUSED"),
-            Err(error) => panic!("unexpected synthetic outbox result: {error:?}"),
+            Err(error) => return Err(TestFailure::new(format_args!("unexpected synthetic outbox result: {error:?}"))),
         }
+        Ok(())
     }
 
     #[tokio::test]
-    async fn recoverable_outbox_quota_two_processes_do_not_overfill() {
+    async fn recoverable_outbox_quota_two_processes_do_not_overfill() -> TestResult {
         use std::{io::Write, process::{Command, Stdio}};
-        let dir = directory(); let (base, first, second) = fixture().await;
+        let dir = directory()?; let (base, first, second) = fixture().await?;
         let mut children = Vec::new();
         for (which, item) in [("a", first), ("b", second)] {
-            children.push(Command::new(std::env::current_exe().unwrap())
+            children.push(Command::new(std::env::current_exe().checked()?)
                 .args(["nostr::queue_store::tests::outbox_quota_child", "--exact", "--nocapture", "--test-threads=1"])
                 .env("FLY_OUTBOX_QUOTA_CHILD", which).env("FLY_OUTBOX_QUOTA_DIR", &dir)
                 .env("FLY_OUTBOX_QUOTA_SENDER", base.sender.to_string())
                 .env("FLY_OUTBOX_QUOTA_RECIPIENT", base.recipient.to_string())
                 .env("FLY_OUTBOX_QUOTA_EVENT", item.event.as_json())
-                .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap());
+                .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().checked()?);
         }
         let deadline = std::time::Instant::now() + Duration::from_secs(20);
         while !(dir.join("outbox-ready-a").exists() && dir.join("outbox-ready-b").exists()) {
             if std::time::Instant::now() >= deadline {
                 for child in &mut children { let _ = child.kill(); let _ = child.wait(); }
-                panic!("synthetic outbox children not ready");
+                return Err(TestFailure::new("synthetic outbox children not ready"));
             }
             std::thread::sleep(Duration::from_millis(20));
         }
-        for child in &mut children { child.stdin.take().unwrap().write_all(&[1]).unwrap(); }
+        for child in &mut children { child.stdin.take().checked()?.write_all(&[1]).checked()?; }
         let mut outputs = Vec::new();
         for mut child in children {
             let deadline = std::time::Instant::now() + Duration::from_secs(20);
             loop {
-                if child.try_wait().unwrap().is_some() { break; }
-                if std::time::Instant::now() >= deadline { let _ = child.kill(); let _ = child.wait(); panic!("synthetic outbox child timed out"); }
+                if child.try_wait().checked()?.is_some() { break; }
+                if std::time::Instant::now() >= deadline { let _ = child.kill(); let _ = child.wait(); return Err(TestFailure::new("synthetic outbox child timed out")); }
                 std::thread::sleep(Duration::from_millis(20));
             }
-            let output = child.wait_with_output().unwrap(); assert!(output.status.success());
+            let output = child.wait_with_output().checked()?; assert!(output.status.success());
             outputs.push(String::from_utf8_lossy(&output.stdout).into_owned());
         }
         assert_eq!(outputs.iter().filter(|out| out.contains("SYNTHETIC_OUTBOX_STORED")).count(), 1);
         assert_eq!(outputs.iter().filter(|out| out.contains("SYNTHETIC_OUTBOX_REFUSED")).count(), 1);
-        assert_eq!(discover_outgoing(&dir).unwrap().len(), 1);
+        assert_eq!(discover_outgoing(&dir).checked()?.len(), 1);
+        Ok(())
     }
 
     #[test]
-    fn inbox_quota_child() {
+    fn inbox_quota_child() -> TestResult {
         use std::io::Read;
-        let Some(which) = std::env::var_os("FLY_INBOX_QUOTA_CHILD") else { return; };
-        let which = which.to_str().unwrap(); assert!(matches!(which, "a" | "b"));
-        let dir = PathBuf::from(std::env::var_os("FLY_INBOX_QUOTA_DIR").unwrap());
-        let root = PathBuf::from(std::env::var_os("FLY_ROOT").unwrap());
-        assert_eq!(fs::canonicalize(&root).unwrap(), fs::canonicalize(r"C:\DHW\GrinSight\FlyClient").unwrap());
-        assert_eq!(fs::canonicalize(dir.parent().unwrap()).unwrap(), fs::canonicalize(root.join(".tmp")).unwrap());
-        assert!(dir.file_name().unwrap().to_string_lossy().starts_with("fly-queue-store-test-"));
-        assert!(safe_metadata(&fs::symlink_metadata(&dir).unwrap()));
-        let event = Event::from_json(std::env::var("FLY_INBOX_QUOTA_EVENT").unwrap()).unwrap();
-        let sender = PublicKey::parse(&std::env::var("FLY_INBOX_QUOTA_SENDER").unwrap()).unwrap();
-        let recipient = PublicKey::parse(&std::env::var("FLY_INBOX_QUOTA_RECIPIENT").unwrap()).unwrap();
+        let Some(which) = std::env::var_os("FLY_INBOX_QUOTA_CHILD") else { return Ok(()); };
+        let which = which.to_str().checked()?; assert!(matches!(which, "a" | "b"));
+        let dir = PathBuf::from(std::env::var_os("FLY_INBOX_QUOTA_DIR").checked()?);
+        assert_eq!(fs::canonicalize(dir.parent().checked()?).checked()?, crate::synthetic_test_temp()?);
+        assert!(dir.file_name().checked()?.to_string_lossy().starts_with("fly-queue-store-test-"));
+        assert!(safe_metadata(&fs::symlink_metadata(&dir).checked()?));
+        let event = Event::from_json(std::env::var("FLY_INBOX_QUOTA_EVENT").checked()?).checked()?;
+        let sender = PublicKey::parse(&std::env::var("FLY_INBOX_QUOTA_SENDER").checked()?).checked()?;
+        let recipient = PublicKey::parse(&std::env::var("FLY_INBOX_QUOTA_RECIPIENT").checked()?).checked()?;
         let mut slot = [0u8; 16]; slot.copy_from_slice(&event.id.as_bytes()[..16]);
         let identity = QueueIdentity { network: Network::Floonet, wallet_id: [7; 32], slot, sender, recipient };
-        let key = QueueKey::derive(&[9; 32], &identity).unwrap();
-        OpenOptions::new().write(true).create_new(true).open(dir.join(format!("quota-ready-{which}"))).unwrap();
-        let mut signal = [0u8; 1]; std::io::stdin().read_exact(&mut signal).unwrap(); assert_eq!(signal, [1]);
+        let key = QueueKey::derive(&[9; 32], &identity).checked()?;
+        OpenOptions::new().write(true).create_new(true).open(dir.join(format!("quota-ready-{which}"))).checked()?;
+        let mut signal = [0u8; 1]; std::io::stdin().read_exact(&mut signal).checked()?; assert_eq!(signal, [1]);
         match persist_incoming_bounded(&dir, &key, &identity, &event, 1, MAX_INBOX_BYTES) {
             Ok(()) => println!("SYNTHETIC_QUOTA_STORED"),
             Err(StoreError::Busy | StoreError::Capacity) => println!("SYNTHETIC_QUOTA_REFUSED"),
-            Err(error) => panic!("unexpected synthetic quota result: {error:?}"),
+            Err(error) => return Err(TestFailure::new(format_args!("unexpected synthetic quota result: {error:?}"))),
         }
+        Ok(())
     }
 
     #[tokio::test]
-    async fn incoming_quota_two_processes_do_not_overfill() {
+    async fn incoming_quota_two_processes_do_not_overfill() -> TestResult {
         use std::{io::Write, process::{Command, Stdio}};
-        let dir = directory(); let (base, first, second) = fixture().await;
+        let dir = directory()?; let (base, first, second) = fixture().await?;
         let mut children = Vec::new();
         for (which, item) in [("a", first), ("b", second)] {
-            children.push(Command::new(std::env::current_exe().unwrap())
+            children.push(Command::new(std::env::current_exe().checked()?)
                 .args(["nostr::queue_store::tests::inbox_quota_child", "--exact", "--nocapture", "--test-threads=1"])
                 .env("FLY_INBOX_QUOTA_CHILD", which).env("FLY_INBOX_QUOTA_DIR", &dir)
                 .env("FLY_INBOX_QUOTA_SENDER", base.sender.to_string())
                 .env("FLY_INBOX_QUOTA_RECIPIENT", base.recipient.to_string())
                 .env("FLY_INBOX_QUOTA_EVENT", item.event.as_json())
-                .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap());
+                .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().checked()?);
         }
         let deadline = std::time::Instant::now() + Duration::from_secs(20);
         while !(dir.join("quota-ready-a").exists() && dir.join("quota-ready-b").exists()) {
             if std::time::Instant::now() >= deadline {
                 for child in &mut children { let _ = child.kill(); let _ = child.wait(); }
-                panic!("synthetic inbox children not ready");
+                return Err(TestFailure::new("synthetic inbox children not ready"));
             }
             std::thread::sleep(Duration::from_millis(20));
         }
-        for child in &mut children { child.stdin.take().unwrap().write_all(&[1]).unwrap(); }
+        for child in &mut children { child.stdin.take().checked()?.write_all(&[1]).checked()?; }
         let mut outputs = Vec::new();
         for mut child in children {
             let deadline = std::time::Instant::now() + Duration::from_secs(20);
             loop {
-                if child.try_wait().unwrap().is_some() { break; }
-                if std::time::Instant::now() >= deadline { let _ = child.kill(); let _ = child.wait(); panic!("synthetic inbox child timed out"); }
+                if child.try_wait().checked()?.is_some() { break; }
+                if std::time::Instant::now() >= deadline { let _ = child.kill(); let _ = child.wait(); return Err(TestFailure::new("synthetic inbox child timed out")); }
                 std::thread::sleep(Duration::from_millis(20));
             }
-            let output = child.wait_with_output().unwrap(); assert!(output.status.success());
+            let output = child.wait_with_output().checked()?; assert!(output.status.success());
             outputs.push(String::from_utf8_lossy(&output.stdout).into_owned());
         }
         assert_eq!(outputs.iter().filter(|out| out.contains("SYNTHETIC_QUOTA_STORED")).count(), 1);
         assert_eq!(outputs.iter().filter(|out| out.contains("SYNTHETIC_QUOTA_REFUSED")).count(), 1);
-        assert_eq!(discover_incoming(&dir).unwrap().len(), 1);
+        assert_eq!(discover_incoming(&dir).checked()?.len(), 1);
+        Ok(())
     }
     #[tokio::test]
-    async fn create_only_reopen_and_corruption_fail_closed() {
-        let dir = directory(); let (identity, first, second) = fixture().await;
-        let key = QueueKey::derive(&[9; 32], &identity).unwrap();
-        persist(&dir, &key, &identity, &first, 1000).unwrap();
-        assert_eq!(load(&dir, &key, &identity, 1000).unwrap().event.id, first.event.id);
+    async fn create_only_reopen_and_corruption_fail_closed() -> TestResult {
+        let dir = directory()?; let (identity, first, second) = fixture().await?;
+        let key = QueueKey::derive(&[9; 32], &identity).checked()?;
+        persist(&dir, &key, &identity, &first, 1000).checked()?;
+        assert_eq!(load(&dir, &key, &identity, 1000).checked()?.event.id, first.event.id);
         assert_eq!(persist(&dir, &key, &identity, &second, 1000), Err(StoreError::Indeterminate));
-        assert_eq!(load(&dir, &key, &identity, 1000).unwrap().event.id, first.event.id);
-        let path = target(&dir, &identity).unwrap();
-        let mut bytes = fs::read(&path).unwrap(); let last = bytes.len() - 1; bytes[last] ^= 1;
-        fs::write(path, bytes).unwrap();
+        assert_eq!(load(&dir, &key, &identity, 1000).checked()?.event.id, first.event.id);
+        let path = target(&dir, &identity).checked()?;
+        let mut bytes = fs::read(&path).checked()?; *bytes.last_mut().checked()? ^= 1;
+        fs::write(path, bytes).checked()?;
         assert!(matches!(load(&dir, &key, &identity, 1000), Err(StoreError::InvalidRecord)));
+        Ok(())
     }
     #[tokio::test]
-    async fn acknowledgement_is_bound_to_identity_and_event_and_corruption_fails() {
-        let dir = directory(); let (identity, first, second) = fixture().await;
-        let key = QueueKey::derive(&[9; 32], &identity).unwrap();
+    async fn acknowledgement_is_bound_to_identity_and_event_and_corruption_fails() -> TestResult {
+        let dir = directory()?; let (identity, first, second) = fixture().await?;
+        let key = QueueKey::derive(&[9; 32], &identity).checked()?;
         assert_eq!(acknowledged(&dir, &key, &identity, &first), Ok(false));
         assert_eq!(mark_acknowledged(&dir, &key, &identity, &first), Err(StoreError::InvalidRecord));
-        persist(&dir, &key, &identity, &first, 1000).unwrap();
-        mark_acknowledged(&dir, &key, &identity, &first).unwrap();
+        persist(&dir, &key, &identity, &first, 1000).checked()?;
+        mark_acknowledged(&dir, &key, &identity, &first).checked()?;
         assert_eq!(acknowledged(&dir, &key, &identity, &first), Ok(true));
         assert!(matches!(acknowledged(&dir, &key, &identity, &second), Err(StoreError::InvalidRecord)));
         assert!(mark_acknowledged(&dir, &key, &identity, &first).is_ok());
         let mut wrong = identity; wrong.sender = Keys::generate().public_key();
         assert!(matches!(acknowledged(&dir, &key, &wrong, &first), Err(StoreError::InvalidRecord)));
-        let path = ack_target(&dir, &identity).unwrap();
-        let mut bytes = fs::read(&path).unwrap(); bytes[79] ^= 1; fs::write(path, bytes).unwrap();
+        let path = ack_target(&dir, &identity).checked()?;
+        let mut bytes = fs::read(&path).checked()?; *bytes.get_mut(79).checked()? ^= 1; fs::write(path, bytes).checked()?;
         assert!(matches!(acknowledged(&dir, &key, &identity, &first), Err(StoreError::InvalidRecord)));
+        Ok(())
     }
     #[tokio::test]
-    async fn competing_writers_publish_at_most_one_complete_record() {
-        let dir = directory(); let (identity, first, second) = fixture().await;
+    async fn competing_writers_publish_at_most_one_complete_record() -> TestResult {
+        let dir = directory()?; let (identity, first, second) = fixture().await?;
         let first_id = first.event.id; let second_id = second.event.id;
         let barrier = Arc::new(Barrier::new(2));
-        let results = std::thread::scope(|scope| {
+        let results = std::thread::scope(|scope| -> TestResult<_> {
             let spawn = |item: PreparedMessage| {
                 let b = barrier.clone(); let d = &dir; let i = identity;
-                scope.spawn(move || {
-                    let key = QueueKey::derive(&[9; 32], &i).unwrap();
-                    b.wait(); persist(d, &key, &i, &item, 1000)
+                scope.spawn(move || -> TestResult<_> {
+                    b.wait();
+                    let key = QueueKey::derive(&[9; 32], &i).checked()?;
+                    Ok(persist(d, &key, &i, &item, 1000))
                 })
             };
             let a = spawn(first); let b = spawn(second);
-            [a.join().unwrap(), b.join().unwrap()]
-        });
+            Ok([a.join().checked()??, b.join().checked()??])
+        })?;
         assert_eq!(results.iter().filter(|r| r.is_ok()).count(), 1);
         assert_eq!(results.iter().filter(|r| matches!(r, Err(StoreError::Indeterminate | StoreError::Busy))).count(), 1);
-        let key = QueueKey::derive(&[9; 32], &identity).unwrap();
-        let loaded = load(&dir, &key, &identity, 1000).unwrap().event.id;
+        let key = QueueKey::derive(&[9; 32], &identity).checked()?;
+        let loaded = load(&dir, &key, &identity, 1000).checked()?.event.id;
         assert!(loaded == first_id || loaded == second_id);
+        Ok(())
     }
 
     #[test]
-    fn reopen_child() {
-        let Some(dir) = std::env::var_os("FLY_QUEUE_REOPEN_DIR") else { return; };
+    fn reopen_child() -> TestResult {
+        let Some(dir) = std::env::var_os("FLY_QUEUE_REOPEN_DIR") else { return Ok(()); };
         let dir = PathBuf::from(dir);
-        let root = PathBuf::from(std::env::var_os("FLY_ROOT").unwrap());
-        let tmp = root.join(".tmp");
-        assert_eq!(fs::canonicalize(&root).unwrap(), fs::canonicalize(r"C:\DHW\GrinSight\FlyClient").unwrap());
-        assert_eq!(fs::canonicalize(dir.parent().unwrap()).unwrap(), fs::canonicalize(&tmp).unwrap());
-        assert!(dir.file_name().unwrap().to_string_lossy().starts_with("fly-queue-store-test-"));
-        assert!(safe_metadata(&fs::symlink_metadata(&dir).unwrap()));
-        let sender = PublicKey::parse(&std::env::var("FLY_QUEUE_TEST_SENDER").unwrap()).unwrap();
-        let recipient = PublicKey::parse(&std::env::var("FLY_QUEUE_TEST_RECIPIENT").unwrap()).unwrap();
+        let tmp = crate::synthetic_test_temp()?;
+        assert_eq!(fs::canonicalize(dir.parent().checked()?).checked()?, fs::canonicalize(&tmp).checked()?);
+        assert!(dir.file_name().checked()?.to_string_lossy().starts_with("fly-queue-store-test-"));
+        assert!(safe_metadata(&fs::symlink_metadata(&dir).checked()?));
+        let sender = PublicKey::parse(&std::env::var("FLY_QUEUE_TEST_SENDER").checked()?).checked()?;
+        let recipient = PublicKey::parse(&std::env::var("FLY_QUEUE_TEST_RECIPIENT").checked()?).checked()?;
         let identity = QueueIdentity { network: Network::Floonet, wallet_id: [7; 32], slot: [3; 16], sender, recipient };
-        let key = QueueKey::derive(&[9; 32], &identity).unwrap();
-        let recovered = load(&dir, &key, &identity, 1000).unwrap();
-        assert_eq!(recovered.event.id.to_string(), std::env::var("FLY_QUEUE_TEST_EVENT").unwrap());
+        let key = QueueKey::derive(&[9; 32], &identity).checked()?;
+        let recovered = load(&dir, &key, &identity, 1000).checked()?;
+        assert_eq!(recovered.event.id.to_string(), std::env::var("FLY_QUEUE_TEST_EVENT").checked()?);
         if std::env::var("FLY_QUEUE_EXPECT_ACK").as_deref() == Ok("1") {
             assert_eq!(acknowledged(&dir, &key, &identity, &recovered), Ok(true));
         }
+        Ok(())
     }
 
     #[tokio::test]
-    async fn persisted_record_reopens_in_new_process() {
-        let dir = directory(); let (identity, first, _) = fixture().await;
-        let key = QueueKey::derive(&[9; 32], &identity).unwrap();
-        persist(&dir, &key, &identity, &first, 1000).unwrap();
-        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+    async fn persisted_record_reopens_in_new_process() -> TestResult {
+        let dir = directory()?; let (identity, first, _) = fixture().await?;
+        let key = QueueKey::derive(&[9; 32], &identity).checked()?;
+        persist(&dir, &key, &identity, &first, 1000).checked()?;
+        let mut child = std::process::Command::new(std::env::current_exe().checked()?)
             .args(["nostr::queue_store::tests::reopen_child", "--exact", "--test-threads=1"])
             .env("FLY_QUEUE_REOPEN_DIR", &dir)
             .env("FLY_QUEUE_TEST_SENDER", identity.sender.to_string())
             .env("FLY_QUEUE_TEST_RECIPIENT", identity.recipient.to_string())
             .env("FLY_QUEUE_TEST_EVENT", first.event.id.to_string())
             .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped())
-            .spawn().unwrap();
+            .spawn().checked()?;
         let deadline = std::time::Instant::now() + Duration::from_secs(20);
         loop {
-            if child.try_wait().unwrap().is_some() { break; }
-            if std::time::Instant::now() >= deadline { let _ = child.kill(); let _ = child.wait(); panic!("synthetic child timed out"); }
+            if child.try_wait().checked()?.is_some() { break; }
+            if std::time::Instant::now() >= deadline { let _ = child.kill(); let _ = child.wait(); return Err(TestFailure::new("synthetic child timed out")); }
             std::thread::sleep(Duration::from_millis(20));
         }
-        let output = child.wait_with_output().unwrap();
+        let output = child.wait_with_output().checked()?;
         assert!(output.status.success());
         assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"));
+        Ok(())
     }
 
     #[test]
-    fn reopen_recoverable_child() {
-        let Some(dir) = std::env::var_os("FLY_RECOVERABLE_TEST_DIR") else { return; };
+    fn reopen_recoverable_child() -> TestResult {
+        let Some(dir) = std::env::var_os("FLY_RECOVERABLE_TEST_DIR") else { return Ok(()); };
         let dir = PathBuf::from(dir);
-        let root = PathBuf::from(std::env::var_os("FLY_ROOT").unwrap());
-        assert_eq!(fs::canonicalize(dir.parent().unwrap()).unwrap(), fs::canonicalize(root.join(".tmp")).unwrap());
-        assert!(dir.file_name().unwrap().to_string_lossy().starts_with("fly-queue-store-test-"));
-        let sender = PublicKey::parse(&std::env::var("FLY_QUEUE_TEST_SENDER").unwrap()).unwrap();
-        let key = QueueKey::derive_for_wallet_entropy(&[9;32], Network::Floonet, &[7;32]).unwrap();
-        let slots = discover_outgoing(&dir).unwrap(); assert_eq!(slots, vec![[3;16]]);
-        let (identity, message) = load_recoverable(&dir, &key, Network::Floonet, &[7;32], &slots[0], sender, 1000).unwrap();
-        assert_eq!(identity.recipient.to_string(), std::env::var("FLY_QUEUE_TEST_RECIPIENT").unwrap());
-        assert_eq!(message.event.id.to_string(), std::env::var("FLY_QUEUE_TEST_EVENT").unwrap());
-        assert!(load_recoverable(&dir, &key, Network::Floonet, &[7;32], &slots[0], sender, 1900).is_err());
+        assert_eq!(fs::canonicalize(dir.parent().checked()?).checked()?, crate::synthetic_test_temp()?);
+        assert!(dir.file_name().checked()?.to_string_lossy().starts_with("fly-queue-store-test-"));
+        let sender = PublicKey::parse(&std::env::var("FLY_QUEUE_TEST_SENDER").checked()?).checked()?;
+        let key = QueueKey::derive_for_wallet_entropy(&[9;32], Network::Floonet, &[7;32]).checked()?;
+        let slots = discover_outgoing(&dir).checked()?; assert_eq!(slots, vec![[3;16]]);
+        let (identity, message) = load_recoverable(&dir, &key, Network::Floonet, &[7;32], slots.first().checked()?, sender, 1000).checked()?;
+        assert_eq!(identity.recipient.to_string(), std::env::var("FLY_QUEUE_TEST_RECIPIENT").checked()?);
+        assert_eq!(message.event.id.to_string(), std::env::var("FLY_QUEUE_TEST_EVENT").checked()?);
+        assert!(load_recoverable(&dir, &key, Network::Floonet, &[7;32], slots.first().checked()?, sender, 1900).is_err());
+        Ok(())
     }
 
     #[test]
-    fn reopen_correlated_child() {
-        let Some(dir) = std::env::var_os("FLY_CORRELATED_TEST_DIR") else { return; };
+    fn reopen_correlated_child() -> TestResult {
+        let Some(dir) = std::env::var_os("FLY_CORRELATED_TEST_DIR") else { return Ok(()); };
         let dir = PathBuf::from(dir);
-        let root = PathBuf::from(std::env::var_os("FLY_ROOT").unwrap());
-        assert_eq!(fs::canonicalize(dir.parent().unwrap()).unwrap(), fs::canonicalize(root.join(".tmp")).unwrap());
-        assert!(dir.file_name().unwrap().to_string_lossy().starts_with("fly-queue-store-test-"));
-        let sender = PublicKey::parse(&std::env::var("FLY_QUEUE_TEST_SENDER").unwrap()).unwrap();
-        let key = QueueKey::derive_for_wallet_entropy(&[9;32], Network::Floonet, &[7;32]).unwrap();
+        assert_eq!(fs::canonicalize(dir.parent().checked()?).checked()?, crate::synthetic_test_temp()?);
+        assert!(dir.file_name().checked()?.to_string_lossy().starts_with("fly-queue-store-test-"));
+        let sender = PublicKey::parse(&std::env::var("FLY_QUEUE_TEST_SENDER").checked()?).checked()?;
+        let key = QueueKey::derive_for_wallet_entropy(&[9;32], Network::Floonet, &[7;32]).checked()?;
         let source = [0x51;32];
-        let slot = queue_record::incoming_event_reply_slot(&key, Network::Floonet, &[7;32], sender, &source).unwrap();
-        let (identity, message) = load_correlated_recoverable(&dir, &key, Network::Floonet, &[7;32], &slot, sender, &source, 1000).unwrap();
-        assert_eq!(identity.recipient.to_string(), std::env::var("FLY_QUEUE_TEST_RECIPIENT").unwrap());
-        assert_eq!(message.event.id.to_string(), std::env::var("FLY_QUEUE_TEST_EVENT").unwrap());
+        let slot = queue_record::incoming_event_reply_slot(&key, Network::Floonet, &[7;32], sender, &source).checked()?;
+        let (identity, message) = load_correlated_recoverable(&dir, &key, Network::Floonet, &[7;32], &slot, sender, &source, 1000).checked()?;
+        assert_eq!(identity.recipient.to_string(), std::env::var("FLY_QUEUE_TEST_RECIPIENT").checked()?);
+        assert_eq!(message.event.id.to_string(), std::env::var("FLY_QUEUE_TEST_EVENT").checked()?);
         assert!(load_correlated_recoverable(&dir, &key, Network::Floonet, &[7;32], &slot, sender, &[0x52;32], 1000).is_err());
+        Ok(())
     }
 
     #[tokio::test]
-    async fn correlated_reply_recovers_in_new_process_from_source_event() {
-        let dir = directory(); let (mut identity, prepared, _) = fixture().await;
-        let key = QueueKey::derive_from_wallet_entropy(&[9;32], &identity).unwrap();
+    async fn correlated_reply_recovers_in_new_process_from_source_event() -> TestResult {
+        let dir = directory()?; let (mut identity, prepared, _) = fixture().await?;
+        let key = QueueKey::derive_from_wallet_entropy(&[9;32], &identity).checked()?;
         let source = [0x51;32];
-        identity.slot = queue_record::incoming_event_reply_slot(&key, identity.network, &identity.wallet_id, identity.sender, &source).unwrap();
-        persist_correlated_recoverable(&dir, &key, &identity, &prepared, 1000, &source).unwrap();
-        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+        identity.slot = queue_record::incoming_event_reply_slot(&key, identity.network, &identity.wallet_id, identity.sender, &source).checked()?;
+        persist_correlated_recoverable(&dir, &key, &identity, &prepared, 1000, &source).checked()?;
+        let mut child = std::process::Command::new(std::env::current_exe().checked()?)
             .args(["nostr::queue_store::tests::reopen_correlated_child", "--exact", "--test-threads=1"])
             .env("FLY_CORRELATED_TEST_DIR", &dir)
             .env("FLY_QUEUE_TEST_SENDER", identity.sender.to_string())
             .env("FLY_QUEUE_TEST_RECIPIENT", identity.recipient.to_string())
             .env("FLY_QUEUE_TEST_EVENT", prepared.event.id.to_string())
             .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped())
-            .spawn().unwrap();
+            .spawn().checked()?;
         let deadline = std::time::Instant::now() + Duration::from_secs(20);
         loop {
-            if child.try_wait().unwrap().is_some() { break; }
-            if std::time::Instant::now() >= deadline { let _ = child.kill(); let _ = child.wait(); panic!("synthetic child timed out"); }
+            if child.try_wait().checked()?.is_some() { break; }
+            if std::time::Instant::now() >= deadline { let _ = child.kill(); let _ = child.wait(); return Err(TestFailure::new("synthetic child timed out")); }
             std::thread::sleep(Duration::from_millis(20));
         }
-        let output = child.wait_with_output().unwrap();
+        let output = child.wait_with_output().checked()?;
         assert!(output.status.success());
         assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"));
+        Ok(())
     }
 
     #[tokio::test]
-    async fn recoverable_record_reopens_in_new_process_without_recipient_hint() {
-        let dir = directory(); let (identity, prepared, _) = fixture().await;
-        let key = QueueKey::derive_from_wallet_entropy(&[9;32], &identity).unwrap();
-        persist_recoverable(&dir, &key, &identity, &prepared, 1000).unwrap();
-        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+    async fn recoverable_record_reopens_in_new_process_without_recipient_hint() -> TestResult {
+        let dir = directory()?; let (identity, prepared, _) = fixture().await?;
+        let key = QueueKey::derive_from_wallet_entropy(&[9;32], &identity).checked()?;
+        persist_recoverable(&dir, &key, &identity, &prepared, 1000).checked()?;
+        let mut child = std::process::Command::new(std::env::current_exe().checked()?)
             .args(["nostr::queue_store::tests::reopen_recoverable_child", "--exact", "--test-threads=1"])
             .env("FLY_RECOVERABLE_TEST_DIR", &dir)
             .env("FLY_QUEUE_TEST_SENDER", identity.sender.to_string())
             .env("FLY_QUEUE_TEST_RECIPIENT", identity.recipient.to_string())
             .env("FLY_QUEUE_TEST_EVENT", prepared.event.id.to_string())
             .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped())
-            .spawn().unwrap();
+            .spawn().checked()?;
         let deadline = std::time::Instant::now() + Duration::from_secs(20);
         loop {
-            if child.try_wait().unwrap().is_some() { break; }
-            if std::time::Instant::now() >= deadline { let _ = child.kill(); let _ = child.wait(); panic!("synthetic child timed out"); }
+            if child.try_wait().checked()?.is_some() { break; }
+            if std::time::Instant::now() >= deadline { let _ = child.kill(); let _ = child.wait(); return Err(TestFailure::new("synthetic child timed out")); }
             std::thread::sleep(Duration::from_millis(20));
         }
-        let output = child.wait_with_output().unwrap();
+        let output = child.wait_with_output().checked()?;
         assert!(output.status.success());
         assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"));
+        Ok(())
     }
 
     #[tokio::test]
-    async fn recoverable_status_distinguishes_expiry_ack_and_corruption() {
-        let dir = directory(); let (identity, prepared, _) = fixture().await;
-        let key = QueueKey::derive_from_wallet_entropy(&[9;32], &identity).unwrap();
-        persist_recoverable(&dir, &key, &identity, &prepared, 1000).unwrap();
+    async fn recoverable_status_distinguishes_expiry_ack_and_corruption() -> TestResult {
+        let dir = directory()?; let (identity, prepared, _) = fixture().await?;
+        let key = QueueKey::derive_from_wallet_entropy(&[9;32], &identity).checked()?;
+        persist_recoverable(&dir, &key, &identity, &prepared, 1000).checked()?;
         let status = |now| recoverable_status(&dir, &key, identity.network, &identity.wallet_id,
             &identity.slot, identity.sender, now).map(|(_, status)| status);
         assert_eq!(status(1000), Ok(OutgoingStatus::Unacknowledged { delivery_window_expired: false }));
         assert_eq!(status(1900), Ok(OutgoingStatus::Unacknowledged { delivery_window_expired: true }));
-        mark_acknowledged(&dir, &key, &identity, &prepared).unwrap();
+        mark_acknowledged(&dir, &key, &identity, &prepared).checked()?;
         assert_eq!(status(1900), Ok(OutgoingStatus::RelayAccepted { delivery_window_expired: true }));
-        let path = ack_target(&dir, &identity).unwrap();
-        let mut bytes = fs::read(&path).unwrap(); let last = bytes.len() - 1; bytes[last] ^= 1;
-        fs::write(path, bytes).unwrap();
+        let path = ack_target(&dir, &identity).checked()?;
+        let mut bytes = fs::read(&path).checked()?; *bytes.last_mut().checked()? ^= 1;
+        fs::write(path, bytes).checked()?;
         assert!(status(1900).is_err());
+        Ok(())
     }
 
     #[tokio::test]
-    async fn recoverable_history_is_readable_after_expiry_but_cannot_be_republished() {
-        let dir = directory(); let (identity, mut prepared, _) = fixture().await;
+    async fn recoverable_history_is_readable_after_expiry_but_cannot_be_republished() -> TestResult {
+        let dir = directory()?; let (identity, mut prepared, _) = fixture().await?;
         prepared.local_history = Some(zeroize::Zeroizing::new("synthetic retained S1".to_owned()));
-        let key = QueueKey::derive_from_wallet_entropy(&[9;32], &identity).unwrap();
-        persist_recoverable(&dir, &key, &identity, &prepared, 1000).unwrap();
+        let key = QueueKey::derive_from_wallet_entropy(&[9;32], &identity).checked()?;
+        persist_recoverable(&dir, &key, &identity, &prepared, 1000).checked()?;
         assert!(load_recoverable(&dir, &key, identity.network, &identity.wallet_id, &identity.slot, identity.sender, 1900).is_err());
-        let (recovered, history) = load_recoverable_history(&dir, &key, identity.network, &identity.wallet_id, &identity.slot, identity.sender).unwrap();
+        let (recovered, history) = load_recoverable_history(&dir, &key, identity.network, &identity.wallet_id, &identity.slot, identity.sender).checked()?;
         assert_eq!(recovered.recipient, identity.recipient); assert_eq!(history.event_id, prepared.event.id);
         assert_eq!(history.text(), "synthetic retained S1");
-        let wrong = QueueKey::derive_from_wallet_entropy(&[8;32], &identity).unwrap();
+        let wrong = QueueKey::derive_from_wallet_entropy(&[8;32], &identity).checked()?;
         assert!(load_recoverable_history(&dir, &wrong, identity.network, &identity.wallet_id, &identity.slot, identity.sender).is_err());
         assert!(load_recoverable_history(&dir, &key, Network::Mainnet, &identity.wallet_id, &identity.slot, identity.sender).is_err());
+        Ok(())
     }
 
     #[tokio::test]
-    async fn acknowledgement_survives_new_process() {
-        let dir = directory(); let (identity, first, _) = fixture().await;
-        let key = QueueKey::derive(&[9; 32], &identity).unwrap();
-        persist(&dir, &key, &identity, &first, 1000).unwrap();
-        mark_acknowledged(&dir, &key, &identity, &first).unwrap();
-        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+    async fn acknowledgement_survives_new_process() -> TestResult {
+        let dir = directory()?; let (identity, first, _) = fixture().await?;
+        let key = QueueKey::derive(&[9; 32], &identity).checked()?;
+        persist(&dir, &key, &identity, &first, 1000).checked()?;
+        mark_acknowledged(&dir, &key, &identity, &first).checked()?;
+        let mut child = std::process::Command::new(std::env::current_exe().checked()?)
             .args(["nostr::queue_store::tests::reopen_child", "--exact", "--test-threads=1"])
             .env("FLY_QUEUE_REOPEN_DIR", &dir).env("FLY_QUEUE_EXPECT_ACK", "1")
             .env("FLY_QUEUE_TEST_SENDER", identity.sender.to_string())
             .env("FLY_QUEUE_TEST_RECIPIENT", identity.recipient.to_string())
             .env("FLY_QUEUE_TEST_EVENT", first.event.id.to_string())
             .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped())
-            .spawn().unwrap();
+            .spawn().checked()?;
         let deadline = std::time::Instant::now() + Duration::from_secs(20);
         loop {
-            if child.try_wait().unwrap().is_some() { break; }
-            if std::time::Instant::now() >= deadline { let _ = child.kill(); let _ = child.wait(); panic!("synthetic child timed out"); }
+            if child.try_wait().checked()?.is_some() { break; }
+            if std::time::Instant::now() >= deadline { let _ = child.kill(); let _ = child.wait(); return Err(TestFailure::new("synthetic child timed out")); }
             std::thread::sleep(Duration::from_millis(20));
         }
-        let output = child.wait_with_output().unwrap();
+        let output = child.wait_with_output().checked()?;
         assert!(output.status.success());
         assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"));
+        Ok(())
     }
 
-    #[cfg(feature = "repo-linked-tests")]
+    #[cfg(feature = "windows-vault-queue-research")]
     #[test]
-    fn vault_queue_reopen_child() {
+    fn vault_queue_reopen_child() -> TestResult {
         use fly_vault_research::{Network as VaultNetwork, WalletIdentity};
-        let Some(dir) = std::env::var_os("FLY_VAULT_QUEUE_DIR") else { return; };
+        let Some(dir) = std::env::var_os("FLY_VAULT_QUEUE_DIR") else { return Ok(()); };
         let dir = PathBuf::from(dir);
-        let root = PathBuf::from(std::env::var_os("FLY_ROOT").unwrap());
-        assert_eq!(fs::canonicalize(&root).unwrap(), fs::canonicalize(r"C:\DHW\GrinSight\FlyClient").unwrap());
-        assert_eq!(fs::canonicalize(dir.parent().unwrap()).unwrap(), fs::canonicalize(root.join(".tmp")).unwrap());
-        assert!(dir.file_name().unwrap().to_string_lossy().starts_with("fly-queue-store-test-"));
-        assert!(safe_metadata(&fs::symlink_metadata(&dir).unwrap()));
-        let sender = PublicKey::parse(&std::env::var("FLY_QUEUE_TEST_SENDER").unwrap()).unwrap();
-        let recipient = PublicKey::parse(&std::env::var("FLY_QUEUE_TEST_RECIPIENT").unwrap()).unwrap();
-        let hex = std::env::var("FLY_QUEUE_TEST_WALLET_ID").unwrap();
+        assert_eq!(fs::canonicalize(dir.parent().checked()?).checked()?, crate::synthetic_test_temp()?);
+        assert!(dir.file_name().checked()?.to_string_lossy().starts_with("fly-queue-store-test-"));
+        assert!(safe_metadata(&fs::symlink_metadata(&dir).checked()?));
+        let sender = PublicKey::parse(&std::env::var("FLY_QUEUE_TEST_SENDER").checked()?).checked()?;
+        let recipient = PublicKey::parse(&std::env::var("FLY_QUEUE_TEST_RECIPIENT").checked()?).checked()?;
+        let hex = std::env::var("FLY_QUEUE_TEST_WALLET_ID").checked()?;
         assert_eq!(hex.len(), 64);
         let mut wallet_id = [0u8; 32];
-        for (i, byte) in wallet_id.iter_mut().enumerate() { *byte = u8::from_str_radix(&hex[i*2..i*2+2], 16).unwrap(); }
+        for (i, byte) in wallet_id.iter_mut().enumerate() { *byte = u8::from_str_radix(&hex[i*2..i*2+2], 16).checked()?; }
         let identity = QueueIdentity { network: Network::Floonet, wallet_id, slot: [3; 16], sender, recipient };
-        let container = fs::read(dir.join("synthetic-seed.vault")).unwrap();
+        let container = fs::read(dir.join("synthetic-seed.vault")).checked()?;
         assert!(container.len() <= 16 * 1024);
         let vault_id = WalletIdentity { network: VaultNetwork::Floonet, wallet_id: identity.wallet_id };
-        let entropy = fly_vault_research::verified_wallet::open_wallet(&container, "synthetic-password", &vault_id).unwrap();
-        let actual = fly_core::wallet_identity_research::from_entropy(&entropy, fly_core::wallet_identity_research::Network::Floonet).unwrap();
+        let entropy = fly_vault_research::verified_wallet::open_wallet(&container, "synthetic-password", &vault_id).checked()?;
+        let actual = fly_core::wallet_identity_research::from_entropy(&entropy, fly_core::wallet_identity_research::Network::Floonet).checked()?;
         assert_eq!(actual, identity.wallet_id);
-        let key = QueueKey::derive_from_wallet_entropy(&entropy, &identity).unwrap();
-        let recovered = load(&dir, &key, &identity, 1000).unwrap();
-        assert_eq!(recovered.event.id.to_string(), std::env::var("FLY_QUEUE_TEST_EVENT").unwrap());
+        let key = QueueKey::derive_from_wallet_entropy(&entropy, &identity).checked()?;
+        let recovered = load(&dir, &key, &identity, 1000).checked()?;
+        assert_eq!(recovered.event.id.to_string(), std::env::var("FLY_QUEUE_TEST_EVENT").checked()?);
         assert!(load(&dir, &key, &identity, 1900).is_err());
-        let history = load_history(&dir, &key, &identity).unwrap();
+        let history = load_history(&dir, &key, &identity).checked()?;
         assert_eq!(history.event_id, recovered.event.id);
         assert_eq!(history.text(), "synthetic queue test");
+        Ok(())
     }
 
-    #[cfg(feature = "repo-linked-tests")]
+    #[cfg(feature = "windows-vault-queue-research")]
     #[tokio::test]
-    async fn vault_backed_queue_reopens_in_new_process() {
+    async fn vault_backed_queue_reopens_in_new_process() -> TestResult {
         use fly_vault_research::{Network as VaultNetwork, WalletIdentity};
         use zeroize::Zeroizing;
-        let dir = directory(); let (mut identity, mut first, _) = fixture().await;
+        let dir = directory()?; let (mut identity, mut first, _) = fixture().await?;
         first.local_history = Some(Zeroizing::new("synthetic queue test".to_owned()));
         let seed = Zeroizing::new([0x42u8; 16]);
-        identity.wallet_id = fly_core::wallet_identity_research::from_entropy(&*seed, fly_core::wallet_identity_research::Network::Floonet).unwrap();
+        identity.wallet_id = fly_core::wallet_identity_research::from_entropy(&*seed, fly_core::wallet_identity_research::Network::Floonet).checked()?;
         let vault_id = WalletIdentity { network: VaultNetwork::Floonet, wallet_id: identity.wallet_id };
-        let sealed = fly_vault_research::verified_wallet::seal_wallet(&*seed, "synthetic-password", VaultNetwork::Floonet).unwrap();
+        let sealed = fly_vault_research::verified_wallet::seal_wallet(&*seed, "synthetic-password", VaultNetwork::Floonet).checked()?;
         assert_eq!(sealed.identity, vault_id);
         let container = sealed.container;
         let vault_path = dir.join("synthetic-seed.vault");
-        OpenOptions::new().write(true).create_new(true).open(vault_path).unwrap().write_all(&container).unwrap();
-        let entropy = fly_vault_research::verified_wallet::open_wallet(&container, "synthetic-password", &vault_id).unwrap();
-        let key = QueueKey::derive_from_wallet_entropy(&entropy, &identity).unwrap();
-        persist(&dir, &key, &identity, &first, 1000).unwrap();
+        OpenOptions::new().write(true).create_new(true).open(vault_path).checked()?.write_all(&container).checked()?;
+        let entropy = fly_vault_research::verified_wallet::open_wallet(&container, "synthetic-password", &vault_id).checked()?;
+        let key = QueueKey::derive_from_wallet_entropy(&entropy, &identity).checked()?;
+        persist(&dir, &key, &identity, &first, 1000).checked()?;
         drop(key); drop(entropy); drop(seed);
-        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+        let mut child = std::process::Command::new(std::env::current_exe().checked()?)
             .args(["nostr::queue_store::tests::vault_queue_reopen_child", "--exact", "--test-threads=1"])
             .env("FLY_VAULT_QUEUE_DIR", &dir)
             .env("FLY_QUEUE_TEST_SENDER", identity.sender.to_string())
@@ -1232,113 +1246,116 @@ mod tests {
             .env("FLY_QUEUE_TEST_WALLET_ID", identity.wallet_id.iter().map(|b| format!("{b:02x}")).collect::<String>())
             .env("FLY_QUEUE_TEST_EVENT", first.event.id.to_string())
             .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped())
-            .spawn().unwrap();
+            .spawn().checked()?;
         let deadline = std::time::Instant::now() + Duration::from_secs(20);
         loop {
-            if child.try_wait().unwrap().is_some() { break; }
-            if std::time::Instant::now() >= deadline { let _ = child.kill(); let _ = child.wait(); panic!("synthetic child timed out"); }
+            if child.try_wait().checked()?.is_some() { break; }
+            if std::time::Instant::now() >= deadline { let _ = child.kill(); let _ = child.wait(); return Err(TestFailure::new("synthetic child timed out")); }
             std::thread::sleep(Duration::from_millis(20));
         }
-        let output = child.wait_with_output().unwrap();
+        let output = child.wait_with_output().checked()?;
         assert!(output.status.success());
         assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"));
+        Ok(())
     }
 
     #[test]
-    fn race_child() {
+    fn race_child() -> TestResult {
         use std::io::Read;
-        let Some(which) = std::env::var_os("FLY_QUEUE_RACE_CHILD") else { return; };
-        let which = which.to_str().unwrap();
+        let Some(which) = std::env::var_os("FLY_QUEUE_RACE_CHILD") else { return Ok(()); };
+        let which = which.to_str().checked()?;
         assert!(matches!(which, "a" | "b"));
-        let dir = PathBuf::from(std::env::var_os("FLY_QUEUE_RACE_DIR").unwrap());
-        let root = PathBuf::from(std::env::var_os("FLY_ROOT").unwrap());
-        assert_eq!(fs::canonicalize(&root).unwrap(), fs::canonicalize(r"C:\DHW\GrinSight\FlyClient").unwrap());
-        assert_eq!(fs::canonicalize(dir.parent().unwrap()).unwrap(), fs::canonicalize(root.join(".tmp")).unwrap());
-        assert!(dir.file_name().unwrap().to_string_lossy().starts_with("fly-queue-store-test-"));
-        assert!(safe_metadata(&fs::symlink_metadata(&dir).unwrap()));
-        let sender = PublicKey::parse(&std::env::var("FLY_QUEUE_TEST_SENDER").unwrap()).unwrap();
-        let recipient = PublicKey::parse(&std::env::var("FLY_QUEUE_TEST_RECIPIENT").unwrap()).unwrap();
+        let dir = PathBuf::from(std::env::var_os("FLY_QUEUE_RACE_DIR").checked()?);
+        assert_eq!(fs::canonicalize(dir.parent().checked()?).checked()?, crate::synthetic_test_temp()?);
+        assert!(dir.file_name().checked()?.to_string_lossy().starts_with("fly-queue-store-test-"));
+        assert!(safe_metadata(&fs::symlink_metadata(&dir).checked()?));
+        let sender = PublicKey::parse(&std::env::var("FLY_QUEUE_TEST_SENDER").checked()?).checked()?;
+        let recipient = PublicKey::parse(&std::env::var("FLY_QUEUE_TEST_RECIPIENT").checked()?).checked()?;
         let identity = QueueIdentity { network: Network::Floonet, wallet_id: [7; 32], slot: [3; 16], sender, recipient };
-        let event = Event::from_json(std::env::var("FLY_QUEUE_TEST_ENVELOPE").unwrap()).unwrap();
+        let event = Event::from_json(std::env::var("FLY_QUEUE_TEST_ENVELOPE").checked()?).checked()?;
         let prepared = PreparedMessage { event, sender, recipient, expires_at: 1900, local_history: None };
-        let key = QueueKey::derive(&[9; 32], &identity).unwrap();
-        OpenOptions::new().write(true).create_new(true).open(dir.join(format!("ready-{which}"))).unwrap();
-        let mut signal = [0u8; 1]; std::io::stdin().read_exact(&mut signal).unwrap();
+        let key = QueueKey::derive(&[9; 32], &identity).checked()?;
+        OpenOptions::new().write(true).create_new(true).open(dir.join(format!("ready-{which}"))).checked()?;
+        let mut signal = [0u8; 1]; std::io::stdin().read_exact(&mut signal).checked()?;
         assert_eq!(signal, [1]);
         match persist(&dir, &key, &identity, &prepared, 1000) {
             Ok(()) => println!("SYNTHETIC_RACE_WON"),
             Err(StoreError::Indeterminate | StoreError::Busy) => println!("SYNTHETIC_RACE_REFUSED"),
-            Err(error) => panic!("unexpected synthetic store error: {error:?}"),
+            Err(error) => return Err(TestFailure::new(format_args!("unexpected synthetic store error: {error:?}"))),
         }
+        Ok(())
     }
 
     #[tokio::test]
-    async fn separate_process_writers_do_not_replace_each_other() {
+    async fn separate_process_writers_do_not_replace_each_other() -> TestResult {
         use std::io::Write;
         use std::process::{Command, Stdio};
-        let dir = directory(); let (identity, first, second) = fixture().await;
+        let dir = directory()?; let (identity, first, second) = fixture().await?;
         let first_id = first.event.id; let second_id = second.event.id;
         let mut children = Vec::new();
         for (which, item) in [("a", first), ("b", second)] {
-            children.push(Command::new(std::env::current_exe().unwrap())
+            children.push(Command::new(std::env::current_exe().checked()?)
                 .args(["nostr::queue_store::tests::race_child", "--exact", "--nocapture", "--test-threads=1"])
                 .env("FLY_QUEUE_RACE_CHILD", which).env("FLY_QUEUE_RACE_DIR", &dir)
                 .env("FLY_QUEUE_TEST_SENDER", identity.sender.to_string())
                 .env("FLY_QUEUE_TEST_RECIPIENT", identity.recipient.to_string())
                 .env("FLY_QUEUE_TEST_ENVELOPE", item.event.as_json())
-                .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap());
+                .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().checked()?);
         }
         let deadline = std::time::Instant::now() + Duration::from_secs(20);
         while !(dir.join("ready-a").exists() && dir.join("ready-b").exists()) {
             if std::time::Instant::now() >= deadline {
                 for child in &mut children { let _ = child.kill(); let _ = child.wait(); }
-                panic!("synthetic race children did not become ready");
+                return Err(TestFailure::new("synthetic race children did not become ready"));
             }
             std::thread::sleep(Duration::from_millis(20));
         }
-        for child in &mut children { child.stdin.take().unwrap().write_all(&[1]).unwrap(); }
+        for child in &mut children { child.stdin.take().checked()?.write_all(&[1]).checked()?; }
         let mut outputs = Vec::new();
         for mut child in children {
             let deadline = std::time::Instant::now() + Duration::from_secs(20);
             loop {
-                if child.try_wait().unwrap().is_some() { break; }
-                if std::time::Instant::now() >= deadline { let _ = child.kill(); let _ = child.wait(); panic!("synthetic race child timed out"); }
+                if child.try_wait().checked()?.is_some() { break; }
+                if std::time::Instant::now() >= deadline { let _ = child.kill(); let _ = child.wait(); return Err(TestFailure::new("synthetic race child timed out")); }
                 std::thread::sleep(Duration::from_millis(20));
             }
-            let output = child.wait_with_output().unwrap(); assert!(output.status.success());
+            let output = child.wait_with_output().checked()?; assert!(output.status.success());
             outputs.push(String::from_utf8_lossy(&output.stdout).to_string());
         }
         assert_eq!(outputs.iter().filter(|s| s.contains("SYNTHETIC_RACE_WON")).count(), 1);
         assert_eq!(outputs.iter().filter(|s| s.contains("SYNTHETIC_RACE_REFUSED")).count(), 1);
-        let key = QueueKey::derive(&[9; 32], &identity).unwrap();
-        let loaded = load(&dir, &key, &identity, 1000).unwrap().event.id;
+        let key = QueueKey::derive(&[9; 32], &identity).checked()?;
+        let loaded = load(&dir, &key, &identity, 1000).checked()?.event.id;
         assert!(loaded == first_id || loaded == second_id);
+        Ok(())
     }
 
     #[test]
-    fn crash_child() {
+    fn crash_child() -> TestResult {
         use std::io::Read;
-        let Ok(stage) = std::env::var("FLY_QUEUE_CRASH_STAGE") else { return; };
+        let Ok(stage) = std::env::var("FLY_QUEUE_CRASH_STAGE") else { return Ok(()); };
         assert!(matches!(stage.as_str(), "sync" | "link"));
-        let dir = PathBuf::from(std::env::var_os("FLY_QUEUE_RACE_DIR").unwrap());
-        let root = PathBuf::from(std::env::var_os("FLY_ROOT").unwrap());
-        assert_eq!(fs::canonicalize(&root).unwrap(), fs::canonicalize(r"C:\DHW\GrinSight\FlyClient").unwrap());
-        assert_eq!(fs::canonicalize(dir.parent().unwrap()).unwrap(), fs::canonicalize(root.join(".tmp")).unwrap());
-        assert!(dir.file_name().unwrap().to_string_lossy().starts_with("fly-queue-store-test-"));
-        assert!(safe_metadata(&fs::symlink_metadata(&dir).unwrap()));
-        let sender = PublicKey::parse(&std::env::var("FLY_QUEUE_TEST_SENDER").unwrap()).unwrap();
-        let recipient = PublicKey::parse(&std::env::var("FLY_QUEUE_TEST_RECIPIENT").unwrap()).unwrap();
+        let dir = PathBuf::from(std::env::var_os("FLY_QUEUE_RACE_DIR").checked()?);
+        assert_eq!(fs::canonicalize(dir.parent().checked()?).checked()?, crate::synthetic_test_temp()?);
+        assert!(dir.file_name().checked()?.to_string_lossy().starts_with("fly-queue-store-test-"));
+        assert!(safe_metadata(&fs::symlink_metadata(&dir).checked()?));
+        let sender = PublicKey::parse(&std::env::var("FLY_QUEUE_TEST_SENDER").checked()?).checked()?;
+        let recipient = PublicKey::parse(&std::env::var("FLY_QUEUE_TEST_RECIPIENT").checked()?).checked()?;
         let mut identity = QueueIdentity { network: Network::Floonet, wallet_id: [7; 32], slot: [3; 16], sender, recipient };
-        let event = Event::from_json(std::env::var("FLY_QUEUE_TEST_ENVELOPE").unwrap()).unwrap();
+        let event = Event::from_json(std::env::var("FLY_QUEUE_TEST_ENVELOPE").checked()?).checked()?;
         let prepared = PreparedMessage { event, sender, recipient, expires_at: 1900, local_history: None };
-        let key = QueueKey::derive(&[9; 32], &identity).unwrap();
+        let key = QueueKey::derive(&[9; 32], &identity).checked()?;
+        let marker_error = std::cell::RefCell::new(None);
         let pause = || {
-            OpenOptions::new().write(true).create_new(true).open(dir.join("crash-ready")).unwrap();
+            if let Err(error) = OpenOptions::new().write(true).create_new(true).open(dir.join("crash-ready")) {
+                *marker_error.borrow_mut() = Some(error);
+                return;
+            }
             let mut signal = [0u8; 1]; let _ = std::io::stdin().read_exact(&mut signal);
         };
         if std::env::var_os("FLY_QUEUE_CORRELATED_CRASH").is_some() {
             let source = [0x51;32];
-            identity.slot = queue_record::incoming_event_reply_slot(&key, identity.network, &identity.wallet_id, identity.sender, &source).unwrap();
+            identity.slot = queue_record::incoming_event_reply_slot(&key, identity.network, &identity.wallet_id, identity.sender, &source).checked()?;
             let _ = persist_correlated_inner(&dir, &key, &identity, &prepared, 1000, &source,
                 || if stage == "sync" { pause(); }, || if stage == "link" { pause(); });
         } else if std::env::var_os("FLY_QUEUE_RECOVERABLE_CRASH").is_some() {
@@ -1348,7 +1365,7 @@ mod tests {
         } else if std::env::var_os("FLY_QUEUE_BOUND_CRASH").is_some() {
             let slate_id = [10; 16];
             identity.slot = queue_record::payment_operation_slot(&key, &identity, &slate_id,
-                queue_record::PaymentStage::Standard1).unwrap();
+                queue_record::PaymentStage::Standard1).checked()?;
             let _ = persist_bound_reply_inner(&dir, &key, &identity, &slate_id,
                 "BEGINSLATEPACK. original ENDSLATEPACK.", &prepared, 1000,
                 || if stage == "sync" { pause(); }, || if stage == "link" { pause(); });
@@ -1356,156 +1373,162 @@ mod tests {
             let _ = persist_inner(&dir, &key, &identity, &prepared, 1000,
                 || if stage == "sync" { pause(); }, || if stage == "link" { pause(); });
         }
+        marker_error.into_inner().map_or(Ok(()), |error| Err(TestFailure::new(error)))
     }
 
     #[tokio::test]
-    async fn killed_process_preserves_publication_boundary() {
+    async fn killed_process_preserves_publication_boundary() -> TestResult {
         use std::process::{Command, Stdio};
         for stage in ["sync", "link"] {
-            let dir = directory(); let (identity, prepared, _) = fixture().await;
+            let dir = directory()?; let (identity, prepared, _) = fixture().await?;
             let expected = prepared.event.id;
-            let mut child = Command::new(std::env::current_exe().unwrap())
+            let mut child = Command::new(std::env::current_exe().checked()?)
                 .args(["nostr::queue_store::tests::crash_child", "--exact", "--test-threads=1"])
                 .env("FLY_QUEUE_CRASH_STAGE", stage).env("FLY_QUEUE_RACE_DIR", &dir)
                 .env("FLY_QUEUE_TEST_SENDER", identity.sender.to_string())
                 .env("FLY_QUEUE_TEST_RECIPIENT", identity.recipient.to_string())
                 .env("FLY_QUEUE_TEST_ENVELOPE", prepared.event.as_json())
-                .stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
+                .stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().checked()?;
             let deadline = std::time::Instant::now() + Duration::from_secs(20);
             while !dir.join("crash-ready").exists() {
-                if child.try_wait().unwrap().is_some() { panic!("synthetic child ended before pause"); }
-                if std::time::Instant::now() >= deadline { let _ = child.kill(); let _ = child.wait(); panic!("synthetic child timed out"); }
+                if child.try_wait().checked()?.is_some() { return Err(TestFailure::new("synthetic child ended before pause")); }
+                if std::time::Instant::now() >= deadline { let _ = child.kill(); let _ = child.wait(); return Err(TestFailure::new("synthetic child timed out")); }
                 std::thread::sleep(Duration::from_millis(20));
             }
-            child.kill().unwrap(); child.wait().unwrap();
-            let key = QueueKey::derive(&[9; 32], &identity).unwrap();
+            child.kill().checked()?; child.wait().checked()?;
+            let key = QueueKey::derive(&[9; 32], &identity).checked()?;
             if stage == "sync" {
                 assert!(matches!(load(&dir, &key, &identity, 1000), Err(StoreError::InvalidRecord)));
-                persist(&dir, &key, &identity, &prepared, 1000).unwrap();
+                persist(&dir, &key, &identity, &prepared, 1000).checked()?;
             }
-            assert_eq!(load(&dir, &key, &identity, 1000).unwrap().event.id, expected);
+            assert_eq!(load(&dir, &key, &identity, 1000).checked()?.event.id, expected);
         }
+        Ok(())
     }
 
     #[tokio::test]
-    async fn killed_process_preserves_bound_reply_and_request_binding() {
+    async fn killed_process_preserves_bound_reply_and_request_binding() -> TestResult {
         use std::process::{Command, Stdio};
         for stage in ["sync", "link"] {
-            let dir = directory();
-            let (mut identity, prepared, _) = fixture().await;
-            let key = QueueKey::derive(&[9; 32], &identity).unwrap();
+            let dir = directory()?;
+            let (mut identity, prepared, _) = fixture().await?;
+            let key = QueueKey::derive(&[9; 32], &identity).checked()?;
             let slate_id = [10; 16];
             identity.slot = queue_record::payment_operation_slot(&key, &identity, &slate_id,
-                queue_record::PaymentStage::Standard1).unwrap();
+                queue_record::PaymentStage::Standard1).checked()?;
             let request = "BEGINSLATEPACK. original ENDSLATEPACK.";
-            let mut child = Command::new(std::env::current_exe().unwrap())
+            let mut child = Command::new(std::env::current_exe().checked()?)
                 .args(["nostr::queue_store::tests::crash_child", "--exact", "--test-threads=1"])
                 .env("FLY_QUEUE_CRASH_STAGE", stage).env("FLY_QUEUE_BOUND_CRASH", "1")
                 .env("FLY_QUEUE_RACE_DIR", &dir)
                 .env("FLY_QUEUE_TEST_SENDER", identity.sender.to_string())
                 .env("FLY_QUEUE_TEST_RECIPIENT", identity.recipient.to_string())
                 .env("FLY_QUEUE_TEST_ENVELOPE", prepared.event.as_json())
-                .stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
+                .stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().checked()?;
             let deadline = std::time::Instant::now() + Duration::from_secs(20);
             while !dir.join("crash-ready").exists() {
-                if child.try_wait().unwrap().is_some() { panic!("synthetic child ended before pause"); }
+                if child.try_wait().checked()?.is_some() { return Err(TestFailure::new("synthetic child ended before pause")); }
                 if std::time::Instant::now() >= deadline {
-                    let _ = child.kill(); let _ = child.wait(); panic!("synthetic child timed out");
+                    let _ = child.kill(); let _ = child.wait(); return Err(TestFailure::new("synthetic child timed out"));
                 }
                 std::thread::sleep(Duration::from_millis(20));
             }
-            child.kill().unwrap();
-            child.wait().unwrap();
+            child.kill().checked()?;
+            child.wait().checked()?;
             if stage == "sync" {
                 assert!(load_bound_reply(&dir, &key, &identity, &slate_id, request, 1000).is_err());
-                persist_bound_reply(&dir, &key, &identity, &slate_id, request, &prepared, 1000).unwrap();
+                persist_bound_reply(&dir, &key, &identity, &slate_id, request, &prepared, 1000).checked()?;
             }
-            assert_eq!(load_bound_reply(&dir, &key, &identity, &slate_id, request, 1000).unwrap().event.id,
+            assert_eq!(load_bound_reply(&dir, &key, &identity, &slate_id, request, 1000).checked()?.event.id,
                 prepared.event.id);
             assert!(load_bound_reply(&dir, &key, &identity, &slate_id,
                 "BEGINSLATEPACK. changed ENDSLATEPACK.", 1000).is_err());
             assert!(matches!(persist_bound_reply(&dir, &key, &identity, &slate_id, request, &prepared, 1000),
                 Err(StoreError::Indeterminate)));
         }
+        Ok(())
     }
 
     #[tokio::test]
-    async fn killed_process_preserves_recoverable_reply_boundary() {
+    async fn killed_process_preserves_recoverable_reply_boundary() -> TestResult {
         use std::process::{Command, Stdio};
         for stage in ["sync", "link"] {
-            let dir = directory(); let (identity, prepared, _) = fixture().await;
-            let key = QueueKey::derive(&[9;32], &identity).unwrap();
-            let mut child = Command::new(std::env::current_exe().unwrap())
+            let dir = directory()?; let (identity, prepared, _) = fixture().await?;
+            let key = QueueKey::derive(&[9;32], &identity).checked()?;
+            let mut child = Command::new(std::env::current_exe().checked()?)
                 .args(["nostr::queue_store::tests::crash_child", "--exact", "--test-threads=1"])
                 .env("FLY_QUEUE_CRASH_STAGE", stage).env("FLY_QUEUE_RECOVERABLE_CRASH", "1")
                 .env("FLY_QUEUE_RACE_DIR", &dir)
                 .env("FLY_QUEUE_TEST_SENDER", identity.sender.to_string())
                 .env("FLY_QUEUE_TEST_RECIPIENT", identity.recipient.to_string())
                 .env("FLY_QUEUE_TEST_ENVELOPE", prepared.event.as_json())
-                .stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
+                .stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().checked()?;
             let deadline = std::time::Instant::now() + Duration::from_secs(20);
             while !dir.join("crash-ready").exists() {
-                if child.try_wait().unwrap().is_some() { panic!("synthetic child ended before pause"); }
-                if std::time::Instant::now() >= deadline { let _ = child.kill(); let _ = child.wait(); panic!("synthetic child timed out"); }
+                if child.try_wait().checked()?.is_some() { return Err(TestFailure::new("synthetic child ended before pause")); }
+                if std::time::Instant::now() >= deadline { let _ = child.kill(); let _ = child.wait(); return Err(TestFailure::new("synthetic child timed out")); }
                 std::thread::sleep(Duration::from_millis(20));
             }
-            child.kill().unwrap(); child.wait().unwrap();
+            child.kill().checked()?; child.wait().checked()?;
             if stage == "sync" {
                 assert!(load_recoverable(&dir, &key, identity.network, &identity.wallet_id, &identity.slot, identity.sender, 1000).is_err());
-                persist_recoverable(&dir, &key, &identity, &prepared, 1000).unwrap();
+                persist_recoverable(&dir, &key, &identity, &prepared, 1000).checked()?;
             }
             let (recovered, event) = load_recoverable(&dir, &key, identity.network, &identity.wallet_id,
-                &identity.slot, identity.sender, 1000).unwrap();
+                &identity.slot, identity.sender, 1000).checked()?;
             assert_eq!(recovered.recipient, identity.recipient);
             assert_eq!(event.event.id, prepared.event.id);
             assert_eq!(persist_recoverable(&dir, &key, &identity, &prepared, 1000), Err(StoreError::Indeterminate));
         }
+        Ok(())
     }
 
     #[tokio::test]
-    async fn killed_process_recovers_correlated_stage_without_new_signature() {
+    async fn killed_process_recovers_correlated_stage_without_new_signature() -> TestResult {
         use std::process::{Command, Stdio};
         for stage in ["sync", "link"] {
-            let dir = directory(); let (mut identity, prepared, _) = fixture().await;
-            let key = QueueKey::derive(&[9;32], &identity).unwrap(); let source = [0x51;32];
-            identity.slot = queue_record::incoming_event_reply_slot(&key, identity.network, &identity.wallet_id, identity.sender, &source).unwrap();
-            let mut child = Command::new(std::env::current_exe().unwrap())
+            let dir = directory()?; let (mut identity, prepared, _) = fixture().await?;
+            let key = QueueKey::derive(&[9;32], &identity).checked()?; let source = [0x51;32];
+            identity.slot = queue_record::incoming_event_reply_slot(&key, identity.network, &identity.wallet_id, identity.sender, &source).checked()?;
+            let mut child = Command::new(std::env::current_exe().checked()?)
                 .args(["nostr::queue_store::tests::crash_child", "--exact", "--test-threads=1"])
                 .env("FLY_QUEUE_CRASH_STAGE", stage).env("FLY_QUEUE_CORRELATED_CRASH", "1")
                 .env("FLY_QUEUE_RACE_DIR", &dir)
                 .env("FLY_QUEUE_TEST_SENDER", identity.sender.to_string())
                 .env("FLY_QUEUE_TEST_RECIPIENT", identity.recipient.to_string())
                 .env("FLY_QUEUE_TEST_ENVELOPE", prepared.event.as_json())
-                .stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
+                .stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().checked()?;
             let deadline = std::time::Instant::now() + Duration::from_secs(20);
             while !dir.join("crash-ready").exists() {
-                if child.try_wait().unwrap().is_some() { panic!("synthetic child ended before pause"); }
-                if std::time::Instant::now() >= deadline { let _ = child.kill(); let _ = child.wait(); panic!("synthetic child timed out"); }
+                if child.try_wait().checked()?.is_some() { return Err(TestFailure::new("synthetic child ended before pause")); }
+                if std::time::Instant::now() >= deadline { let _ = child.kill(); let _ = child.wait(); return Err(TestFailure::new("synthetic child timed out")); }
                 std::thread::sleep(Duration::from_millis(20));
             }
-            child.kill().unwrap(); child.wait().unwrap();
+            child.kill().checked()?; child.wait().checked()?;
             assert!(recover_correlated_stage(&dir, &key, &identity, &[0x52;32], 1000).is_err());
             let mut wrong = identity; wrong.recipient = Keys::generate().public_key();
             assert!(recover_correlated_stage(&dir, &key, &wrong, &source, 1000).is_err());
-            assert_eq!(recover_correlated_stage(&dir, &key, &identity, &source, 1000).unwrap(),
+            assert_eq!(recover_correlated_stage(&dir, &key, &identity, &source, 1000).checked()?,
                 if stage == "sync" { StageRecovery::Restored } else { StageRecovery::AlreadyPresent });
             let (recovered, event) = load_correlated_recoverable(&dir, &key, identity.network, &identity.wallet_id,
-                &identity.slot, identity.sender, &source, 1000).unwrap();
+                &identity.slot, identity.sender, &source, 1000).checked()?;
             assert_eq!(recovered.recipient, identity.recipient); assert_eq!(event.event.id, prepared.event.id);
-            assert_eq!(recover_correlated_stage(&dir, &key, &identity, &source, 1000).unwrap(), StageRecovery::AlreadyPresent);
+            assert_eq!(recover_correlated_stage(&dir, &key, &identity, &source, 1000).checked()?, StageRecovery::AlreadyPresent);
         }
+        Ok(())
     }
 
     #[tokio::test]
-    async fn ambiguous_correlated_stages_are_not_published() {
-        let dir = directory(); let (mut identity, prepared, _) = fixture().await;
-        let key = QueueKey::derive(&[9;32], &identity).unwrap(); let source = [0x51;32];
-        identity.slot = queue_record::incoming_event_reply_slot(&key, identity.network, &identity.wallet_id, identity.sender, &source).unwrap();
+    async fn ambiguous_correlated_stages_are_not_published() -> TestResult {
+        let dir = directory()?; let (mut identity, prepared, _) = fixture().await?;
+        let key = QueueKey::derive(&[9;32], &identity).checked()?; let source = [0x51;32];
+        identity.slot = queue_record::incoming_event_reply_slot(&key, identity.network, &identity.wallet_id, identity.sender, &source).checked()?;
         for suffix in ["01".repeat(16), "02".repeat(16)] {
-            let record = queue_record::seal_correlated_recoverable(&key, &identity, &prepared, 1000, &source).unwrap();
-            fs::write(dir.join(format!(".flyr-{suffix}.tmp")), record).unwrap();
+            let record = queue_record::seal_correlated_recoverable(&key, &identity, &prepared, 1000, &source).checked()?;
+            fs::write(dir.join(format!(".flyr-{suffix}.tmp")), record).checked()?;
         }
         assert_eq!(recover_correlated_stage(&dir, &key, &identity, &source, 1000), Err(StoreError::Indeterminate));
-        assert!(!target(&dir, &identity).unwrap().exists());
+        assert!(!target(&dir, &identity).checked()?.exists());
+        Ok(())
     }
 }

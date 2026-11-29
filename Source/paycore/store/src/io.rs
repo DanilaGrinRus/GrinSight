@@ -55,3 +55,18 @@ pub trait Guard {
     /// Replace the stored value. Must be durable on return.
     fn store(&self, value: &GuardValue) -> io::Result<()>;
 }
+
+/// A directory with its exclusive lock already held. This lets a caller
+/// prepare the journal's guard under the same lock that the store will own.
+pub struct LockedDir<D: Dir> {
+    pub(crate) dir: D,
+    pub(crate) lock: D::Lock,
+}
+
+impl<D: Dir> LockedDir<D> {
+    /// Acquire the existing journal lock before doing any preparatory work.
+    pub fn acquire(dir: D) -> io::Result<Self> {
+        let lock = dir.lock()?;
+        Ok(Self { dir, lock })
+    }
+}

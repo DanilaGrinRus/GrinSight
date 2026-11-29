@@ -1,0 +1,217 @@
+use super::*;
+use fly_paycore_bridge::ports::GlauxControl;
+
+#[derive(Default)]
+struct DialState {
+    started: bool,
+    ready: bool,
+    wrote: bool,
+    expired_reply: Option<Incoming>,
+}
+struct ControlledDial(Rc<RefCell<DialState>>);
+
+impl Mailbox for ControlledDial {
+    fn seal(&mut self, _: &[u8; 32], _: &str) -> Result<Envelope, String> {
+        Ok(Envelope {
+            event_id: [11; 32],
+            bytes: fly_paycore_mailbox::GLAUX_ENVELOPE_MAGIC.to_vec(),
+            expires_at: WINDOW_END,
+        })
+    }
+    fn publish(&mut self, _: &Envelope) -> Published {
+        let mut state = self.0.borrow_mut();
+        if state.started && state.ready {
+            state.wrote = true;
+            state.started = false;
+            Published::Accepted
+        } else {
+            state.started = true;
+            Published::Busy
+        }
+    }
+    fn next_incoming(&mut self) -> Option<Incoming> {
+        self.0.borrow().expired_reply.as_ref().map(|message| Incoming {
+            id: message.id,
+            from: message.from,
+            text: message.text.clone(),
+        })
+    }
+    fn resend_reply(&mut self, id: &[u8; 32]) -> Option<Published> {
+        self.0.borrow().expired_reply.as_ref()
+            .filter(|message| message.id == *id)
+            .map(|_| Published::Expired)
+    }
+    fn reply(&mut self, _: &[u8; 32], _: &str) -> Published {
+        Published::Busy
+    }
+    fn done(&mut self, id: &[u8; 32]) {
+        let mut state = self.0.borrow_mut();
+        if state.expired_reply.as_ref().is_some_and(|message| message.id == *id) {
+            state.expired_reply = None;
+        }
+    }
+}
+impl GlauxControl for ControlledDial {
+    fn payment_dial(&self, _: &[u8; 32]) -> Option<bool> {
+        let state = self.0.borrow();
+        state.started.then_some(state.ready)
+    }
+    fn discard_ready_dial(&mut self, _: &[u8; 32]) {
+        self.0.borrow_mut().started = false;
+    }
+    fn active(&self) -> bool {
+        true
+    }
+    fn configure(&mut self, _: bool, _: &str, _: &str) -> Result<(), String> {
+        Ok(())
+    }
+    fn status(&self) -> Value {
+        Value::Null
+    }
+    fn inspect_invite(&self, _: &str) -> Result<([u8; 32], Option<[u8; 32]>, String), String> {
+        Err("unused".into())
+    }
+    fn update_contacts(&mut self, _: &[([u8; 32], String)]) {}
+}
+
+impl GlauxControl for Post {
+    fn active(&self) -> bool { true }
+    fn status(&self) -> Value { Value::Null }
+    fn configure(&mut self, _: bool, _: &str, _: &str) -> Result<(), String> { Ok(()) }
+    fn inspect_invite(&self, _: &str) -> Result<([u8; 32], Option<[u8; 32]>, String), String> {
+        Err("unused".into())
+    }
+    fn update_contacts(&mut self, _: &[([u8; 32], String)]) {}
+}
+
+#[test]
+fn both_mailboxes_share_the_new_reply_budget_and_keep_deferred_requests() -> TestResult {
+    let World { relay, mut a, mut b, .. } = world(true)?;
+    let now = Instant::now();
+    b.monotonic.set(Some(now));
+    let send = prepare(&mut a, 2, GRIN)?;
+    let s1 = (*send.get("slate").checked()?).as_str().checked()?;
+    a.rpc("paycore.delivery.pump", json!({}))?.checked()?;
+    relay.borrow_mut().mode = Mode::Down;
+    assert_eq!(b.kinds()?, vec!["reply_pending"]);
+    let (cached_id, cached_reply) = {
+        let post = b.post.0.borrow();
+        let (id, reply) = post.replies.first_key_value().checked()?;
+        (*id, reply.clone())
+    };
+
+    let glaux_relay = Relay::new();
+    glaux_relay.borrow_mut().next_id = 100;
+    let glaux = Post(Rc::new(RefCell::new(PostState {
+        me: contact(2)?, relay: glaux_relay.clone(), done: BTreeSet::new(),
+        round: BTreeSet::new(), replies: BTreeMap::new(), seals: 0,
+    })));
+    for seed in [70, 71] {
+        let key = ed25519_dalek::SigningKey::from_bytes(&[seed; 32]).verifying_key().to_bytes();
+        b.b()?.core_mut().contact_set_glaux(key, "Local", "glaux2:test", None).checked()?;
+        for _ in 0..3 {
+            glaux_relay.borrow_mut().inject(key, contact(2)?, s1)?;
+        }
+    }
+    b.b()?.set_glaux_mailbox(Box::new(glaux.clone()));
+    for seed in [3, 4] {
+        b.b()?.core_mut().contact_set(contact(seed)?, "Relay contact", None).checked()?;
+        for _ in 0..3 {
+            relay.borrow_mut().inject(contact(seed)?, contact(2)?, s1)?;
+        }
+    }
+    {
+        let mut relay = relay.borrow_mut();
+        let original = relay.stored.remove(0);
+        assert_eq!(original.0, cached_id);
+        relay.stored.push(original);
+        let chat = format!("{}hello", fly_paycore_wallet::MESSAGE_PREFIX);
+        relay.inject(contact(1)?, contact(2)?, &chat)?;
+        relay.mode = Mode::Up;
+    }
+
+    let result = b.rpc("paycore.delivery.receive", json!({}))?.checked()?;
+    let events = (*result.get("events").checked()?).as_array().checked()?;
+    let busy: BTreeSet<_> = events.iter()
+        .filter(|event| event["reason"] == "auto_receive_busy")
+        .map(|event| event.get("id").and_then(Value::as_str).checked())
+        .collect::<TestResult<BTreeSet<_>>>()?;
+    assert_eq!(busy.len(), 5, "the two routes must spend one shared budget");
+    assert!(events.iter().any(|event| event["id"] == hex(&cached_id) && event["kind"] == "payment_answered"));
+    assert!(events.iter().any(|event| event["kind"] == "message"));
+    {
+        let post = b.post.0.borrow();
+        let saved = post.replies.get(&cached_id).checked()?;
+        assert_eq!((&saved.event_id, &saved.bytes), (&cached_reply.event_id, &cached_reply.bytes));
+    }
+
+    let done = |b: &Wallet| (b.post.0.borrow().done.len(), glaux.0.borrow().done.len());
+    let (nostr_done, glaux_done) = done(&b);
+    assert_eq!(nostr_done + glaux_done, 9);
+    assert!(b.kinds()?.iter().any(|kind| kind == "deferred"));
+    assert_eq!(done(&b), (nostr_done, glaux_done));
+    b.monotonic.set(Some(now + Duration::from_millis(250)));
+    assert_eq!(b.kinds()?.iter().filter(|kind| kind.as_str() == "payment_answered").count(), 1);
+    b.monotonic.set(Some(now + Duration::from_secs(2)));
+    b.kinds()?;
+    assert_eq!(done(&b), (8, 6));
+    assert_eq!(b.post.0.borrow().seals, 7);
+    assert_eq!(glaux.0.borrow().seals, 6);
+    Ok(())
+}
+
+#[test]
+fn cancellation_or_confirmed_expiry_between_connect_and_admission_prevents_payment_write() -> TestResult {
+    for expired in [false, true] {
+        let World { mut a, .. } = world(false)?;
+        let contact = ed25519_dalek::SigningKey::from_bytes(&[70; 32])
+            .verifying_key()
+            .to_bytes();
+        let state = Rc::new(RefCell::new(DialState::default()));
+        a.b()?
+            .core_mut()
+            .contact_set_glaux(contact, "Local", "glaux2:test", None)
+            .checked()?;
+        a.b()?
+            .set_glaux_mailbox(Box::new(ControlledDial(Rc::clone(&state))));
+        let p = a
+            .rpc(
+                "paycore.send.prepare",
+                json!({"deliver_to":hex(&contact),"amount":GRIN.to_string()}),
+            )?
+            .checked()?;
+        a.rpc("paycore.delivery.pump", json!({"now":true}))?.checked()?;
+        assert!(state.borrow().started);
+        if expired {
+            a.clock.set(Some(WINDOW_END));
+        } else {
+            a.rpc("paycore.send.cancel", json!({"op":(*p.get("op").checked()?)}))?.checked()?;
+        }
+        state.borrow_mut().ready = true;
+        fly_paycore_bridge::runner::round(a.b()?);
+        assert!(!state.borrow().wrote);
+        assert!(!state.borrow().started);
+    }
+    Ok(())
+}
+
+#[test]
+fn expired_glaux_reply_finishes_the_incoming_record_once() -> TestResult {
+    for auto_receive in [false, true] {
+        let World { mut a, mut b, .. } = world(auto_receive)?;
+        let send = a.rpc("paycore.send.prepare", json!({"amount":GRIN.to_string()}))?.checked()?;
+        let state = Rc::new(RefCell::new(DialState {
+            expired_reply: Some(Incoming {
+                id: [42; 32],
+                from: contact(1)?,
+                text: (*send.get("slate").checked()?).as_str().checked()?.to_owned(),
+            }),
+            ..DialState::default()
+        }));
+        b.b()?.set_glaux_mailbox(Box::new(ControlledDial(Rc::clone(&state))));
+        assert_eq!(b.kinds()?, vec!["reply_window_expired"]);
+        assert!(state.borrow().expired_reply.is_none());
+        assert!(b.kinds()?.is_empty());
+    }
+    Ok(())
+}

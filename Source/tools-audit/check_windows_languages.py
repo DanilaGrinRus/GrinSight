@@ -7,7 +7,7 @@ import re
 import subprocess
 import tempfile
 
-from check_import_and_sync import require
+from check_import_and_sync import portable_program, require
 from check_public_wallet_window import sha
 from upgrade_window import observe_window
 
@@ -36,7 +36,7 @@ def run(args, root):
     env = dict(os.environ, LOCALAPPDATA=str(local), APPDATA=str(root / "roaming"))
     Path(env["APPDATA"]).mkdir()
     subprocess.run([args.exe, "--prepare-only"], env=env, cwd=root, check=True, capture_output=True, timeout=120)
-    built, = local.rglob("bin/fly-paycore-host.exe")
+    built = portable_program(local, "host")
     print(json.dumps(dict(exe_sha256=sha(args.exe))), flush=True)
     for code,native in LOCALES.items():
         work = root / code

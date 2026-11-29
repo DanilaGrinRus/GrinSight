@@ -33,6 +33,8 @@ pub use fly_paycore_chain_port as chain_port;
 pub use fly_paycore_mailbox_pipe as pipe;
 pub use fly_paycore_onion_pipe as onion_pipe;
 mod onion;
+mod mailbox_route;
+mod historical_kernel;
 pub mod ports;
 pub use onion::{OnionFactory, ONION_HOLD, ONION_MAX_ASKS, ONION_MIN_AMOUNT, ONION_POST_WITHIN};
 pub mod runner;
@@ -40,14 +42,14 @@ pub mod runner;
 use fly_paycore_store::{Dir, Guard};
 use fly_paycore_wallet::{
     slate_stage, Broadcast, Core, CoreError, DeliveryNote, DeliveryStatus, Envelope, Finalized,
-    MessageState, SendStatus, SlateStage, MESSAGE_PREFIX,
+    MessageState, SendPricing, SendStatus, SendTerms, SlateStage, MESSAGE_PREFIX,
 };
 use grin_keychain::Keychain;
 use fly_paycore_chain_port::{ChainFeed, Step, Tip};
 use fly_paycore_wallet::{Advance, OldPiece};
-use ports::{Incoming, Ports, Published};
+use ports::{Incoming, Mailbox, Ports, Published};
 use serde_json::{json, Map, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
 
 /// Version of the method set. Raised when a method changes incompatibly.
@@ -56,6 +58,8 @@ pub const API_VERSION: u32 = 1;
 pub const MAX_REQUEST_LEN: usize = 256 * 1024;
 /// Envelopes published by one `paycore.delivery.pump`.
 pub const MAX_PUMP: usize = 16;
+// Yield to queued wallet/UI requests after a slow transport call.
+const DELIVERY_SLICE: Duration = Duration::from_secs(2);
 /// Steps of the chain taken in one call: blocks applied, steps back, new
 /// starting points. More wait for the next call, so that a long catch-up
 /// does not keep the interface waiting.
@@ -103,6 +107,54 @@ pub const MAX_STRIKES: u32 = 8;
 pub const MAX_TRACKED_SENDERS: usize = 1024;
 /// Largest text taken from the transport, checked before decoding.
 pub const MAX_INCOMING_TEXT: usize = 96 * 1024;
+// New automatic S2 attempts per unlocked profile, shared by both mailboxes.
+const AUTO_REPLY_INTERVAL: Duration = Duration::from_millis(250);
+const AUTO_REPLY_BURST: u32 = 8;
+const AUTO_RECEIVE_CHAIN: &str = "the chain is unavailable for automatic receive";
+
+#[derive(Default)]
+struct AutoReplyBudget {
+    next: Option<Instant>,
+}
+
+impl AutoReplyBudget {
+    fn take(&mut self, now: Instant) -> bool {
+        let next = self.next.unwrap_or(now).max(now);
+        let burst_room = AUTO_REPLY_INTERVAL.saturating_mul(AUTO_REPLY_BURST.saturating_sub(1));
+        if next.saturating_duration_since(now) > burst_room {
+            return false;
+        }
+        let Some(after) = next.checked_add(AUTO_REPLY_INTERVAL) else {
+            return false;
+        };
+        self.next = Some(after);
+        true
+    }
+}
+
+#[cfg(test)]
+mod auto_reply_tests {
+    use super::*;
+
+    #[test]
+    fn automatic_reply_budget_refills_one_attempt_at_a_time_up_to_the_burst() {
+        let mut budget = AutoReplyBudget::default();
+        let now = Instant::now();
+        for _ in 0..AUTO_REPLY_BURST {
+            assert!(budget.take(now));
+        }
+        assert!(!budget.take(now));
+        assert!(!budget.take(now + Duration::from_millis(249)));
+        let next = now + AUTO_REPLY_INTERVAL;
+        assert!(budget.take(next));
+        assert!(!budget.take(next));
+        let later = now + Duration::from_secs(60);
+        for _ in 0..AUTO_REPLY_BURST {
+            assert!(budget.take(later));
+        }
+        assert!(!budget.take(later));
+    }
+}
 
 /// An error on its way to the caller: code, stable kind, optional reason.
 struct Fail {
@@ -135,6 +187,9 @@ impl From<CoreError> for Fail {
             CoreError::Conflict => fail(-32013, "conflict", ""),
             CoreError::UnknownOutcome => fail(-32014, "unknown_outcome", ""),
             CoreError::InsufficientFunds => fail(-32015, "insufficient_funds", ""),
+            CoreError::FeeConsumesAmount => fail(-32016, "fee_consumes_amount", ""),
+            CoreError::FeeShortfall(missing) => fail(-32017, "fee_shortfall", &missing.to_string()),
+            CoreError::SendQuoteChanged => fail(-32018, "send_quote_changed", ""),
             CoreError::Commit(c) => fail(-32020, "storage", &format!("{c:?}")),
             CoreError::Open(_) => fail(-32021, "storage_open", ""),
             CoreError::Corrupt => fail(-32022, "corrupt", ""),
@@ -218,6 +273,22 @@ impl Params<'_> {
         }
     }
 
+    fn send_terms(&self) -> Result<SendTerms, Fail> {
+        let chosen = self.commits_opt("inputs")?;
+        let spend_kept = self.flag("spend_kept")?;
+        if spend_kept && chosen.is_none() {
+            return Err(bad_params("spend_kept goes with inputs"));
+        }
+        Ok(SendTerms {
+            entered: self.amount("amount")?,
+            pricing: SendPricing {
+                amount_includes_fee: self.flag("amount_includes_fee")?,
+                auto_fee: self.flag("auto_fee")?,
+            },
+            chosen: chosen.map(|inputs| (inputs, spend_kept)),
+        })
+    }
+
     fn bytes<const N: usize>(&self, name: &str) -> Result<[u8; N], Fail> {
         unhex(self.text(name)?)
             .and_then(|v| <[u8; N]>::try_from(v).ok())
@@ -274,6 +345,19 @@ fn encode_text(
     } else {
         codec.encode(slate)
     }
+}
+
+fn delivery_text(
+    codec: &mut dyn ports::SlateCodec,
+    slate: &[u8],
+    slatepack: bool,
+    addresses: Option<([u8; 32], [u8; 32])>,
+) -> Result<String, String> {
+    if let Some((sender, recipient)) = addresses {
+        return fly_paycore_wallet::slatepack_encode_between(slate, sender, recipient)
+            .map_err(|_| "slate cannot be encrypted for the contact".to_string());
+    }
+    encode_text(slatepack, codec, slate)
 }
 
 fn message_state_name(state: MessageState) -> &'static str {
@@ -339,10 +423,17 @@ fn status_name(s: SendStatus) -> &'static str {
 pub struct Bridge<D: Dir, G: Guard, K: Keychain> {
     core: Core<D, G, K>,
     ports: Ports,
+    mailboxes: mailbox_route::Mailboxes,
     /// Sign held replies without asking, on the selected tip.
     auto_sign: bool,
+    /// The owner approved automatic finalization of these specific sends.
+    /// It lives as long as the signing contexts, in this unlocked session.
+    auto_finalize: BTreeSet<[u8; 16]>,
+    /// Pasted or claimed replies wait for the owner for this signing session.
+    manual_finalize: BTreeSet<[u8; 16]>,
     /// Smallest amount answered by unattended receive through the mailbox.
     min_auto_amount: u64,
+    auto_reply_budget: AutoReplyBudget,
     /// Invalid messages per sender, in memory only.
     strikes: BTreeMap<[u8; 32], u32>,
     /// Where the next pump starts, so a stuck envelope cannot starve others.
@@ -352,6 +443,7 @@ pub struct Bridge<D: Dir, G: Guard, K: Keychain> {
     /// When each waiting envelope may be offered again, and the pause that
     /// led there. In memory only: after a restart everything is due.
     publish_wait: BTreeMap<[u8; 16], (Instant, Duration)>,
+    glaux_dials: BTreeMap<[u8; 16], [u8;32]>,
     /// The same for text messages, by message id.
     message_wait: BTreeMap<[u8; 32], (Instant, Duration)>,
     /// Slates cross the bridge as Slatepack text instead of going through
@@ -365,6 +457,9 @@ pub struct Bridge<D: Dir, G: Guard, K: Keychain> {
     transport_error: Option<String>,
     /// How long the chain layer was waited for; see `paycore.chain.timing`.
     asked: Asked,
+    /// Whether the chain process has acknowledged cleanup after a completed search.
+    old_cache_released: bool,
+    kernel_history: historical_kernel::History,
     /// When a piece of old outputs was last read, and for how long after
     /// that the next one is taken to be on its way.
     old_read_at: Option<Instant>,
@@ -401,22 +496,30 @@ struct Asked {
 
 impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     /// Wrap a core the host has opened.
-    pub fn new(core: Core<D, G, K>, ports: Ports) -> Self {
+    pub fn new(core: Core<D, G, K>, mut ports: Ports) -> Self {
+        let mailboxes = mailbox_route::Mailboxes::new(ports.mailbox.take());
         Bridge {
             core,
             ports,
+            mailboxes,
             auto_sign: false,
+            auto_finalize: BTreeSet::new(),
+            manual_finalize: BTreeSet::new(),
             min_auto_amount: 0,
+            auto_reply_budget: AutoReplyBudget::default(),
             strikes: BTreeMap::new(),
             pump_cursor: 0,
             publish_retry: (PUBLISH_RETRY_FIRST, PUBLISH_RETRY_MAX),
             publish_wait: BTreeMap::new(),
+            glaux_dials: BTreeMap::new(),
             message_wait: BTreeMap::new(),
             slatepack: false,
             feed: None,
             factory: None,
             transport_error: None,
             asked: Asked::default(),
+            old_cache_released: false,
+            kernel_history: historical_kernel::History::default(),
             old_read_at: None,
             old_coming_for: OLD_COMING_FOR,
             at_tip: false,
@@ -468,13 +571,29 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         self.restart_transport();
     }
 
+    /// Give the session an independent GlauxMail transport.
+    pub fn set_glaux_mailbox(&mut self, mailbox: Box<dyn ports::GlauxControl>) {
+        self.mailboxes.glaux = Some(mailbox);
+        self.update_glaux_contacts();
+    }
+
+    fn update_glaux_contacts(&mut self) {
+        let contacts: Vec<_> = self.core.contacts().into_iter().filter_map(|c| c.glaux_invite.map(|invite| (c.key, invite))).collect();
+        self.mailboxes.glaux_keys = contacts.iter().map(|(key, _)| *key).collect();
+        if let Some(mailbox) = self.mailboxes.glaux.as_mut() {
+            mailbox.update_contacts(&contacts);
+        }
+    }
+
     /// Stop the transport and start it again from what the journal says.
     fn restart_transport(&mut self) {
+        self.update_glaux_contacts();
+        let contacts = self.contact_keys();
         let Some(factory) = self.factory.as_mut() else {
             return;
         };
         // the old one goes first: two transports must not answer for one identity
-        self.ports.mailbox = None;
+        self.mailboxes.nostr = None;
         self.transport_error = None;
         // a new transport has not been asked anything yet
         self.publish_wait.clear();
@@ -489,16 +608,16 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             identity_secret,
             identity_public: identity.public,
             store_key,
-            contacts: self.core.contacts().iter().map(|c| c.key).collect(),
+            contacts,
         };
         match factory(&spec) {
-            Ok(mailbox) => self.ports.mailbox = Some(mailbox),
+            Ok(mailbox) => self.mailboxes.nostr = Some(mailbox),
             Err(why) => self.transport_error = Some(why.chars().take(200).collect()),
         }
     }
 
     fn contact_keys(&self) -> Vec<[u8; 32]> {
-        self.core.contacts().iter().map(|c| c.key).collect()
+        self.core.contacts().iter().filter(|c| c.glaux_invite.is_none()).map(|c| c.key).collect()
     }
 
     fn identity_json(&self) -> Result<Value, Fail> {
@@ -534,6 +653,16 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         } else {
             self.ports.codec.decode(text)
         }
+    }
+
+    fn delivery_addresses(&self, contact: &[u8; 32]) -> Result<Option<([u8; 32], [u8; 32])>, CoreError> {
+        if !self.slatepack {
+            return Ok(None);
+        }
+        self.core.contacts().into_iter().find(|c| &c.key == contact)
+            .and_then(|c| c.address)
+            .map(|recipient| self.core.receive_address().map(|sender| (sender, recipient)))
+            .transpose()
     }
 
     /// Let replies that arrive through the mailbox be signed without asking
@@ -626,6 +755,62 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         ports::PaymentBasis { state, k_conf: self.k_conf_owner.unwrap_or(basis.k_conf).max(1), ..basis }
     }
 
+    fn with_signing_chain<T>(
+        &mut self,
+        sign: impl FnOnce(&mut Core<D, G, K>, Option<(u64, [u8; 32])>, &mut dyn FnMut() -> bool) -> Result<T, CoreError>,
+    ) -> Result<T, CoreError> {
+        let selected = self.wallet_basis().signing_tip();
+        let chain = &self.ports.chain;
+        let mut still_current = || selected.is_some() && chain.payment_basis().signing_tip() == selected;
+        sign(&mut self.core, selected, &mut still_current)
+    }
+
+    fn finalize_held(&mut self, op: &[u8; 16]) -> Result<Finalized, CoreError> {
+        self.with_signing_chain(|core, selected, check| core.send_finalize_held_if_current(op, selected, check))
+    }
+
+    fn wait_for_user_signature(&mut self, op: &[u8; 16]) {
+        if self.core.send_held(op).is_some() || self.core.send_waiting_for_chain(op) {
+            self.auto_finalize.remove(op);
+            self.manual_finalize.insert(*op);
+        }
+    }
+
+    fn auto_finalize_held(&mut self, op: &[u8; 16]) -> Result<(), CoreError> {
+        if self.manual_finalize.contains(op) {
+            return Err(CoreError::Refused("the held reply waits for the owner's signature"));
+        }
+        self.finalize_held(op)?;
+        Ok(())
+    }
+
+    fn require_signing_tip(&self) -> Result<(), CoreError> {
+        self.wallet_basis().signing_tip()
+            .map(|_| ())
+            .ok_or(CoreError::Refused("waiting for a verified chain before signing"))
+    }
+
+    fn automatic_reply(&self, slate: &[u8], minimum: u64) -> Result<Vec<u8>, CoreError> {
+        if !self.ports.chain.unattended_receive_allowed() {
+            return Err(CoreError::Refused(AUTO_RECEIVE_CHAIN));
+        }
+        let reply = self.core.receive_stateless(slate, minimum)?;
+        // An unpublished stateless reply can be discarded if policy changed
+        // during signing. A saved transport envelope follows its own retry rules.
+        if !self.ports.chain.unattended_receive_allowed() {
+            return Err(CoreError::Refused(AUTO_RECEIVE_CHAIN));
+        }
+        Ok(reply)
+    }
+
+    fn outgoing_state(&self, op: &[u8; 16], status: SendStatus) -> &'static str {
+        if status == SendStatus::Unknown && self.core.send_waiting_for_chain(op) {
+            "awaiting_chain"
+        } else {
+            status_name(status)
+        }
+    }
+
     fn slate_in(&mut self, p: &Params<'_>) -> Result<Vec<u8>, Fail> {
         let text = p.text("slate")?;
         self.decode_text(text)
@@ -639,6 +824,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     }
 
     fn finalized(&mut self, fin: &Finalized) -> Result<Value, Fail> {
+        let summary = fly_paycore_wallet::slate_summary(&fin.s3)?;
         let proof = match &fin.payment_proof {
             None => Value::Null,
             Some(p) => json!({
@@ -653,6 +839,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             "tx": hex(&fin.tx),
             "slate": self.slate_out(&fin.s3)?,
             "excess": hex(&fin.excess),
+            "amount": (summary.amount > 0).then(|| summary.amount.to_string()),
+            "fee": (summary.fee > 0).then(|| summary.fee.to_string()),
             "payment_proof": proof,
         }))
     }
@@ -733,6 +921,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     let (amount, fee, count) = self.core.collect_plan(chosen.as_deref(), MAX_COLLECT)?;
                     return Ok(json!({ "amount": amount.to_string(), "fee": fee.to_string(), "inputs": count }));
                 }
+                self.require_signing_tip()?;
                 let (prepared, amount, fee, count) = self.core.collect_prepare(chosen, spend_kept, MAX_COLLECT)?;
                 let op = prepared.op;
                 // the wallet answers its own request and signs the answer.
@@ -759,6 +948,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     let (amount, fee, count) = self.core.take_back_plan(&old)?;
                     return Ok(json!({ "amount": amount.to_string(), "fee": fee.to_string(), "inputs": count }));
                 }
+                self.require_signing_tip()?;
                 let (prepared, amount, fee, count) = self.core.take_back_prepare(&old)?;
                 let op = prepared.op;
                 let slate = self.slate_out(&prepared.s1)?;
@@ -772,23 +962,34 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 Ok(json!({ "op": hex(&op), "amount": amount.to_string(), "fee": fee.to_string(), "inputs": count, "tx": done.get("tx").cloned().unwrap_or(Value::Null) }))
             }
             "paycore.history" => {
+                let basis = self.wallet_basis();
+                let history_is_current = self.at_tip
+                    && basis.state == fly_paycore_wallet::ChainState::AtTip
+                    && self.core.old_search().is_none_or(|search| search.next.is_none());
                 let sends: Vec<Value> = self
                     .core
                     .sends()
                     .into_iter()
                     .map(|(op, st, amount, fee)| {
+                        let observed = self.core.send_kernel_height(&op);
+                        let historical = (history_is_current && observed.is_none())
+                            .then(|| self.kernel_history.evidence(&op)).flatten();
                         json!({
                             "op": hex(&op),
-                            "state": status_name(st),
+                            "state": if historical.is_some() { "confirmed" } else { self.outgoing_state(&op, st) },
                             "amount": amount.to_string(),
                             "fee": fee.to_string(),
                             "delivery": self.core.delivery_status(&op).map(delivery_name),
-                            "reply_held": self.core.send_held(&op).is_some(),
+                            "reply_held": self.core.send_held(&op).is_some() || self.core.send_waiting_for_chain(&op),
                             "invoice": self.core.send_is_invoice(&op),
                             "locked": self.core.send_locked(&op),
                             "session_expired": self.core.send_session_expired(&op),
                             "deliver_to": self.core.delivery_contact(&op).map(|key| hex(&key)),
-                            "kernel_height": self.core.send_kernel_height(&op),
+                            "kernel_height": observed.or(historical.map(|e| e.height)),
+                            "kernel_from_history": historical.is_some(),
+                            "kernel_height_bound": historical.is_some_and(|e| !e.exact),
+                            "kernel_history_bytes": self.kernel_history.consent(&op),
+                            "kernel_history_reading": self.kernel_history.working(&op),
                             // the payment's own number: an incoming payment
                             // with the same one is this wallet paying itself (K196)
                             "slate_id": self.core.send_slate_id(&op).map(|id| hex(&id)),
@@ -803,15 +1004,20 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     })
                     .collect();
                 let drafts = self.core.incomings();
-                let basis = (!drafts.is_empty()).then(|| self.wallet_basis());
                 let incoming: Vec<Value> = drafts.into_iter()
                     .map(|(id, value, abandoned)| {
-                        let evidence = basis.as_ref().and_then(|b| self.core.observe_incoming(&id, b.state, b.k_conf));
+                        let evidence = self.core.observe_incoming(&id, basis.state, basis.k_conf);
+                        let request = self.core.incoming_request(&id);
+                        let fee = request.as_deref()
+                            .and_then(|s1| fly_paycore_wallet::slate_summary(s1).ok())
+                            .filter(|s1| s1.stage == SlateStage::S1 && s1.fee > 0)
+                            .map(|s1| s1.fee.to_string());
                         json!({
                             "status": evidence.as_ref().map(|o| o.status),
                             "status_rule": evidence.as_ref().and_then(|o| o.status_rule).map(|r| format!("{r:?}")),
                             "slate_id": hex(&id),
                             "amount": value.to_string(),
+                            "fee": fee,
                             "abandoned": abandoned,
                             "session_expired": self.core.invoice_session_expired(&id),
                             "signature_unknown": self.core.invoice_signature_unknown(&id),
@@ -819,7 +1025,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                             "made_height": self.core.incoming_made_height(&id),
                             "reply_kept": self.core.incoming_reply(&id).is_some(),
                             // K200: the sender's text is kept and can be shown again
-                            "request_kept": self.core.incoming_request(&id).is_some(),
+                            "request_kept": request.is_some(),
                         })
                     })
                     .collect();
@@ -839,8 +1045,18 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                         })
                     })
                     .collect();
-                let k_conf = self.wallet_basis().k_conf;
+                let k_conf = basis.k_conf;
                 Ok(json!({ "sends": sends, "incoming": incoming, "found": found, "k_conf": k_conf, "gather": self.core.gathers(), "tip_height": self.core.tip_height() }))
+            }
+            "paycore.history.download_kernel" => {
+                let op = p.bytes::<16>("op")?;
+                let bytes = p.amount("bytes")?;
+                if !self.core.historical_kernel_candidates().any(|(candidate, _, _)| candidate == op)
+                    || !self.kernel_history.approve(&op, bytes)
+                {
+                    return Err(CoreError::Refused("the kernel history estimate changed").into());
+                }
+                Ok(json!({}))
             }
 
             // ----- reading a slate before deciding (K119)
@@ -861,55 +1077,61 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             }
 
             // ----- sending
+            "paycore.send.quote" => {
+                let quote = self.core.send_quote(&p.send_terms()?)?;
+                Ok(json!({
+                    "entered": quote.entered.to_string(),
+                    "amount": quote.amount.to_string(),
+                    "fee": quote.fee.to_string(),
+                    "debit": quote.debit.to_string(),
+                }))
+            }
             "paycore.send.prepare" => {
-                let amount = p.amount("amount")?;
+                let terms = p.send_terms()?;
                 let ttl = p.amount_or("ttl_cutoff_height", 0)?;
                 let proof_to = p.bytes_opt::<32>("proof_to")?;
                 let replaces = p.bytes_opt::<16>("replaces")?;
                 let late = p.flag("late")?;
                 let not_a_repeat = p.flag("not_a_repeat")?;
-                // K195: the outputs the owner chose for this payment
-                if let Some(chosen) = p.commits_opt("inputs")? {
-                    let spend_kept = p.flag("spend_kept")?;
-                    if late || replaces.is_some() || not_a_repeat {
-                        return Err(bad_params("inputs cannot be combined with late, replaces or not_a_repeat"));
-                    }
-                    let prepared = match p.bytes_opt::<32>("deliver_to")? {
-                        Some(to) => {
-                            let slatepack = self.slatepack;
-                            let Ports { codec, mailbox, .. } = &mut self.ports;
-                            let mailbox = mailbox.as_mut().ok_or_else(no_mailbox)?;
-                            let mut seal = |s1: &[u8]| -> Result<Envelope, String> {
-                                let text = encode_text(slatepack, codec.as_mut(), s1)?;
-                                mailbox.seal(&to, &text)
-                            };
-                            let prepared = self.core.send_prepare_chosen(amount, ttl, chosen, spend_kept, proof_to, Some((to, &mut seal)))?;
-                            self.strikes.remove(&to);
-                            return Ok(json!({ "op": hex(&prepared.op), "slate": self.slate_out(&prepared.s1)?, "delivery": "queued" }));
-                        }
-                        None => self.core.send_prepare_chosen(amount, ttl, chosen, spend_kept, proof_to, None)?,
-                    };
-                    return Ok(json!({ "op": hex(&prepared.op), "slate": self.slate_out(&prepared.s1)? }));
+                let deliver_to = p.bytes_opt::<32>("deliver_to")?;
+                let auto_finalize = p.flag("auto_finalize")?;
+                if auto_finalize && deliver_to.is_none() {
+                    return Err(bad_params("auto_finalize needs a delivery contact"));
                 }
-                if p.flag("spend_kept")? {
-                    return Err(bad_params("spend_kept goes with inputs"));
+                let priced = ["amount_includes_fee", "auto_fee", "expected_amount", "expected_fee"]
+                    .iter()
+                    .any(|key| p.0.contains_key(*key));
+                let expected = if priced {
+                    Some((p.amount("expected_amount")?, p.amount("expected_fee")?))
+                } else {
+                    None
+                };
+                if (terms.chosen.is_some() || priced) && (late || replaces.is_some() || not_a_repeat) {
+                    return Err(bad_params("inputs and send quotes are for ordinary payments only"));
                 }
-                if let Some(to) = p.bytes_opt::<32>("deliver_to")? {
+                if let Some(to) = deliver_to {
                     if replaces.is_some() || not_a_repeat {
                         return Err(bad_params(
                             "deliver_to cannot be combined with replaces or not_a_repeat",
                         ));
                     }
                     let slatepack = self.slatepack;
-                    let Ports { codec, mailbox, .. } = &mut self.ports;
-                    let mailbox = mailbox.as_mut().ok_or_else(no_mailbox)?;
+                    let addresses = self.delivery_addresses(&to)?;
+                    let codec = &mut self.ports.codec;
+                    if !self.mailboxes.running() { return Err(no_mailbox()); }
+                    let mailbox = &mut self.mailboxes;
                     let mut seal = |s1: &[u8]| -> Result<Envelope, String> {
-                        let text = encode_text(slatepack, codec.as_mut(), s1)?;
+                        let text = delivery_text(codec.as_mut(), s1, slatepack, addresses)?;
                         mailbox.seal(&to, &text)
                     };
-                    let prepared = self
-                        .core
-                        .send_prepare_delivery(amount, ttl, proof_to, late, to, &mut seal)?;
+                    let prepared = if let Some(expected) = expected {
+                        self.core.send_prepare_priced(terms, expected, ttl, proof_to, Some((to, &mut seal)))?
+                    } else if let Some((inputs, spend_kept)) = terms.chosen {
+                        self.core.send_prepare_chosen(terms.entered, ttl, inputs, spend_kept, proof_to, Some((to, &mut seal)))?
+                    } else {
+                        self.core.send_prepare_delivery(terms.entered, ttl, proof_to, late, to, &mut seal)?
+                    };
+                    if auto_finalize { self.auto_finalize.insert(prepared.op); }
                     // a new payment to a contact gives it a clean slate
                     self.strikes.remove(&to);
                     return Ok(json!({
@@ -918,6 +1140,15 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                         "delivery": "queued",
                     }));
                 }
+                if let Some(expected) = expected {
+                    let prepared = self.core.send_prepare_priced(terms, expected, ttl, proof_to, None)?;
+                    return Ok(json!({ "op": hex(&prepared.op), "slate": self.slate_out(&prepared.s1)? }));
+                }
+                if let Some((inputs, spend_kept)) = terms.chosen {
+                    let prepared = self.core.send_prepare_chosen(terms.entered, ttl, inputs, spend_kept, proof_to, None)?;
+                    return Ok(json!({ "op": hex(&prepared.op), "slate": self.slate_out(&prepared.s1)? }));
+                }
+                let amount = terms.entered;
                 let prepared = match (late, proof_to, replaces) {
                     (true, _, None) => self.core.send_prepare_late(amount, ttl, proof_to)?,
                     (true, _, Some(_)) => {
@@ -947,7 +1178,9 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             "paycore.send.finalize" => {
                 let op = p.bytes::<16>("op")?;
                 let s2 = self.slate_in(p)?;
-                let fin = self.core.send_finalize(&op, &s2)?;
+                self.core.send_hold_reply(&op, &s2)?;
+                self.wait_for_user_signature(&op);
+                let fin = self.finalize_held(&op)?;
                 self.finalized(&fin)
             }
             "paycore.send.cancel" => {
@@ -964,23 +1197,44 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             "paycore.send.status" => {
                 let op = p.bytes::<16>("op")?;
                 let st = self.core.send_status(&op).ok_or(CoreError::NotFound)?;
+                let observed = self.core.send_kernel_height(&op);
+                let historical = self.kernel_history.evidence(&op).filter(|_| {
+                    observed.is_none() && self.at_tip
+                        && self.core.old_search().is_none_or(|search| search.next.is_none())
+                        && self.wallet_basis().state == fly_paycore_wallet::ChainState::AtTip
+                });
                 let (accepted, rejected, unknown) =
                     self.core.broadcast_attempts(&op).unwrap_or((0, 0, 0));
                 let obs = self.core.observe_send(&op).ok_or(CoreError::NotFound)?;
                 Ok(json!({
-                    "state": status_name(st),
+                    "state": if historical.is_some() { "confirmed" } else { self.outgoing_state(&op, st) },
+                    "kernel_height": observed.or(historical.map(|e| e.height)),
+                    "kernel_from_history": historical.is_some(),
+                    "kernel_height_bound": historical.is_some_and(|e| !e.exact),
                     "session_expired": self.core.send_session_expired(&op),
                     "reserve": obs.reserve,
                     "conflict": obs.conflict,
                     "broadcasts": { "accepted": accepted, "rejected": rejected, "unknown": unknown },
                     "delivery": self.core.delivery_status(&op).map(delivery_name),
-                    "reply_held": self.core.send_held(&op).is_some(),
+                    "reply_held": self.core.send_held(&op).is_some() || self.core.send_waiting_for_chain(&op),
                 }))
+            }
+            "paycore.send.hold_reply" => {
+                let op = p.bytes::<16>("op")?;
+                if p.0.contains_key("slate") {
+                    let s2 = self.slate_in(p)?;
+                    self.core.send_hold_reply(&op, &s2)?;
+                } else if self.core.send_held(&op).is_none() && !self.core.send_waiting_for_chain(&op) {
+                    return Err(CoreError::Refused("no reply is held for this operation").into());
+                }
+                self.wait_for_user_signature(&op);
+                Ok(json!({}))
             }
             "paycore.send.finalize_held" => {
                 // the user looked at the payment and confirmed it
                 let op = p.bytes::<16>("op")?;
-                let fin = self.core.send_finalize_held(&op)?;
+                self.wait_for_user_signature(&op);
+                let fin = self.finalize_held(&op)?;
                 self.finalized(&fin)
             }
 
@@ -1013,7 +1267,9 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     .map(|c| {
                         Ok(json!({
                             "key": hex(&c.key),
-                            "npub": fly_paycore_wallet::npub_encode(&c.key)?,
+                            "npub": if c.glaux_invite.is_none() { Some(fly_paycore_wallet::npub_encode(&c.key)?) } else { None },
+                            "transport": if c.glaux_invite.is_some() { "glaux" } else { "nostr" },
+                            "needs_signed_invite": c.glaux_invite.as_deref().is_some_and(|invite| invite.starts_with("glaux1:")),
                             "name": c.name,
                             "address": c.address.as_ref().map(|a| hex(a)),
                             // K199: the owner compared the check code with this contact
@@ -1046,8 +1302,13 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                         .map_err(|_| bad_params("npub"))?,
                 };
                 let before = self.contact_keys();
-                self.core
-                    .contact_set(key, p.text("name")?, p.bytes_opt::<32>("address")?)?;
+                let name = p.text("name")?;
+                let address = p.bytes_opt::<32>("address")?;
+                if self.mailboxes.glaux_keys.contains(&key) {
+                    self.core.contact_edit_glaux(key, name, address)?;
+                } else {
+                    self.core.contact_set(key, name, address)?;
+                }
                 if before != self.contact_keys() {
                     self.restart_transport();
                 }
@@ -1058,8 +1319,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 let to = p.bytes::<32>("key")?;
                 let text = p.text("text")?.to_string();
                 let at = unix_now();
-                let Ports { mailbox, .. } = &mut self.ports;
-                let mailbox = mailbox.as_mut().ok_or_else(no_mailbox)?;
+                if !self.mailboxes.running() { return Err(no_mailbox()); }
+                let mailbox = &mut self.mailboxes;
                 let mut seal = |wire: &str| mailbox.seal(&to, wire);
                 let id = self.core.message_send(to, &text, at, &mut seal)?;
                 Ok(json!({ "id": hex(&id), "state": "waiting" }))
@@ -1101,14 +1362,59 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             }
             "paycore.transport.status" => Ok(json!({
                 "identity": self.core.identity().is_some(),
-                "running": self.ports.mailbox.is_some(),
+                "running": self.mailboxes.running(),
                 "error": self.transport_error,
             })),
             "paycore.transport.restart" => {
                 self.restart_transport();
                 Ok(json!({
-                    "running": self.ports.mailbox.is_some(),
+                    "running": self.mailboxes.running(),
                     "error": self.transport_error,
+                }))
+            }
+
+            "host.glaux.status" => Ok(self.mailboxes.glaux.as_ref().ok_or_else(no_mailbox)?.status()),
+            "host.glaux.archive_damaged" => {
+                let mailbox = self.mailboxes.glaux.as_mut().ok_or_else(no_mailbox)?;
+                let archived = mailbox.archive_damaged()
+                    .map_err(|why| fail(-32035, "glaux_refused", &why))?;
+                Ok(json!({ "archived": archived, "status": mailbox.status() }))
+            }
+            "host.glaux.configure" => {
+                let mailbox = self.mailboxes.glaux.as_mut().ok_or_else(no_mailbox)?;
+                if !p.0.contains_key("enabled") { return Err(bad_params("enabled")); }
+                let advertise = if p.0.contains_key("advertise") { p.text("advertise")? } else { "" };
+                mailbox.configure(p.flag("enabled")?, p.text("listen")?, advertise)
+                    .map_err(|why| fail(-32035, "glaux_refused", &why))?;
+                Ok(mailbox.status())
+            }
+            "host.glaux.add" | "host.glaux.preview" => {
+                let invite = p.text("invite")?.trim();
+                let expected = p.bytes_opt::<32>("expected_key")?;
+                let mailbox = self.mailboxes.glaux.as_ref().ok_or_else(no_mailbox)?;
+                let (key, address, code) = mailbox.inspect_invite(invite)
+                    .map_err(|why| fail(-32035, "glaux_refused", &why))?;
+                let previous = self.core.contacts().into_iter().find(|contact| contact.key == key);
+                let stored = match (expected, previous.as_ref()) {
+                    (Some(expected), Some(contact)) if expected == key && contact.glaux_invite.is_some() => {
+                        contact.glaux_invite.as_deref()
+                    }
+                    (None, None) => None,
+                    (None, Some(_)) => return Err(fail(-32035, "glaux_refused", "Edit the existing GlauxMail contact to update its invitation")),
+                    (Some(_), _) => return Err(fail(-32035, "glaux_refused", "GlauxMail invitation uses a different contact key")),
+                };
+                let (endpoint, previous_endpoint) = mailbox.invite_addresses(invite, stored, &key)
+                    .map_err(|why| fail(-32035, "glaux_refused", &why))?;
+                if method == "host.glaux.add" {
+                    if p.text("endpoint")?.parse::<std::net::SocketAddr>().ok() != Some(endpoint) {
+                        return Err(bad_params("confirm the address from the checked invitation"));
+                    }
+                    self.core.contact_set_glaux(key, p.text("name")?, invite, address)?;
+                    self.update_glaux_contacts();
+                }
+                Ok(json!({
+                    "key": hex(&key), "check_code": code, "endpoint": endpoint.to_string(),
+                    "previous_endpoint": previous_endpoint.map(|addr| addr.to_string()),
                 }))
             }
 
@@ -1118,6 +1424,10 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             "paycore.wallet.chain_status" => {
                 let basis = self.wallet_basis();
                 let balance = self.balance_json();
+                let signing_wait = basis.signing_wait().or_else(|| {
+                    self.core.old_search().is_some_and(|search| search.next.is_some())
+                        .then_some(ports::SigningWait::Recovery)
+                });
                 // The display takes selection, time and confirmation policy from
                 // the same chain reply. A selected tip without valid time cannot
                 // certify the wallet, even if the provider reports it at the tip.
@@ -1133,6 +1443,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     "confirmed_time": basis.confirmed_time,
                     "k_conf": basis.k_conf,
                     "tip_height": self.core.tip_height(),
+                    "signing_wait": signing_wait.map(ports::SigningWait::code),
                 }))
             }
             "paycore.chain.status" => Ok(json!({
@@ -1156,6 +1467,23 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     Ok(_) => Err(fail(-32033, "no_point", "the starting point made is not text")),
                     Err(why) => Err(fail(-32033, "no_point", &why)),
                 }
+            }
+            "paycore.chain.checkpoint_control" => {
+                let request = p.0.get("request").filter(|v| v.is_object()).ok_or_else(|| bad_params("request"))?;
+                if request.get("action").and_then(Value::as_str) == Some("old_search_committed") {
+                    return Err(bad_params("reserved for the wallet journal"));
+                }
+                // Only the wallet journal can say that old-output recovery is
+                // complete. Ignore caller-supplied cursors, including on restart.
+                let status;
+                let request = if request.get("action").and_then(Value::as_str) == Some("status") {
+                    let finished = self.core.old_search().is_none_or(|search| search.next.is_none());
+                    status = json!({"action":"status","wallet_ready_at":self.core.tip().filter(|_| finished)});
+                    &status
+                } else { request };
+                let feed = self.feed.as_mut().ok_or_else(no_chain)?;
+                let receipt = feed.checkpoint_control(&request.to_string()).map_err(|why| fail(-32033, "checkpoint_refused", &why))?;
+                serde_json::from_str(&receipt).map_err(|_| fail(-32033, "checkpoint_refused", "invalid chain receipt"))
             }
             "paycore.chain.bootstrap_genesis" => {
                 let feed = self.feed.as_mut().ok_or_else(no_chain)?;
@@ -1194,24 +1522,25 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 // goes back the way the payment came
                 let id = p.bytes::<32>("id")?;
                 let text = p.text("slate")?;
-                let mailbox = self.ports.mailbox.as_mut().ok_or_else(no_mailbox)?;
+                if !self.mailboxes.running() { return Err(no_mailbox()); }
+                let mailbox = self.mailboxes.for_reply(&id)
+                    .map_err(|reason| fail(-32035, "incoming_unavailable", &reason))?;
                 let outcome = match mailbox.resend_reply(&id) {
                     Some(o) => o,
                     None => mailbox.reply(&id, text),
                 };
                 let sent = outcome == Published::Accepted;
                 if sent {
-                    mailbox.done(&id);
+                    self.mailboxes.finish_incoming(&id)
+                        .map_err(|reason| fail(-32035, "incoming_unavailable", &reason))?;
                 }
                 Ok(json!({ "sent": sent }))
             }
             "paycore.delivery.ack" => {
                 let id = p.bytes::<32>("id")?;
-                self.ports
-                    .mailbox
-                    .as_mut()
-                    .ok_or_else(no_mailbox)?
-                    .done(&id);
+                if !self.mailboxes.running() { return Err(no_mailbox()); }
+                self.mailboxes.finish_incoming(&id)
+                    .map_err(|reason| fail(-32035, "incoming_unavailable", &reason))?;
                 Ok(json!({}))
             }
             "paycore.send.review" => {
@@ -1221,6 +1550,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 let s1 = self.core.prepared_s1(&op)?;
                 Ok(json!({ "op": hex(&op), "amount": review.amount.to_string(), "fee": review.fee.to_string(),
                     "receiver_address": review.receiver.map(|key| hex(&key)),
+                    "can_cancel": !self.core.send_waiting_for_chain(&op),
                     "slate_id": hex(&review.id), "slate": self.slate_out(&s1)? }))
             }
             "paycore.send.result" => {
@@ -1230,6 +1560,9 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             }
             "paycore.send.broadcast" => {
                 let op = p.bytes::<16>("op")?;
+                if self.kernel_history.evidence(&op).is_some() {
+                    return Err(CoreError::Refused("this payment has already been proved in the chain").into());
+                }
                 let fin = self.core.send_result(&op).ok_or(CoreError::NotFound)?;
                 if fin.tx.is_empty() {
                     return Err(CoreError::Refused("the payee broadcasts a paid invoice").into());
@@ -1261,7 +1594,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             "paycore.onion.status" => Ok(self.onion_status()),
             "paycore.onion.send" => self.onion_send(&p.bytes::<16>("op")?),
             "paycore.onion.pump" => self.onion_pump(),
-            "paycore.onion.accept" => self.onion_accept(p.amount("id")?),
+            "paycore.onion.accept" => self.onion_accept(p.amount("id")?, &p.bytes::<16>("slate_id")?),
             "paycore.onion.decline" => {
                 self.onion_decline(p.amount("id")?);
                 Ok(json!({}))
@@ -1277,7 +1610,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             "paycore.receive.auto" => {
                 let s1 = self.slate_in(p)?;
                 let min = p.amount_or("min_amount", 0)?;
-                let s2 = self.core.receive_stateless(&s1, min)?;
+                let s2 = self.automatic_reply(&s1, min)?;
                 Ok(json!({ "slate": self.slate_out(&s2)? }))
             }
             "paycore.receive.set_auto" => {
@@ -1370,7 +1703,9 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 let max = p.amount("max_amount")?;
                 let max_fee = p.amount_or("max_fee", u64::MAX)?;
                 let i1 = self.slate_in(p)?;
-                let (op, i2) = self.core.invoice_pay_agreed(&i1, max, max_fee)?;
+                let (op, i2) = self.with_signing_chain(|core, selected, check| {
+                    core.invoice_pay_agreed_if_current(&i1, max, max_fee, selected, check)
+                })?;
                 Ok(json!({ "op": hex(&op), "slate": self.slate_out(&i2)? }))
             }
             _ => Err(fail(-32601, "method_not_found", "")),
@@ -1428,8 +1763,24 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     applied = applied.saturating_add(1);
                 }
                 Ok(Step::Rollback { to }) => {
-                    self.core.chain_rollback(to)?;
-                    rolled_back = rolled_back.saturating_add(1);
+                    if self.core.rollback_floor().is_some_and(|floor| to < floor) {
+                        // This branch cannot be reached by undo. A fresh-position
+                        // query is answered from the feed's verified active archive.
+                        // Keep the old state until that archive is actually available.
+                        let asking = Instant::now();
+                        let anchor = feed.next(None);
+                        self.asked.steps = self.asked.steps.saturating_add(1);
+                        self.asked.steps_took = self.asked.steps_took.saturating_add(asking.elapsed());
+                        let Ok(Step::Reanchor(tip)) = anchor else {
+                            unknown = true;
+                            break false;
+                        };
+                        self.core.chain_reanchor(tip.height, tip.hash)?;
+                        reanchored = true;
+                    } else {
+                        self.core.chain_rollback(to)?;
+                        rolled_back = rolled_back.saturating_add(1);
+                    }
                 }
                 Ok(Step::ReanchorExtending(tip)) => {
                     self.core.chain_reanchor_extending(tip.height, tip.hash)?;
@@ -1448,6 +1799,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         if at_tip {
             let started = Instant::now();
             while let Some((next, since)) = self.core.old_search().and_then(|s| Some((s.next?, s.since))) {
+                self.old_cache_released = false;
                 if read >= MAX_OLD_PIECES || started.elapsed() >= OLD_BUDGET {
                     more_old = true;
                     break;
@@ -1460,10 +1812,15 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 // A wallet that knew its outputs up to a block says so:
                 // what was there by that block may come without range
                 // proofs, and is not fetched from anybody.
-                let answer = match since {
+                let mut answer = match since {
                     Some((height, hash)) => feed.old_outputs_since(next, Tip { height, hash }),
                     None => feed.old_outputs(next),
                 };
+                if answer.as_ref().is_ok_and(|old| old.bare && old.answers_since(next)
+                    && old.outputs.iter().any(|o| self.core.archive_position_changed(&o.commit, o.pos)))
+                {
+                    answer = feed.old_outputs(next).and_then(|old| old.answers(next).then_some(old).ok_or(chain_port::Unknown));
+                }
                 self.asked.pieces_took = self.asked.pieces_took.saturating_add(asking.elapsed());
                 let Ok(old) = answer else {
                     self.asked.not_ready = self.asked.not_ready.saturating_add(1);
@@ -1500,6 +1857,22 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 self.old_read_at = Some(Instant::now());
             }
         }
+        if !self.old_cache_released && self.core.old_search().is_some_and(|s| s.next.is_none()) {
+            self.old_cache_released = feed.checkpoint_control(r#"{"action":"old_search_committed"}"#).is_ok();
+        }
+        if reanchored || rolled_back > 0 {
+            self.kernel_history.clear();
+        }
+        let mut more_kernels = false;
+        if at_tip && self.core.old_search().is_none_or(|search| search.next.is_none()) {
+            if let Some((height, hash)) = self.core.tip() {
+                more_kernels = self.kernel_history.read(
+                    feed.as_mut(),
+                    Tip { height, hash },
+                    self.core.historical_kernel_candidates(),
+                );
+            }
+        }
         self.at_tip = at_tip;
         // The journal is folded as it grows (5.5, K118): every block writes
         // a frame, and a journal never folded would grow without end and in
@@ -1522,7 +1895,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         Ok(json!({
             "chain": events,
             "tip_height": tip_height,
-            "more": more || more_old,
+            "more": more || more_old || more_kernels,
             "unknown": unknown,
         }))
     }
@@ -1554,6 +1927,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             .into_iter()
             .filter(|(_, status, _, _)| *status == SendStatus::Finalized)
             .map(|(op, _, _, _)| op)
+            .filter(|op| self.kernel_history.evidence(op).is_none())
             // K197: what the owner is taking back is not handed over again
             // while the payment that takes it back is under way
             .filter(|op| self.core.send_replaced_by(op).is_none())
@@ -1639,14 +2013,83 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         }
     }
 
+    /// True only while a bounded Glaux connection worker is preparing a payment socket.
+    pub(crate) fn awaiting_glaux_dial(&self) -> bool { !self.glaux_dials.is_empty() }
+
+    /// A completed dial carries no payment data. The profile thread rechecks the
+    /// journal and current delivery window immediately before the first wire write.
+    pub(crate) fn advance_glaux_dials(&mut self) -> Vec<Value> {
+        let mut events = Vec::new();
+        for (op, event) in self.glaux_dials.clone() {
+            let ready = self.mailboxes.glaux.as_ref().and_then(|m| m.payment_dial(&event));
+            match ready {
+                Some(false) => continue,
+                Some(true) => {
+                    if let Ok(Some(item)) = self.publish_eligible_operation(&op, Some(&event), Instant::now()) {
+                        events.push(item);
+                    }
+                    if let Some(m) = self.mailboxes.glaux.as_mut() { m.discard_ready_dial(&event); }
+                }
+                None => {}
+            }
+            self.glaux_dials.remove(&op);
+        }
+        events
+    }
+
+    fn publish_eligible_operation(&mut self, op: &[u8;16], expected_glaux: Option<&[u8;32]>, at: Instant) -> Result<Option<Value>, Fail> {
+        let (first, longest) = self.publish_retry;
+        let Some(envelope) = self.core.delivery_envelope(op) else {
+            return Ok(None);
+        };
+        if expected_glaux.is_some_and(|id| *id != envelope.event_id || !envelope.bytes.starts_with(fly_paycore_mailbox::GLAUX_ENVELOPE_MAGIC)) {
+            return Ok(None);
+        }
+        let note = if self.ports.clock.confirmed_time().is_some_and(|t| t >= envelope.expires_at) {
+            DeliveryNote::Expired
+        } else {
+            match self.mailboxes.publish(&envelope) {
+                Published::Accepted => DeliveryNote::RelayAccepted,
+                Published::Unknown => DeliveryNote::RelayUnknown,
+                Published::Busy => DeliveryNote::QueueBusy,
+                Published::Full => DeliveryNote::QueueFull,
+                Published::Expired => DeliveryNote::Expired,
+            }
+        };
+        if self.mailboxes.glaux.as_ref().and_then(|m| m.payment_dial(&envelope.event_id)).is_some() {
+            self.glaux_dials.insert(*op, envelope.event_id);
+        } else {
+            self.glaux_dials.remove(op);
+        }
+        let pause = match note {
+            DeliveryNote::RelayAccepted | DeliveryNote::Expired => None,
+            // the relay was asked and did not accept: longer each time
+            DeliveryNote::RelayUnknown => Some(match self.publish_wait.get(op) {
+                Some((_, last)) => last.saturating_mul(2).min(longest),
+                None => first,
+            }),
+            // the transport did not get as far as a relay: soon again
+            DeliveryNote::QueueBusy | DeliveryNote::QueueFull => Some(first),
+        };
+        match pause.and_then(|p| at.checked_add(p).map(|until| (until, p))) {
+            Some(wait) => self.publish_wait.insert(*op, wait),
+            None => self.publish_wait.remove(op),
+        };
+        self.core.delivery_note(op, note)?;
+        Ok(Some(json!({"op": hex(op), "delivery": self.core.delivery_status(op).map(delivery_name)})))
+    }
+
     /// Publish the envelopes that still wait for a relay. Each envelope is
     /// read from the journal and published byte for byte; what the relay
     /// answers is noted and changes nothing about the payment. An envelope
     /// that was not accepted waits before it is offered again, longer each
     /// time; `now` (the user asked) offers every waiting envelope at once.
     fn delivery_pump(&mut self, now: bool) -> Result<Value, Fail> {
-        let mailbox = self.ports.mailbox.as_mut().ok_or_else(no_mailbox)?;
+        if !self.mailboxes.running() { return Err(no_mailbox()); }
         let confirmed = self.ports.clock.confirmed_time();
+        if let (Some(glaux), Some(time)) = (&mut self.mailboxes.glaux, confirmed) {
+            glaux.note_confirmed_time(time);
+        }
         let pending = self.core.delivery_pending();
         let at = Instant::now();
         self.publish_wait.retain(|op, _| pending.contains(op));
@@ -1657,44 +2100,14 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             .collect();
         let turn = due.len().min(MAX_PUMP);
         let start = self.pump_cursor.checked_rem(due.len()).unwrap_or(0);
-        self.pump_cursor = start.wrapping_add(turn);
-        let (first, longest) = self.publish_retry;
         let mut out = Vec::new();
         for op in due.iter().cycle().skip(start).take(turn) {
-            let Some(envelope) = self.core.delivery_envelope(op) else {
-                continue;
-            };
-            let note = if confirmed.is_some_and(|t| t >= envelope.expires_at) {
-                DeliveryNote::Expired
-            } else {
-                match mailbox.publish(&envelope) {
-                    Published::Accepted => DeliveryNote::RelayAccepted,
-                    Published::Unknown => DeliveryNote::RelayUnknown,
-                    Published::Busy => DeliveryNote::QueueBusy,
-                    Published::Full => DeliveryNote::QueueFull,
-                    Published::Expired => DeliveryNote::Expired,
-                }
-            };
-            let pause = match note {
-                DeliveryNote::RelayAccepted | DeliveryNote::Expired => None,
-                // the relay was asked and did not accept: longer each time
-                DeliveryNote::RelayUnknown => Some(match self.publish_wait.get(op) {
-                    Some((_, last)) => last.saturating_mul(2).min(longest),
-                    None => first,
-                }),
-                // the transport did not get as far as a relay: soon again
-                DeliveryNote::QueueBusy | DeliveryNote::QueueFull => Some(first),
-            };
-            match pause.and_then(|p| at.checked_add(p).map(|until| (until, p))) {
-                Some(wait) => self.publish_wait.insert(*op, wait),
-                None => self.publish_wait.remove(op),
-            };
-            self.core.delivery_note(op, note)?;
-            out.push(json!({
-                "op": hex(op),
-                "delivery": self.core.delivery_status(op).map(delivery_name),
-            }));
+            if at.elapsed() >= DELIVERY_SLICE { break; }
+            if let Some(item) = self.publish_eligible_operation(op, None, at)? { out.push(item); }
         }
+        self.pump_cursor = start.wrapping_add(out.len());
+        let mailbox = &mut self.mailboxes;
+        let (first, longest) = self.publish_retry;
         let mut sent = Vec::new();
         let messages = self.core.message_pending();
         self.message_wait.retain(|id, _| messages.contains(id));
@@ -1705,11 +2118,12 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             .copied()
             .collect();
         for id in &due {
+            if !sent.is_empty() && at.elapsed() >= DELIVERY_SLICE { break; }
             let Some(envelope) = self.core.message_envelope(id) else {
                 continue;
             };
             let expired = confirmed.is_some_and(|t| t >= envelope.expires_at);
-            let outcome = if expired { Published::Expired } else { mailbox.publish(&envelope) };
+            let outcome = if expired { Published::Expired } else { mailbox.publish_chat(&envelope) };
             let pause = match outcome {
                 Published::Accepted | Published::Expired => None,
                 Published::Unknown => Some(match self.message_wait.get(id) {
@@ -1756,39 +2170,47 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     /// Take messages from the transport. Everything here is untrusted input
     /// from the network; see the limits at the top of this file.
     fn delivery_receive(&mut self) -> Result<Value, Fail> {
-        if self.ports.mailbox.is_none() {
-            return Err(no_mailbox());
+        if let Some(time) = self.ports.clock.confirmed_time() {
+            if let Some(glaux) = self.mailboxes.glaux.as_mut() {
+                glaux.note_confirmed_time(time);
+            }
+            if let Some(nostr) = self.mailboxes.nostr.as_mut() {
+                nostr.note_reply_expiry_time(time);
+            }
         }
         let mut per_sender: BTreeMap<[u8; 32], u32> = BTreeMap::new();
         let mut events = Vec::new();
         // replies kept earlier are signed once the selected tip allows it
-        if self.auto_sign {
-            if let Some(sel) = self.ports.chain.selected_tip() {
-                for op in self.core.held_ops() {
-                    let kind = match self.core.send_finalize_held_at(&op, sel) {
-                        Ok(_) => "reply_signed",
-                        Err(CoreError::Refused(_)) => continue,
-                        Err(CoreError::UnknownOutcome) => "unknown_outcome",
-                        Err(e) => return Err(e.into()),
-                    };
-                    events.push(json!({ "kind": kind, "op": hex(&op) }));
+        self.auto_finalize.retain(|op| self.core.send_status(op) == Some(SendStatus::Prepared)
+            || self.core.send_waiting_for_chain(op));
+        self.manual_finalize.retain(|op| self.core.send_status(op) == Some(SendStatus::Prepared)
+            || self.core.send_waiting_for_chain(op));
+        if self.auto_sign || !self.auto_finalize.is_empty() {
+            for op in self.core.held_ops() {
+                if !self.auto_sign && !self.auto_finalize.contains(&op) {
+                    continue;
                 }
+                let kind = match self.auto_finalize_held(&op) {
+                    Ok(()) => "reply_signed",
+                    Err(CoreError::Refused(_)) => continue,
+                    Err(CoreError::UnknownOutcome) => "unknown_outcome",
+                    Err(e) => return Err(e.into()),
+                };
+                events.push(json!({ "kind": kind, "op": hex(&op) }));
             }
         }
+        if !self.mailboxes.running() {
+            return if events.is_empty() { Err(no_mailbox()) } else { Ok(json!({ "events": events })) };
+        }
+        let started = Instant::now();
         for _ in 0..MAX_RECEIVE {
-            let Some(msg) = self
-                .ports
-                .mailbox
-                .as_mut()
-                .and_then(|m| m.next_incoming())
-            else {
+            if started.elapsed() >= DELIVERY_SLICE { break; }
+            let Some(msg) = self.mailboxes.next_incoming() else {
                 break;
             };
             let (kind, ack, extra) = self.handle_incoming(&msg, &mut per_sender)?;
             if ack {
-                if let Some(m) = self.ports.mailbox.as_mut() {
-                    m.done(&msg.id);
-                }
+                self.mailboxes.done(&msg.id);
             }
             let mut event = Map::new();
             event.insert("kind".into(), kind.into());
@@ -1878,65 +2300,67 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     Err(e) => return Err(e.into()),
                 }
                 let op_field = ("op", Value::String(hex(&op)));
-                if self.auto_sign {
-                    if let Some(sel) = self.ports.chain.selected_tip() {
-                        match self.core.send_finalize_held_at(&op, sel) {
-                            Ok(_) => return Ok(("reply_signed", true, vec![op_field])),
-                            // not on the selected tip, or closed meanwhile:
-                            // the reply stays held for the user
-                            Err(CoreError::Refused(_)) => {}
-                            Err(CoreError::UnknownOutcome) => {
-                                return Ok(("unknown_outcome", true, vec![op_field]))
-                            }
-                            Err(e) => return Err(e.into()),
+                if self.auto_sign || self.auto_finalize.contains(&op) {
+                    match self.auto_finalize_held(&op) {
+                        Ok(()) => return Ok(("reply_signed", true, vec![op_field])),
+                        Err(CoreError::Refused(_)) => {}
+                        Err(CoreError::UnknownOutcome) => {
+                            return Ok(("unknown_outcome", true, vec![op_field]))
                         }
+                        Err(e) => return Err(e.into()),
                     }
                 }
                 Ok(("reply_held", true, vec![op_field]))
             }
             SlateStage::S1 => {
-                if !auto_receive {
-                    // the user decides; the host acknowledges afterwards
-                    return Ok((
-                        "needs_approval",
-                        false,
-                        vec![("slate", Value::String(msg.text.clone()))],
-                    ));
-                }
-                let stored = self
-                    .ports
-                    .mailbox
-                    .as_mut()
-                    .and_then(|m| m.resend_reply(&msg.id));
+                let glaux = self.mailboxes.is_current_glaux(&msg.id);
+                // Auto-receive controls creating a reply. An already signed and
+                // saved reply keeps its original envelope across mode changes.
+                let stored = self.mailboxes.resend_reply(&msg.id);
                 let outcome = match stored {
                     Some(o) => o,
+                    None if !auto_receive => {
+                        return Ok((
+                            "needs_approval",
+                            false,
+                            vec![("slate", Value::String(msg.text.clone()))],
+                        ));
+                    }
                     None => {
-                        let reply = match self.core.receive_stateless(&slate, self.min_auto_amount)
+                        if !self.core.has_contact(&msg.from) {
+                            return dropped("not a contact");
+                        }
+                        if !self.auto_reply_budget.take(self.ports.clock.monotonic_now()) {
+                            return Ok(("deferred", false, vec![("reason", "auto_receive_busy".into())]));
+                        }
+                        let addresses = self.delivery_addresses(&msg.from)?;
+                        let reply = match self.automatic_reply(&slate, self.min_auto_amount)
                         {
                             Ok(s2) => s2,
                             Err(CoreError::BadSlate(_)) => {
                                 self.strike(&msg.from);
                                 return dropped("not a payment we can receive");
                             }
+                            Err(CoreError::Refused(AUTO_RECEIVE_CHAIN)) =>
+                                return Ok(("deferred", false, vec![("reason", "awaiting_chain".into())])),
                             Err(CoreError::Refused(r)) => return dropped(r),
                             Err(e) => return Err(e.into()),
                         };
-                        let text = match encode_text(
-                            self.slatepack,
+                        let text = match delivery_text(
                             self.ports.codec.as_mut(),
                             &reply,
+                            self.slatepack,
+                            addresses,
                         ) {
                             Ok(t) => t,
                             Err(_) => return Ok(("reply_pending", false, vec![])),
                         };
-                        match self.ports.mailbox.as_mut() {
-                            Some(m) => m.reply(&msg.id, &text),
-                            None => Published::Unknown,
-                        }
+                        self.mailboxes.reply(&msg.id, &text)
                     }
                 };
                 match outcome {
                     Published::Accepted => Ok(("payment_answered", true, vec![])),
+                    Published::Expired if glaux => Ok(("reply_window_expired", true, vec![])),
                     _ => Ok(("reply_pending", false, vec![])),
                 }
             }

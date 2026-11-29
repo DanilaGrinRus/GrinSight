@@ -75,7 +75,8 @@ def check(provider, chain, fixtures, work):
                                  "--peer", peer, "--seconds", "2"], work, 1)
         require(f"timeout: height={record['height']} hash={bytes(record['header_hash']).hex()} "
                 in release.stdout, f"unexpected default starting point: {release.stdout}")
-        require(not (fresh / "autonomous-headers-v1.bin").exists(), "ordinary startup replayed genesis")
+        require(not list(fresh.rglob("autonomous-index-v1.bin")) and not (fresh / "autonomous-headers-v1.bin").exists(),
+                "ordinary startup replayed genesis")
         print("PASS: empty Mainnet profile starts at the exact bundled release checkpoint.")
         (profile / "genesis-main-v1.intent").touch(exist_ok=False)
         observed = invoke(chain, ["headers", "--network", "main", "--data", profile,
@@ -86,9 +87,18 @@ def check(provider, chain, fixtures, work):
             and report.group(2) == bytes(record["genesis"]).hex()
             and "tip freshness unknown" in report.group(3),
             f"unexpected wallet history or freshness outcome: {observed.stdout}")
-    journal = (profile / "autonomous-headers-v1.bin").read_bytes()
-    require(len(journal) > 2 and int.from_bytes(journal[:2], "big") == len(journal) - 2,
-            "expected a single framed genesis header")
+    directory = profile / "autonomous-prefix-v1"
+    index = (directory / "autonomous-index-v1.bin").read_bytes()
+    snapshot = (directory / "autonomous-verifier-v1.bin").read_bytes()
+    genesis = bytes(record["genesis"])
+    require(len(index) == 149 and index[:41] == b"GSINDEX1\x01" + genesis
+            and int.from_bytes(index[41:45], "big") == 1 and index[45:77] == genesis,
+            "expected one indexed genesis header")
+    require(snapshot[:41] == b"GSVERIF1\x01" + genesis
+            and int.from_bytes(snapshot[41:49], "big") == 1
+            and int.from_bytes(snapshot[49:57], "big") == len(index),
+            "verifier snapshot must name the one committed index row")
+    require(not (profile / "autonomous-headers-v1.bin").exists(), "unexpected full journal")
     require([hashlib.sha256(p.read_bytes()).digest() for p in (point, proof)] == original_digests,
             "wallet changed the received files")
     print("PASS: separate wallet process stayed at exact mainnet genesis with unknown freshness.")

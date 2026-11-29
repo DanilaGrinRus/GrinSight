@@ -4,7 +4,8 @@
 //! profile's worker thread. It keeps a session per contact, seals payment
 //! messages with the profile's Nostr keys, publishes the envelopes the core
 //! hands back byte for byte, and stores replies to incoming payments so that
-//! a retry sends the same reply.
+//! a retry sends the same reply. Contact payments use the first relay. On a
+//! direct or SOCKS5 connection they require separate user consent.
 //!
 //! What it does not decide: whether a slate is valid, whether a payment is
 //! made, whether anything is signed. It moves text between contacts.
@@ -18,10 +19,10 @@
 pub mod store;
 
 use fly_nostr_research::nostr::contact_session::{
-    seal_payment, ContactSession, Note, Publication, SessionError,
+    seal_chat, seal_payment, ContactSession, Note, Publication, SessionError,
 };
 use fly_nostr_research::nostr::protocol;
-use fly_paycore_mailbox::{Envelope, Incoming, Mailbox, Published};
+use fly_paycore_mailbox::{Envelope, Incoming, Mailbox, Published, MAX_MESSAGE_LEN, MESSAGE_PREFIX};
 use nostr_sdk::{Event, EventId, JsonUtil, Keys, PublicKey, Timestamp};
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
@@ -29,47 +30,54 @@ use std::pin::Pin;
 use std::time::{Duration, Instant};
 use store::{ReplyStore, StoreError, StoredReply};
 
-/// Contacts one mailbox talks to; each has its own relay connection.
+/// Contacts one mailbox talks to; each has its own relay connections.
 pub const MAX_CONTACTS: usize = 64;
+/// Relays one mailbox talks to: a message goes to every one of them and is
+/// taken from whichever has it (K203).
+pub const MAX_RELAYS: usize = 5;
 /// Pause before a contact whose relay connection failed is tried again.
 pub const RECONNECT_AFTER: Duration = Duration::from_secs(5);
 /// The pause doubles with every failed attempt, up to this: a relay that
 /// turns us away is not knocked on every few seconds for hours.
 pub const RECONNECT_MAX: Duration = Duration::from_secs(300);
+/// The longest a publication waits, for a connection and for the relays'
+/// answers together. The wallet's worker asks the transport between the
+/// window's requests: a slow relay must cost a relay, never the window
+/// (K203). Connections are opened in the background and never waited for
+/// longer than this.
+pub const CALL_BUDGET: Duration = Duration::from_secs(10);
+/// The longest one look for new messages takes, over all sessions.
+pub const LOOK_BUDGET: Duration = Duration::from_secs(2);
+/// After the first relay took a message, how long the others are still
+/// given to say so.
+pub const AFTER_FIRST: Duration = Duration::from_millis(1500);
+/// Longest wait for a connection to one relay through Tor.
+pub const TOR_CONNECT: Duration = Duration::from_secs(12);
+/// Longest wait for a connection to one relay without Tor.
+pub const DIRECT_CONNECT: Duration = Duration::from_secs(6);
+/// A connection on its way. It runs in the background, on the mailbox's
+/// runtime, between the calls of the port.
+pub type Connecting = Pin<Box<dyn Future<Output = Result<ContactSession, SessionError>> + Send + 'static>>;
 
-/// A future that yields a connected session.
-pub type Connecting<'a> = Pin<Box<dyn Future<Output = Result<ContactSession, SessionError>> + 'a>>;
+/// Where a connection leaves how far it got and what the relay said.
+pub type SharedNote = std::sync::Arc<Note>;
 
 /// How sessions are made. The product connects through Tor; tests connect
-/// to a relay on the same machine.
+/// to relays on the same machine.
 pub trait Connector {
-    /// Open a session with `contact` for the profile's `keys`.
-    /// `note` is where the session leaves how far it got and what the
-    /// relay said, for the user.
-    fn connect<'a>(&'a mut self, keys: &'a Keys, contact: PublicKey, note: &'a Note) -> Connecting<'a>;
-}
-
-/// Sessions through the shared Tor client to one relay.
-pub struct TorConnector {
-    /// The profile's bootstrapped Tor client.
-    pub tor: fly_tor::SharedTor,
-    /// `wss://` address of the relay; never an IP address.
-    pub relay: String,
-    /// Longest wait for the connection and the subscription.
-    pub timeout: Duration,
-}
-
-impl Connector for TorConnector {
-    fn connect<'a>(&'a mut self, keys: &'a Keys, contact: PublicKey, note: &'a Note) -> Connecting<'a> {
-        Box::pin(ContactSession::connect_noted(
-            self.tor.clone(),
-            keys.clone(),
-            contact,
-            &self.relay,
-            self.timeout,
-            note,
-        ))
+    /// How many relays there are; sessions are made to relay `0..relays()`.
+    fn relays(&self) -> usize;
+    /// The longest one call of [`Connector::connect`] may take.
+    fn timeout(&self) -> Duration;
+    /// Open a session with `contact` at relay number `relay` for the
+    /// profile's `keys`. `note` is where the session leaves how far it got
+    /// and what the relay said, for the user.
+    fn connect(&mut self, keys: &Keys, contact: PublicKey, relay: usize, note: SharedNote) -> Connecting;
+    /// The relay's name for the user, where there is more than one.
+    fn name(&self, _relay: usize) -> String {
+        String::new()
     }
+
 }
 
 /// Timing of a mailbox.
@@ -86,6 +94,11 @@ pub struct Timing {
     pub reconnect: Duration,
     /// Longest pause between two attempts to open a session.
     pub reconnect_max: Duration,
+    /// The longest a publication waits, for a connection and the relays'
+    /// answers together (K203).
+    pub call_budget: Duration,
+    /// The longest one look for new messages takes (K203).
+    pub look_budget: Duration,
 }
 
 impl Default for Timing {
@@ -96,30 +109,58 @@ impl Default for Timing {
             poll: Duration::from_millis(100),
             reconnect: RECONNECT_AFTER,
             reconnect_max: RECONNECT_MAX,
+            call_budget: CALL_BUDGET,
+            look_budget: LOOK_BUDGET,
         }
     }
 }
+
+/// One publication on its way.
+type Publishing<'a> = Pin<Box<dyn Future<Output = Result<Publication, SessionError>> + 'a>>;
+
+/// A session is one contact at one relay.
+type Slot = ([u8; 32], usize);
+
+/// Ids of messages that were marked done, kept so that the same message
+/// coming from another relay is let go there too.
+const MAX_DONE: usize = 4096;
 
 /// The `Mailbox` of one profile.
 pub struct NostrMailbox<C: Connector> {
     rt: tokio::runtime::Runtime,
     keys: Keys,
     connector: C,
+    chat_only: bool,
     timing: Timing,
     contacts: Vec<[u8; 32]>,
-    sessions: BTreeMap<[u8; 32], ContactSession>,
+    sessions: BTreeMap<Slot, ContactSession>,
     /// When a session that failed to open may be tried again, and the pause
     /// that led there.
-    retry_at: BTreeMap<[u8; 32], (Instant, Duration)>,
-    /// Filled by a session with what the relay answered.
-    note: Note,
-    /// What is in the way right now, in words for the user.
-    problem: Option<String>,
-    /// Received and not yet marked done: message id -> contact.
-    held: BTreeMap<[u8; 32], [u8; 32]>,
+    retry_at: BTreeMap<Slot, (Instant, Duration)>,
+    /// Connections on their way, each with where it leaves its words.
+    connecting: BTreeMap<Slot, (tokio::task::JoinHandle<Result<ContactSession, SessionError>>, SharedNote)>,
+    /// One per relay, filled by publications with what the relay answered.
+    notes: Vec<Note>,
+    /// What is in the way at each relay, in words for the user; `None`
+    /// where nothing is known to be wrong.
+    trouble: Vec<Option<String>>,
+    /// The latest of those words.
+    last_trouble: Option<String>,
+    /// Until when the call in progress may take its time.
+    call_until: Instant,
+    /// Received and not yet marked done: message id -> contact and expiry.
+    held: BTreeMap<[u8; 32], ([u8; 32], Option<u64>)>,
     /// Handed out since the last "nothing more".
     round: BTreeSet<[u8; 32]>,
+    /// Marked done, oldest first.
+    finished: BTreeSet<[u8; 32]>,
+    finished_order: std::collections::VecDeque<[u8; 32]>,
+    /// The contact the next look for messages begins with.
+    begin_at: usize,
     replies: ReplyStore,
+    confirmed_reply_time: u64,
+    last_reclaim_time: u64,
+    reply_store_full: bool,
 }
 
 /// Build the mailbox a transport process serves, from the start-up message
@@ -148,11 +189,56 @@ where
         poll: Duration::from_millis(u64::from(config.poll_ms)),
         ..Timing::default()
     };
-    NostrMailbox::start(keys, &config.contacts, replies, timing, connect)
+    let mut mailbox = NostrMailbox::start(keys, &config.contacts, replies, timing, connect)?;
+    mailbox.chat_only = (config.direct_chat || !config.socks_proxy.is_empty()) && !config.payments_without_tor;
+    Ok(mailbox)
+}
+
+/// The relays named in a start-up message: one a line, blank lines left
+/// out, at most [`MAX_RELAYS`].
+pub fn relays_of(config: &fly_paycore_mailbox_pipe::Config) -> Vec<String> {
+    config
+        .relay
+        .lines()
+        .map(str::trim)
+        .filter(|r| !r.is_empty())
+        .map(str::to_string)
+        .collect()
 }
 
 fn now() -> u64 {
     Timestamp::now().as_secs()
+}
+
+/// The publications of `all` side by side, the answers in order. Once one
+/// relay took the message the others get `grace` more to say so; what has
+/// not answered by then is `None`.
+async fn until_taken<'a>(mut all: Vec<Publishing<'a>>, grace: Duration) -> Vec<Option<Result<Publication, SessionError>>> {
+    let mut out: Vec<Option<Result<Publication, SessionError>>> = all.iter().map(|_| None).collect();
+    let mut enough: Option<Pin<Box<tokio::time::Sleep>>> = None;
+    std::future::poll_fn(|cx| {
+        let mut waiting = false;
+        for (future, slot) in all.iter_mut().zip(out.iter_mut()) {
+            if slot.is_none() {
+                match future.as_mut().poll(cx) {
+                    std::task::Poll::Ready(v) => *slot = Some(v),
+                    std::task::Poll::Pending => waiting = true,
+                }
+            }
+        }
+        if !waiting {
+            return std::task::Poll::Ready(());
+        }
+        if enough.is_none() && out.iter().any(|o| matches!(o, Some(Ok(Publication::RelayAccepted)))) {
+            enough = Some(Box::pin(tokio::time::sleep(grace)));
+        }
+        match enough.as_mut().map(|e| e.as_mut().poll(cx)) {
+            Some(std::task::Poll::Ready(())) => std::task::Poll::Ready(()),
+            _ => std::task::Poll::Pending,
+        }
+    })
+    .await;
+    out
 }
 
 impl<C: Connector> NostrMailbox<C> {
@@ -199,6 +285,8 @@ impl<C: Connector> NostrMailbox<C> {
             || timing.delivery_window.is_zero()
             || timing.publish_timeout.is_zero()
             || timing.poll.is_zero()
+            || timing.call_budget.is_zero()
+            || timing.look_budget.is_zero()
         {
             return Err("timing is not usable".into());
         }
@@ -208,10 +296,14 @@ impl<C: Connector> NostrMailbox<C> {
             .build()
             .map_err(|_| "the runtime could not be started".to_string())?;
         let connector = connect(&rt)?;
-        // replies whose delivery window has closed can never be needed again
-        let at = now();
-        let _ = replies.purge(|r| r.deadline <= at);
+        let relays = connector.relays();
+        if relays == 0 || relays > MAX_RELAYS {
+            return Err("no relay is given".into());
+        }
+        let reply_store_full = replies.is_full()
+            .map_err(|_| "the reply store could not be read".to_string())?;
         Ok(NostrMailbox {
+            chat_only: false,
             rt,
             keys,
             connector,
@@ -219,56 +311,118 @@ impl<C: Connector> NostrMailbox<C> {
             contacts: list,
             sessions: BTreeMap::new(),
             retry_at: BTreeMap::new(),
-            note: Note::default(),
-            problem: None,
+            connecting: BTreeMap::new(),
+            notes: (0..relays).map(|_| Note::default()).collect(),
+            trouble: vec![None; relays],
+            last_trouble: None,
+            call_until: Instant::now(),
             held: BTreeMap::new(),
             round: BTreeSet::new(),
+            finished: BTreeSet::new(),
+            finished_order: std::collections::VecDeque::new(),
+            begin_at: 0,
             replies,
+            confirmed_reply_time: 0,
+            last_reclaim_time: 0,
+            reply_store_full,
         })
     }
 
-    /// The session with a contact, opened if needed. `None` while the relay
-    /// cannot be reached; the next attempt waits [`RECONNECT_AFTER`].
-    fn session(&mut self, contact: &[u8; 32]) -> Option<&mut ContactSession> {
-        if !self.contacts.contains(contact) {
-            return None;
+    /// A call of the port begins: its time is counted from here, and the
+    /// connections that ended meanwhile are taken in.
+    fn begin_call(&mut self, budget: Duration) {
+        self.call_until = Instant::now().checked_add(budget).unwrap_or_else(Instant::now);
+        self.reap();
+    }
+
+    /// What is left of the call's time.
+    fn left(&self) -> Duration {
+        self.call_until.saturating_duration_since(Instant::now())
+    }
+
+    fn relays(&self) -> usize {
+        self.notes.len()
+    }
+
+    /// Whether the session with a contact at a relay is open. If it is
+    /// not, a connection is begun in the background - unless one is on its
+    /// way already or the pause after a failure is not over; it is never
+    /// waited for here. A failure waits [`RECONNECT_AFTER`], then twice as
+    /// long each time.
+    fn session(&mut self, contact: &[u8; 32], relay: usize) -> bool {
+        let slot = (*contact, relay);
+        if !self.contacts.contains(contact) || relay >= self.relays() {
+            return false;
         }
-        if !self.sessions.contains_key(contact) {
-            if self.retry_at.get(contact).is_some_and(|(t, _)| Instant::now() < *t) {
-                return None;
-            }
-            let key = PublicKey::from_slice(contact).ok()?;
-            self.clear_note();
-            match self.rt.block_on(self.connector.connect(&self.keys, key, &self.note)) {
-                Ok(s) => {
-                    self.retry_at.remove(contact);
-                    self.sessions.insert(*contact, s);
-                    self.problem = None;
+        if self.sessions.contains_key(&slot) {
+            return true;
+        }
+        if self.connecting.contains_key(&slot) || self.retry_at.get(&slot).is_some_and(|(t, _)| Instant::now() < *t) {
+            return false;
+        }
+        let Ok(key) = PublicKey::from_slice(contact) else {
+            return false;
+        };
+        let note = SharedNote::default();
+        let way = self.connector.connect(&self.keys, key, relay, note.clone());
+        self.connecting.insert(slot, (self.rt.spawn(way), note));
+        false
+    }
+
+    /// Take in the connections that ended: a session, or the words of
+    /// the failure and the pause before the next attempt.
+    fn reap(&mut self) {
+        let ended: Vec<Slot> = self.connecting.iter().filter(|(_, (h, _))| h.is_finished()).map(|(slot, _)| *slot).collect();
+        for slot in ended {
+            let Some((handle, note)) = self.connecting.remove(&slot) else { continue };
+            let (_, relay) = slot;
+            match self.rt.block_on(handle) {
+                Ok(Ok(s)) => {
+                    self.retry_at.remove(&slot);
+                    self.sessions.insert(slot, s);
+                    self.well(relay);
                 }
-                Err(e) => {
-                    self.problem = Some(self.describe(Some(e)));
-                    let pause = match self.retry_at.get(contact) {
+                outcome => {
+                    let error = match outcome {
+                        Ok(Err(e)) => e,
+                        _ => SessionError::ConnectionFailed,
+                    };
+                    let words = self.describe(relay, Some(error), Some(&note));
+                    self.trouble_at(relay, words);
+                    let pause = match self.retry_at.get(&slot) {
                         Some((_, last)) => last.saturating_mul(2).min(self.timing.reconnect_max),
                         None => self.timing.reconnect,
                     };
-                    let at = Instant::now().checked_add(pause)?;
-                    self.retry_at.insert(*contact, (at, pause));
-                    return None;
+                    if let Some(at) = Instant::now().checked_add(pause) {
+                        self.retry_at.insert(slot, (at, pause));
+                    }
                 }
             }
         }
-        self.sessions.get_mut(contact)
     }
 
-    fn clear_note(&self) {
-        if let Ok(mut note) = self.note.lock() {
-            note.clear();
+    /// Whether a connection of the contact is on its way.
+    fn on_the_way(&self, contact: &[u8; 32]) -> bool {
+        self.connecting.keys().any(|(c, _)| c == contact)
+    }
+
+    fn well(&mut self, relay: usize) {
+        if let Some(t) = self.trouble.get_mut(relay) {
+            *t = None;
         }
     }
 
-    /// What went wrong, for the user: the kind of failure and, if the
-    /// session left any, how far it got and what the relay said.
-    fn describe(&self, error: Option<SessionError>) -> String {
+    fn trouble_at(&mut self, relay: usize, words: String) {
+        if let Some(t) = self.trouble.get_mut(relay) {
+            *t = Some(words.clone());
+        }
+        self.last_trouble = Some(words);
+    }
+
+    /// What went wrong at a relay, for the user: the kind of failure and,
+    /// if the session left any, how far it got and what the relay said.
+    /// With more than one relay, which one.
+    fn describe(&self, relay: usize, error: Option<SessionError>, note: Option<&Note>) -> String {
         let kind = match error {
             None => "",
             Some(SessionError::ConnectionFailed) => "the relay could not be reached",
@@ -278,77 +432,138 @@ impl<C: Connector> NostrMailbox<C> {
             Some(SessionError::InvalidInput) => "the relay address or the contact is not usable",
             Some(_) => "the session with the relay failed",
         };
-        let note = self.note.lock().map(|n| n.clone()).unwrap_or_default();
+        let note = note
+            .or_else(|| self.notes.get(relay))
+            .and_then(|n| n.lock().ok().map(|n| n.clone()))
+            .unwrap_or_default();
         let text = match (kind.is_empty(), note.is_empty()) {
             (false, false) => format!("{kind} ({note})"),
             (false, true) => kind.to_string(),
             (true, false) => note,
             (true, true) => "the relay did not accept the message".to_string(),
         };
+        let name = self.connector.name(relay);
+        let text = if self.relays() > 1 && !name.is_empty() { format!("{name}: {text}") } else { text };
         fly_paycore_mailbox::plain_problem(&text)
     }
 
     /// Close a session whose connection failed; it is reopened on demand.
-    fn drop_session(&mut self, contact: &[u8; 32]) {
-        if let Some(s) = self.sessions.remove(contact) {
-            self.rt.block_on(s.close());
+    fn drop_session(&mut self, slot: Slot) {
+        if let Some(s) = self.sessions.remove(&slot) {
+            self.rt.spawn(s.close());
         }
-        // what it held in memory is gone with it; the relay sends it again
-        self.held.retain(|_, c| c != contact);
+        // what it held in memory is gone with it; the relay sends it again.
+        // Kept while another relay of the contact may still have it.
+        let (contact, _) = slot;
+        if !self.sessions.keys().any(|(c, _)| *c == contact) {
+            self.held.retain(|_, (key, _)| *key != contact);
+        }
     }
 
-    fn publish_json(&mut self, contact: &[u8; 32], json: &str, deadline: u64) -> Published {
-        let timeout = self.timing.publish_timeout;
-        let outcome = match self.session(contact) {
-            None => return Published::Unknown,
-            Some(_) => {
-                // borrow again so the runtime and the session are both at hand
-                let Some(session) = self.sessions.get(contact) else {
-                    return Published::Unknown;
-                };
-                self.clear_note();
-                self.rt.block_on(session.publish_envelope_noted(json, deadline, timeout, Some(&self.note)))
+    /// Chat uses the open relays in parallel. For payments, try the primary
+    /// relay first, keeping part of the same time budget for the others.
+    fn publish_json(&mut self, contact: &[u8; 32], json: &str, deadline: u64, chat: bool) -> Published {
+        let count = self.relays();
+        let open_now = |m: &mut Self| {
+            let mut any = false;
+            for relay in 0..count {
+                if m.session(contact, relay) {
+                    any = true;
+                }
             }
+            any
         };
-        match outcome {
-            Ok(Publication::RelayAccepted) => {
-                self.problem = None;
-                Published::Accepted
+        while !open_now(self) && self.on_the_way(contact) && self.left() > Duration::from_secs(1) {
+            self.rt.block_on(async { tokio::time::sleep(Duration::from_millis(25)).await });
+            self.reap();
+        }
+        let timeout = self.timing.publish_timeout.min(self.left());
+        let started = Instant::now();
+        let mut first = 0;
+        if !chat && count > 1 && self.sessions.contains_key(&(*contact, 0)) {
+            let primary = self.publish_at(contact, json, deadline, &[0], timeout.checked_div(2).unwrap_or_default());
+            if primary != Published::Unknown {
+                return primary;
             }
-            Ok(Publication::Unknown) => {
-                self.problem = Some(self.describe(None));
-                Published::Unknown
+            first = 1;
+        }
+        self.reap();
+        let open: Vec<usize> = (first..count).filter(|r| self.sessions.contains_key(&(*contact, *r))).collect();
+        self.publish_at(contact, json, deadline, &open, timeout.saturating_sub(started.elapsed()).min(self.left()))
+    }
+
+    /// Publish one sealed envelope using the remaining call budget.
+    fn publish_at(&mut self, contact: &[u8; 32], json: &str, deadline: u64, open: &[usize], timeout: Duration) -> Published {
+        if open.is_empty() || timeout.is_zero() {
+            return Published::Unknown;
+        }
+        let outcomes = {
+            let mut all: Vec<Publishing<'_>> = Vec::new();
+            for relay in open {
+                let (Some(session), Some(note)) = (self.sessions.get(&(*contact, *relay)), self.notes.get(*relay)) else {
+                    continue;
+                };
+                clear(note);
+                all.push(Box::pin(session.publish_envelope_noted(json, deadline, timeout, Some(note))));
             }
-            Err(SessionError::Expired) => Published::Expired,
-            Err(SessionError::InvalidInput) => Published::Unknown,
-            Err(e) => {
-                self.problem = Some(self.describe(Some(e)));
-                self.drop_session(contact);
-                Published::Unknown
+            self.rt.block_on(until_taken(all, AFTER_FIRST))
+        };
+        let (mut taken, mut late) = (false, false);
+        for (relay, outcome) in open.iter().copied().zip(outcomes) {
+            // not answered before the others were done: nothing is known of it
+            let Some(outcome) = outcome else { continue };
+            match outcome {
+                Ok(Publication::RelayAccepted) => {
+                    taken = true;
+                    self.well(relay);
+                }
+                Ok(Publication::Unknown) => {
+                    let words = self.describe(relay, None, None);
+                    self.trouble_at(relay, words);
+                }
+                Err(SessionError::Expired) => late = true,
+                Err(SessionError::InvalidInput) => {}
+                Err(e) => {
+                    let words = self.describe(relay, Some(e), None);
+                    self.trouble_at(relay, words);
+                    self.drop_session((*contact, relay));
+                }
+            }
+        }
+        if taken {
+            Published::Accepted
+        } else if late {
+            Published::Expired
+        } else {
+            Published::Unknown
+        }
+    }
+
+    /// A message marked done: let go at every relay that has it now, and
+    /// remembered for a relay that brings it later.
+    fn finish(&mut self, contact: &[u8; 32], id: &[u8; 32]) {
+        if let Ok(event) = EventId::from_slice(id) {
+            for relay in 0..self.relays() {
+                if let Some(session) = self.sessions.get_mut(&(*contact, relay)) {
+                    let _ = session.acknowledge_received(event);
+                }
+            }
+        }
+        if self.finished.insert(*id) {
+            self.finished_order.push_back(*id);
+            if self.finished_order.len() > MAX_DONE {
+                if let Some(oldest) = self.finished_order.pop_front() {
+                    self.finished.remove(&oldest);
+                }
             }
         }
     }
-}
 
-impl<C: Connector> Mailbox for NostrMailbox<C> {
-    fn seal(&mut self, to: &[u8; 32], text: &str) -> Result<Envelope, String> {
-        if !self.contacts.contains(to) {
-            return Err("not a contact".into());
-        }
-        let contact = PublicKey::from_slice(to).map_err(|_| "not a contact".to_string())?;
-        let prepared = self
-            .rt
-            .block_on(seal_payment(&self.keys, contact, text, None, self.timing.delivery_window))
-            .map_err(|_| "the message could not be sealed".to_string())?;
-        let (event_id, json, expires_at) = prepared.envelope();
-        Ok(Envelope {
-            event_id,
-            bytes: json.into_bytes(),
-            expires_at,
-        })
-    }
-
-    fn publish(&mut self, envelope: &Envelope) -> Published {
+    /// One look at a contact's session at a relay. `Some(Ok)`: a payment
+    /// message for the core; `Some(Err(()))`: this session has nothing more
+    /// for this round; `None`: look again.
+    fn publish_envelope(&mut self, envelope: &Envelope, chat: bool) -> Published {
+        self.begin_call(self.timing.call_budget);
         let Ok(json) = std::str::from_utf8(&envelope.bytes) else {
             return Published::Unknown;
         };
@@ -362,65 +577,180 @@ impl<C: Connector> Mailbox for NostrMailbox<C> {
         };
         // the deadline is the one the core kept with the envelope: the
         // envelope itself does not show it
-        self.publish_json(&contact, json, envelope.expires_at)
+        self.publish_json(&contact, json, envelope.expires_at, chat)
+    }
+
+    fn look(&mut self, contact: &[u8; 32], relay: usize) -> Option<Result<Incoming, ()>> {
+        if !self.session(contact, relay) {
+            return Some(Err(()));
+        }
+        let poll = self.timing.poll;
+        let slot = (*contact, relay);
+        let Some(session) = self.sessions.get_mut(&slot) else {
+            return Some(Err(()));
+        };
+        let message = match self.rt.block_on(session.receive_pending(poll)) {
+            Ok(m) => m,
+            Err(SessionError::Timeout) => return Some(Err(())),
+            Err(_) => {
+                self.drop_session(slot);
+                return Some(Err(()));
+            }
+        };
+        let id = *message.envelope_id().as_bytes();
+        // done already, taken from another relay: let go here too
+        if self.finished.contains(&id) || !message.deliverable_at(now().max(self.replies.expiry_floor())) {
+            if session.acknowledge_received(message.envelope_id()).is_err() {
+                return Some(Err(()));
+            }
+            if !self.finished.contains(&id) {
+                self.held.remove(&id);
+                self.round.remove(&id);
+            }
+            return None;
+        }
+        // handed out in this round already, by this relay or another
+        if self.round.contains(&id) {
+            return Some(Err(()));
+        }
+        let content = &message.rumor().content;
+        let text = if let Some(body) = content.strip_prefix(MESSAGE_PREFIX) {
+            (!body.is_empty() && body.len() <= MAX_MESSAGE_LEN).then(|| content.clone())
+        } else if !self.chat_only {
+            protocol::extract_slatepack(content)
+        } else {
+            None
+        };
+        match text {
+            Some(text) if message.sender().to_bytes() == *contact => {
+                self.held.insert(id, (*contact, message.delivery_deadline()));
+                self.round.insert(id);
+                Some(Ok(Incoming { id, from: *contact, text }))
+            }
+            _ => {
+                // not a payment message: nothing for the core, and nothing
+                // this session needs to see again
+                if session.acknowledge_received(message.envelope_id()).is_err() {
+                    return Some(Err(()));
+                }
+                None
+            }
+        }
+    }
+}
+
+fn clear(note: &Note) {
+    if let Ok(mut note) = note.lock() {
+        note.clear();
+    }
+}
+
+impl<C: Connector> Mailbox for NostrMailbox<C> {
+    fn note_reply_expiry_time(&mut self, time: u64) {
+        self.confirmed_reply_time = self.confirmed_reply_time.max(time);
+    }
+
+    fn seal(&mut self, to: &[u8; 32], text: &str) -> Result<Envelope, String> {
+        if !self.contacts.contains(to) {
+            return Err("not a contact".into());
+        }
+        let contact = PublicKey::from_slice(to).map_err(|_| "not a contact".to_string())?;
+        let prepared = if let Some(body) = text.strip_prefix(MESSAGE_PREFIX) {
+            if body.is_empty() || body.len() > MAX_MESSAGE_LEN {
+                return Err("the chat message is not usable".into());
+            }
+            self.rt.block_on(seal_chat(&self.keys, contact, text, self.timing.delivery_window))
+        } else if self.chat_only {
+            return Err("this route carries chat only".into());
+        } else {
+            self.rt.block_on(seal_payment(&self.keys, contact, text, None, self.timing.delivery_window))
+        }
+            .map_err(|_| "the message could not be sealed".to_string())?;
+        let (event_id, json, expires_at) = prepared.envelope();
+        Ok(Envelope {
+            event_id,
+            bytes: json.into_bytes(),
+            expires_at,
+        })
+    }
+
+    fn publish(&mut self, envelope: &Envelope) -> Published {
+        if self.chat_only { return Published::Busy; }
+        self.publish_envelope(envelope, false)
+    }
+
+    fn publish_chat(&mut self, envelope: &Envelope) -> Published {
+        self.publish_envelope(envelope, true)
     }
 
     fn next_incoming(&mut self) -> Option<Incoming> {
-        let poll = self.timing.poll;
+        self.begin_call(self.timing.look_budget);
+        // K203: every session is begun now, in the background, so that
+        // nothing waits for a connection here or when a message is sent
         for contact in self.contacts.clone() {
-            // a message of this contact that was handed out and is not done
-            // yet blocks the contact until the next round
-            loop {
-                if self.session(&contact).is_none() {
-                    break;
+            for relay in 0..self.relays() {
+                self.session(&contact, relay);
+            }
+        }
+        // a contact with no session open yet is waited for, within the
+        // look's time only; one that has a session is not held up by
+        // another relay still connecting
+        let unopened = |m: &Self| {
+            m.contacts.iter().any(|c| m.on_the_way(c) && !m.sessions.keys().any(|(k, _)| k == c))
+        };
+        while unopened(self) && self.left() > self.timing.poll.saturating_mul(2) {
+            self.rt.block_on(async { tokio::time::sleep(Duration::from_millis(25)).await });
+            self.reap();
+        }
+        let count = self.contacts.len();
+        let first = if self.begin_at < count { self.begin_at } else { 0 };
+        for step in 0..count {
+            let Some(at) = first.checked_add(step).map(|n| n.checked_rem(count).unwrap_or(0)) else {
+                break;
+            };
+            let Some(contact) = self.contacts.get(at).copied() else {
+                break;
+            };
+            for relay in 0..self.relays() {
+                // K203: a call that has no time left ends here; the next one
+                // goes on from this contact
+                if self.left() <= self.timing.poll {
+                    self.begin_at = at;
+                    self.round.clear();
+                    return None;
                 }
-                let Some(session) = self.sessions.get_mut(&contact) else {
-                    break;
-                };
-                let message = match self.rt.block_on(session.receive_pending(poll)) {
-                    Ok(m) => m,
-                    Err(SessionError::Timeout) => break,
-                    Err(_) => {
-                        self.drop_session(&contact);
-                        break;
-                    }
-                };
-                let id = *message.envelope_id().as_bytes();
-                if !message.deliverable_at(now()) {
-                    if session.acknowledge_received(message.envelope_id()).is_err() {
-                        break;
-                    }
-                    self.held.remove(&id);
-                    self.round.remove(&id);
-                    continue;
-                }
-                if self.round.contains(&id) {
-                    break;
-                }
-                let text = protocol::extract_slatepack(&message.rumor().content);
-                match text {
-                    Some(text) if message.sender().to_bytes() == contact => {
-                        self.held.insert(id, contact);
-                        self.round.insert(id);
-                        return Some(Incoming { id, from: contact, text });
-                    }
-                    _ => {
-                        // not a payment message: nothing for the core, and
-                        // nothing this session needs to see again
-                        if session.acknowledge_received(message.envelope_id()).is_err() {
-                            break;
+                // a message of this contact that was handed out and is not
+                // done yet blocks this session until the next round
+                loop {
+                    match self.look(&contact, relay) {
+                        None if self.left() > self.timing.poll => continue,
+                        None => break,
+                        Some(Ok(incoming)) => {
+                            self.begin_at = at;
+                            return Some(incoming);
                         }
+                        Some(Err(())) => break,
                     }
                 }
             }
         }
+        self.begin_at = 0;
         self.round.clear();
         None
     }
 
+    fn owns_incoming(&mut self, incoming: &[u8; 32]) -> Result<bool, String> {
+        if self.held.contains_key(incoming) { return Ok(true); }
+        self.replies.get(incoming).map(|r| r.is_some()).map_err(|_| "Could not read stored relay reply".into())
+    }
     fn resend_reply(&mut self, incoming: &[u8; 32]) -> Option<Published> {
+        if self.chat_only { return Some(Published::Busy); }
+        self.begin_call(self.timing.call_budget);
         match self.replies.get(incoming) {
-            Ok(Some(reply)) => Some(self.publish_json(&reply.contact, &reply.envelope, reply.deadline)),
+            Ok(Some(reply)) if reply.deadline <= self.confirmed_reply_time.max(self.replies.expiry_floor()) => {
+                Some(Published::Expired)
+            }
+            Ok(Some(reply)) => Some(self.publish_json(&reply.contact, &reply.envelope, reply.deadline, false)),
             Ok(None) => None,
             // a stored reply that cannot be read must not be replaced by a
             // new one; report it as not sent
@@ -432,9 +762,12 @@ impl<C: Connector> Mailbox for NostrMailbox<C> {
         if let Some(outcome) = self.resend_reply(incoming) {
             return outcome;
         }
-        let Some(contact) = self.held.get(incoming).copied() else {
+        let Some((contact, request_deadline)) = self.held.get(incoming).copied() else {
             return Published::Unknown;
         };
+        if request_deadline.is_some_and(|expires| expires <= self.confirmed_reply_time.max(self.replies.expiry_floor())) {
+            return Published::Expired;
+        }
         let Ok(key) = PublicKey::from_slice(&contact) else {
             return Published::Unknown;
         };
@@ -446,31 +779,61 @@ impl<C: Connector> Mailbox for NostrMailbox<C> {
         };
         let (_, envelope, deadline) = prepared.envelope();
         // durable first, then the network
-        match self.replies.put(incoming, &StoredReply { contact, deadline, envelope: envelope.clone() }) {
-            Ok(()) => self.publish_json(&contact, &envelope, deadline),
+        let stored = StoredReply { contact, deadline, envelope };
+        let mut saved = self.replies.put_for_request(incoming, &stored, request_deadline);
+        if matches!(saved, Err(StoreError::Full)) {
+            self.reply_store_full = true;
+            if self.confirmed_reply_time > self.last_reclaim_time {
+                self.last_reclaim_time = self.confirmed_reply_time;
+                saved = self.replies.reclaim_confirmed(self.confirmed_reply_time)
+                    .map_err(|error| StoreError::Io(error.kind()))
+                    .and_then(|()| self.replies.put_for_request(incoming, &stored, request_deadline));
+            }
+        }
+        match saved {
+            Ok(()) => {
+                self.reply_store_full = false;
+                self.publish_json(&contact, &stored.envelope, deadline, false)
+            }
             Err(StoreError::Full) => Published::Full,
             Err(StoreError::Io(_)) => Published::Busy,
         }
     }
 
     fn done(&mut self, incoming: &[u8; 32]) {
-        let Some(contact) = self.held.remove(incoming) else {
+        let Some((contact, _)) = self.held.remove(incoming) else {
             return;
         };
-        if let (Some(session), Ok(id)) = (self.sessions.get_mut(&contact), EventId::from_slice(incoming)) {
-            let _ = session.acknowledge_received(id);
-        }
+        self.finish(&contact, incoming);
     }
 
+    /// What is in the way: said once no relay works; while some relay
+    /// works, only what the owner should keep in mind (K203).
     fn problem(&mut self) -> Option<String> {
-        self.problem.clone()
+        if self.reply_store_full {
+            return Some("Saved payment replies are full. A confirmed clock may free expired replies.".into());
+        }
+        if self.trouble.iter().all(Option::is_some) {
+            if let Some(words) = &self.last_trouble {
+                return Some(words.clone());
+            }
+        }
+        None
     }
 }
 
 impl<C: Connector> Drop for NostrMailbox<C> {
     fn drop(&mut self) {
-        for (_, session) in std::mem::take(&mut self.sessions) {
-            self.rt.block_on(session.close());
+        for (_, (handle, _)) in std::mem::take(&mut self.connecting) {
+            handle.abort();
         }
+        let sessions = std::mem::take(&mut self.sessions);
+        self.rt.block_on(async {
+            let mut closing = tokio::task::JoinSet::new();
+            for session in sessions.into_values() { closing.spawn(session.close()); }
+            let _ = tokio::time::timeout(Duration::from_millis(500), async {
+                while closing.join_next().await.is_some() {}
+            }).await;
+        });
     }
 }

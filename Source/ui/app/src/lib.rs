@@ -30,15 +30,32 @@ mod ui {
     slint::include_modules!();
 }
 
+#[cfg(test)]
+#[path = "../../../test-support/checked.rs"]
+mod checked;
 mod files;
 #[cfg(test)]
-#[allow(clippy::all, clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, clippy::arithmetic_side_effects, clippy::cast_possible_truncation)]
 mod keys_tests;
+#[cfg(all(test, feature = "layout-audit"))]
+mod login_layout_tests;
+#[cfg(all(test, feature = "layout-audit"))]
+mod package01_tests;
+#[cfg(all(test, feature = "layout-audit"))]
+mod card_tests;
+#[cfg(all(test, feature = "layout-audit"))]
+mod send_contact_tests;
 mod language;
 mod live;
 mod qr;
+mod release_news;
+#[path = "../../../paycore/host/src/relay_preferences.rs"]
+mod relay_preferences;
 mod sync;
+#[path = "../../../paycore/host/src/app_layout.rs"]
+mod app_layout;
 mod tor;
+mod update_install;
+mod updates;
 
 use fly_safe_display::{address, amount, foreign_line, NAME_CHARS, NANO};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
@@ -98,7 +115,7 @@ fn fill_sample_sheets(app: &App) {
     app.set_chat_lines(model(vec![
         mark(2, tr("Today", "Сегодня"), ""),
         line(false, tr("Hi! Can you send 0.5 for lunch?\nhttps://example.com — a link is shown as text only", "Привет! Скинешь 0.5 за обед?\nhttps://example.com — ссылка только текстом"), tr("2 h ago", "2 ч назад"), "", false),
-        line(true, tr("Sure, sending now", "Да, сейчас отправлю"), tr("2 h ago", "2 ч назад"), tr("accepted for delivery", "принято к доставке"), false),
+        line(true, tr("Sure, sending now", "Да, сейчас отправлю"), tr("2 h ago", "2 ч назад"), tr("Relay accepted the message", "Релей принял сообщение"), false),
         mark(1, &fill(tr("You sent {} GRIN", "Вы отправили {} GRIN"), &[&amount(NANO / 2)]), tr("in a block · confirmations: 10", "в блоке · подтверждений: 10")),
         line(false, tr("Got it, thanks 🙂", "Пришло, спасибо 🙂"), tr("1 h ago", "1 ч назад"), "", false),
         line(true, tr("Great", "Отлично"), tr("just now", "только что"), tr("waiting to be delivered", "ждёт доставки"), false),
@@ -253,7 +270,8 @@ pub(crate) fn chosen_args(base: &[String], direct: bool, tor_off: bool, nostr_of
 
 /// The same with the choices as they stand now.
 pub(crate) fn args_now(base: &[String]) -> Vec<String> {
-    chosen_args(base, direct(), tor_off(), nostr_off())
+    let policy = NetworkPolicy::current();
+    chosen_args(base, policy.direct, policy.tor_off, policy.nostr_off)
 }
 
 fn direct() -> bool {
@@ -285,17 +303,271 @@ fn theme_word(name: ThemeName) -> &'static str {
     }
 }
 
+fn settings_directory(path: &Path) -> &Path {
+    path.parent().filter(|dir| !dir.as_os_str().is_empty()).unwrap_or_else(|| Path::new("."))
+}
+
+fn replace_settings(path: &Path, text: &str) -> std::io::Result<PathBuf> {
+    use std::io::{Error, ErrorKind, Write};
+
+    let name = path.file_name().ok_or_else(|| Error::new(ErrorKind::InvalidInput, "settings filename"))?;
+    let directory = settings_directory(path);
+    std::fs::create_dir_all(directory)?;
+    // tempfile uses the extended path for long Windows portable folders.
+    let directory = directory.canonicalize()?;
+    let mut temp = tempfile::Builder::new().prefix(".ui-").tempfile_in(&directory)?;
+    temp.write_all(text.as_bytes())?;
+    temp.as_file().sync_all()?;
+    temp.persist(directory.join(name)).map_err(|e| e.error)?;
+    Ok(directory)
+}
+
+fn sync_settings_directory(_directory: &Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    std::fs::File::open(_directory)?.sync_all()?;
+    Ok(())
+}
+
+#[cfg(test)]
+fn save_settings(path: &Path, text: &str) -> std::io::Result<()> {
+    sync_settings_directory(&replace_settings(path, text)?)
+}
+
+type UiPreferences = std::collections::BTreeMap<&'static str, String>;
+
+const UI_FIELDS: &[&str] = &[
+    "lang", "theme", "direct", "delivery", "tor", "nostr", "received", "history-hidden",
+    "gather", "requisites", "problems",
+];
+
+fn parse_ui_preferences(text: &str) -> UiPreferences {
+    text.lines().take(16).filter_map(|line| {
+        let (key, value) = line.trim().split_once('=')?;
+        let key = UI_FIELDS.iter().copied().find(|known| *known == key)?;
+        Some((key, value.to_owned()))
+    }).collect()
+}
+
+fn lock_ui_preferences(path: &Path) -> std::io::Result<Option<std::fs::File>> {
+    let directory = settings_directory(path);
+    std::fs::create_dir_all(directory)?;
+    #[cfg(not(target_os = "emscripten"))]
+    {
+        let lock = std::fs::OpenOptions::new().create(true).truncate(false).read(true).write(true).open(directory.join("ui.lock"))?;
+        lock.try_lock().map_err(std::io::Error::other)?;
+        Ok(Some(lock))
+    }
+    #[cfg(target_os = "emscripten")]
+    Ok(None)
+}
+
+fn read_ui_preferences(path: &Path) -> std::io::Result<UiPreferences> {
+    match std::fs::read_to_string(path) {
+        Ok(text) => Ok(parse_ui_preferences(&text)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(UiPreferences::new()),
+        Err(e) => Err(e),
+    }
+}
+
+fn replace_ui_preferences(path: &Path, values: UiPreferences) -> std::io::Result<PathBuf> {
+    use std::fmt::Write;
+    let mut text = String::new();
+    for (key, value) in values {
+        writeln!(&mut text, "{key}={value}").map_err(std::io::Error::other)?;
+    }
+    replace_settings(path, &text)
+}
+
+fn ui_preferences(app: &App) -> UiPreferences {
+    let settings = app.global::<Settings>();
+    let mut values = UiPreferences::from([
+        ("lang", settings.get_language().to_string()),
+        ("theme", theme_word(app.global::<Theme>().get_name()).into()),
+        ("delivery", if settings.get_by_hand() { "hand" } else { "tor" }.into()),
+        ("requisites", if settings.get_requisites_collapsed() { "collapsed" } else { "expanded" }.into()),
+    ]);
+    if confirmations() != 0 { values.insert("received", confirmations().to_string()); }
+    if history_hidden() != 0 { values.insert("history-hidden", history_hidden().to_string()); }
+    if gather() { values.insert("gather", "on".into()); }
+    if settings.get_problems_collapsed() { values.insert("problems", "collapsed".into()); }
+    values
+}
+
+/// Merge this window's changed fields against the latest settings on disk.
+fn merge_ui_preferences(path: &Path, before: &UiPreferences, desired: &UiPreferences) -> std::io::Result<()> {
+    let _lock = lock_ui_preferences(path)?;
+    let mut latest = read_ui_preferences(path)?;
+    for &key in UI_FIELDS {
+        if before.get(key) != desired.get(key) {
+            if let Some(value) = desired.get(key) {
+                latest.insert(key, value.clone());
+            } else {
+                latest.remove(key);
+            }
+        }
+    }
+    sync_settings_directory(&replace_ui_preferences(path, latest)?)
+}
+
+#[test]
+fn settings_replace_the_complete_file_and_report_write_failure() -> std::io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("ui.txt");
+    save_settings(&path, "lang=ru\ntheme=ice\n")?;
+    save_settings(&path, "lang=de\n")?;
+    assert_eq!(std::fs::read_to_string(&path)?, "lang=de\n");
+    assert!(save_settings(&path.join("ui.txt"), "lang=en\n").is_err());
+    assert_eq!(std::fs::read_to_string(&path)?, "lang=de\n");
+    assert!(save_settings(dir.path(), "lang=en\n").is_err());
+    Ok(())
+}
+
+#[test]
+fn two_windows_preserve_unrelated_network_settings() -> std::io::Result<()> {
+    let directory = tempfile::tempdir()?;
+    let path = directory.path().join("ui.txt");
+    let initial = parse_ui_preferences("theme=ice\ndirect=on\ntor=on\nnostr=on\nreceived=12\n");
+    let network_window = parse_ui_preferences("theme=ice\ndirect=off\ntor=on\nnostr=off\nreceived=12\n");
+    let appearance_window = parse_ui_preferences("theme=honey\ndirect=on\ntor=on\nnostr=on\n");
+    save_settings(&path, "theme=ice\ndirect=on\ntor=on\nnostr=on\nreceived=12\n")?;
+    merge_ui_preferences(&path, &initial, &network_window)?;
+    merge_ui_preferences(&path, &initial, &appearance_window)?;
+    let read = parse_ui_preferences(&std::fs::read_to_string(&path)?);
+    assert_eq!(read, parse_ui_preferences("theme=honey\ndirect=off\ntor=on\nnostr=off\n"));
+    Ok(())
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct NetworkPolicy {
+    pub(crate) direct: bool,
+    pub(crate) tor_off: bool,
+    pub(crate) nostr_off: bool,
+}
+
+impl NetworkPolicy {
+    pub(crate) fn current() -> Self {
+        Self { direct: direct(), tor_off: tor_off(), nostr_off: nostr_off() }
+    }
+
+    fn from_saved(values: &UiPreferences) -> Self {
+        Self {
+            direct: values.get("direct").is_some_and(|value| value == "on"),
+            tor_off: values.get("tor").is_some_and(|value| value == "off"),
+            nostr_off: values.get("nostr").is_some_and(|value| value == "off"),
+        }
+    }
+
+    pub(crate) fn publish(self) {
+        set_direct(self.direct);
+        set_tor_off(self.tor_off);
+        set_nostr_off(self.nostr_off);
+    }
+}
+
+#[derive(Clone, Default)]
+pub(crate) struct NetworkSettings {
+    path: Option<PathBuf>,
+    relay_directory: Option<PathBuf>,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct NetworkConfiguration {
+    pub(crate) policy: NetworkPolicy,
+    /// None means that the saved Nostr configuration could not be read.
+    pub(crate) relay: Option<relay_preferences::RelayPreferences>,
+}
+
+/// Keep other windows from changing the selected settings until the host's
+/// configuration and unlock are confirmed. General settings saves never wait.
+pub(crate) struct LockedNetwork {
+    pub(crate) configuration: NetworkConfiguration,
+    _lock: Option<std::fs::File>,
+}
+
+pub(crate) enum NetworkWrite {
+    Written(LockedNetwork),
+    NeedsSync,
+}
+
+impl NetworkSettings {
+    pub(crate) fn for_profile(mut self, profile: Option<&Path>) -> Self {
+        self.relay_directory = profile.and_then(Path::parent).map(Path::to_path_buf);
+        self
+    }
+
+    fn configuration(&self, policy: NetworkPolicy) -> NetworkConfiguration {
+        let relay = match &self.relay_directory {
+            Some(directory) => relay_preferences::RelayPreferences::load(directory).ok(),
+            None => Some(relay_preferences::RelayPreferences::default()),
+        };
+        NetworkConfiguration { policy, relay }
+    }
+
+    pub(crate) fn read(&self) -> std::io::Result<LockedNetwork> {
+        let Some(path) = &self.path else {
+            return Ok(LockedNetwork { configuration: self.configuration(NetworkPolicy::default()), _lock: None });
+        };
+        let lock = lock_ui_preferences(path)?;
+        let policy = NetworkPolicy::from_saved(&read_ui_preferences(path)?);
+        sync_settings_directory(settings_directory(path))?;
+        Ok(LockedNetwork { configuration: self.configuration(policy), _lock: lock })
+    }
+
+    pub(crate) fn write(&self, key: &'static str, value: &str) -> std::io::Result<NetworkWrite> {
+        let path = self.path.as_ref().ok_or_else(|| std::io::Error::other("no settings file"))?;
+        let lock = lock_ui_preferences(path)?;
+        let mut values = read_ui_preferences(path)?;
+        values.insert(key, value.into());
+        let policy = NetworkPolicy::from_saved(&values);
+        let directory = replace_ui_preferences(path, values)?;
+        // Atomic replacement is visible even if the directory sync fails.
+        // A retry must read the current value rather than replace it again.
+        if sync_settings_directory(&directory).is_err() {
+            return Ok(NetworkWrite::NeedsSync);
+        }
+        Ok(NetworkWrite::Written(LockedNetwork { configuration: self.configuration(policy), _lock: lock }))
+    }
+}
+
+#[cfg(not(target_os = "emscripten"))]
+#[test]
+fn a_checked_network_policy_excludes_other_writes_until_unlock_finishes() -> std::io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("ui.txt");
+    let first = NetworkSettings { path: Some(path.clone()), relay_directory: None };
+    let second = first.clone();
+    let initial = first.read()?;
+    assert_eq!(initial.configuration.policy, NetworkPolicy::default());
+    assert!(second.write("direct", "on").is_err());
+    assert!(!path.exists());
+    drop(initial);
+    let NetworkWrite::Written(saved) = first.write("direct", "on")? else {
+        return Err(std::io::Error::other("settings directory did not sync"));
+    };
+    assert!(saved.configuration.policy.direct);
+    assert!(second.write("direct", "off").is_err());
+    drop(saved);
+    assert!(matches!(second.write("direct", "off")?, NetworkWrite::Written(_)));
+    assert!(!first.read()?.configuration.policy.direct);
+    let mut appearance = parse_ui_preferences("theme=ice");
+    let before = appearance.clone();
+    appearance.insert("theme", "honey".into());
+    merge_ui_preferences(&path, &before, &appearance)?;
+    assert!(!first.read()?.configuration.policy.direct);
+    Ok(())
+}
+
 /// Reads the saved choices (English and Ice when there are none) and makes
 /// the buttons save them again.
-fn wire_settings(app: &App, path: Option<PathBuf>) {
+fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
+    let network = NetworkSettings { path: path.clone(), relay_directory: None };
     let mut language = None;
+    let mut network_policy = NetworkPolicy::default();
     if let Some(text) = path.as_ref().and_then(|p| std::fs::read_to_string(p).ok()) {
+        network_policy = NetworkPolicy::from_saved(&parse_ui_preferences(&text));
         for line in text.lines().take(16) {
             match line.trim() {
                 word if word.starts_with("lang=") => language = word.strip_prefix("lang=").and_then(language::known),
-                "direct=on" => set_direct(true),
-                "tor=off" => set_tor_off(true),
-                "nostr=off" => set_nostr_off(true),
                 "gather=on" => set_gather(true),
                 word if word.starts_with("received=") => {
                     if let Some(count) = word.strip_prefix("received=").and_then(|n| n.parse::<u64>().ok()).filter(|n| (1..=1000).contains(n)) {
@@ -308,6 +580,9 @@ fn wire_settings(app: &App, path: Option<PathBuf>) {
                     }
                 }
                 "delivery=hand" => app.global::<Settings>().set_by_hand(true),
+                "requisites=collapsed" => app.global::<Settings>().set_requisites_collapsed(true),
+                "requisites=expanded" => app.global::<Settings>().set_requisites_collapsed(false),
+                "problems=collapsed" => app.global::<Settings>().set_problems_collapsed(true),
                 "theme=emerald" => app.global::<Theme>().set_name(ThemeName::Emerald),
                 "theme=ice" => app.global::<Theme>().set_name(ThemeName::Ice),
                 "theme=honey" => app.global::<Theme>().set_name(ThemeName::Honey),
@@ -316,11 +591,19 @@ fn wire_settings(app: &App, path: Option<PathBuf>) {
             }
         }
     }
+    network_policy.publish();
     set_language(app, language.unwrap_or("en"));
     app.global::<Settings>().set_choose_language(language.is_none());
+    let mut initial = ui_preferences(app);
+    if language.is_none() { initial.remove("lang"); }
+    let saved = std::cell::RefCell::new(initial);
+    let weak = app.as_weak();
+    app.global::<Settings>().on_retry_save(move || {
+        if let Some(app) = weak.upgrade() { app.global::<Settings>().invoke_save(); }
+    });
     let weak = app.as_weak();
     app.global::<Settings>().on_save(move || {
-        let Some(app) = weak.upgrade() else { return };
+        let Some(app) = weak.upgrade() else { return false };
         let language = app.global::<Settings>().get_language();
         set_language(&app, language.as_str());
         // what the program wrote once, again in the new language
@@ -330,45 +613,30 @@ fn wire_settings(app: &App, path: Option<PathBuf>) {
         if !en.is_empty() && !app.get_login_note().is_empty() {
             app.set_login_note(tr(en, ru).into());
         }
-        if let Some(path) = &path {
-            let text = format!(
-                "lang={}\ntheme={}\ndirect={}\ndelivery={}\ntor={}\nnostr={}\n{}{}{}",
-                language,
-                theme_word(app.global::<Theme>().get_name()),
-                if direct() { "on" } else { "off" },
-                if app.global::<Settings>().get_by_hand() { "hand" } else { "tor" },
-                if tor_off() { "off" } else { "on" },
-                if nostr_off() { "off" } else { "on" },
-                // only once chosen: until then the wallet's own number stands
-                if confirmations() == 0 { String::new() } else { format!("received={}\n", confirmations()) },
-                if history_hidden() == 0 { String::new() } else { format!("history-hidden={}\n", history_hidden()) },
-                if gather() { "gather=on\n" } else { "" }
-            );
-            if let Some(dir) = path.parent() {
-                let _ = std::fs::create_dir_all(dir);
-            }
-            let _ = std::fs::write(path, text);
-        }
+        let Some(path) = &path else { return true };
+        let desired = ui_preferences(&app);
+        let written = merge_ui_preferences(path, &saved.borrow(), &desired).is_ok();
+        if written { *saved.borrow_mut() = desired; }
+        app.global::<Settings>().set_save_failed(!written);
+        written
     });
+    network
 }
 
 /// The program's version: the one line every build takes its number from.
 /// The scripts that pack the Windows installer, the APK and the Linux and
 /// macOS packages read it here, so the window and the package it came in
 /// cannot name different versions.
-pub const APP_VERSION: &str = "0.4.7A";
+pub const APP_VERSION: &str = "0.4.8";
 
 /// Shows the synchronisation block and the troubles of this session.
 pub(crate) fn show_sync(app: &App, facts: &sync::Facts, journal: &sync::Journal) {
     let rows: Vec<SyncRow> = sync::rows(facts).into_iter().map(|r| SyncRow { label: r.label.into(), value: r.value.into(), tone: r.tone }).collect();
     app.set_sync_rows(model(rows));
     app.set_search_active(facts.search.as_ref().is_some_and(|s| s.state == "reading"));
+    app.set_search_progress(facts.search.as_ref().and_then(sync::Search::fraction).unwrap_or(-1.));
     // the stages of following the network, each as it stands, and what else the chain process says
     let stages: Vec<SyncRow> = sync::stages(facts).into_iter().map(|r| SyncRow { label: r.label.into(), value: r.value.into(), tone: r.tone }).collect();
-    let waiting = if facts.status_answered && facts.selected_height.is_none() {
-        stages.iter().find(|row| row.label == tr("Tip", "Вершина")).map(|row| row.value.clone())
-    } else { None };
-    app.set_tip_status_reason(waiting.unwrap_or_default());
     app.set_sync_stages(model(stages));
     app.set_sync_rest(model(sync::chain_rest(facts).into_iter().map(SharedString::from).collect()));
     // the state of both Tors, said outright
@@ -388,23 +656,30 @@ pub(crate) fn show_sync(app: &App, facts: &sync::Facts, journal: &sync::Journal)
     let mut words = sync::chain_words(facts);
     words.extend(sync::address_words(facts));
     app.set_sync_words(model(words.into_iter().map(SharedString::from).collect()));
+    show_problems(app, journal);
+}
+
+fn show_problems(app: &App, journal: &sync::Journal) {
+    app.set_active_problems(i32::try_from(journal.active_count()).unwrap_or(i32::MAX));
     let now = live::unix_now();
-    let problems: Vec<Problem> = journal
-        .newest()
-        .map(|e| {
-            let (what, help) = sync::words(e.trouble.kind);
-            let when = live::when(e.at, now);
-            Problem {
-                when: if e.open { when.into() } else { fill(tr("{} · gone", "{} · прошло"), &[&when]).into() },
-                what: what.into(),
-                detail: e.trouble.detail.clone().into(),
-                help: help.into(),
-                open: e.open,
-                // O66: offered only while the trouble is there
-                restart: e.open && sync::restart_offered(e.trouble.kind),
-            }
-        })
-        .collect();
+    let row = |entry: &sync::Entry| {
+        let (what, help) = sync::words(entry.trouble.kind);
+        let when = live::when(entry.at, now);
+        Problem {
+            when: if entry.open { when.into() } else { fill(tr("{} · gone", "{} · прошло"), &[&when]).into() },
+            what: what.into(),
+            detail: entry.trouble.detail.clone().into(),
+            help: help.into(),
+            open: entry.open,
+            // O66: offered only while the trouble is there
+            restart: entry.open && sync::restart_offered(entry.trouble.kind),
+        }
+    };
+    let problems: Vec<Problem> = journal.newest().map(row).collect();
+    let featured: Vec<Problem> = journal.featured().into_iter().map(row).collect();
+    let remaining = journal.len().saturating_sub(featured.len());
+    app.set_problems_collapsed_more(if remaining > 0 { fill(tr("and {} more", "и ещё {}"), &[&remaining.to_string()]) } else { String::new() }.into());
+    app.set_featured_problems(model(featured));
     let hidden = journal.len().saturating_sub(problems.len());
     app.set_problems_more(if hidden > 0 { fill(tr("and {} earlier", "и ещё {} раньше"), &[&hidden.to_string()]) } else { String::new() }.into());
     app.set_problems(model(problems));
@@ -414,8 +689,12 @@ pub(crate) fn show_sync(app: &App, facts: &sync::Facts, journal: &sync::Journal)
 fn sample_facts() -> sync::Facts {
     let part = |phase: &str| sync::Part { configured: true, phase: phase.into(), starts: 1, ..sync::Part::default() };
     sync::Facts {
+        sync_phases: None,
+        genesis: Default::default(),
+        maturity: Default::default(),
         answered: true,
         chain: sync::Part { problem: "headers verified to 4118626 from a release starting point: public nodes of two operators named it when it was made (4115520); blocks applied to the tip, 4118626; the tip is confirmed by public nodes".into(), ..part("ready") },
+        checkpoint: Default::default(),
         transport: part("ready"),
         onion: part("listening"),
         onion_failed: Vec::new(),
@@ -428,6 +707,9 @@ fn sample_facts() -> sync::Facts {
         search: Some(sync::Search { state: "done".into(), next: None, pieces: 310, found: 3, gone: 1 }),
         tor_off: false,
         nostr_off: false,
+        direct_chat: false,
+        socks_chat: false,
+        payments_without_tor: false,
     }
 }
 
@@ -455,9 +737,6 @@ pub(crate) fn fill_common(app: &App) {
     app.set_app_version(format!("v{APP_VERSION}").into());
     // a QR code is drawn the same way on every screen, the sample ones too
     live::wire_qr(app);
-    // the sample screens show the send window with every way offered
-    app.set_tor_address(true);
-    app.set_send_to(-2);
     app.set_version(fill(tr("GrinSight {} · a wallet for people", "GrinSight {} · кошелёк для людей"), &[APP_VERSION]).into());
     app.set_start_point(tr("Default: the release starting point. Choose verification from the first block in Details after unlocking.", "По умолчанию используется точка из выпуска. После входа в разделе «Подробнее» можно выбрать проверку от первого блока.").into());
     app.set_own_nodes(tr("None · up to 4, they get transactions first", "Не заданы · до 4, получат транзакции первыми").into());
@@ -465,6 +744,9 @@ pub(crate) fn fill_common(app: &App) {
 
 fn fill_sample(app: &App) {
     fill_common(app);
+    // The sample screens offer every delivery route.
+    app.set_tor_address(true);
+    app.set_send_to(-2);
     app.set_wallet_name(name("55555"));
     app.set_network("MAINNET".into());
     app.set_balance(amount(24_137_000_000).into());
@@ -476,7 +758,8 @@ fn fill_sample(app: &App) {
         Err(_) => vec![tr("address with a mistake", "адрес с ошибкой").into()],
     };
     app.set_address_groups(model(groups));
-    app.set_phrase("star-toad-swan-halo-mint-lamb".into());
+    app.set_phrase_label(tr("Message key", "Ключ Nostr").into());
+    app.set_phrase("npub1…".into());
 
     app.set_waiting(model(vec![
         Waiting { who: name(tr("Anna", "Аня")), what: fill(tr("replied to the payment of {} GRIN — your signature is needed", "ответила на платёж {} GRIN — нужна ваша подпись"), &[&amount(NANO / 2)]).into(), action: tr("Sign", "Подписать").into(), second: "".into() },
@@ -487,14 +770,15 @@ fn fill_sample(app: &App) {
         Contact { initial: tr("P", "П").into(), name: name(tr("Paul", "Павел")), last: tr("Thanks, it arrived", "Спасибо, дошло").into(), attention: false, traded: true, checked: true, time: tr("1 h ago", "1 ч назад").into(), unread: 2 },
         Contact { initial: tr("C", "К").into(), name: name(tr("“Coffee shop”", "«Кофейня»")), last: tr("invoice paid", "счёт оплачен").into(), attention: false, traded: false, checked: false, time: "21.11.2026".into(), unread: 0 },
     ]));
+    app.set_recent_contacts(model(vec![1, 0]));
     app.set_ops(model(vec![
         Op { who: name(tr("Anna", "Аня")), sub: tr("waiting for your signature", "ждёт вашей подписи").into(), amount: format!("−{}", amount(NANO / 2)).into(), tone: 2, show: true },
         Op { who: tr("Incoming", "Входящий").into(), sub: tr("in the network, waiting for a block", "в сети, ждёт блока").into(), amount: format!("+{}", amount(60_000_000)).into(), tone: 2, show: false },
         Op { who: name(tr("Paul", "Павел")), sub: tr("in block 4 118 590 · proof", "в блоке 4 118 590 · доказательство").into(), amount: format!("+{}", amount(2_000_000_000)).into(), tone: 1, show: false },
         Op { who: name(tr("“Coffee shop”", "«Кофейня»")), sub: tr("invoice paid · in block 4 118 402", "счёт оплачен · в блоке 4 118 402").into(), amount: format!("−{}", amount(120_000_000)).into(), tone: 0, show: false },
     ]));
-    app.set_files_path(tr("C:\\Users\\you\\AppData\\Local\\GrinSightLight\\data", "C:\\Users\\вы\\AppData\\Local\\GrinSightLight\\data").into());
-    app.set_guard_path(tr("C:\\Users\\you\\AppData\\Local\\GrinSightLight\\guard", "C:\\Users\\вы\\AppData\\Local\\GrinSightLight\\guard").into());
+    app.set_files_path(tr("C:\\Users\\you\\AppData\\Local\\GrinSight\\data", "C:\\Users\\вы\\AppData\\Local\\GrinSight\\data").into());
+    app.set_guard_path(tr("C:\\Users\\you\\AppData\\Local\\GrinSight\\guard", "C:\\Users\\вы\\AppData\\Local\\GrinSight\\guard").into());
     app.set_tor_line(tr("Tor is connected · messages and transactions go through it", "Tor подключён · сообщения и транзакции идут через него").into());
     show_sync(app, &sample_facts(), &sample_journal());
     app.set_auto_known(true);
@@ -515,23 +799,38 @@ fn fill_sample(app: &App) {
 }
 
 /// What the command line asked for.
+#[derive(Default)]
 pub struct Args {
     snapshot: Option<PathBuf>,
     scenario: Option<PathBuf>,
     host: Option<PathBuf>,
     /// Passed to the host as they are (none of them secret).
     host_args: Vec<String>,
+    installed_layout: bool,
+    layout_notice: Option<app_layout::Notice>,
+    layout_error: bool,
+    update_failed: bool,
+    #[cfg(windows)]
+    update_start: bool,
+    #[cfg(target_os = "linux")]
+    await_update_parent: bool,
 }
 
 fn parse_args() -> Result<Args, String> {
-    let mut args = Args { snapshot: None, scenario: None, host: None, host_args: Vec::new() };
+    let mut args = Args::default();
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
         match arg.as_str() {
             "--snapshot" => args.snapshot = Some(it.next().ok_or("--snapshot needs a folder")?.into()),
             "--scenario" => args.scenario = Some(it.next().ok_or("--scenario needs a folder")?.into()),
             "--host" => args.host = Some(it.next().ok_or("--host needs a program")?.into()),
-            "--profile" | "--guard-dir" | "--transport" | "--relay" | "--chain" | "--chain-peer" | "--onion" => {
+            "--installed-layout" => args.installed_layout = true,
+            "--update-failed" if cfg!(windows) => args.update_failed = true,
+            #[cfg(windows)]
+            "--update-start" => args.update_start = true,
+            #[cfg(target_os = "linux")]
+            "--await-update-parent" => args.await_update_parent = true,
+            "--profile" | "--guard-dir" | "--previous-guard-dir" | "--transport" | "--relay" | "--chain" | "--chain-peer" | "--onion" => {
                 let value = it.next().ok_or(format!("{arg} needs a value"))?;
                 args.host_args.push(arg);
                 args.host_args.push(value);
@@ -553,31 +852,52 @@ const DEFAULT_RELAY: &str = "wss://relay.floonet.dev";
 /// wallet's data are not kept in the program's folder.
 const INSTALLED_MARK: &str = "installed.txt";
 
-/// Where the wallet's data lie for a program that lies in `base`. A
-/// portable copy keeps them next to itself, in `data`. A Mac app must not
-/// keep data inside its bundle: Application Support. A copy put in place by
-/// the Windows installer (`installed`) keeps them in the user's local
-/// application data, so that removing or replacing the program does not
-/// touch the wallet. Nothing when the place cannot be told: no wallet is
-/// opened then rather than one in an unexpected folder.
-fn data_place(base: &Path, os: &str, installed: bool, home: Option<PathBuf>, local: Option<PathBuf>) -> Option<PathBuf> {
-    let named = |dir: Option<PathBuf>| dir.filter(|d| d.is_absolute());
-    match os {
-        "macos" => Some(named(home)?.join("Library").join("Application Support").join("GrinSightLight")),
-        "windows" if installed => Some(named(local)?.join("GrinSightLight").join("data")),
-        _ => Some(base.join("data")),
+#[cfg(windows)]
+fn stop_previous_helpers(base: &Path) {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x08000000;
+    let script = base.join("stop-own.ps1");
+    let Some(system) = std::env::var_os("SystemRoot").map(PathBuf::from).filter(|dir| dir.is_absolute()) else { return };
+    if script.is_file() {
+        let _ = std::process::Command::new(system.join("System32/WindowsPowerShell/v1.0/powershell.exe"))
+            .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"])
+            .arg(script)
+            .arg("-LegacyOnly")
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .creation_flags(CREATE_NO_WINDOW)
+            .status();
     }
 }
 
-/// The portable layout (`run-portable.ps1`): started without `--host`, the
-/// interface looks for `bin\fly-paycore-host.exe` next to itself and, if it
-/// is there, opens the real wallet with its profile in `data\profile`
-/// ([`data_place`]), the chain program `bin\fly-chain.exe` and the message
-/// program `bin\fly-mailbox.exe` when they are there too. The guard stays
-/// where the host keeps it by default — outside this folder, so a copied
-/// folder does not carry its own protection against rollback.
+fn guard_args(args: &mut Args, roots: app_layout::GuardRoots) {
+    args.host_args.push("--guard-dir".into());
+    args.host_args.push(roots.primary.to_string_lossy().into_owned());
+    if let Some(previous) = roots.previous {
+        args.host_args.push("--previous-guard-dir".into());
+        args.host_args.push(previous.to_string_lossy().into_owned());
+    }
+}
+
+/// Find the bundled programs and decide where the profile and guard live
+/// before reading any preferences or starting the wallet process.
 fn portable(args: &mut Args) {
-    if args.host.is_some() || args.snapshot.is_some() || args.scenario.is_some() {
+    if args.snapshot.is_some() || args.scenario.is_some() {
+        return;
+    }
+    if args.host.is_some() {
+        // The one-file launcher supplies the sibling profile itself. Only
+        // resolve its external guard here. Explicit test paths stay explicit.
+        if !args.host_args.iter().any(|a| a == "--guard-dir") {
+            match app_layout::desktop(std::env::consts::OS, false, None) {
+                Ok(layout) => {
+                    args.layout_notice = layout.notice;
+                    guard_args(args, layout.guard);
+                }
+                Err(_) => args.layout_error = true,
+            }
+        }
         return;
     }
     let Some(base) = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)) else { return };
@@ -585,30 +905,54 @@ fn portable(args: &mut Args) {
         let p = base.join("bin").join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
         p.is_file().then_some(p)
     };
-    let Some(host) = program("fly-paycore-host") else { return };
-    let place = data_place(
-        &base,
-        std::env::consts::OS,
-        base.join(INSTALLED_MARK).is_file(),
-        std::env::var_os("HOME").map(PathBuf::from),
-        std::env::var_os("LOCALAPPDATA").map(PathBuf::from),
-    );
-    let Some(data) = place else { return };
+    let Some(host) = program("grinsight-host") else { return };
+    let installed_windows = cfg!(windows) && base.join(INSTALLED_MARK).is_file();
+    #[cfg(windows)]
+    if installed_windows {
+        stop_previous_helpers(&base);
+    }
+    let supplied = &args.host_args;
+    let includes = |option: &str| supplied.iter().any(|arg| arg == option);
+    let explicit = |option: &str| supplied.windows(2).find_map(|pair| match pair {
+        [name, value] if name == option => Some(value.as_str()),
+        _ => None,
+    });
+    let installed = !includes("--profile") && (installed_windows || cfg!(target_os = "macos")
+        || (cfg!(target_os = "linux") && args.installed_layout));
+    let selected_guard = !includes("--guard-dir");
+    let layout = app_layout::desktop(std::env::consts::OS, installed, explicit("--profile").map(Path::new));
     args.host = Some(host);
-    args.host_args = vec!["--profile".into(), data.join("profile").to_string_lossy().into_owned()];
-    if let Some(chain) = program("fly-chain") {
-        args.host_args.push("--chain".into());
-        args.host_args.push(chain.to_string_lossy().into_owned());
+    let mut defaults = Vec::new();
+    if let Ok(layout) = &layout {
+        let data = layout.data.clone().unwrap_or_else(|| base.join("data"));
+        args.layout_notice = layout.notice;
+        if !includes("--profile") {
+            defaults.extend(["--profile".into(), data.join("profile").to_string_lossy().into_owned()]);
+        }
     }
-    if let Some(onion) = program("fly-onion") {
-        args.host_args.push("--onion".into());
-        args.host_args.push(onion.to_string_lossy().into_owned());
+    if let Some(chain) = program("grinsight-chain") {
+        if !includes("--chain") {
+            defaults.extend(["--chain".into(), chain.to_string_lossy().into_owned()]);
+        }
     }
-    if let Some(mailbox) = program("fly-mailbox") {
-        args.host_args.push("--transport".into());
-        args.host_args.push(mailbox.to_string_lossy().into_owned());
-        args.host_args.push("--relay".into());
-        args.host_args.push(DEFAULT_RELAY.into());
+    if let Some(onion) = program("grinsight-onion") {
+        if !includes("--onion") {
+            defaults.extend(["--onion".into(), onion.to_string_lossy().into_owned()]);
+        }
+    }
+    if let Some(mailbox) = program("grinsight-mailbox") {
+        if !includes("--transport") {
+            defaults.extend(["--transport".into(), mailbox.to_string_lossy().into_owned()]);
+        }
+        if !includes("--relay") {
+            defaults.extend(["--relay".into(), DEFAULT_RELAY.into()]);
+        }
+    }
+    args.host_args.extend(defaults);
+    match layout {
+        Ok(layout) if selected_guard => guard_args(args, layout.guard),
+        Ok(_) => {}
+        Err(_) => args.layout_error = true,
     }
 }
 
@@ -618,10 +962,24 @@ pub fn desktop_main() {
     let mut args = match parse_args() {
         Ok(args) => args,
         Err(err) => {
-            eprintln!("fly-ui: {err}");
+            eprintln!("GrinSight: {err}");
             std::process::exit(2);
         }
     };
+    #[cfg(target_os = "linux")]
+    if args.await_update_parent {
+        use std::io::IsTerminal;
+
+        let input = std::io::stdin();
+        if input.is_terminal() || !update_install::await_update_parent(input.lock()) {
+            std::process::exit(2);
+        }
+    }
+    #[cfg(target_os = "linux")]
+    if update_install::recover_interrupted_startup().is_err() {
+        eprintln!("GrinSight: interrupted update could not be restored");
+        std::process::exit(1);
+    }
     portable(&mut args);
     if let Some(dir) = &args.scenario {
         match scenario::run(dir, &args) {
@@ -654,18 +1012,34 @@ fn missing_host(app: &App) {
 /// Opens the wallet window.
 fn run_window(args: &Args) {
     let Ok(app) = App::new() else {
-        eprintln!("fly-ui: the window cannot be made");
+        #[cfg(target_os = "linux")]
+        let _ = update_install::restore_failed_startup(args);
+        eprintln!("GrinSight: the window cannot be made");
         std::process::exit(1);
     };
     app.global::<Device>().set_phone(cfg!(target_os = "android"));
-    wire_settings(&app, settings_path(args));
+    crate::sync::set_layout_notice(args.layout_notice);
+    let network_settings = wire_settings(&app, settings_path(args));
+    let _release_watch = release_news::install(&app, args);
+    let _update_watch = updates::wire(&app, args);
+    if args.update_failed {
+        updates::show_install_failure(&app);
+    }
     app.set_direct_post(direct());
     app.set_tor_on(!tor_off());
     app.set_nostr_on(!nostr_off());
-    let host_args = args_now(&args.host_args);
     // The host lives as long as the window; dropping it locks the profile.
-    let _live = match &args.host {
-        Some(host) => match live::Live::start(&app, host, &host_args) {
+    let _live = match (&args.host, args.layout_error) {
+        (_, true) => {
+            fill_common(&app);
+            app.set_live(true);
+            app.set_login_note(tr(
+                "The wallet storage could not be opened. Close other copies of GrinSight and try again.",
+                "Не удалось открыть папки кошелька. Закройте другие копии GrinSight и повторите.",
+            ).into());
+            None
+        }
+        (Some(host), false) => match live::Live::start(&app, host, &args.host_args, network_settings) {
             Ok(live) => Some(live),
             Err(err) => {
                 fill_common(&app);
@@ -673,23 +1047,49 @@ fn run_window(args: &Args) {
                 None
             }
         },
-        None => {
+        (None, false) => {
             missing_host(&app);
             None
         }
     };
+    #[cfg(windows)]
+    if args.update_start && _live.is_none() {
+        std::process::exit(1);
+    }
+    #[cfg(not(target_os = "android"))]
+    if let Some(host) = &args.host {
+        live::profiles::wire(&app, host, &args.host_args);
+    }
     // O56: a closed window means an ended program. Whatever is still at
     // work then - a thread, a child that will not go - gets a few seconds,
     // and the process ends all the same: a program left behind unseen
     // would keep the wallet's files to itself. Ending like this is, for
     // the wallet's file, a power cut, which its journal is made to survive.
-    app.window().on_close_requested(|| {
+    let weak = app.as_weak();
+    app.window().on_close_requested(move || {
+        if let Some(app) = weak.upgrade() {
+            app.global::<crate::ui::ReleaseNews>().invoke_update_cancel();
+        }
         // O70: the conversations in windows of their own go with the main one
         live::apart::close_all();
         end_within(CLOSE_GRACE);
         slint::CloseRequestResponse::HideWindow
     });
-    let ran = app.run();
+    let shown = app.show();
+    #[cfg(target_os = "linux")]
+    if (_live.is_none() || shown.is_err()) && update_install::restore_failed_startup(args) {
+        updates::show_install_failure(&app);
+    }
+    let ran = shown.and_then(|()| {
+        // Backups belong to a previous release. Keep them until the new
+        // window and host have started successfully.
+        if _live.is_some() {
+            update_install::finish_startup(args);
+        }
+        let result = slint::run_event_loop();
+        app.hide()?;
+        result
+    });
     end_within(CLOSE_GRACE);
     if ran.is_err() {
         std::process::exit(1);
@@ -719,7 +1119,7 @@ fn android_main(app: slint::android::AndroidApp) {
     if slint::android::init(app).is_err() {
         return;
     }
-    let mut args = Args { snapshot: None, scenario: None, host: None, host_args: Vec::new() };
+    let mut args = Args::default();
     if let (Some(dir), Some(data)) = (native_lib_dir(), data) {
         let program = |name: &str| dir.join(format!("lib{name}.so"));
         let text = |p: PathBuf| p.to_string_lossy().into_owned();
@@ -804,6 +1204,12 @@ mod snapshot {
             Some(host) => Some(live::snapshot_fill(&app, host, &args.host_args)?),
             None => {
                 fill_sample(&app);
+                if std::env::var_os("GRINSIGHT_SNAPSHOT_WALLET_GUIDE").is_some() {
+                    app.global::<crate::ui::ReleaseNews>().set_available(true);
+                    app.global::<crate::ui::Glaux>().set_available(true);
+                    app.set_storage_shared(true);
+                    app.set_short_password(true);
+                }
                 None
             }
         };
@@ -899,6 +1305,11 @@ mod snapshot {
             slint::platform::update_timers_and_animations();
             draw(&window, &dir.join("help.bmp"))?;
             help.set_open(false);
+            let wallet_guide = app.global::<crate::ui::WalletGuideData>();
+            wallet_guide.set_open(true);
+            slint::platform::update_timers_and_animations();
+            draw(&window, &dir.join("wallet-guide.bmp"))?;
+            wallet_guide.set_open(false);
             app.set_sheet(0);
             app.set_point_note(SharedString::new());
             // with Tor switched off by the owner (O42): the main screen and the options
@@ -1183,17 +1594,20 @@ mod scenario {
         let queue: Queue = Arc::new(Mutex::new(VecDeque::new()));
         slint::platform::set_platform(Box::new(Headless { window: window.clone(), queue: queue.clone(), given: std::cell::Cell::new(false) })).map_err(|e| e.to_string())?;
         let app = App::new().map_err(|e| e.to_string())?;
+        let preferences = dir.join("ui.txt");
+        let network_settings = wire_settings(&app, Some(preferences.clone()));
+        app.global::<Settings>().set_choose_language(false);
         window.set_size(PhysicalSize::new(snapshot::WIDTH, snapshot::HEIGHT));
         app.show().map_err(|e| e.to_string())?;
         let mut run = Run { queue, window, dir: dir.to_path_buf(), lines: Vec::new(), failed: 0 };
         // English first: the default of a new install
-        live::Live::start(&app, program, &args_a).map(drop)?;
+        live::Live::start(&app, program, &args_a, network_settings.clone()).map(drop)?;
         run.check("English by default", app.get_login_note() == "There is no wallet on this computer yet." || app.get_login_note() == "There is no wallet on this phone yet.", &app.get_login_note());
         // the checks below are written against the Russian wording
         set_language(&app, "ru");
 
         // ---- a new wallet
-        let live = live::Live::start(&app, program, &args_a)?;
+        let live = live::Live::start(&app, program, &args_a, network_settings.clone())?;
         run.check("no wallet yet: the login offers to create one", !app.get_has_profile(), &app.get_login_note());
         // ---- the options of the login screen
         app.invoke_open_own();
@@ -1204,21 +1618,42 @@ mod scenario {
         let saved = std::fs::read_to_string(own_dir.join("own-nodes.txt")).unwrap_or_default();
         run.check("node preferences are saved without installing a trust point", saved == "https://node.example.org:3413\n" && !own_dir.join("own-point.json").exists() && app.get_sheet_error().is_empty(), &app.get_security_note());
         app.set_sheet(0);
+        app.set_busy(true);
         app.invoke_direct_changed(true);
-        run.check("«send directly» starts the wallet process again", live::answers(), "");
+        run.check("unlocking ignores a concurrent network change", !direct() && !app.get_direct_post(), "");
+        app.set_busy(false);
+        std::fs::create_dir(&preferences).map_err(|e| e.to_string())?;
+        app.invoke_direct_changed(true);
+        run.check("failed network save keeps the active choice", !direct() && !app.get_direct_post() && app.global::<Settings>().get_network_save_failed() && live::answers(), "");
+        std::fs::remove_dir(&preferences).map_err(|e| e.to_string())?;
+        app.global::<Settings>().invoke_retry_save();
+        let applied = run.pump(&app, QUICK, |a| !a.get_busy());
+        run.check("retry saves the route and waits for the new host", applied && app.get_direct_post() && live::answers() && std::fs::read_to_string(&preferences).is_ok_and(|text| text.contains("direct=on\n")), "");
         app.invoke_direct_changed(false);
+        run.pump(&app, QUICK, |a| !a.get_busy() && !a.get_direct_post());
         app.set_testnet(true);
         app.invoke_go_create();
         run.check("create page opens", app.get_page() == 2, "");
-        app.invoke_make("".into(), "".into());
+        app.invoke_make("".into(), "".into(), false);
         run.check("an empty password is refused", app.get_create_step() == 0 && !app.get_flow_error().is_empty(), &app.get_flow_error());
-        app.invoke_make(PASSWORD.into(), "other-password-here".into());
+        app.invoke_make(PASSWORD.into(), "other-password-here".into(), false);
         run.check("different passwords are refused", app.get_create_step() == 0 && !app.get_flow_error().is_empty(), &app.get_flow_error());
         app.set_flow_error("".into());
-        app.invoke_make(PASSWORD.into(), PASSWORD.into());
+        app.invoke_make(PASSWORD.into(), PASSWORD.into(), false);
         let made = run.pump(&app, SLOW, |a| a.get_create_step() == 1 || !a.get_flow_error().is_empty());
         run.check("the wallet is made and its words are shown", made && app.get_create_step() == 1, &app.get_flow_error());
+        let original = words_of(&app);
+        app.invoke_back_to_login();
+        run.check("leaving the backup step clears words from the window", app.get_page() == 0 && app.get_words().row_count() == 0, "");
+        let node_file = own_dir.join("own-nodes.txt");
+        std::fs::remove_file(&node_file).map_err(|e| e.to_string())?;
+        std::fs::create_dir(&node_file).map_err(|e| e.to_string())?;
+        app.invoke_enter(PASSWORD.into());
+        let resumed = run.pump(&app, SLOW, |a| a.get_page() != 0 || !a.get_login_error().is_empty());
+        run.check("the unfinished backup is available despite a failed chain option", resumed && app.get_page() == 2 && app.get_create_step() == 1, &app.get_login_error());
         let mut words = words_of(&app);
+        run.check("resuming backup shows the same 24 words", *words == *original, "");
+        drop(original);
         let count = words.split_whitespace().count();
         run.check("24 words", count == 24, &count.to_string());
         let ask: Vec<usize> = app.get_ask().iter().filter_map(|n| usize::try_from(n).ok()).collect();
@@ -1230,9 +1665,16 @@ mod scenario {
         run.check("wrong words are refused", app.get_page() == 2 && !app.get_flow_error().is_empty(), &app.get_flow_error());
         let pick = |n: usize| words.split_whitespace().nth(n.saturating_sub(1)).unwrap_or("").to_uppercase();
         let (a1, a2, a3) = (pick(ask.first().copied().unwrap_or(1)), pick(ask.get(1).copied().unwrap_or(2)), pick(ask.get(2).copied().unwrap_or(3)));
+        app.set_flow_error("".into());
         app.invoke_check(format!(" {a1} ").into(), a2.into(), a3.into());
-        run.check("the right words (any case, spaces) open the login", app.get_page() == 0 && app.get_flow_error().is_empty(), &app.get_flow_error());
+        let finished = run.pump(&app, SLOW, |a| a.get_page() == 0 || !a.get_flow_error().is_empty());
+        run.check("the right words (any case, spaces) open the login", finished && app.get_page() == 0 && app.get_flow_error().is_empty(), &app.get_flow_error());
         run.check("the words are gone from the window", app.get_words().row_count() == 0, "");
+        app.invoke_enter(PASSWORD.into());
+        let refused = run.pump(&app, QUICK, |a| !a.get_busy());
+        run.check("the completed profile still requires a valid chain configuration to unlock", refused && app.get_page() == 0 && !app.get_login_error().is_empty(), "");
+        std::fs::remove_dir(&node_file).map_err(|e| e.to_string())?;
+        std::fs::write(node_file, saved.as_bytes()).map_err(|e| e.to_string())?;
         run.draw("live-login-after-create");
 
         // how Tor is reached: directly, until bridges are chosen
@@ -1294,22 +1736,22 @@ mod scenario {
 
         // ---- sending without money, and what is refused before the host
         app.set_sheet(1);
-        app.invoke_send_prepare("1,0000000001".into(), -1, "".into());
+        app.invoke_send_prepare("1,0000000001".into(), -1, "".into(), false);
         run.check("finer than a nanogrin is refused", app.get_sheet_error() == "Не больше девяти знаков после точки", &app.get_sheet_error());
-        app.invoke_send_prepare("1".into(), -1, "grin1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq".into());
+        app.invoke_send_prepare("1".into(), -1, "grin1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq".into(), false);
         run.check("a broken address is refused", app.get_sheet_error().starts_with("Адрес с ошибкой"), &app.get_sheet_error());
         let main_form = fly_safe_display::address(&mine).ok().as_ref().and_then(fly_safe_display::key_of_address).map(|k| fly_safe_display::address_of_key(&k, false)).unwrap_or_default();
-        app.invoke_send_prepare("1".into(), -1, main_form.into());
+        app.invoke_send_prepare("1".into(), -1, main_form.into(), false);
         run.check("a Mainnet address in a Testnet wallet is refused", app.get_sheet_error() == "Это адрес Mainnet, а кошелёк в Testnet", &app.get_sheet_error());
         app.set_sheet_error("".into());
-        app.invoke_send_prepare("1".into(), -1, mine.clone().into());
-        run.pump(&app, QUICK, |a| !a.get_sheet_busy() && !a.get_sheet_error().is_empty());
-        // without a chain process the core refuses to spend before it counts
+        app.set_send_amount("1".into());
+        // Without a chain process the core refuses the read-only calculation.
         let refused = ["Не хватает средств с учётом комиссии", "Кошелёк ещё не принял первый блок. Дождитесь слова «Проверено» на главном экране."];
-        run.check("no money or no chain: the wallet refuses and says why", refused.contains(&app.get_sheet_error().as_str()), &app.get_sheet_error());
+        run.pump(&app, QUICK, |a| refused.contains(&a.get_send_quote_note().as_str()));
+        run.check("no money or no chain: the wallet refuses and says why", !app.get_send_quote_ready() && refused.contains(&app.get_send_quote_note().as_str()), &app.get_send_quote_note());
         // "over Tor, to an address" without an address asks for one before the wallet is asked
         app.set_sheet_error("".into());
-        app.invoke_send_prepare("1".into(), -2, "".into());
+        app.invoke_send_prepare("1".into(), -2, "".into(), false);
         run.check("over Tor without an address asks for the address", app.get_sheet_error() == "Впишите адрес получателя grin1…" && !app.get_sheet_busy(), &app.get_sheet_error());
         run.draw("live-send-no-money");
         app.set_sheet(0);
@@ -1322,17 +1764,15 @@ mod scenario {
         run.check("a text that is not a payment is refused", app.get_sheet() == 4 && !app.get_sheet_error().is_empty(), &app.get_sheet_error());
         run.draw("live-receive-refused");
 
-        // ---- an invoice: read as an invoice; without a verified chain the
-        // wallet will not count what paying takes, and nothing is offered
-        // for a signature
+        // ---- an invoice waits with its I1 intact while there is no chain
         app.set_sheet_error("".into());
         app.invoke_receive_read(INVOICE.into());
         run.pump(&app, QUICK, |a| !a.get_sheet_busy() && (!a.get_sheet_error().is_empty() || a.get_sheet() != 4));
-        run.check("an invoice is told from a payment; without a chain the wallet refuses to pay and says why", app.get_sheet() == 4 && app.get_sheet_error().starts_with("Кошелёк сейчас не платит"), &app.get_sheet_error());
+        run.check("an invoice waits for the chain and says why", app.get_sheet() == 10 && !app.get_inv_reviewed() && !app.get_signing_wait().is_empty(), &app.get_signing_wait());
         app.invoke_invoice_pay();
         run.pump(&app, Duration::from_millis(300), |_| false);
-        run.check("an invoice that was not shown cannot be paid", app.get_sheet() == 4 && !app.get_sheet_busy(), &app.get_sheet_error());
-        run.draw("live-invoice-refused");
+        run.check("an invoice waiting for the chain cannot be signed", app.get_sheet() == 10 && !app.get_sheet_busy() && !app.get_inv_reviewed(), &app.get_signing_wait());
+        run.draw("live-invoice-waiting");
         app.set_sheet(0);
 
         // ---- a contact
@@ -1428,6 +1868,9 @@ mod scenario {
         // the sign «send GRIN» of a contact, then one deleted, then all
         app.invoke_contact_pay(at(&app, "Контакт 3"));
         run.check("«send GRIN» next to a contact opens the send window with that contact", app.get_sheet() == 1 && app.get_send_to() == at(&app, "Контакт 3"), &app.get_send_to().to_string());
+        app.set_send_amount("1.5".into());
+        app.invoke_contact_pay(at(&app, "Тест 2"));
+        run.check("another chat cannot replace the recipient in an existing payment form", app.get_send_to() == at(&app, "Контакт 3") && app.get_send_amount() == "1.5", "");
         app.set_sheet(0);
         app.invoke_contact_remove(at(&app, "Контакт 2"));
         let removed = run.pump(&app, QUICK, |a| a.get_contact_names().row_count() == 2);
@@ -1529,21 +1972,24 @@ mod scenario {
         drop(live);
 
         // ---- the same words restore the same wallet elsewhere
-        let live = live::Live::start(&app, program, &args_b)?;
+        let live = live::Live::start(&app, program, &args_b, network_settings)?;
         run.check("second folder: no wallet yet", !app.get_has_profile(), "");
         app.invoke_go_restore();
-        app.invoke_restore("abandon ability able".into(), PASSWORD.into(), PASSWORD.into());
+        app.invoke_restore("abandon ability able".into(), "1".into(), "1".into(), true);
         run.check("three words are refused", app.get_page() == 3 && !app.get_flow_error().is_empty(), &app.get_flow_error());
         app.set_flow_error("".into());
-        // a password of one character: the length is the owner's choice
-        app.invoke_restore(words.as_str().into(), "1".into(), "1".into());
+        app.invoke_restore(words.as_str().into(), "1".into(), "1".into(), false);
+        run.check("a short restore password is refused by default", app.get_page() == 3 && !app.get_flow_error().is_empty(), &app.get_flow_error());
+        app.set_flow_error("".into());
+        app.invoke_restore(words.as_str().into(), "1".into(), "1".into(), true);
         let restored = run.pump(&app, SLOW, |a| a.get_page() == 0 || !a.get_flow_error().is_empty());
-        run.check("the words restore a wallet, under a password of one character", restored && app.get_page() == 0, &app.get_flow_error());
+        run.check("the words restore a wallet with an explicitly approved short password", restored && app.get_page() == 0, &app.get_flow_error());
         words.zeroize();
         app.invoke_enter("1".into());
         run.pump(&app, SLOW, |a| a.get_page() == 1 || !a.get_login_error().is_empty());
         run.pump(&app, QUICK, |a| !a.get_address_full().is_empty());
         run.check("the restored wallet has the same address", app.get_address_full() == mine.as_str(), "");
+        run.check("unlocking the restored wallet reports its short password", app.get_page() == 1 && app.get_short_password(), &app.get_login_error());
         run.draw("live-main-restored");
         app.invoke_leave();
         drop(live);
@@ -1566,7 +2012,7 @@ mod version_tests {
     /// packing scripts look for.
     #[test]
     fn the_version_is_three_numbers_on_the_line_the_scripts_read() {
-        let parts: Vec<&str> = APP_VERSION.strip_suffix('A').unwrap_or(APP_VERSION).split('.').collect();
+        let parts: Vec<&str> = APP_VERSION.trim_end_matches(|c: char| c.is_ascii_uppercase()).split('.').collect();
         assert_eq!(parts.len(), 3, "{APP_VERSION}");
         for part in parts {
             assert!(!part.is_empty() && part.len() <= 2 && part.bytes().all(|b| b.is_ascii_digit()), "{APP_VERSION}");
@@ -1581,38 +2027,5 @@ mod version_tests {
     fn the_window_names_the_version() {
         let shown = super::fill(super::tr("GrinSight {} · a wallet for people", "GrinSight {} · кошелёк для людей"), &[APP_VERSION]);
         assert!(shown.contains(&format!("GrinSight {APP_VERSION} ")), "{shown}");
-    }
-}
-
-#[cfg(test)]
-mod place_tests {
-    use super::data_place;
-    use std::path::{Path, PathBuf};
-
-    /// A portable copy keeps the wallet next to itself. A copy the Windows
-    /// installer put in place keeps it in the user's local application
-    /// data, wherever the program lies; a Mac app in Application Support.
-    /// When that place cannot be told there is no place at all, rather
-    /// than a wallet in the program's folder.
-    #[test]
-    fn where_the_wallets_data_lie() {
-        let (base, home, local) = if cfg!(windows) {
-            (Path::new(r"C:\Programs\Fly"), PathBuf::from(r"C:\Users\u"), PathBuf::from(r"C:\Users\u\AppData\Local"))
-        } else {
-            (Path::new("/opt/fly"), PathBuf::from("/home/u"), PathBuf::from("/home/u/local"))
-        };
-        let some = |p: &PathBuf| Some(p.clone());
-        assert_eq!(data_place(base, "windows", false, some(&home), some(&local)), Some(base.join("data")));
-        assert_eq!(data_place(base, "windows", true, some(&home), some(&local)), Some(local.join("GrinSightLight").join("data")));
-        assert_eq!(data_place(base, "windows", true, some(&home), None), None);
-        assert_eq!(data_place(base, "windows", true, some(&home), Some(PathBuf::from("relative"))), None);
-        assert_eq!(data_place(base, "windows", true, some(&home), Some(PathBuf::new())), None);
-        assert_eq!(data_place(base, "linux", false, some(&home), some(&local)), Some(base.join("data")));
-        assert_eq!(data_place(base, "linux", true, some(&home), some(&local)), Some(base.join("data")), "the mark means nothing elsewhere");
-        assert_eq!(
-            data_place(base, "macos", false, some(&home), None),
-            Some(home.join("Library").join("Application Support").join("GrinSightLight"))
-        );
-        assert_eq!(data_place(base, "macos", false, None, some(&local)), None);
     }
 }

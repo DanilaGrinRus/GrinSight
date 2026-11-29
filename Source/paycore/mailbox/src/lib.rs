@@ -13,6 +13,13 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+/// Discriminator for a chat message inside the authenticated private rumor.
+pub const MESSAGE_PREFIX: &str = "GSTEXT1\n";
+/// Distinguishes GlauxMail bytes persisted in the wallet outbox.
+pub const GLAUX_ENVELOPE_MAGIC: &[u8] = b"GLAUX1\n";
+/// Maximum size of a chat body in UTF-8 bytes.
+pub const MAX_MESSAGE_LEN: usize = 2000;
+
 /// A sealed message for one contact. It is already encrypted; nothing in it
 /// is secret from whoever stores it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -54,13 +61,25 @@ pub struct Incoming {
 
 /// The message transport as the payment core sees it.
 pub trait Mailbox {
+    /// A confirmed lower bound on time from the wallet's chain view. A
+    /// transport can use it for irreversible expiry of retained replies.
+    fn note_reply_expiry_time(&mut self, _time: u64) {}
     /// Seal `text` for `to`. Must not publish and must not touch the network.
     fn seal(&mut self, to: &[u8; 32], text: &str) -> Result<Envelope, String>;
     /// Publish a sealed envelope byte for byte.
     fn publish(&mut self, envelope: &Envelope) -> Published;
+    /// Publish an envelope from the wallet's separate text-message outbox.
+    fn publish_chat(&mut self, envelope: &Envelope) -> Published {
+        self.publish(envelope)
+    }
     /// The next received message that has not been marked done. A message
     /// that is not marked done is delivered again later.
     fn next_incoming(&mut self) -> Option<Incoming>;
+    /// Local evidence that the incoming ID belongs to this transport. A failed
+    /// lookup must not send a reply down a different transport.
+    fn owns_incoming(&mut self, _id: &[u8; 32]) -> Result<bool, String> {
+        Ok(false)
+    }
     /// If a reply to this incoming message is already stored, publish the
     /// stored bytes again and say what happened; `None` if there is none.
     fn resend_reply(&mut self, incoming: &[u8; 32]) -> Option<Published>;
@@ -70,6 +89,11 @@ pub trait Mailbox {
     fn reply(&mut self, incoming: &[u8; 32], text: &str) -> Published;
     /// The incoming message has been dealt with and need not come again.
     fn done(&mut self, incoming: &[u8; 32]);
+    /// Finish a known incoming record, reporting failures to manual callers.
+    fn finish_incoming(&mut self, incoming: &[u8; 32]) -> Result<(), String> {
+        self.done(incoming);
+        Ok(())
+    }
     /// Why the transport is not getting through, in words for the user;
     /// `None` when nothing is known to be wrong. It is a description to
     /// show, never a fact about a payment: nothing may be decided on it.

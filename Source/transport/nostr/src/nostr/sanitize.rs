@@ -86,6 +86,7 @@ pub fn sanitize_name(raw: &str, max_chars: usize) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    use crate::checked::{Checked, TestFailure, TestResult};
 	use super::*;
 
 	/// The full set of format/control codepoints the classifier must flag.
@@ -171,10 +172,11 @@ mod tests {
 	}
 
 	#[test]
-	fn sanitize_name_caps_length() {
+	fn sanitize_name_caps_length() -> TestResult {
 		let long = "本".repeat(200); // 200 CJK chars, none dangerous
-		let out = sanitize_name(&long, 64).expect("non-empty");
+		let out = sanitize_name(&long, 64).checked().map_err(|error| TestFailure::new(format_args!("{}: {error}", "non-empty")))?;
 		assert_eq!(out.chars().count(), 64);
+	    Ok(())
 	}
 
 	#[test]

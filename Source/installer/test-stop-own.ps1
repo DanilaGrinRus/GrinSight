@@ -19,18 +19,38 @@ $case = Join-Path ([IO.Path]::GetTempPath()) ("Grin O'Brien " + [guid]::NewGuid(
 [void](New-Item -ItemType Directory -Path $case)
 $helper = Join-Path $case 'stop-own.ps1'
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'stop-own.ps1') -Destination $helper
-$own = @('GrinSight.exe','bin\fly-paycore-host.exe','bin\fly-chain.exe','bin\fly-mailbox.exe','bin\fly-onion.exe','bin\lyrebird.exe') |
+$legacy = @('bin\fly-paycore-host.exe','bin\fly-chain.exe','bin\fly-mailbox.exe','bin\fly-onion.exe') |
     ForEach-Object { Join-Path $case $_ }
-$others = @((Join-Path $case 'nested\GrinSight.exe'), (Join-Path ($case + '-2') 'bin\fly-chain.exe'))
+$modern = @('GrinSight.exe','bin\grinsight-host.exe','bin\grinsight-chain.exe','bin\grinsight-mailbox.exe','bin\grinsight-onion.exe','bin\lyrebird.exe') |
+    ForEach-Object { Join-Path $case $_ }
+$others = @((Join-Path $case 'nested\GrinSight.exe'), (Join-Path ($case + '-2') 'bin\fly-chain.exe'),
+    (Join-Path ($case + '-2') 'bin\grinsight-chain.exe'))
 $seen = [Collections.Generic.List[string]]::new()
 function Get-Process {
     param($Name,$ErrorAction)
-    foreach ($image in ($own + $others)) { [pscustomobject]@{ Path = $image } }
+    foreach ($image in ($legacy + $modern + $others)) {
+        if ($Name -contains [IO.Path]::GetFileNameWithoutExtension($image)) {
+            [pscustomobject]@{ Path = $image }
+        }
+    }
 }
 function Stop-Process {
     param($InputObject,[switch]$Force,$ErrorAction)
     $seen.Add($InputObject.Path)
 }
-& $helper
-if ($seen.Count -ne $own.Count -or (Compare-Object $own $seen)) {throw 'The set of process paths differs.'}
-Write-Output 'PASS: exactly six installed binaries selected in a folder containing spaces and an apostrophe.'
+try {
+    & $helper
+    $own = $legacy + $modern
+    if ($seen.Count -ne $own.Count -or (Compare-Object $own $seen)) {
+        throw 'The uninstall must select only its own old and new binaries.'
+    }
+    $seen.Clear()
+    & $helper -InstallRoot $case -LegacyOnly
+    if ($seen.Count -ne $legacy.Count -or (Compare-Object $legacy $seen)) {
+        throw 'Startup must select only its own legacy helpers.'
+    }
+    Write-Output 'PASS: uninstall and startup select the exact paths under a folder containing spaces and an apostrophe.'
+} finally {
+    Remove-Item -LiteralPath $helper
+    Remove-Item -LiteralPath $case
+}

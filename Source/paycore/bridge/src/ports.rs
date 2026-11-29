@@ -22,6 +22,11 @@ pub trait Broadcaster {
 pub trait Clock {
     /// Seconds of confirmed time, or `None` while the clock is not confirmed.
     fn confirmed_time(&self) -> Option<u64>;
+
+    /// Local monotonic time for work limits, independent of chain time.
+    fn monotonic_now(&self) -> std::time::Instant {
+        std::time::Instant::now()
+    }
 }
 
 /// Evidence for a payment observation, taken from a single chain snapshot.
@@ -34,13 +39,85 @@ pub struct PaymentBasis {
     pub confirmed_time: Option<u64>,
     /// Number of confirmations required by this snapshot.
     pub k_conf: u64,
+    /// A more specific reason that the chain layer cannot authorize signing.
+    pub signing_block: Option<SigningWait>,
+}
+
+/// Why a new spending signature must wait.
+#[derive(Clone, Copy)]
+pub enum SigningWait {
+    /// There is no current answer from the chain process.
+    Connection,
+    /// The wallet or chain has more blocks to verify.
+    CatchUp,
+    /// The selected chain conflicts with the saved comparison point.
+    Comparison,
+    /// The chain process reports preliminary verification.
+    Preliminary,
+    /// The chain has not confirmed network time.
+    Time,
+    /// The wallet still has to find earlier outputs.
+    Recovery,
+}
+
+impl SigningWait {
+    pub(crate) fn code(self) -> &'static str {
+        match self {
+            Self::Connection => "connection",
+            Self::CatchUp => "catch_up",
+            Self::Comparison => "comparison",
+            Self::Preliminary => "preliminary",
+            Self::Time => "time",
+            Self::Recovery => "recovery",
+        }
+    }
+}
+
+impl PaymentBasis {
+    pub(crate) fn signing_wait(&self) -> Option<SigningWait> {
+        self.signing_block.or(match self.state {
+            ChainState::Unknown => Some(SigningWait::Connection),
+            ChainState::Behind => Some(SigningWait::CatchUp),
+            ChainState::AtTip if self.confirmed_time.is_none() => Some(SigningWait::Time),
+            ChainState::AtTip if self.selected.is_none() => Some(SigningWait::CatchUp),
+            ChainState::AtTip => None,
+        })
+    }
+
+    pub(crate) fn signing_tip(&self) -> Option<(u64, [u8; 32])> {
+        self.signing_wait().is_none().then_some(self.selected).flatten()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ChainState, PaymentBasis, SigningWait};
+
+    #[test]
+    fn preliminary_state_cannot_supply_a_signing_tip() {
+        let selected = Some((120, [7; 32]));
+        let mut basis = PaymentBasis {
+            state: ChainState::AtTip,
+            selected,
+            confirmed_time: Some(1_000),
+            k_conf: 3,
+            signing_block: Some(SigningWait::Preliminary),
+        };
+        assert_eq!(basis.signing_tip(), None);
+        basis.signing_block = None;
+        assert_eq!(basis.signing_tip(), selected);
+        basis.confirmed_time = None;
+        assert_eq!(basis.signing_tip(), None);
+    }
 }
 
 /// What the chain layer (the Fly core) currently knows.
 pub trait ChainView {
+    /// Whether the current device's checkpoint policy permits a fresh automatic S2.
+    fn unattended_receive_allowed(&self) -> bool { true }
     /// Until a provider implements a coherent snapshot it cannot confirm a receipt.
     fn payment_basis(&self) -> PaymentBasis {
-        PaymentBasis { state: ChainState::Unknown, selected: None, confirmed_time: None, k_conf: self.k_conf() }
+        PaymentBasis { state: ChainState::Unknown, selected: None, confirmed_time: None, k_conf: self.k_conf(), signing_block: None }
     }
     /// The "state" axis of Level 5 for status rows.
     fn chain_state(&self) -> ChainState;
@@ -50,8 +127,8 @@ pub trait ChainView {
     /// unattended receive requires.
     fn rangeproofs_authenticated(&self) -> bool;
     /// Tip (height, header hash) of the chain the chain layer has verified
-    /// and selected, or `None` while it cannot vouch for one. Unattended
-    /// signing happens only while the wallet state stands on this tip.
+    /// and selected, or `None` while it cannot vouch for one. This is a
+    /// diagnostic value. Spending signatures use the coherent payment basis.
     fn selected_tip(&self) -> Option<(u64, [u8; 32])> {
         None
     }
@@ -75,6 +152,36 @@ pub struct TransportSpec {
 /// (relay, data directory, timing) and, in the product, starts the
 /// transport process with [`crate::pipe::PipeMailbox::spawn`].
 pub type MailboxFactory = Box<dyn FnMut(&TransportSpec) -> Result<Box<dyn Mailbox>, String>>;
+
+/// Local controls for the independent GlauxMail transport.
+pub trait GlauxControl: Mailbox {
+    /// A payment-only TCP dial: None if absent, true when ready for the wallet to recheck.
+    fn payment_dial(&self, _event: &[u8;32]) -> Option<bool> { None }
+    /// Release a completed dial whose wallet operation no longer authorizes transmission.
+    fn discard_ready_dial(&mut self, _event: &[u8;32]) {}
+    /// Supply the lower bound of independently confirmed time for safe retention.
+    fn note_confirmed_time(&mut self, _time: u64) {}
+    /// Whether the listener is currently running.
+    fn active(&self) -> bool;
+    /// UI status and the current public invitation, even when stopped.
+    fn status(&self) -> serde_json::Value;
+    /// Preserve unreadable inbox records outside the active delivery queue.
+    fn archive_damaged(&mut self) -> Result<usize, String> {
+        Err("GlauxMail inbox is unavailable".into())
+    }
+    /// Configure the listener and the address included in invitations.
+    fn configure(&mut self, enabled: bool, listen: &str, advertise: &str) -> Result<(), String>;
+    /// Check an invitation and obtain its contact key, optional Grin address and comparison code.
+    fn inspect_invite(&self, invite: &str) -> Result<([u8; 32], Option<[u8; 32]>, String), String>;
+    /// The signed destination and the address from the contact's previous invitation, if any.
+    fn invite_addresses(
+        &self, _invite: &str, _stored: Option<&str>, _key: &[u8; 32],
+    ) -> Result<(std::net::SocketAddr, Option<std::net::SocketAddr>), String> {
+        Err("GlauxMail invitation addresses are unavailable".into())
+    }
+    /// Update the transport from the wallet's authenticated contact journal.
+    fn update_contacts(&mut self, invitations: &[([u8; 32], String)]);
+}
 
 /// Converts between what the user pastes or scans and slate JSON.
 /// Slatepack armor, encryption and transports (Nostr, Tor) plug in here.

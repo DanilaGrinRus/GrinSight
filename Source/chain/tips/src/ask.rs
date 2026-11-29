@@ -22,9 +22,11 @@ use std::net::ToSocketAddrs;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+pub mod release;
+
 /// How the program names itself to the nodes: its name and version, the
 /// same for every installation.
-pub const AGENT: &str = "GrinSight-Fly/0.2";
+pub const AGENT: &str = concat!("GrinSight/", env!("GRINSIGHT_PRODUCT_VERSION"));
 
 /// How many addresses of one name are tried.
 const MAX_ADDRESSES: usize = 4;
@@ -131,20 +133,12 @@ impl Asker {
         Ok(self.exchange(source, addresses, within, body)?.response.body)
     }
 
-    /// One question and one answer: `body` posted to the source, the
-    /// answer read to its end.
-    fn exchange(
-        &self,
-        source: &Source,
-        addresses: &[SocketAddr],
-        within: Duration,
-        body: &str,
-    ) -> Result<Heard, Failure> {
-        let name = ServerName::try_from(source.host.clone()).map_err(|_| Failure::Name)?;
+    fn secure_stream(&self, host: &str, addresses: &[SocketAddr], deadline: Instant)
+        -> Result<(StreamOwned<ClientConnection, TcpStream>, SocketAddr), Failure> {
+        let name = ServerName::try_from(host.to_owned()).map_err(|_| Failure::Name)?;
         if addresses.is_empty() {
             return Err(Failure::Name);
         }
-        let deadline = Instant::now().checked_add(within).ok_or(Failure::Late)?;
 
         let mut connected = None;
         let tried = addresses.len().min(MAX_ADDRESSES);
@@ -172,6 +166,20 @@ impl Asker {
             tls.conn.complete_io(&mut tls.sock).map_err(|e| failure(&e))?;
         }
 
+        Ok((tls, peer))
+    }
+
+    /// One question and one answer: `body` posted to the source, the
+    /// answer read to its end.
+    fn exchange(
+        &self,
+        source: &Source,
+        addresses: &[SocketAddr],
+        within: Duration,
+        body: &str,
+    ) -> Result<Heard, Failure> {
+        let deadline = Instant::now().checked_add(within).ok_or(Failure::Late)?;
+        let (mut tls, peer) = self.secure_stream(&source.host, addresses, deadline)?;
         let request = http::request(&source.host, source.port, &source.path, AGENT, body);
         limit(&tls.sock, deadline)?;
         let sent = Instant::now();

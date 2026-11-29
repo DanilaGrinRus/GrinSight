@@ -1,6 +1,16 @@
 //! The wallet host and the chain process share one durable network-bound startup preference.
 use std::{fs, io, path::Path};
 
+/// Installed cross-device branch constraint, published and archived by rename.
+pub const WAYPOINT_DIRECTORY: &str = "waypoint-v1";
+
+/// An offline host may keep the owner's existing unattended-receive policy
+/// only when it can establish that this profile has no waypoint to check.
+pub fn no_waypoint(folder: &Path) -> bool {
+    fs::metadata(folder).is_ok_and(|dir| dir.is_dir())
+        && matches!(fs::symlink_metadata(folder.join(WAYPOINT_DIRECTORY)), Err(e) if e.kind() == io::ErrorKind::NotFound)
+}
+
 const INTENTS: [(u8, &str); 3] = [
     (1, "genesis-main-v1.intent"),
     (2, "genesis-test-v1.intent"),

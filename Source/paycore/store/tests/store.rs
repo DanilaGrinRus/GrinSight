@@ -1,5 +1,9 @@
 //! Stage E1 acceptance tests: crash at every operation, corruption of every
 //! byte, truncation at every length, the tail-guard table, locking.
+#[path = "../../../test-support/checked.rs"]
+mod checked;
+use checked::{Checked, CheckedError, TestFailure, TestResult};
+
 use fly_paycore_store::sim::{DataLoss, Fault, Reboot, Sim, SimDir, SimGuard};
 use fly_paycore_store::{
     CommitError, GuardCheck, Identity, OpenError, Opened, RootKey, Store, KIND_RECOVERY,
@@ -70,11 +74,11 @@ const SCENARIO: &[Step] = &[
 /// View after the first `n` steps.
 fn expected(n: usize) -> Option<View> {
     let mut v = None;
-    for step in &SCENARIO[..n] {
+    for step in SCENARIO.get(..n)? {
         match *step {
             Step::Create => v = Some(View::default()),
             Step::Commit(k, b) | Step::Sealed(k, b) => {
-                v.as_mut().unwrap().frames.push((k, b.to_vec()))
+                v.as_mut()?.frames.push((k, b.to_vec()))
             }
             Step::Checkpoint(s) => {
                 v = Some(View {
@@ -95,7 +99,7 @@ struct Run {
     store: Option<S>,
 }
 
-fn run(sim: &Sim) -> Run {
+fn run(sim: &Sim) -> TestResult<Run> {
     let mut r = Run {
         acked: 0,
         sealed_next_seq: None,
@@ -110,18 +114,18 @@ fn run(sim: &Sim) -> Run {
                 }
                 Err(_) => false,
             },
-            Step::Commit(k, b) => r.store.as_mut().unwrap().commit(k, b).is_ok(),
-            Step::Sealed(k, b) => match r.store.as_mut().unwrap().commit_sealed(k, b) {
+            Step::Commit(k, b) => r.store.as_mut().checked()?.commit(k, b).is_ok(),
+            Step::Sealed(k, b) => match r.store.as_mut().checked()?.commit_sealed(k, b) {
                 Ok(s) => {
-                    r.sealed_next_seq = Some(s.seq() + 1);
-                    true
+                    r.sealed_next_seq = s.seq().checked_add(1);
+                    r.sealed_next_seq.is_some()
                 }
                 Err(_) => false,
             },
-            Step::Checkpoint(st) => match r.store.as_mut().unwrap().checkpoint(st) {
+            Step::Checkpoint(st) => match r.store.as_mut().checked()?.checkpoint(st) {
                 Ok(s) => {
-                    r.sealed_next_seq = Some(s.seq() + 1);
-                    true
+                    r.sealed_next_seq = s.seq().checked_add(1);
+                    r.sealed_next_seq.is_some()
                 }
                 Err(_) => false,
             },
@@ -129,24 +133,24 @@ fn run(sim: &Sim) -> Run {
         if !ok {
             break;
         }
-        r.acked += 1;
+        r.acked = r.acked.saturating_add(1);
     }
-    r
+    Ok(r)
 }
 
 #[test]
-fn scenario_without_faults() {
+fn scenario_without_faults() -> TestResult {
     let sim = Sim::new();
-    let r = run(&sim);
+    let r = run(&sim)?;
     assert_eq!(r.acked, SCENARIO.len());
     drop(r);
-    let o = open(&sim).unwrap();
-    assert_eq!(view(&o), expected(SCENARIO.len()).unwrap());
+    let o = open(&sim).checked()?;
+    assert_eq!(view(&o), expected(SCENARIO.len()).checked()?);
     // the last step was an unsealed commit, so the guard was one frame behind
     assert_eq!(o.guard, GuardCheck::CaughtUp);
     assert_eq!(o.store.generation(), 3);
     drop(o);
-    let o = open(&sim).unwrap();
+    let o = open(&sim).checked()?;
     assert_eq!(o.guard, GuardCheck::Match);
     // two generations are kept, older files are gone
     let mut names = sim.file_names();
@@ -160,6 +164,7 @@ fn scenario_without_faults() {
             "snapshot-0000000000000003.fly"
         ]
     );
+    Ok(())
 }
 
 /// I-crash / K6: whatever operation the machine dies at, and whatever the
@@ -168,10 +173,10 @@ fn scenario_without_faults() {
 /// guard never raises a false alarm and never lags an acknowledged sealed
 /// frame; and the journal keeps working.
 #[test]
-fn crash_at_every_operation() {
+fn crash_at_every_operation() -> TestResult {
     let total_ops = {
         let sim = Sim::new();
-        run(&sim);
+        run(&sim)?;
         sim.ops()
     };
     assert!(total_ops > 40, "scenario too small: {total_ops}");
@@ -201,7 +206,7 @@ fn crash_at_every_operation() {
                     let ctx = format!("{fault:?} {data:?} keep_dir={keep_dir_changes}");
                     let sim = Sim::new();
                     sim.set_fault(Some(fault));
-                    let r = run(&sim);
+                    let r = run(&sim)?;
                     assert!(sim.crashed(), "{ctx}: fault did not fire");
                     let acked = r.acked;
                     let sealed = r.sealed_next_seq;
@@ -209,7 +214,7 @@ fn crash_at_every_operation() {
                     // K16: an acknowledged sealed frame is covered by the guard
                     if let Some(n) = sealed {
                         assert!(
-                            sim.guard_value().unwrap().next_seq >= n,
+                            sim.guard_value().checked()?.next_seq >= n,
                             "{ctx}: guard behind a sealed frame"
                         );
                     }
@@ -231,9 +236,7 @@ fn crash_at_every_operation() {
                                 matches!(e, OpenError::NotFound | OpenError::BadHeader),
                                 "{ctx}: {e:?}"
                             );
-                            create(&sim).unwrap_or_else(|e| {
-                                panic!("{ctx}: cannot create after failed first create: {e:?}")
-                            });
+                            create(&sim).map_err(|e| TestFailure::new(format_args!("{ctx}: cannot create after failed first create: {e:?}")))?;
                             continue;
                         }
                     };
@@ -249,7 +252,7 @@ fn crash_at_every_operation() {
                     );
                     let mut store = opened.store;
                     assert_eq!(
-                        sim.guard_value().unwrap(),
+                        sim.guard_value().checked()?,
                         store.tail(),
                         "{ctx}: guard not at the tail after open"
                     );
@@ -257,9 +260,9 @@ fn crash_at_every_operation() {
                     // the journal keeps working and stays consistent
                     store
                         .commit_sealed(9, b"after the crash")
-                        .unwrap_or_else(|e| panic!("{ctx}: {e:?}"));
+                        .map_err(|e| TestFailure::new(format_args!("{ctx}: {e:?}")))?;
                     drop(store);
-                    let again = open(&sim).unwrap_or_else(|e| panic!("{ctx}: second open: {e:?}"));
+                    let again = open(&sim).map_err(|e| TestFailure::new(format_args!("{ctx}: second open: {e:?}")))?;
                     let mut want = got.clone();
                     want.frames.push((9, b"after the crash".to_vec()));
                     assert_eq!(view(&again), want, "{ctx}");
@@ -269,15 +272,16 @@ fn crash_at_every_operation() {
         }
     }
     println!("crash matrix: {runs} runs over {total_ops} operations");
+    Ok(())
 }
 
 /// A failed (not crashed) write poisons the store; reopening resolves it.
 #[test]
-fn failed_operation_poisons_until_reopen() {
+fn failed_operation_poisons_until_reopen() -> TestResult {
     let base_ops = {
         let sim = Sim::new();
-        let mut s = create(&sim).unwrap();
-        s.commit(1, b"one").unwrap();
+        let mut s = create(&sim).checked()?;
+        s.commit(1, b"one").checked()?;
         sim.ops()
     };
     // the next commit_sealed performs: append, sync, guard store
@@ -285,20 +289,20 @@ fn failed_operation_poisons_until_reopen() {
     // comes after the frame is durable
     for (k, on_disk) in [(0u64, false), (1, false), (2, true)] {
         let sim = Sim::new();
-        let mut s = create(&sim).unwrap();
-        s.commit(1, b"one").unwrap();
+        let mut s = create(&sim).checked()?;
+        s.commit(1, b"one").checked()?;
         sim.set_fault(Some(Fault::Fail(base_ops + k)));
         assert_eq!(
-            s.commit_sealed(2, b"two").unwrap_err(),
+            s.commit_sealed(2, b"two").checked_error()?,
             CommitError::Unknown
         );
         sim.set_fault(None);
-        assert_eq!(s.commit(1, b"three").unwrap_err(), CommitError::Poisoned);
+        assert_eq!(s.commit(1, b"three").checked_error()?, CommitError::Poisoned);
         assert_eq!(
-            s.commit_sealed(1, b"three").unwrap_err(),
+            s.commit_sealed(1, b"three").checked_error()?,
             CommitError::Poisoned
         );
-        assert_eq!(s.checkpoint(b"x").unwrap_err(), CommitError::Poisoned);
+        assert_eq!(s.checkpoint(b"x").checked_error()?, CommitError::Poisoned);
         drop(s);
         // the process restarts; un-synced data may or may not have reached the disk
         for data in [DataLoss::LoseAll, DataLoss::KeepAll] {
@@ -309,7 +313,7 @@ fn failed_operation_poisons_until_reopen() {
                 data,
                 keep_dir_changes: true,
             });
-            let o = open(&sim2).unwrap();
+            let o = open(&sim2).checked()?;
             let n = o.frames.len();
             if on_disk {
                 assert_eq!(n, 2, "fault {k} {data:?}");
@@ -322,16 +326,17 @@ fn failed_operation_poisons_until_reopen() {
             assert!(matches!(o.guard, GuardCheck::Match | GuardCheck::CaughtUp));
         }
     }
+    Ok(())
 }
 
-fn small_journal() -> (Sim, Vec<u8>, View) {
+fn small_journal() -> TestResult<(Sim, Vec<u8>, View)> {
     let sim = Sim::new();
-    let mut s = create(&sim).unwrap();
-    s.commit(1, b"alpha").unwrap();
-    s.commit_sealed(2, b"bravo").unwrap();
-    s.commit(1, b"charlie").unwrap();
+    let mut s = create(&sim).checked()?;
+    s.commit(1, b"alpha").checked()?;
+    s.commit_sealed(2, b"bravo").checked()?;
+    s.commit(1, b"charlie").checked()?;
     drop(s);
-    let bytes = sim.file("journal-0000000000000000.fly").unwrap();
+    let bytes = sim.file("journal-0000000000000000.fly").checked()?;
     // Not opened here: opening would advance the guard over the unsealed last frame.
     let v = View {
         snapshot: None,
@@ -341,22 +346,22 @@ fn small_journal() -> (Sim, Vec<u8>, View) {
             (1, b"charlie".to_vec()),
         ],
     };
-    (sim, bytes, v)
+    Ok((sim, bytes, v))
 }
 
 /// Every single-bit-pattern change anywhere in the file is either rejected or
 /// costs exactly the damaged tail, and then the guard notices if that tail
 /// held a sealed frame. Altered content is never returned.
 #[test]
-fn corruption_of_every_byte() {
-    let (sim, bytes, full) = small_journal();
+fn corruption_of_every_byte() -> TestResult {
+    let (sim, bytes, full) = small_journal()?;
     let guard = sim.guard_value();
     let name = "journal-0000000000000000.fly";
     let (mut rejected, mut tail_dropped) = (0, 0);
     for i in 0..bytes.len() {
         for mask in [0x01u8, 0x80, 0xFF] {
             let mut b = bytes.clone();
-            b[i] ^= mask;
+            *b.get_mut(i).checked()? ^= mask;
             sim.set_file(name, &b);
             sim.set_guard_value(guard);
             match open(&sim) {
@@ -377,8 +382,8 @@ fn corruption_of_every_byte() {
                         "byte {i} mask {mask:#x}: change went unnoticed"
                     );
                     assert_eq!(
-                        got.frames[..],
-                        full.frames[..got.frames.len()],
+                        got.frames.as_slice(),
+                        full.frames.get(..got.frames.len()).checked()?,
                         "byte {i}: altered content returned"
                     );
                     // only the last frame can be mistaken for a torn write
@@ -392,40 +397,41 @@ fn corruption_of_every_byte() {
     }
     assert!(rejected > 0 && tail_dropped > 0);
     println!("corruption: {rejected} rejected, {tail_dropped} reduced to the valid prefix");
+    Ok(())
 }
 
 /// Same when the damaged last frame is itself sealed: the guard reports it.
 #[test]
-fn corrupted_sealed_tail_is_reported_by_the_guard() {
+fn corrupted_sealed_tail_is_reported_by_the_guard() -> TestResult {
     let sim = Sim::new();
-    let mut s = create(&sim).unwrap();
-    s.commit(1, b"alpha").unwrap();
-    s.commit_sealed(2, b"bravo").unwrap();
+    let mut s = create(&sim).checked()?;
+    s.commit(1, b"alpha").checked()?;
+    s.commit_sealed(2, b"bravo").checked()?;
     drop(s);
     let name = "journal-0000000000000000.fly";
-    let mut b = sim.file(name).unwrap();
-    let last = b.len() - 1;
-    b[last] ^= 1;
+    let mut b = sim.file(name).checked()?;
+    *b.last_mut().checked()? ^= 1;
     sim.set_file(name, &b);
-    let mut o = open(&sim).unwrap();
+    let mut o = open(&sim).checked()?;
     assert_eq!(o.frames.len(), 1);
     assert_eq!(o.guard, GuardCheck::RolledBack);
     assert_eq!(
-        o.store.commit(1, b"x").unwrap_err(),
+        o.store.commit(1, b"x").checked_error()?,
         CommitError::RecoveryRequired
     );
+    Ok(())
 }
 
 /// Cutting the file at every length gives an error or a valid prefix, and
 /// the guard reports every cut that removes the sealed frame.
 #[test]
-fn truncation_at_every_length() {
-    let (sim, bytes, full) = small_journal();
+fn truncation_at_every_length() -> TestResult {
+    let (sim, bytes, full) = small_journal()?;
     let guard = sim.guard_value();
     let name = "journal-0000000000000000.fly";
     let mut seen = [0usize; 4];
     for len in 0..bytes.len() {
-        sim.set_file(name, &bytes[..len]);
+        sim.set_file(name, bytes.get(..len).checked()?);
         sim.set_guard_value(guard);
         match open(&sim) {
             Err(e) => {
@@ -436,8 +442,8 @@ fn truncation_at_every_length() {
                 let got = view(&o);
                 let n = got.frames.len();
                 assert!(n < 3);
-                assert_eq!(got.frames[..], full.frames[..n]);
-                seen[n] += 1;
+                assert_eq!(got.frames.as_slice(), full.frames.get(..n).checked()?);
+                *seen.get_mut(n).checked()? += 1;
                 let want = if n < 2 {
                     GuardCheck::RolledBack
                 } else {
@@ -448,11 +454,12 @@ fn truncation_at_every_length() {
         }
     }
     assert!(seen[0] > 0 && seen[1] > 0 && seen[2] > 0);
+    Ok(())
 }
 
 #[test]
-fn wrong_key_and_wrong_identity_are_refused() {
-    let (sim, _, _) = small_journal();
+fn wrong_key_and_wrong_identity_are_refused() -> TestResult {
+    let (sim, _, _) = small_journal()?;
     let other_key = RootKey::new([0x43; 32]);
     assert!(matches!(
         Store::open(sim.dir(), sim.guard(), &other_key, id()),
@@ -476,43 +483,44 @@ fn wrong_key_and_wrong_identity_are_refused() {
     }
     assert!(matches!(create(&sim), Err(OpenError::AlreadyExists)));
     assert!(matches!(open(&Sim::new()), Err(OpenError::NotFound)));
+    Ok(())
 }
 
 /// Section 5.7, the four rows of the table.
 #[test]
-fn tail_guard_table() {
+fn tail_guard_table() -> TestResult {
     // rollback to an older copy of the journal
     let sim = Sim::new();
-    let mut s = create(&sim).unwrap();
-    s.commit_sealed(2, b"prepared").unwrap();
+    let mut s = create(&sim).checked()?;
+    s.commit_sealed(2, b"prepared").checked()?;
     let backup = sim.disk_image();
-    s.commit_sealed(2, b"armed").unwrap();
+    s.commit_sealed(2, b"armed").checked()?;
     drop(s);
     sim.restore_disk(&backup);
-    let mut o = open(&sim).unwrap();
+    let mut o = open(&sim).checked()?;
     assert_eq!(o.guard, GuardCheck::RolledBack);
     assert!(o.store.recovery_required());
     assert_eq!(
-        o.store.commit(1, b"x").unwrap_err(),
+        o.store.commit(1, b"x").checked_error()?,
         CommitError::RecoveryRequired
     );
     assert_eq!(
-        o.store.commit_sealed(2, b"armed again").unwrap_err(),
+        o.store.commit_sealed(2, b"armed again").checked_error()?,
         CommitError::RecoveryRequired
     );
     assert_eq!(
-        o.store.checkpoint(b"s").unwrap_err(),
+        o.store.checkpoint(b"s").checked_error()?,
         CommitError::RecoveryRequired
     );
     let sealed = o
         .store
         .commit_recovery(b"new branch 7, operations locked")
-        .unwrap();
+        .checked()?;
     assert_eq!(sealed.seq(), 1);
     assert!(!o.store.recovery_required());
-    o.store.commit(1, b"y").unwrap();
+    o.store.commit(1, b"y").checked()?;
     drop(o);
-    let o = open(&sim).unwrap();
+    let o = open(&sim).checked()?;
     assert_eq!(o.guard, GuardCheck::CaughtUp);
     assert_eq!(
         o.frames.iter().map(|f| f.kind).collect::<Vec<_>>(),
@@ -521,56 +529,57 @@ fn tail_guard_table() {
 
     // same length, different history
     let sim = Sim::new();
-    let mut s = create(&sim).unwrap();
+    let mut s = create(&sim).checked()?;
     let empty = sim.disk_image();
-    s.commit_sealed(2, b"one history").unwrap();
+    s.commit_sealed(2, b"one history").checked()?;
     drop(s);
     let guard = sim.guard_value();
     sim.restore_disk(&empty);
     sim.set_guard_value(Some(fly_paycore_store::GuardValue {
         next_seq: 0,
-        tail: open_tail(&sim),
+        tail: open_tail(&sim)?,
     }));
-    let mut s = open(&sim).unwrap().store;
-    s.commit(2, b"another history").unwrap();
+    let mut s = open(&sim).checked()?.store;
+    s.commit(2, b"another history").checked()?;
     drop(s);
     sim.set_guard_value(guard);
-    assert_eq!(open(&sim).unwrap().guard, GuardCheck::RolledBack);
+    assert_eq!(open(&sim).checked()?.guard, GuardCheck::RolledBack);
 
     // no guard on this device
-    let (sim, _, _) = small_journal();
+    let (sim, _, _) = small_journal()?;
     sim.set_guard_value(None);
-    let mut o = open(&sim).unwrap();
+    let mut o = open(&sim).checked()?;
     assert_eq!(o.guard, GuardCheck::Missing);
     assert_eq!(
-        o.store.commit(1, b"x").unwrap_err(),
+        o.store.commit(1, b"x").checked_error()?,
         CommitError::RecoveryRequired
     );
-    o.store.commit_recovery(b"moved").unwrap();
+    o.store.commit_recovery(b"moved").checked()?;
 
     // a guard left by an earlier installation, a fresh journal
-    let (old, _, _) = small_journal();
+    let (old, _, _) = small_journal()?;
     let sim = Sim::new();
     sim.set_guard_value(old.guard_value());
-    let s = create(&sim).unwrap();
-    assert_eq!(sim.guard_value().unwrap(), s.tail());
+    let s = create(&sim).checked()?;
+    assert_eq!(sim.guard_value().checked()?, s.tail());
     assert_eq!(s.tail().next_seq, 0);
 
     // recovery frames are refused when nothing is pending
-    let (sim, _, _) = small_journal();
-    let mut o = open(&sim).unwrap();
+    let (sim, _, _) = small_journal()?;
+    let mut o = open(&sim).checked()?;
     assert!(matches!(
         o.store.commit_recovery(b"x"),
         Err(CommitError::NotWritten(_))
     ));
+    Ok(())
 }
 
-fn open_tail(sim: &Sim) -> [u8; 32] {
+fn open_tail(sim: &Sim) -> TestResult<[u8; 32]> {
     let saved = sim.guard_value();
     sim.set_guard_value(None);
-    let t = open(sim).unwrap().store.tail().tail;
+    let tail = open(sim).map(|o| o.store.tail().tail).checked();
     sim.set_guard_value(saved);
-    t
+    tail
 }
 
 /// Trace A5 of the model: a frame survives a crash without its guard write,
@@ -578,22 +587,22 @@ fn open_tail(sim: &Sim) -> [u8; 32] {
 /// a copy taken before that frame. Catching the guard up at open is what
 /// makes the rollback visible.
 #[test]
-fn model_trace_a5_guard_catch_up() {
+fn model_trace_a5_guard_catch_up() -> TestResult {
     let sim = Sim::new();
-    let s = create(&sim).unwrap();
+    let s = create(&sim).checked()?;
     drop(s);
     let backup = sim.disk_image();
     let ops = sim.ops();
-    let mut s = open(&sim).unwrap().store;
+    let mut s = open(&sim).checked()?.store;
     // commit_sealed = append, sync, guard store: die after the sync
     sim.set_fault(Some(Fault::CrashAfter(ops + 1)));
     assert_eq!(
-        s.commit_sealed(2, b"draft #0").unwrap_err(),
+        s.commit_sealed(2, b"draft #0").checked_error()?,
         CommitError::Unknown
     );
     drop(s);
     assert_eq!(
-        sim.guard_value().unwrap().next_seq,
+        sim.guard_value().checked()?.next_seq,
         0,
         "guard was not written before the crash"
     );
@@ -601,27 +610,28 @@ fn model_trace_a5_guard_catch_up() {
         data: DataLoss::LoseAll,
         keep_dir_changes: false,
     });
-    let o = open(&sim).unwrap();
+    let o = open(&sim).checked()?;
     assert_eq!(o.frames.len(), 1, "the frame was durable");
     assert_eq!(o.guard, GuardCheck::CaughtUp);
-    assert_eq!(sim.guard_value().unwrap().next_seq, 1);
+    assert_eq!(sim.guard_value().checked()?.next_seq, 1);
     drop(o);
     sim.restore_disk(&backup);
-    assert_eq!(open(&sim).unwrap().guard, GuardCheck::RolledBack);
+    assert_eq!(open(&sim).checked()?.guard, GuardCheck::RolledBack);
+    Ok(())
 }
 
 /// Rolling back across a checkpoint, and to a state between the rotate frame
 /// and the guard update.
 #[test]
-fn guard_across_generations() {
+fn guard_across_generations() -> TestResult {
     let sim = Sim::new();
-    let mut s = create(&sim).unwrap();
-    s.commit_sealed(2, b"a").unwrap();
+    let mut s = create(&sim).checked()?;
+    s.commit_sealed(2, b"a").checked()?;
     let before = sim.disk_image();
-    s.checkpoint(b"state").unwrap();
-    s.commit(1, b"b").unwrap();
+    s.checkpoint(b"state").checked()?;
+    s.commit(1, b"b").checked()?;
     drop(s);
-    let o = open(&sim).unwrap();
+    let o = open(&sim).checked()?;
     assert_eq!(
         o.guard,
         GuardCheck::CaughtUp,
@@ -633,15 +643,15 @@ fn guard_across_generations() {
     );
     drop(o);
     sim.restore_disk(&before);
-    assert_eq!(open(&sim).unwrap().guard, GuardCheck::RolledBack);
+    assert_eq!(open(&sim).checked()?.guard, GuardCheck::RolledBack);
 
     // die at each operation of a checkpoint: the guard never raises a false
     // alarm, and the journal is either before or after the checkpoint
     let mut completed = false;
     for probe in 0..40 {
         let sim = Sim::new();
-        let mut s = create(&sim).unwrap();
-        s.commit_sealed(2, b"a").unwrap();
+        let mut s = create(&sim).checked()?;
+        s.commit_sealed(2, b"a").checked()?;
         sim.set_fault(Some(Fault::CrashBefore(sim.ops() + probe)));
         let done = s.checkpoint(b"state").is_ok();
         drop(s);
@@ -653,7 +663,7 @@ fn guard_across_generations() {
             data: DataLoss::LoseAll,
             keep_dir_changes: false,
         });
-        let o = open(&sim).unwrap();
+        let o = open(&sim).checked()?;
         assert!(
             matches!(o.guard, GuardCheck::Match | GuardCheck::CaughtUp),
             "probe {probe}: {:?}",
@@ -668,12 +678,13 @@ fn guard_across_generations() {
         }
     }
     assert!(completed);
+    Ok(())
 }
 
 #[test]
-fn limits_and_reserved_kinds() {
+fn limits_and_reserved_kinds() -> TestResult {
     let sim = Sim::new();
-    let mut s = create(&sim).unwrap();
+    let mut s = create(&sim).checked()?;
     let big = vec![0u8; MAX_BODY_LEN + 1];
     assert!(matches!(s.commit(1, &big), Err(CommitError::NotWritten(_))));
     for kind in [0xF0u8, KIND_RECOVERY, 0xFF] {
@@ -688,94 +699,109 @@ fn limits_and_reserved_kinds() {
     }
     // refusals leave the journal usable and unchanged
     assert_eq!(s.tail().next_seq, 0);
-    s.commit(0xEF, b"highest user kind").unwrap();
+    s.commit(0xEF, b"highest user kind").checked()?;
     let body = vec![0xABu8; 300_000];
-    s.commit(1, &body).unwrap();
+    s.commit(1, &body).checked()?;
     drop(s);
-    let o = open(&sim).unwrap();
+    let o = open(&sim).checked()?;
     assert_eq!(o.frames.len(), 2);
-    assert_eq!(o.frames[1].body.as_slice(), &body[..]);
+    assert_eq!(o.frames.get(1).checked()?.body.as_slice(), body.as_slice());
+    Ok(())
 }
 
 #[test]
-fn single_writer() {
+fn single_writer() -> TestResult {
     let sim = Sim::new();
-    let s = create(&sim).unwrap();
+    let s = create(&sim).checked()?;
     assert!(matches!(open(&sim), Err(OpenError::Locked)));
     assert!(matches!(create(&sim), Err(OpenError::Locked)));
     drop(s);
-    let o = open(&sim).unwrap();
+    let o = open(&sim).checked()?;
     assert!(matches!(open(&sim), Err(OpenError::Locked)));
     drop(o);
-    open(&sim).unwrap();
+    open(&sim).checked()?;
+    Ok(())
 }
 
 /// Frames never repeat a nonce and the same body never encrypts the same way.
 #[test]
-fn frames_are_randomised() {
+fn frames_are_randomised() -> TestResult {
     let sim = Sim::new();
-    let mut s = create(&sim).unwrap();
+    let mut s = create(&sim).checked()?;
     for _ in 0..50 {
-        s.commit(1, b"same body").unwrap();
+        s.commit(1, b"same body").checked()?;
     }
     drop(s);
-    let bytes = sim.file("journal-0000000000000000.fly").unwrap();
-    let frames: Vec<&[u8]> = bytes[176..].chunks(4 + 65 + 9 + 16).collect();
+    let bytes = sim.file("journal-0000000000000000.fly").checked()?;
+    let frames: Vec<&[u8]> = bytes.get(176..).checked()?.chunks(4 + 65 + 9 + 16).collect();
     assert_eq!(frames.len(), 50);
     let mut nonces = std::collections::BTreeSet::new();
     let mut cts = std::collections::BTreeSet::new();
     for f in frames {
-        assert!(nonces.insert(f[45..69].to_vec()));
-        assert!(cts.insert(f[69..].to_vec()));
+        assert!(nonces.insert(f.get(45..69).checked()?.to_vec()));
+        assert!(cts.insert(f.get(69..).checked()?.to_vec()));
     }
     assert!(
         !bytes.windows(9).any(|w| w == b"same body"),
         "plaintext on disk"
     );
+    Ok(())
 }
 
 /// Random damage (overwrite, insert, delete, append) never makes `open`
 /// panic and never yields anything but a prefix of what was written.
 #[test]
-fn random_damage_never_panics_or_forges() {
+fn random_damage_never_panics_or_forges() -> Result<(), Box<dyn std::error::Error>> {
     let sim = Sim::new();
-    let mut s = create(&sim).unwrap();
+    let mut s = create(&sim).checked()?;
     let bodies: Vec<Vec<u8>> = (0u8..12).map(|i| vec![i; usize::from(i) * 7]).collect();
     for b in &bodies {
-        s.commit(1, b).unwrap();
+        s.commit(1, b).checked()?;
     }
     drop(s);
     let name = "journal-0000000000000000.fly";
-    let original = sim.file(name).unwrap();
+    let original = sim.file(name).checked()?;
     let mut x = 0x9E37_79B9_7F4A_7C15u64;
-    let mut rnd = move |n: usize| {
+    let mut word = move || {
         x ^= x << 13;
         x ^= x >> 7;
         x ^= x << 17;
-        (x % (n as u64)) as usize
+        x
     };
     let (mut ok, mut err) = (0, 0);
     for _ in 0..20_000 {
         let mut b = original.clone();
-        for _ in 0..1 + rnd(3) {
-            let at = rnd(b.len());
-            match rnd(5) {
-                0 => b[at] = rnd(256) as u8,
+        for _ in 0..word().rem_euclid(3).saturating_add(1) {
+            let bound = u64::try_from(b.len())?;
+            let at = usize::try_from(word().rem_euclid(bound))?;
+            match word().rem_euclid(5) {
+                0 => {
+                    let [byte, ..] = word().to_le_bytes();
+                    let target = b.get_mut(at).ok_or_else(|| std::io::Error::other("fixture byte"))?;
+                    *target = byte;
+                }
                 1 => {
-                    let n = 1 + rnd(40);
+                    let n = usize::try_from(word().rem_euclid(40).saturating_add(1))?;
                     for (i, v) in b.iter_mut().enumerate().skip(at).take(n) {
-                        *v = (i as u8).wrapping_mul(31) ^ (rnd(256) as u8);
+                        let [position, ..] = i.to_le_bytes();
+                        let [byte, ..] = word().to_le_bytes();
+                        *v = position.wrapping_mul(31) ^ byte;
                     }
                 }
                 2 => {
-                    b.insert(at, rnd(256) as u8);
+                    let [byte, ..] = word().to_le_bytes();
+                    b.insert(at, byte);
                 }
                 3 => {
-                    b.drain(at..(at + 1 + rnd(60)).min(b.len()));
+                    let len = usize::try_from(word().rem_euclid(60).saturating_add(1))?;
+                    b.drain(at..at.saturating_add(len).min(b.len()));
                 }
                 _ => {
-                    let n = rnd(300);
-                    b.extend((0..n).map(|i| (i as u8) ^ 0x5A));
+                    let n = u16::try_from(word().rem_euclid(300))?;
+                    b.extend((0..n).map(|i| {
+                        let [byte, _] = i.to_le_bytes();
+                        byte ^ 0x5A
+                    }));
                 }
             }
         }
@@ -793,4 +819,5 @@ fn random_damage_never_panics_or_forges() {
         }
     }
     assert!(ok > 100 && err > 100, "ok {ok} err {err}");
+    Ok(())
 }

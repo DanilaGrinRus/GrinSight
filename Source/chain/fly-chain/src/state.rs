@@ -18,14 +18,14 @@
 //! checked against the same root. A node is not bound to give them: when
 //! the first that are asked for go unanswered, the small ones are asked
 //! for instead, which every node gives.
-use crate::schedule::{Piece, Schedule};
+use crate::schedule::{Piece, Schedule, SEGMENT_TIMEOUT};
 use fly_chain_state::archive::{Refused, State, Wanted, LARGE_OUTPUT_HEIGHT, SMALL_OUTPUT_HEIGHT};
-use fly_chain_state::store::{AddError, Opened, Store, StoreError};
+use fly_chain_state::store::{AddError, Opened, Store, StoreError, ARCHIVE_ATTEMPTS};
 use grin_chain::txhashset::BitmapChunk;
 use grin_core::core::hash::{Hash, Hashed};
 use grin_core::core::{BlockHeader, OutputIdentifier, Segment, SegmentIdentifier, TxKernel};
 use grin_util::secp::pedersen::RangeProof;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::net::SocketAddr;
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -38,6 +38,8 @@ pub const WINDOW: u64 = 24;
 /// that the peers that answer fast are not held up by the one that is
 /// slow with the segment whose turn it is.
 pub const WINDOW_LARGE: u64 = 16;
+
+pub(crate) const STORAGE_RETRY: Duration = Duration::from_secs(2);
 
 /// How many segments of this height are asked for ahead.
 fn window(height: u8) -> u64 {
@@ -79,6 +81,10 @@ pub enum Took {
     /// It passes the node's check and this program cannot read it. That is
     /// a fault of this program; nothing is concluded about the peer.
     Fault,
+    /// The archive did not assemble and is being collected afresh.
+    Restarted,
+    /// The local store needs to save a pending change. No fault of the peer.
+    Storage,
 }
 
 /// Which segments of the output MMR to have asked for when the collector
@@ -92,17 +98,19 @@ fn ask_ahead(next: u64, segments: u64, window: u64, waiting: impl Fn(u64) -> boo
 
 /// The collection of the state at one archive header.
 pub struct Fetch {
+    dir: std::path::PathBuf,
     store: Option<Store>,
     state: Option<State>,
     header: BlockHeader,
     block: Hash,
     schedule: Schedule<Piece>,
     ahead: BTreeMap<u64, Segment<OutputIdentifier>>,
+    output_peers: BTreeSet<SocketAddr>,
     opened: Opened,
     progress: (u64, u64),
     file_len: u64,
     last_gain: Instant,
-    file_trouble: bool,
+    failed_write_at: Option<Instant>,
     fault: bool,
     /// Set when the state is complete: how many outputs are unspent in it.
     unspent: Option<u64>,
@@ -131,7 +139,9 @@ impl Fetch {
             Store::open(dir, header.clone())?
         };
         store.set_output_height(first);
+        let fault = store.assembly_failures().len() >= ARCHIVE_ATTEMPTS;
         let mut fetch = Fetch {
+            dir: dir.to_owned(),
             progress: store.progress(),
             file_len: store.file_len(),
             store: Some(store),
@@ -140,10 +150,11 @@ impl Fetch {
             header,
             schedule: Schedule::new(),
             ahead: BTreeMap::new(),
+            output_peers: BTreeSet::new(),
             opened,
             last_gain: Instant::now(),
-            file_trouble: false,
-            fault: false,
+            failed_write_at: None,
+            fault,
             unspent: None,
             work: (Duration::ZERO, Duration::ZERO),
         };
@@ -156,9 +167,11 @@ impl Fetch {
         let Some(store) = &mut self.store else {
             return;
         };
-        self.progress = store.progress();
+        let (total, taken) = store.progress();
+        let paused = self.failed_write_at.is_some();
+        self.progress = (total, if paused { store.saved_segments() } else { taken });
         self.file_len = store.file_len();
-        if store.wanted() == Wanted::Nothing {
+        if !paused && store.wanted() == Wanted::Nothing {
             self.state = self.store.take().and_then(Store::finish);
             self.unspent = self.state.as_ref().map(|state| u64::try_from(state.unspent.len()).unwrap_or(u64::MAX));
             self.ahead.clear();
@@ -168,6 +181,10 @@ impl Fetch {
     /// The archive header.
     pub fn header(&self) -> &BlockHeader {
         &self.header
+    }
+
+    pub(crate) fn directory(&self) -> &Path {
+        &self.dir
     }
 
     /// The collected state, once it is complete.
@@ -213,12 +230,39 @@ impl Fetch {
 
     /// Whether a taken segment could not be written to the file.
     pub fn file_trouble(&self) -> bool {
-        self.file_trouble
+        self.failed_write_at.is_some()
+    }
+
+    /// Retry a local write even while no peers are connected.
+    pub(crate) fn retry_write(&mut self, now: Instant) {
+        let Some(failed) = self.failed_write_at else {
+            return;
+        };
+        if now.saturating_duration_since(failed) < STORAGE_RETRY {
+            return;
+        }
+        let Some(store) = self.store.as_mut() else {
+            return;
+        };
+        if store.sync().is_err() {
+            self.failed_write_at = Some(now);
+            return;
+        }
+        self.failed_write_at = None;
+        self.last_gain = now;
+        self.fault |= store.assembly_failures().len() >= ARCHIVE_ATTEMPTS;
+        self.schedule.restart_waits(now);
+        let _ = self.take_waiting();
+        self.settle();
     }
 
     /// Whether a segment passed the node's check and could not be read.
     pub fn fault(&self) -> bool {
         self.fault
+    }
+
+    pub(crate) fn assembly_retries(&self) -> usize {
+        self.store.as_ref().map_or(0, |store| store.assembly_failures().len())
     }
 
     /// The pieces that are of use now, most urgent first.
@@ -243,12 +287,28 @@ impl Fetch {
         }
     }
 
+    pub(crate) fn outstanding(&self, addr: SocketAddr) -> usize { self.schedule.out_to(addr) }
+
     /// The requests to send now to the given peers.
     pub fn plan(&mut self, now: Instant, peers: &[SocketAddr]) -> Vec<(SocketAddr, Piece)> {
-        if self.fault {
+        if self.fault || self.file_trouble() {
             return Vec::new();
         }
         let wanted = self.wanted();
+        if let Some(store) = &self.store {
+            let failed = store.assembly_failures();
+            if !failed.is_empty() {
+                let others: Vec<_> = peers.iter().copied()
+                    .filter(|peer| !failed.iter().any(|attempt| attempt.contains(peer)))
+                    .collect();
+                if !others.is_empty() {
+                    let preferred = self.schedule.plan(now, &wanted, &others);
+                    if !preferred.is_empty() || now.saturating_duration_since(self.last_gain) <= SEGMENT_TIMEOUT {
+                        return preferred;
+                    }
+                }
+            }
+        }
         self.schedule.plan(now, &wanted, peers)
     }
 
@@ -286,6 +346,9 @@ impl Fetch {
     /// MMR was not answered in time and none has come from anybody yet,
     /// the small ones are asked for from here on.
     pub fn expire(&mut self, now: Instant) -> Vec<SocketAddr> {
+        if self.fault || self.file_trouble() {
+            return Vec::new();
+        }
         if self.schedule.overdue(now, |piece| matches!(piece, Piece::Output(id) if id.height > SMALL_OUTPUT_HEIGHT)) {
             self.small_segments();
         }
@@ -304,13 +367,12 @@ impl Fetch {
                 Took::Taken
             }
             Err(AddError::Io(_)) => {
-                // the collector has it; only the file does not
-                self.file_trouble = true;
-                self.last_gain = Instant::now();
-                Took::Taken
+                self.failed_write_at = Some(Instant::now());
+                Took::Storage
             }
             Err(AddError::Refused(Refused::Invalid)) => Took::Invalid,
             Err(AddError::Refused(Refused::NotWanted)) => Took::Unasked,
+            Err(AddError::Refused(Refused::OutputAssembly)) => self.restart_assembly(),
             Err(AddError::Refused(Refused::Unreadable)) => {
                 self.fault = true;
                 Took::Fault
@@ -318,9 +380,29 @@ impl Fetch {
         }
     }
 
+    fn restart_assembly(&mut self) -> Took {
+        let Some(store) = &mut self.store else {
+            return Took::Fault;
+        };
+        self.ahead.clear();
+        self.schedule.withdraw(|_| true);
+        let peers = std::mem::take(&mut self.output_peers);
+        if store.restart_assembly(peers).is_err() {
+            self.failed_write_at = Some(Instant::now());
+            return Took::Storage;
+        }
+        self.fault = store.assembly_failures().len() >= ARCHIVE_ATTEMPTS;
+        self.last_gain = Instant::now();
+        if self.fault { Took::Fault } else { Took::Restarted }
+    }
+
     /// A segment from `from` for the state at `block`.
     pub fn arrived(&mut self, from: SocketAddr, block: Hash, piece: Arrived) -> Took {
+        if self.fault {
+            return Took::Unasked;
+        }
         match self.arrived_inner(from, block, piece) {
+            Took::Unasked if self.file_trouble() => Took::Storage,
             Took::Unasked if self.schedule.stray(from) => Took::Pushy,
             took => took,
         }
@@ -338,6 +420,11 @@ impl Fetch {
         };
         if !self.schedule.answered(from, key) {
             return Took::Unasked;
+        }
+        if self.file_trouble() {
+            // Acknowledge already requested pieces without advancing the
+            // collector past the pending change.
+            return Took::Storage;
         }
         let Some(store) = &mut self.store else {
             return Took::Unasked;
@@ -362,17 +449,20 @@ impl Fetch {
                 match store.wanted() {
                     Wanted::Output(next) if next.idx == idx => {
                         let result = store.add_output(segment);
-                        let took = self.took(result);
-                        if took == Took::Taken {
-                            self.take_waiting();
+                        if matches!(&result, Ok(()) | Err(AddError::Io(_) | AddError::Refused(Refused::OutputAssembly))) {
+                            self.output_peers.insert(from);
                         }
-                        took
+                        match self.took(result) {
+                            Took::Taken => self.take_waiting().unwrap_or(Took::Taken),
+                            took => took,
+                        }
                     }
                     Wanted::Output(next) if idx > next.idx => {
                         // before its turn: the check against the header
                         // does not wait
                         early = true;
                         if store.verifies_output(&segment) {
+                            self.output_peers.insert(from);
                             self.ahead.insert(idx, segment);
                             Took::Taken
                         } else {
@@ -394,21 +484,18 @@ impl Fetch {
     }
 
     /// Hand over the segments that were waiting for the one just taken.
-    fn take_waiting(&mut self) {
+    fn take_waiting(&mut self) -> Option<Took> {
         loop {
-            let Some(store) = &mut self.store else {
-                return;
-            };
+            let store = self.store.as_mut()?;
             let Wanted::Output(next) = store.wanted() else {
-                return;
+                return None;
             };
-            let Some(segment) = self.ahead.remove(&next.idx) else {
-                return;
-            };
+            let segment = self.ahead.remove(&next.idx)?;
             let result = store.add_output(segment);
-            if self.took(result) != Took::Taken {
-                // it had passed the check: asked for again, nobody blamed
-                return;
+            let took = self.took(result);
+            if took != Took::Taken {
+                // Stop at the pending change or request the piece again.
+                return matches!(took, Took::Fault | Took::Restarted | Took::Storage).then_some(took);
             }
         }
     }
@@ -437,5 +524,142 @@ mod tests {
         let waiting = |idx: u64| idx % 2 == 1;
         let asked = ask_ahead(10, 1000, WINDOW, waiting);
         assert_eq!(asked, (10..10 + WINDOW).filter(|idx| idx % 2 == 0).collect::<Vec<u64>>());
+    }
+}
+
+#[cfg(test)]
+mod assembly_tests {
+    use super::*;
+    use fly_chain_state::{store::FILE_NAME, testkit::Source};
+    use std::io;
+
+    type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
+
+    fn next(
+        source: &Source, fetch: &mut Fetch, clock: &mut Instant, peers: &[SocketAddr],
+    ) -> TestResult<(SocketAddr, Piece, Took)> {
+        *clock = clock.checked_add(crate::schedule::ASK_GAP)
+            .ok_or_else(|| io::Error::other("test clock overflow"))?;
+        let plan = fetch.plan(*clock, peers);
+        let [(from, piece)] = plan.as_slice() else {
+            return Err(io::Error::other(format!("unexpected plan: {plan:?}")).into());
+        };
+        let segmenter = source.chain.segmenter()?;
+        let response = match *piece {
+            Piece::Bitmap(id) => {
+                let (segment, output_root) = segmenter.bitmap_segment(id)?;
+                Arrived::Bitmap { output_root, segment }
+            }
+            Piece::Output(id) => Arrived::Output(segmenter.output_segment(id)?.0),
+            Piece::RangeproofTail(id) => Arrived::Rangeproof(segmenter.rangeproof_segment(id)?),
+            Piece::KernelTail(id) => Arrived::Kernel(segmenter.kernel_segment(id)?),
+        };
+        let outcome = fetch.arrived(*from, fetch.header().hash(), response);
+        Ok((*from, *piece, outcome))
+    }
+
+    fn inject(fetch: &mut Fetch, times: u8) -> TestResult {
+        fetch.store.as_mut().ok_or_else(|| io::Error::other("store unavailable"))?
+            .fail_output_assembly(times);
+        Ok(())
+    }
+
+    fn source_peer(port: u16) -> SocketAddr {
+        SocketAddr::from(([127, 0, 0, 1], port))
+    }
+
+    fn opened(dir: &Path, header: BlockHeader) -> TestResult<Fetch> {
+        Fetch::open_in(dir, header, false, SMALL_OUTPUT_HEIGHT)
+            .map_err(|error| io::Error::other(format!("{error:?}")).into())
+    }
+
+    #[test]
+    fn output_assembly_restarts_from_a_clean_file_and_prefers_another_peer() -> TestResult {
+        // Two output segments: the first is in the file before the final
+        // aggregate check is made. All inputs came from the real segmenter.
+        let dir = tempfile::tempdir()?;
+        let source = Source::mine(236);
+        let archive = source.archive();
+        let a = source_peer(3414);
+        let b = source_peer(3415);
+        let mut now = Instant::now();
+        let mut fetch = opened(dir.path(), archive.clone())?;
+        let file = dir.path().join(FILE_NAME);
+        let blank_len = std::fs::metadata(&file)?.len();
+        inject(&mut fetch, 1)?;
+        let (_, piece, outcome) = next(&source, &mut fetch, &mut now, &[a])?;
+        assert!(matches!(piece, Piece::Bitmap(_)));
+        assert_eq!(outcome, Took::Taken);
+        let (_, piece, outcome) = next(&source, &mut fetch, &mut now, &[a])?;
+        assert!(matches!(piece, Piece::Output(id) if id.idx == 0));
+        assert_eq!(outcome, Took::Taken);
+        assert!(std::fs::metadata(&file)?.len() > blank_len);
+        let (_, piece, outcome) = next(&source, &mut fetch, &mut now, &[a])?;
+        assert!(matches!(piece, Piece::Output(id) if id.idx == 1));
+        assert_eq!(outcome, Took::Restarted);
+        assert_eq!(fetch.assembly_retries(), 1);
+        assert_eq!(fetch.progress().1, 0);
+        assert_eq!(std::fs::metadata(file)?.len(), blank_len);
+
+        let Piece::Output(id) = piece else {
+            return Err(io::Error::other("no late output segment").into());
+        };
+        let late = source.chain.segmenter()?.output_segment(id)?.0;
+        assert_eq!(fetch.arrived(a, archive.hash(), Arrived::Output(late)), Took::Unasked);
+        assert_eq!(fetch.progress().1, 0);
+
+        let wanted = fetch.plan(now.checked_add(crate::schedule::ASK_GAP)
+            .ok_or_else(|| io::Error::other("test clock overflow"))?, &[a, b]);
+        assert!(matches!(wanted.as_slice(), [(peer, Piece::Bitmap(_))] if *peer == b));
+        drop(fetch);
+
+        let mut fetch = opened(dir.path(), archive)?;
+        assert_eq!(fetch.assembly_retries(), 1);
+        assert_eq!(fetch.opened().kept, 0);
+        assert_eq!(fetch.progress().1, 0);
+        for _ in 0..fetch.progress().0 {
+            let (from, _, outcome) = next(&source, &mut fetch, &mut now, &[a, b])?;
+            assert_eq!((from, outcome), (b, Took::Taken));
+        }
+        let checked = fetch.take_state().ok_or_else(|| io::Error::other("state not assembled"))?;
+        let expected = source.collect();
+        assert_eq!(checked.unspent, expected.unspent);
+        assert_eq!(checked.outputs, expected.outputs);
+        assert_eq!(checked.bitmap.root(), expected.bitmap.root());
+        assert_eq!(checked.rangeproofs, expected.rangeproofs);
+        assert_eq!(checked.kernels, expected.kernels);
+        Ok(())
+    }
+
+    #[test]
+    fn the_third_output_assembly_mismatch_stays_stopped_after_reopen() -> TestResult {
+        let dir = tempfile::tempdir()?;
+        let source = Source::thin(40);
+        let archive = source.archive();
+        let a = source_peer(3414);
+        let b = source_peer(3415);
+        let c = source_peer(3416);
+        let mut fetch = opened(dir.path(), archive.clone())?;
+        inject(&mut fetch, 3)?;
+        let mut now = Instant::now();
+        for (peer, expected) in [(a, Took::Restarted), (b, Took::Restarted), (c, Took::Fault)] {
+            let (from, piece, outcome) = next(&source, &mut fetch, &mut now, &[a,b,c])?;
+            assert_eq!((from, outcome), (peer, Took::Taken));
+            assert!(matches!(piece, Piece::Bitmap(_)));
+            let (from, piece, outcome) = next(&source, &mut fetch, &mut now, &[a,b,c])?;
+            assert_eq!((from, outcome), (peer, expected));
+            assert!(matches!(piece, Piece::Output(_)));
+        }
+        assert!(fetch.fault());
+        assert_eq!(fetch.assembly_retries(), ARCHIVE_ATTEMPTS);
+        assert!(fetch.plan(now, &[a,b,c]).is_empty());
+        drop(fetch);
+        let mut fetch = opened(dir.path(), archive)?;
+        assert_eq!(fetch.opened().kept, 0);
+        assert!(fetch.fault());
+        assert!(fetch.plan(now, &[a,b,c]).is_empty());
+        let history = fetch.store.as_ref().ok_or_else(|| io::Error::other("store unavailable"))?;
+        assert_eq!(history.assembly_failures(), &[BTreeSet::from([a]), BTreeSet::from([b]), BTreeSet::from([c])]);
+        Ok(())
     }
 }

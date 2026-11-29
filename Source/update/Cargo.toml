@@ -1,0 +1,15 @@
+[package]
+name = "fly-update"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Verification of signed GrinSight releases"
+
+[features]
+# Fixture helpers without changing the release-key verification path.
+testkit = []
+
+[dependencies]
+ring = "=0.17.14"
+
+[workspace]

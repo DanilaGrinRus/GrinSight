@@ -1,171 +1,253 @@
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, clippy::arithmetic_side_effects)]
-
 use super::*;
+#[path = "../../../test-support/checked.rs"]
+mod checked;
+use checked::{Checked, CheckedError, TestResult};
 use std::io::{pipe, BufRead, BufReader, Write};
 use std::sync::mpsc;
 
 /// A fake host on the other end of two pipes: it hands each request line to
 /// `answer`, which writes whatever it wants back.
-fn fake(answer: impl Fn(Value, &mut dyn Write) + Send + 'static) -> (Arc<Client>, mpsc::Receiver<Value>, mpsc::Receiver<Vec<u8>>) {
-    let (to_host_r, to_host_w) = pipe().unwrap();
-    let (from_host_r, mut from_host_w) = pipe().unwrap();
+fn fake(answer: impl Fn(Value, &mut dyn Write) -> TestResult + Send + 'static) -> TestResult<(Arc<Client>, mpsc::Receiver<Value>, mpsc::Receiver<Vec<u8>>)> {
+    let (to_host_r, to_host_w) = pipe().checked()?;
+    let (from_host_r, mut from_host_w) = pipe().checked()?;
     let (raw_tx, raw_rx) = mpsc::channel();
-    std::thread::spawn(move || {
+    std::thread::spawn(move || -> TestResult {
         let mut lines = BufReader::new(to_host_r);
         let mut line = Vec::new();
         while lines.read_until(b'\n', &mut line).unwrap_or(0) > 0 {
             let _ = raw_tx.send(line.clone());
             if let Ok(v) = serde_json::from_slice::<Value>(&line) {
-                answer(v, &mut from_host_w);
-                let _ = from_host_w.flush();
+                answer(v, &mut from_host_w)?;
+                from_host_w.flush().checked()?;
             }
             line.clear();
         }
+        Ok(())
     });
     let (note_tx, note_rx) = mpsc::channel();
     let client = Client::start(Box::new(from_host_r), Box::new(to_host_w), Box::new(move |n| {
         let _ = note_tx.send(n);
     }));
-    (client, note_rx, raw_rx)
+    Ok((client, note_rx, raw_rx))
 }
 
-fn reply(w: &mut dyn Write, id: &Value, result: Value) {
-    writeln!(w, "{}", json!({"jsonrpc":"2.0","id":id,"result":result})).unwrap();
+fn reply(w: &mut dyn Write, id: &Value, result: Value) -> TestResult {
+    writeln!(w, "{}", json!({"jsonrpc":"2.0","id":id,"result":result})).checked()
 }
 
 const WAIT: Duration = Duration::from_secs(5);
 
 #[test]
-fn an_answer_reaches_its_call_and_a_note_goes_to_the_callback() {
+fn an_answer_reaches_its_call_and_a_note_goes_to_the_callback() -> TestResult {
     let (client, notes, _) = fake(|req, w| {
-        writeln!(w, "{}", json!({"jsonrpc":"2.0","method":"paycore.event","params":{"source":"chain"}})).unwrap();
-        reply(w, &req["id"], json!({"method": req["method"]}));
-    });
-    let got = client.call("host.status", json!({}), WAIT).unwrap();
-    assert_eq!(got["method"], "host.status");
-    let note = notes.recv_timeout(WAIT).unwrap();
-    assert_eq!(note["method"], "paycore.event");
+        writeln!(w, "{}", json!({"jsonrpc":"2.0","method":"paycore.event","params":{"source":"chain"}})).checked()?;
+        reply(w, req.get("id").checked()?, json!({"method": req.get("method").checked()?}))
+    })?;
+    let got = client.call("host.status", json!({}), WAIT).checked()?;
+    assert_eq!(got.get("method").and_then(Value::as_str), Some("host.status"));
+    let note = notes.recv_timeout(WAIT).checked()?;
+    assert_eq!(note.get("method").and_then(Value::as_str), Some("paycore.event"));
+    Ok(())
 }
 
 #[test]
-fn answers_out_of_order_find_their_calls() {
+fn answers_out_of_order_find_their_calls() -> TestResult {
     // The host holds the first answer until the second request comes.
     let held = Arc::new(Mutex::new(None::<Value>));
     let (client, _, _) = fake(move |req, w| {
-        let mut h = held.lock().unwrap();
+        let mut h = held.lock().checked()?;
         match h.take() {
-            None => *h = Some(req["id"].clone()),
+            None => *h = Some(req.get("id").checked()?.clone()),
             Some(first) => {
-                reply(w, &req["id"], json!("second"));
-                reply(w, &first, json!("first"));
+                reply(w, req.get("id").checked()?, json!("second"))?;
+                reply(w, &first, json!("first"))?;
             }
         }
-    });
+        Ok(())
+    })?;
     let c = client.clone();
     let a = std::thread::spawn(move || c.call("a", json!({}), WAIT));
     std::thread::sleep(Duration::from_millis(100));
     let b = client.call("b", json!({}), WAIT);
-    assert_eq!(b.unwrap(), json!("second"));
-    assert_eq!(a.join().unwrap().unwrap(), json!("first"));
+    assert_eq!(b.checked()?, json!("second"));
+    assert_eq!(a.join().checked()?.checked()?, json!("first"));
+    Ok(())
 }
 
 #[test]
-fn an_error_is_named() {
+fn an_error_is_named() -> TestResult {
     let (client, _, _) = fake(|req, w| {
-        writeln!(w, "{}", json!({"jsonrpc":"2.0","id":req["id"],"error":{"code":-32043,"message":"wrong password"}})).unwrap();
-    });
-    let err = client.call("host.unlock", json!({}), WAIT).unwrap_err();
+        writeln!(w, "{}", json!({"jsonrpc":"2.0","id":req.get("id").checked()?,"error":{"code":-32043,"message":"wrong password"}})).checked()
+    })?;
+    let err = client.call("host.unlock", json!({}), WAIT).checked_error()?;
     assert_eq!(err, CallError::Rpc { code: -32043, name: "wrong_password".into(), message: "wrong password".into() });
+    Ok(())
 }
 
 /// The wallet's own reason for a refusal reaches the window, so that it
 /// can say what to do; an empty reason leaves the message.
 #[test]
-fn the_reason_of_a_refusal_is_kept() {
+fn the_reason_of_a_refusal_is_kept() -> TestResult {
     let (client, _, _) = fake(|req, w| {
-        let reason = if req["method"] == "with" { "Tor is not ready yet" } else { "" };
-        writeln!(w, "{}", json!({"jsonrpc":"2.0","id":req["id"],"error":{"code":-32011,"message":"refused","data":{"kind":"refused","reason":reason}}})).unwrap();
-    });
-    let err = client.call("with", json!({}), WAIT).unwrap_err();
+        let reason = if req.get("method").and_then(Value::as_str) == Some("with") { "Tor is not ready yet" } else { "" };
+        writeln!(w, "{}", json!({"jsonrpc":"2.0","id":req.get("id").checked()?,"error":{"code":-32011,"message":"refused","data":{"kind":"refused","reason":reason}}})).checked()
+    })?;
+    let err = client.call("with", json!({}), WAIT).checked_error()?;
     assert_eq!(err, CallError::Rpc { code: -32011, name: "refused".into(), message: "Tor is not ready yet".into() });
-    let err = client.call("without", json!({}), WAIT).unwrap_err();
+    let err = client.call("without", json!({}), WAIT).checked_error()?;
     assert_eq!(err, CallError::Rpc { code: -32011, name: "refused".into(), message: "refused".into() });
+    Ok(())
 }
 
 #[test]
-fn no_answer_is_a_timeout_and_a_late_answer_is_dropped() {
+fn no_answer_is_a_timeout_and_a_late_answer_is_dropped() -> TestResult {
     let (client, _, _) = fake(|req, w| {
         std::thread::sleep(Duration::from_millis(300));
-        reply(w, &req["id"], json!("late"));
-    });
+        reply(w, req.get("id").checked()?, json!("late"))
+    })?;
     assert_eq!(client.call("slow", json!({}), Duration::from_millis(50)), Err(CallError::Timeout));
     // The next call gets its own answer, not the late one.
-    assert_eq!(client.call("next", json!({}), WAIT).unwrap(), json!("late"));
-    assert!(client.pending.lock().unwrap().is_empty());
+    assert_eq!(client.call("next", json!({}), WAIT).checked()?, json!("late"));
+    assert!(client.link.state.lock().checked()?.pending.is_empty());
+    Ok(())
+}
+
+/// The fixture waits to flush one ordinary request until the transport is
+/// released. Caller deadlines and the transport interruption never wait on
+/// the writer's lock.
+struct GatedFlush {
+    flushing: mpsc::Sender<()>,
+    release: mpsc::Receiver<()>,
+    written: mpsc::Sender<Vec<u8>>,
+}
+
+impl Write for GatedFlush {
+    fn write(&mut self, line: &[u8]) -> std::io::Result<usize> {
+        self.written.send(line.to_vec()).map_err(|_| std::io::ErrorKind::BrokenPipe)?;
+        Ok(line.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.flushing.send(()).map_err(|_| std::io::ErrorKind::BrokenPipe)?;
+        self.release.recv_timeout(WAIT).map_err(|_| std::io::ErrorKind::TimedOut)?;
+        Ok(())
+    }
 }
 
 #[test]
-fn when_the_host_goes_every_waiting_call_ends() {
-    let (to_host_r, to_host_w) = pipe().unwrap();
-    let (from_host_r, from_host_w) = pipe().unwrap();
+fn call_deadline_covers_writing_and_closes_the_transport() -> Result<(), Box<dyn std::error::Error>> {
+    let (reader, _output) = pipe()?;
+    let (flushing, started) = mpsc::channel();
+    let (written, _requests) = mpsc::channel();
+    let (release, gate) = mpsc::channel();
+    let (interrupt, interrupted) = mpsc::channel();
+    let writer = GatedFlush { flushing, release: gate, written };
+    let client = Client::start_with_interrupt(Box::new(reader), Box::new(writer), Box::new(|_| {}), Some(Box::new(move || {
+        let _ = release.send(());
+        let _ = interrupt.send(());
+    })));
+    let caller = client.clone();
+    let worker = std::thread::spawn(move || caller.call("host.status", json!({}), Duration::from_secs(1)));
+    started.recv_timeout(WAIT)?;
+    interrupted.recv_timeout(Duration::from_secs(3))?;
+    assert_eq!(worker.join().map_err(|_| "caller panicked")?, Err(CallError::Timeout));
+    assert_eq!(client.call("host.status", json!({}), WAIT), Err(CallError::Gone));
+    Ok(())
+}
+
+#[test]
+fn an_expired_queued_request_is_never_written() -> Result<(), Box<dyn std::error::Error>> {
+    let (reader, mut output) = pipe()?;
+    let (flushing, started) = mpsc::channel();
+    let (written, requests) = mpsc::channel();
+    let (release, gate) = mpsc::channel();
+    let writer = GatedFlush { flushing, release: gate, written };
+    let client = Client::start(Box::new(reader), Box::new(writer), Box::new(|_| {}));
+    let caller = client.clone();
+    let first = std::thread::spawn(move || caller.call("first", json!({}), WAIT));
+    started.recv_timeout(WAIT)?;
+    let first_line: Value = serde_json::from_slice(&requests.recv_timeout(WAIT)?)?;
+    assert_eq!(client.call("second", json!({}), Duration::from_millis(30)), Err(CallError::Timeout));
+    release.send(())?;
+    reply(&mut output, first_line.get("id").ok_or("missing id")?, json!("ok"))?;
+    assert_eq!(first.join().map_err(|_| "caller panicked")?, Ok(json!("ok")));
+    let third = std::thread::spawn(move || client.call("third", json!({}), WAIT));
+    let next: Value = serde_json::from_slice(&requests.recv_timeout(WAIT)?)?;
+    assert_eq!(next.get("method"), Some(&json!("third")));
+    release.send(())?;
+    reply(&mut output, next.get("id").ok_or("missing id")?, json!("ok"))?;
+    assert_eq!(third.join().map_err(|_| "caller panicked")?, Ok(json!("ok")));
+    Ok(())
+}
+
+#[test]
+fn when_the_host_goes_every_waiting_call_ends() -> TestResult {
+    let (to_host_r, to_host_w) = pipe().checked()?;
+    let (from_host_r, from_host_w) = pipe().checked()?;
     let client = Client::start(Box::new(from_host_r), Box::new(to_host_w), Box::new(|_| {}));
     let c = client.clone();
     let waiting = std::thread::spawn(move || c.call("x", json!({}), WAIT));
     std::thread::sleep(Duration::from_millis(100));
     drop(from_host_w); // the host's output ends
-    assert_eq!(waiting.join().unwrap(), Err(CallError::Gone));
+    assert_eq!(waiting.join().checked()?, Err(CallError::Gone));
     drop(to_host_r);
     assert_eq!(client.call("y", json!({}), WAIT), Err(CallError::Gone));
+    Ok(())
 }
 
 #[test]
-fn a_line_too_long_is_skipped_and_reading_goes_on() {
+fn a_line_too_long_is_skipped_and_reading_goes_on() -> TestResult {
     let (client, _, _) = fake(|req, w| {
-        let junk = "x".repeat(MAX_LINE + 10);
-        writeln!(w, "{{\"id\":{},\"result\":\"{junk}\"}}", req["id"]).unwrap();
-        reply(w, &req["id"], json!("ok"));
-    });
-    assert_eq!(client.call("big", json!({}), WAIT).unwrap(), json!("ok"));
+        let junk = "x".repeat(MAX_LINE.saturating_add(10));
+        writeln!(w, "{{\"id\":{},\"result\":\"{junk}\"}}", req.get("id").checked()?).checked()?;
+        reply(w, req.get("id").checked()?, json!("ok"))
+    })?;
+    assert_eq!(client.call("big", json!({}), WAIT).checked()?, json!("ok"));
+    Ok(())
 }
 
 #[test]
-fn several_secrets_go_in_one_proper_line() {
+fn several_secrets_go_in_one_proper_line() -> TestResult {
     let (client, _, raw) = fake(|req, w| {
-        reply(w, &req["id"], req["params"].clone());
-    });
+        reply(w, req.get("id").checked()?, req.get("params").checked()?.clone())
+    })?;
     let words = "abandon \"ability\" able\u{0}";
     let pass = "p,a:s}s";
     let got = client
         .call_secrets("host.profile.restore", json!({"network": "main", "mnemonic": "not this"}), &[("password", pass), ("mnemonic", words)], WAIT)
-        .unwrap();
+        .checked()?;
     assert_eq!(got, json!({"network": "main", "password": pass, "mnemonic": words}));
-    let got = client.call_secrets("x", json!(null), &[("a", "1"), ("b", "2")], WAIT).unwrap();
+    let got = client.call_secrets("x", json!(null), &[("a", "1"), ("b", "2")], WAIT).checked()?;
     assert_eq!(got, json!({"a": "1", "b": "2"}));
-    let got = client.call_secrets("x", json!({}), &[], WAIT).unwrap();
+    let got = client.call_secrets("x", json!({}), &[], WAIT).checked()?;
     assert_eq!(got, json!({}));
     for _ in 0..3 {
-        let line = raw.recv_timeout(WAIT).unwrap();
-        let _: Value = serde_json::from_slice(&line).unwrap();
-        assert!(line.ends_with(b"\n") && !line[..line.len() - 1].contains(&b'\n'), "one line");
+        let line = raw.recv_timeout(WAIT).checked()?;
+        let _: Value = serde_json::from_slice(&line).checked()?;
+        let content = line.strip_suffix(b"\n").checked()?;
+        assert!(!content.contains(&b'\n'), "one line");
     }
+    Ok(())
 }
 
 #[test]
-fn a_password_goes_as_a_proper_json_string() {
+fn a_password_goes_as_a_proper_json_string() -> TestResult {
     let (client, _, raw) = fake(|req, w| {
-        reply(w, &req["id"], req["params"].clone());
-    });
+        reply(w, req.get("id").checked()?, req.get("params").checked()?.clone())
+    })?;
     let tricky = "pa\"ss\\word\n€";
-    let got = client.call_secret("host.unlock", json!(null), "password", tricky, WAIT).unwrap();
+    let got = client.call_secret("host.unlock", json!(null), "password", tricky, WAIT).checked()?;
     assert_eq!(got, json!({"password": tricky}));
-    let got = client.call_secret("host.profile.create", json!({"network": "test", "password": "not this"}), "password", tricky, WAIT).unwrap();
+    let got = client.call_secret("host.profile.create", json!({"network": "test", "password": "not this"}), "password", tricky, WAIT).checked()?;
     assert_eq!(got, json!({"network": "test", "password": tricky}));
-    let line = raw.recv_timeout(WAIT).unwrap();
-    let _second = raw.recv_timeout(WAIT).unwrap();
-    let parsed: Value = serde_json::from_slice(&line).unwrap();
-    assert_eq!(parsed["method"], "host.unlock");
-    assert_eq!(parsed["jsonrpc"], "2.0");
-    assert!(line.ends_with(b"\n") && !line[..line.len() - 1].contains(&b'\n'), "one line");
+    let line = raw.recv_timeout(WAIT).checked()?;
+    let _second = raw.recv_timeout(WAIT).checked()?;
+    let parsed: Value = serde_json::from_slice(&line).checked()?;
+    assert_eq!(parsed.get("method").and_then(Value::as_str), Some("host.unlock"));
+    assert_eq!(parsed.get("jsonrpc").and_then(Value::as_str), Some("2.0"));
+    let content = line.strip_suffix(b"\n").checked()?;
+    assert!(!content.contains(&b'\n'), "one line");
+    Ok(())
 }
 
 #[test]
@@ -181,27 +263,29 @@ fn host_error_names_follow_the_readme() {
 /// and letting go of it closes the connection, not the host.
 #[cfg(unix)]
 #[test]
-fn a_host_kept_elsewhere_is_attached_and_left_running() {
+fn a_host_kept_elsewhere_is_attached_and_left_running() -> TestResult {
     use std::io::{BufRead, BufReader};
     use std::os::unix::net::UnixStream;
-    let (ours, theirs) = UnixStream::pair().unwrap();
+    let (ours, theirs) = UnixStream::pair().checked()?;
     let (closed_tx, closed_rx) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        let mut w = theirs.try_clone().unwrap();
+    std::thread::spawn(move || -> TestResult {
+        let mut w = theirs.try_clone().checked()?;
         let mut lines = BufReader::new(theirs).lines();
         while let Some(Ok(line)) = lines.next() {
-            let req: Value = serde_json::from_str(&line).unwrap();
-            writeln!(w, "{}", json!({"jsonrpc": "2.0", "id": req["id"], "result": {"profile": "unlocked"}})).unwrap();
+            let req: Value = serde_json::from_str(&line).checked()?;
+            writeln!(w, "{}", json!({"jsonrpc": "2.0", "id": req.get("id").checked()?, "result": {"profile": "unlocked"}})).checked()?;
         }
         // the window let go: the stream ends, and the host is still here
-        closed_tx.send(()).unwrap();
+        closed_tx.send(()).checked()
     });
-    let host = Host::attach(ours, Box::new(|_| {})).unwrap();
+    let host = Host::attach(ours, Box::new(|_| {})).checked()?;
     let client = host.client();
-    assert_eq!(client.call("host.status", json!({}), WAIT).unwrap()["profile"], "unlocked");
+    let status = client.call("host.status", json!({}), WAIT).checked()?;
+    assert_eq!(status.get("profile").and_then(Value::as_str), Some("unlocked"));
     drop(client);
     drop(host);
-    closed_rx.recv_timeout(WAIT).expect("the connection was not closed");
+    closed_rx.recv_timeout(WAIT).checked()?;
+    Ok(())
 }
 
 #[test]

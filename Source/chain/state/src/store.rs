@@ -16,9 +16,16 @@ use grin_core::core::hash::{Hash, Hashed};
 use grin_core::core::{BlockHeader, OutputIdentifier, Segment, TxKernel};
 use grin_core::ser::{self, DeserializationMode, ProtocolVersion, Readable, Writeable};
 use grin_util::secp::pedersen::RangeProof;
+use std::collections::BTreeSet;
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
-use std::path::Path;
+use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
+
+mod retry;
+
+/// The number of collection attempts allowed for the same archive.
+pub const ARCHIVE_ATTEMPTS: usize = retry::LIMIT;
 
 /// The name of the file in the data directory.
 pub const FILE_NAME: &str = "state.dat";
@@ -57,9 +64,19 @@ pub enum StoreError {
 pub enum AddError {
     /// The collector did not take it.
     Refused(Refused),
-    /// It was taken, and writing it down failed. The collector has it; the
-    /// file does not, and after a restart it will be asked for again.
+    /// The file could not be updated. A pending change must reach the
+    /// file before the store takes another segment.
     Io(io::Error),
+}
+
+/// At most one change can be waiting for the file. Retrying an append
+/// writes the same bytes at the same offset, including after a partial write.
+enum Pending {
+    Append(Vec<u8>),
+    ResetBitmap,
+    Restart(retry::Attempts),
+    Sync,
+    Unencodable,
 }
 
 /// What was found in the file.
@@ -74,10 +91,14 @@ pub struct Opened {
 /// The collector together with its file.
 pub struct Store {
     file: File,
+    dir: PathBuf,
     collector: Collector,
     /// Length of the file up to the last whole record.
     len: u64,
     unsynced: u32,
+    saved_segments: u64,
+    pending: Option<Pending>,
+    assembly_failures: retry::Attempts,
 }
 
 fn start_bytes(header: &BlockHeader) -> Vec<u8> {
@@ -170,9 +191,13 @@ impl Store {
         let found = start.get(..n).unwrap_or_default();
         let mut store = Store {
             file,
+            dir: dir.to_path_buf(),
             collector: Collector::new(header),
             len: START_LEN,
             unsynced: 0,
+            saved_segments: 0,
+            pending: None,
+            assembly_failures: Vec::new(),
         };
         // a start that was never finished - ours as far as it goes - is no
         // start; anything else that is not a start is somebody else's file
@@ -192,16 +217,42 @@ impl Store {
             store.file.seek(SeekFrom::Start(0)).map_err(StoreError::Io)?;
             store.file.write_all(&ours).map_err(StoreError::Io)?;
             store.file.sync_data().map_err(StoreError::Io)?;
+        }
+        let recovering = store.recover_restart().map_err(StoreError::Io)?;
+        if fresh || recovering {
             return Ok((store, Opened { kept: 0, cut_bytes: 0 }));
         }
         let kept = store.replay().map_err(StoreError::Io)?;
         let cut_bytes = total.saturating_sub(store.len);
         if cut_bytes > 0 {
             store.file.set_len(store.len).map_err(StoreError::Io)?;
-            store.file.sync_data().map_err(StoreError::Io)?;
         }
+        store.file.sync_data().map_err(StoreError::Io)?;
+        store.saved_segments = kept;
         store.file.seek(SeekFrom::Start(store.len)).map_err(StoreError::Io)?;
         Ok((store, Opened { kept, cut_bytes }))
+    }
+
+    /// A charge can survive a process interruption before the old segments
+    /// have been removed. Finish its cleanup before interpreting any records.
+    fn recover_restart(&mut self) -> io::Result<bool> {
+        if let Some(attempts) = retry::read(&self.dir, retry::PENDING, self.collector.header())? {
+            self.truncate()?;
+            retry::commit(&self.dir)?;
+            self.assembly_failures = attempts;
+            return Ok(true);
+        }
+        self.assembly_failures = retry::read(&self.dir, retry::LOG, self.collector.header())?.unwrap_or_default();
+        Ok(false)
+    }
+
+    fn truncate(&mut self) -> io::Result<()> {
+        self.file.set_len(START_LEN)?;
+        self.file.sync_data()?;
+        self.len = START_LEN;
+        self.unsynced = 0;
+        self.saved_segments = 0;
+        Ok(())
     }
 
     /// Put the records through the collector, as far as they pass.
@@ -251,7 +302,11 @@ impl Store {
         }
     }
 
-    fn write(&mut self, kind: u8, prefix: &[u8], segment: &[u8]) -> io::Result<()> {
+    fn write(&mut self, kind: u8, prefix: &[u8], segment: io::Result<Vec<u8>>) -> io::Result<()> {
+        // The collector already has this record. If encoding itself fails,
+        // prevent later records from creating a gap in the file.
+        self.pending = Some(Pending::Unencodable);
+        let segment = segment?;
         let length = prefix.len().checked_add(segment.len()).and_then(|n| u32::try_from(n).ok()).filter(|n| *n <= MAX_RECORD);
         let Some(length) = length else {
             return Err(io::Error::other("a segment too large to keep"));
@@ -260,23 +315,90 @@ impl Store {
         record.push(kind);
         record.extend_from_slice(&length.to_be_bytes());
         record.extend_from_slice(prefix);
-        record.extend_from_slice(segment);
-        // always from the end of the last whole record: a write that failed
-        // half way is written over
-        self.file.seek(SeekFrom::Start(self.len))?;
-        self.file.write_all(&record)?;
-        self.len = self.len.saturating_add(RECORD_HEAD).saturating_add(u64::from(length));
-        self.unsynced = self.unsynced.saturating_add(1);
-        if self.unsynced >= SYNC_EVERY || self.collector.wanted() == Wanted::Nothing {
-            self.sync()?;
+        record.extend_from_slice(&segment);
+        self.pending = Some(Pending::Append(record));
+        self.persist_pending()
+    }
+
+    fn persist_pending(&mut self) -> io::Result<()> {
+        match &self.pending {
+            Some(Pending::Restart(attempts)) => {
+                retry::stage(&self.dir, self.collector.header(), attempts)?;
+                let attempts = attempts.clone();
+                self.truncate()?;
+                retry::commit(&self.dir)?;
+                self.collector.restart();
+                self.assembly_failures = attempts;
+                self.pending = None;
+            }
+            Some(Pending::Append(record)) => {
+                self.file.seek(SeekFrom::Start(self.len))?;
+                self.file.write_all(record)?;
+                self.len = self.len.saturating_add(u64::try_from(record.len()).unwrap_or(u64::MAX));
+                self.unsynced = self.unsynced.saturating_add(1);
+                self.pending = None;
+                if self.unsynced >= SYNC_EVERY || self.collector.wanted() == Wanted::Nothing {
+                    self.sync_file()?;
+                }
+            }
+            Some(Pending::ResetBitmap) => {
+                self.file.set_len(START_LEN)?;
+                self.len = START_LEN;
+                self.sync_file()?;
+            }
+            Some(Pending::Sync) => self.sync_file()?,
+            Some(Pending::Unencodable) => return Err(io::Error::other("a segment could not be encoded")),
+            None => {}
         }
         Ok(())
     }
 
-    /// Make sure what was written is on disk.
-    pub fn sync(&mut self) -> io::Result<()> {
+    fn sync_file(&mut self) -> io::Result<()> {
+        self.pending = Some(Pending::Sync);
+        self.file.sync_data()?;
+        self.pending = None;
         self.unsynced = 0;
-        self.file.sync_data()
+        self.saved_segments = self.collector.progress().1;
+        Ok(())
+    }
+
+    /// Retry the pending change, if any, then sync all completed writes.
+    pub fn sync(&mut self) -> io::Result<()> {
+        self.persist_pending()?;
+        if self.unsynced > 0 {
+            self.sync_file()?;
+        }
+        Ok(())
+    }
+
+    /// The contributing peers from each unsuccessful assembly of this archive.
+    pub fn assembly_failures(&self) -> &[BTreeSet<SocketAddr>] {
+        &self.assembly_failures
+    }
+
+    /// Record a whole-output mismatch and discard this attempt, including its
+    /// bitmap. A failed write stays pending and must be retried by `sync`.
+    pub fn restart_assembly(&mut self, peers: BTreeSet<SocketAddr>) -> io::Result<()> {
+        if self.pending.is_some() || self.assembly_failures.len() >= ARCHIVE_ATTEMPTS {
+            return Err(io::Error::other("archive collection cannot be restarted now"));
+        }
+        let mut attempts = self.assembly_failures.clone();
+        attempts.push(peers);
+        self.pending = Some(Pending::Restart(attempts));
+        self.persist_pending()
+    }
+
+    /// Force the final check to fail, after the genuine segment checks.
+    #[cfg(feature = "testkit")]
+    pub fn fail_output_assembly(&mut self, times: u8) {
+        self.collector.fail_output_assembly(times);
+    }
+
+    fn ready_to_add(&self) -> Result<(), AddError> {
+        if self.pending.is_some() {
+            return Err(AddError::Io(io::Error::other("the state file has a pending write")));
+        }
+        Ok(())
     }
 
     /// The header the state is collected at.
@@ -294,6 +416,11 @@ impl Store {
         self.collector.progress()
     }
 
+    /// How many segments are both in the current collection and synced to disk.
+    pub fn saved_segments(&self) -> u64 {
+        self.saved_segments.min(self.collector.progress().1)
+    }
+
     /// How many segments the output MMR has, at the height it is
     /// collected in.
     pub fn output_segments(&self) -> u64 {
@@ -309,7 +436,7 @@ impl Store {
     /// [`Collector::set_output_height`]. Nothing of it is in the file yet
     /// when this is allowed, so the file needs no change.
     pub fn set_output_height(&mut self, height: u8) -> bool {
-        self.collector.set_output_height(height)
+        self.pending.is_none() && self.collector.set_output_height(height)
     }
 
     /// Length of the file.
@@ -319,18 +446,17 @@ impl Store {
 
     /// Take the next segment of the bitmap MMR and keep it.
     pub fn add_bitmap(&mut self, segment: Segment<BitmapChunk>, output_root: Hash) -> Result<(), AddError> {
+        self.ready_to_add()?;
         let before = self.collector.progress().1;
         match self.collector.take_bitmap(segment, output_root) {
             Ok(kept) => {
-                let bytes = encode(&BitmapSegment::from(kept)).map_err(AddError::Io)?;
-                self.write(KIND_BITMAP, output_root.as_bytes(), &bytes).map_err(AddError::Io)
+                self.write(KIND_BITMAP, output_root.as_bytes(), encode(&BitmapSegment::from(kept))).map_err(AddError::Io)
             }
             Err(refused) => {
                 if self.collector.progress().1 < before {
                     // the collector began the bitmap again: so does the file
-                    self.len = START_LEN;
-                    self.file.set_len(START_LEN).map_err(AddError::Io)?;
-                    self.sync().map_err(AddError::Io)?;
+                    self.pending = Some(Pending::ResetBitmap);
+                    self.persist_pending().map_err(AddError::Io)?;
                 }
                 Err(AddError::Refused(refused))
             }
@@ -344,27 +470,113 @@ impl Store {
 
     /// Take the next segment of the output MMR and keep it.
     pub fn add_output(&mut self, segment: Segment<OutputIdentifier>) -> Result<(), AddError> {
+        self.ready_to_add()?;
         let kept = self.collector.take_output(segment).map_err(AddError::Refused)?;
-        let bytes = encode(&kept).map_err(AddError::Io)?;
-        self.write(KIND_OUTPUT, &[], &bytes).map_err(AddError::Io)
+        self.write(KIND_OUTPUT, &[], encode(&kept)).map_err(AddError::Io)
     }
 
     /// Take the last segment of the rangeproof MMR and keep it.
     pub fn add_rangeproof_tail(&mut self, segment: Segment<RangeProof>) -> Result<(), AddError> {
+        self.ready_to_add()?;
         let kept = self.collector.take_rangeproof_tail(segment).map_err(AddError::Refused)?;
-        let bytes = encode(&kept).map_err(AddError::Io)?;
-        self.write(KIND_RANGEPROOF_TAIL, &[], &bytes).map_err(AddError::Io)
+        self.write(KIND_RANGEPROOF_TAIL, &[], encode(&kept)).map_err(AddError::Io)
     }
 
     /// Take the last segment of the kernel MMR and keep it.
     pub fn add_kernel_tail(&mut self, segment: Segment<TxKernel>) -> Result<(), AddError> {
+        self.ready_to_add()?;
         let kept = self.collector.take_kernel_tail(segment).map_err(AddError::Refused)?;
-        let bytes = encode(&kept).map_err(AddError::Io)?;
-        self.write(KIND_KERNEL_TAIL, &[], &bytes).map_err(AddError::Io)
+        self.write(KIND_KERNEL_TAIL, &[], encode(&kept)).map_err(AddError::Io)
     }
 
     /// The collected state, once nothing more is wanted.
     pub fn finish(self) -> Option<State> {
+        if self.pending.is_some() || self.unsynced != 0 {
+            return None;
+        }
         self.collector.finish()
+    }
+}
+
+#[cfg(all(test, feature = "testkit"))]
+mod tests {
+    use super::*;
+    use crate::testkit::{Source, Temp};
+
+    #[test]
+    fn recovers_a_durable_archive_restart_before_replaying_saved_segments() -> Result<(), Box<dyn std::error::Error>> {
+        let dir = Temp::new("archive-interrupted-reset");
+        let source = Source::thin(40);
+        let archive = source.archive();
+        let mut store = Store::begin(&dir.0, archive.clone())
+            .map_err(|error| io::Error::other(format!("{error:?}")))?;
+        source.serve_store(&mut store).map_err(|error| io::Error::other(format!("{error:?}")))?;
+        store.sync()?;
+        let before = store.file_len();
+        assert!(before > START_LEN);
+        let attempts = vec![BTreeSet::from([SocketAddr::from(([127, 0, 0, 1], 3414))])];
+        retry::stage(&dir.0, &archive, &attempts)?;
+        // Only the charge reached disk. The next opener must finish its
+        // cleanup rather than allowing the old bitmap to reach the collector.
+        drop(store);
+        let (store, opened) = Store::open(&dir.0, archive.clone())
+            .map_err(|error| io::Error::other(format!("{error:?}")))?;
+        assert_eq!(opened.kept, 0);
+        assert_eq!(store.assembly_failures(), attempts);
+        assert_eq!(store.progress().1, 0);
+        assert_eq!(store.file_len(), START_LEN);
+        assert!(dir.0.join(retry::LOG).is_file());
+        assert!(!dir.0.join(retry::PENDING).exists());
+
+        // A pending charge belongs only to its archive. If the verified
+        // branch starts a different one, it can collect all its segments.
+        retry::stage(&dir.0, &archive, &attempts)?;
+        drop(store);
+        let different = source.headers().into_iter()
+            .find(|header| header.hash() != archive.hash())
+            .ok_or_else(|| io::Error::other("missing second local archive header"))?;
+        let store = Store::begin(&dir.0, different.clone())
+            .map_err(|error| io::Error::other(format!("{error:?}")))?;
+        assert!(store.assembly_failures().is_empty());
+        drop(store);
+        let (store, opened) = Store::open(&dir.0, different)
+            .map_err(|error| io::Error::other(format!("{error:?}")))?;
+        assert!(store.assembly_failures().is_empty());
+        assert_eq!(opened.kept, 0);
+        Ok(())
+    }
+
+    #[test]
+    fn a_failed_archive_write_is_retried_without_leaving_a_gap() -> Result<(), Box<dyn std::error::Error>> {
+        let dir = Temp::new("archive-write-retry");
+        let source = Source::thin(40);
+        let archive = source.archive();
+        let (mut store, _) = Store::open(&dir.0, archive.clone())
+            .map_err(|e| io::Error::other(format!("{e:?}")))?;
+        let read_only = dir.0.join("test-read-only");
+        std::fs::write(&read_only, [])?;
+        let writable = std::mem::replace(&mut store.file, File::open(read_only)?);
+
+        assert!(matches!(source.serve_store(&mut store), Err(AddError::Io(_))));
+        assert_eq!(store.saved_segments(), 0);
+        assert_eq!(store.progress().1, 1);
+        assert_eq!(store.file_len(), START_LEN);
+        assert!(matches!(source.serve_store(&mut store), Err(AddError::Io(_))));
+        assert_eq!(store.progress().1, 1, "a second segment cannot pass the missing record");
+
+        store.file = writable;
+        store.sync()?;
+        assert_eq!(store.saved_segments(), 1);
+        drop(store);
+
+        let (mut store, opened) = Store::open(&dir.0, archive)
+            .map_err(|e| io::Error::other(format!("{e:?}")))?;
+        assert_eq!(opened, Opened { kept: 1, cut_bytes: 0 });
+        while store.wanted() != Wanted::Nothing {
+            source.serve_store(&mut store).map_err(|e| io::Error::other(format!("{e:?}")))?;
+        }
+        assert_eq!(store.saved_segments(), store.progress().0);
+        assert!(store.finish().is_some());
+        Ok(())
     }
 }

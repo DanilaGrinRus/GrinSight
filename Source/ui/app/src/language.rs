@@ -61,9 +61,8 @@ mod tests {
         let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(
             slint::platform::software_renderer::RepaintBufferType::NewBuffer);
         slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
-        let dir = std::env::temp_dir().join(format!("grinsight-lang-{}", std::process::id()));
-        std::fs::create_dir(&dir)?;
-        let path = dir.join("ui.txt");
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("ui.txt");
         let app = App::new()?;
         crate::wire_settings(&app, Some(path.clone()));
         assert!(app.global::<Settings>().get_choose_language());
@@ -85,8 +84,6 @@ mod tests {
         crate::wire_settings(&old, Some(path.clone()));
         assert_eq!(old.global::<Settings>().get_language().as_str(), "ru");
         assert_eq!(old.global::<crate::Theme>().get_name(), crate::ThemeName::Honey);
-        std::fs::remove_file(&path)?;
-        std::fs::remove_dir(&dir)?;
         Ok(())
     }
 }

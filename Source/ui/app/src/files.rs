@@ -177,15 +177,15 @@ pub(crate) fn load(path: &Path) -> Result<String, FileError> {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+    use crate::checked::{Checked, TestResult};
 
-    fn temp(tag: &str) -> PathBuf {
-        let nanos = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_nanos();
+    fn temp(tag: &str) -> TestResult<PathBuf> {
+        let nanos = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).checked()?.as_nanos();
         let dir = std::env::temp_dir().join(format!("fly-files-{tag}-{nanos}-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
+        std::fs::create_dir_all(&dir).checked()?;
+        Ok(dir)
     }
 
     #[test]
@@ -208,54 +208,56 @@ mod tests {
     /// in the same second gets the next name, nothing is written over, and
     /// a picture is not offered as a text to read.
     #[test]
-    fn a_qr_code_is_saved_as_a_new_picture() {
-        let dir = temp("qr").join(FOLDER);
-        let now = SystemTime::UNIX_EPOCH.checked_add(Duration::from_secs(1_795_504_325)).unwrap();
-        let first = save_qr(&dir, b"\x89PNG one", now).unwrap();
-        let second = save_qr(&dir, b"\x89PNG two", now).unwrap();
-        assert_eq!((first.file_name().unwrap().to_str(), second.file_name().unwrap().to_str()), (Some("qr-20261124-071205.png"), Some("qr-20261124-071206.png")));
-        assert_eq!((std::fs::read(&first).unwrap(), std::fs::read(&second).unwrap()), (b"\x89PNG one".to_vec(), b"\x89PNG two".to_vec()));
+    fn a_qr_code_is_saved_as_a_new_picture() -> TestResult {
+        let dir = temp("qr")?.join(FOLDER);
+        let now = SystemTime::UNIX_EPOCH.checked_add(Duration::from_secs(1_795_504_325)).checked()?;
+        let first = save_qr(&dir, b"\x89PNG one", now).checked()?;
+        let second = save_qr(&dir, b"\x89PNG two", now).checked()?;
+        assert_eq!((first.file_name().checked()?.to_str(), second.file_name().checked()?.to_str()), (Some("qr-20261124-071205.png"), Some("qr-20261124-071206.png")));
+        assert_eq!((std::fs::read(&first).checked()?, std::fs::read(&second).checked()?), (b"\x89PNG one".to_vec(), b"\x89PNG two".to_vec()));
         assert_eq!(save_qr(&dir, b"", now), Err(FileError::Empty));
         assert!(list(&dir).is_empty());
+        Ok(())
     }
 
     /// A text is saved as a new file and read back the same; nothing is
     /// written over, an empty text is not saved.
     #[test]
-    fn a_text_is_saved_as_a_new_file_and_read_back() {
-        let dir = temp("save").join(FOLDER);
-        let now = SystemTime::UNIX_EPOCH.checked_add(Duration::from_secs(1_795_504_325)).unwrap();
-        let first = save(&dir, "  BEGINSLATEPACK. one. ENDSLATEPACK.\n", now).unwrap();
-        assert_eq!(first.file_name().unwrap(), "slatepack-20261124-071205.txt");
-        assert_eq!(load(&first).unwrap(), "BEGINSLATEPACK. one. ENDSLATEPACK.");
+    fn a_text_is_saved_as_a_new_file_and_read_back() -> TestResult {
+        let dir = temp("save")?.join(FOLDER);
+        let now = SystemTime::UNIX_EPOCH.checked_add(Duration::from_secs(1_795_504_325)).checked()?;
+        let first = save(&dir, "  BEGINSLATEPACK. one. ENDSLATEPACK.\n", now).checked()?;
+        assert_eq!(first.file_name().checked()?, "slatepack-20261124-071205.txt");
+        assert_eq!(load(&first).checked()?, "BEGINSLATEPACK. one. ENDSLATEPACK.");
         // the same second again: another file, the first is as it was
-        let second = save(&dir, "BEGINSLATEPACK. two. ENDSLATEPACK.", now).unwrap();
-        assert_eq!(second.file_name().unwrap(), "slatepack-20261124-071206.txt");
-        assert_eq!(load(&first).unwrap(), "BEGINSLATEPACK. one. ENDSLATEPACK.");
+        let second = save(&dir, "BEGINSLATEPACK. two. ENDSLATEPACK.", now).checked()?;
+        assert_eq!(second.file_name().checked()?, "slatepack-20261124-071206.txt");
+        assert_eq!(load(&first).checked()?, "BEGINSLATEPACK. one. ENDSLATEPACK.");
         assert_eq!(save(&dir, " \n ", now), Err(FileError::Empty));
         assert_eq!(list(&dir).len(), 2);
         // a file where the folder should be
-        let other = temp("blocked");
-        std::fs::write(other.join(FOLDER), b"x").unwrap();
+        let other = temp("blocked")?;
+        std::fs::write(other.join(FOLDER), b"x").checked()?;
         assert_eq!(save(&other.join(FOLDER), "text", now), Err(FileError::Folder));
-        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+        let _ = std::fs::remove_dir_all(dir.parent().checked()?);
         let _ = std::fs::remove_dir_all(&other);
+        Ok(())
     }
 
     /// Only plain text files of a bounded size are offered and read, the
     /// newest first; a folder, a huge file, another ending and bytes that
     /// are not text are not taken.
     #[test]
-    fn only_plain_bounded_text_files_are_offered() {
-        let dir = temp("list");
-        let old = SystemTime::UNIX_EPOCH.checked_add(Duration::from_secs(1_000_000)).unwrap();
+    fn only_plain_bounded_text_files_are_offered() -> TestResult {
+        let dir = temp("list")?;
+        let old = SystemTime::UNIX_EPOCH.checked_add(Duration::from_secs(1_000_000)).checked()?;
         for (name, body) in [("a.txt", "A"), ("b.SLATEPACK", "B"), ("c.exe", "C"), ("d.txt.bak", "D")] {
-            std::fs::write(dir.join(name), body).unwrap();
+            std::fs::write(dir.join(name), body).checked()?;
         }
-        std::fs::File::options().write(true).open(dir.join("a.txt")).unwrap().set_modified(old).unwrap();
-        std::fs::create_dir(dir.join("folder.txt")).unwrap();
-        std::fs::write(dir.join("huge.txt"), vec![b'x'; usize::try_from(MAX_FILE).unwrap().saturating_add(1)]).unwrap();
-        std::fs::write(dir.join("binary.txt"), [0xff, 0xfe, 0x00]).unwrap();
+        std::fs::File::options().write(true).open(dir.join("a.txt")).checked()?.set_modified(old).checked()?;
+        std::fs::create_dir(dir.join("folder.txt")).checked()?;
+        std::fs::write(dir.join("huge.txt"), vec![b'x'; usize::try_from(MAX_FILE).checked()?.saturating_add(1)]).checked()?;
+        std::fs::write(dir.join("binary.txt"), [0xff, 0xfe, 0x00]).checked()?;
         let names: Vec<String> = list(&dir).into_iter().map(|(name, _)| name).collect();
         assert_eq!(names.len(), 3, "{names:?}");
         assert_eq!(names.last().map(String::as_str), Some("a.txt"), "the oldest is last");
@@ -267,27 +269,29 @@ mod tests {
         assert_eq!(load(&dir.join("missing.txt")), Err(FileError::Read));
         // no more than the bound are offered
         for n in 0..20 {
-            std::fs::write(dir.join(format!("more-{n}.txt")), "M").unwrap();
+            std::fs::write(dir.join(format!("more-{n}.txt")), "M").checked()?;
         }
         assert_eq!(list(&dir).len(), MAX_LISTED);
         assert!(list(&dir.join("nowhere")).is_empty());
         let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
     }
 
     /// A link is not a file of the folder: it is neither offered nor
     /// followed, wherever it leads.
     #[cfg(unix)]
     #[test]
-    fn a_link_is_neither_offered_nor_followed() {
-        let dir = temp("link");
-        let outside = temp("link-target").join("secret.txt");
-        std::fs::write(&outside, "elsewhere").unwrap();
+    fn a_link_is_neither_offered_nor_followed() -> TestResult {
+        let dir = temp("link")?;
+        let outside = temp("link-target")?.join("secret.txt");
+        std::fs::write(&outside, "elsewhere").checked()?;
         let link = dir.join("link.txt");
-        std::os::unix::fs::symlink(&outside, &link).unwrap();
+        std::os::unix::fs::symlink(&outside, &link).checked()?;
         // the link does lead to a text
-        assert_eq!(std::fs::read_to_string(&link).unwrap(), "elsewhere");
+        assert_eq!(std::fs::read_to_string(&link).checked()?, "elsewhere");
         assert!(list(&dir).is_empty());
         assert_eq!(load(&link), Err(FileError::Read));
         let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
     }
 }

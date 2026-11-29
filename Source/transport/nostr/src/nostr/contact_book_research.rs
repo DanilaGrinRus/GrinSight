@@ -54,21 +54,24 @@ fn seal(key:&BookKey, identity:&BookIdentity, slot:&[u8;16], contact:&Contact)->
     let context=aad(identity,slot)?;
     let key_hex=contact.public_key.to_string();
     if key_hex.len()!=64 { return Err(StoreError::InvalidRecord); }
-    let mut plain=Zeroizing::new(Vec::with_capacity(1+64+contact.label.len()));
-    plain.push(contact.label.len() as u8); plain.extend_from_slice(contact.label.as_bytes()); plain.extend_from_slice(key_hex.as_bytes());
+    let mut plain=Zeroizing::new(Vec::with_capacity(65usize.saturating_add(contact.label.len())));
+    plain.push(u8::try_from(contact.label.len()).map_err(|_| StoreError::InvalidRecord)?); plain.extend_from_slice(contact.label.as_bytes()); plain.extend_from_slice(key_hex.as_bytes());
     let mut nonce=[0u8;24]; getrandom::getrandom(&mut nonce).map_err(|_|StoreError::BeforePublication)?;
     let cipher=XChaCha20Poly1305::new_from_slice(key.0.as_ref()).map_err(|_|StoreError::InvalidRecord)?;
     let encrypted=cipher.encrypt(XNonce::from_slice(&nonce),Payload{msg:&plain,aad:&context}).map_err(|_|StoreError::InvalidRecord)?;
-    let mut out=Vec::with_capacity(8+24+encrypted.len()); out.extend_from_slice(MAGIC); out.extend_from_slice(&nonce); out.extend_from_slice(&encrypted); Ok(out)
+    let mut out=Vec::with_capacity(32usize.saturating_add(encrypted.len())); out.extend_from_slice(MAGIC); out.extend_from_slice(&nonce); out.extend_from_slice(&encrypted); Ok(out)
 }
 fn open(key:&BookKey, identity:&BookIdentity, slot:&[u8;16], record:&[u8])->Result<Contact,StoreError> {
-    if record.len()<8+24+1+64+16 || record.len()>MAX_RECORD || &record[..8]!=MAGIC { return Err(StoreError::InvalidRecord); }
+    if record.len()<8+24+1+64+16 || record.len()>MAX_RECORD || !record.starts_with(MAGIC) { return Err(StoreError::InvalidRecord); }
+    let (_, sealed) = record.split_first_chunk::<8>().ok_or(StoreError::InvalidRecord)?;
+    let (nonce, ciphertext) = sealed.split_first_chunk::<24>().ok_or(StoreError::InvalidRecord)?;
     let context=aad(identity,slot)?; let cipher=XChaCha20Poly1305::new_from_slice(key.0.as_ref()).map_err(|_|StoreError::InvalidRecord)?;
-    let plain=Zeroizing::new(cipher.decrypt(XNonce::from_slice(&record[8..32]),Payload{msg:&record[32..],aad:&context}).map_err(|_|StoreError::InvalidRecord)?);
-    let len=usize::from(*plain.first().ok_or(StoreError::InvalidRecord)?);
-    if len==0 || len>64 || plain.len()!=1+len+64 { return Err(StoreError::InvalidRecord); }
-    let label=std::str::from_utf8(&plain[1..1+len]).map_err(|_|StoreError::InvalidRecord)?;
-    let hex=std::str::from_utf8(&plain[1+len..]).map_err(|_|StoreError::InvalidRecord)?;
+    let plain=Zeroizing::new(cipher.decrypt(XNonce::from_slice(nonce),Payload{msg:ciphertext,aad:&context}).map_err(|_|StoreError::InvalidRecord)?);
+    let (len, fields) = plain.split_first().ok_or(StoreError::InvalidRecord)?;
+    let (label, hex) = fields.split_at_checked(usize::from(*len)).ok_or(StoreError::InvalidRecord)?;
+    if label.is_empty() || label.len() > 64 || hex.len() != 64 { return Err(StoreError::InvalidRecord); }
+    let label = std::str::from_utf8(label).map_err(|_| StoreError::InvalidRecord)?;
+    let hex = std::str::from_utf8(hex).map_err(|_| StoreError::InvalidRecord)?;
     let public_key=PublicKey::parse(hex).map_err(|_|StoreError::InvalidRecord)?;
     if public_key.to_string()!=hex { return Err(StoreError::InvalidRecord); }
     Contact::new(label,public_key)
@@ -78,7 +81,7 @@ fn open(key:&BookKey, identity:&BookIdentity, slot:&[u8;16], record:&[u8])->Resu
 pub fn discover(dir:&Path)->Result<Vec<[u8;16]>,StoreError> {
     queue_store::check_dir(dir)?; let mut slots=Vec::new(); let mut count=0usize;
     for entry in fs::read_dir(dir).map_err(|_|StoreError::InvalidRecord)? {
-        count+=1; if count>MAX_ENTRIES { return Err(StoreError::Capacity); }
+        count = count.checked_add(1).ok_or(StoreError::Capacity)?; if count>MAX_ENTRIES { return Err(StoreError::Capacity); }
         let entry=entry.map_err(|_|StoreError::InvalidRecord)?; let name=entry.file_name();
         let name=name.to_str().ok_or(StoreError::InvalidRecord)?;
         if !name.to_ascii_lowercase().starts_with("contact-") && !name.to_ascii_lowercase().ends_with(".flyc") { continue; }
@@ -86,9 +89,7 @@ pub fn discover(dir:&Path)->Result<Vec<[u8;16]>,StoreError> {
             .filter(|v|v.len()==32 && v.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b))).ok_or(StoreError::InvalidRecord)?;
         let md=fs::symlink_metadata(entry.path()).map_err(|_|StoreError::InvalidRecord)?;
         if !queue_store::safe_metadata(&md)||!md.is_file()||md.len()>MAX_RECORD as u64 { return Err(StoreError::InvalidRecord); }
-        let mut slot=[0u8;16]; for (i,pair) in hex.as_bytes().chunks_exact(2).enumerate() {
-            let digit=|b:u8|if b<=b'9'{b-b'0'}else{b-b'a'+10}; slot[i]=digit(pair[0])*16+digit(pair[1]);
-        }
+        let slot = queue_store::decode_slot(hex)?;
         if slot==[0;16]||slots.len()>=MAX_CONTACTS { return Err(StoreError::Capacity); }
         slots.push(slot);
     }
@@ -135,77 +136,81 @@ pub fn read_all(dir:&Path,key:&BookKey,identity:&BookIdentity)->Result<Vec<([u8;
 
 #[cfg(all(test,windows))]
 mod tests {
+    use crate::checked::{Checked, TestResult};
     use super::*;
     use nostr_sdk::Keys;
     #[test]
-    fn encrypted_contact_is_bound_to_wallet_network_and_slot() {
-        let root=PathBuf::from(std::env::var_os("FLY_ROOT").unwrap());
-        assert_eq!(fs::canonicalize(&root).unwrap(),fs::canonicalize(r"C:\DHW\GrinSight\FlyClient").unwrap());
-        let tmp=root.join(".tmp"); assert_eq!(fs::canonicalize(std::env::temp_dir()).unwrap(),fs::canonicalize(&tmp).unwrap());
-        let mut random=[0u8;16]; getrandom::getrandom(&mut random).unwrap();
+    fn encrypted_contact_is_bound_to_wallet_network_and_slot() -> TestResult {
+        let tmp = crate::synthetic_test_temp()?;
+        let mut random=[0u8;16]; getrandom::getrandom(&mut random).checked()?;
         let suffix:String=random.iter().map(|b|format!("{b:02x}")).collect();
-        let dir=tmp.join(format!("fly-contact-synthetic-{suffix}")); fs::create_dir(&dir).unwrap();
+        let dir=tmp.join(format!("fly-contact-synthetic-{suffix}")); fs::create_dir(&dir).checked()?;
         let identity=BookIdentity { network:Network::Floonet,wallet_id:[7;32] }; let slot=[3;16];
-        let key=BookKey::derive_from_wallet_entropy(&[9;16],&identity).unwrap();
+        let key=BookKey::derive_from_wallet_entropy(&[9;16],&identity).checked()?;
         let pubkey=Keys::generate().public_key();
-        let contact=Contact::new("SYNTHETIC_CONTACT",pubkey).unwrap();
+        let contact=Contact::new("SYNTHETIC_CONTACT",pubkey).checked()?;
         assert!(Contact::new("bad\nname",pubkey).is_err());
         assert_eq!(create(&dir,&key,&identity,&slot,&contact),Ok(()));
         assert_eq!(create(&dir,&key,&identity,&slot,&contact),Err(CreateError::Storage(StoreError::Indeterminate)));
         assert_eq!(create(&dir,&key,&identity,&[5;16],&contact),Err(CreateError::DuplicateKey));
-        assert_eq!(discover(&dir).unwrap(),vec![slot]);
-        let all=read_all(&dir,&key,&identity).unwrap();
-        assert_eq!(all.len(),1); assert_eq!(all[0].0,slot); assert_eq!(all[0].1.label(),"SYNTHETIC_CONTACT");
-        let held=queue_store::inbox_lock(&dir).unwrap();
+        assert_eq!(discover(&dir).checked()?,vec![slot]);
+        let all=read_all(&dir,&key,&identity).checked()?;
+        assert_eq!(all.len(), 1);
+        let (saved_slot, saved_contact) = all.first().checked()?;
+        assert_eq!(*saved_slot, slot);
+        assert_eq!(saved_contact.label(), "SYNTHETIC_CONTACT");
+        let held=queue_store::inbox_lock(&dir).checked()?;
         assert!(matches!(read_all(&dir,&key,&identity),Err(StoreError::Busy)));
         drop(held);
-        assert_eq!(read_all(&dir,&key,&identity).unwrap().len(),1);
-        let restored=read(&dir,&key,&identity,&slot).unwrap();
+        assert_eq!(read_all(&dir,&key,&identity).checked()?.len(),1);
+        let restored=read(&dir,&key,&identity,&slot).checked()?;
         assert_eq!(restored.label(),"SYNTHETIC_CONTACT"); assert_eq!(restored.public_key,pubkey);
-        let bytes=fs::read(path(&dir,&slot).unwrap()).unwrap();
+        let bytes=fs::read(path(&dir,&slot).checked()?).checked()?;
         assert!(!bytes.windows(b"SYNTHETIC_CONTACT".len()).any(|v|v==b"SYNTHETIC_CONTACT"));
         assert!(!bytes.windows(32).any(|v|v==pubkey.as_bytes()));
         let public_hex=pubkey.to_string();
         assert!(!bytes.windows(public_hex.len()).any(|v|v==public_hex.as_bytes()));
-        let wrong=BookKey::derive_from_wallet_entropy(&[8;16],&identity).unwrap();
+        let wrong=BookKey::derive_from_wallet_entropy(&[8;16],&identity).checked()?;
         assert!(read(&dir,&wrong,&identity,&slot).is_err());
         let mut other=identity; other.network=Network::Mainnet;
         assert!(read(&dir,&key,&other,&slot).is_err());
         other=identity; other.wallet_id[0]^=1;
         assert!(read(&dir,&key,&other,&slot).is_err());
-        let other_slot=[4;16]; fs::write(path(&dir,&other_slot).unwrap(),&bytes).unwrap();
+        let other_slot=[4;16]; fs::write(path(&dir,&other_slot).checked()?,&bytes).checked()?;
         assert!(read(&dir,&key,&identity,&other_slot).is_err());
-        let mut damaged=bytes; let end=damaged.len()-1; damaged[end]^=1;
-        fs::write(path(&dir,&slot).unwrap(),damaged).unwrap();
+        let mut damaged = bytes;
+        *damaged.last_mut().checked()? ^= 1;
+        fs::write(path(&dir,&slot).checked()?,damaged).checked()?;
         assert!(read(&dir,&key,&identity,&slot).is_err());
-        let another=Contact::new("Another",Keys::generate().public_key()).unwrap();
+        let another=Contact::new("Another",Keys::generate().public_key()).checked()?;
         assert_eq!(create(&dir,&key,&identity,&[6;16],&another),Err(CreateError::Storage(StoreError::InvalidRecord)));
+        Ok(())
     }
 
     #[test]
-    fn simultaneous_duplicate_creation_has_at_most_one_winner() {
+    fn simultaneous_duplicate_creation_has_at_most_one_winner() -> TestResult {
         use std::sync::{Arc,Barrier};
-        let root=PathBuf::from(std::env::var_os("FLY_ROOT").unwrap());
-        assert_eq!(fs::canonicalize(&root).unwrap(),fs::canonicalize(r"C:\DHW\GrinSight\FlyClient").unwrap());
-        let tmp=root.join(".tmp"); assert_eq!(fs::canonicalize(std::env::temp_dir()).unwrap(),fs::canonicalize(&tmp).unwrap());
-        let mut random=[0u8;16]; getrandom::getrandom(&mut random).unwrap();
+        let tmp = crate::synthetic_test_temp()?;
+        let mut random=[0u8;16]; getrandom::getrandom(&mut random).checked()?;
         let suffix:String=random.iter().map(|b|format!("{b:02x}")).collect();
-        let dir=tmp.join(format!("fly-contact-race-synthetic-{suffix}")); fs::create_dir(&dir).unwrap();
+        let dir=tmp.join(format!("fly-contact-race-synthetic-{suffix}")); fs::create_dir(&dir).checked()?;
         let identity=BookIdentity { network:Network::Floonet,wallet_id:[7;32] };
         let pubkey=Keys::generate().public_key(); let barrier=Arc::new(Barrier::new(3));
         let mut threads=Vec::new();
         for byte in [1u8,2] {
             let dir=dir.clone(); let barrier=barrier.clone();
-            threads.push(std::thread::spawn(move || {
-                let key=BookKey::derive_from_wallet_entropy(&[9;16],&identity).unwrap();
-                let contact=Contact::new("Synthetic",pubkey).unwrap();
-                barrier.wait(); create(&dir,&key,&identity,&[byte;16],&contact)
+            threads.push(std::thread::spawn(move || -> TestResult<_> {
+                barrier.wait();
+                let key = BookKey::derive_from_wallet_entropy(&[9;16],&identity).checked()?;
+                let contact = Contact::new("Synthetic",pubkey).checked()?;
+                Ok(create(&dir,&key,&identity,&[byte;16],&contact))
             }));
         }
         barrier.wait();
-        let results:Vec<_>=threads.into_iter().map(|t|t.join().unwrap()).collect();
+        let results = threads.into_iter().map(|thread| thread.join().checked()?).collect::<TestResult<Vec<_>>>()?;
         assert_eq!(results.iter().filter(|r|r.is_ok()).count(),1);
         assert!(results.iter().any(|r|matches!(r,Err(CreateError::DuplicateKey)|Err(CreateError::Storage(StoreError::Busy)))));
-        assert_eq!(discover(&dir).unwrap().len(),1);
+        assert_eq!(discover(&dir).checked()?.len(),1);
+        Ok(())
     }
 }

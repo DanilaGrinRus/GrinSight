@@ -86,6 +86,33 @@ impl Peaks {
         acc.unwrap_or(ZERO_HASH)
     }
 
+    /// Derive the frontier immediately before `target` from its path in an
+    /// MMR of `leaves` leaves. The caller must authenticate the path against
+    /// the full root or compare the resulting frontier with a trusted root.
+    pub(crate) fn before_path_leaf(leaves: u64, target: u64, path: &[Hash]) -> Result<Peaks, PeaksError> {
+        if leaves > MAX_LEAVES || target >= leaves {
+            return Err(PeaksError::Shape);
+        }
+        let size = size_of(leaves);
+        let node = size_of(target);
+        let branch = pmmr::family_branch(node, size);
+        let mountain = branch.last().map_or(node, |&(parent, _)| parent);
+        let peaks = pmmr::peaks(size);
+        let left_count = peaks.binary_search(&mountain).map_err(|_| PeaksError::Shape)?;
+        let right_bag = usize::from(left_count.saturating_add(1) < peaks.len());
+        if branch.len().checked_add(right_bag).and_then(|n| n.checked_add(left_count)) != Some(path.len()) {
+            return Err(PeaksError::Shape);
+        }
+        let (siblings, above) = path.split_at(branch.len());
+        // Grin emits one bag of any right peaks, then the left peaks in reverse.
+        let mut hashes: Vec<_> = above.iter().skip(right_bag).rev().copied().collect();
+        // Left siblings are in reverse position order when climbing the branch.
+        hashes.extend(branch.iter().zip(siblings).rev().filter_map(|(&(_, pos), &hash)| {
+            pmmr::is_left_sibling(pos).then_some(hash)
+        }));
+        Self::from_parts(target, hashes)
+    }
+
     /// Add the next header as a leaf. On an error nothing has changed.
     pub fn append(&mut self, header: &BlockHeader) -> Result<(), PeaksError> {
         if self.leaves >= MAX_LEAVES {
@@ -117,28 +144,9 @@ impl Peaks {
     /// determines the peaks completely. `leaves` is the number of leaves of
     /// the range, `last` the header that is its last leaf.
     pub fn from_last_leaf(leaves: u64, last: &BlockHeader, path: &[Hash], root: Hash) -> Result<Peaks, PeaksError> {
-        if leaves == 0 || leaves > MAX_LEAVES {
-            return Err(PeaksError::Shape);
-        }
-        let climb = usize::try_from(leaves.trailing_zeros()).map_err(|_| PeaksError::Shape)?;
-        let others = usize::try_from(leaves.count_ones())
-            .ok()
-            .and_then(|n| n.checked_sub(1))
-            .ok_or(PeaksError::Shape)?;
-        if climb.checked_add(others) != Some(path.len()) {
-            return Err(PeaksError::Shape);
-        }
-        let (up, left) = path.split_at(climb);
-        let mut pos = size_of(leaves.checked_sub(1).ok_or(PeaksError::Shape)?);
-        let mut node = last.hash_with_index(pos);
-        for sibling in up {
-            // the last leaf is a right child all the way up
-            pos = pos.checked_add(1).ok_or(PeaksError::Shape)?;
-            node = (*sibling, node).hash_with_index(pos);
-        }
-        let mut hashes: Vec<Hash> = left.iter().rev().copied().collect();
-        hashes.push(node);
-        let peaks = Peaks { leaves, hashes };
+        let target = leaves.checked_sub(1).ok_or(PeaksError::Shape)?;
+        let mut peaks = Self::before_path_leaf(leaves, target, path)?;
+        peaks.append(last)?;
         if peaks.root() != root {
             return Err(PeaksError::Root);
         }
@@ -275,5 +283,41 @@ impl Track {
         let mut path = self.up.clone();
         path.extend(self.above()?);
         Some(path)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use grin_core::core::pmmr::{ReadablePMMR, VecBackend, PMMR};
+    use std::collections::BTreeSet;
+
+    #[test]
+    fn prefix_from_each_small_mmr_and_near_large_powers_of_two() -> Result<(), String> {
+        crate::Net::Automated.enter();
+        let large: BTreeSet<_> = (10..=16)
+            .filter_map(|power| 1u64.checked_shl(power))
+            .flat_map(|size| [size.saturating_sub(1), size, size.saturating_add(1)])
+            .collect();
+        let mut backend = VecBackend::<BlockHeader>::new_hash_only();
+        let mut mmr = PMMR::new(&mut backend);
+        let mut roots = vec![ZERO_HASH];
+        for leaves in 1..=65_537u64 {
+            mmr.push(&BlockHeader { height: leaves.saturating_sub(1), ..BlockHeader::default() })?;
+            roots.push(mmr.root()?);
+            let count = if leaves <= 300 { leaves } else if large.contains(&leaves) { 200 } else { continue };
+            for sample in 0..count {
+                let target = sample.saturating_mul(leaves.saturating_sub(1))
+                    .checked_div(count.saturating_sub(1).max(1)).ok_or("sample range")?;
+                let place = mmr.merkle_proof(size_of(target))?;
+                let index = usize::try_from(target).map_err(|error| error.to_string())?;
+                let expected = roots.get(index).ok_or_else(|| format!("missing reference root at {target}"))?;
+                let prefix = Peaks::before_path_leaf(leaves, target, &place.path)
+                    .map_err(|error| format!("prefix of leaf {target} with {leaves} leaves: {error:?}"))?;
+                assert_eq!(prefix.leaves(), target);
+                assert_eq!(&prefix.root(), expected, "leaf {target} in {leaves}");
+            }
+        }
+        Ok(())
     }
 }

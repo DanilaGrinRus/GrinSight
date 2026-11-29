@@ -1,4 +1,5 @@
 # The payment core builds offline from its own vendored crates.
+# Prepare a clean checkout using Documents/OFFLINE-RELEASE-INPUTS.md.
 # This overrides any source replacement set in a parent folder (C:\DHW\.cargo).
 [source.crates-io]
 replace-with = "core-vendored"

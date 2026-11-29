@@ -3,6 +3,41 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Language: ja\n"
 
+#. runtime
+msgid "{} of about {} headers"
+msgstr "{} / 約 {} ヘッダー"
+
+#. runtime
+msgid "{} headers converted"
+msgstr "{} 個のヘッダーを変換済み"
+
+#. runtime
+msgid "Converting saved history"
+msgstr "保存した履歴を変換中"
+
+#. runtime
+msgid "Verified {} of about {} headers · about {} min left"
+msgstr "{} / 約 {} ヘッダーを検証済み · 残り約 {} 分"
+
+#. runtime
+msgid "Verified {} of about {} headers"
+msgstr "{} / 約 {} ヘッダーを検証済み"
+
+#. runtime
+msgid "Verified {} headers"
+msgstr "{} 個のヘッダーを検証済み"
+
+#. runtime
+msgid "Paused for disk space"
+msgstr "空き容量不足のため一時停止"
+
+#. runtime
+msgid "Need about {} GB, {} GB free"
+msgstr "約 {} GB 必要、空き {} GB"
+
+msgid "For this check, use Wi-Fi and keep the device plugged in if possible."
+msgstr "この検証では、できるだけ Wi-Fi に接続し、端末を充電しながら実行してください。"
+
 msgid " · nodes will see the IP of "
 msgstr " ノードは、IPを見る "
 
@@ -83,9 +118,6 @@ msgstr "ウォレットが確認された先端にあるときにポイントが
 #. runtime
 msgid "A recipient without an address"
 msgstr "アドレスのない受信者"
-
-msgid "A short password. Whoever gets the wallet file can try short passwords one after another; twelve characters or more are advised."
-msgstr "パスワードが短すぎます。ウォレットファイルを入手した人は短いパスワードを順に試せます。12文字以上を推奨します。"
 
 msgid "A starting point your wallet made on another device of yours (Details → Make my own starting point) can be pasted here whole, so that this wallet starts shorter. It keeps the proof of the built-in point. Leave empty for the built-in point."
 msgstr "別のデバイスで作成したウォレットの起点 (詳細→自分の起点を作成) をここに完全に貼り付けることができ、ウォレットの開始時間を短縮します。これは内蔵した点の証明を保持します。内蔵したポイントは空にしておきます。"
@@ -195,9 +227,6 @@ msgstr "この支払いに対して他の返事が選択されています"
 msgid "Any characters will do: letters of any language, digits, signs and spaces. Capital and small letters differ."
 msgstr "どんな文字でも使えます: 言語ごとの文字、数字、記号、スペース。大文字と小文字は異なります。"
 
-msgid "Any password is accepted. Twelve characters or more are advised: the password is all that protects the wallet file on this device."
-msgstr "任意のパスワードが許可されます。12 文字以上の長さが推奨されます。パスワーズはこのデバイス上のウォレットファイルを保護する唯一のものです。"
-
 msgid "Any program on this computer can read the clipboard. In a minute the wallet empties it if the words are still there; the clipboard history of Windows (Win+V) it cannot empty."
 msgstr "このコンピューター上のどのプログラムもクリップボードを読み取れます。1分後も復元用単語が残っていれば、ウォレットはクリップボードを消去します。Windows のクリップボード履歴（Win+V）は消去できません。"
 
@@ -212,6 +241,7 @@ msgstr "一度に最大 200 人の連絡先"
 msgid "At most 4 nodes"
 msgstr "最大 4 ノード"
 
+#. runtime
 msgid "Auto-receive"
 msgstr "自動受取"
 
@@ -237,6 +267,22 @@ msgstr "残高を確認できません"
 
 msgid "Bear crafts"
 msgstr "クマ工房"
+
+msgid "You found the bear’s den!"
+msgstr "クマのすみかを見つけた！"
+
+#. runtime
+msgid "Waiting for the verified chain to sign. Funds are reserved."
+msgstr "署名に必要なチェーンの検証を待っています。資金は予約済みです。"
+
+msgid "GlauxMail could not read an inbox file. It will retry."
+msgstr "GlauxMail が受信箱のファイルを読み取れませんでした。再試行します。"
+
+msgid "Some inbox files could not be verified. Archiving keeps a copy outside the delivery queue."
+msgstr "受信箱に検証できないファイルがあります。アーカイブすると配信キューの外にコピーを保存します。"
+
+msgid "Archive damaged messages"
+msgstr "破損したメッセージをアーカイブ"
 
 msgid "Block"
 msgstr "ブロック"
@@ -293,12 +339,12 @@ msgid "C"
 msgstr "C"
 
 #. runtime
-msgid "C:\\Users\\you\\AppData\\Local\\GrinSightLight\\data"
-msgstr "C:\\Users\\you\\AppData\\Local\\GrinSightLight\\data"
+msgid "C:\\Users\\you\\AppData\\Local\\GrinSight\\data"
+msgstr "C:\\Users\\you\\AppData\\Local\\GrinSight\\data"
 
 #. runtime
-msgid "C:\\Users\\you\\AppData\\Local\\GrinSightLight\\guard"
-msgstr "C:\\Users\\you\\AppData\\Local\\GrinSightLight\\guard"
+msgid "C:\\Users\\you\\AppData\\Local\\GrinSight\\guard"
+msgstr "C:\\Users\\you\\AppData\\Local\\GrinSight\\guard"
 
 #. runtime
 msgid "CATCHING UP"
@@ -1278,6 +1324,10 @@ msgstr "受信者の住所 (オプション)"
 msgid "Release starting point. History up to it was checked by sampling its work."
 msgstr "リリース開始点。作業をサンプルして、それまでの履歴をチェックしました。"
 
+#. runtime
+msgid "History checked at {} sampled points. Under the sampling assumptions, at least {}.{}% of the claimed work is backed by valid PoW."
+msgstr "履歴を {} 点抽出して確認しました。この抽出条件では、申告された作業の少なくとも {}.{}% は有効な PoW により確認されています。"
+
 msgid "Release the reserve"
 msgstr "予約を解除"
 
@@ -1304,7 +1354,7 @@ msgid "Restore"
 msgstr "復元"
 
 msgid "Restore a wallet from words"
-msgstr "Word からウォレットを復元"
+msgstr "復元用の単語でウォレットを復元"
 
 msgid "Restore from words"
 msgstr "復元フレーズから復元"
@@ -1899,6 +1949,18 @@ msgid "The wallet at this address refused: {}"
 msgstr "このアドレスのウォレットは拒否されました: {}"
 
 #. runtime
+msgid "The recipient wallet is busy (HTTP {}). Try again in {} s."
+msgstr "受取人のウォレットが混み合っています（HTTP {}）。{} 秒後にもう一度お試しください。"
+
+#. runtime
+msgid "The recipient wallet is busy (HTTP {}). Try again later."
+msgstr "受取人のウォレットが混み合っています（HTTP {}）。しばらくしてからもう一度お試しください。"
+
+#. runtime
+msgid "The reply was saved. Tor did not confirm it queued the reply. Pass this Slatepack to the sender by hand."
+msgstr "返信を保存しました。Tor から送信待ちに追加したという確認はありません。この Slatepack を送信者に手動で渡してください。"
+
+#. runtime
 msgid "The wallet closed before a signed result for {} GRIN was saved in this profile. This Slatepack can no longer be signed. Check the original payment and its reserve before starting another exchange."
 msgstr "{} GRIN の署名結果がこのプロファイルに保存される前にウォレットが閉じられました。この Slatepack はもはや署名できません。他の交換を開始する前に元の支払いとそのリザーブを確認してください。"
 
@@ -2006,8 +2068,8 @@ msgid "The wallet's files are damaged"
 msgstr "ウォレットのファイルが損傷しています"
 
 #. runtime
-msgid "The wallet's files are held by another GrinSight process: this wallet is open in another window, or a process of the last run has not ended. Close the other window, or end the processes fly-paycore-host and fly-chain, and open the wallet again."
-msgstr "ウォレットのファイルは他の GrinSight プロセスに保存されています: このウォレットは別のウィンドウで開いています、または最後に実行したプロセスが終了していません。他のウインドウを閉じるか、プロセス fly-paycore-host と fly-chain を終了してウォレットを再開してください。"
+msgid "The wallet's files are held by another GrinSight process: this wallet is open in another window, or a process of the last run has not ended. Close the other window, or end the processes grinsight-host and grinsight-chain, and open the wallet again."
+msgstr "ウォレットのファイルは他の GrinSight プロセスに保存されています: このウォレットは別のウィンドウで開いています、または最後に実行したプロセスが終了していません。他のウインドウを閉じるか、プロセス grinsight-host と grinsight-chain を終了してウォレットを再開してください。"
 
 #. runtime
 msgid "The wallet's files could not be read or written"
@@ -3323,3 +3385,1143 @@ msgstr "この支払いで使う"
 
 msgid "✓ checked: the check code was compared"
 msgstr "✓チェック: チェックコードを比較しました"
+
+msgid "Nostr relay settings"
+msgstr "Nostr リレー設定"
+
+msgid "Relay address (optional)"
+msgstr "リレーアドレス（任意）"
+
+msgid "Leave blank for the default relay. Both contacts need a shared relay."
+msgstr "空欄にすると既定のリレーを使います。双方が同じリレーを使う必要があります。"
+
+msgid "Connect directly for chat"
+msgstr "チャットを直接接続する"
+
+msgid "Tor and its bridges hide your IP. A direct connection shows your IP to the relay and carries chat only. Saving a change locks the wallet."
+msgstr "Tor とブリッジは IP アドレスを隠します。直接接続ではリレーに IP が伝わります。この接続はチャット専用です。変更を保存するとウォレットがロックされます。"
+
+msgid "Use Tor for messages and contact payments, or choose direct chat in Nostr relay settings."
+msgstr "メッセージと連絡先への支払いには Tor を使います。Nostr リレー設定で直接チャットを選ぶこともできます。"
+
+#. runtime
+msgid "Direct chat"
+msgstr "直接チャット"
+
+msgid "Contact payments use manual Slatepack. Payments to a grin1 address still use Tor."
+msgstr "連絡先への支払いは Slatepack を手動で渡します。grin1 アドレスへの支払いには引き続き Tor を使います。"
+
+msgid "Tor bridges help when Tor is blocked. Turning Tor off stops address payments and sends transactions directly to nodes, exposing your IP. Direct chat is a separate choice."
+msgstr "Tor がブロックされている場合はブリッジをお試しください。Tor をオフにするとアドレス宛の支払いは停止し、取引を直接受け取るノードに IP が伝わります。直接チャットは個別に設定します。"
+
+#. runtime
+msgid "Chat service ready. Direct connections expose your IP to the relay."
+msgstr "チャットサービスの準備ができました。直接接続するとリレーに IP が伝わります。"
+
+#. runtime
+msgid "Chat service ready. Messages use Tor."
+msgstr "チャットサービスの準備ができました。メッセージは Tor 経由です。"
+
+#. runtime
+msgid "Create a message key under My details to start chat."
+msgstr "チャットを始めるには、自分の情報でメッセージ鍵を作成してください。"
+
+#. runtime
+msgid "Connecting directly to the chat relay…"
+msgstr "チャットリレーに直接接続しています…"
+
+#. runtime
+msgid "Direct chat is unavailable. Check the relay settings."
+msgstr "直接チャットを利用できません。リレー設定を確認してください。"
+
+#. runtime
+msgid "Enter a wss:// relay address without credentials or a query string."
+msgstr "認証情報とクエリを含まない wss:// のリレーアドレスを入力してください。"
+
+#. runtime
+msgid "Wait for the current operation to finish."
+msgstr "現在の操作が完了するまでお待ちください。"
+
+#. runtime
+msgid "Relay settings could not be read. Check the address and save again."
+msgstr "リレー設定を読み込めません。アドレスを確認して保存し直してください。"
+
+#. runtime
+msgid "This choice could not be saved."
+msgstr "設定を保存できませんでした。"
+
+msgid "Check for new versions at startup"
+msgstr "起動時に新しいバージョンを確認"
+
+msgid "Checks GitHub through Tor. Paused while Tor is off."
+msgstr "Tor 経由で GitHub を確認します。Tor がオフの間は停止します。"
+
+msgid "New GrinSight version: {}"
+msgstr "GrinSight の新しいバージョン：{}"
+
+msgid "Copy release link"
+msgstr "リリースのリンクをコピー"
+
+msgid "Dismiss"
+msgstr "非表示"
+
+#. runtime
+msgid "Relay accepted the message"
+msgstr "リレーがメッセージを受け付けました"
+
+msgid "Updates"
+msgstr "更新"
+
+msgid "Return to the release checkpoint"
+msgstr "同梱のチェックポイントに戻る"
+
+msgid "Archive the current chain data and start from the built-in point. You can then import another checkpoint."
+msgstr "現在のチェーンデータを保管し、同梱のチェックポイントから開始します。その後、別のチェックポイントを読み込めます。"
+
+msgid "Keep the current chain data in a backup and lock the wallet? Unlock to sync from the release checkpoint."
+msgstr "現在のチェーンデータをバックアップしてウォレットをロックしますか？ 解除すると同梱のチェックポイントから同期します。"
+
+#. runtime
+msgid "Release checkpoint selected. Unlock to sync."
+msgstr "同梱のチェックポイントを選択しました。ロックを解除すると同期が始まります。"
+
+#. runtime
+msgid "Could not confirm the checkpoint change. Unlock and check Details."
+msgstr "チェックポイントの変更を確認できませんでした。ロックを解除して詳細を確認してください。"
+
+#. runtime
+msgid "Damaged imported checkpoint archived. Using the release checkpoint."
+msgstr "破損した読み込み済みチェックポイントを保管し、同梱のチェックポイントを使用しています。"
+
+#. runtime
+msgid "Legacy user checkpoint. You can return to the release checkpoint in Settings."
+msgstr "以前のユーザー指定チェックポイントを使用中です。設定で同梱のチェックポイントに戻せます。"
+
+msgid "Relay addresses (up to 5, comma-separated)"
+msgstr "リレーのアドレス（最大5件、カンマ区切り）"
+
+msgid "Leave blank for the three wallet relays. Contacts need at least one shared relay."
+msgstr "空欄にすると標準の3つのリレーを使います。相手と共通のリレーが1つ以上必要です。"
+
+msgid "Use SOCKS5 for chat"
+msgstr "チャットにSOCKS5を使用"
+
+msgid "SOCKS5 proxy (IP:port)"
+msgstr "SOCKS5プロキシ（IP:ポート）"
+
+msgid "Only chat uses this proxy. Relay names are resolved by the proxy."
+msgstr "このプロキシはチャット専用です。リレーの名前解決はプロキシが行います。"
+
+#. runtime
+msgid "Check the relay list and proxy address (IP:port)."
+msgstr "リレー一覧とプロキシのアドレス（IP:ポート）を確認してください。"
+
+msgid "Send and receive contact payments over Nostr without Tor"
+msgstr "Tor を使わず Nostr で連絡先と支払いを送受信する"
+
+msgid "This also delivers pending Slatepack messages. It does not change how transactions reach the Grin network."
+msgstr "保留中の Slatepack メッセージも配信します。Grin ネットワークへの取引の送信方法は変わりません。"
+
+msgid "For contact payments, both wallets need the same first relay. Leave blank to use the wallet defaults."
+msgstr "連絡先との支払いには両方のウォレットで同じリレーを先頭に指定します。空欄にすると既定のリレーを使います。"
+
+msgid "The proxy resolves relay names and sees your IP."
+msgstr "プロキシがリレー名を解決し、あなたの IP アドレスを認識します。"
+
+msgid "Direct connections show your IP to the relay. Saving changes locks the wallet."
+msgstr "直接接続ではリレーにあなたの IP アドレスが伝わります。変更を保存するとウォレットがロックされます。"
+
+msgid "Contact payments use the selected Nostr route."
+msgstr "連絡先との支払いには選んだ Nostr 経路を使います。"
+
+msgid "Automatically finalize after the reply"
+msgstr "返信後に自動で支払いを確定"
+
+msgid "When enabled, the unlocked wallet signs and submits this payment after checking the reply and chain. Otherwise you sign it yourself."
+msgstr "有効にすると、ロック解除中のウォレットが返信とチェーンを検証した後、この支払いに署名して送信します。無効の場合は自分で署名します。"
+
+#. runtime
+msgid "Contact delivery is unavailable. Choose manual Slatepack or check the Nostr route."
+msgstr "連絡先に配信できません。手動の Slatepack を選ぶか、Nostr の接続を確認してください。"
+
+#. runtime
+msgid "Queued for {} over Nostr. Keep the wallet unlocked for automatic finalization after a verified reply."
+msgstr "Nostr で {} に配信するため待機中です。返信の検証後に自動で確定するにはウォレットをロックせずにおいてください。"
+
+#. runtime
+msgid "Queued for {} over Nostr. Sign the reply under Waiting for you."
+msgstr "Nostr で {} に配信するため待機中です。返信はあなたの対応を待っている一覧で署名してください。"
+
+msgid "Use Tor for Nostr"
+msgstr "Nostr に Tor を使う"
+
+msgid "Saving a relay change locks the wallet."
+msgstr "リレーの変更を保存するとウォレットがロックされます。"
+
+msgid "Choose a Nostr route or use manual Slatepack while delivery is unavailable."
+msgstr "配信できない間は、Nostr の経路を選ぶか Slatepack を手渡ししてください。"
+
+msgid "Tor is off or its connection is unconfirmed. You can use manual Slatepack now or choose a Nostr route."
+msgstr "Tor は無効か接続が未確認です。今すぐ Slatepack を手渡しするか、Nostr の経路を選んでください。"
+
+msgid "Turn Tor on"
+msgstr "Tor を有効にする"
+
+msgid "Enable Nostr and lock the wallet"
+msgstr "Nostr を有効にしてウォレットをロック"
+
+msgid "Direct connection"
+msgstr "直接接続"
+
+msgid "For payments, put a shared relay first. If it fails, the wallet tries other relays on the same route. Leave blank for the defaults."
+msgstr "支払いには共通のリレーを先頭に置きます。失敗すると同じ経路で他のリレーを試します。空欄にすると既定のリレーを使います。"
+
+#. runtime
+msgid "Delivery to a grin1 address requires Tor. Choose a delivery method again."
+msgstr "grin1 アドレスへの配信には Tor が必要です。配信方法を選び直してください。"
+
+msgid "Choose GlauxMail contacts in Send."
+msgstr "送信画面で GlauxMail の連絡先を選んでください。"
+
+msgid "Direct IP connection without relays or discovery: your contact sees your IP. Both wallets must be unlocked and online. Locking the wallet closes the listener."
+msgstr "リレーや自動検出を使わず IP で直接接続するため、相手にあなたの IP が伝わります。両方のウォレットをオンラインでロック解除してください。ロックすると待ち受けを停止します。"
+
+msgid "Status unavailable"
+msgstr "状態を取得できません"
+
+msgid "Listening"
+msgstr "待ち受け中"
+
+msgid "Listener off"
+msgstr "待ち受け停止中"
+
+msgid "Listen address (numeric IP:port)"
+msgstr "待ち受けアドレス（数値 IP:ポート）"
+
+msgid "Invitation address (required for a wildcard listen address)"
+msgstr "招待に含めるアドレス（全インターフェイスで待ち受ける場合は必須）"
+
+msgid "Apply listener settings"
+msgstr "待ち受け設定を適用"
+
+msgid "Enable listener"
+msgstr "待ち受けを開始"
+
+msgid "Stop listener"
+msgstr "待ち受けを停止"
+
+msgid "Your invitation"
+msgstr "自分の招待"
+
+msgid "Contact name"
+msgstr "連絡先の名前"
+
+msgid "Contact invitation"
+msgstr "連絡先からの招待"
+
+msgid "Save GlauxMail contact"
+msgstr "GlauxMail の連絡先を保存"
+
+msgid "Allow delivery to contacts"
+msgstr "連絡先への配信を許可"
+
+#. runtime
+msgid "Contact delivery is unavailable. Choose manual Slatepack or review the contact's connection."
+msgstr "連絡先への配信は利用できません。手動の Slatepack を選ぶか、連絡先との接続を確認してください。"
+
+#. runtime
+msgid "Queued for {} via {}. Keep the wallet unlocked for automatic finalization after a verified reply."
+msgstr "{} への支払いを {} 経由の配信待ちにしました。返信の検証後に自動で確定するにはウォレットをロックせずにおいてください。"
+
+#. runtime
+msgid "Queued for {} via {}. Sign the reply under Waiting for you."
+msgstr "{} への支払いを {} 経由の配信待ちにしました。返信はあなたの対応を待っている一覧で署名してください。"
+
+#. runtime
+msgid "GlauxMail listener is off"
+msgstr "GlauxMail の待ち受けは停止中です"
+
+#. runtime
+msgid "Enter numeric IP:port addresses. A wildcard listener needs a reachable invitation address."
+msgstr "数値の IP:ポートを入力してください。全インターフェイスで待ち受けるには到達可能な招待アドレスが必要です。"
+
+#. runtime
+msgid "Enter a contact name and paste a complete invitation."
+msgstr "連絡先の名前を入力し、招待をすべて貼り付けてください。"
+
+#. runtime
+msgid "Contact saved"
+msgstr "連絡先を保存しました"
+
+#. runtime
+msgid "Contact save could not be confirmed"
+msgstr "連絡先の保存を確認できませんでした"
+
+msgid "Check invitation"
+msgstr "招待を確認"
+
+msgid "Compare this code with your contact using a separate channel before saving."
+msgstr "保存前に別の連絡手段で相手とこのコードを照合してください。"
+
+#. runtime
+msgid "Paste a complete GlauxMail invitation."
+msgstr "GlauxMail の招待をすべて貼り付けてください。"
+
+#. runtime
+msgid "Invitation could not be verified."
+msgstr "招待を検証できませんでした。"
+
+#. runtime
+msgid "Contact’s wallet accepted the message"
+msgstr "相手のウォレットがメッセージを受け付けました"
+
+#. runtime
+msgid "Nostr is off. GlauxMail contacts use a direct connection."
+msgstr "Nostr は無効です。GlauxMail の連絡先には直接接続します。"
+
+#. runtime
+msgid "This invitation is for another Grin network."
+msgstr "別の Grin ネットワークの招待です。"
+
+#. runtime
+msgid "This is your own invitation."
+msgstr "これは自分の招待です。"
+
+#. runtime
+msgid "This contact’s encryption key changed. The wallet kept the saved key."
+msgstr "連絡先の暗号鍵が変わりました。保存されている鍵はそのままです。"
+
+msgid "Saved contact address"
+msgstr "保存済みの連絡先アドレス"
+
+msgid "Address in the signed invitation"
+msgstr "署名付き招待状のアドレス"
+
+#. runtime
+msgid "GlauxMail is unavailable"
+msgstr "GlauxMail を利用できません"
+
+#. runtime
+msgid "Ask your contact for a new signed GlauxMail invitation (glaux2)."
+msgstr "相手に新しい署名付き GlauxMail 招待状（glaux2）を依頼してください。"
+
+msgid "Listener state unknown"
+msgstr "待ち受け状態は不明です"
+
+#. runtime
+msgid "This invitation belongs to a different contact."
+msgstr "この招待状は別の連絡先のものです。"
+
+#. runtime
+msgid "Open the saved contact and choose Edit to update its invitation."
+msgstr "保存済みの連絡先を開き、「編集」を選んで招待状を更新してください。"
+
+#. runtime
+msgid "Edit this contact to replace its old GlauxMail invitation."
+msgstr "この連絡先を編集し、古い GlauxMail 招待状を更新してください。"
+
+msgid "Update invitation"
+msgstr "招待状を更新"
+
+msgid "The delivery window for a saved payment reply expired. Check the payment in Recent payments."
+msgstr "保存済みの支払い応答の配信期限が切れました。最近の取引で支払いを確認してください。"
+
+#. runtime
+msgid "Use at least twelve characters for the new password."
+msgstr "新しいパスワードは12文字以上にしてください。"
+
+msgid "Wallet files are in a shared folder. Move the profile to a private folder."
+msgstr "ウォレットのファイルが共有フォルダーにあります。プロファイルをプライベートフォルダーに移動してください。"
+
+msgid "This wallet uses a short password. Change it in Settings."
+msgstr "このウォレットは短いパスワードを使用しています。設定で変更してください。"
+
+msgid "Auto-receive: when on, payments from verified Nostr contacts can be accepted automatically. Other payments still need your approval."
+msgstr "自動受取：オンにすると、確認済みの Nostr 連絡先からの支払いを自動で受け取れます。他の支払いは承認が必要です。"
+
+msgid "Collapse {}"
+msgstr "{}を折りたたむ"
+
+msgid "Expand {}"
+msgstr "{}を展開"
+
+msgid "Copy link: {}"
+msgstr "リンクをコピー：{}"
+
+msgid "Could not open the browser. Copy the link instead."
+msgstr "ブラウザーを開けませんでした。リンクをコピーしてください。"
+
+msgid "GitHub: release {}"
+msgstr "GitHub：リリース {}"
+
+msgid "GlauxMail: send directly to contacts with a GlauxMail invitation."
+msgstr "GlauxMail：GlauxMail の招待がある連絡先に直接送信します。"
+
+msgid "Hide until the next version"
+msgstr "次のバージョンまで非表示"
+
+msgid "Installed {}"
+msgstr "インストール済み {}"
+
+msgid "Installed {}, available v{}"
+msgstr "インストール済み {}、利用可能 v{}"
+
+msgid "Message key (npub1): copy it and share it so a contact can save you."
+msgstr "メッセージ鍵（npub1）：コピーして共有すると、相手があなたを連絡先に追加できます。"
+
+msgid "Telegram: GrinSight group"
+msgstr "Telegram：GrinSight グループ"
+
+msgid "This release cannot be verified here. Download it from the GitHub release page."
+msgstr "このリリースはここでは検証できません。GitHub のリリースページからダウンロードしてください。"
+
+msgid "Update"
+msgstr "更新する"
+
+msgid "Update available"
+msgstr "更新があります"
+
+msgid "Wallet address (grin1): share it to get paid. Copy it or show its QR code."
+msgstr "ウォレットアドレス（grin1）：共有して支払いを受け取ります。コピーするか QR コードを表示できます。"
+
+msgid "Website"
+msgstr "ウェブサイト"
+
+#. runtime
+msgid "Could not check the destination. Choose a writable folder."
+msgstr "保存先を確認できませんでした。書き込み可能なフォルダーを選んでください。"
+
+#. runtime
+msgid "Save cancelled."
+msgstr "保存をキャンセルしました。"
+
+#. runtime
+msgid "The file already exists. Choose a new name."
+msgstr "ファイルが既に存在します。別の名前を選んでください。"
+
+#. runtime
+msgid "The wallet was locked or switched. Check the chosen folder before trying again."
+msgstr "ウォレットがロックされたか切り替わりました。再試行の前に選んだフォルダーを確認してください。"
+
+#. runtime
+msgid "and {} more"
+msgstr "ほか{}件"
+
+msgid "To a contact…"
+msgstr "連絡先へ…"
+
+msgid "To a contact: {} · {}"
+msgstr "宛先: {} · {}"
+
+msgid "Choose a payment contact"
+msgstr "支払い先の連絡先を選択"
+
+msgid "Nostr is turned off."
+msgstr "Nostr はオフです。"
+
+msgid "GlauxMail is turned off."
+msgstr "GlauxMail はオフです。"
+
+msgid "A payment route for this Nostr contact is unavailable."
+msgstr "この Nostr 連絡先への送金経路は利用できません。"
+
+msgid "Amount including fee, GRIN"
+msgstr "手数料込みの金額、GRIN"
+
+msgid "Fee from amount"
+msgstr "送金額から手数料を引く"
+
+msgid "Automatic fee"
+msgstr "自動手数料"
+
+msgid "Grin multiplies the transaction weight by the network fee rate. Weight is 1 per input, 21 per output and 3 per kernel. The wallet uses that rate. “Fee from amount” deducts the fee from what the recipient gets. “Automatic fee” reduces the amount if the available outputs cannot cover the payment and fee."
+msgstr "Grin は取引の重みにネットワーク手数料率を掛けます。重みは入力ごとに 1、出力ごとに 21、カーネルごとに 3 です。ウォレットはこの料率を使います。「送金額から手数料を引く」は受取額から手数料を引きます。「自動手数料」は利用可能な出力で金額と手数料を賄えない場合に送金額を減らします。"
+
+#. runtime
+msgid "Calculating network fee…"
+msgstr "ネットワーク手数料を計算中…"
+
+#. runtime
+msgid "Cannot read the network fee"
+msgstr "ネットワーク手数料を取得できません"
+
+#. runtime
+msgid "Network fee {} GRIN · recipient gets {} · total debit {}"
+msgstr "ネットワーク手数料 {} GRIN · 受取額 {} · 引落総額 {}"
+
+#. runtime
+msgid "Amount reduced to the maximum: {}. The fee is {}"
+msgstr "金額を送金可能な上限 {} に減らしました。手数料は {} です。"
+
+#. runtime
+msgid "The amount must be greater than the network fee"
+msgstr "金額はネットワーク手数料より大きくしてください"
+
+#. runtime
+msgid "Need {} GRIN more to cover the amount and the fee"
+msgstr "金額と手数料を賄うにはあと {} GRIN 必要です"
+
+#. runtime
+msgid "The payment amounts changed. Review the new fee before sending."
+msgstr "支払い金額が変わりました。送金前に新しい手数料を確認してください。"
+
+#. runtime
+msgid "Recipient gets {} GRIN · Network fee {} GRIN"
+msgstr "受取額 {} GRIN · ネットワーク手数料 {} GRIN"
+
+#. runtime
+msgid "Network fee {} GRIN"
+msgstr "ネットワーク手数料 {} GRIN"
+
+msgid "Compare this chain with another device. The file contains no wallet keys. An extension checks the same branch on both devices; it still relies on their common starting point."
+msgstr "他の端末とチェーンを照合します。ファイルにウォレットの鍵は含まれません。拡張点は両端末に共通する開始点を基に分岐を照合します。"
+
+msgid "Choose a checkpoint file. Review the verified height and what the import will change before continuing."
+msgstr "チェックポイントファイルを選び、検証済みの高さとインポートによる変更を確認してください。"
+
+#. runtime
+msgid "New starting point at block {}. Import locks the wallet and ends pending signing sessions."
+msgstr "ブロック {} を新しい開始点にします。インポートするとウォレットがロックされ、進行中の署名が終了します。"
+
+#. runtime
+msgid "Comparison point at block {}. Your starting point and signing sessions stay as they are. The wallet will check that the chain passes through this block."
+msgstr "ブロック {} を照合点にします。開始点と署名セッションは維持されます。チェーンがこのブロックを通るか確認します。"
+
+msgid "Import this checkpoint"
+msgstr "このチェックポイントをインポート"
+
+#. runtime
+msgid "This file uses another starting point. Update the application or use a file made by checking from the first block."
+msgstr "このファイルは開始点が異なります。アプリを更新するか、最初のブロックから検証して作成したファイルを使用してください。"
+
+#. runtime
+msgid "Comparison point saved at block {}."
+msgstr "ブロック {} の照合点を保存しました。"
+
+msgid "Remove comparison point"
+msgstr "照合点を削除"
+
+msgid "Archive this comparison point? The wallet will stop checking this block against your other device."
+msgstr "照合点をアーカイブしますか？ 他の端末とこのブロックを照合しなくなります。"
+
+#. runtime
+msgid "Comparison point archived."
+msgstr "照合点をアーカイブしました。"
+
+#. runtime
+msgid "Could not archive the comparison point. Check Details and try again."
+msgstr "照合点をアーカイブできませんでした。詳細を確認して再試行してください。"
+
+#. runtime
+msgid "Comparison with another device"
+msgstr "他の端末との照合"
+
+#. runtime
+msgid "Waiting for block {}."
+msgstr "ブロック {} を待っています。"
+
+#. runtime
+msgid "Matched at block {}."
+msgstr "ブロック {} で一致しました。"
+
+#. runtime
+msgid "The peers’ chain differs from the comparison point at block {}. Automatic signing is paused."
+msgstr "ピアのチェーンはブロック {} で照合点と異なります。自動署名を停止しています。"
+
+#. runtime
+msgid "Transferable checkpoint"
+msgstr "移行用チェックポイント"
+
+#. runtime
+msgid "Own check from the first block"
+msgstr "最初のブロックからの自己検証"
+
+#. runtime
+msgid "Extension of the starting point"
+msgstr "開始点の拡張"
+
+#. runtime
+msgid "{} · block {} · created {} UTC"
+msgstr "{} · ブロック {} · 作成 {} UTC"
+
+#. runtime
+msgid "Preparing the transfer file."
+msgstr "移行用ファイルを準備中です。"
+
+#. runtime
+msgid "Waiting for a tip confirmed by public nodes and verified time."
+msgstr "公開ノードによる先端の確認と時刻の検証を待っています。"
+
+#. runtime
+msgid "This network has no built-in history proof for export."
+msgstr "このネットワークにはエクスポート用の履歴証明が同梱されていません。"
+
+#. runtime
+msgid "No checkpoint is ready yet. The check from the first block must finish first."
+msgstr "チェックポイントはまだありません。最初のブロックからの検証が終わるまでお待ちください。"
+
+#. runtime
+msgid "No published checkpoint belongs to the active chain."
+msgstr "有効なチェーンに公開済みのチェックポイントがありません。"
+
+#. runtime
+msgid "Transfer file unavailable. The wallet will retry after restart."
+msgstr "移行用ファイルを作成できませんでした。次回起動時に再試行します。"
+
+msgid "Do not save the transfer file"
+msgstr "移行用ファイルを保存しない"
+
+#. runtime
+msgid "The owner chose to skip the transfer file."
+msgstr "移行用ファイルの作成をスキップしました。"
+
+#. runtime
+msgid "Could not save this choice. Check Details and try again."
+msgstr "設定を保存できませんでした。詳細を確認して再試行してください。"
+
+#. runtime
+msgid "Transfer file could not be stored. The wallet will retry after restart."
+msgstr "移行用ファイルを保存できませんでした。次回起動時に再試行します。"
+
+#. runtime
+msgid "The history proof could not be created. The wallet will retry after restart."
+msgstr "履歴証明を作成できませんでした。次回起動時に再試行します。"
+
+#. runtime
+msgid "The archive has not advanced beyond this profile’s starting point."
+msgstr "アーカイブはまだこのプロファイルの開始点を越えていません。"
+
+#. runtime
+msgid "The file changed after review. Choose it again."
+msgstr "確認後にファイルが変更されました。選び直してください。"
+
+#. runtime
+msgid "The chain is not ready to export this checkpoint. Check Details."
+msgstr "このチェックポイントはまだエクスポートできません。詳細を確認してください。"
+
+#. runtime
+msgid "{} saved at block {}."
+msgstr "{}を保存しました（ブロック {}）。"
+
+#. runtime
+msgid "Extension of the release checkpoint"
+msgstr "リリースチェックポイントの拡張"
+
+#. runtime
+msgid "First sync milestones"
+msgstr "今回の同期の到達点"
+
+#. runtime
+msgid "Elapsed ms / cumulative sync payload B / connected peers · First peer {} · Headers {} · State {} · Blocks {} · Quorum {} · Wallet ready {}"
+msgstr "経過ミリ秒 / 累計同期データ量（バイト） / 接続ピア数 · 最初のピア {} · ヘッダー {} · 状態 {} · ブロック {} · 定足数 {} · ウォレット準備完了 {}"
+
+msgid "Discard the saved index for the transfer file? You can still use the verified checkpoint on this device."
+msgstr "転送ファイル用の保存済みインデックスを削除しますか？この端末では検証済みのチェックポイントを引き続き使用できます。"
+
+msgid "Retry the transfer file"
+msgstr "転送ファイルの準備を再試行"
+
+msgid "Ask peers for the headers needed to prepare the transfer file."
+msgstr "転送ファイルに必要なヘッダーをピアに要求します。"
+
+#. runtime
+msgid "Retrying the transfer file."
+msgstr "転送ファイルの準備を再試行しています。"
+
+#. runtime
+msgid "Could not retry the transfer file. Check Details."
+msgstr "転送ファイルの準備を再試行できませんでした。詳細を確認してください。"
+
+#. runtime
+msgid "Transfer file unavailable. No peer supplied the required headers."
+msgstr "転送ファイルはまだ利用できません。必要なヘッダーを提供したピアがありませんでした。"
+
+#. runtime
+msgid "Checking from the first block"
+msgstr "最初のブロックから検証"
+
+#. runtime
+msgid "The saved state was damaged. Verification restarted from the first block."
+msgstr "保存済みの状態が破損していました。最初のブロックから検証をやり直しました。"
+
+#. runtime
+msgid "Converting saved history to the new format. The wallet checks every saved header."
+msgstr "保存した履歴を新しい形式に変換しています。ウォレットは保存されたすべてのヘッダーを検証します。"
+
+msgid "Save previous checkpoint"
+msgstr "以前のチェックポイントを保存"
+
+msgid "Delete previous chain data"
+msgstr "以前のチェーンデータを削除"
+
+msgid "Delete saved copies of previous chain data? Your current chain and saved checkpoints will be kept."
+msgstr "以前のチェーンデータのコピーを削除しますか？現在のチェーンと保存済みのチェックポイントは保持されます。"
+
+#. runtime
+msgid "Previous chain data · Copies: {} · {} GB"
+msgstr "以前のチェーンデータ · コピー数：{} · {} GB"
+
+#. runtime
+msgid "Previous chain data deleted."
+msgstr "以前のチェーンデータを削除しました。"
+
+#. runtime
+msgid "Could not finish deleting previous chain data. Reopen Details to check it."
+msgstr "以前のチェーンデータの削除を完了できませんでした。詳細を開き直して確認してください。"
+
+#. runtime
+msgid "Could not read previous chain data."
+msgstr "以前のチェーンデータを読み取れませんでした。"
+
+#. runtime
+msgid "Kernel proved in history · at least {} confirmations"
+msgstr "履歴でカーネルを検証済み · {} 件以上の承認"
+
+#. runtime
+msgid "Kernel proved in history · confirmations: {}"
+msgstr "履歴でカーネルを検証済み · 承認数：{}"
+
+#. runtime
+msgid "Checking payment in kernel history…"
+msgstr "カーネルの履歴で支払いを確認中…"
+
+#. runtime
+msgid "Confirming this payment requires about {} MB of history."
+msgstr "この支払いの確認には約 {} MB の履歴が必要です。"
+
+#. runtime
+msgid "Download history"
+msgstr "履歴をダウンロード"
+
+#. runtime
+msgid "Coinbase maturity"
+msgstr "ブロック報酬の成熟"
+
+#. runtime
+msgid "Coinbase maturity needs headers from block {} or earlier. Return to the release checkpoint (block {}) in Settings, or wait {} blocks."
+msgstr "成熟の確認にはブロック {} 以前からのヘッダーが必要です。設定でリリースのチェックポイント（ブロック {}）に戻すか、あと {} ブロック待ってください。"
+
+#. runtime
+msgid "Coinbase maturity needs headers from block {} or earlier. Start from the first block in Settings, or wait {} blocks."
+msgstr "成熟の確認にはブロック {} 以前からのヘッダーが必要です。設定から最初のブロックでの検証を開始するか、あと {} ブロック待ってください。"
+
+#. runtime
+msgid "A wallet error prevented the reward maturity check at block {}. Block synchronization stopped."
+msgstr "ウォレットのエラーでブロック {} の報酬の成熟を確認できませんでした。ブロックの同期を停止しました。"
+
+#. runtime
+msgid "The wallet is open in another copy of GrinSight, possibly an older version. Close it and try again."
+msgstr "ウォレットは別の GrinSight で開かれています。以前のバージョンの可能性があります。閉じてからもう一度試してください。"
+
+#. runtime
+msgid "Wallet storage"
+msgstr "ウォレットの保存先"
+
+#. runtime
+msgid "The new wallet folder belongs to another installation. Using the previous folder."
+msgstr "新しいウォレットフォルダーは別のインストールで使用されています。以前のフォルダーを使用します。"
+
+#. runtime
+msgid "The wallet folder move is paused. Close other copies and restart GrinSight."
+msgstr "ウォレットフォルダーの移動は一時停止中です。他のインスタンスを閉じて GrinSight を再起動してください。"
+
+#. runtime
+msgid "The wallet storage could not be opened. Close other copies of GrinSight and try again."
+msgstr "ウォレットの保存先を開けませんでした。他の GrinSight を閉じて、もう一度お試しください。"
+
+#. runtime
+msgid "The previous folder also protects other wallet profiles. It stays in use."
+msgstr "以前のフォルダーは他のウォレットプロファイルも保護しているため、引き続き使用されます。"
+
+msgid "Find profiles"
+msgstr "プロフィールを探す"
+
+msgid "Move profile"
+msgstr "プロフィールを移動"
+
+msgid "Choose this profile"
+msgstr "このプロフィールを選ぶ"
+
+msgid "Move this wallet and its protection into the new folder?"
+msgstr "このウォレットと保護データを新しいフォルダーへ移動しますか？"
+
+msgid "Move"
+msgstr "移動する"
+
+#. runtime
+msgid "Ready to move"
+msgstr "移動できます"
+
+#. runtime
+msgid "In the new folder"
+msgstr "新しいフォルダーにあります"
+
+#. runtime
+msgid "Wallet protection was not found"
+msgstr "ウォレットの保護データが見つかりません"
+
+#. runtime
+msgid "Several copies were found"
+msgstr "複数のコピーが見つかりました"
+
+#. runtime
+msgid "This profile is unavailable"
+msgstr "このプロフィールは使用できません"
+
+#. runtime
+msgid "Currently selected"
+msgstr "現在のプロフィール"
+
+#. runtime
+msgid "No profiles were found in the known folders."
+msgstr "既知のフォルダーにプロフィールが見つかりません。"
+
+#. runtime
+msgid "Looking for profiles…"
+msgstr "プロフィールを検索中…"
+
+#. runtime
+msgid "Could not search for profiles."
+msgstr "プロフィールを検索できませんでした。"
+
+#. runtime
+msgid "Opening the selected profile…"
+msgstr "選択したプロフィールを開いています…"
+
+#. runtime
+msgid "Close other copies of GrinSight and try again."
+msgstr "他の GrinSight を閉じてから、もう一度お試しください。"
+
+#. runtime
+msgid "Could not open this profile. Search again."
+msgstr "このプロフィールを開けませんでした。もう一度検索してください。"
+
+msgid "Check access"
+msgstr "アクセス権を確認"
+
+msgid "Choose a contact to open the conversation."
+msgstr "連絡先を選んで会話を開きます。"
+
+msgid "Hide browser links"
+msgstr "ブラウザー用リンクを隠す"
+
+msgid "Hide routes"
+msgstr "接続経路を隠す"
+
+msgid "Hide the message key QR code"
+msgstr "メッセージ鍵のQRコードを隠す"
+
+msgid "Nostr relays"
+msgstr "Nostrリレー"
+
+msgid "Open conversation with {}"
+msgstr "{} との会話を開く"
+
+msgid "Payments"
+msgstr "取引"
+
+msgid "QR code for the message key"
+msgstr "メッセージ鍵のQRコード"
+
+msgid "Recent contacts"
+msgstr "最近の連絡先"
+
+msgid "Show browser links"
+msgstr "ブラウザー用リンクを表示"
+
+msgid "Show routes"
+msgstr "接続経路を表示"
+
+msgid "The wallet password is too short"
+msgstr "ウォレットのパスワードが短すぎます"
+
+msgid "Wallet files have shared access"
+msgstr "ウォレットのファイルに共有アクセス権があります"
+
+#. runtime
+msgid "Access not checked"
+msgstr "アクセス権は未確認"
+
+#. runtime
+msgid "Checking access…"
+msgstr "アクセス権を確認中…"
+
+#. runtime
+msgid "Could not check access."
+msgstr "アクセス権を確認できませんでした。"
+
+#. runtime
+msgid "Encrypted wallet file"
+msgstr "暗号化されたウォレットファイル"
+
+#. runtime
+msgid "For the listed paths, use Properties → Security to limit access, then check again."
+msgstr "表示されたパスの「プロパティ → セキュリティ」でアクセスを制限して、再確認してください。"
+
+#. runtime
+msgid "If you moved the wallet, reopen it from the new location or use Find profiles at sign-in."
+msgstr "ウォレットを移動した場合は、新しい場所から開くか、サインイン画面でプロファイルを検索してください。"
+
+#. runtime
+msgid "Journal folder"
+msgstr "ジャーナルフォルダー"
+
+#. runtime
+msgid "Limit access to the listed paths, then check again."
+msgstr "表示されたパスへのアクセスを制限して再確認してください。"
+
+#. runtime
+msgid "No shared access found."
+msgstr "共有アクセス権は見つかりませんでした。"
+
+#. runtime
+msgid "Path not found"
+msgstr "パスが見つかりません"
+
+#. runtime
+msgid "Profile folder"
+msgstr "プロファイルフォルダー"
+
+#. runtime
+msgid "Protection folder"
+msgstr "保護フォルダー"
+
+#. runtime
+msgid "Shared access"
+msgstr "共有アクセス"
+
+#. runtime
+msgid "Sign in to check the journal and protection files."
+msgstr "ジャーナルと保護ファイルを確認するにはサインインしてください。"
+
+#. runtime
+msgid "Wallet protection"
+msgstr "ウォレットの保護"
+
+msgid "Contact list"
+msgstr "連絡先"
+
+msgid "Problem log"
+msgstr "問題ログ"
+
+msgid "Allow a short password"
+msgstr "短いパスワードを許可"
+
+msgid "A short password is easier to guess."
+msgstr "短いパスワードは推測されやすくなります。"
+
+msgid "Open"
+msgstr "開く"
+
+msgid "Help"
+msgstr "ヘルプ"
+
+msgid "Check the amount you can spend and whether synchronisation is complete."
+msgstr "使える残高と同期が完了しているかを確認します。"
+
+msgid "Choose a delivery method. Review the amount and fee before sending. To receive, share your address or use a Slatepack."
+msgstr "送信方法を選び、送信前に金額と手数料を確認します。受け取るには、アドレスを共有するか Slatepack を使います。"
+
+msgid "Copy your wallet address or public Nostr key, or show its QR code."
+msgstr "ウォレットのアドレスや Nostr の公開鍵をコピーしたり、QR コードで表示したりできます。"
+
+msgid "Open a contact to write a message or start a payment from the conversation."
+msgstr "連絡先を開いてメッセージを書いたり、会話から支払いを始めたりできます。"
+
+msgid "Open the history to see payment status. Waiting for you lists items that need your approval or signature."
+msgstr "履歴で支払いの状態を確認できます。承認や署名が必要な操作は保留中の一覧に表示されます。"
+
+msgid "The counter shows open problems. Settings holds appearance, security, network and recovery controls."
+msgstr "数字は未解決の問題の件数です。設定には表示、セキュリティ、ネットワーク、復元の項目があります。"
+
+msgid "Fit to window"
+msgstr "ウィンドウに合わせる"
+
+msgid "Actual size"
+msgstr "元のサイズ"
+
+msgid "Show the picture"
+msgstr "画像を表示"
+
+msgid "Choose a comparison point"
+msgstr "照合点を選ぶ"
+
+msgid "Choose a file to compare chains. Your starting point and signing sessions stay as they are."
+msgstr "チェーンを照合するファイルを選びます。開始点と署名セッションはそのままです。"
+
+msgid "Use this comparison point"
+msgstr "この照合点を使う"
+
+msgid "Archive the current chain data and start from the built-in point."
+msgstr "現在のチェーンデータを保存し、内蔵の開始点から始めます。"
+
+msgid "Starting points from files are now disabled. The wallet starts from its built-in checkpoint, from the first block, or from a point it made. Your previous starting point was moved to this folder."
+msgstr "ファイルから取得した開始点は無効になりました。ウォレットは内蔵のチェックポイント、最初のブロック、または自分で作った点から開始します。以前の開始点はこのフォルダーに移動しました。"
+
+msgid "Open folder"
+msgstr "フォルダーを開く"
+
+#. runtime
+msgid "This file provides a starting point. Choose an extension for comparison."
+msgstr "このファイルには開始点が含まれます。照合用のファイルを選んでください。"
+
+#. runtime
+msgid "Comparison refused. Check the file and the open profile."
+msgstr "照合が拒否されました。ファイルと開いているプロファイルを確認してください。"
+
+#. runtime
+msgid "Could not confirm that the wallet saved its starting point. Check Details and try again."
+msgstr "ウォレットが開始点を保存したか確認できませんでした。詳細を確認して再試行してください。"
+
+#. runtime
+msgid "Could not open the folder. Copy the path to open it yourself."
+msgstr "フォルダーを開けませんでした。パスをコピーして開いてください。"
+
+#. runtime
+msgid "Could not dismiss the notice. Try again."
+msgstr "通知を閉じられませんでした。再試行してください。"
+
+#. runtime
+msgid "The saved starting point could not be authenticated. The files are still in place."
+msgstr "保存された開始点を認証できませんでした。ファイルは元の場所にあります。"
+
+#. runtime
+msgid "The previous starting point could not be archived. Check the profile permissions."
+msgstr "以前の開始点を保存できませんでした。プロファイルの権限を確認してください。"
+
+#. runtime
+msgid "The previous starting point belongs to another network. The files are still in place."
+msgstr "以前の開始点は別のネットワークのものです。ファイルは元の場所にあります。"
+
+#. runtime
+msgid "The program vouches for the built-in checkpoint."
+msgstr "アプリが内蔵チェックポイントを保証します。"
+
+#. runtime
+msgid "Built-in checkpoint selected after the former start was archived."
+msgstr "以前の開始点を保存しました。内蔵チェックポイントを使います。"
+
+#. runtime
+msgid "Checkpoint made by this wallet from its verified chain."
+msgstr "このウォレットが検証済みのチェーンから作ったチェックポイントです。"
+
+#. runtime
+msgid "Comparison result is unknown. Check Details."
+msgstr "照合の結果が不明です。詳細を確認してください。"
+
+msgid "Make a starting point"
+msgstr "自分の開始点を作成"
+
+msgid "Save a starting point from the chain this wallet has verified. It takes effect on the next unlock."
+msgstr "このウォレットが検証したチェーンの開始点を保存します。次回のロック解除から使われます。"
+
+#. runtime
+msgid "The archive did not assemble. Collecting it again (attempt {} of {})."
+msgstr "アーカイブの状態を組み立てられませんでした。もう一度収集しています（{} 回目、最大 {} 回）。"
+
+#. runtime
+msgid "Archive collection stopped because the wallet could not assemble the state."
+msgstr "ウォレットが状態を組み立てられなかったため、アーカイブの収集を停止しました。"
+
+#. runtime
+msgid "Waiting for a connection to verify the chain."
+msgstr "チェーンの検証に必要な接続を待っています。"
+
+#. runtime
+msgid "Waiting for verification up to the chain tip."
+msgstr "チェーンの先端まで検証されるのを待っています。"
+
+#. runtime
+msgid "The comparison point disagrees with the chain. Check it in Settings."
+msgstr "照合ポイントがチェーンと一致しません。設定で確認してください。"
+
+#. runtime
+msgid "Chain verification is still preliminary."
+msgstr "チェーンの検証結果はまだ暫定です。"
+
+#. runtime
+msgid "Waiting for confirmed network time."
+msgstr "ネットワーク時刻の確認を待っています。"
+
+#. runtime
+msgid "Waiting for the search for your older funds to finish."
+msgstr "以前の資金の検索が終わるのを待っています。"
+
+msgid "This release cannot be verified. Download it from GitHub."
+msgstr "このリリースは検証できません。GitHub からダウンロードしてください。"
+
+msgid "Checking the update signature…"
+msgstr "更新の署名を確認しています…"
+
+msgid "Starting download…"
+msgstr "ダウンロードを開始しています…"
+
+msgid "{} of {} MiB downloaded"
+msgstr "{} / {} MiB ダウンロード済み"
+
+msgid "Using a direct connection to GitHub."
+msgstr "GitHub に直接接続しています。"
+
+msgid "Cancelling…"
+msgstr "キャンセルしています…"
+
+msgid "Install the verified update? The wallet will lock first."
+msgstr "検証済みの更新をインストールしますか？先にウォレットをロックします。"
+
+msgid "Payments are waiting for signatures. Locking ends unfinished signing sessions."
+msgstr "署名待ちの支払いがあります。ロックすると未完了の署名セッションが終了します。"
+
+msgid "Install update"
+msgstr "更新をインストール"
+
+msgid "Preparing to install the update…"
+msgstr "更新のインストールを準備しています…"
+
+msgid "Confirm installation in the system window."
+msgstr "システムの画面でインストールを確認してください。"
+
+msgid "The verified update was handed to the system installer."
+msgstr "検証済みの更新をシステムのインストーラーに渡しました。"
+
+msgid "The connection was interrupted."
+msgstr "接続が中断されました。"
+
+msgid "The update files could not be accessed."
+msgstr "更新ファイルにアクセスできませんでした。"
+
+msgid "The downloaded update failed verification."
+msgstr "ダウンロードした更新の検証に失敗しました。"
+
+msgid "Update cancelled."
+msgstr "更新をキャンセルしました。"
+
+msgid "Another update is in progress."
+msgstr "別の更新が進行中です。"
+
+msgid "The wallet could not confirm that it is locked."
+msgstr "ウォレットのロックを確認できませんでした。"
+
+msgid "The update could not restore the previous file automatically."
+msgstr "更新前のファイルを自動で復元できませんでした。"
+
+msgid "The installer could not complete the update."
+msgstr "インストーラーが更新を完了できませんでした。"
+
+msgid "Resume download"
+msgstr "ダウンロードを再開"
+
+msgid "Try again"
+msgstr "再試行"
+
+msgid "A direct connection shows your IP address to GitHub."
+msgstr "直接接続すると IP アドレスが GitHub に伝わります。"
+
+msgid "Connect directly"
+msgstr "直接接続"
+
+msgid "Allow GrinSight to install apps in Android settings, then try again."
+msgstr "Android の設定で GrinSight にアプリのインストールを許可し、もう一度お試しください。"
+
+#. runtime
+msgid "Nostr settings changed in another window. Reopen the editor and try again."
+msgstr "別のウィンドウで Nostr の設定が変更されました。編集画面を開き直して、もう一度お試しください。"

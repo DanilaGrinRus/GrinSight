@@ -72,12 +72,12 @@ fn read_as(body: &[u8], hash_field: &str) -> Result<Said, NotSaid> {
 }
 
 fn unhex(text: &str) -> Option<[u8; 32]> {
-    let bytes = text.as_bytes();
-    if bytes.len() != 64 {
+    let (pairs, remainder) = text.as_bytes().as_chunks::<2>();
+    if pairs.len() != 32 || !remainder.is_empty() {
         return None;
     }
     let mut out = [0u8; 32];
-    for (slot, pair) in out.iter_mut().zip(bytes.chunks_exact(2)) {
+    for (slot, pair) in out.iter_mut().zip(pairs) {
         let pair = std::str::from_utf8(pair).ok()?;
         if !pair.bytes().all(|b| b.is_ascii_hexdigit()) {
             return None;

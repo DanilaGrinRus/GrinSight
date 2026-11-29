@@ -5,12 +5,15 @@ import android.content.Intent;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.WindowManager;
+import java.lang.ref.WeakReference;
 
 /**
  * The window: Slint draws it from libfly_ui.so. Before it, the core service
  * is started; the window connects to the wallet process the service keeps.
  */
 public class FlyActivity extends NativeActivity {
+    private static WeakReference<FlyActivity> active = new WeakReference<>(null);
+
     @Override
     protected void onCreate(Bundle state) {
         // Install before NativeActivity can create a surface holding wallet words.
@@ -26,5 +29,24 @@ public class FlyActivity extends NativeActivity {
             requestPermissions(new String[] {"android.permission.POST_NOTIFICATIONS"}, 1);
         }
         super.onCreate(state);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        active = new WeakReference<>(this);
+    }
+
+    @Override
+    protected void onPause() {
+        if (active.get() == this) active.clear();
+        super.onPause();
+    }
+
+    static boolean confirmUpdate(Intent approval) {
+        FlyActivity activity = active.get();
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return false;
+        activity.startActivity(approval);
+        return true;
     }
 }

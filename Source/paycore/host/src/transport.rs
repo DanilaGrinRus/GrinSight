@@ -22,7 +22,8 @@ const POLL_MS: u32 = 100;
 /// Longest wait for the transport's network to come up, in seconds.
 const START_TIMEOUT_SECS: u32 = 180;
 /// Longest wait for the answer to one call.
-const CALL_TIMEOUT: Duration = Duration::from_secs(30);
+// A cold publication may need one connection followed by one relay ACK.
+const CALL_TIMEOUT: Duration = Duration::from_millis(PUBLISH_TIMEOUT_MS as u64 * 2 + 5_000);
 
 /// Where the transport program is and what it is told that is not secret.
 #[derive(Clone)]
@@ -31,6 +32,14 @@ pub struct Launcher {
     pub program: PathBuf,
     /// Address of the relay.
     pub relay: String,
+    /// The user explicitly chose a direct connection to the relays.
+    pub direct_chat: bool,
+    /// Allow encrypted payment envelopes on the selected non-Tor route.
+    pub payments_without_tor: bool,
+    /// Numeric SOCKS5 endpoint chosen for the relays, or empty.
+    pub socks_proxy: String,
+    /// Invalid saved settings disable delivery until corrected.
+    pub invalid_preferences: bool,
     /// Directory for the transport's own files.
     pub data_dir: String,
     /// Pause before a transport that is down is started again.
@@ -115,6 +124,9 @@ impl HostMailbox {
             poll_ms: POLL_MS,
             start_timeout_secs: START_TIMEOUT_SECS,
             tor_bridges: crate::tor_bridges::text(),
+            direct_chat: launcher.direct_chat,
+            payments_without_tor: launcher.payments_without_tor,
+            socks_proxy: launcher.socks_proxy.clone(),
         };
         update(&report, |r| *r = Report::default());
         let mut mailbox = HostMailbox {
@@ -124,7 +136,13 @@ impl HostMailbox {
             report,
             turn: 0,
         };
-        if crate::chain::tor_is_off(&mailbox.launcher.off) {
+        if launcher.invalid_preferences {
+            mailbox.stage = Stage::Off;
+            update(&mailbox.report, |r| {
+                r.phase = Phase::Down;
+                r.error = Some("the saved messenger settings cannot be read".into());
+            });
+        } else if !mailbox.without_tor() && crate::chain::tor_is_off(&mailbox.launcher.off) {
             mailbox.rest();
         } else {
             mailbox.launch();
@@ -173,11 +191,14 @@ impl HostMailbox {
     /// Move the state on and return the transport if it can be asked.
     fn live(&mut self) -> Option<&mut PipeMailbox> {
         // K193: the switch decides first, in both directions, at once
-        match (crate::chain::tor_is_off(&self.launcher.off), matches!(self.stage, Stage::Off)) {
+        if self.launcher.invalid_preferences {
+            return None;
+        }
+        match (!self.without_tor() && crate::chain::tor_is_off(&self.launcher.off), matches!(self.stage, Stage::Off)) {
             (true, false) => self.rest(),
             (false, true) => self.launch(),
             // K201: the bridges were changed - a new process, on the new lines, at once
-            (false, false) if crate::chain::bridges_turn(&self.launcher.off) != self.turn => {
+            (false, false) if !self.without_tor() && crate::chain::bridges_turn(&self.launcher.off) != self.turn => {
                 // the old one first, to its end: two at once would contend for the same files
                 self.stage = Stage::Down(Instant::now());
                 self.launch();
@@ -219,30 +240,58 @@ impl Drop for HostMailbox {
 }
 
 impl HostMailbox {
+    fn without_tor(&self) -> bool { self.launcher.direct_chat || !self.launcher.socks_proxy.is_empty() }
+
+    fn chat_only(&self) -> bool { self.without_tor() && !self.launcher.payments_without_tor }
+
+    fn publish_envelope(&mut self, envelope: &Envelope, chat: bool) -> Published {
+        let Some(mailbox) = self.live() else { return Published::Busy };
+        let result = if chat { mailbox.publish_chat(envelope) } else { mailbox.publish(envelope) };
+        let problem = mailbox.problem();
+        self.tell(problem);
+        result
+    }
+
     fn tell(&mut self, problem: Option<String>) {
         update(&self.report, |r| r.problem = problem);
     }
 }
 
 impl Mailbox for HostMailbox {
+    fn note_reply_expiry_time(&mut self, time: u64) {
+        if let Some(mailbox) = self.live() {
+            mailbox.note_reply_expiry_time(time);
+        }
+    }
+
     fn seal(&mut self, to: &[u8; 32], text: &str) -> Result<Envelope, String> {
+        if self.chat_only() && !text.starts_with(fly_paycore_wallet::MESSAGE_PREFIX) {
+            return Err("payments without Tor are off in Nostr settings".into());
+        }
         match self.live() {
             Some(mailbox) => mailbox.seal(to, text),
             None => Err("the transport is not ready".to_string()),
         }
     }
     fn publish(&mut self, envelope: &Envelope) -> Published {
-        let Some(mailbox) = self.live() else {
+        if self.chat_only() {
             return Published::Busy;
-        };
-        let outcome = mailbox.publish(envelope);
-        let problem = mailbox.problem();
-        self.tell(problem);
-        outcome
+        }
+        self.publish_envelope(envelope, false)
+    }
+    fn publish_chat(&mut self, envelope: &Envelope) -> Published {
+        self.publish_envelope(envelope, true)
     }
     fn next_incoming(&mut self) -> Option<Incoming> {
+        let chat_only = self.chat_only();
         let mailbox = self.live()?;
         let incoming = mailbox.next_incoming();
+        if let Some(msg) = incoming.as_ref() {
+            if chat_only && !msg.text.starts_with(fly_paycore_wallet::MESSAGE_PREFIX) {
+                mailbox.done(&msg.id);
+                return None;
+            }
+        }
         if incoming.is_none() {
             // the end of a round: a good moment to ask how it is going
             let problem = mailbox.problem();
@@ -251,6 +300,7 @@ impl Mailbox for HostMailbox {
         incoming
     }
     fn resend_reply(&mut self, incoming: &[u8; 32]) -> Option<Published> {
+        if self.chat_only() { return Some(Published::Busy); }
         // without a transport to ask, "no stored reply" is not ours to say
         match self.live() {
             Some(mailbox) => mailbox.resend_reply(incoming),
@@ -258,6 +308,7 @@ impl Mailbox for HostMailbox {
         }
     }
     fn reply(&mut self, incoming: &[u8; 32], text: &str) -> Published {
+        if self.chat_only() { return Published::Busy; }
         let Some(mailbox) = self.live() else {
             return Published::Busy;
         };
@@ -277,19 +328,27 @@ impl Mailbox for HostMailbox {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[path = "../../../test-support/checked.rs"]
+mod checked;
+
+#[cfg(test)]
 mod tests {
     use super::*;
+    use super::checked::{Checked, TestResult};
     use zeroize::Zeroizing;
 
     /// With no transport to ask, every answer is the cautious one. Above
     /// all "there is no stored reply" is never said: the core would build
     /// a second reply to a payment it may have answered already.
     #[test]
-    fn a_transport_that_is_not_there_is_never_spoken_for() {
+    fn a_transport_that_is_not_there_is_never_spoken_for() -> TestResult {
         let report = SharedReport::default();
         let launcher = Launcher {
             program: std::env::temp_dir().join("no-such-transport-program"),
+            direct_chat: false,
+            payments_without_tor: false,
+            socks_proxy: String::new(),
+            invalid_preferences: false,
             relay: "wss://relay.example".into(),
             data_dir: String::new(),
             retry: Duration::from_secs(3600),
@@ -302,9 +361,9 @@ mod tests {
             contacts: vec![[4; 32]],
         };
         let mut mailbox = HostMailbox::start(&launcher, &spec, report.clone());
-        let seen = |r: &SharedReport| r.lock().unwrap().clone();
-        assert_eq!((seen(&report).phase, seen(&report).starts), (Phase::Down, 0));
-        assert_eq!(seen(&report).error.as_deref(), Some("the transport process could not be started"));
+        let seen = |r: &SharedReport| r.lock().map(|report| report.clone()).checked();
+        assert_eq!((seen(&report)?.phase, seen(&report)?.starts), (Phase::Down, 0));
+        assert_eq!(seen(&report)?.error.as_deref(), Some("the transport process could not be started"));
         let envelope = Envelope {
             event_id: [5; 32],
             bytes: vec![6; 10],
@@ -317,21 +376,26 @@ mod tests {
         assert_eq!(mailbox.reply(&[7; 32], "text"), Published::Busy);
         mailbox.done(&[7; 32]);
         // not started again before its pause is over
-        assert_eq!(seen(&report).starts, 0);
+        assert_eq!(seen(&report)?.starts, 0);
         drop(mailbox);
-        assert_eq!(seen(&report).phase, Phase::None);
-        assert!(seen(&report).error.is_none());
+        assert_eq!(seen(&report)?.phase, Phase::None);
+        assert!(seen(&report)?.error.is_none());
+        Ok(())
     }
 
     /// K193: with Tor switched off the transport, which speaks through Tor
     /// only, is not started and that is said; switched on, it is started
     /// at once; switched off again, it is let go at once.
     #[test]
-    fn the_transport_follows_the_tor_switch() {
+    fn the_transport_follows_the_tor_switch() -> TestResult {
         let report = SharedReport::default();
         let off = crate::chain::tor_switch(true);
         let launcher = Launcher {
             program: std::env::temp_dir().join("no-such-transport-program"),
+            direct_chat: false,
+            payments_without_tor: false,
+            socks_proxy: String::new(),
+            invalid_preferences: false,
             relay: "wss://relay.example".into(),
             data_dir: String::new(),
             retry: Duration::from_secs(3600),
@@ -344,13 +408,13 @@ mod tests {
             contacts: vec![[4; 32]],
         };
         let mut mailbox = HostMailbox::start(&launcher, &spec, report.clone());
-        let error = |r: &SharedReport| r.lock().unwrap().error.clone();
-        assert_eq!(error(&report).as_deref(), Some(TOR_OFF), "not even tried");
+        let error = |r: &SharedReport| r.lock().map(|report| report.error.clone()).checked();
+        assert_eq!(error(&report)?.as_deref(), Some(TOR_OFF), "not even tried");
         assert!(mailbox.next_incoming().is_none());
-        assert_eq!(error(&report).as_deref(), Some(TOR_OFF), "nor retried");
+        assert_eq!(error(&report)?.as_deref(), Some(TOR_OFF), "nor retried");
         off.store(false, std::sync::atomic::Ordering::SeqCst);
         assert!(mailbox.next_incoming().is_none());
-        assert_eq!(error(&report).as_deref(), Some("the transport process could not be started"), "tried at once");
+        assert_eq!(error(&report)?.as_deref(), Some("the transport process could not be started"), "tried at once");
         // K201: changed bridges start it anew at once, without the pause
         // between tries; unchanged, the pause is kept
         assert_eq!(mailbox.turn, 0);
@@ -360,17 +424,18 @@ mod tests {
         update(&report, |r| r.error = None);
         assert!(mailbox.next_incoming().is_none());
         assert_eq!(mailbox.turn, 1);
-        assert_eq!(error(&report).as_deref(), Some("the transport process could not be started"), "tried again at once");
+        assert_eq!(error(&report)?.as_deref(), Some("the transport process could not be started"), "tried again at once");
         off.store(true, std::sync::atomic::Ordering::SeqCst);
         assert!(mailbox.next_incoming().is_none());
-        assert_eq!(error(&report).as_deref(), Some(TOR_OFF));
+        assert_eq!(error(&report)?.as_deref(), Some(TOR_OFF));
         // with Tor off nothing is started for a change of the bridges; the
         // lines are read when it is switched on
         crate::chain::bridges_changed(&off);
         assert!(mailbox.next_incoming().is_none());
-        assert_eq!((mailbox.turn, error(&report).as_deref()), (1, Some(TOR_OFF)));
+        assert_eq!((mailbox.turn, error(&report)?.as_deref()), (1, Some(TOR_OFF)));
         off.store(false, std::sync::atomic::Ordering::SeqCst);
         assert!(mailbox.next_incoming().is_none());
         assert_eq!(mailbox.turn, 2);
+        Ok(())
     }
 }

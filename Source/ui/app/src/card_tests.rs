@@ -1,0 +1,659 @@
+use crate::checked::{Checked, TestFailure, TestResult};
+use crate::sync::{self, Journal, Kind, Trouble};
+use crate::ui::{App, Device, Files, Glaux, Help, Qr, Settings};
+use i_slint_backend_testing::{AccessibleRole, ElementHandle};
+use slint::platform::software_renderer::{
+    MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType,
+};
+use slint::platform::{PointerEventButton, WindowEvent};
+use slint::{ComponentHandle, PhysicalSize};
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
+const HEIGHT: u16 = 1570;
+const ADDRESS: &str = crate::SAMPLE_ADDRESS;
+const KEY: &str = "npub10xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqpkge6d";
+
+struct Screen {
+    window: Rc<MinimalSoftwareWindow>,
+    clipboard: Rc<RefCell<String>>,
+}
+
+impl Screen {
+    fn new() -> Result<Self, Box<dyn std::error::Error>> {
+        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        let clipboard = Rc::new(RefCell::new(String::new()));
+        slint::platform::set_platform(Box::new(crate::keys_tests::WithClipboard {
+            window: window.clone(),
+            held: clipboard.clone(),
+        }))?;
+        Ok(Self { window, clipboard })
+    }
+
+    fn open(&self, width: u16) -> Result<App, Box<dyn std::error::Error>> {
+        let app = App::new()?;
+        app.set_page(1);
+        app.set_live(true);
+        app.set_address_full(ADDRESS.into());
+        let address = fly_safe_display::address(ADDRESS).checked()?;
+        app.set_address_groups(crate::model(address.groups.into_iter().map(Into::into).collect()));
+        app.set_identity_made(true);
+        app.set_phrase(KEY.into());
+        app.global::<Qr>().on_picture(|text| crate::live::qr_picture(&text));
+        app.global::<Device>().set_phone(width == 360);
+        app.set_auto_known(true);
+        app.show()?;
+        self.window.set_size(PhysicalSize::new(u32::from(width), u32::from(HEIGHT)));
+        Ok(app)
+    }
+
+    fn paint(&self, width: u16) {
+        let width = usize::from(width);
+        let mut frame = vec![
+            PremultipliedRgbaColor::default();
+            width.saturating_mul(usize::from(HEIGHT))
+        ];
+        self.window.request_redraw();
+        self.window.draw_if_needed(|renderer| {
+            renderer.render(&mut frame, width);
+        });
+    }
+}
+
+fn element(app: &App, id: &str) -> TestResult<ElementHandle> {
+    ElementHandle::find_by_element_id(app, id)
+        .next()
+        .ok_or_else(|| TestFailure::new(format_args!("expected an element with id {id:?}")))
+}
+
+fn button(app: &App, label: &str) -> TestResult<ElementHandle> {
+    ElementHandle::find_by_accessible_label(app, label)
+        .find(|element| element.accessible_role() == Some(AccessibleRole::Button))
+        .ok_or_else(|| TestFailure::new(format_args!("expected a button labelled {label:?}")))
+}
+
+fn requisites_preview_is_readable(app: &App, width: u16) -> TestResult {
+    for (id, expected) in [
+        ("AddressLine::address-preview", "grin16ftx…hw"),
+        ("RequisitesCard::message-key-preview", KEY),
+    ] {
+        let preview = element(app, id)?;
+        assert_eq!(preview.accessible_label().as_deref(), Some(expected));
+        assert!(preview.size().width >= 96., "{id} needs room for an identifier");
+        let x = preview.absolute_position().x;
+        assert!(x >= 0. && x + preview.size().width <= f32::from(width), "{id} lies outside the window");
+    }
+    Ok(())
+}
+
+#[test]
+fn collapsed_details_keep_copy_qr_delivery_and_the_known_auto_switch() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::collapsed_details_keep_copy_qr_delivery_and_the_known_auto_switch")? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    let directory = tempfile::tempdir()?;
+    for (width, lang, address, key, qr, hide_qr, key_qr, qr_file, create_key) in [
+        (1280, "en", "Copy the address", "Copy the key", "QR code", "Hide the QR code", "QR code for the message key", "QR code to a file", "Create a message key"),
+        (360, "ru", "Скопировать адрес", "Скопировать ключ", "QR-код", "Скрыть QR-код", "QR-код ключа Nostr", "QR-код в файл", "Создать ключ для сообщений"),
+    ] {
+        let path = directory.path().join(format!("{lang}-ui.txt"));
+        std::fs::write(&path, format!("lang={lang}\nrequisites=expanded\n"))?;
+        let app = screen.open(width)?;
+        crate::wire_settings(&app, Some(path.clone()));
+        screen.paint(width);
+        assert!(!app.global::<Settings>().get_requisites_collapsed());
+        assert!(!app.global::<Settings>().get_problems_collapsed());
+        element(&app, "AddressLine::address-list")?;
+        element(&app, "RequisitesCard::message-key")?;
+
+        let heading = element(&app, "RequisitesCard::requisites-heading")?;
+        if lang == "en" {
+            assert_eq!(heading.accessible_label().as_deref(), Some("Collapse My details"));
+            heading.mock_single_click(PointerEventButton::Left);
+            assert!(app.global::<Settings>().get_requisites_collapsed());
+            let key = slint::SharedString::from(" ");
+            app.window().dispatch_event(WindowEvent::KeyPressed { text: key.clone() });
+            app.window().dispatch_event(WindowEvent::KeyReleased { text: key });
+            assert!(!app.global::<Settings>().get_requisites_collapsed(), "Space operates the focused heading");
+        }
+        heading.invoke_accessible_default_action();
+        element(&app, "WalletActions::problems-button")?.invoke_accessible_default_action();
+        screen.paint(width);
+        assert_eq!(app.get_sheet(), 19);
+        element(&app, "ProblemsCard::problems-heading")?.invoke_accessible_default_action();
+        button(&app, if lang == "en" { "Close" } else { "Закрыть" })?.invoke_accessible_default_action();
+        screen.paint(width);
+        assert!(app.global::<Settings>().get_requisites_collapsed());
+        assert!(app.global::<Settings>().get_problems_collapsed());
+        assert!(element(&app, "AddressLine::address-list").is_err());
+        assert!(element(&app, "RequisitesCard::message-key").is_err());
+        requisites_preview_is_readable(&app, width)?;
+        let minimum = if width == 360 { 44. } else { 32. };
+        let copy_address = button(&app, address)?;
+        assert!(copy_address.size().width >= minimum);
+        copy_address.invoke_accessible_default_action();
+        assert_eq!(screen.clipboard.borrow().as_str(), ADDRESS);
+        let copy_key = button(&app, key)?;
+        assert!(copy_key.size().width >= minimum);
+        copy_key.invoke_accessible_default_action();
+        assert_eq!(screen.clipboard.borrow().as_str(), KEY);
+
+        let saved_qr = Rc::new(RefCell::new(String::new()));
+        let observed = saved_qr.clone();
+        app.global::<Files>().on_save_qr(move |value| {
+            *observed.borrow_mut() = value.to_string();
+            "Saved".into()
+        });
+        button(&app, qr)?.invoke_accessible_default_action();
+        screen.paint(width);
+        assert!(button(&app, qr).is_err(), "the button now offers to hide the QR code");
+        button(&app, qr_file)?.invoke_accessible_default_action();
+        assert_eq!(saved_qr.borrow().as_str(), ADDRESS);
+        button(&app, hide_qr)?.invoke_accessible_default_action();
+        button(&app, key_qr)?.invoke_accessible_default_action();
+        screen.paint(width);
+        assert!(button(&app, key_qr).is_err(), "the message key has its own QR view");
+        button(&app, qr_file)?.invoke_accessible_default_action();
+        assert_eq!(saved_qr.borrow().as_str(), KEY);
+        assert!(app.global::<Settings>().get_requisites_collapsed());
+
+        app.set_identity_made(false);
+        screen.paint(width);
+        assert!(button(&app, qr_file).is_err(), "a wallet without its public key has no key QR");
+        let made = Rc::new(Cell::new(false));
+        let observed = made.clone();
+        app.on_make_identity(move || observed.set(true));
+        button(&app, create_key)?.invoke_accessible_default_action();
+        assert!(made.get());
+
+        element(&app, "RequisitesCard::manual-delivery")?.invoke_accessible_default_action();
+        assert!(app.global::<Settings>().get_by_hand());
+        assert!(!app.get_contact_delivery());
+        let auto = if lang == "ru" { "Автоприём" } else { "Auto-receive" };
+        let auto_selection = || {
+            ElementHandle::find_by_accessible_label(&app, auto)
+                .find(|item| item.accessible_role() == Some(AccessibleRole::Checkbox))
+        };
+        let turned_on = Rc::new(Cell::new(false));
+        let observed = turned_on.clone();
+        app.on_set_auto(move |on| observed.set(on));
+        auto_selection().checked()?.invoke_accessible_default_action();
+        assert!(turned_on.get());
+        app.set_auto_known(false);
+        screen.paint(width);
+        assert!(auto_selection().is_none(), "unknown auto-receive must have no switch");
+        app.hide()?;
+        drop(app);
+
+        let reopened = screen.open(width)?;
+        crate::wire_settings(&reopened, Some(path));
+        assert!(reopened.global::<Settings>().get_requisites_collapsed());
+        assert!(reopened.global::<Settings>().get_problems_collapsed());
+        assert!(reopened.global::<Settings>().get_by_hand(), "manual route must survive a restart");
+        screen.paint(width);
+        requisites_preview_is_readable(&reopened, width)?;
+        element(&reopened, "RequisitesCard::network-delivery")?.invoke_accessible_default_action();
+        assert!(!reopened.global::<Settings>().get_by_hand());
+        assert!(reopened.get_contact_delivery());
+        reopened.hide()?;
+    }
+    Ok(())
+}
+
+#[test]
+fn collapsed_problems_keep_an_older_open_problem_and_its_restart_action() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::collapsed_problems_keep_an_older_open_problem_and_its_restart_action")? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    let width = 1280;
+    let app = screen.open(width)?;
+    crate::set_language(&app, "en");
+    let trouble = |kind, detail: &str| Trouble { kind, detail: detail.into() };
+    let still_open = trouble(Kind::ChainHeld, "chain is held");
+    let ended = |detail| trouble(Kind::DeliveryDown, detail);
+    let mut journal = Journal::default();
+    journal.note(10, std::slice::from_ref(&still_open));
+    for (at, detail) in [(20, "first"), (30, "second"), (40, "third")] {
+        journal.note(at, &[still_open.clone(), ended(detail)]);
+    }
+    journal.note(50, std::slice::from_ref(&still_open));
+    crate::show_problems(&app, &journal);
+    screen.paint(width);
+    assert!(!app.global::<Settings>().get_problems_collapsed());
+    assert_eq!(app.get_problems_more(), "and 1 earlier");
+    assert_eq!(app.get_active_problems(), 1);
+    assert!(element(&app, "ProblemsCard::problems-heading").is_err());
+    button(&app, "Problems · 1")?.invoke_accessible_default_action();
+    screen.paint(width);
+    assert_eq!(app.get_sheet(), 19);
+    assert!(button(&app, "Restart the wallet").is_err());
+
+    element(&app, "ProblemsCard::problems-heading")?.invoke_accessible_default_action();
+    screen.paint(width);
+    let current = sync::words(Kind::ChainHeld).0;
+    let old = sync::words(Kind::DeliveryDown).0;
+    assert!(ElementHandle::find_by_accessible_label(&app, current).next().is_some());
+    assert!(ElementHandle::find_by_accessible_label(&app, old).next().is_none());
+    assert_eq!(app.get_problems_collapsed_more(), "and 3 more");
+    let restarted = Rc::new(Cell::new(false));
+    let observed = restarted.clone();
+    app.on_restart_wallet(move || observed.set(true));
+    button(&app, "Restart the wallet")?.invoke_accessible_default_action();
+    assert!(restarted.get());
+    assert_eq!(app.get_sheet(), 0);
+
+    journal.note(60, &[]);
+    crate::show_problems(&app, &journal);
+    screen.paint(width);
+    assert_eq!(app.get_active_problems(), 0);
+    assert!(button(&app, "Problems · 1").is_err());
+    button(&app, "Problems")?.invoke_accessible_default_action();
+    screen.paint(width);
+    assert!(ElementHandle::find_by_accessible_label(&app, current).next().is_none());
+    assert!(ElementHandle::find_by_accessible_label(&app, old).next().is_some());
+    assert!(button(&app, "Restart the wallet").is_err());
+    crate::show_problems(&app, &Journal::default());
+    screen.paint(width);
+    assert!(ElementHandle::find_by_accessible_label(&app, "Nothing went wrong since the wallet was opened.").next().is_some());
+    assert!(app.get_problems_collapsed_more().is_empty());
+    Ok(())
+}
+
+#[test]
+fn details_delivery_and_help_fit_with_the_seven_languages() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::details_delivery_and_help_fit_with_the_seven_languages")? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    for width in [900, 360] {
+        for lang in ["en", "ru", "de", "fr", "ja", "ko", "zh"] {
+            let app = screen.open(width)?;
+            crate::set_language(&app, lang);
+            app.global::<Glaux>().set_available(true);
+            app.set_active_problems(12);
+            screen.paint(width);
+            let problems = element(&app, "WalletActions::problems-button")?;
+            let x = problems.absolute_position().x;
+            assert!(x >= 0. && x + problems.size().width <= f32::from(width));
+            assert!(problems.accessible_label().is_some_and(|label| label.ends_with("12")));
+            let delivery = element(&app, "RequisitesCard::network-delivery")?;
+            let copy = element(&app, "RequisitesCard::manual-delivery")?;
+            let glaux = button(&app, "GlauxMail")?;
+            let minimum = if width == 360 { 44. } else { 36. };
+            for control in [&delivery, &copy, &glaux] {
+                let x = control.absolute_position().x;
+                assert!(x >= 0. && x + control.size().width <= f32::from(width), "{lang}: delivery button escapes a {width}px window");
+                assert!(control.size().height >= minimum, "{lang}: delivery button is smaller than {minimum}px");
+                assert!((control.size().width - delivery.size().width).abs() <= 1., "{lang}: delivery widths differ");
+            }
+            assert_eq!(delivery.accessible_checked(), Some(true));
+            assert_eq!(copy.accessible_checked(), Some(false));
+            element(&app, "RequisitesCard::requisites-help")?.invoke_accessible_default_action();
+            screen.paint(width);
+            let help = app.global::<Help>();
+            assert!(help.get_open());
+            assert_eq!(help.get_text().split("\n\n").count(), 7);
+            let card = element(&app, "App::help-card")?;
+            let words = element(&app, "App::help-words")?;
+            assert!(words.size().width <= card.size().width + 1. && card.size().width <= f32::from(width));
+            app.hide()?;
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn help_opens_the_visual_guide_in_each_wallet_language() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::help_opens_the_visual_guide_in_each_wallet_language")? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    let images = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/assets/help");
+    for width in [1280, 360] {
+        let app = screen.open(width)?;
+        for lang in ["en", "ru", "de", "fr", "ja", "ko", "zh"] {
+            crate::set_language(&app, lang);
+            screen.paint(width);
+            let id = if width == 360 { "WalletActions::wallet-guide-compact" } else { "WalletActions::wallet-guide-button" };
+            element(&app, id)?.invoke_accessible_default_action();
+            screen.paint(width);
+            let guide = app.global::<crate::ui::WalletGuideData>();
+            assert!(guide.get_open());
+            assert!(!app.global::<Help>().get_open());
+            let picture = guide.get_picture().to_rgba8().checked()?;
+            let expected = slint::Image::load_from_path(&images.join(format!("guide-{lang}.png")))?.to_rgba8().checked()?;
+            assert!(picture.as_bytes() == expected.as_bytes(), "the displayed guide must use {lang}");
+            let displayed = element(&app, "WalletGuide::guide-picture")?;
+            let position = displayed.absolute_position();
+            assert!(position.x >= 0. && position.x + displayed.size().width <= f32::from(width));
+            let toggle = element(&app, "WalletGuide::guide-variant")?;
+            toggle.invoke_accessible_default_action();
+            screen.paint(width);
+            assert!(element(&app, "WalletGuide::guide-words")?.accessible_label().is_some_and(|words| !words.is_empty()));
+            element(&app, "WalletGuide::guide-close")?.invoke_accessible_default_action();
+            screen.paint(width);
+            assert!(!guide.get_open());
+        }
+        app.hide()?;
+    }
+    Ok(())
+}
+
+#[test]
+fn desktop_conversation_spans_the_deck_and_all_contacts_remain_selectable() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::desktop_conversation_spans_the_deck_and_all_contacts_remain_selectable")? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    let width = 1280;
+    let app = screen.open(width)?;
+    crate::set_language(&app, "en");
+    app.set_contacts(crate::model(["Ana", "Boris", "Chris"].into_iter().map(|name| crate::ui::Contact {
+        name: name.into(),
+        ..Default::default()
+    }).collect()));
+    app.set_recent_contacts(crate::model(vec![1, 0]));
+    let called = Rc::new(Cell::new(-1));
+    let observed = called.clone();
+    let weak = app.as_weak();
+    app.on_open_chat(move |index| {
+        observed.set(index);
+        if let Some(app) = weak.upgrade() {
+            app.set_chat_index(index);
+            app.set_chat_can_write(true);
+        }
+    });
+    screen.paint(width);
+    let deck = element(&app, "Dashboard::dashboard-deck")?;
+    let chat = element(&app, "Dashboard::conversation")?;
+    let ops = element(&app, "Dashboard::operations")?;
+    assert!((deck.size().width - chat.size().width).abs() < 1.);
+    assert!(chat.absolute_position().y >= ops.absolute_position().y + ops.size().height);
+    assert!(button(&app, "Chris").is_err());
+    button(&app, "Boris")?.invoke_accessible_default_action();
+    assert_eq!(called.get(), 1);
+
+    button(&app, "Contact list")?.invoke_accessible_default_action();
+    screen.paint(width);
+    assert_eq!(app.get_sheet(), 14);
+    button(&app, "Open conversation with Chris")?.invoke_accessible_default_action();
+    assert_eq!(called.get(), 2);
+    assert_eq!(app.get_sheet(), 0);
+    screen.paint(width);
+    button(&app, "Send GRIN")?;
+    button(&app, "Open the conversation in a window of its own")?;
+    button(&app, "Change the contact's details")?;
+    button(&app, "Delete the contact")?;
+
+    let pending_action = Rc::new(Cell::new(None));
+    let observed = pending_action.clone();
+    app.on_act(move |i, accept| observed.set(Some((i, accept))));
+    app.set_waiting(crate::model(vec![crate::ui::Waiting {
+        who: "Chris".into(),
+        what: "has sent you a payment".into(),
+        action: "Accept payment".into(),
+        second: "Decline payment".into(),
+    }]));
+    screen.paint(width);
+    let quick = element(&app, "Dashboard::quick-cards")?;
+    let pending = element(&app, "Dashboard::waiting-actions")?;
+    assert!((pending.absolute_position().x - ops.absolute_position().x).abs() < 1.);
+    assert!((pending.size().width - ops.size().width).abs() < 1.);
+    assert!(pending.absolute_position().y >= ops.absolute_position().y + ops.size().height);
+    assert!((chat.absolute_position().x - quick.absolute_position().x).abs() < 1.);
+    assert!((chat.size().width - quick.size().width).abs() < 1.);
+    assert!((chat.absolute_position().y - pending.absolute_position().y).abs() < 1.);
+    assert!((chat.size().height - pending.size().height).abs() < 1.);
+    assert!(chat.size().height >= 390.);
+    button(&app, "Accept payment")?.invoke_accessible_default_action();
+    assert_eq!(pending_action.get(), Some((0, true)));
+    button(&app, "Decline payment")?.invoke_accessible_default_action();
+    assert_eq!(pending_action.get(), Some((0, false)));
+    assert_eq!(app.get_chat_index(), 2);
+    app.set_waiting(crate::model(Vec::new()));
+    screen.paint(width);
+    assert!((chat.size().width - deck.size().width).abs() < 1.);
+    assert_eq!(app.get_chat_index(), 2);
+
+    let bridges = button(&app, "Tor bridges")?;
+    let relays = button(&app, "Nostr relays")?;
+    assert!((bridges.size().width - relays.size().width).abs() < 1.);
+    assert!((bridges.absolute_position().y - relays.absolute_position().y).abs() < 1.);
+    assert!(element(&app, "LinkCard::search-meter").is_err());
+    app.set_search_progress(0.37);
+    screen.paint(width);
+    let meter = element(&app, "LinkCard::search-meter")?;
+    assert!(meter.size().width > 200.);
+    assert_eq!(meter.size().height, 5.);
+    app.set_search_progress(-1.);
+    relays.invoke_accessible_default_action();
+    screen.paint(width);
+    button(&app, "Use Tor for Nostr")?;
+    Ok(())
+}
+
+#[test]
+fn desktop_chat_starts_in_view_with_a_full_payment_history() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::desktop_chat_starts_in_view_with_a_full_payment_history")? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    for width in [1280, 2240] {
+        let app = screen.open(width)?;
+        crate::set_language(&app, "ru");
+        app.set_storage_shared(true);
+        app.set_short_password(true);
+        assert!(app.global::<Settings>().get_requisites_collapsed());
+        app.set_verified("Можно пользоваться. Публичные ноды подтвердили вершину. От входа до вершины: 9 с.".into());
+        app.set_verified_good(true);
+        app.set_sync_stages(crate::model(["Заголовки блоков", "Состояние сети", "Блоки", "Вершина", "Кошелёк"].into_iter().map(|label| crate::ui::SyncRow {
+            label: label.into(), value: "проверено до 4 126 668".into(), tone: 1,
+        }).collect()));
+        app.set_ops(crate::model((0..6).map(|i| crate::ui::Op {
+            who: "Входящий".into(),
+            sub: "Получено · подтверждений: 1 364 · без записи о платеже".into(),
+            amount: "+8.04818687".into(),
+            tone: 1,
+            show: i == 0,
+        }).collect()));
+        screen.paint(width);
+
+        let deck = element(&app, "Dashboard::dashboard-deck")?;
+        let chat = element(&app, "Dashboard::conversation")?;
+        let ops = element(&app, "Dashboard::operations")?;
+        let y = chat.absolute_position().y;
+        assert!(y >= ops.absolute_position().y + ops.size().height);
+        assert!(y + 34. <= 700., "the chat heading is below the first screen at {width}px (y={y})");
+        assert!((deck.size().width - chat.size().width).abs() < 1.);
+        assert!(deck.size().width <= 1440.);
+        assert!((chat.absolute_position().x * 2. + chat.size().width - f32::from(width)).abs() <= 15.);
+        assert_eq!(ElementHandle::find_by_element_id(&app, "OpsCard::latest-operation").count(), 3);
+
+        let opened = Rc::new(Cell::new(-1));
+        let observed = opened.clone();
+        app.on_op_show(move |i| observed.set(i));
+        element(&app, "OpsCard::preview-slatepack")?.invoke_accessible_default_action();
+        assert_eq!(opened.get(), 0);
+        element(&app, "OpsCard::all-payments")?.invoke_accessible_default_action();
+        assert_eq!(app.get_page(), 5);
+        app.hide()?;
+    }
+    Ok(())
+}
+
+#[test]
+fn desktop_overview_stays_in_place_across_sync_and_balance_changes() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::desktop_overview_stays_in_place_across_sync_and_balance_changes")? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    for width in [1140, 1280] {
+        let app = screen.open(width)?;
+        crate::set_language(&app, "ru");
+        app.set_verified_good(false);
+        app.set_balance("0.00".into());
+        app.set_verified_chip("ПРОВЕРЯЕТСЯ".into());
+        app.set_balance_note("можно тратить · в резерве 0.00 · созревает 0.00 · поиск ваших средств ещё идёт".into());
+        app.set_sync_stages(crate::model([
+            ("Заголовки блоков", "проверены до 4 126 725"),
+            ("Состояние сети", "собрано и проверено"),
+            ("Блоки", "до вершины, 4 126 725"),
+            ("Вершина", "ждём подтверждения вершины публичными нодами"),
+            ("Кошелёк", "на вершине, блок 4 126 725"),
+            ("Поиск давних денег", "часть 1 696 из 4 597 · найдено 0"),
+        ].into_iter().map(|(label, value)| crate::ui::SyncRow {
+            label: label.into(), value: value.into(), tone: 3,
+        }).collect()));
+        screen.paint(width);
+        let geometry = || -> TestResult<_> {
+            [
+                "Dashboard::balance-overview",
+                "Dashboard::network-overview",
+                "Dashboard::quick-cards",
+                "Dashboard::operations",
+                "Dashboard::conversation",
+            ].into_iter().map(|id| element(&app, id).map(|card| (card.absolute_position(), card.size()))).collect::<TestResult<Vec<_>>>()
+        };
+        let initial = geometry()?;
+        let button_y = button(&app, "Отправить")?.absolute_position().y;
+        assert!(element(&app, "Dashboard::network-overview")?.size().width >= 420.);
+        app.set_search_progress(0.7);
+        app.set_balance("8.04818687".into());
+        app.set_balance_note("можно тратить · резерв 0.00".into());
+        app.set_incoming("Входит 0.06 GRIN · ждёт блока".into());
+        app.set_verified_good(true);
+        app.set_verified_chip("ПРОВЕРЕНО".into());
+        app.set_sync_stages(crate::model(vec![crate::ui::SyncRow { label: "Кошелёк".into(), value: "на вершине".into(), tone: 1 }]));
+        screen.paint(width);
+        assert_eq!(geometry()?, initial);
+        assert_eq!(button(&app, "Отправить")?.absolute_position().y, button_y);
+        let balance = element(&app, "Dashboard::balance-overview")?;
+        let receive = button(&app, "Получить")?;
+        let bottom = balance.absolute_position().y + balance.size().height;
+        let margin = bottom - receive.absolute_position().y - receive.size().height;
+        assert!((14. ..=18.).contains(&margin), "payment buttons have a {margin}px bottom margin at {width}px");
+        app.hide()?;
+    }
+    Ok(())
+}
+
+#[test]
+fn desktop_shows_every_sync_stage_without_inner_scrolling() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::desktop_shows_every_sync_stage_without_inner_scrolling")? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    for width in [980, 1140, 1280] {
+        let app = screen.open(width)?;
+        crate::set_language(&app, "en");
+        app.set_verified_good(false);
+        app.set_verified_chip("SEARCHING".into());
+        app.set_search_progress(0.81);
+        app.set_sync_stages(crate::model([
+            ("Block headers", "verified to 4 126 725"),
+            ("Network state", "collected and checked"),
+            ("Blocks", "to the tip, 4 126 725"),
+            ("Tip", "confirmed by public nodes"),
+            ("Wallet", "at the tip, block 4 126 725"),
+            ("Looking for old funds", "part 1 696 of 4 597 · found 0"),
+        ].into_iter().map(|(label, value)| crate::ui::SyncRow {
+            label: label.into(), value: value.into(), tone: 3,
+        }).collect()));
+        screen.paint(width);
+        let check_stages = || -> TestResult {
+            let card = element(&app, "Dashboard::network-overview")?;
+            let top = card.absolute_position().y;
+            let bottom = top + card.size().height;
+            let values: Vec<_> = ElementHandle::find_by_element_id(&app, "SyncStage::stage-value").collect();
+            assert_eq!(values.len(), 6);
+            for value in values {
+                let position = value.absolute_position();
+                assert!(position.y >= top && value.size().height >= 14.);
+                assert!(position.y + value.size().height <= bottom - 8.,
+                    "a sync value extends past the card at {width}px");
+            }
+            Ok(())
+        };
+        check_stages()?;
+        button(&app, "Nostr relays")?.invoke_accessible_default_action();
+        screen.paint(width);
+        button(&app, "Save")?;
+        check_stages()?;
+        app.hide()?;
+    }
+    Ok(())
+}
+
+#[test]
+fn access_warning_and_long_path_actions_fit_without_losing_the_path() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::access_warning_and_long_path_actions_fit_without_losing_the_path")? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    let path = format!("C:\\GrinSight\\{}\\profile.json", "Имя_папки_без_пробелов".repeat(21));
+    for (width, stacked) in [(360, true), (1280, false)] {
+        let app = screen.open(width)?;
+        app.set_page(0);
+        crate::set_language(&app, "ru");
+        app.set_storage_shared(true);
+        app.set_short_password(true);
+        screen.paint(width);
+        assert!(button(&app, "Проверить доступ").is_err());
+        app.set_page(1);
+        let weak = app.as_weak();
+        let reported_path = path.clone();
+        app.on_check_storage(move || {
+            if let Some(app) = weak.upgrade() {
+                app.set_storage_check_rows(crate::model(vec![crate::ui::StorageAccessRow {
+                    path: reported_path.as_str().into(),
+                    caption: "Файл кошелька · Общий доступ".into(),
+                }]));
+                app.set_storage_check_open(true);
+            }
+        });
+        screen.paint(width);
+
+        let caption = element(&app, if stacked {
+            "StorageWarning::stacked-caption"
+        } else {
+            "StorageWarning::wide-caption"
+        })?;
+        let warning = button(&app, "Проверить доступ")?;
+        let warning_x = warning.absolute_position().x;
+        assert!(warning.size().width >= 120.);
+        assert!(warning_x >= 0. && warning_x + warning.size().width <= f32::from(width));
+        if stacked {
+            assert!(warning.size().height >= 44.);
+            assert!(warning.absolute_position().y >= caption.absolute_position().y + caption.size().height);
+        } else {
+            assert!(warning_x >= caption.absolute_position().x + caption.size().width);
+            assert!(warning_x < 580., "warning action stretched across the desktop");
+        }
+        warning.invoke_accessible_default_action();
+        screen.paint(width);
+        assert!(app.get_storage_check_open());
+        let label = element(&app, "PathLine::path-label")?;
+        let copy = element(&app, "PathLine::copy-icon")?;
+        let label_x = label.absolute_position().x;
+        let copy_x = copy.absolute_position().x;
+        assert!(label_x >= 0. && label_x + label.size().width <= copy_x);
+        assert!(copy_x + copy.size().width <= f32::from(width));
+        assert!((34. ..=44.).contains(&copy.size().width));
+        assert!(label.size().height > 24., "long path stayed on a single line");
+        assert_eq!(label.accessible_label().as_deref(), Some(path.as_str()));
+        copy.invoke_accessible_default_action();
+        assert_eq!(screen.clipboard.borrow().as_str(), path);
+
+        let check_again = element(&app, "StorageAccessSheet::check-again")?;
+        let check_x = check_again.absolute_position().x;
+        assert!(check_x >= 0. && check_x + check_again.size().width <= f32::from(width));
+        app.set_storage_check_open(false);
+        screen.paint(width);
+        button(&app, "Сменить пароль")?.invoke_accessible_default_action();
+        assert_eq!(app.get_sheet(), 7);
+        app.hide()?;
+    }
+    Ok(())
+}

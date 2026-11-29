@@ -6,6 +6,7 @@ publish = false
 description = "The wallet process: opens a profile by password, runs the payment core and starts the transport process; speaks JSON-RPC lines on standard input and output"
 
 [dependencies]
+fly-paycore-mailbox = { path = "../mailbox" }
 fly-paycore-bridge = { path = "../bridge" }
 fly-paycore-wallet = { path = "../wallet" }
 fly-paycore-store = { path = "../store" }
@@ -15,10 +16,22 @@ grin_keychain = { path = "../../vendor/grin/keychain" }
 grin_core = { path = "../../vendor/grin/core" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+age = { version = "=0.8.2", default-features = false }
+bech32 = "=0.8.1"
+ed25519-dalek = "2"
+hkdf = "0.12"
+hmac = "0.12"
+x25519-dalek = "2"
+sha2 = "0.10"
+tempfile = "3.27"
+url = "2"
 zeroize = "1"
 getrandom = "0.2"
 chacha20poly1305 = { version = "0.10", default-features = false, features = ["alloc"] }
 scrypt = { path = "../../vendor/scrypt-0.9-research", default-features = false }
+
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
+rustix = { version = "1.1.6", features = ["fs"] }
 
 [features]
 # Builds a second program with a stand-in chain and a stand-in transport for

@@ -1,6 +1,7 @@
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, clippy::arithmetic_side_effects, clippy::cast_possible_truncation)]
-
 use super::*;
+#[path = "../../../test-support/checked.rs"]
+mod checked;
+use checked::{Checked, TestFailure, TestResult};
 
 // ---- О1: one line of someone else's text
 
@@ -116,88 +117,101 @@ fn amounts_are_exact_and_formatted_one_way() {
 
 // ---- О7: addresses
 
-fn encode(hrp: &str, data: &[u8]) -> String {
+fn encode(hrp: &str, data: &[u8]) -> TestResult<String> {
     let expanded: Vec<u8> = hrp.bytes().map(|b| b >> 5).chain([0]).chain(hrp.bytes().map(|b| b & 31)).collect();
     let pm = polymod(expanded.iter().copied().chain(data.iter().copied()).chain([0; 6])) ^ 1;
     let mut out = format!("{hrp}1");
-    for v in data.iter().copied().chain((0..6).map(|i| ((pm >> (5 * (5 - i))) & 31) as u8)) {
-        out.push(CHARSET[v as usize] as char);
+    let checksum = [25, 20, 15, 10, 5, 0].map(|shift| (pm >> shift) & 31);
+    for v in data.iter().copied().map(u32::from).chain(checksum) {
+        let index = usize::try_from(v).checked()?;
+        out.push(char::from(*CHARSET.get(index).checked()?));
     }
-    out
+    Ok(out)
 }
 
-fn sample_address(seed: u8) -> String {
+fn sample_address(seed: u8) -> TestResult<String> {
     let data: Vec<u8> = (0..52u8).map(|i| (i.wrapping_mul(7).wrapping_add(seed)) % 32).collect();
     encode(ADDRESS_PREFIX, &data)
 }
 
 #[test]
-fn the_check_sum_is_bech32() {
+fn the_check_sum_is_bech32() -> TestResult {
     // Vectors from BIP 173.
-    let vector = |s: &str| {
-        let (hrp, data) = s.rsplit_once('1').unwrap();
-        let values: Vec<u8> = data.bytes().map(|b| CHARSET.iter().position(|c| *c == b).unwrap() as u8).collect();
-        checksum_ok(hrp, &values)
+    let vector = |s: &str| -> TestResult<bool> {
+        let (hrp, data) = s.rsplit_once('1').checked()?;
+        let values = data.bytes().map(|b| {
+            let index = CHARSET.iter().position(|c| *c == b).checked()?;
+            u8::try_from(index).checked()
+        }).collect::<TestResult<Vec<_>>>()?;
+        Ok(checksum_ok(hrp, &values))
     };
-    assert!(vector("a12uel5l"));
-    assert!(vector("abcdef1qpzry9x8gf2tvdw0s3jn54khce6mua7lmqqqxw"));
-    assert!(vector("split1checkupstagehandshakeupstreamerranterredcaperred2y9e3w"));
-    assert!(!vector("a12uel5m"));
+    assert!(vector("a12uel5l")?);
+    assert!(vector("abcdef1qpzry9x8gf2tvdw0s3jn54khce6mua7lmqqqxw")?);
+    assert!(vector("split1checkupstagehandshakeupstreamerranterredcaperred2y9e3w")?);
+    assert!(!vector("a12uel5m")?);
+    Ok(())
 }
 
 #[test]
-fn a_good_address_is_split_into_groups() {
-    let text = sample_address(3);
-    let a = address(&text).unwrap();
+fn a_good_address_is_split_into_groups() -> TestResult {
+    let text = sample_address(3)?;
+    let a = address(&text).checked()?;
     assert_eq!(a.full, text);
-    assert_eq!(a.groups[0], "grin1");
+    assert_eq!(a.groups.first().map(String::as_str), Some("grin1"));
     assert!(a.groups.iter().skip(1).rev().skip(1).all(|g| g.len() == 4));
     assert_eq!(a.groups.concat(), text);
     let short = a.short();
-    assert!(short.starts_with(&text[..11]) && short.ends_with(&text[text.len() - 6..]), "{short}");
-    assert_eq!(address(&text.to_ascii_uppercase()).unwrap().full, text, "all upper case is the same address");
+    let suffix = text.len().checked_sub(6).checked()?;
+    assert!(short.starts_with(text.get(..11).checked()?) && short.ends_with(text.get(suffix..).checked()?), "{short}");
+    assert_eq!(address(&text.to_ascii_uppercase()).checked()?.full, text, "all upper case is the same address");
+    Ok(())
 }
 
 #[test]
-fn a_wrong_address_is_refused() {
-    let text = sample_address(5);
+fn a_wrong_address_is_refused() -> TestResult {
+    let text = sample_address(5)?;
     // One character changed.
     let mut chars: Vec<char> = text.chars().collect();
-    let i = 20;
-    chars[i] = if chars[i] == 'q' { 'p' } else { 'q' };
+    let character = chars.get_mut(20).checked()?;
+    *character = if *character == 'q' { 'p' } else { 'q' };
     let typo: String = chars.into_iter().collect();
     assert_eq!(address(&typo), Err(AddressError::Checksum));
     // Two neighbours swapped.
     let mut chars: Vec<char> = text.chars().collect();
-    let j = (6..chars.len() - 1).find(|j| chars[*j] != chars[*j + 1]).unwrap();
-    chars.swap(j, j + 1);
+    let j = chars.windows(2).enumerate().skip(6).find_map(|(j, pair)| {
+        let [first, second] = pair else { return None };
+        (first != second).then_some(j)
+    }).checked()?;
+    chars.swap(j, j.checked_add(1).checked()?);
     assert_eq!(address(&chars.into_iter().collect::<String>()), Err(AddressError::Checksum));
     // Mixed case, foreign letters, other prefix, length.
-    let k = text.char_indices().skip(5).find(|(_, c)| c.is_ascii_lowercase()).unwrap().0;
+    let k = text.char_indices().skip(5).find(|(_, c)| c.is_ascii_lowercase()).checked()?.0;
     let mut mixed = text.clone();
-    mixed.replace_range(k..k + 1, &text[k..k + 1].to_ascii_uppercase());
+    let range = k..k.checked_add(1).checked()?;
+    mixed.replace_range(range.clone(), &text.get(range).checked()?.to_ascii_uppercase());
     assert_ne!(mixed, text);
     assert_eq!(address(&mixed), Err(AddressError::Characters));
     assert_eq!(address(&text.replacen('q', "о", 1)), Err(AddressError::Characters), "Cyrillic о");
     assert_eq!(address(&text.replacen('q', "b", 1)), Err(AddressError::Characters), "b is not in the set");
-    assert_eq!(address(&encode("xgrin", &[1; 52])), Err(AddressError::Prefix));
-    assert_eq!(address(&encode("grin", &[1; 20])), Err(AddressError::Length));
+    assert_eq!(address(&encode("xgrin", &[1; 52])?), Err(AddressError::Prefix));
+    assert_eq!(address(&encode("grin", &[1; 20])?), Err(AddressError::Length));
     assert_eq!(address(&format!("{text}{}", "q".repeat(40))), Err(AddressError::Length));
+    Ok(())
 }
 
 // ---- О8: recipient
 
 #[test]
-fn a_contact_is_named_only_for_the_very_same_address() {
-    let anya = sample_address(7);
-    let other = sample_address(8);
-    let to = address(&anya).unwrap();
+fn a_contact_is_named_only_for_the_very_same_address() -> TestResult {
+    let anya = sample_address(7)?;
+    let other = sample_address(8)?;
+    let to = address(&anya).checked()?;
     let contacts = [("Павел", other.as_str()), ("Аня", anya.as_str())];
     match recipient(&to, contacts) {
         Recipient::Contact(name) => assert_eq!(name.text, "Аня"),
-        Recipient::Unknown => panic!("Аня is a contact"),
+        Recipient::Unknown => return Err(TestFailure::new("Аня is a contact")),
     }
-    let stranger = address(&sample_address(9)).unwrap();
+    let stranger = address(&sample_address(9)?).checked()?;
     assert_eq!(recipient(&stranger, contacts), Recipient::Unknown);
     // A stored address that does not pass the check names nobody.
     assert_eq!(recipient(&to, [("Аня", "grin1broken")]), Recipient::Unknown);
@@ -205,76 +219,68 @@ fn a_contact_is_named_only_for_the_very_same_address() {
     let tricky = [("Аня\u{202E}", anya.as_str())];
     match recipient(&to, tricky) {
         Recipient::Contact(name) => assert!(name.changed && name.text == "Аня"),
-        Recipient::Unknown => panic!("still the same address"),
+        Recipient::Unknown => return Err(TestFailure::new("still the same address")),
     }
+    Ok(())
 }
 
 #[test]
-fn a_key_becomes_its_slatepack_address() {
+fn a_key_becomes_its_slatepack_address() -> TestResult {
     // Reference values from an independent encoder (BIP 173 bit grouping).
     let mut key = [0u8; 32];
     for (i, b) in key.iter_mut().enumerate() {
-        *b = i as u8;
+        *b = u8::try_from(i).checked()?;
     }
     let main = address_of_key(&key, false);
     assert_eq!(main, "grin1qqqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8qarc0s90zndu");
     let test = address_of_key(&[255; 32], true);
     assert_eq!(test, "tgrin1llllllllllllllllllllllllllllllllllllllllllllllllllls3s80rl");
-    let a = address(&main).unwrap();
-    assert!(!a.testnet && a.groups[0] == "grin1");
-    let t = address(&test).unwrap();
-    assert!(t.testnet && t.groups[0] == "tgrin1");
+    let a = address(&main).checked()?;
+    assert!(!a.testnet && a.groups.first().map(String::as_str) == Some("grin1"));
+    let t = address(&test).checked()?;
+    assert!(t.testnet && t.groups.first().map(String::as_str) == Some("tgrin1"));
     assert!(t.short().starts_with("tgrin1llllll…"), "{}", t.short());
+    Ok(())
 }
 
 // ---- О11: the key inside an address
 
-/// Any five-bit values as an address with a valid check sum (for tests).
-fn encode_values(hrp: &str, values: &[u8]) -> String {
-    let expanded = hrp.bytes().map(|b| b >> 5).chain(std::iter::once(0)).chain(hrp.bytes().map(|b| b & 31));
-    let pm = polymod(expanded.chain(values.iter().copied()).chain([0u8; 6])) ^ 1;
-    let mut all = values.to_vec();
-    for i in 0..6u32 {
-        all.push(((pm >> (5 * (5 - i))) & 31) as u8);
-    }
-    let mut out = format!("{hrp}1");
-    for v in all {
-        out.push(CHARSET[usize::from(v)] as char);
-    }
-    out
-}
-
 #[test]
-fn an_address_gives_back_its_key() {
+fn an_address_gives_back_its_key() -> TestResult {
     for (seed, testnet) in [(0u8, false), (7, true), (0xff, false), (0x5a, true)] {
-        let key: [u8; 32] = std::array::from_fn(|i| seed.wrapping_mul(31).wrapping_add((i as u8).wrapping_mul(13)));
+        let mut key = [0; 32];
+        for (byte, index) in key.iter_mut().zip(0u8..) {
+            *byte = seed.wrapping_mul(31).wrapping_add(index.wrapping_mul(13));
+        }
         let text = address_of_key(&key, testnet);
-        let checked = address(&text).unwrap();
+        let checked = address(&text).checked()?;
         assert_eq!(key_of_address(&checked), Some(key));
     }
     // a Mainnet key read from the Testnet form is the same key, the network differs
     let key = [9u8; 32];
-    assert_eq!(key_of_address(&address(&address_of_key(&key, true)).unwrap()), Some(key));
+    assert_eq!(key_of_address(&address(&address_of_key(&key, true)).checked()?), Some(key));
+    Ok(())
 }
 
 #[test]
-fn an_address_that_holds_something_else_gives_no_key() {
+fn an_address_that_holds_something_else_gives_no_key() -> TestResult {
     // 53 groups: a clean 32-byte key and one group more
-    let mut extra = vec![0u8; 53];
-    extra[52] = 3;
-    let long = encode_values("grin", &extra);
-    assert_eq!(key_of_address(&address(&long).unwrap()), None);
+    let mut extra = [0u8; 53];
+    *extra.last_mut().checked()? = 3;
+    let long = encode("grin", &extra)?;
+    assert_eq!(key_of_address(&address(&long).checked()?), None);
     // 51 groups: fewer
-    let short = encode_values("grin", &[1u8; 51]);
-    assert_eq!(key_of_address(&address(&short).unwrap()), None);
+    let short = encode("grin", &[1u8; 51])?;
+    assert_eq!(key_of_address(&address(&short).checked()?), None);
     // 52 groups, but the four spare bits are not zero
-    let mut values = vec![0u8; 52];
-    values[51] = 1;
-    let padded = encode_values("grin", &values);
-    assert_eq!(key_of_address(&address(&padded).unwrap()), None);
-    values[51] = 16;
-    let fine = encode_values("grin", &values);
-    assert!(key_of_address(&address(&fine).unwrap()).is_some());
+    let mut values = [0u8; 52];
+    *values.last_mut().checked()? = 1;
+    let padded = encode("grin", &values)?;
+    assert_eq!(key_of_address(&address(&padded).checked()?), None);
+    *values.last_mut().checked()? = 16;
+    let fine = encode("grin", &values)?;
+    assert!(key_of_address(&address(&fine).checked()?).is_some());
+    Ok(())
 }
 
 // ---- О12: an amount typed by a person

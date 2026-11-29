@@ -12,11 +12,62 @@ SOURCE=$(cd -- "$(dirname -- "$0")" && pwd -P)
 PHASE=${1:-all}
 case "$PHASE" in all|core) ;; *) echo 'expected all or core' >&2; exit 2;; esac
 STAMP=$(date +%Y%m%d-%H%M)
-# the version is the window's own: one line of ui/app/src/lib.rs
-VER=$(sed -nE 's/^pub const APP_VERSION: \&str = "([0-9]+\.[0-9]+\.[0-9]+A?)";.*/\1/p' "$SOURCE/ui/app/src/lib.rs")
-[ -n "$VER" ] || { echo "no APP_VERSION in ui/app/src/lib.rs"; exit 2; }
-REL="0.${STAMP//-/.}"
+VER=$(awk -v field=display -f "$SOURCE/package-version.awk" "$SOURCE/ui/app/src/lib.rs")
+NUMERIC=$(awk -v field=numeric -f "$SOURCE/package-version.awk" "$SOURCE/ui/app/src/lib.rs")
+REL=$(awk -v field=revision -f "$SOURCE/package-version.awk" "$SOURCE/ui/app/src/lib.rs")
+DEB_VERSION=$(awk -v field=deb -f "$SOURCE/package-version.awk" "$SOURCE/ui/app/src/lib.rs")
 export DEBIAN_FRONTEND=noninteractive
+release_tree=${GRINSIGHT_RELEASE_SOURCE_TREE:-}
+archive_prefix="grinsight-$VER"
+if [[ -n "$release_tree" && "$PHASE" == all ]]; then
+  record_script="$SOURCE/tools-release/build-record.py"
+  record_tool=(python3 "$record_script")
+  if ! command -v python3 >/dev/null && command -v wslpath >/dev/null && command -v py.exe >/dev/null; then
+    record_tool=(py.exe -3 "$(wslpath -w "$record_script")")
+  fi
+  record_tool+=(--source-tree "$release_tree" --vendor-fingerprint "${GRINSIGHT_VENDOR_FINGERPRINT:-}")
+  "${record_tool[@]}" begin
+  archive_prefix="GrinSight-$VER-linux"
+fi
+
+# Every checkout targeting this Debian root shares its toolchain and mounts.
+# Keep their setup and cleanup exclusive through the final package receipt.
+mkdir -p /run/lock
+exec 9>/run/lock/grinsight-linux-builder.lock
+say "waiting for the Debian 10 build root"
+flock -x 9
+
+WORK=
+PACK_WORK=
+owned_mounts=()
+cleanup() {
+  local status=$? mount_failed=0 i dir
+  trap - EXIT
+  for ((i=${#owned_mounts[@]} - 1; i >= 0; i--)); do
+    dir=${owned_mounts[i]}
+    if mountpoint -q "$dir" && ! umount "$dir"; then
+      say "could not unmount $dir"
+      mount_failed=1
+    fi
+  done
+  if [[ -n "$WORK" ]]; then
+    if ((mount_failed)); then
+      say "keeping the workspace with a remaining mount: $WORK"
+    elif ! rm -rf -- "$WORK"; then
+      status=1
+    fi
+  fi
+  if [[ -n "$PACK_WORK" ]] && ! rm -rf -- "$PACK_WORK"; then
+    status=1
+  fi
+  if ((mount_failed && status == 0)); then
+    status=1
+  fi
+  exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 # ---- the old root, once
 if [ ! -x "$OLD/usr/bin/apt-get" ]; then
@@ -26,13 +77,15 @@ if [ ! -x "$OLD/usr/bin/apt-get" ]; then
   debootstrap --variant=minbase --keyring="$KEYS" buster "$OLD" http://archive.debian.org/debian >/dev/null
 fi
 command -v rpmbuild >/dev/null || apt-get install -y -q --no-install-recommends rpm >/dev/null
-mountpoint -q "$OLD/proc" || mount -t proc proc "$OLD/proc"
-mountpoint -q "$OLD/dev" || mount --bind /dev "$OLD/dev"
+if ! mountpoint -q "$OLD/proc"; then
+  owned_mounts+=("$OLD/proc")
+  mount -t proc proc "$OLD/proc"
+fi
+if ! mountpoint -q "$OLD/dev"; then
+  owned_mounts+=("$OLD/dev")
+  mount --bind /dev "$OLD/dev"
+fi
 cp /etc/resolv.conf "$OLD/etc/resolv.conf"
-mkdir -p "$OLD/root/src/GrinSight/FlyClient/.tools"
-mountpoint -q "$OLD/root/src/GrinSight/FlyClient/.tools" || { mount --bind /mnt/c/DHW/GrinSight/FlyClient/.tools "$OLD/root/src/GrinSight/FlyClient/.tools"; mount -o remount,bind,ro "$OLD/root/src/GrinSight/FlyClient/.tools"; }
-cleanup() { umount "$OLD/root/src/GrinSight/FlyClient/.tools" 2>/dev/null || true; umount "$OLD/dev" 2>/dev/null || true; umount "$OLD/proc" 2>/dev/null || true; }
-trap cleanup EXIT
 
 if [ ! -x "$OLD/root/.cargo/bin/cargo" ]; then
   say "tools in the Debian 10 root"
@@ -46,102 +99,119 @@ fi
 chroot "$OLD" bash -c 'ldd --version | head -1; /root/.cargo/bin/rustc --version'
 
 say "copying the candidate sources from $SOURCE"
-SRC="$OLD/root/src/grinsight-release"
+WORK=$(mktemp -d "$OLD/root/grinsight-linux.XXXXXXXX")
+CHROOT_WORK="/root/${WORK##*/}"
+SRC="$WORK/src"
 mkdir -p "$SRC"
-rsync -a --delete --exclude '/target*' --exclude '/vendor-crates' --exclude '/ui/vendor-crates' \
+rsync -a --exclude '/target*' --exclude '/vendor-crates' --exclude '/ui/vendor-crates' \
   --exclude '/transport/vendor-sets' --exclude '/*.log' --exclude '/logs/' --exclude '/points-out/' "$SOURCE/" "$SRC/"
-# Use the offline registries already prepared in this build root. On a new
-# builder copy the registries provided with the source distribution instead.
+# Use only this checkout's prepared registries, without duplicating them inside the chroot.
 for dir in vendor-crates ui/vendor-crates transport/vendor-sets; do
-  if [[ ! -e "$SRC/$dir" && ! -L "$SRC/$dir" ]]; then
-    if [[ -d "$OLD/root/src/core-v0.2/$dir" ]]; then
-      ln -s "/root/src/core-v0.2/$dir" "$SRC/$dir"
-    else
-      mkdir -p "$SRC/$dir"
-      rsync -aL "$SOURCE/$dir/" "$SRC/$dir/"
-    fi
-  fi
+  [[ -d "$SOURCE/$dir" ]] || { say "Missing $dir; run tools-audit/release-cargo-sources.py prepare first"; exit 1; }
+  dest="$SRC/$dir"
+  mkdir -p "$dest"
+  if mountpoint -q "$dest"; then say "Registry mount already active: $dest"; exit 1; fi
+  owned_mounts+=("$dest")
+  mount --bind "$SOURCE/$dir" "$dest"
+  mount -o remount,bind,ro "$dest"
 done
 
 say "building (glibc 2.28)"
-chroot "$OLD" bash -c 'set -e; export PATH=/root/.cargo/bin:$PATH CARGO_TARGET_DIR=/root/target
-  b() { t=$SECONDS; (cd "/root/src/grinsight-release/$1" && shift && cargo build --release --locked --offline -q "$@"); echo "  built in $((SECONDS - t)) s"; }
+chroot "$OLD" bash -c 'set -e; export PATH=/root/.cargo/bin:$PATH CARGO_TARGET_DIR="$2/target"
+  build_dir=$2
+  b() {
+    local t=$SECONDS
+    (cd "$build_dir/src/$1" && shift && cargo build --release --locked --offline -q "$@")
+    echo "  built in $((SECONDS - t)) s"
+  }
   b paycore/host --bin fly-paycore-host
   b chain/fly-chain --bin fly-chain
   b transport/mailbox-nostr --bin fly-mailbox
   b onion --bin fly-onion
   if [[ $1 == core ]]; then exit 0; fi
-  CARGO_TARGET_DIR=/root/target-ui b ui/app --bin fly-ui' bash "$PHASE"
+  CARGO_TARGET_DIR="$2/target-ui" b ui/app --bin fly-ui' bash "$PHASE" "$CHROOT_WORK"
 if [[ $PHASE == core ]]; then say "core phase complete"; exit 0; fi
 
 say "scenario on Debian 10 (the oldest system)"
-chroot "$OLD" bash -c 'set -euo pipefail; T=$(mktemp -d); trap '\''rm -rf "$T"'\'' EXIT; /root/target-ui/release/fly-ui --scenario "$T/out" --host /root/target/release/fly-paycore-host --profile "$T/p" --guard-dir "$T/g" | tail -1'
+chroot "$OLD" bash -c 'set -euo pipefail; T=$(mktemp -d); trap '\''rm -rf "$T"'\'' EXIT
+  "$1/target-ui/release/fly-ui" --scenario "$T/out" --host "$1/target/release/fly-paycore-host" --profile "$T/p" --guard-dir "$T/g" | tail -1' bash "$CHROOT_WORK"
 
 # ---- one fresh tree for every package
 PACK_WORK=$(mktemp -d /tmp/grinsight-linux-package.XXXXXXXX)
-trap 'cleanup; rm -rf -- "$PACK_WORK"' EXIT
 TREE="$PACK_WORK/tree"
 mkdir "$TREE"
-LIB=/usr/lib/grinsight-light
-install -D -m755 "$OLD/root/target-ui/release/fly-ui" "$TREE$LIB/fly-ui"
-for p in fly-paycore-host fly-chain fly-mailbox fly-onion; do install -D -m755 "$OLD/root/target/release/$p" "$TREE$LIB/bin/$p"; done
-strip "$TREE$LIB/fly-ui" "$TREE$LIB/bin/"*
+# Keep the published Flutter package grinsight installable alongside this one.
+PACKAGE=grinsight-wallet
+LIB=/usr/lib/$PACKAGE
+install -D -m755 "$WORK/target-ui/release/fly-ui" "$TREE$LIB/grinsight"
+install -D -m755 "$WORK/target/release/fly-paycore-host" "$TREE$LIB/bin/grinsight-host"
+for p in chain mailbox onion; do
+  install -D -m755 "$WORK/target/release/fly-$p" "$TREE$LIB/bin/grinsight-$p"
+done
+strip "$TREE$LIB/grinsight" "$TREE$LIB/bin/"*
 # The program for Tor bridges is not built here: the lyrebird of the official Tor Expert
 # Bundle. Its SHA-256 is the one of the list of checksums signed by the Tor Browser
 # developers (checked when the Windows package is made: get-tor-bridge-programs.ps1).
 PT_VER=16.0.1
 PT=tor-expert-bundle-linux-x86_64-$PT_VER.tar.gz
 PT_SUM=7039cb16060ab22e669852e55774d894b55f25ea8bd0ab7194d3478429a58725
-[ -f "/root/$PT" ] || curl -fsSL -o "/root/$PT" "https://dist.torproject.org/torbrowser/$PT_VER/$PT"
-echo "$PT_SUM  /root/$PT" | sha256sum -c - || { say "the Tor Expert Bundle was not accepted"; exit 1; }
-mkdir -p "$PACK_WORK/pt" && tar -xzf "/root/$PT" -C "$PACK_WORK/pt"
+PT_ARCHIVE="$PACK_WORK/$PT"
+if [ -f "/root/$PT" ]; then
+  cp -- "/root/$PT" "$PT_ARCHIVE"
+else
+  curl -fsSL -o "$PT_ARCHIVE" "https://dist.torproject.org/torbrowser/$PT_VER/$PT"
+fi
+printf '%s  %s\n' "$PT_SUM" "$PT_ARCHIVE" | sha256sum -c - || { say "the Tor Expert Bundle was not accepted"; exit 1; }
+mkdir -p "$PACK_WORK/pt" && tar -xzf "$PT_ARCHIVE" -C "$PACK_WORK/pt"
 install -D -m755 "$PACK_WORK/pt/tor/pluggable_transports/lyrebird" "$TREE$LIB/bin/lyrebird"
-install -D -m644 "$PACK_WORK/pt/docs/lyrebird.txt" "$TREE/usr/share/doc/grinsight-light/LICENSE-lyrebird.txt"
+install -D -m644 "$PACK_WORK/pt/docs/lyrebird.txt" "$TREE/usr/share/doc/$PACKAGE/LICENSE-lyrebird.txt"
 say "lyrebird: $(sha256sum "$TREE$LIB/bin/lyrebird" | cut -c1-16) $(stat -c %s "$TREE$LIB/bin/lyrebird") bytes"
 mkdir -p "$TREE/usr/bin"
-cat > "$TREE/usr/bin/grinsight-light" <<'SH'
+cat > "$TREE/usr/bin/$PACKAGE" <<SH
 #!/bin/sh
-# GrinSight: the window and the wallet's programs. The wallet lives in
-# ~/.local/share/grinsight-light/profile; the guard against rollback in
-# ~/.local/state/grinsight-light/guard (the wallet process's default).
-DATA="${XDG_DATA_HOME:-$HOME/.local/share}/grinsight-light"
-LIB=/usr/lib/grinsight-light
-exec "$LIB/fly-ui" --host "$LIB/bin/fly-paycore-host" --profile "$DATA/profile" \
-  --chain "$LIB/bin/fly-chain" --onion "$LIB/bin/fly-onion" --transport "$LIB/bin/fly-mailbox" --relay wss://relay.floonet.dev "$@"
+exec "$LIB/grinsight" --installed-layout "\$@"
 SH
-chmod 755 "$TREE/usr/bin/grinsight-light"
-install -D -m644 "$SRC/ui/app/images/icon.png" "$TREE/usr/share/pixmaps/grinsight-light.png"
-mkdir -p "$TREE/usr/share/applications" "$TREE/usr/share/doc/grinsight-light" "$TREE/usr/share/licenses/grinsight-light"
-cat > "$TREE/usr/share/applications/grinsight-light.desktop" <<'DESK'
+chmod 755 "$TREE/usr/bin/$PACKAGE"
+install -D -m644 "$SRC/ui/app/images/icon.png" "$TREE/usr/share/pixmaps/$PACKAGE.png"
+mkdir -p "$TREE/usr/share/applications" "$TREE/usr/share/doc/$PACKAGE" "$TREE/usr/share/licenses/$PACKAGE"
+cat > "$TREE/usr/share/applications/$PACKAGE.desktop" <<DESK
 [Desktop Entry]
 Type=Application
 Name=GrinSight
 Comment=Grin wallet
 Comment[ru]=Кошелёк Grin
-Exec=grinsight-light
-Icon=grinsight-light
+Exec=$PACKAGE
+Icon=$PACKAGE
 Terminal=false
 Categories=Office;Finance;
 DESK
-cp "$SRC/dist-files/LICENSE-GPL-3.0.txt" "$TREE/usr/share/licenses/grinsight-light/LICENSE-GPL-3.0.txt"
+cp "$SRC/dist-files/LICENSE-GPL-3.0.txt" "$TREE/usr/share/licenses/$PACKAGE/LICENSE-GPL-3.0.txt"
 for font in Inter DejaVu WalletCJK; do
-  install -m644 "$SRC/ui/app/fonts/LICENSE-$font.txt" "$TREE/usr/share/licenses/grinsight-light/"
+  install -m644 "$SRC/ui/app/fonts/LICENSE-$font.txt" "$TREE/usr/share/licenses/$PACKAGE/"
 done
-printf 'GrinSight\nThe interface (fly-ui) is distributed under the GNU General Public License,\nversion 3 only; the text is in /usr/share/licenses/grinsight-light/.\n' > "$TREE/usr/share/doc/grinsight-light/copyright"
+printf 'GrinSight\nThe interface is distributed under the GNU General Public License,\nversion 3 only. The text is in /usr/share/licenses/%s/.\n' "$PACKAGE" > "$TREE/usr/share/doc/$PACKAGE/copyright"
 OUT="$PACK_WORK/out" && mkdir "$OUT"
 
 # ---- .deb (dependencies as Debian 10 names them: the lowest versions)
-DEB="$OUT/grinsight-light_${VER}~${STAMP}_amd64.deb"
+DEB="$OUT/grinsight_${DEB_VERSION}_amd64.deb"
+if [[ -n "$release_tree" ]]; then DEB="$OUT/$archive_prefix-amd64.deb"; fi
 D="$PACK_WORK/debroot" && cp -a "$TREE" "$D" && mkdir -p "$D/DEBIAN"
-DEPS=$(chroot "$OLD" bash -c 'set -e; w=$(mktemp -d); trap '\''rm -rf "$w"'\'' EXIT; cd "$w"; mkdir debian; touch debian/control; dpkg-shlibdeps -O -e /root/target-ui/release/fly-ui -e /root/target/release/fly-paycore-host -e /root/target/release/fly-chain -e /root/target/release/fly-mailbox -e /root/target/release/fly-onion 2>/dev/null' | sed -n 's/^shlibs:Depends=//p')
+printf 'deb\n' > "$D$LIB/update-package-format"
+DEPS=$(chroot "$OLD" bash -c 'set -e; w=$(mktemp -d); trap '\''rm -rf "$w"'\'' EXIT
+  cd "$w"; mkdir debian; touch debian/control
+  dpkg-shlibdeps -O -e "$1/target-ui/release/fly-ui" -e "$1/target/release/fly-paycore-host" \
+    -e "$1/target/release/fly-chain" -e "$1/target/release/fly-mailbox" -e "$1/target/release/fly-onion" 2>/dev/null' \
+  bash "$CHROOT_WORK" | sed -n 's/^shlibs:Depends=//p')
 [ -n "$DEPS" ] || { say 'No ELF dependency metadata'; exit 1; }
 cat > "$D/DEBIAN/control" <<CTRL
-Package: grinsight-light
-Version: ${VER}~${STAMP}
+Package: $PACKAGE
+Version: ${DEB_VERSION}
 Architecture: amd64
 Maintainer: GrinSight <grinsight@localhost>
 Installed-Size: $(du -sk "$D/usr" | cut -f1)
 Depends: $DEPS
+Conflicts: grinsight-light
+Replaces: grinsight-light
 Recommends: libxkbcommon-x11-0, libwayland-client0, libgl1 | libgl1-mesa-glx, libegl1 | libegl1-mesa
 Section: utils
 Priority: optional
@@ -150,18 +220,21 @@ Description: GrinSight — Grin wallet
  operators, its own Tor) and keeps keys in a separate process from the window.
 CTRL
 dpkg-deb --build --root-owner-group "$D" "$DEB" >/dev/null
+[ "$(dpkg-deb -f "$DEB" Package)" = "$PACKAGE" ]
+[ "$(dpkg-deb -f "$DEB" Version)" = "$DEB_VERSION" ]
 say "deb: $(basename "$DEB") — Depends: $DEPS"
 
 # ---- .rpm (requirements found by rpm itself from the programs)
 R="$PACK_WORK/rpmbuild" && mkdir -p "$R"/{SPECS,BUILD,RPMS,SOURCES,SRPMS,BUILDROOT}
-cat > "$R/SPECS/grinsight-light.spec" <<SPEC
-Name: grinsight-light
-Version: $VER
+cat > "$R/SPECS/$PACKAGE.spec" <<SPEC
+Name: $PACKAGE
+Version: $NUMERIC
 Release: $REL
 Summary: GrinSight — Grin wallet
 License: GPL-3.0-only
 BuildArch: x86_64
 AutoReqProv: yes
+Obsoletes: grinsight-light
 Recommends: libxkbcommon-x11, libwayland-client, mesa-libGL, mesa-libEGL
 %description
 A Grin wallet that checks the chain itself (public nodes of several
@@ -169,37 +242,41 @@ operators, its own Tor) and keeps keys in a separate process from the window.
 %install
 mkdir -p %{buildroot}
 cp -a $TREE/. %{buildroot}/
+printf 'rpm\n' > %{buildroot}$LIB/update-package-format
 %files
-/usr/bin/grinsight-light
-/usr/lib/grinsight-light
-/usr/share/applications/grinsight-light.desktop
-/usr/share/pixmaps/grinsight-light.png
-/usr/share/doc/grinsight-light
-/usr/share/licenses/grinsight-light
+/usr/bin/$PACKAGE
+$LIB
+/usr/share/applications/$PACKAGE.desktop
+/usr/share/pixmaps/$PACKAGE.png
+/usr/share/doc/$PACKAGE
+/usr/share/licenses/$PACKAGE
 SPEC
-rpmbuild --define "_topdir $R" --define "_build_id_links none" --define "debug_package %{nil}" --define "__strip /bin/true" -bb "$R/SPECS/grinsight-light.spec" >/dev/null 2>&1 || { rpmbuild --define "_topdir $R" --define "_build_id_links none" --define "debug_package %{nil}" -bb "$R/SPECS/grinsight-light.spec" 2>&1 | tail -20; exit 1; }
+rpmbuild --define "_topdir $R" --define "_build_id_links none" --define "debug_package %{nil}" --define "__strip /bin/true" -bb "$R/SPECS/$PACKAGE.spec" >/dev/null 2>&1 || { rpmbuild --define "_topdir $R" --define "_build_id_links none" --define "debug_package %{nil}" -bb "$R/SPECS/$PACKAGE.spec" 2>&1 | tail -20; exit 1; }
 RPM=$(ls "$R"/RPMS/x86_64/*.rpm)
-cp "$RPM" "$OUT/"
-say "rpm: $(basename "$RPM")"
+[ "$(rpm -qp --queryformat '%{NAME} %{VERSION}-%{RELEASE}' "$RPM")" = "$PACKAGE $NUMERIC-$REL" ]
+RELEASE_RPM="$archive_prefix-x86_64.rpm"
+cp "$RPM" "$OUT/$RELEASE_RPM"
+say "rpm: $RELEASE_RPM"
 rpm -qpR "$RPM" 2>/dev/null | grep -v '^rpmlib' | sed 's/^/  requires: /'
 
 # ---- .tar.gz and PKGBUILD (Arch; the archive also works by hand anywhere)
-TGZ="grinsight-light-${VER}.${STAMP//-/.}-x86_64.tar.gz"
+TGZ="$archive_prefix-x86_64.tar.gz"
 tar -C "$TREE" --owner=0 --group=0 -czf "$OUT/$TGZ" usr
 SUM=$(sha256sum "$OUT/$TGZ" | cut -d' ' -f1)
 cat > "$OUT/PKGBUILD" <<PKG
 # Maintainer: GrinSight
 # Installs the prebuilt GrinSight (built against glibc 2.28) from the archive next to this file.
-pkgname=grinsight-light-bin
-pkgver=${VER}.${STAMP//-/.}
-pkgrel=1
+pkgname=$PACKAGE-bin
+pkgver=$NUMERIC
+pkgrel=$REL
 pkgdesc="GrinSight — Grin wallet"
 arch=('x86_64')
 license=('GPL-3.0-only')
 depends=('glibc' 'gcc-libs' 'fontconfig')
 optdepends=('libxkbcommon-x11: X11 keyboard' 'wayland: Wayland' 'libglvnd: OpenGL')
-provides=('grinsight-light')
-conflicts=('grinsight-light')
+provides=('$PACKAGE')
+conflicts=('$PACKAGE' 'grinsight-light' 'grinsight-light-bin')
+replaces=('grinsight-light-bin')
 source=("$TGZ")
 sha256sums=('$SUM')
 package() {
@@ -213,15 +290,25 @@ dpkg-deb --extract "$DEB" "$PACK_WORK/deb-check"
 mkdir -p "$PACK_WORK/rpm-check" "$PACK_WORK/tar-check"
 (cd "$PACK_WORK/rpm-check" && rpm2cpio "$RPM" | cpio --quiet -id)
 tar -xzf "$OUT/$TGZ" -C "$PACK_WORK/tar-check"
-for dir in deb-check rpm-check tar-check; do
-  diff -qr "$TREE/usr" "$PACK_WORK/$dir/usr"
+for format in deb rpm; do
+  [ "$(cat "$PACK_WORK/$format-check$LIB/update-package-format")" = "$format" ]
 done
+for dir in deb-check rpm-check; do
+  diff -qr -x update-package-format "$TREE/usr" "$PACK_WORK/$dir/usr"
+done
+diff -qr "$TREE/usr" "$PACK_WORK/tar-check/usr"
 T="$PACK_WORK/scenario" && mkdir "$T"
 app="$PACK_WORK/deb-check$LIB"
-"$app/fly-ui" --scenario "$T/out" --host "$app/bin/fly-paycore-host" --profile "$T/p" --guard-dir "$T/g" | tail -1
+"$app/grinsight" --scenario "$T/out" --host "$app/bin/grinsight-host" --profile "$T/p" --guard-dir "$T/g" | tail -1
 
-DEST=/mnt/c/DHW/dist/linux-$VER-$STAMP
-mkdir -p "$DEST"
-cp "$OUT"/* "$DEST/"
-(cd "$DEST" && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+artifacts=("$(basename "$DEB")" "$RELEASE_RPM" "$TGZ" PKGBUILD)
+(cd "$OUT" && sha256sum -- "${artifacts[@]}" > SHA256SUMS.txt)
+PUBLISH=/mnt/c/DHW/dist
+mkdir -p -- "$PUBLISH"
+DEST=$(mktemp -d "$PUBLISH/linux-$VER-$STAMP.XXXXXXXX")
+(cd "$OUT" && cp -- "${artifacts[@]}" SHA256SUMS.txt "$DEST/")
+(cd "$DEST" && sha256sum --check SHA256SUMS.txt)
+if [[ -n "$release_tree" ]]; then
+  (cd "$DEST" && "${record_tool[@]}" record "$VER" linux-x86_64 "${artifacts[@]}")
+fi
 say "done: $DEST"

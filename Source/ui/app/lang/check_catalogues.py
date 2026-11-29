@@ -48,16 +48,19 @@ def main():
     static_keys = keys(STATIC, (APP / "ui").glob("*.slint"))
     dynamic_keys = keys(DYNAMIC, (APP / "src").rglob("*.rs"))
     reference = None
-    for lang in LANGUAGES:
+    # English is the source. Russian uses a PO only for Slint and keeps its
+    # runtime text next to the English text in Rust.
+    for lang in ("ru", *LANGUAGES):
         translated, runtime = entries(lang)
         errors = []
         for missing in static_keys - translated.keys():
             errors.append(("missing static", missing))
-        for missing in dynamic_keys - runtime:
-            errors.append(("missing runtime", missing))
-        if reference is not None and translated.keys() != reference:
-            errors.append(("inconsistent catalogue keys", lang))
-        reference = translated.keys()
+        if lang != "ru":
+            for missing in dynamic_keys - runtime:
+                errors.append(("missing runtime", missing))
+            if reference is not None and translated.keys() != reference:
+                errors.append(("inconsistent catalogue keys", lang))
+            reference = translated.keys()
         for key, value in translated.items():
             if not value.strip() or key.count("{}") != value.count("{}"):
                 errors.append(("empty or broken format", key))

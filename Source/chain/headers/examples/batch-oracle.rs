@@ -39,8 +39,9 @@ fn insist(ok: bool, why: &str) -> io::Result<()> {
     }
 }
 
-fn num(s: &[u8]) -> u64 {
-    u64::from_be_bytes(s.try_into().unwrap())
+fn field<const N: usize>(record: &[u8], offset: usize) -> io::Result<&[u8; N]> {
+    record.get(offset..).and_then(|rest| rest.first_chunk::<N>())
+        .ok_or_else(|| err("truncated boundary field"))
 }
 fn hex(s: &[u8]) -> String {
     s.iter().map(|b| format!("{b:02x}")).collect()
@@ -48,8 +49,10 @@ fn hex(s: &[u8]) -> String {
 
 fn file(path: &Path, limit: usize) -> io::Result<Vec<u8>> {
     let mut out = Vec::new();
+    let read_limit = u64::try_from(limit).ok().and_then(|limit| limit.checked_add(1))
+        .ok_or_else(|| err("file limit overflow"))?;
     File::open(path)?
-        .take(limit as u64 + 1)
+        .take(read_limit)
         .read_to_end(&mut out)?;
     insist(out.len() <= limit, "oversize input")?;
     Ok(out)
@@ -114,14 +117,14 @@ impl State {
         out.extend_from_slice(&tip.total_difficulty().to_num().to_be_bytes());
         out.extend_from_slice(&self.peaks.size().to_be_bytes());
         out.extend_from_slice(self.peaks.root().as_bytes());
-        out.push(self.rows.len() as u8);
+        out.push(u8::try_from(self.rows.len()).map_err(|_| err("too many DAA rows"))?);
         for r in &self.rows {
             out.extend_from_slice(&r.timestamp.to_be_bytes());
             out.extend_from_slice(&r.difficulty.to_num().to_be_bytes());
             out.extend_from_slice(&r.secondary_scaling.to_be_bytes());
             out.push(u8::from(r.is_secondary));
         }
-        out.push(self.peaks.hashes().len() as u8);
+        out.push(u8::try_from(self.peaks.hashes().len()).map_err(|_| err("too many peaks"))?);
         for h in self.peaks.hashes() {
             out.extend_from_slice(h.as_bytes());
         }
@@ -130,26 +133,32 @@ impl State {
 
     fn load(s: &[u8], image: &[u8; 32]) -> io::Result<Self> {
         insist(
-            (562..=LIMIT).contains(&s.len()) && &s[..8] == b"GSZBMH01" && &s[8..40] == image,
+            (562..=LIMIT).contains(&s.len()) && field::<8>(s, 0)? == b"GSZBMH01" && field::<32>(s, 8)? == image,
             "wrong batch schema/image",
         )?;
-        let h = num(&s[40..48]);
+        let h = u64::from_be_bytes(*field(s, 40)?);
         insist((3..=MAX_HEIGHT).contains(&h), "unsupported height")?;
-        let tip = header(&s[80..480])?;
+        let tip = header(field::<400>(s, 80)?)?;
         rules::check_any_era(&tip).map_err(|why| err(&format!("point tip: {why:?}")))?;
         insist(tip.height == h && tip.pow.edge_bits() == 29, "invalid tip")?;
-        let count = usize::from(s[560]);
-        let end = 561 + count * 21;
+        let count = usize::from(*s.get(560).ok_or_else(|| err("missing DAA count"))?);
+        let end = count.checked_mul(21).and_then(|rows| 561usize.checked_add(rows))
+            .ok_or_else(|| err("invalid DAA size"))?;
+        let leaves = h.checked_add(1).ok_or_else(|| err("height overflow"))?;
+        let recent = usize::try_from(leaves).map_err(|_| err("unsupported height"))?;
         insist(
-            count == WINDOW.min(h as usize + 1) && end < s.len(),
+            count == WINDOW.min(recent) && end < s.len(),
             "invalid DAA size",
         )?;
         let mut rows = VecDeque::new();
         let mut prev = OBSERVED_AT;
-        for raw in s[561..end].chunks_exact(21) {
-            let timestamp = num(&raw[..8]);
-            let delta = num(&raw[8..16]);
-            let scaling = u32::from_be_bytes(raw[16..20].try_into().unwrap());
+        let encoded_rows = s.get(561..end).ok_or_else(|| err("truncated DAA rows"))?;
+        let (encoded_rows, remainder) = encoded_rows.as_chunks::<21>();
+        insist(remainder.is_empty(), "truncated DAA row")?;
+        for raw in encoded_rows {
+            let timestamp = u64::from_be_bytes(*field(raw, 0)?);
+            let delta = u64::from_be_bytes(*field(raw, 8)?);
+            let scaling = u32::from_be_bytes(*field(raw, 16)?);
             insist(
                 timestamp < prev && delta > 0 && raw[20] == 1,
                 "invalid DAA row",
@@ -163,16 +172,19 @@ impl State {
             ));
             prev = timestamp;
         }
+        let current = rows.front().ok_or_else(|| err("missing DAA rows"))?;
         insist(
-            rows[0].timestamp == tip.timestamp.timestamp() as u64
-                && rows[0].secondary_scaling == tip.pow.secondary_scaling,
+            current.timestamp == tip.timestamp.timestamp() as u64
+                && current.secondary_scaling == tip.pow.secondary_scaling,
             "tip/DAA mismatch",
         )?;
-        let n = usize::from(s[end]);
-        insist(s.len() == end + 1 + n * 32, "invalid frontier length")?;
+        let after_rows = s.get(end..).ok_or_else(|| err("invalid frontier start"))?;
+        let (count, encoded_peaks) = after_rows.split_first().ok_or_else(|| err("missing frontier count"))?;
+        let (hashes, remainder) = encoded_peaks.as_chunks::<32>();
+        insist(hashes.len() == usize::from(*count) && remainder.is_empty(), "invalid frontier length")?;
         let peaks = Peaks::from_parts(
-            h + 1,
-            s[end + 1..].chunks_exact(32).map(Hash::from_vec).collect(),
+            leaves,
+            hashes.iter().map(|bytes| Hash::from_vec(bytes)).collect(),
         )
         .map_err(|_| err("invalid peak count"))?;
         // The separate receipt verifier established the C29-only ancestry of imported points.
@@ -191,7 +203,7 @@ impl State {
 
     fn next(&mut self, child: BlockHeader) -> io::Result<()> {
         insist(
-            child.height == self.tip.height + 1
+            Some(child.height) == self.tip.height.checked_add(1)
                 && child.height <= MAX_HEIGHT
                 && child.prev_hash.as_bytes() == hash_bytes(&self.tip)
                 && child.prev_root == self.peaks.root()
@@ -239,7 +251,8 @@ fn reference(source: &Path, height: u64) -> io::Result<State> {
             .map_err(|e| err(&format!("{e:?}")))?;
         let current = chain.tip().total_difficulty().to_num();
         all_secondary &= chain.tip().pow.is_secondary();
-        save_row(&mut rows, row(chain.tip(), current - td));
+        let increment = current.checked_sub(td).ok_or_else(|| err("historical work decreased"))?;
+        save_row(&mut rows, row(chain.tip(), increment));
         td = current;
     }
     Ok(State {
@@ -257,8 +270,11 @@ fn image(text: &str) -> io::Result<[u8; 32]> {
         "invalid pinned ID",
     )?;
     let mut bytes = [0; 32];
-    for (i, b) in bytes.iter_mut().enumerate() {
-        *b = u8::from_str_radix(&text[2 * i..2 * i + 2], 16).unwrap();
+    let (pairs, remainder) = text.as_bytes().as_chunks::<2>();
+    insist(pairs.len() == bytes.len() && remainder.is_empty(), "invalid pinned ID")?;
+    for (slot, pair) in bytes.iter_mut().zip(pairs) {
+        let hex = std::str::from_utf8(pair).map_err(|_| err("invalid pinned ID"))?;
+        *slot = u8::from_str_radix(hex, 16).map_err(|_| err("invalid pinned ID"))?;
     }
     Ok(bytes)
 }

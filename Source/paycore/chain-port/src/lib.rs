@@ -3,8 +3,9 @@
 //! The wallet says where it stands; the chain layer says what comes next:
 //! the next verified block, a step back, a new starting point, or nothing.
 //! The chain layer keeps no memory of the wallet and is told nothing about
-//! it but blocks of the chain it stands or stood at: no commitment, key or
-//! amount of the wallet ever travels this way.
+//! it but blocks of the chain it stands or stood at and ranges of public
+//! history it needs: no particular historical kernel, key or amount of the
+//! wallet travels in those requests.
 //! The wallet gets whole blocks and finds its own outputs itself.
 //!
 //! Two rules hold for every implementation:
@@ -20,6 +21,7 @@
 #![deny(missing_docs)]
 
 pub mod bootstrap;
+pub mod kernel;
 
 /// Length of a Pedersen commitment.
 pub const COMMIT_LEN: usize = 33;
@@ -112,6 +114,8 @@ pub enum Step {
 /// How far the chain layer is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Level {
+    /// Verified headers reached the device's waypoint on a different branch.
+    WaypointConflict,
     /// No verified state for the current chain.
     Unknown,
     /// Verified up to a height below the tip.
@@ -228,8 +232,17 @@ impl OldOutputs {
 
 /// The chain layer as the wallet sees it.
 pub trait ChainFeed {
+    /// Local checkpoint control. Only metadata and bounded file paths cross
+    /// this channel. The chain owner checks the pair and current selection.
+    fn checkpoint_control(&mut self, _request: &str) -> Result<String, String> {
+        Err("checkpoint controls are unavailable".into())
+    }
     /// What the layer vouches for now; `None` if it cannot say.
     fn status(&mut self) -> Option<Status>;
+    /// Read checked public kernel segments or locate a public PMMR leaf.
+    fn historical_kernel(&mut self, _query: kernel::Query) -> Result<kernel::Answer, Unknown> {
+        Err(Unknown)
+    }
     /// What comes after the wallet's position `at` (`None`: the wallet has
     /// no position yet).
     fn next(&mut self, at: Option<Tip>) -> Result<Step, Unknown>;
@@ -287,6 +300,8 @@ pub trait ChainFeed {
 
 /// Longest record of a starting point handed over.
 pub const MAX_POINT_LEN: usize = 64 * 1024;
+/// Maximum UTF-8 checkpoint request or receipt (never the proof itself).
+pub const MAX_CHECKPOINT_CONTROL: usize = 64 * 1024;
 
 /// A problem text made safe to show: plain printable characters only, cut
 /// to [`MAX_PROBLEM_LEN`]. The text may quote a peer, which is anybody.

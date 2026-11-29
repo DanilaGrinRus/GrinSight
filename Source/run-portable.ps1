@@ -48,10 +48,10 @@ if ((Build 'ui' "$core\ui\app" 'C:\DHW\dist\target-ui' '' $uiFromRoot) -ne 0) { 
 if ($failed -ne 0) { Say "builds failed: $failed"; exit 1 }
 
 Copy-Item 'C:\DHW\dist\target-ui\release\fly-ui.exe' "$pack\GrinSight.exe"
-Copy-Item 'C:\DHW\dist\target-host\release\fly-paycore-host.exe' "$pack\bin\"
-Copy-Item 'C:\DHW\dist\target-chain\release\fly-chain.exe' "$pack\bin\"
-Copy-Item 'C:\DHW\dist\target-mailbox\release\fly-mailbox.exe' "$pack\bin\"
-Copy-Item 'C:\DHW\dist\target-chain\release\fly-onion.exe' "$pack\bin\"
+Copy-Item 'C:\DHW\dist\target-host\release\fly-paycore-host.exe' "$pack\bin\grinsight-host.exe"
+Copy-Item 'C:\DHW\dist\target-chain\release\fly-chain.exe' "$pack\bin\grinsight-chain.exe"
+Copy-Item 'C:\DHW\dist\target-mailbox\release\fly-mailbox.exe' "$pack\bin\grinsight-mailbox.exe"
+Copy-Item 'C:\DHW\dist\target-chain\release\fly-onion.exe' "$pack\bin\grinsight-onion.exe"
 # The program for Tor bridges (obfs4, Snowflake) is not built here: it is the lyrebird of the
 # official Tor Expert Bundle, fetched and checked by get-tor-bridge-programs.ps1 (the archive's
 # SHA-256 is pinned there; the list of checksums is signed by the Tor Browser developers).
@@ -79,7 +79,7 @@ Say ("zip: $zip  {0:N0} bytes  sha256 {1}" -f (Get-Item $zip).Length, (Get-FileH
 # the packed folder, so the package stays clean.
 $scn = Join-Path $dist "$name-scenario"
 $err = Join-Path $dist "$name-scenario.err"
-$p = Start-Process -FilePath "$pack\GrinSight.exe" -ArgumentList @('--scenario', "$scn\out", '--host', "$pack\bin\fly-paycore-host.exe", '--profile', "$scn\profiles", '--guard-dir', "$scn\guards") -Wait -PassThru -NoNewWindow -RedirectStandardError $err
+$p = Start-Process -FilePath "$pack\GrinSight.exe" -ArgumentList @('--scenario', "$scn\out", '--host', "$pack\bin\grinsight-host.exe", '--profile', "$scn\profiles", '--guard-dir', "$scn\guards") -Wait -PassThru -NoNewWindow -RedirectStandardError $err
 Say "scenario exit=$($p.ExitCode)"
 if (Test-Path "$scn\out\scenario.log") { Get-Content "$scn\out\scenario.log" | ForEach-Object { Say $_ } }
 Say "finished $(Get-Date -Format s)"

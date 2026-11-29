@@ -14,7 +14,7 @@
 # No wallet, no keys, no funds are involved, and nothing is sent to the chain.
 #
 # Run from any folder:
-#   powershell -ExecutionPolicy Bypass -File C:\DHW\GrinFlySight\core-v0.2\run-live-proofs-test.ps1 -Peer 34.10.50.171:3414,34.29.132.45:3414
+#   powershell -File .\Source\прежние\header-proofs\run-live-proofs-test.ps1 -Peer node.example:3414
 # The test network:  ... -Network test -Peer host:13414
 # More rounds:       ... -Rounds 20        (each request is made that many times; 5 by default)
 # A sample instead:  ... -Sample 1000      Instead of the requests above: that many heights drawn at random
@@ -30,9 +30,10 @@ param([ValidateSet('test', 'main')][string]$Network = 'main', [Parameter(Mandato
 $ErrorActionPreference = 'Continue'
 # started with -File, PowerShell hands "a,b" over as one text: take it apart
 $Peer = @($Peer | ForEach-Object { "$_" -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
-$root = Split-Path -Parent $MyInvocation.MyCommand.Path
+$archive = Split-Path -Parent $PSCommandPath
+$root = (Resolve-Path -LiteralPath (Join-Path $archive '..\..')).Path
 $stamp = Get-Date -Format 'yyyyMMdd-HHmm'
-$log = Join-Path $root "live-proofs-test-$stamp.log"
+$log = Join-Path $archive "live-proofs-test-$stamp.log"
 $env:CARGO_TARGET_DIR = Join-Path $root 'target-proofs'
 $env:RUST_BACKTRACE = '0'
 $scratch = Join-Path $env:CARGO_TARGET_DIR 'test-tmp'
@@ -46,7 +47,7 @@ Say ("rustc: " + (cmd /c "rustc -V 2>&1"))
 Say "=== chain/fly-chain: build (release, into target-proofs; a few minutes the first time) ==="
 Push-Location (Join-Path $root 'chain\fly-chain')
 $started = Get-Date
-cmd /c "cargo build --release 2>&1" | Out-File -FilePath $log -Append -Encoding utf8
+cmd /c "cargo build --release --locked --offline --features header-proofs-probe 2>&1" | Out-File -FilePath $log -Append -Encoding utf8
 $code = $LASTEXITCODE
 Pop-Location
 Say ("exit=$code seconds=" + [int]((Get-Date) - $started).TotalSeconds)

@@ -4,16 +4,20 @@ use fly_paycore_pipe_link::Cut;
 /// Largest frame in either direction, checked before anything is allocated.
 pub const MAX_FRAME: usize = 256 * 1024;
 /// Version of this protocol; the two sides must agree exactly.
-pub const VERSION: u8 = 3;
+pub const VERSION: u8 = 8;
 
 // requests
 pub(crate) const SEAL: u8 = 0x01;
 pub(crate) const PUBLISH: u8 = 0x02;
+pub(crate) const PUBLISH_CHAT: u8 = 0x08;
 pub(crate) const NEXT: u8 = 0x03;
 pub(crate) const RESEND: u8 = 0x04;
 pub(crate) const REPLY: u8 = 0x05;
 pub(crate) const DONE: u8 = 0x06;
 pub(crate) const PROBLEM: u8 = 0x07;
+pub(crate) const OWNS: u8 = 0x09;
+pub(crate) const REPLY_EXPIRY_TIME: u8 = 0x0a;
+pub(crate) const LOOKUP_FAILED: u8 = 0x89;
 // answers
 pub(crate) const SEALED: u8 = 0x81;
 pub(crate) const NOT_SEALED: u8 = 0x82;
@@ -36,7 +40,7 @@ pub struct Config {
     pub identity_public: [u8; 32],
     /// Key under which the transport keeps replies on disk.
     pub store_key: [u8; 32],
-    /// Address of the relay.
+    /// Relay URLs in priority order, one per line.
     pub relay: String,
     /// Directory for the transport's own files (Tor state, stored replies).
     pub data_dir: String,
@@ -54,6 +58,12 @@ pub struct Config {
     /// transport reads and checks them; with any, Tor is reached through
     /// them only.
     pub tor_bridges: String,
+    /// User-selected direct connection to the messenger relay.
+    pub direct_chat: bool,
+    /// User-selected SOCKS5 endpoint for the messenger. Empty selects the regular route.
+    pub socks_proxy: String,
+    /// Allow contact payments on the chosen direct or SOCKS5 route.
+    pub payments_without_tor: bool,
 }
 
 impl std::fmt::Debug for Config {
@@ -98,6 +108,10 @@ impl Config {
         }
         out.extend_from_slice(&u16::try_from(self.tor_bridges.len()).ok()?.to_le_bytes());
         out.extend_from_slice(self.tor_bridges.as_bytes());
+        out.extend_from_slice(&u16::try_from(self.socks_proxy.len()).ok()?.to_le_bytes());
+        out.extend_from_slice(self.socks_proxy.as_bytes());
+        out.push(u8::from(self.payments_without_tor));
+        out.push(u8::from(self.direct_chat));
         (out.len() < MAX_FRAME).then_some(out)
     }
 
@@ -128,15 +142,22 @@ impl Config {
             poll_ms: c.u32()?,
             start_timeout_secs: c.u32()?,
             tor_bridges: c.short_text()?,
+            socks_proxy: c.short_text()?,
+            payments_without_tor: match c.take(1)? { [0] => false, [1] => true, _ => return None },
+            direct_chat: match c.take(1)? { [0] => false, [1] => true, _ => return None },
         };
         c.done().then_some(config)
     }
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[path = "../../../test-support/checked.rs"]
+mod checked;
+
+#[cfg(test)]
 mod config_tests {
     use super::*;
+    use super::checked::{Checked, TestResult};
 
     fn config(bridges: &str) -> Config {
         Config {
@@ -151,26 +172,57 @@ mod config_tests {
             poll_ms: 100,
             start_timeout_secs: 10,
             tor_bridges: bridges.into(),
+            socks_proxy: String::new(),
+            direct_chat: false,
+            payments_without_tor: false,
         }
     }
 
     /// Tor bridges cross in the start-up message as they were given; none
     /// is an empty text; more than the message carries does not cross.
     #[test]
-    fn tor_bridges_cross_in_the_start_up_message() {
+    fn tor_bridges_cross_in_the_start_up_message() -> TestResult {
         let lines = "obfs4 192.0.2.55:38114 316E643333645F6D79216558614D3931657A5F5F cert=abc iat-mode=0\n198.51.100.25:443 7DD62766BF2052432051D7B7E08A22F7E34A4543";
-        let wire = config(lines).encode().unwrap();
+        let wire = config(lines).encode().checked()?;
         assert_eq!(Config::decode(&wire).map(|c| c.tor_bridges.clone()), Some(lines.to_string()));
-        assert_eq!(Config::decode(&config("").encode().unwrap()).map(|c| c.tor_bridges.clone()), Some(String::new()));
-        assert_ne!(wire, config("").encode().unwrap());
+        assert_eq!(Config::decode(&config("").encode().checked()?).map(|c| c.tor_bridges.clone()), Some(String::new()));
+        assert_ne!(wire, config("").encode().checked()?);
         assert!(config(&"a".repeat(70_000)).encode().is_none());
         // every byte is accounted for, and another version is not read
-        assert!(Config::decode(wire.split_last().unwrap().1).is_none());
+        assert!(Config::decode(wire.split_last().checked()?.1).is_none());
         let mut longer = wire.clone();
         longer.push(0);
         assert!(Config::decode(&longer).is_none());
         let mut other = wire;
-        *other.first_mut().unwrap() = VERSION.wrapping_add(1);
+        *other.first_mut().checked()? = VERSION.wrapping_add(1);
         assert!(Config::decode(&other).is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn payment_consent_crosses_the_pipe_only_as_an_explicit_boolean() -> TestResult {
+        let mut cfg = config("");
+        cfg.direct_chat = true;
+        assert!(!Config::decode(&cfg.encode().checked()?).checked()?.payments_without_tor);
+        cfg.payments_without_tor = true;
+        let mut wire = cfg.encode().checked()?;
+        assert!(Config::decode(&wire).checked()?.payments_without_tor);
+        *wire.iter_mut().nth_back(1).checked()? = 2;
+        assert!(Config::decode(&wire).is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn direct_chat_requires_an_explicit_valid_flag() -> TestResult {
+        let mut cfg = config("");
+        assert!(!Config::decode(&cfg.encode().checked()?).checked()?.direct_chat);
+        cfg.direct_chat = true;
+        let mut wire = cfg.encode().checked()?;
+        assert!(Config::decode(&wire).checked()?.direct_chat);
+        *wire.last_mut().checked()? = 2;
+        assert!(Config::decode(&wire).is_none());
+        wire.pop();
+        assert!(Config::decode(&wire).is_none());
+        Ok(())
     }
 }

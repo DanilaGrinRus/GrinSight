@@ -176,6 +176,7 @@ impl SharedTor {
 
 #[cfg(test)]
 mod tests {
+    use crate::checked::{Checked, TestResult};
     use super::*;
 
     #[test]
@@ -215,87 +216,91 @@ mod tests {
     }
 
     #[test]
-    fn storage_is_beneath_existing_root_and_refuses_non_directories() {
+    fn storage_is_beneath_existing_root_and_refuses_non_directories() -> TestResult {
         // TEMP must be configured inside Fly by tools/env.ps1 when running.
         let root = tempfile::Builder::new()
             .prefix("fly-tor-synthetic-")
             .tempdir()
-            .unwrap()
+            .checked()?
             .keep();
-        let (cache, state) = storage_paths(&root).unwrap();
+        let (cache, state) = storage_paths(&root).checked()?;
         assert_eq!(
             cache,
             std::fs::canonicalize(&root)
-                .unwrap()
+                .checked()?
                 .join("tor")
                 .join("cache")
         );
         assert_eq!(
             state,
             std::fs::canonicalize(&root)
-                .unwrap()
+                .checked()?
                 .join("tor")
                 .join("state")
         );
-        assert_eq!(storage_paths(&root).unwrap(), (cache, state));
+        assert_eq!(storage_paths(&root).checked()?, (cache, state));
         let other = tempfile::Builder::new()
             .prefix("fly-tor-file-")
             .tempdir()
-            .unwrap()
+            .checked()?
             .keep();
-        std::fs::write(other.join("tor"), b"synthetic").unwrap();
+        std::fs::write(other.join("tor"), b"synthetic").checked()?;
         assert_eq!(storage_paths(&other), Err(TorError::InvalidStorage));
+        Ok(())
     }
 
     #[test]
-    fn storage_configuration_preserves_literal_dollar_paths() {
+    fn storage_configuration_preserves_literal_dollar_paths() -> TestResult {
         use arti_client::config::CfgPathResolver;
         let root = tempfile::Builder::new()
             .prefix("fly-$ARTI_CACHE-$HOME-")
             .tempdir()
-            .unwrap()
+            .checked()?
             .keep();
-        let (cache, state) = storage_paths(&root).unwrap();
+        let (cache, state) = storage_paths(&root).checked()?;
         let (cfg_cache, cfg_state) = literal_storage_paths(&cache, &state);
         let resolver = CfgPathResolver::default();
-        assert_eq!(cfg_cache.path(&resolver).unwrap(), cache);
-        assert_eq!(cfg_state.path(&resolver).unwrap(), state);
+        assert_eq!(cfg_cache.path(&resolver).checked()?, cache);
+        assert_eq!(cfg_state.path(&resolver).checked()?, state);
         assert_eq!(cfg_cache.as_literal_path(), Some(cache.as_path()));
         assert_eq!(cfg_state.as_literal_path(), Some(state.as_path()));
+        Ok(())
     }
 
     /// With Tor bridges chosen, Tor is never reached round them: what
     /// cannot be used as bridges stops it before anything connects.
     #[test]
-    fn bridges_that_cannot_be_used_stop_tor_before_it_connects() {
+    fn bridges_that_cannot_be_used_stop_tor_before_it_connects() -> TestResult {
         let obfs4 = "obfs4 192.0.2.55:38114 316E643333645F6D79216558614D3931657A5F5F cert=YXJlIGZyZXF1ZW50bHkgZnVsbCBvZiBsaXR0bGUgbWVzc2FnZXMgeW91IGNhbiBmaW5kLg iat-mode=0";
-        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().checked()?;
         let cases: &[&str] = if fly_tor_bridges::own_program().is_file() { &["not a bridge line", "unusable"] } else { &["not a bridge line", "unusable", obfs4] };
         for &chosen in cases {
-            let root = tempfile::Builder::new().prefix("fly-tor-bridges-").tempdir().unwrap().keep();
+            let root = tempfile::Builder::new().prefix("fly-tor-bridges-").tempdir().checked()?.keep();
             let began = std::time::Instant::now();
             let got = rt.block_on(SharedTor::bootstrap_through(&root, Duration::from_secs(60), chosen));
             assert_eq!(got.err(), Some(TorError::Bridges), "{chosen}");
             assert!(began.elapsed() < Duration::from_secs(5));
             assert!(!root.join("tor").join("cache").join("dir.sqlite3").exists());
         }
+        Ok(())
     }
 
     #[test]
     #[ignore = "opt-in network test: Tor relays see the connecting IP"]
-    fn live_bootstrap_and_connection() {
+    fn live_bootstrap_and_connection() -> TestResult {
         assert_eq!(std::env::var("FLY_ALLOW_TOR_BOOTSTRAP").as_deref(), Ok("1"));
-        let fly_root = PathBuf::from(std::env::var_os("FLY_ROOT").expect("FLY_ROOT required"));
-        let temp = std::fs::canonicalize(std::env::temp_dir()).unwrap();
-        let expected = std::fs::canonicalize(fly_root.join(".tmp")).unwrap();
+        let fly_root = PathBuf::from(std::env::var_os("FLY_ROOT").checked()?);
+        let temp = std::fs::canonicalize(std::env::temp_dir()).checked()?;
+        let expected = std::fs::canonicalize(fly_root.join(".tmp")).checked()?;
         assert_eq!(temp, expected, "test TEMP must be the isolated Fly directory");
-        let root = tempfile::Builder::new().prefix("fly-tor-live-").tempdir_in(temp).unwrap().keep();
+        let root = tempfile::Builder::new().prefix("fly-tor-live-").tempdir_in(temp).checked()?.keep();
         let runtime = tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(2).enable_all().build().unwrap();
+            .worker_threads(2).enable_all().build().checked()?;
         runtime.block_on(async {
-            let tor = SharedTor::bootstrap(&root, Duration::from_secs(120)).await.expect("Tor bootstrap failed");
+            let tor = SharedTor::bootstrap(&root, Duration::from_secs(120)).await.checked()?;
             let _stream = tor.connect_domain("example.com", 443, Duration::from_secs(45))
-                .await.expect("Tor connection failed");
-        });
+                .await.checked()?;
+            Ok(())
+        })
     }
 }

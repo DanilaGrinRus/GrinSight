@@ -93,5 +93,55 @@ export global Settings {
     }
     // payments are passed on by hand even when delivery over Tor works
     in-out property <bool> by-hand: false;
-    callback save();
+    in-out property <bool> requisites-collapsed: true;
+    in-out property <bool> problems-collapsed: false;
+    in-out property <bool> direct-chat: false;
+    in-out property <bool> payments-without-tor: false;
+    in-out property <string> active-payment-route;
+    in-out property <bool> host-non-tor;
+    public pure function contact-route(tor: bool, nostr: bool) -> bool {
+        return nostr && ((root.direct-chat || root.chat-proxy != "")
+            ? root.payments-without-tor && !(root.direct-chat && root.chat-proxy != "")
+                && root.active-payment-route == (root.direct-chat ? "direct" : "socks5")
+            : tor && !root.host-non-tor);
+    }
+    in-out property <string> chat-relay;
+    in-out property <string> chat-proxy;
+    in-out property <string> relay-error;
+    in-out property <bool> save-failed: false;
+    in-out property <bool> network-save-failed: false;
+    in-out property <string> apply-error;
+    callback load-relay-route() -> string;
+    callback save-relay-route(string, string, bool, bool, string, bool) -> bool;
+    callback save() -> bool;
+    callback retry-save();
+}
+
+// Direct connections are per contact and are opened only by the unlocked wallet.
+export global Glaux {
+    in-out property <bool> available;
+    in-out property <bool> known;
+    in-out property <bool> enabled;
+    in-out property <bool> busy;
+    in-out property <string> listen;
+    in-out property <string> advertise;
+    in-out property <string> invite;
+    in-out property <string> problem;
+    in-out property <string> inbox-issue;
+    in-out property <bool> damaged-inbox;
+    in-out property <bool> reply-window-expired;
+    in-out property <string> feedback;
+    in-out property <int> added;
+    callback open();
+    callback configure(bool, string, string);
+    callback archive-damaged();
+    in-out property <string> initial-name;
+    in-out property <string> expected-key;
+    in-out property <string> reviewed-invite;
+    in-out property <string> reviewed-key;
+    in-out property <string> reviewed-endpoint;
+    in-out property <string> previous-endpoint;
+    in-out property <string> check-code;
+    callback preview(string);
+    callback add(string, string);
 }

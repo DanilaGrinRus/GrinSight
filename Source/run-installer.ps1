@@ -1,31 +1,34 @@
-# GrinSight: packs the portable Windows version into an installer and checks it.
-# Result: C:\DHW\dist\GrinSight-<time>-setup.exe (Inno Setup 6, for one user, no signature).
-# Takes the newest C:\DHW\dist\GrinSight-<time> folder made by run-portable.ps1, or the one named by -Pack.
-# The check: a silent install into a folder of its own, the files compared with the pack, the
-# interface scenario run from the installed programs, a silent uninstall.
-# Run: powershell -ExecutionPolicy Bypass -File C:\DHW\GrinFlySight\core-v0.2\run-installer.ps1
-param([string]$Pack = '', [string]$RuntimeDirectory = '')
+# Compile an installer from a portable runtime. Installation checks require a
+# clean Windows test account or Windows Sandbox and explicit opt-in.
+param([string]$Pack = '', [string]$RuntimeDirectory = '',
+      [string]$OutputDirectory = 'C:\DHW\dist',
+      [switch]$IsolatedInstallCheck)
 $ErrorActionPreference = 'Continue'
-$core = Split-Path -Parent $MyInvocation.MyCommand.Path
+$core = $PSScriptRoot
 $dist = 'C:\DHW\dist'
-# the version is the window's own: one line of ui\app\src\lib.rs
-$version = [regex]::Match((Get-Content -LiteralPath (Join-Path $core 'ui\app\src\lib.rs') -Raw), '(?m)^pub const APP_VERSION: &str = "(\d+\.\d+\.\d+A?)";').Groups[1].Value
-if (-not $version) { Write-Host "no APP_VERSION in ui\app\src\lib.rs"; exit 2 }
+. (Join-Path $PSScriptRoot 'package-version.ps1')
+$packageVersion = Get-GrinSightPackageVersion
+$version = $packageVersion.display
 $appId = '{5C098D7D-3200-4C3C-8D58-419A276DC6CF}'
+$name = "GrinSight-$version-windows-x64-setup"
 
 if ($RuntimeDirectory) {
     $src = (Get-Item -LiteralPath $RuntimeDirectory -ErrorAction Stop).FullName
-    $name = 'GrinSight-' + $version + '-' + [Guid]::NewGuid().ToString('N').Substring(0,8) + '-setup'
 } else {
-if (-not $Pack) {
-    $Pack = Get-ChildItem -LiteralPath $dist -Directory | Where-Object { $_.Name -match '^GrinSight-\d{8}-\d{4}$' } | Sort-Object Name | Select-Object -Last 1 | ForEach-Object Name
+    if (-not $Pack) {
+        $Pack = Get-ChildItem -LiteralPath $dist -Directory |
+            Where-Object { $_.Name -match '^GrinSight-\d{8}-\d{4}$' } |
+            Sort-Object Name | Select-Object -Last 1 -ExpandProperty Name
+    }
+    if ($Pack -notmatch '^GrinSight-\d{8}-\d{4}$') {
+        Write-Host 'No portable folder found. Run run-portable.ps1 or specify -RuntimeDirectory.'
+        exit 2
+    }
+    $src = Join-Path $dist $Pack
 }
-if ($Pack -notmatch '^GrinSight-\d{8}-\d{4}$') { Write-Host "no portable folder to pack: run run-portable.ps1 first"; exit 2 }
-$src = Join-Path $dist $Pack
-$name = "$Pack-setup"
-}
-$log = Join-Path $dist "$name-build.log"
-Remove-Item -LiteralPath $log -ErrorAction SilentlyContinue
+$stage = Join-Path $OutputDirectory ("$name-" + [Guid]::NewGuid().ToString('N'))
+$null = New-Item -ItemType Directory -Path $stage -ErrorAction Stop
+$log = Join-Path $stage "build.log"
 function Say($s) { Write-Host $s; Add-Content -Path $log -Value $s -Encoding utf8 }
 function Sha($path) { (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLower() }
 Say "started $(Get-Date -Format s)"
@@ -37,7 +40,7 @@ if (-not $iscc) { Say "Inno Setup 6 is not installed (ISCC.exe not found). Insta
 Say "iscc: $iscc"
 
 # the pack must be whole: its own sums
-$programs = @('GrinSight.exe', 'bin\fly-paycore-host.exe', 'bin\fly-chain.exe', 'bin\fly-mailbox.exe', 'bin\fly-onion.exe', 'bin\lyrebird.exe', 'LICENSE-GPL-3.0.txt', 'LICENSE-lyrebird.txt')
+$programs = @('GrinSight.exe', 'bin\grinsight-host.exe', 'bin\grinsight-chain.exe', 'bin\grinsight-mailbox.exe', 'bin\grinsight-onion.exe', 'bin\lyrebird.exe', 'LICENSE-GPL-3.0.txt', 'LICENSE-lyrebird.txt')
 if (Test-Path -LiteralPath (Join-Path $src 'FONT-LICENSES.txt')) { $programs += 'FONT-LICENSES.txt' }
 $sums = @{}
 Get-Content -LiteralPath (Join-Path $src 'SHA256SUMS.txt') -ErrorAction SilentlyContinue | ForEach-Object {
@@ -50,25 +53,24 @@ foreach ($f in $programs) {
 }
 
 # what the installed copy has of its own: its README, the mark, the sums of the installed set
-$extra = Join-Path $dist "$name-extra"
-Remove-Item -LiteralPath $extra -Recurse -Force -ErrorAction SilentlyContinue
+$extra = Join-Path $stage 'installer-files'
 New-Item -ItemType Directory -Force -Path $extra | Out-Null
 Copy-Item -LiteralPath (Join-Path $core 'dist-files\README-installed.txt') -Destination (Join-Path $extra 'README.txt')
 Set-Content -LiteralPath (Join-Path $extra 'installed.txt') -Encoding ascii -Value @(
     'GrinSight was put here by its installer.',
-    'The wallet is not kept in this folder: it is in %LOCALAPPDATA%\GrinSightLight\data.',
+    'The wallet is not kept in this folder: it is in %LOCALAPPDATA%\GrinSight\data.',
     'Do not delete this file: without it the program looks for a wallet next to itself.')
 $set = @{}
 foreach ($f in $programs) { $set[$f] = $sums[$f] }
 foreach ($f in 'README.txt', 'installed.txt') { $set[$f] = Sha (Join-Path $extra $f) }
 $set['stop-own.ps1'] = Sha (Join-Path $core 'installer\stop-own.ps1')
 $set['grinsight.ico'] = Sha (Join-Path $core 'installer\grinsight.ico')
+$set['grinsight-install.marker'] = Sha (Join-Path $core 'installer\grinsight-install.marker')
 ($set.Keys | Sort-Object | ForEach-Object { "{0}  {1}" -f $set[$_], $_ }) | Out-File -FilePath (Join-Path $extra 'SHA256SUMS.txt') -Encoding ascii
 
-$setup = Join-Path $dist "$name.exe"
-Remove-Item -LiteralPath $setup -ErrorAction SilentlyContinue
-$numeric = ($version -replace 'A$','') + '.0'
-$built = & $iscc "/DAppVersion=$version" "/DNumericVersion=$numeric" "/DSourceDir=$src" "/DExtraDir=$extra" "/DOutDir=$dist" "/DOutName=$name" (Join-Path $core 'installer\grinsight.iss') 2>&1 | ForEach-Object { "$_" }
+$setup = Join-Path $stage "$name.exe"
+$numeric = $packageVersion.windows
+$built = & $iscc "/DAppVersion=$version" "/DNumericVersion=$numeric" "/DSourceDir=$src" "/DExtraDir=$extra" "/DOutDir=$stage" "/DOutName=$name" (Join-Path $core 'installer\grinsight.iss') 2>&1 | ForEach-Object { "$_" }
 $code = $LASTEXITCODE
 $built | Add-Content -Path $log -Encoding utf8
 Say "iscc exit=$code"
@@ -84,15 +86,19 @@ $carries = $latin.GetString([IO.File]::ReadAllBytes($setup)).IndexOf($mark, [Str
 Say ("icon: {0}" -f $(if ($carries) { "the installer carries grinsight.ico ($len bytes of its largest picture)" } else { 'THE INSTALLER DOES NOT CARRY grinsight.ico' }))
 if (-not $carries) { exit 1 }
 
-# ---- the check. An installed copy of this very program (another folder,
-# the user's own) is not touched: then the check is skipped.
-$key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\${appId}_is1"
-if (Test-Path -LiteralPath $key) {
-    Say "GrinSight is installed on this computer already: the install check is skipped, the installer is built"
-    Say "finished $(Get-Date -Format s)"
+Write-Output "BUILT_SETUP=$setup"
+if (-not $IsolatedInstallCheck) {
+    Say 'Installer compiled. Running it is an explicit check for an isolated account.'
     exit 0
 }
-$check = Join-Path $dist ("$name-check-" + [Guid]::NewGuid().ToString('N'))
+
+# A /DIR override does not isolate the uninstall registration.
+$key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\' + $appId + '_is1'
+if (Test-Path -LiteralPath $key) {
+    Say 'The GrinSight install check requires a fresh Windows test account.'
+    exit 1
+}
+$check = Join-Path $stage 'isolated-check'
 $app = Join-Path $check 'app'
 New-Item -ItemType Directory -Path $check -ErrorAction Stop | Out-Null
 function RunTimed($file, [string[]]$argv, [int]$seconds) {
@@ -103,7 +109,7 @@ function RunTimed($file, [string[]]$argv, [int]$seconds) {
     return [int]$p.ExitCode
 }
 $failed = 0
-$code = RunTimed $setup @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/NOICONS', '/CURRENTUSER', "/DIR=$app", "/LOG=$check\install.log") 300
+$code = RunTimed $setup @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/NOICONS', '/CURRENTUSER', ('/DIR="{0}"' -f $app), ('/LOG="{0}\install.log"' -f $check)) 300
 Say "install exit=$code"
 if ($code -ne 0) { $failed++ }
 foreach ($f in ($set.Keys | Sort-Object)) {
@@ -117,7 +123,10 @@ if (-not (Test-Path -LiteralPath $uninstaller)) { Say "no uninstaller in the ins
 # the installed programs, driven by the interface scenario, with profiles of the check's own
 if ($failed -eq 0) {
     $scn = Join-Path $check 'scenario'
-    $p = Start-Process -FilePath (Join-Path $app 'GrinSight.exe') -ArgumentList @('--scenario', "$scn\out", '--host', (Join-Path $app 'bin\fly-paycore-host.exe'), '--profile', "$scn\profiles", '--guard-dir', "$scn\guards") -Wait -PassThru -NoNewWindow -RedirectStandardError (Join-Path $check 'scenario.err')
+    $scenarioArgs = @('--scenario', ('"{0}\out"' -f $scn),
+        '--host', ('"{0}\bin\grinsight-host.exe"' -f $app),
+        '--profile', ('"{0}\profiles"' -f $scn), '--guard-dir', ('"{0}\guards"' -f $scn))
+    $p = Start-Process -FilePath (Join-Path $app 'GrinSight.exe') -ArgumentList $scenarioArgs -Wait -PassThru -NoNewWindow -RedirectStandardError (Join-Path $check 'scenario.err')
     Say "scenario exit=$($p.ExitCode)"
     if ($p.ExitCode -ne 0) { $failed++ }
     if (Test-Path "$scn\out\scenario.log") { Get-Content "$scn\out\scenario.log" | Select-Object -Last 1 | ForEach-Object { Say "scenario: $_" } }

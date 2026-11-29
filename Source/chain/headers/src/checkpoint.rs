@@ -90,6 +90,9 @@ pub struct Start {
     /// range that ends with S: the point itself when the record names none.
     /// That the followed leaf is really that point is not checked here.
     pub track: Track,
+    /// Membership of this exact anchor for another device that uses it as
+    /// its sampled starting point, even when the record also tracks an ancestor.
+    pub(crate) anchor_track: Track,
 }
 
 impl Start {
@@ -109,6 +112,17 @@ fn hashes(list: &[[u8; 32]]) -> Vec<Hash> {
 
 /// Check a record for `net`. Enters the network on the calling thread.
 pub fn check(bytes: &[u8], net: Net) -> Result<Start, CheckError> {
+    read_record(bytes, net, true)
+}
+
+/// Restore an anchor from a locally authenticated genesis snapshot.
+/// The caller must also bind the anchor and its predecessor to the verified index.
+/// Use [`check`] for release records and any file supplied by another device.
+pub fn read_local_anchor(bytes: &[u8], net: Net) -> Result<Start, CheckError> {
+    read_record(bytes, net, false)
+}
+
+fn read_record(bytes: &[u8], net: Net, verify_pow: bool) -> Result<Start, CheckError> {
     if bytes.is_empty() || bytes.len() > MAX_RECORD_LEN {
         return Err(CheckError::Format);
     }
@@ -142,21 +156,30 @@ pub fn check(bytes: &[u8], net: Net) -> Result<Start, CheckError> {
     }
     // S follows S-1 and S-2 by every rule; the two earlier ones are checked
     // as far as a header can be checked without its own predecessors
-    rules::check_alone(&older).map_err(CheckError::Headers)?;
-    rules::check_alone(&prev).map_err(CheckError::Headers)?;
-    rules::check_step(&older, &prev, &anchor).map_err(CheckError::Headers)?;
+    if verify_pow {
+        rules::check_alone(&older).map_err(CheckError::Headers)?;
+        rules::check_alone(&prev).map_err(CheckError::Headers)?;
+        rules::check_step(&older, &prev, &anchor).map_err(CheckError::Headers)?;
+    } else if prev.height.checked_add(1) != Some(anchor.height)
+        || older.height.checked_add(1) != Some(prev.height)
+        || anchor.prev_hash != prev.hash()
+        || prev.prev_hash != older.hash()
+    {
+        return Err(CheckError::Headers(rules::Reject::Link));
+    }
     // the peaks before S, from the proof of S-1 under the root in S ...
     let before = Peaks::from_last_leaf(record.height, &prev, &hashes(&record.previous_path), anchor.prev_root)
         .map_err(|_| CheckError::Peaks)?;
     // the earlier point followed to S: its path is taken up under the peaks
     // before S (only its shape can be checked here), then S is added
+    let anchor_track = Track::begin(&before, &anchor).map_err(|_| CheckError::Peaks)?;
     let track = match &record.base {
         Some(base) => {
             let mut track = Track::from_path(&before, base.height, &hashes(&base.path)).map_err(|_| CheckError::Format)?;
             track.append(&anchor).map_err(|_| CheckError::Peaks)?;
             track
         }
-        None => Track::begin(&before, &anchor).map_err(|_| CheckError::Peaks)?,
+        None => anchor_track.clone(),
     };
     // ... and S on top of them
     let mut peaks = before;
@@ -178,6 +201,7 @@ pub fn check(bytes: &[u8], net: Net) -> Result<Start, CheckError> {
         peaks,
         release_time: record.release_time,
         track,
+        anchor_track,
     })
 }
 

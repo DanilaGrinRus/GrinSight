@@ -35,7 +35,7 @@ use fly_paycore_keys::ledger::BranchState;
 use fly_paycore_keys::path::KeyPath;
 use fly_paycore_keys::scan;
 use fly_paycore_store::{
-    CommitError, Dir, Guard, GuardCheck, Identity, OpenError, RootKey, Sealed, Store, KIND_RECOVERY,
+    CommitError, Dir, Guard, GuardCheck, Identity, LockedDir, OpenError, RootKey, Sealed, Store, KIND_RECOVERY,
 };
 use grin_keychain::{ExtKeychain, Identifier, Keychain, SwitchCommitmentType};
 use grin_util::secp::pedersen::{Commitment, RangeProof};
@@ -62,15 +62,17 @@ pub const MAX_SLATE_LEN: usize = 64 * 1024;
 pub const MAX_CONTACTS: usize = 64;
 /// Longest contact name, in bytes of UTF-8.
 pub const MAX_CONTACT_NAME: usize = 64;
+/// Maximum encoded Glaux invitation kept in a contact.
+pub const MAX_GLAUX_INVITE_LEN: usize = 4096;
 /// Public keys of replaced transport identities that are remembered.
 pub const MAX_PREVIOUS_IDENTITIES: usize = 16;
 /// Largest sealed delivery envelope kept with an operation.
 pub const MAX_ENVELOPE_LEN: usize = 128 * 1024;
 /// The first line of a text message in the mailbox: what follows is words
 /// for a person, never a slate (K120).
-pub const MESSAGE_PREFIX: &str = "GSTEXT1\n";
+pub use fly_paycore_mailbox::MESSAGE_PREFIX;
 /// Longest text message, in bytes of UTF-8 (K122).
-pub const MAX_MESSAGE_LEN: usize = 2000;
+pub use fly_paycore_mailbox::MAX_MESSAGE_LEN;
 /// Messages kept per contact; the oldest goes first (K122).
 pub const MAX_MESSAGES_PER_CONTACT: usize = 100;
 /// Own messages to one contact that may wait for the relay at once (K121).
@@ -106,6 +108,12 @@ pub enum CoreError {
     UnknownOutcome,
     /// Not enough spendable funds.
     InsufficientFunds,
+    /// Spending the typed amount would leave nothing for the recipient.
+    FeeConsumesAmount,
+    /// Additional amount needed to cover the requested payment and its fee.
+    FeeShortfall(u64),
+    /// The amount or commission differs from what the owner reviewed.
+    SendQuoteChanged,
     /// A cryptographic or transaction-building step failed.
     Build,
 }
@@ -299,6 +307,29 @@ pub struct Prepared {
     pub sealed: Sealed,
 }
 
+/// How an ordinary send interprets the amount entered by the owner.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SendPricing {
+    pub amount_includes_fee: bool,
+    pub auto_fee: bool,
+}
+
+/// The amount and optional exact set of inputs for an ordinary send.
+pub struct SendTerms {
+    pub entered: u64,
+    pub pricing: SendPricing,
+    pub chosen: Option<(Vec<[u8; 33]>, bool)>,
+}
+
+/// Read-only calculation of the amounts in a payment.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SendQuote {
+    pub entered: u64,
+    pub amount: u64,
+    pub fee: u64,
+    pub debit: u64,
+}
+
 /// Finalized send.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Finalized {
@@ -323,6 +354,8 @@ pub struct Core<D: Dir, G: Guard, K: Keychain> {
     /// Round-one messages commit to a fresh random nonce. Only this live
     /// session can finish them. Neither map participates in journal replay.
     send_contexts: BTreeMap<OpId, slates::SigningContext>,
+    /// Arm frames written by this session whose sole context has not been used.
+    deferred_arms: BTreeMap<OpId, Sealed>,
     invoice_contexts: BTreeMap<SlateId, slates::SigningContext>,
     timing: Timing,
     /// K196: how many of its smallest outputs a payment takes along on
@@ -370,7 +403,21 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         account: u32,
         coinbase_maturity: u64,
     ) -> Result<Self, CoreError> {
-        let store = Store::create(dir, guard, root, id)?;
+        let locked = LockedDir::acquire(dir).map_err(OpenError::from)?;
+        Self::create_locked(locked, guard, root, id, keychain, account, coinbase_maturity)
+    }
+
+    /// Create a wallet under the journal lock already held by its caller.
+    pub fn create_locked(
+        locked: LockedDir<D>,
+        guard: G,
+        root: &RootKey,
+        id: Identity,
+        keychain: K,
+        account: u32,
+        coinbase_maturity: u64,
+    ) -> Result<Self, CoreError> {
+        let store = Store::create_locked(locked, guard, root, id)?;
         let mut core = Core {
             store,
             network: id.network,
@@ -379,12 +426,13 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             maturity: coinbase_maturity,
             signs: 0,
             send_contexts: BTreeMap::new(),
+            deferred_arms: BTreeMap::new(),
             invoice_contexts: BTreeMap::new(),
             timing: Timing::default(),
             gather: 0,
         };
         let branch = core.st.branch.fresh_branch().map_err(|_| CoreError::Rng)?;
-        core.commit_sealed(Event::Init { account, branch, archive_conflict_undo: true })?;
+        core.commit_sealed(Event::Init { account, branch, archive_conflict_undo: true, archive_instances: true })?;
         Ok(core)
     }
 
@@ -397,7 +445,20 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         keychain: K,
         coinbase_maturity: u64,
     ) -> Result<(Self, OpenReport), CoreError> {
-        let opened = Store::open(dir, guard, root, id)?;
+        let locked = LockedDir::acquire(dir).map_err(OpenError::from)?;
+        Self::open_locked(locked, guard, root, id, keychain, coinbase_maturity)
+    }
+
+    /// Replay a wallet under the journal lock already held by its caller.
+    pub fn open_locked(
+        locked: LockedDir<D>,
+        guard: G,
+        root: &RootKey,
+        id: Identity,
+        keychain: K,
+        coinbase_maturity: u64,
+    ) -> Result<(Self, OpenReport), CoreError> {
+        let opened = Store::open_locked(locked, guard, root, id)?;
         let mut st = match opened.snapshot {
             Some(s) => State::decode(&s)?,
             None => State::new(0),
@@ -417,6 +478,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             maturity: coinbase_maturity,
             signs: 0,
             send_contexts: BTreeMap::new(),
+            deferred_arms: BTreeMap::new(),
             invoice_contexts: BTreeMap::new(),
             timing: Timing::default(),
             gather: 0,
@@ -432,13 +494,16 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             // creation did not get as far as its first frame
             let branch = core.st.branch.fresh_branch().map_err(|_| CoreError::Rng)?;
             let account = core.st.account;
-            core.commit_sealed(Event::Init { account, branch, archive_conflict_undo: true })?;
+            core.commit_sealed(Event::Init { account, branch, archive_conflict_undo: true, archive_instances: true })?;
         }
         if core.st.legacy_chain_evidence && core.st.old.is_some() && core.st.tip.is_some() {
             core.commit_plain(Event::ResetLegacyChainEvidence)?;
         }
         if !core.st.archive_conflict_undo {
             core.commit_plain(Event::EnableArchiveConflictUndo)?;
+        }
+        if !core.st.archive_instances {
+            core.commit_plain(Event::EnableArchiveInstances)?;
         }
         if core.st.has_unfinished_session() {
             core.commit_sealed(Event::SigningSessionEnded)?;
@@ -619,11 +684,42 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         Some(Zeroizing::new(h.finalize().into()))
     }
 
-    /// Add a contact or change its name and address.
+    /// Add a Nostr contact or change its name and address.
     pub fn contact_set(&mut self, key: [u8; 32], name: &str, address: Option<[u8; 32]>) -> Result<(), CoreError> {
         if !self.transport_key_valid(&key) {
             return Err(CoreError::Refused("contact is not usable"));
         }
+        self.write_contact(key, name, address, None)
+    }
+
+    /// Save a Glaux invitation authenticated for this Ed25519 key by the transport.
+    /// An invitation without a Slatepack address preserves the existing address on refresh.
+    pub fn contact_set_glaux(
+        &mut self,
+        key: [u8; 32],
+        name: &str,
+        invite: &str,
+        address: Option<[u8; 32]>,
+    ) -> Result<(), CoreError> {
+        if !usable_glaux_invite(invite) {
+            return Err(CoreError::Refused("contact is not usable"));
+        }
+        let address = match address {
+            Some(a) => Some(a),
+            None => self.st.contacts.get(&state::hex(&key)).and_then(|c| c.address.as_deref())
+                .map(<[u8; 32]>::try_from).transpose().map_err(|_| CoreError::Corrupt)?,
+        };
+        self.write_contact(key, name, address, Some(invite.to_owned()))
+    }
+
+    /// Edit an existing Glaux contact's local details, preserving the invitation.
+    pub fn contact_edit_glaux(&mut self, key: [u8; 32], name: &str, address: Option<[u8; 32]>) -> Result<(), CoreError> {
+        let contact = self.st.contacts.get(&state::hex(&key)).ok_or(CoreError::NotFound)?;
+        let invite = contact.glaux_invite.clone().ok_or(CoreError::Refused("contact uses another transport"))?;
+        self.write_contact(key, name, address, Some(invite))
+    }
+
+    fn write_contact(&mut self, key: [u8; 32], name: &str, address: Option<[u8; 32]>, glaux_invite: Option<String>) -> Result<(), CoreError> {
         if let Some(a) = &address {
             if ed25519_dalek::VerifyingKey::from_bytes(a).is_err() {
                 return Err(CoreError::Refused("contact is not usable"));
@@ -633,6 +729,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             key: key.to_vec(),
             name: name.to_string(),
             address: address.map(|a| a.to_vec()),
+            glaux_invite,
         })
     }
 
@@ -646,6 +743,9 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         use sha2::Digest;
         let own = self.st.identity.as_ref().ok_or(CoreError::Refused("the wallet has no transport identity"))?;
         let c = self.st.contacts.get(&state::hex(key)).ok_or(CoreError::NotFound)?;
+        if c.glaux_invite.is_some() {
+            return Err(CoreError::Refused("the contact check code requires a Nostr contact"));
+        }
         let theirs = c.address.as_ref().ok_or(CoreError::Refused("the contact has no address to check"))?;
         let mine = self.receive_address()?;
         // each side: its message key, then its address; the two sides in
@@ -688,6 +788,11 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         self.commit_plain(Event::ContactRemoved { key: key.to_vec() })
     }
 
+    /// Whether the transport key still belongs to a saved contact.
+    pub fn has_contact(&self, key: &[u8; 32]) -> bool {
+        self.st.contacts.contains_key(&state::hex(key))
+    }
+
     /// The contacts, by name.
     pub fn contacts(&self) -> Vec<Contact> {
         let mut out: Vec<Contact> = self
@@ -698,6 +803,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
                 Some(Contact {
                     key: <[u8; 32]>::try_from(c.key.as_slice()).ok()?,
                     name: c.name.clone(),
+                    glaux_invite: c.glaux_invite.clone(),
                     address: match &c.address {
                         None => None,
                         Some(a) => Some(<[u8; 32]>::try_from(a.as_slice()).ok()?),
@@ -721,12 +827,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         at: u64,
         seal: &mut dyn FnMut(&str) -> Result<Envelope, String>,
     ) -> Result<[u8; 32], CoreError> {
-        if self.st.identity.is_none() {
-            return Err(CoreError::Refused("the wallet has no transport identity"));
-        }
-        if !self.st.contacts.contains_key(&state::hex(&to)) {
-            return Err(CoreError::Refused("not a contact"));
-        }
+        self.st.outbound_contact(&to, "not a contact")?;
         if text.is_empty() || text.len() > MAX_MESSAGE_LEN {
             return Err(CoreError::Refused("message is not usable"));
         }
@@ -928,23 +1029,52 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     // ----- chain facts ---------------------------------------------------
 
     fn rewind_outputs(&self, outputs: &[(Commitment, RangeProof, u64, bool)], birth: Option<u64>) -> Result<Vec<FoundOut>, CoreError> {
-        let mut found = Vec::new();
         if outputs.is_empty() {
-            return Ok(found);
+            return Ok(Vec::new());
         }
         let scanner = scan::OutputRewinder::new(&self.keychain, birth.map(|h| (self.network, h)));
-        for (commit, proof, pos, coinbase) in outputs {
-            if let Some(f) = scanner.rewind(*commit, *proof).map_err(|_| CoreError::Build)? {
-                found.push(FoundOut {
-                    commit: commit.0.to_vec(),
-                    key_id: f.key_id.to_bytes().to_vec(),
-                    value: f.amount,
-                    coinbase: *coinbase,
-                    pos: *pos,
+        let scan_slice = |slice: &[(Commitment, RangeProof, u64, bool)]| -> Result<Vec<FoundOut>, CoreError> {
+            let mut found = Vec::new();
+            for (commit, proof, pos, coinbase) in slice {
+                if let Some(f) = scanner.rewind(*commit, *proof).map_err(|_| CoreError::Build)? {
+                    found.push(FoundOut {
+                        commit: commit.0.to_vec(),
+                        key_id: f.key_id.to_bytes().to_vec(),
+                        value: f.amount,
+                        coinbase: *coinbase,
+                        pos: *pos,
+                    });
+                }
+            }
+            Ok(found)
+        };
+        // An archive does not authenticate individual creation heights. Try both
+        // proof formats, sharing the read-only scanner and retaining PMMR order.
+        #[cfg(not(target_family = "wasm"))]
+        if birth.is_none() && outputs.len() >= 128 {
+            let cpus = std::thread::available_parallelism().map_or(1, |n| n.get());
+            let workers = cpus.min(4).min(outputs.len() / 64);
+            if workers > 1 {
+                return std::thread::scope(|scope| {
+                    let mut chunks = outputs.chunks(outputs.len().div_ceil(workers));
+                    let first = chunks.next().unwrap_or_default();
+                    let jobs: Vec<_> = chunks.map(|chunk| {
+                        let scan = &scan_slice;
+                        let job = std::thread::Builder::new().spawn_scoped(scope, move || scan(chunk));
+                        (chunk, job)
+                    }).collect();
+                    let mut found = scan_slice(first)?;
+                    for (chunk, job) in jobs {
+                        found.extend(match job {
+                            Ok(worker) => worker.join().map_err(|_| CoreError::Build)??,
+                            Err(_) => scan_slice(chunk)?,
+                        });
+                    }
+                    Ok(found)
                 });
             }
         }
-        Ok(found)
+        scan_slice(outputs)
     }
 
     /// Apply one verified block. Own outputs are found by rewinding every
@@ -966,6 +1096,11 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     /// Undo every block above `height` (a reorg of at most [`R_UNDO`] blocks).
     pub fn chain_rollback(&mut self, height: u64) -> Result<(), CoreError> {
         self.commit_plain(Event::Rollback { height })
+    }
+
+    /// Lowest height reachable by the current undo journal and state snapshot.
+    pub fn rollback_floor(&self) -> Option<u64> {
+        self.st.rollback_floor()
     }
 
     /// Start over from a new anchor after a reorg deeper than [`R_UNDO`] or a
@@ -1011,6 +1146,11 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         })
     }
 
+    /// A bare lookup can only reuse ownership and output features at the same leaf.
+    pub fn archive_position_changed(&self, commit: &[u8; 33], pos: u64) -> bool {
+        self.st.known_output(commit).is_some_and(|known| known.pos != pos)
+    }
+
     /// Take one piece of the old outputs. Own outputs are found by
     /// rewinding every range proof with the wallet seed. Returns how many
     /// of the outputs in the piece are the wallet's.
@@ -1031,6 +1171,9 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             }
             for (commit, pos) in bare {
                 if let Some(known) = self.st.known_output(commit) {
+                    if self.st.archive_instances && known.pos != *pos {
+                        return Err(CoreError::Refused("a moved archive output needs its range proof"));
+                    }
                     found.push(FoundOut {
                         commit: commit.to_vec(),
                         key_id: known.key_id.clone(),
@@ -1106,17 +1249,50 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         }
         let seal = match delivery {
             Some((contact, seal)) => {
-                if self.st.identity.is_none() {
-                    return Err(CoreError::Refused("the wallet has no transport identity"));
-                }
-                if !self.st.contacts.contains_key(&state::hex(&contact)) {
-                    return Err(CoreError::Refused("the recipient is not a contact"));
-                }
+                self.st.outbound_contact(&contact, "the recipient is not a contact")?;
                 Some((contact, seal))
             }
             None => None,
         };
         self.prepare(amount, ttl_cutoff_height, How { chosen: Some((chosen, spend_kept)), proof_to, seal, ..How::default() })
+    }
+
+    /// K225: select inputs and calculate the payment without reserving
+    /// outputs, creating any signing context or writing the journal.
+    pub fn send_quote(&self, terms: &SendTerms) -> Result<SendQuote, CoreError> {
+        self.st.tip.as_ref().ok_or(CoreError::Refused("chain state unknown"))?;
+        self.require_complete_for_spend()?;
+        if self.st.any_contested() {
+            return Err(CoreError::Refused("a contested operation exists: replace it or confirm this is not a repeat"));
+        }
+        self.price_send(terms.entered, &How {
+            chosen: terms.chosen.as_ref().map(|(inputs, kept)| (inputs.clone(), *kept)),
+            pricing: Some(terms.pricing),
+            ..How::default()
+        }).map(|(quote, _)| quote)
+    }
+
+    /// Prepare an ordinary send only for the recipient amount and fee
+    /// the owner saw. Reprice inside the operation that reserves inputs.
+    pub fn send_prepare_priced(
+        &mut self,
+        terms: SendTerms,
+        expected: (u64, u64),
+        ttl: u64,
+        proof_to: Option<[u8; 32]>,
+        seal: Option<Sealer<'_>>,
+    ) -> Result<Prepared, CoreError> {
+        if let Some((contact, _)) = &seal {
+            self.st.outbound_contact(contact, "the recipient is not a contact")?;
+        }
+        self.prepare(terms.entered, ttl, How {
+            chosen: terms.chosen,
+            pricing: Some(terms.pricing),
+            expected: Some(expected),
+            proof_to,
+            seal,
+            ..How::default()
+        })
     }
 
     /// K196: what collecting would come to - the amount of the one output,
@@ -1274,21 +1450,38 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         Ok(())
     }
 
+    fn price_send(&self, entered: u64, how: &How<'_>) -> Result<(SendQuote, state::Picked), CoreError> {
+        if entered == 0 {
+            return Err(CoreError::Refused("amount must be positive"));
+        }
+        let target = state::SpendTarget { entered, pricing: how.pricing };
+        let (entered, mut picked) = match &how.chosen {
+            Some((commits, spend_kept)) => self.st.select_chosen(
+                target, commits, *spend_kept, self.maturity, how.replaces.as_ref().filter(|_| how.take_back),
+            )?,
+            None => self.st.select_priced_inputs(target, how.replaces.as_ref(), self.maturity)?,
+        };
+        // K196: only the wallet's own choice for a new, ordinary payment
+        // takes small outputs along.
+        if how.chosen.is_none() && !how.late && how.replaces.is_none() {
+            self.st.gather_small(&mut picked, state::SpendTarget { entered, ..target }, self.maturity, self.gather)?;
+        }
+        let fee = picked.fee;
+        let (amount, debit) = if target.includes_fee() {
+            let amount = entered.checked_sub(fee).filter(|&a| a > 0).ok_or(CoreError::FeeConsumesAmount)?;
+            (amount, entered)
+        } else {
+            (entered, entered.checked_add(fee).ok_or(CoreError::Build)?)
+        };
+        Ok((SendQuote { entered, amount, fee, debit }, picked))
+    }
+
     fn prepare(
         &mut self,
         amount: u64,
         ttl_cutoff_height: u64,
         how: How<'_>,
     ) -> Result<Prepared, CoreError> {
-        let How {
-            chosen,
-            replaces,
-            take_back,
-            not_a_repeat,
-            proof_to,
-            late,
-            seal,
-        } = how;
         if amount == 0 {
             return Err(CoreError::Refused("amount must be positive"));
         }
@@ -1301,9 +1494,9 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         if ttl_cutoff_height != 0 && tip >= ttl_cutoff_height {
             return Err(CoreError::Refused("time-to-live already passed"));
         }
-        match replaces {
+        match how.replaces {
             // taking back has made its own checks (`take_back_plan`)
-            Some(_) if take_back => {}
+            Some(_) if how.take_back => {}
             Some(old) => {
                 if self.st.send_status(&old) != Some(SendStatus::Contested) {
                     return Err(CoreError::Refused(
@@ -1312,7 +1505,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
                 }
             }
             None => {
-                if self.st.any_contested() && !not_a_repeat {
+                if self.st.any_contested() && !how.not_a_repeat {
                     return Err(CoreError::Refused(
                         "a contested operation exists: replace it or confirm this is not a repeat",
                     ));
@@ -1329,16 +1522,12 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             branch,
             index,
         };
-        let mut picked = match &chosen {
-            Some((commits, spend_kept)) => self.st.select_chosen(amount, commits, *spend_kept, self.maturity, replaces.as_ref().filter(|_| take_back))?,
-            None => self.st.select_inputs(amount, replaces.as_ref(), self.maturity)?,
-        };
-        // K196: only the wallet's own choice for a new, ordinary payment
-        // takes small outputs along - not the owner's choice, not a late
-        // lock, not the replacement of a contested payment
-        if chosen.is_none() && !late && replaces.is_none() {
-            self.st.gather_small(&mut picked, amount, self.maturity, self.gather)?;
+        let (quote, mut picked) = self.price_send(amount, &how)?;
+        if how.expected.is_some_and(|shown| shown != (quote.amount, quote.fee)) {
+            return Err(CoreError::SendQuoteChanged);
         }
+        let amount = quote.amount;
+        let How { replaces, proof_to, late, seal, .. } = how;
         if late {
             // only the fee estimate is kept; nothing is reserved
             picked.inputs.clear();
@@ -1400,6 +1589,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             fin: None,
             kernel_height: None,
             conflict_height: None,
+            conflict_from_archive: false,
             dead: false,
             broadcasts: (0, 0, 0),
             invoice: false,
@@ -1438,12 +1628,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             return Err(CoreError::Refused("a contested operation exists"));
         }
         // before a slate exists or the transport is asked for anything
-        if self.st.identity.is_none() {
-            return Err(CoreError::Refused("the wallet has no transport identity"));
-        }
-        if !self.st.contacts.contains_key(&state::hex(&contact)) {
-            return Err(CoreError::Refused("the recipient is not a contact"));
-        }
+        self.st.outbound_contact(&contact, "the recipient is not a contact")?;
         self.prepare(
             amount,
             ttl_cutoff_height,
@@ -1575,32 +1760,35 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         }
     }
 
-    /// [`Core::send_finalize`] bound to the selected chain: `sel` is the tip
-    /// (height, header hash) the chain layer has verified. Signing is refused
-    /// unless the wallet's state stands on exactly that tip; the tip is
-    /// recorded in the arming frame. Unattended signing must use this call.
-    pub fn send_finalize_at(
-        &mut self,
-        op: &OpId,
-        s2: &[u8],
-        sel: (u64, [u8; 32]),
-    ) -> Result<Finalized, CoreError> {
-        let same = self
-            .st
-            .tip
-            .as_ref()
-            .is_some_and(|(h, hash)| *h == sel.0 && hash.as_slice() == sel.1.as_slice());
-        let already = self
-            .st
-            .sends
-            .get(&state::hex(op))
-            .is_some_and(|s| s.armed.is_some());
-        if !same && !already {
+    fn require_signing_tip(&self, selected: Option<(u64, [u8; 32])>) -> Result<(), CoreError> {
+        let selected = selected.ok_or(CoreError::Refused("waiting for a verified chain before signing"))?;
+        if self.tip() != Some(selected) {
             return Err(CoreError::Refused(
                 "wallet state is not on the selected chain tip",
             ));
         }
-        self.send_finalize(op, s2)
+        Ok(())
+    }
+
+    fn require_current(check: impl FnOnce() -> bool) -> Result<(), CoreError> {
+        if check() {
+            Ok(())
+        } else {
+            Err(CoreError::Refused("the selected chain changed"))
+        }
+    }
+
+    fn require_signable_inputs<'a>(
+        &self,
+        inputs: impl Iterator<Item = &'a Vec<u8>>,
+    ) -> Result<(), CoreError> {
+        if inputs.into_iter().any(|commit| {
+            !self.st.outputs.get(&state::hex(commit))
+                .is_some_and(|output| output.spent.is_none() && self.st.mature(output, self.maturity))
+        }) {
+            return Err(CoreError::Refused("the reserved inputs are not available on the selected chain"));
+        }
+        Ok(())
     }
 
     /// Tip recorded when the reply of an operation was chosen for signing.
@@ -1676,7 +1864,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
                 "operation is locked after a detected rollback"
             }));
         }
-        if self.st.send_status(op) != Some(SendStatus::Prepared) {
+        if self.st.send_status(op) != Some(SendStatus::Prepared) && !self.send_waiting_for_chain(op) {
             return Err(CoreError::Refused("payment is not prepared"));
         }
         Ok(record.s1.clone())
@@ -1756,20 +1944,15 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         s.held.clone()
     }
 
-    /// Sign with the held reply: the user confirmed the payment.
-    pub fn send_finalize_held(&mut self, op: &OpId) -> Result<Finalized, CoreError> {
-        let s2 = self.held_or_chosen(op)?;
-        self.send_finalize(op, &s2)
-    }
-
-    /// Sign with the held reply on the selected chain tip, unattended.
-    pub fn send_finalize_held_at(
+    /// Recheck the chain just before arming and again before using the nonce.
+    pub fn send_finalize_held_if_current(
         &mut self,
         op: &OpId,
-        sel: (u64, [u8; 32]),
+        selected: Option<(u64, [u8; 32])>,
+        still_current: impl FnMut() -> bool,
     ) -> Result<Finalized, CoreError> {
         let s2 = self.held_or_chosen(op)?;
-        self.send_finalize_at(op, &s2, sel)
+        self.send_finalize_if_current(op, &s2, selected, still_current)
     }
 
     fn held_or_chosen(&self, op: &OpId) -> Result<Vec<u8>, CoreError> {
@@ -1789,10 +1972,16 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         self.st
             .sends
             .values()
-            .filter(|s| s.held.is_some())
-            .filter(|s| self.send_held(&s.op).is_some())
+            .filter(|s| self.send_held(&s.op).is_some()
+                || (self.send_waiting_for_chain(&s.op)
+                    && self.st.send_status(&s.op) == Some(SendStatus::Unknown)))
             .map(|s| s.op)
             .collect()
+    }
+
+    /// The original context and the durable arm receipt are still live.
+    pub fn send_waiting_for_chain(&self, op: &OpId) -> bool {
+        self.deferred_arms.contains_key(op) && self.send_contexts.contains_key(op)
     }
 
     /// Contacts whose reply is still awaited. A message from anyone else
@@ -1818,7 +2007,13 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     /// without signing. A different S2 is refused. If an earlier attempt
     /// stopped between choosing S2 and recording a result, the outcome is
     /// unknown and nothing is signed.
-    pub fn send_finalize(&mut self, op: &OpId, s2: &[u8]) -> Result<Finalized, CoreError> {
+    pub fn send_finalize_if_current(
+        &mut self,
+        op: &OpId,
+        s2: &[u8],
+        selected: Option<(u64, [u8; 32])>,
+        mut still_current: impl FnMut() -> bool,
+    ) -> Result<Finalized, CoreError> {
         if s2.len() > MAX_SLATE_LEN {
             return Err(CoreError::BadSlate("too large"));
         }
@@ -1828,27 +2023,38 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             .get(&state::hex(op))
             .ok_or(CoreError::NotFound)?
             .clone();
-        if let Some(chosen) = &rec.armed {
-            if sha(chosen) != sha(s2) {
+        let resuming = if let Some(chosen) = &rec.armed {
+            if chosen.as_slice() != s2 {
                 return Err(CoreError::Conflict);
             }
-            return match &rec.fin {
-                Some(f) => Ok(Finalized {
+            if let Some(f) = &rec.fin {
+                return Ok(Finalized {
                     tx: f.tx.clone(),
                     s3: f.s3.clone(),
                     excess: state::arr33(&f.excess)?,
                     payment_proof: f.proof.clone(),
-                }),
-                None => Err(CoreError::UnknownOutcome),
-            };
-        }
+                });
+            }
+            if !self.send_waiting_for_chain(op) {
+                return Err(CoreError::UnknownOutcome);
+            }
+            true
+        } else {
+            false
+        };
+        self.require_signing_tip(selected)?;
         self.require_complete_for_spend()?;
         self.may_take_reply(&rec)?;
+        self.require_signable_inputs(rec.inputs.iter())?;
         // everything that can be checked without the nonce, before arming
         let proof = slates::check_s2(&self.keychain, &rec.s1, s2)?;
-        let (sealed, rec) = if rec.late {
-            self.arm_late(op, &rec, s2)?
+        let mut check = || Self::require_current(&mut still_current);
+        let (sealed, rec) = if resuming {
+            (self.deferred_arms.remove(op).ok_or(CoreError::UnknownOutcome)?, rec)
+        } else if rec.late {
+            self.arm_late(op, &rec, s2, &mut check)?
         } else {
+            check()?;
             let sealed = self.commit_sealed(Event::Armed {
                 op: *op,
                 s2: s2.to_vec(),
@@ -1856,10 +2062,8 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             })?;
             (sealed, rec)
         };
-        // The exclusive Core operation takes the sole context before the
-        // first call into libwallet, including calls that subsequently fail.
         let context = self.send_contexts.remove(op).ok_or(CoreError::UnknownOutcome)?;
-        let mut fin = self.sign(&sealed, &rec, context, s2)?;
+        let mut fin = self.sign(sealed, &rec, context, s2, check)?;
         fin.payment_proof = proof.clone();
         self.commit_sealed(Event::Final {
             op: *op,
@@ -1878,6 +2082,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         op: &OpId,
         rec: &SendRec,
         s2: &[u8],
+        before_arm: impl FnOnce() -> Result<(), CoreError>,
     ) -> Result<(Sealed, SendRec), CoreError> {
         if self.st.any_contested() {
             return Err(CoreError::Refused("a contested operation exists"));
@@ -1905,6 +2110,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         } else {
             None
         };
+        before_arm()?;
         let sealed = self.commit_sealed(Event::ArmedLate {
             op: *op,
             s2: s2.to_vec(),
@@ -1927,12 +2133,12 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     /// the receipt of the durable, guarded `Armed` event.
     fn sign(
         &mut self,
-        _armed: &Sealed,
+        armed: Sealed,
         rec: &SendRec,
-        ctx: slates::SigningContext,
+        mut ctx: slates::SigningContext,
         s2: &[u8],
+        before_nonce: impl FnOnce() -> Result<(), CoreError>,
     ) -> Result<Finalized, CoreError> {
-        self.signs = self.signs.saturating_add(1);
         let inputs = rec
             .inputs
             .iter()
@@ -1944,14 +2150,31 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
                     .ok_or(CoreError::Corrupt)
             })
             .collect::<Result<Vec<_>, _>>()?;
-        slates::finalize(
+        let signatures = &mut self.signs;
+        let finalized = slates::finalize(
             &self.keychain,
-            ctx,
+            &mut ctx,
             &inputs,
             rec.change.as_ref(),
             s2,
             rec.late,
-        )
+            || {
+                before_nonce()?;
+                *signatures = signatures.saturating_add(1);
+                Ok(())
+            },
+        );
+        match finalized {
+            Ok(fin) => Ok(fin),
+            Err(slates::FinalizeError::Failed(error)) => Err(error),
+            Err(slates::FinalizeError::WaitingForChain(error)) => {
+                // Only the final chain check can return a live signer.
+                // The wallet keeps the durable arm and its exact S2.
+                self.send_contexts.insert(rec.op, ctx);
+                self.deferred_arms.insert(rec.op, armed);
+                Err(error)
+            }
+        }
     }
 
     // ----- receiving -----------------------------------------------------
@@ -2096,7 +2319,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     /// The original S1 of a prepared operation, for review before signing.
     pub fn prepared_slate(&self, op: &OpId) -> Result<SlateSummary, CoreError> {
         let record = self.st.sends.get(&state::hex(op)).ok_or(CoreError::NotFound)?;
-        if self.st.send_status(op) != Some(SendStatus::Prepared) {
+        if self.st.send_status(op) != Some(SendStatus::Prepared) && !self.send_waiting_for_chain(op) {
             return Err(CoreError::Refused("payment is not prepared"));
         }
         let mut review = slates::summary(&record.s1)?;
@@ -2163,6 +2386,23 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     /// The block an outgoing payment's kernel was seen in, if it was (K190).
     pub fn send_kernel_height(&self, op: &OpId) -> Option<u64> {
         self.st.sends.get(&state::hex(op))?.kernel_height
+    }
+
+    /// Signed outgoing payments whose kernel fell before the retained blocks
+    /// and for which neither a body nor an old change output already suffices.
+    /// The excess is for local matching only, never for a request to a peer.
+    pub fn historical_kernel_candidates(&self) -> impl Iterator<Item = (OpId, u64, [u8; 33])> + '_ {
+        self.st.sends.values().filter_map(|send| {
+            if send.cancelled || send.released || send.kernel_height.is_some()
+                || send.r_height >= self.st.continuous_since
+                || (send.conflict_height.is_some() && !send.conflict_from_archive)
+                || send.inputs.iter().any(|input| self.st.known_output(input).is_some_and(|output| output.spent.is_none()))
+            {
+                return None;
+            }
+            let signed = send.fin.as_ref()?;
+            Some((send.op, send.r_height, state::arr33(&signed.excess).ok()?))
+        })
     }
 
     /// The block an incoming payment's kernel was seen in, if it was (K190).
@@ -2364,7 +2604,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
 
     /// Complete an invoice we issued with the payer's I2: check it, sign once,
     /// return the transaction. Repeats and conflicts behave as in
-    /// [`Core::send_finalize`].
+    /// a regular payment.
     pub fn invoice_finalize(
         &mut self,
         slate_id: &SlateId,
@@ -2432,8 +2672,8 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     /// What paying the invoice `i1` would take, by this wallet's own
     /// count: the amount it asks for and the fee of the inputs that would
     /// be spent now. Reads only: nothing is reserved, nothing is signed,
-    /// nothing is written. It refuses whatever [`Core::invoice_pay`] would
-    /// refuse before signing. For an invoice this wallet has paid already
+    /// nothing is written. It checks the amounts and inputs that payment
+    /// would use. For an invoice this wallet has paid already
     /// it gives the stored numbers and the operation.
     pub fn invoice_review(&self, i1: &[u8]) -> Result<InvoiceReview, CoreError> {
         let parsed = slates::parse_i1(i1)?;
@@ -2477,24 +2717,17 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     /// Pay an invoice: reserve inputs, sign, and make everything durable
     /// before I2 is returned. Paying is the payer's one signature, so the
     /// same I1 again returns the stored I2 and never a second payment.
-    /// `max_amount` is the most the user agreed to pay.
-    pub fn invoice_pay(
-        &mut self,
-        i1: &[u8],
-        max_amount: u64,
-    ) -> Result<(OpId, Vec<u8>), CoreError> {
-        self.invoice_pay_agreed(i1, max_amount, u64::MAX)
-    }
-
-    /// [`Core::invoice_pay`] with the fee the user agreed to as well: the
+    /// `max_amount` and `max_fee` are the limits the user agreed to. The
     /// inputs are chosen at the moment of paying, and if their fee has
     /// become higher than `max_fee` since the numbers were shown, nothing
     /// is signed.
-    pub fn invoice_pay_agreed(
+    pub fn invoice_pay_agreed_if_current(
         &mut self,
         i1: &[u8],
         max_amount: u64,
         max_fee: u64,
+        selected: Option<(u64, [u8; 32])>,
+        mut still_current: impl FnMut() -> bool,
     ) -> Result<(OpId, Vec<u8>), CoreError> {
         let parsed = slates::parse_i1(i1)?;
         if let Some(s) = self
@@ -2510,6 +2743,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
                 _ => Err(CoreError::Conflict),
             };
         }
+        self.require_signing_tip(selected)?;
         slates::check_ttl(parsed.slate.ttl_cutoff_height, self.tip_height())?;
         self.require_complete_for_spend()?;
         if parsed.amount > max_amount {
@@ -2538,12 +2772,15 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         if picked.fee > max_fee {
             return Err(CoreError::Refused("the fee is higher than agreed"));
         }
+        self.require_signable_inputs(picked.inputs.iter().map(|input| &input.commit))?;
+        Self::require_current(&mut still_current)?;
         let built = slates::build_i2(
             &self.keychain,
             &self.account_id(),
             &parsed,
             &picked,
             &change_id,
+            || Self::require_current(still_current),
         )?;
         self.signs = self.signs.saturating_add(1);
         let op = random16()?;
@@ -2573,6 +2810,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             }),
             kernel_height: None,
             conflict_height: None,
+            conflict_from_archive: false,
             dead: false,
             broadcasts: (0, 0, 0),
             invoice: true,
@@ -2669,10 +2907,17 @@ pub struct Contact {
     pub key: [u8; 32],
     /// Name the user gave.
     pub name: String,
+    /// Authenticated Glaux invitation. Absent for Nostr contacts.
+    pub glaux_invite: Option<String>,
     /// Slatepack address of the contact, if known.
     pub address: Option<[u8; 32]>,
     /// K199: the owner compared the check code with the contact.
     pub checked: bool,
+}
+
+fn usable_glaux_invite(invite: &str) -> bool {
+    !invite.is_empty() && invite.len() <= MAX_GLAUX_INVITE_LEN && invite.trim() == invite
+        && !invite.chars().any(char::is_control)
 }
 
 fn bech32_encode(hrp: &str, key: &[u8; 32]) -> Result<String, CoreError> {
@@ -2723,6 +2968,11 @@ pub fn slatepack_encode(slate: &[u8]) -> Result<String, CoreError> {
     slates::slatepack_encode(slate, None, None)
 }
 
+/// Encrypt a Slatepack for a wallet address inside an authenticated delivery.
+pub fn slatepack_encode_between(slate: &[u8], sender: [u8; 32], recipient: [u8; 32]) -> Result<String, CoreError> {
+    slates::slatepack_encode(slate, Some(sender), Some(recipient))
+}
+
 /// What a slate says about itself (K119): read for showing before the user
 /// decides, never signed, stored or compared with the wallet. The amount and
 /// fee are the other side's words until the wallet's own checks accept the
@@ -2770,6 +3020,8 @@ struct How<'a> {
     proof_to: Option<[u8; 32]>,
     late: bool,
     seal: Option<Sealer<'a>>,
+    pricing: Option<SendPricing>,
+    expected: Option<(u64, u64)>,
 }
 
 /// What happened to one publication of an envelope.

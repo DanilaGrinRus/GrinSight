@@ -16,7 +16,8 @@
 //!   one.
 //!
 //! All logic is plain safe Rust and is tested with a stand-in protector. The
-//! only `unsafe` is the call into DPAPI in the Windows-only module.
+//! Windows-only FFI to DPAPI and to inspect file permissions is isolated in
+//! small platform modules.
 #![deny(unsafe_code)]
 #![deny(
     clippy::unwrap_used,
@@ -37,6 +38,10 @@ use zeroize::Zeroizing;
 
 #[cfg(windows)]
 mod dpapi;
+#[cfg(windows)]
+mod access;
+#[cfg(windows)]
+pub use access::storage_has_shared_grants;
 #[cfg(windows)]
 pub use dpapi::Dpapi;
 

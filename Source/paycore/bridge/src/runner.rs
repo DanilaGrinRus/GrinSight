@@ -18,6 +18,9 @@ use std::time::{Duration, Instant};
 
 /// Shortest pause between two rounds of delivery.
 pub const MIN_TICK: Duration = Duration::from_millis(200);
+// Only poll the two payment sockets while a connect is outstanding. Ordinary
+// UI requests and the full chain/relay pump keep their own schedule.
+const DIAL_POLL: Duration = Duration::from_millis(20);
 /// Requests waiting for the worker; more are refused instead of queued.
 pub const MAX_WAITING: usize = 64;
 
@@ -45,8 +48,17 @@ pub struct Runner {
 /// One round: follow the chain, publish what waits, take what arrived,
 /// close the receive drafts whose time has run out. Returns the
 /// notifications worth showing, as JSON-RPC notification texts, and whether
-/// the chain layer has more for the wallet than one round takes.
+/// the embedding should promptly call again for chain or Glaux payment work.
 pub fn round<D: Dir, G: Guard, K: Keychain>(bridge: &mut Bridge<D, G, K>) -> (Vec<String>, bool) {
+    let (events, more) = profile_round(bridge);
+    (events, more || bridge.awaiting_glaux_dial())
+}
+
+fn event_notification(source: &str, item: &Value) -> String {
+    json!({"jsonrpc": "2.0", "method": "paycore.event", "params": {"source": source, "event": item}}).to_string()
+}
+
+fn profile_round<D: Dir, G: Guard, K: Keychain>(bridge: &mut Bridge<D, G, K>) -> (Vec<String>, bool) {
     let mut out = Vec::new();
     let mut more = false;
     for (method, list) in [
@@ -55,13 +67,14 @@ pub fn round<D: Dir, G: Guard, K: Keychain>(bridge: &mut Bridge<D, G, K>) -> (Ve
         ("paycore.chain.sync", "chain"),
         // then the wallet's own transactions that are not in the chain yet
         ("paycore.send.pump", "broadcast"),
-        ("paycore.delivery.pump", "published"),
         ("paycore.delivery.receive", "events"),
         // payments to and from the address through Tor
         ("paycore.onion.pump", "onion"),
         // receive drafts nobody completed in seven days of confirmed time
         // are closed (7.2): nobody else would ask for it
         ("paycore.receive.expire", ""),
+        // Launch background dials after potentially slow receive/onion calls.
+        ("paycore.delivery.pump", "published"),
     ] {
         let request = json!({"jsonrpc": "2.0", "id": 0, "method": method}).to_string();
         let Ok(reply) = serde_json::from_str::<Value>(&bridge.call(&request)) else {
@@ -80,12 +93,11 @@ pub fn round<D: Dir, G: Guard, K: Keychain>(bridge: &mut Bridge<D, G, K>) -> (Ve
             continue;
         };
         for item in items {
-            out.push(
-                json!({"jsonrpc": "2.0", "method": "paycore.event",
-                       "params": {"source": list, "event": item}})
-                .to_string(),
-            );
+            out.push(event_notification(list, item));
         }
+    }
+    for event in bridge.advance_glaux_dials() {
+        out.push(event_notification("published", &event));
     }
     (out, more)
 }
@@ -128,6 +140,7 @@ impl Runner {
                 let mut next_round = Instant::now();
                 loop {
                     let wait = next_round.saturating_duration_since(Instant::now());
+                    let wait = if bridge.awaiting_glaux_dial() { wait.min(DIAL_POLL) } else { wait };
                     let job = inbox.recv_timeout(wait);
                     // once the profile is being locked nothing more is
                     // started: a waiting request loses its answer channel
@@ -142,8 +155,11 @@ impl Runner {
                         Ok(Job::Stop) | Err(RecvTimeoutError::Disconnected) => break,
                         Err(RecvTimeoutError::Timeout) => {}
                     }
+                    for event in bridge.advance_glaux_dials() {
+                        on_event(&event_notification("published", &event));
+                    }
                     if Instant::now() >= next_round {
-                        let (notes, more) = round(&mut bridge);
+                        let (notes, more) = profile_round(&mut bridge);
                         for note in notes {
                             on_event(&note);
                         }

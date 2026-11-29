@@ -5,13 +5,15 @@
 //! For every point drawn the proof shows the header that covers it, with
 //! the headers before it that the difficulty rule of its era reads - two
 //! from the fourth hard fork on, sixty-one before it - and one path that
-//! places the header in the tree the starting point commits to. The
+//! places the header in the tree the starting point commits to. That path
+//! also authenticates the prefix named by the sampled header's `prev_root`. The
 //! headers before it need no path of their own: each is named by the hash
 //! in the one after it, and a valid proof of work binds the fields of a
 //! header to that hash.
 //!
-//! This is the experiment of version 0.4.6e. The number of points is the
-//! caller's, and no bound on what a passing proof means is claimed here.
+//! The verifier takes the sample count from its caller. K241 fixes the
+//! count and the assumptions for the proof compiled into the wallet.
+use crate::peaks::{Peaks, MAX_LEAVES};
 use crate::rules::{self, Reject};
 use crate::sample::{self, Leaf, Node, Path, Root};
 use crate::{hash_bytes, read_header, write_header, Net};
@@ -22,6 +24,9 @@ use grin_core::core::merkle_proof::MerkleProof;
 use grin_core::core::pmmr;
 use grin_core::core::BlockHeader;
 use grin_core::pow::{self, Difficulty};
+
+mod stream;
+pub use stream::{build_indexed, IndexedHeader};
 
 const MAGIC: &[u8] = b"GSHP1";
 /// Longest run of headers one point is answered with.
@@ -38,6 +43,8 @@ pub enum Refused {
     Form,
     /// The starting point is not a header with a valid proof of work.
     Point,
+    /// The header before the starting point commits to a different prefix.
+    LastRoot,
     /// The tree of work is not of this history.
     Tree,
     /// A point of the work is not answered for (its number).
@@ -59,6 +66,8 @@ pub enum Why {
     Header(Reject),
     /// The header is not in the tree the starting point commits to.
     Place,
+    /// The sampled header commits to a different history prefix.
+    Root,
 }
 
 /// The answer for one point of the work.
@@ -121,7 +130,9 @@ pub fn run_from(height: u64) -> u64 {
 
 /// Checks a run: consecutive headers, each naming the one before, each with
 /// a valid proof of work, and the last one following by the rule of its era.
-fn check_run(run: &[BlockHeader]) -> Result<(), Why> {
+/// The caller binds the last header's `prev_root` to the authenticated prefix.
+/// Callers enter the selected network on the current thread before using this.
+pub fn verify_sample_run(run: &[BlockHeader]) -> Result<(), Why> {
     let header = run.last().ok_or(Why::Run)?;
     let first = run.first().ok_or(Why::Run)?;
     if first.height != run_from(header.height) || run.len() > MAX_RUN || run.len() < 2 {
@@ -175,9 +186,49 @@ fn check_run(run: &[BlockHeader]) -> Result<(), Why> {
 }
 
 fn placed(root: Hash, leaves: u64, header: &BlockHeader, place: &MerkleProof) -> bool {
-    place.mmr_size == pmmr::insertion_to_pmmr_index(leaves)
+    leaves <= MAX_LEAVES && header.height < leaves
+        && place.mmr_size == pmmr::insertion_to_pmmr_index(leaves)
         && place.path.len() <= MAX_PATH
         && place.verify(root, header, pmmr::insertion_to_pmmr_index(header.height)).is_ok()
+}
+
+#[cfg(test)]
+std::thread_local! {
+    static PREFIX_REFUSAL: std::cell::Cell<Option<Refused>> = const { std::cell::Cell::new(None) };
+}
+
+fn check_prefix(leaves: u64, header: &BlockHeader, place: &MerkleProof, refusal: Refused) -> Result<(), Refused> {
+    let frontier = Peaks::before_path_leaf(leaves, header.height, &place.path).map_err(|_| refusal)?;
+    if frontier.root() != header.prev_root {
+        return Err(refusal);
+    }
+    #[cfg(test)]
+    if PREFIX_REFUSAL.get() == Some(refusal) {
+        return Err(refusal);
+    }
+    Ok(())
+}
+
+#[cfg(all(test, feature = "history-proof"))]
+#[test]
+fn an_unrelated_prefix_root_is_refused_for_a_sample_and_last_header() -> Result<(), &'static str> {
+    Net::Main.enter();
+    let raw = baked_history(Net::Main).ok_or("missing baked history")?;
+    let proof = read(raw, Net::Main).ok_or("baked history did not parse")?;
+    let answer = proof.answers.first().ok_or("baked history has no answers")?;
+    let sample = answer.run.last().ok_or("answer has no header")?;
+    for (header, path, refusal) in [
+        (sample, &answer.place, Refused::Sample(0, Why::Root)),
+        (&proof.last, &proof.last_place, Refused::LastRoot),
+    ] {
+        assert!(placed(proof.point.prev_root, proof.point.height, header, path));
+        assert_eq!(check_prefix(proof.point.height, header, path, refusal), Ok(()));
+        // Only exercise the post-inclusion comparison on this known path.
+        let mut inconsistent_claim = header.clone();
+        inconsistent_claim.prev_root = grin_core::core::hash::ZERO_HASH;
+        assert_eq!(check_prefix(proof.point.height, &inconsistent_claim, path, refusal), Err(refusal));
+    }
+    Ok(())
 }
 
 /// Checks a proof for the network `net` with `points` points. The network
@@ -195,6 +246,7 @@ pub fn check(proof: &Proof, net: Net, points: u32) -> Result<Passed, Refused> {
     if !placed(point.prev_root, point.height, last, &proof.last_place) {
         return Err(Refused::Point);
     }
+    check_prefix(point.height, last, &proof.last_place, Refused::LastRoot)?;
     // the line: every header from height 1 to the one before the point
     let work = last.total_difficulty().to_num().checked_sub(first_work(net)).ok_or(Refused::Tree)?;
     if proof.root.leaves != last.height || proof.root.top.sum != work || work == 0 {
@@ -215,10 +267,11 @@ pub fn check(proof: &Proof, net: Net, points: u32) -> Result<Passed, Refused> {
         }
         let leaf: Leaf = sample::leaf_of(prev, header).ok_or(no(Why::Run))?;
         sample::covers(&proof.root, at, answer.index, &leaf, &answer.path).map_err(|e| no(Why::Work(e)))?;
-        check_run(&answer.run).map_err(no)?;
+        verify_sample_run(&answer.run).map_err(no)?;
         if !placed(point.prev_root, point.height, header, &answer.place) {
             return Err(no(Why::Place));
         }
+        check_prefix(point.height, header, &answer.place, no(Why::Root))?;
         if consensus::header_version(header.height) < HeaderVersion(5) {
             early = early.saturating_add(1);
         }
@@ -366,11 +419,15 @@ pub fn read(raw: &[u8], net: Net) -> Option<Proof> {
 // ----- making a proof
 
 /// Makes the proof for the starting point at `point_height` with `points`
-/// points. `header_at` gives the header of a height of the history; every
-/// height up to the point is asked for. Needs memory for the two trees of
-/// the whole history (about 600 MB for four million headers). `None` if a
-/// header is missing or the history is not one chain.
+/// points. For an offline source that can provide the complete header history.
+/// The first reads are in height order, up to and including the point.
+/// `None` if a header is missing or the history is not one chain.
 pub fn build(header_at: &dyn Fn(u64) -> Option<BlockHeader>, point_height: u64, net: Net, points: u32) -> Option<Proof> {
+    stream::build_offline(header_at, point_height, net, points).ok()
+}
+
+#[cfg(test)]
+fn build_reference(header_at: &dyn Fn(u64) -> Option<BlockHeader>, point_height: u64, net: Net, points: u32) -> Option<Proof> {
     use grin_core::core::pmmr::{ReadablePMMR, VecBackend, PMMR};
     if point_height < 3 || points == 0 || points > sample::MAX_POINTS {
         return None;
@@ -420,8 +477,25 @@ pub fn build(header_at: &dyn Fn(u64) -> Option<BlockHeader>, point_height: u64, 
 // ----- a proof for the starting point a program carries
 
 /// How many points the proof that travels with a starting point has.
-/// Provisional: the number is not yet worked out for a stated bound.
+/// K241 defines the sampling assumptions for this count.
 pub const POINTS: u32 = 420;
+
+/// K241 assumes at most `2^64` candidate seeds.
+pub const SEED_TRIALS_LOG2: u32 = 64;
+/// K241 bounds the failure probability by `2^-64`.
+pub const INVERSE_FAILURE_PROBABILITY_LOG2: u32 = 64;
+
+/// Minimum answerable share of the claimed work under K241's sampling
+/// assumptions, rounded down to basis points for display.
+pub fn sampled_work_lower_bound_bps(points: u32) -> Option<u16> {
+    if points == 0 || points > sample::MAX_POINTS {
+        return None;
+    }
+    // c = (failure probability / seed trials)^(1 / points).
+    let exponent = -f64::from(SEED_TRIALS_LOG2.saturating_add(INVERSE_FAILURE_PROBABILITY_LOG2))
+        / f64::from(points);
+    (exponent.exp2() * 10_000.0).floor().to_string().parse().ok()
+}
 
 /// What a program knows of the history before its starting point.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -440,26 +514,37 @@ pub enum History {
     Extended(Passed),
 }
 
+/// Whether this checkpoint's tracked PMMR leaf proves the earlier header.
+/// This checks only inclusion; it makes no assertion about the work sample.
+pub fn includes_tracked(start: &crate::checkpoint::Start, header: &BlockHeader) -> bool {
+    start.track.target() == header.height
+        && header.height < start.height()
+        && start.track.path().is_some_and(|path| {
+            let place = MerkleProof { mmr_size: start.peaks.size(), path };
+            placed(start.peaks.root(), start.peaks.leaves(), header, &place)
+        })
+}
+
 /// Checks `raw` as the proof of history for the starting point `start`:
 /// it must be a proof for exactly that header. The network must have been
 /// entered (as [`crate::checkpoint::check`] does).
 pub fn check_for(start: &crate::checkpoint::Start, raw: &[u8]) -> History {
     let Some(proof) = read(raw, start.net) else { return History::Refused(Refused::Form) };
+    check_parsed_for(start, &proof)
+}
+
+/// Verify a parsed GSHP1, also allowing the recipient to compare its complete
+/// starting header with its own without parsing the sample a second time.
+pub fn check_parsed_for(start: &crate::checkpoint::Start, proof: &Proof) -> History {
     // the same header, to the byte - not only the same height or hash
     let same = write_header(&proof.point).is_some() && write_header(&proof.point) == write_header(&start.anchor);
     // K202: or a later point whose range holds the proof's point at its
     // height; the root is that of the peaks checked with the point
-    let later = !same
-        && start.track.target() == proof.point.height
-        && proof.point.height < start.height()
-        && start.track.path().is_some_and(|path| {
-            let place = MerkleProof { mmr_size: start.peaks.size(), path };
-            placed(start.peaks.root(), start.peaks.leaves(), &proof.point, &place)
-        });
+    let later = !same && includes_tracked(start, &proof.point);
     if !same && !later {
         return History::Refused(Refused::Point);
     }
-    match check(&proof, start.net, POINTS) {
+    match check(proof, start.net, POINTS) {
         Ok(passed) if same => History::Sampled(passed),
         Ok(passed) => History::Extended(passed),
         Err(why) => History::Refused(why),
@@ -484,5 +569,18 @@ pub fn history_of(start: &crate::checkpoint::Start) -> History {
     match baked_history(start.net) {
         Some(raw) => check_for(start, raw),
         None => History::Unproved,
+    }
+}
+
+#[cfg(test)]
+mod sampling_assumptions_tests {
+    use super::{sampled_work_lower_bound_bps, POINTS};
+
+    #[test]
+    fn the_work_bound_rounds_down_and_changes_with_the_sample_count() {
+        assert_eq!(sampled_work_lower_bound_bps(0), None);
+        assert_eq!(sampled_work_lower_bound_bps(POINTS), Some(8_095));
+        assert_eq!(sampled_work_lower_bound_bps(419), Some(8_091));
+        assert_eq!(sampled_work_lower_bound_bps(422), Some(8_103));
     }
 }

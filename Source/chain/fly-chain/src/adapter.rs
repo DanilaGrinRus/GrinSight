@@ -6,6 +6,7 @@
 //! of state it asked for, and it serves nothing: every request for data is answered with an error, never with a
 //! panic and never with made-up data.
 use chrono::{DateTime, Utc};
+use fly_chain_headers::Net;
 use grin_chain as chain;
 use grin_chain::txhashset::BitmapChunk;
 use grin_core::core::hash::{Hash, Hashed};
@@ -19,7 +20,7 @@ use std::fs::File;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use crate::state::Arrived;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::SyncSender;
 use std::sync::{Arc, Mutex};
 
@@ -31,6 +32,28 @@ pub enum Event {
         from: SocketAddr,
         /// The headers, as the network code parsed them.
         headers: Vec<core::BlockHeader>,
+    },
+    /// A chunk of a standard `Headers` reply, with its connection identity.
+    HeaderReply {
+        /// Who sent the chunk.
+        from: SocketAddr,
+        /// Identifies the exact connection that read it.
+        ticket: Arc<AtomicBool>,
+        /// Headers parsed by the network code.
+        headers: Vec<core::BlockHeader>,
+    },
+    /// A local export worker requests an authenticated historical run.
+    HistoricalRun {
+        /// Hash of the verified header immediately before the run.
+        locator: Hash,
+        /// Peers that did not provide this run on this attempt.
+        avoid: Vec<SocketAddr>,
+        /// Canonical serialized header bytes received for this export attempt.
+        bytes: Arc<AtomicU64>,
+        /// Headers received before filtering and selecting the requested run.
+        rows: Arc<AtomicU64>,
+        /// A bounded standard reply, or no suitable source before the deadline.
+        reply: SyncSender<Option<(SocketAddr, Vec<core::BlockHeader>)>>,
     },
     /// What a peer says about its own chain.
     Seen {
@@ -47,6 +70,17 @@ pub enum Event {
         addr: SocketAddr,
         /// The peer, or why not.
         peer: Result<Arc<grin_p2p::Peer>, String>,
+        /// Reply permission for address discovery on this connection.
+        ticket: Arc<AtomicBool>,
+    },
+    /// Addresses supplied in reply to our request on one specific connection.
+    Advertised {
+        /// Originating named peer.
+        from: SocketAddr,
+        /// Identity of that connection, not reusable after reconnect.
+        ticket: Arc<AtomicBool>,
+        /// Bounded, filtered candidates for data transfers only.
+        addrs: Vec<SocketAddr>,
     },
     /// A segment of the state from a peer.
     Segment {
@@ -64,6 +98,8 @@ pub enum Event {
         /// The block.
         block: Box<core::Block>,
     },
+    /// Local workers have finished checking bodies. The flag coalesces queued wakeups.
+    CheckedBodies(Arc<AtomicBool>),
     /// News of an asking of the public nodes about the tip.
     Surveyed(Box<crate::accept::Surveyed>),
     /// The wallet asks what comes after its position.
@@ -82,6 +118,20 @@ pub enum Event {
         since: Option<fly_paycore_chain_port::Tip>,
         /// Where the answer goes.
         reply: SyncSender<Result<fly_paycore_chain_port::OldOutputs, fly_paycore_chain_port::Unknown>>,
+    },
+    /// The wallet asks for a public kernel interval or a public leaf position.
+    AskKernel {
+        /// The checked wallet tip and requested public history.
+        query: fly_paycore_chain_port::kernel::Query,
+        /// Where the answer goes.
+        reply: SyncSender<Result<fly_paycore_chain_port::kernel::Answer, fly_paycore_chain_port::Unknown>>,
+    },
+    /// A local checkpoint operation, serialized with branch changes.
+    CheckpointControl {
+        /// Bounded UTF-8 request from the local wallet host.
+        request: String,
+        /// Published receipt or reason for refusal.
+        reply: SyncSender<Result<String, String>>,
     },
     /// The wallet asks for a starting point made from this chain (K188).
     Point {
@@ -132,6 +182,10 @@ pub enum Event {
 /// The end of our verified chain, as peers are told it.
 #[derive(Default)]
 pub struct OurTip {
+    /// Cumulative serialized inbound sync payload, excluding framing and control traffic.
+    pub sync_bytes: AtomicU64,
+    /// All measured milestones in this generation have already been recorded.
+    pub sync_samples_done: std::sync::atomic::AtomicBool,
     /// Total work.
     pub work: AtomicU64,
     /// Height.
@@ -166,7 +220,11 @@ pub fn count_down(counter: &AtomicUsize) {
 }
 
 /// The adapter handed to every peer connection.
+#[derive(Clone)]
 pub struct Adapter {
+    net: Net,
+    bulk_only: bool,
+    connection: Option<(SocketAddr, Arc<AtomicBool>, bool)>,
     events: SyncSender<Event>,
     tip: Arc<OurTip>,
     waiting: Arc<AtomicUsize>,
@@ -190,8 +248,29 @@ impl Adapter {
     /// An adapter that reports to `events` and tells peers `tip`.
     /// `waiting` counts the segments in the queue: whoever takes one out
     /// counts it down.
-    pub fn new(events: SyncSender<Event>, tip: Arc<OurTip>, waiting: Arc<AtomicUsize>, watch: Arc<Mutex<Watch>>) -> Adapter {
-        Adapter { events, tip, waiting, watch }
+    pub fn new(net: Net, events: SyncSender<Event>, tip: Arc<OurTip>, waiting: Arc<AtomicUsize>, watch: Arc<Mutex<Watch>>) -> Adapter {
+        Adapter { net, events, tip, waiting, watch, connection: None, bulk_only: false }
+    }
+    fn count_payload<T: grin_core::ser::Writeable>(&self, value: &T, version: grin_core::ser::ProtocolVersion) {
+        if self.tip.sync_samples_done.load(Ordering::Relaxed) {
+            return;
+        }
+        // Count the wire encoding without copying potentially large proofs.
+        struct Size(u64);
+        impl std::io::Write for Size {
+            fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+                self.0 = self.0.saturating_add(u64::try_from(bytes.len()).unwrap_or(u64::MAX));
+                Ok(bytes.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> { Ok(()) }
+        }
+        let mut size = Size(0);
+        if grin_core::ser::serialize(&mut size, version, value).is_ok() {
+            self.tip.sync_bytes.fetch_add(size.0, Ordering::Relaxed);
+        }
+    }
+    pub(crate) fn connection(&self, addr: SocketAddr, ticket: Arc<AtomicBool>, bulk_only: bool, local_fixture: bool) -> Adapter {
+        Adapter { connection: Some((addr,ticket,local_fixture)), bulk_only, ..self.clone() }
     }
     /// Pass a segment on, unless too many are waiting already: then it is
     /// dropped, and asked for again when its time is up.
@@ -230,7 +309,7 @@ impl ChainAdapter for Adapter {
         // A transaction a node passes on is in its pool. Only one that
         // holds a kernel of the wallet's own is of any interest here; a
         // stem transaction is somebody's on its way and says nothing.
-        if stem {
+        if self.bulk_only || stem {
             return Ok(true);
         }
         let Ok(watch) = self.watch.lock() else { return Ok(true) };
@@ -247,6 +326,7 @@ impl ChainAdapter for Adapter {
         }).collect();
         drop(watch);
         if !kernels.is_empty() {
+            self.net.enter();
             // P2P decoding does only lightweight structure checks. Aggregation is
             // allowed, but the received transaction must still verify in its own right.
             tx.validate(core::transaction::Weighting::AsTransaction)
@@ -256,6 +336,7 @@ impl ChainAdapter for Adapter {
         Ok(true)
     }
     fn get_transaction(&self, kernel: Hash) -> Option<core::Transaction> {
+        if self.bulk_only { return None; }
         // only what this program has announced itself
         let watch = self.watch.lock().ok()?;
         watch.announced.iter().find(|(hash, _)| *hash == kernel).map(|(_, tx)| tx.clone())
@@ -264,12 +345,12 @@ impl ChainAdapter for Adapter {
         Ok(true)
     }
     fn block_received(&self, block: core::Block, peer: &PeerInfo, _: chain::Options) -> Result<bool, chain::Error> {
+        self.count_payload(&block, peer.version);
         // its header first, as news about the chain; then the block itself,
         // unless too much is waiting already
-        self.tell(Event::Headers {
-            from: peer.addr.0,
-            headers: vec![block.header.clone()],
-        });
+        if !self.bulk_only {
+            self.tell(Event::Headers { from: peer.addr.0, headers: vec![block.header.clone()] });
+        }
         if count_up(&self.waiting, MAX_WAITING_SEGMENTS) {
             let event = Event::Block {
                 from: peer.addr.0,
@@ -282,6 +363,8 @@ impl ChainAdapter for Adapter {
         Ok(true)
     }
     fn compact_block_received(&self, block: core::CompactBlock, peer: &PeerInfo) -> Result<bool, chain::Error> {
+        self.count_payload(&block, peer.version);
+        if self.bulk_only { return Ok(true); }
         self.tell(Event::Headers {
             from: peer.addr.0,
             headers: vec![block.header],
@@ -289,6 +372,8 @@ impl ChainAdapter for Adapter {
         Ok(true)
     }
     fn header_received(&self, header: core::BlockHeader, peer: &PeerInfo) -> Result<bool, chain::Error> {
+        self.count_payload(&header, peer.version);
+        if self.bulk_only { return Ok(true); }
         self.tell(Event::Headers {
             from: peer.addr.0,
             headers: vec![header],
@@ -296,10 +381,14 @@ impl ChainAdapter for Adapter {
         Ok(true)
     }
     fn headers_received(&self, headers: &[core::BlockHeader], peer: &PeerInfo) -> Result<bool, chain::Error> {
-        self.tell(Event::Headers {
-            from: peer.addr.0,
-            headers: headers.to_vec(),
-        });
+        for header in headers { self.count_payload(header, peer.version); }
+        if let Some((_, ticket, _)) = &self.connection {
+            self.tell(Event::HeaderReply {
+                from: peer.addr.0,
+                ticket: ticket.clone(),
+                headers: headers.to_vec(),
+            });
+        }
         Ok(true)
     }
     fn locate_headers(&self, _: &[Hash]) -> Result<Vec<core::BlockHeader>, chain::Error> {
@@ -346,20 +435,24 @@ impl ChainAdapter for Adapter {
         not_served()
     }
     fn receive_bitmap_segment(&self, block: Hash, output_root: Hash, segment: Segment<BitmapChunk>, peer: &PeerInfo) -> Result<bool, chain::Error> {
+        self.count_payload(&segment, peer.version);
         self.tell_segment(peer, block, Arrived::Bitmap { output_root, segment });
         Ok(true)
     }
     fn receive_output_segment(&self, block: Hash, _bitmap_root: Hash, segment: Segment<OutputIdentifier>, peer: &PeerInfo) -> Result<bool, chain::Error> {
+        self.count_payload(&segment, peer.version);
         // the root of the bitmap the peer names is not used: the bitmap
         // collected here has its own, bound to the header
         self.tell_segment(peer, block, Arrived::Output(segment));
         Ok(true)
     }
     fn receive_rangeproof_segment(&self, block: Hash, segment: Segment<RangeProof>, peer: &PeerInfo) -> Result<bool, chain::Error> {
+        self.count_payload(&segment, peer.version);
         self.tell_segment(peer, block, Arrived::Rangeproof(segment));
         Ok(true)
     }
     fn receive_kernel_segment(&self, block: Hash, segment: Segment<TxKernel>, peer: &PeerInfo) -> Result<bool, chain::Error> {
+        self.count_payload(&segment, peer.version);
         self.tell_segment(peer, block, Arrived::Kernel(segment));
         Ok(true)
     }
@@ -372,8 +465,16 @@ impl NetAdapter for Adapter {
     fn find_peer_addrs(&self, _: Capabilities) -> Vec<PeerAddr> {
         Vec::new()
     }
-    fn peer_addrs_received(&self, _: Vec<PeerAddr>) {}
+    fn peer_addrs_received(&self, addrs: Vec<PeerAddr>) {
+        if self.bulk_only { return; }
+        let Some((from,ticket,local_fixture)) = &self.connection else { return };
+        if ticket.swap(false, Ordering::AcqRel) {
+            let addrs = crate::bulk_peers::candidates(addrs.into_iter().map(|p| p.0), *local_fixture);
+            self.tell(Event::Advertised { from: *from, ticket: ticket.clone(), addrs });
+        }
+    }
     fn peer_difficulty(&self, addr: PeerAddr, work: Difficulty, height: u64) {
+        if self.bulk_only { return; }
         self.tell(Event::Seen {
             from: addr.0,
             work: work.to_num(),
@@ -394,6 +495,26 @@ mod tests {
     use grin_util::RwLock;
     use std::sync::mpsc;
 
+    #[test]
+    fn only_one_solicited_address_list_from_a_named_connection_is_forwarded() {
+        let (events, inbox) = mpsc::sync_channel(4);
+        let base = Adapter::new(Net::Automated, events, Arc::new(OurTip::default()), Arc::new(AtomicUsize::new(0)), Arc::new(Mutex::new(Watch::default())));
+        let named = SocketAddr::from(([127,0,0,1],3414));
+        let other = SocketAddr::from(([8,8,8,8],3414));
+        let permission = Arc::new(AtomicBool::new(false));
+        let connection = base.connection(named, permission.clone(), false, false);
+        connection.peer_addrs_received(vec![PeerAddr(other)]);
+        assert!(inbox.try_recv().is_err());
+        permission.store(true, Ordering::Release);
+        base.connection(named, permission.clone(), true, false).peer_addrs_received(vec![PeerAddr(other)]);
+        assert!(inbox.try_recv().is_err());
+        connection.peer_addrs_received(vec![PeerAddr(other), PeerAddr(other)]);
+        assert!(matches!(inbox.try_recv(), Ok(Event::Advertised { from, ticket, addrs })
+            if from == named && Arc::ptr_eq(&ticket,&permission) && addrs == [other]));
+        connection.peer_addrs_received(vec![PeerAddr(other)]);
+        assert!(inbox.try_recv().is_err());
+    }
+
     /// A peer may send segments faster than they are looked at, asked for
     /// or not. No more than a fixed number wait at once; the rest are
     /// dropped, and what was wanted among them is asked for again.
@@ -401,7 +522,7 @@ mod tests {
     fn segments_do_not_pile_up() {
         let (events, inbox) = mpsc::sync_channel::<Event>(256);
         let waiting = Arc::new(AtomicUsize::new(0));
-        let adapter = Adapter::new(events, Arc::new(OurTip::default()), waiting.clone(), Arc::new(Mutex::new(Watch::default())));
+        let adapter = Adapter::new(Net::Automated, events, Arc::new(OurTip::default()), waiting.clone(), Arc::new(Mutex::new(Watch::default())));
         let peer = PeerInfo {
             capabilities: Capabilities::UNKNOWN,
             user_agent: String::new(),
@@ -432,7 +553,7 @@ mod tests {
         // found no place in it is not counted as waiting
         let (events, inbox) = mpsc::sync_channel::<Event>(3);
         let waiting = Arc::new(AtomicUsize::new(0));
-        let adapter = Adapter::new(events, Arc::new(OurTip::default()), waiting.clone(), Arc::new(Mutex::new(Watch::default())));
+        let adapter = Adapter::new(Net::Automated, events, Arc::new(OurTip::default()), waiting.clone(), Arc::new(Mutex::new(Watch::default())));
         for _ in 0..10 {
             adapter.receive_kernel_segment(block, empty(), &peer).unwrap();
         }

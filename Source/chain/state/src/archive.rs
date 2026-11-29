@@ -42,6 +42,9 @@ pub enum Refused {
     /// The segment verifies, but this code could not read the peaks out of
     /// it. Nothing is concluded about the sender.
     Unreadable,
+    /// All output segments checked separately but the assembled outputs do
+    /// not agree with the header and bitmap. No peer is blamed.
+    OutputAssembly,
 }
 
 /// What is asked for next.
@@ -101,6 +104,8 @@ pub struct Collector {
     bitmap: Option<Bitmap>,
     outputs: Builder,
     next_output: u64,
+    #[cfg(feature = "testkit")]
+    output_assembly_failures: u8,
     unspent: Vec<(u64, OutputIdentifier)>,
     rangeproofs: Option<Builder>,
     kernels: Option<Builder>,
@@ -128,10 +133,11 @@ fn proof_hashes<T>(segment: &Segment<T>) -> Option<Vec<Hash>> {
     let bytes = ser::ser_vec(segment.proof(), ProtocolVersion::local()).ok()?;
     let (count, rest) = bytes.split_first_chunk::<8>()?;
     let count = usize::try_from(u64::from_be_bytes(*count)).ok()?;
-    if rest.len() != count.checked_mul(32)? {
+    let (hashes, remainder) = rest.as_chunks::<32>();
+    if hashes.len() != count || !remainder.is_empty() {
         return None;
     }
-    Some(rest.chunks_exact(32).map(Hash::from_vec).collect())
+    Some(hashes.iter().map(|bytes| Hash::from_vec(bytes)).collect())
 }
 
 /// Whether the node's check needs the data of the leaf at `pos`: it does
@@ -386,7 +392,7 @@ fn tail<T: PMMRIndexHashable>(segment: Segment<T>, mmr_size: u64, bitmap: Option
 /// and of those only the ones of outputs that are unspent.
 pub fn rangeproofs_of(segment: Segment<RangeProof>, header: &BlockHeader, bitmap: &Bitmap) -> Result<Vec<(u64, RangeProof)>, Refused> {
     let id = segment.id();
-    if id.height != RANGEPROOF_SEGMENT_HEIGHT || id.idx >= segments_for(header.output_mmr_size, RANGEPROOF_SEGMENT_HEIGHT) {
+    if !matches!(id.height, 11 | 12) || id.idx >= segments_for(header.output_mmr_size, id.height) {
         return Err(Refused::NotWanted);
     }
     if !checked(|| segment.validate(header.output_mmr_size, Some(bitmap), header.range_proof_root).is_ok()) {
@@ -452,6 +458,8 @@ impl Collector {
             bitmap: None,
             outputs: Builder::new(),
             next_output: 0,
+            #[cfg(feature = "testkit")]
+            output_assembly_failures: 0,
             unspent: Vec::new(),
             rangeproofs: None,
             kernels: None,
@@ -486,6 +494,21 @@ impl Collector {
         self.output_height = height;
         self.output_segments = segments_for(self.header.output_mmr_size, height);
         true
+    }
+
+    pub(crate) fn restart(&mut self) {
+        let mut fresh = Self::new(self.header.clone());
+        fresh.set_output_height(self.output_height);
+        #[cfg(feature = "testkit")]
+        {
+            fresh.output_assembly_failures = self.output_assembly_failures;
+        }
+        *self = fresh;
+    }
+
+    #[cfg(feature = "testkit")]
+    pub(crate) fn fail_output_assembly(&mut self, times: u8) {
+        self.output_assembly_failures = times;
     }
 
     /// How many segments it takes in all, and how many have been taken.
@@ -640,8 +663,14 @@ impl Collector {
             let complete = outputs.size() == header.output_mmr_size
                 && Some(outputs.root()) == self.claimed_output_root
                 && u64::try_from(self.unspent.len().saturating_add(found.len())).is_ok_and(|n| n == bitmap.cardinality());
+            #[cfg(feature = "testkit")]
+            let complete = {
+                let injected = self.output_assembly_failures != 0;
+                self.output_assembly_failures = self.output_assembly_failures.saturating_sub(1);
+                complete && !injected
+            };
             if !complete {
-                return Err(Refused::Unreadable);
+                return Err(Refused::OutputAssembly);
             }
         }
         // what is kept must pass the check by itself, or the file would

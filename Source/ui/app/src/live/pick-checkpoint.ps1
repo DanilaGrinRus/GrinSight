@@ -9,8 +9,8 @@ try {
     if ($saving) {
         $dialog.Filter = 'GSHP (*.gshp)|*.gshp'
         $dialog.DefaultExt = 'gshp'
-        $dialog.FileName = 'GrinSight.gshp'
-        $dialog.OverwritePrompt = $false
+        $dialog.FileName = $env:GRINSIGHT_POINT_FILENAME
+        $dialog.OverwritePrompt = $true
     } else {
         $dialog.CheckFileExists = $true
         $dialog.Filter = 'GSHP / JSON (*.gshp, *.json)|*.gshp;*.json|*.*|*.*'

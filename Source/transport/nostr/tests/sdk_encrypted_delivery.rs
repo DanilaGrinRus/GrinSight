@@ -1,5 +1,9 @@
 //! In-memory relay experiment: no sockets, production keys or payment actions.
 #![cfg(not(target_arch = "wasm32"))]
+#[path = "../../../test-support/checked.rs"]
+mod checked;
+use checked::{Checked, TestFailure, TestResult};
+
 use std::{fmt, pin::Pin, sync::{Arc, Mutex}, task::{Context, Poll}, time::Duration};
 use async_wsocket::{ConnectionMode, Message};
 use futures_util::Sink;
@@ -18,10 +22,10 @@ impl Sink<Message> for FakeSink {
     fn poll_ready(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<(), Self::Error>> { Poll::Ready(Ok(())) }
     fn start_send(self: Pin<&mut Self>, item: Message) -> Result<(), Self::Error> {
         if let Message::Text(text) = item {
-            self.0.wire.lock().unwrap().push(text.clone());
+            self.0.wire.lock().map_err(|_| TransportError::backend(std::io::Error::other("test relay state poisoned")))?.push(text.clone());
             if let Ok(ClientMessage::Event(event)) = ClientMessage::from_json(&text) {
                 let incoming = Message::Text(format!("[\"EVENT\",\"test-subscription\",{}]", event.as_json()));
-                for receiver in self.0.receivers.lock().unwrap().iter() { let _ = receiver.send(incoming.clone()); }
+                for receiver in self.0.receivers.lock().map_err(|_| TransportError::backend(std::io::Error::other("test relay state poisoned")))?.iter() { let _ = receiver.send(incoming.clone()); }
             }
         }
         Ok(())
@@ -35,7 +39,7 @@ impl WebSocketTransport for FakeRelay {
         -> BoxedFuture<'a, Result<(WebSocketSink, WebSocketStream), TransportError>> {
         Box::pin(async move {
             let (tx, rx) = mpsc::unbounded_channel();
-            self.receivers.lock().unwrap().push(tx);
+            self.receivers.lock().map_err(|_| TransportError::backend(std::io::Error::other("test relay state poisoned")))?.push(tx);
             let sink: WebSocketSink = Box::new(FakeSink(self.clone()));
             let stream: WebSocketStream = Box::pin(futures_util::stream::unfold(rx, |mut rx| async {
                 rx.recv().await.map(|msg| (Ok(msg), rx))
@@ -45,7 +49,7 @@ impl WebSocketTransport for FakeRelay {
     }
 }
 
-async fn exercise_delivery(v3: bool) {
+async fn exercise_delivery(v3: bool) -> TestResult {
     let relay = FakeRelay::default();
     let sender = ClientBuilder::new().websocket_transport(relay.clone()).build();
     let recipient = ClientBuilder::new().websocket_transport(relay.clone()).build();
@@ -53,37 +57,38 @@ async fn exercise_delivery(v3: bool) {
     let url = "wss://relay.example";
     let mut notifications = recipient.notifications();
     for client in [&sender, &recipient] {
-        client.add_relay(url).await.unwrap();
-        client.try_connect_relay(url, Duration::from_secs(3)).await.unwrap();
+        client.add_relay(url).await.checked()?;
+        client.try_connect_relay(url, Duration::from_secs(3)).await.checked()?;
     }
     let message = "FLY_SYNTHETIC_SECRET_MESSAGE";
     let event = if v3 {
-        wrapv3::wrap(&alice, &bob.public_key(), message.to_owned(), vec![]).unwrap()
+        wrapv3::wrap(&alice, &bob.public_key(), message.to_owned(), vec![]).checked()?
     } else {
         let rumor = EventBuilder::new(Kind::PrivateDirectMessage, message)
             .tag(Tag::public_key(bob.public_key())).build(alice.public_key());
-        EventBuilder::gift_wrap(&alice, &bob.public_key(), rumor, []).await.unwrap()
+        EventBuilder::gift_wrap(&alice, &bob.public_key(), rumor, []).await.checked()?
     };
-    sender.send_msg_to([url], ClientMessage::event(event)).await.unwrap();
+    sender.send_msg_to([url], ClientMessage::event(event)).await.checked()?;
     let received: Event = tokio::time::timeout(Duration::from_secs(3), async {
         loop {
-            if let RelayPoolNotification::Message { message: RelayMessage::Event { event, .. }, .. } = notifications.recv().await.unwrap() {
-                break event.into_owned();
+            if let RelayPoolNotification::Message { message: RelayMessage::Event { event, .. }, .. } = notifications.recv().await.checked()? {
+                break TestResult::Ok(event.into_owned());
             }
         }
-    }).await.expect("the second SDK must receive the event");
-    let unwrapped = unwrap_from_contact(&bob, &received, &alice.public_key()).await.unwrap();
+    }).await.checked().map_err(|error| TestFailure::new(format_args!("{}: {error}", "the second SDK must receive the event")))??;
+    let unwrapped = unwrap_from_contact(&bob, &received, &alice.public_key()).await.checked()?;
     assert_eq!(unwrapped.rumor.content, message);
     assert!(unwrap_from_contact(&bob, &received, &mallory.public_key()).await.is_err());
     assert!(unwrap_from_contact(&mallory, &received, &alice.public_key()).await.is_err());
-    let wire = relay.wire.lock().unwrap().join("");
+    let wire = relay.wire.lock().checked()?.join("");
     assert!(!wire.contains(message));
     sender.disconnect().await;
     recipient.disconnect().await;
+    Ok(())
 }
 
 #[tokio::test]
-async fn two_sdk_clients_deliver_v3_and_authenticate_contact() { exercise_delivery(true).await; }
+async fn two_sdk_clients_deliver_v3_and_authenticate_contact() -> TestResult { exercise_delivery(true).await }
 
 #[tokio::test]
-async fn two_sdk_clients_deliver_v2_and_authenticate_contact() { exercise_delivery(false).await; }
+async fn two_sdk_clients_deliver_v2_and_authenticate_contact() -> TestResult { exercise_delivery(false).await }

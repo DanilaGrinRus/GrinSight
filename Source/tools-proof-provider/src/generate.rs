@@ -47,8 +47,10 @@ pub(super) fn from_dump(net: Net, path: &Path, height: u64) -> Result<(Vec<u8>, 
                 .map_err(|e| format!("header {h}: {e:?}"))?;
         }
         offsets.push(at);
+        let length = u64::try_from(bytes.len()).map_err(|_| "header length overflow")?;
         at = at
-            .checked_add(2 + bytes.len() as u64)
+            .checked_add(2)
+            .and_then(|offset| offset.checked_add(length))
             .ok_or("offset overflow")?;
     }
     let checkpoint = chain
@@ -63,7 +65,7 @@ pub(super) fn from_dump(net: Net, path: &Path, height: u64) -> Result<(Vec<u8>, 
             read.seek(SeekFrom::Start(offset)).ok()?;
         }
         let bytes = next(read).ok()?;
-        *position = offset.checked_add(2 + bytes.len() as u64)?;
+        *position = offset.checked_add(2)?.checked_add(u64::try_from(bytes.len()).ok()?)?;
         read_header(&bytes)
     };
     let candidate =

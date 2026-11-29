@@ -1,7 +1,12 @@
 # Wrap the published Windows portable ZIP without rebuilding the wallet.
 # -Release: the folder that holds the ZIP and its SHA256SUMS.txt (the stable 0.4.3 stays in 'releases').
-param([ValidatePattern('^\d+\.\d+\.\d+A?$')][string]$Version = '0.4.7A', [ValidatePattern('^[\w.-]{1,40}$')][string]$Release = 'releases-0.4.7A')
+param([ValidatePattern('^\d+\.\d+\.\d+[A-Z]?$')][string]$Version, [ValidatePattern('^[\w.-]{1,40}$')][string]$Release)
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'package-version.ps1')
+$packageVersion = Get-GrinSightPackageVersion
+if (!$Version) { $Version = $packageVersion.display }
+if ($Version -cne $packageVersion.display) { throw 'Requested package version differs from the UI version' }
+if (!$Release) { $Release = "releases-$Version" }
 $project = Split-Path $PSScriptRoot -Parent
 $releaseDir = Join-Path $project $Release
 $baseName = "GrinSight-$Version-windows-x64-portable"
@@ -17,8 +22,8 @@ $catalog = Join-Path $out 'runtime.catalog'
 $lines = [Collections.Generic.List[string]]::new()
 $lines.Add($zipHash)
 $required = @('GrinSight.exe','README.txt','LICENSE-GPL-3.0.txt','SHA256SUMS.txt',
-    'bin\fly-chain.exe','bin\fly-mailbox.exe','bin\fly-paycore-host.exe')
-$allowed = $required + @('bin\fly-onion.exe','bin\lyrebird.exe','LICENSE-lyrebird.txt','FONT-LICENSES.txt')
+    'bin\grinsight-chain.exe','bin\grinsight-mailbox.exe','bin\grinsight-host.exe')
+$allowed = $required + @('bin\grinsight-onion.exe','bin\lyrebird.exe','LICENSE-lyrebird.txt','FONT-LICENSES.txt')
 $seen = @{}
 $root = $null
 Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -47,7 +52,7 @@ $info = Join-Path $out 'AssemblyInfo.cs'
 [IO.File]::WriteAllLines($info,@('using System.Reflection;',
     '[assembly: AssemblyTitle("GrinSight Portable")]','[assembly: AssemblyProduct("GrinSight")]',
     "[assembly: AssemblyInformationalVersion(`"$Version`")]",
-    "[assembly: AssemblyFileVersion(`"$($Version.TrimEnd('A')).0`")]","[assembly: AssemblyVersion(`"$($Version.TrimEnd('A')).0`")]"))
+    "[assembly: AssemblyFileVersion(`"$($packageVersion.windows)`")]","[assembly: AssemblyVersion(`"$($packageVersion.windows)`")]"))
 $exe = Join-Path $out "$baseName.exe"
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $icon = Join-Path $PSScriptRoot 'installer\grinsight.ico'

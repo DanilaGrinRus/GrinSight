@@ -28,7 +28,7 @@
 //! chain processes can serve the same chain), else the data directory.
 //! Peers named `silent`, `refuse` and `garbage` make a chain process that
 //! never reports ready, refuses to start, or talks nonsense.
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, clippy::arithmetic_side_effects, missing_docs)]
+#![allow(missing_docs)]
 use crate::{serve, wire, Config};
 use fly_paycore_chain_port::{ChainFeed, Level, OldOutputs, Posted, Status, Step, Tip, Unknown};
 use std::path::PathBuf;
@@ -49,9 +49,10 @@ impl Stub {
     }
     fn saved_tip(&self, name: &str) -> Option<Tip> {
         let b = std::fs::read(self.dir.join(name)).ok()?;
-        (b.len() == 40).then(|| Tip {
-            height: u64::from_le_bytes(b[..8].try_into().unwrap()),
-            hash: b[8..].try_into().unwrap(),
+        let (height, hash) = b.split_first_chunk::<8>()?;
+        Some(Tip {
+            height: u64::from_le_bytes(*height),
+            hash: hash.try_into().ok()?,
         })
     }
     fn block(&self, height: u64) -> Option<fly_paycore_chain_port::BlockFacts> {
@@ -61,7 +62,7 @@ impl Stub {
     /// The highest block reachable from the anchor without a gap.
     fn tip(&self) -> Option<Tip> {
         let mut tip = self.anchor()?;
-        while let Some(b) = self.block(tip.height + 1) {
+        while let Some(b) = tip.height.checked_add(1).and_then(|h| self.block(h)) {
             tip = Tip { height: b.height, hash: b.hash };
         }
         Some(tip)
@@ -125,11 +126,11 @@ impl ChainFeed for Stub {
             return Err(Unknown);
         }
         match self.hash_at(at.height) {
-            Some(hash) if hash == at.hash => match self.block(at.height + 1) {
+            Some(hash) if hash == at.hash => match at.height.checked_add(1).and_then(|h| self.block(h)) {
                 Some(block) => Ok(Step::Block(Box::new(block))),
                 None => Ok(Step::Nothing),
             },
-            _ if at.height > anchor.height => Ok(Step::Rollback { to: at.height - 1 }),
+            _ if at.height > anchor.height => Ok(Step::Rollback { to: at.height.checked_sub(1).ok_or(Unknown)? }),
             _ => Ok(Step::Reanchor(anchor)),
         }
     }
@@ -165,7 +166,7 @@ impl ChainFeed for Stub {
             outputs,
             at: self.tip().ok_or(Unknown)?,
             before: self.anchor().ok_or(Unknown)?.height,
-            next: Some(piece + 1).filter(|next| *next < pieces),
+            next: piece.checked_add(1).filter(|next| *next < pieces),
             pieces,
             bare: false,
         })

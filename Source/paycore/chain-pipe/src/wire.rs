@@ -5,7 +5,7 @@ use fly_paycore_pipe_link::Cut;
 /// Largest frame in either direction: room for the largest block.
 pub const MAX_FRAME: usize = 4 * 1024 * 1024;
 /// Version of this protocol; the two sides must agree exactly.
-pub const VERSION: u8 = 11;
+pub const VERSION: u8 = 14;
 
 // requests
 pub(crate) const STATUS: u8 = 0x01;
@@ -17,6 +17,8 @@ pub(crate) const OLD_SINCE: u8 = 0x06;
 pub(crate) const POINT: u8 = 0x07;
 pub(crate) const POST_DIRECT: u8 = 0x08;
 pub(crate) const TOR: u8 = 0x09;
+pub(crate) const CHECKPOINT: u8 = 0x0A;
+pub(crate) const KERNEL: u8 = 0x0B;
 // answers
 pub(crate) const STATUS_IS: u8 = 0x81;
 pub(crate) const NOTHING: u8 = 0x82;
@@ -30,16 +32,19 @@ pub(crate) const OLD_ARE: u8 = 0x89;
 pub(crate) const REANCHOR_EXTENDING: u8 = 0x8A;
 pub(crate) const POINT_IS: u8 = 0x8B;
 pub(crate) const DONE: u8 = 0x8C;
+pub(crate) const CHECKPOINT_RECEIPT: u8 = 0x8D;
+pub(crate) const KERNEL_IS: u8 = 0x8E;
 pub(crate) const UNKNOWN: u8 = 0x8F;
 
-/// What the chain process needs to start. Nothing in it is secret, and
-/// nothing in it is about the wallet.
+/// Public chain configuration for this run. It carries no wallet secrets.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Config {
     /// The chain: 1 main, 2 test, 3 automated tests.
     pub network: u8,
     /// Hash of the genesis block the wallet's journal is bound to.
     pub genesis: [u8; 32],
+    /// Digest of the exact saved record the unlocked host authenticated.
+    pub own_point_digest: Option<[u8; 32]>,
     /// Directory for the chain process's own files.
     pub data_dir: String,
     /// Peers or nodes the user named, if any.
@@ -64,6 +69,10 @@ impl Config {
     pub fn encode(&self) -> Option<Vec<u8>> {
         let mut out = vec![VERSION, self.network];
         out.extend_from_slice(&self.genesis);
+        out.push(u8::from(self.own_point_digest.is_some()));
+        if let Some(digest) = self.own_point_digest {
+            out.extend_from_slice(&digest);
+        }
         let mut text = |t: &str| -> Option<()> {
             out.extend_from_slice(&u16::try_from(t.len()).ok()?.to_le_bytes());
             out.extend_from_slice(t.as_bytes());
@@ -96,6 +105,11 @@ impl Config {
         }
         let network = c.u8()?;
         let genesis = c.array()?;
+        let own_point_digest = match c.u8()? {
+            0 => None,
+            1 => Some(c.array()?),
+            _ => return None,
+        };
         let data_dir = c.short_text()?;
         let n = usize::from(c.u16()?);
         let mut peers = Vec::new();
@@ -105,6 +119,7 @@ impl Config {
         let config = Config {
             network,
             genesis,
+            own_point_digest,
             data_dir,
             peers,
             start_timeout_secs: c.u32()?,
@@ -164,6 +179,7 @@ pub fn decode_tip(payload: &[u8]) -> Option<Option<Tip>> {
 pub fn encode_status(s: &Status) -> Vec<u8> {
     let mut out = vec![match s.level {
         Level::Unknown => 0,
+        Level::WaypointConflict => 3,
         Level::Behind => 1,
         Level::AtTip => 2,
     }];
@@ -187,6 +203,7 @@ pub fn decode_status(payload: &[u8]) -> Option<Status> {
     let mut c = Cut(payload);
     let level = match c.u8()? {
         0 => Level::Unknown,
+        3 => Level::WaypointConflict,
         1 => Level::Behind,
         2 => Level::AtTip,
         _ => return None,

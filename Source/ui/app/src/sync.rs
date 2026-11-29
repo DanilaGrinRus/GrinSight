@@ -7,6 +7,52 @@
 //! a number the wallet did not give is shown as a dash, not as zero.
 
 use crate::{fill, tr};
+use crate::app_layout::Notice;
+use std::cell::Cell;
+
+thread_local! {
+    static LAYOUT_NOTICE: Cell<Option<Notice>> = const { Cell::new(None) };
+}
+
+pub(crate) fn set_layout_notice(notice: Option<Notice>) {
+    LAYOUT_NOTICE.set(notice);
+}
+
+fn layout_notice_row(notice: Notice) -> Row {
+    let text = match notice {
+        Notice::Occupied => tr(
+            "The new wallet folder belongs to another installation. Using the previous folder.",
+            "Новая папка кошелька занята другой установкой. Используется прежняя папка.",
+        ),
+        Notice::Deferred => tr(
+            "The wallet folder move is paused. Close other copies and restart GrinSight.",
+            "Перенос папки кошелька приостановлен. Закройте другие копии и перезапустите GrinSight.",
+        ),
+        Notice::SharedGuards => tr(
+            "The previous folder also protects other wallet profiles. It stays in use.",
+            "Прежняя папка также защищает другие профили кошелька. Она остаётся в работе.",
+        ),
+    };
+    row(tr("Wallet storage", "Файлы кошелька"), text.into(), 2)
+}
+
+/// A historical first-arrival timeline, independent of the current verification verdict.
+pub(crate) fn phase_summary(value: &serde_json::Value) -> Option<String> {
+    let phases = value.as_object()?;
+    let marks: Vec<_> = ["peer", "headers", "state", "blocks", "quorum", "wallet"].iter().map(|key| {
+        let mark = phases.get(*key)?;
+        let ms = mark.get("elapsed_ms")?.as_u64()?;
+        let bytes = mark.get("p2p_payload_bytes")?.as_u64()?;
+        let peers = mark.get("peers")?.as_u64()?;
+        Some(format!("{} / {} / {}", spaced(ms), spaced(bytes), spaced(peers)))
+    }).collect();
+    if marks.iter().all(Option::is_none) { return None; }
+    let shown: Vec<_> = marks.iter().map(|v|v.as_deref().unwrap_or("—")).collect();
+    Some(fill(tr(
+        "Elapsed ms / cumulative sync payload B / connected peers · First peer {} · Headers {} · State {} · Blocks {} · Quorum {} · Wallet ready {}",
+        "Мс от старта / байты данных синхронизации с начала / подключённые пиры · Первый пир {} · Заголовки {} · Состояние {} · Блоки {} · Кворум {} · Кошелёк готов {}",
+    ), &shown))
+}
 
 /// One of the wallet's helper processes as `host.status` describes it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -34,11 +80,23 @@ pub(crate) struct Search {
     pub gone: u64,
 }
 
+impl Search {
+    pub(crate) fn fraction(&self) -> Option<f32> {
+        let next = self.next?;
+        (self.state == "reading" && self.pieces > 0 && next <= self.pieces)
+            .then(|| next as f32 / self.pieces as f32)
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Facts {
+    pub sync_phases: Option<String>,
+    pub genesis: GenesisDetails,
+    pub maturity: MaturityDetails,
     /// `host.status` answered at all.
     pub answered: bool,
     pub chain: Part,
+    pub checkpoint: crate::live::checkpoint::Summary,
     pub transport: Part,
     /// The Tor process for payments to and from the wallet's address, as
     /// `paycore.onion.status` describes it: `phase` is `none`, `starting`,
@@ -60,6 +118,127 @@ pub(crate) struct Facts {
     pub tor_off: bool,
     /// The owner switched Nostr off: the message program is not started.
     pub nostr_off: bool,
+    pub direct_chat: bool,
+    pub socks_chat: bool,
+    pub payments_without_tor: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct MaturityDetails {
+    waiting: Option<(u64, u64, Option<u64>)>,
+    stopped_at: Option<u64>,
+}
+
+impl MaturityDetails {
+    pub(crate) fn read(status: &serde_json::Value) -> Self {
+        let waiting = status.get("coinbase_archive_wait").and_then(|wait| {
+            Some((wait.get("earliest_required")?.as_u64()?, wait.get("remaining")?.as_u64()?,
+                  wait.get("release").and_then(serde_json::Value::as_u64)))
+        });
+        let stopped_at = status.get("coinbase_maturity_failure").and_then(serde_json::Value::as_u64);
+        Self { waiting, stopped_at }
+    }
+
+    fn rows(&self) -> impl Iterator<Item = Row> {
+        let wait = self.waiting.map(|(height, remaining, release)| {
+            let height = spaced(height);
+            let remaining = spaced(remaining);
+            let words = match release {
+                Some(release) => fill(tr(
+                    "Coinbase maturity needs headers from block {} or earlier. Return to the release checkpoint (block {}) in Settings, or wait {} blocks.",
+                    "Для проверки зрелости награды нужны заголовки с блока {} или раньше. В настройках можно вернуться к точке выпуска (блок {}) или подождать ещё {} блоков.",
+                ), &[&height, &spaced(release), &remaining]),
+                None => fill(tr(
+                    "Coinbase maturity needs headers from block {} or earlier. Start from the first block in Settings, or wait {} blocks.",
+                    "Для проверки зрелости награды нужны заголовки с блока {} или раньше. В настройках можно начать проверку с первого блока или подождать ещё {} блоков.",
+                ), &[&height, &remaining]),
+            };
+            row(tr("Coinbase maturity", "Зрелость награды"), words, 3)
+        });
+        let stopped = self.stopped_at.map(|height| row(
+            tr("Coinbase maturity", "Зрелость награды"),
+            fill(tr(
+                "A wallet error prevented the reward maturity check at block {}. Block synchronization stopped.",
+                "Из-за ошибки кошелёк не смог проверить зрелость награды в блоке {}. Синхронизация блоков остановилась.",
+            ), &[&spaced(height)]),
+            2,
+        ));
+        wait.into_iter().chain(stopped)
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct GenesisDetails {
+    progress: Option<GenesisProgress>,
+    space: Option<(u64, u64)>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct GenesisProgress {
+    migrating: bool,
+    verified: u64,
+    target: Option<u64>,
+    eta_minutes: Option<u64>,
+}
+
+impl GenesisDetails {
+    pub(crate) fn read(status: &serde_json::Value) -> Self {
+        let space = status.get("bootstrap_space").and_then(|space| {
+            let required = space.get("required")?.as_u64()?;
+            let available = space.get("available")?.as_u64()?;
+            (available < required).then_some((required, available))
+        });
+        let progress = status.get("genesis_progress").and_then(|progress| {
+            let migrating = match progress.get("stage")?.as_str()? {
+                "checking" => false,
+                "migrating" => true,
+                _ => return None,
+            };
+            let verified = progress.get("verified")?.as_u64()?;
+            let target = progress.get("target").and_then(serde_json::Value::as_u64).filter(|h| *h >= verified);
+            let eta_minutes = progress.get("eta_minutes").and_then(serde_json::Value::as_u64)
+                .filter(|m| *m > 0 && !migrating && space.is_none() && target.is_some_and(|h| h > verified));
+            Some(GenesisProgress { migrating, verified, target, eta_minutes })
+        });
+        Self { progress, space }
+    }
+
+    fn progress_row(&self) -> Option<Row> {
+        let progress = self.progress.as_ref()?;
+        let verified = spaced(progress.verified);
+        let target = progress.target.map(spaced);
+        let (label, value) = if progress.migrating {
+            let value = match target {
+                Some(target) => fill(tr("{} of about {} headers", "{} из ≈ {} заголовков"), &[&verified, &target]),
+                None => fill(tr("{} headers converted", "перенесено заголовков: {}"), &[&verified]),
+            };
+            (tr("Converting saved history", "Перенос сохранённой истории"), value)
+        } else {
+            let value = match (target, progress.eta_minutes) {
+                (Some(target), Some(eta)) => fill(tr("Verified {} of about {} headers · about {} min left",
+                    "Проверено {} из ≈ {} заголовков, осталось ≈ {} мин"), &[&verified, &target, &spaced(eta)]),
+                (Some(target), None) => fill(tr("Verified {} of about {} headers", "Проверено {} из ≈ {} заголовков"), &[&verified, &target]),
+                (None, _) => fill(tr("Verified {} headers", "Проверено {} заголовков"), &[&verified]),
+            };
+            (tr("Block headers", "Заголовки блоков"), value)
+        };
+        Some(row(label, value, 3))
+    }
+
+    fn space_row(&self) -> Option<Row> {
+        let (required, available) = self.space?;
+        let unit = if tr("en", "ru") == "ru" { ',' } else { '.' };
+        let gigabytes = |hundredths: u64| {
+            let whole = hundredths.checked_div(100).unwrap_or_default();
+            let decimal = hundredths.checked_rem(100).unwrap_or_default();
+            format!("{}{unit}{decimal:02}", spaced(whole))
+        };
+        // Keep a shortfall visible even when the numbers differ by less than 0.01 GB.
+        let required = gigabytes(required.div_ceil(10_000_000));
+        let available = gigabytes(available.checked_div(10_000_000).unwrap_or_default());
+        Some(row(tr("Paused for disk space", "Пауза из-за нехватки места"), fill(tr("Need about {} GB, {} GB free",
+            "Нужно ≈ {} ГБ, свободно {} ГБ"), &[&required, &available]), 2))
+    }
 }
 
 /// A line of the "Synchronisation" block. `tone`: 0 plain, 1 good, 2 needs attention.
@@ -117,6 +296,18 @@ fn phase_words(part: &Part) -> (String, i32) {
     }
 }
 
+/// Only an explicit receipt from the active host can authorize a non-Tor route.
+pub(crate) fn non_tor_payment_route(facts: &Facts) -> &'static str {
+    if !facts.answered || !facts.transport.configured || facts.nostr_off || !facts.payments_without_tor {
+        return "";
+    }
+    match (facts.direct_chat, facts.socks_chat) {
+        (true, false) => "direct",
+        (false, true) => "socks5",
+        _ => "",
+    }
+}
+
 /// The whole path, top to bottom, in the order it is walked.
 /// 0.4.6: what the chain process says of the history before its starting
 /// point. Only a build that carries the proof of history says anything; the
@@ -125,6 +316,9 @@ fn phase_words(part: &Part) -> (String, i32) {
 pub(crate) fn history_row(f: &Facts) -> Option<Row> {
     if !f.answered || f.chain.phase != "ready" {
         return None;
+    }
+    if let Some(words) = f.checkpoint.sampled_history_words() {
+        return Some(row(tr("History before the starting point", "История до стартовой точки"), words, 1));
     }
     let detail = &f.chain.problem;
     let history = detail.split("; ").find_map(|part| part.trim().strip_prefix("history:"));
@@ -170,9 +364,53 @@ pub(crate) fn rows(f: &Facts) -> Vec<Row> {
     let mut out = Vec::with_capacity(8);
     let (value, tone) = phase_words(&f.chain);
     out.push(row(tr("Network check", "Проверка сети"), value, tone));
+    if f.chain.phase == "down" {
+        let issue = &f.chain.error;
+        let notice = if issue.contains("the previous starting point belongs to another network") {
+            Some(tr("The previous starting point belongs to another network. The files are still in place.",
+                "Прежняя точка относится к другой сети. Файлы остались на месте."))
+        } else if issue.contains("previous starting points could not be archived: ") {
+            Some(tr("The previous starting point could not be archived. Check the profile permissions.",
+                "Не удалось перенести прежнюю точку в архив. Проверьте права на файлы профиля."))
+        } else if issue.contains("the saved starting point could not be authenticated") {
+            Some(tr("The saved starting point could not be authenticated. The files are still in place.",
+                "Не удалось проверить происхождение сохранённой точки. Файлы остались на месте."))
+        } else {
+            None
+        };
+        if let Some(notice) = notice {
+            out.push(row(tr("Starting point", "Стартовая точка"), notice.into(), 2));
+        }
+    }
+    out.extend(f.genesis.space_row());
+    out.extend(f.genesis.progress_row());
+    out.extend(f.maturity.rows());
+    out.extend(LAYOUT_NOTICE.get().map(layout_notice_row));
     out.extend(history_row(f));
+    out.extend(f.checkpoint.rows());
+    if let Some(stamps) = &f.sync_phases {
+        out.push(row(tr("First sync milestones", "Этапы этого запуска"), stamps.clone(), 0));
+    }
     if f.chain.phase == "ready" {
         let detail = &f.chain.problem;
+        if detail.contains("built-in starting point after old file points were archived") {
+            out.push(row(tr("Starting point", "Стартовая точка"),
+                tr("Built-in checkpoint selected after the former start was archived.",
+                    "Прежняя стартовая точка в архиве. Используется встроенная точка.").into(), 0));
+        } else if detail.contains("built-in starting point: vouched for by the program") {
+            out.push(row(tr("Starting point", "Стартовая точка"),
+                tr("The program vouches for the built-in checkpoint.", "За встроенную стартовую точку ручается программа.").into(), 0));
+        } else if detail.contains("starting point made by this wallet from its verified chain") {
+            out.push(row(tr("Starting point", "Стартовая точка"),
+                tr("Checkpoint made by this wallet from its verified chain.",
+                    "Точка сделана этим кошельком из проверенной им цепи.").into(), 0));
+        } else if detail.contains("release starting point after damaged GSHP1 import was archived") {
+            out.push(row(tr("Starting point", "Стартовая точка"),
+                tr("Damaged imported checkpoint archived. Using the release checkpoint.", "Повреждённая импортированная точка сохранена в архиве. Используется точка выпуска.").into(), 2));
+        } else if detail.contains("starting point you gave this program") {
+            out.push(row(tr("Starting point", "Стартовая точка"),
+                tr("Legacy user checkpoint. You can return to the release checkpoint in Settings.", "Используется прежняя пользовательская точка. Вернуться к точке выпуска можно в настройках.").into(), 0));
+        }
         if let Some((_, tail)) = detail.split_once("headers checked from network genesis (") {
             if let Some(height) = tail.split_once(')').and_then(|(h, _)| h.parse::<u64>().ok()) {
                 out.push(row(tr("Local checkpoint", "Локальная точка"), spaced(height), 0));
@@ -299,6 +537,24 @@ fn said(problem: &str) -> Said {
     for part in problem.split("; ").map(str::trim).filter(|part| !part.is_empty()) {
         if part == "verifying the stored headers" {
             out.stored = true;
+        } else if part == "converting the saved genesis history" {
+            out.rest.push(tr("Converting saved history to the new format. The wallet checks every saved header.", "Переносим сохранённую историю в новый формат. Кошелёк проверяет каждый сохранённый заголовок.").into());
+        } else if part == "saved genesis state was damaged" {
+            out.rest.push(tr("The saved state was damaged. Verification restarted from the first block.", "Сохранённое состояние повреждено. Проверка началась заново с первого блока.").into());
+        } else if part == "a piece of the state passes the node's own check and this program cannot read it: a fault of this program" {
+            out.rest.push(tr(
+                "Archive collection stopped because the wallet could not assemble the state.",
+                "Не удалось собрать состояние архива. Сбор остановлен из-за ошибки кошелька.",
+            ).into());
+        } else if let Some((attempt, limit)) = part.strip_prefix("restarting archive collection (attempt ")
+            .and_then(|tail| tail.strip_suffix(')')).and_then(|tail| tail.split_once(" of "))
+            .filter(|(attempt, limit)| attempt.parse::<u8>().is_ok() && limit.parse::<u8>().is_ok()) {
+            out.rest.push(fill(tr(
+                "The archive did not assemble. Collecting it again (attempt {} of {}).",
+                "Не удалось собрать состояние архива. Собираем заново (попытка {} из {}).",
+            ), &[attempt, limit]));
+        } else if part == "starting again from genesis" {
+            // Shown in the same translated message as the reason above.
         } else if let Some(rest) = part.strip_prefix("headers verified to ") {
             out.headers = leading_number(rest);
             if out.headers.is_none() {
@@ -355,6 +611,7 @@ pub(crate) fn stages(f: &Facts) -> Vec<Row> {
         let (value, tone) = phase_words(&f.chain);
         out.push(row(tr("Network check", "Проверка сети"), value, if tone == 2 { 2 } else { 3 }));
     }
+    out.extend(f.genesis.space_row());
     let said = if working { said(&f.chain.problem) } else { Said::default() };
     if let Some(nodes) = &said.nodes {
         let words = if nodes.starts_with("no node address is known") {
@@ -372,7 +629,10 @@ pub(crate) fn stages(f: &Facts) -> Vec<Row> {
         (_, Some(at), _) => (fill(tr("verified to {}", "проверены до {}"), &[&spaced(at)]), 1),
         _ => ("—".into(), 0),
     };
-    out.push(row(tr("Block headers", "Заголовки блоков"), value, tone));
+    if f.genesis.progress.as_ref().is_none_or(|p| p.migrating) {
+        out.push(row(tr("Block headers", "Заголовки блоков"), value, tone));
+    }
+    out.extend(f.genesis.progress_row());
     let (value, tone) = match (said.collecting, said.collected || said.blocks.is_some()) {
         (Some((done, all)), _) => (fill(tr("part {} of {}", "часть {} из {}"), &[&spaced(done), &spaced(all)]), 3),
         (None, true) => (tr("collected and checked", "собрано и проверено").to_string(), 1),
@@ -529,7 +789,8 @@ pub(crate) fn tor_doubt(f: &Facts) -> Option<&'static str> {
     if not_sent(f).is_some() {
         return Some(tr("An earlier payment could not be sent through Tor and is still waiting", "Прежний платёж не удалось отправить через Tor, он всё ещё ждёт"));
     }
-    if (f.transport.configured && f.transport.phase == "down") || (f.onion.configured && f.onion.phase == "failed") {
+    let tor_relay_down = !f.direct_chat && !f.socks_chat && !f.nostr_off && f.transport.configured && f.transport.phase == "down";
+    if tor_relay_down || (f.onion.configured && f.onion.phase == "failed") {
         return Some(tr("Tor is not working on this device now", "Tor на этом устройстве сейчас не работает"));
     }
     None
@@ -543,6 +804,16 @@ pub(crate) fn tor_doubt(f: &Facts) -> Option<&'static str> {
 pub(crate) fn tor_lines(f: &Facts, direct: bool) -> ((String, bool), (String, bool)) {
     let messages = if f.nostr_off {
         (tr("Messages (Nostr): switched off — payments to contacts go by hand", "Сообщения (Nostr): выключены — платежи контактам передаются вручную"), false)
+    } else if (f.direct_chat || f.socks_chat) && f.answered {
+        match f.transport.phase.as_str() {
+            "ready" if f.socks_chat && f.transport.problem.is_empty() => ("SOCKS5".into(), true),
+            "ready" if f.transport.problem.is_empty() => (tr("Chat service ready. Direct connections expose your IP to the relay.", "Служба чата готова. При прямом подключении релей видит ваш IP."), true),
+            "none" => (tr("Create a message key under My details to start chat.", "Для переписки создайте ключ сообщений в «Моих реквизитах».").into(), false),
+            "starting" if f.socks_chat => ("SOCKS5…".into(), false),
+            _ if f.socks_chat => (tr("Check the relay list and proxy address (IP:port).", "Проверьте список релеев и адрес прокси (IP:порт)."), false),
+            "starting" => (tr("Connecting directly to the chat relay…", "Подключение к релею чата напрямую…").into(), false),
+            _ => (tr("Direct chat is unavailable. Check the relay settings.", "Прямой чат недоступен. Проверьте настройки релея.").into(), false),
+        }
     } else if f.tor_off {
         (tr("Messages (Nostr): do not work without Tor — payments go by hand", "Сообщения (Nostr): без Tor не работают — платежи передаются вручную"), false)
     } else if !f.answered {
@@ -551,7 +822,7 @@ pub(crate) fn tor_lines(f: &Facts, direct: bool) -> ((String, bool), (String, bo
         (tr("Tor for messages: not set up — payments go by hand", "Tor для сообщений: не настроен — платежи передаются вручную"), false)
     } else {
         match f.transport.phase.as_str() {
-            "ready" if f.transport.problem.is_empty() => (tr("Tor for messages: connected", "Tor для сообщений: подключён"), true),
+            "ready" if f.transport.problem.is_empty() => (tr("Chat service ready. Messages use Tor.", "Служба чата готова. Сообщения идут через Tor."), true),
             "ready" => (tr("Tor for messages: connected, but delivery is hindered — see Problems", "Tor для сообщений: подключён, но доставке что-то мешает — см. «Неполадки»"), false),
             "starting" => (tr("Tor for messages: connecting…", "Tor для сообщений: подключается…"), false),
             // no message key yet: there is nothing to start it for, and nothing is wrong
@@ -581,7 +852,7 @@ pub(crate) fn tor_tones(f: &Facts) -> (i32, i32, i32) {
     if !f.answered {
         return (2, 2, 2);
     }
-    let messages = if f.tor_off || f.nostr_off || !f.transport.configured {
+    let messages = if (f.tor_off && !f.direct_chat && !f.socks_chat) || f.nostr_off || !f.transport.configured {
         0
     } else {
         match f.transport.phase.as_str() {
@@ -794,6 +1065,7 @@ pub(crate) struct Entry {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Journal {
     entries: Vec<Entry>,
+    active_count: usize,
 }
 
 /// How many troubles are remembered.
@@ -815,6 +1087,7 @@ impl Journal {
                 self.entries.push(Entry { at: now, trouble: trouble.clone(), open: true });
             }
         }
+        self.active_count = self.entries.iter().filter(|entry| entry.open).count();
         let extra = self.entries.len().saturating_sub(KEPT);
         if extra > 0 {
             self.entries.drain(..extra);
@@ -826,8 +1099,18 @@ impl Journal {
         self.entries.iter().rev().take(SHOWN)
     }
 
+    /// A resolved problem can be newer than one that still needs attention.
+    pub(crate) fn featured(&self) -> Option<&Entry> {
+        self.entries.iter().rev().find(|entry| entry.open).or_else(|| self.entries.last())
+    }
+
     pub(crate) fn len(&self) -> usize {
         self.entries.len()
+    }
+
+    /// The current count is independent of the retained session history.
+    pub(crate) fn active_count(&self) -> usize {
+        self.active_count
     }
 }
 
@@ -837,6 +1120,27 @@ mod tests {
 
     fn part(phase: &str) -> Part {
         Part { configured: true, phase: phase.into(), starts: 1, ..Part::default() }
+    }
+
+    #[test]
+    fn non_tor_payment_permission_requires_an_answered_configured_host_and_one_route() {
+        let mut facts = Facts {
+            answered: true, direct_chat: true, payments_without_tor: true, tor_off: true,
+            transport: Part { configured: true, ..Default::default() }, ..Default::default()
+        };
+        assert_eq!(non_tor_payment_route(&facts), "direct");
+        facts.socks_chat = true;
+        assert_eq!(non_tor_payment_route(&facts), "");
+        facts.direct_chat = false;
+        assert_eq!(non_tor_payment_route(&facts), "socks5");
+        for disabled in [
+            Facts { answered: false, ..facts.clone() },
+            Facts { nostr_off: true, ..facts.clone() },
+            Facts { payments_without_tor: false, ..facts.clone() },
+            Facts { transport: Part::default(), ..facts },
+        ] {
+            assert_eq!(non_tor_payment_route(&disabled), "");
+        }
     }
 
     fn at_tip() -> Facts {
@@ -859,12 +1163,97 @@ mod tests {
         rows.iter().find(|r| r.label == label).cloned().unwrap_or(Row { label: String::new(), value: format!("no row {label}"), tone: -1 })
     }
 
-    /// The whole path is shown with the wallet's own numbers.
+    #[test]
+    fn genesis_details_keep_estimates_separate_from_verified_state() {
+        use serde_json::json;
+
+        let mut facts = Facts { answered: true, chain: part("ready"), ..Facts::default() };
+        facts.genesis = GenesisDetails::read(&json!({"genesis_progress":{
+            "stage":"checking","verified":1_900,"target":4_000,"eta_minutes":3
+        }}));
+        let progress = value(&rows(&facts), "Block headers");
+        assert_eq!(progress.value, "Verified 1 900 of about 4 000 headers · about 3 min left");
+        assert_eq!(progress.tone, 3);
+        assert_eq!(value(&stages(&facts), "Block headers"), progress);
+        assert_eq!(value(&stages(&facts), "Tip").tone, 0);
+        assert_eq!(value(&rows(&facts), "Chosen tip").tone, 0);
+
+        // A lower last advertised height is stale. A bare ETA has no source.
+        facts.genesis = GenesisDetails::read(&json!({"genesis_progress":{
+            "stage":"checking","verified":4_200,"target":4_000,"eta_minutes":3
+        }}));
+        assert_eq!(value(&rows(&facts), "Block headers").value, "Verified 4 200 headers");
+    }
+
+    #[test]
+    fn genesis_details_show_disk_shortfall_and_progress_without_a_paused_eta() {
+        use serde_json::json;
+
+        let mut facts = Facts { answered: true, chain: part("ready"), ..Facts::default() };
+        let state = |stage| json!({"genesis_progress":{
+            "stage":stage,"verified":300,"target":2_000,"eta_minutes":7
+        }, "bootstrap_space":{"required":820_000_000_u64,"available":110_000_000_u64}});
+        facts.genesis = GenesisDetails::read(&state("checking"));
+        let disk = value(&rows(&facts), "Paused for disk space");
+        assert_eq!(disk.value, "Need about 0.82 GB, 0.11 GB free");
+        assert_eq!(disk.tone, 2);
+        assert_eq!(value(&stages(&facts), "Paused for disk space"), disk);
+        assert_eq!(value(&rows(&facts), "Block headers").value, "Verified 300 of about 2 000 headers");
+
+        facts.genesis = GenesisDetails::read(&state("migrating"));
+        assert_eq!(value(&rows(&facts), "Converting saved history").value, "300 of about 2 000 headers");
+        assert_eq!(value(&stages(&facts), "Block headers").tone, 0);
+
+        facts.genesis = GenesisDetails::read(&json!({"bootstrap_space":{
+            "required":829_999_999_u64,"available":829_999_998_u64
+        }}));
+        assert_eq!(value(&rows(&facts), "Paused for disk space").value, "Need about 0.83 GB, 0.82 GB free");
+    }
+
+    #[test]
+    fn checkpoint_origin_and_archived_damage_are_visible_without_promoting_trust() {
+        let mut facts = at_tip();
+        for (phrase, expected, tone) in [
+            ("starting point you gave this program", "Legacy user checkpoint.", 0),
+            ("release starting point after damaged GSHP1 import was archived", "Damaged imported checkpoint archived.", 2),
+        ] {
+            facts.chain.problem = format!("headers verified to 100 from a {phrase} (60)");
+            let entry = value(&rows(&facts), "Starting point");
+            assert!(entry.value.starts_with(expected), "{}", entry.value);
+            assert_eq!(entry.tone, tone);
+        }
+    }
+
     /// O67: the distance from the starting point is read from the chain
     /// process's own words, and what is said about a new point goes by it.
+    #[test]
+    fn an_occupied_storage_root_has_an_explicit_details_row() {
+        let detail = layout_notice_row(Notice::Occupied);
+        assert_eq!(detail.label, "Wallet storage");
+        assert_eq!(detail.tone, 2);
+        assert!(detail.value.contains("Using the previous folder."));
+    }
+
+    #[test]
+    fn maturity_details_offer_an_earlier_point_and_show_a_wallet_error() {
+        let details = MaturityDetails::read(&serde_json::json!({
+            "coinbase_archive_wait":{"earliest_required":3200,"remaining":19,"release":3000},
+            "coinbase_maturity_failure":3301
+        }));
+        let rows = details.rows().collect::<Vec<_>>();
+        assert!(rows.iter().any(|row| row.tone == 3 && row.value.contains("release checkpoint (block 3 000)") && row.value.contains("19 blocks")));
+        assert!(rows.iter().any(|row| row.tone == 2 && row.value.contains("3 301") && row.value.contains("Block synchronization stopped.")));
+
+        let details = MaturityDetails::read(&serde_json::json!({
+            "coinbase_archive_wait":{"earliest_required":3200,"remaining":19},
+        }));
+        assert!(details.rows().any(|row| row.tone == 3 && row.value.contains("Start from the first block in Settings")));
+    }
+
     /// 0.4.6: the line about the history before the starting point.
     #[test]
-    fn the_history_before_the_point_has_a_line_only_when_the_chain_speaks_of_it() {
+    fn the_history_before_the_point_has_a_line_only_when_the_chain_speaks_of_it() -> crate::checked::TestResult {
+        use crate::checked::Checked;
         let says = |text: &str| Facts { answered: true, chain: Part { configured: true, phase: "ready".into(), problem: text.into(), ..Part::default() }, ..Facts::default() };
         let plain = "headers verified to 4121046 from a release starting point (4115520); blocks applied to the tip, 4121046; the tip is confirmed by public nodes";
         assert_eq!(history_row(&says(plain)), None, "a build without the proof has no such line");
@@ -879,7 +1268,7 @@ mod tests {
         assert_eq!(history_row(&short).map(|r| (r.value,r.tone)), line("locally saved after sequential verification from genesis"));
         let imported = "headers verified to 4122005 from an imported starting point: GSHP1 sample verified for this checkpoint (4122000)";
         for suffix in ["", "; history: sampled", "; history: sam"] {
-            let entry = history_row(&says(&format!("{imported}{suffix}"))).unwrap();
+            let entry = history_row(&says(&format!("{imported}{suffix}"))).checked()?;
             assert_eq!(entry.tone, 1);
             assert!(entry.value.starts_with("Imported checkpoint at block ") && entry.value.contains("GSHP1"));
         }
@@ -896,12 +1285,56 @@ mod tests {
         assert!(chain_rest(&says(&format!("{plain}; hist"))).is_empty());
         assert!(chain_rest(&with("sampled to the prog")).is_empty());
         assert_eq!(said(&f.chain.problem).confirmed, Some(false));
-        assert_eq!(rows(&f).len(), rows(&says(plain)).len() + 1);
+        assert_eq!(rows(&f).len(), rows(&says(plain)).len().saturating_add(1));
         assert_eq!(point_gap(&f), point_gap(&says(plain)));
         // a chain process that is not working says nothing that counts
         assert_eq!(history_row(&Facts { chain: Part { phase: "down".into(), ..f.chain.clone() }, ..f }), None);
+        Ok(())
     }
 
+
+    #[cfg(feature = "layout-audit")]
+    #[test]
+    fn sampled_history_wording_uses_the_reported_count_and_bound_in_each_language() -> Result<(), Box<dyn std::error::Error>> {
+        use crate::checked::Checked;
+        if !crate::package01_tests::in_layout_test_process(
+            "sync::tests::sampled_history_wording_uses_the_reported_count_and_bound_in_each_language",
+        )? {
+            return Ok(());
+        }
+        let ready = |sample: serde_json::Value| Facts {
+            answered: true,
+            chain: part("ready"),
+            checkpoint: crate::live::checkpoint::Summary::read(&serde_json::json!({"sampled_history": sample})),
+            ..Facts::default()
+        };
+        for invalid in [
+            serde_json::Value::Null,
+            serde_json::json!({"points": 420}),
+            serde_json::json!({"points": 0, "minimum_work_basis_points": 8_095}),
+            serde_json::json!({"points": 420, "minimum_work_basis_points": 10_000}),
+        ] {
+            assert_eq!(history_row(&ready(invalid)), None);
+        }
+        let sample = ready(serde_json::json!({"points": 420, "minimum_work_basis_points": 8_095}));
+        let mut words = std::collections::BTreeSet::new();
+        for (locale, bound) in [
+            ("en", "80.95"), ("ru", "80,95"), ("de", "80,95"), ("fr", "80,95"),
+            ("ja", "80.95"), ("ko", "80.95"), ("zh", "80.95"),
+        ] {
+            crate::language::set(locale);
+            let entry = history_row(&sample).checked()?;
+            assert_eq!(entry.tone, 1);
+            assert!(entry.value.contains("420") && entry.value.contains(bound), "{locale}: {}", entry.value);
+            assert!(words.insert(entry.value), "{locale}: duplicate wording");
+        }
+        crate::language::set("en");
+        let changed = ready(serde_json::json!({"points": 422, "minimum_work_basis_points": 8_103}));
+        let updated = history_row(&changed).checked()?;
+        assert!(updated.value.contains("422") && updated.value.contains("81.03%"));
+        assert_eq!(history_row(&Facts { answered: false, ..changed }), None);
+        Ok(())
+    }
 
     #[test]
     fn autonomous_history_details_do_not_grant_freshness_or_read_a_truncated_number() {
@@ -970,6 +1403,8 @@ mod tests {
         // a part that is not set up says nothing of Tor
         let unset = Facts { transport: Part { phase: "down".into(), ..Part::default() }, ..well.clone() };
         assert_eq!(tor_doubt(&unset), None);
+        assert_eq!(tor_doubt(&Facts { direct_chat: true, ..down.clone() }), None);
+        assert_eq!(tor_doubt(&Facts { socks_chat: true, ..down.clone() }), None);
         for off in [waiting, down, failed] {
             assert_eq!(tor_doubt(&Facts { tor_off: true, ..off }), None);
         }
@@ -998,6 +1433,10 @@ mod tests {
         let rows = rows(&f);
         assert_eq!(value(&rows, "Wallet").value, "block 4 120 000 of 4 120 281 · 281 left");
         assert_eq!(value(&rows, "Search for old money").value, "part 120 of 310 · found 2");
+        assert_eq!(f.search.as_ref().and_then(Search::fraction), Some(120. / 310.));
+        let unknown = Search { state: "reading".into(), pieces: 310, ..Search::default() };
+        assert_eq!(unknown.fraction(), None);
+        assert_eq!(Search { next: Some(311), ..unknown }.fraction(), None);
     }
 
     /// What the wallet did not say is a dash or a plain "not yet", never a number.
@@ -1054,22 +1493,52 @@ mod tests {
     /// A trouble is written down once when it begins, kept when it is gone,
     /// and written again if it comes back; the list does not grow without end.
     #[test]
+    fn archive_retries_report_the_attempt_and_the_local_stop() {
+        let retry = said("collecting the state at 20: 0 of 4 pieces; restarting archive collection (attempt 2 of 3)");
+        assert_eq!(retry.collecting, Some((0, 4)));
+        assert_eq!(retry.rest, vec![fill(tr(
+            "The archive did not assemble. Collecting it again (attempt {} of {}).",
+            "Не удалось собрать состояние архива. Собираем заново (попытка {} из {}).",
+        ), &["2", "3"])]);
+        let stopped = said("a piece of the state passes the node's own check and this program cannot read it: a fault of this program");
+        assert_eq!(stopped.rest, vec![tr(
+            "Archive collection stopped because the wallet could not assemble the state.",
+            "Не удалось собрать состояние архива. Сбор остановлен из-за ошибки кошелька.",
+        ).to_string()]);
+    }
+
+    #[test]
     fn the_journal_keeps_what_happened() {
         let down = Trouble { kind: Kind::ChainDown, detail: "exit 1".into() };
         let mut journal = Journal::default();
         journal.note(10, std::slice::from_ref(&down));
         journal.note(20, std::slice::from_ref(&down));
         assert_eq!(journal.len(), 1);
+        assert_eq!(journal.active_count(), 1);
         journal.note(30, &[]);
         assert_eq!(journal.newest().map(|e| (e.at, e.open)).collect::<Vec<_>>(), vec![(10, false)]);
+        assert_eq!(journal.active_count(), 0);
         journal.note(40, std::slice::from_ref(&down));
         assert_eq!(journal.newest().map(|e| (e.at, e.open)).collect::<Vec<_>>(), vec![(40, true), (10, false)]);
+        assert_eq!(journal.active_count(), 1);
         for i in 0..100u64 {
             journal.note(100u64.saturating_add(i.saturating_mul(2)), &[]);
             journal.note(101u64.saturating_add(i.saturating_mul(2)), std::slice::from_ref(&down));
         }
         assert_eq!(journal.len(), KEPT);
         assert_eq!(journal.newest().count(), SHOWN);
+        assert_eq!(journal.active_count(), 1);
+    }
+
+    #[test]
+    fn the_active_count_includes_troubles_beyond_the_history_limit() {
+        let mut journal = Journal::default();
+        let current: Vec<_> = (0..KEPT.saturating_add(1))
+            .map(|number| Trouble { kind: Kind::TorSend, detail: number.to_string() })
+            .collect();
+        journal.note(10, &current);
+        assert_eq!(journal.len(), KEPT);
+        assert_eq!(journal.active_count(), current.len());
     }
 
     /// The chain process's account of itself is shown statement by
@@ -1120,9 +1589,21 @@ mod tests {
     }
 
     #[test]
+    fn direct_chat_is_distinct_from_transaction_delivery_and_requires_nostr() {
+        let f = Facts { direct_chat: true, tor_off: true, ..at_tip() };
+        let (messages, payments) = tor_lines(&f, false);
+        assert!(messages.1 && messages.0.contains("IP"));
+        assert_eq!(payments, tor_lines(&Facts {direct_chat: false, ..f.clone()}, false).1);
+        assert_eq!(tor_tones(&f).0, 1);
+        let disabled = Facts {nostr_off: true, ..f};
+        assert!(!tor_lines(&disabled, false).0.1);
+        assert_eq!(tor_tones(&disabled).0, 0);
+    }
+
+    #[test]
     fn the_state_of_tor_is_explicit() {
         let (messages, transactions) = tor_lines(&at_tip(), false);
-        assert_eq!(messages, ("Tor for messages: connected".to_string(), true));
+        assert_eq!(messages, ("Chat service ready. Messages use Tor.".to_string(), true));
         assert_eq!(transactions, ("Tor for transactions: connects when you send; never directly".to_string(), true));
         assert!(tor_lines(&at_tip(), true).1 .0.contains("you allowed it"));
         let mut f = at_tip();
@@ -1336,4 +1817,15 @@ mod tests {
         let both = Facts { nostr_off: true, ..no_tor };
         assert!(tor_lines(&both, false).0 .0.contains("switched off"));
     }
+}
+
+#[cfg(test)]
+#[test]
+fn phase_details_distinguish_an_observed_zero_from_an_unreached_milestone() {
+    let value = serde_json::json!({"peer":{"elapsed_ms":51,"p2p_payload_bytes":0,"peers":2},"wallet":null});
+    let summary = phase_summary(&value);
+    assert!(summary.as_deref().is_some_and(|s|s.contains("51 / 0 / 2") && s.contains("—")));
+    let facts = Facts { answered: true, sync_phases: summary.clone(), ..Facts::default() };
+    assert!(rows(&facts).iter().any(|r| Some(&r.value) == summary.as_ref() && r.tone == 0));
+    assert!(phase_summary(&serde_json::json!({"wallet":null})).is_none());
 }

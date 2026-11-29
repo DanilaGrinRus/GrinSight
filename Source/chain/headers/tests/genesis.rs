@@ -10,6 +10,10 @@ use fly_chain_headers::{checkpoint, hash_bytes, read_header, rules::Reject, Net}
 use grin_core::core::hash::Hashed;
 use grin_core::core::BlockHeader;
 
+#[path = "../../../test-support/checked.rs"]
+mod checked;
+use checked::{Checked, TestResult};
+
 fn main_headers() -> impl Iterator<Item = BlockHeader> {
     Net::Main.enter();
     let mut input: &[u8] = include_bytes!("mainnet/first-4100-headers.bin");
@@ -38,6 +42,30 @@ fn mainnet_first_4100_from_exact_genesis() {
         chain.record(0).is_none(),
         "the checkpoint reader needs post-HF4 context"
     );
+}
+
+#[test]
+fn resumes_mainnet_dma_with_real_pre_hf4_headers() -> TestResult {
+    let mut chain = GenesisVerifier::new(Net::Main).checked()?;
+    let mut real = main_headers().skip(1);
+    for header in real.by_ref().take(128) {
+        chain.push(&header, 2_000_000_000).checked()?;
+    }
+    let peaks = chain.peaks().clone();
+    let work = chain.tip().total_difficulty().to_num();
+    let window: Vec<_> = real.by_ref().take(61).collect();
+    assert_eq!(window.len(), 61);
+    for header in &window {
+        chain.push(header, 2_000_000_000).checked()?;
+    }
+    let mut resumed = GenesisVerifier::resume_local(Net::Main, &window, peaks, Some(work)).checked()?;
+    for header in real.take(64) {
+        chain.push(&header, 2_000_000_000).checked()?;
+        resumed.push(&header, 2_000_000_000).checked()?;
+        assert_eq!(resumed.tip(), chain.tip());
+        assert_eq!(resumed.peaks(), chain.peaks());
+    }
+    Ok(())
 }
 
 #[test]
@@ -86,6 +114,112 @@ fn failures_leave_the_entire_verified_prefix_usable() {
     assert_eq!(chain.peaks().leaves(), 1);
     chain.push(&first, 2_000_000_000).unwrap();
     chain.push(&raw.next().unwrap(), 2_000_000_000).unwrap();
+}
+
+#[test]
+fn prechecked_batch_rejects_first_bad_pow_and_keeps_the_same_prefix() -> TestResult {
+    const CLOCK: u64 = 2_000_000_000;
+    let mut input: Vec<_> = main_headers().skip(1).take(512).collect();
+    input.get_mut(73).checked()?.pow.nonce ^= 1;
+    input.get_mut(100).checked()?.version.0 = 0;
+    let mut sequential = GenesisVerifier::new(Net::Main).checked()?;
+    let mut batched = sequential.clone();
+    let checks = batched.precheck(&input);
+
+    for checked in &checks {
+        let header = checked.header();
+        let direct = sequential.push(header, CLOCK);
+        assert_eq!(batched.push_checked(checked, CLOCK), direct);
+        assert_eq!(batched.tip(), sequential.tip());
+        assert_eq!(batched.peaks(), sequential.peaks());
+        if direct.is_err() {
+            assert_eq!(direct, Err(GenesisError::Header(Reject::Pow)));
+            assert_eq!(batched.tip().height, 73);
+            return Ok(());
+        }
+    }
+    Err("the corrupt header did not stop the batch".into())
+}
+
+#[test]
+fn bad_stateless_check_does_not_mask_an_earlier_rule() -> TestResult {
+    const CLOCK: u64 = 2_000_000_000;
+    let origin = GenesisVerifier::new(Net::Main).checked()?;
+    let mut bad_pow = main_headers().nth(1).checked()?;
+    bad_pow.pow.nonce ^= 1;
+    let mut bad_height = bad_pow.clone();
+    bad_height.height = 27;
+    let mut bad_link = bad_pow.clone();
+    bad_link.prev_hash = grin_core::core::hash::ZERO_HASH;
+    let mut bad_root = bad_pow.clone();
+    bad_root.prev_root = grin_core::core::hash::ZERO_HASH;
+    let mut bad_version = bad_pow.clone();
+    bad_version.version.0 = 0;
+    let mut bad_edge_bits = bad_pow.clone();
+    bad_edge_bits.pow.proof.edge_bits = 0;
+
+    for (header, clock, expected) in [
+        (bad_height, CLOCK, GenesisError::Header(Reject::Height)),
+        (bad_link, CLOCK, GenesisError::Header(Reject::Link)),
+        (bad_root, CLOCK, GenesisError::Header(Reject::Root)),
+        (bad_pow, 0, GenesisError::Future),
+        (bad_version, CLOCK, GenesisError::Header(Reject::Version)),
+        (bad_edge_bits, CLOCK, GenesisError::Header(Reject::EdgeBits)),
+    ] {
+        let mut sequential = origin.clone();
+        let mut batched = origin.clone();
+        let input = std::slice::from_ref(&header);
+        let checks = batched.precheck(input);
+        assert_eq!(sequential.push(&header, clock), Err(expected));
+        assert_eq!(batched.push_checked(checks.first().checked()?, clock), Err(expected));
+        assert_eq!(batched.tip(), origin.tip());
+        assert_eq!(batched.peaks(), origin.peaks());
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "opt-in local timing on original Mainnet headers"]
+fn compare_genesis_precheck_on_4100_headers() -> TestResult {
+    use std::time::{Duration, Instant};
+    const ROUNDS: usize = 40;
+    const CLOCK: u64 = 2_000_000_000;
+    let input: Vec<_> = main_headers().collect();
+    let rest = input.get(1..).checked()?;
+    assert_eq!(input.len(), 4_100);
+    let mut elapsed = [Duration::ZERO; 2];
+
+    for round in 0..ROUNDS {
+        // Alternate the order to reduce thermal and scheduler bias.
+        for batched in [round.is_multiple_of(2), !round.is_multiple_of(2)] {
+            let start = Instant::now();
+            let mut verified = GenesisVerifier::new(Net::Main).checked()?;
+            verified.check_genesis(input.first().checked()?).checked()?;
+            for chunk in rest.chunks(512) {
+                if batched {
+                    for checked in verified.precheck(chunk) {
+                        verified.push_checked(&checked, CLOCK).checked()?;
+                    }
+                } else {
+                    for header in chunk {
+                        verified.push(header, CLOCK).checked()?;
+                    }
+                }
+            }
+            let duration = start.elapsed();
+            assert_eq!(verified.tip(), input.last().checked()?);
+            assert_eq!(verified.peaks().leaves(), 4_100);
+            let total = elapsed.get_mut(usize::from(batched)).checked()?;
+            *total = total.checked_add(duration).checked()?;
+        }
+    }
+    println!(
+        "4100 headers × {ROUNDS}, batch 512, available CPUs {}: sequential {} ms, precheck {} ms",
+        std::thread::available_parallelism().map_or(1, |cores| cores.get()),
+        elapsed.first().checked()?.as_millis(),
+        elapsed.get(1).checked()?.as_millis(),
+    );
+    Ok(())
 }
 
 // Mine real low-cost proofs on Grin's automated-test network. Build the
@@ -158,6 +292,121 @@ mod fork {
         let start = checkpoint::check(&record, Net::Automated).unwrap();
         assert_eq!(start.hash(), hash_bytes(verify.tip()));
         assert_eq!(start.peaks, *verify.peaks());
+    }
+
+    #[test]
+    fn prechecked_eras_keep_daa_failures_and_exact_checkpoint() -> TestResult {
+        const CLOCK: u64 = 2_000_000_000;
+        let mut sequential = GenesisVerifier::new(Net::Automated).checked()?;
+        let mut batched = sequential.clone();
+        let mut history = vec![sequential.tip().clone()];
+        for height in 1..=18 {
+            if matches!(height, 11..=13) {
+                let bad = next(&history, sequential.peaks(), 1);
+                let input = vec![bad; 128];
+                let checks = batched.precheck(&input);
+                let checked = checks.first().checked()?;
+                let expected = Err(GenesisError::Header(Reject::Difficulty));
+                assert_eq!(sequential.push(checked.header(), CLOCK), expected);
+                assert_eq!(batched.push_checked(checked, CLOCK), expected);
+            }
+            let h = next(&history, sequential.peaks(), 0);
+            let input = vec![h.clone(); 128];
+            // Worker threads also enter the correct network independently.
+            Net::Main.enter();
+            let checks = batched.precheck(&input);
+            batched.push_checked(checks.first().checked()?, CLOCK).checked()?;
+            sequential.push(&h, CLOCK).checked()?;
+            assert_eq!(batched.tip(), sequential.tip());
+            assert_eq!(batched.peaks(), sequential.peaks());
+            history.push(h);
+        }
+        assert_eq!(batched.record(CLOCK).checked()?, sequential.record(CLOCK).checked()?);
+        Ok(())
+    }
+
+    #[test]
+    fn prechecked_linked_rules_keep_rejects_with_a_valid_pow() -> TestResult {
+        const CLOCK: u64 = 2_000_000_000;
+        let mut origin = GenesisVerifier::new(Net::Automated).checked()?;
+        let mut history = vec![origin.tip().clone()];
+        for _ in 0..12 {
+            let header = next(&history, origin.peaks(), 0);
+            origin.push(&header, CLOCK).checked()?;
+            history.push(header);
+        }
+        let child = next(&history, origin.peaks(), 0);
+        let (prev, mut fields) = (origin.tip(), Vec::new());
+        let mut time = child.clone();
+        time.timestamp = prev.timestamp;
+        fields.push((time, Reject::Time));
+        let mut sizes = child.clone();
+        sizes.output_mmr_size = prev.output_mmr_size;
+        fields.push((sizes, Reject::Sizes));
+        let mut weight = child.clone();
+        let extra = global::max_block_weight()
+            .checked_div(consensus::OUTPUT_WEIGHT)
+            .and_then(|value| value.checked_add(1))
+            .checked()?;
+        weight.output_mmr_size = pmmr::insertion_to_pmmr_index(
+            prev.output_mmr_count().checked_add(extra).checked()?,
+        );
+        fields.push((weight, Reject::Weight));
+        let mut work = child;
+        work.pow.total_difficulty = prev.total_difficulty();
+        fields.push((work, Reject::Work));
+
+        for (mut header, expected) in fields {
+            pow::pow_size(&mut header, Difficulty::from_num(1), global::proofsize(), global::min_edge_bits()).checked()?;
+            pow::verify_size(&header).checked()?;
+            let mut sequential = origin.clone();
+            let mut batched = origin.clone();
+            let checks = batched.precheck(std::slice::from_ref(&header));
+            assert_eq!(sequential.push(&header, CLOCK), Err(GenesisError::Header(expected)));
+            assert_eq!(batched.push_checked(checks.first().checked()?, CLOCK), Err(GenesisError::Header(expected)));
+            assert_eq!(batched.tip(), origin.tip());
+            assert_eq!(batched.peaks(), origin.peaks());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn batch_never_bypasses_the_daa_arithmetic_guard() -> TestResult {
+        const CLOCK: u64 = 2_000_000_000;
+        let net = Net::Automated;
+        let mut genuine = GenesisVerifier::new(net).checked()?;
+        let mut history = vec![genuine.tip().clone()];
+        for _ in 0..12 {
+            let header = next(&history, genuine.peaks(), 0);
+            genuine.push(&header, CLOCK).checked()?;
+            history.push(header);
+        }
+        let mut child = next(&history, genuine.peaks(), 0);
+        // Inject an out-of-range last DAA input into a synthetic local
+        // resume fixture. Generating such work on a real chain is unnecessary.
+        let previous = genuine.tip().total_difficulty().to_num();
+        let prior = history.iter().rev().nth(1).checked()?.total_difficulty().to_num();
+        let giant = u64::MAX.checked_div(consensus::WTEMA_HALF_LIFE)
+            .and_then(|v| v.checked_add(1))
+            .and_then(|v| v.checked_add(prior))
+            .checked()?;
+        history.last_mut().checked()?.pow.total_difficulty = Difficulty::from_num(giant);
+        let mut sequential = GenesisVerifier::resume_local(
+            net, &history, fly_chain_headers::peaks::Peaks::empty(), None,
+        ).checked()?;
+        let mut batched = sequential.clone();
+        let added = child.total_difficulty().to_num().checked_sub(previous).checked()?;
+        child.pow.total_difficulty = Difficulty::from_num(giant.checked_add(added).checked()?);
+        child.prev_root = sequential.peaks().root();
+        child.prev_hash = sequential.tip().hash();
+        pow::pow_size(&mut child, Difficulty::from_num(added), global::proofsize(), global::min_edge_bits()).checked()?;
+        let checks = batched.precheck(std::slice::from_ref(&child));
+        let expected = Err(GenesisError::Header(Reject::Arithmetic));
+        assert_eq!(sequential.push(&child, CLOCK), expected);
+        assert_eq!(batched.push_checked(checks.first().checked()?, CLOCK), expected);
+        assert_eq!(batched.tip(), sequential.tip());
+        assert_eq!(batched.peaks(), sequential.peaks());
+        Ok(())
     }
 }
 

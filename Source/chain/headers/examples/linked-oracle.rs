@@ -71,9 +71,10 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 fn fixed_file(path: &Path, size: usize) -> io::Result<Vec<u8>> {
-    let mut bytes = Vec::with_capacity(size + 1);
+    let limit = size.checked_add(1).ok_or_else(|| error("file size overflow"))?;
+    let mut bytes = Vec::with_capacity(limit);
     File::open(path)?
-        .take(size as u64 + 1)
+        .take(u64::try_from(limit).map_err(|_| error("file size overflow"))?)
         .read_to_end(&mut bytes)?;
     if bytes.len() != size {
         return Err(error("unexpected file size"));
@@ -124,9 +125,13 @@ fn resume(path: &Path, next: &Path, mut chain: GenesisVerifier) -> io::Result<()
     let supplied = fixed_file(path, H2_LEN)?;
     // The prior point carries H1 in full. Recompute each boundary from exact
     // compiled genesis and canonical headers using the independent native code.
-    push(&mut chain, &supplied[H2_BASE + 48..H2_BASE + 48 + HEADER])?;
+    let first = supplied.get(H2_BASE + 48..H2_BASE + 48 + HEADER)
+        .ok_or_else(|| error("missing prior header"))?;
+    push(&mut chain, first)?;
     let h1 = point(&chain, None)?;
-    push(&mut chain, &supplied[48..48 + HEADER])?;
+    let second = supplied.get(48..48 + HEADER)
+        .ok_or_else(|| error("missing point header"))?;
+    push(&mut chain, second)?;
     let h2 = point(&chain, Some(&h1))?;
     if h2 != supplied {
         return Err(error("H2 full boundary mismatch"));

@@ -92,11 +92,11 @@ fn digest(parts: &[&[u8]]) -> [u8; 32] {
     out
 }
 
-fn leaf_node(leaf: &Leaf) -> Node {
+pub(crate) fn leaf_node(leaf: &Leaf) -> Node {
     Node { hash: digest(&[LEAF_TAG, &leaf.height.to_be_bytes(), &leaf.hash, &leaf.work.to_be_bytes()]), sum: leaf.work }
 }
 
-fn join(left: &Node, right: &Node) -> Option<Node> {
+pub(crate) fn join(left: &Node, right: &Node) -> Option<Node> {
     let sum = left.sum.checked_add(right.sum)?;
     Some(Node { hash: digest(&[NODE_TAG, &left.hash, &left.sum.to_be_bytes(), &right.hash, &right.sum.to_be_bytes()]), sum })
 }
@@ -273,7 +273,8 @@ pub fn leaf_of(prev: &BlockHeader, header: &BlockHeader) -> Option<Leaf> {
 /// Ties a leaf to its headers: `header` is the leaf's header, follows
 /// `prev` and `older` by every rule a header is held to, and each of the
 /// three has a valid proof of work of its own - which is what binds the
-/// fields of a header to its hash.
+/// fields of a header to its hash. The GSHP1 verifier also checks the
+/// sampled header's `prev_root` using its separate inclusion path.
 pub fn check_leaf(leaf: &Leaf, older: &BlockHeader, prev: &BlockHeader, header: &BlockHeader) -> Result<(), Refused> {
     if leaf_of(prev, header) != Some(*leaf) {
         return Err(Refused::Leaf);

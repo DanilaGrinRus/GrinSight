@@ -93,10 +93,12 @@ fn read_encrypted(dir:&Path,entropy:&[u8],password:&str,identity:&BookIdentity)-
     let md=file.metadata().map_err(|_|StoreError::InvalidRecord)?;
     if !queue_store::safe_metadata(&md)||!md.is_file()||md.len()!=RECORD_LEN as u64 { return Err(StoreError::InvalidRecord); }
     let mut record=Vec::with_capacity(RECORD_LEN);file.take((RECORD_LEN+1) as u64).read_to_end(&mut record).map_err(|_|StoreError::InvalidRecord)?;
-    if record.len()!=RECORD_LEN || &record[..8]!=MAGIC { return Err(StoreError::InvalidRecord); }
+    if record.len()!=RECORD_LEN || !record.starts_with(MAGIC) { return Err(StoreError::InvalidRecord); }
     let key=derive(entropy,identity)?;let cipher=XChaCha20Poly1305::new_from_slice(key.as_ref()).map_err(|_|StoreError::InvalidRecord)?;
+    let (_, sealed) = record.split_first_chunk::<8>().ok_or(StoreError::InvalidRecord)?;
+    let (nonce, ciphertext) = sealed.split_first_chunk::<24>().ok_or(StoreError::InvalidRecord)?;
     let ctx=context(identity);
-    let encrypted=Zeroizing::new(cipher.decrypt(XNonce::from_slice(&record[8..32]),Payload{msg:&record[32..],aad:&ctx}).map_err(|_|StoreError::InvalidRecord)?);
+    let encrypted=Zeroizing::new(cipher.decrypt(XNonce::from_slice(nonce),Payload{msg:ciphertext,aad:&ctx}).map_err(|_|StoreError::InvalidRecord)?);
     let nip49=EncryptedSecretKey::from_slice(&encrypted).map_err(|_|StoreError::InvalidRecord)?;
     if nip49.log_n()!=LOG_N { return Err(StoreError::InvalidRecord); }
     Ok(nip49)
@@ -139,15 +141,14 @@ pub fn import_backup_once(dir:&Path,entropy:&[u8],password:&str,identity:&BookId
 
 #[cfg(all(test,windows))]
 mod tests {
+    use crate::checked::{Checked, TestResult};
     use super::*;
     #[test]
-    fn independent_nip49_identity_reopens_and_never_silently_replaces() {
-        let root=std::path::PathBuf::from(std::env::var_os("FLY_ROOT").unwrap());
-        assert_eq!(fs::canonicalize(&root).unwrap(),fs::canonicalize(r"C:\DHW\GrinSight\FlyClient").unwrap());
-        let tmp=root.join(".tmp"); assert_eq!(fs::canonicalize(std::env::temp_dir()).unwrap(),fs::canonicalize(&tmp).unwrap());
-        let mut random=[0u8;16]; getrandom::getrandom(&mut random).unwrap();
+    fn independent_nip49_identity_reopens_and_never_silently_replaces() -> TestResult {
+        let tmp = crate::synthetic_test_temp()?;
+        let mut random=[0u8;16]; getrandom::getrandom(&mut random).checked()?;
         let suffix:String=random.iter().map(|b|format!("{b:02x}")).collect();
-        let dir=tmp.join(format!("fly-nostr-identity-synthetic-{suffix}")); fs::create_dir(&dir).unwrap();
+        let dir=tmp.join(format!("fly-nostr-identity-synthetic-{suffix}")); fs::create_dir(&dir).checked()?;
         let identity=BookIdentity { network:Network::Floonet,wallet_id:[7;32] };
         let entropy=Zeroizing::new([9u8;16]);
         for fail_at in [1,2,3] {
@@ -161,31 +162,32 @@ mod tests {
         let invalid=create_with_random(&dir,&*entropy,"synthetic-password",&identity,|bytes| { bytes.fill(0); Ok(()) });
         assert_eq!(invalid,Err(StoreError::BeforePublication));
         assert!(!dir.join(NAME).exists());
-        let public=create_once(&dir,&*entropy,"synthetic-password",&identity).unwrap();
-        assert_eq!(open(&dir,&*entropy,"synthetic-password",&identity).unwrap().public_key(),public);
+        let public=create_once(&dir,&*entropy,"synthetic-password",&identity).checked()?;
+        assert_eq!(open(&dir,&*entropy,"synthetic-password",&identity).checked()?.public_key(),public);
         assert!(open(&dir,&*entropy,"wrong",&identity).is_err());
         assert!(open(&dir,&[8;16],"synthetic-password",&identity).is_err());
         assert!(export_backup(&dir,&*entropy,"wrong",&identity).is_err());
-        let backup=export_backup(&dir,&*entropy,"synthetic-password",&identity).unwrap();
+        let backup=export_backup(&dir,&*entropy,"synthetic-password",&identity).checked()?;
         assert!(backup.starts_with("ncryptsec1"));
-        let restored_dir=tmp.join(format!("fly-nostr-restore-synthetic-{suffix}")); fs::create_dir(&restored_dir).unwrap();
+        let restored_dir=tmp.join(format!("fly-nostr-restore-synthetic-{suffix}")); fs::create_dir(&restored_dir).checked()?;
         let restored_identity=BookIdentity { network:Network::Floonet,wallet_id:[8;32] };
         assert!(import_backup_once(&restored_dir,&[6;16],"new-password",&restored_identity,&backup,"wrong").is_err());
         assert!(!restored_dir.join(NAME).exists());
-        let mut oversized=EncryptedSecretKey::from_bech32(&backup).unwrap().as_vec(); oversized[1]=LOG_N+1;
-        let expensive=EncryptedSecretKey::from_slice(&oversized).unwrap().to_bech32().unwrap();
+        let mut oversized=EncryptedSecretKey::from_bech32(&backup).checked()?.as_vec(); *oversized.get_mut(1).checked()? = LOG_N.saturating_add(1);
+        let expensive=EncryptedSecretKey::from_slice(&oversized).checked()?.to_bech32().checked()?;
         assert!(import_backup_once(&restored_dir,&[6;16],"new-password",&restored_identity,&expensive,"synthetic-password").is_err());
         assert!(!restored_dir.join(NAME).exists());
         assert_eq!(import_backup_once(&restored_dir,&[6;16],"new-password",&restored_identity,&backup,"synthetic-password"),Ok(public));
-        assert_eq!(open(&restored_dir,&[6;16],"new-password",&restored_identity).unwrap().public_key(),public);
+        assert_eq!(open(&restored_dir,&[6;16],"new-password",&restored_identity).checked()?.public_key(),public);
         assert_eq!(import_backup_once(&restored_dir,&[6;16],"new-password",&restored_identity,&backup,"synthetic-password"),Err(StoreError::Indeterminate));
         let mut other=identity; other.network=Network::Mainnet;
         assert!(open(&dir,&*entropy,"synthetic-password",&other).is_err());
         assert_eq!(create_once(&dir,&*entropy,"synthetic-password",&identity),Err(StoreError::Indeterminate));
-        let path=dir.join(NAME); let bytes=fs::read(&path).unwrap();
+        let path=dir.join(NAME); let bytes=fs::read(&path).checked()?;
         assert!(!bytes.windows(entropy.len()).any(|v|v==entropy.as_slice()));
-        let mut damaged=bytes; let last=damaged.len()-1; damaged[last]^=1;fs::write(path,damaged).unwrap();
+        let mut damaged=bytes; *damaged.last_mut().checked()? ^= 1;fs::write(path,damaged).checked()?;
         assert!(open(&dir,&*entropy,"synthetic-password",&identity).is_err());
         assert_eq!(create_once(&dir,&*entropy,"synthetic-password",&identity),Err(StoreError::Indeterminate));
+        Ok(())
     }
 }

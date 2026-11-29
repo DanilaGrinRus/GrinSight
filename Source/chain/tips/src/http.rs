@@ -254,13 +254,16 @@ mod tests {
 
     #[test]
     fn the_request_names_only_the_program() {
-        let bytes = request("node.example", 443, "/v2/foreign", "GrinSight-Fly/0.2", GET_TIP);
+        let bytes = request("node.example", 443, "/v2/foreign", crate::ask::AGENT, GET_TIP);
         let text = String::from_utf8(bytes).unwrap_or_default();
         assert_eq!(
             text,
-            "POST /v2/foreign HTTP/1.1\r\nHost: node.example\r\nUser-Agent: GrinSight-Fly/0.2\r\n\
-             Accept: application/json\r\nContent-Type: application/json\r\nContent-Length: 55\r\n\
-             Connection: close\r\n\r\n{\"jsonrpc\":\"2.0\",\"method\":\"get_tip\",\"params\":[],\"id\":1}"
+            concat!(
+                "POST /v2/foreign HTTP/1.1\r\nHost: node.example\r\nUser-Agent: GrinSight/",
+                env!("GRINSIGHT_PRODUCT_VERSION"),
+                "\r\nAccept: application/json\r\nContent-Type: application/json\r\nContent-Length: 55\r\n",
+                "Connection: close\r\n\r\n{\"jsonrpc\":\"2.0\",\"method\":\"get_tip\",\"params\":[],\"id\":1}",
+            )
         );
         let other = request("node.example", 3413, "/v2/foreign", "x", "");
         assert!(String::from_utf8(other)

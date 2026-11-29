@@ -72,8 +72,9 @@ pub(crate) fn open(app: &App, index: i32) -> Opened {
     let Ok(window) = ChatWindow::new() else { return Opened::No };
     window.global::<Theme>().set_name(app.global::<Theme>().get_name());
     window.set_name(c.shown.clone().into());
-    window.set_note(name_note(&c, app.get_identity_made()).into());
-    window.set_can_write(app.get_identity_made());
+    let ready = super::glaux::can_chat(app, &c);
+    window.set_note(name_note(&c, ready).into());
+    window.set_can_write(ready);
     window.set_lines(model(Vec::new()));
     let key = c.key.clone();
     let main = app.as_weak();
@@ -144,6 +145,9 @@ fn each(key: &str, f: impl FnOnce(&ChatWindow)) {
 }
 
 fn send(app: &App, key: String, words: String) {
+    if !with(|f| f.contacts.iter().find(|c| c.key == key).is_some_and(|c| super::glaux::can_chat(app, c))) {
+        return;
+    }
     if words.trim().is_empty() {
         return;
     }
@@ -183,19 +187,24 @@ pub(crate) fn read(app: &App) {
     }
     let Some(client) = client() else { return };
     // what the main window knows by now: the names, the theme, the key for messages
-    let made = app.get_identity_made();
     let theme = app.global::<Theme>().get_name();
-    let known: Vec<(String, Option<(String, &'static str)>)> = keys
+    let known: Vec<(String, Option<(String, &'static str, bool)>)> = keys
         .iter()
-        .map(|k| (k.clone(), with(|f| f.contacts.iter().find(|c| &c.key == k).map(|c| (c.shown.clone(), name_note(c, made))))))
+        .map(|key| {
+            let contact = with(|f| f.contacts.iter().find(|c| &c.key == key).map(|c| {
+                let ready = super::glaux::can_chat(app, c);
+                (c.shown.clone(), name_note(c, ready), ready)
+            }));
+            (key.clone(), contact)
+        })
         .collect();
     for (key, contact) in known {
         match contact {
-            Some((shown, note)) => each(&key, |w| {
+            Some((shown, note, ready)) => each(&key, |w| {
                 w.global::<Theme>().set_name(theme);
                 w.set_name(shown.into());
                 w.set_note(note.into());
-                w.set_can_write(made);
+                w.set_can_write(ready);
             }),
             // the contact is no longer in the wallet
             None => forget(&key),
@@ -215,7 +224,8 @@ pub(crate) fn read(app: &App) {
             let now = unix_now();
             for (key, lines) in all {
                 let pays = with(|f| f.plaques.get(&key).cloned().unwrap_or_default());
-                each(&key, |w| w.set_lines(model(chat_view(&lines, &pays, now))));
+                let glaux = with(|f| f.contacts.iter().any(|c| c.key == key && c.glaux));
+                each(&key, |w| w.set_lines(model(chat_view(&lines, &pays, now, glaux))));
             }
         },
     );

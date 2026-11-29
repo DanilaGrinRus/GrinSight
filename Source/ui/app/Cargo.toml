@@ -14,20 +14,44 @@ crate-type = ["rlib", "cdylib"]
 name = "fly-ui"
 path = "src/main.rs"
 
+[features]
+layout-audit = []
+
+[dev-dependencies]
+fly-update = { path = "../../update", features = ["testkit"] }
+i-slint-backend-testing = "=1.19.0"
+ring = "=0.17.14"
+
 [dependencies]
 fly-safe-display = { path = "../safe-display" }
 fly-host-link = { path = "../host-link" }
+fly-update = { path = "../../update" }
 qrcodegen = "1.8"
 serde_json = "1"
+url = "2"
+tempfile = "3"
 zeroize = "1"
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
 slint = { version = "1.19", features = ["renderer-software", "software-renderer-systemfonts"] }
 
+[target.'cfg(windows)'.dependencies]
+windows = { version = "=0.62.2", features = ["Foundation", "System"] }
+
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
+rustix = { version = "1.1.6", features = ["fs"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+flate2 = "1"
+tar = { version = "0.4", default-features = false }
+
 # Android: the NativeActivity backend and a GPU renderer, as the probe used;
 # the software renderer stays for --snapshot and --scenario.
 [target.'cfg(target_os = "android")'.dependencies]
 slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "backend-android-activity-06", "renderer-femtovg", "renderer-software"] }
+webbrowser = "=1.2.7"
+# If the pinned local binary is missing, stop before Skia's source download.
+skia-bindings = { version = "=0.157.0", default-features = false, features = ["binary-cache", "no-compile"] }
 
 [build-dependencies]
 slint-build = "1.19"

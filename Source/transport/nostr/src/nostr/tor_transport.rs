@@ -120,45 +120,49 @@ where S: Sink<WireMessage, Error = WireError> + Unpin {
 
 #[cfg(test)]
 mod tests {
+    use crate::checked::{Checked, TestFailure, TestResult};
     use super::*;
     #[test]
-    fn destination_rejects_plaintext_credentials_ip_and_bad_timeouts() {
-        let good = Url::parse("wss://relay.example/path").unwrap();
-        assert_eq!(destination(&good, Duration::from_secs(5)).unwrap(), ("relay.example", 443));
+    fn destination_rejects_plaintext_credentials_ip_and_bad_timeouts() -> TestResult {
+        let good = Url::parse("wss://relay.example/path").checked()?;
+        assert_eq!(destination(&good, Duration::from_secs(5)).checked()?, ("relay.example", 443));
         for raw in ["ws://relay.example/", "wss://name:pass@relay.example/", "wss://127.0.0.1/", "wss://[::1]/", "wss://relay.example/#fragment", "wss://relay.example/?token=synthetic"] {
-            assert!(destination(&Url::parse(raw).unwrap(), Duration::from_secs(5)).is_err());
+            assert!(destination(&Url::parse(raw).checked()?, Duration::from_secs(5)).is_err());
         }
         assert!(destination(&good, Duration::ZERO).is_err());
         assert!(destination(&good, Duration::from_secs(301)).is_err());
+        Ok(())
     }
     #[test]
-    fn wire_conversion_roundtrips_and_redacts_errors() {
-        assert_eq!(from_wire(WireMessage::Text("synthetic".into())).unwrap(), Message::Text("synthetic".into()));
-        assert_eq!(from_wire(WireMessage::Ping(vec![1, 2].into())).unwrap(), Message::Ping(vec![1, 2]));
+    fn wire_conversion_roundtrips_and_redacts_errors() -> TestResult {
+        assert_eq!(from_wire(WireMessage::Text("synthetic".into())).checked()?, Message::Text("synthetic".into()));
+        assert_eq!(from_wire(WireMessage::Ping(vec![1, 2].into())).checked()?, Message::Ping(vec![1, 2]));
         assert_eq!(error().to_string(), "Tor WebSocket transport failed");
         let synthetic = WireError::Io(std::io::Error::new(std::io::ErrorKind::ConnectionReset, "secret-marker"));
         assert_eq!(handshake_error(synthetic).to_string(), "WSS connection reset during handshake");
+        Ok(())
     }
 
     #[test]
     #[ignore = "opt-in network test; Tor guards see the client IP"]
-    fn live_wss_handshake_through_tor_without_publishing() {
+    fn live_wss_handshake_through_tor_without_publishing() -> TestResult {
         assert_eq!(std::env::var("FLY_ALLOW_TOR_NOSTR_TEST").as_deref(), Ok("1"));
-        let fly_root = std::path::PathBuf::from(std::env::var_os("FLY_ROOT").expect("FLY_ROOT required"));
-        let temp = std::fs::canonicalize(std::env::temp_dir()).unwrap();
-        assert_eq!(temp, std::fs::canonicalize(fly_root.join(".tmp")).unwrap());
+        let fly_root = std::path::PathBuf::from(std::env::var_os("FLY_ROOT").checked().map_err(|error| TestFailure::new(format_args!("{}: {error}", "FLY_ROOT required")))?);
+        let temp = std::fs::canonicalize(std::env::temp_dir()).checked()?;
+        assert_eq!(temp, std::fs::canonicalize(fly_root.join(".tmp")).checked()?);
         let name = format!("fly-nostr-live-{}-{}", std::process::id(),
-            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos());
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).checked()?.as_nanos());
         let root = temp.join(name);
-        std::fs::create_dir(&root).unwrap();
-        let url = Url::parse(&std::env::var("FLY_TEST_NOSTR_RELAY").expect("test relay required")).unwrap();
+        std::fs::create_dir(&root).checked()?;
+        let url = Url::parse(&std::env::var("FLY_TEST_NOSTR_RELAY").checked().map_err(|error| TestFailure::new(format_args!("{}: {error}", "test relay required")))?).checked()?;
         assert!(destination(&url, Duration::from_secs(90)).is_ok());
-        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().checked()?;
         runtime.block_on(async {
-            let tor = SharedTor::bootstrap(&root, Duration::from_secs(120)).await.expect("Tor bootstrap failed");
+            let tor = SharedTor::bootstrap(&root, Duration::from_secs(120)).await.checked().map_err(|error| TestFailure::new(format_args!("{}: {error}", "Tor bootstrap failed")))?;
             let transport = TorWebSocketTransport { tor };
             let (_sink, _stream) = transport.connect(&url, &ConnectionMode::direct(), Duration::from_secs(90))
-                .await.expect("Tor WSS handshake failed");
-        });
+                .await.checked().map_err(|error| TestFailure::new(format_args!("{}: {error}", "Tor WSS handshake failed")))?;
+            Ok(())
+        })
     }
 }

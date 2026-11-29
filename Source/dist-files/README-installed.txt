@@ -5,10 +5,10 @@ GrinSight — установленная версия для Windows
 
 Что внутри
   GrinSight.exe          окно кошелька (ключей в нём нет)
-  bin\fly-paycore-host.exe  процесс кошелька: ключи, подпись, журнал
-  bin\fly-chain.exe         проверка цепи Grin и отправка транзакций (свой Tor внутри)
-  bin\fly-mailbox.exe       доставка платежей контактам через Nostr и Tor
-  bin\fly-onion.exe         платежи на адрес grin1 и приём на свой адрес через Tor
+  bin\grinsight-host.exe  процесс кошелька: ключи, подпись, журнал
+  bin\grinsight-chain.exe         проверка цепи Grin и отправка транзакций (свой Tor внутри)
+  bin\grinsight-mailbox.exe       доставка платежей контактам через Nostr и Tor
+  bin\grinsight-onion.exe         платежи на адрес grin1 и приём на свой адрес через Tor
   bin\lyrebird.exe          мосты Tor (obfs4, Snowflake) — программа проекта Tor, без изменений
   installed.txt             пометка установщика: кошелёк хранится не в этой папке
   grinsight.ico         значок для ярлыков
@@ -18,11 +18,11 @@ GrinSight — установленная версия для Windows
 
 Где что хранится
   Кошелёк (зашифрован паролем) — отдельно от программы:
-  %LOCALAPPDATA%\GrinSightLight\data\profile.
-  Защита от отката («страж») — %LOCALAPPDATA%\GrinSightLight\guard.
+  %LOCALAPPDATA%\GrinSight\data\profile.
+  Защита от отката («страж») — %LOCALAPPDATA%\GrinSight\guard.
   Удаление программы и установка новой версии поверх кошелёк не трогают.
-  Чтобы убрать и кошелёк, удалите папку %LOCALAPPDATA%\GrinSightLight сами —
-  сначала убедитесь, что 24 слова записаны.
+  Путь к активному профилю показан в настройках. Для удаления профиля
+  используйте действие «Удалить кошелёк» в приложении.
 
 Главное
   24 слова, которые кошелёк покажет при создании, — единственный способ

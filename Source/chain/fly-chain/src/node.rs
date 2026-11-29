@@ -18,8 +18,8 @@ use crate::state::{Arrived, Fetch, Took};
 use fly_chain_state::advance::Rejected;
 use fly_chain_state::blocks::BlocksError;
 use fly_paycore_chain_port::{Step, Tip, Unknown};
-use fly_chain_state::store::{Store, StoreError};
-use fly_chain_headers::chain::{HeaderChain, OpenError, Outcome, MAX_BATCH};
+use fly_chain_state::store::{Store, StoreError, ARCHIVE_ATTEMPTS};
+use fly_chain_headers::chain::{ForkProbe, HeaderChain, OpenError, Outcome, MAX_BATCH};
 use fly_chain_headers::rules::Reject;
 use fly_chain_headers::Net;
 use grin_core::core::hash::{Hash, Hashed};
@@ -27,15 +27,21 @@ use grin_core::core::BlockHeader;
 use grin_core::global;
 use grin_core::pow::Difficulty;
 use grin_p2p::handshake::Handshake;
-use grin_p2p::types::NetAdapter;
 use grin_p2p::{Capabilities, P2PConfig, Peer, PeerAddr};
 use std::net::{Ipv4Addr, SocketAddr};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+mod bulk_discovery;
+mod historical_runs;
+mod kernel_history;
+mod checkpoints;
+mod cursor_history;
+pub(crate) use checkpoints::WaypointState;
 
 /// Peers kept connected.
 pub const TARGET_PEERS: usize = 3;
@@ -44,7 +50,7 @@ pub const TARGET_PEERS: usize = 3;
 /// there are more nodes to ask.
 pub const BULK_PEERS: usize = 8;
 /// Most addresses remembered from names and arguments.
-const MAX_CANDIDATES: usize = 64;
+pub(crate) const MAX_CANDIDATES: usize = 64;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(8);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 /// An answer shorter than a full one is over when nothing more of it has
@@ -55,6 +61,16 @@ const PING_EVERY: Duration = Duration::from_secs(10);
 const RETRY_FIRST: Duration = Duration::from_secs(5);
 const RETRY_MAX: Duration = Duration::from_secs(300);
 const TICK: Duration = Duration::from_millis(200);
+const REQUEST_GAP: Duration = Duration::from_millis(260);
+
+/// A quota that matured during housekeeping needs one immediate round.
+/// A deadline already considered by that round must not cause a busy loop.
+fn next_housekeeping_wait(last_round: Instant, now: Instant, requests: impl Iterator<Item = Instant>) -> Duration {
+    requests.filter_map(|sent| sent.checked_add(REQUEST_GAP))
+        .filter(|deadline| *deadline > last_round)
+        .map(|deadline| deadline.saturating_duration_since(now))
+        .min().unwrap_or(TICK).min(TICK)
+}
 /// Blocks looked at for the wallet's kernels in one round of housekeeping.
 const MAX_LOOKED: usize = 64;
 /// How long a remark about a dropped peer stays in the problem text.
@@ -106,6 +122,7 @@ pub struct Settings {
     pub record: Vec<u8>,
     /// Who vouches for it.
     pub point: crate::PointKind,
+    pub(crate) retired_points: Option<PathBuf>,
     /// Whom to ask whether the tip is the network's.
     pub tips: crate::accept::Setup,
     /// The user agreed that a transaction Tor fails to send goes out from
@@ -122,6 +139,8 @@ pub struct Settings {
 /// several times a second.
 #[derive(Clone, Debug, Default)]
 pub struct View {
+    /// Result of comparing the installed cross-device point to this very branch.
+    pub(crate) waypoint: WaypointState,
     /// The header file is open and verified.
     pub ready: bool,
     /// Why the node cannot work at all, if it cannot.
@@ -157,11 +176,21 @@ pub struct View {
     pub caught_up: bool,
     /// What stands in the way, in words for the user.
     pub problem: Option<String>,
+    /// Progress of the local history operation, independent of selection.
+    pub(crate) bootstrap_progress: Option<crate::bootstrap::Progress>,
+    /// Required and available disk bytes while verification is paused.
+    pub(crate) bootstrap_space: Option<(u64, u64)>,
+    /// Whether there is active work that benefits from keeping the process awake.
+    pub(crate) bootstrap_power_active: bool,
+    pub(crate) genesis_metrics: Option<Arc<crate::bootstrap::metrics::Metrics>>,
+    pub(crate) sync_payload_bytes: u64,
     /// The state being collected, once it is known at which header.
     pub state: Option<StateView>,
     /// The blocks applied since the archive header, once the state is
     /// collected.
     pub blocks: Option<BlocksView>,
+    /// A local maturity failure stops block application on the first refusal.
+    pub maturity_unknown_refusals: u64,
     /// The tip of the verified headers is selected: the time is
     /// confirmed, public nodes named this tip or one it is built on, and
     /// nothing stands against it.
@@ -181,6 +210,17 @@ pub struct View {
 }
 
 impl View {
+    /// Received and sent bootstrap bytes, verified header bytes, and
+    /// normal synchronisation payload and currently staged disk bytes.
+    /// No trust decision uses these counts.
+    pub fn diagnostic_traffic(&self) -> (u64, u64, u64, u64, u64) {
+        let (rx, tx, checked, staged) = self.genesis_metrics.as_ref().map_or((0, 0, 0, 0), |m| {
+            (m.wire.received(), m.wire.sent(), m.verified_header_bytes.load(Ordering::Relaxed),
+                m.staged_bytes.load(Ordering::Relaxed))
+        });
+        (rx, tx, checked, self.sync_payload_bytes, staged)
+    }
+
     /// Reads the selected-header decision and the confirmed time at the same instant.
     pub fn selection(&self) -> (bool, Option<u64>) {
         self.selection_at(Instant::now(), clock_ms())
@@ -189,7 +229,7 @@ impl View {
     fn selection_at(&self, now: Instant, clock_ms: u64) -> (bool, Option<u64>) {
         let seconds = self.clock.and_then(|time| time.at(now, clock_ms))
             .and_then(|(low, _)| low.checked_div(1_000));
-        (self.selected && seconds.is_some(), seconds)
+        (self.selected && !self.waypoint.conflict() && seconds.is_some(), seconds)
     }
 }
 
@@ -270,11 +310,19 @@ enum Try {
 }
 
 struct Candidate {
+    bulk_only: bool,
     addr: SocketAddr,
     state: Try,
     next_try: Instant,
+    next_fork_probe: Instant,
     wait: Duration,
     dropped: bool,
+}
+
+impl Candidate {
+    fn new(addr: SocketAddr, bulk_only: bool, now: Instant) -> Self {
+        Self { addr, bulk_only, state: Try::Idle, next_try: now, next_fork_probe: now, wait: RETRY_FIRST, dropped: false }
+    }
 }
 
 /// DNS runs outside the chain thread. Keep its input until shutdown so a
@@ -313,8 +361,14 @@ impl Names {
             return;
         }
         for addr in addrs {
-            if candidates.len() < MAX_CANDIDATES && !candidates.iter().any(|c| c.addr == addr) {
-                candidates.push(Candidate { addr, state: Try::Idle, next_try: now, wait: RETRY_FIRST, dropped: false });
+            let named_room = candidates.iter().filter(|c| !c.bulk_only).count() < MAX_CANDIDATES;
+            if let Some(candidate) = candidates.iter_mut().find(|c| c.addr == addr) {
+                // A fresh DNS answer establishes origin for a *new* connection only.
+                if candidate.state == Try::Idle && named_room {
+                    candidate.bulk_only = false;
+                }
+            } else if named_room {
+                candidates.push(Candidate::new(addr, false, now));
             }
         }
         self.pending = self.pending.saturating_sub(1);
@@ -330,6 +384,10 @@ impl Names {
 }
 
 struct Link {
+    bulk_only: bool,
+    discovery_ticket: Arc<AtomicBool>,
+    asked_addresses: bool,
+    last_bulk: Option<Instant>,
     addr: SocketAddr,
     peer: Arc<Peer>,
     work: u64,
@@ -387,9 +445,32 @@ impl Pending {
     }
 }
 
+mod phases;
+
+#[derive(Clone, Copy)]
+enum CachedArchive {
+    Unchecked,
+    Ahead(u64),
+    OtherBranch,
+    Waiting { next: Instant, delay: Duration },
+    Checked,
+}
+
+const STAGED_ARCHIVE: &str = "staged-archive-v1";
+
 struct Node {
+    phases: phases::Phases,
+    /// Optional transfer migration has its own progress writer.
+    transfer_view: SharedView,
+    /// Profile root, also used when a local genesis tail has its own cache.
+    profile_root: PathBuf,
+    retired_points: Option<PathBuf>,
+    preview_worker: Option<thread::JoinHandle<()>>,
+    waypoint: WaypointState,
+    fork_probe: Option<(SocketAddr, ForkProbe)>,
     recovery: Option<(SocketAddr, u64)>,
     switched_from: Option<(SocketAddr, u64)>,
+    switch_retry: Option<(SocketAddr, Instant, Duration)>,
     chain: HeaderChain,
     point: crate::PointKind,
     /// What this build knows of the history before the starting point.
@@ -403,33 +484,46 @@ struct Node {
     /// Lines of the user's file of own nodes that named none.
     own_refused: usize,
     events: SyncSender<Event>,
-    adapter: Arc<dyn NetAdapter>,
+    adapter: Arc<Adapter>,
     handshake: Arc<Handshake>,
     tip: Arc<OurTip>,
     candidates: Vec<Candidate>,
     links: Vec<Link>,
     asked: Option<Pending>,
+    transfer_run: Option<historical_runs::TransferRun>,
+    history_rates: crate::bootstrap::peers::Rates,
+    retry_transfer: bool,
     discovery: Names,
+    bulk_discovery_at: Option<Instant>,
     last_failure: Option<String>,
     remark: Option<(String, Instant)>,
     held: bool,
     file_trouble: bool,
     data_dir: PathBuf,
     fetch: Option<Fetch>,
-    /// Whether the state file of an earlier run has been looked at.
-    file_tried: bool,
+    /// Opening a local archive needs no peers, even after a storage error.
+    cached_archive: CachedArchive,
+    cursor_history: cursor_history::CursorHistory,
     /// Why the state cannot be collected now, if it cannot.
     state_note: Option<String>,
+    archive_wait: Option<ArchiveWait>,
+    release_start: Option<u64>,
     again_from: Option<u64>,
     /// Since when the state has been wanted with no node to ask.
     no_state_node_since: Option<Instant>,
     follow: Option<Follow>,
+    prefetched: Option<crate::follow::BodyQueue>,
+    body_turn: bool,
     /// Why the blocks cannot be followed, if they cannot.
     blocks_note: Option<String>,
+    /// Height at which local maturity context was missing during application.
+    maturity_failure: Option<u64>,
     // Next local reopen and its backoff after an I/O failure.
     blocks_retry: Option<(Instant, Duration)>,
+    rotation_note: Option<String>,
     /// The outputs older than the blocks, for a wallet that asks.
     old: Old,
+    history_kernels: kernel_history::HistoryKernels,
     /// The block a wallet last named as the one it knew its outputs up
     /// to, with the number of leaves of the output MMR after it.
     old_since: Option<(Tip, u64)>,
@@ -448,9 +542,22 @@ struct Node {
 /// The height of the header at which nodes give their state out when the
 /// chain is `tip` high: so far below the tip, and on a round height.
 pub fn archive_height(tip: u64) -> u64 {
-    let below = tip.saturating_sub(u64::from(global::state_sync_threshold()));
-    let odd = below.checked_rem(global::txhashset_archive_interval()).unwrap_or(0);
-    below.saturating_sub(odd)
+    archive_floor(tip.saturating_sub(u64::from(global::state_sync_threshold())))
+}
+
+pub(crate) fn archive_floor(height: u64) -> u64 {
+    let remainder = height.checked_rem(global::txhashset_archive_interval()).unwrap_or(0);
+    height.saturating_sub(remainder)
+}
+
+pub(crate) fn maturity_floor(archive: u64) -> u64 {
+    archive.saturating_sub(global::coinbase_maturity())
+}
+
+struct ArchiveWait {
+    earliest_required: u64,
+    remaining: u64,
+    release: Option<u64>,
 }
 
 fn open_error(e: OpenError) -> String {
@@ -515,6 +622,33 @@ fn resolve(text: &str, default_port: Option<u16>) -> Vec<SocketAddr> {
 }
 
 impl Node {
+    fn control_links(&self) -> impl Iterator<Item = &Link> {
+        self.links.iter().filter(|link| !link.bulk_only)
+    }
+
+    fn bulk_available(&self, addr: SocketAddr, now: Instant) -> bool {
+        let Some(link) = self.links.iter().find(|l| l.addr == addr) else {
+            return false;
+        };
+        let gap_ok = link.last_bulk.is_none_or(|last| now.saturating_duration_since(last) >= REQUEST_GAP);
+        let bodies = self.follow.as_ref().map(|f| &f.queue).or(self.prefetched.as_ref())
+            .map_or(0, |q| q.outstanding(addr));
+        let state = self.fetch.as_ref().map_or(0, |f| f.outstanding(addr));
+        let discovery = usize::from(link.discovery_ticket.load(Ordering::Acquire));
+        let headers = usize::from(self.asked.is_some_and(|pending| pending.addr == addr)
+            || self.transfer_run.as_ref().is_some_and(|run| run.uses(addr)));
+        let outstanding = bodies.saturating_add(state).saturating_add(self.old.outstanding(addr))
+            .saturating_add(self.history_kernels.outstanding(addr))
+            .saturating_add(discovery).saturating_add(headers);
+        gap_ok && outstanding < crate::schedule::PER_PEER
+    }
+
+    fn note_bulk_request(&mut self, addr: SocketAddr) {
+        if let Some(link) = self.links.iter_mut().find(|link| link.addr == addr) {
+            link.last_bulk = Some(Instant::now());
+        }
+    }
+
     fn our_work(&self) -> u64 {
         self.chain.tip().total_work
     }
@@ -525,6 +659,10 @@ impl Node {
 
     /// Leave a peer: now, and for the rest of the run if `for_good`.
     fn leave(&mut self, addr: SocketAddr, for_good: bool, why: &str) {
+        self.history_link_lost(addr);
+        if self.fork_probe.as_ref().is_some_and(|(peer, _)| *peer == addr) {
+            self.fork_probe = None;
+        }
         if let Some(at) = self.links.iter().position(|l| l.addr == addr) {
             let link = self.links.swap_remove(at);
             link.peer.stop(why);
@@ -535,10 +673,11 @@ impl Node {
         if let Some(fetch) = &mut self.fetch {
             fetch.forget(addr);
         }
-        if let Some(follow) = &mut self.follow {
-            follow.forget(addr);
+        if let Some(queue) = self.body_queue() {
+            queue.forget(addr);
         }
         self.old.forget(addr);
+        self.history_kernels.forget(addr);
         let now = Instant::now();
         if let Some(c) = self.candidate(addr) {
             c.state = Try::Idle;
@@ -549,10 +688,19 @@ impl Node {
     }
 
     fn ask(&mut self, addr: SocketAddr) {
+        if !self.bulk_available(addr, Instant::now())
+            || self.transfer_run.as_ref().is_some_and(|run| run.uses(addr))
+        {
+            return;
+        }
         let mut locator: Vec<Hash> = self.chain.locator().iter().map(|h| Hash::from_vec(h)).collect();
         if self.point.autonomous() {
             let genesis = Hash::from_vec(&self.chain.net().genesis_hash());
             let cap = usize::try_from(grin_p2p::types::MAX_LOCATORS).unwrap_or(32);
+            if let Some((_, probe)) = self.fork_probe.as_ref().filter(|(peer, _)| *peer == addr) {
+                locator.insert(0, Hash::from_vec(&probe.hash()));
+                locator.truncate(cap);
+            }
             if !locator.contains(&genesis) && cap > 0 {
                 locator.truncate(cap.saturating_sub(1));
                 locator.push(genesis);
@@ -566,6 +714,7 @@ impl Node {
         match sent {
             Some(true) => {
                 let now = Instant::now();
+                self.note_bulk_request(addr);
                 self.asked = Some(Pending {
                     addr,
                     at: now,
@@ -596,15 +745,53 @@ impl Node {
         }
     }
 
+    /// A peer can earn a replay by supplying stronger verified work. One
+    /// unfinished cursor stays in memory. A reconnect does not reset its
+    /// source's budget for starting a fresh investigation.
+    fn investigate_fork(&mut self, from: SocketAddr, headers: &[BlockHeader]) -> std::io::Result<bool> {
+        let fresh = headers.iter().position(|h| self.chain.hash_at(h.height) != Some(fly_chain_headers::hash_bytes(h)));
+        let Some(batch) = fresh.and_then(|i| headers.get(i..)) else { return Ok(false) };
+        let Some(first) = batch.first() else { return Ok(false) };
+        let continuing = self.fork_probe.as_ref().is_some_and(|(peer, probe)|
+            *peer == from && first.prev_hash.as_bytes() == probe.hash());
+        if !continuing {
+            let now = Instant::now();
+            let Some(source) = self.candidate(from) else { return Ok(false) };
+            if now < source.next_fork_probe {
+                return Ok(false);
+            }
+            source.next_fork_probe = later(now, ASK_AGAIN_MAX);
+            let Some(probe) = self.chain.fork_probe(first)? else { return Ok(false) };
+            self.fork_probe = Some((from, probe));
+        }
+        let Some((_, probe)) = self.fork_probe.as_mut() else { return Ok(false) };
+        if !probe.extend(&self.chain, batch, unix_now()) {
+            self.fork_probe = None;
+            return Ok(false);
+        }
+        if probe.heavier_than(&self.chain) {
+            self.recovery = Some((from, self.our_work()));
+        }
+        Ok(true)
+    }
+
     fn take(&mut self, from: SocketAddr, headers: &[BlockHeader]) {
-        if !self.links.iter().any(|l| l.addr == from) {
+        if !self.control_links().any(|l| l.addr == from) {
             return;
         }
         let previous_work = self.our_work();
-        let offered = match self.chain.offer(headers, unix_now()) {
+        let follow = self.follow.as_ref();
+        let cursors = &mut self.cursor_history;
+        let dir = &self.data_dir;
+        let offered = match self.chain.offer_before_switch(headers, unix_now(), |chain, shared, height| {
+            cursors.before_switch(dir, chain, follow, shared, height)
+        }) {
             Ok(offered) => offered,
             Err(_) => {
                 self.file_trouble = true;
+                if self.chain.switch_pending() && self.switch_retry.is_none() {
+                    self.switch_retry = Some((from, later(Instant::now(), RETRY_FIRST), RETRY_FIRST));
+                }
                 return;
             }
         };
@@ -618,32 +805,24 @@ impl Node {
             self.leave(from, true, "an invalid header");
             return;
         }
-        // An unsupported deep reorg is never selected from a Pong or a
-        // standalone proof. Only a requested, nonempty branch reply bearing
-        // valid PoW from a peer claiming more can start a second verification.
-        // While it runs, the wallet sees unknown. The other journal can only
-        // become active after the *whole* branch is checked beyond our work.
+        let mut probe_progress = false;
         if self.point.autonomous()
             && matches!(offered.outcome, Outcome::TooDeep { .. } | Outcome::Detached)
             && self.asked.is_some_and(|p| p.addr == from)
-            && self.links.iter().any(|l| l.addr == from && l.work > self.our_work())
-            && headers
-                .iter()
-                .find(|h| self.chain.hash_at(h.height) != Some(fly_chain_headers::hash_bytes(h)))
-                .is_some_and(|h| {
-                    !fly_chain_headers::rules::ahead_of(h, unix_now())
-                        && (h.pow.is_primary() || h.pow.is_secondary())
-                        && grin_core::pow::verify_size(h).is_ok()
-                })
         {
-            self.recovery = Some((from, previous_work));
-            return;
+            match self.investigate_fork(from, headers) {
+                Ok(progress) => probe_progress = progress,
+                Err(_) => { self.file_trouble = true; return; }
+            }
+            if self.recovery.is_some() {
+                return;
+            }
         }
         if matches!(offered.outcome, Outcome::Switched { .. }) {
             self.switched_from = Some((from, previous_work));
         }
         let detached = match offered.outcome {
-            Outcome::Detached => true,
+            Outcome::Detached => !probe_progress,
             Outcome::TooDeep { depth } => {
                 self.remark = Some((
                     format!("a node shows a branch that leaves the verified chain {depth} blocks back; it is not followed"),
@@ -654,7 +833,11 @@ impl Node {
             _ => false,
         };
         // a branch that only waits has not made the chain longer or heavier
-        let progress = matches!(offered.outcome, Outcome::Extended { .. } | Outcome::Switched { .. });
+        let selected_progress = matches!(offered.outcome, Outcome::Extended { .. } | Outcome::Switched { .. });
+        if selected_progress {
+            self.fork_probe = None;
+        }
+        let progress = selected_progress || probe_progress;
         let mut strikes = 0;
         if let Some(link) = self.links.iter_mut().find(|l| l.addr == from) {
             link.detached = if detached { link.detached.saturating_add(1) } else { 0 };
@@ -685,8 +868,46 @@ impl Node {
         }
     }
 
+    fn tend_switch(&mut self, now: Instant) {
+        let Some((from, next, wait)) = self.switch_retry else { return };
+        if !self.chain.switch_pending() {
+            self.switch_retry = None;
+            return;
+        }
+        if now < next {
+            return;
+        }
+        let previous_work = self.our_work();
+        let follow = self.follow.as_ref();
+        let cursors = &mut self.cursor_history;
+        let dir = &self.data_dir;
+        let switched = self.chain.retry_switch(|chain, shared, height| {
+            cursors.before_switch(dir, chain, follow, shared, height)
+        });
+        match switched {
+            Ok(Outcome::Switched { .. }) => {
+                self.switch_retry = None;
+                self.file_trouble = false;
+                self.switched_from = Some((from, previous_work));
+                self.fork_probe = None;
+                self.refresh_waypoint();
+                self.drop_noncanonical_archive();
+            }
+            Ok(_) => self.switch_retry = None,
+            Err(_) => {
+                self.file_trouble = true;
+                let delay = wait.saturating_mul(2).min(RETRY_MAX);
+                self.switch_retry = self.chain.switch_pending().then_some((from, later(now, delay), delay));
+            }
+        }
+    }
+
     fn connect(&mut self, addr: SocketAddr) {
-        let (events, adapter, handshake) = (self.events.clone(), self.adapter.clone(), self.handshake.clone());
+        let Some(bulk_only) = self.candidate(addr).map(|c| c.bulk_only) else { return };
+        let ticket = Arc::new(AtomicBool::new(false));
+        let local_fixture = cfg!(feature = "test-net") && self.chain.net() == Net::Automated;
+        let adapter = Arc::new(self.adapter.connection(addr, ticket.clone(), bulk_only, local_fixture));
+        let (events, handshake) = (self.events.clone(), self.handshake.clone());
         let work = self.our_work().max(1);
         let spawned = thread::Builder::new().name("fly-chain-connect".into()).spawn(move || {
             let peer = crate::net::connect(&addr, CONNECT_TIMEOUT)
@@ -698,29 +919,36 @@ impl Node {
                         .map(Arc::new)
                         .map_err(|e| handshake_error(&e).to_string())
                 });
-            let _ = events.send(Event::Connected { addr, peer });
+            let _ = events.send(Event::Connected { addr, peer, ticket });
         });
         if let Some(c) = self.candidate(addr) {
             c.state = if spawned.is_ok() { Try::Pending } else { Try::Idle };
         }
     }
 
-    fn handle(&mut self, event: Event) {
+    fn handle(&mut self, event: Event, shared: &SharedView) {
         match event {
             Event::Resolved { origin, addrs } => {
                 self.discovery.answered(&origin, addrs, &mut self.candidates, Instant::now());
             }
-            Event::Connected { addr, peer } => {
+            Event::Connected { addr, peer, ticket } => {
                 let now = Instant::now();
                 match peer {
                     Ok(peer) => {
                         let (work, height) = (peer.info.total_difficulty().to_num(), peer.info.height());
                         let pibd = peer.info.capabilities.contains(Capabilities::PIBD_HIST);
+                        let bulk_only = self.candidate(addr).is_some_and(|c| c.bulk_only);
+                        if bulk_only && !pibd {
+                            peer.stop("bulk peer does not serve PIBD");
+                            self.leave(addr, true, "bulk peer does not serve PIBD");
+                            return;
+                        }
                         if let Some(c) = self.candidate(addr) {
                             c.state = Try::Connected;
                             c.wait = RETRY_FIRST;
                         }
                         self.links.push(Link {
+                            bulk_only, discovery_ticket: ticket, asked_addresses: false, last_bulk: None,
                             addr,
                             peer,
                             work,
@@ -742,58 +970,106 @@ impl Node {
                     }
                 }
             }
+            Event::Advertised { from, ticket, addrs } => self.advertised(from, &ticket, addrs),
+            Event::HistoricalRun { locator, avoid, bytes, rows, reply } => self.request_history(locator, avoid, bytes, rows, reply),
             Event::Seen { from, work, height } => {
                 if let Some(link) = self.links.iter_mut().find(|l| l.addr == from) {
                     link.work = work;
                     link.height = height;
                 }
             }
-            Event::Headers { from, headers } => self.take(from, &headers),
-            Event::Block { from, block } => {
-                crate::adapter::count_down(&self.waiting_segments);
-                let (Some(follow), true) = (self.follow.as_mut(), self.links.iter().any(|l| l.addr == from)) else {
-                    return;
-                };
-                match follow.arrived(from, *block, &self.chain) {
-                    Got::Taken | Got::Unasked => {}
-                    Got::Pushy => self.leave(from, false, "blocks nobody asked for"),
-                    Got::Invalid => {
-                        let what = match follow.refused() {
-                            Some((height, Rejected::Body)) => format!("a node sent, for the verified header at {height}, a block that is not a valid block; it was left"),
-                            Some((height, _)) => format!("a node sent a block that is not the block of the verified header at {height}; it was left"),
-                            None => "a node sent a block under a header that is not the verified one; it was left".to_string(),
-                        };
-                        self.remark = Some((what, Instant::now()));
-                        self.leave(from, true, "an invalid block");
+            Event::Headers { from, headers } => {
+                let mut slot = shared.lock().unwrap_or_else(|p| p.into_inner());
+                if self.waypoint.tip().is_some() || (slot.selected && slot.blocks.as_ref().is_some_and(|blocks| blocks.at_tip)) {
+                    // A payment-basis reader must never see a selected tip
+                    // that the header owner has just replaced.
+                    self.take(from, &headers);
+                    self.refresh_waypoint();
+                    *slot = self.current_view(slot.kept, slot.cut_bytes);
+                    drop(slot);
+                } else {
+                    drop(slot);
+                    self.take(from, &headers);
+                }
+                self.drop_noncanonical_archive();
+            }
+            Event::HeaderReply { from, ticket, headers } => {
+                let Some(bulk_only) = self.links.iter()
+                    .find(|link| link.addr == from && Arc::ptr_eq(&link.discovery_ticket, &ticket))
+                    .map(|link| link.bulk_only)
+                else { return };
+                if let Err(headers) = self.historical_chunk(from, headers) {
+                    if !bulk_only {
+                        self.handle(Event::Headers { from, headers }, shared);
                     }
                 }
             }
+            Event::Block { from, block } => {
+                crate::adapter::count_down(&self.waiting_segments);
+                if self.maturity_failure.is_none() && self.links.iter().any(|l| l.addr == from) {
+                    let arrival = if let Some(follow) = self.follow.as_mut() {
+                        let at = follow.header().height;
+                        follow.queue.receive(from, *block, &self.chain, at)
+                    } else if let (Some(queue), Some(fetch)) = (&mut self.prefetched, &self.fetch) {
+                        queue.receive(from, *block, &self.chain, fetch.header().height)
+                    } else { Got::Unasked };
+                    match arrival {
+                        Got::Invalid(source) => self.leave(source, true, "a block differs from its verified header"),
+                        Got::Pushy => self.leave(from, false, "blocks nobody asked for"),
+                        _ => {}
+                    }
+                }
+            }
+            Event::CheckedBodies(queued) => queued.store(false, Ordering::Release),
             Event::Surveyed(news) => self.surveyed(&news),
             Event::Ask { at, reply } => {
                 let at_tip = self.at_tip();
-                let answer = match self.follow.as_mut() {
-                    Some(follow) => follow.step(at, &self.chain, at_tip),
+                let displaced = self.cursor_history.displaced(at, &self.chain);
+                let answer = match self.follow.as_mut().filter(|_| !self.waypoint.conflict()) {
+                    Some(follow) => follow.step_with_displaced_archive(at, &self.chain, at_tip, displaced),
                     None => Err(Unknown),
                 };
                 let _ = reply.try_send(answer);
             }
             Event::AskOld { piece, since, reply } => {
                 let known = since.and_then(|since| self.leaves_after(since));
-                let answer = match self.follow.as_ref().filter(|follow| follow.on_chain(&self.chain)) {
+                let answer = match self.follow.as_ref().filter(|follow| !self.waypoint.conflict() && follow.on_chain(&self.chain)) {
                     Some(follow) => self.old.ask(piece, known, Instant::now(), follow.live()),
                     None => Err(Unknown),
                 };
                 let _ = reply.try_send(answer);
             }
+            Event::AskKernel { query, reply } => {
+                let _ = reply.try_send(self.historical_kernel(query, Instant::now()));
+            }
             Event::Tor { off, reply } => {
                 // the sending thread sees it at its next step; what waited
                 // for Tor goes out over the program's own connections now
                 self.tor_off.store(off, Ordering::SeqCst);
-                let peers: Vec<SocketAddr> = self.links.iter().map(|l| l.addr).collect();
+                let peers: Vec<SocketAddr> = self.control_links().map(|l| l.addr).collect();
                 let todo = self.outbox.tor_switched(off, Instant::now(), &peers);
                 self.carry_out(todo);
                 self.tell_watch();
                 let _ = reply.try_send(true);
+            }
+            Event::CheckpointControl { request, reply } => {
+                let Ok(data) = serde_json::from_str::<serde_json::Value>(&request) else {
+                    let _ = reply.try_send(Err("invalid checkpoint request".into()));
+                    return;
+                };
+                if data.get("action").and_then(serde_json::Value::as_str) == Some("preview_waypoint") {
+                    if let Err(error) = self.start_waypoint_preview(&data, &reply) {
+                        let _ = reply.try_send(Err(error));
+                    }
+                    return;
+                }
+                // No payment-basis reader can observe the former policy between
+                // a durable waypoint change and publication of its selection.
+                let mut slot = shared.lock().unwrap_or_else(|p| p.into_inner());
+                let result = self.checkpoint_control(&data);
+                *slot = self.current_view(slot.kept, slot.cut_bytes);
+                drop(slot);
+                let _ = reply.try_send(result);
             }
             Event::Point { expected, reply } => {
                 // Re-evaluate all prior events on the chain owner thread.
@@ -811,7 +1087,7 @@ impl Node {
                 let _ = reply.try_send(result);
             }
             Event::Post { tx, direct, reply } => {
-                if self.follow.as_ref().is_some_and(|follow| !follow.on_chain(&self.chain)) {
+                if self.waypoint.conflict() || self.follow.as_ref().is_some_and(|follow| !follow.on_chain(&self.chain)) {
                     let _ = reply.try_send(fly_paycore_chain_port::Posted::Unknown);
                     return;
                 }
@@ -829,7 +1105,7 @@ impl Node {
                 }
                 let mut todo: Vec<_> = todo.into_iter().collect();
                 if direct {
-                    let peers: Vec<SocketAddr> = self.links.iter().map(|l| l.addr).collect();
+                    let peers: Vec<SocketAddr> = self.control_links().map(|l| l.addr).collect();
                     todo.extend(self.outbox.agree_direct(&tx, Instant::now(), &peers).1);
                 }
                 self.carry_out(todo);
@@ -837,7 +1113,7 @@ impl Node {
                 let _ = reply.try_send(answer);
             }
             Event::Sent { key, result } => {
-                let peers: Vec<SocketAddr> = self.links.iter().map(|l| l.addr).collect();
+                let peers: Vec<SocketAddr> = self.control_links().map(|l| l.addr).collect();
                 let done = match result {
                     Ok(way) => {
                         self.last_sent = Some(way);
@@ -857,6 +1133,12 @@ impl Node {
             Event::Segment { from, block, piece } => {
                 crate::adapter::count_down(&self.waiting_segments);
                 if !self.links.iter().any(|l| l.addr == from) {
+                    return;
+                }
+                if self.follow.is_some() && matches!(&piece, Arrived::Kernel(_)) {
+                    if let Arrived::Kernel(segment) = piece {
+                        self.arrived_kernel_history(from, block, segment);
+                    }
                     return;
                 }
                 // once the state is collected, range proofs are for the wallet
@@ -881,7 +1163,7 @@ impl Node {
                     return;
                 };
                 match fetch.arrived(from, block, piece) {
-                    Took::Taken | Took::Unasked | Took::Fault => {}
+                    Took::Taken | Took::Unasked | Took::Fault | Took::Restarted | Took::Storage => {}
                     Took::Pushy => self.leave(from, false, "segments nobody asked for"),
                     Took::Invalid => {
                         self.remark = Some((
@@ -898,43 +1180,202 @@ impl Node {
     /// No connected peer claims more work than is verified here.
     fn caught_up(&self) -> bool {
         let ours = self.our_work();
-        self.links.iter().map(|l| l.work).max().is_some_and(|best| best <= ours)
+        self.control_links().map(|l| l.work).max().is_some_and(|best| best <= ours)
     }
 
-    /// Open the state file for the state at `header`. If the file holds
-    /// the state at another header, it is started over when `over` says
-    /// that state is of no use any more, and left alone otherwise.
-    fn open_state(&mut self, header: BlockHeader, over: bool) {
-        let opened = match Fetch::open(&self.data_dir, header.clone(), false) {
-            Err(StoreError::Other(..)) if over => Fetch::open(&self.data_dir, header, true),
+    fn wait_for_maturity_context(&mut self, archive: u64) -> bool {
+        let start = self.chain.start().height();
+        let floor = maturity_floor(archive);
+        if start <= floor {
+            self.archive_wait = None;
+            return false;
+        }
+        let interval = global::txhashset_archive_interval().max(1);
+        let minimum = start.saturating_add(global::coinbase_maturity());
+        let target = minimum.div_ceil(interval).saturating_mul(interval)
+            .saturating_add(u64::from(global::state_sync_threshold()));
+        let remaining = target.saturating_sub(self.chain.tip().height);
+        self.archive_wait = Some(ArchiveWait {
+            earliest_required: floor,
+            remaining,
+            release: self.release_start.filter(|height| *height <= floor),
+        });
+        self.state_note = Some(if archive < start {
+            format!(
+                "nodes give their state out at height {archive}, below this program's starting point ({start}); it can be collected in {remaining} blocks"
+            )
+        } else {
+            format!(
+                "coinbase maturity requires headers from height {floor} at archive {archive}; it can be collected in {remaining} blocks"
+            )
+        });
+        true
+    }
+
+    /// Open or collect only when the chain carries the maturity context for
+    /// the blocks that will follow this archive. Return true on a storage
+    /// error that can be retried.
+    fn open_state(&mut self, dir: &Path, header: BlockHeader, over: bool) -> bool {
+        if self.wait_for_maturity_context(header.height) {
+            return false;
+        }
+        let opened = match Fetch::open(dir, header.clone(), false) {
+            Err(StoreError::Other(height, _)) if over => {
+                let preserved = if self.chain.start().height() > maturity_floor(height) {
+                    Self::preserve_maturity_archive(dir)
+                } else {
+                    Ok(())
+                };
+                if let Err(error) = preserved {
+                    self.state_note = Some(format!("the previous archive cannot be preserved ({})", error.kind()));
+                    return true;
+                }
+                Fetch::open(dir, header, true)
+            }
             other => other,
         };
         match opened {
             Ok(fetch) => {
+                self.prefetched = Some(crate::follow::BodyQueue::with_events(dir, self.chain.net(), self.events.clone()));
                 self.fetch = Some(fetch);
                 self.state_note = None;
+                false
             }
             Err(StoreError::NotOurs) => {
                 self.state_note = Some("the state file in the data directory is not this program's; it was left as it is".to_string());
+                false
             }
-            Err(StoreError::Busy) => self.state_note = Some("another process has the state file open".to_string()),
+            Err(StoreError::Busy) => {
+                self.state_note = Some("another process has the state file open".to_string());
+                true
+            }
             // an earlier run's state at a header that is not on this chain:
             // nothing to say until it is known what to collect instead
-            Err(StoreError::Other(..)) => {}
-            Err(StoreError::Io(e)) => self.state_note = Some(format!("the state file cannot be used ({})", e.kind())),
+            Err(StoreError::Other(..)) => false,
+            Err(StoreError::Io(e)) => {
+                self.state_note = Some(format!("the state file cannot be used ({})", e.kind()));
+                true
+            }
         }
+    }
+
+    fn open_cached_archive(&mut self, retry: CachedArchive) -> std::io::Result<CachedArchive> {
+        let dir = self.data_dir.clone();
+        let cached = Store::peek(&dir)?;
+        self.state_note = None;
+        let result = match cached {
+            Some((height, _)) if height > self.chain.tip().height => CachedArchive::Ahead(height),
+            Some((height, hash)) => match self.chain.header_at(height)? {
+                Some(header) if header.hash() == hash => {
+                    // The staged archive may already be supplying usable
+                    // state. Replacing that live follower is unnecessary.
+                    if self.follow.is_none() && self.open_state(&dir, header, false) {
+                        return Ok(retry);
+                    }
+                    CachedArchive::Checked
+                }
+                Some(_) => CachedArchive::OtherBranch,
+                None => {
+                    if self.point.autonomous() && height < self.chain.start().height() {
+                        self.state_note = Some(format!(
+                            "the saved archive at {height} is older than the local checkpoint at {}; waiting for a current archive",
+                            self.chain.start().height(),
+                        ));
+                    }
+                    CachedArchive::Checked
+                }
+            },
+            None => CachedArchive::Checked,
+        };
+        if self.fetch.is_none() {
+            let staged = dir.join(STAGED_ARCHIVE);
+            if let Some((height, hash)) = Store::peek(&staged)? {
+                if let Some(header) = self.chain.header_at(height)?.filter(|header| header.hash() == hash) {
+                    if self.open_state(&staged, header, false) {
+                        return Ok(retry);
+                    }
+                }
+            }
+        }
+        Ok(result)
+    }
+
+    /// Resolve the local archive before competing for its file over the network.
+    fn tend_cached_archive(&mut self, now: Instant) -> bool {
+        let delay = match self.cached_archive {
+            CachedArchive::Ahead(height) if self.chain.tip().height < height => return true,
+            CachedArchive::Unchecked | CachedArchive::Ahead(_) => RETRY_FIRST,
+            CachedArchive::Waiting { next, delay } if now >= next => delay.saturating_mul(2).min(RETRY_MAX),
+            CachedArchive::Waiting { .. } => return false,
+            CachedArchive::Checked | CachedArchive::OtherBranch => return true,
+        };
+        let retry = CachedArchive::Waiting { next: later(now, delay), delay };
+        self.cached_archive = self.open_cached_archive(retry).unwrap_or_else(|error| {
+            self.state_note = Some(format!("the saved archive cannot be read ({})", error.kind()));
+            retry
+        });
+        !matches!(self.cached_archive, CachedArchive::Waiting { .. })
+    }
+
+    fn preserve_maturity_archive(dir: &Path) -> std::io::Result<()> {
+        use fly_chain_state::store::FILE_NAME;
+        let slot = tempfile::Builder::new()
+            .prefix("retired-maturity-state-")
+            .tempdir_in(dir)?;
+        std::fs::rename(dir.join(FILE_NAME), slot.path().join(FILE_NAME))?;
+        let slot = slot.keep();
+        fly_chain_headers::chain::sync_directory(&slot)?;
+        fly_chain_headers::chain::sync_directory(dir)
+    }
+
+    fn drop_noncanonical_archive(&mut self) {
+        if self.fetch.as_ref().is_none_or(|fetch| {
+            let header = fetch.header();
+            // A running follower can still build on a valid archive below a
+            // newer local compact point on that same branch.
+            (self.follow.is_some() && header.height < self.chain.start().height())
+                || self.chain.hash_at(header.height) == Some(fly_chain_headers::hash_bytes(header))
+        }) {
+            return;
+        }
+        self.again_from = self.fetch.as_ref().map(|archive| archive.header().height);
+        self.follow = None;
+        self.prefetched = None;
+        self.fetch = None;
+        self.blocks_retry = None;
+        self.blocks_note = None;
+        self.maturity_failure = None;
+        self.old.taken_back();
+        self.old_since = None;
+        self.history_kernels = kernel_history::HistoryKernels::new(&self.data_dir);
+        self.cached_archive = CachedArchive::Unchecked;
     }
 
     /// The blocks applied reach the tip of the verified header chain, and
     /// no connected node claims more work than that chain has.
     fn at_tip(&self) -> bool {
-        self.caught_up() && self.follow.as_ref().is_some_and(|follow| follow.header().height == self.chain.tip().height && follow.on_chain(&self.chain))
+        !self.file_trouble && !self.chain.switch_pending() && self.recovery.is_none() && self.maturity_failure.is_none()
+            && !self.waypoint.conflict() && self.caught_up()
+            && self.follow.as_ref().is_some_and(|follow| {
+                follow.header().height == self.chain.tip().height && follow.on_chain(&self.chain)
+            })
     }
 
-    /// Follow the chain with blocks: from the collected state to the tip.
+    fn body_queue(&mut self) -> Option<&mut crate::follow::BodyQueue> {
+        match self.follow.as_mut() {
+            Some(follow) => Some(&mut follow.queue),
+            None => self.prefetched.as_mut(),
+        }
+    }
+
+    /// Start checking bodies as soon as the archive header is known. Open
+    /// the applied state only after every required segment has verified.
     fn tend_blocks(&mut self, now: Instant) {
-        if self.follow.is_none() {
-            let Some(fetch) = self.fetch.as_mut().filter(|fetch| fetch.complete()) else {
+        if self.maturity_failure.is_some() {
+            return;
+        }
+        if self.follow.is_none() && self.fetch.as_ref().is_some_and(Fetch::complete) {
+            let Some(fetch) = self.fetch.as_mut() else {
                 return;
             };
             if self.blocks_retry.is_some_and(|(next, _)| now < next) {
@@ -946,68 +1387,145 @@ impl Node {
                 self.blocks_note = None;
                 return;
             }
-            let dir = &self.data_dir;
-            let opened = Follow::open_with_state(dir, || {
-                if let Some(state) = fetch.take_state() {
-                    return Ok(state);
-                }
-                // A disk error after handing over the state consumed it.
-                // Re-verify the local archive only once the blocks file is locked.
-                let (store, _) = Store::open(dir, fetch.header().clone()).map_err(|e| match e {
-                    StoreError::Io(e) => BlocksError::Io(e),
-                    StoreError::Busy => BlocksError::Busy,
-                    StoreError::NotOurs | StoreError::Other(..) => BlocksError::State,
-                })?;
-                store.finish().ok_or(BlocksError::State)
-            }, &self.chain);
+            let dir = fetch.directory().to_owned();
+            let opened = Follow::open_with_state(
+                &dir,
+                || {
+                    if let Some(state) = fetch.take_state() {
+                        return Ok(state);
+                    }
+                    // A disk error after handing over the state consumed it.
+                    // Re-verify the local archive only once the blocks file is locked.
+                    let (store, _) = Store::open(&dir, fetch.header().clone()).map_err(|e| match e {
+                        StoreError::Io(e) => BlocksError::Io(e),
+                        StoreError::Busy => BlocksError::Busy,
+                        StoreError::NotOurs | StoreError::Other(..) => BlocksError::State,
+                    })?;
+                    store.finish().ok_or(BlocksError::State)
+                },
+                &self.chain,
+            );
             if opened.is_err() {
-                let wait = self.blocks_retry.map_or(RETRY_FIRST, |(_, wait)| wait.saturating_mul(2).min(RETRY_MAX));
+                let wait = self
+                    .blocks_retry
+                    .map_or(RETRY_FIRST, |(_, wait)| wait.saturating_mul(2).min(RETRY_MAX));
                 self.blocks_retry = Some((later(now, wait), wait));
             } else {
                 self.blocks_retry = None;
             }
             match opened {
-                Ok(follow) => {
+                Ok(mut follow) => {
+                    if let Some(queue) = self.prefetched.take() {
+                        follow.queue = queue;
+                    }
                     self.follow = Some(follow);
                     self.blocks_note = None;
                 }
-                Err(BlocksError::NotOurs) => self.blocks_note = Some("the file of blocks in the data directory is not this program's; it was left as it is".to_string()),
+                Err(BlocksError::NotOurs) => {
+                    self.blocks_note =
+                        Some("the file of blocks in the data directory is not this program's; it was left as it is".to_string())
+                }
                 Err(BlocksError::Busy) => self.blocks_note = Some("another process has the file of blocks open".to_string()),
                 Err(BlocksError::Io(e)) => self.blocks_note = Some(format!("the file of blocks cannot be used ({})", e.kind())),
-                Err(BlocksError::Other(..) | BlocksError::State) => self.blocks_note = Some("the collected state cannot be carried forward: a fault of this program".to_string()),
+                Err(BlocksError::MaturityUnknown(height)) => {
+                    self.maturity_failure = Some(height);
+                    return;
+                }
+                Err(BlocksError::Other(..) | BlocksError::State) => {
+                    self.blocks_note = Some("the collected state cannot be carried forward: a fault of this program".to_string())
+                }
             }
         }
-        let Some(follow) = self.follow.as_mut() else {
+        let refused = if let Some(follow) = self.follow.as_mut() {
+            if follow.rewind(&self.chain) > 0 {
+                self.remark = Some((
+                    "the chain moved to another branch; the blocks of the old one were taken back".into(),
+                    now,
+                ));
+                self.old.taken_back();
+            }
+            follow.queue.poll(&self.chain)
+        } else if let Some(queue) = self.prefetched.as_mut() {
+            queue.poll(&self.chain)
+        } else {
             return;
         };
-        // the header chain may have moved to another branch
-        if follow.rewind(&self.chain) > 0 {
-            self.remark = Some(("the chain moved to another branch; the blocks of the old one were taken back".to_string(), now));
-            self.old.taken_back();
+        for (source, height, why) in refused {
+            self.reject_body(source, height, why);
         }
-        for addr in follow.expire(now) {
+        if let Some(follow) = self.follow.as_mut() {
+            match follow.apply_ready(&self.chain) {
+                Got::Invalid(from) => {
+                    if let Some((height, why)) = follow.refused() {
+                        self.reject_body(from, height, why);
+                    }
+                }
+                Got::MaturityUnknown(height) => {
+                    follow.sync();
+                    self.maturity_failure = Some(height);
+                    return;
+                }
+                Got::Taken | Got::Unasked | Got::Pushy => {}
+            }
+        }
+        let queue = self.follow.as_mut().map(|follow| &mut follow.queue).or(self.prefetched.as_mut());
+        let expired = queue.map(|q| q.expire_on(now, &self.chain)).unwrap_or_default();
+        for addr in expired {
             self.leave(addr, false, "no answer to requests for blocks");
         }
-        let Some(follow) = self.follow.as_mut() else {
+        let capacity = crate::follow::window(self.links.iter().filter(|l| l.pibd).count());
+        let peers: Vec<_> = self
+            .links
+            .iter()
+            .filter(|l| l.pibd && self.bulk_available(l.addr, now))
+            .map(|l| l.addr)
+            .collect();
+        let plan = if let Some(follow) = self.follow.as_mut() {
+            let at = follow.header().height;
+            let plan = follow.queue.plan(now, &self.chain, &peers, at, capacity);
+            if plan.is_empty() && at == self.chain.tip().height {
+                follow.sync();
+            }
+            plan
+        } else if let (Some(q), Some(fetch)) = (&mut self.prefetched, &self.fetch) {
+            if self.chain.hash_at(fetch.header().height) != Some(fly_chain_headers::hash_bytes(fetch.header())) {
+                self.prefetched = None;
+                return;
+            }
+            q.plan(now, &self.chain, &peers, fetch.header().height, capacity)
+        } else {
             return;
         };
-        let peers: Vec<SocketAddr> = self.links.iter().map(|l| l.addr).collect();
-        let plan = follow.plan(now, &self.chain, &peers);
-        if plan.is_empty() && follow.header().height == self.chain.tip().height {
-            follow.sync();
-        }
         let mut failed = Vec::new();
         for (addr, _, hash) in plan {
             let Some(link) = self.links.iter().find(|l| l.addr == addr) else {
                 continue;
             };
-            if link.peer.send_block_request(Hash::from_vec(&hash), grin_chain::Options::SYNC).is_err() {
+            if link
+                .peer
+                .send_block_request(Hash::from_vec(&hash), grin_chain::Options::SYNC)
+                .is_err()
+            {
                 failed.push(addr);
+            } else {
+                self.note_bulk_request(addr);
+                self.body_turn = false;
             }
         }
         for addr in failed {
             self.leave(addr, false, "a request could not be sent");
         }
+    }
+
+    fn reject_body(&mut self, source: SocketAddr, height: u64, why: Rejected) {
+        let what = match why {
+            Rejected::Body => format!("a node sent, for the verified header at {height}, a block that is not a valid block; it was left"),
+            _ => format!(
+                "a node sent, for the verified header at {height}, a block that is not the block of the verified header; it was left"
+            ),
+        };
+        self.remark = Some((what, Instant::now()));
+        self.leave(source, true, "an invalid block");
     }
 
     /// How many peers to keep connected now. More while there is much to
@@ -1017,7 +1535,7 @@ impl Node {
         let collecting = self.fetch.as_ref().is_some_and(|fetch| !fetch.complete());
         let tip = self.chain.tip().height;
         let behind = self.follow.as_ref().is_some_and(|follow| follow.header().height.saturating_add(crate::follow::WINDOW) < tip);
-        if collecting || behind || self.old.wanted(now) {
+        if collecting || behind || self.old.wanted(now) || self.history_kernels.active(now) || self.transfer_run.is_some() {
             BULK_PEERS
         } else {
             TARGET_PEERS
@@ -1079,7 +1597,8 @@ impl Node {
             self.old.plan(now, &[]);
             return;
         }
-        let able = self.able(now);
+        let mut able = self.able(now);
+        able.retain(|addr|self.bulk_available(*addr,now));
         let mut failed = Vec::new();
         for (addr, block, id) in self.old.plan(now, &able) {
             let Some(link) = self.links.iter().find(|l| l.addr == addr) else {
@@ -1087,6 +1606,8 @@ impl Node {
             };
             if link.peer.send_rangeproof_segment_request(block, id).is_err() {
                 failed.push(addr);
+            } else {
+                self.note_bulk_request(addr);
             }
         }
         for addr in failed {
@@ -1097,6 +1618,7 @@ impl Node {
     /// The wallet's transactions: the kernels of the blocks applied since
     /// the last look, and what is due with those not in a block.
     fn tend_post(&mut self, now: Instant) {
+        if self.waypoint.conflict() { return; }
         if self.outbox.is_empty() {
             self.trail.clear();
             return;
@@ -1104,7 +1626,9 @@ impl Node {
         let at_tip = self.at_tip();
         if let Some(follow) = self.follow.as_mut() {
             for _ in 0..MAX_LOOKED {
-                match follow.step(self.trail.at(), &self.chain, at_tip) {
+                let at = self.trail.at();
+                let displaced = self.cursor_history.displaced(at, &self.chain);
+                match follow.step_with_displaced_archive(at, &self.chain, at_tip, displaced) {
                     Ok(Step::Block(block)) => {
                         self.outbox.block(block.height, &block.kernels);
                         self.trail.push(Tip {
@@ -1130,7 +1654,7 @@ impl Node {
                 }
             }
         }
-        let peers: Vec<SocketAddr> = self.links.iter().map(|l| l.addr).collect();
+        let peers: Vec<SocketAddr> = self.control_links().map(|l| l.addr).collect();
         let todo = self.outbox.tend(now, &peers);
         self.carry_out(todo);
         self.tell_watch();
@@ -1142,14 +1666,14 @@ impl Node {
         for item in todo {
             match item {
                 Do::Stem { to, tx } => {
-                    if let Some(link) = self.links.iter().find(|l| l.addr == to) {
+                    if let Some(link) = self.control_links().find(|l| l.addr == to) {
                         if link.peer.send_stem_transaction(&tx).is_err() {
                             failed.push(to);
                         }
                     }
                 }
                 Do::Announce { to, tx } => {
-                    for link in self.links.iter().filter(|l| to.contains(&l.addr)) {
+                    for link in self.control_links().filter(|l| to.contains(&l.addr)) {
                         if link.peer.send_transaction(&tx).is_err() {
                             failed.push(link.addr);
                         }
@@ -1157,8 +1681,8 @@ impl Node {
                 }
                 Do::Send { key, tx, fluff, turn } => {
                     // the nodes it may go to: those this program knows of
-                    let mut nodes: Vec<SocketAddr> = self.links.iter().map(|l| l.addr).collect();
-                    for c in &self.candidates {
+                    let mut nodes: Vec<SocketAddr> = self.control_links().map(|l| l.addr).collect();
+                    for c in self.candidates.iter().filter(|c| !c.bulk_only) {
                         if !nodes.contains(&c.addr) {
                             nodes.push(c.addr);
                         }
@@ -1172,13 +1696,13 @@ impl Node {
                     };
                     let queued = self.sender.as_ref().is_some_and(|sender| sender.try_send(job).is_ok());
                     if !queued {
-                        let peers: Vec<SocketAddr> = self.links.iter().map(|l| l.addr).collect();
+                        let peers: Vec<SocketAddr> = self.control_links().map(|l| l.addr).collect();
                         let more = self.outbox.sent(&key, Err("the transaction could not be handed to the sending thread".to_string()), Instant::now(), &peers);
                         self.carry_out(more.into_iter().collect());
                     }
                 }
                 Do::Ask { to, kernel } => {
-                    if let Some(link) = self.links.iter().find(|l| l.addr == to) {
+                    if let Some(link) = self.control_links().find(|l| l.addr == to) {
                         if link.peer.send_tx_request(kernel).is_err() {
                             failed.push(to);
                         }
@@ -1206,47 +1730,34 @@ impl Node {
 
     /// Collect the state: decide at which header, ask for what is wanted.
     fn tend_state(&mut self, now: Instant) {
-        // what an earlier run left, if it is the state at a header of the
-        // verified chain: no node needs to be asked whether to go on with
-        // it. The file is opened for this chain's header at that height; if
-        // it is for another header, opening says so and leaves it alone.
-        if !self.file_tried {
-            self.file_tried = true;
-            if let Ok(Some((height, _))) = Store::peek(&self.data_dir) {
-                if let Ok(Some(header)) = self.chain.header_at(height) {
-                    self.open_state(header, false);
-                } else if self.point.autonomous() && height < self.chain.start().height() {
-                    self.state_note = Some(format!(
-                        "the saved archive at {height} is older than the local checkpoint at {}; waiting for a current archive",
-                        self.chain.start().height(),
-                    ));
-                }
-            }
-        }
-        if self.fetch.as_ref().is_some_and(|fetch| fetch.complete()) {
+        self.drop_noncanonical_archive();
+        if !self.tend_cached_archive(now) {
             return;
+        }
+        if let Some(fetch) = self.fetch.as_mut() {
+            fetch.retry_write(now);
+            if fetch.complete() || fetch.file_trouble() {
+                return;
+            }
         }
         // where nodes give their state out is known once the headers have
         // caught up with them
         if self.caught_up() {
-            let (tip, start) = (self.chain.tip().height, self.chain.start().height());
-            let archive = archive_height(tip);
+            let archive = archive_height(self.chain.tip().height);
             let collecting = self.fetch.as_ref().map(|fetch| fetch.header().height);
-            if archive < start {
-                let interval = global::txhashset_archive_interval().max(1);
-                let first = start.div_ceil(interval).saturating_mul(interval);
-                let at = first.saturating_add(u64::from(global::state_sync_threshold()));
-                self.state_note = Some(format!(
-                    "nodes give their state out at height {archive}, below this program's starting point ({start}); it can be collected in {} blocks",
-                    at.saturating_sub(tip)
-                ));
-            } else if collecting.is_none_or(|height| height < archive) {
+            if !self.wait_for_maturity_context(archive) && collecting.is_none_or(|height| height < archive) {
                 // nothing yet, or the network has moved on: nodes answer
                 // only for the archive header they have now
                 if let Ok(Some(header)) = self.chain.header_at(archive) {
+                    let preserved = matches!(self.cached_archive, CachedArchive::Ahead(_) | CachedArchive::OtherBranch);
+                    let dir = if preserved {
+                        self.data_dir.join(STAGED_ARCHIVE)
+                    } else {
+                        self.fetch.as_ref().map_or_else(|| self.data_dir.clone(), |fetch| fetch.directory().to_owned())
+                    };
                     // the file is let go of before it is opened anew
                     self.fetch = None;
-                    self.open_state(header, true);
+                    self.open_state(&dir, header, true);
                     if self.fetch.as_ref().is_some_and(|fetch| fetch.header().height == archive) {
                         self.again_from = collecting.or(self.again_from);
                     }
@@ -1261,7 +1772,8 @@ impl Node {
         for addr in fetch.expire(now) {
             self.leave(addr, false, "no answer to requests for the state");
         }
-        let able = self.able(now);
+        let mut able = self.able(now);
+        able.retain(|addr|self.bulk_available(*addr,now));
         if able.is_empty() {
             return;
         }
@@ -1283,6 +1795,9 @@ impl Node {
             };
             if sent.is_err() {
                 failed.push(addr);
+            } else {
+                self.note_bulk_request(addr);
+                self.body_turn = true;
             }
         }
         for addr in failed {
@@ -1290,8 +1805,7 @@ impl Node {
         }
     }
 
-    fn keep_house(&mut self) {
-        let now = Instant::now();
+    fn keep_house(&mut self, now: Instant) {
         // connections that ended by themselves
         let gone: Vec<SocketAddr> = self.links.iter().filter(|l| !l.peer.is_connected()).map(|l| l.addr).collect();
         for addr in gone {
@@ -1306,19 +1820,7 @@ impl Node {
                 Verdict::Full | Verdict::Wait => {}
             }
         }
-        // more peers, if there are too few
-        let busy = self.candidates.iter().filter(|c| c.state != Try::Idle).count();
-        let wanted = self.target_peers(now).saturating_sub(busy);
-        let next: Vec<SocketAddr> = self
-            .candidates
-            .iter()
-            .filter(|c| c.state == Try::Idle && !c.dropped && c.next_try <= now)
-            .take(wanted)
-            .map(|c| c.addr)
-            .collect();
-        for addr in next {
-            self.connect(addr);
-        }
+        self.connect_available(now);
         // tell peers where this chain stands; their answer says where theirs does
         let tip = self.chain.tip();
         self.tip.work.store(tip.total_work, Ordering::Relaxed);
@@ -1337,9 +1839,7 @@ impl Node {
         }
         // ask whoever claims the most work, if that is more than is verified
         if self.asked.is_none() {
-            let best = self
-                .links
-                .iter()
+            let best = self.control_links()
                 .filter(|l| l.rest_until <= now)
                 .max_by_key(|l| l.work)
                 .map(|l| (l.addr, l.work));
@@ -1349,9 +1849,22 @@ impl Node {
                 }
             }
         }
-        self.tend_state(now);
-        self.tend_blocks(now);
+        let transfer_waited = self.transfer_waited(now);
+        if transfer_waited {
+            self.tend_history_transfer(now);
+        }
+        if self.body_turn {
+            self.tend_blocks(now);
+            self.tend_state(now);
+        } else {
+            self.tend_state(now);
+            self.tend_blocks(now);
+        }
         self.tend_old(now);
+        self.tend_kernel_history(now);
+        if !transfer_waited {
+            self.tend_history_transfer(now);
+        }
         self.tend_post(now);
         self.tend_accept(now);
         if self.remark.as_ref().is_some_and(|(_, at)| now.saturating_duration_since(*at) > REMARK_FOR) {
@@ -1361,7 +1874,8 @@ impl Node {
 
     fn discover(&mut self, now: Instant) {
         let events = &self.events;
-        self.discovery.lookup_if_needed(now, !self.links.is_empty(), |names, port, origin| {
+        let named_connected = self.control_links().next().is_some();
+        self.discovery.lookup_if_needed(now, named_connected, |names, port, origin| {
             let events = events.clone();
             thread::Builder::new().name("fly-chain-names".into()).spawn(move || {
                 for text in names {
@@ -1403,7 +1917,7 @@ impl Node {
     /// Whether the tip is called selected; starts an asking if one is due.
     fn tend_accept(&mut self, now: Instant) {
         self.refresh_history();
-        let peers: Vec<std::net::IpAddr> = self.links.iter().map(|l| l.addr.ip()).collect();
+        let peers: Vec<std::net::IpAddr> = self.control_links().map(|l| l.addr.ip()).collect();
         let facts = Facts {
             history: &self.history,
             start: self.start_height_time(),
@@ -1429,7 +1943,7 @@ impl Node {
     /// News of an asking.
     fn surveyed(&mut self, news: &Surveyed) {
         self.refresh_history();
-        let peers: Vec<std::net::IpAddr> = self.links.iter().map(|l| l.addr.ip()).collect();
+        let peers: Vec<std::net::IpAddr> = self.control_links().map(|l| l.addr.ip()).collect();
         let facts = Facts {
             history: &self.history,
             start: self.start_height_time(),
@@ -1442,8 +1956,36 @@ impl Node {
     }
 
     fn problem(&self) -> Option<String> {
-        if self.file_trouble {
+        if let Some(height) = self.maturity_failure {
+            return Some(format!("could not check the maturity of a mining reward in block {height}; block application stopped due to a wallet error"));
+        }
+        if self.file_trouble || self.chain.switch_pending() {
             return Some("verified headers could not be written to the disk".to_string());
+        }
+        if self.prefetched.as_ref().is_some_and(|queue| queue.storage_trouble) {
+            return Some("the downloaded blocks could not be written to the disk".to_string());
+        }
+        if self.fetch.as_ref().is_some_and(Fetch::file_trouble) {
+            return Some("the collected state could not be written to the disk".to_string());
+        }
+        if matches!(self.cached_archive, CachedArchive::Waiting { .. }) {
+            return self.state_note.clone();
+        }
+        if let Some(note) = &self.rotation_note {
+            return Some(note.clone());
+        }
+        if self.follow.as_ref().is_some_and(Follow::body_read_pending) {
+            return Some("reading a verified header or block from disk will be retried".to_string());
+        }
+        if let Some(fetch) = &self.fetch {
+            if fetch.fault() {
+                return Some("a piece of the state passes the node's own check and this program cannot read it: a fault of this program".to_string());
+            }
+            let retries = fetch.assembly_retries();
+            if retries != 0 {
+                let attempt = retries.saturating_add(1);
+                return Some(format!("restarting archive collection (attempt {attempt} of {ARCHIVE_ATTEMPTS})"));
+            }
         }
         if self.links.is_empty() {
             if let Some((remark, _)) = &self.remark {
@@ -1468,12 +2010,6 @@ impl Node {
             return Some("the newest headers are ahead of this computer's clock; check the clock".to_string());
         }
         if let Some(fetch) = &self.fetch {
-            if fetch.fault() {
-                return Some("a piece of the state passes the node's own check and this program cannot read it: a fault of this program".to_string());
-            }
-            if fetch.file_trouble() {
-                return Some("the collected state could not be written to the disk".to_string());
-            }
             if !fetch.complete() && !self.links.iter().any(|l| l.pibd) {
                 return Some("no connected node gives its state out in segments".to_string());
             }
@@ -1532,8 +2068,9 @@ impl Node {
 
     fn current_view(&self, kept: u64, cut_bytes: u64) -> View {
         let tip = self.chain.tip();
-        let best = self.links.iter().map(|l| l.work).max();
+        let best = self.control_links().map(|l| l.work).max();
         View {
+            waypoint: self.waypoint,
             ready: true,
             failed: None,
             start: self.chain.start().height(),
@@ -1547,11 +2084,17 @@ impl Node {
             kept,
             cut_bytes,
             peers: self.links.len(),
-            best_seen: self.links.iter().map(|l| l.height).max().unwrap_or(0),
+            best_seen: self.control_links().map(|l| l.height).max().unwrap_or(0),
             caught_up: best.is_some_and(|work| work <= tip.total_work),
             problem: self.problem(),
+            bootstrap_progress: None,
+            bootstrap_space: None,
+            bootstrap_power_active: false,
+            genesis_metrics: None,
+            sync_payload_bytes: self.tip.sync_bytes.load(Ordering::Relaxed),
             state: self.state_view(),
             blocks: self.blocks_view(),
+            maturity_unknown_refusals: u64::from(self.maturity_failure.is_some()),
             selected: self.accept.selected().is_some_and(|said| said.height == tip.height && said.hash == tip.hash),
             generation: self.accept.generation(),
             clock: self.accept.clock_evidence(),
@@ -1567,12 +2110,17 @@ impl Node {
         }
     }
 
-    fn publish(&self, view: &SharedView, kept: u64, cut_bytes: u64) {
-        let fresh = self.current_view(kept, cut_bytes);
-        match view.lock() {
-            Ok(mut slot) => *slot = fresh,
-            Err(poisoned) => *poisoned.into_inner() = fresh,
+    fn publish(&mut self, view: &SharedView, kept: u64, cut_bytes: u64) {
+        let mut fresh = self.current_view(kept, cut_bytes);
+        if !self.tip.sync_samples_done.load(Ordering::Relaxed) {
+            self.phases.observe(&fresh, self.tip.sync_bytes.load(Ordering::Relaxed));
+            if self.phases.complete() {
+                self.tip.sync_samples_done.store(true, Ordering::Relaxed);
+            }
         }
+        let mut slot = view.lock().unwrap_or_else(|e| e.into_inner());
+        fresh.genesis_metrics = slot.genesis_metrics.clone();
+        *slot = fresh;
     }
 }
 
@@ -1639,6 +2187,7 @@ fn run_generation(
     events: SyncSender<Event>,
     inbox: &Receiver<Event>,
 ) -> Option<SocketAddr> {
+    let phase_start = Instant::now();
     let net = settings.net;
     let handoff = if settings.point.autonomous() {
         let dir = settings.data_dir.clone();
@@ -1694,8 +2243,16 @@ fn run_generation(
                 Ok(Event::AskOld { reply, .. }) => {
                     let _ = reply.try_send(Err(Unknown));
                 }
+                Ok(Event::AskKernel { reply, .. }) => {
+                    let _ = reply.try_send(Err(Unknown));
+                }
                 Ok(Event::Point { reply, .. }) => {
                     let _ = reply.try_send(Err("verifying headers from genesis".into()));
+                }
+                Ok(Event::CheckpointControl { request, reply }) => {
+                    let current = view.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+                    let result = checkpoints::pending_status(&request, &current);
+                    let _ = reply.try_send(result);
                 }
                 Ok(Event::Post { reply, .. }) => {
                     let _ = reply.try_send(fly_paycore_chain_port::Posted::Unknown);
@@ -1715,13 +2272,7 @@ fn run_generation(
     } else {
         None
     };
-    // A previous run may already have cached headers, bodies and quorum
-    // observations for the release point. Keep both histories independent.
-    let cache = if settings.point == crate::PointKind::Imported {
-        crate::bootstrap::imported_cache(&settings.data_dir)
-    } else {
-        settings.data_dir.clone()
-    };
+    let cache = settings.data_dir.clone();
     let opened_chain = match &handoff {
         Some(local) => local.open_chain(net),
         None => HeaderChain::open(&cache, net, &settings.record),
@@ -1740,7 +2291,8 @@ fn run_generation(
             return None;
         }
     };
-    let mut autonomous = match handoff.map(|h| h.install(&mut chain)).transpose() {
+    let transfer_view = Arc::new(Mutex::new(View::default()));
+    let mut autonomous = match handoff.map(|h| h.install(&mut chain, events.clone(), &transfer_view)).transpose() {
         Ok(history) => history,
         Err(e) => {
             view.lock().unwrap_or_else(|p| p.into_inner()).failed =
@@ -1751,7 +2303,7 @@ fn run_generation(
     let tip = Arc::new(OurTip::default());
     let waiting_segments = Arc::new(AtomicUsize::new(0));
     let watch = Arc::new(Mutex::new(Watch::default()));
-    let adapter: Arc<dyn NetAdapter> = Arc::new(Adapter::new(events.clone(), tip.clone(), waiting_segments.clone(), watch.clone()));
+    let adapter: Arc<Adapter> = Arc::new(Adapter::new(net, events.clone(), tip.clone(), waiting_segments.clone(), watch.clone()));
     let genesis = Hash::from_vec(&net.genesis_hash());
     let (names, default_port): (Vec<String>, Option<u16>) = {
         let port = match net {
@@ -1800,11 +2352,32 @@ fn run_generation(
             "history: sequentially verified from network genesis"
         })
     } else {
-        if settings.point == crate::PointKind::Imported { Some(HISTORY_SAMPLED) } else { past_words(&chain) }
+        past_words(&chain)
+    };
+    let waypoint = match crate::bootstrap::startup_waypoint(net, &settings.data_dir, &settings.record) {
+        Ok(tip) => WaypointState::from(tip),
+        Err(e) => {
+            view.lock().unwrap_or_else(|p| p.into_inner()).failed =
+                Some(format!("the cross-device checkpoint could not be opened: {e}"));
+            return None;
+        }
+    };
+    let (cursor_history, cursor_note) = match cursor_history::CursorHistory::open(&cache, net) {
+        Ok(history) => (history, None),
+        Err(error) => (cursor_history::CursorHistory::default(),
+            Some((format!("the saved wallet cursor history cannot be read ({})", error.kind()), Instant::now()))),
     };
     let mut node = Node {
+        phases: phases::Phases::new(phase_start),
+        transfer_view,
+        profile_root: settings.data_dir.clone(),
+        retired_points: settings.retired_points,
+        preview_worker: None,
+        waypoint,
+        fork_probe: None,
         recovery: None,
         switched_from: None,
+        switch_retry: None,
         chain,
         point: settings.point,
         past,
@@ -1817,21 +2390,35 @@ fn run_generation(
         candidates: Vec::new(),
         links: Vec::new(),
         asked: None,
+        transfer_run: None,
+        history_rates: crate::bootstrap::peers::Rates::default(),
+        retry_transfer: false,
         discovery: Names::new(names, default_port, Instant::now()),
+        bulk_discovery_at: None,
         last_failure: None,
-        remark: None,
+        remark: cursor_note,
         held: false,
         file_trouble: false,
         data_dir: cache.clone(),
         fetch: None,
-        file_tried: false,
+        cached_archive: CachedArchive::Unchecked,
+        cursor_history,
         state_note: None,
+        archive_wait: None,
+        release_start: fly_chain_headers::baked_point(net)
+            .and_then(|point| fly_chain_headers::checkpoint::check(point.record, net).ok())
+            .map(|start| start.height()),
         again_from: None,
         no_state_node_since: None,
         follow: None,
+        prefetched: None,
+        body_turn: false,
         blocks_note: None,
+        maturity_failure: None,
         blocks_retry: None,
-        old: Old::new(),
+        rotation_note: None,
+        old: Old::for_profile(&cache),
+        history_kernels: kernel_history::HistoryKernels::new(&cache),
         old_since: None,
         // with Tor switched off the direct way is the only one, and the user chose it
         outbox: Outbox::with_tor(settings.direct_post, settings.tor_off),
@@ -1843,6 +2430,7 @@ fn run_generation(
         accept: Accept::open(settings.tips, &cache),
         history: History::default(),
     };
+    node.refresh_waypoint();
     node.publish(&view, opened.kept, opened.cut_bytes);
     // What earlier runs left - the state, the blocks - is taken up before
     // any node is looked for. Applying the blocks again can take a minute,
@@ -1853,9 +2441,17 @@ fn run_generation(
     node.tend_blocks(now);
     node.publish(&view, opened.kept, opened.cut_bytes);
     node.discover(Instant::now());
+    let mut last_round = now;
+    let mut rotation_retry: Option<(Instant, Duration)> = None;
+    let mut challenge_retry: Option<(Instant, Duration)> = None;
     while !stop.load(Ordering::Relaxed) {
-        match inbox.recv_timeout(TICK) {
-            Ok(event) => node.handle(event),
+        let wait = if challenge_retry.is_some() {
+            TICK
+        } else {
+            next_housekeeping_wait(last_round, Instant::now(), node.links.iter().filter_map(|link| link.last_bulk))
+        };
+        match inbox.recv_timeout(wait) {
+            Ok(event) => node.handle(event, &view),
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => break,
         }
@@ -1865,14 +2461,20 @@ fn run_generation(
                 break;
             }
             let Ok(event) = inbox.try_recv() else { break };
-            node.handle(event);
+            node.handle(event, &view);
+        }
+        node.tend_switch(Instant::now());
+        let switched = node.switched_from.take();
+        if std::mem::take(&mut node.retry_transfer) {
+            if let Some(history) = autonomous.as_mut() {
+                let _ = history.retry_transfer(events.clone(), &node.transfer_view);
+            }
         }
         if let Some(store) = autonomous.as_ref() {
-            let switched = node.switched_from.take();
             let challenge_source = if store.still_on(&node.chain) {
                 node.recovery
             } else {
-                let source = switched.or_else(|| node.links.first().map(|l| (l.addr, node.our_work())));
+                let source = switched.or(node.recovery).or_else(|| node.links.first().map(|l| (l.addr, node.our_work())));
                 if source.is_none() {
                     *view.lock().unwrap_or_else(|p| p.into_inner()) = View {
                         failed: Some("local checkpoint requires branch verification".into()),
@@ -1883,6 +2485,19 @@ fn run_generation(
                 source
             };
             if let Some((from, previous_work)) = challenge_source {
+                node.recovery = challenge_source;
+                if challenge_retry.is_some_and(|(next, _)| Instant::now() < next) {
+                    continue;
+                }
+                if node.cursor_history.before_switch(&node.data_dir, &node.chain, node.follow.as_ref(), 0, 0).is_err() {
+                    let delay = challenge_retry.map_or(RETRY_FIRST, |(_, wait)| wait.saturating_mul(2).min(RETRY_MAX));
+                    let now = Instant::now();
+                    challenge_retry = Some((later(now, delay), delay));
+                    last_round = now;
+                    node.file_trouble = true;
+                    node.publish(&view, opened.kept, opened.cut_bytes);
+                    continue;
+                }
                 *view.lock().unwrap_or_else(|p| p.into_inner()) = View {
                     point: crate::PointKind::Genesis,
                     problem: Some("checking a competing branch from genesis".into()),
@@ -1902,14 +2517,30 @@ fn run_generation(
                 };
             }
         }
-        node.keep_house();
-        if let Some(store) = autonomous.as_mut() {
-            if let Err(e) = store.advance(&mut node.chain) {
-                *view.lock().unwrap_or_else(|p| p.into_inner()) = View {
-                    failed: Some(format!("local checkpoint cannot be advanced: {e}")),
-                    ..View::default()
-                };
-                break;
+        last_round = Instant::now();
+        node.keep_house(last_round);
+        if let Some(store) = autonomous.as_mut().filter(|_| !node.chain.switch_pending()
+            && matches!(node.cached_archive, CachedArchive::Checked | CachedArchive::OtherBranch)
+            && rotation_retry.is_none_or(|(next, _)| last_round >= next)) {
+            let applied = node.follow.as_ref().map(|follow| follow.header().height)
+                .or_else(|| node.fetch.as_ref().map(|fetch| fetch.header().height));
+            match store.advance(&mut node.chain, applied) {
+                Ok(()) => {
+                    rotation_retry = None;
+                    node.rotation_note = None;
+                }
+                Err(error) if matches!(error.kind(), std::io::ErrorKind::InvalidData | std::io::ErrorKind::InvalidInput) => {
+                    *view.lock().unwrap_or_else(|p| p.into_inner()) = View {
+                        failed: Some(format!("local checkpoint cannot be advanced: {error}")),
+                        ..View::default()
+                    };
+                    break;
+                }
+                Err(error) => {
+                    let delay = rotation_retry.map_or(RETRY_FIRST, |(_, wait)| wait.saturating_mul(2).min(RETRY_MAX));
+                    rotation_retry = Some((later(Instant::now(), delay), delay));
+                    node.rotation_note = Some(format!("local checkpoint rotation will retry ({})", error.kind()));
+                }
             }
         }
         node.publish(&view, opened.kept, opened.cut_bytes);
@@ -1924,6 +2555,18 @@ fn run_generation(
 #[allow(clippy::unwrap_used, clippy::arithmetic_side_effects)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn housekeeping_wakes_for_the_next_quota_and_never_spins_on_a_spent_deadline() {
+        let sent = Instant::now();
+        let deadline = sent + REQUEST_GAP;
+        let early = deadline - Duration::from_millis(2);
+        assert_eq!(next_housekeeping_wait(sent, early, std::iter::once(sent)), Duration::from_millis(2));
+        assert_eq!(next_housekeeping_wait(early, deadline, std::iter::once(sent)), Duration::ZERO);
+        assert_eq!(next_housekeeping_wait(deadline, deadline, std::iter::once(sent)), TICK);
+        assert_eq!(next_housekeeping_wait(sent, sent, std::iter::empty()), TICK);
+        assert_eq!(next_housekeeping_wait(sent, sent, std::iter::once(sent)), TICK);
+    }
 
     #[test]
     fn offline_discovery_retries_without_restarting_or_overlapping_lookups() {

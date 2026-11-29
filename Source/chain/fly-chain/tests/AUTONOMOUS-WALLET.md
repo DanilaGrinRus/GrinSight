@@ -27,3 +27,15 @@ try {
 ```
 
 This one test explicitly opts into its sibling workspace's host executable. A plain workspace test run will list it as ignored. The separately run `fly-paycore-host` regression suite passed 16 offline host tests and skipped its 5 opt-in cases.
+
+## Ordinary cold start and reopen on Windows
+
+Build the same test host as above and keep `FLY_AUTOMATED_HOST` set. From `Source/chain/fly-chain`, run:
+
+```powershell
+cargo test --release --locked --offline --features test-net --config 'profile.release.package.fly-chain.opt-level=0' --test select autonomous_wallet::ordinary_sync_phase_matrix -- --ignored --exact --nocapture
+```
+
+The fixture creates two empty wallets. Both start at height 14, assemble the archive at 20 and follow to 40. The automated network's release fixture carries a local origin naming two test operators and runs the same origin validation as a compiled-in release point. The other wallet installs a locally produced and verified Sampled checkpoint. Four loopback Grin peers serve the chain and five local HTTPS fixtures answer for the tip. Each wallet is opened twice, with a new host and chain process on its second open. The test requires the standard host result `at_tip` with a complete balance before recording success.
+
+The four `PHASES` rows include time from unlock to the first observed wallet-ready status. Each milestone records milliseconds since the chain process began startup, connected peers and cumulative decoded P2P payload bytes for headers, segments and blocks. These timestamps can overlap. Control frames and HTTP traffic are excluded. To compare changes, use the same host, build profile, fixture and number of runs. Local timings describe this synthetic chain only.

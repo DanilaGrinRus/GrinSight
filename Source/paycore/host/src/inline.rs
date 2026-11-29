@@ -11,18 +11,21 @@
 use crate::profile::{self, Network, ProfileError, Secrets};
 use crate::session::{self, HostBridge, Places};
 use crate::{
-    answer, bad_params, fail, guard_name, origin_name, password, phrase_answer, private_dir, random, Head, HostFail, HostParams, HostRequest,
-    Secret, Setup, HOST_API_VERSION,
+    answer, bad_params, creation_password, fail, guard_name, new_password, origin_name, password, phrase_answer, private_dir, random, Head, HostFail, HostParams, HostRequest,
+    short_password, Secret, Setup, HOST_API_VERSION,
 };
 use fly_paycore_bridge::MAX_REQUEST_LEN;
 use serde_json::{json, Value};
 use std::path::Path;
+use std::sync::Arc;
 use zeroize::Zeroizing;
 
 struct Open {
     bridge: HostBridge,
+    lease: Arc<profile::Lease>,
     network: Network,
     instance: [u8; 16],
+    short_password: bool,
 }
 
 /// One profile directory, served on the caller's thread.
@@ -30,10 +33,18 @@ pub struct Inline {
     setup: Setup,
     places: Places,
     open: Option<Open>,
+    creation_notices: Vec<String>,
     chain_report: crate::chain::SharedChainReport,
 }
 
 impl Inline {
+    fn lease(&self) -> Result<Arc<profile::Lease>, HostFail> {
+        match &self.open {
+            Some(wallet) => Ok(Arc::clone(&wallet.lease)),
+            None => Ok(Arc::new(profile::Lease::acquire(&self.places.profile)?)),
+        }
+    }
+
     /// The profile in `profile`, its tail guard under `guard_root`. The
     /// guard directory must lie outside the profile directory, as for the
     /// process.
@@ -46,18 +57,23 @@ impl Inline {
         if profile.to_str().is_none() {
             return Err("the profile path is not text".to_string());
         }
+        let places = Places {
+            profile,
+            guard_root,
+            previous_guard_root: None,
+            launcher: None,
+            relay_preferences: None,
+            chain: None,
+            onion: None,
+            device_key: None,
+            tor: crate::chain::TorSwitch::default(),
+        };
+        let creation_notices = session::creation::recover(&places);
         Ok(Inline {
             setup,
-            places: Places {
-                profile,
-                guard_root,
-                launcher: None,
-                chain: None,
-                onion: None,
-                device_key: None,
-                tor: crate::chain::TorSwitch::default(),
-            },
+            places,
             open: None,
+            creation_notices,
             chain_report: Default::default(),
         })
     }
@@ -104,6 +120,8 @@ impl Inline {
             "profile": state,
             "network": network,
             "guard_binding": session::guard_binding(&self.places),
+            "profile_storage_shared": session::profile_storage_shared(&self.places, self.open.as_ref().map(|wallet| &wallet.instance)),
+            "short_password": self.open.as_ref().is_some_and(|wallet| wallet.short_password),
             // where the rollback guards are kept, for the window to show: a
             // place on this computer, not a secret
             "guard_dir": self.places.guard_root.to_string_lossy(),
@@ -126,10 +144,11 @@ impl Inline {
     /// As the process does it: sealed first, then the journal, then the
     /// profile file; the profile stays locked.
     fn make_profile(&mut self, p: &HostParams, seed: Zeroizing<Vec<u8>>, restored: bool) -> Result<(), HostFail> {
+        let lease = self.lease()?;
         if profile::exists(&self.places.profile) {
             return Err(ProfileError::Exists.into());
         }
-        let pass = password(&p.password, "password")?;
+        let pass = creation_password(p, &self.setup)?;
         let secrets = Secrets {
             network: self.network(p)?,
             seed,
@@ -137,14 +156,18 @@ impl Inline {
             guard_wrap: random::<32>()?,
             instance: *random::<16>()?,
             account: 0,
+            backup_pending: !restored && p.require_backup_confirmation,
         };
         let text = Zeroizing::new(profile::seal(&secrets, &pass, self.setup.kdf_log_n)?);
         let extra = match self.setup.after_create {
             Some(_) => p.test.clone().unwrap_or(Value::Null),
             None => Value::Null,
         };
-        session::create(&secrets, &self.places, &self.setup, &extra, restored)?;
-        profile::write_new(&self.places.profile, &text)?;
+        let pending = session::creation::UnpublishedProfile::begin(&lease, &self.places, &secrets.instance, &text)
+            .map_err(crate::profile_io)?;
+        let unpublished = session::create(&secrets, &self.places, &self.setup, &extra, restored, pending)?;
+        lease.write_new(&text)?;
+        unpublished.published();
         Ok(())
     }
 
@@ -169,29 +192,37 @@ impl Inline {
     }
 
     fn change_password(&mut self, p: &HostParams) -> Result<(), HostFail> {
+        let lease = self.lease()?;
         let old = password(&p.password, "password")?;
-        let new = password(&p.new_password, "new_password")?;
         let secrets = self.profile_for_session(&old)?;
+        let _journal_lock = if self.open.is_none() {
+            Some(session::lock_existing_journal(&self.places, &secrets.instance)?)
+        } else {
+            None
+        };
+        let new = new_password(&p.new_password, "new_password", &self.setup)?;
         let text = Zeroizing::new(profile::seal(&secrets, &new, self.setup.kdf_log_n)?);
-        profile::replace(&self.places.profile, &text)?;
+        lease.replace(&text)?;
+        if let Some(wallet) = &mut self.open {
+            wallet.short_password = short_password(&p.new_password);
+        }
         Ok(())
     }
 
     /// Delete the wallet: as the process does (`Host::delete`).
     fn delete(&mut self, p: &HostParams) -> Result<(), HostFail> {
+        let lease = self.lease()?;
         let pass = password(&p.password, "password")?;
         let Some(crate::Secret(said)) = &p.words else {
             return Err(bad_params("words: missing"));
         };
         let secrets = self.profile_for_session(&pass)?;
-        if !crate::words_match(&secrets.seed, said)? {
+        if !crate::words_match(&secrets.seed, said, crate::DELETE_WORDS)? {
             return Err(fail(-32051, "wrong_words", ""));
         }
         // the bridge, the core and its keys end here
         self.open = None;
-        session::forget(&self.places, &secrets.instance).map_err(|e| fail(-32049, "profile_io", &format!("{:?}", e.kind())))?;
-        profile::remove(&self.places.profile)?;
-        Ok(())
+        session::forget(&self.places, &secrets.instance, &lease)
     }
 
     fn unlock(&mut self, p: &HostParams) -> Result<Value, HostFail> {
@@ -199,16 +230,20 @@ impl Inline {
             return Err(fail(-32045, "already_unlocked", ""));
         }
         let pass = password(&p.password, "password")?;
+        let lease = self.lease()?;
         let secrets = profile::open(&self.places.profile, &pass, self.setup.kdf_min_log_n)?;
         if secrets.network == Network::Automated && !self.setup.allow_automated {
             return Err(ProfileError::Damaged("network").into());
         }
+        crate::ready_for_unlock(&secrets)?;
         let reset = p.reset_guard.unwrap_or(false);
         let (bridge, opened) = session::open(&secrets, &self.places, &self.setup, reset, &Default::default(), &self.chain_report)?;
         self.open = Some(Open {
             bridge,
+            lease,
             network: secrets.network,
             instance: secrets.instance,
+            short_password: short_password(&p.password),
         });
         Ok(json!({
             "guard": guard_name(opened.guard),
@@ -225,6 +260,10 @@ impl Inline {
         let p = request.params.unwrap_or_default();
         let result = match method {
             "host.status" => Ok(self.status()),
+            "host.profile.check_storage" => Ok(session::profile_storage_report(
+                &self.places,
+                self.open.as_ref().map(|wallet| &wallet.instance),
+            )),
             "host.profile.create" => match random::<32>() {
                 Ok(seed) => {
                     let made = self.make_profile(&p, Zeroizing::new(seed.to_vec()), false);
@@ -236,6 +275,14 @@ impl Inline {
                 Err(e) => Err(e),
             },
             "host.profile.restore" => self.restore(&p).map(|()| json!({})),
+            "host.profile.complete_backup" => self.lease()
+                .and_then(|lease| crate::complete_backup(&self.places, &self.setup, &lease, &p))
+                .map(|()| json!({})),
+            "host.profile.resume_backup" => match self.lease()
+                .and_then(|_lease| crate::resume_backup(id, &self.places, &self.setup, &p)) {
+                Ok(line) => return line,
+                Err(e) => Err(e),
+            },
             "host.profile.mnemonic" => {
                 let shown = password(&p.password, "password")
                     .and_then(|pass| self.profile_for_session(&pass))
@@ -285,12 +332,16 @@ impl Inline {
 
     /// One round of the open wallet: follow the chain, publish what waits,
     /// take what arrived. Returns the notifications worth showing and
-    /// whether there is more than one round takes. Nothing happens while
-    /// the profile is locked.
+    /// whether there is more than one round takes. A locked host can emit
+    /// notices from checking for interrupted profile creation at startup.
     pub fn round(&mut self) -> (Vec<String>, bool) {
-        match &mut self.open {
-            Some(wallet) => fly_paycore_bridge::runner::round(&mut wallet.bridge),
-            None => (Vec::new(), false),
+        let mut notes = std::mem::take(&mut self.creation_notices);
+        if let Some(wallet) = &mut self.open {
+            let (wallet_notes, more) = fly_paycore_bridge::runner::round(&mut wallet.bridge);
+            notes.extend(wallet_notes);
+            (notes, more)
+        } else {
+            (notes, false)
         }
     }
 }
@@ -319,6 +370,263 @@ mod tests {
         reply.get("error").and_then(|e| e.get("message")).and_then(Value::as_str).unwrap_or("")
     }
 
+    #[test]
+    fn interrupted_creation_requires_backup_confirmation_after_reopen() -> Result<(), Box<dyn std::error::Error>> {
+        let root = tempfile::tempdir()?;
+        let profile = root.path().join("profile");
+        let guard = root.path().join("guard");
+        let pass = "synthetic-backup-password";
+        let params = json!({ "password": pass });
+        let mut host = Inline::new(quick(), &profile, &guard)?;
+        let made = call(&mut host, "host.profile.create", json!({
+            "password": pass, "network": "test", "require_backup_confirmation": true,
+        }));
+        let fingerprint = |reply: &Value| {
+            use sha2::{Digest, Sha256};
+            reply.pointer("/result/mnemonic").and_then(Value::as_str).map(Sha256::digest)
+        };
+        assert!(fingerprint(&made).is_some());
+        drop(host);
+
+        let mut host = Inline::new(quick(), &profile, &guard)?;
+        assert_eq!(kind(&call(&mut host, "host.unlock", params.clone())), "backup_pending");
+        assert_eq!(kind(&call(&mut host, "paycore.address", json!({}))), "locked");
+        assert_eq!(kind(&call(&mut host, "host.profile.mnemonic", json!({"password": "wrong"}))), "wrong_password");
+        let resumed = call(&mut host, "host.profile.mnemonic", params.clone());
+        assert!(fingerprint(&resumed) == fingerprint(&made));
+        let separate = call(&mut host, "host.profile.resume_backup", params.clone());
+        assert!(fingerprint(&separate) == fingerprint(&made));
+        assert_eq!(kind(&call(&mut host, "host.profile.resume_backup", json!({"password": "wrong"}))), "wrong_password");
+        let wrong = json!({ "password": pass, "words": "1 0 2 0 3 0" });
+        assert_eq!(kind(&call(&mut host, "host.profile.complete_backup", wrong)), "wrong_words");
+        assert_eq!(kind(&call(&mut host, "host.unlock", params.clone())), "backup_pending");
+        let phrase = resumed.pointer("/result/mnemonic").and_then(Value::as_str).unwrap_or("");
+        let numbered = phrase.split_whitespace().take(3).enumerate()
+            .map(|(i, w)| format!("{} {w}", i.saturating_add(1)))
+            .collect::<Vec<_>>().join(" ");
+        let checked = json!({ "password": pass, "words": numbered });
+        assert!(call(&mut host, "host.profile.complete_backup", checked.clone()).get("result").is_some());
+        assert!(call(&mut host, "host.profile.complete_backup", checked).get("result").is_some());
+        drop(host);
+
+        let mut host = Inline::new(quick(), &profile, &guard)?;
+        assert_eq!(kind(&call(&mut host, "host.profile.resume_backup", params.clone())), "backup_not_pending");
+        assert!(call(&mut host, "host.unlock", params).get("result").is_some());
+        Ok(())
+    }
+
+    #[test]
+    fn storage_access_check_reports_a_missing_selected_folder_without_recreating_it() -> Result<(), Box<dyn std::error::Error>> {
+        let root = tempfile::tempdir()?;
+        let profile = root.path().join("profile");
+        let mut host = Inline::new(quick(), &profile, &root.path().join("guard"))?;
+        let selected = host.places.profile.clone();
+        let moved = root.path().join("moved");
+        std::fs::rename(&selected, &moved)?;
+        let report = call(&mut host, "host.profile.check_storage", json!({}));
+        assert_eq!(report.pointer("/result/locked"), Some(&json!(true)));
+        assert_eq!(report.pointer("/result/complete"), Some(&json!(false)));
+        let rows = report.pointer("/result/findings").and_then(Value::as_array).ok_or("access findings")?;
+        assert!(rows.iter().any(|row| row.get("kind") == Some(&json!("profile"))
+            && row.get("status") == Some(&json!("missing"))
+            && row.get("path") == Some(&json!(selected.to_string_lossy()))));
+        assert!(!selected.exists());
+        assert!(moved.is_dir());
+        Ok(())
+    }
+
+    #[test]
+    fn storage_access_check_reports_a_missing_vault_even_when_the_wallet_is_open() -> Result<(), Box<dyn std::error::Error>> {
+        let root = tempfile::tempdir()?;
+        let profile = root.path().join("profile");
+        let mut host = Inline::new(quick(), &profile, &root.path().join("guard"))?;
+        let password = "synthetic-access-report-password";
+        let created = call(&mut host, "host.profile.create", json!({"password": password, "network": "test"}));
+        assert!(created.get("result").is_some());
+        let opened = call(&mut host, "host.unlock", json!({"password": password}));
+        assert!(opened.get("result").is_some());
+
+        let selected = host.places.profile.join(crate::profile::FILE);
+        let moved = root.path().join("moved-wallet-file");
+        std::fs::rename(&selected, &moved)?;
+        let report = call(&mut host, "host.profile.check_storage", json!({}));
+        assert_eq!(report.pointer("/result/locked"), Some(&json!(false)));
+        assert_eq!(report.pointer("/result/complete"), Some(&json!(false)));
+        let rows = report.pointer("/result/findings").and_then(Value::as_array).ok_or("access findings")?;
+        assert!(rows.iter().any(|row| row.get("kind") == Some(&json!("vault"))
+            && row.get("status") == Some(&json!("missing"))
+            && row.get("path") == Some(&json!(selected.to_string_lossy()))));
+        assert!(!selected.exists());
+        assert!(moved.is_file());
+        Ok(())
+    }
+
+    #[test]
+    fn an_interrupted_move_reopens_the_original_encrypted_guard() -> Result<(), Box<dyn std::error::Error>> {
+        let root = tempfile::tempdir()?;
+        let old = root.path().join("GrinSightLight");
+        let profile = old.join("data/profile");
+        let guard = old.join("guard");
+        let password = "synthetic-migration-password";
+        {
+            let mut host = Inline::new(quick(), &profile, &guard)?;
+            let response = call(&mut host, "host.profile.create", json!({"password": password, "network": "test"}));
+            assert!(response.get("result").is_some());
+        }
+        let split = crate::app_layout::test_windows_move(root.path(), true)?;
+        assert_eq!(split.data.as_deref(), profile.parent());
+        let mut host = Inline::new(quick(), &profile, &split.guard.primary)?;
+        let answer = call(&mut host, "host.unlock", json!({"password": password}));
+        assert_eq!(answer.pointer("/result/guard_key"), Some(&json!("existing")));
+        assert!(call(&mut host, "host.lock", json!({})).get("result").is_some());
+        drop(host);
+
+        let complete = crate::app_layout::test_windows_move(root.path(), false)?;
+        let data = complete.data.ok_or("migrated data directory")?;
+        let mut host = Inline::new(quick(), &data.join("profile"), &complete.guard.primary)?;
+        let answer = call(&mut host, "host.unlock", json!({"password": password}));
+        assert_eq!(answer.pointer("/result/guard_key"), Some(&json!("existing")));
+        assert!(!profile.exists());
+        Ok(())
+    }
+
+    #[test]
+    fn a_short_password_requires_explicit_creation_approval() -> Result<(), Box<dyn std::error::Error>> {
+        let root = tempfile::tempdir()?;
+        let profile = root.path().join("profile");
+        let mut host = Inline::new(quick(), &profile, &root.path().join("guard"))?;
+        let create = |host: &mut Inline, params: Value| call(host, "host.profile.create", params);
+        let short = "1";
+
+        let refused = create(&mut host, json!({"password": short, "network": "test"}));
+        assert_eq!(kind(&refused), "new_password_too_short");
+        let wrong_type = create(&mut host, json!({
+            "password": short, "allow_short_password": "true", "network": "test"
+        }));
+        assert_eq!(kind(&wrong_type), "invalid_params");
+        let empty = create(&mut host, json!({
+            "password": "", "allow_short_password": true, "network": "test"
+        }));
+        assert_eq!(kind(&empty), "invalid_params");
+        assert!(!profile::exists(&profile));
+
+        let created = create(&mut host, json!({
+            "password": short, "allow_short_password": true, "network": "test"
+        }));
+        assert!(created.pointer("/result/mnemonic").is_some());
+        let opened = call(&mut host, "host.unlock", json!({"password": short}));
+        assert!(opened.get("result").is_some());
+        assert_eq!(call(&mut host, "host.status", json!({})).pointer("/result/short_password"), Some(&json!(true)));
+        let changed = call(&mut host, "host.profile.change_password", json!({
+            "password": short, "new_password": "2", "allow_short_password": true
+        }));
+        assert_eq!(kind(&changed), "new_password_too_short");
+        Ok(())
+    }
+
+    #[test]
+    fn restoring_with_a_short_password_requires_explicit_approval() -> Result<(), Box<dyn std::error::Error>> {
+        let root = tempfile::tempdir()?;
+        let profile = root.path().join("profile");
+        let mut host = Inline::new(quick(), &profile, &root.path().join("guard"))?;
+        let phrase = grin_keychain::mnemonic::from_entropy(&[0u8; 32])
+            .map_err(|_| "synthetic recovery phrase")?;
+        let refused = call(&mut host, "host.profile.restore", json!({
+            "password": "1", "network": "test", "mnemonic": &phrase,
+        }));
+        assert_eq!(kind(&refused), "new_password_too_short");
+        let empty = call(&mut host, "host.profile.restore", json!({
+            "password": "", "allow_short_password": true, "network": "test", "mnemonic": &phrase,
+        }));
+        assert_eq!(kind(&empty), "invalid_params");
+        let bad_phrase = call(&mut host, "host.profile.restore", json!({
+            "password": "1", "allow_short_password": true, "network": "test", "mnemonic": "invalid",
+        }));
+        assert_eq!(kind(&bad_phrase), "bad_mnemonic");
+        assert!(!profile::exists(&profile));
+
+        let restored = call(&mut host, "host.profile.restore", json!({
+            "password": "1", "allow_short_password": true, "network": "test", "mnemonic": &phrase,
+        }));
+        assert!(restored.get("result").is_some());
+        let opened = call(&mut host, "host.unlock", json!({"password": "1"}));
+        assert!(opened.get("result").is_some());
+        assert_eq!(
+            call(&mut host, "host.status", json!({})).pointer("/result/short_password"),
+            Some(&json!(true))
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_legacy_short_password_opens_and_only_a_longer_replacement_is_accepted() -> Result<(), Box<dyn std::error::Error>> {
+        let root = tempfile::tempdir()?;
+        let profile = root.path().join("p");
+        let guard = root.path().join("g");
+        let mut host = Inline::new(quick(), &profile, &guard)?;
+        let active = "synthetic-first-password";
+        let replacement = "synthetic-second-password";
+        assert_eq!(kind(&call(&mut host, "host.profile.create", json!({"password": "x", "network": "test"}))), "new_password_too_short");
+        assert!(call(&mut host, "host.profile.create", json!({"password": active, "network": "test"})).get("result").is_some());
+        {
+            // Prepare a synthetic vault in the format written by old hosts.
+            let lease = profile::Lease::acquire(&profile).map_err(|_| "lease")?;
+            let secrets = profile::open(&profile, active.as_bytes(), 15).map_err(|_| "open")?;
+            let sealed = profile::seal(&secrets, b"x", 15).map_err(|_| "seal")?;
+            lease.replace(&sealed).map_err(|_| "replace")?;
+        }
+        assert!(call(&mut host, "host.unlock", json!({"password": "x"})).get("result").is_some());
+        assert_eq!(call(&mut host, "host.status", json!({})).pointer("/result/short_password"), Some(&json!(true)));
+        assert_eq!(kind(&call(&mut host, "host.profile.change_password", json!({"password": "x", "new_password": "y"}))), "new_password_too_short");
+        assert!(call(&mut host, "host.profile.change_password", json!({"password": "x", "new_password": replacement})).get("result").is_some());
+        assert_eq!(call(&mut host, "host.status", json!({})).pointer("/result/short_password"), Some(&json!(false)));
+        assert!(call(&mut host, "host.lock", json!({})).get("result").is_some());
+        assert_eq!(kind(&call(&mut host, "host.unlock", json!({"password": "x"}))), "wrong_password");
+        assert!(call(&mut host, "host.unlock", json!({"password": replacement})).get("result").is_some());
+        Ok(())
+    }
+
+    #[test]
+    fn a_failed_creation_releases_its_directories_and_the_next_creation_works() -> Result<(), Box<dyn std::error::Error>> {
+        let root = tempfile::tempdir()?;
+        let profile = root.path().join("p");
+        let guard = root.path().join("g");
+        let passwords = json!({"password": "synthetic-first-password", "network": "test"});
+        let setup = Setup { after_create: Some(|_, _, _| Err("synthetic failure after opening journal".into())), ..quick() };
+        let mut host = Inline::new(setup, &profile, &guard)?;
+        assert_eq!(kind(&call(&mut host, "host.profile.create", passwords.clone())), "profile_io");
+        assert!(!profile.join(profile::FILE).exists());
+        assert_eq!(std::fs::read_dir(&profile)?.filter_map(Result::ok)
+            .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir())).count(), 0);
+        assert_eq!(std::fs::read_dir(&guard)?.count(), 0);
+        let mut good = Inline::new(quick(), &profile, &guard)?;
+        assert!(call(&mut good, "host.profile.create", passwords).get("result").is_some());
+        Ok(())
+    }
+
+    #[test]
+    fn deletion_respects_an_existing_journal_lock() -> Result<(), Box<dyn std::error::Error>> {
+        use fly_paycore_store::Dir;
+
+        let root = tempfile::tempdir()?;
+        let profile = root.path().join("p");
+        let guard = root.path().join("g");
+        let mut host = Inline::new(quick(), &profile, &guard)?;
+        let password = "synthetic-journal-password";
+        let made = call(&mut host, "host.profile.create", json!({"password": password, "network": "test"}));
+        let mut words = made.pointer("/result/mnemonic").and_then(Value::as_str).ok_or("create")?.split_whitespace();
+        let typed = format!("1 {} 2 {}", words.next().ok_or("first")?, words.next().ok_or("second")?);
+        let secrets = profile::open(&profile, password.as_bytes(), 15).map_err(|_| "open")?;
+        let lock = fly_paycore_store::FsDir::new(&session::journal_dir(&profile, &secrets.instance))?.lock()?;
+        let params = json!({"password": password, "words": typed});
+        assert_eq!(kind(&call(&mut host, "host.profile.delete", params.clone())), "busy_other_copy");
+        assert!(profile.join(profile::FILE).is_file());
+        assert_eq!(std::fs::read_dir(&guard)?.count(), 1);
+        drop(lock);
+        assert!(call(&mut host, "host.profile.delete", params).get("result").is_some());
+        Ok(())
+    }
+
     /// A wallet is created, locked and opened again on one thread; the
     /// words shown at creation restore the same address elsewhere; a wrong
     /// password opens nothing and the locked wallet answers nothing.
@@ -329,20 +637,20 @@ mod tests {
         assert_eq!(call(&mut host, "host.status", json!({})).pointer("/result/profile"), Some(&json!("none")));
         // locked and absent: the core is not reached
         assert_eq!(kind(&call(&mut host, "paycore.address", json!({}))), "locked");
-        let made = call(&mut host, "host.profile.create", json!({"password": "one", "network": "main"}));
+        let made = call(&mut host, "host.profile.create", json!({"password": "synthetic-one-password", "network": "main"}));
         let words = made.pointer("/result/mnemonic").and_then(Value::as_str).unwrap_or("").to_string();
         assert_eq!(words.split(' ').count(), 24);
         assert_eq!(call(&mut host, "host.status", json!({})).pointer("/result/profile"), Some(&json!("locked")));
         // a refused second creation leaves nothing behind, not even a journal nobody refers to
         let entries = |dir: &Path| std::fs::read_dir(dir).map(|d| d.count()).unwrap_or(0);
         let before = entries(&root.join("p"));
-        assert_eq!(kind(&call(&mut host, "host.profile.create", json!({"password": "one", "network": "main"}))), "profile_exists");
+        assert_eq!(kind(&call(&mut host, "host.profile.create", json!({"password": "synthetic-one-password", "network": "main"}))), "profile_exists");
         assert_eq!(entries(&root.join("p")), before);
-        assert_eq!(kind(&call(&mut host, "host.unlock", json!({"password": "two"}))), "wrong_password");
+        assert_eq!(kind(&call(&mut host, "host.unlock", json!({"password": "synthetic-two-password"}))), "wrong_password");
         assert_eq!(kind(&call(&mut host, "paycore.address", json!({}))), "locked");
-        let opened = call(&mut host, "host.unlock", json!({"password": "one"}));
+        let opened = call(&mut host, "host.unlock", json!({"password": "synthetic-one-password"}));
         assert!(opened.get("result").is_some(), "{opened}");
-        assert_eq!(kind(&call(&mut host, "host.unlock", json!({"password": "one"}))), "already_unlocked");
+        assert_eq!(kind(&call(&mut host, "host.unlock", json!({"password": "synthetic-one-password"}))), "already_unlocked");
         let status = call(&mut host, "host.status", json!({}));
         assert_eq!(status.pointer("/result/profile"), Some(&json!("unlocked")));
         assert_eq!(status.pointer("/result/network"), Some(&json!("main")));
@@ -353,18 +661,18 @@ mod tests {
         let (_, more) = host.round();
         assert!(!more);
         // the words are shown again only for the password
-        assert_eq!(kind(&call(&mut host, "host.profile.mnemonic", json!({"password": "two"}))), "wrong_password");
-        assert_eq!(call(&mut host, "host.profile.mnemonic", json!({"password": "one"})).pointer("/result/mnemonic"), Some(&json!(words)));
+        assert_eq!(kind(&call(&mut host, "host.profile.mnemonic", json!({"password": "synthetic-two-password"}))), "wrong_password");
+        assert_eq!(call(&mut host, "host.profile.mnemonic", json!({"password": "synthetic-one-password"})).pointer("/result/mnemonic"), Some(&json!(words)));
         assert!(call(&mut host, "host.lock", json!({})).get("result").is_some());
         assert_eq!(kind(&call(&mut host, "paycore.address", json!({}))), "locked");
-        assert!(call(&mut host, "host.unlock", json!({"password": "one"})).get("result").is_some());
+        assert!(call(&mut host, "host.unlock", json!({"password": "synthetic-one-password"})).get("result").is_some());
         let again = call(&mut host, "paycore.address", json!({}));
         assert_eq!(again.pointer("/result/address").and_then(Value::as_str), Some(address.as_str()));
         // the same words in another profile give the same address
         let mut other = Inline::new(quick(), &root.join("p2"), &root.join("g2")).unwrap_or_else(|e| unreachable!("{e}"));
-        assert_eq!(kind(&call(&mut other, "host.profile.restore", json!({"password": "x", "network": "main", "mnemonic": "not the words"}))), "bad_mnemonic");
-        assert!(call(&mut other, "host.profile.restore", json!({"password": "x", "network": "main", "mnemonic": words})).get("result").is_some());
-        assert!(call(&mut other, "host.unlock", json!({"password": "x"})).get("result").is_some());
+        assert_eq!(kind(&call(&mut other, "host.profile.restore", json!({"password": "synthetic-restore-password", "network": "main", "mnemonic": "not the words"}))), "bad_mnemonic");
+        assert!(call(&mut other, "host.profile.restore", json!({"password": "synthetic-restore-password", "network": "main", "mnemonic": words})).get("result").is_some());
+        assert!(call(&mut other, "host.unlock", json!({"password": "synthetic-restore-password"})).get("result").is_some());
         let restored = call(&mut other, "paycore.address", json!({}));
         assert_eq!(restored.pointer("/result/address").and_then(Value::as_str), Some(address.as_str()));
         let _ = std::fs::remove_dir_all(root);
@@ -385,13 +693,13 @@ mod tests {
         assert_eq!(kind(&reply(&mut host, r#"{"jsonrpc":"2.0","id":1,"method":"host.nothing"}"#)), "method_not_found");
         let long = format!(r#"{{"jsonrpc":"2.0","id":1,"method":"host.status","params":{{"x":"{}"}}}}"#, "a".repeat(MAX_REQUEST_LEN));
         assert_eq!(kind(&reply(&mut host, &long)), "invalid_request");
-        assert_eq!(kind(&call(&mut host, "host.profile.create", json!({"password": "one", "network": "automated"}))), "invalid_params");
+        assert_eq!(kind(&call(&mut host, "host.profile.create", json!({"password": "synthetic-one-password", "network": "automated"}))), "invalid_params");
         assert_eq!(kind(&call(&mut host, "host.profile.create", json!({"password": "", "network": "main"}))), "invalid_params");
-        assert!(call(&mut host, "host.profile.create", json!({"password": "one", "network": "test"})).get("result").is_some());
-        assert_eq!(kind(&call(&mut host, "host.profile.change_password", json!({"password": "no", "new_password": "two"}))), "wrong_password");
-        assert!(call(&mut host, "host.profile.change_password", json!({"password": "one", "new_password": "two"})).get("result").is_some());
-        assert_eq!(kind(&call(&mut host, "host.unlock", json!({"password": "one"}))), "wrong_password");
-        assert!(call(&mut host, "host.unlock", json!({"password": "two"})).get("result").is_some());
+        assert!(call(&mut host, "host.profile.create", json!({"password": "synthetic-one-password", "network": "test"})).get("result").is_some());
+        assert_eq!(kind(&call(&mut host, "host.profile.change_password", json!({"password": "no", "new_password": "synthetic-two-password"}))), "wrong_password");
+        assert!(call(&mut host, "host.profile.change_password", json!({"password": "synthetic-one-password", "new_password": "synthetic-two-password"})).get("result").is_some());
+        assert_eq!(kind(&call(&mut host, "host.unlock", json!({"password": "synthetic-one-password"}))), "wrong_password");
+        assert!(call(&mut host, "host.unlock", json!({"password": "synthetic-two-password"})).get("result").is_some());
         assert_eq!(call(&mut host, "host.status", json!({})).pointer("/result/network"), Some(&json!("test")));
         assert!(call(&mut host, "paycore.address", json!({})).pointer("/result/address").is_some());
         let _ = std::fs::remove_dir_all(root);
@@ -432,9 +740,9 @@ mod tests {
         let mut host = Inline::new(quick(), &root.join("p"), &root.join("g")).unwrap_or_else(|e| unreachable!("{e}")).with_chain(chain);
         let chain_of = |host: &mut Inline| call(host, "host.status", json!({})).pointer("/result/chain").cloned().unwrap_or(Value::Null);
         assert_eq!(chain_of(&mut host), json!({"configured": true, "phase": "none", "error": null, "problem": null, "starts": 0}));
-        assert!(call(&mut host, "host.profile.create", json!({"password": "one", "network": "main"})).get("result").is_some());
+        assert!(call(&mut host, "host.profile.create", json!({"password": "synthetic-one-password", "network": "main"})).get("result").is_some());
         assert_eq!(chain_of(&mut host).get("starts"), Some(&json!(0)), "nothing is started for a locked profile");
-        assert!(call(&mut host, "host.unlock", json!({"password": "one"})).get("result").is_some());
+        assert!(call(&mut host, "host.unlock", json!({"password": "synthetic-one-password"})).get("result").is_some());
         assert_eq!(chain_of(&mut host).get("starts"), Some(&json!(1)));
         let began = std::time::Instant::now();
         while chain_of(&mut host).get("phase") != Some(&json!("ready")) && began.elapsed() < std::time::Duration::from_secs(20) {
@@ -458,11 +766,11 @@ mod tests {
         let root = temp("delete");
         let (profile, guard) = (root.join("p"), root.join("g"));
         let mut host = Inline::new(quick(), &profile, &guard).unwrap_or_else(|e| unreachable!("{e}"));
-        assert_eq!(kind(&call(&mut host, "host.profile.delete", json!({"password": "one", "words": "1 a 2 b"}))), "no_profile");
-        let made = call(&mut host, "host.profile.create", json!({"password": "one", "network": "main"}));
+        assert_eq!(kind(&call(&mut host, "host.profile.delete", json!({"password": "synthetic-one-password", "words": "1 a 2 b"}))), "no_profile");
+        let made = call(&mut host, "host.profile.create", json!({"password": "synthetic-one-password", "network": "main"}));
         let words: Vec<String> = made.pointer("/result/mnemonic").and_then(Value::as_str).unwrap_or("").split(' ').map(str::to_string).collect();
         assert_eq!(words.len(), 24);
-        assert!(call(&mut host, "host.unlock", json!({"password": "one"})).get("result").is_some());
+        assert!(call(&mut host, "host.unlock", json!({"password": "synthetic-one-password"})).get("result").is_some());
         let address = call(&mut host, "paycore.address", json!({})).pointer("/result/address").cloned();
         // a neighbour's file and a neighbour's directory in the same folders
         std::fs::write(profile.join("own-nodes.txt"), "kept").unwrap_or_else(|e| unreachable!("{e}"));
@@ -474,19 +782,19 @@ mod tests {
         let w = |at: usize| words.get(at).cloned().unwrap_or_default();
         let said = |a: usize, b: usize| format!("{} {} {} {}", a.saturating_add(1), w(a), b.saturating_add(1), w(b));
         let refused = [
-            (json!({"password": "two", "words": said(6, 18)}), "wrong_password"),
-            (json!({"password": "one"}), "invalid_params"),
-            (json!({"password": "one", "words": ""}), "invalid_params"),
-            (json!({"password": "one", "words": format!("7 {}", w(6))}), "invalid_params"),
-            (json!({"password": "one", "words": format!("7 {} 7 {}", w(6), w(6))}), "invalid_params"),
-            (json!({"password": "one", "words": format!("0 {} 19 {}", w(6), w(18))}), "invalid_params"),
-            (json!({"password": "one", "words": format!("25 {} 19 {}", w(6), w(18))}), "invalid_params"),
-            (json!({"password": "one", "words": format!("x {} 19 {}", w(6), w(18))}), "invalid_params"),
-            (json!({"password": "one", "words": format!("7 {} 19 {} 3 {}", w(6), w(18), w(2))}), "invalid_params"),
-            (json!({"password": "one", "words": format!("7 {} 19 nothing", w(6))}), "wrong_words"),
-            (json!({"password": "one", "words": format!("7 nothing 19 {}", w(18))}), "wrong_words"),
+            (json!({"password": "synthetic-two-password", "words": said(6, 18)}), "wrong_password"),
+            (json!({"password": "synthetic-one-password"}), "invalid_params"),
+            (json!({"password": "synthetic-one-password", "words": ""}), "invalid_params"),
+            (json!({"password": "synthetic-one-password", "words": format!("7 {}", w(6))}), "invalid_params"),
+            (json!({"password": "synthetic-one-password", "words": format!("7 {} 7 {}", w(6), w(6))}), "invalid_params"),
+            (json!({"password": "synthetic-one-password", "words": format!("0 {} 19 {}", w(6), w(18))}), "invalid_params"),
+            (json!({"password": "synthetic-one-password", "words": format!("25 {} 19 {}", w(6), w(18))}), "invalid_params"),
+            (json!({"password": "synthetic-one-password", "words": format!("x {} 19 {}", w(6), w(18))}), "invalid_params"),
+            (json!({"password": "synthetic-one-password", "words": format!("7 {} 19 {} 3 {}", w(6), w(18), w(2))}), "invalid_params"),
+            (json!({"password": "synthetic-one-password", "words": format!("7 {} 19 nothing", w(6))}), "wrong_words"),
+            (json!({"password": "synthetic-one-password", "words": format!("7 nothing 19 {}", w(18))}), "wrong_words"),
             // the right words at the wrong places
-            (json!({"password": "one", "words": format!("19 {} 7 {}", w(6), w(18))}), if w(6) == w(18) { "" } else { "wrong_words" }),
+            (json!({"password": "synthetic-one-password", "words": format!("19 {} 7 {}", w(6), w(18))}), if w(6) == w(18) { "" } else { "wrong_words" }),
             (json!({"words": said(6, 18)}), "invalid_params"),
         ];
         for (params, expected) in refused {
@@ -499,7 +807,7 @@ mod tests {
         }
         // the words as a person types them: capitals and extra spaces
         let typed = format!("  7  {}   19 {} ", w(6).to_uppercase(), w(18));
-        assert!(call(&mut host, "host.profile.delete", json!({"password": "one", "words": typed})).get("result").is_some());
+        assert!(call(&mut host, "host.profile.delete", json!({"password": "synthetic-one-password", "words": typed})).get("result").is_some());
         assert_eq!(call(&mut host, "host.status", json!({})).pointer("/result/profile"), Some(&json!("none")));
         assert_eq!(kind(&call(&mut host, "paycore.address", json!({}))), "locked");
         let mut left = entries(&profile);
@@ -507,8 +815,8 @@ mod tests {
         assert_eq!(left.iter().filter(|n| !n.contains("lock")).collect::<Vec<_>>(), ["own-nodes.txt", "wallet-00112233445566778899aabbccddeeff"], "{left:?}");
         assert_eq!(entries(&guard), ["00112233445566778899aabbccddeeff"]);
         // nothing of it can be opened, and a new wallet can be made in its place
-        assert_eq!(kind(&call(&mut host, "host.unlock", json!({"password": "one"}))), "no_profile");
-        assert!(call(&mut host, "host.profile.create", json!({"password": "new", "network": "main"})).get("result").is_some());
+        assert_eq!(kind(&call(&mut host, "host.unlock", json!({"password": "synthetic-one-password"}))), "no_profile");
+        assert!(call(&mut host, "host.profile.create", json!({"password": "synthetic-new-password", "network": "main"})).get("result").is_some());
         let _ = std::fs::remove_dir_all(root);
     }
 }

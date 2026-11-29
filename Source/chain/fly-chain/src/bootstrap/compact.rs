@@ -1,5 +1,5 @@
 //! Local device state after this installation verified headers from its own genesis.
-use super::{atomic, invalid, Anchor};
+use super::{atomic, confirm_replace, invalid, replace_file, Anchor};
 use fly_chain_headers::{
     chain::{HeaderChain, OpenError},
     checkpoint, Net,
@@ -25,7 +25,7 @@ pub(super) struct State {
     pub(super) hash: [u8; 32],
 }
 
-fn digest(bytes: &[u8]) -> io::Result<[u8; 32]> {
+pub(super) fn digest(bytes: &[u8]) -> io::Result<[u8; 32]> {
     let mut writer = HashWriter::default();
     writer.write_fixed_bytes(bytes).map_err(io::Error::other)?;
     writer
@@ -79,14 +79,14 @@ impl State {
         let raw = match File::open(&path) {
             Ok(mut f) => {
                 let mut raw = Vec::new();
-                (&mut f).take(LIMIT as u64 + 1).read_to_end(&mut raw)?;
+                (&mut f).take((LIMIT as u64).saturating_add(1)).read_to_end(&mut raw)?;
                 raw
             }
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
                 if exists(&path)? || exists(&dir.join(SEAL))? {
                     return Err(invalid("published local checkpoint is missing"));
                 }
-                if !exists(&dir.join(super::LOG))? {
+                if !exists(&dir.join(super::LOG))? && !super::prefix::present(dir)? {
                     for slot in [false, true] {
                         if exists(&tail(dir, slot).join(fly_chain_headers::chain::FILE_NAME))? {
                             return Err(invalid(
@@ -99,40 +99,41 @@ impl State {
             }
             Err(e) => return Err(e),
         };
-        if raw.len() <= HEADER + 32
+        let bad_schema = || invalid("local checkpoint schema or network mismatch");
+        let (record, checksum) = raw.split_last_chunk::<32>().ok_or_else(bad_schema)?;
+        let (header, bytes) = record.split_first_chunk::<HEADER>().ok_or_else(bad_schema)?;
+        if bytes.is_empty()
             || raw.len() > LIMIT
-            || raw[..8] != *MAGIC
-            || raw[8] != net.tag()
-            || raw[9..41] != net.genesis_hash()
-            || raw[41] > 1
+            || header.get(..8) != Some(MAGIC.as_slice())
+            || header[8] != net.tag()
+            || header.get(9..41) != Some(net.genesis_hash().as_slice())
+            || header[41] > 1
         {
             return Err(invalid("local checkpoint schema or network mismatch"));
         }
-        let end = raw.len() - 32;
-        if raw[end..] != digest(&raw[..end])? {
+        if *checksum != digest(record)? {
             return Err(invalid("local checkpoint integrity mismatch"));
         }
         let work = u64::from_be_bytes(
-            raw[42..50]
+            header.get(42..50).ok_or_else(bad_schema)?
                 .try_into()
                 .map_err(|_| invalid("invalid work"))?,
         );
-        let hash = raw[50..82]
+        let hash = header.get(50..82).ok_or_else(bad_schema)?
             .try_into()
             .map_err(|_| invalid("invalid tip hash"))?;
-        let bytes = raw[HEADER..end].to_vec();
         let checked =
-            checkpoint::check(&bytes, net).map_err(|_| invalid("invalid local checkpoint"))?;
+            checkpoint::check(bytes, net).map_err(|_| invalid("invalid local checkpoint"))?;
         if work < checked.anchor.total_difficulty().to_num() {
             return Err(invalid("invalid published work"));
         }
         Ok(Some(Self {
-            slot: raw[41] != 0,
+            slot: header[41] != 0,
             work,
             hash,
             anchor: Anchor {
                 height: checked.height(),
-                bytes,
+                bytes: bytes.to_vec(),
             },
         }))
     }
@@ -152,6 +153,11 @@ impl State {
     }
 
     pub(super) fn publish(&self, dir: &Path, net: Net) -> io::Result<()> {
+        self.replace(dir, net)?;
+        self.confirm(dir, net)
+    }
+
+    pub(super) fn replace(&self, dir: &Path, net: Net) -> io::Result<()> {
         let start = checkpoint::check(&self.anchor.bytes, net)
             .map_err(|_| invalid("invalid checkpoint at publication"))?;
         if start.height() != self.anchor.height
@@ -168,7 +174,11 @@ impl State {
         bytes.extend_from_slice(&self.hash);
         bytes.extend_from_slice(&self.anchor.bytes);
         bytes.extend_from_slice(&digest(&bytes)?);
-        atomic(dir, NAME, &bytes)?;
+        replace_file(dir, NAME, &bytes)
+    }
+
+    pub(super) fn confirm(&self, dir: &Path, net: Net) -> io::Result<()> {
+        confirm_replace(dir, NAME)?;
         let stored =
             Self::read(dir, net)?.ok_or_else(|| invalid("missing checkpoint after publication"))?;
         if stored.hash != self.hash
