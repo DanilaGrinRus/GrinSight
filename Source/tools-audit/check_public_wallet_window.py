@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 import time
 
-from check_import_and_sync import Host, require
+from check_import_and_sync import Host, portable_program, require
 from upgrade_window import observe_window
 
 
@@ -54,8 +54,8 @@ def run(args, root):
     Path(env["APPDATA"]).mkdir()
     subprocess.run([args.exe, "--prepare-only"], cwd=root, env=env, check=True, capture_output=True,
                    timeout=120, creationflags=subprocess.CREATE_NO_WINDOW)
-    chain, = local.rglob("bin/fly-chain.exe")
-    host = chain.with_name("fly-paycore-host.exe")
+    chain, host = (portable_program(local, name) for name in ("chain", "host"))
+    require(chain.parent == host.parent, "portable components are from different runtimes")
     installed = root / "GrinSight.exe"
     shutil.copyfile(args.exe, installed)
     require(sha(installed) == sha(args.exe), "portable test copy differs")
@@ -105,7 +105,8 @@ def run(args, root):
             panel = result["status"]["ready_panel"]
             require(panel["stable"] and panel["modal_absent"] and panel["green_text_pixels"] >= 3 and panel["green_dot_pixels"] >= 3,
                     "persistent ready panel did not pass its window check")
-    require(not any(profile.rglob("autonomous-headers-v1.bin")), "unexpected genesis history")
+    require(not any(profile.rglob("autonomous-index-v1.bin"))
+                and not any(profile.rglob("autonomous-headers-v1.bin")), "unexpected genesis history")
 
 
 if __name__ == "__main__":

@@ -10,7 +10,7 @@ def query(host, method, params):
     body = json.dumps(dict(jsonrpc="2.0", id=1, method=method, params=params)).encode()
     request = urllib.request.Request("https://" + host + "/v2/foreign", data=body,
                                      headers={"Content-Type": "application/json",
-                                              "User-Agent": "GrinFlySight/0.4.7A"})
+                                              "User-Agent": "GrinSight-audit"})
     with urllib.request.urlopen(request, timeout=15) as response:
         result = json.load(response)
     return result["result"]["Ok"]

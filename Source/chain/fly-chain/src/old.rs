@@ -4,7 +4,7 @@
 //! wallet restored from its seed has outputs from before that, and it can
 //! find them only by trying its keys on the range proofs of everything
 //! unspent. The state that was collected does not hold range proofs; they
-//! are fetched here, when a wallet asks, and not kept.
+//! are fetched here on demand and cached until the wallet records completion.
 //!
 //! The range proofs are asked for the way the state was: in segments of the
 //! rangeproof MMR at the archive header the nodes serve now, each put
@@ -21,6 +21,7 @@
 //! is in the state held here. Such a piece is given at once, without
 //! range proofs, and nobody is asked for anything: all a node can see is
 //! that the range proofs of the newest stretches are read.
+mod cache;
 use crate::schedule::Schedule;
 use fly_chain_headers::hash_bytes;
 use fly_chain_state::advance::Live;
@@ -29,9 +30,11 @@ use fly_chain_state::Bitmap;
 use fly_paycore_chain_port::{OldOutputs, OutputFact, Tip, Unknown};
 use grin_core::core::hash::{Hash, Hashed};
 use grin_core::core::{pmmr, BlockHeader, Segment, SegmentIdentifier};
+use grin_core::ser::{ser_vec, ProtocolVersion};
 use grin_util::secp::pedersen::RangeProof;
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 /// Pieces fetched ahead of the one the wallet asked for last.
@@ -50,10 +53,12 @@ pub const HEDGE_AFTER: Duration = Duration::from_secs(if cfg!(feature = "test-ne
 /// The requests to send now: the piece the wallet waits for, `first`, once
 /// more of a second peer when the first peer has kept it for
 /// [`HEDGE_AFTER`]; then the window `wanted`.
-fn asks(schedule: &mut Schedule<u64>, now: Instant, first: Option<u64>, wanted: &[u64], peers: &[SocketAddr]) -> Vec<(SocketAddr, u64)> {
+fn asks<K: Copy + PartialEq>(schedule: &mut Schedule<K>, now: Instant, first: Option<K>, wanted: &[K], peers: &[SocketAddr]) -> Vec<(SocketAddr, K)> {
     let mut asks = Vec::new();
-    if let Some(addr) = first.and_then(|first| schedule.hedge(now, first, HEDGE_AFTER, peers)) {
-        asks.extend(first.map(|first| (addr, first)));
+    if let Some(first) = first {
+        if let Some(addr) = schedule.hedge(now, first, HEDGE_AFTER, peers) {
+            asks.push((addr, first));
+        }
     }
     asks.extend(schedule.plan(now, wanted, peers));
     asks
@@ -107,7 +112,10 @@ struct Unspent {
 #[derive(Default)]
 pub struct Old {
     at: Option<At>,
-    schedule: Schedule<u64>,
+    schedule: Schedule<SegmentIdentifier>,
+    cache: Option<cache::Cache>,
+    large: bool,
+    completed: bool,
     held: BTreeMap<u64, Piece>,
     /// The piece the wallet asked for last, and when.
     asked: Option<(u64, Instant)>,
@@ -158,6 +166,33 @@ impl Old {
         Old::default()
     }
 
+    /// Persistent search in the profile's chain directory.
+    pub fn for_profile(root: &Path) -> Self {
+        Self {
+            cache: Some(cache::Cache::new(root)),
+            large: true,
+            ..Self::new()
+        }
+    }
+
+    /// Called only once the wallet has durably committed the final piece.
+    pub fn completed(&mut self) -> std::io::Result<()> {
+        self.asked = None;
+        self.completed = true;
+        self.schedule.withdraw(|_| true);
+        self.held.clear();
+        self.unspent = None;
+        if let Some(cache) = &mut self.cache {
+            cache.clear_except(None)?;
+        }
+        Ok(())
+    }
+
+    /// In-flight rangeproof requests already charged to this peer.
+    pub(crate) fn outstanding(&self, addr: SocketAddr) -> usize {
+        self.schedule.out_to(addr)
+    }
+
     /// How many pieces are held.
     pub fn held(&self) -> usize {
         self.held.len()
@@ -180,6 +215,10 @@ impl Old {
         }
         self.schedule = Schedule::new();
         self.answered.clear();
+        self.large = self.cache.is_some();
+        if let Some(cache) = &mut self.cache {
+            let _ = cache.clear_except(Some(hash));
+        }
         self.at = live.bitmap_at(header.height).map(|bitmap| At {
             pieces: rangeproof_segments(header),
             header: header.clone(),
@@ -193,6 +232,11 @@ impl Old {
     /// is gone is not in it and may be alive on the other. Everything is
     /// fetched again.
     pub fn taken_back(&mut self) {
+        // Follow the existing rollback rule even if the old archive is still on
+        // the new branch. A restart alone keeps the verified segment cache.
+        if let Some(cache) = &mut self.cache {
+            let _ = cache.clear_except(None);
+        }
         self.held.clear();
         self.at = None;
         self.unspent = None;
@@ -213,8 +257,28 @@ impl Old {
             return Vec::new();
         };
         // what the wallet gets without range proofs is not fetched
-        let wanted = ask_ahead(piece.max(self.bare), at.pieces, |idx| self.held.contains_key(&idx));
+        let start = piece.max(self.bare);
         let hash = at.hash;
+        let mut wanted = Vec::new();
+        for idx in ask_ahead(start, at.pieces, |idx| self.held.contains_key(&idx)) {
+            let single = SegmentIdentifier {
+                height: SEGMENT_HEIGHT,
+                idx,
+            };
+            let double = SegmentIdentifier { height: 12, idx: idx / 2 };
+            if idx != start && self.cache.as_ref().is_some_and(|c| c.has(single) || c.has(double)) {
+                continue;
+            }
+            let first = idx & !1;
+            let id = if self.large && first >= start && first.saturating_add(1) < at.pieces {
+                double
+            } else {
+                single
+            };
+            if wanted.last() != Some(&id) {
+                wanted.push(id);
+            }
+        }
         // The first request at an archive header makes a node build its
         // state there, and that can take longer than an answer is waited
         // for. Until a node has answered at this header it is asked one
@@ -226,27 +290,41 @@ impl Old {
             .copied()
             .collect();
         // the piece the wallet waits for, if it is not here yet
-        let first = Some(piece.max(self.bare)).filter(|idx| *idx < at.pieces && !self.held.contains_key(idx));
+        let first = wanted
+            .first()
+            .copied()
+            .filter(|id| !self.held.contains_key(&start) && (if id.height == 12 { start / 2 } else { start }) == id.idx);
         asks(&mut self.schedule, now, first, &wanted, &ready)
             .into_iter()
-            .map(|(addr, idx)| (addr, hash, SegmentIdentifier { height: SEGMENT_HEIGHT, idx }))
+            .map(|(addr, id)| (addr, hash, id))
             .collect()
     }
 
     /// Give up on requests that have waited too long. Returns the peers
     /// that have left too many unanswered.
     pub fn expire(&mut self, now: Instant) -> Vec<SocketAddr> {
+        if self.large && self.schedule.overdue(now, |id| id.height == 12) {
+            self.large = false;
+            self.schedule.withdraw(|id| id.height == 12);
+        }
         self.schedule.expire(now)
     }
 
     /// A peer is gone.
     pub fn forget(&mut self, addr: SocketAddr) {
+        if self.schedule.out_to(addr) > 0 && self.large {
+            self.large = false;
+            self.schedule.withdraw(|id| id.height == 12);
+        }
         self.schedule.forget(addr);
         self.answered.retain(|known| *known != addr);
     }
 
     /// A segment of the rangeproof MMR from `from`, for the header `block`.
     pub fn arrived(&mut self, from: SocketAddr, block: Hash, segment: Segment<RangeProof>, live: &Live) -> Came {
+        if self.completed {
+            return Came::Unasked;
+        }
         match self.arrived_inner(from, block, segment, live) {
             Came::Unasked if self.schedule.stray(from) => Came::Pushy,
             came => came,
@@ -254,22 +332,38 @@ impl Old {
     }
 
     fn arrived_inner(&mut self, from: SocketAddr, block: Hash, segment: Segment<RangeProof>, live: &Live) -> Came {
-        let Some(at) = self.at.as_ref().filter(|at| at.hash == block) else {
+        let Some(_) = self.at.as_ref().filter(|at| at.hash == block) else {
             return Came::Unasked;
         };
-        let idx = segment.id().idx;
-        if segment.id().height != SEGMENT_HEIGHT || !self.schedule.answered(from, idx) {
+        let id = segment.id();
+        if !matches!(id.height, 11 | 12) || !self.schedule.answered(from, id) {
             return Came::Unasked;
         }
-        let (first, last) = segment.segment_pos_range(at.header.output_mmr_size);
+        let encoded = self.cache.as_ref().and_then(|_| ser_vec(&segment, ProtocolVersion::local()).ok());
+        let result = self.accept(segment, live);
+        if result == Came::Taken {
+            if let (Some(cache), Some(bytes)) = (&mut self.cache, encoded) {
+                let _ = cache.save(block, id, &bytes);
+            }
+            if !self.answered.contains(&from) {
+                self.answered.push(from);
+            }
+        }
+        result
+    }
+
+    fn accept(&mut self, segment: Segment<RangeProof>, live: &Live) -> Came {
+        let Some(at) = &self.at else { return Came::Unasked };
+        let id = segment.id();
         let proofs = match rangeproofs_of(segment, &at.header, &at.bitmap) {
             Ok(proofs) => proofs,
             Err(Refused::NotWanted) => return Came::Unasked,
-            Err(Refused::Invalid | Refused::Unreadable) => return Came::Invalid,
+            Err(Refused::Invalid | Refused::Unreadable | Refused::OutputAssembly) => return Came::Invalid,
         };
         // Each proof with the output it belongs to. An output that has
         // been spent since the archive header is not among the unspent
         // any more, and its proof is dropped.
+        let (first, last) = id.segment_pos_range(at.header.output_mmr_size);
         let unspent = live.unspent_between(first, last);
         let mut proofs = proofs.into_iter().peekable();
         let mut outputs = Vec::new();
@@ -286,15 +380,26 @@ impl Old {
             // an unspent output without a proof here is younger than the
             // archive header: the wallet has it from its block
         }
-        self.held.insert(
-            idx,
-            Piece {
-                before: at.header.height,
-                outputs,
-            },
-        );
-        if !self.answered.contains(&from) {
-            self.answered.push(from);
+        let first_piece = if id.height == 12 { id.idx.saturating_mul(2) } else { id.idx };
+        let count = if id.height == 12 { 2 } else { 1 };
+        let mut outputs = outputs.into_iter().peekable();
+        for piece in (first_piece..first_piece.saturating_add(count)).take_while(|p| *p < at.pieces) {
+            let single = SegmentIdentifier {
+                height: SEGMENT_HEIGHT,
+                idx: piece,
+            };
+            let (_, end) = single.segment_pos_range(at.header.output_mmr_size);
+            let mut part = Vec::new();
+            while let Some(item) = outputs.next_if(|item| item.pos <= end) {
+                part.push(item);
+            }
+            self.held.insert(
+                piece,
+                Piece {
+                    before: at.header.height,
+                    outputs: part,
+                },
+            );
         }
         Came::Taken
     }
@@ -308,6 +413,7 @@ impl Old {
     /// that block is of the chain followed here. A piece that was full by
     /// then is answered from `live`, without range proofs.
     pub fn ask(&mut self, piece: u64, known_leaves: Option<u64>, now: Instant, live: &Live) -> Result<OldOutputs, Unknown> {
+        self.completed = false;
         self.asked = Some((piece, now));
         // the wallet does not go back, except after blocks were taken
         // back, and then nothing is held
@@ -316,6 +422,31 @@ impl Old {
         self.bare = known_leaves.map_or(0, full_pieces).min(pieces);
         if piece < self.bare {
             return self.bare_piece(piece, live);
+        }
+        if piece >= pieces {
+            return Err(Unknown);
+        }
+        if !self.held.contains_key(&piece) {
+            let hash = self.at.as_ref().ok_or(Unknown)?.hash;
+            for id in [
+                SegmentIdentifier { height: 11, idx: piece },
+                SegmentIdentifier {
+                    height: 12,
+                    idx: piece / 2,
+                },
+            ] {
+                if !self.cache.as_ref().is_some_and(|c| c.has(id)) {
+                    continue;
+                }
+                if let Some(segment) = self.cache.as_ref().and_then(|c| c.load(hash, id)) {
+                    if self.accept(segment, live) == Came::Taken {
+                        break;
+                    }
+                }
+                if let Some(c) = &mut self.cache {
+                    c.discard(hash, id);
+                }
+            }
         }
         let held = self.held.get(&piece).ok_or(Unknown)?;
         let outputs = held

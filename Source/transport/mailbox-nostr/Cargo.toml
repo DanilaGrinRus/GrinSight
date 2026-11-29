@@ -16,6 +16,8 @@ nostr-sdk = { version = "=0.44.1", default-features = false, features = ["nip44"
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "time"] }
 chacha20poly1305 = "=0.10.1"
 sha2 = "=0.10.9"
+hmac = "0.12"
+tempfile = "3.27"
 zeroize = "1"
 getrandom = "0.2"
 

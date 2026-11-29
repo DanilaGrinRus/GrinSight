@@ -148,6 +148,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     /// themselves and for tests.
     pub fn set_onion(&mut self, port: Box<dyn Onion>) {
         self.onion.port = Some(port);
+        self.onion.asks.clear();
         self.onion.error = None;
     }
 
@@ -156,6 +157,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     pub fn set_onion_factory(&mut self, factory: OnionFactory) {
         self.onion.factory = Some(factory);
         self.onion.port = None;
+        self.onion.asks.clear();
         self.onion.error = None;
         let Some(factory) = self.onion.factory.as_mut() else {
             return;
@@ -346,13 +348,11 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             Ok(()) => {
                 self.onion.sends.remove(op);
                 if self.auto_sign {
-                    if let Some(sel) = self.ports.chain.selected_tip() {
-                        match self.core.send_finalize_held_at(op, sel) {
-                            Ok(_) => return Ok(Some(json!({ "kind": "reply_signed", "op": hex(op) }))),
-                            Err(CoreError::Refused(_)) => {}
-                            Err(CoreError::UnknownOutcome) => return Ok(Some(json!({ "kind": "unknown_outcome", "op": hex(op) }))),
-                            Err(e) => return Err(e.into()),
-                        }
+                    match self.auto_finalize_held(op) {
+                        Ok(()) => return Ok(Some(json!({ "kind": "reply_signed", "op": hex(op) }))),
+                        Err(CoreError::Refused(_)) => {}
+                        Err(CoreError::UnknownOutcome) => return Ok(Some(json!({ "kind": "unknown_outcome", "op": hex(op) }))),
+                        Err(e) => return Err(e.into()),
                     }
                 }
                 Ok(Some(json!({ "kind": "reply_held", "op": hex(op) })))
@@ -422,8 +422,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
 
     /// The user said yes to a payment that waits (K154): sign the reply
     /// and give it to the sender, who is still connected.
-    pub(crate) fn onion_accept(&mut self, id: u64) -> Result<Value, Fail> {
-        let Some(at) = self.onion.asks.iter().position(|ask| ask.id == id) else {
+    pub(crate) fn onion_accept(&mut self, id: u64, shown_slate: &[u8; 16]) -> Result<Value, Fail> {
+        let Some(at) = self.onion.asks.iter().position(|ask| ask.id == id && ask.slate_id == *shown_slate) else {
             return Err(CoreError::Refused("the sender no longer waits").into());
         };
         let ask = self.onion.asks.remove(at);
@@ -431,6 +431,9 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             if let Some(port) = self.onion.port.as_mut() {
                 port.answer(ask.id, &rpc_err(&ask.rpc_id, "the owner of the wallet did not answer in time"));
             }
+            return Err(CoreError::Refused("the sender no longer waits").into());
+        }
+        if !self.onion.port.as_mut().is_some_and(|port| port.awaiting(ask.id)) {
             return Err(CoreError::Refused("the sender no longer waits").into());
         }
         let now = self.ports.clock.confirmed_time();
@@ -444,10 +447,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             }
         };
         let reply: Value = serde_json::from_slice(&s2).map_err(|_| CoreError::Build)?;
-        if let Some(port) = self.onion.port.as_mut() {
-            port.answer(ask.id, &rpc_ok(&ask.rpc_id, reply));
-        }
-        Ok(json!({ "slate": self.slate_out(&s2)?, "slate_id": hex(&ask.slate_id) }))
+        let reply_queued = self.onion.port.as_mut().is_some_and(|port| port.answer(ask.id, &rpc_ok(&ask.rpc_id, reply)));
+        Ok(json!({ "slate": self.slate_out(&s2)?, "slate_id": hex(&ask.slate_id), "reply_queued": reply_queued }))
     }
 
     /// The user said no.

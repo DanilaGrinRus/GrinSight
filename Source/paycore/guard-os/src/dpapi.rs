@@ -1,8 +1,7 @@
 //! DPAPI: the key is wrapped for the current Windows user on this machine.
 //!
-//! This is the only module of the payment core that contains `unsafe`: two
-//! calls into `crypt32.dll` and the release of the buffer they return.
-#![allow(unsafe_code)]
+//! The FFI allowance is confined to the two entry points in `crypt32.dll`
+//! and the function which takes ownership of the buffer they return.
 
 use crate::Protector;
 use core::ffi::c_void;
@@ -59,6 +58,7 @@ fn refused(what: &'static str) -> io::Error {
 }
 
 /// Copy the buffer DPAPI returned, wipe it and give it back to the system.
+#[allow(unsafe_code)]
 fn take(out: DataBlob) -> io::Result<Zeroizing<Vec<u8>>> {
     if out.pb_data.is_null() {
         return Err(refused("no data returned"));
@@ -95,6 +95,7 @@ fn blob(bytes: &[u8]) -> io::Result<DataBlob> {
 }
 
 impl Protector for Dpapi {
+    #[allow(unsafe_code)]
     fn protect(&self, plain: &[u8]) -> io::Result<Vec<u8>> {
         let input = blob(plain)?;
         let entropy = blob(ENTROPY)?;
@@ -122,6 +123,7 @@ impl Protector for Dpapi {
         Ok(take(out)?.to_vec())
     }
 
+    #[allow(unsafe_code)]
     fn unprotect(&self, wrapped: &[u8]) -> io::Result<Zeroizing<Vec<u8>>> {
         let input = blob(wrapped)?;
         let entropy = blob(ENTROPY)?;

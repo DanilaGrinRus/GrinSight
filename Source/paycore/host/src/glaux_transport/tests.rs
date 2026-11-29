@@ -1,0 +1,426 @@
+#[path = "../../../../test-support/checked.rs"]
+mod checked;
+use checked::{Checked, CheckedError, TestFailure, TestResult};
+
+use super::*;
+use tempfile::tempdir;
+
+fn identity(n: u8) -> TestResult<GlauxIdentity> {
+    GlauxIdentity::from_profile_root(&[n; 32]).checked()
+}
+fn reserve() -> TestResult<SocketAddr> {
+    Ok(TcpListener::bind("127.0.0.1:0")
+        .checked()?
+        .local_addr()
+        .checked()?)
+}
+fn peer(i: &GlauxIdentity, endpoint: SocketAddr) -> GlauxPeer {
+    GlauxPeer {
+        key: i.key(),
+        recipient: i.recipient(),
+        endpoint,
+    }
+}
+fn receipt(mut attempt: impl FnMut() -> TestResult<Published>) -> TestResult<Published> {
+    let started = Instant::now();
+    let limit = IO_BUDGET.checked_add(Duration::from_secs(2)).checked()?;
+    loop {
+        let result = attempt()?;
+        if result != Published::Busy {
+            return Ok(result);
+        }
+        assert!(
+            started.elapsed() < limit,
+            "no transport result within the local test budget"
+        );
+        thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[test]
+fn wrong_sender_recipient_type_and_damaged_ciphertext_are_refused() -> TestResult {
+    let (a, b, c) = (identity(1)?, identity(2)?, identity(3)?);
+    assert_eq!(a.public(), identity(1)?.public());
+    assert_eq!(a.recipient(), identity(1)?.recipient());
+    assert_ne!(a.public(), b.public());
+    let addr = reserve()?;
+    let for_b = contacts(&a, vec![peer(&b, addr)]).checked()?;
+    let allowed = contacts(&b, vec![peer(&a, addr)]).checked()?;
+    use bech32::{ToBase32, Variant};
+    let mut weak = peer(&b, addr);
+    weak.recipient = bech32::encode("age", [0u8; 32].to_base32(), Variant::Bech32).checked()?;
+    assert!(contacts(&a, vec![weak]).is_err());
+    let plain = "GSTEXT1\nprivate message";
+    let sealed = a.data(for_b.get(&b.key()).checked()?, plain).checked()?;
+    let (_, cipher) = destination(&sealed).checked()?;
+    assert!(cipher.starts_with(b"age-encryption.org/v1"));
+    assert!(!cipher.windows(plain.len()).any(|w| w == plain.as_bytes()));
+    assert_eq!(
+        b.open(&allowed, cipher, false).checked()?.body.as_slice(),
+        plain.as_bytes()
+    );
+    assert!(c.open(&allowed, cipher, false).is_err());
+    assert!(b.open(&Contacts::new(), cipher, false).is_err());
+    assert!(b.open(&allowed, cipher, true).is_err());
+    let mut changed = cipher.to_vec();
+    *changed.last_mut().checked()? ^= 1;
+    assert!(b.open(&allowed, &changed, false).is_err());
+    assert!(destination(&Envelope {
+        bytes: changed,
+        ..sealed
+    })
+    .is_err());
+    Ok(())
+}
+
+#[test]
+fn receipt_requires_remote_durable_storage_and_binds_both_contact_and_event() -> TestResult {
+    let (a, b, c) = (identity(7)?, identity(8)?, identity(9)?);
+    let (ad, bd) = (tempdir().checked()?, tempdir().checked()?);
+    let (ax, bx) = (reserve()?, reserve()?);
+    let mut sender =
+        GlauxMailbox::start(a.clone(), ax, vec![peer(&b, bx), peer(&c, bx)], ad.path()).checked()?;
+    let body = "GSTEXT1\nsecret text";
+    let e = sender.seal(&b.key(), body).checked()?;
+    // No write to the destination until publish. A different contact cannot acknowledge for it.
+    let fake = TcpListener::bind(bx).checked()?;
+    let c2 = c.clone();
+    let a2 = a.clone();
+    let e2 = e.clone();
+    let fake_server = thread::spawn(move || -> TestResult {
+        let contacts = contacts(&c2, vec![peer(&a2, ax)]).checked()?;
+        for wrong_sender in [true, false] {
+            let mut net = Connection {
+                stream: fake.accept().checked()?.0,
+                deadline: Instant::now() + IO_BUDGET,
+            };
+            let ciphertext = net.frame().checked()?;
+            assert_eq!(hash(&ciphertext), e2.event_id);
+            assert!(!ciphertext.windows(body.len()).any(|w| w == body.as_bytes()));
+            let (sign, id) = if wrong_sender {
+                (&c2, e2.event_id)
+            } else {
+                (&b, [99; 32])
+            };
+            net.send(&sign.ack(contacts.get(&a2.key()).checked()?, &id, e2.expires_at).checked()?)
+                .checked()?;
+        }
+        Ok(())
+    });
+    assert_eq!(receipt(|| Ok(sender.publish_chat(&e)))?, Published::Unknown);
+    assert_eq!(receipt(|| Ok(sender.publish_chat(&e)))?, Published::Unknown);
+    fake_server.join().checked()??;
+
+    let b = identity(8)?;
+    let receiver = GlauxMailbox::start(b.clone(), bx, vec![peer(&a, ax)], bd.path()).checked()?;
+    // A collision with a directory simulates an unwritable final inbox entry.
+    let pending = bd
+        .path()
+        .join("glaux-mail-v1/inbox")
+        .join(hex(&e.event_id))
+        .with_extension("pending");
+    std::fs::create_dir(&pending).checked()?;
+    assert_eq!(receipt(|| Ok(sender.publish_chat(&e)))?, Published::Unknown);
+    std::fs::remove_dir(&pending).checked()?;
+    assert_eq!(receipt(|| Ok(sender.publish_chat(&e)))?, Published::Accepted);
+    drop(receiver);
+    let mut receiver = GlauxMailbox::start(b.clone(), bx, vec![peer(&a, ax)], bd.path()).checked()?;
+    let got = receiver.next_incoming().checked()?;
+    assert_eq!(
+        (got.id, got.from, got.text.as_str()),
+        (e.event_id, a.key(), body)
+    );
+    receiver.done(&got.id);
+    assert_eq!(receipt(|| Ok(sender.publish_chat(&e)))?, Published::Accepted);
+    assert!(receiver.next_incoming().is_none());
+    Ok(())
+}
+
+#[test]
+fn reply_is_saved_before_dial_and_replayed_byte_for_byte_after_restart() -> TestResult {
+    let (a, b) = (identity(4)?, identity(5)?);
+    let (ad, bd) = (tempdir().checked()?, tempdir().checked()?);
+    let (ax, bx) = (reserve()?, reserve()?);
+    let mut sender = GlauxMailbox::start(a.clone(), ax, Vec::new(), ad.path()).checked()?;
+    let mut receiver = GlauxMailbox::start(b.clone(), bx, vec![peer(&a, ax)], bd.path()).checked()?;
+    assert!(sender.seal(&b.key(), "S1").is_err());
+    sender.update_peers(vec![peer(&b, bx)]).checked()?;
+    assert!(sender.update_peers(vec![peer(&a, ax)]).is_err());
+    let original = sender.seal(&b.key(), "S1").checked()?;
+    assert!(original
+        .bytes
+        .starts_with(fly_paycore_mailbox::GLAUX_ENVELOPE_MAGIC));
+    assert_eq!(receipt(|| Ok(sender.publish(&original)))?, Published::Accepted);
+    let req = receiver.next_incoming().checked()?;
+    assert_eq!(req.text, "S1");
+    drop(sender);
+    assert_eq!(
+        receipt(|| Ok(receiver.reply(&req.id, "S2")))?,
+        Published::Unknown
+    );
+    let first = receiver
+        .shared
+        .store
+        .lock()
+        .checked()?
+        .reply(&req.id)
+        .checked()?
+        .checked()?;
+    drop(receiver);
+    let mut sender = GlauxMailbox::start(a.clone(), ax, vec![peer(&b, bx)], ad.path()).checked()?;
+    let mut receiver = GlauxMailbox::start(b.clone(), bx, vec![peer(&a, ax)], bd.path()).checked()?;
+    // A replacement text must never cause a second reply to be sealed.
+    assert_eq!(
+        receipt(|| Ok(receiver.reply(&req.id, "replacement")))?,
+        Published::Accepted
+    );
+    let got = sender.next_incoming().checked()?;
+    assert_eq!((got.id, got.text.as_str()), (first.event_id, "S2"));
+    sender.done(&got.id);
+    assert_eq!(
+        receipt(|| receiver.resend_reply(&req.id).checked())?,
+        Published::Accepted
+    );
+    assert_eq!(
+        receiver
+            .shared
+            .store
+            .lock()
+            .checked()?
+            .reply(&req.id)
+            .checked()?,
+        Some(first)
+    );
+    assert!(sender.next_incoming().is_none());
+
+    let file = bd
+        .path()
+        .join("glaux-mail-v1/replies")
+        .join(hex(&req.id))
+        .with_extension("reply");
+    std::fs::write(&file, b"truncated").checked()?;
+    assert_eq!(receiver.reply(&req.id, "replacement"), Published::Busy);
+    assert_eq!(std::fs::read(file).checked()?, b"truncated");
+    Ok(())
+}
+
+#[test]
+fn admitted_legacy_mail_survives_network_expiry_restart_and_damaged_neighbour() -> TestResult {
+    let (sender, receiver) = (identity(10)?, identity(11)?);
+    let dir = tempdir().checked()?;
+    let addr = reserve()?;
+    let sender_addr = reserve()?;
+    let to = contacts(&sender, vec![peer(&receiver, addr)]).checked()?;
+    let from = contacts(&receiver, vec![peer(&sender, sender_addr)]).checked()?;
+    let cipher = sender
+        .data_at(to.get(&receiver.key()).checked()?, 1000, b"original S1")
+        .checked()?;
+    let id = hash(&cipher);
+    let admitted = receiver.open_at(&from, &cipher, false, 900).checked()?;
+    assert!(receiver.open_at(&from, &cipher, false, 1000).is_err());
+    {
+        let store = Store::open(dir.path(), receiver.clone()).checked()?;
+        store.accept(&id, admitted.deadline, &cipher).checked()?;
+    }
+    let inbox = dir.path().join("glaux-mail-v1/inbox");
+    let damaged = inbox.join(hex(&[0; 32])).with_extension("pending");
+    std::fs::write(&damaged, b"short").checked()?;
+    let mut mailbox = GlauxMailbox::start(
+        receiver.clone(),
+        addr,
+        vec![peer(&sender, sender_addr)],
+        dir.path(),
+    )
+    .checked()?;
+    mailbox.confirmed_time(2000);
+    assert!(mailbox.owns_incoming(&id).checked()?); // Before any poll after restart.
+    let message = mailbox.next_incoming().checked()?;
+    assert_eq!((message.id, message.text.as_str()), (id, "original S1"));
+    assert!(damaged.with_extension("bad").is_file());
+    assert!(mailbox.current_problem().checked()?.contains("damaged"));
+    let reply = mailbox.store_reply(&id, "chosen S2").checked()?;
+    mailbox.confirmed_time(reply.expires_at);
+    assert_eq!(mailbox.reply(&id, "replacement"), Published::Expired);
+    assert_eq!(
+        mailbox
+            .shared
+            .store
+            .lock()
+            .checked()?
+            .reply(&id)
+            .checked()?
+            .checked()?
+            .event_id,
+        reply.event_id
+    );
+    mailbox.finish_incoming(&id).checked()?;
+    assert!(mailbox.next_incoming().is_none());
+    Ok(())
+}
+
+#[test]
+fn only_confirmed_time_reclaims_done_and_persisted_floor_blocks_replay_after_restart() -> TestResult {
+    let (a, b) = (identity(12)?, identity(13)?);
+    let dir = tempdir().checked()?;
+    let to = contacts(&a, vec![peer(&b, reserve()?)]).checked()?;
+    let cipher = a.data_at(to.get(&b.key()).checked()?, 900, b"processed").checked()?;
+    let id = hash(&cipher);
+    let second = a.data_at(to.get(&b.key()).checked()?, 5000, b"still pending").checked()?;
+    let inbox = dir.path().join("glaux-mail-v1/inbox");
+    let mut store = Store::open(dir.path(), b.clone()).checked()?;
+    store.accept(&id, 900, &cipher).checked()?;
+    store.done(&id).checked()?;
+    for n in 0..511 {
+        std::fs::write(inbox.join(format!("{n:064x}.bad")), []).checked()?;
+    }
+    assert!(store.accept(&hash(&second), 5000, &second).is_err());
+    let done = inbox.join(hex(&id)).with_extension("done");
+    assert!(done.exists()); // Local wall clock is far beyond 900.
+    store.note_time(901);
+    store.accept(&hash(&second), 5000, &second).checked()?;
+    assert!(!done.exists());
+    drop(store);
+    let mut store = Store::open(dir.path(), b).checked()?;
+    store.note_time(100);
+    assert!(store.confirmed_expiry(900));
+    assert!(store.accept(&id, 900, &cipher).is_err());
+    assert!(store.owns(&hash(&second)).checked()?);
+    Ok(())
+}
+
+#[test]
+fn an_outbound_chat_socket_wait_does_not_block_mailbox_calls_or_duplicate_the_attempt() -> TestResult {
+    let (a, b) = (identity(21)?, identity(22)?);
+    let dir = tempdir().checked()?;
+    let slow = TcpListener::bind("127.0.0.1:0").checked()?;
+    let addr = slow.local_addr().checked()?;
+    let mut mailbox =
+        GlauxMailbox::start(a.clone(), reserve()?, vec![peer(&b, addr)], dir.path()).checked()?;
+    let e = mailbox.seal(&b.key(), "message").checked()?;
+    let started = Instant::now();
+    assert_eq!(mailbox.publish_chat(&e), Published::Busy);
+    assert!(mailbox.next_incoming().is_none());
+    assert_eq!(mailbox.publish_chat(&e), Published::Busy);
+    assert_eq!(mailbox.sending.len(), 1);
+    assert!(started.elapsed() < IO_BUDGET / 2);
+    drop(slow);
+    assert_eq!(receipt(|| Ok(mailbox.publish_chat(&e)))?, Published::Unknown);
+    Ok(())
+}
+
+#[test]
+fn connected_payment_socket_has_no_payload_until_a_fresh_authorization() -> TestResult {
+    let (a, b) = (identity(26)?, identity(27)?);
+    let dir = tempdir().checked()?;
+    let listener = TcpListener::bind("127.0.0.1:0").checked()?;
+    let address = listener.local_addr().checked()?;
+    let mut m =
+        GlauxMailbox::start(a.clone(), reserve()?, vec![peer(&b, address)], dir.path()).checked()?;
+    let payment = m.seal(&b.key(), "S1").checked()?;
+    assert_eq!(m.publish(&payment), Published::Busy);
+    let stop = Instant::now() + IO_BUDGET;
+    while m.payment_dial(&payment.event_id) != Some(true) {
+        assert!(Instant::now() < stop);
+        thread::sleep(Duration::from_millis(1));
+    }
+    listener.set_nonblocking(true).checked()?;
+    let (stream, _) = listener.accept().checked().map_err(|error| TestFailure::new(format_args!("{}: {error}", "the connection worker completed")))?;
+    stream.set_nonblocking(true).checked()?;
+    let mut first = [0u8; 1];
+    assert_eq!(
+        stream.peek(&mut first).checked_error()?.kind(),
+        io::ErrorKind::WouldBlock
+    );
+    // This is the second serialized call after rechecking the wallet.
+    assert_eq!(m.publish(&payment), Published::Busy);
+    stream.set_nonblocking(false).checked()?;
+    stream
+        .set_read_timeout(Some(Duration::from_secs(1)))
+        .checked()?;
+    let mut data = vec![0; 4 + destination(&payment).checked()?.1.len()];
+    (&stream)
+        .read_exact(&mut data)
+        .checked().map_err(|error| TestFailure::new(format_args!("{}: {error}", "the complete small loopback frame is already written")))?;
+    assert_eq!(data.get(4..).checked()?, destination(&payment).checked()?.1);
+    drop(stream); // Lose the ACK. Without another authorized call there is no further transmission.
+    let stop = Instant::now() + IO_BUDGET + Duration::from_secs(1);
+    while !m.sending.get(&payment.event_id).checked()?.1.is_finished() {
+        assert!(Instant::now() < stop);
+        thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(
+        listener.accept().checked_error()?.kind(),
+        io::ErrorKind::WouldBlock
+    );
+    assert_eq!(m.publish(&payment), Published::Unknown);
+    Ok(())
+}
+
+#[test]
+fn a_finished_dial_drops_without_sending_when_authorization_is_withdrawn_or_expired() -> TestResult {
+    let (a, b) = (identity(32)?, identity(33)?);
+    let dir = tempdir().checked()?;
+    let listener = TcpListener::bind("127.0.0.1:0").checked()?;
+    let address = listener.local_addr().checked()?;
+    let mut m = GlauxMailbox::start(a, reserve()?, vec![peer(&b, address)], dir.path()).checked()?;
+    for expired in [false, true] {
+        let message = m.seal(&b.key(), "S1").checked()?;
+        assert_eq!(m.publish(&message), Published::Busy);
+        let stop = Instant::now() + IO_BUDGET;
+        while m.payment_dial(&message.event_id) != Some(true) {
+            assert!(Instant::now() < stop);
+            thread::sleep(Duration::from_millis(1));
+        }
+        let (mut stream, _) = listener.accept().checked()?;
+        stream
+            .set_read_timeout(Some(Duration::from_secs(1)))
+            .checked()?;
+        if expired {
+            m.confirmed_time(message.expires_at);
+            assert_eq!(m.publish(&message), Published::Expired);
+        } else {
+            m.discard_ready_dial(&message.event_id);
+        }
+        assert_eq!(stream.read(&mut [0]).checked()?, 0);
+    }
+    Ok(())
+}
+
+#[test]
+fn device_clock_spike_is_reversible_but_a_confirmed_expiration_survives_reopen() -> TestResult {
+    let dir = tempdir().checked()?;
+    let addr = reserve()?;
+    let mut m = GlauxMailbox::start(identity(23)?, addr, vec![], dir.path()).checked()?;
+    assert_eq!(m.delivery_window(1000, 2000), Some(Published::Busy));
+    assert_eq!(m.delivery_window(1000, 950), None);
+    m.confirmed_time(1001);
+    assert_eq!(m.delivery_window(1000, 950), Some(Published::Expired));
+    drop(m);
+    let mut m = GlauxMailbox::start(identity(23)?, addr, vec![], dir.path()).checked()?;
+    assert_eq!(m.delivery_window(1000, 900), Some(Published::Expired));
+    Ok(())
+}
+
+#[test]
+fn first_frame_deadline_is_measured_from_accept_even_when_a_worker_starts_late() -> TestResult {
+    let dir = tempdir().checked()?;
+    let a = identity(44)?;
+    let b = identity(45)?;
+    let mut receiver =
+        GlauxMailbox::start(b.clone(), reserve()?, vec![peer(&a, reserve()?)], dir.path()).checked()?;
+    let listener = TcpListener::bind("127.0.0.1:0").checked()?;
+    let addr = listener.local_addr().checked()?;
+    let contacts = contacts(&a, vec![peer(&b, addr)]).checked()?;
+    let mail = a.data(contacts.get(&b.key()).checked()?, "ordinary text").checked()?;
+    let mut caller = Connection {
+        stream: TcpStream::connect(addr).checked()?,
+        deadline: Instant::now() + IO_BUDGET,
+    };
+    let (socket, _) = listener.accept().checked()?;
+    caller.send(destination(&mail).checked()?.1).checked()?;
+    let accepted = Instant::now().checked_sub(FIRST_FRAME_BUDGET).checked()?;
+    let error = receiver.shared.receive(socket, accepted).checked_error()?;
+    assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+    assert!(!receiver.owns_incoming(&mail.event_id).checked()?);
+    Ok(())
+}

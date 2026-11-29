@@ -1,5 +1,9 @@
 //! The one worker of an unlocked profile, on real files, with a stand-in
 //! relay shared between two profiles.
+#[path = "../../../test-support/checked.rs"]
+mod checked;
+use checked::{Checked, TestFailure, TestResult};
+
 use fly_paycore_bridge::ports::{
     Broadcaster, ChainView, Clock, Envelope, Incoming, JsonCodec, Mailbox, Ports, Published,
 };
@@ -47,7 +51,10 @@ impl Drop for Post {
 }
 impl Mailbox for Post {
     fn seal(&mut self, to: &[u8; 32], text: &str) -> Result<Envelope, String> {
-        let n = self.relay.next_id.fetch_add(1, Ordering::SeqCst) + 1;
+        let previous = self.relay.next_id.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |value| {
+            value.checked_add(1)
+        }).checked()?;
+        let n = previous.checked_add(1).checked()?;
         let mut event_id = [0xEE; 32];
         event_id[..4].copy_from_slice(&n.to_le_bytes());
         let mut bytes = self.me.to_vec();
@@ -64,23 +71,21 @@ impl Mailbox for Post {
         if self.relay.down.load(Ordering::SeqCst) {
             return Published::Unknown;
         }
-        let mut stored = self.relay.stored.lock().unwrap();
+        let locked = self.relay.stored.lock();
+        assert!(locked.is_ok(), "test relay store lock");
+        let Ok(mut stored) = locked else { return Published::Unknown; };
         if !stored.iter().any(|m| m.0 == e.event_id) {
-            stored.push((
-                e.event_id,
-                e.bytes[..32].try_into().unwrap(),
-                e.bytes[32..64].try_into().unwrap(),
-                String::from_utf8(e.bytes[64..].to_vec()).unwrap(),
-            ));
+            let packet = fixture_packet(&e.bytes);
+            assert!(packet.is_ok(), "invalid test relay packet: {:?}", packet.as_ref().err());
+            let Ok((from, to, text)) = packet else { return Published::Unknown; };
+            stored.push((e.event_id, from, to, text));
         }
         Published::Accepted
     }
     fn next_incoming(&mut self) -> Option<Incoming> {
-        let found = self
-            .relay
-            .stored
-            .lock()
-            .unwrap()
+        let locked = self.relay.stored.lock();
+        assert!(locked.is_ok(), "test relay store lock");
+        let found = locked.ok()?
             .iter()
             .find(|m| m.2 == self.me && !self.done.contains(&m.0) && !self.round.contains(&m.0))
             .cloned();
@@ -103,22 +108,27 @@ impl Mailbox for Post {
         if let Some(p) = self.resend_reply(incoming) {
             return p;
         }
-        let to = self
-            .relay
-            .stored
-            .lock()
-            .unwrap()
-            .iter()
-            .find(|m| m.0 == *incoming)
-            .unwrap()
-            .1;
-        let envelope = self.seal(&to, text).unwrap();
+        let locked = self.relay.stored.lock();
+        assert!(locked.is_ok(), "test relay store lock");
+        let destination = locked.ok()
+            .and_then(|stored| stored.iter().find(|message| message.0 == *incoming).map(|message| message.1));
+        assert!(destination.is_some(), "unknown incoming message in test relay");
+        let Some(to) = destination else { return Published::Unknown; };
+        let sealed = self.seal(&to, text);
+        assert!(sealed.is_ok(), "test relay could not seal reply: {:?}", sealed.as_ref().err());
+        let Ok(envelope) = sealed else { return Published::Unknown; };
         self.replies.insert(*incoming, envelope.clone());
         self.publish(&envelope)
     }
     fn done(&mut self, incoming: &[u8; 32]) {
         self.done.insert(*incoming);
     }
+}
+
+fn fixture_packet(bytes: &[u8]) -> TestResult<([u8; 32], [u8; 32], String)> {
+    let (from, remainder) = bytes.split_first_chunk::<32>().checked()?;
+    let (to, text) = remainder.split_first_chunk::<32>().checked()?;
+    Ok((*from, *to, std::str::from_utf8(text).checked()?.to_owned()))
 }
 
 struct Net;
@@ -131,19 +141,31 @@ impl Broadcaster for Net {
 /// test moved it for that folder.
 struct Time(PathBuf);
 static CLOCKS: Mutex<Vec<(PathBuf, u64)>> = Mutex::new(Vec::new());
-fn set_clock(base: &Path, seconds: u64) {
-    let mut clocks = CLOCKS.lock().unwrap();
+fn set_clock(base: &Path, seconds: u64) -> TestResult {
+    let mut clocks = CLOCKS.lock().checked()?;
     clocks.retain(|(of, _)| of != base);
     clocks.push((base.to_path_buf(), seconds));
+    Ok(())
 }
 impl Clock for Time {
     fn confirmed_time(&self) -> Option<u64> {
-        let clocks = CLOCKS.lock().unwrap();
+        let locked = CLOCKS.lock();
+        assert!(locked.is_ok(), "test clock lock");
+        let clocks = locked.ok()?;
         Some(clocks.iter().find(|(of, _)| of == &self.0).map_or(1_000, |(_, at)| *at))
     }
 }
-struct View;
+struct View(PathBuf);
 impl ChainView for View {
+    fn payment_basis(&self) -> fly_paycore_bridge::ports::PaymentBasis {
+        fly_paycore_bridge::ports::PaymentBasis {
+            state: ChainState::AtTip,
+            selected: Some((2, [2; 32])),
+            confirmed_time: Time(self.0.clone()).confirmed_time(),
+            k_conf: self.k_conf(),
+            signing_block: None,
+        }
+    }
     fn chain_state(&self) -> ChainState {
         ChainState::AtTip
     }
@@ -157,12 +179,12 @@ impl ChainView for View {
 
 struct Temp(PathBuf);
 impl Temp {
-    fn new(tag: &str) -> Temp {
+    fn new(tag: &str) -> TestResult<Temp> {
         let mut r = [0u8; 8];
-        getrandom::getrandom(&mut r).unwrap();
+        getrandom::getrandom(&mut r).checked()?;
         let p = std::env::temp_dir().join(format!("fly-runner-{tag}-{}", u64::from_le_bytes(r)));
-        std::fs::create_dir_all(p.join("os")).unwrap();
-        Temp(p)
+        std::fs::create_dir_all(p.join("os")).checked()?;
+        Ok(Temp(p))
     }
 }
 impl Drop for Temp {
@@ -176,14 +198,14 @@ fn secret(seed: u8) -> [u8; 32] {
     s[31] = seed;
     s
 }
-fn contact(seed: u8) -> [u8; 32] {
+fn contact(seed: u8) -> TestResult<[u8; 32]> {
     use grin_util::secp::key::{PublicKey, SecretKey};
     let secp = grin_util::static_secp_instance();
     let secp = secp.lock();
-    let sk = SecretKey::from_slice(&secp, &secret(seed)).unwrap();
-    PublicKey::from_secret_key(&secp, &sk).unwrap().serialize_vec(&secp, true)[1..33]
+    let sk = SecretKey::from_slice(&secp, &secret(seed)).checked()?;
+    Ok((*PublicKey::from_secret_key(&secp, &sk).checked()?.serialize_vec(&secp, true).get(1..33).checked()?)
         .try_into()
-        .unwrap()
+        .checked()?)
 }
 
 /// Open (or create and fund) the profile `seed` in `base`, on this thread.
@@ -213,13 +235,14 @@ fn open(base: &Path, seed: u8, relay: Arc<Relay>, gone: Arc<AtomicBool>) -> Resu
             for (n, v) in [5 * GRIN, 3 * GRIN].iter().enumerate() {
                 let key = KeyPath::Legacy {
                     account: 0,
-                    index: n as u32,
+                    index: u32::try_from(n).checked()?,
                 }
                 .to_identifier();
-                let commit = kc.commit(*v, &key, SwitchCommitmentType::Regular).unwrap();
+                let commit = kc.commit(*v, &key, SwitchCommitmentType::Regular).checked()?;
                 let rp = proof::create(&kc, &builder, *v, &key, SwitchCommitmentType::Regular, commit, None)
-                    .unwrap();
-                a.outputs.push((commit, rp, n as u64 + 1, false));
+                    .checked()?;
+                let position = u64::try_from(n).checked()?.checked_add(1).checked()?;
+                a.outputs.push((commit, rp, position, false));
             }
         }
         core.chain_advance(&a).map_err(|e| format!("{e:?}"))?;
@@ -231,7 +254,8 @@ fn open(base: &Path, seed: u8, relay: Arc<Relay>, gone: Arc<AtomicBool>) -> Resu
         .map_err(|e| format!("{e:?}"))?;
         // profiles 1 and 2 know each other
         core.identity_import(&secret(seed), false).map_err(|e| format!("{e:?}"))?;
-        core.contact_set(contact(3 - seed), "the other one", None).map_err(|e| format!("{e:?}"))?;
+        let other = 3u8.checked_sub(seed).checked()?;
+        core.contact_set(contact(other)?, "the other one", None).map_err(|e| format!("{e:?}"))?;
         core
     } else {
         Core::open(dir, guard, &root, id, kc, 3).map_err(|e| format!("{e:?}"))?.0
@@ -241,10 +265,10 @@ fn open(base: &Path, seed: u8, relay: Arc<Relay>, gone: Arc<AtomicBool>) -> Resu
         Ports {
             broadcaster: Box::new(Net),
             clock: Box::new(Time(base.to_path_buf())),
-            chain: Box::new(View),
+            chain: Box::new(View(base.to_path_buf())),
             codec: Box::new(JsonCodec),
             mailbox: Some(Box::new(Post {
-                me: contact(seed),
+                me: contact(seed)?,
                 relay,
                 done: BTreeSet::new(),
                 round: BTreeSet::new(),
@@ -268,7 +292,10 @@ fn start(base: &Path, seed: u8, relay: &Arc<Relay>) -> Result<Profile, String> {
     let runner = Runner::start(
         move || open(&b, seed, r, g),
         TICK,
-        Box::new(move |note| sink.lock().unwrap().push(serde_json::from_str(note).unwrap())),
+        Box::new(move |note| {
+            let recorded = record_notification(&sink, note);
+            assert!(recorded.is_ok(), "test notification: {recorded:?}");
+        }),
     )?;
     Ok(Profile {
         runner,
@@ -276,20 +303,27 @@ fn start(base: &Path, seed: u8, relay: &Arc<Relay>) -> Result<Profile, String> {
         gone,
     })
 }
-fn rpc(r: &Runner, method: &str, params: Value) -> Result<Value, Value> {
+fn rpc(r: &Runner, method: &str, params: Value) -> TestResult<Result<Value, Value>> {
     let req = json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params});
-    let v: Value = serde_json::from_str(&r.call(&req.to_string()).unwrap()).unwrap();
-    match v.get("result") {
+    let v: Value = serde_json::from_str(&r.call(&req.to_string()).checked()?).checked()?;
+    Ok(match v.get("result") {
         Some(x) => Ok(x.clone()),
-        None => Err(v["error"].clone()),
-    }
+        None => Err((*v.get("error").checked()?).clone()),
+    })
 }
-fn wait_for(what: &str, mut ready: impl FnMut() -> bool) {
-    let until = Instant::now() + Duration::from_secs(20);
-    while !ready() {
+fn record_notification(sink: &Mutex<Vec<Value>>, note: &str) -> TestResult {
+    let event = serde_json::from_str(note).checked()?;
+    sink.lock().checked()?.push(event);
+    Ok(())
+}
+
+fn wait_for(what: &str, mut ready: impl FnMut() -> TestResult<bool>) -> TestResult {
+    let until = Instant::now().checked_add(Duration::from_secs(20)).checked()?;
+    while !ready()? {
         assert!(Instant::now() < until, "timed out waiting for {what}");
         std::thread::sleep(Duration::from_millis(50));
     }
+    Ok(())
 }
 fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
@@ -310,7 +344,8 @@ impl fly_paycore_bridge::chain_port::ChainFeed for Far {
                 if at.height >= self.0 {
                     Step::Nothing
                 } else {
-                    Step::Block(Box::new(BlockFacts { height: at.height + 1, hash: hash(at.height + 1), ..BlockFacts::default() }))
+                    let height = at.height.checked_add(1).ok_or(fly_paycore_bridge::chain_port::Unknown)?;
+                    Step::Block(Box::new(BlockFacts { height, hash: hash(height), ..BlockFacts::default() }))
                 }
             }
             _ => Step::Reanchor(Tip { height: 100, hash: hash(100) }),
@@ -326,8 +361,8 @@ impl fly_paycore_bridge::chain_port::ChainFeed for Far {
 /// round follows at once. With a pause of a minute, six hundred blocks -
 /// ten rounds - are taken in seconds, and requests are answered meanwhile.
 #[test]
-fn a_wallet_that_is_behind_does_not_pause_between_rounds() {
-    let t = Temp::new("behind");
+fn a_wallet_that_is_behind_does_not_pause_between_rounds() -> TestResult {
+    let t = Temp::new("behind")?;
     let (relay, gone) = (Arc::new(Relay::default()), Arc::new(AtomicBool::new(false)));
     let base = t.0.clone();
     let runner = Runner::start(
@@ -339,14 +374,18 @@ fn a_wallet_that_is_behind_does_not_pause_between_rounds() {
         Duration::from_secs(60),
         Box::new(|_| {}),
     )
-    .unwrap();
-    let tip = |r: &Runner| rpc(r, "paycore.info", json!({})).unwrap()["tip_height"].as_u64();
+    .checked()?;
+    let tip = |r: &Runner| -> TestResult<Option<u64>> {
+        let info = rpc(r, "paycore.info", json!({}))?.checked()?;
+        Ok(info.get("tip_height").and_then(Value::as_u64))
+    };
     let started = Instant::now();
-    wait_for("the tip", || tip(&runner) == Some(700));
+    wait_for("the tip", || Ok(tip(&runner)? == Some(700)))?;
     assert!(started.elapsed() < Duration::from_secs(20));
     // at the tip the pause is the pause again: nothing asks the chain layer for a while
-    assert_eq!(tip(&runner), Some(700));
+    assert_eq!(tip(&runner)?, Some(700));
     runner.stop();
+    Ok(())
 }
 
 /// A chain layer at block 100 whose pieces of old outputs come one after
@@ -374,7 +413,8 @@ impl fly_paycore_bridge::chain_port::ChainFeed for Trickle {
         use fly_paycore_bridge::chain_port::{OldOutputs, Tip, Unknown};
         // the first piece is there when it is first asked for, each later one `every` after the one before
         let began = *self.began.get_or_insert_with(Instant::now);
-        let there = began.elapsed().as_millis() / self.every.as_millis().max(1);
+        let there = began.elapsed().as_millis().checked_div(self.every.as_millis().max(1))
+            .ok_or(fly_paycore_bridge::chain_port::Unknown)?;
         if u128::from(piece) > there {
             return Err(Unknown);
         }
@@ -382,7 +422,8 @@ impl fly_paycore_bridge::chain_port::ChainFeed for Trickle {
             outputs: Vec::new(),
             at: Tip { height: 100, hash: [100; 32] },
             before: 100,
-            next: Some(piece + 1).filter(|next| *next < self.pieces),
+            next: Some(piece.checked_add(1).ok_or(fly_paycore_bridge::chain_port::Unknown)?)
+                .filter(|next| *next < self.pieces),
             pieces: self.pieces,
             bare: false,
         })
@@ -396,8 +437,8 @@ impl fly_paycore_bridge::chain_port::ChainFeed for Trickle {
 /// every other round reads nothing; with a pause of a minute, twelve
 /// pieces half a second apart are still read in seconds.
 #[test]
-fn pieces_that_trickle_in_are_read_without_the_pause() {
-    let t = Temp::new("trickle");
+fn pieces_that_trickle_in_are_read_without_the_pause() -> TestResult {
+    let t = Temp::new("trickle")?;
     let (relay, gone) = (Arc::new(Relay::default()), Arc::new(AtomicBool::new(false)));
     let base = t.0.clone();
     let runner = Runner::start(
@@ -409,63 +450,69 @@ fn pieces_that_trickle_in_are_read_without_the_pause() {
         Duration::from_secs(60),
         Box::new(|_| {}),
     )
-    .unwrap();
+    .checked()?;
     // The wallet of these tests stands on blocks of its own; the chain
     // layer puts it on block 100, past blocks it has not seen, and the
     // search for old outputs starts by itself.
     let started = Instant::now();
-    wait_for("the search", || rpc(&runner, "paycore.search.status", json!({})).unwrap()["state"] == "done");
+    wait_for("the search", || {
+        let status = rpc(&runner, "paycore.search.status", json!({}))?.checked()?;
+        Ok(status.get("state").and_then(Value::as_str) == Some("done"))
+    })?;
     assert!(started.elapsed() < Duration::from_secs(15), "{:?}", started.elapsed());
-    let timing = rpc(&runner, "paycore.chain.timing", json!({})).unwrap();
-    assert_eq!(timing["pieces"]["read"], json!(12), "{timing}");
-    assert!(timing["pieces"]["not_ready"].as_u64() > Some(12), "most rounds found the next piece not there yet: {timing}");
+    let timing = rpc(&runner, "paycore.chain.timing", json!({}))?.checked()?;
+    assert_eq!((*(*timing.get("pieces").checked()?).get("read").checked()?), json!(12), "{timing}");
+    assert!((*(*timing.get("pieces").checked()?).get("not_ready").checked()?).as_u64() > Some(12), "most rounds found the next piece not there yet: {timing}");
     runner.stop();
+    Ok(())
 }
 
 /// Nobody asks for delivery: the worker publishes, receives and reports by
 /// itself, and the interface only prepares and confirms.
 #[test]
-fn the_worker_delivers_without_being_asked() {
-    let (ta, tb) = (Temp::new("a"), Temp::new("b"));
+fn the_worker_delivers_without_being_asked() -> TestResult {
+    let (ta, tb) = (Temp::new("a")?, Temp::new("b")?);
     let relay = Arc::new(Relay::default());
-    let a = start(&ta.0, 1, &relay).unwrap();
-    let b = start(&tb.0, 2, &relay).unwrap();
-    rpc(&b.runner, "paycore.receive.set_auto", json!({"on": true})).unwrap();
+    let a = start(&ta.0, 1, &relay).checked()?;
+    let b = start(&tb.0, 2, &relay).checked()?;
+    rpc(&b.runner, "paycore.receive.set_auto", json!({"on": true}))?.checked()?;
     let p = rpc(
         &a.runner,
         "paycore.send.prepare",
-        json!({"amount": GRIN.to_string(), "deliver_to": hex(&contact(2))}),
-    )
-    .unwrap();
-    let held = |events: &Arc<Mutex<Vec<Value>>>| {
-        events
-            .lock()
-            .unwrap()
-            .iter()
-            .any(|e| e["params"]["event"]["kind"] == "reply_held" && e["params"]["event"]["op"] == p["op"])
+        json!({"amount": GRIN.to_string(), "deliver_to": hex(&contact(2)?)}),
+    )?
+    .checked()?;
+    let held = |events: &Arc<Mutex<Vec<Value>>>| -> TestResult<bool> {
+        let op = p.get("op").checked()?;
+        Ok(events.lock().checked()?.iter().any(|event| {
+            event.pointer("/params/event/kind").and_then(Value::as_str) == Some("reply_held")
+                && event.pointer("/params/event/op") == Some(op)
+        }))
     };
-    wait_for("the reply to be held", || held(&a.events));
+    wait_for("the reply to be held", || held(&a.events))?;
     {
-        let ev = a.events.lock().unwrap();
-        assert!(ev.iter().all(|e| e["method"] == "paycore.event"));
+        let ev = a.events.lock().checked()?;
+        assert!(ev.iter().all(|e| e.get("method").and_then(Value::as_str) == Some("paycore.event")));
         assert!(ev
             .iter()
-            .any(|e| e["params"]["source"] == "published" && e["params"]["event"]["delivery"] == "relay_accepted"));
+            .any(|event| event.pointer("/params/source").and_then(Value::as_str) == Some("published")
+                && event.pointer("/params/event/delivery").and_then(Value::as_str) == Some("relay_accepted")));
     }
     assert!(b
         .events
         .lock()
-        .unwrap()
+        .checked()?
         .iter()
-        .any(|e| e["params"]["event"]["kind"] == "payment_answered"));
-    let st = rpc(&a.runner, "paycore.send.status", json!({"op": p["op"]})).unwrap();
-    assert_eq!((&st["state"], &st["reply_held"]), (&json!("prepared"), &json!(true)));
+        .any(|event| event.pointer("/params/event/kind").and_then(Value::as_str) == Some("payment_answered")));
+    let st = rpc(&a.runner, "paycore.send.status", json!({"op": (*p.get("op").checked()?)}))?.checked()?;
+    assert_eq!((st.get("state").checked()?, st.get("reply_held").checked()?), (&json!("prepared"), &json!(true)));
     // the worker never signs by itself: that takes the user's confirmation
     std::thread::sleep(TICK * 3);
-    assert_eq!(rpc(&a.runner, "paycore.send.status", json!({"op": p["op"]})).unwrap()["state"], "prepared");
-    let fin = rpc(&a.runner, "paycore.send.finalize_held", json!({"op": p["op"]})).unwrap();
-    assert!(fin["tx"].as_str().unwrap().len() > 100);
-    assert_eq!(relay.stored.lock().unwrap().len(), 2, "one message each way");
+    assert_eq!((*rpc(&a.runner, "paycore.send.status", json!({"op": (*p.get("op").checked()?)}))?.checked()?.get("state").checked()?), "prepared");
+    let fin = rpc(&a.runner, "paycore.send.finalize_held", json!({"op": (*p.get("op").checked()?)}))?.checked()?;
+    assert!((*fin.get("tx").checked()?).as_str().checked()?.len() > 100);
+    assert_eq!(relay.stored.lock().checked()?.len(), 2, "one message each way");
+    Ok(())
 }
 
 /// A payment the user accepted and the sender never completed (cancelled
@@ -473,40 +520,44 @@ fn the_worker_delivers_without_being_asked() {
 /// days of confirmed time the worker closes the draft by itself, without
 /// the interface asking. One second earlier it is still open.
 #[test]
-fn the_worker_closes_receive_drafts_whose_time_ran_out() {
-    let (ta, tb) = (Temp::new("a"), Temp::new("b"));
+fn the_worker_closes_receive_drafts_whose_time_ran_out() -> TestResult {
+    let (ta, tb) = (Temp::new("a")?, Temp::new("b")?);
     let relay = Arc::new(Relay::default());
-    let a = start(&ta.0, 1, &relay).unwrap();
-    let b = start(&tb.0, 2, &relay).unwrap();
-    let p = rpc(&a.runner, "paycore.send.prepare", json!({"amount": GRIN.to_string()})).unwrap();
-    rpc(&b.runner, "paycore.receive.draft", json!({"slate": p["slate"]})).unwrap();
+    let a = start(&ta.0, 1, &relay).checked()?;
+    let b = start(&tb.0, 2, &relay).checked()?;
+    let p = rpc(&a.runner, "paycore.send.prepare", json!({"amount": GRIN.to_string()}))?.checked()?;
+    rpc(&b.runner, "paycore.receive.draft", json!({"slate": (*p.get("slate").checked()?)}))?.checked()?;
     // the sender cancels; nothing tells the recipient
-    rpc(&a.runner, "paycore.send.cancel", json!({"op": p["op"]})).unwrap();
-    let abandoned = || rpc(&b.runner, "paycore.history", json!({})).unwrap()["incoming"][0]["abandoned"].clone();
+    rpc(&a.runner, "paycore.send.cancel", json!({"op": (*p.get("op").checked()?)}))?.checked()?;
+    let abandoned = || -> TestResult<Value> {
+        let history = rpc(&b.runner, "paycore.history", json!({}))?.checked()?;
+        Ok(history.pointer("/incoming/0/abandoned").checked()?.clone())
+    };
     let week = 7 * 24 * 3600;
-    set_clock(&tb.0, 1_000 + week - 1);
+    set_clock(&tb.0, 1_000 + week - 1)?;
     std::thread::sleep(TICK * 4);
-    assert_eq!(abandoned(), false, "a second short of seven days");
-    set_clock(&tb.0, 1_000 + week);
-    wait_for("the draft to be closed by the worker", || abandoned() == true);
+    assert_eq!(abandoned()?, false, "a second short of seven days");
+    set_clock(&tb.0, 1_000 + week)?;
+    wait_for("the draft to be closed by the worker", || Ok(abandoned()? == true))?;
+    Ok(())
 }
 
 /// Locking the profile ends the worker: nothing is published afterwards, the
 /// transport is dropped, the files can be opened again, and only then.
 #[test]
-fn locking_the_profile_ends_everything() {
-    let t = Temp::new("lock");
+fn locking_the_profile_ends_everything() -> TestResult {
+    let t = Temp::new("lock")?;
     let relay = Arc::new(Relay::default());
     relay.down.store(true, Ordering::SeqCst);
-    let a = start(&t.0, 1, &relay).unwrap();
+    let a = start(&t.0, 1, &relay).checked()?;
     let p = rpc(
         &a.runner,
         "paycore.send.prepare",
-        json!({"amount": GRIN.to_string(), "deliver_to": hex(&contact(2))}),
-    )
-    .unwrap();
+        json!({"amount": GRIN.to_string(), "deliver_to": hex(&contact(2)?)}),
+    )?
+    .checked()?;
     // the relay is silent, so the worker keeps trying
-    wait_for("several attempts", || relay.publishes.load(Ordering::SeqCst) >= 3);
+    wait_for("several attempts", || Ok(relay.publishes.load(Ordering::SeqCst) >= 3))?;
     // a second worker on the same profile is refused while this one runs
     assert!(start(&t.0, 1, &relay).is_err(), "two workers on one profile");
     assert!(!a.gone.load(Ordering::SeqCst));
@@ -520,75 +571,83 @@ fn locking_the_profile_ends_everything() {
 
     // Reopening preserves the record and reserve. The lost signing session
     // cannot finish this exchange, even when its relay comes back.
-    let again = start(&t.0, 1, &relay).unwrap();
-    let st = rpc(&again.runner, "paycore.send.status", json!({"op": p["op"]})).unwrap();
-    assert_eq!((&st["state"], &st["delivery"]), (&json!("prepared"), &json!("waiting_relay")));
-    assert_eq!(st["session_expired"], true);
-    assert_eq!(st["reserve"], true);
+    let again = start(&t.0, 1, &relay).checked()?;
+    let st = rpc(&again.runner, "paycore.send.status", json!({"op": (*p.get("op").checked()?)}))?.checked()?;
+    assert_eq!((st.get("state").checked()?, st.get("delivery").checked()?), (&json!("prepared"), &json!("waiting_relay")));
+    assert_eq!((*st.get("session_expired").checked()?), true);
+    assert_eq!((*st.get("reserve").checked()?), true);
     relay.down.store(false, Ordering::SeqCst);
-    let pump = rpc(&again.runner, "paycore.delivery.pump", json!({})).unwrap();
-    assert_eq!(pump["published"], json!([]));
+    let pump = rpc(&again.runner, "paycore.delivery.pump", json!({}))?.checked()?;
+    assert_eq!((*pump.get("published").checked()?), json!([]));
     std::thread::sleep(TICK * 4);
     assert_eq!(relay.publishes.load(Ordering::SeqCst), after);
-    assert!(relay.stored.lock().unwrap().is_empty());
+    assert!(relay.stored.lock().checked()?.is_empty());
     // dropping the handle locks as well
     let gone = again.gone.clone();
     drop(again);
     assert!(gone.load(Ordering::SeqCst));
+    Ok(())
 }
 
 /// Requests from many threads are handled one at a time, and after the lock
 /// they are refused rather than left hanging.
 #[test]
-fn requests_are_serialized_and_refused_after_the_lock() {
-    let t = Temp::new("many");
+fn requests_are_serialized_and_refused_after_the_lock() -> TestResult {
+    let t = Temp::new("many")?;
     let relay = Arc::new(Relay::default());
-    let a = Arc::new(start(&t.0, 1, &relay).unwrap());
+    let a = Arc::new(start(&t.0, 1, &relay).checked()?);
     let mut threads = Vec::new();
     for n in 0..8u64 {
         let a = a.clone();
-        threads.push(std::thread::spawn(move || {
+        threads.push(std::thread::spawn(move || -> TestResult<usize> {
             let mut ops = Vec::new();
             for _ in 0..5 {
                 // each thread prepares and cancels its own small payments
-                let p = rpc(&a.runner, "paycore.send.prepare", json!({"amount": (1000 + n).to_string()}));
+                let amount = 1000u64.checked_add(n).checked()?;
+                let p = rpc(&a.runner, "paycore.send.prepare", json!({"amount": amount.to_string()}))?;
                 if let Ok(p) = p {
-                    rpc(&a.runner, "paycore.send.cancel", json!({"op": p["op"]})).unwrap();
-                    ops.push(p["op"].clone());
+                    let op = p.get("op").checked()?;
+                    rpc(&a.runner, "paycore.send.cancel", json!({"op": op}))?.checked()?;
+                    ops.push(op.clone());
                 }
-                let bal = rpc(&a.runner, "paycore.balance", json!({})).unwrap();
-                let sum: u64 = ["spendable", "reserved", "immature"]
-                    .iter()
-                    .map(|k| bal[*k].as_str().unwrap().parse::<u64>().unwrap())
-                    .sum();
+                let bal = rpc(&a.runner, "paycore.balance", json!({}))?.checked()?;
+                let mut sum = 0u64;
+                for field in ["spendable", "reserved", "immature"] {
+                    let value: u64 = bal.get(field).and_then(Value::as_str).checked()?.parse().checked()?;
+                    sum = sum.checked_add(value).checked()?;
+                }
                 assert_eq!(sum, 8 * GRIN, "a torn view of the balance: {bal}");
             }
-            ops.len()
+            Ok(ops.len())
         }));
     }
-    let made: usize = threads.into_iter().map(|t| t.join().unwrap()).sum();
+    let mut made = 0usize;
+    for thread in threads {
+        made = made.checked_add(thread.join().checked()??).checked()?;
+    }
     assert!(made > 0, "no payment could be prepared at all");
-    let bal = rpc(&a.runner, "paycore.balance", json!({})).unwrap();
-    assert_eq!(bal["reserved"], "0");
-    let hist = rpc(&a.runner, "paycore.history", json!({})).unwrap();
-    assert_eq!(hist["sends"].as_array().unwrap().len(), made);
+    let bal = rpc(&a.runner, "paycore.balance", json!({}))?.checked()?;
+    assert_eq!((*bal.get("reserved").checked()?), "0");
+    let hist = rpc(&a.runner, "paycore.history", json!({}))?.checked()?;
+    assert_eq!((*hist.get("sends").checked()?).as_array().checked()?.len(), made);
 
-    let a = Arc::try_unwrap(a).ok().unwrap();
+    let a = Arc::try_unwrap(a).ok().checked()?;
     let Profile { runner, gone, .. } = a;
     let (tx, rx) = std::sync::mpsc::channel();
     let handle = std::thread::spawn(move || {
         runner.stop();
-        tx.send(()).unwrap();
+        tx.send(()).checked()
     });
-    rx.recv_timeout(Duration::from_secs(20)).expect("the lock hangs");
-    handle.join().unwrap();
+    rx.recv_timeout(Duration::from_secs(20)).checked().map_err(|error| TestFailure::new(format_args!("{}: {error}", "the lock hangs")))?;
+    handle.join().checked()??;
     assert!(gone.load(Ordering::SeqCst));
+    Ok(())
 }
 
 /// A profile that cannot be opened starts no worker, and a stopped handle
 /// answers every call with "stopped".
 #[test]
-fn a_profile_that_does_not_open_starts_no_worker() {
+fn a_profile_that_does_not_open_starts_no_worker() -> TestResult {
     let r = Runner::start(
         || Err::<B, String>("wrong password".into()),
         TICK,
@@ -597,33 +656,37 @@ fn a_profile_that_does_not_open_starts_no_worker() {
     assert_eq!(r.err().as_deref(), Some("wrong password"));
 
     // requests that wait while the profile is being locked are not started
-    let t = Temp::new("stopped");
+    let t = Temp::new("stopped")?;
     let relay = Arc::new(Relay::default());
-    let a = Arc::new(start(&t.0, 1, &relay).unwrap());
+    let a = Arc::new(start(&t.0, 1, &relay).checked()?);
     let mut callers = Vec::new();
     for _ in 0..16 {
         let a = a.clone();
-        callers.push(std::thread::spawn(move || {
+        callers.push(std::thread::spawn(move || -> TestResult<u32> {
             let mut stopped = 0u32;
             for _ in 0..200 {
                 match a.runner.call(r#"{"jsonrpc":"2.0","id":1,"method":"paycore.history"}"#) {
                     Ok(text) => assert!(text.contains("\"result\"")),
-                    Err(RunnerError::Stopped) => stopped += 1,
+                    Err(RunnerError::Stopped) => stopped = stopped.checked_add(1).checked()?,
                     Err(RunnerError::Busy) => {}
                 }
             }
-            stopped
+            Ok(stopped)
         }));
     }
     std::thread::sleep(Duration::from_millis(30));
     a.runner.lock_now();
-    let stopped: u32 = callers.into_iter().map(|c| c.join().unwrap()).sum();
+    let mut stopped = 0u32;
+    for caller in callers {
+        stopped = stopped.checked_add(caller.join().checked()??).checked()?;
+    }
     assert!(stopped > 0, "the lock came too late to refuse anything");
     assert!(a.gone.load(Ordering::SeqCst), "the transport outlived the lock");
     assert_eq!(
         a.runner.call(r#"{"jsonrpc":"2.0","id":1,"method":"paycore.info"}"#),
         Err(RunnerError::Stopped)
     );
+    Ok(())
 }
 
 /// The topology of v0.2 with a stand-in transport: each profile's worker
@@ -632,12 +695,12 @@ fn a_profile_that_does_not_open_starts_no_worker() {
 /// Run with `cargo test --features stub`.
 #[cfg(feature = "stub")]
 #[test]
-fn two_profiles_pay_through_two_transport_processes() {
+fn two_profiles_pay_through_two_transport_processes() -> TestResult {
     use fly_paycore_bridge::pipe::{Config, PipeMailbox};
     const STUB: &str = env!("CARGO_BIN_EXE_bridge-mailbox-stub");
-    let (ta, tb, shared) = (Temp::new("pa"), Temp::new("pb"), Temp::new("relay"));
+    let (ta, tb, shared) = (Temp::new("pa")?, Temp::new("pb")?, Temp::new("relay")?);
     let pids = Arc::new(Mutex::new(Vec::new()));
-    let start_piped = |base: &Path, seed: u8| -> Profile {
+    let start_piped = |base: &Path, seed: u8| -> TestResult<Profile> {
         let events = Arc::new(Mutex::new(Vec::new()));
         let sink = events.clone();
         let (b, dir, pids) = (base.to_path_buf(), shared.0.clone(), pids.clone());
@@ -649,8 +712,9 @@ fn two_profiles_pay_through_two_transport_processes() {
                 // the journal says about the identity and the contacts
                 bridge.set_mailbox_factory(Box::new(move |spec| {
                     assert_eq!(*spec.identity_secret, secret(seed));
-                    assert_eq!(spec.contacts, vec![contact(3 - seed)]);
-                    assert_eq!(spec.identity_public, contact(seed));
+                    let other_seed = 3u8.checked_sub(seed).checked()?;
+                    assert_eq!(spec.contacts, vec![contact(other_seed)?]);
+                    assert_eq!(spec.identity_public, contact(seed)?);
                     let config = Config {
                         identity_secret: *spec.identity_secret,
                         identity_public: spec.identity_public,
@@ -662,60 +726,67 @@ fn two_profiles_pay_through_two_transport_processes() {
                         publish_timeout_ms: 1000,
                         poll_ms: 100,
                         start_timeout_secs: 10,
+                        socks_proxy: String::new(),
+                        direct_chat: false,
+                        payments_without_tor: false,
                         tor_bridges: String::new(),
                     };
                     let mailbox = PipeMailbox::spawn(Path::new(STUB), &config, Duration::from_secs(5))?;
-                    pids.lock().unwrap().push(mailbox.process_id().unwrap());
+                    pids.lock().checked()?.push(mailbox.process_id().checked()?);
                     Ok(Box::new(mailbox))
                 }));
                 Ok(bridge)
             },
             TICK,
-            Box::new(move |note| sink.lock().unwrap().push(serde_json::from_str(note).unwrap())),
+            Box::new(move |note| {
+                let recorded = record_notification(&sink, note);
+                assert!(recorded.is_ok(), "test notification: {recorded:?}");
+            }),
         )
-        .unwrap();
-        Profile {
+        .checked()?;
+        Ok(Profile {
             runner,
             events,
             gone: Arc::new(AtomicBool::new(false)),
-        }
+        })
     };
-    let a = start_piped(&ta.0, 1);
-    let b = start_piped(&tb.0, 2);
+    let a = start_piped(&ta.0, 1)?;
+    let b = start_piped(&tb.0, 2)?;
     {
-        let pids = pids.lock().unwrap();
+        let pids = pids.lock().checked()?;
         assert_eq!(pids.len(), 2);
-        assert!(pids[0] != pids[1] && !pids.contains(&std::process::id()));
+        assert!((*pids.get(0).checked()?) != (*pids.get(1).checked()?) && !pids.contains(&std::process::id()));
     }
-    let alive = || {
-        std::fs::read_dir(&shared.0)
-            .unwrap()
+    let alive = || -> TestResult<usize> {
+        Ok(std::fs::read_dir(&shared.0)
+            .checked()?
             .flatten()
             .filter(|e| e.path().extension().is_some_and(|x| x == "alive"))
-            .count()
+            .count())
     };
-    assert_eq!(alive(), 2);
-    rpc(&b.runner, "paycore.receive.set_auto", json!({"on": true})).unwrap();
+    assert_eq!(alive()?, 2);
+    rpc(&b.runner, "paycore.receive.set_auto", json!({"on": true}))?.checked()?;
     let p = rpc(
         &a.runner,
         "paycore.send.prepare",
-        json!({"amount": GRIN.to_string(), "deliver_to": hex(&contact(2))}),
-    )
-    .unwrap();
+        json!({"amount": GRIN.to_string(), "deliver_to": hex(&contact(2)?)}),
+    )?
+    .checked()?;
     wait_for("the reply to be held", || {
-        a.events
-            .lock()
-            .unwrap()
-            .iter()
-            .any(|e| e["params"]["event"]["kind"] == "reply_held" && e["params"]["event"]["op"] == p["op"])
-    });
-    let fin = rpc(&a.runner, "paycore.send.finalize_held", json!({"op": p["op"]})).unwrap();
-    assert!(fin["tx"].as_str().unwrap().len() > 100);
+        let op = p.get("op").checked()?;
+        Ok(a.events.lock().checked()?.iter().any(|event| {
+            event.pointer("/params/event/kind").and_then(Value::as_str) == Some("reply_held")
+                && event.pointer("/params/event/op") == Some(op)
+        }))
+    })?;
+    let fin = rpc(&a.runner, "paycore.send.finalize_held", json!({"op": (*p.get("op").checked()?)}))?.checked()?;
+    assert!((*fin.get("tx").checked()?).as_str().checked()?.len() > 100);
     // locking a profile ends its transport process as well
     drop(a);
-    wait_for("the first transport process to end", || alive() == 1);
+    wait_for("the first transport process to end", || Ok(alive()? == 1))?;
     drop(b);
-    wait_for("the second transport process to end", || alive() == 0);
+    wait_for("the second transport process to end", || Ok(alive()? == 0))?;
+    Ok(())
 }
 
 #[cfg(feature = "stub")]
@@ -723,7 +794,7 @@ fn fresh_ports() -> Ports {
     Ports {
         broadcaster: Box::new(Net),
         clock: Box::new(Time(PathBuf::new())),
-        chain: Box::new(View),
+        chain: Box::new(View(PathBuf::new())),
         codec: Box::new(JsonCodec),
         mailbox: None,
     }

@@ -45,6 +45,7 @@ struct Out<K> {
 #[derive(Default)]
 struct Use {
     last: Option<Instant>,
+    responses: std::collections::VecDeque<Duration>,
     silent: u32,
     stray: u32,
 }
@@ -82,6 +83,10 @@ impl<K: Copy + PartialEq> Schedule<K> {
     /// How many requests are out to this peer.
     pub fn out_to(&self, addr: SocketAddr) -> usize {
         self.out.iter().filter(|o| o.addr == addr).count()
+    }
+
+    pub(crate) fn pending(&self, piece: K) -> bool {
+        self.out.iter().any(|request| request.piece == piece)
     }
 
     /// The requests to send now. Of the `wanted` pieces, in their order,
@@ -155,15 +160,42 @@ impl<K: Copy + PartialEq> Schedule<K> {
         Some(choice)
     }
 
+    /// Deadline of the peer first asked for the head of the window.
+    pub(crate) fn hedge_after(&self, piece: K) -> Duration {
+        let mut times: Vec<_> = self
+            .out
+            .iter()
+            .find(|request| request.piece == piece)
+            .and_then(|request| self.peers.get(&request.addr))
+            .into_iter()
+            .flat_map(|p| p.responses.iter().copied())
+            .collect();
+        times.sort_unstable();
+        times
+            .get(times.len() / 2)
+            .copied()
+            .unwrap_or_default()
+            .saturating_mul(3)
+            .max(Duration::from_secs(1))
+    }
+
     /// An answer came: whether `piece` had been asked of `from`. If it had,
     /// the request is closed and the peer has answered.
     pub fn answered(&mut self, from: SocketAddr, piece: K) -> bool {
+        self.answered_at(from, piece, Instant::now())
+    }
+
+    fn answered_at(&mut self, from: SocketAddr, piece: K, now: Instant) -> bool {
         let Some(at) = self.out.iter().position(|o| o.addr == from && o.piece == piece) else {
             return false;
         };
-        self.out.swap_remove(at);
+        let sent = self.out.swap_remove(at).at;
         self.failed.retain(|(failed, _)| *failed != piece);
         let peer = self.peers.entry(from).or_default();
+        if peer.responses.len() == 9 {
+            peer.responses.pop_front();
+        }
+        peer.responses.push_back(now.saturating_duration_since(sent));
         peer.silent = 0;
         peer.stray = 0;
         true
@@ -214,6 +246,13 @@ impl<K: Copy + PartialEq> Schedule<K> {
         self.failed.retain(|(piece, _)| !which(piece));
     }
 
+    /// Give in-flight replies a fresh timeout after a local storage pause.
+    pub(crate) fn restart_waits(&mut self, now: Instant) {
+        for request in &mut self.out {
+            request.at = now;
+        }
+    }
+
     /// A peer is gone: what it was asked is free to be asked of others.
     pub fn forget(&mut self, addr: SocketAddr) {
         self.out.retain(|o| o.addr != addr);
@@ -226,6 +265,19 @@ impl<K: Copy + PartialEq> Schedule<K> {
 #[allow(clippy::unwrap_used, clippy::arithmetic_side_effects, clippy::indexing_slicing)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn local_storage_recovery_restarts_in_flight_timeouts() {
+        let mut schedule = Schedule::new();
+        let peer = SocketAddr::from(([127, 0, 0, 1], 3414));
+        let before = Instant::now();
+        assert_eq!(schedule.plan(before, &[1], &[peer]), vec![(peer, 1)]);
+
+        let recovered = before + SEGMENT_TIMEOUT.saturating_mul(2);
+        schedule.restart_waits(recovered);
+        assert!(schedule.expire(recovered).is_empty());
+        assert!(schedule.answered(peer, 1));
+    }
 
     fn output(idx: u64) -> Piece {
         Piece::Output(SegmentIdentifier { height: 11, idx })
@@ -340,6 +392,25 @@ mod tests {
         assert_eq!(s.plan(t0, &wanted, &peers), vec![(addr(1), output(0))]);
         s.forget(addr(1));
         assert_eq!(s.plan(t0, &wanted, &[addr(2)]), vec![(addr(2), output(0))]);
+    }
+
+    #[test]
+    fn hedge_uses_the_first_senders_median_response() {
+        let now = Instant::now();
+        let first = addr(1);
+        let second = addr(2);
+        let mut schedule = Schedule::new();
+        for (i, delay) in [1, 2, 8].into_iter().enumerate() {
+            let t = now + Duration::from_secs(u64::try_from(i).unwrap_or_default().saturating_mul(10));
+            assert_eq!(schedule.plan(t, &[i], &[first]), vec![(first, i)]);
+            assert!(schedule.answered_at(first, i, t + Duration::from_secs(delay)));
+        }
+        let t = now + Duration::from_secs(40);
+        assert_eq!(schedule.plan(t, &[4], &[first]), vec![(first,4)]);
+        let threshold = schedule.hedge_after(4);
+        assert_eq!(threshold, Duration::from_secs(6));
+        assert_eq!(schedule.hedge(t + threshold - Duration::from_millis(1), 4, threshold, &[first,second]), None);
+        assert_eq!(schedule.hedge(t + threshold, 4, threshold, &[first,second]), Some(second));
     }
 
     /// Requests can be taken back: they are waited for no longer, nobody

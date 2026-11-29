@@ -4,7 +4,7 @@
 //! directory each is given (beside the profiles). A post to an address is
 //! a file named for it; the answer is a file named for the post.
 use crate::{decode_answer, decode_post, encode_event, encode_state, Config, Event, Phase, State};
-use crate::{ANSWER, ASK_STATE, EVENT, MAX_FRAME, NEXT, POST, STATE, TAKEN, VERSION};
+use crate::{ANSWER, ASK_STATE, AWAITING, EVENT, MAX_FRAME, NEXT, POST, STATE, TAKEN, VERSION};
 use fly_paycore_pipe_link::{read_frame, read_hello, write_failed, write_frame, write_ready};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -110,6 +110,10 @@ pub fn run() {
                     put(&net, name, &text);
                 }
                 (TAKEN, vec![u8::from(known.is_some())])
+            }),
+            AWAITING => <[u8; 8]>::try_from(body.as_slice()).ok().map(|bytes| {
+                let waiting = waiting.contains_key(&u64::from_le_bytes(bytes));
+                (TAKEN, vec![u8::from(waiting)])
             }),
             _ => None,
         };

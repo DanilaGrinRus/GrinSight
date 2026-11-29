@@ -131,6 +131,20 @@ function Children($element) {
 function Compact([string]$text) {
     ($text -replace '\s+', '').ToLowerInvariant()
 }
+function Invoke-NamedButton($element, $names) {
+    while ([DateTime]::UtcNow -lt $deadline) {
+        foreach ($item in (Children $element)) {
+            $control = $item.Current
+            if ($control.Name -in $names -and $control.IsEnabled -and
+                $control.ControlType -eq [Windows.Automation.ControlType]::Button) {
+                $item.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+                return
+            }
+        }
+        Start-Sleep -Milliseconds 150
+    }
+    throw 'profile-search-control'
+}
 try {
     while ([DateTime]::UtcNow -lt $deadline -and $null -eq $ui) {
         $child = [Diagnostics.Process]::GetProcessById([int]$request.ui_pid)
@@ -195,6 +209,20 @@ try {
     }
     if ($null -eq $edit -or $null -eq $unlock) { throw 'login-controls' }
     $result.login_found = $true
+    if ($request.profile_search) {
+        $result.stage = 'profile-search-before-unlock'
+        Invoke-NamedButton $root @('Options','Опции')
+        Invoke-NamedButton $root @('Find profiles','Поиск профилей')
+        while ([DateTime]::UtcNow -lt $deadline) {
+            $names = @(foreach ($item in (Children $root)) { $item.Current.Name })
+            if ($names -contains 'Move profile' -or $names -contains 'Перенести профиль') {
+                $result.profile_search_before_unlock = $true
+                break
+            }
+            Start-Sleep -Milliseconds 150
+        }
+        if (-not $result.profile_search_before_unlock) { throw 'profile-search-result' }
+    }
     $result.stage = 'set-password'
     $edit.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue([string]$request.password)
     $request.password = $null
@@ -250,11 +278,11 @@ try {
 
 
 def probe_portable(package, runtime, cwd, profile, guard, stub, peer, env,
-                   password, expected=None, timeout=55):
+                   password, expected=None, timeout=55, *, profile_search=False):
     """Test a real login; expected maps keys to screen text or alternate translations."""
     cwd = Path(cwd).resolve(strict=True)
     profile = Path(profile).resolve(strict=True)
-    guard = Path(guard).resolve(strict=True)
+    guard = Path(guard).resolve(strict=True) if guard is not None else None
     runtime = Path(runtime).resolve()
     package = Path(package).resolve(strict=True)
     stub = Path(stub).resolve(strict=True)
@@ -262,15 +290,21 @@ def probe_portable(package, runtime, cwd, profile, guard, stub, peer, env,
         raise ValueError("The window check requires the local fixture chain")
     if not Path(str(peer)[4:]).is_dir() or not profile.is_dir() or not any(profile.iterdir()):
         raise ValueError("Missing local chain fixture or existing test profile")
-    if not guard.is_dir() or not password:
+    if (guard is not None and not guard.is_dir()) or not password:
         raise ValueError("Missing test guard or password")
     child_env = dict(os.environ, **env)
-    args = [package, "--host", runtime / "bin" / "fly-paycore-host.exe",
-            "--profile", profile, "--guard-dir", guard, "--chain", stub, "--chain-peer", str(peer)]
-    return observe_window(args, runtime, cwd, child_env, password, expected, timeout)
+    host = runtime / "bin" / "grinsight-host.exe"
+    if not host.is_file():
+        host = runtime / "bin" / "fly-paycore-host.exe"
+    args = [package, "--host", host,
+            "--profile", profile,  "--chain", stub, "--chain-peer", str(peer)]
+    if guard is not None:
+        args += ["--guard-dir", guard]
+    return observe_window(args, runtime, cwd, child_env, password, expected, timeout,
+                          profile_search=profile_search)
 
 
-def observe_window(args, runtime, cwd, child_env, password, expected, timeout, *, public_progress=None, language_check=None, ready_panel=False, inspect_details=False):
+def observe_window(args, runtime, cwd, child_env, password, expected, timeout, *, public_progress=None, language_check=None, ready_panel=False, inspect_details=False, profile_search=False):
     """Open this invocation and observe only its own UI child. Live progress is sanitized."""
     with _portable_job(args, cwd, child_env) as (launcher_pid, launcher_handle):
         deadline = time.monotonic() + timeout
@@ -285,7 +319,8 @@ def observe_window(args, runtime, cwd, child_env, password, expected, timeout, *
                     "window_stage": "window-child", "visible": {},
                     "exit_code": _winapi.GetExitCodeProcess(launcher_handle)}
         request = {"ui_pid": pid, "ui": str(runtime / "GrinSight.exe"),
-                   "timeout": timeout, "password": password, "expected": expected or {}}
+                   "timeout": timeout, "password": password, "expected": expected or {},
+                   "profile_search": profile_search}
         probe = _WINDOW_PROBE
         if public_progress is not None:
             request.update(public_status=True, progress=str(public_progress), inspect_details=inspect_details)

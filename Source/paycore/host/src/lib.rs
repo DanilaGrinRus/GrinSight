@@ -12,9 +12,9 @@
 //!   which lives on one worker thread (`fly_paycore_bridge::runner`).
 //!   While the profile is locked they are refused.
 //!
-//! This process contains no network code. Messages travel through a second
-//! process, the transport, which the host starts for the unlocked profile
-//! and ends when the profile is locked ([`transport`]). The chain is a port
+//! Nostr runs in a second process started for the unlocked profile and
+//! stopped when it locks ([`transport`]). The optional GlauxMail listener
+//! belongs to the unlocked profile. The chain is a port
 //! ([`ChainPorts`]); until the chain layer is connected the product program
 //! runs with "nothing is known about the chain".
 #![forbid(unsafe_code)]
@@ -28,13 +28,21 @@
     missing_docs
 )]
 
+#[cfg(test)]
+#[path = "../../../test-support/checked.rs"]
+mod checked;
+
 pub mod chain;
 pub mod inline;
 pub mod onion;
 pub mod profile;
 mod session;
+mod checkpoints;
+mod own_point;
 pub mod tor_bridges;
 pub mod transport;
+mod relay_preferences;
+mod app_layout;
 
 pub use session::{HostBridge, HostCore};
 
@@ -53,6 +61,8 @@ use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
+mod glaux;
+mod glaux_transport;
 use std::sync::mpsc::{self, SyncSender, TrySendError};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -166,6 +176,12 @@ struct Head {
 struct HostParams {
     #[serde(default)]
     password: Option<Secret>,
+    /// Explicit approval for this creation or restore request only.
+    #[serde(default)]
+    allow_short_password: bool,
+    /// The interactive creation flow checks three words before its first unlock.
+    #[serde(default)]
+    require_backup_confirmation: bool,
     #[serde(default)]
     new_password: Option<Secret>,
     #[serde(default)]
@@ -182,6 +198,9 @@ struct HostParams {
     checkpoint_path: Option<PathBuf>,
     proof_path: Option<PathBuf>,
     file_path: Option<PathBuf>,
+    expected_kind: Option<String>,
+    pair_id: Option<String>,
+    confirmed: Option<bool>,
     #[serde(default)]
     test: Option<Value>,
 }
@@ -206,21 +225,12 @@ fn fail(code: i32, kind: &'static str, reason: &str) -> HostFail {
     }
 }
 
+fn profile_io(error: std::io::Error) -> HostFail {
+    fail(-32049, "profile_io", &format!("{:?}", error.kind()))
+}
+
 fn bad_params(reason: &str) -> HostFail {
     fail(-32602, "invalid_params", reason)
-}
-
-#[derive(Deserialize)]
-struct CheckpointReceipt {
-    height: u64,
-    hash: String,
-    samples: u64,
-}
-
-fn checkpoint_receipt(bytes: &[u8]) -> Option<CheckpointReceipt> {
-    let result: CheckpointReceipt = serde_json::from_slice(bytes).ok()?;
-    (result.samples > 0 && result.hash.len() == 64 &&
-        result.hash.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())).then_some(result)
 }
 
 impl From<ProfileError> for HostFail {
@@ -228,6 +238,7 @@ impl From<ProfileError> for HostFail {
         match e {
             ProfileError::Missing => fail(-32041, "no_profile", ""),
             ProfileError::Exists => fail(-32042, "profile_exists", ""),
+            ProfileError::Busy => fail(-32052, "profile_busy", ""),
             ProfileError::WrongPassword => fail(-32043, "wrong_password", ""),
             ProfileError::Damaged(what) => fail(-32048, "profile_damaged", what),
             ProfileError::BadInput(what) => bad_params(what),
@@ -243,6 +254,7 @@ impl From<Fail> for HostFail {
             Fail::GuardForeign => fail(-32044, "guard", "foreign"),
             Fail::GuardDamaged => fail(-32044, "guard", "damaged"),
             Fail::NoJournal => fail(-32047, "no_journal", ""),
+            Fail::BusyOtherCopy => fail(-32054, "busy_other_copy", ""),
             Fail::Other(why) => fail(-32049, "profile_io", &why),
         }
     }
@@ -333,6 +345,7 @@ fn read_line<R: BufRead>(input: &mut R, buf: &mut Vec<u8>, max: usize) -> std::i
 struct Args {
     profile: PathBuf,
     guard_root: PathBuf,
+    previous_guard_root: Option<PathBuf>,
     launcher: Option<(PathBuf, String)>,
     chain: Option<(PathBuf, Vec<String>)>,
     /// `--onion`: the Tor program for payments to and from the address.
@@ -344,44 +357,30 @@ struct Args {
     direct_post: bool,
     /// `--chain-no-tor`: the user switched Tor off.
     tor_off: bool,
+    direct_chat: bool,
     /// `--device-key-stdin`: the first line of the input is not a request
     /// but the device's key for the tail guard (see [`device_key_line`]).
     device_key_first: bool,
 }
 
-fn default_guard_root() -> Option<PathBuf> {
-    #[cfg(windows)]
-    {
-        std::env::var_os("LOCALAPPDATA")
-            .filter(|v| !v.is_empty())
-            .map(|v| PathBuf::from(v).join("GrinSightLight").join("guard"))
-    }
-    #[cfg(not(windows))]
-    {
-        let state = std::env::var_os("XDG_STATE_HOME")
-            .filter(|v| !v.is_empty())
-            .map(PathBuf::from)
-            .or_else(|| {
-                std::env::var_os("HOME")
-                    .filter(|v| !v.is_empty())
-                    .map(|v| PathBuf::from(v).join(".local").join("state"))
-            })?;
-        Some(state.join("grinsight-light").join("guard"))
-    }
-}
-
 fn parse_args(args: &[String]) -> Result<Args, String> {
     let (mut profile, mut guard, mut program, mut relay, mut chain) = (None, None, None, None, None);
+    let mut previous_guard = None;
     let mut onion = None;
     let mut tor_bridges = None;
     let mut peers = Vec::new();
     let mut direct_post = false;
     let mut tor_off = false;
+    let mut direct_chat = false;
     let mut device_key_first = false;
     let mut it = args.iter();
     while let Some(name) = it.next() {
         if name == "--chain-direct-post" {
             direct_post = true;
+            continue;
+        }
+        if name == "--nostr-direct-chat" {
+            direct_chat = true;
             continue;
         }
         if name == "--chain-no-tor" {
@@ -411,6 +410,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
             "--tor-bridges" => &mut tor_bridges,
             "--profile" => &mut profile,
             "--guard-dir" => &mut guard,
+            "--previous-guard-dir" => &mut previous_guard,
             "--transport" => &mut program,
             "--relay" => &mut relay,
             _ => return Err(format!("unknown argument {name}")),
@@ -421,9 +421,14 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         }
     }
     let profile = PathBuf::from(profile.ok_or("--profile <directory> is required")?);
-    let guard_root = match guard {
-        Some(dir) => PathBuf::from(dir),
-        None => default_guard_root().ok_or("no place for the tail guard; pass --guard-dir")?,
+    let (guard_root, previous_guard_root) = match (guard, previous_guard) {
+        (Some(dir), previous) => (PathBuf::from(dir), previous.map(PathBuf::from)),
+        (None, Some(_)) => return Err("--previous-guard-dir needs --guard-dir".to_string()),
+        (None, None) => {
+            let layout = app_layout::desktop(std::env::consts::OS, false, Some(&profile))
+                .map_err(|_| "no place for the tail guard; pass --guard-dir")?;
+            (layout.guard.primary, layout.guard.previous)
+        }
     };
     let launcher = match (program, relay) {
         (Some(program), Some(relay)) if !relay.is_empty() && relay.len() <= 512 => {
@@ -443,14 +448,19 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
     if tor_off && chain.is_none() {
         return Err("--chain-no-tor needs --chain".to_string());
     }
+    if direct_chat && launcher.is_none() {
+        return Err("--nostr-direct-chat needs --transport and --relay".into());
+    }
     Ok(Args {
         profile,
         guard_root,
+        previous_guard_root,
         launcher,
         chain,
         onion: onion.map(PathBuf::from),
         tor_bridges: tor_bridges.map(PathBuf::from),
         direct_post,
+        direct_chat,
         tor_off,
         device_key_first,
     })
@@ -513,24 +523,46 @@ fn places(args: Args, setup: &Setup, device_key: Option<Zeroizing<[u8; 32]>>) ->
     // the guard is worth something only where a copy of the profile does
     // not take it along; compared as resolved paths too, so that another
     // spelling of the profile (letter case, a link) is not taken for elsewhere
-    let resolved = match (guard_root.canonicalize(), profile.canonicalize()) {
-        (Ok(guard), Ok(profile)) => guard.starts_with(profile),
-        _ => return Err("the guard or profile directory cannot be resolved".to_string()),
-    };
-    if resolved || guard_root.starts_with(&profile) {
+    let resolved_profile = profile.canonicalize().map_err(|_| "the profile directory cannot be resolved")?;
+    let resolved_guard = guard_root.canonicalize().map_err(|_| "the guard directory cannot be resolved")?;
+    if resolved_guard.starts_with(&resolved_profile) || guard_root.starts_with(&profile) {
         return Err("the guard directory must lie outside the profile directory".to_string());
     }
+    let previous_guard_root = match args.previous_guard_root {
+        Some(previous) => match previous.canonicalize() {
+            Ok(resolved) if resolved == resolved_guard => None,
+            Ok(resolved) if resolved.is_dir() && !resolved.starts_with(&resolved_profile) => {
+                Some(std::path::absolute(previous).map_err(|_| "the previous guard directory cannot be used")?)
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+            _ => return Err("the previous guard directory cannot be used".to_string()),
+        },
+        None => None,
+    };
     if profile.to_str().is_none() {
         return Err("the profile path is not text".to_string());
     }
     // one switch for everything that uses Tor (K189, K193)
     let tor = chain::tor_switch(args.tor_off);
-    let launcher = args.launcher.map(|(program, relay)| Launcher {
-        program,
-        relay,
-        data_dir: String::new(),
-        retry: setup.transport_retry,
-        off: tor.clone(),
+    let relay_preferences = args.launcher.as_ref().and_then(|_| {
+        profile.parent().and_then(|dir| relay_preferences::RelayPreferences::load(dir).ok())
+    });
+    let launcher = args.launcher.map(|(program, default_relay)| {
+        let invalid_preferences = relay_preferences.as_ref().is_none_or(|saved| args.direct_chat && !saved.socks_proxy.is_empty());
+        let saved = relay_preferences.clone().unwrap_or_default();
+        Launcher {
+            program,
+            relay: if !saved.relay.is_empty() { saved.relay } else if default_relay == "wss://relay.floonet.dev" {
+                "wss://relay.floonet.dev\nwss://relay.damus.io\nwss://nos.lol".to_string()
+            } else { default_relay },
+            socks_proxy: saved.socks_proxy,
+            direct_chat: !invalid_preferences && (args.direct_chat || saved.direct_chat),
+            payments_without_tor: !invalid_preferences && saved.payments_without_tor,
+            invalid_preferences,
+            data_dir: String::new(),
+            retry: setup.transport_retry,
+            off: tor.clone(),
+        }
     });
     let direct_post = args.direct_post;
     let tor_off = tor.clone();
@@ -554,7 +586,9 @@ fn places(args: Args, setup: &Setup, device_key: Option<Zeroizing<[u8; 32]>>) ->
     Ok(Places {
         profile,
         guard_root,
+        previous_guard_root,
         launcher,
+        relay_preferences,
         chain,
         onion,
         device_key,
@@ -564,8 +598,11 @@ fn places(args: Args, setup: &Setup, device_key: Option<Zeroizing<[u8; 32]>>) ->
 
 struct OpenWallet {
     runner: Runner,
+    lease: Arc<profile::Lease>,
     network: Network,
     instance: [u8; 16],
+    short_password: bool,
+    own_point: Option<Arc<own_point::OwnPoint>>,
 }
 
 struct Host {
@@ -610,6 +647,26 @@ fn password(p: &Option<Secret>, name: &str) -> Result<Zeroizing<Vec<u8>>, HostFa
     }
 }
 
+fn new_password(p: &Option<Secret>, name: &str, setup: &Setup) -> Result<Zeroizing<Vec<u8>>, HostFail> {
+    let checked = password(p, name)?;
+    if !setup.allow_automated && short_password(p) {
+        return Err(fail(-32053, "new_password_too_short", ""));
+    }
+    Ok(checked)
+}
+
+fn creation_password(p: &HostParams, setup: &Setup) -> Result<Zeroizing<Vec<u8>>, HostFail> {
+    if p.allow_short_password {
+        password(&p.password, "password")
+    } else {
+        new_password(&p.password, "password", setup)
+    }
+}
+
+fn short_password(p: &Option<Secret>) -> bool {
+    p.as_ref().is_some_and(|Secret(text)| text.chars().count() < profile::MIN_NEW_PASSWORD_CHARS)
+}
+
 /// The answer that carries the recovery phrase, put together without a
 /// JSON tree so that no copy of the phrase outlives the line itself.
 fn phrase_answer(id: &Value, seed: &[u8]) -> Result<Zeroizing<String>, HostFail> {
@@ -628,34 +685,75 @@ fn phrase_answer(id: &Value, seed: &[u8]) -> Result<Zeroizing<String>, HostFail>
 /// How many numbered words have to be typed to delete a wallet.
 pub const DELETE_WORDS: usize = 2;
 
-/// Whether the numbered words a person typed are the wallet's own: `said`
-/// is "7 apple 19 river" - a place (1 to 24) and the word at it, twice, the
-/// places different. Anything else is a malformed request; right form with
-/// a wrong word is `false`.
-pub(crate) fn words_match(seed: &[u8], said: &str) -> Result<bool, HostFail> {
+/// Check a fixed number of numbered words such as "7 apple 19 river".
+/// Invalid or repeated places are malformed. A wrong word returns `false`.
+pub(crate) fn words_match(seed: &[u8], said: &str, count: usize) -> Result<bool, HostFail> {
     let phrase = Zeroizing::new(grin_keychain::mnemonic::from_entropy(seed).map_err(|_| fail(-32049, "profile_io", "seed"))?);
     let own: Vec<&str> = phrase.split(' ').collect();
     let parts: Vec<&str> = said.split(' ').filter(|part| !part.is_empty()).collect();
-    if parts.len() != DELETE_WORDS.saturating_mul(2) {
-        return Err(bad_params("words: two numbered words"));
+    if parts.len() != count.saturating_mul(2) {
+        return Err(bad_params("words: unexpected number of words"));
     }
-    let mut places: Vec<usize> = Vec::with_capacity(DELETE_WORDS);
+    let mut places: Vec<usize> = Vec::with_capacity(count);
     let mut all = true;
-    for pair in parts.chunks_exact(2) {
-        let (Some(place), Some(word)) = (pair.first().and_then(|n| n.parse::<usize>().ok()), pair.get(1)) else {
+    let (pairs, _) = parts.as_chunks::<2>();
+    for [number, word] in pairs {
+        let Ok(place) = number.parse::<usize>() else {
             return Err(bad_params("words: a place and a word"));
         };
         if place == 0 || place > own.len() || places.contains(&place) {
-            return Err(bad_params("words: two different places"));
+            return Err(bad_params("words: different places"));
         }
         places.push(place);
         // every pair is looked at, right or wrong: the answer does not say which one failed
-        all &= own.get(place.saturating_sub(1)).is_some_and(|mine| mine == &word.to_lowercase().as_str());
+        all &= own.get(place.saturating_sub(1)).is_some_and(|mine| mine.eq_ignore_ascii_case(word));
     }
     Ok(all)
 }
 
+fn complete_backup(places: &Places, setup: &Setup, lease: &profile::Lease, p: &HostParams) -> Result<(), HostFail> {
+    let pass = password(&p.password, "password")?;
+    let mut secrets = profile::open(&places.profile, &pass, setup.kdf_min_log_n)?;
+    if !secrets.backup_pending {
+        // Retrying after a lost reply is harmless and requires the same password.
+        return Ok(());
+    }
+    let Some(Secret(said)) = &p.words else {
+        return Err(bad_params("words: missing"));
+    };
+    if !words_match(&secrets.seed, said, 3)? {
+        return Err(fail(-32051, "wrong_words", ""));
+    }
+    secrets.backup_pending = false;
+    let text = Zeroizing::new(profile::seal(&secrets, &pass, setup.kdf_log_n)?);
+    lease.replace(&text)?;
+    Ok(())
+}
+
+fn ready_for_unlock(secrets: &Secrets) -> Result<(), HostFail> {
+    if secrets.backup_pending {
+        return Err(fail(-32055, "backup_pending", ""));
+    }
+    Ok(())
+}
+
+fn resume_backup(id: &Value, places: &Places, setup: &Setup, p: &HostParams) -> Result<Zeroizing<String>, HostFail> {
+    let pass = password(&p.password, "password")?;
+    let secrets = profile::open(&places.profile, &pass, setup.kdf_min_log_n)?;
+    if !secrets.backup_pending {
+        return Err(fail(-32056, "backup_not_pending", ""));
+    }
+    phrase_answer(id, &secrets.seed)
+}
+
 impl Host {
+    fn lease(&self) -> Result<Arc<profile::Lease>, HostFail> {
+        match &self.runner {
+            Some(wallet) => Ok(Arc::clone(&wallet.lease)),
+            None => Ok(Arc::new(profile::Lease::acquire(&self.places.profile)?)),
+        }
+    }
+
     fn status(&self) -> Value {
         let state = if self.runner.is_some() {
             "unlocked"
@@ -691,11 +789,18 @@ impl Host {
             // what a copy of the profile and its guard would have to come
             // with to pass for the original
             "guard_binding": session::guard_binding(&self.places),
+            "profile_storage_shared": session::profile_storage_shared(&self.places, self.runner.as_ref().map(|wallet| &wallet.instance)),
+            "short_password": self.runner.as_ref().is_some_and(|wallet| wallet.short_password),
             // where the rollback guards are kept, for the window to show: a
             // place on this computer, not a secret
-            "guard_dir": self.places.guard_root.to_string_lossy(),
+            "guard_dir": session::shown_guard_root(&self.places, self.runner.as_ref().map(|wallet| &wallet.instance)).to_string_lossy(),
             "transport": {
                 "configured": self.places.launcher.is_some(),
+                "route_settings": self.places.relay_preferences.as_ref().map(|prefs| prefs.to_value()),
+                "direct_chat": self.places.launcher.as_ref().is_some_and(|l| l.direct_chat),
+                "socks_chat": self.places.launcher.as_ref().is_some_and(|l| !l.socks_proxy.is_empty()),
+                "payments_without_tor": self.places.launcher.as_ref().is_some_and(|l| l.payments_without_tor),
+                "relay_count": self.places.launcher.as_ref().map_or(0, |l| l.relay.lines().count()),
                 "phase": phase(report.phase),
                 "error": report.error,
                 "problem": report.problem,
@@ -705,6 +810,7 @@ impl Host {
             "onion": { "configured": self.places.onion.is_some() },
             // the owner's switch: with it set nothing here uses Tor
             "tor_off": chain::tor_is_off(&self.places.tor),
+            "direct_post": self.places.chain.as_ref().is_some_and(|chain| chain.direct_post),
             // how many Tor bridges the helper processes are given when they start
             "tor_bridges": { "lines": tor_bridges::count(&tor_bridges::text()), "usable": tor_bridges::text() != tor_bridges::UNUSABLE },
             "chain": {
@@ -730,10 +836,11 @@ impl Host {
     /// `seed`. The profile stays locked. `restored`: the seed was brought
     /// by the user and may have a history.
     fn make_profile(&mut self, p: &HostParams, seed: Zeroizing<Vec<u8>>, restored: bool) -> Result<(), HostFail> {
+        let lease = self.lease()?;
         if profile::exists(&self.places.profile) {
             return Err(ProfileError::Exists.into());
         }
-        let pass = password(&p.password, "password")?;
+        let pass = creation_password(p, &self.setup)?;
         let secrets = Secrets {
             network: self.network(p)?,
             seed,
@@ -741,24 +848,34 @@ impl Host {
             guard_wrap: random::<32>()?,
             instance: *random::<16>()?,
             account: 0,
+            backup_pending: !restored && p.require_backup_confirmation,
         };
         // sealed first: a password or seed that cannot be sealed leaves nothing behind
         let text = Zeroizing::new(profile::seal(&secrets, &pass, self.setup.kdf_log_n)?);
+        let pending = session::creation::UnpublishedProfile::begin(&lease, &self.places, &secrets.instance, &text)
+            .map_err(profile_io)?;
         let (places, setup) = (self.places.clone(), self.setup);
         let extra = match self.setup.after_create {
             Some(_) => p.test.clone().unwrap_or(Value::Null),
             None => Value::Null,
         };
+        session::creation::checkpoint(&extra, "after_marker");
         // on a thread of its own: the chain selection of that thread and
         // the keychain end with it
         let made = thread::Builder::new()
             .name("paycore-create".into())
-            .spawn(move || session::create(&secrets, &places, &setup, &extra, restored))
+            .spawn(move || {
+                session::create(&secrets, &places, &setup, &extra, restored, pending)
+                    .map(|profile| (profile, extra))
+            })
             .map_err(|_| fail(-32049, "profile_io", "no thread"))?
             .join()
             .map_err(|_| fail(-32049, "profile_io", "creation failed"))?;
-        made?;
-        profile::write_new(&self.places.profile, &text)?;
+        let (unpublished, extra) = made?;
+        session::creation::checkpoint(&extra, "before_vault");
+        lease.write_new(&text)?;
+        session::creation::checkpoint(&extra, "after_vault");
+        unpublished.published();
         Ok(())
     }
 
@@ -767,10 +884,12 @@ impl Host {
             return Err(fail(-32045, "already_unlocked", ""));
         }
         let pass = password(&p.password, "password")?;
+        let lease = self.lease()?;
         let secrets = profile::open(&self.places.profile, &pass, self.setup.kdf_min_log_n)?;
         if secrets.network == Network::Automated && !self.setup.allow_automated {
             return Err(ProfileError::Damaged("network").into());
         }
+        ready_for_unlock(&secrets)?;
         let network = secrets.network;
         let instance = secrets.instance;
         let reset = p.reset_guard.unwrap_or(false);
@@ -795,7 +914,10 @@ impl Host {
         let outcome = slot.lock().ok().and_then(|mut s| s.take());
         match (started, outcome) {
             (Ok(runner), Some(Ok(opened))) => {
-                self.runner = Some(OpenWallet { runner, network, instance });
+                self.runner = Some(OpenWallet {
+                    runner, lease, network, instance, short_password: short_password(&p.password),
+                    own_point: opened.own_point,
+                });
                 Ok(json!({
                     "guard": guard_name(opened.guard),
                     "guard_key": origin_name(opened.guard_key),
@@ -814,15 +936,13 @@ impl Host {
         }
     }
 
-    fn checkpoint_command(&self, operation: &str, unavailable: &'static str) -> Result<Command, HostFail> {
+    fn checkpoint_tool(&self, operation: &str, unavailable: &'static str) -> Result<Command, HostFail> {
         let wallet = self.runner.as_ref().ok_or_else(|| fail(-32040, "locked", ""))?;
-        // Only this unlocked instance chooses the destination and network.
-        let directory = session::chain_dir(&self.places.profile, &wallet.instance);
         let program = self.places.chain.as_ref()
             .filter(|c| c.inside.is_none())
             .ok_or_else(|| fail(-32033, unavailable, ""))?;
         let mut command = Command::new(&program.program);
-        command.arg(operation).arg(wallet.network.name()).arg(directory)
+        command.arg(operation).arg(wallet.network.name())
             .stdin(Stdio::null()).stderr(Stdio::null());
         #[cfg(windows)]
         {
@@ -832,49 +952,25 @@ impl Host {
         Ok(command)
     }
 
-    fn import_checkpoint(&mut self, p: &HostParams) -> Result<Value, HostFail> {
-        let operation = if p.file_path.is_some() { "import-checkpoint-file" } else { "import-checkpoint" };
-        let mut command = self.checkpoint_command(operation, "checkpoint_import_unavailable")?;
-        match (&p.file_path, &p.checkpoint_path, &p.proof_path) {
-            (Some(file), None, None) if file.is_absolute() && file.is_file() => {
-                command.arg(file);
-            }
-            (None, Some(point), Some(proof)) if point.is_absolute() && proof.is_absolute() &&
-                point != proof && point.is_file() && proof.is_file() => {
-                command.arg(point).arg(proof);
-            }
-            _ => return Err(bad_params("select a checkpoint file or the separate checkpoint and proof files")),
-        }
-
-        // Drop the live signing session and wait for its chain worker before
-        // publishing the new starting point. Each later error leaves us locked.
-        self.lock();
-        let refused = || fail(-32033, "checkpoint_import_refused_locked", "");
-        let output = command.output().map_err(|_| refused())?;
-        if !output.status.success() {
-            return Err(refused());
-        }
-        let result = checkpoint_receipt(&output.stdout).ok_or_else(refused)?;
-        Ok(json!({"imported": true, "locked": true, "height": result.height,
-                  "hash": result.hash, "samples": result.samples}))
+    fn checkpoint_command(&self, operation: &str, unavailable: &'static str) -> Result<Command, HostFail> {
+        let mut command = self.checkpoint_tool(operation, unavailable)?;
+        // Only this unlocked instance chooses the destination and network.
+        let wallet = self.runner.as_ref().ok_or_else(|| fail(-32040, "locked", ""))?;
+        command.arg(session::chain_dir(&self.places.profile, &wallet.instance));
+        Ok(command)
     }
 
-    fn export_checkpoint(&self, p: &HostParams) -> Result<Value, HostFail> {
-        let mut command = self.checkpoint_command("pack-profile-checkpoint", "checkpoint_export_unavailable")?;
-        let file = p.file_path.as_ref().ok_or_else(|| bad_params("select a destination"))?;
-        if !file.is_absolute() || file.file_name().is_none() || p.checkpoint_path.is_some() || p.proof_path.is_some() {
-            return Err(bad_params("select a destination"));
+    fn restore_release_checkpoint(&mut self) -> Result<Value, HostFail> {
+        let wallet = self.runner.as_ref().ok_or_else(|| fail(-32040, "locked", ""))?;
+        if wallet.network == Network::Automated {
+            return Err(fail(-32033, "release_checkpoint_unavailable", ""));
         }
-        let refused = || fail(-32033, "checkpoint_export_refused", "");
-        let output = command.arg(file).output().map_err(|_| refused())?;
-        if output.status.code() == Some(3) {
-            return Err(fail(-32033, "checkpoint_export_unavailable", ""));
-        }
-        if !output.status.success() {
-            return Err(refused());
-        }
-        let result = checkpoint_receipt(&output.stdout).ok_or_else(refused)?;
-        Ok(json!({"exported": true, "height": result.height, "hash": result.hash, "samples": result.samples}))
+        let instance = wallet.instance;
+        let _lease = self.lease()?;
+        self.lock();
+        session::archive_chain(&self.places.profile, &instance)
+            .map_err(|_| fail(-32033, "release_checkpoint_refused_locked", ""))?;
+        Ok(json!({"release_selected": true, "locked": true}))
     }
 
     fn host_call(&mut self, method: &str, id: &Value, line: &str) -> Zeroizing<String> {
@@ -885,6 +981,10 @@ impl Host {
         let p = request.params.unwrap_or_default();
         let result = match method {
             "host.status" => Ok(self.status()),
+            "host.profile.check_storage" => Ok(session::profile_storage_report(
+                &self.places,
+                self.runner.as_ref().map(|wallet| &wallet.instance),
+            )),
             "host.profile.create" => match random::<32>() {
                 Ok(seed) => {
                     let made = self.make_profile(&p, Zeroizing::new(seed.to_vec()), false);
@@ -896,6 +996,14 @@ impl Host {
                 Err(e) => Err(e),
             },
             "host.profile.restore" => self.restore(&p).map(|()| json!({})),
+            "host.profile.complete_backup" => self.lease()
+                .and_then(|lease| complete_backup(&self.places, &self.setup, &lease, &p))
+                .map(|()| json!({})),
+            "host.profile.resume_backup" => match self.lease()
+                .and_then(|_lease| resume_backup(id, &self.places, &self.setup, &p)) {
+                Ok(line) => return line,
+                Err(e) => Err(e),
+            },
             "host.profile.mnemonic" => {
                 let shown = password(&p.password, "password")
                     .and_then(|pass| self.profile_for_session(&pass))
@@ -908,7 +1016,16 @@ impl Host {
             "host.profile.change_password" => self.change_password(&p).map(|()| json!({})),
             "host.profile.delete" => self.delete(&p).map(|()| json!({})),
             "host.unlock" => self.unlock(&p),
-            "host.import_checkpoint" => self.import_checkpoint(&p),
+            "host.restore_release_checkpoint" => self.restore_release_checkpoint(),
+            "host.previous_chain" => self.previous_chain(),
+            "host.delete_previous_chain" => self.delete_previous_chain(&p),
+            "host.export_preserved_checkpoint" => self.export_preserved_checkpoint(&p),
+            "host.preview_checkpoint" => self.preview_checkpoint(&p),
+            "host.import_checkpoint" => Err(checkpoints::file_start_disabled()),
+            "host.install_waypoint" => self.install_waypoint(&p),
+            "host.make_own_point" => self.make_own_point(),
+            "host.remove_waypoint" => self.checkpoint_live(json!({"action":"remove_waypoint"})),
+            "host.decline_genesis_transfer" => self.decline_genesis_transfer(),
             "host.export_checkpoint" => self.export_checkpoint(&p),
             "host.lock" => {
                 self.lock();
@@ -962,11 +1079,20 @@ impl Host {
     }
 
     fn change_password(&mut self, p: &HostParams) -> Result<(), HostFail> {
+        let lease = self.lease()?;
         let old = password(&p.password, "password")?;
-        let new = password(&p.new_password, "new_password")?;
         let secrets = self.profile_for_session(&old)?;
+        let _journal_lock = if self.runner.is_none() {
+            Some(session::lock_existing_journal(&self.places, &secrets.instance)?)
+        } else {
+            None
+        };
+        let new = new_password(&p.new_password, "new_password", &self.setup)?;
         let text = Zeroizing::new(profile::seal(&secrets, &new, self.setup.kdf_log_n)?);
-        profile::replace(&self.places.profile, &text)?;
+        lease.replace(&text)?;
+        if let Some(wallet) = &mut self.runner {
+            wallet.short_password = short_password(&p.new_password);
+        }
         Ok(())
     }
 
@@ -975,18 +1101,17 @@ impl Host {
     /// after this only the words bring the money back. The wallet is closed,
     /// its own directories go, the profile's file goes last.
     fn delete(&mut self, p: &HostParams) -> Result<(), HostFail> {
+        let lease = self.lease()?;
         let pass = password(&p.password, "password")?;
         let Some(Secret(said)) = &p.words else {
             return Err(bad_params("words: missing"));
         };
         let secrets = self.profile_for_session(&pass)?;
-        if !words_match(&secrets.seed, said)? {
+        if !words_match(&secrets.seed, said, DELETE_WORDS)? {
             return Err(fail(-32051, "wrong_words", ""));
         }
         self.lock();
-        session::forget(&self.places, &secrets.instance).map_err(|e| fail(-32049, "profile_io", &format!("{:?}", e.kind())))?;
-        profile::remove(&self.places.profile)?;
-        Ok(())
+        session::forget(&self.places, &secrets.instance, &lease)
     }
 
     /// One request line in, one answer line out (empty for a notification).
@@ -1001,7 +1126,7 @@ impl Host {
         let (Some(method), true, Some("2.0")) = (head.method.as_deref(), valid_id, head.jsonrpc.as_deref()) else {
             return answer(&Value::Null, Err(fail(-32600, "invalid_request", "")));
         };
-        if method.starts_with("host.") {
+        if method.starts_with("host.") && !method.starts_with("host.glaux.") {
             return self.host_call(method, &id, line);
         }
         match &self.runner {
@@ -1073,6 +1198,9 @@ where
         report: Arc::new(Mutex::new(Report::default())),
         chain_report: Arc::new(Mutex::new(chain::ChainReport::default())),
     };
+    for note in session::creation::recover(&host.places) {
+        host.out.event(&note);
+    }
     // a little room beyond the largest request the core accepts
     let max = MAX_REQUEST_LEN.saturating_add(1024);
     let mut code = 0;
@@ -1105,8 +1233,8 @@ where
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
 mod device_key_tests {
+    use super::checked::{Checked, TestResult};
     use super::device_key_line;
 
     fn line(key: &str) -> Vec<u8> {
@@ -1119,18 +1247,18 @@ mod device_key_tests {
     /// other letters, a line with anything added - a wrong start. Read the
     /// same way on every system, though only Android gives the line.
     #[test]
-    fn the_device_key_line_is_exactly_that_line() {
+    fn the_device_key_line_is_exactly_that_line() -> TestResult {
         let digits: String = (0u8..32).map(|byte| format!("{:02x}", byte.wrapping_mul(9).wrapping_add(1))).collect();
-        let key = device_key_line(&line(&digits)).unwrap().unwrap();
+        let key = device_key_line(&line(&digits)).checked()?.checked()?;
         let expected: Vec<u8> = (0u8..32).map(|byte| byte.wrapping_mul(9).wrapping_add(1)).collect();
         assert_eq!(key.as_slice(), expected.as_slice());
         // a line ending the Windows way is the same line
         let mut windows = line(&digits);
         windows.push(b'\r');
-        assert_eq!(device_key_line(&windows).unwrap().unwrap().as_slice(), expected.as_slice());
-        assert!(device_key_line(&line("")).unwrap().is_none(), "a device with no key of its own");
+        assert_eq!(device_key_line(&windows).checked()?.checked()?.as_slice(), expected.as_slice());
+        assert!(device_key_line(&line("")).checked()?.is_none(), "a device with no key of its own");
 
-        let spaced = String::from_utf8(line(&digits)).unwrap().replace("\"params\":", "\"params\": ").into_bytes();
+        let spaced = String::from_utf8(line(&digits)).checked()?.replace("\"params\":", "\"params\": ").into_bytes();
         let mut trailing = line(&digits);
         trailing.extend_from_slice(b" ");
         let mut twice = line(&digits);
@@ -1150,5 +1278,6 @@ mod device_key_tests {
         for bad in wrong {
             assert!(device_key_line(&bad).is_err(), "{}", String::from_utf8_lossy(&bad));
         }
+        Ok(())
     }
 }

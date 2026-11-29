@@ -451,20 +451,33 @@ pub(crate) fn check_s2<K: Keychain>(
     Ok(Some(proof))
 }
 
+pub(crate) enum FinalizeError {
+    /// The slate was assembled, but the current chain no longer authorizes signing.
+    WaitingForChain(CoreError),
+    Failed(CoreError),
+}
+
+impl From<CoreError> for FinalizeError {
+    fn from(error: CoreError) -> Self {
+        Self::Failed(error)
+    }
+}
+
 /// Sender, round 2: the one signature. Called only from `Core::sign`.
 pub(crate) fn finalize<K: Keychain>(
     keychain: &K,
-    mut signer: SigningContext,
+    signer: &mut SigningContext,
     inputs: &[OutputRec],
     change: Option<&(Vec<u8>, u64, Vec<u8>)>,
     s2: &[u8],
     late: bool,
-) -> Result<Finalized, CoreError> {
+    before_nonce: impl FnOnce() -> Result<(), CoreError>,
+) -> Result<Finalized, FinalizeError> {
     let context = &mut signer.0;
     if late {
         // late lock: the context was made before inputs were chosen
         if !context.input_ids.is_empty() || !context.output_ids.is_empty() {
-            return Err(CoreError::Corrupt);
+            return Err(CoreError::Corrupt.into());
         }
         for i in inputs {
             context.add_input(&key_id(&i.key_id), &None, i.value);
@@ -499,6 +512,13 @@ pub(crate) fn finalize<K: Keychain>(
         .map_err(bad)?;
     slate.tx_or_err_mut().map_err(bad)?.offset = slate.offset.clone();
 
+    if late {
+        // The temporary IDs were needed to compute the offset. Restore
+        // the original context in case the chain check makes us wait.
+        context.input_ids.clear();
+        context.output_ids.clear();
+    }
+    before_nonce().map_err(FinalizeError::WaitingForChain)?;
     slate
         .fill_round_2(keychain, &context.sec_key, &context.sec_nonce)
         .map_err(bad)?;
@@ -712,11 +732,13 @@ pub(crate) fn build_i2<K: Keychain>(
     i1: &ParsedI1,
     picked: &Picked,
     change_id: &Identifier,
+    before_nonce: impl FnOnce() -> Result<(), CoreError>,
 ) -> Result<BuiltI2, CoreError> {
     let mut slate = i1.slate.clone();
     slate.tx = Some(Slate::empty_transaction());
     slate.fee_fields = FeeFields::new(0, picked.fee).map_err(|_| CoreError::Build)?;
-    let mut context = Context::new(keychain.secp(), parent, false, false);
+    let mut signer = SigningContext(Context::new(keychain.secp(), parent, false, false));
+    let context = &mut signer.0;
     context.fee = Some(slate.fee_fields);
     context.amount = i1.amount;
     let mut parts = Vec::new();
@@ -746,12 +768,13 @@ pub(crate) fn build_i2<K: Keychain>(
     slate
         .add_transaction_elements(keychain, &ProofBuilder::new(keychain), parts)
         .map_err(bad)?;
-    slate.fill_round_1(keychain, &mut context).map_err(bad)?;
+    slate.fill_round_1(keychain, context).map_err(bad)?;
     context.initial_sec_key = context.sec_key.clone();
+    before_nonce()?;
     slate
         .fill_round_2(keychain, &context.sec_key, &context.sec_nonce)
         .map_err(bad)?;
-    slate.adjust_offset(keychain, &context).map_err(bad)?;
+    slate.adjust_offset(keychain, context).map_err(bad)?;
     slate.tx_or_err_mut().map_err(bad)?.offset = slate.offset.clone();
     let excess = slate.calc_excess(keychain.secp()).map_err(bad)?;
     slate.amount = 0;

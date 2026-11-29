@@ -25,6 +25,11 @@ use grin_core::core::BlockHeader;
 use grin_core::global;
 use grin_core::pow::{self, Difficulty};
 
+/// Return and reset the number of production header PoW checks on this test thread.
+pub fn take_pow_checks() -> u64 {
+    crate::rules::take_pow_checks()
+}
+
 /// Height from which headers are mined by the rules.
 pub const FIRST_MINED: u64 = 10;
 /// Lowest height a starting point can have in such a chain.

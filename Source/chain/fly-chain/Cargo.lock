@@ -1403,6 +1403,7 @@ dependencies = [
  "fly-chain-tor",
  "fly-paycore-chain-pipe",
  "fly-paycore-chain-port",
+ "fly-update",
  "fly-web-dial",
  "getrandom 0.2.17",
  "grin_chain",
@@ -1410,8 +1411,10 @@ dependencies = [
  "grin_keychain",
  "grin_p2p",
  "grin_util",
+ "rustix",
  "rustls",
  "serde_json",
+ "sysinfo",
  "tempfile",
 ]
 
@@ -1484,6 +1487,13 @@ version = "0.1.0"
 dependencies = [
  "arti-client",
  "tor-config",
+]
+
+[[package]]
+name = "fly-update"
+version = "0.1.0"
+dependencies = [
+ "ring",
 ]
 
 [[package]]

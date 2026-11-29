@@ -182,6 +182,7 @@ fn unwrap_v3(keys: &Keys, event: &Event) -> Result<UnwrappedGift, String> {
 
 #[cfg(test)]
 mod tests {
+    use crate::checked::{Checked, TestResult};
 	use super::*;
 	use crate::nostr::protocol;
 	use base64::Engine;
@@ -193,13 +194,13 @@ mod tests {
 	/// (a) v3 <-> v3: a payment gift wrap round-trips between two fresh
 	/// Goblin identities through the wrap + unwrap seam, no network.
 	#[tokio::test]
-	async fn v3_gift_wrap_round_trip() {
+	async fn v3_gift_wrap_round_trip() -> TestResult {
 		let alice = Keys::generate();
 		let bob = Keys::generate();
 		let content = protocol::build_payment_content(SLATEPACK);
 		let tags = protocol::build_rumor_tags(Some("lunch :)"));
 
-		let wrap = wrap(&alice, &bob.public_key(), content.clone(), tags).unwrap();
+		let wrap = wrap(&alice, &bob.public_key(), content.clone(), tags).checked()?;
 		// Wire shape: kind 1059, signed by an EPHEMERAL key, receiver p-tag,
 		// v3 version byte, created_at not in the future.
 		assert_eq!(wrap.kind, Kind::GiftWrap);
@@ -208,17 +209,17 @@ mod tests {
 		assert!(wrap.tags.public_keys().any(|pk| *pk == bob.public_key()));
 		let decoded = base64::engine::general_purpose::STANDARD
 			.decode(&wrap.content)
-			.unwrap();
-		assert_eq!(decoded[0], 0x03);
+			.checked()?;
+		assert_eq!(decoded.first().copied(), Some(0x03));
 		assert!(wrap.created_at <= Timestamp::now());
 
-		let unwrapped = unwrap(&bob, &wrap).await.unwrap();
+		let unwrapped = unwrap(&bob, &wrap).await.checked()?;
 		assert_eq!(unwrapped.sender, alice.public_key());
 		assert_eq!(unwrapped.rumor.pubkey, alice.public_key());
 		assert_eq!(unwrapped.rumor.kind, Kind::PrivateDirectMessage);
 		assert_eq!(unwrapped.rumor.content, content);
 		assert_eq!(
-			protocol::extract_slatepack(&unwrapped.rumor.content).unwrap(),
+			protocol::extract_slatepack(&unwrapped.rumor.content).checked()?,
 			SLATEPACK
 		);
 		assert_eq!(
@@ -229,13 +230,14 @@ mod tests {
 		// Only the addressee can open it.
 		let mallory = Keys::generate();
 		assert!(unwrap(&mallory, &wrap).await.is_err());
+	    Ok(())
 	}
 
 	/// (b) v3 -> v2 regression: a recipient with no `encryption` tag (or a
 	/// v2-only one) negotiates v2, and the sdk-built v2 wrap still decrypts
 	/// through the same unwrap seam — a v2-only peer is unaffected.
 	#[tokio::test]
-	async fn v2_only_peer_unaffected() {
+	async fn v2_only_peer_unaffected() -> TestResult {
 		// Negotiation: absent or v2-only tag never selects v3; our own
 		// advertised capability does.
 		assert!(!peer_supports_v3(None));
@@ -257,68 +259,71 @@ mod tests {
 			.build(alice.public_key());
 		let wrap_v2 = EventBuilder::gift_wrap(&alice, &bob.public_key(), rumor, [])
 			.await
-			.unwrap();
+			.checked()?;
 		let decoded = base64::engine::general_purpose::STANDARD
 			.decode(&wrap_v2.content)
-			.unwrap();
-		assert_eq!(decoded[0], 0x02);
+			.checked()?;
+		assert_eq!(decoded.first().copied(), Some(0x02));
 
-		let unwrapped = unwrap(&bob, &wrap_v2).await.unwrap();
+		let unwrapped = unwrap(&bob, &wrap_v2).await.checked()?;
 		assert_eq!(unwrapped.sender, alice.public_key());
 		assert_eq!(unwrapped.rumor.content, content);
+	    Ok(())
 	}
 
 	/// (c) Version-byte dispatch on malformed or unknown payloads errors
 	/// cleanly — no panic, no misrouting.
 	#[tokio::test]
-	async fn dispatch_rejects_malformed_payloads() {
+	async fn dispatch_rejects_malformed_payloads() -> TestResult {
 		let bob = Keys::generate();
 		let make = |content: String| {
 			EventBuilder::new(Kind::GiftWrap, content)
 				.tag(Tag::public_key(bob.public_key()))
 				.sign_with_keys(&Keys::generate())
-				.unwrap()
+				.checked()
 		};
 		let b64 = |bytes: &[u8]| base64::engine::general_purpose::STANDARD.encode(bytes);
 
 		// Unknown version byte.
 		let mut junk = vec![0x01u8];
 		junk.extend_from_slice(&[7u8; 90]);
-		assert!(unwrap(&bob, &make(b64(&junk))).await.is_err());
+		assert!(unwrap(&bob, &make(b64(&junk))?).await.is_err());
 		// Version byte from the future.
-		junk[0] = 0x04;
-		assert!(unwrap(&bob, &make(b64(&junk))).await.is_err());
+		*junk.first_mut().checked()? = 0x04;
+		assert!(unwrap(&bob, &make(b64(&junk))?).await.is_err());
 		// Not base64 at all.
 		assert!(
-			unwrap(&bob, &make("not base64!!".to_string()))
+			unwrap(&bob, &make("not base64!!".to_string())?)
 				.await
 				.is_err()
 		);
 		// Empty content.
-		assert!(unwrap(&bob, &make(String::new())).await.is_err());
+		assert!(unwrap(&bob, &make(String::new())?).await.is_err());
 		// Truncated v3 payload (version byte right, body too short).
-		assert!(unwrap(&bob, &make(b64(&[0x03, 1, 2, 3]))).await.is_err());
+		assert!(unwrap(&bob, &make(b64(&[0x03, 1, 2, 3]))?).await.is_err());
 		// Valid v3 framing but garbage ciphertext.
 		let mut garbage = vec![0x03u8];
 		garbage.extend_from_slice(&[9u8; 120]);
-		assert!(unwrap(&bob, &make(b64(&garbage))).await.is_err());
+		assert!(unwrap(&bob, &make(b64(&garbage))?).await.is_err());
 		// Not a gift wrap at all.
 		let not_wrap = EventBuilder::new(Kind::TextNote, "hi")
 			.sign_with_keys(&Keys::generate())
-			.unwrap();
+			.checked()?;
 		assert!(unwrap(&bob, &not_wrap).await.is_err());
+	    Ok(())
 	}
 
 	/// Context binding: a v3 payload encrypted for one layer must not decrypt
 	/// as the other (kind is authenticated by the MAC).
 	#[test]
-	fn v3_context_binding_enforced() {
+	fn v3_context_binding_enforced() -> TestResult {
 		let alice = Keys::generate();
 		let bob = Keys::generate();
-		let ck = conversation_key(alice.secret_key(), &bob.public_key()).unwrap();
-		let sealed = nip44::encrypt_v3(&ck, b"payload", SEAL_CTX_KIND, SCOPE).unwrap();
-		let ck_bob = conversation_key(bob.secret_key(), &alice.public_key()).unwrap();
+		let ck = conversation_key(alice.secret_key(), &bob.public_key()).checked()?;
+		let sealed = nip44::encrypt_v3(&ck, b"payload", SEAL_CTX_KIND, SCOPE).checked()?;
+		let ck_bob = conversation_key(bob.secret_key(), &alice.public_key()).checked()?;
 		assert!(nip44::decrypt_v3(&ck_bob, &sealed, SEAL_CTX_KIND, SCOPE).is_ok());
 		assert!(nip44::decrypt_v3(&ck_bob, &sealed, WRAP_CTX_KIND, SCOPE).is_err());
+	    Ok(())
 	}
 }

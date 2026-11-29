@@ -1,4 +1,4 @@
-# Транспорт сообщений для GrinSight Fly v0.2 (`core-v0.2/transport`)
+# Транспорт сообщений для GrinSight v0.2 (`core-v0.2/transport`)
 
 Рабочая копия транспорта исследователя: Nostr через Tor, gift wrap (NIP-59). Скопировано 21.11.2026 из `C:\DHW\GrinSight\FlyClient\repo` — оригинал там не тронут и остаётся за исследователем.
 
@@ -8,6 +8,7 @@
 | `tor/` | крейт `fly-tor`: клиент Tor (arti 0.48) | `repo/tor` |
 | `mailbox-nostr/` | крейт `fly-mailbox-nostr`: порт `Mailbox` платёжного ядра поверх этого транспорта | новый, написан для v0.2 |
 | `vendor/nostr-sdk-0.44.1-privacy`, `vendor/nostr-relay-pool-0.44.3-privacy` | исправленные копии SDK без журналирования содержимого | `repo/vendor` |
+| `vendor/goblin-bc62dd68/` | неизменённые кодеки и тесты Goblin для проверки совместимости | upstream и SHA-256 в `nostr/NOTICE` |
 
 Зависимости crates.io не копировались: берутся из тех же папок, что и в оригинале, — `C:\DHW\GrinSight\FlyClient\.tools\nostr-tor-cargo-vendor` и `tor-v48-cargo-vendor` (пути в `nostr/.cargo/config.toml` и `tor/.cargo/config.toml`). Пока эти папки на месте, копия собирается без сети. Платёжное ядро от них не зависит.
 
@@ -61,6 +62,8 @@
 Файловая очередь исследователя (`queue_store`) адаптером не используется: исходящие хранит журнал ядра, ответы — `ReplyStore`.
 
 ## Проверка
+
+Офлайн-прогон `run-transport-tests.ps1` включает два теста совместимости GrinSight в `nostr` и 18 штатных тестов снимка Goblin в его отдельном крейте. Тест двустороннего обмена проверяет SHA-256 исходников и лицензии снимка.
 
 - Linux (21.11): `cargo test` в `nostr/` — 89 тестов проходят, 3 пропущены как требующие живой сети; тесты только для Windows здесь не собираются. `cargo test` в `mailbox-nostr/` — 8 тестов: два профиля через маленький релей на 127.0.0.1, настоящие gift wrap и WebSocket, без Tor; тот же почтовый ящик за каналом процессов; настоящий исполняемый файл `fly-mailbox`, отказывающий в негодной конфигурации до выхода в сеть. Девятый тест поднимает Tor и по умолчанию пропускается. Семь намеренных поломок адаптера — каждая роняет тесты.
 - Windows (21.11, журнал `transport-tests-20261121-1626.log`): адаптер `mailbox-nostr` — 8 тестов из 8; копия транспорта собирается; проходят 72 теста крейта, включая новый `fly_envelope_is_sealed_offline_and_published_byte_for_byte`, и все 33 теста в `tests/`. Запуск: `powershell -ExecutionPolicy Bypass -File C:\DHW\GrinFlySight\core-v0.2\run-transport-tests.ps1`.

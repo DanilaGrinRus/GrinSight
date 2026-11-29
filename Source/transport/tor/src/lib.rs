@@ -11,3 +11,7 @@ mod native;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub use native::{SharedTor, TorError};
+
+#[cfg(test)]
+#[path = "../../../test-support/checked.rs"]
+mod checked;

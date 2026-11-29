@@ -1,5 +1,5 @@
 //! Wallet state and the single function that changes it.
-use crate::{Balance, CoreError, OpId, SlateId, R_UNDO};
+use crate::{Balance, CoreError, OpId, SendPricing, SlateId, R_UNDO};
 use fly_paycore_keys::ledger::BranchState;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -128,6 +128,10 @@ pub(crate) struct SendRec {
     pub fin: Option<FinalRec>,
     pub kernel_height: Option<u64>,
     pub conflict_height: Option<u64>,
+    /// An inferred absence in the archive can be superseded by new archive
+    /// evidence. A spend actually observed in a block has separate provenance.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub conflict_from_archive: bool,
     pub dead: bool,
     /// Broadcast attempts: (accepted, rejected, unknown outcome).
     #[serde(default)]
@@ -241,6 +245,8 @@ pub(crate) enum Event {
         branch: u32,
         #[serde(default)]
         archive_conflict_undo: bool,
+        #[serde(default)]
+        archive_instances: bool,
     },
     Recovery {
         branch: u32,
@@ -278,6 +284,8 @@ pub(crate) enum Event {
         key: Vec<u8>,
         name: String,
         address: Option<Vec<u8>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        glaux_invite: Option<String>,
     },
     /// A contact is removed.
     ContactRemoved {
@@ -369,6 +377,7 @@ pub(crate) enum Event {
     ResetLegacyChainEvidence,
     /// Switch an existing journal to reversible archive conflict observations.
     EnableArchiveConflictUndo,
+    EnableArchiveInstances,
     /// Start the search for old outputs, from the first piece.
     OldSearch {},
     /// One piece of the old outputs, read while the wallet stood at the
@@ -420,6 +429,9 @@ struct Undo {
     created: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     replaced_outputs: Vec<OutputRec>,
+    /// Prior instances displaced by an archive observation at this tip.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    archive_replacements: Vec<OutputRec>,
     spent: Vec<String>,
     send_kernels: Vec<String>,
     draft_kernels: Vec<String>,
@@ -507,6 +519,9 @@ pub(crate) struct State {
     pub legacy_chain_evidence: bool,
     #[serde(default)]
     pub archive_conflict_undo: bool,
+    /// Replay old archive decisions as written, then recheck them on upgrade.
+    #[serde(default)]
+    pub archive_instances: bool,
     pub auto_receive: Option<u64>,
     /// K195: the outputs the owner marked "not to be spent", by commitment.
     /// A mark outlives a gap in the blocks: the output it names is found
@@ -623,6 +638,8 @@ pub(crate) struct ContactRec {
     pub name: String,
     /// Slatepack address (payment-proof key) of the contact, if known.
     pub address: Option<Vec<u8>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub glaux_invite: Option<String>,
     /// K199: the owner compared the check code with the contact and it
     /// was the same. Holds for the key and the address it was made for.
     #[serde(default)]
@@ -667,6 +684,91 @@ pub(crate) struct Picked {
     pub change: u64,
 }
 
+/// The amount typed in a send and whether it already includes the fee.
+#[derive(Clone, Copy)]
+pub(crate) struct SpendTarget {
+    pub entered: u64,
+    pub pricing: Option<SendPricing>,
+}
+
+struct SendShape {
+    entered: u64,
+    fee: u64,
+    change: u64,
+}
+
+impl SendShape {
+    fn with_inputs(self, inputs: Vec<OutputRec>) -> (u64, Picked) {
+        (self.entered, Picked { inputs, fee: self.fee, change: self.change })
+    }
+}
+
+impl SpendTarget {
+    pub(crate) fn includes_fee(self) -> bool {
+        self.pricing.is_some_and(|p| p.amount_includes_fee)
+    }
+
+    fn auto_fee(self) -> bool {
+        self.pricing.is_some_and(|p| p.auto_fee)
+    }
+
+    fn shape(self, total: u64, count: usize) -> Option<SendShape> {
+        let fee = grin_core::libtx::tx_fee(count, 1, 1);
+        let exact = if self.includes_fee() {
+            self.entered == total && total > fee
+        } else {
+            total.checked_sub(fee) == Some(self.entered)
+        };
+        if self.entered > 0 && exact {
+            return Some(SendShape { entered: self.entered, fee, change: 0 });
+        }
+        let fee = grin_core::libtx::tx_fee(count, 2, 1);
+        let debit = if self.includes_fee() {
+            (self.entered > fee).then_some(self.entered)?
+        } else {
+            self.entered.checked_add(fee)?
+        };
+        let change = total.checked_sub(debit).filter(|&left| left > 0)?;
+        Some(SendShape { entered: self.entered, fee, change })
+    }
+
+    /// At most the requested amount. Exact spends use one output. With
+    /// change, leave at least one nanogrin for the change output.
+    fn smaller(self, total: u64, count: usize) -> Option<SendShape> {
+        let fee = grin_core::libtx::tx_fee(count, 1, 1);
+        let entered = if self.includes_fee() {
+            self.entered.min(total)
+        } else {
+            let whole = total.checked_sub(fee)?;
+            if whole <= self.entered {
+                whole
+            } else {
+                let with_change = grin_core::libtx::tx_fee(count, 2, 1);
+                self.entered.min(total.checked_sub(with_change)?.checked_sub(1)?)
+            }
+        };
+        if entered == 0 || entered >= self.entered {
+            return None;
+        }
+        Self { entered, ..self }.shape(total, count)
+    }
+
+    fn shortfall(self, total: u64, count: usize) -> CoreError {
+        let fee = grin_core::libtx::tx_fee(count.max(1), 1, 1);
+        let with_change = grin_core::libtx::tx_fee(count.max(1), 2, 1);
+        if self.includes_fee() {
+            let floor = if total > self.entered { with_change } else { fee };
+            if self.entered <= floor {
+                return CoreError::FeeConsumesAmount;
+            }
+            return CoreError::FeeShortfall(self.entered.saturating_sub(total));
+        }
+        let whole = self.entered.saturating_add(fee);
+        let need = if total <= whole { whole } else { self.entered.saturating_add(with_change).saturating_add(1) };
+        CoreError::FeeShortfall(need.saturating_sub(total).max(1))
+    }
+}
+
 impl State {
     pub(crate) fn new(account: u32) -> State {
         State {
@@ -680,6 +782,7 @@ impl State {
             undo: Vec::new(),
             legacy_chain_evidence: false,
             archive_conflict_undo: false,
+            archive_instances: false,
             auto_receive: None,
             kept: std::collections::BTreeSet::new(),
             v_base: None,
@@ -707,6 +810,15 @@ impl State {
 
     pub(crate) fn decode(b: &[u8]) -> Result<State, CoreError> {
         serde_json::from_slice(b).map_err(|_| CoreError::Corrupt)
+    }
+
+    /// Glaux seals through its own identity. Only Nostr uses the wallet's transport identity.
+    pub(crate) fn outbound_contact(&self, key: &[u8], missing: &'static str) -> Result<(), CoreError> {
+        let contact = self.contacts.get(&hex(key));
+        if self.identity.is_none() && !contact.is_some_and(|c| c.glaux_invite.is_some()) {
+            return Err(CoreError::Refused("the wallet has no transport identity"));
+        }
+        contact.map(|_| ()).ok_or(CoreError::Refused(missing))
     }
 
     /// Adds a message to a contact's conversation: only a contact, a text
@@ -830,7 +942,7 @@ impl State {
             .collect()
     }
 
-    fn mature(&self, o: &OutputRec, maturity: u64) -> bool {
+    pub(crate) fn mature(&self, o: &OutputRec, maturity: u64) -> bool {
         if !o.coinbase {
             return true;
         }
@@ -899,7 +1011,7 @@ impl State {
     /// its one change output. Only a payment that has change takes any;
     /// `most` at most; never one that is marked, held, immature or would
     /// not pay for the fee it adds. The amount paid does not change.
-    pub(crate) fn gather_small(&self, picked: &mut Picked, amount: u64, maturity: u64, most: usize) -> Result<(), CoreError> {
+    pub(crate) fn gather_small(&self, picked: &mut Picked, target: SpendTarget, maturity: u64, most: usize) -> Result<(), CoreError> {
         if picked.change == 0 || picked.inputs.is_empty() {
             return Ok(());
         }
@@ -913,6 +1025,9 @@ impl State {
         for o in pool.into_iter().take(most) {
             let fee_now = grin_core::libtx::tx_fee(picked.inputs.len(), 2, 1);
             let fee_with = grin_core::libtx::tx_fee(picked.inputs.len().saturating_add(1), 2, 1);
+            if target.includes_fee() && fee_with >= target.entered {
+                break;
+            }
             // an output that does not pay for itself is left where it is
             if o.value <= fee_with.saturating_sub(fee_now) {
                 continue;
@@ -920,9 +1035,9 @@ impl State {
             picked.inputs.push(o.clone());
         }
         let total = picked.inputs.iter().try_fold(0u64, |acc, o| acc.checked_add(o.value)).ok_or(CoreError::Build)?;
-        let fee = grin_core::libtx::tx_fee(picked.inputs.len(), 2, 1);
-        picked.change = total.checked_sub(amount).and_then(|left| left.checked_sub(fee)).ok_or(CoreError::Build)?;
-        picked.fee = fee;
+        let shape = target.shape(total, picked.inputs.len()).ok_or(CoreError::Build)?;
+        picked.change = shape.change;
+        picked.fee = shape.fee;
         Ok(())
     }
 
@@ -962,7 +1077,7 @@ impl State {
     /// payment is refused.
     /// K197: `held_by` - the payment being taken back, whose outputs these
     /// are: held by it, they can be chosen all the same.
-    pub(crate) fn select_chosen(&self, amount: u64, chosen: &[[u8; 33]], spend_kept: bool, maturity: u64, held_by: Option<&OpId>) -> Result<Picked, CoreError> {
+    pub(crate) fn select_chosen(&self, target: SpendTarget, chosen: &[[u8; 33]], spend_kept: bool, maturity: u64, held_by: Option<&OpId>) -> Result<(u64, Picked), CoreError> {
         if chosen.is_empty() {
             return Err(CoreError::Refused("no output is chosen"));
         }
@@ -981,15 +1096,19 @@ impl State {
             inputs.push(o.clone());
         }
         let total = inputs.iter().try_fold(0u64, |acc, o| acc.checked_add(o.value)).ok_or(CoreError::Build)?;
-        let fee_for = |outputs: usize| grin_core::libtx::tx_fee(inputs.len(), outputs, 1);
-        let need = amount.checked_add(fee_for(2)).ok_or(CoreError::Build)?;
-        if total > need {
-            return Ok(Picked { fee: fee_for(2), change: total.checked_sub(need).ok_or(CoreError::Build)?, inputs });
+        let count = inputs.len();
+        if let Some(shape) = target.shape(total, count) {
+            return Ok(shape.with_inputs(inputs));
         }
-        if amount.checked_add(fee_for(1)) == Some(total) {
-            return Ok(Picked { fee: fee_for(1), change: 0, inputs });
+        let shortfall = target.shortfall(total, count);
+        if target.auto_fee() && shortfall != CoreError::FeeConsumesAmount {
+            if let Some(shape) = target.smaller(total, count) {
+                return Ok(shape.with_inputs(inputs));
+            }
         }
-        Err(CoreError::Refused("the chosen outputs do not cover the amount and its fee"))
+        Err(if target.pricing.is_some() { shortfall } else {
+            CoreError::Refused("the chosen outputs do not cover the amount and its fee")
+        })
     }
 
     pub(crate) fn select_inputs(
@@ -998,6 +1117,15 @@ impl State {
         replaces: Option<&OpId>,
         maturity: u64,
     ) -> Result<Picked, CoreError> {
+        self.select_priced_inputs(SpendTarget { entered: amount, pricing: None }, replaces, maturity).map(|(_, picked)| picked)
+    }
+
+    pub(crate) fn select_priced_inputs(
+        &self,
+        target: SpendTarget,
+        replaces: Option<&OpId>,
+        maturity: u64,
+    ) -> Result<(u64, Picked), CoreError> {
         let old = match replaces {
             Some(op) => Some(self.sends.get(&hex(op)).ok_or(CoreError::NotFound)?),
             None => None,
@@ -1024,42 +1152,42 @@ impl State {
                     ))?;
             chosen.push((*shared).clone());
         }
-        let fee_for = |inputs: usize, outputs: usize| grin_core::libtx::tx_fee(inputs, outputs, 1);
         let forced = chosen.first().map(|c| c.commit.clone());
         let mut rest = pool
             .into_iter()
             .filter(|o| forced.as_ref() != Some(&o.commit));
+        let mut total = chosen.first().map(|o| o.value).unwrap_or(0);
+        let mut best: Option<(usize, SendShape)> = None;
         loop {
-            let total = chosen
-                .iter()
-                .try_fold(0u64, |acc, o| acc.checked_add(o.value))
-                .ok_or(CoreError::Build)?;
             if !chosen.is_empty() {
-                // recipient output plus change
-                let fee = fee_for(chosen.len(), 2);
-                let need = amount.checked_add(fee).ok_or(CoreError::Build)?;
-                if total > need {
-                    return Ok(Picked {
-                        fee,
-                        change: total.checked_sub(need).ok_or(CoreError::Build)?,
-                        inputs: chosen,
-                    });
+                let count = chosen.len();
+                if let Some(shape) = target.shape(total, count) {
+                    return Ok(shape.with_inputs(chosen));
                 }
-                // no change output
-                let fee1 = fee_for(chosen.len(), 1);
-                if amount.checked_add(fee1) == Some(total) {
-                    return Ok(Picked {
-                        fee: fee1,
-                        change: 0,
-                        inputs: chosen,
-                    });
+                if target.auto_fee() {
+                    if let Some(shape) = target.smaller(total, count) {
+                        if best.as_ref().is_none_or(|(_, previous)| shape.entered > previous.entered) {
+                            best = Some((count, shape));
+                        }
+                    }
                 }
             }
             match rest.next() {
-                Some(o) => chosen.push(o.clone()),
-                None => return Err(CoreError::InsufficientFunds),
+                Some(o) => {
+                    total = total.checked_add(o.value).ok_or(CoreError::Build)?;
+                    chosen.push(o.clone());
+                }
+                None => break,
             }
         }
+        let shortfall = target.shortfall(total, chosen.len());
+        if shortfall != CoreError::FeeConsumesAmount {
+            if let Some((count, shape)) = best {
+                chosen.truncate(count);
+                return Ok(shape.with_inputs(chosen));
+            }
+        }
+        Err(if target.pricing.is_some() { shortfall } else { CoreError::InsufficientFunds })
     }
 
     /// Choose inputs for a late-locked send whose fee was fixed in S1.
@@ -1108,11 +1236,11 @@ impl State {
         })
     }
 
-    fn retain_bound_spend(drafts: &mut BTreeMap<String, DraftRec>, previous: &OutputRec) {
-        if !previous.bound || previous.spent.is_none() { return; }
+    fn retain_bound_spend(drafts: &mut BTreeMap<String, DraftRec>, previous: &OutputRec, spent: Option<u64>) {
+        if !previous.bound || spent.is_none() { return; }
         for draft in drafts.values_mut() {
             if draft.bound && draft.commit == previous.commit && draft.kernel_height == Some(previous.height) {
-                draft.bound_spent = previous.spent;
+                draft.bound_spent = spent;
             }
         }
     }
@@ -1191,12 +1319,13 @@ impl State {
     /// has just been committed and when the journal is replayed.
     pub(crate) fn apply(&mut self, ev: &Event) -> Result<(), CoreError> {
         match ev {
-            Event::Init { account, branch, archive_conflict_undo } => {
+            Event::Init { account, branch, archive_conflict_undo, archive_instances } => {
                 if self.branch.current().is_some() {
                     return Err(CoreError::Corrupt);
                 }
                 self.account = *account;
                 self.archive_conflict_undo = *archive_conflict_undo;
+                self.archive_instances = *archive_instances;
                 self.branch
                     .note_branch(*branch)
                     .map_err(|_| CoreError::Corrupt)
@@ -1240,12 +1369,7 @@ impl State {
                     return Err(CoreError::Corrupt);
                 }
                 if let Some(d) = &rec.delivery {
-                    if self.identity.is_none() {
-                        return Err(CoreError::Refused("the wallet has no transport identity"));
-                    }
-                    if !self.contacts.contains_key(&hex(&d.contact)) {
-                        return Err(CoreError::Refused("the recipient is not a contact"));
-                    }
+                    self.outbound_contact(&d.contact, "the recipient is not a contact")?;
                     let clean = d.contact.len() == 32
                         && d.event_id.len() == 32
                         && !d.envelope.is_empty()
@@ -1373,7 +1497,7 @@ impl State {
                 });
                 Ok(())
             }
-            Event::ContactSet { key, name, address } => {
+            Event::ContactSet { key, name, address, glaux_invite } => {
                 let name_ok = !name.is_empty()
                     && name.len() <= crate::MAX_CONTACT_NAME
                     && !name.chars().any(char::is_control)
@@ -1385,17 +1509,28 @@ impl State {
                     return Err(CoreError::Refused("that is this wallet's own key"));
                 }
                 let k = hex(key);
-                if !self.contacts.contains_key(&k) && self.contacts.len() >= crate::MAX_CONTACTS {
+                let previous = self.contacts.get(&k);
+                if previous.is_some_and(|c| c.glaux_invite.is_some() != glaux_invite.is_some()) {
+                    return Err(CoreError::Refused("contact uses another transport"));
+                }
+                if let Some(invite) = glaux_invite {
+                    let bytes = <&[u8; 32]>::try_from(key.as_slice()).map_err(|_| CoreError::Refused("contact is not usable"))?;
+                    if !crate::usable_glaux_invite(invite) || !ed25519_dalek::VerifyingKey::from_bytes(bytes).is_ok_and(|k| !k.is_weak()) {
+                        return Err(CoreError::Refused("contact is not usable"));
+                    }
+                }
+                if previous.is_none() && self.contacts.len() >= crate::MAX_CONTACTS {
                     return Err(CoreError::Refused("too many contacts"));
                 }
                 // K199: the mark was for this key with this address; a name is the owner's own
-                let checked = self.contacts.get(&k).is_some_and(|c| c.checked && c.address == *address);
+                let checked = previous.is_some_and(|c| c.checked && c.address == *address);
                 self.contacts.insert(
                     k,
                     ContactRec {
                         key: key.clone(),
                         name: name.clone(),
                         address: address.clone(),
+                        glaux_invite: glaux_invite.clone(),
                         checked,
                     },
                 );
@@ -1404,6 +1539,9 @@ impl State {
             Event::ContactChecked { key, on } => {
                 let own = self.identity.is_some();
                 let c = self.contacts.get_mut(&hex(key)).ok_or(CoreError::NotFound)?;
+                if *on && c.glaux_invite.is_some() {
+                    return Err(CoreError::Refused("the contact check code requires a Nostr contact"));
+                }
                 if *on && c.address.is_none() {
                     return Err(CoreError::Refused("the contact has no address to check"));
                 }
@@ -1434,9 +1572,7 @@ impl State {
                 Ok(())
             }
             Event::MessageOut { id, to, at, text, envelope, expires_at } => {
-                if self.identity.is_none() {
-                    return Err(CoreError::Refused("the wallet has no transport identity"));
-                }
+                self.outbound_contact(to, "not a contact")?;
                 if id.len() != 32 || envelope.is_empty() || envelope.len() > crate::MAX_ENVELOPE_LEN {
                     return Err(CoreError::Refused("message is not usable"));
                 }
@@ -1714,6 +1850,7 @@ impl State {
                             let from_block = self.undo.iter().any(|u| u.height == height && u.conflicts.contains(id));
                             if !from_block {
                                 send.conflict_height = None;
+                                send.conflict_from_archive = false;
                                 send.dead = false;
                                 rescan = true;
                             }
@@ -1722,6 +1859,25 @@ impl State {
                     if rescan {
                         self.old = Some(OldSearch::start());
                     }
+                }
+                Ok(())
+            }
+            Event::EnableArchiveInstances => {
+                self.archive_instances = true;
+                if self.old.is_some() && self.tip.is_some() {
+                    // Preserve the selected tip, past outputs and directly
+                    // witnessed kernels. Older archives did not label inferred
+                    // conflicts; keep the reserve when their origin is unknown.
+                    for (id, send) in &mut self.sends {
+                        if let Some(height) = send.conflict_height {
+                            if !self.undo.iter().any(|u| u.height == height && u.conflicts.contains(id)) {
+                                send.conflict_height = None;
+                                send.conflict_from_archive = false;
+                                send.dead = false;
+                            }
+                        }
+                    }
+                    self.begin_archive_search(None);
                 }
                 Ok(())
             }
@@ -1738,7 +1894,9 @@ impl State {
                             self.legacy_chain_evidence = false;
                             self.old = Some(OldSearch::start());
                         }
-                        Some(true) => self.old = Some(OldSearch::start_since(since.clone())),
+                        Some(true) => {
+                            self.begin_archive_search(since.clone());
+                        }
                         None => {
                             // Replay the original transition before migrating at open.
                             self.old = Some(OldSearch::start_since(since.clone()));
@@ -1767,7 +1925,7 @@ impl State {
             } => self.advance(*height, hash, found, spent, kernels, v_delta),
             Event::Rollback { height } => self.rollback(*height),
             Event::OldSearch {} => {
-                self.old = Some(OldSearch::start());
+                self.begin_archive_search(None);
                 Ok(())
             }
             Event::Old {
@@ -1782,6 +1940,23 @@ impl State {
         }
     }
 
+    fn begin_archive_search(&mut self, since: Option<(u64, Vec<u8>)>) {
+        if self.archive_instances {
+            for send in self.sends.values_mut() {
+                if send.by_search {
+                    send.by_search = false;
+                    send.kernel_height = None;
+                }
+                if send.conflict_from_archive {
+                    send.conflict_height = None;
+                    send.conflict_from_archive = false;
+                    send.dead = false;
+                }
+            }
+        }
+        self.old = Some(OldSearch::start_since(since));
+    }
+
     /// Signatures, exposed paths, in-flight operations and the association
     /// with their inputs survive. Only claims about a particular chain go.
     fn discard_chain_evidence(&mut self) {
@@ -1791,6 +1966,7 @@ impl State {
             s.by_search = false;
             s.binding_interrupted = true;
             s.conflict_height = None;
+            s.conflict_from_archive = false;
             s.dead = false;
         }
         for d in self.drafts.values_mut() {
@@ -1857,13 +2033,24 @@ impl State {
             if !search.again {
                 search.seen.insert(key.clone());
             }
-            if self.outputs.get(&key).is_some_and(|o| o.spent.is_none()) {
-                continue;
-            }
             if let Some(previous) = self.outputs.get(&key) {
-                Self::retain_bound_spend(&mut self.drafts, previous);
+                if previous.spent.is_none() {
+                    if !self.archive_instances || previous.pos == f.pos {
+                        continue;
+                    }
+                    if previous.height >= self.continuous_since || f.pos < previous.pos {
+                        return Err(CoreError::Refused("archive output position conflicts with checked blocks"));
+                    }
+                }
+                if self.archive_instances && previous.pos != f.pos {
+                    if let Some(undo) = self.undo.last_mut().filter(|u| u.height == at_height) {
+                        undo.archive_replacements.push(previous.clone());
+                    }
+                }
+                Self::retain_bound_spend(&mut self.drafts, previous, previous.spent.or(Some(at_height)));
             }
-            // unknown, or known as spent before the blocks the wallet missed
+            // The archive attests this instance by `before`; its creation
+            // height and its association with a local draft are unknown.
             self.outputs.insert(
                 key,
                 OutputRec {
@@ -1880,20 +2067,16 @@ impl State {
             );
             search.found = search.found.saturating_add(1);
         }
-        // A change output that is on the chain was put there by its
-        // operation: no other transaction was ever signed with that
-        // output. Its kernel lies in blocks the wallet did not see; the
-        // operation was in the chain by `before`, and is not contested
-        // when its inputs prove spent.
-        // And an input that is unspent says the opposite of what an
-        // earlier search concluded: the operation is not in this chain.
+        // A live input invalidates an archive-only inference immediately.
+        // A kernel observed directly in a block is handled by block undo.
         for s in self.sends.values_mut() {
             if s.by_search && s.inputs.iter().any(|input| found.iter().any(|f| f.commit == *input)) {
                 s.kernel_height = None;
                 s.by_search = false;
             }
         }
-        for s in self.sends.values_mut() {
+        // Legacy journal events applied positive evidence piece by piece.
+        for s in self.sends.values_mut().filter(|_| !self.archive_instances) {
             let evidence = s.change.as_ref().is_some_and(|(_, _, change)| found.iter().any(|f| f.commit == *change));
             if evidence && Self::in_flight(s) && s.fin.is_some() {
                 s.kernel_height = Some(before);
@@ -1929,6 +2112,27 @@ impl State {
         // an operation in flight that counted on one of them is contested
         let mut undo = self.undo.last_mut().filter(|u| self.archive_conflict_undo && u.height == at_height);
         for (id, s) in &mut self.sends {
+            if self.archive_instances && s.fin.is_some()
+                && s.change.as_ref().is_some_and(|(_, _, c)| seen.contains(&hex(c)))
+            {
+                // A change leaf alone cannot outweigh a live input. Decide only
+                // after the entire archive and the contiguous blocks are known.
+                let live_input = s.inputs.iter().any(|i| self.outputs.get(&hex(i)).is_some_and(|o| o.spent.is_none()));
+                if s.conflict_from_archive {
+                    s.conflict_height = None;
+                    s.conflict_from_archive = false;
+                    s.dead = false;
+                }
+                if live_input {
+                    // Archive observations cannot establish a conflict here.
+                    // A conflict witnessed directly in a block remains evidence.
+                    continue;
+                }
+                if Self::in_flight(s) && s.conflict_height.is_none() {
+                    s.kernel_height = Some(search.ceiling);
+                    s.by_search = true;
+                }
+            }
             if !Self::in_flight(s) || s.conflict_height.is_some() {
                 continue;
             }
@@ -1939,6 +2143,7 @@ impl State {
             });
             if missing {
                 s.conflict_height = Some(at_height);
+                s.conflict_from_archive = self.archive_instances;
                 if let Some(u) = undo.as_deref_mut() {
                     u.archive_conflicts.push(id.clone());
                 }
@@ -1976,8 +2181,9 @@ impl State {
         // kernels of own operations
         for (key, s) in self.sends.iter_mut() {
             if let Some(f) = &s.fin {
-                if s.kernel_height.is_none() && has_kernel(&f.excess) {
+                if (s.kernel_height.is_none() || (self.archive_instances && s.by_search)) && has_kernel(&f.excess) {
                     s.kernel_height = Some(height);
+                    s.by_search = false;
                     u.send_kernels.push(key.clone());
                 }
             }
@@ -1992,13 +2198,12 @@ impl State {
         // own outputs created by this block
         for f in found {
             let key = hex(&f.commit);
-            if self
-                .outputs
-                .get(&key)
-                .map(|o| o.spent.is_none())
-                .unwrap_or(false)
-            {
-                return Err(CoreError::Refused("output already alive"));
+            if let Some(previous) = self.outputs.get(&key).filter(|o| o.spent.is_none()) {
+                let predates_gap = self.archive_instances && previous.height < self.continuous_since
+                    && previous.pos < f.pos && self.old.as_ref().is_some_and(|s| s.next.is_some());
+                if !predates_gap {
+                    return Err(CoreError::Refused("output already alive"));
+                }
             }
             // Automatic binding (Level 5, section 3 step 2): the record was
             // made before the output was disclosed, its kernel is in this
@@ -2047,7 +2252,9 @@ impl State {
             );
             u.created.push(key);
             if let Some(previous) = previous {
-                Self::retain_bound_spend(&mut self.drafts, &previous);
+                // When the old instance was spent inside a gap, the new block
+                // supplies the evidence. Rollback restores the exact old record.
+                Self::retain_bound_spend(&mut self.drafts, &previous, previous.spent.or(Some(height)));
                 u.replaced_outputs.push(previous);
             }
         }
@@ -2074,6 +2281,7 @@ impl State {
                     && s.inputs.iter().any(|i| i == c)
                 {
                     s.conflict_height = Some(height);
+                    s.conflict_from_archive = false;
                     u.conflicts.push(skey.clone());
                 }
             }
@@ -2102,6 +2310,12 @@ impl State {
         Ok(())
     }
 
+    pub(crate) fn rollback_floor(&self) -> Option<u64> {
+        let height = self.tip.as_ref()?.0;
+        let depth = u64::try_from(self.undo.len()).unwrap_or(u64::MAX);
+        Some(height.saturating_sub(depth).max(self.v_base.as_ref().map_or(0, |(h, _)| *h)))
+    }
+
     fn rollback(&mut self, to: u64) -> Result<(), CoreError> {
         let (tip, _) = self.tip.clone().ok_or(CoreError::Refused("no tip"))?;
         if to >= tip {
@@ -2121,9 +2335,14 @@ impl State {
             }
         }
         self.v_deltas.retain(|(h, _)| *h <= to);
-        let mut recheck_archive_conflicts = false;
+        let mut recheck_archive = false;
         for _ in 0..depth {
             let u = self.undo.pop().ok_or(CoreError::Corrupt)?;
+            // Archive updates were made after applying this block.
+            for previous in u.archive_replacements.into_iter().rev() {
+                self.outputs.insert(hex(&previous.commit), previous);
+                recheck_archive = true;
+            }
             for k in &u.died {
                 if let Some(s) = self.sends.get_mut(k) {
                     s.dead = false;
@@ -2133,14 +2352,16 @@ impl State {
             for k in &u.conflicts {
                 if let Some(s) = self.sends.get_mut(k) {
                     s.conflict_height = None;
+                    s.conflict_from_archive = false;
                 }
             }
             for id in &u.archive_conflicts {
                 if let Some(s) = self.sends.get_mut(id) {
                     s.conflict_height = None;
+                    s.conflict_from_archive = false;
                     s.dead = false;
                 }
-                recheck_archive_conflicts = true;
+                recheck_archive = true;
             }
             for k in &u.spent {
                 if let Some(o) = self.outputs.get_mut(k) {
@@ -2170,6 +2391,8 @@ impl State {
             }
             self.tip = u.prev_tip;
         }
+        let recheck_sends = self.archive_instances && self.sends.values().any(|s| s.fin.is_some() && (s.by_search || Self::in_flight(s)))
+            && self.old.as_ref().is_some_and(|search| search.runs.iter().any(|(read_at, _)| *read_at > to));
         if let Some(search) = self.old.as_mut() {
             if search.ceiling > to {
                 // Outputs the search added may be younger than the block
@@ -2199,10 +2422,13 @@ impl State {
                 search.next = piece;
             }
         }
-        if recheck_archive_conflicts {
+        if recheck_archive {
             // A partial retry finds live outputs but cannot certify that an
             // input is still absent. Require a complete scan of this fork.
-            self.old = Some(OldSearch::start());
+            self.begin_archive_search(None);
+        } else if recheck_sends {
+            let since = self.old.as_mut().and_then(|s| s.since.take());
+            self.begin_archive_search(since);
         }
         Ok(())
     }
@@ -2226,6 +2452,23 @@ impl State {
 )]
 mod tests {
     use super::*;
+
+    #[test]
+    fn old_contact_event_and_snapshot_keep_their_encoding() {
+        let key = vec![3u8; 32];
+        let fields = serde_json::json!({"key": key, "name": "Bob", "address": null});
+        let old = serde_json::json!({"ContactSet": fields});
+        let event = Event::decode(&serde_json::to_vec(&old).unwrap()).unwrap();
+        assert_eq!(serde_json::to_value(&event).unwrap(), old);
+        let mut state = State::new(0);
+        state.apply(&event).unwrap();
+        let record = &state.contacts[&hex(&key)];
+        assert!(record.glaux_invite.is_none());
+        let old_record: ContactRec = serde_json::from_value(fields).unwrap();
+        assert_eq!(old_record, *record);
+        assert!(serde_json::to_value(record).unwrap().get("glaux_invite").is_none());
+        assert!(State::decode(&state.encode().unwrap()).unwrap() == state);
+    }
 
     /// The block the wallet knew its outputs up to travels in the event
     /// that opens the gap and comes back from the journal with it.
@@ -2302,6 +2545,7 @@ mod tests {
             fin: None,
             kernel_height: None,
             conflict_height: None,
+            conflict_from_archive: false,
             dead: false,
             broadcasts: (0, 0, 0),
             invoice: false,
@@ -2326,6 +2570,7 @@ mod tests {
             account: 0,
             branch: 7,
             archive_conflict_undo: true,
+            archive_instances: true,
         })
         .unwrap();
         for (n, v) in [(1u8, 60u64), (2, 50), (3, 40), (4, 30)] {

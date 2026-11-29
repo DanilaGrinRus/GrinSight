@@ -4,15 +4,12 @@ version = "0.1.0"
 edition = "2021"
 publish = false
 
-# Working copy for GrinSight Fly v0.2 (core-v0.2/transport). Taken from
+# Working copy for GrinSight v0.2 (core-v0.2/transport). Taken from
 # FlyClient/repo/nostr on 2026-11-21; see ../README.md for what differs.
 [workspace]
 
 [features]
 messaging-identity-research = ["nostr-sdk/nip49", "dep:rand_chacha", "dep:rand_core"]
-# Tests that need the wallet, vault and core crates of the original
-# repository. They cannot be built in this copy; run them there.
-repo-linked-tests = []
 # A session constructor that connects without Tor, to a numeric loopback
 # address only. For tests of code built on sessions; it cannot reach a relay
 # on the network.
@@ -20,7 +17,7 @@ loopback-testing = []
 
 # Code behind the features "slatepack-inspection-research" and
 # "windows-vault-queue-research" needs the wallet crates of the original
-# repository and is left out of this copy; the gates stay in the source.
+# repository and is left out of this copy, including its integration tests.
 [lints.rust]
 unexpected_cfgs = { level = "allow" }
 
@@ -47,6 +44,7 @@ tokio-tungstenite = { version = "=0.26.2", default-features = false, features = 
 
 [dev-dependencies]
 base64 = "0.22"
+goblin-codec-snapshot = { path = "../vendor/goblin-bc62dd68" }
 tokio = { version = "1", features = ["macros", "rt", "net"] }
 tokio-tungstenite = { version = "=0.26.2", features = ["handshake"] }
 tracing = "0.1"

@@ -17,8 +17,8 @@
 //!
 //! What is not checked, because the state collected at the archive header
 //! does not hold it: that the outputs unspent at the archive header add up
-//! to the kernels before it, and the maturity of a coinbase output whose
-//! height of creation lies below what the caller can tell.
+//! to the kernels before it. A coinbase spend requires a known maturity
+//! boundary from the verified headers.
 use crate::archive::State;
 use crate::mmr::Builder;
 use croaring::Bitmap;
@@ -52,12 +52,38 @@ pub enum Rejected {
     Input,
     /// An input spends a coinbase output that is too young.
     Immature,
+    /// A coinbase spend cannot be checked without an earlier verified header.
+    MaturityUnknown,
     /// An output has the commitment of an output that is unspent.
     Duplicate,
     /// The contents do not give the roots the header commits to.
     Roots,
     /// A count or position beyond what this program handles.
     Range,
+}
+
+/// The verified output boundary for spending a coinbase at this height.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Maturity {
+    /// All output positions strictly below this boundary may be spent.
+    KnownBelow(u64),
+    /// The chain does not carry the required verified header.
+    Unknown,
+}
+
+impl Maturity {
+    /// Determine the boundary only from the verified header at the maturity height.
+    pub fn at(height: u64, verified: impl FnOnce(u64) -> Option<BlockHeader>) -> Self {
+        Self::try_at(height, |last| Ok(verified(last))).unwrap_or_else(|never: std::convert::Infallible| match never {})
+    }
+
+    /// Distinguish a missing verified header from a failed read.
+    pub fn try_at<E>(height: u64, verified: impl FnOnce(u64) -> Result<Option<BlockHeader>, E>) -> Result<Self, E> {
+        let Some(last) = height.checked_sub(grin_core::global::coinbase_maturity()) else {
+            return Ok(Self::KnownBelow(0));
+        };
+        Ok(verified(last)?.map_or(Self::Unknown, |header| Self::KnownBelow(header.output_mmr_size)))
+    }
 }
 
 /// What a block did.
@@ -67,8 +93,6 @@ pub struct Applied {
     pub spent: usize,
     /// Outputs created.
     pub created: usize,
-    /// Whether the maturity of spent coinbase outputs could be checked.
-    pub maturity_checked: bool,
 }
 
 /// An unspent output: where it is in the output MMR and what kind it is.
@@ -218,10 +242,8 @@ impl Live {
     }
 
     /// Apply the block that follows the state. `verified` is the header of
-    /// that block from the verified header chain. `mature_below` is the
-    /// size the output MMR had at the last height whose coinbase outputs
-    /// may be spent in this block, if the caller knows it.
-    pub fn apply(&mut self, block: &Block, verified: &BlockHeader, check: Check, mature_below: Option<u64>) -> Result<Applied, Rejected> {
+    /// that block from the verified header chain.
+    pub fn apply(&mut self, block: &Block, verified: &BlockHeader, check: Check, maturity: Maturity) -> Result<Applied, Rejected> {
         if verified.prev_hash != self.header.hash() || self.header.height.checked_add(1) != Some(verified.height) {
             return Err(Rejected::NotNext);
         }
@@ -237,8 +259,12 @@ impl Live {
             if spent.iter().any(|(seen, _)| *seen == commitment) {
                 return Err(Rejected::Input);
             }
-            if found.features == OutputFeatures::Coinbase && mature_below.is_some_and(|size| found.pos >= size) {
-                return Err(Rejected::Immature);
+            if found.features == OutputFeatures::Coinbase {
+                match maturity {
+                    Maturity::KnownBelow(size) if found.pos >= size => return Err(Rejected::Immature),
+                    Maturity::KnownBelow(_) => {}
+                    Maturity::Unknown => return Err(Rejected::MaturityUnknown),
+                }
             }
             spent.push((commitment, *found));
         }
@@ -309,7 +335,6 @@ impl Live {
         let applied = Applied {
             spent: spent.len(),
             created: created.len(),
-            maturity_checked: mature_below.is_some(),
         };
         for (commitment, _) in &spent {
             self.unspent.remove(commitment);

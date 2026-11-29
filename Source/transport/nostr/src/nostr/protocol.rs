@@ -46,8 +46,8 @@ pub const ACTION_VOID: &str = "void";
 pub const PREAMBLE: &str =
 	"[Goblin] GRIN payment message — open in Goblin (https://goblin.st) to process.";
 
-static SLATEPACK_RE: LazyLock<Regex> = LazyLock::new(|| {
-	Regex::new(r"BEGINSLATEPACK\.[\s\S]*?ENDSLATEPACK\.").expect("slatepack regex")
+static SLATEPACK_RE: LazyLock<Option<Regex>> = LazyLock::new(|| {
+	Regex::new(r"BEGINSLATEPACK\.[\s\S]*?ENDSLATEPACK\.").ok()
 });
 
 /// Sanitize a user note: neutralize control AND bidi/zero-width format
@@ -135,7 +135,7 @@ pub fn extract_slatepack(content: &str) -> Option<String> {
 	if content.len() > MAX_RUMOR_CONTENT {
 		return None;
 	}
-	let mut matches = SLATEPACK_RE.find_iter(content);
+	let mut matches = SLATEPACK_RE.as_ref()?.find_iter(content);
 	let first = matches.next()?;
 	if matches.next().is_some() {
 		// Multiple blocks: ambiguous, refuse.
@@ -163,6 +163,7 @@ pub fn extract_subject(tags: &Tags) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    use crate::checked::{Checked, TestResult};
 	use super::*;
 
 	const PACK: &str = "BEGINSLATEPACK. 4H1qx1wHe668tFW yC2gfL8PPd8kSgv \
@@ -191,11 +192,12 @@ mod tests {
 		Ynw5HuANFLBJgXM zYbR6XLkP8cSC7. ENDSLATEPACK.";
 
 	#[test]
-	fn extracts_single_slatepack() {
+	fn extracts_single_slatepack() -> TestResult {
 		let content = format!("{}\n\n{}", PREAMBLE, PACK);
-		let got = extract_slatepack(&content).unwrap();
+		let got = extract_slatepack(&content).checked()?;
 		assert!(got.starts_with("BEGINSLATEPACK."));
 		assert!(got.ends_with("ENDSLATEPACK."));
+	    Ok(())
 	}
 
 	#[test]
@@ -223,7 +225,7 @@ mod tests {
 	}
 
 	#[test]
-	fn sanitizes_notes() {
+	fn sanitizes_notes() -> TestResult {
 		assert_eq!(sanitize_note("  lunch :)  "), Some("lunch :)".to_string()));
 		assert_eq!(
 			sanitize_note("a\u{0000}b\u{001b}[31mc"),
@@ -237,9 +239,10 @@ mod tests {
 		assert_eq!(sanitize_note(""), None);
 		let long = "y".repeat(MAX_NOTE_CHARS + 50);
 		assert_eq!(
-			sanitize_note(&long).unwrap().chars().count(),
+			sanitize_note(&long).checked()?.chars().count(),
 			MAX_NOTE_CHARS
 		);
+	    Ok(())
 	}
 
 	#[test]

@@ -58,6 +58,16 @@ fn seconds(header: &BlockHeader) -> Result<u64, Reject> {
     u64::try_from(header.timestamp.timestamp()).map_err(|_| Reject::Time)
 }
 
+#[cfg(feature = "testkit")]
+std::thread_local! {
+    static POW_CHECKS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(feature = "testkit")]
+pub(crate) fn take_pow_checks() -> u64 {
+    POW_CHECKS.with(|count| count.replace(0))
+}
+
 /// What can be said about a header without any other header: its version
 /// for its height, its proof of work, an upper bound on its counts.
 pub fn check_alone(header: &BlockHeader) -> Result<(), Reject> {
@@ -81,6 +91,8 @@ pub(crate) fn check_any_era(header: &BlockHeader) -> Result<(), Reject> {
     if header.pow.proof.nonces.len() != global::proofsize() {
         return Err(Reject::Pow);
     }
+    #[cfg(feature = "testkit")]
+    POW_CHECKS.with(|count| count.set(count.get().saturating_add(1)));
     pow::verify_size(header).map_err(|_| Reject::Pow)?;
     // the counts of the whole chain cannot exceed full blocks at every height
     let weight = Transaction::weight_by_iok(0, header.output_mmr_count(), header.kernel_mmr_count());
@@ -99,15 +111,26 @@ pub(crate) fn check_any_era(header: &BlockHeader) -> Result<(), Reject> {
 /// headers must already be verified; the difficulty rule reads their times
 /// and the work between them.
 ///
-/// Not checked here: `prev_root` (the caller holds the peaks) and the clock.
+/// The caller checks `prev_root` against the live frontier or, for history
+/// samples, the prefix authenticated by the inclusion path. Clock policy
+/// also belongs to the caller.
 pub fn check_step(older: &BlockHeader, prev: &BlockHeader, header: &BlockHeader) -> Result<(), Reject> {
+    check_step_with(older, prev, header, check_alone)
+}
+
+pub(crate) fn check_step_with(
+    older: &BlockHeader,
+    prev: &BlockHeader,
+    header: &BlockHeader,
+    check: impl FnOnce(&BlockHeader) -> Result<(), Reject>,
+) -> Result<(), Reject> {
     if prev.height.checked_add(1) != Some(header.height) || older.height.checked_add(1) != Some(prev.height) {
         return Err(Reject::Height);
     }
     if header.prev_hash != prev.hash() || prev.prev_hash != older.hash() {
         return Err(Reject::Link);
     }
-    check_alone(header)?;
+    check(header)?;
     let target = linked_work(prev, header)?;
     check_wtema(older, prev, header, target)
 }

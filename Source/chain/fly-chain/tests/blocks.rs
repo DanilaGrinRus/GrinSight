@@ -2,6 +2,10 @@
 //! real chain of the Grin node's own code behind them. Run with
 //! `cargo test --features test-net`.
 #![cfg(feature = "test-net")]
+#[path = "../../../test-support/checked.rs"]
+mod checked;
+use checked::{Checked, TestFailure, TestResult};
+
 mod kit;
 
 use fly_chain::follow::{Follow, Got, WINDOW};
@@ -26,101 +30,122 @@ fn chain_of_40() -> Arc<RwLock<Source>> {
     Arc::new(RwLock::new(source))
 }
 
-fn data(tag: &str, source: &Arc<RwLock<Source>>) -> Temp {
-    let t = Temp::new(tag);
-    let record = TestChain::from_headers(source.read().unwrap().headers()).record(14);
-    std::fs::write(t.0.join(TEST_START_FILE), record).unwrap();
-    t
+fn data(tag: &str, source: &Arc<RwLock<Source>>) -> TestResult<Temp> {
+    let t = Temp::new(tag)?;
+    let record = TestChain::from_headers(source.read().checked()?.headers()).record(14);
+    std::fs::write(t.0.join(TEST_START_FILE), record).checked()?;
+    Ok(t)
 }
 
-fn number(run: &Run, line: &str, key: &str) -> u64 {
-    run.field(line, key).parse().unwrap()
+fn number(run: &Run, line: &str, key: &str) -> TestResult<u64> {
+    Ok(run.field(line, key)?.parse().checked()?)
 }
 
 /// From the collected state to the tip, every block asked for once; again
 /// from the file without asking; on as the chain grows; and over to
 /// another branch when the chain moves, taking back what is not on it.
 #[test]
-fn blocks_are_applied_to_the_tip() {
+fn blocks_are_applied_to_the_tip() -> TestResult {
     let source = chain_of_40();
-    let node = Node::with_state(&source);
-    let t = data("blocks", &source);
-    let tip = |source: &Arc<RwLock<Source>>| {
-        let source = source.read().unwrap();
-        let last = source.blocks.last().unwrap().header.clone();
-        (last.height, hex(&hash_bytes(&last)), source.unspent_at(last.height).len() as u64)
+    let node = Node::with_state(&source)?;
+    let t = data("blocks", &source)?;
+    let tip = |source: &Arc<RwLock<Source>>| -> TestResult<_> {
+        let source = source.read().checked()?;
+        let last = &source.blocks.last().checked()?.header;
+        Ok((last.height, hex(&hash_bytes(last)), source.unspent_at(last.height).len() as u64))
     };
 
-    let run = apply(&t, &[node.addr], 60);
+    let run = apply(&t, &[node.addr], 60)?;
     assert_eq!(run.code, 0, "{}", run.out);
-    assert_eq!((number(&run, "blocks:", "base"), number(&run, "blocks:", "kept")), (20, 0));
-    let (height, hash, unspent) = tip(&source);
+    assert_eq!((number(&run, "blocks:", "base")?, number(&run, "blocks:", "kept")?), (20, 0));
+    let (height, hash, unspent) = tip(&source)?;
     assert_eq!(height, 40);
-    assert_eq!((number(&run, "applied:", "height"), run.field("applied:", "hash"), number(&run, "applied:", "unspent")), (40, hash, unspent));
-    assert_eq!(number(&run, "applied:", "blocks"), 20);
+    assert_eq!((number(&run, "applied:", "height")?, run.field("applied:", "hash")?, number(&run, "applied:", "unspent")?), (40, hash, unspent));
+    assert_eq!(number(&run, "applied:", "blocks")?, 20);
     assert_eq!(node.served.blocks_asked.load(Ordering::Relaxed), 20, "every block was asked for once");
 
     // a restart applies the blocks from the file again and asks for none
-    let run = apply(&t, &[node.addr], 60);
+    let run = apply(&t, &[node.addr], 60)?;
     assert_eq!(run.code, 0, "{}", run.out);
-    assert_eq!((number(&run, "blocks:", "kept"), number(&run, "blocks:", "cut_bytes")), (20, 0));
-    assert_eq!(number(&run, "applied:", "unspent"), unspent);
+    assert_eq!((number(&run, "blocks:", "kept")?, number(&run, "blocks:", "cut_bytes")?), (20, 0));
+    assert_eq!(number(&run, "applied:", "unspent")?, unspent);
     assert_eq!(node.served.blocks_asked.load(Ordering::Relaxed), 20);
 
     // the chain grows
-    source.write().unwrap().grow(5);
-    node.set(&source.read().unwrap().headers());
-    let run = apply(&t, &[node.addr], 60);
+    source.write().checked()?.grow(5);
+    node.set(&source.read().checked()?.headers())?;
+    let run = apply(&t, &[node.addr], 60)?;
     assert_eq!(run.code, 0, "{}", run.out);
-    let (height, hash, unspent) = tip(&source);
+    let (height, hash, unspent) = tip(&source)?;
     assert_eq!(height, 45);
-    assert_eq!((number(&run, "applied:", "height"), run.field("applied:", "hash"), number(&run, "applied:", "unspent")), (45, hash, unspent));
+    assert_eq!((number(&run, "applied:", "height")?, run.field("applied:", "hash")?, number(&run, "applied:", "unspent")?), (45, hash, unspent));
     assert_eq!(node.served.blocks_asked.load(Ordering::Relaxed), 25);
 
     // The chain moves to another branch that leaves this one at 42: the
     // blocks 43 to 45 are taken back, and the six of the branch applied.
-    source.write().unwrap().branch(42, 6);
-    node.set(&source.read().unwrap().headers());
-    let run = apply(&t, &[node.addr], 60);
+    source.write().checked()?.branch(42, 6);
+    node.set(&source.read().checked()?.headers())?;
+    let run = apply(&t, &[node.addr], 60)?;
     assert_eq!(run.code, 0, "{}", run.out);
     assert!(run.out.contains("the chain moved to another branch; the blocks of the old one were taken back"), "{}", run.out);
-    let (height, hash, unspent) = tip(&source);
+    let (height, hash, unspent) = tip(&source)?;
     assert_eq!(height, 48);
-    assert_eq!((number(&run, "applied:", "height"), run.field("applied:", "hash"), number(&run, "applied:", "unspent")), (48, hash, unspent));
-    assert_eq!(number(&run, "blocks:", "kept"), 25, "the file still held the old branch when it was opened");
+    assert_eq!((number(&run, "applied:", "height")?, run.field("applied:", "hash")?, number(&run, "applied:", "unspent")?), (48, hash, unspent));
+    assert_eq!(number(&run, "blocks:", "kept")?, 25, "the file still held the old branch when it was opened");
     assert_eq!(node.served.blocks_asked.load(Ordering::Relaxed), 31);
     // And the file now holds the new branch. With no node there, the
     // blocks are applied from it all the same - but nobody says that this
     // is the tip, and the program does not say so either.
-    let run = apply(&t, &[], 4);
-    assert_eq!((run.code, number(&run, "blocks:", "kept")), (1, 28), "{}", run.out);
+    let run = apply(&t, &[], 4)?;
+    assert_eq!((run.code, number(&run, "blocks:", "kept")?), (1, 28), "{}", run.out);
     assert!(run.out.contains(" blocks=48/48") && run.out.contains("blocks applied to 48;"), "{}", run.out);
     assert!(!run.out.contains("applied:"), "{}", run.out);
+    Ok(())
+}
+
+#[test]
+fn nrd_block_passes_the_real_peer_decoder_and_body_worker() -> TestResult {
+    Net::Automated.enter();
+    let mut source = Source::thin(25);
+    source.grow_paying(4);
+    let tx = Source::spend_paid_nrd(26, 10_000_000).checked()?;
+    source.mine_with(&[tx]);
+    source.grow(10);
+    source.compact();
+    let source = Arc::new(RwLock::new(source));
+    let node = Node::with_state(&source)?;
+    let t = data("wire-nrd", &source)?;
+    let run = apply(&t, &[node.addr], 30)?;
+    assert_eq!(run.code, 0, "{}", run.out);
+    assert_eq!(number(&run, "applied:", "height")?, 40);
+    assert_eq!(number(&run, "applied:", "maturity_unknown_refusals")?, 0);
+    Ok(())
 }
 
 /// A node that sends, under a verified header, a block that is not that
 /// header's block is left for good; an honest node goes on from there.
 #[test]
-fn a_node_that_sends_another_block_is_left() {
+fn a_node_that_sends_another_block_is_left() -> TestResult {
     let source = chain_of_40();
-    let liar = Node::with_state(&source);
+    let liar = Node::with_state(&source)?;
     liar.served.bend_blocks.store(true, Ordering::Relaxed);
-    let t = data("badblock", &source);
+    let t = data("badblock", &source)?;
 
-    let run = apply(&t, &[liar.addr], 12);
+    let run = apply(&t, &[liar.addr], 12)?;
     assert_eq!(run.code, 1, "{}", run.out);
     assert!(run.out.contains("for the verified header at 21"), "{}", run.out);
     assert!(run.out.contains("it was left"), "{}", run.out);
-    assert!(run.out.contains(" blocks=20/40"), "nothing was applied:\n{}", run.out);
+    assert!(run.out.contains("no block has been applied yet"), "the invalid body was rejected while the archive was being built:\n{}", run.out);
     assert!(!run.out.contains(" blocks=21/40"), "{}", run.out);
-    assert_eq!(liar.peers.lock().unwrap().len(), 1, "it was not connected to again");
+    assert_eq!(liar.peers.lock().checked()?.len(), 1, "it was not connected to again");
     assert!(liar.served.blocks_asked.load(Ordering::Relaxed) <= 2, "and not asked for more");
 
-    let honest = Node::with_state(&source);
-    let run = apply(&t, &[liar.addr, honest.addr], 60);
+    let honest = Node::with_state(&source)?;
+    let run = apply(&t, &[liar.addr, honest.addr], 60)?;
     assert_eq!(run.code, 0, "{}", run.out);
-    assert_eq!(number(&run, "applied:", "height"), 40);
+    assert_eq!(number(&run, "applied:", "height")?, 40);
     assert_eq!(honest.served.blocks_asked.load(Ordering::Relaxed), 20);
+    Ok(())
 }
 
 /// The wallet is answered from the blocks that were applied: where to
@@ -128,49 +153,49 @@ fn a_node_that_sends_another_block_is_left() {
 /// block that is not on the chain, a new start for a position below the
 /// blocks - and "unknown", never "nothing new", for anything else.
 #[test]
-fn the_wallet_is_given_the_blocks() {
+fn the_wallet_is_given_the_blocks() -> TestResult {
     let source = chain_of_40();
-    let node = Node::with_state(&source);
-    let t = data("feed", &source);
+    let node = Node::with_state(&source)?;
+    let t = data("feed", &source)?;
     let config = Config {
         network: 3,
         genesis: Net::Automated.genesis_hash(),
-        data_dir: t.0.to_str().unwrap().to_string(),
+        data_dir: t.0.to_str().checked()?.to_string(),
         peers: vec![node.addr.to_string()],
         start_timeout_secs: 30,
         direct_post: false,
         tor_off: false,
-        tor_bridges: String::new(),
+        tor_bridges: String::new(), own_point_digest: None,
     };
-    let mut chain = PipeChain::spawn(std::path::Path::new(FLY), &config, Duration::from_secs(10)).unwrap();
+    let mut chain = PipeChain::spawn(std::path::Path::new(FLY), &config, Duration::from_secs(10)).checked()?;
     // before anything is collected: unknown, and no position leads anywhere
-    let first = chain.status().unwrap();
+    let first = chain.status().checked()?;
     assert!(matches!(first.level, Level::Unknown | Level::Behind | Level::AtTip));
-    wait_for("the blocks", || chain.status().is_some_and(|s| s.level == Level::AtTip));
+    wait_for("the blocks", || Ok(chain.status().is_some_and(|s| s.level == Level::AtTip)))?;
 
     let (blocks, headers) = {
-        let source = source.read().unwrap();
+        let source = source.read().checked()?;
         (source.blocks.clone(), source.headers())
     };
-    let tip_of = |height: usize| Tip { height: height as u64, hash: hash_bytes(&headers[height]) };
-    let status = chain.status().unwrap();
-    assert_eq!((status.level, status.tip, status.selected), (Level::AtTip, Some(tip_of(40)), None), "no tip is called selected");
+    let tip_of = |height: usize| -> TestResult<Tip> { Ok(Tip { height: height as u64, hash: hash_bytes(headers.get(height).checked()?) }) };
+    let status = chain.status().checked()?;
+    assert_eq!((status.level, status.tip, status.selected), (Level::AtTip, Some(tip_of(40)?), None), "no tip is called selected");
     assert_eq!((status.confirmed_time, status.k_conf, status.rangeproofs_authenticated), (None, 10, true));
 
     // a wallet without a position starts at the archive header
-    assert_eq!(chain.next(None), Ok(Step::Reanchor(tip_of(20))));
+    assert_eq!(chain.next(None), Ok(Step::Reanchor(tip_of(20)?)));
     // and is given every block above it, as the block is
-    let mut at = tip_of(20);
+    let mut at = tip_of(20)?;
     for height in 21..=40usize {
-        let Ok(Step::Block(facts)) = chain.next(Some(at)) else { panic!("block {height}") };
-        let block = &blocks[height];
+        let Ok(Step::Block(facts)) = chain.next(Some(at)) else { return Err(TestFailure::new(format_args!("expected verified block {height}"))) };
+        let block = blocks.get(height).checked()?;
         assert_eq!((facts.height, facts.hash), (height as u64, hash_bytes(&block.header)));
-        let first = headers[height - 1].output_mmr_count();
+        let first = (*headers.get(height - 1).checked()?).output_mmr_count();
         assert_eq!(facts.outputs.len(), block.outputs().len());
         for (i, (fact, output)) in facts.outputs.iter().zip(block.outputs()).enumerate() {
             let proof = output.proof();
             assert_eq!(fact.commit, output.commitment().0);
-            assert_eq!(fact.proof, proof.proof[..proof.plen].to_vec());
+            assert_eq!(fact.proof, (*proof.proof.get(..proof.plen).checked()?).to_vec());
             assert_eq!(fact.pos, pmmr::insertion_to_pmmr_index(first + i as u64));
             assert_eq!(fact.coinbase, output.is_coinbase());
         }
@@ -178,18 +203,18 @@ fn the_wallet_is_given_the_blocks() {
         assert_eq!(facts.inputs, inputs.iter().map(|i| i.commitment().0).collect::<Vec<_>>());
         assert_eq!(facts.kernels, block.kernels().iter().map(|k| k.excess.0).collect::<Vec<_>>());
         assert!(facts.v_delta.is_empty());
-        at = tip_of(height);
+        at = tip_of(height)?;
     }
     assert_eq!(chain.next(Some(at)), Ok(Step::Nothing), "at the tip");
 
     // a block that is not on the chain: one step back, and again from there
     let strange = Tip { height: 30, hash: [7; 32] };
     assert_eq!(chain.next(Some(strange)), Ok(Step::Rollback { to: 29 }));
-    assert!(matches!(chain.next(Some(tip_of(29))), Ok(Step::Block(facts)) if facts.height == 30));
+    assert!(matches!(chain.next(Some(tip_of(29)?)), Ok(Step::Block(facts)) if facts.height == 30));
     // at the archive header itself, or below it, no step back leads anywhere
-    assert_eq!(chain.next(Some(Tip { height: 20, hash: [7; 32] })), Ok(Step::Reanchor(tip_of(20))));
-    assert_eq!(chain.next(Some(tip_of(15))), Ok(Step::ReanchorExtending(tip_of(20))));
-    assert_eq!(chain.next(Some(Tip { height: 15, hash: [7; 32] })), Ok(Step::Reanchor(tip_of(20))));
+    assert_eq!(chain.next(Some(Tip { height: 20, hash: [7; 32] })), Ok(Step::Reanchor(tip_of(20)?)));
+    assert_eq!(chain.next(Some(tip_of(15)?)), Ok(Step::ReanchorExtending(tip_of(20)?)));
+    assert_eq!(chain.next(Some(Tip { height: 15, hash: [7; 32] })), Ok(Step::Reanchor(tip_of(20)?)));
     // a position above what has been applied: unknown
     assert_eq!(chain.next(Some(Tip { height: 41, hash: [7; 32] })), Err(Unknown));
     assert_eq!(chain.post(&[1, 2, 3]), Posted::Rejected, "three bytes are not a transaction: refused here, and nothing was sent anywhere");
@@ -198,71 +223,72 @@ fn the_wallet_is_given_the_blocks() {
     // but not the block: the program is behind, and a wallet at the old
     // tip is not told "nothing new".
     node.served.mute_blocks.store(true, Ordering::Relaxed);
-    source.write().unwrap().grow(1);
-    node.set(&source.read().unwrap().headers());
-    node.announce();
-    wait_for("the new header", || chain.status().is_some_and(|s| s.level == Level::Behind));
-    assert_eq!(chain.status().unwrap().tip, Some(at), "what can be handed over ends at the old tip");
+    source.write().checked()?.grow(1);
+    node.set(&source.read().checked()?.headers())?;
+    node.announce()?;
+    wait_for("the new header", || Ok(chain.status().is_some_and(|s| s.level == Level::Behind)))?;
+    assert_eq!(chain.status().checked()?.tip, Some(at), "what can be handed over ends at the old tip");
     assert_eq!(chain.next(Some(at)), Err(Unknown));
     // then the block comes: the wallet at the old tip is given it
     node.served.mute_blocks.store(false, Ordering::Relaxed);
-    let new = source.read().unwrap().blocks[41].header.clone();
-    wait_for("the new block", || chain.status().is_some_and(|s| s.tip.is_some_and(|tip| tip.height == 41)));
+    let new = (*source.read().checked()?.blocks.get(41).checked()?).header.clone();
+    wait_for("the new block", || Ok(chain.status().is_some_and(|s| s.tip.is_some_and(|tip| tip.height == 41))))?;
     assert!(matches!(chain.next(Some(at)), Ok(Step::Block(facts)) if facts.hash == hash_bytes(&new)));
-    let text = chain.problem().unwrap();
+    let text = chain.problem().checked()?;
     assert!(text.contains("blocks applied to the tip, 41") && text.contains("nobody vouches for it"), "{text}");
+    Ok(())
 }
 
 /// Blocks are asked for ahead and may arrive in any order. One that comes
 /// before its turn waits only under the verified header itself; one that
 /// nobody asked this peer for is not looked at.
 #[test]
-fn blocks_out_of_turn() -> Result<(), Box<dyn std::error::Error>> {
+fn blocks_out_of_turn() -> TestResult {
     let source = Source::thin(40);
     source.compact();
     let headers = source.headers();
-    let dir = Temp::new("follow");
-    let (mut chain, _) = HeaderChain::open(&dir.0, Net::Automated, &TestChain::from_headers(headers.clone()).record(14)).unwrap();
-    chain.offer(&headers[15..], 2_000_000_000).unwrap();
+    let dir = Temp::new("follow")?;
+    let (mut chain, _) = HeaderChain::open(&dir.0, Net::Automated, &TestChain::from_headers(headers.clone()).record(14)).checked()?;
+    chain.offer(headers.get(15..).checked()?, 2_000_000_000).checked()?;
     assert_eq!(chain.tip().height, 40);
-    let mut follow = Follow::open(&dir.0, source.collect(), &chain).unwrap();
+    let mut follow = Follow::open(&dir.0, source.collect(), &chain).checked()?;
     assert_eq!((follow.base(), follow.header().height), (20, 20));
-    let (a, b): (std::net::SocketAddr, std::net::SocketAddr) = ("127.0.0.1:1".parse().unwrap(), "127.0.0.1:2".parse().unwrap());
+    let (a, b): (std::net::SocketAddr, std::net::SocketAddr) = ("127.0.0.1:1".parse().checked()?, "127.0.0.1:2".parse().checked()?);
     let step = Duration::from_millis(300);
     let mut now = std::time::Instant::now();
-    let block = |height: usize| source.blocks[height].clone();
-    let tip_of = |height: usize| Tip { height: height as u64, hash: hash_bytes(&headers[height]) };
+    let block = |height: usize| source.blocks.get(height).cloned().checked();
+    let tip_of = |height: usize| -> TestResult<Tip> { Ok(Tip { height: height as u64, hash: hash_bytes(headers.get(height).checked()?) }) };
 
     // one request to each peer in a round, the next blocks in order, each
     // by the hash of its verified header
-    assert_eq!(follow.plan(now, &chain, &[a, b]), vec![(a, 21, hash_bytes(&headers[21])), (b, 22, hash_bytes(&headers[22]))]);
+    assert_eq!(follow.plan(now, &chain, &[a, b]), vec![(a, 21, hash_bytes(headers.get(21).checked()?)), (b, 22, hash_bytes(headers.get(22).checked()?))]);
     now += step;
-    assert_eq!(follow.plan(now, &chain, &[a, b]), vec![(a, 23, hash_bytes(&headers[23])), (b, 24, hash_bytes(&headers[24]))]);
+    assert_eq!(follow.plan(now, &chain, &[a, b]), vec![(a, 23, hash_bytes(headers.get(23).checked()?)), (b, 24, hash_bytes(headers.get(24).checked()?))]);
     // from a peer that was not asked for it, and one never asked for
-    assert_eq!(follow.arrived(b, block(21), &chain), Got::Unasked);
-    assert_eq!(follow.arrived(a, block(30), &chain), Got::Unasked);
+    assert_eq!(follow.arrived(b, block(21)?, &chain), Got::Unasked);
+    assert_eq!(follow.arrived(a, block(30)?, &chain), Got::Unasked);
     // The second comes first. Under a header that has the verified hash
     // and says something else it does not wait...
-    let mut other = block(22);
-    other.header.total_kernel_offset = headers[21].total_kernel_offset.clone();
-    assert_eq!(follow.arrived(b, other, &chain), Got::Invalid);
+    let mut other = block(22)?;
+    other.header.total_kernel_offset = (*headers.get(21).checked()?).total_kernel_offset.clone();
+    assert_eq!(follow.arrived(b, other, &chain), Got::Invalid(b));
     // ...asked for again, as it is, it does
     now += step;
-    assert_eq!(follow.plan(now, &chain, &[a]), vec![(a, 22, hash_bytes(&headers[22]))]);
-    assert_eq!(follow.arrived(a, block(22), &chain), Got::Taken);
-    assert_eq!(follow.arrived(b, block(24), &chain), Got::Taken);
+    assert_eq!(follow.plan(now, &chain, &[a]), vec![(a, 22, hash_bytes(headers.get(22).checked()?))]);
+    assert_eq!(follow.arrived(a, block(22)?, &chain), Got::Taken);
+    assert_eq!(follow.arrived(b, block(24)?, &chain), Got::Taken);
     assert_eq!(follow.header().height, 20, "nothing is applied before the first comes");
     // while the wallet stands where the blocks end, short of the tip, it
     // is not told "nothing new"
-    assert_eq!(follow.step(Some(tip_of(20)), &chain, false), Err(Unknown));
-    assert_eq!(follow.arrived(a, block(21), &chain), Got::Taken);
+    assert_eq!(follow.step(Some(tip_of(20)?), &chain, false), Err(Unknown));
+    assert_eq!(follow.arrived(a, block(21)?, &chain), Got::Taken);
     assert_eq!(follow.header().height, 22, "the first, and the one that waited behind it");
-    assert_eq!(follow.arrived(a, block(23), &chain), Got::Taken);
+    assert_eq!(follow.arrived(a, block(23)?, &chain), Got::Taken);
     assert_eq!(follow.header().height, 24);
     assert_eq!(follow.unspent(), source.unspent_at(24).len());
-    assert!(matches!(follow.step(Some(tip_of(23)), &chain, false), Ok(Step::Block(facts)) if facts.height == 24));
-    assert_eq!(follow.step(Some(tip_of(24)), &chain, false), Err(Unknown));
-    assert_eq!(follow.step(Some(tip_of(24)), &chain, true), Ok(Step::Nothing));
+    assert!(matches!(follow.step(Some(tip_of(23)?), &chain, false), Ok(Step::Block(facts)) if facts.height == 24));
+    assert_eq!(follow.step(Some(tip_of(24)?), &chain, false), Err(Unknown));
+    assert_eq!(follow.step(Some(tip_of(24)?), &chain, true), Ok(Step::Nothing));
     // a window ahead and no more
     now += step;
     let mut asked = Vec::new();
@@ -272,21 +298,58 @@ fn blocks_out_of_turn() -> Result<(), Box<dyn std::error::Error>> {
     }
     assert_eq!(asked, (25..25 + 8).collect::<Vec<u64>>(), "four to each of two peers; the window is {WINDOW}");
     // a peer that keeps sending blocks nobody asked it for
-    let pushy: std::net::SocketAddr = "127.0.0.1:3".parse().unwrap();
+    let pushy: std::net::SocketAddr = "127.0.0.1:3".parse().checked()?;
     for _ in 0..fly_chain::schedule::MAX_STRAY {
-        assert_eq!(follow.arrived(pushy, block(30), &chain), Got::Unasked);
+        assert_eq!(follow.arrived(pushy, block(30)?, &chain), Got::Unasked);
     }
-    assert_eq!(follow.arrived(pushy, block(30), &chain), Got::Pushy);
+    assert_eq!(follow.arrived(pushy, block(30)?, &chain), Got::Pushy);
 
     // The header worker has switched; block housekeeping has not run yet.
     // A wallet at the common prefix must wait for the new branch's body.
     let mut alt = TestChain::from_headers(headers.clone()).fork_at(23);
     alt.mine_salted(22, 60, 173);
-    let tail = alt.headers.get(24..).ok_or("fixture branch")?;
-    chain.offer(tail, 2_000_000_000)?;
-    assert_eq!(chain.hash_at(24), Some(hash_bytes(tail.first().ok_or("fixture successor")?)));
-    assert_ne!(chain.hash_at(24), Some(tip_of(24).hash));
-    assert!(matches!(follow.step(Some(tip_of(23)), &chain, false), Err(Unknown)));
+    let tail = alt.headers.get(24..).checked()?;
+    chain.offer(tail, 2_000_000_000).checked()?;
+    assert_eq!(chain.hash_at(24), Some(hash_bytes(tail.first().checked()?)));
+    assert_ne!(chain.hash_at(24), Some(tip_of(24)?.hash));
+    assert!(matches!(follow.step(Some(tip_of(23)?), &chain, false), Err(Unknown)));
+    // A legitimate answer can cross the branch change, including after the
+    // same peer was asked again for a different hash at the same height.
+    assert_eq!(follow.arrived(a, block(25)?, &chain), Got::Unasked);
+    assert_eq!(follow.rewind(&chain), 1);
+    let first = follow.plan(now, &chain, &[a,b]);
+    let sender = first.iter().find(|(_, h, _)| *h == 25).checked()?.0;
+    assert_eq!(follow.arrived(sender, block(25)?, &chain), Got::Unasked);
+    let following = follow.plan(now + step, &chain, &[a,b]);
+    assert!(following.iter().all(|(_, h, _)| *h != 25), "the new request is still outstanding");
+
+
+    Ok(())
+}
+
+#[test]
+fn missing_local_maturity_stops_body_application_without_blaming_its_source() -> TestResult {
+    let source = Source::thin(40);
+    let headers = source.headers();
+    let dir = Temp::new("blocked-maturity")?;
+    // The ordinary next block is valid on the source's chain. This client
+    // has its predecessor, but not the separate maturity header.
+    let record = TestChain::from_headers(headers.clone()).record(20);
+    let (mut chain, _) = HeaderChain::open(&dir.0, Net::Automated, &record).checked()?;
+    chain.offer(headers.get(21..).checked()?, 2_000_000_000).checked()?;
+    assert!(chain.header_at(18).checked()?.is_none());
+    let mut follow = Follow::open(&dir.0, source.collect(), &chain).checked()?;
+    let peer = "127.0.0.1:1".parse().checked()?;
+    let now = std::time::Instant::now();
+    assert!(follow.plan(now, &chain, &[peer]).iter().any(|(_, height, _)| *height == 21));
+    let block = source.blocks.get(21).checked()?.clone();
+    let before = follow.file_len();
+    assert_eq!(follow.arrived(peer, block, &chain), Got::MaturityUnknown(21));
+    assert_eq!(follow.header().height, 20);
+    assert_eq!(follow.file_len(), before);
+    let later = now + Duration::from_secs(180);
+    assert!(follow.expire(later).is_empty());
+    assert!(follow.plan(later, &chain, &[peer]).is_empty());
     Ok(())
 }
 
@@ -295,39 +358,40 @@ fn blocks_out_of_turn() -> Result<(), Box<dyn std::error::Error>> {
 /// are more of them to ask. With everything on file and nothing to fetch,
 /// three are enough.
 #[test]
-fn more_nodes_are_asked_while_there_is_much_to_fetch() {
+fn more_nodes_are_asked_while_there_is_much_to_fetch() -> TestResult {
     let source = chain_of_40();
-    let six = || (0..6).map(|_| Node::with_state(&source)).collect::<Vec<Node>>();
+    let six = || (0..6).map(|_| Node::with_state(&source)).collect::<TestResult<Vec<Node>>>();
     let addrs = |nodes: &[Node]| nodes.iter().map(|node| node.addr).collect::<Vec<std::net::SocketAddr>>();
-    let connected = |nodes: &[Node]| nodes.iter().map(|node| node.peers.lock().unwrap().len()).collect::<Vec<usize>>();
+    let connected = |nodes: &[Node]| nodes.iter().map(|node| node.peers.lock().map(|peers| peers.len()).checked()).collect::<TestResult<Vec<_>>>();
 
     // The state is wanted, and no node gives a piece of it: within four
     // seconds - long before any of them is left for its silence - all six
     // are connected to.
-    let silent = six();
+    let silent = six()?;
     silent.iter().for_each(|node| node.served.limit.store(0, Ordering::Relaxed));
-    let run = kit::collect(&data("manysilent", &source), &addrs(&silent), 4);
+    let run = kit::collect(&data("manysilent", &source)?, &addrs(&silent), 4)?;
     assert_eq!(run.code, 1, "{}", run.out);
-    assert_eq!(connected(&silent), vec![1; 6], "the state is wanted");
+    assert_eq!(connected(&silent)?, vec![1; 6], "the state is wanted");
 
     // The state is on file - collected from one node that gave no blocks -
     // and twenty blocks are to be fetched: all of six fresh nodes.
-    let t = data("many", &source);
-    let first = Node::with_state(&source);
+    let t = data("many", &source)?;
+    let first = Node::with_state(&source)?;
     first.served.mute_blocks.store(true, Ordering::Relaxed);
-    assert_eq!(kit::collect(&t, &[first.addr], 60).code, 0);
-    let nodes = six();
-    let run = apply(&t, &addrs(&nodes), 60);
+    assert_eq!(kit::collect(&t, &[first.addr], 60)?.code, 0);
+    let nodes = six()?;
+    let run = apply(&t, &addrs(&nodes), 60)?;
     assert_eq!(run.code, 0, "{}", run.out);
-    assert_eq!((number(&run, "state:", "kept"), number(&run, "blocks:", "kept"), number(&run, "applied:", "height")), (4, 0, 40));
-    assert_eq!(connected(&nodes), vec![1; 6], "twenty blocks are wanted");
+    assert_eq!((number(&run, "state:", "kept")?, number(&run, "blocks:", "kept")?, number(&run, "applied:", "height")?), (4, 0, 40));
+    assert_eq!(connected(&nodes)?, vec![1; 6], "twenty blocks are wanted");
 
     // again, from the files: nothing to fetch
-    let run = apply(&t, &addrs(&nodes), 60);
+    let run = apply(&t, &addrs(&nodes), 60)?;
     assert_eq!(run.code, 0, "{}", run.out);
-    assert_eq!(number(&run, "blocks:", "kept"), 20);
-    let now = connected(&nodes);
+    assert_eq!(number(&run, "blocks:", "kept")?, 20);
+    let now = connected(&nodes)?;
     assert_eq!(now.iter().sum::<usize>(), 6 + 3, "three nodes are enough when nothing is fetched: {now:?}");
+    Ok(())
 }
 
 /// A node that keeps silent about blocks does not hold the others up: the
@@ -335,35 +399,36 @@ fn more_nodes_are_asked_while_there_is_much_to_fetch() {
 /// long before the request to the silent one times out, and the blocks go
 /// on from there.
 #[test]
-fn a_silent_node_holds_nothing_up() {
+fn a_silent_node_holds_nothing_up() -> TestResult {
     let source = chain_of_40();
-    let t = data("hedge", &source);
-    let first = Node::with_state(&source);
+    let t = data("hedge", &source)?;
+    let first = Node::with_state(&source)?;
     first.served.mute_blocks.store(true, Ordering::Relaxed);
-    assert_eq!(kit::collect(&t, &[first.addr], 60).code, 0);
+    assert_eq!(kit::collect(&t, &[first.addr], 60)?.code, 0);
     // one node keeps silent about every block, one answers
-    let (silent, honest) = (Node::with_state(&source), Node::with_state(&source));
+    let (silent, honest) = (Node::with_state(&source)?, Node::with_state(&source)?);
     silent.served.mute_blocks.store(true, Ordering::Relaxed);
     let began = std::time::Instant::now();
-    let run = apply(&t, &[silent.addr, honest.addr], 60);
+    let run = apply(&t, &[silent.addr, honest.addr], 60)?;
     assert_eq!(run.code, 0, "{}", run.out);
-    assert_eq!(number(&run, "applied:", "height"), 40);
+    assert_eq!(number(&run, "applied:", "height")?, 40);
     // twenty blocks; a request times out after three seconds in this
     // build, a second node is asked after one
     let took = began.elapsed();
     assert!(silent.served.blocks_asked.load(Ordering::Relaxed) >= 1, "the silent one was asked");
     assert!(took < std::time::Duration::from_secs(25), "{took:?}\n{}", run.out);
+    Ok(())
 }
 
 /// An unmodified Grin peer serves the entire header chain (no authored
 /// starting point or provider), state segments and every block after A.
 #[test]
-fn autonomous_genesis_pibd_and_restart_on_an_ordinary_node() {
+fn autonomous_genesis_pibd_and_restart_on_an_ordinary_node() -> TestResult {
     let source = chain_of_40();
-    let node = Node::with_state(&source);
-    let t = Temp::new("genesis-pibd");
-    fly_paycore_chain_port::bootstrap::schedule(&t.0, Net::Automated.tag()).unwrap();
-    let run = apply(&t, &[node.addr], 180);
+    let node = Node::with_state(&source)?;
+    let t = Temp::new("genesis-pibd")?;
+    fly_paycore_chain_port::bootstrap::schedule(&t.0, Net::Automated.tag()).checked()?;
+    let run = apply(&t, &[node.addr], 180)?;
     assert_eq!(run.code, 0, "{}", run.out);
     assert!(run.out.contains("headers checked from network genesis"), "{}", run.out);
     let history = t.0.join("autonomous-headers-v1.bin");
@@ -371,91 +436,356 @@ fn autonomous_genesis_pibd_and_restart_on_an_ordinary_node() {
     assert!(manifest.is_file());
     assert!(!history.exists(), "the full journal must have been retired");
     // Simulate interruption after publication and before retiring an old WAL.
-    std::fs::write(&history, b"stale intermediate journal").unwrap();
+    std::fs::write(&history, b"stale intermediate journal").checked()?;
     let before = node.requests();
-    let again = apply(&t, &[node.addr], 180);
+    let again = apply(&t, &[node.addr], 180)?;
     assert_eq!(again.code, 0, "{}", again.out);
     assert!(!history.exists());
     assert_eq!(node.requests(), before, "no history downloaded again");
     let raw = t.0.join("autonomous-live").join(fly_chain_headers::chain::FILE_NAME);
-    std::fs::write(&raw, b"broken published tail magic").unwrap();
-    let rejected = apply(&t, &[node.addr], 10);
+    std::fs::write(&raw, b"broken published tail magic").checked()?;
+    let rejected = apply(&t, &[node.addr], 10)?;
     assert_ne!(rejected.code, 0);
-    assert_eq!(std::fs::read(raw).unwrap(), b"broken published tail magic");
+    assert_eq!(std::fs::read(raw).checked()?, b"broken published tail magic");
     assert!(!history.exists(), "no implicit fallback");
+    Ok(())
+}
+
+#[test]
+fn genesis_rotation_waits_for_applied_bodies_on_the_same_branch() -> TestResult {
+    use std::sync::atomic::AtomicBool;
+
+    let source = chain_of_40();
+    let node = Node::with_state(&source)?;
+    let t = Temp::new("genesis-body-lag")?;
+    let net = Net::Automated;
+    fly_paycore_chain_port::bootstrap::schedule(&t.0, net.tag()).checked()?;
+    let first = apply(&t, &[node.addr], 90)?;
+    assert_eq!(first.code, 0, "{}", first.out);
+
+    let stop = Arc::new(AtomicBool::new(false));
+    let (view, events, worker) = fly_chain::start(
+        net, net.genesis_hash(), t.0.clone(), vec![node.addr.to_string()], fly_chain::Sending::default(), stop.clone(),
+    ).checked()?;
+    let checked = (|| -> TestResult {
+        wait_for("the existing archive and applied bodies", || Ok({
+            view.lock().checked()?.blocks.as_ref().is_some_and(|blocks| blocks.at_tip && blocks.height == 40)
+        }))?;
+        node.served.mute_blocks.store(true, Ordering::Relaxed);
+        source.write().checked()?.grow(40);
+        let headers = source.read().checked()?.headers();
+        node.set(&headers)?;
+        node.announce()?;
+        wait_for("headers ahead of the applied bodies", || Ok(view.lock().checked()?.height == 80))?;
+        {
+            let view = view.lock().checked()?;
+            // The normal rotation target for tip 80 is 57, beyond the applied
+            // height. The capped rotation must retain its maturity context.
+            assert_eq!(view.start, 37);
+            let blocks = view.blocks.as_ref().checked()?;
+            assert_eq!((blocks.base, blocks.height, blocks.at_tip), (20, 40, false));
+        }
+        node.served.mute_blocks.store(false, Ordering::Relaxed);
+        wait_for("the bodies to catch up without replacing the archive", || Ok({
+            let view = view.lock().checked()?;
+            view.start == 57 && view.blocks.as_ref().is_some_and(|blocks| blocks.at_tip && blocks.height == 80)
+        }))?;
+        let final_view = view.lock().checked()?;
+        let blocks = final_view.blocks.as_ref().checked()?;
+        assert_eq!(blocks.base, 20);
+        assert_eq!(blocks.hash, hash_bytes(headers.last().checked()?));
+        assert_eq!(final_view.maturity_unknown_refusals, 0);
+        drop(final_view);
+
+        // A wallet was idle at the original archive while bodies and the
+        // compact point advanced. It can read the whole verified suffix.
+        let mut feed = fly_chain::feed::Feed::new(view.clone(), events);
+        let mut at = Tip { height: 20, hash: hash_bytes(headers.get(20).checked()?) };
+        for expected in headers.iter().skip(21) {
+            let step = feed.next(Some(at)).checked()?;
+            let Step::Block(block) = step else {
+                return Err(TestFailure::new(format_args!("expected block {}, got {step:?}", expected.height)));
+            };
+            assert_eq!((block.height, block.hash), (expected.height, hash_bytes(expected)));
+            at = Tip { height: block.height, hash: block.hash };
+        }
+        assert_eq!(feed.next(Some(at)).checked()?, Step::Nothing);
+        Ok(())
+    })();
+    stop.store(true, Ordering::Relaxed);
+    worker.join().checked()?;
+    checked
+}
+
+#[test]
+fn the_live_follower_uses_the_new_archive_when_the_old_branch_ends_before_it() -> TestResult {
+    use std::sync::atomic::AtomicBool;
+
+    let source = Arc::new(RwLock::new(Source::thin(40)));
+    let node = Node::with_state(&source)?;
+    let dir = Temp::new("archive-branch-transition")?;
+    let net = Net::Automated;
+    fly_paycore_chain_port::bootstrap::schedule(&dir.0, net.tag()).checked()?;
+    let first = apply(&dir, &[node.addr], 90)?;
+    assert_eq!(first.code, 0, "{}", first.out);
+
+    let state_file = dir.0.join(fly_chain_state::store::FILE_NAME);
+    let bodies_file = dir.0.join(fly_chain_state::blocks::FILE_NAME);
+    let (old_state, old_bodies) = (std::fs::read(&state_file).checked()?, std::fs::read(&bodies_file).checked()?);
+    let stop = Arc::new(AtomicBool::new(false));
+    let (view, events, worker) = fly_chain::start(
+        net, net.genesis_hash(), dir.0.clone(), vec![node.addr.to_string()], fly_chain::Sending::default(), stop.clone(),
+    ).checked()?;
+    let checked = (|| -> TestResult {
+        wait_for("the initial applied archive", || Ok({
+            view.lock().checked()?.blocks.as_ref().is_some_and(|blocks| blocks.at_tip && blocks.height == 40)
+        }))?;
+        let mut feed = fly_chain::feed::Feed::new(view.clone(), events);
+        let old_tip = feed.status().checked()?.tip.checked()?;
+        let old_anchor = Tip { height: 20, hash: hash_bytes(&source.read().checked()?.archive()) };
+        node.served.limit.store(0, Ordering::Relaxed);
+        let (headers, archive) = {
+            let mut source = source.write().checked()?;
+            source.branch(18, 26);
+            (source.headers(), source.archive())
+        };
+        node.set(&headers)?;
+        node.announce()?;
+        let tip = hash_bytes(headers.last().checked()?);
+        wait_for("the new headers before the new archive is ready", || Ok({
+            let view = view.lock().checked()?;
+            view.hash == tip && view.blocks.is_none()
+                && view.state.as_ref().is_some_and(|state| state.hash == hash_bytes(&archive) && !state.complete)
+        }))?;
+        assert_eq!(feed.status().checked()?.level, Level::Unknown);
+        assert_eq!(feed.next(Some(old_tip)), Err(Unknown));
+        assert_eq!(std::fs::read(&state_file).checked()?, old_state);
+        assert_eq!(std::fs::read(&bodies_file).checked()?, old_bodies);
+        node.served.limit.store(usize::MAX, Ordering::Relaxed);
+        wait_for("the same worker to apply the new branch", || Ok({
+            view.lock().checked()?.blocks.as_ref().is_some_and(|blocks| blocks.at_tip && blocks.hash == tip)
+        }))?;
+        assert_eq!(feed.next(Some(old_tip)).checked()?, Step::Rollback { to: 39 });
+        assert_eq!(feed.next(Some(old_anchor)).checked()?, Step::Reanchor(Tip { height: 20, hash: hash_bytes(&archive) }));
+        assert_eq!(std::fs::read(&state_file).checked()?, old_state);
+        assert_eq!(std::fs::read(&bodies_file).checked()?, old_bodies);
+        Ok(())
+    })();
+    stop.store(true, Ordering::Relaxed);
+    worker.join().checked()?;
+    checked?;
+    let reopened = apply(&dir, &[], 5)?;
+    assert_eq!(reopened.code, 1, "{}", reopened.out);
+    assert_eq!(number(&reopened, "blocks:", "kept")?, 24);
+    Ok(())
+}
+
+#[test]
+fn rotation_retries_after_the_inactive_directory_becomes_available() -> TestResult {
+    use std::sync::atomic::AtomicBool;
+
+    let source = chain_of_40();
+    let peer = Node::with_state(&source)?;
+    let dir = Temp::new("rotation-storage-recovery")?;
+    let net = Net::Automated;
+    fly_paycore_chain_port::bootstrap::schedule(&dir.0, net.tag()).checked()?;
+    let first = apply(&dir, &[peer.addr], 90)?;
+    assert_eq!(first.code, 0, "{}", first.out);
+
+    let stop = Arc::new(AtomicBool::new(false));
+    let (view, _events, worker) = fly_chain::start(
+        net, net.genesis_hash(), dir.0.clone(), vec![peer.addr.to_string()], fly_chain::Sending::default(), stop.clone(),
+    ).checked()?;
+    let checked = (|| -> TestResult {
+        wait_for("the original compact slot", || Ok({
+            let view = view.lock().checked()?;
+            view.start == 17 && view.blocks.as_ref().is_some_and(|blocks| blocks.at_tip && blocks.height == 40)
+        }))?;
+        let temporary = dir.0.join("autonomous-live-b");
+        std::fs::write(&temporary, b"temporarily unavailable directory").checked()?;
+        source.write().checked()?.grow(10);
+        let headers = source.read().checked()?.headers();
+        peer.set(&headers)?;
+        peer.announce()?;
+        wait_for("a deferred rotation with the old slot still live", || Ok({
+            let view = view.lock().checked()?;
+            view.start == 17 && view.failed.is_none()
+                && view.problem.as_deref().is_some_and(|problem| problem.starts_with("local checkpoint rotation will retry"))
+                && view.blocks.as_ref().is_some_and(|blocks| blocks.at_tip && blocks.height == 50)
+        }))?;
+        std::fs::remove_file(temporary).checked()?;
+        wait_for("the deferred rotation to complete", || Ok({
+            let view = view.lock().checked()?;
+            view.start == 27 && view.problem.as_deref().is_none_or(|problem| !problem.starts_with("local checkpoint rotation will retry"))
+                && view.blocks.as_ref().is_some_and(|blocks| blocks.at_tip && blocks.height == 50)
+        }))?;
+        Ok(())
+    })();
+    stop.store(true, Ordering::Relaxed);
+    worker.join().checked()?;
+    checked
 }
 
 /// A failed export leaves enough local material for a subsequent retry.
 #[test]
-fn autonomous_genesis_export_failure_retains_replay_until_a_verified_retry() {
+fn autonomous_genesis_export_failure_retains_replay_until_a_verified_retry() -> TestResult {
     let source = chain_of_40();
-    let node = Node::with_state(&source);
-    let t = Temp::new("genesis-export-retry");
-    fly_paycore_chain_port::bootstrap::schedule(&t.0, Net::Automated.tag()).unwrap();
+    let node = Node::with_state(&source)?;
+    let t = Temp::new("genesis-export-retry")?;
+    fly_paycore_chain_port::bootstrap::schedule(&t.0, Net::Automated.tag()).checked()?;
     let exports = t.0.join("history-exports");
-    std::fs::write(&exports, b"occupied").unwrap();
-    let failed = apply(&t, &[node.addr], 15);
-    assert_ne!(failed.code, 0);
-    let log = t.0.join("autonomous-headers-v1.bin");
-    assert!(std::fs::metadata(&log).unwrap().len() > 0);
-    assert!(!t.0.join("autonomous-compact-v1.bin").exists());
-    assert_eq!(std::fs::read(&exports).unwrap(), b"occupied");
-    std::fs::remove_file(&exports).unwrap();
-    let retried = apply(&t, &[node.addr], 90);
-    assert_eq!(retried.code, 0, "{}", retried.out);
-    assert!(!log.exists());
+    std::fs::write(&exports, b"occupied").checked()?;
+    let running = apply(&t, &[node.addr], 90)?;
+    assert_eq!(running.code, 0, "{}", running.out);
+    assert_eq!(running.field("applied:", "height")?, "40");
+    let prefix = t.0.join("autonomous-prefix-v1");
+    let index = prefix.join("autonomous-index-v1.bin");
+    let snapshot = prefix.join("autonomous-verifier-v1.bin");
+    assert!(std::fs::metadata(&index).checked()?.len() > 0);
+    assert!(snapshot.is_file());
+    assert!(!t.0.join("autonomous-headers-v1.bin").exists());
     assert!(t.0.join("autonomous-compact-v1.bin").is_file());
-    assert_eq!(std::fs::read_dir(exports).unwrap().count(), 1);
+    assert_eq!(fly_chain::genesis_transfer_status(Net::Automated, &t.0).checked()?
+        .get("state").and_then(serde_json::Value::as_str), Some("retry"));
+    assert_eq!(std::fs::read(&exports).checked()?, b"occupied");
+    std::fs::remove_file(&exports).checked()?;
+    // Keep the wallet process open until the independent background
+    // transfer finishes. The CLI's steady-tip exit can cancel that worker.
+    let config = Config {
+        network: Net::Automated.tag(),
+        genesis: Net::Automated.genesis_hash(),
+        data_dir: t.0.to_str().checked()?.to_string(),
+        peers: vec![node.addr.to_string()],
+        start_timeout_secs: 30,
+        direct_post: false,
+        tor_off: true,
+        tor_bridges: String::new(), own_point_digest: None,
+    };
+    let mut restarted = PipeChain::spawn(std::path::Path::new(FLY), &config, Duration::from_secs(10)).checked()?;
+    wait_for("restarted wallet reaches the checked tip", || Ok(restarted.status().is_some_and(|s|
+        s.level == Level::AtTip && s.tip.is_some_and(|tip| tip.height == 40))))?;
+    wait_for("durable background transfer and index retirement", || {
+        let status = fly_chain::genesis_transfer_status(Net::Automated, &t.0).checked()?;
+        Ok(status.get("state").and_then(serde_json::Value::as_str) == Some("ready")
+            && !index.exists() && !snapshot.exists())
+    })?;
+    assert!(!index.exists());
+    assert!(!snapshot.exists());
+    assert!(t.0.join("autonomous-compact-v1.bin").is_file());
+    assert_eq!(std::fs::read_dir(exports).checked()?.count(), 1);
+    Ok(())
+}
+
+#[test]
+fn explicit_decline_retires_the_verified_index_and_suppresses_retries() -> TestResult {
+    let source = chain_of_40();
+    let peer = Node::with_state(&source)?;
+    let t = Temp::new("genesis-decline")?;
+    fly_paycore_chain_port::bootstrap::schedule(&t.0, Net::Automated.tag()).checked()?;
+    let exports = t.0.join("history-exports");
+    std::fs::write(&exports, b"occupied").checked()?;
+    assert_eq!(apply(&t, &[peer.addr], 90)?.code, 0);
+    let index = t.0.join("autonomous-prefix-v1/autonomous-index-v1.bin");
+    assert!(index.is_file());
+    assert_eq!(fly_chain::decline_genesis_transfer(Net::Automated, &t.0).checked()?
+        .get("state").and_then(serde_json::Value::as_str), Some("declined"));
+    std::fs::remove_file(&exports).checked()?;
+    assert_eq!(apply(&t, &[peer.addr], 90)?.code, 0);
+    assert!(!index.exists());
+    assert!(!exports.exists());
+    assert!(t.0.join("autonomous-compact-v1.bin").is_file());
+    Ok(())
 }
 
 /// The common ancestor is below our local checkpoint. The alternative must
 /// prove more work from the exact genesis before the active selector changes.
 #[test]
-fn autonomous_genesis_switches_a_heavier_branch_below_the_archive() {
+fn autonomous_genesis_switches_a_heavier_branch_below_the_archive() -> TestResult {
     let source = chain_of_40();
-    let node = Node::with_state(&source);
-    let t = Temp::new("genesis-split");
-    fly_paycore_chain_port::bootstrap::schedule(&t.0, Net::Automated.tag()).unwrap();
-    let old = apply(&t, &[node.addr], 180);
+    let node = Node::with_state(&source)?;
+    let t = Temp::new("genesis-split")?;
+    fly_paycore_chain_port::bootstrap::schedule(&t.0, Net::Automated.tag()).checked()?;
+    let old = apply(&t, &[node.addr], 180)?;
     assert_eq!(old.code, 0, "{}", old.out);
-    let saved = std::fs::read(t.0.join("autonomous-compact-v1.bin")).unwrap();
-    let mut other = TestChain::from_headers(source.read().unwrap().headers()).fork_at(17);
+    let saved = std::fs::read(t.0.join("autonomous-compact-v1.bin")).checked()?;
+    let mut other = TestChain::from_headers(source.read().checked()?.headers()).fork_at(16);
     other.mine_salted(32, 60, 1193);
-    let peer = Node::start(&other.headers);
-    let moved = kit::follow(&t, &[peer.addr], 180);
+    let peer = Node::start(&other.headers)?;
+    let moved = kit::follow(&t, &[peer.addr], 180)?;
     assert_eq!(moved.code, 0, "{}", moved.out);
-    assert_eq!(moved.field("synced:", "hash"), hex(&hash_bytes(other.tip())));
-    assert_eq!(std::fs::read(t.0.join("autonomous-active-v1")).unwrap(), b"1");
-    assert_eq!(std::fs::read(t.0.join("autonomous-compact-v1.bin")).unwrap(), saved);
+    assert_eq!(moved.field("synced:", "hash")?, hex(&hash_bytes(other.tip())));
+    assert_eq!(std::fs::read(t.0.join("autonomous-active-v1")).checked()?, b"1");
+    assert_eq!(std::fs::read(t.0.join("autonomous-compact-v1.bin")).checked()?, saved);
     assert!(t.0.join("autonomous-alternative/autonomous-compact-v1.bin").is_file());
     assert!(!t.0.join("autonomous-alternative/autonomous-headers-v1.bin").exists());
     // Only headers were served by the alternate peer. The old verified
     // archive on disk cannot be claimed as state of the new branch.
     assert!(!moved.out.contains("applied:"), "{}", moved.out);
+    Ok(())
 }
 
 /// Before HF4 there is no resumable checkpoint. A real node returns an
 /// empty Headers both for its tip and for a locator it does not know.
 #[test]
-fn autonomous_genesis_recovers_an_orphaned_pre_hf4_cursor() {
+fn autonomous_genesis_recovers_an_orphaned_pre_hf4_cursor() -> TestResult {
     use std::io::Write;
     let source = chain_of_40();
-    let peer = Node::with_state(&source);
+    let peer = Node::with_state(&source)?;
     let old = Source::thin(6);
-    let t = Temp::new("genesis-pre-hf4");
+    let t = Temp::new("genesis-pre-hf4")?;
     let path = t.0.join("autonomous-headers-v1.bin");
-    let mut file = std::fs::File::create(&path).unwrap();
+    let mut file = std::fs::File::create(&path).checked()?;
     for header in old.headers() {
-        let bytes = fly_chain_headers::write_header(&header).unwrap();
-        file.write_all(&u16::try_from(bytes.len()).unwrap().to_be_bytes())
-            .unwrap();
-        file.write_all(&bytes).unwrap();
+        let bytes = fly_chain_headers::write_header(&header).checked()?;
+        file.write_all(&u16::try_from(bytes.len()).checked()?.to_be_bytes())
+            .checked()?;
+        file.write_all(&bytes).checked()?;
     }
     drop(file);
-    let result = apply(&t, &[peer.addr], 180);
+    let result = apply(&t, &[peer.addr], 180)?;
     assert_eq!(result.code, 0, "{}", result.out);
     assert_eq!(
-        result.field("applied:", "hash"),
-        hex(&hash_bytes(source.read().unwrap().headers().last().unwrap()))
+        result.field("applied:", "hash")?,
+        hex(&hash_bytes(source.read().checked()?.headers().last().checked()?))
     );
+    Ok(())
+}
+
+/// Pause the archive at the peer. Bodies arrive, but the wallet and its durable
+/// block log can advance only after the segment verifier has completed.
+#[test]
+fn bodies_wait_for_state_and_all_bulk_requests_share_one_peer_rate() -> TestResult {
+    let source = chain_of_40();
+    let node = Node::with_state(&source)?;
+    node.served.limit.store(0, Ordering::Relaxed);
+    let t = data("body-lookahead", &source)?;
+    let config = Config {
+        network: 3,
+        genesis: Net::Automated.genesis_hash(),
+        data_dir: t.0.to_str().checked()?.to_owned(),
+        peers: vec![node.addr.to_string()],
+        start_timeout_secs: 30,
+        direct_post: false,
+        tor_off: false,
+        tor_bridges: String::new(), own_point_digest: None,
+    };
+    let mut chain = PipeChain::spawn(std::path::Path::new(FLY), &config, Duration::from_secs(10)).checked()?;
+    wait_for("a prefetched block while the archive is paused", || {
+        Ok(node.served.blocks_asked.load(Ordering::Relaxed) > 0)
+    })?;
+    assert_eq!(node.served.answered.load(Ordering::Relaxed), 0);
+    assert_eq!(chain.status().checked()?.tip, None);
+    assert_eq!(chain.next(None), Err(Unknown));
+    assert!(!t.0.join(fly_chain_state::blocks::FILE_NAME).exists());
+    node.served.limit.store(usize::MAX, Ordering::Relaxed);
+    wait_for("applied through the tip", || {
+        Ok(chain.status().is_some_and(|s| s.tip.is_some_and(|t| t.height == 40)))
+    })?;
+    let reads = node.served.bulk_reads.lock().checked()?;
+    assert!(reads.len() >= 20);
+    for window in reads.windows(5) {
+        let elapsed = window.last().checked()?.saturating_duration_since(*window.first().checked()?);
+        assert!(elapsed >= Duration::from_secs(1), "five requests in {elapsed:?}");
+    }
+    Ok(())
 }

@@ -1,6 +1,7 @@
 //! A server that listens on this computer for the length of one test and
 //! answers one question over TLS, the way the test tells it to.
 #![allow(dead_code)]
+use crate::checked::{Checked, TestFailure, TestResult};
 use fly_chain_tips::{Asker, Source};
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer};
@@ -14,21 +15,21 @@ use std::time::Duration;
 
 pub const HASH: &str = "00000a1b2c3d4e5f00000a1b2c3d4e5f00000a1b2c3d4e5f00000a1b2c3d4e5f";
 
-pub fn pem(name: &str) -> (&'static [u8], &'static [u8]) {
-    match name {
+pub fn pem(name: &str) -> TestResult<(&'static [u8], &'static [u8])> {
+    Ok(match name {
         "localhost" => (include_bytes!("../certs/localhost.pem"), include_bytes!("../certs/localhost.key")),
         "elsewhere" => (include_bytes!("../certs/elsewhere.pem"), include_bytes!("../certs/elsewhere.key")),
         "stranger" => (include_bytes!("../certs/stranger.pem"), include_bytes!("../certs/stranger.key")),
         "past" => (include_bytes!("../certs/past.pem"), include_bytes!("../certs/past.key")),
-        other => panic!("no test certificate {other}"),
-    }
+        other => return Err(TestFailure::new(format_args!("no test certificate {other}"))),
+    })
 }
 
-pub fn asker() -> Asker {
+pub fn asker() -> TestResult<Asker> {
     let mut roots = RootCertStore::empty();
-    let ca = CertificateDer::from_pem_slice(include_bytes!("../certs/ca.pem")).unwrap();
-    roots.add(ca).unwrap();
-    Asker::trusting(roots).unwrap()
+    let ca = CertificateDer::from_pem_slice(include_bytes!("../certs/ca.pem")).checked()?;
+    roots.add(ca).checked()?;
+    Asker::trusting(roots).checked()
 }
 
 pub fn tip_json(height: u64) -> String {
@@ -81,25 +82,25 @@ pub struct Server {
     pub asked: Receiver<Option<Vec<u8>>>,
 }
 
-pub fn serve(cert: &str, then: Then) -> Server {
+pub fn serve(cert: &str, then: Then) -> TestResult<Server> {
     serve_after(Duration::ZERO, cert, then)
 }
 
 /// A server that takes the connection and only after `wait` starts the
 /// secure channel.
-pub fn serve_after(wait: Duration, cert: &str, then: Then) -> Server {
-    let (chain, key) = pem(cert);
-    let chain = vec![CertificateDer::from_pem_slice(chain).unwrap()];
-    let key = PrivateKeyDer::from_pem_slice(key).unwrap();
+pub fn serve_after(wait: Duration, cert: &str, then: Then) -> TestResult<Server> {
+    let (chain, key) = pem(cert)?;
+    let chain = vec![CertificateDer::from_pem_slice(chain).checked()?];
+    let key = PrivateKeyDer::from_pem_slice(key).checked()?;
     let config = ServerConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
         .with_safe_default_protocol_versions()
-        .unwrap()
+        .checked()?
         .with_no_client_auth()
         .with_single_cert(chain, key)
-        .unwrap();
+        .checked()?;
     let config = Arc::new(config);
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let at = listener.local_addr().unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").checked()?;
+    let at = listener.local_addr().checked()?;
     let (tell, asked) = channel();
     thread::spawn(move || {
         let Ok((socket, _)) = listener.accept() else { return };
@@ -112,7 +113,10 @@ pub fn serve_after(wait: Duration, cert: &str, then: Then) -> Server {
         let whole = loop {
             match tls.read(&mut chunk) {
                 Ok(0) | Err(_) => break false,
-                Ok(n) => question.extend_from_slice(&chunk[..n]),
+                Ok(n) => match chunk.get(..n) {
+                    Some(bytes) => question.extend_from_slice(bytes),
+                    None => break false,
+                },
             }
             if question.ends_with(br#""id":1}"#) {
                 break true;
@@ -149,52 +153,51 @@ pub fn serve_after(wait: Duration, cert: &str, then: Then) -> Server {
                 work,
                 ahead,
             } => {
-                let now = std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .unwrap()
-                    .as_secs();
-                let date = now.checked_add_signed(ahead).unwrap();
-                let _ = tls.write_all(&says(height, mark, work, date));
+                let answer = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+                    .ok().and_then(|now| now.as_secs().checked_add_signed(ahead))
+                    .and_then(|date| says(height, mark, work, date).ok());
+                let Some(answer) = answer else { return };
+                let _ = tls.write_all(&answer);
                 tls.conn.send_close_notify();
                 let _ = tls.flush();
             }
         }
     });
-    Server { at, asked }
+    Ok(Server { at, asked })
 }
 
-pub fn local(port: u16) -> Source {
-    let mut source = Source::own(&format!("https://localhost:{port}")).unwrap();
+pub fn local(port: u16) -> TestResult<Source> {
+    let mut source = Source::own(&format!("https://localhost:{port}")).checked()?;
     source.group = "Test".to_string();
-    source
+    Ok(source)
 }
 
 
 /// A node's answer naming the block `height` with the hash made of
 /// `mark` and the work `work`, written at `date` seconds since 1970.
-pub fn says(height: u64, mark: u8, work: u64, date: u64) -> Vec<u8> {
+pub fn says(height: u64, mark: u8, work: u64, date: u64) -> TestResult<Vec<u8>> {
     let hash: String = std::iter::repeat_n(format!("{mark:02x}"), 32).collect();
     let body = format!(
         r#"{{"id":1,"jsonrpc":"2.0","result":{{"Ok":{{"height":{height},"last_block_pushed":"{hash}","prev_block_to_last":"{hash}","total_difficulty":{work}}}}}}}"#
     );
-    let date = fly_chain_tips::date::write(date).unwrap();
-    format!(
+    let date = fly_chain_tips::date::write(date).checked()?;
+    Ok(format!(
         "HTTP/1.1 200 OK\r\nDate: {date}\r\nContent-Length: {}\r\n\r\n{body}",
         body.len()
     )
-    .into_bytes()
+    .into_bytes())
 }
 
 /// A source that takes every connection and hangs up at once. Returns
 /// its port; it stays there for the rest of the test run, so the port is
 /// nobody else's.
-pub fn gone() -> u16 {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = listener.local_addr().unwrap().port();
+pub fn gone() -> TestResult<u16> {
+    let listener = TcpListener::bind("127.0.0.1:0").checked()?;
+    let port = listener.local_addr().checked()?.port();
     thread::spawn(move || {
         for connection in listener.incoming() {
             drop(connection);
         }
     });
-    port
+    Ok(port)
 }

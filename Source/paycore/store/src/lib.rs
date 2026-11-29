@@ -36,5 +36,5 @@ pub use error::{CommitError, OpenError};
 pub use format::{Identity, KIND_RECOVERY, MAX_BODY_LEN, MAX_USER_KIND};
 pub use fs::{FsDir, FsFile, FsLock};
 pub use guard_file::FileGuard;
-pub use io::{Dir, Guard, GuardValue, Medium};
+pub use io::{Dir, Guard, GuardValue, LockedDir, Medium};
 pub use store::{Frame, GuardCheck, Opened, Receipt, Sealed, Store};

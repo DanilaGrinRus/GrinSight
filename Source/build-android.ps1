@@ -1,15 +1,21 @@
-# GrinSight for Android (arm64 phones and the x86_64 emulator, one APK): builds the wallet's programs and
-# the interface, packs them into one APK, installs it on the emulator, starts it
+# GrinSight for Android: builds the wallet's programs and interface in separate
+# arm64 and x86_64 APKs, installs the x86_64 APK on the emulator, starts it
 # and saves a screenshot, the process list and the error log into
-# C:\DHW\ui-probe\out\android-fly-<time>\.
+# C:\DHW\ui-probe\out\android-<time>\.
 # The programs are packed as lib*.so: the app's native library folder is the
 # one place Android lets an app start programs from.
-# Run: powershell -ExecutionPolicy Bypass -File C:\DHW\ui-probe\scripts\build-android.ps1
+# Run: powershell -File Source\build-android.ps1
 param([switch]$NoBuild, [switch]$CoreOnly, [switch]$PackageOnly,
-      [string]$SigningPasswordFile)
+      [string]$SigningPasswordFile,
+      [string]$SkiaCacheDirectory = $env:GRINSIGHT_ANDROID_SKIA_CACHE,
+      [string]$OutputDirectory)
 # Preserve callers using environment credentials, without passing them to the build tools.
 $inheritedStorePass = $env:GRINSIGHT_ANDROID_STORE_PASS
 $inheritedKeyPass = $env:GRINSIGHT_ANDROID_KEY_PASS
+$skiaVariables = 'SKIA_BINARIES_URL', 'FORCE_SKIA_BINARIES_DOWNLOAD', 'FORCE_SKIA_BUILD',
+                 'SKIA_SOURCE_DIR', 'SKIA_LIBRARY_SEARCH_PATH', 'SKIA_DEBUG', 'DOCS_RS'
+$inheritedSkia = @{}
+foreach ($name in $skiaVariables) { $inheritedSkia[$name] = [Environment]::GetEnvironmentVariable($name, 'Process') }
 try {
 $env:GRINSIGHT_ANDROID_STORE_PASS = $null
 $env:GRINSIGHT_ANDROID_KEY_PASS = $null
@@ -17,7 +23,7 @@ $ErrorActionPreference = 'Continue'
 $core = $PSScriptRoot
 $root = 'C:\DHW\ui-probe'
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-$out = Join-Path $root "out\android-fly-$stamp"
+$out = Join-Path $root "out\android-$stamp"
 New-Item -ItemType Directory -Force -Path $out | Out-Null
 $log = Join-Path $out 'build.log'
 function Say($s) { $line = "$(Get-Date -Format 'HH:mm:ss') $s"; Write-Host $line; Add-Content -Path $log -Value $line -Encoding utf8 }
@@ -25,6 +31,27 @@ function Tool($exe, [string[]]$argv) {
     $text = & $exe @argv 2>&1 | ForEach-Object { "$_" } | Out-String
     Add-Content -Path $log -Value $text -Encoding utf8
     return $LASTEXITCODE
+}
+
+$buildRecord = $null
+if ($env:GRINSIGHT_RELEASE_SOURCE_TREE -and !$CoreOnly) {
+    if ($NoBuild) { throw 'A release APK must record the source of its native binaries. Build them with the APK.' }
+    $buildRecord = Join-Path $core 'tools-release\build-record.py'
+    & py -3 $buildRecord begin
+    if ($LASTEXITCODE -ne 0) { throw 'Release input verification failed.' }
+}
+
+if (!$NoBuild -and !$CoreOnly) {
+    if ([string]::IsNullOrWhiteSpace($SkiaCacheDirectory)) {
+        $SkiaCacheDirectory = 'C:\DHW\.toolchain\android-skia'
+    }
+    if (!(Test-Path -LiteralPath "$core\ui\vendor-crates" -PathType Container)) {
+        throw 'The Android UI build requires ui\vendor-crates for offline dependency resolution.'
+    }
+    foreach ($name in $skiaVariables) { [Environment]::SetEnvironmentVariable($name, $null, 'Process') }
+    $cacheArgs = @{ CacheDirectory = $SkiaCacheDirectory; StageDirectory = (Join-Path $out ('skia-' + [guid]::NewGuid().ToString('N'))) }
+    try { $env:SKIA_BINARIES_URL = & "$core\stage-android-skia.ps1" @cacheArgs }
+    catch { throw "Android Skia preparation failed: $($_.Exception.Message)" }
 }
 
 $sdk = 'C:\DHW\.toolchain\android-sdk'
@@ -35,10 +62,10 @@ $adb = Join-Path $sdk 'platform-tools\adb.exe'
 $emu = Join-Path $sdk 'emulator\emulator.exe'
 $llvm = Join-Path $ndk 'toolchains\llvm\prebuilt\windows-x86_64\bin'
 $api = 26
-# Both: arm64 for phones, x86_64 for the emulator; one APK carries both.
+# Pin the ABI and filename spelling for each build.
 $targets = @(
-    @{ triple = 'aarch64-linux-android'; abi = 'arm64-v8a' },
-    @{ triple = 'x86_64-linux-android'; abi = 'x86_64' })
+    @{ triple = 'aarch64-linux-android'; abi = 'arm64-v8a'; label = 'arm64' },
+    @{ triple = 'x86_64-linux-android'; abi = 'x86_64'; label = 'x86_64' })
 # See android-core-build.ps1: lmdb-master-sys asks for advapi32 when built on Windows.
 $stub = Join-Path $root 'android-link-stub'
 New-Item -ItemType Directory -Force -Path $stub | Out-Null
@@ -80,18 +107,12 @@ if (-not $NoBuild) {
             if ($code -ne 0) { Select-String -Path $part -Pattern 'error' | Select-Object -First 15 | ForEach-Object { Say ("   " + $_.Line) }; exit 1 }
         }
         if ($CoreOnly) { continue }
-        # The interface: offline from ui\vendor-crates when that set is there,
-        # otherwise from the drive root with crates.io.
+        # Both Cargo and the pinned Skia binary input are offline.
         $env:CARGO_TARGET_DIR = $uiTarget
         $started = Get-Date
         $part = Join-Path $out "build-ui-$triple.log"
-        if (Test-Path "$core\ui\vendor-crates") {
-            Push-Location "$core\ui\app"
-            cmd /c "cargo build --release --locked --offline --lib --target $triple 2>&1" | Out-File -FilePath $part -Encoding utf8
-        } else {
-            Push-Location 'C:\'
-            cmd /c "cargo build --release --locked --lib --target $triple --manifest-path `"$core\ui\app\Cargo.toml`" 2>&1" | Out-File -FilePath $part -Encoding utf8
-        }
+        Push-Location "$core\ui\app"
+        cmd /c "cargo build --release --locked --offline --lib --target $triple 2>&1" | Out-File -FilePath $part -Encoding utf8
         $code = $LASTEXITCODE
         Pop-Location
         Say "ui $triple build exit=$code seconds=$([int]((Get-Date) - $started).TotalSeconds)"
@@ -112,11 +133,13 @@ foreach ($t in $targets) {
     # The program for Tor bridges is not built here: it is the lyrebird of the official Tor
     # Expert Bundle for this ABI, fetched and checked by get-tor-bridge-programs.ps1.
     $ptPlatform = if ($abi -eq 'arm64-v8a') { 'android-aarch64' } else { 'android-x86_64' }
-    powershell -NoProfile -ExecutionPolicy Bypass -File "$core\get-tor-bridge-programs.ps1" -Platform $ptPlatform 2>&1 | ForEach-Object { Say "$_" }
+    $fresh = Join-Path $out ('verified-' + $abi + '-' + [guid]::NewGuid().ToString('N'))
+    $report = @(powershell -NoProfile -ExecutionPolicy Bypass -File "$core\get-tor-bridge-programs.ps1" -Platform $ptPlatform -AndroidLyrebirdDirectory $fresh 2>&1)
+    $report | ForEach-Object { Say "$_" }
     if ($LASTEXITCODE -ne 0) { Say "the Tor Expert Bundle for $ptPlatform was not accepted"; exit 1 }
-    $pt = Get-ChildItem -LiteralPath "C:\DHW\dist\tor-expert-bundle\16.0.1\$ptPlatform\files" -Recurse -File | Where-Object { $_.Name -match '^(lib)?lyrebird(\.so)?$' } | Select-Object -First 1
-    if (-not $pt) { Say "no lyrebird in the bundle for $ptPlatform"; exit 1 }
-    $libs += @{ name = 'liblyrebird.so'; abi = $abi; path = $pt.FullName }
+    $digest = @($report | Where-Object { $_ -cmatch '^LYREBIRD_SHA256=[0-9A-F]{64}$' })
+    if ($digest.Count -ne 1) { throw "Missing verified Lyrebird digest for $abi." }
+    $libs += @{ name = 'liblyrebird.so'; abi = $abi; path = (Join-Path $fresh 'tor/pluggable_transports/lyrebird'); digest = ($digest[0] -split '=', 2)[1] }
 }
 foreach ($l in $libs) {
     if (-not (Test-Path $l.path)) { Say "missing $($l.path)"; exit 1 }
@@ -147,11 +170,10 @@ $classes = Get-ChildItem $obj -Recurse -Filter *.class | ForEach-Object FullName
 $c = Tool (Join-Path $bt36 'd8.bat') (@('--release', '--min-api', "$api", '--lib', $jar, '--output', $dex) + $classes)
 if ($c -ne 0) { Say "d8 failed"; exit 1 }
 $manifest = Join-Path $out 'AndroidManifest.xml'
-# the version is the window's own: one line of ui\app\src\lib.rs
-$vm = [regex]::Match((Get-Content -LiteralPath (Join-Path $core 'ui\app\src\lib.rs') -Raw), '(?m)^pub const APP_VERSION: &str = "((\d+)\.(\d+)\.(\d+)A?)";')
-if (-not $vm.Success) { Say "no APP_VERSION in ui\app\src\lib.rs"; exit 1 }
-$version = $vm.Groups[1].Value
-$versionCode = [int]$vm.Groups[2].Value * 10000 + [int]$vm.Groups[3].Value * 100 + [int]$vm.Groups[4].Value
+. (Join-Path $PSScriptRoot 'package-version.ps1')
+$packageVersion = Get-GrinSightPackageVersion
+$version = $packageVersion.display
+$versionCode = $packageVersion.android
 Say "version: $version (code $versionCode)"
 @'
 <?xml version="1.0" encoding="utf-8"?>
@@ -160,9 +182,11 @@ Say "version: $version (code $versionCode)"
     android:versionCode="@CODE@"
     android:versionName="@NAME@">
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <application
         android:label="GrinSight"
         android:icon="@mipmap/ic_launcher"
@@ -178,6 +202,7 @@ Say "version: $version (code $versionCode)"
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="A wallet keeps its process running to receive payments and messages while its window is closed." />
         </service>
+        <receiver android:name=".UpdateInstallResult" android:exported="false" />
         <activity
             android:name=".FlyActivity"
             android:exported="true"
@@ -194,30 +219,39 @@ Say "version: $version (code $versionCode)"
 '@.Replace('@CODE@', "$versionCode").Replace('@NAME@', $version) | Out-File -FilePath $manifest -Encoding utf8
 $flat = Join-Path $out 'res.zip'
 $c = Tool (Join-Path $bt 'aapt2.exe') @('compile', '--dir', $res, '-o', $flat)
-$base = Join-Path $out 'base.apk'; $aligned = Join-Path $out 'aligned.apk'; $apk = Join-Path $out 'grinsight-light.apk'
+if ($c -ne 0) { Say "aapt2 compile failed"; exit 1 }
+$base = Join-Path $out 'base.apk'
 $c = Tool (Join-Path $bt 'aapt2.exe') @('link', '-o', $base, '--manifest', $manifest, '-I', $jar, '--min-sdk-version', "$api", '--target-sdk-version', '36', $flat)
 if ($c -ne 0) { Say "aapt2 link failed"; exit 1 }
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $noticeZip = [System.IO.Compression.ZipFile]::Open($base, 'Update')
 try {
+    [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($noticeZip, (Join-Path $dex 'classes.dex'), 'classes.dex')
     [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($noticeZip, "$core\dist-files\LICENSE-GPL-3.0.txt", 'assets/licenses/LICENSE-GPL-3.0.txt')
     foreach ($font in 'Inter','DejaVu','WalletCJK') {
         [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($noticeZip, "$core\ui\app\fonts\LICENSE-$font.txt", "assets/licenses/LICENSE-$font.txt")
     }
 } finally { $noticeZip.Dispose() }
-$bare = Join-Path $out 'bare.apk'
-Copy-Item $base $bare -Force
-$zip = [System.IO.Compression.ZipFile]::Open($base, 'Update')
-try {
-    [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, (Join-Path $dex 'classes.dex'), 'classes.dex') | Out-Null
-    foreach ($l in $libs) {
-        [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $l.path, "lib/$($l.abi)/$($l.name)") | Out-Null
-    }
-} finally { $zip.Dispose() }
-$c = Tool (Join-Path $bt 'zipalign.exe') @('-P', '16', '-f', '4', $base, $aligned)
 $ks = Join-Path $root 'probe-debug.keystore'
 if (-not (Test-Path -LiteralPath $ks -PathType Leaf)) { throw 'Missing existing signing key; a replacement cannot update the prior APK.' }
-function Sign-ReleaseApk([string]$unsigned, [string]$signedPath) {
+function Assert-ApkLyrebird([string]$unsigned, [string[]]$abis, [object[]]$libraries) {
+    $archive = [IO.Compression.ZipFile]::OpenRead($unsigned)
+    try {
+        foreach ($abi in $abis) {
+            $pin = @($libraries | Where-Object { $_.abi -eq $abi -and $_.name -eq 'liblyrebird.so' })
+            $entry = @($archive.Entries | Where-Object { $_.FullName -ceq "lib/$abi/liblyrebird.so" })
+            if ($entry.Count -ne 1 -or $pin.Count -ne 1) { throw "Missing or duplicate Lyrebird for $abi." }
+            $reader = $entry[0].Open()
+            try {
+                if ((Get-FileHash -InputStream $reader -Algorithm SHA256).Hash -ne $pin[0].digest) {
+                    throw "Packaged Lyrebird differs from the pinned archive for $abi."
+                }
+            } finally { $reader.Dispose() }
+        }
+    } finally { $archive.Dispose() }
+}
+function Sign-ReleaseApk([string]$unsigned, [string]$signedPath, [string[]]$abis) {
+    Assert-ApkLyrebird $unsigned $abis $libs
     $signer = Join-Path $bt 'apksigner.bat'
     $secure = $null
     $bstr = [IntPtr]::Zero
@@ -252,46 +286,62 @@ function Sign-ReleaseApk([string]$unsigned, [string]$signedPath) {
         throw 'Android signing certificate differs from the published 0.4.6 APK.'
     }
 }
-if ($c -ne 0) { throw 'APK alignment failed.' }
-Sign-ReleaseApk $aligned $apk
-Say ("apk: {0} ({1:N0} KB)" -f $apk, ((Get-Item $apk).Length / 1KB))
-New-Item -ItemType Directory -Force -Path 'C:\DHW\dist' | Out-Null
-$distApk = "C:\DHW\dist\GrinSight-$stamp.apk"
-Copy-Item $apk $distApk
-Say ("dist: {0}  sha256 {1}" -f $distApk, (Get-FileHash $distApk -Algorithm SHA256).Hash.ToLower())
+$releaseApks = @{}
+foreach ($t in $targets) {
+    $abi = $t.abi
+    $label = $t.label
+    $selected = @($libs | Where-Object { $_.abi -eq $abi })
+    $unsigned = Join-Path $out "base-$label.apk"
+    $aligned = Join-Path $out "aligned-$label.apk"
+    $apk = Join-Path $out "GrinSight-$version-android-$label.apk"
+    [IO.File]::Copy($base, $unsigned, $false)
+    $zip = [IO.Compression.ZipFile]::Open($unsigned, 'Update')
+    try {
+        foreach ($lib in $selected) {
+            [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $lib.path, "lib/$abi/$($lib.name)")
+        }
+    } finally { $zip.Dispose() }
+    $c = Tool (Join-Path $bt 'zipalign.exe') @('-P', '16', '-f', '4', $unsigned, $aligned)
+    if ($c -ne 0) { throw "APK alignment failed for $abi." }
+    Sign-ReleaseApk $aligned $apk @($abi)
+    $packed = [IO.Compression.ZipFile]::OpenRead($apk)
+    try {
+        $expected = @($selected | ForEach-Object { "lib/$abi/$($_.name)" })
+        $actual = @($packed.Entries | Where-Object { $_.FullName.StartsWith('lib/') } | ForEach-Object FullName)
+        if (Compare-Object -CaseSensitive $expected $actual) { throw "Unexpected native programs in the $abi APK." }
+        foreach ($notice in 'GPL-3.0','Inter','DejaVu','WalletCJK') {
+            $entry = $packed.GetEntry("assets/licenses/LICENSE-$notice.txt")
+            if (!$entry -or !$entry.Length) { throw "Missing license for the $abi APK: $notice" }
+        }
+    } finally { $packed.Dispose() }
+    $releaseApks[$abi] = $apk
+}
 
-# ---- the phone's own package: the same programs for arm64 only (the one that is published;
-# the package above also carries x86_64, for the emulator that checks it)
-$armBase = Join-Path $out 'base-arm64.apk'; $armAligned = Join-Path $out 'aligned-arm64.apk'; $armApk = Join-Path $out 'grinsight-light-arm64.apk'
-Copy-Item $bare $armBase -Force
-$zip = [System.IO.Compression.ZipFile]::Open($armBase, 'Update')
-try {
-    [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, (Join-Path $dex 'classes.dex'), 'classes.dex') | Out-Null
-    foreach ($l in ($libs | Where-Object { $_.abi -eq 'arm64-v8a' })) {
-        [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $l.path, "lib/$($l.abi)/$($l.name)") | Out-Null
+if (!$PackageOnly) {
+    & "$PSScriptRoot\test-android-apk.ps1" -Apk $releaseApks['x86_64'] -Sdk $sdk -Evidence $out
+    if (!$?) { throw 'Android emulator check failed.' }
+}
+if (!$OutputDirectory) {
+    $id = [Guid]::NewGuid().ToString('N').Substring(0, 8)
+    $OutputDirectory = "C:\DHW\dist\android-$version-$stamp-$id"
+}
+$destination = [IO.Directory]::CreateDirectory($OutputDirectory).FullName
+$releaseNames = @()
+foreach ($t in $targets) {
+    $apk = $releaseApks[$t.abi]
+    $name = [IO.Path]::GetFileName($apk)
+    $distApk = Join-Path $destination $name
+    [IO.File]::Copy($apk, $distApk, $false)
+    if ($buildRecord) {
+        & py -3 $buildRecord record $version ('android-' + $t.label) $distApk
+        if ($LASTEXITCODE -ne 0) { throw "Could not record the $($t.abi) APK build." }
     }
-} finally { $zip.Dispose() }
-$c = Tool (Join-Path $bt 'zipalign.exe') @('-P', '16', '-f', '4', $armBase, $armAligned)
-if ($c -ne 0) { throw 'Arm64 APK alignment failed.' }
-Sign-ReleaseApk $armAligned $armApk
-$packed = [IO.Compression.ZipFile]::OpenRead($armApk)
-try {
-    $expected = @($libs | Where-Object { $_.abi -eq 'arm64-v8a' } | ForEach-Object { 'lib/arm64-v8a/' + $_.name })
-    $actual = @($packed.Entries | Where-Object { $_.FullName.StartsWith('lib/') } | ForEach-Object FullName)
-    if (Compare-Object $expected $actual) { throw 'Unexpected native programs in arm64 APK.' }
-    foreach ($notice in 'GPL-3.0','Inter','DejaVu','WalletCJK') {
-        $entry = $packed.GetEntry("assets/licenses/LICENSE-$notice.txt")
-        if (!$entry -or !$entry.Length) { throw "Missing license: $notice" }
-    }
-} finally { $packed.Dispose() }
-$distArm = "C:\DHW\dist\GrinSight-$stamp-arm64.apk"
-Copy-Item $armApk $distArm
-Say ("dist: {0}  {1:N0} bytes  sha256 {2}" -f $distArm, (Get-Item $distArm).Length, (Get-FileHash $distArm -Algorithm SHA256).Hash.ToLower())
-
-# ---- emulator
-if ($PackageOnly) { exit 0 }
-& "$PSScriptRoot\test-android-apk.ps1" -Apk $apk -Sdk $sdk -Evidence $out
+    Say ("dist: {0}  {1:N0} bytes  sha256 {2}" -f $distApk, (Get-Item -LiteralPath $distApk).Length, (Get-FileHash -LiteralPath $distApk -Algorithm SHA256).Hash.ToLower())
+    $releaseNames += $name
+}
+& "$core\tools-release\write-sums.ps1" -ReleaseDirectory $destination -AssetName $releaseNames
 } finally {
     $env:GRINSIGHT_ANDROID_STORE_PASS = $inheritedStorePass
     $env:GRINSIGHT_ANDROID_KEY_PASS = $inheritedKeyPass
+    foreach ($name in $skiaVariables) { [Environment]::SetEnvironmentVariable($name, $inheritedSkia[$name], 'Process') }
 }

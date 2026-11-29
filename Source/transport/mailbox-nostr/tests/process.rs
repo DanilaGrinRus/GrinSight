@@ -1,4 +1,8 @@
 //! The real transport process, started the way the wallet starts it.
+#[path = "../../../test-support/checked.rs"]
+mod checked;
+use checked::{Checked, TestFailure, TestResult};
+
 use fly_paycore_mailbox::Mailbox;
 use fly_paycore_mailbox_pipe::{Config, PipeMailbox};
 use nostr_sdk::Keys;
@@ -20,6 +24,9 @@ fn config(data_dir: &str, start_secs: u32) -> Config {
         publish_timeout_ms: 2000,
         poll_ms: 200,
         start_timeout_secs: start_secs,
+        socks_proxy: String::new(),
+        direct_chat: false,
+        payments_without_tor: false,
         tor_bridges: String::new(),
     }
 }
@@ -50,21 +57,22 @@ fn the_process_refuses_an_unusable_configuration_without_network() {
 /// purpose with `cargo test -- --ignored`.
 #[test]
 #[ignore = "bootstraps Tor over the network"]
-fn live_the_process_brings_up_tor_and_seals() {
+fn live_the_process_brings_up_tor_and_seals() -> TestResult {
     let dir = std::env::temp_dir().join(format!("fly-mailbox-live-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::create_dir_all(&dir).checked()?;
     let c = config(&dir.to_string_lossy(), 180);
-    let to = c.contacts[0];
+    let to = *c.contacts.first().checked()?;
     let started = Instant::now();
-    let mut m = PipeMailbox::spawn(Path::new(PROGRAM), &c, Duration::from_secs(30)).expect("the transport did not start");
+    let mut m = PipeMailbox::spawn(Path::new(PROGRAM), &c, Duration::from_secs(30)).checked().map_err(|error| TestFailure::new(format_args!("{}: {error}", "the transport did not start")))?;
     println!("Tor came up in {:?}", started.elapsed());
     let envelope = m
         .seal(&to, "BEGINSLATEPACK. 4H1qx1wHe668tFW yC2gfL8PPd8kSgv pcXQhyRkHbyKHZg GN75o7uWoT3dkib R2tj1fFGN2FoRLY GWmtgsneoXf7N4D uVWuyZSamPhfF1u AHRaYWvhF7jQvKx wNJAc7qmVm9JVcm NJLEw4k5BU7jY6S eb. ENDSLATEPACK.")
-        .unwrap();
+        .checked()?;
     assert!(!envelope.bytes.is_empty());
     // the relay does not exist: honest "unknown", through Tor
     println!("publish to a relay that does not exist: {:?}", m.publish(&envelope));
     assert!(m.next_incoming().is_none());
     drop(m);
     let _ = std::fs::remove_dir_all(&dir);
+    Ok(())
 }

@@ -7,7 +7,8 @@
 param(
     [string]$Version = '16.0.1',
     [string]$Platform = 'windows-x86_64',
-    [string]$Store = 'C:\DHW\dist\tor-expert-bundle'
+    [string]$Store = 'C:\DHW\dist\tor-expert-bundle',
+    [string]$AndroidLyrebirdDirectory
 )
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -104,6 +105,26 @@ if ($gpg) {
 }
 Say "signature of the list: $signature"
 if ($signature -like 'NOT ACCEPTED*') { exit 2 }
+
+if ($AndroidLyrebirdDirectory) {
+    if ($Platform -notin 'android-aarch64','android-x86_64' -or !$pinned.ContainsKey($key)) {
+        throw 'Android packaging requires a pinned Tor archive for this ABI.'
+    }
+    # Keep the archive read-locked from its digest check through extraction.
+    $stream = [IO.File]::Open($archive, 'Open', 'Read', 'Read')
+    try {
+        if ((Get-FileHash -InputStream $stream -Algorithm SHA256).Hash -ne $pinned[$key]) {
+            throw 'Tor archive changed before Android packaging.'
+        }
+        $fresh = (New-Item -ItemType Directory -Path $AndroidLyrebirdDirectory -ErrorAction Stop).FullName
+        $member = 'tor/pluggable_transports/lyrebird'
+        & "$env:SystemRoot\System32\tar.exe" -xzf $archive -C $fresh $member
+        if ($LASTEXITCODE) { throw 'Could not extract the Android Lyrebird member.' }
+        $binary = Join-Path $fresh $member
+        Write-Output ('LYREBIRD_SHA256=' + (Get-FileHash -LiteralPath $binary -Algorithm SHA256).Hash)
+    } finally { $stream.Dispose() }
+    exit 0
+}
 
 # unpack (Windows' own tar), into a fresh folder
 if (Test-Path -LiteralPath $out) {

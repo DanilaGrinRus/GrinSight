@@ -13,7 +13,7 @@ import subprocess
 import tempfile
 import time
 
-from check_import_and_sync import Host, require
+from check_import_and_sync import Host, portable_program, require
 
 
 def verify_tip(host, label, deadline):
@@ -37,8 +37,8 @@ def run(args, root):
     local.mkdir()
     env = dict(os.environ, LOCALAPPDATA=str(local))
     subprocess.run([args.exe, "--prepare-only"], check=True, cwd=root, env=env, timeout=90)
-    chain, = local.rglob("bin/fly-chain.exe")
-    host = chain.with_name("fly-paycore-host.exe")
+    chain, host = (portable_program(local, name) for name in ("chain", "host"))
+    require(chain.parent == host.parent, "portable components are from different runtimes")
     password = secrets.token_urlsafe()
     peers = []
     for text in args.peer:

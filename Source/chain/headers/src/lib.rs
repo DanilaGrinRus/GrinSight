@@ -95,6 +95,7 @@ impl Net {
     /// functions read the network from the thread.
     pub fn enter(self) {
         global::set_local_chain_type(self.chain_type());
+        global::set_local_nrd_enabled(self != Self::Main);
     }
     /// Hash of the genesis header of this network.
     pub fn genesis_hash(self) -> [u8; 32] {

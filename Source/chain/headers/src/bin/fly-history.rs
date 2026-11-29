@@ -53,14 +53,15 @@ fn run(path: &Path, net: Net, point: Option<&Path>) -> Result<(), String> {
             .push(&h, now)
             .map_err(|e| format!("after verified height {}: {e:?}", verified.tip().height))?;
         if let Some(n) = by_version.get_mut(usize::from(h.version.0)) {
-            *n += 1;
+            *n = n.checked_add(1).ok_or("header count overflow")?;
         }
         if h.height % 500_000 == 0 {
             eprintln!("verified height {}", h.height);
         }
     }
     let tip = verified.tip();
-    println!("headers: {} (heights 0..{})", tip.height + 1, tip.height);
+    let total = tip.height.checked_add(1).ok_or("header count overflow")?;
+    println!("headers: {total} (heights 0..{})", tip.height);
     println!(
         "last hash: {}",
         hash_bytes(tip)
@@ -128,27 +129,33 @@ fn main() -> ExitCode {
 }
 
 #[cfg(test)]
+#[path = "../../../../test-support/checked.rs"]
+mod checked;
+
+#[cfg(test)]
 mod tests {
     use super::next_record;
+    use super::checked::{Checked, CheckedError, TestResult};
     use fly_chain_headers::MAX_HEADER_LEN;
     use std::io::ErrorKind;
 
     #[test]
-    fn distinguishes_boundary_eof_and_incomplete_records() {
+    fn distinguishes_boundary_eof_and_incomplete_records() -> TestResult {
         let mut empty: &[u8] = &[];
-        assert_eq!(next_record(&mut empty).unwrap(), None);
+        assert_eq!(next_record(&mut empty).checked()?, None);
         for bytes in [&[0u8][..], &[0, 2, 42][..]] {
             assert_eq!(
-                next_record(&mut &*bytes).unwrap_err().kind(),
+                next_record(&mut &*bytes).checked_error()?.kind(),
                 ErrorKind::UnexpectedEof
             );
         }
-        let too_long = u16::try_from(MAX_HEADER_LEN + 1).unwrap().to_be_bytes();
+        let too_long = u16::try_from(MAX_HEADER_LEN.checked_add(1).checked()?).checked()?.to_be_bytes();
         for size in [[0, 0], too_long] {
             assert_eq!(
-                next_record(&mut &size[..]).unwrap_err().kind(),
+                next_record(&mut size.as_slice()).checked_error()?.kind(),
                 ErrorKind::InvalidData
             );
         }
+        Ok(())
     }
 }

@@ -1,6 +1,6 @@
 //! Frames and the reader of their contents, without any process.
 use fly_paycore_pipe_link::{plain_text, read_frame, write_frame, Cut};
-use std::io::Cursor;
+use std::io::{self, Cursor};
 
 #[test]
 fn handshake_budget_includes_writing_the_configuration() -> Result<(), Box<dyn std::error::Error>> {
@@ -25,19 +25,21 @@ fn handshake_budget_includes_writing_the_configuration() -> Result<(), Box<dyn s
 }
 
 #[test]
-fn a_frame_crosses_whole_or_not_at_all() {
+fn a_frame_crosses_whole_or_not_at_all() -> io::Result<()> {
     let mut wire = Vec::new();
-    write_frame(&mut wire, 0x42, b"hello", 64).unwrap();
-    write_frame(&mut wire, 0x43, b"", 64).unwrap();
+    write_frame(&mut wire, 0x42, b"hello", 64)?;
+    write_frame(&mut wire, 0x43, b"", 64)?;
     assert_eq!(wire, [6, 0, 0, 0, 0x42, b'h', b'e', b'l', b'l', b'o', 1, 0, 0, 0, 0x43]);
     let mut r = Cursor::new(wire.clone());
-    assert_eq!(read_frame(&mut r, 64).unwrap(), Some((0x42, b"hello".to_vec())));
-    assert_eq!(read_frame(&mut r, 64).unwrap(), Some((0x43, Vec::new())));
+    assert_eq!(read_frame(&mut r, 64)?, Some((0x42, b"hello".to_vec())));
+    assert_eq!(read_frame(&mut r, 64)?, Some((0x43, Vec::new())));
     // the other side closed between two frames: an end, not an error
-    assert_eq!(read_frame(&mut r, 64).unwrap(), None);
+    assert_eq!(read_frame(&mut r, 64)?, None);
     // closed inside a frame: an error, never a shorter frame
-    for cut in 1..wire.len() - 5 {
-        assert!(read_frame(&mut Cursor::new(&wire[..cut]), 64).is_err(), "cut at {cut}");
+    let cut_limit = wire.len().checked_sub(5).ok_or_else(|| io::Error::other("fixture frame length"))?;
+    for cut in 1..cut_limit {
+        let partial = wire.get(..cut).ok_or_else(|| io::Error::other("fixture cut outside frame"))?;
+        assert!(read_frame(&mut Cursor::new(partial), 64).is_err(), "cut at {cut}");
     }
 
     // nothing larger than agreed is written, and nothing larger is read:
@@ -45,12 +47,13 @@ fn a_frame_crosses_whole_or_not_at_all() {
     let mut out = Vec::new();
     assert!(write_frame(&mut out, 1, &[0; 64], 64).is_err());
     assert!(out.is_empty());
-    write_frame(&mut out, 1, &[0; 63], 64).unwrap();
+    write_frame(&mut out, 1, &[0; 63], 64)?;
     assert!(read_frame(&mut Cursor::new(&out), 63).is_err());
-    assert!(read_frame(&mut Cursor::new(&out), 64).unwrap().is_some());
+    assert!(read_frame(&mut Cursor::new(&out), 64)?.is_some());
     assert!(read_frame(&mut Cursor::new(u32::MAX.to_le_bytes()), 64).is_err());
     // a frame without even a tag
     assert!(read_frame(&mut Cursor::new([0u8; 4]), 64).is_err());
+    Ok(())
 }
 
 #[test]

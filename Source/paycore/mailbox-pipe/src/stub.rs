@@ -1,4 +1,4 @@
-#![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing, clippy::arithmetic_side_effects, missing_docs)]
+#![allow(missing_docs)]
 //! A stand-in transport process for the tests of the process boundary
 //! (feature "stub"; never part of a product build).
 //! "Relay" is a directory both stubs can see: one file per message.

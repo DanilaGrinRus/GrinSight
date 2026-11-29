@@ -99,18 +99,19 @@ fn unwrap_v2_checked(keys: &Keys, event: &Event) -> Result<UnwrappedGift, &'stat
 
 #[cfg(test)]
 mod tests {
+    use crate::checked::{Checked, TestResult};
     use super::*;
 
     #[tokio::test]
-    async fn unknown_sender_is_authenticated_but_never_promoted_to_contact() {
+    async fn unknown_sender_is_authenticated_but_never_promoted_to_contact() -> TestResult {
         use nostr_sdk::{EventBuilder, Tag};
         let alice = Keys::generate(); let bob = Keys::generate(); let mallory = Keys::generate();
         let rumor = EventBuilder::new(Kind::PrivateDirectMessage, "synthetic")
             .tag(Tag::public_key(bob.public_key())).build(alice.public_key());
-        let v2 = EventBuilder::gift_wrap(&alice, &bob.public_key(), rumor, []).await.unwrap();
-        let v3 = super::super::wrapv3::wrap(&alice, &bob.public_key(), "synthetic".into(), vec![]).unwrap();
+        let v2 = EventBuilder::gift_wrap(&alice, &bob.public_key(), rumor, []).await.checked()?;
+        let v3 = super::super::wrapv3::wrap(&alice, &bob.public_key(), "synthetic".into(), vec![]).checked()?;
         for event in [v2, v3] {
-            let message = unwrap_sender_json(&bob, &event.as_json()).await.unwrap();
+            let message = unwrap_sender_json(&bob, &event.as_json()).await.checked()?;
             assert_eq!(message.sender, alice.public_key());
             assert_eq!(message.rumor.pubkey, alice.public_key());
             assert!(unwrap_from_contact(&bob, &event, &mallory.public_key()).await.is_err());
@@ -120,67 +121,73 @@ mod tests {
             assert!(unwrap_verified_sender(&bob, &modified).await.is_err());
         }
         assert_eq!(unwrap_sender_json(&bob, &" ".repeat(MAX_EVENT_JSON_BYTES + 1)).await.err(), Some("event too large"));
+        Ok(())
     }
 
     #[tokio::test]
-    async fn signed_message_requires_the_expected_sender_and_recipient() {
+    async fn signed_message_requires_the_expected_sender_and_recipient() -> TestResult {
         let alice = Keys::generate();
         let bob = Keys::generate();
         let other = Keys::generate();
-        let event = super::super::wrapv3::wrap(&alice, &bob.public_key(), "synthetic".into(), vec![]).unwrap();
+        let event = super::super::wrapv3::wrap(&alice, &bob.public_key(), "synthetic".into(), vec![]).checked()?;
         assert!(unwrap_from_contact(&bob, &event, &alice.public_key()).await.is_ok());
         assert!(unwrap_from_contact(&bob, &event, &other.public_key()).await.is_err());
         assert!(unwrap_from_contact(&other, &event, &alice.public_key()).await.is_err());
+        Ok(())
     }
 
     #[tokio::test]
-    async fn changed_signed_fields_and_oversized_content_are_refused() {
+    async fn changed_signed_fields_and_oversized_content_are_refused() -> TestResult {
         let alice = Keys::generate();
         let bob = Keys::generate();
-        let mut event = super::super::wrapv3::wrap(&alice, &bob.public_key(), "synthetic".into(), vec![]).unwrap();
+        let mut event = super::super::wrapv3::wrap(&alice, &bob.public_key(), "synthetic".into(), vec![]).checked()?;
         event.created_at = nostr_sdk::Timestamp::from(0);
         assert_eq!(unwrap_from_contact(&bob, &event, &alice.public_key()).await.err(), Some("invalid outer signature"));
         event.content = "A".repeat(MAX_CONTENT_BYTES + 1);
         assert_eq!(unwrap_from_contact(&bob, &event, &alice.public_key()).await.err(), Some("invalid gift wrap"));
+        Ok(())
     }
 
     #[tokio::test]
-    async fn v2_message_also_requires_the_expected_contact() {
+    async fn v2_message_also_requires_the_expected_contact() -> TestResult {
         use nostr_sdk::{EventBuilder, Tag};
         let alice = Keys::generate();
         let bob = Keys::generate();
         let other = Keys::generate();
         let rumor = EventBuilder::new(Kind::PrivateDirectMessage, "synthetic")
             .tag(Tag::public_key(bob.public_key())).build(alice.public_key());
-        let event = EventBuilder::gift_wrap(&alice, &bob.public_key(), rumor, []).await.unwrap();
+        let event = EventBuilder::gift_wrap(&alice, &bob.public_key(), rumor, []).await.checked()?;
         assert!(unwrap_from_contact(&bob, &event, &alice.public_key()).await.is_ok());
         assert!(unwrap_from_contact(&bob, &event, &other.public_key()).await.is_err());
+        Ok(())
     }
 
     #[tokio::test]
-    async fn rejects_unexpected_rumor_kind_and_oversized_plaintext() {
+    async fn rejects_unexpected_rumor_kind_and_oversized_plaintext() -> TestResult {
         let alice = Keys::generate();
         let bob = Keys::generate();
         let wrong_kind = super::super::wrapv3::wrap_kind(
             &alice, &bob.public_key(), Kind::TextNote, "synthetic".into(), vec![]
-        ).unwrap();
+        ).checked()?;
         assert_eq!(unwrap_from_contact(&bob, &wrong_kind, &alice.public_key()).await.err(), Some("invalid message content"));
         let oversized = super::super::wrapv3::wrap(
             &alice, &bob.public_key(), "a".repeat(super::super::protocol::MAX_RUMOR_CONTENT + 1), vec![]
-        ).unwrap();
+        ).checked()?;
         assert!(unwrap_from_contact(&bob, &oversized, &alice.public_key()).await.is_err());
+        Ok(())
     }
 
     #[tokio::test]
-    async fn json_boundary_checks_size_shape_and_signature() {
+    async fn json_boundary_checks_size_shape_and_signature() -> TestResult {
         let alice = Keys::generate();
         let bob = Keys::generate();
-        let event = super::super::wrapv3::wrap(&alice, &bob.public_key(), "synthetic".into(), vec![]).unwrap();
+        let event = super::super::wrapv3::wrap(&alice, &bob.public_key(), "synthetic".into(), vec![]).checked()?;
         assert!(unwrap_contact_json(&bob, &event.as_json(), &alice.public_key()).await.is_ok());
         assert_eq!(unwrap_contact_json(&bob, "{}", &alice.public_key()).await.err(), Some("invalid event"));
         assert_eq!(unwrap_contact_json(&bob, &" ".repeat(MAX_EVENT_JSON_BYTES + 1), &alice.public_key()).await.err(), Some("event too large"));
         let mut modified = event.clone();
         modified.created_at = nostr_sdk::Timestamp::from(0);
         assert_eq!(unwrap_contact_json(&bob, &modified.as_json(), &alice.public_key()).await.err(), Some("invalid outer signature"));
+        Ok(())
     }
 }

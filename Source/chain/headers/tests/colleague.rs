@@ -155,7 +155,10 @@ fn every_point_of_a_small_line_has_its_leaf() {
     use fly_chain_headers::sample::{begins_at, covers, Leaf, Refused, Tree};
     assert!(Tree::build(&[]).is_none());
     for count in 1u64..=17 {
-        let leaves: Vec<Leaf> = (0..count).map(|i| Leaf { height: 100 + i, hash: [i as u8; 32], work: 1 + (i * 7) % 5 }).collect();
+        let leaves: Vec<Leaf> = (0..count).map(|i| {
+            let [mark, ..] = i.to_le_bytes();
+            Leaf { height: 100 + i, hash: [mark; 32], work: 1 + (i * 7) % 5 }
+        }).collect();
         let tree = Tree::build(&leaves).unwrap();
         let root = tree.root().unwrap();
         assert_eq!(root.top.sum, leaves.iter().map(|l| l.work).sum::<u64>());

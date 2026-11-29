@@ -69,11 +69,13 @@ fn read_limit(path: &Path, max: usize) -> Result<Vec<u8>> {
         return Err("expected a regular artifact file".into());
     }
     let file = File::open(path)?;
-    if !file.metadata()?.is_file() || file.metadata()?.len() > max as u64 {
+    let max_file_size = u64::try_from(max)?;
+    if !file.metadata()?.is_file() || file.metadata()?.len() > max_file_size {
         return Err("artifact exceeds bound or is not a file".into());
     }
     let mut data = Vec::new();
-    file.take(max as u64 + 1).read_to_end(&mut data)?;
+    let read_limit = max_file_size.checked_add(1).ok_or("artifact bound overflow")?;
+    file.take(read_limit).read_to_end(&mut data)?;
     if data.len() > max {
         return Err("artifact exceeds bound".into());
     }

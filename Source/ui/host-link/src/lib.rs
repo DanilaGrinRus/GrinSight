@@ -20,12 +20,12 @@
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
-use std::process::{Child, ChildStdin, Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc::{channel, Sender};
+use std::sync::mpsc::{channel, sync_channel, Receiver, RecvTimeoutError, Sender, SyncSender, TrySendError};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
-use zeroize::Zeroize;
+use std::time::{Duration, Instant};
+use zeroize::Zeroizing;
 
 /// Longest line read from the host; longer lines are skipped (the host's
 /// own limit for a request is 257 KB).
@@ -44,7 +44,7 @@ pub enum CallError {
         /// The message, as the host wrote it.
         message: String,
     },
-    /// No answer in time.
+    /// The write queue was full or the request or answer did not finish in time.
     Timeout,
     /// The host's output ended or the request could not be written.
     Gone,
@@ -61,30 +61,94 @@ impl std::fmt::Display for CallError {
     }
 }
 
-type Pending = Arc<Mutex<HashMap<u64, Sender<Result<Value, CallError>>>>>;
+const WRITE_QUEUE: usize = 32;
+
+struct Request {
+    id: u64,
+    line: Zeroizing<Vec<u8>>,
+    started: Instant,
+    wait: Duration,
+}
+
+struct Waiting {
+    request: Option<Request>,
+    reply: Sender<Result<Value, CallError>>,
+}
+
+#[derive(Default)]
+struct Connection {
+    outbox: Option<SyncSender<u64>>,
+    pending: HashMap<u64, Waiting>,
+    writing: Option<u64>,
+}
+
+impl Connection {
+    fn close(&mut self) {
+        self.outbox = None;
+        for (_, waiter) in self.pending.drain() {
+            let _ = waiter.reply.send(Err(CallError::Gone));
+        }
+    }
+}
+
+type Interrupt = Box<dyn Fn() + Send + Sync>;
+
+struct Link {
+    state: Mutex<Connection>,
+    interrupt: Option<Interrupt>,
+}
+
+impl Link {
+    fn close(&self) {
+        if let Ok(mut state) = self.state.lock() {
+            state.close();
+        }
+    }
+
+    fn interrupt(&self) {
+        if let Some(interrupt) = &self.interrupt {
+            interrupt();
+        }
+    }
+}
 
 /// A connection to a JSON-RPC peer over a pair of byte streams.
 pub struct Client {
-    writer: Mutex<Box<dyn Write + Send>>,
-    pending: Pending,
+    link: Arc<Link>,
     next: AtomicU64,
 }
 
 impl Client {
-    /// Starts reading answers from `reader` on a thread of its own.
+    /// Starts a reader and an independent writer for the JSON-RPC streams.
     pub fn start(reader: Box<dyn Read + Send>, writer: Box<dyn Write + Send>, on_note: Box<dyn Fn(Value) + Send>) -> Arc<Client> {
-        let client = Arc::new(Client { writer: Mutex::new(writer), pending: Arc::new(Mutex::new(HashMap::new())), next: AtomicU64::new(1) });
-        let pending = client.pending.clone();
-        std::thread::spawn(move || read_loop(reader, &pending, on_note.as_ref()));
-        client
+        Self::start_with_interrupt(reader, writer, on_note, None)
     }
 
-    /// Calls `method` and waits up to `wait` for the answer.
+    fn start_with_interrupt(
+        reader: Box<dyn Read + Send>,
+        writer: Box<dyn Write + Send>,
+        on_note: Box<dyn Fn(Value) + Send>,
+        interrupt: Option<Interrupt>,
+    ) -> Arc<Client> {
+        let (outbox, inbox) = sync_channel(WRITE_QUEUE);
+        let link = Arc::new(Link {
+            state: Mutex::new(Connection { outbox: Some(outbox), ..Connection::default() }),
+            interrupt,
+        });
+        let read_link = link.clone();
+        std::thread::spawn(move || read_loop(reader, &read_link, on_note.as_ref()));
+        let write_link = link.clone();
+        std::thread::spawn(move || write_loop(writer, inbox, &write_link));
+        Arc::new(Client { link, next: AtomicU64::new(1) })
+    }
+
+    /// Calls `method` with a deadline covering queueing, writing and the answer.
     pub fn call(&self, method: &str, params: Value, wait: Duration) -> Result<Value, CallError> {
+        let started = Instant::now();
         let id = self.next.fetch_add(1, Ordering::Relaxed);
-        let mut line = json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }).to_string().into_bytes();
+        let mut line = Zeroizing::new(json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }).to_string().into_bytes());
         line.push(b'\n');
-        self.send(id, line, wait)
+        self.send(Request { id, line, started, wait })
     }
 
     /// Calls `method` with ordinary `params` (an object, or null) and one
@@ -98,6 +162,7 @@ impl Client {
     /// password and the words of a wallet). Each is written straight into the
     /// request line, which is wiped after it is written.
     pub fn call_secrets(&self, method: &str, params: Value, secrets: &[(&str, &str)], wait: Duration) -> Result<Value, CallError> {
+        let started = Instant::now();
         let id = self.next.fetch_add(1, Ordering::Relaxed);
         let mut fields = match params {
             Value::Object(map) => map,
@@ -113,69 +178,104 @@ impl Client {
         let Some(open) = head.strip_suffix("}}") else {
             return Err(CallError::Gone);
         };
-        let mut line = Vec::with_capacity(head.len().saturating_add(256));
+        // Reserve space before writing secrets, including JSON's longest
+        // escape, so a later parameter cannot reallocate the buffer.
+        let capacity = secrets.iter().fold(head.len().saturating_add(1), |total, (key, secret)| {
+            total.saturating_add(key.len().saturating_add(secret.len()).saturating_mul(6)).saturating_add(6)
+        });
+        let mut line = Zeroizing::new(Vec::with_capacity(capacity));
         line.extend_from_slice(open.as_bytes());
         let mut first = open.ends_with('{');
         for (key, secret) in secrets {
-            let quoted_key = serde_json::to_string(key).map_err(|_| CallError::Gone);
-            let quoted = serde_json::to_string(secret).map_err(|_| CallError::Gone);
-            let (mut quoted_key, mut quoted) = match (quoted_key, quoted) {
-                (Ok(k), Ok(v)) => (k, v),
-                (k, v) => {
-                    if let Ok(mut v) = v {
-                        v.zeroize();
-                    }
-                    drop(k);
-                    line.zeroize();
-                    return Err(CallError::Gone);
-                }
-            };
             if !first {
                 line.push(b',');
             }
             first = false;
-            line.extend_from_slice(quoted_key.as_bytes());
+            serde_json::to_writer(&mut *line, key).map_err(|_| CallError::Gone)?;
             line.push(b':');
-            line.extend_from_slice(quoted.as_bytes());
-            quoted.zeroize();
-            quoted_key.zeroize();
+            serde_json::to_writer(&mut *line, secret).map_err(|_| CallError::Gone)?;
         }
         line.extend_from_slice(b"}}\n");
-        self.send(id, line, wait)
+        self.send(Request { id, line, started, wait })
     }
 
-    fn send(&self, id: u64, mut line: Vec<u8>, wait: Duration) -> Result<Value, CallError> {
+    fn send(&self, request: Request) -> Result<Value, CallError> {
+        let Request { id, started, wait, .. } = request;
+        if started.elapsed() >= wait {
+            return Err(CallError::Timeout);
+        }
         let (tx, rx) = channel();
-        if let Ok(mut pending) = self.pending.lock() {
-            pending.insert(id, tx);
-        } else {
-            line.zeroize();
-            return Err(CallError::Gone);
+        {
+            let mut state = self.link.state.lock().map_err(|_| CallError::Gone)?;
+            let outbox = state.outbox.as_ref().ok_or(CallError::Gone)?;
+            match outbox.try_send(id) {
+                Ok(()) => { state.pending.insert(id, Waiting { request: Some(request), reply: tx }); }
+                Err(TrySendError::Full(_)) => return Err(CallError::Timeout),
+                Err(TrySendError::Disconnected(_)) => return Err(CallError::Gone),
+            }
         }
-        let written = match self.writer.lock() {
-            Ok(mut w) => w.write_all(&line).and_then(|()| w.flush()).is_ok(),
-            Err(_) => false,
-        };
-        line.zeroize();
-        if !written {
-            self.forget(id);
-            return Err(CallError::Gone);
-        }
-        let answer = rx.recv_timeout(wait).unwrap_or(Err(CallError::Timeout));
-        if answer == Err(CallError::Timeout) {
-            self.forget(id);
-        }
-        answer
-    }
-
-    fn forget(&self, id: u64) {
-        if let Ok(mut pending) = self.pending.lock() {
-            pending.remove(&id);
+        match rx.recv_timeout(wait.saturating_sub(started.elapsed())) {
+            Ok(answer) => answer,
+            Err(RecvTimeoutError::Disconnected) => Err(CallError::Gone),
+            Err(RecvTimeoutError::Timeout) => {
+                let mut state = self.link.state.lock().map_err(|_| CallError::Gone)?;
+                if state.writing == Some(id) && state.outbox.is_some() {
+                    // A partially written line cannot be withdrawn or
+                    // followed by another request on the same connection.
+                    state.close();
+                    drop(state);
+                    let link = self.link.clone();
+                    let _ = std::thread::Builder::new().spawn(move || link.interrupt());
+                } else {
+                    state.pending.remove(&id);
+                }
+                Err(CallError::Timeout)
+            }
         }
     }
 }
 
-fn read_loop(reader: Box<dyn Read + Send>, pending: &Pending, on_note: &(dyn Fn(Value) + Send)) {
+impl Drop for Client {
+    fn drop(&mut self) {
+        self.link.close();
+    }
+}
+
+fn write_loop(mut writer: Box<dyn Write + Send>, inbox: Receiver<u64>, link: &Link) {
+    while let Ok(id) = inbox.recv() {
+        let line = {
+            let Ok(mut state) = link.state.lock() else { return };
+            if state.outbox.is_none() {
+                return;
+            }
+            let Some(Request { line, started, wait, .. }) =
+                state.pending.get_mut(&id).and_then(|waiting| waiting.request.take()) else { continue };
+            if started.elapsed() >= wait {
+                if let Some(waiter) = state.pending.remove(&id) {
+                    let _ = waiter.reply.send(Err(CallError::Timeout));
+                }
+                continue;
+            }
+            state.writing = Some(id);
+            line
+        };
+        let written = writer.write_all(&line).and_then(|()| writer.flush());
+        drop(line);
+        let Ok(mut state) = link.state.lock() else { return };
+        state.writing = None;
+        if written.is_err() {
+            let was_open = state.outbox.is_some();
+            state.close();
+            drop(state);
+            if was_open {
+                link.interrupt();
+            }
+            return;
+        }
+    }
+}
+
+fn read_loop(reader: Box<dyn Read + Send>, link: &Link, on_note: &(dyn Fn(Value) + Send)) {
     let mut reader = BufReader::new(reader);
     let mut buf = Vec::new();
     loop {
@@ -188,21 +288,32 @@ fn read_loop(reader: Box<dyn Read + Send>, pending: &Pending, on_note: &(dyn Fn(
         let Ok(message) = serde_json::from_slice::<Value>(&buf) else {
             continue;
         };
+        let Ok(mut state) = link.state.lock() else { return };
+        if state.outbox.is_none() {
+            return;
+        }
         match message.get("id").and_then(Value::as_u64) {
             Some(id) => {
-                let waiter = pending.lock().ok().and_then(|mut p| p.remove(&id));
+                let waiter = state.pending.remove(&id);
+                drop(state);
                 if let Some(waiter) = waiter {
-                    let _ = waiter.send(outcome(&message));
+                    let _ = waiter.reply.send(outcome(&message));
                 }
             }
-            None if message.get("method").is_some() => on_note(message),
+            None if message.get("method").is_some() => {
+                drop(state);
+                on_note(message);
+            }
             None => {}
         }
     }
     // The host is gone: wake everyone still waiting.
-    if let Ok(mut pending) = pending.lock() {
-        for (_, waiter) in pending.drain() {
-            let _ = waiter.send(Err(CallError::Gone));
+    if let Ok(mut state) = link.state.lock() {
+        let interrupted_write = state.outbox.is_some() && state.writing.is_some();
+        state.close();
+        drop(state);
+        if interrupted_write {
+            link.interrupt();
         }
     }
 }
@@ -280,29 +391,11 @@ pub fn host_error_name(code: i64) -> &'static str {
 pub struct Host {
     client: Arc<Client>,
     /// The process, when this window started it.
-    child: Option<Child>,
-    stdin_closer: Arc<Mutex<Option<ChildStdin>>>,
+    child: Option<Arc<Mutex<Option<Child>>>>,
     /// The connection, when another process keeps the host (Android's
     /// service); closing it leaves the host running.
     #[cfg(unix)]
     socket: Option<std::os::unix::net::UnixStream>,
-}
-
-struct SharedStdin(Arc<Mutex<Option<ChildStdin>>>);
-
-impl Write for SharedStdin {
-    fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
-        match self.0.lock().map_err(|_| std::io::ErrorKind::BrokenPipe)?.as_mut() {
-            Some(stdin) => stdin.write(data),
-            None => Err(std::io::ErrorKind::BrokenPipe.into()),
-        }
-    }
-    fn flush(&mut self) -> std::io::Result<()> {
-        match self.0.lock().map_err(|_| std::io::ErrorKind::BrokenPipe)?.as_mut() {
-            Some(stdin) => stdin.flush(),
-            None => Ok(()),
-        }
-    }
 }
 
 // Keep the identity decision before constructing a JSON-RPC client.
@@ -332,12 +425,18 @@ impl Host {
         let mut child = command.spawn()?;
         let stdout = child.stdout.take().ok_or(std::io::ErrorKind::BrokenPipe)?;
         let stdin = child.stdin.take().ok_or(std::io::ErrorKind::BrokenPipe)?;
-        let stdin_closer = Arc::new(Mutex::new(Some(stdin)));
-        let client = Client::start(Box::new(stdout), Box::new(SharedStdin(stdin_closer.clone())), on_note);
+        let child = Arc::new(Mutex::new(Some(child)));
+        let watched = child.clone();
+        let client = Client::start_with_interrupt(Box::new(stdout), Box::new(stdin), on_note, Some(Box::new(move || {
+            if let Ok(mut child) = watched.lock() {
+                if let Some(child) = child.as_mut() {
+                    let _ = child.kill();
+                }
+            }
+        })));
         Ok(Host {
             client,
             child: Some(child),
-            stdin_closer,
             #[cfg(unix)]
             socket: None,
         })
@@ -350,8 +449,11 @@ impl Host {
     pub fn attach(stream: std::os::unix::net::UnixStream, on_note: Box<dyn Fn(Value) + Send>) -> std::io::Result<Host> {
         let reader = stream.try_clone()?;
         let writer = stream.try_clone()?;
-        let client = Client::start(Box::new(reader), Box::new(writer), on_note);
-        Ok(Host { client, child: None, stdin_closer: Arc::new(Mutex::new(None)), socket: Some(stream) })
+        let closer = stream.try_clone()?;
+        let client = Client::start_with_interrupt(Box::new(reader), Box::new(writer), on_note, Some(Box::new(move || {
+            let _ = closer.shutdown(std::net::Shutdown::Both);
+        })));
+        Ok(Host { client, child: None, socket: Some(stream) })
     }
 
     /// Connects to the host the app's service keeps on Android: an abstract
@@ -375,14 +477,12 @@ impl Host {
 
 impl Drop for Host {
     fn drop(&mut self) {
+        self.client.link.close();
         #[cfg(unix)]
         if let Some(socket) = self.socket.take() {
             let _ = socket.shutdown(std::net::Shutdown::Both);
         }
-        let Some(child) = self.child.as_mut() else { return };
-        if let Ok(mut stdin) = self.stdin_closer.lock() {
-            stdin.take();
-        }
+        let Some(mut child) = self.child.as_ref().and_then(|child| child.lock().ok()?.take()) else { return };
         for _ in 0..50 {
             if matches!(child.try_wait(), Ok(Some(_))) {
                 return;

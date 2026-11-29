@@ -23,6 +23,12 @@
     missing_docs
 )]
 
+#[cfg(test)]
+#[path = "../../test-support/checked.rs"]
+mod checked;
+#[cfg(test)]
+use checked::{Checked, TestResult};
+
 mod http;
 
 use arti_client::config::{CfgPath, TorClientConfigBuilder};
@@ -34,13 +40,13 @@ use futures::StreamExt;
 use safelog::DisplayRedacted;
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 #[cfg(test)]
 use tokio::io::AsyncReadExt;
 use tokio::io::AsyncWriteExt;
-use tokio::sync::oneshot;
+use tokio::sync::{oneshot, Semaphore};
+use tokio::time::Instant;
 use tor_rtcompat::PreferredRuntime;
 
 /// Longest wait for Tor to come up, once.
@@ -57,8 +63,12 @@ const ANSWER_WITHIN: Duration = Duration::from_secs(75);
 const MAX_POSTS: usize = 4;
 /// Connections to the service served at once.
 const MAX_SERVED: usize = 8;
+/// Time budget for accepting a busy connection and flushing its short response.
+const BUSY_WITHIN: Duration = Duration::from_secs(2);
 /// Requests waiting for the wallet at once.
 const MAX_WAITING: usize = 8;
+/// Suggested delay when the recipient's queue is full.
+const BUSY_RETRY_SECS: u64 = 1;
 /// Outcomes of posts kept for the wallet to fetch.
 const MAX_OUTCOMES: usize = 64;
 /// Requests served over one connection: the version, the payment, and a spare.
@@ -69,13 +79,92 @@ type Client = Arc<TorClient<PreferredRuntime>>;
 #[derive(Default)]
 struct Shared {
     state: Mutex<State>,
-    events: Mutex<VecDeque<Event>>,
-    waiting: Mutex<HashMap<u64, oneshot::Sender<String>>>,
+    wallet: Mutex<WalletEvents>,
     client: Mutex<Option<Client>>,
-    next_id: AtomicU64,
-    posts: AtomicUsize,
-    served: AtomicUsize,
+    served: ConnectionSlots,
     seen: Mutex<Seen>,
+}
+
+#[derive(Default)]
+struct WalletEvents {
+    queued: VecDeque<Event>,
+    waiting: HashMap<u64, Waiting>,
+    next_id: u64,
+    posts: usize,
+}
+
+struct Waiting {
+    answer: oneshot::Sender<String>,
+    deadline: Instant,
+}
+
+impl WalletEvents {
+    fn queue_request(&mut self, body: String, now: Instant) -> Option<(u64, oneshot::Receiver<String>, Instant)> {
+        self.expire(now);
+        if self.waiting.len() >= MAX_WAITING {
+            return None;
+        }
+        let id = self.next_id;
+        self.next_id = id.checked_add(1)?;
+        let deadline = now.checked_add(ANSWER_WITHIN)?;
+        let (answer, receiver) = oneshot::channel();
+        self.waiting.insert(id, Waiting { answer, deadline });
+        self.queued.push_back(Event::Request { id, body });
+        Some((id, receiver, deadline))
+    }
+
+    fn expire(&mut self, now: Instant) {
+        self.waiting.retain(|_, item| item.deadline > now && !item.answer.is_closed());
+        self.queued.retain(|event| match event {
+            Event::Request { id, .. } => self.waiting.contains_key(id),
+            Event::Posted { .. } => true,
+        });
+    }
+
+    fn remove_request(&mut self, id: u64) -> Option<Waiting> {
+        let item = self.waiting.remove(&id)?;
+        self.queued.retain(|event| !matches!(event, Event::Request { id: queued_id, .. } if *queued_id == id));
+        Some(item)
+    }
+
+    fn next(&mut self, now: Instant) -> Option<Event> {
+        self.expire(now);
+        self.queued.pop_front()
+    }
+
+    fn answer(&mut self, id: u64, text: String, now: Instant) -> bool {
+        self.remove_request(id).is_some_and(|item| item.deadline > now && item.answer.send(text).is_ok())
+    }
+
+    fn awaiting(&self, id: u64, now: Instant) -> bool {
+        self.waiting.get(&id).is_some_and(|item| item.deadline > now && !item.answer.is_closed())
+    }
+
+    fn start_post(&mut self) -> bool {
+        let outcomes = self.queued.iter().filter(|event| matches!(event, Event::Posted { .. })).count();
+        if self.posts >= MAX_POSTS || outcomes.saturating_add(self.posts) >= MAX_OUTCOMES {
+            return false;
+        }
+        self.posts = self.posts.saturating_add(1);
+        true
+    }
+
+    fn finish_post(&mut self, ticket: [u8; 16], result: Result<String, String>) {
+        self.posts = self.posts.saturating_sub(1);
+        self.queued.push_back(Event::Posted { ticket, result });
+    }
+}
+
+/// Remove both the pending answer and its queued body when a connection stops waiting.
+struct PendingAnswer<'a> {
+    wallet: &'a Mutex<WalletEvents>,
+    id: u64,
+}
+
+impl Drop for PendingAnswer<'_> {
+    fn drop(&mut self) {
+        held(self.wallet).remove_request(self.id);
+    }
 }
 
 /// What came to the wallet's address since the process started: counts
@@ -100,6 +189,8 @@ struct Seen {
     cut_short: u32,
     /// Requests the wallet did not answer in time.
     unanswered: u32,
+    /// Requests the wallet had no room to take.
+    busy: u32,
 }
 
 impl Seen {
@@ -113,6 +204,7 @@ impl Seen {
         }
         say(&mut parts, self.taken, "handed to the wallet");
         say(&mut parts, self.unanswered, "left without the wallet's answer");
+        say(&mut parts, self.busy, "refused while the wallet was busy");
         say(&mut parts, self.not_wallet, "not a wallet's request");
         if self.not_wallet > 0 && !self.last_line.is_empty() {
             parts.push(format!("the last of them began: {}", self.last_line));
@@ -145,32 +237,10 @@ impl Shared {
     }
 }
 
-/// Counts something under way and gives the count back when it ends.
-struct Slot<'a>(&'a AtomicUsize);
-impl<'a> Slot<'a> {
-    fn take(count: &'a AtomicUsize, max: usize) -> Option<Slot<'a>> {
-        let mut seen = count.load(Ordering::SeqCst);
-        loop {
-            if seen >= max {
-                return None;
-            }
-            let more = seen.checked_add(1)?;
-            match count.compare_exchange(seen, more, Ordering::SeqCst, Ordering::SeqCst) {
-                Ok(_) => return Some(Slot(count)),
-                Err(now) => seen = now,
-            }
-        }
-    }
-}
-impl Drop for Slot<'_> {
-    fn drop(&mut self) {
-        let mut seen = self.0.load(Ordering::SeqCst);
-        while let Some(less) = seen.checked_sub(1) {
-            match self.0.compare_exchange(seen, less, Ordering::SeqCst, Ordering::SeqCst) {
-                Ok(_) => return,
-                Err(now) => seen = now,
-            }
-        }
+struct ConnectionSlots(Arc<Semaphore>);
+impl Default for ConnectionSlots {
+    fn default() -> Self {
+        Self(Arc::new(Semaphore::new(MAX_SERVED)))
     }
 }
 
@@ -270,11 +340,7 @@ async fn post(client: Client, to: [u8; 32], body: String) -> Result<String, Stri
         stream.write_all(&http::request(&host, &body)).await.map_err(lost)?;
         stream.flush().await.map_err(lost)?;
         let mut reader = tokio::io::BufReader::new(stream);
-        http::read(&mut reader, http::Message::Response, pipe::MAX_BODY, &mut Vec::new()).await.map_err(|bad| match bad {
-            http::Bad::Other => "the wallet at this address refused the request".to_string(),
-            http::Bad::Short => "the connection to the wallet was lost".to_string(),
-            http::Bad::Large | http::Bad::Form => "the answer is not a wallet's answer".to_string(),
-        })
+        http::read(&mut reader, http::Message::Response, pipe::MAX_BODY, &mut Vec::new()).await.map_err(post_problem)
     };
     match tokio::time::timeout(POST_WITHIN, work).await {
         Ok(outcome) => outcome,
@@ -282,14 +348,25 @@ async fn post(client: Client, to: [u8; 32], body: String) -> Result<String, Stri
     }
 }
 
-async fn serve_one(shared: Arc<Shared>, request: tor_hsservice::StreamRequest) {
+fn post_problem(bad: http::Bad) -> String {
+    let (status, delay) = match bad {
+        http::Bad::RateLimited(delay) => (429, delay),
+        http::Bad::Busy(delay) => (503, delay),
+        http::Bad::Other => return "the wallet at this address refused the request".into(),
+        http::Bad::Short => return "the connection to the wallet was lost".into(),
+        http::Bad::Large | http::Bad::Form => return "the answer is not a wallet's answer".into(),
+    };
+    match delay {
+        Some(seconds) => format!("The recipient wallet is busy (HTTP {status}). Try again in {seconds} s."),
+        None => format!("The recipient wallet is busy (HTTP {status}). Try again later."),
+    }
+}
+
+async fn serve_one(shared: &Arc<Shared>, request: tor_hsservice::StreamRequest) {
     use tor_proto::stream::IncomingStreamRequest;
     let port = match request.request() {
         IncomingStreamRequest::Begin(begin) => Some(begin.port()),
         _ => None,
-    };
-    let Some(_slot) = Slot::take(&shared.served, MAX_SERVED) else {
-        return;
     };
     if port != Some(80) {
         let mut seen = held(&shared.seen);
@@ -297,10 +374,42 @@ async fn serve_one(shared: Arc<Shared>, request: tor_hsservice::StreamRequest) {
         seen.last_port = port.unwrap_or(0);
         return;
     }
-    let Ok(stream) = request.accept(tor_cell::relaycell::msg::Connected::new_empty()).await else {
+    admit_connection(shared, async move {
+        request.accept(tor_cell::relaycell::msg::Connected::new_empty()).await.ok()
+    }).await;
+}
+
+async fn admit_connection<S>(
+    shared: &Arc<Shared>,
+    accept: impl std::future::Future<Output = Option<S>> + Send + 'static,
+) where
+    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
+{
+    if let Ok(permit) = Arc::clone(&shared.served.0).try_acquire_owned() {
+        let shared = Arc::clone(shared);
+        tokio::spawn(async move {
+            let _permit = permit;
+            if let Ok(Some(stream)) = tokio::time::timeout(REQUEST_WITHIN, accept).await {
+                talk(&shared, stream).await;
+            }
+        });
         return;
-    };
-    talk(&shared, stream).await;
+    }
+
+    {
+        let mut seen = held(&shared.seen);
+        seen.busy = seen.busy.saturating_add(1);
+    }
+    // Refuse inline: no waiting task and no request-body allocation. The listener
+    // admits the next stream once this reply is flushed or the short budget expires.
+    let _ = tokio::time::timeout(BUSY_WITHIN, async {
+        if let Some(mut stream) = accept.await {
+            let reply = http::refusal(http::Bad::Busy(Some(BUSY_RETRY_SECS)));
+            if stream.write_all(&reply).await.is_ok() {
+                let _ = stream.flush().await;
+            }
+        }
+    }).await;
 }
 
 /// One connection to the wallet's port: requests read and answered one
@@ -352,26 +461,17 @@ where
                 return;
             }
         };
-        let id = shared.next_id.fetch_add(1, Ordering::SeqCst);
-        let (tx, rx) = oneshot::channel();
-        let full = {
-            let mut waiting = held(&shared.waiting);
-            let full = waiting.len() >= MAX_WAITING;
-            if !full {
-                waiting.insert(id, tx);
-            }
-            full
-        };
-        if full {
-            count(|s| &mut s.too_large);
-            let _ = stream.write_all(&http::refusal(http::Bad::Large)).await;
+        let queued = held(&shared.wallet).queue_request(body, Instant::now());
+        let Some((id, receiver, deadline)) = queued else {
+            count(|s| &mut s.busy);
+            let _ = stream.write_all(&http::refusal(http::Bad::Busy(Some(BUSY_RETRY_SECS)))).await;
             let _ = stream.flush().await;
             return;
-        }
+        };
+        let pending = PendingAnswer { wallet: &shared.wallet, id };
         count(|s| &mut s.taken);
-        held(&shared.events).push_back(Event::Request { id, body });
-        let answer = tokio::time::timeout(ANSWER_WITHIN, rx).await;
-        held(&shared.waiting).remove(&id);
+        let answer = tokio::time::timeout_at(deadline, receiver).await;
+        drop(pending);
         let Ok(Ok(answer)) = answer else {
             // without an answer the connection just ends: the sender learns
             // nothing of why
@@ -409,7 +509,7 @@ async fn listen(shared: Arc<Shared>, client: Client, key: tor_hscrypto::pk::HsId
             },
             request = requests.next() => match request {
                 Some(request) => {
-                    tokio::spawn(serve_one(shared.clone(), request));
+                    serve_one(&shared, request).await;
                 }
                 None => return "the onion service stopped",
             },
@@ -474,29 +574,28 @@ fn handle(shared: &Arc<Shared>, runtime: &tokio::runtime::Runtime, tag: u8, body
             let Some(client) = held(&shared.client).clone() else {
                 return taken(false);
             };
-            if shared.posts.load(Ordering::SeqCst) >= MAX_POSTS || held(&shared.events).len() >= MAX_OUTCOMES {
+            if !held(&shared.wallet).start_post() {
                 return taken(false);
             }
             let shared = shared.clone();
             runtime.spawn(async move {
-                let slot = Slot::take(&shared.posts, usize::MAX);
                 let result = post(client, to, text).await;
-                held(&shared.events).push_back(Event::Posted { ticket, result });
-                drop(slot);
+                held(&shared.wallet).finish_post(ticket, result);
             });
             taken(true)
         }
         pipe::NEXT => {
-            let event = held(&shared.events).pop_front();
+            let event = held(&shared.wallet).next(Instant::now());
             Some((pipe::EVENT, pipe::encode_event(event.as_ref())?))
         }
         pipe::ANSWER => {
             let (id, text) = pipe::decode_answer(body)?;
-            let sent = match held(&shared.waiting).remove(&id) {
-                Some(waiter) => waiter.send(text).is_ok(),
-                None => false,
-            };
+            let sent = held(&shared.wallet).answer(id, text, Instant::now());
             taken(sent)
+        }
+        pipe::AWAITING => {
+            let id = u64::from_le_bytes(body.try_into().ok()?);
+            taken(held(&shared.wallet).awaiting(id, Instant::now()))
         }
         _ => None,
     }
@@ -555,7 +654,6 @@ fn main() -> std::process::ExitCode {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 
@@ -589,32 +687,148 @@ mod tests {
     }
 
     #[test]
-    fn what_is_under_way_is_counted_and_given_back() {
-        let count = AtomicUsize::new(0);
-        let a = Slot::take(&count, 2).unwrap();
-        let b = Slot::take(&count, 2).unwrap();
-        assert!(Slot::take(&count, 2).is_none());
-        drop(a);
-        assert!(Slot::take(&count, 2).is_some());
-        drop(b);
-        assert_eq!(count.load(Ordering::SeqCst), 0);
+    fn a_full_connection_pool_returns_http_busy_before_reading_a_request() -> TestResult {
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().checked()?;
+        runtime.block_on(async {
+            let shared = Arc::new(Shared::default());
+            let mut peers = Vec::new();
+            for _ in 0..MAX_SERVED {
+                let (peer, ours) = tokio::io::duplex(512);
+                admit_connection(&shared, std::future::ready(Some(ours))).await;
+                peers.push(peer);
+            }
+            assert_eq!(shared.served.0.available_permits(), 0);
+            let (mut peer, ours) = tokio::io::duplex(512);
+            admit_connection(&shared, std::future::ready(Some(ours))).await;
+            let mut answer = Vec::new();
+            tokio::time::timeout(Duration::from_secs(5), peer.read_to_end(&mut answer)).await.checked()?.checked()?;
+            assert!(answer.starts_with(b"HTTP/1.1 503 Service Unavailable\r\n"));
+            assert!(std::str::from_utf8(&answer).checked()?.contains("\r\nRetry-After: 1\r\n"));
+            assert_eq!(held(&shared.seen).busy, 1);
+            assert!(held(&shared.wallet).queued.is_empty());
+            // A slow reader cannot hold up the listener past the refusal deadline.
+            let (mut delayed, ours) = tokio::io::duplex(1);
+            tokio::time::timeout(Duration::from_secs(5),
+                admit_connection(&shared, std::future::ready(Some(ours)))
+            ).await.checked()?;
+            let mut prefix = Vec::new();
+            delayed.read_to_end(&mut prefix).await.checked()?;
+            assert_eq!(prefix, b"H");
+            drop(peers);
+            tokio::time::timeout(Duration::from_secs(5), async {
+                while shared.served.0.available_permits() != MAX_SERVED {
+                    tokio::task::yield_now().await;
+                }
+            }).await.checked()?;
+            Ok(())
+        })
     }
 
     #[test]
-    fn tor_keeps_its_files_under_the_directory_it_is_given() {
+    fn expired_and_cancelled_requests_leave_room_without_losing_post_results() -> TestResult {
+        let shared = Shared::default();
+        let now = Instant::now();
+        let mut receivers = Vec::new();
+        {
+            let mut wallet = held(&shared.wallet);
+            for _ in 0..MAX_WAITING {
+                receivers.push(wallet.queue_request("request".into(), now).checked()?);
+            }
+            assert!(wallet.queue_request("excess".into(), now).is_none());
+            assert!(wallet.start_post());
+            wallet.finish_post([4; 16], Ok("posted".into()));
+        }
+        let (cancelled, mut cancelled_reply, deadline) = receivers.pop().checked()?;
+        drop(PendingAnswer { wallet: &shared.wallet, id: cancelled });
+        assert!(matches!(cancelled_reply.try_recv(), Err(oneshot::error::TryRecvError::Closed)));
+        let mut wallet = held(&shared.wallet);
+        assert!(!wallet.queued.iter().any(|event| matches!(event, Event::Request { id, .. } if *id == cancelled)));
+        let (expired, _, _) = receivers.first().checked()?;
+        assert!(wallet.awaiting(*expired, now));
+        assert!(!wallet.awaiting(*expired, deadline));
+        assert!(!wallet.answer(*expired, "late".into(), deadline));
+        assert!(matches!(wallet.next(deadline), Some(Event::Posted { ticket, result: Ok(text) }) if ticket == [4; 16] && text == "posted"));
+        assert!(wallet.waiting.is_empty());
+        assert!(wallet.next(deadline).is_none());
+        let (fresh, mut reply, _) = wallet.queue_request("fresh".into(), deadline).checked()?;
+        assert!(matches!(wallet.next(deadline), Some(Event::Request { id, body }) if id == fresh && body == "fresh"));
+        assert!(wallet.answer(fresh, "answer".into(), deadline));
+        assert!(!wallet.awaiting(fresh, deadline));
+        assert_eq!(reply.try_recv().checked()?, "answer");
+        Ok(())
+    }
+
+    #[test]
+    fn post_slots_are_reserved_before_work_starts_and_released_when_results_are_fetched() -> TestResult {
+        let mut wallet = WalletEvents::default();
+        for _ in 0..MAX_POSTS {
+            assert!(wallet.start_post());
+        }
+        assert!(!wallet.start_post());
+        for _ in 0..MAX_POSTS {
+            wallet.finish_post([4; 16], Ok("posted".into()));
+        }
+        for _ in MAX_POSTS..MAX_OUTCOMES {
+            assert!(wallet.start_post());
+            wallet.finish_post([4; 16], Ok("posted".into()));
+        }
+        assert!(!wallet.start_post());
+        let now = Instant::now();
+        let (_id, _receiver, _deadline) = wallet.queue_request("incoming".into(), now).checked()?;
+        assert!(matches!(wallet.next(now), Some(Event::Posted { .. })));
+        assert!(wallet.start_post());
+        assert!(!wallet.start_post());
+        Ok(())
+    }
+
+    #[test]
+    fn a_full_request_queue_returns_http_busy() -> TestResult {
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().checked()?;
+        runtime.block_on(async {
+            let shared = Arc::new(Shared::default());
+            let now = Instant::now();
+            let _pending = (0..MAX_WAITING)
+                .map(|_| held(&shared.wallet).queue_request("already queued".into(), now).checked())
+                .collect::<TestResult<Vec<_>>>()?;
+            let (mut sender, ours) = tokio::io::duplex(1024);
+            let serving = tokio::spawn({
+                let shared = shared.clone();
+                async move { talk(&shared, ours).await }
+            });
+            sender.write_all(&http::request("abc.onion", "incoming")).await.checked()?;
+            let mut answer = Vec::new();
+            tokio::time::timeout(Duration::from_secs(5), sender.read_to_end(&mut answer)).await.checked()?.checked()?;
+            assert!(answer.starts_with(b"HTTP/1.1 503 Service Unavailable\r\n"));
+            assert!(std::str::from_utf8(&answer).checked()?.contains("\r\nRetry-After: 1\r\n"));
+            serving.await.checked()?;
+            assert_eq!(held(&shared.wallet).queued.len(), MAX_WAITING);
+            assert_eq!(held(&shared.seen).busy, 1);
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn an_overloaded_recipient_reports_the_status_and_optional_delay() {
+        assert_eq!(post_problem(http::Bad::RateLimited(Some(2))), "The recipient wallet is busy (HTTP 429). Try again in 2 s.");
+        assert_eq!(post_problem(http::Bad::Busy(None)), "The recipient wallet is busy (HTTP 503). Try again later.");
+    }
+
+    #[test]
+    fn tor_keeps_its_files_under_the_directory_it_is_given() -> TestResult {
         let mut r = [0u8; 8];
-        getrandom::getrandom(&mut r).unwrap();
+        getrandom::getrandom(&mut r).checked()?;
         let root = std::env::temp_dir().join(format!("fly-onion-{}", u64::from_le_bytes(r)));
-        std::fs::create_dir_all(&root).unwrap();
-        let (cache, state) = storage(root.to_str().unwrap()).unwrap();
-        let real = std::fs::canonicalize(&root).unwrap();
+        std::fs::create_dir_all(&root).checked()?;
+        let (cache, state) = storage(root.to_str().checked()?).checked()?;
+        let real = std::fs::canonicalize(&root).checked()?;
         assert_eq!((cache, state), (real.join("tor").join("cache"), real.join("tor").join("state")));
-        assert!(storage(root.join("missing").to_str().unwrap()).is_none());
+        assert!(storage(root.join("missing").to_str().checked()?).is_none());
         let other = root.join("other");
-        std::fs::create_dir_all(&other).unwrap();
-        std::fs::write(other.join("tor"), b"a file").unwrap();
-        assert!(storage(other.to_str().unwrap()).is_none());
+        std::fs::create_dir_all(&other).checked()?;
+        std::fs::write(other.join("tor"), b"a file").checked()?;
+        assert!(storage(other.to_str().checked()?).is_none());
         let _ = std::fs::remove_dir_all(&root);
+        Ok(())
     }
 
     /// One run of the process's inside: bring Tor up in `root`, announce
@@ -623,38 +837,42 @@ mod tests {
     /// With Tor bridges chosen, Tor is never reached round them: what
     /// cannot be used as bridges fails the start, and the reason is said.
     #[test]
-    fn bridges_that_cannot_be_used_stop_tor_and_the_reason_is_said() {
+    fn bridges_that_cannot_be_used_stop_tor_and_the_reason_is_said() -> TestResult {
         let obfs4 = "obfs4 192.0.2.55:38114 316E643333645F6D79216558614D3931657A5F5F cert=YXJlIGZyZXF1ZW50bHkgZnVsbCBvZiBsaXR0bGUgbWVzc2FnZXMgeW91IGNhbiBmaW5kLg iat-mode=0";
-        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().checked()?;
         // the third case holds where no program for bridges stands next to the test
         // program (the live run puts one there)
         let cases: &[&str] = if fly_tor_bridges::own_program().is_file() { &["not a bridge line", "unusable"] } else { &["not a bridge line", "unusable", obfs4] };
         for &chosen in cases {
             let root = std::env::temp_dir().join(format!("fly-onion-bridges-{}-{}", std::process::id(), chosen.len()));
-            std::fs::create_dir_all(&root).unwrap();
+            std::fs::create_dir_all(&root).checked()?;
             let began = std::time::Instant::now();
             let got = runtime.block_on(bring_up(&root.join("cache"), &root.join("state"), chosen));
             assert_eq!(got.err(), Some("the Tor bridges cannot be used"), "{chosen}");
             assert!(began.elapsed() < Duration::from_secs(5));
             assert!(!root.join("cache").join("dir.sqlite3").exists());
         }
+        Ok(())
     }
 
-    fn live_run(root: &Path, secret: [u8; 32], public: [u8; 32]) -> Duration {
-        let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
+    fn live_run(root: &Path, secret: [u8; 32], public: [u8; 32]) -> TestResult<Duration> {
+        let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().checked()?;
         let shared = Arc::new(Shared::default());
         // `FLY_LIVE_BRIDGES` names a file of bridge lines: then the whole run goes through
         // them. The program for them is looked for next to this one, as in a package;
         // `FLY_LIVE_PT` names the program to put there for the run.
-        let tor_bridges = std::env::var("FLY_LIVE_BRIDGES").map(|file| std::fs::read_to_string(file).unwrap()).unwrap_or_default();
+        let tor_bridges = match std::env::var("FLY_LIVE_BRIDGES") {
+            Ok(file) => std::fs::read_to_string(file).checked()?,
+            Err(_) => String::new(),
+        };
         if let Ok(program) = std::env::var("FLY_LIVE_PT") {
             let beside = fly_tor_bridges::own_program();
             if !beside.is_file() {
-                std::fs::copy(program, &beside).unwrap();
+                std::fs::copy(program, &beside).checked()?;
             }
         }
-        println!("bridges given: {}", fly_tor_bridges::TorBridges::parse(&tor_bridges).unwrap().len());
-        runtime.spawn(run(shared.clone(), Config { secret, public, data_dir: root.to_str().unwrap().to_string(), listen: true, tor_bridges }));
+        println!("bridges given: {}", fly_tor_bridges::TorBridges::parse(&tor_bridges).checked()?.len());
+        runtime.spawn(run(shared.clone(), Config { secret, public, data_dir: root.to_str().checked()?.to_string(), listen: true, tor_bridges }));
         let started = std::time::Instant::now();
         while held(&shared.state).phase != Phase::Listening {
             assert!(started.elapsed() < Duration::from_secs(400), "{:?}", held(&shared.state));
@@ -665,17 +883,17 @@ mod tests {
         // a freshly announced service can take a moment to be found
         let mut answer = None;
         for attempt in 0..6 {
-            let post = encode(&[9; 16], &public, "{\"question\":1}");
+            let post = encode(&[9; 16], &public, "{\"question\":1}")?;
             assert_eq!(handle(&shared, &runtime, pipe::POST, &post), Some((pipe::TAKEN, vec![1])));
-            let until = std::time::Instant::now().checked_add(Duration::from_secs(150)).unwrap();
+            let until = std::time::Instant::now().checked_add(Duration::from_secs(150)).checked()?;
             let mut outcome = None;
             while outcome.is_none() && std::time::Instant::now() < until {
                 std::thread::sleep(Duration::from_millis(300));
-                let (_, wire) = handle(&shared, &runtime, pipe::NEXT, &[]).unwrap();
-                match pipe::decode_event(&wire).unwrap() {
+                let (_, wire) = handle(&shared, &runtime, pipe::NEXT, &[]).checked()?;
+                match pipe::decode_event(&wire).checked()? {
                     Some(Event::Request { id, body }) => {
                         assert_eq!(body, "{\"question\":1}");
-                        let wire = pipe::encode_answer(id, "{\"answer\":2}").unwrap();
+                        let wire = pipe::encode_answer(id, "{\"answer\":2}").checked()?;
                         assert_eq!(handle(&shared, &runtime, pipe::ANSWER, &wire), Some((pipe::TAKEN, vec![1])));
                     }
                     Some(Event::Posted { ticket, result }) => {
@@ -693,7 +911,7 @@ mod tests {
         }
         assert_eq!(answer.as_deref(), Some("{\"answer\":2}"));
         runtime.shutdown_timeout(Duration::from_secs(5));
-        announced
+        Ok(announced)
     }
 
     /// The wallet is opened, closed and opened again: the second run finds
@@ -733,11 +951,9 @@ mod tests {
                 let shared = shared.clone();
                 async move {
                     loop {
-                        let event = held(&shared.events).pop_front();
+                        let event = held(&shared.wallet).next(Instant::now());
                         if let Some(Event::Request { id, body }) = event {
-                            if let Some(tx) = held(&shared.waiting).remove(&id) {
-                                let _ = tx.send(format!("answer to {body}"));
-                            }
+                            held(&shared.wallet).answer(id, format!("answer to {body}"), Instant::now());
                         }
                         tokio::time::sleep(Duration::from_millis(2)).await;
                     }
@@ -791,7 +1007,7 @@ mod tests {
             assert!(matches!(read, Ok(Ok(_))));
             assert_eq!(got, http::refusal(http::Bad::Other));
             assert!(tokio::time::timeout(Duration::from_secs(5), serving).await.is_ok());
-            assert!(held(&shared.events).is_empty());
+            assert!(held(&shared.wallet).queued.is_empty());
             let seen = held(&shared.seen).clone();
             assert_eq!(seen, Seen { not_wallet: 1, last_line: "GET /secret-looking/path HTTP/1.1".into(), ..Seen::default() });
             assert!(!seen.words().contains("do-not-keep"));
@@ -824,18 +1040,19 @@ mod tests {
     /// an open wallet can be reached from outside its own process.
     #[test]
     #[ignore = "uses the Tor network"]
-    fn ask_a_wallet_for_its_version_through_tor() {
+    fn ask_a_wallet_for_its_version_through_tor() -> TestResult {
         assert_eq!(std::env::var("FLY_ALLOW_TOR").as_deref(), Ok("1"));
-        let hex = std::env::var("FLY_ASK_KEY").unwrap();
+        let hex = std::env::var("FLY_ASK_KEY").checked()?;
         let mut key = [0u8; 32];
-        for (i, byte) in key.iter_mut().enumerate() {
-            *byte = u8::from_str_radix(&hex[i * 2..i * 2 + 2], 16).unwrap();
+        assert_eq!(hex.len(), 64);
+        for (byte, pair) in key.iter_mut().zip(hex.as_bytes().chunks_exact(2)) {
+            *byte = u8::from_str_radix(std::str::from_utf8(pair).checked()?, 16).checked()?;
         }
         println!("asking {}", onion_name(&key));
         let root = std::env::temp_dir().join(format!("fly-onion-ask-{}", std::process::id()));
-        std::fs::create_dir_all(&root).unwrap();
-        let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
-        let client = runtime.block_on(bring_up(&root.join("cache"), &root.join("state"), "")).unwrap();
+        std::fs::create_dir_all(&root).checked()?;
+        let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().checked()?;
+        let client = runtime.block_on(bring_up(&root.join("cache"), &root.join("state"), "")).checked()?;
         let body = r#"{"jsonrpc":"2.0","method":"check_version","id":1,"params":[]}"#;
         let mut reached = false;
         for attempt in 0..4 {
@@ -848,33 +1065,35 @@ mod tests {
             }
         }
         assert!(reached, "the wallet was not reached");
+        Ok(())
     }
 
     #[test]
     #[ignore = "uses the Tor network"]
-    fn live_a_wallet_answers_itself_through_tor() {
+    fn live_a_wallet_answers_itself_through_tor() -> TestResult {
         assert_eq!(std::env::var("FLY_ALLOW_TOR").as_deref(), Ok("1"));
         let _ = rustls::crypto::ring::default_provider().install_default();
         let mut secret = [0u8; 32];
-        getrandom::getrandom(&mut secret).unwrap();
+        getrandom::getrandom(&mut secret).checked()?;
         let public = tor_llcrypto::pk::ed25519::Keypair::from_bytes(&secret).verifying_key().to_bytes();
-        let root = std::env::temp_dir().join(format!("fly-onion-live-{}", u64::from_le_bytes(secret.first_chunk::<8>().copied().unwrap())));
-        std::fs::create_dir_all(&root).unwrap();
-        let first = live_run(&root, secret, public);
+        let root = std::env::temp_dir().join(format!("fly-onion-live-{}", u64::from_le_bytes(secret.first_chunk::<8>().copied().checked()?)));
+        std::fs::create_dir_all(&root).checked()?;
+        let first = live_run(&root, secret, public)?;
         eprintln!("--- the same directory again");
-        let second = live_run(&root, secret, public);
+        let second = live_run(&root, secret, public)?;
         eprintln!("announced in {first:?}, then in {second:?}");
         let _ = std::fs::remove_dir_all(&root);
+        Ok(())
     }
 
     #[test]
-    fn what_an_earlier_run_left_of_the_service_is_dropped() {
+    fn what_an_earlier_run_left_of_the_service_is_dropped() -> TestResult {
         let mut r = [0u8; 8];
-        getrandom::getrandom(&mut r).unwrap();
+        getrandom::getrandom(&mut r).checked()?;
         let state = std::env::temp_dir().join(format!("fly-onion-forget-{}", u64::from_le_bytes(r)));
-        std::fs::create_dir_all(state.join("hss").join("wallet")).unwrap();
-        std::fs::write(state.join("hss").join("wallet").join("ipts.json"), b"{}").unwrap();
-        std::fs::write(state.join("guards.json"), b"{}").unwrap();
+        std::fs::create_dir_all(state.join("hss").join("wallet")).checked()?;
+        std::fs::write(state.join("hss").join("wallet").join("ipts.json"), b"{}").checked()?;
+        std::fs::write(state.join("guards.json"), b"{}").checked()?;
         forget_service(&state);
         assert!(!state.join("hss").exists());
         // the rest of Tor's state stays
@@ -882,9 +1101,10 @@ mod tests {
         // nothing to drop is no trouble
         forget_service(&state);
         let _ = std::fs::remove_dir_all(&state);
+        Ok(())
     }
 
-    fn encode(ticket: &[u8; 16], to: &[u8; 32], body: &str) -> Vec<u8> {
-        pipe::encode_post(ticket, to, body).unwrap()
+    fn encode(ticket: &[u8; 16], to: &[u8; 32], body: &str) -> TestResult<Vec<u8>> {
+        Ok(pipe::encode_post(ticket, to, body).checked()?)
     }
 }

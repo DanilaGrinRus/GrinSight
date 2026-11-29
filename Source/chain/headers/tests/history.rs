@@ -35,7 +35,7 @@ impl HashBytes for BlockHeader {
 #[test]
 fn a_proof_of_the_first_headers_passes_and_spoiled_ones_do_not() {
     let all = headers();
-    let at = |h: u64| all.get(h as usize).cloned();
+    let at = |h: u64| all.get(usize::try_from(h).ok()?).cloned();
     let points = 60u32;
     let made = proof::build(&at, 4000, Net::Main, points).unwrap();
     let passed = proof::check(&made, Net::Main, points).unwrap();
@@ -92,7 +92,7 @@ fn a_proof_of_the_first_headers_passes_and_spoiled_ones_do_not() {
 #[test]
 fn a_proof_holds_right_after_the_first_block() {
     let all = headers();
-    let at = |h: u64| all.get(h as usize).cloned();
+    let at = |h: u64| all.get(usize::try_from(h).ok()?).cloned();
     for point in [3u64, 4, 5, 30, 61, 62, 63, 64, 65, 200, 1023, 1024, 1025] {
         let made = proof::build(&at, point, Net::Main, 16).unwrap_or_else(|| panic!("point {point}"));
         let passed = proof::check(&made, Net::Main, 16).unwrap_or_else(|e| panic!("point {point}: {e:?}"));

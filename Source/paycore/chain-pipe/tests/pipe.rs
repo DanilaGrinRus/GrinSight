@@ -1,4 +1,8 @@
 //! The chain pipe inside one process: both ends over operating-system pipes.
+#[path = "../../../test-support/checked.rs"]
+pub mod checked;
+use checked::{Checked, TestResult};
+
 use fly_paycore_chain_pipe::wire::{decode_block, decode_old, decode_status, encode_block, encode_old, encode_status, encode_tip};
 use fly_paycore_chain_pipe::{serve, Config, PipeChain, MAX_FRAME, VERSION};
 use fly_paycore_chain_port::{
@@ -13,6 +17,7 @@ fn config() -> Config {
     Config {
         network: 2,
         genesis: [0x17; 32],
+        own_point_digest: None,
         data_dir: "/var/lib/fly/chain".into(),
         peers: vec!["203.0.113.5:13414".into(), "node.example:3413".into()],
         start_timeout_secs: 2,
@@ -29,11 +34,10 @@ fn block(height: u64, fill: u8, outputs: usize) -> BlockFacts {
         height,
         hash: [fill; 32],
         outputs: (0..outputs)
-            .map(|i| OutputFact {
-                commit: [(i % 251) as u8; 33],
-                proof: vec![fill; MAX_PROOF_LEN],
-                pos: 1_000_000 + i as u64,
-                coinbase: i == 0,
+            .zip(1_000_000..)
+            .map(|(i, pos)| {
+                let [byte, ..] = (i % 251).to_le_bytes();
+                OutputFact { commit: [byte; 33], proof: vec![fill; MAX_PROOF_LEN], pos, coinbase: i == 0 }
             })
             .collect(),
         inputs: vec![[8; 33], [9; 33]],
@@ -76,33 +80,44 @@ fn old(outputs: usize, next: Option<u64>, pieces: u64) -> OldOutputs {
         bare: false,
     }
 }
+impl Script {
+    fn record(&self, note: String) {
+        let log = self.asked.lock();
+        assert!(log.is_ok(), "fixture call log poisoned");
+        if let Ok(mut log) = log {
+            log.push(note);
+        }
+    }
+}
 impl ChainFeed for Script {
     fn old_outputs(&mut self, piece: u64) -> Result<OldOutputs, Unknown> {
-        self.asked.lock().unwrap().push(format!("old {piece}"));
+        self.record(format!("old {piece}"));
         self.old.remove(0)
     }
     fn old_outputs_since(&mut self, piece: u64, since: Tip) -> Result<OldOutputs, Unknown> {
-        self.asked.lock().unwrap().push(format!("old {piece} since {}/{}", since.height, since.hash[0]));
+        self.record(format!("old {piece} since {}/{}", since.height, since.hash[0]));
         self.old.remove(0)
     }
     fn status(&mut self) -> Option<Status> {
-        self.asked.lock().unwrap().push("status".into());
+        self.record("status".into());
         self.status.remove(0)
     }
     fn next(&mut self, at: Option<Tip>) -> Result<Step, Unknown> {
-        self.asked.lock().unwrap().push(format!("next {:?}", at.map(|t| (t.height, t.hash[0]))));
+        self.record(format!("next {:?}", at.map(|t| (t.height, t.hash[0]))));
         self.steps.remove(0)
     }
     fn post(&mut self, tx: &[u8]) -> Posted {
-        self.asked.lock().unwrap().push(format!("post {} {}", tx.len(), tx[0]));
+        let Some(first) = tx.first() else { return Posted::Unknown };
+        self.record(format!("post {} {first}", tx.len()));
         self.posts.remove(0)
     }
     fn set_tor(&mut self, off: bool) -> bool {
-        self.asked.lock().unwrap().push(format!("tor {}", if off { "off" } else { "on" }));
+        self.record(format!("tor {}", if off { "off" } else { "on" }));
         self.switches.remove(0)
     }
     fn post_direct(&mut self, tx: &[u8]) -> Posted {
-        self.asked.lock().unwrap().push(format!("post-direct {} {}", tx.len(), tx[0]));
+        let Some(first) = tx.first() else { return Posted::Unknown };
+        self.record(format!("post-direct {} {first}", tx.len()));
         self.posts.remove(0)
     }
     fn problem(&mut self) -> Option<String> {
@@ -112,7 +127,7 @@ impl ChainFeed for Script {
         self.problems.remove(0)
     }
     fn point(&mut self) -> Result<Vec<u8>, String> {
-        self.asked.lock().unwrap().push("point".into());
+        self.record("point".into());
         self.points.remove(0)
     }
 }
@@ -123,33 +138,33 @@ struct Ends {
     server_reads: PipeReader,
     server_writes: PipeWriter,
 }
-fn ends() -> Ends {
-    let (client_reads, server_writes) = std::io::pipe().unwrap();
-    let (server_reads, client_writes) = std::io::pipe().unwrap();
-    Ends {
+fn ends() -> TestResult<Ends> {
+    let (client_reads, server_writes) = std::io::pipe().checked()?;
+    let (server_reads, client_writes) = std::io::pipe().checked()?;
+    Ok(Ends {
         client_reads,
         client_writes,
         server_reads,
         server_writes,
-    }
+    })
 }
 
 /// Every answer crosses the pipe and comes back as it was, the largest
 /// block included; the configuration arrives unchanged; nothing about the
 /// wallet but its position and the finished transaction is sent.
 #[test]
-fn every_answer_crosses_and_comes_back() {
-    let e = ends();
+fn every_answer_crosses_and_comes_back() -> TestResult {
+    let e = ends()?;
     let asked = Arc::new(Mutex::new(Vec::new()));
     let seen = Arc::new(Mutex::new(None));
     let (asked2, seen2) = (asked.clone(), seen.clone());
     let largest = block(101, 3, MAX_OUTPUTS);
-    assert!(encode_block(&largest).unwrap().len() > 1_400_000);
+    assert!(encode_block(&largest).checked()?.len() > 1_400_000);
     let largest2 = largest.clone();
     let (mut sr, mut sw) = (e.server_reads, e.server_writes);
     let server = std::thread::spawn(move || {
         serve(&mut sr, &mut sw, move |c: Config| {
-            *seen2.lock().unwrap() = Some(c);
+            *seen2.lock().map_err(|e| e.to_string())? = Some(c);
             Ok(Script {
                 asked: asked2,
                 status: vec![Some(full_status()), None, Some(Status { level: Level::Unknown, tip: None, selected: None, confirmed_time: None, k_conf: 0, rangeproofs_authenticated: false, provisional: false })],
@@ -169,12 +184,12 @@ fn every_answer_crosses_and_comes_back() {
             })
         })
     });
-    let mut c = PipeChain::connect(e.client_reads, e.client_writes, &config(), Duration::from_secs(5)).unwrap();
-    assert_eq!(seen.lock().unwrap().take(), Some(config()), "the configuration changed on the way");
+    let mut c = PipeChain::connect(e.client_reads, e.client_writes, &config(), Duration::from_secs(5)).checked()?;
+    assert_eq!(seen.lock().checked()?.take(), Some(config()), "the configuration changed on the way");
 
     assert_eq!(c.status(), Some(full_status()));
     assert_eq!(c.status(), None);
-    assert_eq!(c.status().unwrap().level, Level::Unknown);
+    assert_eq!(c.status().checked()?.level, Level::Unknown);
 
     assert_eq!(c.next(None), Ok(Step::Reanchor(tip(100, 1))));
     assert_eq!(c.next(Some(tip(100, 1))), Ok(Step::Block(Box::new(largest))));
@@ -192,41 +207,42 @@ fn every_answer_crosses_and_comes_back() {
     assert_eq!(c.post(&[]), Posted::Unknown);
     assert_eq!(c.post(&vec![1; MAX_TX_LEN + 1]), Posted::Unknown);
 
-    let said = c.problem().unwrap();
+    let said = c.problem().checked()?;
     assert!(said.starts_with("peer said: no??[31mway? ?xxx"), "{said}");
     assert_eq!(said.len(), 240);
     assert_eq!(c.problem(), None, "an empty description is no description");
     assert_eq!(c.problem(), None);
     assert!(c.alive());
     drop(c);
-    server.join().unwrap().unwrap();
-    let asked = asked.lock().unwrap();
+    server.join().checked()?.checked()?;
+    let asked = asked.lock().checked()?;
     assert_eq!(
         asked.iter().filter(|a| a.starts_with("next")).cloned().collect::<Vec<_>>(),
         ["next None", "next Some((100, 1))", "next Some((101, 3))", "next Some((101, 3))", "next Some((99, 9))", "next Some((99, 9))"]
     );
     assert_eq!(asked.iter().filter(|a| a.starts_with("post")).count(), 3, "refused locally, never sent");
+    Ok(())
 }
 
 /// The encoding itself: what goes in comes out, limits hold in both
 /// directions, and every byte is accounted for.
 #[test]
-fn the_wire_form_is_exact_and_bounded() {
+fn the_wire_form_is_exact_and_bounded() -> TestResult {
     let b = block(12, 4, 3);
-    let bytes = encode_block(&b).unwrap();
+    let bytes = encode_block(&b).checked()?;
     assert_eq!(decode_block(&bytes), Some(b.clone()));
     for cut in [0, 1, 39, 40, bytes.len() - 1] {
-        assert_eq!(decode_block(&bytes[..cut]), None, "cut at {cut}");
+        assert_eq!(decode_block(bytes.get(..cut).checked()?), None, "cut at {cut}");
     }
     let mut tail = bytes.clone();
     tail.push(0);
     assert_eq!(decode_block(&tail), None, "a byte too many");
     let empty = BlockFacts { height: 1, hash: [1; 32], ..BlockFacts::default() };
-    assert_eq!(decode_block(&encode_block(&empty).unwrap()), Some(empty));
+    assert_eq!(decode_block(&encode_block(&empty).checked()?), Some(empty));
 
     // over the limits: not encoded, and not decoded if someone else encoded it
     let mut over = b.clone();
-    over.outputs = vec![b.outputs[0].clone(); MAX_OUTPUTS + 1];
+    over.outputs = vec![b.outputs.first().checked()?.clone(); MAX_OUTPUTS + 1];
     assert_eq!(encode_block(&over), None);
     let mut over = b.clone();
     over.inputs = vec![[1; 33]; MAX_INPUTS + 1];
@@ -236,95 +252,98 @@ fn the_wire_form_is_exact_and_bounded() {
     assert_eq!(encode_block(&over), None);
     for proof in [vec![], vec![1; MAX_PROOF_LEN + 1]] {
         let mut over = b.clone();
-        over.outputs[0].proof = proof;
+        over.outputs.first_mut().checked()?.proof = proof;
         assert_eq!(encode_block(&over), None);
     }
     // a count that promises more than the limit is refused before the items are read
     let mut lying = bytes.clone();
-    lying[40..44].copy_from_slice(&((MAX_OUTPUTS as u32) + 1).to_le_bytes());
+    lying.get_mut(40..44).checked()?.copy_from_slice(&u32::try_from(MAX_OUTPUTS + 1).checked()?.to_le_bytes());
     assert_eq!(decode_block(&lying), None);
-    lying[40..44].copy_from_slice(&u32::MAX.to_le_bytes());
+    lying.get_mut(40..44).checked()?.copy_from_slice(&u32::MAX.to_le_bytes());
     assert_eq!(decode_block(&lying), None);
     // and so is a block that really carries one output more than the limit
-    let item = 33 + 8 + 1 + 2 + b.outputs[0].proof.len();
+    let item = 33 + 8 + 1 + 2 + b.outputs.first().checked()?.proof.len();
     let after = 44 + item * b.outputs.len();
-    let mut crowded = bytes[..40].to_vec();
-    crowded.extend_from_slice(&((MAX_OUTPUTS as u32) + 1).to_le_bytes());
+    let mut crowded = bytes.get(..40).checked()?.to_vec();
+    crowded.extend_from_slice(&u32::try_from(MAX_OUTPUTS + 1).checked()?.to_le_bytes());
     for _ in 0..=MAX_OUTPUTS {
-        crowded.extend_from_slice(&bytes[44..44 + item]);
+        crowded.extend_from_slice(bytes.get(44..44 + item).checked()?);
     }
-    crowded.extend_from_slice(&bytes[after..]);
+    crowded.extend_from_slice(bytes.get(after..).checked()?);
     assert_eq!(decode_block(&crowded), None);
     // the same block with exactly the limit is read
-    let mut full = bytes[..40].to_vec();
-    full.extend_from_slice(&(MAX_OUTPUTS as u32).to_le_bytes());
+    let mut full = bytes.get(..40).checked()?.to_vec();
+    full.extend_from_slice(&u32::try_from(MAX_OUTPUTS).checked()?.to_le_bytes());
     for _ in 0..MAX_OUTPUTS {
-        full.extend_from_slice(&bytes[44..44 + item]);
+        full.extend_from_slice(bytes.get(44..44 + item).checked()?);
     }
-    full.extend_from_slice(&bytes[after..]);
+    full.extend_from_slice(bytes.get(after..).checked()?);
     assert_eq!(decode_block(&full).map(|b| b.outputs.len()), Some(MAX_OUTPUTS));
     // a coinbase flag that is neither yes nor no
     let mut odd = bytes.clone();
-    odd[44 + 33 + 8] = 2;
+    *odd.get_mut(44 + 33 + 8).checked()? = 2;
     assert_eq!(decode_block(&odd), None);
 
     for s in [full_status(), Status { level: Level::Behind, tip: Some(tip(1, 1)), selected: None, confirmed_time: None, k_conf: 3, rangeproofs_authenticated: false, provisional: false }] {
         let bytes = encode_status(&s);
         assert_eq!(decode_status(&bytes), Some(s));
-        assert_eq!(decode_status(&bytes[..bytes.len() - 1]), None);
+        assert_eq!(decode_status(bytes.get(..bytes.len() - 1).checked()?), None);
         let mut odd = bytes.clone();
-        odd[0] = 3;
+        *odd.first_mut().checked()? = 4;
         assert_eq!(decode_status(&odd), None, "a level that does not exist");
         // the last byte says whether the tip stands on something nobody
         // vouches for: yes or no, and it changes the status read
         let last = bytes.len() - 1;
         let mut flipped = bytes.clone();
-        flipped[last] ^= 1;
+        *flipped.get_mut(last).checked()? ^= 1;
         assert_eq!(decode_status(&flipped), Some(Status { provisional: !s.provisional, ..s }));
-        flipped[last] = 2;
+        *flipped.get_mut(last).checked()? = 2;
         assert_eq!(decode_status(&flipped), None, "neither yes nor no");
         let mut tail = bytes.clone();
         tail.push(1);
         assert_eq!(decode_status(&tail), None);
     }
     let c = config();
-    assert_eq!(Config::decode(&c.encode().unwrap()), Some(c.clone()));
-    let mut other = c.encode().unwrap();
-    other[0] = VERSION + 1;
+    assert_eq!(Config::decode(&c.encode().checked()?), Some(c.clone()));
+    let owner = Config { own_point_digest: Some([0x17; 32]), ..c.clone() };
+    assert_eq!(Config::decode(&owner.encode().checked()?), Some(owner));
+    let mut other = c.encode().checked()?;
+    *other.first_mut().checked()? = VERSION + 1;
     assert_eq!(Config::decode(&other), None);
     // the user's agreement to the direct way is its last byte: yes, no, or nothing
     let agreed = Config { direct_post: true, ..c.clone() };
-    let bytes = agreed.encode().unwrap();
+    let bytes = agreed.encode().checked()?;
     assert_eq!(Config::decode(&bytes), Some(agreed));
-    assert_eq!((bytes.last(), c.encode().unwrap().last()), (Some(&1), Some(&0)));
+    assert_eq!((bytes.last(), c.encode().checked()?.last()), (Some(&1), Some(&0)));
     let mut odd = bytes.clone();
-    *odd.last_mut().unwrap() = 2;
+    *odd.last_mut().checked()? = 2;
     assert_eq!(Config::decode(&odd), None, "neither yes nor no");
-    assert_eq!(Config::decode(&bytes[..bytes.len() - 1]), None, "without it");
+    assert_eq!(Config::decode(bytes.get(..bytes.len() - 1).checked()?), None, "without it");
     let mut longer = bytes.clone();
     longer.push(0);
     assert_eq!(Config::decode(&longer), None);
     // Tor switched off (K189) is the byte before it: yes or no, nothing else
     let off = Config { tor_off: true, ..c.clone() };
-    let bytes = off.encode().unwrap();
+    let bytes = off.encode().checked()?;
     assert_eq!(Config::decode(&bytes), Some(off));
     let at = bytes.len() - 2;
-    assert_eq!((bytes[at], c.encode().unwrap()[at]), (1, 0));
+    assert_eq!((*bytes.get(at).checked()?, *c.encode().checked()?.get(at).checked()?), (1, 0));
     let mut odd = bytes.clone();
-    odd[at] = 2;
+    *odd.get_mut(at).checked()? = 2;
     assert_eq!(Config::decode(&odd), None, "neither on nor off");
     // Tor bridges cross as they were given; more than the message carries does not cross
     let lines = "obfs4 192.0.2.55:38114 316E643333645F6D79216558614D3931657A5F5F cert=abc iat-mode=0\n198.51.100.25:443 7DD62766BF2052432051D7B7E08A22F7E34A4543";
     let bridged = Config { tor_bridges: lines.into(), ..c.clone() };
-    assert_eq!(Config::decode(&bridged.encode().unwrap()).map(|b| b.tor_bridges), Some(lines.to_string()));
+    assert_eq!(Config::decode(&bridged.encode().checked()?).map(|b| b.tor_bridges), Some(lines.to_string()));
     assert_ne!(bridged.encode(), c.encode());
     assert_eq!(c.tor_bridges, "");
     assert!(Config { tor_bridges: "a".repeat(70_000), ..c.clone() }.encode().is_none());
+    Ok(())
 }
 
 /// A raw peer: says "ready", then answers every request with fixed bytes.
-fn raw_peer(answers: Vec<Vec<u8>>, then_hang: bool) -> PipeChain {
-    let e = ends();
+fn raw_peer(answers: Vec<Vec<u8>>, then_hang: bool) -> TestResult<PipeChain> {
+    let e = ends()?;
     let (mut sr, mut sw) = (e.server_reads, e.server_writes);
     std::thread::spawn(move || {
         let read_one = |sr: &mut PipeReader| -> bool {
@@ -338,8 +357,8 @@ fn raw_peer(answers: Vec<Vec<u8>>, then_hang: bool) -> PipeChain {
         if !read_one(&mut sr) {
             return;
         }
-        sw.write_all(&2u32.to_le_bytes()).unwrap();
-        sw.write_all(&[0x90, VERSION]).unwrap();
+        assert!(sw.write_all(&2u32.to_le_bytes()).is_ok(), "fixture READY length");
+        assert!(sw.write_all(&[0x90, VERSION]).is_ok(), "fixture READY frame");
         for a in answers {
             if !read_one(&mut sr) {
                 return;
@@ -354,13 +373,14 @@ fn raw_peer(answers: Vec<Vec<u8>>, then_hang: bool) -> PipeChain {
         }
         // otherwise: both ends close here, as when the process dies
     });
-    PipeChain::connect(e.client_reads, e.client_writes, &config(), Duration::from_millis(400)).unwrap()
+    PipeChain::connect(e.client_reads, e.client_writes, &config(), Duration::from_millis(400)).checked()
 }
-fn frame(tag: u8, body: &[u8]) -> Vec<u8> {
-    let mut f = ((body.len() + 1) as u32).to_le_bytes().to_vec();
+fn frame(tag: u8, body: &[u8]) -> TestResult<Vec<u8>> {
+    let length = body.len().checked_add(1).checked()?;
+    let mut f = u32::try_from(length).checked()?.to_le_bytes().to_vec();
     f.push(tag);
     f.extend_from_slice(body);
-    f
+    Ok(f)
 }
 
 /// What the wallet's side says when the chain process is not there to
@@ -378,94 +398,96 @@ fn assert_conservative(c: &mut PipeChain, within: Duration) {
 }
 
 #[test]
-fn a_dead_or_silent_chain_is_never_nothing_new() {
+fn a_dead_or_silent_chain_is_never_nothing_new() -> TestResult {
     // gone right after the start
-    let mut c = raw_peer(vec![], false);
+    let mut c = raw_peer(vec![], false)?;
     assert_conservative(&mut c, Duration::from_secs(2));
     // answers once, then dies
-    let mut c = raw_peer(vec![frame(0x82, &[])], false);
+    let mut c = raw_peer(vec![frame(0x82, &[])?], false)?;
     assert_eq!(c.next(Some(tip(5, 5))), Ok(Step::Nothing));
     assert_conservative(&mut c, Duration::from_secs(2));
     // alive but silent: one time limit, then every call fails at once
-    let mut c = raw_peer(vec![], true);
+    let mut c = raw_peer(vec![], true)?;
     let started = Instant::now();
     assert_eq!(c.next(Some(tip(5, 5))), Err(Unknown));
     assert!(started.elapsed() >= Duration::from_millis(350));
     assert_conservative(&mut c, Duration::from_millis(200));
     // a transaction sent into silence is "unknown", not "rejected"
-    let mut c = raw_peer(vec![], true);
+    let mut c = raw_peer(vec![], true)?;
     assert_eq!(c.post(&[9; 100]), Posted::Unknown);
     assert!(!c.alive());
+    Ok(())
 }
 
 /// The chain process is not trusted with the shape of its answers: one
 /// that does not fit the question ends the conversation.
 #[test]
-fn an_answer_that_does_not_fit_the_question_ends_the_conversation() {
+fn an_answer_that_does_not_fit_the_question_ends_the_conversation() -> TestResult {
     let at = tip(50, 5);
-    let good = encode_block(&block(51, 6, 2)).unwrap();
+    let good = encode_block(&block(51, 6, 2)).checked()?;
     let mut with_tail = good.clone();
     with_tail.push(0);
     let cases: Vec<(&str, Option<Tip>, Vec<u8>)> = vec![
-        ("a block two above the position", Some(at), frame(0x83, &encode_block(&block(52, 6, 1)).unwrap())),
-        ("the block at the position itself", Some(at), frame(0x83, &encode_block(&block(50, 6, 1)).unwrap())),
-        ("a block for a wallet without a position", None, frame(0x83, &good)),
-        ("\"nothing new\" for a wallet without a position", None, frame(0x82, &[])),
-        ("\"nothing new\" with a payload", Some(at), frame(0x82, &[0])),
-        ("a step back that goes nowhere", Some(at), frame(0x84, &50u64.to_le_bytes())),
-        ("a step back that goes forward", Some(at), frame(0x84, &51u64.to_le_bytes())),
-        ("a step back for a wallet without a position", None, frame(0x84, &1u64.to_le_bytes())),
-        ("a step back with a tail", Some(at), frame(0x84, &[1; 9])),
-        ("verified extension without a prior position", None, frame(0x8A, &encode_tip(Some(at)))),
-        ("verified extension to the same height", Some(at), frame(0x8A, &encode_tip(Some(at)))),
-        ("a new start without a block", Some(at), frame(0x85, &encode_tip(None))),
-        ("a new start cut short", Some(at), frame(0x85, &[1; 20])),
-        ("a block with a byte too many", Some(at), frame(0x83, &with_tail)),
-        ("a block cut short", Some(at), frame(0x83, &good[..good.len() - 5])),
-        ("\"unknown\" with a payload", Some(at), frame(0x8F, &[1])),
-        ("an answer to another question", Some(at), frame(0x86, &[1])),
-        ("an unknown tag", Some(at), frame(0x33, b"??")),
+        ("a block two above the position", Some(at), frame(0x83, &encode_block(&block(52, 6, 1)).checked()?)?),
+        ("the block at the position itself", Some(at), frame(0x83, &encode_block(&block(50, 6, 1)).checked()?)?),
+        ("a block for a wallet without a position", None, frame(0x83, &good)?),
+        ("\"nothing new\" for a wallet without a position", None, frame(0x82, &[])?),
+        ("\"nothing new\" with a payload", Some(at), frame(0x82, &[0])?),
+        ("a step back that goes nowhere", Some(at), frame(0x84, &50u64.to_le_bytes())?),
+        ("a step back that goes forward", Some(at), frame(0x84, &51u64.to_le_bytes())?),
+        ("a step back for a wallet without a position", None, frame(0x84, &1u64.to_le_bytes())?),
+        ("a step back with a tail", Some(at), frame(0x84, &[1; 9])?),
+        ("verified extension without a prior position", None, frame(0x8A, &encode_tip(Some(at)))?),
+        ("verified extension to the same height", Some(at), frame(0x8A, &encode_tip(Some(at)))?),
+        ("a new start without a block", Some(at), frame(0x85, &encode_tip(None))?),
+        ("a new start cut short", Some(at), frame(0x85, &[1; 20])?),
+        ("a block with a byte too many", Some(at), frame(0x83, &with_tail)?),
+        ("a block cut short", Some(at), frame(0x83, good.get(..good.len() - 5).checked()?)?),
+        ("\"unknown\" with a payload", Some(at), frame(0x8F, &[1])?),
+        ("an answer to another question", Some(at), frame(0x86, &[1])?),
+        ("an unknown tag", Some(at), frame(0x33, b"??")?),
         ("a frame of length zero", Some(at), 0u32.to_le_bytes().to_vec()),
-        ("a frame one byte too large", Some(at), ((MAX_FRAME + 1) as u32).to_le_bytes().to_vec()),
+        ("a frame one byte too large", Some(at), u32::try_from(MAX_FRAME + 1).checked()?.to_le_bytes().to_vec()),
         ("half a frame", Some(at), vec![9, 0, 0, 0, 0x83]),
     ];
     for (what, position, bytes) in cases {
-        let mut c = raw_peer(vec![bytes], false);
+        let mut c = raw_peer(vec![bytes], false)?;
         assert_eq!(c.next(position), Err(Unknown), "{what}");
         assert!(!c.alive(), "{what}: the conversation went on");
     }
     for (what, bytes) in [
-        ("a status of a level that does not exist", frame(0x81, &[9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])),
-        ("a status cut short", frame(0x81, &encode_status(&full_status())[..10])),
-        ("a block instead of a status", frame(0x83, &good)),
-        ("\"unknown\" with a payload", frame(0x8F, &[0])),
+        ("a status of a level that does not exist", frame(0x81, &[9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])?),
+        ("a status cut short", frame(0x81, encode_status(&full_status()).get(..10).checked()?)?),
+        ("a block instead of a status", frame(0x83, &good)?),
+        ("\"unknown\" with a payload", frame(0x8F, &[0])?),
     ] {
-        let mut c = raw_peer(vec![bytes], false);
+        let mut c = raw_peer(vec![bytes], false)?;
         assert_eq!(c.status(), None, "{what}");
         assert!(!c.alive(), "{what}: the conversation went on");
     }
     for (what, bytes) in [
-        ("a result that does not exist", frame(0x86, &[9])),
-        ("two results", frame(0x86, &[1, 1])),
-        ("no result", frame(0x86, &[])),
-        ("\"nothing new\" for a broadcast", frame(0x82, &[])),
+        ("a result that does not exist", frame(0x86, &[9])?),
+        ("two results", frame(0x86, &[1, 1])?),
+        ("no result", frame(0x86, &[])?),
+        ("\"nothing new\" for a broadcast", frame(0x82, &[])?),
     ] {
-        let mut c = raw_peer(vec![bytes], false);
+        let mut c = raw_peer(vec![bytes], false)?;
         assert_eq!(c.post(&[1, 2, 3]), Posted::Unknown, "{what}");
         assert!(!c.alive(), "{what}: the conversation went on");
     }
-    for (what, bytes) in [("a problem that is not text", frame(0x87, &[0xFF, 0xFE])), ("an empty problem", frame(0x87, &[]))] {
-        let mut c = raw_peer(vec![bytes], false);
+    for (what, bytes) in [("a problem that is not text", frame(0x87, &[0xFF, 0xFE])?), ("an empty problem", frame(0x87, &[])?)] {
+        let mut c = raw_peer(vec![bytes], false)?;
         assert_eq!(c.problem(), None, "{what}");
         assert!(!c.alive(), "{what}");
     }
     // and the same answers where they do fit are taken
-    let mut c = raw_peer(vec![frame(0x83, &good), frame(0x84, &49u64.to_le_bytes()), frame(0x8F, &[]), frame(0x81, &encode_status(&full_status()))], false);
+    let mut c = raw_peer(vec![frame(0x83, &good)?, frame(0x84, &49u64.to_le_bytes())?, frame(0x8F, &[])?, frame(0x81, &encode_status(&full_status()))?], false)?;
     assert!(matches!(c.next(Some(at)), Ok(Step::Block(_))));
     assert_eq!(c.next(Some(at)), Ok(Step::Rollback { to: 49 }));
     assert_eq!(c.next(Some(at)), Err(Unknown));
     assert_eq!(c.status(), Some(full_status()));
     assert!(c.alive());
+    Ok(())
 }
 
 /// The old outputs cross the pipe piece by piece, the largest piece
@@ -473,12 +495,12 @@ fn an_answer_that_does_not_fit_the_question_ends_the_conversation() {
 /// layer hands over that is not the answer to the question is "I cannot
 /// say" as well - never an empty piece.
 #[test]
-fn old_outputs_cross_and_come_back() {
-    let e = ends();
+fn old_outputs_cross_and_come_back() -> TestResult {
+    let e = ends()?;
     let asked = Arc::new(Mutex::new(Vec::new()));
     let asked2 = asked.clone();
     let largest = old(MAX_OLD_OUTPUTS, Some(8), 4612);
-    assert!(encode_old(&largest, 7, false).unwrap().len() > 1_400_000);
+    assert!(encode_old(&largest, 7, false).checked()?.len() > 1_400_000);
     let script = vec![
         Ok(old(2, Some(1), 4612)),
         Ok(largest.clone()),
@@ -497,7 +519,7 @@ fn old_outputs_cross_and_come_back() {
             })
         })
     });
-    let mut c = PipeChain::connect(e.client_reads, e.client_writes, &config(), Duration::from_secs(5)).unwrap();
+    let mut c = PipeChain::connect(e.client_reads, e.client_writes, &config(), Duration::from_secs(5)).checked()?;
     assert_eq!(c.old_outputs(0), Ok(old(2, Some(1), 4612)));
     assert_eq!(c.old_outputs(7), Ok(largest));
     assert_eq!(c.old_outputs(8), Err(Unknown));
@@ -506,16 +528,17 @@ fn old_outputs_cross_and_come_back() {
     assert_eq!(c.old_outputs(9), Err(Unknown), "a piece that answers another question was handed on");
     assert!(c.alive());
     drop(c);
-    server.join().unwrap().unwrap();
-    assert_eq!(*asked.lock().unwrap(), ["old 0", "old 7", "old 8", "old 4611", "old 9"]);
+    server.join().checked()?.checked()?;
+    assert_eq!(*asked.lock().checked()?, ["old 0", "old 7", "old 8", "old 4611", "old 9"]);
+    Ok(())
 }
 
 /// K193: the owner's Tor switch crosses the pipe as it was turned, and
 /// "taken up" comes back only from a layer that said so: a layer without
 /// the switch, silence and an answer to another question are all "no".
 #[test]
-fn the_tor_switch_crosses_as_it_was_turned() {
-    let e = ends();
+fn the_tor_switch_crosses_as_it_was_turned() -> TestResult {
+    let e = ends()?;
     let asked = Arc::new(Mutex::new(Vec::new()));
     let asked2 = asked.clone();
     let (mut sr, mut sw) = (e.server_reads, e.server_writes);
@@ -528,14 +551,14 @@ fn the_tor_switch_crosses_as_it_was_turned() {
             })
         })
     });
-    let mut c = PipeChain::connect(e.client_reads, e.client_writes, &config(), Duration::from_secs(5)).unwrap();
+    let mut c = PipeChain::connect(e.client_reads, e.client_writes, &config(), Duration::from_secs(5)).checked()?;
     assert!(c.set_tor(true));
     assert!(c.set_tor(false));
     assert!(!c.set_tor(true), "the layer did not take it up");
     assert!(c.alive());
     drop(c);
-    server.join().unwrap().unwrap();
-    assert_eq!(*asked.lock().unwrap(), ["tor off", "tor on", "tor off"]);
+    server.join().checked()?.checked()?;
+    assert_eq!(*asked.lock().checked()?, ["tor off", "tor on", "tor off"]);
 
     // a layer that has no switch says so
     struct Plain;
@@ -552,15 +575,16 @@ fn the_tor_switch_crosses_as_it_was_turned() {
     }
     assert!(!Plain.set_tor(true));
     // silence, and an answer to another question
-    let mut c = raw_peer(vec![], true);
+    let mut c = raw_peer(vec![], true)?;
     assert!(!c.set_tor(true));
-    let mut c = raw_peer(vec![frame(0x88, &[])], false);
+    let mut c = raw_peer(vec![frame(0x88, &[])?], false)?;
     assert!(!c.set_tor(true));
     assert!(!c.alive());
     // the answer "taken up" carries nothing
-    let mut c = raw_peer(vec![frame(0x8C, &[1])], false);
+    let mut c = raw_peer(vec![frame(0x8C, &[1])?], false)?;
     assert!(!c.set_tor(false));
     assert!(!c.alive());
+    Ok(())
 }
 
 /// K192: the owner's agreement to the direct way for one transaction
@@ -568,8 +592,8 @@ fn the_tor_switch_crosses_as_it_was_turned() {
 /// comes back as for any transaction; a layer that knows no such
 /// difference posts it as always; silence is "unknown".
 #[test]
-fn the_agreement_to_the_direct_way_crosses_with_its_transaction() {
-    let e = ends();
+fn the_agreement_to_the_direct_way_crosses_with_its_transaction() -> TestResult {
+    let e = ends()?;
     let asked = Arc::new(Mutex::new(Vec::new()));
     let asked2 = asked.clone();
     let (mut sr, mut sw) = (e.server_reads, e.server_writes);
@@ -582,7 +606,7 @@ fn the_agreement_to_the_direct_way_crosses_with_its_transaction() {
             })
         })
     });
-    let mut c = PipeChain::connect(e.client_reads, e.client_writes, &config(), Duration::from_secs(5)).unwrap();
+    let mut c = PipeChain::connect(e.client_reads, e.client_writes, &config(), Duration::from_secs(5)).checked()?;
     assert_eq!(c.post(&[7, 1]), Posted::Unknown);
     assert_eq!(c.post_direct(&[7, 1]), Posted::Accepted);
     assert_eq!(c.post_direct(&[8, 1, 2]), Posted::Rejected);
@@ -591,8 +615,8 @@ fn the_agreement_to_the_direct_way_crosses_with_its_transaction() {
     assert_eq!(c.post_direct(&[]), Posted::Unknown);
     assert!(c.alive());
     drop(c);
-    server.join().unwrap().unwrap();
-    assert_eq!(*asked.lock().unwrap(), ["post 2 7", "post-direct 2 7", "post-direct 3 8", "post 3 8"]);
+    server.join().checked()?.checked()?;
+    assert_eq!(*asked.lock().checked()?, ["post 2 7", "post-direct 2 7", "post-direct 3 8", "post 3 8"]);
 
     // a layer that knows no such difference: the transaction is posted as always
     struct Plain(Arc<Mutex<Vec<u8>>>);
@@ -604,19 +628,22 @@ fn the_agreement_to_the_direct_way_crosses_with_its_transaction() {
             Err(Unknown)
         }
         fn post(&mut self, tx: &[u8]) -> Posted {
-            self.0.lock().unwrap().extend_from_slice(tx);
+            let log = self.0.lock();
+            assert!(log.is_ok(), "fixture direct-post log poisoned");
+            if let Ok(mut log) = log { log.extend_from_slice(tx); }
             Posted::Accepted
         }
     }
     let seen = Arc::new(Mutex::new(Vec::new()));
     assert_eq!(Plain(seen.clone()).post_direct(&[5, 6]), Posted::Accepted);
-    assert_eq!(*seen.lock().unwrap(), [5, 6]);
+    assert_eq!(*seen.lock().checked()?, [5, 6]);
     // silence, and an answer to another question
-    let mut c = raw_peer(vec![], true);
+    let mut c = raw_peer(vec![], true)?;
     assert_eq!(c.post_direct(&[1]), Posted::Unknown);
-    let mut c = raw_peer(vec![frame(0x88, &[])], false);
+    let mut c = raw_peer(vec![frame(0x88, &[])?], false)?;
     assert_eq!(c.post_direct(&[1]), Posted::Unknown);
     assert!(!c.alive());
+    Ok(())
 }
 
 /// K188: a starting point the chain layer made crosses the pipe as it is;
@@ -624,10 +651,10 @@ fn the_agreement_to_the_direct_way_crosses_with_its_transaction() {
 /// be one - empty, or longer than a record may be - is never handed on,
 /// from either side; and a layer that makes no points says so.
 #[test]
-fn a_starting_point_or_the_reason_there_is_none_crosses() {
+fn a_starting_point_or_the_reason_there_is_none_crosses() -> TestResult {
     use fly_paycore_chain_pipe::{NO_POINT_ANSWER, POINT_UNFIT};
     use fly_paycore_chain_port::MAX_POINT_LEN;
-    let e = ends();
+    let e = ends()?;
     let asked = Arc::new(Mutex::new(Vec::new()));
     let asked2 = asked.clone();
     let record = br#"{"height":40,"hash":"ab"}"#.to_vec();
@@ -650,7 +677,7 @@ fn a_starting_point_or_the_reason_there_is_none_crosses() {
             })
         })
     });
-    let mut c = PipeChain::connect(e.client_reads, e.client_writes, &config(), Duration::from_secs(5)).unwrap();
+    let mut c = PipeChain::connect(e.client_reads, e.client_writes, &config(), Duration::from_secs(5)).checked()?;
     assert_eq!(c.point(), Ok(record));
     assert_eq!(c.point(), Err("not yet: the tip is not confirmed??".to_string()));
     assert_eq!(c.point(), Ok(longest));
@@ -659,26 +686,26 @@ fn a_starting_point_or_the_reason_there_is_none_crosses() {
     assert_eq!(c.point(), Err(POINT_UNFIT.to_string()), "a refusal without a reason");
     assert!(c.alive(), "a refusal is an answer, not a failure of the pipe");
     drop(c);
-    server.join().unwrap().unwrap();
-    assert_eq!(asked.lock().unwrap().len(), 6);
+    server.join().checked()?.checked()?;
+    assert_eq!(asked.lock().checked()?.len(), 6);
 
     // the other side is anybody: what it sends as a point is held to the same
     for (what, answer) in [
-        ("an empty record", frame(0x8B, &[])),
-        ("a record too long", frame(0x8B, &vec![b'x'; MAX_POINT_LEN + 1])),
-        ("a reason that is not text", frame(0x87, &[0xff, 0xfe])),
-        ("an empty reason", frame(0x87, &[])),
-        ("an answer to another question", frame(0x88, &[])),
+        ("an empty record", frame(0x8B, &[])?),
+        ("a record too long", frame(0x8B, &vec![b'x'; MAX_POINT_LEN + 1])?),
+        ("a reason that is not text", frame(0x87, &[0xff, 0xfe])?),
+        ("an empty reason", frame(0x87, &[])?),
+        ("an answer to another question", frame(0x88, &[])?),
     ] {
-        let mut c = raw_peer(vec![answer], false);
+        let mut c = raw_peer(vec![answer], false)?;
         assert_eq!(c.point(), Err(NO_POINT_ANSWER.to_string()), "{what}");
         assert!(!c.alive(), "{what}: the conversation went on");
     }
     // and the reason it gives is shown only as plain text
-    let mut c = raw_peer(vec![frame(0x87, b"why\x07\x1b[31m")], false);
+    let mut c = raw_peer(vec![frame(0x87, b"why\x07\x1b[31m")?], false)?;
     assert_eq!(c.point(), Err("why??[31m".to_string()));
     // silence is not a point
-    let mut c = raw_peer(vec![], true);
+    let mut c = raw_peer(vec![], true)?;
     assert_eq!(c.point(), Err(NO_POINT_ANSWER.to_string()));
 
     // a layer that makes no points
@@ -694,16 +721,17 @@ fn a_starting_point_or_the_reason_there_is_none_crosses() {
             Posted::Unknown
         }
     }
-    let mut input = frame(0x10, &config().encode().unwrap());
-    input.extend_from_slice(&frame(0x07, &[]));
+    let mut input = frame(0x10, &config().encode().checked()?)?;
+    input.extend_from_slice(&frame(0x07, &[])?);
     let mut out = Vec::new();
     assert!(serve(&mut input.as_slice(), &mut out, |_c: Config| Ok(Plain)).is_ok());
-    assert_eq!(out, [frame(0x90, &[VERSION]), frame(0x87, b"this chain layer makes no starting points")].concat());
+    assert_eq!(out, [frame(0x90, &[VERSION])?, frame(0x87, b"this chain layer makes no starting points")?].concat());
     // what the layer says is made plain before it leaves the process
     let mut out = Vec::new();
     let said = |_c: Config| Ok(Script { points: vec![Err("a\u{7}b".to_string())], ..Script::default() });
     assert!(serve(&mut input.as_slice(), &mut out, said).is_ok());
-    assert_eq!(out, [frame(0x90, &[VERSION]), frame(0x87, b"a?b")].concat());
+    assert_eq!(out, [frame(0x90, &[VERSION])?, frame(0x87, b"a?b")?].concat());
+    Ok(())
 }
 
 /// The same piece without range proofs.
@@ -722,8 +750,8 @@ fn bare(outputs: usize, next: Option<u64>, pieces: u64) -> OldOutputs {
 /// to such a question ends the conversation: read as a piece, it would
 /// say "nothing of yours here" where nothing could be found.
 #[test]
-fn a_question_that_names_a_block_may_get_a_bare_piece() {
-    let e = ends();
+fn a_question_that_names_a_block_may_get_a_bare_piece() -> TestResult {
+    let e = ends()?;
     let asked = Arc::new(Mutex::new(Vec::new()));
     let asked2 = asked.clone();
     let script = vec![
@@ -747,7 +775,7 @@ fn a_question_that_names_a_block_may_get_a_bare_piece() {
             })
         })
     });
-    let mut c = PipeChain::connect(e.client_reads, e.client_writes, &config(), Duration::from_secs(5)).unwrap();
+    let mut c = PipeChain::connect(e.client_reads, e.client_writes, &config(), Duration::from_secs(5)).checked()?;
     let since = tip(4_000_000, 77);
     assert_eq!(c.old_outputs_since(0, since), Ok(bare(MAX_OLD_OUTPUTS, Some(1), 4612)));
     assert_eq!(c.old_outputs_since(7, since), Ok(old(2, Some(8), 4612)), "a whole piece is an answer too");
@@ -758,50 +786,51 @@ fn a_question_that_names_a_block_may_get_a_bare_piece() {
     assert_eq!(c.old_outputs_since(5, since), Err(Unknown), "whole, without range proofs");
     assert!(c.alive(), "the chain process said \"unknown\" each time");
     drop(c);
-    server.join().unwrap().unwrap();
+    server.join().checked()?.checked()?;
     assert_eq!(
-        *asked.lock().unwrap(),
+        *asked.lock().checked()?,
         ["old 0 since 4000000/77", "old 7 since 4000000/77", "old 8 since 4000000/77", "old 4611 since 4000000/77", "old 3", "old 4 since 4000000/77", "old 5 since 4000000/77"]
     );
 
     // the encoding: a bare piece is far smaller, and it is the answer
     // only to a question that named a block
     let piece = bare(3, Some(6), 9);
-    let bytes = encode_old(&piece, 5, true).unwrap();
+    let bytes = encode_old(&piece, 5, true).checked()?;
     assert_eq!(bytes.len(), 8 + 8 + 32 + 8 + 8 + 1 + 1 + 4 + 3 * (33 + 8 + 1 + 2));
     assert_eq!(decode_old(&bytes, 5, true), Some(piece.clone()));
     assert_eq!(encode_old(&piece, 5, false), None);
     assert_eq!(decode_old(&bytes, 5, false), None);
     let mut with_proof = bytes.clone();
     let len_at = 70 + 33 + 8 + 1;
-    with_proof[len_at] = 1;
+    *with_proof.get_mut(len_at).checked()? = 1;
     with_proof.push(9);
     assert_eq!(decode_old(&with_proof, 5, true), None, "a bare piece with a range proof in it");
     let mut whole = bytes.clone();
-    whole[65] = 0;
+    *whole.get_mut(65).checked()? = 0;
     assert_eq!(decode_old(&whole, 5, true), None, "a whole piece without range proofs");
 
     // a chain process that answers a plain question with a bare piece
-    let mut c = raw_peer(vec![frame(0x89, &bytes)], false);
+    let mut c = raw_peer(vec![frame(0x89, &bytes)?], false)?;
     assert_eq!(c.old_outputs(5), Err(Unknown));
     assert!(!c.alive(), "the conversation went on");
-    let mut c = raw_peer(vec![frame(0x89, &bytes)], false);
+    let mut c = raw_peer(vec![frame(0x89, &bytes)?], false)?;
     assert_eq!(c.old_outputs_since(5, since), Ok(piece));
     assert!(c.alive());
+    Ok(())
 }
 
 /// The encoding of a piece: what goes in comes out, the limits hold in
 /// both directions, every byte is accounted for, and a piece is read only
 /// as the answer to the question that was asked.
 #[test]
-fn the_wire_form_of_old_outputs_is_exact_and_bounded() {
+fn the_wire_form_of_old_outputs_is_exact_and_bounded() -> TestResult {
     let piece = old(3, Some(6), 9);
-    let bytes = encode_old(&piece, 5, false).unwrap();
+    let bytes = encode_old(&piece, 5, false).checked()?;
     assert_eq!(bytes.len(), 8 + 8 + 32 + 8 + 8 + 1 + 1 + 4 + 3 * (33 + 8 + 1 + 2 + MAX_PROOF_LEN));
     assert_eq!(decode_old(&bytes, 5, false), Some(piece.clone()));
     let last = old(1, None, 6);
-    assert_eq!(decode_old(&encode_old(&last, 5, false).unwrap(), 5, false), Some(last));
-    assert_eq!(decode_old(&encode_old(&old(0, Some(1), 2), 0, false).unwrap(), 0, false), Some(old(0, Some(1), 2)));
+    assert_eq!(decode_old(&encode_old(&last, 5, false).checked()?, 5, false), Some(last));
+    assert_eq!(decode_old(&encode_old(&old(0, Some(1), 2), 0, false).checked()?, 0, false), Some(old(0, Some(1), 2)));
 
     // the same bytes as the answer to another question
     assert_eq!(decode_old(&bytes, 4, false), None);
@@ -813,117 +842,121 @@ fn the_wire_form_of_old_outputs_is_exact_and_bounded() {
     tail.push(0);
     assert_eq!(decode_old(&tail, 5, false), None);
     for cut in [0, 1, 7, 8, 47, 48, 55, 56, 63, 64, 65, 66, 69, 70, 100, bytes.len() - 1] {
-        assert_eq!(decode_old(&bytes[..cut], 5, false), None, "cut at {cut}");
+        assert_eq!(decode_old(bytes.get(..cut).checked()?, 5, false), None, "cut at {cut}");
     }
     // fields that have no such value
-    let field = |at: usize, value: &[u8]| {
+    let field = |at: usize, value: &[u8]| -> TestResult<Vec<u8>> {
         let mut b = bytes.clone();
-        b[at..at + value.len()].copy_from_slice(value);
-        b
+        b.get_mut(at..at + value.len()).checked()?.copy_from_slice(value);
+        Ok(b)
     };
-    assert_eq!(decode_old(&field(0, &4u64.to_le_bytes()), 5, false), None, "the number of another piece");
-    assert_eq!(decode_old(&field(64, &[2]), 5, false), None, "\"is there a next piece\" is yes or no");
-    assert_eq!(decode_old(&field(64, &[0]), 5, false), None, "the end before the last piece");
-    assert_eq!(decode_old(&field(48, &901u64.to_le_bytes()), 5, false), None, "complete up to a block that is not applied");
-    assert!(decode_old(&field(48, &900u64.to_le_bytes()), 5, false).is_some());
-    assert_eq!(decode_old(&field(65, &[2]), 5, false), None, "\"without range proofs\" is yes or no");
-    assert_eq!(decode_old(&field(65, &[2]), 5, true), None);
-    assert_eq!(decode_old(&field(65, &[1]), 5, false), None, "a bare piece in answer to a question that named no block");
-    assert_eq!(decode_old(&field(65, &[1]), 5, true), None, "a bare piece with range proofs");
-    assert_eq!(decode_old(&field(66, &4u32.to_le_bytes()), 5, false), None, "more outputs announced than sent");
-    assert_eq!(decode_old(&field(66, &2u32.to_le_bytes()), 5, false), None, "fewer outputs announced than sent");
-    assert_eq!(decode_old(&field(66, &u32::MAX.to_le_bytes()), 5, false), None, "a count beyond the limit allocates nothing");
+    assert_eq!(decode_old(&field(0, &4u64.to_le_bytes())?, 5, false), None, "the number of another piece");
+    assert_eq!(decode_old(&field(64, &[2])?, 5, false), None, "\"is there a next piece\" is yes or no");
+    assert_eq!(decode_old(&field(64, &[0])?, 5, false), None, "the end before the last piece");
+    assert_eq!(decode_old(&field(48, &901u64.to_le_bytes())?, 5, false), None, "complete up to a block that is not applied");
+    assert!(decode_old(&field(48, &900u64.to_le_bytes())?, 5, false).is_some());
+    assert_eq!(decode_old(&field(65, &[2])?, 5, false), None, "\"without range proofs\" is yes or no");
+    assert_eq!(decode_old(&field(65, &[2])?, 5, true), None);
+    assert_eq!(decode_old(&field(65, &[1])?, 5, false), None, "a bare piece in answer to a question that named no block");
+    assert_eq!(decode_old(&field(65, &[1])?, 5, true), None, "a bare piece with range proofs");
+    assert_eq!(decode_old(&field(66, &4u32.to_le_bytes())?, 5, false), None, "more outputs announced than sent");
+    assert_eq!(decode_old(&field(66, &2u32.to_le_bytes())?, 5, false), None, "fewer outputs announced than sent");
+    assert_eq!(decode_old(&field(66, &u32::MAX.to_le_bytes())?, 5, false), None, "a count beyond the limit allocates nothing");
     let coinbase_at = 70 + 33 + 8;
-    assert_eq!(decode_old(&field(coinbase_at, &[2]), 5, false), None, "\"coinbase\" is yes or no");
-    assert_eq!(decode_old(&field(coinbase_at + 1, &0u16.to_le_bytes()), 5, false), None, "an empty proof");
-    assert_eq!(decode_old(&field(coinbase_at + 1, &((MAX_PROOF_LEN + 1) as u16).to_le_bytes()), 5, false), None, "a proof too long");
+    assert_eq!(decode_old(&field(coinbase_at, &[2])?, 5, false), None, "\"coinbase\" is yes or no");
+    assert_eq!(decode_old(&field(coinbase_at + 1, &0u16.to_le_bytes())?, 5, false), None, "an empty proof");
+    assert_eq!(decode_old(&field(coinbase_at + 1, &u16::try_from(MAX_PROOF_LEN + 1).checked()?.to_le_bytes())?, 5, false), None, "a proof too long");
     // the limits in the other direction
     let mut many = old(MAX_OLD_OUTPUTS, Some(6), 9);
     assert!(encode_old(&many, 5, false).is_some());
-    many.outputs.push(many.outputs[0].clone());
+    many.outputs.push(many.outputs.first().checked()?.clone());
     assert_eq!(encode_old(&many, 5, false), None);
     let mut empty_proof = old(2, Some(6), 9);
-    empty_proof.outputs[1].proof.clear();
+    empty_proof.outputs.get_mut(1).checked()?.proof.clear();
     assert_eq!(encode_old(&empty_proof, 5, false), None);
+    Ok(())
 }
 
 /// The chain process is not trusted with the shape of a piece either.
 #[test]
-fn an_old_piece_that_does_not_fit_the_question_ends_the_conversation() {
-    let good = encode_old(&old(2, Some(6), 9), 5, false).unwrap();
+fn an_old_piece_that_does_not_fit_the_question_ends_the_conversation() -> TestResult {
+    let good = encode_old(&old(2, Some(6), 9), 5, false).checked()?;
     let mut with_tail = good.clone();
     with_tail.push(0);
     let cases: Vec<(&str, Vec<u8>)> = vec![
-        ("the piece before the one asked for", frame(0x89, &encode_old(&old(2, Some(5), 9), 4, false).unwrap())),
-        ("the last piece of a shorter list", frame(0x89, &encode_old(&old(2, None, 5), 4, false).unwrap())),
-        ("a piece with a byte too many", frame(0x89, &with_tail)),
-        ("a piece cut short", frame(0x89, &good[..good.len() - 5])),
-        ("an empty answer", frame(0x89, &[])),
-        ("\"unknown\" with a payload", frame(0x8F, &[1])),
-        ("\"nothing new\" instead of a piece", frame(0x82, &[])),
-        ("a block instead of a piece", frame(0x83, &encode_block(&block(51, 6, 2)).unwrap())),
+        ("the piece before the one asked for", frame(0x89, &encode_old(&old(2, Some(5), 9), 4, false).checked()?)?),
+        ("the last piece of a shorter list", frame(0x89, &encode_old(&old(2, None, 5), 4, false).checked()?)?),
+        ("a piece with a byte too many", frame(0x89, &with_tail)?),
+        ("a piece cut short", frame(0x89, good.get(..good.len() - 5).checked()?)?),
+        ("an empty answer", frame(0x89, &[])?),
+        ("\"unknown\" with a payload", frame(0x8F, &[1])?),
+        ("\"nothing new\" instead of a piece", frame(0x82, &[])?),
+        ("a block instead of a piece", frame(0x83, &encode_block(&block(51, 6, 2)).checked()?)?),
     ];
     for (what, bytes) in cases {
-        let mut c = raw_peer(vec![bytes], false);
+        let mut c = raw_peer(vec![bytes], false)?;
         assert_eq!(c.old_outputs(5), Err(Unknown), "{what}");
         assert!(!c.alive(), "{what}: the conversation went on");
     }
     // a dead or silent chain process: "I cannot say"
-    let mut c = raw_peer(vec![], false);
+    let mut c = raw_peer(vec![], false)?;
     assert_eq!(c.old_outputs(5), Err(Unknown));
-    let mut c = raw_peer(vec![], true);
+    let mut c = raw_peer(vec![], true)?;
     assert_eq!(c.old_outputs(5), Err(Unknown));
     assert!(!c.alive());
     // and where the piece does fit it is taken
-    let mut c = raw_peer(vec![frame(0x89, &good), frame(0x8F, &[])], false);
+    let mut c = raw_peer(vec![frame(0x89, &good)?, frame(0x8F, &[])?], false)?;
     assert_eq!(c.old_outputs(5), Ok(old(2, Some(6), 9)));
     assert_eq!(c.old_outputs(6), Err(Unknown));
     assert!(c.alive());
+    Ok(())
 }
 
 /// A chain process that fails to start, never answers, or speaks another
 /// version is reported; the wallet does not wait for it either.
 #[test]
-fn a_chain_that_does_not_start_is_reported() {
+fn a_chain_that_does_not_start_is_reported() -> TestResult {
     // says why
-    let e = ends();
+    let e = ends()?;
     let (mut sr, mut sw) = (e.server_reads, e.server_writes);
     let server = std::thread::spawn(move || {
         serve(&mut sr, &mut sw, |_c: Config| -> Result<Script, String> { Err("no peer\ncan be reached".into()) })
     });
     let r = PipeChain::connect(e.client_reads, e.client_writes, &config(), Duration::from_secs(5));
     assert_eq!(r.err().as_deref(), Some("the chain process did not start: no peer?can be reached"));
-    server.join().unwrap().unwrap();
+    server.join().checked()?.checked()?;
     // another version
-    let e = ends();
+    let e = ends()?;
     let (mut sr, mut sw) = (e.server_reads, e.server_writes);
-    std::thread::spawn(move || {
+    let peer = std::thread::spawn(move || -> TestResult {
         let mut len = [0u8; 4];
-        sr.read_exact(&mut len).unwrap();
+        sr.read_exact(&mut len).checked()?;
         let mut body = vec![0u8; u32::from_le_bytes(len) as usize];
-        sr.read_exact(&mut body).unwrap();
-        sw.write_all(&2u32.to_le_bytes()).unwrap();
-        sw.write_all(&[0x90, VERSION + 1]).unwrap();
-        std::thread::sleep(Duration::from_secs(2));
+        sr.read_exact(&mut body).checked()?;
+        sw.write_all(&2u32.to_le_bytes()).checked()?;
+        sw.write_all(&[0x90, VERSION + 1]).checked()?;
+        Ok(())
     });
     let r = PipeChain::connect(e.client_reads, e.client_writes, &config(), Duration::from_secs(1));
     assert_eq!(r.err().as_deref(), Some("the chain process did not start"));
+    peer.join().checked()??;
     // polled, not waited for
-    let e = ends();
+    let e = ends()?;
     let _hold = (e.server_reads, e.server_writes);
     let began = Instant::now();
-    let mut starting = PipeChain::connect_begin(e.client_reads, e.client_writes, &config(), Duration::from_millis(100)).unwrap();
+    let mut starting = PipeChain::connect_begin(e.client_reads, e.client_writes, &config(), Duration::from_millis(100)).checked()?;
     assert!(starting.poll().is_none());
     assert!(began.elapsed() < Duration::from_millis(1500));
     std::thread::sleep(Duration::from_millis(2100));
-    assert_eq!(starting.poll().unwrap().err().as_deref(), Some("the chain process did not start"));
+    assert_eq!(starting.poll().checked()?.err().as_deref(), Some("the chain process did not start"));
+    Ok(())
 }
 
 /// The chain process's side stops on requests it does not understand
 /// instead of guessing at them.
 #[test]
-fn the_server_stops_on_requests_it_does_not_understand() {
-    let hello = frame(0x10, &config().encode().unwrap());
+fn the_server_stops_on_requests_it_does_not_understand() -> TestResult {
+    let hello = frame(0x10, &config().encode().checked()?)?;
     let run = |input: Vec<u8>| -> (std::io::Result<()>, Vec<u8>) {
         let mut out = Vec::new();
         let r = serve(&mut input.as_slice(), &mut out, |_c: Config| {
@@ -933,44 +966,44 @@ fn the_server_stops_on_requests_it_does_not_understand() {
     };
     let (r, out) = run(hello.clone());
     assert!(r.is_ok());
-    assert_eq!(out, frame(0x90, &[VERSION]));
-    assert!(run(frame(0x02, &encode_tip(None))).0.is_err(), "a first frame that is not the start-up message");
-    let (r, out) = run(frame(0x10, &[VERSION, 2, 1, 2, 3]));
+    assert_eq!(out, frame(0x90, &[VERSION])?);
+    assert!(run(frame(0x02, &encode_tip(None))?).0.is_err(), "a first frame that is not the start-up message");
+    let (r, out) = run(frame(0x10, &[VERSION, 2, 1, 2, 3])?);
     assert!(r.is_err());
     assert_eq!(out.get(4), Some(&0x91));
     for (what, request) in [
-        ("an unknown request", frame(0x44, &[])),
-        ("\"status\" with a payload", frame(0x01, &[1])),
-        ("\"problem\" with a payload", frame(0x04, &[1])),
-        ("\"point\" with a payload", frame(0x07, &[1])),
-        ("a position cut short", frame(0x02, &[1, 5, 0, 0])),
-        ("a position with a tail", frame(0x02, &[0, 1])),
-        ("no position at all", frame(0x02, &[])),
-        ("an empty transaction", frame(0x03, &[])),
-        ("an empty transaction with the agreement", frame(0x08, &[])),
-        ("a piece without a number", frame(0x05, &[])),
-        ("a piece number cut short", frame(0x05, &[1; 7])),
-        ("a piece number with a tail", frame(0x05, &[0; 9])),
-        ("a piece and no block", frame(0x06, &[0; 8])),
-        ("a piece and a block cut short", frame(0x06, &[0; 47])),
-        ("a piece and a block with a tail", frame(0x06, &[0; 49])),
+        ("an unknown request", frame(0x44, &[])?),
+        ("\"status\" with a payload", frame(0x01, &[1])?),
+        ("\"problem\" with a payload", frame(0x04, &[1])?),
+        ("\"point\" with a payload", frame(0x07, &[1])?),
+        ("a position cut short", frame(0x02, &[1, 5, 0, 0])?),
+        ("a position with a tail", frame(0x02, &[0, 1])?),
+        ("no position at all", frame(0x02, &[])?),
+        ("an empty transaction", frame(0x03, &[])?),
+        ("an empty transaction with the agreement", frame(0x08, &[])?),
+        ("a piece without a number", frame(0x05, &[])?),
+        ("a piece number cut short", frame(0x05, &[1; 7])?),
+        ("a piece number with a tail", frame(0x05, &[0; 9])?),
+        ("a piece and no block", frame(0x06, &[0; 8])?),
+        ("a piece and a block cut short", frame(0x06, &[0; 47])?),
+        ("a piece and a block with a tail", frame(0x06, &[0; 49])?),
         ("a frame cut off", vec![40, 0, 0, 0, 0x02, 1, 2]),
     ] {
         let mut input = hello.clone();
         input.extend_from_slice(&request);
         let (r, out) = run(input);
         assert!(r.is_err(), "{what}");
-        assert_eq!(out, frame(0x90, &[VERSION]), "{what}: something was answered");
+        assert_eq!(out, frame(0x90, &[VERSION])?, "{what}: something was answered");
     }
     // a block the feed produced but the port cannot carry is "unknown", not "nothing"
     let mut input = hello.clone();
-    input.extend_from_slice(&frame(0x02, &encode_tip(Some(tip(5, 5)))));
+    input.extend_from_slice(&frame(0x02, &encode_tip(Some(tip(5, 5))))?);
     let (r, out) = run(input);
     assert!(r.is_ok());
-    assert_eq!(out, [frame(0x90, &[VERSION]), frame(0x8F, &[])].concat());
+    assert_eq!(out, [frame(0x90, &[VERSION])?, frame(0x8F, &[])?].concat());
     // old outputs from a feed that has none to give: "unknown"
     let mut input = hello.clone();
-    input.extend_from_slice(&frame(0x05, &3u64.to_le_bytes()));
+    input.extend_from_slice(&frame(0x05, &3u64.to_le_bytes())?);
     let mut out = Vec::new();
     struct Plain;
     impl ChainFeed for Plain {
@@ -985,5 +1018,6 @@ fn the_server_stops_on_requests_it_does_not_understand() {
         }
     }
     assert!(serve(&mut input.as_slice(), &mut out, |_c: Config| Ok(Plain)).is_ok());
-    assert_eq!(out, [frame(0x90, &[VERSION]), frame(0x8F, &[])].concat());
+    assert_eq!(out, [frame(0x90, &[VERSION])?, frame(0x8F, &[])?].concat());
+    Ok(())
 }

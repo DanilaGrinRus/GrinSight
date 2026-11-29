@@ -1,39 +1,96 @@
 # Build and check the complete Windows release from the selected checkout.
-param([ValidateSet('Core','All')][string]$Phase = 'All',
+param([ValidateSet('Core','Portable','All')][string]$Phase = 'All',
       [Parameter(Mandatory)][string]$BaselinePortable,
       [Parameter(Mandatory)][string]$OutputDirectory,
-      [string]$BuildCache = 'C:\DHW\dist')
+      [string]$BuildCache = 'C:\DHW\dist',
+      [string]$SmokeRoot = [IO.Path]::GetTempPath())
 $ErrorActionPreference = 'Stop'
 $source = $PSScriptRoot
-$version = [regex]::Match((Get-Content -LiteralPath "$source\ui\app\src\lib.rs" -Raw),
-    '(?m)^pub const APP_VERSION: &str = "(\d+\.\d+\.\d+A?)";').Groups[1].Value
-if (!$version) { throw 'Missing wallet version' }
+. (Join-Path $PSScriptRoot 'package-version.ps1')
+$packageVersion = Get-GrinSightPackageVersion
+$version = $packageVersion.display
+$windowsTarget = 'x86_64-pc-windows-msvc'
+$buildRecord = $null
+if ($env:GRINSIGHT_RELEASE_SOURCE_TREE -and $Phase -ne 'Core') {
+    $buildRecord = Join-Path $source 'tools-release\build-record.py'
+    & py -3 $buildRecord begin
+    if ($LASTEXITCODE -ne 0) { throw 'Release input verification failed.' }
+}
 $jobs = @(
     @{crate='paycore\host'; target='target-host'; bin='fly-paycore-host'},
     @{crate='chain\fly-chain'; target='target-chain'; bin='fly-chain'},
     @{crate='onion'; target='target-chain'; bin='fly-onion'},
     @{crate='transport\mailbox-nostr'; target='target-mailbox'; bin='fly-mailbox'})
-if ($Phase -eq 'All') { $jobs += @{crate='ui\app'; target='target-ui'; bin='fly-ui'} }
-foreach ($job in $jobs) {
-    Push-Location (Join-Path $source $job.crate)
+if ($Phase -ne 'Core') { $jobs += @{crate='ui\app'; target='target-ui'; bin='fly-ui'} }
+$previousTargetDir = $env:CARGO_TARGET_DIR
+$previousEncodedFlags = $env:CARGO_ENCODED_RUSTFLAGS
+$flagSeparator = [string][char]31
+$flags = @()
+if ($null -ne $previousEncodedFlags) {
+    $flags = @($previousEncodedFlags -split $flagSeparator | Where-Object { $_ })
+} elseif ($env:RUSTFLAGS) {
+    $flags = @($env:RUSTFLAGS -split '\s+' | Where-Object { $_ })
+}
+$stage = $null
+$cargoRoot = $BuildCache
+if ($Phase -ne 'Core') {
+    $cachePath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($BuildCache)
+    $stage = Join-Path $cachePath ('release-' + $version + '-' + [Guid]::NewGuid().ToString('N'))
+    if (Test-Path -LiteralPath $stage) { throw 'Release staging directory already exists.' }
+    $null = [IO.Directory]::CreateDirectory($stage)
+    $cargoRoot = Join-Path $stage 'cargo-targets'
+}
+# An explicit target keeps these flags out of host build scripts and proc macros.
+try {
+    $env:CARGO_ENCODED_RUSTFLAGS = ($flags + @('-C', 'target-feature=+crt-static')) -join $flagSeparator
     try {
-        $env:CARGO_TARGET_DIR = Join-Path $BuildCache $job.target
-        & cargo build --offline --locked --release --bin $job.bin
-        if ($LASTEXITCODE -ne 0) { throw "Build failed: $($job.bin)" }
-    } finally { Pop-Location }
+        foreach ($job in $jobs) {
+            Push-Location (Join-Path $source $job.crate)
+            try {
+                $env:CARGO_TARGET_DIR = Join-Path $cargoRoot $job.target
+                & cargo build --offline --locked --release --target $windowsTarget --bin $job.bin
+                if ($LASTEXITCODE -ne 0) { throw "Build failed: $($job.bin)" }
+            } finally { Pop-Location }
+        }
+    } finally {
+        $env:CARGO_TARGET_DIR = $previousTargetDir
+        $env:CARGO_ENCODED_RUSTFLAGS = $previousEncodedFlags
+    }
+    if ($Phase -eq 'Core') { return }
+    $argsForPack = @{
+        BaseExe=$BaselinePortable; OutputDir=$stage
+        WindowExe="$cargoRoot\target-ui\$windowsTarget\release\fly-ui.exe"
+        HostExe="$cargoRoot\target-host\$windowsTarget\release\fly-paycore-host.exe"
+        ChainExe="$cargoRoot\target-chain\$windowsTarget\release\fly-chain.exe"
+        MailboxExe="$cargoRoot\target-mailbox\$windowsTarget\release\fly-mailbox.exe"
+        OnionExe="$cargoRoot\target-chain\$windowsTarget\release\fly-onion.exe"
+    }
+    & "$source\run-autonomous-portable.ps1" @argsForPack
+} finally {
+    if ($stage) {
+        try {
+            if (Test-Path -LiteralPath $cargoRoot) {
+                # Delete only this build's target tree. Directory.Delete skips traversing reparse points within it.
+                $targetDirectory = Get-Item -LiteralPath $cargoRoot -Force
+                if ($targetDirectory -isnot [IO.DirectoryInfo] -or $targetDirectory.Parent.FullName -ine $stage) {
+                    throw 'Cargo target directory is outside release staging.'
+                }
+                for ($directory = $targetDirectory; $null -ne $directory; $directory = $directory.Parent) {
+                    if ($directory.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+                        throw 'Cargo target path contains a reparse point.'
+                    }
+                }
+                [IO.Directory]::Delete($targetDirectory.FullName, $true)
+            }
+        } catch {
+            Write-Warning "Could not remove release Cargo targets at '$cargoRoot': $_" -WarningAction Continue
+        }
+    }
 }
-if ($Phase -eq 'Core') { return }
-$stage = Join-Path $BuildCache ('release-047A-' + [Guid]::NewGuid().ToString('N').Substring(0,8))
-$null = New-Item -ItemType Directory -Path $stage
-$argsForPack = @{
-    BaseExe=$BaselinePortable; OutputDir=$stage; WindowExe="$BuildCache\target-ui\release\fly-ui.exe"
-    HostExe="$BuildCache\target-host\release\fly-paycore-host.exe"; ChainExe="$BuildCache\target-chain\release\fly-chain.exe"
-    MailboxExe="$BuildCache\target-mailbox\release\fly-mailbox.exe"; OnionExe="$BuildCache\target-chain\release\fly-onion.exe"
-}
-& "$source\run-autonomous-portable.ps1" @argsForPack
 $portableName = "GrinSight-$version-windows-x64-portable.exe"
 $portable = Join-Path $stage $portableName
-& "$source\test-autonomous-portable.ps1" -Executable $portable -TestRoot $stage
+$smokeLog = @(& "$source\test-autonomous-portable.ps1" -Executable $portable -TestRoot $SmokeRoot)
+$smokeLog | ForEach-Object { Write-Output $_ }
 $dest = [IO.Directory]::CreateDirectory($OutputDirectory).FullName
 function Deliver([string]$from, [string]$name) {
     $to = Join-Path $dest $name
@@ -44,14 +101,32 @@ function Deliver([string]$from, [string]$name) {
     }
     Write-Output "CHECKED=$to"
 }
-Deliver $portable $portableName
-$smokes = @(Get-ChildItem -LiteralPath $stage -Directory -Filter 'autonomous-smoke-*')
-if ($smokes.Count -ne 1) { throw 'Expected one isolated portable runtime' }
-$runtime = @(Get-ChildItem -LiteralPath (Join-Path $smokes[0].FullName 'local\GrinSightLight\portable-runtime') -Directory)
-if ($runtime.Count -ne 1) { throw 'Expected one prepared catalog' }
-$log = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$source\run-installer.ps1" -RuntimeDirectory $runtime[0].FullName
+$prepared = @($smokeLog | Where-Object { $_ -like 'PORTABLE_RUNTIME=*' })
+if ($prepared.Count -ne 1) { throw 'Expected one prepared portable runtime path' }
+$runtime = $prepared[0].Substring('PORTABLE_RUNTIME='.Length)
+$verifyRuntime = "$source\tools-release\verify-windows-runtime.ps1"
+if ($Phase -eq 'Portable') {
+    & $verifyRuntime -RuntimeDirectory $runtime -BinaryPath $portable
+    Deliver $portable $portableName
+    & "$source\tools-release\write-sums.ps1" -ReleaseDirectory $dest -AssetName $portableName
+    if ($buildRecord) {
+        & py -3 $buildRecord record $version windows-x64 (Join-Path $dest $portableName)
+        if ($LASTEXITCODE -ne 0) { throw 'Could not record the portable build.' }
+    }
+    return
+}
+$log = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$source\run-installer.ps1" -RuntimeDirectory $runtime -OutputDirectory $stage
 $log | ForEach-Object { Write-Output $_ }
 if ($LASTEXITCODE -ne 0) { throw 'Windows setup check failed' }
-$passed = @($log | Where-Object { $_ -like 'VERIFIED_SETUP=*' })
-if ($passed.Count -ne 1) { throw 'Setup install/uninstall was not verified' }
-Deliver $passed[0].Substring(15) "GrinSight-$version-windows-x64-setup.exe"
+$passed = @($log | Where-Object { $_ -like 'BUILT_SETUP=*' })
+if ($passed.Count -ne 1) { throw 'Setup compilation did not report one installer' }
+$setupName = "GrinSight-$version-windows-x64-setup.exe"
+$setup = $passed[0].Substring('BUILT_SETUP='.Length)
+& $verifyRuntime -RuntimeDirectory $runtime -BinaryPath $portable,$setup
+Deliver $portable $portableName
+Deliver $setup $setupName
+& "$source\tools-release\write-sums.ps1" -ReleaseDirectory $dest -AssetName $portableName, $setupName
+if ($buildRecord) {
+    & py -3 $buildRecord record $version windows-x64 (Join-Path $dest $portableName) (Join-Path $dest $setupName)
+    if ($LASTEXITCODE -ne 0) { throw 'Could not record the Windows builds.' }
+}

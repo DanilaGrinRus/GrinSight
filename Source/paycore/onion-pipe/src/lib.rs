@@ -32,7 +32,7 @@ use std::path::Path;
 use std::time::Duration;
 
 /// Version of what is said over the link.
-pub const VERSION: u8 = 2;
+pub const VERSION: u8 = 3;
 /// Largest frame either side sends.
 pub const MAX_FRAME: usize = 600 * 1024;
 /// Largest body of a request or an answer, in bytes.
@@ -49,6 +49,8 @@ pub const POST: u8 = 0x21;
 pub const NEXT: u8 = 0x22;
 /// Answer a request that arrived. Answer: [`TAKEN`].
 pub const ANSWER: u8 = 0x23;
+/// Check whether the request with this little-endian `u64` ID is still waiting. Answer: [`TAKEN`].
+pub const AWAITING: u8 = 0x24;
 /// The state.
 pub const STATE: u8 = 0xA0;
 /// One byte: 1 taken, 0 not.
@@ -186,9 +188,11 @@ pub trait Onion {
     fn post(&mut self, ticket: &[u8; 16], to: &[u8; 32], body: &str) -> bool;
     /// The next event, if there is one.
     fn next(&mut self) -> Option<Event>;
-    /// Answer a request. An answer to a request that no longer waits is
-    /// dropped.
-    fn answer(&mut self, id: u64, body: &str);
+    /// Whether this request still has a live reply slot in the same Tor session.
+    fn awaiting(&mut self, id: u64) -> bool;
+    /// Hand the answer to the live reply slot. `true` means the local Tor
+    /// process accepted it for delivery.
+    fn answer(&mut self, id: u64, body: &str) -> bool;
     /// The state of Tor.
     fn state(&mut self) -> State;
 }
@@ -382,10 +386,11 @@ impl Onion for PipeOnion {
             _ => None,
         }
     }
-    fn answer(&mut self, id: u64, body: &str) {
-        if let Some(payload) = encode_answer(id, body) {
-            self.taken(ANSWER, &payload);
-        }
+    fn awaiting(&mut self, id: u64) -> bool {
+        self.taken(AWAITING, &id.to_le_bytes())
+    }
+    fn answer(&mut self, id: u64, body: &str) -> bool {
+        encode_answer(id, body).is_some_and(|payload| self.taken(ANSWER, &payload))
     }
     fn state(&mut self) -> State {
         match self.link.exchange(ASK_STATE, &[], self.timeout) {

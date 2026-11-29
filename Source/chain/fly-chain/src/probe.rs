@@ -1,11 +1,11 @@
-//! Trying a node's header proofs.
+//! Direct diagnostic and bootstrap connections to a Grin node.
 //!
 //! A node with the HEADER_PROOF_HIST extension (mimblewimble/grin pull
 //! request 3963) gives, for a header it is asked about, the header and its
 //! path in the header MMR up to the root that a later header - the anchor -
 //! commits to. This module asks for such proofs, checks them and measures
-//! the answers. It is a probe: the chain process itself does not rely on
-//! these proofs for anything.
+//! the answers with the `header-proofs-probe` feature. The chain process
+//! never relies on these proofs.
 //!
 //! The anchor is a header of the chain this program has verified from its
 //! starting point. What a proof is checked for:
@@ -27,17 +27,31 @@
 //!
 //! The connection is made by hand: the node's network code hands a
 //! received answer of this kind to nobody.
-use grin_core::core::hash::{Hash, Hashed};
+use grin_core::core::hash::Hash;
+#[cfg(feature = "header-proofs-probe")]
+use grin_core::core::hash::Hashed;
 use grin_core::core::{BlockHeader, OutputIdentifier, Segment, SegmentIdentifier};
-use grin_core::pow::{self, Difficulty};
+#[cfg(feature = "header-proofs-probe")]
+use grin_core::pow;
+use grin_core::pow::Difficulty;
 use grin_core::ser::{self, ProtocolVersion};
 use grin_p2p::handshake::Handshake;
+#[cfg(feature = "header-proofs-probe")]
 use grin_p2p::header_proof::{verify_header_proofs_with_pow, verify_memberships};
-use grin_p2p::msg::{self, GetHeaderProofs, HeaderProofItem, HeaderProofs, MsgHeader, MsgHeaderWrapper, OutputSegmentResponse, Ping, Pong, SegmentRequest, SegmentResponse, Type};
+use grin_p2p::msg::{
+    self, GetPeerAddrs, Hand, MsgHeader, MsgHeaderWrapper, OutputSegmentResponse, PeerAddrs,
+    Ping, Pong, SegmentRequest, SegmentResponse, Shake, Type,
+};
+#[cfg(feature = "header-proofs-probe")]
+use grin_p2p::msg::{GetHeaderProofs, HeaderProofItem, HeaderProofs};
 use grin_util::secp::pedersen::RangeProof;
-use grin_p2p::{Capabilities, P2PConfig, PeerAddr, MAX_HEADER_PROOF_ITEMS};
+use grin_p2p::{Capabilities, P2PConfig, PeerAddr};
+#[cfg(feature = "header-proofs-probe")]
+use grin_p2p::MAX_HEADER_PROOF_ITEMS;
 use std::io::{self,Read,Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpStream};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// Between two requests to one node, as everywhere in this program.
@@ -45,10 +59,45 @@ pub const ASK_GAP: Duration = Duration::from_millis(250);
 /// The largest message that is read past instead of ending the session.
 const MAX_OTHER_MESSAGE: u64 = 8 * 1024 * 1024;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(8);
+const HEADER_TIMEOUT: Duration = Duration::from_secs(20);
+const DISCOVERY_TIMEOUT: Duration = Duration::from_secs(6);
+
+/// P2P bytes observed by the bootstrap connections, without TCP/IP headers.
+/// For successful handshakes the vendor's canonical frame sizes are included.
+#[derive(Debug, Default)]
+pub(crate) struct Traffic {
+    received: AtomicU64,
+    sent: AtomicU64,
+}
+
+impl Traffic {
+    pub(crate) fn received(&self) -> u64 {
+        self.received.load(Ordering::Relaxed)
+    }
+
+    pub(crate) fn sent(&self) -> u64 {
+        self.sent.load(Ordering::Relaxed)
+    }
+
+    fn receive(&self, bytes: u64) {
+        self.received.fetch_add(bytes, Ordering::Relaxed);
+    }
+
+    fn send(&self, bytes: u64) {
+        self.sent.fetch_add(bytes, Ordering::Relaxed);
+    }
+}
+
+fn frame_size<T: ser::Writeable>(body: &T, version: ProtocolVersion) -> Option<u64> {
+    let bytes = ser::ser_vec(body, version).ok()?;
+    u64::try_from(bytes.len().saturating_add(MsgHeader::LEN)).ok()
+}
+
 
 /// The heights to ask for so that each of `tops` comes with its two
 /// predecessors: strictly increasing, none twice. `None` if that is more
 /// than one request may carry, or a height has no two predecessors.
+#[cfg(feature = "header-proofs-probe")]
 pub fn with_predecessors(tops: &[u64]) -> Option<Vec<u64>> {
     let mut heights = Vec::new();
     for top in tops {
@@ -61,6 +110,7 @@ pub fn with_predecessors(tops: &[u64]) -> Option<Vec<u64>> {
 
 /// `count` heights spread evenly over `low..high`, the lowest of them at
 /// least two above `low`, in increasing order and none twice.
+#[cfg(feature = "header-proofs-probe")]
 pub fn spread(low: u64, high: u64, count: u64) -> Vec<u64> {
     let first = low.saturating_add(2);
     if first >= high || count == 0 {
@@ -79,6 +129,7 @@ pub fn spread(low: u64, high: u64, count: u64) -> Vec<u64> {
 /// runs than `count`, every run is taken. `random` is asked a bounded
 /// number of times: a source that repeats itself gives fewer heights, not
 /// an endless wait.
+#[cfg(feature = "header-proofs-probe")]
 pub fn sample(low: u64, high: u64, count: usize, mut random: impl FnMut() -> u64) -> Vec<u64> {
     // the run `slot` holds low + 3*slot ..= low + 3*slot + 2, and all of it lies below `high`
     let slots = high.saturating_sub(low) / 3;
@@ -97,6 +148,7 @@ pub fn sample(low: u64, high: u64, count: usize, mut random: impl FnMut() -> u64
 }
 
 /// What an answer was found to hold.
+#[cfg(feature = "header-proofs-probe")]
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Checked {
     /// Headers shown to be leaves of the anchor's header MMR.
@@ -111,12 +163,14 @@ pub struct Checked {
     pub same: usize,
 }
 
+#[cfg(feature = "header-proofs-probe")]
 fn bytes_of(header: &BlockHeader) -> Option<Vec<u8>> {
     ser::ser_vec(header, ProtocolVersion::local()).ok()
 }
 
 /// Check an answer to a request for `asked` under `anchor`. `known` gives
 /// the header this program has verified at a height, if it has one.
+#[cfg(feature = "header-proofs-probe")]
 pub fn check(anchor: &BlockHeader, proofs: &HeaderProofs, asked: &[u64], known: impl Fn(u64) -> Option<BlockHeader>) -> Result<Checked, String> {
     if proofs.anchor != anchor.hash() {
         return Err("the answer is for another anchor".to_string());
@@ -180,11 +234,13 @@ pub fn check(anchor: &BlockHeader, proofs: &HeaderProofs, asked: &[u64], known: 
 
 /// What the node's own helper says about an answer taken as a whole, with
 /// nothing trusted beforehand.
+#[cfg(feature = "header-proofs-probe")]
 pub fn helper_on_whole(anchor: &BlockHeader, proofs: &HeaderProofs) -> Result<(), String> {
     verify_header_proofs_with_pow(anchor, proofs, &[])
 }
 
 /// An answer and what it cost.
+#[cfg(feature = "header-proofs-probe")]
 pub struct Answer {
     /// The proofs.
     pub proofs: HeaderProofs,
@@ -204,6 +260,7 @@ pub fn display_agent(agent: &str) -> String {
 struct ReplyStream<'a> {
     socket: &'a TcpStream,
     until: Option<Instant>,
+    traffic: Option<&'a Traffic>,
 }
 impl Read for ReplyStream<'_> {
     fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
@@ -214,7 +271,11 @@ impl Read for ReplyStream<'_> {
             }
             self.socket.set_read_timeout(Some(left))?;
         }
-        self.socket.read(bytes)
+        let count = self.socket.read(bytes)?;
+        if let Some(traffic) = self.traffic {
+            traffic.receive(u64::try_from(count).unwrap_or(u64::MAX));
+        }
+        Ok(count)
     }
 }
 
@@ -230,8 +291,11 @@ pub struct Session {
     pub connected_in: Duration,
     work: Difficulty,
     pub(crate) remote_work: u64,
+    remote_height: Option<u64>,
     height: u64,
     last_sent: Option<Instant>,
+    handshake_bytes: (u64, u64),
+    traffic: Option<Arc<Traffic>>,
 }
 
 impl Session {
@@ -240,7 +304,8 @@ impl Session {
     pub fn connect(addr: SocketAddr, genesis: [u8; 32], work: u64, height: u64) -> Result<Session, String> {
         let began = Instant::now();
         let mut conn = crate::net::connect(&addr, CONNECT_TIMEOUT).map_err(|e| format!("no connection ({})", e.kind()))?;
-        let handshake = Handshake::new(Hash::from_vec(&genesis), P2PConfig::default());
+        let genesis = Hash::from_vec(&genesis);
+        let handshake = Handshake::new(genesis, P2PConfig::default());
         let nowhere = PeerAddr(SocketAddr::new(Ipv4Addr::UNSPECIFIED.into(), 0));
         let work = Difficulty::from_num(work.max(1));
         let info = handshake
@@ -258,9 +323,31 @@ impl Session {
                 .to_string()
             })?;
         let remote_work = info.total_difficulty().to_num();
+        let version = ProtocolVersion::local();
+        // The vendor handshake owns the TcpStream directly. Count its two
+        // canonical frame lengths on success, not a reconstructed estimate
+        // of any invalid or truncated handshake.
+        let sent = frame_size(&Hand {
+            version,
+            capabilities: Capabilities::UNKNOWN,
+            nonce: 0, // The randomly chosen nonce has the same wire width.
+            genesis,
+            total_difficulty: work,
+            sender_addr: nowhere,
+            receiver_addr: info.addr,
+            user_agent: msg::user_agent(),
+        }, version).unwrap_or(0);
+        let received = frame_size(&Shake {
+            version: info.version,
+            capabilities: info.capabilities,
+            genesis,
+            total_difficulty: info.total_difficulty(),
+            user_agent: info.user_agent.clone(),
+        }, version).unwrap_or(0);
         Ok(Session {
             conn,
             remote_work,
+            remote_height: None,
             version: info.version,
             capabilities: info.capabilities,
             user_agent: display_agent(&info.user_agent),
@@ -268,12 +355,44 @@ impl Session {
             work,
             height,
             last_sent: None,
+            handshake_bytes: (received, sent),
+            traffic: None,
         })
     }
 
-    /// Read one bounded, standard GetHeaders reply. The peer does not choose
-    /// our cursor: the locator is the hash of our last verified header.
-    pub(crate) fn next_headers(&mut self, tip: &BlockHeader) -> Result<Option<Vec<BlockHeader>>, String> {
+    pub(crate) fn set_traffic(&mut self, traffic: Arc<Traffic>) {
+        let (received, sent) = std::mem::take(&mut self.handshake_bytes);
+        traffic.receive(received);
+        traffic.send(sent);
+        self.traffic = Some(traffic);
+    }
+
+    pub(crate) fn cancel_socket(&self) -> io::Result<TcpStream> {
+        self.conn.try_clone()
+    }
+
+    /// Ask for a numerical height before the first GetHeaders request.
+    /// Its Pong is read with the bounded header exchange.
+    pub(crate) fn request_height(&mut self) -> Result<(), String> {
+        let ping = Ping {
+            total_difficulty: self.work,
+            height: self.height,
+        };
+        self.send_request(Type::Ping, &ping).map(|_| ())
+    }
+
+    pub(crate) fn advertised_height(&self) -> Option<u64> {
+        self.remote_height
+    }
+
+    /// Ask for one bounded standard Headers frame. The caller supplies the
+    /// locators from its verified tail or the start of a hinted range.
+    /// None means a timed-out exchange: do not issue another Headers request
+    /// on this connection, since the protocol has no request identifier.
+    pub(crate) fn request_headers(
+        &mut self,
+        locators: &[[u8; 32]],
+    ) -> Result<Option<HeaderBatch>, String> {
         struct Batch(Vec<BlockHeader>);
         impl ser::Readable for Batch {
             fn read<R: ser::Reader>(r: &mut R) -> Result<Self, ser::Error> {
@@ -288,11 +407,24 @@ impl Session {
                 Ok(Self(v))
             }
         }
+        let limit = usize::try_from(grin_p2p::MAX_LOCATORS).unwrap_or(0);
+        if locators.is_empty() || locators.len() > limit {
+            return Err("invalid header locator size".into());
+        }
         let locator = msg::Locator {
-            hashes: vec![Hash::from_vec(&fly_chain_headers::hash_bytes(tip))],
+            hashes: locators.iter().map(|hash| Hash::from_vec(hash)).collect(),
         };
-        self.exchange::<_, Batch>(Type::GetHeaders, &locator, Type::Headers, Duration::from_secs(20))
-            .map(|reply| reply.map(|(batch, _, _)| batch.0))
+        self.exchange::<_, Batch>(Type::GetHeaders, &locator, Type::Headers, HEADER_TIMEOUT)
+            .map(|reply| reply.map(|(batch, _, took)| HeaderBatch { headers: batch.0, took }))
+    }
+
+    /// Addresses are only hints for bulk work. The pool shares the ordinary
+    /// follower's filtering before a hint becomes a connection candidate.
+    pub(crate) fn discover_candidates(&mut self) -> Result<Option<Vec<SocketAddr>>, String> {
+        let request = GetPeerAddrs { capabilities: Capabilities::UNKNOWN };
+        self.exchange::<_, PeerAddrs>(
+            Type::GetPeerAddrs, &request, Type::PeerAddrs, DISCOVERY_TIMEOUT,
+        ).map(|reply| reply.map(|(addrs, _, _)| addrs.into_iter().map(|peer| peer.0).collect()))
     }
 
     /// Whether the node says it gives its state out in segments.
@@ -301,6 +433,7 @@ impl Session {
     }
 
     /// Whether the node says it gives header proofs.
+    #[cfg(feature = "header-proofs-probe")]
     pub fn serves_proofs(&self) -> bool {
         self.capabilities.contains(Capabilities::HEADER_PROOF_HIST)
     }
@@ -310,7 +443,22 @@ impl Session {
         let len = u64::try_from(body.len()).map_err(|_| "the request cannot be written".to_string())?;
         let mut bytes = ser::ser_vec(&MsgHeader::new(kind, len), self.version).map_err(|_| "the request cannot be written".to_string())?;
         bytes.extend_from_slice(&body);
-        self.conn.write_all(&bytes).map_err(|e| format!("the request could not be sent ({})", e.kind()))
+        let Some(traffic) = self.traffic.as_deref() else {
+            return self.conn.write_all(&bytes)
+                .map_err(|e| format!("the request could not be sent ({})", e.kind()));
+        };
+        let mut remaining = bytes.as_slice();
+        while !remaining.is_empty() {
+            let written = match self.conn.write(remaining) {
+                Ok(0) => return Err("the request could not be sent (write zero)".into()),
+                Ok(written) => written,
+                Err(err) if err.kind() == io::ErrorKind::Interrupted => continue,
+                Err(err) => return Err(format!("the request could not be sent ({})", err.kind())),
+            };
+            traffic.send(u64::try_from(written).unwrap_or(u64::MAX));
+            remaining = remaining.get(written..).ok_or("invalid socket write count")?;
+        }
+        Ok(())
     }
 
     /// Ask for the headers at `heights` with their proofs under the anchor
@@ -319,6 +467,7 @@ impl Session {
     /// outcome and not a failure of the connection - but what was read
     /// half-way is lost, and the session should not be used again if the
     /// wait ended in the middle of a message.
+    #[cfg(feature = "header-proofs-probe")]
     pub fn ask(&mut self, anchor: Hash, heights: &[u64], wait: Duration) -> Result<Option<Answer>, String> {
         let request = GetHeaderProofs {
             anchor,
@@ -356,16 +505,21 @@ impl Session {
         }))
     }
 
-    /// Send one request and read until its answer comes, answering pings
-    /// and reading past everything else. `None`: no answer within `wait`.
-    fn exchange<B: ser::Writeable, R: ser::Readable>(&mut self, ask: Type, body: &B, answer: Type, wait: Duration) -> Result<Option<(R, u64, Duration)>, String> {
+    fn send_request<T: ser::Writeable>(&mut self, ask: Type, body: &T) -> Result<Instant, String> {
         if let Some(last) = self.last_sent {
             std::thread::sleep(ASK_GAP.saturating_sub(last.elapsed()));
         }
         let began = Instant::now();
         self.send(ask, body)?;
         self.last_sent = Some(began);
-        let until = if answer == Type::Headers {
+        Ok(began)
+    }
+
+    /// Send one request and read until its answer comes, answering pings
+    /// and reading past everything else. `None`: no answer within `wait`.
+    fn exchange<B: ser::Writeable, R: ser::Readable>(&mut self, ask: Type, body: &B, answer: Type, wait: Duration) -> Result<Option<(R, u64, Duration)>, String> {
+        let began = self.send_request(ask, body)?;
+        let until = if matches!(answer, Type::Headers | Type::PeerAddrs) {
             began.checked_add(wait)
         } else {
             None
@@ -375,6 +529,7 @@ impl Session {
             let mut stream = ReplyStream {
                 socket: &self.conn,
                 until,
+                traffic: self.traffic.as_deref(),
             };
             let left = wait.saturating_sub(began.elapsed());
             if left.is_zero() {
@@ -405,18 +560,28 @@ impl Session {
             }
             if header.msg_type == answer {
                 let read: R = msg::read_body(&header, &mut stream, self.version).map_err(|_| "the answer could not be read".to_string())?;
+                let took = began.elapsed();
+                if until.is_some() && took >= wait {
+                    return Ok(None);
+                }
                 let bytes = header.msg_len.saturating_add(u64::try_from(MsgHeader::LEN).unwrap_or(0));
-                return Ok(Some((read, bytes, began.elapsed())));
+                return Ok(Some((read, bytes, took)));
             }
             match header.msg_type {
                 Type::Ping => {
-                    let _: Ping = msg::read_body(&header, &mut stream, self.version)
+                    let ping: Ping = msg::read_body(&header, &mut stream, self.version)
                         .map_err(|_| "the connection ended".to_string())?;
+                    self.remote_height = Some(ping.height);
                     let pong = Pong {
                         total_difficulty: self.work,
                         height: self.height,
                     };
                     self.send(Type::Pong, &pong)?;
+                }
+                Type::Pong => {
+                    let pong: Pong = msg::read_body(&header, &mut stream, self.version)
+                        .map_err(|_| "the connection ended".to_string())?;
+                    self.remote_height = Some(pong.height);
                 }
                 _ if header.msg_len <= MAX_OTHER_MESSAGE => {
                     msg::read_discard(header.msg_len, &mut stream).map_err(|_| "the connection ended".to_string())?;
@@ -425,6 +590,12 @@ impl Session {
             }
         }
     }
+}
+
+/// The bounded response to one GetHeaders request.
+pub(crate) struct HeaderBatch {
+    pub(crate) headers: Vec<BlockHeader>,
+    pub(crate) took: Duration,
 }
 
 /// A segment a node gave, and what it cost.
@@ -442,6 +613,96 @@ pub struct Piece<T> {
 }
 
 #[cfg(test)]
+mod bootstrap_tests {
+    use super::*;
+    use std::net::TcpListener;
+
+    fn protocol_error(error: impl std::fmt::Debug) -> io::Error {
+        io::Error::other(format!("{error:?}"))
+    }
+
+    fn send_wire(socket: &mut TcpStream, kind: Type, body: &[u8]) -> io::Result<u64> {
+        let len = u64::try_from(body.len()).map_err(io::Error::other)?;
+        let header = MsgHeader::new(kind, len);
+        let mut packet = ser::ser_vec(&header, ProtocolVersion::local()).map_err(io::Error::other)?;
+        packet.extend_from_slice(body);
+        socket.write_all(&packet)?;
+        u64::try_from(packet.len()).map_err(io::Error::other)
+    }
+
+    fn size<T: ser::Writeable>(body: &T) -> io::Result<u64> {
+        frame_size(body, ProtocolVersion::local()).ok_or_else(|| io::Error::other("fixture frame size"))
+    }
+
+    #[test]
+    fn bootstrap_meter_counts_handshake_referrals_and_rejected_header_bytes() -> io::Result<()> {
+        let net = fly_chain_headers::Net::Automated;
+        net.enter();
+        let genesis = net.genesis_hash();
+        let listener = TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], 0)))?;
+        let addr = listener.local_addr()?;
+        let neighbor = SocketAddr::from(([127, 0, 0, 1], 19000));
+        let thread = std::thread::spawn(move || -> io::Result<(u64, u64)> {
+            net.enter();
+            let version = ProtocolVersion::local();
+            let (mut socket, _) = listener.accept()?;
+            socket.set_read_timeout(Some(Duration::from_secs(4)))?;
+            let hand: Hand = msg::read_message(&mut socket, version, Type::Hand).map_err(protocol_error)?;
+            let mut client_sent = size(&hand)?;
+            assert_eq!(hand.genesis, Hash::from_vec(&genesis));
+            let shake = Shake {
+                version,
+                capabilities: Capabilities::UNKNOWN,
+                genesis: hand.genesis,
+                total_difficulty: hand.total_difficulty,
+                user_agent: "loopback".into(),
+            };
+            let raw = ser::ser_vec(&shake, version).map_err(io::Error::other)?;
+            let mut client_received = send_wire(&mut socket, Type::Shake, &raw)?;
+            let request: GetPeerAddrs = msg::read_message(&mut socket, version, Type::GetPeerAddrs)
+                .map_err(protocol_error)?;
+            client_sent = client_sent.saturating_add(size(&request)?);
+            let referrals = PeerAddrs { peers: vec![PeerAddr(neighbor)] };
+            let raw = ser::ser_vec(&referrals, version).map_err(io::Error::other)?;
+            client_received = client_received.saturating_add(send_wire(&mut socket, Type::PeerAddrs, &raw)?);
+            let ping: Ping = msg::read_message(&mut socket, version, Type::Ping)
+                .map_err(protocol_error)?;
+            client_sent = client_sent.saturating_add(size(&ping)?);
+
+            let loc: msg::Locator = msg::read_message(&mut socket, version, Type::GetHeaders)
+                .map_err(protocol_error)?;
+            assert_eq!(loc.hashes, [Hash::from_vec(&[1; 32]), Hash::from_vec(&[2; 32])]);
+            client_sent = client_sent.saturating_add(size(&loc)?);
+            let raw = ser::ser_vec(&msg::Headers { headers: Vec::new() }, version).map_err(io::Error::other)?;
+            client_received = client_received.saturating_add(send_wire(&mut socket, Type::Headers, &raw)?);
+
+            let loc: msg::Locator = msg::read_message(&mut socket, version, Type::GetHeaders)
+                .map_err(protocol_error)?;
+            client_sent = client_sent.saturating_add(size(&loc)?);
+            client_received = client_received.saturating_add(send_wire(
+                &mut socket, Type::Headers, &u16::MAX.to_be_bytes(),
+            )?);
+            Ok((client_received, client_sent))
+        });
+
+        let meter = Arc::new(Traffic::default());
+        let mut session = Session::connect(addr, genesis, 1, 0).map_err(io::Error::other)?;
+        session.set_traffic(meter.clone());
+        let began = Instant::now();
+        assert_eq!(session.discover_candidates().map_err(io::Error::other)?, Some(vec![neighbor]));
+        session.request_height().map_err(io::Error::other)?;
+        assert!(began.elapsed() >= ASK_GAP);
+        let batch = session.request_headers(&[[1; 32], [2; 32]]).map_err(io::Error::other)?
+            .ok_or_else(|| io::Error::other("missing header answer"))?;
+        assert!(batch.headers.is_empty());
+        assert!(session.request_headers(&[[3; 32]]).is_err());
+        let (received, sent) = thread.join().map_err(|_| io::Error::other("frame fixture panicked"))??;
+        assert_eq!((meter.received(), meter.sent()), (received, sent));
+        Ok(())
+    }
+}
+
+#[cfg(all(test, feature = "header-proofs-probe"))]
 #[allow(clippy::unwrap_used, clippy::arithmetic_side_effects, clippy::indexing_slicing)]
 mod tests {
     use super::*;

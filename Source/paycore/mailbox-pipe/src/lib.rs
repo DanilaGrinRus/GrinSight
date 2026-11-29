@@ -77,6 +77,7 @@ fn rest_text(c: Cut<'_>) -> Option<String> {
 pub struct PipeMailbox {
     link: Link,
     timeout: Duration,
+    reply_expiry_time: Option<u64>,
 }
 
 /// A transport that has been told its configuration and has not answered
@@ -110,12 +111,27 @@ impl Starting {
 
 fn named(r: Result<Link, String>, timeout: Duration) -> Result<PipeMailbox, String> {
     match r {
-        Ok(link) => Ok(PipeMailbox { link, timeout }),
+        Ok(link) => Ok(PipeMailbox { link, timeout, reply_expiry_time: None }),
         Err(why) => Err(why.replacen("it did not start", "the transport did not start", 1)),
     }
 }
 
 impl PipeMailbox {
+    fn publish_envelope(&mut self, envelope: &Envelope, tag: u8) -> Published {
+        let mut payload = envelope.event_id.to_vec();
+        payload.extend_from_slice(&envelope.expires_at.to_le_bytes());
+        payload.extend_from_slice(&envelope.bytes);
+        match self.ask(tag, &payload) {
+            Some((wire::PUBLISHED, body)) => match body.as_slice() {
+                [one] => published(*one).unwrap_or_else(|| self.confused(Published::Unknown)),
+                _ => self.confused(Published::Unknown),
+            },
+            Some(_) => self.confused(Published::Unknown),
+            None => Published::Unknown,
+        }
+    }
+
+
     fn start_time(config: &Config, timeout: Duration) -> Duration {
         Duration::from_secs(u64::from(config.start_timeout_secs)).max(timeout)
     }
@@ -186,6 +202,19 @@ impl PipeMailbox {
 }
 
 impl Mailbox for PipeMailbox {
+    fn note_reply_expiry_time(&mut self, time: u64) {
+        // A stale lower bound can delay reclamation, but cannot remove a
+        // reply early. Do not add an IPC round trip for each clock tick.
+        if self.reply_expiry_time.is_some_and(|last| time < last.saturating_add(60)) {
+            return;
+        }
+        match self.ask(wire::REPLY_EXPIRY_TIME, &time.to_le_bytes()) {
+            Some((wire::OK, body)) if body.is_empty() => self.reply_expiry_time = Some(time),
+            Some(_) => self.confused(()),
+            None => {}
+        }
+    }
+
     fn seal(&mut self, to: &[u8; 32], text: &str) -> Result<Envelope, String> {
         let mut payload = to.to_vec();
         payload.extend_from_slice(text.as_bytes());
@@ -208,17 +237,10 @@ impl Mailbox for PipeMailbox {
     }
 
     fn publish(&mut self, envelope: &Envelope) -> Published {
-        let mut payload = envelope.event_id.to_vec();
-        payload.extend_from_slice(&envelope.expires_at.to_le_bytes());
-        payload.extend_from_slice(&envelope.bytes);
-        match self.ask(wire::PUBLISH, &payload) {
-            Some((wire::PUBLISHED, body)) => match body.as_slice() {
-                [one] => published(*one).unwrap_or_else(|| self.confused(Published::Unknown)),
-                _ => self.confused(Published::Unknown),
-            },
-            Some(_) => self.confused(Published::Unknown),
-            None => Published::Unknown,
-        }
+        self.publish_envelope(envelope, wire::PUBLISH)
+    }
+    fn publish_chat(&mut self, envelope: &Envelope) -> Published {
+        self.publish_envelope(envelope, wire::PUBLISH_CHAT)
     }
 
     fn next_incoming(&mut self) -> Option<Incoming> {
@@ -236,6 +258,20 @@ impl Mailbox for PipeMailbox {
             Some((wire::NOTHING, _)) => None,
             Some(_) => self.confused(None),
             None => None,
+        }
+    }
+
+    fn owns_incoming(&mut self, incoming: &[u8; 32]) -> Result<bool, String> {
+        match self.ask(wire::OWNS, incoming) {
+            Some((wire::OK, body)) if body.is_empty() => Ok(true),
+            Some((wire::NOTHING, body)) if body.is_empty() => Ok(false),
+            _ => Err("Mailbox lookup unavailable".into()),
+        }
+    }
+    fn finish_incoming(&mut self, incoming: &[u8; 32]) -> Result<(), String> {
+        match self.ask(wire::DONE, incoming) {
+            Some((wire::OK, body)) if body.is_empty() => Ok(()),
+            _ => Err("Mailbox update unavailable".into()),
         }
     }
 
@@ -333,7 +369,7 @@ where
                     Err(_) => write_frame(writer, wire::NOT_SEALED, &[], MAX_FRAME)?,
                 }
             }
-            wire::PUBLISH => {
+            wire::PUBLISH | wire::PUBLISH_CHAT => {
                 let event_id = key(&mut c).ok_or_else(bad)?;
                 let expires_at = c.u64().ok_or_else(bad)?;
                 let envelope = Envelope {
@@ -341,7 +377,8 @@ where
                     expires_at,
                     bytes: c.0.to_vec(),
                 };
-                write_frame(writer, wire::PUBLISHED, &[code(mailbox.publish(&envelope))], MAX_FRAME)?;
+                let outcome = if tag == wire::PUBLISH_CHAT { mailbox.publish_chat(&envelope) } else { mailbox.publish(&envelope) };
+                write_frame(writer, wire::PUBLISHED, &[code(outcome)], MAX_FRAME)?;
             }
             wire::NEXT => {
                 if !c.done() {
@@ -364,6 +401,18 @@ where
                     None => write_frame(writer, wire::NOTHING, &[], MAX_FRAME)?,
                 }
             }
+            wire::OWNS => {
+                let incoming = key(&mut c).filter(|_| c.done()).ok_or_else(bad)?;
+                let result = match mailbox.owns_incoming(&incoming) {
+                    Ok(true) => wire::OK, Ok(false) => wire::NOTHING, Err(_) => wire::LOOKUP_FAILED,
+                };
+                write_frame(writer, result, &[], MAX_FRAME)?;
+            }
+            wire::REPLY_EXPIRY_TIME => {
+                let time = c.u64().filter(|_| c.done()).ok_or_else(bad)?;
+                mailbox.note_reply_expiry_time(time);
+                write_frame(writer, wire::OK, &[], MAX_FRAME)?;
+            }
             wire::RESEND => {
                 let incoming = key(&mut c).filter(|_| c.done()).ok_or_else(bad)?;
                 match mailbox.resend_reply(&incoming) {
@@ -378,8 +427,8 @@ where
             }
             wire::DONE => {
                 let incoming = key(&mut c).filter(|_| c.done()).ok_or_else(bad)?;
-                mailbox.done(&incoming);
-                write_frame(writer, wire::OK, &[], MAX_FRAME)?;
+                let result = if mailbox.finish_incoming(&incoming).is_ok() { wire::OK } else { wire::LOOKUP_FAILED };
+                write_frame(writer, result, &[], MAX_FRAME)?;
             }
             wire::PROBLEM => {
                 if !c.done() {

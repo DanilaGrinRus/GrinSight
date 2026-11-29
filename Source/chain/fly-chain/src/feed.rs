@@ -51,6 +51,9 @@ pub fn describe(view: &View) -> String {
     if let Some(failed) = &view.failed {
         return failed.clone();
     }
+    if let crate::node::WaypointState::Conflict(tip) = view.waypoint {
+        return format!("the peers' chain disagrees with the checkpoint from another device at block {}", tip.height);
+    }
     if !view.ready && view.point.autonomous() {
         return format!(
             "genesis bootstrap: height={}, work={}; tip freshness unknown; {}",
@@ -137,11 +140,12 @@ impl Feed {
 }
 
 impl View {
-    fn wallet_status(&self) -> Status {
+    pub(crate) fn wallet_status(&self) -> Status {
         let blocks = &self.blocks;
         let (selected, confirmed_time) = self.selection();
         Status {
             level: match blocks {
+                _ if self.waypoint.conflict() => Level::WaypointConflict,
                 Some(blocks) if blocks.at_tip => Level::AtTip,
                 Some(_) => Level::Behind,
                 None => Level::Unknown,
@@ -186,6 +190,16 @@ impl View {
 }
 
 impl ChainFeed for Feed {
+    fn checkpoint_control(&mut self, request: &str) -> Result<String, String> {
+        if request.is_empty() || request.len() > fly_paycore_chain_port::MAX_CHECKPOINT_CONTROL {
+            return Err("invalid checkpoint request size".into());
+        }
+        let (reply, answer) = sync_channel(1);
+        self.events.try_send(Event::CheckpointControl { request: request.into(), reply })
+            .map_err(|_| POINT_BUSY.to_string())?;
+        // Unlike a status read, this may verify all 420 samples and synchronize a file.
+        answer.recv().map_err(|_| "checkpoint worker stopped".to_string())?
+    }
     fn status(&mut self) -> Option<Status> {
         Some(self.view().wallet_status())
     }
@@ -208,6 +222,11 @@ impl ChainFeed for Feed {
     }
     fn old_outputs_since(&mut self, piece: u64, since: Tip) -> Result<OldOutputs, Unknown> {
         self.ask_old(piece, Some(since))
+    }
+    fn historical_kernel(&mut self, query: fly_paycore_chain_port::kernel::Query) -> Result<fly_paycore_chain_port::kernel::Answer, Unknown> {
+        let (reply, answer) = sync_channel(1);
+        self.events.try_send(Event::AskKernel { query, reply }).map_err(|_| Unknown)?;
+        answer.recv_timeout(ANSWER_WITHIN).map_err(|_| Unknown)?
     }
     fn set_tor(&mut self, off: bool) -> bool {
         let (reply, answer) = sync_channel(1);
@@ -296,6 +315,26 @@ mod tests {
         assert_eq!(told.confirmed_time, None);
         assert_eq!(told.selected, None);
         assert_eq!(told.tip, Some(Tip { height: 101, hash: [7; 32] }));
+    }
+
+    #[test]
+    fn waypoint_conflict_vetoes_a_quorum_selected_wallet_tip_and_unattended_signing() {
+        let clock = crate::node::clock_ms();
+        let pin = Tip { height: 20, hash: [9; 32] };
+        let current = Tip { height: 40, hash: [4; 32] };
+        let mut view = View {
+            selected: true, height: current.height, hash: current.hash,
+            clock: Some(fly_chain_tips::time::Time { at: std::time::Instant::now(), low_ms: clock, high_ms: clock }),
+            blocks: Some(BlocksView { at_tip: true, height: current.height, hash: current.hash, ..BlocksView::default() }),
+            waypoint: crate::node::WaypointState::Matched(pin),
+            ..View::default()
+        };
+        assert_eq!(view.wallet_status().selected, Some(current));
+        view.waypoint = crate::node::WaypointState::Conflict(pin);
+        let status = view.wallet_status();
+        assert!(status.confirmed_time.is_some());
+        assert_eq!(status.selected, None);
+        assert_eq!(status.level, Level::WaypointConflict);
     }
 
     /// The wallet stands on blocks. A header whose block cannot be applied

@@ -111,23 +111,52 @@ def run(args, root):
     source, copy, receiver = [root / name for name in ("source", "upgrade", "receiver")]
     for folder in (source, receiver):
         (folder / "data").mkdir(parents=True)
+        (folder / "data" / "ui.txt").write_text("lang=en\ntor=off\nnostr=off\n", encoding="utf-8")
     fixture = root / "chain"
     peer = f"dir:{fixture}"
     env = dict(os.environ, LOCALAPPDATA=str(root / "local"), APPDATA=str(root / "roaming"))
     for key in ("LOCALAPPDATA", "APPDATA"):
         Path(env[key]).mkdir()
-    cache = Path(env["LOCALAPPDATA"]) / "GrinSightLight" / "portable-runtime"
+    local = Path(env["LOCALAPPDATA"])
+    caches = {local / name / "portable-runtime" for name in ("GrinSightLight", "GrinSight")}
+
+    host_names = ("fly-paycore-host.exe", "grinsight-host.exe")
+
+    def unpacked_hosts():
+        return {host.resolve() for cache in caches for name in host_names
+                for host in cache.glob("*/bin/" + name)}
 
     def extract(package):
-        before = set(cache.glob("*/bin/fly-paycore-host.exe"))
-        subprocess.run([package, "--prepare-only"], cwd=package.parent, env=env,
-                       check=True, timeout=120, capture_output=True)
-        found = set(cache.glob("*/bin/fly-paycore-host.exe")) - before
-        require(len(found) == 1, "expected a distinct packaged runtime")
-        return found.pop()
+        before = unpacked_hosts()
+        prepared = subprocess.run([package, "--prepare-only"], cwd=package.parent, env=env,
+                                  check=True, timeout=120, capture_output=True, encoding="utf-8")
+        runtime_roots = [
+            Path(line[len("PORTABLE_RUNTIME="):]).resolve()
+            for line in prepared.stdout.splitlines()
+            if line.startswith("PORTABLE_RUNTIME=")
+        ]
+        if not runtime_roots and package.parent == source:
+            # The original portable GUI launcher can prepare without a
+            # standard output handle. Its isolated cache must grow by one.
+            found = unpacked_hosts() - before
+            require(len(found) == 1, "expected one new runtime from the old launcher")
+            return found.pop()
+        require(len(runtime_roots) == 1, "expected one launcher runtime")
+        runtime = runtime_roots[0]
+        require(runtime.parent in caches, "launcher used an unexpected cache")
+        hosts = [
+            runtime / "bin" / name for name in host_names
+            if (runtime / "bin" / name).is_file()
+        ]
+        require(len(hosts) == 1, "expected one packaged host")
+        return hosts[0]
+
+    def chain_for(host):
+        return args.old_chain if host == old and args.old_chain else args.chain
 
     def wallet(host, folder):
-        return Host(host, args.chain, folder, env, peer, profile=folder / "data" / "profile")
+        return Host(host, chain_for(host), folder, env, peer, profile=folder / "data" / "profile",
+                    use_default_guard=args.device_guard)
 
     exe_name = "GrinSight.exe"
     shutil.copyfile(args.old, source / exe_name)
@@ -168,25 +197,45 @@ def run(args, root):
 
     def read(host, folder):
         with wallet(host, folder) as p:
-            p.call("host.unlock", {"password": password})
+            unlocked = p.call("host.unlock", {"password": password})
+            if args.device_guard:
+                require(unlocked.get("guard_key") == "existing", "wallet changed its device guard")
             wait_ready(p)
             return observation(p, ops, fixture)
 
-    def open_window(host, label):
+    def open_window(host, label, profile_search=False):
         from upgrade_window import probe_portable
         expected = {"spendable": ["Available 5.00 GRIN", "Доступно 5.00 GRIN"],
                     "reserved": ["spendable · reserved 10.00 · maturing 0.00",
                                  "можно тратить · в резерве 10.00 · созревает 0.00"]}
         result = probe_portable(copy / exe_name, host.parent.parent, copy, copy / "data" / "profile",
-                                copy / "guard", args.chain, peer, env, password, expected=expected)
+                                None if args.device_guard else copy / "guard", chain_for(host), peer, env,
+                                password, expected=expected, profile_search=profile_search)
         log("window", version=label, **result)
         require(result["home_opened"], "could not open wallet home in " + label)
         require(all(result["visible"].get(k) for k in expected), "wallet home values missing in " + label)
         require(result["exit_code"] == 0, "window did not exit normally in " + label)
+        if profile_search:
+            require(result.get("profile_search_before_unlock"), "profile search was not usable before login")
 
     if args.window:
-        open_window(old, "0.4.6")
+        open_window(old, "before")
     before = read(old, copy)
+    if args.preserve_draft:
+        # This baseline already expires a prepared draft when its session ends.
+        # Verify that transition between two launches of the same executable.
+        draft_initial, = [r for r in initial["history"]["sends"] if r["op"] == ops["prepared"]]
+        draft_before, = [r for r in before["history"]["sends"] if r["op"] == ops["prepared"]]
+        initial_details = initial["details"]["prepared"]
+        before_details = before["details"]["prepared"]
+        require(draft_initial["locked"] is False and draft_before["locked"] is True
+                and draft_before["session_expired"] is True
+                and before_details["session_expired"] is True
+                and initial_details["reserve"] == before_details["reserve"],
+                "the old executable did not preserve and expire its prepared draft")
+        draft_initial["locked"] = True
+        draft_initial["session_expired"] = True
+        initial_details["session_expired"] = True
     compare_wallets(initial, before, "reopen_old")
     first_files = inventory(copy)
     shutil.copyfile(args.new, copy / exe_name)
@@ -198,24 +247,25 @@ def run(args, root):
     log("only_exe_replaced", portable_sha256=sha(copy / exe_name), host_sha256=sha(new),
         other_files_unchanged=len(first_files)-1)
     if args.window:
-        open_window(new, "0.4.7A")
+        open_window(new, "after", args.device_guard)
     after = read(new, copy)
-    # The new format retires the signing session of an unarmed old draft.
-    # Account for this one directional change, without ignoring the field on
-    # other operations or allowing reserved coins to be released.
-    draft_before, = [r for r in before["history"]["sends"] if r["op"] == ops["prepared"]]
-    draft_after, = [r for r in after["history"]["sends"] if r["op"] == ops["prepared"]]
-    require(draft_before["locked"] is False and draft_after["locked"] is True
-            and after["details"]["prepared"]["session_expired"] is True
-            and after["details"]["prepared"]["reserve"] == before["details"]["prepared"]["reserve"],
-            "unexpected transition of pending draft")
-    draft_before["locked"] = True
+    if not args.preserve_draft:
+        # The new format retires the signing session of an unarmed old draft.
+        # Account for this one directional change, without ignoring the field on
+        # other operations or allowing reserved coins to be released.
+        draft_before, = [r for r in before["history"]["sends"] if r["op"] == ops["prepared"]]
+        draft_after, = [r for r in after["history"]["sends"] if r["op"] == ops["prepared"]]
+        require(draft_before["locked"] is False and draft_after["locked"] is True
+                and after["details"]["prepared"]["session_expired"] is True
+                and after["details"]["prepared"]["reserve"] == before["details"]["prepared"]["reserve"],
+                "unexpected transition of pending draft")
+        draft_before["locked"] = True
     compare_wallets(before, after, "upgrade")
     again = read(new, copy)
     compare_wallets(after, again, "restart_new")
     require(original == inventory(source), "original test profile was modified")
     log("wallet_comparison_pass", address_identical=True, output_list_identical=True,
-        balance_nanogrin=after["balance"], history_and_operation_ids_identical=True,
+        balance_identical=True, history_and_operation_ids_identical=True,
         operations={k:v["state"] for k,v in after["details"].items()},
         output_counts={s:sum(o["state"] == s for o in after["outputs"]["outputs"])
                        for s in ("spendable", "reserved", "immature")},
@@ -229,7 +279,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("old", "new", "chain", "fixture"):
         parser.add_argument("--" + name, type=lambda v: Path(v).resolve(strict=True), required=True)
+    parser.add_argument("--old-chain", type=lambda v: Path(v).resolve(strict=True),
+                        help="the fixture executable for the old chain-pipe version")
     parser.add_argument("--window", action="store_true")
+    parser.add_argument("--preserve-draft", action="store_true",
+                        help="both builds already enforce the current draft signing rule")
+    parser.add_argument("--device-guard", action="store_true",
+                        help="test the default guard paths within the temporary LOCALAPPDATA")
     args = parser.parse_args()
     with temporary_install() as directory:
         run(args, directory)

@@ -235,7 +235,7 @@ where F: FnMut(PublicKey) -> Fut, Fut: Future<Output = Result<ContactSession, Se
             Ok((_, OutgoingStatus::Unacknowledged { delivery_window_expired: true })) => ResumeState::Expired,
             Ok((identity, OutgoingStatus::Unacknowledged { delivery_window_expired: false })) => {
                 if attempts >= max_attempts || active.is_some_and(|value| !value.load(Ordering::SeqCst)) { ResumeState::Deferred } else {
-                    attempts += 1;
+                    attempts = attempts.saturating_add(1);
                     next_after = Some(slot);
                     match connect(identity.recipient).await {
                         Err(_) => ResumeState::Pending,
@@ -264,11 +264,12 @@ where F: FnMut(PublicKey) -> Fut, Fut: Future<Output = Result<ContactSession, Se
 
 #[cfg(test)]
 mod tests {
+    use crate::checked::{Checked, TestResult};
     use super::*;
     use std::sync::{Arc, atomic::{AtomicUsize, Ordering}};
 
     #[tokio::test]
-    async fn periodic_worker_finishes_inflight_pass_and_stops_without_retry() {
+    async fn periodic_worker_finishes_inflight_pass_and_stops_without_retry() -> TestResult {
         let (stop, receiver) = tokio::sync::watch::channel(false);
         let (state, state_receiver) = tokio::sync::watch::channel(RecoveryWorkerState::Starting);
         let started = Arc::new(tokio::sync::Notify::new());
@@ -286,13 +287,14 @@ mod tests {
                 }
             }).await;
         });
-        tokio::time::timeout(Duration::from_secs(2), started.notified()).await.unwrap();
+        tokio::time::timeout(Duration::from_secs(2), started.notified()).await.checked()?;
         assert_eq!(*state_receiver.borrow(), RecoveryWorkerState::Running);
         stop.send_replace(true);
         assert!(!worker.is_finished());
         release.notify_one();
-        tokio::time::timeout(Duration::from_secs(2), worker).await.unwrap().unwrap();
+        tokio::time::timeout(Duration::from_secs(2), worker).await.checked()?.checked()?;
         assert_eq!(calls.load(Ordering::SeqCst), 1);
         assert_eq!(*state_receiver.borrow(), RecoveryWorkerState::Stopped);
+        Ok(())
     }
 }

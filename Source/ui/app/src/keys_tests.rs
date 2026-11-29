@@ -33,9 +33,9 @@ impl Platform for Plain {
     }
 }
 
-struct WithClipboard {
-    window: Rc<MinimalSoftwareWindow>,
-    held: Rc<RefCell<String>>,
+pub(crate) struct WithClipboard {
+    pub(crate) window: Rc<MinimalSoftwareWindow>,
+    pub(crate) held: Rc<RefCell<String>>,
 }
 
 impl Platform for WithClipboard {

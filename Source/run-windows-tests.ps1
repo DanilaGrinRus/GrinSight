@@ -60,7 +60,7 @@ foreach ($crate in 'store', 'keys', 'mailbox', 'pipe-link', 'mailbox-pipe', 'cha
 # more the first time, when the elliptic curve code is built optimized); the program against nodes made of the
 # Grin network code ("test-net"); then the product build; the public nodes' crate; Tor (only its checks: the live
 # test is run-live-tor-send-test.ps1)
-foreach ($run in @(@('headers', '--features testkit'), @('state', '--features testkit'), @('fly-chain', '--features test-net'), @('fly-chain', ''), @('tips', ''), @('tor', ''))) {
+foreach ($run in @(@('headers', '--features testkit'), @('state', '--features testkit'), @('fly-chain', '--features test-net'), @('fly-chain', '--features test-net,header-proofs-probe'), @('fly-chain', ''), @('tips', ''), @('tor', ''))) {
     $crate = $run[0]; $extra = $run[1]
     $dir = Join-Path $root "chain\$crate"
     Say "=== chain/$crate $extra ==="
@@ -73,6 +73,14 @@ foreach ($run in @(@('headers', '--features testkit'), @('state', '--features te
     Say "exit=$code seconds=$secs"
     $summary += "chain/$crate $extra exit=$code seconds=$secs"
 }
+Say "=== fly-chain release without header-proofs-probe ==="
+Push-Location (Join-Path $root 'chain\fly-chain')
+$probeOutput = @(cmd /c "cargo run --release --locked --offline --quiet --bin fly-chain -- proofs 2>&1")
+$probeCode = $LASTEXITCODE
+Pop-Location
+$probeOutput | Out-File -FilePath $log -Append -Encoding utf8
+$probeOff = $probeCode -eq 2 -and ($probeOutput -match '--features header-proofs-probe').Count -eq 1
+$summary += "chain/fly-chain proofs exit=$probeCode expected=2 deferred=$probeOff"
 # Tor for payments to and from the wallet's address (only its checks: the live test is run-live-onion-test.ps1)
 Say "=== onion ==="
 Push-Location (Join-Path $root 'onion')
@@ -136,3 +144,4 @@ $errors | ForEach-Object { Say $_ }
 Say "finished $(Get-Date -Format s)"
 Write-Host ""
 Write-Host "Log: $log"
+if (-not $probeOff) { exit 1 }

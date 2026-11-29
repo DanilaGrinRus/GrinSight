@@ -33,7 +33,7 @@ $null = [IO.Directory]::CreateDirectory($localDir)
 $outer = Join-Path $appDir 'GrinSight.exe'
 [IO.File]::Copy($exeSource, $outer, $false)
 $zipHash = (Get-FileHash -LiteralPath $zipSource -Algorithm SHA256).Hash.ToLowerInvariant()
-$runtime = Join-Path $localDir ("GrinSightLight\portable-runtime\" + $zipHash)
+$runtime = Join-Path $localDir ("GrinSight\portable-runtime\" + $zipHash)
 
 function Start-TestProcess([string[]]$Argv, [string]$AppData = $localDir) {
     $info = New-Object Diagnostics.ProcessStartInfo
@@ -71,7 +71,7 @@ $archive = [IO.Compression.ZipFile]::OpenRead($zipSource)
 try {
     foreach ($entry in $archive.Entries) {
         $name = $entry.FullName.Replace('\','/')
-        if ($name -notmatch '^(?:[^/]+/)?(?<file>GrinSight\.exe|bin/fly-(?:chain|mailbox|paycore-host|onion)\.exe|README\.txt|LICENSE-GPL-3\.0\.txt|SHA256SUMS\.txt)$') { continue }
+        if ($name -notmatch '^(?:[^/]+/)?(?<file>GrinSight\.exe|bin/grinsight-(?:chain|mailbox|host|onion)\.exe|README\.txt|LICENSE-GPL-3\.0\.txt|SHA256SUMS\.txt)$') { continue }
         $relative = $Matches.file.Replace('/','\')
         if ($expected.ContainsKey($relative)) { throw "Duplicate entry for $relative." }
         $stream = $entry.Open()
@@ -80,7 +80,7 @@ try {
         } finally { $stream.Dispose() }
     }
 } finally { $archive.Dispose(); $digester.Dispose() }
-foreach ($name in @('GrinSight.exe', 'bin\fly-chain.exe', 'bin\fly-paycore-host.exe', 'bin\fly-mailbox.exe',
+foreach ($name in @('GrinSight.exe', 'bin\grinsight-chain.exe', 'bin\grinsight-host.exe', 'bin\grinsight-mailbox.exe',
     'README.txt', 'LICENSE-GPL-3.0.txt', 'SHA256SUMS.txt')) {
     if (-not $expected.ContainsKey($name)) { throw "Reference ZIP is missing $name." }
 }
@@ -114,7 +114,7 @@ foreach ($name in $before.Keys) {
 # Recreate the residue of a stopped extraction. Only remove the disposable copy
 # that this invocation extracted under Work; verify its entire path before doing so.
 $bin = Join-Path $runtime 'bin'
-$victim = [IO.Path]::GetFullPath((Join-Path $bin 'fly-mailbox.exe'))
+$victim = [IO.Path]::GetFullPath((Join-Path $bin 'grinsight-mailbox.exe'))
 $parent = $victim
 while ($parent -ne $root) {
     if (-not $parent.StartsWith($root + '\', [StringComparison]::OrdinalIgnoreCase)) {
@@ -132,7 +132,7 @@ Wait-TestProcess (Start-TestProcess @('--prepare-only')) 'Partial file recovery'
 $repaired = Get-RuntimeTimes
 if (Test-Path -LiteralPath $partial) { throw 'Recovery left the unfinished file in place.' }
 foreach ($name in $before.Keys) {
-    if ($name -ne 'bin\fly-mailbox.exe' -and $before[$name] -ne $repaired[$name]) {
+    if ($name -ne 'bin\grinsight-mailbox.exe' -and $before[$name] -ne $repaired[$name]) {
         throw "Partial recovery rewrote unrelated $name."
     }
 }
@@ -141,8 +141,8 @@ foreach ($name in $before.Keys) {
 # holds an unfinished runtime file. Fast disks may finish before it is observed.
 $killLocal = Join-Path $root 'interruption cache'
 $null = [IO.Directory]::CreateDirectory($killLocal)
-$killRuntime = Join-Path $killLocal ("GrinSightLight\portable-runtime\" + $zipHash)
-$unfinished = @('GrinSight.exe.partial','bin\fly-chain.exe.partial','bin\fly-mailbox.exe.partial','bin\fly-paycore-host.exe.partial') |
+$killRuntime = Join-Path $killLocal ("GrinSight\portable-runtime\" + $zipHash)
+$unfinished = @('GrinSight.exe.partial','bin\grinsight-chain.exe.partial','bin\grinsight-mailbox.exe.partial','bin\grinsight-host.exe.partial') |
     ForEach-Object { Join-Path $killRuntime $_ }
 $child = Start-TestProcess @('--prepare-only') $killLocal
 $observation = [Diagnostics.Stopwatch]::StartNew()
@@ -176,7 +176,7 @@ if ($killed) {
 # Double-click equivalent. Both paths are unique to this test, so it cannot
 # close a different wallet. Require a visible child window AND the embedded host.
 $uiPath = Join-Path $runtime 'GrinSight.exe'
-$hostPath = Join-Path $bin 'fly-paycore-host.exe'
+$hostPath = Join-Path $bin 'grinsight-host.exe'
 function Find-TestProcess([string]$File) {
     $name = [IO.Path]::GetFileNameWithoutExtension($File)
     Get-Process -Name $name -ErrorAction SilentlyContinue | Where-Object {

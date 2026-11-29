@@ -29,4 +29,8 @@ getrandom = "0.2"
 name = "headers"
 required-features = ["testkit"]
 
+[[example]]
+name = "genesis_bench"
+required-features = ["testkit"]
+
 [workspace]

@@ -1,6 +1,9 @@
 //! Sequential header validation from the exact genesis of one network.
 //! The local clock only supplies an upper admission bound; passing this
 //! verifier does not establish freshness or validate historical block bodies.
+mod batch;
+pub use batch::PrecheckedHeader;
+
 use std::collections::VecDeque;
 
 use crate::checkpoint::{self, Parts};
@@ -97,9 +100,85 @@ impl GenesisVerifier {
         &self.peaks
     }
 
+    /// Restore the verifier from a locally authenticated contiguous window.
+    /// The caller first binds each header and its work to the committed index.
+    /// This checks the shape of the window, the links and the PMMR frontier.
+    pub fn resume_local(
+        net: Net,
+        headers: &[BlockHeader],
+        mut peaks: Peaks,
+        mut preceding_work: Option<u64>,
+    ) -> Result<Self, GenesisError> {
+        net.enter();
+        let first = headers.first().ok_or(rules::Reject::Height)?;
+        let last = headers.last().ok_or(rules::Reject::Height)?;
+        let required = last.height.saturating_add(1).min(DMA_WINDOW.saturating_add(1));
+        if first.height != peaks.leaves()
+            || u64::try_from(headers.len()).unwrap_or(0) < required
+            || preceding_work.is_none() != (first.height == 0)
+        {
+            return Err(rules::Reject::Height.into());
+        }
+        let mut entries = VecDeque::with_capacity(3);
+        let mut difficulty = VecDeque::new();
+        let window = usize::try_from(DMA_WINDOW.saturating_add(1)).map_err(|_| rules::Reject::Arithmetic)?;
+        let mut previous_hash = None;
+        for header in headers {
+            if header.height != peaks.leaves() {
+                return Err(rules::Reject::Height.into());
+            }
+            if header.height == 0 {
+                if header != &genesis(net) {
+                    return Err(GenesisError::WrongGenesis);
+                }
+            } else if header.prev_root != peaks.root() || previous_hash.is_some_and(|hash| header.prev_hash != hash) {
+                return Err(rules::Reject::Link.into());
+            }
+            let total = header.total_difficulty().to_num();
+            let work = total.checked_sub(preceding_work.unwrap_or(0)).filter(|work| *work > 0).ok_or(rules::Reject::Work)?;
+            difficulty.push_front(difficulty_info(header, Difficulty::from_num(work))?);
+            difficulty.truncate(window);
+            if entries.len() == 3 {
+                entries.pop_front();
+            }
+            entries.push_back(Entry { header: header.clone(), before: peaks.clone() });
+            peaks.append(header).map_err(|_| rules::Reject::Root)?;
+            previous_hash = Some(header.hash());
+            preceding_work = Some(total);
+        }
+        let tip = entries.pop_back().ok_or(rules::Reject::Height)?;
+        Ok(Self { net, tip, previous: entries, peaks, difficulty })
+    }
+
     /// Validate the next header and atomically advance in-memory state.
     /// A failed check leaves all frontiers and difficulty inputs untouched.
     pub fn push(&mut self, header: &BlockHeader, now: u64) -> Result<(), GenesisError> {
+        self.push_with(header, now, rules::check_any_era)
+    }
+
+    /// Precheck independent consensus rules concurrently. Every result is
+    /// bound to its original header and retains its place in the batch.
+    pub fn precheck<'a>(&self, headers: &'a [BlockHeader]) -> Vec<PrecheckedHeader<'a>> {
+        batch::precheck(self.net, headers)
+    }
+
+    /// Verify the next prechecked header, with the same rejection order as
+    /// [`Self::push`]. All link, clock, work and difficulty checks still run.
+    pub fn push_checked(
+        &mut self,
+        checked: &PrecheckedHeader<'_>,
+        now: u64,
+    ) -> Result<(), GenesisError> {
+        let net = self.net;
+        self.push_with(checked.header(), now, |_| checked.result(net))
+    }
+
+    fn push_with(
+        &mut self,
+        header: &BlockHeader,
+        now: u64,
+        check: impl FnOnce(&BlockHeader) -> Result<(), rules::Reject>,
+    ) -> Result<(), GenesisError> {
         self.net.enter();
         let prev = self.tip();
         if prev.height.checked_add(1) != Some(header.height) {
@@ -115,7 +194,7 @@ impl GenesisVerifier {
             return Err(GenesisError::Future);
         }
         let work = if consensus::header_version(header.height) < HeaderVersion(5) {
-            rules::check_any_era(header)?;
+            check(header)?;
             let work = rules::linked_work(prev, header)?;
             // Reproduce DifficultyIter, newest first including the genesis
             // difficulty. The Grin function performs the early-history padding.
@@ -142,7 +221,7 @@ impl GenesisVerifier {
         } else {
             // Select WTEMA by *child* height, including the first two v5 headers.
             let older = &self.previous.back().ok_or(rules::Reject::Height)?.header;
-            rules::check_step(older, prev, header)?;
+            rules::check_step_with(older, prev, header, check)?;
             header
                 .total_difficulty()
                 .to_num()

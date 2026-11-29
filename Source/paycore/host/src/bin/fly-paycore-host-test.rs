@@ -5,7 +5,7 @@
 //! new profile may be given funds: `"test": {"funds": ["5000000000", ...]}`
 //! in `host.profile.create` puts those outputs into the first block.
 #![forbid(unsafe_code)]
-use fly_paycore_bridge::ports::{Broadcaster, ChainView, Clock};
+use fly_paycore_bridge::ports::{Broadcaster, ChainView, Clock, PaymentBasis};
 use fly_paycore_host::{ChainPorts, HostCore, Setup};
 use fly_paycore_keys::path::KeyPath;
 use fly_paycore_wallet::{Advance, Broadcast, ChainState};
@@ -29,6 +29,15 @@ impl Clock for Time {
 }
 struct View;
 impl ChainView for View {
+    fn payment_basis(&self) -> PaymentBasis {
+        PaymentBasis {
+            state: ChainState::AtTip,
+            selected: Some((2, [2; 32])),
+            confirmed_time: Time.confirmed_time(),
+            k_conf: self.k_conf(),
+            signing_block: None,
+        }
+    }
     fn chain_state(&self) -> ChainState {
         ChainState::AtTip
     }

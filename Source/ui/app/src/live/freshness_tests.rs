@@ -1,3 +1,4 @@
+use crate::checked::{Checked, TestResult};
 use super::*;
 use slint::Model;
 
@@ -19,14 +20,15 @@ enum Wallet {
 
 fn refresh(app: &App, history: &str, host_report: &str, wallet: Wallet) {
     let report = format!("headers verified to {HEIGHT} from {history}; blocks applied to the tip, {HEIGHT}; {host_report}");
-    let mut wallet_reads = 0;
+    let mut wallet_reads = 0u32;
+    let mut split_method = None;
     let view = gather_from(None, Some(false), |method, _| {
         Ok(match method {
             "host.status" => {
                 json!({"network":"main","chain":{"configured":true,"phase":"ready","problem":report}})
             }
             "paycore.wallet.chain_status" => {
-                wallet_reads += 1;
+                wallet_reads = wallet_reads.saturating_add(1);
                 let (selected, timestamp) = match wallet {
                     Wallet::Confirmed => (true, Some(CONFIRMED_TIME)),
                     Wallet::QuorumLost => (false, Some(CONFIRMED_TIME)),
@@ -43,7 +45,8 @@ fn refresh(app: &App, history: &str, host_report: &str, wallet: Wallet) {
                 })
             }
             "paycore.chain.status" | "paycore.balance" => {
-                panic!("split wallet refresh through {method}")
+                split_method = Some(method.to_owned());
+                return Err(CallError::Gone);
             }
             "paycore.search.status" => json!({"state":"done"}),
             _ => Value::Null,
@@ -53,10 +56,11 @@ fn refresh(app: &App, history: &str, host_report: &str, wallet: Wallet) {
         wallet_reads, 1,
         "each refresh must read one wallet snapshot"
     );
+    assert_eq!(split_method, None, "wallet refresh must use a single call");
     apply(app, view);
 }
 
-fn assert_window(app: &App, wallet: Wallet) {
+fn assert_window(app: &App, wallet: Wallet) -> TestResult {
     let verified = matches!(wallet, Wallet::Confirmed);
     let clock_confirmed = matches!(wallet, Wallet::Confirmed | Wallet::QuorumLost);
     let no_reply = matches!(wallet, Wallet::NoReply);
@@ -64,13 +68,13 @@ fn assert_window(app: &App, wallet: Wallet) {
         app.get_sync_stages()
             .iter()
             .find(|s| s.label == label)
-            .unwrap()
+            .checked()
     };
     let detail = |label: &str| {
         app.get_sync_rows()
             .iter()
             .find(|r| r.label == label)
-            .unwrap()
+            .checked()
     };
 
     assert_eq!(app.get_verified_good(), verified, "{wallet:?}: banner");
@@ -79,7 +83,7 @@ fn assert_window(app: &App, wallet: Wallet) {
         assert!(app.get_sync_readiness().starts_with(app.get_verified_chip().as_str()));
     }
     assert_eq!(
-        app.get_verified().contains(&fill(tr("Your wallet is ready to use. Public nodes verified the tip at block {}.", "Кошельком можно пользоваться. Публичные ноды подтвердили вершину на блоке {}."), &[&HEIGHT.to_string()])),
+        app.get_verified().contains(&fill(tr("Your wallet is ready to use. Public nodes verified the tip at block {}.", "Можно пользоваться. Публичные ноды подтвердили блок {}."), &[&HEIGHT.to_string()])),
         verified,
         "the readiness message must disappear as soon as verification is lost"
     );
@@ -91,17 +95,17 @@ fn assert_window(app: &App, wallet: Wallet) {
         assert_eq!(app.get_balance(), "—");
     } else {
         assert_eq!(app.get_balance().as_str(), amount(BALANCE));
-        assert!(detail(tr("Confirmation", "Подтверждение"))
+        assert!(detail(tr("Confirmation", "Подтверждение"))?
             .value
             .contains("19"));
     }
-    let blocks = stage(tr("Blocks", "Блоки"));
+    let blocks = stage(tr("Blocks", "Блоки"))?;
     assert!(blocks.value.contains("4 122 001"));
     assert_eq!(
         blocks.tone, 1,
         "local block progress survives a lost quorum"
     );
-    let tip = stage(tr("Tip", "Вершина"));
+    let tip = stage(tr("Tip", "Вершина"))?;
     assert_eq!(tip.tone == 1, verified, "{wallet:?}: tip: {}", tip.value);
     if verified {
         assert_ne!(
@@ -120,7 +124,7 @@ fn assert_window(app: &App, wallet: Wallet) {
             )
         );
     }
-    let chosen = detail(tr("Chosen tip", "Выбранная вершина"));
+    let chosen = detail(tr("Chosen tip", "Выбранная вершина"))?;
     assert_eq!(
         chosen.tone == 1,
         verified,
@@ -130,14 +134,14 @@ fn assert_window(app: &App, wallet: Wallet) {
     if verified {
         assert!(chosen.value.contains("4 122 001"));
     }
-    let wallet_detail = detail(tr("Wallet", "Кошелёк"));
+    let wallet_detail = detail(tr("Wallet", "Кошелёк"))?;
     assert_eq!(
         wallet_detail.tone == 1,
         verified,
         "{wallet:?}: wallet: {}",
         wallet_detail.value
     );
-    let time = detail(tr("Time", "Время"));
+    let time = detail(tr("Time", "Время"))?;
     assert_eq!(
         time.tone == 1,
         clock_confirmed,
@@ -160,6 +164,7 @@ fn assert_window(app: &App, wallet: Wallet) {
         tip.value,
         time.value
     );
+    Ok(())
 }
 
 #[test]
@@ -198,7 +203,7 @@ fn fresh_and_returning_profiles_show_local_blocks_separately_from_quorum_and_tim
         println!("{locale}, {history}");
         if history == returning {
             refresh(&app, history, POSITIVE_REPORT, Wallet::Confirmed);
-            assert_window(&app, Wallet::Confirmed);
+            assert_window(&app, Wallet::Confirmed)?;
         }
         for lost in [
             Wallet::QuorumLost,
@@ -207,12 +212,12 @@ fn fresh_and_returning_profiles_show_local_blocks_separately_from_quorum_and_tim
             Wallet::NoReply,
         ] {
             refresh(&app, history, POSITIVE_REPORT, lost);
-            assert_window(&app, lost);
+            assert_window(&app, lost)?;
             refresh(&app, history, NEGATIVE_REPORT, Wallet::Confirmed);
-            assert_window(&app, Wallet::Confirmed);
+            assert_window(&app, Wallet::Confirmed)?;
         }
         refresh(&app, history, "public nodes did not confirm the tip (1 answered, 3 needed, 1 named it)", Wallet::QuorumLost);
-        let tip = app.get_sync_stages().iter().find(|s| s.label == tr("Tip", "Вершина")).unwrap();
+        let tip = app.get_sync_stages().iter().find(|s| s.label == tr("Tip", "Вершина")).checked()?;
         assert!(tip.value.starts_with(tr("public nodes did not confirm the tip", "публичные ноды не подтвердили вершину")));
         assert!(tip.value.contains('3'));
         // Selection alone cannot mark the wallet ready when the balance reply is missing.

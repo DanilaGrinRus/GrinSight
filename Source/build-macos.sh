@@ -13,12 +13,14 @@ TOOLCHAIN=${TOOLCHAIN:-1.99.1}
 TARGETS=${TARGETS:-"aarch64-apple-darwin x86_64-apple-darwin"}
 OUT="$ROOT/dist-macos"
 STAMP=$(date +%Y%m%d-%H%M)
-# the version is the window's own: one line of ui/app/src/lib.rs
-VER=$(sed -nE 's/^pub const APP_VERSION: \&str = "([0-9]+\.[0-9]+\.[0-9]+A?)";.*/\1/p' "$ROOT/ui/app/src/lib.rs")
-[ -n "$VER" ] || { echo "no APP_VERSION in ui/app/src/lib.rs"; exit 2; }
+VER=$(awk -v field=display -f "$ROOT/package-version.awk" "$ROOT/ui/app/src/lib.rs")
+numeric_version=$(awk -v field=numeric -f "$ROOT/package-version.awk" "$ROOT/ui/app/src/lib.rs")
+bundle_version=$(awk -v field=bundle -f "$ROOT/package-version.awk" "$ROOT/ui/app/src/lib.rs")
 [[ $(uname -s) == Darwin ]] || { echo "Requires macOS, Xcode command line tools, codesign and hdiutil."; exit 2; }
-numeric_version=${VER%A}
 say() { echo "$(date +%H:%M:%S) $*"; }
+if [[ -n "${GRINSIGHT_RELEASE_SOURCE_TREE:-}" ]]; then
+  python3 "$ROOT/tools-release/build-record.py" begin --allow-registry
+fi
 
 rustup toolchain install "$TOOLCHAIN" --profile minimal >/dev/null
 for t in $TARGETS; do rustup target add --toolchain "$TOOLCHAIN" "$t" >/dev/null; done
@@ -64,8 +66,12 @@ universal() { # name, destination
   lipo -create "${parts[@]}" -output "$2"
   chmod 755 "$2"
 }
-universal fly-ui "$APP/Contents/MacOS/GrinSight"
-for p in fly-paycore-host fly-chain fly-mailbox fly-onion; do universal "$p" "$APP/Contents/MacOS/bin/$p"; done
+MACOS="$APP/Contents/MacOS"
+universal fly-ui "$MACOS/grinsight"
+universal fly-paycore-host "$MACOS/bin/grinsight-host"
+universal fly-chain "$MACOS/bin/grinsight-chain"
+universal fly-mailbox "$MACOS/bin/grinsight-mailbox"
+universal fly-onion "$MACOS/bin/grinsight-onion"
 
 # the icon, from the app's own picture
 ICONSET="$OUT/icon.iconset"
@@ -85,10 +91,10 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleName</key><string>GrinSight</string>
   <key>CFBundleDisplayName</key><string>GrinSight</string>
   <key>CFBundleIdentifier</key><string>org.grinsight.fly</string>
-  <key>CFBundleVersion</key><string>${numeric_version}</string>
+  <key>CFBundleVersion</key><string>${bundle_version}</string>
   <key>CFBundleShortVersionString</key><string>${numeric_version}</string>
   <key>GrinSightRelease</key><string>${VER}</string>
-  <key>CFBundleExecutable</key><string>GrinSight</string>
+  <key>CFBundleExecutable</key><string>grinsight</string>
   <key>CFBundleIconFile</key><string>GrinSight</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>LSMinimumSystemVersion</key><string>11.0</string>
@@ -96,19 +102,21 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </dict>
 </plist>
 PLIST
+[[ $(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Contents/Info.plist") == "$bundle_version" ]]
+[[ $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist") == "$numeric_version" ]]
 cp "$ROOT/dist-files/LICENSE-GPL-3.0.txt" "$APP/Contents/Resources/"
 for font in Inter DejaVu WalletCJK; do
   cp "$ROOT/ui/app/fonts/LICENSE-$font.txt" "$APP/Contents/Resources/"
 done
 
 # ad-hoc signatures (no identity): macOS on Apple silicon runs nothing without one
-for b in "$APP/Contents/MacOS/bin/"* "$APP/Contents/MacOS/GrinSight"; do codesign --force -s - "$b"; done
+for b in "$MACOS/bin/"* "$MACOS/grinsight"; do codesign --force -s - "$b"; done
 codesign --force -s - "$APP"
-lipo -info "$APP/Contents/MacOS/GrinSight"
+lipo -info "$MACOS/grinsight"
 
 say "scenario against the packed programs"
 T=$(mktemp -d)
-if "$APP/Contents/MacOS/GrinSight" --scenario "$T/out" --host "$APP/Contents/MacOS/bin/fly-paycore-host" --profile "$T/p" --guard-dir "$T/g"; then
+if "$MACOS/grinsight" --scenario "$T/out" --host "$MACOS/bin/grinsight-host" --profile "$T/p" --guard-dir "$T/g"; then
   say "scenario: passed"
 else
   say "scenario: FAILED"; tail -5 "$T/out/scenario.log" 2>/dev/null || true; exit 1
@@ -117,7 +125,7 @@ cp "$T/out/scenario.log" "$OUT/scenario.log"
 rm -rf "$T"
 
 codesign --verify --deep --strict "$APP"
-for program in "$APP/Contents/MacOS/GrinSight" "$APP/Contents/MacOS/bin/"*; do
+for program in "$MACOS/grinsight" "$MACOS/bin/"*; do
   lipo "$program" -verify_arch arm64 x86_64
 done
 DMG="$OUT/GrinSight-$VER-macos-universal.dmg"
@@ -133,4 +141,9 @@ fi
 hdiutil detach "$mountpoint"
 rmdir "$mountpoint"
 (cd "$OUT" && shasum -a 256 "$(basename "$DMG")" > SHA256SUMS.txt && cat SHA256SUMS.txt)
+if [[ -n "${GRINSIGHT_RELEASE_SOURCE_TREE:-}" ]]; then
+  restore_configs
+  disabled_cfgs=()
+  python3 "$ROOT/tools-release/build-record.py" record "$VER" macos-universal "$DMG"
+fi
 say "done: $DMG"

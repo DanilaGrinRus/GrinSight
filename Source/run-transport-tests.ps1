@@ -1,7 +1,7 @@
 # GrinSight v0.2: build and test the working copy of the message transport on Windows.
 # Run from any folder:  powershell -ExecutionPolicy Bypass -File C:\DHW\GrinFlySight\core-v0.2\run-transport-tests.ps1
-# The first build is long (the Tor client is compiled). Uses the vendored crates of
-# C:\DHW\GrinSight\FlyClient\.tools; downloads nothing. Writes one log next to this script.
+# The first build is long (the Tor client is compiled). Uses the vendored crates
+# configured in this checkout. Writes one log next to this script.
 # Temporary files go to target-transport\test-tmp (one probe file is created and removed in the shell's own TEMP).
 $ErrorActionPreference = 'Continue'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -31,13 +31,16 @@ Say "shell TEMP: '$oldTemp' TMP: '$oldTmp' ($probe); this run uses '$scratch'"
 Say ("user: " + [Environment]::UserName + "  elevated: " + ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator))
 Say ("rustc: " + (cmd /c "rustc -V 2>&1"))
 $summary = @()
-foreach ($crate in 'tor', 'nostr', 'mailbox-nostr') {
+$anyFailed = $false
+# The two GrinSight interop tests run in nostr. The snapshot owns its upstream tests.
+foreach ($crate in 'tor', 'nostr', 'vendor/goblin-bc62dd68', 'mailbox-nostr') {
     $dir = Join-Path $root "transport\$crate"
     Say "=== transport/$crate ==="
     Push-Location $dir
     $started = Get-Date
-    cmd /c "cargo test --no-fail-fast 2>&1" | Out-File -FilePath $log -Append -Encoding utf8
+    cmd /c "cargo test --locked --offline --all-targets --all-features --no-fail-fast 2>&1" | Out-File -FilePath $log -Append -Encoding utf8
     $code = $LASTEXITCODE
+    if ($code -ne 0) { $anyFailed = $true }
     Pop-Location
     $secs = [int]((Get-Date) - $started).TotalSeconds
     $summary += "transport/$crate exit=$code seconds=$secs"
@@ -47,10 +50,10 @@ $failed = Select-String -Path $log -Pattern '^test .* FAILED$' | ForEach-Object 
 $errors = Select-String -Path $log -Pattern '^error|: error [A-Z]+[0-9]+|Command line error|fatal error' | Select-Object -First 20 | ForEach-Object { $_.Line }
 Say "=== summary ==="
 $summary | ForEach-Object { Say $_ }
-Say "note: 32 storage tests of transport/nostr need the original FlyClient folder and fail here by design (FLY_ROOT)"
 $results | ForEach-Object { Say $_ }
 $failed | ForEach-Object { Say $_ }
 $errors | ForEach-Object { Say $_ }
 Say "finished $(Get-Date -Format s)"
 Write-Host ""
 Write-Host "Log: $log"
+if ($anyFailed) { exit 1 }

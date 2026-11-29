@@ -38,7 +38,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .map_err(|_| "cannot prove test output")?;
         outputs.push(OutputFact {
             commit: commit.0,
-            proof: rp.proof[..rp.plen].to_vec(),
+            proof: rp.proof.get(..rp.plen).ok_or("invalid fixture proof length")?.to_vec(),
             pos: u64::from(index) + 1,
             coinbase: false,
         });
@@ -53,7 +53,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     for height in 101..=105 {
         let block = BlockFacts {
             height,
-            hash: [height as u8; 32],
+            hash: [u8::try_from(height)?; 32],
             outputs: std::mem::take(&mut outputs),
             ..BlockFacts::default()
         };

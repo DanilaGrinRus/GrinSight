@@ -1,0 +1,478 @@
+{
+  "en": [
+    "GrinSight main screen",
+    "Match the numbers on the sample screen to the notes below.",
+    [
+      "Profile and network",
+      "Check the open wallet and network. Mainnet uses real GRIN. Testnet uses test coins."
+    ],
+    [
+      "Version and updates",
+      "Check the installed version and open or copy the release links."
+    ],
+    [
+      "Problems",
+      "The counter shows open issues. Open it for causes and actions."
+    ],
+    [
+      "Help, settings and lock",
+      "Open this guide, change wallet settings, or lock the wallet."
+    ],
+    [
+      "Warnings",
+      "Check who can access the files or change a short password."
+    ],
+    [
+      "Balance and verification",
+      "See what you can spend now, what's reserved, and how the balance was checked."
+    ],
+    [
+      "Send and receive",
+      "Review the amount and fee before sending. Share your address or use a Slatepack to receive."
+    ],
+    [
+      "Tor and Nostr",
+      "Configure Tor bridges and Nostr relays. Use the switches to control their connections."
+    ],
+    [
+      "Sync progress",
+      "Follow headers, network state, blocks, tip and wallet checks. An old-funds search shows its own progress."
+    ],
+    [
+      "My details",
+      "Copy your Grin address or public Nostr key, or show a QR code."
+    ],
+    [
+      "Delivery and auto-receive",
+      "Choose how payments travel. Verified Nostr contacts can be accepted automatically when enabled."
+    ],
+    [
+      "Recent contacts",
+      "Choose a name to open a conversation. Open the full list to manage contacts."
+    ],
+    [
+      "Payments",
+      "Check recent activity and open the full history for status and payment details."
+    ],
+    [
+      "Waiting for you",
+      "Accept or decline incoming payments and sign replies that need your approval."
+    ],
+    [
+      "Conversation",
+      "Read messages, send GRIN, or open the chat in a separate window."
+    ],
+    [
+      "Write a message",
+      "Type a message and send it to the selected contact."
+    ]
+  ],
+  "ru": [
+    "Главный экран GrinSight",
+    "Номера на схеме соответствуют пояснениям ниже.",
+    [
+      "Профиль и сеть",
+      "Проверьте имя кошелька и сеть. В Mainnet используются настоящие GRIN, в Testnet — тестовые монеты."
+    ],
+    [
+      "Версия и обновления",
+      "Здесь видна установленная версия. Ссылки на выпуск можно открыть или скопировать."
+    ],
+    [
+      "Неполадки",
+      "Счётчик показывает открытые неполадки. Нажмите, чтобы увидеть причины и действия."
+    ],
+    [
+      "Помощь, настройки и выход",
+      "Откройте эту схему, измените настройки или заблокируйте кошелёк."
+    ],
+    [
+      "Предупреждения",
+      "Проверьте, кому доступны файлы, или смените короткий пароль."
+    ],
+    [
+      "Баланс и проверка",
+      "Здесь видно, сколько можно потратить, сколько в резерве и как проверен баланс."
+    ],
+    [
+      "Отправить и получить",
+      "Перед отправкой проверьте сумму и комиссию. Для получения поделитесь адресом или используйте Slatepack."
+    ],
+    [
+      "Tor и Nostr",
+      "Настройте мосты Tor и релеи Nostr. Переключатели управляют их подключениями."
+    ],
+    [
+      "Ход синхронизации",
+      "Следите за заголовками, архивом, блоками, вершиной и кошельком. У поиска старых средств свой прогресс."
+    ],
+    [
+      "Мои реквизиты",
+      "Скопируйте адрес Grin или публичный ключ Nostr либо покажите QR-код."
+    ],
+    [
+      "Доставка и автоприём",
+      "Выберите способ доставки. При включённом автоприёме платежи от проверенных контактов Nostr можно принимать автоматически."
+    ],
+    [
+      "Недавние контакты",
+      "Нажмите на имя для переписки. Управлять контактами можно в полном списке."
+    ],
+    [
+      "Операции",
+      "Здесь видны последние операции. Полная история показывает статусы и подробности платежей."
+    ],
+    [
+      "Ждут вас",
+      "Примите или отклоните входящие платежи и подпишите ответы, которые ждут вашего согласия."
+    ],
+    [
+      "Переписка",
+      "Читайте сообщения, отправляйте GRIN или откройте чат в отдельном окне."
+    ],
+    [
+      "Отправка сообщения",
+      "Напишите сообщение и отправьте его выбранному контакту."
+    ]
+  ],
+  "de": [
+    "GrinSight-Hauptansicht",
+    "Die Nummern in der Abbildung verweisen auf die Hinweise darunter.",
+    [
+      "Profil und Netzwerk",
+      "Prüfen Sie die geöffnete Wallet und das Netzwerk. Mainnet nutzt echte GRIN. Testnet nutzt Testmünzen."
+    ],
+    [
+      "Version und Updates",
+      "Sehen Sie die installierte Version und öffnen oder kopieren Sie die Links zur Veröffentlichung."
+    ],
+    [
+      "Probleme",
+      "Der Zähler zeigt offene Probleme. Öffnen Sie die Liste für Ursachen und mögliche Schritte."
+    ],
+    [
+      "Hilfe, Einstellungen und Sperren",
+      "Öffnen Sie diese Übersicht, ändern Sie Ihre Einstellungen oder sperren Sie die Wallet."
+    ],
+    [
+      "Warnhinweise",
+      "Prüfen Sie den Zugriff auf die Dateien oder ändern Sie ein kurzes Passwort."
+    ],
+    [
+      "Guthaben und Prüfung",
+      "Sehen Sie den verfügbaren und reservierten Betrag sowie den Stand der Prüfung."
+    ],
+    [
+      "Senden und empfangen",
+      "Prüfen Sie Betrag und Gebühr vor dem Senden. Teilen Sie zum Empfang Ihre Adresse oder nutzen Sie Slatepack."
+    ],
+    [
+      "Tor und Nostr",
+      "Richten Sie Tor-Bridges und Nostr-Relays ein. Die Schalter steuern die Verbindungen."
+    ],
+    [
+      "Synchronisierungsfortschritt",
+      "Verfolgen Sie Blockheader, Netzwerkzustand, Blöcke, Kettenspitze und Wallet. Die Suche nach älteren Mitteln hat eine eigene Anzeige."
+    ],
+    [
+      "Meine Angaben",
+      "Kopieren Sie die Grin-Adresse oder den öffentlichen Nostr-Schlüssel oder zeigen Sie einen QR-Code an."
+    ],
+    [
+      "Zustellung und Auto-Empfang",
+      "Wählen Sie die Zustellung. Mit Auto-Empfang können Zahlungen bestätigter Nostr-Kontakte automatisch angenommen werden."
+    ],
+    [
+      "Letzte Kontakte",
+      "Wählen Sie einen Namen für die Unterhaltung. Die vollständige Liste dient zur Kontaktverwaltung."
+    ],
+    [
+      "Zahlungen",
+      "Sehen Sie die letzten Vorgänge. Der vollständige Verlauf enthält Status und Zahlungsdetails."
+    ],
+    [
+      "Warten auf Ihre Aktion",
+      "Nehmen Sie Eingänge an oder lehnen Sie sie ab. Signieren Sie Antworten, die Ihre Zustimmung brauchen."
+    ],
+    [
+      "Unterhaltung",
+      "Lesen Sie Nachrichten, senden Sie GRIN oder öffnen Sie den Chat in einem eigenen Fenster."
+    ],
+    [
+      "Nachricht schreiben",
+      "Schreiben und senden Sie eine Nachricht an den gewählten Kontakt."
+    ]
+  ],
+  "fr": [
+    "Écran principal de GrinSight",
+    "Les numéros de l’illustration renvoient aux explications ci-dessous.",
+    [
+      "Profil et réseau",
+      "Vérifiez le portefeuille ouvert et le réseau. Mainnet utilise de vrais GRIN. Testnet utilise des pièces de test."
+    ],
+    [
+      "Version et mises à jour",
+      "Consultez la version installée et ouvrez ou copiez les liens de la version."
+    ],
+    [
+      "Problèmes",
+      "Le compteur indique les problèmes ouverts. Consultez leurs causes et les actions possibles."
+    ],
+    [
+      "Aide, paramètres et verrouillage",
+      "Ouvrez ce guide, ajustez les paramètres ou verrouillez votre portefeuille."
+    ],
+    [
+      "Avertissements",
+      "Vérifiez les droits d’accès aux fichiers ou changez un mot de passe court."
+    ],
+    [
+      "Solde et vérification",
+      "Consultez le montant disponible, la réserve et l’état de la vérification du solde."
+    ],
+    [
+      "Envoyer et recevoir",
+      "Vérifiez le montant et les frais avant un envoi. Pour recevoir, partagez votre adresse ou utilisez Slatepack."
+    ],
+    [
+      "Tor et Nostr",
+      "Configurez les ponts Tor et les relais Nostr. Les interrupteurs contrôlent leurs connexions."
+    ],
+    [
+      "Progression de la synchronisation",
+      "Suivez les en-têtes, l’état du réseau, les blocs, la pointe et le portefeuille. La recherche d’anciens fonds a sa propre progression."
+    ],
+    [
+      "Mes coordonnées",
+      "Copiez votre adresse Grin ou votre clé publique Nostr, ou affichez un code QR."
+    ],
+    [
+      "Livraison et réception automatique",
+      "Choisissez l’acheminement. La réception automatique peut accepter les paiements de contacts Nostr vérifiés."
+    ],
+    [
+      "Contacts récents",
+      "Choisissez un nom pour ouvrir la conversation. La liste complète permet de gérer les contacts."
+    ],
+    [
+      "Paiements",
+      "Consultez les opérations récentes. L’historique complet présente leur état et leurs détails."
+    ],
+    [
+      "En attente de votre action",
+      "Acceptez ou refusez les paiements entrants et signez les réponses qui exigent votre accord."
+    ],
+    [
+      "Conversation",
+      "Lisez les messages, envoyez des GRIN ou ouvrez le chat dans une fenêtre séparée."
+    ],
+    [
+      "Écrire un message",
+      "Saisissez un message et envoyez-le au contact sélectionné."
+    ]
+  ],
+  "ja": [
+    "GrinSight のメイン画面",
+    "画面の番号と下の説明を照らし合わせてください。",
+    [
+      "プロフィールとネットワーク",
+      "開いているウォレットとネットワークを確認します。Mainnet は実際の GRIN を、Testnet はテスト用コインを扱います。"
+    ],
+    [
+      "バージョンと更新",
+      "インストール済みのバージョンを確認し、リリースのリンクを開いたりコピーしたりできます。"
+    ],
+    [
+      "問題",
+      "件数は未解決の問題を示します。開くと原因と対処方法を確認できます。"
+    ],
+    [
+      "ヘルプ・設定・ロック",
+      "このガイドを開く、設定を変更する、ウォレットをロックする操作ができます。"
+    ],
+    [
+      "警告",
+      "ファイルへのアクセス権限を確認したり、短いパスワードを変更したりできます。"
+    ],
+    [
+      "残高と検証",
+      "使える残高、予約中の額、残高の検証状況を確認できます。"
+    ],
+    [
+      "送信と受信",
+      "送る前に金額と手数料を確認してください。受信にはアドレスを共有するか、Slatepack を使います。"
+    ],
+    [
+      "Tor と Nostr",
+      "Tor のブリッジと Nostr リレーを設定します。スイッチで接続を切り替えます。"
+    ],
+    [
+      "同期の進行状況",
+      "ヘッダー、ネットワーク状態、ブロック、チェーン先端、ウォレットを確認できます。過去の資金の検索は別に進捗を表示します。"
+    ],
+    [
+      "自分の情報",
+      "Grin アドレスや Nostr 公開鍵をコピーしたり、QR コードを表示したりできます。"
+    ],
+    [
+      "支払いの配送と自動受取",
+      "配送方法を選びます。自動受取を有効にすると、確認済みの Nostr 連絡先からの支払いを自動で受け取れます。"
+    ],
+    [
+      "最近の連絡先",
+      "名前を選ぶと会話を開けます。連絡先の管理には全件リストを使います。"
+    ],
+    [
+      "支払い",
+      "最近の取引を確認できます。全履歴では支払いの状態と詳細を確認できます。"
+    ],
+    [
+      "操作待ち",
+      "受信した支払いを承認または拒否し、承認が必要な返信に署名します。"
+    ],
+    [
+      "会話",
+      "メッセージを読んだり、GRIN を送ったり、チャットを別ウィンドウで開いたりできます。"
+    ],
+    [
+      "メッセージの作成",
+      "メッセージを入力して、選んだ連絡先に送信します。"
+    ]
+  ],
+  "ko": [
+    "GrinSight 기본 화면",
+    "예시 화면의 번호를 아래 설명과 맞춰 보세요.",
+    [
+      "프로필과 네트워크",
+      "열려 있는 지갑과 네트워크를 확인하세요. Mainnet은 실제 GRIN을, Testnet은 테스트용 코인을 사용합니다."
+    ],
+    [
+      "버전과 업데이트",
+      "설치된 버전을 확인하고 릴리스 링크를 열거나 복사할 수 있습니다."
+    ],
+    [
+      "문제",
+      "숫자는 해결되지 않은 문제를 나타냅니다. 문제를 열면 원인과 해결 방법을 볼 수 있습니다."
+    ],
+    [
+      "도움말, 설정, 잠금",
+      "이 가이드를 열거나 지갑 설정을 변경하거나 지갑을 잠글 수 있습니다."
+    ],
+    [
+      "경고",
+      "지갑 파일의 접근 권한을 확인하거나 짧은 비밀번호를 변경하세요."
+    ],
+    [
+      "잔액과 검증",
+      "사용 가능한 잔액, 예약된 금액, 잔액 검증 상태를 확인할 수 있습니다."
+    ],
+    [
+      "보내기와 받기",
+      "보내기 전에 금액과 수수료를 확인하세요. 받을 때는 주소를 공유하거나 Slatepack을 사용하세요."
+    ],
+    [
+      "Tor와 Nostr",
+      "Tor 브리지와 Nostr 릴레이를 설정하고 스위치로 연결을 제어하세요."
+    ],
+    [
+      "동기화 진행 상황",
+      "헤더, 네트워크 상태, 블록, 체인 끝, 지갑을 확인하세요. 이전 자금 검색은 별도로 진행 상황을 표시합니다."
+    ],
+    [
+      "내 정보",
+      "Grin 주소 또는 공개 Nostr 키를 복사하거나 QR 코드를 표시하세요."
+    ],
+    [
+      "결제 전달과 자동 수신",
+      "전달 방법을 선택하세요. 자동 수신을 켜면 인증된 Nostr 연락처의 결제를 자동으로 받을 수 있습니다."
+    ],
+    [
+      "최근 연락처",
+      "이름을 선택하면 대화가 열립니다. 전체 목록에서 연락처를 관리할 수 있습니다."
+    ],
+    [
+      "결제 내역",
+      "최근 활동을 확인하세요. 전체 내역에서 결제 상태와 세부 정보를 볼 수 있습니다."
+    ],
+    [
+      "처리 대기 중",
+      "받은 결제를 수락하거나 거절하고 승인이 필요한 응답에 서명하세요."
+    ],
+    [
+      "대화",
+      "메시지를 읽거나 GRIN을 보내거나 별도 창에서 대화를 열 수 있습니다."
+    ],
+    [
+      "메시지 작성",
+      "메시지를 작성하여 선택한 연락처에 보내세요."
+    ]
+  ],
+  "zh": [
+    "GrinSight 主界面",
+    "示意图中的编号对应下方说明。",
+    [
+      "钱包与网络",
+      "查看当前钱包和网络。Mainnet 使用真实 GRIN，Testnet 使用测试币。"
+    ],
+    [
+      "版本与更新",
+      "查看已安装的版本，打开或复制发布链接。"
+    ],
+    [
+      "问题",
+      "数字表示尚未解决的问题。打开后可查看原因和处理方法。"
+    ],
+    [
+      "帮助、设置与锁定",
+      "打开本指南、调整钱包设置或锁定钱包。"
+    ],
+    [
+      "警告",
+      "检查钱包文件的访问权限，或更换过短的密码。"
+    ],
+    [
+      "余额与验证",
+      "查看可用金额、预留金额和余额验证状态。"
+    ],
+    [
+      "发送和接收",
+      "发送前确认金额和手续费。接收时可分享地址或使用 Slatepack。"
+    ],
+    [
+      "Tor 和 Nostr",
+      "设置 Tor 网桥和 Nostr 中继，通过开关控制连接。"
+    ],
+    [
+      "同步进度",
+      "查看区块头、网络状态、区块、链尖和钱包检查。旧资金搜索会单独显示进度。"
+    ],
+    [
+      "我的资料",
+      "复制 Grin 地址或 Nostr 公钥，也可显示二维码。"
+    ],
+    [
+      "交付与自动接收",
+      "选择支付交付方式。启用自动接收后，可自动接受已验证 Nostr 联系人的付款。"
+    ],
+    [
+      "最近联系人",
+      "选择姓名打开对话。在完整列表中管理联系人。"
+    ],
+    [
+      "支付记录",
+      "查看近期活动。在完整历史记录中查看支付状态和详情。"
+    ],
+    [
+      "等待处理",
+      "接受或拒绝传入付款，为需要你确认的回复签名。"
+    ],
+    [
+      "对话",
+      "阅读消息、发送 GRIN 或在独立窗口中打开聊天。"
+    ],
+    [
+      "编写消息",
+      "输入消息并发送给选定的联系人。"
+    ]
+  ]
+}

@@ -24,9 +24,30 @@ def require(condition, message):
         raise ValueError(message)
 
 
+def portable_program(local, name):
+    names = {
+        "chain": ("grinsight-chain.exe", "fly-chain.exe"),
+        "host": ("grinsight-host.exe", "fly-paycore-host.exe"),
+    }[name]
+    program, = [path for filename in names for path in local.rglob("bin/" + filename)
+                if path.is_file()]
+    return program
+
+
+class Refused(ValueError):
+    def __init__(self, method, kind):
+        super().__init__(f"{method} refused: {kind}")
+        self.kind = kind
+
+
 class Host:
-    def __init__(self, exe, chain, work, env, peer=None, *, profile=None):
-        args = [exe, "--profile", profile or work / "wallet", "--guard-dir", work / "guard", "--chain", chain]
+    def __init__(self, exe, chain, work, env, peer=None, *, profile=None, extra_args=(), use_default_guard=False):
+        args = [exe, "--profile", profile or work / "wallet"]
+        if not use_default_guard:
+            args += ["--guard-dir", work / "guard"]
+        args += extra_args
+        if chain is not None:
+            args += ["--chain", chain]
         if peer:
             for address in ([peer] if isinstance(peer, str) else peer):
                 args += ["--chain-peer", address]
@@ -56,7 +77,7 @@ class Host:
         require(response and response.get("id") == self.sequence, f"no matching reply for {method}")
         if "error" in response:
             kind = response["error"].get("data", {}).get("kind", "unknown")
-            raise ValueError(f"{method} refused: {kind}")
+            raise Refused(method, kind)
         return response["result"]
 
     def __enter__(self):
@@ -77,8 +98,9 @@ def run(args, work, env):
     profile = work / "wallet"
     require(not profile.exists(), "recipient must be empty")
     subprocess.run([exe, "--prepare-only"], check=True, env=env, cwd=work, timeout=90)
-    chain, = Path(env["LOCALAPPDATA"]).rglob("bin/fly-chain.exe")
-    host = chain.with_name("fly-paycore-host.exe")
+    local = Path(env["LOCALAPPDATA"])
+    chain, host = (portable_program(local, name) for name in ("chain", "host"))
+    require(chain.parent == host.parent, "portable components are from different runtimes")
     password = secrets.token_urlsafe()
     point = work / "sender-copy" / "checkpoint.json"
     proof = point.with_name("history.proof")
@@ -97,8 +119,8 @@ def run(args, work, env):
     with socket.socket() as offline:
         offline.bind(("127.0.0.1", 0))
         peer = f"127.0.0.1:{offline.getsockname()[1]}"
-        # An old export takes one JSON selection. The sender then saves a
-        # portable single file using the same RPC the Settings screen uses.
+        # Verify legacy selection, then package the public Sampled pair for
+        # transport. An offline sender cannot create a new Extended point.
         sender_root = work / "sender"
         sender_root.mkdir()
         bundle = work / "shared checkpoint.gshp"
@@ -108,15 +130,12 @@ def run(args, work, env):
             sender.call("host.unlock", {"password": sender_password})
             legacy = sender.call("host.import_checkpoint", {"file_path": str(point)})
             require(legacy.get("locked") and legacy.get("hash") == block_hash, "legacy selection failed")
-            point.unlink()
-            proof.unlink()
-            sender.call("host.unlock", {"password": sender_password})
-            saved = sender.call("host.export_checkpoint", {"file_path": str(bundle)})
-            require(saved.get("exported") and saved.get("height") == height and saved.get("hash") == block_hash,
-                    "wrong exported checkpoint")
-            require(sender.call("host.status").get("profile") == "unlocked", "export ended the session")
-            log("single_file_export", height=height, samples=saved["samples"], size=bundle.stat().st_size,
-                sha256=hashlib.sha256(bundle.read_bytes()).hexdigest())
+        subprocess.run([chain, "pack-checkpoint", "main", point, proof, bundle], check=True,
+                       cwd=work, env=env, capture_output=True, timeout=45)
+        point.unlink()
+        proof.unlink()
+        log("packed_existing_pair", height=height, size=bundle.stat().st_size,
+            sha256=hashlib.sha256(bundle.read_bytes()).hexdigest())
         verification = subprocess.run([exe, "--verify-checkpoint", "main", bundle], capture_output=True,
                                       text=True, cwd=work, env=env, timeout=45)
         require(verification.returncode == 0 and f"height={height} hash={block_hash}" in verification.stdout,
@@ -139,7 +158,8 @@ def run(args, work, env):
                 "offline reopen from the imported sample failed: " + probe.stdout[-800:])
         log("reopened_offline", height=height, hash=block_hash, original_files_absent=True)
     def check_journal():
-        require(not any(profile.rglob("autonomous-headers-v1.bin")), "genesis journal was created")
+        require(not any(profile.rglob("autonomous-index-v1.bin"))
+                and not any(profile.rglob("autonomous-headers-v1.bin")), "genesis journal was created")
     check_journal()
     if not args.live:
         return
@@ -149,21 +169,28 @@ def run(args, work, env):
         while time.monotonic() - start < args.seconds:
             check_journal()
             c = wallet.call("paycore.wallet.chain_status")
+            try:
+                stamps = wallet.call("paycore.chain.checkpoint_control", {"request": {"action": "status"}}).get("sync_phases")
+            except Refused as error:
+                if error.kind != "checkpoint_refused":
+                    raise
+                stamps = None  # Chain process is starting. Preserve the sample as unavailable.
             status = wallet.call("host.status")["chain"]
             note = status.get("problem") or ""
             header = re.search(r"headers verified to (\d+)", note)
             blocks = re.search(r"blocks applied to (?:the tip, )?(\d+)", note)
             segments = re.search(r"(\d+) of (\d+) pieces", note)
-            log("progress", state=c["state"], header=int(header[1]) if header else None,
+            log("progress", sync_phases=stamps, state=c["state"], header=int(header[1]) if header else None,
                 wallet=c["tip_height"], selected=c["selected_height"], phase=status["phase"],
                 blocks=int(blocks[1]) if blocks else None,
                 segments=[int(n) for n in segments.groups()] if segments else None,
                 public_nodes_confirmed="tip is confirmed by public nodes" in note)
             tip = c["tip_height"]
-            if c["state"] == "at_tip" and isinstance(tip, int) and tip > height and c["selected_height"] == tip:
+            if (c["state"] == "at_tip" and isinstance(tip, int) and tip > height and c["selected_height"] == tip
+                    and stamps and stamps.get("wallet")):
                 check_journal()
                 log("wallet_at_selected_tip", height=tip, advance=tip-height,
-                    seconds_after_unlock=round(time.monotonic()-start, 1), genesis_journal=False)
+                    seconds_after_unlock=round(time.monotonic()-start, 1), sync_phases=stamps, genesis_journal=False)
                 return
             time.sleep(10)
         raise TimeoutError("wallet did not reach the selected public tip within the test interval")

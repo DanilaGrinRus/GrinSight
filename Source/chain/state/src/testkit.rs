@@ -412,6 +412,19 @@ impl Source {
         Self::paid_tx(&[height], &[(consensus::REWARD - u64::from(fee), 3, u32::try_from(height).unwrap())], fee, None)
     }
 
+    /// Spend a mature test reward with a signed NRD kernel.
+    pub fn spend_paid_nrd(height: u64, fee: u32) -> Option<Transaction> {
+        let kc = ExtKeychain::from_seed(&PAID_SEED, false).ok()?;
+        let pb = ProofBuilder::new(&kc);
+        let id = u32::try_from(height).ok()?;
+        let parts = [
+            build::coinbase_input(consensus::REWARD, key(1, id)),
+            build::output(consensus::REWARD.checked_sub(u64::from(fee))?, key(3, id)),
+        ];
+        let relative_height = grin_core::core::transaction::NRDRelativeHeight::new(1).ok()?;
+        build::transaction(KernelFeatures::NoRecentDuplicate { fee: fee.into(), relative_height }, &parts, &kc, &pb).ok()
+    }
+
     fn grow_with(&mut self, count: u64, kc: &ExtKeychain, txs: &[Transaction]) {
         global::set_local_chain_type(ChainTypes::AutomatedTesting);
         let pb = ProofBuilder::new(kc);
