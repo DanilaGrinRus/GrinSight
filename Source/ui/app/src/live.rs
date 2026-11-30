@@ -30,6 +30,8 @@ pub(crate) mod apart;
 mod bridges;
 mod glaux;
 mod contact_phrase;
+#[cfg(target_os = "android")]
+mod payment_notice;
 pub(crate) mod checkpoint;
 mod previous_chain;
 mod storage_access;

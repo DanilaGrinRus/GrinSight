@@ -44,8 +44,8 @@ import org.json.JSONObject;
  * messages while the window is closed. The window talks to it over the
  * abstract local socket "org.grinsight.fly.core"; only this app's own
  * processes are let through (the caller's uid is checked on every
- * connection). Lines go through unchanged, except requests to restart the host
- * or hand a verified release to Android's package installer.
+ * connection). Lines go through unchanged, except service requests such as
+ * restarting the host and tracking contact payment notifications.
  * Locking stays the window's "Lock"; the service forwards window messages
  * without interpreting their contents. The one thing it gives the wallet
  * process itself is the device's key for the rollback guard (DeviceKey),
@@ -54,6 +54,7 @@ import org.json.JSONObject;
 public class CoreService extends Service {
     private static final String SOCKET = "org.grinsight.fly.core";
     private static final String CHANNEL = "core";
+    private static final String PAYMENT_CHANNEL = "contact-payments";
     private static final int NOTICE_ID = 1;
     private static final int MAX_LINE = 1024 * 1024 + 1024;
 
@@ -65,6 +66,7 @@ public class CoreService extends Service {
     private OutputStream hostIn;
     private Window client;
     private final WindowFence fence = new WindowFence();
+    private final PaymentNotices paymentNotices = new PaymentNotices();
     private InputStream activeOutput;
     private PowerManager.WakeLock genesisWakeLock;
     private final GenesisPower genesisPower = new GenesisPower(new GenesisPower.Sink() {
@@ -101,6 +103,7 @@ public class CoreService extends Service {
         startForegroundNotice();
         startHost();
         genesisPoll.scheduleWithFixedDelay(this::pollGenesisProgress, 0, GenesisPower.POLL_MILLIS, TimeUnit.MILLISECONDS);
+        genesisPoll.scheduleWithFixedDelay(this::pollContactPayment, 1, 2, TimeUnit.SECONDS);
         LocalServerSocket listener;
         try {
             listener = new LocalServerSocket(SOCKET);
@@ -195,6 +198,117 @@ public class CoreService extends Service {
 
     private void updateForegroundNotice(GenesisPower.Progress progress) {
         if (!stopping) getSystemService(NotificationManager.class).notify(NOTICE_ID, foregroundNotice(progress));
+    }
+
+    private void publishPaymentNotice(PaymentNotices.Notice notice) {
+        if (notice == null || stopping) return;
+        NotificationManager manager = getSystemService(NotificationManager.class);
+        if (manager == null || !manager.areNotificationsEnabled()) return;
+        String language = noticeLanguage();
+        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, FlyActivity.class), PendingIntent.FLAG_IMMUTABLE);
+        int icon = notice.sent ? android.R.drawable.stat_sys_upload_done : android.R.drawable.stat_notify_more;
+        if (Build.VERSION.SDK_INT >= 26) {
+            NotificationChannel channel = new NotificationChannel(PAYMENT_CHANNEL,
+                    PaymentNoticeText.channel(language), NotificationManager.IMPORTANCE_DEFAULT);
+            channel.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
+            manager.createNotificationChannel(channel);
+        }
+        // Android displays this title-only version when lock-screen content is hidden.
+        Notification publicNotice = paymentBuilder().setContentTitle("GrinSight").setSmallIcon(icon).build();
+        String message = PaymentNoticeText.text(language, notice);
+        Notification notification = paymentBuilder()
+                .setContentTitle("GrinSight").setContentText(message).setSmallIcon(icon)
+                .setStyle(new Notification.BigTextStyle().bigText(message))
+                .setContentIntent(open).setAutoCancel(true)
+                .setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(publicNotice)
+                .build();
+        try {
+            manager.notify("contact-" + notice.payment.op, 0, notification);
+        } catch (SecurityException permissionChanged) {
+            // The notification permission can be revoked between the check and notify.
+        }
+    }
+
+    private Notification.Builder paymentBuilder() {
+        return Build.VERSION.SDK_INT >= 26
+                ? new Notification.Builder(this, PAYMENT_CHANNEL) : new Notification.Builder(this);
+    }
+
+    private void pollContactPayment() {
+        synchronized (lock) {
+            if (stopping || hostIn == null) return;
+            PaymentNotices.Query query;
+            synchronized (paymentNotices) { query = paymentNotices.next(SystemClock.elapsedRealtime()); }
+            if (query == null) return;
+            String request = "{\"jsonrpc\":\"2.0\",\"id\":\"" + query.id
+                    + "\",\"method\":\"paycore.send.status\",\"params\":{\"op\":\"" + query.payment.op + "\"}}\n";
+            try {
+                hostIn.write(request.getBytes(StandardCharsets.UTF_8));
+                hostIn.flush();
+            } catch (IOException stopped) {
+                synchronized (paymentNotices) { paymentNotices.stop(); }
+            }
+        }
+    }
+
+    private void observePaymentReply(InputStream source, String id, JSONObject frame) {
+        JSONObject status = frame.optJSONObject("result");
+        JSONObject error = frame.optJSONObject("error");
+        JSONObject broadcasts = status == null ? null : status.optJSONObject("broadcasts");
+        String state = status == null ? "" : status.optString("state");
+        boolean sent = state.equals("confirmed") || (broadcasts != null && broadcasts.optLong("accepted") > 0);
+        boolean terminal = state.equals("cancelled") || state.equals("released") || state.equals("dead")
+                || status != null && Boolean.TRUE.equals(status.opt("session_expired"))
+                || error != null && (error.optInt("code") == -32012 || error.optInt("code") == -32040);
+        boolean manual = status != null && Boolean.TRUE.equals(status.opt("reply_needs_signature"));
+        PaymentNotices.Notice notice;
+        synchronized (windowLock) {
+            if (activeOutput != source) return;
+            synchronized (paymentNotices) {
+                notice = paymentNotices.observed(id, SystemClock.elapsedRealtime(), sent, terminal, manual);
+            }
+        }
+        publishPaymentNotice(notice);
+    }
+
+    private void observePaymentEvent(InputStream source, JSONObject frame) {
+        if (!"paycore.event".equals(frame.opt("method"))) return;
+        JSONObject params = frame.optJSONObject("params");
+        if (params == null || !"broadcast".equals(params.opt("source"))) return;
+        JSONObject event = params.optJSONObject("event");
+        if (event == null || !"accepted".equals(event.opt("outcome"))) return;
+        PaymentNotices.Notice notice;
+        synchronized (windowLock) {
+            if (activeOutput != source) return;
+            synchronized (paymentNotices) { notice = paymentNotices.accepted(event.optString("op")); }
+        }
+        publishPaymentNotice(notice);
+    }
+
+    private boolean trackPayment(String line, Window window) {
+        if (line.length() > 1024 || !line.contains("\"service.track_payment\"")) return false;
+        JSONObject request;
+        try {
+            request = new JSONObject(line);
+        } catch (JSONException invalid) {
+            return false;
+        }
+        if (!"service.track_payment".equals(request.opt("method"))) return false;
+        Object id = request.opt("id");
+        if (!(id instanceof Integer || id instanceof Long)) return true;
+        JSONObject payment = request.optJSONObject("params");
+        boolean tracked = false;
+        synchronized (lock) {
+            synchronized (windowLock) { if (client != window) return true; }
+            if (payment != null && hostIn != null && !stopping) {
+                synchronized (paymentNotices) {
+                    tracked = paymentNotices.track(payment.optString("op"), payment.optString("name"), payment.optString("amount"));
+                }
+            }
+        }
+        String answer = "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"result\":{\"tracked\":" + tracked + "}}";
+        writeWindow(window, null, out -> out.write(answer.getBytes(StandardCharsets.UTF_8)));
+        return true;
     }
 
     // The Android timeout also covers a stuck host or JVM, independently of cleanup.
@@ -335,6 +449,7 @@ public class CoreService extends Service {
 
     private void stopHost() {
         synchronized (genesisPower) { genesisPower.stop(); }
+        synchronized (paymentNotices) { paymentNotices.stop(); }
         if (host == null) return;
         synchronized (windowLock) { activeOutput = null; }
         try {
@@ -387,6 +502,19 @@ public class CoreService extends Service {
                     genesisReceipt(out, id, line.toByteArray());
                     continue;
                 }
+                boolean paymentReceipt = id != null && id.startsWith(PaymentNotices.RECEIPT_PREFIX);
+                boolean observe;
+                synchronized (paymentNotices) { observe = paymentNotices.waiting(); }
+                if (length <= 4096 && (paymentReceipt || observe && id == null)) {
+                    try {
+                        JSONObject frame = new JSONObject(line.toString(StandardCharsets.UTF_8.name()));
+                        if (paymentReceipt) observePaymentReply(out, id, frame);
+                        else observePaymentEvent(out, frame);
+                    } catch (JSONException invalid) {
+                        // The wallet window still receives the original bytes.
+                    }
+                }
+                if (paymentReceipt) continue;
                 Window target;
                 String restartId = null;
                 synchronized (windowLock) {
@@ -509,6 +637,7 @@ public class CoreService extends Service {
                         restart(text, window);
                         continue;
                     }
+                    if (trackPayment(text, window)) continue;
                     synchronized (lock) {
                         synchronized (windowLock) { if (client != window) break; }
                         if (hostIn == null) break;
