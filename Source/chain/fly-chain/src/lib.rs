@@ -312,7 +312,11 @@ fn start_with(
         #[cfg(feature = "test-net")]
         () if fixture => net::Route::Loopback,
         #[cfg(not(target_os = "emscripten"))]
-        () if route_fixed && !sending.tor_off => net::Route::tor(data_dir.clone(), sending.tor_bridges.clone()),
+        // Snowflake can need the full three minutes in the connection check.
+        // Give the selected bridge that time when the wallet uses it too.
+        () if route_fixed && !sending.tor_off => net::Route::tor(
+            data_dir.clone(), sending.tor_bridges.clone(), std::time::Duration::from_secs(180),
+        ),
         () => net::Route::Native,
     };
     let mut tips = accept::Setup::of(net, &data_dir);

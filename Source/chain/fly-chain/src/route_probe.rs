@@ -45,7 +45,7 @@ pub fn probe_node(net: Net, directory: &Path, bridges: &Path, peers: Vec<String>
         return false;
     }
     let Some(deadline) = Instant::now().checked_add(within) else { return false };
-    let route = Route::tor(directory.to_owned(), chosen);
+    let route = Route::tor(directory.to_owned(), chosen, within);
     let setup = accept::Setup::of(net, directory);
     let asker = setup.asker.map(|asker| route.asker(asker));
     let candidates = if peers.is_empty() {

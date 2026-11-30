@@ -46,10 +46,11 @@ impl Route {
     }
 
     #[cfg(not(target_os = "emscripten"))]
-    pub(crate) fn tor(directory: PathBuf, bridges: String) -> Self {
+    pub(crate) fn tor(directory: PathBuf, bridges: String, bootstrap_within: Duration) -> Self {
         Self::Tor(Arc::new(TorRoute {
             directory,
             bridges: fly_chain_tor::TorBridges::parse(&bridges).ok(),
+            bootstrap_within,
             state: Mutex::new(TorState::Idle),
             changed: Condvar::new(),
         }))
@@ -152,6 +153,7 @@ enum TorState {
 pub(crate) struct TorRoute {
     directory: PathBuf,
     bridges: Option<fly_chain_tor::TorBridges>,
+    bootstrap_within: Duration,
     state: Mutex<TorState>,
     changed: Condvar,
 }
@@ -198,7 +200,7 @@ impl TorRoute {
         let route = self.clone();
         std::thread::Builder::new().name("fly-chain-route-tor".into()).spawn(move || {
             let tor = route.bridges.as_ref().and_then(|bridges| {
-                fly_chain_tor::Tor::start_through(&route.directory, crate::send::START_WITHIN, bridges, &fly_chain_tor::own_program()).ok()
+                fly_chain_tor::Tor::start_through(&route.directory, route.bootstrap_within, bridges, &fly_chain_tor::own_program()).ok()
             });
             if let Ok(mut state) = route.state.lock() {
                 *state = match tor {
@@ -306,8 +308,8 @@ mod tests {
         listener.set_nonblocking(true)?;
         let local = listener.local_addr()?;
         let temp = tempfile::tempdir()?;
-        let route = Route::tor(temp.path().into(), "not a bridge line".into());
         let wait = Duration::from_secs(1);
+        let route = Route::tor(temp.path().into(), "not a bridge line".into(), wait);
         assert!(route.lookup("localhost", Some(local.port())).is_empty());
         assert!(route.lookup(&local.to_string(), None).is_empty());
         assert!(route.connect(&local, wait).is_err());
