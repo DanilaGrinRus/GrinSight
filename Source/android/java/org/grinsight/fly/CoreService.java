@@ -223,7 +223,7 @@ public class CoreService extends Service {
                 .setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(publicNotice)
                 .build();
         try {
-            manager.notify("contact-" + notice.payment.op, 0, notification);
+            manager.notify(notice.payment.notificationTag, 0, notification);
         } catch (SecurityException permissionChanged) {
             // The notification permission can be revoked between the check and notify.
         }

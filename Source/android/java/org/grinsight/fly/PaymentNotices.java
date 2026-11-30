@@ -13,6 +13,7 @@ final class PaymentNotices {
 
     static final class Payment {
         final String op;
+        final String notificationTag = "contact-" + UUID.randomUUID();
         final String name;
         final String amount;
         private boolean requestedSignature;
