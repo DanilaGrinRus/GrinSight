@@ -377,7 +377,7 @@ fn settings_and_security_scroll_vertically_with_the_close_button_pinned() -> Res
                     assert!((theme_position.y - language_position.y).abs() < 1.);
                     assert!((theme.size().width - language_button.size().width).abs() < 1.);
                     let categories: Vec<_> = ElementHandle::find_by_element_id(&app, "SettingsSheet::category-button").collect();
-                    assert_eq!(categories.len(), 5);
+                    assert_eq!(categories.len(), 6);
                     for category in &categories {
                         let x = category.absolute_position().x;
                         assert!(x >= left && x + category.size().width <= right + 1.);
@@ -388,7 +388,7 @@ fn settings_and_security_scroll_vertically_with_the_close_button_pinned() -> Res
                     } else {
                         assert!(appearance.absolute_position().y + appearance.size().height <= theme_position.y);
                     }
-                    let recovery = categories.get(3).ok_or_else(|| TestFailure::new("missing Recovery category"))?;
+                    let recovery = categories.get(4).ok_or_else(|| TestFailure::new("missing Recovery category"))?;
                     recovery.invoke_accessible_default_action();
                     paint();
                     assert_eq!(recovery.accessible_checked(), Some(true));

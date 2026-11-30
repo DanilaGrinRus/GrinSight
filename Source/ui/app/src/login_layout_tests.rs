@@ -439,6 +439,8 @@ fn send_sheet_offers_routes_without_sending_or_changing_privacy() -> Result<(), 
     last_button("Mira · Nostr · Direct connection").checked()?.invoke_accessible_default_action();
     paint();
     assert_eq!(app.get_send_to(), 0);
+    last_button("Other delivery methods").checked()?.invoke_accessible_default_action();
+    paint();
     last_button(manual).checked()?.invoke_accessible_default_action();
     paint();
     assert_eq!(app.get_send_to(), -1);
@@ -526,11 +528,11 @@ fn glaux_settings_and_contact_delivery_work_with_tor_and_nostr_off() -> Result<(
     button(&app, "Ada · GlauxMail")?.invoke_accessible_default_action();
     paint();
     assert_eq!(app.get_send_to(), 0);
-    assert!(exists("Automatically finalize after the reply"));
+    assert!(exists("Sign the reply myself"));
     assert!(exists("To a contact: Ada · GlauxMail"));
     g.set_enabled(false);
     paint();
-    assert!(!exists("Automatically finalize after the reply"));
+    assert!(!exists("Sign the reply myself"));
     assert!(exists("By hand — I pass the Slatepack text on myself"));
     Ok(())
 }

@@ -160,7 +160,7 @@ pub(super) fn cards(f: &mut Flow, view: &View, time: u64) -> Vec<ContactPayment>
         let (route, uses_tor) = if contact.is_some_and(|contact| contact.glaux) {
             ("GlauxMail", false)
         } else {
-            ("Nostr", !view.sync.direct_chat && !view.sync.socks_chat)
+            ("Nostr", !view.sync.nostr_off && !view.sync.direct_chat && !view.sync.socks_chat)
         };
         let who = payee(f, row);
         if expired {
