@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { Btn, Card, Heading, Muted } from "parts.slint";
+import { Btn, Card, Heading, IconBtn, Icons, Muted } from "parts.slint";
 
 export struct ContactPayment {
     op: string,
@@ -49,10 +49,9 @@ export component ContactPaymentCard inherits Card {
                 font-size: 14px;
                 vertical-alignment: center;
             }
-            if root.payment.can-cancel: Btn {
-                size: S;
-                text: "⋯";
-                accessible-label: @tr("Payment actions");
+            if root.payment.can-cancel: IconBtn {
+                sign: Icons.more;
+                says: @tr("Payment actions");
                 clicked => { root.menu-open = !root.menu-open; }
             }
         }
