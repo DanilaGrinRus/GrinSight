@@ -21,6 +21,15 @@ impl Attempt {
     pub(super) fn new() -> Self {
         Self { created: Instant::now(), started_at: super::unix_now(), rejected: false, finished: None }
     }
+
+    fn reattached(seconds: u64, now: Instant, time: u64) -> Self {
+        Self {
+            created: now.checked_sub(Duration::from_secs(seconds)).unwrap_or(now),
+            started_at: time.saturating_sub(seconds),
+            rejected: false,
+            finished: None,
+        }
+    }
 }
 
 const DELIVERY_WAIT: Duration = Duration::from_secs(60);
@@ -154,8 +163,11 @@ pub(super) fn cards(f: &mut Flow, view: &View, time: u64) -> Vec<ContactPayment>
     let mut cards = Vec::new();
     for row in &view.sends {
         let expired = row.state == "prepared" && row.session_expired;
-        if !expired && !tracked.contains_key(&row.op) { continue; }
         let Some(key) = &row.to else { continue };
+        if let Some(seconds) = row.auto_finalizing_seconds {
+            tracked.entry(row.op.clone()).or_insert_with(|| Attempt::reattached(seconds, now, time));
+        }
+        if !expired && !tracked.contains_key(&row.op) { continue; }
         let contact = f.contacts.iter().find(|contact| contact.key == *key);
         let (route, uses_tor) = if contact.is_some_and(|contact| contact.glaux) {
             ("GlauxMail", false)
@@ -239,6 +251,29 @@ pub(super) fn sample(shot: usize) -> ContactPayment {
     };
     let row = SendRow { op: "sample".into(), state: state.into(), amount: 1_500_000_000, ..SendRow::default() };
     progress.card(&row, tr("Anna", "Аня"), "Nostr", tr("just now", "только что"), true)
+}
+
+#[test]
+fn reopening_the_window_recovers_the_queued_payment_and_its_wait_time() -> crate::checked::TestResult {
+    use crate::checked::Checked;
+    let mut f = Flow::default();
+    let view = View {
+        sends: vec![SendRow {
+            op: "auto-op".into(), to: Some("contact".into()), state: "prepared".into(),
+            delivery: Some("waiting_relay".into()), auto_finalizing_seconds: Some(61), ..SendRow::default()
+        }, SendRow {
+            op: "manual-op".into(), to: Some("contact".into()), state: "prepared".into(),
+            delivery: Some("waiting_relay".into()), ..SendRow::default()
+        }],
+        sync: crate::sync::Facts { answered: true, ..crate::sync::Facts::default() },
+        ..View::default()
+    };
+    let restored = cards(&mut f, &view, 100);
+    assert_eq!(restored.len(), 1);
+    let card = restored.first().checked()?;
+    assert_eq!(card.op.as_str(), "auto-op");
+    assert!(card.bridges && card.nostr_direct && card.pass_text);
+    Ok(())
 }
 
 #[test]

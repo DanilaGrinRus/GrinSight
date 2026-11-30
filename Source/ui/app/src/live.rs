@@ -306,6 +306,7 @@ struct SendRow {
     manual_reply: bool,
     broadcast_accepted: bool,
     broadcast_pending: bool,
+    auto_finalizing_seconds: Option<u64>,
 }
 
 impl SendRow {
@@ -1370,6 +1371,7 @@ fn gather_from(
                 manual_reply: send.get("reply_needs_signature").and_then(Value::as_bool) == Some(true),
                 broadcast_accepted: send.get("broadcast_accepted").and_then(Value::as_bool) == Some(true),
                 broadcast_pending: send.get("broadcast_pending").and_then(Value::as_bool) == Some(true),
+                auto_finalizing_seconds: send.get("auto_finalizing_seconds").and_then(Value::as_u64),
             });
         }
         // K196: the owner's word about small outputs is told to the wallet

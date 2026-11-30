@@ -429,7 +429,7 @@ pub struct Bridge<D: Dir, G: Guard, K: Keychain> {
     auto_sign: bool,
     /// The owner approved automatic finalization of these specific sends.
     /// It lives as long as the signing contexts, in this unlocked session.
-    auto_finalize: BTreeSet<[u8; 16]>,
+    auto_finalize: BTreeMap<[u8; 16], Instant>,
     /// Pasted or claimed replies wait for the owner for this signing session.
     manual_finalize: BTreeSet<[u8; 16]>,
     /// Smallest amount answered by unattended receive through the mailbox.
@@ -505,7 +505,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             ports,
             mailboxes,
             auto_sign: false,
-            auto_finalize: BTreeSet::new(),
+            auto_finalize: BTreeMap::new(),
             manual_finalize: BTreeSet::new(),
             min_auto_amount: 0,
             auto_reply_budget: AutoReplyBudget::default(),
@@ -817,7 +817,16 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
 
     fn reply_needs_signature(&self, op: &[u8; 16]) -> bool {
         self.core.send_held(op).is_some()
-            && (self.manual_finalize.contains(op) || (!self.auto_sign && !self.auto_finalize.contains(op)))
+            && (self.manual_finalize.contains(op) || (!self.auto_sign && !self.auto_finalize.contains_key(op)))
+    }
+
+    /// A window can attach again while the wallet process is still open.
+    fn auto_finalizing_seconds(&self, op: &[u8; 16], status: SendStatus) -> Option<u64> {
+        if !matches!(status, SendStatus::Prepared | SendStatus::Finalized) && !self.core.send_waiting_for_chain(op) {
+            return None;
+        }
+        let started = *self.auto_finalize.get(op)?;
+        Some(self.ports.clock.monotonic_now().saturating_duration_since(started).as_secs())
     }
 
     fn require_signing_tip(&self) -> Result<(), CoreError> {
@@ -1024,6 +1033,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                             "delivery": self.core.delivery_status(&op).map(delivery_name),
                             "reply_held": self.core.send_held(&op).is_some() || self.core.send_waiting_for_chain(&op),
                             "reply_needs_signature": self.reply_needs_signature(&op),
+                            "auto_finalizing_seconds": historical.is_none().then(|| self.auto_finalizing_seconds(&op, st)).flatten(),
                             "invoice": self.core.send_is_invoice(&op),
                             "locked": self.core.send_locked(&op),
                             "session_expired": self.core.send_session_expired(&op),
@@ -1178,7 +1188,9 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     } else {
                         self.core.send_prepare_delivery(terms.entered, ttl, proof_to, late, to, &mut seal)?
                     };
-                    if auto_finalize { self.auto_finalize.insert(prepared.op); }
+                    if auto_finalize {
+                        self.auto_finalize.insert(prepared.op, self.ports.clock.monotonic_now());
+                    }
                     // a new payment to a contact gives it a clean slate
                     self.strikes.remove(&to);
                     return Ok(json!({
@@ -1265,6 +1277,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     "delivery": self.core.delivery_status(&op).map(delivery_name),
                     "reply_held": self.core.send_held(&op).is_some() || self.core.send_waiting_for_chain(&op),
                     "reply_needs_signature": self.reply_needs_signature(&op),
+                    "auto_finalizing_seconds": historical.is_none().then(|| self.auto_finalizing_seconds(&op, st)).flatten(),
                 }))
             }
             "paycore.send.hold_reply" => {
@@ -2250,13 +2263,18 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         let mut per_sender: BTreeMap<[u8; 32], u32> = BTreeMap::new();
         let mut events = Vec::new();
         // replies kept earlier are signed once the selected tip allows it
-        self.auto_finalize.retain(|op| self.core.send_status(op) == Some(SendStatus::Prepared)
-            || self.core.send_waiting_for_chain(op));
+        let mut auto_signing_pending = false;
+        self.auto_finalize.retain(|op, _| {
+            let status = self.core.send_status(op);
+            let pending = status == Some(SendStatus::Prepared) || self.core.send_waiting_for_chain(op);
+            auto_signing_pending |= pending;
+            pending || status == Some(SendStatus::Finalized)
+        });
         self.manual_finalize.retain(|op| self.core.send_status(op) == Some(SendStatus::Prepared)
             || self.core.send_waiting_for_chain(op));
-        if self.auto_sign || !self.auto_finalize.is_empty() {
+        if self.auto_sign || auto_signing_pending {
             for op in self.core.held_ops() {
-                if !self.auto_sign && !self.auto_finalize.contains(&op) {
+                if !self.auto_sign && !self.auto_finalize.contains_key(&op) {
                     continue;
                 }
                 let kind = match self.auto_finalize_held(&op) {
@@ -2383,7 +2401,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     Err(e) => return Err(e.into()),
                 }
                 let op_field = ("op", Value::String(hex(&op)));
-                if self.auto_sign || self.auto_finalize.contains(&op) {
+                if self.auto_sign || self.auto_finalize.contains_key(&op) {
                     match self.auto_finalize_held(&op) {
                         Ok(()) => return Ok(("reply_signed", true, vec![op_field])),
                         Err(CoreError::Refused(_)) => {}

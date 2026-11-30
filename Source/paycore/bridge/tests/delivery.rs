@@ -810,6 +810,32 @@ fn a_queued_contact_payment_also_passed_as_text_can_only_credit_one_output() -> 
 }
 
 #[test]
+fn contact_auto_progress_describes_the_current_open_wallet_session() -> TestResult {
+    let World { mut a, mut b, .. } = world(true)?;
+    let start = Instant::now();
+    a.monotonic.set(Some(start));
+    let automatic = prepare_auto(&mut a, 2, GRIN, true)?;
+    let op = automatic.get("op").checked()?;
+    assert_eq!(status(&mut a, op)?.get("auto_finalizing_seconds").and_then(Value::as_u64), Some(0));
+    a.monotonic.set(start.checked_add(Duration::from_secs(63)));
+    a.rpc("paycore.delivery.pump", json!({}))?.checked()?;
+    assert_eq!(b.kinds()?, vec!["payment_answered"]);
+    assert_eq!(a.kinds()?, vec!["reply_signed"]);
+    assert!(a.kinds()?.is_empty(), "no second signature on the next poll");
+    let current = status(&mut a, op)?;
+    assert_eq!(current.get("state").and_then(Value::as_str), Some("finalized"));
+    assert_eq!(current.get("auto_finalizing_seconds").and_then(Value::as_u64), Some(63));
+    assert_eq!(a.signatures()?, 1);
+    let manual = prepare_auto(&mut a, 2, GRIN, false)?;
+    let manual_op = manual.get("op").checked()?;
+    assert_eq!(status(&mut a, manual_op)?.get("auto_finalizing_seconds"), Some(&Value::Null));
+    a.restart()?;
+    assert_eq!(status(&mut a, op)?.get("auto_finalizing_seconds"), Some(&Value::Null));
+    assert_eq!(status(&mut a, manual_op)?.get("session_expired").and_then(Value::as_bool), Some(true));
+    Ok(())
+}
+
+#[test]
 fn contact_expired_retry_quotes_its_reserve_without_releasing_it() -> TestResult {
     let World { mut a, mut b, mut chain, .. } = world(true)?;
     let amount = "9950000000";
