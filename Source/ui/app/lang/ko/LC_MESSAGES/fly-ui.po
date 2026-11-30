@@ -4775,6 +4775,17 @@ msgstr "GitHub가 {} 경로로 응답했습니다. Grin 노드와 Nostr 릴레�
 msgid "How to connect to the network"
 msgstr "네트워크 연결 방식"
 
+msgid "You previously used the wallet without Tor. Confirm your choice: check Tor or work directly."
+msgstr "이전에 Tor 없이 연결했습니다. Tor를 확인하거나 직접 연결을 선택하세요."
+
+#. runtime
+msgid "Could not import the old Tor bridges"
+msgstr "이전 Tor 브리지를 가져올 수 없습니다"
+
+#. runtime
+msgid "The old bridge file could not be read. The wallet chose Tor without bridges during the update. You can choose bridges in connection settings."
+msgstr "이전 브리지 파일을 읽을 수 없습니다. 업데이트 후 브리지 없이 Tor를 사용합니다. 연결 설정에서 브리지를 선택할 수 있습니다."
+
 #. runtime
 msgid "No attempt received a reply from GitHub through Tor."
 msgstr "Tor를 통한 모든 시도에서 GitHub 응답을 받지 못했습니다."

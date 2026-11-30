@@ -1882,10 +1882,11 @@ fn show_auto(app: &App, setting: Option<bool>) {
     }.into());
 }
 
-fn apply(app: &App, view: View) {
+fn apply(app: &App, mut view: View) {
     if let Some(status) = view.connection.clone() {
         connection::update(app, status);
     }
+    view.sync.legacy_bridges_unreadable = connection::bridge_import_warning();
     app.set_signing_wait(view.signing_wait.words().into());
     if view.signing_wait == SigningWait::Ready && app.get_sheet() == 10 && !app.get_sheet_busy() {
         if let Some(invoice) = with(|f| f.invoice_pending.clone()) {

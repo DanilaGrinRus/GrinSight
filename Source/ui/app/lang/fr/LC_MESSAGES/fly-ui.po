@@ -4775,6 +4775,17 @@ msgstr "GitHub a répondu via {}. Les nœuds Grin et relais Nostr restent à vé
 msgid "How to connect to the network"
 msgstr "Mode de connexion au réseau"
 
+msgid "You previously used the wallet without Tor. Confirm your choice: check Tor or work directly."
+msgstr "Vous utilisiez le portefeuille sans Tor. Vérifiez Tor ou confirmez la connexion directe."
+
+#. runtime
+msgid "Could not import the old Tor bridges"
+msgstr "Impossible d’importer les anciens ponts Tor"
+
+#. runtime
+msgid "The old bridge file could not be read. The wallet chose Tor without bridges during the update. You can choose bridges in connection settings."
+msgstr "Le fichier des anciens ponts est illisible. La mise à jour a choisi Tor sans ponts. Vous pouvez choisir des ponts dans les paramètres de connexion."
+
 #. runtime
 msgid "No attempt received a reply from GitHub through Tor."
 msgstr "Aucune tentative via Tor n’a reçu de réponse de GitHub."

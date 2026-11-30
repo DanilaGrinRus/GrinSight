@@ -101,6 +101,8 @@ pub(super) struct HostStatus {
     nostr: bool,
     relays: String,
     peers: String,
+    previous_direct: bool,
+    legacy_bridges_unreadable: bool,
 }
 
 impl HostStatus {
@@ -150,7 +152,12 @@ impl HostStatus {
                 && list.lines().count() <= MAX_PEERS && list.lines().all(peer_valid) => list.clone(),
             _ => return None,
         };
-        Some(Self { route, bridges: bridges.into(), revision: value.get("revision").and_then(Value::as_u64), checked, consent, network, nostr, relays, peers })
+        let migration = value.get("migration").and_then(Value::as_str);
+        Some(Self {
+            route, bridges: bridges.into(), revision: value.get("revision").and_then(Value::as_u64), checked, consent, network, nostr, relays, peers,
+            previous_direct: route == Route::Pending && migration == Some("previous_direct"),
+            legacy_bridges_unreadable: migration == Some("unreadable_bridges"),
+        })
     }
 
     pub(super) fn direct(&self) -> bool { self.route == Route::Direct }
@@ -335,6 +342,7 @@ struct State {
     suggestion: Option<Success>,
     no_ask: bool,
     startup: Option<CheckKind>,
+    bridge_import_warning: bool,
     mirror: Option<(Route, Option<u64>, Option<u64>)>,
 }
 
@@ -479,9 +487,14 @@ pub(super) fn begin(app: &App) {
     stop(app);
     global.set_open(true);
     global.set_error("".into());
-    match preference_path().as_deref().map(blocked) {
-        Some(Ok(Some(value))) => run(app, value, CheckKind::Foreground, None),
-        Some(Ok(None)) => STATE.with(|state| state.borrow_mut().outcome = Some(Outcome::Waiting)),
+    let ask = STATE.with(|state| {
+        state.borrow().status.as_ref().map(|status| (status.route == Route::Pending, status.previous_direct))
+    });
+    match (ask, preference_path().as_deref().map(blocked)) {
+        (Some((_, true)), _) | (Some((true, false)), Some(Ok(None))) => {
+            STATE.with(|state| state.borrow_mut().outcome = Some(Outcome::Waiting));
+        }
+        (_, Some(Ok(value))) => run(app, value.unwrap_or(false), CheckKind::Foreground, None),
         _ => {
             STATE.with(|state| state.borrow_mut().outcome = Some(Outcome::Waiting));
             show_error(app);
@@ -611,6 +624,7 @@ pub(super) fn update(app: &App, status: HostStatus) {
     app.global::<ConnectionCheck>().set_managed(true);
     let saved = STATE.with(|state| {
         let mut state = state.borrow_mut();
+        state.bridge_import_warning |= status.legacy_bridges_unreadable;
         let saved = (status.route, status.checked, status.consent);
         if state.suggestion.as_ref().is_some_and(|offer| !offer.matches_status(&status, app.get_testnet())) {
             state.suggestion = None;
@@ -632,6 +646,10 @@ pub(super) fn update(app: &App, status: HostStatus) {
     app.global::<ConnectionCheck>().set_available(available());
     super::tor_way(app);
     show(app);
+}
+
+pub(super) fn bridge_import_warning() -> bool {
+    STATE.with(|state| state.borrow().bridge_import_warning)
 }
 
 fn set_route(app: &App, target: Route, params: Value, proof: Option<Success>) {
@@ -812,6 +830,7 @@ pub(super) fn show(app: &App) {
         let state = state.borrow();
         global.set_status(state.status.as_ref().map_or_else(String::new, HostStatus::words).into());
         global.set_pending(state.status.as_ref().is_some_and(|status| status.route == Route::Pending));
+        global.set_migrated_without_tor(state.status.as_ref().is_some_and(|status| status.previous_direct));
         global.set_direct_active(state.status.as_ref().is_some_and(HostStatus::direct));
         global.set_no_ask(state.no_ask);
         global.set_offer(state.suggestion.as_ref().map_or_else(String::new, |offer|

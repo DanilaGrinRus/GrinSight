@@ -8,21 +8,16 @@
 //! the lines for real; what is checked here is only that a line looks like
 //! a bridge line, so that a slip is said at once and not at the next
 //! start. No file, or a file without lines, is "directly".
-use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 
 /// Name of the file, next to the profile folder.
 pub(crate) const FILE: &str = "tor-bridges.txt";
 pub(crate) const MAX_FILE: usize = 60_000;
-/// Bridges taken at once, and the longest line: the bounds of the
-/// processes that read them.
-pub(crate) const MAX_LINES: usize = 32;
-pub(crate) const MAX_LINE: usize = 2048;
-
-/// The built-in bridges of Tor Browser, as the Tor Expert Bundle has them.
-const BUILT_IN: &str = include_str!("../tor/pt_config.json");
-/// The first line of the file says which choice wrote it.
-const HEAD: &str = "# GrinSight: ";
+#[path = "../../../tor-bridges/src/wallet_file.rs"]
+mod wallet_file;
+pub(crate) use wallet_file::{bridge_lines, built_in};
+pub(crate) use wallet_file::MAX_LINES;
+use wallet_file::{looks_like_a_bridge, HEAD, MAX_LINE};
 
 /// The user's choice.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -82,46 +77,6 @@ pub(crate) enum OwnError {
     NotABridge(usize),
 }
 
-/// The built-in bridges of one kind (`obfs4`, `snowflake`).
-pub(crate) fn built_in(kind: &str) -> Vec<String> {
-    let Ok(all) = serde_json::from_str::<serde_json::Value>(BUILT_IN) else { return Vec::new() };
-    let lines = all.get("bridges").and_then(|b| b.get(kind)).and_then(|k| k.as_array()).cloned().unwrap_or_default();
-    lines.iter().filter_map(|l| l.as_str()).filter(|l| looks_like_a_bridge(l)).map(str::to_string).collect()
-}
-
-/// Whether a line has the shape of a bridge line: an optional word
-/// `Bridge`, an optional transport name, `address:port`, a fingerprint of
-/// 40 hexadecimal digits, then `key=value` words. Plain characters only.
-pub(crate) fn looks_like_a_bridge(line: &str) -> bool {
-    if !line.bytes().all(|b| b == b' ' || b.is_ascii_graphic()) {
-        return false;
-    }
-    let mut words = line.split(' ').filter(|w| !w.is_empty()).peekable();
-    if words.peek().is_some_and(|w| w.eq_ignore_ascii_case("bridge")) {
-        words.next();
-    }
-    let Some(mut word) = words.next() else { return false };
-    if word.parse::<SocketAddr>().is_err() {
-        // a transport name, then the address
-        let named = word.bytes().enumerate().all(|(i, b)| b == b'_' || b.is_ascii_alphabetic() || (i > 0 && b.is_ascii_digit()));
-        if !named {
-            return false;
-        }
-        match words.next() {
-            Some(next) => word = next,
-            None => return false,
-        }
-    }
-    if word.parse::<SocketAddr>().is_err() {
-        return false;
-    }
-    let Some(print) = words.next() else { return false };
-    if print.len() != 40 || !print.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return false;
-    }
-    words.all(|w| w.split_once('=').is_some_and(|(key, _)| !key.is_empty()))
-}
-
 /// The user's lines, tidied: one bridge a line, nothing else. Empty lines
 /// and lines that begin with `#` are dropped.
 pub(crate) fn check_own(text: &str) -> Result<Vec<String>, OwnError> {
@@ -166,10 +121,6 @@ pub(crate) fn file_text(mode: Mode, own: &str) -> Result<String, OwnError> {
 
 /// What a file says: the choice, and the user's own lines when it is
 /// theirs. A file with bridges and no first line of ours is the user's own.
-pub(crate) fn bridge_lines(text: &str) -> impl Iterator<Item = &str> {
-    text.lines().map(str::trim).filter(|line| !line.is_empty() && !line.starts_with('#'))
-}
-
 pub(crate) fn read_text(text: &str) -> (Mode, String) {
     let lines: Vec<&str> = bridge_lines(text).collect();
     if lines.is_empty() {
@@ -222,7 +173,7 @@ mod tests {
     #[test]
     fn the_built_in_bridges_are_those_of_the_bundle() {
         // the file of Tor Expert Bundle 16.0.1, unchanged
-        assert_eq!(BUILT_IN.len(), 2668);
+        assert_eq!(wallet_file::BUILT_IN.len(), 2668);
         let (obfs4, snowflake) = (built_in("obfs4"), built_in("snowflake"));
         assert_eq!((obfs4.len(), snowflake.len()), (7, 2));
         assert!(obfs4.iter().all(|l| l.starts_with("obfs4 ") && l.contains(" cert=") && l.contains(" iat-mode=")));

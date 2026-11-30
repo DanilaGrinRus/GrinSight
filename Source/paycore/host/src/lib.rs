@@ -633,11 +633,14 @@ fn places(args: Args, setup: &Setup, device_key: Option<Zeroizing<[u8; 32]>>) ->
     if profile.to_str().is_none() {
         return Err("the profile path is not text".to_string());
     }
+    if let Some(file) = args.tor_bridges {
+        tor_bridges::set_file(file);
+    }
     // one switch for everything that uses Tor (K189, K193)
     let tor = if setup.allow_automated {
         chain::tor_switch(args.tor_off)
     } else {
-        chain::TorSet::managed(connection::path(&profile).as_deref().map(connection::load).unwrap_or_default())
+        chain::TorSet::managed(connection::open(&profile))
     };
     let nostr = args.launcher.map(|(program, default_relay)| {
         let mut nostr = Nostr::new(program, default_relay, tor.clone(), setup.transport_retry);
@@ -654,9 +657,6 @@ fn places(args: Args, setup: &Setup, device_key: Option<Zeroizing<[u8; 32]>>) ->
         direct_post,
         tor_off,
     });
-    if let Some(file) = args.tor_bridges {
-        tor_bridges::set_file(file);
-    }
     let onion = args.onion.map(|program| onion::OnionProgram {
         program,
         data_dir: String::new(),
@@ -934,12 +934,15 @@ impl Host {
         view
     }
 
-    fn reload_locked_connection(&mut self) {
+    fn reload_locked_connection(&mut self, lease: Option<&profile::Lease>) {
         if self.runner.is_some() || self.connection_on_disk.is_none() {
             return;
         }
-        let Some(path) = connection::path(&self.places.profile) else { return };
-        let saved = connection::load(&path);
+        let profile = &self.places.profile;
+        let saved = match lease {
+            Some(lease) => connection::open_locked(profile, lease),
+            None => connection::open(profile),
+        };
         if self.connection_on_disk.as_ref() != Some(&saved) {
             self.connection_revision = self.connection_revision.saturating_add(1).max(saved.revision);
             self.places.tor.replace_route(saved.clone());
@@ -965,7 +968,7 @@ impl Host {
 
     fn configure_connection(&mut self, p: &HostParams) -> Result<Value, HostFail> {
         use connection::Route;
-        self.reload_locked_connection();
+        self.reload_locked_connection(None);
         let current = self.places.tor.route().ok_or_else(|| bad_params("unified connection is not available"))?;
         let action = p.action.as_deref().unwrap_or("status");
         if action == "status" {
@@ -992,7 +995,7 @@ impl Host {
         } else {
             None
         };
-        let next = match action {
+        let mut next = match action {
             "direct" if p.consent == Some(true) => Route::direct(revision, now),
             "tor" => Route::tor(
                 p.way.ok_or_else(|| bad_params("missing Tor connection mode"))?,
@@ -1002,6 +1005,9 @@ impl Host {
             ),
             _ => None,
         }.ok_or_else(|| bad_params("invalid route or missing direct connection consent"))?;
+        if next.way == connection::Way::Tor && current.migration == Some(connection::Migration::UnreadableBridges) {
+            next.migration = current.migration;
+        }
         let path = connection::path(&self.places.profile).ok_or_else(|| bad_params("no connection settings path"))?;
         let _lease = self.lease()?;
         if self.connection_on_disk.as_ref() != Some(&connection::load(&path)) {
@@ -1132,6 +1138,9 @@ impl Host {
             .map_err(|_| fail(-32049, "profile_io", "creation failed"))?;
         let (unpublished, extra) = made?;
         session::creation::checkpoint(&extra, "before_vault");
+        if self.connection_on_disk.is_some() {
+            connection::initialize_new(&self.places.profile, &lease).map_err(profile_io)?;
+        }
         lease.write_new(&text)?;
         session::creation::checkpoint(&extra, "after_vault");
         unpublished.published();
@@ -1144,7 +1153,7 @@ impl Host {
         }
         let pass = password(&p.password, "password")?;
         let lease = self.lease()?;
-        self.reload_locked_connection();
+        self.reload_locked_connection(Some(&lease));
         let secrets = profile::open(&self.places.profile, &pass, self.setup.kdf_min_log_n)?;
         if secrets.network == Network::Automated && !self.setup.allow_automated {
             return Err(ProfileError::Damaged("network").into());
@@ -1241,7 +1250,7 @@ impl Host {
         let p = request.params.unwrap_or_default();
         let result = match method {
             "host.status" => {
-                self.reload_locked_connection();
+                self.reload_locked_connection(None);
                 Ok(self.status())
             }
             "host.profile.check_storage" => Ok(session::profile_storage_report(

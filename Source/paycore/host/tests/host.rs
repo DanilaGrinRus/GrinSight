@@ -104,6 +104,105 @@ fn pending_testnet_profile_does_not_start_helpers_and_route_changes_keep_it_unlo
     Ok(())
 }
 
+#[test]
+fn old_connection_migrates_once_and_never_grants_direct_access() -> TestResult {
+    let bundled: Value = serde_json::from_str(include_str!("../../../ui/app/tor/pt_config.json")).checked()?;
+    let preset = |name: &str| -> TestResult<String> {
+        let lines = bundled.get_or_null("bridges").get_or_null(name).as_array().checked()?.iter()
+            .map(|line| line.as_str().checked()).collect::<TestResult<Vec<_>>>()?;
+        Ok(format!("# GrinSight: {name}\n{}\n", lines.join("\n")))
+    };
+    let own = "# GrinSight: own\r\nBridge 192.0.2.1:443 D9918820074DF4B2A4C0C09A8DFF822B843335AF\r\n";
+    let snowflake = preset("snowflake")?;
+    let obfs4 = preset("obfs4")?;
+    let old_direct = r#"{"relay":"wss://first.example","direct_chat":true,"payments_without_tor":true}"#;
+    let old_proxy = r#"{"relay":"wss://first.example","direct_chat":false,"socks_proxy":"127.0.0.1:9050"}"#;
+    let password = "isolated synthetic migration fixture";
+    for (name, tor, raw, wrong, expected, warning, relay) in [
+        ("plain", "on", "", false, "tor", Value::Null, old_direct),
+        ("saved-obfs4", "on", obfs4.as_str(), false, "obfs4", Value::Null, old_proxy),
+        ("saved-snowflake", "on", snowflake.as_str(), false, "snowflake", Value::Null, old_direct),
+        ("own", "on", own, false, "own", Value::Null, old_proxy),
+        ("previous-direct", "off", snowflake.as_str(), false, "pending", json!("previous_direct"), old_proxy),
+        ("bad-bridge", "on", "not a bridge line\n", true, "tor", json!("unreadable_bridges"), old_direct),
+        ("unreadable-bridge", "on", "", true, "tor", json!("unreadable_bridges"), old_direct),
+    ] {
+        let t = Temp::new(name)?;
+        let base = &t.0;
+        let route_path = base.join("connection-route.json");
+        let mut old = Proc::start(HOST_TEST, base, "p", None)?;
+        old.ok("host.profile.create", json!({"network":"test", "password":password}))?;
+        drop(old);
+        assert!(!route_path.exists());
+        std::fs::write(base.join("ui.txt"), format!("lang=en\ndirect=on\ntor={tor}\n")).checked()?;
+        std::fs::write(base.join("nostr-route.json"), relay).checked()?;
+        let legacy = base.join("tor-bridges.txt");
+        if name == "unreadable-bridge" {
+            std::fs::create_dir(&legacy).checked()?;
+        } else if !raw.is_empty() {
+            std::fs::write(&legacy, raw).checked()?;
+        }
+        let start = || Proc::with_chain(HOST, base, "p", Some("wss://default.example"), "fixture.invalid");
+        let mut host = start()?;
+        let status = host.status()?;
+        let connection = status.get_or_null("connection");
+        assert_eq!(connection.get_or_null("way"), expected, "{name}");
+        assert_eq!(connection.get_or_null("migration"), &warning, "{name}");
+        assert_eq!(connection.get_or_null("bridges"), if wrong || expected == "pending" { "" } else { raw }, "{name}");
+        assert_eq!(connection.get_or_null("relay"), "wss://first.example", "{name}");
+        assert!(connection.get_or_null("checked").is_null());
+        assert!(connection.get_or_null("direct_consent").is_null());
+        assert_eq!(status.get_or_null("direct_post"), false);
+        assert_eq!(status.get_or_null("transport").get_or_null("direct_chat"), false);
+        assert_eq!(status.get_or_null("transport").get_or_null("socks_chat"), false);
+        let saved = std::fs::read(&route_path).checked()?;
+        // Old settings change while both upgraded hosts still use the saved record.
+        std::fs::write(base.join("ui.txt"), "tor=off\n").checked()?;
+        let mut again = start()?;
+        assert_eq!(again.status()?.get_or_null("connection"), connection);
+        assert_eq!(std::fs::read(&route_path).checked()?, saved);
+        host.ok("host.unlock", json!({"password":password}))?;
+        if expected == "pending" {
+            assert_eq!(host.status()?.get_or_null("chain").get_or_null("starts"), 0);
+            assert!(host.call("host.connection", json!({"action":"direct","consent":false}))?.is_err());
+            let selected = host.ok("host.connection", json!({"action":"direct","consent":true}))?;
+            assert_eq!(selected.get_or_null("way"), "direct");
+            assert!(selected.get_or_null("migration").is_null());
+            assert!(selected.get_or_null("direct_consent").as_u64().is_some());
+            assert_eq!(again.status()?.get_or_null("connection").get_or_null("way"), "direct");
+        } else {
+            wait_for("chain started over the imported route", || Ok(host.chain_phase()? == "ready"))?;
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn fresh_pending_profile_and_bad_route_files_are_not_migrated_on_restart() -> TestResult {
+    let tmp = Temp::new("fresh-connection")?;
+    let route = tmp.0.join("connection-route.json");
+    let start = || Proc::with_chain(HOST, &tmp.0, "p", None, "fixture.invalid");
+    let mut fresh = start()?;
+    assert_eq!(fresh.status()?.get_or_null("connection").get_or_null("way"), "pending");
+    assert!(!route.exists());
+    let password = "isolated pending migration fixture";
+    fresh.ok("host.profile.create", json!({"network":"test", "password":password}))?;
+    assert!(route.exists());
+    drop(fresh);
+    std::fs::write(tmp.0.join("ui.txt"), "tor=on\n").checked()?;
+    let mut fresh = start()?;
+    let status = fresh.status()?;
+    assert_eq!(status.get_or_null("connection").get_or_null("way"), "pending");
+    assert!(status.get_or_null("connection").get_or_null("migration").is_null());
+    drop(fresh);
+    let corrupted = b"invalid connection-route.json";
+    std::fs::write(&route, corrupted).checked()?;
+    let mut damaged = start()?;
+    assert_eq!(damaged.status()?.get_or_null("connection").get_or_null("way"), "pending");
+    assert_eq!(std::fs::read(&route).checked()?, corrupted);
+    Ok(())
+}
+
 impl FixtureJson for Value {
     fn get_or_null(&self, index: impl serde_json::value::Index) -> &Value {
         self.get(index).unwrap_or(&Value::Null)

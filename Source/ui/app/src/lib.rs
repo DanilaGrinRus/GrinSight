@@ -1585,6 +1585,11 @@ mod snapshot {
             slint::platform::update_timers_and_animations();
             draw(window, &dir.join(format!("{prefix}connection-{name}.bmp")))?;
         }
+        check.set_stage(ConnectionStage::Question);
+        check.set_migrated_without_tor(true);
+        slint::platform::update_timers_and_animations();
+        draw(window, &dir.join(format!("{prefix}connection-migrated-without-tor.bmp")))?;
+        check.set_migrated_without_tor(false);
         check.set_open(false);
         check.set_direct_active(true);
         check.set_offer(fill(

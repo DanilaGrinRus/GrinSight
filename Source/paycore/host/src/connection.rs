@@ -5,9 +5,13 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+#[path = "../../../tor-bridges/src/wallet_file.rs"]
+mod wallet_file;
+
 const FILE: &str = "connection-route.json";
 const VERSION: u8 = 1;
 const LIMIT: u64 = 360_512;
+const LEGACY_UI_LIMIT: u64 = 16_384;
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -19,6 +23,13 @@ pub(crate) enum Way {
     Snowflake,
     Own,
     Direct,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Migration {
+    PreviousDirect,
+    UnreadableBridges,
 }
 
 impl Way {
@@ -47,6 +58,8 @@ pub(crate) struct Route {
     pub(crate) checked: Option<Checked>,
     direct_consent: Option<u64>,
     pub(crate) revision: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) migration: Option<Migration>,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -59,7 +72,7 @@ pub(crate) struct Checked {
 
 impl Default for Route {
     fn default() -> Self {
-        Self { version: VERSION, way: Way::Pending, bridges: String::new(), checked: None, direct_consent: None, revision: 0 }
+        Self { version: VERSION, way: Way::Pending, bridges: String::new(), checked: None, direct_consent: None, revision: 0, migration: None }
     }
 }
 
@@ -75,6 +88,7 @@ impl Route {
             "checked": self.checked.as_ref().map(|check| check.at),
             "direct_consent": self.direct_consent,
             "revision": self.revision,
+            "migration": self.migration,
         })
     }
 
@@ -93,6 +107,8 @@ impl Route {
         if self.version != VERSION || self.bridges.len() > crate::tor_bridges::MAX_FILE
             || self.bridges.contains('\0')
             || self.checked.as_ref().is_some_and(|check| check.at == 0 || !matches!(check.network.as_str(), "main" | "test"))
+            || (self.migration == Some(Migration::PreviousDirect) && self.way != Way::Pending)
+            || (self.migration == Some(Migration::UnreadableBridges) && self.way != Way::Tor)
         {
             return false;
         }
@@ -114,6 +130,100 @@ pub(crate) fn path(profile: &Path) -> Option<PathBuf> {
     Some(profile.parent()?.join(FILE))
 }
 
+fn absent(path: &Path) -> bool {
+    std::fs::symlink_metadata(path).is_err_and(|error| error.kind() == io::ErrorKind::NotFound)
+}
+
+/// Install legacy settings only when the route demonstrably does not exist.
+/// A missed try-lock is retried by status or immediately before unlocking.
+pub(crate) fn open(profile: &Path) -> Route {
+    let Some(path) = path(profile) else { return Route::default() };
+    if !absent(&path) || !crate::profile::exists(profile) { return load(&path); }
+    let Ok(lease) = crate::profile::Lease::acquire(profile) else { return load(&path) };
+    open_locked(profile, &lease)
+}
+
+pub(crate) fn open_locked(profile: &Path, _lease: &crate::profile::Lease) -> Route {
+    let Some(path) = path(profile) else { return Route::default() };
+    if !absent(&path) || !crate::profile::exists(profile) { return load(&path); }
+    let Some(directory) = path.parent() else { return Route::default() };
+    let route = migrate(directory);
+    let _ = save_inner(&path, &route, false);
+    // An unsuccessful write never grants the in-memory route. A concurrent
+    // writer wins even when its different profile shares this directory.
+    load(&path)
+}
+
+/// Record fresh creation before publishing a vault. On restart a new wallet
+/// left pending must not be mistaken for an older installation.
+pub(crate) fn initialize_new(profile: &Path, _lease: &crate::profile::Lease) -> io::Result<()> {
+    let Some(path) = path(profile) else { return Ok(()) };
+    if !absent(&path) { return Ok(()); }
+    match save_inner(&path, &Route::default(), false) {
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Ok(()),
+        result => result,
+    }
+}
+
+fn migrate(directory: &Path) -> Route {
+    let mut route = Route::pending(1);
+    match legacy_tor_off(&directory.join("ui.txt")) {
+        Ok(true) => {
+            route.migration = Some(Migration::PreviousDirect);
+            return route;
+        }
+        Ok(false) => route.way = Way::Tor,
+        Err(_) => return route,
+    }
+    match legacy_bridges(directory) {
+        Ok((way, bridges)) => {
+            route.way = way;
+            route.bridges = bridges;
+        }
+        Err(()) => route.migration = Some(Migration::UnreadableBridges),
+    }
+    route
+}
+
+fn legacy_tor_off(path: &Path) -> io::Result<bool> {
+    if absent(path) { return Ok(false); }
+    let invalid = || io::Error::new(io::ErrorKind::InvalidData, "invalid legacy UI settings");
+    if !std::fs::symlink_metadata(path)?.is_file() { return Err(invalid()); }
+    let mut text = String::new();
+    std::fs::File::open(path)?.take(LEGACY_UI_LIMIT.saturating_add(1)).read_to_string(&mut text)?;
+    if u64::try_from(text.len()).map_or(true, |len| len > LEGACY_UI_LIMIT) || text.contains('\0') {
+        return Err(invalid());
+    }
+    // Match 0.4.8B's parser. In that version `direct=on` only allowed a
+    // fallback for posting, and the Nostr file only chose the relay route.
+    // Neither can stand for the wallet-wide Tor switch.
+    Ok(text.lines().take(16).filter_map(|line| line.trim().split_once('='))
+        .filter(|(key, _)| *key == "tor").last().is_some_and(|(_, value)| value == "off"))
+}
+
+fn legacy_bridges(directory: &Path) -> Result<(Way, String), ()> {
+    let file = crate::tor_bridges::legacy_path(directory);
+    if absent(&file) { return Ok((Way::Tor, String::new())); }
+    if !std::fs::symlink_metadata(&file).is_ok_and(|meta| meta.is_file()) { return Err(()); }
+    let text = crate::tor_bridges::read(&file);
+    let lines: Vec<_> = wallet_file::bridge_lines(&text).collect();
+    if lines.len() > wallet_file::MAX_LINES
+        || lines.iter().any(|line| line.len() > wallet_file::MAX_LINE || !wallet_file::looks_like_a_bridge(line))
+    {
+        return Err(());
+    }
+    let label = text.lines().next().and_then(|line| line.trim().strip_prefix(wallet_file::HEAD));
+    if lines.is_empty() {
+        return if label.is_some() { Err(()) } else { Ok((Way::Tor, String::new())) };
+    }
+    let way = match label {
+        Some("obfs4") if lines == wallet_file::built_in("obfs4") => Way::Obfs4,
+        Some("snowflake") if lines == wallet_file::built_in("snowflake") => Way::Snowflake,
+        _ => Way::Own,
+    };
+    Ok((way, text))
+}
+
 pub(crate) fn load(path: &Path) -> Route {
     fn read(path: &Path) -> Option<Route> {
         if !std::fs::symlink_metadata(path).ok()?.is_file() { return None; }
@@ -127,6 +237,10 @@ pub(crate) fn load(path: &Path) -> Route {
 }
 
 pub(crate) fn save(path: &Path, route: &Route) -> io::Result<()> {
+    save_inner(path, route, true)
+}
+
+fn save_inner(path: &Path, route: &Route, replace: bool) -> io::Result<()> {
     let dir = path.parent().ok_or_else(|| io::Error::other("no connection settings directory"))?;
     let file_name = path.file_name().ok_or_else(|| io::Error::other("no connection settings filename"))?;
     // Use the same absolute spelling for both sides of the rename, including Windows UNC paths.
@@ -135,7 +249,12 @@ pub(crate) fn save(path: &Path, route: &Route) -> io::Result<()> {
     serde_json::to_writer(&mut temp, route)?;
     temp.flush()?;
     temp.as_file().sync_all()?;
-    temp.persist(dir.join(file_name)).map_err(|error| error.error)?;
+    let target = dir.join(file_name);
+    if replace {
+        temp.persist(target).map_err(|error| error.error)?;
+    } else {
+        temp.persist_noclobber(target).map_err(|error| error.error)?;
+    }
     #[cfg(unix)]
     std::fs::File::open(&dir)?.sync_all()?;
     Ok(())

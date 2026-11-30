@@ -35,6 +35,10 @@ pub(crate) fn set_file(path: PathBuf) {
     let _ = FILE.set(path);
 }
 
+pub(crate) fn legacy_path(directory: &Path) -> PathBuf {
+    FILE.get().cloned().unwrap_or_else(|| directory.join("tor-bridges.txt"))
+}
+
 /// The text to pass on now: nothing when no file was named.
 pub fn text() -> String {
     FILE.get().map(|path| read(path)).unwrap_or_default()

@@ -121,6 +121,7 @@ pub(crate) struct Facts {
     pub direct_chat: bool,
     pub socks_chat: bool,
     pub payments_without_tor: bool,
+    pub legacy_bridges_unreadable: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -907,6 +908,7 @@ pub(crate) fn address_line(f: &Facts) -> (String, bool) {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Kind {
     NoAnswer,
+    LegacyBridgesUnreadable,
     NoChain,
     ChainDown,
     /// O66: the chain process cannot start because another one holds its files.
@@ -980,6 +982,9 @@ pub(crate) fn troubles(f: &Facts) -> Vec<Trouble> {
         return vec![one(Kind::NoAnswer, "")];
     }
     let mut out = Vec::new();
+    if f.legacy_bridges_unreadable {
+        out.push(one(Kind::LegacyBridgesUnreadable, ""));
+    }
     if !f.chain.configured {
         out.push(one(Kind::NoChain, ""));
     } else if f.chain.problem.contains(CHAIN_HELD) || f.chain.error.contains(CHAIN_HELD) {
@@ -1017,6 +1022,10 @@ pub(crate) fn words(kind: Kind) -> (&'static str, &'static str) {
         Kind::NoAnswer => (
             tr("The wallet does not answer", "Кошелёк не отвечает"),
             tr("Wait a few seconds. If it stays, lock the wallet and open it again.", "Подождите несколько секунд. Если не проходит — выйдите и откройте кошелёк снова."),
+        ),
+        Kind::LegacyBridgesUnreadable => (
+            tr("Could not import the old Tor bridges", "Не удалось перенести прежние мосты Tor"),
+            tr("The old bridge file could not be read. The wallet chose Tor without bridges during the update. You can choose bridges in connection settings.", "Старый файл мостов не удалось прочитать. При обновлении кошелёк выбрал Tor без мостов. Мосты можно выбрать в настройках подключения."),
         ),
         Kind::NoChain => (
             tr("The network check is missing", "Нет проверки сети"),

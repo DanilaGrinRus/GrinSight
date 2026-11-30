@@ -12,6 +12,7 @@ export global ConnectionCheck {
     in property <bool> busy;
     in property <bool> direct-active;
     in property <bool> pending;
+    in property <bool> migrated-without-tor;
     in property <bool> no-ask;
     in property <ConnectionStage> stage;
     in property <string> error;
@@ -67,6 +68,10 @@ export component ConnectionCheckSheet inherits Sheet {
     }
     if ConnectionCheck.stage == ConnectionStage.question: VerticalLayout {
         spacing: 8px;
+        if ConnectionCheck.migrated-without-tor: Muted {
+            text: @tr("You previously used the wallet without Tor. Confirm your choice: check Tor or work directly.");
+            wrap: word-wrap;
+        }
         Btn {
             kind: primary;
             text: @tr("Tor works for me, or I don't know");
@@ -75,6 +80,10 @@ export component ConnectionCheckSheet inherits Sheet {
         Btn {
             text: @tr("Tor is blocked here — start with bridges");
             clicked => { ConnectionCheck.choose(true, true); }
+        }
+        if ConnectionCheck.migrated-without-tor: Btn {
+            text: @tr("Work directly…");
+            clicked => { ConnectionCheck.ask-direct(); }
         }
         Muted {
             text: @tr("Where Tor is blocked, trying it directly does not help and your provider can see it.");

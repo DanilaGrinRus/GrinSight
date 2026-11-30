@@ -2073,6 +2073,9 @@ msgstr "Проверяем подключение"
 msgid "How to connect to the network"
 msgstr "Как подключаться к сети"
 
+msgid "You previously used the wallet without Tor. Confirm your choice: check Tor or work directly."
+msgstr "Раньше вы работали без Tor. Подтвердите выбор: проверьте Tor или работайте напрямую."
+
 msgid "Skip this way"
 msgstr "Пропустить этот способ"
 
