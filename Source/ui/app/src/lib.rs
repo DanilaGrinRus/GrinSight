@@ -1164,7 +1164,7 @@ mod snapshot {
     use super::*;
     use slint::platform::software_renderer::{MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType};
     use slint::platform::{Platform, WindowAdapter};
-    use slint::PhysicalSize;
+    use slint::{Model, PhysicalSize};
 
     struct Headless(Rc<MinimalSoftwareWindow>);
 
@@ -1193,6 +1193,13 @@ mod snapshot {
         } else {
             HEIGHT
         }
+    }
+
+    fn phone_width() -> u32 {
+        std::env::var("GRINSIGHT_SNAPSHOT_PHONE").ok()
+            .and_then(|w| w.parse::<u32>().ok())
+            .filter(|w| (280..=600).contains(w))
+            .unwrap_or(430)
     }
 
     pub fn run(dir: &Path, args: &Args) -> Result<(), String> {
@@ -1273,7 +1280,7 @@ mod snapshot {
             app.set_create_step(0);
             // a phone-sized window: the same screens must fit 430 px
             // `GRINSIGHT_SNAPSHOT_PHONE`: another width, for a narrower phone
-            let phone = std::env::var("GRINSIGHT_SNAPSHOT_PHONE").ok().and_then(|w| w.parse::<u32>().ok()).filter(|w| (280..=600).contains(w)).unwrap_or(430);
+            let phone = phone_width();
             window.set_size(PhysicalSize::new(phone.saturating_mul(scale()), 930u32.saturating_mul(scale())));
             app.global::<Device>().set_phone(true);
             app.set_has_profile(false);
@@ -1406,6 +1413,72 @@ mod snapshot {
                 std::thread::sleep(std::time::Duration::from_millis(50));
                 slint::platform::update_timers_and_animations();
                 draw(&window, &dir.join(format!("{tag}{what}-{name}.bmp")))?;
+            }
+        }
+        if args.host.is_none() {
+            chat_examples(&app, &window, dir, language)?;
+        }
+        Ok(())
+    }
+
+    fn chat_examples(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path, language: &str) -> Result<(), String> {
+        let long_message = std::env::var_os("GRINSIGHT_SNAPSHOT_LONGMSG").is_some();
+        let compare = std::env::var_os("GRINSIGHT_SNAPSHOT_CONTACT_CHECK").is_some();
+        if !long_message && !compare { return Ok(()); }
+        app.global::<Theme>().set_name(ThemeName::Emerald);
+        for (phone, width, height, prefix) in [(false, WIDTH, height(), ""), (true, phone_width(), 930, "phone-")] {
+            let chosen_language = if phone && std::env::var_os("GRINSIGHT_SNAPSHOT_LANG").is_none() { "ru" } else { language };
+            set_language(app, chosen_language);
+            app.global::<Device>().set_phone(phone);
+            window.set_size(PhysicalSize::new(width.saturating_mul(scale()), height.saturating_mul(scale())));
+            fill_sample(app);
+            fill_sample_sheets(app);
+            app.set_page(4);
+            app.set_sheet(0);
+            app.set_chat_index(0);
+            let shot = |name: &str| {
+                slint::platform::update_timers_and_animations();
+                draw(window, &dir.join(format!("{prefix}{name}.bmp")))
+            };
+            let contacts: Vec<_> = app.get_contacts().iter().collect();
+            if compare {
+                for (phase, checked, peer_hint, name) in [
+                    (0, true, false, "chat-code-checked"),
+                    (2, false, false, "chat-code-keys-agree"),
+                    (3, false, false, "chat-code-mismatch"),
+                    (2, false, true, "chat-code-peer-hint"),
+                ] {
+                    let mut example = contacts.clone();
+                    if let Some(contact) = example.first_mut() {
+                        contact.phrase = phase;
+                        contact.checked = checked;
+                        contact.peer_check_hint = peer_hint;
+                    }
+                    app.set_contacts(model(example));
+                    shot(name)?;
+                }
+            }
+            if long_message {
+                let long = "242".repeat(100);
+                let message = |text: String| ChatLine {
+                    mine: true, text: text.into(), when: "12:00".into(), state: SharedString::new(), warn: false, kind: 0,
+                };
+                let mut example = contacts;
+                if let Some(contact) = example.first_mut() { contact.name = long.clone().into(); }
+                app.set_contacts(model(example));
+                app.set_chat_name(long.clone().into());
+                app.set_chat_lines(model(vec![message(long.clone()), message(String::from("OK"))]));
+                shot("chat-long-word")?;
+                app.set_page(1);
+                app.set_sheet(if phone { 14 } else { 0 });
+                shot("contacts-long-name")?;
+                app.set_sheet(0);
+                if let Some(mut payment) = app.get_all_ops().row_data(0) {
+                    payment.who = long.into();
+                    app.set_all_ops(model(vec![payment]));
+                }
+                app.set_page(5);
+                shot("operations-long-name")?;
             }
         }
         Ok(())
