@@ -1,20 +1,21 @@
 //! Live, transport-authenticated comparison of the existing K199 words.
-//! This exchange does not add a trust mark or write anything to the journal.
+//! Live results and manual comparison notices never add a trust mark.
 //! Roles alternate the six words, then the initiator acknowledges the sixth.
 //! A fresh challenge from the responder prevents a stored transcript from
 //! completing a new check even after the responder restarts.
 use super::{hex, no_mailbox, unhex, unix_now, Bridge, Fail};
-use crate::ports::{Envelope, Incoming, Published};
+use crate::ports::{Envelope, Incoming, Mailbox, Published};
 use fly_paycore_store::{Dir, Guard};
-use fly_paycore_wallet::{CoreError, MESSAGE_PREFIX};
+use fly_paycore_wallet::{CoreError, MAX_CONTACTS, MESSAGE_PREFIX};
 use grin_keychain::Keychain;
 use serde_json::{json, Value};
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::time::{Duration, Instant};
 
 /// A reserved body within the normal authenticated, encrypted chat envelope.
 pub(super) const PREFIX: &str = "\x1eGrinSight-contact-check-v1\n";
 const TTL: Duration = Duration::from_secs(300);
+const NOTICE_TTL: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 const CLOCK_SKEW: u64 = 60;
 const RECENT_LIMIT: usize = 256;
 type Peer = [u8; 32];
@@ -26,6 +27,7 @@ enum Step {
     Word(u8),
     Ack,
     Wrong,
+    Marked,
 }
 
 impl Step {
@@ -39,6 +41,7 @@ impl Step {
             "6" => Some(Self::Word(6)),
             "7" => Some(Self::Ack),
             "8" => Some(Self::Wrong),
+            "9" => Some(Self::Marked),
             _ => None,
         }
     }
@@ -48,6 +51,7 @@ impl Step {
             Self::Word(n) => n,
             Self::Ack => 7,
             Self::Wrong => 8,
+            Self::Marked => 9,
         }
     }
 
@@ -63,6 +67,7 @@ impl Step {
         match self {
             Self::Word(n) => words.get(usize::from(n.checked_sub(1)?)).map(String::as_str),
             Self::Ack | Self::Wrong => Some("-"),
+            Self::Marked => words.first().map(String::as_str),
         }
     }
 }
@@ -99,7 +104,7 @@ impl Frame {
             return None;
         }
         match step {
-            Step::Word(_) if word.is_empty() || word.len() > 12 || !word.bytes().all(|b| b.is_ascii_lowercase()) => return None,
+            Step::Word(_) | Step::Marked if word.is_empty() || word.len() > 12 || !word.bytes().all(|b| b.is_ascii_lowercase()) => return None,
             Step::Ack | Step::Wrong if word != "-" => return None,
             _ => {}
         }
@@ -145,6 +150,16 @@ struct Outbound {
     wire: String,
     envelope: Option<Envelope>,
     due: Instant,
+}
+
+impl Outbound {
+    fn publish(&mut self, mailbox: &mut dyn Mailbox, peer: &Peer, at: Instant, retry: Duration) -> Option<Published> {
+        self.due = at.checked_add(retry.max(Duration::from_millis(300)))?;
+        if self.envelope.is_none() {
+            self.envelope = mailbox.seal(peer, &self.wire).ok();
+        }
+        Some(mailbox.publish_chat(self.envelope.as_ref()?))
+    }
 }
 
 struct Check {
@@ -202,10 +217,24 @@ impl Check {
     }
 }
 
+struct Notice {
+    binding: [u8; 32],
+    deadline: Instant,
+    outbound: Outbound,
+}
+
+pub(super) enum IncomingPhrase {
+    Check(&'static str),
+    PeerChecked { address: [u8; 32] },
+    Recheck,
+}
+
 #[derive(Default)]
 pub(super) struct Phrases {
     checks: BTreeMap<Peer, Check>,
     recent: VecDeque<(Peer, Nonce)>,
+    notices: BTreeMap<Peer, Notice>,
+    notice_tokens: BTreeSet<(Peer, Nonce)>,
 }
 
 impl Phrases {
@@ -217,16 +246,81 @@ impl Phrases {
 
     fn expire(&mut self, now: Instant) {
         for check in self.checks.values_mut() { check.expire(now); }
+        self.notices.retain(|_, notice| now < notice.deadline);
+    }
+
+    pub(super) fn clear_transport(&mut self) {
+        self.checks.clear();
+        self.recent.clear();
+        self.notices.clear();
+    }
+
+    fn remember_notice(&mut self, peer: Peer, token: Nonce) -> bool {
+        // Keep accepted tokens for the entire unlock, including across a
+        // transport restart. A full peer cannot evict another peer's tokens.
+        self.notice_tokens.len() < MAX_CONTACTS.saturating_mul(RECENT_LIMIT)
+            && self.notice_tokens.range((peer, NONE)..=(peer, [u8::MAX; 16])).count() < RECENT_LIMIT
+            && self.notice_tokens.insert((peer, token))
     }
 }
 
 impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     pub(super) fn invalidate_contact_phrase(&mut self, key: &Peer) {
-        if let Some(check) = self.phrases.checks.get(key) {
-            if self.core.contact_phrase_binding(key).ok() != Some(check.binding) {
-                self.phrases.checks.remove(key);
-            }
+        let check = self.phrases.checks.get(key).map(|check| check.binding);
+        let notice = self.phrases.notices.get(key).map(|notice| notice.binding);
+        if check.is_none() && notice.is_none() { return; }
+        let binding = self.core.contact_phrase_binding(key).ok();
+        if check.is_some_and(|saved| Some(saved) != binding) {
+            self.phrases.checks.remove(key);
         }
+        if notice.is_some_and(|saved| Some(saved) != binding) {
+            self.phrases.notices.remove(key);
+        }
+    }
+
+    pub(super) fn set_contact_checked(&mut self, key: Peer, on: bool) -> Result<(), CoreError> {
+        let changed = on && self.core.contacts().iter().any(|contact| contact.key == key && !contact.checked);
+        self.core.contact_check(&key, on)?;
+        if !on {
+            self.phrases.notices.remove(&key);
+        } else if changed {
+            self.queue_contact_notice(key);
+        }
+        Ok(())
+    }
+
+    fn queue_contact_notice(&mut self, peer: Peer) -> Option<()> {
+        self.mailboxes.nostr.as_ref()?;
+        let binding = self.core.contact_phrase_binding(&peer).ok()?;
+        let words = self.core.contact_code(&peer).ok()?;
+        let now = Instant::now();
+        let step = Step::Marked;
+        let frame = Frame {
+            token: random_nonce().ok()?, challenge: random_nonce().ok()?, started: unix_now(),
+            step, word: step.word(&words)?.to_owned(),
+        };
+        self.phrases.notices.insert(peer, Notice {
+            binding,
+            deadline: now.checked_add(NOTICE_TTL)?,
+            outbound: Outbound { wire: frame.wire(), envelope: None, due: now },
+        });
+        Some(())
+    }
+
+    fn read_contact_notice(&mut self, peer: Peer, frame: &Frame) -> Option<IncomingPhrase> {
+        self.mailboxes.nostr.as_ref()?;
+        let wall = unix_now();
+        if frame.started > wall.saturating_add(CLOCK_SKEW) || wall.saturating_sub(frame.started) > NOTICE_TTL.as_secs() {
+            return None;
+        }
+        let contact = self.core.contacts().into_iter().find(|contact| contact.key == peer)?;
+        let address = contact.address?;
+        let words = self.core.contact_code(&peer).ok()?;
+        if !self.phrases.remember_notice(peer, frame.token) { return None; }
+        if Step::Marked.word(&words) != Some(frame.word.as_str()) {
+            return Some(IncomingPhrase::Recheck);
+        }
+        (!contact.checked).then_some(IncomingPhrase::PeerChecked { address })
     }
 
     pub(super) fn start_contact_phrase(&mut self, key: Peer) -> Result<Value, Fail> {
@@ -260,10 +354,13 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         check.state.name()
     }
 
-    pub(super) fn read_contact_phrase(&mut self, msg: &Incoming, body: &str) -> Option<&'static str> {
+    pub(super) fn read_contact_phrase(&mut self, msg: &Incoming, body: &str) -> Option<IncomingPhrase> {
         if self.mailboxes.is_current_glaux(&msg.id) { return None; }
         let frame = Frame::read(body)?;
         let key = msg.from;
+        if frame.step == Step::Marked {
+            return self.read_contact_notice(key, &frame);
+        }
         let now = Instant::now();
         let identity = self.core.identity()?.public;
         let binding = self.core.contact_phrase_binding(&key).ok()?;
@@ -295,13 +392,27 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             check.queue(if correct { Step::Word(2) } else { Step::Wrong }, now)?;
             let state = check.state;
             self.phrases.install(key, check);
-            return Some(state.name());
+            return Some(IncomingPhrase::Check(state.name()));
         }
-        self.phrases.checks.get_mut(&key)?.incoming(&frame, now).map(State::name)
+        self.phrases.checks.get_mut(&key)?.incoming(&frame, now).map(|state| IncomingPhrase::Check(state.name()))
+    }
+
+    fn publish_contact_notice(&mut self, at: Instant, force: bool) -> Option<()> {
+        let key = self.phrases.notices.iter().find(|(_, notice)| force || at >= notice.outbound.due).map(|(key, _)| *key)?;
+        self.invalidate_contact_phrase(&key);
+        let notice = self.phrases.notices.get_mut(&key)?;
+        let mailbox = self.mailboxes.nostr.as_mut()?;
+        if matches!(notice.outbound.publish(mailbox.as_mut(), &key, at, self.publish_retry.0),
+            Some(Published::Accepted | Published::Expired))
+        {
+            self.phrases.notices.remove(&key);
+        }
+        Some(())
     }
 
     pub(super) fn publish_contact_phrase(&mut self, at: Instant, force: bool) -> Option<Value> {
         self.phrases.expire(at);
+        if self.publish_contact_notice(at, force).is_some() { return None; }
         let key = self.phrases.checks.iter().find_map(|(key, check)| {
             check.outbound.as_ref().filter(|out| force || at >= out.due).map(|_| *key)
         })?;
@@ -309,12 +420,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         let check = self.phrases.checks.get_mut(&key)?;
         let out = check.outbound.as_mut()?;
         let mailbox = self.mailboxes.nostr.as_mut()?;
-        out.due = at.checked_add(self.publish_retry.0.max(Duration::from_millis(300)))?;
-        if out.envelope.is_none() {
-            out.envelope = mailbox.seal(&key, &out.wire).ok();
-        }
-        let envelope = out.envelope.as_ref()?;
-        let outcome = mailbox.publish_chat(envelope);
+        let outcome = out.publish(mailbox.as_mut(), &key, at, self.publish_retry.0)?;
         let now = Instant::now();
         if now >= check.deadline {
             check.expire(now);
