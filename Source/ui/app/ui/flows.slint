@@ -87,6 +87,7 @@ export component Field inherits VerticalLayout {
 // pixels a module: that is what a camera reads best.
 export component QrView inherits Rectangle {
     in property <string> text;
+    in property <bool> allow-save: true;
     in property <length> max-side: 372px;
     property <image> picture: Qr.picture(root.text);
     property <int> modules: root.picture.width;
@@ -95,8 +96,8 @@ export component QrView inherits Rectangle {
     // O61: what saving the picture answered
     property <string> saved;
     private property <length> save-height: Device.phone ? 44px : 36px;
-    height: root.modules > 0 ? root.side + 8px + root.save-height + (root.saved != "" ? 6px + said.preferred-height : 0px) : too-long.preferred-height;
-    if root.modules > 0: Btn {
+    height: root.modules > 0 ? root.side + (root.allow-save ? 8px + root.save-height + (root.saved != "" ? 6px + said.preferred-height : 0px) : 0px) : too-long.preferred-height;
+    if root.modules > 0 && root.allow-save: Btn {
         size: S;
         x: (root.width - self.width) / 2;
         y: root.side + 8px;
@@ -1524,6 +1525,14 @@ export component ContactSheet inherits Sheet {
     in property <bool> busy;
     in property <string> error;
     callback add(string, string, string);
+    callback paste-card(string);
+    in property <bool> card-filled;
+    in property <string> duplicate;
+    in property <string> previous-address;
+    in property <bool> can-update-address;
+    private property <bool> confirming-update: false;
+    changed previous-address => { root.confirming-update = false; }
+    changed address => { root.confirming-update = false; }
     // O64: a contact that is there already is changed in the same window:
     // its name and address; the message key is the contact itself
     in property <bool> editing;
@@ -1536,22 +1545,47 @@ export component ContactSheet inherits Sheet {
     callback show-code();
     callback check(bool);
     callback mismatch();
-    in property <string> start-name;
-    in property <string> start-address;
     in property <string> stored-key;
     in property <string> stored-address;
     private property <bool> can-compare: root.stored-key != "" && root.stored-address != "" && root.address == root.stored-address;
     private property <bool> mismatch-reported: false;
     changed can-compare => { root.mismatch-reported = false; }
-    property <string> name: root.start-name;
-    property <string> npub;
-    property <string> address: root.start-address;
+    in-out property <string> name;
+    in-out property <string> npub;
+    in-out property <string> address;
     title: root.editing ? @tr("Change the contact") : @tr("New contact");
-    if !root.editing: Muted { text: @tr("The contact finds their message key (npub1…) under “My details”. The address lets the signing window name them."); }
+    if !root.editing && !root.card-filled: Muted { text: @tr("The contact finds their message key (npub1…) under “My details”. The address lets the signing window name them."); }
+    if !root.editing: Btn {
+        size: S;
+        text: @tr("Paste contact card");
+        enabled: !root.busy;
+        clicked => {
+            card-clipboard.text = "";
+            card-clipboard.paste();
+            root.paste-card(card-clipboard.text);
+            card-clipboard.text = "";
+        }
+    }
+    card-clipboard := TextInput { width: 0px; height: 0px; visible: false; }
+    if root.card-filled: Heading { text: @tr("Filled in from a contact card"); font-size: 15px; wrap: word-wrap; }
+    if root.card-filled: Muted {
+        text: @tr("Make sure {} sent this link themselves. Then compare the six words — that gives “check code compared”.", root.name == "" ? @tr("the contact") : root.name);
+        wrap: word-wrap;
+    }
+    if root.duplicate != "": Muted { text: root.duplicate; wrap: word-wrap; }
     if root.editing: Muted { text: @tr("The name and the wallet address can be changed. The message key cannot: with another key it is another contact — add that one and delete this."); }
-    Field { label: @tr("Name"); hint: @tr("what you call them"); text <=> root.name; }
-    if !root.editing: Field { label: @tr("Message key"); hint: "npub1…"; mono: true; with-paste: true; text <=> root.npub; }
-    grin-address-field := Field { label: @tr("Wallet address (optional)"); hint: "grin1…"; mono: true; with-paste: true; text <=> root.address; }
+    if root.duplicate == "": Field { label: @tr("Name"); hint: @tr("what you call them"); text <=> root.name; }
+    if !root.editing && root.duplicate == "": Field { label: @tr("Message key"); hint: "npub1…"; mono: true; with-paste: true; text <=> root.npub; }
+    grin-address-field := Field {
+        visible: root.duplicate == "";
+        min-height: root.duplicate == "" ? self.preferred-height : 0px;
+        max-height: root.duplicate == "" ? 1000px : 0px;
+        label: @tr("Wallet address (optional)");
+        hint: "grin1…";
+        mono: true;
+        with-paste: true;
+        text <=> root.address;
+    }
     if root.editing: Rectangle {
         background: Theme.bg;
         border-radius: 10px;
@@ -1619,7 +1653,7 @@ export component ContactSheet inherits Sheet {
                 min-width: 0px;
             }
             if root.can-compare && root.peer-check-hint && !root.checked: ContactPeerHint {
-                contact-name: root.start-name;
+                contact-name: root.name;
                 compare => { if !root.busy { root.show-code(); } }
                 dismiss => { root.peer-check-dismiss(); }
             }
@@ -1661,6 +1695,34 @@ export component ContactSheet inherits Sheet {
             }
         }
     }
+    if root.can-update-address: VerticalLayout {
+        spacing: 6px;
+        Muted { text: @tr("Current address"); }
+        Text { text: root.previous-address == "" ? @tr("Missing") : root.previous-address; color: Theme.text; wrap: char-wrap; font-family: "DejaVu Sans Mono"; font-size: 13px; }
+        Muted { text: @tr("New address"); }
+        Text { text: root.address; color: Theme.text; wrap: char-wrap; font-family: "DejaVu Sans Mono"; font-size: 13px; }
+        if root.confirming-update: Muted { text: @tr("Updating the address clears the contact’s check mark."); color: Theme.warn; }
+        Btn {
+            kind: root.confirming-update ? primary : outline;
+            size: L;
+            busy: root.busy;
+            busy-text: @tr("Saving…");
+            text: root.confirming-update ? @tr("Confirm address update") : @tr("Update address");
+            clicked => {
+                if (!root.busy) {
+                    if root.confirming-update { root.add(root.name, root.npub, root.address); }
+                    else { root.confirming-update = true; }
+                }
+            }
+        }
+    }
     if root.error != "": Text { text: root.error; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
-    Btn { kind: primary; size: L; busy: root.busy; busy-text: @tr("Saving…"); text: @tr("Save"); clicked => { if (!root.busy) { root.add(root.name, root.npub, root.address); } } }
+    if root.duplicate == "": Btn {
+        kind: primary;
+        size: L;
+        busy: root.busy;
+        busy-text: @tr("Saving…");
+        text: root.editing ? @tr("Save") : @tr("Save contact");
+        clicked => { if (!root.busy) { root.add(root.name, root.npub, root.address); } }
+    }
 }

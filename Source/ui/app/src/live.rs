@@ -29,6 +29,7 @@ use zeroize::{Zeroize, Zeroizing};
 pub(crate) mod apart;
 mod connection;
 mod glaux;
+mod card_ui;
 mod contact_phrase;
 #[cfg(target_os = "android")]
 mod payment_notice;
@@ -2755,6 +2756,7 @@ fn close_sheet(app: &App) {
         f.edit_key = None;
     });
     app.set_contact_editing(false);
+    card_ui::reset(app);
     app.set_contact_edit_name(SharedString::new());
     app.set_contact_edit_address(SharedString::new());
     app.set_contact_stored_address(SharedString::new());
@@ -3202,20 +3204,24 @@ fn install_rest(app: &App) {
     let weak = app.as_weak();
     app.on_contact_add(move |typed_name, npub, typed_address| {
         let Some(app) = weak.upgrade() else { return };
+        let Some(reviewed_card) = card_ui::review_save(&app, npub.trim(), typed_address.trim()) else { return };
         let typed_name = typed_name.trim().to_string();
         if typed_name.is_empty() {
             return sheet_error(&app, tr("Type a name", "Впишите имя"));
         }
         // O64: a contact being changed is named by its key, which stays
-        let mut params = match with(|f| f.edit_key.clone()) {
-            Some(key) => json!({ "key": key, "name": typed_name }),
-            None => {
-                let npub = npub.trim().to_string();
-                if !npub.starts_with("npub1") {
-                    return sheet_error(&app, tr("A message key starts with npub1", "Ключ для сообщений начинается с npub1"));
+        let mut params = match reviewed_card {
+            card_ui::Save::Replace(contact) => json!({ "key": contact.key, "name": contact.raw_name }),
+            card_ui::Save::Ordinary => match with(|f| f.edit_key.clone()) {
+                Some(key) => json!({ "key": key, "name": typed_name }),
+                None => {
+                    let npub = npub.trim().to_string();
+                    if !npub.starts_with("npub1") {
+                        return sheet_error(&app, tr("A message key starts with npub1", "Ключ для сообщений начинается с npub1"));
+                    }
+                    json!({ "npub": npub, "name": typed_name })
                 }
-                json!({ "npub": npub, "name": typed_name })
-            }
+            },
         };
         let typed_address = typed_address.trim().to_string();
         if !typed_address.is_empty() {
@@ -3327,6 +3333,7 @@ fn install_rest(app: &App) {
         });
         if let Some(app) = for_edit.upgrade() {
             app.set_contact_editing(false);
+            card_ui::reset(&app);
             app.set_contact_edit_name(SharedString::new());
             app.set_contact_edit_address(SharedString::new());
             app.set_contact_stored_address(SharedString::new());
@@ -3579,8 +3586,16 @@ pub(crate) fn qr_picture(text: &str) -> slint::Image {
 
 pub(crate) fn wire_qr(app: &App) {
     app.global::<crate::ui::Qr>().on_picture(|text| qr_picture(&text));
+    card_ui::wire_owner(app);
     // O75: finding a contact by a part of its name
     app.global::<crate::ui::Find>().on_matches(|name, part| name.to_lowercase().contains(part.trim().to_lowercase().as_str()));
+}
+
+#[cfg(all(test, feature = "layout-audit"))]
+pub(crate) fn wire_test_contact_cards(app: &App) {
+    with(|f| f.testnet = Some(false));
+    card_ui::wire_owner(app);
+    card_ui::wire_import(app);
 }
 
 /// What the window says next to a contact's name over a conversation:
@@ -3980,6 +3995,7 @@ fn wire_more(app: &App) {
             glaux::open(&app, Some(&c));
             return;
         }
+        card_ui::reset(&app);
         with(|f| {
             f.edit_key = Some(c.key.clone());
             contact_phrase::show_editor(&app, Some(&c), &f.phrase_checks);
@@ -5588,6 +5604,7 @@ impl Live {
         }
         wire_create(app);
         wire_sheets(app);
+        card_ui::wire_import(app);
         storage_access::wire(app);
         wire_more(app);
         glaux::wire(app);
@@ -5678,6 +5695,8 @@ impl Live {
             if let Some(app) = opening_weak.upgrade() {
                 show_opening_elapsed(&app);
                 connection::tick(&app);
+                #[cfg(target_os = "android")]
+                card_ui::poll_android(&app);
             }
         });
 
@@ -5739,6 +5758,7 @@ impl Live {
                 app.set_chat_busy(false);
                 app.set_chat_key(SharedString::new());
                 app.set_contact_peer_check_hint(false);
+                card_ui::reset(&app);
                 app.set_contact_edit_phrase(0);
                 app.global::<crate::ui::ConnectionCheck>().set_open(false);
                 tor_way(&app);

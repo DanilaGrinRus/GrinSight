@@ -1,0 +1,66 @@
+import { Device, Theme } from "theme.slint";
+import { Btn, Muted } from "parts.slint";
+import { Field, QrView, Sheet } from "flows.slint";
+
+export component MyContactCard inherits Sheet {
+    in property <string> wallet-name;
+    in property <string> key;
+    in property <string> address;
+    in-out property <string> error;
+    pure callback make-link(string, string, string) -> string;
+    callback share(string);
+    property <string> card-name: root.wallet-name;
+    private property <string> link: root.key != "" ? root.make-link(root.card-name, root.key, root.address) : "";
+    private property <bool> copied: false;
+    changed link => { root.copied = false; root.error = ""; }
+    title: @tr("My contact card");
+    card-width: 500px;
+    if root.key == "": Muted {
+        text: @tr("Create a Nostr message key in My details to make a contact card.");
+    }
+    if root.key != "": VerticalLayout {
+        spacing: 12px;
+        Field { label: @tr("Name on the card"); text <=> root.card-name; }
+        if root.link == "": Muted {
+            text: @tr("Use up to 40 characters for the name, without line breaks or control characters.");
+            color: Theme.warn;
+        }
+        if root.link != "": QrView { text: root.link; max-side: 256px; allow-save: false; }
+        Muted { text: @tr("Public Nostr key"); }
+        Text {
+            text: root.key;
+            color: Theme.text;
+            font-family: "DejaVu Sans Mono";
+            font-size: 13px;
+            wrap: char-wrap;
+        }
+        if root.address != "": Muted { text: @tr("Grin address"); }
+        if root.address != "": Text {
+            text: root.address;
+            color: Theme.text;
+            font-family: "DejaVu Sans Mono";
+            font-size: 13px;
+            wrap: char-wrap;
+        }
+        Muted { text: @tr("The card holds only public details. Still compare the six check words in person or by phone."); }
+        if root.error != "": Muted { text: root.error; color: Theme.warn; }
+        if Device.phone: Btn {
+            kind: primary;
+            size: L;
+            text: @tr("Share");
+            enabled: root.link != "";
+            clicked => { root.share(root.link); }
+        }
+        Btn {
+            text: root.copied ? @tr("Copied") : @tr("Copy link");
+            enabled: root.link != "";
+            clicked => {
+                copy-link.select-all();
+                copy-link.copy();
+                copy-link.clear-selection();
+                root.copied = true;
+            }
+        }
+    }
+    copy-link := TextInput { text: root.link; read-only: true; width: 0px; height: 0px; visible: false; }
+}

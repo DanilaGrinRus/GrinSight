@@ -33,6 +33,9 @@ mod ui {
 #[cfg(test)]
 #[path = "../../../test-support/checked.rs"]
 mod checked;
+mod contact_card;
+#[cfg(target_os = "android")]
+mod contact_card_android;
 mod files;
 #[cfg(test)]
 mod keys_tests;
@@ -1123,6 +1126,9 @@ fn end_within(grace: std::time::Duration) {
 #[no_mangle]
 fn android_main(app: slint::android::AndroidApp) {
     let data = app.internal_data_path();
+    if let Some(data) = data.clone() {
+        contact_card_android::init(data);
+    }
     if slint::android::init(app).is_err() {
         return;
     }
@@ -1202,6 +1208,36 @@ mod snapshot {
             .unwrap_or(430)
     }
 
+    fn contact_cards(window: &MinimalSoftwareWindow, app: &App, dir: &Path, prefix: &str) -> Result<(), String> {
+        const OWNER: &str = "npub10xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqpkge6d";
+        const CONTACT: &str = "npub1ccz8l9zpa47k6vz9gphftsrumpw80rjt3nhnefat4symjhrsnmjs38mnyd";
+        let key = app.get_phrase();
+        let has_key = app.get_identity_made();
+        app.set_page(1);
+        app.set_phrase(OWNER.into());
+        app.set_identity_made(true);
+        app.set_sheet(23);
+        slint::platform::update_timers_and_animations();
+        draw(window, &dir.join(format!("{prefix}my-contact-card.bmp")))?;
+        app.set_sheet(0);
+        app.set_phrase(key);
+        app.set_identity_made(has_key);
+
+        app.set_contact_card_filled(true);
+        app.set_contact_edit_name(tr("Paul", "Павел").into());
+        app.set_contact_edit_npub(CONTACT.into());
+        app.set_contact_edit_address(SAMPLE_ADDRESS.into());
+        app.set_sheet(6);
+        slint::platform::update_timers_and_animations();
+        draw(window, &dir.join(format!("{prefix}contact-card-preview.bmp")))?;
+        app.set_sheet(0);
+        app.set_contact_card_filled(false);
+        app.set_contact_edit_name(SharedString::new());
+        app.set_contact_edit_npub(SharedString::new());
+        app.set_contact_edit_address(SharedString::new());
+        Ok(())
+    }
+
     pub fn run(dir: &Path, args: &Args) -> Result<(), String> {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
@@ -1279,6 +1315,7 @@ mod snapshot {
             app.set_contact_code(SharedString::new());
             app.set_sheet(0);
             app.set_create_step(0);
+            contact_cards(&window, &app, dir, "")?;
             // a phone-sized window: the same screens must fit 430 px
             // `GRINSIGHT_SNAPSHOT_PHONE`: another width, for a narrower phone
             let phone = phone_width();
@@ -1326,6 +1363,7 @@ mod snapshot {
                 slint::platform::update_timers_and_animations();
                 draw(&window, &dir.join(format!("{what}.bmp")))?;
             }
+            contact_cards(&window, &app, dir, "phone-")?;
             app.set_page(0);
             app.set_options_open(true);
             slint::platform::update_timers_and_animations();

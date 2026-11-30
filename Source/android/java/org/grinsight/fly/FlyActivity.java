@@ -13,9 +13,12 @@ import java.lang.ref.WeakReference;
  */
 public class FlyActivity extends NativeActivity {
     private static WeakReference<FlyActivity> active = new WeakReference<>(null);
+    private ContactCardIntents contactCards;
 
     @Override
     protected void onCreate(Bundle state) {
+        contactCards = new ContactCardIntents(this);
+        if (state == null) contactCards.start(getIntent());
         // Install before NativeActivity can create a surface holding wallet words.
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         Intent core = new Intent(this, CoreService.class);
@@ -32,15 +35,29 @@ public class FlyActivity extends NativeActivity {
     }
 
     @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        contactCards.open(intent);
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         active = new WeakReference<>(this);
+        contactCards.resume();
     }
 
     @Override
     protected void onPause() {
+        contactCards.pause();
         if (active.get() == this) active.clear();
         super.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (isFinishing()) contactCards.finish();
+        super.onDestroy();
     }
 
     static boolean confirmUpdate(Intent approval) {

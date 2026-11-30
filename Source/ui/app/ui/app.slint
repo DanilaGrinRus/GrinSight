@@ -6,6 +6,7 @@ import { AddressLine, CreatePage, RestorePage, SendSheet, SlateSheet, SignSheet,
 import { ReleaseNews, ReleaseFlag, UpdatePhase, UpdateSheet, WalletActions, WalletReleaseLine } from "wallet-header.slint";
 import { WalletGuide, WalletGuideData } from "wallet-guide.slint";
 import { ConnectionCheck, ConnectionCheckSheet, ConnectionStage } from "connection.slint";
+import { MyContactCard } from "contact-card.slint";
 
 import "../fonts/Inter-Regular.otf";
 import "../fonts/WalletCJK.otf";
@@ -1447,6 +1448,7 @@ component RequisitesCard inherits Card {
     in property <bool> narrow;
     in property <int> address-columns: 6;
     callback make-identity();
+    callback show-contact-card();
     callback set-auto(bool);
     property <bool> copied: false;
     property <bool> key-qr: false;
@@ -1545,6 +1547,11 @@ component RequisitesCard inherits Card {
             clicked => { root.make-identity(); }
         }
         if root.identity-made && root.key-qr: QrView { text: root.phrase; max-side: 232px; }
+        Btn {
+            size: S;
+            text: @tr("My contact card");
+            clicked => { root.show-contact-card(); }
+        }
         Rectangle { height: 1px; background: Theme.line.with-alpha(0.7); }
         Muted { text: @tr("Payment delivery"); font-size: 13px; }
         if Glaux.reply-window-expired: VerticalLayout {
@@ -2558,6 +2565,7 @@ component Dashboard inherits Rectangle {
                                     auto-on: root.auto-on;
                                     auto-known: root.auto-known;
                                     make-identity => { root.make-identity(); }
+                                    show-contact-card => { root.open(23); }
                                     set-auto(v) => { root.set-auto(v); }
                                 }
                                 RecentContacts {
@@ -2672,6 +2680,7 @@ component Dashboard inherits Rectangle {
                     auto-on: root.auto-on;
                     auto-known: root.auto-known;
                     make-identity => { root.make-identity(); }
+                    show-contact-card => { root.open(23); }
                     set-auto(v) => { root.set-auto(v); }
                 }
                 ContactsCard { contacts: root.contacts; open(n) => { root.open(n); } chat(i) => { root.chat(i); } menu(i) => { root.contact-menu(i); } }
@@ -2829,6 +2838,13 @@ export component App inherits Window {
     callback incoming-accept();
     callback incoming-decline();
     callback contact-add(string, string, string);
+    callback contact-paste-card(string);
+    pure callback contact-card-link(string, string, string) -> string;
+    callback contact-card-share(string);
+    in property <bool> contact-card-filled;
+    in property <string> contact-card-duplicate;
+    in property <string> contact-card-previous-address;
+    in property <bool> contact-card-can-update;
     // O64: asking for GRIN, and changing a contact
     callback invoice-make(string);
     callback contact-edit(int);
@@ -2849,8 +2865,9 @@ export component App inherits Window {
     callback contact-code-ask();
     callback contact-check(bool);
     callback contact-mismatch();
-    in property <string> contact-edit-name;
-    in property <string> contact-edit-address;
+    in-out property <string> contact-edit-name;
+    in-out property <string> contact-edit-npub;
+    in-out property <string> contact-edit-address;
     in property <string> contact-stored-key;
     in property <string> contact-stored-address;
     callback sheet-closed(int);
@@ -3640,7 +3657,7 @@ export component App inherits Window {
                 dismissed => { root.sheet = 0; }
             }
         }
-        if (root.page == 1 || root.page == 4) && root.sheet == 6: ContactSheet {
+        if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 6: ContactSheet {
             busy: root.sheet-busy;
             error: root.sheet-error;
             editing: root.contact-editing;
@@ -3654,10 +3671,25 @@ export component App inherits Window {
             show-code => { root.contact-code-ask(); }
             check(on) => { root.contact-check(on); }
             mismatch => { root.contact-mismatch(); }
-            start-name: root.contact-edit-name;
-            start-address: root.contact-edit-address;
+            name <=> root.contact-edit-name;
+            npub <=> root.contact-edit-npub;
+            address <=> root.contact-edit-address;
+            card-filled: root.contact-card-filled;
+            duplicate: root.contact-card-duplicate;
+            previous-address: root.contact-card-previous-address;
+            can-update-address: root.contact-card-can-update;
+            paste-card(t) => { root.contact-paste-card(t); }
             close => { root.sheet-closed(root.sheet); root.sheet = 0; }
             add(n, k, a) => { root.contact-add(n, k, a); }
+        }
+        if root.page == 1 && root.sheet == 23: MyContactCard {
+            wallet-name: root.wallet-name;
+            key: root.identity-made ? root.phrase : "";
+            address: root.address-full;
+            error <=> root.sheet-error;
+            close => { root.sheet-closed(root.sheet); root.sheet = 0; }
+            make-link(n, k, a) => { root.contact-card-link(n, k, a); }
+            share(link) => { root.contact-card-share(link); }
         }
         // O73: what a "?" says, over everything, at the size of ordinary text
         // O75: a phone's actions on one contact, from the bottom of the screen
