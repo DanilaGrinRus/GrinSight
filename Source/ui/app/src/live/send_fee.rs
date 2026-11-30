@@ -157,8 +157,8 @@ fn read(app: &App) {
     }) else { return };
     let mut params = json!({ "amount": request.entered.to_string() });
     request.write(&mut params);
-    if let Some(op) = &request.retry {
-        params["expired_contact_op"] = json!(op);
+    if let (Some(op), Some(fields)) = (&request.retry, params.as_object_mut()) {
+        fields.insert("expired_contact_op".into(), json!(op));
     }
     spawn(app, move || client.call("paycore.send.quote", params, QUICK), move |app, result| {
         let current = with(|f| {
