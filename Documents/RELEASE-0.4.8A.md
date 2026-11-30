@@ -8,9 +8,13 @@
 - Contact verification in chat exchanges all six check words between wallets. Both sides need 0.4.8A or later and must save each other’s Grin address and Nostr key.
 - Chat keeps your draft if the wallet cannot queue the message.
 
-### Android acceptance
+### Acceptance
 
-On a local Android 37 x86_64 emulator, we installed and opened 0.4.8A. Two test wallets checked Nostr activation, message retry and the six-word exchange using a local test relay. Native interface tests covered the draft and contact check.
+Windows portable and the programs extracted from the installer each passed 98 checks. Both packages use the same binaries and require only system runtimes. The clean-Sandbox installation remains unverified because Windows Application Control blocked the installer.
+
+The Linux DEB, RPM and tar.gz each passed 98 wallet checks with an isolated network and a fresh test profile.
+
+On a local Android 37 x86_64 emulator, we installed and opened 0.4.8A. Two test wallets checked Nostr activation, message retry and the six-word exchange using a local test relay. Native interface tests covered the draft and contact check. The signed ARM64 APK also installed over 0.4.8 and started under ARM translation in the emulator.
 
 ## Русский
 
@@ -20,6 +24,10 @@ On a local Android 37 x86_64 emulator, we installed and opened 0.4.8A. Two test 
 - Сверка в переписке обменивается шестью контрольными словами. Для обмена обеим сторонам нужна версия 0.4.8A или новее. В каждом кошельке должны быть сохранены адрес Grin и ключ Nostr собеседника.
 - Черновик сохраняется, если кошельку не удалось поставить сообщение в очередь.
 
-### Приёмка Android
+### Приёмка
 
-В локальном эмуляторе Android 37 x86_64 установили и запустили 0.4.8A. Два тестовых кошелька проверили включение Nostr, повтор отправки и обмен шестью словами через локальный тестовый релей. Нативные тесты интерфейса проверили черновик и кнопку сверки.
+Windows portable и программы из установщика прошли по 98 проверок. В обоих пакетах одни и те же программы, которым достаточно системных библиотек. Установка в чистой Windows Sandbox остаётся непроверенной: запуск заблокировала политика Application Control.
+
+Пакеты Linux DEB, RPM и tar.gz прошли по 98 проверок на чистых профилях в изолированной сети.
+
+В локальном эмуляторе Android 37 x86_64 установили и запустили 0.4.8A. Два тестовых кошелька проверили включение Nostr, повтор отправки и обмен шестью словами через локальный тестовый релей. Нативные тесты интерфейса проверили черновик и кнопку сверки. Подписанный ARM64 APK также установился поверх 0.4.8 и запустился в эмуляторе с трансляцией ARM.
