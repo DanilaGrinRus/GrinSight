@@ -815,6 +815,11 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         Ok(())
     }
 
+    fn reply_needs_signature(&self, op: &[u8; 16]) -> bool {
+        self.core.send_held(op).is_some()
+            && (self.manual_finalize.contains(op) || (!self.auto_sign && !self.auto_finalize.contains(op)))
+    }
+
     fn require_signing_tip(&self) -> Result<(), CoreError> {
         self.wallet_basis().signing_tip()
             .map(|_| ())
@@ -1006,6 +1011,11 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                         let observed = self.core.send_kernel_height(&op);
                         let historical = (history_is_current && observed.is_none())
                             .then(|| self.kernel_history.evidence(&op)).flatten();
+                        let (accepted, rejected, unknown) = if st == SendStatus::Finalized {
+                            self.core.broadcast_attempts(&op).unwrap_or_default()
+                        } else {
+                            (0, 0, 0)
+                        };
                         json!({
                             "op": hex(&op),
                             "state": if historical.is_some() { "confirmed" } else { self.outgoing_state(&op, st) },
@@ -1013,6 +1023,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                             "fee": fee.to_string(),
                             "delivery": self.core.delivery_status(&op).map(delivery_name),
                             "reply_held": self.core.send_held(&op).is_some() || self.core.send_waiting_for_chain(&op),
+                            "reply_needs_signature": self.reply_needs_signature(&op),
                             "invoice": self.core.send_is_invoice(&op),
                             "locked": self.core.send_locked(&op),
                             "session_expired": self.core.send_session_expired(&op),
@@ -1028,6 +1039,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                             // K197: the payment this one replaces, and the
                             // payment under way that replaces this one
                             "direct": self.core.send_direct(&op),
+                            "broadcast_accepted": accepted > 0,
+                            "broadcast_pending": unknown > 0 && rejected == 0,
                             "replaces": self.core.send_replaces(&op).map(|id| hex(&id)),
                             "replaced_by": self.core.send_replaced_by(&op).map(|id| hex(&id)),
                             "made_height": self.core.send_made_height(&op),
@@ -1110,7 +1123,9 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
 
             // ----- sending
             "paycore.send.quote" => {
-                let quote = self.core.send_quote(&p.send_terms()?)?;
+                let terms = p.send_terms()?;
+                let expired = p.bytes_opt::<16>("expired_contact_op")?;
+                let quote = self.core.send_quote_after_cancel(&terms, expired.as_ref())?;
                 Ok(json!({
                     "entered": quote.entered.to_string(),
                     "amount": quote.amount.to_string(),
@@ -1249,6 +1264,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     "broadcasts": { "accepted": accepted, "rejected": rejected, "unknown": unknown },
                     "delivery": self.core.delivery_status(&op).map(delivery_name),
                     "reply_held": self.core.send_held(&op).is_some() || self.core.send_waiting_for_chain(&op),
+                    "reply_needs_signature": self.reply_needs_signature(&op),
                 }))
             }
             "paycore.send.hold_reply" => {
@@ -2357,7 +2373,10 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     Ok(()) => {}
                     Err(CoreError::BadSlate(_)) => {
                         self.strike(&msg.from);
-                        return dropped("reply does not match what was sent");
+                        return Ok(("dropped", true, vec![
+                            ("reason", "reply does not match what was sent".into()),
+                            ("op", hex(&op).into()),
+                        ]));
                     }
                     Err(CoreError::Refused(r)) => return dropped(r),
                     Err(CoreError::Conflict) => return dropped("another reply was already chosen"),

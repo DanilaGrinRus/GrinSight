@@ -1266,6 +1266,16 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     /// K225: select inputs and calculate the payment without reserving
     /// outputs, creating any signing context or writing the journal.
     pub fn send_quote(&self, terms: &SendTerms) -> Result<SendQuote, CoreError> {
+        self.send_quote_after_cancel(terms, None)
+    }
+
+    /// Preview the price after the owner cancels an expired contact payment.
+    /// This only describes the available inputs. Prepare still checks the
+    /// actual reservations and reprices after the separate cancellation.
+    pub fn send_quote_after_cancel(&self, terms: &SendTerms, expired: Option<&OpId>) -> Result<SendQuote, CoreError> {
+        if expired.is_some_and(|op| !self.st.expired_contact(op)) {
+            return Err(CoreError::Refused("the expired contact payment is no longer available"));
+        }
         self.st.tip.as_ref().ok_or(CoreError::Refused("chain state unknown"))?;
         self.require_complete_for_spend()?;
         if self.st.any_contested() {
@@ -1275,7 +1285,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             chosen: terms.chosen.as_ref().map(|(inputs, kept)| (inputs.clone(), *kept)),
             pricing: Some(terms.pricing),
             ..How::default()
-        }).map(|(quote, _)| quote)
+        }, expired).map(|(quote, _)| quote)
     }
 
     /// Prepare an ordinary send only for the recipient amount and fee
@@ -1465,21 +1475,21 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         Ok(())
     }
 
-    fn price_send(&self, entered: u64, how: &How<'_>) -> Result<(SendQuote, state::Picked), CoreError> {
+    fn price_send(&self, entered: u64, how: &How<'_>, expired: Option<&OpId>) -> Result<(SendQuote, state::Picked), CoreError> {
         if entered == 0 {
             return Err(CoreError::Refused("amount must be positive"));
         }
         let target = state::SpendTarget { entered, pricing: how.pricing };
         let (entered, mut picked) = match &how.chosen {
             Some((commits, spend_kept)) => self.st.select_chosen(
-                target, commits, *spend_kept, self.maturity, how.replaces.as_ref().filter(|_| how.take_back),
+                target, commits, *spend_kept, self.maturity, how.replaces.as_ref().filter(|_| how.take_back), expired,
             )?,
-            None => self.st.select_priced_inputs(target, how.replaces.as_ref(), self.maturity)?,
+            None => self.st.select_priced_inputs(target, how.replaces.as_ref(), self.maturity, expired)?,
         };
         // K196: only the wallet's own choice for a new, ordinary payment
         // takes small outputs along.
         if how.chosen.is_none() && !how.late && how.replaces.is_none() {
-            self.st.gather_small(&mut picked, state::SpendTarget { entered, ..target }, self.maturity, self.gather)?;
+            self.st.gather_small(&mut picked, state::SpendTarget { entered, ..target }, self.maturity, self.gather, expired)?;
         }
         let fee = picked.fee;
         let (amount, debit) = if target.includes_fee() {
@@ -1537,7 +1547,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             branch,
             index,
         };
-        let (quote, mut picked) = self.price_send(amount, &how)?;
+        let (quote, mut picked) = self.price_send(amount, &how, None)?;
         if how.expected.is_some_and(|shown| shown != (quote.amount, quote.fee)) {
             return Err(CoreError::SendQuoteChanged);
         }
@@ -1818,15 +1828,18 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     pub fn send_cancel(&mut self, op: &OpId) -> Result<(), CoreError> {
         // Chain evidence can change the displayed status of a locked send.
         // Only an explicit release may give up that lock.
-        if self.send_session_expired(op) {
-            return Err(CoreError::Refused(SESSION_ENDED));
-        }
-        if self.st.sends.get(&state::hex(op)).is_some_and(|s| s.locked) {
-            return Err(CoreError::Refused(
-                "operation is locked after a detected rollback",
-            ));
-        }
-        self.commit_sealed(Event::Cancelled { op: *op })?;
+        let cancellation = if self.st.expired_contact(op) {
+            Event::ExpiredContactCancelled { op: *op }
+        } else {
+            if self.send_session_expired(op) {
+                return Err(CoreError::Refused(SESSION_ENDED));
+            }
+            if self.st.sends.get(&state::hex(op)).is_some_and(|s| s.locked) {
+                return Err(CoreError::Refused("operation is locked after a detected rollback"));
+            }
+            Event::Cancelled { op: *op }
+        };
+        self.commit_sealed(cancellation)?;
         self.send_contexts.remove(op);
         Ok(())
     }
