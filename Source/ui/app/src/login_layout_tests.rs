@@ -1,0 +1,536 @@
+use crate::checked::{Checked, TestFailure};
+use crate::ui::App;
+use i_slint_backend_testing::ElementHandle;
+use slint::platform::software_renderer::{MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType};
+use slint::platform::{WindowAdapter, WindowEvent};
+use slint::{ComponentHandle, LogicalPosition, PhysicalSize};
+
+fn button(app: &App, name: &str) -> crate::checked::TestResult<ElementHandle> {
+    ElementHandle::find_by_accessible_label(app, name)
+        .find(|e| e.accessible_role() == Some(i_slint_backend_testing::AccessibleRole::Button))
+        .ok_or_else(|| TestFailure::new(format_args!("button {name:?} is unavailable in the visible layout")))
+}
+
+#[test]
+fn a_failed_settings_save_in_login_can_be_retried() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("login_layout_tests::a_failed_settings_save_in_login_can_be_retried")? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    let folder = tempfile::tempdir()?;
+    let path = folder.path().join("ui.txt");
+    std::fs::create_dir(&path)?;
+    crate::wire_settings(&app, Some(path.clone()));
+    app.show()?;
+    window.set_size(PhysicalSize::new(360, 700));
+    let settings = app.global::<crate::ui::Settings>();
+    settings.invoke_select_language("en".into());
+    let paint = || {
+        let mut frame = vec![PremultipliedRgbaColor::default(); 360 * 700];
+        window.request_redraw();
+        window.draw_if_needed(|renderer| { renderer.render(&mut frame, 360); });
+    };
+    paint();
+    assert!(settings.get_save_failed());
+    let retry = button(&app, "Try again")?;
+    std::fs::remove_dir(&path)?;
+    retry.invoke_accessible_default_action();
+    paint();
+    assert!(!settings.get_save_failed());
+    assert!(button(&app, "Try again").is_err());
+    assert!(std::fs::read_to_string(&path)?.starts_with("lang=en\n"));
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn choosing_a_short_password_is_off_each_time_creation_opens() -> Result<(), Box<dyn std::error::Error>> {
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    let choices = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let recorded = choices.clone();
+    app.on_make(move |_, _, allow| recorded.borrow_mut().push(allow));
+    app.show()?;
+    window.set_size(PhysicalSize::new(744, 650));
+
+    let checkbox = || {
+        ElementHandle::find_by_accessible_label(&app, "Allow a short password")
+            .find(|element| element.accessible_checkable() == Some(true))
+            .ok_or_else(|| TestFailure::new("accessible short-password checkbox"))
+    };
+    app.set_page(2);
+    assert_eq!(checkbox()?.accessible_checked(), Some(false));
+    button(&app, "Create a wallet")?.invoke_accessible_default_action();
+    checkbox()?.invoke_accessible_default_action();
+    assert_eq!(checkbox()?.accessible_checked(), Some(true));
+    button(&app, "Create a wallet")?.invoke_accessible_default_action();
+
+    app.set_page(0);
+    assert!(checkbox().is_err());
+    app.set_page(2);
+    assert_eq!(checkbox()?.accessible_checked(), Some(false));
+    button(&app, "Create a wallet")?.invoke_accessible_default_action();
+    assert_eq!(choices.borrow().as_slice(), &[false, true, false]);
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn the_russian_restore_title_wraps_at_320_pixels() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("login_layout_tests::the_russian_restore_title_wraps_at_320_pixels")? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "ru");
+    app.set_page(3);
+    app.show()?;
+    window.set_size(PhysicalSize::new(320, 720));
+    let mut frame = vec![PremultipliedRgbaColor::default(); 320 * 720];
+    window.request_redraw();
+    window.draw_if_needed(|renderer| { renderer.render(&mut frame, 320); });
+    let title = ElementHandle::find_by_element_id(&app, "RestorePage::restore-title")
+        .next().ok_or_else(|| TestFailure::new("restore title missing"))?;
+    let left = title.absolute_position().x;
+    assert!(left >= 0. && left + title.size().width <= 320.);
+    assert!(title.size().height > 40.);
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn restore_offers_a_per_form_short_password_choice_on_a_narrow_window() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("login_layout_tests::restore_offers_a_per_form_short_password_choice_on_a_narrow_window")? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    let choices = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let recorded = choices.clone();
+    app.on_restore(move |_, _, _, allow| recorded.borrow_mut().push(allow));
+    app.show()?;
+    window.set_size(PhysicalSize::new(360, 540));
+
+    let paint = || {
+        let mut frame = vec![PremultipliedRgbaColor::default(); 360 * 540];
+        window.request_redraw();
+        window.draw_if_needed(|renderer| {
+            renderer.render(&mut frame, 360);
+        });
+    };
+    let scroll_to_password = || {
+        paint();
+        app.window().dispatch_event(WindowEvent::PointerScrolled {
+            position: LogicalPosition::new(180., 360.), delta_x: 0., delta_y: -1500.,
+        });
+        paint();
+    };
+    let checkbox = || {
+        ElementHandle::find_by_accessible_label(&app, "Allow a short password")
+            .find(|item| item.accessible_checkable() == Some(true))
+            .ok_or_else(|| TestFailure::new("accessible short-password checkbox on restore"))
+    };
+    app.set_page(3);
+    scroll_to_password();
+    let toggle = checkbox()?;
+    let position = toggle.absolute_position();
+    assert!(position.y >= 0. && position.y + toggle.size().height <= 540.);
+    assert_eq!(toggle.accessible_checked(), Some(false));
+    button(&app, "Restore")?.invoke_accessible_default_action();
+    toggle.invoke_accessible_default_action();
+    assert_eq!(toggle.accessible_checked(), Some(true));
+    paint();
+    button(&app, "Restore")?.invoke_accessible_default_action();
+
+    app.set_page(0);
+    paint();
+    assert!(checkbox().is_err());
+    app.set_page(3);
+    scroll_to_password();
+    assert_eq!(checkbox()?.accessible_checked(), Some(false));
+    button(&app, "Restore")?.invoke_accessible_default_action();
+    assert_eq!(choices.borrow().as_slice(), &[false, true, false]);
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn five_logo_taps_reveal_the_bear_den_without_unlocking() -> Result<(), Box<dyn std::error::Error>> {
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.set_live(true);
+    app.show()?;
+    window.set_size(PhysicalSize::new(744, 521));
+
+    let logo = button(&app, "GrinSight")?;
+    let revealed = || {
+        ElementHandle::find_by_accessible_label(&app, "You found the bear’s den!")
+            .next()
+            .is_some()
+    };
+    for _ in 0..4 {
+        logo.invoke_accessible_default_action();
+        assert!(!revealed());
+    }
+    logo.invoke_accessible_default_action();
+    assert!(revealed());
+    assert_eq!(app.get_page(), 0);
+    button(&app, "Unlock")?;
+
+    i_slint_backend_testing::testing_backend::mock_elapsed_time(0);
+    i_slint_backend_testing::testing_backend::mock_elapsed_time(4100);
+    assert!(!revealed());
+    assert!(ElementHandle::find_by_accessible_label(&app, "Bear crafts").next().is_some());
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn compact_login_scroll_reaches_relay_actions() -> Result<(), Box<dyn std::error::Error>> {
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    for (width, height) in [(1280, 960), (744, 521), (364, 521)] {
+        let app = App::new()?;
+        crate::set_language(&app, "en");
+        app.set_live(true);
+        app.set_has_profile(false);
+        app.set_nostr_on(true);
+        app.set_tor_on(true);
+        app.show()?;
+        window.set_size(PhysicalSize::new(width, height));
+        let paint = || {
+            let mut frame = vec![PremultipliedRgbaColor::default(); (width * height) as usize];
+            window.request_redraw();
+            window.draw_if_needed(|renderer| { renderer.render(&mut frame, width as usize); });
+        };
+        paint();
+        let visible = |element: &ElementHandle| {
+            let y = element.absolute_position().y;
+            y >= 0. && y + element.size().height <= height as f32 + 1.
+        };
+        for name in ["Create a wallet", "Restore a wallet from words", "Options"] {
+            assert!(visible(&button(&app, name)?), "{name} starts outside {width}x{height}");
+        }
+        button(&app, "Options")?.invoke_accessible_default_action();
+        paint();
+        button(&app, "Mainnet")?;
+        button(&app, "Tor")?.invoke_accessible_default_action();
+        paint();
+        button(&app, "Bridges")?;
+        button(&app, "Nostr")?.invoke_accessible_default_action();
+        paint();
+        let scroll_to_end = || {
+            window.window().dispatch_event(WindowEvent::PointerScrolled {
+                position: LogicalPosition::new(width as f32 / 2., height as f32 / 2.),
+                delta_x: 0., delta_y: -2000.,
+            });
+            paint();
+        };
+        scroll_to_end();
+        button(&app, "Nostr relay settings")?.invoke_accessible_default_action();
+        paint();
+        scroll_to_end();
+        let control = ElementHandle::find_by_accessible_label(&app, "Direct")
+            .find(|e| e.accessible_checkable() == Some(true)).ok_or_else(|| TestFailure::new("accessible direct-chat switch"))?;
+        assert_eq!(control.accessible_checked(), Some(false));
+        control.invoke_accessible_default_action();
+        assert_eq!(control.accessible_checked(), Some(true));
+        paint();
+        scroll_to_end();
+        let permission = ElementHandle::find_by_accessible_label(&app, "Send and receive contact payments over Nostr without Tor")
+            .find(|e| e.accessible_checkable() == Some(true)).ok_or_else(|| TestFailure::new("separate payment permission"))?;
+        assert_eq!(permission.accessible_checked(), Some(false));
+        permission.invoke_accessible_default_action();
+        assert_eq!(permission.accessible_checked(), Some(true));
+        for name in ["Save", "Cancel"] {
+            let element = button(&app, name)?;
+            assert!(visible(&element), "{name} clipped at y={} in {width}x{height}", element.absolute_position().y);
+        }
+        button(&app, "Cancel")?.invoke_accessible_default_action();
+        paint();
+        assert!(ElementHandle::find_by_accessible_label(&app, "Save").next().is_none());
+        app.hide()?;
+    }
+    Ok(())
+}
+
+#[test]
+fn contact_payments_require_matching_route_and_consent_and_honour_manual_delivery() -> Result<(), Box<dyn std::error::Error>> {
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    let app = App::new()?;
+    let settings = app.global::<crate::ui::Settings>();
+    app.set_nostr_on(true);
+    app.set_tor_on(true);
+    assert!(app.get_contact_delivery());
+    settings.set_host_non_tor(true);
+    assert!(!app.get_contact_delivery(), "the saved Tor route disagrees with the host");
+    app.set_tor_on(false);
+    for (direct, proxy, route, other) in [
+        (true, "", "direct", "socks5"),
+        (false, "127.0.0.1:1080", "socks5", "direct"),
+    ] {
+        settings.set_direct_chat(direct);
+        settings.set_chat_proxy(proxy.into());
+        settings.set_active_payment_route(route.into());
+        assert!(!app.get_contact_delivery(), "chat route cannot authorize payments");
+        settings.set_payments_without_tor(true);
+        for inactive in ["", other] {
+            settings.set_active_payment_route(inactive.into());
+            assert!(!app.get_contact_delivery(), "host must acknowledge the selected route");
+        }
+        settings.set_active_payment_route(route.into());
+        assert!(app.get_contact_delivery());
+        settings.set_by_hand(true);
+        assert!(!app.get_contact_delivery());
+        settings.set_by_hand(false);
+        app.set_nostr_on(false);
+        assert!(!app.get_contact_delivery());
+        app.set_nostr_on(true);
+        settings.set_payments_without_tor(false);
+    }
+    Ok(())
+}
+
+#[test]
+fn open_wallet_relay_editor_submits_separate_lists_and_preserves_payment_consent() -> Result<(), Box<dyn std::error::Error>> {
+    use std::{cell::{Cell, RefCell}, rc::Rc};
+    if !crate::package01_tests::in_layout_test_process("login_layout_tests::open_wallet_relay_editor_submits_separate_lists_and_preserves_payment_consent")? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.set_page(1);
+    app.set_nostr_on(true);
+    app.show()?;
+    window.set_size(PhysicalSize::new(780, 650));
+
+    let settings = app.global::<crate::ui::Settings>();
+    let payments = "wss://payments.example";
+    let chat = "wss://chat.example, wss://backup.example";
+    settings.set_draft_payment_relay(payments.into());
+    settings.set_draft_chat_relay(chat.into());
+    settings.set_draft_chat_proxy("127.0.0.1:1080".into());
+    settings.set_draft_payments_without_tor(true);
+    settings.on_load_relay_route(|| "revision".into());
+    let submitted = Rc::new(RefCell::new(None));
+    let observed = submitted.clone();
+    let accept = Rc::new(Cell::new(false));
+    let may_save = accept.clone();
+    settings.on_save_relay_route(move |base, chat, payment, direct, proxy, _, allowed| {
+        *observed.borrow_mut() = Some((base, chat, payment, direct, proxy, allowed));
+        may_save.get()
+    });
+
+    app.set_sheet(20);
+    assert_eq!(button(&app, "SOCKS5")?.accessible_checked(), Some(true));
+    assert!(settings.get_chat_proxy().is_empty() && !settings.get_payments_without_tor());
+    button(&app, "Payment relays — What is this?")?.invoke_accessible_default_action();
+    let help = app.global::<crate::ui::Help>();
+    assert_eq!(help.get_title().as_str(), "Payment relays");
+    assert!(help.get_text().contains("share with your contact"));
+    help.set_open(false);
+    button(&app, "Chat relays — What is this?")?.invoke_accessible_default_action();
+    assert_eq!(help.get_title().as_str(), "Chat relays");
+    help.set_open(false);
+
+    button(&app, "Direct")?.invoke_accessible_default_action();
+    let consent = ElementHandle::find_by_accessible_label(&app, "Send and receive contact payments over Nostr without Tor")
+        .find(|item| item.accessible_checkable() == Some(true))
+        .ok_or_else(|| TestFailure::new("missing separate payment consent"))?;
+    assert_eq!(consent.accessible_checked(), Some(false));
+    button(&app, "Save")?.invoke_accessible_default_action();
+    let saved = submitted.borrow_mut().take().ok_or_else(|| TestFailure::new("settings not submitted"))?;
+    assert_eq!((saved.0.as_str(), saved.1.as_str(), saved.2.as_str(), saved.3, saved.4, saved.5),
+        ("revision", chat, payments, true, false, false));
+    assert_eq!(app.get_sheet(), 20, "a failed save leaves the editor open");
+    assert!(!settings.get_direct_chat() && !settings.get_payments_without_tor());
+
+    consent.invoke_accessible_default_action();
+    accept.set(true);
+    button(&app, "Save")?.invoke_accessible_default_action();
+    let saved = submitted.borrow_mut().take().ok_or_else(|| TestFailure::new("settings not submitted"))?;
+    assert_eq!((saved.0.as_str(), saved.1.as_str(), saved.2.as_str(), saved.3, saved.4, saved.5),
+        ("revision", chat, payments, true, false, true));
+    assert_eq!(app.get_sheet(), 0);
+    assert_eq!(app.get_page(), 1);
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn send_sheet_offers_routes_without_sending_or_changing_privacy() -> Result<(), Box<dyn std::error::Error>> {
+    use std::{cell::Cell, rc::Rc};
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    // Open from the contact page, so only the active send sheet owns a relay settings button.
+    app.set_page(4);
+    app.set_sheet(1);
+    app.set_nostr_on(true);
+    app.set_tor_on(false);
+    app.set_tor_address(true);
+    app.set_contact_names(slint::ModelRc::from([slint::SharedString::from("Mira")].as_slice()));
+    app.show()?;
+    window.set_size(PhysicalSize::new(760, 1600));
+    let paint = || {
+        let mut frame = vec![PremultipliedRgbaColor::default(); 760 * 1600];
+        window.request_redraw();
+        window.draw_if_needed(|renderer| { renderer.render(&mut frame, 760); });
+    };
+    let last_button = |label: &str| {
+        ElementHandle::find_by_accessible_label(&app, label)
+            .filter(|e| e.accessible_role() == Some(i_slint_backend_testing::AccessibleRole::Button))
+            .last()
+    };
+    let manual = "By hand — I pass the Slatepack text on myself";
+    let onion = "To a grin1 address — the wallet sends it itself, over Tor";
+    let settings = app.global::<crate::ui::Settings>();
+    let saved = Rc::new(Cell::new(0));
+    let observed = saved.clone();
+    settings.on_load_relay_route(|| "null".into());
+    settings.on_save_relay_route(move |_, _, _, _, _, _, _| { observed.set(observed.get() + 1); true });
+    let prepared = Rc::new(Cell::new(0));
+    let observed = prepared.clone();
+    app.on_send_prepare(move |_, _, _, _| observed.set(observed.get() + 1));
+    paint();
+    assert!(last_button(manual).is_some() && last_button("Turn Tor on").is_some());
+    assert!(last_button(onion).is_none());
+    last_button("Nostr relay settings").checked()?.invoke_accessible_default_action();
+    paint();
+    assert!(last_button("Tor").is_some());
+    assert!(last_button("Direct").is_some());
+    assert!(last_button("Payment relays — What is this?").is_some());
+    assert!(last_button("Chat relays — What is this?").is_some());
+    last_button("Cancel").checked()?.invoke_accessible_default_action();
+    paint();
+    assert_eq!(app.get_sheet(), 1, "cancel returns to the open payment");
+    assert!(!settings.get_direct_chat() && !settings.get_payments_without_tor());
+    assert_eq!((saved.get(), prepared.get()), (0, 0));
+
+    app.set_tor_on(true);
+    app.set_sign_bridges_offered(true);
+    paint();
+    assert!(last_button("Try through Tor bridges").is_some());
+    assert!(last_button(onion).is_some());
+    last_button("To a contact…").checked()?.invoke_accessible_default_action();
+    paint();
+    assert_eq!(last_button("Mira · Nostr · Tor").checked()?.accessible_enabled(), Some(true));
+    app.set_tor_on(false);
+    settings.set_direct_chat(true);
+    settings.set_host_non_tor(true);
+    settings.set_active_payment_route("direct".into());
+    paint();
+    assert_eq!(last_button("Mira · Nostr · Direct connection").checked()?.accessible_enabled(), Some(false));
+    settings.set_payments_without_tor(true);
+    paint();
+    last_button("Mira · Nostr · Direct connection").checked()?.invoke_accessible_default_action();
+    paint();
+    assert_eq!(app.get_send_to(), 0);
+    last_button(manual).checked()?.invoke_accessible_default_action();
+    paint();
+    assert_eq!(app.get_send_to(), -1);
+    settings.set_direct_chat(false);
+    settings.set_chat_proxy("127.0.0.1:1080".into());
+    settings.set_active_payment_route("socks5".into());
+    paint();
+    last_button("To a contact…").checked()?.invoke_accessible_default_action();
+    paint();
+    assert_eq!(last_button("Mira · Nostr · SOCKS5").checked()?.accessible_enabled(), Some(true));
+    assert!(last_button(onion).is_none());
+    settings.set_by_hand(true);
+    paint();
+    assert!(last_button(manual).is_some());
+    assert!(last_button("Mira · Nostr · SOCKS5").is_none());
+    assert_eq!(last_button("To a contact…").checked()?.accessible_enabled(), Some(false));
+    assert_eq!((saved.get(), prepared.get()), (0, 0));
+    Ok(())
+}
+
+#[test]
+fn glaux_settings_and_contact_delivery_work_with_tor_and_nostr_off() -> Result<(), Box<dyn std::error::Error>> {
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.set_live(true);
+    app.set_page(1);
+    app.set_tor_on(false);
+    app.set_nostr_on(false);
+    let g = app.global::<crate::ui::Glaux>();
+    g.set_available(true);
+    g.set_known(true);
+    let weak = app.as_weak();
+    g.on_open(move || { if let Some(app) = weak.upgrade() { app.set_sheet(18); } });
+    app.show()?;
+    window.set_size(PhysicalSize::new(1000, 1200));
+    let paint = || {
+        window.request_redraw();
+        let mut frame = vec![PremultipliedRgbaColor::default(); 1000 * 1200];
+        window.draw_if_needed(|r| { r.render(&mut frame, 1000); });
+    };
+    let exists = |label: &str| ElementHandle::find_by_accessible_label(&app, label).next().is_some();
+    paint();
+    button(&app, "GlauxMail")?.invoke_accessible_default_action();
+    paint();
+    assert_eq!(app.get_sheet(), 18);
+    assert!(exists("Enable listener") && exists("Check invitation"));
+    assert!(!exists("Stop listener") && !exists("Save GlauxMail contact"));
+    g.set_known(false);
+    paint();
+    assert!(exists("Stop listener") && !exists("Enable listener") && !exists("Apply listener settings"));
+    let stopped = std::rc::Rc::new(std::cell::Cell::new(false));
+    let captured = stopped.clone();
+    g.on_configure(move |enabled, _, _| captured.set(!enabled));
+    button(&app, "Stop listener")?.invoke_accessible_default_action();
+    assert!(stopped.get());
+    g.set_known(true);
+    let notes = std::sync::Mutex::new(std::collections::VecDeque::new());
+    let expired = serde_json::json!({"params":{"source":"events","event":{"kind":"reply_window_expired"}}});
+    notes.lock().checked()?.extend([expired.clone(), expired]);
+    crate::live::take_notes(&app, &notes);
+    assert!(g.get_reply_window_expired());
+    assert_eq!(app.get_sheet(), 18, "an expired reply must not interrupt the current screen");
+    g.set_enabled(true);
+    g.set_listen("127.0.0.1:3418".into());
+    g.set_invite("test-invitation".into());
+    paint();
+    assert!(exists("Stop listener") && exists("Copy"));
+    g.set_reviewed_invite("another invitation".into());
+    g.set_check_code("ABCD EFGH".into());
+    assert!(!exists("Save GlauxMail contact"), "receipt for different text must not enable saving");
+    app.set_page(4);
+    app.set_sheet(1);
+    app.set_contact_names(slint::ModelRc::from([slint::SharedString::from("Ada"), slint::SharedString::from("Mira")].as_slice()));
+    app.set_glaux_contacts(slint::ModelRc::from([true, false].as_slice()));
+    app.set_needs_signed_invite(slint::ModelRc::from([true, false].as_slice()));
+    paint();
+    button(&app, "To a contact…")?.invoke_accessible_default_action();
+    paint();
+    assert_eq!(button(&app, "Ada · GlauxMail")?.accessible_enabled(), Some(false), "an old invitation cannot be used for a payment");
+    app.set_needs_signed_invite(slint::ModelRc::from([false, false].as_slice()));
+    paint();
+    assert_eq!(button(&app, "Mira · Nostr · Tor")?.accessible_enabled(), Some(false));
+    button(&app, "Ada · GlauxMail")?.invoke_accessible_default_action();
+    paint();
+    assert_eq!(app.get_send_to(), 0);
+    assert!(exists("Automatically finalize after the reply"));
+    assert!(exists("To a contact: Ada · GlauxMail"));
+    g.set_enabled(false);
+    paint();
+    assert!(!exists("Automatically finalize after the reply"));
+    assert!(exists("By hand — I pass the Slatepack text on myself"));
+    Ok(())
+}

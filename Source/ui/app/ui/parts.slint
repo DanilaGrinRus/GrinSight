@@ -1,0 +1,330 @@
+import { Theme, Help, Settings } from "theme.slint";
+
+export component Card inherits Rectangle {
+    in property <color> edge: Theme.line;
+    background: Theme.card;
+    border-radius: 18px;
+    border-width: 1px;
+    border-color: edge;
+}
+
+export component Icon inherits Path {
+    in property <string> sign;
+    in property <color> tint: Theme.text;
+    in property <length> size: 16px;
+    width: root.size;
+    height: root.size;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    commands: root.sign;
+    stroke: root.tint;
+    stroke-width: 2px;
+    stroke-line-cap: round;
+    fill: transparent;
+}
+
+// A button. In the Ч/Б theme it turns black and yellow under the pointer or
+// when it has keyboard focus.
+export component Btn inherits Rectangle {
+    in property <string> font-family: Settings.font-family;
+    in property <string> text;
+    in property <bool> primary: false;
+    in property <length> font-size: 15px;
+    in property <color> ink: Theme.text;
+    in property <int> font-weight: 600;
+    in property <bool> compact-caption: false;
+    in property <string> leading-icon;
+    out property <length> caption-height: label.preferred-height;
+    out property <color> foreground: root.hot ? Theme.hot-fg : root.primary ? Theme.on-accent : root.ink;
+    callback clicked;
+    min-height: 44px;
+    min-width: root.compact-caption ? 0px : label.preferred-width + (root.leading-icon == "" ? 28px : 46px);
+    border-radius: 12px;
+    border-width: 1px;
+    accessible-role: button;
+    accessible-label: text;
+    accessible-action-default => { root.clicked(); }
+    property <bool> hot: Theme.dots && (touch.has-hover || focus.has-focus);
+    background: hot ? Theme.hot-bg : primary ? (touch.pressed ? Theme.accent.darker(0.15) : Theme.accent) : (touch.has-hover ? Theme.soft : transparent);
+    border-color: hot ? Theme.hot-fg : primary ? Theme.accent : Theme.line;
+
+    label := Text {
+        x: root.leading-icon == "" ? (root.compact-caption ? 3px : 0px) : 30px;
+        width: parent.width - self.x - (root.leading-icon == "" ? self.x : 6px);
+        height: parent.height;
+        text: root.text;
+        font-family: root.font-family;
+        color: root.foreground;
+        font-size: root.font-size;
+        font-weight: root.font-weight;
+        wrap: root.compact-caption ? char-wrap : no-wrap;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    if root.leading-icon != "": Icon {
+        x: max(10px, label.x + (label.width - label.preferred-width) / 2 - self.width - 6px);
+        y: (parent.height - self.height) / 2;
+        sign: root.leading-icon;
+        size: 16px;
+        tint: root.foreground;
+    }
+    focus := FocusScope {
+        key-pressed(event) => {
+            if (event.text == " " || event.text == "\n") {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            focus.focus();
+            root.clicked();
+        }
+    }
+}
+
+// One of several ways to do a thing: a mark and its words. Choosing it
+// does nothing yet; the action is the button under the choices.
+// One unspent output of the wallet (O51).
+export struct OutLine {
+    amount: string,
+    // the block it is in, in digits
+    block: string,
+    // what holds it back, in words; empty when it can be spent
+    state: string,
+    // it can be chosen for a payment now
+    free: bool,
+    // marked "not to be spent" by the owner
+    kept: bool,
+    // chosen for the payment that is being prepared
+    picked: bool,
+}
+
+export component Choice inherits Rectangle {
+    in property <string> text;
+    in property <bool> chosen: false;
+    out property <length> caption-height: caption.preferred-height;
+    callback clicked;
+    min-height: 44px;
+    border-radius: 12px;
+    border-width: root.chosen ? 2px : 1px;
+    accessible-role: button;
+    accessible-label: text;
+    accessible-action-default => { root.clicked(); }
+    property <bool> hot: Theme.dots && (touch.has-hover || focus.has-focus);
+    background: hot ? Theme.hot-bg : root.chosen ? Theme.soft : (touch.has-hover ? Theme.soft : transparent);
+    border-color: hot ? Theme.hot-fg : root.chosen ? Theme.accent : Theme.line;
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 18px;
+                height: 18px;
+                border-radius: 9px;
+                border-width: 2px;
+                border-color: root.chosen ? Theme.accent : Theme.muted;
+                Rectangle { x: 5px; y: 5px; width: 8px; height: 8px; border-radius: 4px; background: root.chosen ? Theme.accent : transparent; }
+            }
+        }
+        caption := Text { text: root.text; color: root.hot ? Theme.hot-fg : Theme.text; font-size: 14px; font-weight: root.chosen ? 600 : 500; vertical-alignment: center; horizontal-stretch: 1; wrap: word-wrap; }
+    }
+    focus := FocusScope {
+        key-pressed(event) => {
+            if (event.text == " " || event.text == "\n") {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            focus.focus();
+            root.clicked();
+        }
+    }
+}
+
+export component Chip inherits Rectangle {
+    in property <string> text;
+    in property <color> fg: Theme.warn;
+    in property <color> fill: Theme.warn-soft;
+    in property <length> text-size: 13px;
+    background: fill;
+    border-radius: 10px;
+    height: 32px;
+    width: chip-text.preferred-width + 24px;
+    chip-text := Text {
+        text: root.text;
+        color: root.fg;
+        font-size: root.text-size;
+        font-weight: 600;
+        vertical-alignment: center;
+        horizontal-alignment: center;
+    }
+}
+
+export component Heading inherits Text {
+    color: Theme.text;
+    font-size: 15px;
+    font-weight: 600;
+}
+
+// A "?" next to a thing: what is said about it in full is shown only to
+// whoever asks (O41) - in a window of its own, at the size of ordinary
+// text (O73), with `title` over it.
+export component Ask inherits Rectangle {
+    in property <string> title;
+    in property <string> text;
+    width: 30px;
+    height: 30px;
+    border-radius: 15px;
+    border-width: 1px;
+    border-color: touch.has-hover || focus.has-focus ? Theme.accent : Theme.line;
+    background: touch.has-hover || focus.has-focus ? Theme.soft : transparent;
+    accessible-role: button;
+    accessible-label: root.title + " — " + @tr("What is this?");
+    accessible-action-default => { root.show(); }
+    function show() {
+        Help.title = root.title;
+        Help.text = root.text;
+        Help.open = true;
+    }
+    Text { text: "?"; color: touch.has-hover ? Theme.accent : Theme.muted; font-size: 15px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+    focus := FocusScope {
+        key-pressed(event) => {
+            if event.text == " " || event.text == "\n" { root.show(); return accept; }
+            reject
+        }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { focus.focus(); root.show(); } }
+}
+
+// A heading with its "?" and, for whoever asked, the words behind it.
+export component Explained inherits VerticalLayout {
+    in property <string> title;
+    in property <string> words;
+    in property <bool> small: false;
+    spacing: 6px;
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        Text { text: root.title; color: root.small ? Theme.muted : Theme.text; font-size: root.small ? 12px : 15px; font-weight: root.small ? 400 : 600; vertical-alignment: center; wrap: word-wrap; }
+        Ask { title: root.title; text: root.words; }
+    }
+}
+
+export component Muted inherits Text {
+    color: Theme.muted;
+    font-size: 13px;
+    wrap: word-wrap;
+}
+
+export component Logo inherits Image {
+    source: @image-url("../images/icon.png");
+    image-fit: contain;
+    accessible-role: image;
+    accessible-label: "GrinSight";
+}
+
+// The dotted ground of the Ч/Б theme.
+export component Ground inherits Rectangle {
+    background: Theme.bg;
+    if Theme.dots: Image {
+        width: parent.width;
+        height: parent.height;
+        source: @image-url("../images/dot.png");
+        horizontal-tiling: repeat;
+        vertical-tiling: repeat;
+    }
+}
+
+// O75: the signs of the actions on a contact, drawn as lines (24-unit box).
+export global Icons {
+    out property <string> send: "M 4 12 L 20 4 L 14 20 L 11.5 13.5 Z M 11.5 13.5 L 20 4";
+    out property <string> incoming-payment: "M 18 6 L 6 18 M 6 10 L 6 18 L 14 18";
+    out property <string> outgoing-payment: "M 6 18 L 18 6 M 10 6 L 18 6 L 18 14";
+    out property <string> edit: "M 4 20 L 8 20 L 19 9 L 15 5 L 4 16 Z M 13.5 6.5 L 17.5 10.5";
+    out property <string> trash: "M 4 7 L 20 7 M 10 11 L 10 17 M 14 11 L 14 17 M 6 7 L 7 20 L 17 20 L 18 7 M 9 7 L 9 4 L 15 4 L 15 7";
+    out property <string> ask: "M 12 4 L 12 16 M 6 10 L 12 16 L 18 10 M 5 20 L 19 20";
+    out property <string> shield: "M 12 3 L 19 6 L 19 12 C 19 16.5 16 19.5 12 21 C 8 19.5 5 16.5 5 12 L 5 6 Z M 9 12 L 11 14 L 15 10";
+    out property <string> window: "M 14 4 L 20 4 L 20 10 M 20 4 L 12 12 M 18 14 L 18 19 L 5 19 L 5 6 L 10 6";
+    out property <string> more: "M 4.5 12 L 5.5 12 M 11.5 12 L 12.5 12 M 18.5 12 L 19.5 12";
+    out property <string> plus: "M 12 5 L 12 19 M 5 12 L 19 12";
+    out property <string> find: "M 16 16 L 20 20 M 18 11 C 18 14.9 14.9 18 11 18 C 7.1 18 4 14.9 4 11 C 4 7.1 7.1 4 11 4 C 14.9 4 18 7.1 18 11 Z";
+    out property <string> tick: "M 5 12 L 10 17 L 19 7";
+    out property <string> settings: "M 5 6 L 12 6 M 16 6 L 19 6 M 14 3 L 14 9 M 5 12 L 8 12 M 12 12 L 19 12 M 10 9 L 10 15 M 5 18 L 14 18 M 18 18 L 19 18 M 16 15 L 16 21";
+    out property <string> lock: "M 6 11 L 18 11 L 18 20 L 6 20 Z M 8 11 L 8 8 C 8 3 16 3 16 8 L 16 11 M 12 14 L 12 17";
+    out property <string> key: "M 21 7 C 21 10 19 12 16 12 C 15 12 14 12 13 11 L 6 18 L 3 18 L 3 15 L 10 8 C 10 5 12 2 16 2 C 19 2 21 4 21 7 Z M 17 6 L 17 6.1";
+    out property <string> copy: "M 8 8 L 20 8 L 20 20 L 8 20 Z M 16 8 L 16 4 L 4 4 L 4 16 L 8 16";
+    out property <string> qr: "M 3 3 L 9 3 L 9 9 L 3 9 Z M 15 3 L 21 3 L 21 9 L 15 9 Z M 3 15 L 9 15 L 9 21 L 3 21 Z M 15 15 L 15 18 L 18 18 L 18 21 L 21 21 M 21 15 L 21 17";
+    out property <string> bridge: "M 4 18 L 20 18 M 4 15 C 8 15 8 8 12 8 C 16 8 16 15 20 15 M 6 14 L 6 18 M 12 8 L 12 18 M 18 14 L 18 18";
+    out property <string> relay: "M 11 11 L 13 11 L 13 13 L 11 13 Z M 8 7 C 5 10 5 14 8 17 M 16 7 C 19 10 19 14 16 17 M 5 4 C 0 9 0 15 5 20 M 19 4 C 24 9 24 15 19 20";
+}
+
+// A small button with a sign only; what it does is said to a screen reader
+// and, under the pointer, in words next to it (`says`).
+export component IconBtn inherits Rectangle {
+    in property <string> sign;
+    in property <string> says;
+    in property <bool> danger: false;
+    in property <length> side: 32px;
+    callback clicked;
+    out property <bool> hover: touch.has-hover;
+    width: root.side;
+    height: root.side;
+    border-radius: 8px;
+    border-width: 1px;
+    property <bool> highlighted: touch.has-hover || focus.has-focus;
+    border-color: root.highlighted ? (root.danger ? Theme.warn : Theme.accent) : Theme.line;
+    background: root.highlighted ? Theme.soft : Theme.card;
+    accessible-role: button;
+    accessible-label: root.says;
+    accessible-action-default => { root.clicked(); }
+    Icon {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        sign: root.sign;
+        size: root.side * 0.5;
+        tint: root.highlighted ? (root.danger ? Theme.warn : Theme.accent) : Theme.text;
+    }
+    focus := FocusScope {
+        key-pressed(event) => {
+            if (event.text == " " || event.text == "\n") {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { focus.focus(); root.clicked(); } }
+}
+
+// One line of a menu: a sign and words.
+export component MenuItem inherits Rectangle {
+    in property <string> sign;
+    in property <string> text;
+    in property <bool> danger: false;
+    callback clicked;
+    height: 44px;
+    border-radius: 8px;
+    background: touch.has-hover ? Theme.soft : transparent;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 12px;
+        VerticalLayout { alignment: center; Icon { sign: root.sign; size: 18px; tint: root.danger ? Theme.warn : Theme.text; } }
+        Text { text: root.text; color: root.danger ? Theme.warn : Theme.text; font-size: 14px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}

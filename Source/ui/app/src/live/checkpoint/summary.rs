@@ -1,0 +1,283 @@
+//! Typed projection of the current chain worker's checkpoint capabilities.
+use super::*;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Summary {
+    offer: Option<(Kind, u64, u64)>,
+    origin: String,
+    retired_points: String,
+    reason: String,
+    transfer: String,
+    published: Option<(u64, u64)>,
+    transfer_reason: String,
+    restarted: bool,
+    waypoint: Option<(String, u64)>,
+    sampled_history: Option<(u32, u16)>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Kind {
+    Sampled,
+    Extended,
+}
+
+impl Kind {
+    pub(super) fn read(value: &str) -> Option<Self> {
+        match value {
+            "sampled" => Some(Self::Sampled),
+            "extended" => Some(Self::Extended),
+            _ => None,
+        }
+    }
+    pub(super) fn words(self) -> &'static str {
+        match self {
+            Self::Sampled => tr(
+                "Own check from the first block",
+                "Своя проверка от первого блока",
+            ),
+            Self::Extended => tr(
+                "Extension of the starting point",
+                "Продолжение стартовой точки",
+            ),
+        }
+    }
+}
+
+impl Summary {
+    pub(crate) fn read(v: &Value) -> Self {
+        let sampled_history = v.get("sampled_history").and_then(|sample| {
+            let points = u32::try_from(sample.get("points")?.as_u64()?).ok()?;
+            let bound = u16::try_from(sample.get("minimum_work_basis_points")?.as_u64()?).ok()?;
+            (points > 0 && (1..10_000).contains(&bound)).then_some((points, bound))
+        });
+        let reason = v
+            .get("export_reason")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let offer = v
+            .get("export_kind")
+            .and_then(Value::as_str)
+            .and_then(Kind::read)
+            .zip(v.get("height").and_then(Value::as_u64))
+            .zip(v.get("created").and_then(Value::as_u64))
+            .filter(|_| reason.is_empty())
+            .map(|((kind, h), t)| (kind, h, t));
+        let waypoint = v
+            .get("waypoint")
+            .and_then(Value::as_str)
+            .filter(|s| matches!(*s, "waiting" | "matched" | "conflict"))
+            .zip(v.get("waypoint_height").and_then(Value::as_u64))
+            .map(|(s, h)| (s.into(), h));
+        Self {
+            offer,
+            origin: v
+                .get("origin")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .into(),
+            retired_points: v.get("retired_points").and_then(Value::as_str).unwrap_or_default().into(),
+            reason: reason.into(),
+            waypoint,
+            published: v
+                .pointer("/transfer/height")
+                .and_then(Value::as_u64)
+                .zip(v.pointer("/transfer/created_at").and_then(Value::as_u64)),
+            transfer: v
+                .pointer("/transfer/state")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .into(),
+            transfer_reason: v
+                .pointer("/transfer/reason")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .into(),
+            restarted: v.pointer("/transfer/restarted").and_then(Value::as_bool).unwrap_or(false),
+            sampled_history,
+        }
+    }
+
+    pub(crate) fn sampled_history_words(&self) -> Option<String> {
+        let (points, bound) = self.sampled_history?;
+        let whole = bound.checked_div(100)?.to_string();
+        let decimals = bound.checked_rem(100)?;
+        Some(fill(tr(
+            "History checked at {} sampled points. Under the sampling assumptions, at least {}.{}% of the claimed work is backed by valid PoW.",
+            "История проверена выборкой из {} точек. При допущениях выборки не менее {},{} % заявленной работы подкреплено корректным PoW.",
+        ), &[&crate::sync::spaced(u64::from(points)), &whole, &format!("{decimals:02}")]))
+    }
+
+    pub(crate) fn export_height(&self) -> Option<u64> {
+        self.offer.map(|(_, h, _)| h)
+    }
+
+    pub(crate) fn permits_own_point(&self) -> bool {
+        matches!(self.origin.as_str(), "release" | "own")
+    }
+
+    fn transfer_note(&self) -> Option<&'static str> {
+        match self.transfer.as_str() {
+            "preparing" => Some(tr("Preparing the transfer file.", "Готовится файл для переноса.")),
+            "migrating" => Some(tr("Converting saved history to the new format. The wallet checks every saved header.",
+                "Переносим сохранённую историю в новый формат. Кошелёк проверяет каждый сохранённый заголовок.")),
+            "retry" => Some(match self.transfer_reason.as_str() {
+                "no_historical_headers" => tr("Transfer file unavailable. No peer supplied the required headers.", "Файл для переноса пока недоступен. Ни один пир не предоставил нужные заголовки."),
+                "no_matching_pair" => tr("No published checkpoint belongs to the active chain.", "На активной цепи нет опубликованной точки."),
+                "storage" => tr("Transfer file could not be stored. The wallet will retry after restart.", "Не удалось записать файл переноса. Кошелёк повторит попытку при следующем запуске."),
+                "proof" => tr("The history proof could not be created. The wallet will retry after restart.", "Не удалось создать доказательство истории. Кошелёк повторит попытку при следующем запуске."),
+                _ => tr("Transfer file unavailable. The wallet will retry after restart.", "Файл для переноса не создан. Кошелёк повторит попытку при следующем запуске."),
+            }),
+            "declined" => Some(tr("The owner chose to skip the transfer file.", "Вы отказались от создания файла для переноса.")),
+            _ => None
+        }
+    }
+
+    fn note(&self) -> String {
+        if let Some((kind, height, created)) = self.offer {
+            let label = if kind == Kind::Extended && self.origin == "release" {
+                tr(
+                    "Extension of the release checkpoint",
+                    "Продолжение точки выпуска",
+                )
+            } else {
+                kind.words()
+            };
+            return fill(
+                tr(
+                    "{} · block {} · created {} UTC",
+                    "{} · блок {} · создана {} UTC",
+                ),
+                &[label, &height.to_string(), &civil_date(created)],
+            );
+        }
+        match self.reason.as_str() {
+            "no_proof" => tr(
+                "This network has no built-in history proof for export.",
+                "Для этой сети в сборке нет доказательства истории для экспорта.",
+            ),
+            "archive_too_low" => tr(
+                "The archive has not advanced beyond this profile’s starting point.",
+                "Архив ещё не продвинулся дальше стартовой точки этого профиля.",
+            ),
+            "no_matching_pair" => tr(
+                "No published checkpoint belongs to the active chain.",
+                "На активной цепи нет опубликованной точки.",
+            ),
+            "genesis_pending" | "genesis_declined" => self.transfer_note().unwrap_or(tr(
+                "No checkpoint is ready yet. The check from the first block must finish first.",
+                "Точка ещё не готова. Дождитесь окончания проверки от первого блока.",
+            )),
+            _ => tr(
+                "Waiting for a tip confirmed by public nodes and verified time.",
+                "Ожидаем подтверждения вершины публичными нодами и проверки времени.",
+            ),
+        }
+        .into()
+    }
+
+    pub(crate) fn rows(&self) -> Vec<crate::sync::Row> {
+        let mut rows = Vec::new();
+        if self.restarted {
+            rows.push(crate::sync::Row {
+                label: tr("Checking from the first block", "Проверка от первого блока").into(),
+                value: tr("The saved state was damaged. Verification restarted from the first block.", "Сохранённое состояние повреждено. Проверка началась заново с первого блока.").into(),
+                tone: 2,
+            });
+        }
+        if let Some((state, height)) = &self.waypoint {
+            let (line,tone) = match state.as_str() {
+                "matched" => (tr("Matched at block {}.", "Совпала на блоке {}."),1),
+                "conflict" => (tr("The peers’ chain differs from the comparison point at block {}. Automatic signing is paused.", "Цепь пиров расходится с точкой с другого устройства на блоке {}. Автоподпись приостановлена."),2),
+                _ => (tr("Waiting for block {}.", "Ожидается блок {}."),0),
+            };
+            rows.push(crate::sync::Row {
+                label: tr(
+                    "Comparison with another device",
+                    "Сверка с другим устройством",
+                )
+                .into(),
+                value: fill(line, &[&crate::sync::spaced(*height)]),
+                tone,
+            });
+        }
+        if self.offer.is_some() || self.transfer_note().is_some() || self.transfer == "ready" {
+            rows.push(crate::sync::Row {
+                label: tr("Transferable checkpoint", "Точка для переноса").into(),
+                value: match (self.transfer.as_str(), self.published) {
+                    ("ready", Some((height, date))) => fill(
+                        tr(
+                            "{} · block {} · created {} UTC",
+                            "{} · блок {} · создана {} UTC",
+                        ),
+                        &[
+                            Kind::Sampled.words(),
+                            &height.to_string(),
+                            &civil_date(date),
+                        ],
+                    ),
+                    _ => self
+                        .transfer_note()
+                        .map(str::to_owned)
+                        .unwrap_or_else(|| self.note()),
+                },
+                tone: if self.transfer == "retry" { 2 } else { 0 },
+            });
+        }
+        rows
+    }
+}
+
+pub(crate) fn show_status(app: &App, info: &Summary) {
+    app.set_checkpoint_can_save(info.offer.is_some());
+    app.set_checkpoint_save_note(info.note().into());
+    app.set_checkpoint_has_waypoint(info.waypoint.is_some());
+    app.set_checkpoint_can_decline(matches!(info.transfer.as_str(), "preparing" | "retry"));
+    app.set_checkpoint_can_retry(info.transfer == "retry");
+    app.set_own_point_source(info.permits_own_point());
+    let acknowledged = with(|flow| flow.retired_point_ack.as_deref() == Some(info.retired_points.as_str()));
+    let retired_path = if acknowledged { "" } else { info.retired_points.as_str() };
+    if app.get_retired_point_path().as_str() != retired_path {
+        app.set_retired_point_path(retired_path.into());
+        app.set_retired_point_error(SharedString::new());
+        app.set_retired_point_busy(false);
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn detail_keeps_the_published_pair_date_while_export_waits_for_a_tip() {
+        let model = Summary::read(&json!({"export_kind":null,"export_reason":"unconfirmed",
+            "transfer":{"state":"ready","height":720,"created_at":86400}}));
+        assert_eq!(model.export_height(),None);
+        assert!(model.rows().iter().any(|r| r.value.contains("720") && r.value.contains("1970")));
+        assert!(model.note().contains("public nodes"));
+    }
+
+    #[test]
+    fn waypoint_reports_the_verified_height_in_each_state() {
+        for (state, label, tone) in [("waiting","Waiting for block",0),("matched","Matched at block",1),
+            ("conflict","Automatic signing is paused",2)] {
+            let model=Summary::read(&json!({"waypoint":state,"waypoint_height":720}));
+            assert!(model.rows().iter().any(|r|r.tone==tone && r.value.contains(label) && r.value.contains("720")));
+        }
+        let malformed=Summary::read(&json!({"waypoint":"matched","waypoint_height":"unknown"}));
+        assert!(malformed.rows().is_empty());
+    }
+
+    #[test]
+    fn checkpoint_summary_reports_missing_headers_and_index_recovery() {
+        let model = Summary::read(&json!({
+            "export_reason":"genesis_pending",
+            "transfer":{"state":"retry","reason":"no_historical_headers","restarted":true}
+        }));
+        assert!(model.note().contains("No peer supplied"));
+        assert!(model.rows().iter().any(|row| row.value.contains("Verification restarted")));
+        assert!(model.export_height().is_none());
+        let migrating = Summary::read(&json!({"export_reason":"genesis_pending","transfer":{"state":"migrating"}}));
+        assert!(migrating.note().contains("Converting saved history"));
+    }
+}

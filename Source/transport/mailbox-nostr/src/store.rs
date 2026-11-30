@@ -1,0 +1,313 @@
+//! Replies kept until a relay has taken them.
+//!
+//! A reply to an incoming payment is sealed once and must be resent exactly
+//! as it was, across restarts. The payment core cannot keep it (receiving
+//! without state writes nothing to its journal), so it lives here: one small
+//! file per incoming message, encrypted with a key the host supplies, under
+//! a name that reveals nothing about the message it answers.
+use chacha20poly1305::aead::{Aead, KeyInit, Payload};
+use chacha20poly1305::{XChaCha20Poly1305, XNonce};
+use hmac::{Hmac, Mac};
+use sha2::{Digest, Sha256};
+use std::fs::{self, File};
+use std::io::{self, Read, Write};
+use std::path::{Path, PathBuf};
+use zeroize::Zeroizing;
+
+/// Replies kept at once; more are refused, never replaced.
+pub const MAX_REPLIES: usize = 512;
+/// Largest stored reply: two keys, a deadline and one envelope.
+pub const MAX_REPLY_LEN: usize = 72 + fly_nostr_research::nostr::contact_session::MAX_ENVELOPE_JSON;
+const NONCE_LEN: usize = 24;
+const TAG_LEN: usize = 16;
+const SUFFIX: &str = ".reply";
+const AAD_V2: &[u8] = b"fly stored reply v2";
+const AAD: &[u8] = b"fly stored reply v3";
+const FLOOR_FILE: &str = "confirmed-expiry";
+
+/// Why a reply could not be stored.
+#[derive(Debug)]
+pub enum StoreError {
+    /// The limit of stored replies is reached.
+    Full,
+    /// The file system refused.
+    Io(io::ErrorKind),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn confirmed_expiry_requires_both_deadlines_and_survives_reopen() -> Result<(), Box<dyn std::error::Error>> {
+        let directory = tempfile::tempdir()?;
+        let key = [17; 32];
+        let mut store = ReplyStore::open(directory.path(), key)?;
+        let record = StoredReply { contact: [21; 32], deadline: 40, envelope: "synthetic".into() };
+        let id = [11; 32];
+        let unbounded = [12; 32];
+        let put = |id, request_deadline| store.put_for_request(id, &record, request_deadline)
+            .map_err(|e| io::Error::other(format!("{e:?}")));
+        put(&id, Some(50))?;
+        put(&unbounded, None)?;
+        store.reclaim_confirmed(40)?;
+        assert_eq!(store.get(&id)?, Some(record.clone()));
+        assert_eq!(store.expiry_floor(), 0);
+        store.reclaim_confirmed(50)?;
+        assert_eq!(store.get(&id)?, None);
+        assert_eq!(store.get(&unbounded)?, Some(record));
+        drop(store);
+        let reopened = ReplyStore::open(directory.path(), key)?;
+        assert_eq!(reopened.expiry_floor(), 50);
+        assert_eq!(reopened.get(&id)?, None);
+        Ok(())
+    }
+
+    #[test]
+    fn legacy_response_is_readable_and_retained_without_its_request_deadline() -> Result<(), Box<dyn std::error::Error>> {
+        let directory = tempfile::tempdir()?;
+        let key = [9; 32];
+        let id = [3; 32];
+        let contact = [4; 32];
+        let deadline = 10u64;
+        let envelope = "legacy synthetic reply";
+        let mut plain = Zeroizing::new(id.to_vec());
+        plain.extend_from_slice(&contact);
+        plain.extend_from_slice(&deadline.to_le_bytes());
+        plain.extend_from_slice(envelope.as_bytes());
+        let cipher = XChaCha20Poly1305::new((&key).into());
+        let nonce = [5; NONCE_LEN];
+        let sealed = cipher.encrypt(XNonce::from_slice(&nonce), Payload { msg: &plain, aad: AAD_V2 })
+            .map_err(|_| invalid())?;
+        let mut encoded = nonce.to_vec();
+        encoded.extend_from_slice(&sealed);
+        let mut store = ReplyStore::open(directory.path(), key)?;
+        fs::write(store.path(&id), encoded)?;
+        store.reclaim_confirmed(100)?;
+        assert_eq!(store.get(&id)?, Some(StoredReply { contact, deadline, envelope: envelope.into() }));
+        Ok(())
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn reply_store_persists_under_deep_windows_directory() -> Result<(), Box<dyn std::error::Error>> {
+        let scratch = tempfile::tempdir()?;
+        let parent = scratch.path().join("a".repeat(100)).join("b".repeat(100)).join("c".repeat(100));
+        let dir = parent.join("replies");
+        let key = [24; 32];
+        let id = [25; 32];
+        let mut store = ReplyStore::open(&dir, key)?;
+        let reply = StoredReply { contact: [26; 32], deadline: 40, envelope: "synthetic".into() };
+        store.put_for_request(&id, &reply, Some(50))
+            .map_err(|error| io::Error::other(format!("{error:?}")))?;
+        assert_eq!(store.get(&id)?, Some(reply));
+        store.reclaim_confirmed(50)?;
+        assert_eq!(ReplyStore::open(&dir, key)?.expiry_floor(), 50);
+        Ok(())
+    }
+}
+
+/// A stored reply: who it is for and the sealed envelope as JSON text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoredReply {
+    /// Contact the reply goes to.
+    pub contact: [u8; 32],
+    /// Unix second after which the reply is not published any more.
+    pub deadline: u64,
+    /// The sealed envelope, exactly as it must be published.
+    pub envelope: String,
+}
+
+/// Encrypted, create-only storage of replies in one directory.
+pub struct ReplyStore {
+    dir: PathBuf,
+    key: Zeroizing<[u8; 32]>,
+    expiry_floor: u64,
+}
+
+fn invalid() -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, "stored reply cannot be read")
+}
+
+impl ReplyStore {
+    /// Use `dir` (created if missing) with a storage key that must be the
+    /// same on every start; it should come from the wallet's secrets.
+    pub fn open(dir: &Path, key: [u8; 32]) -> io::Result<ReplyStore> {
+        fs::create_dir_all(dir)?;
+        // tempfile's Windows rename passes paths directly to MoveFileExW.
+        #[cfg(windows)]
+        let dir = dir.canonicalize()?;
+        let mut store = ReplyStore {
+            dir: dir.to_path_buf(),
+            key: Zeroizing::new(key),
+            expiry_floor: 0,
+        };
+        match File::open(dir.join(FLOOR_FILE)) {
+            Ok(mut file) => {
+                let mut record = [0; 40];
+                file.read_exact(&mut record)?;
+                if file.read(&mut [0; 1])? != 0 {
+                    return Err(invalid());
+                }
+                let (time, tag) = record.split_first_chunk::<8>().ok_or_else(invalid)?;
+                let floor = u64::from_le_bytes(*time);
+                store.floor_mac(floor)?.verify_slice(tag).map_err(|_| invalid())?;
+                store.expiry_floor = floor;
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
+        Ok(store)
+    }
+
+    fn floor_mac(&self, time: u64) -> io::Result<Hmac<Sha256>> {
+        let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(self.key.as_ref()).map_err(|_| invalid())?;
+        mac.update(b"GrinSight Nostr reply expiry floor v1");
+        mac.update(&time.to_le_bytes());
+        Ok(mac)
+    }
+
+    pub(crate) fn expiry_floor(&self) -> u64 {
+        self.expiry_floor
+    }
+
+    fn persist_floor(&mut self, time: u64) -> io::Result<()> {
+        if time <= self.expiry_floor {
+            return Ok(());
+        }
+        let mut temp = tempfile::NamedTempFile::new_in(&self.dir)?;
+        temp.write_all(&time.to_le_bytes())?;
+        temp.write_all(&self.floor_mac(time)?.finalize().into_bytes())?;
+        temp.as_file().sync_all()?;
+        temp.persist(self.dir.join(FLOOR_FILE)).map_err(|error| error.error)?;
+        self.expiry_floor = time;
+        Ok(())
+    }
+
+    fn path(&self, incoming: &[u8; 32]) -> PathBuf {
+        let mut h = Sha256::new();
+        h.update(b"fly reply file name v1");
+        h.update(self.key.as_ref());
+        h.update(incoming);
+        let digest = h.finalize();
+        let mut name = String::new();
+        for b in digest.iter().take(16) {
+            name.push_str(&format!("{b:02x}"));
+        }
+        name.push_str(SUFFIX);
+        self.dir.join(name)
+    }
+
+    fn open_file(&self, path: &Path) -> io::Result<([u8; 32], StoredReply, Option<u64>)> {
+        let file = File::open(path)?;
+        let limit = NONCE_LEN.saturating_add(MAX_REPLY_LEN).saturating_add(8).saturating_add(TAG_LEN).saturating_add(1);
+        let mut buf = Vec::new();
+        file.take(u64::try_from(limit).map_err(|_| invalid())?).read_to_end(&mut buf)?;
+        let (nonce, sealed) = buf.split_first_chunk::<NONCE_LEN>().ok_or_else(invalid)?;
+        let cipher = XChaCha20Poly1305::new(self.key.as_ref().into());
+        let decrypt = |aad| cipher.decrypt(XNonce::from_slice(nonce), Payload { msg: sealed, aad });
+        let (plain, has_request_deadline) = match decrypt(AAD) {
+            Ok(plain) => (Zeroizing::new(plain), true),
+            Err(_) => (Zeroizing::new(decrypt(AAD_V2).map_err(|_| invalid())?), false),
+        };
+        let (incoming, rest) = plain.split_first_chunk::<32>().ok_or_else(invalid)?;
+        let (contact, rest) = rest.split_first_chunk::<32>().ok_or_else(invalid)?;
+        let (deadline, rest) = rest.split_first_chunk::<8>().ok_or_else(invalid)?;
+        let (request_deadline, envelope) = if has_request_deadline {
+            let (time, envelope) = rest.split_first_chunk::<8>().ok_or_else(invalid)?;
+            let time = u64::from_le_bytes(*time);
+            ((time != 0).then_some(time), envelope)
+        } else {
+            (None, rest)
+        };
+        if envelope.len().saturating_add(72) > MAX_REPLY_LEN || envelope.is_empty() {
+            return Err(invalid());
+        }
+        let envelope = std::str::from_utf8(envelope).map_err(|_| invalid())?.to_string();
+        Ok((*incoming, StoredReply { contact: *contact, deadline: u64::from_le_bytes(*deadline), envelope }, request_deadline))
+    }
+
+    pub(crate) fn is_full(&self) -> io::Result<bool> {
+        let mut n = 0usize;
+        for entry in fs::read_dir(&self.dir)? {
+            if entry?.file_name().to_string_lossy().ends_with(SUFFIX) {
+                n = n.saturating_add(1);
+                if n >= MAX_REPLIES {
+                    return Ok(true);
+                }
+            }
+        }
+        Ok(false)
+    }
+
+    /// The reply stored for an incoming message, if any. A file that cannot
+    /// be opened with this key is an error, not "nothing stored".
+    pub fn get(&self, incoming: &[u8; 32]) -> io::Result<Option<StoredReply>> {
+        let path = self.path(incoming);
+        match self.open_file(&path) {
+            Ok((stored_for, reply, _)) if stored_for == *incoming => Ok(Some(reply)),
+            Ok(_) => Err(invalid()),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Store the reply to an incoming message. An existing reply is never
+    /// replaced: the call fails with `AlreadyExists`.
+    pub fn put(&self, incoming: &[u8; 32], reply: &StoredReply) -> Result<(), StoreError> {
+        self.put_for_request(incoming, reply, None)
+    }
+
+    pub(crate) fn put_for_request(&self, incoming: &[u8; 32], reply: &StoredReply, request_deadline: Option<u64>) -> Result<(), StoreError> {
+        let io_err = |e: io::Error| StoreError::Io(e.kind());
+        if reply.envelope.len().saturating_add(72) > MAX_REPLY_LEN || reply.envelope.is_empty() {
+            return Err(StoreError::Io(io::ErrorKind::InvalidInput));
+        }
+        let path = self.path(incoming);
+        if path.exists() {
+            return Err(StoreError::Io(io::ErrorKind::AlreadyExists));
+        }
+        if self.is_full().map_err(io_err)? {
+            return Err(StoreError::Full);
+        }
+        let mut nonce = [0u8; NONCE_LEN];
+        getrandom::getrandom(&mut nonce).map_err(|_| StoreError::Io(io::ErrorKind::Other))?;
+        let mut plain = Zeroizing::new(incoming.to_vec());
+        plain.extend_from_slice(&reply.contact);
+        plain.extend_from_slice(&reply.deadline.to_le_bytes());
+        plain.extend_from_slice(&request_deadline.unwrap_or(0).to_le_bytes());
+        plain.extend_from_slice(reply.envelope.as_bytes());
+        let cipher = XChaCha20Poly1305::new(self.key.as_ref().into());
+        let sealed = cipher
+            .encrypt(XNonce::from_slice(&nonce), Payload { msg: plain.as_slice(), aad: AAD })
+            .map_err(|_| StoreError::Io(io::ErrorKind::Other))?;
+        let mut f = tempfile::NamedTempFile::new_in(&self.dir).map_err(io_err)?;
+        f.write_all(&nonce).map_err(io_err)?;
+        f.write_all(&sealed).map_err(io_err)?;
+        f.as_file().sync_all().map_err(io_err)?;
+        f.persist_noclobber(path).map_err(|error| io_err(error.error))?;
+        if let Ok(d) = File::open(&self.dir) {
+            let _ = d.sync_all();
+        }
+        Ok(())
+    }
+
+    /// Forget a reply only when both authenticated lifetimes have ended.
+    /// Save the admission floor before unlinking to reject stale redelivery
+    /// even after restart. Old replies without a request deadline stay.
+    pub(crate) fn reclaim_confirmed(&mut self, time: u64) -> io::Result<()> {
+        for entry in fs::read_dir(&self.dir)? {
+            let path = entry?.path();
+            if !path.to_string_lossy().ends_with(SUFFIX) {
+                continue;
+            }
+            if let Ok((incoming, reply, Some(request_deadline))) = self.open_file(&path) {
+                if self.path(&incoming) == path && time >= reply.deadline.max(request_deadline) {
+                    self.persist_floor(time)?;
+                    fs::remove_file(path)?;
+                }
+            }
+        }
+        Ok(())
+    }
+}

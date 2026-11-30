@@ -1,0 +1,336 @@
+import { Settings, Theme } from "theme.slint";
+import { Btn, Muted, Icon, Icons } from "parts.slint";
+import { Sheet } from "flows.slint";
+import { WalletGuideData } from "wallet-guide.slint";
+
+export enum UpdatePhase { idle, unavailable, checking, ready, downloading, confirm, installing, system-pending, done, failed }
+
+export global ReleaseNews {
+    in property <bool> available;
+    in property <bool> enabled;
+    in property <bool> save-error;
+    in property <string> version;
+    in property <string> github-url;
+    in property <string> telegram-url;
+    in property <string> site-url;
+    in property <string> site-en-url;
+    in property <bool> opening-link;
+    in-out property <bool> link-error;
+    in-out property <bool> menu-open;
+    in property <UpdatePhase> update-phase;
+    in property <bool> update-capable;
+    in property <bool> update-host-ready;
+    in property <bool> update-offer-direct;
+    in property <bool> update-direct-selected;
+    in property <bool> update-pending-signing;
+    in property <bool> update-cancelling;
+    in property <bool> update-retry-download;
+    in property <int> update-error;
+    in property <int> update-percent;
+    in property <string> update-received;
+    in property <string> update-total;
+    callback enable(bool);
+    callback dismiss();
+    callback open-link(int);
+    callback update-inspect();
+    callback update-direct();
+    callback update-download();
+    callback update-retry();
+    callback update-cancel();
+    callback update-install();
+    callback update-lock-result(bool);
+}
+
+component ReleaseMenu inherits Btn {
+    text: @tr("Updates");
+    leading-icon: Icons.ask;
+    font-size: 13px;
+    min-height: 32px;
+    clicked => { ReleaseNews.link-error = false; ReleaseNews.menu-open = true; }
+}
+
+export component ReleaseFlag inherits ReleaseMenu {
+    text: @tr("Update available");
+    ink: Theme.state-ok;
+    border-width: 0px;
+}
+
+component VersionTag inherits Muted {
+    wrap: no-wrap;
+    font-size: 12px;
+    vertical-alignment: center;
+    accessible-role: text;
+    accessible-label: root.text;
+}
+
+component CompactAction inherits Btn {
+    in property <string> sign;
+    min-width: 44px;
+    max-width: 44px;
+    Icon {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        sign: root.sign;
+        tint: root.foreground;
+        size: 19px;
+    }
+}
+
+export component WalletActions inherits HorizontalLayout {
+    in property <string> version;
+    in property <bool> compact;
+    in property <bool> show-problems;
+    in property <bool> show-help;
+    in property <bool> help-caption;
+    in property <int> active-problems;
+    callback settings();
+    callback lock();
+    callback problems();
+    private property <string> help-sign: "M 21 12 C 21 17 17 21 12 21 C 7 21 3 17 3 12 C 3 7 7 3 12 3 C 17 3 21 7 21 12 Z M 9 9 C 9 6 15 6 15 9 C 15 11 12 11 12 13 M 12 16 L 12 16.3";
+    alignment: end;
+    spacing: 6px;
+    if !root.compact: VersionTag { text: root.version; }
+    if !root.compact && ReleaseNews.version != "": ReleaseFlag { }
+    if !root.compact && ReleaseNews.available && ReleaseNews.version == "": ReleaseMenu { }
+    if root.show-problems: problems-button := Btn {
+        private property <string> count: root.active-problems > 0 ? " · " + root.active-problems : "";
+        text: root.compact ? "!" + self.count : @tr("Problems") + self.count;
+        accessible-label: @tr("Problems") + self.count;
+        ink: root.active-problems > 0 ? Theme.warn : Theme.text;
+        border-color: root.active-problems > 0 ? Theme.warn : Theme.line;
+        min-width: root.compact ? 44px : 126px;
+        horizontal-stretch: 0;
+        compact-caption: root.compact;
+        font-size: 13px;
+        clicked => { root.problems(); }
+    }
+    if root.show-help && root.help-caption: wallet-guide-button := Btn {
+        text: @tr("Help");
+        leading-icon: root.help-sign;
+        font-size: 13px;
+        horizontal-stretch: 0;
+        clicked => { WalletGuideData.open = true; }
+    }
+    if root.show-help && !root.help-caption: wallet-guide-compact := CompactAction {
+        sign: root.help-sign;
+        accessible-label: @tr("Help");
+        clicked => { WalletGuideData.open = true; }
+    }
+    if !root.compact: Btn { text: @tr("Settings"); font-size: 13px; clicked => { root.settings(); } }
+    if !root.compact: Btn { text: @tr("Lock"); font-size: 13px; clicked => { root.lock(); } }
+    if root.compact: CompactAction { sign: Icons.settings; accessible-label: @tr("Settings"); clicked => { root.settings(); } }
+    if root.compact: CompactAction { sign: Icons.lock; accessible-label: @tr("Lock"); clicked => { root.lock(); } }
+}
+
+export component WalletReleaseLine inherits HorizontalLayout {
+    in property <string> version;
+    alignment: end;
+    spacing: 6px;
+    min-height: 24px;
+    VersionTag { text: root.version; }
+    if ReleaseNews.version != "": ReleaseFlag { }
+    if ReleaseNews.available && ReleaseNews.version == "": ReleaseMenu { }
+}
+
+component ReleaseCopyLink inherits Btn {
+    in property <string> label;
+    in property <string> url;
+    private property <string> copied-url;
+    private property <bool> copied: root.url != "" && root.copied-url == root.url;
+    ink: root.copied ? Theme.state-ok : Theme.text;
+    text: root.copied ? @tr("Copied") : @tr("Copy");
+    compact-caption: true;
+    font-size: 13px;
+    min-height: 42px;
+    min-width: 104px;
+    max-width: 104px;
+    accessible-label: root.copied ? @tr("Copied") + " · " + root.label : @tr("Copy link: {}", root.label);
+    accessible-enabled: root.url != "";
+    clicked => {
+        if (root.url != "") {
+            url-field.select-all();
+            url-field.copy();
+            url-field.clear-selection();
+            root.copied-url = root.url;
+        }
+    }
+    Timer {
+        interval: 2s;
+        running: root.copied;
+        triggered => { root.copied-url = ""; }
+    }
+    url-field := TextInput { text: root.url; read-only: true; width: 0px; height: 0px; visible: false; }
+}
+
+component ReleaseLink inherits HorizontalLayout {
+    in property <int> destination;
+    in property <string> label;
+    in property <string> url;
+    spacing: 6px;
+    Text {
+        text: root.label;
+        font-size: 14px;
+        color: Theme.text;
+        vertical-alignment: center;
+        horizontal-stretch: 1;
+        min-width: 0px;
+        wrap: word-wrap;
+    }
+    ReleaseCopyLink { label: root.label; url: root.url; }
+    Btn {
+        text: @tr("Open");
+        accessible-label: @tr("Open") + " · " + root.label;
+        accessible-enabled: root.url != "" && !ReleaseNews.opening-link;
+        compact-caption: true;
+        font-size: 13px;
+        min-height: 42px;
+        min-width: 80px;
+        max-width: 80px;
+        clicked => {
+            if (root.url != "" && !ReleaseNews.opening-link) { ReleaseNews.open-link(root.destination); }
+        }
+    }
+}
+
+export component UpdateSheet inherits Sheet {
+    in property <string> current;
+    in property <bool> wallet-busy;
+    private property <UpdatePhase> phase: ReleaseNews.update-phase;
+    private property <bool> downloading: root.phase == UpdatePhase.downloading;
+    private property <bool> checking: root.phase == UpdatePhase.checking;
+    private property <bool> available: ReleaseNews.version != "";
+    private property <bool> retryable: root.available && ReleaseNews.update-capable && root.phase == UpdatePhase.failed
+        && ReleaseNews.update-error != 0 && ReleaseNews.update-error != 3 && ReleaseNews.update-error != 8;
+    title: @tr("Updates");
+    card-width: 456px;
+    init => { ReleaseNews.update-inspect(); }
+    Text {
+        text: ReleaseNews.version == "" ? @tr("Installed {}", root.current)
+            : @tr("Installed {}, available v{}", root.current, ReleaseNews.version);
+        color: Theme.text;
+        wrap: word-wrap;
+    }
+    ReleaseLink { destination: 0; label: @tr("Telegram: GrinSight group"); url: ReleaseNews.telegram-url; }
+    ReleaseLink {
+        destination: 1;
+        label: @tr("GitHub: release {}", ReleaseNews.version == "" ? root.current : "v" + ReleaseNews.version);
+        url: ReleaseNews.github-url;
+    }
+    ReleaseLink { destination: 2; label: @tr("Website"); url: Settings.language == "en" ? ReleaseNews.site-en-url : ReleaseNews.site-url; }
+    if ReleaseNews.link-error: Text { text: @tr("Could not open the browser. Copy the link instead."); color: Theme.warn; wrap: word-wrap; }
+    if root.available && root.phase == UpdatePhase.ready: Btn {
+        text: @tr("Update");
+        primary: true;
+        min-height: 38px;
+        clicked => { ReleaseNews.update-download(); }
+    }
+    if root.available && (root.phase == UpdatePhase.idle || root.phase == UpdatePhase.unavailable || root.checking
+        || (root.phase == UpdatePhase.failed && ReleaseNews.update-error == 0)): Rectangle {
+        min-height: 38px;
+        background: Theme.soft;
+        border-radius: 12px;
+        accessible-role: button;
+        accessible-label: @tr("Update");
+        accessible-enabled: false;
+        Text { text: @tr("Update"); color: Theme.muted; font-size: 14px; horizontal-alignment: center; vertical-alignment: center; }
+    }
+    if root.available && (!ReleaseNews.update-capable || root.phase == UpdatePhase.unavailable
+        || (root.phase == UpdatePhase.failed && ReleaseNews.update-error == 0)): Muted {
+        text: @tr("This release cannot be verified. Download it from GitHub.");
+        wrap: word-wrap;
+    }
+    if root.checking: Muted {
+        text: @tr("Checking the update signature…");
+        wrap: word-wrap;
+    }
+    if root.downloading && ReleaseNews.update-total == "": Muted {
+        text: @tr("Starting download…");
+        wrap: word-wrap;
+    }
+    if root.downloading && ReleaseNews.update-total != "": VerticalLayout {
+        spacing: 6px;
+        Muted {
+            text: @tr("{} of {} MiB downloaded", ReleaseNews.update-received, ReleaseNews.update-total);
+            wrap: word-wrap;
+        }
+        Rectangle {
+            min-height: 4px;
+            border-radius: 2px;
+            background: Theme.soft;
+            Rectangle { width: parent.width * ReleaseNews.update-percent / 100; border-radius: 2px; background: Theme.state-ok; }
+        }
+    }
+    if ReleaseNews.update-direct-selected && (root.checking || root.phase == UpdatePhase.ready || root.downloading): Muted {
+        text: @tr("Using a direct connection to GitHub.");
+        wrap: word-wrap;
+    }
+    if root.checking || root.downloading || root.phase == UpdatePhase.confirm: Btn {
+        text: ReleaseNews.update-cancelling ? @tr("Cancelling…") : @tr("Cancel");
+        accessible-enabled: !ReleaseNews.update-cancelling;
+        min-height: 38px;
+        clicked => { if !ReleaseNews.update-cancelling { ReleaseNews.update-cancel(); } }
+    }
+    if root.phase == UpdatePhase.confirm: VerticalLayout {
+        spacing: 6px;
+        Muted {
+            text: @tr("Install the verified update? The wallet will lock first.");
+            wrap: word-wrap;
+        }
+        if ReleaseNews.update-pending-signing: Text {
+            text: @tr("Payments are waiting for signatures. Locking ends unfinished signing sessions.");
+            color: Theme.warn;
+            wrap: word-wrap;
+        }
+        Btn {
+            text: @tr("Install update");
+            primary: true;
+            accessible-enabled: ReleaseNews.update-host-ready && !root.wallet-busy;
+            min-height: 38px;
+            clicked => { if ReleaseNews.update-host-ready && !root.wallet-busy { ReleaseNews.update-install(); } }
+        }
+    }
+    if root.phase == UpdatePhase.installing: Muted {
+        text: @tr("Preparing to install the update…");
+        wrap: word-wrap;
+    }
+    if root.phase == UpdatePhase.system-pending: Muted {
+        text: @tr("Confirm installation in the system window.");
+        wrap: word-wrap;
+    }
+    if root.phase == UpdatePhase.done: Muted {
+        text: @tr("The verified update was handed to the system installer.");
+        wrap: word-wrap;
+    }
+    if root.phase == UpdatePhase.failed && ReleaseNews.update-error != 0: Text {
+        text: ReleaseNews.update-error == 1 ? @tr("The connection was interrupted.")
+            : ReleaseNews.update-error == 2 ? @tr("The update files could not be accessed.")
+            : ReleaseNews.update-error == 3 ? @tr("The downloaded update failed verification.")
+            : ReleaseNews.update-error == 4 ? @tr("Update cancelled.")
+            : ReleaseNews.update-error == 5 ? @tr("Another update is in progress.")
+            : ReleaseNews.update-error == 7 ? @tr("The wallet could not confirm that it is locked.")
+            : ReleaseNews.update-error == 8 ? @tr("The update could not restore the previous file automatically.")
+            : ReleaseNews.update-error == 9 ? @tr("Allow GrinSight to install apps in Android settings, then try again.")
+            : @tr("The installer could not complete the update.");
+        color: Theme.warn;
+        wrap: word-wrap;
+    }
+    if root.retryable: Btn {
+        text: ReleaseNews.update-retry-download && ReleaseNews.update-error == 1 ? @tr("Resume download") : @tr("Try again");
+        min-height: 38px;
+        clicked => { ReleaseNews.update-retry(); }
+    }
+    if root.available && ReleaseNews.update-offer-direct: VerticalLayout {
+        spacing: 6px;
+        Muted { text: @tr("A direct connection shows your IP address to GitHub."); wrap: word-wrap; }
+        Btn {
+            text: @tr("Connect directly");
+            min-height: 38px;
+            clicked => { ReleaseNews.update-direct(); }
+        }
+    }
+    if root.available && !root.checking && !root.downloading && root.phase != UpdatePhase.confirm
+        && root.phase != UpdatePhase.installing && root.phase != UpdatePhase.system-pending: Btn {
+        text: @tr("Hide until the next version"); font-size: 13px; min-height: 38px; compact-caption: true;
+        clicked => { ReleaseNews.dismiss(); ReleaseNews.menu-open = false; }
+    }
+}

@@ -1,0 +1,1234 @@
+//! The mailbox against a small relay on the loopback interface: two
+//! profiles, real gift wraps, real WebSocket connections, no Tor.
+#[path = "../../../test-support/checked.rs"]
+mod checked;
+use checked::{Checked, TestFailure, TestResult};
+
+use fly_mailbox_nostr::store::{ReplyStore, StoreError, StoredReply, MAX_REPLIES};
+use fly_mailbox_nostr::{Connecting, Connector, NostrMailbox, Timing, SharedNote, RECONNECT_AFTER, RECONNECT_MAX};
+use fly_nostr_research::nostr::contact_session::{ContactSession, Note};
+use fly_paycore_mailbox::{Mailbox, Published};
+use futures_util::{SinkExt, StreamExt};
+use nostr_sdk::{ClientMessage, Event, JsonUtil, Keys, PublicKey};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, AtomicU8, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
+use tokio_tungstenite::tungstenite::Message as Wire;
+
+const S1: &str = "BEGINSLATEPACK. 4H1qx1wHe668tFW yC2gfL8PPd8kSgv pcXQhyRkHbyKHZg GN75o7uWoT3dkib R2tj1fFGN2FoRLY GWmtgsneoXf7N4D uVWuyZSamPhfF1u AHRaYWvhF7jQvKx wNJAc7qmVm9JVcm NJLEw4k5BU7jY6S eb. ENDSLATEPACK.";
+const S2: &str = "BEGINSLATEPACK. 5H1qx1wHe668tFW yC2gfL8PPd8kSgv pcXQhyRkHbyKHZg GN75o7uWoT3dkib R2tj1fFGN2FoRLY GWmtgsneoXf7N4D uVWuyZSamPhfF1u AHRaYWvhF7jQvKx wNJAc7qmVm9JVcm NJLEw4k5BU7jY6S eb. ENDSLATEPACK.";
+const OTHER: &str = "BEGINSLATEPACK. 6H1qx1wHe668tFW yC2gfL8PPd8kSgv pcXQhyRkHbyKHZg GN75o7uWoT3dkib R2tj1fFGN2FoRLY GWmtgsneoXf7N4D uVWuyZSamPhfF1u AHRaYWvhF7jQvKx wNJAc7qmVm9JVcm NJLEw4k5BU7jY6S eb. ENDSLATEPACK.";
+
+const UP: u8 = 0;
+/// Takes the event and says nothing; the event is lost.
+const DOWN: u8 = 1;
+/// Stores the event, but the acknowledgement is lost.
+const SILENT: u8 = 2;
+/// Answers every event with a refusal in its own words.
+const REFUSING: u8 = 3;
+/// What the refusing relay says, as it stands in its JSON answer.
+/// Anybody's text: a control character, a letter of another script, and
+/// (with what is appended to it) more than anyone should be shown.
+const REFUSAL: &str = "blocked: not\\u0007 on the list \\u0444";
+
+#[derive(Default)]
+struct RelayState {
+    mode: AtomicU8,
+    events: Mutex<Vec<Event>>,
+    subs: Mutex<Vec<(String, UnboundedSender<String>)>>,
+    publishes: AtomicU32,
+    connections: AtomicU32,
+    /// Reads and writes only for a connection that has proved its key (NIP-42).
+    auth: std::sync::atomic::AtomicBool,
+    /// Keys that have proved themselves, in order.
+    authed: Mutex<Vec<PublicKey>>,
+    refusals: AtomicU32,
+    /// Takes a gift wrap only if it carries its addressee and nothing else,
+    /// in the words of the relay that taught us this.
+    strict: std::sync::atomic::AtomicBool,
+}
+struct Relay {
+    url: String,
+    state: Arc<RelayState>,
+}
+impl Relay {
+    fn start() -> TestResult<Relay> {
+        let state = Arc::new(RelayState::default());
+        let shared = state.clone();
+        let (ready, port) = std::sync::mpsc::channel();
+        std::thread::spawn(move || -> TestResult {
+            let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().checked()?;
+            rt.block_on(async move {
+                let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.checked()?;
+                ready.send(listener.local_addr().checked()?.port()).checked()?;
+                loop {
+                    let (socket, peer) = listener.accept().await.checked()?;
+                    assert!(peer.ip().is_loopback());
+                    let state = shared.clone();
+                    tokio::spawn(async move {
+                        let Ok(ws) = tokio_tungstenite::accept_async(socket).await else { return Ok(()) };
+                        state.connections.fetch_add(1, Ordering::SeqCst);
+                        let (mut sink, mut stream) = ws.split();
+                        let (out, mut outbox) = unbounded_channel::<String>();
+                        // the challenge comes with the first refusal, not with
+                        // the greeting: whatever the client sends first is
+                        // certain to be turned away once
+                        let mut proved = !state.auth.load(Ordering::SeqCst);
+                        let challenge = "[\"AUTH\",\"a-challenge-for-this-connection\"]".to_string();
+                        tokio::spawn(async move {
+                            while let Some(text) = outbox.recv().await {
+                                if sink.send(Wire::Text(text.into())).await.is_err() {
+                                    return;
+                                }
+                            }
+                        });
+                        while let Some(Ok(frame)) = stream.next().await {
+                            let Wire::Text(text) = frame else { continue };
+                            match ClientMessage::from_json(text.as_str()) {
+                                Ok(ClientMessage::Auth(event)) => {
+                                    let good = event.verify().is_ok()
+                                        && event.kind == nostr_sdk::Kind::Authentication
+                                        && event.as_json().contains("a-challenge-for-this-connection");
+                                    if good {
+                                        proved = true;
+                                        state.authed.lock().checked()?.push(event.pubkey);
+                                    }
+                                    let _ = out.send(format!("[\"OK\",\"{}\",{good},\"\"]", event.id));
+                                }
+                                Ok(ClientMessage::Req { subscription_id, .. }) if !proved => {
+                                    state.refusals.fetch_add(1, Ordering::SeqCst);
+                                    let _ = out.send(format!(
+                                        "[\"CLOSED\",\"{subscription_id}\",\"auth-required: prove who is reading\"]"
+                                    ));
+                                    let _ = out.send(challenge.clone());
+                                }
+                                Ok(ClientMessage::Event(event)) if !proved => {
+                                    state.refusals.fetch_add(1, Ordering::SeqCst);
+                                    let _ = out.send(format!(
+                                        "[\"OK\",\"{}\",false,\"auth-required: prove who is writing\"]",
+                                        event.id
+                                    ));
+                                    let _ = out.send(challenge.clone());
+                                }
+                                Ok(ClientMessage::Req { subscription_id, .. }) => {
+                                    let sub = subscription_id.to_string();
+                                    for e in state.events.lock().checked()?.iter() {
+                                        let _ = out.send(format!("[\"EVENT\",\"{sub}\",{}]", e.as_json()));
+                                    }
+                                    let _ = out.send(format!("[\"EOSE\",\"{sub}\"]"));
+                                    state.subs.lock().checked()?.push((sub, out.clone()));
+                                }
+                                Ok(ClientMessage::Event(event)) => {
+                                    state.publishes.fetch_add(1, Ordering::SeqCst);
+                                    let mode = state.mode.load(Ordering::SeqCst);
+                                    if mode == DOWN || event.verify().is_err() {
+                                        continue;
+                                    }
+                                    if state.strict.load(Ordering::SeqCst) && event.tags.len() != 1 {
+                                        state.refusals.fetch_add(1, Ordering::SeqCst);
+                                        let _ = out.send(format!(
+                                            "[\"OK\",\"{}\",false,\"blocked: expiration not allowed on gift wraps\"]",
+                                            event.id
+                                        ));
+                                        continue;
+                                    }
+                                    if mode == REFUSING {
+                                        let _ = out.send(format!("[\"OK\",\"{}\",false,\"{REFUSAL}{}\"]", event.id, "!".repeat(400)));
+                                        continue;
+                                    }
+                                    let fresh = {
+                                        let mut events = state.events.lock().checked()?;
+                                        let fresh = !events.iter().any(|e| e.id == event.id);
+                                        if fresh {
+                                            events.push(event.as_ref().clone());
+                                        }
+                                        fresh
+                                    };
+                                    if fresh {
+                                        for (sub, to) in state.subs.lock().checked()?.iter() {
+                                            let _ = to.send(format!("[\"EVENT\",\"{sub}\",{}]", event.as_json()));
+                                        }
+                                    }
+                                    if mode == UP {
+                                        let _ = out.send(format!("[\"OK\",\"{}\",true,\"\"]", event.id));
+                                    }
+                                }
+                                _ => {}
+                            }
+                        }
+                        TestResult::Ok(())
+                    });
+                }
+            })
+        });
+        Ok(Relay {
+            url: format!("ws://127.0.0.1:{}", port.recv().checked()?),
+            state,
+        })
+    }
+    fn stored(&self) -> TestResult<Vec<Event>> {
+        Ok(self.state.events.lock().checked()?.clone())
+    }
+    fn set(&self, mode: u8) {
+        self.state.mode.store(mode, Ordering::SeqCst);
+    }
+}
+
+struct Loopback {
+    relays: Vec<String>,
+    /// Longest wait for one connection.
+    wait: Duration,
+}
+impl Loopback {
+    fn one(relay: &str) -> Loopback {
+        Loopback { relays: vec![relay.to_string()], wait: Duration::from_secs(5) }
+    }
+}
+#[test]
+#[ignore = "requires a built fly-paycore-host and a Python interpreter"]
+fn real_hosts_exchange_chat_on_a_loopback_relay() -> TestResult {
+    let relay = Relay::start()?;
+    let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools-audit/check_loopback_chat.py");
+    let status = std::process::Command::new(std::env::var_os("GRINSIGHT_AUDIT_PYTHON").unwrap_or_else(|| "python".into()))
+        .arg("-B").arg(script)
+        .arg("--host").arg(std::env::var_os("GRINSIGHT_AUDIT_HOST").checked().map_err(|error| TestFailure::new(format_args!("{}: {error}", "built host path required")))?)
+        .arg("--mailbox").arg(env!("CARGO_BIN_EXE_fly-mailbox"))
+        .arg("--relay").arg(&relay.url).status().checked()?;
+    assert!(status.success(), "host-to-host chat did not complete");
+    let stored = relay.stored()?;
+    assert_eq!(stored.len(), 2);
+    assert!(stored.iter().all(|event| event.kind == nostr_sdk::Kind::GiftWrap && event.verify().is_ok()));
+    Ok(())
+}
+/// An address where nothing listens, and how often it was tried.
+const NOBODY: &str = "ws://127.0.0.1:1";
+static KNOCKS: AtomicU32 = AtomicU32::new(0);
+impl Connector for Loopback {
+    fn relays(&self) -> usize {
+        self.relays.len()
+    }
+    fn timeout(&self) -> Duration {
+        self.wait
+    }
+    fn name(&self, relay: usize) -> String {
+        format!("relay {relay}")
+    }
+    fn connect(&mut self, keys: &Keys, contact: PublicKey, relay: usize, note: SharedNote) -> Connecting {
+        let url = self.relays.get(relay).cloned().unwrap_or_default();
+        if url == NOBODY {
+            KNOCKS.fetch_add(1, Ordering::SeqCst);
+        }
+        let (wait, keys) = (self.wait, keys.clone());
+        Box::pin(async move { ContactSession::connect_loopback_noted(keys, contact, &url, wait, &note).await })
+    }
+}
+
+struct Temp(PathBuf);
+impl Temp {
+    fn new(tag: &str) -> TestResult<Temp> {
+        let mut r = [0u8; 8];
+        getrandom::getrandom(&mut r).checked()?;
+        let p = std::env::temp_dir().join(format!("fly-mailbox-{tag}-{}", u64::from_le_bytes(r)));
+        std::fs::create_dir_all(&p).checked()?;
+        Ok(Temp(p))
+    }
+}
+impl Drop for Temp {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+/// Ask until a message is there.
+fn wait_incoming(m: &mut impl Mailbox) -> fly_paycore_mailbox::Incoming {
+    let until = std::time::Instant::now().checked_add(Duration::from_secs(20)).unwrap_or_else(std::time::Instant::now);
+    loop {
+        if let Some(found) = m.next_incoming() {
+            return found;
+        }
+        assert!(std::time::Instant::now() < until, "no message arrived");
+    }
+}
+fn timing() -> Timing {
+    Timing {
+        delivery_window: Duration::from_secs(600),
+        publish_timeout: Duration::from_secs(2),
+        poll: Duration::from_millis(300),
+        ..Timing::default()
+    }
+}
+fn mailbox(keys: &Keys, contacts: &[&Keys], relay: &str, dir: &Temp, timing: Timing) -> TestResult<NostrMailbox<Loopback>> {
+    let contacts: Vec<[u8; 32]> = contacts.iter().map(|k| k.public_key().to_bytes()).collect();
+    Ok(NostrMailbox::new(
+        keys.clone(),
+        &contacts,
+        Loopback::one(relay),
+        ReplyStore::open(&dir.0, [9; 32]).checked()?,
+        timing,
+    )
+    .checked()?)
+}
+fn id_of(bytes: &[u8]) -> TestResult<[u8; 32]> {
+    Ok(*Event::from_json(std::str::from_utf8(bytes).checked()?).checked()?.id.as_bytes())
+}
+
+/// A payment message goes out, the reply comes back, and every repeat on
+/// the way is the same message.
+#[test]
+fn a_message_crosses_and_the_reply_comes_back() -> TestResult {
+    let relay = Relay::start()?;
+    let (alice, bob) = (Keys::generate(), Keys::generate());
+    let (da, db) = (Temp::new("a")?, Temp::new("b")?);
+    let mut a = mailbox(&alice, &[&bob], &relay.url, &da, timing())?;
+    let mut b = mailbox(&bob, &[&alice], &relay.url, &db, timing())?;
+    let to_bob = bob.public_key().to_bytes();
+    let from_alice = alice.public_key().to_bytes();
+
+    // sealing touches neither the relay nor the text's privacy
+    let envelope = a.seal(&to_bob, S1).checked()?;
+    assert_eq!(relay.state.connections.load(Ordering::SeqCst), 0, "sealing connected to the relay");
+    assert_eq!(envelope.event_id, id_of(&envelope.bytes)?);
+    assert!(!String::from_utf8_lossy(&envelope.bytes).contains("BEGINSLATEPACK"));
+    assert!(!String::from_utf8_lossy(&envelope.bytes).contains("expiration"));
+    assert_ne!(a.seal(&to_bob, S1).checked()?.event_id, envelope.event_id);
+
+    assert_eq!(a.publish(&envelope), Published::Accepted);
+    assert_eq!(a.publish(&envelope), Published::Accepted);
+    assert_eq!(relay.stored()?.len(), 1, "a repeat became a second message");
+    assert_eq!(*relay.stored()?.first().checked()?.id.as_bytes(), envelope.event_id);
+
+    // the recipient gets it, again and again until it says it is done
+    let got = wait_incoming(&mut b);
+    assert_eq!((got.id, got.from, got.text.as_str()), (envelope.event_id, from_alice, S1));
+    assert!(b.next_incoming().is_none(), "the same message twice in one round");
+    assert_eq!(b.next_incoming().map(|m| m.id), Some(envelope.event_id));
+    assert!(b.next_incoming().is_none());
+
+    // nothing is stored for it yet
+    assert_eq!(b.resend_reply(&got.id), None);
+    assert_eq!(b.reply(&got.id, S2), Published::Accepted);
+    assert_eq!(relay.stored()?.len(), 2);
+    let reply_id = *relay.stored()?.get(1).checked()?.id.as_bytes();
+    // asked again, the mailbox sends the stored reply, not a new one
+    assert_eq!(b.resend_reply(&got.id), Some(Published::Accepted));
+    assert_eq!(b.reply(&got.id, OTHER), Published::Accepted);
+    assert_eq!(relay.stored()?.len(), 2, "the reply was built again");
+    b.done(&got.id);
+    assert!(b.next_incoming().is_none());
+    assert!(b.next_incoming().is_none(), "a finished message came again");
+
+    let back = a.next_incoming().checked().map_err(|error| TestFailure::new(format_args!("{}: {error}", "the reply did not arrive")))?;
+    assert_eq!((back.id, back.from, back.text.as_str()), (reply_id, to_bob, S2));
+    a.done(&back.id);
+    assert!(a.next_incoming().is_none());
+    assert!(a.next_incoming().is_none());
+    Ok(())
+}
+
+#[test]
+fn chat_text_is_private_and_slatepack_quoted_in_chat_stays_text() -> TestResult {
+    let relay = Relay::start()?;
+    let (a, b) = (Keys::generate(), Keys::generate());
+    let (da, db) = (Temp::new("chat-a")?, Temp::new("chat-b")?);
+    let mut sender = mailbox(&a, &[&b], &relay.url, &da, timing())?;
+    let mut recipient = mailbox(&b, &[&a], &relay.url, &db, timing())?;
+    let text = format!("{}Текст в чате\n{S1}", fly_paycore_mailbox::MESSAGE_PREFIX);
+    let to = b.public_key().to_bytes();
+    assert!(sender.seal(&to, fly_paycore_mailbox::MESSAGE_PREFIX).is_err());
+    let too_long = format!("{}{}", fly_paycore_mailbox::MESSAGE_PREFIX, "x".repeat(2001));
+    assert!(sender.seal(&to, &too_long).is_err());
+    let envelope = sender.seal(&to, &text).checked()?;
+    assert_eq!(relay.state.connections.load(Ordering::SeqCst), 0);
+    assert_eq!(sender.publish_chat(&envelope), Published::Accepted);
+    assert_eq!(sender.publish_chat(&envelope), Published::Accepted);
+    assert_eq!(relay.stored()?.len(), 1);
+    assert!(!relay.stored()?.first().checked()?.as_json().contains("GSTEXT1"));
+    let received = wait_incoming(&mut recipient);
+    assert_eq!(received.id, envelope.event_id);
+    assert_eq!(received.from, a.public_key().to_bytes());
+    assert_eq!(received.text, text);
+    Ok(())
+}
+
+#[test]
+fn relay_trouble_is_reported_as_it_is() -> TestResult {
+    let relay = Relay::start()?;
+    let (alice, bob) = (Keys::generate(), Keys::generate());
+    let (da, db, dc) = (Temp::new("a")?, Temp::new("b")?, Temp::new("c")?);
+    let mut a = mailbox(&alice, &[&bob], &relay.url, &da, timing())?;
+    let to_bob = bob.public_key().to_bytes();
+    let envelope = a.seal(&to_bob, S1).checked()?;
+
+    relay.set(DOWN);
+    assert_eq!(a.publish(&envelope), Published::Unknown);
+    assert!(relay.stored()?.is_empty());
+    relay.set(SILENT);
+    assert_eq!(a.publish(&envelope), Published::Unknown);
+    assert_eq!(relay.stored()?.len(), 1);
+    relay.set(UP);
+    assert_eq!(a.publish(&envelope), Published::Accepted);
+    assert_eq!(relay.stored()?.len(), 1);
+    assert!(relay.state.publishes.load(Ordering::SeqCst) >= 3);
+
+    // no relay at all: sealing still works, publishing is "unknown"
+    let mut offline = mailbox(&alice, &[&bob], "ws://127.0.0.1:9", &dc, timing())?;
+    let sealed = offline.seal(&to_bob, S1).checked()?;
+    assert_eq!(offline.publish(&sealed), Published::Unknown);
+    assert!(offline.next_incoming().is_none());
+
+    // what is refused before the network
+    assert!(a.seal(&Keys::generate().public_key().to_bytes(), S1).is_err(), "sealed for a stranger");
+    assert!(a.seal(&to_bob, "{\"not\":\"armor\"}").is_err());
+    let mut junk = envelope.clone();
+    junk.bytes = b"{}".to_vec();
+    let before = relay.state.publishes.load(Ordering::SeqCst);
+    assert_eq!(a.publish(&junk), Published::Unknown);
+    let mut tampered = envelope.clone();
+    let at = tampered.bytes.len() / 2;
+    let byte = tampered.bytes.get_mut(at).checked()?;
+    *byte = if *byte == b'a' { b'b' } else { b'a' };
+    assert_eq!(a.publish(&tampered), Published::Unknown);
+    assert_eq!(relay.state.publishes.load(Ordering::SeqCst), before, "a bad envelope reached the relay");
+
+    // a closed delivery window is said to be closed
+    let short = Timing { delivery_window: Duration::from_secs(1), ..timing() };
+    let mut hasty = mailbox(&alice, &[&bob], &relay.url, &db, short)?;
+    let late = hasty.seal(&to_bob, S1).checked()?;
+    std::thread::sleep(Duration::from_millis(2100));
+    assert_eq!(hasty.publish(&late), Published::Expired);
+    assert_eq!(relay.stored()?.len(), 1);
+    Ok(())
+}
+
+/// A reply that could not be sent survives a restart and is sent as it was.
+/// A relay that lets only proven keys read and write (NIP-42) is answered
+/// with the profile's key, without anyone being asked, and then works like
+/// any other. Being asked to prove the key is not a failure.
+#[test]
+fn a_relay_that_asks_for_authentication_is_answered() -> TestResult {
+    let relay = Relay::start()?;
+    relay.state.auth.store(true, Ordering::SeqCst);
+    let (ka, kb) = (Keys::generate(), Keys::generate());
+    let (da, db) = (Temp::new("auth-a")?, Temp::new("auth-b")?);
+    let mut a = mailbox(&ka, &[&kb], &relay.url, &da, timing())?;
+    let mut b = mailbox(&kb, &[&ka], &relay.url, &db, timing())?;
+    let b_key = kb.public_key().to_bytes();
+
+    let sealed = a.seal(&b_key, S1).checked()?;
+    let outcome = a.publish(&sealed);
+    assert_eq!((outcome, a.problem()), (Published::Accepted, None));
+    let got = wait_incoming(&mut b);
+    assert_eq!((got.from, got.text.as_str()), (ka.public_key().to_bytes(), S1));
+    assert_eq!(b.reply(&got.id, S2), Published::Accepted);
+    b.done(&got.id);
+    let back = wait_incoming(&mut a);
+    assert_eq!((back.from, back.text.as_str()), (b_key, S2));
+    assert_eq!((a.problem(), b.problem()), (None, None));
+    // each side proved its own key and no other; the relay did turn both
+    // away before that
+    let authed = relay.state.authed.lock().checked()?.clone();
+    assert!(authed.contains(&ka.public_key()) && authed.contains(&kb.public_key()));
+    assert!(authed.iter().all(|k| *k == ka.public_key() || *k == kb.public_key()));
+    assert!(relay.state.refusals.load(Ordering::SeqCst) >= 2, "the relay turns each side away once");
+    assert_eq!(relay.state.connections.load(Ordering::SeqCst), 2, "one connection each, not one per attempt");
+    Ok(())
+}
+
+/// What a relay sees of a payment is a gift wrap with its addressee and
+/// nothing else: no deadline for the relay to object to or to tell our
+/// messages by. The deadline is inside; a message that is read after it has
+/// passed is not taken, and a reply past its deadline is not sent.
+#[test]
+fn the_deadline_travels_inside_the_envelope() -> TestResult {
+    let relay = Relay::start()?;
+    relay.state.strict.store(true, Ordering::SeqCst);
+    let (ka, kb) = (Keys::generate(), Keys::generate());
+    let (da, db) = (Temp::new("inside-a")?, Temp::new("inside-b")?);
+    let brief = Timing { delivery_window: Duration::from_secs(2), ..timing() };
+    let mut a = mailbox(&ka, &[&kb], &relay.url, &da, brief)?;
+    let b_key = kb.public_key().to_bytes();
+
+    let began = std::time::Instant::now();
+    let sealed = a.seal(&b_key, S1).checked()?;
+    assert!(!String::from_utf8_lossy(&sealed.bytes).contains("expiration"));
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).checked()?.as_secs();
+    assert!((now.saturating_add(1)..=now.saturating_add(3)).contains(&sealed.expires_at), "the caller is told the deadline");
+    let outcome = a.publish(&sealed);
+    assert_eq!((outcome, a.problem()), (Published::Accepted, None), "a strict relay took it");
+    assert_eq!(relay.state.refusals.load(Ordering::SeqCst), 0);
+    let stored = relay.stored()?;
+    assert_eq!((stored.len(), stored.first().checked()?.tags.len()), (1, 1));
+    assert_eq!(stored.first().checked()?.tags.public_keys().next(), Some(&kb.public_key()));
+
+    // read in time: taken, and answered
+    let mut b = mailbox(&kb, &[&ka], &relay.url, &db, brief)?;
+    let got = wait_incoming(&mut b);
+    assert!(began.elapsed() < Duration::from_secs(2), "the test was too slow to mean anything");
+    assert_eq!(got.text, S1);
+    assert_eq!(b.reply(&got.id, S2), Published::Accepted);
+    assert_eq!(relay.stored()?.iter().filter(|e| e.tags.len() != 1).count(), 0);
+    // the stored reply is not sent once its own deadline has passed
+    std::thread::sleep(Duration::from_millis(2200));
+    assert_eq!(b.resend_reply(&got.id), Some(Published::Expired));
+    // Crossing the deadline does not offer the unacknowledged message to a
+    // new application poll, even on the same still-open session.
+    assert!(b.next_incoming().is_none());
+    assert!(b.next_incoming().is_none());
+    assert_eq!(a.publish(&sealed), Published::Expired, "the core's deadline stops publication");
+    let stored = relay.stored()?.len();
+
+    // read late: the relay still serves both messages, nobody takes them
+    drop((a, b));
+    let (da2, db2) = (Temp::new("inside-a2")?, Temp::new("inside-b2")?);
+    let mut late_b = mailbox(&kb, &[&ka], &relay.url, &db2, brief)?;
+    let mut late_a = mailbox(&ka, &[&kb], &relay.url, &da2, brief)?;
+    for _ in 0..4 {
+        assert!(late_b.next_incoming().is_none(), "a payment past its deadline was handed to the core");
+        assert!(late_a.next_incoming().is_none(), "a reply past its deadline was handed to the core");
+    }
+    assert_eq!(relay.stored()?.len(), stored);
+    Ok(())
+}
+
+/// What stands in the way is said in words: the relay's own answer, cut to
+/// plain text; that the relay cannot be reached; and nothing once it works.
+/// A relay that cannot be reached is tried again after a pause that grows.
+#[test]
+fn the_reason_of_a_failure_is_kept_for_the_user() -> TestResult {
+    let relay = Relay::start()?;
+    let (ka, kb) = (Keys::generate(), Keys::generate());
+    let dir = Temp::new("reason")?;
+    let mut a = mailbox(&ka, &[&kb], &relay.url, &dir, timing())?;
+    let sealed = a.seal(&kb.public_key().to_bytes(), S1).checked()?;
+    assert_eq!(a.problem(), None);
+
+    relay.set(REFUSING);
+    assert_eq!(a.publish(&sealed), Published::Unknown);
+    let said = a.problem().checked()?;
+    assert!(said.starts_with("the relay did not accept the message: blocked: not? on the list ?!!!"), "{said}");
+    assert!(said.len() <= 240 && said.chars().all(|c| c.is_ascii_graphic() || c == ' '), "{said}");
+    // a relay that takes the message and says nothing
+    relay.set(DOWN);
+    assert_eq!(a.publish(&sealed), Published::Unknown);
+    assert_eq!(a.problem().as_deref(), Some("the relay did not answer in time"));
+    relay.set(UP);
+    assert_eq!(a.publish(&sealed), Published::Accepted);
+    assert_eq!(a.problem(), None, "it works: there is nothing to say");
+
+    // no relay at that address: said so, and not knocked on at every call
+    let dead = Temp::new("dead")?;
+    let (first, longest) = (Duration::from_millis(400), Duration::from_millis(1000));
+    let patient = Timing { reconnect: first, reconnect_max: longest, ..timing() };
+    let mut c = mailbox(&ka, &[&kb], NOBODY, &dead, patient)?;
+    let knocks = || KNOCKS.load(Ordering::SeqCst);
+    let try_many = |c: &mut NostrMailbox<Loopback>| {
+        for _ in 0..20 {
+            assert_eq!(c.publish(&sealed), Published::Unknown);
+            assert!(c.next_incoming().is_none());
+        }
+    };
+    try_many(&mut c);
+    assert_eq!(knocks(), 1);
+    let said = c.problem().checked()?;
+    assert!(said.starts_with("the relay could not be reached"), "{said}");
+    // after the first pause once more, then twice as long, then no longer
+    // than the limit
+    std::thread::sleep(first + Duration::from_millis(50));
+    try_many(&mut c);
+    assert_eq!(knocks(), 2);
+    std::thread::sleep(first + Duration::from_millis(50));
+    try_many(&mut c);
+    assert_eq!(knocks(), 2, "the pause did not grow");
+    std::thread::sleep(first);
+    try_many(&mut c);
+    assert_eq!(knocks(), 3);
+    std::thread::sleep(longest + Duration::from_millis(50));
+    try_many(&mut c);
+    std::thread::sleep(longest + Duration::from_millis(50));
+    try_many(&mut c);
+    assert_eq!(knocks(), 5, "the pause grew past its limit");
+    assert_eq!(c.problem().checked()?, said, "the reason stays while nothing new is known");
+    // the product's pauses
+    assert_eq!((RECONNECT_AFTER, RECONNECT_MAX), (Duration::from_secs(5), Duration::from_secs(300)));
+    assert_eq!((Timing::default().reconnect, Timing::default().reconnect_max), (RECONNECT_AFTER, RECONNECT_MAX));
+    Ok(())
+}
+
+#[test]
+fn a_stored_reply_survives_a_restart() -> TestResult {
+    let relay = Relay::start()?;
+    let (alice, bob) = (Keys::generate(), Keys::generate());
+    let (da, db) = (Temp::new("a")?, Temp::new("b")?);
+    let mut a = mailbox(&alice, &[&bob], &relay.url, &da, timing())?;
+    let envelope = a.seal(&bob.public_key().to_bytes(), S1).checked()?;
+    assert_eq!(a.publish(&envelope), Published::Accepted);
+
+    let mut b = mailbox(&bob, &[&alice], &relay.url, &db, timing())?;
+    let got = b.next_incoming().checked()?;
+    relay.set(DOWN);
+    assert_eq!(b.reply(&got.id, S2), Published::Unknown);
+    assert_eq!(relay.stored()?.len(), 1);
+    drop(b);
+
+    // a new start: the request comes again from the relay, the reply from disk
+    relay.set(UP);
+    let mut b = mailbox(&bob, &[&alice], &relay.url, &db, timing())?;
+    let again = b.next_incoming().checked().map_err(|error| TestFailure::new(format_args!("{}: {error}", "the request did not come again")))?;
+    assert_eq!(again.id, got.id);
+    assert_eq!(b.reply(&again.id, OTHER), Published::Accepted);
+    b.done(&again.id);
+    let back = a.next_incoming().checked().map_err(|error| TestFailure::new(format_args!("{}: {error}", "the reply did not arrive")))?;
+    assert_eq!(back.text, S2, "the reply was built again after the restart");
+    assert_eq!(relay.stored()?.len(), 2);
+
+    // with another storage key the stored reply is unreadable: it is not
+    // replaced, and nothing is sent in its place
+    let contacts = [alice.public_key().to_bytes()];
+    let mut wrong = NostrMailbox::new(
+        bob.clone(),
+        &contacts,
+        Loopback::one(&relay.url),
+        ReplyStore::open(&db.0, [8; 32]).checked()?,
+        timing(),
+    )
+    .checked()?;
+    let again = wrong.next_incoming().checked()?;
+    assert_eq!(wrong.resend_reply(&again.id), None, "another key names another file");
+    assert_eq!(relay.stored()?.len(), 2);
+    Ok(())
+}
+
+/// Only contacts are heard, and only payment messages are handed on.
+#[test]
+fn strangers_and_chatter_are_not_handed_on() -> TestResult {
+    let relay = Relay::start()?;
+    let (alice, bob, carol) = (Keys::generate(), Keys::generate(), Keys::generate());
+    let (da, db, dc) = (Temp::new("a")?, Temp::new("b")?, Temp::new("c")?);
+    let mut a = mailbox(&alice, &[&bob], &relay.url, &da, timing())?;
+    // carol knows alice, alice does not know carol
+    let mut c = mailbox(&carol, &[&alice], &relay.url, &dc, timing())?;
+    let from_carol = c.seal(&alice.public_key().to_bytes(), S1).checked()?;
+    assert_eq!(c.publish(&from_carol), Published::Accepted);
+    // bob sends ordinary text, then a payment message
+    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().checked()?;
+    rt.block_on(async {
+        let session = ContactSession::connect_loopback(bob.clone(), alice.public_key(), &relay.url, Duration::from_secs(5))
+            .await
+            .checked()?;
+        let rumor = nostr_sdk::EventBuilder::new(nostr_sdk::Kind::PrivateDirectMessage, "see you at eight")
+            .tag(nostr_sdk::Tag::public_key(alice.public_key()))
+            .build(bob.public_key());
+        let chat = nostr_sdk::EventBuilder::gift_wrap(&bob, &alice.public_key(), rumor, []).await.checked()?;
+        session.publish_envelope(&chat.as_json(), u64::MAX, Duration::from_secs(2)).await.checked()?;
+        session.close().await;
+        TestResult::Ok(())
+    })?;
+    let mut b = mailbox(&bob, &[&alice], &relay.url, &db, timing())?;
+    let pay = b.seal(&alice.public_key().to_bytes(), S2).checked()?;
+    assert_eq!(b.publish(&pay), Published::Accepted);
+    assert_eq!(relay.stored()?.len(), 3);
+
+    let got = a.next_incoming().checked().map_err(|error| TestFailure::new(format_args!("{}: {error}", "the payment message did not arrive")))?;
+    assert_eq!((got.from, got.text.as_str()), (bob.public_key().to_bytes(), S2));
+    a.done(&got.id);
+    assert!(a.next_incoming().is_none());
+    assert!(a.next_incoming().is_none(), "something else was handed on");
+    // a mailbox cannot be made with itself or with too many contacts
+    let me = [alice.public_key().to_bytes()];
+    assert!(NostrMailbox::new(alice.clone(), &me, Loopback::one(&relay.url),
+        ReplyStore::open(&da.0, [9; 32]).checked()?, timing()).is_err());
+    Ok(())
+}
+
+/// The reply store on its own: create-only, bounded, authenticated.
+#[test]
+fn the_reply_store_is_create_only_bounded_and_authenticated() -> TestResult {
+    let dir = Temp::new("store")?;
+    let store = ReplyStore::open(&dir.0, [1; 32]).checked()?;
+    let reply = StoredReply { contact: [5; 32], deadline: 1_234_567_890_123, envelope: "{\"sealed\":true}".into() };
+    assert_eq!(store.get(&[7; 32]).checked()?, None);
+    store.put(&[7; 32], &reply).checked()?;
+    assert_eq!(store.get(&[7; 32]).checked()?, Some(reply.clone()));
+    assert!(matches!(store.put(&[7; 32], &reply), Err(StoreError::Io(std::io::ErrorKind::AlreadyExists))));
+    // nothing readable on disk, and the name does not give the message away
+    let files = std::fs::read_dir(&dir.0).checked()?.collect::<std::io::Result<Vec<_>>>().checked()?;
+    assert_eq!(files.len(), 1);
+    let name = files.first().checked()?.file_name().to_string_lossy().into_owned();
+    assert!(!name.contains(&"07".repeat(8)));
+    let raw = std::fs::read(files.first().checked()?.path()).checked()?;
+    assert!(!raw.windows(6).any(|w| w == b"sealed"));
+    assert!(!raw.windows(8).any(|w| w == [5u8; 8]));
+    // every changed byte is noticed; a truncated file too
+    for i in (0..raw.len()).step_by(3) {
+        let mut bad = raw.clone();
+        *bad.get_mut(i).checked()? ^= 1;
+        std::fs::write(files.first().checked()?.path(), &bad).checked()?;
+        assert!(store.get(&[7; 32]).is_err(), "byte {i}");
+    }
+    std::fs::write(files.first().checked()?.path(), raw.get(..10).checked()?).checked()?;
+    assert!(store.get(&[7; 32]).is_err());
+    std::fs::write(files.first().checked()?.path(), &raw).checked()?;
+    assert_eq!(store.get(&[7; 32]).checked()?, Some(reply.clone()));
+    // a file moved under another message's name is refused
+    let other = ReplyStore::open(&dir.0, [1; 32]).checked()?;
+    other.put(&[8; 32], &reply).checked()?;
+    let names = std::fs::read_dir(&dir.0).checked()?.map(|entry| entry.map(|entry| entry.path())).collect::<std::io::Result<Vec<_>>>().checked()?;
+    let [first, second] = names.as_slice() else { return Err(TestFailure::new("expected two reply files")); };
+    let (x, y) = (std::fs::read(first).checked()?, std::fs::read(second).checked()?);
+    std::fs::write(first, &y).checked()?;
+    std::fs::write(second, &x).checked()?;
+    assert!(store.get(&[7; 32]).is_err() && store.get(&[8; 32]).is_err());
+    std::fs::write(first, &x).checked()?;
+    std::fs::write(second, &y).checked()?;
+    // another key reads nothing
+    assert_eq!(ReplyStore::open(&dir.0, [2; 32]).checked()?.get(&[7; 32]).checked()?, None);
+    // Bounded, including records for which the request lifetime is unknown.
+    let mut n = 2usize;
+    let mut id = [0u8; 32];
+    while n < MAX_REPLIES {
+        let slot = id.first_chunk_mut::<8>().checked()?;
+        *slot = u64::try_from(n).checked()?.checked_add(100).checked()?.to_le_bytes();
+        store.put(&id, &reply).checked()?;
+        n = n.checked_add(1).checked()?;
+    }
+    assert!(matches!(store.put(&[0xEE; 32], &reply), Err(StoreError::Full)));
+    assert_eq!(store.get(&[7; 32]).checked()?, Some(reply.clone()), "a full store lost a reply");
+    assert_eq!(store.get(&id).checked()?, Some(reply));
+    Ok(())
+}
+
+/// The session constructor used by these tests cannot leave the machine.
+#[test]
+fn the_test_connector_reaches_loopback_only() -> TestResult {
+    use fly_nostr_research::nostr::contact_session::SessionError;
+    let (alice, bob) = (Keys::generate(), Keys::generate());
+    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().checked()?;
+    for relay in [
+        "ws://relay.example",
+        "wss://relay.example",
+        "ws://192.168.1.10:7000",
+        "ws://8.8.8.8",
+        "wss://127.0.0.1:7000",
+        "ws://localhost:7000",
+        "http://127.0.0.1:7000",
+        "not a url",
+    ] {
+        let r = rt.block_on(ContactSession::connect_loopback(
+            alice.clone(),
+            bob.public_key(),
+            relay,
+            Duration::from_secs(1),
+        ));
+        assert_eq!(r.err(), Some(SessionError::InvalidInput), "{relay}");
+    }
+    Ok(())
+}
+
+#[test]
+fn direct_chat_rejects_nonlocal_plaintext_and_onion_names_before_connecting() -> TestResult {
+    use fly_nostr_research::nostr::contact_session::SessionError;
+    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().checked()?;
+    let (a, b) = (Keys::generate(), Keys::generate());
+    let note = Note::default();
+    for endpoint in ["ws://relay.example", "wss://relay.onion", "wss://relay.onion.",
+        "wss://user:password@relay.example", "wss://relay.example/?token=private"] {
+        let err = rt.block_on(ContactSession::connect_direct_chat(
+            a.clone(), b.public_key(), endpoint, Duration::from_secs(1), &note)).err();
+        assert_eq!(err, Some(SessionError::InvalidInput));
+    }
+    Ok(())
+}
+
+/// The same mailbox behind the process pipe: the wallet's side talks to
+/// `serve`, which runs the Nostr mailbox on another thread.
+#[test]
+fn the_mailbox_works_behind_the_pipe() -> TestResult {
+    use fly_paycore_mailbox_pipe::{serve, Config, PipeMailbox};
+    let relay = Relay::start()?;
+    let (alice, bob) = (Keys::generate(), Keys::generate());
+    let (da, db) = (Temp::new("pa")?, Temp::new("pb")?);
+    let behind_pipe = |me: &Keys, other: &Keys, dir: &Temp| -> TestResult<PipeMailbox> {
+        let config = Config {
+            identity_secret: me.secret_key().to_secret_bytes(),
+            identity_public: me.public_key().to_bytes(),
+            store_key: [9; 32],
+            relay: relay.url.clone(),
+            chat_relay: String::new(),
+            data_dir: dir.0.to_string_lossy().into_owned(),
+            contacts: vec![other.public_key().to_bytes()],
+            delivery_window_secs: 600,
+            publish_timeout_ms: 2000,
+            poll_ms: 300,
+            start_timeout_secs: 10,
+            socks_proxy: String::new(),
+            direct_chat: false,
+            payments_without_tor: false,
+            tor_bridges: String::new(),
+        };
+        let (client_reads, mut server_writes) = std::io::pipe().checked()?;
+        let (mut server_reads, client_writes) = std::io::pipe().checked()?;
+        std::thread::spawn(move || {
+            serve(&mut server_reads, &mut server_writes, |config: Config| {
+                let url = config.relay.clone();
+                fly_mailbox_nostr::from_config(&config, move |_| Ok(Loopback::one(&url)))
+            })
+        });
+        PipeMailbox::connect(client_reads, client_writes, &config, Duration::from_secs(8)).checked()
+    };
+    let mut a = behind_pipe(&alice, &bob, &da)?;
+    let mut b = behind_pipe(&bob, &alice, &db)?;
+    let envelope = a.seal(&bob.public_key().to_bytes(), S1).checked()?;
+    assert_eq!(envelope.event_id, id_of(&envelope.bytes)?);
+    assert!(a.seal(&Keys::generate().public_key().to_bytes(), S1).is_err());
+    assert_eq!(a.publish(&envelope), Published::Accepted);
+    assert_eq!(a.publish(&envelope), Published::Accepted);
+    assert_eq!(relay.stored()?.len(), 1);
+    let got = wait_incoming(&mut b);
+    assert_eq!((got.id, got.from, got.text.as_str()), (envelope.event_id, alice.public_key().to_bytes(), S1));
+    assert_eq!(b.resend_reply(&got.id), None);
+    assert_eq!(b.reply(&got.id, S2), Published::Accepted);
+    assert_eq!(b.reply(&got.id, OTHER), Published::Accepted);
+    assert_eq!(relay.stored()?.len(), 2, "the reply was built again");
+    b.done(&got.id);
+    assert!(b.next_incoming().is_none());
+    let back = a.next_incoming().checked().map_err(|error| TestFailure::new(format_args!("{}: {error}", "the reply did not arrive")))?;
+    assert_eq!(back.text, S2);
+    // the reply went to disk under the data directory, encrypted
+    let stored: Vec<_> = std::fs::read_dir(db.0.join("replies")).checked()?.flatten().collect();
+    assert_eq!(stored.len(), 1);
+    // a configuration the transport cannot use is refused at the start
+    let (client_reads, mut server_writes) = std::io::pipe().checked()?;
+    let (mut server_reads, client_writes) = std::io::pipe().checked()?;
+    std::thread::spawn(move || {
+        serve(&mut server_reads, &mut server_writes, |config: Config| {
+            fly_mailbox_nostr::from_config(&config, move |_| Ok(Loopback::one("")))
+        })
+    });
+    let bad = Config {
+        identity_secret: [0; 32],
+        identity_public: [0; 32],
+        store_key: [9; 32],
+        relay: relay.url.clone(),
+        chat_relay: String::new(),
+        data_dir: "relative/path".into(),
+        contacts: vec![],
+        delivery_window_secs: 600,
+        publish_timeout_ms: 2000,
+        poll_ms: 300,
+        start_timeout_secs: 5,
+        socks_proxy: String::new(),
+        direct_chat: false,
+        payments_without_tor: false,
+        tor_bridges: String::new(),
+    };
+    for (direct_chat, proxy) in [(true, ""), (false, "127.0.0.1:9050")] {
+        let mut cfg = bad.clone();
+        cfg.identity_secret = alice.secret_key().to_secret_bytes();
+        cfg.identity_public = alice.public_key().to_bytes();
+        cfg.contacts = vec![bob.public_key().to_bytes()];
+        cfg.data_dir = da.0.to_string_lossy().into_owned();
+        cfg.direct_chat = direct_chat;
+        cfg.socks_proxy = proxy.into();
+        let mut limited = fly_mailbox_nostr::from_config(&cfg, |_| Ok(Loopback::one(&relay.url))).checked()?;
+        assert!(limited.seal(&bob.public_key().to_bytes(), S1).is_err());
+        assert_eq!(limited.publish(&envelope), Published::Busy);
+        assert_eq!(limited.reply(&got.id, S2), Published::Busy);
+        assert_eq!(limited.resend_reply(&got.id), Some(Published::Busy));
+    }
+    let r = PipeMailbox::connect(client_reads, client_writes, &bad, Duration::from_secs(5));
+    assert!(r.err().checked()?.starts_with("the transport did not start: "));
+    Ok(())
+}
+
+fn mailbox_at(keys: &Keys, contacts: &[&Keys], relays: &[&str], wait: Duration, dir: &Temp, timing: Timing) -> TestResult<NostrMailbox<Loopback>> {
+    let contacts: Vec<[u8; 32]> = contacts.iter().map(|k| k.public_key().to_bytes()).collect();
+    Ok(NostrMailbox::new(
+        keys.clone(),
+        &contacts,
+        Loopback { relays: relays.iter().map(|r| r.to_string()).collect(), wait },
+        ReplyStore::open(&dir.0, [9; 32]).checked()?,
+        timing,
+    )
+    .checked()?)
+}
+
+/// K203: a message goes to every relay and is taken from whichever has it,
+/// once. A relay that is gone or silent costs only itself: the message is
+/// taken while another relay works, and nothing is said while one does.
+#[test]
+fn a_message_goes_to_every_relay_and_arrives_once() -> TestResult {
+    let (r1, r2) = (Relay::start()?, Relay::start()?);
+    let (alice, bob) = (Keys::generate(), Keys::generate());
+    let (da, db) = (Temp::new("ma")?, Temp::new("mb")?);
+    let both = [r1.url.as_str(), r2.url.as_str()];
+    let wait = Duration::from_secs(2);
+    let mut a = mailbox_at(&alice, &[&bob], &both, wait, &da, timing())?;
+    let mut b = mailbox_at(&bob, &[&alice], &both, wait, &db, timing())?;
+    let sealed = a.seal(&bob.public_key().to_bytes(), "GSTEXT1\nhello").checked()?;
+    assert_eq!(a.publish_chat(&sealed), Published::Accepted);
+    assert_eq!((r1.stored()?.len(), r2.stored()?.len()), (1, 1), "it went to both");
+    let got = wait_incoming(&mut b);
+    assert_eq!(got.text, "GSTEXT1\nhello");
+    b.done(&got.id);
+    // the copy at the other relay is not handed out again
+    for _ in 0..4 {
+        assert!(b.next_incoming().is_none(), "the same message came twice");
+    }
+    assert_eq!(r1.stored()?.first().checked()?.id, r2.stored()?.first().checked()?.id);
+    let payment = a.seal(&bob.public_key().to_bytes(), S1).checked()?;
+    assert_eq!(a.publish(&payment), Published::Accepted);
+    assert_eq!((r1.stored()?.len(), r2.stored()?.len()), (2, 1));
+    // one relay silent: still taken, and nothing to say
+    r1.set(DOWN);
+    let second = a.seal(&bob.public_key().to_bytes(), "GSTEXT1\nsecond").checked()?;
+    assert_eq!(a.publish_chat(&second), Published::Accepted);
+    assert_eq!(a.problem(), None, "a relay works: nothing is in the way");
+    // both silent: not taken, and that is said with the relay's name
+    r2.set(DOWN);
+    let third = a.seal(&bob.public_key().to_bytes(), "GSTEXT1\nthird").checked()?;
+    assert_eq!(a.publish_chat(&third), Published::Unknown);
+    let said = a.problem().checked()?;
+    assert!(said.starts_with("relay "), "{said}");
+    // a relay where nobody listens next to a working one
+    let dc = Temp::new("mc")?;
+    r2.set(UP);
+    // (not NOBODY: its knocks are counted by another test)
+    let mut c = mailbox_at(&alice, &[&bob], &["ws://127.0.0.1:2", r2.url.as_str()], wait, &dc, timing())?;
+    assert_eq!(c.publish_chat(&third), Published::Accepted);
+    assert_eq!(c.problem(), None);
+    Ok(())
+}
+
+/// K203: a relay that takes the connection and never answers holds no call
+/// of the port past its time - neither a publication nor a look for
+/// messages, whatever the number of contacts. Connections are opened in the
+/// background: a look for messages never waits for one.
+#[test]
+fn a_slow_relay_holds_no_call_past_its_time() -> TestResult {
+    let hole = std::net::TcpListener::bind("127.0.0.1:0").checked()?;
+    let silent = format!("ws://127.0.0.1:{}", hole.local_addr().checked()?.port());
+    let kept = std::sync::Arc::new(Mutex::new(Vec::new()));
+    let keep = kept.clone();
+    std::thread::spawn(move || -> TestResult {
+        for s in hole.incoming() {
+            // taken and never answered
+            keep.lock().checked()?.push(s);
+        }
+        Ok(())
+    });
+    let relay = Relay::start()?;
+    let (alice, bob) = (Keys::generate(), Keys::generate());
+    let many: Vec<Keys> = (0..6).map(|_| Keys::generate()).collect();
+    let mut contacts: Vec<&Keys> = many.iter().collect();
+    contacts.push(&bob);
+    let dir = Temp::new("slow")?;
+    let budget = Duration::from_millis(2500);
+    let tight = Timing { call_budget: budget, look_budget: Duration::from_millis(800), ..timing() };
+    let wait = Duration::from_secs(30);
+    let mut a = mailbox_at(&alice, &contacts, &[silent.as_str(), relay.url.as_str()], wait, &dir, tight)?;
+    let sealed = a.seal(&bob.public_key().to_bytes(), "GSTEXT1\nhello").checked()?;
+    for _ in 0..3 {
+        let began = std::time::Instant::now();
+        let _ = a.next_incoming();
+        assert!(began.elapsed() < Duration::from_millis(1300), "a look waited: {:?}", began.elapsed());
+    }
+    let began = std::time::Instant::now();
+    assert_eq!(a.publish_chat(&sealed), Published::Accepted, "the working relay took it");
+    assert!(began.elapsed() < budget + Duration::from_millis(500), "{:?}", began.elapsed());
+    // only a relay that never answers: the call ends at its time
+    let d2 = Temp::new("slow2")?;
+    let mut b = mailbox_at(&alice, &[&bob], &[silent.as_str()], wait, &d2, tight)?;
+    let began = std::time::Instant::now();
+    assert_eq!(b.publish(&sealed), Published::Unknown);
+    assert!(began.elapsed() < budget + Duration::from_millis(500), "{:?}", began.elapsed());
+    let began = std::time::Instant::now();
+    assert!(b.next_incoming().is_none());
+    assert!(began.elapsed() < Duration::from_millis(1300), "{:?}", began.elapsed());
+    Ok(())
+}
+
+
+#[tokio::test]
+async fn socks5_sends_the_domain_to_the_proxy_and_refusal_never_dials_directly() -> TestResult {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+    let proxy = TcpListener::bind("127.0.0.1:0").await.checked()?;
+    let endpoint = proxy.local_addr().checked()?;
+    let (alice, bob) = (Keys::generate(), Keys::generate());
+    let observed = async {
+        let (mut stream, _) = proxy.accept().await.checked()?;
+        let mut buf = [0u8; 2];
+        stream.read_exact(&mut buf).await.checked()?;
+        assert_eq!(buf[0], 5);
+        let mut methods = vec![0; usize::from(buf[1])];
+        stream.read_exact(&mut methods).await.checked()?;
+        stream.write_all(&[5, 0]).await.checked()?;
+        let mut req = [0u8; 5];
+        stream.read_exact(&mut req).await.checked()?;
+        assert_eq!(&req[..4], &[5, 1, 0, 3]);
+        let mut domain = vec![0; usize::from(req[4])];
+        stream.read_exact(&mut domain).await.checked()?;
+        assert_eq!(domain, b"relay-wallet-test.invalid");
+        assert_eq!(stream.read_u16().await.checked()?, 443);
+        stream.write_all(&[5, 5, 0, 1, 127, 0, 0, 1, 0, 1]).await.checked()
+    };
+    let note = Note::default();
+    let connect = ContactSession::connect_proxy_chat(alice.clone(), bob.public_key(),
+        "wss://relay-wallet-test.invalid", Duration::from_secs(2), &note, endpoint);
+    let (result, observed) = tokio::time::timeout(Duration::from_secs(5), async { tokio::join!(connect, observed) }).await.checked()?;
+    observed?;
+    assert!(result.is_err());
+    drop(proxy);
+    let local = TcpListener::bind("127.0.0.1:0").await.checked()?;
+    let url = format!("ws://{}", local.local_addr().checked()?);
+    assert!(ContactSession::connect_proxy_chat(alice, bob.public_key(), &url,
+        Duration::from_secs(2), &note, endpoint).await.is_err());
+    assert!(tokio::time::timeout(Duration::from_millis(150), local.accept()).await.is_err());
+    Ok(())
+}
+
+async fn loopback_socks5(relay: &Relay) -> TestResult<(std::net::SocketAddr, Arc<AtomicU32>, tokio::task::JoinHandle<()>)> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::{TcpListener, TcpStream};
+    use nostr_sdk::Url;
+    let url = Url::parse(&relay.url).checked()?;
+    let target: std::net::SocketAddr = format!("127.0.0.1:{}", url.port().checked()?).parse().checked()?;
+    let listener = TcpListener::bind("127.0.0.1:0").await.checked()?;
+    let addr = listener.local_addr().checked()?;
+    let count = Arc::new(AtomicU32::new(0));
+    let bridges = count.clone();
+    let server = tokio::spawn(async move {
+        while let Ok((mut incoming, _)) = listener.accept().await {
+            let bridges = bridges.clone();
+            tokio::spawn(async move {
+                let mut hello = [0; 2];
+                incoming.read_exact(&mut hello).await.checked()?;
+                assert_eq!(hello[0], 5);
+                let mut methods = vec![0; usize::from(hello[1])];
+                incoming.read_exact(&mut methods).await.checked()?;
+                incoming.write_all(&[5, 0]).await.checked()?;
+                let mut head = [0; 4];
+                incoming.read_exact(&mut head).await.checked()?;
+                assert_eq!(&head[..3], &[5, 1, 0]);
+                match head[3] {
+                    1 => assert_eq!(incoming.read_u32().await.checked()?, u32::from_be_bytes([127, 0, 0, 1])),
+                    3 => {
+                        let mut host = vec![0; usize::from(incoming.read_u8().await.checked()?)];
+                        incoming.read_exact(&mut host).await.checked()?;
+                        assert_eq!(host, b"127.0.0.1");
+                    }
+                    _ => return Err(TestFailure::new("unexpected address type")),
+                }
+                assert_eq!(incoming.read_u16().await.checked()?, target.port());
+                let mut local = TcpStream::connect(target).await.checked()?;
+                incoming.write_all(&[5, 0, 0, 1, 127, 0, 0, 1, 0, 1]).await.checked()?;
+                bridges.fetch_add(1, Ordering::SeqCst);
+                let _ = tokio::io::copy_bidirectional(&mut incoming, &mut local).await;
+                TestResult::Ok(())
+            });
+        }
+    });
+    Ok((addr, count, server))
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn chat_travels_in_both_directions_through_a_local_socks5_proxy() -> TestResult {
+    let relay = Relay::start()?;
+    let (addr, count, server) = loopback_socks5(&relay).await?;
+    let (alice, bob) = (Keys::generate(), Keys::generate());
+    let note = Note::default();
+    let connect = |keys, other| ContactSession::connect_proxy_chat(keys, other, &relay.url, Duration::from_secs(5), &note, addr);
+    let (a, b) = tokio::join!(connect(alice.clone(), bob.public_key()), connect(bob.clone(), alice.public_key()));
+    let (mut a, mut b) = (a.checked()?, b.checked()?);
+    async fn transfer(keys: &Keys, other: PublicKey, tx: &mut ContactSession, rx: &mut ContactSession, text: &str) -> TestResult {
+        use fly_nostr_research::nostr::contact_session::{seal_chat, Publication};
+        let (id, json, until) = seal_chat(keys, other, text, Duration::from_secs(60)).await.checked()?.envelope();
+        assert_eq!(tx.publish_envelope_noted(&json, until, Duration::from_secs(2), None).await.checked()?, Publication::RelayAccepted);
+        let got = rx.receive_message(Duration::from_secs(2)).await.checked()?;
+        assert_eq!(got.rumor().content, text);
+        assert_eq!(*got.envelope_id().as_bytes(), id);
+        Ok(())
+    }
+    transfer(&alice, bob.public_key(), &mut a, &mut b, "GSTEXT1\nhello").await?;
+    transfer(&bob, alice.public_key(), &mut b, &mut a, "GSTEXT1\nreply").await?;
+    assert_eq!(count.load(Ordering::SeqCst), 2);
+    assert_eq!(relay.stored()?.len(), 2);
+    server.abort();
+    Ok(())
+}
+
+/// Real transport processes on both sides. Route changes restart the child;
+/// the envelope held by the wallet and the receiver's reply file keep their IDs.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn direct_and_proxied_payments_preserve_the_envelopes_across_revocation_and_restart() -> TestResult {
+    use fly_paycore_mailbox_pipe::{Config, PipeMailbox};
+    let primary = Relay::start()?;
+    let (proxy, count, server) = loopback_socks5(&primary).await?;
+    let (alice, bob) = (Keys::generate(), Keys::generate());
+    let (alice_dir, bob_dir) = (Temp::new("payment-direct")?, Temp::new("payment-proxy")?);
+    let config = |me: &Keys, other: &Keys, dir: &Temp, direct: bool| Config {
+        identity_secret: me.secret_key().to_secret_bytes(),
+        identity_public: me.public_key().to_bytes(),
+        store_key: [7; 32],
+        relay: primary.url.clone(),
+        chat_relay: String::new(),
+        data_dir: dir.0.to_string_lossy().into_owned(),
+        contacts: vec![other.public_key().to_bytes()],
+        delivery_window_secs: 600,
+        publish_timeout_ms: 1200,
+        poll_ms: 100,
+        start_timeout_secs: 5,
+        tor_bridges: String::new(),
+        direct_chat: direct,
+        socks_proxy: if direct { String::new() } else { proxy.to_string() },
+        payments_without_tor: false,
+    };
+    let launch = |cfg: &Config| PipeMailbox::spawn(
+        std::path::Path::new(env!("CARGO_BIN_EXE_fly-mailbox")), cfg, Duration::from_secs(5)
+    ).checked();
+    let mut ac = config(&alice, &bob, &alice_dir, true);
+    let mut bc = config(&bob, &alice, &bob_dir, false);
+    let dest = bob.public_key().to_bytes();
+    let mut a = launch(&ac)?;
+    assert!(a.seal(&dest, S1).is_err());
+    drop(a);
+    ac.payments_without_tor = true;
+    let mut a = launch(&ac)?;
+    let envelope = a.seal(&dest, S1).checked()?;
+    primary.set(SILENT);
+    assert_eq!(a.publish(&envelope), Published::Unknown);
+    assert_eq!(primary.stored()?.first().checked()?.id.as_bytes(), &envelope.event_id);
+    drop(a);
+    ac.payments_without_tor = false;
+    let mut a = launch(&ac)?;
+    assert_eq!(a.publish(&envelope), Published::Busy);
+    drop(a);
+    ac.payments_without_tor = true;
+    let mut a = launch(&ac)?;
+    primary.set(UP);
+    assert_eq!(a.publish(&envelope), Published::Accepted);
+    assert_eq!(primary.stored()?.len(), 1);
+
+    let mut b = launch(&bc)?;
+    assert!(b.next_incoming().is_none());
+    drop(b);
+    bc.payments_without_tor = true;
+    let mut b = launch(&bc)?;
+    let incoming = wait_incoming(&mut b);
+    assert_eq!((incoming.id, incoming.text.as_str()), (envelope.event_id, S1));
+    primary.set(SILENT);
+    assert_eq!(b.reply(&incoming.id, S2), Published::Unknown);
+    let signed_reply = primary.stored()?.get(1).checked()?.as_json();
+    drop(b);
+    bc.payments_without_tor = false;
+    let mut b = launch(&bc)?;
+    assert_eq!(b.resend_reply(&incoming.id), Some(Published::Busy));
+    drop(b);
+    bc.payments_without_tor = true;
+    let mut b = launch(&bc)?;
+    primary.set(UP);
+    assert_eq!(b.resend_reply(&incoming.id), Some(Published::Accepted));
+    let received = wait_incoming(&mut a);
+    assert_eq!(received.text, S2);
+    assert_eq!(received.id, id_of(signed_reply.as_bytes())?);
+    a.done(&received.id);
+    assert!(a.next_incoming().is_none());
+    let events = primary.stored()?;
+    assert_eq!(events.len(), 2);
+    assert_eq!(events.get(1).checked()?.as_json(), signed_reply);
+    assert!(events.iter().all(|e| e.kind == nostr_sdk::Kind::GiftWrap && e.verify().is_ok()));
+    assert!(count.load(Ordering::SeqCst) >= 2);
+    server.abort();
+    Ok(())
+}
+
+#[test]
+fn payment_uses_the_same_envelope_when_the_primary_relay_has_no_ack() -> TestResult {
+    let primary = Relay::start()?;
+    let alternate = Relay::start()?;
+    let (alice, bob) = (Keys::generate(), Keys::generate());
+    let (alice_dir, bob_dir) = (Temp::new("payment-alt-a")?, Temp::new("payment-alt-b")?);
+    let urls = [primary.url.as_str(), alternate.url.as_str()];
+    let timing = Timing { publish_timeout: Duration::from_secs(5), ..Timing::default() };
+    let connect_timeout = Duration::from_secs(5);
+    let mut a = mailbox_at(&alice, &[&bob], &urls, connect_timeout, &alice_dir, timing)?;
+    let mut b = mailbox_at(&bob, &[&alice], &[&alternate.url], connect_timeout, &bob_dir, timing)?;
+    // Open both subscriptions before publication so the primary gets the
+    // first attempt, stores that event, and returns no acknowledgement.
+    for _ in 0..2 { assert!(a.next_incoming().is_none()); }
+    primary.set(SILENT);
+    let envelope = a.seal(&bob.public_key().to_bytes(), S1).checked()?;
+    let outcome = a.publish(&envelope);
+    assert_eq!(outcome, Published::Accepted, "primary {}, alternate {}, problem {:?}",
+        primary.stored()?.len(), alternate.stored()?.len(), a.problem());
+    let stored = primary.stored()?;
+    let fallback = alternate.stored()?;
+    assert_eq!(stored.len(), 1);
+    assert_eq!(fallback.len(), 1);
+    assert_eq!(stored.first().checked()?.as_json(), fallback.first().checked()?.as_json());
+    let got = wait_incoming(&mut b);
+    assert_eq!((got.id, got.text.as_str()), (envelope.event_id, S1));
+    assert_eq!(b.reply(&got.id, S2), Published::Accepted);
+    let reply = wait_incoming(&mut a);
+    assert_eq!(reply.text, S2);
+    a.done(&reply.id);
+    assert!(a.next_incoming().is_none());
+    Ok(())
+}
+
+#[test]
+fn chat_and_payments_use_only_their_configured_relays() -> TestResult {
+    use fly_paycore_mailbox::MESSAGE_PREFIX;
+    use fly_paycore_mailbox_pipe::{Config, PipeMailbox};
+
+    let payments = Relay::start()?;
+    let chat = Relay::start()?;
+    let (alice, bob) = (Keys::generate(), Keys::generate());
+    let (alice_dir, bob_dir) = (Temp::new("split-alice")?, Temp::new("split-bob")?);
+    let start = |me: &Keys, other: &Keys, dir: &Temp| -> TestResult<PipeMailbox> {
+        let config = Config {
+            identity_secret: me.secret_key().to_secret_bytes(),
+            identity_public: me.public_key().to_bytes(),
+            store_key: [7; 32],
+            relay: payments.url.clone(),
+            chat_relay: chat.url.clone(),
+            data_dir: dir.0.to_string_lossy().into_owned(),
+            contacts: vec![other.public_key().to_bytes()],
+            delivery_window_secs: 600,
+            publish_timeout_ms: 2000,
+            poll_ms: 100,
+            start_timeout_secs: 5,
+            tor_bridges: String::new(),
+            direct_chat: true,
+            socks_proxy: String::new(),
+            payments_without_tor: true,
+        };
+        PipeMailbox::spawn(
+            std::path::Path::new(env!("CARGO_BIN_EXE_fly-mailbox")), &config, Duration::from_secs(8),
+        ).checked()
+    };
+    let mut a = start(&alice, &bob, &alice_dir)?;
+    let mut b = start(&bob, &alice, &bob_dir)?;
+    let to = bob.public_key().to_bytes();
+    let text = format!("{MESSAGE_PREFIX}hello");
+    let note = a.seal(&to, &text).checked()?;
+    let payment = a.seal(&to, S1).checked()?;
+    assert_eq!(a.publish_chat(&note), Published::Accepted);
+    assert_eq!(a.publish(&payment), Published::Accepted);
+    assert_eq!(payments.stored()?.len(), 1);
+    assert_eq!(payments.stored()?.first().checked()?.id.as_bytes(), &payment.event_id);
+    assert_eq!(chat.stored()?.len(), 1);
+    assert_eq!(chat.stored()?.first().checked()?.id.as_bytes(), &note.event_id);
+    let mut seen = std::collections::BTreeSet::new();
+    let until = std::time::Instant::now().checked_add(Duration::from_secs(10)).checked()?;
+    while seen.len() < 2 && std::time::Instant::now() < until {
+        if let Some(incoming) = b.next_incoming() {
+            assert!(incoming.text == S1 || incoming.text == text);
+            seen.insert(incoming.id);
+            b.done(&incoming.id);
+        }
+    }
+    assert_eq!(seen, [note.event_id, payment.event_id].into_iter().collect());
+    Ok(())
+}

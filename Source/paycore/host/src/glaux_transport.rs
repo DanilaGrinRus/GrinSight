@@ -1,0 +1,669 @@
+//! Opt-in point-to-point transport for a configured numeric TCP endpoint.
+//! The wallet journals the outgoing sealed envelope. A receiver acknowledges only
+//! after storing the authenticated ciphertext; processing and confirmation are separate.
+mod admission;
+mod crypto;
+mod store;
+#[cfg(test)]
+mod tests;
+
+pub(crate) use crypto::GlauxIdentity;
+use crypto::{destination, hash, Contact, Contacts, MAX_FRAME};
+use fly_paycore_bridge::ports::{Envelope, Incoming, Mailbox, Published};
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::{self, Read, Write};
+use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::path::Path;
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc, Mutex, RwLock,
+};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use store::Store;
+
+const IO_BUDGET: Duration = Duration::from_secs(3);
+const FIRST_FRAME_BUDGET: Duration = Duration::from_millis(500);
+const PAYMENT_WRITE_BUDGET: Duration = Duration::from_millis(25);
+const MAX_ACTIVE: usize = 2;
+
+#[derive(Clone)]
+pub(crate) struct GlauxPeer {
+    pub(crate) key: [u8; 32],
+    pub(crate) recipient: String,
+    pub(crate) endpoint: SocketAddr,
+}
+fn bad() -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, "invalid GlauxMail envelope")
+}
+fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+}
+fn hex(b: &[u8]) -> String {
+    b.iter().map(|v| format!("{v:02x}")).collect()
+}
+
+fn checked_contact(identity: &GlauxIdentity, peer: &GlauxPeer) -> Result<Contact, String> {
+    let verify = ed25519_dalek::VerifyingKey::from_bytes(&peer.key)
+        .map_err(|_| "invalid GlauxMail contact identity")?;
+    let encrypt = peer
+        .recipient
+        .parse::<age::x25519::Recipient>()
+        .map_err(|_| "invalid GlauxMail age recipient")?;
+    let (_, words, _) =
+        bech32::decode(&peer.recipient).map_err(|_| "invalid GlauxMail age recipient")?;
+    let point: [u8; 32] = <Vec<u8> as bech32::FromBase32>::from_base32(&words)
+        .ok()
+        .and_then(|bytes| bytes.try_into().ok())
+        .ok_or("invalid GlauxMail age recipient")?;
+    // age 0.8 assumes contributory public keys when wrapping.
+    if x25519_dalek::x25519([0x42; 32], point) == [0; 32] {
+        return Err("invalid GlauxMail age recipient".into());
+    }
+    if verify.is_weak()
+        || peer.key == identity.key()
+        || encrypt.to_string() != peer.recipient
+        || peer.recipient == identity.recipient()
+        || peer.endpoint.ip().is_unspecified()
+        || peer.endpoint.ip().is_multicast()
+        || peer.endpoint.port() == 0
+    {
+        return Err("invalid GlauxMail contact".into());
+    }
+    Ok(Contact {
+        verify,
+        encrypt,
+        endpoint: peer.endpoint,
+    })
+}
+
+pub(crate) fn validate_peer(identity: &GlauxIdentity, peer: &GlauxPeer) -> Result<(), String> {
+    checked_contact(identity, peer).map(drop)
+}
+
+fn contacts(identity: &GlauxIdentity, peers: Vec<GlauxPeer>) -> Result<Contacts, String> {
+    if peers.len() > 64 {
+        return Err("too many GlauxMail contacts".into());
+    }
+    let mut contacts = Contacts::new();
+    let mut recipients = BTreeSet::new();
+    for peer in peers {
+        let contact = checked_contact(identity, &peer)?;
+        if !recipients.insert(peer.recipient) || contacts.insert(peer.key, contact).is_some() {
+            return Err("duplicate GlauxMail contact".into());
+        }
+    }
+    Ok(contacts)
+}
+
+struct Connection {
+    stream: TcpStream,
+    deadline: Instant,
+}
+struct Dialed {
+    connection: Connection,
+    endpoint: SocketAddr,
+    recipient: String,
+    connected_at: Instant,
+}
+type PaymentDial = JoinHandle<io::Result<Dialed>>;
+type ReceiptWorker = (Instant, JoinHandle<io::Result<()>>);
+impl Connection {
+    fn left(&self) -> io::Result<Duration> {
+        self.deadline
+            .checked_duration_since(Instant::now())
+            .filter(|t| !t.is_zero())
+            .ok_or_else(|| {
+                io::Error::new(io::ErrorKind::TimedOut, "GlauxMail connection timed out")
+            })
+    }
+    fn frame(&mut self) -> io::Result<Vec<u8>> {
+        let mut len = [0; 4];
+        self.read_exact(&mut len)?;
+        let len = u32::from_be_bytes(len) as usize;
+        if len == 0 || len > MAX_FRAME {
+            return Err(bad());
+        }
+        let mut bytes = vec![0; len];
+        self.read_exact(&mut bytes)?;
+        Ok(bytes)
+    }
+    fn send(&mut self, bytes: &[u8]) -> io::Result<()> {
+        if bytes.len() > MAX_FRAME {
+            return Err(bad());
+        }
+        self.write_all(&u32::try_from(bytes.len()).map_err(|_| bad())?.to_be_bytes())?;
+        self.write_all(bytes)
+    }
+}
+impl Read for Connection {
+    fn read(&mut self, b: &mut [u8]) -> io::Result<usize> {
+        self.stream.set_read_timeout(Some(self.left()?))?;
+        self.stream.read(b)
+    }
+}
+impl Write for Connection {
+    fn write(&mut self, b: &[u8]) -> io::Result<usize> {
+        self.stream.set_write_timeout(Some(self.left()?))?;
+        self.stream.write(b)
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        self.stream.flush()
+    }
+}
+struct Shared {
+    me: GlauxIdentity,
+    peers: RwLock<Arc<Contacts>>,
+    store: Mutex<Store>,
+    closing: AtomicBool,
+}
+impl Shared {
+    fn receive(&self, stream: TcpStream, accepted: Instant) -> io::Result<()> {
+        stream.set_nonblocking(false)?;
+        let mut socket = Connection {
+            stream,
+            deadline: accepted.checked_add(FIRST_FRAME_BUDGET).ok_or_else(bad)?,
+        };
+        let frame = socket.frame()?;
+        socket.deadline = accepted.checked_add(IO_BUDGET).ok_or_else(bad)?;
+        let ack = {
+            let peers = self.peers.read().map_err(|_| bad())?;
+            let message = self.me.open(&peers, &frame, false)?;
+            let peer = peers.get(&message.from).ok_or_else(bad)?;
+            std::str::from_utf8(&message.body).map_err(|_| bad())?;
+            let id = hash(&frame);
+            self.store
+                .lock()
+                .map_err(|_| bad())?
+                .accept(&id, message.deadline, &frame)?;
+            self.me.ack(peer, &id, message.deadline)?
+        };
+        socket.send(&ack)
+    }
+}
+
+pub(crate) struct GlauxMailbox {
+    shared: Arc<Shared>,
+    listener: Option<JoinHandle<()>>,
+    cursor: Option<[u8; 32]>,
+    problem: Option<String>,
+    inbox_scan_failed: bool,
+    sending: BTreeMap<[u8; 32], ReceiptWorker>,
+    // These workers own only a public endpoint, never a frame or wallet keys.
+    dialing: BTreeMap<[u8; 32], PaymentDial>,
+}
+impl GlauxMailbox {
+    pub(crate) fn start(
+        me: GlauxIdentity,
+        listen: SocketAddr,
+        peers: Vec<GlauxPeer>,
+        data_dir: &Path,
+    ) -> Result<Self, String> {
+        let peers = contacts(&me, peers)?;
+        let store =
+            Store::open(data_dir, me.clone()).map_err(|_| "GlauxMail storage unavailable")?;
+        let listener = TcpListener::bind(listen)
+            .map_err(|_| "GlauxMail cannot listen on the chosen address")?;
+        listener
+            .set_nonblocking(true)
+            .map_err(|_| "GlauxMail listener unavailable")?;
+        let shared = Arc::new(Shared {
+            me,
+            peers: RwLock::new(Arc::new(peers)),
+            store: Mutex::new(store),
+            closing: AtomicBool::new(false),
+        });
+        let shared_listener = Arc::clone(&shared);
+        let worker = thread::Builder::new()
+            .name("glauxmail-listen".into())
+            .spawn(move || {
+                let mut serving: Vec<(std::net::IpAddr, JoinHandle<()>)> = Vec::new();
+                let mut admission = admission::Admission::default();
+                while !shared_listener.closing.load(Ordering::Acquire) {
+                    serving.retain(|(_, worker)| !worker.is_finished());
+                    if serving.len() < MAX_ACTIVE {
+                        if let Ok((stream, remote)) = listener.accept() {
+                            let accepted = Instant::now();
+                            let group = admission::group(remote.ip());
+                            if !admission.allow(group, accepted)
+                                || serving.iter().any(|(ip, _)| *ip == group)
+                            {
+                                drop(stream);
+                                thread::sleep(Duration::from_millis(5));
+                                continue;
+                            }
+                            let state = Arc::clone(&shared_listener);
+                            if let Ok(task) = thread::Builder::new()
+                                .name("glauxmail-in".into())
+                                .spawn(move || {
+                                    let _ = state.receive(stream, accepted);
+                                })
+                            {
+                                serving.push((group, task));
+                            }
+                            continue;
+                        }
+                    }
+                    thread::sleep(Duration::from_millis(25));
+                }
+                for (_, task) in serving {
+                    let _ = task.join();
+                }
+            })
+            .map_err(|_| "GlauxMail listener could not start")?;
+        Ok(Self {
+            shared,
+            listener: Some(worker),
+            cursor: None,
+            problem: None,
+            inbox_scan_failed: false,
+            sending: BTreeMap::new(),
+            dialing: BTreeMap::new(),
+        })
+    }
+    pub(crate) fn current_problem(&self) -> Option<&str> {
+        match self.inbox_status() {
+            (_, Some("inbox_read_retry")) => Some("GlauxMail: inbox read will be retried"),
+            (true, _) => Some("GlauxMail: a damaged inbox entry requires attention"),
+            _ => self.problem.as_deref(),
+        }
+    }
+    pub(crate) fn inbox_status(&self) -> (bool, Option<&'static str>) {
+        let Ok(store) = self.shared.store.lock() else {
+            return (false, Some("inbox_read_retry"));
+        };
+        store.inbox_status(self.inbox_scan_failed)
+    }
+    pub(crate) fn archive_damaged(&self) -> io::Result<usize> {
+        self.shared
+            .store
+            .lock()
+            .map_err(|_| bad())?
+            .archive_damaged()
+    }
+    pub(crate) fn offline_inbox(
+        dir: &Path,
+        me: &GlauxIdentity,
+        archive: bool,
+    ) -> io::Result<(usize, (bool, Option<&'static str>))> {
+        if !dir.join("glaux-mail-v1").try_exists()? {
+            return Ok((0, (false, None)));
+        }
+        let mut store = Store::open(dir, me.clone())?;
+        let count = if archive { store.archive_damaged()? } else { 0 };
+        Ok((count, store.inbox_status(false)))
+    }
+    pub(crate) fn confirmed_time(&self, time: u64) {
+        if let Ok(mut store) = self.shared.store.lock() {
+            store.note_time(time);
+        }
+    }
+    pub(crate) fn update_peers(&mut self, peers: Vec<GlauxPeer>) -> Result<(), String> {
+        let peers = contacts(&self.shared.me, peers)?;
+        *self
+            .shared
+            .peers
+            .write()
+            .map_err(|_| "GlauxMail contacts unavailable")? = Arc::new(peers);
+        Ok(())
+    }
+    fn peers(&self) -> io::Result<Arc<Contacts>> {
+        self.shared
+            .peers
+            .read()
+            .map(|p| Arc::clone(&p))
+            .map_err(|_| bad())
+    }
+    fn peer_route(shared: &Shared, e: &Envelope) -> io::Result<(SocketAddr, String)> {
+        let (to, _) = destination(e)?;
+        if shared.closing.load(Ordering::Acquire) {
+            return Err(bad());
+        }
+        let contacts = Arc::clone(&*shared.peers.read().map_err(|_| bad())?);
+        let peer = contacts.get(to).ok_or_else(bad)?;
+        Ok((peer.endpoint, peer.encrypt.to_string()))
+    }
+    fn connect(endpoint: SocketAddr, recipient: String) -> io::Result<Dialed> {
+        let stream = TcpStream::connect_timeout(&endpoint, IO_BUDGET)?;
+        let connected_at = Instant::now();
+        let deadline = connected_at.checked_add(IO_BUDGET).ok_or_else(bad)?;
+        Ok(Dialed {
+            connection: Connection { stream, deadline },
+            endpoint,
+            recipient,
+            connected_at,
+        })
+    }
+    fn write_frame(
+        shared: &Shared,
+        e: &Envelope,
+        mut ready: Dialed,
+        payment: bool,
+    ) -> io::Result<Connection> {
+        let (to, cipher) = destination(e)?;
+        let deadline = ready.connection.deadline;
+        if payment {
+            let first_frame = ready
+                .connected_at
+                .checked_add(FIRST_FRAME_BUDGET)
+                .ok_or_else(bad)?;
+            let short_write = Instant::now()
+                .checked_add(PAYMENT_WRITE_BUDGET)
+                .ok_or_else(bad)?;
+            ready.connection.deadline = first_frame.min(short_write);
+        }
+        {
+            let current = shared.peers.try_read().map_err(|_| bad())?;
+            if shared.closing.load(Ordering::Acquire)
+                || !current.get(to).is_some_and(|p| {
+                    p.endpoint == ready.endpoint && p.encrypt.to_string() == ready.recipient
+                })
+            {
+                return Err(bad());
+            }
+            ready.connection.send(cipher)?;
+        }
+        ready.connection.deadline = deadline;
+        Ok(ready.connection)
+    }
+    pub(crate) fn payment_dial(&self, id: &[u8; 32]) -> Option<bool> {
+        self.dialing.get(id).map(JoinHandle::is_finished)
+    }
+    pub(crate) fn discard_ready_dial(&mut self, id: &[u8; 32]) {
+        if self.payment_dial(id) == Some(true) {
+            self.dialing.remove(id);
+        }
+    }
+    fn read_receipt(shared: &Shared, e: &Envelope, mut connection: Connection) -> io::Result<()> {
+        let (to, _) = destination(e)?;
+        let frame = connection.frame()?;
+        let contacts = shared.peers.read().map_err(|_| bad())?;
+        let ack = shared.me.open(&contacts, &frame, true)?;
+        if &ack.from != to || ack.body.as_slice() != e.event_id || ack.deadline != e.expires_at {
+            return Err(bad());
+        }
+        Ok(())
+    }
+    fn get_incoming(&mut self) -> io::Result<Option<Incoming>> {
+        self.shared
+            .store
+            .lock()
+            .map_err(|_| bad())?
+            .retry_quarantine();
+        for _ in 0..8 {
+            let next = self
+                .shared
+                .store
+                .lock()
+                .map_err(|_| bad())?
+                .next(self.cursor.as_ref())?;
+            let Some((id, entry)) = next else {
+                self.cursor = None;
+                return Ok(None);
+            };
+            self.cursor = Some(id);
+            let Some(m) = entry else { continue };
+            if !self.peers()?.contains_key(&m.from) {
+                continue;
+            }
+            return Ok(Some(Incoming {
+                id,
+                from: m.from,
+                text: std::str::from_utf8(&m.body).map_err(|_| bad())?.into(),
+            }));
+        }
+        Ok(None)
+    }
+    fn delivery_window(&mut self, expires: u64, local: u64) -> Option<Published> {
+        let terminal = self
+            .shared
+            .store
+            .lock()
+            .map_err(|_| bad())
+            .and_then(|s| s.terminal_expiry(expires));
+        match terminal {
+            Ok(true) => {
+                self.problem = Some(
+                    "GlauxMail: the delivery window expired according to confirmed time".into(),
+                );
+                Some(Published::Expired)
+            }
+            Err(_) => {
+                self.problem = Some("GlauxMail: could not persist confirmed time".into());
+                Some(Published::Busy)
+            }
+            Ok(false) if expires <= local => {
+                self.problem = Some("GlauxMail: delivery window elapsed on the device clock; waiting for confirmed time".into());
+                Some(Published::Busy)
+            }
+            Ok(false) => None,
+        }
+    }
+    fn store_reply(&self, id: &[u8; 32], text: &str) -> io::Result<Envelope> {
+        let peers = self.peers()?;
+        let store = self.shared.store.lock().map_err(|_| bad())?;
+        let frame = store.pending(id)?;
+        if &hash(&frame) != id {
+            return Err(bad());
+        }
+        let incoming = self.shared.me.authenticate(&frame, false)?;
+        let reply = self
+            .shared
+            .me
+            .data(peers.get(&incoming.from).ok_or_else(bad)?, text)?;
+        store.save_reply(id, &reply)?;
+        Ok(reply)
+    }
+    fn dispatch(&mut self, e: &Envelope, wallet_payment: bool) -> Published {
+        if let Some((_, worker)) = self.sending.get(&e.event_id) {
+            if !worker.is_finished() {
+                return Published::Busy;
+            }
+            let Some((_, worker)) = self.sending.remove(&e.event_id) else {
+                return Published::Busy;
+            };
+            return if matches!(worker.join(), Ok(Ok(()))) {
+                self.problem = None;
+                Published::Accepted
+            } else {
+                self.problem = Some("GlauxMail: no authenticated receipt from the contact".into());
+                Published::Unknown
+            };
+        }
+        if let Some(result) = self.delivery_window(e.expires_at, now()) {
+            self.discard_ready_dial(&e.event_id);
+            return result;
+        }
+        let ready = if wallet_payment && self.payment_dial(&e.event_id) == Some(true) {
+            match self
+                .dialing
+                .remove(&e.event_id)
+                .and_then(|w| w.join().ok())
+                .and_then(Result::ok)
+            {
+                Some(socket) => Some(socket),
+                None => {
+                    self.problem = Some("GlauxMail: could not connect to the contact".into());
+                    return Published::Unknown;
+                }
+            }
+        } else {
+            None
+        };
+        if ready.is_none() {
+            let active = self
+                .sending
+                .values()
+                .filter(|(_, w)| !w.is_finished())
+                .count();
+            if self.dialing.contains_key(&e.event_id)
+                || self.dialing.len().saturating_add(active) >= MAX_ACTIVE
+            {
+                return Published::Busy;
+            }
+            if wallet_payment {
+                let Ok((endpoint, recipient)) = Self::peer_route(&self.shared, e) else {
+                    return Published::Unknown;
+                };
+                match thread::Builder::new()
+                    .name("glauxmail-connect".into())
+                    .spawn(move || Self::connect(endpoint, recipient))
+                {
+                    Ok(w) => {
+                        self.dialing.insert(e.event_id, w);
+                    }
+                    Err(_) => {
+                        self.problem = Some("GlauxMail connection worker is unavailable".into());
+                    }
+                }
+                return Published::Busy;
+            }
+        }
+        if self.sending.len() >= 16 {
+            // A caller may abandon an item. Forget only finished work. A later
+            // retry still has the journalled envelope and the peer deduplicates it.
+            let retired = self
+                .sending
+                .iter()
+                .filter(|(_, (_, w))| w.is_finished())
+                .min_by_key(|(_, (at, _))| *at)
+                .map(|(id, _)| *id);
+            if let Some(id) = retired {
+                self.sending.remove(&id);
+            } else {
+                return Published::Busy;
+            }
+        }
+        let shared = Arc::clone(&self.shared);
+        let envelope = e.clone();
+        // A fresh eligibility check in the wallet's serialized pump authorizes
+        // an outgoing S1 only for this call. No S1-writing worker survives it.
+        let sent = if let Some(ready) = ready {
+            match Self::write_frame(&shared, e, ready, true) {
+                Ok(connection) => Some(connection),
+                Err(_) => {
+                    self.problem =
+                        Some("GlauxMail: no authenticated receipt from the contact".into());
+                    return Published::Unknown;
+                }
+            }
+        } else {
+            None
+        };
+        match thread::Builder::new()
+            .name("glauxmail-out".into())
+            .spawn(move || {
+                let connection = match sent {
+                    Some(connection) => connection,
+                    None => {
+                        let (endpoint, recipient) = Self::peer_route(&shared, &envelope)?;
+                        Self::write_frame(
+                            &shared,
+                            &envelope,
+                            Self::connect(endpoint, recipient)?,
+                            false,
+                        )?
+                    }
+                };
+                Self::read_receipt(&shared, &envelope, connection)
+            }) {
+            Ok(worker) => {
+                self.sending.insert(e.event_id, (Instant::now(), worker));
+            }
+            Err(_) => {
+                self.problem = Some("GlauxMail delivery worker is unavailable".into());
+            }
+        }
+        Published::Busy
+    }
+}
+impl Mailbox for GlauxMailbox {
+    fn seal(&mut self, to: &[u8; 32], text: &str) -> Result<Envelope, String> {
+        let peers = self.peers().map_err(|_| "GlauxMail contacts unavailable")?;
+        self.shared
+            .me
+            .data(peers.get(to).ok_or("GlauxMail contact unavailable")?, text)
+            .map_err(|_| "GlauxMail could not seal the message".into())
+    }
+    fn publish(&mut self, e: &Envelope) -> Published {
+        self.dispatch(e, true)
+    }
+    fn publish_chat(&mut self, e: &Envelope) -> Published {
+        self.dispatch(e, false)
+    }
+    fn next_incoming(&mut self) -> Option<Incoming> {
+        let pending = self.get_incoming();
+        self.inbox_scan_failed = pending.is_err();
+        pending.ok().flatten()
+    }
+    fn owns_incoming(&mut self, id: &[u8; 32]) -> Result<bool, String> {
+        self.shared
+            .store
+            .lock()
+            .map_err(|_| "GlauxMail inbox unavailable".to_string())?
+            .owns(id)
+            .map_err(|_| "GlauxMail inbox unavailable".to_string())
+    }
+    fn finish_incoming(&mut self, id: &[u8; 32]) -> Result<(), String> {
+        self.shared
+            .store
+            .lock()
+            .map_err(|_| "GlauxMail inbox unavailable".to_string())?
+            .done(id)
+            .map_err(|_| "GlauxMail inbox update failed".to_string())
+    }
+    fn done(&mut self, id: &[u8; 32]) {
+        if self
+            .shared
+            .store
+            .lock()
+            .map_err(|_| bad())
+            .and_then(|s| s.done(id))
+            .is_err()
+        {
+            self.problem = Some("GlauxMail inbox update failed".into());
+        }
+    }
+    fn resend_reply(&mut self, id: &[u8; 32]) -> Option<Published> {
+        let stored = self
+            .shared
+            .store
+            .lock()
+            .map_err(|_| bad())
+            .and_then(|s| s.reply(id));
+        match stored {
+            Ok(Some(e)) => Some(self.dispatch(&e, false)),
+            Ok(None) => None,
+            Err(_) => Some(Published::Busy),
+        }
+    }
+    fn reply(&mut self, id: &[u8; 32], text: &str) -> Published {
+        if let Some(out) = self.resend_reply(id) {
+            return out;
+        }
+        match self.store_reply(id, text) {
+            Ok(e) => self.dispatch(&e, false),
+            Err(_) => Published::Busy,
+        }
+    }
+    fn problem(&mut self) -> Option<String> {
+        self.current_problem().map(str::to_owned)
+    }
+}
+impl Drop for GlauxMailbox {
+    fn drop(&mut self) {
+        self.shared.closing.store(true, Ordering::Release);
+        for (_, dial) in std::mem::take(&mut self.dialing) {
+            let _ = dial.join();
+        }
+        for (_, (_, worker)) in std::mem::take(&mut self.sending) {
+            let _ = worker.join();
+        }
+        if let Some(t) = self.listener.take() {
+            let _ = t.join();
+        }
+    }
+}

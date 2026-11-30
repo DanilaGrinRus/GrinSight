@@ -1,0 +1,508 @@
+use crate::checked::{TestFailure, TestResult};
+use crate::ui::{App, ReleaseNews, Settings, Theme, ThemeName};
+use i_slint_backend_testing::{AccessibleRole, ElementHandle};
+use slint::platform::WindowEvent;
+use slint::platform::software_renderer::{MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType};
+use slint::{ComponentHandle, LogicalPosition, PhysicalSize};
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
+// Setting the Rust language also affects unrelated tests in the same process.
+pub(crate) fn in_layout_test_process(name: &str) -> Result<bool, Box<dyn std::error::Error>> {
+    const CHILD: &str = "GRINSIGHT_LAYOUT_TEST_CASE";
+    if std::env::var(CHILD).as_deref() == Ok(name) {
+        return Ok(true);
+    }
+    let result = std::process::Command::new(std::env::current_exe()?)
+        .args(["--exact", name, "--nocapture"])
+        .env(CHILD, name)
+        .output()?;
+    assert!(result.status.success() && String::from_utf8_lossy(&result.stdout).contains("1 passed"),
+        "{} {}", String::from_utf8_lossy(&result.stdout), String::from_utf8_lossy(&result.stderr));
+    Ok(false)
+}
+
+fn element(app: &App, name: &str, role: AccessibleRole) -> TestResult<ElementHandle> {
+    ElementHandle::find_by_accessible_label(app, name)
+        .find(|element| element.accessible_role() == Some(role))
+        .ok_or_else(|| TestFailure::new(format_args!("missing {role:?} {name:?}")))
+}
+
+fn button(app: &App, name: &str) -> TestResult<ElementHandle> {
+    element(app, name, AccessibleRole::Button)
+}
+
+fn by_id(app: &App, id: &str) -> TestResult<ElementHandle> {
+    ElementHandle::find_by_element_id(app, id).next()
+        .ok_or_else(|| TestFailure::new(format_args!("missing {id}")))
+}
+
+#[test]
+fn dashboard_help_sits_by_settings_and_opens_the_walkthrough() -> Result<(), Box<dyn std::error::Error>> {
+    if !in_layout_test_process("package01_tests::dashboard_help_sits_by_settings_and_opens_the_walkthrough")? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.set_page(1);
+    app.set_app_version("v0.4.8".into());
+    app.global::<ReleaseNews>().set_version("0.4.9".into());
+    app.show()?;
+    let guide = app.global::<crate::ui::WalletGuideData>();
+    for width in [360u16, 900, 1280] {
+        window.set_size(PhysicalSize::new(u32::from(width), 640));
+        let control = button(&app, "Help")?;
+        let settings = button(&app, "Settings")?;
+        let x = control.absolute_position().x;
+        let next_x = settings.absolute_position().x;
+        let gap = next_x - x - control.size().width;
+        assert!(x >= 0. && (0. ..=12.).contains(&gap));
+        assert!(next_x + settings.size().width <= f32::from(width));
+        control.invoke_accessible_default_action();
+        assert!(guide.get_open());
+        let body = guide.get_words();
+        let headings: Vec<&str> = body.split("\n\n").filter_map(|section| section.lines().next()).collect();
+        assert_eq!(headings, [
+            "Available / Connection and synchronisation", "Send / Receive", "My details",
+            "Contact list / Conversation", "Payments / Waiting for you", "Problems / Settings",
+        ]);
+        let panel = by_id(&app, "WalletGuide::guide-card")?;
+        let dismiss = by_id(&app, "WalletGuide::guide-close")?;
+        assert!(panel.size().width <= f32::from(width) - 24.);
+        assert!(dismiss.absolute_position().y + dismiss.size().height <= 640.);
+        dismiss.invoke_accessible_default_action();
+        assert!(!guide.get_open());
+        assert_eq!(app.get_page(), 1);
+    }
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn output_rescan_is_by_the_balance_and_requires_confirmation() -> Result<(), Box<dyn std::error::Error>> {
+    if !in_layout_test_process("package01_tests::output_rescan_is_by_the_balance_and_requires_confirmation")? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    app.set_live(true);
+    app.set_page(1);
+    app.show()?;
+    for width in [360u16, 1280] {
+        window.set_size(PhysicalSize::new(u32::from(width), 800));
+        for language in ["en", "ru", "de", "fr", "ja", "ko", "zh"] {
+            crate::set_language(&app, language);
+            let action = by_id(&app, "BalanceCard::find-outputs")?;
+            let x = action.absolute_position().x;
+            assert!(x >= 0. && x + action.size().width <= f32::from(width), "{language} at {width}px");
+        }
+    }
+    crate::set_language(&app, "en");
+    let started = Rc::new(Cell::new(0u32));
+    let observed = started.clone();
+    let weak = app.as_weak();
+    app.on_rescan_outputs(move || {
+        observed.set(observed.get().saturating_add(1));
+        if let Some(app) = weak.upgrade() {
+            app.set_search_submitting(true);
+        }
+    });
+    app.set_sheet(16);
+    button(&app, "Recovery")?.invoke_accessible_default_action();
+    assert!(button(&app, "Rescan old wallet outputs").is_err());
+    app.set_sheet(0);
+    by_id(&app, "BalanceCard::find-outputs")?.invoke_accessible_default_action();
+    assert_eq!(app.get_sheet(), 22);
+    assert_eq!(started.get(), 0);
+    app.set_checkpoint_file_action(2);
+    let start = by_id(&app, "OutputScanSheet::start-scan")?;
+    assert_eq!(start.accessible_enabled(), Some(false));
+    start.invoke_accessible_default_action();
+    assert_eq!(started.get(), 0);
+    app.set_checkpoint_file_action(0);
+    start.invoke_accessible_default_action();
+    start.invoke_accessible_default_action();
+    assert_eq!(started.get(), 1);
+    app.set_search_submitting(false);
+    app.set_search_active(true);
+    assert!(by_id(&app, "OutputScanSheet::start-scan").is_err());
+    by_id(&app, "OutputScanSheet::scan-details")?.invoke_accessible_default_action();
+    assert_eq!(app.get_sheet(), 15);
+    assert_eq!(app.get_page(), 1);
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn settings_can_make_a_point_only_from_a_supported_verified_start() -> Result<(), Box<dyn std::error::Error>> {
+    if !in_layout_test_process("package01_tests::settings_can_make_a_point_only_from_a_supported_verified_start")? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.set_live(true);
+    app.set_page(1);
+    app.set_sheet(16);
+    app.show()?;
+    window.set_size(PhysicalSize::new(1280, 960));
+    button(&app, "Recovery")?.invoke_accessible_default_action();
+    let made = Rc::new(Cell::new(false));
+    let observed = made.clone();
+    app.on_make_point(move || observed.set(true));
+    assert!(button(&app, "Make a starting point").is_err());
+    app.set_own_point_source(true);
+    app.set_verified_good(false);
+    button(&app, "Make a starting point")?.invoke_accessible_default_action();
+    assert!(!made.get());
+    app.set_verified_good(true);
+    button(&app, "Make a starting point")?.invoke_accessible_default_action();
+    assert!(made.get());
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn settings_and_security_scroll_vertically_with_the_close_button_pinned() -> Result<(), Box<dyn std::error::Error>> {
+    if !in_layout_test_process("package01_tests::settings_and_security_scroll_vertically_with_the_close_button_pinned")? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    app.set_page(1);
+    app.set_live(true);
+    app.set_checkpoint_files_available(true);
+    app.global::<ReleaseNews>().set_available(true);
+    let path = format!(r"C:\fixture\{}\profile.json", "wallet0".repeat(30));
+    app.set_files_path(path.clone().into());
+    app.set_guard_path(r"C:\fixture\guard".into());
+    app.show()?;
+    for language in ["en", "ru", "de", "fr", "ja", "ko", "zh"] {
+        crate::set_language(&app, language);
+        for (width, height) in [(1280u16, 704u16), (744, 640), (360, 640)] {
+            window.set_size(PhysicalSize::new(u32::from(width), u32::from(height)));
+            let paint = || {
+                let stride = usize::from(width);
+                let mut frame = vec![PremultipliedRgbaColor::default(); stride.saturating_mul(usize::from(height))];
+                window.request_redraw();
+                window.draw_if_needed(|renderer| { renderer.render(&mut frame, stride); });
+            };
+            for (sheet, last_id) in [(16, "SettingsSheet::genesis-action"), (7, "SecuritySheet::delete-button")] {
+                app.set_sheet(sheet);
+                paint();
+                let panel = by_id(&app, "Sheet::panel")?;
+                let scroll = by_id(&app, "Sheet::body-scroll")?;
+                let contents = by_id(&app, "Sheet::inner")?;
+                let dismiss = by_id(&app, "Sheet::dismiss")?;
+                let left = panel.absolute_position().x;
+                let right = left + panel.size().width;
+                let mut close = dismiss.absolute_position();
+                assert!(panel.absolute_position().y >= 12. && panel.size().height <= f32::from(height) - 24.);
+                let visible_path = ElementHandle::find_by_accessible_label(&app, &path)
+                    .find(|el| el.accessible_role() == Some(AccessibleRole::Text));
+                for item in [&scroll, &contents, &dismiss].into_iter().chain(visible_path.as_ref()) {
+                    let x = item.absolute_position().x;
+                    assert!(x >= left && x + item.size().width <= right + 1., "{language}/{width}/{sheet} spills at {x}");
+                }
+                assert!(close.y + dismiss.size().height <= scroll.absolute_position().y);
+                if sheet == 16 {
+                    let mut choices = ElementHandle::find_by_element_id(&app, "AppearanceOption::value-button");
+                    let theme = choices.next().ok_or_else(|| TestFailure::new("missing Theme"))?;
+                    let language_button = choices.next().ok_or_else(|| TestFailure::new("missing Language"))?;
+                    let theme_position = theme.absolute_position();
+                    let language_position = language_button.absolute_position();
+                    assert!(theme_position.x + theme.size().width <= language_position.x);
+                    assert!(language_position.x + language_button.size().width <= right);
+                    assert!((theme_position.y - language_position.y).abs() < 1.);
+                    assert!((theme.size().width - language_button.size().width).abs() < 1.);
+                    let categories: Vec<_> = ElementHandle::find_by_element_id(&app, "SettingsSheet::category-button").collect();
+                    assert_eq!(categories.len(), 5);
+                    for category in &categories {
+                        let x = category.absolute_position().x;
+                        assert!(x >= left && x + category.size().width <= right + 1.);
+                    }
+                    let appearance = categories.first().ok_or_else(|| TestFailure::new("missing Appearance category"))?;
+                    if width >= 670 {
+                        assert!(appearance.absolute_position().x + appearance.size().width <= theme_position.x);
+                    } else {
+                        assert!(appearance.absolute_position().y + appearance.size().height <= theme_position.y);
+                    }
+                    let recovery = categories.get(3).ok_or_else(|| TestFailure::new("missing Recovery category"))?;
+                    recovery.invoke_accessible_default_action();
+                    paint();
+                    assert_eq!(recovery.accessible_checked(), Some(true));
+                    assert!(by_id(&app, "AppearanceOption::value-button").is_err());
+                    close = dismiss.absolute_position();
+                } else {
+                    let first = by_id(&app, "SecuritySheet::new-password")?.absolute_position();
+                    let second = by_id(&app, "SecuritySheet::repeat-password")?.absolute_position();
+                    if width >= 520 {
+                        assert!(second.x > first.x && (second.y - first.y).abs() < 1.);
+                    } else {
+                        assert!((second.x - first.x).abs() < 1. && second.y > first.y);
+                    }
+                }
+                let viewport = scroll.absolute_position();
+                let wheel = |delta_x, delta_y| {
+                    app.window().dispatch_event(WindowEvent::PointerScrolled {
+                        position: LogicalPosition::new(viewport.x + 24., viewport.y + 24.),
+                        delta_x,
+                        delta_y,
+                    });
+                    paint();
+                };
+                let before = contents.absolute_position();
+                wheel(-1000., 0.);
+                assert_eq!(contents.absolute_position(), before, "{language}/{width}/{sheet} moved horizontally");
+                wheel(0., -8000.);
+                let last = by_id(&app, last_id)?;
+                let end = last.absolute_position();
+                assert!(end.y >= viewport.y && end.y + last.size().height <= viewport.y + scroll.size().height + 1., "{language}/{width}/{sheet} cannot reach its last action");
+                assert!(end.x >= left && end.x + last.size().width <= right + 1.);
+                assert_eq!(dismiss.absolute_position(), close);
+                dismiss.invoke_accessible_default_action();
+                assert_eq!(app.get_sheet(), 0);
+            }
+        }
+    }
+    crate::set_language(&app, "en");
+    app.set_sheet(16);
+    let theme = app.global::<Theme>();
+    theme.set_name(ThemeName::Ice);
+    let saves = Rc::new(Cell::new(0u32));
+    let observed = saves.clone();
+    let settings = app.global::<Settings>();
+    settings.on_save(move || {
+        observed.set(observed.get().saturating_add(1));
+        true
+    });
+    button(&app, "Theme · Ice")?.invoke_accessible_default_action();
+    assert_eq!(theme.get_name(), ThemeName::Honey);
+    button(&app, "Language · EN")?.invoke_accessible_default_action();
+    assert!(settings.get_choose_language());
+    button(&app, "Français")?.invoke_accessible_default_action();
+    assert!(!settings.get_choose_language());
+    assert_eq!(settings.get_language().as_str(), "fr");
+    assert_eq!(app.get_sheet(), 16);
+    assert_eq!(saves.get(), 2);
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn settings_from_wallet_chat_and_history_offer_security_bridges_and_paths() -> Result<(), Box<dyn std::error::Error>> {
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.show()?;
+    window.set_size(PhysicalSize::new(1280, 960));
+    let weak = app.as_weak();
+    app.on_open_tor(move || {
+        if let Some(app) = weak.upgrade() {
+            app.set_sheet(12);
+        }
+    });
+    app.set_live(true);
+    app.set_checkpoint_files_available(true);
+    app.set_files_path(r"C:\sample\wallet".into());
+    app.set_guard_path(r"C:\sample\guard".into());
+    for page in [1, 4, 5] {
+        app.set_page(page);
+        button(&app, "Settings")?.invoke_accessible_default_action();
+        button(&app, "Security")?.invoke_accessible_default_action();
+        button(&app, "Check access")?;
+        for path in [r"C:\sample\wallet", r"C:\sample\guard"] {
+            element(&app, path, AccessibleRole::Text)?;
+        }
+        assert!(ElementHandle::find_by_accessible_label(&app, "Copy")
+            .filter(|item| item.accessible_role() == Some(AccessibleRole::Button)).count() >= 2);
+        button(&app, "Password and words")?.invoke_accessible_default_action();
+        button(&app, "Show the words")?;
+        button(&app, "Close")?.invoke_accessible_default_action();
+        button(&app, "Settings")?.invoke_accessible_default_action();
+        button(&app, "Network")?.invoke_accessible_default_action();
+        button(&app, "Tor bridges")?.invoke_accessible_default_action();
+        assert_eq!(app.get_sheet(), 12);
+        button(&app, "Close")?.invoke_accessible_default_action();
+        button(&app, "Settings")?.invoke_accessible_default_action();
+        button(&app, "Network")?.invoke_accessible_default_action();
+        button(&app, "Details")?.invoke_accessible_default_action();
+        assert_eq!(app.get_sheet(), 15);
+        button(&app, "Close")?.invoke_accessible_default_action();
+    }
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn package01_header_fits_on_three_pages_in_each_language() -> Result<(), Box<dyn std::error::Error>> {
+    if !in_layout_test_process("package01_tests::package01_header_fits_on_three_pages_in_each_language")? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    app.set_app_version("v0.4.8".into());
+    app.show()?;
+    let news = app.global::<ReleaseNews>();
+    news.set_available(true);
+    for (language, label, current_menu) in [
+        ("en", "Update available", "Updates"),
+        ("ru", "Доступно обновление", "Обновления"),
+        ("de", "Update verfügbar", "Updates"),
+        ("fr", "Mise à jour disponible", "Mises à jour"),
+        ("zh", "有可用更新", "更新"),
+        ("ko", "업데이트 가능", "업데이트"),
+        ("ja", "更新があります", "更新"),
+    ] {
+        crate::set_language(&app, language);
+        for width in [1280u16, 700, 360] {
+            window.set_size(PhysicalSize::new(width.into(), 720));
+            for page in [1, 4, 5] {
+                app.set_page(page);
+                news.set_version("".into());
+                assert!(ElementHandle::find_by_accessible_label(&app, label).next().is_none());
+                let current = button(&app, current_menu)?;
+                let left = current.absolute_position().x;
+                let right = left + current.size().width;
+                assert!(left >= 0. && right <= f32::from(width), "{language}/{page}/{width}: {left}..{right}");
+                assert!(current.absolute_position().y < 96.);
+                current.invoke_accessible_default_action();
+                assert!(news.get_menu_open());
+                news.set_menu_open(false);
+
+                news.set_version("0.4.9".into());
+                assert!(ElementHandle::find_by_accessible_label(&app, current_menu).next().is_none());
+                let update = button(&app, label)?;
+                let version = element(&app, "v0.4.8", AccessibleRole::Text)?;
+                for item in [update, version] {
+                    let left = item.absolute_position().x;
+                    let right = left + item.size().width;
+                    assert!(left >= 0. && right <= f32::from(width), "{language}/{page}/{width}: {left}..{right}");
+                    assert!(item.absolute_position().y < 96.);
+                }
+            }
+        }
+    }
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn update_menu_links_are_clickable_and_installation_is_disabled() -> Result<(), Box<dyn std::error::Error>> {
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    let clipboard = Rc::new(RefCell::new(String::new()));
+    slint::platform::set_platform(Box::new(crate::keys_tests::WithClipboard {
+        window: window.clone(),
+        held: clipboard.clone(),
+    }))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.set_page(1);
+    app.set_app_version("v0.4.8".into());
+    app.show()?;
+    window.set_size(PhysicalSize::new(1280, 960));
+    let news = app.global::<ReleaseNews>();
+    news.set_version("0.4.9".into());
+    let telegram = "https://example.test/telegram";
+    let newest_release = "https://example.test/releases/v0.4.9";
+    let website = "https://example.test/en";
+    let default_site = "https://example.test";
+    news.set_telegram_url(telegram.into());
+    news.set_github_url(newest_release.into());
+    news.set_site_en_url(website.into());
+    news.set_site_url(default_site.into());
+    let destination = Rc::new(Cell::new(None));
+    let requested = destination.clone();
+    news.on_open_link(move |index| requested.set(Some(index)));
+    button(&app, "Update available")?.invoke_accessible_default_action();
+    assert!(news.get_menu_open());
+    let copy_button = |label| button(&app, &format!("Copy link: {label}"));
+    let open_button = |label| button(&app, &format!("Open · {label}"));
+    let links = [
+        (0, "Telegram: GrinSight group", telegram),
+        (1, "GitHub: release v0.4.9", newest_release),
+        (2, "Website", website),
+    ];
+    for width in [1280u16, 360] {
+        window.set_size(PhysicalSize::new(width.into(), 960));
+        let first_copy = copy_button("Telegram: GrinSight group")?;
+        let first_open = open_button("Telegram: GrinSight group")?;
+        for (_, label, _) in links {
+            let copy = copy_button(label)?;
+            let open = open_button(label)?;
+            assert_eq!(copy.size().width, first_copy.size().width);
+            assert_eq!(open.size().width, first_open.size().width);
+            assert_eq!(copy.absolute_position().y, open.absolute_position().y);
+            assert!(copy.absolute_position().x >= 0.);
+            assert!(open.absolute_position().x + open.size().width <= f32::from(width));
+        }
+    }
+    for (id, label, url) in links {
+        destination.set(None);
+        copy_button(label)?.invoke_accessible_default_action();
+        assert_eq!(clipboard.borrow().as_str(), url);
+        button(&app, &format!("Copied · {label}"))?;
+        assert_eq!(destination.get(), None);
+        open_button(label)?.invoke_accessible_default_action();
+        assert_eq!(destination.get(), Some(id));
+        assert_eq!(clipboard.borrow().as_str(), url);
+    }
+    app.global::<crate::ui::Settings>().set_language("ru".into());
+    copy_button("Website")?.invoke_accessible_default_action();
+    assert_eq!(clipboard.borrow().as_str(), default_site);
+    news.set_opening_link(true);
+    destination.set(None);
+    let open_website = open_button("Website")?;
+    assert_eq!(open_website.accessible_enabled(), Some(false));
+    open_website.invoke_accessible_default_action();
+    assert_eq!(destination.get(), None);
+    assert_eq!(button(&app, "Update")?.accessible_enabled(), Some(false));
+    news.set_version("".into());
+    news.set_github_url("https://example.test/releases/v0.4.8".into());
+    copy_button("GitHub: release v0.4.8")?;
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn cancelled_export_result_remains_visible_under_save_in_settings() -> Result<(), Box<dyn std::error::Error>> {
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.set_page(1);
+    app.set_live(true);
+    app.set_checkpoint_files_available(true);
+    app.show()?;
+    window.set_size(PhysicalSize::new(1280, 1440));
+    app.set_checkpoint_export_result("Save cancelled.".into());
+    button(&app, "Settings")?.invoke_accessible_default_action();
+    button(&app, "Recovery")?.invoke_accessible_default_action();
+    let save = button(&app, "Save checkpoint to one file…")?;
+    assert_eq!(save.accessible_enabled(), Some(false));
+    app.set_checkpoint_can_save(true);
+    assert_eq!(save.accessible_enabled(), Some(true));
+    let result = element(&app, "Save cancelled.", AccessibleRole::Text)?;
+    assert!(result.absolute_position().y > save.absolute_position().y);
+    button(&app, "Close")?.invoke_accessible_default_action();
+    button(&app, "Settings")?.invoke_accessible_default_action();
+    button(&app, "Recovery")?.invoke_accessible_default_action();
+    element(&app, "Save cancelled.", AccessibleRole::Text)?;
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn checkpoint_notice_uses_status_colours_and_the_update_flag_is_green() {
+    let app = include_str!("../ui/app.slint");
+    assert!(app.contains("color: root.checkpoint-export-success ? Theme.accent : Theme.warn;"));
+    let header = include_str!("../ui/wallet-header.slint");
+    assert!(header.contains("ink: Theme.state-ok;"));
+}

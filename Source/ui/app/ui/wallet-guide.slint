@@ -1,0 +1,160 @@
+import { ScrollView } from "std-widgets.slint";
+import { Settings, Theme } from "theme.slint";
+import { Btn, Card, Heading, Muted } from "parts.slint";
+
+export global WalletGuideData {
+    in-out property <bool> open;
+    out property <image> picture:
+        Settings.language == "ru" ? @image-url("assets/help/guide-ru.png") :
+        Settings.language == "de" ? @image-url("assets/help/guide-de.png") :
+        Settings.language == "fr" ? @image-url("assets/help/guide-fr.png") :
+        Settings.language == "ja" ? @image-url("assets/help/guide-ja.png") :
+        Settings.language == "ko" ? @image-url("assets/help/guide-ko.png") :
+        Settings.language == "zh" ? @image-url("assets/help/guide-zh.png") :
+        @image-url("assets/help/guide-en.png");
+    out property <string> words:
+        @tr("Available") + " / " + @tr("Connection and synchronisation") + "\n"
+        + @tr("Check the amount you can spend and whether synchronisation is complete.") + "\n\n"
+        + @tr("Send") + " / " + @tr("Receive") + "\n"
+        + @tr("Choose a delivery method. Review the amount and fee before sending. To receive, share your address or use a Slatepack.") + "\n\n"
+        + @tr("My details") + "\n"
+        + @tr("Copy your wallet address or public Nostr key, or show its QR code.") + "\n\n"
+        + @tr("Contact list") + " / " + @tr("Conversation") + "\n"
+        + @tr("Open a contact to write a message or start a payment from the conversation.") + "\n\n"
+        + @tr("Payments") + " / " + @tr("Waiting for you") + "\n"
+        + @tr("Open the history to see payment status. Waiting for you lists items that need your approval or signature.") + "\n\n"
+        + @tr("Problems") + " / " + @tr("Settings") + "\n"
+        + @tr("The counter shows open problems. Settings holds appearance, security, network and recovery controls.");
+}
+
+export component WalletGuide inherits Rectangle {
+    in property <bool> nostr-available;
+    callback open-relays();
+    callback open-payments();
+    callback open-details();
+    private property <bool> actual-size;
+    private property <bool> show-text;
+    private property <length> inset: root.width < 480px ? 12px : 18px;
+    background: #000000b0;
+    TouchArea { clicked => { WalletGuideData.open = false; } }
+    guide-card := Card {
+        width: min(1160px, root.width - 24px);
+        height: root.height - 24px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        clip: true;
+        TouchArea { }
+        guide-tools := VerticalLayout {
+            x: root.inset;
+            y: root.inset;
+            width: parent.width - 2 * root.inset;
+            height: self.preferred-height;
+            spacing: 8px;
+            HorizontalLayout {
+                spacing: 8px;
+                Heading {
+                    text: @tr("Help");
+                    font-size: 19px;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                guide-close := Btn {
+                    text: @tr("Close");
+                    font-size: 13px;
+                    min-height: 44px;
+                    horizontal-stretch: 0;
+                    clicked => { WalletGuideData.open = false; }
+                }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                if !root.show-text: guide-zoom := Btn {
+                    text: root.actual-size ? @tr("Fit to window") : "100%";
+                    accessible-label: root.actual-size ? @tr("Fit to window") : @tr("Actual size");
+                    font-size: 13px;
+                    min-height: 44px;
+                    clicked => {
+                        root.actual-size = !root.actual-size;
+                        guide-scroll.content-x = 0px;
+                        guide-scroll.content-y = 0px;
+                    }
+                }
+                guide-variant := Btn {
+                    text: root.show-text ? @tr("Show the picture") : @tr("Show the text");
+                    font-size: 13px;
+                    min-height: 44px;
+                    clicked => {
+                        root.show-text = !root.show-text;
+                        guide-scroll.content-x = 0px;
+                        guide-scroll.content-y = 0px;
+                    }
+                }
+            }
+        }
+        guide-scroll := ScrollView {
+            x: root.inset;
+            y: guide-tools.y + guide-tools.height + 8px;
+            width: parent.width - 2 * root.inset;
+            height: max(0px, parent.height - self.y - root.inset);
+            horizontal-scrollbar-policy: root.actual-size && !root.show-text ? as-needed : always-off;
+            mouse-drag-pan-enabled: root.actual-size && !root.show-text;
+            content-width: root.actual-size && !root.show-text ? max(self.visible-width, picture-width + 14px) : self.visible-width;
+            content-height: root.show-text ? guide-text.preferred-height + 6px : picture-height + 14px;
+            private property <length> picture-width: root.actual-size ? WalletGuideData.picture.width * 1px :
+                max(0px, min(self.visible-width - 14px, WalletGuideData.picture.width * 1px));
+            private property <length> picture-height: picture-width * WalletGuideData.picture.height / max(1, WalletGuideData.picture.width);
+            guide-picture := Image {
+                x: (guide-scroll.content-width - 14px - self.width) / 2;
+                y: 0px;
+                width: guide-scroll.picture-width;
+                height: guide-scroll.picture-height;
+                visible: !root.show-text;
+                source: WalletGuideData.picture;
+                image-fit: contain;
+            }
+            guide-text := VerticalLayout {
+                x: 0px;
+                y: 0px;
+                width: max(0px, guide-scroll.visible-width - 14px);
+                height: self.preferred-height;
+                visible: root.show-text;
+                spacing: 12px;
+                Card {
+                    VerticalLayout {
+                        padding: 12px;
+                        spacing: 10px;
+                        Heading { text: @tr("Troubleshooting"); font-size: 17px; }
+                        Heading { text: @tr("Chat works, but contact payments are unavailable"); font-size: 14px; }
+                        Muted { text: @tr("Check the shared payment relay and permission for payments without Tor."); }
+                        if root.nostr-available: HorizontalLayout {
+                            alignment: start;
+                            Btn { text: @tr("Nostr relays"); clicked => { WalletGuideData.open = false; root.open-relays(); } }
+                        }
+                        Rectangle { height: 1px; background: Theme.line; }
+                        Heading { text: @tr("The relay accepted a payment message"); font-size: 14px; }
+                        Muted { text: @tr("The receipt confirms delivery to the relay. Check the reply and blockchain confirmation under Payments."); }
+                        HorizontalLayout {
+                            alignment: start;
+                            Btn { text: @tr("All payments"); clicked => { WalletGuideData.open = false; root.open-payments(); } }
+                        }
+                        Rectangle { height: 1px; background: Theme.line; }
+                        Heading { text: @tr("Connection is taking a while"); font-size: 14px; }
+                        Muted { text: @tr("Use Auto to try Tor bridges. Open Details to see what synchronisation is waiting for."); }
+                        HorizontalLayout {
+                            alignment: start;
+                            Btn { text: @tr("Details"); clicked => { WalletGuideData.open = false; root.open-details(); } }
+                        }
+                    }
+                }
+                guide-words := Text {
+                    text: WalletGuideData.words;
+                    color: Theme.text;
+                    font-size: 15px;
+                    wrap: word-wrap;
+                    accessible-role: text;
+                    accessible-label: self.text;
+                }
+            }
+        }
+    }
+}

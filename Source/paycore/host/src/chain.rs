@@ -1,0 +1,827 @@
+//! The chain process, as the payment core sees it.
+//!
+//! Like the transport, the chain layer is a process of its own, started
+//! without being waited for and started again when it dies. Until it is
+//! ready the core is told the truth: nothing is known about the chain, no
+//! time is confirmed, the next step is unknown, a broadcast is unknown.
+//! "Nothing new" is said only by a chain process that said it.
+use crate::transport::Phase;
+use fly_paycore_bridge::chain_pipe::{Config, PipeChain, Starting};
+use fly_paycore_bridge::chain_port::{bootstrap, ChainFeed, Level, OldOutputs, Posted, Status, Step, Tip, Unknown};
+use fly_paycore_bridge::ports::{Broadcaster, ChainView, Clock, PaymentBasis, SigningWait};
+use fly_paycore_wallet::{Broadcast, ChainState};
+use std::cell::RefCell;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+/// Longest wait for the chain process to report ready, in seconds.
+const START_TIMEOUT_SECS: u32 = 180;
+/// Longest wait for the answer to one call.
+const CALL_TIMEOUT: Duration = Duration::from_secs(30);
+/// Confirmations asked for while the chain layer cannot name its own number.
+const DEFAULT_K_CONF: u64 = 10;
+
+/// A chain layer that runs inside this program instead of in a process of
+/// its own: given the configuration and the longest wait for one answer, it
+/// starts the layer and hands back the conversation with it. It speaks the
+/// same protocol, over a pair of streams that never leave the program, so
+/// everything said about the chain process holds for it.
+pub type Inside = fn(&Config, Duration) -> Result<Starting, String>;
+
+/// The chain program as the host was started with it.
+#[derive(Clone)]
+pub struct ChainProgram {
+    /// The chain layer inside this program, where there are no processes
+    /// to start (the web wallet); then `program` names nothing.
+    pub inside: Option<Inside>,
+    /// The chain program.
+    pub program: PathBuf,
+    /// Peers or nodes the user named.
+    pub peers: Vec<String>,
+    /// Pause before a chain process that is down is started again.
+    pub retry: Duration,
+    /// The user agreed to send a transaction directly when Tor fails.
+    pub direct_post: bool,
+    /// The user's Tor switch: while it is set no Tor is used and
+    /// transactions go directly. It can change while the wallet is open.
+    pub tor_off: TorSwitch,
+}
+
+/// What the owner set about Tor, shared by everything the host starts
+/// that uses Tor: the switch (K189, K193) and how many times the bridges
+/// were changed while the host runs (K201).
+#[derive(Debug, Default)]
+pub struct TorSet {
+    /// Set: Tor is off.
+    off: std::sync::atomic::AtomicBool,
+    /// Grows with every change of the bridges the host is told of.
+    turn: std::sync::atomic::AtomicU64,
+}
+
+/// The switch itself, as it is set and read.
+impl std::ops::Deref for TorSet {
+    type Target = std::sync::atomic::AtomicBool;
+    fn deref(&self) -> &Self::Target {
+        &self.off
+    }
+}
+
+/// The owner's Tor settings, one for the whole host.
+pub type TorSwitch = Arc<TorSet>;
+
+/// A switch that starts as `off` says.
+pub fn tor_switch(off: bool) -> TorSwitch {
+    Arc::new(TorSet { off: std::sync::atomic::AtomicBool::new(off), turn: std::sync::atomic::AtomicU64::new(0) })
+}
+
+/// What the switch says now.
+pub fn tor_is_off(switch: &TorSwitch) -> bool {
+    switch.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+/// K201: which change of the bridges is the latest. A process started
+/// under an earlier one runs on lines the owner has since replaced.
+pub fn bridges_turn(switch: &TorSwitch) -> u64 {
+    switch.turn.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+/// K201: the owner changed the bridges. Every process that uses Tor is
+/// let go and started anew, with the lines as they are now.
+pub fn bridges_changed(switch: &TorSwitch) {
+    switch.turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// The chain program together with what the open profile adds.
+#[derive(Clone)]
+pub struct ChainLauncher {
+    /// The chain layer inside this program, if that is where it runs.
+    pub inside: Option<Inside>,
+    /// The chain program.
+    pub program: PathBuf,
+    /// Peers or nodes the user named.
+    pub peers: Vec<String>,
+    /// Directory for the chain process's own files.
+    pub data_dir: String,
+    pub(crate) own_point: Option<Arc<crate::own_point::OwnPoint>>,
+    /// The chain: 1 main, 2 test, 3 automated tests.
+    pub network: u8,
+    /// Hash of the genesis block the journal is bound to.
+    pub genesis: [u8; 32],
+    /// Pause before a chain process that is down is started again.
+    pub retry: Duration,
+    /// The user agreed to send a transaction directly when Tor fails.
+    pub direct_post: bool,
+    /// The user's Tor switch: while it is set no Tor is used and
+    /// transactions go directly. It can change while the wallet is open.
+    pub tor_off: TorSwitch,
+}
+
+/// The reading end of a stream that never leaves the program. It ends when
+/// the writing end is dropped.
+pub struct Incoming {
+    from: std::sync::mpsc::Receiver<Vec<u8>>,
+    rest: std::collections::VecDeque<u8>,
+}
+
+/// The writing end of a stream that never leaves the program. Writing fails
+/// once the reading end is dropped.
+pub struct Outgoing {
+    to: std::sync::mpsc::Sender<Vec<u8>>,
+}
+
+impl std::io::Read for Incoming {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        if buf.is_empty() {
+            return Ok(0);
+        }
+        if self.rest.is_empty() {
+            match self.from.recv() {
+                Ok(bytes) => self.rest.extend(bytes),
+                // the other end is gone: the stream is over
+                Err(_) => return Ok(0),
+            }
+        }
+        let mut taken = 0usize;
+        for slot in buf.iter_mut() {
+            let Some(byte) = self.rest.pop_front() else { break };
+            *slot = byte;
+            taken = taken.saturating_add(1);
+        }
+        Ok(taken)
+    }
+}
+
+impl std::io::Write for Outgoing {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        if buf.is_empty() {
+            return Ok(0);
+        }
+        self.to
+            .send(buf.to_vec())
+            .map(|()| buf.len())
+            .map_err(|_| std::io::Error::new(std::io::ErrorKind::BrokenPipe, "nobody reads this any more"))
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+fn stream() -> (Outgoing, Incoming) {
+    let (to, from) = std::sync::mpsc::channel();
+    (Outgoing { to }, Incoming { from, rest: std::collections::VecDeque::new() })
+}
+
+/// Start a chain layer inside this program: `make` builds it from the
+/// configuration, on a thread of its own, and that thread answers the
+/// wallet as the chain process does (`serve`) until the wallet lets go of
+/// the conversation. `ended` runs on that thread when it is over. This is
+/// what an [`Inside`] function is made of.
+pub fn serve_inside<F, M, E>(config: &Config, timeout: Duration, make: M, ended: E) -> Result<Starting, String>
+where
+    F: ChainFeed,
+    M: FnOnce(Config) -> Result<F, String> + Send + 'static,
+    E: FnOnce() + Send + 'static,
+{
+    let (to_layer, mut asked) = stream();
+    let (mut answers, from_layer) = stream();
+    std::thread::Builder::new()
+        .name("fly-chain-inside".into())
+        .spawn(move || {
+            let _ = fly_paycore_bridge::chain_pipe::serve(&mut asked, &mut answers, make);
+            ended();
+        })
+        .map_err(|_| "the chain layer could not be started".to_string())?;
+    PipeChain::connect_begin(from_layer, to_layer, config, timeout)
+}
+
+/// The state of the chain process as last seen by the worker.
+#[derive(Clone, Debug, Default)]
+pub struct ChainReport {
+    /// What the process is doing.
+    pub phase: Phase,
+    /// Why it is down, if it is.
+    pub error: Option<String>,
+    /// What the running chain layer says is in its way, if anything.
+    pub problem: Option<String>,
+    /// How many times a process has been started for this profile session.
+    pub starts: u32,
+}
+
+/// Shared between the worker, which writes it, and the interface's thread.
+pub type SharedChainReport = Arc<Mutex<ChainReport>>;
+
+fn update(report: &SharedChainReport, change: impl FnOnce(&mut ChainReport)) {
+    let mut slot = match report.lock() {
+        Ok(slot) => slot,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    change(&mut slot);
+}
+
+enum Stage {
+    Starting(Starting),
+    Ready(PipeChain),
+    Down(Instant),
+}
+
+/// The chain process of one unlocked profile.
+pub struct HostChain {
+    launcher: ChainLauncher,
+    stage: Stage,
+    report: SharedChainReport,
+    /// What the running chain process was last told about Tor.
+    told_off: bool,
+    /// The change of the bridges the running process was started under (K201).
+    turn: u64,
+}
+
+impl HostChain {
+    /// Start the chain process without waiting for it.
+    pub fn start(launcher: ChainLauncher, report: SharedChainReport) -> HostChain {
+        update(&report, |r| *r = ChainReport::default());
+        let mut chain = HostChain {
+            launcher,
+            stage: Stage::Down(Instant::now()),
+            report,
+            told_off: false,
+            turn: 0,
+        };
+        chain.launch();
+        chain
+    }
+
+    fn launch(&mut self) {
+        // a process is told at its start what the switch says then
+        self.told_off = tor_is_off(&self.launcher.tor_off);
+        self.turn = bridges_turn(&self.launcher.tor_off);
+        let own_point_digest = match bootstrap::selected(
+            Path::new(&self.launcher.data_dir),
+            self.launcher.network,
+        ) {
+            Ok(true) => None,
+            Ok(false) => match self.launcher.own_point.as_ref().map_or(Ok(None), |point| point.approved_digest()) {
+                Ok(digest) => digest,
+                Err(_) => {
+                    self.down(crate::own_point::REFUSED.into());
+                    return;
+                }
+            },
+            Err(why) => {
+                self.down(why.to_string());
+                return;
+            }
+        };
+        let config = Config {
+            network: self.launcher.network,
+            genesis: self.launcher.genesis,
+            own_point_digest,
+            data_dir: self.launcher.data_dir.clone(),
+            peers: self.launcher.peers.clone(),
+            start_timeout_secs: START_TIMEOUT_SECS,
+            direct_post: self.launcher.direct_post,
+            tor_off: self.told_off,
+            // read at every start: a change is taken up when the process is next started
+            tor_bridges: crate::tor_bridges::text(),
+        };
+        let begun = match self.launcher.inside {
+            Some(inside) => inside(&config, CALL_TIMEOUT),
+            None => PipeChain::spawn_begin(&self.launcher.program, &config, CALL_TIMEOUT),
+        };
+        match begun {
+            Ok(starting) => {
+                self.stage = Stage::Starting(starting);
+                update(&self.report, |r| {
+                    r.phase = Phase::Starting;
+                    r.error = None;
+                    r.problem = None;
+                    r.starts = r.starts.saturating_add(1);
+                });
+            }
+            Err(why) => self.down(why),
+        }
+    }
+
+    fn down(&mut self, why: String) {
+        // whatever was there is dropped here, and its process with it
+        self.stage = Stage::Down(Instant::now());
+        update(&self.report, |r| {
+            r.phase = Phase::Down;
+            r.error = Some(why.chars().take(200).collect());
+            r.problem = None;
+        });
+    }
+
+    /// Move the state on and return the chain process if it can be asked.
+    fn live(&mut self) -> Option<&mut PipeChain> {
+        // K201: the bridges were changed - the process that runs on the old
+        // lines is let go and one is started at once on the new. With Tor
+        // switched off too: the lines it starts with are the ones its Tor
+        // would use if the switch were moved back.
+        if bridges_turn(&self.launcher.tor_off) != self.turn {
+            // the old one first, to its end: two at once would contend for
+            // the same files, and the new one would be the one to lose
+            self.stage = Stage::Down(Instant::now());
+            self.launch();
+        }
+        match &mut self.stage {
+            Stage::Starting(starting) => match starting.poll() {
+                None => {}
+                Some(Ok(chain)) => {
+                    self.stage = Stage::Ready(chain);
+                    update(&self.report, |r| r.phase = Phase::Ready);
+                }
+                Some(Err(why)) => self.down(why),
+            },
+            Stage::Ready(chain) => {
+                if !chain.alive() {
+                    self.down("the chain process stopped".to_string());
+                }
+            }
+            Stage::Down(since) => {
+                if since.elapsed() >= self.launcher.retry {
+                    self.launch();
+                }
+            }
+        }
+        // K193: the switch moved while the process runs - it is told, and
+        // told again at the next call if it did not take it up
+        let want = tor_is_off(&self.launcher.tor_off);
+        if let Stage::Ready(chain) = &mut self.stage {
+            if want != self.told_off && chain.set_tor(want) {
+                self.told_off = want;
+            }
+        }
+        match &mut self.stage {
+            Stage::Ready(chain) => Some(chain),
+            _ => None,
+        }
+    }
+}
+
+impl Drop for HostChain {
+    fn drop(&mut self) {
+        update(&self.report, |r| *r = ChainReport::default());
+    }
+}
+
+impl ChainFeed for HostChain {
+    fn status(&mut self) -> Option<Status> {
+        self.live()?.status()
+    }
+    fn next(&mut self, at: Option<Tip>) -> Result<Step, Unknown> {
+        let Some(chain) = self.live() else {
+            return Err(Unknown);
+        };
+        let step = chain.next(at);
+        // once a round, when there is nothing more to take: how is it going
+        if !matches!(step, Ok(Step::Block(_))) {
+            let problem = chain.problem();
+            update(&self.report, |r| r.problem = problem);
+        }
+        step
+    }
+    fn post(&mut self, tx: &[u8]) -> Posted {
+        match self.live() {
+            Some(chain) => chain.post(tx),
+            None => Posted::Unknown,
+        }
+    }
+    fn post_direct(&mut self, tx: &[u8]) -> Posted {
+        match self.live() {
+            Some(chain) => chain.post_direct(tx),
+            None => Posted::Unknown,
+        }
+    }
+    fn problem(&mut self) -> Option<String> {
+        self.live()?.problem()
+    }
+    fn old_outputs(&mut self, piece: u64) -> Result<OldOutputs, Unknown> {
+        self.live().ok_or(Unknown)?.old_outputs(piece)
+    }
+    fn old_outputs_since(&mut self, piece: u64, since: Tip) -> Result<OldOutputs, Unknown> {
+        self.live().ok_or(Unknown)?.old_outputs_since(piece, since)
+    }
+    fn historical_kernel(&mut self, query: fly_paycore_bridge::chain_port::kernel::Query) -> Result<fly_paycore_bridge::chain_port::kernel::Answer, Unknown> {
+        self.live().ok_or(Unknown)?.historical_kernel(query)
+    }
+    fn point(&mut self) -> Result<Vec<u8>, String> {
+        match self.live() {
+            Some(chain) => chain.point(),
+            None => Err(NO_CHAIN_NOW.to_string()),
+        }
+    }
+    fn checkpoint_control(&mut self, request: &str) -> Result<String, String> {
+        self.live().ok_or_else(|| NO_CHAIN_NOW.to_string())?.checkpoint_control(request)
+    }
+    fn schedule_genesis(&mut self) -> Result<(), String> {
+        let folder = std::path::Path::new(&self.launcher.data_dir);
+        if self.launcher.data_dir.is_empty() {
+            return Err("the active profile has no chain directory".into());
+        }
+        fly_paycore_bridge::chain_port::bootstrap::schedule(folder, self.launcher.network)
+            .map_err(|e| format!("could not save the genesis verification choice: {e}"))
+    }
+}
+
+/// Said about a starting point when the chain process is not running.
+pub const NO_CHAIN_NOW: &str = "the chain process is not running now";
+
+/// One chain process behind the four ports the bridge has for the chain.
+/// Every answer is asked for when it is needed; nothing is remembered from
+/// an earlier answer, so a chain layer that has lowered its verdict is
+/// believed at once.
+#[derive(Clone)]
+pub struct Link(Rc<RefCell<HostChain>>);
+
+impl Link {
+    /// Start the chain process for a profile.
+    pub fn start(launcher: ChainLauncher, report: SharedChainReport) -> Link {
+        Link(Rc::new(RefCell::new(HostChain::start(launcher, report))))
+    }
+    fn now(&self) -> Option<Status> {
+        self.0.try_borrow_mut().ok()?.status()
+    }
+}
+
+impl ChainFeed for Link {
+    fn status(&mut self) -> Option<Status> {
+        self.now()
+    }
+    fn next(&mut self, at: Option<Tip>) -> Result<Step, Unknown> {
+        self.0.try_borrow_mut().map_err(|_| Unknown)?.next(at)
+    }
+    fn post(&mut self, tx: &[u8]) -> Posted {
+        match self.0.try_borrow_mut() {
+            Ok(mut chain) => chain.post(tx),
+            Err(_) => Posted::Unknown,
+        }
+    }
+    fn post_direct(&mut self, tx: &[u8]) -> Posted {
+        match self.0.try_borrow_mut() {
+            Ok(mut chain) => chain.post_direct(tx),
+            Err(_) => Posted::Unknown,
+        }
+    }
+    fn problem(&mut self) -> Option<String> {
+        self.0.try_borrow_mut().ok()?.problem()
+    }
+    fn old_outputs(&mut self, piece: u64) -> Result<OldOutputs, Unknown> {
+        self.0.try_borrow_mut().map_err(|_| Unknown)?.old_outputs(piece)
+    }
+    fn old_outputs_since(&mut self, piece: u64, since: Tip) -> Result<OldOutputs, Unknown> {
+        self.0.try_borrow_mut().map_err(|_| Unknown)?.old_outputs_since(piece, since)
+    }
+    fn historical_kernel(&mut self, query: fly_paycore_bridge::chain_port::kernel::Query) -> Result<fly_paycore_bridge::chain_port::kernel::Answer, Unknown> {
+        self.0.try_borrow_mut().map_err(|_| Unknown)?.historical_kernel(query)
+    }
+    fn point(&mut self) -> Result<Vec<u8>, String> {
+        match self.0.try_borrow_mut() {
+            Ok(mut chain) => chain.point(),
+            Err(_) => Err(NO_CHAIN_NOW.to_string()),
+        }
+    }
+    fn checkpoint_control(&mut self, request: &str) -> Result<String, String> {
+        self.0.try_borrow_mut().map_err(|_| NO_CHAIN_NOW.to_string())?.checkpoint_control(request)
+    }
+    fn schedule_genesis(&mut self) -> Result<(), String> {
+        self.0.try_borrow_mut().map_err(|_| NO_CHAIN_NOW.to_string())?.schedule_genesis()
+    }
+}
+
+impl Broadcaster for Link {
+    fn post_tx(&mut self, tx: &[u8]) -> Broadcast {
+        match self.post(tx) {
+            Posted::Accepted => Broadcast::Accepted,
+            Posted::Rejected => Broadcast::Rejected,
+            Posted::Unknown => Broadcast::Unknown,
+        }
+    }
+    fn post_tx_direct(&mut self, tx: &[u8]) -> Broadcast {
+        match self.post_direct(tx) {
+            Posted::Accepted => Broadcast::Accepted,
+            Posted::Rejected => Broadcast::Rejected,
+            Posted::Unknown => Broadcast::Unknown,
+        }
+    }
+}
+
+impl Clock for Link {
+    fn confirmed_time(&self) -> Option<u64> {
+        self.now()?.confirmed_time
+    }
+}
+
+fn payment_state(status: &Status) -> ChainState {
+    match status.level {
+        // "at the tip" counts only for a layer that has selected a tip
+        // by its acceptance rules and vouches for what the tip stands
+        // on; one that merely follows a source, or follows from a
+        // point nobody vouches for, keeps every status preliminary
+        Level::AtTip if status.selected.is_some() && !status.provisional => ChainState::AtTip,
+        Level::AtTip | Level::Behind => ChainState::Behind,
+        Level::Unknown | Level::WaypointConflict => ChainState::Unknown,
+    }
+}
+
+impl ChainView for Link {
+    fn unattended_receive_allowed(&self) -> bool {
+        match self.now().map(|s| s.level) {
+            Some(Level::WaypointConflict) => return false,
+            Some(Level::AtTip | Level::Behind) => return true,
+            Some(Level::Unknown) | None => {}
+        }
+        self.0.try_borrow().is_ok_and(|chain|
+            fly_paycore_bridge::chain_port::bootstrap::no_waypoint(std::path::Path::new(&chain.launcher.data_dir)))
+    }
+    fn payment_basis(&self) -> PaymentBasis {
+        match self.now() {
+            Some(status) => PaymentBasis {
+                state: payment_state(&status),
+                selected: status.selected.map(|tip| (tip.height, tip.hash)),
+                confirmed_time: status.confirmed_time,
+                k_conf: if status.k_conf > 0 { status.k_conf } else { DEFAULT_K_CONF },
+                signing_block: match status.level {
+                    Level::WaypointConflict => Some(SigningWait::Comparison),
+                    _ if status.provisional => Some(SigningWait::Preliminary),
+                    Level::AtTip if status.confirmed_time.is_none() => Some(SigningWait::Time),
+                    Level::Unknown => Some(SigningWait::CatchUp),
+                    _ => None,
+                },
+            },
+            None => PaymentBasis { state: ChainState::Unknown, selected: None, confirmed_time: None, k_conf: DEFAULT_K_CONF, signing_block: None },
+        }
+    }
+    fn chain_state(&self) -> ChainState {
+        self.now().as_ref().map(payment_state).unwrap_or(ChainState::Unknown)
+    }
+    fn k_conf(&self) -> u64 {
+        // never fewer than the layer asks for, and never none
+        self.now().map(|s| s.k_conf).filter(|k| *k > 0).unwrap_or(DEFAULT_K_CONF)
+    }
+    fn rangeproofs_authenticated(&self) -> bool {
+        self.now().is_some_and(|s| s.rangeproofs_authenticated)
+    }
+    fn selected_tip(&self) -> Option<(u64, [u8; 32])> {
+        self.now()?.selected.map(|t| (t.height, t.hash))
+    }
+}
+
+#[cfg(test)]
+#[path = "../../../test-support/checked.rs"]
+mod checked;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use super::checked::{Checked, TestResult};
+
+    /// With no chain process to ask, every answer is the cautious one:
+    /// the state is unknown, no time is confirmed, no tip is selected, the
+    /// next step is unknown and so is the fate of a broadcast. "Nothing
+    /// new" and "accepted" are never said for a process that did not say
+    /// them.
+    #[test]
+    fn a_chain_that_is_not_there_is_never_spoken_for() -> TestResult {
+        let report = SharedChainReport::default();
+        let launcher = ChainLauncher {
+            inside: None,
+            program: std::env::temp_dir().join("no-such-chain-program"),
+            peers: Vec::new(),
+            data_dir: String::new(),
+            own_point: None,
+            network: 3,
+            genesis: [7; 32],
+            retry: Duration::from_secs(3600),
+            direct_post: false,
+            tor_off: TorSwitch::default(),
+        };
+        let mut link = Link::start(launcher, report.clone());
+        let seen = |r: &SharedChainReport| r.lock().map(|report| report.clone()).checked();
+        assert_eq!((seen(&report)?.phase, seen(&report)?.starts), (Phase::Down, 0));
+        assert_eq!(seen(&report)?.error.as_deref(), Some("the chain process could not be started"));
+        assert!(link.status().is_none());
+        assert!(matches!(link.next(None), Err(Unknown)));
+        let at = Tip { height: 5, hash: [5; 32] };
+        assert!(matches!(link.next(Some(at)), Err(Unknown)));
+        assert!(matches!(link.post(b"tx"), Posted::Unknown));
+        assert!(matches!(link.post_tx(b"tx"), Broadcast::Unknown));
+        assert!(matches!(link.post_tx_direct(b"tx"), Broadcast::Unknown));
+        assert!(link.problem().is_none());
+        assert!(matches!(link.old_outputs(0), Err(Unknown)), "no chain process, no \"there are none\"");
+        assert!(matches!(link.chain_state(), ChainState::Unknown));
+        assert_eq!((link.confirmed_time(), link.selected_tip()), (None, None));
+        assert!(!link.rangeproofs_authenticated());
+        assert_eq!(link.k_conf(), DEFAULT_K_CONF);
+        // not started again before its pause is over
+        assert_eq!(seen(&report)?.starts, 0);
+        drop(link);
+        assert_eq!(seen(&report)?.phase, Phase::None);
+        assert!(seen(&report)?.error.is_none());
+        Ok(())
+    }
+
+    struct Fixed;
+    impl ChainFeed for Fixed {
+        fn status(&mut self) -> Option<Status> {
+            Some(Status { level: Level::Behind, tip: None, selected: None, confirmed_time: None, k_conf: 12, rangeproofs_authenticated: false, provisional: true })
+        }
+        fn next(&mut self, _: Option<Tip>) -> Result<Step, Unknown> {
+            Ok(Step::Nothing)
+        }
+        fn post(&mut self, _: &[u8]) -> Posted {
+            Posted::Rejected
+        }
+        fn post_direct(&mut self, _: &[u8]) -> Posted {
+            Posted::Accepted
+        }
+        fn set_tor(&mut self, off: bool) -> bool {
+            // the first turn is not taken up: it has to be said again
+            let n = TURNS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            if n > 0 {
+                SWITCH.store(if off { 1 } else { 2 }, std::sync::atomic::Ordering::SeqCst);
+            }
+            n > 0
+        }
+    }
+
+    static TURNS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    static SWITCH: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+    static ENDED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+    fn inside_fixed(config: &Config, timeout: Duration) -> Result<Starting, String> {
+        // only the layer that started counts its end: the tests run side by side
+        let counted = config.network == 3;
+        serve_inside(
+            config,
+            timeout,
+            |config: Config| if config.network == 3 { Ok(Fixed) } else { Err("another network".to_string()) },
+            move || {
+                if counted {
+                    ENDED.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                }
+            },
+        )
+    }
+
+    fn inside(network: u8) -> ChainLauncher {
+        ChainLauncher {
+            inside: Some(inside_fixed),
+            program: PathBuf::new(),
+            peers: Vec::new(),
+            data_dir: String::new(),
+            own_point: None,
+            network,
+            genesis: [7; 32],
+            retry: Duration::from_secs(3600),
+            direct_post: false,
+            tor_off: TorSwitch::default(),
+        }
+    }
+
+    fn until(mut done: impl FnMut() -> TestResult<bool>) -> TestResult<bool> {
+        let began = Instant::now();
+        while began.elapsed() < Duration::from_secs(20) {
+            if done()? {
+                return Ok(true);
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        Ok(false)
+    }
+
+    #[test]
+    fn an_explicit_genesis_choice_does_not_read_the_unused_owned_point() -> TestResult {
+        fn genesis_chain(config: &Config, timeout: Duration) -> Result<Starting, String> {
+            serve_inside(config, timeout, |config| {
+                if config.own_point_digest.is_some() {
+                    return Err("genesis must not have an owned point digest".into());
+                }
+                Ok(Fixed)
+            }, || {})
+        }
+
+        let root = tempfile::tempdir().checked()?;
+        let profile = root.path().join("profile");
+        let secrets = crate::profile::Secrets {
+            network: crate::Network::Automated,
+            seed: zeroize::Zeroizing::new(Vec::new()),
+            root: zeroize::Zeroizing::new([0; 32]),
+            guard_wrap: zeroize::Zeroizing::new([7; 32]),
+            instance: [1; 16],
+            account: 0,
+            backup_pending: false,
+        };
+        let data = crate::session::chain_dir(&profile, &secrets.instance);
+        std::fs::create_dir_all(&data).checked()?;
+        let marker = data.join("owned-point-v1.json");
+        let bad_receipt = b"damaged point receipt";
+        std::fs::write(&marker, bad_receipt).checked()?;
+        let launcher = ChainLauncher {
+            inside: Some(genesis_chain),
+            data_dir: data.to_str().checked()?.into(),
+            own_point: Some(Arc::new(crate::own_point::OwnPoint::new(&profile, &secrets).checked()?)),
+            ..inside(secrets.network.tag())
+        };
+        let report = SharedChainReport::default();
+        let fallback = Link::start(launcher.clone(), report.clone());
+        assert_eq!(report.lock().checked()?.error.as_deref(), Some(crate::own_point::REFUSED));
+        drop(fallback);
+
+        bootstrap::schedule(&data, secrets.network.tag()).checked()?;
+        let mut genesis = Link::start(launcher.clone(), report.clone());
+        assert!(until(|| Ok(genesis.status().is_some()))?);
+        assert_eq!(std::fs::read(&marker).checked()?, bad_receipt);
+        drop(genesis);
+
+        std::fs::write(data.join("genesis-automated-v1.intent"), b"damaged choice").checked()?;
+        let refused = Link::start(launcher, report.clone());
+        assert_eq!(
+            report.lock().checked()?.error.as_deref(),
+            Some("the saved genesis verification choice is damaged or belongs to another network"),
+        );
+        assert_eq!(std::fs::read(marker).checked()?, bad_receipt);
+        drop(refused);
+        Ok(())
+    }
+
+    /// A chain layer inside the program is asked exactly as the chain
+    /// process is: nothing is said for it before it reports ready, its own
+    /// answers come through afterwards, and letting go of it ends it.
+    #[test]
+    fn a_chain_layer_inside_the_program_is_asked_like_the_process() -> TestResult {
+        let report = SharedChainReport::default();
+        let seen = |r: &SharedChainReport| r.lock().map(|report| report.clone()).checked();
+        let before = ENDED.load(std::sync::atomic::Ordering::SeqCst);
+        let launcher = inside(3);
+        let switch = launcher.tor_off.clone();
+        let mut link = Link::start(launcher, report.clone());
+        assert_eq!(seen(&report)?.starts, 1);
+        assert!(until(|| Ok(link.status().is_some()))?, "{:?}", seen(&report)?);
+        assert_eq!(seen(&report)?.phase, Phase::Ready);
+        assert_eq!(link.k_conf(), 12);
+        let got = link.next(Some(Tip { height: 5, hash: [5; 32] }));
+        assert!(matches!(got, Ok(Step::Nothing)), "{got:?}");
+        // the layer's own answer, not a cautious one made up for it
+        assert!(matches!(link.post_tx(b"tx"), Broadcast::Rejected));
+        // K193: the owner's switch, turned while the layer runs, is told to
+        // it - again if it did not take it up - and once when it has
+        let said = |n: u32| SWITCH.load(std::sync::atomic::Ordering::SeqCst) == n;
+        assert!(said(0), "nothing is said while the switch is as it was at the start");
+        switch.store(true, std::sync::atomic::Ordering::SeqCst);
+        let _ = link.status();
+        assert!(said(0), "the layer did not take the first turn up");
+        let _ = link.status();
+        assert!(said(1));
+        let turns = TURNS.load(std::sync::atomic::Ordering::SeqCst);
+        let _ = link.status();
+        assert_eq!(TURNS.load(std::sync::atomic::Ordering::SeqCst), turns, "said once");
+        switch.store(false, std::sync::atomic::Ordering::SeqCst);
+        let _ = link.status();
+        assert!(said(2));
+        // K192: the agreement to the direct way reaches the layer as such
+        assert!(matches!(link.post_tx_direct(b"tx"), Broadcast::Accepted));
+        assert!(matches!(link.post_tx(b"tx"), Broadcast::Rejected), "the agreement was for that one");
+        assert!(ENDED.load(std::sync::atomic::Ordering::SeqCst) >= before);
+        // K201: while the bridges are as they were, nothing is started anew;
+        // changed, the layer that ran on the old lines is let go and a new
+        // one started at once - once
+        let starts = seen(&report)?.starts;
+        let _ = link.status();
+        assert_eq!(seen(&report)?.starts, starts, "no change, no new start");
+        let ended = ENDED.load(std::sync::atomic::Ordering::SeqCst);
+        bridges_changed(&switch);
+        let _ = link.status();
+        assert_eq!(seen(&report)?.starts, starts.saturating_add(1), "started anew at once, without the pause between tries");
+        assert!(until(|| Ok(ENDED.load(std::sync::atomic::Ordering::SeqCst) > ended))?, "the layer on the old lines is let go");
+        assert!(until(|| Ok(link.status().is_some()))?, "{:?}", seen(&report)?);
+        let _ = link.status();
+        assert_eq!(seen(&report)?.starts, starts.saturating_add(1), "and once");
+        let before = ENDED.load(std::sync::atomic::Ordering::SeqCst);
+        drop(link);
+        assert!(until(|| Ok(ENDED.load(std::sync::atomic::Ordering::SeqCst) > before))?, "the layer goes on after the wallet let go of it");
+        assert_eq!(seen(&report)?.phase, Phase::None);
+        Ok(())
+    }
+
+    /// A layer that refuses to start is down with its own words, and is
+    /// spoken for as cautiously as a process that is not there.
+    #[test]
+    fn a_chain_layer_inside_that_refuses_is_down() -> TestResult {
+        let report = SharedChainReport::default();
+        let seen = |r: &SharedChainReport| r.lock().map(|report| report.clone()).checked();
+        let mut link = Link::start(inside(1), report.clone());
+        assert!(until(|| {
+            let _ = link.status();
+            Ok(seen(&report)?.phase == Phase::Down)
+        })?);
+        assert_eq!(seen(&report)?.error.as_deref(), Some("the chain process did not start: another network"));
+        assert!(link.status().is_none());
+        assert!(matches!(link.next(None), Err(Unknown)));
+        assert!(matches!(link.post_tx(b"tx"), Broadcast::Unknown));
+        assert_eq!(link.k_conf(), DEFAULT_K_CONF);
+        Ok(())
+    }
+}

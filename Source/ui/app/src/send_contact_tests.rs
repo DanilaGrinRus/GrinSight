@@ -1,0 +1,287 @@
+use crate::checked::{TestFailure, TestResult};
+use crate::ui::{App, Device, Find, Glaux, Settings};
+use i_slint_backend_testing::{AccessibleRole, ElementHandle};
+use slint::platform::software_renderer::{
+    MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType,
+};
+use slint::platform::{WindowAdapter, WindowEvent};
+use slint::{ComponentHandle, LogicalPosition, PhysicalSize, SharedString};
+use std::rc::Rc;
+
+const CONTACT_OPTION: &str = "SendSheet::send-contact-option";
+const PICKER: &str = "SendContactPicker::picker-card";
+
+fn element(app: &App, id: &str) -> TestResult<ElementHandle> {
+    ElementHandle::find_by_element_id(app, id)
+        .next()
+        .ok_or_else(|| TestFailure::new(format_args!("expected element {id:?}")))
+}
+
+fn labelled(app: &App, label: &str) -> TestResult<ElementHandle> {
+    ElementHandle::find_by_accessible_label(app, label)
+        .next()
+        .ok_or_else(|| TestFailure::new(format_args!("expected visible control {label:?}")))
+}
+
+struct Screen {
+    window: Rc<MinimalSoftwareWindow>,
+}
+
+impl Screen {
+    fn new() -> Result<Self, Box<dyn std::error::Error>> {
+        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+        Ok(Self { window })
+    }
+
+    fn show(&self, phone: bool, width: u16, height: u16) -> Result<App, Box<dyn std::error::Error>> {
+        let app = App::new()?;
+        app.set_page(4);
+        app.set_sheet(1);
+        app.set_tor_on(true);
+        app.set_nostr_on(false);
+        app.global::<Device>().set_phone(phone);
+        app.global::<Glaux>().set_enabled(true);
+        app.global::<Find>().on_matches(|name, part| name.to_lowercase().contains(&part.trim().to_lowercase()));
+        app.set_contact_names(crate::model(
+            ["Alicia", "Mira", "Older", "Contact 4", "Contact 5", "Contact 6", "Contact 7", "Contact 8", "Contact 9", "Contact 10"]
+                .into_iter().map(SharedString::from).collect(),
+        ));
+        app.set_glaux_contacts(crate::model(vec![false, true, true]));
+        app.set_needs_signed_invite(crate::model(vec![false, false, true]));
+        app.show()?;
+        self.window.set_size(PhysicalSize::new(u32::from(width), u32::from(height)));
+        Ok(app)
+    }
+
+    fn draw(&self, width: u16, height: u16) {
+        let width = usize::from(width);
+        let mut frame = vec![PremultipliedRgbaColor::default(); width.saturating_mul(usize::from(height))];
+        self.window.request_redraw();
+        self.window.draw_if_needed(|renderer| { renderer.render(&mut frame, width); });
+    }
+
+    fn scroll_to_end(&self, width: u16, height: u16) {
+        self.window.window().dispatch_event(WindowEvent::PointerScrolled {
+            position: LogicalPosition::new(f32::from(width) / 2., f32::from(height) / 2.),
+            delta_x: 0.,
+            delta_y: -2000.,
+        });
+        self.draw(width, height);
+    }
+}
+
+#[test]
+fn contact_picker_shows_routes_and_reasons_and_keeps_indices_when_filtered() -> Result<(), Box<dyn std::error::Error>> {
+    let screen = Screen::new()?;
+    for (phone, width, height) in [(false, 1280, 960), (true, 360, 720)] {
+        let app = screen.show(phone, width, height)?;
+        slint::select_bundled_translation("")?;
+        let draw = || screen.draw(width, height);
+        draw();
+        assert!(element(&app, PICKER).is_err());
+        assert!(labelled(&app, "Mira · GlauxMail").is_err(), "no contact list in the payment form");
+        assert_eq!(element(&app, CONTACT_OPTION)?.accessible_label().as_deref(), Some("To a contact…"));
+        element(&app, CONTACT_OPTION)?.invoke_accessible_default_action();
+        draw();
+
+        let card = element(&app, PICKER)?;
+        let position = card.absolute_position();
+        let size = card.size();
+        assert!(position.x >= 0. && position.x + size.width <= f32::from(width));
+        let choice = element(&app, CONTACT_OPTION)?;
+        assert!(position.y + 1. >= choice.absolute_position().y + choice.size().height,
+            "the contact picker belongs below the payment delivery choice");
+        assert!(position.y + size.height <= f32::from(height) + 1.,
+            "the contact picker must fit in the visible payment form");
+
+        for (label, reason) in [
+            ("Alicia · Nostr · Tor", "Nostr is turned off."),
+            ("Older · GlauxMail", "Ask your contact for a new signed GlauxMail invitation (glaux2)."),
+        ] {
+            let row = labelled(&app, label)?;
+            assert_eq!(row.accessible_enabled(), Some(false));
+            assert_eq!(row.accessible_description().as_deref(), Some(reason));
+            row.invoke_accessible_default_action();
+            assert_eq!(app.get_send_to(), -1, "an unusable route cannot select a contact");
+        }
+
+        labelled(&app, "Find by name")?;
+        app.set_send_contact_query("contact 10".into());
+        draw();
+        assert!(labelled(&app, "Mira · GlauxMail").is_err());
+        assert_eq!(labelled(&app, "Contact 10 · Nostr · Tor")?.accessible_enabled(), Some(false));
+        app.set_send_contact_query("mira".into());
+        draw();
+        assert!(labelled(&app, "Contact 10 · Nostr · Tor").is_err());
+        labelled(&app, "Mira · GlauxMail")?.invoke_accessible_default_action();
+        draw();
+        assert_eq!(app.get_send_to(), 1);
+        assert!(element(&app, PICKER).is_err());
+        assert_eq!(element(&app, CONTACT_OPTION)?.accessible_label().as_deref(), Some("To a contact: Mira · GlauxMail"));
+
+        element(&app, CONTACT_OPTION)?.invoke_accessible_default_action();
+        assert!(app.get_send_contact_query().is_empty());
+        app.set_nostr_on(true);
+        app.global::<Glaux>().set_enabled(false);
+        draw();
+        assert_eq!(labelled(&app, "Mira · GlauxMail")?.accessible_description().as_deref(), Some("GlauxMail is turned off."));
+        labelled(&app, "Alicia · Nostr · Tor")?.invoke_accessible_default_action();
+        draw();
+        assert_eq!(app.get_send_to(), 0);
+        assert_eq!(element(&app, CONTACT_OPTION)?.accessible_label().as_deref(), Some("To a contact: Alicia · Nostr · Tor"));
+        app.hide()?;
+    }
+    Ok(())
+}
+
+#[test]
+fn by_hand_prevents_opening_the_contact_picker() -> Result<(), Box<dyn std::error::Error>> {
+    let screen = Screen::new()?;
+    let (width, height) = (360, 720);
+    let app = screen.show(true, width, height)?;
+    app.set_nostr_on(true);
+    screen.draw(width, height);
+    element(&app, CONTACT_OPTION)?.invoke_accessible_default_action();
+    screen.draw(width, height);
+    element(&app, PICKER)?;
+    let settings = app.global::<Settings>();
+    settings.set_by_hand(true);
+    screen.draw(width, height);
+    assert!(element(&app, PICKER).is_err());
+    let button = element(&app, CONTACT_OPTION)?;
+    assert_eq!(button.accessible_enabled(), Some(false));
+    button.invoke_accessible_default_action();
+    screen.draw(width, height);
+    assert!(element(&app, PICKER).is_err());
+    assert_eq!(app.get_send_to(), -1);
+    Ok(())
+}
+
+#[test]
+fn contact_search_accepts_text_from_the_picker_field() -> Result<(), Box<dyn std::error::Error>> {
+    use slint::platform::PointerEventButton;
+    let screen = Screen::new()?;
+    for (phone, width, height) in [(false, 1280, 960), (true, 360, 720)] {
+        let app = screen.show(phone, width, height)?;
+        slint::select_bundled_translation("")?;
+        screen.draw(width, height);
+        element(&app, CONTACT_OPTION)?.invoke_accessible_default_action();
+        screen.draw(width, height);
+        let search = ElementHandle::find_by_accessible_label(&app, "Find by name")
+            .find(|field| field.accessible_role() == Some(AccessibleRole::TextInput))
+            .ok_or_else(|| TestFailure::new(format_args!("expected editable search field")))?;
+        let top_left = search.absolute_position();
+        let size = search.size();
+        let position = LogicalPosition::new(size.width.mul_add(0.5, top_left.x), size.height.mul_add(0.5, top_left.y));
+        let view = screen.window.window();
+        let button = PointerEventButton::Left;
+        view.dispatch_event(WindowEvent::PointerMoved { position });
+        view.dispatch_event(WindowEvent::PointerPressed { position, button });
+        view.dispatch_event(WindowEvent::PointerReleased { position, button });
+        element(&app, PICKER)?;
+        for letter in "mira".chars() {
+            let text: SharedString = letter.to_string().into();
+            view.dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+            view.dispatch_event(WindowEvent::KeyReleased { text });
+        }
+        screen.draw(width, height);
+        assert_eq!(app.get_send_contact_query().as_str(), "mira", "search input at width {width}");
+        labelled(&app, "Mira · GlauxMail")?;
+        assert!(labelled(&app, "Alicia · Nostr · Tor").is_err());
+        app.hide()?;
+    }
+    Ok(())
+}
+
+#[test]
+fn contact_picker_and_its_controls_fit_a_phone_in_seven_languages() -> Result<(), Box<dyn std::error::Error>> {
+    let screen = Screen::new()?;
+    let (width, height) = (360, 720);
+    let app = screen.show(true, width, height)?;
+    for language in ["", "ru", "de", "fr", "zh", "ja", "ko"] {
+        slint::select_bundled_translation(language)?;
+        app.global::<Settings>().set_language(if language.is_empty() { "en" } else { language }.into());
+        screen.draw(width, height);
+        element(&app, CONTACT_OPTION)?.invoke_accessible_default_action();
+        screen.draw(width, height);
+        let card = element(&app, PICKER)?;
+        let row = labelled(&app, "Alicia · Nostr · Tor")?;
+        let left = row.absolute_position().x;
+        assert!(left >= card.absolute_position().x && left + row.size().width <= f32::from(width), "{language}: row escapes the picker");
+        assert!(row.size().height >= 44., "{language}: contact row below tap size");
+        assert_eq!(row.accessible_role(), Some(AccessibleRole::Button));
+        assert!(row.accessible_description().is_some_and(|text| !text.is_empty()));
+        app.set_sheet(0);
+        screen.draw(width, height);
+        app.set_sheet(1);
+    }
+    Ok(())
+}
+
+#[test]
+fn fee_controls_and_preview_fit_phone_and_require_a_quote() -> Result<(), Box<dyn std::error::Error>> {
+    use std::cell::Cell;
+    let screen = Screen::new()?;
+    let (width, height) = (360, 720);
+    let app = screen.show(true, width, height)?;
+    let calls = Rc::new(Cell::new(0u32));
+    let seen = calls.clone();
+    app.on_send_prepare(move |_, _, _, _| seen.set(seen.get().saturating_add(1)));
+    assert!(app.get_send_auto_fee());
+    assert!(!app.get_send_includes_fee());
+    app.set_send_includes_fee(true);
+    app.set_send_auto_fee(false);
+    let button = "SendSheet::prepare-payment";
+    // Exercise a wide fee line while switching all static layout strings.
+    app.set_send_quote_line("Netzwerkgebühr 0.023 GRIN · Empfänger erhält 999.977 · Abbuchung 1000.00".into());
+    for language in ["", "ru", "de", "fr", "zh", "ja", "ko"] {
+        slint::select_bundled_translation(language)?;
+        app.global::<Settings>().set_language(if language.is_empty() { "en" } else { language }.into());
+        screen.draw(width, height);
+        for id in [
+            "SendSheet::send-amount-field",
+            "SendSheet::send-fee-summary",
+            "SendSheet::send-includes-fee-toggle",
+            "SendSheet::send-auto-fee-toggle",
+        ] {
+            let control = element(&app, id)?;
+            let left = control.absolute_position().x;
+            assert!(left >= 0. && left + control.size().width <= f32::from(width),
+                "{language}: {id} escapes the sheet at {left} with width {}", control.size().width);
+        }
+    }
+    let includes_fee = element(&app, "SendSheet::send-includes-fee-toggle")?;
+    let auto_fee = element(&app, "SendSheet::send-auto-fee-toggle")?;
+    assert_eq!(includes_fee.accessible_checked(), Some(true));
+    assert_eq!(auto_fee.accessible_checked(), Some(false));
+    includes_fee.invoke_accessible_default_action();
+    auto_fee.invoke_accessible_default_action();
+    assert!(!app.get_send_includes_fee());
+    assert!(app.get_send_auto_fee());
+    screen.scroll_to_end(width, height);
+    let prepare = element(&app, button)?;
+    assert_eq!(prepare.accessible_enabled(), Some(false));
+    prepare.invoke_accessible_default_action();
+    assert_eq!(calls.get(), 0);
+    app.set_send_quote_ready(true);
+    screen.draw(width, height);
+    prepare.invoke_accessible_default_action();
+    assert_eq!(calls.get(), 1);
+    slint::select_bundled_translation("")?;
+    app.set_sheet_busy(true);
+    screen.draw(width, height);
+    let close = labelled(&app, "Close")?;
+    assert_eq!(close.accessible_enabled(), Some(false));
+    close.invoke_accessible_default_action();
+    assert_eq!(app.get_sheet(), 1);
+    assert_eq!(includes_fee.accessible_enabled(), Some(false));
+    app.set_sheet_busy(false);
+    app.set_sheet(0);
+    screen.draw(width, height);
+    app.set_sheet(1);
+    screen.draw(width, height);
+    assert!(app.get_send_auto_fee());
+    assert!(!app.get_send_includes_fee());
+    Ok(())
+}

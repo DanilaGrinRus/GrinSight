@@ -1,0 +1,269 @@
+//! The one worker of an unlocked profile.
+//!
+//! While a profile is unlocked exactly one thread owns its [`Bridge`]: every
+//! request from the interface and every round of delivery runs on it, one at
+//! a time. Locking or switching the profile is [`Runner::stop`]: it returns
+//! only after that thread has finished and dropped the bridge with
+//! everything in it, so nothing of the profile is published, received or
+//! signed afterwards.
+use crate::{ports, Bridge};
+use fly_paycore_store::{Dir, Guard};
+use grin_keychain::Keychain;
+use serde_json::{json, Value};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::sync::{Arc, Mutex};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+
+/// Shortest pause between two rounds of delivery.
+pub const MIN_TICK: Duration = Duration::from_millis(200);
+// Only poll the two payment sockets while a connect is outstanding. Ordinary
+// UI requests and the full chain/relay pump keep their own schedule.
+const DIAL_POLL: Duration = Duration::from_millis(20);
+/// Requests waiting for the worker; more are refused instead of queued.
+pub const MAX_WAITING: usize = 64;
+
+/// Why a request got no answer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RunnerError {
+    /// The worker is not running: the profile is locked.
+    Stopped,
+    /// Too many requests are waiting.
+    Busy,
+}
+
+enum Job {
+    Call(String, mpsc::Sender<String>),
+    Nostr(Option<NostrFactory>, Box<dyn FnOnce() -> bool + Send>, mpsc::Sender<bool>),
+    Stop,
+}
+
+/// A Nostr factory that can be moved to the wallet worker. The mailbox it
+/// creates stays on that worker.
+pub type NostrFactory =
+    Box<dyn FnMut(&ports::TransportSpec) -> Result<Box<dyn ports::Mailbox>, String> + Send>;
+
+/// Handle of the running worker. Dropping it stops the worker.
+pub struct Runner {
+    jobs: mpsc::SyncSender<Job>,
+    stopping: Arc<AtomicBool>,
+    thread: Mutex<Option<JoinHandle<()>>>,
+}
+
+/// One round: follow the chain, publish what waits, take what arrived,
+/// close the receive drafts whose time has run out. Returns the
+/// notifications worth showing, as JSON-RPC notification texts, and whether
+/// the embedding should promptly call again for chain or Glaux payment work.
+pub fn round<D: Dir, G: Guard, K: Keychain>(bridge: &mut Bridge<D, G, K>) -> (Vec<String>, bool) {
+    let (events, more) = profile_round(bridge);
+    (events, more || bridge.awaiting_glaux_dial())
+}
+
+fn event_notification(source: &str, item: &Value) -> String {
+    json!({"jsonrpc": "2.0", "method": "paycore.event", "params": {"source": source, "event": item}}).to_string()
+}
+
+fn profile_round<D: Dir, G: Guard, K: Keychain>(bridge: &mut Bridge<D, G, K>) -> (Vec<String>, bool) {
+    let mut out = Vec::new();
+    let mut more = false;
+    for (method, list) in [
+        // the chain first: what is published and answered below is judged
+        // against the newest verified state
+        ("paycore.chain.sync", "chain"),
+        // then the wallet's own transactions that are not in the chain yet
+        ("paycore.send.pump", "broadcast"),
+        ("paycore.delivery.receive", "events"),
+        // payments to and from the address through Tor
+        ("paycore.onion.pump", "onion"),
+        // receive drafts nobody completed in seven days of confirmed time
+        // are closed (7.2): nobody else would ask for it
+        ("paycore.receive.expire", ""),
+        // Launch background dials after potentially slow receive/onion calls.
+        ("paycore.delivery.pump", "published"),
+    ] {
+        let request = json!({"jsonrpc": "2.0", "id": 0, "method": method}).to_string();
+        let Ok(reply) = serde_json::from_str::<Value>(&bridge.call(&request)) else {
+            continue;
+        };
+        if list == "chain" {
+            more = reply.get("result").and_then(|r| r.get("more")).and_then(Value::as_bool) == Some(true);
+        }
+        let Some(items) = reply
+            .get("result")
+            .and_then(|r| r.get(list))
+            .and_then(Value::as_array)
+        else {
+            // no mailbox, or the storage refused: nothing to report here;
+            // the next request of the interface will see the same error
+            continue;
+        };
+        for item in items {
+            out.push(event_notification(list, item));
+        }
+    }
+    for event in bridge.advance_glaux_dials() {
+        out.push(event_notification("published", &event));
+    }
+    (out, more)
+}
+
+impl Runner {
+    /// Start the worker. `open` runs on the worker thread and builds the
+    /// bridge there: the keychain, the journal keys and the transport never
+    /// exist on any other thread. `on_event` receives delivery notifications
+    /// (`paycore.event`) and also runs on the worker thread; it must not
+    /// block. Fails with the text `open` returned.
+    pub fn start<D, G, K, F>(
+        open: F,
+        tick: Duration,
+        mut on_event: Box<dyn FnMut(&str) + Send>,
+    ) -> Result<Runner, String>
+    where
+        D: Dir + 'static,
+        G: Guard + 'static,
+        K: Keychain + 'static,
+        F: FnOnce() -> Result<Bridge<D, G, K>, String> + Send + 'static,
+    {
+        let tick = tick.max(MIN_TICK);
+        let (jobs, inbox) = mpsc::sync_channel::<Job>(MAX_WAITING);
+        let (ready, started) = mpsc::channel::<Result<(), String>>();
+        let stopping = Arc::new(AtomicBool::new(false));
+        let stop_seen = stopping.clone();
+        let thread = thread::Builder::new()
+            .name("paycore-profile".into())
+            .spawn(move || {
+                let mut bridge = match open() {
+                    Ok(b) => {
+                        let _ = ready.send(Ok(()));
+                        b
+                    }
+                    Err(e) => {
+                        let _ = ready.send(Err(e));
+                        return;
+                    }
+                };
+                let mut next_round = Instant::now();
+                loop {
+                    let wait = next_round.saturating_duration_since(Instant::now());
+                    let wait = if bridge.awaiting_glaux_dial() { wait.min(DIAL_POLL) } else { wait };
+                    let job = inbox.recv_timeout(wait);
+                    // once the profile is being locked nothing more is
+                    // started: a waiting request loses its answer channel
+                    // and its caller is told the worker has stopped
+                    if stop_seen.load(Ordering::SeqCst) {
+                        break;
+                    }
+                    match job {
+                        Ok(Job::Call(request, answer)) => {
+                            let _ = answer.send(bridge.call(&request));
+                        }
+                        Ok(Job::Nostr(factory, still_allowed, answer)) => {
+                            let factory = factory.map(|factory| -> ports::MailboxFactory { factory });
+                            let applied = bridge.replace_nostr(factory, still_allowed);
+                            let _ = answer.send(applied);
+                            next_round = Instant::now();
+                        }
+                        Ok(Job::Stop) | Err(RecvTimeoutError::Disconnected) => break,
+                        Err(RecvTimeoutError::Timeout) => {}
+                    }
+                    for event in bridge.advance_glaux_dials() {
+                        on_event(&event_notification("published", &event));
+                    }
+                    if Instant::now() >= next_round {
+                        let (notes, more) = profile_round(&mut bridge);
+                        for note in notes {
+                            on_event(&note);
+                        }
+                        // A wallet that has blocks or old outputs still to
+                        // take does not sit out the pause between rounds;
+                        // requests of the interface get their turn in
+                        // between all the same.
+                        let pause = if more { MIN_TICK.min(tick) } else { tick };
+                        next_round = Instant::now().checked_add(pause).unwrap_or(next_round);
+                    }
+                }
+                // the bridge, the core, its keys and the transport end here
+                drop(bridge);
+            })
+            .map_err(|_| "the worker thread could not be started".to_string())?;
+        match started.recv() {
+            Ok(Ok(())) => Ok(Runner {
+                jobs,
+                stopping,
+                thread: Mutex::new(Some(thread)),
+            }),
+            Ok(Err(e)) => {
+                let _ = thread.join();
+                Err(e)
+            }
+            Err(_) => {
+                let _ = thread.join();
+                Err("the profile could not be opened".to_string())
+            }
+        }
+    }
+
+    /// Handle one JSON-RPC request on the worker, after whatever it is
+    /// doing now. May be called from any thread.
+    pub fn call(&self, request: &str) -> Result<String, RunnerError> {
+        let (answer, reply) = mpsc::channel();
+        self.submit(Job::Call(request.to_string(), answer))?;
+        reply.recv().map_err(|_| RunnerError::Stopped)
+    }
+
+    /// Stop the old Nostr mailbox before attaching the new configuration.
+    /// Check that the route is still allowed after stopping the old helper.
+    /// Returns `false` when the check leaves the mailbox stopped.
+    pub fn replace_nostr(
+        &self,
+        factory: Option<NostrFactory>,
+        still_allowed: impl FnOnce() -> bool + Send + 'static,
+    ) -> Result<bool, RunnerError> {
+        let (answer, reply) = mpsc::channel();
+        self.submit(Job::Nostr(factory, Box::new(still_allowed), answer))?;
+        reply.recv().map_err(|_| RunnerError::Stopped)
+    }
+
+    fn submit(&self, job: Job) -> Result<(), RunnerError> {
+        if self.stopping.load(Ordering::SeqCst) {
+            return Err(RunnerError::Stopped);
+        }
+        match self.jobs.try_send(job) {
+            Ok(()) => Ok(()),
+            Err(mpsc::TrySendError::Full(_)) => Err(RunnerError::Busy),
+            Err(mpsc::TrySendError::Disconnected(_)) => Err(RunnerError::Stopped),
+        }
+    }
+
+    /// Lock the profile: let the request in progress finish, then end the
+    /// worker. Returns when the worker thread is gone. Requests that were
+    /// still waiting are not started and get [`RunnerError::Stopped`].
+    pub fn stop(self) {
+        self.lock_now();
+    }
+
+    /// The same as [`Runner::stop`] through a shared handle: other threads
+    /// may still hold it and get [`RunnerError::Stopped`] from now on.
+    pub fn lock_now(&self) {
+        self.stopping.store(true, Ordering::SeqCst);
+        // wake the worker if it is waiting; with a full queue it wakes on
+        // the next job and sees the flag
+        let _ = self.jobs.try_send(Job::Stop);
+        // the handle stays locked while the worker is joined, so every
+        // caller of this function returns only once the worker is gone
+        let mut slot = match self.thread.lock() {
+            Ok(slot) => slot,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        if let Some(thread) = slot.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+impl Drop for Runner {
+    fn drop(&mut self) {
+        self.lock_now();
+    }
+}
