@@ -4780,7 +4780,7 @@ msgid "No attempt received a reply from GitHub through Tor."
 msgstr "Tor를 통한 모든 시도에서 GitHub 응답을 받지 못했습니다."
 
 msgid "Skip this way"
-msgstr "이 방법 건너뛰기"
+msgstr "이 방법은 사용하지 않기"
 
 msgid "Start with bridges where Tor is blocked"
 msgstr "Tor가 차단된 곳에서는 브리지부터 사용"
@@ -4840,7 +4840,7 @@ msgstr "링크 복사"
 
 #. runtime
 msgid "Could not open Android sharing. You can copy the link."
-msgstr "Android 공유 메뉴를 열지 못했습니다. 링크를 복사할 수 있습니다."
+msgstr "Android 공유 창을 열지 못했습니다. 링크를 복사할 수 있습니다."
 
 msgid "Create a Nostr message key in My details to make a contact card."
 msgstr "연락처 카드를 만들려면 ‘내 정보’에서 Nostr 메시지 키를 생성하세요."
@@ -4849,10 +4849,10 @@ msgid "Current address"
 msgstr "현재 주소"
 
 msgid "Filled in from a contact card"
-msgstr "연락처 카드에서 가져옴"
+msgstr "연락처 카드에서 자동 입력"
 
 msgid "Make sure {} sent this link themselves. Then compare the six words — that gives “check code compared”."
-msgstr "{} 님이 직접 보낸 링크인지 확인한 후 여섯 단어를 대조해 코드를 확인하세요."
+msgstr "{} 본인이 보낸 링크인지 확인하세요. 6개의 단어를 비교한 뒤 ‘확인 코드 대조 완료’로 표시하세요."
 
 msgid "My contact card"
 msgstr "내 연락처 카드"
@@ -4873,7 +4873,7 @@ msgid "Share"
 msgstr "공유"
 
 msgid "The card holds only public details. Still compare the six check words in person or by phone."
-msgstr "카드에는 공개 정보만 들어 있습니다. 확인 단어 여섯 개는 직접 만나거나 전화로 대조하세요."
+msgstr "카드에는 공개 정보만 들어 있습니다. 확인용 단어 6개는 직접 만나거나 전화로 비교하세요."
 
 #. runtime
 msgid "The contact changed. Paste the card again to review it."
@@ -4891,17 +4891,17 @@ msgid "Update address"
 msgstr "주소 업데이트"
 
 msgid "Updating the address clears the contact’s check mark."
-msgstr "주소를 바꾸면 연락처의 확인 표시가 지워집니다."
+msgstr "주소가 변경되면 연락처의 확인 표시가 지워집니다."
 
 msgid "Enter a name of 1 to 40 characters without line breaks or control characters."
-msgstr "줄바꿈과 제어 문자 없이 1~40자의 이름을 입력하세요."
+msgstr "줄을 나누거나 제어 문자를 넣지 말고 1~40자의 이름을 입력하세요."
 
 msgid "the contact"
 msgstr "연락처"
 
 #. runtime
 msgid "Choose the original contact to send this payment again."
-msgstr "이 결제를 다시 보내려면 기존 연락처를 선택하세요."
+msgstr "이 결제를 다시 보내려면 원래 연락처를 선택하세요."
 
 msgid "Hide other delivery methods"
 msgstr "다른 전달 방법 숨기기"
@@ -4912,7 +4912,7 @@ msgstr "블록에 포함됨"
 
 #. runtime
 msgid "Keep the wallet unlocked until {} replies: otherwise the reply cannot be signed."
-msgstr "{} 님이 응답할 때까지 지갑을 잠그지 마세요. 이 세션에서만 응답에 서명할 수 있습니다."
+msgstr "{}의 응답이 올 때까지 지갑을 열어 두세요. 지갑이 잠기면 응답에 서명할 수 없습니다."
 
 #. runtime
 msgid "Not delivered: Tor is not connecting. The payment waits in the queue, the money is reserved."
@@ -4929,10 +4929,10 @@ msgstr "결제 작업"
 
 #. runtime
 msgid "Queued for {}"
-msgstr "{} 님에게 전송 대기 중"
+msgstr "{}에게 전송 대기 중"
 
 msgid "Saving this changes the relay connection for all Nostr chats. To deliver pending Nostr payments directly, also enable payments without Tor."
-msgstr "저장하면 모든 Nostr 채팅의 릴레이 연결이 바뀝니다. 대기 중인 결제를 직접 보내려면 Tor 없는 결제도 켜세요."
+msgstr "저장하면 모든 Nostr 대화의 릴레이 연결이 변경됩니다. 대기 중인 Nostr 결제를 직접 보내려면 Tor 없는 결제도 허용하세요."
 
 msgid "Send again"
 msgstr "다시 보내기"
@@ -4942,7 +4942,7 @@ msgstr "네트워크로 직접 전송…"
 
 #. runtime
 msgid "Sent to {}"
-msgstr "{} 님에게 보냄"
+msgstr "{}에게 전송 완료"
 
 msgid "Sign contacts' replies automatically"
 msgstr "연락처의 응답에 자동으로 서명"
@@ -4952,7 +4952,7 @@ msgstr "응답에 직접 서명"
 
 #. runtime
 msgid "Signed but not sent to the network: Tor is not connecting. The wallet keeps trying."
-msgstr "앱에서 서명했지만 아직 네트워크로 전송되지 않았습니다. Tor 연결을 계속 시도합니다."
+msgstr "서명했지만 아직 네트워크로 전송되지 않았습니다. Tor에 연결할 수 없어 계속 시도 중입니다."
 
 #. runtime
 msgid "Signed · in the network"
@@ -4971,7 +4971,7 @@ msgstr "결제가 완료되거나 취소될 때까지 자금이 예약됩니다.
 
 #. runtime
 msgid "The payment did not finish: the wallet was locked before signing {}'s reply. The money is reserved."
-msgstr "결제가 완료되지 않았습니다. {} 님의 응답을 서명하기 전에 지갑이 잠겼습니다. 자금은 예약 상태입니다."
+msgstr "결제가 완료되지 않았습니다. {}의 응답에 서명하기 전에 지갑이 잠겼습니다. 자금은 계속 예약되어 있습니다."
 
 #. runtime
 msgid "The previous payment was cancelled. The new one could not be prepared: {}"
@@ -4982,7 +4982,7 @@ msgid "The reply did not match this payment. Ask the contact for the correct rep
 msgstr "응답이 이 결제와 일치하지 않습니다. 서명하기 전에 연락처에 올바른 응답을 요청하세요."
 
 msgid "The wallet checks {}'s reply and signs it without you if the amount and fee are the same."
-msgstr "지갑이 {} 님의 응답을 확인하고 금액과 수수료가 일치하면 자동으로 서명합니다."
+msgstr "지갑이 {}의 응답을 확인하고 금액과 수수료가 같으면 자동으로 서명합니다."
 
 msgid "Tor bridges ›"
 msgstr "Tor 브리지 ›"
@@ -5009,14 +5009,14 @@ msgstr "보내기 · {}"
 
 #. runtime
 msgid "{} is replying"
-msgstr "{} 님이 응답 중"
+msgstr "{} 응답 중"
 
 #. runtime
 msgid "{}'s reply has arrived. We sign it once the wallet has checked the network."
-msgstr "{} 님이 응답했습니다. 지갑이 네트워크를 검증한 뒤 서명합니다."
+msgstr "{}의 응답을 받았습니다. 지갑이 네트워크를 검증한 뒤 서명합니다."
 
 msgid "The contact name was shortened to fit."
-msgstr "연락처 목록에 맞게 이름을 줄였습니다."
+msgstr "연락처 이름의 길이 제한으로 이름을 줄여 입력했습니다."
 
 #. runtime
 msgid "The previous payment was cancelled. The wallet could not confirm whether it prepared the new payment. Check All operations before sending again."
