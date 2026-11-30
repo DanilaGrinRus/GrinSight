@@ -397,7 +397,8 @@ component SettingsSheet inherits Sheet {
             if root.category == SettingsCategory.security: SettingsSection {
                 heading: @tr("Security");
                 SettingsEntry {
-                    note: @tr("Change the password, see the 24 words again, delete the wallet from this computer");
+                    note: Device.phone ? @tr("Change the password, see the 24 words again, delete the wallet from this phone")
+                        : @tr("Change the password, see the 24 words again, delete the wallet from this computer");
                     action: @tr("Password and words");
                     run => { root.open(7); }
                 }
@@ -1153,7 +1154,8 @@ component Login inherits Rectangle {
                         title: "Tor";
                         last: !root.tor-on;
                         why: @tr("Tor bridges help when Tor is blocked. Turning Tor off stops address payments and sends transactions directly to nodes, exposing your IP. Direct chat is a separate choice.");
-                        note: root.tor-on ? root.tor-way : @tr("Off · nodes will see the IP of ") + Device.of-this;
+                        note: root.tor-on ? root.tor-way : (Device.phone
+                            ? @tr("Off · nodes will see the IP of this phone") : @tr("Off · nodes will see the IP of this computer"));
                         HorizontalLayout {
                             spacing: 10px;
                             alignment: end;
@@ -1165,7 +1167,8 @@ component Login inherits Rectangle {
                         title: @tr("Send directly if Tor fails");
                         last: true;
                         why: @tr("On: if Tor does not work, a payment goes out without it and the node sees your address. Off: the wallet waits for Tor.");
-                        note: root.direct-post ? @tr("On") + @tr(" · nodes will see the IP of ") + Device.of-this : "";
+                        note: !root.direct-post ? "" : (Device.phone
+                            ? @tr("On · nodes will see the IP of this phone") : @tr("On · nodes will see the IP of this computer"));
                         VerticalLayout { alignment: center; Toggle { on: root.direct-post; label: @tr("Send directly"); enabled: !root.busy; toggled(v) => { root.direct-changed(v); } } }
                     }
                     if root.options-panel == StartPanel.nostr: OptionRow {

@@ -634,7 +634,9 @@ export component CreatePage inherits Rectangle {
                 color: Theme.text; font-size: 26px; font-weight: 700; horizontal-alignment: center;
             }
             if step == 0: Muted {
-                text: (root.testnet ? @tr("Testnet. ") : @tr("Mainnet. ")) + @tr("The password opens the wallet ") + Device.on-this + @tr(". If you forget it, only the 24 words shown next will bring the wallet back.");
+                text: (root.testnet ? @tr("Testnet. ") : @tr("Mainnet. ")) + (Device.phone
+                    ? @tr("The password opens the wallet on this phone. If you forget it, only the 24 words shown next will bring the wallet back.")
+                    : @tr("The password opens the wallet on this computer. If you forget it, only the 24 words shown next will bring the wallet back."));
                 horizontal-alignment: center;
             }
             if step == 0: VerticalLayout {
@@ -669,7 +671,9 @@ export component CreatePage inherits Rectangle {
             }
 
             if step == 1: Muted {
-                text: @tr("Write the words on paper in order and keep them ") + Device.from-it + @tr(". Whoever knows these words controls the money. We show them once and never keep them in plain form.");
+                text: Device.phone
+                    ? @tr("Write the words on paper in order and keep them away from the phone. Whoever knows these words controls the money. We show them once and never keep them in plain form.")
+                    : @tr("Write the words on paper in order and keep them away from the computer. Whoever knows these words controls the money. We show them once and never keep them in plain form.");
                 horizontal-alignment: center;
             }
             if step == 1: Card {
@@ -753,7 +757,7 @@ export component RestorePage inherits Rectangle {
                 text <=> root.words;
                 box-height: 110px;
             }
-            r1 := Field { label: @tr("New password"); hint: @tr("Password for ") + Device.of-this; secret: true; text <=> root.pw1; accepted => { r2.focus-it(); } }
+            r1 := Field { label: @tr("New password"); hint: Device.phone ? @tr("Password for this phone") : @tr("Password for this computer"); secret: true; text <=> root.pw1; accepted => { r2.focus-it(); } }
             r2 := Field { label: @tr("Once more"); hint: @tr("Repeat the password"); secret: true; text <=> root.pw2; }
             Explained { small: true; title: @tr("Which characters a password may have"); words: @tr("Any characters will do: letters of any language, digits, signs and spaces. Capital and small letters differ."); }
             ShortPasswordChoice {

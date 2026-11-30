@@ -17,7 +17,7 @@ msgstr "保存した履歴を変換中"
 
 #. runtime
 msgid "Verified {} of about {} headers · about {} min left"
-msgstr "{} / 約 {} ヘッダーを検証済み · 残り約 {} 分"
+msgstr "{} / 約 {} 件のヘッダーを検証済み · 残り約 {} 分"
 
 #. runtime
 msgid "Verified {} of about {} headers"
@@ -36,20 +36,11 @@ msgid "Need about {} GB, {} GB free"
 msgstr "約 {} GB 必要、空き {} GB"
 
 msgid "For this check, use Wi-Fi and keep the device plugged in if possible."
-msgstr "この検証では、できるだけ Wi-Fi に接続し、端末を充電しながら実行してください。"
-
-msgid " · nodes will see the IP of "
-msgstr " ノードは、IPを見る "
+msgstr "この検証中は、できれば Wi-Fi に接続し、端末を電源につないでください。"
 
 #. runtime
 msgid " · the search for your money is still running"
-msgstr " お金の捜索は まだ続いています"
-
-msgid ". If you forget it, only the 24 words shown next will bring the wallet back."
-msgstr "。パスワードを忘れた場合は、次に表示される24個の復元用単語でのみウォレットを復元できます。"
-
-msgid ". Whoever knows these words controls the money. We show them once and never keep them in plain form."
-msgstr "。これらの単語を知っている人は誰でも資金を使えます。表示は一度だけで、平文では保存しません。"
+msgstr " · 資金の検索はまだ続いています"
 
 #. runtime
 msgid "1 h ago"
@@ -61,7 +52,7 @@ msgstr "2時間前"
 
 #. runtime
 msgid "24 words (or 12) separated by spaces are needed"
-msgstr "24個または12個の単語をスペースで区切って入力してください。"
+msgstr "24 語または 12 語を空白で区切って入力してください。"
 
 msgid "24 words, separated by spaces"
 msgstr "24個の復元用単語（スペース区切り）"
@@ -71,7 +62,7 @@ msgid "A"
 msgstr "A"
 
 msgid "A faint ring: not begun. A ring: under way. A filled mark: done. The warning colour: needs your attention."
-msgstr "暗いリング: 始まっていません。リング: 進行中です。満たされたマーク: 完了しました。警告色: 注意が必要です。"
+msgstr "薄い輪は未開始、輪は処理中、塗りつぶしは完了です。警告色は確認が必要な項目を示します。"
 
 #. runtime
 msgid "A message is at most 2000 bytes"
@@ -83,37 +74,37 @@ msgstr "メッセージキーは npub1 で始まります"
 
 #. runtime
 msgid "A new point would be too close to the one the wallet started from. Try again in about half a day. Nothing was changed."
-msgstr "新しいポイントはウォレットの起点に近すぎます。半日後に再度試してください。何も変更されません。"
+msgstr "新しいチェックポイントが起点に近すぎます。約半日後に再試行してください。変更はありません。"
 
 #. runtime
 msgid "A part of the program is missing, so the balance cannot be checked. Start the program from its own folder or install it again."
-msgstr "プログラムの一部が欠けていますので、バランスをチェックできません。プログラムを別のフォルダから起動するか、再インストールしてください。"
+msgstr "プログラムの一部が見つからず、残高を確認できません。プログラムのフォルダーから起動するか、再インストールしてください。"
 
 #. runtime
 msgid "A part of the program is missing. Install it again."
-msgstr "プログラムの一部が欠けています。再インストールしてください。"
+msgstr "プログラムの一部が見つかりません。再インストールしてください。"
 
 #. runtime
 msgid "A payment did not reach the address over Tor"
-msgstr "Tor 上で支払いがアドレスに届かなかった"
+msgstr "Tor 経由の支払いが宛先に届きませんでした"
 
 msgid "A payment gets its first confirmation with the block it is in, and one more with every block after it. Here you choose how many make an incoming payment “received”: one at least. It is a word about the status only — it does not change what can be spent."
-msgstr "支払いはそのブロックで最初の確認を受け、次のブロックごとにさらに確認を得ます。ここでは、入金した支払いを「受け取った」人数を選択します。少なくとも一人です。これはステータスに関する言葉で、使える金額は変わりません。"
+msgstr "支払いは、含まれたブロックで最初の確認を得て、その後のブロックごとに確認が 1 つずつ増えます。ここでは、受け取った支払いを「受取済み」とみなす確認数を選びます（最低 1）。表示上の状態だけで、使える金額は変わりません。"
 
 #. runtime
 msgid "A payment of 0.50 GRIN was prepared before this wallet was restored from an older copy. The wallet no longer knows whether it was signed after that copy was taken, so it will not sign it and keeps the money in reserve."
-msgstr "このウォレットを古いコピーから復元する前に 0.50 GRIN の支払いを準備しました。ウォレットはそのコピーを取った後に署名されたかどうかを知らないので、署名しませんでした。お金は予備として保持されます。"
+msgstr "このウォレットを古いコピーから復元する前に、0.50 GRIN の支払いが準備されていました。そのコピーの後に署名されたかどうかウォレットには分からないため、署名せずに資金を確保したままにします。"
 
 #. runtime
 msgid "A payment of {} GRIN was prepared before this wallet was restored from an older copy. The wallet no longer knows whether it was signed after that copy was taken, so it will not sign it and keeps the money in reserve."
-msgstr "このウォレットを古いコピーから復元する前に {} GRIN の支払いが準備されました。ウォレットはそのコピーを取った後に署名されたかどうかを知らないので、署名しませんでした。お金は予備として保持されます。"
+msgstr "このウォレットを古いコピーから復元する前に、{} GRIN の支払いが準備されていました。そのコピーの後に署名されたかどうかウォレットには分からないため、署名せずに資金を確保したままにします。"
 
 msgid "A payment that has change now also spends up to eight of the smallest outputs, and they come back inside the change. The amount paid is the same; the fee is a little higher; the outputs spent together are seen to have one owner. Marked outputs are not touched."
-msgstr "変更がある支払いは最小の出力のうち 8 つまでを消費し、変更の中で戻ってきます。支払い額は同じですが、費用は少し高く、一緒に消費された出力は一人の所有者と見なされます。マークされた出力には触れません。"
+msgstr "おつりのある支払いでは、最も小さい出力を最大 8 個まで一緒に使い、それらはおつりに含まれて戻ります。支払額は同じで、手数料は少し高くなり、一緒に使った出力は同じ所有者のものだと見られます。マークされた出力には触れません。"
 
 #. runtime
 msgid "A point can be made once the wallet stands at the confirmed tip. Wait until synchronisation is over. Nothing was changed."
-msgstr "ウォレットが確認された先端にあるときにポイントが得られます。同期が終了するまで待ってください。何も変更されていません。"
+msgstr "ウォレットが確認済みのチェーンの先端に達すると開始点を作れます。同期が終わるまでお待ちください。何も変更されていません。"
 
 #. runtime
 msgid "A recipient without an address"
@@ -131,13 +122,13 @@ msgid "Accept"
 msgstr "承認"
 
 msgid "Accept the Slatepack"
-msgstr "受け入れ Slatepack"
+msgstr "Slatepack を受け取る"
 
 msgid "Accepting…"
 msgstr "承認中…"
 
 msgid "Actions on the contact"
-msgstr "コンタクトに対するアクション"
+msgstr "連絡先の操作"
 
 msgid "Add"
 msgstr "追加"
@@ -146,7 +137,7 @@ msgid "Add a contact"
 msgstr "連絡先を追加"
 
 msgid "Add a contact by their message key (npub1…): you can write to them and pay them by name. Messages travel over Tor."
-msgstr "メッセージキー (npub1 など) で連絡先を追加します。メッセージは Tor を通して送信されます。"
+msgstr "メッセージキー（npub1…）で連絡先を追加すると、メッセージを送ったり名前で支払ったりできます。メッセージは Tor 経由で届きます。"
 
 msgid "Add a contact to write to them and to pay them by name."
 msgstr "彼らに手紙を書き、名前で支払うための連絡先を追加します。"
@@ -155,7 +146,7 @@ msgid "Add a list"
 msgstr "リストを追加"
 
 msgid "Add a node you run to the sources this wallet asks."
-msgstr "このウォレットが要求するソースに実行中のノードを追加します。"
+msgstr "このウォレットが問い合わせるノードに、ご自身のノードを追加します。"
 
 msgid "Add these contacts"
 msgstr "次の連絡先を追加"
@@ -169,14 +160,14 @@ msgstr "アドレスをコピーしました"
 
 #. runtime
 msgid "Address declared in the payment"
-msgstr "支払い時に申告した住所"
+msgstr "支払いに記載されたアドレス"
 
 #. runtime
 msgid "Address unavailable until network is known"
-msgstr "ネットワークが知られるまでアドレスは利用できません"
+msgstr "ネットワークが分かるまでアドレスを表示できません"
 
 msgid "After unlocking, the wallet finds its money in the chain by itself — this can take a while."
-msgstr "ロック解除後、ウォレットは自分でチェーンの中で自分の金を見つける - これはしばらくかかる。"
+msgstr "ロック解除後、ウォレットがチェーンから資金を探します。時間がかかることがあります。"
 
 msgid "All"
 msgstr "すべて"
@@ -200,14 +191,14 @@ msgstr "連絡先にないアドレス"
 
 #. runtime
 msgid "An earlier payment could not be sent through Tor and is still waiting"
-msgstr "以前の支払いは Tor を通じて送信できず、まだ待っています"
+msgstr "前の支払いは Tor 経由で送信できず、待機中です"
 
 #. runtime
 msgid "An earlier payment is contested: decide about it under “Waiting for you” first."
-msgstr "早期支払いが争われた場合は、「待ち受け」で先に決定する。"
+msgstr "以前の支払いに食い違いがあります：先に「あなたの対応待ち」で判断してください。"
 
 msgid "An invoice does not say who issued it. Pay only an invoice you were expecting."
-msgstr "請求書には誰が発行したかは書かれていない あなたが期待していた請求書だけを支払ってください。"
+msgstr "請求書には発行者が記載されません。受け取る予定のあった請求書だけに支払ってください。"
 
 msgid "An invoice is paid from “Receive”: paste its text there."
 msgstr "請求書は「受取」から支払われ，そのテキストをそこに貼り付ける。"
@@ -218,20 +209,20 @@ msgstr "アンナ"
 
 #. runtime
 msgid "Another GrinSight process holds the files of the network check"
-msgstr "他の GrinSight プロセスがネットワークチェックのファイルを保持しています"
+msgstr "別の GrinSight プロセスがネットワーク検証用のファイルを使用中です"
 
 #. runtime
 msgid "Another reply was already chosen for this payment"
-msgstr "この支払いに対して他の返事が選択されています"
+msgstr "この支払いには別の返信がすでに選ばれています"
 
 msgid "Any characters will do: letters of any language, digits, signs and spaces. Capital and small letters differ."
-msgstr "どんな文字でも使えます: 言語ごとの文字、数字、記号、スペース。大文字と小文字は異なります。"
+msgstr "どの言語の文字、数字、記号、空白でも使えます。大文字と小文字は区別されます。"
 
 msgid "Any program on this computer can read the clipboard. In a minute the wallet empties it if the words are still there; the clipboard history of Windows (Win+V) it cannot empty."
-msgstr "このコンピューター上のどのプログラムもクリップボードを読み取れます。1分後も復元用単語が残っていれば、ウォレットはクリップボードを消去します。Windows のクリップボード履歴（Win+V）は消去できません。"
+msgstr "このパソコン上のプログラムはクリップボードを読み取れます。1 分後も単語が残っていれば削除しますが、Windows のクリップボード履歴（Win+V）は消去できません。"
 
 msgid "Ask for GRIN"
-msgstr "質問 GRIN"
+msgstr "GRINを請求"
 
 #. runtime
 msgid "At most 200 contacts at once"
@@ -247,7 +238,7 @@ msgstr "自動受取"
 
 #. runtime
 msgid "Auto-receive is off"
-msgstr "自動受信はオフ"
+msgstr "自動受取はオフ"
 
 msgid "Available"
 msgstr "利用可能残高"
@@ -273,13 +264,13 @@ msgstr "クマのすみかを見つけた！"
 
 #. runtime
 msgid "Waiting for the verified chain to sign. Funds are reserved."
-msgstr "署名に必要なチェーンの検証を待っています。資金は予約済みです。"
+msgstr "チェーンの検証が済み次第、署名します。資金は確保されています。"
 
 msgid "GlauxMail could not read an inbox file. It will retry."
-msgstr "GlauxMail が受信箱のファイルを読み取れませんでした。再試行します。"
+msgstr "GlauxMail が受信ファイルを読み取れませんでした。再試行します。"
 
 msgid "Some inbox files could not be verified. Archiving keeps a copy outside the delivery queue."
-msgstr "受信箱に検証できないファイルがあります。アーカイブすると配信キューの外にコピーを保存します。"
+msgstr "一部の受信ファイルを検証できませんでした。アーカイブすると、配信待ちのキューの外にコピーを保存します。"
 
 msgid "Archive damaged messages"
 msgstr "破損したメッセージをアーカイブ"
@@ -296,13 +287,13 @@ msgid "Blocks"
 msgstr "ブロック"
 
 msgid "Both wallets show the same six words when each has the other's message key and address right. Compare them with the contact over another channel — a call, another messenger, in person. They are not the words of your wallet and are no secret. The same words mean nobody swapped a key or an address between you; they do not prove who the person is."
-msgstr "両ウォレットが互いのメッセージ鍵とアドレス権限を持っているとき、両ウォレットは同じ6 文字を表示します。これを他のチャネル（電話、他のメッセンジャー、直接会話）での連絡先と比較してください。これらはあなたのウォレットの文字ではなく、秘密ではありません。同じ文字は誰も鍵やアドレスを交換していないことを意味します。その人物が誰かを証明するものではありません。"
+msgstr "両ウォレットが互いのメッセージキーとアドレス権限を持っているとき、両ウォレットは同じ6 文字を表示します。これを他のチャネル（電話、他のメッセンジャー、直接会話）での連絡先と比較してください。これらはあなたのウォレットの文字ではなく、秘密ではありません。同じ文字は誰も鍵やアドレスを交換していないことを意味します。その人物が誰かを証明するものではありません。"
 
 msgid "Bridges"
 msgstr "ブリッジ"
 
 msgid "Bridges, for where Tor is blocked"
-msgstr "Tor がブロックされている場所のブリッジ"
+msgstr "Tor が遮断されている場合のブリッジ"
 
 #. runtime
 msgid "Broken address"
@@ -310,11 +301,11 @@ msgstr "無効なアドレス"
 
 #. runtime
 msgid "Broken address: check all of it"
-msgstr "破損したアドレス: すべてチェック"
+msgstr "アドレスに誤りがあります：全体を確認してください"
 
 #. runtime
 msgid "Broken message key"
-msgstr "破損したメッセージ鍵"
+msgstr "メッセージキーに誤りがあります"
 
 msgid "By contact"
 msgstr "連絡先別"
@@ -323,13 +314,13 @@ msgid "By hand"
 msgstr "手動"
 
 msgid "By hand — I pass the Slatepack text on myself"
-msgstr "手で ― 私は手を渡します Slatepack 自分にメールを送って"
+msgstr "手動 — Slatepack テキストを自分で渡す"
 
 msgid "By hand — Slatepack text"
 msgstr "手動で — Slatepack テキスト"
 
 msgid "By hand: every payment is a text you pass on yourself."
-msgstr "手書きで 毎回支払いは 自分で伝えるメールで"
+msgstr "手動：支払いごとに、テキストを自分で相手に渡します。"
 
 msgid "By hand: the wallet makes a Slatepack text, you pass it on to the recipient."
 msgstr "手動: ウォレットが Slatepack テキストを作成し、受信者に渡します。"
@@ -375,7 +366,7 @@ msgstr "請求書の詳細を確認できません"
 
 #. runtime
 msgid "Careful: the payment names another address than the one you checked with this contact"
-msgstr "注意: 支払い名は、この連絡先で確認したアドレスとは異なります"
+msgstr "注意：支払いに記載されたアドレスが、この連絡先と確認したアドレスと異なります"
 
 #. runtime
 msgid "Chain options could not be applied"
@@ -394,21 +385,21 @@ msgid "Change the password"
 msgstr "パスワードを変更"
 
 msgid "Change the password, see the 24 words again, delete the wallet from this computer"
-msgstr "パスワードを変更し、24 単語を再確認し、このコンピュータからウォレットを削除します。"
+msgstr "パスワードの変更、24 語の再表示、このパソコンからのウォレット削除"
 
 msgid "Check"
 msgstr "確認"
 
 msgid "Check all headers from genesis and build your own checkpoint. On Mainnet the first pass can download about 1.7 GB and take tens of minutes. It locks the wallet; unlock it to begin. Progress is in Details."
-msgstr "ジェネシスからのすべてのヘッダをチェックし、自分のチェックポイントを作成します。 Mainnet 最初のパスは 1.7GB をダウンロードします 数十分かかります ウォレットをロックします 開始するにはロックを解除してください 進捗は 詳細に表示されます"
+msgstr "ジェネシスからすべてのヘッダーを確認し、自分のチェックポイントを作ります。Mainnet では初回に約 1.7 GB をダウンロードし、数十分かかることがあります。ウォレットはロックされます。開始するにはロックを解除してください。進捗は「詳細」に表示されます。"
 
 #. runtime
 msgid "Check the address with the recipient another way."
-msgstr "別の方法で受信者と住所を確認してください。"
+msgstr "別の手段で受取人にアドレスを確認してください。"
 
 #. runtime
 msgid "Check the address with the sender some other way."
-msgstr "他の方法で送信者とアドレスを確認してください。"
+msgstr "別の手段で送金者にアドレスを確認してください。"
 
 #. runtime
 msgid "Check the operation before paying again. A signature may already exist."
@@ -416,14 +407,14 @@ msgstr "再度支払う前に取引を確認してください。すでに署名
 
 #. runtime
 msgid "Check this invoice. Its signing result is unknown."
-msgstr "この請求書を確認してください。その署名の結果は不明です。"
+msgstr "この請求書を確認してください。署名の結果が不明です。"
 
 msgid "Check this network’s headers from its first block? A first Mainnet check can download about 1.7 GB. The wallet will lock. Unlock it to start or resume the check."
 msgstr "このネットワークのヘッダーを最初のブロックから検証しますか？Mainnetの初回検証では約1.7 GBをダウンロードする場合があります。ウォレットはロックされます。ロックを解除すると検証を開始または再開します。"
 
 #. runtime
 msgid "Check this payment. Signing may have completed."
-msgstr "この支払いを確認してください。署名が完了したかもしれません。"
+msgstr "この支払いを確認してください。署名が完了している可能性があります。"
 
 msgid "Checking…"
 msgstr "検証中…"
@@ -449,13 +440,13 @@ msgid "Choose a contact on the right to see the conversation."
 msgstr "会話を見るには、右側の連絡先を選択してください。"
 
 msgid "Choose a password"
-msgstr "パスワードを選択"
+msgstr "パスワードを決める"
 
 msgid "Choose checkpoint file…"
 msgstr "チェックポイントファイルを選択..."
 
 msgid "Choose the outputs to pay with"
-msgstr "支払う出力を選択"
+msgstr "支払いに使う出力を選択"
 
 #. runtime
 msgid "Chosen tip"
@@ -471,7 +462,7 @@ msgid "Close the list"
 msgstr "リストを閉じる"
 
 msgid "Close the list to add"
-msgstr "追加するリストを閉じる"
+msgstr "追加をやめる"
 
 msgid "Collect"
 msgstr "集約"
@@ -481,14 +472,14 @@ msgstr "一つにまとめる"
 
 #. runtime
 msgid "Collect {} outputs into one of {} GRIN? The fee is {} GRIN. It is one transaction: whoever looks at the chain sees that these outputs had one owner, and that cannot be taken back. Marked outputs are left alone."
-msgstr "コレクト {} 出力は1つの {} GRIN料金は？ {} GRINこれは1つのトランザクションです。チェーンを見る人は誰でも、出力が1人の所有者を持っていたことを見ることができます。それは取り戻せません。マークされた出力はそのまま残されます。"
+msgstr "{} 個の出力を {} GRIN の 1 つにまとめますか？手数料は {} GRIN です。1 つのトランザクションなので、チェーンを見れば誰でもこれらの出力の所有者が同じだと分かり、取り消せません。マークされた出力はそのままです。"
 
 #. runtime
 msgid "Coming in: {} GRIN · waiting for a block"
-msgstr "{} GRIN ブロック待ち"
+msgstr "受取予定：{} GRIN · ブロック待ち"
 
 msgid "Compare the check code"
-msgstr "チェックコードを比較"
+msgstr "確認コードを照合"
 
 #. runtime
 msgid "Confirmation"
@@ -506,7 +497,7 @@ msgstr "連絡先 {}"
 
 #. runtime
 msgid "Contact {} of the list: {} Added before it: {}"
-msgstr "コンタクト {} リストの最後に {} 前に追加: {}"
+msgstr "リストの連絡先 {}：{} これより前に追加済み：{}"
 
 msgid "Contacts"
 msgstr "連絡先"
@@ -527,23 +518,23 @@ msgid "Copy the key"
 msgstr "鍵をコピー"
 
 msgid "Copy the words"
-msgstr "言葉をコピー"
+msgstr "単語をコピー"
 
 #. runtime
 msgid "Could not be sent now. The wallet keeps trying."
-msgstr "送信できませんでした。ウォレットが試み続けています。"
+msgstr "今は送信できませんでした。ウォレットが再試行します。"
 
 #. runtime
 msgid "Could not confirm the export. Check the chosen folder."
-msgstr "エクスポートを確認できませんでした。選択したフォルダを確認してください。"
+msgstr "エクスポートを確認できませんでした。選んだフォルダーを確認してください。"
 
 #. runtime
 msgid "Could not confirm the startup choice. Try again after the wallet service is ready."
-msgstr "起動時の選択を確認できませんでした。ウォレットサービスが準備完了したら再度試してください。"
+msgstr "起動時の選択を確認できませんでした。ウォレットのサービスが準備できたら再試行してください。"
 
 #. runtime
 msgid "Could not create the file. Choose a new filename in a writable folder."
-msgstr "ファイルを作成できませんでした。書き込み可能なフォルダの新しいファイル名を選択してください。"
+msgstr "ファイルを作成できませんでした。書き込み可能なフォルダーで別のファイル名を選んでください。"
 
 msgid "Create a message key"
 msgstr "メッセージキーを作成"
@@ -563,7 +554,7 @@ msgstr "拒否"
 
 #. runtime
 msgid "Default: the release starting point. Choose verification from the first block in Details after unlocking."
-msgstr "標準: リリース開始点。ロック解除後の詳細の最初のブロックから検証を選択します。"
+msgstr "既定ではリリースの開始点を使います。ロック解除後に「詳細」で最初のブロックからの検証を選べます。"
 
 msgid "Delete"
 msgstr "削除"
@@ -578,10 +569,10 @@ msgid "Delete the contact"
 msgstr "連絡先を削除"
 
 msgid "Delete the contact “{}”?"
-msgstr "連絡先 \"{}\" を削除しますか？"
+msgstr "連絡先「{}」を削除しますか？"
 
 msgid "Delete the contact…"
-msgstr "連絡先を削除..."
+msgstr "連絡先を削除…"
 
 msgid "Delete the wallet"
 msgstr "ウォレットを削除"
@@ -596,40 +587,40 @@ msgid "Delete with the conversation"
 msgstr "会話と一緒に削除"
 
 msgid "Delivery is set to “By hand” on the main screen: contacts and Tor are not offered here."
-msgstr "メイン画面の「連絡先」および「送信先」にて「手動送信」に設定する。 Tor ここでは提供されていません"
+msgstr "メイン画面で配送を「手動」に設定しているため、ここでは連絡先や Tor を選べません。"
 
 msgid "Delivery is set to “By hand” on the main screen: contacts are not offered here."
 msgstr "メイン画面での配送は「手動」に設定されており、ここでは連絡先を提供しない。"
 
 #. runtime
 msgid "Delivery over Tor is not set up — send by hand"
-msgstr "Tor 上での配信は設定されていません。手動で送信してください。"
+msgstr "Tor 経由の配送が未設定です。手動で送信してください。"
 
 msgid "Details"
 msgstr "詳細"
 
 #. runtime
 msgid "Directly · bridges are for where Tor is blocked"
-msgstr "直接 ブリッジは Tor がブロックされている場所に"
+msgstr "直接接続 · Tor が遮断されている場合はブリッジを使用"
 
 msgid "Directly — the ordinary way"
-msgstr "直接 普通の方法"
+msgstr "直接 — 通常の方法"
 
 msgid "Do not pay"
-msgstr "払わない"
+msgstr "支払わない"
 
 msgid "Do not spend"
 msgstr "消費しない"
 
 msgid "Do not work without Tor"
-msgstr "Tor なしでは動作しません"
+msgstr "Tor なしでは動作させない"
 
 msgid "Done"
 msgstr "完了"
 
 #. runtime
 msgid "Each line is one address starting with https://"
-msgstr "各行は https:// で始まるアドレスです。"
+msgstr "https:// で始まるアドレスを 1 行に 1 件入力してください。"
 
 msgid "Each of the two can be switched off, in case you need to. Off means its program does not run. Tor is switched at once and the wallet stays open; for Nostr the wallet locks and asks for the password again."
 msgstr "必要に応じて両方ともオフにできます。オフとはプログラムが実行されないことを意味します。Tor はすぐに切り替わり、ウォレットは開いていません。Nostr はウォレットをロックし、パスワードを再度要求します。"
@@ -645,16 +636,16 @@ msgid "Enter a password"
 msgstr "パスワードを入力"
 
 msgid "Enter your 24 recovery words in their original order, with one space between words. For example: apple river stone …"
-msgstr "24個の復元用単語を元の順番で、半角スペースで区切って入力してください。入力例：apple river stone …"
+msgstr "復元用の 24 語を元の順番で、単語の間を半角スペース 1 つで区切って入力してください。例: apple river stone …"
 
 msgid "Every output a payment spends adds to its fee, and a wallet restored from the words shows each as a line of its own in other programs. You can make one output of many: the wallet pays itself, for a fee. It is one transaction in the chain, and whoever looks at the chain sees from it that these outputs had one owner."
-msgstr "支払いが費やした出力はすべて費用に加算され、言葉から復元されたウォレットは他のプログラムにそれぞれ別の行として表示されます。多くの出力のうちの一つを作成できます: ウォレットは費用を支払います。これはチェーンの一つのトランザクションで、チェーンを見る誰もが、これらの出力が一人の所有者が持っていたことを見ることができます。"
+msgstr "支払いに使う出力が多いほど手数料が増えます。他のプログラムで復元用の単語から復元したウォレットでは、出力がそれぞれ別の行に表示されます。出力は手数料を払って自分に送金し、1 件にまとめられます。チェーン上では 1 件の取引になり、これらの出力が同じ所有者のものだったことが分かります。"
 
 msgid "Everything is hidden"
-msgstr "すべてが隠されている"
+msgstr "すべて非表示です"
 
 msgid "Everything this wallet keeps on this computer is in the first folder. The 24 words are not there as text: without the password the files are of no use. The second folder holds a small file that guards against a wallet rolled back to an old copy."
-msgstr "このコンピュータ上でこのウォレットが保持しているすべての情報は、最初のフォルダにあります。24 語はテキストではありません。パスワードなしでは、ファイルは使えません。2 番目のフォルダーには、ウォレットが古いコピーに戻らないように保護する小さなファイルが含まれています。"
+msgstr "このパソコンに保存するウォレットのデータはすべて最初のフォルダーにあります。24 語は平文で保存されません。パスワードなしではファイルを使用できません。2 番目のフォルダーには、ウォレットが古いコピーに戻されるのを防ぐための小さなファイルがあります。"
 
 msgid "Find a contact"
 msgstr "連絡先を検索"
@@ -666,7 +657,7 @@ msgid "Font license"
 msgstr "フォントライセンス"
 
 msgid "For a new wallet"
-msgstr "新しいウォレット"
+msgstr "新しいウォレット用"
 
 msgid "From"
 msgstr "送信元"
@@ -686,7 +677,7 @@ msgstr "わかりました"
 
 #. runtime
 msgid "Got it, thanks 🙂"
-msgstr "分かった　ありがとう"
+msgstr "わかりました、ありがとう 🙂"
 
 #. runtime
 msgid "Great"
@@ -694,30 +685,30 @@ msgstr "了解"
 
 #. runtime
 msgid "GrinSight {} · a wallet for people"
-msgstr "GrinSight {} 人々の財布"
+msgstr "GrinSight {} · 人のためのウォレット"
 
 #. runtime
 msgid "Hand it to the recipient"
-msgstr "受け取る者に渡す"
+msgstr "受取人に渡してください"
 
 #. runtime
 msgid "Handed over with your agreement to send it directly. If Tor does not send it, it goes straight to the network."
-msgstr "直接送信するというあなたの同意のもとに渡された。Tor が送信しなければ、ネットワークに直接送られます。"
+msgstr "直接送信の同意を得て引き渡しました。Tor で送れない場合はネットワークに直接送信します。"
 
 #. runtime
 msgid "Handed over; the answer is not known yet. The wallet keeps trying."
-msgstr "送信しました。答えはまだ分かりません。ウォレットは試み続けています。"
+msgstr "引き渡しましたが、応答はまだ分かりません。ウォレットが再試行します。"
 
 #. runtime
 msgid "Headers checked from genesis. Historical transactions were not replayed."
-msgstr "ヘッダを創設時からチェックしました。過去のトランザクションは再生されません。"
+msgstr "最初のブロックからヘッダーを検証しました。過去の取引は再実行していません。"
 
 #. runtime
 msgid "Hi! Can you send 0.5 for lunch?\nhttps://example.com — a link is shown as text only"
-msgstr "ランチに0.5を送ってくれないか？\nhttps://example.com — リンクはテキストのみで表示されます"
+msgstr "こんにちは！昼食代に 0.5 を送ってもらえますか？\nhttps://example.com — リンクはテキストのみで表示されます"
 
 msgid "Hidden in this window:"
-msgstr "このウィンドウで隠す:"
+msgstr "このウィンドウで非表示："
 
 msgid "Hide"
 msgstr "非表示"
@@ -726,7 +717,7 @@ msgid "Hide details"
 msgstr "詳細を隠す"
 
 msgid "Hide every payment that has ended by now from the lists of this window? Nothing is deleted: the records stay in the wallet's encrypted file, which needs them — for payments under way and so that no payment is answered twice. Payments still under way and new ones stay visible. You can show the hidden ones again."
-msgstr "このウィンドウのリストからすでに終了した支払いをすべて隠しますか？何も削除されません。レコードはウォレットの暗号化ファイルに保存されます。これは進行中の支払いに必要で、二度の支払いの返信を避けるためです。まだ進行中で新しい支払いは表示されます。隠されたものは再び表示できます。"
+msgstr "今までに終了した支払いをこのウィンドウの一覧から隠しますか？データは削除されません。取引中の支払いと二重返信の防止に必要な記録は、ウォレットの暗号化ファイルに残ります。進行中の支払いと新しい支払いは表示したままです。非表示にした支払いは再表示できます。"
 
 msgid "Hide options"
 msgstr "オプションを隠す"
@@ -745,7 +736,7 @@ msgstr "プログラムが報告する内容を隠す"
 
 #. runtime
 msgid "History before the starting point"
-msgstr "出発点以前の歴史"
+msgstr "開始点より前の履歴"
 
 msgid "Honey"
 msgstr "ハニー"
@@ -754,22 +745,22 @@ msgid "How Tor is reached"
 msgstr "Tor へのアクセス方法"
 
 msgid "How far the wallet has checked the network, and what its programs say"
-msgstr "ウォレットがネットワークをどの程度チェックしたか、プログラムが何を言っているか"
+msgstr "ウォレットがネットワークをどこまで検証したかと、各プログラムの状態"
 
 msgid "How it gets there"
 msgstr "どうやってそこに行くの？"
 
 msgid "I wrote down all 24 words"
-msgstr "24語全てを書き留めました"
+msgstr "24 語をすべて書き留めました"
 
 msgid "I wrote the words down"
-msgstr "私は言葉を書き留めた"
+msgstr "単語を書き留めました"
 
 msgid "Ice"
 msgstr "アイス"
 
 msgid "If you release the reserve and the payment was signed, whoever has it can still send it to the network, and the money leaves anyway. Release it only if you know the payment was never signed, or after asking the recipient."
-msgstr "署名済みの支払いは、予約を解除しても、その取引を持つ人がネットワークに送信でき、資金が支払われます。一度も署名していないと確信できる場合か、受取人に確認した場合にのみ解除してください。"
+msgstr "確保を解除しても、支払いがすでに署名されていれば、それを持っている人はネットワークに送信でき、資金は支払われます。署名していないと分かっている場合か、受取人に確認した後でのみ確保を解除してください。"
 
 msgid "Import a checkpoint"
 msgstr "チェックポイントをインポート"
@@ -791,7 +782,7 @@ msgstr "インポートを拒否しました。チェックポイントファイ
 
 #. runtime
 msgid "Imported checkpoint at block {}. Its GSHP1 history sample was verified on this device."
-msgstr "ブロックでインポートされたチェックポイント {}それは GSHP1 この装置で歴史サンプルが確認された"
+msgstr "ブロック {} のチェックポイントを読み込みました。この端末で GSHP1 履歴のサンプルを検証しました。"
 
 msgid "Importing checkpoint…"
 msgstr "チェックポイントをインポート中…"
@@ -812,11 +803,11 @@ msgstr "請求書の支払い"
 
 #. runtime
 msgid "Reply ready — send it to the invoice issuer"
-msgstr "返信の準備ができました。請求書の発行者に送ってください。"
+msgstr "返信ができました。請求書の発行者に送信してください。"
 
 #. runtime
 msgid "Invoice session ended. Check the payment before issuing a new invoice."
-msgstr "請求書セッションが終了しました。新しい請求書を発行する前に支払いを確認してください。"
+msgstr "請求書のセッションが終了しました。新しい請求書を発行する前に支払いを確認してください。"
 
 #. runtime
 msgid "Invoice to pass on"
@@ -827,17 +818,17 @@ msgstr "本当に彼らなのか？"
 
 #. runtime
 msgid "It cannot be paid to."
-msgstr "支払いはできない"
+msgstr "このアドレスには支払えません。"
 
 #. runtime
 msgid "It is sent again by itself. Check the connection. Open the payment in Recent payments: there you can send it to the network again now. If Tor is closed on this network: try Tor bridges, allow direct sending in the options of the first screen, or switch Tor off — the node then sees your address."
-msgstr "それは自動的に再送信されます。接続を確認してください。最近の支払いを最後に開きます。そこでネットワークに再送ることができます。このネットワーク上で Tor が閉じている場合は、Tor ブリッジを試して、最初のスクリーンのオプションで直接送信を許可し、または Tor を無効にしてください。ノードはそのときあなたのアドレスを見ることができます。"
+msgstr "自動で再送します。接続を確認してください。「最近の支払い」で該当する支払いを開くと、すぐにネットワークへ再送できます。このネットワークで Tor が遮断されている場合は、Tor ブリッジを試すか、最初の画面で直接送信を許可するか、Tor をオフにしてください。直接送信ではノードにアドレスが見えます。"
 
 msgid "Keep it reserved"
 msgstr "予約を維持"
 
 msgid "Keep the wallet unlocked until this payment is signed. Closing or locking it ends the signing session."
-msgstr "この支払いが署名されるまでウォレットをロック解除しておく。閉じたりロックしたりすると署名セッションが終了します。"
+msgstr "この支払いに署名するまでウォレットをロック解除したままにしてください。閉じるかロックすると署名セッションは終了します。"
 
 msgid "Key copied"
 msgstr "キーをコピーしました"
@@ -849,26 +840,26 @@ msgid "Later starts use the compact point saved by this wallet. Your keys and pa
 msgstr "後でこのウォレットで保存されたコンパクトポイントを使用します。鍵と支払いはこのプロファイルに残ります。"
 
 msgid "Let the wallet choose the outputs"
-msgstr "ウォレットに出力を選択させる"
+msgstr "出力の選択をウォレットに任せる"
 
 msgid "Let's check the words are written down"
-msgstr "言葉が書かれているか確認しましょう"
+msgstr "単語を書き留めたか確認しましょう"
 
 #. runtime
 msgid "Line {} is not a bridge line: it should read like obfs4 203.0.113.7:443 <40 hex digits> cert=…"
-msgstr "行 {} はブリッジ行ではありません。 obfs4 203.0.113.7:443 <40 hex digits> cert=... のように読むべきです。"
+msgstr "{} 行目はブリッジの形式ではありません。例: obfs4 203.0.113.7:443 <40 桁の 16 進数> cert=…"
 
 #. runtime
 msgid "Line {} is too long for a bridge line"
-msgstr "{}号線は橋上線になるには長すぎる"
+msgstr "{} 行目はブリッジ行としては長すぎます"
 
 #. runtime
 msgid "Line {}: a message key starts with npub1"
-msgstr "線 {}メッセージキーは npub1 で始まります"
+msgstr "{} 行目：メッセージキーは npub1 で始まります"
 
 #. runtime
 msgid "Line {}: the address is broken or of the other network"
-msgstr "{}行: アドレスが破損しているか、他のネットワークのものです"
+msgstr "{} 行目: アドレスの形式が不正か、別のネットワーク用です"
 
 #. runtime
 msgid "Local checkpoint"
@@ -886,27 +877,27 @@ msgid "Look-alike letters"
 msgstr "見分けにくい文字"
 
 msgid "Mainnet is real GRIN. Testnet is practice coins that are worth nothing."
-msgstr "Mainnet 本物だ GRINあなたは　どこにいるの？ Testnet 何の価値もないコインを 練習するのです"
+msgstr "Mainnet の GRIN には実際の価値があります。Testnet は価値のない練習用のコインです。"
 
 msgid "Mainnet. "
 msgstr "Mainnet。"
 
 #. runtime
 msgid "Make a new point"
-msgstr "新しいポイントを作成"
+msgstr "新しい開始点を作る"
 
 msgid "Make an invoice"
 msgstr "請求書を作成"
 
 #. runtime
 msgid "Make my own starting point"
-msgstr "自分の出発点を作る"
+msgstr "自分の開始点を作る"
 
 msgid "Make sure nobody sees the screen. Whoever knows the words controls the money."
-msgstr "スクリーンを見ないで 言葉を知ってる人が 金を支配する"
+msgstr "誰にも画面を見られないようにしてください。単語を知っている人は誰でも資金を動かせます。"
 
 msgid "Make the Slatepack text"
-msgstr "それを Slatepack テキスト"
+msgstr "Slatepack テキストを作成"
 
 msgid "Making the point…"
 msgstr "ポイントを作る..."
@@ -923,7 +914,7 @@ msgstr "メッセージ配信"
 
 #. runtime
 msgid "Message delivery does not work — see the log"
-msgstr "メッセージの配信ができません。ログを参照してください。"
+msgstr "メッセージを配送できません。ログを確認してください。"
 
 #. runtime
 msgid "Message delivery is hindered"
@@ -931,11 +922,11 @@ msgstr "メッセージの送信が妨げられています"
 
 #. runtime
 msgid "Message delivery is not set up — payments go by hand (Slatepack)"
-msgstr "メッセージの配信は設定されていません - 手動で支払いを行います (Slatepack)"
+msgstr "メッセージの配送が未設定です。支払いは手動（Slatepack）で送ります。"
 
 #. runtime
 msgid "Message delivery is starting"
-msgstr "メッセージの配信を開始"
+msgstr "メッセージ配信を開始しています"
 
 #. runtime
 msgid "Message delivery stopped"
@@ -943,31 +934,31 @@ msgstr "メッセージの配信が停止しました"
 
 #. runtime
 msgid "Message key"
-msgstr "メッセージ用の鍵"
+msgstr "メッセージキー"
 
 msgid "Message keys (npub1…)"
-msgstr "メッセージキー (npub1...)"
+msgstr "メッセージキー（npub1…）"
 
 msgid "Message keys one a line; wallet addresses one a line, each on the line of its key (a line may be left empty). The contacts get the names “Contact 1”, “Contact 2”…"
-msgstr "メッセージ鍵を1行に1つ入力します。ウォレットアドレス欄には対応する鍵と同じ行番号にアドレスを入力します。アドレスの行は空欄でもかまいません。連絡先には「連絡先1」「連絡先2」のような名前が付きます。"
+msgstr "メッセージキーとウォレットアドレスをそれぞれ 1 行に 1 件入力します。対応するキーとアドレスは同じ行番号にします。アドレスの行は空欄にできます。連絡先には「連絡先 1」「連絡先 2」…の名前が付きます。"
 
 msgid "Messages (Nostr)"
 msgstr "メッセージ（Nostr）"
 
 #. runtime
 msgid "Messages (Nostr): do not work without Tor — payments go by hand"
-msgstr "メッセージ (Nostr): Tor なしでは動作しません - 手作業で支払います"
+msgstr "メッセージ（Nostr）は Tor なしでは使えません。支払いは手動です。"
 
 #. runtime
 msgid "Messages (Nostr): switched off — payments to contacts go by hand"
-msgstr "メッセージ (Nostr): オフ - 連絡先への支払いは手動"
+msgstr "メッセージ（Nostr）はオフです。連絡先への支払いは手動です。"
 
 msgid "Messages and payments to saved contacts travel through Nostr servers, over Tor. Off: the program for them is not started; payments go by hand or to an address."
 msgstr "保存した連絡先へのメッセージと支払いは Nostr サーバを経由して Tor を介して送信されます。オフ: プログラムを起動しません。支払いを手動またはアドレスに行います。"
 
 #. runtime
 msgid "Messages go over Tor"
-msgstr "メッセージは Tor を通過します"
+msgstr "メッセージは Tor 経由で送られます"
 
 msgid "More"
 msgstr "その他"
@@ -1024,31 +1015,31 @@ msgstr "いいえ"
 
 #. runtime
 msgid "No bridge lines: paste at least one"
-msgstr "ブリッジ線がありません: 少なくとも 1 つ貼り付けます"
+msgstr "ブリッジ行がありません：1 行以上貼り付けてください"
 
 #. runtime
 msgid "No connection to the chain"
-msgstr "チェーンに接続しない"
+msgstr "チェーンに接続していません"
 
 msgid "No contacts yet"
 msgstr "まだ連絡先がありません"
 
 msgid "No contacts yet."
-msgstr "まだ連絡はない"
+msgstr "まだ連絡先がありません。"
 
 msgid "No files yet. Put a .txt or .slatepack file into this folder: "
-msgstr "ファイルはまだありません。 .txt または .slatepack ファイルをこのフォルダに置いてください: "
+msgstr "ファイルはまだありません。このフォルダーに .txt または .slatepack ファイルを入れてください: "
 
 msgid "No messages yet."
 msgstr "メッセージはまだありません。"
 
 #. runtime
 msgid "No more than nine digits after the point"
-msgstr "点の後の9桁以下"
+msgstr "小数点以下は 9 桁まで"
 
 #. runtime
 msgid "No payment this replies to"
-msgstr "支払いはありません"
+msgstr "この返信に対応する支払いがありません"
 
 #. runtime
 msgid "No payment to send"
@@ -1059,15 +1050,15 @@ msgstr "まだ支払いはありません"
 
 #. runtime
 msgid "No point can be made now: the tip is confirmed only with a caveat. Try later. Nothing was changed."
-msgstr "ヒントは警告のみで確認されます。後で試してください。何も変更されていません。"
+msgstr "先端ブロックの確認に留保があるため、今はチェックポイントを作成できません。後で再試行してください。変更はありません。"
 
 #. runtime
 msgid "No profile folder"
-msgstr "プロファイルフォルダはありません"
+msgstr "プロファイルフォルダがありません"
 
 #. runtime
 msgid "No such contact"
-msgstr "そんな接触はない"
+msgstr "その連絡先はありません"
 
 #. runtime
 msgid "No such payment"
@@ -1079,7 +1070,7 @@ msgstr "ノード"
 
 #. runtime
 msgid "None · up to 4, they get transactions first"
-msgstr "なし · 4 までは、トランザクションを先に取得します"
+msgstr "なし · 最大 4 件。取引は先にこれらのノードへ送信します"
 
 #. runtime
 msgid "Not an address of your contacts"
@@ -1087,7 +1078,7 @@ msgstr "連絡先のアドレスではありません"
 
 #. runtime
 msgid "Not enough money with the fee"
-msgstr "費用が足りない"
+msgstr "手数料を含めると残高が足りません"
 
 #. runtime
 msgid "Not one of your contacts"
@@ -1095,54 +1086,51 @@ msgstr "あなたの連絡先ではありません"
 
 #. runtime
 msgid "Nothing was changed."
-msgstr "何も変わらなかった"
+msgstr "何も変更されていません。"
 
 msgid "Nothing went wrong since the wallet was opened."
-msgstr "財布を開けてから 何も悪くなかった"
+msgstr "ウォレットを開いてから問題は発生していません。"
 
 msgid "Off"
 msgstr "オフ"
 
-msgid "Off · nodes will see the IP of "
-msgstr "オフノードは次の IP を見る "
-
 msgid "Off · payments to contacts go by hand"
-msgstr "オフ 連絡先への支払いは手作業"
+msgstr "オフ · 連絡先への支払いは手動"
 
 msgid "On"
 msgstr "オン"
 
 msgid "On: if Tor does not work, a payment goes out without it and the node sees your address. Off: the wallet waits for Tor."
-msgstr "オン: if Tor ノードはあなたのアドレスを見ることができます。 Torあなたは　どこにいるの？"
+msgstr "オンの場合、Tor が使えなければ Tor を経由せずに支払いを送信し、ノードにアドレスが見えます。オフの場合は Tor を待ちます。"
 
 msgid "Once more"
 msgstr "もう一度"
 
 msgid "Once signed, the payment cannot be cancelled. You pass the reply to whoever issued the invoice; they complete the payment and send it to the network."
-msgstr "一度署名されたら、支払いはキャンセルできません。 あなたは返事を請求書を発行した人に渡します。彼らは支払いを完了し、ネットワークに送ります。"
+msgstr "署名すると支払いを取り消せません。請求書の発行者に返信を渡すと、発行者が支払いを完了してネットワークへ送信します。"
 
 msgid "One bridge a line, as Tor gives them. Fresh ones: bridges.torproject.org, or the Telegram bot @GetBridgesBot."
-msgstr "Tor が提供するように 線ごとに一つのブリッジ 新しいものは bridges.torproject.org か Telegram ボット @GetBridgesBot です"
+msgstr "Tor が提供する形式で、1 行に 1 件のブリッジを入力してください。新しいブリッジは bridges.torproject.org または Telegram ボット @GetBridgesBot で入手できます。"
 
 #. runtime
 msgid "One of the chosen outputs cannot be spent now: it is held by another payment or is not mature yet"
-msgstr "選択した出力の一つは現在使えません。他の支払いで保持されていますか、まだ期限が到来していません。"
+msgstr "選択した出力の 1 件は別の支払いで確保されているか、未成熟のため、今は使用できません"
 
 #. runtime
 msgid "One of the chosen outputs is marked “not to be spent”"
-msgstr "選択した出力のうち１つを「消費しない」とマークする。"
+msgstr "選択した出力の 1 件は「使用しない」に設定されています"
 
 #. runtime
 msgid "One of the chosen outputs is marked “not to be spent”: confirm below that it is spent in this payment, or take it out of the choice"
-msgstr "選択した出力の一つが「使わない」にマークされています。この支払いで使うことを確認するか、選択から外すかを下で確認してください。"
+msgstr "選択した出力の 1 件は「使用しない」に設定されています。この支払いに使うことを下で確認するか、選択から外してください。"
 
 #. runtime
 msgid "One of the chosen outputs is no longer in the wallet: open the list again"
-msgstr "選択した出力の一つがウォレットにありません。リストを再開します。"
+msgstr "選択した出力の 1 件はウォレットにありません。一覧を開き直してください。"
 
 #. runtime
 msgid "Only digits and one point or comma in an amount"
-msgstr "金額の数字と点またはコンマのみ"
+msgstr "金額には数字と、小数点またはカンマ 1 つだけを使用できます"
 
 msgid "Open the conversation in a window of its own"
 msgstr "会話を別のウィンドウで開く"
@@ -1157,7 +1145,7 @@ msgid "Or a Slatepack you were sent: a payment or an invoice"
 msgstr "あるいは Slatepack 送られてきた支払いや請求書"
 
 msgid "Or a Slatepack you were sent: a payment, an invoice, or the answer to your invoice"
-msgstr "あるいは Slatepack 支払いや請求書 請求書に対する返事など"
+msgstr "または受け取った Slatepack：支払い、請求書、請求書への返信"
 
 msgid "Outgoing only"
 msgstr "送金のみ"
@@ -1170,7 +1158,7 @@ msgstr "Tor経由でgrin1アドレスへ"
 
 #. runtime
 msgid "Over Tor, sender unverified"
-msgstr "Tor を通して、送信者を確認していません"
+msgstr "Tor 経由、送信者は未確認"
 
 msgid "Own nodes"
 msgstr "自分のノード"
@@ -1192,19 +1180,19 @@ msgid "P"
 msgstr "P"
 
 msgid "Pass on this text"
-msgstr "このテキストを送信"
+msgstr "このテキストを渡す"
 
 #. runtime
 msgid "Pass on to the recipient"
-msgstr "受信者に転送"
+msgstr "受取人に渡す"
 
 #. runtime
 msgid "Pass this text to the sender. The money arrives when they sign the payment and the transaction is in a block."
-msgstr "このテキストを送信者に渡す 彼らが支払いにサインしたら 金が届く 取引はブロックで"
+msgstr "このテキストを送金者に渡してください。送金者が署名し、取引がブロックに入ると入金されます。"
 
 #. runtime
 msgid "Pass this text to whoever pays you. Paste their answer below: the wallet checks it against this invoice and signs its part. The money is yours when the payment is in a block."
-msgstr "このテキストをお金を払う人に渡してください。彼らの答えを下に貼り付けてください。ウォレットはこの請求書とチェックし、その部分に署名します。支払いがブロックで行われた場合、お金はあなたのものになります。"
+msgstr "このテキストを支払う人に渡してください。下に返信を貼り付けると、ウォレットが請求書と照合して署名します。支払いがブロックに入ると入金されます。"
 
 msgid "Password"
 msgstr "パスワード"
@@ -1212,15 +1200,12 @@ msgstr "パスワード"
 msgid "Password and words"
 msgstr "パスワードと単語"
 
-msgid "Password for "
-msgstr "パスワード："
-
 msgid "Paste"
 msgstr "貼り付け"
 
 #. runtime
 msgid "Paste the payer's answer"
-msgstr "支払者の答えを貼り付け"
+msgstr "支払者の返信を貼り付け"
 
 #. runtime
 msgid "Paste the recipient's reply"
@@ -1239,7 +1224,7 @@ msgid "Paul"
 msgstr "ポール"
 
 msgid "Pay the invoice"
-msgstr "請求書を払え"
+msgstr "請求書を支払う"
 
 #. runtime
 msgid "Payment"
@@ -1257,18 +1242,18 @@ msgstr "支払いの準備完了"
 
 #. runtime
 msgid "Payment prepared — Tor did not take it"
-msgstr "支払い準備完了 — Tor は受け取らなかった"
+msgstr "支払いは準備済み — Tor が受け付けませんでした"
 
 #. runtime
 msgid "Payment sent over Tor"
-msgstr "送金 Tor"
+msgstr "Tor 経由で送金しました"
 
 #. runtime
 msgid "Payments still go by hand (Slatepack). It is started again by itself; Tor may be blocked on this network."
-msgstr "支払いはまだ手動で行われています (Slatepack)。自動的に再起動されます。このネットワークでは Tor がブロックされている可能性があります。"
+msgstr "支払いは引き続き手動（Slatepack）です。配送サービスは自動で再起動します。このネットワークでは Tor が遮断されている可能性があります。"
 
 msgid "Phrase to find you in Nostr"
-msgstr "Nostr で見つけるフレーズ"
+msgstr "Nostr であなたを見つけるためのフレーズ"
 
 msgid "Point from another device"
 msgstr "他のデバイスからのポインティング"
@@ -1283,7 +1268,7 @@ msgid "QR code"
 msgstr "QRコード"
 
 msgid "QR code to a file"
-msgstr "QR コードをファイルに書き込み"
+msgstr "QR コードをファイルに保存"
 
 msgid "Read the text"
 msgstr "テキストを読む"
@@ -1302,7 +1287,7 @@ msgid "Receive and copy the address"
 msgstr "アドレスを受信してコピー"
 
 msgid "Received after"
-msgstr "これ以降に受取"
+msgstr "受取済みの基準："
 
 msgid "Recent payments"
 msgstr "最近の支払い"
@@ -1318,15 +1303,15 @@ msgid "Recipient's address"
 msgstr "受取人のアドレス"
 
 msgid "Recipient's address (optional)"
-msgstr "受信者の住所 (オプション)"
+msgstr "受取人のアドレス（任意）"
 
 #. runtime
 msgid "Release starting point. History up to it was checked by sampling its work."
-msgstr "リリース開始点。作業をサンプルして、それまでの履歴をチェックしました。"
+msgstr "リリースの開始点。ここまでの履歴は作業量のサンプリングで検証されています。"
 
 #. runtime
 msgid "History checked at {} sampled points. Under the sampling assumptions, at least {}.{}% of the claimed work is backed by valid PoW."
-msgstr "履歴を {} 点抽出して確認しました。この抽出条件では、申告された作業の少なくとも {}.{}% は有効な PoW により確認されています。"
+msgstr "{} か所のサンプルで履歴を検証しました。サンプリングの前提の下で、申告された作業量の少なくとも {}.{}% は有効な PoW で裏付けられています。"
 
 msgid "Release the reserve"
 msgstr "予約を解除"
@@ -1335,14 +1320,14 @@ msgid "Releasing…"
 msgstr "確保を解除中…"
 
 msgid "Repeat the password"
-msgstr "パスワードを繰り返します"
+msgstr "パスワードを再入力"
 
 #. runtime
 msgid "Reply to the sender"
 msgstr "送信者に返信"
 
 msgid "Requesting the full output scan…"
-msgstr "全出力スキャンを要求中..."
+msgstr "出力の全スキャンを要求中…"
 
 msgid "Rescan old wallet outputs"
 msgstr "古いウォレット出力を再スキャン"
@@ -1357,7 +1342,7 @@ msgid "Restore a wallet from words"
 msgstr "復元用の単語でウォレットを復元"
 
 msgid "Restore from words"
-msgstr "復元フレーズから復元"
+msgstr "復元用の単語から復元"
 
 msgid "Restoring…"
 msgstr "復元中…"
@@ -1367,7 +1352,7 @@ msgid "Review payment"
 msgstr "支払いを確認"
 
 msgid "Review the payment reserve"
-msgstr "支払予備金の見直し"
+msgstr "支払いの確保を確認"
 
 #. runtime
 msgid "SEARCHING"
@@ -1380,14 +1365,14 @@ msgid "Save"
 msgstr "保存"
 
 msgid "Save a changed address first: the code is of the saved one, and the mark goes when the address changes."
-msgstr "変更したアドレスを先に保存: コードは保存したもので、アドレスが変更されるとマークは消えます。"
+msgstr "変更したアドレスを先に保存してください。コードは保存済みのアドレスに対応し、アドレスを変更すると確認マークが消えます。"
 
 #. runtime
 msgid "Save checkpoint to a new .gshp file"
 msgstr "チェックポイントを新しい .gshp ファイルに保存"
 
 msgid "Save checkpoint to one file…"
-msgstr "チェックポイントを一つのファイルに保存..."
+msgstr "チェックポイントを 1 つのファイルに保存…"
 
 msgid "Save this wallet’s verified checkpoint and GSHP1 proof together. You can send the file to another device. This is a local copy without wallet keys or funds."
 msgstr "このウォレットのチェックポイントと GSHP1 証明を一緒に保存します。ファイルを他のデバイスに送信できます。これはウォレットの鍵や資金を含まないローカルコピーです。"
@@ -1398,7 +1383,7 @@ msgstr "保存しました。次のロック解除時に使用します。"
 
 #. runtime
 msgid "Saved. It takes effect at the next unlock."
-msgstr "次のロック解除時に有効になります。"
+msgstr "保存しました。次のロック解除時に反映されます。"
 
 #. runtime
 msgid "Saved: {}"
@@ -1408,17 +1393,17 @@ msgid "Saving checkpoint…"
 msgstr "チェックポイントを保存中…"
 
 msgid "Saving your startup choice…"
-msgstr "起動選択を保存中..."
+msgstr "起動時の選択を保存中…"
 
 msgid "Saving…"
 msgstr "保存中…"
 
 #. runtime
 msgid "Search for old money"
-msgstr "古銭探し"
+msgstr "古い資金の検索"
 
 msgid "Search the archive for outputs belonging to this wallet, including older proof formats. It keeps the current chain checkpoint. The scan can download hundreds of MB or more. Keep the wallet unlocked and follow progress in Details."
-msgstr "このウォレットに属する出力のアーカイブを検索します。古い証明書形式を含む。現在のチェーンチェックポイントを保持します。スキャンは何百MB以上のダウンロードを可能にします。ウォレットをロック解除し、詳細で進捗を追跡してください。"
+msgstr "古い証明形式も含め、アーカイブからこのウォレットに属する出力を探します。チェーンのチェックポイントは維持します。スキャンは数百 MB 以上をダウンロードする場合があります。ロックを解除したまま「詳細」で進行状況を確認してください。"
 
 msgid "Search the whole archive for this wallet’s outputs, including older proof formats? This can download hundreds of MB or more. Keep the wallet open to follow progress above."
 msgstr "このウォレットの出力をアーカイブ全体で検索しますか？古い証明書形式を含めます。これは何百MB以上のファイルをダウンロードします。上記のプロセスを確認するには、ウォレットを開いておいてください。"
@@ -1443,7 +1428,7 @@ msgid "Send directly"
 msgstr "直接送信"
 
 msgid "Send directly if Tor fails"
-msgstr "Tor が失敗した場合直接送信"
+msgstr "Tor が使えないときは直接送信"
 
 msgid "Send it directly"
 msgstr "直接送る"
@@ -1452,25 +1437,25 @@ msgid "Send over Tor"
 msgstr "Tor 上で送信"
 
 msgid "Send over Tor to the address"
-msgstr "Tor を次のアドレスに送信"
+msgstr "Tor 経由でアドレスに送信"
 
 msgid "Send this one payment without Tor? The node that takes it sees the address of your device. Other payments still go through Tor."
-msgstr "Tor を使わずにこの支払いを送信しますか？ 受け取るノードはデバイスのアドレスを見ます。他の支払いは Tor を使用します。"
+msgstr "この支払いだけ Tor を経由せずに送信しますか？受け取るノードには端末のアドレスが見えます。他の支払いは引き続き Tor を経由します。"
 
 msgid "Send this payment directly"
 msgstr "この支払いを直接送る"
 
 #. runtime
 msgid "Send this text to the recipient any way you like. They paste it into their wallet and send a reply back — paste the reply below."
-msgstr "このテキストを受信者に好きな方法で送信します。受信者はそれをウォレットに貼り付け、返信を送ります。返信を下に貼りつけてください。"
+msgstr "このテキストを好きな方法で受取人に送ってください。相手は自分のウォレットに貼り付けて返信を送ります — その返信を下に貼り付けます。"
 
 #. runtime
 msgid "Send this text to the recipient any way you like. They paste it into their wallet and send a reply — paste the reply below. The money is reserved until the payment is signed or cancelled."
-msgstr "このメッセージを受信者に好きな方法で送信します。受信者はそれをウォレットに貼り付けて返信を送ります。返信を下に貼りつけてください。お金は支払いに署名するかキャンセルするまで保持されます。"
+msgstr "このテキストを好きな方法で受取人に送ってください。相手は自分のウォレットに貼り付けて返信を送ります — その返信を下に貼り付けます。支払いに署名するか取り消すまで、資金は確保されます。"
 
 #. runtime
 msgid "Send this text to whoever issued the invoice. They complete the payment and send it to the network; until then the money stays reserved. If the text is lost, read the same invoice again: the wallet gives this reply again and pays nothing twice."
-msgstr "このメッセージを請求書を発行した人に送信します。彼らは支払いを完了し、ネットワークに送ります。その時までお金は予約されています。テキストがなくなったら、同じ請求書の読み込みを繰り返します。ウォレットはこの返事を繰り戻し、二度と支払いはしません。"
+msgstr "このテキストを請求書の発行者に送ってください。発行者が支払いを完了してネットワークへ送信するまで、資金は確保されます。テキストを紛失した場合は同じ請求書をもう一度読み込んでください。同じ返信が得られ、二重に支払うことはありません。"
 
 msgid "Send to the contact"
 msgstr "コンタクトに送信"
@@ -1499,10 +1484,10 @@ msgid "Show the Slatepack text"
 msgstr "Slatepack のテキストを表示"
 
 msgid "Show the check code"
-msgstr "チェックコードを表示"
+msgstr "確認コードを表示"
 
 msgid "Show the payment as it came"
-msgstr "支払いを受け取ったときに表示します"
+msgstr "届いたままの支払いを表示"
 
 msgid "Show the text"
 msgstr "テキストを表示"
@@ -1514,23 +1499,23 @@ msgid "Show the words again"
 msgstr "単語を再度表示"
 
 msgid "Show them again"
-msgstr "もう一度見せる"
+msgstr "もう一度表示"
 
 #. runtime
 msgid "Sign"
 msgstr "署名"
 
 msgid "Sign and send"
-msgstr "サインして送信"
+msgstr "署名して送信"
 
 msgid "Sign and wait for Tor"
-msgstr "Tor に署名して待つ"
+msgstr "署名して Tor を待つ"
 
 msgid "Sign the payment"
 msgstr "支払いに署名"
 
 msgid "Sign, and send this one directly"
-msgstr "署名して直接送る"
+msgstr "署名してこの支払いを直接送る"
 
 #. runtime
 msgid "Signed payment"
@@ -1538,32 +1523,32 @@ msgstr "署名済みの支払い"
 
 #. runtime
 msgid "Signed, not in a block yet. The wallet keeps sending it through Tor by itself. If Tor does not come up, choose below: wait for Tor and try again; send this one payment directly — the node then sees the address of your device; or switch Tor off for everything, so that you are not asked again. This text can be passed to the recipient as proof that you signed. A signed payment cannot be cancelled; while it is in no block you can try to take it back - below."
-msgstr "署名済みですが、まだブロックには含まれていません。ウォレットはTor経由で自動送信を続けます。Torに接続できない場合は、Torを待って再試行する、この支払いだけ直接送信する（ノードに端末のネットワークアドレスが見えます）、または今後確認されないようすべての接続でTorをオフにする、のいずれかを選べます。このテキストは署名の証明として受取人に渡せます。署名済みの支払いは取り消せません。ブロックに含まれるまでは、下の操作で資金の取り戻しを試せます。"
+msgstr "署名済みですが、まだブロックに入っていません。ウォレットは Tor 経由で自動再送します。Tor に接続できない場合は、Tor を待って再試行する、この支払いだけ直接送信する、または今後確認されないよう Tor をすべての送信でオフにする、のいずれかを下で選んでください。直接送信ではノードに端末のアドレスが見えます。このテキストを署名の証拠として受取人に渡せます。署名済みの支払いは取り消せませんが、ブロックに入るまでは下で取り戻しを試せます。"
 
 #. runtime
 msgid "Signed. The outputs are held until the payment is in a block; it has its line in the payments."
-msgstr "署名された。出力は支払いがブロックに入るまで保持されます。支払いには行があります。"
+msgstr "署名済みです。支払いがブロックに入るまで出力は確保されます。支払い一覧に記録があります。"
 
 #. runtime
 msgid "Signing session ended. Check this payment before starting a new Slatepack."
-msgstr "署名セッションが終了しました。新しい Slatepack を開始する前にこの支払いを確認してください。"
+msgstr "署名セッションが終了しました。新しい Slatepack を作る前にこの支払いを確認してください。"
 
 #. runtime
 msgid "Signing…"
 msgstr "署名中…"
 
 msgid "Spend it in this payment"
-msgstr "この支払いに使え"
+msgstr "この支払いで使う"
 
 msgid "Start a new check from genesis? The wallet will lock, ending pending signing sessions. Unlock to begin the download."
-msgstr "genesis から新しいチェックを開始しますか？ウォレットはロックされ、署名待ちのセッションが終了します。ロックを解除してダウンロードを開始します。"
+msgstr "最初のブロックから検証し直しますか？ウォレットがロックされ、進行中の署名セッションは終了します。ロックを解除するとダウンロードが始まります。"
 
 msgid "Start full output scan"
-msgstr "全出力スキャンを開始"
+msgstr "出力の全スキャンを開始"
 
 #. runtime
 msgid "Started from this wallet’s compact point after its own header check from genesis."
-msgstr "このウォレットのコンパクトポイントからゲニシスから自身のヘッダチェックを行った後に始めました。"
+msgstr "最初のブロックからヘッダーを自分で検証した後、このウォレットのコンパクトなチェックポイントから起動しました。"
 
 #. runtime
 msgid "Starting point"
@@ -1573,11 +1558,11 @@ msgid "State"
 msgstr "状態"
 
 msgid "Stop trying the bridges"
-msgstr "ブリッジはやめろ"
+msgstr "ブリッジの試行をやめる"
 
 #. runtime
 msgid "Sure, sending now"
-msgstr "もちろん　送信中です"
+msgstr "はい、今送ります"
 
 msgid "Switch Nostr off? Without it there are no messages and no payments to saved contacts; everything else works. The wallet locks and asks for the password again."
 msgstr "スイッチ Nostr それが無ければ メッセージや 保存した連絡先への支払いはできません 他のすべては機能します"
@@ -1595,7 +1580,7 @@ msgid "Switch Tor off? Without it there are no payments to an address and no mes
 msgstr "Tor をオフにしますか？ アドレス宛ての支払いやメッセージは利用できなくなります。取引はネットワークに直接送られ、ノードに端末の IP アドレスが見えます。ウォレットがロックされ、パスワードが再度必要になります。"
 
 msgid "Switch Tor on? It takes effect at once; Tor needs a little time to come up."
-msgstr "Tor を有効にしますか？すぐに有効になります。Tor が起動するのに少し時間がかかります。"
+msgstr "Tor をオンにしますか？設定はすぐに反映されますが、接続まで少し時間がかかります。"
 
 msgid "Switch Tor on? The wallet locks and asks for the password again."
 msgstr "Tor を有効にしますか？ウォレットはロックされ、パスワードを再度入力してください。"
@@ -1616,23 +1601,23 @@ msgid "Synchronisation numbers"
 msgstr "同期の詳細"
 
 msgid "Take it back"
-msgstr "それを取り戻せ"
+msgstr "取り戻す"
 
 msgid "Take small ones along with payments"
-msgstr "支払いと一緒に小さなものを取って"
+msgstr "小さな出力も支払いに含める"
 
 msgid "Take the mark off"
-msgstr "マークを取って"
+msgstr "マークを外す"
 
 msgid "Take this payment back"
-msgstr "この支払いを取り下げて"
+msgstr "この支払いを取り戻す"
 
 #. runtime
 msgid "Take this payment back? The wallet signs a second payment of the same money - to itself: {} GRIN return to you, the fee is {} GRIN more. Only one of the two can be in a block, and it is not sure to be this one: if the first payment has reached the network, or the recipient sends it there, it may get into a block all the same - then the payment stands and only this try is lost. Without a connection it waits like any payment. Until one of them is in a block the payment is shown as “being taken back”, and the wallet stops sending the first one."
-msgstr "この支払いの取り戻しを試みますか？ウォレットは同じ資金を自分宛てに送る2件目の支払いに署名します。戻る額は{} GRINで、手数料は{} GRIN増えます。ブロックに含まれるのはどちらか一方だけで、取り戻しの成功は保証されません。最初の支払いがすでにネットワークに届いている場合や受取人が送信した場合、そちらが先に含まれることがあります。その場合は元の支払いが成立し、取り戻しは失敗します。接続がなければ新しい支払いは待機します。いずれかがブロックに入るまで「取り戻し中」と表示し、最初の支払いの送信を停止します。"
+msgstr "この支払いを取り戻しますか？ウォレットは同じ資金で自分宛ての別の支払いに署名します。{} GRIN が戻り、追加手数料は {} GRIN です。ブロックに入るのは 2 件のうち 1 件だけで、どちらになるかは分かりません。元の支払いがネットワークに届いているか、受取人がそれを送信した場合、元の支払いがブロックに入り、取り戻しの試みだけが失敗することがあります。接続がなければ通常の支払いと同じように待機します。どちらかがブロックに入るまで「取り戻し中」と表示し、元の支払いの再送を止めます。"
 
 msgid "Taken from the file "
-msgstr "ファイルから取得 "
+msgstr "ファイルから読み込み "
 
 msgid "Testnet. "
 msgstr "Testnet。"
@@ -1643,19 +1628,19 @@ msgstr "テキストを調整しました"
 
 #. runtime
 msgid "Text adjusted · look-alike letters"
-msgstr "文字調整・類似文字"
+msgstr "テキストを調整 · 似た文字"
 
 #. runtime
 msgid "Thanks, it arrived"
-msgstr "ありがとう 到着しました"
+msgstr "ありがとう、届きました"
 
 #. runtime
 msgid "The Windows file dialog could not open. Try again."
-msgstr "Windows ファイルダイアログを開けませんでした。もう一度試してください。"
+msgstr "Windows のファイルダイアログを開けませんでした。再試行してください。"
 
 #. runtime
 msgid "The address of the payment is the one you checked with this contact"
-msgstr "支払い先の住所は この連絡先とチェックしたものです"
+msgstr "支払いのアドレスは、この連絡先と照合したアドレスと一致します"
 
 #. runtime
 msgid "The amount must be more than zero"
@@ -1663,32 +1648,32 @@ msgstr "金額はゼロより大きくなければなりません"
 
 #. runtime
 msgid "The answer does not name its invoice"
-msgstr "答えはその請求書の名前を示していません"
+msgstr "返信に請求書の指定がありません"
 
 #. runtime
 msgid "The choice of bridges could not be written down."
-msgstr "橋梁の選択は記録できなかった。"
+msgstr "Tor ブリッジの選択を保存できませんでした。"
 
 #. runtime
 msgid "The chosen outputs do not cover the amount and its fee: choose more, or let the wallet choose"
-msgstr "選択した出力は金額と料金をカバーしていません。もっと選択するか、ウォレットに選択させてください。"
+msgstr "選択した出力では金額と手数料をまかなえません。出力を追加するか、ウォレットに選択を任せてください。"
 
 #. runtime
 msgid "The connection to the wallet at this address was lost"
-msgstr "このアドレスのウォレットへの接続が失われました"
+msgstr "このアドレスのウォレットとの接続が切断されました"
 
 msgid "The contact finds their message key (npub1…) under “My details”. The address lets the signing window name them."
-msgstr "コンタクトは、メッセージの鍵 (npub1...) を「私の詳細」の下に見つけます。アドレスは署名ウィンドウに名前を付けることができます。"
+msgstr "相手は「自分の情報」でメッセージキー（npub1…）を確認できます。アドレスがあると、署名画面に相手の名前が表示されます。"
 
 msgid "The conversation will be here"
-msgstr "会話はここで行われる"
+msgstr "ここに会話が表示されます"
 
 msgid "The conversation with them is deleted too. Payments stay in the list of payments."
-msgstr "彼らとの会話も削除されます 支払いは支払いリストに残ります"
+msgstr "この相手との会話も削除されます。支払いは支払い一覧に残ります。"
 
 #. runtime
 msgid "The delivery server or Tor does not answer. Sending is retried; a payment can go by hand meanwhile."
-msgstr "配送サーバまたは Tor が応答しません。送信を再試みます。支払いは手動で行うことができます。"
+msgstr "配送サーバーまたは Tor から応答がありません。再送を試みます。その間も支払いは手動で渡せます。"
 
 #. runtime
 msgid "The file could not be read"
@@ -1704,38 +1689,38 @@ msgstr "ファイルはテキストではありません"
 
 #. runtime
 msgid "The file is too large to be a Slatepack text"
-msgstr "ファイルは Slatepack テキストになるには大きすぎます"
+msgstr "ファイルが大きすぎるため Slatepack テキストとして読み込めません"
 
 #. runtime
 msgid "The final text of this payment, with your signature."
-msgstr "支払い書類の最終文書 君の署名を"
+msgstr "あなたの署名を含む、この支払いの最終テキストです。"
 
 #. runtime
 msgid "The folder for Slatepack files cannot be used"
-msgstr "Slatepack ファイルのフォルダは使用できません"
+msgstr "Slatepack ファイル用フォルダーを使用できません"
 
 msgid "The invoice asks for"
-msgstr "請求書には"
+msgstr "請求額："
 
 #. runtime
 msgid "The invoice can be paid before block 4117000."
-msgstr "請求書はブロック4117000前に支払うことができる。"
+msgstr "ブロック 4117000 より前まで、この請求書に支払えます。"
 
 #. runtime
 msgid "The invoice can be paid before block {}."
-msgstr "請求書はブロック{}前に支払うことができる。"
+msgstr "この請求書はブロック {} より前に支払えます。"
 
 #. runtime
 msgid "The invoice failed the check: it is damaged, of a kind this wallet does not pay, or its time has run out"
-msgstr "請求書はチェックに失敗しました。損傷した、このウォレットで支払えない、または時間切れです。"
+msgstr "請求書を検証できませんでした。破損しているか、このウォレットでは対応しない種類か、期限切れです。"
 
 #. runtime
 msgid "Transaction signed. Track its submission and confirmations in Payments."
-msgstr "取引に署名しました。送信状況と承認数は支払い履歴で確認できます。"
+msgstr "取引に署名しました。送信状況と承認回数は支払い一覧で確認できます。"
 
 #. runtime
 msgid "Could not prepare the message. Check “Problems” and the chat connection settings, then try again."
-msgstr "送信の準備ができませんでした。「問題」とチャットの接続設定を確認してから、もう一度お試しください。"
+msgstr "メッセージを準備できませんでした。「問題」とチャットの接続設定を確認してから再試行してください。"
 
 #. runtime
 msgid "The message is empty or too long"
@@ -1743,36 +1728,36 @@ msgstr "メッセージは空か長すぎます"
 
 #. runtime
 msgid "The money stays reserved. Open “All payments”, show the payment's text and send it over Tor again or pass it by hand; or cancel the payment under “Waiting for you”."
-msgstr "お金は予約されています。「すべての支払い」を開き、支払いのテキストを表示し、Tor 上で再送信するか、手動で送信する、または「お前を待っている」の下で支払いをキャンセルする。"
+msgstr "資金は確保されたままです。「すべての支払い」でこの支払いのテキストを表示し、Tor で再送するか手動で渡してください。「あなたの対応待ち」で取り消すこともできます。"
 
 msgid "The name and the wallet address can be changed. The message key cannot: with another key it is another contact — add that one and delete this."
-msgstr "名前とウォレットアドレスは変更できます。メッセージキーは変更できません。他のキーを使うと別の連絡先になります。そのキーを追加してこれを削除してください。"
+msgstr "名前とウォレットアドレスは変更できます。別のメッセージキーは別の連絡先です。キーを変更する場合は、新しい連絡先を追加してこちらを削除してください。"
 
 #. runtime
 msgid "The network check is busy. Try again in a minute. Nothing was changed."
-msgstr "ネットワークチェックが忙しくなりました。少し後に再度試してください。何も変更されませんでした。"
+msgstr "ネットワークを検証中です。約 1 分後に再試行してください。変更はありません。"
 
 #. runtime
 msgid "The network check is missing"
-msgstr "ネットワークチェックが欠けています"
+msgstr "ネットワークチェックがありません"
 
 msgid "The network check reports"
 msgstr "ネットワークチェックレポート"
 
 #. runtime
 msgid "The network check stopped"
-msgstr "ネットワークチェックが停止しましたName"
+msgstr "ネットワークチェックが停止しました"
 
 #. runtime
 msgid "The network refused it. Look at the payment's state in the payments."
-msgstr "ネットワークが拒否しました 支払い状態を確認してください"
+msgstr "ネットワークに拒否されました。支払い一覧で状態を確認してください。"
 
 #. runtime
 msgid "The network took it. It will show as in a block once it is."
-msgstr "ネットワークがそれを取った ブロックとして表示される"
+msgstr "ネットワークが受け付けました。ブロックに入ると表示が変わります。"
 
 msgid "The network was chosen when the wallet was made"
-msgstr "ウォレットを作成したときに選択されたネットワーク"
+msgstr "ネットワークはウォレット作成時に選ばれています"
 
 #. runtime
 msgid "The password is changed."
@@ -1785,69 +1770,66 @@ msgstr "パスワードが長すぎます"
 msgid "The password is twelve characters or longer."
 msgstr "パスワードは 12 文字以上です。"
 
-msgid "The password opens the wallet "
-msgstr "パスワードがウォレットを開きます "
-
 #. runtime
 msgid "The passwords differ"
-msgstr "入力したパスワードが一致しません。"
+msgstr "パスワードが一致しません"
 
 #. runtime
 msgid "The payment as it came"
-msgstr "支払いが来た"
+msgstr "届いたままの支払い"
 
 #. runtime
 msgid "The payment did not get through Tor"
-msgstr "支払いは Tor を通じて行われませんでした"
+msgstr "支払いは Tor を通りませんでした"
 
 msgid "The payment goes over Tor straight to the wallet at this address. You sign it when that wallet replies."
-msgstr "支払いは Tor を経由して直接このアドレスのウォレットに行われます。ウォレットが応答したときに署名します。"
+msgstr "支払いは Tor 経由でこのアドレスのウォレットへ直接届きます。相手のウォレットが返信したら署名します。"
 
 msgid "The payment goes to the contact over Tor. You sign it when the contact replies."
 msgstr "支払いは Tor を通じて連絡先に送られます。 連絡先が返信するときに署名します。"
 
 #. runtime
 msgid "The payment goes to “{}” over Tor. When they reply it appears under “Waiting for you”, where you sign it. If Tor fails, this same text can be passed on by hand."
-msgstr "支払いは Tor を介して “{}” に行われます。返事が来たときは、 “Waiting for you” の下に表示され、署名することができます。 Tor が失敗した場合、同じテキストを手動で送信できます。"
+msgstr "支払いは Tor を介して “{}” に行われます。返事が来たときは、 “あなたの対応待ち” の下に表示され、署名することができます。 Tor が失敗した場合、同じテキストを手動で送信できます。"
 
 msgid "The payment history records a manual release of the reserve."
-msgstr "支払い履歴は、手動で予備金を解除したことを記録しています。"
+msgstr "支払い履歴に、確保を手動で解除したことが記録されます。"
 
 #. runtime
 msgid "The payment is prepared and the money reserved. Send it over Tor again with the button below, or pass this text to the recipient by hand and paste their reply."
-msgstr "支払いは準備され、お金は予約されました。下のボタンを使って Tor を通して再送信するか、このテキストを受信者に手動で送り、返信を貼り付けます。"
+msgstr "支払いを準備し、資金を確保しました。下のボタンで Tor 経由で再送するか、このテキストを受取人に手動で渡し、返信を貼り付けてください。"
 
 #. runtime
 msgid "The payment is still prepared and the money reserved. Send it over Tor again with the button below, pass this text on by hand and paste the reply, or cancel the payment under “Waiting for you”."
-msgstr "支払いはまだ準備中で、お金は予約されています。下のボタンで Tor を使って再送信し、このテキストを手動で送り、返事を貼り付けるか、「お待ちしています」の下で支払いをキャンセルしてください。"
+msgstr "支払いは準備済みで、資金は確保されたままです。下のボタンで Tor 経由で再送するか、テキストを手動で渡して返信を貼り付けてください。「あなたの対応待ち」から取り消すこともできます。"
 
 #. runtime
 msgid "The payment names another address than the one saved for this contact"
-msgstr "支払い名はこの連絡先のために保存されたものとは異なるアドレスです"
+msgstr "支払いのアドレスが、この連絡先に保存されたアドレスと異なります"
 
 #. runtime
 msgid "The payment names no amount"
-msgstr "支払い名は無い"
+msgstr "支払いに金額がありません"
 
 #. runtime
 msgid "The payment of an invoice is not taken back"
-msgstr "請求書の支払いは取り消さない"
+msgstr "請求書に対する支払いは取り戻せません"
 
 #. runtime
 msgid "The payment text, if the recipient lost it. Paste their reply below."
-msgstr "受信者が紛失した場合の支払いテキストです。下に彼らの返信を貼り付けてください。"
+msgstr "受取人が紛失した場合に使える支払いテキストです。下に返信を貼り付けてください。"
 
 #. runtime
 msgid "The payment went over Tor to the wallet at this address. When it answers — at once if it takes payments by itself, otherwise when its owner says yes — the payment appears under “Waiting for you”, where you sign it. If Tor does not reach it, you will see why under Problems; this same text can then be passed by hand."
-msgstr "支払いは Tor を通してこのアドレスのウォレットに送られました。 返信が来たとき、自動的に支払いを受け付けている場合はすぐに、そうでない場合は所有者がイエスと言ったときに、支払いが “Waiting for you” の下に表示され、サインすることができます。 Tor が届かない場合は、問題の項目で理由を見ることができます。同じテキストを手動で送信できます。"
+msgstr "支払いを Tor 経由でこのアドレスのウォレットに送りました。相手のウォレットが自動受取する場合はすぐに、そうでなければ所有者が承認したときに返信が届きます。その後「あなたの対応待ち」で支払いに署名できます。Tor で届かなければ「問題」に理由が表示されます。同じテキストを手動で渡せます。"
 
 #. runtime
 msgid "The payment will have no payment proof."
-msgstr "支払い証明書はない。"
+msgstr "この支払いには支払い証明が付きません。"
 
 #. runtime
 msgid "The point could not be made. Nothing was changed."
-msgstr "要点は説明できなかった。何も変更されなかった。"
+msgstr "チェックポイントを作成できませんでした。変更はありません。"
 
 #. runtime
 msgid "The point could not be saved. Nothing was changed."
@@ -1867,118 +1849,118 @@ msgstr "作成したポイントは読み込めませんでした。何も変更
 
 #. runtime
 msgid "The present point is {} blocks below the checked chain: a new one will make the next opening noticeably faster."
-msgstr "これらの結果を基に，本研究の目的を明らかにし，本研究における実験結果と比較検討した。 {} チェックされたチェーンの下のブロック 新しいブロックは次のオープンを かなり早くします"
+msgstr "現在のチェックポイントは検証済みの先端より {} ブロック前です。新しく作ると次回の起動が大幅に速くなります。"
 
 #. runtime
 msgid "The present point is {} blocks below the checked chain: a new one would save almost nothing now. It pays off past 20 000 blocks."
-msgstr "現在のチェックポイントは検証済みの先端から{}ブロック手前です。今は新しく作ってもほとんど節約できません。20 000ブロックを超えると効果があります。"
+msgstr "現在のチェックポイントは検証済みの先端より {} ブロック前です。今は新しく作ってもほとんど速くなりません。差が 20,000 ブロックを超えると効果があります。"
 
 #. runtime
 msgid "The present point is {} blocks below the checked chain: a new one would save some time at the next opening."
-msgstr "現在の点はチェックチェーンの下に{}ブロックあり、新しいチェーンは次のオープニングで時間を節約する。"
+msgstr "現在のチェックポイントは検証済みの先端より {} ブロック前です。新しく作ると次回の起動が少し速くなります。"
 
 msgid "The recipient gets"
-msgstr "受信者は"
+msgstr "受取人の受取額："
 
 msgid "The recipient's reply"
-msgstr "受信者の返信"
+msgstr "受取人の返信"
 
 #. runtime
 msgid "The reply does not match this payment and was not taken"
-msgstr "返信はこの支払いと一致しませんでしたので、受け取られませんでした"
+msgstr "返信がこの支払いと一致せず、受け付けませんでした"
 
 #. runtime
 msgid "The reply is already here — sign the payment under “Waiting for you”"
-msgstr "返事はもうここにある 支払いにサインして"
+msgstr "返信はすでに届いています。「あなたの対応待ち」で支払いに署名してください。"
 
 #. runtime
 msgid "The reply you made to this payment, if the sender lost it."
-msgstr "送信者が見失ったら 返事を書く"
+msgstr "送金者が紛失した場合に使える、この支払いへの返信です。"
 
 msgid "The rest are under “Contacts”."
 msgstr "残りは「連絡先」である。"
 
 #. runtime
 msgid "The rollback guard does not match this wallet — it must not be opened here"
-msgstr "ロールバックガードはこのウォレットと一致しません。ここで開くべきではありません。"
+msgstr "ロールバック防止ファイルがこのウォレットと一致しません。ここでは開かないでください。"
 
 #. runtime
 msgid "The sender named no address."
-msgstr "送信者は住所を明記していません。"
+msgstr "送信者はアドレスを示していません。"
 
 msgid "The sender pays the network fee."
-msgstr "送信者はネットワーク料金を支払う。"
+msgstr "ネットワーク手数料は送信者が支払います。"
 
 #. runtime
 msgid "The sender's text of this payment, as your wallet got it. It is kept with the payment."
-msgstr "送信者のメールアドレスを入力してください。ウォレットに送信されました。メールは送信時に保存されます。"
+msgstr "送金者から受け取った支払いテキストです。支払いと一緒に保存されています。"
 
 #. runtime
 msgid "The sender's wallet no longer waits for the answer. Nothing was signed; ask them to send again"
-msgstr "送信者のウォレットはもはや応答を待っていません。何も署名されていません。もう一度送信を依頼してください。"
+msgstr "送金者のウォレットはもう返信を待っていません。署名していません。送金者にもう一度送るよう依頼してください。"
 
 #. runtime
 msgid "The signature may have happened, there is no result. This payment is not signed again — follow it in the payments"
-msgstr "署名が行われたかもしれませんが、結果はありません。この支払いはもう一度署名されません。支払いに従ってください。"
+msgstr "署名が済んだ可能性がありますが、結果は不明です。この支払いには再署名しません。支払い一覧で状況を確認してください。"
 
 #. runtime
 msgid "The signing session for {} GRIN ended. Review the payment before starting a new exchange."
-msgstr "{} GRIN の署名セッションが終了しました。新しい取引を開始する前に支払いを確認してください。"
+msgstr "{} GRIN の署名セッションが終了しました。新しいやり取りを始める前に支払いを確認してください。"
 
 #. runtime
 msgid "The taking back is signed and goes to the network. Follow both lines in the payments: one of the two will be in a block."
-msgstr "取り戻しは署名され、ネットワークに送られます。支払いにおいて両行に従ってください。片方はブロックになります。"
+msgstr "取り戻しの取引に署名し、ネットワークへ送信します。支払い一覧で両方の取引を確認してください。どちらか一方だけがブロックに入ります。"
 
 #. runtime
 msgid "The text failed the check: it is another payment or it is damaged"
-msgstr "テキストがチェックに失敗しました。他の支払いか、破損しています。"
+msgstr "テキストを検証できませんでした。別の支払いか、テキストが破損しています。"
 
 msgid "The wallet and everything it keeps are removed from this computer. After that only your 24 words bring the money back. To show that you have them, type the two words with these numbers."
-msgstr "このコンピューターからウォレットとそのデータがすべて削除されます。その後、資金の復元に使えるのは24個の復元用単語だけです。指定された2つの番号の単語を入力してください。"
+msgstr "ウォレットとその中のすべてがこのパソコンから削除されます。その後は 24 語だけが資金を取り戻せます。単語を持っていることを示すため、指定された番号の 2 語を入力してください。"
 
 #. runtime
 msgid "The wallet at this address did not answer in time"
-msgstr "このアドレスのウォレットは時間通りに応答しませんでした"
+msgstr "このアドレスのウォレットが時間内に応答しませんでした"
 
 #. runtime
 msgid "The wallet at this address does not take payments this way"
-msgstr "このアドレスのウォレットはこの方法では支払いを受け付けません"
+msgstr "このアドレスのウォレットはこの方法で支払いを受け取りません"
 
 #. runtime
 msgid "The wallet at this address refused: {}"
-msgstr "このアドレスのウォレットは拒否されました: {}"
+msgstr "このアドレスのウォレットが拒否しました：{}"
 
 #. runtime
 msgid "The recipient wallet is busy (HTTP {}). Try again in {} s."
-msgstr "受取人のウォレットが混み合っています（HTTP {}）。{} 秒後にもう一度お試しください。"
+msgstr "受取人のウォレットは処理中です（HTTP {}）。{} 秒後に再試行してください。"
 
 #. runtime
 msgid "The recipient wallet is busy (HTTP {}). Try again later."
-msgstr "受取人のウォレットが混み合っています（HTTP {}）。しばらくしてからもう一度お試しください。"
+msgstr "受取人のウォレットは処理中です（HTTP {}）。後で再試行してください。"
 
 #. runtime
 msgid "The reply was saved. Tor did not confirm it queued the reply. Pass this Slatepack to the sender by hand."
-msgstr "返信を保存しました。Tor から送信待ちに追加したという確認はありません。この Slatepack を送信者に手動で渡してください。"
+msgstr "返信を保存しました。Tor では返信が送信待ちに入ったことを確認できませんでした。この Slatepack を送金者に手動で渡してください。"
 
 #. runtime
 msgid "The wallet closed before a signed result for {} GRIN was saved in this profile. This Slatepack can no longer be signed. Check the original payment and its reserve before starting another exchange."
-msgstr "{} GRIN の署名結果がこのプロファイルに保存される前にウォレットが閉じられました。この Slatepack はもはや署名できません。他の交換を開始する前に元の支払いとそのリザーブを確認してください。"
+msgstr "{} GRIN の署名結果をこのプロファイルに保存する前にウォレットが閉じました。この Slatepack にはもう署名できません。新しいやり取りを始める前に元の支払いと確保額を確認してください。"
 
 #. runtime
 msgid "The wallet did not answer in time"
-msgstr "ウォレットが時間通りに応答しなかった"
+msgstr "ウォレットが時間内に応答しませんでした"
 
 #. runtime
 msgid "The wallet did not give the invoice's text"
-msgstr "ウォレットは請求書のテキストを提供しませんでした"
+msgstr "ウォレットから請求書のテキストを取得できませんでした"
 
 #. runtime
 msgid "The wallet did not give the payment's text"
-msgstr "ウォレットは支払いのテキストを出していません"
+msgstr "ウォレットから支払いのテキストを取得できませんでした"
 
 #. runtime
 msgid "The wallet did not start:"
-msgstr "ウォレットが起動されませんでした:"
+msgstr "ウォレットが起動しませんでした："
 
 #. runtime
 msgid "The wallet does not answer"
@@ -1986,14 +1968,14 @@ msgstr "ウォレットが応答しません"
 
 #. runtime
 msgid "The wallet gave no reply to pass on. Read the invoice again"
-msgstr "ウォレットから送信する返信がありません。請求書を再読み込みしてください。"
+msgstr "ウォレットから渡すための返信が得られませんでした。請求書を読み込み直してください。"
 
 msgid "The wallet has no outputs yet"
 msgstr "ウォレットにはまだ出力がありません"
 
 #. runtime
 msgid "The wallet has not taken its first block yet. Wait until the main screen says “Verified”."
-msgstr "ウォレットはまだ最初のブロックを取得していません。メインスクリーンが「確認済み」と表示されるまで待ってください。"
+msgstr "ウォレットはまだ最初のブロックを取り込んでいません。メイン画面に「検証済み」と表示されるまで待ってください。"
 
 #. runtime
 msgid "The wallet is already open"
@@ -2001,7 +1983,7 @@ msgstr "ウォレットは既に開いています"
 
 #. runtime
 msgid "The wallet is busy, try again in a minute"
-msgstr "ウォレットが忙しいので、すぐに再度試してください。"
+msgstr "ウォレットは処理中です。約 1 分後に再試行してください。"
 
 #. runtime
 msgid "The wallet is locked"
@@ -2009,27 +1991,27 @@ msgstr "ウォレットはロックされています"
 
 #. runtime
 msgid "The wallet is not running"
-msgstr "ウォレットは実行されていません"
+msgstr "ウォレットが起動していません"
 
 #. runtime
 msgid "The wallet is still searching the chain for your old money (see Connection → Search for old money). Sending opens when the search is over: until then the balance is not final."
-msgstr "ウォレットはまだチェーンを探しています (接続 → 古いお金を探すを参照)。探しが終わったら送信が開始されます。残高は最終的ではありません。"
+msgstr "ウォレットはチェーンで過去の資金を検索中です（接続 → 過去の資金を探す）。検索後に送金できます。それまでは残高が確定していません。"
 
 #. runtime
 msgid "The wallet refused"
-msgstr "財布が拒否しました"
+msgstr "ウォレットが拒否しました"
 
 #. runtime
 msgid "The wallet sent no words"
-msgstr "財布は言葉を送りませんでした"
+msgstr "ウォレットから単語が届きませんでした"
 
 #. runtime
 msgid "The wallet service did not confirm the scan request."
-msgstr "ウォレットサービスはスキャン要求を確認しませんでした。"
+msgstr "ウォレットのサービスからスキャン要求の確認がありませんでした。"
 
 #. runtime
 msgid "The wallet starts checking the network from a starting point built into the program. It can make one of its own from the chain it has checked itself — a block well below the tip."
-msgstr "ウォレットはプログラムに組み込まれた出発点からネットワークをチェックし始めます。自分でチェックしたチェーンから自分でブロックを作成できます。ブロックはチップのすぐ下にあります。"
+msgstr "ウォレットは、プログラムに組み込まれた開始点からネットワークを検証します。自分で検証したチェーンから、先端より十分に前のブロックを独自の開始点にできます。"
 
 msgid "The wallet starts checking the network from a starting point built into the program. It can make one of its own from the chain it has checked itself — a block well below the tip. From the next unlock the wallet starts from that point, so the start is shorter. Only you vouch for your own point: it is as good as the check this wallet has done. Money, keys and history are not touched."
 msgstr "ウォレットはプログラムに組み込まれた開始点からネットワークをチェックし始めます。自分でチェックしたチェーンからブロックを作成できます。次のロック解除時には、ウォレットはその点から始まりますので、開始時間が短くなります。自分のポイントを保証するのはあなただけです。これはウォレットがチェックした点と同じです。お金、鍵、履歴は触れません。"
@@ -2042,26 +2024,26 @@ msgstr "ウォレットはプログラムに組み込まれた点から始まり
 
 #. runtime
 msgid "The wallet starts it again by itself. If this repeats, check the internet connection and free disk space."
-msgstr "ウォレットは自動的に再起動します。このようなことが起きたら、インターネット接続とディスクの空き容量を確認してください。"
+msgstr "ウォレットが自動で再起動します。繰り返す場合はインターネット接続とディスクの空き容量を確認してください。"
 
 #. runtime
 msgid "The wallet starts it again by itself. Meanwhile payments to an address go by hand: the Slatepack text. Check the internet connection if this stays."
-msgstr "ウォレットは自動的に再起動します。一方、アドレスへの支払いは手動で行われます: Slatepack テキスト。これが続くなら、インターネット接続を確認してください。"
+msgstr "ウォレットが自動で再起動します。その間、アドレスへの支払いは Slatepack テキストで手動配送します。状況が続く場合はインターネット接続を確認してください。"
 
 msgid "The wallet tries the built-in obfs4 bridges, then Snowflake, up to three minutes each. Tor still hides your device."
-msgstr "ウォレットは組み込みの obfs4 ブリッジと Snowflake をそれぞれ最大 3 分間試みます。Tor はデバイスを隠します。"
+msgstr "内蔵の obfs4 ブリッジ、続いて Snowflake を、それぞれ最長 3 分試します。Tor で端末は引き続き隠されます。"
 
 #. runtime
 msgid "The wallet will not do this now: for example, the chain is not verified yet or the payment is closed"
-msgstr "ウォレットはこれを今は行いません。例えば、チェーンがまだ検証されていないか、支払いが閉じられた場合です。"
+msgstr "今は実行できません。たとえばチェーンが未検証か、支払いが終了済みです。"
 
 #. runtime
 msgid "The wallet will not let this payment go: it is already signed, already cancelled, or locked after a restore. Look at it in the payments"
-msgstr "ウォレットはこの支払いを許可しません。これは既に署名されているか、キャンセルされているか復元後にロックされています。支払いで見てください。"
+msgstr "この支払いは署名済み、取り消し済み、または復元後にロックされたため、解除できません。支払い一覧で確認してください。"
 
 #. runtime
 msgid "The wallet will not pay now: the chain is not verified yet, a payment is contested, or the fee has changed. Read the invoice again"
-msgstr "現在は支払いを実行できません。チェーンの検証が未完了、支払いが競合中、または手数料が変更されています。請求書をもう一度読み込んでください。"
+msgstr "今は支払えません。チェーンの未検証、支払いへの異議、または手数料の変更が考えられます。請求書を読み込み直してください。"
 
 #. runtime
 msgid "The wallet's files are damaged"
@@ -2069,7 +2051,7 @@ msgstr "ウォレットのファイルが損傷しています"
 
 #. runtime
 msgid "The wallet's files are held by another GrinSight process: this wallet is open in another window, or a process of the last run has not ended. Close the other window, or end the processes grinsight-host and grinsight-chain, and open the wallet again."
-msgstr "ウォレットのファイルは他の GrinSight プロセスに保存されています: このウォレットは別のウィンドウで開いています、または最後に実行したプロセスが終了していません。他のウインドウを閉じるか、プロセス grinsight-host と grinsight-chain を終了してウォレットを再開してください。"
+msgstr "別の GrinSight プロセスがウォレットのファイルを使用中です。別のウィンドウで開いているか、前回のプロセスが終了していません。別のウィンドウを閉じるか、grinsight-host と grinsight-chain を終了し、ウォレットを開き直してください。"
 
 #. runtime
 msgid "The wallet's files could not be read or written"
@@ -2081,11 +2063,11 @@ msgstr "ウォレットのフォルダが不明です"
 
 #. runtime
 msgid "The words do not match this wallet's. Nothing was deleted."
-msgstr "入力した単語はこのウォレットの復元用単語と一致しません。データは削除されていません。"
+msgstr "単語がこのウォレットのものと一致しません。何も削除していません。"
 
 #. runtime
 msgid "The words failed the check: check each word and their order"
-msgstr "復元用単語を検証できませんでした。各単語のつづりと順番を確認してください。"
+msgstr "単語を検証できませんでした。それぞれの単語と順番を確認してください。"
 
 msgid "Theme"
 msgstr "テーマ"
@@ -2095,7 +2077,7 @@ msgstr "テーマ："
 
 #. runtime
 msgid "There is a wallet here already — a new one is not made over it"
-msgstr "ここにはすでに財布があります 新しい財布を作る必要はありません"
+msgstr "すでにウォレットがあります。上書きして新規作成することはできません。"
 
 #. runtime
 msgid "There is no QR code to save"
@@ -2119,60 +2101,60 @@ msgstr "このコンピュータにはまだウォレットがありません。
 
 #. runtime
 msgid "There is no wallet on this phone yet."
-msgstr "この電話にはまだ財布がありません。"
+msgstr "このスマートフォンにはまだウォレットがありません。"
 
 #. runtime
 msgid "There is nothing to check yet: save the contact's wallet address first"
-msgstr "まだチェックするものはありません: まず連絡先のウォレットアドレスを保存します"
+msgstr "まだ照合できません。先に連絡先のウォレットアドレスを保存してください。"
 
 #. runtime
 msgid "There is nothing to collect: fewer than two outputs can be spent now"
-msgstr "集めるものはありません: 2 つ以下の出力が使えるようになりました"
+msgstr "使用可能な出力が 2 件未満のため、まとめられません"
 
 #. runtime
 msgid "These outputs hold less than the fee of collecting them"
-msgstr "これらの出力は収集費用よりも少ない"
+msgstr "これらの出力の合計がまとめる手数料を下回っています"
 
 msgid "They are the same"
-msgstr "同じだ"
+msgstr "一致しています"
 
 #. runtime
 msgid "This answers another invoice"
-msgstr "これは別の請求書に答える"
+msgstr "これは別の請求書への返信です"
 
 msgid "This build has no program for bridges (lyrebird) next to the wallet's programs: obfs4 and Snowflake will not connect."
-msgstr "このビルドはウォレットのプログラムの隣にブリッジ (lyrebird) プログラムがありません。obfs4 と Snowflake は接続しません。"
+msgstr "ウォレットのプログラムの隣にブリッジ用の lyrebird がないため、obfs4 と Snowflake は接続できません。"
 
 #. runtime
 msgid "This contact is no longer in the list: add it again"
-msgstr "この連絡先はもはやリストにありません。再び追加してください。"
+msgstr "この連絡先は一覧にありません。追加し直してください。"
 
 msgid "This file could not be read as text"
 msgstr "このファイルをテキストとして読めませんでした"
 
 #. runtime
 msgid "Saved reply — send it to the invoice issuer"
-msgstr "保存済みの返信を請求書の発行者に送ってください。"
+msgstr "返信を保存しました。請求書の発行者に送信してください。"
 
 #. runtime
 msgid "This is a Mainnet address, the wallet is on Testnet"
-msgstr "これは Mainnet 住所 ウォレットは Testnet"
+msgstr "Mainnet のアドレスですが、ウォレットは Testnet です"
 
 #. runtime
 msgid "This is a Testnet address, the wallet is on Mainnet"
-msgstr "これは Testnet 住所 ウォレットは Mainnet"
+msgstr "Testnet のアドレスですが、ウォレットは Mainnet です"
 
 #. runtime
 msgid "This is a recipient's reply. It goes into the send window."
-msgstr "これは受信者の返信です。送信ウィンドウに表示されます。"
+msgstr "受取人の返信です。送金ウィンドウに貼り付けてください。"
 
 #. runtime
 msgid "This is an invoice. It is paid by its text: “Receive”, then paste the text."
-msgstr "これは請求書です。「受け取る」というテキストで支払い、テキストを貼り付けます。"
+msgstr "請求書です。テキストで支払うには「受取」を選び、テキストを貼り付けてください。"
 
 #. runtime
 msgid "This is not Slatepack text this wallet can read"
-msgstr "これはこのウォレットが読める Slatepack テキストではありません"
+msgstr "このウォレットで読める Slatepack テキストではありません"
 
 #. runtime
 msgid "This is not a Grin wallet address"
@@ -2180,11 +2162,11 @@ msgstr "これは Grin ウォレットアドレスではありません"
 
 #. runtime
 msgid "This is not a payer's answer to an invoice"
-msgstr "これは請求書に対する 支払者の返事ではない"
+msgstr "支払う人からの請求書への回答ではありません"
 
 #. runtime
 msgid "This is not a payment that can be accepted"
-msgstr "これは受け入れられない支払いだ"
+msgstr "受け取れる支払いではありません"
 
 #. runtime
 msgid "This is not a starting point: paste it whole, from { to }"
@@ -2192,26 +2174,26 @@ msgstr "これは出発点ではありません。全体を貼り付けます。
 
 #. runtime
 msgid "This is not the recipient's reply to a payment"
-msgstr "これは支払いに対する受取人の返信ではありません"
+msgstr "受取人からの支払いへの返信ではありません"
 
 msgid "This locks the wallet. Unlock to recheck the saved headers and continue from the network."
 msgstr "これはウォレットをロックします。ロックを解除して保存されたヘッダを再確認し、ネットワークから続行します。"
 
 #. runtime
 msgid "This payment can no longer be taken back: it is in a block already, or it was never signed"
-msgstr "この支払いはもはや取り消せません: ブロックに既にあるか、署名されていません"
+msgstr "支払いはすでにブロックに入ったか、一度も署名されていないため、取り戻せません"
 
 #. runtime
 msgid "This payment cannot be taken back: its money is spent already or does not cover the fee"
-msgstr "この支払いは取り戻せません。そのお金はすでに使われているか、費用をカバーしていません。"
+msgstr "資金が使用済みか手数料に足りないため、支払いを取り戻せません"
 
 #. runtime
 msgid "This payment is being taken back already: the wallet does not send it again"
-msgstr "この支払いは既に取り消されています: ウォレットは再送信しません"
+msgstr "取り戻し中の支払いです。ウォレットは再送しません。"
 
 #. runtime
 msgid "This payment names no address: it goes by hand"
-msgstr "この支払いは住所を名乗らない それは手で行う"
+msgstr "アドレスが指定されていないため、この支払いは手動で渡します"
 
 #. runtime
 msgid "This profile has no checkpoint ready to export. Import one or finish a check from the first block."
@@ -2223,22 +2205,22 @@ msgstr "これは別の支払いに対する応答です"
 
 #. runtime
 msgid "This signing session has ended. Check the original payment before starting a new Slatepack."
-msgstr "この署名セッションは終了しました。新しい Slatepack を開始する前に元の支払いを確認してください。"
+msgstr "署名セッションが終了しました。新しい Slatepack を始める前に、元の支払いを確認してください。"
 
 msgid "This text is too long for one QR code. Pass it on as text or as a file."
-msgstr "このテキストは一つの QR コードには長すぎます。テキストまたはファイルとして送信してください。"
+msgstr "このテキストは長すぎて 1 つの QR コードに収まりません。テキストかファイルで渡してください。"
 
 #. runtime
 msgid "This wallet already prepared a reply to a different invoice with this number"
-msgstr "このウォレットは同じ番号の別の請求書に対する返信を準備済みです。"
+msgstr "この番号の別の請求書に対する返信がすでに準備されています"
 
 #. runtime
 msgid "This wallet has no message key yet: make it under “Message key” on the main page, then give it to your contact"
-msgstr "このウォレットにはまだメッセージキーがありません。メインページの メッセージ鍵の下で作成して、コンタクトに渡してください。"
+msgstr "このウォレットにはメッセージキーがありません。メイン画面の「メッセージキー」で作成し、連絡先に渡してください。"
 
 #. runtime
 msgid "This wallet is open in another window, or a process of the last run has not ended yet — it happens when the wallet is opened again right after it was closed. Close the other window if there is one, then press “Restart the wallet”: its processes are started anew and the password is asked for again. One wallet is opened in one place at a time."
-msgstr "このウォレットは別のウィンドウで開いていますか、または最後に実行したプロセスがまだ終了していません。閉じた直後にウォレットを再開したときに起こります。別のウインドウがある場合は閉じて、「ウォレットをリスタート」を押してください。そのプロセスは再開され、パスワードが再度要求されます。一度に一つのウォレットを一つの場所で開きます。"
+msgstr "このウォレットは別のウィンドウで開いているか、前回のプロセスが終了していません。閉じてすぐに開き直すと起こる場合があります。別のウィンドウがあれば閉じてから「ウォレットを再起動」を押してください。プロセスが起動し直され、再度パスワードを求められます。同じウォレットを開けるのは一度に 1 か所だけです。"
 
 #. runtime
 msgid "This wallet made no such invoice"
@@ -2246,35 +2228,35 @@ msgstr "このウォレットはそのような請求書を作成していませ
 
 #. runtime
 msgid "This went out while the network was down"
-msgstr "これはネットワークがダウンした時に 出たものだ"
+msgstr "ネットワークが停止している間に送られたものです"
 
 #. runtime
 msgid "Three conversations are open in windows already. Close one to open another."
-msgstr "既にウィンドウ内で 3 つの会話が開いています。 1 つを閉じると 2 つ目が開きます。"
+msgstr "会話ウィンドウが 3 つ開いています。新しく開くには 1 つ閉じてください。"
 
 #. runtime
 msgid "Through Snowflake"
 msgstr "Snowflake経由"
 
 msgid "Through Snowflake — when obfs4 does not get through"
-msgstr "Snowflake を通して — obfs4 が通らないとき"
+msgstr "Snowflake 経由 — obfs4 が通らないとき"
 
 msgid "Through Tor everything goes slower. That is the price of privacy, not a fault."
 msgstr "スルー Tor プライバシーの代償だ 過ちじゃない"
 
 msgid "Through built-in obfs4 bridges — the first thing to try"
-msgstr "obfs4 のブリッジを使って - まず試してみる"
+msgstr "内蔵 obfs4 ブリッジ経由 — まずはこれを試す"
 
 msgid "Through my own bridges"
-msgstr "自分の橋を通って"
+msgstr "自分のブリッジ経由"
 
 #. runtime
 msgid "Through your own bridges: {}"
-msgstr "自分の橋を通って：{}"
+msgstr "自分のブリッジ経由：{}"
 
 #. runtime
 msgid "Through {} built-in obfs4 bridges"
-msgstr "{} 内蔵 obfs4 ブリッジを通して"
+msgstr "内蔵の obfs4 ブリッジ {} 本経由"
 
 #. runtime
 msgid "Time"
@@ -2291,7 +2273,7 @@ msgid "To a file"
 msgstr "ファイルに"
 
 msgid "To a grin1 address — the wallet sends it itself, over Tor"
-msgstr "grin1アドレス宛てにウォレットがTor経由で送信します。"
+msgstr "grin1 アドレスへ — ウォレットが Tor 経由で自動送信"
 
 msgid "To carry the point to another device of yours: on the login screen there, Options → Own nodes and a point from another device, paste it whole. To go back to the built-in point: clear that field and save."
 msgstr "点を他のデバイスに移動するには、ログイン画面で オプション→自分のノードを選択し、他のデバッガからの点を全体を貼り付けます。内蔵した点に戻るには、フィールドをクリアして保存します。"
@@ -2300,18 +2282,18 @@ msgid "To go back: on the login screen, Options → Own nodes and own point, cle
 msgstr "戻るには、ログインスクリーンで、オプション→自分のノードと自分の点を選択し、自分のポイントフィールドを無効にして保存します。ウォレットは再び内蔵ポイントから開始します。同じポイントを他のコンピュータのフィールドに貼り付けることもできます。"
 
 msgid "To request GRIN, send the invoice to the payer. Keep the wallet unlocked until you paste their reply and finish the invoice."
-msgstr "GRIN を要求するには、支払者に請求書を送信します。返信を貼り付けて請求書の作成を完了するまで、ウォレットをロック解除しておいてください。"
+msgstr "GRIN を請求するには、請求書を支払者に送ります。相手の返信を貼り付けて請求を完了するまで、ウォレットをロック解除したままにしてください。"
 
 msgid "To the contact: "
 msgstr "連絡先: "
 
 #. runtime
 msgid "To yourself: outputs collected"
-msgstr "自分自身に対して: 出力を収集"
+msgstr "自分宛て：出力をまとめました"
 
 #. runtime
 msgid "To yourself: taking a payment back"
-msgstr "自分に対しては 返済を取り戻す"
+msgstr "自分宛て：支払いを取り戻し中"
 
 #. runtime
 msgid "Today"
@@ -2323,22 +2305,22 @@ msgstr "金額が大きすぎます"
 
 #. runtime
 msgid "Too many bridges: {} at most"
-msgstr "ブリッジが多すぎます: 最大{}"
+msgstr "ブリッジが多すぎます：最大 {}"
 
 #. runtime
 msgid "Too many messages to this contact are still waiting to be delivered: wait until they are"
-msgstr "この連絡先に送信されるメッセージが多すぎます。送信されますまで待ってください。"
+msgstr "この連絡先への未配送メッセージが多すぎます。配送が済むまで待ってください。"
 
 msgid "Tor bridges"
 msgstr "Torブリッジ"
 
 #. runtime
 msgid "Tor did not come up through the built-in bridges. Your earlier choice is back: {}. Bridges of your own can be set under “Tor bridges”; the other ways out are below."
-msgstr "Tor は組み込みのブリッジを使って起動できませんでした。 あなたの以前の選択は {} に戻ります。 Tor の ブリッジの中で自分でブリッジの設定を行うことができます。他の方法は下にあります。"
+msgstr "内蔵ブリッジ経由で Tor に接続できませんでした。以前の設定に戻しました（{}）。「Tor ブリッジ」で独自のブリッジを設定できます。他の接続方法は以下のとおりです。"
 
 #. runtime
 msgid "Tor did not reach the wallet at this address: it is closed, offline, or its Tor is not up yet"
-msgstr "Tor はこのアドレスのウォレットにアクセスできませんでした: 閉じられた、オフライン、または Tor がまだ起動されていません"
+msgstr "このアドレスのウォレットに Tor で到達できませんでした。閉じているか、オフラインか、相手の Tor がまだ接続していません。"
 
 #. runtime
 msgid "Tor for messages: connected"
@@ -2346,83 +2328,83 @@ msgstr "メッセージのための Tor: 接続"
 
 #. runtime
 msgid "Tor for messages: connected, but delivery is hindered — see Problems"
-msgstr "メッセージの Tor: 接続しましたが、配信が妨げられています。問題を参照してください。"
+msgstr "メッセージ用の Tor: 接続済みですが配送に問題があります。「問題」を確認してください。"
 
 #. runtime
 msgid "Tor for messages: connecting…"
-msgstr "メッセージのための Tor: 接続中..."
+msgstr "メッセージ用 Tor：接続中…"
 
 #. runtime
 msgid "Tor for messages: not set up — payments go by hand"
-msgstr "Tor メッセージ: 設定されていません - 手動で支払い"
+msgstr "メッセージ用の Tor: 未設定。支払いは手動です。"
 
 #. runtime
 msgid "Tor for messages: not started — create a message key under My details"
-msgstr "Tor のメッセージ: 開始されていません - 私の詳細の下にメッセジキーを作成"
+msgstr "メッセージ用の Tor: 未起動。「マイ情報」でメッセージキーを作成してください。"
 
 #. runtime
 msgid "Tor for messages: not working — see Problems"
-msgstr "メッセージのための Tor: 動作しません。問題を参照してください。"
+msgstr "メッセージ用の Tor: 動作していません。「問題」を確認してください。"
 
 #. runtime
 msgid "Tor for messages: unknown — the wallet does not answer"
-msgstr "Tor メッセージ: 未知 - ウォレットは応答しません"
+msgstr "メッセージ用の Tor: 状態不明。ウォレットから応答がありません。"
 
 #. runtime
 msgid "Tor for payments to an address is not set up — pass the text by hand"
-msgstr "アドレスへの支払い用の Tor は設定されていません。手動でテキストを渡します。"
+msgstr "アドレス宛ての支払い用に Tor が設定されていません。テキストを手動で渡してください。"
 
 #. runtime
 msgid "Tor for transactions: connects when you send; directly only if Tor fails — you allowed it"
-msgstr "トランザクションのための Tor: 送信時に接続します。直接接続は Tor が失敗した場合のみです。許可されています。"
+msgstr "取引用の Tor: 送信時に接続。Tor が使えない場合のみ、許可に従って直接送信します。"
 
 #. runtime
 msgid "Tor for transactions: connects when you send; never directly"
-msgstr "取引用 Tor：送信時に接続し、直接接続は行いません。"
+msgstr "取引用の Tor: 送信時に接続。直接送信はしません。"
 
 #. runtime
 msgid "Tor for transactions: the last sending failed, trying again — see Problems"
-msgstr "トランザクションのための Tor: 最後の送信が失敗しました。再度試してください。問題を参照してください。"
+msgstr "取引用の Tor: 前回の送信に失敗し、再試行中です。「問題」を確認してください。"
 
 #. runtime
 msgid "Tor for transactions: the network check is missing"
-msgstr "トランザクションのための Tor: ネットワークチェックがありません"
+msgstr "取引用の Tor: ネットワーク検証が利用できません。"
 
 #. runtime
 msgid "Tor for your address does not work"
-msgstr "Tor はあなたのアドレスでは機能しません"
+msgstr "あなたのアドレス用の Tor が動作していません"
 
 #. runtime
 msgid "Tor for your address: connected — sending works, your address is not reachable yet"
-msgstr "Tor for your address: 接続済み - 送信中、あなたのアドレスにはまだアクセスできません"
+msgstr "あなたのアドレス用の Tor: 接続済み。送信できますが、あなたのアドレスではまだ受け取れません。"
 
 #. runtime
 msgid "Tor for your address: connected, your address is being announced…"
-msgstr "Tor for your address: 接続しました、あなたのアドレスを発表しています..."
+msgstr "あなたのアドレス用の Tor: 接続済み。アドレスを公開中です…"
 
 #. runtime
 msgid "Tor for your address: connecting…"
-msgstr "Tor のアドレス: 接続中..."
+msgstr "あなたのアドレス用の Tor：接続中…"
 
 #. runtime
 msgid "Tor for your address: not set up — payments to an address go by hand"
-msgstr "あなたのアドレスのための Tor: 設定されていません - アドレスへの支払いは手動で行います"
+msgstr "あなたのアドレス用の Tor: 未設定。アドレス宛ての支払いは手動です。"
 
 #. runtime
 msgid "Tor for your address: not working — see Problems"
-msgstr "Tor for your address: 動作しません。問題を参照してください。"
+msgstr "あなたのアドレス用の Tor: 動作していません。「問題」を確認してください。"
 
 #. runtime
 msgid "Tor for your address: on — payments can be sent to an address and arrive at yours"
-msgstr "Tor for your address: on — 支払いはアドレスに送られ、あなたのアドレスに到着します"
+msgstr "あなたのアドレス用の Tor: 稼働中。アドレス宛てに送信でき、自分のアドレスでも受取できます。"
 
 #. runtime
 msgid "Tor for your address: unknown — the wallet does not answer"
-msgstr "あなたのアドレスのための Tor: 未知 — ウォレットは応答しません"
+msgstr "あなたのアドレス用の Tor: 状態不明。ウォレットから応答がありません。"
 
 #. runtime
 msgid "Tor gave no outcome: whether the wallet at this address got the payment is not known"
-msgstr "Tor は結果を返さなかった: このアドレスのウォレットが支払いを受け取ったかどうかは分かりません"
+msgstr "Tor から結果がありません。このアドレスのウォレットが支払いを受け取ったか分かりません。"
 
 msgid "Tor hides where you are on the network. Bridges are for places where Tor is blocked."
 msgstr "Tor はネットワーク上のあなたの場所を隠します。ブリッジは Tor がブロックされている場所です。"
@@ -2431,11 +2413,11 @@ msgid "Tor hides where you are on the network. Bridges are for places where Tor 
 msgstr "Tor はネットワーク上のあなたの場所を隠します。ブリッジは Tor がブロックされている場所です。オフ: Tor は始まりません。アドレスへの支払いやメッセージはありません。トランザクションはネットワーックに直接送られます。ノードはあなたのアドレスを見ることができます。"
 
 msgid "Tor is chosen, but delivery does not work now: payments go by hand."
-msgstr "Tor 選択されますが 配達はできません 支払いは手作業です"
+msgstr "Tor が選ばれていますが、現在配送できません。支払いは手動で渡してください。"
 
 #. runtime
 msgid "Tor is connected · messages and transactions go through it"
-msgstr "Tor メッセージやトランザクションが通り抜け"
+msgstr "Tor に接続済み · メッセージと取引は Tor 経由です"
 
 #. runtime
 msgid "Tor is not working on this device now"
@@ -2443,38 +2425,38 @@ msgstr "Tor は現在このデバイスで動作していません"
 
 #. runtime
 msgid "Tor is now reached through {}. Nothing in this wallet shows yet whether it works: sign the payment, and if it does not leave, try another way under “Tor bridges”."
-msgstr "Tor は現在 {} を通してアクセスできます。このウォレットには、それが機能するかどうかを示すものはありません。支払いにサインしてください。もしそれが出てこないなら、Tor ブリッジの下の他の方法を試してください。"
+msgstr "現在の Tor 接続方法は {} です。このウォレットにはまだ疎通結果がありません。支払いに署名し、送信されない場合は「Tor ブリッジ」で別の方法を試してください。"
 
 #. runtime
 msgid "Tor is still connecting. Try again in a minute or pass the text by hand"
-msgstr "Tor はまだ接続しています。 少し後に再度試してください。あるいは手動でテキストを送信してください。"
+msgstr "Tor に接続中です。約 1 分後に再試行するか、テキストを手動で渡してください。"
 
 msgid "Tor is switched off at once, the wallet stays open; after that payments go directly until you switch Tor back on."
-msgstr "Tor は一度切り替えられ、ウォレットは開いているままになり、Tor を再び切り替えるまで支払いは直接行われる。"
+msgstr "Tor はすぐにオフになり、ウォレットは開いたままです。Tor をオンに戻すまで、支払いは直接送信されます。"
 
 msgid "Tor is switched off: every payment is a text you pass on yourself."
-msgstr "Tor 全ての支払いは 自分自身に送るメッセージです"
+msgstr "Tor はオフです。すべての支払いテキストはご自身で渡してください。"
 
 #. runtime
 msgid "Tor is switched off: transactions go to the network directly, the node sees your address"
-msgstr "Tor をオフにすると、トランザクションはネットワークに直接行き、ノードはあなたのアドレスを見ることができます。"
+msgstr "Tor はオフです。取引はネットワークに直接送信され、ノードにアドレスが見えます。"
 
 #. runtime
 msgid "Tor works through {}. This way is saved as your choice; it can be changed under “Tor bridges”."
-msgstr "Tor は {} を介して動作します。この方法は選択に保存されます。Tor ブリッジの下で変更できます。"
+msgstr "Tor は {} 経由で動作しています。この方法を設定として保存しました。「Tor ブリッジ」で変更できます。"
 
 msgid "Tor: a payment to a contact or to a grin1 address is delivered by itself."
-msgstr "Tor：ウォレットが連絡先またはgrin1アドレスへ支払い情報を自動で届けます。"
+msgstr "Tor: 連絡先または grin1 アドレス宛ての支払いを自動で届けます。"
 
 msgid "Total to be spent"
 msgstr "支出総額"
 
 msgid "Try through Tor bridges"
-msgstr "Tor ブリッジを試してみる"
+msgstr "Tor ブリッジ経由で試す"
 
 #. runtime
 msgid "Trying to reach Tor through {}… This can take up to three minutes. You can wait here or do something else: the payment stays prepared."
-msgstr "{} を通して Tor に接続しようとしています... 3 分までかかります。ここで待つか、他の方法を選択してください。支払いは準備されています。"
+msgstr "{} 経由で Tor に接続を試みています…最大 3 分かかる場合があります。ここで待つことも、別の操作をすることもできます。支払いは準備済みのままです。"
 
 #. runtime
 msgid "Type a name"
@@ -2486,14 +2468,14 @@ msgstr "金額を入力"
 
 #. runtime
 msgid "Type one word in each of the two fields"
-msgstr "2 つのフィールドにそれぞれ1 つの単語を入力します"
+msgstr "2 つの欄にそれぞれ 1 語ずつ入力してください"
 
 #. runtime
 msgid "Type the recipient's grin1… address"
 msgstr "受取人のgrin1…アドレスを入力してください"
 
 msgid "Type the words with these numbers — this shows the copy is right."
-msgstr "これらの数字のある単語を入力してください。これはコピーが正しいことを示しています。"
+msgstr "この番号の単語を入力してください — 控えが正しいことを確認できます。"
 
 msgid "Unlock"
 msgstr "ロック解除"
@@ -2512,30 +2494,30 @@ msgid "VERIFIED"
 msgstr "検証済み"
 
 msgid "Verification and recovery"
-msgstr "検証と回復"
+msgstr "検証と復旧"
 
 #. runtime
 msgid "Verified header work"
-msgstr "ヘッダ作業を確認"
+msgstr "検証済みのヘッダー作業量"
 
 msgid "Verify and lock"
-msgstr "確認とロック"
+msgstr "確認してロック"
 
 msgid "Verify from the first block myself"
 msgstr "最初のブロックから自分で確認"
 
 #. runtime
 msgid "Wait a few seconds. If it stays, lock the wallet and open it again."
-msgstr "数秒待ってください。それが止まらなければ、ウォレットをロックして再開してください。"
+msgstr "数秒お待ちください。表示が変わらなければ、ウォレットをロックして開き直してください。"
 
 msgid "Wait for Tor: send through Tor again"
-msgstr "Tor を待つ: もう一度 Tor を使って送信"
+msgstr "Tor を待つ：もう一度 Tor で送信"
 
 msgid "Waiting for the wallet at this address to answer — this can take up to two minutes. The window to sign opens by itself."
-msgstr "このアドレスのウォレットからの応答を待っています。最長 2 分かかります。署名ウィンドウが自動的に開きます。"
+msgstr "このアドレスのウォレットの応答を待っています。最大 2 分かかります。署名のウィンドウは自動で開きます。"
 
 msgid "Waiting for you"
-msgstr "君を待ってる"
+msgstr "あなたの対応待ち"
 
 #. runtime
 msgid "Wallet"
@@ -2545,18 +2527,18 @@ msgid "Wallet address"
 msgstr "ウォレットのアドレス"
 
 msgid "Wallet address (optional)"
-msgstr "ウォレットアドレス (オプション)"
+msgstr "ウォレットアドレス（任意）"
 
 msgid "Wallet addresses (grin1…), optional"
 msgstr "ウォレットアドレス（grin1…、任意）"
 
 #. runtime
 msgid "Wallet created. Unlock it with the password."
-msgstr "ウォレットを作成しました。パスワードでロック解除しました。"
+msgstr "ウォレットを作成しました。パスワードでロックを解除してください。"
 
 #. runtime
 msgid "Wallet lock was not confirmed. Retry before opening."
-msgstr "ウォレットのロックを確認できませんでした。開く前にもう一度ロックしてください。"
+msgstr "ウォレットのロックを確認できませんでした。開く前にもう一度試してください。"
 
 #. runtime
 msgid "Wallet network unavailable"
@@ -2564,7 +2546,7 @@ msgstr "ウォレットネットワークが利用できません"
 
 #. runtime
 msgid "Wallet restored. Unlock it with the password — it then finds its money in the chain."
-msgstr "ウォレットが復元されました。パスワードでロック解除します。チェーンの中にお金が見つかります。"
+msgstr "ウォレットを復元しました。パスワードでロックを解除すると、チェーンから資金を探します。"
 
 #. runtime
 msgid "Wallet service is unavailable."
@@ -2572,29 +2554,29 @@ msgstr "ウォレットサービスは利用できません。"
 
 #. runtime
 msgid "What answered at this address is not a Grin wallet's reply"
-msgstr "このアドレスに返信したのは Grin wallet の返信ではありません"
+msgstr "このアドレスからの応答は Grin ウォレットの返信ではありません"
 
 msgid "What is this?"
-msgstr "これは何だ？"
+msgstr "これは何ですか？"
 
 msgid "What the program reports"
 msgstr "プログラムの報告内容"
 
 #. runtime
 msgid "What to do"
-msgstr "どうすれば"
+msgstr "対処方法"
 
 msgid "When a transferable point is ready, look in this network’s chain folder under history-exports/<network>-<height>-<hash>/ for checkpoint.json and history.proof."
 msgstr "転送可能な点が用意されたら、このネットワークのチェーンフォルダの history-exports/<network>-<height>-<hash>/ で checkpoint.json と history.proof を検索します。"
 
 msgid "Where Tor is blocked it can be reached through bridges: relays that are not in the public list, with the traffic disguised. The choice holds for everything the wallet does through Tor: messages, payments to an address, sending transactions."
-msgstr "Tor がブロックされている場所では、ブリッジを介してアクセスできます。ブリッジは公開リストにないリレーで、トラフィックは偽装されています。メッセージ、アドレスへの支払い、トランザクションの送信など、Tor を通じてウォレットが行うすべてのことに対して、この選択は有効です。"
+msgstr "Tor が遮断されている場所では、公開リストにない中継ノードで通信を偽装する Tor ブリッジで接続できます。この選択は、メッセージ、アドレスへの支払い、取引送信など、ウォレットが Tor を使うすべての処理に適用されます。"
 
 msgid "Where the wallet's files are"
 msgstr "ウォレットのファイルの場所"
 
 msgid "Which characters a password may have"
-msgstr "パスワードの文字数"
+msgstr "パスワードに使える文字"
 
 msgid "Who"
 msgstr "相手"
@@ -2603,23 +2585,20 @@ msgid "Who gets it and how — choose one"
 msgstr "誰が受け取るか どうやって受け取るのか ― どちらかを選ぶ"
 
 msgid "With bridges chosen the wallet reaches Tor through them only. If they do not answer, Tor does not connect; it is never reached directly instead."
-msgstr "ブリッジが選択されている場合、ウォレットはそのブリッジを通じてのみ Tor に接続します。ブリッジが応答しない場合、Tor は接続しません。直接接続することはありません。"
+msgstr "Tor ブリッジを選ぶと、ウォレットはブリッジ経由でのみ Tor に接続します。応答がなければ、直接接続に切り替えず Tor に接続できないままになります。"
 
 msgid "Word No. "
-msgstr "単語番号 "
+msgstr "単語 No. "
 
 #. runtime
 msgid "Word No. {} does not match. Check your copy or look at the words again."
-msgstr "単語 No. {} は一致しません。コピーを確認したり、単語をもう一度見てみてください。"
+msgstr "{} 番目の単語が一致しません。メモを確認するか、単語をもう一度表示してください。"
 
 msgid "Word number "
 msgstr "単語番号 "
 
-msgid "Write the words on paper in order and keep them "
-msgstr "紙に順番に単語を書き、そのままにする。 "
-
 msgid "Write them on paper in order. Close this window when done."
-msgstr "順番に紙に書き込んでください。終わったらこのウィンドウを閉じてください。"
+msgstr "単語を順番どおり紙に書いてください。終わったらこのウィンドウを閉じてください。"
 
 #. runtime
 msgid "Wrong password"
@@ -2631,60 +2610,60 @@ msgstr "昨日"
 
 #. runtime
 msgid "You agreed that this payment goes directly when Tor fails to send it. The wallet remembers this for this payment."
-msgstr "Tor が送信に失敗した場合、この支払いは直接行われると同意しました。ウォレットはこの支払いのためにこれを記憶します。"
+msgstr "Tor で送信できない場合にこの支払いを直接送信することを許可しました。ウォレットはこの支払いについてその選択を記憶します。"
 
 msgid "You chose an output you marked “not to be spent”. It is spent only if you say so here, for this payment."
-msgstr "あなたは「使わない」にマークした出力を選択しました。この支払いに対して、ここで指定した場合にのみ使用されます。"
+msgstr "「使用しない」に設定した出力を選びました。ここで許可した場合に限り、この支払いに使用します。"
 
 msgid "You pass the text on yourself and paste the reply. An invoice is paid from “Receive”: paste its text there."
-msgstr "テキストを自分自身に渡し、返事を貼り付けます。請求書は「受け取る」から支払われます。そのテキストはそこに貼り付かれます。"
+msgstr "テキストを手動で渡し、返信を貼り付けます。請求書に支払うには「受取」にテキストを貼り付けてください。"
 
 msgid "You receive"
 msgstr "受取額"
 
 #. runtime
 msgid "You sent {} GRIN"
-msgstr "あなたが送った {} GRIN"
+msgstr "{} GRIN を送りました"
 
 msgid "Your 24 words"
-msgstr "あなたの24の言葉"
+msgstr "あなたの 24 語"
 
 msgid "Your address. A payment sent to it over Tor arrives by itself while the wallet is open; a sender can also name it for a payment proof."
-msgstr "あなたのアドレスです。Tor を通して送られた支払いは、ウォレットが開いている間は自動的に到着します。送信者は支払い証明としてこのアドレスを指定することもできます。"
+msgstr "あなたのアドレスです。Tor 経由でここに送られた支払いは、ウォレットが開いている間に自動で届きます。送信者は支払い証明のためにこのアドレスを指定することもできます。"
 
 msgid "Your address. A sender can name it so the payment has a payment proof."
-msgstr "あなたの住所 送信者が名前を付けられる 支払い証明がある"
+msgstr "あなたのアドレス 送信者が名前を付けられる 支払い証明がある"
 
 #. runtime
 msgid "Your address: does not work without Tor — payments to an address go by hand"
-msgstr "あなたのアドレス: Tor なしでは動作しません - アドレスへの支払いは手動で行います"
+msgstr "あなたのアドレス: Tor なしでは使えません。アドレス宛ての支払いは手動です。"
 
 msgid "Your contacts"
 msgstr "自分の連絡先"
 
 #. runtime
 msgid "Your earlier choice of bridges could not be written back: the way that was tried is still the choice. Set it under “Tor bridges”."
-msgstr "以前に選択したブリッジを書き戻すことができませんでした。試みた方法はまだ選択されています。Tor ブリッジの下に設定してください。"
+msgstr "以前のブリッジ設定を保存し直せなかったため、試した設定が選ばれたままです。「Tor ブリッジ」で設定してください。"
 
 msgid "Your money is kept in outputs: one for every payment you got and for the change of every payment you made. An output you mark “not to be spent” stays yours, but the wallet passes it by when it pays, and “Available” is shown without it. You take the mark off here whenever you like."
-msgstr "あなたのお金は出力に保存されます。受け取った支払いごとに一つ、支払いの変更ごとにも一つです。「使わない」とマークした出力はあなたのものになりますが、支払いが行われたときにウォレットはそれを通過し、「利用可能」はそのまま表示されます。ここでマークを外すことは自由です。"
+msgstr "資金は出力として保管されます。受け取った支払いごと、および送金のおつりごとに 1 件です。「使用しない」にした出力は引き続きご自身の資金ですが、支払いには使用せず「利用可能」にも含めません。ここでいつでも設定を解除できます。"
 
 msgid "Your money is kept in outputs: one for every payment you got and for the change of every payment you made. By itself the wallet takes the largest first. Here you can name the outputs yourself: the payment is paid with exactly those, all of them, and the change comes back as one new output."
-msgstr "お金は出力に保存されます。受け取った支払いごとに一つ、支払いを変更したときにも一つ。ウォレットは自動的に最大の出力を先に取ります。ここでは出力の名前を指定できます。支払いはすべての出力で行われ、変更は新しい出力として返されます。"
+msgstr "資金は出力として保管されます。受け取った支払いごと、および送金のおつりごとに 1 件です。通常は金額の大きい順に使います。ここで出力を指定すると、選んだ出力だけをすべて使って支払い、おつりは 1 件の新しい出力になります。"
 
 msgid "Your own public nodes: one https:// address a line, up to 4. They are asked like the listed ones and get your transactions first, but they never count as an independent voice."
-msgstr "自分の公開ノードは1行に1つの https:// アドレスを最大4件指定できます。一覧のノードと同様に照会され、取引の送信先として優先されますが、独立した票には数えられません。"
+msgstr "独自の公開ノードは、https:// アドレスを 1 行に 1 件、最大 4 件まで入力できます。既定のノードと同様に照会され、取引は先に送られますが、独立した判断として数えることはありません。"
 
 #. runtime
 msgid "Your own starting point is made: block {}. The wallet starts from it at the next unlock."
-msgstr "ブロック {} を自分で作成します。次のロック解除時にウォレットはそれから始まります。"
+msgstr "独自の開始点をブロック {} に作成しました。次のロック解除時から使用します。"
 
 msgid "Your point carries the proof of the built-in one: up to the built-in point the history stays proved, and from it to your point this wallet vouches. A point is made only from a chain that keeps that proof. Money, keys and history are not touched."
 msgstr "あなたのポイントは内蔵ポイントの証明を持っています: 内蔵ポイントまでの履歴は証明されています, そしてそれからあなたの点までこのウォレットは保証します. ポイントはその証明を保持するチェーンからのみ作成されます. お金, 鍵, 履歴は触れません."
 
 #. runtime
 msgid "Your wallet is ready to use. Public nodes verified the tip at block {}."
-msgstr "ウォレットを使用できます。公開ノードがブロック {} をチェーンの先端として確認しました。"
+msgstr "ウォレットを使用できます。公開ノードがブロック {} の先端を確認しました。"
 
 #. runtime
 msgid "a block reward"
@@ -2692,11 +2671,11 @@ msgstr "ブロックの報酬"
 
 #. runtime
 msgid "a block reward that cannot be spent yet"
-msgstr "まだ使えないブロックの報酬"
+msgstr "まだ使えないブロック報酬"
 
 #. runtime
 msgid "a payment to your address — the sender's wallet waits about 40 seconds: look and accept?"
-msgstr "送金者の財布は40秒ほど待ちます 見て受け取ってください"
+msgstr "あなたのアドレスへの支払いです。送金者のウォレットは約 40 秒待ちます。確認して受け取りますか？"
 
 #. runtime
 msgid "a public node names more work than is verified here"
@@ -2716,18 +2695,18 @@ msgstr "アドレス利用不可"
 
 #. runtime
 msgid "address with a mistake"
-msgstr "間違った住所だ"
+msgstr "誤りのあるアドレス"
 
 #. runtime
 msgid "after {} blocks"
 msgstr "{}ブロック後"
 
 msgid "amount to ask for, GRIN"
-msgstr "金額を求めて GRIN"
+msgstr "請求額（GRIN）"
 
 #. runtime
 msgid "and {} earlier"
-msgstr "先ほどの{}"
+msgstr "ほか以前の {} 件"
 
 #. runtime
 msgid "asking public nodes about the tip"
@@ -2735,21 +2714,15 @@ msgstr "公共のノードにチップを尋ねると"
 
 #. runtime
 msgid "at the tip, block {}"
-msgstr "{}ブロックの先端に"
+msgstr "チェーンの先端、ブロック {}"
 
 #. runtime
 msgid "auto-receive status unavailable"
 msgstr "自動受取の状態を確認できません。"
 
-msgid "away from the computer"
-msgstr "コンピュータから離れて"
-
-msgid "away from the phone"
-msgstr "電話から離れて"
-
 #. runtime
 msgid "being taken back — one of the two will be in a block"
-msgstr "1つはブロックに入ります"
+msgstr "取り戻し中 · 2 件のうち 1 件だけがブロックに入ります"
 
 msgid "block "
 msgstr "ブロック "
@@ -2760,11 +2733,11 @@ msgstr "ブロック {}"
 
 #. runtime
 msgid "block {} of {} · {} left"
-msgstr "ブロック {} あなたは {} あなたは {} 左"
+msgstr "ブロック {} / {} · 残り {}"
 
 #. runtime
 msgid "block {} · waiting for the chain"
-msgstr "ブロック{} チェーン待ち"
+msgstr "ブロック {} · チェーン待ち"
 
 #. runtime
 msgid "can be spent · in reserve {} · in all {}"
@@ -2776,7 +2749,7 @@ msgstr "取消済み"
 
 #. runtime
 msgid "cannot be spent now"
-msgstr "今は使えないから"
+msgstr "今は使えません"
 
 msgid "check code compared"
 msgstr "チェックコードを比較"
@@ -2785,22 +2758,22 @@ msgid "check code compared · you have paid them"
 msgstr "コードをチェックして 比較して 支払い済みだと"
 
 msgid "check code not compared"
-msgstr "チェックコードが比較されていません"
+msgstr "確認コードは未照合"
 
 #. runtime
 msgid "checked by sampling its work up to the program's point; from there checked by the wallet that made your point"
-msgstr "プログラムのポイントまでの作業をサンプリングして確認し あなたのポイントを作ったウォレットで確認します"
+msgstr "プログラムの開始点までは作業量を抽出して検証し、それ以降は独自の開始点を作ったウォレットが検証しました"
 
 #. runtime
 msgid "checking the stored ones"
-msgstr "保存されているものをチェックして"
+msgstr "保存済みのものを確認中"
 
 #. runtime
 msgid "collected and checked"
-msgstr "集めて検査した結果"
+msgstr "収集・検証済み"
 
 msgid "confirmations"
-msgstr "承認数"
+msgstr "回の確認"
 
 #. runtime
 msgid "confirmed by public nodes"
@@ -2808,19 +2781,19 @@ msgstr "公開ノードで確認されました"
 
 #. runtime
 msgid "confirmed by public nodes, {}"
-msgstr "公開ノードで確認 {}"
+msgstr "公開ノードで確認済み、{}"
 
 #. runtime
 msgid "confirmed, with a caveat: a claim of more work went unsettled not long ago"
-msgstr "確認しましたが 注意事項があります 仕事の増加を求める主張は 少し前に解決されませんでした"
+msgstr "留保付きで確認済み · より多い作業量の申告が最近あり、未解決です"
 
 #. runtime
 msgid "contested — check it"
-msgstr "争われました"
+msgstr "食い違いあり — 確認してください"
 
 #. runtime
 msgid "create a message key first (My details)"
-msgstr "まずメッセージキーを作成します (私の詳細)"
+msgstr "先にメッセージキーを作成してください（自分の情報）"
 
 #. runtime
 msgid "cut short"
@@ -2828,7 +2801,7 @@ msgstr "切り詰め済み"
 
 #. runtime
 msgid "did not work: the payment reached a block first"
-msgstr "支払いがブロックに到達する前に"
+msgstr "取り戻せませんでした。元の支払いが先にブロックに入りました。"
 
 #. runtime
 msgid "directly"
@@ -2836,7 +2809,7 @@ msgstr "直接"
 
 #. runtime
 msgid "does not answer"
-msgstr "答えない"
+msgstr "応答なし"
 
 #. runtime
 msgid "failed"
@@ -2844,22 +2817,22 @@ msgstr "失敗"
 
 #. runtime
 msgid "finished · found {} · spent {}"
-msgstr "終わった 見つかった {} 消費した {}"
+msgstr "完了 · 発見 {} · 使用済み {}"
 
 msgid "for example 1.5"
-msgstr "例えば1.5です"
+msgstr "例：1.5"
 
 #. runtime
 msgid "found by the search for old money · in the chain by block {}"
-msgstr "古銭の捜索で発見された ブロック{}のチェーンで"
+msgstr "過去の資金の検索で発見 · ブロック {} までにチェーンに記録済み"
 
 #. runtime
 msgid "from before the restore — cannot be signed, the money is reserved"
-msgstr "復元前に準備された支払いです。署名はできず、資金の予約は維持されます。"
+msgstr "復元前の支払い · 署名不可、資金は確保中"
 
 #. runtime
 msgid "from opening to the tip: {}"
-msgstr "開口部から先端までの長さは {}です"
+msgstr "起動からチェーンの先端まで：{}"
 
 msgid "grin1… — for a payment proof"
 msgstr "grin1… — 支払い証明用"
@@ -2869,47 +2842,47 @@ msgstr "grin1… — 受取人のウォレットを開いておく必要があ�
 
 #. runtime
 msgid "handed to the wallet"
-msgstr "財布に手を出すと"
+msgstr "ウォレットに手を出すと"
 
 #. runtime
 msgid "has not replied to the payment of {} GRIN yet — the money is reserved"
-msgstr "支払いに 応じてくれなかった {} GRIN しかし 資金は予約されています"
+msgstr "— {} GRIN の支払いにまだ返信がありません。資金は確保されています"
 
 #. runtime
 msgid "held by a payment under way"
-msgstr "支払いが進行中で"
+msgstr "進行中の支払いで確保中"
 
 #. runtime
 msgid "in a block"
-msgstr "ブロックの中で"
+msgstr "ブロックに記録済み"
 
 #. runtime
 msgid "in a block · confirmations: 10"
-msgstr "ブロック内で 確認:10"
+msgstr "ブロックに記録済み · 確認：10"
 
 #. runtime
 msgid "in a block · confirmations: {}"
-msgstr "ブロック内で 確認:{}"
+msgstr "ブロックに記録済み · 確認：{}"
 
 #. runtime
 msgid "in a block · confirmations: {} of {}"
-msgstr "ブロックの中で 確認: {} あなたは {}"
+msgstr "ブロックに記録済み · 確認：{} / {}"
 
 #. runtime
 msgid "in a block · confirmations: {} of {} · {}"
-msgstr "ブロックの中で 確認: {} あなたは {} あなたは {}"
+msgstr "ブロックに収録済み · 承認 {} / {} · {}"
 
 #. runtime
 msgid "in a block · the wallet is catching up with the tip"
-msgstr "ブロックの中で 財布がチップに追いついてる"
+msgstr "ブロックに収録済み · ウォレットが先端に追いつくまで同期中"
 
 #. runtime
 msgid "in a block · the wallet is catching up with the tip · {}"
-msgstr "ブロックの中で チップに追いついてる財布 {}"
+msgstr "ブロックに収録済み · ウォレットが先端に追いつくまで同期中 · {}"
 
 #. runtime
 msgid "in a block · {}"
-msgstr "ブロックの中で {}"
+msgstr "ブロックに記録済み · {}"
 
 #. runtime
 msgid "in block 4 118 590"
@@ -2921,7 +2894,7 @@ msgstr "ブロック4 118 590に収録 · 証明"
 
 #. runtime
 msgid "in the network, waiting for a block"
-msgstr "ネットワーク上でブロックを待つと"
+msgstr "ネットワーク上 · ブロック待ち"
 
 #. runtime
 msgid "invoice paid"
@@ -2929,11 +2902,11 @@ msgstr "請求書支払い済み"
 
 #. runtime
 msgid "invoice paid · in block 4 118 402"
-msgstr "請求書支払い ブロック4 118 402"
+msgstr "請求書支払い済み · ブロック 4 118 402"
 
 #. runtime
 msgid "is {} blocks below the checked chain — with a new one the wallet opens faster next time"
-msgstr "チェックされたチェーンの{}ブロック下です 新しいチェーンを使うと 次回は財布が早く開きます"
+msgstr "は検証済みのチェーンより {} ブロック前です。更新すると次回の起動が速くなります"
 
 #. runtime
 msgid "just now"
@@ -2941,11 +2914,11 @@ msgstr "たった今"
 
 #. runtime
 msgid "left without the wallet's answer"
-msgstr "財布の答えがないまま"
+msgstr "ウォレットの答えがないまま"
 
 #. runtime
 msgid "look-alike letters in the name"
-msgstr "名前に似た文字が"
+msgstr "名前に見分けにくい文字があります"
 
 #. runtime
 msgid "malformed"
@@ -2956,15 +2929,15 @@ msgstr "「使わない」とマークされています"
 
 #. runtime
 msgid "name changed: it had hidden characters"
-msgstr "名前が変わり 隠し文字が入りました"
+msgstr "名前を変更しました：隠し文字が含まれていました"
 
 #. runtime
 msgid "no address stored"
-msgstr "住所は保存されていません"
+msgstr "アドレスは保存されていません"
 
 #. runtime
 msgid "no node address is known: the names of the network's nodes did not resolve"
-msgstr "ノードアドレスが知られていません: ネットワークのノードの名前が解決されませんでした"
+msgstr "ネットワークのノード名を解決できず、ノードのアドレスが分かりません"
 
 #. runtime
 msgid "no node is connected"
@@ -2988,7 +2961,7 @@ msgstr "パブリックノードへのセキュリティチャネルがありま
 
 #. runtime
 msgid "not a wallet's request"
-msgstr "財布の頼みじゃない"
+msgstr "ウォレットの頼みじゃない"
 
 #. runtime
 msgid "not applied yet"
@@ -3000,15 +2973,15 @@ msgstr "まだ先端にはいません"
 
 #. runtime
 msgid "not checked: the proof in the program did not pass"
-msgstr "チェックされていません プログラムの証明は通りません"
+msgstr "未検証 · 内蔵の証明が検証を通過しませんでした"
 
 #. runtime
 msgid "not checked: the proof in the program is for another starting point"
-msgstr "チェックされていない: プログラムの証明は別の出発点に関するものです"
+msgstr "未検証 · 内蔵の証明が別の開始点のものです"
 
 #. runtime
 msgid "not chosen yet: headers are being checked"
-msgstr "まだ選択されていません: ヘッダをチェック中"
+msgstr "未選択 · ヘッダーを検証中"
 
 #. runtime
 msgid "not confirmed yet"
@@ -3016,7 +2989,7 @@ msgstr "未確認"
 
 #. runtime
 msgid "not in a block yet"
-msgstr "まだブロックに入ってない"
+msgstr "まだブロックに入っていません"
 
 #. runtime
 msgid "not made"
@@ -3028,7 +3001,7 @@ msgstr "不要"
 
 #. runtime
 msgid "not sent: the delivery window closed"
-msgstr "送信されませんでした: 送信ウィンドウが閉じました"
+msgstr "未送信：送信できる期間が終了しました"
 
 #. runtime
 msgid "not set"
@@ -3040,29 +3013,23 @@ msgstr "未開始"
 
 #. runtime
 msgid "of {} GRIN is signed, but Tor did not come up and it has not gone to the network — choose what to do"
-msgstr "{} GRIN が署名されていますが Tor が表示されず ネットワークに移行していません どうするか選択してください"
+msgstr "{} GRIN は署名済みですが、Tor に接続できずネットワークに送信されていません。次の操作を選んでください。"
 
 #. runtime
 msgid "of {} GRIN was prepared before the wallet was restored from an older copy — it cannot be signed, the money is reserved"
-msgstr "あなたは {} GRIN 古いコピーから財布を復元する前に作成された 署名はできない 金は預かってる"
+msgstr "{} GRIN は古いコピーからの復元前に準備されました。署名できず、資金は確保されています。"
 
 #. runtime
 msgid "off: you accept each payment"
-msgstr "オフ：入金ごとに自分で受け付けます。"
-
-msgid "on this computer"
-msgstr "このコンピュータで"
-
-msgid "on this phone"
-msgstr "この電話で"
+msgstr "オフ：入金ごとに自分で受け付けます"
 
 #. runtime
 msgid "part {} of {}"
-msgstr "パート {} あなたは {}"
+msgstr "{} / {} 部"
 
 #. runtime
 msgid "part {} of {} · found {}"
-msgstr "パート {} あなたは {} 見つかった {}"
+msgstr "{} / {} 部 · 発見 {}"
 
 msgid "paste the BEGINSLATEPACK… ENDSLATEPACK. text here"
 msgstr "ここに BEGINSLATEPACK… ENDSLATEPACK. のテキストを貼り付けてください"
@@ -3072,7 +3039,7 @@ msgstr "受け取った BEGINSLATEPACK… ENDSLATEPACK. のテキストを貼り
 
 #. runtime
 msgid "Verified Nostr contacts are accepted automatically. Direct Tor payments require your approval."
-msgstr "認証済みの Nostr 連絡先からの支払いは自動で受け取ります。Tor 経由で直接届く支払いには承認が必要です。"
+msgstr "照合済みの Nostr 連絡先からの支払いは自動で受け取ります。Tor 経由で直接届く支払いは承認が必要です。"
 
 #. runtime
 msgid "preliminary"
@@ -3080,15 +3047,15 @@ msgstr "暫定"
 
 #. runtime
 msgid "prepared, waiting for the reply"
-msgstr "答えを待つ準備をして"
+msgstr "準備済み、返信待ち"
 
 #. runtime
 msgid "public nodes did not confirm the tip"
-msgstr "公開ノードは ヒントを確認しませんでした"
+msgstr "公開ノードはチェーンの先端を確認しませんでした"
 
 #. runtime
 msgid "public nodes did not confirm the tip ({} answered, {} needed, {} named it)"
-msgstr "公開ノードは ヒントを確認しませんでした{} 答えは {} 必要だったのです {} 名付けた)"
+msgstr "公開ノードが先端を確認しませんでした（応答 {}、必要数 {}、一致 {}）"
 
 #. runtime
 msgid "public nodes have not been asked yet"
@@ -3104,19 +3071,19 @@ msgstr "受取済み"
 
 #. runtime
 msgid "received · confirmations: {}"
-msgstr "受信確認:{}"
+msgstr "受取済み · 確認：{}"
 
 #. runtime
 msgid "received · confirmations: {} · {}"
-msgstr "受け取った 確認: {} あなたは {}"
+msgstr "受取済み · 確認：{} · {}"
 
 #. runtime
 msgid "replied to the payment of {} GRIN — your signature is needed"
-msgstr "支払いに応じた {} GRIN 署名が必要です"
+msgstr "— {} GRIN の支払いに返信がありました。署名が必要です"
 
 #. runtime
 msgid "reserve released manually; a prior signature is still possible"
-msgstr "予約は手動で解除されました。取引はすでに署名されている可能性があります。"
+msgstr "確保を手動で解除しました。以前に署名されている可能性は残ります。"
 
 #. runtime
 msgid "saving…"
@@ -3124,15 +3091,15 @@ msgstr "保存中…"
 
 #. runtime
 msgid "sent a payment — look and accept?"
-msgstr "支払いを送ったら 見て受け取った?"
+msgstr "から支払いが届きました — 確認して承認しますか？"
 
 #. runtime
 msgid "signed — whoever issued the invoice sends it to the network"
-msgstr "請求書を発行した者が ネットワークに送信します"
+msgstr "署名済み · 請求書の発行者がネットワークに送信します"
 
 #. runtime
 msgid "signed, going to the network"
-msgstr "サインして ネットワークに行き"
+msgstr "署名済み、ネットワークへ送信中"
 
 #. runtime
 msgid "silent"
@@ -3140,14 +3107,14 @@ msgstr "応答なし"
 
 #. runtime
 msgid "since opening: {}"
-msgstr "開店以来:{}"
+msgstr "起動から：{}"
 
 msgid "soon"
 msgstr "近日公開"
 
 #. runtime
 msgid "spendable · reserved {} · maturing {}"
-msgstr "使用可能 · 予約済み {} · 成熟待ち {}"
+msgstr "使用可能 · 確保済み {} · 成熟待ち {}"
 
 #. runtime
 msgid "starting"
@@ -3163,7 +3130,7 @@ msgstr "停止済み"
 
 #. runtime
 msgid "taken back — the money is yours again"
-msgstr "返却される あなたの金は またあなたのものになる"
+msgstr "取り戻しました — お金は再びあなたのものです"
 
 #. runtime
 msgid "test"
@@ -3171,11 +3138,11 @@ msgstr "テスト"
 
 #. runtime
 msgid "the built-in obfs4 bridges"
-msgstr "組み込まれた obfs4 ブリッジ"
+msgstr "内蔵の obfs4 ブリッジ"
 
 #. runtime
 msgid "the chain is checked to block {} · your old money is still being looked for: the amount can grow, sending opens when the search ends"
-msgstr "チェーンがブロックにチェックされる {} あなたの古いお金は まだ捜索中です 金額は増えます 捜索が終わったら 送金オープン"
+msgstr "ブロック {} までチェーンを検証済み · 過去の資金を検索中です。残高が増えることがあり、検索が終わると送信できます。"
 
 #. runtime
 msgid "the chain is still being checked"
@@ -3191,7 +3158,7 @@ msgstr "公共のノードに問い合わせる数は尽きました ヒント�
 
 #. runtime
 msgid "the part that checks the network is missing: nothing is known about the chain"
-msgstr "ネットワークをチェックする部分が欠けています チェーンについて何も知られていません"
+msgstr "ネットワーク検証のためのプログラムが見つからず、チェーンの状態は不明です"
 
 #. runtime
 msgid "the time is not confirmed yet"
@@ -3207,25 +3174,19 @@ msgstr "時刻は未確認です。応答した公開ノードの数が足りま
 
 #. runtime
 msgid "the wallet is at block {} of {} · {} to go. Sending opens at the tip"
-msgstr "財布はブロックにある {} あなたは {} あなたは {} 送信は先端で開きます"
+msgstr "ウォレットはブロック {} / {} · 残り {}。先端に達すると送信できます。"
 
 #. runtime
 msgid "the wallet is at block {} · the tip is not chosen yet: waiting for the network check and public nodes. Sending opens at the tip"
-msgstr "ウォレットはブロック {} にあり、チップはまだ選択されていません。ネットワークチェックと公開ノードを待っています。チップで送信を開始します。"
+msgstr "ウォレットはブロック {} · 先端は未選択です。ネットワーク検証と公開ノードを待っています。先端に達すると送信できます。"
 
 #. runtime
 msgid "the wallet said nothing about the chain"
-msgstr "財布には チェーンのことは書いてなかった"
-
-msgid "this computer"
-msgstr "このコンピューター"
+msgstr "ウォレットからチェーンについての報告がありません"
 
 #. runtime
 msgid "this computer's clock is far from the time of public nodes: check the clock"
 msgstr "このコンピュータの時計は 公共のノードの時間とは遠い 時計を確認してください"
-
-msgid "this phone"
-msgstr "このスマートフォン"
 
 #. runtime
 msgid "time is not confirmed"
@@ -3233,11 +3194,11 @@ msgstr "時刻未確認"
 
 #. runtime
 msgid "to the tip, 4 118 626 · confirmed by Grincoin.org and Grin.money"
-msgstr "4118626ドルです Grincoin.orgによって確認されました Grinマネー"
+msgstr "チェーンの先端 4 118 626 まで · Grincoin.org と Grin.money が確認"
 
 #. runtime
 msgid "to the tip, {}"
-msgstr "{}の先端に"
+msgstr "チェーンの先端まで、{}"
 
 #. runtime
 msgid "to {}"
@@ -3253,34 +3214,34 @@ msgstr "多くの未解決の 仕事の要求がある チップは確認され�
 
 #. runtime
 msgid "verified to {}"
-msgstr "{}に確認"
+msgstr "{} まで確認済み"
 
 #. runtime
 msgid "waiting for a signature"
-msgstr "署名を待ってる"
+msgstr "署名待ち"
 
 #. runtime
 msgid "waiting for public nodes to confirm the tip"
-msgstr "公開ノードの確認を待つ"
+msgstr "公開ノードによる先端の確認を待っています"
 
 #. runtime
 msgid "waiting for the chain"
-msgstr "チェーンを待ってる"
+msgstr "チェーン待ち"
 
 #. runtime
 msgid "waiting for your signature"
-msgstr "サインを待ってる"
+msgstr "あなたの署名待ち"
 
 #. runtime
 msgid "waiting to be delivered"
-msgstr "配達を待ってる"
+msgstr "配信待ち"
 
 #. runtime
 msgid "wallet"
 msgstr "ウォレット"
 
 msgid "what you call them"
-msgstr "あなたが何と呼んでいるか"
+msgstr "あなたが付ける呼び名"
 
 msgid "word"
 msgstr "単語"
@@ -3290,14 +3251,14 @@ msgid "working"
 msgstr "稼働中"
 
 msgid "you have paid them · check code not compared"
-msgstr "あなたが支払ってるんですよ。 チェックコードは 比較されてないんです。"
+msgstr "支払い実績あり · 照合コード未確認"
 
 msgid "you have paid them: a payment is in a block"
-msgstr "支払いはブロックで行われ"
+msgstr "支払い実績あり · 支払いはブロックに収録済み"
 
 #. runtime
 msgid "your own bridges"
-msgstr "自分の橋を作り"
+msgstr "自分のブリッジ"
 
 #. runtime
 msgid "{} GRIN from grin18z5…9h2ykv — accept?"
@@ -3305,19 +3266,19 @@ msgstr "grin18z5…9h2ykvからの{} GRINを受け取りますか？"
 
 #. runtime
 msgid "{} GRIN held by a payment under way"
-msgstr "{} GRIN 支払いが進行中"
+msgstr "{} GRIN は進行中の支払いで確保中"
 
 #. runtime
 msgid "{} GRIN marked “not to be spent”"
-msgstr "{} GRIN 消費しない"
+msgstr "{} GRIN に「使わない」のマーク"
 
 #. runtime
 msgid "{} GRIN maturing"
-msgstr "{} GRIN 成熟"
+msgstr "{} GRIN 成熟待ち"
 
 #. runtime
 msgid "{} GRIN waits for the recipient's reply"
-msgstr "{} GRIN 受信者の返信を待つ"
+msgstr "{} GRIN が受取人の返信待ち"
 
 #. runtime
 msgid "{} h ago"
@@ -3341,11 +3302,11 @@ msgstr "{}分{}秒"
 
 #. runtime
 msgid "{} of about {}"
-msgstr "{} 約1000万人が {}"
+msgstr "{} / 約 {}"
 
 #. runtime
 msgid "{} of {} · {} left"
-msgstr "{} あなたは {} あなたは {} 左"
+msgstr "{} / {} · 残り {}"
 
 #. runtime
 msgid "{} s"
@@ -3353,19 +3314,19 @@ msgstr "{}秒"
 
 #. runtime
 msgid "{} set · they get transactions first; from the next unlock"
-msgstr "{} セット 彼らは最初にトランザクションを得る 次のロック解除から"
+msgstr "{} 件を設定 · 次回のロック解除から先に取引を送信します"
 
 #. runtime
 msgid "{} · gone"
-msgstr "{} いなくなった"
+msgstr "{} · 解消済み"
 
 #. runtime
 msgid "{} · started {} times"
-msgstr "{} 始まりました {} タイムズ"
+msgstr "{} · 起動 {} 回"
 
 #. runtime
 msgid "{}. A payment signed now may wait until Tor works again. You can sign and wait; sign and let this one payment go directly — the node then sees the address of your device; switch Tor off for all payments; or not sign yet."
-msgstr "{}. 今署名された支払いは Tor が再び動作するまで待つことになります。署名して待つか、署名して一つの支払いを直接送信するか、すべての支払に対して Tor をオフにするか、またはまだ署名しないかを選択できます。"
+msgstr "{}。今署名した支払いは Tor が復旧するまで送信されない場合があります。署名して待つ、この支払いのみ署名して直接送信する、すべての支払いで Tor をオフにする、または署名を保留することができます。直接送信ではノードに端末のアドレスが見えます。"
 
 #. runtime
 msgid "“Coffee shop”"
@@ -3375,16 +3336,16 @@ msgid "✓ Checked: you compared the check code with this contact"
 msgstr "✓ チェック済み: チェックコードをこの連絡先と比較しました"
 
 msgid "✓ Not to be spent"
-msgstr "○消費しない"
+msgstr "✓ 使わない"
 
 msgid "✓ Small ones go along with payments"
-msgstr "小さなものは支払いに伴う"
+msgstr "✓ 小さな出力も支払いに含める"
 
 msgid "✓ Spend it in this payment"
-msgstr "この支払いで使う"
+msgstr "✓ この支払いで使う"
 
 msgid "✓ checked: the check code was compared"
-msgstr "✓チェック: チェックコードを比較しました"
+msgstr "✓ 確認済み：確認コードを照合しました"
 
 msgid "Nostr relay settings"
 msgstr "Nostr リレー設定"
@@ -3424,7 +3385,7 @@ msgstr "チャットサービスの準備ができました。メッセージは
 
 #. runtime
 msgid "Create a message key under My details to start chat."
-msgstr "チャットを始めるには、自分の情報でメッセージ鍵を作成してください。"
+msgstr "チャットを始めるには、自分の情報でメッセージキーを作成してください。"
 
 #. runtime
 msgid "Connecting directly to the chat relay…"
@@ -3517,7 +3478,7 @@ msgid "Check the relay list and proxy address (IP:port)."
 msgstr "リレー一覧とプロキシのアドレス（IP:ポート）を確認してください。"
 
 msgid "Send and receive contact payments over Nostr without Tor"
-msgstr "Tor を使わず Nostr で連絡先と支払いを送受信する"
+msgstr "連絡先との支払いを Tor なしで Nostr 経由で送受信する"
 
 msgid "This also delivers pending Slatepack messages. It does not change how transactions reach the Grin network."
 msgstr "保留中の Slatepack メッセージも配信します。Grin ネットワークへの取引の送信方法は変わりません。"
@@ -3767,7 +3728,7 @@ msgid "Installed {}, available v{}"
 msgstr "インストール済み {}、利用可能 v{}"
 
 msgid "Message key (npub1): copy it and share it so a contact can save you."
-msgstr "メッセージ鍵（npub1）：コピーして共有すると、相手があなたを連絡先に追加できます。"
+msgstr "メッセージキー（npub1）：コピーして共有すると、相手があなたを連絡先に追加できます。"
 
 msgid "Telegram: GrinSight group"
 msgstr "Telegram：GrinSight グループ"
@@ -3950,7 +3911,7 @@ msgstr "移行用ファイルを準備中です。"
 
 #. runtime
 msgid "Waiting for a tip confirmed by public nodes and verified time."
-msgstr "公開ノードによる先端の確認と時刻の検証を待っています。"
+msgstr "公開ノードによるチェーンの先端の確認と時刻の検証を待っています。"
 
 #. runtime
 msgid "This network has no built-in history proof for export."
@@ -4209,7 +4170,7 @@ msgid "Hide routes"
 msgstr "接続経路を隠す"
 
 msgid "Hide the message key QR code"
-msgstr "メッセージ鍵のQRコードを隠す"
+msgstr "メッセージキーの QR コードを隠す"
 
 msgid "Nostr relays"
 msgstr "Nostrリレー"
@@ -4221,7 +4182,7 @@ msgid "Payments"
 msgstr "取引"
 
 msgid "QR code for the message key"
-msgstr "メッセージ鍵のQRコード"
+msgstr "メッセージキーの QR コード"
 
 msgid "Recent contacts"
 msgstr "最近の連絡先"
@@ -4519,15 +4480,6 @@ msgstr "直接接続すると IP アドレスが GitHub に伝わります。"
 msgid "Connect directly"
 msgstr "直接接続"
 
-msgid "Version v{} is signed and verified. Download the APK from the release page and open it to update."
-msgstr "v{} は署名済みで、検証されました。リリースページから APK をダウンロードし、開いて更新してください。"
-
-msgid "Install it over this version. Removing GrinSight first deletes the wallet files on this phone."
-msgstr "このバージョンに上書きしてインストールしてください。先に GrinSight をアンインストールすると、この端末のウォレットファイルが削除されます。"
-
-msgid "Open release page"
-msgstr "リリースページを開く"
-
 #. runtime
 msgid "Nostr settings changed in another window. Reopen the editor and try again."
 msgstr "別のウィンドウで Nostr の設定が変更されました。編集画面を開き直して、もう一度お試しください。"
@@ -4731,3 +4683,52 @@ msgstr "フレーズの照合を利用できません"
 
 msgid "Both wallets need a Nostr key and a Grin address. Save the contact’s two details before checking."
 msgstr "両方のウォレットに Nostr キーと Grin アドレスが必要です。照合する前に、連絡先の両方の情報を保存してください。"
+
+msgid "Version v{} is signed and verified. Download the APK from the release page and open it to update."
+msgstr "v{} は署名済みで、検証されました。リリースページから APK をダウンロードし、開いて更新してください。"
+
+msgid "Install it over this version. Removing GrinSight first deletes the wallet files on this phone."
+msgstr "このバージョンに上書きしてインストールしてください。先に GrinSight をアンインストールすると、この端末のウォレットファイルが削除されます。"
+
+msgid "Open release page"
+msgstr "リリースページを開く"
+
+msgid "The password opens the wallet on this computer. If you forget it, only the 24 words shown next will bring the wallet back."
+msgstr "パスワードはこのパソコンでウォレットを開くためのものです。忘れた場合、ウォレットを取り戻せるのは次に表示される 24 語だけです。"
+
+msgid "The password opens the wallet on this phone. If you forget it, only the 24 words shown next will bring the wallet back."
+msgstr "パスワードはこのスマートフォンでウォレットを開くためのものです。忘れた場合、ウォレットを取り戻せるのは次に表示される 24 語だけです。"
+
+msgid "Write the words on paper in order and keep them away from the computer. Whoever knows these words controls the money. We show them once and never keep them in plain form."
+msgstr "単語を順番どおり紙に書き写し、パソコンとは別の場所に保管してください。この単語を知っている人は誰でも資金を動かせます。表示は一度だけで、平文では保存しません。"
+
+msgid "Write the words on paper in order and keep them away from the phone. Whoever knows these words controls the money. We show them once and never keep them in plain form."
+msgstr "単語を順番どおり紙に書き写し、スマートフォンとは別の場所に保管してください。この単語を知っている人は誰でも資金を動かせます。表示は一度だけで、平文では保存しません。"
+
+msgid "Password for this computer"
+msgstr "このパソコン用のパスワード"
+
+msgid "Password for this phone"
+msgstr "このスマートフォン用のパスワード"
+
+msgid "Off · nodes will see the IP of this computer"
+msgstr "オフ · ノードにこのパソコンの IP が見えます"
+
+msgid "Off · nodes will see the IP of this phone"
+msgstr "オフ · ノードにこのスマートフォンの IP が見えます"
+
+msgid "On · nodes will see the IP of this computer"
+msgstr "オン · ノードにこのパソコンの IP が見えます"
+
+msgid "On · nodes will see the IP of this phone"
+msgstr "オン · ノードにこのスマートフォンの IP が見えます"
+
+msgid "The wallet and everything it keeps are removed from this phone. After that only your 24 words bring the money back. To show that you have them, type the two words with these numbers."
+msgstr "ウォレットとその中のすべてがこのスマートフォンから削除されます。その後は 24 語だけが資金を取り戻せます。単語を持っていることを示すため、指定された番号の 2 語を入力してください。"
+
+msgid "Change the password, see the 24 words again, delete the wallet from this phone"
+msgstr "パスワードの変更、24 語の再表示、このスマートフォンからのウォレット削除"
+
+#. runtime
+msgid "Select spendable outputs."
+msgstr "使用可能な出力を選んでください。"

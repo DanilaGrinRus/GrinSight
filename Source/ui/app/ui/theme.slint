@@ -37,9 +37,6 @@ export global Theme {
 export global Device {
     in-out property <bool> phone: false;
     in property <bool> windows-font;
-    out property <string> on-this: phone ? @tr("on this phone") : @tr("on this computer");
-    out property <string> of-this: phone ? @tr("this phone") : @tr("this computer");
-    out property <string> from-it: phone ? @tr("away from the phone") : @tr("away from the computer");
 }
 
 // The user's choices that outlive the window: the language (English unless

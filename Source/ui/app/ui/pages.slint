@@ -873,7 +873,14 @@ export component SecuritySheet inherits Sheet {
     WalletPaths { files-path: root.files-path; guard-path: root.guard-path; }
     Rectangle { height: 1px; background: Theme.line; }
     Heading { text: @tr("Delete the wallet"); }
-    Text { text: @tr("The wallet and everything it keeps are removed from this computer. After that only your 24 words bring the money back. To show that you have them, type the two words with these numbers."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
+    Text {
+        text: Device.phone
+            ? @tr("The wallet and everything it keeps are removed from this phone. After that only your 24 words bring the money back. To show that you have them, type the two words with these numbers.")
+            : @tr("The wallet and everything it keeps are removed from this computer. After that only your 24 words bring the money back. To show that you have them, type the two words with these numbers.");
+        color: Theme.warn;
+        font-size: 13px;
+        wrap: word-wrap;
+    }
     GridLayout {
         spacing: 8px;
         Row {

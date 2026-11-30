@@ -6,15 +6,6 @@ msgstr ""
 msgid "For this check, use Wi-Fi and keep the device plugged in if possible."
 msgstr "Для этой проверки лучше подключиться к Wi-Fi и поставить устройство на зарядку."
 
-msgid " · nodes will see the IP of "
-msgstr " · ноды увидят IP "
-
-msgid ". If you forget it, only the 24 words shown next will bring the wallet back."
-msgstr ". Если его забыть, кошелёк вернут только 24 слова, которые появятся дальше."
-
-msgid ". Whoever knows these words controls the money. We show them once and never keep them in plain form."
-msgstr ". Кто знает эти слова, распоряжается деньгами. Мы покажем их один раз и не сохраним в открытом виде."
-
 msgid "24 words, separated by spaces"
 msgstr "24 слова через пробел"
 
@@ -222,12 +213,6 @@ msgstr "Отправлять напрямую, если Tor не дошёл"
 msgid "VERIFIED"
 msgstr "ПРОВЕРЕНО"
 
-msgid "Password for "
-msgstr "Пароль для "
-
-msgid "The password opens the wallet "
-msgstr "Пароль открывает кошелёк "
-
 msgid "Password"
 msgstr "Пароль"
 
@@ -236,9 +221,6 @@ msgstr "Передайте этот текст"
 
 msgid "Contacts"
 msgstr "Переписка"
-
-msgid "Write the words on paper in order and keep them "
-msgstr "Перепишите слова на бумагу по порядку и храните "
 
 msgid "Payment or invoice as text"
 msgstr "Платёж или счёт текстом"
@@ -384,29 +366,11 @@ msgstr "вставьте присланный вам текст BEGINSLATEPACK�
 msgid "what you call them"
 msgstr "как вы его зовёте"
 
-msgid "on this computer"
-msgstr "на этом компьютере"
-
-msgid "on this phone"
-msgstr "на этом телефоне"
-
 msgid "for example 1.5"
 msgstr "например 1.5"
 
-msgid "away from the computer"
-msgstr "отдельно от компьютера"
-
-msgid "away from the phone"
-msgstr "отдельно от телефона"
-
 msgid "word"
 msgstr "слово"
-
-msgid "this computer"
-msgstr "этого компьютера"
-
-msgid "this phone"
-msgstr "этого телефона"
 
 msgid "Create a message key"
 msgstr "Создать ключ для сообщений"
@@ -728,9 +692,6 @@ msgstr "Какие символы подходят для пароля"
 
 msgid "Tor hides where you are on the network. Bridges are for places where Tor is blocked. Off: nothing of Tor is started — no payments to an address and no messages, and a transaction goes to the network directly, so the node sees your address."
 msgstr "Tor скрывает, где вы в сети. Мосты нужны там, где Tor заблокирован. Выключен: от Tor не запускается ничего — нет платежей на адрес и сообщений, а транзакция идёт в сеть напрямую, и нода видит ваш адрес."
-
-msgid "Off · nodes will see the IP of "
-msgstr "Выкл · ноды увидят IP "
 
 msgid "Messages (Nostr)"
 msgstr "Сообщения (Nostr)"
@@ -2036,3 +1997,39 @@ msgstr "Сверка контрольной фразы недоступна"
 
 msgid "Both wallets need a Nostr key and a Grin address. Save the contact’s two details before checking."
 msgstr "У обоих кошельков должны быть ключ Nostr и адрес Grin. Перед сверкой сохраните оба реквизита контакта."
+
+msgid "The password opens the wallet on this computer. If you forget it, only the 24 words shown next will bring the wallet back."
+msgstr "Пароль открывает кошелёк на этом компьютере. Если его забыть, кошелёк вернут только 24 слова, которые появятся дальше."
+
+msgid "The password opens the wallet on this phone. If you forget it, only the 24 words shown next will bring the wallet back."
+msgstr "Пароль открывает кошелёк на этом телефоне. Если его забыть, кошелёк вернут только 24 слова, которые появятся дальше."
+
+msgid "Write the words on paper in order and keep them away from the computer. Whoever knows these words controls the money. We show them once and never keep them in plain form."
+msgstr "Перепишите слова на бумагу по порядку и храните отдельно от компьютера. Кто знает эти слова, распоряжается деньгами. Мы покажем их один раз и не сохраним в открытом виде."
+
+msgid "Write the words on paper in order and keep them away from the phone. Whoever knows these words controls the money. We show them once and never keep them in plain form."
+msgstr "Перепишите слова на бумагу по порядку и храните отдельно от телефона. Кто знает эти слова, распоряжается деньгами. Мы покажем их один раз и не сохраним в открытом виде."
+
+msgid "Password for this computer"
+msgstr "Пароль для этого компьютера"
+
+msgid "Password for this phone"
+msgstr "Пароль для этого телефона"
+
+msgid "Off · nodes will see the IP of this computer"
+msgstr "Выкл · ноды увидят IP этого компьютера"
+
+msgid "Off · nodes will see the IP of this phone"
+msgstr "Выкл · ноды увидят IP этого телефона"
+
+msgid "On · nodes will see the IP of this computer"
+msgstr "Вкл · ноды увидят IP этого компьютера"
+
+msgid "On · nodes will see the IP of this phone"
+msgstr "Вкл · ноды увидят IP этого телефона"
+
+msgid "The wallet and everything it keeps are removed from this phone. After that only your 24 words bring the money back. To show that you have them, type the two words with these numbers."
+msgstr "Кошелёк и всё, что он хранит, будет удалено с этого телефона. После этого деньги вернут только ваши 24 слова. Чтобы подтвердить, что они у вас есть, введите два слова с этими номерами."
+
+msgid "Change the password, see the 24 words again, delete the wallet from this phone"
+msgstr "Сменить пароль, посмотреть 24 слова ещё раз, удалить кошелёк с этого телефона"
