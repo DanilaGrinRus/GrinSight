@@ -563,7 +563,7 @@ fn previous_chain_cleanup_is_scoped_to_the_unlocked_instance() -> TestResult {
     let old_retirement = older.parent().checked()?.join(retired).join("imported-gshp1-v1/history.proof");
     let before = host.ok("host.previous_chain", json!({}))?;
     // The chain fixture may write its launch configuration before the host stops it.
-    let stub_bytes = match std::fs::metadata(archived.join("told")) {
+    let stub_bytes = match std::fs::metadata(archived.join("chain/told")) {
         Ok(found) => found.len(),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => 0,
         Err(error) => Err(error).checked()?,
@@ -1527,12 +1527,14 @@ fn the_product_program_and_bad_input() -> TestResult {
     let chain = Chain::new(&t.0)?;
     let mut h = Proc::with_chain(HOST, &t.0, "p", None, &chain.peer()?)?;
     h.ok("host.unlock", json!({"password": "product-test-password"}))?;
+    assert_eq!(h.status()?.get_or_null("chain").get_or_null("starts"), 0);
+    h.ok("host.connection", json!({"action":"tor","way":"tor","bridges":""}))?;
     wait_for("the product to follow the chain", || Ok(h.tip()? == Chain::ANCHOR))?;
     assert_eq!((*h.ok("paycore.chain.status", json!({}))?.get_or_null("state")), "at_tip");
     let told = std::fs::read_to_string(only_dir(&t.0.join("p"), "chain-")?.join("told")).checked()?;
     assert!(told.starts_with("network=2\ngenesis=") && told.ends_with("\ndirect_post=0\n"), "{told}");
     assert_eq!(h.end()?, (0, String::new()));
-    // the user's agreement to send without Tor is passed on, and only then
+    // Legacy launch arguments cannot authorize the direct route.
     let mut command = Command::new(HOST);
     command
         .arg("--profile")
@@ -1546,9 +1548,8 @@ fn the_product_program_and_bad_input() -> TestResult {
         .arg("--chain-direct-post");
     let mut h = Proc::spawn(command)?;
     h.ok("host.unlock", json!({"password": "product-test-password"}))?;
-    wait_for("the chain process told again", || {
-        Ok(std::fs::read_to_string(only_dir(&t.0.join("p"), "chain-")?.join("told")).is_ok_and(|told| told.ends_with("\ndirect_post=1\n")))
-    })?;
+    wait_for("the saved Tor route", || Ok(h.tip()? == Chain::ANCHOR))?;
+    assert_eq!(h.status()?.get_or_null("direct_post"), false);
     assert_eq!(h.end()?, (0, String::new()));
     // K189: Tor switched off is passed on too, and only when it is
     assert!(!told.contains("tor_off"), "{told}");
@@ -1559,8 +1560,10 @@ fn the_product_program_and_bad_input() -> TestResult {
     };
     let mut h = Proc::spawn(no_tor()?)?;
     h.ok("host.unlock", json!({"password": "product-test-password"}))?;
+    assert_eq!(h.status()?.get_or_null("tor_off"), false);
+    h.ok("host.connection", json!({"action":"direct","consent":true}))?;
     wait_for("the chain process told that Tor is off", || {
-        Ok(std::fs::read_to_string(only_dir(&t.0.join("p"), "chain-")?.join("told")).is_ok_and(|told| told.ends_with("\ntor_off=1\ndirect_post=0\n")))
+        Ok(std::fs::read_to_string(only_dir(&t.0.join("p"), "chain-")?.join("told")).is_ok_and(|told| told.ends_with("\ntor_off=1\ndirect_post=1\n")))
     })?;
     assert_eq!(h.end()?, (0, String::new()));
     // K193: programs that need Tor may be named with it; they are not
@@ -1574,17 +1577,17 @@ fn the_product_program_and_bad_input() -> TestResult {
     let onion = |h: &mut Proc| h.ok("paycore.onion.status", json!({}));
     assert_eq!((*onion(&mut h)?.get_or_null("problem")), "Tor is switched off");
     assert!(!chain.dir.join("tor").exists(), "the chain process was told at its start, not again");
-    assert_eq!(h.ok("host.tor", json!({"off": false}))?, json!({"off": false}));
+    h.ok("host.connection", json!({"action":"tor","way":"tor","bridges":""}))?;
     assert_eq!((*h.status()?.get_or_null("tor_off")), false);
     wait_for("the Tor process of the address", || Ok((*onion(&mut h)?.get_or_null("phase")) == "listening"))?;
-    wait_for("the chain process told", || Ok(std::fs::read_to_string(chain.dir.join("tor")).is_ok_and(|t| t == "on")))?;
-    assert_eq!(h.ok("host.tor", json!({"off": true}))?, json!({"off": true}));
-    wait_for("the Tor process let go", || Ok((*onion(&mut h)?.get_or_null("problem")) == "Tor is switched off"))?;
-    wait_for("the chain process told again", || { let _ = h.tip()?; Ok(std::fs::read_to_string(chain.dir.join("tor")).is_ok_and(|t| t == "off")) })?;
-    for bad in [json!({}), json!({"off": "yes"}), json!({"off": 1})] {
+    wait_for("the chain process restarted on Tor", || {
+        Ok(std::fs::read_to_string(only_dir(&t.0.join("p"), "chain-")?.join("told"))
+            .is_ok_and(|told| told.ends_with("\ndirect_post=0\n") && !told.contains("\ntor_off")))
+    })?;
+    for bad in [json!({}), json!({"off": "yes"}), json!({"off": 1}), json!({"off": true})] {
         assert!(h.call("host.tor", bad.clone())?.is_err(), "{bad}");
     }
-    assert_eq!((*h.status()?.get_or_null("tor_off")), true, "a refused turn changes nothing");
+    assert_eq!((*h.status()?.get_or_null("tor_off")), false, "a refused turn leaves Tor active");
     assert_eq!(h.end()?, (0, String::new()));
     // without a chain program there is nothing to send without Tor
     let mut bare = Proc::start(HOST, &t.0, "p", None)?;
