@@ -50,7 +50,9 @@ async fn reach_one(scratch: &Path, bridges: &str, urls: Vec<Url>, timeout: Durat
     for url in urls {
         let tor = tor.clone();
         attempts.spawn(async move {
-            tor_transport::probe_relay(&tor, &url, fly_mailbox_nostr::TOR_CONNECT).await
+            // The outer deadline covers bootstrap and the parallel relay checks.
+            // A bridge may need longer than a routine mailbox reconnect.
+            tor_transport::probe_relay(&tor, &url, timeout).await
         });
     }
     while let Some(result) = attempts.join_next().await {
