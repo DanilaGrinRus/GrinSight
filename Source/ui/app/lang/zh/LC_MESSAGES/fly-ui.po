@@ -5096,13 +5096,13 @@ msgstr "Tor 通过 {} · 节点已检查"
 
 #. runtime
 msgid "Signed and waiting for a block. You can share this text as proof of your signature. Until the payment reaches a block, you can try to take it back."
-msgstr "支付已签名，正在等待打包进区块。您可以分享此文本作为签名证明。在支付进入区块前，可以尝试撤回。"
+msgstr "支付已签名，正在等待打包进区块。您可以将此文本发给对方作为签名证明。在支付进入区块前，可以尝试撤回。"
 
 msgid "Waiting for a connection. The wallet keeps this signed payment in its queue."
-msgstr "正在等待连接。钱包将此已签名的支付保留在队列中。"
+msgstr "正在等待连接。钱包会保留已签名的支付，并在联网后发送。"
 
 msgid "The wallet is sending directly. Grin nodes can see your IP address."
 msgstr "钱包正在直连发送。Grin 节点可以看到您的 IP 地址。"
 
 msgid "The wallet keeps trying to send the payment through the chosen Tor route."
-msgstr "钱包继续尝试通过所选的 Tor 路径发送支付。"
+msgstr "钱包继续尝试通过所选的 Tor 连接发送支付。"
