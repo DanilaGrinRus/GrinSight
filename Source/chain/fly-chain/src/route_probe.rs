@@ -1,4 +1,4 @@
-//! A reachability probe authenticates a Grin node and reads an actual header.
+//! A reachability probe checks a Grin endpoint by reading an actual header.
 //! It passes through one selected Tor client and starts no wallet or chain.
 use crate::{accept, net::Route};
 use fly_chain_headers::Net;

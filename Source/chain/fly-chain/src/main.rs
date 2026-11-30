@@ -1170,6 +1170,10 @@ fn main() -> ExitCode {
         #[cfg(not(target_os = "emscripten"))]
         Some("probe-node") => {
             use std::io::{IsTerminal, Read};
+            // Match the host's --chain-peer limit, allowing up to CRLF per address.
+            const MAX_PEERS: usize = 32;
+            const MAX_ADDRESS: usize = 512;
+            const MAX_INPUT: usize = MAX_PEERS * (MAX_ADDRESS + 2);
             let [_, network, state, bridges, seconds] = args.as_slice() else { return ExitCode::from(2) };
             let net = match network.as_str() {
                 "main" => Net::Main,
@@ -1178,13 +1182,14 @@ fn main() -> ExitCode {
             };
             let Ok(seconds @ 1..=180) = seconds.parse::<u64>() else { return ExitCode::from(2) };
             let mut lines = String::new();
+            let limit = u64::try_from(MAX_INPUT.saturating_add(1)).unwrap_or(u64::MAX);
             if !std::io::stdin().is_terminal()
-                && (std::io::stdin().take(8193).read_to_string(&mut lines).is_err() || lines.len() > 8192)
+                && (std::io::stdin().take(limit).read_to_string(&mut lines).is_err() || lines.len() > MAX_INPUT)
             {
                 return ExitCode::from(2);
             }
             let peers: Vec<_> = lines.lines().map(str::trim).filter(|line| !line.is_empty()).map(str::to_owned).collect();
-            if peers.len() > 32 || peers.iter().any(|peer| peer.len() > 261 || !peer.bytes().all(|byte| byte.is_ascii_graphic())) {
+            if peers.len() > MAX_PEERS || peers.iter().any(|peer| peer.len() > MAX_ADDRESS || !peer.bytes().all(|byte| byte.is_ascii_graphic())) {
                 return ExitCode::from(2);
             }
             if fly_chain::probe_node(net, state.as_ref(), bridges.as_ref(), peers, Duration::from_secs(seconds)) {
