@@ -890,6 +890,7 @@ dependencies = [
  "fly-paycore-onion-pipe",
  "fly-paycore-store",
  "fly-paycore-wallet",
+ "getrandom 0.2.17",
  "grin_keychain",
  "serde_json",
  "zeroize",

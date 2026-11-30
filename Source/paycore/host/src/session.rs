@@ -4,6 +4,7 @@ use crate::profile::{Network, Secrets};
 use crate::transport::{HostMailbox, Launcher, SharedReport};
 use crate::{ChainPorts, HostFail, Setup};
 use fly_paycore_bridge::ports::{JsonCodec, Ports};
+use fly_paycore_bridge::runner::NostrFactory;
 use fly_paycore_bridge::Bridge;
 use fly_paycore_guard_os::{OpenError as GuardError, Origin, OsGuard};
 use fly_paycore_store::{FsDir, GuardCheck, Identity, LockedDir, RootKey};
@@ -32,10 +33,8 @@ pub(crate) struct Places {
     /// The older guard directory if it still holds any keys. Never created
     /// by fallback or used when a wallet has guards in both locations.
     pub previous_guard_root: Option<PathBuf>,
-    /// The transport program and its settings, if the host has one.
-    pub launcher: Option<Launcher>,
-    /// The validated settings from which the transport was configured.
-    pub relay_preferences: Option<crate::relay_preferences::RelayPreferences>,
+    /// The Nostr program and its current configuration, if available.
+    pub nostr: Option<crate::Nostr>,
     /// The chain program and its settings, if the host has one.
     pub chain: Option<crate::chain::ChainProgram>,
     /// The Tor program for payments to and from the address, if the host
@@ -309,6 +308,22 @@ fn transport_dir(profile: &Path, instance: &[u8; 16]) -> PathBuf {
     profile.join(format!("transport-{}", hex(instance)))
 }
 
+pub(crate) fn nostr_factory(
+    profile: &Path,
+    instance: &[u8; 16],
+    launcher: &Launcher,
+    report: SharedReport,
+) -> Result<NostrFactory, Fail> {
+    let data = transport_dir(profile, instance);
+    make_private_dir(&data).map_err(|_| other("the transport directory could not be made"))?;
+    let data_dir = data
+        .to_str()
+        .ok_or_else(|| other("the profile path is not text"))?
+        .to_string();
+    let launcher = Launcher { data_dir, ..launcher.clone() };
+    Ok(Box::new(move |spec| Ok(Box::new(HostMailbox::start(&launcher, spec, report.clone())))))
+}
+
 fn glaux_dir(profile: &Path, instance: &[u8; 16]) -> PathBuf {
     profile.join(format!("glaux-{}", hex(instance)))
 }
@@ -571,21 +586,9 @@ pub(crate) fn open(
     if let Some(link) = link {
         bridge.set_chain_feed(Box::new(link));
     }
-    if let Some(launcher) = &places.launcher {
-        let data = transport_dir(&places.profile, &secrets.instance);
-        make_private_dir(&data).map_err(|_| other("the transport directory could not be made"))?;
-        let data_dir = data
-            .to_str()
-            .ok_or_else(|| other("the profile path is not text"))?
-            .to_string();
-        let launcher = Launcher {
-            data_dir,
-            ..launcher.clone()
-        };
-        let report = report.clone();
-        bridge.set_mailbox_factory(Box::new(move |spec| {
-            Ok(Box::new(HostMailbox::start(&launcher, spec, report.clone())))
-        }));
+    if let Some(nostr) = places.nostr.as_ref().filter(|nostr| nostr.enabled) {
+        let factory = nostr_factory(&places.profile, &secrets.instance, &nostr.launcher, report.clone())?;
+        bridge.set_mailbox_factory(factory);
     }
     if let Some(given) = &places.onion {
         let data = onion_dir(&places.profile, &secrets.instance);

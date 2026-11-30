@@ -40,20 +40,10 @@ code{font-family:var(--mono);font-size:.92em;color:var(--text)}
 .hero h1 em{font-style:normal;color:var(--mint)}
 .lead{margin:0;font-size:19px;line-height:1.55;color:var(--text2);max-width:540px}
 .small{font-size:14px;color:var(--text3)}
-.times{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:4px}
-.time{border:1px solid var(--line2);border-radius:14px;padding:14px 16px;background:var(--surface)}
-.time.fast{border-color:var(--mint-line)}
-.time .k{color:var(--text3);font-size:13px}
-.time b{display:block;font-family:var(--mono);font-size:28px;font-weight:600;margin-top:4px}
-.time.fast b{color:var(--mint)}
-.time span{display:block;color:var(--text3);font-size:13px;margin-top:2px}
+
 .hero-shot{flex:1 1 520px;min-width:0;position:relative}
 .hero-shot figure{margin:0;border-radius:18px;overflow:hidden;border:1px solid var(--line);background:var(--surface)}
 .hero-shot figure img{display:block;width:100%;height:auto}
-.receipt{position:absolute;left:-20px;bottom:-26px;background:#0F1620;border:1px solid var(--mint-line);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:6px;font-family:var(--mono);font-size:13px;color:var(--text2);min-width:240px}
-.receipt .ok{color:var(--mint);font-weight:600;letter-spacing:.06em}
-.receipt div{display:flex;justify-content:space-between;gap:16px}
-.receipt i{font-style:normal;color:var(--text3)}
 
 /* sections */
 section{padding-top:64px;padding-bottom:64px}
@@ -123,7 +113,6 @@ footer{border-top:1px solid #1C2633}
 
 @media (max-width:640px){
   .nav{position:static}
-  .receipt{position:static;margin-top:12px}
   .hero{padding-top:40px}
   section{padding-top:48px;padding-bottom:48px}
 }

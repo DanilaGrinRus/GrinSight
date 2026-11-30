@@ -18,6 +18,7 @@ fn config(data_dir: &str, start_secs: u32) -> Config {
         identity_public: me.public_key().to_bytes(),
         store_key: [9; 32],
         relay: "wss://relay.invalid".into(),
+        chat_relay: String::new(),
         data_dir: data_dir.into(),
         contacts: vec![Keys::generate().public_key().to_bytes()],
         delivery_window_secs: 600,

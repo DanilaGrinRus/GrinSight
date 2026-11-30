@@ -6,7 +6,7 @@
 //! only after that thread has finished and dropped the bridge with
 //! everything in it, so nothing of the profile is published, received or
 //! signed afterwards.
-use crate::Bridge;
+use crate::{ports, Bridge};
 use fly_paycore_store::{Dir, Guard};
 use grin_keychain::Keychain;
 use serde_json::{json, Value};
@@ -35,8 +35,14 @@ pub enum RunnerError {
 
 enum Job {
     Call(String, mpsc::Sender<String>),
+    Nostr(Option<NostrFactory>, Box<dyn FnOnce() -> bool + Send>, mpsc::Sender<bool>),
     Stop,
 }
+
+/// A Nostr factory that can be moved to the wallet worker. The mailbox it
+/// creates stays on that worker.
+pub type NostrFactory =
+    Box<dyn FnMut(&ports::TransportSpec) -> Result<Box<dyn ports::Mailbox>, String> + Send>;
 
 /// Handle of the running worker. Dropping it stops the worker.
 pub struct Runner {
@@ -152,6 +158,12 @@ impl Runner {
                         Ok(Job::Call(request, answer)) => {
                             let _ = answer.send(bridge.call(&request));
                         }
+                        Ok(Job::Nostr(factory, still_allowed, answer)) => {
+                            let factory = factory.map(|factory| -> ports::MailboxFactory { factory });
+                            let applied = bridge.replace_nostr(factory, still_allowed);
+                            let _ = answer.send(applied);
+                            next_round = Instant::now();
+                        }
                         Ok(Job::Stop) | Err(RecvTimeoutError::Disconnected) => break,
                         Err(RecvTimeoutError::Timeout) => {}
                     }
@@ -195,16 +207,33 @@ impl Runner {
     /// Handle one JSON-RPC request on the worker, after whatever it is
     /// doing now. May be called from any thread.
     pub fn call(&self, request: &str) -> Result<String, RunnerError> {
+        let (answer, reply) = mpsc::channel();
+        self.submit(Job::Call(request.to_string(), answer))?;
+        reply.recv().map_err(|_| RunnerError::Stopped)
+    }
+
+    /// Stop the old Nostr mailbox before attaching the new configuration.
+    /// Check that the route is still allowed after stopping the old helper.
+    /// Returns `false` when the check leaves the mailbox stopped.
+    pub fn replace_nostr(
+        &self,
+        factory: Option<NostrFactory>,
+        still_allowed: impl FnOnce() -> bool + Send + 'static,
+    ) -> Result<bool, RunnerError> {
+        let (answer, reply) = mpsc::channel();
+        self.submit(Job::Nostr(factory, Box::new(still_allowed), answer))?;
+        reply.recv().map_err(|_| RunnerError::Stopped)
+    }
+
+    fn submit(&self, job: Job) -> Result<(), RunnerError> {
         if self.stopping.load(Ordering::SeqCst) {
             return Err(RunnerError::Stopped);
         }
-        let (answer, reply) = mpsc::channel();
-        match self.jobs.try_send(Job::Call(request.to_string(), answer)) {
-            Ok(()) => {}
-            Err(mpsc::TrySendError::Full(_)) => return Err(RunnerError::Busy),
-            Err(mpsc::TrySendError::Disconnected(_)) => return Err(RunnerError::Stopped),
+        match self.jobs.try_send(job) {
+            Ok(()) => Ok(()),
+            Err(mpsc::TrySendError::Full(_)) => Err(RunnerError::Busy),
+            Err(mpsc::TrySendError::Disconnected(_)) => Err(RunnerError::Stopped),
         }
-        reply.recv().map_err(|_| RunnerError::Stopped)
     }
 
     /// Lock the profile: let the request in progress finish, then end the

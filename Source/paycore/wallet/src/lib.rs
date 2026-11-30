@@ -733,13 +733,10 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         })
     }
 
-    /// K199: the check code of this wallet and a contact - six words that
-    /// are the same in both wallets when each has the other's message key
-    /// and address right, and differ when anything of the four was
-    /// swapped on the way. Made from public keys only; it is no secret
-    /// and proves nothing by itself: the two compare it over a channel
-    /// of their own. Reads only.
-    pub fn contact_code(&self, key: &[u8; 32]) -> Result<Vec<String>, CoreError> {
+    /// Full digest of the two Nostr public keys and their Grin receive
+    /// addresses, used to bind a contact comparison to saved details.
+    /// The digest is public and does not record the owner's trust mark.
+    pub fn contact_phrase_binding(&self, key: &[u8; 32]) -> Result<[u8; 32], CoreError> {
         use sha2::Digest;
         let own = self.st.identity.as_ref().ok_or(CoreError::Refused("the wallet has no transport identity"))?;
         let c = self.st.contacts.get(&state::hex(key)).ok_or(CoreError::NotFound)?;
@@ -757,7 +754,14 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         for side in &sides {
             hash.update(side);
         }
-        let digest = hash.finalize();
+        Ok(hash.finalize().into())
+    }
+
+    /// K199: the six words agree when each wallet has the other's message
+    /// key and address right. They come from public keys. The owner can
+    /// compare them over a channel of their own before marking a contact.
+    pub fn contact_code(&self, key: &[u8; 32]) -> Result<Vec<String>, CoreError> {
+        let digest = self.contact_phrase_binding(key)?;
         // six words of eleven bits each, from the first 66 bits
         let mut bits = digest.iter().flat_map(|byte| (0..8u32).rev().map(move |bit| (byte >> bit) & 1));
         let mut words = Vec::with_capacity(CHECK_WORDS);

@@ -54,6 +54,7 @@ use fly_paycore_store::GuardCheck;
 use fly_paycore_wallet::{Broadcast, ChainState};
 use grin_keychain::ExtKeychain;
 use profile::{Network, ProfileError, Secrets};
+use relay_preferences::RelayPreferences;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use session::{Fail, Opened, Places};
@@ -195,6 +196,9 @@ struct HostParams {
     /// `host.tor`: Tor off (`true`) or on.
     #[serde(default)]
     off: Option<bool>,
+    /// `host.nostr`: use the mailbox with the saved route.
+    enabled: Option<bool>,
+    route_settings: Option<Value>,
     checkpoint_path: Option<PathBuf>,
     proof_path: Option<PathBuf>,
     file_path: Option<PathBuf>,
@@ -231,6 +235,15 @@ fn profile_io(error: std::io::Error) -> HostFail {
 
 fn bad_params(reason: &str) -> HostFail {
     fail(-32602, "invalid_params", reason)
+}
+
+impl From<RunnerError> for HostFail {
+    fn from(error: RunnerError) -> Self {
+        match error {
+            RunnerError::Busy => fail(-32050, "busy", ""),
+            RunnerError::Stopped => fail(-32040, "locked", ""),
+        }
+    }
 }
 
 impl From<ProfileError> for HostFail {
@@ -358,6 +371,7 @@ struct Args {
     /// `--chain-no-tor`: the user switched Tor off.
     tor_off: bool,
     direct_chat: bool,
+    nostr_off: bool,
     /// `--device-key-stdin`: the first line of the input is not a request
     /// but the device's key for the tail guard (see [`device_key_line`]).
     device_key_first: bool,
@@ -372,6 +386,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
     let mut direct_post = false;
     let mut tor_off = false;
     let mut direct_chat = false;
+    let mut nostr_off = false;
     let mut device_key_first = false;
     let mut it = args.iter();
     while let Some(name) = it.next() {
@@ -381,6 +396,10 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         }
         if name == "--nostr-direct-chat" {
             direct_chat = true;
+            continue;
+        }
+        if name == "--nostr-off" {
+            nostr_off = true;
             continue;
         }
         if name == "--chain-no-tor" {
@@ -451,6 +470,9 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
     if direct_chat && launcher.is_none() {
         return Err("--nostr-direct-chat needs --transport and --relay".into());
     }
+    if nostr_off && launcher.is_none() {
+        return Err("--nostr-off needs --transport and --relay".into());
+    }
     Ok(Args {
         profile,
         guard_root,
@@ -462,6 +484,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         direct_post,
         direct_chat,
         tor_off,
+        nostr_off,
         device_key_first,
     })
 }
@@ -517,6 +540,66 @@ fn private_dir(path: &Path) -> std::io::Result<PathBuf> {
     std::path::absolute(path)
 }
 
+const DEFAULT_RELAYS: &str = "wss://relay.floonet.dev\nwss://relay.damus.io\nwss://nos.lol";
+
+#[derive(Clone)]
+pub(crate) struct Nostr {
+    launcher: Launcher,
+    default_relays: String,
+    preferences: Option<RelayPreferences>,
+    enabled: bool,
+}
+
+impl Nostr {
+    fn new(
+        program: PathBuf,
+        default_relay: String,
+        tor: chain::TorSwitch,
+        retry: Duration,
+    ) -> Self {
+        let default_relays = if default_relay == "wss://relay.floonet.dev" {
+            DEFAULT_RELAYS.to_owned()
+        } else {
+            default_relay
+        };
+        Self {
+            launcher: Launcher {
+                program,
+                relay: default_relays.clone(),
+                chat_relay: default_relays.clone(),
+                socks_proxy: String::new(),
+                direct_chat: false,
+                payments_without_tor: false,
+                invalid_preferences: false,
+                data_dir: String::new(),
+                retry,
+                off: tor,
+            },
+            default_relays,
+            preferences: None,
+            enabled: false,
+        }
+    }
+
+    fn configure(&mut self, enabled: bool, prefs: Option<RelayPreferences>, startup_direct: bool) {
+        let prefs = prefs.filter(|prefs| !startup_direct || prefs.socks_proxy.is_empty());
+        let defaults = RelayPreferences::default();
+        let saved = prefs.as_ref().unwrap_or(&defaults);
+        self.launcher.relay = if saved.relay.is_empty() { self.default_relays.clone() } else { saved.relay.clone() };
+        self.launcher.chat_relay = if saved.chat_relay.is_empty() { self.default_relays.clone() } else { saved.chat_relay.clone() };
+        self.launcher.socks_proxy.clone_from(&saved.socks_proxy);
+        self.launcher.direct_chat = prefs.is_some() && (startup_direct || saved.direct_chat);
+        self.launcher.payments_without_tor = saved.payments_without_tor;
+        self.launcher.invalid_preferences = prefs.is_none();
+        self.preferences = prefs;
+        self.enabled = enabled;
+    }
+}
+
+fn saved_relay_preferences(profile: &Path) -> Option<RelayPreferences> {
+    profile.parent().and_then(|directory| RelayPreferences::load(directory).ok())
+}
+
 fn places(args: Args, setup: &Setup, device_key: Option<Zeroizing<[u8; 32]>>) -> Result<Places, String> {
     let profile = private_dir(&args.profile).map_err(|_| "the profile directory cannot be used")?;
     let guard_root = private_dir(&args.guard_root).map_err(|_| "the guard directory cannot be used")?;
@@ -544,25 +627,10 @@ fn places(args: Args, setup: &Setup, device_key: Option<Zeroizing<[u8; 32]>>) ->
     }
     // one switch for everything that uses Tor (K189, K193)
     let tor = chain::tor_switch(args.tor_off);
-    let relay_preferences = args.launcher.as_ref().and_then(|_| {
-        profile.parent().and_then(|dir| relay_preferences::RelayPreferences::load(dir).ok())
-    });
-    let launcher = args.launcher.map(|(program, default_relay)| {
-        let invalid_preferences = relay_preferences.as_ref().is_none_or(|saved| args.direct_chat && !saved.socks_proxy.is_empty());
-        let saved = relay_preferences.clone().unwrap_or_default();
-        Launcher {
-            program,
-            relay: if !saved.relay.is_empty() { saved.relay } else if default_relay == "wss://relay.floonet.dev" {
-                "wss://relay.floonet.dev\nwss://relay.damus.io\nwss://nos.lol".to_string()
-            } else { default_relay },
-            socks_proxy: saved.socks_proxy,
-            direct_chat: !invalid_preferences && (args.direct_chat || saved.direct_chat),
-            payments_without_tor: !invalid_preferences && saved.payments_without_tor,
-            invalid_preferences,
-            data_dir: String::new(),
-            retry: setup.transport_retry,
-            off: tor.clone(),
-        }
+    let nostr = args.launcher.map(|(program, default_relay)| {
+        let mut nostr = Nostr::new(program, default_relay, tor.clone(), setup.transport_retry);
+        nostr.configure(!args.nostr_off, saved_relay_preferences(&profile), args.direct_chat);
+        nostr
     });
     let direct_post = args.direct_post;
     let tor_off = tor.clone();
@@ -587,8 +655,7 @@ fn places(args: Args, setup: &Setup, device_key: Option<Zeroizing<[u8; 32]>>) ->
         profile,
         guard_root,
         previous_guard_root,
-        launcher,
-        relay_preferences,
+        nostr,
         chain,
         onion,
         device_key,
@@ -768,19 +835,9 @@ impl Host {
             Some(wallet) => Some(wallet.network),
             None => profile::network(&self.places.profile).ok(),
         }.map(Network::name);
-        let report: Report = match self.report.lock() {
-            Ok(r) => r.clone(),
-            Err(poisoned) => poisoned.into_inner().clone(),
-        };
         let chain: chain::ChainReport = match self.chain_report.lock() {
             Ok(r) => r.clone(),
             Err(poisoned) => poisoned.into_inner().clone(),
-        };
-        let phase = |p: Phase| match p {
-            Phase::None => "none",
-            Phase::Starting => "starting",
-            Phase::Ready => "ready",
-            Phase::Down => "down",
         };
         json!({
             "api_version": HOST_API_VERSION,
@@ -794,18 +851,7 @@ impl Host {
             // where the rollback guards are kept, for the window to show: a
             // place on this computer, not a secret
             "guard_dir": session::shown_guard_root(&self.places, self.runner.as_ref().map(|wallet| &wallet.instance)).to_string_lossy(),
-            "transport": {
-                "configured": self.places.launcher.is_some(),
-                "route_settings": self.places.relay_preferences.as_ref().map(|prefs| prefs.to_value()),
-                "direct_chat": self.places.launcher.as_ref().is_some_and(|l| l.direct_chat),
-                "socks_chat": self.places.launcher.as_ref().is_some_and(|l| !l.socks_proxy.is_empty()),
-                "payments_without_tor": self.places.launcher.as_ref().is_some_and(|l| l.payments_without_tor),
-                "relay_count": self.places.launcher.as_ref().map_or(0, |l| l.relay.lines().count()),
-                "phase": phase(report.phase),
-                "error": report.error,
-                "problem": report.problem,
-                "starts": report.starts,
-            },
+            "transport": self.transport_status(),
             // its state is the wallet's to ask: `paycore.onion.status`
             "onion": { "configured": self.places.onion.is_some() },
             // the owner's switch: with it set nothing here uses Tor
@@ -815,12 +861,83 @@ impl Host {
             "tor_bridges": { "lines": tor_bridges::count(&tor_bridges::text()), "usable": tor_bridges::text() != tor_bridges::UNUSABLE },
             "chain": {
                 "configured": self.places.chain.is_some(),
-                "phase": phase(chain.phase),
+                "phase": phase_name(chain.phase),
                 "error": chain.error,
                 "problem": chain.problem,
                 "starts": chain.starts,
             },
         })
+    }
+
+    fn transport_status(&self) -> Value {
+        let report = match self.report.lock() {
+            Ok(r) => r.clone(),
+            Err(poisoned) => poisoned.into_inner().clone(),
+        };
+        let nostr = self.places.nostr.as_ref();
+        let launcher = nostr.filter(|nostr| nostr.enabled).map(|nostr| &nostr.launcher);
+        json!({
+            "available": nostr.is_some(),
+            "configured": launcher.is_some(),
+            "route_settings": nostr.and_then(|nostr| nostr.preferences.as_ref()).map(RelayPreferences::to_value),
+            "direct_chat": launcher.is_some_and(|l| l.direct_chat),
+            "socks_chat": launcher.is_some_and(|l| !l.socks_proxy.is_empty()),
+            "payments_without_tor": launcher.is_some_and(|l| l.payments_without_tor),
+            "relay_count": launcher.map_or(0, |l| l.relay.lines().count()),
+            "chat_relay_count": launcher.map_or(0, |l| l.chat_relay.lines().count()),
+            "phase": phase_name(report.phase),
+            "error": report.error,
+            "problem": report.problem,
+            "starts": report.starts,
+        })
+    }
+
+    fn reconfigure_nostr(&mut self, p: &HostParams) -> Result<Value, HostFail> {
+        let enabled = p.enabled.ok_or_else(|| bad_params("enabled: missing"))?;
+        let Some(previous) = self.places.nostr.as_ref() else {
+            return if enabled { Err(bad_params("Nostr is unavailable")) } else { Ok(self.transport_status()) };
+        };
+        let saved = saved_relay_preferences(&self.places.profile);
+        let invalid = enabled && saved.is_none();
+        let changed = enabled && p.route_settings.as_ref().is_some_and(|expected| {
+            RelayPreferences::from_value(expected).ok().as_ref() != saved.as_ref()
+        });
+        let mut next = previous.clone();
+        next.configure(enabled && !invalid && !changed, saved, false);
+        let replace = previous.enabled != next.enabled
+            || (next.enabled && (previous.preferences != next.preferences
+                || previous.launcher.direct_chat != next.launcher.direct_chat));
+        let mut stale = false;
+        if let Some(wallet) = self.runner.as_ref().filter(|_| replace) {
+            let factory = next.enabled.then(|| session::nostr_factory(
+                &self.places.profile, &wallet.instance, &next.launcher, self.report.clone(),
+            )).transpose();
+            match factory {
+                Ok(factory) => {
+                    let recheck = next.enabled;
+                    let profile = self.places.profile.clone();
+                    let approved = next.preferences.clone();
+                    // The old helper may be completing a network request. Read
+                    // the file again after it has stopped and before opening a
+                    // connection on the saved route.
+                    stale = !wallet.runner.replace_nostr(factory, move || {
+                        !recheck || saved_relay_preferences(&profile) == approved
+                    })?;
+                    next.enabled &= !stale;
+                }
+                Err(error) => {
+                    wallet.runner.replace_nostr(None, || true)?;
+                    next.enabled = false;
+                    self.places.nostr = Some(next);
+                    return Err(error.into());
+                }
+            }
+        }
+        self.places.nostr = Some(next);
+        if invalid || changed || stale {
+            return Err(bad_params("the saved messenger settings cannot be confirmed"));
+        }
+        Ok(self.transport_status())
     }
 
     fn network(&self, p: &HostParams) -> Result<Network, HostFail> {
@@ -1031,6 +1148,7 @@ impl Host {
                 self.lock();
                 Ok(json!({}))
             }
+            "host.nostr" => self.reconfigure_nostr(&p),
             // K193: the owner's Tor switch, locked or open, without a restart
             "host.tor" => match (p.off, self.places.chain.is_some()) {
                 (Some(off), true) => {
@@ -1137,6 +1255,15 @@ impl Host {
                 Err(RunnerError::Stopped) => answer(&id, Err(fail(-32040, "locked", ""))),
             },
         }
+    }
+}
+
+fn phase_name(phase: Phase) -> &'static str {
+    match phase {
+        Phase::None => "none",
+        Phase::Starting => "starting",
+        Phase::Ready => "ready",
+        Phase::Down => "down",
     }
 }
 

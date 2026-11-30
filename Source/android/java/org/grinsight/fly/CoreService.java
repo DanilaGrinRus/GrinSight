@@ -278,13 +278,12 @@ public class CoreService extends Service {
         }
         a.add("--chain"); a.add(lib + "/libfly_chain.so");
         // with Tor off the programs that need it stay named: the wallet process
-        // holds them back until the switch is turned (K193). Nostr off: no
-        // message program at all.
+        // holds them back until the switch is turned (K193). Keep the Nostr
+        // helper available so live reconfiguration can start it when enabled.
         a.add("--onion"); a.add(lib + "/libfly_onion.so");
-        if (!nostrOff) {
-            a.add("--transport"); a.add(lib + "/libfly_mailbox.so");
-            a.add("--relay"); a.add("wss://relay.floonet.dev");
-        }
+        a.add("--transport"); a.add(lib + "/libfly_mailbox.so");
+        a.add("--relay"); a.add("wss://relay.floonet.dev");
+        if (nostrOff) a.add("--nostr-off");
         // the user's choice of Tor bridges: a file next to the profile, written by the window
         a.add("--tor-bridges"); a.add(files + "/tor-bridges.txt");
         if (torOff) a.add("--chain-no-tor");

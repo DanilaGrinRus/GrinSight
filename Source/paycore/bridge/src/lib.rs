@@ -35,6 +35,7 @@ pub use fly_paycore_onion_pipe as onion_pipe;
 mod onion;
 mod mailbox_route;
 mod historical_kernel;
+mod contact_phrase;
 pub mod ports;
 pub use onion::{OnionFactory, ONION_HOLD, ONION_MAX_ASKS, ONION_MIN_AMOUNT, ONION_POST_WITHIN};
 pub mod runner;
@@ -446,6 +447,7 @@ pub struct Bridge<D: Dir, G: Guard, K: Keychain> {
     glaux_dials: BTreeMap<[u8; 16], [u8;32]>,
     /// The same for text messages, by message id.
     message_wait: BTreeMap<[u8; 32], (Instant, Duration)>,
+    phrases: contact_phrase::Phrases,
     /// Slates cross the bridge as Slatepack text instead of going through
     /// the `SlateCodec` port.
     slatepack: bool,
@@ -513,6 +515,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             publish_wait: BTreeMap::new(),
             glaux_dials: BTreeMap::new(),
             message_wait: BTreeMap::new(),
+            phrases: contact_phrase::Phrases::default(),
             slatepack: false,
             feed: None,
             factory: None,
@@ -567,8 +570,24 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     /// wallet has no identity there is no transport. A transport given in
     /// [`Ports::mailbox`] is replaced.
     pub fn set_mailbox_factory(&mut self, factory: ports::MailboxFactory) {
-        self.factory = Some(factory);
-        self.restart_transport();
+        self.replace_nostr(Some(factory), || true);
+    }
+
+    fn replace_nostr(
+        &mut self,
+        factory: Option<ports::MailboxFactory>,
+        still_allowed: impl FnOnce() -> bool,
+    ) -> bool {
+        self.stop_nostr();
+        let allowed = still_allowed();
+        self.factory = factory.filter(|_| allowed);
+        if allowed {
+            self.start_nostr();
+        }
+        if self.mailboxes.nostr.is_none() {
+            self.phrases = contact_phrase::Phrases::default();
+        }
+        allowed
     }
 
     /// Give the session an independent GlauxMail transport.
@@ -588,15 +607,27 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     /// Stop the transport and start it again from what the journal says.
     fn restart_transport(&mut self) {
         self.update_glaux_contacts();
+        if self.factory.is_none() {
+            return;
+        }
+        self.stop_nostr();
+        self.start_nostr();
+    }
+
+    fn stop_nostr(&mut self) {
+        // the old one goes first: two transports must not answer for one identity
+        self.mailboxes.drop_nostr();
+        self.transport_error = None;
+        // a new transport has not been asked anything yet
+        self.publish_wait.clear();
+        self.message_wait.clear();
+    }
+
+    fn start_nostr(&mut self) {
         let contacts = self.contact_keys();
         let Some(factory) = self.factory.as_mut() else {
             return;
         };
-        // the old one goes first: two transports must not answer for one identity
-        self.mailboxes.nostr = None;
-        self.transport_error = None;
-        // a new transport has not been asked anything yet
-        self.publish_wait.clear();
         let (Some(identity_secret), Some(store_key), Some(identity)) = (
             self.core.identity_secret(),
             self.core.transport_store_key(),
@@ -1241,14 +1272,22 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             // ----- transport identity and contacts
             "paycore.identity.get" => self.identity_json(),
             "paycore.identity.create" => {
+                let before = self.core.identity().map(|i| i.public);
                 self.core.identity_create(p.flag("replace")?)?;
+                if before != self.core.identity().map(|i| i.public) {
+                    self.phrases = contact_phrase::Phrases::default();
+                }
                 self.restart_transport();
                 self.identity_json()
             }
             "paycore.identity.import" => {
+                let before = self.core.identity().map(|i| i.public);
                 let secret = fly_paycore_wallet::nsec_decode(p.text("nsec")?)
                     .map_err(|_| bad_params("nsec"))?;
                 self.core.identity_import(&secret, p.flag("replace")?)?;
+                if before != self.core.identity().map(|i| i.public) {
+                    self.phrases = contact_phrase::Phrases::default();
+                }
                 self.restart_transport();
                 self.identity_json()
             }
@@ -1260,6 +1299,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 Ok(json!({ "nsec": nsec.as_str() }))
             }
             "paycore.contacts.list" => {
+                let now = Instant::now();
                 let list = self
                     .core
                     .contacts()
@@ -1272,6 +1312,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                             "needs_signed_invite": c.glaux_invite.as_deref().is_some_and(|invite| invite.starts_with("glaux1:")),
                             "name": c.name,
                             "address": c.address.as_ref().map(|a| hex(a)),
+                            "phrase": self.contact_phrase_state(&c.key, c.address.is_some(), c.glaux_invite.is_none(), now),
                             // K199: the owner compared the check code with this contact
                             "checked": c.checked,
                         }))
@@ -1286,6 +1327,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 let key = p.bytes::<32>("key")?;
                 Ok(json!({ "words": self.core.contact_code(&key)? }))
             }
+            "paycore.contacts.compare" => self.start_contact_phrase(p.bytes::<32>("key")?),
             "paycore.contacts.check" => {
                 let key = p.bytes::<32>("key")?;
                 let on = match p.0.get("on") {
@@ -1309,6 +1351,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 } else {
                     self.core.contact_set(key, name, address)?;
                 }
+                self.invalidate_contact_phrase(&key);
                 if before != self.contact_keys() {
                     self.restart_transport();
                 }
@@ -1318,6 +1361,9 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             "paycore.messages.send" => {
                 let to = p.bytes::<32>("key")?;
                 let text = p.text("text")?.to_string();
+                if text.starts_with(contact_phrase::PREFIX) {
+                    return Err(CoreError::Refused("reserved contact comparison message").into());
+                }
                 let at = unix_now();
                 if !self.mailboxes.running() { return Err(no_mailbox()); }
                 let mailbox = &mut self.mailboxes;
@@ -1357,6 +1403,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             "paycore.contacts.remove" => {
                 let key = p.bytes::<32>("key")?;
                 self.core.contact_remove(&key)?;
+                self.invalidate_contact_phrase(&key);
                 self.restart_transport();
                 Ok(json!({}))
             }
@@ -2156,6 +2203,11 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             .saturating_sub(out.len())
             .saturating_add(messages.len().saturating_sub(sent.len()));
         out.extend(sent);
+        if at.elapsed() < DELIVERY_SLICE {
+            if let Some(event) = self.publish_contact_phrase(Instant::now(), now) {
+                out.push(event);
+            }
+        }
         Ok(json!({ "published": out, "waiting": waiting }))
     }
 
@@ -2252,6 +2304,12 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         }
         // words for a person: kept, never parsed as a slate (K120)
         if let Some(body) = msg.text.strip_prefix(MESSAGE_PREFIX) {
+            if body.starts_with(contact_phrase::PREFIX) {
+                return match self.read_contact_phrase(msg, body) {
+                    Some(check) => Ok(("contact_phrase", true, vec![("check", check.into())])),
+                    None => dropped("contact comparison message did not apply"),
+                };
+            }
             return match self.core.message_received(msg.from, msg.id, body, unix_now()) {
                 Ok(_) => Ok(("message", true, vec![])),
                 Err(CoreError::Refused("not a contact")) => dropped("not a contact"),

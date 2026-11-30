@@ -239,7 +239,7 @@ fn compact_login_scroll_reaches_relay_actions() -> Result<(), Box<dyn std::error
         button(&app, "Nostr relay settings")?.invoke_accessible_default_action();
         paint();
         scroll_to_end();
-        let control = ElementHandle::find_by_accessible_label(&app, "Connect directly for chat")
+        let control = ElementHandle::find_by_accessible_label(&app, "Direct")
             .find(|e| e.accessible_checkable() == Some(true)).ok_or_else(|| TestFailure::new("accessible direct-chat switch"))?;
         assert_eq!(control.accessible_checked(), Some(false));
         control.invoke_accessible_default_action();
@@ -302,6 +302,74 @@ fn contact_payments_require_matching_route_and_consent_and_honour_manual_deliver
 }
 
 #[test]
+fn open_wallet_relay_editor_submits_separate_lists_and_preserves_payment_consent() -> Result<(), Box<dyn std::error::Error>> {
+    use std::{cell::{Cell, RefCell}, rc::Rc};
+    if !crate::package01_tests::in_layout_test_process("login_layout_tests::open_wallet_relay_editor_submits_separate_lists_and_preserves_payment_consent")? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.set_page(1);
+    app.set_nostr_on(true);
+    app.show()?;
+    window.set_size(PhysicalSize::new(780, 650));
+
+    let settings = app.global::<crate::ui::Settings>();
+    let payments = "wss://payments.example";
+    let chat = "wss://chat.example, wss://backup.example";
+    settings.set_draft_payment_relay(payments.into());
+    settings.set_draft_chat_relay(chat.into());
+    settings.set_draft_chat_proxy("127.0.0.1:1080".into());
+    settings.set_draft_payments_without_tor(true);
+    settings.on_load_relay_route(|| "revision".into());
+    let submitted = Rc::new(RefCell::new(None));
+    let observed = submitted.clone();
+    let accept = Rc::new(Cell::new(false));
+    let may_save = accept.clone();
+    settings.on_save_relay_route(move |base, chat, payment, direct, proxy, _, allowed| {
+        *observed.borrow_mut() = Some((base, chat, payment, direct, proxy, allowed));
+        may_save.get()
+    });
+
+    app.set_sheet(20);
+    assert_eq!(button(&app, "SOCKS5")?.accessible_checked(), Some(true));
+    assert!(settings.get_chat_proxy().is_empty() && !settings.get_payments_without_tor());
+    button(&app, "Payment relays — What is this?")?.invoke_accessible_default_action();
+    let help = app.global::<crate::ui::Help>();
+    assert_eq!(help.get_title().as_str(), "Payment relays");
+    assert!(help.get_text().contains("share with your contact"));
+    help.set_open(false);
+    button(&app, "Chat relays — What is this?")?.invoke_accessible_default_action();
+    assert_eq!(help.get_title().as_str(), "Chat relays");
+    help.set_open(false);
+
+    button(&app, "Direct")?.invoke_accessible_default_action();
+    let consent = ElementHandle::find_by_accessible_label(&app, "Send and receive contact payments over Nostr without Tor")
+        .find(|item| item.accessible_checkable() == Some(true))
+        .ok_or_else(|| TestFailure::new("missing separate payment consent"))?;
+    assert_eq!(consent.accessible_checked(), Some(false));
+    button(&app, "Save")?.invoke_accessible_default_action();
+    let saved = submitted.borrow_mut().take().ok_or_else(|| TestFailure::new("settings not submitted"))?;
+    assert_eq!((saved.0.as_str(), saved.1.as_str(), saved.2.as_str(), saved.3, saved.4, saved.5),
+        ("revision", chat, payments, true, false, false));
+    assert_eq!(app.get_sheet(), 20, "a failed save leaves the editor open");
+    assert!(!settings.get_direct_chat() && !settings.get_payments_without_tor());
+
+    consent.invoke_accessible_default_action();
+    accept.set(true);
+    button(&app, "Save")?.invoke_accessible_default_action();
+    let saved = submitted.borrow_mut().take().ok_or_else(|| TestFailure::new("settings not submitted"))?;
+    assert_eq!((saved.0.as_str(), saved.1.as_str(), saved.2.as_str(), saved.3, saved.4, saved.5),
+        ("revision", chat, payments, true, false, true));
+    assert_eq!(app.get_sheet(), 0);
+    assert_eq!(app.get_page(), 1);
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
 fn send_sheet_offers_routes_without_sending_or_changing_privacy() -> Result<(), Box<dyn std::error::Error>> {
     use std::{cell::Cell, rc::Rc};
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
@@ -333,7 +401,7 @@ fn send_sheet_offers_routes_without_sending_or_changing_privacy() -> Result<(), 
     let saved = Rc::new(Cell::new(0));
     let observed = saved.clone();
     settings.on_load_relay_route(|| "null".into());
-    settings.on_save_relay_route(move |_, _, _, _, _, _| { observed.set(observed.get() + 1); true });
+    settings.on_save_relay_route(move |_, _, _, _, _, _, _| { observed.set(observed.get() + 1); true });
     let prepared = Rc::new(Cell::new(0));
     let observed = prepared.clone();
     app.on_send_prepare(move |_, _, _, _| observed.set(observed.get() + 1));
@@ -342,7 +410,10 @@ fn send_sheet_offers_routes_without_sending_or_changing_privacy() -> Result<(), 
     assert!(last_button(onion).is_none());
     last_button("Nostr relay settings").checked()?.invoke_accessible_default_action();
     paint();
-    assert!(last_button("Use Tor for Nostr").is_some());
+    assert!(last_button("Tor").is_some());
+    assert!(last_button("Direct").is_some());
+    assert!(last_button("Payment relays — What is this?").is_some());
+    assert!(last_button("Chat relays — What is this?").is_some());
     last_button("Cancel").checked()?.invoke_accessible_default_action();
     paint();
     assert_eq!(app.get_sheet(), 1, "cancel returns to the open payment");

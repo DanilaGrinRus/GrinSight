@@ -9,7 +9,7 @@
 //! Standard output carries the protocol and nothing else; nothing is logged.
 #![forbid(unsafe_code)]
 
-use fly_mailbox_nostr::{from_config, relays_of, Connecting, Connector, SharedNote, TOR_CONNECT, DIRECT_CONNECT, MAX_RELAYS};
+use fly_mailbox_nostr::{from_config, relays_of, Connecting, Connector, SharedNote, TOR_CONNECT, DIRECT_CONNECT};
 use fly_nostr_research::nostr::contact_session::{ContactSession, SessionError};
 use nostr_sdk::{Keys, PublicKey};
 use fly_paycore_mailbox_pipe::{serve, Config};
@@ -56,10 +56,7 @@ fn main() -> ExitCode {
     let stdout = std::io::stdout();
     let outcome = serve(&mut stdin.lock(), &mut stdout.lock(), |config: Config| {
         let start = Duration::from_secs(u64::from(config.start_timeout_secs));
-        let relays = relays_of(&config);
-        if relays.is_empty() || relays.len() > MAX_RELAYS {
-            return Err("choose one to five relays".to_string());
-        }
+        let relays = relays_of(&config)?;
         let tor_root = Path::new(&config.data_dir).to_path_buf();
         from_config(&config, |rt| {
             let route = match (config.direct_chat, config.socks_proxy.as_str()) {

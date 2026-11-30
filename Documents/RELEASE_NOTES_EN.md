@@ -1,3 +1,17 @@
+# GrinSight 0.4.8A
+
+Nostr can be enabled without locking the wallet. Chats keep the draft if sending fails, and two wallets can compare their six check words from the conversation.
+
+[Release notes](RELEASE-0.4.8A.md) · [Packages and signed manifest](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.4.8A)
+
+---
+
+# GrinSight 0.4.8
+
+[Release notes](RELEASE-0.4.8.md) · [Packages and signed manifest](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.4.8)
+
+---
+
 # GrinSight 0.4.7A
 
 GrinSight checks Grin headers, unspent outputs and the selected chain tip on your device. It works with standard public nodes. Verification from genesis also produces a local checkpoint you can export with its proof.

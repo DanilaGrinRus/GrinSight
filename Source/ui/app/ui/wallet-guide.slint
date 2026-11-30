@@ -1,6 +1,6 @@
 import { ScrollView } from "std-widgets.slint";
 import { Settings, Theme } from "theme.slint";
-import { Btn, Card, Heading } from "parts.slint";
+import { Btn, Card, Heading, Muted } from "parts.slint";
 
 export global WalletGuideData {
     in-out property <bool> open;
@@ -28,6 +28,10 @@ export global WalletGuideData {
 }
 
 export component WalletGuide inherits Rectangle {
+    in property <bool> nostr-available;
+    callback open-relays();
+    callback open-payments();
+    callback open-details();
     private property <bool> actual-size;
     private property <bool> show-text;
     private property <length> inset: root.width < 480px ? 12px : 18px;
@@ -95,7 +99,7 @@ export component WalletGuide inherits Rectangle {
             horizontal-scrollbar-policy: root.actual-size && !root.show-text ? as-needed : always-off;
             mouse-drag-pan-enabled: root.actual-size && !root.show-text;
             content-width: root.actual-size && !root.show-text ? max(self.visible-width, picture-width + 14px) : self.visible-width;
-            content-height: root.show-text ? guide-words.preferred-height + 6px : picture-height + 14px;
+            content-height: root.show-text ? guide-text.preferred-height + 6px : picture-height + 14px;
             private property <length> picture-width: root.actual-size ? WalletGuideData.picture.width * 1px :
                 max(0px, min(self.visible-width - 14px, WalletGuideData.picture.width * 1px));
             private property <length> picture-height: picture-width * WalletGuideData.picture.height / max(1, WalletGuideData.picture.width);
@@ -108,18 +112,48 @@ export component WalletGuide inherits Rectangle {
                 source: WalletGuideData.picture;
                 image-fit: contain;
             }
-            guide-words := Text {
+            guide-text := VerticalLayout {
                 x: 0px;
                 y: 0px;
                 width: max(0px, guide-scroll.visible-width - 14px);
                 height: self.preferred-height;
                 visible: root.show-text;
-                text: WalletGuideData.words;
-                color: Theme.text;
-                font-size: 15px;
-                wrap: word-wrap;
-                accessible-role: text;
-                accessible-label: self.text;
+                spacing: 12px;
+                Card {
+                    VerticalLayout {
+                        padding: 12px;
+                        spacing: 10px;
+                        Heading { text: @tr("Troubleshooting"); font-size: 17px; }
+                        Heading { text: @tr("Chat works, but contact payments are unavailable"); font-size: 14px; }
+                        Muted { text: @tr("Check the shared payment relay and permission for payments without Tor."); }
+                        if root.nostr-available: HorizontalLayout {
+                            alignment: start;
+                            Btn { text: @tr("Nostr relays"); clicked => { WalletGuideData.open = false; root.open-relays(); } }
+                        }
+                        Rectangle { height: 1px; background: Theme.line; }
+                        Heading { text: @tr("The relay accepted a payment message"); font-size: 14px; }
+                        Muted { text: @tr("The receipt confirms delivery to the relay. Check the reply and blockchain confirmation under Payments."); }
+                        HorizontalLayout {
+                            alignment: start;
+                            Btn { text: @tr("All payments"); clicked => { WalletGuideData.open = false; root.open-payments(); } }
+                        }
+                        Rectangle { height: 1px; background: Theme.line; }
+                        Heading { text: @tr("Connection is taking a while"); font-size: 14px; }
+                        Muted { text: @tr("Use Auto to try Tor bridges. Open Details to see what synchronisation is waiting for."); }
+                        HorizontalLayout {
+                            alignment: start;
+                            Btn { text: @tr("Details"); clicked => { WalletGuideData.open = false; root.open-details(); } }
+                        }
+                    }
+                }
+                guide-words := Text {
+                    text: WalletGuideData.words;
+                    color: Theme.text;
+                    font-size: 15px;
+                    wrap: word-wrap;
+                    accessible-role: text;
+                    accessible-label: self.text;
+                }
             }
         }
     }

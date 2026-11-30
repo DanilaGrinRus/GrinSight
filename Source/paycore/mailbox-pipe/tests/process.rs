@@ -36,6 +36,7 @@ fn config(me: u8, dir: &Path) -> Config {
         identity_public: [me; 32],
         store_key: [0x22; 32],
         relay: "wss://relay.example".into(),
+        chat_relay: String::new(),
         data_dir: dir.to_string_lossy().into_owned(),
         contacts: vec![],
         delivery_window_secs: 900,

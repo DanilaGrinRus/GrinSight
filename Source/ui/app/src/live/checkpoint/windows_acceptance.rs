@@ -112,6 +112,7 @@ fn open(base: &Path, fixture: &Path, peer: &str) -> TestResult<Wallet> {
     app.set_sheet(16);
     app.show().checked()?;
     app.window().set_size(slint::PhysicalSize::new(1280, 1440));
+    button(&app, "Recovery")?.invoke_accessible_default_action();
     pump(&app, "confirmed tip and export offer", |a| {
         if a.get_checkpoint_can_save() {
             true

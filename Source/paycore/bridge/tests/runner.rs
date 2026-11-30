@@ -720,6 +720,7 @@ fn two_profiles_pay_through_two_transport_processes() -> TestResult {
                         identity_public: spec.identity_public,
                         store_key: *spec.store_key,
                         relay: "wss://relay.example".into(),
+                        chat_relay: String::new(),
                         data_dir: dir.to_string_lossy().into_owned(),
                         contacts: spec.contacts.clone(),
                         delivery_window_secs: 900,

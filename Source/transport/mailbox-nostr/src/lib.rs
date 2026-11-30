@@ -32,8 +32,7 @@ use store::{ReplyStore, StoreError, StoredReply};
 
 /// Contacts one mailbox talks to; each has its own relay connections.
 pub const MAX_CONTACTS: usize = 64;
-/// Relays one mailbox talks to: a message goes to every one of them and is
-/// taken from whichever has it (K203).
+/// Maximum relay addresses per delivery channel (K203).
 pub const MAX_RELAYS: usize = 5;
 /// Pause before a contact whose relay connection failed is tried again.
 pub const RECONNECT_AFTER: Duration = Duration::from_secs(5);
@@ -130,6 +129,8 @@ pub struct NostrMailbox<C: Connector> {
     rt: tokio::runtime::Runtime,
     keys: Keys,
     connector: C,
+    payment_relays: Vec<usize>,
+    chat_relays: Vec<usize>,
     chat_only: bool,
     timing: Timing,
     contacts: Vec<[u8; 32]>,
@@ -157,6 +158,7 @@ pub struct NostrMailbox<C: Connector> {
     finished_order: std::collections::VecDeque<[u8; 32]>,
     /// The contact the next look for messages begins with.
     begin_at: usize,
+    begin_relay: usize,
     replies: ReplyStore,
     confirmed_reply_time: u64,
     last_reclaim_time: u64,
@@ -189,21 +191,53 @@ where
         poll: Duration::from_millis(u64::from(config.poll_ms)),
         ..Timing::default()
     };
-    let mut mailbox = NostrMailbox::start(keys, &config.contacts, replies, timing, connect)?;
+    let groups = RelayGroups::from_config(config)?;
+    let mut mailbox = NostrMailbox::start_with_groups(keys, &config.contacts, replies, timing, connect, Some(groups))?;
     mailbox.chat_only = (config.direct_chat || !config.socks_proxy.is_empty()) && !config.payments_without_tor;
     Ok(mailbox)
 }
 
-/// The relays named in a start-up message: one a line, blank lines left
-/// out, at most [`MAX_RELAYS`].
-pub fn relays_of(config: &fly_paycore_mailbox_pipe::Config) -> Vec<String> {
-    config
-        .relay
-        .lines()
-        .map(str::trim)
-        .filter(|r| !r.is_empty())
-        .map(str::to_string)
-        .collect()
+struct RelayGroups {
+    urls: Vec<String>,
+    payments: Vec<usize>,
+    chat: Vec<usize>,
+}
+
+impl RelayGroups {
+    fn from_config(config: &fly_paycore_mailbox_pipe::Config) -> Result<Self, String> {
+        let mut urls = Vec::new();
+        let mut group = |list: &str| -> Result<Vec<usize>, String> {
+            let mut indices = Vec::new();
+            for url in list.lines().map(str::trim).filter(|s| !s.is_empty()) {
+                let index = match urls.iter().position(|saved| saved == url) {
+                    Some(index) => index,
+                    None => {
+                        let index = urls.len();
+                        urls.push(url.to_owned());
+                        index
+                    }
+                };
+                if !indices.contains(&index) {
+                    indices.push(index);
+                }
+                if indices.len() > MAX_RELAYS {
+                    return Err("choose one to five relays per channel".into());
+                }
+            }
+            if indices.is_empty() {
+                return Err("choose at least one relay per channel".into());
+            }
+            Ok(indices)
+        };
+        let payments = group(&config.relay)?;
+        let chat = if config.chat_relay.is_empty() { payments.clone() } else { group(&config.chat_relay)? };
+        Ok(Self { urls, payments, chat })
+    }
+}
+
+/// Unique relay destinations in the order expected by the mailbox connector.
+pub fn relays_of(config: &fly_paycore_mailbox_pipe::Config) -> Result<Vec<String>, String> {
+    Ok(RelayGroups::from_config(config)?.urls)
 }
 
 fn now() -> u64 {
@@ -268,6 +302,20 @@ impl<C: Connector> NostrMailbox<C> {
     where
         F: FnOnce(&tokio::runtime::Runtime) -> Result<C, String>,
     {
+        Self::start_with_groups(keys, contacts, replies, timing, connect, None)
+    }
+
+    fn start_with_groups<F>(
+        keys: Keys,
+        contacts: &[[u8; 32]],
+        replies: ReplyStore,
+        timing: Timing,
+        connect: F,
+        groups: Option<RelayGroups>,
+    ) -> Result<Self, String>
+    where
+        F: FnOnce(&tokio::runtime::Runtime) -> Result<C, String>,
+    {
         if contacts.len() > MAX_CONTACTS {
             return Err("too many contacts".into());
         }
@@ -297,9 +345,11 @@ impl<C: Connector> NostrMailbox<C> {
             .map_err(|_| "the runtime could not be started".to_string())?;
         let connector = connect(&rt)?;
         let relays = connector.relays();
-        if relays == 0 || relays > MAX_RELAYS {
-            return Err("no relay is given".into());
-        }
+        let (payment_relays, chat_relays) = match groups {
+            Some(groups) if groups.urls.len() == relays => (groups.payments, groups.chat),
+            None if (1..=MAX_RELAYS).contains(&relays) => ((0..relays).collect(), (0..relays).collect()),
+            _ => return Err("relay list does not match the connector".into()),
+        };
         let reply_store_full = replies.is_full()
             .map_err(|_| "the reply store could not be read".to_string())?;
         Ok(NostrMailbox {
@@ -307,6 +357,8 @@ impl<C: Connector> NostrMailbox<C> {
             rt,
             keys,
             connector,
+            payment_relays,
+            chat_relays,
             timing,
             contacts: list,
             sessions: BTreeMap::new(),
@@ -321,6 +373,7 @@ impl<C: Connector> NostrMailbox<C> {
             finished: BTreeSet::new(),
             finished_order: std::collections::VecDeque::new(),
             begin_at: 0,
+            begin_relay: 0,
             replies,
             confirmed_reply_time: 0,
             last_reclaim_time: 0,
@@ -463,32 +516,34 @@ impl<C: Connector> NostrMailbox<C> {
     /// Chat uses the open relays in parallel. For payments, try the primary
     /// relay first, keeping part of the same time budget for the others.
     fn publish_json(&mut self, contact: &[u8; 32], json: &str, deadline: u64, chat: bool) -> Published {
-        let count = self.relays();
+        let relays = if chat { self.chat_relays.clone() } else { self.payment_relays.clone() };
         let open_now = |m: &mut Self| {
             let mut any = false;
-            for relay in 0..count {
+            for &relay in &relays {
                 if m.session(contact, relay) {
                     any = true;
                 }
             }
             any
         };
-        while !open_now(self) && self.on_the_way(contact) && self.left() > Duration::from_secs(1) {
+        while !open_now(self) && relays.iter().any(|r| self.connecting.contains_key(&(*contact, *r))) && self.left() > Duration::from_secs(1) {
             self.rt.block_on(async { tokio::time::sleep(Duration::from_millis(25)).await });
             self.reap();
         }
         let timeout = self.timing.publish_timeout.min(self.left());
         let started = Instant::now();
-        let mut first = 0;
-        if !chat && count > 1 && self.sessions.contains_key(&(*contact, 0)) {
-            let primary = self.publish_at(contact, json, deadline, &[0], timeout.checked_div(2).unwrap_or_default());
-            if primary != Published::Unknown {
-                return primary;
+        let mut candidates = relays.as_slice();
+        if let Some((&first, fallback)) = candidates.split_first() {
+            if !chat && !fallback.is_empty() && self.sessions.contains_key(&(*contact, first)) {
+                let primary = self.publish_at(contact, json, deadline, &[first], timeout.checked_div(2).unwrap_or_default());
+                if primary != Published::Unknown {
+                    return primary;
+                }
+                candidates = fallback;
             }
-            first = 1;
         }
         self.reap();
-        let open: Vec<usize> = (first..count).filter(|r| self.sessions.contains_key(&(*contact, *r))).collect();
+        let open: Vec<usize> = candidates.iter().copied().filter(|r| self.sessions.contains_key(&(*contact, *r))).collect();
         self.publish_at(contact, json, deadline, &open, timeout.saturating_sub(started.elapsed()).min(self.left()))
     }
 
@@ -615,8 +670,8 @@ impl<C: Connector> NostrMailbox<C> {
         }
         let content = &message.rumor().content;
         let text = if let Some(body) = content.strip_prefix(MESSAGE_PREFIX) {
-            (!body.is_empty() && body.len() <= MAX_MESSAGE_LEN).then(|| content.clone())
-        } else if !self.chat_only {
+            (self.chat_relays.contains(&relay) && !body.is_empty() && body.len() <= MAX_MESSAGE_LEN).then(|| content.clone())
+        } else if !self.chat_only && self.payment_relays.contains(&relay) {
             protocol::extract_slatepack(content)
         } else {
             None
@@ -689,7 +744,9 @@ impl<C: Connector> Mailbox for NostrMailbox<C> {
         // nothing waits for a connection here or when a message is sent
         for contact in self.contacts.clone() {
             for relay in 0..self.relays() {
-                self.session(&contact, relay);
+                if !self.chat_only || self.chat_relays.contains(&relay) {
+                    self.session(&contact, relay);
+                }
             }
         }
         // a contact with no session open yet is waited for, within the
@@ -711,11 +768,16 @@ impl<C: Connector> Mailbox for NostrMailbox<C> {
             let Some(contact) = self.contacts.get(at).copied() else {
                 break;
             };
-            for relay in 0..self.relays() {
+            let start = if step == 0 { self.begin_relay } else { 0 };
+            for relay in start..self.relays() {
+                if self.chat_only && !self.chat_relays.contains(&relay) {
+                    continue;
+                }
                 // K203: a call that has no time left ends here; the next one
                 // goes on from this contact
                 if self.left() <= self.timing.poll {
                     self.begin_at = at;
+                    self.begin_relay = relay;
                     self.round.clear();
                     return None;
                 }
@@ -727,6 +789,7 @@ impl<C: Connector> Mailbox for NostrMailbox<C> {
                         None => break,
                         Some(Ok(incoming)) => {
                             self.begin_at = at;
+                            self.begin_relay = relay;
                             return Some(incoming);
                         }
                         Some(Err(())) => break,
@@ -735,6 +798,7 @@ impl<C: Connector> Mailbox for NostrMailbox<C> {
             }
         }
         self.begin_at = 0;
+        self.begin_relay = 0;
         self.round.clear();
         None
     }
@@ -813,7 +877,12 @@ impl<C: Connector> Mailbox for NostrMailbox<C> {
         if self.reply_store_full {
             return Some("Saved payment replies are full. A confirmed clock may free expired replies.".into());
         }
-        if self.trouble.iter().all(Option::is_some) {
+        let all_down = if self.chat_only {
+            self.chat_relays.iter().all(|r| self.trouble.get(*r).is_some_and(Option::is_some))
+        } else {
+            self.trouble.iter().all(Option::is_some)
+        };
+        if all_down {
             if let Some(words) = &self.last_trouble {
                 return Some(words.clone());
             }
