@@ -482,16 +482,66 @@ fn settings_from_wallet_chat_and_history_offer_security_bridges_and_paths() -> R
         button(&app, "Show the words")?;
         button(&app, "Close")?.invoke_accessible_default_action();
         button(&app, "Settings")?.invoke_accessible_default_action();
-        button(&app, "Network")?.invoke_accessible_default_action();
+        button(&app, "Connection")?.invoke_accessible_default_action();
         button(&app, "Tor bridges")?.invoke_accessible_default_action();
         assert_eq!(app.get_sheet(), 12);
         button(&app, "Close")?.invoke_accessible_default_action();
         button(&app, "Settings")?.invoke_accessible_default_action();
-        button(&app, "Network")?.invoke_accessible_default_action();
+        button(&app, "Connection")?.invoke_accessible_default_action();
         button(&app, "Details")?.invoke_accessible_default_action();
         assert_eq!(app.get_sheet(), 15);
         button(&app, "Close")?.invoke_accessible_default_action();
     }
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn connection_check_keeps_the_underlying_settings_visible_after_stop() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::ui::{ConnectionCheck, ConnectionStage, Device};
+    if !in_layout_test_process("package01_tests::connection_check_keeps_the_underlying_settings_visible_after_stop")? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.set_page(1);
+    app.set_live(true);
+    app.show()?;
+    window.set_size(PhysicalSize::new(320, 700));
+    app.global::<Device>().set_phone(true);
+    let check = app.global::<ConnectionCheck>();
+    check.set_available(true);
+    let weak = app.as_weak();
+    check.on_begin(move || {
+        if let Some(app) = weak.upgrade() {
+            let check = app.global::<ConnectionCheck>();
+            check.set_open(true);
+            check.set_stage(ConnectionStage::Running);
+            check.set_attempt("Trying: obfs4 bridges".into());
+        }
+    });
+    let weak = app.as_weak();
+    check.on_stop(move || {
+        if let Some(app) = weak.upgrade() {
+            app.global::<ConnectionCheck>().set_open(false);
+        }
+    });
+
+    app.set_sheet(16);
+    button(&app, "Connection")?.invoke_accessible_default_action();
+    button(&app, "Check the connection")?.invoke_accessible_default_action();
+    assert!(check.get_open());
+    for action in ["Skip this way", "Stop"] {
+        let control = button(&app, action)?;
+        let left = control.absolute_position().x;
+        assert!(left >= 0. && left + control.size().width <= 320.);
+    }
+    button(&app, "Stop")?.invoke_accessible_default_action();
+    assert!(!check.get_open());
+    assert_eq!(app.get_sheet(), 16);
+    button(&app, "Tor bridges")?;
     app.hide()?;
     Ok(())
 }
