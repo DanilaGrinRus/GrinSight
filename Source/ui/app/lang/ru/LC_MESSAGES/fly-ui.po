@@ -2093,3 +2093,54 @@ msgstr "Проверить Tor и мосты через отдельное по�
 
 msgid "Where Tor is blocked, trying it directly does not help and your provider can see it."
 msgstr "Там, где Tor блокируют, попытка подключения без мостов бесполезна и видна провайдеру."
+
+msgid "Confirm address update"
+msgstr "Подтвердить смену адреса"
+
+msgid "Copy link"
+msgstr "Скопировать ссылку"
+
+msgid "Create a Nostr message key in My details to make a contact card."
+msgstr "Создайте ключ сообщений Nostr в «Моих реквизитах», чтобы сделать визитку."
+
+msgid "Current address"
+msgstr "Текущий адрес"
+
+msgid "Filled in from a contact card"
+msgstr "Заполнено из визитки"
+
+msgid "Make sure {} sent this link themselves. Then compare the six words — that gives “check code compared”."
+msgstr "Убедитесь, что ссылку прислал(а) сам(а) {}. Затем сверьте шесть слов, чтобы появилась отметка «код сверен»."
+
+msgid "My contact card"
+msgstr "Моя визитка"
+
+msgid "Name on the card"
+msgstr "Имя в визитке"
+
+msgid "New address"
+msgstr "Новый адрес"
+
+msgid "Paste contact card"
+msgstr "Вставить визитку"
+
+msgid "Save contact"
+msgstr "Сохранить контакт"
+
+msgid "Share"
+msgstr "Поделиться"
+
+msgid "The card holds only public details. Still compare the six check words in person or by phone."
+msgstr "В визитке только открытые данные. Шесть слов сверки всё равно сравните при встрече или по телефону."
+
+msgid "Update address"
+msgstr "Обновить адрес"
+
+msgid "Updating the address clears the contact’s check mark."
+msgstr "При смене адреса отметка о сверке исчезнет."
+
+msgid "Use up to 40 characters for the name, without line breaks or control characters."
+msgstr "Имя может содержать до 40 знаков без переносов строк и управляющих символов."
+
+msgid "the contact"
+msgstr "контакт"

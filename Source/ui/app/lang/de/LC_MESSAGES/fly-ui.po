@@ -4827,3 +4827,74 @@ msgstr "deine Brücken"
 #. runtime
 msgid "{} s of {} s"
 msgstr "{} s von {} s"
+
+#. runtime
+msgid "Already in contacts: {}"
+msgstr "Bereits in den Kontakten: {}"
+
+msgid "Confirm address update"
+msgstr "Adressänderung bestätigen"
+
+msgid "Copy link"
+msgstr "Link kopieren"
+
+#. runtime
+msgid "Could not open Android sharing. You can copy the link."
+msgstr "Android konnte das Teilen-Menü nicht öffnen. Du kannst den Link kopieren."
+
+msgid "Create a Nostr message key in My details to make a contact card."
+msgstr "Erstelle unter „Meine Daten“ einen Nostr-Nachrichtenschlüssel für deine Kontaktkarte."
+
+msgid "Current address"
+msgstr "Aktuelle Adresse"
+
+msgid "Filled in from a contact card"
+msgstr "Aus der Kontaktkarte übernommen"
+
+msgid "Make sure {} sent this link themselves. Then compare the six words — that gives “check code compared”."
+msgstr "Stelle sicher, dass {} diesen Link selbst gesendet hat. Gleiche dann die sechs Wörter ab, um den Code als geprüft zu markieren."
+
+msgid "My contact card"
+msgstr "Meine Kontaktkarte"
+
+msgid "Name on the card"
+msgstr "Name auf der Kontaktkarte"
+
+msgid "New address"
+msgstr "Neue Adresse"
+
+msgid "Paste contact card"
+msgstr "Kontaktkarte einfügen"
+
+msgid "Save contact"
+msgstr "Kontakt speichern"
+
+msgid "Share"
+msgstr "Teilen"
+
+msgid "The card holds only public details. Still compare the six check words in person or by phone."
+msgstr "Die Karte enthält nur öffentliche Daten. Vergleiche die sechs Prüfwörter persönlich oder am Telefon."
+
+#. runtime
+msgid "The contact changed. Paste the card again to review it."
+msgstr "Der Kontakt wurde geändert. Füge die Karte erneut ein, um die Daten zu prüfen."
+
+#. runtime
+msgid "This is not a GrinSight contact card"
+msgstr "Dies ist keine GrinSight-Kontaktkarte"
+
+#. runtime
+msgid "This is your own contact card"
+msgstr "Das ist deine eigene Kontaktkarte"
+
+msgid "Update address"
+msgstr "Adresse aktualisieren"
+
+msgid "Updating the address clears the contact’s check mark."
+msgstr "Eine andere Adresse hebt die Codeprüfung für diesen Kontakt auf."
+
+msgid "Use up to 40 characters for the name, without line breaks or control characters."
+msgstr "Der Name darf höchstens 40 Zeichen lang sein und keine Zeilenumbrüche oder Steuerzeichen enthalten."
+
+msgid "the contact"
+msgstr "der Kontakt"

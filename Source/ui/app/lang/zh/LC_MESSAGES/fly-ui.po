@@ -4827,3 +4827,74 @@ msgstr "您的网桥"
 #. runtime
 msgid "{} s of {} s"
 msgstr "{} 秒，共 {} 秒"
+
+#. runtime
+msgid "Already in contacts: {}"
+msgstr "已在联系人中：{}"
+
+msgid "Confirm address update"
+msgstr "确认更改地址"
+
+msgid "Copy link"
+msgstr "复制链接"
+
+#. runtime
+msgid "Could not open Android sharing. You can copy the link."
+msgstr "无法打开 Android 分享菜单。您可以复制链接。"
+
+msgid "Create a Nostr message key in My details to make a contact card."
+msgstr "要制作名片，请在“我的信息”中创建 Nostr 消息密钥。"
+
+msgid "Current address"
+msgstr "当前地址"
+
+msgid "Filled in from a contact card"
+msgstr "已从名片填写"
+
+msgid "Make sure {} sent this link themselves. Then compare the six words — that gives “check code compared”."
+msgstr "请确认链接确实由 {} 发来，再核对六个词以标记“校验码已核对”。"
+
+msgid "My contact card"
+msgstr "我的名片"
+
+msgid "Name on the card"
+msgstr "名片姓名"
+
+msgid "New address"
+msgstr "新地址"
+
+msgid "Paste contact card"
+msgstr "粘贴名片"
+
+msgid "Save contact"
+msgstr "保存联系人"
+
+msgid "Share"
+msgstr "分享"
+
+msgid "The card holds only public details. Still compare the six check words in person or by phone."
+msgstr "名片只含公开信息。请当面或通过电话核对六个验证词。"
+
+#. runtime
+msgid "The contact changed. Paste the card again to review it."
+msgstr "联系人信息已更改。请重新粘贴名片以核对。"
+
+#. runtime
+msgid "This is not a GrinSight contact card"
+msgstr "这不是 GrinSight 名片"
+
+#. runtime
+msgid "This is your own contact card"
+msgstr "这是您自己的名片"
+
+msgid "Update address"
+msgstr "更新地址"
+
+msgid "Updating the address clears the contact’s check mark."
+msgstr "更改地址会清除联系人的核对标记。"
+
+msgid "Use up to 40 characters for the name, without line breaks or control characters."
+msgstr "姓名最多 40 个字符，不含换行符或控制字符。"
+
+msgid "the contact"
+msgstr "联系人"

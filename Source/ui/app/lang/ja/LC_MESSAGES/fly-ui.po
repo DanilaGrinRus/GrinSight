@@ -4827,3 +4827,74 @@ msgstr "自分のブリッジ"
 #. runtime
 msgid "{} s of {} s"
 msgstr "{} 秒 / {} 秒"
+
+#. runtime
+msgid "Already in contacts: {}"
+msgstr "すでに連絡先に登録済み：{}"
+
+msgid "Confirm address update"
+msgstr "アドレス変更を確定"
+
+msgid "Copy link"
+msgstr "リンクをコピー"
+
+#. runtime
+msgid "Could not open Android sharing. You can copy the link."
+msgstr "Android の共有メニューを開けませんでした。リンクはコピーできます。"
+
+msgid "Create a Nostr message key in My details to make a contact card."
+msgstr "連絡先カードを作るには「自分の情報」で Nostr メッセージキーを作成してください。"
+
+msgid "Current address"
+msgstr "現在のアドレス"
+
+msgid "Filled in from a contact card"
+msgstr "連絡先カードから入力済み"
+
+msgid "Make sure {} sent this link themselves. Then compare the six words — that gives “check code compared”."
+msgstr "{} 本人が送ったリンクか確認し、6 語を照合して確認コードを検証済みにしてください。"
+
+msgid "My contact card"
+msgstr "自分の連絡先カード"
+
+msgid "Name on the card"
+msgstr "カードに表示する名前"
+
+msgid "New address"
+msgstr "新しいアドレス"
+
+msgid "Paste contact card"
+msgstr "連絡先カードを貼り付ける"
+
+msgid "Save contact"
+msgstr "連絡先を保存"
+
+msgid "Share"
+msgstr "共有"
+
+msgid "The card holds only public details. Still compare the six check words in person or by phone."
+msgstr "カードには公開情報だけが含まれます。確認用の 6 語は対面か電話で照合してください。"
+
+#. runtime
+msgid "The contact changed. Paste the card again to review it."
+msgstr "連絡先が変更されました。カードを貼り付け直して確認してください。"
+
+#. runtime
+msgid "This is not a GrinSight contact card"
+msgstr "GrinSight の連絡先カードではありません"
+
+#. runtime
+msgid "This is your own contact card"
+msgstr "自分の連絡先カードです"
+
+msgid "Update address"
+msgstr "アドレスを更新"
+
+msgid "Updating the address clears the contact’s check mark."
+msgstr "アドレスを変更すると連絡先の確認済みマークが消えます。"
+
+msgid "Use up to 40 characters for the name, without line breaks or control characters."
+msgstr "名前は改行と制御文字を除いて 40 文字まで入力できます。"
+
+msgid "the contact"
+msgstr "連絡先"

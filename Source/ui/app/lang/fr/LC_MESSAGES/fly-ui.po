@@ -4827,3 +4827,74 @@ msgstr "vos ponts"
 #. runtime
 msgid "{} s of {} s"
 msgstr "{} s sur {} s"
+
+#. runtime
+msgid "Already in contacts: {}"
+msgstr "Déjà dans les contacts : {}"
+
+msgid "Confirm address update"
+msgstr "Confirmer le changement d’adresse"
+
+msgid "Copy link"
+msgstr "Copier le lien"
+
+#. runtime
+msgid "Could not open Android sharing. You can copy the link."
+msgstr "Impossible d’ouvrir le menu de partage Android. Vous pouvez copier le lien."
+
+msgid "Create a Nostr message key in My details to make a contact card."
+msgstr "Créez une clé de messagerie Nostr dans « Mes coordonnées » pour créer une carte de contact."
+
+msgid "Current address"
+msgstr "Adresse actuelle"
+
+msgid "Filled in from a contact card"
+msgstr "Rempli à partir d’une carte de contact"
+
+msgid "Make sure {} sent this link themselves. Then compare the six words — that gives “check code compared”."
+msgstr "Assurez-vous que {} vous a envoyé ce lien. Comparez ensuite les six mots pour marquer le code comme vérifié."
+
+msgid "My contact card"
+msgstr "Ma carte de contact"
+
+msgid "Name on the card"
+msgstr "Nom sur la carte"
+
+msgid "New address"
+msgstr "Nouvelle adresse"
+
+msgid "Paste contact card"
+msgstr "Coller la carte de contact"
+
+msgid "Save contact"
+msgstr "Enregistrer le contact"
+
+msgid "Share"
+msgstr "Partager"
+
+msgid "The card holds only public details. Still compare the six check words in person or by phone."
+msgstr "La carte contient uniquement des données publiques. Comparez les six mots de vérification en personne ou par téléphone."
+
+#. runtime
+msgid "The contact changed. Paste the card again to review it."
+msgstr "Le contact a changé. Collez de nouveau la carte pour vérifier les données."
+
+#. runtime
+msgid "This is not a GrinSight contact card"
+msgstr "Ce n’est pas une carte de contact GrinSight"
+
+#. runtime
+msgid "This is your own contact card"
+msgstr "C’est votre propre carte de contact"
+
+msgid "Update address"
+msgstr "Mettre à jour l’adresse"
+
+msgid "Updating the address clears the contact’s check mark."
+msgstr "Le changement d’adresse efface la marque de vérification du contact."
+
+msgid "Use up to 40 characters for the name, without line breaks or control characters."
+msgstr "Le nom peut compter jusqu’à 40 caractères, sans saut de ligne ni caractère de contrôle."
+
+msgid "the contact"
+msgstr "le contact"

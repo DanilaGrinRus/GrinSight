@@ -4827,3 +4827,74 @@ msgstr "내 브리지"
 #. runtime
 msgid "{} s of {} s"
 msgstr "{}초 / {}초"
+
+#. runtime
+msgid "Already in contacts: {}"
+msgstr "이미 연락처에 있음: {}"
+
+msgid "Confirm address update"
+msgstr "주소 변경 확인"
+
+msgid "Copy link"
+msgstr "링크 복사"
+
+#. runtime
+msgid "Could not open Android sharing. You can copy the link."
+msgstr "Android 공유 메뉴를 열지 못했습니다. 링크를 복사할 수 있습니다."
+
+msgid "Create a Nostr message key in My details to make a contact card."
+msgstr "연락처 카드를 만들려면 ‘내 정보’에서 Nostr 메시지 키를 생성하세요."
+
+msgid "Current address"
+msgstr "현재 주소"
+
+msgid "Filled in from a contact card"
+msgstr "연락처 카드에서 가져옴"
+
+msgid "Make sure {} sent this link themselves. Then compare the six words — that gives “check code compared”."
+msgstr "{} 님이 직접 보낸 링크인지 확인한 후 여섯 단어를 대조해 코드를 확인하세요."
+
+msgid "My contact card"
+msgstr "내 연락처 카드"
+
+msgid "Name on the card"
+msgstr "카드에 표시할 이름"
+
+msgid "New address"
+msgstr "새 주소"
+
+msgid "Paste contact card"
+msgstr "연락처 카드 붙여넣기"
+
+msgid "Save contact"
+msgstr "연락처 저장"
+
+msgid "Share"
+msgstr "공유"
+
+msgid "The card holds only public details. Still compare the six check words in person or by phone."
+msgstr "카드에는 공개 정보만 들어 있습니다. 확인 단어 여섯 개는 직접 만나거나 전화로 대조하세요."
+
+#. runtime
+msgid "The contact changed. Paste the card again to review it."
+msgstr "연락처가 변경되었습니다. 카드를 다시 붙여넣어 확인하세요."
+
+#. runtime
+msgid "This is not a GrinSight contact card"
+msgstr "GrinSight 연락처 카드가 아닙니다"
+
+#. runtime
+msgid "This is your own contact card"
+msgstr "내 연락처 카드입니다"
+
+msgid "Update address"
+msgstr "주소 업데이트"
+
+msgid "Updating the address clears the contact’s check mark."
+msgstr "주소를 바꾸면 연락처의 확인 표시가 지워집니다."
+
+msgid "Use up to 40 characters for the name, without line breaks or control characters."
+msgstr "이름은 줄바꿈이나 제어 문자 없이 최대 40자까지 쓸 수 있습니다."
+
+msgid "the contact"
+msgstr "연락처"
