@@ -169,13 +169,25 @@ struct Context {
 
 fn query(ctx: &Context, ticket: u64) -> Option<String> {
     let active = || ctx.generation.load(Ordering::SeqCst) == ticket && !crate::tor_off();
+    query_through_tor(&ctx.helper, &ctx.dir, &ctx.bridges, DEADLINE, active)
+}
+
+/// Fetches the public release version through an isolated Tor helper. A
+/// reply proves access to GitHub, and carries no node or Nostr evidence.
+pub(crate) fn query_through_tor(
+    helper: &Path,
+    state: &Path,
+    bridges: &Path,
+    deadline: Duration,
+    active: impl Fn() -> bool,
+) -> Option<String> {
     if !active() {
         return None;
     }
-    let mut cmd = Command::new(&ctx.helper);
+    let mut cmd = Command::new(helper);
     cmd.arg("latest-stable-release")
-        .arg(&ctx.dir)
-        .arg(&ctx.bridges)
+        .arg(state)
+        .arg(bridges)
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .stdout(Stdio::piped());
@@ -187,7 +199,7 @@ fn query(ctx: &Context, ticket: u64) -> Option<String> {
     let mut child = cmd.spawn().ok()?;
     let start = Instant::now();
     loop {
-        if !active() || start.elapsed() >= DEADLINE {
+        if !active() || start.elapsed() >= deadline {
             break;
         }
         match child.try_wait() {

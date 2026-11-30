@@ -5,6 +5,7 @@ import { ChatPage, ChatBox, ChatWindow, OpsPage, SecuritySheet, PathLine, Wallet
 import { AddressLine, CreatePage, RestorePage, SendSheet, SlateSheet, SignSheet, ReceiveSheet, IncomingSheet, InvoiceSheet, ReleaseSheet, ContactSheet, OutputsSheet, Sheet, TextBox, Field, QrView } from "flows.slint";
 import { ReleaseNews, ReleaseFlag, UpdatePhase, UpdateSheet, WalletActions, WalletReleaseLine } from "wallet-header.slint";
 import { WalletGuide, WalletGuideData } from "wallet-guide.slint";
+import { ConnectionCheck, ConnectionCheckSheet, ConnectionStage } from "connection.slint";
 
 import "../fonts/Inter-Regular.otf";
 import "../fonts/WalletCJK.otf";
@@ -13,6 +14,7 @@ import "../fonts/DejaVuSansMono.ttf";
 import "../fonts/DejaVuSansMono-Bold.ttf";
 
 export { Theme, ThemeName, Device, Settings, Glaux, Files, Qr, Help, Find, ChatLine, OpLine, ChatWindow, ReleaseNews, UpdatePhase, WalletGuideData }
+export { ConnectionCheck, ConnectionStage }
 
 export struct ProfileSearchRow {
     path: string,
@@ -333,7 +335,7 @@ component SettingsSheet inherits Sheet {
                 for item[i] in [
                     { label: @tr("Appearance"), pane: SettingsCategory.appearance },
                     { label: @tr("Security"), pane: SettingsCategory.security },
-                    { label: @tr("Network"), pane: SettingsCategory.network },
+                    { label: @tr("Connection"), pane: SettingsCategory.network },
                     { label: @tr("Recovery"), pane: SettingsCategory.recovery },
                     { label: @tr("Updates"), pane: SettingsCategory.updates },
                 ]: category-button := Segment {
@@ -393,7 +395,23 @@ component SettingsSheet inherits Sheet {
                 }
             }
             if root.category == SettingsCategory.network: SettingsSection {
-                heading: @tr("Network");
+                heading: @tr("Connection");
+                if ConnectionCheck.available: SettingsEntry {
+                    note: @tr("Try Tor and bridges through an independent connection.");
+                    action: @tr("Check the connection");
+                    run => { ConnectionCheck.begin(); }
+                }
+                if ConnectionCheck.available: HorizontalLayout {
+                    spacing: 8px;
+                    Muted { text: @tr("Start with bridges where Tor is blocked"); wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+                    ToggleChip {
+                        text: ConnectionCheck.blocked ? @tr("On") : @tr("Off");
+                        selected: ConnectionCheck.blocked;
+                        accessible-label: @tr("Start with bridges where Tor is blocked");
+                        clicked => { ConnectionCheck.choose(!ConnectionCheck.blocked, false); }
+                    }
+                }
+                if ConnectionCheck.available && ConnectionCheck.error != "": Muted { text: ConnectionCheck.error; wrap: word-wrap; }
                 SettingsEntry {
                     note: @tr("Bridges, for where Tor is blocked");
                     action: @tr("Tor bridges");
@@ -2108,11 +2126,6 @@ component LinkCard inherits Card {
     in property <string> addr-line;
     callback bridges();
     callback relays();
-    in property <bool> auto-available;
-    in property <bool> auto-busy;
-    in property <string> auto-note;
-    callback start-auto();
-    callback stop-auto();
     // the stages of following the network, in the order they happen (О33)
     // how each Tor stands: 0 not in use, 3 coming up, 1 working, 2 needs attention (О35)
     in property <int> tor-tone;
@@ -2143,20 +2156,17 @@ component LinkCard inherits Card {
                 alignment: center;
                 Btn {
                     size: S;
-                    text: root.auto-busy ? @tr("Stop") : @tr("Auto");
-                    enabled: root.auto-available || root.auto-busy;
-                    clicked => {
-                        if root.auto-busy { root.stop-auto(); }
-                        else if root.auto-available { root.start-auto(); }
-                    }
+                    text: @tr("Check");
+                    enabled: ConnectionCheck.available;
+                    clicked => { ConnectionCheck.begin(); }
                 }
             }
             VerticalLayout {
                 alignment: center;
                 padding-left: 5px;
                 Ask {
-                    title: @tr("Auto");
-                    text: @tr("Auto tries available Tor bridges in order: obfs4, then Snowflake. If neither works, it restores your earlier choice. Nostr keeps the route you allowed.");
+                    title: @tr("Check the connection");
+                    text: @tr("Through a separate Tor connection, the wallet asks GitHub for the latest release. It tries your saved route before the alternatives.");
                 }
             }
             VerticalLayout {
@@ -2186,7 +2196,6 @@ component LinkCard inherits Card {
                 clicked => { root.relays(); }
             }
         }
-        if root.auto-note != "": Muted { text: root.auto-note; wrap: word-wrap; }
         GridLayout {
             spacing: 5px;
             HorizontalLayout {
@@ -2404,11 +2413,6 @@ component Dashboard inherits Rectangle {
     callback op-show(int);
     callback tor-options();
     callback nostr-options();
-    in property <bool> auto-available;
-    in property <bool> auto-busy;
-    in property <string> auto-note;
-    callback start-auto();
-    callback stop-auto();
     callback all-ops();
     // the conversation on the main screen (O63)
     in property <string> chat-name;
@@ -2599,11 +2603,6 @@ component Dashboard inherits Rectangle {
                                 addr-line: root.addr-line;
                                 bridges => { root.tor-options(); }
                                 relays => { root.nostr-options(); }
-                                auto-available: root.auto-available;
-                                auto-busy: root.auto-busy;
-                                auto-note: root.auto-note;
-                                start-auto => { root.start-auto(); }
-                                stop-auto => { root.stop-auto(); }
                             }
                             operations := OpsCard {
                                 ops: root.ops;
@@ -2697,11 +2696,6 @@ component Dashboard inherits Rectangle {
                     addr-line: root.addr-line;
                     bridges => { root.tor-options(); }
                     relays => { root.nostr-options(); }
-                    auto-available: root.auto-available;
-                    auto-busy: root.auto-busy;
-                    auto-note: root.auto-note;
-                    start-auto => { root.start-auto(); }
-                    stop-auto => { root.stop-auto(); }
                 }
             }
         }
@@ -2806,12 +2800,9 @@ export component App inherits Window {
     in property <bool> sign-can-cancel;
     in property <string> signing-wait;
     in property <string> sign-tor-doubt;
-    // O71: the wallet tries the built-in Tor bridges by itself
+    // Check Tor from the signing or delivery window
     in property <bool> sign-bridges-offered;
-    in property <bool> sign-bridges-busy;
-    in property <string> sign-bridges-note;
     callback sign-try-bridges();
-    callback sign-stop-bridges();
     callback sign-direct();
     callback sign-tor-off();
     in property <string> in-amount;
@@ -3281,11 +3272,6 @@ export component App inherits Window {
             switch-nostr(v) => { root.switch-nostr(v); }
             tor-options => { root.open-tor(); }
             nostr-options => { root.sheet = 20; }
-            auto-available: root.sign-bridges-offered;
-            auto-busy: root.sign-bridges-busy;
-            auto-note: root.sign-bridges-note;
-            start-auto => { root.sign-try-bridges(); }
-            stop-auto => { root.sign-stop-bridges(); }
             all-ops => { root.sheet = 21; }
         }
         if root.page == 4: ChatPage {
@@ -3373,11 +3359,9 @@ export component App inherits Window {
                     wrap: word-wrap;
                 }
                 if !root.tor-on: Btn { text: @tr("Turn Tor on"); clicked => { if (!root.sheet-busy) { root.switch-tor(true); } } }
-                if root.tor-on && root.sign-bridges-offered && !root.sign-bridges-busy: Btn {
+                if root.tor-on && root.sign-bridges-offered: Btn {
                     text: @tr("Try through Tor bridges"); clicked => { if (!root.sheet-busy) { root.sign-try-bridges(); } }
                 }
-                if root.sign-bridges-busy: Btn { text: @tr("Stop trying the bridges"); clicked => { root.sign-stop-bridges(); } }
-                if root.sign-bridges-note != "": Muted { text: root.sign-bridges-note; wrap: word-wrap; }
                 if root.nostr-on: RelayOptions { }
                 if !root.nostr-on: Btn {
                     text: @tr("Enable Nostr"); clicked => { if (!root.sheet-busy) { root.switch-nostr(true); } }
@@ -3497,10 +3481,7 @@ export component App inherits Window {
             chain-wait: root.signing-wait;
             tor-doubt: root.sign-tor-doubt;
             bridges-offered: root.sign-bridges-offered;
-            bridges-busy: root.sign-bridges-busy;
-            bridges-note: root.sign-bridges-note;
             try-bridges => { root.sign-try-bridges(); }
-            stop-bridges => { root.sign-stop-bridges(); }
             sign-direct => { root.sign-direct(); }
             tor-off => { root.sign-tor-off(); }
             busy: root.sheet-busy;
@@ -3769,6 +3750,7 @@ export component App inherits Window {
                 }
             }
         }
+        if ConnectionCheck.open: ConnectionCheckSheet { }
         if Settings.choose-language: Rectangle {
             background: #000000b0;
             TouchArea { }

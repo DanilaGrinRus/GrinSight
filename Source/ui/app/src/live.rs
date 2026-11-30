@@ -27,7 +27,7 @@ use std::time::{Duration, Instant};
 use zeroize::{Zeroize, Zeroizing};
 
 pub(crate) mod apart;
-mod bridges;
+mod connection;
 mod glaux;
 mod contact_phrase;
 #[cfg(target_os = "android")]
@@ -82,6 +82,7 @@ thread_local! {
 
 impl Drop for Live {
     fn drop(&mut self) {
+        connection::leave();
         end_session();
         HOST.with(|h| drop(h.borrow_mut().take()));
     }
@@ -642,11 +643,6 @@ struct Flow {
     profile: Option<std::path::PathBuf>,
     /// the program for Tor bridges stands next to the wallet's programs
     tor_program: bool,
-    /// O71: the wallet is trying the built-in Tor bridges, and since when
-    /// the way of the moment.
-    bridge_try: Option<(crate::tor::Try, Instant)>,
-    /// How many times the message program has been started, as last read.
-    transport_starts: u64,
 }
 
 thread_local! {
@@ -1522,6 +1518,7 @@ fn point_made_words(block: &str) -> String {
 /// note about a starting point made in this opening.
 pub(crate) fn say_again(app: &App) {
     tor_way(app);
+    connection::show(app);
     if let Some(block) = with(|f| f.point_made.clone()) {
         if app.get_point_good() {
             app.set_point_note(point_made_words(&block).into());
@@ -1955,9 +1952,7 @@ fn apply(app: &App, view: View) {
     let tor_doubt = crate::sync::tor_doubt(&view.sync);
     let signing_doubt = if crate::direct() { None } else { tor_doubt };
     app.set_sign_tor_doubt(signing_doubt.map(sign_doubt_words).unwrap_or_default().into());
-    // O71: one more way out of that doubt - the built-in bridges, tried by the wallet
-    bridges::step(app, &view.sync);
-    app.set_sign_bridges_offered(tor_doubt.is_some() && bridges::offered());
+    app.set_sign_bridges_offered(tor_doubt.is_some() && connection::available());
     // where the files are (O40): the folder of the profile, and the guards;
     // both are this program's own words and are shown whole, to be copied
     app.set_files_path(own_dir().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default().into());
@@ -3042,12 +3037,7 @@ fn wire_sheets(app: &App) {
     let weak = app.as_weak();
     app.on_sign_try_bridges(move || {
         let Some(app) = weak.upgrade() else { return };
-        bridges::begin(&app);
-    });
-    let weak = app.as_weak();
-    app.on_sign_stop_bridges(move || {
-        let Some(app) = weak.upgrade() else { return };
-        bridges::stop(&app);
+        connection::begin(&app);
     });
     install_rest(app);
 }
@@ -5508,7 +5498,7 @@ fn wire_tor(app: &App) {
             Err(_) => app.set_sheet_error(tr("The file could not be written", "Файл не записался").into()),
             Ok(Err(e)) => app.set_sheet_error(own_error_words(e).into()),
             Ok(Ok(())) => {
-                bridges::manual_saved(&app);
+                connection::stop(&app);
                 tor_way(&app);
                 app.set_sheet_error(SharedString::new());
                 app.set_security_note(tr("Saved. It is used from the next unlock.", "Сохранено. Действует со следующего входа.").into());
@@ -5604,6 +5594,7 @@ impl Live {
         wire_options(app, notes.clone());
         own_notes(app);
         wire_tor(app);
+        connection::wire(app);
 
         let weak = app.as_weak();
         let enter_notes = notes.clone();
@@ -5686,6 +5677,7 @@ impl Live {
         opening_timer.start(TimerMode::Repeated, Duration::from_millis(250), move || {
             if let Some(app) = opening_weak.upgrade() {
                 show_opening_elapsed(&app);
+                connection::tick(&app);
             }
         });
 
@@ -5728,8 +5720,7 @@ impl Live {
             });
             // O70: no conversation stays on the screen behind a locked wallet
             apart::close_all();
-            // O71: a try of the bridges cut short leaves the owner's choice in the file
-            bridges::leave();
+            connection::leave();
             if let Some(app) = weak.upgrade() {
                 app.set_bootstrap_submitting(false);
                 app.set_checkpoint_file_action(0);
@@ -5749,8 +5740,7 @@ impl Live {
                 app.set_chat_key(SharedString::new());
                 app.set_contact_peer_check_hint(false);
                 app.set_contact_edit_phrase(0);
-                app.set_sign_bridges_note(SharedString::new());
-                app.set_sign_bridges_busy(false);
+                app.global::<crate::ui::ConnectionCheck>().set_open(false);
                 tor_way(&app);
                 app.set_sheet_busy(false);
                 app.set_words(model(Vec::new()));
@@ -6547,45 +6537,6 @@ mod snapshot_tests {
         assert_eq!(contact_list(&"npub1x\n".repeat(200), "", false, 0).map(|l| l.len()), Ok(200));
     }
 
-    /// An explicit owner choice takes over from an automatic bridge trial.
-    #[test]
-    fn saving_a_bridge_choice_ends_the_automatic_trial() -> Result<(), Box<dyn std::error::Error>> {
-        use crate::tor::{load, save, Mode};
-        let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(
-            slint::platform::software_renderer::RepaintBufferType::NewBuffer,
-        );
-        slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
-        let app = App::new()?;
-        let dir = std::env::temp_dir().join(format!("fly-ui-bridge-choice-{}", std::process::id()));
-        std::fs::create_dir(&dir)?;
-        let file = dir.join(crate::tor::FILE);
-        with(|f| {
-            f.profile = Some(dir.join("profile"));
-            f.tor_program = true;
-        });
-        wire_tor(&app);
-        let initial_saved = matches!(save(&file, Mode::Snowflake, ""), Ok(Ok(())));
-        bridges::begin(&app);
-        let trial = (load(&file).0, app.get_sign_bridges_busy());
-
-        app.invoke_save_tor(Mode::Own.index(), "".into());
-        let refused = (load(&file).0, with(|f| f.bridge_try.is_some()), app.get_sheet_error().is_empty());
-
-        let line = "198.51.100.25:443 7DD62766BF2052432051D7B7E08A22F7E34A4543";
-        app.invoke_save_tor(Mode::Own.index(), line.into());
-        let saved = (load(&file).0, with(|f| f.bridge_try.is_some()), app.get_sign_bridges_busy());
-        bridges::leave();
-        let final_choice = load(&file);
-        std::fs::remove_dir_all(&dir)?;
-
-        assert!(initial_saved);
-        assert_eq!(trial, (Mode::Obfs4, true));
-        assert_eq!(refused, (Mode::Obfs4, true, false));
-        assert_eq!(saved, (Mode::Own, false, false));
-        assert_eq!(final_choice, (Mode::Own, line.to_string()));
-        Ok(())
-    }
-
     /// O73: what a "?" says opens in the help window, never as small print
     /// under the thing; the details are a window too, not a card that
     /// unfolds below the fold; the state stands above the money.
@@ -6779,68 +6730,7 @@ mod snapshot_tests {
         let down = crate::sync::Facts { answered: true, transport: crate::sync::Part { configured: true, phase: "down".into(), ..crate::sync::Part::default() }, ..crate::sync::Facts::default() };
         apply(&app, View { sync: down.clone(), ..View::default() });
         assert!(app.get_sign_tor_doubt().starts_with("Tor is not working on this device now. A payment signed now may wait"), "{}", app.get_sign_tor_doubt());
-        // O71: with that doubt the built-in bridges are offered - where there
-        // is the program for them and a built-in way is left to try
-        use crate::tor::{load, save, Mode, TRY_WAIT};
-        let dir = std::env::temp_dir().join(format!("fly-ui-bridges-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        let file = dir.join(crate::tor::FILE);
-        with(|f| f.profile = Some(dir.join("profile")));
-        apply(&app, View { sync: down.clone(), ..View::default() });
-        assert!(!app.get_sign_bridges_offered(), "no program for bridges here");
-        with(|f| f.tor_program = true);
-        apply(&app, View { sync: down.clone(), ..View::default() });
-        assert!(app.get_sign_bridges_offered());
-        let late = || with(|f| {
-            if let Some((_, since)) = &mut f.bridge_try {
-                *since = Instant::now().checked_sub(TRY_WAIT).unwrap_or(*since);
-            }
-        });
-        // the owner's word: obfs4 first, written down as the choice
-        bridges::begin(&app);
-        assert_eq!(load(&file).0, Mode::Obfs4);
-        assert!(app.get_sign_bridges_busy() && app.get_sign_bridges_note().starts_with("Trying to reach Tor through the built-in obfs4 bridges"), "{}", app.get_sign_bridges_note());
-        apply(&app, View { sync: down.clone(), ..View::default() });
-        assert_eq!(load(&file).0, Mode::Obfs4, "there is time left");
-        // the time is up and Tor is still down: Snowflake
-        late();
-        apply(&app, View { sync: down.clone(), ..View::default() });
-        assert_eq!(load(&file).0, Mode::Snowflake);
-        assert!(app.get_sign_bridges_busy() && app.get_sign_bridges_note().starts_with("Trying to reach Tor through Snowflake"), "{}", app.get_sign_bridges_note());
-        // that fails too: the owner's choice is back, and the window says so
-        late();
-        apply(&app, View { sync: down.clone(), ..View::default() });
-        assert_eq!(load(&file).0, Mode::Direct);
-        assert!(!app.get_sign_bridges_busy() && app.get_sign_bridges_note().starts_with("Tor did not come up through the built-in bridges. Your earlier choice is back: directly."), "{}", app.get_sign_bridges_note());
-        assert!(with(|f| f.bridge_try.is_none()));
-        // a Tor that comes up anew through the way tried: it worked, and the way stays
-        bridges::begin(&app);
-        let up = crate::sync::Facts { transport: crate::sync::Part { configured: true, phase: "ready".into(), starts: 1, ..crate::sync::Part::default() }, ..down.clone() };
-        apply(&app, View { sync: up, ..View::default() });
-        assert_eq!(load(&file).0, Mode::Obfs4);
-        assert!(!app.get_sign_bridges_busy() && app.get_sign_bridges_note().starts_with("Tor works through the built-in obfs4 bridges."), "{}", app.get_sign_bridges_note());
-        // «enough» in the middle of a try, and a lock in the middle of one: the choice goes back
-        assert!(matches!(save(&file, Mode::Snowflake, ""), Ok(Ok(()))));
-        bridges::begin(&app);
-        assert_eq!(load(&file).0, Mode::Obfs4, "the one built-in way that was not chosen");
-        bridges::stop(&app);
-        assert_eq!((load(&file).0, app.get_sign_bridges_busy(), app.get_sign_bridges_note().to_string()), (Mode::Snowflake, false, String::new()));
-        bridges::begin(&app);
-        bridges::leave();
-        assert_eq!(load(&file).0, Mode::Snowflake);
-        assert!(with(|f| f.bridge_try.is_none()));
-        // bridges of the owner's own are not replaced: nothing is offered
-        assert!(matches!(save(&file, Mode::Own, "198.51.100.25:443 7DD62766BF2052432051D7B7E08A22F7E34A4543"), Ok(Ok(()))));
-        apply(&app, View { sync: down.clone(), ..View::default() });
-        assert!(!app.get_sign_bridges_offered());
-        bridges::begin(&app);
-        assert!(with(|f| f.bridge_try.is_none()) && load(&file).0 == Mode::Own);
-        with(|f| {
-            f.tor_program = false;
-            f.profile = None;
-        });
-        let _ = std::fs::remove_dir_all(&dir);
-        app.set_sign_bridges_note("".into());
+        assert!(!app.get_sign_bridges_offered(), "there is no probe helper on this test setup");
         apply(&app, View { sync: crate::sync::Facts { tor_off: true, ..down.clone() }, ..View::default() });
         assert_eq!(app.get_sign_tor_doubt(), "");
         crate::set_direct(true);

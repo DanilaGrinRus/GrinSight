@@ -343,11 +343,11 @@ type UiPreferences = std::collections::BTreeMap<&'static str, String>;
 
 const UI_FIELDS: &[&str] = &[
     "lang", "theme", "direct", "delivery", "tor", "nostr", "received", "history-hidden",
-    "gather", "requisites", "problems",
+    "gather", "requisites", "problems", "tor_blocked",
 ];
 
 fn parse_ui_preferences(text: &str) -> UiPreferences {
-    text.lines().take(16).filter_map(|line| {
+    text.lines().take(32).filter_map(|line| {
         let (key, value) = line.trim().split_once('=')?;
         let key = UI_FIELDS.iter().copied().find(|known| *known == key)?;
         Some((key, value.to_owned()))
@@ -571,7 +571,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
     let mut network_policy = NetworkPolicy::default();
     if let Some(text) = path.as_ref().and_then(|p| std::fs::read_to_string(p).ok()) {
         network_policy = NetworkPolicy::from_saved(&parse_ui_preferences(&text));
-        for line in text.lines().take(16) {
+        for line in text.lines().take(32) {
             match line.trim() {
                 word if word.starts_with("lang=") => language = word.strip_prefix("lang=").and_then(language::known),
                 "gather=on" => set_gather(true),
@@ -1244,6 +1244,7 @@ mod snapshot {
         if args.host.is_none() {
             fill_sample_sheets(&app);
             app.global::<Theme>().set_name(ThemeName::Emerald);
+            draw_connection_check(&app, &window, dir, "")?;
             let mut shots: Vec<(i32, i32, i32, &str)> = vec![(2, 0, 0, "create-1"), (2, 1, 0, "create-2-words"), (2, 2, 0, "create-3-check"), (3, 0, 0, "restore")];
             for (sheet, what) in [(1, "send"), (2, "slatepack"), (3, "sign"), (4, "receive"), (5, "incoming"), (6, "contact"), (7, "security"), (10, "invoice"), (11, "release"), (13, "outputs"), (14, "contacts"), (8, "words"), (16, "settings"), (20, "nostr"), (21, "ops-dialog")] {
                 shots.push((1, 0, sheet, what));
@@ -1288,6 +1289,7 @@ mod snapshot {
             set_language(&app, phone_language);
             fill_sample(&app);
             fill_sample_sheets(&app);
+            draw_connection_check(&app, &window, dir, "phone-")?;
             let phone_shots = [
                 (0, 0, 0, "phone-login"),
                 (1, 0, 0, "phone-main"),
@@ -1481,6 +1483,31 @@ mod snapshot {
                 shot("operations-long-name")?;
             }
         }
+        Ok(())
+    }
+
+    fn draw_connection_check(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path, prefix: &str) -> Result<(), String> {
+        use crate::ui::{ConnectionCheck, ConnectionStage};
+        let check = app.global::<ConnectionCheck>();
+        app.set_page(1);
+        app.set_sheet(0);
+        check.set_available(true);
+        check.set_open(true);
+        check.set_attempt(fill(tr("Trying: {}", "Пробуем: {}"), &[tr("obfs4 bridges", "мосты obfs4")]).into());
+        check.set_elapsed(fill(tr("{} s of {} s", "{} с из {} с"), &["32", "90"]).into());
+        check.set_progress(0.36);
+        check.set_result(tr("No attempt received a reply from GitHub through Tor.", "Ни при одной попытке GitHub не ответил через Tor.").into());
+        for (stage, name) in [
+            (ConnectionStage::Question, "question"),
+            (ConnectionStage::Running, "running"),
+            (ConnectionStage::Result, "no-reply"),
+        ] {
+            check.set_stage(stage);
+            slint::platform::update_timers_and_animations();
+            draw(window, &dir.join(format!("{prefix}connection-{name}.bmp")))?;
+        }
+        check.set_open(false);
+        check.set_available(false);
         Ok(())
     }
 

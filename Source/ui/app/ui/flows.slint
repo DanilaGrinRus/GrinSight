@@ -525,13 +525,10 @@ export component SignSheet inherits Sheet {
     callback tor-off();
     // O71: the wallet tries the built-in Tor bridges by itself
     in property <bool> bridges-offered;
-    in property <bool> bridges-busy;
-    in property <string> bridges-note;
     callback try-bridges();
-    callback stop-bridges();
     callback cancel-payment();
-    property <string> sign-text: root.busy ? @tr("Signing…") : root.tor-doubt != "" || root.bridges-busy ? @tr("Sign and wait for Tor") : @tr("Sign and send");
-    private property <bool> pin-sign: Device.phone && root.tor-doubt == "" && !root.bridges-busy;
+    property <string> sign-text: root.busy ? @tr("Signing…") : root.tor-doubt != "" ? @tr("Sign and wait for Tor") : @tr("Sign and send");
+    private property <bool> pin-sign: Device.phone && root.tor-doubt == "";
     title: @tr("Sign the payment");
     footer-label: root.pin-sign ? @tr("Sign and send") : "";
     footer-total: root.total + " GRIN";
@@ -563,17 +560,14 @@ export component SignSheet inherits Sheet {
     if root.who-groups.length > 0: AddressLine { groups: root.who-groups; copyable: false; }
     if root.who-note != "": Text { text: root.who-note; color: Theme.warn; font-size: 13px; wrap: word-wrap; }
     if root.chain-wait != "": Text { text: root.chain-wait; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
-    if root.tor-doubt != "" || root.bridges-note != "": Rectangle {
+    if root.tor-doubt != "": Rectangle {
         background: Theme.bg;
         border-radius: 10px;
         VerticalLayout {
             padding: 12px;
             spacing: 10px;
             if root.tor-doubt != "": Text { text: root.tor-doubt; color: Theme.warn; font-size: 13px; wrap: word-wrap; }
-            if root.bridges-note != "": Text { text: root.bridges-note; color: root.bridges-busy ? Theme.muted : Theme.text; font-size: 13px; wrap: word-wrap; }
-            if root.bridges-offered && !root.bridges-busy && root.tor-doubt != "": Btn { size: S; text: @tr("Try through Tor bridges"); clicked => { if (!root.busy) { root.try-bridges(); } } }
-            if root.bridges-offered && !root.bridges-busy && root.tor-doubt != "": Muted { text: @tr("The wallet tries the built-in obfs4 bridges, then Snowflake, up to three minutes each. Tor still hides your device."); font-size: 12px; }
-            if root.bridges-busy: Btn { size: S; text: @tr("Stop trying the bridges"); clicked => { root.stop-bridges(); } }
+            if root.bridges-offered: Btn { size: S; text: @tr("Try through Tor bridges"); clicked => { if (!root.busy) { root.try-bridges(); } } }
             if root.tor-doubt != "": Btn { text: @tr("Sign, and send this one directly"); enabled: root.can-sign; clicked => { if (root.can-sign) { root.sign-direct(); } } }
             if root.tor-doubt != "": Btn { kind: danger; text: @tr("Switch Tor off for all payments"); clicked => { if (!root.busy) { root.tor-off(); } } }
         }
@@ -581,13 +575,13 @@ export component SignSheet inherits Sheet {
     if root.error != "": Text { text: root.error; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
     if !root.pin-sign && root.width >= 520px: HorizontalLayout {
         spacing: 10px;
-        Btn { kind: root.tor-doubt == "" && !root.bridges-busy ? primary : outline; size: root.tor-doubt == "" && !root.bridges-busy ? L : M; text: root.sign-text; horizontal-stretch: 2; enabled: root.can-sign; clicked => { if (root.can-sign) { root.sign(); } } }
+        Btn { kind: root.tor-doubt == "" ? primary : outline; size: root.tor-doubt == "" ? L : M; text: root.sign-text; horizontal-stretch: 2; enabled: root.can-sign; clicked => { if (root.can-sign) { root.sign(); } } }
         if root.can-cancel: Btn { danger-quiet: true; kind: danger; text: @tr("Cancel payment"); horizontal-stretch: 1; clicked => { if (!root.busy) { root.cancel-payment(); } } }
     }
     // a phone: one under the other
     if !root.pin-sign && root.width < 520px: VerticalLayout {
         spacing: 8px;
-        Btn { kind: root.tor-doubt == "" && !root.bridges-busy ? primary : outline; size: root.tor-doubt == "" && !root.bridges-busy ? L : M; text: root.sign-text; enabled: root.can-sign; clicked => { if (root.can-sign) { root.sign(); } } }
+        Btn { kind: root.tor-doubt == "" ? primary : outline; size: root.tor-doubt == "" ? L : M; text: root.sign-text; enabled: root.can-sign; clicked => { if (root.can-sign) { root.sign(); } } }
         if root.can-cancel: Btn { danger-quiet: true; kind: danger; text: @tr("Cancel payment"); clicked => { if (!root.busy) { root.cancel-payment(); } } }
     }
 }
