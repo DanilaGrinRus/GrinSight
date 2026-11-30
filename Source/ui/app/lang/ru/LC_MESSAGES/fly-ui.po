@@ -2018,3 +2018,15 @@ msgstr "Запустите поиск, если после восстановл�
 
 msgid "Output scan in progress"
 msgstr "Идёт поиск выходов"
+
+msgid "Checking the phrase…"
+msgstr "Сверяем контрольную фразу…"
+
+msgid "The phrase check timed out"
+msgstr "Время на сверку контрольной фразы истекло"
+
+msgid "The phrase check is unavailable"
+msgstr "Сверка контрольной фразы недоступна"
+
+msgid "Both wallets need a Nostr key and a Grin address. Save the contact’s two details before checking."
+msgstr "У обоих кошельков должны быть ключ Nostr и адрес Grin. Перед сверкой сохраните оба реквизита контакта."

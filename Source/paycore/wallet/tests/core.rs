@@ -3926,6 +3926,38 @@ fn glaux_messages_and_delivery_do_not_require_a_nostr_identity() -> TestResult {
     Ok(())
 }
 
+#[test]
+fn contact_phrase_binding_is_symmetric_and_exact_without_marking_trust() -> TestResult {
+    net();
+    let (sim_alice, sim_bob) = (Sim::new(), Sim::new());
+    let (mut alice, mut bob) = (create(&sim_alice, 1)?, create(&sim_bob, 2)?);
+    let alice_key = alice.identity_create(false).checked()?;
+    let bob_key = bob.identity_create(false).checked()?;
+    let alice_address = alice.receive_address().checked()?;
+    let bob_address = bob.receive_address().checked()?;
+
+    alice.contact_set(bob_key, "Bob", None).checked()?;
+    assert_eq!(
+        alice.contact_phrase_binding(&bob_key),
+        Err(CoreError::Refused("the contact has no address to check")),
+    );
+    alice.contact_set(bob_key, "Bob", Some(bob_address)).checked()?;
+    bob.contact_set(alice_key, "Alice", Some(alice_address)).checked()?;
+    let (alice_tail, bob_tail) = (alice.journal_tail(), bob.journal_tail());
+    let alice_binding = alice.contact_phrase_binding(&bob_key).checked()?;
+    assert_eq!(bob.contact_phrase_binding(&alice_key).checked()?, alice_binding);
+    assert_eq!(alice.contact_code(&bob_key).checked()?, bob.contact_code(&alice_key).checked()?);
+    assert!(!alice.contacts().first().checked()?.checked);
+    assert!(!bob.contacts().first().checked()?.checked);
+    assert_eq!((alice.journal_tail(), bob.journal_tail()), (alice_tail, bob_tail));
+
+    alice.contact_set(bob_key, "Robert", Some(bob_address)).checked()?;
+    assert_eq!(alice.contact_phrase_binding(&bob_key).checked()?, alice_binding);
+    alice.contact_set(bob_key, "Robert", Some(alice_address)).checked()?;
+    assert_ne!(alice.contact_phrase_binding(&bob_key).checked()?, alice_binding);
+    Ok(())
+}
+
 /// The transport identity is a key of its own, kept in the journal; contacts
 /// decide whom a payment can be delivered to.
 #[test]

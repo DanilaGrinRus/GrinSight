@@ -4713,3 +4713,15 @@ msgstr "如果恢复钱包后找不到较早的付款，请启动此搜索。"
 
 msgid "Output scan in progress"
 msgstr "正在搜索输出"
+
+msgid "Checking the phrase…"
+msgstr "正在核对短语…"
+
+msgid "The phrase check timed out"
+msgstr "核对短语超时"
+
+msgid "The phrase check is unavailable"
+msgstr "暂时无法核对短语"
+
+msgid "Both wallets need a Nostr key and a Grin address. Save the contact’s two details before checking."
+msgstr "两个钱包都需要 Nostr 密钥和 Grin 地址。请先保存联系人的这两项信息，再进行核对。"

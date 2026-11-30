@@ -1,7 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme, ThemeName, Device, Settings, Glaux, Files, Qr, Help, Find } from "theme.slint";
 import { Card, Btn, Chip, Heading, Muted, Logo, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, MenuItem } from "parts.slint";
-import { ChatPage, ChatBox, ChatWindow, OpsPage, SecuritySheet, PathLine, WalletPaths, WordsSheet, OwnSheet, TorSheet, ChatLine, OpLine, OperationGlyph, ContactCheckAction } from "pages.slint";
+import { ChatPage, ChatBox, ChatWindow, OpsPage, SecuritySheet, PathLine, WalletPaths, WordsSheet, OwnSheet, TorSheet, ChatLine, OpLine, OperationGlyph, ContactCheckAction, ContactPhraseFeedback } from "pages.slint";
 import { AddressLine, CreatePage, RestorePage, SendSheet, SlateSheet, SignSheet, ReceiveSheet, IncomingSheet, InvoiceSheet, ReleaseSheet, ContactSheet, OutputsSheet, Sheet, TextBox, Field, QrView } from "flows.slint";
 import { ReleaseNews, ReleaseFlag, UpdatePhase, UpdateSheet, WalletActions, WalletReleaseLine } from "wallet-header.slint";
 import { WalletGuide, WalletGuideData } from "wallet-guide.slint";
@@ -54,6 +54,9 @@ export struct Contact {
     // the owner compared the check code with this contact (O65)
     checked: bool,
     mismatch: bool,
+    // Automated comparison: idle, waiting, matches, mismatch, timed out,
+    // unavailable or missing details.
+    phrase: int,
     // O75: when the newest message was, and how many came since the
     // conversation was last open in this unlock
     time: string,
@@ -1766,6 +1769,7 @@ component ConversationCard inherits Card {
     callback ask-remove(int);
     callback apart(int);
     callback edit(int);
+    callback compare(int);
     callback select-contact(int);
     callback chat-send(string);
     min-height: 390px;
@@ -1815,8 +1819,14 @@ component ConversationCard inherits Card {
                     alignment: center;
                     horizontal-stretch: 1;
                     spacing: 2px;
-                    Text { text: root.current.checked ? root.chat-name + " ✓" : root.chat-name; color: Theme.text; font-size: 16px; font-weight: 700; overflow: elide; }
-                    ContactState { c: root.current; note: root.chat-note; }
+                    Text {
+                        text: root.current.checked && (root.current.phrase == 0 || root.current.phrase >= 4) ? root.chat-name + " ✓" : root.chat-name;
+                        color: Theme.text;
+                        font-size: 16px;
+                        font-weight: 700;
+                        overflow: elide;
+                    }
+                    if root.current.phrase == 0 || root.current.phrase >= 4 || root.chat-note != "": ContactState { c: root.current; note: root.chat-note; }
                 }
                 VerticalLayout { alignment: center; horizontal-stretch: 0; Btn { text: @tr("Send GRIN"); leading-icon: Icons.outgoing-payment; primary: true; font-size: 13px; min-height: 38px; clicked => { root.pay(root.picked); } } }
                 VerticalLayout {
@@ -1827,10 +1837,9 @@ component ConversationCard inherits Card {
                 VerticalLayout {
                     alignment: center;
                     ContactCheckAction {
-                        checked: root.current.checked;
-                        mismatch: root.current.mismatch;
+                        phrase: root.current.phrase;
                         side: 34px;
-                        clicked => { root.edit(root.picked); }
+                        compare => { root.compare(root.picked); }
                     }
                 }
                 VerticalLayout { alignment: center; IconBtn { sign: Icons.edit; says: @tr("Change the contact's details"); side: 34px; clicked => { root.edit(root.picked); } } }
@@ -1851,13 +1860,19 @@ component ConversationCard inherits Card {
                         padding: 6px;
                         MenuItem { sign: Icons.send; text: @tr("Send GRIN to the contact"); clicked => { root.pay(root.picked); } }
                         MenuItem { sign: Icons.ask; text: @tr("Ask for GRIN"); clicked => { root.open(4); } }
-                        MenuItem { sign: Icons.shield; text: @tr("Compare the check code"); clicked => { root.edit(root.picked); } }
+                        if root.current.phrase != 1: MenuItem { sign: Icons.shield; text: @tr("Compare the check code"); clicked => { menu.close(); root.compare(root.picked); } }
                         MenuItem { sign: Icons.edit; text: @tr("Change the contact's details"); clicked => { root.edit(root.picked); } }
                         Rectangle { height: 1px; background: Theme.line; }
                         MenuItem { sign: Icons.trash; text: @tr("Delete the contact…"); danger: true; clicked => { root.ask-remove(root.picked); } }
                     }
                 }
             }
+        }
+        if root.selected && root.current.phrase != 0: VerticalLayout {
+            padding-left: 18px;
+            padding-right: 14px;
+            padding-bottom: 7px;
+            ContactPhraseFeedback { phrase: root.current.phrase; }
         }
         if root.selected: Rectangle { height: 1px; background: Theme.line; }
         if root.selected: HorizontalLayout {
@@ -2396,6 +2411,7 @@ component Dashboard inherits Rectangle {
     callback contact-menu(int);
     callback contact-apart(int);
     callback contact-edit(int);
+    callback contact-compare(int);
     in property <string> apart-note;
     // the contact whose conversation is shown when the screen opens; -1: none
     in property <int> picked-at-start: -1;
@@ -2599,6 +2615,7 @@ component Dashboard inherits Rectangle {
                         pay(i) => { root.contact-pay(i); }
                         ask-remove(i) => { root.ask-remove(i); }
                         edit(i) => { root.contact-edit(i); }
+                        compare(i) => { root.contact-compare(i); }
                         select-contact(i) => { root.chat(i); }
                         apart(i) => { root.contact-apart(i); }
                         chat-send(t) => { root.chat-send(t); }
@@ -2787,6 +2804,7 @@ export component App inherits Window {
     // O64: asking for GRIN, and changing a contact
     callback invoice-make(string);
     callback contact-edit(int);
+    callback contact-compare(int);
     in property <bool> contact-editing;
     // O65: the check code of the contact being changed, and the owner's mark
     in property <bool> contact-checked;
@@ -3192,6 +3210,7 @@ export component App inherits Window {
             ask-remove(i) => { root.remove-asking = i; }
             contact-menu(i) => { root.menu-for = i; }
             contact-edit(i) => { root.contact-edit(i); }
+            contact-compare(i) => { root.contact-compare(i); }
             contact-apart(i) => {
                 if (Device.phone) {
                     root.open-chat(i);
@@ -3232,9 +3251,11 @@ export component App inherits Window {
             pay => { root.chat-pay(); }
             ask => { root.sheet-error = ""; root.sheet = 4; }
             edit => { root.contact-edit(root.chat-index); }
+            compare => { root.contact-compare(root.chat-index); }
             remove => { root.remove-asking = root.chat-index; }
             checked: root.chat-index >= 0 && root.chat-index < root.contacts.length && root.contacts[root.chat-index].checked;
             mismatch: root.chat-index >= 0 && root.chat-index < root.contacts.length && root.contacts[root.chat-index].mismatch;
+            phrase: root.chat-index >= 0 && root.chat-index < root.contacts.length ? root.contacts[root.chat-index].phrase : 0;
         }
         if root.page == 5 || (root.page == 1 && root.sheet == 21): Rectangle {
             background: root.page == 1 ? #000000a0 : transparent;
@@ -3616,6 +3637,16 @@ export component App inherits Window {
                     Text { text: root.contacts[root.menu-for].name; color: Theme.text; font-size: 16px; font-weight: 700; overflow: elide; }
                     Rectangle { height: 8px; }
                     MenuItem { sign: Icons.send; text: @tr("Send GRIN to the contact"); clicked => { root.contact-pay(root.menu-for); root.menu-for = -1; } }
+                    if root.contacts[root.menu-for].phrase != 1: MenuItem {
+                        sign: Icons.shield;
+                        text: @tr("Compare the check code");
+                        clicked => {
+                            let contact = root.menu-for;
+                            root.menu-for = -1;
+                            root.open-chat(contact);
+                            root.contact-compare(contact);
+                        }
+                    }
                     MenuItem { sign: Icons.edit; text: @tr("Change the contact's details"); clicked => { root.contact-edit(root.menu-for); root.menu-for = -1; } }
                     MenuItem { sign: Icons.trash; text: @tr("Delete the contact…"); danger: true; clicked => { root.remove-asking = root.menu-for; root.menu-for = -1; } }
                     Rectangle { height: 8px; }

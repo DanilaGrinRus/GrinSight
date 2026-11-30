@@ -4713,3 +4713,15 @@ msgstr "지갑을 복구한 후 이전 결제 내역이 보이지 않으면 이 
 
 msgid "Output scan in progress"
 msgstr "출력 검색 중"
+
+msgid "Checking the phrase…"
+msgstr "확인 문구를 대조하는 중…"
+
+msgid "The phrase check timed out"
+msgstr "확인 문구 대조 시간이 초과되었습니다"
+
+msgid "The phrase check is unavailable"
+msgstr "확인 문구를 대조할 수 없습니다"
+
+msgid "Both wallets need a Nostr key and a Grin address. Save the contact’s two details before checking."
+msgstr "두 지갑 모두 Nostr 키와 Grin 주소가 필요합니다. 대조하기 전에 연락처의 두 정보를 모두 저장하세요."

@@ -29,6 +29,7 @@ use zeroize::{Zeroize, Zeroizing};
 pub(crate) mod apart;
 mod bridges;
 mod glaux;
+mod contact_phrase;
 pub(crate) mod checkpoint;
 mod previous_chain;
 mod storage_access;
@@ -105,6 +106,7 @@ struct ContactRec {
     address: Option<String>,
     /// K199: the owner compared the check code with this contact.
     checked: bool,
+    phrase: contact_phrase::Phrase,
 }
 
 /// What the send window passes for "over Tor, to a grin1 address"; a
@@ -561,6 +563,7 @@ struct Flow {
     /// O64: the contact being changed in the contact window.
     edit_key: Option<String>,
     contact_mismatches: std::collections::BTreeMap<String, String>,
+    phrase_requests: std::collections::BTreeSet<String>,
     collect_preview: Option<CollectPreview>,
     spendable: u64,
     /// What each line of "All payments" can show again, in the order shown.
@@ -697,6 +700,7 @@ fn end_session() {
             f.send_attempt = None;
             f.collect_preview = None;
             f.contact_mismatches.clear();
+            f.phrase_requests.clear();
         }
     });
 }
@@ -1383,6 +1387,7 @@ fn gather_from(
                 needs_signed_invite: glaux && contact.get("needs_signed_invite").and_then(Value::as_bool) != Some(false),
                 address: view_address(text(contact, "address").as_deref().and_then(hex32), view.testnet),
                 checked: contact.get("checked").and_then(Value::as_bool) == Some(true),
+                phrase: contact_phrase::Phrase::received(contact.get("phrase")),
             });
         }
     }
@@ -1926,9 +1931,6 @@ fn apply(app: &App, view: View) {
             app.set_chat_lines(model(chat_view(lines, &pays, now, glaux)));
         }
     }
-    // O70: the conversations in windows of their own are read with every reading
-    apart::read(app);
-
     with(|f| {
         f.testnet = view.testnet;
         f.checkpoint_export_height = view.sync.checkpoint.export_height();
@@ -2189,6 +2191,7 @@ fn apply(app: &App, view: View) {
                         traded: paid.contains(&c.key),
                         checked: c.checked,
                         mismatch: contact_phrase_mismatch(&f.contact_mismatches, c),
+                        phrase: contact_phrase::shown(app, c, f.phrase_requests.contains(&c.key)),
                         time: time.into(),
                         unread,
                     }
@@ -2203,6 +2206,7 @@ fn apply(app: &App, view: View) {
             .unwrap_or(-1);
         app.set_chat_index(chat_index);
     });
+    apart::read(app);
 }
 
 /// Takes what the transport brought since the last refresh.
@@ -3887,6 +3891,10 @@ fn wire_more(app: &App) {
                 (None, Ok(_)) => sheet_error(app, tr("The wallet did not give the invoice's text", "Кошелёк не выдал текст счёта")),
             }
         });
+    });
+    let weak = app.as_weak();
+    app.on_contact_compare(move |index| {
+        if let Some(app) = weak.upgrade() { contact_phrase::start(&app, index); }
     });
     let weak = app.as_weak();
     app.on_contact_edit(move |index| {
@@ -5871,7 +5879,7 @@ mod signing_tests {
         ] {
             let mut f = Flow::default();
             f.contacts.push(ContactRec { glaux: false, needs_signed_invite: false, npub: String::new(), key: String::new(), shown: foreign_text(words, 80).text,
-                raw_name: words.into(), address: Some(addr.clone()), checked: false });
+                raw_name: words.into(), address: Some(addr.clone()), checked: false, phrase: contact_phrase::Phrase::Idle });
             let (_, note, groups) = who_of(&f, Some(&addr));
             assert_eq!(note, expected);
             assert!(!groups.is_empty());
@@ -5890,7 +5898,7 @@ mod signing_tests {
         let addr = address_of_key(&key, true);
         let mut f = Flow::default();
         f.contacts.push(ContactRec { glaux: false, needs_signed_invite: false, npub: String::new(), key: String::new(), shown: "Alice".into(),
-            raw_name: "Alice".into(), address: Some(addr.clone()), checked: false });
+            raw_name: "Alice".into(), address: Some(addr.clone()), checked: false, phrase: contact_phrase::Phrase::Idle });
         let flow = SendFlow { op: "fixture".into(), slate_id: None };
         let review = json!({"op": "fixture", "receiver_address": hex(&key)});
         let expected = who_of(&f, Some(&addr));
@@ -6250,8 +6258,8 @@ mod incoming_identity_tests {
         let mut f = Flow { testnet: Some(false), ..Flow::default() };
         let declared = [8u8; 32];
         f.contacts.push(ContactRec { glaux: false, needs_signed_invite: false, npub: String::new(), key: "a".into(), shown: "Alice".into(), raw_name: "Alice".into(),
-            address: Some(address_of_key(&declared, false)), checked: false });
-        f.contacts.push(ContactRec { glaux: false, needs_signed_invite: false, npub: String::new(), key: "b".into(), shown: "Bob".into(), raw_name: "Bob".into(), address: None, checked: false });
+            address: Some(address_of_key(&declared, false)), checked: false, phrase: contact_phrase::Phrase::Idle });
+        f.contacts.push(ContactRec { glaux: false, needs_signed_invite: false, npub: String::new(), key: "b".into(), shown: "Bob".into(), raw_name: "Bob".into(), address: None, checked: false, phrase: contact_phrase::Phrase::Idle });
         f.incoming.push(Incoming { id: "delivery".into(), slate: String::new(), from: "b".into() });
         let (manual, _, address) = incoming_sender(&f, None, Some(declared));
         assert!(manual != "Alice" && !address.is_empty());

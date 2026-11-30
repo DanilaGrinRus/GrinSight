@@ -79,6 +79,8 @@ fn show_contact(app: &App, window: &ChatWindow, c: &super::ContactRec) {
     window.set_peer_key(c.key.clone().into());
     window.set_name(c.shown.clone().into());
     window.set_checked(c.checked);
+    let requesting = with(|f| f.phrase_requests.contains(&c.key));
+    window.set_phrase(super::contact_phrase::shown(app, c, requesting));
     window.set_mismatch(with(|f| super::contact_phrase_mismatch(&f.contact_mismatches, c)));
     window.set_note(name_note(c, ready).into());
     window.set_can_write(ready);
@@ -132,6 +134,12 @@ pub(crate) fn open(app: &App, index: i32) -> Opened {
         if matches!(app.get_page(), 1 | 4) && app.get_sheet() == 0 && !app.get_sheet_busy() {
             app.invoke_contact_edit(index);
         }
+    });
+    let checker = id.clone();
+    let main = app.as_weak();
+    window.on_compare(move || {
+        let (Some(app), Some(index)) = (main.upgrade(), contact_index(&checker)) else { return };
+        app.invoke_contact_compare(index);
     });
     let chooser = id.clone();
     let main = app.as_weak();
@@ -214,6 +222,10 @@ fn each(key: &str, f: impl FnOnce(&ChatWindow)) {
             f(&w.window);
         }
     });
+}
+
+pub(super) fn show_phrase(key: &str, phase: i32) {
+    each(key, |window| window.set_phrase(phase));
 }
 
 fn send(app: &App, key: String, words: String) {

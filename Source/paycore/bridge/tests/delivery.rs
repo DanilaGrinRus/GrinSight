@@ -1478,6 +1478,7 @@ fn identity_and_contacts_drive_the_transport() -> TestResult {
         "needs_signed_invite": false,
         "name": "Robert",
         "address": null,
+        "phrase": "unavailable",
         "checked": false
     }));
     for (params, kind) in [
@@ -1520,6 +1521,119 @@ fn identity_and_contacts_drive_the_transport() -> TestResult {
     assert_eq!((*rpc(&mut b, "paycore.transport.restart", json!({}))?.checked()?.get("running").checked()?), true);
     drop(b);
     assert_eq!(seen.borrow().alive, 0, "the transport outlived the bridge");
+    Ok(())
+}
+
+fn pair_for_comparison() -> TestResult<World> {
+    let mut world = world(false)?;
+    let alice = world.a.b()?.core().receive_address().checked()?;
+    let bob = world.b.b()?.core().receive_address().checked()?;
+    world.a.b()?.core_mut().contact_set(contact(2)?, "Bob", Some(bob)).checked()?;
+    world.b.b()?.core_mut().contact_set(contact(1)?, "Alice", Some(alice)).checked()?;
+    Ok(world)
+}
+
+fn phrase_state(wallet: &mut Wallet, peer: u8) -> TestResult<String> {
+    let key = hex(&contact(peer)?);
+    let list = wallet.rpc("paycore.contacts.list", json!({}))?.checked()?;
+    let contact = list.get("contacts").and_then(Value::as_array).checked()?.iter()
+        .find(|item| item.get("key").and_then(Value::as_str) == Some(key.as_str())).checked()?;
+    Ok(contact.get("phrase").and_then(Value::as_str).checked()?.to_owned())
+}
+
+fn start_phrase(wallet: &mut Wallet, peer: u8) -> TestResult {
+    assert_eq!(wallet.rpc("paycore.contacts.compare", json!({"key":hex(&contact(peer)?)}))?.checked()?,
+        json!({"check":"waiting"}));
+    Ok(())
+}
+
+fn pump_phrase(world: &mut World) -> TestResult {
+    world.a.rpc("paycore.delivery.pump", json!({}))?.checked()?;
+    world.b.rpc("paycore.delivery.pump", json!({}))?.checked()?;
+    world.a.rpc("paycore.delivery.receive", json!({}))?.checked()?;
+    world.b.rpc("paycore.delivery.receive", json!({}))?.checked()?;
+    Ok(())
+}
+
+/// Both wallets pass after three words each and a final acknowledgement.
+/// A replay to a newly opened wallet cannot answer a new responder challenge.
+#[test]
+fn contact_phrase_is_six_live_words_and_an_acknowledgement() -> TestResult {
+    let mut world = pair_for_comparison()?;
+    let alice = contact(1)?;
+    let bob = contact(2)?;
+    let seq_a = world.a.b()?.core().journal_tail();
+    let seq_b = world.b.b()?.core().journal_tail();
+    assert_eq!(phrase_state(&mut world.a, 2)?, "idle");
+    start_phrase(&mut world.a, 2)?;
+    for _ in 0..6 { pump_phrase(&mut world)?; }
+    assert_eq!(phrase_state(&mut world.a, 2)?, "waiting");
+    assert_eq!(phrase_state(&mut world.b, 1)?, "waiting");
+    pump_phrase(&mut world)?;
+    assert_eq!(phrase_state(&mut world.a, 2)?, "matches");
+    assert_eq!(phrase_state(&mut world.b, 1)?, "matches");
+    assert_eq!(world.a.b()?.core().journal_tail(), seq_a);
+    assert_eq!(world.b.b()?.core().journal_tail(), seq_b);
+    assert!(world.a.b()?.core().messages(&bob).is_empty());
+    assert!(world.b.b()?.core().messages(&alice).is_empty());
+    let packets = world.relay.borrow().stored.clone();
+    assert_eq!(packets.len(), 7);
+    for (number, (_, from, _, text)) in (1u8..=7).zip(&packets) {
+        assert_eq!(*from, if number.is_multiple_of(2) { bob } else { alice });
+        assert_eq!(text.split(' ').nth(3), Some(number.to_string().as_str()));
+    }
+    world.b.restart()?;
+    for (_, from, to, text) in packets {
+        if to == bob { world.relay.borrow_mut().inject(from, to, &text)?; }
+    }
+    pump_phrase(&mut world)?;
+    assert_eq!(phrase_state(&mut world.b, 1)?, "waiting");
+    assert_eq!(world.b.b()?.core().journal_tail(), seq_b);
+    Ok(())
+}
+
+#[test]
+fn contact_phrase_refuses_missing_data_and_reports_an_address_mismatch() -> TestResult {
+    let mut missing = world(false)?;
+    let bob = contact(2)?;
+    let reason = missing.a.rpc("paycore.contacts.compare", json!({"key":hex(&bob)}))?.checked_error()?;
+    assert_eq!(reason.pointer("/data/reason").and_then(Value::as_str), Some("the contact has no address to check"));
+    let mut world = pair_for_comparison()?;
+    let alice_address = world.a.b()?.core().receive_address().checked()?;
+    world.a.rpc("paycore.contacts.set", json!({
+        "key":hex(&bob), "name":"Bob", "address":hex(&alice_address)
+    }))?.checked()?;
+    start_phrase(&mut world.a, 2)?;
+    for _ in 0..7 { pump_phrase(&mut world)?; }
+    assert_eq!(phrase_state(&mut world.a, 2)?, "mismatch");
+    assert_eq!(phrase_state(&mut world.b, 1)?, "mismatch");
+    assert!(world.a.b()?.core().contacts().iter().all(|c| !c.checked));
+    assert!(world.b.b()?.core().contacts().iter().all(|c| !c.checked));
+    Ok(())
+}
+
+#[test]
+fn simultaneous_phrase_starts_choose_one_attempt_and_address_edits_clear_its_result() -> TestResult {
+    let mut world = pair_for_comparison()?;
+    let alice = contact(1)?;
+    let bob = contact(2)?;
+    start_phrase(&mut world.a, 2)?;
+    start_phrase(&mut world.b, 1)?;
+    for _ in 0..8 { pump_phrase(&mut world)?; }
+    assert_eq!(phrase_state(&mut world.a, 2)?, "matches");
+    assert_eq!(phrase_state(&mut world.b, 1)?, "matches");
+    let bob_address = world.b.b()?.core().receive_address().checked()?;
+    world.a.rpc("paycore.contacts.set", json!({
+        "key":hex(&bob), "name":"Robert", "address":hex(&bob_address)
+    }))?.checked()?;
+    assert_eq!(phrase_state(&mut world.a, 2)?, "matches");
+    world.a.rpc("paycore.contacts.set", json!({"key":hex(&bob), "name":"Robert"}))?.checked()?;
+    assert_eq!(phrase_state(&mut world.a, 2)?, "unavailable");
+    world.a.rpc("paycore.contacts.set", json!({
+        "key":hex(&bob), "name":"Robert", "address":hex(&bob_address)
+    }))?.checked()?;
+    assert_eq!(phrase_state(&mut world.a, 2)?, "idle");
+    assert!(world.b.b()?.core().messages(&alice).is_empty());
     Ok(())
 }
 

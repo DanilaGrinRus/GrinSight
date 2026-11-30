@@ -769,9 +769,9 @@ fn fill_sample(app: &App) {
         Waiting { who: tr("Incoming", "Входящий").into(), what: fill(tr("{} GRIN from grin18z5…9h2ykv — accept?", "{} GRIN от grin18z5…9h2ykv — принять?"), &[&amount(NANO)]).into(), action: tr("Accept", "Принять").into(), second: tr("Decline", "Отклонить").into() },
     ]));
     app.set_contacts(model(vec![
-        Contact { initial: tr("A", "А").into(), name: name(tr("Anna", "Аня")), last: tr("waiting for a signature", "ждёт подписи").into(), attention: true, traded: false, checked: false, mismatch: false, time: tr("2 h ago", "2 ч назад").into(), unread: 0 },
-        Contact { initial: tr("P", "П").into(), name: name(tr("Paul", "Павел")), last: tr("Thanks, it arrived", "Спасибо, дошло").into(), attention: false, traded: true, checked: true, mismatch: false, time: tr("1 h ago", "1 ч назад").into(), unread: 2 },
-        Contact { initial: tr("C", "К").into(), name: name(tr("“Coffee shop”", "«Кофейня»")), last: tr("invoice paid", "счёт оплачен").into(), attention: false, traded: false, checked: false, mismatch: false, time: "21.11.2026".into(), unread: 0 },
+        Contact { initial: tr("A", "А").into(), name: name(tr("Anna", "Аня")), last: tr("waiting for a signature", "ждёт подписи").into(), attention: true, traded: false, checked: false, mismatch: false, phrase: 0, time: tr("2 h ago", "2 ч назад").into(), unread: 0 },
+        Contact { initial: tr("P", "П").into(), name: name(tr("Paul", "Павел")), last: tr("Thanks, it arrived", "Спасибо, дошло").into(), attention: false, traded: true, checked: true, mismatch: false, phrase: 0, time: tr("1 h ago", "1 ч назад").into(), unread: 2 },
+        Contact { initial: tr("C", "К").into(), name: name(tr("“Coffee shop”", "«Кофейня»")), last: tr("invoice paid", "счёт оплачен").into(), attention: false, traded: false, checked: false, mismatch: false, phrase: 0, time: "21.11.2026".into(), unread: 0 },
     ]));
     app.set_recent_contacts(model(vec![1, 0]));
     app.set_ops(model(vec![

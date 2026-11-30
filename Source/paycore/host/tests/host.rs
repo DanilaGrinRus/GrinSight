@@ -3176,3 +3176,53 @@ fn the_device_key_binds_the_guard() -> TestResult {
     assert_eq!((code, said.trim()), (2, "fly-paycore-host: the first line must be the device key"), "no line at all");
     Ok(())
 }
+
+#[test]
+fn two_open_wallets_compare_the_six_words_without_marking_trust() -> TestResult {
+    let t = Temp::new("contact-phrase")?;
+    let relay = t.relay()?;
+    let mut a = Proc::start(HOST_TEST, &t.0, "a", Some(&relay))?;
+    let mut b = Proc::start(HOST_TEST, &t.0, "b", Some(&relay))?;
+    create(&mut a, "pw one", &[])?;
+    create(&mut b, "pw two", &[])?;
+    a.ok("host.unlock", json!({"password":"pw one"}))?;
+    b.ok("host.unlock", json!({"password":"pw two"}))?;
+    let address_a = a.ok("paycore.address", json!({}))?.get_or_null("address").clone();
+    let address_b = b.ok("paycore.address", json!({}))?.get_or_null("address").clone();
+    let key_a = a.ok("paycore.identity.create", json!({}))?.get_or_null("public").clone();
+    let key_b = b.ok("paycore.identity.create", json!({}))?.get_or_null("public").clone();
+    a.ok("paycore.contacts.set", json!({"key":key_b,"name":"b","address":address_b}))?;
+    b.ok("paycore.contacts.set", json!({"key":key_a,"name":"a","address":address_a}))?;
+    wait_for("both local relay connections", || Ok(a.phase()? == "ready" && b.phase()? == "ready"))?;
+
+    let badge = |host: &mut Proc| -> TestResult<Value> {
+        let list = host.ok("paycore.contacts.list", json!({}))?;
+        assert_eq!(list.pointer("/contacts/0/checked"), Some(&json!(false)));
+        Ok(list.pointer("/contacts/0/phrase").checked()?.clone())
+    };
+    let compare_a = json!({"key":key_b});
+    let compare_b = json!({"key":key_a});
+    assert_eq!(badge(&mut a)?, "idle");
+    assert_eq!(a.ok("paycore.contacts.compare", compare_a.clone())?.pointer("/check"), Some(&json!("waiting")));
+    wait_for("all six words and acknowledgement", || {
+        let first = badge(&mut a)?;
+        let second = badge(&mut b)?;
+        Ok(first == "matches" && second == "matches")
+    })?;
+
+    for (host, key) in [(&mut a, &key_b), (&mut b, &key_a)] {
+        let messages = host.ok("paycore.messages.list", json!({"key":key}))?;
+        assert!(messages.get_or_null("messages").as_array().checked()?.is_empty());
+    }
+    b.ok("paycore.contacts.set", json!({"key":key_a,"name":"a","address":address_b}))?;
+    assert_ne!(badge(&mut b)?, "matches");
+    assert_eq!(b.ok("paycore.contacts.compare", compare_b)?.pointer("/check"), Some(&json!("waiting")));
+    wait_for("one changed address is shown as mismatch by both wallets", || {
+        let first = badge(&mut a)?;
+        let second = badge(&mut b)?;
+        Ok(first == "mismatch" && second == "mismatch")
+    })?;
+    assert_eq!(a.end()?.0, 0);
+    assert_eq!(b.end()?.0, 0);
+    Ok(())
+}

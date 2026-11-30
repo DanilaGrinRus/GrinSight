@@ -342,6 +342,74 @@ fn help_opens_the_visual_guide_in_each_wallet_language() -> Result<(), Box<dyn s
 }
 
 #[test]
+fn conversation_compares_in_place_and_reports_the_phrase_result() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::conversation_compares_in_place_and_reports_the_phrase_result")? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    for (width, page) in [(1280, 1), (360, 4)] {
+        let app = screen.open(width)?;
+        crate::set_language(&app, "en");
+        app.set_page(page);
+        app.set_chat_name("Boris".into());
+        app.set_chat_index(1);
+        let show_phase = |phrase| {
+            app.set_contacts(crate::model(vec![
+                crate::ui::Contact { name: "Ana".into(), ..Default::default() },
+                crate::ui::Contact {
+                    name: "Boris".into(),
+                    checked: true,
+                    phrase,
+                    ..Default::default()
+                },
+            ]));
+            screen.paint(width);
+        };
+        let compared = Rc::new(RefCell::new(Vec::new()));
+        let report = compared.clone();
+        app.on_contact_compare(move |index| report.borrow_mut().push(index));
+        let edited = Rc::new(Cell::new(false));
+        let report = edited.clone();
+        app.on_contact_edit(move |_| report.set(true));
+
+        show_phase(0);
+        button(&app, "Compare the check code")?.invoke_accessible_default_action();
+        assert_eq!(&*compared.borrow(), &[1]);
+        assert_eq!(app.get_sheet(), 0);
+        assert_eq!(app.get_page(), page);
+        assert!(!edited.get());
+
+        show_phase(1);
+        let waiting = button(&app, "Checking the phrase…")?;
+        assert_eq!(waiting.accessible_enabled(), Some(false));
+        waiting.invoke_accessible_default_action();
+        assert_eq!(&*compared.borrow(), &[1]);
+
+        show_phase(2);
+        let status = "Check phrase matches";
+        assert!(ElementHandle::find_by_accessible_label(&app, status)
+            .any(|element| element.accessible_role() == Some(AccessibleRole::Text)));
+        button(&app, status)?.invoke_accessible_default_action();
+        assert_eq!(&*compared.borrow(), &[1, 1]);
+        assert!(!edited.get());
+
+        show_phase(3);
+        button(&app, "Check phrase does not match")?;
+        assert!(button(&app, status).is_err());
+
+        show_phase(6);
+        let details = "Both wallets need a Nostr key and a Grin address. Save the contact’s two details before checking.";
+        let hint = ElementHandle::find_by_accessible_label(&app, details)
+            .find(|element| element.accessible_role() == Some(AccessibleRole::Text))
+            .ok_or_else(|| TestFailure::new("the comparison requirements are visible"))?;
+        let x = hint.absolute_position().x;
+        assert!(x >= 0. && x + hint.size().width <= f32::from(width));
+        app.hide()?;
+    }
+    Ok(())
+}
+
+#[test]
 fn desktop_conversation_spans_the_deck_and_all_contacts_remain_selectable() -> Result<(), Box<dyn std::error::Error>> {
     if !crate::package01_tests::in_layout_test_process("card_tests::desktop_conversation_spans_the_deck_and_all_contacts_remain_selectable")? {
         return Ok(());

@@ -4713,3 +4713,15 @@ msgstr "ウォレットの復元後に過去の支払いが見つからない場
 
 msgid "Output scan in progress"
 msgstr "出力を検索中"
+
+msgid "Checking the phrase…"
+msgstr "フレーズを照合中…"
+
+msgid "The phrase check timed out"
+msgstr "フレーズの照合がタイムアウトしました"
+
+msgid "The phrase check is unavailable"
+msgstr "フレーズの照合を利用できません"
+
+msgid "Both wallets need a Nostr key and a Grin address. Save the contact’s two details before checking."
+msgstr "両方のウォレットに Nostr キーと Grin アドレスが必要です。照合する前に、連絡先の両方の情報を保存してください。"

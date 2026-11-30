@@ -265,27 +265,44 @@ component ChatPeople inherits Card {
     }
 }
 
-// A transient mismatch has priority in the display while the saved mark stays separate.
+// The automatic comparison is separate from the owner's manual check mark.
+export component ContactPhraseFeedback inherits Text {
+    in property <int> phrase;
+    text: root.phrase == 1 ? @tr("Checking the phrase…")
+        : root.phrase == 2 ? @tr("Check phrase matches")
+        : root.phrase == 3 ? @tr("Check phrase does not match")
+        : root.phrase == 4 ? @tr("The phrase check timed out")
+        : root.phrase == 5 ? @tr("The phrase check is unavailable")
+        : root.phrase == 6 ? @tr("Both wallets need a Nostr key and a Grin address. Save the contact’s two details before checking.")
+        : "";
+    color: root.phrase == 1 ? Theme.muted : root.phrase == 2 ? Theme.state-ok : root.phrase == 3 ? #F87885 : Theme.warn;
+    font-size: 13px;
+    wrap: word-wrap;
+    accessible-role: text;
+    accessible-label: root.text;
+}
+
 export component ContactCheckAction inherits Rectangle {
-    in property <bool> checked;
-    in property <bool> mismatch;
+    in property <int> phrase;
     in property <length> side: 38px;
-    callback clicked;
+    callback compare();
+    private property <bool> active-result: root.phrase == 1 || root.phrase == 2 || root.phrase == 3;
     width: root.side;
     height: root.side;
-    if root.checked || root.mismatch: Btn {
-        text: root.mismatch ? "!" : "✓";
-        accessible-label: root.mismatch ? @tr("Check phrase does not match") : @tr("Check phrase matches");
-        ink: root.mismatch ? #F87885 : Theme.state-ok;
+    if root.active-result: Btn {
+        text: root.phrase == 1 ? "…" : root.phrase == 2 ? "✓" : "!";
+        accessible-label: root.phrase == 1 ? @tr("Checking the phrase…") : root.phrase == 2 ? @tr("Check phrase matches") : @tr("Check phrase does not match");
+        accessible-enabled: root.phrase != 1;
+        ink: root.phrase == 1 ? Theme.muted : root.phrase == 2 ? Theme.state-ok : #F87885;
         min-height: 0px;
         min-width: 0px;
-        clicked => { root.clicked(); }
+        clicked => { if root.phrase != 1 { root.compare(); } }
     }
-    if !root.checked && !root.mismatch: IconBtn {
+    if !root.active-result: IconBtn {
         sign: Icons.shield;
-        says: @tr("Check contact details");
+        says: @tr("Compare the check code");
         side: root.side;
-        clicked => { root.clicked(); }
+        clicked => { root.compare(); }
     }
 }
 
@@ -300,6 +317,8 @@ export component ChatPage inherits Rectangle {
     in property <bool> apart;
     in property <bool> checked;
     in property <bool> mismatch;
+    in property <int> phrase;
+    private property <bool> show-manual-check: root.phrase == 0 || root.phrase >= 4;
     in property <[ChatPeer]> people;
     in property <string> peer-key: root.name;
     callback choose(string);
@@ -309,6 +328,7 @@ export component ChatPage inherits Rectangle {
     callback pay();
     callback ask();
     callback edit();
+    callback compare();
     callback remove();
     callback settings();
     callback lock();
@@ -339,13 +359,13 @@ export component ChatPage inherits Rectangle {
                     min-width: 0px;
                     spacing: 2px;
                     Text { text: root.name; color: Theme.text; font-size: 16px; font-weight: 700; overflow: elide; }
-                    if root.mismatch: Text { text: "! " + @tr("Check phrase does not match"); color: #F87885; font-size: 12px; overflow: elide; }
-                    if root.checked && !root.mismatch: Text { text: "✓ " + @tr("Check phrase matches"); color: Theme.state-ok; font-size: 12px; overflow: elide; }
+                    if root.show-manual-check && root.mismatch: Text { text: "! " + @tr("Check phrase does not match"); color: #F87885; font-size: 12px; overflow: elide; }
+                    if root.show-manual-check && root.checked && !root.mismatch: Text { text: "✓ " + @tr("Check phrase matches"); color: Theme.state-ok; font-size: 12px; overflow: elide; }
                     if root.note != "": Text { text: root.note; color: Theme.warn; font-size: 12px; overflow: elide; }
                 }
                 VerticalLayout { alignment: center; Btn { text: root.small ? "GRIN" : @tr("Send GRIN"); accessible-label: @tr("Send GRIN"); primary: true; font-size: 14px; min-height: 42px; clicked => { root.pay(); } } }
                 if !root.compact: VerticalLayout { alignment: center; Btn { text: @tr("Ask for GRIN"); font-size: 13px; min-height: 42px; clicked => { root.ask(); } } }
-                if !root.compact: VerticalLayout { alignment: center; ContactCheckAction { checked: root.checked; mismatch: root.mismatch; side: 42px; clicked => { root.edit(); } } }
+                if !root.compact: VerticalLayout { alignment: center; ContactCheckAction { phrase: root.phrase; side: 42px; compare => { root.compare(); } } }
                 if !root.apart: VerticalLayout { alignment: center; IconBtn { sign: Icons.more; says: @tr("More"); side: 42px; clicked => { menu.show(); } } }
                 if !root.apart: VerticalLayout {
                     alignment: center;
@@ -365,7 +385,7 @@ export component ChatPage inherits Rectangle {
                         padding: 6px;
                         MenuItem { sign: Icons.send; text: @tr("Send GRIN to the contact"); clicked => { root.pay(); } }
                         MenuItem { sign: Icons.ask; text: @tr("Ask for GRIN"); clicked => { root.ask(); } }
-                        MenuItem { sign: Icons.shield; text: @tr("Check contact details"); clicked => { root.edit(); } }
+                        if root.phrase != 1: MenuItem { sign: Icons.shield; text: @tr("Compare the check code"); clicked => { menu.close(); root.compare(); } }
                         MenuItem { sign: Icons.edit; text: @tr("Change the contact's details"); clicked => { root.edit(); } }
                         Rectangle { height: 1px; background: Theme.line; }
                         MenuItem { sign: Icons.trash; text: @tr("Delete the contact…"); danger: true; clicked => { root.remove(); } }
@@ -381,7 +401,7 @@ export component ChatPage inherits Rectangle {
             spacing: 6px;
             Rectangle { horizontal-stretch: 1; }
             Btn { text: @tr("Ask for GRIN"); compact-caption: true; font-size: 13px; min-height: 38px; clicked => { root.ask(); } }
-            ContactCheckAction { checked: root.checked; mismatch: root.mismatch; side: 38px; clicked => { root.edit(); } }
+            ContactCheckAction { phrase: root.phrase; side: 38px; compare => { root.compare(); } }
             if root.apart && !root.side-contacts: Btn {
                 text: @tr("Contact list");
                 compact-caption: true;
@@ -390,6 +410,12 @@ export component ChatPage inherits Rectangle {
                 primary: root.picker-open;
                 clicked => { root.picker-open = !root.picker-open; }
             }
+        }
+        if root.phrase != 0: VerticalLayout {
+            padding-left: root.small ? 10px : 16px;
+            padding-right: root.small ? 10px : 16px;
+            padding-bottom: 7px;
+            ContactPhraseFeedback { phrase: root.phrase; }
         }
         Rectangle { height: 1px; background: Theme.line; }
         if root.apart && !root.side-contacts && root.picker-open: ChatPeople {
@@ -433,6 +459,7 @@ export component ChatWindow inherits Window {
     in property <string> peer-key;
     in property <bool> checked;
     in property <bool> mismatch;
+    in property <int> phrase;
     in property <string> name;
     in property <string> note;
     in property <[ChatLine]> lines;
@@ -443,6 +470,7 @@ export component ChatWindow inherits Window {
     callback pay();
     callback ask();
     callback edit();
+    callback compare();
     callback choose(string);
     title: root.name + " · GrinSight";
     icon: @image-url("../images/icon.png");
@@ -456,6 +484,7 @@ export component ChatWindow inherits Window {
         apart: true;
         checked: root.checked;
         mismatch: root.mismatch;
+        phrase: root.phrase;
         people: root.people;
         peer-key: root.peer-key;
         name: root.name;
@@ -468,6 +497,7 @@ export component ChatWindow inherits Window {
         pay => { root.pay(); }
         ask => { root.ask(); }
         edit => { root.edit(); }
+        compare => { root.compare(); }
         choose(key) => { root.choose(key); }
     }
 }

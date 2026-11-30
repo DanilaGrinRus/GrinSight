@@ -4713,3 +4713,15 @@ msgstr "Starten Sie die Suche, wenn nach der Wiederherstellung des Wallets älte
 
 msgid "Output scan in progress"
 msgstr "Ausgabensuche läuft"
+
+msgid "Checking the phrase…"
+msgstr "Prüfphrase wird abgeglichen…"
+
+msgid "The phrase check timed out"
+msgstr "Zeitlimit für den Abgleich der Prüfphrase erreicht"
+
+msgid "The phrase check is unavailable"
+msgstr "Der Abgleich der Prüfphrase ist nicht verfügbar"
+
+msgid "Both wallets need a Nostr key and a Grin address. Save the contact’s two details before checking."
+msgstr "Beide Wallets benötigen einen Nostr-Schlüssel und eine Grin-Adresse. Speichern Sie vor dem Abgleich beide Angaben des Kontakts."
