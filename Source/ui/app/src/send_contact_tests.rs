@@ -89,12 +89,11 @@ fn contact_picker_shows_routes_and_reasons_and_keeps_indices_when_filtered() -> 
         let position = card.absolute_position();
         let size = card.size();
         assert!(position.x >= 0. && position.x + size.width <= f32::from(width));
-        let space_below = f32::from(height) - position.y - size.height;
-        if phone {
-            assert!(space_below.abs() <= 1., "phone picker must touch the bottom edge");
-        } else {
-            assert!(position.y > 0. && (position.y - space_below).abs() <= 1., "desktop picker must be centred");
-        }
+        let choice = element(&app, CONTACT_OPTION)?;
+        assert!(position.y + 1. >= choice.absolute_position().y + choice.size().height,
+            "the contact picker belongs below the payment delivery choice");
+        assert!(position.y + size.height <= f32::from(height) + 1.,
+            "the contact picker must fit in the visible payment form");
 
         for (label, reason) in [
             ("Alicia · Nostr · Tor", "Nostr is turned off."),

@@ -16,6 +16,7 @@ fn config() -> Config {
         identity_public: [0x11; 32],
         store_key: [0x22; 32],
         relay: "wss://relay.example".into(),
+        chat_relay: String::new(),
         data_dir: "C:\\Users\\тест\\AppData\\fly".into(),
         contacts: vec![[0xA1; 32], [0xB2; 32]],
         delivery_window_secs: 900,

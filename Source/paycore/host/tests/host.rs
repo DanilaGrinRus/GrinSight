@@ -620,7 +620,7 @@ fn a_profile_opens_only_with_its_password() -> TestResult {
     let mut h = Proc::start(HOST_TEST, &t.0, "p", None)?;
     let st = h.status()?;
     assert_eq!((&(*st.get_or_null("profile")), &(*st.get_or_null("network"))), (&json!("none"), &Value::Null));
-    assert_eq!((*st.get_or_null("transport")), json!({"configured": false, "route_settings": null, "direct_chat": false, "socks_chat": false, "payments_without_tor": false, "relay_count": 0, "phase": "none", "error": null, "problem": null, "starts": 0}));
+    assert_eq!((*st.get_or_null("transport")), json!({"available": false, "configured": false, "route_settings": null, "direct_chat": false, "socks_chat": false, "payments_without_tor": false, "relay_count": 0, "chat_relay_count": 0, "phase": "none", "error": null, "problem": null, "starts": 0}));
     assert_eq!(h.kind("paycore.balance", json!({}))?, "locked");
     assert_eq!(h.kind("host.unlock", json!({"password": "pw one"}))?, "no_profile");
     assert_eq!(h.kind("host.profile.create", json!({"password": "", "network": "automated"}))?, "invalid_params");
@@ -708,6 +708,72 @@ fn invalid_messenger_settings_disable_only_the_messenger() -> TestResult {
     assert_eq!((*(*st.get_or_null("transport")).get_or_null("direct_chat")), false);
     assert_eq!((*(*st.get_or_null("transport")).get_or_null("starts")), 0);
     assert_eq!((*(*st.get_or_null("transport")).get_or_null("error")), "the saved messenger settings cannot be read");
+    assert_eq!(h.end()?.0, 0);
+    Ok(())
+}
+
+#[test]
+fn nostr_reconfigures_only_its_mailbox_and_uses_the_saved_policy() -> TestResult {
+    let t = Temp::new("live-nostr-route")?;
+    let mut command = Command::new(HOST_TEST);
+    command
+        .arg("--profile").arg(t.0.join("p"))
+        .arg("--guard-dir").arg(t.0.join("p-guard"))
+        .arg("--transport").arg(STUB)
+        .arg("--relay").arg(t.relay()?)
+        .arg("--nostr-off");
+    let mut h = Proc::spawn(command)?;
+    create(&mut h, "pw", &[5 * GRIN, 5 * GRIN])?;
+    h.ok("host.unlock", json!({"password":"pw"}))?;
+    h.ok("paycore.identity.create", json!({}))?;
+    h.ok("paycore.contacts.set", json!({"key":SOMEBODY,"name":"contact"}))?;
+    let address = h.ok("paycore.address", json!({}))?;
+    assert_eq!(h.phase()?, "none");
+    assert!(transports(&t.0)?.is_empty());
+
+    let tor = json!({"direct_chat":false,"relay":"","chat_relay":"","socks_proxy":"","payments_without_tor":false});
+    let activate = json!({"enabled":true,"route_settings":tor});
+    let enabled = h.ok("host.nostr", activate.clone())?;
+    assert_eq!(enabled.pointer("/configured"), Some(&json!(true)));
+    assert_eq!(enabled.pointer("/direct_chat"), Some(&json!(false)));
+    wait_for("the relay after live enable", || Ok(h.phase()? == "ready"))?;
+    let first = transports(&t.0)?;
+    assert_eq!(first.len(), 1);
+    h.ok("host.nostr", activate.clone())?;
+    assert_eq!(transports(&t.0)?, first, "applying the same route leaves the helper running");
+    let trouble = t.0.join("relay").join("trouble");
+    std::fs::write(&trouble, "unavailable").checked()?;
+    let prepared = h.ok("paycore.send.prepare", json!({"amount":GRIN.to_string(),"deliver_to":SOMEBODY}))?;
+    let operation = prepared.get_or_null("op").clone();
+    let config = t.0.join("nostr-route.json");
+    let direct = json!({"direct_chat":true,"relay":"","chat_relay":"","socks_proxy":"","payments_without_tor":false});
+    std::fs::write(&config, direct.to_string()).checked()?;
+    assert_eq!(h.kind("host.nostr", activate.clone())?, "invalid_params");
+    assert_eq!(h.phase()?, "none");
+    assert!(transports(&t.0)?.is_empty());
+    let changed = h.ok("host.nostr", json!({"enabled":true,"route_settings":direct}))?;
+    assert_eq!(changed.pointer("/direct_chat"), Some(&json!(true)));
+    assert_eq!(changed.pointer("/payments_without_tor"), Some(&json!(false)));
+    wait_for("the relay after live route change", || Ok(h.phase()? == "ready"))?;
+    std::fs::remove_file(&trouble).checked()?;
+    h.ok("paycore.delivery.pump", json!({"now":true}))?;
+    let params = json!({"op":operation});
+    assert_ne!(h.ok("paycore.send.status", params.clone())?.pointer("/delivery"), Some(&json!("relay_accepted")));
+
+    std::fs::write(&config, "{").checked()?;
+    assert_eq!(h.kind("host.nostr", activate.clone())?, "invalid_params");
+    assert!(transports(&t.0)?.is_empty());
+    let disabled = h.ok("host.nostr", json!({"enabled":false}))?;
+    assert_eq!(disabled.pointer("/configured"), Some(&json!(false)));
+    assert_eq!(disabled.pointer("/phase"), Some(&json!("none")));
+    assert_eq!(h.status()?.pointer("/profile"), Some(&json!("unlocked")));
+    assert_eq!(h.ok("paycore.address", json!({}))?, address);
+
+    std::fs::remove_file(config).checked()?;
+    h.ok("host.nostr", activate)?;
+    wait_for("the relay after restoring the Tor route", || Ok(h.phase()? == "ready"))?;
+    h.ok("paycore.delivery.pump", json!({"now":true}))?;
+    assert_eq!(h.ok("paycore.send.status", params)?.pointer("/delivery"), Some(&json!("relay_accepted")));
     assert_eq!(h.end()?.0, 0);
     Ok(())
 }

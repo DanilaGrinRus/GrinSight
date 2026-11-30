@@ -4525,3 +4525,191 @@ msgstr "Android の設定で GrinSight にアプリのインストールを許�
 #. runtime
 msgid "Nostr settings changed in another window. Reopen the editor and try again."
 msgstr "別のウィンドウで Nostr の設定が変更されました。編集画面を開き直して、もう一度お試しください。"
+
+msgid "Loading wallet data…"
+msgstr "ウォレットのデータを読み込んでいます…"
+
+#. runtime
+msgid "Save the contact’s Nostr key and Grin address first."
+msgstr "先に連絡先の Nostr キーと Grin アドレスを保存してください。"
+
+#. runtime
+msgid "Select at least two spendable outputs."
+msgstr "使用可能な出力を2つ以上選んでください。"
+
+#. runtime
+msgid "The selected outputs have changed. Review them again."
+msgstr "選択した出力が変わりました。もう一度確認してください。"
+
+#. runtime
+msgid "The wallet did not return a collection plan."
+msgstr "ウォレットから出力の集約計画が返されませんでした。"
+
+msgid "Auto"
+msgstr "自動"
+
+msgid "Auto tries available Tor bridges in order: obfs4, then Snowflake. If neither works, it restores your earlier choice. Nostr keeps the route you allowed."
+msgstr "自動では利用可能な Tor ブリッジを obfs4、Snowflake の順に試します。どちらも使えない場合は以前の設定に戻します。Nostr は許可済みの経路を使い続けます。"
+
+msgid "Connection and relay addresses for Nostr"
+msgstr "Nostr の接続とリレーアドレス"
+
+msgid "Stop"
+msgstr "停止"
+
+msgid "Add Grin address"
+msgstr "Grin アドレスを追加"
+
+msgid "Check contact details"
+msgstr "連絡先情報を照合"
+
+msgid "Check phrase does not match"
+msgstr "照合フレーズが一致しません"
+
+msgid "Check phrase matches"
+msgstr "照合フレーズが一致しました"
+
+msgid "Clear selection"
+msgstr "選択を解除"
+
+msgid "Collect into main account (m/0/0)"
+msgstr "メインアカウント (m/0/0) に集約"
+
+msgid "Compare all six words with your contact over a trusted channel, for example by calling them."
+msgstr "電話などの信頼できる手段で、連絡先と6つの単語を照合してください。"
+
+msgid "Grin address"
+msgstr "Grin アドレス"
+
+msgid "Missing"
+msgstr "未保存"
+
+msgid "Public Nostr key"
+msgstr "Nostr 公開鍵"
+
+msgid "Save the Grin address before you start the check."
+msgstr "照合を始めるには Grin アドレスを保存してください。"
+
+msgid "Select at least two available outputs."
+msgstr "利用可能な出力を2つ以上選んでください。"
+
+msgid "Select output"
+msgstr "出力を選択"
+
+msgid "To check the phrase, each wallet must have both of the other person's details saved: their public Nostr key (npub…) and Grin address (grin1… or tgrin1…)."
+msgstr "フレーズを照合するには、お互いのウォレットに相手の Nostr 公開鍵 (npub…) と Grin アドレス (grin1… または tgrin1…) の両方が保存されている必要があります。"
+
+msgid "Wallet outputs"
+msgstr "ウォレットの出力"
+
+msgid "Words do not match"
+msgstr "単語が一致しない"
+
+msgid "{} selected · {} GRIN"
+msgstr "{} 件選択済み · {} GRIN"
+
+msgid "Show canceled payments"
+msgstr "キャンセル済みの支払いを表示"
+
+msgid "Troubleshooting"
+msgstr "トラブルシューティング"
+
+msgid "Chat works, but contact payments are unavailable"
+msgstr "チャットは使えますが、連絡先への支払いは利用できません"
+
+msgid "Check the shared payment relay and permission for payments without Tor."
+msgstr "支払い用の共通リレーと、Tor を経由しない支払いの許可を確認してください。"
+
+msgid "The relay accepted a payment message"
+msgstr "リレーが支払いメッセージを受け付けました"
+
+msgid "The receipt confirms delivery to the relay. Check the reply and blockchain confirmation under Payments."
+msgstr "受領通知はリレーへの配信を示します。返信とブロックチェーンでの確認は「支払い」で確認できます。"
+
+msgid "Connection is taking a while"
+msgstr "接続に時間がかかっています"
+
+msgid "Use Auto to try Tor bridges. Open Details to see what synchronisation is waiting for."
+msgstr "「自動」で Tor ブリッジを試せます。「詳細」を開くと、同期が何を待っているかが分かります。"
+
+msgid "Outgoing"
+msgstr "送金"
+
+msgid "Canceled"
+msgstr "キャンセル済み"
+
+msgid "Appearance"
+msgstr "外観"
+
+msgid "Chat relays"
+msgstr "チャット用リレー"
+
+msgid "Checkpoint"
+msgstr "チェックポイント"
+
+msgid "Choose Tor, Direct or SOCKS5 in Nostr relays. Contact payments without Tor require separate permission."
+msgstr "「Nostr リレー」で Tor、直接接続、SOCKS5 のいずれかを選びます。Tor を使わずに連絡先と支払いをやり取りするには、別途許可が必要です。"
+
+msgid "Direct"
+msgstr "直接"
+
+msgid "Direct connections show your IP to the relay."
+msgstr "直接接続すると、リレーに IP アドレスが伝わります。"
+
+msgid "Enable Nostr"
+msgstr "Nostr を有効にする"
+
+msgid "File permissions"
+msgstr "ファイルのアクセス権"
+
+msgid "For messages, use a relay you share with your contacts. Enter up to five wss:// addresses, separated by commas. Leave blank for the default."
+msgstr "メッセージには連絡先と共通のリレーを使います。wss:// アドレスをコンマ区切りで最大 5 件入力してください。空欄の場合は既定のリレーを使います。"
+
+msgid "Payment relays"
+msgstr "支払い用リレー"
+
+msgid "Put a relay you share with your contact first. Enter up to five wss:// addresses, separated by commas. Leave blank for the default."
+msgstr "連絡先と共通のリレーを先頭に置いてください。wss:// アドレスをコンマ区切りで最大 5 件入力できます。空欄の場合は既定のリレーを使います。"
+
+msgid "Recovery"
+msgstr "復元"
+
+msgid "Recovery settings are unavailable in this session."
+msgstr "このセッションでは復元設定を使用できません。"
+
+msgid "Relay connection"
+msgstr "リレーへの接続"
+
+msgid "Release details"
+msgstr "リリースの詳細"
+
+msgid "Security"
+msgstr "セキュリティ"
+
+msgid "Switch Nostr off? This pauses Nostr messages and payments to saved contacts."
+msgstr "Nostr をオフにしますか？Nostr 経由のメッセージと登録済みの連絡先への支払いが一時停止します。"
+
+msgid "Switch Nostr on? It uses the route you chose in Nostr relays."
+msgstr "Nostr をオンにしますか？「Nostr リレー」で選んだ経路を使います。"
+
+msgid "Tor and Nostr can be switched on or off while the wallet stays open."
+msgstr "ウォレットを開いたまま、Tor と Nostr をオンまたはオフにできます。"
+
+msgid "Update settings are unavailable in this build."
+msgstr "このビルドでは更新設定を使用できません。"
+
+msgid "Verify again"
+msgstr "再確認する"
+
+#. runtime
+msgid "Nostr settings could not be applied. Try again."
+msgstr "Nostr の設定を適用できませんでした。もう一度お試しください。"
+
+msgid "Find old outputs"
+msgstr "過去の出力を探す"
+
+msgid "Use this if older payments are missing after restoring the wallet."
+msgstr "ウォレットの復元後に過去の支払いが見つからない場合は、この検索を実行してください。"
+
+msgid "Output scan in progress"
+msgstr "出力を検索中"

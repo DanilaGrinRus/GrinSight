@@ -567,8 +567,21 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     /// wallet has no identity there is no transport. A transport given in
     /// [`Ports::mailbox`] is replaced.
     pub fn set_mailbox_factory(&mut self, factory: ports::MailboxFactory) {
-        self.factory = Some(factory);
-        self.restart_transport();
+        self.replace_nostr(Some(factory), || true);
+    }
+
+    fn replace_nostr(
+        &mut self,
+        factory: Option<ports::MailboxFactory>,
+        still_allowed: impl FnOnce() -> bool,
+    ) -> bool {
+        self.stop_nostr();
+        let allowed = still_allowed();
+        self.factory = factory.filter(|_| allowed);
+        if allowed {
+            self.start_nostr();
+        }
+        allowed
     }
 
     /// Give the session an independent GlauxMail transport.
@@ -588,15 +601,27 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     /// Stop the transport and start it again from what the journal says.
     fn restart_transport(&mut self) {
         self.update_glaux_contacts();
+        if self.factory.is_none() {
+            return;
+        }
+        self.stop_nostr();
+        self.start_nostr();
+    }
+
+    fn stop_nostr(&mut self) {
+        // the old one goes first: two transports must not answer for one identity
+        self.mailboxes.drop_nostr();
+        self.transport_error = None;
+        // a new transport has not been asked anything yet
+        self.publish_wait.clear();
+        self.message_wait.clear();
+    }
+
+    fn start_nostr(&mut self) {
         let contacts = self.contact_keys();
         let Some(factory) = self.factory.as_mut() else {
             return;
         };
-        // the old one goes first: two transports must not answer for one identity
-        self.mailboxes.nostr = None;
-        self.transport_error = None;
-        // a new transport has not been asked anything yet
-        self.publish_wait.clear();
         let (Some(identity_secret), Some(store_key), Some(identity)) = (
             self.core.identity_secret(),
             self.core.transport_store_key(),

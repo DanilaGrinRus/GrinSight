@@ -754,6 +754,7 @@ fn the_mailbox_works_behind_the_pipe() -> TestResult {
             identity_public: me.public_key().to_bytes(),
             store_key: [9; 32],
             relay: relay.url.clone(),
+            chat_relay: String::new(),
             data_dir: dir.0.to_string_lossy().into_owned(),
             contacts: vec![other.public_key().to_bytes()],
             delivery_window_secs: 600,
@@ -809,6 +810,7 @@ fn the_mailbox_works_behind_the_pipe() -> TestResult {
         identity_public: [0; 32],
         store_key: [9; 32],
         relay: relay.url.clone(),
+        chat_relay: String::new(),
         data_dir: "relative/path".into(),
         contacts: vec![],
         delivery_window_secs: 600,
@@ -1070,6 +1072,7 @@ async fn direct_and_proxied_payments_preserve_the_envelopes_across_revocation_an
         identity_public: me.public_key().to_bytes(),
         store_key: [7; 32],
         relay: primary.url.clone(),
+        chat_relay: String::new(),
         data_dir: dir.0.to_string_lossy().into_owned(),
         contacts: vec![other.public_key().to_bytes()],
         delivery_window_secs: 600,
@@ -1171,5 +1174,61 @@ fn payment_uses_the_same_envelope_when_the_primary_relay_has_no_ack() -> TestRes
     assert_eq!(reply.text, S2);
     a.done(&reply.id);
     assert!(a.next_incoming().is_none());
+    Ok(())
+}
+
+#[test]
+fn chat_and_payments_use_only_their_configured_relays() -> TestResult {
+    use fly_paycore_mailbox::MESSAGE_PREFIX;
+    use fly_paycore_mailbox_pipe::{Config, PipeMailbox};
+
+    let payments = Relay::start()?;
+    let chat = Relay::start()?;
+    let (alice, bob) = (Keys::generate(), Keys::generate());
+    let (alice_dir, bob_dir) = (Temp::new("split-alice")?, Temp::new("split-bob")?);
+    let start = |me: &Keys, other: &Keys, dir: &Temp| -> TestResult<PipeMailbox> {
+        let config = Config {
+            identity_secret: me.secret_key().to_secret_bytes(),
+            identity_public: me.public_key().to_bytes(),
+            store_key: [7; 32],
+            relay: payments.url.clone(),
+            chat_relay: chat.url.clone(),
+            data_dir: dir.0.to_string_lossy().into_owned(),
+            contacts: vec![other.public_key().to_bytes()],
+            delivery_window_secs: 600,
+            publish_timeout_ms: 2000,
+            poll_ms: 100,
+            start_timeout_secs: 5,
+            tor_bridges: String::new(),
+            direct_chat: true,
+            socks_proxy: String::new(),
+            payments_without_tor: true,
+        };
+        PipeMailbox::spawn(
+            std::path::Path::new(env!("CARGO_BIN_EXE_fly-mailbox")), &config, Duration::from_secs(8),
+        ).checked()
+    };
+    let mut a = start(&alice, &bob, &alice_dir)?;
+    let mut b = start(&bob, &alice, &bob_dir)?;
+    let to = bob.public_key().to_bytes();
+    let text = format!("{MESSAGE_PREFIX}hello");
+    let note = a.seal(&to, &text).checked()?;
+    let payment = a.seal(&to, S1).checked()?;
+    assert_eq!(a.publish_chat(&note), Published::Accepted);
+    assert_eq!(a.publish(&payment), Published::Accepted);
+    assert_eq!(payments.stored()?.len(), 1);
+    assert_eq!(payments.stored()?.first().checked()?.id.as_bytes(), &payment.event_id);
+    assert_eq!(chat.stored()?.len(), 1);
+    assert_eq!(chat.stored()?.first().checked()?.id.as_bytes(), &note.event_id);
+    let mut seen = std::collections::BTreeSet::new();
+    let until = std::time::Instant::now().checked_add(Duration::from_secs(10)).checked()?;
+    while seen.len() < 2 && std::time::Instant::now() < until {
+        if let Some(incoming) = b.next_incoming() {
+            assert!(incoming.text == S1 || incoming.text == text);
+            seen.insert(incoming.id);
+            b.done(&incoming.id);
+        }
+    }
+    assert_eq!(seen, [note.event_id, payment.event_id].into_iter().collect());
     Ok(())
 }

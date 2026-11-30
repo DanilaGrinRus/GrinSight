@@ -440,6 +440,7 @@ mod tests {
         let app = App::new()?;
         let make = |glaux, needs_signed_invite| ContactRec {
             key: "contact".into(),
+            npub: String::new(),
             raw_name: "Ada".into(),
             shown: "Ada".into(),
             address: None,

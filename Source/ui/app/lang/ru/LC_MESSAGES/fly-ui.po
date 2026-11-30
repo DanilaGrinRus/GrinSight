@@ -1835,3 +1835,186 @@ msgstr "Разрешите GrinSight установку приложений в 
 
 msgid "Nostr settings changed in another window. Reopen the editor and try again."
 msgstr "Настройки Nostr изменились в другом окне. Откройте редактор заново."
+
+msgid "Loading wallet data…"
+msgstr "Загружаем данные кошелька…"
+
+msgid "Save the contact’s Nostr key and Grin address first."
+msgstr "Сначала сохраните ключ Nostr и адрес Grin контакта."
+
+msgid "Select at least two spendable outputs."
+msgstr "Выберите не меньше двух доступных выходов."
+
+msgid "The selected outputs have changed. Review them again."
+msgstr "Выбранные выходы изменились. Проверьте их ещё раз."
+
+msgid "The wallet did not return a collection plan."
+msgstr "Кошелёк не вернул расчёт сбора выходов."
+
+msgid "Auto"
+msgstr "Авто"
+
+msgid "Auto tries available Tor bridges in order: obfs4, then Snowflake. If neither works, it restores your earlier choice. Nostr keeps the route you allowed."
+msgstr "Авто пробует доступные мосты Tor по порядку: сначала obfs4, затем Snowflake. Если оба варианта недоступны, вернётся прежний выбор. Для Nostr сохраняется разрешённый маршрут."
+
+msgid "Connection and relay addresses for Nostr"
+msgstr "Соединение и адреса релеев Nostr"
+
+msgid "Stop"
+msgstr "Остановить"
+
+msgid "Add Grin address"
+msgstr "Добавить адрес Grin"
+
+msgid "Check contact details"
+msgstr "Сверить данные контакта"
+
+msgid "Check phrase does not match"
+msgstr "Контрольная фраза не совпала"
+
+msgid "Check phrase matches"
+msgstr "Контрольная фраза верна"
+
+msgid "Clear selection"
+msgstr "Очистить выбор"
+
+msgid "Collect into main account (m/0/0)"
+msgstr "Собрать на основной аккаунт (m/0/0)"
+
+msgid "Compare all six words with your contact over a trusted channel, for example by calling them."
+msgstr "Сверьте все шесть слов с контактом по доверенному каналу, например по телефону."
+
+msgid "Grin address"
+msgstr "Адрес Grin"
+
+msgid "Missing"
+msgstr "Не сохранён"
+
+msgid "Public Nostr key"
+msgstr "Публичный ключ Nostr"
+
+msgid "Save the Grin address before you start the check."
+msgstr "Сохраните адрес Grin, чтобы начать сверку."
+
+msgid "Select at least two available outputs."
+msgstr "Выберите не меньше двух доступных выходов."
+
+msgid "Select output"
+msgstr "Выбрать выход"
+
+msgid "To check the phrase, each wallet must have both of the other person's details saved: their public Nostr key (npub…) and Grin address (grin1… or tgrin1…)."
+msgstr "Для сверки у каждого из вас должны быть сохранены оба реквизита собеседника: публичный ключ Nostr (npub…) и адрес Grin (grin1… или tgrin1…)."
+
+msgid "Wallet outputs"
+msgstr "Выходы кошелька"
+
+msgid "Words do not match"
+msgstr "Слова не совпали"
+
+msgid "{} selected · {} GRIN"
+msgstr "Выбрано {} · {} GRIN"
+
+msgid "Show canceled payments"
+msgstr "Показывать отменённые платежи"
+
+msgid "Troubleshooting"
+msgstr "Решение проблем"
+
+msgid "Chat works, but contact payments are unavailable"
+msgstr "Чат работает, но платежи контактам недоступны"
+
+msgid "Check the shared payment relay and permission for payments without Tor."
+msgstr "Проверьте общий релей для платежей и разрешение на платежи без Tor."
+
+msgid "The relay accepted a payment message"
+msgstr "Релей принял сообщение о платеже"
+
+msgid "The receipt confirms delivery to the relay. Check the reply and blockchain confirmation under Payments."
+msgstr "Квитанция подтверждает доставку сообщения релею. Ответ и подтверждение в цепи смотрите в разделе «Платежи»."
+
+msgid "Connection is taking a while"
+msgstr "Подключение затянулось"
+
+msgid "Use Auto to try Tor bridges. Open Details to see what synchronisation is waiting for."
+msgstr "Нажмите «Авто», чтобы попробовать мосты Tor. Откройте «Подробнее», чтобы узнать, чего ждёт синхронизация."
+
+msgid "Incoming"
+msgstr "Входящие"
+
+msgid "Outgoing"
+msgstr "Исходящие"
+
+msgid "Canceled"
+msgstr "Отменённые"
+
+msgid "Appearance"
+msgstr "Оформление"
+
+msgid "Chat relays"
+msgstr "Релеи переписки"
+
+msgid "Checkpoint"
+msgstr "Контрольная точка"
+
+msgid "Choose Tor, Direct or SOCKS5 in Nostr relays. Contact payments without Tor require separate permission."
+msgstr "В «Релеях Nostr» выберите Tor, прямое подключение или SOCKS5. Для платежей контактам без Tor нужно отдельное разрешение."
+
+msgid "Direct"
+msgstr "Напрямую"
+
+msgid "Direct connections show your IP to the relay."
+msgstr "При прямом подключении релей видит ваш IP-адрес."
+
+msgid "Enable Nostr"
+msgstr "Включить Nostr"
+
+msgid "File permissions"
+msgstr "Доступ к файлам"
+
+msgid "For messages, use a relay you share with your contacts. Enter up to five wss:// addresses, separated by commas. Leave blank for the default."
+msgstr "Для переписки у вас с контактами должен быть общий релей. Введите до пяти адресов wss:// через запятую. Оставьте поле пустым для релеев по умолчанию."
+
+msgid "Payment relays"
+msgstr "Платёжные релеи"
+
+msgid "Put a relay you share with your contact first. Enter up to five wss:// addresses, separated by commas. Leave blank for the default."
+msgstr "Укажите первым релей, который есть у вас и у контакта. Введите до пяти адресов wss:// через запятую. Оставьте поле пустым для релеев по умолчанию."
+
+msgid "Recovery"
+msgstr "Восстановление"
+
+msgid "Recovery settings are unavailable in this session."
+msgstr "В этом сеансе настройки восстановления недоступны."
+
+msgid "Relay connection"
+msgstr "Подключение к релеям"
+
+msgid "Release details"
+msgstr "О выпуске"
+
+msgid "Security"
+msgstr "Безопасность"
+
+msgid "Switch Nostr off? This pauses Nostr messages and payments to saved contacts."
+msgstr "Выключить Nostr? Переписка и платежи сохранённым контактам через Nostr приостановятся."
+
+msgid "Switch Nostr on? It uses the route you chose in Nostr relays."
+msgstr "Включить Nostr? Подключение пойдёт по маршруту, выбранному в «Релеях Nostr»."
+
+msgid "Tor and Nostr can be switched on or off while the wallet stays open."
+msgstr "Tor и Nostr можно включать и выключать, не закрывая кошелёк."
+
+msgid "Update settings are unavailable in this build."
+msgstr "В этой сборке настройки обновлений недоступны."
+
+msgid "Verify again"
+msgstr "Проверить снова"
+
+msgid "Find old outputs"
+msgstr "Поиск старых выходов"
+
+msgid "Use this if older payments are missing after restoring the wallet."
+msgstr "Запустите поиск, если после восстановления кошелька не видите старых платежей."
+
+msgid "Output scan in progress"
+msgstr "Идёт поиск выходов"

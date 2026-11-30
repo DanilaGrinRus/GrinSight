@@ -8,15 +8,17 @@
 //! locked wallet. A window holds nothing the main window does not: the
 //! key of its contact and what the wallet process says of the conversation.
 use super::{chat_view, client, model, name_note, say, spawn, tr, unix_now, with, CallError, Said, QUICK};
-use crate::ui::{App, ChatWindow, Theme};
+use crate::ui::{App, ChatPeer, ChatWindow, Theme};
 use serde_json::{json, Value};
 use slint::{ComponentHandle, SharedString};
 use std::cell::RefCell;
+use std::sync::Arc;
 
 /// How many conversations may be open in windows of their own.
 pub(crate) const MOST: usize = 3;
 
 struct Open {
+    id: Arc<()>,
     key: String,
     window: ChatWindow,
 }
@@ -54,6 +56,34 @@ fn room(open: &[String], key: &str) -> Opened {
     }
 }
 
+fn key_of(id: &Arc<()>) -> Option<String> {
+    OPEN.with(|o| {
+        o.borrow().iter().find(|w| Arc::ptr_eq(&w.id, id)).map(|w| w.key.clone())
+    })
+}
+
+fn contact_index(id: &Arc<()>) -> Option<i32> {
+    let key = key_of(id)?;
+    with(|f| f.contacts.iter().position(|c| c.key == key)).and_then(|index| i32::try_from(index).ok())
+}
+
+fn people() -> Vec<ChatPeer> {
+    with(|f| f.contacts.iter().map(|c| ChatPeer {
+        key: c.key.clone().into(),
+        name: c.shown.clone().into(),
+    }).collect())
+}
+
+fn show_contact(app: &App, window: &ChatWindow, c: &super::ContactRec) {
+    let ready = super::glaux::can_chat(app, c);
+    window.set_peer_key(c.key.clone().into());
+    window.set_name(c.shown.clone().into());
+    window.set_checked(c.checked);
+    window.set_mismatch(with(|f| super::contact_phrase_mismatch(&f.contact_mismatches, c)));
+    window.set_note(name_note(c, ready).into());
+    window.set_can_write(ready);
+}
+
 /// Opens the conversation with the contact at `index` in a window of its own.
 pub(crate) fn open(app: &App, index: i32) -> Opened {
     let Some(c) = usize::try_from(index).ok().and_then(|i| with(|f| f.contacts.get(i).cloned())) else { return Opened::No };
@@ -71,47 +101,89 @@ pub(crate) fn open(app: &App, index: i32) -> Opened {
     }
     let Ok(window) = ChatWindow::new() else { return Opened::No };
     window.global::<Theme>().set_name(app.global::<Theme>().get_name());
-    window.set_name(c.shown.clone().into());
-    let ready = super::glaux::can_chat(app, &c);
-    window.set_note(name_note(&c, ready).into());
-    window.set_can_write(ready);
-    window.set_lines(model(Vec::new()));
-    let key = c.key.clone();
+    show_contact(app, &window, &c);
+    window.set_people(model(people()));
+    let id = Arc::new(());
+
+    let sender = id.clone();
     let main = app.as_weak();
     window.on_send(move |words| {
-        let Some(app) = main.upgrade() else { return };
-        send(&app, key.clone(), words.to_string());
+        let (Some(app), Some(key)) = (main.upgrade(), key_of(&sender)) else { return };
+        send(&app, key, words.to_string());
     });
-    let key = c.key.clone();
+    let payer = id.clone();
     let main = app.as_weak();
     window.on_pay(move || {
+        let (Some(app), Some(index)) = (main.upgrade(), contact_index(&payer)) else { return };
+        app.invoke_contact_pay(index);
+    });
+    let main = app.as_weak();
+    window.on_ask(move || {
         let Some(app) = main.upgrade() else { return };
-        // the contact may have moved in the list since the window opened
-        let index = with(|f| f.contacts.iter().position(|c| c.key == key)).and_then(|i| i32::try_from(i).ok());
-        if let Some(index) = index {
-            app.invoke_contact_pay(index);
+        if matches!(app.get_page(), 1 | 4) && app.get_sheet() == 0 && !app.get_sheet_busy() {
+            app.set_sheet_error(SharedString::new());
+            app.set_sheet(4);
         }
     });
-    let key = c.key.clone();
+    let editor = id.clone();
+    let main = app.as_weak();
+    window.on_edit(move || {
+        let (Some(app), Some(index)) = (main.upgrade(), contact_index(&editor)) else { return };
+        if matches!(app.get_page(), 1 | 4) && app.get_sheet() == 0 && !app.get_sheet_busy() {
+            app.invoke_contact_edit(index);
+        }
+    });
+    let chooser = id.clone();
+    let main = app.as_weak();
+    window.on_choose(move |key| {
+        let Some(app) = main.upgrade() else { return };
+        choose(&app, &chooser, key.as_str());
+    });
+    let closing = id.clone();
     window.window().on_close_requested(move || {
-        // the window is dropped after this call has returned, not inside it
-        let key = key.clone();
-        let _ = slint::invoke_from_event_loop(move || forget(&key));
+        // The contact can change, but this callback always closes this window.
+        let closing = closing.clone();
+        let _ = slint::invoke_from_event_loop(move || forget_where(|w| Arc::ptr_eq(&w.id, &closing)));
         slint::CloseRequestResponse::HideWindow
     });
     if window.show().is_err() {
         return Opened::No;
     }
-    OPEN.with(|o| o.borrow_mut().push(Open { key: c.key, window }));
+    OPEN.with(|o| o.borrow_mut().push(Open { id, key: c.key, window }));
     read(app);
     Opened::New
 }
 
-/// Drops the window of `key`, if it has one.
-fn forget(key: &str) {
+/// Selects a contact by stable key even if the visible list was refreshed.
+fn choose(app: &App, id: &Arc<()>, key: &str) {
+    if !matches!(app.get_page(), 1 | 4 | 5) || key_of(id).as_deref() == Some(key) {
+        return;
+    }
+    let Some(contact) = with(|f| f.contacts.iter().find(|c| c.key == key).cloned()) else { return };
+    let changed = OPEN.with(|o| {
+        let mut open = o.borrow_mut();
+        if let Some(existing) = open.iter().find(|w| w.key == key) {
+            let _ = existing.window.show();
+            return false;
+        }
+        let Some(current) = open.iter_mut().find(|w| Arc::ptr_eq(&w.id, id)) else { return false };
+        // Let the existing message send finish before moving to another contact.
+        if current.window.get_busy() { return false; }
+        current.key = contact.key.clone();
+        current.window.set_lines(model(Vec::new()));
+        current.window.set_error(SharedString::new());
+        show_contact(app, &current.window, &contact);
+        true
+    });
+    if changed {
+        read(app);
+    }
+}
+
+fn forget_where(matches: impl Fn(&Open) -> bool) {
     let gone: Vec<Open> = OPEN.with(|o| {
         let mut open = o.borrow_mut();
-        let (gone, kept) = std::mem::take(&mut *open).into_iter().partition(|w| w.key == key);
+        let (gone, kept) = std::mem::take(&mut *open).into_iter().partition(matches);
         *open = kept;
         gone
     });
@@ -132,7 +204,7 @@ pub(crate) fn close_all() {
 /// Closes the windows of contacts that are deleted.
 pub(crate) fn close_keys(keys: &[String]) {
     for key in keys {
-        forget(key);
+        forget_where(|w| w.key == *key);
     }
 }
 
@@ -188,26 +260,17 @@ pub(crate) fn read(app: &App) {
     let Some(client) = client() else { return };
     // what the main window knows by now: the names, the theme, the key for messages
     let theme = app.global::<Theme>().get_name();
-    let known: Vec<(String, Option<(String, &'static str, bool)>)> = keys
-        .iter()
-        .map(|key| {
-            let contact = with(|f| f.contacts.iter().find(|c| &c.key == key).map(|c| {
-                let ready = super::glaux::can_chat(app, c);
-                (c.shown.clone(), name_note(c, ready), ready)
-            }));
-            (key.clone(), contact)
-        })
-        .collect();
-    for (key, contact) in known {
+    let choices = model(people());
+    for key in &keys {
+        let contact = with(|f| f.contacts.iter().find(|c| &c.key == key).cloned());
         match contact {
-            Some((shown, note, ready)) => each(&key, |w| {
+            Some(c) => each(key, |w| {
                 w.global::<Theme>().set_name(theme);
-                w.set_name(shown.into());
-                w.set_note(note.into());
-                w.set_can_write(ready);
+                w.set_people(choices.clone());
+                show_contact(app, w, &c);
             }),
-            // the contact is no longer in the wallet
-            None => forget(&key),
+            // The contact is no longer in the wallet.
+            None => forget_where(|w| &w.key == key),
         }
     }
     spawn(

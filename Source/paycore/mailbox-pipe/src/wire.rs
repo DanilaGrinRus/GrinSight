@@ -4,7 +4,7 @@ use fly_paycore_pipe_link::Cut;
 /// Largest frame in either direction, checked before anything is allocated.
 pub const MAX_FRAME: usize = 256 * 1024;
 /// Version of this protocol; the two sides must agree exactly.
-pub const VERSION: u8 = 8;
+pub const VERSION: u8 = 9;
 
 // requests
 pub(crate) const SEAL: u8 = 0x01;
@@ -40,8 +40,10 @@ pub struct Config {
     pub identity_public: [u8; 32],
     /// Key under which the transport keeps replies on disk.
     pub store_key: [u8; 32],
-    /// Relay URLs in priority order, one per line.
+    /// Payment relay URLs in priority order, one per line.
     pub relay: String,
+    /// Chat relay URLs in priority order. Empty uses the payment relays.
+    pub chat_relay: String,
     /// Directory for the transport's own files (Tor state, stored replies).
     pub data_dir: String,
     /// Contacts the mailbox talks to.
@@ -90,7 +92,7 @@ impl Config {
         out.extend_from_slice(&self.identity_secret);
         out.extend_from_slice(&self.identity_public);
         out.extend_from_slice(&self.store_key);
-        for text in [&self.relay, &self.data_dir] {
+        for text in [&self.relay, &self.chat_relay, &self.data_dir] {
             out.extend_from_slice(&u16::try_from(text.len()).ok()?.to_le_bytes());
             out.extend_from_slice(text.as_bytes());
         }
@@ -124,6 +126,7 @@ impl Config {
         let identity_public = c.array::<32>()?;
         let store_key = c.array::<32>()?;
         let relay = c.short_text()?;
+        let chat_relay = c.short_text()?;
         let data_dir = c.short_text()?;
         let n = usize::from(c.u16()?);
         let mut contacts = Vec::new();
@@ -135,6 +138,7 @@ impl Config {
             identity_public,
             store_key,
             relay,
+            chat_relay,
             data_dir,
             contacts,
             delivery_window_secs: c.u32()?,
@@ -165,6 +169,7 @@ mod config_tests {
             identity_public: [2; 32],
             store_key: [3; 32],
             relay: "wss://relay.example".into(),
+            chat_relay: String::new(),
             data_dir: "d".into(),
             contacts: vec![[4; 32]],
             delivery_window_secs: 900,

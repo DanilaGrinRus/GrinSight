@@ -30,8 +30,10 @@ const CALL_TIMEOUT: Duration = Duration::from_millis(PUBLISH_TIMEOUT_MS as u64 *
 pub struct Launcher {
     /// The transport program.
     pub program: PathBuf,
-    /// Address of the relay.
+    /// Ordered addresses for payment delivery.
     pub relay: String,
+    /// Ordered addresses for chat delivery.
+    pub chat_relay: String,
     /// The user explicitly chose a direct connection to the relays.
     pub direct_chat: bool,
     /// Allow encrypted payment envelopes on the selected non-Tor route.
@@ -117,6 +119,7 @@ impl HostMailbox {
             identity_public: spec.identity_public,
             store_key: *spec.store_key,
             relay: launcher.relay.clone(),
+            chat_relay: launcher.chat_relay.clone(),
             data_dir: launcher.data_dir.clone(),
             contacts: spec.contacts.clone(),
             delivery_window_secs: DELIVERY_WINDOW_SECS,
@@ -299,6 +302,10 @@ impl Mailbox for HostMailbox {
         }
         incoming
     }
+    fn owns_incoming(&mut self, incoming: &[u8; 32]) -> Result<bool, String> {
+        self.live().ok_or_else(|| "the transport is not ready".to_string())?.owns_incoming(incoming)
+    }
+
     fn resend_reply(&mut self, incoming: &[u8; 32]) -> Option<Published> {
         if self.chat_only() { return Some(Published::Busy); }
         // without a transport to ask, "no stored reply" is not ours to say
@@ -350,6 +357,7 @@ mod tests {
             socks_proxy: String::new(),
             invalid_preferences: false,
             relay: "wss://relay.example".into(),
+            chat_relay: String::new(),
             data_dir: String::new(),
             retry: Duration::from_secs(3600),
             off: crate::chain::TorSwitch::default(),
@@ -397,6 +405,7 @@ mod tests {
             socks_proxy: String::new(),
             invalid_preferences: false,
             relay: "wss://relay.example".into(),
+            chat_relay: String::new(),
             data_dir: String::new(),
             retry: Duration::from_secs(3600),
             off: off.clone(),

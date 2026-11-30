@@ -53,6 +53,7 @@ const MAX_NOTES: usize = 64;
 /// Keeps the host process and the refresh timer alive.
 pub struct Live {
     _timer: Timer,
+    _opening_timer: Timer,
 }
 
 thread_local! {
@@ -94,6 +95,7 @@ impl OpRef {
 #[derive(Clone)]
 struct ContactRec {
     key: String,
+    npub: String,
     shown: String,
     raw_name: String,
     /// This contact uses the direct, pinned GlauxMail transport.
@@ -529,6 +531,7 @@ struct Flow {
     client: Option<Arc<Client>>,
     refresh: RefreshState,
     open_after_refresh: bool,
+    opening_started: Option<Instant>,
     lock_unconfirmed: bool,
     testnet: Option<bool>,
     /// Owner-reviewed comparison selection bound to this unlocked profile.
@@ -557,6 +560,8 @@ struct Flow {
     issued: Option<String>,
     /// O64: the contact being changed in the contact window.
     edit_key: Option<String>,
+    contact_mismatches: std::collections::BTreeMap<String, String>,
+    collect_preview: Option<CollectPreview>,
     spendable: u64,
     /// What each line of "All payments" can show again, in the order shown.
     op_rows: Vec<OpRef>,
@@ -687,8 +692,11 @@ fn end_session() {
             f.retired_point_ack = None;
             f.refresh = RefreshState::Idle;
             f.open_after_refresh = false;
+            f.opening_started = None;
             f.send_fee = send_fee::Preview::default();
             f.send_attempt = None;
+            f.collect_preview = None;
+            f.contact_mismatches.clear();
         }
     });
 }
@@ -1093,6 +1101,7 @@ struct View {
     sync: crate::sync::Facts,
     transport_line: String,
     transport_ready: bool,
+    transport_proxy: String,
     sends: Vec<SendRow>,
     /// Amount, abandoned, status, slate id.
     incoming: Vec<IncomingRow>,
@@ -1194,6 +1203,9 @@ fn gather_from(
         view.sync.payments_without_tor = status.pointer("/transport/payments_without_tor").and_then(Value::as_bool).unwrap_or(false);
         view.sync.socks_chat = status.pointer("/transport/socks_chat").and_then(Value::as_bool).unwrap_or(false);
         view.sync.direct_chat = status.pointer("/transport/direct_chat").and_then(Value::as_bool).unwrap_or(false);
+        if view.sync.socks_chat {
+            view.transport_proxy = status.pointer("/transport/route_settings/socks_proxy").and_then(Value::as_str).unwrap_or("").to_owned();
+        }
         view.sync.onion.configured = status.get("onion").and_then(|o| o.get("configured")).and_then(Value::as_bool).unwrap_or(false);
         view.testnet = network_value(status.get("network").and_then(Value::as_str)).or(known);
         let transport = status.get("transport");
@@ -1364,6 +1376,7 @@ fn gather_from(
             let raw_name = text(contact, "name").unwrap_or_default();
             view.contacts.push(ContactRec {
                 key: text(contact, "key").unwrap_or_default(),
+                npub: text(contact, "npub").map(|key| foreign_line(&key, 80).text).unwrap_or_default(),
                 shown: foreign_line(&raw_name, NAME_CHARS).text,
                 raw_name,
                 glaux,
@@ -1539,9 +1552,23 @@ fn invoice_answer(stage: Option<&str>, id: Option<String>, expected: Option<&str
     Ok(id)
 }
 
-/// O65: the check code as the window shows it: the wallet's six words in
-/// their order, a dash between them. They are the wallet's own words from
-/// its own list; anything else is not shown.
+fn contact_phrase_mismatch(mismatches: &std::collections::BTreeMap<String, String>, contact: &ContactRec) -> bool {
+    contact.address.as_ref().is_some_and(|address| {
+        mismatches.get(&contact.key) == Some(address)
+    })
+}
+
+/// The key of the contact currently being checked against its saved details.
+fn contact_for_check(app: &App) -> Option<String> {
+    let stored = app.get_contact_stored_address();
+    if app.get_sheet() != 6 || stored.is_empty() || app.get_contact_stored_key().is_empty()
+        || app.get_contact_edit_address().trim() != stored.as_str() {
+        return None;
+    }
+    with(|f| f.edit_key.clone())
+}
+
+/// The wallet's six words in order. Display only a complete, valid list.
 fn code_line(answer: &Value) -> String {
     let words: Vec<&str> = answer.get("words").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).filter(|w| !w.is_empty() && w.len() <= 8 && w.chars().all(|c| c.is_ascii_lowercase())).collect();
     if words.len() == 6 {
@@ -1631,6 +1658,86 @@ fn back_ask_words(returns: u64, fee: u64) -> String {
 }
 
 /// K196: what the owner is asked before outputs are collected into one.
+#[derive(Debug, PartialEq, Eq)]
+struct CollectPreview {
+    inputs: Option<Vec<String>>,
+    count: u64,
+    amount: u64,
+    fee: u64,
+}
+
+impl CollectPreview {
+    fn read(value: &Value, inputs: Option<Vec<String>>) -> Option<Self> {
+        let count = value.get("inputs")?.as_u64()?;
+        let amount = value.get("amount")?.as_str()?.parse().ok()?;
+        let fee = value.get("fee")?.as_str()?.parse().ok()?;
+        if count < 2 || amount == 0 || inputs.as_ref().is_some_and(|items| usize::try_from(count).ok() != Some(items.len())) {
+            return None;
+        }
+        Some(Self { inputs, count, amount, fee })
+    }
+
+    fn params(&self, plan: bool) -> Value {
+        collect_params(self.inputs.as_deref(), plan)
+    }
+}
+
+fn collect_params(inputs: Option<&[String]>, plan: bool) -> Value {
+    match inputs {
+        Some(inputs) => json!({ "inputs": inputs, "plan": plan }),
+        None => json!({ "plan": plan }),
+    }
+}
+
+fn reviewed_collect_inputs(f: &Flow) -> Option<Vec<String>> {
+    if f.picked.len() < 2 {
+        return None;
+    }
+    let mut inputs: Vec<_> = f.outputs.iter()
+        .filter(|out| out.state == "spendable" && !out.kept && f.picked.contains(&out.commit))
+        .map(|out| out.commit.clone()).collect();
+    inputs.sort_unstable();
+    (inputs.len() == f.picked.len()).then_some(inputs)
+}
+
+fn ask_collect(app: &App, selected: bool) {
+    if app.get_sheet() != 13 || app.get_collect_busy() {
+        return;
+    }
+    let Some(client) = client() else { return };
+    let inputs = if selected {
+        let Some(items) = with(|f| reviewed_collect_inputs(f)) else {
+            return sheet_error(app, tr("Select at least two spendable outputs.", "Выберите не меньше двух доступных выходов."));
+        };
+        Some(items)
+    } else {
+        None
+    };
+    with(|f| f.collect_preview = None);
+    app.set_sheet_error(SharedString::new());
+    app.set_collect_plan(SharedString::new());
+    app.set_collect_done(SharedString::new());
+    app.set_collect_busy(true);
+    let params = collect_params(inputs.as_deref(), true);
+    spawn(app, move || client.call("paycore.outputs.collect", params, QUICK), move |app, out| {
+        app.set_collect_busy(false);
+        if app.get_sheet() != 13 {
+            return;
+        }
+        match out {
+            Ok(plan) => {
+                if let Some(preview) = CollectPreview::read(&plan, inputs) {
+                    app.set_collect_plan(collect_words(preview.count, preview.amount, preview.fee).into());
+                    with(|f| f.collect_preview = Some(preview));
+                } else {
+                    sheet_error(app, tr("The wallet did not return a collection plan.", "Кошелёк не вернул расчёт сбора выходов."));
+                }
+            }
+            Err(err) => sheet_error(app, say(&err)),
+        }
+    });
+}
+
 fn collect_words(count: u64, into: u64, fee: u64) -> String {
     fill(
         tr(
@@ -1651,7 +1758,7 @@ fn recipient_and_fee(received: u64, fee: u64) -> String {
 /// The wallet's outputs on the screen, with the owner's marks and the
 /// choice for the payment being prepared (O51).
 fn show_outputs(app: &App) {
-    let (lines, sum, marked) = with(|f| {
+    let (lines, sum, marked, picked_count) = with(|f| {
         let lines: Vec<crate::ui::OutLine> = f
             .outputs
             .iter()
@@ -1666,11 +1773,12 @@ fn show_outputs(app: &App) {
             .collect();
         let chosen: Vec<&OutRow> = f.outputs.iter().filter(|o| f.picked.contains(&o.commit)).collect();
         let sum = chosen.iter().fold(0u64, |sum, o| sum.saturating_add(o.value));
-        (lines, (!chosen.is_empty()).then(|| amount(sum)), chosen.iter().any(|o| o.kept))
+        (lines, (!chosen.is_empty()).then(|| amount(sum)), chosen.iter().any(|o| o.kept), chosen.len())
     });
     app.set_outs(model(lines));
     app.set_picked_sum(sum.unwrap_or_default().into());
     app.set_picked_kept(marked);
+    app.set_picked_count(i32::try_from(picked_count).unwrap_or(i32::MAX));
     if !marked {
         // the word is for one payment and one choice: it does not linger
         app.set_spend_kept(false);
@@ -1772,6 +1880,11 @@ fn apply(app: &App, view: View) {
     app.set_verified_good(good);
     app.set_verified(format!("{line} · {time}").into());
     let settings = app.global::<crate::ui::Settings>();
+    if view.sync.answered {
+        settings.set_direct_chat(view.sync.direct_chat);
+        settings.set_chat_proxy(view.transport_proxy.as_str().into());
+        settings.set_payments_without_tor(view.sync.payments_without_tor);
+    }
     settings.set_host_non_tor(view.sync.socks_chat || view.sync.direct_chat);
     settings.set_active_payment_route(crate::sync::non_tor_payment_route(&view.sync).into());
     app.set_link_good(view.transport_ready);
@@ -1859,7 +1972,8 @@ fn apply(app: &App, view: View) {
             } else {
                 format!("{sub} · {}", recipient_and_fee(row.amount, row.fee))
             };
-            ops.push(Op { who: who.into(), sub: sub.into(), amount: format!("−{}", amount(left)).into(), tone, show: false });
+            ops.push(Op { who: who.into(), sub: sub.into(), amount: format!("−{}", amount(left)).into(), tone,
+                show: false, cancelled: row.state == "cancelled" });
             times.push(op_time(row.exact_kernel_height(), row.made, matches!(row.state.as_str(), "prepared" | "finalized" | "unknown" | "awaiting_chain" | "contested")));
             extras.push((row.exact_kernel_height(), false, row.to.as_deref().and_then(|key| contact_name(&f.contacts, key)).unwrap_or_default()));
             // the text of a payment that still waits for its reply can be shown again
@@ -1908,6 +2022,7 @@ fn apply(app: &App, view: View) {
                 amount: format!("+{}", amount(row.value)).into(),
                 tone,
                 show: false,
+                cancelled: row.abandoned && row.kernel_height.is_none(),
             });
             times.push(op_time(row.kernel_height, row.made, !row.abandoned));
             extras.push((row.kernel_height, true, String::new()));
@@ -1916,7 +2031,7 @@ fn apply(app: &App, view: View) {
         for row in &view.found {
             refs.push(OpRef::None);
             let (label, tone) = found_words(row, view.history_tip, view.k_conf, view.sync.state.as_deref() != Some("at_tip"));
-            ops.push(Op { who: tr("Incoming", "Входящий").into(), sub: label.into(), amount: format!("+{}", amount(row.value)).into(), tone, show: false });
+            ops.push(Op { who: tr("Incoming", "Входящий").into(), sub: label.into(), amount: format!("+{}", amount(row.value)).into(), tone, show: false, cancelled: false });
             times.push(op_time(Some(row.height), None, false));
             extras.push((Some(row.height), true, String::new()));
         }
@@ -1947,6 +2062,7 @@ fn apply(app: &App, view: View) {
                     sub: o.sub.clone(),
                     amount: o.amount.clone(),
                     tone: o.tone,
+                    cancelled: o.cancelled,
                     show: r.shows(),
                     block: block.map_or_else(|| "—".to_string(), crate::sync::spaced).into(),
                     incoming: *incoming,
@@ -2072,6 +2188,7 @@ fn apply(app: &App, view: View) {
                         attention: shown.changed || shown.mixed_scripts || c.needs_signed_invite,
                         traded: paid.contains(&c.key),
                         checked: c.checked,
+                        mismatch: contact_phrase_mismatch(&f.contact_mismatches, c),
                         time: time.into(),
                         unread,
                     }
@@ -2580,6 +2697,8 @@ fn close_sheet(app: &App) {
     app.set_contact_editing(false);
     app.set_contact_edit_name(SharedString::new());
     app.set_contact_edit_address(SharedString::new());
+    app.set_contact_stored_address(SharedString::new());
+    app.set_contact_stored_key(SharedString::new());
     app.set_contact_code(SharedString::new());
     app.set_sheet_busy(false);
     app.set_sheet_error(SharedString::new());
@@ -3127,6 +3246,10 @@ fn install_rest(app: &App) {
                 clear_output_choice(&app);
             }
             // a question about collecting is not kept for the next opening
+            if sheet == 13 {
+                clear_output_choice(&app);
+                with(|f| f.collect_preview = None);
+            }
             app.set_collect_plan(SharedString::new());
             app.set_collect_done(SharedString::new());
         }
@@ -3142,6 +3265,8 @@ fn install_rest(app: &App) {
             app.set_contact_editing(false);
             app.set_contact_edit_name(SharedString::new());
             app.set_contact_edit_address(SharedString::new());
+            app.set_contact_stored_address(SharedString::new());
+            app.set_contact_stored_key(SharedString::new());
             app.set_contact_code(SharedString::new());
         }
     });
@@ -3266,9 +3391,27 @@ fn refresh(app: &App) {
     read_wallet(app, true);
 }
 
+fn show_opening_elapsed(app: &App) {
+    if let Some(started) = with(|f| f.opening_started) {
+        app.set_opening_elapsed(span_words(started.elapsed().as_secs()).into());
+    }
+}
+
+fn finish_opening(app: &App) {
+    with(|f| f.opening_started = None);
+    app.set_opening_elapsed(SharedString::new());
+}
+
 fn open_after_refresh(app: &App) {
     app.set_busy(true);
-    with(|f| f.open_after_refresh = true);
+    with(|f| {
+        f.open_after_refresh = true;
+        f.opening_started.get_or_insert_with(Instant::now);
+    });
+    show_opening_elapsed(app);
+    // Show the loading screen after the host acknowledges unlock. The real
+    // dashboard and its actions stay hidden until it has a fresh snapshot.
+    app.set_page(6);
     refresh(app);
 }
 
@@ -3285,6 +3428,7 @@ fn read_wallet(app: &App, after_action: bool) {
         }
         apply(app, view);
         if with(|f| std::mem::take(&mut f.open_after_refresh)) {
+            finish_opening(app);
             app.set_busy(false);
             app.set_page(1);
         }
@@ -3587,9 +3731,19 @@ fn wire_more(app: &App) {
         let Some(app) = for_keep.upgrade() else { return };
         let Some(commit) = with(|f| usize::try_from(index).ok().and_then(|i| f.outputs.get(i)).map(|o| o.commit.clone())) else { return };
         let Some(client) = client() else { return };
+        if app.get_collect_busy() {
+            return;
+        }
         app.set_sheet_error(SharedString::new());
-        spawn(&app, move || client.call("paycore.outputs.keep", json!({ "commit": commit, "on": on }), QUICK), |app, out| match out {
-            Ok(_) => refresh(app),
+        let kept = commit.clone();
+        spawn(&app, move || client.call("paycore.outputs.keep", json!({ "commit": commit, "on": on }), QUICK), move |app, out| match out {
+            Ok(_) => {
+                if on && app.get_sheet() == 13 {
+                    with(|f| { f.picked.remove(&kept); });
+                    show_outputs(app);
+                }
+                refresh(app);
+            }
             Err(err) => app.set_sheet_error(say(&err).into()),
         });
     });
@@ -3604,28 +3758,43 @@ fn wire_more(app: &App) {
     });
     let for_ask = app.as_weak();
     app.on_collect_ask(move || {
-        let Some(app) = for_ask.upgrade() else { return };
-        let Some(client) = client() else { return };
-        app.set_sheet_error(SharedString::new());
-        app.set_collect_done(SharedString::new());
-        spawn(&app, move || client.call("paycore.outputs.collect", json!({ "plan": true }), QUICK), |app, out| match out {
-            Ok(plan) => app.set_collect_plan(collect_words(plan.get("inputs").and_then(Value::as_u64).unwrap_or(0), nano(field(&plan, "amount")), nano(field(&plan, "fee"))).into()),
-            Err(err) => app.set_sheet_error(say(&err).into()),
-        });
+        if let Some(app) = for_ask.upgrade() {
+            ask_collect(&app, false);
+        }
+    });
+    let for_selected = app.as_weak();
+    app.on_collect_picked_ask(move || {
+        if let Some(app) = for_selected.upgrade() {
+            ask_collect(&app, true);
+        }
     });
     let for_collect = app.as_weak();
     app.on_collect_do(move || {
         let Some(app) = for_collect.upgrade() else { return };
+        if app.get_sheet() != 13 || app.get_collect_busy() {
+            return;
+        }
         let Some(client) = client() else { return };
+        let Some(preview) = with(|f| f.collect_preview.take()) else { return };
+        app.set_collect_plan(SharedString::new());
         app.set_sheet_error(SharedString::new());
+        let changed = tr("The selected outputs have changed. Review them again.", "Выбранные выходы изменились. Проверьте их ещё раз.");
+        if preview.inputs.is_some() && with(|f| reviewed_collect_inputs(f)) != preview.inputs {
+            return sheet_error(&app, changed);
+        }
         app.set_collect_busy(true);
-        spawn(&app, move || client.call("paycore.outputs.collect", json!({}), SIGN), |app, out| {
+        spawn(&app, move || {
+            let current = client.call("paycore.outputs.collect", preview.params(true), QUICK)?;
+            if CollectPreview::read(&current, preview.inputs.clone()).as_ref() != Some(&preview) {
+                return Ok(None);
+            }
+            client.call("paycore.outputs.collect", preview.params(false), SIGN).map(Some)
+        }, move |app, out| {
             app.set_collect_busy(false);
-            app.set_collect_plan(SharedString::new());
             match out {
-                Ok(_) => app.set_collect_done(tr("Signed. The outputs are held until the payment is in a block; it has its line in the payments.", "Подписано. Выходы заняты, пока платёж не попадёт в блок; у него своя строка в платежах.").into()),
-                // what was made stays in the payments, to be finished or cancelled there
-                Err(err) => app.set_sheet_error(say(&err).into()),
+                Ok(Some(_)) => app.set_collect_done(tr("Signed. The outputs are held until the payment is in a block; it has its line in the payments.", "Подписано. Выходы заняты, пока платёж не попадёт в блок; у него своя строка в платежах.").into()),
+                Ok(None) => sheet_error(app, changed),
+                Err(err) => sheet_error(app, say(&err)),
             }
             refresh(app);
         });
@@ -3633,6 +3802,7 @@ fn wire_more(app: &App) {
     let for_uncollect = app.as_weak();
     app.on_collect_cancel(move || {
         let Some(app) = for_uncollect.upgrade() else { return };
+        with(|f| f.collect_preview = None);
         app.set_collect_plan(SharedString::new());
     });
     let for_pick = app.as_weak();
@@ -3721,6 +3891,7 @@ fn wire_more(app: &App) {
     let weak = app.as_weak();
     app.on_contact_edit(move |index| {
         let Some(app) = weak.upgrade() else { return };
+        if app.get_sheet_busy() { return; }
         let Some(c) = usize::try_from(index).ok().and_then(|i| with(|f| f.contacts.get(i).cloned())) else { return };
         if c.glaux {
             glaux::open(&app, Some(&c));
@@ -3730,34 +3901,84 @@ fn wire_more(app: &App) {
         app.set_contact_editing(true);
         // the name as it is shown: what was hidden in it does not come back
         app.set_contact_edit_name(c.shown.into());
-        app.set_contact_edit_address(c.address.unwrap_or_default().into());
+        let saved_address = SharedString::from(c.address.unwrap_or_default());
+        app.set_contact_edit_address(saved_address.clone());
+        app.set_contact_stored_address(saved_address);
+        app.set_contact_stored_key(c.npub.into());
         app.set_contact_checked(c.checked);
         app.set_contact_code(SharedString::new());
         app.set_sheet_error(SharedString::new());
         app.set_sheet(6);
     });
-    // O65: the check code of the contact being changed, and the owner's mark
+    // O65: the code and the owner's mark belong to the saved contact details.
     let weak = app.as_weak();
     app.on_contact_code_ask(move || {
         let Some(app) = weak.upgrade() else { return };
-        let (Some(key), Some(client)) = (with(|f| f.edit_key.clone()), client()) else { return };
+        if app.get_sheet_busy() || app.get_sheet() != 6 {
+            return;
+        }
+        let Some(key) = contact_for_check(&app) else {
+            let details = if !app.get_contact_stored_key().is_empty() && app.get_contact_stored_address().is_empty() {
+                refused("the contact has no address to check")
+            } else {
+                tr("Save the contact’s Nostr key and Grin address first.", "Сначала сохраните ключ Nostr и адрес Grin контакта.")
+            };
+            return sheet_error(&app, details);
+        };
+        let Some(client) = client() else { return };
         app.set_sheet_error(SharedString::new());
-        spawn(&app, move || client.call("paycore.contacts.code", json!({ "key": key }), QUICK), |app, out| match out {
-            Ok(v) => app.set_contact_code(code_line(&v).into()),
-            Err(e) => sheet_error(app, say(&e)),
+        app.set_sheet_busy(true);
+        let request_key = key.clone();
+        spawn(&app, move || client.call("paycore.contacts.code", json!({ "key": request_key }), QUICK), move |app, out| {
+            app.set_sheet_busy(false);
+            if contact_for_check(app).as_deref() != Some(key.as_str()) {
+                return;
+            }
+            match out {
+                Ok(v) => app.set_contact_code(code_line(&v).into()),
+                Err(e) => sheet_error(app, say(&e)),
+            }
         });
+    });
+    let weak = app.as_weak();
+    app.on_contact_mismatch(move || {
+        let Some(app) = weak.upgrade() else { return };
+        if app.get_sheet_busy() || app.get_contact_code().is_empty() {
+            return;
+        }
+        let Some(key) = contact_for_check(&app) else { return };
+        let address = app.get_contact_stored_address().to_string();
+        with(|f| f.contact_mismatches.insert(key, address));
+        refresh(&app);
     });
     let weak = app.as_weak();
     app.on_contact_check(move |on| {
         let Some(app) = weak.upgrade() else { return };
+        if app.get_sheet_busy() || app.get_sheet() != 6 {
+            return;
+        }
         let (Some(key), Some(client)) = (with(|f| f.edit_key.clone()), client()) else { return };
+        if on && (contact_for_check(&app).is_none() || app.get_contact_code().is_empty()) {
+            return;
+        }
         app.set_sheet_error(SharedString::new());
-        spawn(&app, move || client.call("paycore.contacts.check", json!({ "key": key, "on": on }), QUICK), move |app, out| match out {
-            Ok(_) => {
-                app.set_contact_checked(on);
-                refresh(app);
+        app.set_sheet_busy(true);
+        let request_key = key.clone();
+        spawn(&app, move || client.call("paycore.contacts.check", json!({ "key": request_key, "on": on }), QUICK), move |app, out| {
+            app.set_sheet_busy(false);
+            if app.get_sheet() != 6 || !with(|f| f.edit_key.as_deref() == Some(key.as_str())) {
+                return;
             }
-            Err(e) => sheet_error(app, say(&e)),
+            match out {
+                Ok(_) => {
+                    app.set_contact_checked(on);
+                    if on {
+                        with(|f| f.contact_mismatches.remove(&key));
+                    }
+                    refresh(app);
+                }
+                Err(e) => sheet_error(app, say(&e)),
+            }
         });
     });
     // O63: the signs next to a contact on the main screen, and the list of all
@@ -4092,6 +4313,8 @@ enum NetworkRetry {
     Save(NetworkChange),
     /// A file commit occurred. Read the latest policy before applying it.
     Apply,
+    /// Nostr settings can be retried without restarting the wallet.
+    Nostr,
 }
 
 fn network_ack(status: &Value, args: &[String], configuration: &crate::NetworkConfiguration) -> bool {
@@ -4100,7 +4323,7 @@ fn network_ack(status: &Value, args: &[String], configuration: &crate::NetworkCo
     let (direct, tor_off, nostr) = if cfg!(target_os = "android") {
         (policy.direct, policy.tor_off, !policy.nostr_off)
     } else {
-        (flag("--chain-direct-post"), flag("--chain-no-tor"), flag("--transport"))
+        (flag("--chain-direct-post"), flag("--chain-no-tor"), flag("--transport") && !flag("--nostr-off"))
     };
     status.get("direct_post").and_then(Value::as_bool) == Some(direct)
         && status.get("tor_off").and_then(Value::as_bool) == Some(tor_off)
@@ -4109,11 +4332,15 @@ fn network_ack(status: &Value, args: &[String], configuration: &crate::NetworkCo
 }
 
 fn relay_ack(status: &Value, expected: Option<&crate::relay_preferences::RelayPreferences>) -> bool {
+    status.get("transport").is_some_and(|transport| nostr_route_ack(transport, expected))
+}
+
+fn nostr_route_ack(transport: &Value, expected: Option<&crate::relay_preferences::RelayPreferences>) -> bool {
     let saved = expected.map_or(Value::Null, |prefs| prefs.to_value());
-    status.pointer("/transport/route_settings") == Some(&saved)
-        && status.pointer("/transport/direct_chat").and_then(Value::as_bool) == Some(expected.is_some_and(|prefs| prefs.direct_chat))
-        && status.pointer("/transport/socks_chat").and_then(Value::as_bool) == Some(expected.is_some_and(|prefs| !prefs.socks_proxy.is_empty()))
-        && status.pointer("/transport/payments_without_tor").and_then(Value::as_bool) == Some(expected.is_some_and(|prefs| prefs.payments_without_tor))
+    transport.get("route_settings") == Some(&saved)
+        && transport.get("direct_chat").and_then(Value::as_bool) == Some(expected.is_some_and(|prefs| prefs.direct_chat))
+        && transport.get("socks_chat").and_then(Value::as_bool) == Some(expected.is_some_and(|prefs| !prefs.socks_proxy.is_empty()))
+        && transport.get("payments_without_tor").and_then(Value::as_bool) == Some(expected.is_some_and(|prefs| prefs.payments_without_tor))
 }
 
 #[cfg(not(target_os = "android"))]
@@ -4165,7 +4392,7 @@ fn relay_confirmation_covers_the_actual_route_and_saved_destinations() -> std::i
 fn publish_network(app: &App, configuration: crate::NetworkConfiguration) {
     let policy = configuration.policy;
     policy.publish();
-    show_relay_preferences(app, configuration.relay.as_ref());
+    show_active_relay(app, configuration.relay.as_ref().filter(|_| !policy.nostr_off));
     with(|f| {
         f.applied_network = Some(configuration);
         f.network_retry = None;
@@ -4288,6 +4515,59 @@ fn switch_part(app: &App, notes: &Arc<Mutex<VecDeque<Value>>>) {
     }
 }
 
+fn apply_nostr(app: &App, latest: crate::LockedNetwork) {
+    with(|f| f.network_retry = Some(NetworkRetry::Nostr));
+    let failure = |app: &App| {
+        app.global::<crate::ui::Settings>().set_apply_error(tr(
+            "Nostr settings could not be applied. Try again.",
+            "Не удалось применить настройки Nostr. Повторите попытку.").into());
+    };
+    let Some(client) = client() else {
+        failure(app);
+        return;
+    };
+    app.set_busy(true);
+    spawn(app, move || {
+        let enabled = !latest.configuration.policy.nostr_off;
+        let route = latest.configuration.relay.as_ref().map(|prefs| prefs.to_value());
+        let receipt = client.call("host.nostr", json!({ "enabled": enabled, "route_settings": route }), SLOW);
+        let configuration = latest.configuration.clone();
+        drop(latest);
+        (receipt, configuration)
+    }, move |app, (receipt, requested)| {
+        app.set_busy(false);
+        let enabled = !requested.policy.nostr_off;
+        let applied = receipt.ok().is_some_and(|transport| {
+            let available = transport.get("available").and_then(Value::as_bool);
+            available.is_some()
+                && transport.get("configured").and_then(Value::as_bool) == Some(enabled && available == Some(true))
+                && (!enabled || available == Some(false) || nostr_route_ack(&transport, requested.relay.as_ref()))
+        });
+        if !applied {
+            failure(app);
+            refresh(app);
+            return;
+        }
+        let mut configuration = requested;
+        if let Some(previous) = with(|f| f.applied_network.clone()) {
+            // This RPC changes only Nostr, even if another window has
+            // written newer Tor or chain preferences to disk.
+            configuration.policy.tor_off = previous.policy.tor_off;
+            configuration.policy.direct = previous.policy.direct;
+        }
+        publish_network(app, configuration);
+        refresh(app);
+    });
+}
+
+fn retry_nostr(app: &App) {
+    let network = with(|f| f.network_settings.clone());
+    match network.read() {
+        Ok(latest) => apply_nostr(app, latest),
+        Err(_) => app.global::<crate::ui::Settings>().set_network_save_failed(true),
+    }
+}
+
 fn change_network(app: &App, notes: &Arc<Mutex<VecDeque<Value>>>, change: NetworkChange) {
     if app.get_busy() || app.get_sheet_busy() { return; }
     let settings = app.global::<crate::ui::Settings>();
@@ -4296,7 +4576,11 @@ fn change_network(app: &App, notes: &Arc<Mutex<VecDeque<Value>>>, change: Networ
     let latest = match network.write(key, value) {
         Ok(crate::NetworkWrite::Written(latest)) => latest,
         Ok(crate::NetworkWrite::NeedsSync) => {
-            with(|f| f.network_retry = Some(NetworkRetry::Apply));
+            with(|f| f.network_retry = Some(if matches!(change, NetworkChange::Nostr(_)) {
+                NetworkRetry::Nostr
+            } else {
+                NetworkRetry::Apply
+            }));
             settings.set_apply_error(SharedString::new());
             settings.set_network_save_failed(true);
             return;
@@ -4309,6 +4593,10 @@ fn change_network(app: &App, notes: &Arc<Mutex<VecDeque<Value>>>, change: Networ
         }
     };
     settings.set_network_save_failed(false);
+    if matches!(change, NetworkChange::Nostr(_)) {
+        apply_nostr(app, latest);
+        return;
+    }
     with(|f| f.network_retry = Some(NetworkRetry::Apply));
     let configuration = &latest.configuration;
     let policy = configuration.policy;
@@ -4367,7 +4655,7 @@ fn finish_output_rescan(app: &App, answer: Option<&Value>) {
     app.set_search_submitting(false);
     if answer.and_then(|v| v.get("state")).and_then(Value::as_str) == Some("reading") {
         app.set_search_active(true);
-        app.set_search_feedback(tr("Full output scan requested.", "Полный поиск выходов запрошен.").into());
+        app.set_search_feedback(SharedString::new());
     } else {
         app.set_search_feedback(tr("The wallet service did not confirm the scan request.", "Служба кошелька не подтвердила запрос на поиск.").into());
     }
@@ -4378,14 +4666,22 @@ fn save_relay_preferences(dir: &Path, pref: &crate::relay_preferences::RelayPref
     crate::sync_settings_directory(&crate::replace_settings(&path, &pref.to_value().to_string())?)
 }
 
-fn show_relay_preferences(app: &App, choice: Option<&crate::relay_preferences::RelayPreferences>) {
+fn show_active_relay(app: &App, choice: Option<&crate::relay_preferences::RelayPreferences>) {
+    let settings = app.global::<crate::ui::Settings>();
+    settings.set_chat_proxy(choice.map_or("", |pref| pref.socks_proxy.as_str()).into());
+    settings.set_direct_chat(choice.is_some_and(|pref| pref.direct_chat));
+    settings.set_payments_without_tor(choice.is_some_and(|pref| pref.payments_without_tor));
+}
+
+fn load_relay_editor(app: &App, choice: Option<&crate::relay_preferences::RelayPreferences>) {
     let settings = app.global::<crate::ui::Settings>();
     let defaults = crate::relay_preferences::RelayPreferences::default();
     let pref = choice.unwrap_or(&defaults);
-    settings.set_chat_relay(pref.relay.replace('\n', ", ").into());
-    settings.set_chat_proxy(pref.socks_proxy.as_str().into());
-    settings.set_direct_chat(pref.direct_chat);
-    settings.set_payments_without_tor(pref.payments_without_tor);
+    settings.set_draft_payment_relay(pref.relay.replace('\n', ", ").into());
+    settings.set_draft_chat_relay(pref.chat_relay.replace('\n', ", ").into());
+    settings.set_draft_chat_proxy(pref.socks_proxy.as_str().into());
+    settings.set_draft_direct_chat(pref.direct_chat);
+    settings.set_draft_payments_without_tor(pref.payments_without_tor);
     settings.set_relay_error(if choice.is_some() {
         SharedString::new()
     } else {
@@ -4408,15 +4704,25 @@ fn merge_relay_preferences(
     }
     let mut address_edit = baseline.clone();
     address_edit.relay.clone_from(&draft.relay);
+    address_edit.chat_relay.clone_from(&draft.chat_relay);
     // A relay list edit may adopt a newer Tor-only route. An unseen direct
     // route or proxy must be reviewed together with the new destination.
     if draft != address_edit || current.direct_chat || !current.socks_proxy.is_empty()
-        || (current.relay != baseline.relay && current.relay != draft.relay)
     {
         return None;
     }
+    let merge = |original: &str, saved: &str, edited: String| {
+        if original == edited {
+            Some(saved.to_owned())
+        } else if original == saved || saved == edited {
+            Some(edited)
+        } else {
+            None
+        }
+    };
     let mut merged = current.clone();
-    merged.relay = draft.relay;
+    merged.relay = merge(&baseline.relay, &current.relay, draft.relay)?;
+    merged.chat_relay = merge(&baseline.chat_relay, &current.chat_relay, draft.chat_relay)?;
     Some(merged)
 }
 
@@ -4436,7 +4742,20 @@ fn address_edits_keep_current_tor_and_never_adopt_an_unseen_non_tor_route() -> s
     Ok(())
 }
 
-fn wire_relay_route(app: &App, notes: Arc<Mutex<VecDeque<Value>>>) {
+#[test]
+fn two_windows_can_edit_separate_relay_lists_on_tor() -> std::io::Result<()> {
+    use crate::relay_preferences::RelayPreferences;
+    let original = RelayPreferences::with_lists(false, "wss://pay.example", "wss://chat.example", "", false)?;
+    let first = RelayPreferences::with_lists(false, "wss://pay2.example", &original.chat_relay, "", false)?;
+    let second = RelayPreferences::with_lists(false, &original.relay, "wss://chat2.example", "", false)?;
+    let merged = RelayPreferences::with_lists(false, &first.relay, &second.chat_relay, "", false)?;
+    assert_eq!(merge_relay_preferences(Some(&original), Some(&first), second), Some(merged));
+    let conflicting = RelayPreferences::with_lists(false, "wss://pay3.example", &original.chat_relay, "", false)?;
+    assert_eq!(merge_relay_preferences(Some(&original), Some(&first), conflicting), None);
+    Ok(())
+}
+
+fn wire_relay_route(app: &App) {
     use crate::relay_preferences::RelayPreferences;
     let settings = app.global::<crate::ui::Settings>();
     let Some(dir) = own_dir() else { return };
@@ -4447,11 +4766,11 @@ fn wire_relay_route(app: &App, notes: Arc<Mutex<VecDeque<Value>>>) {
         // Opening an editor takes a read-only baseline from the atomically
         // replaced file. Save compares that baseline while holding ui.lock.
         let relay = RelayPreferences::load(&editor_dir).ok();
-        show_relay_preferences(&app, relay.as_ref());
+        load_relay_editor(&app, relay.as_ref());
         relay.as_ref().map_or(Value::Null, RelayPreferences::to_value).to_string().into()
     });
     let weak = app.as_weak();
-    settings.on_save_relay_route(move |base, relay, direct_chat, use_proxy, proxy, payments| {
+    settings.on_save_relay_route(move |base, chat_relay, payment_relay, direct_chat, use_proxy, proxy, payments| {
         let Some(app) = weak.upgrade() else { return false };
         let settings = app.global::<crate::ui::Settings>();
         if app.get_busy() || matches!(with(|f| f.network_retry), Some(NetworkRetry::Save(_))) {
@@ -4471,7 +4790,7 @@ fn wire_relay_route(app: &App, notes: Arc<Mutex<VecDeque<Value>>>) {
         let preference = if use_proxy && endpoint.is_empty() {
             None
         } else {
-            RelayPreferences::with_payments(direct_chat, relay.trim(), if use_proxy { endpoint } else { "" }, payments).ok()
+            RelayPreferences::with_lists(direct_chat, payment_relay.trim(), chat_relay.trim(), if use_proxy { endpoint } else { "" }, payments).ok()
         };
         let Some(draft) = preference else {
             settings.set_relay_error(tr("Check the relay list and proxy address (IP:port).", "Проверьте список релеев и адрес прокси (IP:порт).").into());
@@ -4493,17 +4812,9 @@ fn wire_relay_route(app: &App, notes: Arc<Mutex<VecDeque<Value>>>) {
             settings.set_relay_error(tr("This choice could not be saved.", "Не удалось сохранить выбор.").into());
             return false;
         }
-        show_relay_preferences(&app, Some(&pref));
         latest.configuration.relay = Some(pref);
-        let already_applied = with(|f| f.applied_network.as_ref() == Some(&latest.configuration));
-        if !already_applied {
-            with(|f| f.network_retry = Some(NetworkRetry::Apply));
-            if app.get_page() == 0 {
-                respawn_host(&app, latest, notes.clone());
-            } else {
-                drop(latest);
-                switch_part(&app, &notes);
-            }
+        if with(|f| f.applied_network.as_ref() != Some(&latest.configuration) || matches!(f.network_retry, Some(NetworkRetry::Nostr))) {
+            apply_nostr(&app, latest);
         }
         true
     });
@@ -4542,7 +4853,7 @@ fn relay_consent_and_revocation_survive_reopening() -> crate::checked::TestResul
 fn wire_options(app: &App, notes: Arc<Mutex<VecDeque<Value>>>) {
     checkpoint::wire(app);
     previous_chain::wire(app);
-    wire_relay_route(app, notes.clone());
+    wire_relay_route(app);
     let weak = app.as_weak();
     let retry_notes = notes.clone();
     app.global::<crate::ui::Settings>().on_retry_save(move || {
@@ -4551,14 +4862,15 @@ fn wire_options(app: &App, notes: Arc<Mutex<VecDeque<Value>>>) {
         match with(|f| f.network_retry) {
             Some(NetworkRetry::Save(change)) => change_network(&app, &retry_notes, change),
             Some(NetworkRetry::Apply) => switch_part(&app, &retry_notes),
+            Some(NetworkRetry::Nostr) => retry_nostr(&app),
             None => { app.global::<crate::ui::Settings>().invoke_save(); }
         }
     });
     let weak = app.as_weak();
     app.on_rescan_outputs(move || {
         let Some(app) = weak.upgrade() else { return };
-        if app.get_page() == 0 || app.get_busy() || app.get_search_active() ||
-            app.get_search_submitting() || app.get_bootstrap_submitting() { return; }
+        if app.get_page() != 1 || app.get_busy() || app.get_search_active() ||
+            app.get_search_submitting() || app.get_bootstrap_submitting() || app.get_checkpoint_file_action() != 0 { return; }
         let Some(client) = client() else {
             finish_output_rescan(&app, None);
             return;
@@ -5157,7 +5469,7 @@ impl Live {
             if confirmed {
                 publish_network(app, latest.configuration);
             } else {
-                show_relay_preferences(app, latest.configuration.relay.as_ref());
+                show_active_relay(app, None);
             }
         }
         let unlocked = status.get("profile").and_then(Value::as_str) == Some("unlocked");
@@ -5193,6 +5505,7 @@ impl Live {
         app.on_enter(move |password| {
             let Some(app) = weak.upgrade() else { return };
             if app.get_busy() { return; }
+            let started = Instant::now();
             let (settings, retry, applied, retry_lock) = with(|f|
                 (f.network_settings.clone(), f.network_retry, f.applied_network.clone(), f.lock_unconfirmed));
             // An unapplied write or a failing settings read blocks the normal
@@ -5206,6 +5519,8 @@ impl Live {
                     HostLaunch::prepare(&app, latest.configuration.policy, enter_notes.clone())
                 });
             app.set_busy(true);
+            with(|f| f.opening_started = Some(started));
+            show_opening_elapsed(&app);
             let password = Zeroizing::new(password.to_string());
             spawn(
                 &app,
@@ -5224,11 +5539,17 @@ impl Live {
                 |app, result| {
                     let (restarted, opened) = match result {
                         Ok(out) => out,
-                        Err(error) => return network_failed(app, &error),
+                        Err(error) => {
+                            finish_opening(app);
+                            return network_failed(app, &error);
+                        }
                     };
                     if let Some((host, configuration)) = restarted {
                         install_host(host);
                         publish_network(app, configuration);
+                    }
+                    if !matches!(&opened, Ok(LoginOutcome::Unlocked)) {
+                        finish_opening(app);
                     }
                     match opened {
                         Ok(LoginOutcome::Unlocked) => {
@@ -5252,6 +5573,14 @@ impl Live {
                     }
                 },
             );
+        });
+
+        let opening_weak = app.as_weak();
+        let opening_timer = Timer::default();
+        opening_timer.start(TimerMode::Repeated, Duration::from_millis(250), move || {
+            if let Some(app) = opening_weak.upgrade() {
+                show_opening_elapsed(&app);
+            }
         });
 
         let weak = app.as_weak();
@@ -5315,6 +5644,7 @@ impl Live {
                 tor_way(&app);
                 app.set_sheet_busy(false);
                 app.set_words(model(Vec::new()));
+                finish_opening(&app);
                 app.set_sheet(0);
                 app.set_page(0);
                 app.set_login_error(SharedString::new());
@@ -5349,7 +5679,7 @@ impl Live {
             with(|f| f.restart_after_lock = true);
             app.invoke_leave();
         }
-        Ok(Live { _timer: timer })
+        Ok(Live { _timer: timer, _opening_timer: opening_timer })
     }
 }
 
@@ -5540,7 +5870,7 @@ mod signing_tests {
             ("DeskЯ\t3", tr("Text adjusted · look-alike letters", "Текст изменён · похожие буквы")),
         ] {
             let mut f = Flow::default();
-            f.contacts.push(ContactRec { glaux: false, needs_signed_invite: false, key: String::new(), shown: foreign_text(words, 80).text,
+            f.contacts.push(ContactRec { glaux: false, needs_signed_invite: false, npub: String::new(), key: String::new(), shown: foreign_text(words, 80).text,
                 raw_name: words.into(), address: Some(addr.clone()), checked: false });
             let (_, note, groups) = who_of(&f, Some(&addr));
             assert_eq!(note, expected);
@@ -5559,7 +5889,7 @@ mod signing_tests {
         let key = [7u8; 32];
         let addr = address_of_key(&key, true);
         let mut f = Flow::default();
-        f.contacts.push(ContactRec { glaux: false, needs_signed_invite: false, key: String::new(), shown: "Alice".into(),
+        f.contacts.push(ContactRec { glaux: false, needs_signed_invite: false, npub: String::new(), key: String::new(), shown: "Alice".into(),
             raw_name: "Alice".into(), address: Some(addr.clone()), checked: false });
         let flow = SendFlow { op: "fixture".into(), slate_id: None };
         let review = json!({"op": "fixture", "receiver_address": hex(&key)});
@@ -5919,9 +6249,9 @@ mod incoming_identity_tests {
     fn a_declared_payment_address_is_not_the_identity_of_the_messenger() {
         let mut f = Flow { testnet: Some(false), ..Flow::default() };
         let declared = [8u8; 32];
-        f.contacts.push(ContactRec { glaux: false, needs_signed_invite: false, key: "a".into(), shown: "Alice".into(), raw_name: "Alice".into(),
+        f.contacts.push(ContactRec { glaux: false, needs_signed_invite: false, npub: String::new(), key: "a".into(), shown: "Alice".into(), raw_name: "Alice".into(),
             address: Some(address_of_key(&declared, false)), checked: false });
-        f.contacts.push(ContactRec { glaux: false, needs_signed_invite: false, key: "b".into(), shown: "Bob".into(), raw_name: "Bob".into(), address: None, checked: false });
+        f.contacts.push(ContactRec { glaux: false, needs_signed_invite: false, npub: String::new(), key: "b".into(), shown: "Bob".into(), raw_name: "Bob".into(), address: None, checked: false });
         f.incoming.push(Incoming { id: "delivery".into(), slate: String::new(), from: "b".into() });
         let (manual, _, address) = incoming_sender(&f, None, Some(declared));
         assert!(manual != "Alice" && !address.is_empty());
@@ -6227,7 +6557,7 @@ mod snapshot_tests {
     #[test]
     fn contacts_and_their_conversation_are_laid_out_as_agreed() -> crate::checked::TestResult {
         use crate::checked::Checked;
-        let app = include_str!("../ui/app.slint");
+        let app = include_str!("../ui/app.slint").replace("\r\n", "\n");
         let pages = include_str!("../ui/pages.slint");
         let panel = app.get(app.find("component ConversationCard").unwrap_or(0)..).unwrap_or_default();
         let panel = panel.get(..panel.find("\n}\n").unwrap_or(panel.len())).unwrap_or_default();
@@ -6247,12 +6577,13 @@ mod snapshot_tests {
         let sync = app.get(app.find("component SyncSheet").unwrap_or(0)..).unwrap_or_default();
         let sync = sync.get(..sync.find("\n}\n").unwrap_or(sync.len())).unwrap_or_default();
         let settings = app.split("component SettingsSheet inherits Sheet").nth(1).checked()?.split("\n}\n").next().checked()?;
-        let actions = ["recheck-history", "rescan-outputs", "choose-comparison", "make-point", "save-checkpoint", "restore-release", "remove-waypoint", "decline-transfer", "retry-transfer"];
+        let actions = ["recheck-history", "choose-comparison", "make-point", "save-checkpoint", "restore-release", "remove-waypoint", "decline-transfer", "retry-transfer"];
         for action in actions {
             assert!(settings.contains(&format!("root.{action}()")));
             assert!(!sync.contains(action));
         }
         assert!(!settings.contains("import-checkpoint"));
+        assert!(!settings.contains("rescan-outputs"));
         assert_eq!(settings.matches("SettingsAction {").count(), actions.len());
         assert_eq!(settings.matches("explanation: @tr(").count(), actions.len());
         Ok(())
@@ -6686,9 +7017,9 @@ mod part_tests {
         let all = v(&["--profile", "p", "--chain", "c", "--onion", "o", "--transport", "m", "--relay", "wss://r"]);
         assert_eq!(crate::chosen_args(&all, false, false, false), all);
         assert_eq!(crate::chosen_args(&all, true, false, false), v(&["--profile", "p", "--chain", "c", "--onion", "o", "--transport", "m", "--relay", "wss://r", "--chain-direct-post"]));
-        assert_eq!(crate::chosen_args(&all, false, false, true), v(&["--profile", "p", "--chain", "c", "--onion", "o"]));
+        assert_eq!(crate::chosen_args(&all, false, false, true), v(&["--profile", "p", "--chain", "c", "--onion", "o", "--transport", "m", "--relay", "wss://r", "--nostr-off"]));
         assert_eq!(crate::chosen_args(&all, false, true, false), v(&["--profile", "p", "--chain", "c", "--onion", "o", "--transport", "m", "--relay", "wss://r", "--chain-no-tor"]));
-        assert_eq!(crate::chosen_args(&all, true, true, true), v(&["--profile", "p", "--chain", "c", "--onion", "o", "--chain-no-tor", "--chain-direct-post"]));
+        assert_eq!(crate::chosen_args(&all, true, true, true), v(&["--profile", "p", "--chain", "c", "--onion", "o", "--transport", "m", "--relay", "wss://r", "--chain-no-tor", "--chain-direct-post", "--nostr-off"]));
         // from arguments that already carry the flags: once, and only what is chosen now
         let flagged = v(&["--profile", "p", "--chain", "c", "--chain-no-tor", "--chain-direct-post", "--onion", "o"]);
         assert_eq!(crate::chosen_args(&flagged, false, false, false), v(&["--profile", "p", "--chain", "c", "--onion", "o"]));

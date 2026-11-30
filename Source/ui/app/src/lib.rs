@@ -122,8 +122,8 @@ fn fill_sample_sheets(app: &App) {
         line(true, tr("This went out while the network was down", "Это ушло, когда сеть лежала"), "21.11.2026", tr("not sent: the delivery window closed", "не отправлено: окно доставки закрылось"), true),
     ]));
     app.set_all_ops(model(vec![
-        OpLine { who: name(tr("Anna", "Аня")), sub: tr("waiting for your signature", "ждёт вашей подписи").into(), amount: format!("−{}", amount(NANO / 2)).into(), tone: 2, show: true, block: "—".into(), incoming: false, contact: name(tr("Anna", "Аня")) },
-        OpLine { who: name(tr("Paul", "Павел")), sub: tr("in block 4 118 590", "в блоке 4 118 590").into(), amount: format!("+{}", amount(2 * NANO)).into(), tone: 1, show: false, block: "4 118 590".into(), incoming: true, contact: SharedString::new() },
+        OpLine { who: name(tr("Anna", "Аня")), sub: tr("waiting for your signature", "ждёт вашей подписи").into(), amount: format!("−{}", amount(NANO / 2)).into(), tone: 2, show: true, cancelled: false, block: "—".into(), incoming: false, contact: name(tr("Anna", "Аня")) },
+        OpLine { who: name(tr("Paul", "Павел")), sub: tr("in block 4 118 590", "в блоке 4 118 590").into(), amount: format!("+{}", amount(2 * NANO)).into(), tone: 1, show: false, cancelled: false, block: "4 118 590".into(), incoming: true, contact: SharedString::new() },
     ]));
     app.set_op_contacts(model(vec![name(tr("Anna", "Аня"))]));
     let out = |value: u64, block: &str, state: &str, free: bool, kept: bool| ui::OutLine { amount: amount(value).into(), block: block.into(), state: state.into(), free, kept, picked: false };
@@ -242,9 +242,9 @@ pub(crate) fn chosen_args(base: &[String], direct: bool, tor_off: bool, nostr_of
     let mut it = base.iter();
     while let Some(arg) = it.next() {
         let dropped = match arg.as_str() {
-            "--transport" | "--relay" => unflagged || nostr_off,
+            "--transport" | "--relay" => unflagged,
             "--onion" => unflagged,
-            "--chain-direct-post" | "--chain-no-tor" => {
+            "--chain-direct-post" | "--chain-no-tor" | "--nostr-off" => {
                 // said anew below, never twice
                 continue;
             }
@@ -264,6 +264,9 @@ pub(crate) fn chosen_args(base: &[String], direct: bool, tor_off: bool, nostr_of
         if direct {
             out.push("--chain-direct-post".into());
         }
+    }
+    if nostr_off && out.iter().any(|a| a == "--transport") {
+        out.push("--nostr-off".into());
     }
     out
 }
@@ -627,7 +630,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
 /// The scripts that pack the Windows installer, the APK and the Linux and
 /// macOS packages read it here, so the window and the package it came in
 /// cannot name different versions.
-pub const APP_VERSION: &str = "0.4.8";
+pub const APP_VERSION: &str = "0.4.8A";
 
 /// Shows the synchronisation block and the troubles of this session.
 pub(crate) fn show_sync(app: &App, facts: &sync::Facts, journal: &sync::Journal) {
@@ -766,16 +769,16 @@ fn fill_sample(app: &App) {
         Waiting { who: tr("Incoming", "Входящий").into(), what: fill(tr("{} GRIN from grin18z5…9h2ykv — accept?", "{} GRIN от grin18z5…9h2ykv — принять?"), &[&amount(NANO)]).into(), action: tr("Accept", "Принять").into(), second: tr("Decline", "Отклонить").into() },
     ]));
     app.set_contacts(model(vec![
-        Contact { initial: tr("A", "А").into(), name: name(tr("Anna", "Аня")), last: tr("waiting for a signature", "ждёт подписи").into(), attention: true, traded: false, checked: false, time: tr("2 h ago", "2 ч назад").into(), unread: 0 },
-        Contact { initial: tr("P", "П").into(), name: name(tr("Paul", "Павел")), last: tr("Thanks, it arrived", "Спасибо, дошло").into(), attention: false, traded: true, checked: true, time: tr("1 h ago", "1 ч назад").into(), unread: 2 },
-        Contact { initial: tr("C", "К").into(), name: name(tr("“Coffee shop”", "«Кофейня»")), last: tr("invoice paid", "счёт оплачен").into(), attention: false, traded: false, checked: false, time: "21.11.2026".into(), unread: 0 },
+        Contact { initial: tr("A", "А").into(), name: name(tr("Anna", "Аня")), last: tr("waiting for a signature", "ждёт подписи").into(), attention: true, traded: false, checked: false, mismatch: false, time: tr("2 h ago", "2 ч назад").into(), unread: 0 },
+        Contact { initial: tr("P", "П").into(), name: name(tr("Paul", "Павел")), last: tr("Thanks, it arrived", "Спасибо, дошло").into(), attention: false, traded: true, checked: true, mismatch: false, time: tr("1 h ago", "1 ч назад").into(), unread: 2 },
+        Contact { initial: tr("C", "К").into(), name: name(tr("“Coffee shop”", "«Кофейня»")), last: tr("invoice paid", "счёт оплачен").into(), attention: false, traded: false, checked: false, mismatch: false, time: "21.11.2026".into(), unread: 0 },
     ]));
     app.set_recent_contacts(model(vec![1, 0]));
     app.set_ops(model(vec![
-        Op { who: name(tr("Anna", "Аня")), sub: tr("waiting for your signature", "ждёт вашей подписи").into(), amount: format!("−{}", amount(NANO / 2)).into(), tone: 2, show: true },
-        Op { who: tr("Incoming", "Входящий").into(), sub: tr("in the network, waiting for a block", "в сети, ждёт блока").into(), amount: format!("+{}", amount(60_000_000)).into(), tone: 2, show: false },
-        Op { who: name(tr("Paul", "Павел")), sub: tr("in block 4 118 590 · proof", "в блоке 4 118 590 · доказательство").into(), amount: format!("+{}", amount(2_000_000_000)).into(), tone: 1, show: false },
-        Op { who: name(tr("“Coffee shop”", "«Кофейня»")), sub: tr("invoice paid · in block 4 118 402", "счёт оплачен · в блоке 4 118 402").into(), amount: format!("−{}", amount(120_000_000)).into(), tone: 0, show: false },
+        Op { who: name(tr("Anna", "Аня")), sub: tr("waiting for your signature", "ждёт вашей подписи").into(), amount: format!("−{}", amount(NANO / 2)).into(), tone: 2, show: true, cancelled: false },
+        Op { who: tr("Incoming", "Входящий").into(), sub: tr("in the network, waiting for a block", "в сети, ждёт блока").into(), amount: format!("+{}", amount(60_000_000)).into(), tone: 2, show: false, cancelled: false },
+        Op { who: name(tr("Paul", "Павел")), sub: tr("in block 4 118 590 · proof", "в блоке 4 118 590 · доказательство").into(), amount: format!("+{}", amount(2_000_000_000)).into(), tone: 1, show: false, cancelled: false },
+        Op { who: name(tr("“Coffee shop”", "«Кофейня»")), sub: tr("invoice paid · in block 4 118 402", "счёт оплачен · в блоке 4 118 402").into(), amount: format!("−{}", amount(120_000_000)).into(), tone: 0, show: false, cancelled: false },
     ]));
     app.set_files_path(tr("C:\\Users\\you\\AppData\\Local\\GrinSight\\data", "C:\\Users\\вы\\AppData\\Local\\GrinSight\\data").into());
     app.set_guard_path(tr("C:\\Users\\you\\AppData\\Local\\GrinSight\\guard", "C:\\Users\\вы\\AppData\\Local\\GrinSight\\guard").into());
@@ -1018,6 +1021,7 @@ fn run_window(args: &Args) {
         std::process::exit(1);
     };
     app.global::<Device>().set_phone(cfg!(target_os = "android"));
+    app.global::<Device>().set_windows_font(cfg!(windows));
     crate::sync::set_layout_notice(args.layout_notice);
     let network_settings = wire_settings(&app, settings_path(args));
     let _release_watch = release_news::install(&app, args);
@@ -1231,7 +1235,7 @@ mod snapshot {
             fill_sample_sheets(&app);
             app.global::<Theme>().set_name(ThemeName::Emerald);
             let mut shots: Vec<(i32, i32, i32, &str)> = vec![(2, 0, 0, "create-1"), (2, 1, 0, "create-2-words"), (2, 2, 0, "create-3-check"), (3, 0, 0, "restore")];
-            for (sheet, what) in [(1, "send"), (2, "slatepack"), (3, "sign"), (4, "receive"), (5, "incoming"), (6, "contact"), (7, "security"), (10, "invoice"), (11, "release"), (13, "outputs"), (14, "contacts"), (8, "words"), (16, "settings")] {
+            for (sheet, what) in [(1, "send"), (2, "slatepack"), (3, "sign"), (4, "receive"), (5, "incoming"), (6, "contact"), (7, "security"), (10, "invoice"), (11, "release"), (13, "outputs"), (14, "contacts"), (8, "words"), (16, "settings"), (20, "nostr"), (21, "ops-dialog")] {
                 shots.push((1, 0, sheet, what));
             }
             shots.push((4, 0, 0, "chat"));
@@ -1707,8 +1711,10 @@ mod scenario {
         run.check("a wrong password is refused", app.get_page() == 0 && app.get_login_error() == "Пароль не подошёл", &app.get_login_error());
         app.set_login_error("".into());
         app.invoke_enter(PASSWORD.into());
+        run.check("unlock shows its elapsed time", app.get_busy() && !app.get_opening_elapsed().is_empty(), "");
         let opened = run.pump(&app, SLOW, |a| a.get_page() == 1);
         run.check("the password opens the wallet", opened, &app.get_login_error());
+        run.check("unlock clears the elapsed indicator on the dashboard", app.get_opening_elapsed().is_empty(), "");
         run.check("own nodes are in the chain folder before the unlock", std::fs::read_to_string(chain_dir.join("own-nodes.txt")).unwrap_or_default() == "https://node.example.org:3413\n", "");
         run.pump(&app, QUICK, |a| !a.get_address_full().is_empty());
         let mine = app.get_address_full().to_string();
@@ -1831,6 +1837,12 @@ mod scenario {
         // one changed: the same window, with its name and address
         app.invoke_contact_edit(at(&app, "Тест"));
         run.check("a contact opens to be changed, with its name", app.get_sheet() == 6 && app.get_contact_editing() && app.get_contact_edit_name() == "Тест" && app.get_contact_edit_address() == mine.as_str(), &app.get_contact_edit_name());
+        // The check dialog names the same saved key and address as the contact.
+        run.check("contact check shows both saved details", app.get_contact_stored_key() == NPUB && app.get_contact_stored_address() == mine.as_str(), "");
+        app.set_contact_edit_address("unsaved edit".into());
+        app.invoke_contact_code_ask();
+        run.check("unsaved contact details cannot be checked", app.get_contact_code().is_empty() && !app.get_sheet_error().is_empty(), "");
+        app.set_contact_edit_address(mine.clone().into());
         // the check code: six words, and the owner's mark
         app.invoke_contact_code_ask();
         let coded = run.pump(&app, QUICK, |a| !a.get_contact_code().is_empty() || !a.get_sheet_error().is_empty());

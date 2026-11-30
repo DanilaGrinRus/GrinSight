@@ -4525,3 +4525,191 @@ msgstr "Erlauben Sie GrinSight in den Android-Einstellungen die Installation von
 #. runtime
 msgid "Nostr settings changed in another window. Reopen the editor and try again."
 msgstr "Die Nostr-Einstellungen wurden in einem anderen Fenster geändert. Öffnen Sie den Editor erneut und versuchen Sie es noch einmal."
+
+msgid "Loading wallet data…"
+msgstr "Wallet-Daten werden geladen…"
+
+#. runtime
+msgid "Save the contact’s Nostr key and Grin address first."
+msgstr "Speichern Sie zuerst den Nostr-Schlüssel und die Grin-Adresse des Kontakts."
+
+#. runtime
+msgid "Select at least two spendable outputs."
+msgstr "Wählen Sie mindestens zwei ausgebbare Ausgänge."
+
+#. runtime
+msgid "The selected outputs have changed. Review them again."
+msgstr "Die ausgewählten Ausgänge haben sich geändert. Prüfen Sie sie erneut."
+
+#. runtime
+msgid "The wallet did not return a collection plan."
+msgstr "Die Wallet hat keinen Plan zum Zusammenführen zurückgegeben."
+
+msgid "Auto"
+msgstr "Auto"
+
+msgid "Auto tries available Tor bridges in order: obfs4, then Snowflake. If neither works, it restores your earlier choice. Nostr keeps the route you allowed."
+msgstr "Auto versucht die verfügbaren Tor-Brücken in dieser Reihenfolge: erst obfs4, dann Snowflake. Funktioniert keine, wird Ihre bisherige Auswahl wiederhergestellt. Nostr bleibt auf der erlaubten Route."
+
+msgid "Connection and relay addresses for Nostr"
+msgstr "Verbindung und Relay-Adressen für Nostr"
+
+msgid "Stop"
+msgstr "Stoppen"
+
+msgid "Add Grin address"
+msgstr "Grin-Adresse hinzufügen"
+
+msgid "Check contact details"
+msgstr "Kontaktdaten abgleichen"
+
+msgid "Check phrase does not match"
+msgstr "Prüfphrase stimmt nicht überein"
+
+msgid "Check phrase matches"
+msgstr "Prüfphrase stimmt überein"
+
+msgid "Clear selection"
+msgstr "Auswahl aufheben"
+
+msgid "Collect into main account (m/0/0)"
+msgstr "Im Hauptkonto (m/0/0) zusammenführen"
+
+msgid "Compare all six words with your contact over a trusted channel, for example by calling them."
+msgstr "Vergleichen Sie alle sechs Wörter mit dem Kontakt über einen vertrauenswürdigen Kanal, zum Beispiel bei einem Anruf."
+
+msgid "Grin address"
+msgstr "Grin-Adresse"
+
+msgid "Missing"
+msgstr "Nicht gespeichert"
+
+msgid "Public Nostr key"
+msgstr "Öffentlicher Nostr-Schlüssel"
+
+msgid "Save the Grin address before you start the check."
+msgstr "Speichern Sie die Grin-Adresse, um den Abgleich zu starten."
+
+msgid "Select at least two available outputs."
+msgstr "Wählen Sie mindestens zwei verfügbare Ausgänge."
+
+msgid "Select output"
+msgstr "Ausgang auswählen"
+
+msgid "To check the phrase, each wallet must have both of the other person's details saved: their public Nostr key (npub…) and Grin address (grin1… or tgrin1…)."
+msgstr "Für den Abgleich muss jede Wallet beide Angaben des Gegenübers gespeichert haben: den öffentlichen Nostr-Schlüssel (npub…) und die Grin-Adresse (grin1… oder tgrin1…)."
+
+msgid "Wallet outputs"
+msgstr "Ausgänge der Wallet"
+
+msgid "Words do not match"
+msgstr "Wörter stimmen nicht überein"
+
+msgid "{} selected · {} GRIN"
+msgstr "{} ausgewählt · {} GRIN"
+
+msgid "Show canceled payments"
+msgstr "Abgebrochene Zahlungen anzeigen"
+
+msgid "Troubleshooting"
+msgstr "Fehlerbehebung"
+
+msgid "Chat works, but contact payments are unavailable"
+msgstr "Der Chat funktioniert, Zahlungen an Kontakte sind aber nicht verfügbar"
+
+msgid "Check the shared payment relay and permission for payments without Tor."
+msgstr "Prüfen Sie das gemeinsame Zahlungs-Relay und die Freigabe für Zahlungen ohne Tor."
+
+msgid "The relay accepted a payment message"
+msgstr "Das Relay hat eine Zahlungsnachricht angenommen"
+
+msgid "The receipt confirms delivery to the relay. Check the reply and blockchain confirmation under Payments."
+msgstr "Die Empfangsbestätigung belegt die Zustellung an das Relay. Die Antwort und die Bestätigung in der Blockchain finden Sie unter „Zahlungen“."
+
+msgid "Connection is taking a while"
+msgstr "Die Verbindung dauert länger"
+
+msgid "Use Auto to try Tor bridges. Open Details to see what synchronisation is waiting for."
+msgstr "Nutzen Sie „Auto“, um Tor-Brücken auszuprobieren. Unter „Details“ sehen Sie, worauf die Synchronisierung wartet."
+
+msgid "Outgoing"
+msgstr "Ausgang"
+
+msgid "Canceled"
+msgstr "Abgebrochen"
+
+msgid "Appearance"
+msgstr "Darstellung"
+
+msgid "Chat relays"
+msgstr "Chat-Relays"
+
+msgid "Checkpoint"
+msgstr "Prüfpunkt"
+
+msgid "Choose Tor, Direct or SOCKS5 in Nostr relays. Contact payments without Tor require separate permission."
+msgstr "Wählen Sie unter „Nostr-Relays“ Tor, eine direkte Verbindung oder SOCKS5. Zahlungen an Kontakte ohne Tor müssen Sie gesondert erlauben."
+
+msgid "Direct"
+msgstr "Direkt"
+
+msgid "Direct connections show your IP to the relay."
+msgstr "Bei einer direkten Verbindung sieht das Relay Ihre IP-Adresse."
+
+msgid "Enable Nostr"
+msgstr "Nostr aktivieren"
+
+msgid "File permissions"
+msgstr "Dateiberechtigungen"
+
+msgid "For messages, use a relay you share with your contacts. Enter up to five wss:// addresses, separated by commas. Leave blank for the default."
+msgstr "Verwenden Sie für Nachrichten ein Relay, das auch Ihre Kontakte nutzen. Geben Sie bis zu fünf durch Kommas getrennte wss://-Adressen ein. Lassen Sie das Feld für die Standardeinstellung leer."
+
+msgid "Payment relays"
+msgstr "Zahlungsrelays"
+
+msgid "Put a relay you share with your contact first. Enter up to five wss:// addresses, separated by commas. Leave blank for the default."
+msgstr "Setzen Sie das Relay, das Sie gemeinsam mit Ihrem Kontakt nutzen, an die erste Stelle. Geben Sie bis zu fünf durch Kommas getrennte wss://-Adressen ein. Lassen Sie das Feld für die Standardeinstellung leer."
+
+msgid "Recovery"
+msgstr "Wiederherstellung"
+
+msgid "Recovery settings are unavailable in this session."
+msgstr "Die Wiederherstellungseinstellungen sind in dieser Sitzung nicht verfügbar."
+
+msgid "Relay connection"
+msgstr "Verbindung zu Relays"
+
+msgid "Release details"
+msgstr "Details zur Version"
+
+msgid "Security"
+msgstr "Sicherheit"
+
+msgid "Switch Nostr off? This pauses Nostr messages and payments to saved contacts."
+msgstr "Nostr ausschalten? Nachrichten und Zahlungen an gespeicherte Kontakte über Nostr werden pausiert."
+
+msgid "Switch Nostr on? It uses the route you chose in Nostr relays."
+msgstr "Nostr einschalten? Es wird der unter „Nostr-Relays“ gewählte Verbindungsweg verwendet."
+
+msgid "Tor and Nostr can be switched on or off while the wallet stays open."
+msgstr "Tor und Nostr lassen sich bei geöffnetem Wallet ein- und ausschalten."
+
+msgid "Update settings are unavailable in this build."
+msgstr "Die Update-Einstellungen sind in dieser Version nicht verfügbar."
+
+msgid "Verify again"
+msgstr "Erneut prüfen"
+
+#. runtime
+msgid "Nostr settings could not be applied. Try again."
+msgstr "Die Nostr-Einstellungen konnten nicht angewendet werden. Versuchen Sie es erneut."
+
+msgid "Find old outputs"
+msgstr "Alte Ausgaben suchen"
+
+msgid "Use this if older payments are missing after restoring the wallet."
+msgstr "Starten Sie die Suche, wenn nach der Wiederherstellung des Wallets ältere Zahlungen fehlen."
+
+msgid "Output scan in progress"
+msgstr "Ausgabensuche läuft"

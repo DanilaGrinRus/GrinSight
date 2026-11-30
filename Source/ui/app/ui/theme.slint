@@ -36,6 +36,7 @@ export global Theme {
 // elsewhere. Set once at start.
 export global Device {
     in-out property <bool> phone: false;
+    in property <bool> windows-font;
     out property <string> on-this: phone ? @tr("on this phone") : @tr("on this computer");
     out property <string> of-this: phone ? @tr("this phone") : @tr("this computer");
     out property <string> from-it: phone ? @tr("away from the phone") : @tr("away from the computer");
@@ -84,7 +85,7 @@ export global Help {
 export global Settings {
     in-out property <string> language: "en";
     in-out property <string> font-license;
-    out property <string> font-family: language == "ja" || language == "ko" || language == "zh" ? "Wallet CJK" : "Inter";
+    out property <string> font-family: language == "ja" || language == "ko" || language == "zh" ? "Wallet CJK" : Device.windows-font ? "Segoe UI" : "Inter";
     in-out property <bool> choose-language: false;
     public function select-language(code: string) {
         root.language = code;
@@ -105,14 +106,19 @@ export global Settings {
                 && root.active-payment-route == (root.direct-chat ? "direct" : "socks5")
             : tor && !root.host-non-tor);
     }
-    in-out property <string> chat-relay;
     in-out property <string> chat-proxy;
+    // A saved route can differ from the confirmed route in the open wallet.
+    in-out property <string> draft-chat-relay;
+    in-out property <string> draft-payment-relay;
+    in-out property <string> draft-chat-proxy;
+    in-out property <bool> draft-direct-chat;
+    in-out property <bool> draft-payments-without-tor;
     in-out property <string> relay-error;
     in-out property <bool> save-failed: false;
     in-out property <bool> network-save-failed: false;
     in-out property <string> apply-error;
     callback load-relay-route() -> string;
-    callback save-relay-route(string, string, bool, bool, string, bool) -> bool;
+    callback save-relay-route(string, string, string, bool, bool, string, bool) -> bool;
     callback save() -> bool;
     callback retry-save();
 }

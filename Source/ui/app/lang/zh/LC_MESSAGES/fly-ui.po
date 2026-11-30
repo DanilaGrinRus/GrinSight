@@ -4525,3 +4525,191 @@ msgstr "请在 Android 设置中允许 GrinSight 安装应用，然后重试。"
 #. runtime
 msgid "Nostr settings changed in another window. Reopen the editor and try again."
 msgstr "Nostr 设置已在另一个窗口更改。请重新打开编辑器后再试。"
+
+msgid "Loading wallet data…"
+msgstr "正在加载钱包数据…"
+
+#. runtime
+msgid "Save the contact’s Nostr key and Grin address first."
+msgstr "请先保存联系人的 Nostr 公钥和 Grin 地址。"
+
+#. runtime
+msgid "Select at least two spendable outputs."
+msgstr "请至少选择两个可支出的输出。"
+
+#. runtime
+msgid "The selected outputs have changed. Review them again."
+msgstr "所选输出已更改，请重新核对。"
+
+#. runtime
+msgid "The wallet did not return a collection plan."
+msgstr "钱包未返回输出合并方案。"
+
+msgid "Auto"
+msgstr "自动"
+
+msgid "Auto tries available Tor bridges in order: obfs4, then Snowflake. If neither works, it restores your earlier choice. Nostr keeps the route you allowed."
+msgstr "自动模式依次尝试可用的 Tor 网桥：先试 obfs4，再试 Snowflake。如果都无法连接，会恢复原来的设置。Nostr 继续使用已获授权的路线。"
+
+msgid "Connection and relay addresses for Nostr"
+msgstr "Nostr 连接和中继地址"
+
+msgid "Stop"
+msgstr "停止"
+
+msgid "Add Grin address"
+msgstr "添加 Grin 地址"
+
+msgid "Check contact details"
+msgstr "核对联系人信息"
+
+msgid "Check phrase does not match"
+msgstr "核对短语不一致"
+
+msgid "Check phrase matches"
+msgstr "核对短语一致"
+
+msgid "Clear selection"
+msgstr "清除选择"
+
+msgid "Collect into main account (m/0/0)"
+msgstr "合并到主账户 (m/0/0)"
+
+msgid "Compare all six words with your contact over a trusted channel, for example by calling them."
+msgstr "请通过电话等可信渠道与联系人核对全部六个词。"
+
+msgid "Grin address"
+msgstr "Grin 地址"
+
+msgid "Missing"
+msgstr "未保存"
+
+msgid "Public Nostr key"
+msgstr "Nostr 公钥"
+
+msgid "Save the Grin address before you start the check."
+msgstr "请先保存 Grin 地址，再开始核对。"
+
+msgid "Select at least two available outputs."
+msgstr "请至少选择两个可用输出。"
+
+msgid "Select output"
+msgstr "选择输出"
+
+msgid "To check the phrase, each wallet must have both of the other person's details saved: their public Nostr key (npub…) and Grin address (grin1… or tgrin1…)."
+msgstr "要核对短语，双方钱包都必须保存对方的 Nostr 公钥 (npub…) 和 Grin 地址 (grin1… 或 tgrin1…)。"
+
+msgid "Wallet outputs"
+msgstr "钱包输出"
+
+msgid "Words do not match"
+msgstr "词语不一致"
+
+msgid "{} selected · {} GRIN"
+msgstr "已选 {} 项 · {} GRIN"
+
+msgid "Show canceled payments"
+msgstr "显示已取消的付款"
+
+msgid "Troubleshooting"
+msgstr "故障排查"
+
+msgid "Chat works, but contact payments are unavailable"
+msgstr "聊天正常，但无法向联系人付款"
+
+msgid "Check the shared payment relay and permission for payments without Tor."
+msgstr "请检查双方共用的付款中继，以及是否允许不通过 Tor 付款。"
+
+msgid "The relay accepted a payment message"
+msgstr "中继已接受付款消息"
+
+msgid "The receipt confirms delivery to the relay. Check the reply and blockchain confirmation under Payments."
+msgstr "回执确认消息已送达中继。请在付款记录中查看回复和链上确认状态。"
+
+msgid "Connection is taking a while"
+msgstr "连接耗时较长"
+
+msgid "Use Auto to try Tor bridges. Open Details to see what synchronisation is waiting for."
+msgstr "使用“自动”尝试 Tor 网桥。打开“详情”查看同步正在等待什么。"
+
+msgid "Outgoing"
+msgstr "付款"
+
+msgid "Canceled"
+msgstr "已取消"
+
+msgid "Appearance"
+msgstr "外观"
+
+msgid "Chat relays"
+msgstr "聊天中继"
+
+msgid "Checkpoint"
+msgstr "检查点"
+
+msgid "Choose Tor, Direct or SOCKS5 in Nostr relays. Contact payments without Tor require separate permission."
+msgstr "在“Nostr 中继”中选择 Tor、直连或 SOCKS5。通过非 Tor 连接向联系人付款需要单独授权。"
+
+msgid "Direct"
+msgstr "直连"
+
+msgid "Direct connections show your IP to the relay."
+msgstr "直连时，中继可看到您的 IP 地址。"
+
+msgid "Enable Nostr"
+msgstr "启用 Nostr"
+
+msgid "File permissions"
+msgstr "文件权限"
+
+msgid "For messages, use a relay you share with your contacts. Enter up to five wss:// addresses, separated by commas. Leave blank for the default."
+msgstr "请使用您与联系人共用的中继收发消息。最多输入 5 个 wss:// 地址，用逗号分隔。留空则使用默认中继。"
+
+msgid "Payment relays"
+msgstr "支付中继"
+
+msgid "Put a relay you share with your contact first. Enter up to five wss:// addresses, separated by commas. Leave blank for the default."
+msgstr "请将您与联系人共用的中继放在第一位。最多输入 5 个 wss:// 地址，用逗号分隔。留空则使用默认中继。"
+
+msgid "Recovery"
+msgstr "恢复"
+
+msgid "Recovery settings are unavailable in this session."
+msgstr "当前会话无法使用恢复设置。"
+
+msgid "Relay connection"
+msgstr "中继连接"
+
+msgid "Release details"
+msgstr "版本详情"
+
+msgid "Security"
+msgstr "安全"
+
+msgid "Switch Nostr off? This pauses Nostr messages and payments to saved contacts."
+msgstr "关闭 Nostr？通过 Nostr 发送的消息和向已保存联系人发起的付款将暂停。"
+
+msgid "Switch Nostr on? It uses the route you chose in Nostr relays."
+msgstr "开启 Nostr？将使用您在“Nostr 中继”中选择的连接方式。"
+
+msgid "Tor and Nostr can be switched on or off while the wallet stays open."
+msgstr "无需关闭钱包即可开启或关闭 Tor 和 Nostr。"
+
+msgid "Update settings are unavailable in this build."
+msgstr "此版本无法使用更新设置。"
+
+msgid "Verify again"
+msgstr "再次检查"
+
+#. runtime
+msgid "Nostr settings could not be applied. Try again."
+msgstr "无法应用 Nostr 设置。请重试。"
+
+msgid "Find old outputs"
+msgstr "查找旧输出"
+
+msgid "Use this if older payments are missing after restoring the wallet."
+msgstr "如果恢复钱包后找不到较早的付款，请启动此搜索。"
+
+msgid "Output scan in progress"
+msgstr "正在搜索输出"

@@ -8,6 +8,7 @@ import { Card, Btn, Choice, Chip, Heading, Muted, Logo, Ground, Ask, Explained, 
 // One line of input with a label and a hint.
 export component Field inherits VerticalLayout {
     in property <string> label;
+    in property <string> help;
     in property <string> hint;
     in property <bool> secret: false;
     in property <bool> mono: false;
@@ -20,7 +21,13 @@ export component Field inherits VerticalLayout {
     spacing: 4px;
     public function focus-it() { ti.focus(); }
     public function clear() { root.text = ""; }
-    if root.label != "": Muted { text: root.label; font-size: 12px; font-weight: 600; }
+    if root.label != "" && root.help == "": Muted { text: root.label; font-size: 12px; font-weight: 600; }
+    if root.label != "" && root.help != "": HorizontalLayout {
+        spacing: 6px;
+        alignment: start;
+        Muted { text: root.label; font-size: 13px; font-weight: 700; vertical-alignment: center; }
+        Ask { title: root.label; text: root.help; }
+    }
     Rectangle {
         height: root.input-height;
         border-radius: 10px;
@@ -804,8 +811,8 @@ component PaymentContactChoice inherits Choice {
     clicked => { if (root.selectable) { root.select(); } }
 }
 
-// O86: a scrollable picker on top of the payment, anchored like a phone's contact menu.
-export component SendContactPicker inherits Rectangle {
+// O86: an inline, scrollable picker in the payment sheet.
+component SendContactPicker inherits VerticalLayout {
     in property <[string]> contacts;
     in property <[bool]> glaux-contacts;
     in property <[bool]> needs-signed-invite;
@@ -815,22 +822,16 @@ export component SendContactPicker inherits Rectangle {
     in-out property <string> query;
     callback close();
     callback choose(int);
-    background: #000000a0;
-    TouchArea { clicked => { root.close(); } }
+
     picker-card := Card {
-        x: (parent.width - self.width) / 2;
-        y: Device.phone ? parent.height - self.height : (parent.height - self.height) / 2;
-        width: Device.phone ? parent.width : min(480px, parent.width - 24px);
-        height: min(picker-inner.preferred-height, parent.height - 16px);
-        border-bottom-left-radius: Device.phone ? 0px : self.border-radius;
-        border-bottom-right-radius: Device.phone ? 0px : self.border-radius;
-        TouchArea { }
-        picker-inner := VerticalLayout {
-            padding: 16px;
+        background: Theme.bg;
+        border-radius: 12px;
+        VerticalLayout {
+            padding: 10px;
             spacing: 8px;
             HorizontalLayout {
                 spacing: 8px;
-                Heading { text: @tr("Choose a payment contact"); font-size: 17px; horizontal-stretch: 1; vertical-alignment: center; wrap: word-wrap; }
+                Heading { text: @tr("Choose a payment contact"); font-size: 15px; horizontal-stretch: 1; vertical-alignment: center; wrap: word-wrap; }
                 Btn { text: @tr("Close"); min-height: 44px; font-size: 13px; clicked => { root.close(); } }
             }
             if root.contacts.length > 8: Field { label: @tr("Find by name"); text <=> root.query; }
@@ -838,7 +839,7 @@ export component SendContactPicker inherits Rectangle {
             if root.contacts.length > 0: Flickable {
                 content-width: self.width;
                 content-height: rows.preferred-height;
-                preferred-height: rows.preferred-height;
+                height: min(rows.preferred-height, 230px);
                 rows := VerticalLayout {
                     width: parent.width;
                     for contact[i] in root.contacts: VerticalLayout {
@@ -871,6 +872,10 @@ export component SendSheet inherits Sheet {
     in property <string> error;
     callback prepare(string, int, string, bool);
     callback pick-contact();
+    in property <bool> picker-open;
+    in-out property <string> picker-query;
+    callback close-picker();
+    callback choose-contact(int);
     in property <bool> contact-delivery;
     in property <bool> nostr-on: true;
     in property <[bool]> glaux-contacts;
@@ -890,7 +895,7 @@ export component SendSheet inherits Sheet {
     in property <bool> quote-ready;
     in property <string> quote-line;
     in property <string> quote-note;
-    private property <bool> can-prepare: !root.busy && root.quote-ready && (root.to < 0 || root.selected-delivery);
+    private property <bool> can-prepare: !root.busy && !root.picker-open && root.quote-ready && (root.to < 0 || root.selected-delivery);
     in-out property <int> to: -1;
     // "By hand" is chosen on the main screen: contacts and Tor are not offered
     in property <bool> by-hand: false;
@@ -907,6 +912,47 @@ export component SendSheet inherits Sheet {
     property <bool> choosing: false;
     // `to`: a contact's number, -2 an address over Tor, -1 by hand
     title: @tr("Send");
+    Muted { text: @tr("Payment delivery"); font-size: 12px; font-weight: 600; }
+    VerticalLayout {
+        spacing: 6px;
+        send-contact-option := PaymentContactChoice {
+            text: root.contact-chosen && !root.by-hand
+                ? @tr("To a contact: {} · {}", root.contacts[root.to], PaymentContactRoute.label(root.contact-glaux))
+                : @tr("To a contact…");
+            selectable: !root.by-hand && !root.busy;
+            chosen: root.contact-chosen && !root.by-hand;
+            select => { root.pick-contact(); }
+        }
+        if root.picker-open && !root.by-hand && !root.busy: SendContactPicker {
+            contacts: root.contacts;
+            glaux-contacts: root.glaux-contacts;
+            needs-signed-invite: root.needs-signed-invite;
+            nostr-on: root.nostr-on;
+            contact-delivery: root.contact-delivery;
+            selected: root.to;
+            query <=> root.picker-query;
+            close => { root.close-picker(); }
+            choose(i) => { root.choose-contact(i); }
+        }
+        if root.contact-chosen && !root.by-hand && root.contact-reason != "": Muted { text: root.contact-reason; color: Theme.warn; font-size: 12px; wrap: word-wrap; }
+        if !root.by-hand && root.tor-address: Choice {
+            text: @tr("To a grin1 address — the wallet sends it itself, over Tor");
+            chosen: root.to == -2;
+            accessible-enabled: !root.busy;
+            clicked => { if !root.busy { root.close-picker(); root.to = -2; } }
+        }
+        Choice {
+            text: @tr("By hand — I pass the Slatepack text on myself");
+            chosen: root.to == -1;
+            accessible-enabled: !root.busy;
+            clicked => { if !root.busy { root.close-picker(); root.to = -1; } }
+        }
+    }
+    if root.to == -2: Field { label: @tr("Recipient's address"); hint: @tr("grin1… — the wallet there must be open"); mono: true; read-only: root.busy; text <=> root.address; }
+    if root.to == -1: Field { label: @tr("Recipient's address (optional)"); hint: @tr("grin1… — for a payment proof"); mono: true; read-only: root.busy; text <=> root.address; }
+    if root.by-hand: Muted { text: @tr("Delivery is set to “By hand” on the main screen: contacts and Tor are not offered here."); font-size: 12px; }
+    if root.to == -2: Muted { text: @tr("The payment goes over Tor straight to the wallet at this address. You sign it when that wallet replies."); }
+    if root.to == -1: Muted { text: @tr("You pass the text on yourself and paste the reply. An invoice is paid from “Receive”: paste its text there."); font-size: 12px; }
     send-amount-field := Field {
         label: root.includes-fee ? @tr("Amount including fee, GRIN") : @tr("Amount, GRIN");
         hint: @tr("for example 1.5");
@@ -927,27 +973,7 @@ export component SendSheet inherits Sheet {
         send-includes-fee-toggle := WalletCheckBox { text: @tr("Fee from amount"); enabled: !root.busy; checked <=> root.includes-fee; }
         send-auto-fee-toggle := WalletCheckBox { text: @tr("Automatic fee"); enabled: !root.busy; checked <=> root.auto-fee; }
     }
-    Muted { text: @tr("Payment delivery"); font-size: 12px; font-weight: 600; }
-    VerticalLayout {
-        spacing: 6px;
-        send-contact-option := PaymentContactChoice {
-            text: root.contact-chosen && !root.by-hand
-                ? @tr("To a contact: {} · {}", root.contacts[root.to], PaymentContactRoute.label(root.contact-glaux))
-                : @tr("To a contact…");
-            selectable: !root.by-hand && !root.busy;
-            chosen: root.contact-chosen && !root.by-hand;
-            select => { root.pick-contact(); }
-        }
-        if root.contact-chosen && !root.by-hand && root.contact-reason != "": Muted { text: root.contact-reason; color: Theme.warn; font-size: 12px; wrap: word-wrap; }
-        if !root.by-hand && root.tor-address: Choice { text: @tr("To a grin1 address — the wallet sends it itself, over Tor"); chosen: root.to == -2; accessible-enabled: !root.busy; clicked => { if !root.busy { root.to = -2; } } }
-        Choice { text: @tr("By hand — I pass the Slatepack text on myself"); chosen: root.to == -1; accessible-enabled: !root.busy; clicked => { if !root.busy { root.to = -1; } } }
-    }
     @children
-    if root.to == -2: Field { label: @tr("Recipient's address"); hint: @tr("grin1… — the wallet there must be open"); mono: true; read-only: root.busy; text <=> root.address; }
-    if root.to == -1: Field { label: @tr("Recipient's address (optional)"); hint: @tr("grin1… — for a payment proof"); mono: true; read-only: root.busy; text <=> root.address; }
-    if root.by-hand: Muted { text: @tr("Delivery is set to “By hand” on the main screen: contacts and Tor are not offered here."); font-size: 12px; }
-    if root.to == -2: Muted { text: @tr("The payment goes over Tor straight to the wallet at this address. You sign it when that wallet replies."); }
-    if root.to == -1: Muted { text: @tr("You pass the text on yourself and paste the reply. An invoice is paid from “Receive”: paste its text there."); font-size: 12px; }
     if root.selected-delivery: VerticalLayout {
         spacing: 4px;
         WalletCheckBox { text: @tr("Automatically finalize after the reply"); enabled: !root.busy; checked <=> root.auto-finalize; }
@@ -1012,11 +1038,62 @@ export component SendSheet inherits Sheet {
     }
 }
 
+component OutputPick inherits Rectangle {
+    in property <bool> enabled;
+    in property <bool> picked;
+    in property <string> label;
+    callback pick();
+    width: 44px;
+    height: 44px;
+    border-radius: 8px;
+    border-width: focus.has-focus ? 1px : 0px;
+    border-color: Theme.accent;
+    background: touch.has-hover ? Theme.soft : transparent;
+    opacity: root.enabled ? 1 : 0.6;
+    accessible-role: checkbox;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-checkable: true;
+    accessible-checked: root.picked;
+    accessible-action-default => { if root.enabled { root.pick(); } }
+
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: 20px;
+        height: 20px;
+        border-radius: 5px;
+        border-width: 1.5px;
+        border-color: root.picked ? Theme.accent : Theme.muted;
+        background: root.picked ? Theme.accent : transparent;
+        if root.picked: Icon { x: 2px; y: 2px; sign: Icons.tick; size: 16px; tint: Theme.on-accent; }
+    }
+    focus := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (event.text == " " || event.text == "\n") {
+                root.pick();
+                return accept;
+            }
+            reject
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { focus.focus(); root.pick(); }
+    }
+}
+
 // The wallet's unspent outputs and the owner's marks on them (O51).
 export component OutputsSheet inherits Sheet {
     in property <[OutLine]> outs;
     in property <string> error;
+    in property <int> picked-count;
+    in property <string> picked-sum;
     callback keep(int, bool);
+    callback pick(int);
+    callback unpick();
     // K196: collecting into one, and the small ones going along with payments
     in property <bool> gather;
     in property <string> plan;
@@ -1024,24 +1101,63 @@ export component OutputsSheet inherits Sheet {
     in property <bool> busy;
     callback set-gather(bool);
     callback collect-ask();
+    callback collect-picked-ask();
     callback collect-do();
     callback collect-cancel();
+    private property <bool> editable: !root.busy && root.plan == "";
     title: @tr("Outputs");
     card-width: 620px;
-    Muted { text: @tr("Your money is kept in outputs: one for every payment you got and for the change of every payment you made. An output you mark “not to be spent” stays yours, but the wallet passes it by when it pays, and “Available” is shown without it. You take the mark off here whenever you like."); font-size: 13px; wrap: word-wrap; }
+    Explained {
+        title: @tr("Wallet outputs");
+        words: @tr("Your money is kept in outputs: one for every payment you got and for the change of every payment you made. An output you mark “not to be spent” stays yours, but the wallet passes it by when it pays, and “Available” is shown without it. You take the mark off here whenever you like.");
+        small: true;
+    }
     if root.outs.length == 0: Muted { text: @tr("The wallet has no outputs yet"); }
     for o[i] in root.outs: Rectangle {
-        min-height: 44px;
+        min-height: 54px;
         border-radius: 10px;
+        border-width: 1px;
+        border-color: o.picked ? Theme.accent : Theme.line;
         background: Theme.bg;
         HorizontalLayout {
-            padding: 8px;
-            padding-left: 12px;
-            spacing: 10px;
-            Text { text: o.amount; color: o.kept ? Theme.muted : Theme.text; font-family: "DejaVu Sans Mono"; font-size: 14px; font-weight: 700; vertical-alignment: center; min-width: 110px; }
-            Muted { text: (o.state != "" ? o.state + " · " : "") + @tr("block ") + o.block; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; wrap: word-wrap; }
-            VerticalLayout { alignment: center; Btn { text: o.kept ? @tr("✓ Not to be spent") : @tr("Do not spend"); primary: o.kept; font-size: 13px; min-height: 28px; clicked => { root.keep(i, !o.kept); } } }
+            padding: 5px;
+            padding-right: 8px;
+            spacing: 8px;
+            VerticalLayout {
+                alignment: center;
+                width: 44px;
+                if o.free && !o.kept: OutputPick {
+                    picked: o.picked;
+                    label: @tr("Select output") + " " + o.amount;
+                    enabled: root.editable;
+                    pick => { root.pick(i); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                output-amount := Text { text: o.amount; color: o.kept ? Theme.muted : Theme.text; font-family: "DejaVu Sans Mono"; font-size: 14px; font-weight: 700; }
+                Muted { text: (o.state != "" ? o.state + " · " : "") + @tr("block ") + o.block; font-size: 12px; wrap: word-wrap; }
+            }
+            VerticalLayout {
+                alignment: center;
+                Btn {
+                    text: o.kept ? @tr("✓ Not to be spent") : @tr("Do not spend");
+                    primary: o.kept;
+                    compact-caption: true;
+                    min-width: 95px;
+                    min-height: max(38px, self.caption-height + 8px);
+                    font-size: 13px;
+                    accessible-enabled: root.editable;
+                    clicked => { if (root.editable) { root.keep(i, !o.kept); } }
+                }
+            }
         }
+    }
+    if root.picked-count > 0: HorizontalLayout {
+        spacing: 8px;
+        Muted { text: @tr("{} selected · {} GRIN", root.picked-count, root.picked-sum); horizontal-stretch: 1; wrap: word-wrap; vertical-alignment: center; }
+        Btn { text: @tr("Clear selection"); font-size: 13px; min-height: 36px; accessible-enabled: root.editable; clicked => { if (root.editable) { root.unpick(); } } }
     }
     Rectangle {
         border-radius: 10px;
@@ -1049,27 +1165,54 @@ export component OutputsSheet inherits Sheet {
         VerticalLayout {
             padding: 12px;
             spacing: 8px;
-            Text { text: @tr("Many small outputs"); color: Theme.text; font-size: 13px; font-weight: 700; }
-            Muted { text: @tr("Every output a payment spends adds to its fee, and a wallet restored from the words shows each as a line of its own in other programs. You can make one output of many: the wallet pays itself, for a fee. It is one transaction in the chain, and whoever looks at the chain sees from it that these outputs had one owner."); font-size: 13px; wrap: word-wrap; }
-            if root.plan == "": HorizontalLayout {
-                spacing: 8px;
-                alignment: start;
-                Btn { text: @tr("Collect into one"); font-size: 13px; min-height: 30px; clicked => { root.collect-ask(); } }
-                Btn { text: root.gather ? @tr("✓ Small ones go along with payments") : @tr("Take small ones along with payments"); primary: root.gather; font-size: 13px; min-height: 30px; clicked => { root.set-gather(!root.gather); } }
+            Explained {
+                title: @tr("Many small outputs");
+                words: @tr("Every output a payment spends adds to its fee, and a wallet restored from the words shows each as a line of its own in other programs. You can make one output of many: the wallet pays itself, for a fee. It is one transaction in the chain, and whoever looks at the chain sees from it that these outputs had one owner.");
+                small: true;
+            }
+            if root.plan == "": VerticalLayout {
+                spacing: 6px;
+                if root.picked-count == 0: Btn {
+                    text: @tr("Collect into one");
+                    font-size: 13px;
+                    compact-caption: true;
+                    min-height: max(36px, self.caption-height + 8px);
+                    accessible-enabled: root.editable;
+                    clicked => { if (root.editable) { root.collect-ask(); } }
+                }
+                if root.picked-count > 0: Btn {
+                    text: @tr("Collect into main account (m/0/0)");
+                    primary: root.editable && root.picked-count >= 2;
+                    font-size: 13px;
+                    compact-caption: true;
+                    min-height: max(36px, self.caption-height + 8px);
+                    accessible-enabled: root.editable && root.picked-count >= 2;
+                    clicked => { if (root.editable && root.picked-count >= 2) { root.collect-picked-ask(); } }
+                }
+                if root.picked-count == 1: Muted { text: @tr("Select at least two available outputs."); font-size: 12px; wrap: word-wrap; }
+                Btn {
+                    text: root.gather ? @tr("✓ Small ones go along with payments") : @tr("Take small ones along with payments");
+                    primary: root.gather;
+                    font-size: 13px;
+                    compact-caption: true;
+                    min-height: max(36px, self.caption-height + 8px);
+                    accessible-enabled: root.editable;
+                    clicked => { if (root.editable) { root.set-gather(!root.gather); } }
+                }
             }
             if root.plan == "" && root.gather: Muted { text: @tr("A payment that has change now also spends up to eight of the smallest outputs, and they come back inside the change. The amount paid is the same; the fee is a little higher; the outputs spent together are seen to have one owner. Marked outputs are not touched."); font-size: 13px; wrap: word-wrap; }
             if root.plan != "": Text { text: root.plan; color: Theme.warn; font-size: 13px; wrap: word-wrap; }
             if root.plan != "": HorizontalLayout {
                 spacing: 8px;
                 alignment: start;
-                Btn { text: root.busy ? @tr("Signing…") : @tr("Collect"); primary: true; font-size: 13px; min-height: 30px; clicked => { if (!root.busy) { root.collect-do(); } } }
-                Btn { text: @tr("Cancel"); font-size: 13px; min-height: 30px; clicked => { if (!root.busy) { root.collect-cancel(); } } }
+                Btn { text: root.busy ? @tr("Signing…") : @tr("Collect"); primary: true; font-size: 13px; min-height: 36px; accessible-enabled: !root.busy; clicked => { if (!root.busy) { root.collect-do(); } } }
+                Btn { text: @tr("Cancel"); font-size: 13px; min-height: 36px; accessible-enabled: !root.busy; clicked => { if (!root.busy) { root.collect-cancel(); } } }
             }
             if root.done != "": Text { text: root.done; color: Theme.accent; font-size: 13px; wrap: word-wrap; }
         }
     }
     if root.error != "": Text { text: root.error; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
-    Btn { text: @tr("Done"); primary: true; height: 46px; clicked => { root.close(); } }
+    Btn { text: @tr("Done"); primary: !root.busy; height: 46px; accessible-enabled: !root.busy; clicked => { if (!root.busy) { root.close(); } } }
 }
 
 // A Slatepack text to pass on, and — when an answer is expected — a place
@@ -1305,8 +1448,14 @@ export component ContactSheet inherits Sheet {
     in property <string> code;
     callback show-code();
     callback check(bool);
+    callback mismatch();
     in property <string> start-name;
     in property <string> start-address;
+    in property <string> stored-key;
+    in property <string> stored-address;
+    private property <bool> can-compare: root.stored-key != "" && root.stored-address != "" && root.address == root.stored-address;
+    private property <bool> mismatch-reported: false;
+    changed can-compare => { root.mismatch-reported = false; }
     property <string> name: root.start-name;
     property <string> npub;
     property <string> address: root.start-address;
@@ -1315,24 +1464,111 @@ export component ContactSheet inherits Sheet {
     if root.editing: Muted { text: @tr("The name and the wallet address can be changed. The message key cannot: with another key it is another contact — add that one and delete this."); }
     Field { label: @tr("Name"); hint: @tr("what you call them"); text <=> root.name; }
     if !root.editing: Field { label: @tr("Message key"); hint: "npub1…"; mono: true; with-paste: true; text <=> root.npub; }
-    Field { label: @tr("Wallet address (optional)"); hint: "grin1…"; mono: true; with-paste: true; text <=> root.address; }
+    grin-address-field := Field { label: @tr("Wallet address (optional)"); hint: "grin1…"; mono: true; with-paste: true; text <=> root.address; }
     if root.editing: Rectangle {
         background: Theme.bg;
         border-radius: 10px;
         VerticalLayout {
             padding: 12px;
             spacing: 8px;
-            Text { text: root.checked ? @tr("✓ Checked: you compared the check code with this contact") : @tr("Is it really them?"); color: Theme.text; font-size: 13px; font-weight: 700; wrap: word-wrap; }
-            Muted { text: @tr("Both wallets show the same six words when each has the other's message key and address right. Compare them with the contact over another channel — a call, another messenger, in person. They are not the words of your wallet and are no secret. The same words mean nobody swapped a key or an address between you; they do not prove who the person is."); font-size: 12px; }
-            if root.code != "": Text { text: root.code; color: Theme.text; font-family: "DejaVu Sans Mono"; font-size: 15px; font-weight: 700; wrap: word-wrap; }
-            HorizontalLayout {
-                spacing: 8px;
-                alignment: start;
-                if root.code == "": Btn { text: @tr("Show the check code"); font-size: 13px; min-height: 30px; clicked => { root.show-code(); } }
-                if root.code != "" && !root.checked: Btn { text: @tr("They are the same"); primary: true; font-size: 13px; min-height: 30px; clicked => { root.check(true); } }
-                if root.checked: Btn { text: @tr("Take the mark off"); font-size: 13px; min-height: 30px; clicked => { root.check(false); } }
+            Heading { text: @tr("Check contact details"); font-size: 15px; wrap: word-wrap; }
+            Muted { text: @tr("To check the phrase, each wallet must have both of the other person's details saved: their public Nostr key (npub…) and Grin address (grin1… or tgrin1…)."); font-size: 13px; wrap: word-wrap; }
+            Muted { text: @tr("Public Nostr key"); font-size: 12px; font-weight: 700; }
+            Text {
+                text: root.stored-key == "" ? @tr("Missing") : root.stored-key;
+                color: root.stored-key == "" ? Theme.warn : Theme.text;
+                font-family: "DejaVu Sans Mono";
+                font-size: 13px;
+                wrap: char-wrap;
             }
-            Muted { text: @tr("Save a changed address first: the code is of the saved one, and the mark goes when the address changes."); font-size: 12px; }
+            Muted { text: @tr("Grin address"); font-size: 12px; font-weight: 700; }
+            Text {
+                text: root.stored-address == "" ? @tr("Missing") : root.stored-address;
+                color: root.stored-address == "" ? Theme.warn : Theme.text;
+                font-family: "DejaVu Sans Mono";
+                font-size: 13px;
+                wrap: char-wrap;
+            }
+            if root.stored-key != "" && root.stored-address == "": Muted {
+                text: @tr("Save the Grin address before you start the check.");
+                color: Theme.warn;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+            if root.stored-key != "" && root.stored-address == "" && root.address == "": Btn {
+                text: @tr("Add Grin address");
+                font-size: 13px;
+                compact-caption: true;
+                min-height: max(36px, self.caption-height + 8px);
+                accessible-enabled: !root.busy;
+                clicked => { if (!root.busy) { grin-address-field.focus-it(); } }
+            }
+            if root.stored-address != "" && root.address != root.stored-address: Muted {
+                text: @tr("Save a changed address first: the code is of the saved one, and the mark goes when the address changes.");
+                color: Theme.warn;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+            if root.can-compare: Muted {
+                text: @tr("Compare all six words with your contact over a trusted channel, for example by calling them.");
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+            if root.can-compare && root.mismatch-reported: Text {
+                text: "! " + @tr("Check phrase does not match");
+                color: #FF786F;
+                font-size: 13px;
+                font-weight: 700;
+                wrap: word-wrap;
+            }
+            if root.can-compare && root.checked && !root.mismatch-reported: Text {
+                text: "✓ " + @tr("Check phrase matches");
+                color: Theme.state-ok;
+                font-size: 13px;
+                font-weight: 700;
+                wrap: word-wrap;
+            }
+            if root.can-compare && root.code != "": Text { text: root.code; color: Theme.text; font-family: "DejaVu Sans Mono"; font-size: 15px; font-weight: 700; wrap: word-wrap; }
+            if root.code == "" || !root.can-compare: Btn {
+                text: @tr("Show the check code");
+                font-size: 13px;
+                compact-caption: true;
+                min-height: max(36px, self.caption-height + 8px);
+                accessible-enabled: root.can-compare && !root.busy;
+                opacity: root.can-compare && !root.busy ? 1.0 : 0.65;
+                clicked => { if (root.can-compare && !root.busy) { root.show-code(); } }
+            }
+            if root.can-compare && root.code != "" && !root.checked: Btn {
+                text: @tr("They are the same");
+                primary: true;
+                font-size: 13px;
+                compact-caption: true;
+                min-height: max(36px, self.caption-height + 8px);
+                accessible-enabled: !root.busy;
+                clicked => { if (!root.busy) { root.mismatch-reported = false; root.check(true); } }
+            }
+            if root.can-compare && root.code != "" && !root.mismatch-reported: Btn {
+                text: @tr("Words do not match");
+                font-size: 13px;
+                compact-caption: true;
+                min-height: max(36px, self.caption-height + 8px);
+                accessible-enabled: !root.busy;
+                clicked => {
+                    if (!root.busy) {
+                        root.mismatch-reported = true;
+                        root.mismatch();
+                        if (root.checked) { root.check(false); }
+                    }
+                }
+            }
+            if root.can-compare && root.checked: Btn {
+                text: @tr("Take the mark off");
+                font-size: 13px;
+                compact-caption: true;
+                min-height: max(36px, self.caption-height + 8px);
+                accessible-enabled: !root.busy;
+                clicked => { if (!root.busy) { root.check(false); } }
+            }
         }
     }
     if root.error != "": Text { text: root.error; color: Theme.warn; font-size: 14px; wrap: word-wrap; }

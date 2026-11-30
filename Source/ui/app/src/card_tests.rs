@@ -397,15 +397,13 @@ fn desktop_conversation_spans_the_deck_and_all_contacts_remain_selectable() -> R
         second: "Decline payment".into(),
     }]));
     screen.paint(width);
-    let quick = element(&app, "Dashboard::quick-cards")?;
     let pending = element(&app, "Dashboard::waiting-actions")?;
     assert!((pending.absolute_position().x - ops.absolute_position().x).abs() < 1.);
     assert!((pending.size().width - ops.size().width).abs() < 1.);
     assert!(pending.absolute_position().y >= ops.absolute_position().y + ops.size().height);
-    assert!((chat.absolute_position().x - quick.absolute_position().x).abs() < 1.);
-    assert!((chat.size().width - quick.size().width).abs() < 1.);
-    assert!((chat.absolute_position().y - pending.absolute_position().y).abs() < 1.);
-    assert!((chat.size().height - pending.size().height).abs() < 1.);
+    assert!((chat.absolute_position().x - deck.absolute_position().x).abs() < 1.);
+    assert!((chat.size().width - deck.size().width).abs() < 1.);
+    assert!(chat.absolute_position().y >= pending.absolute_position().y + pending.size().height);
     assert!(chat.size().height >= 390.);
     button(&app, "Accept payment")?.invoke_accessible_default_action();
     assert_eq!(pending_action.get(), Some((0, true)));
@@ -430,7 +428,8 @@ fn desktop_conversation_spans_the_deck_and_all_contacts_remain_selectable() -> R
     app.set_search_progress(-1.);
     relays.invoke_accessible_default_action();
     screen.paint(width);
-    button(&app, "Use Tor for Nostr")?;
+    button(&app, "Payment relays — What is this?")?;
+    button(&app, "Chat relays — What is this?")?;
     Ok(())
 }
 
@@ -457,6 +456,7 @@ fn desktop_chat_starts_in_view_with_a_full_payment_history() -> Result<(), Box<d
             amount: "+8.04818687".into(),
             tone: 1,
             show: i == 0,
+            cancelled: false,
         }).collect()));
         screen.paint(width);
 
@@ -477,7 +477,146 @@ fn desktop_chat_starts_in_view_with_a_full_payment_history() -> Result<(), Box<d
         element(&app, "OpsCard::preview-slatepack")?.invoke_accessible_default_action();
         assert_eq!(opened.get(), 0);
         element(&app, "OpsCard::all-payments")?.invoke_accessible_default_action();
-        assert_eq!(app.get_page(), 5);
+        assert_eq!(app.get_page(), 1);
+        assert_eq!(app.get_sheet(), 21);
+        app.hide()?;
+    }
+    Ok(())
+}
+
+#[test]
+fn history_tabs_filter_without_changing_payment_actions() -> Result<(), Box<dyn std::error::Error>>
+{
+    if !crate::package01_tests::in_layout_test_process(
+        "card_tests::history_tabs_filter_without_changing_payment_actions",
+    )? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    for (width, row_id) in [
+        (360, "OpsPage::narrow-operation"),
+        (1280, "OpsPage::wide-operation"),
+    ] {
+        let app = screen.open(width)?;
+        crate::set_language(&app, "en");
+        app.set_op_contacts(crate::model(vec!["Harley".into(), "Mira".into()]));
+        let operations = [
+            ("Mira", true, false, false),
+            ("Harley", false, true, true),
+            ("Harley", false, false, false),
+            ("Harley", false, true, false),
+        ];
+        app.set_all_ops(crate::model(
+            operations
+                .into_iter()
+                .map(|(contact, incoming, cancelled, show)| crate::ui::OpLine {
+                    who: contact.into(),
+                    sub: "Test payment".into(),
+                    amount: "0.10".into(),
+                    tone: 0,
+                    show,
+                    block: "—".into(),
+                    incoming,
+                    contact: contact.into(),
+                    cancelled,
+                })
+                .collect(),
+        ));
+        let payment = Rc::new(Cell::new(None));
+        let observed = payment.clone();
+        app.on_op_show(move |index| observed.set(Some(index)));
+        app.set_sheet(21);
+        screen.paint(width);
+
+        let row_count = || ElementHandle::find_by_element_id(&app, row_id).count();
+        assert_eq!(row_count(), 4);
+        for (label, count) in [("Incoming", 1), ("Outgoing", 3), ("Canceled", 2)] {
+            let tab = button(&app, label)?;
+            let x = tab.absolute_position().x;
+            assert!(x >= 0. && x + tab.size().width <= f32::from(width));
+            assert!(tab.size().height <= 56.);
+            tab.invoke_accessible_default_action();
+            screen.paint(width);
+            assert_eq!(row_count(), count, "{label} at {width}px");
+        }
+        button(&app, "Show the Slatepack text")?.invoke_accessible_default_action();
+        assert_eq!(payment.get(), Some(1));
+        button(&app, "By contact")?.invoke_accessible_default_action();
+        screen.paint(width);
+        assert_eq!(row_count(), 3);
+        button(&app, "Mira")?.invoke_accessible_default_action();
+        screen.paint(width);
+        assert_eq!(row_count(), 1);
+        button(&app, "All")?.invoke_accessible_default_action();
+        screen.paint(width);
+        assert_eq!(row_count(), 4);
+        let close = element(&app, "OpsPage::history-close")?;
+        assert!(close.size().width <= 160.);
+        assert!(close.absolute_position().x > f32::from(width) * 0.55);
+        close.invoke_accessible_default_action();
+        assert_eq!(app.get_sheet(), 0);
+        app.hide()?;
+    }
+    Ok(())
+}
+
+#[test]
+fn output_selection_stays_compact_and_separate_from_the_spending_mark() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::output_selection_stays_compact_and_separate_from_the_spending_mark")? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    for width in [360, 1280] {
+        let app = screen.open(width)?;
+        crate::set_language(&app, "en");
+        let outputs = |selected| crate::model([
+            ("1.20", true, false, selected),
+            ("2.30", true, true, false),
+            ("3.40", false, false, false),
+        ].into_iter().map(|(amount, free, kept, picked)| crate::ui::OutLine {
+            amount: amount.into(), block: "41".into(), state: "".into(), free, kept, picked,
+        }).collect());
+        let selection = Rc::new(Cell::new(None));
+        let observe = selection.clone();
+        app.on_out_pick(move |index| observe.set(Some(index)));
+        let mark = Rc::new(Cell::new(None));
+        let observe = mark.clone();
+        app.on_out_keep(move |index, keep| observe.set(Some((index, keep))));
+        app.set_outs(outputs(false));
+        app.set_sheet(13);
+        screen.paint(width);
+
+        let checkbox = |label: &str| ElementHandle::find_by_accessible_label(&app, label)
+            .find(|item| item.accessible_role() == Some(AccessibleRole::Checkbox));
+        let check = checkbox("Select output 1.20").checked()?;
+        assert_eq!(check.accessible_checked(), Some(false));
+        assert!((44. ..=46.).contains(&check.size().width));
+        assert!((44. ..=46.).contains(&check.size().height));
+        assert!(checkbox("Select output 2.30").is_none());
+        assert!(checkbox("Select output 3.40").is_none());
+        let mut amounts = ElementHandle::find_by_element_id(&app, "OutputsSheet::output-amount");
+        let first_x = amounts.next().checked()?.absolute_position().x;
+        assert!(first_x >= check.absolute_position().x + check.size().width);
+        assert_eq!(amounts.count(), 2);
+        for amount in ElementHandle::find_by_element_id(&app, "OutputsSheet::output-amount") {
+            assert!((amount.absolute_position().x - first_x).abs() < 1.);
+        }
+
+        check.invoke_accessible_default_action();
+        assert_eq!(selection.get(), Some(0));
+        assert_eq!(mark.get(), None);
+        app.set_outs(outputs(true));
+        screen.paint(width);
+        assert_eq!(checkbox("Select output 1.20").checked()?.accessible_checked(), Some(true));
+        button(&app, "Do not spend")?.invoke_accessible_default_action();
+        assert_eq!(mark.get(), Some((0, true)));
+        app.set_collect_busy(true);
+        screen.paint(width);
+        let check = checkbox("Select output 1.20").checked()?;
+        assert_eq!(check.accessible_enabled(), Some(false));
+        selection.set(None);
+        check.invoke_accessible_default_action();
+        assert_eq!(selection.get(), None);
         app.hide()?;
     }
     Ok(())
@@ -615,6 +754,10 @@ fn access_warning_and_long_path_actions_fit_without_losing_the_path() -> Result<
         });
         screen.paint(width);
 
+        assert!(button(&app, "Проверить доступ").is_err());
+        element(&app, "WalletActions::problems-button")?.invoke_accessible_default_action();
+        screen.paint(width);
+        assert_eq!(app.get_sheet(), 19);
         let caption = element(&app, if stacked {
             "StorageWarning::stacked-caption"
         } else {
@@ -629,7 +772,6 @@ fn access_warning_and_long_path_actions_fit_without_losing_the_path() -> Result<
             assert!(warning.absolute_position().y >= caption.absolute_position().y + caption.size().height);
         } else {
             assert!(warning_x >= caption.absolute_position().x + caption.size().width);
-            assert!(warning_x < 580., "warning action stretched across the desktop");
         }
         warning.invoke_accessible_default_action();
         screen.paint(width);
