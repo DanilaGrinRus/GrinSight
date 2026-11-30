@@ -652,11 +652,6 @@ pub(crate) fn update_has_pending_signing() -> bool {
     })
 }
 
-#[cfg(target_os = "android")]
-pub(crate) fn update_service_client() -> Option<Arc<Client>> {
-    client()
-}
-
 thread_local! {
     static SESSION: RefCell<Arc<()>> = RefCell::new(Arc::new(()));
 }

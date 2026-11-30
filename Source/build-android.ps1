@@ -186,7 +186,6 @@ Say "version: $version (code $versionCode)"
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <application
         android:label="GrinSight"
         android:icon="@mipmap/ic_launcher"
@@ -202,7 +201,6 @@ Say "version: $version (code $versionCode)"
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="A wallet keeps its process running to receive payments and messages while its window is closed." />
         </service>
-        <receiver android:name=".UpdateInstallResult" android:exported="false" />
         <activity
             android:name=".FlyActivity"
             android:exported="true"
@@ -217,6 +215,9 @@ Say "version: $version (code $versionCode)"
     </application>
 </manifest>
 '@.Replace('@CODE@', "$versionCode").Replace('@NAME@', $version) | Out-File -FilePath $manifest -Encoding utf8
+if ((Get-Content -LiteralPath $manifest -Raw) -match 'REQUEST_INSTALL_PACKAGES|INSTALL_PACKAGES|UpdateInstallResult') {
+    Say "manifest must not request package installs"; exit 1
+}
 $flat = Join-Path $out 'res.zip'
 $c = Tool (Join-Path $bt 'aapt2.exe') @('compile', '--dir', $res, '-o', $flat)
 if ($c -ne 0) { Say "aapt2 compile failed"; exit 1 }

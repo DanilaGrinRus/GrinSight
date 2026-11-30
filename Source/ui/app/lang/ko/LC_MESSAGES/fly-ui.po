@@ -4519,8 +4519,14 @@ msgstr "직접 연결하면 GitHub에서 내 IP 주소를 볼 수 있습니다."
 msgid "Connect directly"
 msgstr "직접 연결"
 
-msgid "Allow GrinSight to install apps in Android settings, then try again."
-msgstr "Android 설정에서 GrinSight의 앱 설치를 허용한 뒤 다시 시도하세요."
+msgid "Version v{} is signed and verified. Download the APK from the release page and open it to update."
+msgstr "v{} 버전은 서명이 확인되었습니다. 릴리스 페이지에서 APK를 내려받아 열면 업데이트됩니다."
+
+msgid "Install it over this version. Removing GrinSight first deletes the wallet files on this phone."
+msgstr "지금 버전 위에 설치하세요. GrinSight를 먼저 삭제하면 이 휴대폰의 지갑 파일이 삭제됩니다."
+
+msgid "Open release page"
+msgstr "릴리스 페이지 열기"
 
 #. runtime
 msgid "Nostr settings changed in another window. Reopen the editor and try again."

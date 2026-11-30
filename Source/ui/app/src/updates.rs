@@ -1,13 +1,14 @@
 //! Update UI and process lifetime. The chain helper is the only network client.
 use crate::{
     ui::{ReleaseNews, UpdatePhase},
-    update_install::{self, InstallError, InstallOutcome, Target},
+    update_install::{self, Target},
     App, Args, APP_VERSION,
 };
-use fly_update::{
-    Asset, VerifiedAsset, MANIFEST_FILENAME, MAX_SIGNATURE_BYTES, MAX_SUMS_BYTES,
-    SIGNATURE_FILENAME,
-};
+#[cfg(not(target_os = "android"))]
+use crate::update_install::{InstallError, InstallOutcome};
+use fly_update::{Asset, MANIFEST_FILENAME, SIGNATURE_FILENAME};
+#[cfg(not(target_os = "android"))]
+use fly_update::{VerifiedAsset, MAX_SIGNATURE_BYTES, MAX_SUMS_BYTES};
 use slint::ComponentHandle;
 use std::{
     fs::{self, File, OpenOptions},
@@ -114,6 +115,7 @@ fn check_file(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
+#[cfg(not(target_os = "android"))]
 fn read_limited(path: &Path, limit: usize) -> io::Result<Vec<u8>> {
     check_file(path)?;
     let mut bytes = Vec::new();
@@ -185,11 +187,10 @@ enum Failure {
     Cancelled,
     Busy,
     Install,
+    #[cfg(not(target_os = "android"))]
     Lock,
     #[cfg(any(windows, target_os = "linux", all(test, not(target_os = "android"))))]
     Rollback,
-    #[cfg(target_os = "android")]
-    AndroidPermission,
 }
 
 impl Failure {
@@ -213,15 +214,15 @@ impl Failure {
             Self::Cancelled => 4,
             Self::Busy => 5,
             Self::Install => 6,
+            #[cfg(not(target_os = "android"))]
             Self::Lock => 7,
             #[cfg(any(windows, target_os = "linux", all(test, not(target_os = "android"))))]
             Self::Rollback => 8,
-            #[cfg(target_os = "android")]
-            Self::AndroidPermission => 9,
         }
     }
 }
 
+#[cfg(not(target_os = "android"))]
 impl From<InstallError> for Failure {
     fn from(error: InstallError) -> Self {
         match error {
@@ -231,7 +232,6 @@ impl From<InstallError> for Failure {
             InstallError::FileAccess => Self::Storage,
             #[cfg(any(windows, target_os = "linux", all(test, not(target_os = "android"))))]
             InstallError::AnotherUpdate => Self::Busy,
-            #[cfg(not(target_os = "android"))]
             InstallError::StartFailed => Self::Install,
             #[cfg(any(windows, target_os = "linux", all(test, not(target_os = "android"))))]
             InstallError::RollbackFailed => Self::Rollback,
@@ -409,6 +409,7 @@ fn reset_direct(ctx: &Context) {
 }
 
 fn begin(app: &App, ctx: Arc<Context>, chosen: Selection, download: bool) {
+    let download = download && !cfg!(target_os = "android");
     let news = app.global::<ReleaseNews>();
     if news.get_version().as_str() != chosen.version {
         return;
@@ -580,6 +581,7 @@ fn discard_verified(ctx: &Context, chosen: &Selection) {
     }
 }
 
+#[cfg(not(target_os = "android"))]
 fn staged(ctx: &Context, chosen: &Selection) -> Result<(PathBuf, VerifiedAsset), Failure> {
     let asset = ctx.target.asset();
     let dir = ready_directory(&ctx.dir, &chosen.version, asset);
@@ -596,6 +598,7 @@ fn staged(ctx: &Context, chosen: &Selection) -> Result<(PathBuf, VerifiedAsset),
     Ok((package, verified))
 }
 
+#[cfg(not(target_os = "android"))]
 fn install_verified(app: &App, ctx: Arc<Context>) {
     let chosen = ctx
         .selection
@@ -626,15 +629,6 @@ fn install_verified(app: &App, ctx: Arc<Context>) {
                 }
                 Ok(outcome)
             })();
-            #[cfg(target_os = "android")]
-            if let Ok(InstallOutcome::Android { apk, sha256 }) = result {
-                // The service copies the verified bytes into its private session.
-                // Release our lock after it has accepted those bytes.
-                let _ = weak.upgrade_in_event_loop(move |app| {
-                    install_android(&app, ctx, chosen, apk, sha256);
-                });
-                return;
-            }
             let _ = weak.upgrade_in_event_loop(move |app| {
                 app.set_busy(false);
                 match result {
@@ -656,82 +650,6 @@ fn install_verified(app: &App, ctx: Arc<Context>) {
                         app.global::<ReleaseNews>()
                             .set_update_phase(UpdatePhase::Done);
                     }
-                    #[cfg(target_os = "android")]
-                    Ok(InstallOutcome::Android { .. }) => {}
-                    Err(why) => failed(&app, why, false),
-                }
-            });
-        })
-        .is_err()
-    {
-        app.set_busy(false);
-        failed(app, Failure::Install, false);
-    }
-}
-
-#[cfg(target_os = "android")]
-fn install_android(app: &App, ctx: Arc<Context>, chosen: Selection, apk: PathBuf, sha256: String) {
-    let Some(client) = crate::live::update_service_client() else {
-        app.set_busy(false);
-        return failed(app, Failure::Install, false);
-    };
-    let weak = app.as_weak();
-    if std::thread::Builder::new()
-        .name("android-update".into())
-        .spawn(move || {
-            use serde_json::{json, Value};
-            let session = (|| {
-                let _lock = open_lock(&ctx.dir).map_err(|_| Failure::Busy)?;
-                let result = client
-                    .call(
-                        "service.install_update",
-                        json!({ "apk": apk, "sha256": sha256 }),
-                        Duration::from_secs(120),
-                    )
-                    .map_err(|error| match error {
-                        fly_host_link::CallError::Rpc { name, message, .. }
-                            if name == "update_install" && message == "permission" =>
-                        {
-                            Failure::AndroidPermission
-                        }
-                        _ => Failure::Install,
-                    })?;
-                result
-                    .get("session")
-                    .and_then(Value::as_u64)
-                    .ok_or(Failure::Install)
-            })();
-            let status = session.and_then(|session| {
-                discard_verified(&ctx, &chosen);
-                let _ = weak.upgrade_in_event_loop(|app| {
-                    app.global::<ReleaseNews>()
-                        .set_update_phase(UpdatePhase::SystemPending);
-                });
-                let started = Instant::now();
-                while started.elapsed() < Duration::from_secs(300) {
-                    std::thread::sleep(Duration::from_secs(1));
-                    let report = client
-                        .call(
-                            "service.install_update_status",
-                            json!({ "session": session }),
-                            Duration::from_secs(10),
-                        )
-                        .map_err(|_| Failure::Install)?;
-                    match report.get("status").and_then(Value::as_str) {
-                        Some("success") => return Ok(()),
-                        Some("cancelled") => return Err(Failure::Cancelled),
-                        Some("pending") => {}
-                        _ => return Err(Failure::Install),
-                    }
-                }
-                Err(Failure::Install)
-            });
-            let _ = weak.upgrade_in_event_loop(move |app| {
-                app.set_busy(false);
-                match status {
-                    Ok(()) => app
-                        .global::<ReleaseNews>()
-                        .set_update_phase(UpdatePhase::Done),
                     Err(why) => failed(&app, why, false),
                 }
             });
@@ -746,6 +664,7 @@ fn install_android(app: &App, ctx: Arc<Context>, chosen: Selection, apk: PathBuf
 pub(crate) fn wire(app: &App, args: &Args) -> Option<Watch> {
     let news = app.global::<ReleaseNews>();
     news.set_update_phase(UpdatePhase::Unavailable);
+    news.set_update_manual(cfg!(target_os = "android"));
     args.host.as_ref()?;
     let settings = crate::settings_path(args)?;
     let root = settings.parent()?;
@@ -811,23 +730,26 @@ pub(crate) fn wire(app: &App, args: &Args) -> Option<Watch> {
             begin(&app, c.clone(), chosen, resuming);
         }
     });
-    let weak = app.as_weak();
-    let c = ctx.clone();
-    news.on_update_download(move || {
-        let Some(app) = weak.upgrade() else { return };
-        let news = app.global::<ReleaseNews>();
-        if news.get_update_phase() != UpdatePhase::Ready {
-            return;
-        }
-        let chosen = c
-            .selection
-            .lock()
-            .ok()
-            .and_then(|selected| selected.clone());
-        if let Some(chosen) = chosen.filter(|s| s.version == news.get_version().as_str()) {
-            begin(&app, c.clone(), chosen, true);
-        }
-    });
+    #[cfg(not(target_os = "android"))]
+    {
+        let weak = app.as_weak();
+        let c = ctx.clone();
+        news.on_update_download(move || {
+            let Some(app) = weak.upgrade() else { return };
+            let news = app.global::<ReleaseNews>();
+            if news.get_update_phase() != UpdatePhase::Ready {
+                return;
+            }
+            let chosen = c
+                .selection
+                .lock()
+                .ok()
+                .and_then(|selected| selected.clone());
+            if let Some(chosen) = chosen.filter(|s| s.version == news.get_version().as_str()) {
+                begin(&app, c.clone(), chosen, true);
+            }
+        });
+    }
     let weak = app.as_weak();
     let c = ctx.clone();
     news.on_update_retry(move || {
@@ -880,42 +802,45 @@ pub(crate) fn wire(app: &App, args: &Args) -> Option<Watch> {
             _ => {}
         }
     });
-    let weak = app.as_weak();
-    let c = ctx.clone();
-    news.on_update_install(move || {
-        let Some(app) = weak.upgrade() else { return };
-        let news = app.global::<ReleaseNews>();
-        let selected = c.selection.lock().is_ok_and(|chosen| {
-            chosen
-                .as_ref()
-                .is_some_and(|chosen| chosen.version == news.get_version().as_str())
+    #[cfg(not(target_os = "android"))]
+    {
+        let weak = app.as_weak();
+        let c = ctx.clone();
+        news.on_update_install(move || {
+            let Some(app) = weak.upgrade() else { return };
+            let news = app.global::<ReleaseNews>();
+            let selected = c.selection.lock().is_ok_and(|chosen| {
+                chosen
+                    .as_ref()
+                    .is_some_and(|chosen| chosen.version == news.get_version().as_str())
+            });
+            if news.get_update_phase() != UpdatePhase::Confirm {
+                return;
+            }
+            let pending = app.get_page() != 0 && crate::live::update_has_pending_signing();
+            if pending && !news.get_update_pending_signing() {
+                news.set_update_pending_signing(true);
+                return;
+            }
+            if selected && !app.get_busy() && !app.get_sheet_busy() && news.get_update_host_ready() {
+                news.set_update_phase(UpdatePhase::Installing);
+                app.invoke_leave();
+            }
         });
-        if news.get_update_phase() != UpdatePhase::Confirm {
-            return;
-        }
-        let pending = app.get_page() != 0 && crate::live::update_has_pending_signing();
-        if pending && !news.get_update_pending_signing() {
-            news.set_update_pending_signing(true);
-            return;
-        }
-        if selected && !app.get_busy() && !app.get_sheet_busy() && news.get_update_host_ready() {
-            news.set_update_phase(UpdatePhase::Installing);
-            app.invoke_leave();
-        }
-    });
-    let weak = app.as_weak();
-    let c = ctx.clone();
-    news.on_update_lock_result(move |locked| {
-        let Some(app) = weak.upgrade() else { return };
-        if app.global::<ReleaseNews>().get_update_phase() != UpdatePhase::Installing {
-            return;
-        }
-        if locked {
-            install_verified(&app, c.clone());
-        } else {
-            failed(&app, Failure::Lock, false);
-        }
-    });
+        let weak = app.as_weak();
+        let c = ctx.clone();
+        news.on_update_lock_result(move |locked| {
+            let Some(app) = weak.upgrade() else { return };
+            if app.global::<ReleaseNews>().get_update_phase() != UpdatePhase::Installing {
+                return;
+            }
+            if locked {
+                install_verified(&app, c.clone());
+            } else {
+                failed(&app, Failure::Lock, false);
+            }
+        });
+    }
     Some(Watch(ctx))
 }
 

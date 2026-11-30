@@ -509,9 +509,6 @@ public class CoreService extends Service {
                         restart(text, window);
                         continue;
                     }
-                    if (text.contains("\"service.install_update") && installUpdate(text, window)) {
-                        continue;
-                    }
                     synchronized (lock) {
                         synchronized (windowLock) { if (client != window) break; }
                         if (hostIn == null) break;
@@ -527,45 +524,6 @@ public class CoreService extends Service {
         }, "core-window-in");
         t.setDaemon(true);
         t.start();
-    }
-
-    /** This request comes from our own foreground window, after host.lock. */
-    private boolean installUpdate(String text, Window window) {
-        try {
-            JSONObject request = new JSONObject(text);
-            String method = request.optString("method");
-            boolean status = "service.install_update_status".equals(method);
-            if (!status && !"service.install_update".equals(method)) return false;
-            Object id = request.opt("id");
-            if (!(id instanceof Number)) return true;
-            synchronized (windowLock) { if (client != window) return true; }
-            JSONObject answer = new JSONObject().put("jsonrpc", "2.0").put("id", id);
-            try {
-                JSONObject params = request.getJSONObject("params");
-                JSONObject data = new JSONObject();
-                if (status) {
-                    data.put("status", UpdateInstall.status(this, params.getInt("session")));
-                } else {
-                    data.put("session", UpdateInstall.start(this, params.getString("apk"),
-                            params.getString("sha256")));
-                }
-                answer.put("result", data);
-            } catch (SecurityException denied) {
-                answer.put("error", updateError("permission"));
-            } catch (IOException | IllegalArgumentException | IllegalStateException | JSONException invalid) {
-                answer.put("error", updateError("package"));
-            }
-            byte[] response = (answer + "\n").getBytes(StandardCharsets.UTF_8);
-            writeWindow(window, null, output -> output.write(response));
-            return true;
-        } catch (JSONException invalid) {
-            return false;
-        }
-    }
-
-    private static JSONObject updateError(String reason) throws JSONException {
-        return new JSONObject().put("code", -32049).put("message", reason)
-                .put("data", new JSONObject().put("kind", "update_install").put("reason", reason));
     }
 
     /**

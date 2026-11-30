@@ -4519,8 +4519,14 @@ msgstr "Bei einer direkten Verbindung sieht GitHub Ihre IP-Adresse."
 msgid "Connect directly"
 msgstr "Direkt verbinden"
 
-msgid "Allow GrinSight to install apps in Android settings, then try again."
-msgstr "Erlauben Sie GrinSight in den Android-Einstellungen die Installation von Apps und versuchen Sie es erneut."
+msgid "Version v{} is signed and verified. Download the APK from the release page and open it to update."
+msgstr "Version v{} ist signiert und geprüft. Laden Sie die APK auf der Release-Seite herunter und öffnen Sie sie, um zu aktualisieren."
+
+msgid "Install it over this version. Removing GrinSight first deletes the wallet files on this phone."
+msgstr "Installieren Sie sie über diese Version. Wenn Sie GrinSight zuerst deinstallieren, werden die Wallet-Dateien auf diesem Telefon gelöscht."
+
+msgid "Open release page"
+msgstr "Release-Seite öffnen"
 
 #. runtime
 msgid "Nostr settings changed in another window. Reopen the editor and try again."

@@ -1830,8 +1830,14 @@ msgstr "При прямом подключении GitHub видит ваш IP-�
 msgid "Connect directly"
 msgstr "Подключиться напрямую"
 
-msgid "Allow GrinSight to install apps in Android settings, then try again."
-msgstr "Разрешите GrinSight установку приложений в настройках Android и повторите."
+msgid "Version v{} is signed and verified. Download the APK from the release page and open it to update."
+msgstr "Версия v{} подписана и проверена. Скачайте APK на странице выпуска и откройте его, чтобы обновиться."
+
+msgid "Install it over this version. Removing GrinSight first deletes the wallet files on this phone."
+msgstr "Устанавливайте поверх этой версии. Если сначала удалить GrinSight, файлы кошельков на этом телефоне удалятся."
+
+msgid "Open release page"
+msgstr "Открыть страницу выпуска"
 
 msgid "Nostr settings changed in another window. Reopen the editor and try again."
 msgstr "Настройки Nostr изменились в другом окне. Откройте редактор заново."

@@ -1,16 +1,18 @@
 //! Platform handoff for a newer, signed release. Call after the wallet has locked.
 use crate::Args;
-use fly_update::{version, Asset, VerifiedAsset};
+use fly_update::Asset;
+#[cfg(not(target_os = "android"))]
+use fly_update::{version, VerifiedAsset};
 #[cfg(any(windows, target_os = "linux", all(test, not(target_os = "android"))))]
 use std::ffi::OsString;
 #[cfg(any(windows, target_os = "linux"))]
 use std::io::{Read, Write};
 #[cfg(not(target_os = "android"))]
-use std::process::{Command, Stdio};
 use std::{
     fs::{self, File, Metadata, OpenOptions},
     io::{self, Seek},
     path::{Component, Path, PathBuf},
+    process::{Command, Stdio},
 };
 
 #[derive(Clone)]
@@ -35,6 +37,7 @@ pub(crate) enum Target {
     Android,
 }
 
+#[cfg(not(target_os = "android"))]
 pub(crate) enum InstallOutcome {
     /// The program can quit and let the new copy start.
     #[cfg(windows)]
@@ -45,11 +48,9 @@ pub(crate) enum InstallOutcome {
     /// The system still needs the verified file.
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     AwaitSystem,
-    /// The same-UID Android service copies the file to PackageInstaller.
-    #[cfg(target_os = "android")]
-    Android { apk: PathBuf, sha256: String },
 }
 
+#[cfg(not(target_os = "android"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum InstallError {
     UnverifiedFile,
@@ -58,7 +59,6 @@ pub(crate) enum InstallError {
     BadArchive,
     #[cfg(any(windows, target_os = "linux", all(test, not(target_os = "android"))))]
     AnotherUpdate,
-    #[cfg(not(target_os = "android"))]
     StartFailed,
     #[cfg(any(windows, target_os = "linux", all(test, not(target_os = "android"))))]
     RollbackFailed,
@@ -172,6 +172,7 @@ impl Target {
         }
     }
 
+    #[cfg(not(target_os = "android"))]
     pub(crate) fn install(
         &self,
         verified: &VerifiedAsset,
@@ -183,12 +184,6 @@ impl Target {
         {
             return Err(InstallError::UnverifiedFile);
         }
-        #[cfg(target_os = "android")]
-        let canonical = downloaded
-            .canonicalize()
-            .map_err(|_| InstallError::FileAccess)?;
-        #[cfg(target_os = "android")]
-        let downloaded = canonical.as_path();
         let mut file = open_readonly(downloaded).map_err(|_| InstallError::FileAccess)?;
         verified
             .verify_reader(&mut file)
@@ -232,22 +227,11 @@ impl Target {
             Self::LinuxDeb | Self::LinuxRpm => open_package("/usr/bin/xdg-open", downloaded),
             #[cfg(target_os = "macos")]
             Self::MacOs => open_package("/usr/bin/open", downloaded),
-            #[cfg(target_os = "android")]
-            Self::Android => {
-                let sha256 = verified
-                    .sha256()
-                    .iter()
-                    .map(|byte| format!("{byte:02x}"))
-                    .collect();
-                Ok(InstallOutcome::Android {
-                    apk: downloaded.into(),
-                    sha256,
-                })
-            }
         }
     }
 }
 
+#[cfg(not(target_os = "android"))]
 fn plain(path: &Path) -> io::Result<Metadata> {
     if !path.is_absolute()
         || path
@@ -281,6 +265,7 @@ fn plain(path: &Path) -> io::Result<Metadata> {
     Ok(file)
 }
 
+#[cfg(not(target_os = "android"))]
 fn plain_file(path: &Path) -> io::Result<Metadata> {
     let metadata = plain(path)?;
     if !metadata.is_file() {
@@ -289,6 +274,7 @@ fn plain_file(path: &Path) -> io::Result<Metadata> {
     Ok(metadata)
 }
 
+#[cfg(not(target_os = "android"))]
 fn open_readonly(path: &Path) -> io::Result<File> {
     plain_file(path)?;
     let mut options = OpenOptions::new();

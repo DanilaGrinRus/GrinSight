@@ -19,6 +19,7 @@ export global ReleaseNews {
     in-out property <bool> menu-open;
     in property <UpdatePhase> update-phase;
     in property <bool> update-capable;
+    in property <bool> update-manual;
     in property <bool> update-host-ready;
     in property <bool> update-offer-direct;
     in property <bool> update-direct-selected;
@@ -218,13 +219,13 @@ export component UpdateSheet inherits Sheet {
     }
     ReleaseLink { destination: 2; label: @tr("Website"); url: Settings.language == "en" ? ReleaseNews.site-en-url : ReleaseNews.site-url; }
     if ReleaseNews.link-error: Text { text: @tr("Could not open the browser. Copy the link instead."); color: Theme.warn; wrap: word-wrap; }
-    if root.available && root.phase == UpdatePhase.ready: Btn {
+    if !ReleaseNews.update-manual && root.available && root.phase == UpdatePhase.ready: Btn {
         text: @tr("Update");
         primary: true;
         min-height: 38px;
         clicked => { ReleaseNews.update-download(); }
     }
-    if root.available && (root.phase == UpdatePhase.idle || root.phase == UpdatePhase.unavailable || root.checking
+    if !ReleaseNews.update-manual && root.available && (root.phase == UpdatePhase.idle || root.phase == UpdatePhase.unavailable || root.checking
         || (root.phase == UpdatePhase.failed && ReleaseNews.update-error == 0)): Rectangle {
         min-height: 38px;
         background: Theme.soft;
@@ -233,6 +234,25 @@ export component UpdateSheet inherits Sheet {
         accessible-label: @tr("Update");
         accessible-enabled: false;
         Text { text: @tr("Update"); color: Theme.muted; font-size: 14px; horizontal-alignment: center; vertical-alignment: center; }
+    }
+    if ReleaseNews.update-manual && root.available && root.phase == UpdatePhase.ready: VerticalLayout {
+        spacing: 8px;
+        Muted {
+            text: @tr("Version v{} is signed and verified. Download the APK from the release page and open it to update.", ReleaseNews.version);
+            wrap: word-wrap;
+        }
+        Text {
+            text: @tr("Install it over this version. Removing GrinSight first deletes the wallet files on this phone.");
+            color: Theme.warn;
+            wrap: word-wrap;
+        }
+        Btn {
+            text: @tr("Open release page");
+            primary: true;
+            min-height: 44px;
+            accessible-enabled: !ReleaseNews.opening-link;
+            clicked => { if !ReleaseNews.opening-link { ReleaseNews.link-error = false; ReleaseNews.open-link(1); } }
+        }
     }
     if root.available && (!ReleaseNews.update-capable || root.phase == UpdatePhase.unavailable
         || (root.phase == UpdatePhase.failed && ReleaseNews.update-error == 0)): Muted {
@@ -270,7 +290,7 @@ export component UpdateSheet inherits Sheet {
         min-height: 38px;
         clicked => { if !ReleaseNews.update-cancelling { ReleaseNews.update-cancel(); } }
     }
-    if root.phase == UpdatePhase.confirm: VerticalLayout {
+    if !ReleaseNews.update-manual && root.phase == UpdatePhase.confirm: VerticalLayout {
         spacing: 6px;
         Muted {
             text: @tr("Install the verified update? The wallet will lock first.");
@@ -309,7 +329,6 @@ export component UpdateSheet inherits Sheet {
             : ReleaseNews.update-error == 5 ? @tr("Another update is in progress.")
             : ReleaseNews.update-error == 7 ? @tr("The wallet could not confirm that it is locked.")
             : ReleaseNews.update-error == 8 ? @tr("The update could not restore the previous file automatically.")
-            : ReleaseNews.update-error == 9 ? @tr("Allow GrinSight to install apps in Android settings, then try again.")
             : @tr("The installer could not complete the update.");
         color: Theme.warn;
         wrap: word-wrap;
