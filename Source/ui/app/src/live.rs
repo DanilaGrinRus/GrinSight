@@ -2753,15 +2753,8 @@ fn close_sheet(app: &App) {
     with(|f| {
         f.issued = None;
         f.invoice_pending = None;
-        f.edit_key = None;
     });
-    app.set_contact_editing(false);
     card_ui::reset(app);
-    app.set_contact_stored_address(SharedString::new());
-    app.set_contact_stored_key(SharedString::new());
-    app.set_contact_code(SharedString::new());
-    app.set_contact_peer_check_hint(false);
-    app.set_contact_edit_phrase(0);
     app.set_sheet_busy(false);
     app.set_sheet_error(SharedString::new());
     app.set_sheet(0);
@@ -3328,16 +3321,9 @@ fn install_rest(app: &App) {
             f.invoice_pending = None;
             f.release = None;
             f.issued = None;
-            f.edit_key = None;
         });
         if let Some(app) = for_edit.upgrade() {
-            app.set_contact_editing(false);
             card_ui::reset(&app);
-            app.set_contact_stored_address(SharedString::new());
-            app.set_contact_stored_key(SharedString::new());
-            app.set_contact_code(SharedString::new());
-            app.set_contact_peer_check_hint(false);
-            app.set_contact_edit_phrase(0);
         }
     });
 }
@@ -5754,7 +5740,6 @@ impl Live {
                 app.set_apart_note(SharedString::new());
                 app.set_chat_busy(false);
                 app.set_chat_key(SharedString::new());
-                app.set_contact_peer_check_hint(false);
                 card_ui::reset(&app);
                 app.set_contact_edit_phrase(0);
                 app.global::<crate::ui::ConnectionCheck>().set_open(false);

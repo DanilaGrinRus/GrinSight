@@ -81,10 +81,17 @@ fn invalid(app: &App) {
 }
 
 pub(super) fn reset(app: &App) {
+    with(|f| f.edit_key = None);
+    app.set_contact_editing(false);
     app.set_contact_edit_name(SharedString::new());
     app.set_contact_edit_npub(SharedString::new());
     app.set_contact_edit_address(SharedString::new());
+    app.set_contact_stored_address(SharedString::new());
+    app.set_contact_stored_key(SharedString::new());
+    app.set_contact_code(SharedString::new());
     app.set_contact_checked(false);
+    app.set_contact_peer_check_hint(false);
+    app.set_contact_edit_phrase(0);
     app.set_contact_card_filled(false);
     app.set_contact_card_duplicate(SharedString::new());
     app.set_contact_card_previous_address(SharedString::new());

@@ -105,6 +105,8 @@ fn contact_card_clipboard_prefills_before_the_owner_saves() -> Result<(), Box<dy
     crate::set_language(&app, "en");
     crate::live::wire_test_contact_cards(&app);
     app.set_wallet_name("Wallet".into());
+    let address = fly_safe_display::address_of_key(&[1; 32], false);
+    app.set_address_full(address.as_str().into());
     screen.paint(360);
     button(&app, "My contact card")?.invoke_accessible_default_action();
     assert_eq!(app.get_sheet(), 23);
@@ -125,11 +127,11 @@ fn contact_card_clipboard_prefills_before_the_owner_saves() -> Result<(), Box<dy
     assert!(!app.get_contact_card_filled());
 
     const OTHER: &str = "npub1ccz8l9zpa47k6vz9gphftsrumpw80rjt3nhnefat4symjhrsnmjs38mnyd";
-    *screen.clipboard.borrow_mut() = crate::contact_card::web_link("Other", OTHER, ADDRESS, false).checked()?;
+    *screen.clipboard.borrow_mut() = crate::contact_card::web_link("Other", OTHER, &address, false).checked()?;
     button(&app, "Paste contact card")?.invoke_accessible_default_action();
     assert_eq!(app.get_contact_edit_name(), "Other");
     assert_eq!(app.get_contact_edit_npub(), OTHER);
-    assert_eq!(app.get_contact_edit_address(), ADDRESS);
+    assert_eq!(app.get_contact_edit_address(), address.as_str());
     assert!(app.get_contact_card_filled());
     assert!(app.get_sheet_error().is_empty());
     assert!(!app.get_contact_checked());
@@ -138,7 +140,7 @@ fn contact_card_clipboard_prefills_before_the_owner_saves() -> Result<(), Box<dy
     button(&app, "Paste contact card")?.invoke_accessible_default_action();
     assert_eq!(app.get_contact_edit_name(), "Other");
     assert_eq!(app.get_contact_edit_npub(), OTHER);
-    assert_eq!(app.get_contact_edit_address(), ADDRESS);
+    assert_eq!(app.get_contact_edit_address(), address.as_str());
     assert!(!app.get_sheet_error().is_empty());
     button(&app, "Save contact")?.invoke_accessible_default_action();
     assert_eq!(saves.get(), 1);

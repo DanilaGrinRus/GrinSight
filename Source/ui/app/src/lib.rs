@@ -1213,20 +1213,24 @@ mod snapshot {
         const CONTACT: &str = "npub1ccz8l9zpa47k6vz9gphftsrumpw80rjt3nhnefat4symjhrsnmjs38mnyd";
         let key = app.get_phrase();
         let has_key = app.get_identity_made();
+        let previous_address = app.get_address_full();
+        let address = fly_safe_display::address_of_key(&[1; 32], false);
         app.set_page(1);
         app.set_phrase(OWNER.into());
         app.set_identity_made(true);
+        app.set_address_full(address.as_str().into());
         app.set_sheet(23);
         slint::platform::update_timers_and_animations();
         draw(window, &dir.join(format!("{prefix}my-contact-card.bmp")))?;
         app.set_sheet(0);
         app.set_phrase(key);
         app.set_identity_made(has_key);
+        app.set_address_full(previous_address);
 
         app.set_contact_card_filled(true);
         app.set_contact_edit_name(tr("Paul", "Павел").into());
         app.set_contact_edit_npub(CONTACT.into());
-        app.set_contact_edit_address(SAMPLE_ADDRESS.into());
+        app.set_contact_edit_address(address.into());
         app.set_sheet(6);
         slint::platform::update_timers_and_animations();
         draw(window, &dir.join(format!("{prefix}contact-card-preview.bmp")))?;
