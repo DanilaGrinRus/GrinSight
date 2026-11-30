@@ -172,9 +172,19 @@ impl PipeMailbox {
     /// The first half of [`PipeMailbox::spawn`]: start the process, send
     /// `config` and return without waiting for the answer.
     pub fn spawn_begin(program: &Path, config: &Config, timeout: Duration) -> Result<Starting, String> {
+        Self::launch(program, &[], config, timeout)
+    }
+
+    /// Start the transport on a non-Tor route already authorized by the
+    /// wallet. A route stored in the pipe configuration alone is insufficient.
+    pub fn spawn_begin_without_tor(program: &Path, config: &Config, timeout: Duration) -> Result<Starting, String> {
+        Self::launch(program, &["serve-without-tor"], config, timeout)
+    }
+
+    fn launch(program: &Path, args: &[&str], config: &Config, timeout: Duration) -> Result<Starting, String> {
         let mut hello = config.encode().ok_or("the configuration does not fit a frame")?;
         let start = Self::start_time(config, timeout);
-        let inner = Link::spawn_begin(program, &mut hello, VERSION, start, MAX_FRAME);
+        let inner = Link::spawn_begin_with_args(program, args, &mut hello, VERSION, start, MAX_FRAME);
         wipe(&mut hello);
         let inner = inner.map_err(|why| why.replacen("the process", "the transport process", 1))?;
         Ok(Starting { inner, timeout })

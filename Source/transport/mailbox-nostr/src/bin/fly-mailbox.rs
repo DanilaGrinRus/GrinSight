@@ -1,7 +1,7 @@
 //! The transport process of GrinSight.
 //!
-//! Started by the wallet's process with nothing on the command line. It
-//! reads one start-up message from its standard input (the profile's
+//! Started by the wallet's process for Tor, or with an explicit launch
+//! grant for a non-Tor route. It reads one start-up message from stdin (the profile's
 //! transport identity, contacts, relay and data directory), brings up Tor,
 //! and then answers the six calls of the `Mailbox` port until its input is
 //! closed. It holds no wallet key and takes no part in deciding payments.
@@ -14,9 +14,13 @@ use fly_nostr_research::nostr::contact_session::{ContactSession, SessionError};
 use nostr_sdk::{Keys, PublicKey};
 use fly_paycore_mailbox_pipe::{serve, Config};
 use std::net::SocketAddr;
+use std::ffi::OsString;
 use std::path::Path;
 use std::process::ExitCode;
 use std::time::Duration;
+
+#[path = "fly-mailbox/probe.rs"]
+mod probe;
 
 #[derive(Clone)]
 enum Route {
@@ -51,10 +55,14 @@ impl Connector for RelayConnector {
     }
 }
 
-fn main() -> ExitCode {
+fn serve_mailbox(without_tor_granted: bool) -> ExitCode {
     let stdin = std::io::stdin();
     let stdout = std::io::stdout();
     let outcome = serve(&mut stdin.lock(), &mut stdout.lock(), |config: Config| {
+        let without_tor = config.direct_chat || !config.socks_proxy.is_empty();
+        if without_tor != without_tor_granted || (config.payments_without_tor && !without_tor) {
+            return Err("the transport route does not match the wallet's launch grant".to_string());
+        }
         let start = Duration::from_secs(u64::from(config.start_timeout_secs));
         let relays = relays_of(&config)?;
         let tor_root = Path::new(&config.data_dir).to_path_buf();
@@ -79,5 +87,16 @@ fn main() -> ExitCode {
     match outcome {
         Ok(()) => ExitCode::SUCCESS,
         Err(_) => ExitCode::from(2),
+    }
+}
+
+fn main() -> ExitCode {
+    let args: Vec<OsString> = std::env::args_os().skip(1).collect();
+    match args.as_slice() {
+        [] => serve_mailbox(false),
+        [mode] if mode == "serve-without-tor" => serve_mailbox(true),
+        [mode, scratch, bridge_file, seconds] if mode == "probe-relay" =>
+            probe::run(Path::new(scratch), Path::new(bridge_file), seconds),
+        _ => ExitCode::from(2),
     }
 }

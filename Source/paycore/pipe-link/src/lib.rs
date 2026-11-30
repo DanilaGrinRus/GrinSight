@@ -304,8 +304,22 @@ impl Link {
         start: Duration,
         max_frame: usize,
     ) -> Result<Starting, String> {
+        Self::spawn_begin_with_args(program, &[], hello, version, start, max_frame)
+    }
+
+    /// As [`Link::spawn_begin`], with fixed, non-sensitive arguments
+    /// passed directly to the executable. Secrets belong in `hello`.
+    pub fn spawn_begin_with_args(
+        program: &Path,
+        args: &[&str],
+        hello: &mut [u8],
+        version: u8,
+        start: Duration,
+        max_frame: usize,
+    ) -> Result<Starting, String> {
         let mut command = Command::new(program);
         command
+            .args(args)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())

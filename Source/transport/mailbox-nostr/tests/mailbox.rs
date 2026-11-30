@@ -1084,9 +1084,9 @@ async fn direct_and_proxied_payments_preserve_the_envelopes_across_revocation_an
         socks_proxy: if direct { String::new() } else { proxy.to_string() },
         payments_without_tor: false,
     };
-    let launch = |cfg: &Config| PipeMailbox::spawn(
+    let launch = |cfg: &Config| PipeMailbox::spawn_begin_without_tor(
         std::path::Path::new(env!("CARGO_BIN_EXE_fly-mailbox")), cfg, Duration::from_secs(5)
-    ).checked();
+    ).and_then(|start| start.wait()).checked();
     let mut ac = config(&alice, &bob, &alice_dir, true);
     let mut bc = config(&bob, &alice, &bob_dir, false);
     let dest = bob.public_key().to_bytes();
@@ -1204,9 +1204,9 @@ fn chat_and_payments_use_only_their_configured_relays() -> TestResult {
             socks_proxy: String::new(),
             payments_without_tor: true,
         };
-        PipeMailbox::spawn(
+        PipeMailbox::spawn_begin_without_tor(
             std::path::Path::new(env!("CARGO_BIN_EXE_fly-mailbox")), &config, Duration::from_secs(8),
-        ).checked()
+        ).and_then(|start| start.wait()).checked()
     };
     let mut a = start(&alice, &bob, &alice_dir)?;
     let mut b = start(&bob, &alice, &bob_dir)?;
