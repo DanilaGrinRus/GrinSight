@@ -722,6 +722,7 @@ fn sample_facts() -> sync::Facts {
         direct_chat: false,
         socks_chat: false,
         payments_without_tor: false,
+        legacy_bridges_unreadable: false,
     }
 }
 
