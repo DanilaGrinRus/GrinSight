@@ -4758,3 +4758,72 @@ msgstr "Abgleichen"
 
 msgid "The contact will get a hint to compare the code on their side."
 msgstr "Der Kontakt erhält einen Hinweis, den Prüfcode ebenfalls abzugleichen."
+
+msgid "Bridges: bridges.torproject.org, @GetBridgesBot in Telegram, or an email to bridges@torproject.org."
+msgstr "Brücken gibt es auf bridges.torproject.org, bei @GetBridgesBot in Telegram oder per E-Mail an bridges@torproject.org."
+
+msgid "Check the connection"
+msgstr "Verbindung prüfen"
+
+msgid "Checking the connection"
+msgstr "Verbindung wird geprüft"
+
+#. runtime
+msgid "GitHub replied through {}. Grin nodes and Nostr relays are still unverified."
+msgstr "GitHub hat über {} geantwortet. Grin-Knoten und Nostr-Relays wurden noch nicht geprüft."
+
+msgid "How to connect to the network"
+msgstr "Verbindung zum Netzwerk"
+
+#. runtime
+msgid "No attempt received a reply from GitHub through Tor."
+msgstr "Kein Versuch über Tor hat eine Antwort von GitHub erhalten."
+
+msgid "Skip this way"
+msgstr "Diesen Weg überspringen"
+
+msgid "Start with bridges where Tor is blocked"
+msgstr "Bei Tor-Sperren mit Brücken beginnen"
+
+#. runtime
+msgid "The connection check could not start."
+msgstr "Die Verbindungsprüfung konnte nicht gestartet werden."
+
+#. runtime
+msgid "The connection preference could not be saved."
+msgstr "Die Verbindungseinstellung konnte nicht gespeichert werden."
+
+msgid "Through a separate Tor connection, the wallet asks GitHub for the latest release. It tries your saved route before the alternatives."
+msgstr "Das Wallet fragt die neueste Version bei GitHub über eine separate Tor-Verbindung ab. Es versucht zuerst den gespeicherten Verbindungsweg."
+
+msgid "Tor is blocked here — start with bridges"
+msgstr "Tor ist hier gesperrt. Mit Brücken beginnen"
+
+#. runtime
+msgid "Tor without bridges"
+msgstr "Tor ohne Brücken"
+
+msgid "Tor works for me, or I don't know"
+msgstr "Tor funktioniert bei mir, oder ich weiß es nicht"
+
+msgid "Try Tor and bridges through an independent connection."
+msgstr "Tor und Brücken über eine separate Verbindung ausprobieren."
+
+#. runtime
+msgid "Trying: {}"
+msgstr "Verbindungsversuch: {}"
+
+msgid "Where Tor is blocked, trying it directly does not help and your provider can see it."
+msgstr "Wo Tor gesperrt ist, hilft der Versuch ohne Brücken nicht. Dein Anbieter kann ihn sehen."
+
+#. runtime
+msgid "obfs4 bridges"
+msgstr "obfs4-Brücken"
+
+#. runtime
+msgid "your bridges"
+msgstr "deine Brücken"
+
+#. runtime
+msgid "{} s of {} s"
+msgstr "{} s von {} s"

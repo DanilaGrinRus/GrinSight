@@ -4758,3 +4758,72 @@ msgstr "Comparer"
 
 msgid "The contact will get a hint to compare the code on their side."
 msgstr "Le contact recevra une invitation à comparer le code de son côté."
+
+msgid "Bridges: bridges.torproject.org, @GetBridgesBot in Telegram, or an email to bridges@torproject.org."
+msgstr "Obtenez des ponts sur bridges.torproject.org, auprès de @GetBridgesBot sur Telegram ou par e-mail à bridges@torproject.org."
+
+msgid "Check the connection"
+msgstr "Vérifier la connexion"
+
+msgid "Checking the connection"
+msgstr "Vérification de la connexion"
+
+#. runtime
+msgid "GitHub replied through {}. Grin nodes and Nostr relays are still unverified."
+msgstr "GitHub a répondu via {}. Les nœuds Grin et relais Nostr restent à vérifier."
+
+msgid "How to connect to the network"
+msgstr "Mode de connexion au réseau"
+
+#. runtime
+msgid "No attempt received a reply from GitHub through Tor."
+msgstr "Aucune tentative via Tor n’a reçu de réponse de GitHub."
+
+msgid "Skip this way"
+msgstr "Passer cette méthode"
+
+msgid "Start with bridges where Tor is blocked"
+msgstr "Commencer par les ponts si Tor est bloqué"
+
+#. runtime
+msgid "The connection check could not start."
+msgstr "Impossible de lancer la vérification de la connexion."
+
+#. runtime
+msgid "The connection preference could not be saved."
+msgstr "Impossible d’enregistrer le mode de connexion."
+
+msgid "Through a separate Tor connection, the wallet asks GitHub for the latest release. It tries your saved route before the alternatives."
+msgstr "Le portefeuille demande la dernière version à GitHub via une connexion Tor distincte. Il essaie d’abord le mode enregistré."
+
+msgid "Tor is blocked here — start with bridges"
+msgstr "Tor est bloqué ici. Commencer par les ponts"
+
+#. runtime
+msgid "Tor without bridges"
+msgstr "Tor sans pont"
+
+msgid "Tor works for me, or I don't know"
+msgstr "Tor fonctionne chez moi, ou je ne sais pas"
+
+msgid "Try Tor and bridges through an independent connection."
+msgstr "Essayer Tor et les ponts via une connexion distincte."
+
+#. runtime
+msgid "Trying: {}"
+msgstr "Tentative via {}"
+
+msgid "Where Tor is blocked, trying it directly does not help and your provider can see it."
+msgstr "Si Tor est bloqué, tenter de s’y connecter sans pont est inutile et visible par votre fournisseur."
+
+#. runtime
+msgid "obfs4 bridges"
+msgstr "ponts obfs4"
+
+#. runtime
+msgid "your bridges"
+msgstr "vos ponts"
+
+#. runtime
+msgid "{} s of {} s"
+msgstr "{} s sur {} s"

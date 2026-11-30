@@ -2060,3 +2060,36 @@ msgstr "Сверить"
 
 msgid "The contact will get a hint to compare the code on their side."
 msgstr "Контакт получит подсказку сверить код у себя."
+
+msgid "Bridges: bridges.torproject.org, @GetBridgesBot in Telegram, or an email to bridges@torproject.org."
+msgstr "Мосты можно получить на bridges.torproject.org, у бота @GetBridgesBot в Telegram или по почте bridges@torproject.org."
+
+msgid "Check the connection"
+msgstr "Проверить подключение"
+
+msgid "Checking the connection"
+msgstr "Проверяем подключение"
+
+msgid "How to connect to the network"
+msgstr "Как подключаться к сети"
+
+msgid "Skip this way"
+msgstr "Пропустить этот способ"
+
+msgid "Start with bridges where Tor is blocked"
+msgstr "Начинать с мостов там, где Tor блокируют"
+
+msgid "Through a separate Tor connection, the wallet asks GitHub for the latest release. It tries your saved route before the alternatives."
+msgstr "Кошелёк запрашивает последний выпуск на GitHub через отдельное подключение Tor. Сначала он пробует сохранённый способ."
+
+msgid "Tor is blocked here — start with bridges"
+msgstr "У меня Tor блокируют. Начать с мостов"
+
+msgid "Tor works for me, or I don't know"
+msgstr "Tor у меня работает или не знаю"
+
+msgid "Try Tor and bridges through an independent connection."
+msgstr "Проверить Tor и мосты через отдельное подключение."
+
+msgid "Where Tor is blocked, trying it directly does not help and your provider can see it."
+msgstr "Там, где Tor блокируют, попытка подключения без мостов бесполезна и видна провайдеру."

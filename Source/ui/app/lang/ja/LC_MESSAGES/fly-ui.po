@@ -4758,3 +4758,72 @@ msgstr "照合する"
 
 msgid "The contact will get a hint to compare the code on their side."
 msgstr "相手に確認コードを照合するよう案内が表示されます。"
+
+msgid "Bridges: bridges.torproject.org, @GetBridgesBot in Telegram, or an email to bridges@torproject.org."
+msgstr "ブリッジは bridges.torproject.org、Telegram の @GetBridgesBot、または bridges@torproject.org 宛のメールで入手できます。"
+
+msgid "Check the connection"
+msgstr "接続を確認"
+
+msgid "Checking the connection"
+msgstr "接続を確認中"
+
+#. runtime
+msgid "GitHub replied through {}. Grin nodes and Nostr relays are still unverified."
+msgstr "GitHub が {} 経由で応答しました。Grin ノードと Nostr リレーは未確認です。"
+
+msgid "How to connect to the network"
+msgstr "ネットワークへの接続方法"
+
+#. runtime
+msgid "No attempt received a reply from GitHub through Tor."
+msgstr "Tor 経由でのいずれの試行でも GitHub から応答がありませんでした。"
+
+msgid "Skip this way"
+msgstr "この方法をスキップ"
+
+msgid "Start with bridges where Tor is blocked"
+msgstr "Tor がブロックされる場合はブリッジから試す"
+
+#. runtime
+msgid "The connection check could not start."
+msgstr "接続確認を開始できませんでした。"
+
+#. runtime
+msgid "The connection preference could not be saved."
+msgstr "接続設定を保存できませんでした。"
+
+msgid "Through a separate Tor connection, the wallet asks GitHub for the latest release. It tries your saved route before the alternatives."
+msgstr "ウォレットは別の Tor 接続で GitHub に最新版を問い合わせます。まず保存済みの接続方法を試します。"
+
+msgid "Tor is blocked here — start with bridges"
+msgstr "ここでは Tor がブロックされています。ブリッジから試す"
+
+#. runtime
+msgid "Tor without bridges"
+msgstr "ブリッジなしの Tor"
+
+msgid "Tor works for me, or I don't know"
+msgstr "Tor が使える、またはわからない"
+
+msgid "Try Tor and bridges through an independent connection."
+msgstr "別の接続で Tor とブリッジを試します。"
+
+#. runtime
+msgid "Trying: {}"
+msgstr "試行中：{}"
+
+msgid "Where Tor is blocked, trying it directly does not help and your provider can see it."
+msgstr "Tor がブロックされている場所では、ブリッジなしの接続は失敗し、通信事業者から接続の試みが見えます。"
+
+#. runtime
+msgid "obfs4 bridges"
+msgstr "obfs4 ブリッジ"
+
+#. runtime
+msgid "your bridges"
+msgstr "自分のブリッジ"
+
+#. runtime
+msgid "{} s of {} s"
+msgstr "{} 秒 / {} 秒"

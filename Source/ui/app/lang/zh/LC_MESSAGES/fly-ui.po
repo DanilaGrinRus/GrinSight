@@ -4758,3 +4758,72 @@ msgstr "核对"
 
 msgid "The contact will get a hint to compare the code on their side."
 msgstr "该联系人会收到提示，请其核对自己的核对码。"
+
+msgid "Bridges: bridges.torproject.org, @GetBridgesBot in Telegram, or an email to bridges@torproject.org."
+msgstr "可通过 bridges.torproject.org、Telegram 上的 @GetBridgesBot 或电子邮件 bridges@torproject.org 获取网桥。"
+
+msgid "Check the connection"
+msgstr "检查连接"
+
+msgid "Checking the connection"
+msgstr "正在检查连接"
+
+#. runtime
+msgid "GitHub replied through {}. Grin nodes and Nostr relays are still unverified."
+msgstr "GitHub 已通过 {} 响应。Grin 节点和 Nostr 中继尚未验证。"
+
+msgid "How to connect to the network"
+msgstr "如何连接网络"
+
+#. runtime
+msgid "No attempt received a reply from GitHub through Tor."
+msgstr "所有通过 Tor 的尝试均未收到 GitHub 的响应。"
+
+msgid "Skip this way"
+msgstr "跳过此方式"
+
+msgid "Start with bridges where Tor is blocked"
+msgstr "Tor 受阻时先使用网桥"
+
+#. runtime
+msgid "The connection check could not start."
+msgstr "无法开始连接检查。"
+
+#. runtime
+msgid "The connection preference could not be saved."
+msgstr "无法保存连接偏好。"
+
+msgid "Through a separate Tor connection, the wallet asks GitHub for the latest release. It tries your saved route before the alternatives."
+msgstr "钱包通过单独的 Tor 连接向 GitHub 查询最新版本，先尝试已保存的连接方式。"
+
+msgid "Tor is blocked here — start with bridges"
+msgstr "这里封锁 Tor，先使用网桥"
+
+#. runtime
+msgid "Tor without bridges"
+msgstr "不使用网桥的 Tor"
+
+msgid "Tor works for me, or I don't know"
+msgstr "Tor 可以使用，或我不确定"
+
+msgid "Try Tor and bridges through an independent connection."
+msgstr "通过单独连接测试 Tor 和网桥。"
+
+#. runtime
+msgid "Trying: {}"
+msgstr "正在尝试：{}"
+
+msgid "Where Tor is blocked, trying it directly does not help and your provider can see it."
+msgstr "在封锁 Tor 的地方，直接尝试连接无效，而且网络运营商可以看到。"
+
+#. runtime
+msgid "obfs4 bridges"
+msgstr "obfs4 网桥"
+
+#. runtime
+msgid "your bridges"
+msgstr "您的网桥"
+
+#. runtime
+msgid "{} s of {} s"
+msgstr "{} 秒，共 {} 秒"

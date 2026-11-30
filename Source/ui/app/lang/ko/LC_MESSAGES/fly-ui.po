@@ -4758,3 +4758,72 @@ msgstr "대조하기"
 
 msgid "The contact will get a hint to compare the code on their side."
 msgstr "상대에게 확인 코드를 대조하라는 안내가 표시됩니다。"
+
+msgid "Bridges: bridges.torproject.org, @GetBridgesBot in Telegram, or an email to bridges@torproject.org."
+msgstr "bridges.torproject.org, Telegram의 @GetBridgesBot 또는 bridges@torproject.org 이메일에서 브리지를 받을 수 있습니다."
+
+msgid "Check the connection"
+msgstr "연결 확인"
+
+msgid "Checking the connection"
+msgstr "연결 확인 중"
+
+#. runtime
+msgid "GitHub replied through {}. Grin nodes and Nostr relays are still unverified."
+msgstr "GitHub가 {} 경로로 응답했습니다. Grin 노드와 Nostr 릴레이는 아직 확인하지 않았습니다."
+
+msgid "How to connect to the network"
+msgstr "네트워크 연결 방식"
+
+#. runtime
+msgid "No attempt received a reply from GitHub through Tor."
+msgstr "Tor를 통한 모든 시도에서 GitHub 응답을 받지 못했습니다."
+
+msgid "Skip this way"
+msgstr "이 방법 건너뛰기"
+
+msgid "Start with bridges where Tor is blocked"
+msgstr "Tor가 차단된 곳에서는 브리지부터 사용"
+
+#. runtime
+msgid "The connection check could not start."
+msgstr "연결 확인을 시작하지 못했습니다."
+
+#. runtime
+msgid "The connection preference could not be saved."
+msgstr "연결 설정을 저장하지 못했습니다."
+
+msgid "Through a separate Tor connection, the wallet asks GitHub for the latest release. It tries your saved route before the alternatives."
+msgstr "지갑이 별도의 Tor 연결을 통해 GitHub에서 최신 버전을 조회합니다. 저장된 경로를 먼저 시도합니다."
+
+msgid "Tor is blocked here — start with bridges"
+msgstr "여기서는 Tor가 차단됩니다. 브리지부터 사용"
+
+#. runtime
+msgid "Tor without bridges"
+msgstr "브리지 없는 Tor"
+
+msgid "Tor works for me, or I don't know"
+msgstr "Tor를 사용할 수 있거나 잘 모르겠습니다"
+
+msgid "Try Tor and bridges through an independent connection."
+msgstr "별도의 연결을 통해 Tor와 브리지를 확인합니다."
+
+#. runtime
+msgid "Trying: {}"
+msgstr "시도 중: {}"
+
+msgid "Where Tor is blocked, trying it directly does not help and your provider can see it."
+msgstr "Tor가 차단된 곳에서는 브리지 없는 연결을 시도해도 소용없으며 인터넷 제공업체가 이를 볼 수 있습니다."
+
+#. runtime
+msgid "obfs4 bridges"
+msgstr "obfs4 브리지"
+
+#. runtime
+msgid "your bridges"
+msgstr "내 브리지"
+
+#. runtime
+msgid "{} s of {} s"
+msgstr "{}초 / {}초"
