@@ -5017,3 +5017,7 @@ msgstr "{} から返信が届きました。ウォレットがネットワーク
 
 msgid "The contact name was shortened to fit."
 msgstr "連絡先リストに収まるよう名前を短くしました。"
+
+#. runtime
+msgid "The previous payment was cancelled. The wallet could not confirm whether it prepared the new payment. Check All operations before sending again."
+msgstr "以前の支払いは取り消されました。新しい支払いが準備されたか確認できません。「すべての取引」を確認してから送り直してください。"

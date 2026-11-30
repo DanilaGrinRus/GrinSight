@@ -5017,3 +5017,7 @@ msgstr "已收到 {} 的回复。钱包验证网络后将自动签名。"
 
 msgid "The contact name was shortened to fit."
 msgstr "姓名已缩短，以适合联系人列表。"
+
+#. runtime
+msgid "The previous payment was cancelled. The wallet could not confirm whether it prepared the new payment. Check All operations before sending again."
+msgstr "原付款已取消。钱包无法确认是否已准备好新付款。请先查看“所有交易”，再重新发送。"

@@ -5017,3 +5017,7 @@ msgstr "La réponse de {} est arrivée. Le portefeuille la signe après avoir v�
 
 msgid "The contact name was shortened to fit."
 msgstr "Le nom a été raccourci pour la liste de contacts."
+
+#. runtime
+msgid "The previous payment was cancelled. The wallet could not confirm whether it prepared the new payment. Check All operations before sending again."
+msgstr "Le paiement précédent a été annulé. Le portefeuille ne peut pas confirmer que le nouveau a été préparé. Consultez « Toutes les opérations » avant de renvoyer."

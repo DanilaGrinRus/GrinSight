@@ -231,6 +231,9 @@ fn automatic_contact_signing_defaults_and_manual_override_are_per_payment() -> R
     let prepared = Rc::new(Cell::new(None));
     let seen = prepared.clone();
     app.on_send_prepare(move |_, to, _, automatic| seen.set(Some((to, automatic))));
+    let bridge_check = Rc::new(Cell::new(false));
+    let opened = bridge_check.clone();
+    app.on_sign_try_bridges(move || opened.set(true));
     screen.draw(390, 930);
 
     let sign = "SendSheet::sign-reply-myself";
@@ -238,7 +241,8 @@ fn automatic_contact_signing_defaults_and_manual_override_are_per_payment() -> R
     assert_eq!(element(&app, sign)?.accessible_checked(), Some(false));
     element(&app, pay)?.invoke_accessible_default_action();
     assert_eq!(prepared.get(), Some((0, true)));
-    labelled(&app, "Tor bridges ›")?;
+    element(&app, "SendSheet::tor-bridges-link")?.invoke_accessible_default_action();
+    assert!(bridge_check.get());
     element(&app, sign)?.invoke_accessible_default_action();
     assert_eq!(element(&app, sign)?.accessible_checked(), Some(true));
     element(&app, pay)?.invoke_accessible_default_action();
