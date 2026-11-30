@@ -2237,3 +2237,12 @@ msgstr "Работать напрямую"
 
 msgid "Work directly…"
 msgstr "Работать напрямую…"
+
+msgid "Waiting for a connection. The wallet keeps this signed payment in its queue."
+msgstr "Ждём подключения. Кошелёк держит подписанный платёж в очереди."
+
+msgid "The wallet is sending directly. Grin nodes can see your IP address."
+msgstr "Кошелёк отправляет напрямую. Узлы Grin могут видеть ваш IP-адрес."
+
+msgid "The wallet keeps trying to send the payment through the chosen Tor route."
+msgstr "Кошелёк повторяет отправку платежа по выбранному маршруту Tor."

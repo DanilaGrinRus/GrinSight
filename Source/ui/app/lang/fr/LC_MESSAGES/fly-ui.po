@@ -5093,3 +5093,16 @@ msgstr "Tor via {} · nœud et relais Nostr vérifiés"
 #. runtime
 msgid "Tor via {} · node checked"
 msgstr "Tor via {} · nœud vérifié"
+
+#. runtime
+msgid "Signed and waiting for a block. You can share this text as proof of your signature. Until the payment reaches a block, you can try to take it back."
+msgstr "Le paiement est signé et attend un bloc. Vous pouvez partager ce texte pour prouver votre signature. Vous pouvez tenter de reprendre le paiement tant qu’il reste hors d’un bloc."
+
+msgid "Waiting for a connection. The wallet keeps this signed payment in its queue."
+msgstr "En attente d’une connexion. Le portefeuille conserve le paiement signé dans sa file d’attente."
+
+msgid "The wallet is sending directly. Grin nodes can see your IP address."
+msgstr "Le portefeuille envoie directement. Les nœuds Grin peuvent voir votre adresse IP."
+
+msgid "The wallet keeps trying to send the payment through the chosen Tor route."
+msgstr "Le portefeuille continue d’essayer d’envoyer le paiement par le chemin Tor choisi."

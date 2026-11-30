@@ -3507,13 +3507,20 @@ fn reopen_by_hand(app: &App, op: String) {
     );
 }
 
-/// What to do with a payment that is signed and has not got into a block
-/// (O43): said next to its text.
+/// Legacy reminder for hosts without a shared connection choice (O43).
 #[allow(non_snake_case)]
 fn WAITING_NOTE() -> &'static str {
     tr(
         "Signed, not in a block yet. The wallet keeps sending it through Tor by itself. If Tor does not come up, choose below: wait for Tor and try again; send this one payment directly — the node then sees the address of your device; or switch Tor off for everything, so that you are not asked again. This text can be passed to the recipient as proof that you signed. A signed payment cannot be cancelled; while it is in no block you can try to take it back - below.",
         "Подписан, но в блок ещё не попал. Кошелёк сам отправляет его через Tor снова. Если Tor не поднимается, выберите ниже: ждать Tor и попробовать ещё раз; отправить этот один платёж напрямую — тогда нода увидит адрес вашего устройства; или выключить Tor для всех операций, чтобы не выбирать каждый раз. Этот текст можно передать получателю как подтверждение вашей подписи. Отменить подписанный платёж нельзя; пока он не в блоке, его можно попробовать отозвать — ниже.",
+    )
+}
+
+fn waiting_signed_note() -> &'static str {
+    if !connection::managed() { return WAITING_NOTE(); }
+    tr(
+        "Signed and waiting for a block. You can share this text as proof of your signature. Until the payment reaches a block, you can try to take it back.",
+        "Платёж подписан и ждёт блока. Этот текст можно передать как подтверждение подписи. Пока платёж не в блоке, можно попробовать его отозвать.",
     )
 }
 
@@ -3529,7 +3536,7 @@ fn show_signed(app: &App, op: String, waiting: bool, back: bool) {
         let Some(slate) = text(&result, "slate").filter(|t| !t.is_empty()) else {
             return app.set_wait_note(tr("The wallet did not give the payment's text", "Кошелёк не выдал текст платежа").into());
         };
-        let note = if waiting { WAITING_NOTE() } else { tr("The final text of this payment, with your signature.", "Итоговый текст этого платежа, с вашей подписью.") };
+        let note = if waiting { waiting_signed_note() } else { tr("The final text of this payment, with your signature.", "Итоговый текст этого платежа, с вашей подписью.") };
         let number = |key| result.get(key).and_then(Value::as_str)?.parse::<u64>().ok();
         let note = match (number("amount"), number("fee")) {
             (Some(received), Some(fee)) => format!("{}\n{note}", recipient_and_fee(received, fee)),
@@ -3541,8 +3548,9 @@ fn show_signed(app: &App, op: String, waiting: bool, back: bool) {
         with(|f| f.resend = waiting.then_some(op));
         app.set_out_can_resend(waiting);
         // the direct way is a choice only while Tor is in use
-        app.set_out_can_direct(waiting && !crate::tor_off() && !agreed);
-        app.set_out_resend_note(direct_note(waiting, agreed, crate::tor_off()).into());
+        let legacy = !connection::managed();
+        app.set_out_can_direct(waiting && legacy && !crate::tor_off() && !agreed);
+        app.set_out_resend_note(direct_note(waiting && legacy, agreed, crate::tor_off()).into());
         app.set_out_can_back(back);
         app.set_out_back_plan(SharedString::new());
     });
@@ -3918,14 +3926,15 @@ fn wire_more(app: &App) {
     let weak = app.as_weak();
     app.on_out_resend(move |direct| {
         let Some(app) = weak.upgrade() else { return };
-        if direct && connection::direct() == Some(false) {
-            connection::request_direct(&app);
+        if connection::pending() {
+            connection::begin(&app);
             return;
         }
         let (Some(op), Some(client)) = (with(|f| f.resend.clone()), client()) else { return };
+        let direct = direct && !connection::managed();
         app.set_out_resend_note(tr("Sending…", "Отправляю…").into());
-        // the same stored transaction; nothing is signed again. `direct`:
-        // the owner's agreement to the direct way for this one payment (K192)
+        // The same stored transaction is sent by the host's selected route.
+        // A per-payment direct flag exists only for the legacy host (K192).
         spawn(&app, move || client.call("paycore.send.broadcast", resend_params(&op, direct), SIGN), move |app, out| {
             let said = match out.as_ref().ok().and_then(|v| v.get("outcome")).and_then(Value::as_str) {
                 Some("accepted") => tr("The network took it. It will show as in a block once it is.", "Сеть приняла. Когда попадёт в блок, это будет видно в операциях."),

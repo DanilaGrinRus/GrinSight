@@ -5093,3 +5093,16 @@ msgstr "Tor über {} · Knoten und Nostr-Relay geprüft"
 #. runtime
 msgid "Tor via {} · node checked"
 msgstr "Tor über {} · Knoten geprüft"
+
+#. runtime
+msgid "Signed and waiting for a block. You can share this text as proof of your signature. Until the payment reaches a block, you can try to take it back."
+msgstr "Signiert und wartet auf einen Block. Du kannst diesen Text als Nachweis deiner Signatur weitergeben. Bis zur Aufnahme in einen Block kannst du versuchen, die Zahlung zurückzuholen."
+
+msgid "Waiting for a connection. The wallet keeps this signed payment in its queue."
+msgstr "Warte auf eine Verbindung. Das Wallet behält die signierte Zahlung in der Warteschlange."
+
+msgid "The wallet is sending directly. Grin nodes can see your IP address."
+msgstr "Das Wallet sendet direkt. Grin-Knoten können deine IP-Adresse sehen."
+
+msgid "The wallet keeps trying to send the payment through the chosen Tor route."
+msgstr "Das Wallet versucht weiterhin, die Zahlung über den gewählten Tor-Weg zu senden."

@@ -1347,6 +1347,8 @@ export component SlateSheet inherits Sheet {
     // sending this one payment directly is a choice while Tor is in use (K192)
     in property <bool> can-direct;
     in property <string> resend-note;
+    in property <string> resend-route-note;
+    in property <bool> can-check-connection;
     in property <bool> can-back;
     // K200: the sender's text of this payment can be shown too
     in property <bool> can-request;
@@ -1356,6 +1358,7 @@ export component SlateSheet inherits Sheet {
     callback back-do();
     callback back-cancel();
     callback resend(bool);
+    callback check-connection();
     callback tor-off();
     property <bool> direct-asked: false;
     property <string> back-text;
@@ -1374,6 +1377,8 @@ export component SlateSheet inherits Sheet {
     if root.needs-session: Muted { text: @tr("Keep the wallet unlocked until this payment is signed. Closing or locking it ends the signing session."); font-size: 12px; }
     TextBox { label: @tr("Pass on this text"); read-only: true; with-files: true; with-qr: true; text: root.out; }
     if root.can-tor: Btn { busy: root.busy; busy-text: @tr("Sending…"); text: @tr("Send over Tor to the address"); clicked => { if (!root.busy) { root.tor(); } } }
+    if root.resend-route-note != "": Muted { text: root.resend-route-note; font-size: 13px; wrap: word-wrap; }
+    if root.can-check-connection: Btn { text: @tr("Check the connection"); clicked => { root.check-connection(); } }
     if root.can-resend: Btn { text: root.can-direct ? @tr("Wait for Tor: send through Tor again") : @tr("Send to the network again"); clicked => { root.direct-asked = false; root.resend(false); } }
     if root.can-resend && root.can-direct && !root.direct-asked: Btn { text: @tr("Send this payment directly"); clicked => { root.direct-asked = true; } }
     if root.can-resend && root.can-direct && root.direct-asked: Rectangle {

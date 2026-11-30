@@ -402,6 +402,10 @@ pub(super) fn direct() -> Option<bool> {
     STATE.with(|state| state.borrow().status.as_ref().map(HostStatus::direct))
 }
 
+pub(super) fn pending() -> bool {
+    STATE.with(|state| state.borrow().status.as_ref().is_some_and(|status| status.route == Route::Pending))
+}
+
 fn start_probe(targets: Targets, attempt: Attempt, own: &str) -> io::Result<Probe> {
     let state = tempfile::Builder::new().prefix("grinsight-connect-").tempdir_in(&targets.scratch)?;
     let bridge = state.path().join(tor::FILE);
@@ -758,6 +762,7 @@ pub(super) fn show(app: &App) {
     STATE.with(|state| {
         let state = state.borrow();
         global.set_status(state.status.as_ref().map_or_else(String::new, HostStatus::words).into());
+        global.set_pending(state.status.as_ref().is_some_and(|status| status.route == Route::Pending));
         global.set_direct_active(state.status.as_ref().is_some_and(HostStatus::direct));
         global.set_no_ask(state.no_ask);
         global.set_offer(state.suggestion.as_ref().map_or_else(String::new, |offer|

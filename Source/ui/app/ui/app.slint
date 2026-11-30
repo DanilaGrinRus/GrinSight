@@ -3561,9 +3561,15 @@ export component App inherits Window {
             wants-reply: root.out-wants-reply;
             needs-session: root.out-needs-session;
             can-tor: root.out-can-tor;
-            can-resend: root.out-can-resend;
+            can-resend: root.out-can-resend && !ConnectionCheck.pending;
             can-direct: root.out-can-direct;
             resend-note: root.out-resend-note;
+            can-check-connection: root.out-can-resend && ConnectionCheck.available && !ConnectionCheck.direct-active;
+            check-connection => { ConnectionCheck.begin(); }
+            resend-route-note: !root.out-can-resend || !ConnectionCheck.managed ? ""
+                : ConnectionCheck.pending ? @tr("Waiting for a connection. The wallet keeps this signed payment in its queue.")
+                : ConnectionCheck.direct-active ? @tr("The wallet is sending directly. Grin nodes can see your IP address.")
+                : @tr("The wallet keeps trying to send the payment through the chosen Tor route.");
             can-back: root.out-can-back;
             can-request: root.out-can-request;
             request => { root.out-request(); }

@@ -5093,3 +5093,16 @@ msgstr "Tor 経路 {} · ノードと Nostr リレー確認済み"
 #. runtime
 msgid "Tor via {} · node checked"
 msgstr "Tor 経路 {} · ノード確認済み"
+
+#. runtime
+msgid "Signed and waiting for a block. You can share this text as proof of your signature. Until the payment reaches a block, you can try to take it back."
+msgstr "署名済みでブロックへの取り込みを待っています。このテキストを署名の証明として共有できます。ブロックに入る前なら取り消しを試せます。"
+
+msgid "Waiting for a connection. The wallet keeps this signed payment in its queue."
+msgstr "接続待ちです。署名済みの支払いはキューに保持されます。"
+
+msgid "The wallet is sending directly. Grin nodes can see your IP address."
+msgstr "ウォレットは直接送信します。Grin ノードに IP アドレスが見えます。"
+
+msgid "The wallet keeps trying to send the payment through the chosen Tor route."
+msgstr "選択した Tor 経路で支払いの送信を続けます。"
