@@ -1,5 +1,5 @@
 //! Progress and retry for a payment delivered to a contact.
-use super::{amount, cancel_op, clear_output_choice, fill, glaux, open_sign, payee, reopen_by_hand, show_signed, tr, when, App, ComponentHandle, Flow, SendFlow, SendRow, SigningWait, View};
+use super::{amount, cancel_op, clear_output_choice, fill, glaux, open_sign, payee, reopen_by_hand, show_signed, tr, when, App, CallError, ComponentHandle, Flow, SendFlow, SendRow, SigningWait, View};
 use crate::ui::ContactPayment;
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
@@ -8,6 +8,16 @@ use std::time::{Duration, Instant};
 pub(super) struct Retry {
     pub op: String,
     pub key: String,
+}
+
+/// These errors can only arise before Prepare commits a new payment.
+/// Loss of the response, storage errors and an encoding failure after
+/// commit cannot tell the window whether a second payment already exists.
+pub(super) fn prepare_definitely_refused(error: &CallError) -> bool {
+    matches!(error, CallError::Rpc { name, .. } if matches!(name.as_str(),
+        "invalid_params" | "refused" | "not_found" | "insufficient_funds"
+        | "fee_consumes_amount" | "fee_shortfall" | "send_quote_changed"
+        | "no_mailbox" | "rng" | "build" | "locked" | "busy"))
 }
 
 pub(super) struct Attempt {
@@ -251,6 +261,17 @@ pub(super) fn sample(shot: usize) -> ContactPayment {
     };
     let row = SendRow { op: "sample".into(), state: state.into(), amount: 1_500_000_000, ..SendRow::default() };
     progress.card(&row, tr("Anna", "Аня"), "Nostr", tr("just now", "только что"), true)
+}
+
+#[test]
+fn only_preparation_errors_before_commit_allow_a_second_try() {
+    let rpc = |name: &str| CallError::Rpc { code: 0, name: name.into(), message: String::new() };
+    for cause in ["send_quote_changed", "no_mailbox", "insufficient_funds", "refused"] {
+        assert!(prepare_definitely_refused(&rpc(cause)), "{cause}");
+    }
+    for cause in [CallError::Timeout, CallError::Gone, rpc("codec"), rpc("storage"), rpc("unknown_outcome"), rpc("")] {
+        assert!(!prepare_definitely_refused(&cause), "{cause:?}");
+    }
 }
 
 #[test]

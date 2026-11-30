@@ -3015,6 +3015,15 @@ fn wire_sheets(app: &App) {
                     return;
                 }
                 match out {
+                    Err(e) if cancelled && !contact_payment::prepare_definitely_refused(&e) => {
+                        close_sheet(app);
+                        app.set_page(1);
+                        app.set_wait_note(tr(
+                            "The previous payment was cancelled. The wallet could not confirm whether it prepared the new payment. Check All operations before sending again.",
+                            "Старый платёж отменён. Кошелёк не смог проверить, создался ли новый. Откройте «Все операции» перед повторной отправкой.",
+                        ).into());
+                        refresh(app);
+                    }
                     Err(e) => {
                         let why = say(&e);
                         let line = if cancelled {
