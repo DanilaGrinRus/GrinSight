@@ -1,8 +1,10 @@
 <p align="center"><a href="README.md">English</a> · <b>Русский</b> · <a href="https://danilagrinrus.github.io/GrinSight/">Сайт</a></p>
 
-# GrinSight 0.4.8
+# GrinSight 0.4.8A
 
 GrinSight проверяет заголовки Grin, неизрасходованные выходы и выбранную вершину на вашем устройстве. Кошелёк работает со стандартными публичными нодами. Проверку можно начать со встроенной точки, от genesis или с точки, созданной текущим профилем.
+
+Nostr можно включить в открытом кошельке. Если отправка не удалась, черновик остаётся в чате. Два кошелька могут сверить шесть контрольных слов прямо из переписки.
 
 <p align="center">
   <img src="site/app-wallet.png" width="800" alt="Стартовое окно GrinSight 0.4.8 в чистой Windows Sandbox">
@@ -10,9 +12,9 @@ GrinSight проверяет заголовки Grin, неизрасходова
 
 ## Загрузка
 
-[Файлы версии](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.4.8) · [SHA256SUMS.txt](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.8/SHA256SUMS.txt) · [SHA256SUMS.txt.sig](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.8/SHA256SUMS.txt.sig) · [Исходники тега](https://github.com/DanilaGrinRus/GrinSight/archive/refs/tags/v0.4.8.zip)
+[Файлы версии](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.4.8A) · [SHA256SUMS.txt](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.8A/SHA256SUMS.txt) · [SHA256SUMS.txt.sig](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.8A/SHA256SUMS.txt.sig) · [Исходники тега](https://github.com/DanilaGrinRus/GrinSight/archive/refs/tags/v0.4.8A.zip)
 
-Для перехода с 0.4.7A установите 0.4.8 из файлов выпуска. Windows portable можно обновить, заменив EXE после закрытия кошелька. Оставьте папку `data` рядом с ним.
+Обновитесь из 0.4.8 или скачайте пакет для своей системы. Windows portable можно обновить, заменив EXE после закрытия кошелька. Оставьте папку `data` рядом с ним.
 
 Список SHA-256 подписан ключом Ed25519. Прежние импортированные стартовые точки при обновлении переносятся в `retired-points-v1`.
 
@@ -27,11 +29,13 @@ GrinSight проверяет заголовки Grin, неизрасходова
 
 ## Проверки
 
+В локальном эмуляторе Android 37 x86_64 установили и запустили 0.4.8A. Два тестовых кошелька проверили включение Nostr, повтор отправки и обмен шестью словами через локальный тестовый релей. Нативные тесты интерфейса проверили черновик и кнопку сверки.
+
 В 0.4.8 установщик и portable проверены в чистой Windows Sandbox без Visual C++ Runtime. Каждый пакет Linux и универсальный DMG прошли сценарий кошелька. Подпись APK сверена с сертификатом предыдущего выпуска.
 
 Независимый криптографический аудит человеком остаётся открытым. При недоступности кворума или проверки времени причина видна в подробностях.
 
-[Заметки к выпуску 0.4.8](Documents/RELEASE-0.4.8.md) · [Схема главного окна 0.4.8](Source/ui/app/ui/assets/help/guide-ru.png) · [Приёмка и замеры 0.4.7A](Documents/BOOTSTRAP-0.4.7A-ACCEPT.md) · [Разбор безопасности 0.4.7A](Documents/RELEASE-0.4.7A-SECURITY.md)
+[Заметки к выпуску 0.4.8A](Documents/RELEASE-0.4.8A.md) · [Схема главного окна 0.4.8](Source/ui/app/ui/assets/help/guide-ru.png) · [Приёмка и замеры 0.4.7A](Documents/BOOTSTRAP-0.4.7A-ACCEPT.md) · [Разбор безопасности 0.4.7A](Documents/RELEASE-0.4.7A-SECURITY.md)
 
 ## Лицензия
 

@@ -1,8 +1,10 @@
 <p align="center"><b>English</b> · <a href="README.ru.md">Русский</a> · <a href="https://danilagrinrus.github.io/GrinSight/en/">Website</a></p>
 
-# GrinSight 0.4.8
+# GrinSight 0.4.8A
 
 GrinSight checks Grin headers, unspent outputs and the selected chain tip on your device. It works with standard public nodes. Verification can start from the built-in checkpoint, genesis or a point created by the current profile.
+
+Nostr can be enabled without locking the wallet. Chats keep the draft if sending fails, and two wallets can compare their six check words from the conversation.
 
 <p align="center">
   <img src="site/app-wallet.png" width="800" alt="GrinSight 0.4.8 start screen in a clean Windows Sandbox">
@@ -10,9 +12,9 @@ GrinSight checks Grin headers, unspent outputs and the selected chain tip on you
 
 ## Downloads
 
-[Release files](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.4.8) · [SHA256SUMS.txt](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.8/SHA256SUMS.txt) · [SHA256SUMS.txt.sig](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.8/SHA256SUMS.txt.sig) · [Source at the release tag](https://github.com/DanilaGrinRus/GrinSight/archive/refs/tags/v0.4.8.zip)
+[Release files](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.4.8A) · [SHA256SUMS.txt](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.8A/SHA256SUMS.txt) · [SHA256SUMS.txt.sig](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.8A/SHA256SUMS.txt.sig) · [Source at the release tag](https://github.com/DanilaGrinRus/GrinSight/archive/refs/tags/v0.4.8A.zip)
 
-To move from 0.4.7A, install 0.4.8 using a release package. To update Windows portable, close the wallet and replace its EXE. Keep the `data` folder next to it.
+Use the signed update in 0.4.8 or download the package for your system. To update Windows portable, close the wallet and replace its EXE. Keep the `data` folder next to it.
 
 The SHA-256 manifest has an Ed25519 signature. On upgrade, previously imported starting points move to `retired-points-v1`.
 
@@ -27,11 +29,13 @@ The SHA-256 manifest has an Ed25519 signature. On upgrade, previously imported s
 
 ## Evidence
 
+On a local Android 37 x86_64 emulator, we installed and opened 0.4.8A. Two test wallets checked Nostr activation, message retry and the six-word exchange using a local test relay. Native interface tests covered the draft and contact check.
+
 The 0.4.8 installer and portable opened in a clean Windows Sandbox without Visual C++ Runtime. Each Linux package and the universal DMG passed the wallet scenario. The APK signature matches the previous release certificate.
 
 An independent human cryptographic audit is still open. If quorum or time checks are unavailable, Details shows the reason.
 
-[0.4.8 release notes](Documents/RELEASE-0.4.8.md) · [0.4.8 main screen guide](Source/ui/app/ui/assets/help/guide-en.png) · [0.4.7A acceptance and timings](Documents/BOOTSTRAP-0.4.7A-ACCEPT.md) · [0.4.7A security review](Documents/RELEASE-0.4.7A-SECURITY.md)
+[0.4.8A release notes](Documents/RELEASE-0.4.8A.md) · [0.4.8 main screen guide](Source/ui/app/ui/assets/help/guide-en.png) · [0.4.7A acceptance and timings](Documents/BOOTSTRAP-0.4.7A-ACCEPT.md) · [0.4.7A security review](Documents/RELEASE-0.4.7A-SECURITY.md)
 
 ## License
 

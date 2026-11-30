@@ -1,3 +1,11 @@
+# GrinSight 0.4.8A
+
+Nostr можно включить в открытом кошельке. Если отправка не удалась, черновик остаётся в чате. Два кошелька могут сверить шесть контрольных слов прямо из переписки.
+
+[Заметки к выпуску](RELEASE-0.4.8A.md) · [Пакеты и подписанный манифест](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.4.8A)
+
+---
+
 # GrinSight 0.4.8
 
 [Заметки к выпуску](RELEASE-0.4.8.md) · [Пакеты и подписанный манифест](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.4.8)
