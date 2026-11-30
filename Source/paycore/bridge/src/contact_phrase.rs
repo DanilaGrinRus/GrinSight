@@ -398,7 +398,10 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     }
 
     fn publish_contact_notice(&mut self, at: Instant, force: bool) -> Option<()> {
-        let key = self.phrases.notices.iter().find(|(_, notice)| force || at >= notice.outbound.due).map(|(key, _)| *key)?;
+        let key = self.phrases.notices.iter()
+            .filter(|(_, notice)| force || at >= notice.outbound.due)
+            .min_by_key(|(_, notice)| notice.outbound.due)
+            .map(|(key, _)| *key)?;
         self.invalidate_contact_phrase(&key);
         let notice = self.phrases.notices.get_mut(&key)?;
         let mailbox = self.mailboxes.nostr.as_mut()?;
@@ -412,10 +415,12 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
 
     pub(super) fn publish_contact_phrase(&mut self, at: Instant, force: bool) -> Option<Value> {
         self.phrases.expire(at);
-        if self.publish_contact_notice(at, force).is_some() { return None; }
-        let key = self.phrases.checks.iter().find_map(|(key, check)| {
+        let Some(key) = self.phrases.checks.iter().find_map(|(key, check)| {
             check.outbound.as_ref().filter(|out| force || at >= out.due).map(|_| *key)
-        })?;
+        }) else {
+            self.publish_contact_notice(at, force);
+            return None;
+        };
         self.invalidate_contact_phrase(&key);
         let check = self.phrases.checks.get_mut(&key)?;
         let out = check.outbound.as_mut()?;
