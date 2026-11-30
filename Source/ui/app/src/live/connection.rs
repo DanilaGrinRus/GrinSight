@@ -15,6 +15,10 @@ use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
 
+const MAX_PEERS: usize = 32;
+const MAX_PEER_BYTES: usize = 512;
+const MAX_PEER_INPUT: usize = MAX_PEERS * (MAX_PEER_BYTES + 2);
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct Attempt {
     mode: Mode,
@@ -128,13 +132,16 @@ impl HostStatus {
                 }
             }
         }
+        let peer_valid = |peer: &str| !peer.is_empty() && peer.len() <= MAX_PEER_BYTES && !peer.contains(['\r', '\n']);
         let peers = match value.get("peers") {
             None | Some(Value::Null) => String::new(),
-            Some(Value::Array(list)) if list.len() <= 32 => list.iter().map(Value::as_str).collect::<Option<Vec<_>>>()?.join("\n"),
-            Some(Value::String(list)) => list.clone(),
+            Some(Value::Array(list)) if list.len() <= MAX_PEERS => list.iter()
+                .map(|peer| peer.as_str().filter(|peer| peer_valid(peer)))
+                .collect::<Option<Vec<_>>>()?.join("\n"),
+            Some(Value::String(list)) if list.len() <= MAX_PEER_INPUT && !list.contains('\r')
+                && list.lines().count() <= MAX_PEERS && list.lines().all(peer_valid) => list.clone(),
             _ => return None,
         };
-        if peers.len() > 8192 || peers.contains('\r') || peers.lines().count() > 32 { return None; }
         Some(Self { route, revision: value.get("revision").and_then(Value::as_u64), checked, consent, network, nostr, relays, peers })
     }
 
@@ -885,6 +892,24 @@ mod tests {
         assert!(direct.direct());
         state.status = Some(direct);
         assert!(direct_params(&state).is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn probe_accepts_the_full_configured_peer_list() -> TestResult {
+        let read = |peers| HostStatus::read(&json!({
+            "way":"pending", "network":"test", "nostr_enabled":false, "peers":peers
+        }));
+        let peer = "x".repeat(MAX_PEER_BYTES);
+        let max = vec![peer.clone(); MAX_PEERS];
+        let status = read(max.clone()).checked()?;
+        assert_eq!(status.peers.lines().count(), MAX_PEERS);
+        assert!(status.peers.len() > 8192);
+        let mut too_many = max;
+        too_many.push(peer);
+        assert!(read(too_many).is_none());
+        assert!(read(vec!["x".repeat(MAX_PEER_BYTES.saturating_add(1))]).is_none());
+        assert!(read(vec!["other\nhost".to_string()]).is_none());
         Ok(())
     }
 
