@@ -4898,3 +4898,119 @@ msgstr "Gib einen Namen mit 1 bis 40 Zeichen ein. Zeilenumbrüche und Steuerzeic
 
 msgid "the contact"
 msgstr "der Kontakt"
+
+#. runtime
+msgid "Choose the original contact to send this payment again."
+msgstr "Wähle den ursprünglichen Kontakt, um die Zahlung erneut zu senden."
+
+msgid "Hide other delivery methods"
+msgstr "Weitere Zustellwege ausblenden"
+
+#. runtime
+msgid "In a block"
+msgstr "Im Block"
+
+#. runtime
+msgid "Keep the wallet unlocked until {} replies: otherwise the reply cannot be signed."
+msgstr "Lass das Wallet entsperrt, bis {} antwortet. Die Antwort kann nur in dieser Sitzung signiert werden."
+
+#. runtime
+msgid "Not delivered: Tor is not connecting. The payment waits in the queue, the money is reserved."
+msgstr "Nicht zugestellt: Tor verbindet sich nicht. Die Zahlung wartet in der Warteschlange, das Geld ist reserviert."
+
+msgid "Other delivery methods"
+msgstr "Weitere Zustellwege"
+
+msgid "Pass on as text"
+msgstr "Als Text weitergeben"
+
+msgid "Payment actions"
+msgstr "Zahlungsaktionen"
+
+#. runtime
+msgid "Queued for {}"
+msgstr "Für {} in der Warteschlange"
+
+msgid "Saving this changes the relay connection for all Nostr chats. To deliver pending Nostr payments directly, also enable payments without Tor."
+msgstr "Das Speichern ändert die Relay-Verbindung aller Nostr-Chats. Aktiviere auch Zahlungen ohne Tor, um wartende Zahlungen direkt zuzustellen."
+
+msgid "Send again"
+msgstr "Erneut senden"
+
+msgid "Send to the network directly…"
+msgstr "Direkt ans Netzwerk senden …"
+
+#. runtime
+msgid "Sent to {}"
+msgstr "An {} gesendet"
+
+msgid "Sign contacts' replies automatically"
+msgstr "Antworten von Kontakten automatisch signieren"
+
+msgid "Sign the reply myself"
+msgstr "Antwort selbst signieren"
+
+#. runtime
+msgid "Signed but not sent to the network: Tor is not connecting. The wallet keeps trying."
+msgstr "Signiert, aber noch nicht ans Netzwerk gesendet: Tor verbindet sich nicht. Das Wallet versucht es weiter."
+
+#. runtime
+msgid "Signed · in the network"
+msgstr "Signiert · im Netzwerk"
+
+#. runtime
+msgid "Signed · waiting for the network"
+msgstr "Signiert · wartet auf das Netzwerk"
+
+#. runtime
+msgid "Signing session ended"
+msgstr "Signatursitzung beendet"
+
+msgid "The money is reserved until the payment is completed or cancelled."
+msgstr "Das Geld bleibt bis zum Abschluss oder Abbruch der Zahlung reserviert."
+
+#. runtime
+msgid "The payment did not finish: the wallet was locked before signing {}'s reply. The money is reserved."
+msgstr "Zahlung nicht abgeschlossen. Das Wallet wurde vor dem Signieren der Antwort von {} gesperrt. Das Geld bleibt reserviert."
+
+#. runtime
+msgid "The previous payment was cancelled. The new one could not be prepared: {}"
+msgstr "Die vorherige Zahlung wurde abgebrochen. Die neue konnte nicht vorbereitet werden: {}"
+
+#. runtime
+msgid "The reply did not match this payment. Ask the contact for the correct reply before signing."
+msgstr "Die Antwort passt nicht zur Zahlung. Bitte den Kontakt vor dem Signieren um die richtige Antwort."
+
+msgid "The wallet checks {}'s reply and signs it without you if the amount and fee are the same."
+msgstr "Das Wallet prüft die Antwort von {} und signiert sie automatisch, wenn Betrag und Gebühr übereinstimmen."
+
+msgid "Tor bridges ›"
+msgstr "Tor-Brücken ›"
+
+msgid "Tor has not connected yet: the payment goes when there is a connection"
+msgstr "Tor ist noch nicht verbunden. Die Zahlung wird gesendet, sobald die Verbindung steht."
+
+msgid "Try Tor bridges"
+msgstr "Tor-Brücken versuchen"
+
+msgid "Via Nostr directly…"
+msgstr "Direkt über Nostr …"
+
+#. runtime
+msgid "We sign the reply"
+msgstr "Antwort automatisch signieren"
+
+msgid "With Tor bridges the Nostr relay cannot see your IP. With a direct connection it can. To deliver as text, send it yourself and paste the reply here."
+msgstr "Bei einer Verbindung über Tor-Brücken sieht das Nostr-Relay deine IP-Adresse nicht. Bei einer direkten Verbindung sieht es sie. Sende den Text selbst und füge die Antwort hier ein."
+
+#. runtime
+msgid "sending · {}"
+msgstr "Versand · {}"
+
+#. runtime
+msgid "{} is replying"
+msgstr "{} antwortet"
+
+#. runtime
+msgid "{}'s reply has arrived. We sign it once the wallet has checked the network."
+msgstr "Die Antwort von {} ist da. Das Wallet signiert sie, sobald es das Netzwerk geprüft hat."

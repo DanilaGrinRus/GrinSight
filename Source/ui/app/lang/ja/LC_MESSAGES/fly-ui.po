@@ -4898,3 +4898,119 @@ msgstr "改行や制御文字を含まない 1～40 文字の名前を入力し�
 
 msgid "the contact"
 msgstr "連絡先"
+
+#. runtime
+msgid "Choose the original contact to send this payment again."
+msgstr "この支払いを送り直すには、元の連絡先を選んでください。"
+
+msgid "Hide other delivery methods"
+msgstr "ほかの配信方法を隠す"
+
+#. runtime
+msgid "In a block"
+msgstr "ブロックに記録済み"
+
+#. runtime
+msgid "Keep the wallet unlocked until {} replies: otherwise the reply cannot be signed."
+msgstr "{} から返信が来るまでウォレットをロックしないでください。このセッションで署名する必要があります。"
+
+#. runtime
+msgid "Not delivered: Tor is not connecting. The payment waits in the queue, the money is reserved."
+msgstr "未配信：Tor に接続できません。支払いは待機中で、資金は確保されています。"
+
+msgid "Other delivery methods"
+msgstr "ほかの配信方法"
+
+msgid "Pass on as text"
+msgstr "テキストで渡す"
+
+msgid "Payment actions"
+msgstr "支払いの操作"
+
+#. runtime
+msgid "Queued for {}"
+msgstr "{} への配信を待機中"
+
+msgid "Saving this changes the relay connection for all Nostr chats. To deliver pending Nostr payments directly, also enable payments without Tor."
+msgstr "保存するとすべての Nostr チャットのリレー接続が変わります。待機中の支払いを直接届けるには、Tor を使わない支払いも有効にしてください。"
+
+msgid "Send again"
+msgstr "送り直す"
+
+msgid "Send to the network directly…"
+msgstr "ネットワークへ直接送信…"
+
+#. runtime
+msgid "Sent to {}"
+msgstr "{} に送信済み"
+
+msgid "Sign contacts' replies automatically"
+msgstr "連絡先の返信に自動署名する"
+
+msgid "Sign the reply myself"
+msgstr "返信に自分で署名する"
+
+#. runtime
+msgid "Signed but not sent to the network: Tor is not connecting. The wallet keeps trying."
+msgstr "署名済みですがネットワークに未送信です。ウォレットは Tor への接続を再試行します。"
+
+#. runtime
+msgid "Signed · in the network"
+msgstr "署名済み · ネットワークへ送信済み"
+
+#. runtime
+msgid "Signed · waiting for the network"
+msgstr "署名済み · ネットワークを待機中"
+
+#. runtime
+msgid "Signing session ended"
+msgstr "署名セッションが終了しました"
+
+msgid "The money is reserved until the payment is completed or cancelled."
+msgstr "支払いが完了または取り消されるまで資金は確保されます。"
+
+#. runtime
+msgid "The payment did not finish: the wallet was locked before signing {}'s reply. The money is reserved."
+msgstr "{} の返信に署名する前にウォレットがロックされ、支払いは完了しませんでした。資金は確保されています。"
+
+#. runtime
+msgid "The previous payment was cancelled. The new one could not be prepared: {}"
+msgstr "以前の支払いは取り消されました。新しい支払いを準備できませんでした：{}"
+
+#. runtime
+msgid "The reply did not match this payment. Ask the contact for the correct reply before signing."
+msgstr "返信が支払いと一致しません。署名する前に正しい返信を連絡先に依頼してください。"
+
+msgid "The wallet checks {}'s reply and signs it without you if the amount and fee are the same."
+msgstr "ウォレットは {} からの返信を確認し、金額と手数料が一致すれば自動で署名します。"
+
+msgid "Tor bridges ›"
+msgstr "Tor ブリッジ ›"
+
+msgid "Tor has not connected yet: the payment goes when there is a connection"
+msgstr "Tor はまだ接続されていません。接続後に支払いを送信します。"
+
+msgid "Try Tor bridges"
+msgstr "Tor ブリッジを試す"
+
+msgid "Via Nostr directly…"
+msgstr "Nostr で直接接続…"
+
+#. runtime
+msgid "We sign the reply"
+msgstr "返信に自動で署名"
+
+msgid "With Tor bridges the Nostr relay cannot see your IP. With a direct connection it can. To deliver as text, send it yourself and paste the reply here."
+msgstr "Tor ブリッジ経由では Nostr リレーに IP が見えません。直接接続では見えます。テキストは自分で渡し、返信をここに貼り付けてください。"
+
+#. runtime
+msgid "sending · {}"
+msgstr "送金 · {}"
+
+#. runtime
+msgid "{} is replying"
+msgstr "{} からの返信を待機中"
+
+#. runtime
+msgid "{}'s reply has arrived. We sign it once the wallet has checked the network."
+msgstr "{} から返信が届きました。ウォレットがネットワークを確認した後に署名します。"

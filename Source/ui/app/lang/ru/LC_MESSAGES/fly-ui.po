@@ -2144,3 +2144,57 @@ msgstr "Введите имя от 1 до 40 знаков без перенос�
 
 msgid "the contact"
 msgstr "контакт"
+
+msgid "Cancel the payment"
+msgstr "Отменить платёж"
+
+msgid "Hide other delivery methods"
+msgstr "Скрыть другие способы доставки"
+
+msgid "Other delivery methods"
+msgstr "Другие способы доставки"
+
+msgid "Pass on as text"
+msgstr "Передать текстом"
+
+msgid "Payment actions"
+msgstr "Действия с платежом"
+
+msgid "Saving this changes the relay connection for all Nostr chats. To deliver pending Nostr payments directly, also enable payments without Tor."
+msgstr "Сохранение меняет подключение для всех чатов Nostr. Для прямой доставки платежей из очереди включите также платежи без Tor."
+
+msgid "Send again"
+msgstr "Отправить заново"
+
+msgid "Send to the network directly…"
+msgstr "Отправить в сеть напрямую…"
+
+msgid "Sign"
+msgstr "Подписать"
+
+msgid "Sign contacts' replies automatically"
+msgstr "Подписывать ответы контактов автоматически"
+
+msgid "Sign the reply myself"
+msgstr "Подписать ответ самому"
+
+msgid "The money is reserved until the payment is completed or cancelled."
+msgstr "Деньги в резерве, пока платёж не завершён или не отменён."
+
+msgid "The wallet checks {}'s reply and signs it without you if the amount and fee are the same."
+msgstr "Кошелёк проверит ответ {} и подпишет его автоматически, если сумма и комиссия совпадут."
+
+msgid "Tor bridges ›"
+msgstr "Мосты Tor ›"
+
+msgid "Tor has not connected yet: the payment goes when there is a connection"
+msgstr "Tor пока не подключился. Платёж уйдёт, когда появится связь."
+
+msgid "Try Tor bridges"
+msgstr "Попробовать мосты Tor"
+
+msgid "Via Nostr directly…"
+msgstr "Через Nostr напрямую…"
+
+msgid "With Tor bridges the Nostr relay cannot see your IP. With a direct connection it can. To deliver as text, send it yourself and paste the reply here."
+msgstr "При подключении через мосты Tor релей Nostr не видит ваш IP. При прямом подключении релей видит IP. Чтобы передать платёж текстом, отправьте его сами и вставьте ответ сюда."

@@ -4898,3 +4898,119 @@ msgstr "请输入 1 至 40 个字符的姓名，不能包含换行符或控制�
 
 msgid "the contact"
 msgstr "联系人"
+
+#. runtime
+msgid "Choose the original contact to send this payment again."
+msgstr "请选择原联系人以重新发送付款。"
+
+msgid "Hide other delivery methods"
+msgstr "隐藏其他发送方式"
+
+#. runtime
+msgid "In a block"
+msgstr "已进区块"
+
+#. runtime
+msgid "Keep the wallet unlocked until {} replies: otherwise the reply cannot be signed."
+msgstr "请在 {} 回复前保持钱包解锁。必须在本会话中签署回复。"
+
+#. runtime
+msgid "Not delivered: Tor is not connecting. The payment waits in the queue, the money is reserved."
+msgstr "未送达：Tor 无法连接。付款正在排队，款项已保留。"
+
+msgid "Other delivery methods"
+msgstr "其他发送方式"
+
+msgid "Pass on as text"
+msgstr "以文本发送"
+
+msgid "Payment actions"
+msgstr "付款操作"
+
+#. runtime
+msgid "Queued for {}"
+msgstr "等待发送给 {}"
+
+msgid "Saving this changes the relay connection for all Nostr chats. To deliver pending Nostr payments directly, also enable payments without Tor."
+msgstr "保存后，所有 Nostr 聊天都会更改中继连接。要直接发送待处理付款，还需启用不经 Tor 的付款。"
+
+msgid "Send again"
+msgstr "重新发送"
+
+msgid "Send to the network directly…"
+msgstr "直接发送到网络…"
+
+#. runtime
+msgid "Sent to {}"
+msgstr "已发送给 {}"
+
+msgid "Sign contacts' replies automatically"
+msgstr "自动签署联系人的回复"
+
+msgid "Sign the reply myself"
+msgstr "亲自签署回复"
+
+#. runtime
+msgid "Signed but not sent to the network: Tor is not connecting. The wallet keeps trying."
+msgstr "已签名但尚未发送到网络：Tor 无法连接。钱包会继续重试。"
+
+#. runtime
+msgid "Signed · in the network"
+msgstr "已签名 · 已发送到网络"
+
+#. runtime
+msgid "Signed · waiting for the network"
+msgstr "已签名 · 正在等待网络"
+
+#. runtime
+msgid "Signing session ended"
+msgstr "签名会话已结束"
+
+msgid "The money is reserved until the payment is completed or cancelled."
+msgstr "款项会保留到付款完成或取消。"
+
+#. runtime
+msgid "The payment did not finish: the wallet was locked before signing {}'s reply. The money is reserved."
+msgstr "付款未完成。钱包在签署 {} 的回复前已锁定。款项仍处于保留状态。"
+
+#. runtime
+msgid "The previous payment was cancelled. The new one could not be prepared: {}"
+msgstr "原付款已取消。无法准备新付款：{}"
+
+#. runtime
+msgid "The reply did not match this payment. Ask the contact for the correct reply before signing."
+msgstr "回复与此付款不匹配。签名前请向联系人索取正确回复。"
+
+msgid "The wallet checks {}'s reply and signs it without you if the amount and fee are the same."
+msgstr "钱包将核查 {} 的回复。若金额和手续费一致，钱包将自动签名。"
+
+msgid "Tor bridges ›"
+msgstr "Tor 网桥 ›"
+
+msgid "Tor has not connected yet: the payment goes when there is a connection"
+msgstr "Tor 尚未连接。建立连接后将发送付款。"
+
+msgid "Try Tor bridges"
+msgstr "尝试 Tor 网桥"
+
+msgid "Via Nostr directly…"
+msgstr "通过 Nostr 直连…"
+
+#. runtime
+msgid "We sign the reply"
+msgstr "自动签署回复"
+
+msgid "With Tor bridges the Nostr relay cannot see your IP. With a direct connection it can. To deliver as text, send it yourself and paste the reply here."
+msgstr "通过 Tor 网桥连接时，Nostr 中继看不到您的 IP。直接连接时，中继可以看到您的 IP。以文本发送时，请自行传递并在此粘贴回复。"
+
+#. runtime
+msgid "sending · {}"
+msgstr "发送 · {}"
+
+#. runtime
+msgid "{} is replying"
+msgstr "{} 正在回复"
+
+#. runtime
+msgid "{}'s reply has arrived. We sign it once the wallet has checked the network."
+msgstr "已收到 {} 的回复。钱包验证网络后将自动签名。"
