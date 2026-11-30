@@ -163,14 +163,17 @@ fn wire_links(app: &App) {
 struct Context {
     dir: PathBuf,
     helper: PathBuf,
-    bridges: PathBuf,
     generation: AtomicU64,
 }
 
 fn query(ctx: &Context, ticket: u64) -> Option<String> {
+    let recipe = crate::live::release_recipe()?;
+    if recipe.0 { return None; }
+    let bridges = tempfile::NamedTempFile::new_in(&ctx.dir).ok()?;
+    fs::write(bridges.path(), recipe.1.as_bytes()).ok()?;
     let active = || ctx.generation.load(Ordering::SeqCst) == ticket
-        && crate::live::selected_release_route() == Some(false);
-    query_through_tor(&ctx.helper, &ctx.dir, &ctx.bridges, DEADLINE, active)
+        && crate::live::release_recipe().as_ref() == Some(&recipe);
+    query_through_tor(&ctx.helper, &ctx.dir, bridges.path(), DEADLINE, active)
 }
 
 /// Fetches the public release version through an isolated Tor helper. A
@@ -287,7 +290,6 @@ pub(crate) fn install(app: &App, args: &Args) -> Option<Watch> {
     let ctx = Arc::new(Context {
         dir: root.join("release-check"),
         helper: helper.into(),
-        bridges: root.join(crate::tor::FILE),
         generation: AtomicU64::new(0),
     });
     let news = app.global::<ReleaseNews>();

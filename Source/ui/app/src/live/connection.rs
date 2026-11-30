@@ -11,8 +11,8 @@ use std::collections::VecDeque;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
-use std::sync::{mpsc, Arc};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{mpsc, Arc, RwLock};
 use std::time::{Duration, Instant};
 
 const MAX_PEERS: usize = 32;
@@ -93,6 +93,7 @@ impl Route {
 #[derive(Clone)]
 pub(super) struct HostStatus {
     route: Route,
+    bridges: Arc<str>,
     revision: Option<u64>,
     checked: Option<u64>,
     consent: Option<u64>,
@@ -105,6 +106,13 @@ pub(super) struct HostStatus {
 impl HostStatus {
     pub(super) fn read(value: &Value) -> Option<Self> {
         let route = Route::read(value.get("way")?.as_str()?)?;
+        let bridges = value.get("bridges").and_then(Value::as_str).unwrap_or_default();
+        let needs_bridges = matches!(route, Route::Tor(Mode::Obfs4 | Mode::Snowflake | Mode::Own));
+        if bridges.len() > tor::MAX_FILE || bridges.contains('\0')
+            || needs_bridges != !bridges.trim().is_empty()
+        {
+            return None;
+        }
         let checked = value.get("checked").and_then(Value::as_u64).filter(|n| *n > 0);
         let consent = value.get("direct_consent").and_then(Value::as_u64).filter(|n| *n > 0);
         if route == Route::Direct && consent.is_none() {
@@ -142,7 +150,7 @@ impl HostStatus {
                 && list.lines().count() <= MAX_PEERS && list.lines().all(peer_valid) => list.clone(),
             _ => return None,
         };
-        Some(Self { route, revision: value.get("revision").and_then(Value::as_u64), checked, consent, network, nostr, relays, peers })
+        Some(Self { route, bridges: bridges.into(), revision: value.get("revision").and_then(Value::as_u64), checked, consent, network, nostr, relays, peers })
     }
 
     pub(super) fn direct(&self) -> bool { self.route == Route::Direct }
@@ -219,6 +227,7 @@ impl Drop for ProbeChild {
 
 struct Probe {
     attempt: Attempt,
+    bridges: Arc<str>,
     began: Instant,
     cancelled: Arc<AtomicBool>,
     reply: mpsc::Receiver<Evidence>,
@@ -295,6 +304,7 @@ enum CheckKind { Foreground, Startup, Background, Return }
 struct Check {
     targets: Targets,
     own: String,
+    saved: Option<(Mode, Arc<str>)>,
     expected: Route,
     revision: Option<u64>,
     kind: CheckKind,
@@ -332,17 +342,10 @@ thread_local! {
     static STATE: RefCell<State> = RefCell::new(State::default());
 }
 
-// Release helpers run off the UI thread, so their network gate needs an
-// applied host receipt readable from either thread.
-static RELEASE_ROUTE: AtomicU8 = AtomicU8::new(0);
+// Release helpers use the same host-approved bridge recipe off the UI thread.
+static RELEASE_RECIPE: RwLock<Option<(bool, Arc<str>)>> = RwLock::new(None);
 
-pub(crate) fn release_route() -> Option<bool> {
-    match RELEASE_ROUTE.load(Ordering::Acquire) {
-        1 => Some(false),
-        2 => Some(true),
-        _ => None,
-    }
-}
+pub(crate) fn release_recipe() -> Option<(bool, Arc<str>)> { RELEASE_RECIPE.read().ok()?.clone() }
 
 fn preference_path() -> Option<PathBuf> {
     with(|f| f.network_settings.path.clone())
@@ -392,6 +395,23 @@ fn bridge_choice() -> Option<(Mode, String)> {
     tor_file().filter(|path| path.is_file()).map(|path| tor::load(&path))
 }
 
+pub(super) fn selected_tor() -> Option<(Mode, Arc<str>)> {
+    STATE.with(|state| {
+        let state = state.borrow();
+        let status = state.status.as_ref()?;
+        if let Route::Tor(mode) = status.route { Some((mode, status.bridges.clone())) } else { None }
+    })
+}
+
+pub(super) fn bridge_editor_choice() -> (Mode, String) {
+    if let Some((mode, recipe)) = selected_tor() {
+        let own = if mode == Mode::Own { tor::bridge_lines(&recipe).collect::<Vec<_>>().join("\n") } else { String::new() };
+        (mode, own)
+    } else {
+        bridge_choice().unwrap_or((Mode::Direct, String::new()))
+    }
+}
+
 pub(super) fn available() -> bool {
     managed() && helper("--chain").is_some() && preference_path().is_some()
 }
@@ -406,10 +426,18 @@ pub(super) fn pending() -> bool {
     STATE.with(|state| state.borrow().status.as_ref().is_some_and(|status| status.route == Route::Pending))
 }
 
-fn start_probe(targets: Targets, attempt: Attempt, own: &str) -> io::Result<Probe> {
+fn recipe(saved: Option<&(Mode, Arc<str>)>, mode: Mode, own: &str) -> Result<Arc<str>, tor::OwnError> {
+    if let Some((_, recipe)) = saved.filter(|(saved_mode, _)| *saved_mode == mode) {
+        Ok(recipe.clone())
+    } else {
+        tor::file_text(mode, own).map(Arc::from)
+    }
+}
+
+fn start_probe(targets: Targets, attempt: Attempt, bridges: Arc<str>) -> io::Result<Probe> {
     let state = tempfile::Builder::new().prefix("grinsight-connect-").tempdir_in(&targets.scratch)?;
     let bridge = state.path().join(tor::FILE);
-    tor::save(&bridge, attempt.mode, own)?.map_err(|_| io::Error::other("invalid Tor bridge settings"))?;
+    std::fs::write(&bridge, bridges.as_bytes())?;
     let (send, reply) = mpsc::sync_channel(1);
     let began = Instant::now();
     let cancelled = Arc::new(AtomicBool::new(false));
@@ -419,13 +447,16 @@ fn start_probe(targets: Targets, attempt: Attempt, own: &str) -> io::Result<Prob
         let result = targets.probe(state.path(), &bridge, deadline, attempt.seconds, &worker);
         let _ = send.send(result);
     })?;
-    Ok(Probe { attempt, began, cancelled, reply })
+    Ok(Probe { attempt, bridges, began, cancelled, reply })
 }
 
 fn start_next(state: &mut State) {
     let Some(check) = &mut state.check else { return };
     while let Some(attempt) = check.remaining.pop_front() {
-        match start_probe(check.targets.clone(), attempt, &check.own) {
+        let tried = recipe(check.saved.as_ref(), attempt.mode, &check.own)
+            .map_err(|_| io::Error::other("invalid Tor bridge settings"))
+            .and_then(|bridges| start_probe(check.targets.clone(), attempt, bridges));
+        match tried {
             Ok(probe) => {
                 check.probing = Some(probe);
                 state.outcome = None;
@@ -485,16 +516,23 @@ fn run(app: &App, blocked: bool, kind: CheckKind, choice: Option<(Mode, String)>
         let Some(targets) = Targets::from_status(app, status) else { return false };
         let expected = status.route;
         let revision = status.revision;
+        let saved = if choice.is_none() {
+            match status.route {
+                Route::Tor(mode) => Some((mode, status.bridges.clone())),
+                _ => None,
+            }
+        } else { None };
         let bridge = choice.clone().or_else(bridge_choice);
         let remaining = if let Some((mode, _)) = choice {
             let seconds = match mode { Mode::Direct => 60, Mode::Snowflake => 180, _ => 90 };
             [Attempt { mode, seconds }].into()
         } else {
-            plan(bridge.as_ref().map(|(mode, _)| *mode), blocked, with(|f| f.tor_program))
+            plan(saved.as_ref().map(|(mode, _)| *mode).or_else(|| bridge.as_ref().map(|(mode, _)| *mode)),
+                blocked, with(|f| f.tor_program))
         };
         let own = bridge.map(|(_, lines)| lines).unwrap_or_default();
         state.outcome = remaining.is_empty().then_some(Outcome::SetupError);
-        state.check = Some(Check { targets, own, expected, revision, kind, remaining, probing: None, node_replied: false, stopped: false });
+        state.check = Some(Check { targets, own, saved, expected, revision, kind, remaining, probing: None, node_replied: false, stopped: false });
         start_next(&mut state);
         true
     });
@@ -543,7 +581,7 @@ pub(super) fn leave() {
 }
 
 pub(super) fn forget_host(app: &App) {
-    RELEASE_ROUTE.store(0, Ordering::Release);
+    if let Ok(mut route) = RELEASE_RECIPE.write() { *route = None; }
     STATE.with(|state| *state.borrow_mut() = State::default());
     let check = app.global::<ConnectionCheck>();
     check.set_available(false);
@@ -559,8 +597,9 @@ pub(super) fn update(app: &App, status: HostStatus) {
         return;
     }
     let direct = status.direct();
-    let release = match status.route { Route::Pending => 0, Route::Tor(_) => 1, Route::Direct => 2 };
-    RELEASE_ROUTE.store(release, Ordering::Release);
+    if let Ok(mut route) = RELEASE_RECIPE.write() {
+        *route = (status.route != Route::Pending).then(|| (direct, status.bridges.clone()));
+    }
     crate::set_direct(direct);
     crate::set_tor_off(direct);
     app.set_direct_post(direct);
@@ -573,7 +612,9 @@ pub(super) fn update(app: &App, status: HostStatus) {
     let saved = STATE.with(|state| {
         let mut state = state.borrow_mut();
         let saved = (status.route, status.checked, status.consent);
-        if status.route != Route::Direct { state.suggestion = None; }
+        if state.suggestion.as_ref().is_some_and(|offer| !offer.matches_status(&status, app.get_testnet())) {
+            state.suggestion = None;
+        }
         state.status = Some(status);
         (state.mirror != Some(saved)).then_some(saved)
     });
@@ -589,6 +630,7 @@ pub(super) fn update(app: &App, status: HostStatus) {
         }
     }
     app.global::<ConnectionCheck>().set_available(available());
+    super::tor_way(app);
     show(app);
 }
 
@@ -605,13 +647,19 @@ fn set_route(app: &App, target: Route, params: Value, proof: Option<Success>) {
         check.set_busy(false);
         let receipt = result.ok().as_ref().and_then(HostStatus::read);
         let applied = receipt.as_ref().is_some_and(|status| {
-            status.route == target && (proof.is_none() || status.checked.is_some())
+            status.route == target && proof.as_ref().is_none_or(|proof| status.checked.is_some()
+                && status.bridges.as_ref() == proof.bridges.as_str())
         });
         if let Some(status) = receipt {
             update(app, status);
         }
         if applied {
-            if target != Route::Direct { super::tor_way(app); }
+            if let (Some(path), Some((_, recipe))) = (tor_file(), selected_tor()) {
+                // This file is a prior preference for legacy and Direct mode.
+                // The host's connection receipt always controls the live route.
+                let _ = crate::replace_settings(&path, &recipe)
+                    .and_then(|dir| crate::sync_settings_directory(&dir));
+            }
             STATE.with(|state| state.borrow_mut().outcome = proof.map(|p| Outcome::Verified(p.mode, p.nostr)));
             if target == Route::Direct { check.set_open(false); }
             if app.get_page() != 0 { refresh(app); }
@@ -687,6 +735,11 @@ impl Success {
     fn apply_immediately(&self) -> bool {
         self.kind != CheckKind::Background && (self.expected != Route::Direct || self.kind == CheckKind::Return)
     }
+
+    fn matches_status(&self, status: &HostStatus, testnet: bool) -> bool {
+        self.expected == status.route && self.revision == status.revision
+            && (self.network == "test") == status.network.unwrap_or(testnet)
+    }
 }
 
 fn advance(state: &mut State) -> Step {
@@ -703,11 +756,7 @@ fn advance(state: &mut State) -> Step {
     }
     if result.passed(check.targets.nostr) {
         let mode = probe.attempt.mode;
-        let Ok(bridges) = tor::file_text(mode, &check.own) else {
-            state.check = None;
-            state.outcome = Some(Outcome::SetupError);
-            return Step::Open;
-        };
+        let bridges = probe.bridges.to_string();
         let success = Success { mode, bridges, expected: check.expected, revision: check.revision,
             network: check.targets.network, nostr: check.targets.nostr, kind: check.kind };
         state.check = None;
@@ -743,7 +792,7 @@ pub(super) fn tick(app: &App) {
         Step::Success(success) => {
             STATE.with(|state| {
                 let mut state = state.borrow_mut();
-                if state.status.as_ref().is_some_and(HostStatus::direct)
+                if state.status.as_ref().is_some_and(|status| status.direct() && success.matches_status(status, app.get_testnet()))
                     && (success.kind != CheckKind::Background || !state.no_ask)
                 {
                     if success.kind != CheckKind::Background {
@@ -804,7 +853,7 @@ pub(super) fn show(app: &App) {
 }
 
 pub(super) fn wire(app: &App, status: Option<HostStatus>) {
-    RELEASE_ROUTE.store(0, Ordering::Release);
+    if let Ok(mut route) = RELEASE_RECIPE.write() { *route = None; }
     STATE.with(|state| *state.borrow_mut() = State::default());
     let check = app.global::<ConnectionCheck>();
     if let Some(status) = status {
@@ -946,12 +995,14 @@ mod tests {
                 relays: String::new(), peers: String::new(), nostr,
             },
             own: String::new(),
+            saved: None,
             expected: Route::Pending,
             revision: Some(4),
             kind: CheckKind::Foreground,
             remaining: VecDeque::new(),
             probing: Some(Probe {
                 attempt: Attempt { mode: Mode::Direct, seconds: 60 },
+                bridges: "".into(),
                 began: Instant::now(),
                 cancelled: Arc::new(AtomicBool::new(cancelled)),
                 reply,
@@ -1001,5 +1052,29 @@ mod tests {
         proof.kind = CheckKind::Foreground;
         proof.expected = Route::Pending;
         assert!(proof.apply_immediately());
+    }
+
+    #[test]
+    fn a_saved_bridge_recipe_is_reused_as_checked_and_old_return_evidence_is_ignored() -> TestResult {
+        let status = HostStatus::read(&json!({
+            "way":"obfs4", "network":"test", "revision":4, "nostr_enabled":false,
+            "bridges":"# retained from earlier release\nobfs4 example recipe\n"
+        })).checked()?;
+        let keep = (Mode::Obfs4, status.bridges);
+        assert_eq!(recipe(Some(&keep), Mode::Obfs4, "").checked()?, keep.1);
+        assert!(recipe(Some(&keep), Mode::Direct, "").checked()?.is_empty());
+
+        let proof = Success {
+            mode: Mode::Obfs4, bridges: keep.1.to_string(), expected: Route::Direct,
+            revision: Some(4), network: "test", nostr: false, kind: CheckKind::Background,
+        };
+        let status = |revision, network| HostStatus::read(&json!({
+            "way":"direct", "network":network, "revision":revision, "nostr_enabled":false,
+            "direct_consent":100
+        })).checked();
+        assert!(proof.matches_status(&status(4, "test")?, false));
+        assert!(!proof.matches_status(&status(5, "test")?, false));
+        assert!(!proof.matches_status(&status(4, "main")?, true));
+        Ok(())
     }
 }

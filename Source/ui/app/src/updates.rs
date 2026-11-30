@@ -38,7 +38,6 @@ struct Selection {
 struct Context {
     dir: PathBuf,
     helper: PathBuf,
-    bridges: PathBuf,
     target: Target,
     selection: Mutex<Option<Selection>>,
     active: Mutex<Option<Arc<AtomicBool>>>,
@@ -272,14 +271,16 @@ fn process(
     cancel: &AtomicBool,
     mut progress: impl FnMut(u64, u64),
 ) -> Result<(), Failure> {
-    if crate::live::selected_release_route() != Some(chosen.direct) {
-        return Err(Failure::Network);
-    }
+    let recipe = crate::live::release_recipe().filter(|(direct, _)| *direct == chosen.direct)
+        .ok_or(Failure::Network)?;
+    std::fs::create_dir_all(&ctx.dir).map_err(|_| Failure::Storage)?;
+    let bridges = tempfile::NamedTempFile::new_in(&ctx.dir).map_err(|_| Failure::Storage)?;
+    std::fs::write(bridges.path(), recipe.1.as_bytes()).map_err(|_| Failure::Storage)?;
     let mut cmd = Command::new(&ctx.helper);
     cmd.arg("release-update")
         .arg(if download { "download" } else { "check" })
         .arg(&ctx.dir)
-        .arg(&ctx.bridges)
+        .arg(bridges.path())
         .arg(if chosen.direct { "direct" } else { "tor" })
         .arg(&chosen.version)
         .arg(ctx.target.asset().kind())
@@ -337,7 +338,7 @@ fn process(
     let mut drained = false;
     let result = loop {
         if cancelled_at.is_none()
-            && (cancel.load(Ordering::Relaxed) || crate::live::selected_release_route() != Some(chosen.direct))
+            && (cancel.load(Ordering::Relaxed) || crate::live::release_recipe().as_ref() != Some(&recipe))
         {
             drop(child.stdin.take());
             cancelled_at = Some(Instant::now());
@@ -702,7 +703,6 @@ pub(crate) fn wire(app: &App, args: &Args) -> Option<Watch> {
     let ctx = Arc::new(Context {
         dir,
         helper,
-        bridges: root.join(crate::tor::FILE),
         target,
         selection: Mutex::new(None),
         active: Mutex::new(None),

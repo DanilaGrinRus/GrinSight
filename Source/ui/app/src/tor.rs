@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 
 /// Name of the file, next to the profile folder.
 pub(crate) const FILE: &str = "tor-bridges.txt";
+pub(crate) const MAX_FILE: usize = 60_000;
 /// Bridges taken at once, and the longest line: the bounds of the
 /// processes that read them.
 pub(crate) const MAX_LINES: usize = 32;
@@ -165,8 +166,12 @@ pub(crate) fn file_text(mode: Mode, own: &str) -> Result<String, OwnError> {
 
 /// What a file says: the choice, and the user's own lines when it is
 /// theirs. A file with bridges and no first line of ours is the user's own.
+pub(crate) fn bridge_lines(text: &str) -> impl Iterator<Item = &str> {
+    text.lines().map(str::trim).filter(|line| !line.is_empty() && !line.starts_with('#'))
+}
+
 pub(crate) fn read_text(text: &str) -> (Mode, String) {
-    let lines: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).collect();
+    let lines: Vec<&str> = bridge_lines(text).collect();
     if lines.is_empty() {
         return (Mode::Direct, String::new());
     }
@@ -200,7 +205,7 @@ pub(crate) fn save(path: &Path, mode: Mode, own: &str) -> Result<Result<(), OwnE
 /// The choice that is written down at `path`; "directly" when nothing is.
 pub(crate) fn load(path: &Path) -> (Mode, String) {
     match std::fs::read(path) {
-        Ok(bytes) if bytes.len() <= 60_000 => read_text(&String::from_utf8_lossy(&bytes)),
+        Ok(bytes) if bytes.len() <= MAX_FILE => read_text(&String::from_utf8_lossy(&bytes)),
         // too long a file is not ours; shown as the user's own, to be put right
         Ok(_) => (Mode::Own, String::new()),
         Err(_) => (Mode::Direct, String::new()),

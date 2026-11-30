@@ -29,7 +29,8 @@ use zeroize::{Zeroize, Zeroizing};
 pub(crate) mod apart;
 mod connection;
 
-pub(crate) fn selected_release_route() -> Option<bool> { connection::release_route() }
+pub(crate) fn release_recipe() -> Option<(bool, Arc<str>)> { connection::release_recipe() }
+pub(crate) fn selected_release_route() -> Option<bool> { release_recipe().map(|(direct, _)| direct) }
 mod glaux;
 mod card_ui;
 mod contact_phrase;
@@ -5631,11 +5632,15 @@ fn tor_file() -> Option<std::path::PathBuf> {
 /// The words for how Tor is reached, on the login screen.
 pub(crate) fn tor_way(app: &App) {
     use crate::tor::Mode;
-    let (mode, own) = tor_file().map(|p| crate::tor::load(&p)).unwrap_or((Mode::Direct, String::new()));
+    let (mode, own) = connection::bridge_editor_choice();
     let words = match mode {
         Mode::Direct if connection::managed() => tr("Tor without bridges", "Tor без мостов").to_string(),
         Mode::Direct => tr("Directly · bridges are for where Tor is blocked", "Напрямую · мосты нужны там, где Tor блокируют").to_string(),
-        Mode::Obfs4 => fill(tr("Through {} built-in obfs4 bridges", "Через встроенные мосты obfs4: {}"), &[&crate::tor::built_in("obfs4").len().to_string()]),
+        Mode::Obfs4 => {
+            let count = connection::selected_tor().map_or_else(|| crate::tor::built_in("obfs4").len(),
+                |(_, recipe)| crate::tor::bridge_lines(&recipe).count());
+            fill(tr("Through {} built-in obfs4 bridges", "Через встроенные мосты obfs4: {}"), &[&count.to_string()])
+        }
         Mode::Snowflake => tr("Through Snowflake", "Через Snowflake").to_string(),
         Mode::Own => fill(tr("Through your own bridges: {}", "Через свои мосты: {}"), &[&own.lines().count().to_string()]),
     };
@@ -5660,7 +5665,7 @@ fn wire_tor(app: &App) {
     let weak = app.as_weak();
     app.on_open_tor(move || {
         let Some(app) = weak.upgrade() else { return };
-        let (mode, own) = tor_file().map(|p| crate::tor::load(&p)).unwrap_or((crate::tor::Mode::Direct, String::new()));
+        let (mode, own) = connection::bridge_editor_choice();
         app.set_tor_mode(mode.index());
         app.set_tor_own_text(own.into());
         app.set_tor_program(with(|f| f.tor_program));
