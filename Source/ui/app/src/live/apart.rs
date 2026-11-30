@@ -79,8 +79,9 @@ fn show_contact(app: &App, window: &ChatWindow, c: &super::ContactRec) {
     window.set_peer_key(c.key.clone().into());
     window.set_name(c.shown.clone().into());
     window.set_checked(c.checked);
-    let requesting = with(|f| f.phrase_requests.contains(&c.key));
-    window.set_phrase(super::contact_phrase::shown(app, c, requesting));
+    let (phase, hint) = with(|f| (super::contact_phrase::shown(app, c, &f.phrase_checks), f.phrase_checks.hint(c)));
+    window.set_phrase(phase);
+    window.set_peer_check_hint(hint);
     window.set_mismatch(with(|f| super::contact_phrase_mismatch(&f.contact_mismatches, c)));
     window.set_note(name_note(c, ready).into());
     window.set_can_write(ready);
@@ -141,6 +142,22 @@ pub(crate) fn open(app: &App, index: i32) -> Opened {
     window.on_compare(move || {
         let (Some(app), Some(index)) = (main.upgrade(), contact_index(&checker)) else { return };
         app.invoke_contact_compare(index);
+    });
+    let checker = id.clone();
+    let main = app.as_weak();
+    window.on_peer_check_compare(move || {
+        let (Some(app), Some(index)) = (main.upgrade(), contact_index(&checker)) else { return };
+        if matches!(app.get_page(), 1 | 4 | 5) && app.get_sheet() == 0 && !app.get_sheet_busy() {
+            app.invoke_contact_edit(index);
+            app.invoke_contact_code_ask();
+            let _ = app.show();
+        }
+    });
+    let dismisser = id.clone();
+    let main = app.as_weak();
+    window.on_peer_check_dismiss(move || {
+        let (Some(app), Some(index)) = (main.upgrade(), contact_index(&dismisser)) else { return };
+        app.invoke_dismiss_peer_check_hint(index);
     });
     let chooser = id.clone();
     let main = app.as_weak();
@@ -225,8 +242,11 @@ fn each(key: &str, f: impl FnOnce(&ChatWindow)) {
     });
 }
 
-pub(super) fn show_phrase(key: &str, phase: i32) {
-    each(key, |window| window.set_phrase(phase));
+pub(super) fn show_phrase(key: &str, phase: i32, hint: bool) {
+    each(key, |window| {
+        window.set_phrase(phase);
+        window.set_peer_check_hint(hint);
+    });
 }
 
 fn send(app: &App, window: &ChatWindow, key: String, words: String) {

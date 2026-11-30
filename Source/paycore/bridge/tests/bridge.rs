@@ -985,7 +985,6 @@ fn outputs_are_collected_into_one() -> TestResult {
     for bad in [json!({"spend_kept": true}), json!({"inputs": "all"}), json!({"inputs": ["zz"]})] {
         assert_eq!(kind(&rpc(&mut a, "paycore.outputs.collect", bad.clone())?.checked_error()?)?, "invalid_params", "{bad}");
     }
-    assert_eq!(reason(&rpc(&mut a, "paycore.outputs.collect", json!({"inputs": [five]}))?.checked_error()?), "there are not two outputs to collect");
     // a marked output is not taken by the wallet's own choice, and a named one needs the owner's word
     rpc(&mut a, "paycore.outputs.keep", json!({"commit": five, "on": true}))?.checked()?;
     assert_eq!(reason(&rpc(&mut a, "paycore.outputs.collect", json!({}))?.checked_error()?), "there are not two outputs to collect");
@@ -1021,6 +1020,69 @@ fn outputs_are_collected_into_one() -> TestResult {
     assert_eq!(came.len(), 1, "{h}");
     // one output is not collected
     assert_eq!(reason(&rpc(&mut a, "paycore.outputs.collect", json!({}))?.checked_error()?), "there are not two outputs to collect");
+    Ok(())
+}
+
+#[test]
+fn selected_outputs_move_to_the_main_account_from_one_input() -> TestResult {
+    let (mut a, _b, mut chain) = pair()?;
+    global::set_local_chain_type(ChainTypes::Testnet);
+    let keychain = kc(1)?;
+    let off_main = KeyPath::stateless(0, 7, 8, 9).checked()?.to_identifier();
+    let value = 2 * GRIN;
+    let commit = keychain.commit(value, &off_main, SwitchCommitmentType::Regular).checked()?;
+    let proof = proof::create(
+        &keychain, &ProofBuilder::new(&keychain), value, &off_main,
+        SwitchCommitmentType::Regular, commit, None,
+    ).checked()?;
+    chain.pos = chain.pos.checked_add(1).checked()?;
+    let mut funding = Advance::default();
+    funding.outputs.push((commit, proof, chain.pos, false));
+    chain.push(funding, &mut [&mut a])?;
+
+    let list = |w: &mut Wallet| -> TestResult<Vec<Value>> {
+        let reply = rpc(w, "paycore.outputs.list", json!({}))?.checked()?;
+        Ok(reply.get("outputs").and_then(Value::as_array).checked()?.clone())
+    };
+    let outputs = list(&mut a)?;
+    let chosen = outputs.iter().find(|o| o.get("main_account") == Some(&json!(false)))
+        .and_then(|o| o.get("commit")).checked()?;
+    let untouched = outputs.first().and_then(|o| o.get("commit")).checked()?;
+    let before = a._sim.ops();
+    let fee = grin_core::libtx::tx_fee(1, 1, 1);
+    let amount = value.checked_sub(fee).checked()?;
+    let plan = rpc(&mut a, "paycore.outputs.collect", json!({"inputs": [chosen], "plan": true}))?.checked()?;
+    assert_eq!(plan, json!({"amount": amount.to_string(), "fee": fee.to_string(), "inputs": 1}));
+    assert_eq!(a._sim.ops(), before);
+
+    let done = rpc(&mut a, "paycore.outputs.collect", json!({"inputs": [chosen]}))?.checked()?;
+    let held = list(&mut a)?;
+    assert!(held.iter().any(|out| out.get("commit") == Some(chosen) && out.get("state") == Some(&json!("reserved"))));
+    let bytes = unhex(done.get("tx").and_then(Value::as_str).checked()?)?;
+    chain.mine(&bytes, &mut [&mut a])?;
+    let outputs = list(&mut a)?;
+    assert_eq!(outputs.len(), 3);
+    assert!(outputs.iter().all(|out| out.get("commit") != Some(chosen)));
+    assert!(outputs.iter().any(|out| out.get("commit") == Some(untouched)));
+    assert!(outputs.iter().any(|out| {
+        out.get("amount") == Some(&json!(amount.to_string())) && out.get("main_account") == Some(&json!(true))
+    }));
+
+    let selected: Vec<&Value> = outputs.iter().take(2).filter_map(|row| row.get("commit")).collect();
+    let remainder = outputs.iter().find_map(|row| row.get("commit").filter(|coin| !selected.contains(coin))).checked()?;
+    let fee = grin_core::libtx::tx_fee(2, 1, 1);
+    let amount = (8 * GRIN).checked_sub(fee).checked()?;
+    let plan = rpc(&mut a, "paycore.outputs.collect", json!({"inputs": selected, "plan": true}))?.checked()?;
+    assert_eq!(plan, json!({"amount": amount.to_string(), "fee": fee.to_string(), "inputs": 2}));
+    let done = rpc(&mut a, "paycore.outputs.collect", json!({"inputs": selected}))?.checked()?;
+    let bytes = unhex(done.get("tx").and_then(Value::as_str).checked()?)?;
+    chain.mine(&bytes, &mut [&mut a])?;
+    let final_outputs = list(&mut a)?;
+    assert_eq!(final_outputs.len(), 2);
+    assert!(final_outputs.iter().any(|out| out.get("commit") == Some(remainder)));
+    assert!(final_outputs.iter().any(|out| {
+        out.get("amount") == Some(&json!(amount.to_string())) && out.get("main_account") == Some(&json!(true))
+    }));
     Ok(())
 }
 

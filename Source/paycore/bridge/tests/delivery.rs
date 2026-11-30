@@ -1637,6 +1637,125 @@ fn simultaneous_phrase_starts_choose_one_attempt_and_address_edits_clear_its_res
     Ok(())
 }
 
+fn phrase_notice(token: u8, started: u64, word: &str) -> String {
+    format!(
+        "{}\x1eGrinSight-contact-check-v1\n{} {} {started} 9 {word}",
+        fly_paycore_wallet::MESSAGE_PREFIX, hex(&[token; 16]), hex(&[0x32; 16]),
+    )
+}
+
+fn take_phrase_event(wallet: &mut Wallet) -> TestResult<Value> {
+    let received = wallet.rpc("paycore.delivery.receive", json!({}))?.checked()?;
+    Ok(received.pointer("/events/0").checked()?.clone())
+}
+
+#[test]
+fn owner_mark_delivers_one_address_bound_hint_without_marking_the_peer() -> TestResult {
+    let mut world = pair_for_comparison()?;
+    let alice = contact(1)?;
+    let bob = contact(2)?;
+    let alice_address = world.a.b()?.core().receive_address().checked()?;
+    let bob_tail = world.b.b()?.core().journal_tail();
+
+    for on in [true, true, false] {
+        assert_eq!(world.a.rpc("paycore.contacts.check", json!({"key":hex(&bob), "on":on}))?.checked()?,
+            json!({"checked":on}));
+        world.a.rpc("paycore.delivery.pump", json!({}))?.checked()?;
+        assert_eq!(world.relay.borrow().held_for(bob), 1);
+    }
+    let (_, from, to, text) = world.relay.borrow().stored.first().checked()?.clone();
+    assert_eq!((from, to), (alice, bob));
+    let mut fields = text.strip_prefix("GSTEXT1\n\x1eGrinSight-contact-check-v1\n").checked()?.split(' ');
+    for _ in 0..2 {
+        let nonce = unhex(fields.next().checked()?)?;
+        assert_eq!(nonce.len(), 16);
+        assert!(nonce.iter().any(|b| *b != 0));
+    }
+    assert!(fields.next().checked()?.parse::<u64>().checked()? > 0);
+    assert_eq!(fields.next(), Some("9"));
+    let words = world.b.b()?.core().contact_code(&alice).checked()?;
+    assert_eq!(fields.next(), words.first().map(String::as_str));
+
+    let received = take_phrase_event(&mut world.b)?;
+    assert_eq!(received.get("kind"), Some(&json!("contact_phrase")));
+    assert_eq!(received.get("from"), Some(&json!(hex(&alice))));
+    assert_eq!(received.get("check"), Some(&json!("peer_checked")));
+    assert_eq!(received.get("address"), Some(&json!(hex(&alice_address))));
+    assert_eq!(phrase_state(&mut world.b, 1)?, "idle");
+    assert_eq!(world.b.b()?.core().journal_tail(), bob_tail);
+    assert!(world.b.b()?.core().contacts().iter().all(|c| !c.checked));
+    assert!(world.b.b()?.core().messages(&alice).is_empty());
+
+    // Even a repackaged copy with another event ID carries the same token.
+    world.relay.borrow_mut().inject(alice, bob, &text)?;
+    assert_eq!(take_phrase_event(&mut world.b)?.get("kind"), Some(&json!("dropped")));
+    assert_eq!(world.b.b()?.core().journal_tail(), bob_tail);
+    Ok(())
+}
+
+#[test]
+fn contact_mark_hint_checks_sender_address_age_and_local_mark() -> TestResult {
+    let mut world = pair_for_comparison()?;
+    let alice = contact(1)?;
+    let bob = contact(2)?;
+    let words = world.b.b()?.core().contact_code(&alice).checked()?;
+    let first = words.first().checked()?;
+    // No wall-clock test fixtures in the wallet data or confirmed chain time.
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).checked()?.as_secs();
+    let recent_offline = now.checked_sub(6 * 24 * 60 * 60).checked()?;
+    let too_old = now.checked_sub(7 * 24 * 60 * 60 + 1).checked()?;
+    let future = now.checked_add(120).checked()?;
+    let tail = world.b.b()?.core().journal_tail();
+
+    for (sender, token, started, word, reason) in [
+        (contact(3)?, 1, now, first.as_str(), "contact comparison message did not apply"),
+        (alice, 2, too_old, first.as_str(), "contact comparison message did not apply"),
+        (alice, 3, future, first.as_str(), "contact comparison message did not apply"),
+        (alice, 4, now, "wrongword", "contact comparison needs a fresh check"),
+        (alice, 4, now, "wrongword", "contact comparison message did not apply"),
+    ] {
+        world.relay.borrow_mut().inject(sender, bob, &phrase_notice(token, started, word))?;
+        let received = take_phrase_event(&mut world.b)?;
+        assert_eq!(received.get("kind"), Some(&json!("dropped")));
+        assert_eq!(received.get("reason"), Some(&json!(reason)));
+        assert_eq!(received.get("check"), None);
+    }
+    world.relay.borrow_mut().inject(alice, bob, &phrase_notice(5, recent_offline, first))?;
+    assert_eq!(take_phrase_event(&mut world.b)?.get("check"), Some(&json!("peer_checked")));
+    assert_eq!(world.b.b()?.core().journal_tail(), tail);
+
+    world.b.rpc("paycore.contacts.check", json!({"key":hex(&alice), "on":true}))?.checked()?;
+    world.relay.borrow_mut().inject(alice, bob, &phrase_notice(6, now, first))?;
+    assert_eq!(take_phrase_event(&mut world.b)?.get("kind"), Some(&json!("dropped")));
+    world.b.rpc("paycore.contacts.check", json!({"key":hex(&alice), "on":false}))?.checked()?;
+    world.relay.borrow_mut().inject(alice, bob, &phrase_notice(6, now, first))?;
+    assert_eq!(take_phrase_event(&mut world.b)?.get("kind"), Some(&json!("dropped")));
+
+    world.b.rpc("paycore.contacts.set", json!({"key":hex(&alice), "name":"Alice"}))?.checked()?;
+    world.relay.borrow_mut().inject(alice, bob, &phrase_notice(7, now, first))?;
+    assert_eq!(take_phrase_event(&mut world.b)?.get("kind"), Some(&json!("dropped")));
+    assert!(world.b.b()?.core().messages(&alice).is_empty());
+    Ok(())
+}
+
+#[test]
+fn pending_hint_cannot_leave_after_the_owner_removes_the_mark_or_edits_the_address() -> TestResult {
+    let mut world = pair_for_comparison()?;
+    let bob = contact(2)?;
+    world.a.rpc("paycore.contacts.check", json!({"key":hex(&bob), "on":true}))?.checked()?;
+    world.a.rpc("paycore.contacts.check", json!({"key":hex(&bob), "on":false}))?.checked()?;
+    world.a.rpc("paycore.delivery.pump", json!({}))?.checked()?;
+    assert_eq!(world.relay.borrow().held_for(bob), 0);
+
+    world.a.rpc("paycore.contacts.check", json!({"key":hex(&bob), "on":true}))?.checked()?;
+    let alice_address = world.a.b()?.core().receive_address().checked()?;
+    world.a.rpc("paycore.contacts.set", json!({"key":hex(&bob), "name":"Bob", "address":hex(&alice_address)}))?.checked()?;
+    world.a.rpc("paycore.delivery.pump", json!({}))?.checked()?;
+    assert_eq!(world.relay.borrow().held_for(bob), 0);
+    assert!(world.a.b()?.core().contacts().iter().all(|c| !c.checked));
+    Ok(())
+}
+
 /// K120–K122: words between contacts travel the same way as payments, are
 /// kept in the journal and are never taken for a slate.
 #[test]

@@ -585,7 +585,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             self.start_nostr();
         }
         if self.mailboxes.nostr.is_none() {
-            self.phrases = contact_phrase::Phrases::default();
+            self.phrases.clear_transport();
         }
         allowed
     }
@@ -922,6 +922,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                             "coinbase": o.coinbase,
                             "state": if o.reserved { "reserved" } else if o.immature { "immature" } else { "spendable" },
                             "kept": o.kept,
+                            "main_account": o.main_account,
                         })
                     })
                     .collect();
@@ -936,7 +937,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 self.core.output_keep(&commit, on)?;
                 Ok(json!({ "kept": on }))
             }
-            // K196: several outputs into one, by a payment to this wallet
+            // K196: selected outputs into one, by a payment to this wallet
             // itself. Prepared, answered and signed here in one call; if
             // the answer or the signature fails, the payment is cancelled
             // and its outputs are free again. The transaction goes to the
@@ -1334,7 +1335,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     Some(Value::Bool(on)) => *on,
                     _ => return Err(bad_params("on")),
                 };
-                self.core.contact_check(&key, on)?;
+                self.set_contact_checked(key, on)?;
                 Ok(json!({ "checked": on }))
             }
             "paycore.contacts.set" => {
@@ -2306,7 +2307,12 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         if let Some(body) = msg.text.strip_prefix(MESSAGE_PREFIX) {
             if body.starts_with(contact_phrase::PREFIX) {
                 return match self.read_contact_phrase(msg, body) {
-                    Some(check) => Ok(("contact_phrase", true, vec![("check", check.into())])),
+                    Some(contact_phrase::IncomingPhrase::Check(check)) => Ok(("contact_phrase", true, vec![("check", check.into())])),
+                    Some(contact_phrase::IncomingPhrase::PeerChecked { address }) => Ok(("contact_phrase", true, vec![
+                        ("check", "peer_checked".into()),
+                        ("address", hex(&address).into()),
+                    ])),
+                    Some(contact_phrase::IncomingPhrase::Recheck) => dropped("contact comparison needs a fresh check"),
                     None => dropped("contact comparison message did not apply"),
                 };
             }

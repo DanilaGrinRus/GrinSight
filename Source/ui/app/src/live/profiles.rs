@@ -1,18 +1,15 @@
 //! Discover and move desktop wallets while the password screen is open.
 
-use super::{checkpoint, end_session, spawn, start_latest_network, with, HOST};
+use super::{checkpoint, end_session, spawn, start_latest_network, with, Notes, HOST};
 use crate::app_layout::{GuardRoots, ProfileSearch, ProfileStatus};
 use crate::ui::{App, ProfileSearchRow};
 use crate::{model, tr};
-use serde_json::Value;
 use slint::ComponentHandle;
-use std::collections::VecDeque;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 type Search = Arc<Mutex<Option<ProfileSearch>>>;
-type Notes = Arc<Mutex<VecDeque<Value>>>;
 
 struct Launch {
     host: PathBuf,

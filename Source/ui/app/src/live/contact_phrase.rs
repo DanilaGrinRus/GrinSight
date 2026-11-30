@@ -1,6 +1,11 @@
-use super::{client, refresh, spawn, with, App, ContactRec, QUICK};
+use super::{address, client, hex, hex32, key_of_address, refresh, spawn, with, App, ContactRec, QUICK};
 use serde_json::{json, Value};
 use slint::Model;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::time::{Duration, Instant};
+
+const RECENT: Duration = Duration::from_secs(300);
+const MAX_ACTIVITY: usize = 256;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[repr(i32)]
@@ -29,30 +34,296 @@ impl Phrase {
 }
 
 fn has_details(app: &App, contact: &ContactRec) -> bool {
-    !contact.glaux && contact.address.is_some() && !contact.npub.is_empty()
-        && app.get_identity_made() && !app.get_address_full().is_empty()
+    Binding::of(contact).is_some() && has_self_details(app)
 }
 
-pub(super) fn shown(app: &App, contact: &ContactRec, requesting: bool) -> i32 {
+pub(super) fn has_self_details(app: &App) -> bool {
+    app.get_identity_made() && !app.get_address_full().is_empty()
+}
+
+#[derive(Clone, PartialEq, Eq)]
+struct Binding {
+    key: String,
+    address: String,
+}
+
+impl Binding {
+    fn of(contact: &ContactRec) -> Option<Self> {
+        if contact.glaux || contact.npub.is_empty() || contact.key.is_empty() {
+            return None;
+        }
+        Some(Self { key: contact.key.clone(), address: contact.address.clone()? })
+    }
+
+    fn is(&self, contact: &ContactRec) -> bool {
+        !contact.glaux && !contact.npub.is_empty() && self.key == contact.key
+            && contact.address.as_deref() == Some(self.address.as_str())
+    }
+}
+
+struct Request {
+    binding: Binding,
+    origin: Origin,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Origin {
+    Manual,
+    Background { received: Instant, first_word_differs: bool },
+}
+
+struct Activity {
+    key: String,
+    id: String,
+    received: Instant,
+    pending: bool,
+    first_word_differs: bool,
+}
+
+struct Hint {
+    address: String,
+    open: bool,
+}
+
+impl Hint {
+    fn is_for(&self, contact: &ContactRec) -> bool {
+        !contact.glaux && !contact.npub.is_empty()
+            && contact.address.as_deref().and_then(|s| address(s).ok()).as_ref().and_then(key_of_address)
+                .map(|key| hex(&key)).as_deref() == Some(self.address.as_str())
+    }
+}
+
+/// A queue of local starts and the transient evidence for this opening.
+/// The bridge remains authoritative about the phase and about the owner's mark.
+#[derive(Default)]
+pub(super) struct Session {
+    activity: VecDeque<Activity>,
+    queue: VecDeque<Request>,
+    starting: Option<Request>,
+    manual: BTreeMap<String, Binding>,
+    retried: BTreeSet<String>,
+    rechecked: BTreeMap<String, Binding>,
+    hints: BTreeMap<String, Hint>,
+    saved: BTreeSet<String>,
+}
+
+impl Session {
+    pub(super) fn saved(&mut self, locator: String) {
+        self.saved.insert(locator);
+    }
+
+    fn observe(&mut self, key: &str, id: &str, received: Instant, first_word_differs: bool) {
+        if self.activity.iter().any(|item| item.key == key && item.id == id) {
+            return;
+        }
+        if self.activity.len() >= MAX_ACTIVITY {
+            self.activity.pop_front();
+        }
+        self.activity.push_back(Activity {
+            key: key.to_owned(), id: id.to_owned(), received, pending: true, first_word_differs,
+        });
+    }
+
+    pub(super) fn event(&mut self, event: &Value, received: Instant) {
+        let Some(key) = event.get("from").and_then(Value::as_str).filter(|key| hex32(key).is_some()) else { return };
+        let kind = event.get("kind").and_then(Value::as_str);
+        if kind == Some("contact_phrase") && event.get("check").and_then(Value::as_str) == Some("peer_checked") {
+            let Some(address) = event.get("address").and_then(Value::as_str).and_then(hex32) else { return };
+            let address = hex(&address);
+            if !self.hints.get(key).is_some_and(|hint| hint.address == address) {
+                self.hints.insert(key.to_owned(), Hint { address, open: true });
+            }
+            return;
+        }
+        let first_word_differs = kind == Some("dropped") && event.get("reason").and_then(Value::as_str)
+            == Some("contact comparison needs a fresh check");
+        if first_word_differs || matches!(kind, Some("message" | "needs_approval" | "payment_answered" | "reply_held" | "reply_signed")) {
+            if let Some(id) = event.get("id").and_then(Value::as_str).filter(|id| hex32(id).is_some()) {
+                self.observe(key, id, received, first_word_differs);
+            }
+        }
+    }
+
+    fn enqueue(&mut self, binding: Binding, origin: Origin) {
+        if self.starting.as_ref().is_some_and(|attempt| attempt.binding == binding) {
+            return;
+        }
+        if let Some(old) = self.queue.iter_mut().find(|request| request.binding == binding) {
+            old.origin = match (old.origin, origin) {
+                (Origin::Manual, _) | (_, Origin::Manual) => Origin::Manual,
+                (Origin::Background { received: earlier, first_word_differs: prior },
+                 Origin::Background { received, first_word_differs }) => Origin::Background {
+                    received: earlier.max(received), first_word_differs: prior || first_word_differs,
+                },
+            };
+            return;
+        }
+        self.queue.push_back(Request { binding, origin });
+    }
+
+    pub(super) fn reconcile(&mut self, before: &[ContactRec], contacts: &[ContactRec], enabled: bool, now: Instant) {
+        self.hints.retain(|key, hint| {
+            contacts.iter().any(|c| c.key == *key && !c.checked && hint.is_for(c))
+        });
+        self.manual.retain(|_, binding| {
+            let Some(current) = contacts.iter().find(|c| binding.is(c)) else { return false };
+            // An unsolicited exchange after a previous manual one is automatic.
+            current.phrase != Phrase::Waiting
+                || !before.iter().any(|c| binding.is(c) && c.phrase != Phrase::Waiting)
+                || self.starting.as_ref().is_some_and(|r| &r.binding == binding)
+        });
+        self.rechecked.retain(|_, binding| contacts.iter().any(|c| binding.is(c)));
+        self.queue.retain(|r| contacts.iter().any(|c| r.binding.is(c)));
+        let saved = std::mem::take(&mut self.saved);
+        if !enabled {
+            self.queue.clear();
+            return;
+        }
+        // Read the host's current phase before interpreting a delivery notice.
+        // Notice IDs remain in the bounded history even after their activity
+        // expires, so an unanswered payment cannot refresh its own timestamp.
+        let mut ready = Vec::new();
+        for contact in contacts {
+            let Some(binding) = Binding::of(contact) else { continue };
+            let changed = saved.contains(&contact.key) || saved.contains(&contact.npub)
+                || !before.iter().any(|old| binding.is(old) && old.raw_name == contact.raw_name);
+            let observed = self.activity.iter_mut().filter(|item| {
+                item.key == contact.key && now.saturating_duration_since(item.received) < RECENT
+            });
+            let mut recent = None;
+            let mut first_word_differs = false;
+            for item in observed {
+                if item.pending || changed {
+                    recent = Some(item.received);
+                    first_word_differs |= item.pending && item.first_word_differs;
+                    item.pending = false;
+                }
+            }
+            if let Some(received) = recent.filter(|_| matches!(contact.phrase, Phrase::Idle | Phrase::Timeout) || first_word_differs) {
+                ready.push((received, binding, first_word_differs));
+            }
+        }
+        ready.sort_by_key(|(received, _, _)| *received);
+        for (received, binding, first_word_differs) in ready {
+            self.enqueue(binding, Origin::Background { received, first_word_differs });
+        }
+    }
+
+    fn next(&mut self, contacts: &[ContactRec], now: Instant) -> Option<Request> {
+        if self.starting.is_some() || contacts.iter().any(|c| c.phrase == Phrase::Waiting) {
+            return None;
+        }
+        while let Some(r) = self.queue.pop_front() {
+            let Some(contact) = contacts.iter().find(|c| r.binding.is(c)) else { continue };
+            let key = &r.binding.key;
+            if let Origin::Background { received, first_word_differs } = r.origin {
+                if now.saturating_duration_since(received) >= RECENT {
+                    continue;
+                }
+                if !matches!(contact.phrase, Phrase::Idle | Phrase::Timeout)
+                    && (!first_word_differs || self.rechecked.contains_key(key))
+                {
+                    continue;
+                }
+                if self.retried.contains(key) {
+                    continue;
+                }
+                if contact.phrase == Phrase::Timeout {
+                    self.retried.insert(key.clone());
+                }
+                if first_word_differs {
+                    self.rechecked.insert(key.clone(), r.binding.clone());
+                }
+                self.manual.remove(key);
+            } else {
+                self.manual.insert(key.clone(), r.binding.clone());
+            }
+            self.starting = Some(Request { binding: r.binding.clone(), origin: r.origin });
+            return Some(r);
+        }
+        None
+    }
+
+    pub(super) fn hint(&self, contact: &ContactRec) -> bool {
+        !contact.checked && self.hints.get(&contact.key)
+            .is_some_and(|hint| hint.open && hint.is_for(contact))
+    }
+
+    fn dismiss(&mut self, key: &str) {
+        if let Some(hint) = self.hints.get_mut(key) {
+            hint.open = false;
+        }
+    }
+
+    fn visible_phase(&self, contact: &ContactRec) -> Phrase {
+        if self.starting.as_ref().is_some_and(|attempt| attempt.binding.is(contact)) {
+            return Phrase::Waiting;
+        }
+        if contact.phrase == Phrase::Timeout && !self.manual.contains_key(&contact.key) {
+            return Phrase::Idle;
+        }
+        contact.phrase
+    }
+}
+
+pub(super) fn shown(app: &App, contact: &ContactRec, session: &Session) -> i32 {
     if !has_details(app, contact) {
         return Phrase::MissingDetails as i32;
     }
-    if requesting { Phrase::Waiting as i32 } else { contact.phrase as i32 }
+    session.visible_phase(contact) as i32
 }
 
-fn display_result(app: &App, key: &str, phase: Phrase) {
-    let Some((index, c)) = with(|f| {
-        let (index, contact) = f.contacts.iter_mut().enumerate().find(|(_, c)| c.key == key)?;
-        contact.phrase = phase;
-        Some((index, contact.clone()))
+pub(super) fn show_editor(app: &App, contact: Option<&ContactRec>, session: &Session) {
+    let (phase, hint) = contact.map_or((Phrase::Idle as i32, false), |c| (shown(app, c, session), session.hint(c)));
+    app.set_contact_edit_phrase(phase);
+    app.set_contact_peer_check_hint(hint);
+}
+
+fn show_row(app: &App, key: &str) {
+    let Some((index, checked, phase, hint, editing)) = with(|f| {
+        let (index, contact) = f.contacts.iter().enumerate().find(|(_, c)| c.key == key)?;
+        Some((index, contact.checked, shown(app, contact, &f.phrase_checks), f.phrase_checks.hint(contact),
+            f.edit_key.as_deref() == Some(key) && contact.address.as_deref() == Some(app.get_contact_stored_address().as_str())))
     }) else { return };
-    let result = shown(app, &c, false);
     let contacts = app.get_contacts();
     if let Some(mut row) = contacts.row_data(index) {
-        row.phrase = result;
+        row.checked = checked;
+        row.phrase = phase;
+        row.peer_check_hint = hint;
         contacts.set_row_data(index, row);
     }
-    super::apart::show_phrase(key, result);
+    if editing {
+        app.set_contact_peer_check_hint(hint);
+        app.set_contact_edit_phrase(phase);
+    }
+    super::apart::show_phrase(key, phase, hint);
+}
+
+pub(super) fn dismiss_hint(app: &App, index: i32) {
+    let key = with(|f| {
+        let key = if index == -1 && app.get_sheet() == 6 {
+            f.edit_key.clone()
+        } else {
+            usize::try_from(index).ok().and_then(|i| f.contacts.get(i)).map(|c| c.key.clone())
+        }?;
+        f.phrase_checks.dismiss(&key);
+        Some(key)
+    });
+    if let Some(key) = key {
+        show_row(app, &key);
+    }
+}
+
+pub(super) fn owner_mark(app: &App, key: &str, checked: bool) {
+    with(|f| {
+        if let Some(contact) = f.contacts.iter_mut().find(|c| c.key == key) {
+            contact.checked = checked;
+        }
+        if checked {
+            f.phrase_checks.dismiss(key);
+        }
+    });
+    show_row(app, key);
 }
 
 pub(super) fn start(app: &App, index: i32) {
@@ -65,25 +336,209 @@ pub(super) fn start(app: &App, index: i32) {
     if !has_details(app, &contact) || contact.phrase == Phrase::Waiting {
         return;
     }
-    let key = contact.key;
-    let Some(client) = client() else {
-        display_result(app, &key, Phrase::Unavailable);
-        return;
-    };
-    if !with(|f| f.phrase_requests.insert(key.clone())) {
+    if !app.get_nostr_on() || client().is_none() {
+        with(|f| {
+            if let Some(current) = f.contacts.iter_mut().find(|c| c.key == contact.key) {
+                current.phrase = Phrase::Unavailable;
+            }
+        });
+        show_row(app, &contact.key);
         return;
     }
-    display_result(app, &key, Phrase::Waiting);
-    let target = key.clone();
+    if let Some(binding) = Binding::of(&contact) {
+        with(|f| f.phrase_checks.enqueue(binding, Origin::Manual));
+        refresh(app);
+    }
+}
+
+/// Pump after a complete contacts read. The next read is requested after
+/// the RPC receipt, so a snapshot from before it cannot release the queue.
+pub(super) fn pump(app: &App) {
+    if !matches!(app.get_page(), 1 | 4 | 5) || !app.get_nostr_on()
+        || app.get_sheet_busy() || app.get_busy() || !has_self_details(app)
+    {
+        return;
+    }
+    let Some(client) = client() else { return };
+    let Some(request) = with(|f| f.phrase_checks.next(&f.contacts, Instant::now())) else { return };
+    show_row(app, &request.binding.key);
+    let target = request.binding.key.clone();
     spawn(app, move || client.call("paycore.contacts.compare", json!({ "key": target }), QUICK), move |app, result| {
-        with(|f| f.phrase_requests.remove(&key));
         let phase = match result {
             Ok(reply) => Phrase::received(reply.get("check")),
             Err(_) => Phrase::Unavailable,
         };
-        display_result(app, &key, phase);
-        if phase != Phrase::Unavailable {
-            refresh(app);
-        }
+        with(|f| {
+            f.phrase_checks.starting = None;
+            if let Some(contact) = f.contacts.iter_mut().find(|c| request.binding.is(c)) {
+                contact.phrase = phase;
+            }
+        });
+        show_row(app, &request.binding.key);
+        refresh(app);
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn contact(key: u8, saved_address: Option<u8>) -> ContactRec {
+        ContactRec {
+            key: hex(&[key; 32]),
+            npub: String::from("synthetic message key"),
+            shown: String::new(),
+            raw_name: String::new(),
+            glaux: false,
+            needs_signed_invite: false,
+            address: saved_address.map(|byte| super::super::address_of_key(&[byte; 32], true)),
+            checked: false,
+            phrase: Phrase::Idle,
+        }
+    }
+
+    fn message(c: &ContactRec, id: u8, kind: &str) -> Value {
+        json!({ "kind": kind, "from": c.key, "id": hex(&[id; 32]) })
+    }
+
+    #[test]
+    fn messages_and_payments_wait_their_turn_with_manual_checks() -> Result<(), &'static str> {
+        let now = Instant::now();
+        let first = contact(11, Some(1));
+        let mut second = contact(12, Some(2));
+        let third = contact(13, Some(3));
+        let mut session = Session::default();
+        session.event(&message(&first, 21, "message"), now);
+        session.event(&message(&second, 22, "needs_approval"), now);
+        let contacts = [first.clone(), second.clone(), third.clone()];
+        session.reconcile(&contacts, &contacts, true, now);
+        session.enqueue(Binding::of(&third).ok_or("complete binding")?, Origin::Manual);
+        assert_eq!(session.next(&contacts, now).ok_or("scheduled check")?.binding.key, first.key);
+        assert!(session.next(&contacts, now).is_none(), "one RPC in flight");
+        session.starting = None;
+        second.phrase = Phrase::Waiting;
+        assert!(session.next(&[first.clone(), second.clone(), third.clone()], now).is_none(), "host check in progress");
+        assert_eq!(session.next(&contacts, now).ok_or("scheduled check")?.binding.key, second.key);
+        session.starting = None;
+        assert_eq!(session.next(&contacts, now).ok_or("scheduled check")?.binding.key, third.key);
+        Ok(())
+    }
+
+    #[test]
+    fn saving_details_uses_recent_activity_and_keeps_duplicates_from_renewing_it() -> Result<(), &'static str> {
+        let now = Instant::now();
+        let mut missing = contact(31, None);
+        let ready = contact(31, Some(4));
+        let mut session = Session::default();
+        let msg = message(&missing, 32, "payment_answered");
+        session.event(&msg, now);
+        session.reconcile(&[], std::slice::from_ref(&missing), true, now);
+        assert!(session.next(std::slice::from_ref(&missing), now).is_none());
+        let recent = now.checked_add(Duration::from_secs(20)).ok_or("instant overflow")?;
+        session.reconcile(std::slice::from_ref(&missing), std::slice::from_ref(&ready), true, recent);
+        assert_eq!(session.next(std::slice::from_ref(&ready), recent).ok_or("scheduled check")?.binding.key, ready.key);
+        session.starting = None;
+        let contacts = std::slice::from_ref(&ready);
+        session.reconcile(contacts, contacts, true, recent);
+        assert!(session.next(contacts, recent).is_none());
+        session.saved(ready.key.clone());
+        session.reconcile(contacts, contacts, true, recent);
+        assert_eq!(session.next(contacts, recent).ok_or("scheduled check after save")?.binding.key, ready.key);
+
+        let overdue = now.checked_add(RECENT).ok_or("instant overflow")?;
+        session.starting = None;
+        session.event(&msg, overdue);
+        missing.address = ready.address.clone();
+        let changed = contact(31, Some(5));
+        session.reconcile(&[missing], std::slice::from_ref(&changed), true, overdue);
+        assert!(session.next(std::slice::from_ref(&changed), overdue).is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn one_background_retry_hides_timeouts_and_manual_checks_remain_possible() -> Result<(), &'static str> {
+        let now = Instant::now();
+        let mut c = contact(41, Some(6));
+        let mut session = Session::default();
+        session.event(&message(&c, 42, "message"), now);
+        session.reconcile(&[], std::slice::from_ref(&c), true, now);
+        session.next(std::slice::from_ref(&c), now).ok_or("scheduled check")?;
+        session.starting = None;
+        c.phrase = Phrase::Timeout;
+        assert_eq!(session.visible_phase(&c), Phrase::Idle);
+        session.event(&message(&c, 43, "reply_held"), now);
+        session.reconcile(std::slice::from_ref(&c), std::slice::from_ref(&c), true, now);
+        session.next(std::slice::from_ref(&c), now).ok_or("scheduled check")?;
+        session.starting = None;
+        session.event(&message(&c, 44, "message"), now);
+        session.reconcile(std::slice::from_ref(&c), std::slice::from_ref(&c), true, now);
+        assert!(session.next(std::slice::from_ref(&c), now).is_none());
+        session.enqueue(Binding::of(&c).ok_or("complete binding")?, Origin::Manual);
+        assert!(session.next(std::slice::from_ref(&c), now).ok_or("scheduled check")?.origin == Origin::Manual);
+        session.starting = None;
+        assert_eq!(session.visible_phase(&c), Phrase::Timeout);
+        session = Session::default(); // The old timeout is no longer attributed to a click.
+        assert_eq!(session.visible_phase(&c), Phrase::Idle);
+        Ok(())
+    }
+
+    #[test]
+    fn disabled_route_or_incomplete_details_do_not_start_checks() {
+        let now = Instant::now();
+        let c = contact(51, Some(7));
+        let mut session = Session::default();
+        session.event(&message(&c, 52, "message"), now);
+        session.reconcile(&[], std::slice::from_ref(&c), false, now);
+        assert!(session.next(std::slice::from_ref(&c), now).is_none());
+        let mut glaux = c.clone();
+        glaux.glaux = true;
+        let mut no_npub = c.clone();
+        no_npub.npub.clear();
+        for contacts in [[glaux], [no_npub]] {
+            session.reconcile(&[], &contacts, true, now);
+            assert!(session.next(&contacts, now).is_none());
+        }
+    }
+
+    #[test]
+    fn validated_hint_is_bound_to_the_saved_address_and_dismissal_never_marks() {
+        let now = Instant::now();
+        let mut c = contact(61, Some(8));
+        let altered = contact(61, Some(9));
+        let hint = json!({
+            "kind": "contact_phrase", "check": "peer_checked", "from": c.key, "address": hex(&[8; 32]),
+        });
+        let mut session = Session::default();
+        session.event(&hint, now);
+        assert!(session.hint(&c));
+        assert!(!session.hint(&altered));
+        assert!(!c.checked);
+        assert!(session.next(std::slice::from_ref(&c), now).is_none());
+        c.checked = true;
+        assert!(!session.hint(&c));
+        c.checked = false;
+        session.dismiss(&c.key);
+        session.event(&hint, now);
+        assert!(!session.hint(&c));
+        assert!(!c.checked);
+        session.reconcile(std::slice::from_ref(&c), std::slice::from_ref(&altered), true, now);
+        assert!(!session.hint(&c));
+    }
+
+    #[test]
+    fn wrong_first_word_enqueues_a_fresh_check_without_creating_a_hint() -> Result<(), &'static str> {
+        let now = Instant::now();
+        let mut c = contact(71, Some(10));
+        c.phrase = Phrase::Matches;
+        let mut session = Session::default();
+        session.event(&json!({
+            "kind": "dropped", "reason": "contact comparison needs a fresh check",
+            "from": c.key, "id": hex(&[72; 32]),
+        }), now);
+        let contacts = std::slice::from_ref(&c);
+        session.reconcile(contacts, contacts, true, now);
+        assert!(!session.hint(&c));
+        assert_eq!(session.next(contacts, now).ok_or("scheduled check")?.binding.key, c.key);
+        Ok(())
+    }
 }

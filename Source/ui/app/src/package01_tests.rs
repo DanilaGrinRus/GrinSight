@@ -29,12 +29,168 @@ fn element(app: &App, name: &str, role: AccessibleRole) -> TestResult<ElementHan
 }
 
 fn button(app: &App, name: &str) -> TestResult<ElementHandle> {
-    element(app, name, AccessibleRole::Button)
+    ElementHandle::find_by_accessible_label(app, name)
+        .find(|item| matches!(item.accessible_role(), Some(AccessibleRole::Button | AccessibleRole::RadioButton)))
+        .ok_or_else(|| TestFailure::new(format_args!("missing control {name:?}")))
 }
 
 fn by_id(app: &App, id: &str) -> TestResult<ElementHandle> {
     ElementHandle::find_by_element_id(app, id).next()
         .ok_or_else(|| TestFailure::new(format_args!("missing {id}")))
+}
+
+#[test]
+fn phone_signing_requires_a_hold_for_pointer_input() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::ui::Device;
+    use slint::platform::PointerEventButton;
+    use std::time::Duration;
+
+    if !in_layout_test_process("package01_tests::phone_signing_requires_a_hold_for_pointer_input")? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.set_testnet(true);
+    app.set_page(1);
+    app.set_sheet(3);
+    app.set_sign_total("0.5235".into());
+    app.global::<Device>().set_phone(true);
+    let calls = Rc::new(Cell::new(0u32));
+    let count = calls.clone();
+    app.on_sign(move || count.set(count.get().saturating_add(1)));
+    app.show()?;
+    window.set_size(PhysicalSize::new(360, 720));
+    let sign = button(&app, "Sign and send")?;
+    let origin = sign.absolute_position();
+    let size = sign.size();
+    let position = LogicalPosition::new(origin.x + size.width / 2., origin.y + size.height / 2.);
+    assert!(size.height >= 52. && position.y < 720.);
+    let click = |milliseconds| {
+        let key = PointerEventButton::Left;
+        app.window().dispatch_event(WindowEvent::PointerPressed { position, button: key });
+        i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(milliseconds));
+        app.window().dispatch_event(WindowEvent::PointerReleased { position, button: key });
+    };
+    click(300);
+    assert_eq!(calls.get(), 0, "a short press must never sign");
+    click(1100);
+    assert_eq!(calls.get(), 1, "a one-second hold signs once");
+    sign.invoke_accessible_default_action();
+    assert_eq!(calls.get(), 2, "screen readers sign without a pointer hold");
+    app.set_signing_wait("Waiting for verified tip".into());
+    sign.invoke_accessible_default_action();
+    assert_eq!(calls.get(), 2, "an unready chain blocks all input methods");
+    app.set_signing_wait("".into());
+    app.global::<Device>().set_phone(false);
+    window.set_size(PhysicalSize::new(1280, 800));
+    button(&app, "Sign and send")?.mock_single_click(PointerEventButton::Left);
+    assert_eq!(calls.get(), 3, "desktop signing still uses one click");
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn one_output_enables_the_move_review() -> Result<(), Box<dyn std::error::Error>> {
+    if !in_layout_test_process("package01_tests::one_output_enables_the_move_review")? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.set_testnet(true);
+    app.set_page(1);
+    app.set_sheet(13);
+    let calls = Rc::new(Cell::new(0u32));
+    let count = calls.clone();
+    app.on_collect_picked_ask(move || count.set(count.get().saturating_add(1)));
+    app.show()?;
+    window.set_size(PhysicalSize::new(1280, 800));
+    let move_output = || button(&app, "Move to main account (m/0/0)");
+    assert_eq!(move_output()?.accessible_enabled(), Some(false));
+    app.set_picked_count(1);
+    app.set_picked_sum("5.00".into());
+    let action = move_output()?;
+    assert_eq!(action.accessible_enabled(), Some(true));
+    action.invoke_accessible_default_action();
+    assert_eq!(calls.get(), 1);
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn android_verified_update_offers_the_release_page() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::ui::{Device, UpdatePhase};
+
+    if !in_layout_test_process("package01_tests::android_verified_update_offers_the_release_page")? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.set_page(1);
+    app.global::<Device>().set_phone(true);
+    let news = app.global::<ReleaseNews>();
+    news.set_available(true);
+    news.set_version("0.4.9".into());
+    news.set_update_manual(true);
+    news.set_update_capable(true);
+    news.set_update_phase(UpdatePhase::Ready);
+    news.set_menu_open(true);
+    let opened = Rc::new(Cell::new(None));
+    let destination = opened.clone();
+    news.on_open_link(move |link| destination.set(Some(link)));
+    app.show()?;
+    window.set_size(PhysicalSize::new(360, 720));
+    assert!(button(&app, "Update").is_err());
+    assert!(button(&app, "Install update").is_err());
+    button(&app, "Open release page")?.invoke_accessible_default_action();
+    assert_eq!(opened.get(), Some(1));
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn phone_login_and_contact_actions_stay_in_their_rows() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::ui::Device;
+
+    if !in_layout_test_process("package01_tests::phone_login_and_contact_actions_stay_in_their_rows")? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.global::<Device>().set_phone(true);
+    app.set_has_profile(false);
+    app.set_options_open(true);
+    app.show()?;
+    window.set_size(PhysicalSize::new(360, 930));
+
+    let options = button(&app, "Hide options")?;
+    let restore = button(&app, "Restore from words")?;
+    assert_eq!(options.size().height, restore.size().height);
+    for label in ["Theme: Ice", "EN"] {
+        let control = button(&app, label)?;
+        assert_eq!(control.size().height, 44.);
+        assert!(control.absolute_position().y + control.size().height < restore.absolute_position().y);
+    }
+    let mainnet = button(&app, "Mainnet")?;
+    let testnet = button(&app, "Testnet")?;
+    assert!(mainnet.size().width >= 80. && testnet.size().width >= 80.);
+    assert_eq!(mainnet.absolute_position().y, testnet.absolute_position().y);
+
+    crate::fill_sample(&app);
+    app.set_page(1);
+    app.set_sheet(14);
+    let rows: Vec<_> = ElementHandle::find_by_element_id(&app, "ContactsSheet::contact-row").collect();
+    assert_eq!(rows.len(), 3);
+    assert!(rows.iter().all(|row| row.size().height >= 60.));
+    app.hide()?;
+    Ok(())
 }
 
 #[test]
@@ -439,7 +595,9 @@ fn update_menu_links_are_clickable_and_installation_is_disabled() -> Result<(), 
             let open = open_button(label)?;
             assert_eq!(copy.size().width, first_copy.size().width);
             assert_eq!(open.size().width, first_open.size().width);
-            assert_eq!(copy.absolute_position().y, open.absolute_position().y);
+            let copy_center = copy.absolute_position().y + copy.size().height / 2.;
+            let open_center = open.absolute_position().y + open.size().height / 2.;
+            assert!((copy_center - open_center).abs() <= 1.);
             assert!(copy.absolute_position().x >= 0.);
             assert!(open.absolute_position().x + open.size().width <= f32::from(width));
         }

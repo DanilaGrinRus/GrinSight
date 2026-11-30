@@ -60,8 +60,6 @@ export component WalletGuide inherits Rectangle {
                 }
                 guide-close := Btn {
                     text: @tr("Close");
-                    font-size: 13px;
-                    min-height: 44px;
                     horizontal-stretch: 0;
                     clicked => { WalletGuideData.open = false; }
                 }
@@ -71,8 +69,6 @@ export component WalletGuide inherits Rectangle {
                 if !root.show-text: guide-zoom := Btn {
                     text: root.actual-size ? @tr("Fit to window") : "100%";
                     accessible-label: root.actual-size ? @tr("Fit to window") : @tr("Actual size");
-                    font-size: 13px;
-                    min-height: 44px;
                     clicked => {
                         root.actual-size = !root.actual-size;
                         guide-scroll.content-x = 0px;
@@ -81,8 +77,6 @@ export component WalletGuide inherits Rectangle {
                 }
                 guide-variant := Btn {
                     text: root.show-text ? @tr("Show the picture") : @tr("Show the text");
-                    font-size: 13px;
-                    min-height: 44px;
                     clicked => {
                         root.show-text = !root.show-text;
                         guide-scroll.content-x = 0px;
@@ -135,14 +129,14 @@ export component WalletGuide inherits Rectangle {
                         Muted { text: @tr("The receipt confirms delivery to the relay. Check the reply and blockchain confirmation under Payments."); }
                         HorizontalLayout {
                             alignment: start;
-                            Btn { text: @tr("All payments"); clicked => { WalletGuideData.open = false; root.open-payments(); } }
+                            Btn { kind: text; text: @tr("All payments"); clicked => { WalletGuideData.open = false; root.open-payments(); } }
                         }
                         Rectangle { height: 1px; background: Theme.line; }
                         Heading { text: @tr("Connection is taking a while"); font-size: 14px; }
                         Muted { text: @tr("Use Auto to try Tor bridges. Open Details to see what synchronisation is waiting for."); }
                         HorizontalLayout {
                             alignment: start;
-                            Btn { text: @tr("Details"); clicked => { WalletGuideData.open = false; root.open-details(); } }
+                            Btn { kind: text; text: @tr("Details"); clicked => { WalletGuideData.open = false; root.open-details(); } }
                         }
                     }
                 }

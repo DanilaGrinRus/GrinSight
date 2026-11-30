@@ -1,13 +1,13 @@
 use crate::checked::{Checked, TestFailure};
 use crate::ui::App;
-use i_slint_backend_testing::ElementHandle;
+use i_slint_backend_testing::{AccessibleRole, ElementHandle};
 use slint::platform::software_renderer::{MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType};
 use slint::platform::{WindowAdapter, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, PhysicalSize};
 
 fn button(app: &App, name: &str) -> crate::checked::TestResult<ElementHandle> {
     ElementHandle::find_by_accessible_label(app, name)
-        .find(|e| e.accessible_role() == Some(i_slint_backend_testing::AccessibleRole::Button))
+        .find(|e| matches!(e.accessible_role(), Some(AccessibleRole::Button | AccessibleRole::RadioButton)))
         .ok_or_else(|| TestFailure::new(format_args!("button {name:?} is unavailable in the visible layout")))
 }
 
@@ -392,7 +392,7 @@ fn send_sheet_offers_routes_without_sending_or_changing_privacy() -> Result<(), 
     };
     let last_button = |label: &str| {
         ElementHandle::find_by_accessible_label(&app, label)
-            .filter(|e| e.accessible_role() == Some(i_slint_backend_testing::AccessibleRole::Button))
+            .filter(|e| matches!(e.accessible_role(), Some(AccessibleRole::Button | AccessibleRole::RadioButton)))
             .last()
     };
     let manual = "By hand — I pass the Slatepack text on myself";
@@ -499,7 +499,7 @@ fn glaux_settings_and_contact_delivery_work_with_tor_and_nostr_off() -> Result<(
     g.set_known(true);
     let notes = std::sync::Mutex::new(std::collections::VecDeque::new());
     let expired = serde_json::json!({"params":{"source":"events","event":{"kind":"reply_window_expired"}}});
-    notes.lock().checked()?.extend([expired.clone(), expired]);
+    notes.lock().checked()?.extend([expired.clone().into(), expired.into()]);
     crate::live::take_notes(&app, &notes);
     assert!(g.get_reply_window_expired());
     assert_eq!(app.get_sheet(), 18, "an expired reply must not interrupt the current screen");
