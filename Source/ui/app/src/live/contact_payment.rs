@@ -215,8 +215,12 @@ pub(super) fn attach(app: &App) {
             2 if card.retry => open_retry(&app, op),
             3 if card.bridges => app.invoke_sign_try_bridges(),
             4 if card.nostr_direct => {
-                app.set_relay_draft_for_payment(true);
-                app.set_sheet(20);
+                if super::connection::managed() {
+                    super::connection::request_direct(&app);
+                } else {
+                    app.set_relay_draft_for_payment(true);
+                    app.set_sheet(20);
+                }
             }
             5 if card.pass_text => reopen_by_hand(&app, op),
             6 if card.send_direct => show_signed(&app, op, true, false),

@@ -5021,3 +5021,75 @@ msgstr "連絡先リストに収まるよう名前を短くしました。"
 #. runtime
 msgid "The previous payment was cancelled. The wallet could not confirm whether it prepared the new payment. Check All operations before sending again."
 msgstr "以前の支払いは取り消されました。新しい支払いが準備されたか確認できません。「すべての取引」を確認してから送り直してください。"
+
+msgid "Applying the connection…"
+msgstr "接続を設定中…"
+
+msgid "Back to Tor"
+msgstr "Tor に戻る"
+
+msgid "Changing this setting opens a confirmation for the wallet's whole connection."
+msgstr "確認するとウォレット全体の接続が変わります。"
+
+msgid "Don't ask again, work directly"
+msgstr "直接接続を続ける・再確認しない"
+
+msgid "Not now"
+msgstr "後で"
+
+msgid "Own bridges…"
+msgstr "自分のブリッジ…"
+
+msgid "The wallet checks a Grin node and a Nostr relay over the same Tor route. It tries your saved route first."
+msgstr "同じ Tor 経路で Grin ノードと Nostr リレーを確認します。保存した経路から試します。"
+
+msgid "Try later"
+msgstr "後で試す"
+
+msgid "Without Tor, Grin nodes and Nostr relays see your IP address. Receiving at a grin1 address requires Tor. Contact payments and manual Slatepack are available."
+msgstr "Tor を使わない場合、Grin ノードと Nostr リレーに IP アドレスが見えます。grin1 アドレスでの受け取りには Tor が必要です。連絡先への支払いと手動の Slatepack は利用できます。"
+
+msgid "Without a network the wallet shows its saved balance and history."
+msgstr "接続がない場合は保存済みの残高と履歴を表示します。"
+
+msgid "Work directly"
+msgstr "直接接続する"
+
+msgid "Work directly…"
+msgstr "直接接続する…"
+
+#. runtime
+msgid "A node answered, Nostr relays are unreachable."
+msgstr "ノードは応答しました。Nostr リレーには接続できません。"
+
+#. runtime
+msgid "Connection: direct · chosen {}"
+msgstr "直接接続 · 選択日 {}"
+
+#. runtime
+msgid "Connection: waiting for a route"
+msgstr "接続経路を選択してください"
+
+#. runtime
+msgid "Connection: {} · checked {}"
+msgstr "接続：{} · 確認日 {}"
+
+#. runtime
+msgid "Connection: {} · checking"
+msgstr "接続：{} · 確認中"
+
+#. runtime
+msgid "No Grin node replied through the tested Tor routes."
+msgstr "確認した Tor 経路では Grin ノードの応答がありませんでした。"
+
+#. runtime
+msgid "Tor is available again via {}. Back to Tor?"
+msgstr "{} 経由で Tor が再び使えます。Tor に戻りますか？"
+
+#. runtime
+msgid "Tor via {} · node and Nostr relay checked"
+msgstr "Tor 経路 {} · ノードと Nostr リレー確認済み"
+
+#. runtime
+msgid "Tor via {} · node checked"
+msgstr "Tor 経路 {} · ノード確認済み"

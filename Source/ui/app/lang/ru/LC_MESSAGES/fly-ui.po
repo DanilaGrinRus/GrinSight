@@ -2201,3 +2201,39 @@ msgstr "При подключении через мосты Tor релей Nostr
 
 msgid "The contact name was shortened to fit."
 msgstr "Укоротили имя для списка контактов."
+
+msgid "Applying the connection…"
+msgstr "Применяем настройки подключения…"
+
+msgid "Back to Tor"
+msgstr "Вернуться на Tor"
+
+msgid "Changing this setting opens a confirmation for the wallet's whole connection."
+msgstr "Подтверждение изменит маршрут всего кошелька."
+
+msgid "Don't ask again, work directly"
+msgstr "Больше не спрашивать, работать напрямую"
+
+msgid "Not now"
+msgstr "Не сейчас"
+
+msgid "Own bridges…"
+msgstr "Свои мосты…"
+
+msgid "The wallet checks a Grin node and a Nostr relay over the same Tor route. It tries your saved route first."
+msgstr "Кошелёк проверяет узел Grin и релей Nostr по одному маршруту Tor. Сначала он пробует сохранённый маршрут."
+
+msgid "Try later"
+msgstr "Попробовать позже"
+
+msgid "Without Tor, Grin nodes and Nostr relays see your IP address. Receiving at a grin1 address requires Tor. Contact payments and manual Slatepack are available."
+msgstr "Без Tor узлы Grin и релеи Nostr увидят ваш IP-адрес. Для приёма на адрес grin1 нужен Tor. Доступны платежи контактам и вручную через Slatepack."
+
+msgid "Without a network the wallet shows its saved balance and history."
+msgstr "Без подключения кошелёк показывает сохранённый баланс и историю."
+
+msgid "Work directly"
+msgstr "Работать напрямую"
+
+msgid "Work directly…"
+msgstr "Работать напрямую…"

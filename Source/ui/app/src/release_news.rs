@@ -168,7 +168,8 @@ struct Context {
 }
 
 fn query(ctx: &Context, ticket: u64) -> Option<String> {
-    let active = || ctx.generation.load(Ordering::SeqCst) == ticket && !crate::tor_off();
+    let active = || ctx.generation.load(Ordering::SeqCst) == ticket
+        && crate::live::selected_release_route() == Some(false);
     query_through_tor(&ctx.helper, &ctx.dir, &ctx.bridges, DEADLINE, active)
 }
 
@@ -242,7 +243,7 @@ fn claim_check(dir: &Path) -> std::io::Result<bool> {
 }
 
 fn begin(app: &App, ctx: Arc<Context>) {
-    if crate::tor_off() || !matches!(claim_check(&ctx.dir), Ok(true)) {
+    if crate::live::selected_release_route() != Some(false) || !matches!(claim_check(&ctx.dir), Ok(true)) {
         return;
     }
     let ticket = ctx.generation.load(Ordering::SeqCst);
@@ -267,10 +268,10 @@ fn begin(app: &App, ctx: Arc<Context>) {
         });
 }
 
-pub(crate) struct Watch(Arc<Context>);
+pub(crate) struct Watch { context: Arc<Context>, _timer: slint::Timer }
 impl Drop for Watch {
     fn drop(&mut self) {
-        self.0.generation.fetch_add(1, Ordering::SeqCst);
+        self.context.generation.fetch_add(1, Ordering::SeqCst);
     }
 }
 
@@ -329,10 +330,17 @@ pub(crate) fn install(app: &App, args: &Args) -> Option<Watch> {
             news.invoke_update_inspect();
         }
     });
-    if news.get_enabled() {
-        begin(app, ctx.clone());
-    }
-    Some(Watch(ctx))
+    let timer = slint::Timer::default();
+    let weak = app.as_weak();
+    let c = ctx.clone();
+    timer.start(slint::TimerMode::Repeated, Duration::from_secs(3), move || {
+        if let Some(app) = weak.upgrade() {
+            if app.global::<ReleaseNews>().get_enabled() {
+                begin(&app, c.clone());
+            }
+        }
+    });
+    Some(Watch { context: ctx, _timer: timer })
 }
 
 #[cfg(test)]

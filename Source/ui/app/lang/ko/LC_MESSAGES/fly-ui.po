@@ -5021,3 +5021,75 @@ msgstr "연락처 이름의 길이 제한으로 이름을 줄여 입력했습니
 #. runtime
 msgid "The previous payment was cancelled. The wallet could not confirm whether it prepared the new payment. Check All operations before sending again."
 msgstr "이전 결제가 취소되었습니다. 새 결제를 준비했는지 확인할 수 없습니다. 다시 보내기 전에 ‘모든 작업’을 확인하세요."
+
+msgid "Applying the connection…"
+msgstr "연결 설정 적용 중…"
+
+msgid "Back to Tor"
+msgstr "Tor로 돌아가기"
+
+msgid "Changing this setting opens a confirmation for the wallet's whole connection."
+msgstr "확인하면 지갑 전체의 연결이 변경됩니다."
+
+msgid "Don't ask again, work directly"
+msgstr "다시 묻지 않고 직접 연결"
+
+msgid "Not now"
+msgstr "나중에"
+
+msgid "Own bridges…"
+msgstr "내 브리지…"
+
+msgid "The wallet checks a Grin node and a Nostr relay over the same Tor route. It tries your saved route first."
+msgstr "지갑은 같은 Tor 경로에서 Grin 노드와 Nostr 릴레이를 확인합니다. 저장한 경로를 먼저 시도합니다."
+
+msgid "Try later"
+msgstr "나중에 시도"
+
+msgid "Without Tor, Grin nodes and Nostr relays see your IP address. Receiving at a grin1 address requires Tor. Contact payments and manual Slatepack are available."
+msgstr "Tor 없이 연결하면 Grin 노드와 Nostr 릴레이가 IP 주소를 볼 수 있습니다. grin1 주소로 받으려면 Tor가 필요합니다. 연락처 결제와 수동 Slatepack을 사용할 수 있습니다."
+
+msgid "Without a network the wallet shows its saved balance and history."
+msgstr "연결이 없으면 저장한 잔액과 기록을 표시합니다."
+
+msgid "Work directly"
+msgstr "직접 연결"
+
+msgid "Work directly…"
+msgstr "직접 연결…"
+
+#. runtime
+msgid "A node answered, Nostr relays are unreachable."
+msgstr "노드가 응답했습니다. Nostr 릴레이에 연결할 수 없습니다."
+
+#. runtime
+msgid "Connection: direct · chosen {}"
+msgstr "직접 연결 · 선택일 {}"
+
+#. runtime
+msgid "Connection: waiting for a route"
+msgstr "연결 경로 대기 중"
+
+#. runtime
+msgid "Connection: {} · checked {}"
+msgstr "연결: {} · 확인일 {}"
+
+#. runtime
+msgid "Connection: {} · checking"
+msgstr "연결: {} · 확인 중"
+
+#. runtime
+msgid "No Grin node replied through the tested Tor routes."
+msgstr "확인한 Tor 경로에서 Grin 노드의 응답이 없습니다."
+
+#. runtime
+msgid "Tor is available again via {}. Back to Tor?"
+msgstr "{} 경로로 Tor를 다시 사용할 수 있습니다. Tor로 돌아갈까요?"
+
+#. runtime
+msgid "Tor via {} · node and Nostr relay checked"
+msgstr "Tor 경로 {} · 노드와 Nostr 릴레이 확인"
+
+#. runtime
+msgid "Tor via {} · node checked"
+msgstr "Tor 경로 {} · 노드 확인"

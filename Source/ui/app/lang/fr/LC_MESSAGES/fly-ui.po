@@ -5021,3 +5021,75 @@ msgstr "Le nom a été raccourci pour la liste de contacts."
 #. runtime
 msgid "The previous payment was cancelled. The wallet could not confirm whether it prepared the new payment. Check All operations before sending again."
 msgstr "Le paiement précédent a été annulé. Le portefeuille ne peut pas confirmer que le nouveau a été préparé. Consultez « Toutes les opérations » avant de renvoyer."
+
+msgid "Applying the connection…"
+msgstr "Application de la connexion…"
+
+msgid "Back to Tor"
+msgstr "Revenir à Tor"
+
+msgid "Changing this setting opens a confirmation for the wallet's whole connection."
+msgstr "La confirmation modifie la connexion de tout le portefeuille."
+
+msgid "Don't ask again, work directly"
+msgstr "Ne plus demander, utiliser la connexion directe"
+
+msgid "Not now"
+msgstr "Pas maintenant"
+
+msgid "Own bridges…"
+msgstr "Mes ponts…"
+
+msgid "The wallet checks a Grin node and a Nostr relay over the same Tor route. It tries your saved route first."
+msgstr "Le portefeuille vérifie un nœud Grin et un relais Nostr par le même chemin Tor. Il essaie d’abord le chemin enregistré."
+
+msgid "Try later"
+msgstr "Réessayer plus tard"
+
+msgid "Without Tor, Grin nodes and Nostr relays see your IP address. Receiving at a grin1 address requires Tor. Contact payments and manual Slatepack are available."
+msgstr "Sans Tor, les nœuds Grin et les relais Nostr voient votre adresse IP. Tor est nécessaire pour recevoir à une adresse grin1. Les paiements aux contacts et l’envoi manuel par Slatepack sont disponibles."
+
+msgid "Without a network the wallet shows its saved balance and history."
+msgstr "Sans connexion, le portefeuille affiche le solde et l’historique enregistrés."
+
+msgid "Work directly"
+msgstr "Se connecter directement"
+
+msgid "Work directly…"
+msgstr "Se connecter directement…"
+
+#. runtime
+msgid "A node answered, Nostr relays are unreachable."
+msgstr "Un nœud a répondu. Les relais Nostr sont injoignables."
+
+#. runtime
+msgid "Connection: direct · chosen {}"
+msgstr "Connexion directe · choisie le {}"
+
+#. runtime
+msgid "Connection: waiting for a route"
+msgstr "Connexion : en attente d’un chemin"
+
+#. runtime
+msgid "Connection: {} · checked {}"
+msgstr "Connexion : {} · vérifiée le {}"
+
+#. runtime
+msgid "Connection: {} · checking"
+msgstr "Connexion : {} · vérification en cours"
+
+#. runtime
+msgid "No Grin node replied through the tested Tor routes."
+msgstr "Aucun nœud Grin n’a répondu par les chemins Tor testés."
+
+#. runtime
+msgid "Tor is available again via {}. Back to Tor?"
+msgstr "Tor est de nouveau accessible via {}. Revenir à Tor ?"
+
+#. runtime
+msgid "Tor via {} · node and Nostr relay checked"
+msgstr "Tor via {} · nœud et relais Nostr vérifiés"
+
+#. runtime
+msgid "Tor via {} · node checked"
+msgstr "Tor via {} · nœud vérifié"

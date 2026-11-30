@@ -401,9 +401,24 @@ component SettingsSheet inherits Sheet {
             if root.category == SettingsCategory.network: SettingsSection {
                 heading: @tr("Connection");
                 if ConnectionCheck.available: SettingsEntry {
-                    note: @tr("Try Tor and bridges through an independent connection.");
+                    note: ConnectionCheck.status;
                     action: @tr("Check the connection");
                     run => { ConnectionCheck.begin(); }
+                }
+                if ConnectionCheck.available && ConnectionCheck.direct-active: SettingsEntry {
+                    note: ConnectionCheck.offer;
+                    action: @tr("Back to Tor");
+                    run => { ConnectionCheck.return-tor(); }
+                }
+                if ConnectionCheck.available && ConnectionCheck.direct-active: HorizontalLayout {
+                    spacing: 8px;
+                    Muted { text: @tr("Don't ask again, work directly"); wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+                    ToggleChip {
+                        text: ConnectionCheck.no-ask ? @tr("On") : @tr("Off");
+                        selected: ConnectionCheck.no-ask;
+                        accessible-label: @tr("Don't ask again, work directly");
+                        clicked => { ConnectionCheck.remember-direct(!ConnectionCheck.no-ask); }
+                    }
                 }
                 if ConnectionCheck.available: HorizontalLayout {
                     spacing: 8px;
@@ -728,7 +743,7 @@ component RelayOptions inherits VerticalLayout {
                 root.proxy = Settings.draft-chat-proxy;
                 root.route = root.proxy != "" ? RelayRoute.proxy : Settings.draft-direct-chat ? RelayRoute.direct : RelayRoute.tor;
                 root.payment-choice = Settings.draft-payments-without-tor;
-                if root.suggest-direct && root.route != RelayRoute.direct {
+                if !ConnectionCheck.managed && root.suggest-direct && root.route != RelayRoute.direct {
                     root.route = RelayRoute.direct;
                     root.payment-choice = false;
                 }
@@ -757,8 +772,9 @@ component RelayOptions inherits VerticalLayout {
             text <=> root.chat-relays;
         }
         Rectangle { height: 1px; background: Theme.line; }
-        Muted { text: @tr("Relay connection"); font-size: 13px; font-weight: 700; }
-        Segmented {
+        if ConnectionCheck.managed: Muted { text: ConnectionCheck.status; wrap: word-wrap; }
+        if !ConnectionCheck.managed: Muted { text: @tr("Relay connection"); font-size: 13px; font-weight: 700; }
+        if !ConnectionCheck.managed: Segmented {
             for item[i] in [
                 { label: "Tor", route: RelayRoute.tor },
                 { label: @tr("Direct"), route: RelayRoute.direct },
@@ -777,18 +793,18 @@ component RelayOptions inherits VerticalLayout {
                 }
             }
         }
-        if root.route == RelayRoute.proxy: Field { label: @tr("SOCKS5 proxy (IP:port)"); hint: "127.0.0.1:9050"; text <=> root.proxy; }
-        if root.route == RelayRoute.direct: Text {
+        if !ConnectionCheck.managed && root.route == RelayRoute.proxy: Field { label: @tr("SOCKS5 proxy (IP:port)"); hint: "127.0.0.1:9050"; text <=> root.proxy; }
+        if !ConnectionCheck.managed && root.route == RelayRoute.direct: Text {
             text: @tr("Direct connections show your IP to the relay.");
             color: Theme.warn;
             wrap: word-wrap;
         }
-        if root.suggest-direct: Muted {
+        if !ConnectionCheck.managed && root.suggest-direct: Muted {
             text: @tr("Saving this changes the relay connection for all Nostr chats. To deliver pending Nostr payments directly, also enable payments without Tor.");
             wrap: word-wrap;
         }
-        if root.route == RelayRoute.proxy: Muted { text: @tr("The proxy resolves relay names and sees your IP."); wrap: word-wrap; }
-        if root.route != RelayRoute.tor: HorizontalLayout {
+        if !ConnectionCheck.managed && root.route == RelayRoute.proxy: Muted { text: @tr("The proxy resolves relay names and sees your IP."); wrap: word-wrap; }
+        if !ConnectionCheck.managed && root.route != RelayRoute.tor: HorizontalLayout {
             spacing: 8px;
             Text { text: @tr("Send and receive contact payments over Nostr without Tor"); color: Theme.text; wrap: word-wrap; horizontal-stretch: 1; }
             VerticalLayout {
@@ -796,7 +812,7 @@ component RelayOptions inherits VerticalLayout {
                 Toggle { label: @tr("Send and receive contact payments over Nostr without Tor"); on: root.payment-choice; toggled(v) => { root.payment-choice = v; } }
             }
         }
-        if root.route != RelayRoute.tor: Muted { text: @tr("This also delivers pending Slatepack messages. It does not change how transactions reach the Grin network."); wrap: word-wrap; }
+        if !ConnectionCheck.managed && root.route != RelayRoute.tor: Muted { text: @tr("This also delivers pending Slatepack messages. It does not change how transactions reach the Grin network."); wrap: word-wrap; }
         if Settings.relay-error != "": Text { text: Settings.relay-error; color: Theme.warn; wrap: word-wrap; }
         HorizontalLayout {
             spacing: 8px;
@@ -1199,7 +1215,9 @@ component Login inherits Rectangle {
                     if root.options-panel == StartPanel.tor: OptionRow {
                         title: "Tor";
                         last: !root.tor-on;
-                        why: @tr("Tor bridges help when Tor is blocked. Turning Tor off stops address payments and sends transactions directly to nodes, exposing your IP. Direct chat is a separate choice.");
+                        why: ConnectionCheck.managed
+                            ? @tr("Changing this setting opens a confirmation for the wallet's whole connection.")
+                            : @tr("Tor bridges help when Tor is blocked. Turning Tor off stops address payments and sends transactions directly to nodes, exposing your IP. Direct chat is a separate choice.");
                         note: root.tor-on ? root.tor-way : (Device.phone
                             ? @tr("Off · nodes will see the IP of this phone") : @tr("Off · nodes will see the IP of this computer"));
                         HorizontalLayout {
@@ -1209,7 +1227,7 @@ component Login inherits Rectangle {
                             VerticalLayout { alignment: center; Toggle { on: root.tor-on; label: "Tor"; enabled: !root.busy; toggled(v) => { root.switch-tor(v); } } }
                         }
                     }
-                    if root.options-panel == StartPanel.tor && root.tor-on: OptionRow {
+                    if root.options-panel == StartPanel.tor && root.tor-on && !ConnectionCheck.managed: OptionRow {
                         title: @tr("Send directly if Tor fails");
                         last: true;
                         why: @tr("On: if Tor does not work, a payment goes out without it and the node sees your address. Off: the wallet waits for Tor.");
@@ -1219,7 +1237,8 @@ component Login inherits Rectangle {
                     }
                     if root.options-panel == StartPanel.nostr: OptionRow {
                         title: @tr("Messages (Nostr)");
-                        why: @tr("Choose Tor, Direct or SOCKS5 in Nostr relays. Contact payments without Tor require separate permission.");
+                        why: ConnectionCheck.managed ? ConnectionCheck.status
+                            : @tr("Choose Tor, Direct or SOCKS5 in Nostr relays. Contact payments without Tor require separate permission.");
                         note: !root.nostr-on ? @tr("Off · payments to contacts go by hand") : Settings.chat-proxy != "" ? "SOCKS5" : Settings.direct-chat ? @tr("Direct chat") : root.tor-on ? @tr("On") : @tr("Do not work without Tor");
                         last: true;
                         VerticalLayout { alignment: center; Toggle { on: root.nostr-on; label: "Nostr"; enabled: !root.busy; toggled(v) => { root.switch-nostr(v); } } }
@@ -2205,7 +2224,7 @@ component LinkCard inherits Card {
                 padding-left: 5px;
                 Ask {
                     title: @tr("Check the connection");
-                    text: @tr("Through a separate Tor connection, the wallet asks GitHub for the latest release. It tries your saved route before the alternatives.");
+                    text: @tr("The wallet checks a Grin node and a Nostr relay over the same Tor route. It tries your saved route first.");
                 }
             }
             VerticalLayout {
@@ -2215,6 +2234,16 @@ component LinkCard inherits Card {
                     says: root.route-details ? @tr("Hide routes") : @tr("Show routes");
                     clicked => { root.route-details = !root.route-details; }
                 }
+            }
+        }
+        if ConnectionCheck.status != "": Muted { text: ConnectionCheck.status; wrap: word-wrap; }
+        if ConnectionCheck.offer != "": VerticalLayout {
+            spacing: 6px;
+            Muted { text: ConnectionCheck.offer; wrap: word-wrap; }
+            HorizontalLayout {
+                spacing: 6px;
+                Btn { size: S; text: @tr("Back to Tor"); clicked => { ConnectionCheck.return-tor(); } }
+                Btn { size: S; text: @tr("Not now"); clicked => { ConnectionCheck.not-now(); } }
             }
         }
         HorizontalLayout {
@@ -2255,7 +2284,14 @@ component LinkCard inherits Card {
                 spacing: 8px;
                 alignment: start;
                 Muted { text: "Tor"; font-size: 13px; vertical-alignment: center; }
-                VerticalLayout { alignment: center; Toggle { on: root.tor-on; label: "Tor"; toggled(v) => { root.ask-part = root.ask-part == 1 ? 0 : 1; } } }
+                VerticalLayout { alignment: center; Toggle {
+                    on: root.tor-on;
+                    label: "Tor";
+                    toggled(v) => {
+                        if ConnectionCheck.managed { root.switch-tor(v); }
+                        else { root.ask-part = root.ask-part == 1 ? 0 : 1; }
+                    }
+                } }
                 Rectangle { width: 8px; }
                 Muted { text: "Nostr"; font-size: 13px; vertical-alignment: center; }
                 VerticalLayout { alignment: center; Toggle { on: root.nostr-on; label: "Nostr"; toggled(v) => { root.ask-part = root.ask-part == 2 ? 0 : 2; } } }
@@ -2300,7 +2336,8 @@ component LinkCard inherits Card {
                 Text {
                     text: root.ask-part == 1
                         ? (root.tor-on
-                            ? @tr("Tor bridges help when Tor is blocked. Turning Tor off stops address payments and sends transactions directly to nodes, exposing your IP. Direct chat is a separate choice.")
+                            ? (ConnectionCheck.managed ? @tr("Changing this setting opens a confirmation for the wallet's whole connection.")
+                                : @tr("Tor bridges help when Tor is blocked. Turning Tor off stops address payments and sends transactions directly to nodes, exposing your IP. Direct chat is a separate choice."))
                             : @tr("Switch Tor on? It takes effect at once; Tor needs a little time to come up."))
                         : (root.nostr-on
                             ? @tr("Switch Nostr off? This pauses Nostr messages and payments to saved contacts.")

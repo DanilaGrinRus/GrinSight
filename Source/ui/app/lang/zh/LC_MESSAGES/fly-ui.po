@@ -5021,3 +5021,75 @@ msgstr "姓名已缩短，以适合联系人列表。"
 #. runtime
 msgid "The previous payment was cancelled. The wallet could not confirm whether it prepared the new payment. Check All operations before sending again."
 msgstr "原付款已取消。钱包无法确认是否已准备好新付款。请先查看“所有交易”，再重新发送。"
+
+msgid "Applying the connection…"
+msgstr "正在应用连接设置…"
+
+msgid "Back to Tor"
+msgstr "返回 Tor"
+
+msgid "Changing this setting opens a confirmation for the wallet's whole connection."
+msgstr "确认后将更改整个钱包的连接。"
+
+msgid "Don't ask again, work directly"
+msgstr "不再询问，使用直连"
+
+msgid "Not now"
+msgstr "暂不"
+
+msgid "Own bridges…"
+msgstr "自定义网桥…"
+
+msgid "The wallet checks a Grin node and a Nostr relay over the same Tor route. It tries your saved route first."
+msgstr "钱包通过同一条 Tor 线路检查 Grin 节点和 Nostr 中继。先尝试保存的线路。"
+
+msgid "Try later"
+msgstr "稍后重试"
+
+msgid "Without Tor, Grin nodes and Nostr relays see your IP address. Receiving at a grin1 address requires Tor. Contact payments and manual Slatepack are available."
+msgstr "不使用 Tor 时，Grin 节点和 Nostr 中继可以看到您的 IP 地址。通过 grin1 地址收款需要 Tor。可以向联系人付款或手动使用 Slatepack。"
+
+msgid "Without a network the wallet shows its saved balance and history."
+msgstr "没有连接时，钱包显示保存的余额和记录。"
+
+msgid "Work directly"
+msgstr "使用直连"
+
+msgid "Work directly…"
+msgstr "使用直连…"
+
+#. runtime
+msgid "A node answered, Nostr relays are unreachable."
+msgstr "节点已响应，无法连接 Nostr 中继。"
+
+#. runtime
+msgid "Connection: direct · chosen {}"
+msgstr "直连 · 选择日期 {}"
+
+#. runtime
+msgid "Connection: waiting for a route"
+msgstr "连接：等待选择线路"
+
+#. runtime
+msgid "Connection: {} · checked {}"
+msgstr "连接：{} · 检查日期 {}"
+
+#. runtime
+msgid "Connection: {} · checking"
+msgstr "连接：{} · 正在检查"
+
+#. runtime
+msgid "No Grin node replied through the tested Tor routes."
+msgstr "通过已测试的 Tor 线路未收到 Grin 节点响应。"
+
+#. runtime
+msgid "Tor is available again via {}. Back to Tor?"
+msgstr "可以通过 {} 使用 Tor。返回 Tor 吗？"
+
+#. runtime
+msgid "Tor via {} · node and Nostr relay checked"
+msgstr "Tor 通过 {} · 节点和 Nostr 中继已检查"
+
+#. runtime
+msgid "Tor via {} · node checked"
+msgstr "Tor 通过 {} · 节点已检查"

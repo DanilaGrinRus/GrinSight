@@ -28,6 +28,8 @@ use zeroize::{Zeroize, Zeroizing};
 
 pub(crate) mod apart;
 mod connection;
+
+pub(crate) fn selected_release_route() -> Option<bool> { connection::release_route() }
 mod glaux;
 mod card_ui;
 mod contact_phrase;
@@ -1145,6 +1147,7 @@ struct View {
     transport_line: String,
     transport_ready: bool,
     transport_proxy: String,
+    connection: Option<connection::HostStatus>,
     sends: Vec<SendRow>,
     /// Amount, abandoned, status, slate id.
     incoming: Vec<IncomingRow>,
@@ -1225,6 +1228,10 @@ fn gather_from(
         }
     }
     if let Ok(status) = call("host.status", json!({})) {
+        view.connection = status.get("connection").and_then(connection::HostStatus::read);
+        if let Some(route) = &view.connection {
+            view.sync.tor_off = route.direct();
+        }
         let part = |name: &str| {
             let p = status.get(name);
             let word = |key: &str| p.and_then(|p| p.get(key)).and_then(Value::as_str).map(|s| foreign_line(s, 160).text).unwrap_or_default();
@@ -1875,6 +1882,9 @@ fn show_auto(app: &App, setting: Option<bool>) {
 }
 
 fn apply(app: &App, view: View) {
+    if let Some(status) = view.connection.clone() {
+        connection::update(app, status);
+    }
     app.set_signing_wait(view.signing_wait.words().into());
     if view.signing_wait == SigningWait::Ready && app.get_sheet() == 10 && !app.get_sheet_busy() {
         if let Some(invoice) = with(|f| f.invoice_pending.clone()) {
@@ -3124,6 +3134,10 @@ fn wire_sheets(app: &App) {
     let weak = app.as_weak();
     app.on_sign_direct(move || {
         let Some(app) = weak.upgrade() else { return };
+        if connection::direct() == Some(false) {
+            connection::request_direct(&app);
+            return;
+        }
         sign_now(&app, true);
     });
     let weak = app.as_weak();
@@ -3904,6 +3918,10 @@ fn wire_more(app: &App) {
     let weak = app.as_weak();
     app.on_out_resend(move |direct| {
         let Some(app) = weak.upgrade() else { return };
+        if direct && connection::direct() == Some(false) {
+            connection::request_direct(&app);
+            return;
+        }
         let (Some(op), Some(client)) = (with(|f| f.resend.clone()), client()) else { return };
         app.set_out_resend_note(tr("Sending…", "Отправляю…").into());
         // the same stored transaction; nothing is signed again. `direct`:
@@ -4533,6 +4551,10 @@ fn network_ack(status: &Value, args: &[String], configuration: &crate::NetworkCo
     } else {
         (flag("--chain-direct-post"), flag("--chain-no-tor"), flag("--transport") && !flag("--nostr-off"))
     };
+    if status.get("connection").and_then(connection::HostStatus::read).is_some() {
+        return status.pointer("/transport/configured").and_then(Value::as_bool) == Some(nostr)
+            && (!nostr || status.get("transport").is_some_and(|transport| relay_preferences_ack(transport, configuration.relay.as_ref())));
+    }
     status.get("direct_post").and_then(Value::as_bool) == Some(direct)
         && status.get("tor_off").and_then(Value::as_bool) == Some(tor_off)
         && status.pointer("/transport/configured").and_then(Value::as_bool) == Some(nostr)
@@ -4544,11 +4566,15 @@ fn relay_ack(status: &Value, expected: Option<&crate::relay_preferences::RelayPr
 }
 
 fn nostr_route_ack(transport: &Value, expected: Option<&crate::relay_preferences::RelayPreferences>) -> bool {
-    let saved = expected.map_or(Value::Null, |prefs| prefs.to_value());
-    transport.get("route_settings") == Some(&saved)
+    relay_preferences_ack(transport, expected)
         && transport.get("direct_chat").and_then(Value::as_bool) == Some(expected.is_some_and(|prefs| prefs.direct_chat))
         && transport.get("socks_chat").and_then(Value::as_bool) == Some(expected.is_some_and(|prefs| !prefs.socks_proxy.is_empty()))
         && transport.get("payments_without_tor").and_then(Value::as_bool) == Some(expected.is_some_and(|prefs| prefs.payments_without_tor))
+}
+
+fn relay_preferences_ack(transport: &Value, expected: Option<&crate::relay_preferences::RelayPreferences>) -> bool {
+    let saved = expected.map_or(Value::Null, |prefs| prefs.to_value());
+    transport.get("route_settings") == Some(&saved)
 }
 
 #[cfg(not(target_os = "android"))]
@@ -4598,7 +4624,11 @@ fn relay_confirmation_covers_the_actual_route_and_saved_destinations() -> std::i
 }
 
 fn publish_network(app: &App, configuration: crate::NetworkConfiguration) {
-    let policy = configuration.policy;
+    let mut policy = configuration.policy;
+    if let Some(direct) = connection::direct() {
+        policy.direct = direct;
+        policy.tor_off = direct;
+    }
     policy.publish();
     show_active_relay(app, configuration.relay.as_ref().filter(|_| !policy.nostr_off));
     with(|f| {
@@ -4630,6 +4660,7 @@ impl HostLaunch {
     fn prepare(app: &App, policy: crate::NetworkPolicy, notes: Notes) -> Self {
         checkpoint::interrupt_export(app);
         end_session();
+        connection::forget_host(app);
         let (program, base) = with(|f| {
             f.client = None;
             f.applied_network = None;
@@ -4640,7 +4671,7 @@ impl HostLaunch {
         Self { program, args, notes, old }
     }
 
-    fn start(self, configuration: &crate::NetworkConfiguration) -> Result<Host, String> {
+    fn start(self, configuration: &crate::NetworkConfiguration) -> Result<(Host, Option<connection::HostStatus>), String> {
         let Self { program, args, notes, old } = self;
         #[cfg(target_os = "android")]
         let host = restart_service_host(old, &program, &args, notes)?;
@@ -4653,7 +4684,7 @@ impl HostLaunch {
         if !network_ack(&status, &args, configuration) || !matches!(status.get("profile").and_then(Value::as_str), Some("locked" | "none")) {
             return Err(tr("Chain options could not be applied", "Не удалось применить настройки цепи").into());
         }
-        Ok(host)
+        Ok((host, status.get("connection").and_then(connection::HostStatus::read)))
     }
 }
 
@@ -4686,13 +4717,14 @@ fn respawn_host(app: &App, latest: crate::LockedNetwork, notes: Notes) {
     let launch = HostLaunch::prepare(app, latest.configuration.policy, notes);
     app.set_busy(true);
     spawn(app, move || {
-        let host = launch.start(&latest.configuration)?;
-        Ok::<_, String>((host, latest.configuration))
+        let (host, status) = launch.start(&latest.configuration)?;
+        Ok::<_, String>((host, status, latest.configuration))
     }, move |app, restarted| {
         app.set_busy(false);
         match restarted {
-            Ok((host, configuration)) => {
+            Ok((host, status, configuration)) => {
                 install_host(host);
+                if let Some(status) = status { connection::update(app, status); }
                 publish_network(app, configuration);
             }
             Err(error) => network_failed(app, &error),
@@ -4749,7 +4781,11 @@ fn apply_nostr(app: &App, latest: crate::LockedNetwork) {
             let available = transport.get("available").and_then(Value::as_bool);
             available.is_some()
                 && transport.get("configured").and_then(Value::as_bool) == Some(enabled && available == Some(true))
-                && (!enabled || available == Some(false) || nostr_route_ack(&transport, requested.relay.as_ref()))
+                && (!enabled || available == Some(false) || if connection::managed() {
+                    relay_preferences_ack(&transport, requested.relay.as_ref())
+                } else {
+                    nostr_route_ack(&transport, requested.relay.as_ref())
+                })
         });
         if !applied {
             failure(app);
@@ -4876,6 +4912,12 @@ fn save_relay_preferences(dir: &Path, pref: &crate::relay_preferences::RelayPref
 
 fn show_active_relay(app: &App, choice: Option<&crate::relay_preferences::RelayPreferences>) {
     let settings = app.global::<crate::ui::Settings>();
+    if let Some(direct) = connection::direct() {
+        settings.set_chat_proxy("".into());
+        settings.set_direct_chat(direct && choice.is_some());
+        settings.set_payments_without_tor(direct && choice.is_some());
+        return;
+    }
     settings.set_chat_proxy(choice.map_or("", |pref| pref.socks_proxy.as_str()).into());
     settings.set_direct_chat(choice.is_some_and(|pref| pref.direct_chat));
     settings.set_payments_without_tor(choice.is_some_and(|pref| pref.payments_without_tor));
@@ -5118,7 +5160,11 @@ fn wire_options(app: &App, notes: Notes) {
     let for_tor = notes.clone();
     app.on_switch_tor(move |on| {
         let Some(app) = weak.upgrade() else { return };
-        change_network(&app, &for_tor, NetworkChange::Tor(on));
+        if connection::managed() {
+            if on { connection::back_to_tor(&app); } else { connection::request_direct(&app); }
+        } else {
+            change_network(&app, &for_tor, NetworkChange::Tor(on));
+        }
     });
     let weak = app.as_weak();
     let for_nostr = notes.clone();
@@ -5129,7 +5175,11 @@ fn wire_options(app: &App, notes: Notes) {
     let weak = app.as_weak();
     app.on_direct_changed(move |on| {
         let Some(app) = weak.upgrade() else { return };
-        change_network(&app, &notes, NetworkChange::Direct(on));
+        if connection::managed() {
+            if on { connection::request_direct(&app); } else { connection::back_to_tor(&app); }
+        } else {
+            change_network(&app, &notes, NetworkChange::Direct(on));
+        }
     });
     let weak = app.as_weak();
     app.on_make_point(move || {
@@ -5574,6 +5624,7 @@ pub(crate) fn tor_way(app: &App) {
     use crate::tor::Mode;
     let (mode, own) = tor_file().map(|p| crate::tor::load(&p)).unwrap_or((Mode::Direct, String::new()));
     let words = match mode {
+        Mode::Direct if connection::managed() => tr("Tor without bridges", "Tor без мостов").to_string(),
         Mode::Direct => tr("Directly · bridges are for where Tor is blocked", "Напрямую · мосты нужны там, где Tor блокируют").to_string(),
         Mode::Obfs4 => fill(tr("Through {} built-in obfs4 bridges", "Через встроенные мосты obfs4: {}"), &[&crate::tor::built_in("obfs4").len().to_string()]),
         Mode::Snowflake => tr("Through Snowflake", "Через Snowflake").to_string(),
@@ -5615,6 +5666,15 @@ fn wire_tor(app: &App) {
         let (Some(path), Some(mode)) = (tor_file(), crate::tor::Mode::of(mode)) else {
             return app.set_sheet_error(tr("No profile folder", "Нет папки профиля").into());
         };
+        if connection::managed() {
+            if let Err(error) = crate::tor::file_text(mode, &own) {
+                return app.set_sheet_error(own_error_words(error).into());
+            }
+            if connection::manual_tor(&app, mode, &own) {
+                app.set_sheet(0);
+                return;
+            }
+        }
         match crate::tor::save(&path, mode, &own) {
             Err(_) => app.set_sheet_error(tr("The file could not be written", "Файл не записался").into()),
             Ok(Err(e)) => app.set_sheet_error(own_error_words(e).into()),
@@ -5716,7 +5776,7 @@ impl Live {
         wire_options(app, notes.clone());
         own_notes(app);
         wire_tor(app);
-        connection::wire(app);
+        connection::wire(app, status.get("connection").and_then(connection::HostStatus::read));
 
         let weak = app.as_weak();
         let enter_notes = notes.clone();
@@ -5745,9 +5805,9 @@ impl Live {
                 &app,
                 move || {
                     let restarted = restart.zip(latest.as_ref()).map(|(launch, latest)| {
-                        launch.start(&latest.configuration).map(|host| (host, latest.configuration.clone()))
+                        launch.start(&latest.configuration).map(|(host, status)| (host, status, latest.configuration.clone()))
                     }).transpose()?;
-                    let client = restarted.as_ref().map(|(host, _)| host.client()).or(previous);
+                    let client = restarted.as_ref().map(|(host, _, _)| host.client()).or(previous);
                     let opened = match client {
                         Some(client) => login_on_client(&client, retry_lock && restarted.is_none(), backup_only, password, &login_notes),
                         None if backup_only => Ok(LoginOutcome::ChainOptionsBlocked),
@@ -5763,8 +5823,9 @@ impl Live {
                             return network_failed(app, &error);
                         }
                     };
-                    if let Some((host, configuration)) = restarted {
+                    if let Some((host, status, configuration)) = restarted {
                         install_host(host);
+                        if let Some(status) = status { connection::update(app, status); }
                         publish_network(app, configuration);
                     }
                     if !matches!(&opened, Ok(LoginOutcome::Unlocked)) {
@@ -5867,6 +5928,7 @@ impl Live {
                 app.set_contact_peer_check_hint(false);
                 app.set_contact_edit_phrase(0);
                 app.global::<crate::ui::ConnectionCheck>().set_open(false);
+                app.global::<crate::ui::ConnectionCheck>().set_busy(false);
                 tor_way(&app);
                 app.set_sheet_busy(false);
                 app.set_words(model(Vec::new()));

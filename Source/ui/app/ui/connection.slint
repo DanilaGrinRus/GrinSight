@@ -2,17 +2,23 @@ import { Theme } from "theme.slint";
 import { Btn, Muted } from "parts.slint";
 import { Sheet } from "flows.slint";
 
-export enum ConnectionStage { idle, question, running, result }
+export enum ConnectionStage { idle, question, running, result, failed, confirm-direct, applying }
 
 export global ConnectionCheck {
     in property <bool> available;
+    in property <bool> managed;
     in property <bool> open;
     in property <bool> blocked;
+    in property <bool> busy;
+    in property <bool> direct-active;
+    in property <bool> no-ask;
     in property <ConnectionStage> stage;
     in property <string> error;
     in property <string> attempt;
     in property <string> elapsed;
     in property <string> result;
+    in property <string> status;
+    in property <string> offer;
     in property <float> progress;
     in property <bool> skipping;
     callback begin();
@@ -20,11 +26,17 @@ export global ConnectionCheck {
     callback skip();
     callback stop();
     callback open-bridges();
+    callback ask-direct();
+    callback confirm-direct();
+    callback return-tor();
+    callback not-now();
+    callback remember-direct(bool);
 }
 
 export component ConnectionCheckSheet inherits Sheet {
     title: ConnectionCheck.stage == ConnectionStage.question
-        ? @tr("How to connect to the network") : @tr("Checking the connection");
+        ? @tr("How to connect to the network") : ConnectionCheck.stage == ConnectionStage.confirm-direct
+        ? @tr("Work directly") : @tr("Checking the connection");
     card-width: 500px;
     close => { ConnectionCheck.stop(); }
 
@@ -76,11 +88,41 @@ export component ConnectionCheckSheet inherits Sheet {
     if ConnectionCheck.stage == ConnectionStage.result: VerticalLayout {
         spacing: 8px;
         Muted { text: ConnectionCheck.result; wrap: word-wrap; }
+        if ConnectionCheck.direct-active: Btn {
+            text: @tr("Back to Tor"); kind: primary;
+            clicked => { ConnectionCheck.return-tor(); }
+        }
+        Btn { text: @tr("Done"); clicked => { ConnectionCheck.stop(); } }
+    }
+    if ConnectionCheck.stage == ConnectionStage.failed: VerticalLayout {
+        spacing: 8px;
+        Muted { text: ConnectionCheck.result; wrap: word-wrap; }
+        if !ConnectionCheck.direct-active: Btn {
+            text: @tr("Work directly…");
+            clicked => { ConnectionCheck.ask-direct(); }
+        }
         Muted {
             text: @tr("Bridges: bridges.torproject.org, @GetBridgesBot in Telegram, or an email to bridges@torproject.org.");
             wrap: word-wrap;
         }
-        Btn { text: @tr("Tor bridges"); clicked => { ConnectionCheck.open-bridges(); } }
-        Btn { text: @tr("Done"); clicked => { ConnectionCheck.stop(); } }
+        Btn { text: @tr("Own bridges…"); clicked => { ConnectionCheck.open-bridges(); } }
+        Muted {
+            text: @tr("Without a network the wallet shows its saved balance and history.");
+            wrap: word-wrap;
+        }
+        Btn { text: @tr("Try later"); clicked => { ConnectionCheck.stop(); } }
+    }
+    if ConnectionCheck.stage == ConnectionStage.confirm-direct: VerticalLayout {
+        spacing: 8px;
+        Text {
+            text: @tr("Without Tor, Grin nodes and Nostr relays see your IP address. Receiving at a grin1 address requires Tor. Contact payments and manual Slatepack are available.");
+            color: Theme.warn;
+            wrap: word-wrap;
+        }
+        Btn { kind: primary; text: @tr("Work directly"); clicked => { ConnectionCheck.confirm-direct(); } }
+        Btn { text: @tr("Cancel"); clicked => { ConnectionCheck.stop(); } }
+    }
+    if ConnectionCheck.stage == ConnectionStage.applying: Muted {
+        text: @tr("Applying the connection…"); wrap: word-wrap;
     }
 }

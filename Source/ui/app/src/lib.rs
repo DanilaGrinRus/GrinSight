@@ -347,6 +347,7 @@ type UiPreferences = std::collections::BTreeMap<&'static str, String>;
 const UI_FIELDS: &[&str] = &[
     "lang", "theme", "direct", "delivery", "tor", "nostr", "received", "history-hidden",
     "gather", "requisites", "problems", "tor_blocked", "auto-finalize-contacts",
+    "connection_way", "connection_checked", "direct_consent", "direct_no_ask", "direct_launches",
 ];
 
 fn parse_ui_preferences(text: &str) -> UiPreferences {
@@ -1573,17 +1574,27 @@ mod snapshot {
         check.set_attempt(fill(tr("Trying: {}", "Пробуем: {}"), &[tr("obfs4 bridges", "мосты obfs4")]).into());
         check.set_elapsed(fill(tr("{} s of {} s", "{} с из {} с"), &["32", "90"]).into());
         check.set_progress(0.36);
-        check.set_result(tr("No attempt received a reply from GitHub through Tor.", "Ни при одной попытке GitHub не ответил через Tor.").into());
+        check.set_result(tr("No Grin node replied through the tested Tor routes.", "Ни один узел Grin не ответил через проверенные маршруты Tor.").into());
         for (stage, name) in [
             (ConnectionStage::Question, "question"),
             (ConnectionStage::Running, "running"),
-            (ConnectionStage::Result, "no-reply"),
+            (ConnectionStage::Failed, "no-reply"),
+            (ConnectionStage::ConfirmDirect, "direct-consent"),
         ] {
             check.set_stage(stage);
             slint::platform::update_timers_and_animations();
             draw(window, &dir.join(format!("{prefix}connection-{name}.bmp")))?;
         }
         check.set_open(false);
+        check.set_direct_active(true);
+        check.set_offer(fill(
+            tr("Tor is available again via {}. Back to Tor?", "Tor снова доступен через {}. Вернуться на Tor?"),
+            &[tr("obfs4 bridges", "мосты obfs4")],
+        ).into());
+        slint::platform::update_timers_and_animations();
+        draw(window, &dir.join(format!("{prefix}connection-return.bmp")))?;
+        check.set_offer("".into());
+        check.set_direct_active(false);
         check.set_available(false);
         Ok(())
     }
