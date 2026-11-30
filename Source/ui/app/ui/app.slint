@@ -1498,6 +1498,15 @@ component RequisitesCard inherits Card {
             }
             VerticalLayout {
                 alignment: center;
+                IconBtn {
+                    width: Device.phone ? 44px : 32px;
+                    sign: Icons.contact-card;
+                    says: @tr("My contact card");
+                    clicked => { root.show-contact-card(); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
                 requisites-help := Ask {
                     title: @tr("My details");
                     text: @tr("Wallet address (grin1): share it to get paid. Copy it or show its QR code.")
@@ -1575,11 +1584,6 @@ component RequisitesCard inherits Card {
             clicked => { root.make-identity(); }
         }
         if root.identity-made && root.key-qr: QrView { text: root.phrase; max-side: 232px; }
-        Btn {
-            size: S;
-            text: @tr("My contact card");
-            clicked => { root.show-contact-card(); }
-        }
         Rectangle { height: 1px; background: Theme.line.with-alpha(0.7); }
         Muted { text: @tr("Payment delivery"); font-size: 13px; }
         if Glaux.reply-window-expired: VerticalLayout {
