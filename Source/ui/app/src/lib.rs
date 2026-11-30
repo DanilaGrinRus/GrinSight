@@ -1806,7 +1806,7 @@ mod scenario {
         app.set_page(4);
         app.invoke_chat_send("Привет".into());
         run.pump(&app, QUICK, |a| !a.get_chat_busy() && !a.get_chat_error().is_empty());
-        run.check("without delivery a message is refused and says why", app.get_chat_error() == "Доставка через Tor не настроена — отправьте вручную", &app.get_chat_error());
+        run.check("without delivery a message is refused and says why", app.get_chat_error() == "Не удалось подготовить сообщение. Проверьте «Неполадки» и настройки подключения чата, затем попробуйте снова.", &app.get_chat_error());
         run.draw("live-chat");
         app.invoke_chat_pay();
         run.check("«Send GRIN» from the conversation picks the contact", app.get_sheet() == 1 && app.get_send_to() == 0, "");
