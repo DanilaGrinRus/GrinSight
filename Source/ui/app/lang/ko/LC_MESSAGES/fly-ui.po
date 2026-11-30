@@ -4941,14 +4941,14 @@ msgid "Send to the network directly…"
 msgstr "네트워크로 직접 전송…"
 
 #. runtime
-msgid "Sent to {}"
-msgstr "{}에게 전송 완료"
+msgid "Sent: {}"
+msgstr "전송 완료: {}"
 
 msgid "Sign contacts' replies automatically"
 msgstr "연락처의 응답에 자동으로 서명"
 
-msgid "Sign the reply myself"
-msgstr "응답에 직접 서명"
+msgid "Sign the reply automatically"
+msgstr "답장 자동 서명"
 
 #. runtime
 msgid "Signed but not sent to the network: Tor is not connecting. The wallet keeps trying."

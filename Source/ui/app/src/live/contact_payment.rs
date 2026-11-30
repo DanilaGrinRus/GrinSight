@@ -104,7 +104,7 @@ impl Progress {
 
     fn card(self, row: &SendRow, who: &str, route: &str, time: &str, retry_available: bool) -> ContactPayment {
         let queued = fill(tr("Queued for {}", "В очереди для {}"), &[who]);
-        let sent = fill(tr("Sent to {}", "Отправлено {}"), &[who]);
+        let sent = fill(tr("Sent: {}", "Отправлено: {}"), &[who]);
         let replying = fill(tr("{} is replying", "{} отвечает"), &[who]);
         let signing = tr("We sign the reply", "Подпишем ответ сами");
         let in_block = tr("In a block", "В блоке");

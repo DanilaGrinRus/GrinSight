@@ -963,9 +963,9 @@ export component SendSheet inherits Sheet {
     private property <string> contact-reason: root.contact-chosen
         ? PaymentContactRoute.reason(root.contact-glaux, root.contact-has-invite, root.nostr-on, root.contact-delivery) : "";
     private property <bool> selected-delivery: root.contact-chosen && !root.by-hand && root.contact-reason == "";
-    private property <bool> manual-sign: !Settings.auto-finalize-contacts;
+    private property <bool> sign-automatically: Settings.auto-finalize-contacts;
     private property <bool> other-delivery: false;
-    changed to => { root.manual-sign = !Settings.auto-finalize-contacts; root.other-delivery = false; }
+    changed to => { root.sign-automatically = Settings.auto-finalize-contacts; root.other-delivery = false; }
     in property <bool> retrying;
     in property <bool> contact-tor-wait;
     callback tor-bridges();
@@ -1085,12 +1085,12 @@ export component SendSheet inherits Sheet {
     @children
     if root.selected-delivery: VerticalLayout {
         spacing: 4px;
-        sign-reply-myself := WalletCheckBox {
-            text: @tr("Sign the reply myself");
+        sign-reply-automatically := WalletCheckBox {
+            text: @tr("Sign the reply automatically");
             enabled: !root.busy;
-            checked <=> root.manual-sign;
+            checked <=> root.sign-automatically;
         }
-        if !root.manual-sign: Muted {
+        if root.sign-automatically: Muted {
             text: @tr("The wallet checks {}'s reply and signs it without you if the amount and fee are the same.", root.contacts[root.to]);
             wrap: word-wrap;
         }
@@ -1158,7 +1158,7 @@ export component SendSheet inherits Sheet {
         text: root.to == -1 ? @tr("Make the Slatepack text") : @tr("Send");
         enabled: root.can-prepare;
         opacity: root.can-prepare ? 1.0 : 0.65;
-        clicked => { if (root.can-prepare) { root.prepare(root.amount, root.to, root.address, root.selected-delivery && !root.manual-sign); } }
+        clicked => { if (root.can-prepare) { root.prepare(root.amount, root.to, root.address, root.selected-delivery && root.sign-automatically); } }
     }
 }
 

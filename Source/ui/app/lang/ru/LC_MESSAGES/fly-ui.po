@@ -2175,8 +2175,8 @@ msgstr "Подписать"
 msgid "Sign contacts' replies automatically"
 msgstr "Подписывать ответы контактов автоматически"
 
-msgid "Sign the reply myself"
-msgstr "Подписать ответ самому"
+msgid "Sign the reply automatically"
+msgstr "Подписывать ответ автоматически"
 
 msgid "The money is reserved until the payment is completed or cancelled."
 msgstr "Деньги в резерве, пока платёж не завершён или не отменён."

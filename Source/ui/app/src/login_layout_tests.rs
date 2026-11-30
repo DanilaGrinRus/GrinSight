@@ -528,11 +528,11 @@ fn glaux_settings_and_contact_delivery_work_with_tor_and_nostr_off() -> Result<(
     button(&app, "Ada · GlauxMail")?.invoke_accessible_default_action();
     paint();
     assert_eq!(app.get_send_to(), 0);
-    assert!(exists("Sign the reply myself"));
+    assert!(exists("Sign the reply automatically"));
     assert!(exists("To a contact: Ada · GlauxMail"));
     g.set_enabled(false);
     paint();
-    assert!(!exists("Sign the reply myself"));
+    assert!(!exists("Sign the reply automatically"));
     assert!(exists("By hand — I pass the Slatepack text on myself"));
     Ok(())
 }

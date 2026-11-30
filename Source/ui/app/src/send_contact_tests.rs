@@ -220,7 +220,7 @@ fn contact_picker_and_its_controls_fit_a_phone_in_seven_languages() -> Result<()
 }
 
 #[test]
-fn automatic_contact_signing_defaults_and_manual_override_are_per_payment() -> Result<(), Box<dyn std::error::Error>> {
+fn automatic_contact_signing_follows_settings_and_can_be_changed_per_payment() -> Result<(), Box<dyn std::error::Error>> {
     use std::cell::Cell;
     let screen = Screen::new()?;
     let app = screen.show(true, 390, 930)?;
@@ -236,26 +236,30 @@ fn automatic_contact_signing_defaults_and_manual_override_are_per_payment() -> R
     app.on_sign_try_bridges(move || opened.set(true));
     screen.draw(390, 930);
 
-    let sign = "SendSheet::sign-reply-myself";
+    let sign = "SendSheet::sign-reply-automatically";
     let pay = "SendSheet::prepare-payment";
-    assert_eq!(element(&app, sign)?.accessible_checked(), Some(false));
+    assert_eq!(element(&app, sign)?.accessible_checked(), Some(true));
     element(&app, pay)?.invoke_accessible_default_action();
     assert_eq!(prepared.get(), Some((0, true)));
     element(&app, "SendSheet::tor-bridges-link")?.invoke_accessible_default_action();
     assert!(bridge_check.get());
     element(&app, sign)?.invoke_accessible_default_action();
-    assert_eq!(element(&app, sign)?.accessible_checked(), Some(true));
+    assert_eq!(element(&app, sign)?.accessible_checked(), Some(false));
     element(&app, pay)?.invoke_accessible_default_action();
     assert_eq!(prepared.get(), Some((0, false)));
     assert!(app.global::<Settings>().get_auto_finalize_contacts());
 
     app.set_send_to(1);
     screen.draw(390, 930);
-    assert_eq!(element(&app, sign)?.accessible_checked(), Some(false));
+    assert_eq!(element(&app, sign)?.accessible_checked(), Some(true));
     app.global::<Settings>().set_auto_finalize_contacts(false);
     app.set_send_to(0);
     screen.draw(390, 930);
-    assert_eq!(element(&app, sign)?.accessible_checked(), Some(true));
+    assert_eq!(element(&app, sign)?.accessible_checked(), Some(false));
+    element(&app, sign)?.invoke_accessible_default_action();
+    element(&app, pay)?.invoke_accessible_default_action();
+    assert_eq!(prepared.get(), Some((0, true)));
+    assert!(!app.global::<Settings>().get_auto_finalize_contacts());
     app.set_send_to(-1);
     screen.draw(390, 930);
     assert!(element(&app, sign).is_err());

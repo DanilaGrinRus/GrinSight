@@ -4941,14 +4941,14 @@ msgid "Send to the network directly…"
 msgstr "直接发送到网络…"
 
 #. runtime
-msgid "Sent to {}"
-msgstr "已发送给 {}"
+msgid "Sent: {}"
+msgstr "已发送: {}"
 
 msgid "Sign contacts' replies automatically"
 msgstr "自动签署联系人的回复"
 
-msgid "Sign the reply myself"
-msgstr "自行签署回复"
+msgid "Sign the reply automatically"
+msgstr "自动签署回复"
 
 #. runtime
 msgid "Signed but not sent to the network: Tor is not connecting. The wallet keeps trying."
