@@ -5014,3 +5014,6 @@ msgstr "{} からの返信を待機中"
 #. runtime
 msgid "{}'s reply has arrived. We sign it once the wallet has checked the network."
 msgstr "{} から返信が届きました。ウォレットがネットワークを確認した後に署名します。"
+
+msgid "The contact name was shortened to fit."
+msgstr "連絡先リストに収まるよう名前を短くしました。"

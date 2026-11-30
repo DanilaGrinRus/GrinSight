@@ -5014,3 +5014,6 @@ msgstr "{} 님이 응답 중"
 #. runtime
 msgid "{}'s reply has arrived. We sign it once the wallet has checked the network."
 msgstr "{} 님이 응답했습니다. 지갑이 네트워크를 검증한 뒤 서명합니다."
+
+msgid "The contact name was shortened to fit."
+msgstr "연락처 목록에 맞게 이름을 줄였습니다."

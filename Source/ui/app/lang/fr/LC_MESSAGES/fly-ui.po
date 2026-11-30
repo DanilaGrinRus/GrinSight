@@ -5014,3 +5014,6 @@ msgstr "{} répond"
 #. runtime
 msgid "{}'s reply has arrived. We sign it once the wallet has checked the network."
 msgstr "La réponse de {} est arrivée. Le portefeuille la signe après avoir vérifié le réseau."
+
+msgid "The contact name was shortened to fit."
+msgstr "Le nom a été raccourci pour la liste de contacts."

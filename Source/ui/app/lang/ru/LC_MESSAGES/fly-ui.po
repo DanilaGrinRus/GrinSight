@@ -2198,3 +2198,6 @@ msgstr "Через Nostr напрямую…"
 
 msgid "With Tor bridges the Nostr relay cannot see your IP. With a direct connection it can. To deliver as text, send it yourself and paste the reply here."
 msgstr "При подключении через мосты Tor релей Nostr не видит ваш IP. При прямом подключении релей видит IP. Чтобы передать платёж текстом, отправьте его сами и вставьте ответ сюда."
+
+msgid "The contact name was shortened to fit."
+msgstr "Укоротили имя для списка контактов."
