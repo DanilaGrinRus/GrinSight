@@ -1,15 +1,215 @@
 //! How this program reaches the network.
 //!
-//! On a computer: the system's own connections and names. In a page
-//! (the web wallet) there is neither; both go through the gateway
-//! (`fly-web-dial`), and what comes back is an ordinary stream, read and
-//! checked by the same code.
+//! A wallet uses one immutable route per chain process. In native builds
+//! the Tor route resolves names and opens streams via the same Tor client.
+//! Direct sockets are used only for the authorized direct route and for
+//! explicitly invoked standalone chain diagnostics. The web build uses its
+//! gateway (`fly-web-dial`).
 use std::io;
-use std::net::{SocketAddr, TcpStream};
+use std::net::{IpAddr, SocketAddr, TcpStream};
+#[cfg(not(target_os = "emscripten"))]
+use std::path::PathBuf;
+#[cfg(not(target_os = "emscripten"))]
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::Instant;
 use std::time::Duration;
 
 /// The most addresses taken for one name.
 const MAX_FOUND: usize = 8;
+
+/// All network operations in a chain process use this selected route.
+#[derive(Clone)]
+pub(crate) enum Route {
+    Native,
+    #[cfg(not(target_os = "emscripten"))]
+    Tor(Arc<TorRoute>),
+    #[cfg(feature = "test-net")]
+    Loopback,
+}
+
+fn timeout() -> io::Error {
+    io::Error::new(io::ErrorKind::TimedOut, "network route timed out")
+}
+
+fn remaining(deadline: Instant) -> io::Result<Duration> {
+    let left = deadline.saturating_duration_since(Instant::now());
+    if left.is_zero() { Err(timeout()) } else { Ok(left) }
+}
+
+impl Route {
+    pub(crate) fn is_tor(&self) -> bool {
+        match self {
+            #[cfg(not(target_os = "emscripten"))]
+            Self::Tor(_) => true,
+            _ => false,
+        }
+    }
+
+    #[cfg(not(target_os = "emscripten"))]
+    pub(crate) fn tor(directory: PathBuf, bridges: String) -> Self {
+        Self::Tor(Arc::new(TorRoute {
+            directory,
+            bridges: fly_chain_tor::TorBridges::parse(&bridges).ok(),
+            state: Mutex::new(TorState::Idle),
+            changed: Condvar::new(),
+        }))
+    }
+
+    pub(crate) fn connect(&self, to: &SocketAddr, within: Duration) -> io::Result<TcpStream> {
+        match self {
+            Self::Native => connect(to, within),
+            #[cfg(feature = "test-net")]
+            Self::Loopback if to.ip().is_loopback() => connect(to, within),
+            #[cfg(feature = "test-net")]
+            Self::Loopback => Err(io::Error::new(io::ErrorKind::PermissionDenied, "test route outside loopback")),
+            #[cfg(not(target_os = "emscripten"))]
+            Self::Tor(route) => {
+                let host = to.ip().to_string();
+                route.stream(&host, to.port(), within)
+            }
+        }
+    }
+
+    pub(crate) fn lookup(&self, text: &str, default_port: Option<u16>) -> Vec<SocketAddr> {
+        self.lookup_within(text, default_port, Duration::from_secs(15))
+    }
+
+    pub(crate) fn lookup_within(&self, text: &str, default_port: Option<u16>, _within: Duration) -> Vec<SocketAddr> {
+        if let Self::Native = self {
+            return lookup(text, default_port);
+        }
+        if let Ok(address) = text.parse::<SocketAddr>() {
+            return self.allowed(address.ip()).then_some(address).into_iter().collect();
+        }
+        let (host, Some(port)) = split(text, default_port) else { return Vec::new() };
+        if let Ok(ip) = host.parse::<IpAddr>() {
+            return self.allowed(ip).then_some(SocketAddr::new(ip, port)).into_iter().collect();
+        }
+        let ips = match self {
+            Self::Native => Vec::new(),
+            #[cfg(feature = "test-net")]
+            Self::Loopback if host.eq_ignore_ascii_case("localhost") => vec![std::net::Ipv4Addr::LOCALHOST.into()],
+            #[cfg(feature = "test-net")]
+            Self::Loopback => Vec::new(),
+            #[cfg(not(target_os = "emscripten"))]
+            Self::Tor(route) => route.resolve(host, _within).unwrap_or_default(),
+        };
+        ips.into_iter().take(MAX_FOUND).map(|ip| SocketAddr::new(ip, port)).collect()
+    }
+
+    pub(crate) fn allowed(&self, ip: IpAddr) -> bool {
+        match self {
+            Self::Native => true,
+            #[cfg(feature = "test-net")]
+            Self::Loopback => ip.is_loopback(),
+            #[cfg(not(target_os = "emscripten"))]
+            Self::Tor(_) => fly_chain_tor::public(ip),
+        }
+    }
+
+    /// The TLS peer proves the original host name whether or not a Tor stream
+    /// terminated locally. Tor never uses the operating system's resolver.
+    pub(crate) fn asker(&self, asker: fly_chain_tips::Asker) -> fly_chain_tips::Asker {
+        if matches!(self, Self::Native) {
+            return asker;
+        }
+        let route = self.clone();
+        asker.with_connector(move |source, within| route.source(source, within))
+    }
+
+    fn source(&self, source: &fly_chain_tips::Source, within: Duration) -> io::Result<(TcpStream, SocketAddr)> {
+        let deadline = Instant::now().checked_add(within).ok_or_else(timeout)?;
+        #[cfg(not(target_os = "emscripten"))]
+        if let Self::Tor(route) = self {
+            let mut addresses = route.resolve(&source.host, remaining(deadline)?)?;
+            addresses.sort_by_key(IpAddr::is_ipv6);
+            let mut error = io::Error::other("Tor resolved no public address");
+            for address in addresses.into_iter().take(MAX_FOUND) {
+                let to = SocketAddr::new(address, source.port);
+                let left = remaining(deadline)?.min(Duration::from_secs(15));
+                match self.connect(&to, left) {
+                    Ok(stream) => return Ok((stream, to)),
+                    Err(failed) => error = failed,
+                }
+            }
+            return Err(error);
+        }
+        let address = self.lookup(&source.host, Some(source.port)).into_iter().next()
+            .ok_or_else(|| io::Error::other("route found no address"))?;
+        self.connect(&address, remaining(deadline)?).map(|stream| (stream, address))
+    }
+}
+
+#[cfg(not(target_os = "emscripten"))]
+enum TorState {
+    Idle,
+    Starting,
+    Ready(Arc<fly_chain_tor::Tor>),
+    Failed(Instant),
+}
+
+#[cfg(not(target_os = "emscripten"))]
+pub(crate) struct TorRoute {
+    directory: PathBuf,
+    bridges: Option<fly_chain_tor::TorBridges>,
+    state: Mutex<TorState>,
+    changed: Condvar,
+}
+
+#[cfg(not(target_os = "emscripten"))]
+impl TorRoute {
+    fn stream(self: &Arc<Self>, host: &str, port: u16, within: Duration) -> io::Result<TcpStream> {
+        fly_chain_tor::destination(host, port).map_err(io::Error::other)?;
+        let deadline = Instant::now().checked_add(within).ok_or_else(timeout)?;
+        self.client(deadline)?.stream(host, port, remaining(deadline)?).map_err(io::Error::other)
+    }
+
+    fn resolve(self: &Arc<Self>, host: &str, within: Duration) -> io::Result<Vec<IpAddr>> {
+        let host = fly_chain_tor::destination(host, 1).map_err(io::Error::other)?;
+        if let Ok(ip) = host.parse::<IpAddr>() {
+            return Ok(vec![ip]);
+        }
+        let deadline = Instant::now().checked_add(within).ok_or_else(timeout)?;
+        self.client(deadline)?.resolve(&host, remaining(deadline)?).map_err(io::Error::other)
+    }
+
+    fn client(self: &Arc<Self>, deadline: Instant) -> io::Result<Arc<fly_chain_tor::Tor>> {
+        let bad = |_| io::Error::other("Tor route unavailable");
+        let mut state = self.state.lock().map_err(bad)?;
+        loop {
+            match &*state {
+                TorState::Ready(tor) => return Ok(tor.clone()),
+                TorState::Failed(at) if at.elapsed() < Duration::from_secs(15) => return Err(io::Error::other("Tor did not come up")),
+                TorState::Idle | TorState::Failed(_) => {
+                    if self.bridges.is_none() {
+                        return Err(io::Error::other("invalid Tor bridge settings"));
+                    }
+                    self.start()?;
+                    *state = TorState::Starting;
+                }
+                TorState::Starting => {}
+            }
+            state = self.changed.wait_timeout(state, remaining(deadline)?)
+                .map_err(|_| io::Error::other("Tor route unavailable"))?.0;
+        }
+    }
+
+    fn start(self: &Arc<Self>) -> io::Result<()> {
+        let route = self.clone();
+        std::thread::Builder::new().name("fly-chain-route-tor".into()).spawn(move || {
+            let tor = route.bridges.as_ref().and_then(|bridges| {
+                fly_chain_tor::Tor::start_through(&route.directory, crate::send::START_WITHIN, bridges, &fly_chain_tor::own_program()).ok()
+            });
+            if let Ok(mut state) = route.state.lock() {
+                *state = match tor {
+                    Some(tor) => TorState::Ready(Arc::new(tor)),
+                    None => TorState::Failed(Instant::now()),
+                };
+                route.changed.notify_all();
+            }
+        }).map(|_| ())
+    }
+}
 
 /// A connection to `to`, waited for no longer than `within`.
 #[cfg(not(target_os = "emscripten"))]
@@ -63,7 +263,6 @@ pub fn lookup(text: &str, default_port: Option<u16>) -> Vec<SocketAddr> {
 }
 
 /// `host:port` taken apart; a text without a usable port gets `default_port`.
-#[cfg_attr(not(any(target_os = "emscripten", test)), allow(dead_code))]
 fn split(text: &str, default_port: Option<u16>) -> (&str, Option<u16>) {
     match text.rsplit_once(':') {
         Some((host, port)) if !host.is_empty() && !host.contains(':') => match port.parse::<u16>() {
@@ -98,5 +297,31 @@ mod tests {
         assert_eq!(lookup("127.0.0.1:3414", None), vec!["127.0.0.1:3414".parse::<SocketAddr>().unwrap_or_else(|_| unreachable!())]);
         assert_eq!(lookup("127.0.0.1", Some(13414)), vec!["127.0.0.1:13414".parse::<SocketAddr>().unwrap_or_else(|_| unreachable!())]);
         assert!(lookup("127.0.0.1", None).is_empty());
+    }
+
+    #[cfg(not(target_os = "emscripten"))]
+    #[test]
+    fn a_tor_route_never_uses_a_direct_connection_after_refusal() -> Result<(), Box<dyn std::error::Error>> {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
+        listener.set_nonblocking(true)?;
+        let local = listener.local_addr()?;
+        let temp = tempfile::tempdir()?;
+        let route = Route::tor(temp.path().into(), "not a bridge line".into());
+        let wait = Duration::from_secs(1);
+        assert!(route.lookup("localhost", Some(local.port())).is_empty());
+        assert!(route.lookup(&local.to_string(), None).is_empty());
+        assert!(route.connect(&local, wait).is_err());
+        assert!(route.connect(&SocketAddr::from(([9, 9, 9, 9], 3414)), wait).is_err());
+        assert!(!temp.path().join(fly_chain_tor::DIR).exists());
+
+        let source = fly_chain_tips::Source::own(&format!("https://localhost:{}", local.port()))
+            .ok_or_else(|| io::Error::other("invalid local test source"))?;
+        let asker = route.asker(fly_chain_tips::Asker::new()?);
+        // Even an explicitly supplied address never bypasses the route.
+        assert!(asker.ask_at(&source, &[local], wait).is_err());
+        assert!(asker.ask_header_at(&source, &[local], 1, wait).is_err());
+        assert!(asker.call_at(&source, &[local], "{}", wait).is_err());
+        assert_eq!(listener.accept().err().map(|err| err.kind()), Some(io::ErrorKind::WouldBlock));
+        Ok(())
     }
 }

@@ -28,7 +28,7 @@ use grin_core::pow::Difficulty;
 use grin_p2p::handshake::Handshake;
 use grin_p2p::types::NetAdapter;
 use grin_p2p::{Capabilities, Peer, PeerAddr};
-use std::net::{Ipv4Addr, SocketAddr};
+use std::net::{Ipv4Addr, SocketAddr, TcpStream};
 use std::path::PathBuf;
 use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
 use std::sync::Arc;
@@ -88,7 +88,8 @@ pub struct Job {
 pub const TOR_DOWN: &str = "Tor did not come up";
 
 /// How a connection to a node is made.
-pub enum Dial {
+pub(crate) enum Dial {
+    Routed(crate::net::Route),
     /// Through Tor, brought up under this directory when first needed.
     #[cfg(not(target_os = "emscripten"))]
     Tor {
@@ -166,6 +167,7 @@ impl Dial {
     /// An address on this computer that leads to `host` at `port`.
     fn open(&mut self, host: &str, port: u16) -> Result<SocketAddr, String> {
         match self {
+            Dial::Routed(_) => Err(TOR_DOWN.to_string()),
             Dial::Off => Err(TOR_DOWN.to_string()),
             #[cfg(target_os = "emscripten")]
             Dial::Gateway => crate::net::lookup(host, Some(port)).into_iter().next().ok_or_else(|| "the gateway found no address of the node".to_string()),
@@ -198,7 +200,7 @@ impl Dial {
 }
 
 /// What the thread works with.
-pub struct Setup {
+pub(crate) struct Setup {
     /// How to reach nodes.
     pub dial: Dial,
     /// The owner's switch (K193): while it is set no Tor is used - a Tor
@@ -249,7 +251,7 @@ fn words(value: &serde_json::Value) -> String {
 
 /// Start the thread. It takes jobs from the returned queue and tells the
 /// node's thread how each went.
-pub fn start(mut setup: Setup, events: SyncSender<Event>) -> Option<SyncSender<Job>> {
+pub(crate) fn start(mut setup: Setup, events: SyncSender<Event>) -> Option<SyncSender<Job>> {
     let (queue, jobs) = sync_channel::<Job>(QUEUE);
     std::thread::Builder::new()
         .name("fly-chain-send".into())
@@ -274,6 +276,10 @@ fn from_turn<T: Clone>(list: &[T], turn: usize) -> Vec<T> {
 }
 
 fn send(setup: &mut Setup, job: &Job) -> Result<Way, String> {
+    if setup.off.load(std::sync::atomic::Ordering::SeqCst) {
+        setup.dial.rest();
+        return Err(TOR_DOWN.into());
+    }
     let mut why = "there is nobody to send it to".to_string();
     // the public nodes, by their API
     if let (Some(asker), Some(body)) = (setup.asker.clone(), push_body(&job.tx, job.fluff)) {
@@ -282,15 +288,19 @@ fn send(setup: &mut Setup, job: &Job) -> Result<Way, String> {
         let mut order = own.to_vec();
         order.extend(from_turn(listed, job.turn).into_iter().take(TRIES));
         for source in &order {
-            let at = match open(&mut setup.dial, &setup.off, &source.host, source.port) {
-                Ok(at) => at,
-                Err(e) if e == TOR_DOWN => return Err(e),
-                Err(e) => {
-                    why = e;
-                    continue;
-                }
+            let at = match setup.dial {
+                Dial::Routed(_) => None, // the asker's connector owns this route
+                _ => match open(&mut setup.dial, &setup.off, &source.host, source.port) {
+                    Ok(at) => Some(at),
+                    Err(e) if e == TOR_DOWN => return Err(e),
+                    Err(e) => {
+                        why = e;
+                        continue;
+                    }
+                },
             };
-            match asker.call_at(source, &[at], &body, CALL_WITHIN).map_err(|e| e.to_string()).and_then(|answer| pushed(&answer)) {
+            let wait = if at.is_none() { REACH_WITHIN } else { CALL_WITHIN };
+            match asker.call_at(source, at.as_slice(), &body, wait).map_err(|e| e.to_string()).and_then(|answer| pushed(&answer)) {
                 Ok(()) => {
                     return Ok(Way::Api {
                         host: source.host.clone(),
@@ -302,16 +312,14 @@ fn send(setup: &mut Setup, job: &Job) -> Result<Way, String> {
     }
     // the nodes of the network, by their own network code
     for to in from_turn(&job.nodes, job.turn).iter().take(TRIES) {
-        let at = match open(&mut setup.dial, &setup.off, &to.ip().to_string(), to.port()) {
-            Ok(at) => at,
-            Err(e) if e == TOR_DOWN => return Err(e),
-            Err(e) => {
-                why = e;
-                continue;
-            }
+        let conn = match &setup.dial {
+            Dial::Routed(route) => route.connect(to, REACH_WITHIN).map_err(|error| error.to_string()),
+            _ => open(&mut setup.dial, &setup.off, &to.ip().to_string(), to.port())
+                .and_then(|at| crate::net::connect(&at, REACH_WITHIN).map_err(|_| "no connection".to_string())),
         };
-        match stem(setup, at, &job.tx) {
+        match conn.and_then(|conn| stem(setup, conn, *to, &job.tx)) {
             Ok(()) => return Ok(Way::Network { to: *to }),
+            Err(e) if e == TOR_DOWN => return Err(e),
             Err(e) => why = e,
         }
     }
@@ -319,12 +327,11 @@ fn send(setup: &mut Setup, job: &Job) -> Result<Way, String> {
 }
 
 /// Hand `tx` as a stem transaction to the node behind `at`.
-fn stem(setup: &Setup, at: SocketAddr, tx: &Transaction) -> Result<(), String> {
-    let conn = crate::net::connect(&at, REACH_WITHIN).map_err(|_| "no connection".to_string())?;
+fn stem(setup: &Setup, conn: TcpStream, peer: SocketAddr, tx: &Transaction) -> Result<(), String> {
     let _ = conn.set_read_timeout(Some(CALL_WITHIN));
     // this process listens nowhere; it says so
     let nowhere = PeerAddr(SocketAddr::new(Ipv4Addr::UNSPECIFIED.into(), 0));
-    let peer = Peer::connect(conn, Capabilities::UNKNOWN, Difficulty::from_num(1), nowhere, &setup.handshake, setup.adapter.clone())
+    let peer = Peer::connect_to(conn, Capabilities::UNKNOWN, Difficulty::from_num(1), nowhere, PeerAddr(peer), &setup.handshake, setup.adapter.clone())
         .map_err(|_| "the node did not take the connection".to_string())?;
     let sent = peer.send_stem_transaction(tx).map_err(|_| "the transaction could not be written".to_string());
     // the network code writes on a thread of its own

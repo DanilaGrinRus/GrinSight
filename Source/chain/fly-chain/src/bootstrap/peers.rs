@@ -1,5 +1,6 @@
 //! Candidate routing for genesis and the historical runs of a local GSHP1.
-use crate::node::{addresses, MAX_CANDIDATES};
+use crate::net::Route;
+use crate::node::{addresses_on, MAX_CANDIDATES};
 use fly_chain_headers::{hash_bytes, Net};
 use grin_core::core::BlockHeader;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -87,6 +88,7 @@ impl Rates {
 /// follower's control links or used as a source for address discovery itself.
 pub(super) struct Pool {
     net: Net,
+    route: Route,
     names: Vec<String>,
     named: Vec<SocketAddr>,
     referred: Vec<SocketAddr>,
@@ -95,10 +97,11 @@ pub(super) struct Pool {
 }
 
 impl Pool {
-    pub(super) fn new(net: Net, names: &[String]) -> Self {
-        let named = addresses(net, names);
+    pub(super) fn new(net: Net, names: &[String], route: Route) -> Self {
+        let named = addresses_on(net, names, &route);
         Self {
             net,
+            route,
             names: names.to_vec(),
             named,
             referred: Vec::new(),
@@ -108,7 +111,7 @@ impl Pool {
     }
 
     pub(super) fn refresh(&mut self) {
-        self.named = addresses(self.net, &self.names);
+        self.named = addresses_on(self.net, &self.names, &self.route);
         self.referred.retain(|addr| !self.named.contains(addr));
         self.referred.truncate(MAX_CANDIDATES.saturating_sub(self.named.len()));
         self.asked.retain(|addr| self.named.contains(addr));
@@ -171,7 +174,7 @@ mod tests {
         let slow = SocketAddr::from(([127, 0, 0, 1], 9001));
         let fast = SocketAddr::from(([127, 0, 0, 1], 9002));
         let names = [slow.to_string(), fast.to_string()];
-        let mut pool = Pool::new(Net::Automated, &names);
+        let mut pool = Pool::new(Net::Automated, &names, Route::Native);
         assert_eq!(pool.candidates(), [slow, fast]);
         let delay = Duration::from_secs(19);
         assert!(!pool.observe(slow, 512, delay));
@@ -216,7 +219,7 @@ mod tests {
     #[test]
     fn referrals_are_bounded_use_named_tickets_and_share_the_public_address_filter() {
         let named = SocketAddr::from(([127, 0, 0, 1], 9001));
-        let mut pool = Pool::new(Net::Main, &[named.to_string()]);
+        let mut pool = Pool::new(Net::Main, &[named.to_string()], Route::Native);
         assert!(!pool.begin_discovery(named, 2));
         assert!(pool.begin_discovery(named, 1));
         assert!(!pool.begin_discovery(named, 1));

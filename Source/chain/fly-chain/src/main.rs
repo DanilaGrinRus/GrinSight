@@ -23,8 +23,7 @@
 //! transaction, asks every public node of the list what its tip is through
 //! Tor, and shakes hands through Tor with up to two of eight nodes of the
 //! network found by the seed names - everything a transaction would need,
-//! without one. For a node not reached through Tor it says whether the
-//! node takes a connection directly: the node, or the way through Tor.
+//! without one. All connections and lookups in this diagnostic use Tor.
 //!
 //! `point` follows the headers, makes the record of a starting point at the
 //! header nodes now give their state out at (or at `--height`, no higher),
@@ -1013,7 +1012,7 @@ fn run_tor(args: &[String]) -> ExitCode {
     use grin_core::pow::Difficulty;
     use grin_p2p::handshake::Handshake;
     use grin_p2p::{Capabilities, P2PConfig, Peer, PeerAddr};
-    use std::net::{Ipv4Addr, SocketAddr, TcpStream, ToSocketAddrs};
+    use std::net::{Ipv4Addr, SocketAddr};
     use std::sync::atomic::AtomicUsize;
     use std::sync::Mutex;
     let trial = match trial_args(args) {
@@ -1062,17 +1061,15 @@ fn run_tor(args: &[String]) -> ExitCode {
             Err(why) => println!("api: {} ({}) failed: {why} seconds={:.1}", source.host, source.group, started.elapsed().as_secs_f32()),
         }
     }
-    // nodes of the network: their names are looked up here, as the
-    // program looks them up to follow the chain; only the connection goes
-    // through Tor
+    // Resolve the network's seed names through the same Tor client.
     let (seeds, port) = match trial.net {
         Net::Main => (fly_chain::node::MAIN_SEEDS, grin_p2p::types::MAINNET_PEER_PORT),
         _ => (fly_chain::node::TEST_SEEDS, grin_p2p::types::TESTNET_PEER_PORT),
     };
     let mut nodes: Vec<SocketAddr> = Vec::new();
     for seed in seeds {
-        if let Ok(found) = (*seed, port).to_socket_addrs() {
-            nodes.extend(found.filter(|a| a.is_ipv4() && fly_chain_tor::public(a.ip())));
+        if let Ok(found) = tor.resolve(seed, Duration::from_secs(15)) {
+            nodes.extend(found.into_iter().filter(|ip| ip.is_ipv4()).map(|ip| SocketAddr::new(ip, port)));
         }
     }
     let (events, _inbox) = std::sync::mpsc::sync_channel(64);
@@ -1093,12 +1090,11 @@ fn run_tor(args: &[String]) -> ExitCode {
         tried = tried.saturating_add(1);
         let started = Instant::now();
         let shook = tor
-            .bridge(&to.ip().to_string(), to.port(), fly_chain::send::REACH_WITHIN)
+            .stream(&to.ip().to_string(), to.port(), fly_chain::send::REACH_WITHIN)
             .map_err(|e| e.to_string())
-            .and_then(|bridge| TcpStream::connect_timeout(&bridge.at, fly_chain::send::REACH_WITHIN).map_err(|_| "no connection".to_string()))
             .and_then(|conn| {
                 let nowhere = PeerAddr(SocketAddr::new(Ipv4Addr::UNSPECIFIED.into(), 0));
-                Peer::connect(conn, Capabilities::UNKNOWN, Difficulty::from_num(1), nowhere, &handshake, adapter.clone())
+                Peer::connect_to(conn, Capabilities::UNKNOWN, Difficulty::from_num(1), nowhere, PeerAddr(*to), &handshake, adapter.clone())
                     .map_err(|_| "the node did not take the connection".to_string())
             });
         match shook {
@@ -1107,12 +1103,7 @@ fn run_tor(args: &[String]) -> ExitCode {
                 println!("{}", tor_peer_line(to, peer.info.height(), &peer.info.user_agent, started.elapsed()));
                 peer.stop("checked");
             }
-            Err(why) => {
-                // is it the node, or the way through Tor? The program
-                // connects to nodes directly to follow the chain anyway
-                let direct = if TcpStream::connect_timeout(to, Duration::from_secs(5)).is_ok() { "takes" } else { "does not take" };
-                println!("network: {to} failed: {why} seconds={:.1}; directly the node {direct} a connection", started.elapsed().as_secs_f32());
-            }
+            Err(why) => println!("network: {to} failed: {why} seconds={:.1}", started.elapsed().as_secs_f32()),
         }
     }
     println!(
@@ -1174,6 +1165,33 @@ fn main() -> ExitCode {
             match release_check::latest(state.as_ref(), bridges.as_ref()) {
                 Some(version) => { println!("{version}"); ExitCode::SUCCESS }
                 None => ExitCode::FAILURE,
+            }
+        }
+        #[cfg(not(target_os = "emscripten"))]
+        Some("probe-node") => {
+            use std::io::{IsTerminal, Read};
+            let [_, network, state, bridges, seconds] = args.as_slice() else { return ExitCode::from(2) };
+            let net = match network.as_str() {
+                "main" => Net::Main,
+                "test" => Net::Test,
+                _ => return ExitCode::from(2),
+            };
+            let Ok(seconds @ 1..=180) = seconds.parse::<u64>() else { return ExitCode::from(2) };
+            let mut lines = String::new();
+            if !std::io::stdin().is_terminal()
+                && (std::io::stdin().take(8193).read_to_string(&mut lines).is_err() || lines.len() > 8192)
+            {
+                return ExitCode::from(2);
+            }
+            let peers: Vec<_> = lines.lines().map(str::trim).filter(|line| !line.is_empty()).map(str::to_owned).collect();
+            if peers.len() > 32 || peers.iter().any(|peer| peer.len() > 261 || !peer.bytes().all(|byte| byte.is_ascii_graphic())) {
+                return ExitCode::from(2);
+            }
+            if fly_chain::probe_node(net, state.as_ref(), bridges.as_ref(), peers, Duration::from_secs(seconds)) {
+                println!("node-ready");
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
             }
         }
         Some("import-checkpoint" | "import-checkpoint-file") => {

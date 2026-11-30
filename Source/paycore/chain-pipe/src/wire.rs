@@ -5,7 +5,7 @@ use fly_paycore_pipe_link::Cut;
 /// Largest frame in either direction: room for the largest block.
 pub const MAX_FRAME: usize = 4 * 1024 * 1024;
 /// Version of this protocol; the two sides must agree exactly.
-pub const VERSION: u8 = 14;
+pub const VERSION: u8 = 15;
 
 // requests
 pub(crate) const STATUS: u8 = 0x01;
@@ -54,9 +54,8 @@ pub struct Config {
     /// The user agreed that a transaction may go to a node directly, from
     /// this computer's address, when it cannot be sent through Tor.
     pub direct_post: bool,
-    /// The user switched Tor off (K189): the chain process brings no Tor
-    /// up, and a transaction goes out over its own connections, from this
-    /// computer's address.
+    /// The wallet host authenticated a global direct-route consent for this
+    /// process. Without this, native wallet traffic uses Tor exclusively.
     pub tor_off: bool,
     /// Tor bridges the user chose, one a line; empty for none. The chain
     /// process reads and checks them; with any, Tor is reached through

@@ -39,6 +39,10 @@ pub mod node;
 pub mod old;
 pub mod post;
 pub mod probe;
+#[cfg(not(target_os = "emscripten"))]
+mod route_probe;
+#[cfg(not(target_os = "emscripten"))]
+pub use route_probe::probe_node;
 pub mod schedule;
 pub mod send;
 pub mod state;
@@ -302,18 +306,31 @@ fn start_with(
     }
     // Grin's peer reader decodes kernels before it calls our adapter.
     grin_core::global::init_global_nrd_enabled(net != Net::Main);
+    let fixture = cfg!(feature = "test-net") && net == Net::Automated;
+    let route_fixed = matches!(source, StartSource::Wallet(_)) && !fixture;
+    let route = match () {
+        #[cfg(feature = "test-net")]
+        () if fixture => net::Route::Loopback,
+        #[cfg(not(target_os = "emscripten"))]
+        () if route_fixed && !sending.tor_off => net::Route::tor(data_dir.clone(), sending.tor_bridges.clone()),
+        () => net::Route::Native,
+    };
+    let mut tips = accept::Setup::of(net, &data_dir);
+    tips.asker = tips.asker.take().map(|asker| route.asker(asker));
     let view: SharedView = Arc::new(Mutex::new(View::default()));
     let settings = Settings {
         net,
-        tips: accept::Setup::of(net, &data_dir),
+        tips,
         data_dir,
         peers,
         record: point.record,
         point: point.kind,
         retired_points,
-        direct_post: sending.direct_post,
+        direct_post: !route_fixed && sending.direct_post,
         tor_off: sending.tor_off,
         tor_bridges: sending.tor_bridges,
+        route,
+        route_fixed,
     };
     let shared = view.clone();
     let (events, inbox) = std::sync::mpsc::sync_channel::<Event>(256);

@@ -302,14 +302,22 @@ impl Session {
     /// Connect and shake hands. `genesis` is the genesis hash of the
     /// network; `work` and `height` are what this side says of its chain.
     pub fn connect(addr: SocketAddr, genesis: [u8; 32], work: u64, height: u64) -> Result<Session, String> {
+        Self::connect_on(&crate::net::Route::Native, addr, genesis, work, height)
+    }
+
+    pub(crate) fn connect_on(route: &crate::net::Route, addr: SocketAddr, genesis: [u8; 32], work: u64, height: u64) -> Result<Session, String> {
+        Self::connect_within(route, addr, genesis, work, height, CONNECT_TIMEOUT)
+    }
+
+    pub(crate) fn connect_within(route: &crate::net::Route, addr: SocketAddr, genesis: [u8; 32], work: u64, height: u64, within: Duration) -> Result<Session, String> {
         let began = Instant::now();
-        let mut conn = crate::net::connect(&addr, CONNECT_TIMEOUT).map_err(|e| format!("no connection ({})", e.kind()))?;
+        let mut conn = route.connect(&addr, within).map_err(|e| format!("no connection ({})", e.kind()))?;
         let genesis = Hash::from_vec(&genesis);
         let handshake = Handshake::new(genesis, P2PConfig::default());
         let nowhere = PeerAddr(SocketAddr::new(Ipv4Addr::UNSPECIFIED.into(), 0));
         let work = Difficulty::from_num(work.max(1));
         let info = handshake
-            .initiate(Capabilities::UNKNOWN, work, nowhere, &mut conn)
+            .initiate_to(Capabilities::UNKNOWN, work, nowhere, PeerAddr(addr), &mut conn)
             .map_err(|e| {
                 match e {
                     grin_p2p::Error::GenesisMismatch { .. } => "a node of another chain",

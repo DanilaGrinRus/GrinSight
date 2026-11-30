@@ -915,6 +915,7 @@ pub(crate) fn prepare(
     net: Net,
     root: &Path,
     peers: &[String],
+    route: &crate::net::Route,
     view: &SharedView,
     stop: &AtomicBool,
 ) -> io::Result<Handoff> {
@@ -970,8 +971,8 @@ pub(crate) fn prepare(
     let metrics = Arc::new(metrics::Metrics::default());
     view.lock().unwrap_or_else(|e| e.into_inner()).genesis_metrics = Some(metrics.clone());
     pass.collect_metrics(metrics.clone());
-    let pool = Arc::new(Mutex::new(peers::Pool::new(net, peers)));
-    let mut prefetch = prefetch::Prefetch::mainnet(&dir, net, pool.clone(), cursor(&data), metrics.wire.clone(), metrics.staged_bytes.clone());
+    let pool = Arc::new(Mutex::new(peers::Pool::new(net, peers, route.clone())));
+    let mut prefetch = prefetch::Prefetch::mainnet(&dir, net, pool.clone(), route.clone(), cursor(&data), metrics.wire.clone(), metrics.staged_bytes.clone());
     let mut fallback_until = None;
     let mut rows = Vec::with_capacity(BATCH);
     let mut ready = None;
@@ -1015,7 +1016,7 @@ pub(crate) fn prepare(
                 return Err(io::ErrorKind::Interrupted.into());
             }
             let tip = data.verifier.tip();
-            let Ok(mut session) = Session::connect(peer, net.genesis_hash(), tip.total_difficulty().to_num(), tip.height)
+            let Ok(mut session) = Session::connect_on(route, peer, net.genesis_hash(), tip.total_difficulty().to_num(), tip.height)
             else {
                 continue;
             };
@@ -1741,7 +1742,7 @@ mod tests {
 
         let view = Arc::new(Mutex::new(View::default()));
         let stop = AtomicBool::new(false);
-        let handoff = prepare(net, &dir.0, &[], &view, &stop).checked()?;
+        let handoff = prepare(net, &dir.0, &[], &crate::net::Route::Native, &view, &stop).checked()?;
         assert!(handoff.reopened_compact());
         let (chain, _) = handoff.open_chain(net).checked()?;
         assert_eq!(chain.start().height(), 20);
