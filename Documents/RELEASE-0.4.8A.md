@@ -14,6 +14,8 @@ Windows portable and the programs extracted from the installer each passed 98 ch
 
 The Linux DEB, RPM and tar.gz each passed 98 wallet checks with an isolated network and a fresh test profile.
 
+The universal macOS DMG passed 98 wallet checks on GitHub’s Apple Silicon runner.
+
 On a local Android 37 x86_64 emulator, we installed and opened 0.4.8A. Two test wallets checked Nostr activation, message retry and the six-word exchange using a local test relay. Native interface tests covered the draft and contact check. The signed ARM64 APK also installed over 0.4.8 and started under ARM translation in the emulator.
 
 ## Русский
@@ -29,5 +31,7 @@ On a local Android 37 x86_64 emulator, we installed and opened 0.4.8A. Two test 
 Windows portable и программы из установщика прошли по 98 проверок. В обоих пакетах одни и те же программы, которым достаточно системных библиотек. Установка в чистой Windows Sandbox остаётся непроверенной: запуск заблокировала политика Application Control.
 
 Пакеты Linux DEB, RPM и tar.gz прошли по 98 проверок на чистых профилях в изолированной сети.
+
+Универсальный macOS DMG прошёл 98 проверок кошелька на раннере GitHub с Apple Silicon.
 
 В локальном эмуляторе Android 37 x86_64 установили и запустили 0.4.8A. Два тестовых кошелька проверили включение Nostr, повтор отправки и обмен шестью словами через локальный тестовый релей. Нативные тесты интерфейса проверили черновик и кнопку сверки. Подписанный ARM64 APK также установился поверх 0.4.8 и запустился в эмуляторе с трансляцией ARM.
