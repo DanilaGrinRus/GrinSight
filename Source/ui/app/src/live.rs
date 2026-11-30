@@ -51,6 +51,21 @@ const REFRESH: Duration = Duration::from_secs(3);
 /// offers an unanswered incoming payment again on the next round).
 const MAX_NOTES: usize = 64;
 
+#[derive(Clone)]
+pub(crate) struct HostNote {
+    received: Instant,
+    data: Value,
+    in_opening: bool,
+}
+
+impl From<Value> for HostNote {
+    fn from(data: Value) -> Self {
+        Self { received: Instant::now(), data, in_opening: true }
+    }
+}
+
+type Notes = Arc<Mutex<VecDeque<HostNote>>>;
+
 /// Keeps the host process and the refresh timer alive.
 pub struct Live {
     _timer: Timer,
@@ -564,7 +579,7 @@ struct Flow {
     /// O64: the contact being changed in the contact window.
     edit_key: Option<String>,
     contact_mismatches: std::collections::BTreeMap<String, String>,
-    phrase_requests: std::collections::BTreeSet<String>,
+    phrase_checks: contact_phrase::Session,
     collect_preview: Option<CollectPreview>,
     spendable: u64,
     /// What each line of "All payments" can show again, in the order shown.
@@ -620,7 +635,7 @@ struct Flow {
     /// The signed payment whose text is open and can be sent to the network again.
     resend: Option<String>,
     /// For that start: where the wallet process's notifications go.
-    notes: Option<Arc<Mutex<VecDeque<Value>>>>,
+    notes: Option<Notes>,
     /// The profile folder, if the arguments name one.
     profile: Option<std::path::PathBuf>,
     /// the program for Tor bridges stands next to the wallet's programs
@@ -696,7 +711,7 @@ fn end_session() {
             f.send_attempt = None;
             f.collect_preview = None;
             f.contact_mismatches.clear();
-            f.phrase_requests.clear();
+            f.phrase_checks = contact_phrase::Session::default();
         }
     });
 }
@@ -1125,6 +1140,7 @@ struct View {
     /// The wallet's block when the payments were listed.
     history_tip: Option<u64>,
     contacts: Vec<ContactRec>,
+    contacts_known: bool,
     auto_on: Option<bool>,
     /// Payments that arrived at the wallet's address through Tor and wait
     /// for a yes or a no: the name the window gives each, and its text.
@@ -1376,8 +1392,14 @@ fn gather_from(
             });
         }
     }
-    if let Ok(c) = call("paycore.contacts.list", json!({})) {
-        for contact in c.get("contacts").and_then(Value::as_array).into_iter().flatten() {
+    if let Some(contacts) = call("paycore.contacts.list", json!({})).ok().and_then(|mut reply| {
+        match reply.get_mut("contacts").map(Value::take) {
+            Some(Value::Array(contacts)) => Some(contacts),
+            _ => None,
+        }
+    }) {
+        view.contacts_known = true;
+        for contact in &contacts {
             let glaux = match contact.get("transport") {
                 None => false,
                 Some(kind) if kind.as_str() == Some("nostr") => false,
@@ -1573,11 +1595,16 @@ fn contact_phrase_mismatch(mismatches: &std::collections::BTreeMap<String, Strin
 /// The key of the contact currently being checked against its saved details.
 fn contact_for_check(app: &App) -> Option<String> {
     let stored = app.get_contact_stored_address();
-    if app.get_sheet() != 6 || stored.is_empty() || app.get_contact_stored_key().is_empty()
+    let npub = app.get_contact_stored_key();
+    if app.get_sheet() != 6 || stored.is_empty() || npub.is_empty()
         || app.get_contact_edit_address().trim() != stored.as_str() {
         return None;
     }
-    with(|f| f.edit_key.clone())
+    with(|f| {
+        let key = f.edit_key.as_ref()?;
+        f.contacts.iter().find(|c| &c.key == key && c.npub == npub.as_str()
+            && c.address.as_deref() == Some(stored.as_str())).map(|c| c.key.clone())
+    })
 }
 
 /// The wallet's six words in order. Display only a complete, valid list.
@@ -1955,7 +1982,17 @@ fn apply(app: &App, view: View) {
                 app.set_send_to(-1);
             }
         }
+        if view.contacts_known {
+            f.phrase_checks.reconcile(&f.contacts, &view.contacts,
+                app.get_nostr_on() && contact_phrase::has_self_details(app), Instant::now());
+        }
         f.contacts = view.contacts.clone();
+        if app.get_sheet() == 6 {
+            let stored = app.get_contact_stored_address();
+            let editing = f.contacts.iter().find(|c| f.edit_key.as_deref() == Some(c.key.as_str())
+                && c.address.as_deref().unwrap_or_default() == stored.as_str());
+            contact_phrase::show_editor(app, editing, &f.phrase_checks);
+        }
         if let Some(c) = f.chat.as_ref().and_then(|key| f.contacts.iter().find(|c| &c.key == key)) {
             let ready = glaux::can_chat(app, c);
             app.set_chat_can_write(ready);
@@ -2206,7 +2243,8 @@ fn apply(app: &App, view: View) {
                         traded: paid.contains(&c.key),
                         checked: c.checked,
                         mismatch: contact_phrase_mismatch(&f.contact_mismatches, c),
-                        phrase: contact_phrase::shown(app, c, f.phrase_requests.contains(&c.key)),
+                        phrase: contact_phrase::shown(app, c, &f.phrase_checks),
+                        peer_check_hint: f.phrase_checks.hint(c),
                         time: time.into(),
                         unread,
                     }
@@ -2222,21 +2260,27 @@ fn apply(app: &App, view: View) {
         app.set_chat_index(chat_index);
     });
     apart::read(app);
+    if view.contacts_known {
+        contact_phrase::pump(app);
+    }
 }
 
 /// Takes what the transport brought since the last refresh.
-pub(super) fn take_notes(app: &App, notes: &Mutex<VecDeque<Value>>) {
-    let taken: Vec<Value> = match notes.lock() {
+pub(super) fn take_notes(app: &App, notes: &Mutex<VecDeque<HostNote>>) {
+    let taken: Vec<HostNote> = match notes.lock() {
         Ok(mut q) => q.drain(..).collect(),
         Err(_) => return,
     };
     with(|f| {
         for note in taken {
-            let Some(params) = note.get("params") else { continue };
+            let Some(params) = note.data.get("params") else { continue };
             if params.get("source").and_then(Value::as_str) != Some("events") {
                 continue;
             }
             let event = field(params, "event");
+            if note.in_opening && app.get_nostr_on() && matches!(app.get_page(), 1 | 4 | 5) {
+                f.phrase_checks.event(event, note.received);
+            }
             if event.get("kind").and_then(Value::as_str) == Some("reply_window_expired") {
                 if let Some(id) = text(event, "id") {
                     f.incoming.retain(|request| request.id != id);
@@ -2719,6 +2763,8 @@ fn close_sheet(app: &App) {
     app.set_contact_stored_address(SharedString::new());
     app.set_contact_stored_key(SharedString::new());
     app.set_contact_code(SharedString::new());
+    app.set_contact_peer_check_hint(false);
+    app.set_contact_edit_phrase(0);
     app.set_sheet_busy(false);
     app.set_sheet_error(SharedString::new());
     app.set_sheet(0);
@@ -3196,12 +3242,19 @@ fn install_rest(app: &App) {
             }
         }
         let Some(client) = client() else { return };
+        let saved = text(&params, "key").or_else(|| text(&params, "npub"));
         app.set_sheet_busy(true);
         spawn(
             &app,
             move || client.call("paycore.contacts.set", params, QUICK),
             move |app, out| match out {
-                Ok(_) => close_sheet(app),
+                Ok(_) => {
+                    if let Some(saved) = saved {
+                        with(|f| f.phrase_checks.saved(saved));
+                    }
+                    close_sheet(app);
+                    refresh(app);
+                }
                 Err(CallError::Rpc { name, .. }) if name == "invalid_params" => sheet_error(app, tr("Broken message key", "Ключ для сообщений с ошибкой")),
                 Err(e) => sheet_error(app, say(&e)),
             },
@@ -3287,6 +3340,8 @@ fn install_rest(app: &App) {
             app.set_contact_stored_address(SharedString::new());
             app.set_contact_stored_key(SharedString::new());
             app.set_contact_code(SharedString::new());
+            app.set_contact_peer_check_hint(false);
+            app.set_contact_edit_phrase(0);
         }
     });
 }
@@ -3921,6 +3976,10 @@ fn wire_more(app: &App) {
         if let Some(app) = weak.upgrade() { contact_phrase::start(&app, index); }
     });
     let weak = app.as_weak();
+    app.on_dismiss_peer_check_hint(move |index| {
+        if let Some(app) = weak.upgrade() { contact_phrase::dismiss_hint(&app, index); }
+    });
+    let weak = app.as_weak();
     app.on_contact_edit(move |index| {
         let Some(app) = weak.upgrade() else { return };
         if app.get_sheet_busy() { return; }
@@ -3929,7 +3988,10 @@ fn wire_more(app: &App) {
             glaux::open(&app, Some(&c));
             return;
         }
-        with(|f| f.edit_key = Some(c.key.clone()));
+        with(|f| {
+            f.edit_key = Some(c.key.clone());
+            contact_phrase::show_editor(&app, Some(&c), &f.phrase_checks);
+        });
         app.set_contact_editing(true);
         // the name as it is shown: what was hidden in it does not come back
         app.set_contact_edit_name(c.shown.into());
@@ -4004,6 +4066,7 @@ fn wire_more(app: &App) {
             match out {
                 Ok(_) => {
                     app.set_contact_checked(on);
+                    contact_phrase::owner_mark(app, &key, on);
                     if on {
                         with(|f| f.contact_mismatches.remove(&key));
                     }
@@ -4446,12 +4509,12 @@ fn network_failed(app: &App, why: &str) {
 struct HostLaunch {
     program: std::path::PathBuf,
     args: Vec<String>,
-    notes: Arc<Mutex<VecDeque<Value>>>,
+    notes: Notes,
     old: Option<Host>,
 }
 
 impl HostLaunch {
-    fn prepare(app: &App, policy: crate::NetworkPolicy, notes: Arc<Mutex<VecDeque<Value>>>) -> Self {
+    fn prepare(app: &App, policy: crate::NetworkPolicy, notes: Notes) -> Self {
         checkpoint::interrupt_export(app);
         end_session();
         let (program, base) = with(|f| {
@@ -4483,7 +4546,7 @@ impl HostLaunch {
 
 #[cfg(target_os = "android")]
 fn restart_service_host(
-    old: Option<Host>, program: &Path, args: &[String], notes: Arc<Mutex<VecDeque<Value>>>,
+    old: Option<Host>, program: &Path, args: &[String], notes: Notes,
 ) -> Result<Host, String> {
     if let Some(host) = old {
         match host.client().call("service.restart", json!({}), QUICK) {
@@ -4506,7 +4569,7 @@ fn install_host(host: Host) {
     });
 }
 
-fn respawn_host(app: &App, latest: crate::LockedNetwork, notes: Arc<Mutex<VecDeque<Value>>>) {
+fn respawn_host(app: &App, latest: crate::LockedNetwork, notes: Notes) {
     let launch = HostLaunch::prepare(app, latest.configuration.policy, notes);
     app.set_busy(true);
     spawn(app, move || {
@@ -4524,7 +4587,7 @@ fn respawn_host(app: &App, latest: crate::LockedNetwork, notes: Arc<Mutex<VecDeq
     });
 }
 
-fn start_latest_network(app: &App, notes: &Arc<Mutex<VecDeque<Value>>>) {
+fn start_latest_network(app: &App, notes: &Notes) {
     if matches!(with(|f| f.network_retry), Some(NetworkRetry::Save(_))) {
         return;
     }
@@ -4538,7 +4601,7 @@ fn start_latest_network(app: &App, notes: &Arc<Mutex<VecDeque<Value>>>) {
     }
 }
 
-fn switch_part(app: &App, notes: &Arc<Mutex<VecDeque<Value>>>) {
+fn switch_part(app: &App, notes: &Notes) {
     if app.get_page() == 0 {
         start_latest_network(app, notes);
     } else {
@@ -4600,7 +4663,7 @@ fn retry_nostr(app: &App) {
     }
 }
 
-fn change_network(app: &App, notes: &Arc<Mutex<VecDeque<Value>>>, change: NetworkChange) {
+fn change_network(app: &App, notes: &Notes, change: NetworkChange) {
     if app.get_busy() || app.get_sheet_busy() { return; }
     let settings = app.global::<crate::ui::Settings>();
     let (key, value) = change.field();
@@ -4882,7 +4945,7 @@ fn relay_consent_and_revocation_survive_reopening() -> crate::checked::TestResul
     Ok(())
 }
 
-fn wire_options(app: &App, notes: Arc<Mutex<VecDeque<Value>>>) {
+fn wire_options(app: &App, notes: Notes) {
     checkpoint::wire(app);
     previous_chain::wire(app);
     wire_relay_route(app);
@@ -5119,7 +5182,7 @@ enum LoginOutcome {
     ShowBackup(Zeroizing<String>, Zeroizing<String>),
 }
 
-fn login_on_client(client: &Client, retry_lock: bool, backup_only: bool, password: Zeroizing<String>) -> Result<LoginOutcome, CallError> {
+fn login_on_client(client: &Client, retry_lock: bool, backup_only: bool, password: Zeroizing<String>, notes: &Notes) -> Result<LoginOutcome, CallError> {
     let resume = || client.call_secret("host.profile.resume_backup", json!({}), "password", &password, SLOW);
     if backup_only {
         let result = enter_after_lock(retry_lock,
@@ -5132,7 +5195,15 @@ fn login_on_client(client: &Client, retry_lock: bool, backup_only: bool, passwor
     }
     let opened = enter_after_lock(retry_lock,
         || client.call("host.lock", json!({}), SLOW).map(|_| ()),
-        || client.call_secret("host.unlock", json!(null), "password", &password, SLOW));
+        || {
+            // Notes left in the reader by the previous opening cannot start a new check.
+            if let Ok(mut queued) = notes.lock() {
+                for note in queued.iter_mut() {
+                    note.in_opening = false;
+                }
+            }
+            client.call_secret("host.unlock", json!(null), "password", &password, SLOW)
+        });
     match opened {
         Ok(_) => Ok(LoginOutcome::Unlocked),
         Err(CallError::Rpc { name, .. }) if name == "backup_pending" => resume()
@@ -5313,7 +5384,7 @@ pub const SERVICE_SOCKET: &str = "org.grinsight.fly.core";
 /// The wallet process: on Android the one the app's service keeps (the
 /// window only connects; the service may still be starting it), elsewhere
 /// a child of this window.
-fn open_host(program: &Path, args: &[String], notes: Arc<Mutex<VecDeque<Value>>>) -> Result<Host, String> {
+fn open_host(program: &Path, args: &[String], notes: Notes) -> Result<Host, String> {
     #[cfg(target_os = "android")]
     {
         let _ = (program, args);
@@ -5323,7 +5394,7 @@ fn open_host(program: &Path, args: &[String], notes: Arc<Mutex<VecDeque<Value>>>
             let on_note: Box<dyn Fn(Value) + Send> = Box::new(move |note| {
                 if let Ok(mut q) = queue.lock() {
                     if q.len() < MAX_NOTES {
-                        q.push_back(note);
+                        q.push_back(note.into());
                     }
                 }
             });
@@ -5444,7 +5515,7 @@ fn wire_tor(app: &App) {
     });
 }
 
-fn spawn_host(program: &Path, args: &[String], notes: Arc<Mutex<VecDeque<Value>>>) -> Result<Host, String> {
+fn spawn_host(program: &Path, args: &[String], notes: Notes) -> Result<Host, String> {
     let args = &with_tor_bridges(args);
     Host::spawn(
         program,
@@ -5452,7 +5523,7 @@ fn spawn_host(program: &Path, args: &[String], notes: Arc<Mutex<VecDeque<Value>>
         Box::new(move |note| {
             if let Ok(mut q) = notes.lock() {
                 if q.len() < MAX_NOTES {
-                    q.push_back(note);
+                    q.push_back(note.into());
                 }
             }
         }),
@@ -5554,6 +5625,7 @@ impl Live {
             with(|f| f.opening_started = Some(started));
             show_opening_elapsed(&app);
             let password = Zeroizing::new(password.to_string());
+            let login_notes = enter_notes.clone();
             spawn(
                 &app,
                 move || {
@@ -5562,7 +5634,7 @@ impl Live {
                     }).transpose()?;
                     let client = restarted.as_ref().map(|(host, _)| host.client()).or(previous);
                     let opened = match client {
-                        Some(client) => login_on_client(&client, retry_lock && restarted.is_none(), backup_only, password),
+                        Some(client) => login_on_client(&client, retry_lock && restarted.is_none(), backup_only, password, &login_notes),
                         None if backup_only => Ok(LoginOutcome::ChainOptionsBlocked),
                         None => Err(CallError::Gone),
                     };
@@ -5673,6 +5745,8 @@ impl Live {
                 app.set_apart_note(SharedString::new());
                 app.set_chat_busy(false);
                 app.set_chat_key(SharedString::new());
+                app.set_contact_peer_check_hint(false);
+                app.set_contact_edit_phrase(0);
                 app.set_sign_bridges_note(SharedString::new());
                 app.set_sign_bridges_busy(false);
                 tor_way(&app);

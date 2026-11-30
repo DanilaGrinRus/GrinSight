@@ -499,7 +499,7 @@ fn glaux_settings_and_contact_delivery_work_with_tor_and_nostr_off() -> Result<(
     g.set_known(true);
     let notes = std::sync::Mutex::new(std::collections::VecDeque::new());
     let expired = serde_json::json!({"params":{"source":"events","event":{"kind":"reply_window_expired"}}});
-    notes.lock().checked()?.extend([expired.clone(), expired]);
+    notes.lock().checked()?.extend([expired.clone().into(), expired.into()]);
     crate::live::take_notes(&app, &notes);
     assert!(g.get_reply_window_expired());
     assert_eq!(app.get_sheet(), 18, "an expired reply must not interrupt the current screen");
