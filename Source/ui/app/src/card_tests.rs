@@ -410,6 +410,80 @@ fn conversation_compares_in_place_and_reports_the_phrase_result() -> Result<(), 
 }
 
 #[test]
+fn chat_draft_waits_for_success_in_the_same_conversation() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::chat_draft_waits_for_success_in_the_same_conversation")? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    let width = 360;
+    let app = screen.open(width)?;
+    crate::set_language(&app, "en");
+    app.set_page(4);
+    app.set_chat_name("Alex".into());
+    app.set_chat_key("first-test-contact".into());
+    app.set_chat_can_write(true);
+    let seen = Rc::new(RefCell::new(Vec::<String>::new()));
+    let received = seen.clone();
+    let weak = app.as_weak();
+    app.on_chat_send(move |text| {
+        received.borrow_mut().push(text.to_string());
+        if let Some(app) = weak.upgrade() {
+            app.set_chat_busy(true);
+        }
+    });
+    let paint = || {
+        slint::platform::update_timers_and_animations();
+        screen.paint(width);
+    };
+    let type_text = |letters: &str| -> TestResult {
+        paint();
+        let field = ElementHandle::find_by_accessible_label(&app, "Message")
+            .find(|field| field.accessible_role() == Some(AccessibleRole::TextInput))
+            .ok_or_else(|| TestFailure::new("expected the chat message field"))?;
+        field.mock_single_click(PointerEventButton::Left);
+        for letter in letters.chars() {
+            let text = slint::SharedString::from(letter.to_string());
+            app.window().dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+            app.window().dispatch_event(WindowEvent::KeyReleased { text });
+        }
+        Ok(())
+    };
+
+    type_text("draft")?;
+    button(&app, "Send")?.invoke_accessible_default_action();
+    app.set_chat_error("Test connection error".into());
+    app.set_chat_busy(false);
+    paint();
+    button(&app, "Send")?.invoke_accessible_default_action();
+    assert_eq!(&*seen.borrow(), &["draft", "draft"]);
+
+    type_text("x")?;
+    app.set_chat_sent(true);
+    app.set_chat_busy(false);
+    paint();
+    button(&app, "Send")?.invoke_accessible_default_action();
+    assert_eq!(&*seen.borrow(), &["draft", "draft", "draftx"]);
+
+    app.set_chat_sent(false);
+    app.set_chat_busy(false);
+    paint();
+    button(&app, "Send")?.invoke_accessible_default_action();
+    assert_eq!(seen.borrow().len(), 3, "the accepted draft is cleared");
+
+    type_text("old")?;
+    button(&app, "Send")?.invoke_accessible_default_action();
+    app.set_chat_key("second-test-contact".into());
+    type_text("new")?;
+    app.set_chat_sent(true);
+    app.set_chat_busy(false);
+    paint();
+    button(&app, "Send")?.invoke_accessible_default_action();
+    assert_eq!(&*seen.borrow(), &["draft", "draft", "draftx", "old", "new"]);
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
 fn desktop_conversation_spans_the_deck_and_all_contacts_remain_selectable() -> Result<(), Box<dyn std::error::Error>> {
     if !crate::package01_tests::in_layout_test_process("card_tests::desktop_conversation_spans_the_deck_and_all_contacts_remain_selectable")? {
         return Ok(());

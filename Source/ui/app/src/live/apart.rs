@@ -7,7 +7,7 @@
 //! the contact closes them, so no message stays on the screen behind a
 //! locked wallet. A window holds nothing the main window does not: the
 //! key of its contact and what the wallet process says of the conversation.
-use super::{chat_view, client, model, name_note, say, spawn, tr, unix_now, with, CallError, Said, QUICK};
+use super::{chat_view, client, model, name_note, say_chat, spawn, tr, unix_now, with, CallError, Said, QUICK};
 use crate::ui::{App, ChatPeer, ChatWindow, Theme};
 use serde_json::{json, Value};
 use slint::{ComponentHandle, SharedString};
@@ -108,10 +108,11 @@ pub(crate) fn open(app: &App, index: i32) -> Opened {
     let id = Arc::new(());
 
     let sender = id.clone();
+    let target_window = window.as_weak();
     let main = app.as_weak();
     window.on_send(move |words| {
-        let (Some(app), Some(key)) = (main.upgrade(), key_of(&sender)) else { return };
-        send(&app, key, words.to_string());
+        let (Some(app), Some(key), Some(window)) = (main.upgrade(), key_of(&sender), target_window.upgrade()) else { return };
+        send(&app, &window, key, words.to_string());
     });
     let payer = id.clone();
     let main = app.as_weak();
@@ -228,7 +229,8 @@ pub(super) fn show_phrase(key: &str, phase: i32) {
     each(key, |window| window.set_phrase(phase));
 }
 
-fn send(app: &App, key: String, words: String) {
+fn send(app: &App, window: &ChatWindow, key: String, words: String) {
+    if window.get_busy() { return; }
     if !with(|f| f.contacts.iter().find(|c| c.key == key).is_some_and(|c| super::glaux::can_chat(app, c))) {
         return;
     }
@@ -236,25 +238,24 @@ fn send(app: &App, key: String, words: String) {
         return;
     }
     if words.len() > 2000 {
-        each(&key, |w| w.set_error(tr("A message is at most 2000 bytes", "Сообщение — не больше 2000 байт").into()));
+        window.set_error(tr("A message is at most 2000 bytes", "Сообщение — не больше 2000 байт").into());
         return;
     }
     let Some(client) = client() else { return };
-    each(&key, |w| {
-        w.set_busy(true);
-        w.set_error(SharedString::new());
-    });
-    let to = key.clone();
+    window.set_busy(true);
+    window.set_error(SharedString::new());
+    let target_window = window.as_weak();
     spawn(
         app,
-        move || client.call("paycore.messages.send", json!({ "key": to, "text": words }), QUICK),
+        move || client.call("paycore.messages.send", json!({ "key": key, "text": words }), QUICK),
         move |app, out: Result<Value, CallError>| {
-            each(&key, |w| {
-                w.set_busy(false);
-                if let Err(e) = &out {
-                    w.set_error(say(e).into());
+            if let Some(window) = target_window.upgrade() {
+                match &out {
+                    Ok(_) => window.set_sent(!window.get_sent()),
+                    Err(e) => window.set_error(say_chat(e).into()),
                 }
-            });
+                window.set_busy(false);
+            }
             if out.is_ok() {
                 read(app);
             }

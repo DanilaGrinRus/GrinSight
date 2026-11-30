@@ -1039,8 +1039,8 @@ msgstr "还没有联系人。"
 msgid "No files yet. Put a .txt or .slatepack file into this folder: "
 msgstr "将一个 .txt 或 .slatepack 文件放入此文件夹: "
 
-msgid "No messages yet. Messages travel over Tor and wait on a delivery server until the contact comes online."
-msgstr "消息通过 Tor 传输,并在传输服务器上等待,直到联系人在线。"
+msgid "No messages yet."
+msgstr "暂无消息。"
 
 #. runtime
 msgid "No more than nine digits after the point"
@@ -1734,8 +1734,8 @@ msgid "Transaction signed. Track its submission and confirmations in Payments."
 msgstr "交易已签名。可在付款记录中查看广播和确认情况。"
 
 #. runtime
-msgid "The message could not be sealed for this contact: the message service is not running. Check “Problems”; if Nostr is switched off, switch it on and open the wallet again"
-msgstr "无法为此联系人密封消息:消息服务未运行。 检查“问题 ” ; 如果 Nostr 关闭,打开并再次打开钱包"
+msgid "Could not prepare the message. Check “Problems” and the chat connection settings, then try again."
+msgstr "无法准备发送消息。请查看「问题」和聊天连接设置，然后重试。"
 
 #. runtime
 msgid "The message is empty or too long"

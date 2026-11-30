@@ -1039,8 +1039,8 @@ msgstr "아직 연락처가 없습니다."
 msgid "No files yet. Put a .txt or .slatepack file into this folder: "
 msgstr "아직 파일이 없습니다. .txt 또는 .slatepack 파일을 이 폴더에 넣으십시오: "
 
-msgid "No messages yet. Messages travel over Tor and wait on a delivery server until the contact comes online."
-msgstr "아직 메시지가 없습니다. Tor 연락처가 온라인으로 돌아올 때까지 전송 서버에서 기다립니다."
+msgid "No messages yet."
+msgstr "아직 메시지가 없습니다."
 
 #. runtime
 msgid "No more than nine digits after the point"
@@ -1734,8 +1734,8 @@ msgid "Transaction signed. Track its submission and confirmations in Payments."
 msgstr "거래에 서명했습니다. 결제 내역에서 전송 및 확인 상태를 확인하세요."
 
 #. runtime
-msgid "The message could not be sealed for this contact: the message service is not running. Check “Problems”; if Nostr is switched off, switch it on and open the wallet again"
-msgstr "이 연락처에 대한 메시지를 봉인할 수 없습니다: 메시징 서비스가 실행되지 않습니다. \"문제\" 를 체크하십시오. Nostr 지갑을 다시 열고, 지갑을 닫고"
+msgid "Could not prepare the message. Check “Problems” and the chat connection settings, then try again."
+msgstr "메시지를 전송할 준비를 하지 못했습니다. ‘문제’와 채팅 연결 설정을 확인한 뒤 다시 시도하세요."
 
 #. runtime
 msgid "The message is empty or too long"

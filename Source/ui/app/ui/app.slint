@@ -1755,6 +1755,8 @@ component ConversationCard inherits Card {
     in property <string> chat-note;
     in property <[ChatLine]> chat-lines;
     in property <bool> chat-busy;
+    in property <bool> chat-sent;
+    in property <string> chat-key;
     in property <string> chat-error;
     in property <bool> chat-can-write;
     // the contact whose conversation is shown; -1: none chosen yet - as the
@@ -1885,10 +1887,11 @@ component ConversationCard inherits Card {
                 horizontal-stretch: 1;
                 min-width: 0px;
                 flat: true;
-                draft-key: "" + root.picked;
+                draft-key: root.chat-key;
                 name: root.chat-name;
                 lines: root.chat-lines;
                 busy: root.chat-busy;
+                sent: root.chat-sent;
                 error: root.chat-error;
                 can-write: root.chat-can-write;
                 send(t) => { root.chat-send(t); }
@@ -2401,6 +2404,8 @@ component Dashboard inherits Rectangle {
     in property <string> chat-note;
     in property <[ChatLine]> chat-lines;
     in property <bool> chat-busy;
+    in property <bool> chat-sent;
+    in property <string> chat-key;
     in property <string> chat-error;
     in property <bool> chat-can-write;
     callback chat-send(string);
@@ -2608,6 +2613,8 @@ component Dashboard inherits Rectangle {
                         chat-note: root.chat-note;
                         chat-lines: root.chat-lines;
                         chat-busy: root.chat-busy;
+                        chat-sent: root.chat-sent;
+                        chat-key: root.chat-key;
                         chat-error: root.chat-error;
                         chat-can-write: root.chat-can-write;
                         apart-note: root.apart-note;
@@ -2829,6 +2836,8 @@ export component App inherits Window {
     in property <string> chat-note;
     in property <[ChatLine]> chat-lines;
     in property <bool> chat-busy;
+    in property <bool> chat-sent;
+    in property <string> chat-key;
     in property <string> chat-error;
     in property <bool> chat-can-write: true;
     in property <[OpLine]> all-ops;
@@ -3201,6 +3210,8 @@ export component App inherits Window {
             chat-note: root.chat-note;
             chat-lines: root.chat-lines;
             chat-busy: root.chat-busy;
+            chat-sent: root.chat-sent;
+            chat-key: root.chat-key;
             chat-error: root.chat-error;
             chat-can-write: root.chat-can-write;
             picked-at-start: root.chat-index >= 0 ? root.chat-index : root.chat-picked-at-start;
@@ -3244,6 +3255,8 @@ export component App inherits Window {
             note: root.chat-note;
             lines: root.chat-lines;
             busy: root.chat-busy;
+            sent: root.chat-sent;
+            peer-key: root.chat-key;
             error: root.chat-error;
             can-write: root.chat-can-write;
             back => { root.chat-closed(); root.page = 1; }

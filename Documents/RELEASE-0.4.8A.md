@@ -6,6 +6,7 @@
 - The main window, chat, transaction history and settings have a more compact layout. History includes a Canceled filter. The output picker uses checkboxes.
 - Find old outputs opens beside Outputs on the main screen. It explains when an archive search helps, how much data it may need and where to follow progress.
 - Contact verification in chat exchanges all six check words between wallets. Each wallet needs the other contact’s Grin address and Nostr key.
+- Chat keeps your draft if the wallet cannot queue the message.
 
 ## Русский
 
@@ -13,3 +14,4 @@
 - Главное окно, переписка, история и настройки стали компактнее. В истории появилась вкладка «Отменённые», в списке выходов — флажки выбора.
 - «Поиск старых выходов» доступен рядом с «Выходами» на главном экране. Окно объясняет, когда помогает повторный поиск в архиве, сколько данных он может запросить и где смотреть прогресс.
 - Сверка в переписке обменивается шестью контрольными словами. В обоих кошельках должны быть сохранены адрес Grin и ключ Nostr собеседника.
+- Черновик сохраняется, если кошельку не удалось поставить сообщение в очередь.

@@ -894,6 +894,16 @@ fn say(err: &CallError) -> String {
     }
 }
 
+/// Chat can use several routes. The payment fallback for a missing
+/// transport does not apply to messages.
+fn say_chat(err: &CallError) -> String {
+    if matches!(err, CallError::Rpc { name, .. } if name == "no_mailbox") {
+        refused("the transport cannot seal now").into()
+    } else {
+        say(err)
+    }
+}
+
 /// Why no starting point was made (K188, O38). The reason is the chain
 /// program's own; it is matched here and never shown as it came.
 fn no_point(reason: &str) -> &'static str {
@@ -969,7 +979,7 @@ fn refused(reason: &str) -> &'static str {
         "not a contact" | "the recipient is not a contact" => tr("This contact is no longer in the list: add it again", "Этого контакта уже нет в списке: добавьте его заново"),
         "message is not usable" => tr("The message is empty or too long", "Сообщение пустое или слишком длинное"),
         "too many messages are waiting for this contact" => tr("Too many messages to this contact are still waiting to be delivered: wait until they are", "Слишком много сообщений этому контакту ещё ждут доставки: подождите, пока они дойдут"),
-        "the transport cannot seal now" => tr("The message could not be sealed for this contact: the message service is not running. Check “Problems”; if Nostr is switched off, switch it on and open the wallet again", "Сообщение не удалось запечатать для этого контакта: служба сообщений не работает. Загляните в «Неполадки»; если Nostr выключен, включите его и откройте кошелёк заново"),
+        "the transport cannot seal now" => tr("Could not prepare the message. Check “Problems” and the chat connection settings, then try again.", "Не удалось подготовить сообщение. Проверьте «Неполадки» и настройки подключения чата, затем попробуйте снова."),
         "only a signed payment that is in no block can be taken back" => tr("This payment can no longer be taken back: it is in a block already, or it was never signed", "Этот платёж уже не отозвать: он уже в блоке или не был подписан"),
         "this payment is being taken back already" | "this payment is being taken back" => tr("This payment is being taken back already: the wallet does not send it again", "Этот платёж уже отзывается: кошелёк его больше не отправляет"),
         "the payment of an invoice is not taken back" => tr("The payment of an invoice is not taken back", "Оплата счёта не отзывается"),
@@ -1593,6 +1603,7 @@ fn remove_contacts(app: &App, keys: Vec<String>) {
     apart::close_keys(&keys);
     if with(|f| f.chat.as_ref().is_some_and(|open| keys.contains(open))) {
         with(|f| f.chat = None);
+        app.set_chat_key(SharedString::new());
         app.set_chat_index(-1);
         app.set_chat_lines(model(Vec::new()));
     }
@@ -3551,7 +3562,8 @@ fn wire_more(app: &App) {
         let inline = app.get_chat_inline() && app.get_page() == 1;
         let ready = glaux::can_chat(&app, &c);
         let note = name_note(&c, ready);
-        with(|f| f.chat = Some(c.key.clone()));
+        app.set_chat_key(c.key.clone().into());
+        with(|f| f.chat = Some(c.key));
         app.set_chat_index(index);
         app.set_chat_name(c.shown.into());
         app.set_chat_note(note.into());
@@ -3567,6 +3579,7 @@ fn wire_more(app: &App) {
     app.on_chat_closed(move || {
         with(|f| f.chat = None);
         if let Some(app) = weak.upgrade() {
+            app.set_chat_key(SharedString::new());
             app.set_chat_index(-1);
         }
     });
@@ -3592,6 +3605,7 @@ fn wire_more(app: &App) {
     let weak = app.as_weak();
     app.on_chat_send(move |words| {
         let Some(app) = weak.upgrade() else { return };
+        if app.get_chat_busy() { return; }
         let Some(key) = with(|f| f.chat.clone()) else { return };
         if !with(|f| f.contacts.iter().find(|c| c.key == key).is_some_and(|c| glaux::can_chat(&app, c))) {
             return;
@@ -3607,14 +3621,20 @@ fn wire_more(app: &App) {
         let Some(client) = client() else { return };
         app.set_chat_busy(true);
         app.set_chat_error(SharedString::new());
+        let to = key.clone();
         spawn(
             &app,
-            move || client.call("paycore.messages.send", json!({ "key": key, "text": words }), QUICK),
-            |app, out| {
+            move || client.call("paycore.messages.send", json!({ "key": to, "text": words }), QUICK),
+            move |app, out| {
+                if with(|f| f.chat.as_deref() == Some(key.as_str())) {
+                    match &out {
+                        Ok(_) => app.set_chat_sent(!app.get_chat_sent()),
+                        Err(e) => app.set_chat_error(say_chat(e).into()),
+                    }
+                }
                 app.set_chat_busy(false);
-                match out {
-                    Ok(_) => refresh(app),
-                    Err(e) => app.set_chat_error(say(&e).into()),
+                if out.is_ok() {
+                    refresh(app);
                 }
             },
         );
@@ -5647,6 +5667,8 @@ impl Live {
                 app.global::<crate::ui::Help>().set_open(false);
                 app.set_spend_kept(false);
                 app.set_apart_note(SharedString::new());
+                app.set_chat_busy(false);
+                app.set_chat_key(SharedString::new());
                 app.set_sign_bridges_note(SharedString::new());
                 app.set_sign_bridges_busy(false);
                 tor_way(&app);

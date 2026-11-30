@@ -66,13 +66,30 @@ export component ChatBox inherits VerticalLayout {
     in property <string> draft-key: root.name;
     in property <[ChatLine]> lines;
     in property <bool> busy;
+    in property <bool> sent;
     in property <string> error;
     in property <bool> can-write;
     // O75: inside a pane of its own, without a card around the messages
     in property <bool> flat: false;
     callback send(string);
     property <string> draft;
-    changed draft-key => { root.draft = ""; }
+    private property <string> submitted;
+    changed draft-key => {
+        root.draft = "";
+        root.submitted = "";
+    }
+    changed sent => {
+        if root.submitted != "" && root.draft == root.submitted {
+            root.draft = "";
+        }
+        root.submitted = "";
+    }
+    function send-draft() {
+        if !root.busy && root.draft != "" {
+            root.submitted = root.draft;
+            root.send(root.submitted);
+        }
+    }
     spacing: 10px;
     Rectangle {
         vertical-stretch: 1;
@@ -95,7 +112,7 @@ export component ChatBox inherits VerticalLayout {
                 padding: root.flat ? 4px : 12px;
                 spacing: 8px;
                 alignment: end;
-                if root.lines.length == 0: Muted { text: @tr("No messages yet. Messages travel over Tor and wait on a delivery server until the contact comes online."); horizontal-alignment: center; font-size: 14px; }
+                if root.lines.length == 0: Muted { text: @tr("No messages yet."); horizontal-alignment: center; font-size: 14px; }
                 for l in root.lines: HorizontalLayout {
                     alignment: l.kind != 0 ? center : l.mine ? end : start;
                     // the day the lines below are of
@@ -201,10 +218,7 @@ export component ChatBox inherits VerticalLayout {
                     key-pressed(event) => {
                         // O62: Enter sends; Shift+Enter is a new line
                         if (event.text == "\n" && !event.modifiers.shift && !event.modifiers.control && !event.modifiers.alt) {
-                            if (!root.busy && root.draft != "") {
-                                root.send(root.draft);
-                                root.draft = "";
-                            }
+                            root.send-draft();
                             return accept;
                         }
                         if (event.modifiers.control && !event.modifiers.shift && !event.modifiers.alt) {
@@ -226,12 +240,7 @@ export component ChatBox inherits VerticalLayout {
                 text: root.busy ? "…" : @tr("Send");
                 primary: true;
                 height: 46px;
-                clicked => {
-                    if (!root.busy && root.draft != "") {
-                        root.send(root.draft);
-                        root.draft = "";
-                    }
-                }
+                clicked => { root.send-draft(); }
             }
         }
     }
@@ -311,6 +320,7 @@ export component ChatPage inherits Rectangle {
     in property <string> note;
     in property <[ChatLine]> lines;
     in property <bool> busy;
+    in property <bool> sent;
     in property <string> error;
     in property <bool> can-write;
     // A detached window can change conversation without opening another one.
@@ -437,6 +447,7 @@ export component ChatPage inherits Rectangle {
                 draft-key: root.peer-key;
                 lines: root.lines;
                 busy: root.busy;
+                sent: root.sent;
                 error: root.error;
                 can-write: root.can-write;
                 send(t) => { root.send(t); }
@@ -464,6 +475,7 @@ export component ChatWindow inherits Window {
     in property <string> note;
     in property <[ChatLine]> lines;
     in property <bool> busy;
+    in property <bool> sent;
     in property <string> error;
     in property <bool> can-write;
     callback send(string);
@@ -491,6 +503,7 @@ export component ChatWindow inherits Window {
         note: root.note;
         lines: root.lines;
         busy: root.busy;
+        sent: root.sent;
         error: root.error;
         can-write: root.can-write;
         send(t) => { root.send(t); }

@@ -426,8 +426,8 @@ msgstr "Все операции"
 msgid "Send GRIN"
 msgstr "Отправить GRIN"
 
-msgid "No messages yet. Messages travel over Tor and wait on a delivery server until the contact comes online."
-msgstr "Сообщений пока нет. Сообщения идут через Tor и ждут на сервере доставки, пока контакт не появится в сети."
+msgid "No messages yet."
+msgstr "Сообщений пока нет."
 
 msgid "Message"
 msgstr "Сообщение"

@@ -1039,8 +1039,8 @@ msgstr "Noch keine Kontakte."
 msgid "No files yet. Put a .txt or .slatepack file into this folder: "
 msgstr "Noch keine Dateien. Legen Sie eine .txt- oder .slatepack-Datei in diesen Ordner: "
 
-msgid "No messages yet. Messages travel over Tor and wait on a delivery server until the contact comes online."
-msgstr "Nachrichten werden über Tor übertragen und warten auf einem Zustellserver, bis der Kontakt online ist."
+msgid "No messages yet."
+msgstr "Noch keine Nachrichten."
 
 #. runtime
 msgid "No more than nine digits after the point"
@@ -1734,8 +1734,8 @@ msgid "Transaction signed. Track its submission and confirmations in Payments."
 msgstr "Transaktion signiert. Versand und Bestätigungen sind unter Zahlungen zu sehen."
 
 #. runtime
-msgid "The message could not be sealed for this contact: the message service is not running. Check “Problems”; if Nostr is switched off, switch it on and open the wallet again"
-msgstr "Die Nachricht konnte für diesen Kontakt nicht versiegelt werden: Der Nachrichtendienst läuft nicht. Überprüfen Sie „Probleme“. Wenn Nostr ausgeschaltet ist, schalten Sie es ein und öffnen Sie die Wallet erneut."
+msgid "Could not prepare the message. Check “Problems” and the chat connection settings, then try again."
+msgstr "Die Nachricht konnte nicht vorbereitet werden. Prüfen Sie „Probleme“ und die Verbindungseinstellungen des Chats und versuchen Sie es erneut."
 
 #. runtime
 msgid "The message is empty or too long"
