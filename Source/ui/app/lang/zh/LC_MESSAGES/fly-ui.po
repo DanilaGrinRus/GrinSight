@@ -4760,7 +4760,7 @@ msgid "The contact will get a hint to compare the code on their side."
 msgstr "该联系人会收到提示，请其核对自己的核对码。"
 
 msgid "Bridges: bridges.torproject.org, @GetBridgesBot in Telegram, or an email to bridges@torproject.org."
-msgstr "可通过 bridges.torproject.org、Telegram 上的 @GetBridgesBot 或电子邮件 bridges@torproject.org 获取网桥。"
+msgstr "在 bridges.torproject.org、Telegram 的 @GetBridgesBot 或发送信息至 bridges@torproject.org 获取网桥。"
 
 msgid "Check the connection"
 msgstr "检查连接"
@@ -4777,10 +4777,10 @@ msgstr "如何连接网络"
 
 #. runtime
 msgid "No attempt received a reply from GitHub through Tor."
-msgstr "所有通过 Tor 的尝试均未收到 GitHub 的响应。"
+msgstr "通过 Tor 的所有尝试都未收到 GitHub 的响应。"
 
 msgid "Skip this way"
-msgstr "跳过此方式"
+msgstr "改用下一方式"
 
 msgid "Start with bridges where Tor is blocked"
 msgstr "Tor 受阻时先使用网桥"
@@ -4791,7 +4791,7 @@ msgstr "无法开始连接检查。"
 
 #. runtime
 msgid "The connection preference could not be saved."
-msgstr "无法保存连接偏好。"
+msgstr "无法保存连接设置。"
 
 msgid "Through a separate Tor connection, the wallet asks GitHub for the latest release. It tries your saved route before the alternatives."
 msgstr "钱包通过单独的 Tor 连接向 GitHub 查询最新版本，先尝试已保存的连接方式。"
@@ -4814,7 +4814,7 @@ msgid "Trying: {}"
 msgstr "正在尝试：{}"
 
 msgid "Where Tor is blocked, trying it directly does not help and your provider can see it."
-msgstr "在封锁 Tor 的地方，直接尝试连接无效，而且网络运营商可以看到。"
+msgstr "Tor 被封锁时，直接连接无效，网络服务方可以看到连接尝试。"
 
 #. runtime
 msgid "obfs4 bridges"
@@ -4840,7 +4840,7 @@ msgstr "复制链接"
 
 #. runtime
 msgid "Could not open Android sharing. You can copy the link."
-msgstr "无法打开 Android 分享菜单。您可以复制链接。"
+msgstr "无法通过 Android 发送。您可以复制链接。"
 
 msgid "Create a Nostr message key in My details to make a contact card."
 msgstr "要制作名片，请在“我的信息”中创建 Nostr 消息密钥。"
@@ -4870,7 +4870,7 @@ msgid "Save contact"
 msgstr "保存联系人"
 
 msgid "Share"
-msgstr "分享"
+msgstr "发送名片"
 
 msgid "The card holds only public details. Still compare the six check words in person or by phone."
 msgstr "名片只含公开信息。请当面或通过电话核对六个验证词。"
@@ -4916,7 +4916,7 @@ msgstr "请在 {} 回复前保持钱包解锁。必须在本会话中签署回�
 
 #. runtime
 msgid "Not delivered: Tor is not connecting. The payment waits in the queue, the money is reserved."
-msgstr "未送达：Tor 无法连接。付款正在排队，款项已保留。"
+msgstr "未送达：Tor 无法连接。正在等待发送，款项已保留。"
 
 msgid "Other delivery methods"
 msgstr "其他发送方式"
@@ -4932,7 +4932,7 @@ msgid "Queued for {}"
 msgstr "等待发送给 {}"
 
 msgid "Saving this changes the relay connection for all Nostr chats. To deliver pending Nostr payments directly, also enable payments without Tor."
-msgstr "保存后，所有 Nostr 聊天都会更改中继连接。要直接发送待处理付款，还需启用不经 Tor 的付款。"
+msgstr "保存后，所有 Nostr 对话都会更改中继连接。要直接发送待处理付款，还需启用不经 Tor 的付款。"
 
 msgid "Send again"
 msgstr "重新发送"
@@ -4948,7 +4948,7 @@ msgid "Sign contacts' replies automatically"
 msgstr "自动签署联系人的回复"
 
 msgid "Sign the reply myself"
-msgstr "亲自签署回复"
+msgstr "自行签署回复"
 
 #. runtime
 msgid "Signed but not sent to the network: Tor is not connecting. The wallet keeps trying."
@@ -4982,7 +4982,7 @@ msgid "The reply did not match this payment. Ask the contact for the correct rep
 msgstr "回复与此付款不匹配。签名前请向联系人索取正确回复。"
 
 msgid "The wallet checks {}'s reply and signs it without you if the amount and fee are the same."
-msgstr "钱包将核查 {} 的回复。若金额和手续费一致，钱包将自动签名。"
+msgstr "钱包将核查 {} 的回复。如果金额和手续费一致，钱包将自动签名。"
 
 msgid "Tor bridges ›"
 msgstr "Tor 网桥 ›"
