@@ -105,6 +105,8 @@ export component ChatBox inherits VerticalLayout {
             width: parent.width;
             height: parent.height;
             content-height: max(list.preferred-height, self.height);
+            // One long word must not move the other bubbles off screen.
+            content-width: self.width;
             // the newest at the bottom, in view
             content-y: min(0px, self.height - max(list.preferred-height, self.height));
             list := VerticalLayout {
@@ -156,7 +158,7 @@ export component ChatBox inherits VerticalLayout {
                             }
                         }
                     }
-                    if l.kind == 0: Rectangle {
+                    if l.kind == 0: message-bubble := Rectangle {
                         max-width: list.width * 0.8;
                         border-top-left-radius: 14px;
                         border-top-right-radius: 14px;
@@ -173,7 +175,7 @@ export component ChatBox inherits VerticalLayout {
                             padding-right: 12px;
                             spacing: 4px;
                             if !l.mine: Text { text: root.name; color: Theme.accent; font-size: 12px; font-weight: 600; overflow: elide; }
-                            Text { text: l.text; color: Theme.text; font-size: 14px; wrap: word-wrap; }
+                            Text { text: l.text; color: Theme.text; font-size: 14px; wrap: word-wrap; min-width: 0px; }
                             HorizontalLayout {
                                 spacing: 8px;
                                 alignment: end;
@@ -254,8 +256,9 @@ component ChatPeople inherits Card {
         padding: 8px;
         spacing: 6px;
         Heading { text: @tr("Choose a contact"); font-size: 14px; }
-        Flickable {
+        people-scroll := Flickable {
             vertical-stretch: 1;
+            content-width: self.width;
             content-height: max(self.height, people-list.preferred-height);
             people-list := VerticalLayout {
                 width: parent.width;
@@ -690,8 +693,9 @@ export component OpsPage inherits Rectangle {
                     Rectangle { width: 34px; }
                 }
                 if root.wide: Rectangle { height: 1px; background: Theme.line; }
-                Flickable {
+                ops-scroll := Flickable {
                     vertical-stretch: 1;
+                    content-width: self.width;
                     content-height: max(col.preferred-height, self.height);
                     col := VerticalLayout {
                         width: parent.width;
@@ -728,7 +732,7 @@ export component OpsPage inherits Rectangle {
                                     Text { text: op.who; color: Theme.text; font-size: 14px; font-weight: 600; horizontal-stretch: 1; min-width: 0px; overflow: elide; vertical-alignment: center; }
                                     Text { text: op.amount; font-family: "DejaVu Sans Mono"; font-size: 14px; font-weight: 700; vertical-alignment: center; color: op.cancelled ? Theme.muted : op.tone == 1 ? Theme.accent : op.tone == 2 ? Theme.warn : Theme.text; }
                                 }
-                                Text { text: op.sub; color: !op.cancelled && op.tone == 2 ? Theme.warn : Theme.muted; font-size: 14px; wrap: word-wrap; }
+                                Text { text: op.sub; color: !op.cancelled && op.tone == 2 ? Theme.warn : Theme.muted; font-size: 14px; wrap: word-wrap; min-width: 0px; }
                                 if op.show: HorizontalLayout { alignment: start; padding-top: 4px; Btn { text: @tr("Show the Slatepack text"); font-size: 13px; min-height: 32px; clicked => { root.show(i); } } }
                             }
                             if root.seen(op): Rectangle { height: 1px; background: Theme.line; }

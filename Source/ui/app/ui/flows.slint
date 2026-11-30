@@ -620,6 +620,7 @@ export component CreatePage inherits Rectangle {
     Flickable {
         // scrolls on a small screen and when the keyboard is up
         width: parent.width;
+        content-width: self.width;
         content-height: max(col.preferred-height, self.height);
         col := VerticalLayout {
             width: min(step == 1 ? 720px : 460px, parent.width - 48px);

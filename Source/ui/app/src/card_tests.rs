@@ -410,6 +410,51 @@ fn conversation_compares_in_place_and_reports_the_phrase_result() -> Result<(), 
 }
 
 #[test]
+fn a_long_word_does_not_move_chat_or_history_off_screen() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::a_long_word_does_not_move_chat_or_history_off_screen")? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    let long = "2".repeat(300);
+    for width in [360, 390, 430, 1280] {
+        let app = screen.open(width)?;
+        app.global::<Device>().set_phone(width < 500);
+        app.set_page(4);
+        app.set_chat_name(long.clone().into());
+        app.set_chat_can_write(true);
+        let message = |text: &str| crate::ui::ChatLine {
+            mine: true, text: text.into(), when: "now".into(), state: "".into(), warn: false, kind: 0,
+        };
+        app.set_chat_lines(crate::model(vec![message(&long), message("Still here")]));
+        screen.paint(width);
+        let flick = element(&app, "ChatBox::flick")?;
+        let list = element(&app, "ChatBox::list")?;
+        assert_eq!(flick.size().width, list.size().width, "{width}px");
+        let bubbles: Vec<_> = ElementHandle::find_by_element_id(&app, "ChatBox::message-bubble").collect();
+        assert_eq!(bubbles.len(), 2);
+        let newest = bubbles.last().ok_or_else(|| TestFailure::new("missing newest bubble"))?;
+        let left = flick.absolute_position().x;
+        let top = flick.absolute_position().y;
+        assert!(newest.absolute_position().x >= left);
+        assert!(newest.absolute_position().x + newest.size().width <= left + flick.size().width + 1.);
+        assert!(newest.absolute_position().y >= top);
+        assert!(newest.absolute_position().y + newest.size().height <= top + flick.size().height + 1.);
+
+        app.set_all_ops(crate::model(vec![crate::ui::OpLine {
+            who: long.clone().into(), sub: long.clone().into(), amount: "+1.00".into(),
+            tone: 1, show: false, cancelled: false, block: "1".into(), incoming: true, contact: long.clone().into(),
+        }]));
+        app.set_page(5);
+        screen.paint(width);
+        let ops = element(&app, "OpsPage::ops-scroll")?;
+        let rows = element(&app, "OpsPage::col")?;
+        assert_eq!(ops.size().width, rows.size().width, "operation history at {width}px");
+        app.hide()?;
+    }
+    Ok(())
+}
+
+#[test]
 fn chat_draft_waits_for_success_in_the_same_conversation() -> Result<(), Box<dyn std::error::Error>> {
     if !crate::package01_tests::in_layout_test_process("card_tests::chat_draft_waits_for_success_in_the_same_conversation")? {
         return Ok(());

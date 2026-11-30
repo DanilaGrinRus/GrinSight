@@ -1007,6 +1007,7 @@ component Login inherits Rectangle {
         y: root.width < 600px ? 56px : 0px;
         height: parent.height - self.y;
         width: parent.width;
+        content-width: self.visible-width;
         content-height: max(col.preferred-height, self.visible-height);
         col := VerticalLayout {
             width: min(420px, parent.width - (parent.width < 360px ? 24px : 48px));
