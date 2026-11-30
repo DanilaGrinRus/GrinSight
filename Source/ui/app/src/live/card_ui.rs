@@ -62,7 +62,17 @@ fn fill_editor(app: &App, card: Result<contact_card::Card, contact_card::Error>)
     let previous = with(|f| f.contacts.iter().find(|c| c.key == key).cloned());
     let update = previous.as_ref().is_some_and(|c| card.address.is_some() && card.address != c.address);
     let name = previous.as_ref().map(|c| c.shown.clone()).or(card.name);
-    if let Some(name) = name {
+    app.set_contact_card_name_shortened(false);
+    if let Some(mut name) = name {
+        if previous.is_none() {
+            // The existing wallet journal limits contact aliases to 64
+            // bytes. Keep its format and offer an editable UTF-8 alias.
+            const STORED_NAME_BYTES: usize = 64;
+            if let Some((end, _)) = name.char_indices().find(|(start, ch)| start.saturating_add(ch.len_utf8()) > STORED_NAME_BYTES) {
+                name.truncate(end);
+                app.set_contact_card_name_shortened(true);
+            }
+        }
         app.set_contact_edit_name(name.into());
     }
     app.set_contact_edit_npub(card.key.into());
@@ -93,6 +103,7 @@ pub(super) fn reset(app: &App) {
     app.set_contact_peer_check_hint(false);
     app.set_contact_edit_phrase(0);
     app.set_contact_card_filled(false);
+    app.set_contact_card_name_shortened(false);
     app.set_contact_card_duplicate(SharedString::new());
     app.set_contact_card_previous_address(SharedString::new());
     app.set_contact_card_can_update(false);
@@ -109,7 +120,7 @@ pub(super) fn review_save(app: &App, npub: &str, new_address: &str) -> Option<Sa
     if !app.get_contact_card_filled() || app.get_contact_editing() {
         return Some(Save::Ordinary);
     }
-    let Some((npub, key)) = fly_safe_display::nostr_public_key(npub) else {
+    let Some((npub, key)) = contact_card::nostr_public_key(npub) else {
         invalid(app);
         return None;
     };

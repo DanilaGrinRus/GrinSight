@@ -144,6 +144,13 @@ fn contact_card_clipboard_prefills_before_the_owner_saves() -> Result<(), Box<dy
     assert!(!app.get_sheet_error().is_empty());
     button(&app, "Save contact")?.invoke_accessible_default_action();
     assert_eq!(saves.get(), 1);
+
+    let long_name = "李".repeat(40);
+    *screen.clipboard.borrow_mut() = crate::contact_card::web_link(&long_name, OTHER, &address, false).checked()?;
+    button(&app, "Paste contact card")?.invoke_accessible_default_action();
+    assert_eq!(app.get_contact_edit_name(), "李".repeat(21).as_str());
+    assert!(app.get_contact_card_name_shortened());
+    assert_eq!(saves.get(), 1);
     Ok(())
 }
 

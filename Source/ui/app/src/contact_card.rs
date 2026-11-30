@@ -1,6 +1,6 @@
 //! Public contact card links. Opening one only fills an editor.
 
-use fly_safe_display::{address, foreign_line, key_of_address, nostr_public_key};
+use fly_safe_display::{address, foreign_line, key_of_address};
 use url::form_urlencoded;
 
 pub(crate) const WEB: &str = "https://danilagrinrus.github.io/GrinSight/c/#";
@@ -9,6 +9,7 @@ const ANDROID_AUTHORITY: &str = "grinsight://contact?";
 const NAME_MAX: usize = 40;
 pub(crate) const LINK_MAX: usize = 1024;
 const PASTE_MAX: usize = 16 * 1024;
+const BECH32_CHARS: &[u8; 32] = b"qpzry9x8gf2tvdw0s3jn54khce6mua7l";
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Card {
@@ -142,6 +143,56 @@ fn wallet_address(input: &str, testnet: bool) -> Result<String, Error> {
     Ok(grin.full)
 }
 
+/// Decode the original Bech32 checksum and 32-byte payload used by NIP-19.
+pub(crate) fn nostr_public_key(input: &str) -> Option<(String, [u8; 32])> {
+    const PREFIX: &str = "npub";
+    const PAYLOAD_GROUPS: usize = 52;
+    const LENGTH: usize = 63;
+    if input.len() != LENGTH || !input.is_ascii() {
+        return None;
+    }
+    let lower = input.to_ascii_lowercase();
+    if lower != input && input.to_ascii_uppercase() != input {
+        return None;
+    }
+    let (_, data) = lower.split_once('1').filter(|(prefix, _)| *prefix == PREFIX)?;
+    let groups = data.bytes().map(|ch| {
+        BECH32_CHARS.iter().position(|value| *value == ch).and_then(|value| u8::try_from(value).ok())
+    }).collect::<Option<Vec<_>>>()?;
+    let expanded_prefix = PREFIX.bytes().map(|b| b >> 5)
+        .chain(std::iter::once(0)).chain(PREFIX.bytes().map(|b| b & 31));
+    if expanded_prefix.chain(groups.iter().copied()).fold(1, checksum_step) != 1 {
+        return None;
+    }
+
+    let mut key = [0u8; 32];
+    let mut out = key.iter_mut();
+    let (mut bits, mut buffer) = (0u32, 0u32);
+    for group in groups.into_iter().take(PAYLOAD_GROUPS) {
+        bits = bits.saturating_add(5);
+        buffer = (buffer << 5) | u32::from(group);
+        if bits >= 8 {
+            bits = bits.saturating_sub(8);
+            *out.next()? = u8::try_from(buffer >> bits).ok()?;
+            buffer &= (1u32 << bits).wrapping_sub(1);
+        }
+    }
+    // Four padding bits remain after reading 32 bytes and must be zero.
+    (out.next().is_none() && buffer == 0).then_some((lower, key))
+}
+
+fn checksum_step(check: u32, value: u8) -> u32 {
+    const GENERATORS: [u32; 5] = [0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3];
+    let top = check >> 25;
+    let mut next = ((check & 0x1ff_ffff) << 5) ^ u32::from(value);
+    for (i, generator) in GENERATORS.into_iter().enumerate() {
+        if (top >> i) & 1 == 1 {
+            next ^= generator;
+        }
+    }
+    next
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -197,5 +248,15 @@ mod tests {
         assert_eq!(paste(&format!("{KEY} {grin} {grin}"), false), Err(Error::Invalid));
         assert_eq!(paste(&format!("{KEY} tgrin1bad"), false), Err(Error::Invalid));
         assert_eq!(app_link("grinsight:wallet?v=1", false), Err(Error::Invalid));
+    }
+
+    #[test]
+    fn nostr_key_uses_the_original_checksum_and_canonical_case() {
+        let mut damaged = KEY.to_string();
+        damaged.pop();
+        damaged.push('q');
+        assert!(nostr_public_key(&damaged).is_none());
+        assert!(nostr_public_key(&KEY.replacen("npub", "Npub", 1)).is_none());
+        assert_eq!(nostr_public_key(&KEY.to_ascii_uppercase()), nostr_public_key(KEY));
     }
 }

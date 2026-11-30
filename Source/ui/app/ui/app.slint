@@ -2882,6 +2882,7 @@ export component App inherits Window {
     pure callback contact-card-link(string, string, string) -> string;
     callback contact-card-share(string);
     in property <bool> contact-card-filled;
+    in property <bool> contact-card-name-shortened;
     in property <string> contact-card-duplicate;
     in property <string> contact-card-previous-address;
     in property <bool> contact-card-can-update;
@@ -3727,6 +3728,7 @@ export component App inherits Window {
             npub <=> root.contact-edit-npub;
             address <=> root.contact-edit-address;
             card-filled: root.contact-card-filled;
+            name-shortened: root.contact-card-name-shortened;
             duplicate: root.contact-card-duplicate;
             previous-address: root.contact-card-previous-address;
             can-update-address: root.contact-card-can-update;

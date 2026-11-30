@@ -360,35 +360,10 @@ pub fn address_of_key(key: &[u8; 32], testnet: bool) -> String {
 pub fn key_of_address(a: &Address) -> Option<[u8; 32]> {
     let prefix = if a.testnet { TEST_ADDRESS_PREFIX } else { ADDRESS_PREFIX };
     let data = a.full.get(prefix.len().saturating_add(1)..)?;
-    bech32_key(&bech32_values(data)?)
-}
-
-/// Validates the standard Bech32 representation of a 32-byte Nostr
-/// public key, returning its canonical lower-case form.
-pub fn nostr_public_key(input: &str) -> Option<(String, [u8; 32])> {
-    if input.len() != 63 || !input.is_ascii() {
-        return None;
-    }
-    let lower = input.to_ascii_lowercase();
-    if lower != input && input.to_ascii_uppercase() != input {
-        return None;
-    }
-    let data = lower.strip_prefix("npub1")?;
-    let values = bech32_values(data)?;
-    if !checksum_ok("npub", &values) {
-        return None;
-    }
-    bech32_key(&values).map(|key| (lower, key))
-}
-
-fn bech32_values(data: &str) -> Option<Vec<u8>> {
-    data
+    let values: Vec<u32> = data
         .bytes()
-        .map(|b| CHARSET.iter().position(|c| *c == b).and_then(|v| u8::try_from(v).ok()))
-        .collect()
-}
-
-fn bech32_key(values: &[u8]) -> Option<[u8; 32]> {
+        .map(|b| CHARSET.iter().position(|c| *c == b).and_then(|v| u32::try_from(v).ok()))
+        .collect::<Option<Vec<u32>>>()?;
     // 52 five-bit groups make 260 bits: 32 bytes and four zero bits; then the
     // six groups of the check sum.
     if values.len() != 58 {
@@ -399,7 +374,7 @@ fn bech32_key(values: &[u8]) -> Option<[u8; 32]> {
     let mut acc: u32 = 0;
     let mut bits: u32 = 0;
     for v in values.iter().take(52) {
-        acc = (acc << 5) | u32::from(*v);
+        acc = (acc << 5) | v;
         bits = bits.saturating_add(5);
         if bits >= 8 {
             bits = bits.saturating_sub(8);

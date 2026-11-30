@@ -1561,6 +1561,7 @@ export component ContactSheet inherits Sheet {
     callback add(string, string, string);
     callback paste-card(string);
     in property <bool> card-filled;
+    in property <bool> name-shortened;
     in property <string> duplicate;
     in property <string> previous-address;
     in property <bool> can-update-address;
@@ -1602,6 +1603,7 @@ export component ContactSheet inherits Sheet {
     }
     card-clipboard := TextInput { width: 0px; height: 0px; visible: false; }
     if root.card-filled: Heading { text: @tr("Filled in from a contact card"); font-size: 15px; wrap: word-wrap; }
+    if root.name-shortened: Muted { text: @tr("The contact name was shortened to fit."); wrap: word-wrap; }
     if root.card-filled: Muted {
         text: @tr("Make sure {} sent this link themselves. Then compare the six words — that gives “check code compared”.", root.name == "" ? @tr("the contact") : root.name);
         wrap: word-wrap;
