@@ -130,10 +130,12 @@ fn old_connection_migrates_once_and_never_grants_direct_access() -> TestResult {
         let t = Temp::new(name)?;
         let base = &t.0;
         let route_path = base.join("connection-route.json");
-        let mut old = Proc::start(HOST_TEST, base, "p", None)?;
+        let mut old = Proc::start(HOST, base, "p", None)?;
         old.ok("host.profile.create", json!({"network":"test", "password":password}))?;
         drop(old);
-        assert!(!route_path.exists());
+        // A product-strength vault with the layout of 0.4.8B, which had no
+        // unified route file. The test host's reduced KDF cannot open here.
+        std::fs::remove_file(&route_path).checked()?;
         std::fs::write(base.join("ui.txt"), format!("lang=en\ndirect=on\ntor={tor}\n")).checked()?;
         std::fs::write(base.join("nostr-route.json"), relay).checked()?;
         let legacy = base.join("tor-bridges.txt");
