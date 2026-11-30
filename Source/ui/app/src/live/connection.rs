@@ -592,9 +592,15 @@ fn set_route(app: &App, target: Route, params: Value, proof: Option<Success>) {
     spawn(app, move || host.call("host.connection", params, super::SLOW), move |app, result| {
         let check = app.global::<ConnectionCheck>();
         check.set_busy(false);
-        if let Some(status) = result.ok().as_ref().and_then(HostStatus::read).filter(|status| status.route == target) {
-            if target != Route::Direct { super::tor_way(app); }
+        let receipt = result.ok().as_ref().and_then(HostStatus::read);
+        let applied = receipt.as_ref().is_some_and(|status| {
+            status.route == target && (proof.is_none() || status.checked.is_some())
+        });
+        if let Some(status) = receipt {
             update(app, status);
+        }
+        if applied {
+            if target != Route::Direct { super::tor_way(app); }
             STATE.with(|state| state.borrow_mut().outcome = proof.map(|p| Outcome::Verified(p.mode, p.nostr)));
             if target == Route::Direct { check.set_open(false); }
             if app.get_page() != 0 { refresh(app); }
