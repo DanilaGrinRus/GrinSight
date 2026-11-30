@@ -39,6 +39,7 @@ mod storage_access;
 #[cfg(not(target_os = "android"))]
 pub(crate) mod profiles;
 mod send_fee;
+mod contact_payment;
 #[cfg(test)]
 mod freshness_tests;
 
@@ -301,6 +302,10 @@ struct SendRow {
     replaced_by: Option<String>,
     /// K198: the owner agreed to the direct way for this payment.
     direct: bool,
+    delivery: Option<String>,
+    manual_reply: bool,
+    broadcast_accepted: bool,
+    broadcast_pending: bool,
 }
 
 impl SendRow {
@@ -499,6 +504,10 @@ fn wait_of(row: &SendRow) -> Option<Wait> {
     })
 }
 
+pub(crate) fn sample_contact_payment(state: usize) -> crate::ui::ContactPayment {
+    contact_payment::sample(state)
+}
+
 /// What the wallet is asked to send a signed payment to the network again:
 /// plainly, or with the owner's agreement to the direct way for this one
 /// payment (K192). The agreement is said only when it was given.
@@ -638,6 +647,10 @@ struct Flow {
     network_retry: Option<NetworkRetry>,
     /// The signed payment whose text is open and can be sent to the network again.
     resend: Option<String>,
+    contact_payments: contact_payment::Attempts,
+    contact_cards: Vec<crate::ui::ContactPayment>,
+    expired_contacts: std::collections::BTreeMap<String, (String, u64)>,
+    retry: Option<contact_payment::Retry>,
     /// For that start: where the wallet process's notifications go.
     notes: Option<Notes>,
     /// The profile folder, if the arguments name one.
@@ -663,6 +676,7 @@ pub(crate) fn update_has_pending_signing() -> bool {
         f.send.is_some()
             || f.issued.is_some()
             || f.invoice_pending.is_some()
+            || f.contact_cards.iter().any(|card| card.can_cancel)
             || f.waits.iter().any(|wait| matches!(wait, Wait::Sign(_) | Wait::Reply(_) | Wait::Sent(_)))
     })
 }
@@ -708,6 +722,10 @@ fn end_session() {
             f.opening_started = None;
             f.send_fee = send_fee::Preview::default();
             f.send_attempt = None;
+            f.retry = None;
+            f.contact_payments.clear();
+            f.contact_cards.clear();
+            f.expired_contacts.clear();
             f.collect_preview = None;
             f.contact_mismatches.clear();
             f.phrase_checks = contact_phrase::Session::default();
@@ -1348,6 +1366,10 @@ fn gather_from(
                 replaces: text(send, "replaces"),
                 replaced_by: text(send, "replaced_by"),
                 direct: send.get("direct").and_then(Value::as_bool) == Some(true),
+                delivery: text(send, "delivery"),
+                manual_reply: send.get("reply_needs_signature").and_then(Value::as_bool) == Some(true),
+                broadcast_accepted: send.get("broadcast_accepted").and_then(Value::as_bool) == Some(true),
+                broadcast_pending: send.get("broadcast_pending").and_then(Value::as_bool) == Some(true),
             });
         }
         // K196: the owner's word about small outputs is told to the wallet
@@ -1911,7 +1933,7 @@ fn apply(app: &App, view: View) {
     app.set_address_full(full.clone().into());
     app.set_phrase_label(tr("Message key", "Ключ Nostr").into());
     app.set_identity_made(view.npub.is_some());
-    app.set_phrase(view.npub.map(|n| foreign_line(&n, 80).text).unwrap_or_else(|| tr("not made", "не создан").into()).into());
+    app.set_phrase(view.npub.as_deref().map(|n| foreign_line(n, 80).text).unwrap_or_else(|| tr("not made", "не создан").into()).into());
     let searching = matches!(view.balance, Some((_, _, _, true)));
     let chain = view.sync.state.as_deref().map(|state| (state, view.sync.wallet_height, view.sync.selected_height));
     let chain = chain.filter(|(state, _, _)| *state != "at_tip" || view.balance.is_some());
@@ -1935,6 +1957,7 @@ fn apply(app: &App, view: View) {
     settings.set_host_non_tor(view.sync.socks_chat || view.sync.direct_chat);
     settings.set_active_payment_route(crate::sync::non_tor_payment_route(&view.sync).into());
     app.set_link_good(view.transport_ready);
+    app.set_contact_tor_wait(view.sync.answered && !view.sync.direct_chat && !view.sync.socks_chat && !view.transport_ready);
     let journal = with(|f| {
         f.journal.note(unix_now(), &crate::sync::troubles(&view.sync));
         f.journal.clone()
@@ -2002,6 +2025,14 @@ fn apply(app: &App, view: View) {
         // for the table (O50): the block, the direction, the contact
         let mut extras: Vec<(Option<u64>, bool, String)> = Vec::new();
         let mut waits = Vec::new();
+        f.expired_contacts = view.sends.iter().filter(|row| row.state == "prepared" && row.session_expired)
+            .filter_map(|row| Some((row.op.clone(), (row.to.clone()?, row.amount)))).collect();
+        let contact_cards = contact_payment::cards(f, &view, now);
+        if f.contact_cards != contact_cards {
+            f.contact_cards.clone_from(&contact_cards);
+            app.set_contact_payments(model(contact_cards.clone()));
+        }
+        let shown_as_card = |op: &str| contact_cards.iter().any(|card| card.op == op);
         let unsent = !view.sync.tor_off && crate::sync::not_sent(&view.sync).is_some();
         let own = to_self(&view.sends, &view.incoming);
         for row in &view.sends {
@@ -2041,12 +2072,14 @@ fn apply(app: &App, view: View) {
             } else {
                 OpRef::None
             });
-            waits.extend(wait_of(row));
+            if !shown_as_card(&row.op) {
+                waits.extend(wait_of(row));
+            }
             if let Some(bytes) = row.kernel_history_bytes {
                 waits.push(Wait::KernelHistory { op: row.op.clone(), bytes });
             }
             // signed, and the network check says it could not send: the owner is asked
-            if unsent && row.state == "finalized" && !row.invoice {
+            if unsent && row.state == "finalized" && !row.invoice && !shown_as_card(&row.op) {
                 waits.push(Wait::Unsent(row.op.clone()));
             }
         }
@@ -2276,6 +2309,15 @@ pub(super) fn take_notes(app: &App, notes: &Mutex<VecDeque<HostNote>>) {
                 continue;
             }
             let event = field(params, "event");
+            if event.get("kind").and_then(Value::as_str) == Some("dropped")
+                && event.get("reason").and_then(Value::as_str) == Some("reply does not match what was sent")
+            {
+                if let Some(payment) = event.get("op").and_then(Value::as_str)
+                    .and_then(|op| f.contact_payments.get_mut(op))
+                {
+                    payment.rejected = true;
+                }
+            }
             if note.in_opening && app.get_nostr_on() && matches!(app.get_page(), 1 | 4 | 5) {
                 f.phrase_checks.event(event, note.received);
             }
@@ -2817,9 +2859,13 @@ fn TOR_SENT_NOTE() -> &'static str {
 }
 
 fn wire_sheets(app: &App) {
-    app.on_send_form_left(|| with(|f| {
+    let weak = app.as_weak();
+    app.on_send_form_left(move || with(|f| {
         if let Some(attempt) = &mut f.send_attempt { attempt.form_visible = false; }
+        f.retry = None;
+        if let Some(app) = weak.upgrade() { app.set_send_contact_retry(false); }
     }));
+    contact_payment::attach(app);
     send_fee::attach(app);
     // the text sheet of a payment to an address: send it over Tor (again)
     let weak = app.as_weak();
@@ -2900,6 +2946,16 @@ fn wire_sheets(app: &App) {
             return;
         }
         let delivered = params.get("deliver_to").is_some();
+        let auto_contact = delivered && auto_finalize;
+        let retry = with(|f| f.retry.clone());
+        if retry.as_ref().is_some_and(|retry| text(&params, "deliver_to").as_deref() != Some(&retry.key)) {
+            return sheet_error(&app, tr("Choose the original contact to send this payment again.", "Чтобы отправить платёж заново, выберите того же получателя."));
+        }
+        #[cfg(target_os = "android")]
+        let notice = named.as_ref().and_then(|(name, _)| {
+            let value = params.get("expected_amount")?.as_str()?.parse::<u64>().ok()?;
+            auto_contact.then(|| (name.clone(), value))
+        });
         let delivery_label = if usize::try_from(to).ok().is_some_and(|i| with(|f| f.contacts.get(i).is_some_and(|c| c.glaux))) { "GlauxMail" } else { "Nostr" };
         // "Over Tor — to a grin1 address" was chosen in the send window
         let to_address = !delivered && to == TO_ADDRESS && params.get("proof_to").is_some() && with(|f| f.onion);
@@ -2910,45 +2966,83 @@ fn wire_sheets(app: &App) {
         spawn(
             &app,
             move || {
-                let prepared = client.call("paycore.send.prepare", params, SIGN)?;
+                let cancelled = if let Some(retry) = retry {
+                    if let Err(err) = client.call("paycore.send.cancel", cancel_params(&retry.op, false), QUICK) {
+                        return (false, Err(err));
+                    }
+                    true
+                } else {
+                    false
+                };
+                let prepared = match client.call("paycore.send.prepare", params, SIGN) {
+                    Ok(prepared) => prepared,
+                    Err(err) => return (cancelled, Err(err)),
+                };
                 let slate = text(&prepared, "slate").unwrap_or_default();
-                let id = client.call("paycore.slate.read", json!({ "slate": slate }), QUICK).ok().and_then(|r| text(&r, "slate_id"));
                 let op = text(&prepared, "op").unwrap_or_default();
+                #[cfg(target_os = "android")]
+                if let Some((recipient_name, recipient_amount)) = notice {
+                    payment_notice::track(&client, &op, &recipient_name, recipient_amount);
+                }
+                let id = if auto_contact {
+                    None
+                } else {
+                    client.call("paycore.slate.read", json!({ "slate": slate }), QUICK).ok().and_then(|r| text(&r, "slate_id"))
+                };
                 // the payment is prepared whatever Tor says; what Tor says
                 // decides only how its text travels
                 let posted = to_address.then(|| client.call("paycore.onion.send", json!({ "op": op }), QUICK).map(|_| ()).map_err(|e| say_tor(&e)));
-                Ok::<_, CallError>((op, slate, id, posted))
+                (cancelled, Ok((op, slate, id, posted)))
             },
-            move |app, out| {
+            move |app, (cancelled, out)| {
                 let current = with(|f| take_send_attempt(&mut f.send_attempt, &attempt)) && app.get_sheet() == 1;
+                if cancelled && current {
+                    with(|f| f.retry = None);
+                    app.set_send_contact_retry(false);
+                }
                 if !current {
                     if let Ok((op, _, _, _)) = out {
-                        if let Some(recipient) = named { with(|f| f.op_to.insert(op, recipient)); }
+                        with(|f| {
+                            if auto_contact { f.contact_payments.insert(op.clone(), contact_payment::Attempt::new()); }
+                            if let Some(recipient) = named { f.op_to.insert(op, recipient); }
+                        });
+                        refresh(app);
+                    } else if cancelled {
                         refresh(app);
                     }
                     return;
                 }
                 match out {
                     Err(e) => {
-                        sheet_error(app, say(&e));
+                        let why = say(&e);
+                        let line = if cancelled {
+                            fill(tr("The previous payment was cancelled. The new one could not be prepared: {}",
+                                    "Старый платёж отменён. Не удалось подготовить новый: {}"), &[&why])
+                        } else {
+                            why
+                        };
+                        sheet_error(app, line);
                         send_fee::update(app, true);
+                        if cancelled { refresh(app); }
                     }
                     Ok((op, slate, id, posted)) => {
                         clear_output_choice(app);
                         let who = named.as_ref().map(|(w, _)| w.clone());
                         with(|f| {
                             f.op_to.insert(op.clone(), named.unwrap_or_else(|| (tr("Payment", "Отправка").into(), None)));
-                            if !delivered {
+                            if auto_contact {
+                                f.contact_payments.insert(op.clone(), contact_payment::Attempt::new());
+                            } else if !delivered {
                                 f.send = Some(SendFlow { op: op.clone(), slate_id: id });
                             }
                         });
-                        if delivered {
+                        if auto_contact {
+                            close_sheet(app);
+                            app.set_page(1);
+                            refresh(app);
+                        } else if delivered {
                             let who = who.unwrap_or_default();
-                            let note = if auto_finalize {
-                                tr("Queued for {} via {}. Keep the wallet unlocked for automatic finalization after a verified reply.", "В очереди на доставку контакту {} через {}. Оставьте кошелёк открытым для автоматического завершения после проверки ответа.")
-                            } else {
-                                tr("Queued for {} via {}. Sign the reply under Waiting for you.", "В очереди на доставку контакту {} через {}. Подпишите ответ в разделе «Ждут вас».")
-                            };
+                            let note = tr("Queued for {} via {}. Sign the reply under Waiting for you.", "В очереди на доставку контакту {} через {}. Подпишите ответ в разделе «Ждут вас».");
                             show_out(app, tr("Payment prepared", "Платёж подготовлен"), &fill(note, &[&who, delivery_label]), &slate, false);
                             app.set_out_needs_session(true);
                         } else if let Some(posted) = posted {
@@ -5741,6 +5835,8 @@ impl Live {
                 app.set_chat_busy(false);
                 app.set_chat_key(SharedString::new());
                 card_ui::reset(&app);
+                app.set_contact_payments(model(Vec::new()));
+                app.set_contact_peer_check_hint(false);
                 app.set_contact_edit_phrase(0);
                 app.global::<crate::ui::ConnectionCheck>().set_open(false);
                 tor_way(&app);

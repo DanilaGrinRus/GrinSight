@@ -346,7 +346,7 @@ type UiPreferences = std::collections::BTreeMap<&'static str, String>;
 
 const UI_FIELDS: &[&str] = &[
     "lang", "theme", "direct", "delivery", "tor", "nostr", "received", "history-hidden",
-    "gather", "requisites", "problems", "tor_blocked",
+    "gather", "requisites", "problems", "tor_blocked", "auto-finalize-contacts",
 ];
 
 fn parse_ui_preferences(text: &str) -> UiPreferences {
@@ -393,6 +393,7 @@ fn ui_preferences(app: &App) -> UiPreferences {
         ("lang", settings.get_language().to_string()),
         ("theme", theme_word(app.global::<Theme>().get_name()).into()),
         ("delivery", if settings.get_by_hand() { "hand" } else { "tor" }.into()),
+        ("auto-finalize-contacts", if settings.get_auto_finalize_contacts() { "on" } else { "off" }.into()),
         ("requisites", if settings.get_requisites_collapsed() { "collapsed" } else { "expanded" }.into()),
     ]);
     if confirmations() != 0 { values.insert("received", confirmations().to_string()); }
@@ -589,6 +590,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
                     }
                 }
                 "delivery=hand" => app.global::<Settings>().set_by_hand(true),
+                "auto-finalize-contacts=off" => app.global::<Settings>().set_auto_finalize_contacts(false),
                 "requisites=collapsed" => app.global::<Settings>().set_requisites_collapsed(true),
                 "requisites=expanded" => app.global::<Settings>().set_requisites_collapsed(false),
                 "problems=collapsed" => app.global::<Settings>().set_problems_collapsed(true),
@@ -1242,6 +1244,37 @@ mod snapshot {
         Ok(())
     }
 
+    fn contact_payments(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path, prefix: &str) -> Result<(), String> {
+        app.set_page(1);
+        app.set_sheet(0);
+        let pictures = [
+            "contact-payment-replying", "contact-payment-signed",
+            "contact-payment-expired", "contact-payment-tor",
+        ];
+        for (state, name) in pictures.into_iter().enumerate() {
+            app.set_contact_payments(model(vec![live::sample_contact_payment(state)]));
+            slint::platform::update_timers_and_animations();
+            draw(window, &dir.join(format!("{prefix}{name}.bmp")))?;
+        }
+        app.set_contact_payments(model(Vec::new()));
+        app.set_tor_on(true);
+        app.set_nostr_on(true);
+        app.set_sheet(1);
+        app.set_send_to(0);
+        app.set_send_amount("1.5".into());
+        app.set_send_quote_ready(true);
+        app.set_send_quote_line(fill(tr("Network fee {} GRIN · recipient gets {} · total debit {}", "Комиссия сети {} GRIN · получатель получит {} · спишется {}"), &["0.023", "1.5", "1.523"]).into());
+        for (retry, name) in [(false, "contact-send"), (true, "contact-payment-retry")] {
+            app.set_send_contact_retry(retry);
+            slint::platform::update_timers_and_animations();
+            draw(window, &dir.join(format!("{prefix}{name}.bmp")))?;
+        }
+        app.set_send_contact_retry(false);
+        app.set_sheet(0);
+        app.set_send_to(-1);
+        Ok(())
+    }
+
     pub fn run(dir: &Path, args: &Args) -> Result<(), String> {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
@@ -1303,6 +1336,7 @@ mod snapshot {
                 slint::platform::update_timers_and_animations();
                 draw(&window, &dir.join(format!("{what}.bmp")))?;
             }
+            contact_payments(&app, &window, dir, "")?;
             // a contact being changed, with its check code shown (O64, O65)
             app.set_page(1);
             app.set_contact_editing(true);
@@ -1368,6 +1402,7 @@ mod snapshot {
                 draw(&window, &dir.join(format!("{what}.bmp")))?;
             }
             contact_cards(&window, &app, dir, "phone-")?;
+            contact_payments(&app, &window, dir, "phone-")?;
             app.set_page(0);
             app.set_options_open(true);
             slint::platform::update_timers_and_animations();

@@ -220,6 +220,47 @@ fn contact_picker_and_its_controls_fit_a_phone_in_seven_languages() -> Result<()
 }
 
 #[test]
+fn automatic_contact_signing_defaults_and_manual_override_are_per_payment() -> Result<(), Box<dyn std::error::Error>> {
+    use std::cell::Cell;
+    let screen = Screen::new()?;
+    let app = screen.show(true, 390, 930)?;
+    app.set_nostr_on(true);
+    app.set_send_to(0);
+    app.set_contact_tor_wait(true);
+    app.set_send_quote_ready(true);
+    let prepared = Rc::new(Cell::new(None));
+    let seen = prepared.clone();
+    app.on_send_prepare(move |_, to, _, automatic| seen.set(Some((to, automatic))));
+    screen.draw(390, 930);
+
+    let sign = "SendSheet::sign-reply-myself";
+    let pay = "SendSheet::prepare-payment";
+    assert_eq!(element(&app, sign)?.accessible_checked(), Some(false));
+    element(&app, pay)?.invoke_accessible_default_action();
+    assert_eq!(prepared.get(), Some((0, true)));
+    labelled(&app, "Tor bridges ›")?;
+    element(&app, sign)?.invoke_accessible_default_action();
+    assert_eq!(element(&app, sign)?.accessible_checked(), Some(true));
+    element(&app, pay)?.invoke_accessible_default_action();
+    assert_eq!(prepared.get(), Some((0, false)));
+    assert!(app.global::<Settings>().get_auto_finalize_contacts());
+
+    app.set_send_to(1);
+    screen.draw(390, 930);
+    assert_eq!(element(&app, sign)?.accessible_checked(), Some(false));
+    app.global::<Settings>().set_auto_finalize_contacts(false);
+    app.set_send_to(0);
+    screen.draw(390, 930);
+    assert_eq!(element(&app, sign)?.accessible_checked(), Some(true));
+    app.set_send_to(-1);
+    screen.draw(390, 930);
+    assert!(element(&app, sign).is_err());
+    element(&app, pay)?.invoke_accessible_default_action();
+    assert_eq!(prepared.get(), Some((-1, false)));
+    Ok(())
+}
+
+#[test]
 fn fee_controls_and_preview_fit_phone_and_require_a_quote() -> Result<(), Box<dyn std::error::Error>> {
     use std::cell::Cell;
     let screen = Screen::new()?;

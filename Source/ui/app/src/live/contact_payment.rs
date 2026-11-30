@@ -1,0 +1,273 @@
+//! Progress and retry for a payment delivered to a contact.
+use super::{amount, cancel_op, clear_output_choice, fill, glaux, open_sign, payee, reopen_by_hand, show_signed, tr, when, App, ComponentHandle, Flow, SendFlow, SendRow, SigningWait, View};
+use crate::ui::ContactPayment;
+use std::collections::BTreeMap;
+use std::time::{Duration, Instant};
+
+#[derive(Clone)]
+pub(super) struct Retry {
+    pub op: String,
+    pub key: String,
+}
+
+pub(super) struct Attempt {
+    pub created: Instant,
+    pub started_at: u64,
+    pub rejected: bool,
+    finished: Option<Instant>,
+}
+
+impl Attempt {
+    pub(super) fn new() -> Self {
+        Self { created: Instant::now(), started_at: super::unix_now(), rejected: false, finished: None }
+    }
+}
+
+const DELIVERY_WAIT: Duration = Duration::from_secs(60);
+const COMPLETED_SHOW: Duration = Duration::from_secs(4);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Progress {
+    Queued,
+    Replying,
+    Signing,
+    Broadcasting,
+    InNetwork,
+    InBlock,
+    DeliveryTor,
+    BroadcastTor,
+    CheckChain,
+    Manual,
+    Expired,
+    Rejected,
+}
+
+impl Progress {
+    fn of(row: &SendRow, attempt: &mut Attempt, view: &View, now: Instant, uses_tor: bool) -> Option<Self> {
+        match row.state.as_str() {
+            "prepared" if row.session_expired => Some(Self::Expired),
+            "prepared" if row.locked => None,
+            "prepared" if row.manual_reply => Some(Self::Manual),
+            "prepared" if row.held && view.signing_wait != SigningWait::Ready => Some(Self::CheckChain),
+            "prepared" if row.held => Some(Self::Signing),
+            "prepared" if attempt.rejected => Some(Self::Rejected),
+            "prepared" if row.delivery.as_deref() == Some("relay_accepted") => Some(Self::Replying),
+            "prepared" if matches!(row.delivery.as_deref(), Some("queued" | "waiting_relay" | "queue_busy" | "queue_full")) => {
+                let tor_unavailable = uses_tor && view.sync.answered && !view.transport_ready;
+                Some(if tor_unavailable && now.duration_since(attempt.created) >= DELIVERY_WAIT {
+                    Self::DeliveryTor
+                } else {
+                    Self::Queued
+                })
+            }
+            "awaiting_chain" => {
+                Some(if view.signing_wait == SigningWait::Ready { Self::Signing } else { Self::CheckChain })
+            }
+            "finalized" => {
+                attempt.finished = None;
+                Some(if row.broadcast_accepted {
+                    Self::InNetwork
+                } else if row.broadcast_pending && !view.sync.tor_off && !row.direct
+                    && crate::sync::not_sent(&view.sync).is_some()
+                {
+                    Self::BroadcastTor
+                } else {
+                    Self::Broadcasting
+                })
+            }
+            "confirmed" => {
+                let finished = *attempt.finished.get_or_insert(now);
+                (now.duration_since(finished) < COMPLETED_SHOW).then_some(Self::InBlock)
+            }
+            _ => None,
+        }
+    }
+
+    fn card(self, row: &SendRow, who: &str, route: &str, time: &str, retry_available: bool) -> ContactPayment {
+        let queued = fill(tr("Queued for {}", "В очереди для {}"), &[who]);
+        let sent = fill(tr("Sent to {}", "Отправлено {}"), &[who]);
+        let replying = fill(tr("{} is replying", "{} отвечает"), &[who]);
+        let signing = tr("We sign the reply", "Подпишем ответ сами");
+        let in_block = tr("In a block", "В блоке");
+        let warning = match self {
+            Self::Queued | Self::Replying => fill(
+                tr("Keep the wallet unlocked until {} replies: otherwise the reply cannot be signed.",
+                   "Не запирайте кошелёк, пока {} не ответит: без этого ответ не подписать."), &[who]),
+            Self::DeliveryTor => tr("Not delivered: Tor is not connecting. The payment waits in the queue, the money is reserved.",
+                                     "Не доставлено: Tor не подключается. Платёж ждёт в очереди, деньги в резерве.").into(),
+            Self::BroadcastTor => tr("Signed but not sent to the network: Tor is not connecting. The wallet keeps trying.",
+                                      "Подписано, но не отправлено в сеть: Tor не подключается. Кошелёк пробует снова.").into(),
+            Self::CheckChain => fill(
+                tr("{}'s reply has arrived. We sign it once the wallet has checked the network.",
+                   "Ответ {} получен. Подпишем, когда кошелёк проверит сеть."), &[who]),
+            Self::Expired => fill(
+                tr("The payment did not finish: the wallet was locked before signing {}'s reply. The money is reserved.",
+                   "Платёж не завершён: кошелёк запирался до подписи ответа {}. Деньги в резерве."), &[who]),
+            Self::Rejected => tr("The reply did not match this payment. Ask the contact for the correct reply before signing.",
+                                  "Ответ не соответствует этому платежу. Попросите у контакта правильный ответ перед подписью.").into(),
+            _ => String::new(),
+        };
+        let status = match self {
+            Self::Broadcasting => tr("Signed · waiting for the network", "Подписано · ждём сеть").to_owned(),
+            Self::InNetwork => tr("Signed · in the network", "Подписано · в сети").to_owned(),
+            Self::InBlock => in_block.to_owned(),
+            Self::Expired => tr("Signing session ended", "Сеанс подписи завершён").to_owned(),
+            _ if !time.is_empty() => fill(tr("sending · {}", "отправка · {}"), &[time]),
+            _ => tr("Payment", "Платёж").to_owned(),
+        };
+        let step = match self {
+            Self::Queued => 1,
+            Self::Replying => 2,
+            Self::Signing | Self::Broadcasting | Self::InNetwork | Self::CheckChain | Self::Manual | Self::Rejected => 3,
+            Self::InBlock => 4,
+            _ => 0,
+        };
+        let can_cancel = row.state == "prepared" && !matches!(self, Self::Expired);
+        ContactPayment {
+            op: row.op.as_str().into(),
+            who: who.into(),
+            status: status.into(),
+            amount: format!("−{} GRIN", amount(row.amount)).into(),
+            sent: if self == Self::Queued { queued } else { sent }.into(),
+            route: route.into(),
+            replying: replying.into(),
+            signing: signing.into(),
+            in_block: in_block.into(),
+            step,
+            warning: warning.into(),
+            bridges: matches!(self, Self::DeliveryTor | Self::BroadcastTor | Self::CheckChain),
+            nostr_direct: self == Self::DeliveryTor,
+            pass_text: matches!(self, Self::DeliveryTor | Self::Rejected),
+            send_direct: self == Self::BroadcastTor,
+            sign: self == Self::Manual,
+            retry: self == Self::Expired && retry_available,
+            cancel_expired: self == Self::Expired,
+            can_cancel,
+            reserve_note: !matches!(self, Self::Expired | Self::InBlock | Self::DeliveryTor),
+        }
+    }
+}
+
+pub(super) fn cards(f: &mut Flow, view: &View, time: u64) -> Vec<ContactPayment> {
+    let now = Instant::now();
+    let mut tracked = std::mem::take(&mut f.contact_payments);
+    let mut cards = Vec::new();
+    for row in &view.sends {
+        let expired = row.state == "prepared" && row.session_expired;
+        if !expired && !tracked.contains_key(&row.op) { continue; }
+        let Some(key) = &row.to else { continue };
+        let contact = f.contacts.iter().find(|contact| contact.key == *key);
+        let (route, uses_tor) = if contact.is_some_and(|contact| contact.glaux) {
+            ("GlauxMail", false)
+        } else {
+            ("Nostr", !view.sync.direct_chat && !view.sync.socks_chat)
+        };
+        let who = payee(f, row);
+        if expired {
+            cards.push(Progress::Expired.card(row, &who, route, "", contact.is_some()));
+        } else if let Some(attempt) = tracked.get_mut(&row.op) {
+            if let Some(progress) = Progress::of(row, attempt, view, now, uses_tor) {
+                let time = when(attempt.started_at, time);
+                cards.push(progress.card(row, &who, route, &time, false));
+            } else {
+                tracked.remove(&row.op);
+            }
+        }
+    }
+    f.contact_payments = tracked;
+    cards
+}
+
+pub(super) fn attach(app: &App) {
+    let weak = app.as_weak();
+    app.on_contact_payment_action(move |op, action| {
+        let Some(app) = weak.upgrade() else { return };
+        if app.get_sheet() != 0 || app.get_sheet_busy() { return; }
+        let found = super::with(|f| f.contact_cards.iter().find(|card| card.op == op).cloned());
+        let Some(card) = found else { return };
+        app.set_wait_note("".into());
+        super::with(|f| f.retry = None);
+        let op = op.to_string();
+        match action {
+            1 if card.can_cancel || card.cancel_expired => cancel_op(&app, op, false, true),
+            2 if card.retry => open_retry(&app, op),
+            3 if card.bridges => app.invoke_sign_try_bridges(),
+            4 if card.nostr_direct => {
+                app.set_relay_draft_for_payment(true);
+                app.set_sheet(20);
+            }
+            5 if card.pass_text => reopen_by_hand(&app, op),
+            6 if card.send_direct => show_signed(&app, op, true, false),
+            7 if card.sign => open_sign(&app, SendFlow { op, slate_id: None }, None),
+            _ => {}
+        }
+    });
+}
+
+fn open_retry(app: &App, op: String) {
+    let Some((to, key, value, available)) = super::with(|f| {
+        let row = f.expired_contacts.get(&op)?;
+        let (index, contact) = f.contacts.iter().enumerate().find(|(_, c)| c.key == row.0)?;
+        Some((i32::try_from(index).ok()?, row.0.clone(), row.1, glaux::can_deliver(app, contact)))
+    }) else { return };
+    if !available {
+        return app.set_wait_note(
+            tr("Contact delivery is unavailable. Choose manual Slatepack or review the contact's connection.",
+               "Доставка этому контакту недоступна. Выберите ручной Slatepack или проверьте соединение с контактом.").into()
+        );
+    }
+    clear_output_choice(app);
+    super::send_fee::close(app);
+    app.set_sheet_error("".into());
+    app.set_wait_note("".into());
+    app.set_send_to(to);
+    app.set_send_amount(amount(value).into());
+    super::with(|f| f.retry = Some(Retry { op, key }));
+    app.set_send_contact_retry(true);
+    app.set_sheet(1);
+    super::send_fee::update(app, true);
+}
+
+pub(super) type Attempts = BTreeMap<String, Attempt>;
+
+pub(super) fn sample(shot: usize) -> ContactPayment {
+    let (progress, state) = match shot {
+        1 => (Progress::InNetwork, "finalized"),
+        2 => (Progress::Expired, "prepared"),
+        3 => (Progress::DeliveryTor, "prepared"),
+        _ => (Progress::Replying, "prepared"),
+    };
+    let row = SendRow { op: "sample".into(), state: state.into(), amount: 1_500_000_000, ..SendRow::default() };
+    progress.card(&row, tr("Anna", "Аня"), "Nostr", tr("just now", "только что"), true)
+}
+
+#[test]
+fn progress_distinguishes_the_relay_tip_and_chain_receipts() -> crate::checked::TestResult {
+    use crate::checked::Checked;
+    let mut row = SendRow { state: "prepared".into(), delivery: Some("queued".into()), ..SendRow::default() };
+    let mut attempt = Attempt::new();
+    let time = attempt.created.checked_add(DELIVERY_WAIT).checked()?;
+    let mut view = View { sync: crate::sync::Facts { answered: true, ..crate::sync::Facts::default() }, ..View::default() };
+    assert_eq!(Progress::of(&row, &mut attempt, &view, time, true), Some(Progress::DeliveryTor));
+    assert_eq!(Progress::of(&row, &mut attempt, &view, time, false), Some(Progress::Queued));
+    row.delivery = Some("relay_accepted".into());
+    assert_eq!(Progress::of(&row, &mut attempt, &view, time, true), Some(Progress::Replying));
+    row.held = true;
+    view.signing_wait = SigningWait::CatchUp;
+    assert_eq!(Progress::of(&row, &mut attempt, &view, time, true), Some(Progress::CheckChain));
+    view.signing_wait = SigningWait::Ready;
+    assert_eq!(Progress::of(&row, &mut attempt, &view, time, true), Some(Progress::Signing));
+    row.state = "finalized".into();
+    assert_eq!(Progress::of(&row, &mut attempt, &view, time, true), Some(Progress::Broadcasting));
+    view.sync.chain.problem = "a transaction is not sent: Tor failed".into();
+    assert_eq!(Progress::of(&row, &mut attempt, &view, time, true), Some(Progress::Broadcasting));
+    row.broadcast_pending = true;
+    assert_eq!(Progress::of(&row, &mut attempt, &view, time, true), Some(Progress::BroadcastTor));
+    row.broadcast_accepted = true;
+    assert_eq!(Progress::of(&row, &mut attempt, &view, time, true), Some(Progress::InNetwork));
+    row.state = "confirmed".into();
+    assert_eq!(Progress::of(&row, &mut attempt, &view, time, true), Some(Progress::InBlock));
+    let finished = time.checked_add(COMPLETED_SHOW).checked()?;
+    assert_eq!(Progress::of(&row, &mut attempt, &view, finished, true), None);
+    Ok(())
+}

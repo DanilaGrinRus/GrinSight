@@ -7,6 +7,7 @@ import { ReleaseNews, ReleaseFlag, UpdatePhase, UpdateSheet, WalletActions, Wall
 import { WalletGuide, WalletGuideData } from "wallet-guide.slint";
 import { ConnectionCheck, ConnectionCheckSheet, ConnectionStage } from "connection.slint";
 import { MyContactCard } from "contact-card.slint";
+import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
 
 import "../fonts/Inter-Regular.otf";
 import "../fonts/WalletCJK.otf";
@@ -16,6 +17,7 @@ import "../fonts/DejaVuSansMono-Bold.ttf";
 
 export { Theme, ThemeName, Device, Settings, Glaux, Files, Qr, Help, Find, ChatLine, OpLine, ChatWindow, ReleaseNews, UpdatePhase, WalletGuideData }
 export { ConnectionCheck, ConnectionStage }
+export { ContactPayment }
 
 export struct ProfileSearchRow {
     path: string,
@@ -273,7 +275,7 @@ component SettingsSaveError inherits VerticalLayout {
     }
 }
 
-enum SettingsCategory { appearance, security, network, recovery, updates }
+enum SettingsCategory { appearance, security, network, payments, recovery, updates }
 
 component SettingsSheet inherits Sheet {
     callback open(int);
@@ -337,6 +339,7 @@ component SettingsSheet inherits Sheet {
                     { label: @tr("Appearance"), pane: SettingsCategory.appearance },
                     { label: @tr("Security"), pane: SettingsCategory.security },
                     { label: @tr("Connection"), pane: SettingsCategory.network },
+                    { label: @tr("Payments"), pane: SettingsCategory.payments },
                     { label: @tr("Recovery"), pane: SettingsCategory.recovery },
                     { label: @tr("Updates"), pane: SettingsCategory.updates },
                 ]: category-button := Segment {
@@ -427,6 +430,22 @@ component SettingsSheet inherits Sheet {
                     note: @tr("How far the wallet has checked the network, and what its programs say");
                     action: @tr("Details");
                     run => { root.open(15); }
+                }
+            }
+            if root.category == SettingsCategory.payments: SettingsSection {
+                heading: @tr("Payments");
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { text: @tr("Sign contacts' replies automatically"); color: Theme.text; wrap: word-wrap; horizontal-stretch: 1; }
+                    VerticalLayout {
+                        alignment: center;
+                        ToggleChip {
+                            text: Settings.auto-finalize-contacts ? @tr("On") : @tr("Off");
+                            accessible-label: @tr("Sign contacts' replies automatically");
+                            selected: Settings.auto-finalize-contacts;
+                            clicked => { Settings.auto-finalize-contacts = !Settings.auto-finalize-contacts; Settings.save(); }
+                        }
+                    }
                 }
             }
             if root.category == SettingsCategory.recovery: SettingsSection {
@@ -688,6 +707,7 @@ enum RelayRoute { tor, direct, proxy }
 component RelayOptions inherits VerticalLayout {
     in property <bool> show-button: true;
     in property <bool> start-open;
+    in property <bool> suggest-direct;
     callback dismissed();
     in property <bool> available: true;
     property <bool> editing: false;
@@ -708,6 +728,10 @@ component RelayOptions inherits VerticalLayout {
                 root.proxy = Settings.draft-chat-proxy;
                 root.route = root.proxy != "" ? RelayRoute.proxy : Settings.draft-direct-chat ? RelayRoute.direct : RelayRoute.tor;
                 root.payment-choice = Settings.draft-payments-without-tor;
+                if root.suggest-direct && root.route != RelayRoute.direct {
+                    root.route = RelayRoute.direct;
+                    root.payment-choice = false;
+                }
             }
             root.editing = !root.editing;
         }
@@ -757,6 +781,10 @@ component RelayOptions inherits VerticalLayout {
         if root.route == RelayRoute.direct: Text {
             text: @tr("Direct connections show your IP to the relay.");
             color: Theme.warn;
+            wrap: word-wrap;
+        }
+        if root.suggest-direct: Muted {
+            text: @tr("Saving this changes the relay connection for all Nostr chats. To deliver pending Nostr payments directly, also enable payments without Tor.");
             wrap: word-wrap;
         }
         if root.route == RelayRoute.proxy: Muted { text: @tr("The proxy resolves relay names and sees your IP."); wrap: word-wrap; }
@@ -2384,6 +2412,8 @@ component Dashboard inherits Rectangle {
     in property <string> phrase-label;
     in property <[Waiting]> waiting;
     in property <string> wait-note;
+    in property <[ContactPayment]> contact-payments;
+    callback contact-payment-action(string, int);
     in property <[Contact]> contacts;
     in property <[int]> recent-contacts;
     in property <[Op]> ops;
@@ -2617,6 +2647,11 @@ component Dashboard inherits Rectangle {
                                 all => { root.all-ops(); }
                                 show(i) => { root.op-show(i); }
                             }
+                            for payment in root.contact-payments: ContactPaymentCard {
+                                payment: payment;
+                                action(op, which) => { root.contact-payment-action(op, which); }
+                            }
+                            if root.waiting.length == 0 && root.wait-note != "": Muted { text: root.wait-note; color: Theme.warn; wrap: word-wrap; }
                             if root.waiting.length > 0: waiting-actions := WaitCard {
                                 waiting: root.waiting;
                                 note: root.wait-note;
@@ -2662,7 +2697,12 @@ component Dashboard inherits Rectangle {
                 spacing: 10px;
                 alignment: start;
                 BalanceCard { scan-available: root.scan-available; balance: root.balance; balance-note: root.balance-note; incoming: root.incoming; verified: root.verified; verified-chip: root.verified-chip; verified-good: root.verified-good; narrow: true; open(n) => { root.open(n); } }
+                for payment in root.contact-payments: ContactPaymentCard {
+                    payment: payment;
+                    action(op, which) => { root.contact-payment-action(op, which); }
+                }
                 if root.waiting.length > 0: WaitCard { waiting: root.waiting; note: root.wait-note; narrow: true; act(i, yes) => { root.act(i, yes); } }
+                if root.waiting.length == 0 && root.wait-note != "": Muted { text: root.wait-note; color: Theme.warn; wrap: word-wrap; }
                 OpsCard { ops: root.ops; all => { root.all-ops(); } show(i) => { root.op-show(i); } }
                 RequisitesCard {
                     narrow: true;
@@ -2913,6 +2953,9 @@ export component App inherits Window {
     callback show-history();
     in-out property <string> security-note;
     in-out property <int> send-to: -1;
+    in property <bool> send-contact-retry;
+    in property <bool> contact-tor-wait;
+    in-out property <bool> relay-draft-for-payment;
     in-out property <string> send-amount;
     in-out property <bool> send-includes-fee: false;
     in-out property <bool> send-auto-fee: true;
@@ -2931,11 +2974,12 @@ export component App inherits Window {
             root.send-auto-fee = true;
             root.send-quote-ready = false;
         }
+        if root.sheet != 20 { root.relay-draft-for-payment = false; }
         root.send-quote();
     }
     private property <bool> send-contact-picker: false;
     in-out property <string> send-contact-query;
-    private property <bool> may-pick-send-contact: (root.page == 1 || root.page == 4) && root.sheet == 1 && !Settings.by-hand && !root.sheet-busy;
+    private property <bool> may-pick-send-contact: (root.page == 1 || root.page == 4) && root.sheet == 1 && !Settings.by-hand && !root.sheet-busy && !root.send-contact-retry;
     changed may-pick-send-contact => { if (!root.may-pick-send-contact) { root.send-contact-picker = false; } }
     callback op-show(int);
     callback open-chat(int);
@@ -3025,6 +3069,8 @@ export component App inherits Window {
     in property <string> phrase;
     in property <string> phrase-label: @tr("Phrase to find you in Nostr");
     in property <[Waiting]> waiting;
+    in property <[ContactPayment]> contact-payments;
+    callback contact-payment-action(string, int);
     in property <[Contact]> contacts;
     in property <[int]> recent-contacts;
     in property <[Op]> ops;
@@ -3236,6 +3282,8 @@ export component App inherits Window {
             phrase: root.phrase;
             phrase-label: root.phrase-label;
             waiting: root.waiting;
+            contact-payments: root.contact-payments;
+            contact-payment-action(op, which) => { root.contact-payment-action(op, which); }
             wait-note: root.wait-note;
             contacts: root.contacts;
             recent-contacts: root.recent-contacts;
@@ -3365,11 +3413,14 @@ export component App inherits Window {
                 }
             }
             to <=> root.send-to;
+            retrying: root.send-contact-retry;
+            contact-tor-wait: root.contact-tor-wait;
+            tor-bridges => { root.sign-try-bridges(); }
             check-code-mismatch: root.send-to >= 0 && root.send-to < root.contacts.length
                 && (root.contacts[root.send-to].phrase == 3 || root.contacts[root.send-to].mismatch);
             tor-address: root.tor-on && root.tor-address;
             spendable: root.balance;
-            if !Settings.by-hand && !root.sheet-busy: VerticalLayout {
+            if root.send-to < 0 && !Settings.by-hand && !root.sheet-busy: VerticalLayout {
                 spacing: 6px;
                 if !root.tor-on || (root.nostr-on && !Settings.direct-chat && Settings.chat-proxy == "" && root.tor-tone == 2) || root.addr-tone == 2: Muted {
                     text: @tr("Tor is off or its connection is unconfirmed. You can use manual Slatepack now or choose a Nostr route.");
@@ -3654,6 +3705,7 @@ export component App inherits Window {
             RelayOptions {
                 show-button: false;
                 start-open: true;
+                suggest-direct: root.relay-draft-for-payment;
                 dismissed => { root.sheet = 0; }
             }
         }

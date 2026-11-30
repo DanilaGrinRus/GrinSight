@@ -8,6 +8,7 @@ struct Request {
     inputs: Option<(Vec<String>, bool)>,
     includes_fee: bool,
     auto_fee: bool,
+    retry: Option<String>,
 }
 
 impl Request {
@@ -17,6 +18,7 @@ impl Request {
             inputs: with(|f| chosen_params(&f.outputs, &f.picked, app.get_spend_kept()))?,
             includes_fee: app.get_send_includes_fee(),
             auto_fee: app.get_send_auto_fee(),
+            retry: with(|f| f.retry.as_ref().map(|retry| retry.op.clone())),
         })
     }
 
@@ -155,6 +157,9 @@ fn read(app: &App) {
     }) else { return };
     let mut params = json!({ "amount": request.entered.to_string() });
     request.write(&mut params);
+    if let Some(op) = &request.retry {
+        params["expired_contact_op"] = json!(op);
+    }
     spawn(app, move || client.call("paycore.send.quote", params, QUICK), move |app, result| {
         let current = with(|f| {
             f.send_fee.reading = false;
@@ -238,7 +243,7 @@ pub(super) fn approve(app: &App, entered: u64, params: &mut Value) -> bool {
 #[cfg(test)]
 #[test]
 fn quote_rejects_numbers_that_do_not_match_the_form() {
-    let request = Request { entered: 1_000, inputs: None, includes_fee: true, auto_fee: true };
+    let request = Request { entered: 1_000, inputs: None, includes_fee: true, auto_fee: true, retry: None };
     let result = json!({"entered": "1000", "amount": "850", "fee": "150", "debit": "1000"});
     assert_eq!(Quote::read(&result, &request), Some(Quote { entered: 1_000, amount: 850, fee: 150, debit: 1_000 }));
     assert_eq!(Quote::read(&result, &Request { includes_fee: false, ..request.clone() }), None);
@@ -247,7 +252,7 @@ fn quote_rejects_numbers_that_do_not_match_the_form() {
 
 #[test]
 fn failed_quote_does_not_stall_an_unchanged_form() {
-    let request = Request { entered: 1_000, inputs: None, includes_fee: true, auto_fee: true };
+    let request = Request { entered: 1_000, inputs: None, includes_fee: true, auto_fee: true, retry: None };
     let changed = Request { entered: 2_000, ..request.clone() };
     let now = Instant::now();
     let retry_after = now.checked_add(REFRESH);
