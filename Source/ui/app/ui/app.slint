@@ -2341,7 +2341,8 @@ component LinkCard inherits Card {
                             : @tr("Switch Tor on? It takes effect at once; Tor needs a little time to come up."))
                         : (root.nostr-on
                             ? @tr("Switch Nostr off? This pauses Nostr messages and payments to saved contacts.")
-                            : @tr("Switch Nostr on? It uses the route you chose in Nostr relays."));
+                            : (ConnectionCheck.managed ? ConnectionCheck.status
+                                : @tr("Switch Nostr on? It uses the route you chose in Nostr relays.")));
                     color: root.ask-part == 1 && root.tor-on ? Theme.warn : Theme.text;
                     font-size: 12px;
                     wrap: word-wrap;

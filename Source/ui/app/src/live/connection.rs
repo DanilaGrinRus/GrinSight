@@ -148,7 +148,7 @@ impl HostStatus {
             Route::Tor(mode) if self.checked.is_some() => fill(
                 tr("Connection: {} · checked {}", "Подключение: {} · проверено {}"),
                 &[mode_name(mode), &civil_date(self.checked.unwrap_or_default())]),
-            Route::Tor(mode) => fill(tr("Connection: {} · checking", "Подключение: {} · идёт проверка"), &[mode_name(mode)]),
+            Route::Tor(mode) => fill(tr("Connection: {} · awaiting verification", "Подключение: {} · ожидает проверки"), &[mode_name(mode)]),
         }
     }
 }

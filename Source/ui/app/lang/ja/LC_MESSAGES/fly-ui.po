@@ -5075,8 +5075,8 @@ msgid "Connection: {} · checked {}"
 msgstr "接続：{} · 確認日 {}"
 
 #. runtime
-msgid "Connection: {} · checking"
-msgstr "接続：{} · 確認中"
+msgid "Connection: {} · awaiting verification"
+msgstr "接続：{} · 確認待ち"
 
 #. runtime
 msgid "No Grin node replied through the tested Tor routes."
