@@ -3,7 +3,7 @@ import { ScrollView } from "std-widgets.slint";
 // send, receive, sign, add a contact. Text from others reaches these only
 // after `fly-safe-display` (О1–О8); the signing window follows О10.
 import { Theme, Device, Files, Qr, Settings, Glaux, Find } from "theme.slint";
-import { Card, Btn, Choice, Chip, Heading, Muted, Logo, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, BtnKind, Segmented, Segment, ToggleChip } from "parts.slint";
+import { Card, Btn, Choice, Chip, Heading, Muted, Logo, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, BtnKind, Segmented, Segment, ToggleChip, ContactPeerHint } from "parts.slint";
 
 // One line of input with a label and a hint.
 export component Field inherits VerticalLayout {
@@ -947,6 +947,7 @@ component SendContactPicker inherits VerticalLayout {
 
 // Send: how much and to whom.
 export component SendSheet inherits Sheet {
+    in property <bool> check-code-mismatch;
     in property <[string]> contacts;
     in property <string> spendable;
     in property <bool> busy;
@@ -1112,6 +1113,15 @@ export component SendSheet inherits Sheet {
         }
     }
     if root.error != "": Text { text: root.error; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
+    if root.check-code-mismatch: check-code-warning := Text {
+        text: @tr("The check code with this contact does not match. Check their Grin address before paying.");
+        color: #FF786F;
+        font-size: 13px;
+        wrap: word-wrap;
+        min-width: 0px;
+        accessible-role: text;
+        accessible-label: self.text;
+    }
     prepare-payment := Btn {
         kind: primary;
         size: L;
@@ -1525,6 +1535,9 @@ export component ContactSheet inherits Sheet {
     in property <bool> editing;
     // O65: the check code and the mark that it was compared
     in property <bool> checked;
+    in property <int> phrase;
+    in property <bool> peer-check-hint;
+    callback peer-check-dismiss();
     in property <string> code;
     callback show-code();
     callback check(bool);
@@ -1592,19 +1605,29 @@ export component ContactSheet inherits Sheet {
                 font-size: 13px;
                 wrap: word-wrap;
             }
-            if root.can-compare && root.mismatch-reported: Text {
-                text: "! " + @tr("Check phrase does not match");
+            if root.can-compare && (root.mismatch-reported || root.phrase == 3): Text {
+                text: "! " + @tr("check code does not match — check the address");
                 color: #FF786F;
                 font-size: 13px;
                 font-weight: 700;
                 wrap: word-wrap;
             }
-            if root.can-compare && root.checked && !root.mismatch-reported: Text {
-                text: "✓ " + @tr("Check phrase matches");
+            if root.can-compare && root.checked && !root.mismatch-reported && root.phrase != 3: Text {
+                text: "✓ " + @tr("check code compared");
                 color: Theme.state-ok;
                 font-size: 13px;
                 font-weight: 700;
                 wrap: word-wrap;
+            }
+            if root.can-compare && !root.checked && !root.mismatch-reported && root.phrase == 2: Muted {
+                text: @tr("The words matched in the conversation: the address is saved right. Whether it is the right person only a check over another channel shows.");
+                font-size: 13px;
+                min-width: 0px;
+            }
+            if root.can-compare && root.peer-check-hint && !root.checked: ContactPeerHint {
+                contact-name: root.start-name;
+                compare => { if !root.busy { root.show-code(); } }
+                dismiss => { root.peer-check-dismiss(); }
             }
             if root.can-compare && root.code != "": Text { text: root.code; color: Theme.text; font-family: "DejaVu Sans Mono"; font-size: 15px; font-weight: 700; wrap: word-wrap; }
             if root.code == "" || !root.can-compare: Btn {
@@ -1619,6 +1642,10 @@ export component ContactSheet inherits Sheet {
                 text: @tr("They are the same");
                 enabled: !root.busy;
                 clicked => { if (!root.busy) { root.mismatch-reported = false; root.check(true); } }
+            }
+            if root.can-compare && root.code != "" && !root.checked: Muted {
+                text: @tr("The contact will get a hint to compare the code on their side.");
+                font-size: 12px;
             }
             if root.can-compare && root.code != "" && !root.mismatch-reported: Btn {
                 size: S;

@@ -1077,9 +1077,6 @@ msgstr "Действия с контактом"
 msgid "check code compared · you have paid them"
 msgstr "код сверен · вы ему платили"
 
-msgid "check code compared"
-msgstr "код сверен"
-
 msgid "you have paid them · check code not compared"
 msgstr "вы ему платили · код не сверен"
 
@@ -2039,3 +2036,27 @@ msgstr "не на m/0/0"
 
 msgid "Hold for a second so you don't press it by accident"
 msgstr "Удерживайте секунду — случайно не нажмёте"
+
+msgid "check code compared"
+msgstr "код сверен"
+
+msgid "keys agree · check code not compared"
+msgstr "ключи сходятся · код не сверен"
+
+msgid "The words matched in the conversation: the address is saved right. Whether it is the right person only a check over another channel shows."
+msgstr "Слова совпали в переписке: адрес записан верно. Тот ли это человек, покажет только сверка по другому каналу."
+
+msgid "check code does not match — check the address"
+msgstr "код не совпал — проверьте адрес"
+
+msgid "The check code with this contact does not match. Check their Grin address before paying."
+msgstr "Код сверки с этим контактом не совпал. Проверьте его адрес Grin перед платежом."
+
+msgid "{} has marked the check code with you as compared. Compare it on your side too: read the six words to each other on a call or in person."
+msgstr "У {} код с вами отмечен как сверенный. Сверьте и вы: сравните шесть слов по телефону или при встрече."
+
+msgid "Compare"
+msgstr "Сверить"
+
+msgid "The contact will get a hint to compare the code on their side."
+msgstr "Контакт получит подсказку сверить код у себя."

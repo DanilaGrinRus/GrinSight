@@ -2745,9 +2745,6 @@ msgstr "已取消"
 msgid "cannot be spent now"
 msgstr "暂时无法使用"
 
-msgid "check code compared"
-msgstr "检查代码比较"
-
 msgid "check code compared · you have paid them"
 msgstr "检查代码比较 · 您已经付了他们"
 
@@ -4737,3 +4734,27 @@ msgstr "不在 m/0/0"
 
 msgid "Hold for a second so you don't press it by accident"
 msgstr "请按住一秒，以免误触。"
+
+msgid "check code compared"
+msgstr "核对码已核对"
+
+msgid "keys agree · check code not compared"
+msgstr "密钥匹配 · 核对码尚未核对"
+
+msgid "The words matched in the conversation: the address is saved right. Whether it is the right person only a check over another channel shows."
+msgstr "聊天中的单词一致，说明地址已正确保存。对方是否是本人，还需通过其他渠道核对。"
+
+msgid "check code does not match — check the address"
+msgstr "核对码不匹配，请检查地址"
+
+msgid "The check code with this contact does not match. Check their Grin address before paying."
+msgstr "与此联系人的核对码不匹配。付款前，请检查对方的 Grin 地址。"
+
+msgid "{} has marked the check code with you as compared. Compare it on your side too: read the six words to each other on a call or in person."
+msgstr "{} 已将与你的核对码标记为已核对。请在你这边也核对，通话或见面时互相读出六个单词。"
+
+msgid "Compare"
+msgstr "核对"
+
+msgid "The contact will get a hint to compare the code on their side."
+msgstr "该联系人会收到提示，请其核对自己的核对码。"

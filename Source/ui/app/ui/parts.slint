@@ -47,6 +47,7 @@ export component Btn inherits Rectangle {
     in property <string> busy-text: "…";
     in property <string> leading-icon;
     in property <string> detail;
+    in property <bool> elide-label;
     in property <bool> hold-to-activate;
     in property <bool> link-arrow: root.kind == BtnKind.text;
     in property <bool> danger-filled;
@@ -79,7 +80,7 @@ export component Btn inherits Rectangle {
     }
 
     min-height: max(root.large ? 52px : root.compact ? 36px : 44px, caption.preferred-height + 8px);
-    min-width: Device.phone ? 0px : root.preferred-width;
+    min-width: Device.phone || root.elide-label ? 0px : root.preferred-width;
     preferred-width: max(idle-label.preferred-width + (root.leading-icon != "" ? 22px : 0px),
         root.busy-text == "…" ? 0px : working-label.preferred-width + 22px,
         detail-width.preferred-width) + root.inset * 2 + root.arrow-room;
@@ -122,7 +123,8 @@ export component Btn inherits Rectangle {
             font-size: root.large ? 16px : root.compact ? 13px : 15px;
             font-weight: root.kind == BtnKind.primary || root.large ? 700 : 600;
             min-width: 0px;
-            wrap: word-wrap;
+            wrap: root.elide-label ? no-wrap : word-wrap;
+            overflow: root.elide-label ? elide : clip;
             horizontal-alignment: center;
             vertical-alignment: center;
         }
@@ -335,6 +337,33 @@ export component Chip inherits Rectangle {
         font-weight: 600;
         vertical-alignment: center;
         horizontal-alignment: center;
+    }
+}
+
+export component ContactPeerHint inherits Rectangle {
+    in property <string> contact-name;
+    callback compare();
+    callback dismiss();
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: Theme.line;
+    background: Theme.bg;
+    VerticalLayout {
+        padding: 10px;
+        spacing: 6px;
+        Text {
+            text: @tr("{} has marked the check code with you as compared. Compare it on your side too: read the six words to each other on a call or in person.", root.contact-name);
+            color: Theme.text;
+            font-size: 13px;
+            wrap: word-wrap;
+            min-width: 0px;
+        }
+        HorizontalLayout {
+            alignment: start;
+            spacing: 6px;
+            Btn { size: S; text: @tr("Compare"); clicked => { root.compare(); } }
+            Btn { size: S; text: @tr("Close"); clicked => { root.dismiss(); } }
+        }
     }
 }
 

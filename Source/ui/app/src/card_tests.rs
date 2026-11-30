@@ -363,13 +363,14 @@ fn conversation_compares_in_place_and_reports_the_phrase_result() -> Result<(), 
         app.set_page(page);
         app.set_chat_name("Boris".into());
         app.set_chat_index(1);
-        let show_phase = |phrase| {
+        let show_phase = |phrase, checked, peer_check_hint| {
             app.set_contacts(crate::model(vec![
                 crate::ui::Contact { name: "Ana".into(), ..Default::default() },
                 crate::ui::Contact {
                     name: "Boris".into(),
-                    checked: true,
+                    checked,
                     phrase,
+                    peer_check_hint,
                     ..Default::default()
                 },
             ]));
@@ -380,40 +381,69 @@ fn conversation_compares_in_place_and_reports_the_phrase_result() -> Result<(), 
         app.on_contact_compare(move |index| report.borrow_mut().push(index));
         let edited = Rc::new(Cell::new(false));
         let report = edited.clone();
-        app.on_contact_edit(move |_| report.set(true));
+        let weak = app.as_weak();
+        app.on_contact_edit(move |_| {
+            report.set(true);
+            if let Some(app) = weak.upgrade() { app.set_sheet(6); }
+        });
+        let code_opened = Rc::new(Cell::new(false));
+        let report = code_opened.clone();
+        app.on_contact_code_ask(move || report.set(true));
+        let dismissed = Rc::new(Cell::new(-2));
+        let report = dismissed.clone();
+        app.on_dismiss_peer_check_hint(move |index| report.set(index));
+        let owner_checked = Rc::new(Cell::new(false));
+        let report = owner_checked.clone();
+        app.on_contact_check(move |_| report.set(true));
 
-        show_phase(0);
+        show_phase(0, true, false);
         button(&app, "Compare the check code")?.invoke_accessible_default_action();
         assert_eq!(&*compared.borrow(), &[1]);
         assert_eq!(app.get_sheet(), 0);
         assert_eq!(app.get_page(), page);
         assert!(!edited.get());
 
-        show_phase(1);
+        show_phase(1, false, false);
         let waiting = button(&app, "Checking the phrase…")?;
         assert_eq!(waiting.accessible_enabled(), Some(false));
         waiting.invoke_accessible_default_action();
         assert_eq!(&*compared.borrow(), &[1]);
 
-        show_phase(2);
-        let status = "Check phrase matches";
+        show_phase(2, false, false);
+        let status = "keys agree · check code not compared";
         assert!(ElementHandle::find_by_accessible_label(&app, status)
             .any(|element| element.accessible_role() == Some(AccessibleRole::Text)));
-        button(&app, status)?.invoke_accessible_default_action();
+        assert!(!ElementHandle::find_by_accessible_label(&app, "✓ check code compared").any(|_| true));
+        button(&app, "Compare the check code")?.invoke_accessible_default_action();
         assert_eq!(&*compared.borrow(), &[1, 1]);
         assert!(!edited.get());
 
-        show_phase(3);
-        button(&app, "Check phrase does not match")?;
+        show_phase(3, false, false);
+        button(&app, "check code does not match — check the address")?;
         assert!(button(&app, status).is_err());
 
-        show_phase(6);
+        show_phase(6, false, false);
         let details = "Both wallets need a Nostr key and a Grin address. Save the contact’s two details before checking.";
         let hint = ElementHandle::find_by_accessible_label(&app, details)
             .find(|element| element.accessible_role() == Some(AccessibleRole::Text))
             .ok_or_else(|| TestFailure::new("the comparison requirements are visible"))?;
         let x = hint.absolute_position().x;
         assert!(x >= 0. && x + hint.size().width <= f32::from(width));
+
+        show_phase(2, false, true);
+        button(&app, "Close")?.invoke_accessible_default_action();
+        assert_eq!(dismissed.get(), 1);
+        button(&app, "Compare")?.invoke_accessible_default_action();
+        assert!(edited.get() && code_opened.get());
+        assert!(!owner_checked.get());
+        assert_eq!(app.get_sheet(), 6);
+
+        app.set_page(1);
+        app.set_sheet(1);
+        app.set_send_to(1);
+        show_phase(3, false, false);
+        let warning = element(&app, "SendSheet::check-code-warning")?;
+        assert_eq!(warning.accessible_label().as_deref(), Some("The check code with this contact does not match. Check their Grin address before paying."));
         app.hide()?;
     }
     Ok(())

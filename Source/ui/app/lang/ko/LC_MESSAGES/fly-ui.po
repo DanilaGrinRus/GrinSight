@@ -2745,9 +2745,6 @@ msgstr "취소됨"
 msgid "cannot be spent now"
 msgstr "현재 사용할 수 없음"
 
-msgid "check code compared"
-msgstr "체크 코드 비교"
-
 msgid "check code compared · you have paid them"
 msgstr "체크 코드 비교 · 당신은 그들을 지불"
 
@@ -4737,3 +4734,27 @@ msgstr "m/0/0 아님"
 
 msgid "Hold for a second so you don't press it by accident"
 msgstr "실수로 누르지 않도록 1초간 길게 누르세요."
+
+msgid "check code compared"
+msgstr "확인 코드 대조 완료"
+
+msgid "keys agree · check code not compared"
+msgstr "키가 일치함 · 확인 코드 미대조"
+
+msgid "The words matched in the conversation: the address is saved right. Whether it is the right person only a check over another channel shows."
+msgstr "대화에서 단어가 일치했습니다. 주소가 올바르게 저장되어 있습니다. 상대가 본인인지는 다른 채널에서 대조해야 확인할 수 있습니다."
+
+msgid "check code does not match — check the address"
+msgstr "확인 코드 불일치 — 주소를 확인하세요"
+
+msgid "The check code with this contact does not match. Check their Grin address before paying."
+msgstr "이 연락처와의 확인 코드가 일치하지 않습니다. 결제하기 전에 상대의 Grin 주소를 확인하세요."
+
+msgid "{} has marked the check code with you as compared. Compare it on your side too: read the six words to each other on a call or in person."
+msgstr "{} 님이 확인 코드를 대조 완료로 표시했습니다. 통화하거나 직접 만나 여섯 단어를 읽어 서로 대조하세요."
+
+msgid "Compare"
+msgstr "대조하기"
+
+msgid "The contact will get a hint to compare the code on their side."
+msgstr "상대에게 확인 코드를 대조하라는 안내가 표시됩니다。"

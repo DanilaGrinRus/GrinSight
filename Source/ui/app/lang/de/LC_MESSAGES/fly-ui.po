@@ -2745,9 +2745,6 @@ msgstr "abgebrochen"
 msgid "cannot be spent now"
 msgstr "kann jetzt nicht ausgegeben werden"
 
-msgid "check code compared"
-msgstr "Checkcode verglichen"
-
 msgid "check code compared · you have paid them"
 msgstr "Checkcode verglichen · Sie haben sie bezahlt"
 
@@ -4737,3 +4734,27 @@ msgstr "nicht auf m/0/0"
 
 msgid "Hold for a second so you don't press it by accident"
 msgstr "Eine Sekunde gedrückt halten – so tippen Sie nicht versehentlich."
+
+msgid "check code compared"
+msgstr "Prüfcode abgeglichen"
+
+msgid "keys agree · check code not compared"
+msgstr "Schlüssel stimmen überein · Prüfcode nicht abgeglichen"
+
+msgid "The words matched in the conversation: the address is saved right. Whether it is the right person only a check over another channel shows."
+msgstr "Die Wörter stimmten im Chat überein. Die Adresse ist richtig gespeichert. Ob es die richtige Person ist, zeigt erst ein Abgleich über einen anderen Kanal."
+
+msgid "check code does not match — check the address"
+msgstr "Prüfcode stimmt nicht überein – Adresse prüfen"
+
+msgid "The check code with this contact does not match. Check their Grin address before paying."
+msgstr "Der Prüfcode dieses Kontakts stimmt nicht überein. Prüfen Sie vor der Zahlung die Grin-Adresse des Kontakts."
+
+msgid "{} has marked the check code with you as compared. Compare it on your side too: read the six words to each other on a call or in person."
+msgstr "{} hat den gemeinsamen Prüfcode als abgeglichen markiert. Gleichen Sie ihn ebenfalls ab, indem Sie sich die sechs Wörter am Telefon oder persönlich vorlesen."
+
+msgid "Compare"
+msgstr "Abgleichen"
+
+msgid "The contact will get a hint to compare the code on their side."
+msgstr "Der Kontakt erhält einen Hinweis, den Prüfcode ebenfalls abzugleichen."

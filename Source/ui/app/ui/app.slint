@@ -57,6 +57,7 @@ export struct Contact {
     // Automated comparison: idle, waiting, matches, mismatch, timed out,
     // unavailable or missing details.
     phrase: int,
+    peer-check-hint: bool,
     // O75: when the newest message was, and how many came since the
     // conversation was last open in this unlock
     time: string,
@@ -1665,14 +1666,19 @@ component ContactsCard inherits Card {
 component ContactState inherits Text {
     in property <Contact> c;
     in property <string> note;
+    in property <bool> show-tick;
+    private property <bool> inconsistent: root.c.mismatch || root.c.phrase == 3;
     text: root.note != "" ? root.note
-        : root.c.mismatch ? @tr("Check phrase does not match")
-        : root.c.checked ? @tr("Check phrase matches")
+        : root.inconsistent ? @tr("check code does not match — check the address")
+        : root.c.checked ? (root.show-tick ? "✓ " : "") + @tr("check code compared")
+        : root.c.phrase == 2 ? @tr("keys agree · check code not compared")
         : root.c.traded ? @tr("you have paid them · check code not compared")
         : @tr("check code not compared");
-    color: root.c.mismatch ? #FF786F : root.note != "" ? Theme.warn : root.c.checked ? Theme.state-ok : Theme.muted;
+    color: root.inconsistent ? #FF786F : root.note != "" ? Theme.warn : root.c.checked ? Theme.state-ok : Theme.muted;
     font-size: 13px;
     overflow: elide;
+    accessible-role: text;
+    accessible-label: self.text;
 }
 
 component RecentContacts inherits Card {
@@ -1775,6 +1781,8 @@ component ConversationCard inherits Card {
     callback apart(int);
     callback edit(int);
     callback compare(int);
+    callback peer-check-dismiss(int);
+    callback peer-check-compare(int);
     callback select-contact(int);
     callback chat-send(string);
     min-height: 390px;
@@ -1825,13 +1833,14 @@ component ConversationCard inherits Card {
                     horizontal-stretch: 1;
                     spacing: 2px;
                     Text {
-                        text: root.current.checked && (root.current.phrase == 0 || root.current.phrase >= 4) ? root.chat-name + " ✓" : root.chat-name;
+                        text: root.current.checked && !root.current.mismatch && root.current.phrase != 3 ? root.chat-name + " ✓" : root.chat-name;
                         color: Theme.text;
                         font-size: 16px;
                         font-weight: 700;
                         overflow: elide;
                     }
-                    if root.current.phrase == 0 || root.current.phrase >= 4 || root.chat-note != "": ContactState { c: root.current; note: root.chat-note; }
+                    if root.current.phrase == 0 || root.current.phrase >= 4 || (root.current.checked && root.current.phrase == 2)
+                        || root.chat-note != "": ContactState { c: root.current; note: root.chat-note; }
                 }
                 VerticalLayout { alignment: center; horizontal-stretch: 0; Btn { kind: tonal; size: S; text: @tr("Send GRIN"); leading-icon: Icons.outgoing-payment; clicked => { root.pay(root.picked); } } }
                 VerticalLayout {
@@ -1872,7 +1881,7 @@ component ConversationCard inherits Card {
                 }
             }
         }
-        if root.selected && root.current.phrase != 0: VerticalLayout {
+        if root.selected && root.current.phrase != 0 && !(root.current.phrase == 2 && root.current.checked): VerticalLayout {
             padding-left: 18px;
             padding-right: 14px;
             padding-bottom: 7px;
@@ -1896,6 +1905,9 @@ component ConversationCard inherits Card {
                 sent: root.chat-sent;
                 error: root.chat-error;
                 can-write: root.chat-can-write;
+                peer-check-hint: root.current.peer-check-hint && !root.current.checked;
+                peer-check-dismiss => { root.peer-check-dismiss(root.picked); }
+                peer-check-compare => { root.peer-check-compare(root.picked); }
                 send(t) => { root.chat-send(t); }
             }
             if root.width >= 980px && root.contacts.length > 1: Card {
@@ -1918,6 +1930,7 @@ component ConversationCard inherits Card {
                                 Btn {
                                     size: S;
                                     text: c.name;
+                                    elide-label: true;
                                     accessible-label: @tr("Contact list") + " · " + c.name;
                                     kind: i == root.picked ? BtnKind.tonal : BtnKind.outline;
                                     horizontal-stretch: 1;
@@ -2018,7 +2031,7 @@ component ContactsSheet inherits Sheet {
                 alignment: center;
                 horizontal-stretch: 1;
                 Text { text: c.name; color: Theme.text; font-size: 14px; font-weight: 600; overflow: elide; }
-                if c.checked: Muted { text: @tr("✓ checked: the check code was compared"); font-size: 12px; wrap: Device.phone ? no-wrap : word-wrap; overflow: elide; min-width: 0px; }
+                if c.checked || c.mismatch || c.phrase == 2 || c.phrase == 3: ContactState { c: c; show-tick: true; font-size: 12px; min-width: 0px; }
                 if c.traded: Muted { text: @tr("you have paid them: a payment is in a block"); font-size: 12px; wrap: Device.phone ? no-wrap : word-wrap; overflow: elide; min-width: 0px; }
             }
             if root.asking != i: VerticalLayout {
@@ -2414,6 +2427,8 @@ component Dashboard inherits Rectangle {
     callback contact-apart(int);
     callback contact-edit(int);
     callback contact-compare(int);
+    callback peer-check-dismiss(int);
+    callback peer-check-compare(int);
     in property <string> apart-note;
     // the contact whose conversation is shown when the screen opens; -1: none
     in property <int> picked-at-start: -1;
@@ -2619,6 +2634,8 @@ component Dashboard inherits Rectangle {
                         ask-remove(i) => { root.ask-remove(i); }
                         edit(i) => { root.contact-edit(i); }
                         compare(i) => { root.contact-compare(i); }
+                        peer-check-dismiss(i) => { root.peer-check-dismiss(i); }
+                        peer-check-compare(i) => { root.peer-check-compare(i); }
                         select-contact(i) => { root.chat(i); }
                         apart(i) => { root.contact-apart(i); }
                         chat-send(t) => { root.chat-send(t); }
@@ -2825,6 +2842,15 @@ export component App inherits Window {
     callback contact-edit(int);
     callback contact-compare(int);
     in property <bool> contact-editing;
+    in property <bool> contact-peer-check-hint;
+    in property <int> contact-edit-phrase;
+    callback dismiss-peer-check-hint(int);
+    function open-peer-check-code(i: int) {
+        if !root.sheet-busy && i >= 0 && i < root.contacts.length {
+            root.contact-edit(i);
+            if root.sheet == 6 { root.contact-code-ask(); }
+        }
+    }
     // O65: the check code of the contact being changed, and the owner's mark
     in property <bool> contact-checked;
     in property <string> contact-code;
@@ -3234,6 +3260,8 @@ export component App inherits Window {
             contact-menu(i) => { root.menu-for = i; }
             contact-edit(i) => { root.contact-edit(i); }
             contact-compare(i) => { root.contact-compare(i); }
+            peer-check-dismiss(i) => { root.dismiss-peer-check-hint(i); }
+            peer-check-compare(i) => { root.open-peer-check-code(i); }
             contact-apart(i) => {
                 if (Device.phone) {
                     root.open-chat(i);
@@ -3281,6 +3309,9 @@ export component App inherits Window {
             checked: root.chat-index >= 0 && root.chat-index < root.contacts.length && root.contacts[root.chat-index].checked;
             mismatch: root.chat-index >= 0 && root.chat-index < root.contacts.length && root.contacts[root.chat-index].mismatch;
             phrase: root.chat-index >= 0 && root.chat-index < root.contacts.length ? root.contacts[root.chat-index].phrase : 0;
+            peer-check-hint: root.chat-index >= 0 && root.chat-index < root.contacts.length && root.contacts[root.chat-index].peer-check-hint;
+            peer-check-dismiss => { root.dismiss-peer-check-hint(root.chat-index); }
+            peer-check-compare => { root.open-peer-check-code(root.chat-index); }
         }
         if root.page == 5 || (root.page == 1 && root.sheet == 21): Rectangle {
             background: root.page == 1 ? #000000a0 : transparent;
@@ -3330,6 +3361,8 @@ export component App inherits Window {
                 }
             }
             to <=> root.send-to;
+            check-code-mismatch: root.send-to >= 0 && root.send-to < root.contacts.length
+                && (root.contacts[root.send-to].phrase == 3 || root.contacts[root.send-to].mismatch);
             tor-address: root.tor-on && root.tor-address;
             spendable: root.balance;
             if !Settings.by-hand && !root.sheet-busy: VerticalLayout {
@@ -3630,6 +3663,9 @@ export component App inherits Window {
             error: root.sheet-error;
             editing: root.contact-editing;
             checked: root.contact-checked;
+            phrase: root.contact-edit-phrase;
+            peer-check-hint: root.contact-peer-check-hint;
+            peer-check-dismiss => { root.dismiss-peer-check-hint(-1); }
             code: root.contact-code;
             stored-key: root.contact-stored-key;
             stored-address: root.contact-stored-address;

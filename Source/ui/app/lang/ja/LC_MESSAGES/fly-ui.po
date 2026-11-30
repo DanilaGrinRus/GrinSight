@@ -2745,9 +2745,6 @@ msgstr "取消済み"
 msgid "cannot be spent now"
 msgstr "今は使えません"
 
-msgid "check code compared"
-msgstr "チェックコードを比較"
-
 msgid "check code compared · you have paid them"
 msgstr "コードをチェックして 比較して 支払い済みだと"
 
@@ -4737,3 +4734,27 @@ msgstr "m/0/0 以外"
 
 msgid "Hold for a second so you don't press it by accident"
 msgstr "誤って押さないよう、1秒間長押ししてください。"
+
+msgid "check code compared"
+msgstr "確認コードを照合済み"
+
+msgid "keys agree · check code not compared"
+msgstr "キーは一致 · 確認コードは未照合"
+
+msgid "The words matched in the conversation: the address is saved right. Whether it is the right person only a check over another channel shows."
+msgstr "チャットで単語が一致しました。アドレスは正しく保存されています。相手が本人かどうかは、別の手段で照合して確かめてください。"
+
+msgid "check code does not match — check the address"
+msgstr "確認コードが一致しません。アドレスを確認してください"
+
+msgid "The check code with this contact does not match. Check their Grin address before paying."
+msgstr "この連絡先との確認コードが一致しません。支払う前に、相手の Grin アドレスを確認してください。"
+
+msgid "{} has marked the check code with you as compared. Compare it on your side too: read the six words to each other on a call or in person."
+msgstr "{} があなたとの確認コードを照合済みにしました。通話や対面で6語を読み合わせ、ご自身でも照合してください。"
+
+msgid "Compare"
+msgstr "照合する"
+
+msgid "The contact will get a hint to compare the code on their side."
+msgstr "相手に確認コードを照合するよう案内が表示されます。"
