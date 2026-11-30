@@ -1566,6 +1566,7 @@ export component ContactSheet inherits Sheet {
     in property <string> previous-address;
     in property <bool> can-update-address;
     private property <bool> confirming-update: false;
+    changed npub => { root.confirming-update = false; }
     changed previous-address => { root.confirming-update = false; }
     changed address => { root.confirming-update = false; }
     // O64: a contact that is there already is changed in the same window:

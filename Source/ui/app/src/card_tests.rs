@@ -113,7 +113,11 @@ fn contact_card_clipboard_prefills_before_the_owner_saves() -> Result<(), Box<dy
     screen.paint(360);
     button(&app, "Copy link")?.invoke_accessible_default_action();
     let own_link = screen.clipboard.borrow().clone();
-    assert_eq!(crate::contact_card::paste(&own_link, false).map(|card| card.key), Ok(KEY.into()));
+    assert_eq!(crate::contact_card::paste(&own_link, false), Ok(crate::contact_card::Card {
+        name: Some("Wallet".into()),
+        key: KEY.into(),
+        address: Some(address.clone()),
+    }));
 
     app.set_sheet(6);
     app.set_contact_edit_name("Existing draft".into());
@@ -151,6 +155,26 @@ fn contact_card_clipboard_prefills_before_the_owner_saves() -> Result<(), Box<dy
     assert_eq!(app.get_contact_edit_name(), "李".repeat(21).as_str());
     assert!(app.get_contact_card_name_shortened());
     assert_eq!(saves.get(), 1);
+
+    let saved_address = fly_safe_display::address_of_key(&[2; 32], false);
+    crate::live::add_test_contact_for_card(OTHER, &saved_address).checked()?;
+    *screen.clipboard.borrow_mut() = crate::contact_card::web_link("Other", OTHER, &saved_address, false).checked()?;
+    button(&app, "Paste contact card")?.invoke_accessible_default_action();
+    screen.paint(360);
+    assert_eq!(app.get_contact_card_duplicate(), "Already in contacts: Saved contact");
+    assert!(button(&app, "Save contact").is_err());
+    assert!(button(&app, "Update address").is_err());
+
+    *screen.clipboard.borrow_mut() = crate::contact_card::web_link("Other", OTHER, &address, false).checked()?;
+    button(&app, "Paste contact card")?.invoke_accessible_default_action();
+    screen.paint(360);
+    assert_eq!(app.get_contact_card_previous_address(), saved_address.as_str());
+    assert_eq!(app.get_contact_edit_address(), address.as_str());
+    button(&app, "Update address")?.invoke_accessible_default_action();
+    assert_eq!(saves.get(), 1);
+    screen.paint(360);
+    button(&app, "Confirm address update")?.invoke_accessible_default_action();
+    assert_eq!(saves.get(), 2);
     Ok(())
 }
 

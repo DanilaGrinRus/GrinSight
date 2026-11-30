@@ -3677,6 +3677,23 @@ pub(crate) fn wire_test_contact_cards(app: &App) {
     card_ui::wire_import(app);
 }
 
+#[cfg(all(test, feature = "layout-audit"))]
+pub(crate) fn add_test_contact_for_card(npub: &str, address: &str) -> Option<()> {
+    let (npub, key) = crate::contact_card::nostr_public_key(npub)?;
+    with(|f| f.contacts.push(ContactRec {
+        key: hex(&key),
+        npub,
+        shown: "Saved contact".into(),
+        raw_name: "Saved contact".into(),
+        glaux: false,
+        needs_signed_invite: false,
+        address: Some(address.into()),
+        checked: true,
+        phrase: contact_phrase::Phrase::Idle,
+    }));
+    Some(())
+}
+
 /// What the window says next to a contact's name over a conversation:
 /// that the name was changed for display, or that there is no key to write with.
 fn name_note(c: &ContactRec, made: bool) -> &'static str {
