@@ -50,7 +50,7 @@ fn any_ready<T: Send + 'static>(candidates: Vec<T>, deadline: Instant, probe: im
         });
     }
     drop(passed);
-    result.recv_timeout(remaining(deadline)).is_ok()
+    result.recv_timeout(remaining(deadline)).is_ok() && Instant::now() <= deadline
 }
 
 fn peer_header(net: Net, route: &Route, peer: &str, deadline: Instant) -> bool {

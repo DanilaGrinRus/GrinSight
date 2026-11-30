@@ -316,7 +316,7 @@ mod tests {
 
         let source = fly_chain_tips::Source::own(&format!("https://localhost:{}", local.port()))
             .ok_or_else(|| io::Error::other("invalid local test source"))?;
-        let asker = route.asker(fly_chain_tips::Asker::new()?);
+        let asker = route.asker(fly_chain_tips::Asker::new().map_err(|error| io::Error::other(error.to_string()))?);
         // Even an explicitly supplied address never bypasses the route.
         assert!(asker.ask_at(&source, &[local], wait).is_err());
         assert!(asker.ask_header_at(&source, &[local], 1, wait).is_err());

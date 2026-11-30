@@ -91,7 +91,7 @@ pub const TOR_DOWN: &str = "Tor did not come up";
 pub(crate) enum Dial {
     Routed(crate::net::Route),
     /// Through Tor, brought up under this directory when first needed.
-    #[cfg(not(target_os = "emscripten"))]
+    #[cfg(all(not(feature = "test-net"), not(target_os = "emscripten")))]
     Tor {
         /// The data directory of the chain process.
         dir: PathBuf,
@@ -171,7 +171,7 @@ impl Dial {
             Dial::Off => Err(TOR_DOWN.to_string()),
             #[cfg(target_os = "emscripten")]
             Dial::Gateway => crate::net::lookup(host, Some(port)).into_iter().next().ok_or_else(|| "the gateway found no address of the node".to_string()),
-            #[cfg(not(target_os = "emscripten"))]
+            #[cfg(all(not(feature = "test-net"), not(target_os = "emscripten")))]
             Dial::Tor { dir, tor, bridges } => {
                 if tor.is_none() {
                     // lines that are not bridge lines stop Tor here: it is never reached
