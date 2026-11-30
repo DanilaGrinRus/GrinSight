@@ -144,6 +144,13 @@ fn posted_slate(body: &str) -> Result<Vec<u8>, String> {
 }
 
 impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
+    pub(crate) fn suspend_onion_network(&mut self) {
+        if let Some(port) = &mut self.onion.port {
+            port.suspend_network();
+        }
+        self.onion.asks.clear();
+    }
+
     /// Use this Onion port. For hosts that start the Tor process
     /// themselves and for tests.
     pub fn set_onion(&mut self, port: Box<dyn Onion>) {

@@ -112,6 +112,7 @@ pub(crate) struct Glaux {
     mailbox: Option<GlauxMailbox>,
     offline_inbox: (bool, Option<&'static str>),
     problem: Option<String>,
+    connection: Option<crate::chain::TorSwitch>,
 }
 
 impl Glaux {
@@ -131,6 +132,7 @@ impl Glaux {
             mailbox: None,
             offline_inbox: (false, None),
             problem: None,
+            connection: None,
         };
         match load(&this.dir) {
             Ok(settings) => this.settings = settings,
@@ -138,6 +140,15 @@ impl Glaux {
         }
         this.refresh_offline_inbox();
         Ok(this)
+    }
+
+    pub(crate) fn with_connection(mut self, connection: crate::chain::TorSwitch) -> Self {
+        self.connection = Some(connection);
+        self
+    }
+
+    fn may_connect(&self) -> bool {
+        self.connection.as_ref().and_then(|connection| connection.way()).is_none_or(|way| way == crate::connection::Way::Direct)
     }
 
     fn refresh_offline_inbox(&mut self) {
@@ -241,6 +252,9 @@ impl Glaux {
     }
 
     fn start(&self, listen: SocketAddr) -> Result<GlauxMailbox, String> {
+        if !self.may_connect() {
+            return Err("GlauxMail needs permission to use a direct connection".into());
+        }
         GlauxMailbox::start(
             self.identity.clone(),
             listen,
@@ -260,6 +274,9 @@ impl Glaux {
 }
 
 impl GlauxControl for Glaux {
+    fn suspend_network(&mut self) {
+        self.mailbox = None;
+    }
     fn payment_dial(&self, event: &[u8;32]) -> Option<bool> {
         self.mailbox.as_ref()?.payment_dial(event)
     }
@@ -402,7 +419,7 @@ impl GlauxControl for Glaux {
                 // A failed replacement must never leave the previous allowlist active.
                 self.mailbox = None;
             }
-        } else if self.settings.enabled {
+        } else if self.settings.enabled && self.may_connect() {
             if let Some(listen) = self.settings.listen {
                 match self.start(listen) {
                     Ok(mailbox) => {

@@ -5,6 +5,7 @@
 //! ready the core is told the truth: nothing is known about the chain, no
 //! time is confirmed, the next step is unknown, a broadcast is unknown.
 //! "Nothing new" is said only by a chain process that said it.
+use crate::connection::{Route, Way};
 use crate::transport::Phase;
 use fly_paycore_bridge::chain_pipe::{Config, PipeChain, Starting};
 use fly_paycore_bridge::chain_port::{bootstrap, ChainFeed, Level, OldOutputs, Posted, Status, Step, Tip, Unknown};
@@ -58,6 +59,35 @@ pub struct TorSet {
     off: std::sync::atomic::AtomicBool,
     /// Grows with every change of the bridges the host is told of.
     turn: std::sync::atomic::AtomicU64,
+    /// Native applications use an explicit route independently of old switches.
+    route: Mutex<Option<Route>>,
+}
+
+impl TorSet {
+    pub(crate) fn managed(route: Route) -> TorSwitch {
+        Arc::new(Self { route: Mutex::new(Some(route)), ..Self::default() })
+    }
+
+    pub(crate) fn route(&self) -> Option<Route> {
+        self.route.lock().unwrap_or_else(|error| error.into_inner()).clone()
+    }
+
+    pub(crate) fn way(&self) -> Option<Way> {
+        self.route.lock().unwrap_or_else(|error| error.into_inner()).as_ref().map(|route| route.way)
+    }
+
+    pub(crate) fn replace_route(&self, route: Route) {
+        *self.route.lock().unwrap_or_else(|error| error.into_inner()) = Some(route);
+        self.turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    pub(crate) fn onion_allowed(&self) -> bool {
+        self.way().map_or_else(|| !self.load(std::sync::atomic::Ordering::SeqCst), Way::uses_tor)
+    }
+
+    pub(crate) fn bridge_text(&self) -> String {
+        self.route().map_or_else(crate::tor_bridges::text, |route| route.bridges)
+    }
 }
 
 /// The switch itself, as it is set and read.
@@ -73,12 +103,12 @@ pub type TorSwitch = Arc<TorSet>;
 
 /// A switch that starts as `off` says.
 pub fn tor_switch(off: bool) -> TorSwitch {
-    Arc::new(TorSet { off: std::sync::atomic::AtomicBool::new(off), turn: std::sync::atomic::AtomicU64::new(0) })
+    Arc::new(TorSet { off: std::sync::atomic::AtomicBool::new(off), ..TorSet::default() })
 }
 
 /// What the switch says now.
 pub fn tor_is_off(switch: &TorSwitch) -> bool {
-    switch.load(std::sync::atomic::Ordering::SeqCst)
+    switch.way().map_or_else(|| switch.load(std::sync::atomic::Ordering::SeqCst), |way| way == Way::Direct)
 }
 
 /// K201: which change of the bridges is the latest. A process started
@@ -254,8 +284,13 @@ impl HostChain {
 
     fn launch(&mut self) {
         // a process is told at its start what the switch says then
-        self.told_off = tor_is_off(&self.launcher.tor_off);
+        let route = self.launcher.tor_off.route();
+        self.told_off = route.as_ref().map_or_else(|| tor_is_off(&self.launcher.tor_off), |selected| selected.way == Way::Direct);
         self.turn = bridges_turn(&self.launcher.tor_off);
+        if route.as_ref().is_some_and(|selected| selected.way == Way::Pending) {
+            self.down("a network connection has not been selected".into());
+            return;
+        }
         let own_point_digest = match bootstrap::selected(
             Path::new(&self.launcher.data_dir),
             self.launcher.network,
@@ -280,10 +315,10 @@ impl HostChain {
             data_dir: self.launcher.data_dir.clone(),
             peers: self.launcher.peers.clone(),
             start_timeout_secs: START_TIMEOUT_SECS,
-            direct_post: self.launcher.direct_post,
+            direct_post: route.as_ref().map_or(self.launcher.direct_post, |selected| selected.way == Way::Direct),
             tor_off: self.told_off,
             // read at every start: a change is taken up when the process is next started
-            tor_bridges: crate::tor_bridges::text(),
+            tor_bridges: route.map_or_else(crate::tor_bridges::text, |selected| selected.bridges),
         };
         let begun = match self.launcher.inside {
             Some(inside) => inside(&config, CALL_TIMEOUT),
@@ -315,6 +350,9 @@ impl HostChain {
 
     /// Move the state on and return the chain process if it can be asked.
     fn live(&mut self) -> Option<&mut PipeChain> {
+        if self.launcher.tor_off.way() == Some(Way::Pending) {
+            return None;
+        }
         // K201: the bridges were changed - the process that runs on the old
         // lines is let go and one is started at once on the new. With Tor
         // switched off too: the lines it starts with are the ones its Tor
@@ -349,7 +387,7 @@ impl HostChain {
         // told again at the next call if it did not take it up
         let want = tor_is_off(&self.launcher.tor_off);
         if let Stage::Ready(chain) = &mut self.stage {
-            if want != self.told_off && chain.set_tor(want) {
+            if self.launcher.tor_off.way().is_none() && want != self.told_off && chain.set_tor(want) {
                 self.told_off = want;
             }
         }
@@ -367,6 +405,9 @@ impl Drop for HostChain {
 }
 
 impl ChainFeed for HostChain {
+    fn suspend_network(&mut self) {
+        self.down("the network connection is changing".into());
+    }
     fn status(&mut self) -> Option<Status> {
         self.live()?.status()
     }
@@ -389,6 +430,9 @@ impl ChainFeed for HostChain {
         }
     }
     fn post_direct(&mut self, tx: &[u8]) -> Posted {
+        if self.launcher.tor_off.way().is_some() {
+            return self.post(tx);
+        }
         match self.live() {
             Some(chain) => chain.post_direct(tx),
             None => Posted::Unknown,
@@ -446,6 +490,9 @@ impl Link {
 }
 
 impl ChainFeed for Link {
+    fn suspend_network(&mut self) {
+        self.0.borrow_mut().suspend_network();
+    }
     fn status(&mut self) -> Option<Status> {
         self.now()
     }

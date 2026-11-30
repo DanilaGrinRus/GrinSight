@@ -15,6 +15,95 @@ trait FixtureJson {
     fn get_or_null(&self, index: impl serde_json::value::Index) -> &Value;
 }
 
+#[test]
+fn product_routes_require_one_explicit_consent_and_refuse_a_stale_probe() -> TestResult {
+    let tmp = Temp::new("unified-route")?;
+    let prefs = tmp.0.join("nostr-route.json");
+    std::fs::write(&prefs, r#"{"relay":"wss://one.example","direct_chat":true}"#).checked()?;
+    let relay = tmp.relay()?;
+    let mut args = Command::new(HOST);
+    args.arg("--profile").arg(tmp.0.join("p"))
+        .arg("--guard-dir").arg(tmp.0.join("p-guard"))
+        .arg("--chain").arg(CHAIN).arg("--chain-no-tor").arg("--chain-direct-post")
+        .arg("--transport").arg(STUB).arg("--relay").arg(&relay).arg("--nostr-direct-chat");
+    let mut host = Proc::spawn(args)?;
+    let mut other = Proc::start(HOST, &tmp.0, "p", Some(&relay))?;
+    let status = host.status()?;
+    assert_eq!(status.get_or_null("connection").get_or_null("way"), "pending");
+    assert_eq!(status.get_or_null("tor_off"), false);
+    assert_eq!(status.get_or_null("direct_post"), false);
+    assert_eq!(status.get_or_null("transport").get_or_null("direct_chat"), false);
+    assert!(host.call("host.tor", json!({"off": true}))?.is_err());
+    assert!(host.call("host.connection", json!({"action": "direct", "consent": false}))?.is_err());
+
+    let tested = host.ok("host.connection", json!({
+        "action": "tor", "way": "tor", "bridges": "", "network": "test",
+        "checked": true, "expected_way": "pending", "expected_revision": 0,
+    }))?;
+    assert!(tested.get_or_null("checked").as_u64().is_some_and(|value| value > 0));
+    let before_change = tested.get_or_null("revision").clone();
+    assert_eq!(other.status()?.get_or_null("connection").get_or_null("way"), "tor");
+
+    std::fs::write(&prefs, r#"{"relay":"wss://two.example","direct_chat":true}"#).checked()?;
+    host.ok("host.nostr", json!({"enabled": true}))?;
+    assert!(host.status()?.get_or_null("connection").get_or_null("checked").is_null());
+    assert!(host.call("host.connection", json!({
+        "action": "tor", "way": "tor", "bridges": "", "network": "test", "checked": true,
+        "expected_way": "tor", "expected_revision": before_change,
+    }))?.is_err());
+    let direct = host.ok("host.connection", json!({"action":"direct", "consent":true}))?;
+    assert_eq!(direct.get_or_null("way"), "direct");
+    assert!(direct.get_or_null("direct_consent").as_u64().is_some_and(|value| value > 0));
+    let status = host.status()?;
+    assert_eq!(status.get_or_null("tor_off"), true);
+    assert_eq!(status.get_or_null("direct_post"), true);
+    assert_eq!(status.get_or_null("transport").get_or_null("direct_chat"), true);
+    assert_eq!(status.get_or_null("transport").get_or_null("payments_without_tor"), true);
+    assert_eq!(other.status()?.get_or_null("connection").get_or_null("way"), "direct");
+
+    let tor = host.ok("host.connection", json!({
+        "action":"tor", "way":"tor", "bridges":"", "expected_way":"direct",
+    }))?;
+    assert!(tor.get_or_null("direct_consent").is_null());
+    assert_eq!(other.status()?.get_or_null("connection").get_or_null("way"), "tor");
+    Ok(())
+}
+
+#[test]
+fn pending_testnet_profile_does_not_start_helpers_and_route_changes_keep_it_unlocked() -> TestResult {
+    let tmp = Temp::new("pending-route")?;
+    let relay = tmp.relay()?;
+    let mut host = Proc::with_chain(HOST, &tmp.0, "p", Some(&relay), "fixture.invalid")?;
+    let password = "temporary isolated route fixture";
+    host.ok("host.profile.create", json!({"network": "test", "password": password}))?;
+    host.ok("host.unlock", json!({"password": password}))?;
+    let identity = host.ok("paycore.identity.create", json!({}))?;
+    let status = host.status()?;
+    assert_eq!(status.get_or_null("profile"), "unlocked");
+    assert_eq!(status.get_or_null("connection").get_or_null("way"), "pending");
+    assert_eq!(status.get_or_null("chain").get_or_null("starts"), 0);
+    assert_eq!(status.get_or_null("transport").get_or_null("starts"), 0);
+    host.ok("host.connection", json!({
+        "action": "tor", "way": "own",
+        "bridges": "Bridge 192.0.2.1:443 D9918820074DF4B2A4C0C09A8DFF822B843335AF",
+    }))?;
+    wait_for("isolated helpers for the approved route", || {
+        let status = host.status()?;
+        Ok(status.get_or_null("chain").get_or_null("phase") == "ready"
+            && status.get_or_null("transport").get_or_null("phase") == "ready")
+    })?;
+    host.ok("host.connection", json!({"action": "direct", "consent": true}))?;
+    host.ok("host.connection", json!({"action": "tor", "way": "tor", "bridges": ""}))?;
+    wait_for("chain helper replaced after withdrawal of direct permission", || {
+        Ok(host.status()?.get_or_null("chain").get_or_null("starts").as_u64() == Some(3))
+    })?;
+    let status = host.status()?;
+    assert_eq!(status.get_or_null("profile"), "unlocked");
+    assert_eq!(status.get_or_null("tor_off"), false);
+    assert_eq!(host.ok("paycore.identity.get", json!({}))?.get_or_null("public"), identity.get_or_null("public"));
+    Ok(())
+}
+
 impl FixtureJson for Value {
     fn get_or_null(&self, index: impl serde_json::value::Index) -> &Value {
         self.get(index).unwrap_or(&Value::Null)

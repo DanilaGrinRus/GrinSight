@@ -565,7 +565,8 @@ pub(crate) fn open(
     let glaux_dir = glaux_dir(&places.profile, &secrets.instance);
     let glaux = if make_private_dir(&glaux_dir).is_ok() {
         Some(crate::glaux::Glaux::new(&secrets.root, secrets.network.tag(), core.receive_address().ok(), glaux_dir)
-            .map_err(|_| other("GlauxMail keys could not be derived"))?)
+            .map_err(|_| other("GlauxMail keys could not be derived"))?
+            .with_connection(places.tor.clone()))
     } else {
         None
     };

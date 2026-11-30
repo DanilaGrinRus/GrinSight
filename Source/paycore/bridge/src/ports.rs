@@ -155,6 +155,8 @@ pub type MailboxFactory = Box<dyn FnMut(&TransportSpec) -> Result<Box<dyn Mailbo
 
 /// Local controls for the independent GlauxMail transport.
 pub trait GlauxControl: Mailbox {
+    /// Close the direct listener and active exchanges before policy changes.
+    fn suspend_network(&mut self) {}
     /// A payment-only TCP dial: None if absent, true when ready for the wallet to recheck.
     fn payment_dial(&self, _event: &[u8;32]) -> Option<bool> { None }
     /// Release a completed dial whose wallet operation no longer authorizes transmission.

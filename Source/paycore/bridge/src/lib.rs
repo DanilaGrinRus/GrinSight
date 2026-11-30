@@ -623,6 +623,25 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         self.message_wait.clear();
     }
 
+    fn reconfigure_network(
+        &mut self,
+        install: impl FnOnce() -> std::io::Result<()>,
+    ) -> std::io::Result<()> {
+        self.at_tip = false;
+        if let Some(feed) = self.feed.as_mut() {
+            feed.suspend_network();
+        }
+        self.stop_nostr();
+        self.suspend_onion_network();
+        if let Some(glaux) = self.mailboxes.glaux.as_mut() {
+            glaux.suspend_network();
+        }
+        let result = install();
+        self.start_nostr();
+        self.update_glaux_contacts();
+        result
+    }
+
     fn start_nostr(&mut self) {
         let contacts = self.contact_keys();
         let Some(factory) = self.factory.as_mut() else {

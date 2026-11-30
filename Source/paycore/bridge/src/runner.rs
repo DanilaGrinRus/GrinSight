@@ -36,6 +36,7 @@ pub enum RunnerError {
 enum Job {
     Call(String, mpsc::Sender<String>),
     Nostr(Option<NostrFactory>, Box<dyn FnOnce() -> bool + Send>, mpsc::Sender<bool>),
+    Network(Box<dyn FnOnce() -> std::io::Result<()> + Send>, mpsc::Sender<std::io::Result<()>>),
     Stop,
 }
 
@@ -164,6 +165,10 @@ impl Runner {
                             let _ = answer.send(applied);
                             next_round = Instant::now();
                         }
+                        Ok(Job::Network(install, answer)) => {
+                            let _ = answer.send(bridge.reconfigure_network(install));
+                            next_round = Instant::now();
+                        }
                         Ok(Job::Stop) | Err(RecvTimeoutError::Disconnected) => break,
                         Err(RecvTimeoutError::Timeout) => {}
                     }
@@ -222,6 +227,17 @@ impl Runner {
     ) -> Result<bool, RunnerError> {
         let (answer, reply) = mpsc::channel();
         self.submit(Job::Nostr(factory, Box::new(still_allowed), answer))?;
+        reply.recv().map_err(|_| RunnerError::Stopped)
+    }
+
+    /// Finish the current request and close all network ports before installing
+    /// a new route. The journal, signing contexts and durable outboxes stay open.
+    pub fn reconfigure_network(
+        &self,
+        install: impl FnOnce() -> std::io::Result<()> + Send + 'static,
+    ) -> Result<std::io::Result<()>, RunnerError> {
+        let (answer, reply) = mpsc::channel();
+        self.submit(Job::Network(Box::new(install), answer))?;
         reply.recv().map_err(|_| RunnerError::Stopped)
     }
 

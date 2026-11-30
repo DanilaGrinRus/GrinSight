@@ -232,6 +232,8 @@ impl OldOutputs {
 
 /// The chain layer as the wallet sees it.
 pub trait ChainFeed {
+    /// Stop active network work before a host switches its connection policy.
+    fn suspend_network(&mut self) {}
     /// Local checkpoint control. Only metadata and bounded file paths cross
     /// this channel. The chain owner checks the pair and current selection.
     fn checkpoint_control(&mut self, _request: &str) -> Result<String, String> {
