@@ -22,7 +22,7 @@ export component MyContactCard inherits Sheet {
         spacing: 12px;
         Field { label: @tr("Name on the card"); text <=> root.card-name; }
         if root.link == "": Muted {
-            text: @tr("Use up to 40 characters for the name, without line breaks or control characters.");
+            text: @tr("Enter a name of 1 to 40 characters without line breaks or control characters.");
             color: Theme.warn;
         }
         if root.link != "": QrView { text: root.link; max-side: 256px; allow-save: false; }

@@ -2757,8 +2757,6 @@ fn close_sheet(app: &App) {
     });
     app.set_contact_editing(false);
     card_ui::reset(app);
-    app.set_contact_edit_name(SharedString::new());
-    app.set_contact_edit_address(SharedString::new());
     app.set_contact_stored_address(SharedString::new());
     app.set_contact_stored_key(SharedString::new());
     app.set_contact_code(SharedString::new());
@@ -3204,6 +3202,7 @@ fn install_rest(app: &App) {
     let weak = app.as_weak();
     app.on_contact_add(move |typed_name, npub, typed_address| {
         let Some(app) = weak.upgrade() else { return };
+        if app.get_sheet() != 6 || app.get_sheet_busy() { return; }
         let Some(reviewed_card) = card_ui::review_save(&app, npub.trim(), typed_address.trim()) else { return };
         let typed_name = typed_name.trim().to_string();
         if typed_name.is_empty() {
@@ -3334,8 +3333,6 @@ fn install_rest(app: &App) {
         if let Some(app) = for_edit.upgrade() {
             app.set_contact_editing(false);
             card_ui::reset(&app);
-            app.set_contact_edit_name(SharedString::new());
-            app.set_contact_edit_address(SharedString::new());
             app.set_contact_stored_address(SharedString::new());
             app.set_contact_stored_key(SharedString::new());
             app.set_contact_code(SharedString::new());

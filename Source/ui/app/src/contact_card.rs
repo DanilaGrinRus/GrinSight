@@ -101,7 +101,7 @@ fn link(query: &str, testnet: bool) -> Result<Card, Error> {
         return Err(Error::Invalid);
     }
     Ok(Card {
-        name: name.as_deref().map(card_name).transpose()?,
+        name: Some(card_name(name.as_deref().ok_or(Error::Invalid)?)?),
         key: key.as_deref().and_then(nostr_public_key).ok_or(Error::Invalid)?.0,
         address: grin.as_deref().map(|address| wallet_address(address, testnet)).transpose()?,
     })
@@ -126,10 +126,11 @@ fn decode(encoded: &str) -> Result<String, Error> {
 }
 
 fn card_name(input: &str) -> Result<String, Error> {
-    if input.chars().count() > NAME_MAX || input.chars().any(char::is_control) {
+    if input.chars().count() > NAME_MAX || input.chars().any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}')) {
         return Err(Error::Invalid);
     }
-    Ok(foreign_line(input, NAME_MAX).text)
+    let name = foreign_line(input, NAME_MAX).text;
+    if name.is_empty() { Err(Error::Invalid) } else { Ok(name) }
 }
 
 fn wallet_address(input: &str, testnet: bool) -> Result<String, Error> {
@@ -172,14 +173,19 @@ mod tests {
             format!("v=1&n=%FF&k={KEY}"),
             format!("v=1&n={}&k={KEY}", "a".repeat(41)),
             format!("v=2&n=A&k={KEY}"),
-            format!("v=1&k={KEY}&k={KEY}"),
-            format!("v=1&k={KEY}&x=1"),
-            format!("v=1&k={KEY}&a="),
-            format!("v=1&k={KEY}#extra"),
-            "v=1&k=npub1nope".into(),
+            format!("v=1&n=A&k={KEY}&k={KEY}"),
+            format!("v=1&n=A&k={KEY}&x=1"),
+            format!("v=1&n=A&k={KEY}&a="),
+            format!("v=1&n=A&k={KEY}#extra"),
+            format!("v=1&k={KEY}"),
+            format!("v=1&n=&k={KEY}"),
+            format!("v=1&n=%E2%80%AE&k={KEY}"),
+            "v=1&n=A&k=npub1nope".into(),
         ] {
             assert_eq!(paste(&format!("{APP}{fields}"), false), Err(Error::Invalid));
         }
+        assert!(web_link(" ", KEY, "", false).is_none());
+        assert!(web_link("\u{202E}", KEY, "", false).is_none());
     }
 
     #[test]
