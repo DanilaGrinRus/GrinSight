@@ -1700,9 +1700,10 @@ component RecentContacts inherits Card {
             IconBtn { sign: Icons.plus; says: @tr("Add a contact"); clicked => { root.open(6); } }
         }
         if root.contacts.length == 0: Muted { text: @tr("No contacts yet."); font-size: 14px; }
-        for index in root.recent: Rectangle {
+        for index in root.recent: recent-row := Rectangle {
             private property <bool> valid: index >= 0 && index < root.contacts.length;
             private property <Contact> contact: self.valid ? root.contacts[index] : { name: "", initial: "" };
+            private property <length> edit-inset: 5px;
             visible: self.valid;
             min-height: 47px;
             border-radius: 9px;
@@ -1714,7 +1715,7 @@ component RecentContacts inherits Card {
             accessible-action-default => { if self.valid { root.chat(index); } }
             HorizontalLayout {
                 padding-left: 5px;
-                padding-right: 42px;
+                padding-right: edit-button.width + recent-row.edit-inset + 6px;
                 spacing: 7px;
                 VerticalLayout {
                     alignment: center;
@@ -1732,7 +1733,7 @@ component RecentContacts inherits Card {
                 }
                 if contact.unread > 0: VerticalLayout {
                     alignment: center;
-                    Text { text: contact.unread; color: Theme.accent; font-size: 14px; font-weight: 650; }
+                    unread-count := Text { text: contact.unread; color: Theme.accent; font-size: 14px; font-weight: 650; }
                 }
             }
             row-focus := FocusScope {
@@ -1742,8 +1743,8 @@ component RecentContacts inherits Card {
                 }
             }
             row-touch := TouchArea { mouse-cursor: pointer; clicked => { row-focus.focus(); root.chat(index); } }
-            IconBtn {
-                x: parent.width - self.width - 5px;
+            edit-button := IconBtn {
+                x: parent.width - self.width - recent-row.edit-inset;
                 y: (parent.height - self.height) / 2;
                 sign: Icons.edit;
                 says: @tr("Change the contact's details") + " · " + contact.name;

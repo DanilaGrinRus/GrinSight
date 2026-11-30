@@ -583,6 +583,7 @@ fn desktop_conversation_spans_the_deck_and_all_contacts_remain_selectable() -> R
     crate::set_language(&app, "en");
     app.set_contacts(crate::model(["Ana", "Boris", "Chris"].into_iter().map(|name| crate::ui::Contact {
         name: name.into(),
+        unread: if name == "Boris" { 2 } else { 0 },
         ..Default::default()
     }).collect()));
     app.set_recent_contacts(crate::model(vec![1, 0]));
@@ -602,6 +603,9 @@ fn desktop_conversation_spans_the_deck_and_all_contacts_remain_selectable() -> R
     let ops = element(&app, "Dashboard::operations")?;
     assert!((deck.size().width - chat.size().width).abs() < 1.);
     assert!(chat.absolute_position().y >= ops.absolute_position().y + ops.size().height);
+    let unread = element(&app, "RecentContacts::unread-count")?;
+    let edit = button(&app, "Change the contact's details · Boris")?;
+    assert!(unread.absolute_position().x + unread.size().width + 5. <= edit.absolute_position().x);
     assert!(button(&app, "Chris").is_err());
     button(&app, "Boris")?.invoke_accessible_default_action();
     assert_eq!(called.get(), 1);
