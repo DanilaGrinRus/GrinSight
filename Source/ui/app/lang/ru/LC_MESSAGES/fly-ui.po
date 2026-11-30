@@ -2139,8 +2139,8 @@ msgstr "Обновить адрес"
 msgid "Updating the address clears the contact’s check mark."
 msgstr "При смене адреса отметка о сверке исчезнет."
 
-msgid "Use up to 40 characters for the name, without line breaks or control characters."
-msgstr "Имя может содержать до 40 знаков без переносов строк и управляющих символов."
+msgid "Enter a name of 1 to 40 characters without line breaks or control characters."
+msgstr "Введите имя от 1 до 40 знаков без переносов строк и управляющих символов."
 
 msgid "the contact"
 msgstr "контакт"

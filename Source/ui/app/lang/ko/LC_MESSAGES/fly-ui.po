@@ -4893,8 +4893,8 @@ msgstr "주소 업데이트"
 msgid "Updating the address clears the contact’s check mark."
 msgstr "주소를 바꾸면 연락처의 확인 표시가 지워집니다."
 
-msgid "Use up to 40 characters for the name, without line breaks or control characters."
-msgstr "이름은 줄바꿈이나 제어 문자 없이 최대 40자까지 쓸 수 있습니다."
+msgid "Enter a name of 1 to 40 characters without line breaks or control characters."
+msgstr "줄바꿈과 제어 문자 없이 1~40자의 이름을 입력하세요."
 
 msgid "the contact"
 msgstr "연락처"

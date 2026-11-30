@@ -45,7 +45,7 @@ function parseCard(hash) {
   const name = fields.get("n");
   const key = checkedBech32(fields.get("k") ?? "", ["npub"]);
   const address = fields.has("a") ? checkedBech32(fields.get("a"), ["grin", "tgrin"]) : "";
-  if (fields.get("v") !== "1" || !name?.trim() || Array.from(name).length > 40 || /\p{Cc}/u.test(name)
+  if (fields.get("v") !== "1" || !name?.trim() || Array.from(name).length > 40 || /[\p{Cc}\u2028\u2029]/u.test(name)
       || !key || address === null) {
     return null;
   }

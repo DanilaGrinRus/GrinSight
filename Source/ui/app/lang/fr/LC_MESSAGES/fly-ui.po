@@ -4893,8 +4893,8 @@ msgstr "Mettre à jour l’adresse"
 msgid "Updating the address clears the contact’s check mark."
 msgstr "Le changement d’adresse efface la marque de vérification du contact."
 
-msgid "Use up to 40 characters for the name, without line breaks or control characters."
-msgstr "Le nom peut compter jusqu’à 40 caractères, sans saut de ligne ni caractère de contrôle."
+msgid "Enter a name of 1 to 40 characters without line breaks or control characters."
+msgstr "Saisissez un nom de 1 à 40 caractères, sans saut de ligne ni caractère de contrôle."
 
 msgid "the contact"
 msgstr "le contact"

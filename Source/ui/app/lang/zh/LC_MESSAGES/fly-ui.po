@@ -4893,8 +4893,8 @@ msgstr "更新地址"
 msgid "Updating the address clears the contact’s check mark."
 msgstr "更改地址会清除联系人的核对标记。"
 
-msgid "Use up to 40 characters for the name, without line breaks or control characters."
-msgstr "姓名最多 40 个字符，不含换行符或控制字符。"
+msgid "Enter a name of 1 to 40 characters without line breaks or control characters."
+msgstr "请输入 1 至 40 个字符的姓名，不能包含换行符或控制字符。"
 
 msgid "the contact"
 msgstr "联系人"

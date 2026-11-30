@@ -4893,8 +4893,8 @@ msgstr "アドレスを更新"
 msgid "Updating the address clears the contact’s check mark."
 msgstr "アドレスを変更すると連絡先の確認済みマークが消えます。"
 
-msgid "Use up to 40 characters for the name, without line breaks or control characters."
-msgstr "名前は改行と制御文字を除いて 40 文字まで入力できます。"
+msgid "Enter a name of 1 to 40 characters without line breaks or control characters."
+msgstr "改行や制御文字を含まない 1～40 文字の名前を入力してください。"
 
 msgid "the contact"
 msgstr "連絡先"
