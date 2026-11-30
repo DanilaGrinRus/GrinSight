@@ -9,14 +9,29 @@ use std::time::{Duration, Instant};
 
 const BRIDGES_MAX: u64 = 60_000;
 
+enum Candidate {
+    ForeignApi(Source),
+    Peer(String),
+}
+
+impl Candidate {
+    fn configured(address: String) -> Option<Self> {
+        if address.contains("://") {
+            Source::own(&address).map(Self::ForeignApi)
+        } else {
+            Some(Self::Peer(address))
+        }
+    }
+}
+
 fn remaining(deadline: Instant) -> Duration {
     deadline.saturating_duration_since(Instant::now())
 }
 
 /// Check whether a known node can return a tip and its corresponding header
-/// over the exact Tor bridge selection in `bridges`. If `peers` are given,
-/// require a Grin handshake and GetHeaders reply from a configured peer.
-/// The bridge file must exist, even when empty.
+/// over the exact Tor bridge selection in `bridges`. A configured HTTPS
+/// address uses the foreign API. A bare peer address uses a Grin handshake
+/// and GetHeaders reply. The bridge file must exist, even when empty.
 pub fn probe_node(net: Net, directory: &Path, bridges: &Path, peers: Vec<String>, within: Duration) -> bool {
     if net == Net::Automated || within.is_zero() || within > Duration::from_secs(180) || peers.len() > 32 {
         return false;
@@ -31,12 +46,17 @@ pub fn probe_node(net: Net, directory: &Path, bridges: &Path, peers: Vec<String>
     }
     let Some(deadline) = Instant::now().checked_add(within) else { return false };
     let route = Route::tor(directory.to_owned(), chosen);
-    if !peers.is_empty() {
-        return any_ready(peers, deadline, move |peer| peer_header(net, &route, &peer, deadline));
-    }
     let setup = accept::Setup::of(net, directory);
-    let Some(asker) = setup.asker.map(|asker| route.asker(asker)) else { return false };
-    any_ready(setup.sources, deadline, move |source| coherent_header(&asker, &source, deadline))
+    let asker = setup.asker.map(|asker| route.asker(asker));
+    let candidates = if peers.is_empty() {
+        setup.sources.into_iter().map(Candidate::ForeignApi).collect()
+    } else {
+        peers.into_iter().filter_map(Candidate::configured).collect()
+    };
+    any_ready(candidates, deadline, move |candidate| match candidate {
+        Candidate::ForeignApi(source) => asker.as_ref().is_some_and(|asker| coherent_header(asker, &source, deadline)),
+        Candidate::Peer(peer) => peer_header(net, &route, &peer, deadline),
+    })
 }
 
 fn any_ready<T: Send + 'static>(candidates: Vec<T>, deadline: Instant, probe: impl Fn(T) -> bool + Clone + Send + 'static) -> bool {
@@ -84,4 +104,24 @@ fn coherent_header(asker: &Asker, source: &Source, deadline: Instant) -> bool {
     let within = remaining(deadline);
     asker.ask_header_at(source, &[], answer.said.height, within)
         .is_ok_and(|header| header == answer.said)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Candidate, Source};
+
+    #[test]
+    fn configured_foreign_api_and_p2p_candidates_keep_their_protocols() {
+        for (address, host, port, path) in [
+            ("https://node.example", "node.example", 443, "/v2/foreign"),
+            ("https://node.example:13413/grin/v2", "node.example", 13413, "/grin/v2"),
+        ] {
+            assert!(matches!(Candidate::configured(address.into()), Some(Candidate::ForeignApi(Source {
+                host: got_host, port: got_port, path: got_path, ..
+            })) if got_host == host && got_port == port && got_path == path));
+        }
+        assert!(matches!(Candidate::configured("node.example:13414".into()), Some(Candidate::Peer(peer)) if peer == "node.example:13414"));
+        assert!(Candidate::configured("http://node.example".into()).is_none());
+        assert!(Candidate::configured("https://node.example/path?query".into()).is_none());
+    }
 }
