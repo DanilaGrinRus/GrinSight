@@ -1208,7 +1208,7 @@ mod snapshot {
             .unwrap_or(430)
     }
 
-    fn contact_cards(window: &MinimalSoftwareWindow, app: &App, dir: &Path, prefix: &str) -> Result<(), String> {
+    fn contact_cards(window: &Rc<MinimalSoftwareWindow>, app: &App, dir: &Path, prefix: &str) -> Result<(), String> {
         const OWNER: &str = "npub10xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqpkge6d";
         const CONTACT: &str = "npub1ccz8l9zpa47k6vz9gphftsrumpw80rjt3nhnefat4symjhrsnmjs38mnyd";
         let key = app.get_phrase();
