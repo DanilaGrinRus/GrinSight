@@ -4,12 +4,15 @@ const alphabet = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
 const generators = [0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3];
 const cardPage = "https://danilagrinrus.github.io/GrinSight/c/";
 
-function validBech32(value, prefixes) {
-  const separator = value.lastIndexOf("1");
-  const prefix = value.slice(0, separator);
-  const words = Array.from(value.slice(separator + 1), letter => alphabet.indexOf(letter));
+function checkedBech32(value, prefixes) {
+  if (!/^[A-Za-z0-9]+$/.test(value)) return null;
+  const lower = value.toLowerCase();
+  if (value !== lower && value !== value.toUpperCase()) return null;
+  const separator = lower.lastIndexOf("1");
+  const prefix = lower.slice(0, separator);
+  const words = Array.from(lower.slice(separator + 1), letter => alphabet.indexOf(letter));
   if (!prefixes.includes(prefix) || words.length !== 58 || words.includes(-1) || (words[51] & 15) !== 0) {
-    return false;
+    return null;
   }
 
   const codes = Array.from(prefix, letter => letter.charCodeAt(0));
@@ -21,11 +24,11 @@ function validBech32(value, prefixes) {
       if ((high >>> bit) & 1) checksum ^= generators[bit];
     }
   }
-  return checksum === 1;
+  return checksum === 1 ? lower : null;
 }
 
 function parseCard(hash) {
-  if (!hash.startsWith("#") || hash.length > 2048) return null;
+  if (!hash.startsWith("#") || hash.length > 1025 || /[^!-~]/.test(hash) || hash.indexOf("#", 1) !== -1) return null;
   const fields = new Map();
   for (const pair of hash.slice(1).split("&")) {
     const separator = pair.indexOf("=");
@@ -40,14 +43,15 @@ function parseCard(hash) {
   }
 
   const name = fields.get("n");
-  const key = fields.get("k") ?? "";
-  const address = fields.get("a") ?? "";
+  const key = checkedBech32(fields.get("k") ?? "", ["npub"]);
+  const address = fields.has("a") ? checkedBech32(fields.get("a"), ["grin", "tgrin"]) : "";
   if (fields.get("v") !== "1" || !name?.trim() || Array.from(name).length > 40 || /\p{Cc}/u.test(name)
-      || !validBech32(key, ["npub"]) || (address && !validBech32(address, ["grin", "tgrin"]))) {
+      || !key || address === null) {
     return null;
   }
 
-  const displayName = name.replaceAll(/[\p{Cf}\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u3164\uffa0]/gu, "").trim();
+  const displayName = name.replaceAll(/[\p{Cf}\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u3164\uffa0]/gu, "")
+    .replaceAll(/\s+/gu, " ").trim();
   if (!displayName) return null;
   const query = new URLSearchParams({ v: "1", n: name, k: key });
   if (address) query.set("a", address);
