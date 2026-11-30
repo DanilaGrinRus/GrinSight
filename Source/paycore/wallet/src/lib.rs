@@ -37,7 +37,7 @@ use fly_paycore_keys::scan;
 use fly_paycore_store::{
     CommitError, Dir, Guard, GuardCheck, Identity, LockedDir, OpenError, RootKey, Sealed, Store, KIND_RECOVERY,
 };
-use grin_keychain::{ExtKeychain, Identifier, Keychain, SwitchCommitmentType};
+use grin_keychain::{ExtKeychain, Identifier, Keychain, SwitchCommitmentType, IDENTIFIER_SIZE};
 use grin_util::secp::pedersen::{Commitment, RangeProof};
 use sha2::{Digest, Sha256};
 use state::{DraftRec, Event, FoundOut, SendRec, State};
@@ -294,6 +294,8 @@ pub struct OwnOutput {
     pub immature: bool,
     /// Marked "not to be spent" by the owner.
     pub kept: bool,
+    /// Whether the known output key descends from m/0/0.
+    pub main_account: Option<bool>,
 }
 
 /// Prepared send: what to hand to the recipient.
@@ -1387,7 +1389,16 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         self.st
             .unspent_outputs(self.maturity)
             .into_iter()
-            .map(|(o, reserved, immature, kept)| OwnOutput { commit: o.commit.clone(), value: o.value, height: o.height, old: o.old, coinbase: o.coinbase, reserved, immature, kept })
+            .map(|(o, reserved, immature, kept)| {
+                let main_account = (o.key_id.len() == IDENTIFIER_SIZE)
+                    .then(|| Identifier::from_bytes(&o.key_id))
+                    .and_then(|id| fly_paycore_keys::path::classify(&id))
+                    .map(|path| matches!(path, KeyPath::Branch { account: 0, .. } | KeyPath::Legacy { account: 0, .. }));
+                OwnOutput {
+                    commit: o.commit.clone(), value: o.value, height: o.height,
+                    old: o.old, coinbase: o.coinbase, reserved, immature, kept, main_account,
+                }
+            })
             .collect()
     }
 

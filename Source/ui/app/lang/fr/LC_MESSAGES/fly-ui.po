@@ -609,9 +609,6 @@ msgstr "Directement — la manière ordinaire"
 msgid "Do not pay"
 msgstr "Ne payez pas"
 
-msgid "Do not spend"
-msgstr "Ne pas dépenser"
-
 msgid "Do not work without Tor"
 msgstr "Ne pas fonctionner sans Tor"
 
@@ -1311,7 +1308,7 @@ msgstr "Point de départ de la version. L’historique antérieur a été vérif
 
 #. runtime
 msgid "History checked at {} sampled points. Under the sampling assumptions, at least {}.{}% of the claimed work is backed by valid PoW."
-msgstr "L’historique a été vérifié sur {} points d’échantillonnage. Selon les hypothèses d’échantillonnage, au moins {},{} % du travail déclaré est étayé par des preuves de travail valides."
+msgstr "L’historique a été vérifié sur {} points d’échantillonnage. Selon les hypothèses d’échantillonnage, au moins {},{} % du travail déclaré est étayé par des preuves de travail (PoW) valides."
 
 msgid "Release the reserve"
 msgstr "Lever la réserve"
@@ -1602,9 +1599,6 @@ msgstr "Chiffres de synchronisation"
 
 msgid "Take it back"
 msgstr "Reprendre"
-
-msgid "Take small ones along with payments"
-msgstr "Inclure les petites dans les paiements"
 
 msgid "Take the mark off"
 msgstr "Retirer la marque"
@@ -1975,7 +1969,7 @@ msgstr "Le portefeuille n'a pas encore de sorties"
 
 #. runtime
 msgid "The wallet has not taken its first block yet. Wait until the main screen says “Verified”."
-msgstr "Le portefeuille n’a pas encore pris son premier bloc, attendez que l’écran principal indique « Vérifié »."
+msgstr "Le portefeuille n’a pas encore pris son premier bloc, attendez que l’écran principal indique « VÉRIFIÉ »."
 
 #. runtime
 msgid "The wallet is already open"
@@ -1995,7 +1989,7 @@ msgstr "Le portefeuille n’est pas lancé"
 
 #. runtime
 msgid "The wallet is still searching the chain for your old money (see Connection → Search for old money). Sending opens when the search is over: until then the balance is not final."
-msgstr "Le portefeuille recherche encore vos anciens fonds dans la chaîne (Connexion → Rechercher les anciens fonds). Vous pourrez envoyer un paiement à la fin de la recherche. Le solde n’est pas définitif d’ici là."
+msgstr "Le portefeuille recherche encore vos anciens fonds dans la chaîne (Connexion → Recherche d’anciens fonds). Vous pourrez envoyer un paiement à la fin de la recherche. Le solde n’est pas définitif d’ici là."
 
 #. runtime
 msgid "The wallet refused"
@@ -3335,15 +3329,6 @@ msgstr "« Café »"
 msgid "✓ Checked: you compared the check code with this contact"
 msgstr "✓ Vérifié : vous avez comparé le code de vérification avec ce contact"
 
-msgid "✓ Not to be spent"
-msgstr "✓ À ne pas dépenser"
-
-msgid "✓ Small ones go along with payments"
-msgstr "✓ Les petites partent avec les paiements"
-
-msgid "✓ Spend it in this payment"
-msgstr "✓ Le dépenser dans ce paiement"
-
 msgid "✓ checked: the check code was compared"
 msgstr "✓ vérifié : le code de vérification a été comparé"
 
@@ -4492,10 +4477,6 @@ msgid "Save the contact’s Nostr key and Grin address first."
 msgstr "Enregistrez d’abord la clé Nostr et l’adresse Grin du contact."
 
 #. runtime
-msgid "Select at least two spendable outputs."
-msgstr "Sélectionnez au moins deux sorties disponibles à la dépense."
-
-#. runtime
 msgid "The selected outputs have changed. Review them again."
 msgstr "Les sorties sélectionnées ont changé. Vérifiez-les à nouveau."
 
@@ -4530,9 +4511,6 @@ msgstr "La phrase de vérification correspond"
 msgid "Clear selection"
 msgstr "Effacer la sélection"
 
-msgid "Collect into main account (m/0/0)"
-msgstr "Regrouper sur le compte principal (m/0/0)"
-
 msgid "Compare all six words with your contact over a trusted channel, for example by calling them."
 msgstr "Comparez les six mots avec votre contact par un canal de confiance, par exemple par téléphone."
 
@@ -4547,9 +4525,6 @@ msgstr "Clé publique Nostr"
 
 msgid "Save the Grin address before you start the check."
 msgstr "Enregistrez l’adresse Grin avant de commencer la vérification."
-
-msgid "Select at least two available outputs."
-msgstr "Sélectionnez au moins deux sorties disponibles."
 
 msgid "Select output"
 msgstr "Sélectionner la sortie"
@@ -4732,3 +4707,33 @@ msgstr "Changer le mot de passe, revoir les 24 mots, supprimer le portefeuille d
 #. runtime
 msgid "Select spendable outputs."
 msgstr "Sélectionnez les sorties que vous pouvez dépenser."
+
+msgid "Fewer confirmations"
+msgstr "Moins de confirmations"
+
+msgid "More confirmations"
+msgstr "Plus de confirmations"
+
+msgid "Not to be spent"
+msgstr "Ne pas dépenser"
+
+msgid "Take small ones with payments"
+msgstr "Inclure les petites"
+
+msgid "Lock the wallet"
+msgstr "Verrouiller le portefeuille"
+
+msgid "Select outputs"
+msgstr "Sélectionnez des sorties"
+
+msgid "Collect all into one"
+msgstr "Tout regrouper en une sortie"
+
+msgid "Move to main account (m/0/0)"
+msgstr "Transférer vers le compte principal (m/0/0)"
+
+msgid "not on m/0/0"
+msgstr "hors de m/0/0"
+
+msgid "Hold for a second so you don't press it by accident"
+msgstr "Maintenez une seconde pour éviter un appui accidentel."

@@ -355,6 +355,7 @@ struct OutRow {
     /// "spendable", "reserved" or "immature".
     state: String,
     kept: bool,
+    main_account: Option<bool>,
 }
 
 /// What holds an output back from being spent, in words (O51); nothing
@@ -1362,6 +1363,7 @@ fn gather_from(
                     height: out.get("height").and_then(Value::as_u64).unwrap_or(0),
                     state: text(out, "state").unwrap_or_default(),
                     kept: out.get("kept").and_then(Value::as_bool) == Some(true),
+                    main_account: out.get("main_account").and_then(Value::as_bool),
                 });
             }
         }
@@ -1682,7 +1684,8 @@ impl CollectPreview {
         let count = value.get("inputs")?.as_u64()?;
         let amount = value.get("amount")?.as_str()?.parse().ok()?;
         let fee = value.get("fee")?.as_str()?.parse().ok()?;
-        if count < 2 || amount == 0 || inputs.as_ref().is_some_and(|items| usize::try_from(count).ok() != Some(items.len())) {
+        let minimum = if inputs.is_some() { 1 } else { 2 };
+        if count < minimum || amount == 0 || inputs.as_ref().is_some_and(|items| usize::try_from(count).ok() != Some(items.len())) {
             return None;
         }
         Some(Self { inputs, count, amount, fee })
@@ -1701,7 +1704,7 @@ fn collect_params(inputs: Option<&[String]>, plan: bool) -> Value {
 }
 
 fn reviewed_collect_inputs(f: &Flow) -> Option<Vec<String>> {
-    if f.picked.len() < 2 {
+    if f.picked.is_empty() {
         return None;
     }
     let mut inputs: Vec<_> = f.outputs.iter()
@@ -1718,7 +1721,7 @@ fn ask_collect(app: &App, selected: bool) {
     let Some(client) = client() else { return };
     let inputs = if selected {
         let Some(items) = with(|f| reviewed_collect_inputs(f)) else {
-            return sheet_error(app, tr("Select at least two spendable outputs.", "Выберите не меньше двух доступных выходов."));
+            return sheet_error(app, tr("Select spendable outputs.", "Выберите доступные выходы."));
         };
         Some(items)
     } else {
@@ -1778,8 +1781,14 @@ fn show_outputs(app: &App) {
                 block: crate::sync::spaced(o.height).into(),
                 state: out_state(&o.state).into(),
                 free: o.state == "spendable",
+                held: o.state == "reserved",
                 kept: o.kept,
                 picked: f.picked.contains(&o.commit),
+                account: match o.main_account {
+                    None => 0,
+                    Some(true) => 1,
+                    Some(false) => 2,
+                },
             })
             .collect();
         let chosen: Vec<&OutRow> = f.outputs.iter().filter(|o| f.picked.contains(&o.commit)).collect();
@@ -5991,7 +6000,7 @@ mod chip_tests {
         let app = App::new()?;
         wire_more(&app);
         let marked = |commit: &str| OutRow {
-            commit: commit.into(), value: 1, height: 1, state: "spendable".into(), kept: true,
+            commit: commit.into(), value: 1, height: 1, state: "spendable".into(), kept: true, main_account: None,
         };
         let first = marked("aa");
         let second = marked("bb");
@@ -6039,7 +6048,7 @@ mod chip_tests {
         wire_more(&app);
         with(|f| {
             f.outputs = vec![OutRow {
-                commit: "aa".into(), value: 1, height: 1, state: "spendable".into(), kept: false,
+                commit: "aa".into(), value: 1, height: 1, state: "spendable".into(), kept: false, main_account: None,
             }];
             f.picked.clear();
         });
@@ -6066,7 +6075,7 @@ mod chip_tests {
         // O51: what the owner marked is said first
         assert_eq!(held_line(1_000_000_000, 0, 5_000_000_000), "5.00 GRIN marked “not to be spent” · 1.00 GRIN held by a payment under way");
         // O51, K195: the choice for a payment, as the wallet is asked
-        let out = |commit: &str, state: &str, kept: bool| OutRow { commit: commit.into(), value: 1, height: 1, state: state.into(), kept };
+        let out = |commit: &str, state: &str, kept: bool| OutRow { commit: commit.into(), value: 1, height: 1, state: state.into(), kept, main_account: None };
         let outs = [out("aa", "spendable", false), out("bb", "spendable", true), out("cc", "reserved", false)];
         let pick = |names: &[&str]| names.iter().map(|n| (*n).to_string()).collect::<std::collections::BTreeSet<String>>();
         assert_eq!(chosen_params(&outs, &pick(&[]), true), Ok(None), "nothing chosen: the wallet chooses");

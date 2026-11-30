@@ -1,6 +1,6 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme, ThemeName, Device, Settings, Glaux, Files, Qr, Help, Find } from "theme.slint";
-import { Card, Btn, Chip, Heading, Muted, Logo, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, MenuItem } from "parts.slint";
+import { Card, Btn, Chip, Heading, Muted, Logo, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, MenuItem, BtnKind, Segmented, Segment, ToggleChip } from "parts.slint";
 import { ChatPage, ChatBox, ChatWindow, OpsPage, SecuritySheet, PathLine, WalletPaths, WordsSheet, OwnSheet, TorSheet, ChatLine, OpLine, OperationGlyph, ContactCheckAction, ContactPhraseFeedback } from "pages.slint";
 import { AddressLine, CreatePage, RestorePage, SendSheet, SlateSheet, SignSheet, ReceiveSheet, IncomingSheet, InvoiceSheet, ReleaseSheet, ContactSheet, OutputsSheet, Sheet, TextBox, Field, QrView } from "flows.slint";
 import { ReleaseNews, ReleaseFlag, UpdatePhase, UpdateSheet, WalletActions, WalletReleaseLine } from "wallet-header.slint";
@@ -140,7 +140,7 @@ component SyncSheet inherits Sheet {
         alignment: start;
         Btn {
             text: @tr("Save previous checkpoint");
-            accessible-enabled: !root.previous-chain-busy;
+            enabled: !root.previous-chain-busy;
             opacity: root.previous-chain-busy ? 0.5 : 1;
             clicked => { if !root.previous-chain-busy { root.export-previous-chain-checkpoint(); } }
         }
@@ -148,8 +148,9 @@ component SyncSheet inherits Sheet {
     if root.previous-chain-can-delete && !root.confirm-delete: HorizontalLayout {
         alignment: start;
         Btn {
+            kind: danger;
             text: @tr("Delete previous chain data");
-            accessible-enabled: !root.previous-chain-busy;
+            enabled: !root.previous-chain-busy;
             opacity: root.previous-chain-busy ? 0.5 : 1;
             clicked => { if !root.previous-chain-busy { root.confirm-delete = true; } }
         }
@@ -158,13 +159,13 @@ component SyncSheet inherits Sheet {
     if root.confirm-delete: HorizontalLayout {
         spacing: 8px;
         alignment: start;
-        Btn { text: @tr("Delete"); clicked => { root.confirm-delete = false; root.delete-previous-chain(); } }
+        Btn { kind: danger; danger-filled: true; text: @tr("Delete"); clicked => { root.confirm-delete = false; root.delete-previous-chain(); } }
         Btn { text: @tr("Cancel"); clicked => { root.confirm-delete = false; } }
     }
     if root.words.length > 0: Rectangle { height: 1px; background: Theme.line; }
     if root.words.length > 0: HorizontalLayout {
         alignment: start;
-        Btn { text: root.raw ? @tr("Hide what the program reports") : @tr("What the program reports"); font-size: 13px; min-height: 34px; clicked => { root.raw = !root.raw; } }
+        Btn { size: S; text: root.raw ? @tr("Hide what the program reports") : @tr("What the program reports"); clicked => { root.raw = !root.raw; } }
     }
     if root.raw: VerticalLayout {
         spacing: 6px;
@@ -179,7 +180,7 @@ component ReleaseOption inherits HorizontalLayout {
         Text { text: @tr("Check for new versions at startup"); color: Theme.text; font-size: 14px; wrap: word-wrap; }
         Muted { text: ReleaseNews.save-error ? @tr("This choice could not be saved.") : @tr("Checks GitHub through Tor. Paused while Tor is off."); }
     }
-    VerticalLayout { alignment: center; Btn { text: ReleaseNews.enabled ? @tr("On") : @tr("Off"); primary: ReleaseNews.enabled; accessible-label: @tr("Check for new versions at startup"); clicked => { ReleaseNews.enable(!ReleaseNews.enabled); } } }
+    VerticalLayout { alignment: center; ToggleChip { text: ReleaseNews.enabled ? @tr("On") : @tr("Off"); selected: ReleaseNews.enabled; accessible-label: @tr("Check for new versions at startup"); clicked => { ReleaseNews.enable(!ReleaseNews.enabled); } } }
 }
 
 // O73: what belongs to the program rather than to a payment, in one window.
@@ -190,24 +191,18 @@ component SettingsAction inherits HorizontalLayout {
     in property <bool> action-enabled: true;
     spacing: 8px;
     Btn {
-        accessible-enabled: root.action-enabled;
-        opacity: root.action-enabled ? 1 : 0.5;
+        enabled: root.action-enabled;
         text: root.label;
-        font-size: 14px;
-        compact-caption: true;
-        min-height: max(38px, self.caption-height + 10px);
         horizontal-stretch: 1;
         clicked => { if root.action-enabled { root.run(); } }
     }
     VerticalLayout { alignment: center; Ask { title: root.label; text: root.explanation; } }
 }
 
-component LanguageButton inherits Btn {
+component LanguageButton inherits Segment {
     in property <string> code;
+    selected: Settings.language == code;
     font-family: code == "ja" || code == "zh" || code == "ko" ? "Wallet CJK" : "Inter";
-    primary: Settings.language == code;
-    min-height: 38px;
-    font-size: 15px;
     clicked => { Settings.select-language(code); }
 }
 
@@ -242,9 +237,6 @@ component AppearanceOption inherits VerticalLayout {
     value-button := Btn {
         text: root.value + "  ›";
         accessible-label: root.label + " · " + root.value;
-        font-size: 14px;
-        compact-caption: true;
-        min-height: max(44px, self.caption-height + 8px);
         clicked => { root.choose(); }
     }
 }
@@ -263,9 +255,6 @@ component SettingsEntry inherits HorizontalLayout {
         alignment: center;
         Btn {
             text: root.action;
-            font-size: 14px;
-            compact-caption: true;
-            min-height: max(40px, self.caption-height + 8px);
             clicked => { root.run(); }
         }
     }
@@ -276,7 +265,7 @@ component SettingsSaveError inherits VerticalLayout {
     Text { text: Settings.apply-error == "" ? @tr("This choice could not be saved.") : Settings.apply-error; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
     HorizontalLayout {
         alignment: start;
-        Btn { text: @tr("Try again"); height: 36px; clicked => { Settings.retry-save(); } }
+        Btn { size: S; text: @tr("Try again"); clicked => { Settings.retry-save(); } }
     }
 }
 
@@ -339,29 +328,20 @@ component SettingsSheet inherits Sheet {
             max-width: root.narrow ? 10000px : 165px;
             horizontal-stretch: root.narrow ? 1 : 0;
             alignment: start;
-            SettingsSection {
-                GridLayout {
-                    spacing: 6px;
-                    for item[i] in [
-                        { label: @tr("Appearance"), pane: SettingsCategory.appearance },
-                        { label: @tr("Security"), pane: SettingsCategory.security },
-                        { label: @tr("Network"), pane: SettingsCategory.network },
-                        { label: @tr("Recovery"), pane: SettingsCategory.recovery },
-                        { label: @tr("Updates"), pane: SettingsCategory.updates },
-                    ]: category-button := Btn {
-                        row: root.narrow ? (i < 3 ? 0 : 1) : i;
-                        col: root.narrow ? mod(i, 3) : 0;
-                        text: item.label;
-                        accessible-checkable: true;
-                        accessible-checked: root.category == item.pane;
-                        primary: root.category == item.pane;
-                        font-size: 14px;
-                        compact-caption: true;
-                        min-height: max(38px, self.caption-height + 10px);
-                        preferred-width: 0px;
-                        horizontal-stretch: 1;
-                        clicked => { root.category = item.pane; }
-                    }
+            Segmented {
+                for item[i] in [
+                    { label: @tr("Appearance"), pane: SettingsCategory.appearance },
+                    { label: @tr("Security"), pane: SettingsCategory.security },
+                    { label: @tr("Network"), pane: SettingsCategory.network },
+                    { label: @tr("Recovery"), pane: SettingsCategory.recovery },
+                    { label: @tr("Updates"), pane: SettingsCategory.updates },
+                ]: category-button := Segment {
+                    row: root.narrow ? floor(i / 2) : i;
+                    col: root.narrow ? mod(i, 2) : 0;
+                    text: item.label;
+                    selected: root.category == item.pane;
+                    horizontal-stretch: 1;
+                    clicked => { root.category = item.pane; }
                 }
             }
         }
@@ -383,9 +363,8 @@ component SettingsSheet inherits Sheet {
                 HorizontalLayout {
                     alignment: start;
                     font-license := Btn {
+                        size: S;
                         text: @tr("Font license");
-                        font-size: 13px;
-                        min-height: 36px;
                         clicked => {
                             Help.title = @tr("Font license");
                             Help.text = Settings.font-license;
@@ -462,7 +441,7 @@ component SettingsSheet inherits Sheet {
                     Muted { text: root.checkpoint-preview; }
                     HorizontalLayout {
                         spacing: 8px;
-                        Btn { text: @tr("Use this comparison point"); compact-caption: true; min-height: max(44px, self.caption-height + 10px); primary: true; horizontal-stretch: 1; clicked => { root.confirm-checkpoint(); } }
+                        Btn { kind: primary; size: L; text: @tr("Use this comparison point"); horizontal-stretch: 1; clicked => { root.confirm-checkpoint(); } }
                         Btn { text: @tr("Cancel"); horizontal-stretch: 0; clicked => { root.cancel-checkpoint(); } }
                     }
                 }
@@ -514,10 +493,9 @@ component SettingsSheet inherits Sheet {
                     HorizontalLayout {
                         spacing: 8px;
                         Btn {
+                            kind: primary;
+                            size: L;
                             text: root.confirmation == 5 ? @tr("Remove comparison point") : root.confirmation == 6 ? @tr("Do not save the transfer file") : root.confirmation == 2 ? @tr("Verify and lock") : @tr("Return to the release checkpoint");
-                            compact-caption: true;
-                            min-height: max(44px, self.caption-height + 10px);
-                            primary: true;
                             horizontal-stretch: 1;
                             clicked => {
                                 if root.confirmation == 5 { root.remove-waypoint(); }
@@ -557,7 +535,7 @@ component FoldHeading inherits Rectangle {
     in property <length> title-size: 15px;
     in property <int> title-weight: 600;
     callback toggle();
-    min-height: 34px;
+    min-height: Device.phone ? 44px : 34px;
     border-radius: 8px;
     background: touch.has-hover || focus.has-focus ? Theme.soft : transparent;
     accessible-role: button;
@@ -631,7 +609,7 @@ component ProblemsCard inherits Card {
             Muted { text: p.when; font-size: 12px; }
             if p.detail != "": Text { text: p.detail; color: Theme.muted; font-family: "DejaVu Sans Mono"; font-size: 12px; wrap: char-wrap; }
             Muted { text: p.help; font-size: 12px; }
-            if p.restart: HorizontalLayout { alignment: start; Btn { text: @tr("Restart the wallet"); font-size: 13px; min-height: 30px; clicked => { root.restart(); } } }
+            if p.restart: HorizontalLayout { alignment: start; Btn { size: S; text: @tr("Restart the wallet"); clicked => { root.restart(); } } }
         }
         if root.collapsed-more != "" && root.collapsed: Muted { text: root.collapsed-more; font-size: 12px; }
         if root.more != "" && !root.collapsed: Muted { text: root.more; font-size: 12px; }
@@ -643,28 +621,45 @@ component Toggle inherits Rectangle {
     in property <string> label;
     in property <bool> enabled: true;
     width: 44px;
-    height: 26px;
-    border-radius: 13px;
-    background: on ? Theme.accent : Theme.line;
+    height: Device.phone ? 44px : 26px;
     accessible-role: checkbox;
     accessible-checkable: true;
-    accessible-checked: on;
+    accessible-checked: root.on;
     accessible-enabled: root.enabled;
     accessible-action-default => { if root.enabled { root.toggled(!root.on); } }
-    accessible-label: label;
+    accessible-label: root.label;
     Rectangle {
-        width: 20px;
-        height: 20px;
-        border-radius: 10px;
-        x: root.on ? parent.width - self.width - 3px : 3px;
-        y: 3px;
-        background: root.on ? Theme.on-accent : Theme.text;
-        animate x { duration: 120ms; }
+        width: parent.width;
+        height: 26px;
+        y: (parent.height - self.height) / 2;
+        border-radius: 13px;
+        border-width: focus.has-focus ? 2px : 0px;
+        border-color: root.on ? Theme.on-accent : Theme.accent;
+        background: root.on ? Theme.accent : Theme.line;
+        Rectangle {
+            width: 20px;
+            height: 20px;
+            border-radius: 10px;
+            x: root.on ? parent.width - self.width - 3px : 3px;
+            y: 3px;
+            background: root.on ? Theme.on-accent : Theme.text;
+            animate x { duration: 120ms; }
+        }
     }
     callback toggled(bool);
+    focus := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if event.text == " " || event.text == "\n" {
+                root.toggled(!root.on);
+                return accept;
+            }
+            reject
+        }
+    }
     TouchArea {
         enabled: root.enabled;
-        clicked => { root.toggled(!root.on); }
+        clicked => { focus.focus(); root.toggled(!root.on); }
     }
 }
 
@@ -699,7 +694,8 @@ component RelayOptions inherits VerticalLayout {
     }
     spacing: 8px;
     if root.show-button: Btn {
-        text: @tr("Nostr relay settings"); font-size: 13px; min-height: 34px;
+        size: S;
+        text: @tr("Nostr relay settings");
         clicked => { root.toggle-editor(); }
     }
     if root.editing: VerticalLayout {
@@ -718,22 +714,17 @@ component RelayOptions inherits VerticalLayout {
         }
         Rectangle { height: 1px; background: Theme.line; }
         Muted { text: @tr("Relay connection"); font-size: 13px; font-weight: 700; }
-        HorizontalLayout {
-            spacing: 6px;
-            for item in [
+        Segmented {
+            for item[i] in [
                 { label: "Tor", route: RelayRoute.tor },
                 { label: @tr("Direct"), route: RelayRoute.direct },
-                { label: "SOCKS5", route: RelayRoute.proxy }
-            ]: Btn {
+                { label: "SOCKS5", route: RelayRoute.proxy },
+            ]: Segment {
+                row: 0;
+                col: i;
                 text: item.label;
-                primary: root.route == item.route;
-                accessible-checkable: true;
-                accessible-checked: root.route == item.route;
-                font-size: 14px;
-                compact-caption: true;
-                preferred-width: 0px;
+                selected: root.route == item.route;
                 horizontal-stretch: 1;
-                min-height: max(38px, self.caption-height + 8px);
                 clicked => {
                     if root.route != item.route {
                         root.payment-choice = false;
@@ -762,9 +753,10 @@ component RelayOptions inherits VerticalLayout {
         HorizontalLayout {
             spacing: 8px;
             Btn {
+                kind: primary;
+                size: L;
                 text: @tr("Save");
-                primary: true;
-                accessible-enabled: root.loaded-settings != "";
+                enabled: root.loaded-settings != "";
                 clicked => {
                     if root.loaded-settings != "" && Settings.save-relay-route(
                         root.loaded-settings, root.chat-relays, root.payment-relays,
@@ -782,25 +774,22 @@ component RelayOptions inherits VerticalLayout {
 
 enum StartPanel { network, tor, nostr, updates }
 
-component StartTabs inherits Rectangle {
+component StartTabs inherits Segmented {
     in-out property <StartPanel> selected: network;
     private property <bool> narrow: self.width < 355px;
     private property <int> count: ReleaseNews.available ? 4 : 3;
-    height: narrow ? 78px : 36px;
     for tab[i] in [
         { label: @tr("Network"), panel: StartPanel.network },
         { label: "Tor", panel: StartPanel.tor },
         { label: "Nostr", panel: StartPanel.nostr },
         { label: @tr("Updates"), panel: StartPanel.updates },
-    ]: Btn {
+    ]: Segment {
         visible: i < root.count;
-        x: (root.narrow && i >= 2 ? i - 2 : i) * (self.width + 4px);
-        y: root.narrow && i >= 2 ? 42px : 0px;
-        width: (root.width + 4px) / (root.narrow ? 2 : root.count) - 4px;
-        height: 36px;
+        row: root.narrow ? floor(i / 2) : 0;
+        col: root.narrow ? mod(i, 2) : i;
         text: tab.label;
-        font-size: 13px;
-        primary: root.selected == tab.panel;
+        selected: root.selected == tab.panel;
+        horizontal-stretch: 1;
         clicked => { root.selected = tab.panel; }
     }
 }
@@ -860,10 +849,9 @@ component StorageWarning inherits VerticalLayout {
         VerticalLayout {
             alignment: center;
             Btn {
+                size: S;
                 text: root.action;
-                font-size: 14px;
-                min-height: 34px;
-                accessible-enabled: root.available;
+                enabled: root.available;
                 clicked => { if (root.available) { root.run(); } }
             }
         }
@@ -887,9 +875,7 @@ component StorageWarning inherits VerticalLayout {
         alignment: start;
         Btn {
             text: root.action;
-            font-size: 14px;
-            min-height: 44px;
-            accessible-enabled: root.available;
+            enabled: root.available;
             clicked => { if (root.available) { root.run(); } }
         }
     }
@@ -912,6 +898,19 @@ component StorageAccessSheet inherits Sheet {
         alignment: start;
         check-again := Btn { text: @tr("Check access"); clicked => { root.check(); } }
     }
+}
+
+component LoginNetworkMode inherits Segmented {
+    in-out property <bool> testnet;
+    Segment { row: 0; col: 0; text: "Mainnet"; selected: !root.testnet; horizontal-stretch: 1; clicked => { root.testnet = false; } }
+    Segment { row: 0; col: 1; text: "Testnet"; selected: root.testnet; horizontal-stretch: 1; clicked => { root.testnet = true; } }
+}
+
+component LoginNetworkDescription inherits OptionRow {
+    in property <bool> fixed-network;
+    title: @tr("Network");
+    why: @tr("Mainnet is real GRIN. Testnet is practice coins that are worth nothing.");
+    note: root.fixed-network ? @tr("The network was chosen when the wallet was made") : @tr("For a new wallet");
 }
 
 component Login inherits Rectangle {
@@ -987,19 +986,17 @@ component Login inherits Rectangle {
     Btn {
         x: 16px;
         y: root.width < 600px ? 8px : 20px;
-        width: self.min-width;
-        height: 40px;
+        width: self.preferred-width;
+        height: self.min-height;
         text: @tr("Theme: ") + Theme.label;
-        font-size: 13px;
         clicked => { Theme.next(); Settings.save(); }
     }
     Btn {
         x: parent.width - self.width - 16px;
         y: root.width < 600px ? 8px : 20px;
-        width: self.min-width;
-        height: 40px;
+        width: self.preferred-width;
+        height: self.min-height;
         text: Settings.language.to-uppercase();
-        font-size: 13px;
         clicked => { Settings.choose-language = true; }
     }
     login-scroll := ScrollView {
@@ -1116,31 +1113,32 @@ component Login inherits Rectangle {
             }
             if root.error != "": Text { text: root.error; color: Theme.warn; font-size: 14px; wrap: word-wrap; horizontal-alignment: center; }
             if Settings.save-failed || Settings.network-save-failed || Settings.apply-error != "": SettingsSaveError { }
-            if root.has-profile: Btn { text: root.busy ? @tr("Unlocking…") : @tr("Unlock"); primary: true; height: 52px; font-size: 16px; clicked => { root.submit(); } }
+            if root.has-profile: Btn { kind: primary; size: L; busy: root.busy; busy-text: @tr("Unlocking…"); text: @tr("Unlock"); clicked => { root.submit(); } }
             if root.opening-elapsed != "": Muted {
                 text: root.opening-elapsed;
                 horizontal-alignment: center;
             }
-            if !root.has-profile: Btn { text: @tr("Create a wallet"); primary: true; height: 52px; font-size: 16px; clicked => { root.create(); } }
+            if !root.has-profile: Btn { kind: primary; size: L; text: @tr("Create a wallet"); clicked => { root.create(); } }
             // O58: the three buttons stand together above the options, so that
             // restoring is seen without scrolling, whatever the options take
-            if !root.has-profile || !root.live: Btn { text: Device.phone ? @tr("Restore from words") : @tr("Restore a wallet from words"); height: 46px; clicked => { root.restore(); } }
-            Btn { text: root.options-open ? @tr("Hide options") : @tr("Options"); height: 36px; font-size: 14px; clicked => { root.options-open = !root.options-open; } }
+            if !root.has-profile || !root.live: Btn { text: Device.phone ? @tr("Restore from words") : @tr("Restore a wallet from words"); clicked => { root.restore(); } }
+            Btn { leading-icon: Icons.settings; text: root.options-open ? @tr("Hide options") : @tr("Options"); clicked => { root.options-open = !root.options-open; } }
             if root.options-open: Card {
                 VerticalLayout {
                     padding: 8px;
                     spacing: 5px;
                     StartTabs { selected <=> root.options-panel; }
-                    if root.options-panel == StartPanel.network: OptionRow {
-                        title: @tr("Network");
-                        why: @tr("Mainnet is real GRIN. Testnet is practice coins that are worth nothing.");
-                        note: root.has-profile && root.live ? @tr("The network was chosen when the wallet was made") : @tr("For a new wallet");
-                        HorizontalLayout {
-                            alignment: center;
-                            spacing: 4px;
-                            Btn { text: "Mainnet"; font-size: 13px; primary: !root.testnet; clicked => { root.testnet = false; } }
-                            Btn { text: "Testnet"; font-size: 13px; primary: root.testnet; clicked => { root.testnet = true; } }
+                    if root.options-panel == StartPanel.network && !Device.phone: LoginNetworkDescription {
+                        fixed-network: root.has-profile && root.live;
+                        LoginNetworkMode { testnet <=> root.testnet; }
+                    }
+                    if root.options-panel == StartPanel.network && Device.phone: VerticalLayout {
+                        spacing: 6px;
+                        LoginNetworkDescription {
+                            fixed-network: root.has-profile && root.live;
+                            last: true;
                         }
+                        LoginNetworkMode { testnet <=> root.testnet; }
                     }
                     // one row and one window for both: they are set together (О34)
                     if root.options-panel == StartPanel.network: OptionRow {
@@ -1148,7 +1146,7 @@ component Login inherits Rectangle {
                         last: true;
                         why: @tr("Add a node you run to the sources this wallet asks.");
                         note: root.start-point + "\n" + root.own-nodes;
-                        VerticalLayout { alignment: center; Btn { text: @tr("Set"); font-size: 13px; clicked => { root.options(); } } }
+                        VerticalLayout { alignment: center; Btn { text: @tr("Set"); clicked => { root.options(); } } }
                     }
                     if root.options-panel == StartPanel.tor: OptionRow {
                         title: "Tor";
@@ -1159,7 +1157,7 @@ component Login inherits Rectangle {
                         HorizontalLayout {
                             spacing: 10px;
                             alignment: end;
-                            if root.tor-on: VerticalLayout { alignment: center; Btn { text: @tr("Bridges"); font-size: 13px; clicked => { root.tor-options(); } } }
+                            if root.tor-on: VerticalLayout { alignment: center; Btn { text: @tr("Bridges"); clicked => { root.tor-options(); } } }
                             VerticalLayout { alignment: center; Toggle { on: root.tor-on; label: "Tor"; enabled: !root.busy; toggled(v) => { root.switch-tor(v); } } }
                         }
                     }
@@ -1184,7 +1182,7 @@ component Login inherits Rectangle {
                         spacing: 5px;
                         Btn {
                             text: @tr("Find profiles");
-                            accessible-enabled: !root.busy && !root.profile-search-busy;
+                            enabled: !root.busy && !root.profile-search-busy;
                             clicked => {
                                 if !root.busy && !root.profile-search-busy {
                                     root.move-profile-index = -1;
@@ -1202,12 +1200,12 @@ component Login inherits Rectangle {
                                 Muted { text: candidate.hint; }
                                 if candidate.move-allowed && root.move-profile-index != index: Btn {
                                     text: @tr("Move profile");
-                                    accessible-enabled: !root.busy && !root.profile-search-busy;
+                                    enabled: !root.busy && !root.profile-search-busy;
                                     clicked => { if !root.busy && !root.profile-search-busy { root.move-profile-index = index; } }
                                 }
                                 if candidate.select-allowed: Btn {
                                     text: @tr("Choose this profile");
-                                    accessible-enabled: !root.busy && !root.profile-search-busy;
+                                    enabled: !root.busy && !root.profile-search-busy;
                                     clicked => { if !root.busy && !root.profile-search-busy { root.select-profile(index); } }
                                 }
                                 if root.move-profile-index == index: VerticalLayout {
@@ -1217,9 +1215,10 @@ component Login inherits Rectangle {
                                         spacing: 5px;
                                         Btn { text: @tr("Cancel"); clicked => { root.move-profile-index = -1; } }
                                         Btn {
+                                            kind: primary;
+                                            size: L;
                                             text: @tr("Move");
-                                            primary: true;
-                                            accessible-enabled: !root.busy && !root.profile-search-busy;
+                                            enabled: !root.busy && !root.profile-search-busy;
                                             clicked => {
                                                 if !root.busy && !root.profile-search-busy {
                                                     root.move-profile-index = -1;
@@ -1266,14 +1265,13 @@ component OutputScanSheet inherits Sheet {
     if root.active: HorizontalLayout {
         spacing: 8px;
         Text { text: @tr("Output scan in progress"); color: Theme.accent; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
-        scan-details := Btn { text: @tr("Details"); horizontal-stretch: 0; clicked => { root.details(); } }
+        scan-details := Btn { kind: text; text: @tr("Details"); horizontal-stretch: 0; clicked => { root.details(); } }
     }
     if !root.active: start-scan := Btn {
+        kind: primary;
+        size: L;
         text: @tr("Start full output scan");
-        compact-caption: true;
-        min-height: max(44px, self.caption-height + 10px);
-        primary: !root.blocked && !root.submitting;
-        accessible-enabled: !root.blocked && !root.submitting;
+        enabled: !root.blocked && !root.submitting;
         clicked => { if (!root.blocked && !root.submitting) { root.start(); } }
     }
 }
@@ -1337,26 +1335,35 @@ component BalanceCard inherits Card {
             spacing: 6px;
             if !root.narrow: Muted { text: root.balance-note; font-size: 14px; vertical-alignment: center; overflow: elide; min-width: 0px; horizontal-stretch: 1; }
             if root.narrow: Rectangle { horizontal-stretch: 1; }
-            Btn { text: @tr("Outputs"); font-size: 13px; min-height: root.narrow ? 44px : 34px; horizontal-stretch: 0; clicked => { root.open(13); } }
+            Btn { kind: text; size: S; text: @tr("Outputs"); horizontal-stretch: 0; clicked => { root.open(13); } }
             if root.scan-available: find-outputs := Btn {
+                kind: text;
+                size: S;
                 text: @tr("Find old outputs");
-                font-size: 13px;
-                min-height: root.narrow ? 44px : 34px;
                 horizontal-stretch: 0;
                 clicked => { root.open(22); }
             }
         }
         // Keep the actions in the same place when a pending payment appears.
-        if !root.narrow || root.incoming != "": HorizontalLayout {
+        if !Device.phone && (!root.narrow || root.incoming != ""): HorizontalLayout {
             min-height: 28px;
             max-height: 28px;
             alignment: start;
             if root.incoming != "": Chip { text: root.incoming; text-size: 15px; }
         }
-        HorizontalLayout {
+        if Device.phone && root.incoming != "": HorizontalLayout {
+            spacing: 8px;
+            VerticalLayout {
+                alignment: start;
+                padding-top: 5px;
+                Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Theme.warn; }
+            }
+            Text { text: root.incoming; color: Theme.warn; font-size: 14px; wrap: word-wrap; min-width: 0px; horizontal-stretch: 1; }
+        }
+        if !Device.phone: HorizontalLayout {
             spacing: 10px;
-            Btn { text: @tr("Send"); leading-icon: root.narrow ? "" : Icons.outgoing-payment; primary: true; height: 48px; horizontal-stretch: 1; font-size: 16px; clicked => { root.open(1); } }
-            Btn { text: @tr("Receive"); leading-icon: root.narrow ? "" : Icons.incoming-payment; height: 48px; horizontal-stretch: 1; font-size: 16px; clicked => { root.open(4); } }
+            Btn { kind: primary; size: L; text: @tr("Send"); leading-icon: root.narrow ? "" : Icons.outgoing-payment; horizontal-stretch: 1; clicked => { root.open(1); } }
+            Btn { kind: tonal; size: L; text: @tr("Receive"); leading-icon: root.narrow ? "" : Icons.incoming-payment; horizontal-stretch: 1; clicked => { root.open(4); } }
         }
     }
 }
@@ -1386,8 +1393,8 @@ component WaitCard inherits Card {
                 padding: 10px;
                 spacing: 10px;
                 Text { text: w.who + " " + w.what; color: Theme.text; font-size: 14px; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
-                Btn { text: w.action; primary: true; font-size: 13px; height: 38px; clicked => { root.act(i, true); } }
-                if w.second != "": Btn { text: w.second; font-size: 13px; height: 38px; clicked => { root.act(i, false); } }
+                Btn { kind: tonal; size: S; text: w.action; clicked => { root.act(i, true); } }
+                if w.second != "": Btn { size: S; text: w.second; clicked => { root.act(i, false); } }
             }
             if root.narrow: VerticalLayout {
                 padding: 10px;
@@ -1395,8 +1402,8 @@ component WaitCard inherits Card {
                 Text { text: w.who + " " + w.what; color: Theme.text; font-size: 14px; wrap: word-wrap; }
                 HorizontalLayout {
                     spacing: 8px;
-                    Btn { text: w.action; primary: true; font-size: 13px; height: 40px; horizontal-stretch: 1; clicked => { root.act(i, true); } }
-                    if w.second != "": Btn { text: w.second; font-size: 13px; height: 40px; horizontal-stretch: 1; clicked => { root.act(i, false); } }
+                    Btn { kind: tonal; text: w.action; horizontal-stretch: 1; clicked => { root.act(i, true); } }
+                    if w.second != "": Btn { text: w.second; horizontal-stretch: 1; clicked => { root.act(i, false); } }
                 }
             }
           }
@@ -1404,18 +1411,6 @@ component WaitCard inherits Card {
     }
 }
 
-component DeliveryButton inherits Btn {
-    in property <length> tap-height: 36px;
-    min-width: 0px;
-    min-height: max(root.tap-height, root.caption-height + 8px);
-    preferred-width: 0px;
-    horizontal-stretch: 1;
-    compact-caption: true;
-    font-size: 13px;
-    font-weight: root.primary ? 700 : 500;
-    accessible-checkable: true;
-    accessible-checked: root.primary;
-}
 
 component RequisitesCard inherits Card {
     in property <[string]> address-groups;
@@ -1439,8 +1434,6 @@ component RequisitesCard inherits Card {
     property <bool> collapsed: Settings.requisites-collapsed;
     property <bool> contact-route: Settings.contact-route(root.tor-on, root.nostr-on);
     property <bool> non-tor-route: (Settings.direct-chat || Settings.chat-proxy != "") && root.contact-route;
-    property <length> delivery-height: root.narrow ? 44px : 36px;
-    property <length> action-side: root.narrow ? 44px : 32px;
     VerticalLayout {
         padding: root.narrow ? 14px : 12px;
         spacing: root.narrow ? 6px : 4px;
@@ -1474,7 +1467,6 @@ component RequisitesCard inherits Card {
             copyable: root.address-full != "";
             with-qr: true;
             compact-controls: true;
-            action-side: root.action-side;
             show-groups: !root.collapsed;
             per-row: root.address-columns;
         }
@@ -1509,7 +1501,6 @@ component RequisitesCard inherits Card {
                 IconBtn {
                     sign: root.copied ? Icons.tick : Icons.copy;
                     says: root.copied ? @tr("Key copied") : @tr("Copy the key");
-                    side: root.action-side;
                     clicked => { key-box.select-all(); key-box.copy(); key-box.clear-selection(); root.copied = true; }
                 }
             }
@@ -1518,7 +1509,6 @@ component RequisitesCard inherits Card {
                 IconBtn {
                     sign: Icons.qr;
                     says: root.key-qr ? @tr("Hide the message key QR code") : @tr("QR code for the message key");
-                    side: root.action-side;
                     clicked => { root.key-qr = !root.key-qr; }
                 }
             }
@@ -1533,8 +1523,6 @@ component RequisitesCard inherits Card {
         }
         if !root.identity-made: Btn {
             text: @tr("Create a message key");
-            font-size: 13px;
-            compact-caption: true;
             clicked => { root.make-identity(); }
         }
         if root.identity-made && root.key-qr: QrView { text: root.phrase; max-side: 232px; }
@@ -1546,27 +1534,39 @@ component RequisitesCard inherits Card {
                 text: @tr("The delivery window for a saved payment reply expired. Check the payment in Recent payments.");
                 color: Theme.warn; wrap: word-wrap;
             }
-            Btn { text: @tr("Dismiss"); min-height: 32px; clicked => { Glaux.reply-window-expired = false; } }
+            Btn { size: S; text: @tr("Dismiss"); clicked => { Glaux.reply-window-expired = false; } }
         }
         HorizontalLayout {
             spacing: 6px;
-            network-delivery := DeliveryButton {
-                text: root.non-tor-route ? "Nostr" : "Tor";
-                primary: (root.tor-on || root.contact-route) && !Settings.by-hand;
-                tap-height: root.delivery-height;
-                clicked => { Settings.by-hand = false; Settings.save(); }
+            Segmented {
+                horizontal-stretch: 2;
+                network-delivery := Segment {
+                    row: 0;
+                    col: 0;
+                    text: root.non-tor-route ? "Nostr" : "Tor";
+                    selected: (root.tor-on || root.contact-route) && !Settings.by-hand;
+                    preferred-width: 0px;
+                    horizontal-stretch: 1;
+                    clicked => { Settings.by-hand = false; Settings.save(); }
+                }
+                manual-delivery := Segment {
+                    row: 0;
+                    col: 1;
+                    text: @tr("By hand");
+                    selected: Settings.by-hand || (!Glaux.enabled && !root.tor-on && !root.contact-route);
+                    preferred-width: 0px;
+                    horizontal-stretch: 1;
+                    clicked => { Settings.by-hand = true; Settings.save(); }
+                }
             }
-            manual-delivery := DeliveryButton {
-                text: @tr("By hand");
-                primary: Settings.by-hand || (!Glaux.enabled && !root.tor-on && !root.contact-route);
-                tap-height: root.delivery-height;
-                clicked => { Settings.by-hand = true; Settings.save(); }
-            }
-            if Glaux.available: DeliveryButton {
-                text: "GlauxMail";
-                primary: Glaux.enabled && !Settings.by-hand;
-                tap-height: root.delivery-height;
-                clicked => { Glaux.open(); }
+            if Glaux.available: VerticalLayout {
+                alignment: center;
+                Btn {
+                    text: "GlauxMail";
+                    size: S;
+                    kind: Glaux.enabled && !Settings.by-hand ? BtnKind.tonal : BtnKind.outline;
+                    clicked => { Glaux.open(); }
+                }
             }
         }
         if !root.collapsed: Muted {
@@ -1616,7 +1616,7 @@ component ContactsCard inherits Card {
         HorizontalLayout {
             spacing: 8px;
             Heading { text: @tr("Your contacts"); font-size: 16px; vertical-alignment: center; horizontal-stretch: 1; }
-            IconBtn { sign: Icons.plus; says: @tr("Add a contact"); side: 40px; clicked => { root.open(6); } }
+            IconBtn { sign: Icons.plus; says: @tr("Add a contact"); clicked => { root.open(6); } }
         }
         if root.contacts.length == 0: Muted { text: @tr("No contacts yet."); font-size: 14px; }
         for c[i] in root.contacts: Rectangle {
@@ -1652,11 +1652,11 @@ component ContactsCard inherits Card {
                         }
                     }
                 }
-                VerticalLayout { alignment: center; IconBtn { sign: Icons.more; says: @tr("Actions on the contact"); side: 40px; clicked => { root.menu(i); } } }
+                VerticalLayout { alignment: center; IconBtn { sign: Icons.more; says: @tr("Actions on the contact"); clicked => { root.menu(i); } } }
             }
         }
-        if root.contacts.length > 0: HorizontalLayout { alignment: start; Btn { text: @tr("All contacts") + " · " + root.contacts.length; font-size: 13px; clicked => { root.open(14); } } }
-        if root.contacts.length == 0: HorizontalLayout { alignment: start; Btn { text: @tr("Add a list"); font-size: 13px; clicked => { root.open(14); } } }
+        if root.contacts.length > 0: HorizontalLayout { alignment: start; Btn { text: @tr("All contacts") + " · " + root.contacts.length; clicked => { root.open(14); } } }
+        if root.contacts.length == 0: HorizontalLayout { alignment: start; Btn { text: @tr("Add a list"); clicked => { root.open(14); } } }
     }
 }
 
@@ -1690,8 +1690,8 @@ component RecentContacts inherits Card {
         HorizontalLayout {
             spacing: 6px;
             Heading { text: @tr("Recent contacts"); font-size: 18px; font-weight: 700; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
-            if root.inline-list: Btn { text: @tr("Contact list") + " ›"; accessible-label: @tr("Contact list"); ink: Theme.accent; border-color: transparent; font-size: 13px; min-height: 32px; horizontal-stretch: 0; clicked => { root.open(14); } }
-            IconBtn { sign: Icons.plus; says: @tr("Add a contact"); side: 32px; clicked => { root.open(6); } }
+            if root.inline-list: Btn { kind: text; size: S; text: @tr("Contact list"); accessible-label: @tr("Contact list"); horizontal-stretch: 0; clicked => { root.open(14); } }
+            IconBtn { sign: Icons.plus; says: @tr("Add a contact"); clicked => { root.open(6); } }
         }
         if root.contacts.length == 0: Muted { text: @tr("No contacts yet."); font-size: 14px; }
         for index in root.recent: Rectangle {
@@ -1741,13 +1741,12 @@ component RecentContacts inherits Card {
                 y: (parent.height - self.height) / 2;
                 sign: Icons.edit;
                 says: @tr("Change the contact's details") + " · " + contact.name;
-                side: 32px;
                 clicked => { root.edit(index); }
             }
         }
         if !root.inline-list: HorizontalLayout {
             alignment: start;
-            Btn { text: @tr("Contact list"); ink: Theme.accent; border-color: transparent; font-size: 14px; min-height: 32px; clicked => { root.open(14); } }
+            Btn { kind: text; size: S; text: @tr("Contact list"); clicked => { root.open(14); } }
         }
     }
 }
@@ -1834,24 +1833,23 @@ component ConversationCard inherits Card {
                     }
                     if root.current.phrase == 0 || root.current.phrase >= 4 || root.chat-note != "": ContactState { c: root.current; note: root.chat-note; }
                 }
-                VerticalLayout { alignment: center; horizontal-stretch: 0; Btn { text: @tr("Send GRIN"); leading-icon: Icons.outgoing-payment; primary: true; font-size: 13px; min-height: 38px; clicked => { root.pay(root.picked); } } }
+                VerticalLayout { alignment: center; horizontal-stretch: 0; Btn { kind: tonal; size: S; text: @tr("Send GRIN"); leading-icon: Icons.outgoing-payment; clicked => { root.pay(root.picked); } } }
                 VerticalLayout {
                     alignment: center;
-                    if root.width >= 960px: Btn { text: @tr("Ask for GRIN"); leading-icon: Icons.ask; font-size: 13px; min-height: 38px; clicked => { root.open(4); } }
-                    if root.width < 960px: IconBtn { sign: Icons.ask; says: @tr("Ask for GRIN"); side: 34px; clicked => { root.open(4); } }
+                    if root.width >= 960px: Btn { size: S; text: @tr("Ask for GRIN"); leading-icon: Icons.ask; clicked => { root.open(4); } }
+                    if root.width < 960px: IconBtn { sign: Icons.ask; says: @tr("Ask for GRIN"); clicked => { root.open(4); } }
                 }
                 VerticalLayout {
                     alignment: center;
                     ContactCheckAction {
                         phrase: root.current.phrase;
-                        side: 34px;
                         compare => { root.compare(root.picked); }
                     }
                 }
-                VerticalLayout { alignment: center; IconBtn { sign: Icons.edit; says: @tr("Change the contact's details"); side: 34px; clicked => { root.edit(root.picked); } } }
-                VerticalLayout { alignment: center; IconBtn { sign: Icons.trash; says: @tr("Delete the contact"); danger: true; side: 34px; clicked => { root.ask-remove(root.picked); } } }
-                VerticalLayout { alignment: center; IconBtn { sign: Icons.window; says: @tr("Open the conversation in a window of its own"); side: 38px; clicked => { root.apart(root.picked); } } }
-                VerticalLayout { alignment: center; IconBtn { sign: Icons.more; says: @tr("More"); side: 38px; clicked => { menu.show(); } } }
+                VerticalLayout { alignment: center; IconBtn { sign: Icons.edit; says: @tr("Change the contact's details"); clicked => { root.edit(root.picked); } } }
+                VerticalLayout { alignment: center; IconBtn { sign: Icons.trash; says: @tr("Delete the contact"); danger: true; clicked => { root.ask-remove(root.picked); } } }
+                VerticalLayout { alignment: center; IconBtn { sign: Icons.window; says: @tr("Open the conversation in a window of its own"); clicked => { root.apart(root.picked); } } }
+                VerticalLayout { alignment: center; IconBtn { sign: Icons.more; says: @tr("More"); clicked => { menu.show(); } } }
             }
             menu := PopupWindow {
                 x: parent.width - 270px;
@@ -1918,15 +1916,14 @@ component ConversationCard inherits Card {
                             for c[i] in root.contacts: HorizontalLayout {
                                 spacing: 4px;
                                 Btn {
+                                    size: S;
                                     text: c.name;
                                     accessible-label: @tr("Contact list") + " · " + c.name;
-                                    primary: i == root.picked;
-                                    compact-caption: true;
-                                    min-height: 36px;
+                                    kind: i == root.picked ? BtnKind.tonal : BtnKind.outline;
                                     horizontal-stretch: 1;
                                     clicked => { root.select-contact(i); }
                                 }
-                                IconBtn { sign: Icons.edit; says: @tr("Change the contact's details") + " · " + c.name; side: 36px; clicked => { root.edit(i); } }
+                                IconBtn { sign: Icons.edit; says: @tr("Change the contact's details") + " · " + c.name; clicked => { root.edit(i); } }
                             }
                         }
                     }
@@ -1959,7 +1956,7 @@ component GlauxSheet inherits Sheet {
     if Glaux.problem != "" && Glaux.inbox-issue == "": Muted { text: Glaux.problem; color: Theme.warn; wrap: word-wrap; }
     Field { label: @tr("Listen address (numeric IP:port)"); hint: "127.0.0.1:3418"; text <=> root.listen; }
     Field { label: @tr("Invitation address (required for a wildcard listen address)"); hint: "192.168.1.2:3418"; text <=> root.advertised; }
-    if Glaux.known: Btn { text: Glaux.enabled ? @tr("Apply listener settings") : @tr("Enable listener"); primary: true; clicked => { if (!Glaux.busy) { Glaux.configure(true, root.listen, root.advertised); } } }
+    if Glaux.known: Btn { kind: primary; size: L; text: Glaux.enabled ? @tr("Apply listener settings") : @tr("Enable listener"); clicked => { if (!Glaux.busy) { Glaux.configure(true, root.listen, root.advertised); } } }
     if !Glaux.known || Glaux.enabled: Btn { text: @tr("Stop listener"); clicked => { if (!Glaux.busy) { Glaux.configure(false, Glaux.listen, Glaux.advertise); } } }
     if Settings.by-hand && Glaux.enabled: Btn { text: @tr("Allow delivery to contacts"); clicked => { Settings.by-hand = false; Settings.save(); } }
     if Glaux.invite != "": TextBox { label: @tr("Your invitation"); read-only: true; text: Glaux.invite; box-height: 58px; }
@@ -2008,11 +2005,12 @@ component ContactsSheet inherits Sheet {
     for c[i] in root.contacts: Rectangle {
         private property <bool> matches: root.search == "" || Find.matches(c.name, root.search);
         visible: self.matches;
-        min-height: self.matches ? 44px : 0px;
+        min-height: !self.matches ? 0px : Device.phone ? max(44px, contact-row.preferred-height) : 44px;
         max-height: self.matches ? 1000px : 0px;
         border-radius: 10px;
         background: Theme.bg;
-        if self.matches: HorizontalLayout {
+        contact-row := HorizontalLayout {
+            visible: parent.matches;
             padding: 8px;
             padding-left: 12px;
             spacing: 10px;
@@ -2020,37 +2018,37 @@ component ContactsSheet inherits Sheet {
                 alignment: center;
                 horizontal-stretch: 1;
                 Text { text: c.name; color: Theme.text; font-size: 14px; font-weight: 600; overflow: elide; }
-                if c.checked: Muted { text: @tr("✓ checked: the check code was compared"); font-size: 12px; }
-                if c.traded: Muted { text: @tr("you have paid them: a payment is in a block"); font-size: 12px; }
+                if c.checked: Muted { text: @tr("✓ checked: the check code was compared"); font-size: 12px; wrap: Device.phone ? no-wrap : word-wrap; overflow: elide; min-width: 0px; }
+                if c.traded: Muted { text: @tr("you have paid them: a payment is in a block"); font-size: 12px; wrap: Device.phone ? no-wrap : word-wrap; overflow: elide; min-width: 0px; }
             }
             if root.asking != i: VerticalLayout {
                 alignment: center;
-                IconBtn { sign: Icons.send; says: @tr("Open conversation with {}", c.name); side: 34px; clicked => { root.chat(i); } }
+                IconBtn { sign: Icons.send; says: @tr("Open conversation with {}", c.name); clicked => { root.chat(i); } }
             }
-            if root.asking != i: VerticalLayout { alignment: center; Btn { text: @tr("Delete"); font-size: 13px; min-height: 28px; clicked => { root.asking = i; } } }
+            if root.asking != i: VerticalLayout { alignment: center; Btn { kind: danger; size: S; text: @tr("Delete"); clicked => { root.asking = i; } } }
             if i < root.needs-signed-invite.length && root.needs-signed-invite[i]: VerticalLayout {
                 alignment: center;
-                Btn { text: @tr("Update invitation"); font-size: 13px; min-height: 28px; clicked => { root.renew(i); } }
+                Btn { size: S; text: @tr("Update invitation"); clicked => { root.renew(i); } }
             }
-            if root.asking == i: VerticalLayout { alignment: center; Btn { text: @tr("Delete with the conversation"); primary: true; font-size: 13px; min-height: 28px; clicked => { root.asking = -1; root.remove(i); } } }
-            if root.asking == i: VerticalLayout { alignment: center; Btn { text: @tr("No"); font-size: 13px; min-height: 28px; clicked => { root.asking = -1; } } }
+            if root.asking == i: VerticalLayout { alignment: center; Btn { danger-filled: true; kind: danger; size: S; text: @tr("Delete with the conversation"); clicked => { root.asking = -1; root.remove(i); } } }
+            if root.asking == i: VerticalLayout { alignment: center; Btn { size: S; text: @tr("No"); clicked => { root.asking = -1; } } }
         }
     }
     if root.adding: Muted { text: @tr("Message keys one a line; wallet addresses one a line, each on the line of its key (a line may be left empty). The contacts get the names “Contact 1”, “Contact 2”…"); font-size: 12px; }
     if root.adding: TextBox { label: @tr("Message keys (npub1…)"); hint: "npub1…"; text <=> root.keys; box-height: 90px; }
     if root.adding: TextBox { label: @tr("Wallet addresses (grin1…), optional"); hint: "grin1…"; text <=> root.addresses; box-height: 90px; }
-    if root.adding: Btn { text: root.busy ? @tr("Saving…") : @tr("Add these contacts"); primary: true; height: 44px; clicked => { if (!root.busy) { root.add-list(root.keys, root.addresses); } } }
+    if root.adding: Btn { kind: primary; size: L; busy: root.busy; busy-text: @tr("Saving…"); text: @tr("Add these contacts"); clicked => { if (!root.busy) { root.add-list(root.keys, root.addresses); } } }
     if root.note != "": Muted { text: root.note; font-size: 12px; }
     if root.error != "": Text { text: root.error; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
     HorizontalLayout {
         spacing: 8px;
         alignment: start;
-        Btn { text: root.adding ? @tr("Close the list to add") : @tr("Add a list"); font-size: 13px; clicked => { root.adding = !root.adding; } }
-        if root.contacts.length > 0 && !root.asking-all: Btn { text: @tr("Delete all"); font-size: 13px; clicked => { root.asking-all = true; } }
-        if root.asking-all: Btn { text: @tr("Delete every contact and conversation"); primary: true; font-size: 13px; clicked => { root.asking-all = false; root.remove-all(); } }
-        if root.asking-all: Btn { text: @tr("No"); font-size: 13px; clicked => { root.asking-all = false; } }
+        Btn { text: root.adding ? @tr("Close the list to add") : @tr("Add a list"); clicked => { root.adding = !root.adding; } }
+        if root.contacts.length > 0 && !root.asking-all: Btn { kind: danger; text: @tr("Delete all"); clicked => { root.asking-all = true; } }
+        if root.asking-all: Btn { danger-filled: true; kind: danger; text: @tr("Delete every contact and conversation"); clicked => { root.asking-all = false; root.remove-all(); } }
+        if root.asking-all: Btn { text: @tr("No"); clicked => { root.asking-all = false; } }
     }
-    Btn { text: @tr("Done"); primary: true; height: 46px; clicked => { root.close(); } }
+    Btn { text: @tr("Done"); clicked => { root.close(); } }
 }
 
 component SyncStage inherits HorizontalLayout {
@@ -2130,12 +2128,9 @@ component LinkCard inherits Card {
             VerticalLayout {
                 alignment: center;
                 Btn {
+                    size: S;
                     text: root.auto-busy ? @tr("Stop") : @tr("Auto");
-                    primary: root.auto-available || root.auto-busy;
-                    ink: root.auto-available || root.auto-busy ? Theme.text : Theme.muted;
-                    accessible-enabled: root.auto-available || root.auto-busy;
-                    font-size: 13px;
-                    min-height: 32px;
+                    enabled: root.auto-available || root.auto-busy;
                     clicked => {
                         if root.auto-busy { root.stop-auto(); }
                         else if root.auto-available { root.start-auto(); }
@@ -2155,7 +2150,6 @@ component LinkCard inherits Card {
                 IconBtn {
                     sign: Icons.more;
                     says: root.route-details ? @tr("Hide routes") : @tr("Show routes");
-                    side: 32px;
                     clicked => { root.route-details = !root.route-details; }
                 }
             }
@@ -2164,13 +2158,15 @@ component LinkCard inherits Card {
             vertical-stretch: 0;
             spacing: 6px;
             if root.tor-on: Btn {
-                text: @tr("Tor bridges"); font-size: 14px; compact-caption: true; min-height: 36px;
+                size: S;
+                text: @tr("Tor bridges");
                 leading-icon: root.show-action-icons ? Icons.bridge : "";
                 min-width: 0px; preferred-width: 1px; horizontal-stretch: 1;
                 clicked => { root.bridges(); }
             }
             Btn {
-                text: @tr("Nostr relays"); font-size: 14px; compact-caption: true; min-height: 36px;
+                size: S;
+                text: @tr("Nostr relays");
                 leading-icon: root.show-action-icons ? Icons.relay : "";
                 min-width: 0px; preferred-width: 1px; horizontal-stretch: 1;
                 clicked => { root.relays(); }
@@ -2255,16 +2251,15 @@ component LinkCard inherits Card {
                     spacing: 8px;
                     alignment: start;
                     Btn {
+                        kind: primary;
+                        size: L;
                         text: (root.ask-part == 1 ? root.tor-on : root.nostr-on) ? @tr("Switch off") : @tr("Switch on");
-                        primary: true;
-                        font-size: 12px;
-                        min-height: 30px;
                         clicked => {
                             if (root.ask-part == 1) { root.switch-tor(!root.tor-on); } else { root.switch-nostr(!root.nostr-on); }
                             root.ask-part = 0;
                         }
                     }
-                    Btn { text: @tr("Cancel"); font-size: 13px; min-height: 30px; clicked => { root.ask-part = 0; } }
+                    Btn { size: S; text: @tr("Cancel"); clicked => { root.ask-part = 0; } }
                 }
             }
         }
@@ -2300,13 +2295,11 @@ component OpsCard inherits Card {
             spacing: 6px;
             Heading { text: @tr("Payments"); font-size: 16px; font-weight: 700; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
             all-payments := Btn {
-                text: @tr("All payments") + "  ›";
+                kind: text;
+                size: S;
+                text: @tr("All payments");
                 accessible-label: @tr("All payments");
-                font-size: 13px;
-                ink: Theme.accent;
-                border-color: Theme.accent.with-alpha(0.35);
                 horizontal-stretch: 0;
-                min-height: 32px;
                 clicked => { root.all(); }
             }
         }
@@ -2329,7 +2322,7 @@ component OpsCard inherits Card {
                     HorizontalLayout {
                         spacing: 6px;
                         Text { text: op.who; color: Theme.text; font-size: 14px; font-weight: 650; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
-                        if op.show: preview-slatepack := IconBtn { sign: Icons.copy; says: @tr("Show the Slatepack text"); side: 28px; clicked => { root.show(i); } }
+                        if op.show: preview-slatepack := IconBtn { sign: Icons.copy; says: @tr("Show the Slatepack text"); clicked => { root.show(i); } }
                         Text { text: op.amount; font-family: "DejaVu Sans Mono"; font-size: 14px; font-weight: 700; color: op.cancelled ? Theme.muted : op.tone == 1 ? Theme.accent : op.tone == 2 ? Theme.warn : Theme.text; vertical-alignment: center; }
                     }
                     Text { text: op.sub; color: op.tone == 2 ? Theme.warn : Theme.muted; font-size: 13px; overflow: elide; accessible-role: text; accessible-label: op.sub; }
@@ -2434,6 +2427,7 @@ component Dashboard inherits Rectangle {
     Ground { }
     VerticalLayout {
         width: min(parent.width, 1440px);
+        height: parent.height - (Device.phone ? 86px : 0px);
         x: (parent.width - self.width) / 2;
         padding: root.narrow ? 12px : 16px;
         spacing: root.narrow ? 10px : 12px;
@@ -2483,12 +2477,10 @@ component Dashboard inherits Rectangle {
                     alignment: start;
                     if !Device.phone: Btn {
                         text: @tr("Open folder");
-                        ink: root.retired-point-busy ? Theme.muted : Theme.text;
                         clicked => { if !root.retired-point-busy { root.open-retired-point(); } }
                     }
                     Btn {
                         text: @tr("Got it");
-                        ink: root.retired-point-busy ? Theme.muted : Theme.text;
                         clicked => { if !root.retired-point-busy { root.ack-retired-point(); } }
                     }
                 }
@@ -2570,7 +2562,7 @@ component Dashboard inherits Rectangle {
                                 panel-width: root.network-width;
                                 // Reserve room for the ordinary sync stages. Only this
                                 // column grows when optional route details are shown.
-                                height: max(272px, self.natural-height);
+                                height: max(274px, self.natural-height);
                                 ready: root.verified-good;
                                 readiness: root.sync-readiness;
                                 search-progress: root.search-progress;
@@ -2694,6 +2686,22 @@ component Dashboard inherits Rectangle {
                     stop-auto => { root.stop-auto(); }
                 }
             }
+        }
+    }
+    if Device.phone: phone-actions := Rectangle {
+        width: root.width;
+        y: root.height - self.height;
+        height: 86px;
+        background: Theme.bg;
+        Rectangle { height: 1px; background: Theme.line; }
+        HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            padding-top: 12px;
+            padding-bottom: 22px;
+            spacing: 8px;
+            Btn { kind: primary; size: L; text: @tr("Send"); leading-icon: Icons.outgoing-payment; horizontal-stretch: 1; clicked => { root.open(1); } }
+            Btn { kind: tonal; size: L; text: @tr("Receive"); leading-icon: Icons.incoming-payment; horizontal-stretch: 1; clicked => { root.open(4); } }
         }
     }
 }
@@ -3330,15 +3338,15 @@ export component App inherits Window {
                     text: @tr("Tor is off or its connection is unconfirmed. You can use manual Slatepack now or choose a Nostr route.");
                     wrap: word-wrap;
                 }
-                if !root.tor-on: Btn { text: @tr("Turn Tor on"); compact-caption: true; clicked => { if (!root.sheet-busy) { root.switch-tor(true); } } }
+                if !root.tor-on: Btn { text: @tr("Turn Tor on"); clicked => { if (!root.sheet-busy) { root.switch-tor(true); } } }
                 if root.tor-on && root.sign-bridges-offered && !root.sign-bridges-busy: Btn {
-                    text: @tr("Try through Tor bridges"); compact-caption: true; clicked => { if (!root.sheet-busy) { root.sign-try-bridges(); } }
+                    text: @tr("Try through Tor bridges"); clicked => { if (!root.sheet-busy) { root.sign-try-bridges(); } }
                 }
-                if root.sign-bridges-busy: Btn { text: @tr("Stop trying the bridges"); compact-caption: true; clicked => { root.sign-stop-bridges(); } }
+                if root.sign-bridges-busy: Btn { text: @tr("Stop trying the bridges"); clicked => { root.sign-stop-bridges(); } }
                 if root.sign-bridges-note != "": Muted { text: root.sign-bridges-note; wrap: word-wrap; }
                 if root.nostr-on: RelayOptions { }
                 if !root.nostr-on: Btn {
-                    text: @tr("Enable Nostr"); compact-caption: true; clicked => { if (!root.sheet-busy) { root.switch-nostr(true); } }
+                    text: @tr("Enable Nostr"); clicked => { if (!root.sheet-busy) { root.switch-nostr(true); } }
                 }
             }
             busy: root.sheet-busy;
@@ -3667,7 +3675,7 @@ export component App inherits Window {
                     MenuItem { sign: Icons.edit; text: @tr("Change the contact's details"); clicked => { root.contact-edit(root.menu-for); root.menu-for = -1; } }
                     MenuItem { sign: Icons.trash; text: @tr("Delete the contact…"); danger: true; clicked => { root.remove-asking = root.menu-for; root.menu-for = -1; } }
                     Rectangle { height: 8px; }
-                    Btn { text: @tr("Cancel"); min-height: 46px; clicked => { root.menu-for = -1; } }
+                    Btn { text: @tr("Cancel"); clicked => { root.menu-for = -1; } }
                 }
             }
         }
@@ -3689,11 +3697,11 @@ export component App inherits Window {
                     HorizontalLayout {
                         alignment: end;
                         spacing: 8px;
-                        Btn { text: @tr("Cancel"); min-height: 42px; clicked => { root.remove-asking = -1; } }
+                        Btn { text: @tr("Cancel"); clicked => { root.remove-asking = -1; } }
                         Btn {
+                            danger-filled: true;
+                            kind: danger;
                             text: @tr("Delete");
-                            primary: true;
-                            min-height: 42px;
                             clicked => {
                                 if (root.remove-asking == root.chat-index && root.page == 4) {
                                     root.chat-closed();
@@ -3807,7 +3815,7 @@ export component App inherits Window {
                     width: help-card.width - 36px;
                     height: 42px;
                     alignment: end;
-                    Btn { text: @tr("Got it"); primary: true; min-height: 42px; clicked => { Help.open = false; } }
+                    Btn { kind: primary; size: L; text: @tr("Got it"); clicked => { Help.open = false; } }
                 }
             }
         }

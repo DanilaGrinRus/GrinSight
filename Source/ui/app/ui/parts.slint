@@ -1,4 +1,4 @@
-import { Theme, Help, Settings } from "theme.slint";
+import { Theme, ThemeName, Device, Help, Settings } from "theme.slint";
 
 export component Card inherits Rectangle {
     in property <color> edge: Theme.line;
@@ -23,67 +23,226 @@ export component Icon inherits Path {
     fill: transparent;
 }
 
-// A button. In the Ч/Б theme it turns black and yellow under the pointer or
-// when it has keyboard focus.
-export component Btn inherits Rectangle {
-    in property <string> font-family: Settings.font-family;
-    in property <string> text;
-    in property <bool> primary: false;
-    in property <length> font-size: 15px;
-    in property <color> ink: Theme.text;
-    in property <int> font-weight: 600;
-    in property <bool> compact-caption: false;
-    in property <string> leading-icon;
-    out property <length> caption-height: label.preferred-height;
-    out property <color> foreground: root.hot ? Theme.hot-fg : root.primary ? Theme.on-accent : root.ink;
-    callback clicked;
-    min-height: 44px;
-    min-width: root.compact-caption ? 0px : label.preferred-width + (root.leading-icon == "" ? 28px : 46px);
-    border-radius: 12px;
-    border-width: 1px;
-    accessible-role: button;
-    accessible-label: text;
-    accessible-action-default => { root.clicked(); }
-    property <bool> hot: Theme.dots && (touch.has-hover || focus.has-focus);
-    background: hot ? Theme.hot-bg : primary ? (touch.pressed ? Theme.accent.darker(0.15) : Theme.accent) : (touch.has-hover ? Theme.soft : transparent);
-    border-color: hot ? Theme.hot-fg : primary ? Theme.accent : Theme.line;
+export enum BtnKind { primary, tonal, outline, text, danger }
+export enum BtnSize { L, M, S }
 
-    label := Text {
-        x: root.leading-icon == "" ? (root.compact-caption ? 3px : 0px) : 30px;
-        width: parent.width - self.x - (root.leading-icon == "" ? self.x : 6px);
-        height: parent.height;
-        text: root.text;
-        font-family: root.font-family;
-        color: root.foreground;
-        font-size: root.font-size;
-        font-weight: root.font-weight;
-        wrap: root.compact-caption ? char-wrap : no-wrap;
-        horizontal-alignment: center;
-        vertical-alignment: center;
+global ButtonColors {
+    out property <color> tonal-bg: Theme.name == ThemeName.emerald ? #153A2C
+        : Theme.name == ThemeName.ice ? #203B59 : Theme.name == ThemeName.honey ? #4A3D14 : #494949;
+    out property <color> tonal-text: Theme.name == ThemeName.emerald ? #8FF2C4
+        : Theme.name == ThemeName.ice ? #81C6FF : Theme.name == ThemeName.honey ? #FFD758 : Theme.text;
+    out property <color> neutral-selection: Theme.name == ThemeName.emerald ? #24323F
+        : Theme.name == ThemeName.ice ? #2A3343 : Theme.name == ThemeName.honey ? #312F2D : #343434;
+    out property <color> danger: #FF9A9E;
+    out property <color> danger-border: #7A2E33;
+}
+
+export component Btn inherits Rectangle {
+    in property <string> text;
+    in property <string> font-family: Settings.font-family;
+    in property <BtnKind> kind: outline;
+    in property <BtnSize> size: M;
+    in property <bool> enabled: true;
+    in property <bool> busy;
+    in property <string> busy-text: "…";
+    in property <string> leading-icon;
+    in property <string> detail;
+    in property <bool> hold-to-activate;
+    in property <bool> link-arrow: root.kind == BtnKind.text;
+    in property <bool> danger-filled;
+    in property <bool> danger-quiet;
+    in property <color> ink: Theme.text;
+    in property <color> foreground: !root.enabled && !root.busy ? #5B6B7B : root.hot ? Theme.hot-fg
+        : root.kind == BtnKind.primary ? (Theme.name == ThemeName.emerald ? #06291B : Theme.on-accent)
+        : root.kind == BtnKind.tonal ? ButtonColors.tonal-text
+        : root.kind == BtnKind.text ? (Theme.name == ThemeName.emerald ? #7FE0B5 : Theme.accent)
+        : root.kind == BtnKind.danger ? (root.danger-filled ? white : ButtonColors.danger) : root.ink;
+    out property <bool> focused: focus.has-focus;
+    out property <bool> hovered: touch.has-hover;
+    out property <length> caption-height: caption.preferred-height;
+    callback clicked;
+
+    private property <bool> compact: root.size == BtnSize.S && !Device.phone;
+    private property <bool> large: root.size == BtnSize.L;
+    private property <bool> interactive: root.enabled && !root.busy;
+    private property <bool> hot: Theme.dots && root.interactive && (touch.has-hover || focus.has-focus);
+    in property <length> inset: root.compact ? 10px : 12px;
+    private property <length> icon-room: root.busy || root.leading-icon != "" ? 22px : 0px;
+    private property <length> arrow-room: root.link-arrow ? 18px : 0px;
+    private property <duration> held-since;
+    private property <bool> holding;
+    private property <float> progress: root.holding && root.interactive
+        ? min(1, (animation-tick() - root.held-since) / 1s) : 0;
+    changed interactive => { if !root.interactive { root.holding = false; } }
+    function activate() {
+        if root.interactive { root.clicked(); }
     }
-    if root.leading-icon != "": Icon {
-        x: max(10px, label.x + (label.width - label.preferred-width) / 2 - self.width - 6px);
+
+    min-height: max(root.large ? 52px : root.compact ? 36px : 44px, caption.preferred-height + 8px);
+    min-width: Device.phone ? 0px : root.preferred-width;
+    preferred-width: max(idle-label.preferred-width + (root.leading-icon != "" ? 22px : 0px),
+        root.busy-text == "…" ? 0px : working-label.preferred-width + 22px,
+        detail-width.preferred-width) + root.inset * 2 + root.arrow-room;
+    border-radius: root.large ? 14px : root.compact ? 10px : 12px;
+    border-width: focus.has-focus && root.interactive ? 2px : 1px;
+    clip: true;
+    accessible-role: button;
+    accessible-label: root.busy ? root.busy-text : root.text;
+    accessible-enabled: root.interactive;
+    accessible-action-default => { root.activate(); }
+    background: !root.enabled && !root.busy ? #1A2430 : root.hot ? Theme.hot-bg
+        : root.kind == BtnKind.primary ? (touch.pressed && !root.hold-to-activate
+            ? (Theme.name == ThemeName.emerald ? #2FB97E : Theme.accent.darker(0.12))
+            : touch.has-hover && !root.holding ? (Theme.name == ThemeName.emerald ? #6AE8B2 : Theme.accent.brighter(0.08)) : Theme.accent)
+        : root.kind == BtnKind.tonal ? ButtonColors.tonal-bg
+        : root.kind == BtnKind.danger && root.danger-filled ? #D93A40
+        : root.interactive && touch.has-hover ? Theme.soft : transparent;
+    border-color: root.hot ? Theme.hot-fg : focus.has-focus && root.interactive ? Theme.accent
+        : !root.enabled && !root.busy ? transparent
+        : root.kind == BtnKind.danger && !root.danger-quiet && !root.danger-filled ? ButtonColors.danger-border
+        : root.kind == BtnKind.outline ? (Theme.name == ThemeName.emerald ? #2D3B49 : Theme.line) : transparent;
+
+    if root.holding: Rectangle {
+        width: parent.width * root.progress;
+        height: parent.height;
+        background: Theme.name == ThemeName.emerald ? #27A36E : Theme.accent.darker(0.18);
+    }
+    idle-label := Text { visible: false; text: root.text; font-size: label.font-size; font-weight: label.font-weight; font-family: label.font-family; }
+    working-label := Text { visible: false; text: root.busy-text; font-size: label.font-size; font-weight: label.font-weight; font-family: label.font-family; }
+    detail-width := Text { visible: false; text: root.detail; font-size: 13px; font-family: "DejaVu Sans Mono"; }
+    caption := VerticalLayout {
+        x: root.inset + root.icon-room;
+        width: max(0px, parent.width - self.x - root.inset - root.arrow-room);
+        height: parent.height;
+        alignment: center;
+        label := Text {
+            text: root.busy ? root.busy-text : root.text;
+            font-family: root.font-family;
+            color: root.foreground;
+            font-size: root.large ? 16px : root.compact ? 13px : 15px;
+            font-weight: root.kind == BtnKind.primary || root.large ? 700 : 600;
+            min-width: 0px;
+            wrap: word-wrap;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        if root.detail != "": Text {
+            text: root.detail;
+            color: root.foreground;
+            font-family: "DejaVu Sans Mono";
+            font-size: 13px;
+            horizontal-alignment: center;
+        }
+    }
+    if root.busy || root.leading-icon != "": Icon {
+        x: max(root.inset, caption.x + (caption.width - label.preferred-width) / 2 - self.width - 6px);
         y: (parent.height - self.height) / 2;
-        sign: root.leading-icon;
-        size: 16px;
+        sign: root.busy ? Icons.spinner : root.leading-icon;
         tint: root.foreground;
+        transform-rotation: root.busy ? (mod(animation-tick(), 1s) / 1s) * 360deg : 0deg;
+    }
+    if root.link-arrow: Icon {
+        x: min(parent.width - root.inset - self.width, caption.x + (caption.width + label.preferred-width) / 2 + 4px);
+        y: (parent.height - self.height) / 2;
+        sign: Icons.chevron;
+        tint: root.foreground;
+        size: 14px;
     }
     focus := FocusScope {
+        enabled: root.interactive;
         key-pressed(event) => {
-            if (event.text == " " || event.text == "\n") {
-                root.clicked();
+            if event.text == " " || event.text == "\n" {
+                root.activate();
                 return accept;
             }
             reject
         }
     }
     touch := TouchArea {
+        enabled: root.interactive;
         mouse-cursor: pointer;
+        pointer-event(event) => {
+            if root.hold-to-activate && event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
+                root.held-since = animation-tick();
+                root.holding = true;
+            }
+            if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel
+                || (event.kind == PointerEventKind.move && (self.mouse-x < 0px || self.mouse-y < 0px || self.mouse-x >= root.width || self.mouse-y >= root.height)) {
+                root.holding = false;
+            }
+        }
         clicked => {
             focus.focus();
-            root.clicked();
+            if !root.hold-to-activate || (root.holding && animation-tick() - root.held-since >= 1s) {
+                root.activate();
+            }
         }
     }
+}
+
+export component Segmented inherits Rectangle {
+    background: Theme.bg;
+    border-color: Theme.line;
+    border-width: 1px;
+    border-radius: 12px;
+    GridLayout {
+        padding: 4px;
+        spacing: 4px;
+        @children
+    }
+}
+
+export component Segment inherits Btn {
+    in property <bool> selected;
+    size: S;
+    inset: 6px;
+    min-width: 0px;
+    border-radius: 8px;
+    border-color: root.focused ? Theme.accent : transparent;
+    background: !root.enabled ? #1A2430 : root.selected ? ButtonColors.neutral-selection : root.hovered ? Theme.soft : transparent;
+    foreground: !root.enabled ? #5B6B7B : root.selected ? Theme.text : Theme.muted;
+    accessible-role: radio-button;
+    accessible-checkable: true;
+    accessible-checked: root.selected;
+}
+
+export component FilterChip inherits Segment {
+    min-width: root.preferred-width;
+    inset: 12px;
+    horizontal-stretch: 0;
+    min-height: Device.phone ? 44px : 40px;
+    border-radius: 20px;
+    border-color: root.focused ? Theme.accent : root.selected ? transparent : Theme.line;
+}
+
+export component FilterChips inherits Flickable {
+    height: Device.phone ? 44px : 40px;
+    content-width: max(self.width, chips.preferred-width);
+    content-height: self.height;
+    chips := HorizontalLayout {
+        x: 0px;
+        y: 0px;
+        width: root.content-width;
+        height: root.height;
+        alignment: start;
+        spacing: 6px;
+        @children
+    }
+}
+
+export component ToggleChip inherits Btn {
+    in property <bool> selected;
+    in property <bool> warning;
+    size: S;
+    border-radius: 20px;
+    min-height: max(Device.phone ? 44px : 36px, root.caption-height + 8px);
+    border-color: root.focused ? Theme.accent : !root.enabled ? transparent
+        : root.selected ? (root.warning ? #F5B800 : transparent) : Theme.line;
+    background: !root.enabled ? #1A2430 : root.selected ? (root.warning ? #2A2108 : ButtonColors.tonal-bg)
+        : root.hovered ? Theme.soft : transparent;
+    foreground: !root.enabled ? #5B6B7B : root.selected ? (root.warning ? #FFD66B : ButtonColors.tonal-text) : Theme.text;
+    accessible-checkable: true;
+    accessible-checked: root.selected;
 }
 
 // One of several ways to do a thing: a mark and its words. Choosing it
@@ -97,6 +256,10 @@ export struct OutLine {
     state: string,
     // it can be chosen for a payment now
     free: bool,
+    // 0 unknown, 1 main account, 2 a different derivation path
+    account: int,
+    // reserved by a pending payment
+    held: bool,
     // marked "not to be spent" by the owner
     kept: bool,
     // chosen for the payment that is being prepared
@@ -108,18 +271,22 @@ export component Choice inherits Rectangle {
     in property <bool> chosen: false;
     out property <length> caption-height: caption.preferred-height;
     callback clicked;
-    min-height: 44px;
+    min-height: max(44px, caption.preferred-height + 20px);
     border-radius: 12px;
     border-width: root.chosen ? 2px : 1px;
-    accessible-role: button;
+    accessible-role: radio-button;
+    accessible-checkable: true;
+    accessible-checked: root.chosen;
     accessible-label: text;
     accessible-action-default => { root.clicked(); }
     property <bool> hot: Theme.dots && (touch.has-hover || focus.has-focus);
-    background: hot ? Theme.hot-bg : root.chosen ? Theme.soft : (touch.has-hover ? Theme.soft : transparent);
-    border-color: hot ? Theme.hot-fg : root.chosen ? Theme.accent : Theme.line;
+    background: hot ? Theme.hot-bg : root.chosen ? ButtonColors.neutral-selection : (touch.has-hover ? Theme.soft : transparent);
+    border-color: hot ? Theme.hot-fg : focus.has-focus ? Theme.accent : Theme.line;
     HorizontalLayout {
         padding-left: 14px;
         padding-right: 14px;
+        padding-top: 10px;
+        padding-bottom: 10px;
         spacing: 12px;
         VerticalLayout {
             alignment: center;
@@ -128,8 +295,8 @@ export component Choice inherits Rectangle {
                 height: 18px;
                 border-radius: 9px;
                 border-width: 2px;
-                border-color: root.chosen ? Theme.accent : Theme.muted;
-                Rectangle { x: 5px; y: 5px; width: 8px; height: 8px; border-radius: 4px; background: root.chosen ? Theme.accent : transparent; }
+                border-color: root.chosen ? Theme.text : Theme.muted;
+                Rectangle { x: 5px; y: 5px; width: 8px; height: 8px; border-radius: 4px; background: root.chosen ? Theme.text : transparent; }
             }
         }
         caption := Text { text: root.text; color: root.hot ? Theme.hot-fg : Theme.text; font-size: 14px; font-weight: root.chosen ? 600 : 500; vertical-alignment: center; horizontal-stretch: 1; wrap: word-wrap; }
@@ -183,12 +350,18 @@ export component Heading inherits Text {
 export component Ask inherits Rectangle {
     in property <string> title;
     in property <string> text;
-    width: 30px;
-    height: 30px;
-    border-radius: 15px;
-    border-width: 1px;
-    border-color: touch.has-hover || focus.has-focus ? Theme.accent : Theme.line;
-    background: touch.has-hover || focus.has-focus ? Theme.soft : transparent;
+    width: Device.phone ? 44px : 30px;
+    height: self.width;
+    Rectangle {
+        width: 30px;
+        height: 30px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: 15px;
+        border-width: 1px;
+        border-color: touch.has-hover || focus.has-focus ? Theme.accent : Theme.line;
+        background: touch.has-hover || focus.has-focus ? Theme.soft : transparent;
+    }
     accessible-role: button;
     accessible-label: root.title + " — " + @tr("What is this?");
     accessible-action-default => { root.show(); }
@@ -249,6 +422,11 @@ export component Ground inherits Rectangle {
 // O75: the signs of the actions on a contact, drawn as lines (24-unit box).
 export global Icons {
     out property <string> send: "M 4 12 L 20 4 L 14 20 L 11.5 13.5 Z M 11.5 13.5 L 20 4";
+    out property <string> chevron: "M 9 6 L 15 12 L 9 18";
+    out property <string> file-text: "M 6 3 L 15 3 L 19 7 L 19 21 L 6 21 Z M 9 11 L 16 11 M 9 15 L 16 15";
+    out property <string> close: "M 6 6 L 18 18 M 18 6 L 6 18";
+    out property <string> eye-off: "M 3 3 L 21 21 M 6 6 C 3 8 2 12 2 12 C 2 12 5 18 12 18 C 14 18 16 17 17 17 M 10 6 C 16 5 20 8 22 12 C 22 12 21 14 20 15";
+    out property <string> spinner: "M 12 4 A 8 8 0 1 1 4 12";
     out property <string> incoming-payment: "M 18 6 L 6 18 M 6 10 L 6 18 L 14 18";
     out property <string> outgoing-payment: "M 6 18 L 18 6 M 10 6 L 18 6 L 18 14";
     out property <string> edit: "M 4 20 L 8 20 L 19 9 L 15 5 L 4 16 Z M 13.5 6.5 L 17.5 10.5";
@@ -275,27 +453,29 @@ export component IconBtn inherits Rectangle {
     in property <string> sign;
     in property <string> says;
     in property <bool> danger: false;
-    in property <length> side: 32px;
+    in property <bool> enabled: true;
     callback clicked;
     out property <bool> hover: touch.has-hover;
-    width: root.side;
-    height: root.side;
-    border-radius: 8px;
+    width: Device.phone ? 44px : 40px;
+    height: self.width;
+    border-radius: 12px;
     border-width: 1px;
-    property <bool> highlighted: touch.has-hover || focus.has-focus;
-    border-color: root.highlighted ? (root.danger ? Theme.warn : Theme.accent) : Theme.line;
+    property <bool> highlighted: root.enabled && (touch.has-hover || focus.has-focus);
+    border-color: root.highlighted ? (root.danger ? ButtonColors.danger : Theme.accent) : root.danger ? ButtonColors.danger-border : Theme.line;
     background: root.highlighted ? Theme.soft : Theme.card;
     accessible-role: button;
     accessible-label: root.says;
-    accessible-action-default => { root.clicked(); }
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
     Icon {
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
         sign: root.sign;
-        size: root.side * 0.5;
-        tint: root.highlighted ? (root.danger ? Theme.warn : Theme.accent) : Theme.text;
+        size: 18px;
+        tint: !root.enabled ? Theme.muted : root.danger ? ButtonColors.danger : root.highlighted ? Theme.accent : Theme.text;
     }
     focus := FocusScope {
+        enabled: root.enabled;
         key-pressed(event) => {
             if (event.text == " " || event.text == "\n") {
                 root.clicked();
@@ -304,7 +484,7 @@ export component IconBtn inherits Rectangle {
             reject
         }
     }
-    touch := TouchArea { mouse-cursor: pointer; clicked => { focus.focus(); root.clicked(); } }
+    touch := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { focus.focus(); root.clicked(); } }
 }
 
 // One line of a menu: a sign and words.
@@ -327,4 +507,41 @@ export component MenuItem inherits Rectangle {
         Text { text: root.text; color: root.danger ? Theme.warn : Theme.text; font-size: 14px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
     }
     touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+export component Stepper inherits VerticalLayout {
+    in property <int> value;
+    callback change(int);
+    spacing: 4px;
+    Muted { text: @tr("Received after"); }
+    HorizontalLayout {
+        alignment: start;
+        spacing: 6px;
+        Btn {
+            text: "−";
+            accessible-label: @tr("Fewer confirmations");
+            enabled: root.value > 1;
+            width: 44px;
+            clicked => { root.change(root.value - 1); }
+        }
+        Text {
+            text: root.value;
+            color: Theme.text;
+            font-family: "DejaVu Sans Mono";
+            font-size: 14px;
+            font-weight: 700;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+            width: 38px;
+        }
+        Btn {
+            text: "+";
+            accessible-label: @tr("More confirmations");
+            enabled: root.value < 1000;
+            width: 44px;
+            clicked => { root.change(root.value + 1); }
+        }
+        Muted { text: @tr("confirmations"); wrap: no-wrap; vertical-alignment: center; }
+        VerticalLayout { alignment: center; Ask { title: @tr("confirmations"); text: @tr("A payment gets its first confirmation with the block it is in, and one more with every block after it. Here you choose how many make an incoming payment “received”: one at least. It is a word about the status only — it does not change what can be spent."); } }
+    }
 }

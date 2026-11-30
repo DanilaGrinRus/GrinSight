@@ -1,5 +1,5 @@
-import { Settings, Theme } from "theme.slint";
-import { Btn, Muted, Icon, Icons } from "parts.slint";
+import { Device, Settings, Theme } from "theme.slint";
+import { Btn, Muted, Icon, Icons, IconBtn } from "parts.slint";
 import { Sheet } from "flows.slint";
 import { WalletGuideData } from "wallet-guide.slint";
 
@@ -43,10 +43,9 @@ export global ReleaseNews {
 }
 
 component ReleaseMenu inherits Btn {
+    size: S;
     text: @tr("Updates");
     leading-icon: Icons.ask;
-    font-size: 13px;
-    min-height: 32px;
     clicked => { ReleaseNews.link-error = false; ReleaseNews.menu-open = true; }
 }
 
@@ -93,7 +92,7 @@ export component WalletActions inherits HorizontalLayout {
     if !root.compact: VersionTag { text: root.version; }
     if !root.compact && ReleaseNews.version != "": ReleaseFlag { }
     if !root.compact && ReleaseNews.available && ReleaseNews.version == "": ReleaseMenu { }
-    if root.show-problems: problems-button := Btn {
+    if root.show-problems && !Device.phone: problems-button := Btn {
         private property <string> count: root.active-problems > 0 ? " · " + root.active-problems : "";
         text: root.compact ? "!" + self.count : @tr("Problems") + self.count;
         accessible-label: @tr("Problems") + self.count;
@@ -101,26 +100,50 @@ export component WalletActions inherits HorizontalLayout {
         border-color: root.active-problems > 0 ? Theme.warn : Theme.line;
         min-width: root.compact ? 44px : 126px;
         horizontal-stretch: 0;
-        compact-caption: root.compact;
-        font-size: 13px;
         clicked => { root.problems(); }
     }
-    if root.show-help && root.help-caption: wallet-guide-button := Btn {
+    if root.show-problems && Device.phone: phone-problems-button := IconBtn {
+        sign: "M 12 4 L 22 20 L 2 20 Z M 12 10 L 12 14 M 12 17 L 12 17.2";
+        says: @tr("Problems") + (root.active-problems > 0 ? " · " + root.active-problems : "");
+        background: self.hover || root.active-problems > 0 ? Theme.warn-soft : transparent;
+        border-color: self.hover ? Theme.warn : transparent;
+        clicked => { root.problems(); }
+        if root.active-problems > 0: Rectangle {
+            x: parent.width - self.width - 2px;
+            y: 2px;
+            width: 20px;
+            height: 16px;
+            border-radius: 8px;
+            background: Theme.warn;
+            Text {
+                text: root.active-problems > 99 ? "99+" : "" + root.active-problems;
+                color: Theme.bg;
+                font-size: 10px;
+                font-weight: 700;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+    }
+    if root.show-help && root.help-caption && !Device.phone: wallet-guide-button := Btn {
+        size: S;
         text: @tr("Help");
         leading-icon: root.help-sign;
-        font-size: 13px;
         horizontal-stretch: 0;
         clicked => { WalletGuideData.open = true; }
     }
-    if root.show-help && !root.help-caption: wallet-guide-compact := CompactAction {
+    if root.show-help && !root.help-caption && !Device.phone: wallet-guide-compact := CompactAction {
         sign: root.help-sign;
         accessible-label: @tr("Help");
         clicked => { WalletGuideData.open = true; }
     }
-    if !root.compact: Btn { text: @tr("Settings"); font-size: 13px; clicked => { root.settings(); } }
-    if !root.compact: Btn { text: @tr("Lock"); font-size: 13px; clicked => { root.lock(); } }
-    if root.compact: CompactAction { sign: Icons.settings; accessible-label: @tr("Settings"); clicked => { root.settings(); } }
-    if root.compact: CompactAction { sign: Icons.lock; accessible-label: @tr("Lock"); clicked => { root.lock(); } }
+    if root.show-help && Device.phone: phone-guide-button := IconBtn { sign: root.help-sign; says: @tr("Help"); clicked => { WalletGuideData.open = true; } }
+    if !root.compact && !Device.phone: Btn { size: S; text: @tr("Settings"); clicked => { root.settings(); } }
+    if !root.compact && !Device.phone: Btn { size: S; text: @tr("Lock"); clicked => { root.lock(); } }
+    if root.compact && !Device.phone: CompactAction { sign: Icons.settings; accessible-label: @tr("Settings"); clicked => { root.settings(); } }
+    if root.compact && !Device.phone: CompactAction { sign: Icons.lock; accessible-label: @tr("Lock"); clicked => { root.lock(); } }
+    if Device.phone: IconBtn { sign: Icons.settings; says: @tr("Settings"); clicked => { root.settings(); } }
+    if Device.phone: IconBtn { sign: Icons.lock; says: @tr("Lock the wallet"); clicked => { root.lock(); } }
 }
 
 export component WalletReleaseLine inherits HorizontalLayout {
@@ -133,22 +156,16 @@ export component WalletReleaseLine inherits HorizontalLayout {
     if ReleaseNews.available && ReleaseNews.version == "": ReleaseMenu { }
 }
 
-component ReleaseCopyLink inherits Btn {
+component ReleaseCopyLink inherits IconBtn {
     in property <string> label;
     in property <string> url;
     private property <string> copied-url;
     private property <bool> copied: root.url != "" && root.copied-url == root.url;
-    ink: root.copied ? Theme.state-ok : Theme.text;
-    text: root.copied ? @tr("Copied") : @tr("Copy");
-    compact-caption: true;
-    font-size: 13px;
-    min-height: 42px;
-    min-width: 104px;
-    max-width: 104px;
-    accessible-label: root.copied ? @tr("Copied") + " · " + root.label : @tr("Copy link: {}", root.label);
+    sign: root.copied ? Icons.tick : Icons.copy;
+    says: root.copied ? @tr("Copied") + " · " + root.label : @tr("Copy link: {}", root.label);
     accessible-enabled: root.url != "";
     clicked => {
-        if (root.url != "") {
+        if root.url != "" {
             url-field.select-all();
             url-field.copy();
             url-field.clear-selection();
@@ -168,28 +185,20 @@ component ReleaseLink inherits HorizontalLayout {
     in property <string> label;
     in property <string> url;
     spacing: 6px;
-    Text {
-        text: root.label;
-        font-size: 14px;
-        color: Theme.text;
-        vertical-alignment: center;
-        horizontal-stretch: 1;
-        min-width: 0px;
-        wrap: word-wrap;
-    }
-    ReleaseCopyLink { label: root.label; url: root.url; }
     Btn {
-        text: @tr("Open");
+        kind: text;
+        size: S;
+        text: root.label;
         accessible-label: @tr("Open") + " · " + root.label;
-        accessible-enabled: root.url != "" && !ReleaseNews.opening-link;
-        compact-caption: true;
-        font-size: 13px;
-        min-height: 42px;
-        min-width: 80px;
-        max-width: 80px;
+        enabled: root.url != "" && !ReleaseNews.opening-link;
+        horizontal-stretch: 1;
         clicked => {
-            if (root.url != "" && !ReleaseNews.opening-link) { ReleaseNews.open-link(root.destination); }
+            if root.url != "" && !ReleaseNews.opening-link { ReleaseNews.open-link(root.destination); }
         }
+    }
+    VerticalLayout {
+        alignment: center;
+        ReleaseCopyLink { label: root.label; url: root.url; }
     }
 }
 
@@ -220,20 +229,17 @@ export component UpdateSheet inherits Sheet {
     ReleaseLink { destination: 2; label: @tr("Website"); url: Settings.language == "en" ? ReleaseNews.site-en-url : ReleaseNews.site-url; }
     if ReleaseNews.link-error: Text { text: @tr("Could not open the browser. Copy the link instead."); color: Theme.warn; wrap: word-wrap; }
     if !ReleaseNews.update-manual && root.available && root.phase == UpdatePhase.ready: Btn {
+        kind: primary;
+        size: L;
         text: @tr("Update");
-        primary: true;
-        min-height: 38px;
         clicked => { ReleaseNews.update-download(); }
     }
     if !ReleaseNews.update-manual && root.available && (root.phase == UpdatePhase.idle || root.phase == UpdatePhase.unavailable || root.checking
-        || (root.phase == UpdatePhase.failed && ReleaseNews.update-error == 0)): Rectangle {
-        min-height: 38px;
-        background: Theme.soft;
-        border-radius: 12px;
-        accessible-role: button;
-        accessible-label: @tr("Update");
-        accessible-enabled: false;
-        Text { text: @tr("Update"); color: Theme.muted; font-size: 14px; horizontal-alignment: center; vertical-alignment: center; }
+        || (root.phase == UpdatePhase.failed && ReleaseNews.update-error == 0)): Btn {
+        text: @tr("Update");
+        kind: primary;
+        size: L;
+        enabled: false;
     }
     if ReleaseNews.update-manual && root.available && root.phase == UpdatePhase.ready: VerticalLayout {
         spacing: 8px;
@@ -247,10 +253,10 @@ export component UpdateSheet inherits Sheet {
             wrap: word-wrap;
         }
         Btn {
+            kind: primary;
+            size: L;
             text: @tr("Open release page");
-            primary: true;
-            min-height: 44px;
-            accessible-enabled: !ReleaseNews.opening-link;
+            enabled: !ReleaseNews.opening-link;
             clicked => { if !ReleaseNews.opening-link { ReleaseNews.link-error = false; ReleaseNews.open-link(1); } }
         }
     }
@@ -285,9 +291,10 @@ export component UpdateSheet inherits Sheet {
         wrap: word-wrap;
     }
     if root.checking || root.downloading || root.phase == UpdatePhase.confirm: Btn {
-        text: ReleaseNews.update-cancelling ? @tr("Cancelling…") : @tr("Cancel");
-        accessible-enabled: !ReleaseNews.update-cancelling;
-        min-height: 38px;
+        busy: ReleaseNews.update-cancelling;
+        busy-text: @tr("Cancelling…");
+        text: @tr("Cancel");
+        enabled: !ReleaseNews.update-cancelling;
         clicked => { if !ReleaseNews.update-cancelling { ReleaseNews.update-cancel(); } }
     }
     if !ReleaseNews.update-manual && root.phase == UpdatePhase.confirm: VerticalLayout {
@@ -302,10 +309,10 @@ export component UpdateSheet inherits Sheet {
             wrap: word-wrap;
         }
         Btn {
+            kind: primary;
+            size: L;
             text: @tr("Install update");
-            primary: true;
-            accessible-enabled: ReleaseNews.update-host-ready && !root.wallet-busy;
-            min-height: 38px;
+            enabled: ReleaseNews.update-host-ready && !root.wallet-busy;
             clicked => { if ReleaseNews.update-host-ready && !root.wallet-busy { ReleaseNews.update-install(); } }
         }
     }
@@ -335,7 +342,6 @@ export component UpdateSheet inherits Sheet {
     }
     if root.retryable: Btn {
         text: ReleaseNews.update-retry-download && ReleaseNews.update-error == 1 ? @tr("Resume download") : @tr("Try again");
-        min-height: 38px;
         clicked => { ReleaseNews.update-retry(); }
     }
     if root.available && ReleaseNews.update-offer-direct: VerticalLayout {
@@ -343,13 +349,13 @@ export component UpdateSheet inherits Sheet {
         Muted { text: @tr("A direct connection shows your IP address to GitHub."); wrap: word-wrap; }
         Btn {
             text: @tr("Connect directly");
-            min-height: 38px;
             clicked => { ReleaseNews.update-direct(); }
         }
     }
     if root.available && !root.checking && !root.downloading && root.phase != UpdatePhase.confirm
         && root.phase != UpdatePhase.installing && root.phase != UpdatePhase.system-pending: Btn {
-        text: @tr("Hide until the next version"); font-size: 13px; min-height: 38px; compact-caption: true;
+        size: S;
+        text: @tr("Hide until the next version");
         clicked => { ReleaseNews.dismiss(); ReleaseNews.menu-open = false; }
     }
 }

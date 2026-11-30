@@ -852,20 +852,11 @@ msgstr "Выбрано: "
 msgid "You chose an output you marked “not to be spent”. It is spent only if you say so here, for this payment."
 msgstr "Вы выбрали выход, который пометили «не тратить». Он будет потрачен, только если вы подтвердите это здесь, для этого платежа."
 
-msgid "✓ Spend it in this payment"
-msgstr "✓ Потратить его в этом платеже"
-
 msgid "Spend it in this payment"
 msgstr "Потратить его в этом платеже"
 
 msgid "Your money is kept in outputs: one for every payment you got and for the change of every payment you made. An output you mark “not to be spent” stays yours, but the wallet passes it by when it pays, and “Available” is shown without it. You take the mark off here whenever you like."
 msgstr "Ваши деньги лежат выходами: по одному на каждый полученный платёж и на сдачу каждого вашего платежа. Выход с пометкой «не тратить» остаётся вашим, но кошелёк обходит его при оплате, и «Доступно» показано без него. Пометку можно снять здесь же в любой момент."
-
-msgid "✓ Not to be spent"
-msgstr "✓ Не тратить"
-
-msgid "Do not spend"
-msgstr "Не тратить"
 
 msgid "Many small outputs"
 msgstr "Много мелких выходов"
@@ -875,12 +866,6 @@ msgstr "Каждый выход, который тратит платёж, до�
 
 msgid "Collect into one"
 msgstr "Собрать в один"
-
-msgid "✓ Small ones go along with payments"
-msgstr "✓ Мелкие едут с платежами"
-
-msgid "Take small ones along with payments"
-msgstr "Брать мелкие с платежами"
 
 msgid "A payment that has change now also spends up to eight of the smallest outputs, and they come back inside the change. The amount paid is the same; the fee is a little higher; the outputs spent together are seen to have one owner. Marked outputs are not touched."
 msgstr "Платёж со сдачей теперь заодно тратит до восьми самых мелких выходов, и они возвращаются в составе сдачи. Сумма платежа та же; комиссия чуть выше; по выходам, потраченным вместе, видно, что у них один владелец. Помеченные выходы не трогаются."
@@ -1809,9 +1794,6 @@ msgstr "Загружаем данные кошелька…"
 msgid "Save the contact’s Nostr key and Grin address first."
 msgstr "Сначала сохраните ключ Nostr и адрес Grin контакта."
 
-msgid "Select at least two spendable outputs."
-msgstr "Выберите не меньше двух доступных выходов."
-
 msgid "The selected outputs have changed. Review them again."
 msgstr "Выбранные выходы изменились. Проверьте их ещё раз."
 
@@ -1845,9 +1827,6 @@ msgstr "Контрольная фраза верна"
 msgid "Clear selection"
 msgstr "Очистить выбор"
 
-msgid "Collect into main account (m/0/0)"
-msgstr "Собрать на основной аккаунт (m/0/0)"
-
 msgid "Compare all six words with your contact over a trusted channel, for example by calling them."
 msgstr "Сверьте все шесть слов с контактом по доверенному каналу, например по телефону."
 
@@ -1862,9 +1841,6 @@ msgstr "Публичный ключ Nostr"
 
 msgid "Save the Grin address before you start the check."
 msgstr "Сохраните адрес Grin, чтобы начать сверку."
-
-msgid "Select at least two available outputs."
-msgstr "Выберите не меньше двух доступных выходов."
 
 msgid "Select output"
 msgstr "Выбрать выход"
@@ -2033,3 +2009,33 @@ msgstr "Кошелёк и всё, что он хранит, будет удал�
 
 msgid "Change the password, see the 24 words again, delete the wallet from this phone"
 msgstr "Сменить пароль, посмотреть 24 слова ещё раз, удалить кошелёк с этого телефона"
+
+msgid "Fewer confirmations"
+msgstr "Меньше подтверждений"
+
+msgid "More confirmations"
+msgstr "Больше подтверждений"
+
+msgid "Not to be spent"
+msgstr "Не тратить"
+
+msgid "Take small ones with payments"
+msgstr "Брать мелкие с платежами"
+
+msgid "Lock the wallet"
+msgstr "Запереть"
+
+msgid "Select outputs"
+msgstr "Выберите выходы"
+
+msgid "Collect all into one"
+msgstr "Собрать всё в один"
+
+msgid "Move to main account (m/0/0)"
+msgstr "Перенести на основной счёт (m/0/0)"
+
+msgid "not on m/0/0"
+msgstr "не на m/0/0"
+
+msgid "Hold for a second so you don't press it by accident"
+msgstr "Удерживайте секунду — случайно не нажмёте"

@@ -609,9 +609,6 @@ msgstr "直接 — 通常の方法"
 msgid "Do not pay"
 msgstr "支払わない"
 
-msgid "Do not spend"
-msgstr "消費しない"
-
 msgid "Do not work without Tor"
 msgstr "Tor なしでは動作させない"
 
@@ -1603,9 +1600,6 @@ msgstr "同期の詳細"
 msgid "Take it back"
 msgstr "取り戻す"
 
-msgid "Take small ones along with payments"
-msgstr "小さな出力も支払いに含める"
-
 msgid "Take the mark off"
 msgstr "マークを外す"
 
@@ -1995,7 +1989,7 @@ msgstr "ウォレットが起動していません"
 
 #. runtime
 msgid "The wallet is still searching the chain for your old money (see Connection → Search for old money). Sending opens when the search is over: until then the balance is not final."
-msgstr "ウォレットはチェーンで過去の資金を検索中です（接続 → 過去の資金を探す）。検索後に送金できます。それまでは残高が確定していません。"
+msgstr "ウォレットはチェーンで過去の資金を検索中です（接続 → 古い資金の検索）。検索後に送金できます。それまでは残高が確定していません。"
 
 #. runtime
 msgid "The wallet refused"
@@ -2150,7 +2144,7 @@ msgstr "受取人の返信です。送金ウィンドウに貼り付けてくだ
 
 #. runtime
 msgid "This is an invoice. It is paid by its text: “Receive”, then paste the text."
-msgstr "請求書です。テキストで支払うには「受取」を選び、テキストを貼り付けてください。"
+msgstr "請求書です。テキストで支払うには「受け取る」を選び、テキストを貼り付けてください。"
 
 #. runtime
 msgid "This is not Slatepack text this wallet can read"
@@ -2316,7 +2310,7 @@ msgstr "Torブリッジ"
 
 #. runtime
 msgid "Tor did not come up through the built-in bridges. Your earlier choice is back: {}. Bridges of your own can be set under “Tor bridges”; the other ways out are below."
-msgstr "内蔵ブリッジ経由で Tor に接続できませんでした。以前の設定に戻しました（{}）。「Tor ブリッジ」で独自のブリッジを設定できます。他の接続方法は以下のとおりです。"
+msgstr "内蔵ブリッジ経由で Tor に接続できませんでした。以前の設定に戻しました（{}）。「Torブリッジ」で独自のブリッジを設定できます。他の接続方法は以下のとおりです。"
 
 #. runtime
 msgid "Tor did not reach the wallet at this address: it is closed, offline, or its Tor is not up yet"
@@ -2340,7 +2334,7 @@ msgstr "メッセージ用の Tor: 未設定。支払いは手動です。"
 
 #. runtime
 msgid "Tor for messages: not started — create a message key under My details"
-msgstr "メッセージ用の Tor: 未起動。「マイ情報」でメッセージキーを作成してください。"
+msgstr "メッセージ用の Tor: 未起動。「自分の情報」でメッセージキーを作成してください。"
 
 #. runtime
 msgid "Tor for messages: not working — see Problems"
@@ -2425,7 +2419,7 @@ msgstr "Tor は現在このデバイスで動作していません"
 
 #. runtime
 msgid "Tor is now reached through {}. Nothing in this wallet shows yet whether it works: sign the payment, and if it does not leave, try another way under “Tor bridges”."
-msgstr "現在の Tor 接続方法は {} です。このウォレットにはまだ疎通結果がありません。支払いに署名し、送信されない場合は「Tor ブリッジ」で別の方法を試してください。"
+msgstr "現在の Tor 接続方法は {} です。このウォレットにはまだ疎通結果がありません。支払いに署名し、送信されない場合は「Torブリッジ」で別の方法を試してください。"
 
 #. runtime
 msgid "Tor is still connecting. Try again in a minute or pass the text by hand"
@@ -2443,7 +2437,7 @@ msgstr "Tor はオフです。取引はネットワークに直接送信され�
 
 #. runtime
 msgid "Tor works through {}. This way is saved as your choice; it can be changed under “Tor bridges”."
-msgstr "Tor は {} 経由で動作しています。この方法を設定として保存しました。「Tor ブリッジ」で変更できます。"
+msgstr "Tor は {} 経由で動作しています。この方法を設定として保存しました。「Torブリッジ」で変更できます。"
 
 msgid "Tor: a payment to a contact or to a grin1 address is delivered by itself."
 msgstr "Tor: 連絡先または grin1 アドレス宛ての支払いを自動で届けます。"
@@ -2616,7 +2610,7 @@ msgid "You chose an output you marked “not to be spent”. It is spent only if
 msgstr "「使用しない」に設定した出力を選びました。ここで許可した場合に限り、この支払いに使用します。"
 
 msgid "You pass the text on yourself and paste the reply. An invoice is paid from “Receive”: paste its text there."
-msgstr "テキストを手動で渡し、返信を貼り付けます。請求書に支払うには「受取」にテキストを貼り付けてください。"
+msgstr "テキストを手動で渡し、返信を貼り付けます。請求書に支払うには「受け取る」にテキストを貼り付けてください。"
 
 msgid "You receive"
 msgstr "受取額"
@@ -2643,10 +2637,10 @@ msgstr "自分の連絡先"
 
 #. runtime
 msgid "Your earlier choice of bridges could not be written back: the way that was tried is still the choice. Set it under “Tor bridges”."
-msgstr "以前のブリッジ設定を保存し直せなかったため、試した設定が選ばれたままです。「Tor ブリッジ」で設定してください。"
+msgstr "以前のブリッジ設定を保存し直せなかったため、試した設定が選ばれたままです。「Torブリッジ」で設定してください。"
 
 msgid "Your money is kept in outputs: one for every payment you got and for the change of every payment you made. An output you mark “not to be spent” stays yours, but the wallet passes it by when it pays, and “Available” is shown without it. You take the mark off here whenever you like."
-msgstr "資金は出力として保管されます。受け取った支払いごと、および送金のおつりごとに 1 件です。「使用しない」にした出力は引き続きご自身の資金ですが、支払いには使用せず「利用可能」にも含めません。ここでいつでも設定を解除できます。"
+msgstr "資金は出力として保管されます。受け取った支払いごと、および送金のおつりごとに 1 件です。「使用しない」にした出力は引き続きご自身の資金ですが、支払いには使用せず「利用可能残高」にも含めません。ここでいつでも設定を解除できます。"
 
 msgid "Your money is kept in outputs: one for every payment you got and for the change of every payment you made. By itself the wallet takes the largest first. Here you can name the outputs yourself: the payment is paid with exactly those, all of them, and the change comes back as one new output."
 msgstr "資金は出力として保管されます。受け取った支払いごと、および送金のおつりごとに 1 件です。通常は金額の大きい順に使います。ここで出力を指定すると、選んだ出力だけをすべて使って支払い、おつりは 1 件の新しい出力になります。"
@@ -3334,15 +3328,6 @@ msgstr "「カフェ」"
 
 msgid "✓ Checked: you compared the check code with this contact"
 msgstr "✓ チェック済み: チェックコードをこの連絡先と比較しました"
-
-msgid "✓ Not to be spent"
-msgstr "✓ 使わない"
-
-msgid "✓ Small ones go along with payments"
-msgstr "✓ 小さな出力も支払いに含める"
-
-msgid "✓ Spend it in this payment"
-msgstr "✓ この支払いで使う"
 
 msgid "✓ checked: the check code was compared"
 msgstr "✓ 確認済み：確認コードを照合しました"
@@ -4492,10 +4477,6 @@ msgid "Save the contact’s Nostr key and Grin address first."
 msgstr "先に連絡先の Nostr キーと Grin アドレスを保存してください。"
 
 #. runtime
-msgid "Select at least two spendable outputs."
-msgstr "使用可能な出力を2つ以上選んでください。"
-
-#. runtime
 msgid "The selected outputs have changed. Review them again."
 msgstr "選択した出力が変わりました。もう一度確認してください。"
 
@@ -4530,9 +4511,6 @@ msgstr "照合フレーズが一致しました"
 msgid "Clear selection"
 msgstr "選択を解除"
 
-msgid "Collect into main account (m/0/0)"
-msgstr "メインアカウント (m/0/0) に集約"
-
 msgid "Compare all six words with your contact over a trusted channel, for example by calling them."
 msgstr "電話などの信頼できる手段で、連絡先と6つの単語を照合してください。"
 
@@ -4547,9 +4525,6 @@ msgstr "Nostr 公開鍵"
 
 msgid "Save the Grin address before you start the check."
 msgstr "照合を始めるには Grin アドレスを保存してください。"
-
-msgid "Select at least two available outputs."
-msgstr "利用可能な出力を2つ以上選んでください。"
 
 msgid "Select output"
 msgstr "出力を選択"
@@ -4732,3 +4707,33 @@ msgstr "パスワードの変更、24 語の再表示、このスマートフォ
 #. runtime
 msgid "Select spendable outputs."
 msgstr "使用可能な出力を選んでください。"
+
+msgid "Fewer confirmations"
+msgstr "承認数を減らす"
+
+msgid "More confirmations"
+msgstr "承認数を増やす"
+
+msgid "Not to be spent"
+msgstr "使わない"
+
+msgid "Take small ones with payments"
+msgstr "小さな出力も使う"
+
+msgid "Lock the wallet"
+msgstr "ウォレットをロック"
+
+msgid "Select outputs"
+msgstr "出力を選択してください"
+
+msgid "Collect all into one"
+msgstr "すべてを1つにまとめる"
+
+msgid "Move to main account (m/0/0)"
+msgstr "メインアカウントへ移す（m/0/0）"
+
+msgid "not on m/0/0"
+msgstr "m/0/0 以外"
+
+msgid "Hold for a second so you don't press it by accident"
+msgstr "誤って押さないよう、1秒間長押ししてください。"

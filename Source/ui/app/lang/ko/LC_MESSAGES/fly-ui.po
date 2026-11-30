@@ -609,9 +609,6 @@ msgstr "직접 — 일반적인 방법"
 msgid "Do not pay"
 msgstr "결제하지 않기"
 
-msgid "Do not spend"
-msgstr "사용하지 않기"
-
 msgid "Do not work without Tor"
 msgstr "Tor 없이는 작동하지 않기"
 
@@ -1603,9 +1600,6 @@ msgstr "동기화 수치"
 msgid "Take it back"
 msgstr "되돌려 받기"
 
-msgid "Take small ones along with payments"
-msgstr "결제할 때 작은 출력도 함께 쓰기"
-
 msgid "Take the mark off"
 msgstr "표시 해제"
 
@@ -1995,7 +1989,7 @@ msgstr "지갑이 실행되지 않습니다"
 
 #. runtime
 msgid "The wallet is still searching the chain for your old money (see Connection → Search for old money). Sending opens when the search is over: until then the balance is not final."
-msgstr "지갑이 체인에서 이전 자금을 찾는 중입니다(연결 → 이전 자금 검색). 검색이 끝나야 보낼 수 있으며 그전에는 잔액이 확정되지 않습니다."
+msgstr "지갑이 체인에서 이전 자금을 찾는 중입니다(연결 → 예전 자금 찾기). 검색이 끝나야 보낼 수 있으며 그전에는 잔액이 확정되지 않습니다."
 
 #. runtime
 msgid "The wallet refused"
@@ -2220,7 +2214,7 @@ msgstr "아직 지갑에 메시지 키가 없습니다. 메인 화면의 ‘메�
 
 #. runtime
 msgid "This wallet is open in another window, or a process of the last run has not ended yet — it happens when the wallet is opened again right after it was closed. Close the other window if there is one, then press “Restart the wallet”: its processes are started anew and the password is asked for again. One wallet is opened in one place at a time."
-msgstr "지갑이 다른 창에 열려 있거나 이전 프로세스가 아직 끝나지 않았습니다. 지갑을 닫자마자 다시 열면 이런 일이 생길 수 있습니다. 다른 창이 있으면 닫은 뒤 ‘지갑 다시 시작’을 누르세요. 프로세스가 새로 시작되며 비밀번호를 다시 묻습니다. 지갑 하나는 한 번에 한 곳에서만 열 수 있습니다."
+msgstr "지갑이 다른 창에 열려 있거나 이전 프로세스가 아직 끝나지 않았습니다. 지갑을 닫자마자 다시 열면 이런 일이 생길 수 있습니다. 다른 창이 있으면 닫은 뒤 ‘지갑 다시 시작하기’을 누르세요. 프로세스가 새로 시작되며 비밀번호를 다시 묻습니다. 지갑 하나는 한 번에 한 곳에서만 열 수 있습니다."
 
 #. runtime
 msgid "This wallet made no such invoice"
@@ -2245,7 +2239,7 @@ msgid "Through Tor everything goes slower. That is the price of privacy, not a f
 msgstr "통과 Tor 모든 게 느려지는 거야 그건 사생활의 댓가야 잘못이 아니야"
 
 msgid "Through built-in obfs4 bridges — the first thing to try"
-msgstr "내장 obfs4 브리지 경유 — 먼저 시도할 방법"
+msgstr "내장 obfs4 브리지부터 시도"
 
 msgid "Through my own bridges"
 msgstr "내 브리지를 통해"
@@ -2646,7 +2640,7 @@ msgid "Your earlier choice of bridges could not be written back: the way that wa
 msgstr "이전 브리지 선택을 다시 저장하지 못해 마지막으로 시도한 방식이 그대로 선택되어 있습니다. ‘Tor 브리지’에서 설정하세요."
 
 msgid "Your money is kept in outputs: one for every payment you got and for the change of every payment you made. An output you mark “not to be spent” stays yours, but the wallet passes it by when it pays, and “Available” is shown without it. You take the mark off here whenever you like."
-msgstr "자금은 출력으로 보관됩니다. 받은 결제마다 하나, 보낸 결제의 거스름돈마다 하나입니다. ‘사용하지 않기’로 표시한 출력은 계속 본인의 것이지만 지갑이 결제에 쓰지 않고 ‘사용 가능’ 금액에도 포함하지 않습니다. 언제든 여기서 표시를 해제할 수 있습니다."
+msgstr "자금은 출력으로 보관됩니다. 받은 결제마다 하나, 보낸 결제의 거스름돈마다 하나입니다. ‘사용하지 않기’로 표시한 출력은 계속 본인의 것이지만 지갑이 결제에 쓰지 않고 ‘사용 가능 잔액’에도 포함하지 않습니다. 언제든 여기서 표시를 해제할 수 있습니다."
 
 msgid "Your money is kept in outputs: one for every payment you got and for the change of every payment you made. By itself the wallet takes the largest first. Here you can name the outputs yourself: the payment is paid with exactly those, all of them, and the change comes back as one new output."
 msgstr "자금은 출력으로 보관됩니다. 받은 결제마다 하나, 보낸 결제의 거스름돈마다 하나입니다. 기본적으로 지갑은 큰 출력부터 씁니다. 여기서 직접 고르면 선택한 출력만 모두 쓰고 거스름돈은 새 출력 하나로 돌아옵니다."
@@ -3334,15 +3328,6 @@ msgstr "“커피숍”"
 
 msgid "✓ Checked: you compared the check code with this contact"
 msgstr "✓ 확인 : 당신은이 연락처와 확인 코드를 비교"
-
-msgid "✓ Not to be spent"
-msgstr "✓ 사용하지 않음"
-
-msgid "✓ Small ones go along with payments"
-msgstr "✓ 결제할 때 작은 출력도 함께 사용"
-
-msgid "✓ Spend it in this payment"
-msgstr "✓ 이 결제에 사용"
 
 msgid "✓ checked: the check code was compared"
 msgstr "✓ 확인됨: 확인 코드를 대조했습니다"
@@ -4492,10 +4477,6 @@ msgid "Save the contact’s Nostr key and Grin address first."
 msgstr "먼저 연락처의 Nostr 키와 Grin 주소를 저장하세요."
 
 #. runtime
-msgid "Select at least two spendable outputs."
-msgstr "사용 가능한 출력 두 개 이상을 선택하세요."
-
-#. runtime
 msgid "The selected outputs have changed. Review them again."
 msgstr "선택한 출력이 변경되었습니다. 다시 검토하세요."
 
@@ -4530,9 +4511,6 @@ msgstr "확인 문구가 일치합니다"
 msgid "Clear selection"
 msgstr "선택 해제"
 
-msgid "Collect into main account (m/0/0)"
-msgstr "기본 계정(m/0/0)으로 통합"
-
 msgid "Compare all six words with your contact over a trusted channel, for example by calling them."
 msgstr "전화처럼 신뢰할 수 있는 방법으로 연락처와 여섯 단어를 모두 비교하세요."
 
@@ -4547,9 +4525,6 @@ msgstr "Nostr 공개 키"
 
 msgid "Save the Grin address before you start the check."
 msgstr "확인을 시작하려면 Grin 주소를 저장하세요."
-
-msgid "Select at least two available outputs."
-msgstr "사용 가능한 출력 두 개 이상을 선택하세요."
 
 msgid "Select output"
 msgstr "출력 선택"
@@ -4732,3 +4707,33 @@ msgstr "비밀번호 변경, 24개 단어 다시 보기, 이 휴대폰에서 지
 #. runtime
 msgid "Select spendable outputs."
 msgstr "사용할 수 있는 출력을 선택하세요."
+
+msgid "Fewer confirmations"
+msgstr "확인 횟수 줄이기"
+
+msgid "More confirmations"
+msgstr "확인 횟수 늘리기"
+
+msgid "Not to be spent"
+msgstr "사용 안 함"
+
+msgid "Take small ones with payments"
+msgstr "작은 출력도 사용"
+
+msgid "Lock the wallet"
+msgstr "지갑 잠그기"
+
+msgid "Select outputs"
+msgstr "출력을 선택하세요"
+
+msgid "Collect all into one"
+msgstr "모두 하나로 합치기"
+
+msgid "Move to main account (m/0/0)"
+msgstr "기본 계정으로 옮기기 (m/0/0)"
+
+msgid "not on m/0/0"
+msgstr "m/0/0 아님"
+
+msgid "Hold for a second so you don't press it by accident"
+msgstr "실수로 누르지 않도록 1초간 길게 누르세요."

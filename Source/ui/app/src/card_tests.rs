@@ -5,8 +5,8 @@ use i_slint_backend_testing::{AccessibleRole, ElementHandle};
 use slint::platform::software_renderer::{
     MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType,
 };
-use slint::platform::{PointerEventButton, WindowEvent};
-use slint::{ComponentHandle, PhysicalSize};
+use slint::platform::{Key, PointerEventButton, WindowEvent};
+use slint::{ComponentHandle, LogicalPosition, PhysicalSize};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -66,10 +66,19 @@ fn element(app: &App, id: &str) -> TestResult<ElementHandle> {
         .ok_or_else(|| TestFailure::new(format_args!("expected an element with id {id:?}")))
 }
 
+fn problems_button(app: &App) -> TestResult<ElementHandle> {
+    let id = if app.global::<Device>().get_phone() {
+        "WalletActions::phone-problems-button"
+    } else {
+        "WalletActions::problems-button"
+    };
+    element(app, id)
+}
+
 fn button(app: &App, label: &str) -> TestResult<ElementHandle> {
     ElementHandle::find_by_accessible_label(app, label)
-        .find(|element| element.accessible_role() == Some(AccessibleRole::Button))
-        .ok_or_else(|| TestFailure::new(format_args!("expected a button labelled {label:?}")))
+        .find(|element| matches!(element.accessible_role(), Some(AccessibleRole::Button | AccessibleRole::RadioButton)))
+        .ok_or_else(|| TestFailure::new(format_args!("expected an action labelled {label:?}")))
 }
 
 fn requisites_preview_is_readable(app: &App, width: u16) -> TestResult {
@@ -118,7 +127,7 @@ fn collapsed_details_keep_copy_qr_delivery_and_the_known_auto_switch() -> Result
             assert!(!app.global::<Settings>().get_requisites_collapsed(), "Space operates the focused heading");
         }
         heading.invoke_accessible_default_action();
-        element(&app, "WalletActions::problems-button")?.invoke_accessible_default_action();
+        problems_button(&app)?.invoke_accessible_default_action();
         screen.paint(width);
         assert_eq!(app.get_sheet(), 19);
         element(&app, "ProblemsCard::problems-heading")?.invoke_accessible_default_action();
@@ -274,7 +283,7 @@ fn details_delivery_and_help_fit_with_the_seven_languages() -> Result<(), Box<dy
             app.global::<Glaux>().set_available(true);
             app.set_active_problems(12);
             screen.paint(width);
-            let problems = element(&app, "WalletActions::problems-button")?;
+            let problems = problems_button(&app)?;
             let x = problems.absolute_position().x;
             assert!(x >= 0. && x + problems.size().width <= f32::from(width));
             assert!(problems.accessible_label().is_some_and(|label| label.ends_with("12")));
@@ -286,8 +295,9 @@ fn details_delivery_and_help_fit_with_the_seven_languages() -> Result<(), Box<dy
                 let x = control.absolute_position().x;
                 assert!(x >= 0. && x + control.size().width <= f32::from(width), "{lang}: delivery button escapes a {width}px window");
                 assert!(control.size().height >= minimum, "{lang}: delivery button is smaller than {minimum}px");
-                assert!((control.size().width - delivery.size().width).abs() <= 1., "{lang}: delivery widths differ");
             }
+            assert!((copy.size().width - delivery.size().width).abs() <= 1., "{lang}: segment widths differ");
+            assert_eq!(glaux.accessible_role(), Some(AccessibleRole::Button));
             assert_eq!(delivery.accessible_checked(), Some(true));
             assert_eq!(copy.accessible_checked(), Some(false));
             element(&app, "RequisitesCard::requisites-help")?.invoke_accessible_default_action();
@@ -316,7 +326,7 @@ fn help_opens_the_visual_guide_in_each_wallet_language() -> Result<(), Box<dyn s
         for lang in ["en", "ru", "de", "fr", "ja", "ko", "zh"] {
             crate::set_language(&app, lang);
             screen.paint(width);
-            let id = if width == 360 { "WalletActions::wallet-guide-compact" } else { "WalletActions::wallet-guide-button" };
+            let id = if width == 360 { "WalletActions::phone-guide-button" } else { "WalletActions::wallet-guide-button" };
             element(&app, id)?.invoke_accessible_default_action();
             screen.paint(width);
             let guide = app.global::<crate::ui::WalletGuideData>();
@@ -486,6 +496,10 @@ fn chat_draft_waits_for_success_in_the_same_conversation() -> Result<(), Box<dyn
             .find(|field| field.accessible_role() == Some(AccessibleRole::TextInput))
             .ok_or_else(|| TestFailure::new("expected the chat message field"))?;
         field.mock_single_click(PointerEventButton::Left);
+        // The repeated mock click can select the whole word. Put the caret
+        // at the end so this test exercises an append to the pending draft.
+        app.window().dispatch_event(WindowEvent::KeyPressed { text: Key::End.into() });
+        app.window().dispatch_event(WindowEvent::KeyReleased { text: Key::End.into() });
         for letter in letters.chars() {
             let text = slint::SharedString::from(letter.to_string());
             app.window().dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
@@ -715,25 +729,48 @@ fn history_tabs_filter_without_changing_payment_actions() -> Result<(), Box<dyn 
         app.set_sheet(21);
         screen.paint(width);
 
+        let strip = element(&app, "OpsPage::history-filters")?;
+        let position = strip.absolute_position();
+        let row_y = position.y;
+        let scroll_filters = |delta_x| {
+            app.window().dispatch_event(WindowEvent::PointerScrolled {
+                position: LogicalPosition::new(position.x + strip.size().width / 2., row_y + 10.),
+                delta_x,
+                delta_y: 0.,
+            });
+            screen.paint(width);
+        };
         let row_count = || ElementHandle::find_by_element_id(&app, row_id).count();
         assert_eq!(row_count(), 4);
         for (label, count) in [("Incoming", 1), ("Outgoing", 3), ("Canceled", 2)] {
+            if button(&app, label).is_err() {
+                scroll_filters(-900.);
+            }
             let tab = button(&app, label)?;
-            let x = tab.absolute_position().x;
-            assert!(x >= 0. && x + tab.size().width <= f32::from(width));
-            assert!(tab.size().height <= 56.);
+            assert_eq!(tab.accessible_role(), Some(AccessibleRole::RadioButton));
+            assert_eq!(tab.absolute_position().y, row_y);
+            if width == 360 {
+                assert_eq!(tab.size().height, 44.);
+            }
             tab.invoke_accessible_default_action();
             screen.paint(width);
+            assert_eq!(button(&app, label)?.accessible_checked(), Some(true));
             assert_eq!(row_count(), count, "{label} at {width}px");
         }
         button(&app, "Show the Slatepack text")?.invoke_accessible_default_action();
         assert_eq!(payment.get(), Some(1));
+        if button(&app, "By contact").is_err() {
+            scroll_filters(-900.);
+        }
         button(&app, "By contact")?.invoke_accessible_default_action();
         screen.paint(width);
         assert_eq!(row_count(), 3);
         button(&app, "Mira")?.invoke_accessible_default_action();
         screen.paint(width);
         assert_eq!(row_count(), 1);
+        if button(&app, "All").is_err() {
+            scroll_filters(900.);
+        }
         button(&app, "All")?.invoke_accessible_default_action();
         screen.paint(width);
         assert_eq!(row_count(), 4);
@@ -762,6 +799,7 @@ fn output_selection_stays_compact_and_separate_from_the_spending_mark() -> Resul
             ("3.40", false, false, false),
         ].into_iter().map(|(amount, free, kept, picked)| crate::ui::OutLine {
             amount: amount.into(), block: "41".into(), state: "".into(), free, kept, picked,
+            account: 0, held: !free,
         }).collect());
         let selection = Rc::new(Cell::new(None));
         let observe = selection.clone();
@@ -795,7 +833,9 @@ fn output_selection_stays_compact_and_separate_from_the_spending_mark() -> Resul
         app.set_outs(outputs(true));
         screen.paint(width);
         assert_eq!(checkbox("Select output 1.20").checked()?.accessible_checked(), Some(true));
-        button(&app, "Do not spend")?.invoke_accessible_default_action();
+        let control = button(&app, "Not to be spent")?;
+        assert_eq!(control.accessible_checked(), Some(false));
+        control.invoke_accessible_default_action();
         assert_eq!(mark.get(), Some((0, true)));
         app.set_collect_busy(true);
         screen.paint(width);
@@ -942,7 +982,7 @@ fn access_warning_and_long_path_actions_fit_without_losing_the_path() -> Result<
         screen.paint(width);
 
         assert!(button(&app, "Проверить доступ").is_err());
-        element(&app, "WalletActions::problems-button")?.invoke_accessible_default_action();
+        problems_button(&app)?.invoke_accessible_default_action();
         screen.paint(width);
         assert_eq!(app.get_sheet(), 19);
         let caption = element(&app, if stacked {

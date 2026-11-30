@@ -93,11 +93,11 @@ msgstr "Eine Zahlung erhält ihre erste Bestätigung in dem Block, der sie enth�
 
 #. runtime
 msgid "A payment of 0.50 GRIN was prepared before this wallet was restored from an older copy. The wallet no longer knows whether it was signed after that copy was taken, so it will not sign it and keeps the money in reserve."
-msgstr "Eine Zahlung von 0,50 GRIN wurde vorbereitet, bevor diese Wallet aus einer älteren Kopie wiederhergestellt wurde. Die Wallet weiß nicht mehr, ob die Zahlung nach dem Anlegen dieser Kopie signiert wurde. Sie signiert daher nicht erneut und hält das Geld in Reserve."
+msgstr "Eine Zahlung von 0,50 GRIN wurde vorbereitet, bevor diese Wallet aus einer älteren Kopie wiederhergestellt wurde. Die Wallet weiß nicht mehr, ob die Zahlung nach dem Anlegen dieser Kopie signiert wurde. Sie signiert die Zahlung daher nicht und hält das Geld in Reserve."
 
 #. runtime
 msgid "A payment of {} GRIN was prepared before this wallet was restored from an older copy. The wallet no longer knows whether it was signed after that copy was taken, so it will not sign it and keeps the money in reserve."
-msgstr "Eine Zahlung von {} GRIN wurde vorbereitet, bevor diese Wallet aus einer älteren Kopie wiederhergestellt wurde. Die Wallet weiß nicht mehr, ob die Zahlung nach dem Anlegen dieser Kopie signiert wurde. Sie signiert daher nicht erneut und hält das Geld in Reserve."
+msgstr "Eine Zahlung von {} GRIN wurde vorbereitet, bevor diese Wallet aus einer älteren Kopie wiederhergestellt wurde. Die Wallet weiß nicht mehr, ob die Zahlung nach dem Anlegen dieser Kopie signiert wurde. Sie signiert die Zahlung daher nicht und hält das Geld in Reserve."
 
 msgid "A payment that has change now also spends up to eight of the smallest outputs, and they come back inside the change. The amount paid is the same; the fee is a little higher; the outputs spent together are seen to have one owner. Marked outputs are not touched."
 msgstr "Bei einer Zahlung mit Wechselgeld werden bis zu acht der kleinsten Ausgänge mit ausgegeben. Ihr Wert fließt ins Wechselgeld zurück. Der Zahlbetrag bleibt gleich, die Gebühr steigt etwas. In der Kette ist erkennbar, dass die gemeinsam ausgegebenen Ausgänge derselben Person gehörten. Markierte Ausgänge werden nicht ausgegeben."
@@ -609,9 +609,6 @@ msgstr "Direkt — auf die gewöhnliche Art"
 msgid "Do not pay"
 msgstr "Nicht bezahlen"
 
-msgid "Do not spend"
-msgstr "Nicht ausgeben"
-
 msgid "Do not work without Tor"
 msgstr "Nicht ohne Tor arbeiten"
 
@@ -1101,7 +1098,7 @@ msgid "On"
 msgstr "Ein"
 
 msgid "On: if Tor does not work, a payment goes out without it and the node sees your address. Off: the wallet waits for Tor."
-msgstr "An: Wenn Tor ausfällt, wird die Zahlung ohne Tor gesendet. Der Knoten sieht dann Ihre Adresse. Aus: Die Wallet wartet auf Tor."
+msgstr "Ein: Wenn Tor ausfällt, wird die Zahlung ohne Tor gesendet. Der Knoten sieht dann Ihre Adresse. Aus: Die Wallet wartet auf Tor."
 
 msgid "Once more"
 msgstr "Noch einmal"
@@ -1311,7 +1308,7 @@ msgstr "Startpunkt der Version. Die Vorgeschichte wurde anhand von Stichproben d
 
 #. runtime
 msgid "History checked at {} sampled points. Under the sampling assumptions, at least {}.{}% of the claimed work is backed by valid PoW."
-msgstr "Die Vorgeschichte wurde an {} Stichprobenpunkten geprüft. Unter den Annahmen der Stichprobe sind mindestens {},{} % der angegebenen Arbeit durch gültige Arbeitsnachweise belegt."
+msgstr "Die Vorgeschichte wurde an {} Stichprobenpunkten geprüft. Unter den Annahmen der Stichprobe sind mindestens {},{} % der angegebenen Arbeit durch gültige Arbeitsnachweise (PoW) belegt."
 
 msgid "Release the reserve"
 msgstr "Reserve freigeben"
@@ -1602,9 +1599,6 @@ msgstr "Synchronisierungsdaten"
 
 msgid "Take it back"
 msgstr "Zurücknehmen"
-
-msgid "Take small ones along with payments"
-msgstr "Kleine bei Zahlungen mitnehmen"
 
 msgid "Take the mark off"
 msgstr "Markierung entfernen"
@@ -1975,7 +1969,7 @@ msgstr "Die Wallet hat noch keine Ausgänge"
 
 #. runtime
 msgid "The wallet has not taken its first block yet. Wait until the main screen says “Verified”."
-msgstr "Die Wallet hat noch keinen Block übernommen. Warten Sie, bis der Hauptbildschirm „Geprüft“ anzeigt."
+msgstr "Die Wallet hat noch keinen Block übernommen. Warten Sie, bis der Hauptbildschirm „GEPRÜFT“ anzeigt."
 
 #. runtime
 msgid "The wallet is already open"
@@ -1995,7 +1989,7 @@ msgstr "Die Wallet läuft nicht"
 
 #. runtime
 msgid "The wallet is still searching the chain for your old money (see Connection → Search for old money). Sending opens when the search is over: until then the balance is not final."
-msgstr "Die Wallet sucht in der Kette noch nach Ihrem früheren Guthaben (siehe Verbindung → Altes Guthaben suchen). Nach Abschluss der Suche können Sie senden. Bis dahin ist das Guthaben noch nicht endgültig."
+msgstr "Die Wallet sucht in der Kette noch nach Ihrem früheren Guthaben (siehe Verbindung → Suche nach altem Geld). Nach Abschluss der Suche können Sie senden. Bis dahin ist das Guthaben noch nicht endgültig."
 
 #. runtime
 msgid "The wallet refused"
@@ -3335,15 +3329,6 @@ msgstr "„Café“"
 msgid "✓ Checked: you compared the check code with this contact"
 msgstr "✓ Überprüft: Sie haben den Prüfcode mit diesem Kontakt verglichen"
 
-msgid "✓ Not to be spent"
-msgstr "✓ Nicht ausgeben"
-
-msgid "✓ Small ones go along with payments"
-msgstr "✓ Kleine gehen bei Zahlungen mit"
-
-msgid "✓ Spend it in this payment"
-msgstr "✓ In dieser Zahlung ausgeben"
-
 msgid "✓ checked: the check code was compared"
 msgstr "✓ geprüft: Der Prüfcode wurde verglichen"
 
@@ -4492,10 +4477,6 @@ msgid "Save the contact’s Nostr key and Grin address first."
 msgstr "Speichern Sie zuerst den Nostr-Schlüssel und die Grin-Adresse des Kontakts."
 
 #. runtime
-msgid "Select at least two spendable outputs."
-msgstr "Wählen Sie mindestens zwei ausgebbare Ausgänge."
-
-#. runtime
 msgid "The selected outputs have changed. Review them again."
 msgstr "Die ausgewählten Ausgänge haben sich geändert. Prüfen Sie sie erneut."
 
@@ -4530,9 +4511,6 @@ msgstr "Prüfphrase stimmt überein"
 msgid "Clear selection"
 msgstr "Auswahl aufheben"
 
-msgid "Collect into main account (m/0/0)"
-msgstr "Im Hauptkonto (m/0/0) zusammenführen"
-
 msgid "Compare all six words with your contact over a trusted channel, for example by calling them."
 msgstr "Vergleichen Sie alle sechs Wörter mit dem Kontakt über einen vertrauenswürdigen Kanal, zum Beispiel bei einem Anruf."
 
@@ -4547,9 +4525,6 @@ msgstr "Öffentlicher Nostr-Schlüssel"
 
 msgid "Save the Grin address before you start the check."
 msgstr "Speichern Sie die Grin-Adresse, um den Abgleich zu starten."
-
-msgid "Select at least two available outputs."
-msgstr "Wählen Sie mindestens zwei verfügbare Ausgänge."
 
 msgid "Select output"
 msgstr "Ausgang auswählen"
@@ -4732,3 +4707,33 @@ msgstr "Passwort ändern, die 24 Wörter erneut ansehen, die Wallet von diesem T
 #. runtime
 msgid "Select spendable outputs."
 msgstr "Wählen Sie ausgabereife Ausgänge aus."
+
+msgid "Fewer confirmations"
+msgstr "Weniger Bestätigungen"
+
+msgid "More confirmations"
+msgstr "Mehr Bestätigungen"
+
+msgid "Not to be spent"
+msgstr "Nicht ausgeben"
+
+msgid "Take small ones with payments"
+msgstr "Kleine mitnehmen"
+
+msgid "Lock the wallet"
+msgstr "Wallet sperren"
+
+msgid "Select outputs"
+msgstr "Ausgänge auswählen"
+
+msgid "Collect all into one"
+msgstr "Alle zu einem zusammenfassen"
+
+msgid "Move to main account (m/0/0)"
+msgstr "Auf Hauptkonto verschieben (m/0/0)"
+
+msgid "not on m/0/0"
+msgstr "nicht auf m/0/0"
+
+msgid "Hold for a second so you don't press it by accident"
+msgstr "Eine Sekunde gedrückt halten – so tippen Sie nicht versehentlich."

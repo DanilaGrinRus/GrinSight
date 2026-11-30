@@ -1,7 +1,7 @@
 // The conversation with a contact, the list of all payments, and the
 // windows for the password and the words.
 import { Theme, Device, Settings } from "theme.slint";
-import { Card, Btn, Choice, Chip, Heading, Muted, Logo, Ground, Ask, Explained, Icons, Icon, IconBtn, MenuItem } from "parts.slint";
+import { Card, Btn, Choice, Chip, Heading, Muted, Logo, Ground, Ask, Explained, Icons, Icon, IconBtn, MenuItem, BtnKind, Segment, FilterChips, FilterChip, Stepper } from "parts.slint";
 import { Field, Sheet, TextBox, PasswordAdvice } from "flows.slint";
 import { WalletActions, WalletReleaseLine } from "wallet-header.slint";
 
@@ -176,11 +176,23 @@ export component ChatBox inherits VerticalLayout {
                             spacing: 4px;
                             if !l.mine: Text { text: root.name; color: Theme.accent; font-size: 12px; font-weight: 600; overflow: elide; }
                             Text { text: l.text; color: Theme.text; font-size: 14px; wrap: word-wrap; min-width: 0px; }
-                            HorizontalLayout {
+                            if !Device.phone: HorizontalLayout {
                                 spacing: 8px;
                                 alignment: end;
                                 Text { text: l.when; color: Theme.muted; font-size: 12px; }
                                 if l.state != "": Text { text: l.state; color: l.warn ? Theme.warn : Theme.muted; font-size: 12px; }
+                            }
+                            if Device.phone: VerticalLayout {
+                                spacing: 2px;
+                                Text { text: l.when; color: Theme.muted; font-size: 12px; horizontal-alignment: l.mine ? right : left; }
+                                if l.state != "": Text {
+                                    text: l.state;
+                                    color: l.warn ? Theme.warn : Theme.muted;
+                                    font-size: 12px;
+                                    wrap: word-wrap;
+                                    min-width: 0px;
+                                    horizontal-alignment: l.mine ? right : left;
+                                }
                             }
                         }
                     }
@@ -239,9 +251,10 @@ export component ChatBox inherits VerticalLayout {
             alignment: end;
             horizontal-stretch: 0;
             Btn {
-                text: root.busy ? "…" : @tr("Send");
-                primary: true;
-                height: 46px;
+                kind: primary;
+                size: L;
+                busy: root.busy;
+                text: @tr("Send");
                 clicked => { root.send-draft(); }
             }
         }
@@ -265,11 +278,9 @@ component ChatPeople inherits Card {
                 spacing: 4px;
                 alignment: start;
                 for person in root.people: Btn {
+                    size: S;
                     text: person.name;
-                    primary: person.key == root.selected;
-                    compact-caption: true;
-                    min-height: 34px;
-                    font-size: 13px;
+                    kind: person.key == root.selected ? BtnKind.tonal : BtnKind.outline;
                     clicked => { root.choose(person.key); }
                 }
             }
@@ -296,24 +307,22 @@ export component ContactPhraseFeedback inherits Text {
 
 export component ContactCheckAction inherits Rectangle {
     in property <int> phrase;
-    in property <length> side: 38px;
     callback compare();
     private property <bool> active-result: root.phrase == 1 || root.phrase == 2 || root.phrase == 3;
-    width: root.side;
-    height: root.side;
+    width: Device.phone ? 44px : 40px;
+    height: self.width;
     if root.active-result: Btn {
         text: root.phrase == 1 ? "…" : root.phrase == 2 ? "✓" : "!";
+        size: S;
         accessible-label: root.phrase == 1 ? @tr("Checking the phrase…") : root.phrase == 2 ? @tr("Check phrase matches") : @tr("Check phrase does not match");
-        accessible-enabled: root.phrase != 1;
+        enabled: root.phrase != 1;
         ink: root.phrase == 1 ? Theme.muted : root.phrase == 2 ? Theme.state-ok : #F87885;
-        min-height: 0px;
         min-width: 0px;
         clicked => { if root.phrase != 1 { root.compare(); } }
     }
     if !root.active-result: IconBtn {
         sign: Icons.shield;
         says: @tr("Compare the check code");
-        side: root.side;
         clicked => { root.compare(); }
     }
 }
@@ -365,7 +374,7 @@ export component ChatPage inherits Rectangle {
                 padding-left: root.small ? 6px : 14px;
                 padding-right: root.small ? 8px : 14px;
                 spacing: 8px;
-                if !root.apart: VerticalLayout { alignment: center; Btn { text: "‹"; font-size: 20px; min-height: 44px; accessible-label: @tr("Back"); clicked => { root.back(); } } }
+                if !root.apart: VerticalLayout { alignment: center; Btn { text: "‹"; accessible-label: @tr("Back"); clicked => { root.back(); } } }
                 VerticalLayout {
                     alignment: center;
                     horizontal-stretch: 1;
@@ -376,10 +385,10 @@ export component ChatPage inherits Rectangle {
                     if root.show-manual-check && root.checked && !root.mismatch: Text { text: "✓ " + @tr("Check phrase matches"); color: Theme.state-ok; font-size: 12px; overflow: elide; }
                     if root.note != "": Text { text: root.note; color: Theme.warn; font-size: 12px; overflow: elide; }
                 }
-                VerticalLayout { alignment: center; Btn { text: root.small ? "GRIN" : @tr("Send GRIN"); accessible-label: @tr("Send GRIN"); primary: true; font-size: 14px; min-height: 42px; clicked => { root.pay(); } } }
-                if !root.compact: VerticalLayout { alignment: center; Btn { text: @tr("Ask for GRIN"); font-size: 13px; min-height: 42px; clicked => { root.ask(); } } }
-                if !root.compact: VerticalLayout { alignment: center; ContactCheckAction { phrase: root.phrase; side: 42px; compare => { root.compare(); } } }
-                if !root.apart: VerticalLayout { alignment: center; IconBtn { sign: Icons.more; says: @tr("More"); side: 42px; clicked => { menu.show(); } } }
+                VerticalLayout { alignment: center; Btn { kind: tonal; text: root.small ? "GRIN" : @tr("Send GRIN"); accessible-label: @tr("Send GRIN"); clicked => { root.pay(); } } }
+                if !root.compact: VerticalLayout { alignment: center; Btn { text: @tr("Ask for GRIN"); clicked => { root.ask(); } } }
+                if !root.compact: VerticalLayout { alignment: center; ContactCheckAction { phrase: root.phrase; compare => { root.compare(); } } }
+                if !root.apart: VerticalLayout { alignment: center; IconBtn { sign: Icons.more; says: @tr("More"); clicked => { menu.show(); } } }
                 if !root.apart: VerticalLayout {
                     alignment: center;
                     WalletActions { version: root.app-version; compact: root.compact; settings => { root.settings(); } lock => { root.lock(); } }
@@ -413,14 +422,12 @@ export component ChatPage inherits Rectangle {
             padding-bottom: 5px;
             spacing: 6px;
             Rectangle { horizontal-stretch: 1; }
-            Btn { text: @tr("Ask for GRIN"); compact-caption: true; font-size: 13px; min-height: 38px; clicked => { root.ask(); } }
-            ContactCheckAction { phrase: root.phrase; side: 38px; compare => { root.compare(); } }
+            Btn { size: S; text: @tr("Ask for GRIN"); clicked => { root.ask(); } }
+            ContactCheckAction { phrase: root.phrase; compare => { root.compare(); } }
             if root.apart && !root.side-contacts: Btn {
+                size: S;
                 text: @tr("Contact list");
-                compact-caption: true;
-                font-size: 13px;
-                min-height: 38px;
-                primary: root.picker-open;
+                kind: root.picker-open ? BtnKind.tonal : BtnKind.outline;
                 clicked => { root.picker-open = !root.picker-open; }
             }
         }
@@ -518,18 +525,6 @@ export component ChatWindow inherits Window {
     }
 }
 
-component HistoryControl inherits Btn {
-    font-size: 13px;
-    horizontal-stretch: 0;
-    min-height: Device.phone ? 44px : 36px;
-    vertical-stretch: 0;
-}
-
-component HistoryFilter inherits HistoryControl {
-    accessible-checkable: true;
-    accessible-checked: root.primary;
-}
-
 // Every payment, newest first.
 export component OpsPage inherits Rectangle {
     in property <bool> embedded: false;
@@ -552,8 +547,6 @@ export component OpsPage inherits Rectangle {
     private property <string> who;
     private property <bool> hide-asked: false;
     private property <bool> wide: root.width >= 760px;
-    private property <bool> single-toolbar: root.width >= 820px;
-    private property <bool> filter-row-fits: root.width >= 480px;
     background: root.embedded ? Theme.bg : transparent;
     border-color: Theme.line;
     border-width: root.embedded ? 1px : 0px;
@@ -577,13 +570,27 @@ export component OpsPage inherits Rectangle {
         spacing: 10px;
         HorizontalLayout {
             spacing: 10px;
-            height: 46px;
-            if !root.embedded: VerticalLayout { alignment: center; Btn { text: root.wide ? @tr("Back") : "‹"; accessible-label: @tr("Back"); font-size: root.wide ? 13px : 20px; clicked => { root.back(); } } }
-            Heading { text: @tr("All payments"); font-family: Settings.font-family; font-size: 20px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; min-width: 0px; overflow: elide; }
+            height: max(46px, history-title.preferred-height);
+            if !root.embedded: VerticalLayout { alignment: center; Btn { text: root.wide ? @tr("Back") : "‹"; accessible-label: @tr("Back"); clicked => { root.back(); } } }
+            history-title := Heading {
+                text: @tr("All payments");
+                font-family: Settings.font-family;
+                font-size: 20px;
+                font-weight: 600;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                min-width: 0px;
+                wrap: Device.phone ? word-wrap : no-wrap;
+                overflow: Device.phone ? clip : elide;
+            }
             if root.embedded: VerticalLayout {
                 alignment: center;
                 horizontal-stretch: 0;
-                history-close := HistoryControl { text: @tr("Close"); primary: true; clicked => { root.back(); } }
+                history-close := Btn { text: @tr("Close"); size: S; clicked => { root.back(); } }
+            }
+            VerticalLayout {
+                alignment: center;
+                IconBtn { sign: Icons.eye-off; says: @tr("Hide the history"); clicked => { root.hide-asked = !root.hide-asked; } }
             }
             if !root.embedded: VerticalLayout { alignment: center; WalletActions { version: root.app-version; compact: !root.wide; settings => { root.settings(); } lock => { root.lock(); } } }
         }
@@ -593,62 +600,22 @@ export component OpsPage inherits Rectangle {
             VerticalLayout {
                 padding: root.wide ? 12px : 8px;
                 spacing: 6px;
-                if root.filter-row-fits: HorizontalLayout {
-                    spacing: 6px;
-                    for caption[index] in [@tr("All"), @tr("Incoming"), @tr("Outgoing"), @tr("Canceled")]: HistoryFilter {
+                history-filters := FilterChips {
+                    for caption[index] in [@tr("All"), @tr("Incoming"), @tr("Outgoing"), @tr("Canceled")]: FilterChip {
                         text: caption;
-                        primary: root.filter == index;
-                        horizontal-stretch: root.single-toolbar ? 0 : 1;
+                        selected: root.filter == index;
                         clicked => { root.filter = index; }
                     }
-                    if root.single-toolbar: Rectangle { horizontal-stretch: 1; }
-                    if root.single-toolbar && root.contacts.length > 0: HistoryFilter { text: @tr("By contact"); primary: root.filter == 4; clicked => { root.filter-by-contact(); } }
-                    if root.single-toolbar: HistoryControl { text: @tr("Hide the history"); clicked => { root.hide-asked = !root.hide-asked; } }
-                }
-                if !root.filter-row-fits: GridLayout {
-                    spacing: 6px;
-                    Row {
-                        HistoryFilter { text: @tr("All"); primary: root.filter == 0; compact-caption: true; horizontal-stretch: 1; clicked => { root.filter = 0; } }
-                        HistoryFilter { text: @tr("Incoming"); primary: root.filter == 1; compact-caption: true; horizontal-stretch: 1; clicked => { root.filter = 1; } }
-                    }
-                    Row {
-                        HistoryFilter { text: @tr("Outgoing"); primary: root.filter == 2; compact-caption: true; horizontal-stretch: 1; clicked => { root.filter = 2; } }
-                        HistoryFilter { text: @tr("Canceled"); primary: root.filter == 3; compact-caption: true; horizontal-stretch: 1; clicked => { root.filter = 3; } }
+                    if root.contacts.length > 0: FilterChip {
+                        text: @tr("By contact");
+                        selected: root.filter == 4;
+                        clicked => { root.filter-by-contact(); }
                     }
                 }
-                if !root.single-toolbar: HorizontalLayout {
-                    spacing: 6px;
-                    if root.contacts.length > 0: HistoryFilter { text: @tr("By contact"); primary: root.filter == 4; compact-caption: true; horizontal-stretch: 1; clicked => { root.filter-by-contact(); } }
-                    HistoryControl { text: @tr("Hide the history"); compact-caption: true; horizontal-stretch: 1; clicked => { root.hide-asked = !root.hide-asked; } }
-                }
-                HorizontalLayout {
-                    spacing: 6px;
-                    Text {
-                        text: @tr("Received after");
-                        color: Theme.muted;
-                        font-size: 13px;
-                        wrap: word-wrap;
-                        min-width: 0px;
-                        vertical-alignment: center;
-                    }
-                    HistoryControl { text: "−"; font-size: 15px; width: Device.phone ? 44px : 36px; clicked => { if (root.confirmations > 1) { root.set-confirmations(root.confirmations - 1); } } }
-                    Text { text: root.confirmations; color: Theme.text; font-family: "DejaVu Sans Mono"; font-size: 14px; font-weight: 700; vertical-alignment: center; horizontal-alignment: center; width: 38px; }
-                    HistoryControl { text: "+"; font-size: 15px; width: Device.phone ? 44px : 36px; clicked => { if (root.confirmations < 1000) { root.set-confirmations(root.confirmations + 1); } } }
-                    Text { text: @tr("confirmations"); color: Theme.muted; font-size: 13px; wrap: word-wrap; min-width: 0px; vertical-alignment: center; }
-                    VerticalLayout { alignment: center; Ask { title: @tr("confirmations"); text: @tr("A payment gets its first confirmation with the block it is in, and one more with every block after it. Here you choose how many make an incoming payment “received”: one at least. It is a word about the status only — it does not change what can be spent."); } }
-                    if root.filter-row-fits: Rectangle { horizontal-stretch: 1; }
-                }
-                // O68: many contacts do not push the page wider: the row scrolls sideways
-                if root.filter == 4: Flickable {
-                    height: 30px;
-                    content-width: max(self.width, who-row.preferred-width);
-                    content-height: 30px;
-                    who-row := HorizontalLayout {
-                        height: 30px;
-                        spacing: 6px;
-                        alignment: start;
-                        for c in root.contacts: HistoryFilter { text: c; primary: root.who == c; min-height: 30px; clicked => { root.who = c; } }
-                    }
+                Stepper { value: root.confirmations; change(v) => { root.set-confirmations(v); } }
+                // O68: many contacts do not push the page wider.
+                if root.filter == 4: FilterChips {
+                    for c in root.contacts: FilterChip { text: c; selected: root.who == c; clicked => { root.who = c; } }
                 }
                 if root.hide-asked: Rectangle {
                     background: Theme.bg;
@@ -660,8 +627,8 @@ export component OpsPage inherits Rectangle {
                         HorizontalLayout {
                             spacing: 8px;
                             alignment: start;
-                            Btn { text: @tr("Hide"); primary: true; font-size: 13px; min-height: 30px; clicked => { root.hide-asked = false; root.hide(); } }
-                            Btn { text: @tr("Cancel"); font-size: 13px; min-height: 30px; clicked => { root.hide-asked = false; } }
+                            Btn { size: S; text: @tr("Hide"); clicked => { root.hide-asked = false; root.hide(); } }
+                            Btn { size: S; text: @tr("Cancel"); clicked => { root.hide-asked = false; } }
                         }
                     }
                 }
@@ -669,7 +636,7 @@ export component OpsPage inherits Rectangle {
                     spacing: 8px;
                     alignment: start;
                     Muted { text: @tr("Hidden in this window:") + " " + root.hidden-count; font-size: 12px; vertical-alignment: center; }
-                    Btn { text: @tr("Show them again"); font-size: 13px; min-height: 28px; clicked => { root.unhide(); } }
+                    Btn { size: S; text: @tr("Show them again"); clicked => { root.unhide(); } }
                 }
             }
         }
@@ -690,7 +657,7 @@ export component OpsPage inherits Rectangle {
                     Muted { text: @tr("State"); font-weight: 600; horizontal-stretch: 1; }
                     Muted { text: @tr("Block"); font-weight: 600; width: 96px; horizontal-alignment: right; }
                     Muted { text: @tr("Amount, GRIN"); font-weight: 600; width: 150px; horizontal-alignment: right; }
-                    Rectangle { width: 34px; }
+                    Rectangle { width: 40px; }
                 }
                 if root.wide: Rectangle { height: 1px; background: Theme.line; }
                 ops-scroll := Flickable {
@@ -718,8 +685,13 @@ export component OpsPage inherits Rectangle {
                                 Text { text: op.block; color: Theme.muted; font-size: 13px; width: 96px; horizontal-alignment: right; vertical-alignment: center; }
                                 Text { text: op.amount; font-family: "DejaVu Sans Mono"; font-size: 14px; font-weight: 700; width: 150px; horizontal-alignment: right; vertical-alignment: center; color: op.cancelled ? Theme.muted : op.tone == 1 ? Theme.accent : op.tone == 2 ? Theme.warn : Theme.text; }
                                 Rectangle {
-                                    width: 34px;
-                                    if op.show: Btn { text: "≡"; accessible-label: @tr("Show the Slatepack text"); font-size: 14px; min-height: 28px; height: 28px; width: 34px; y: (parent.height - self.height) / 2; clicked => { root.show(i); } }
+                                    width: 40px;
+                                    if op.show: IconBtn {
+                                        sign: Icons.file-text;
+                                        says: @tr("Show the Slatepack text");
+                                        y: (parent.height - self.height) / 2;
+                                        clicked => { root.show(i); }
+                                    }
                                 }
                             }
                             if root.seen(op) && !root.wide: narrow-operation := VerticalLayout {
@@ -733,7 +705,7 @@ export component OpsPage inherits Rectangle {
                                     Text { text: op.amount; font-family: "DejaVu Sans Mono"; font-size: 14px; font-weight: 700; vertical-alignment: center; color: op.cancelled ? Theme.muted : op.tone == 1 ? Theme.accent : op.tone == 2 ? Theme.warn : Theme.text; }
                                 }
                                 Text { text: op.sub; color: !op.cancelled && op.tone == 2 ? Theme.warn : Theme.muted; font-size: 14px; wrap: word-wrap; min-width: 0px; }
-                                if op.show: HorizontalLayout { alignment: start; padding-top: 4px; Btn { text: @tr("Show the Slatepack text"); font-size: 13px; min-height: 32px; clicked => { root.show(i); } } }
+                                if op.show: HorizontalLayout { alignment: start; padding-top: 4px; Btn { kind: text; size: S; text: @tr("Show the Slatepack text"); clicked => { root.show(i); } } }
                             }
                             if root.seen(op): Rectangle { height: 1px; background: Theme.line; }
                         }
@@ -782,13 +754,12 @@ export component PathLine inherits Rectangle {
             if root.compact-copy: copy-icon := IconBtn {
                 sign: root.copied ? Icons.tick : Icons.copy;
                 says: root.copied ? @tr("Copied") : @tr("Copy");
-                side: Device.phone ? 44px : 34px;
                 clicked => { root.copy-path(); }
             }
             if !root.compact-copy: Btn {
+                size: S;
                 text: root.copied ? @tr("Copied") : @tr("Copy");
-                font-size: 13px;
-                min-height: 28px;
+                leading-icon: root.copied ? Icons.tick : Icons.copy;
                 clicked => { root.copy-path(); }
             }
         }
@@ -844,8 +815,8 @@ export component SecuritySheet inherits Sheet {
     }
     PasswordAdvice { password: root.new1; }
     Btn {
-        text: root.busy ? "…" : @tr("Change the password");
-        height: 46px;
+        busy: root.busy;
+        text: @tr("Change the password");
         clicked => {
             if (!root.busy) {
                 root.change(root.old, root.new1, root.new2);
@@ -860,8 +831,8 @@ export component SecuritySheet inherits Sheet {
     Muted { text: @tr("Make sure nobody sees the screen. Whoever knows the words controls the money."); }
     Field { label: @tr("Password"); secret: true; text <=> root.pw; input-height: 42px; }
     Btn {
-        text: root.busy ? "…" : @tr("Show the words");
-        height: 46px;
+        busy: root.busy;
+        text: @tr("Show the words");
         clicked => {
             if (!root.busy) {
                 root.words(root.pw);
@@ -890,8 +861,10 @@ export component SecuritySheet inherits Sheet {
     }
     Field { label: @tr("Password"); secret: true; text <=> root.del-pw; input-height: 42px; }
     delete-button := Btn {
-        text: root.busy ? "…" : @tr("Delete the wallet for good");
-        height: 46px;
+        danger-filled: true;
+        kind: danger;
+        busy: root.busy;
+        text: @tr("Delete the wallet for good");
         clicked => {
             if (!root.busy) {
                 root.delete(root.del-pw, root.word-a, root.word-b);
@@ -927,10 +900,9 @@ export component WordsSheet inherits Sheet {
     }
     HorizontalLayout {
         spacing: 10px;
-        Btn { text: @tr("Close"); primary: true; height: 46px; horizontal-stretch: 1; clicked => { root.close(); } }
+        Btn { kind: primary; size: L; text: @tr("Close"); horizontal-stretch: 1; clicked => { root.close(); } }
         if root.line != "": Btn {
             text: root.copied ? @tr("Copied") : @tr("Copy the words");
-            height: 46px;
             horizontal-stretch: 1;
             clicked => { root.copy-words(); root.copied = true; }
         }
@@ -949,7 +921,7 @@ export component OwnSheet inherits Sheet {
     TextBox { label: @tr("Own nodes"); hint: "https://node.example.org:3413"; text <=> root.nodes; box-height: 96px; }
     if root.error != "": Text { text: root.error; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
     if root.done-note != "": Text { text: root.done-note; color: Theme.accent; font-size: 14px; wrap: word-wrap; }
-    Btn { text: @tr("Save"); primary: true; height: 48px; clicked => { root.save(root.nodes); } }
+    Btn { kind: primary; size: L; text: @tr("Save"); clicked => { root.save(root.nodes); } }
 }
 
 // How Tor is reached: directly, or through bridges where Tor is blocked.
@@ -974,5 +946,5 @@ export component TorSheet inherits Sheet {
     if root.mode != 0: Muted { text: @tr("With bridges chosen the wallet reaches Tor through them only. If they do not answer, Tor does not connect; it is never reached directly instead."); }
     if root.error != "": Text { text: root.error; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
     if root.done-note != "": Text { text: root.done-note; color: Theme.accent; font-size: 14px; wrap: word-wrap; }
-    Btn { text: @tr("Save"); primary: true; height: 48px; clicked => { root.save(root.mode, root.own); } }
+    Btn { kind: primary; size: L; text: @tr("Save"); clicked => { root.save(root.mode, root.own); } }
 }

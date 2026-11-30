@@ -609,9 +609,6 @@ msgstr "直连 — 普通方式"
 msgid "Do not pay"
 msgstr "不付款"
 
-msgid "Do not spend"
-msgstr "不花费"
-
 msgid "Do not work without Tor"
 msgstr "没有 Tor 时不工作"
 
@@ -822,7 +819,7 @@ msgstr "无法向其付款。"
 
 #. runtime
 msgid "It is sent again by itself. Check the connection. Open the payment in Recent payments: there you can send it to the network again now. If Tor is closed on this network: try Tor bridges, allow direct sending in the options of the first screen, or switch Tor off — the node then sees your address."
-msgstr "钱包会自动重发。请检查连接。在“最近付款”中打开这笔付款，即可立即重新发送到网络。如果当前网络封锁 Tor，请尝试 Tor 网桥、在首屏选项中允许直接发送，或关闭 Tor。直接发送时，节点能看到您的地址。"
+msgstr "钱包会自动重发。请检查连接。在“最近的交易”中打开这笔付款，即可立即重新发送到网络。如果当前网络封锁 Tor，请尝试 Tor 网桥、在首屏选项中允许直接发送，或关闭 Tor。直接发送时，节点能看到您的地址。"
 
 msgid "Keep it reserved"
 msgstr "保持预留"
@@ -1603,9 +1600,6 @@ msgstr "同步数据"
 msgid "Take it back"
 msgstr "收回"
 
-msgid "Take small ones along with payments"
-msgstr "付款时顺带使用小额输出"
-
 msgid "Take the mark off"
 msgstr "取消标记"
 
@@ -1720,7 +1714,7 @@ msgstr "交易已签名。请在付款列表中查看提交状态和确认次数
 
 #. runtime
 msgid "Could not prepare the message. Check “Problems” and the chat connection settings, then try again."
-msgstr "无法准备消息。请检查“故障”和聊天连接设置后重试。"
+msgstr "无法准备消息。请检查“问题”和聊天连接设置后重试。"
 
 #. runtime
 msgid "The message is empty or too long"
@@ -1821,7 +1815,7 @@ msgstr "这是付款文本，供收款人丢失文本时使用。请在下方粘
 
 #. runtime
 msgid "The payment went over Tor to the wallet at this address. When it answers — at once if it takes payments by itself, otherwise when its owner says yes — the payment appears under “Waiting for you”, where you sign it. If Tor does not reach it, you will see why under Problems; this same text can then be passed by hand."
-msgstr "付款已通过 Tor 发往该地址的钱包。若对方钱包自动接收，会立即回复，否则在所有者同意后回复。回复后，付款会出现在“待您处理”中，可在那里签名。如果 Tor 未能送达，请在“故障”中查看原因。仍可手动交付同一段文本。"
+msgstr "付款已通过 Tor 发往该地址的钱包。若对方钱包自动接收，会立即回复，否则在所有者同意后回复。回复后，付款会出现在“待您处理”中，可在那里签名。如果 Tor 未能送达，请在“问题”中查看原因。仍可手动交付同一段文本。"
 
 #. runtime
 msgid "The payment will have no payment proof."
@@ -2150,7 +2144,7 @@ msgstr "这是收款人的回复，请粘贴到发送窗口。"
 
 #. runtime
 msgid "This is an invoice. It is paid by its text: “Receive”, then paste the text."
-msgstr "这是一份账单。通过文本付款时，请选择“接收”，再粘贴该文本。"
+msgstr "这是一份账单。通过文本付款时，请选择“收款”，再粘贴该文本。"
 
 #. runtime
 msgid "This is not Slatepack text this wallet can read"
@@ -2220,7 +2214,7 @@ msgstr "此钱包尚无消息密钥。请在主界面的“消息密钥”下创
 
 #. runtime
 msgid "This wallet is open in another window, or a process of the last run has not ended yet — it happens when the wallet is opened again right after it was closed. Close the other window if there is one, then press “Restart the wallet”: its processes are started anew and the password is asked for again. One wallet is opened in one place at a time."
-msgstr "此钱包已在另一窗口打开，或上次运行的进程尚未退出。刚关闭钱包就重新打开时可能出现这种情况。若有其他窗口，请先关闭，再点“重启钱包”。进程会重新启动，随后需要再次输入密码。同一钱包一次只能在一处打开。"
+msgstr "此钱包已在另一窗口打开，或上次运行的进程尚未退出。刚关闭钱包就重新打开时可能出现这种情况。若有其他窗口，请先关闭，再点“重新启动钱包”。进程会重新启动，随后需要再次输入密码。同一钱包一次只能在一处打开。"
 
 #. runtime
 msgid "This wallet made no such invoice"
@@ -2328,7 +2322,7 @@ msgstr "Tor 消息: 连接"
 
 #. runtime
 msgid "Tor for messages: connected, but delivery is hindered — see Problems"
-msgstr "消息 Tor：已连接，但投递受阻。请查看“故障”。"
+msgstr "消息 Tor：已连接，但投递受阻。请查看“问题”。"
 
 #. runtime
 msgid "Tor for messages: connecting…"
@@ -2340,11 +2334,11 @@ msgstr "消息 Tor：未设置，付款需手动交付。"
 
 #. runtime
 msgid "Tor for messages: not started — create a message key under My details"
-msgstr "消息 Tor：未启动，请在“我的资料”中创建消息密钥。"
+msgstr "消息 Tor：未启动，请在“我的收款信息”中创建消息密钥。"
 
 #. runtime
 msgid "Tor for messages: not working — see Problems"
-msgstr "消息 Tor：无法工作，请查看“故障”。"
+msgstr "消息 Tor：无法工作，请查看“问题”。"
 
 #. runtime
 msgid "Tor for messages: unknown — the wallet does not answer"
@@ -2364,7 +2358,7 @@ msgstr "交易 Tor：发送时连接，绝不直接发送。"
 
 #. runtime
 msgid "Tor for transactions: the last sending failed, trying again — see Problems"
-msgstr "交易 Tor：上次发送失败，正在重试。请查看“故障”。"
+msgstr "交易 Tor：上次发送失败，正在重试。请查看“问题”。"
 
 #. runtime
 msgid "Tor for transactions: the network check is missing"
@@ -2392,7 +2386,7 @@ msgstr "您的地址 Tor：未设置，向地址付款需手动交付。"
 
 #. runtime
 msgid "Tor for your address: not working — see Problems"
-msgstr "您的地址 Tor：无法工作，请查看“故障”。"
+msgstr "您的地址 Tor：无法工作，请查看“问题”。"
 
 #. runtime
 msgid "Tor for your address: on — payments can be sent to an address and arrive at yours"
@@ -2616,7 +2610,7 @@ msgid "You chose an output you marked “not to be spent”. It is spent only if
 msgstr "您选择了标为“不花费”的输出。只有您在此确认后，它才会用于这笔付款。"
 
 msgid "You pass the text on yourself and paste the reply. An invoice is paid from “Receive”: paste its text there."
-msgstr "请亲自交付文本，再粘贴回复。要支付账单，请将账单文本粘贴到“接收”页面。"
+msgstr "请亲自交付文本，再粘贴回复。要支付账单，请将账单文本粘贴到“收款”页面。"
 
 msgid "You receive"
 msgstr "您将收到"
@@ -2646,7 +2640,7 @@ msgid "Your earlier choice of bridges could not be written back: the way that wa
 msgstr "无法重新保存先前的网桥设置，当前仍使用尝试过的方式。请在“Tor 网桥”中设置。"
 
 msgid "Your money is kept in outputs: one for every payment you got and for the change of every payment you made. An output you mark “not to be spent” stays yours, but the wallet passes it by when it pays, and “Available” is shown without it. You take the mark off here whenever you like."
-msgstr "资金保存在输出中，每笔收款和每笔付款的找零各形成一个输出。标为“不花费”的输出仍归您所有，但钱包付款时会跳过它，并将其排除在“可用”余额之外。您可随时在此取消标记。"
+msgstr "资金保存在输出中，每笔收款和每笔付款的找零各形成一个输出。标为“不花费”的输出仍归您所有，但钱包付款时会跳过它，并将其排除在“可用余额”之外。您可随时在此取消标记。"
 
 msgid "Your money is kept in outputs: one for every payment you got and for the change of every payment you made. By itself the wallet takes the largest first. Here you can name the outputs yourself: the payment is paid with exactly those, all of them, and the change comes back as one new output."
 msgstr "资金保存在输出中，每笔收款和每笔付款的找零各形成一个输出。钱包默认优先使用金额最大的输出。您可在此自行指定输出。付款会恰好使用全部所选输出，找零成为一个新输出。"
@@ -3334,15 +3328,6 @@ msgstr "“咖啡店”"
 
 msgid "✓ Checked: you compared the check code with this contact"
 msgstr "✓ 已检查:您已将检查代码与此联系人进行比较"
-
-msgid "✓ Not to be spent"
-msgstr "✓ 不花费"
-
-msgid "✓ Small ones go along with payments"
-msgstr "✓ 付款时顺带使用小额输出"
-
-msgid "✓ Spend it in this payment"
-msgstr "✓ 在这笔付款中使用"
 
 msgid "✓ checked: the check code was compared"
 msgstr "✓ 已验证：已核对校验码"
@@ -4492,10 +4477,6 @@ msgid "Save the contact’s Nostr key and Grin address first."
 msgstr "请先保存联系人的 Nostr 公钥和 Grin 地址。"
 
 #. runtime
-msgid "Select at least two spendable outputs."
-msgstr "请至少选择两个可支出的输出。"
-
-#. runtime
 msgid "The selected outputs have changed. Review them again."
 msgstr "所选输出已更改，请重新核对。"
 
@@ -4530,9 +4511,6 @@ msgstr "核对短语一致"
 msgid "Clear selection"
 msgstr "清除选择"
 
-msgid "Collect into main account (m/0/0)"
-msgstr "合并到主账户 (m/0/0)"
-
 msgid "Compare all six words with your contact over a trusted channel, for example by calling them."
 msgstr "请通过电话等可信渠道与联系人核对全部六个词。"
 
@@ -4547,9 +4525,6 @@ msgstr "Nostr 公钥"
 
 msgid "Save the Grin address before you start the check."
 msgstr "请先保存 Grin 地址，再开始核对。"
-
-msgid "Select at least two available outputs."
-msgstr "请至少选择两个可用输出。"
 
 msgid "Select output"
 msgstr "选择输出"
@@ -4732,3 +4707,33 @@ msgstr "更改密码、再次查看 24 个词、从这部手机删除钱包"
 #. runtime
 msgid "Select spendable outputs."
 msgstr "请选择可花费的输出。"
+
+msgid "Fewer confirmations"
+msgstr "减少确认次数"
+
+msgid "More confirmations"
+msgstr "增加确认次数"
+
+msgid "Not to be spent"
+msgstr "不花费"
+
+msgid "Take small ones with payments"
+msgstr "顺带小额输出"
+
+msgid "Lock the wallet"
+msgstr "锁定钱包"
+
+msgid "Select outputs"
+msgstr "请选择输出"
+
+msgid "Collect all into one"
+msgstr "合并为一个输出"
+
+msgid "Move to main account (m/0/0)"
+msgstr "转到主账户 (m/0/0)"
+
+msgid "not on m/0/0"
+msgstr "不在 m/0/0"
+
+msgid "Hold for a second so you don't press it by accident"
+msgstr "请按住一秒，以免误触。"

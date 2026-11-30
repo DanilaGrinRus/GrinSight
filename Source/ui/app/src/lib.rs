@@ -66,8 +66,9 @@ use ui::{App, ChatLine, Contact, Device, Op, OpLine, Problem, Settings, SyncRow,
 /// Sample words for drawing the creation screen. Not a wallet: made-up
 /// words in the shape of a phrase.
 const SAMPLE_WORDS: [&str; 24] = [
-    "образец", "не", "кошелёк", "слово", "четыре", "пять", "шесть", "семь", "восемь", "девять", "десять", "одиннадцать",
-    "двенадцать", "тринадцать", "четырнадцать", "пятнадцать", "шестнадцать", "семнадцать", "восемнадцать", "девятнадцать", "двадцать", "двадцать1", "двадцать2", "двадцать3",
+    "sample", "not", "a", "wallet", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
+    "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty",
+    "twenty1", "twenty2", "twenty3", "twenty4",
 ];
 
 /// Fills the windows over the main screen with sample values, for snapshots.
@@ -126,11 +127,13 @@ fn fill_sample_sheets(app: &App) {
         OpLine { who: name(tr("Paul", "Павел")), sub: tr("in block 4 118 590", "в блоке 4 118 590").into(), amount: format!("+{}", amount(2 * NANO)).into(), tone: 1, show: false, cancelled: false, block: "4 118 590".into(), incoming: true, contact: SharedString::new() },
     ]));
     app.set_op_contacts(model(vec![name(tr("Anna", "Аня"))]));
-    let out = |value: u64, block: &str, state: &str, free: bool, kept: bool| ui::OutLine { amount: amount(value).into(), block: block.into(), state: state.into(), free, kept, picked: false };
+    let out = |value: u64, block: &str, state: &str, free: bool, kept: bool, account: i32| ui::OutLine {
+        amount: amount(value).into(), block: block.into(), state: state.into(), free, kept, picked: false, account, held: !free,
+    };
     app.set_outs(model(vec![
-        out(20 * NANO, "4 117 902", "", true, true),
-        out(4 * NANO + 137_000_000, "4 118 590", "", true, false),
-        out(NANO / 2, "4 118 611", tr("held by a payment under way", "занят платежом в пути"), false, false),
+        out(20 * NANO, "4 117 902", "", true, true, 1),
+        out(4 * NANO + 137_000_000, "4 118 590", "", true, false, 2),
+        out(NANO / 2, "4 118 611", tr("held by a payment under way", "занят платежом в пути"), false, false, 0),
     ]));
     app.set_identity_made(true);
     app.set_ask(model(vec![3, 11, 20]));
@@ -1274,9 +1277,39 @@ mod snapshot {
             window.set_size(PhysicalSize::new(phone.saturating_mul(scale()), 930u32.saturating_mul(scale())));
             app.global::<Device>().set_phone(true);
             app.set_has_profile(false);
-            // the phone pictures in Russian: proves the bundled .po is used
-            set_language(&app, "ru");
-            for (page, step, sheet, what) in [(0, 0, 0, "phone-login"), (1, 0, 0, "phone-main"), (1, 0, 3, "phone-sign"), (1, 0, 10, "phone-invoice"), (1, 0, 11, "phone-release"), (1, 0, 1, "phone-send"), (2, 1, 0, "phone-words"), (3, 0, 0, "phone-restore"), (4, 0, 0, "phone-chat")] {
+            let phone_language = if std::env::var_os("GRINSIGHT_SNAPSHOT_LANG").is_some() { language } else { "ru" };
+            set_language(&app, phone_language);
+            fill_sample(&app);
+            fill_sample_sheets(&app);
+            let phone_shots = [
+                (0, 0, 0, "phone-login"),
+                (1, 0, 0, "phone-main"),
+                (1, 0, 1, "phone-send"),
+                (1, 0, 2, "phone-slatepack"),
+                (1, 0, 3, "phone-sign"),
+                (1, 0, 4, "phone-receive"),
+                (1, 0, 5, "phone-incoming"),
+                (1, 0, 6, "phone-contact"),
+                (1, 0, 7, "phone-security"),
+                (1, 0, 8, "phone-show-words"),
+                (1, 0, 10, "phone-invoice"),
+                (1, 0, 11, "phone-release"),
+                (1, 0, 12, "phone-tor"),
+                (1, 0, 13, "phone-outputs"),
+                (1, 0, 14, "phone-contacts"),
+                (1, 0, 16, "phone-settings"),
+                (1, 0, 19, "phone-problems"),
+                (1, 0, 20, "phone-nostr"),
+                (1, 0, 21, "phone-ops-dialog"),
+                (1, 0, 22, "phone-output-scan"),
+                (2, 0, 0, "phone-create"),
+                (2, 1, 0, "phone-words"),
+                (2, 2, 0, "phone-verify-words"),
+                (3, 0, 0, "phone-restore"),
+                (4, 0, 0, "phone-chat"),
+                (5, 0, 0, "phone-ops"),
+            ];
+            for (page, step, sheet, what) in phone_shots {
                 app.set_page(page);
                 app.set_create_step(step);
                 app.set_sheet(sheet);
@@ -1284,12 +1317,51 @@ mod snapshot {
                 slint::platform::update_timers_and_animations();
                 draw(&window, &dir.join(format!("{what}.bmp")))?;
             }
+            app.set_page(0);
+            app.set_options_open(true);
+            slint::platform::update_timers_and_animations();
+            draw(&window, &dir.join("phone-login-options.bmp"))?;
+            app.set_options_open(false);
+            for (theme, name) in themes.into_iter().filter(|(theme, _)| *theme != ThemeName::Emerald) {
+                app.global::<Theme>().set_name(theme);
+                app.set_page(1);
+                for (sheet, what) in [(0, "main"), (3, "sign")] {
+                    app.set_sheet(sheet);
+                    slint::platform::update_timers_and_animations();
+                    draw(&window, &dir.join(format!("phone-{what}-{name}.bmp")))?;
+                }
+            }
+            app.global::<Theme>().set_name(ThemeName::Emerald);
+            let news = app.global::<ui::ReleaseNews>();
+            let available = news.get_available();
+            app.set_page(1);
+            app.set_sheet(0);
+            news.set_available(true);
+            news.set_version("0.4.9".into());
+            news.set_github_url("https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.4.9".into());
+            news.set_telegram_url("https://t.me/grinsightwallet".into());
+            news.set_site_url("https://danilagrinrus.github.io/GrinSight/".into());
+            news.set_site_en_url("https://danilagrinrus.github.io/GrinSight/en/".into());
+            news.set_update_manual(true);
+            news.set_update_capable(true);
+            news.set_update_phase(ui::UpdatePhase::Ready);
+            news.set_menu_open(true);
+            slint::platform::update_timers_and_animations();
+            draw(&window, &dir.join("phone-update-manual.bmp"))?;
+            news.set_menu_open(false);
+            news.set_update_phase(ui::UpdatePhase::Idle);
+            news.set_update_capable(false);
+            news.set_update_manual(false);
+            news.set_version(SharedString::new());
+            news.set_available(available);
             app.set_sheet(0);
             app.set_create_step(0);
             app.set_page(0);
             app.set_has_profile(true);
             app.global::<Device>().set_phone(false);
             set_language(&app, language);
+            fill_sample(&app);
+            fill_sample_sheets(&app);
             window.set_size(PhysicalSize::new(WIDTH.saturating_mul(scale()), height().saturating_mul(scale())));
             // what stands under "Details", with a point just made (O38)
             app.set_page(1);
@@ -1340,8 +1412,9 @@ mod snapshot {
     }
 
     pub fn draw(window: &Rc<MinimalSoftwareWindow>, path: &Path) -> Result<(), String> {
-        let w = usize::try_from(WIDTH.saturating_mul(scale())).map_err(|e| e.to_string())?;
-        let h = usize::try_from(height().saturating_mul(scale())).map_err(|e| e.to_string())?;
+        let size = window.size();
+        let w = usize::try_from(size.width).map_err(|e| e.to_string())?;
+        let h = usize::try_from(size.height).map_err(|e| e.to_string())?;
         let mut pixels = vec![PremultipliedRgbaColor::default(); w.saturating_mul(h)];
         window.request_redraw();
         window.draw_if_needed(|renderer| {

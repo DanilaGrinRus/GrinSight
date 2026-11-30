@@ -975,8 +975,8 @@ impl State {
     /// unspent, mature, held by no payment, not marked - the smallest
     /// first, `most` at most. Named ones are checked when the payment is made.
     /// Gives the commitments, the amount of the one output that is made
-    /// and the fee. Less than two outputs are not collected, and neither
-    /// are outputs that would not pay their own fee.
+    /// and the fee. An explicit selection can move one output. Automatic
+    /// collection requires two, and leaves outputs that cannot pay their fee.
     pub(crate) fn collect_plan(&self, chosen: Option<&[[u8; 33]]>, maturity: u64, most: usize) -> Result<(Vec<[u8; 33]>, u64, u64), CoreError> {
         let commits: Vec<[u8; 33]> = match chosen {
             Some(chosen) => chosen.to_vec(),
@@ -993,7 +993,7 @@ impl State {
                 pool.into_iter().take(most).filter_map(|o| arr33(&o.commit).ok()).collect()
             }
         };
-        if commits.len() < 2 {
+        if commits.len() < if chosen.is_some() { 1 } else { 2 } {
             return Err(CoreError::Refused("there are not two outputs to collect"));
         }
         let mut total = 0u64;

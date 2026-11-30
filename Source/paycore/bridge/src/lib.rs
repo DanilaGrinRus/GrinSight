@@ -922,6 +922,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                             "coinbase": o.coinbase,
                             "state": if o.reserved { "reserved" } else if o.immature { "immature" } else { "spendable" },
                             "kept": o.kept,
+                            "main_account": o.main_account,
                         })
                     })
                     .collect();
@@ -936,7 +937,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 self.core.output_keep(&commit, on)?;
                 Ok(json!({ "kept": on }))
             }
-            // K196: several outputs into one, by a payment to this wallet
+            // K196: selected outputs into one, by a payment to this wallet
             // itself. Prepared, answered and signed here in one call; if
             // the answer or the signature fails, the payment is cancelled
             // and its outputs are free again. The transaction goes to the
