@@ -5,7 +5,7 @@ import { ChatPage, ChatBox, ChatWindow, OpsPage, SecuritySheet, PathLine, Wallet
 import { AddressLine, CreatePage, RestorePage, SendSheet, SlateSheet, SignSheet, ReceiveSheet, IncomingSheet, InvoiceSheet, ReleaseSheet, ContactSheet, OutputsSheet, Sheet, TextBox, Field, QrView } from "flows.slint";
 import { ReleaseNews, ReleaseFlag, UpdatePhase, UpdateSheet, WalletActions, WalletReleaseLine } from "wallet-header.slint";
 import { WalletGuide, WalletGuideData } from "wallet-guide.slint";
-import { ConnectionCheck, ConnectionCheckSheet, ConnectionStage } from "connection.slint";
+import { ConnectionCheck, ConnectionCheckSheet, ConnectionStage, ConnectionReturnOffer } from "connection.slint";
 import { MyContactCard } from "contact-card.slint";
 import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
 
@@ -2171,6 +2171,7 @@ component SyncStage inherits HorizontalLayout {
 
 component LinkCard inherits Card {
     in property <string> readiness;
+    in property <bool> show-return-offer;
     in property <float> search-progress: -1;
     in property <int> stage-columns: 1;
     in property <bool> show-action-icons;
@@ -2237,15 +2238,7 @@ component LinkCard inherits Card {
             }
         }
         if ConnectionCheck.status != "": Muted { text: ConnectionCheck.status; wrap: word-wrap; }
-        if ConnectionCheck.offer != "": VerticalLayout {
-            spacing: 6px;
-            Muted { text: ConnectionCheck.offer; wrap: word-wrap; }
-            HorizontalLayout {
-                spacing: 6px;
-                Btn { size: S; text: @tr("Back to Tor"); clicked => { ConnectionCheck.return-tor(); } }
-                Btn { size: S; text: @tr("Not now"); clicked => { ConnectionCheck.not-now(); } }
-            }
-        }
+        if root.show-return-offer && ConnectionCheck.offer != "": ConnectionReturnOffer {}
         HorizontalLayout {
             vertical-stretch: 0;
             spacing: 6px;
@@ -2659,6 +2652,7 @@ component Dashboard inherits Rectangle {
                             spacing: root.deck-gap;
                             alignment: start;
                             network-overview := LinkCard {
+                                show-return-offer: true;
                                 panel-width: root.network-width;
                                 // Reserve room for the ordinary sync stages. Only this
                                 // column grows when optional route details are shown.
@@ -2739,6 +2733,12 @@ component Dashboard inherits Rectangle {
                 spacing: 10px;
                 alignment: start;
                 BalanceCard { scan-available: root.scan-available; balance: root.balance; balance-note: root.balance-note; incoming: root.incoming; verified: root.verified; verified-chip: root.verified-chip; verified-good: root.verified-good; narrow: true; open(n) => { root.open(n); } }
+                if ConnectionCheck.offer != "": Card {
+                    VerticalLayout {
+                        padding: 12px;
+                        ConnectionReturnOffer {}
+                    }
+                }
                 for payment in root.contact-payments: ContactPaymentCard {
                     payment: payment;
                     action(op, which) => { root.contact-payment-action(op, which); }

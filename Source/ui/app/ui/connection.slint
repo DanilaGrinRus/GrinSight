@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { Btn, Muted } from "parts.slint";
-import { Sheet } from "flows.slint";
+import { Sheet, WalletCheckBox } from "flows.slint";
 
 export enum ConnectionStage { idle, question, running, result, failed, confirm-direct, applying }
 
@@ -32,6 +32,25 @@ export global ConnectionCheck {
     callback return-tor();
     callback not-now();
     callback remember-direct(bool);
+}
+
+export component ConnectionReturnOffer inherits VerticalLayout {
+    spacing: 6px;
+    Muted { text: ConnectionCheck.offer; wrap: word-wrap; }
+    HorizontalLayout {
+        spacing: 6px;
+        Btn { size: S; text: @tr("Back to Tor"); clicked => { ConnectionCheck.return-tor(); } }
+        Btn { size: S; text: @tr("Not now"); clicked => { ConnectionCheck.not-now(); } }
+    }
+    WalletCheckBox {
+        text: @tr("Don't ask again, work directly");
+        changed checked => {
+            if self.checked {
+                ConnectionCheck.remember-direct(true);
+                if !ConnectionCheck.no-ask { self.checked = false; }
+            }
+        }
+    }
 }
 
 export component ConnectionCheckSheet inherits Sheet {
