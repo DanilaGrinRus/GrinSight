@@ -180,13 +180,14 @@ component SyncSheet inherits Sheet {
 }
 
 component ReleaseOption inherits HorizontalLayout {
+    in property <bool> enabled: true;
     spacing: 8px;
     VerticalLayout {
         horizontal-stretch: 1;
         Text { text: @tr("Check for new versions at startup"); color: Theme.text; font-size: 14px; wrap: word-wrap; }
         Muted { text: ReleaseNews.save-error ? @tr("This choice could not be saved.") : @tr("Checks GitHub through Tor. Paused while Tor is off."); }
     }
-    VerticalLayout { alignment: center; ToggleChip { text: ReleaseNews.enabled ? @tr("On") : @tr("Off"); selected: ReleaseNews.enabled; accessible-label: @tr("Check for new versions at startup"); clicked => { ReleaseNews.enable(!ReleaseNews.enabled); } } }
+    VerticalLayout { alignment: center; ToggleChip { enabled: root.enabled; text: ReleaseNews.enabled ? @tr("On") : @tr("Off"); selected: ReleaseNews.enabled; accessible-label: @tr("Check for new versions at startup"); clicked => { ReleaseNews.enable(!ReleaseNews.enabled); } } }
 }
 
 // O73: what belongs to the program rather than to a payment, in one window.
@@ -267,11 +268,12 @@ component SettingsEntry inherits HorizontalLayout {
 }
 
 component SettingsSaveError inherits VerticalLayout {
+    in property <bool> enabled: true;
     spacing: 4px;
     Text { text: Settings.apply-error == "" ? @tr("This choice could not be saved.") : Settings.apply-error; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
     HorizontalLayout {
         alignment: start;
-        Btn { size: S; text: @tr("Try again"); clicked => { Settings.retry-save(); } }
+        Btn { size: S; enabled: root.enabled; text: @tr("Try again"); clicked => { Settings.retry-save(); } }
     }
 }
 
@@ -725,6 +727,7 @@ component RelayOptions inherits VerticalLayout {
     in property <bool> suggest-direct;
     callback dismissed();
     in property <bool> available: true;
+    in property <bool> enabled: true;
     property <bool> editing: false;
     property <RelayRoute> route: tor;
     property <string> payment-relays;
@@ -735,7 +738,7 @@ component RelayOptions inherits VerticalLayout {
     changed available => { if (!root.available) { root.editing = false; } }
     init => { if root.start-open { root.toggle-editor(); } }
     public function toggle-editor() {
-        if (root.available) {
+        if (root.available && root.enabled) {
             if (!root.editing) {
                 root.loaded-settings = Settings.load-relay-route();
                 root.payment-relays = Settings.draft-payment-relay;
@@ -754,18 +757,21 @@ component RelayOptions inherits VerticalLayout {
     spacing: 8px;
     if root.show-button: Btn {
         size: S;
+        enabled: root.enabled;
         text: @tr("Nostr relay settings");
         clicked => { root.toggle-editor(); }
     }
     if root.editing: VerticalLayout {
         spacing: 8px;
         Field {
+            enabled: root.enabled;
             label: @tr("Payment relays");
             help: @tr("Put a relay you share with your contact first. Enter up to five wss:// addresses, separated by commas. Leave blank for the default.");
             hint: "wss://relay.floonet.dev";
             text <=> root.payment-relays;
         }
         Field {
+            enabled: root.enabled;
             label: @tr("Chat relays");
             help: @tr("For messages, use a relay you share with your contacts. Enter up to five wss:// addresses, separated by commas. Leave blank for the default.");
             hint: "wss://relay.floonet.dev";
@@ -782,6 +788,7 @@ component RelayOptions inherits VerticalLayout {
             ]: Segment {
                 row: 0;
                 col: i;
+                enabled: root.enabled;
                 text: item.label;
                 selected: root.route == item.route;
                 horizontal-stretch: 1;
@@ -793,7 +800,7 @@ component RelayOptions inherits VerticalLayout {
                 }
             }
         }
-        if !ConnectionCheck.managed && root.route == RelayRoute.proxy: Field { label: @tr("SOCKS5 proxy (IP:port)"); hint: "127.0.0.1:9050"; text <=> root.proxy; }
+        if !ConnectionCheck.managed && root.route == RelayRoute.proxy: Field { enabled: root.enabled; label: @tr("SOCKS5 proxy (IP:port)"); hint: "127.0.0.1:9050"; text <=> root.proxy; }
         if !ConnectionCheck.managed && root.route == RelayRoute.direct: Text {
             text: @tr("Direct connections show your IP to the relay.");
             color: Theme.warn;
@@ -809,7 +816,7 @@ component RelayOptions inherits VerticalLayout {
             Text { text: @tr("Send and receive contact payments over Nostr without Tor"); color: Theme.text; wrap: word-wrap; horizontal-stretch: 1; }
             VerticalLayout {
                 alignment: center;
-                Toggle { label: @tr("Send and receive contact payments over Nostr without Tor"); on: root.payment-choice; toggled(v) => { root.payment-choice = v; } }
+                Toggle { enabled: root.enabled; label: @tr("Send and receive contact payments over Nostr without Tor"); on: root.payment-choice; toggled(v) => { root.payment-choice = v; } }
             }
         }
         if !ConnectionCheck.managed && root.route != RelayRoute.tor: Muted { text: @tr("This also delivers pending Slatepack messages. It does not change how transactions reach the Grin network."); wrap: word-wrap; }
@@ -820,7 +827,7 @@ component RelayOptions inherits VerticalLayout {
                 kind: primary;
                 size: L;
                 text: @tr("Save");
-                enabled: root.loaded-settings != "";
+                enabled: root.enabled && root.loaded-settings != "";
                 clicked => {
                     if root.loaded-settings != "" && Settings.save-relay-route(
                         root.loaded-settings, root.chat-relays, root.payment-relays,
@@ -831,7 +838,7 @@ component RelayOptions inherits VerticalLayout {
                     }
                 }
             }
-            Btn { text: @tr("Cancel"); clicked => { root.editing = false; root.dismissed(); } }
+            Btn { enabled: root.enabled; text: @tr("Cancel"); clicked => { root.editing = false; root.dismissed(); } }
         }
     }
 }
@@ -840,6 +847,7 @@ enum StartPanel { network, tor, nostr, updates }
 
 component StartTabs inherits Segmented {
     in-out property <StartPanel> selected: network;
+    in property <bool> enabled: true;
     private property <bool> narrow: self.width < 355px;
     private property <int> count: ReleaseNews.available ? 4 : 3;
     for tab[i] in [
@@ -849,6 +857,7 @@ component StartTabs inherits Segmented {
         { label: @tr("Updates"), panel: StartPanel.updates },
     ]: Segment {
         visible: i < root.count;
+        enabled: root.enabled;
         row: root.narrow ? floor(i / 2) : 0;
         col: root.narrow ? mod(i, 2) : i;
         text: tab.label;
@@ -864,6 +873,7 @@ component OptionRow inherits Rectangle {
     // what the choice is for, in plain words (О36)
     in property <string> why;
     in property <bool> last: false;
+    in property <bool> enabled: true;
     // O58: the title with its control on one line, the explanations under
     // them at the full width of the row - so that a narrow phone has room
     // for both, and nothing is pushed out of the screen
@@ -876,7 +886,7 @@ component OptionRow inherits Rectangle {
                 spacing: 8px;
                 horizontal-stretch: 1;
                 Text { text: root.title; color: Theme.text; font-size: 14px; font-weight: 600; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 0; }
-                if root.why != "": VerticalLayout { alignment: center; Ask { title: root.title; text: root.why; } }
+                if root.why != "": VerticalLayout { alignment: center; Ask { enabled: root.enabled; title: root.title; text: root.why; } }
                 Rectangle { horizontal-stretch: 1; }
             }
             @children
@@ -966,8 +976,9 @@ component StorageAccessSheet inherits Sheet {
 
 component LoginNetworkMode inherits Segmented {
     in-out property <bool> testnet;
-    Segment { row: 0; col: 0; text: "Mainnet"; selected: !root.testnet; horizontal-stretch: 1; clicked => { root.testnet = false; } }
-    Segment { row: 0; col: 1; text: "Testnet"; selected: root.testnet; horizontal-stretch: 1; clicked => { root.testnet = true; } }
+    in property <bool> enabled: true;
+    Segment { row: 0; col: 0; enabled: root.enabled; text: "Mainnet"; selected: !root.testnet; horizontal-stretch: 1; clicked => { root.testnet = false; } }
+    Segment { row: 0; col: 1; enabled: root.enabled; text: "Testnet"; selected: root.testnet; horizontal-stretch: 1; clicked => { root.testnet = true; } }
 }
 
 component LoginNetworkDescription inherits OptionRow {
@@ -994,10 +1005,12 @@ component Login inherits Rectangle {
     in property <bool> has-profile: true;
     in property <bool> busy: false;
     in property <string> opening-elapsed;
+    in property <bool> opening-loading;
     in property <string> note;
     in-out property <string> error;
     property <string> password;
     callback enter(string);
+    callback cancel-opening();
     callback create();
     callback restore();
     callback options();
@@ -1021,7 +1034,7 @@ component Login inherits Rectangle {
     private property <bool> bear-awake: false;
 
     function tap-logo() {
-        if (!root.bear-awake) {
+        if (!root.busy && !root.bear-awake) {
             root.logo-taps += 1;
             if (root.logo-taps == 5) {
                 root.logo-taps = 0;
@@ -1052,6 +1065,7 @@ component Login inherits Rectangle {
         y: root.width < 600px ? 8px : 20px;
         width: self.preferred-width;
         height: self.min-height;
+        enabled: !root.busy;
         text: @tr("Theme: ") + Theme.label;
         clicked => { Theme.next(); Settings.save(); }
     }
@@ -1060,6 +1074,7 @@ component Login inherits Rectangle {
         y: root.width < 600px ? 8px : 20px;
         width: self.preferred-width;
         height: self.min-height;
+        enabled: !root.busy;
         text: Settings.language.to-uppercase();
         clicked => { Settings.choose-language = true; }
     }
@@ -1077,7 +1092,7 @@ component Login inherits Rectangle {
             height: login-scroll.content-height;
             alignment: center;
             spacing: 12px;
-            if ReleaseNews.version != "": ReleaseFlag { }
+            if ReleaseNews.version != "": ReleaseFlag { enabled: !root.busy; }
             if !root.options-open || root.height >= 650px: HorizontalLayout {
                 alignment: center;
                 Rectangle {
@@ -1088,6 +1103,7 @@ component Login inherits Rectangle {
                     border-color: Theme.accent;
                     accessible-role: button;
                     accessible-label: "GrinSight";
+                    accessible-enabled: !root.busy;
                     accessible-action-default => { root.tap-logo(); }
                     Logo {
                         width: parent.width;
@@ -1097,6 +1113,7 @@ component Login inherits Rectangle {
                         accessible-role: none;
                     }
                     logo-focus := FocusScope {
+                        enabled: !root.busy;
                         key-pressed(event) => {
                             if (event.text == " " || event.text == "\n") {
                                 root.tap-logo();
@@ -1106,6 +1123,7 @@ component Login inherits Rectangle {
                         }
                     }
                     TouchArea {
+                        enabled: !root.busy;
                         mouse-cursor: pointer;
                         clicked => { logo-focus.focus(); root.tap-logo(); }
                     }
@@ -1151,6 +1169,7 @@ component Login inherits Rectangle {
                     width: parent.width - 32px;
                     height: parent.height;
                     vertical-alignment: center;
+                    enabled: !root.busy;
                     input-type: InputType.password;
                     color: Theme.text;
                     font-size: 16px;
@@ -1176,43 +1195,62 @@ component Login inherits Rectangle {
                 }
             }
             if root.error != "": Text { text: root.error; color: Theme.warn; font-size: 14px; wrap: word-wrap; horizontal-alignment: center; }
-            if Settings.save-failed || Settings.network-save-failed || Settings.apply-error != "": SettingsSaveError { }
-            if root.has-profile: Btn { kind: primary; size: L; busy: root.busy; busy-text: @tr("Unlocking…"); text: @tr("Unlock"); clicked => { root.submit(); } }
+            if Settings.save-failed || Settings.network-save-failed || Settings.apply-error != "": SettingsSaveError { enabled: !root.busy; }
+            if root.has-profile: Btn {
+                kind: primary;
+                size: L;
+                busy: root.busy;
+                busy-text: root.opening-loading ? @tr("Loading wallet data…")
+                    : root.opening-elapsed != "" ? @tr("Checking the password…") : @tr("Unlocking…");
+                text: @tr("Unlock");
+                clicked => { root.submit(); }
+            }
             if root.opening-elapsed != "": Muted {
                 text: root.opening-elapsed;
                 horizontal-alignment: center;
             }
-            if !root.has-profile: Btn { kind: primary; size: L; text: @tr("Create a wallet"); clicked => { root.create(); } }
+            if root.opening-elapsed != "": Btn {
+                text: @tr("Cancel");
+                clicked => {
+                    root.password = "";
+                    root.cancel-opening();
+                }
+            }
+            if !root.has-profile: Btn { enabled: !root.busy; kind: primary; size: L; text: @tr("Create a wallet"); clicked => { root.create(); } }
             // O58: the three buttons stand together above the options, so that
             // restoring is seen without scrolling, whatever the options take
-            if !root.has-profile || !root.live: Btn { text: Device.phone ? @tr("Restore from words") : @tr("Restore a wallet from words"); clicked => { root.restore(); } }
-            Btn { leading-icon: Icons.settings; text: root.options-open ? @tr("Hide options") : @tr("Options"); clicked => { root.options-open = !root.options-open; } }
+            if !root.has-profile || !root.live: Btn { enabled: !root.busy; text: Device.phone ? @tr("Restore from words") : @tr("Restore a wallet from words"); clicked => { root.restore(); } }
+            Btn { enabled: !root.busy; leading-icon: Icons.settings; text: root.options-open ? @tr("Hide options") : @tr("Options"); clicked => { root.options-open = !root.options-open; } }
             if root.options-open: Card {
                 VerticalLayout {
                     padding: 8px;
                     spacing: 5px;
-                    StartTabs { selected <=> root.options-panel; }
+                    StartTabs { enabled: !root.busy; selected <=> root.options-panel; }
                     if root.options-panel == StartPanel.network && !Device.phone: LoginNetworkDescription {
+                        enabled: !root.busy;
                         fixed-network: root.has-profile && root.live;
-                        LoginNetworkMode { testnet <=> root.testnet; }
+                        LoginNetworkMode { enabled: !root.busy; testnet <=> root.testnet; }
                     }
                     if root.options-panel == StartPanel.network && Device.phone: VerticalLayout {
                         spacing: 6px;
                         LoginNetworkDescription {
+                            enabled: !root.busy;
                             fixed-network: root.has-profile && root.live;
                             last: true;
                         }
-                        LoginNetworkMode { testnet <=> root.testnet; }
+                        LoginNetworkMode { enabled: !root.busy; testnet <=> root.testnet; }
                     }
                     // one row and one window for both: they are set together (О34)
                     if root.options-panel == StartPanel.network: OptionRow {
+                        enabled: !root.busy;
                         title: @tr("Own nodes");
                         last: true;
                         why: @tr("Add a node you run to the sources this wallet asks.");
                         note: root.start-point + "\n" + root.own-nodes;
-                        VerticalLayout { alignment: center; Btn { text: @tr("Set"); clicked => { root.options(); } } }
+                        VerticalLayout { alignment: center; Btn { enabled: !root.busy; text: @tr("Set"); clicked => { root.options(); } } }
                     }
                     if root.options-panel == StartPanel.tor: OptionRow {
+                        enabled: !root.busy;
                         title: "Tor";
                         last: !root.tor-on;
                         why: ConnectionCheck.managed
@@ -1223,11 +1261,12 @@ component Login inherits Rectangle {
                         HorizontalLayout {
                             spacing: 10px;
                             alignment: end;
-                            if root.tor-on: VerticalLayout { alignment: center; Btn { text: @tr("Bridges"); clicked => { root.tor-options(); } } }
+                            if root.tor-on: VerticalLayout { alignment: center; Btn { enabled: !root.busy; text: @tr("Bridges"); clicked => { root.tor-options(); } } }
                             VerticalLayout { alignment: center; Toggle { on: root.tor-on; label: "Tor"; enabled: !root.busy; toggled(v) => { root.switch-tor(v); } } }
                         }
                     }
                     if root.options-panel == StartPanel.tor && root.tor-on && !ConnectionCheck.managed: OptionRow {
+                        enabled: !root.busy;
                         title: @tr("Send directly if Tor fails");
                         last: true;
                         why: @tr("On: if Tor does not work, a payment goes out without it and the node sees your address. Off: the wallet waits for Tor.");
@@ -1236,6 +1275,7 @@ component Login inherits Rectangle {
                         VerticalLayout { alignment: center; Toggle { on: root.direct-post; label: @tr("Send directly"); enabled: !root.busy; toggled(v) => { root.direct-changed(v); } } }
                     }
                     if root.options-panel == StartPanel.nostr: OptionRow {
+                        enabled: !root.busy;
                         title: @tr("Messages (Nostr)");
                         why: ConnectionCheck.managed ? ConnectionCheck.status
                             : @tr("Choose Tor, Direct or SOCKS5 in Nostr relays. Contact payments without Tor require separate permission.");
@@ -1243,8 +1283,8 @@ component Login inherits Rectangle {
                         last: true;
                         VerticalLayout { alignment: center; Toggle { on: root.nostr-on; label: "Nostr"; enabled: !root.busy; toggled(v) => { root.switch-nostr(v); } } }
                     }
-                    if root.options-panel == StartPanel.nostr: RelayOptions { }
-                    if root.options-panel == StartPanel.updates && ReleaseNews.available: ReleaseOption { }
+                    if root.options-panel == StartPanel.nostr: RelayOptions { enabled: !root.busy; }
+                    if root.options-panel == StartPanel.updates && ReleaseNews.available: ReleaseOption { enabled: !root.busy; }
                     if root.profile-search-enabled: VerticalLayout {
                         spacing: 5px;
                         Btn {
@@ -1280,7 +1320,7 @@ component Login inherits Rectangle {
                                     Muted { text: @tr("Move this wallet and its protection into the new folder?"); }
                                     HorizontalLayout {
                                         spacing: 5px;
-                                        Btn { text: @tr("Cancel"); clicked => { root.move-profile-index = -1; } }
+                                        Btn { enabled: !root.busy; text: @tr("Cancel"); clicked => { root.move-profile-index = -1; } }
                                         Btn {
                                             kind: primary;
                                             size: L;
@@ -2838,6 +2878,8 @@ export component App inherits Window {
     in property <bool> busy: false;
     in property <string> login-note;
     in property <string> opening-elapsed;
+    in property <bool> opening-loading;
+    callback cancel-opening();
     in property <bool> storage-shared;
     in property <string> storage-check-result;
     in property <[StorageAccessRow]> storage-check-rows;
@@ -3243,8 +3285,10 @@ export component App inherits Window {
             busy: root.busy;
             note: root.login-note;
             opening-elapsed: root.opening-elapsed;
+            opening-loading: root.opening-loading;
             error <=> root.login-error;
             enter(password) => { root.enter(password); }
+            cancel-opening => { root.cancel-opening(); }
             create => { root.go-create(); }
             restore => { root.go-restore(); }
             options => { root.open-own(); }
@@ -3269,31 +3313,6 @@ export component App inherits Window {
             error <=> root.flow-error;
             restore(w, a, b, allow-short) => { root.restore(w, a, b, allow-short); }
             back => { root.back-to-login(); }
-        }
-        if root.page == 6: VerticalLayout {
-            padding: 18px;
-            alignment: center;
-            HorizontalLayout {
-                alignment: center;
-                Card {
-                    preferred-width: 420px;
-                    horizontal-stretch: 1;
-                    VerticalLayout {
-                        padding: 18px;
-                        spacing: 10px;
-                        Text {
-                            text: @tr("Loading wallet data…");
-                            color: Theme.text;
-                            font-size: 18px;
-                            font-weight: 700;
-                            horizontal-alignment: center;
-                            wrap: word-wrap;
-                        }
-                        Muted { text: root.opening-elapsed; horizontal-alignment: center; }
-                        Btn { text: @tr("Lock"); clicked => { root.leave(); } }
-                    }
-                }
-            }
         }
         if root.page == 1: Dashboard {
             scan-available: root.live;

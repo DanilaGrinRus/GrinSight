@@ -4466,6 +4466,9 @@ msgstr "직접 연결"
 msgid "Nostr settings changed in another window. Reopen the editor and try again."
 msgstr "다른 창에서 Nostr 설정이 변경되었습니다. 편집기를 다시 열고 다시 시도하세요."
 
+msgid "Checking the password…"
+msgstr "비밀번호 확인 중…"
+
 msgid "Loading wallet data…"
 msgstr "지갑 데이터를 불러오는 중…"
 

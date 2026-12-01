@@ -1277,11 +1277,36 @@ mod snapshot {
         Ok(())
     }
 
+    fn opening_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path) -> Result<(), String> {
+        app.set_page(0);
+        app.set_live(true);
+        app.set_has_profile(true);
+        app.set_busy(true);
+        app.show().map_err(|e| e.to_string())?;
+        for language in ["ru", "en", "zh"] {
+            set_language(app, language);
+            for (width, height) in [(360, 800), (390, 844), (WIDTH, HEIGHT)] {
+                app.global::<Device>().set_phone(width < WIDTH);
+                window.set_size(PhysicalSize::new(width, height));
+                for (loading, label, seconds) in [(false, "checking", 1), (true, "loading", 3)] {
+                    app.set_opening_loading(loading);
+                    app.set_opening_elapsed(live::span_words(seconds).into());
+                    slint::platform::update_timers_and_animations();
+                    draw(window, &dir.join(format!("login-{language}-{width}-{label}.bmp")))?;
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub fn run(dir: &Path, args: &Args) -> Result<(), String> {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
         slint::platform::set_platform(Box::new(Headless(window.clone()))).map_err(|e| e.to_string())?;
         let app = App::new().map_err(|e| e.to_string())?;
+        if std::env::var("GRINSIGHT_SNAPSHOT_OPENING").as_deref() == Ok("1") {
+            return opening_screens(&app, &window, dir);
+        }
         // Kept until the pictures are drawn, then dropped: the host locks.
         // the pictures are English unless asked otherwise: the guides are
         // made in both languages from the same sample
@@ -2006,10 +2031,30 @@ mod scenario {
         run.check("a wrong password is refused", app.get_page() == 0 && app.get_login_error() == "Пароль не подошёл", &app.get_login_error());
         app.set_login_error("".into());
         app.invoke_enter(PASSWORD.into());
-        run.check("unlock shows its elapsed time", app.get_busy() && !app.get_opening_elapsed().is_empty(), "");
+        run.check("password check keeps the login page and starts the timer", app.get_page() == 0
+            && app.get_busy() && !app.get_opening_loading() && !app.get_opening_elapsed().is_empty(), "");
+        app.invoke_cancel_opening();
+        let cancelled = run.pump(&app, SLOW, |a| !a.get_busy());
+        run.check("cancel during the password check waits for the host to lock", cancelled
+            && app.get_page() == 0 && !app.get_opening_loading() && app.get_opening_elapsed().is_empty()
+            && app.get_login_error().is_empty() && live::profile_locked_at_host(), &app.get_login_error());
+        app.invoke_enter(PASSWORD.into());
+        // Hold UI callbacks across one timer unit so a timer restarted at the phase change is observable.
+        std::thread::sleep(Duration::from_millis(1100));
+        let loading = run.pump(&app, SLOW, |a| a.get_opening_loading() || !a.get_busy());
+        run.check("wallet data loads on the login page with the timer running", loading && app.get_page() == 0
+            && app.get_busy() && app.get_opening_loading() && !app.get_opening_elapsed().is_empty()
+            && app.get_opening_elapsed() != live::span_words(0).as_str(), &app.get_login_error());
+        app.invoke_cancel_opening();
+        let cancelled = run.pump(&app, QUICK, |a| !a.get_busy());
+        run.check("cancelling wallet data loading leaves the profile locked on the login page", cancelled
+            && app.get_page() == 0 && !app.get_opening_loading() && app.get_opening_elapsed().is_empty()
+            && app.get_login_error().is_empty() && live::profile_locked_at_host(), &app.get_login_error());
+        app.invoke_enter(PASSWORD.into());
         let opened = run.pump(&app, SLOW, |a| a.get_page() == 1);
-        run.check("the password opens the wallet", opened, &app.get_login_error());
-        run.check("unlock clears the elapsed indicator on the dashboard", app.get_opening_elapsed().is_empty(), "");
+        run.check("a new unlock after cancellation opens the wallet", opened, &app.get_login_error());
+        run.check("unlock clears the elapsed indicator on the dashboard", app.get_opening_elapsed().is_empty()
+            && !app.get_opening_loading() && !app.get_busy(), "");
         run.check("own nodes are in the chain folder before the unlock", std::fs::read_to_string(chain_dir.join("own-nodes.txt")).unwrap_or_default() == "https://node.example.org:3413\n", "");
         run.pump(&app, QUICK, |a| !a.get_address_full().is_empty());
         let mine = app.get_address_full().to_string();

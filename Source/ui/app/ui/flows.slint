@@ -13,6 +13,7 @@ export component Field inherits VerticalLayout {
     in property <bool> secret: false;
     in property <bool> mono: false;
     in property <bool> read-only: false;
+    in property <bool> enabled: true;
     in property <length> input-height: 46px;
     // a button that puts what was copied elsewhere into the field (O62)
     in property <bool> with-paste: false;
@@ -26,7 +27,7 @@ export component Field inherits VerticalLayout {
         spacing: 6px;
         alignment: start;
         Muted { text: root.label; font-size: 13px; font-weight: 700; vertical-alignment: center; }
-        Ask { title: root.label; text: root.help; }
+        Ask { enabled: root.enabled; title: root.label; text: root.help; }
     }
     Rectangle {
         height: root.input-height;
@@ -40,6 +41,7 @@ export component Field inherits VerticalLayout {
             width: parent.width - 24px - (root.with-paste ? paste.width + 6px : 0px);
             height: parent.height;
             vertical-alignment: center;
+            enabled: root.enabled;
             read-only: root.read-only;
             input-type: root.secret ? InputType.password : InputType.text;
             color: Theme.text;
@@ -61,6 +63,7 @@ export component Field inherits VerticalLayout {
         }
         paste := Btn {
             size: S;
+            enabled: root.enabled;
             visible: root.with-paste;
             x: parent.width - self.width - 6px;
             y: (parent.height - self.height) / 2;

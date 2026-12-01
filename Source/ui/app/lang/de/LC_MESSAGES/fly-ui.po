@@ -4466,6 +4466,9 @@ msgstr "Direkt verbinden"
 msgid "Nostr settings changed in another window. Reopen the editor and try again."
 msgstr "Die Nostr-Einstellungen wurden in einem anderen Fenster geändert. Öffnen Sie den Editor erneut und versuchen Sie es noch einmal."
 
+msgid "Checking the password…"
+msgstr "Passwort wird geprüft…"
+
 msgid "Loading wallet data…"
 msgstr "Wallet-Daten werden geladen…"
 

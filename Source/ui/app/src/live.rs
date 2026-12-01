@@ -567,6 +567,7 @@ struct Flow {
     refresh: RefreshState,
     open_after_refresh: bool,
     opening_started: Option<Instant>,
+    opening_cancelled: bool,
     lock_unconfirmed: bool,
     testnet: Option<bool>,
     /// Owner-reviewed comparison selection bound to this unlocked profile.
@@ -724,6 +725,7 @@ fn end_session() {
             f.refresh = RefreshState::Idle;
             f.open_after_refresh = false;
             f.opening_started = None;
+            f.opening_cancelled = false;
             f.send_fee = send_fee::Preview::default();
             f.send_attempt = None;
             f.retry = None;
@@ -3574,6 +3576,11 @@ pub fn answers() -> bool {
     client().is_some_and(|c| c.call("host.status", json!({}), QUICK).is_ok())
 }
 
+pub(super) fn profile_locked_at_host() -> bool {
+    client().and_then(|c| c.call("host.status", json!({}), QUICK).ok())
+        .is_some_and(|status| status.get("profile").and_then(Value::as_str) == Some("locked"))
+}
+
 /// Capture the window's selection before transferring the read to a worker.
 fn chat_work<T>(read: impl FnOnce(Option<String>, Option<bool>) -> T + Send) -> impl FnOnce() -> T + Send {
     let (selected, network) = with(|f| (f.chat.clone(), f.testnet));
@@ -3594,6 +3601,7 @@ fn show_opening_elapsed(app: &App) {
 fn finish_opening(app: &App) {
     with(|f| f.opening_started = None);
     app.set_opening_elapsed(SharedString::new());
+    app.set_opening_loading(false);
 }
 
 fn open_after_refresh(app: &App) {
@@ -3603,14 +3611,18 @@ fn open_after_refresh(app: &App) {
         f.opening_started.get_or_insert_with(Instant::now);
     });
     show_opening_elapsed(app);
-    // Show the loading screen after the host acknowledges unlock. The real
-    // dashboard and its actions stay hidden until it has a fresh snapshot.
-    app.set_page(6);
+    app.set_opening_loading(true);
     refresh(app);
 }
 
 fn read_wallet(app: &App, after_action: bool) {
-    let Some(client) = client() else { return };
+    let Some(client) = client() else {
+        if app.get_opening_loading() {
+            app.invoke_leave();
+            app.set_login_error(say(&CallError::Gone).into());
+        }
+        return;
+    };
     if !with(|f| f.refresh.begin(after_action)) {
         return;
     }
@@ -3620,8 +3632,14 @@ fn read_wallet(app: &App, after_action: bool) {
             refresh(app);
             return;
         }
+        let opening = with(|f| std::mem::take(&mut f.open_after_refresh));
+        if opening && view.balance.is_none() {
+            app.invoke_leave();
+            app.set_login_error(tr("Balance unavailable", "Баланс недоступен").into());
+            return;
+        }
         apply(app, view);
-        if with(|f| std::mem::take(&mut f.open_after_refresh)) {
+        if opening {
             finish_opening(app);
             app.set_busy(false);
             app.set_page(1);
@@ -5822,6 +5840,7 @@ impl Live {
                 });
             app.set_busy(true);
             with(|f| f.opening_started = Some(started));
+            app.set_login_error(SharedString::new());
             show_opening_elapsed(&app);
             let password = Zeroizing::new(password.to_string());
             let login_notes = enter_notes.clone();
@@ -5840,10 +5859,15 @@ impl Live {
                     Ok::<_, String>((restarted, opened))
                 },
                 |app, result| {
+                    let cancelled = with(|f| std::mem::take(&mut f.opening_cancelled));
                     let (restarted, opened) = match result {
                         Ok(out) => out,
                         Err(error) => {
                             finish_opening(app);
+                            if cancelled {
+                                app.invoke_leave();
+                                return;
+                            }
                             return network_failed(app, &error);
                         }
                     };
@@ -5851,6 +5875,10 @@ impl Live {
                         install_host(host);
                         if let Some(status) = status { connection::update(app, status); }
                         publish_network(app, configuration);
+                    }
+                    if cancelled {
+                        app.invoke_leave();
+                        return;
                     }
                     if !matches!(&opened, Ok(LoginOutcome::Unlocked)) {
                         finish_opening(app);
@@ -5879,12 +5907,28 @@ impl Live {
             );
         });
 
+        let weak = app.as_weak();
+        app.on_cancel_opening(move || {
+            let Some(app) = weak.upgrade() else { return };
+            if app.get_opening_elapsed().is_empty() { return; }
+            if app.get_opening_loading() {
+                app.invoke_leave();
+            } else {
+                // Lock after the in-flight unlock has returned, including when
+                // entering has to start a new host with different settings.
+                with(|f| f.opening_cancelled = true);
+                finish_opening(&app);
+            }
+        });
+
         let opening_weak = app.as_weak();
         let opening_timer = Timer::default();
         opening_timer.start(TimerMode::Repeated, Duration::from_millis(250), move || {
             if let Some(app) = opening_weak.upgrade() {
                 show_opening_elapsed(&app);
-                connection::tick(&app);
+                if app.get_page() != 0 || !app.get_busy() {
+                    connection::tick(&app);
+                }
                 #[cfg(target_os = "android")]
                 card_ui::poll_android(&app);
             }

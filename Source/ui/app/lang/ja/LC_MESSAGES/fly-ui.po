@@ -4466,6 +4466,9 @@ msgstr "直接接続"
 msgid "Nostr settings changed in another window. Reopen the editor and try again."
 msgstr "別のウィンドウで Nostr の設定が変更されました。編集画面を開き直して、もう一度お試しください。"
 
+msgid "Checking the password…"
+msgstr "パスワードを確認しています…"
+
 msgid "Loading wallet data…"
 msgstr "ウォレットのデータを読み込んでいます…"
 

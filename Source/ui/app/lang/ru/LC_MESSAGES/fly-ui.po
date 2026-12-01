@@ -1785,6 +1785,9 @@ msgstr "Открыть страницу выпуска"
 msgid "Nostr settings changed in another window. Reopen the editor and try again."
 msgstr "Настройки Nostr изменились в другом окне. Откройте редактор заново."
 
+msgid "Checking the password…"
+msgstr "Проверяем пароль…"
+
 msgid "Loading wallet data…"
 msgstr "Загружаем данные кошелька…"
 

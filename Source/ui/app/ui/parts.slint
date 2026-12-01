@@ -379,6 +379,7 @@ export component Heading inherits Text {
 export component Ask inherits Rectangle {
     in property <string> title;
     in property <string> text;
+    in property <bool> enabled: true;
     width: Device.phone ? 44px : 30px;
     height: self.width;
     Rectangle {
@@ -393,20 +394,24 @@ export component Ask inherits Rectangle {
     }
     accessible-role: button;
     accessible-label: root.title + " — " + @tr("What is this?");
+    accessible-enabled: root.enabled;
     accessible-action-default => { root.show(); }
     function show() {
-        Help.title = root.title;
-        Help.text = root.text;
-        Help.open = true;
+        if root.enabled {
+            Help.title = root.title;
+            Help.text = root.text;
+            Help.open = true;
+        }
     }
     Text { text: "?"; color: touch.has-hover ? Theme.accent : Theme.muted; font-size: 15px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
     focus := FocusScope {
+        enabled: root.enabled;
         key-pressed(event) => {
             if event.text == " " || event.text == "\n" { root.show(); return accept; }
             reject
         }
     }
-    touch := TouchArea { mouse-cursor: pointer; clicked => { focus.focus(); root.show(); } }
+    touch := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { focus.focus(); root.show(); } }
 }
 
 // A heading with its "?" and, for whoever asked, the words behind it.
