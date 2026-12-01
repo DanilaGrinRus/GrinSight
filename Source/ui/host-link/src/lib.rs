@@ -6,6 +6,8 @@
 //! callback. When the host goes away every waiting call ends with
 //! [`CallError::Gone`]. A password is written straight into the request line
 //! and the buffer is wiped after writing; no other copy is kept here.
+//! The assembled reply line is wiped after parsing. Secret fields are
+//! scrubbed when their parsed reply cannot be delivered.
 #![forbid(unsafe_code)]
 #![deny(
     clippy::unwrap_used,
@@ -25,7 +27,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{channel, sync_channel, Receiver, RecvTimeoutError, Sender, SyncSender, TrySendError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use zeroize::Zeroizing;
+use zeroize::{Zeroize, Zeroizing};
 
 /// Longest line read from the host; longer lines are skipped (the host's
 /// own limit for a request is 257 KB).
@@ -277,19 +279,25 @@ fn write_loop(mut writer: Box<dyn Write + Send>, inbox: Receiver<u64>, link: &Li
 
 fn read_loop(reader: Box<dyn Read + Send>, link: &Link, on_note: &(dyn Fn(Value) + Send)) {
     let mut reader = BufReader::new(reader);
-    let mut buf = Vec::new();
+    let mut buf = Zeroizing::new(Vec::new());
     loop {
-        buf.clear();
         match read_line_bounded(&mut reader, &mut buf) {
             Ok(None) | Err(_) => break,
             Ok(Some(false)) => continue, // too long: skipped
             Ok(Some(true)) => {}
         }
-        let Ok(message) = serde_json::from_slice::<Value>(&buf) else {
+        let parsed = serde_json::from_slice::<Value>(&buf);
+        buf.as_mut_slice().zeroize();
+        buf.clear();
+        let Ok(mut message) = parsed else {
             continue;
         };
-        let Ok(mut state) = link.state.lock() else { return };
+        let Ok(mut state) = link.state.lock() else {
+            wipe_private_reply(&mut message);
+            return;
+        };
         if state.outbox.is_none() {
+            wipe_private_reply(&mut message);
             return;
         }
         match message.get("id").and_then(Value::as_u64) {
@@ -297,14 +305,19 @@ fn read_loop(reader: Box<dyn Read + Send>, link: &Link, on_note: &(dyn Fn(Value)
                 let waiter = state.pending.remove(&id);
                 drop(state);
                 if let Some(waiter) = waiter {
-                    let _ = waiter.reply.send(outcome(&message));
+                    if let Err(undelivered) = waiter.reply.send(outcome(&mut message)) {
+                        if let Ok(mut result) = undelivered.0 {
+                            wipe_private_result(&mut result);
+                        }
+                    }
                 }
+                wipe_private_reply(&mut message);
             }
             None if message.get("method").is_some() => {
                 drop(state);
                 on_note(message);
             }
-            None => {}
+            None => wipe_private_reply(&mut message),
         }
     }
     // The host is gone: wake everyone still waiting.
@@ -337,6 +350,7 @@ fn read_line_bounded(reader: &mut impl BufRead, buf: &mut Vec<u8>) -> std::io::R
         if !too_long {
             if buf.len().saturating_add(part.len()) > MAX_LINE {
                 too_long = true;
+                buf.as_mut_slice().zeroize();
                 buf.clear();
             } else {
                 buf.extend_from_slice(part);
@@ -350,7 +364,21 @@ fn read_line_bounded(reader: &mut impl BufRead, buf: &mut Vec<u8>) -> std::io::R
     }
 }
 
-fn outcome(message: &Value) -> Result<Value, CallError> {
+fn wipe_private_result(value: &mut Value) {
+    for field in ["mnemonic", "private_key"] {
+        if let Some(Value::String(secret)) = value.get_mut(field) {
+            secret.zeroize();
+        }
+    }
+}
+
+fn wipe_private_reply(message: &mut Value) {
+    if let Some(result) = message.get_mut("result") {
+        wipe_private_result(result);
+    }
+}
+
+fn outcome(message: &mut Value) -> Result<Value, CallError> {
     if let Some(error) = message.get("error") {
         let code = error.get("code").and_then(Value::as_i64).unwrap_or(0);
         // the wallet's reason, where it gives one: fixed words of its own
@@ -365,7 +393,18 @@ fn outcome(message: &Value) -> Result<Value, CallError> {
             .unwrap_or_else(|| host_error_name(code).to_string());
         return Err(CallError::Rpc { code, name, message });
     }
-    Ok(message.get("result").cloned().unwrap_or(Value::Null))
+    Ok(message.get_mut("result").map(Value::take).unwrap_or(Value::Null))
+}
+
+#[test]
+fn secret_result_is_moved_and_abandoned_results_are_cleared() -> Result<(), CallError> {
+    let mut reply = json!({"id": 1, "result": {"private_key": "test-only reply"}});
+    let mut result = outcome(&mut reply)?;
+    assert_eq!(reply.get("result"), Some(&Value::Null));
+    assert_eq!(result.get("private_key").and_then(Value::as_str), Some("test-only reply"));
+    wipe_private_result(&mut result);
+    assert_eq!(result.get("private_key").and_then(Value::as_str), Some(""));
+    Ok(())
 }
 
 /// Names of the host's own error codes (paycore/host/README.md).

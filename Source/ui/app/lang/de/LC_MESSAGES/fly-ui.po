@@ -5779,3 +5779,288 @@ msgstr "Warte auf die verifizierte Blockchain"
 
 msgid "At difficulty 16, nine in ten desktop proofs took about 20 ms or less in the benchmark. Relay response time varies."
 msgstr "Im Desktop-Test dauerten neun von zehn Nachweisen bei Schwierigkeit 16 etwa 20 ms oder weniger. Die Antwortzeit des Relays variiert."
+
+msgid "Receive other coins"
+msgstr "Andere Coins empfangen"
+
+msgid "Show addresses for other networks"
+msgstr "Adressen anderer Netzwerke anzeigen"
+
+msgid "Key for TronLink"
+msgstr "Schlüssel für TronLink"
+
+msgid "Key for Phantom"
+msgstr "Schlüssel für Phantom"
+
+msgid "Use only the matching network. Send TRX or USDT (TRC-20) to TRON, and SOL or USDC (SPL) to Solana."
+msgstr "Verwenden Sie nur das passende Netzwerk. Senden Sie TRX oder USDT (TRC-20) an TRON und SOL oder USDC (SPL) an Solana."
+
+msgid "To spend these coins, use TronLink for TRON or Phantom for Solana. Fees require some TRX or SOL on that address. The issuer can freeze USDT and USDC."
+msgstr "Verwenden Sie zum Ausgeben dieser Coins TronLink für TRON oder Phantom für Solana. Für Gebühren müssen sich TRX oder SOL auf der Adresse befinden. Der Emittent kann USDT und USDC einfrieren."
+
+msgid "Loading addresses…"
+msgstr "Adressen werden geladen…"
+
+msgid "The wallet could not load addresses."
+msgstr "Die Wallet konnte die Adressen nicht laden."
+
+msgid "Import the key for this address in the other wallet. Restoring with the same 24 words shares your Grin wallet's words with another app."
+msgstr "Importieren Sie den Schlüssel dieser Adresse in die andere Wallet. Beim Wiederherstellen mit denselben 24 Wörtern erhält die andere App die Wörter Ihrer Grin-Wallet."
+
+msgid "Anyone who knows this key can spend coins at this address. It does not unlock your Grin keys."
+msgstr "Wer diesen Schlüssel kennt, kann Coins an dieser Adresse ausgeben. Ihre Grin-Schlüssel gibt er nicht frei."
+
+msgid "The key will be hidden in one minute."
+msgstr "Der Schlüssel wird nach einer Minute ausgeblendet."
+
+msgid "Hide key"
+msgstr "Schlüssel ausblenden"
+
+msgid "The wallet could not show this key."
+msgstr "Die Wallet konnte diesen Schlüssel nicht anzeigen."
+
+msgid "Show private key"
+msgstr "Privaten Schlüssel anzeigen"
+
+msgid "Addresses for other networks require a Grin wallet with 24 words."
+msgstr "Adressen anderer Netzwerke erfordern eine Grin-Wallet mit 24 Wörtern."
+
+msgid "A new key signs this listing. Your messaging key and grin1 address are left out. Replies go to this listing."
+msgstr "Ein neuer Schlüssel signiert die Anzeige. Nachrichtenschlüssel und grin1-Adresse bleiben außen vor. Antworten landen in dieser Anzeige."
+
+msgid "Add a hashtag"
+msgstr "Hashtag hinzufügen"
+
+msgid "Agree on amounts and payment order in the conversation."
+msgstr "Vereinbaren Sie Beträge und Zahlungsreihenfolge im Chat."
+
+msgid "Agree on amounts, deadlines and verify the deal keys."
+msgstr "Vereinbaren Sie Beträge und Fristen und prüfen Sie die Schlüssel des Tauschs."
+
+msgid "Any place"
+msgstr "Beliebiger Ort"
+
+msgid "As agreed between you."
+msgstr "Wie untereinander vereinbart."
+
+msgid "Atomic swap"
+msgstr "Atomarer Tausch"
+
+msgid "Bangkok"
+msgstr "Bangkok"
+
+msgid "Before locking, yes. After locking, wait for the refund deadline."
+msgstr "Vor der Sperre ja. Danach müssen Sie die Rückerstattungsfrist abwarten."
+
+msgid "Berlin"
+msgstr "Berlin"
+
+msgid "Both transfers go through or funds can return at the refund deadline."
+msgstr "Beide Übertragungen werden ausgeführt, sonst können die Mittel nach Ablauf der Frist zurückgeholt werden."
+
+msgid "Can I cancel?"
+msgstr "Kann ich abbrechen?"
+
+msgid "Cancellation could not be confirmed"
+msgstr "Stornierung konnte nicht bestätigt werden"
+
+msgid "Category"
+msgstr "Kategorie"
+
+msgid "China"
+msgstr "China"
+
+msgid "Deposit"
+msgstr "Einzahlung"
+
+msgid "Deposit: the exchange replies with a Slatepack. The wallet checks the amount and finalizes it."
+msgstr "Einzahlung. Die Börse antwortet mit einem Slatepack. Die Wallet prüft den Betrag und schließt den Vorgang ab."
+
+msgid "Deposits need chain confirmation. Order execution depends on matching orders."
+msgstr "Einzahlungen brauchen eine Bestätigung in der Blockchain. Aufträge werden ausgeführt, sobald passende Gegenaufträge vorliegen."
+
+msgid "Execution: watch partial fills. The remainder is cancelled at the deadline."
+msgstr "Ausführung. Teilausführungen sind sichtbar. Der Rest wird zum Ablauf storniert."
+
+msgid "France"
+msgstr "Frankreich"
+
+msgid "Funds at the exchange from deposit to withdrawal"
+msgstr "Gelder von der Einzahlung bis zur Auszahlung bei der Börse"
+
+msgid "Funds credited to OrkoSwap stay there until withdrawn."
+msgstr "Bei OrkoSwap gutgeschriebene Mittel bleiben bis zur Auszahlung dort."
+
+msgid "Funds locked on-chain until swap or refund"
+msgstr "Gelder bis zum Tausch oder zur Rückerstattung in der Blockchain gesperrt"
+
+msgid "Germany"
+msgstr "Deutschland"
+
+msgid "Hours, depending on both chains and the refund deadlines."
+msgstr "Mehrere Stunden, abhängig von beiden Blockchains und den Rückerstattungsfristen."
+
+msgid "How long does it take?"
+msgstr "Wie lange dauert es?"
+
+msgid "If OrkoSwap disappears, GrinSight cannot return funds held there."
+msgstr "Fällt OrkoSwap aus, kann GrinSight die dort gehaltenen Mittel nicht zurückholen."
+
+msgid "If the other party disappears, GRIN comes back at the deadline while the wallet is online."
+msgstr "Verschwindet die Gegenseite, kommen die GRIN zum Fristende zurück, sofern die Wallet online ist."
+
+msgid "If the other person disappears, whoever paid first may lose their payment."
+msgstr "Verschwindet die andere Person, kann die zuerst zahlende Person ihre Zahlung verlieren."
+
+msgid "Japan"
+msgstr "Japan"
+
+msgid "Limit order"
+msgstr "Limitauftrag"
+
+msgid "Local spellings of a listed place use the same tag."
+msgstr "Verschiedene Sprachformen eines gelisteten Orts verwenden denselben Tag."
+
+msgid "Offered fee: {} GRIN"
+msgstr "Angebotene Gebühr: {} GRIN"
+
+msgid "Only the deal keys and amounts."
+msgstr "Nur die Schlüssel und Beträge dieses Tauschs."
+
+msgid "Only the details you decide to share."
+msgstr "Nur die Angaben, die Sie teilen möchten."
+
+msgid "Order"
+msgstr "Auftrag"
+
+msgid "Order: choose your limit. There are no market orders."
+msgstr "Auftrag. Sie bestimmen Ihr Limit. Es gibt keine Marktaufträge."
+
+msgid "Orders are paused because the exchange does not specify price and quantity precision."
+msgstr "Aufträge sind pausiert, weil die Börse die Genauigkeit für Preis und Menge nicht angibt."
+
+msgid "OrkoSwap → wallet"
+msgstr "OrkoSwap → Wallet"
+
+msgid "Paris"
+msgstr "Paris"
+
+msgid "Pay GRIN just as you would send a normal wallet payment."
+msgstr "Senden Sie GRIN wie bei einer normalen Wallet-Zahlung."
+
+msgid "Place (optional)"
+msgstr "Ort (optional)"
+
+msgid "Place tag: #{}"
+msgstr "Orts-Tag: #{}"
+
+msgid "Place: any"
+msgstr "Ort: beliebig"
+
+msgid "Place: {}"
+msgstr "Ort: {}"
+
+msgid "Price"
+msgstr "Preis"
+
+msgid "Published fee: {} GRIN"
+msgstr "Veröffentlichte Gebühr: {} GRIN"
+
+msgid "Publishing via Tor hides your device address from the relay."
+msgstr "Beim Veröffentlichen über Tor sieht das Relay Ihre Geräteadresse nicht."
+
+msgid "Remove #{}"
+msgstr "#{} entfernen"
+
+msgid "Reply privately to the listing key using a new key."
+msgstr "Antworten Sie privat an den Anzeigenschlüssel und verwenden Sie dafür einen neuen Schlüssel."
+
+msgid "Russia"
+msgstr "Russland"
+
+msgid "Take the XMR or wait until the deadline for your GRIN back."
+msgstr "Nehmen Sie die XMR entgegen oder warten Sie bis zur Frist auf die GRIN-Rückerstattung."
+
+msgid "Thailand"
+msgstr "Thailand"
+
+msgid "The exchange is holding the funds now."
+msgstr "Das Geld liegt derzeit bei der Börse."
+
+msgid "The exchange sees your account, email, amounts, on-chain output and withdrawal address."
+msgstr "Die Börse sieht Ihr Konto, Ihre E-Mail-Adresse, die Beträge, den Blockchain-Ausgang und die Auszahlungsadresse."
+
+msgid "The other party locks XMR, which the wallet detects."
+msgstr "Die Gegenseite sperrt XMR, was die Wallet erkennt."
+
+msgid "The wallet adds this line: “No one has checked this listing or its author.”"
+msgstr "Die Wallet ergänzt den Hinweis „Niemand hat diese Anzeige oder ihren Verfasser überprüft“."
+
+msgid "The wallet computes proof of work before publishing. Time depends on the device."
+msgstr "Die Wallet berechnet vor dem Veröffentlichen einen Arbeitsnachweis. Die Dauer hängt vom Gerät ab."
+
+msgid "Tokyo"
+msgstr "Tokio"
+
+msgid "Unfilled orders can be cancelled. Getting deposited funds back requires a withdrawal."
+msgstr "Nicht ausgeführte Aufträge können storniert werden. Eingezahlte Mittel erhalten Sie durch eine Auszahlung zurück."
+
+msgid "Use a listed place or one short tag without spaces."
+msgstr "Wählen Sie einen gelisteten Ort oder einen kurzen Tag ohne Leerzeichen."
+
+msgid "Wallet → OrkoSwap"
+msgstr "Wallet → OrkoSwap"
+
+msgid "What are you looking for?"
+msgstr "Was suchen Sie?"
+
+msgid "What happens next"
+msgstr "Was passiert als Nächstes?"
+
+msgid "What if the other side disappears?"
+msgstr "Was passiert, wenn die Gegenseite nicht erreichbar ist?"
+
+msgid "What will the other side learn?"
+msgstr "Welche Angaben sieht die Gegenseite?"
+
+msgid "Whoever pays first trusts the other party."
+msgstr "Wer zuerst zahlt, vertraut der Gegenseite."
+
+msgid "With someone from the board"
+msgstr "Mit jemandem aus den Kleinanzeigen"
+
+msgid "Withdrawal"
+msgstr "Auszahlung"
+
+msgid "Withdrawal cancelled"
+msgstr "Auszahlung storniert"
+
+msgid "Withdrawal fee changed"
+msgstr "Auszahlungsgebühr hat sich geändert"
+
+msgid "Withdrawal: enter a fresh 2FA code. The wallet checks the amount, fee and offer expiry."
+msgstr "Auszahlung. Geben Sie einen aktuellen 2FA-Code ein. Die Wallet vergleicht Betrag, Gebühr und Ablaufzeit des Angebots."
+
+msgid "Yes, before anyone pays."
+msgstr "Ja, bevor jemand bezahlt."
+
+msgid "You hold the funds until you pay"
+msgstr "Sie halten die Mittel bis zur Zahlung"
+
+msgid "Your GRIN is locked in a shared on-chain output."
+msgstr "Ihre GRIN werden in einem gemeinsamen Blockchain-Ausgang gesperrt."
+
+msgid "Your own hashtags"
+msgstr "Eigene Hashtags"
+
+msgid "{} / {} characters"
+msgstr "{} / {} Zeichen"
+
+msgid "{} of 5"
+msgstr "{} von 5"
+
+msgid "Exchange service"
+msgstr "Börse"
+
+msgid "From the board"
+msgstr "Aus Anzeigen"

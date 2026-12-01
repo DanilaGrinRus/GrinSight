@@ -2,15 +2,17 @@
 use fly_board_pow::{leading_zero_bits, mine, nonce_tag, EventTemplate};
 use fly_nostr_research::nostr::sanitize::is_display_dangerous;
 use fly_paycore_board_pipe::{
-    Category, Draft, Listing, LISTING_SECS, MAX_EVENT, PROOF_BITS,
+    listing_warning, location_tag, valid_listing_tag, Category, Draft, Listing, LISTING_SECS,
+    MAX_EVENT, MAX_LISTING_TEXT, PROOF_BITS,
 };
+pub(crate) use fly_paycore_board_pipe::has_wallet_reference;
 use nostr_sdk::{Event, EventBuilder, Keys, Kind, Tag, Timestamp};
 use sha2::{Digest, Sha256};
 use std::sync::atomic::AtomicBool;
 
 pub(crate) const KIND: Kind = Kind::Custom(30402);
 const MAX_TITLE: usize = 120;
-const MAX_TEXT: usize = 2_000;
+const MAX_TEXT: usize = MAX_LISTING_TEXT;
 const MAX_TAGS: usize = 16;
 const CLOCK_GRACE: u64 = 3600;
 
@@ -31,33 +33,9 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-pub(crate) fn has_wallet_reference(text: &str) -> bool {
-    let text = text.to_ascii_lowercase();
-    ["grin1", "npub1", "glaux2:", "glaux3:", "grinsight:contact?", "nsec1"]
-        .iter().any(|candidate| text.contains(candidate))
-}
-
-fn warning(locale: &str) -> &'static str {
-    match locale {
-        "ru" => "Никто не проверял это объявление и автора.",
-        "de" => "Niemand hat diese Anzeige oder ihren Verfasser überprüft.",
-        "fr" => "Personne n’a vérifié cette annonce ni son auteur.",
-        "ja" => "この掲載内容と投稿者は第三者の確認を受けていません。",
-        "ko" => "이 게시글과 작성자는 확인되지 않았습니다.",
-        "zh" => "这条信息和发布者未经核验。",
-        _ => "No one has checked this listing or its author.",
-    }
-}
-
 fn category(tag: &str) -> Option<Category> {
     [Category::Sell, Category::Buy, Category::Swap, Category::Services, Category::Work]
         .into_iter().find(|category| category.tag() == tag)
-}
-
-fn valid_tag(tag: &str) -> bool {
-    !tag.is_empty() && tag.chars().count() <= 32
-        && tag.chars().all(|c| c == '-' || c == '_' || c.is_numeric() || c.is_lowercase())
-        && !has_wallet_reference(tag)
 }
 
 fn valid_price(price: &str) -> bool {
@@ -65,26 +43,6 @@ fn valid_price(price: &str) -> bool {
     !whole.is_empty() && whole.len() <= 11 && whole.bytes().all(|b| b.is_ascii_digit())
         && fraction.len() <= 9 && fraction.bytes().all(|b| b.is_ascii_digit())
         && price.bytes().any(|b| b.is_ascii_digit() && b != b'0') && !price.ends_with('.')
-}
-
-pub(crate) fn location_tag(location: &str) -> Option<String> {
-    let lower = location.trim().to_lowercase();
-    let slug = match lower.as_str() {
-        "россия" | "russia" | "russland" | "russie" | "ロシア" | "러시아" | "俄罗斯" => "russia",
-        "таиланд" | "thailand" | "thaïlande" | "タイ" | "태국" | "泰国" => "thailand",
-        "германия" | "germany" | "deutschland" | "allemagne" | "ドイツ" | "독일" | "德国" => "germany",
-        "франция" | "france" | "frankreich" | "フランス" | "프랑스" | "法国" => "france",
-        "япония" | "japan" | "japon" | "日本" | "일본" => "japan",
-        "китай" | "china" | "chine" | "中国" | "중국" => "china",
-        "москва" | "moscow" | "moskau" | "moscou" | "モスクワ" | "모스크바" | "莫斯科" => "moscow",
-        "париж" | "paris" | "パリ" | "파리" | "巴黎" => "paris",
-        "берлин" | "berlin" | "ベルリン" | "베를린" | "柏林" => "berlin",
-        "бангкок" | "bangkok" | "バンコク" | "방콕" | "曼谷" => "bangkok",
-        "токио" | "tokyo" | "tokio" | "東京" | "도쿄" | "东京" => "tokyo",
-        _ if valid_tag(&lower) => &lower,
-        _ => return None,
-    };
-    Some(slug.to_owned())
 }
 
 fn is_identifier(text: &str) -> bool {
@@ -107,7 +65,7 @@ pub(crate) fn build(input: Publication<'_>, cancelled: &AtomicBool) -> Option<Ev
     if !is_identifier(identifier) || draft.title.is_empty() || draft.title.chars().count() > MAX_TITLE
         || draft.text.is_empty() || draft.text.chars().count() > MAX_TEXT || draft.tags.len() > 5
         || draft.price.as_ref().is_some_and(|price| !valid_price(price))
-        || draft.tags.iter().any(|tag| !valid_tag(tag) || category(tag).is_some() || tag == "grin")
+        || draft.tags.iter().any(|tag| !valid_listing_tag(tag) || category(tag).is_some() || tag == "grin")
         || has_wallet_reference(&draft.title) || has_wallet_reference(&draft.text)
     {
         return None;
@@ -117,7 +75,7 @@ pub(crate) fn build(input: Publication<'_>, cancelled: &AtomicBool) -> Option<Ev
     if title.is_empty() || body.is_empty() || has_wallet_reference(&body) || has_wallet_reference(&title) {
         return None;
     }
-    let text = format!("{body}\n\n{}", warning(locale));
+    let text = format!("{body}\n\n{}", listing_warning(locale));
     if text.chars().count() > MAX_TEXT {
         return None;
     }

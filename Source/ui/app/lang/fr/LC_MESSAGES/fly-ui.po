@@ -5779,3 +5779,288 @@ msgstr "En attente de la chaîne vérifiée"
 
 msgid "At difficulty 16, nine in ten desktop proofs took about 20 ms or less in the benchmark. Relay response time varies."
 msgstr "Lors du test sur ordinateur, neuf preuves sur dix à la difficulté 16 ont pris environ 20 ms ou moins. Le délai de réponse du relais varie."
+
+msgid "Receive other coins"
+msgstr "Recevoir d’autres cryptomonnaies"
+
+msgid "Show addresses for other networks"
+msgstr "Afficher les adresses des autres réseaux"
+
+msgid "Key for TronLink"
+msgstr "Clé pour TronLink"
+
+msgid "Key for Phantom"
+msgstr "Clé pour Phantom"
+
+msgid "Use only the matching network. Send TRX or USDT (TRC-20) to TRON, and SOL or USDC (SPL) to Solana."
+msgstr "Utilisez uniquement le réseau correspondant. Envoyez les TRX ou les USDT (TRC-20) sur TRON, et les SOL ou les USDC (SPL) sur Solana."
+
+msgid "To spend these coins, use TronLink for TRON or Phantom for Solana. Fees require some TRX or SOL on that address. The issuer can freeze USDT and USDC."
+msgstr "Pour dépenser ces cryptomonnaies, utilisez TronLink pour TRON ou Phantom pour Solana. Il faut un peu de TRX ou de SOL sur cette adresse pour payer les frais. L’émetteur peut geler les USDT et les USDC."
+
+msgid "Loading addresses…"
+msgstr "Chargement des adresses…"
+
+msgid "The wallet could not load addresses."
+msgstr "Le portefeuille n’a pas pu charger les adresses."
+
+msgid "Import the key for this address in the other wallet. Restoring with the same 24 words shares your Grin wallet's words with another app."
+msgstr "Importez la clé de cette adresse dans l’autre portefeuille. Restaurer avec les mêmes 24 mots communique les mots de votre portefeuille Grin à une autre application."
+
+msgid "Anyone who knows this key can spend coins at this address. It does not unlock your Grin keys."
+msgstr "Toute personne connaissant cette clé peut dépenser les fonds de cette adresse. Elle ne donne pas accès à vos clés Grin."
+
+msgid "The key will be hidden in one minute."
+msgstr "La clé sera masquée dans une minute."
+
+msgid "Hide key"
+msgstr "Masquer la clé"
+
+msgid "The wallet could not show this key."
+msgstr "Le portefeuille n’a pas pu afficher cette clé."
+
+msgid "Show private key"
+msgstr "Afficher la clé privée"
+
+msgid "Addresses for other networks require a Grin wallet with 24 words."
+msgstr "Les adresses des autres réseaux nécessitent un portefeuille Grin avec 24 mots."
+
+msgid "A new key signs this listing. Your messaging key and grin1 address are left out. Replies go to this listing."
+msgstr "Une nouvelle clé signe l’annonce. Votre clé de messagerie et votre adresse grin1 restent privées. Les réponses arrivent dans cette annonce."
+
+msgid "Add a hashtag"
+msgstr "Ajouter un hashtag"
+
+msgid "Agree on amounts and payment order in the conversation."
+msgstr "Convenez des montants et de l’ordre des paiements dans la conversation."
+
+msgid "Agree on amounts, deadlines and verify the deal keys."
+msgstr "Convenez des montants et des délais, puis vérifiez les clés de l’échange."
+
+msgid "Any place"
+msgstr "Tout lieu"
+
+msgid "As agreed between you."
+msgstr "Selon votre accord."
+
+msgid "Atomic swap"
+msgstr "Échange atomique"
+
+msgid "Bangkok"
+msgstr "Bangkok"
+
+msgid "Before locking, yes. After locking, wait for the refund deadline."
+msgstr "Oui, avant le verrouillage. Ensuite, attendez l’échéance de remboursement."
+
+msgid "Berlin"
+msgstr "Berlin"
+
+msgid "Both transfers go through or funds can return at the refund deadline."
+msgstr "Les deux transferts aboutissent, sinon les fonds peuvent revenir à l’échéance de remboursement."
+
+msgid "Can I cancel?"
+msgstr "Puis-je annuler ?"
+
+msgid "Cancellation could not be confirmed"
+msgstr "Annulation non confirmée"
+
+msgid "Category"
+msgstr "Catégorie"
+
+msgid "China"
+msgstr "Chine"
+
+msgid "Deposit"
+msgstr "Dépôt"
+
+msgid "Deposit: the exchange replies with a Slatepack. The wallet checks the amount and finalizes it."
+msgstr "Dépôt. La plateforme répond avec un Slatepack. Le portefeuille vérifie le montant et termine le transfert."
+
+msgid "Deposits need chain confirmation. Order execution depends on matching orders."
+msgstr "Un dépôt attend la confirmation sur la chaîne. L’exécution dépend des ordres correspondants."
+
+msgid "Execution: watch partial fills. The remainder is cancelled at the deadline."
+msgstr "Exécution. Suivez les exécutions partielles. Le solde de l’ordre est annulé à l’échéance."
+
+msgid "France"
+msgstr "France"
+
+msgid "Funds at the exchange from deposit to withdrawal"
+msgstr "Fonds détenus par la plateforme du dépôt au retrait"
+
+msgid "Funds credited to OrkoSwap stay there until withdrawn."
+msgstr "Les fonds crédités sur OrkoSwap y restent jusqu’au retrait."
+
+msgid "Funds locked on-chain until swap or refund"
+msgstr "Fonds verrouillés sur la chaîne jusqu’à l’échange ou au remboursement"
+
+msgid "Germany"
+msgstr "Allemagne"
+
+msgid "Hours, depending on both chains and the refund deadlines."
+msgstr "Plusieurs heures, selon les deux chaînes et les délais de remboursement."
+
+msgid "How long does it take?"
+msgstr "Combien de temps faut-il ?"
+
+msgid "If OrkoSwap disappears, GrinSight cannot return funds held there."
+msgstr "Si OrkoSwap disparaît, GrinSight ne peut pas récupérer les fonds détenus sur la plateforme."
+
+msgid "If the other party disappears, GRIN comes back at the deadline while the wallet is online."
+msgstr "Si l’autre partie disparaît, les GRIN reviennent à l’échéance lorsque le portefeuille est en ligne."
+
+msgid "If the other person disappears, whoever paid first may lose their payment."
+msgstr "Si l’autre personne disparaît, celui qui a payé en premier peut perdre son paiement."
+
+msgid "Japan"
+msgstr "Japon"
+
+msgid "Limit order"
+msgstr "Ordre à cours limité"
+
+msgid "Local spellings of a listed place use the same tag."
+msgstr "Les noms d’un lieu de la liste dans différentes langues partagent le même tag."
+
+msgid "Offered fee: {} GRIN"
+msgstr "Frais proposés : {} GRIN"
+
+msgid "Only the deal keys and amounts."
+msgstr "Uniquement les clés et les montants de cet échange."
+
+msgid "Only the details you decide to share."
+msgstr "Uniquement les informations que vous choisissez de partager."
+
+msgid "Order"
+msgstr "Ordre"
+
+msgid "Order: choose your limit. There are no market orders."
+msgstr "Ordre. Fixez votre limite. Aucun ordre au marché."
+
+msgid "Orders are paused because the exchange does not specify price and quantity precision."
+msgstr "Les ordres sont suspendus, car la plateforme ne précise pas la précision du prix et de la quantité."
+
+msgid "OrkoSwap → wallet"
+msgstr "OrkoSwap → portefeuille"
+
+msgid "Paris"
+msgstr "Paris"
+
+msgid "Pay GRIN just as you would send a normal wallet payment."
+msgstr "Envoyez les GRIN comme un paiement ordinaire du portefeuille."
+
+msgid "Place (optional)"
+msgstr "Lieu (facultatif)"
+
+msgid "Place tag: #{}"
+msgstr "Tag du lieu : #{}"
+
+msgid "Place: any"
+msgstr "Lieu : tous"
+
+msgid "Place: {}"
+msgstr "Lieu : {}"
+
+msgid "Price"
+msgstr "Prix"
+
+msgid "Published fee: {} GRIN"
+msgstr "Frais publiés : {} GRIN"
+
+msgid "Publishing via Tor hides your device address from the relay."
+msgstr "La publication via Tor masque l’adresse de votre appareil au relais."
+
+msgid "Remove #{}"
+msgstr "Retirer #{}"
+
+msgid "Reply privately to the listing key using a new key."
+msgstr "Répondez en privé à la clé de l’annonce avec une nouvelle clé."
+
+msgid "Russia"
+msgstr "Russie"
+
+msgid "Take the XMR or wait until the deadline for your GRIN back."
+msgstr "Récupérez les XMR ou attendez l’échéance pour récupérer vos GRIN."
+
+msgid "Thailand"
+msgstr "Thaïlande"
+
+msgid "The exchange is holding the funds now."
+msgstr "Les fonds sont actuellement détenus par la plateforme."
+
+msgid "The exchange sees your account, email, amounts, on-chain output and withdrawal address."
+msgstr "La plateforme voit votre compte, votre adresse e-mail, les montants, la sortie sur la chaîne et l’adresse de retrait."
+
+msgid "The other party locks XMR, which the wallet detects."
+msgstr "L’autre partie verrouille les XMR, puis le portefeuille le détecte."
+
+msgid "The wallet adds this line: “No one has checked this listing or its author.”"
+msgstr "Le portefeuille ajoute cette mention : « Personne n’a vérifié cette annonce ni son auteur. »"
+
+msgid "The wallet computes proof of work before publishing. Time depends on the device."
+msgstr "Le portefeuille calcule une preuve de travail avant de publier. La durée dépend de l’appareil."
+
+msgid "Tokyo"
+msgstr "Tokyo"
+
+msgid "Unfilled orders can be cancelled. Getting deposited funds back requires a withdrawal."
+msgstr "La partie non exécutée d’un ordre peut être annulée. Pour récupérer un dépôt, faites un retrait."
+
+msgid "Use a listed place or one short tag without spaces."
+msgstr "Choisissez un lieu proposé ou saisissez un tag court sans espaces."
+
+msgid "Wallet → OrkoSwap"
+msgstr "Portefeuille → OrkoSwap"
+
+msgid "What are you looking for?"
+msgstr "Que recherchez-vous ?"
+
+msgid "What happens next"
+msgstr "Et ensuite ?"
+
+msgid "What if the other side disappears?"
+msgstr "Que se passe-t-il si l’autre partie disparaît ?"
+
+msgid "What will the other side learn?"
+msgstr "Quelles informations l’autre partie verra-t-elle ?"
+
+msgid "Whoever pays first trusts the other party."
+msgstr "La première personne à payer fait confiance à l’autre partie."
+
+msgid "With someone from the board"
+msgstr "Avec une personne des annonces"
+
+msgid "Withdrawal"
+msgstr "Retrait"
+
+msgid "Withdrawal cancelled"
+msgstr "Retrait annulé"
+
+msgid "Withdrawal fee changed"
+msgstr "Les frais de retrait ont changé"
+
+msgid "Withdrawal: enter a fresh 2FA code. The wallet checks the amount, fee and offer expiry."
+msgstr "Retrait. Saisissez un nouveau code 2FA. Le portefeuille vérifie le montant, les frais et l’expiration de l’offre."
+
+msgid "Yes, before anyone pays."
+msgstr "Oui, avant tout paiement."
+
+msgid "You hold the funds until you pay"
+msgstr "Vous gardez les fonds jusqu’au paiement"
+
+msgid "Your GRIN is locked in a shared on-chain output."
+msgstr "Vos GRIN sont verrouillés dans une sortie partagée sur la chaîne."
+
+msgid "Your own hashtags"
+msgstr "Vos hashtags"
+
+msgid "{} / {} characters"
+msgstr "{} / {} caractères"
+
+msgid "{} of 5"
+msgstr "{} sur 5"
+
+msgid "Exchange service"
+msgstr "Plateforme"
+
+msgid "From the board"
+msgstr "Via les annonces"

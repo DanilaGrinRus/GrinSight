@@ -28,7 +28,7 @@ use std::{
 };
 use zeroize::{Zeroize, Zeroizing};
 
-const VERSION: u8 = 1;
+const VERSION: u8 = 2;
 const REQUEST: u8 = 0x20;
 const RESPONSE: u8 = 0xa0;
 const MAX_FRAME: usize = 256 * 1024;
@@ -82,10 +82,14 @@ pub struct WithdrawalOffer {
 
 impl WithdrawalOffer {
     /// Must be followed by the wallet's normal Slatepack validation before receipt.
-    pub fn matches(&self, amount: Amount, confirmed_fee: Amount, now: u64) -> bool {
+    pub fn matches(&self, amount: Amount, fee_limit: Amount, now: u64) -> bool {
+        self.fee <= fee_limit && self.terms_match(amount, now)
+    }
+
+    /// Check whether an offer is internally consistent before contact with the wallet.
+    pub fn terms_match(&self, amount: Amount, now: u64) -> bool {
         amount.is_positive()
             && self.amount == amount
-            && self.fee == confirmed_fee
             && self.fee < self.amount
             && self.amount.checked_sub(self.fee) == Some(self.receive)
             && self.expires_at > now
@@ -248,6 +252,12 @@ pub enum Response {
     },
     Withdrawal {
         offer: WithdrawalOffer,
+        fee_limit: Amount,
+    },
+    WithdrawalFeeChanged {
+        expected: Amount,
+        offered: Amount,
+        cancelled: bool,
     },
     WithdrawalSubmitted {
         withdrawal_id: u64,

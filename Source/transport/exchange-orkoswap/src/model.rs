@@ -162,7 +162,7 @@ pub fn withdrawal(
             .checked_add(offer.expires_in_seconds)
             .ok_or(Failure::InvalidResponse)?,
     };
-    if !offer.matches(expected, offer.fee, now) {
+    if !offer.terms_match(expected, now) {
         return Err(Failure::InvalidResponse);
     }
     Ok(offer)
@@ -293,6 +293,37 @@ struct Fees {
     #[serde(deserialize_with = "distinct_assets")]
     min_withdrawal: BTreeMap<String, Amount>,
     zero_fee_trading: bool,
+}
+
+#[derive(Deserialize)]
+struct WithdrawalFees {
+    #[serde(deserialize_with = "distinct_assets")]
+    withdraw_fixed: BTreeMap<String, Option<Amount>>,
+    #[serde(deserialize_with = "distinct_assets")]
+    withdraw_percent: BTreeMap<String, Amount>,
+}
+
+pub fn grin_withdrawal_fee(reply: &Reply, amount: Amount) -> Result<Amount, Failure> {
+    let fees: WithdrawalFees = parse(reply)?;
+    let nano = "0.000000001"
+        .parse()
+        .map_err(|_| Failure::InvalidResponse)?;
+    let fixed = fees
+        .withdraw_fixed
+        .get("GRIN")
+        .copied()
+        .flatten()
+        .filter(|fixed| fixed.on_step(nano))
+        .ok_or(Failure::InvalidResponse)?;
+    let rate = fees
+        .withdraw_percent
+        .get("GRIN")
+        .ok_or(Failure::InvalidResponse)?;
+    amount
+        .checked_percent_fee(*rate, nano)
+        .and_then(|part| part.checked_add(fixed))
+        .filter(|total| *total < amount)
+        .ok_or(Failure::InvalidResponse)
 }
 
 pub fn grin_ready(

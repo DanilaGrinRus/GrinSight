@@ -5779,3 +5779,288 @@ msgstr "検証済みチェーンを待っています"
 
 msgid "At difficulty 16, nine in ten desktop proofs took about 20 ms or less in the benchmark. Relay response time varies."
 msgstr "デスクトップでの測定では、難易度16の証明の10件中9件が約20ミリ秒以内でした。リレーの応答時間は変動します。"
+
+msgid "Receive other coins"
+msgstr "他のコインを受け取る"
+
+msgid "Show addresses for other networks"
+msgstr "他のネットワークのアドレスを表示"
+
+msgid "Key for TronLink"
+msgstr "TronLink 用のキー"
+
+msgid "Key for Phantom"
+msgstr "Phantom 用のキー"
+
+msgid "Use only the matching network. Send TRX or USDT (TRC-20) to TRON, and SOL or USDC (SPL) to Solana."
+msgstr "対応するネットワークのみを使用してください。TRX または USDT（TRC-20）は TRON に、SOL または USDC（SPL）は Solana に送ってください。"
+
+msgid "To spend these coins, use TronLink for TRON or Phantom for Solana. Fees require some TRX or SOL on that address. The issuer can freeze USDT and USDC."
+msgstr "使用するには、TRON は TronLink、Solana は Phantom を使ってください。手数料には、そのアドレスに少量の TRX または SOL が必要です。発行者は USDT と USDC を凍結できます。"
+
+msgid "Loading addresses…"
+msgstr "アドレスを読み込み中…"
+
+msgid "The wallet could not load addresses."
+msgstr "ウォレットがアドレスを読み込めませんでした。"
+
+msgid "Import the key for this address in the other wallet. Restoring with the same 24 words shares your Grin wallet's words with another app."
+msgstr "別のウォレットでこのアドレスのキーをインポートしてください。同じ24語で復元すると、Grin ウォレットの復元用の単語が別のアプリに渡ります。"
+
+msgid "Anyone who knows this key can spend coins at this address. It does not unlock your Grin keys."
+msgstr "このキーを知っている人は、このアドレスのコインを使用できます。このキーで Grin のキーを解除することはできません。"
+
+msgid "The key will be hidden in one minute."
+msgstr "キーは1分後に非表示になります。"
+
+msgid "Hide key"
+msgstr "キーを非表示"
+
+msgid "The wallet could not show this key."
+msgstr "ウォレットがこのキーを表示できませんでした。"
+
+msgid "Show private key"
+msgstr "秘密キーを表示"
+
+msgid "Addresses for other networks require a Grin wallet with 24 words."
+msgstr "他のネットワークのアドレスには、24語の Grin ウォレットが必要です。"
+
+msgid "A new key signs this listing. Your messaging key and grin1 address are left out. Replies go to this listing."
+msgstr "新しい鍵で掲載に署名します。メッセージ鍵と grin1 アドレスは掲載に含まれません。返信はこの掲載に届きます。"
+
+msgid "Add a hashtag"
+msgstr "ハッシュタグを追加"
+
+msgid "Agree on amounts and payment order in the conversation."
+msgstr "チャットで金額と支払い順を決めます。"
+
+msgid "Agree on amounts, deadlines and verify the deal keys."
+msgstr "金額と期限を合意し、取引の鍵を確認します。"
+
+msgid "Any place"
+msgstr "すべての場所"
+
+msgid "As agreed between you."
+msgstr "双方の取り決め次第です。"
+
+msgid "Atomic swap"
+msgstr "アトミックスワップ"
+
+msgid "Bangkok"
+msgstr "バンコク"
+
+msgid "Before locking, yes. After locking, wait for the refund deadline."
+msgstr "ロック前ならできます。ロック後は返金期限まで待ちます。"
+
+msgid "Berlin"
+msgstr "ベルリン"
+
+msgid "Both transfers go through or funds can return at the refund deadline."
+msgstr "両方の送金が成立します。成立しなければ返金期限に資金を取り戻せます。"
+
+msgid "Can I cancel?"
+msgstr "取り消せますか？"
+
+msgid "Cancellation could not be confirmed"
+msgstr "取り消しを確認できませんでした"
+
+msgid "Category"
+msgstr "カテゴリ"
+
+msgid "China"
+msgstr "中国"
+
+msgid "Deposit"
+msgstr "入金"
+
+msgid "Deposit: the exchange replies with a Slatepack. The wallet checks the amount and finalizes it."
+msgstr "入金。取引所が Slatepack で応答します。ウォレットが金額を確認して確定します。"
+
+msgid "Deposits need chain confirmation. Order execution depends on matching orders."
+msgstr "入金にはチェーン上の確認が必要です。注文の成立は相手の注文次第です。"
+
+msgid "Execution: watch partial fills. The remainder is cancelled at the deadline."
+msgstr "約定。部分約定を確認できます。残りは期限に取り消されます。"
+
+msgid "France"
+msgstr "フランス"
+
+msgid "Funds at the exchange from deposit to withdrawal"
+msgstr "入金から出金まで取引所が保管"
+
+msgid "Funds credited to OrkoSwap stay there until withdrawn."
+msgstr "OrkoSwap に入金された資金は出金まで取引所にあります。"
+
+msgid "Funds locked on-chain until swap or refund"
+msgstr "交換または返金までチェーン上でロック"
+
+msgid "Germany"
+msgstr "ドイツ"
+
+msgid "Hours, depending on both chains and the refund deadlines."
+msgstr "数時間です。両方のチェーンと返金期限に依存します。"
+
+msgid "How long does it take?"
+msgstr "どのくらい待ちますか？"
+
+msgid "If OrkoSwap disappears, GrinSight cannot return funds held there."
+msgstr "OrkoSwap がなくなった場合、GrinSight は取引所の資金を取り戻せません。"
+
+msgid "If the other party disappears, GRIN comes back at the deadline while the wallet is online."
+msgstr "相手がいなくなった場合、ウォレットがオンラインなら期限に GRIN が戻ります。"
+
+msgid "If the other person disappears, whoever paid first may lose their payment."
+msgstr "相手がいなくなると、先に支払った側は支払いを失う可能性があります。"
+
+msgid "Japan"
+msgstr "日本"
+
+msgid "Limit order"
+msgstr "指値注文"
+
+msgid "Local spellings of a listed place use the same tag."
+msgstr "一覧の場所は、言語が異なっても同じタグを使います。"
+
+msgid "Offered fee: {} GRIN"
+msgstr "提示手数料：{} GRIN"
+
+msgid "Only the deal keys and amounts."
+msgstr "この取引の鍵と金額だけです。"
+
+msgid "Only the details you decide to share."
+msgstr "あなたが共有した情報だけです。"
+
+msgid "Order"
+msgstr "注文"
+
+msgid "Order: choose your limit. There are no market orders."
+msgstr "注文。指値を決めます。成行注文はありません。"
+
+msgid "Orders are paused because the exchange does not specify price and quantity precision."
+msgstr "取引所が価格と数量の桁数を示していないため、注文は一時停止中です。"
+
+msgid "OrkoSwap → wallet"
+msgstr "OrkoSwap → ウォレット"
+
+msgid "Paris"
+msgstr "パリ"
+
+msgid "Pay GRIN just as you would send a normal wallet payment."
+msgstr "通常のウォレット送金と同じように GRIN を支払います。"
+
+msgid "Place (optional)"
+msgstr "場所（任意）"
+
+msgid "Place tag: #{}"
+msgstr "場所タグ：#{}"
+
+msgid "Place: any"
+msgstr "場所：すべて"
+
+msgid "Place: {}"
+msgstr "場所：{}"
+
+msgid "Price"
+msgstr "価格"
+
+msgid "Published fee: {} GRIN"
+msgstr "公表手数料：{} GRIN"
+
+msgid "Publishing via Tor hides your device address from the relay."
+msgstr "Tor 経由で掲載するとリレーに端末のアドレスは見えません。"
+
+msgid "Remove #{}"
+msgstr "#{} を削除"
+
+msgid "Reply privately to the listing key using a new key."
+msgstr "新しい鍵を使って、掲載の鍵に非公開で返信します。"
+
+msgid "Russia"
+msgstr "ロシア"
+
+msgid "Take the XMR or wait until the deadline for your GRIN back."
+msgstr "XMR を受け取るか、返金期限まで待って GRIN を取り戻します。"
+
+msgid "Thailand"
+msgstr "タイ"
+
+msgid "The exchange is holding the funds now."
+msgstr "現在、取引所が資金を保管しています。"
+
+msgid "The exchange sees your account, email, amounts, on-chain output and withdrawal address."
+msgstr "取引所にはアカウント、メール、金額、オンチェーン出力、出金先アドレスが見えます。"
+
+msgid "The other party locks XMR, which the wallet detects."
+msgstr "相手が XMR をロックすると、ウォレットが検出します。"
+
+msgid "The wallet adds this line: “No one has checked this listing or its author.”"
+msgstr "ウォレットは「この掲載内容と投稿者は第三者の確認を受けていません」と追記します。"
+
+msgid "The wallet computes proof of work before publishing. Time depends on the device."
+msgstr "掲載前にウォレットが作業証明を計算します。時間は端末によります。"
+
+msgid "Tokyo"
+msgstr "東京"
+
+msgid "Unfilled orders can be cancelled. Getting deposited funds back requires a withdrawal."
+msgstr "未約定分は取り消せます。入金した資金を戻すには出金が必要です。"
+
+msgid "Use a listed place or one short tag without spaces."
+msgstr "一覧の場所か、空白を含まない短いタグを使ってください。"
+
+msgid "Wallet → OrkoSwap"
+msgstr "ウォレット → OrkoSwap"
+
+msgid "What are you looking for?"
+msgstr "何をお探しですか？"
+
+msgid "What happens next"
+msgstr "次にどうなりますか？"
+
+msgid "What if the other side disappears?"
+msgstr "相手がいなくなったら？"
+
+msgid "What will the other side learn?"
+msgstr "相手に何が伝わりますか？"
+
+msgid "Whoever pays first trusts the other party."
+msgstr "先に支払う側は相手を信頼する必要があります。"
+
+msgid "With someone from the board"
+msgstr "掲示板の相手と交換"
+
+msgid "Withdrawal"
+msgstr "出金"
+
+msgid "Withdrawal cancelled"
+msgstr "出金を取り消しました"
+
+msgid "Withdrawal fee changed"
+msgstr "出金手数料が変更されました"
+
+msgid "Withdrawal: enter a fresh 2FA code. The wallet checks the amount, fee and offer expiry."
+msgstr "出金。新しい 2FA コードを入力します。ウォレットが金額、手数料、提示の有効期限を確認します。"
+
+msgid "Yes, before anyone pays."
+msgstr "双方が支払う前なら可能です。"
+
+msgid "You hold the funds until you pay"
+msgstr "支払うまではあなたが資金を保管"
+
+msgid "Your GRIN is locked in a shared on-chain output."
+msgstr "GRIN はチェーン上の共同出力にロックされます。"
+
+msgid "Your own hashtags"
+msgstr "自分のハッシュタグ"
+
+msgid "{} / {} characters"
+msgstr "{} / {} 文字"
+
+msgid "{} of 5"
+msgstr "{} / 5"
+
+msgid "Exchange service"
+msgstr "取引所"
+
+msgid "From the board"
+msgstr "掲示板から"

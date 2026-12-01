@@ -16,6 +16,39 @@ trait FixtureJson {
 }
 
 #[test]
+fn offline_addresses_are_available_from_the_process_after_unlock() -> TestResult {
+    let tmp = Temp::new("other-coins-offline")?;
+    let mut host = Proc::start(HOST, &tmp.0, "p", None)?;
+    let password = "offline-other-coins-profile";
+    let phrase = std::iter::repeat_n("abandon", 23)
+        .chain(["art"])
+        .collect::<Vec<_>>()
+        .join(" ");
+    host.ok("host.profile.restore", json!({"network":"test", "mnemonic":phrase, "password":password}))?;
+    assert_eq!(host.kind("other_coins.addresses", json!({}))?, "locked");
+    host.ok("host.unlock", json!({"password":password}))?;
+    let before = host.status()?;
+    let addresses = host.ok("other_coins.addresses", json!({}))?;
+    assert_eq!(addresses, json!({
+        "tron":"TEfhiqsW1SdN44DeHrAWVmbyr8ZbvChrtS",
+        "solana":"3Cy3YNTFywCmxoxt8n7UH6hg6dLo5uACowX3CFceaSnx",
+    }));
+    let after = host.status()?;
+    for status in [&before, &after] {
+        assert_eq!(status.pointer("/chain/starts"), Some(&json!(0)));
+        assert_eq!(status.pointer("/transport/starts"), Some(&json!(0)));
+    }
+    host.ok("host.lock", json!({}))?;
+    assert_eq!(host.kind("other_coins.addresses", json!({}))?, "locked");
+    host.ok("host.unlock", json!({"password":password}))?;
+    assert_eq!(host.ok("other_coins.addresses", json!({}))?, addresses);
+    let (code, stderr) = host.end()?;
+    assert_eq!(code, 0);
+    assert!(stderr.is_empty());
+    Ok(())
+}
+
+#[test]
 fn product_routes_require_one_explicit_consent_and_refuse_a_stale_probe() -> TestResult {
     let tmp = Temp::new("unified-route")?;
     let prefs = tmp.0.join("nostr-route.json");

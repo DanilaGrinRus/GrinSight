@@ -55,7 +55,7 @@ def check(helper, scratch):
                     tag, raw = send(process, 0x10, {
                         "data_dir": str(scratch), "tor_bridges": "", "start_timeout_secs": 5,
                     })
-                    assert tag == 0x90 and raw == b"\x01"
+                    assert tag == 0x90 and raw == b"\x02"
                     session = request(process, "login", username="synthetic", password="fixture",
                                       totp="123456", remember=False)
                     assert session == {"kind": "session", "active": True}, (
@@ -68,6 +68,7 @@ def check(helper, scratch):
                     assert answer == {"kind": "deposit_answer", "amount": "2", "slatepack": packet}
                     start = request(process, "withdraw_start", amount="2", totp="123456")
                     assert start.get("kind") == "withdrawal"
+                    assert start["fee_limit"] == "0.026"
                     offer = start["offer"]
                     assert offer["amount"] == "2" and offer["receive"] == "1.98"
                     wrong = request(process, "withdraw_finish", finish_key="wrong", slatepack=packet)
@@ -79,6 +80,17 @@ def check(helper, scratch):
                     }
                     again = request(process, "withdraw_finish", finish_key=offer["finish_key"], slatepack=packet)
                     assert again == {"kind": "error", "code": "invalid"}
+                    assert server.requests.count(("POST", "/grin/withdraw/finish")) == 1
+                    server.scenario = "higher-withdrawal-fee"
+                    rejected = request(process, "withdraw_start", amount="2", totp="123456")
+                    assert rejected == {"kind": "withdrawal_fee_changed", "expected": "0.026",
+                                        "offered": "0.027", "cancelled": True}
+                    assert server.requests[-5:] == [
+                        ("GET", "/status"), ("GET", "/fees"), ("POST", "/grin/withdraw/start"),
+                        ("GET", "/withdrawals"), ("POST", "/grin/withdraw/cancel"),
+                    ]
+                    refused = request(process, "withdraw_finish", finish_key=offer["finish_key"], slatepack=packet)
+                    assert refused == {"kind": "error", "code": "invalid"}
                     assert server.requests.count(("POST", "/grin/withdraw/finish")) == 1
                     leave = request(process, "logout")
                     assert leave == {"kind": "session", "active": False}

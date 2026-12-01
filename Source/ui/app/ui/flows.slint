@@ -401,6 +401,7 @@ export component AddressLine inherits Rectangle {
 export component Sheet inherits Rectangle {
     in property <string> title;
     in property <length> card-width: 560px;
+    in property <bool> full-page;
     in property <length> row-spacing: 10px;
     in property <bool> can-close: true;
     in property <bool> close-icon;
@@ -415,13 +416,15 @@ export component Sheet inherits Rectangle {
     callback footer-cancelled();
     callback close();
     private property <length> inset: root.width < 480px ? 14px : 18px;
-    background: #000000a0;
+    background: root.full-page ? Theme.bg : #000000a0;
     TouchArea { }
     panel := Card {
-        width: min(root.card-width, root.width - 24px);
-        height: min(body-scroll.y + inner.preferred-height + footer.height + 6px, root.height - 24px);
+        width: min(root.card-width, root.full-page ? root.width : root.width - 24px);
+        height: root.full-page ? root.height : min(body-scroll.y + inner.preferred-height + footer.height + 6px, root.height - 24px);
         x: (root.width - self.width) / 2;
-        y: root.footer-label != "" && Device.phone ? root.height - self.height - 12px : (root.height - self.height) / 2;
+        y: root.full-page ? 0px : root.footer-label != "" && Device.phone ? root.height - self.height - 12px : (root.height - self.height) / 2;
+        background: root.full-page ? Theme.bg : Theme.card;
+        border-width: root.full-page ? 0px : 1px;
         clip: true;
         heading-row := HorizontalLayout {
             x: root.inset;

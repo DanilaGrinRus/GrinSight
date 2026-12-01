@@ -315,14 +315,14 @@ impl<A: Api> Client<A> {
         })
     }
 
-    async fn grin_ready(&mut self, amount: Amount, withdrawal: bool) -> Result<(), Failure> {
+    async fn grin_ready(&mut self, amount: Amount, withdrawal: bool) -> Result<Reply, Failure> {
         if self.session.is_none() {
             return Err(Failure::SessionExpired);
         }
         let state = self.fetch(Endpoint::Status).await?;
         let fees = self.fetch(Endpoint::Fees).await?;
         if model::grin_ready(&state, &fees, withdrawal, amount)? {
-            Ok(())
+            Ok(fees)
         } else {
             Err(Failure::InvalidCredentials)
         }
@@ -362,7 +362,8 @@ impl<A: Api> Client<A> {
         {
             return Err(Failure::OutcomeUnknown);
         }
-        self.grin_ready(amount, true).await?;
+        let fees = self.grin_ready(amount, true).await?;
+        let fee_limit = model::grin_withdrawal_fee(&fees, amount)?;
         let token = self.session.as_ref().ok_or(Failure::SessionExpired)?;
         let now = now_unix()?;
         let began = Instant::now();
@@ -383,7 +384,20 @@ impl<A: Api> Client<A> {
         }
         let offer = offered?;
         self.offer = Some(ActiveOffer::new(&offer, began, now)?);
-        Ok(Response::Withdrawal { offer })
+        if offer.fee > fee_limit {
+            let cancellation = self.withdraw_cancel(&offer.finish_key).await;
+            let cancelled = matches!(cancellation, Ok(Response::Acknowledged));
+            self.offer = None;
+            if !cancelled {
+                self.wait_to_withdraw_until = began.checked_add(Duration::from_secs(600));
+            }
+            return Ok(Response::WithdrawalFeeChanged {
+                expected: fee_limit,
+                offered: offer.fee,
+                cancelled,
+            });
+        }
+        Ok(Response::Withdrawal { offer, fee_limit })
     }
 
     async fn withdraw_finish(

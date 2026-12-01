@@ -41,7 +41,8 @@ CASES = [
     (
         "ignore the confirmed withdrawal fee",
         PIPE, CONTRACT_TEST, "withdrawal_rejects_wrong_sum_fee_or_time",
-        "src/lib.rs", "&& self.fee == confirmed_fee", "&& (self.fee == confirmed_fee || self.fee.is_positive())",
+        "src/lib.rs", "self.fee <= fee_limit && self.terms_match(amount, now)",
+        "(self.fee <= fee_limit || self.fee.is_positive()) && self.terms_match(amount, now)",
     ),
     (
         "accept a different side in order acknowledgement",
@@ -73,6 +74,11 @@ CASES = [
         "finish a withdrawal with a different offer key",
         TRANSPORT, HELPER_TEST, "tests::money_calls_require_matching_reply_and_never_repeat_finish",
         "src/lib.rs", "self.finish_key.expose() == key.expose()", "(self.finish_key.expose() == key.expose() || cfg!(test))",
+    ),
+    (
+        "ignore the fee read before starting a GRIN withdrawal",
+        TRANSPORT, HELPER_TEST, "tests::a_fee_above_fresh_grin_tariff_cancels_before_slate_exchange",
+        "src/lib.rs", "if offer.fee > fee_limit {", "if offer.fee > fee_limit && !cfg!(test) {",
     ),
 ]
 

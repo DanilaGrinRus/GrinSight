@@ -38,6 +38,24 @@ impl Amount {
         Self::bounded(product.checked_div(SCALE)?)
     }
 
+    /// Round the percentage to millionths, then round the fee up to an atomic unit.
+    pub fn checked_percent_fee(self, percentage: Self, unit: Self) -> Option<Self> {
+        if !self.on_step(unit) || percentage.0 > SCALE.checked_mul(100)? {
+            return None;
+        }
+        let ppm_step = SCALE.checked_div(10_000)?;
+        let ppm = percentage
+            .0
+            .checked_add(ppm_step.checked_div(2)?)?
+            .checked_div(ppm_step)?;
+        let fee_units = self
+            .count(unit)?
+            .checked_mul(ppm)?
+            .checked_add(999_999)?
+            .checked_div(1_000_000)?;
+        Self::steps(unit, fee_units)
+    }
+
     pub fn on_step(self, step: Self) -> bool {
         self.0.checked_rem(step.0) == Some(0)
     }

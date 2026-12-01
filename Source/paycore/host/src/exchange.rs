@@ -81,6 +81,18 @@ impl Work {
     }
 }
 
+struct ReviewOffer {
+    offer: WithdrawalOffer,
+    fee_limit: Amount,
+}
+
+#[derive(Serialize)]
+struct FeeChange {
+    expected: Amount,
+    offered: Amount,
+    cancelled: bool,
+}
+
 pub(super) struct Service {
     tor: crate::chain::TorSwitch,
     network: crate::profile::Network,
@@ -100,7 +112,8 @@ pub(super) struct Service {
     retry_after_secs: Option<u64>,
     server_retry_known: Option<bool>,
     deposit: Option<funding::Deposit>,
-    offer: Option<WithdrawalOffer>,
+    offer: Option<ReviewOffer>,
+    fee_change: Option<FeeChange>,
 }
 
 fn helper() -> Option<PathBuf> {
@@ -175,6 +188,7 @@ impl Service {
             server_retry_known: None,
             deposit: None,
             offer: None,
+            fee_change: None,
         }
     }
 
@@ -202,6 +216,7 @@ impl Service {
         self.balances = None;
         self.deposit = None;
         self.offer = None;
+        self.fee_change = None;
     }
 
     fn route(&self) -> Option<String> {
@@ -271,7 +286,11 @@ impl Service {
         };
         let amount_min = self.asset_amount("min_deposit");
         let deposit = self.deposit.filter(|_| self.work.is_none());
-        let offer = self.offer.as_ref().filter(|_| self.work.is_none());
+        let offer = self
+            .offer
+            .as_ref()
+            .filter(|_| self.work.is_none())
+            .map(|review| &review.offer);
         let free = self.funding_can_start();
         let operation = if let Some(deposit) = deposit {
             Some(
@@ -295,6 +314,7 @@ impl Service {
             "server_retry_known":self.server_retry_known,
             "operation":operation, "minimum_deposit":amount_min,
             "withdraw_fee":offer.map(|offer| offer.fee),
+            "withdraw_fee_change":self.fee_change,
             "actions": {"snapshot":ready,"market":ready,"login":ready && !self.signed_in,
                         "deposit":free && self.asset_open("deposit") && amount_min.is_some(),
                         "confirm_deposit":deposit.is_some(),"cancel_deposit":deposit.is_some(),
@@ -458,6 +478,7 @@ impl Service {
             receive: None,
             wallet_id: None,
         })?;
+        self.fee_change = None;
         let result = self.start(Work::WithdrawStart, Request::WithdrawStart { amount, totp });
         if result.is_err() {
             self.mark(funding::Stage::Unknown);
@@ -465,17 +486,19 @@ impl Service {
         result
     }
 
-    fn check_withdraw_offer(&mut self, bridge: &mut HostBridge, offer: WithdrawalOffer) {
+    fn check_withdraw_offer(&mut self, bridge: &mut HostBridge, review: ReviewOffer) {
         let Some(mut movement) = self.saved.movement.clone() else {
             self.problem = Some(ErrorCode::OutcomeUnknown);
             return;
         };
-        let Ok(id) = funding::check_offer(bridge, &offer, movement.amount, now()) else {
+        let offer = &review.offer;
+        let Ok(id) = funding::check_offer(bridge, offer, movement.amount, review.fee_limit, now())
+        else {
             if self
                 .start(
                     Work::WithdrawCancel,
                     Request::WithdrawCancel {
-                        finish_key: offer.finish_key,
+                        finish_key: review.offer.finish_key,
                     },
                 )
                 .is_err()
@@ -492,13 +515,13 @@ impl Service {
             let _ = self.start(
                 Work::WithdrawCancel,
                 Request::WithdrawCancel {
-                    finish_key: offer.finish_key,
+                    finish_key: review.offer.finish_key,
                 },
             );
             self.problem = Some(ErrorCode::OutcomeUnknown);
             return;
         }
-        self.offer = Some(offer);
+        self.offer = Some(review);
     }
 
     fn finish_offer(&mut self, bridge: &mut HostBridge, cancel: bool) -> Result<Value, HostFail> {
@@ -506,7 +529,7 @@ impl Service {
         if self.work.is_some() || !self.signed_in || !matches!(self.process, Process::Ready(_)) {
             return Err(error("exchange_withdraw_unavailable"));
         }
-        let offer = self
+        let ReviewOffer { offer, fee_limit } = self
             .offer
             .take()
             .ok_or_else(|| error("exchange_review_required"))?;
@@ -521,7 +544,7 @@ impl Service {
             }
         } else {
             let supplied = self.saved.movement.as_ref().is_some_and(|movement| {
-                funding::check_offer(bridge, &offer, movement.amount, now()).is_ok()
+                funding::check_offer(bridge, &offer, movement.amount, fee_limit, now()).is_ok()
             });
             match supplied
                 .then(|| funding::receive(bridge, &offer))
@@ -717,7 +740,7 @@ impl Service {
         if self
             .offer
             .as_ref()
-            .is_some_and(|offer| offer.expires_at <= now())
+            .is_some_and(|review| review.offer.expires_at <= now())
         {
             self.offer = None;
             self.mark(funding::Stage::Unknown);
@@ -776,8 +799,27 @@ impl Service {
                         self.problem = Some(ErrorCode::OutcomeUnknown);
                     }
                 }
-                (Some(Work::WithdrawStart), Ok(Response::Withdrawal { offer })) => {
-                    self.check_withdraw_offer(bridge, offer);
+                (Some(Work::WithdrawStart), Ok(Response::Withdrawal { offer, fee_limit })) => {
+                    self.check_withdraw_offer(bridge, ReviewOffer { offer, fee_limit });
+                }
+                (
+                    Some(Work::WithdrawStart),
+                    Ok(Response::WithdrawalFeeChanged {
+                        expected,
+                        offered,
+                        cancelled,
+                    }),
+                ) if offered > expected => {
+                    self.fee_change = Some(FeeChange {
+                        expected,
+                        offered,
+                        cancelled,
+                    });
+                    self.mark(if cancelled {
+                        funding::Stage::Cancelled
+                    } else {
+                        funding::Stage::Unknown
+                    });
                 }
                 (
                     Some(Work::WithdrawFinish),
@@ -821,7 +863,10 @@ impl Service {
                     if matches!(work, Some(Work::WithdrawStart))
                         && matches!(
                             code,
-                            ErrorCode::Invalid | ErrorCode::SessionExpired | ErrorCode::RateLimited
+                            ErrorCode::Invalid
+                                | ErrorCode::SessionExpired
+                                | ErrorCode::RateLimited
+                                | ErrorCode::ResponseInvalid
                         )
                     {
                         self.mark(funding::Stage::Cancelled);

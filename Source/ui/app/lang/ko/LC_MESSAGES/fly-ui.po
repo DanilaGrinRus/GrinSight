@@ -5779,3 +5779,288 @@ msgstr "검증된 체인 대기 중"
 
 msgid "At difficulty 16, nine in ten desktop proofs took about 20 ms or less in the benchmark. Relay response time varies."
 msgstr "데스크톱 시험에서 난이도 16의 작업 증명 열 건 중 아홉 건이 약 20ms 이내에 완료되었습니다. 릴레이 응답 시간은 달라질 수 있습니다."
+
+msgid "Receive other coins"
+msgstr "다른 코인 받기"
+
+msgid "Show addresses for other networks"
+msgstr "다른 네트워크의 주소 표시"
+
+msgid "Key for TronLink"
+msgstr "TronLink용 키"
+
+msgid "Key for Phantom"
+msgstr "Phantom용 키"
+
+msgid "Use only the matching network. Send TRX or USDT (TRC-20) to TRON, and SOL or USDC (SPL) to Solana."
+msgstr "반드시 해당 네트워크를 사용하세요. TRX 또는 USDT(TRC-20)는 TRON으로, SOL 또는 USDC(SPL)는 Solana로 보내세요."
+
+msgid "To spend these coins, use TronLink for TRON or Phantom for Solana. Fees require some TRX or SOL on that address. The issuer can freeze USDT and USDC."
+msgstr "이 코인을 사용하려면 TRON은 TronLink를, Solana는 Phantom을 사용하세요. 수수료를 내려면 해당 주소에 TRX 또는 SOL이 조금 필요합니다. 발행사는 USDT와 USDC를 동결할 수 있습니다."
+
+msgid "Loading addresses…"
+msgstr "주소를 불러오는 중…"
+
+msgid "The wallet could not load addresses."
+msgstr "지갑에서 주소를 불러올 수 없습니다."
+
+msgid "Import the key for this address in the other wallet. Restoring with the same 24 words shares your Grin wallet's words with another app."
+msgstr "다른 지갑에서 이 주소의 키를 가져오세요. 같은 24단어로 복원하면 다른 앱에 Grin 지갑의 단어를 전달하게 됩니다."
+
+msgid "Anyone who knows this key can spend coins at this address. It does not unlock your Grin keys."
+msgstr "이 키를 아는 사람은 해당 주소의 코인을 사용할 수 있습니다. 이 키로 Grin 키를 잠금 해제할 수는 없습니다."
+
+msgid "The key will be hidden in one minute."
+msgstr "1분 후에 키가 숨겨집니다."
+
+msgid "Hide key"
+msgstr "키 숨기기"
+
+msgid "The wallet could not show this key."
+msgstr "지갑에서 이 키를 표시할 수 없습니다."
+
+msgid "Show private key"
+msgstr "개인 키 표시"
+
+msgid "Addresses for other networks require a Grin wallet with 24 words."
+msgstr "다른 네트워크의 주소를 사용하려면 24단어 Grin 지갑이 필요합니다."
+
+msgid "A new key signs this listing. Your messaging key and grin1 address are left out. Replies go to this listing."
+msgstr "새 키로 게시글에 서명합니다. 메시지 키와 grin1 주소는 게시글에 포함되지 않습니다. 답장은 이 게시글로 옵니다."
+
+msgid "Add a hashtag"
+msgstr "해시태그 추가"
+
+msgid "Agree on amounts and payment order in the conversation."
+msgstr "대화에서 금액과 결제 순서를 정하세요."
+
+msgid "Agree on amounts, deadlines and verify the deal keys."
+msgstr "금액과 기한을 정하고 거래 키를 확인하세요."
+
+msgid "Any place"
+msgstr "모든 장소"
+
+msgid "As agreed between you."
+msgstr "합의한 일정에 따릅니다."
+
+msgid "Atomic swap"
+msgstr "아토믹 스왑"
+
+msgid "Bangkok"
+msgstr "방콕"
+
+msgid "Before locking, yes. After locking, wait for the refund deadline."
+msgstr "잠그기 전에는 가능합니다. 이후에는 환불 기한까지 기다리세요."
+
+msgid "Berlin"
+msgstr "베를린"
+
+msgid "Both transfers go through or funds can return at the refund deadline."
+msgstr "두 이체가 모두 완료되거나 환불 기한에 자금을 돌려받을 수 있습니다."
+
+msgid "Can I cancel?"
+msgstr "취소할 수 있나요?"
+
+msgid "Cancellation could not be confirmed"
+msgstr "취소를 확인하지 못했습니다"
+
+msgid "Category"
+msgstr "분류"
+
+msgid "China"
+msgstr "중국"
+
+msgid "Deposit"
+msgstr "입금"
+
+msgid "Deposit: the exchange replies with a Slatepack. The wallet checks the amount and finalizes it."
+msgstr "입금. 거래소가 Slatepack으로 응답합니다. 지갑이 금액을 확인하고 마무리합니다."
+
+msgid "Deposits need chain confirmation. Order execution depends on matching orders."
+msgstr "입금은 체인 확인이 필요합니다. 주문 체결은 매칭되는 주문에 따라 달라집니다."
+
+msgid "Execution: watch partial fills. The remainder is cancelled at the deadline."
+msgstr "체결. 일부 체결을 확인할 수 있습니다. 남은 주문은 기한에 취소됩니다."
+
+msgid "France"
+msgstr "프랑스"
+
+msgid "Funds at the exchange from deposit to withdrawal"
+msgstr "입금부터 출금까지 거래소가 보관"
+
+msgid "Funds credited to OrkoSwap stay there until withdrawn."
+msgstr "OrkoSwap에 입금된 자금은 출금할 때까지 거래소에 있습니다."
+
+msgid "Funds locked on-chain until swap or refund"
+msgstr "교환 또는 환불까지 체인에 잠김"
+
+msgid "Germany"
+msgstr "독일"
+
+msgid "Hours, depending on both chains and the refund deadlines."
+msgstr "두 체인과 환불 기한에 따라 몇 시간이 걸립니다."
+
+msgid "How long does it take?"
+msgstr "얼마나 걸리나요?"
+
+msgid "If OrkoSwap disappears, GrinSight cannot return funds held there."
+msgstr "OrkoSwap이 사라지면 GrinSight는 거래소가 보관한 자금을 돌려드릴 수 없습니다."
+
+msgid "If the other party disappears, GRIN comes back at the deadline while the wallet is online."
+msgstr "상대가 사라져도 지갑이 온라인이면 기한에 GRIN을 돌려받습니다."
+
+msgid "If the other person disappears, whoever paid first may lose their payment."
+msgstr "상대가 사라지면 먼저 결제한 사람이 돈을 잃을 수 있습니다."
+
+msgid "Japan"
+msgstr "일본"
+
+msgid "Limit order"
+msgstr "지정가 주문"
+
+msgid "Local spellings of a listed place use the same tag."
+msgstr "목록에 있는 장소는 언어가 달라도 같은 태그를 사용합니다."
+
+msgid "Offered fee: {} GRIN"
+msgstr "제안 수수료: {} GRIN"
+
+msgid "Only the deal keys and amounts."
+msgstr "이 거래의 키와 금액만 알게 됩니다."
+
+msgid "Only the details you decide to share."
+msgstr "직접 공유하기로 한 정보만 알게 됩니다."
+
+msgid "Order"
+msgstr "주문"
+
+msgid "Order: choose your limit. There are no market orders."
+msgstr "주문. 가격 한도를 정합니다. 시장가 주문은 없습니다."
+
+msgid "Orders are paused because the exchange does not specify price and quantity precision."
+msgstr "거래소가 가격과 수량의 정밀도를 명시하지 않아 주문이 중지되었습니다."
+
+msgid "OrkoSwap → wallet"
+msgstr "OrkoSwap → 지갑"
+
+msgid "Paris"
+msgstr "파리"
+
+msgid "Pay GRIN just as you would send a normal wallet payment."
+msgstr "일반 지갑 결제처럼 GRIN을 보내세요."
+
+msgid "Place (optional)"
+msgstr "장소(선택 사항)"
+
+msgid "Place tag: #{}"
+msgstr "장소 태그: #{}"
+
+msgid "Place: any"
+msgstr "장소: 모두"
+
+msgid "Place: {}"
+msgstr "장소: {}"
+
+msgid "Price"
+msgstr "가격"
+
+msgid "Published fee: {} GRIN"
+msgstr "공시 수수료: {} GRIN"
+
+msgid "Publishing via Tor hides your device address from the relay."
+msgstr "Tor로 게시하면 릴레이에 기기 주소가 보이지 않습니다."
+
+msgid "Remove #{}"
+msgstr "#{} 삭제"
+
+msgid "Reply privately to the listing key using a new key."
+msgstr "새 키로 게시글 키에 비공개 답장을 보냅니다."
+
+msgid "Russia"
+msgstr "러시아"
+
+msgid "Take the XMR or wait until the deadline for your GRIN back."
+msgstr "XMR을 받거나 기한까지 기다려 GRIN을 돌려받으세요."
+
+msgid "Thailand"
+msgstr "태국"
+
+msgid "The exchange is holding the funds now."
+msgstr "현재 거래소가 자금을 보관하고 있습니다."
+
+msgid "The exchange sees your account, email, amounts, on-chain output and withdrawal address."
+msgstr "거래소는 계정, 이메일, 금액, 체인 출력과 출금 주소를 확인할 수 있습니다."
+
+msgid "The other party locks XMR, which the wallet detects."
+msgstr "상대가 XMR을 잠그면 지갑이 이를 감지합니다."
+
+msgid "The wallet adds this line: “No one has checked this listing or its author.”"
+msgstr "지갑이 ‘이 게시글과 작성자는 확인되지 않았습니다’라는 문구를 추가합니다."
+
+msgid "The wallet computes proof of work before publishing. Time depends on the device."
+msgstr "지갑은 게시하기 전에 작업 증명을 계산합니다. 시간은 기기에 따라 달라집니다."
+
+msgid "Tokyo"
+msgstr "도쿄"
+
+msgid "Unfilled orders can be cancelled. Getting deposited funds back requires a withdrawal."
+msgstr "미체결 주문은 취소할 수 있습니다. 입금한 자금을 돌려받으려면 출금하세요."
+
+msgid "Use a listed place or one short tag without spaces."
+msgstr "목록에서 장소를 고르거나 공백 없는 짧은 태그를 입력하세요."
+
+msgid "Wallet → OrkoSwap"
+msgstr "지갑 → OrkoSwap"
+
+msgid "What are you looking for?"
+msgstr "무엇을 찾으시나요?"
+
+msgid "What happens next"
+msgstr "다음 단계"
+
+msgid "What if the other side disappears?"
+msgstr "상대가 사라지면 어떻게 되나요?"
+
+msgid "What will the other side learn?"
+msgstr "상대는 어떤 정보를 알게 되나요?"
+
+msgid "Whoever pays first trusts the other party."
+msgstr "먼저 결제하는 사람은 상대를 신뢰해야 합니다."
+
+msgid "With someone from the board"
+msgstr "게시판에서 상대와 거래"
+
+msgid "Withdrawal"
+msgstr "출금"
+
+msgid "Withdrawal cancelled"
+msgstr "출금이 취소되었습니다"
+
+msgid "Withdrawal fee changed"
+msgstr "출금 수수료가 변경되었습니다"
+
+msgid "Withdrawal: enter a fresh 2FA code. The wallet checks the amount, fee and offer expiry."
+msgstr "출금. 새 2FA 코드를 입력하세요. 지갑이 금액, 수수료와 제안 만료를 확인합니다."
+
+msgid "Yes, before anyone pays."
+msgstr "아무도 결제하기 전에는 가능합니다."
+
+msgid "You hold the funds until you pay"
+msgstr "결제 전까지 직접 자금을 보관"
+
+msgid "Your GRIN is locked in a shared on-chain output."
+msgstr "GRIN이 체인의 공유 출력에 잠깁니다."
+
+msgid "Your own hashtags"
+msgstr "내 해시태그"
+
+msgid "{} / {} characters"
+msgstr "{} / {}자"
+
+msgid "{} of 5"
+msgstr "5개 중 {}개"
+
+msgid "Exchange service"
+msgstr "거래소"
+
+msgid "From the board"
+msgstr "게시판에서"

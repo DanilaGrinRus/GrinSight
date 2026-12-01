@@ -251,10 +251,14 @@ fn refuses_truncation_ambiguity_and_unsupported_encoding() {
 #[derive(Default)]
 struct SignedFixture {
     posted: Vec<&'static str>,
+    checked: Vec<&'static str>,
     malformed_login: bool,
     expired: bool,
     wrong_deposit: bool,
     lost_withdrawal_response: bool,
+    missing_withdrawal_fee: bool,
+    high_withdrawal_fee: bool,
+    cannot_confirm_cancel: bool,
     offer_time: u64,
 }
 
@@ -271,10 +275,16 @@ impl Api for SignedFixture {
     async fn fetch(&mut self, endpoint: Endpoint) -> Result<Reply, Failure> {
         let json = match endpoint {
             Endpoint::Status => {
+                self.checked.push("status");
                 r#"{"kill_switch":false,"assets":{"GRIN":{"deposits":"ok","withdrawals":"ok"}}}"#
             }
             Endpoint::Fees => {
-                r#"{"min_deposit":{"GRIN":"1"},"min_withdrawal":{"GRIN":"1"},"zero_fee_trading":false}"#
+                self.checked.push("fees");
+                if self.missing_withdrawal_fee {
+                    r#"{"min_deposit":{"GRIN":"1"},"min_withdrawal":{"GRIN":"1"},"zero_fee_trading":false}"#
+                } else {
+                    r#"{"min_deposit":{"GRIN":"1"},"min_withdrawal":{"GRIN":"1"},"zero_fee_trading":false,"withdraw_fixed":{"GRIN":"0.02","BTC":null},"withdraw_percent":{"GRIN":"0.3","BTC":"0.3"}}"#
+                }
             }
             _ => return Err(Failure::Unsupported),
         };
@@ -329,9 +339,15 @@ impl Api for SignedFixture {
                 assert_eq!(amount.to_string(), "2");
                 assert_eq!(totp.expose(), "123456");
                 self.posted.push("withdraw_start");
+                self.checked.push("withdraw_start");
                 self.offer_time = now;
+                let (fee, receive) = if self.high_withdrawal_fee {
+                    ("0.026000001", "1.973999999")
+                } else {
+                    ("0.02", "1.98")
+                };
                 serde_json::json!({
-                    "amount":"2", "fee":"0.02", "receive":"1.98", "expires_in_seconds":600,
+                    "amount":"2", "fee":fee, "receive":receive, "expires_in_seconds":600,
                     "slate_id": TEST_SLATE_ID, "slatepack": TEST_SLATEPACK, "finish_key": FINISH,
                 })
             }
@@ -357,6 +373,9 @@ impl Api for SignedFixture {
             AccountCall::WithdrawCancel { token } => {
                 assert_eq!(token.expose(), TEST_TOKEN);
                 self.posted.push("withdraw_cancel");
+                if self.cannot_confirm_cancel {
+                    return Err(Failure::Unavailable);
+                }
                 return Ok(reply("", Some(now)));
             }
         };
@@ -461,7 +480,7 @@ async fn money_calls_require_matching_reply_and_never_repeat_finish() -> io::Res
     };
     let result = client.handle(start()).await;
     assert!(
-        matches!(result, Response::Withdrawal { offer } if offer.amount == amount && offer.slate_id == TEST_SLATE_ID)
+        matches!(result, Response::Withdrawal { offer, fee_limit } if offer.amount == amount && offer.slate_id == TEST_SLATE_ID && fee_limit.to_string() == "0.026")
     );
     let finish = |key| Request::WithdrawFinish {
         finish_key: secret(key),
@@ -506,6 +525,97 @@ async fn money_calls_require_matching_reply_and_never_repeat_finish() -> io::Res
             "withdraw_finish"
         ]
     );
+    Ok(())
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_fee_above_fresh_grin_tariff_cancels_before_slate_exchange() -> io::Result<()> {
+    for cancellation_known in [true, false] {
+        let mut client = Client::new(SignedFixture {
+            high_withdrawal_fee: true,
+            cannot_confirm_cancel: !cancellation_known,
+            ..Default::default()
+        });
+        assert!(matches!(
+            client.handle(login(false)).await,
+            Response::Session { active: true, .. }
+        ));
+        let amount = "2".parse::<Amount>().map_err(io::Error::other)?;
+        let start = || Request::WithdrawStart {
+            amount,
+            totp: secret("123456"),
+        };
+        assert!(matches!(client.handle(start()).await,
+            Response::WithdrawalFeeChanged { expected, offered, cancelled }
+                if expected.to_string() == "0.026" && offered.to_string() == "0.026000001"
+                    && cancelled == cancellation_known));
+        assert_eq!(client.api.checked, ["status", "fees", "withdraw_start"]);
+        assert!(matches!(
+            client
+                .handle(Request::WithdrawFinish {
+                    finish_key: secret(FINISH),
+                    slatepack: secret(TEST_SLATEPACK),
+                })
+                .await,
+            Response::Error {
+                code: ErrorCode::Invalid,
+                ..
+            }
+        ));
+        if !cancellation_known {
+            assert!(matches!(
+                client.handle(start()).await,
+                Response::Error {
+                    code: ErrorCode::OutcomeUnknown,
+                    ..
+                }
+            ));
+        }
+        assert_eq!(
+            client.api.posted,
+            ["login", "withdraw_start", "withdraw_cancel"]
+        );
+    }
+    Ok(())
+}
+
+#[tokio::test(start_paused = true)]
+async fn missing_grin_tariff_does_not_open_an_offer() -> io::Result<()> {
+    let mut client = Client::new(SignedFixture {
+        missing_withdrawal_fee: true,
+        ..Default::default()
+    });
+    assert!(matches!(
+        client.handle(login(false)).await,
+        Response::Session { active: true, .. }
+    ));
+    let amount = "2".parse::<Amount>().map_err(io::Error::other)?;
+    assert!(matches!(
+        client
+            .handle(Request::WithdrawStart {
+                amount,
+                totp: secret("123456")
+            })
+            .await,
+        Response::Error {
+            code: ErrorCode::ResponseInvalid,
+            ..
+        }
+    ));
+    assert_eq!(client.api.checked, ["status", "fees"]);
+    assert_eq!(client.api.posted, ["login"]);
+    Ok(())
+}
+
+#[test]
+fn grin_tariff_rounds_up_to_one_nanogrin() -> io::Result<()> {
+    let fees = reply(
+        r#"{"withdraw_fixed":{"BTC":null,"GRIN":"0.02"},"withdraw_percent":{"GRIN":"0.3"}}"#,
+        None,
+    );
+    let amount = "2.000000001".parse::<Amount>().map_err(io::Error::other)?;
+    let expected = "0.026000001".parse::<Amount>().map_err(io::Error::other)?;
+    assert!(matches!(model::grin_withdrawal_fee(&fees, amount), Ok(fee) if fee == expected));
     Ok(())
 }
 

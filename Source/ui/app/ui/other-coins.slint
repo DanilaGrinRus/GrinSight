@@ -1,0 +1,165 @@
+import { Field, Sheet } from "flows.slint";
+import { Btn, Heading, Icons, Muted } from "parts.slint";
+import { Theme } from "theme.slint";
+
+export enum OtherCoinsError { none, unavailable, requires-24-words, wrong-password }
+
+export global OtherCoins {
+    in-out property <bool> loading;
+    in-out property <OtherCoinsError> load-error;
+    in-out property <string> tron;
+    in-out property <string> solana;
+    in-out property <string> key-network;
+    in-out property <bool> exporting;
+    in-out property <OtherCoinsError> export-error;
+    in-out property <string> private-key;
+    callback load();
+    callback clear();
+    callback export-key(string, string);
+    callback hide-key();
+}
+
+component CoinAddress inherits VerticalLayout {
+    in property <string> name;
+    in property <string> address;
+    in property <string> export-label;
+    callback export-key();
+    private property <bool> copied;
+    spacing: 6px;
+
+    Heading { text: root.name; }
+    Text {
+        text: root.address;
+        color: Theme.text;
+        font-family: "DejaVu Sans Mono";
+        font-size: 14px;
+        min-width: 0px;
+        wrap: char-wrap;
+        accessible-role: text;
+        accessible-label: root.address;
+    }
+    Btn {
+        size: S;
+        text: root.copied ? @tr("Address copied") : @tr("Copy the address");
+        leading-icon: root.copied ? Icons.tick : Icons.copy;
+        clicked => {
+            address-copy.select-all();
+            address-copy.copy();
+            address-copy.clear-selection();
+            root.copied = true;
+        }
+    }
+    Btn { size: S; text: root.export-label; clicked => { root.export-key(); } }
+    address-copy := TextInput { text: root.address; read-only: true; width: 0px; height: 0px; visible: false; }
+    Timer { interval: 2s; running: root.copied; triggered => { root.copied = false; } }
+}
+
+component KeyConfirmation inherits VerticalLayout {
+    spacing: 8px;
+    function confirm() {
+        if !OtherCoins.exporting && password.text != "" {
+            OtherCoins.export-key(OtherCoins.key-network, password.text);
+            password.clear();
+        }
+    }
+    if OtherCoins.export-error != OtherCoinsError.none: Muted {
+        text: OtherCoins.export-error == OtherCoinsError.wrong-password
+            ? @tr("Wrong password") : @tr("The wallet could not show this key.");
+        color: Theme.warn;
+    }
+    password := Field {
+        label: @tr("Password");
+        secret: true;
+        enabled: !OtherCoins.exporting;
+        accepted => { root.confirm(); }
+    }
+    Btn {
+        text: @tr("Show private key");
+        enabled: password.text != "";
+        busy: OtherCoins.exporting;
+        clicked => { root.confirm(); }
+    }
+}
+
+export component OtherCoinsSheet inherits Sheet {
+    title: OtherCoins.key-network == "tron" ? @tr("Key for TronLink")
+        : OtherCoins.key-network == "solana" ? @tr("Key for Phantom")
+        : @tr("Receive other coins");
+    card-width: 580px;
+    close => {
+        if OtherCoins.key-network != "" {
+            OtherCoins.hide-key();
+        } else {
+            root.back();
+        }
+    }
+    callback back();
+
+    if OtherCoins.key-network == "": VerticalLayout {
+        spacing: 12px;
+        Muted { text: @tr("Use only the matching network. Send TRX or USDT (TRC-20) to TRON, and SOL or USDC (SPL) to Solana."); }
+        Muted { text: @tr("To spend these coins, use TronLink for TRON or Phantom for Solana. Fees require some TRX or SOL on that address. The issuer can freeze USDT and USDC."); }
+        if OtherCoins.loading: Muted { text: @tr("Loading addresses…"); }
+        if OtherCoins.load-error != OtherCoinsError.none: VerticalLayout {
+            spacing: 8px;
+            Muted {
+                text: OtherCoins.load-error == OtherCoinsError.requires-24-words
+                    ? @tr("Addresses for other networks require a Grin wallet with 24 words.")
+                    : @tr("The wallet could not load addresses.");
+                color: Theme.warn;
+            }
+            if OtherCoins.load-error != OtherCoinsError.requires-24-words: Btn {
+                text: @tr("Try again");
+                clicked => { OtherCoins.load(); }
+            }
+        }
+        if OtherCoins.tron != "" && OtherCoins.solana != "": VerticalLayout {
+            spacing: 14px;
+            CoinAddress {
+                name: "TRON";
+                address: OtherCoins.tron;
+                export-label: @tr("Key for TronLink");
+                export-key => { OtherCoins.key-network = "tron"; }
+            }
+            CoinAddress {
+                name: "Solana";
+                address: OtherCoins.solana;
+                export-label: @tr("Key for Phantom");
+                export-key => { OtherCoins.key-network = "solana"; }
+            }
+        }
+        Muted { text: @tr("Import the key for this address in the other wallet. Restoring with the same 24 words shares your Grin wallet's words with another app."); }
+    }
+
+    if OtherCoins.key-network != "": VerticalLayout {
+        spacing: 10px;
+        Muted { text: @tr("Anyone who knows this key can spend coins at this address. It does not unlock your Grin keys."); color: Theme.warn; }
+        if OtherCoins.private-key == "": KeyConfirmation { }
+        if OtherCoins.private-key != "": VerticalLayout {
+            spacing: 8px;
+            Muted { text: @tr("The key will be hidden in one minute."); }
+            Rectangle {
+                min-height: 88px;
+                background: Theme.bg;
+                border-radius: 10px;
+                border-width: 1px;
+                border-color: key.has-focus ? Theme.accent : Theme.line;
+                key := TextInput {
+                    x: 10px;
+                    y: 8px;
+                    width: parent.width - 20px;
+                    height: parent.height - 16px;
+                    text: OtherCoins.private-key;
+                    color: Theme.text;
+                    font-family: "DejaVu Sans Mono";
+                    font-size: 14px;
+                    single-line: false;
+                    read-only: true;
+                    wrap: char-wrap;
+                    accessible-label: root.title;
+                }
+            }
+            Btn { text: @tr("Hide key"); clicked => { OtherCoins.hide-key(); } }
+        }
+    }
+}

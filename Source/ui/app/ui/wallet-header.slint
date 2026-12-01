@@ -79,6 +79,7 @@ component CompactAction inherits Btn {
 export component WalletActions inherits HorizontalLayout {
     in property <string> version;
     in property <bool> compact;
+    in property <bool> version-in-header;
     in property <bool> show-problems;
     in property <bool> show-help;
     in property <bool> help-caption;
@@ -90,6 +91,17 @@ export component WalletActions inherits HorizontalLayout {
     alignment: end;
     spacing: 6px;
     if !root.compact: VersionTag { text: root.version; }
+    if root.compact && root.version-in-header && Device.phone && root.version != ""
+        && !ReleaseNews.available && ReleaseNews.version == "": VersionTag { text: root.version; }
+    if root.compact && root.version-in-header && Device.phone
+        && (ReleaseNews.available || ReleaseNews.version != ""): ReleaseMenu {
+        text: root.version;
+        leading-icon: "";
+        ink: ReleaseNews.version != "" ? Theme.state-ok : Theme.muted;
+        inset: 5px;
+        min-width: self.preferred-width;
+        accessible-label: @tr("Updates") + " · " + root.version;
+    }
     if !root.compact && ReleaseNews.version != "": ReleaseFlag { }
     if !root.compact && ReleaseNews.available && ReleaseNews.version == "": ReleaseMenu { }
     if root.show-problems && !Device.phone: problems-button := Btn {

@@ -271,6 +271,7 @@ export struct OutLine {
 export component Choice inherits Rectangle {
     in property <string> text;
     in property <bool> chosen: false;
+    in property <bool> enabled: true;
     out property <length> caption-height: caption.preferred-height;
     callback clicked;
     min-height: max(44px, caption.preferred-height + 20px);
@@ -279,10 +280,12 @@ export component Choice inherits Rectangle {
     accessible-role: radio-button;
     accessible-checkable: true;
     accessible-checked: root.chosen;
+    accessible-enabled: root.enabled;
     accessible-label: text;
-    accessible-action-default => { root.clicked(); }
+    accessible-action-default => { if root.enabled { root.clicked(); } }
     property <bool> hot: Theme.dots && (touch.has-hover || focus.has-focus);
-    background: hot ? Theme.hot-bg : root.chosen ? ButtonColors.neutral-selection : (touch.has-hover ? Theme.soft : transparent);
+    background: !root.enabled ? Theme.bg
+        : hot ? Theme.hot-bg : root.chosen ? ButtonColors.neutral-selection : (touch.has-hover ? Theme.soft : transparent);
     border-color: hot ? Theme.hot-fg : focus.has-focus ? Theme.accent : Theme.line;
     HorizontalLayout {
         padding-left: 14px;
@@ -301,9 +304,10 @@ export component Choice inherits Rectangle {
                 Rectangle { x: 5px; y: 5px; width: 8px; height: 8px; border-radius: 4px; background: root.chosen ? Theme.text : transparent; }
             }
         }
-        caption := Text { text: root.text; color: root.hot ? Theme.hot-fg : Theme.text; font-size: 14px; font-weight: root.chosen ? 600 : 500; vertical-alignment: center; horizontal-stretch: 1; wrap: word-wrap; }
+        caption := Text { text: root.text; color: !root.enabled ? Theme.muted : root.hot ? Theme.hot-fg : Theme.text; font-size: 14px; font-weight: root.chosen ? 600 : 500; vertical-alignment: center; horizontal-stretch: 1; wrap: word-wrap; }
     }
     focus := FocusScope {
+        enabled: root.enabled;
         key-pressed(event) => {
             if (event.text == " " || event.text == "\n") {
                 root.clicked();
@@ -313,6 +317,7 @@ export component Choice inherits Rectangle {
         }
     }
     touch := TouchArea {
+        enabled: root.enabled;
         mouse-cursor: pointer;
         clicked => {
             focus.focus();

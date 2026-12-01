@@ -5779,3 +5779,288 @@ msgstr "正在等待已验证的链"
 
 msgid "At difficulty 16, nine in ten desktop proofs took about 20 ms or less in the benchmark. Relay response time varies."
 msgstr "在电脑测试中，难度为 16 时九成证明约在 20 毫秒内完成。中继响应时间不固定。"
+
+msgid "Receive other coins"
+msgstr "接收其他币种"
+
+msgid "Show addresses for other networks"
+msgstr "显示其他网络的地址"
+
+msgid "Key for TronLink"
+msgstr "TronLink 专用密钥"
+
+msgid "Key for Phantom"
+msgstr "Phantom 专用密钥"
+
+msgid "Use only the matching network. Send TRX or USDT (TRC-20) to TRON, and SOL or USDC (SPL) to Solana."
+msgstr "请使用对应的网络。将 TRX 或 USDT（TRC-20）发送到 TRON，将 SOL 或 USDC（SPL）发送到 Solana。"
+
+msgid "To spend these coins, use TronLink for TRON or Phantom for Solana. Fees require some TRX or SOL on that address. The issuer can freeze USDT and USDC."
+msgstr "如需转出这些币，请通过 TronLink 使用 TRON，或通过 Phantom 使用 Solana。地址内须有少量 TRX 或 SOL 支付手续费。发行方可以冻结 USDT 和 USDC。"
+
+msgid "Loading addresses…"
+msgstr "正在加载地址…"
+
+msgid "The wallet could not load addresses."
+msgstr "钱包无法加载地址。"
+
+msgid "Import the key for this address in the other wallet. Restoring with the same 24 words shares your Grin wallet's words with another app."
+msgstr "请在另一个钱包中导入该地址的密钥。如果使用同一组 24 个助记词恢复，另一个应用将获得 Grin 钱包的助记词。"
+
+msgid "Anyone who knows this key can spend coins at this address. It does not unlock your Grin keys."
+msgstr "任何知道此密钥的人都可以使用这个地址中的币。此密钥无法解锁 Grin 的密钥。"
+
+msgid "The key will be hidden in one minute."
+msgstr "密钥将在一分钟后隐藏。"
+
+msgid "Hide key"
+msgstr "隐藏密钥"
+
+msgid "The wallet could not show this key."
+msgstr "钱包无法显示此密钥。"
+
+msgid "Show private key"
+msgstr "显示私钥"
+
+msgid "Addresses for other networks require a Grin wallet with 24 words."
+msgstr "其他网络的地址要求 Grin 钱包使用 24 个助记词。"
+
+msgid "A new key signs this listing. Your messaging key and grin1 address are left out. Replies go to this listing."
+msgstr "使用新密钥签署公告。公告不包含您的消息密钥或 grin1 地址。回复会归入此公告。"
+
+msgid "Add a hashtag"
+msgstr "添加话题标签"
+
+msgid "Agree on amounts and payment order in the conversation."
+msgstr "在对话中商定金额和付款顺序。"
+
+msgid "Agree on amounts, deadlines and verify the deal keys."
+msgstr "商定金额和期限，并核对交易密钥。"
+
+msgid "Any place"
+msgstr "任意地点"
+
+msgid "As agreed between you."
+msgstr "由双方商定。"
+
+msgid "Atomic swap"
+msgstr "原子交换"
+
+msgid "Bangkok"
+msgstr "曼谷"
+
+msgid "Before locking, yes. After locking, wait for the refund deadline."
+msgstr "锁定前可以取消。锁定后要等到退款期限。"
+
+msgid "Berlin"
+msgstr "柏林"
+
+msgid "Both transfers go through or funds can return at the refund deadline."
+msgstr "两笔转账同时完成，否则可在退款期限取回资金。"
+
+msgid "Can I cancel?"
+msgstr "可以取消吗？"
+
+msgid "Cancellation could not be confirmed"
+msgstr "无法确认已取消"
+
+msgid "Category"
+msgstr "类别"
+
+msgid "China"
+msgstr "中国"
+
+msgid "Deposit"
+msgstr "充值"
+
+msgid "Deposit: the exchange replies with a Slatepack. The wallet checks the amount and finalizes it."
+msgstr "充值。交易所通过 Slatepack 回复，钱包核对金额后完成转账。"
+
+msgid "Deposits need chain confirmation. Order execution depends on matching orders."
+msgstr "充值需要链上确认。成交时间取决于是否有匹配的订单。"
+
+msgid "Execution: watch partial fills. The remainder is cancelled at the deadline."
+msgstr "成交。可查看部分成交情况，未成交部分到期取消。"
+
+msgid "France"
+msgstr "法国"
+
+msgid "Funds at the exchange from deposit to withdrawal"
+msgstr "从充值到提现由交易所保管资金"
+
+msgid "Funds credited to OrkoSwap stay there until withdrawn."
+msgstr "存入 OrkoSwap 的资金会留在交易所，直至提现。"
+
+msgid "Funds locked on-chain until swap or refund"
+msgstr "资金在链上锁定，直至交换或退款"
+
+msgid "Germany"
+msgstr "德国"
+
+msgid "Hours, depending on both chains and the refund deadlines."
+msgstr "通常需要数小时，取决于两条链和退款期限。"
+
+msgid "How long does it take?"
+msgstr "需要等多久？"
+
+msgid "If OrkoSwap disappears, GrinSight cannot return funds held there."
+msgstr "如果 OrkoSwap 停止运营，GrinSight 无法取回存放在交易所的资金。"
+
+msgid "If the other party disappears, GRIN comes back at the deadline while the wallet is online."
+msgstr "若对方失联，钱包在线时可在期限到达后取回 GRIN。"
+
+msgid "If the other person disappears, whoever paid first may lose their payment."
+msgstr "如果对方失联，先付款的一方可能损失款项。"
+
+msgid "Japan"
+msgstr "日本"
+
+msgid "Limit order"
+msgstr "限价单"
+
+msgid "Local spellings of a listed place use the same tag."
+msgstr "列表中的地点在不同语言中使用同一标签。"
+
+msgid "Offered fee: {} GRIN"
+msgstr "报价手续费：{} GRIN"
+
+msgid "Only the deal keys and amounts."
+msgstr "仅交易密钥和金额。"
+
+msgid "Only the details you decide to share."
+msgstr "仅您选择分享的信息。"
+
+msgid "Order"
+msgstr "订单"
+
+msgid "Order: choose your limit. There are no market orders."
+msgstr "订单。设置限价。不支持市价单。"
+
+msgid "Orders are paused because the exchange does not specify price and quantity precision."
+msgstr "交易所未说明价格和数量的精度，暂时关闭下单。"
+
+msgid "OrkoSwap → wallet"
+msgstr "OrkoSwap → 钱包"
+
+msgid "Paris"
+msgstr "巴黎"
+
+msgid "Pay GRIN just as you would send a normal wallet payment."
+msgstr "像普通钱包付款一样发送 GRIN。"
+
+msgid "Place (optional)"
+msgstr "地点（可选）"
+
+msgid "Place tag: #{}"
+msgstr "地点标签：#{}"
+
+msgid "Place: any"
+msgstr "地点：任意"
+
+msgid "Place: {}"
+msgstr "地点：{}"
+
+msgid "Price"
+msgstr "价格"
+
+msgid "Published fee: {} GRIN"
+msgstr "公示手续费：{} GRIN"
+
+msgid "Publishing via Tor hides your device address from the relay."
+msgstr "通过 Tor 发布时，中继看不到设备地址。"
+
+msgid "Remove #{}"
+msgstr "删除 #{}"
+
+msgid "Reply privately to the listing key using a new key."
+msgstr "使用新密钥向公告密钥发送私密回复。"
+
+msgid "Russia"
+msgstr "俄罗斯"
+
+msgid "Take the XMR or wait until the deadline for your GRIN back."
+msgstr "领取 XMR，或者等待期限到达后取回 GRIN。"
+
+msgid "Thailand"
+msgstr "泰国"
+
+msgid "The exchange is holding the funds now."
+msgstr "资金目前由交易所保管。"
+
+msgid "The exchange sees your account, email, amounts, on-chain output and withdrawal address."
+msgstr "交易所可看到您的账户、电子邮箱、金额、链上输出和提现地址。"
+
+msgid "The other party locks XMR, which the wallet detects."
+msgstr "对方锁定 XMR，钱包会检测到。"
+
+msgid "The wallet adds this line: “No one has checked this listing or its author.”"
+msgstr "钱包会添加提示：“这条信息和发布者未经核验。”"
+
+msgid "The wallet computes proof of work before publishing. Time depends on the device."
+msgstr "钱包会在发布前计算工作量证明，耗时取决于设备。"
+
+msgid "Tokyo"
+msgstr "东京"
+
+msgid "Unfilled orders can be cancelled. Getting deposited funds back requires a withdrawal."
+msgstr "未成交的订单可以取消。已充值的资金需通过提现取回。"
+
+msgid "Use a listed place or one short tag without spaces."
+msgstr "请从列表中选择地点，或输入不带空格的简短标签。"
+
+msgid "Wallet → OrkoSwap"
+msgstr "钱包 → OrkoSwap"
+
+msgid "What are you looking for?"
+msgstr "您在找什么？"
+
+msgid "What happens next"
+msgstr "接下来会怎样"
+
+msgid "What if the other side disappears?"
+msgstr "如果对方失联怎么办？"
+
+msgid "What will the other side learn?"
+msgstr "对方会知道哪些信息？"
+
+msgid "Whoever pays first trusts the other party."
+msgstr "先付款的一方需要信任对方。"
+
+msgid "With someone from the board"
+msgstr "与公告板用户交易"
+
+msgid "Withdrawal"
+msgstr "提现"
+
+msgid "Withdrawal cancelled"
+msgstr "提现已取消"
+
+msgid "Withdrawal fee changed"
+msgstr "提现手续费已变更"
+
+msgid "Withdrawal: enter a fresh 2FA code. The wallet checks the amount, fee and offer expiry."
+msgstr "提现。输入新的 2FA 验证码，钱包将核对金额、手续费和报价有效期。"
+
+msgid "Yes, before anyone pays."
+msgstr "可以，在任何一方付款前。"
+
+msgid "You hold the funds until you pay"
+msgstr "付款前资金由您持有"
+
+msgid "Your GRIN is locked in a shared on-chain output."
+msgstr "您的 GRIN 将锁定在链上的共享输出中。"
+
+msgid "Your own hashtags"
+msgstr "自定义话题标签"
+
+msgid "{} / {} characters"
+msgstr "{} / {} 字符"
+
+msgid "{} of 5"
+msgstr "{} / 5"
+
+msgid "Exchange service"
+msgstr "交易所"
+
+msgid "From the board"
+msgstr "来自公告板"

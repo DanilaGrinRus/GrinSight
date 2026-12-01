@@ -170,9 +170,10 @@ pub(super) fn check_offer(
     bridge: &mut HostBridge,
     offer: &WithdrawalOffer,
     expected: Amount,
+    fee_limit: Amount,
     now: u64,
 ) -> Result<String, HostFail> {
-    if !offer.matches(expected, offer.fee, now) {
+    if !offer.matches(expected, fee_limit, now) {
         return Err(bad_params("exchange withdrawal terms"));
     }
     let decoded = through_bridge(

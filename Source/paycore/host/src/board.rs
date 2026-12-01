@@ -6,7 +6,7 @@ use crate::profile::Secrets;
 use crate::session::{HostBridge, Places};
 use crate::{bad_params, fail, HostFail};
 use fly_paycore_board_pipe::{
-    Config, Delivery, Draft, Edit, ErrorCode, Key, Listing, Message, MessageKind, PipeBoard,
+    listing_body_limit, Config, Delivery, Draft, Edit, ErrorCode, Key, Listing, Message, MessageKind, PipeBoard,
     Request, Response, Route, Starting, MAX_FEED, PAGE_SIZE,
 };
 use serde::{Deserialize, Serialize};
@@ -432,13 +432,17 @@ impl Service {
         }
         let mut fields = params.as_object().ok_or_else(|| bad_params("params"))?.clone();
         let locale = fields.remove("locale").and_then(|value| value.as_str().map(str::to_owned)).unwrap_or_else(|| "en".into());
+        let notifications = match fields.remove("notifications") {
+            Some(value) => value.as_bool().ok_or_else(|| bad_params("notifications"))?,
+            None => true,
+        };
         fields.remove("direct_confirmed");
         let draft: Draft = serde_json::from_value(Value::Object(fields)).map_err(|_| bad_params("listing"))?;
         let mut reference = vec![draft.title.as_str(), draft.text.as_str()];
         reference.extend(draft.tags.iter().map(String::as_str));
         reference.extend(draft.location.as_deref());
         if own_reference(bridge, &reference)? { return Err(module_error("board_private_reference")); }
-        if draft.title.chars().count() > 120 || draft.text.chars().count() > 2000 || draft.tags.len() > 5 {
+        if draft.title.chars().count() > 120 || draft.text.chars().count() > listing_body_limit(&locale) || draft.tags.len() > 5 {
             return Err(bad_params("listing"));
         }
         let (key, author) = secret_key()?;
@@ -454,7 +458,7 @@ impl Service {
         };
         let new = Own {
             draft:draft.clone(), view, key:key.clone(), locale:locale.clone(), published_at:created_at,
-            archived:false, notifications:true, threads:BTreeMap::new(),
+            archived:false, notifications, threads:BTreeMap::new(),
         };
         let mut saved = self.saved.clone();
         saved.own.insert(id.clone(), new);

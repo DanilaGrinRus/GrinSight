@@ -8,6 +8,7 @@ import { WalletGuide, WalletGuideData } from "wallet-guide.slint";
 import { ConnectionCheck, ConnectionCheckSheet, ConnectionStage, SetupStage, ConnectionReturnOffer, ConnectionSetupCard, LoginConnectionQuestion } from "connection.slint";
 import { MyContactCard } from "contact-card.slint";
 import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
+import { OtherCoins, OtherCoinsError, OtherCoinsSheet } from "other-coins.slint";
 import { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, CommunicationTabs, ModuleSettings, ModuleConsent, BoardPanel, BoardCompose, BoardThread, BoardActionConfirmation, GlauxOfferConfirmation, ExchangeSheet, ExchangeProgressCard } from "marketplace.slint";
 
 import "../fonts/Inter-Regular.otf";
@@ -19,6 +20,7 @@ import "../fonts/DejaVuSansMono-Bold.ttf";
 export { Theme, ThemeName, Device, Settings, Glaux, Files, Qr, Help, Find, ChatLine, OpLine, ChatWindow, ReleaseNews, UpdatePhase, WalletGuideData }
 export { ConnectionCheck, ConnectionStage, SetupStage }
 export { ContactPayment }
+export { OtherCoins, OtherCoinsError }
 export { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote }
 
 export struct ProfileSearchRow {
@@ -320,7 +322,8 @@ component SettingsSheet inherits Sheet {
     callback recheck-history();
     property <int> confirmation: 0;
     property <bool> available: root.file-action == 0 && !root.submitting && !root.search-submitting && root.confirmation == 0;
-    private property <SettingsCategory> category: appearance;
+    in property <bool> show-payments;
+    private property <SettingsCategory> category: root.show-payments ? payments : appearance;
     private property <bool> narrow: root.width < 670px;
     private property <bool> recovery-visible: root.live || root.file-action != 0 || root.submitting || root.feedback != ""
         || root.checkpoint-export-result != ""
@@ -465,6 +468,29 @@ component SettingsSheet inherits Sheet {
                             selected: Settings.auto-finalize-contacts;
                             clicked => { Settings.auto-finalize-contacts = !Settings.auto-finalize-contacts; Settings.save(); }
                         }
+                    }
+                }
+                if root.live: VerticalLayout {
+                    spacing: 8px;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text { text: @tr("Show addresses for other networks"); color: Theme.text; wrap: word-wrap; horizontal-stretch: 1; }
+                        VerticalLayout {
+                            alignment: center;
+                            ToggleChip {
+                                text: Settings.other-coins-enabled ? @tr("On") : @tr("Off");
+                                accessible-label: @tr("Show addresses for other networks");
+                                selected: Settings.other-coins-enabled;
+                                clicked => {
+                                    Settings.other-coins-enabled = !Settings.other-coins-enabled;
+                                    Settings.save();
+                                }
+                            }
+                        }
+                    }
+                    if Settings.other-coins-enabled: Btn {
+                        text: @tr("Receive other coins");
+                        clicked => { root.open(24); }
                     }
                 }
             }
@@ -2573,6 +2599,7 @@ component Dashboard inherits Rectangle {
                 alignment: center;
                 WalletActions {
                     version: root.app-version;
+                    version-in-header: true;
                     compact: root.narrow;
                     show-problems: true;
                     show-help: true;
@@ -2584,7 +2611,7 @@ component Dashboard inherits Rectangle {
                 }
             }
         }
-        if root.narrow: WalletReleaseLine { version: root.app-version; }
+        if root.narrow && !Device.phone: WalletReleaseLine { version: root.app-version; }
 
         if root.retired-point-path != "": Card {
             VerticalLayout {
@@ -2915,6 +2942,13 @@ export component App inherits Window {
     // 5 incoming, 6 new contact, 10 an invoice to pay, 11 a payment from
     // before a restore
     in-out property <int> sheet: 0;
+    private property <bool> settings-show-payments;
+    private property <bool> other-coins-active: root.live && Settings.other-coins-enabled
+        && root.sheet == 24 && (root.page == 1 || root.page == 4 || root.page == 5);
+    changed other-coins-active => {
+        if root.other-coins-active { OtherCoins.load(); }
+        else { OtherCoins.clear(); }
+    }
     in property <bool> sheet-busy: false;
     in-out property <string> sheet-error;
     in property <[string]> contact-names;
@@ -3711,6 +3745,7 @@ export component App inherits Window {
         if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 16: SettingsSheet {
             version: root.app-version;
             live: root.live;
+            show-payments: root.settings-show-payments;
             submitting: root.bootstrap-submitting;
             feedback: root.bootstrap-feedback;
             checkpoint-can-save: root.checkpoint-can-save;
@@ -3740,11 +3775,14 @@ export component App inherits Window {
             choose-comparison => { root.choose-comparison(); }
             save-checkpoint => { root.save-checkpoint(); }
             search-submitting: root.search-submitting;
-            open(n) => { root.sheet-error = ""; root.security-note = ""; root.sheet = n; }
+            open(n) => { root.settings-show-payments = false; root.sheet-error = ""; root.security-note = ""; root.sheet = n; }
             bridges => { root.open-tor(); }
             relays => { root.sheet = 20; }
             check-access => { root.check-storage(); }
-            close => { root.cancel-checkpoint(); root.sheet = 0; }
+            close => { root.settings-show-payments = false; root.cancel-checkpoint(); root.sheet = 0; }
+        }
+        if root.other-coins-active: OtherCoinsSheet {
+            back => { root.settings-show-payments = true; root.sheet = 16; }
         }
         if root.page == 0 && root.sheet == 9: OwnSheet {
             nodes <=> root.own-nodes-text;

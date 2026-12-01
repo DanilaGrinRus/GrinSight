@@ -1266,6 +1266,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "fly-paycore-board-pipe"
+version = "0.1.0"
+dependencies = [
+ "fly-paycore-pipe-link",
+ "serde",
+ "serde_json",
+ "zeroize",
+]
+
+[[package]]
+name = "fly-paycore-pipe-link"
+version = "0.1.0"
+
+[[package]]
 name = "fly-safe-display"
 version = "0.1.0"
 
@@ -1275,6 +1289,7 @@ version = "0.1.0"
 dependencies = [
  "flate2",
  "fly-host-link",
+ "fly-paycore-board-pipe",
  "fly-safe-display",
  "fly-update",
  "i-slint-backend-testing",

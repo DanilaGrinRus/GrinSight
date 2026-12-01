@@ -224,8 +224,9 @@ fn withdrawal_rejects_wrong_sum_fee_or_time() -> io::Result<()> {
     offer.expires_at = 900;
     assert!(!offer.matches(amount("2")?, amount("0.02")?, 900));
     assert!(!offer.matches(amount("1.9")?, amount("0.02")?, 899));
-    assert!(!offer.matches(amount("2")?, amount("0.03")?, 899));
+    assert!(!offer.matches(amount("2")?, amount("0.019")?, 899));
     assert!(offer.matches(amount("2")?, amount("0.02")?, 899));
+    assert!(offer.matches(amount("2")?, amount("0.03")?, 899));
     Ok(())
 }
 

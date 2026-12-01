@@ -9,6 +9,7 @@
 //! bridge are made by the same code as in the process; no helper program
 //! is started, so the chain is what [`Setup::ports`] provides.
 use crate::profile::{self, Network, ProfileError, Secrets};
+use crate::other_coins;
 use crate::session::{self, HostBridge, Places};
 use crate::{
     answer, bad_params, creation_password, fail, guard_name, new_password, origin_name, password, phrase_answer, private_dir, random, Head, HostFail, HostParams, HostRequest,
@@ -26,6 +27,7 @@ struct Open {
     network: Network,
     instance: [u8; 16],
     short_password: bool,
+    other_addresses: Option<other_coins::Addresses>,
 }
 
 /// One profile directory, served on the caller's thread.
@@ -243,6 +245,7 @@ impl Inline {
             network: secrets.network,
             instance: secrets.instance,
             short_password: short_password(&p.password),
+            other_addresses: other_coins::at_unlock(&secrets.seed),
         });
         Ok(json!({
             "guard": guard_name(opened.guard),
@@ -320,6 +323,11 @@ impl Inline {
         let (Some(method), true, Some("2.0")) = (head.method.as_deref(), valid_id, head.jsonrpc.as_deref()) else {
             return answer(&Value::Null, Err(fail(-32600, "invalid_request", "")));
         };
+        if method.starts_with("other_coins.") {
+            return other_coins::call(method, &id, line,
+                self.open.as_ref().map(|wallet| wallet.other_addresses.as_ref()),
+                |pass| self.profile_for_session(pass));
+        }
         if method.starts_with("host.") {
             return self.host_call(method, &id, line);
         }

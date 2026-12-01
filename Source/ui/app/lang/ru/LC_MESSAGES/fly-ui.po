@@ -2741,3 +2741,294 @@ msgstr "Релей не подтвердил снятие объявления."
 
 msgid "At difficulty 16, nine in ten desktop proofs took about 20 ms or less in the benchmark. Relay response time varies."
 msgstr "В замере на компьютере 9 из 10 доказательств со сложностью 16 заняли около 20 мс или меньше. Время ответа релея зависит от связи."
+
+msgid "Receive other coins"
+msgstr "Приём других монет"
+
+msgid "Show addresses for other networks"
+msgstr "Показывать адреса других сетей"
+
+msgid "Key for TronLink"
+msgstr "Ключ для TronLink"
+
+msgid "Key for Phantom"
+msgstr "Ключ для Phantom"
+
+msgid "Use only the matching network. Send TRX or USDT (TRC-20) to TRON, and SOL or USDC (SPL) to Solana."
+msgstr "Отправляйте только в нужной сети. TRX или USDT (TRC-20) — на адрес TRON, SOL или USDC (SPL) — на адрес Solana."
+
+msgid "To spend these coins, use TronLink for TRON or Phantom for Solana. Fees require some TRX or SOL on that address. The issuer can freeze USDT and USDC."
+msgstr "Для отправки используйте TronLink для TRON или Phantom для Solana. Для комиссий на адресе нужно немного TRX или SOL. Эмитент может заморозить USDT и USDC."
+
+msgid "Loading addresses…"
+msgstr "Загружаем адреса…"
+
+msgid "The wallet could not load addresses."
+msgstr "Кошелёк не смог загрузить адреса."
+
+msgid "Import the key for this address in the other wallet. Restoring with the same 24 words shares your Grin wallet's words with another app."
+msgstr "Импортируйте ключ этого адреса в другой кошелёк. Если восстановить там те же 24 слова, слова вашего кошелька Grin попадут в другую программу."
+
+msgid "Anyone who knows this key can spend coins at this address. It does not unlock your Grin keys."
+msgstr "Кто знает этот ключ, распоряжается монетами на этом адресе. Ключи Grin он не открывает."
+
+msgid "The key will be hidden in one minute."
+msgstr "Ключ скроется через минуту."
+
+msgid "Hide key"
+msgstr "Скрыть ключ"
+
+msgid "The wallet could not show this key."
+msgstr "Кошелёк не смог показать этот ключ."
+
+msgid "Show private key"
+msgstr "Показать закрытый ключ"
+
+msgid "Wrong password"
+msgstr "Пароль не подошёл"
+
+msgid "Addresses for other networks require a Grin wallet with 24 words."
+msgstr "Для адресов других сетей нужен кошелёк Grin с 24 словами."
+
+msgid "A new key signs this listing. Your messaging key and grin1 address are left out. Replies go to this listing."
+msgstr "Объявление подпишет новый ключ. Ключ сообщений и адрес grin1 в объявление не попадут. Отклики придут в папку объявления."
+
+msgid "Add a hashtag"
+msgstr "Добавить хештег"
+
+msgid "Agree on amounts and payment order in the conversation."
+msgstr "Договоритесь в переписке о суммах и порядке платежей."
+
+msgid "Agree on amounts, deadlines and verify the deal keys."
+msgstr "Согласуйте суммы и сроки, проверьте ключи сделки."
+
+msgid "Any place"
+msgstr "Любое место"
+
+msgid "As agreed between you."
+msgstr "Как договоритесь."
+
+msgid "Atomic swap"
+msgstr "Атомарный обмен"
+
+msgid "Bangkok"
+msgstr "Бангкок"
+
+msgid "Before locking, yes. After locking, wait for the refund deadline."
+msgstr "До блокировки — да. После неё дождитесь срока возврата."
+
+msgid "Berlin"
+msgstr "Берлин"
+
+msgid "Both transfers go through or funds can return at the refund deadline."
+msgstr "Оба перевода проходят, иначе средства можно вернуть по истечении срока."
+
+msgid "Can I cancel?"
+msgstr "Можно ли отменить?"
+
+msgid "Cancellation could not be confirmed"
+msgstr "Отмену не удалось подтвердить"
+
+msgid "Category"
+msgstr "Категория"
+
+msgid "China"
+msgstr "Китай"
+
+msgid "Deposit"
+msgstr "Ввод"
+
+msgid "Deposit: the exchange replies with a Slatepack. The wallet checks the amount and finalizes it."
+msgstr "Ввод. Биржа отвечает Slatepack, кошелёк сверяет сумму и завершает перевод."
+
+msgid "Deposits need chain confirmation. Order execution depends on matching orders."
+msgstr "Ввод ждёт подтверждения в цепи. Скорость исполнения зависит от встречных заявок."
+
+msgid "Execution: watch partial fills. The remainder is cancelled at the deadline."
+msgstr "Исполнение. Частичное видно, остаток отменяется в срок."
+
+msgid "France"
+msgstr "Франция"
+
+msgid "Funds at the exchange from deposit to withdrawal"
+msgstr "Деньги у биржи с ввода до вывода"
+
+msgid "Funds credited to OrkoSwap stay there until withdrawn."
+msgstr "Зачисленные в OrkoSwap деньги остаются там до вывода."
+
+msgid "Funds locked on-chain until swap or refund"
+msgstr "Деньги заперты в цепи до обмена или возврата"
+
+msgid "Germany"
+msgstr "Германия"
+
+msgid "Hours, depending on both chains and the refund deadlines."
+msgstr "Часы. Зависит от обеих цепей и сроков возврата."
+
+msgid "How long does it take?"
+msgstr "Сколько ждать?"
+
+msgid "If OrkoSwap disappears, GrinSight cannot return funds held there."
+msgstr "Если OrkoSwap пропадёт, GrinSight не сможет вернуть деньги с биржи."
+
+msgid "If the other party disappears, GRIN comes back at the deadline while the wallet is online."
+msgstr "Если вторая сторона пропадёт, GRIN вернутся по сроку, если кошелёк будет в сети."
+
+msgid "If the other person disappears, whoever paid first may lose their payment."
+msgstr "Если человек пропадёт, тот, кто заплатил первым, может потерять деньги."
+
+msgid "Japan"
+msgstr "Япония"
+
+msgid "Limit order"
+msgstr "Лимитная заявка"
+
+msgid "Local spellings of a listed place use the same tag."
+msgstr "Названия места из списка на разных языках дают одну метку."
+
+msgid "Moscow"
+msgstr "Москва"
+
+msgid "Offered fee: {} GRIN"
+msgstr "В предложении: {} GRIN"
+
+msgid "Only the deal keys and amounts."
+msgstr "Только ключи этой сделки и суммы."
+
+msgid "Only the details you decide to share."
+msgstr "Только то, чем вы решите поделиться."
+
+msgid "Order"
+msgstr "Заявка"
+
+msgid "Order: choose your limit. There are no market orders."
+msgstr "Заявка. Вы задаёте лимит. Рыночных заявок нет."
+
+msgid "Orders are paused because the exchange does not specify price and quantity precision."
+msgstr "Заявки пока закрыты: биржа не сообщает точность цены и количества."
+
+msgid "OrkoSwap → wallet"
+msgstr "OrkoSwap → кошелёк"
+
+msgid "Paris"
+msgstr "Париж"
+
+msgid "Pay GRIN just as you would send a normal wallet payment."
+msgstr "Отправьте GRIN обычным платежом кошелька."
+
+msgid "Place (optional)"
+msgstr "Место, по желанию"
+
+msgid "Place tag: #{}"
+msgstr "Метка места: #{}"
+
+msgid "Place: any"
+msgstr "Место: любое"
+
+msgid "Place: {}"
+msgstr "Место: {}"
+
+msgid "Price"
+msgstr "Цена"
+
+msgid "Published fee: {} GRIN"
+msgstr "Комиссия по тарифу: {} GRIN"
+
+msgid "Publishing via Tor hides your device address from the relay."
+msgstr "При публикации через Tor релей не видит адрес устройства."
+
+msgid "Remove #{}"
+msgstr "Убрать #{}"
+
+msgid "Reply privately to the listing key using a new key."
+msgstr "Ответьте на ключ объявления личным сообщением с новым ключом."
+
+msgid "Russia"
+msgstr "Россия"
+
+msgid "Take the XMR or wait until the deadline for your GRIN back."
+msgstr "Получите XMR или дождитесь срока возврата GRIN."
+
+msgid "Thailand"
+msgstr "Таиланд"
+
+msgid "The exchange is holding the funds now."
+msgstr "Деньги сейчас у биржи."
+
+msgid "The exchange sees your account, email, amounts, on-chain output and withdrawal address."
+msgstr "Биржа видит ваш счёт, почту, суммы, выход в цепи и адрес вывода."
+
+msgid "The other party locks XMR, which the wallet detects."
+msgstr "Вторая сторона запирает XMR, кошелёк проверяет это."
+
+msgid "The wallet adds this line: “No one has checked this listing or its author.”"
+msgstr "Кошелёк добавит строку «Никто не проверял это объявление и автора»."
+
+msgid "The wallet computes proof of work before publishing. Time depends on the device."
+msgstr "Перед публикацией кошелёк посчитает доказательство работы. Время зависит от устройства."
+
+msgid "Tokyo"
+msgstr "Токио"
+
+msgid "Unfilled orders can be cancelled. Getting deposited funds back requires a withdrawal."
+msgstr "Неисполненную часть заявки можно отменить. Зачисленные средства возвращаются через вывод."
+
+msgid "Use a listed place or one short tag without spaces."
+msgstr "Выберите место из списка или введите короткую метку без пробелов."
+
+msgid "Wallet → OrkoSwap"
+msgstr "Кошелёк → OrkoSwap"
+
+msgid "What are you looking for?"
+msgstr "Что ищете?"
+
+msgid "What happens next"
+msgstr "Что будет"
+
+msgid "What if the other side disappears?"
+msgstr "Что если другая сторона пропадёт?"
+
+msgid "What will the other side learn?"
+msgstr "Что узнает другая сторона?"
+
+msgid "Whoever pays first trusts the other party."
+msgstr "Кто платит первым, тот доверяет второй стороне."
+
+msgid "With someone from the board"
+msgstr "С человеком через доску"
+
+msgid "Withdrawal"
+msgstr "Вывод"
+
+msgid "Withdrawal cancelled"
+msgstr "Вывод отменён"
+
+msgid "Withdrawal fee changed"
+msgstr "Комиссия вывода изменилась"
+
+msgid "Withdrawal: enter a fresh 2FA code. The wallet checks the amount, fee and offer expiry."
+msgstr "Вывод. Введите свежий код 2FA. Кошелёк сверит сумму, комиссию и срок предложения."
+
+msgid "Yes, before anyone pays."
+msgstr "Да, пока никто не заплатил."
+
+msgid "You hold the funds until you pay"
+msgstr "Деньги у вас, пока вы не заплатили"
+
+msgid "Your GRIN is locked in a shared on-chain output."
+msgstr "Ваши GRIN запираются в общем выходе в цепи."
+
+msgid "Your own hashtags"
+msgstr "Свои хештеги"
+
+msgid "{} / {} characters"
+msgstr "{} / {} знаков"
+
+msgid "{} of 5"
+msgstr "{} из 5"
+
+msgid "Exchange service"
+msgstr "Биржа"
+
+msgid "From the board"
+msgstr "С доски"

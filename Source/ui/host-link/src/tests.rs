@@ -5,9 +5,11 @@ use checked::{Checked, CheckedError, TestResult};
 use std::io::{pipe, BufRead, BufReader, Write};
 use std::sync::mpsc;
 
+type FakeHost = (Arc<Client>, mpsc::Receiver<Value>, mpsc::Receiver<Vec<u8>>);
+
 /// A fake host on the other end of two pipes: it hands each request line to
 /// `answer`, which writes whatever it wants back.
-fn fake(answer: impl Fn(Value, &mut dyn Write) -> TestResult + Send + 'static) -> TestResult<(Arc<Client>, mpsc::Receiver<Value>, mpsc::Receiver<Vec<u8>>)> {
+fn fake(answer: impl Fn(Value, &mut dyn Write) -> TestResult + Send + 'static) -> TestResult<FakeHost> {
     let (to_host_r, to_host_w) = pipe().checked()?;
     let (from_host_r, mut from_host_w) = pipe().checked()?;
     let (raw_tx, raw_rx) = mpsc::channel();

@@ -162,6 +162,18 @@ def run(args):
             verify_history(owner, "incoming")
             print("PASS GRIN withdrawal quote, matching S1, receive draft and history label", flush=True)
 
+            server.scenario = "higher-withdrawal-fee"
+            incoming_count = len(owner.ok("paycore.history")["incoming"])
+            owner.ok("host.exchange.withdraw_prepare", {"asset": "GRIN", "amount": "2", "totp": "123456"})
+            rejected = await_status(owner, lambda value: value.get("withdraw_fee_change") is not None)
+            assert rejected["withdraw_fee_change"] == {"expected": "0.026", "offered": "0.027", "cancelled": True}
+            assert stage(rejected) == "cancelled" and not rejected["actions"]["confirm_withdraw"]
+            assert server.requests.count(("POST", "/grin/withdraw/cancel")) == 1
+            assert server.requests.count(("POST", "/grin/withdraw/finish")) == 1
+            assert len(owner.ok("paycore.history")["incoming"]) == incoming_count
+            peer.ok("paycore.send.cancel", {"op": payments.pop("op")})
+            print("PASS increased GRIN charge cancelled without a new receive draft, both prices reported", flush=True)
+
             server.scenario = "wrong-amount"
             owner.ok("host.exchange.deposit_prepare", {"amount": "2"})
             owner.ok("host.exchange.deposit_confirm")

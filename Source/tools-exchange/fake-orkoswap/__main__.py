@@ -103,6 +103,8 @@ class Handler(BaseHTTPRequestHandler):
                 "BTC": {"deposits": "paused", "withdrawals": "ok"},
             }},
             "/fees": {"min_deposit": {"GRIN": "1"}, "min_withdrawal": {"GRIN": "1"},
+                      "withdraw_fixed": {"GRIN": "0.02", "BTC": None},
+                      "withdraw_percent": {"GRIN": "0.3", "BTC": "0.3"},
                       "zero_fee_trading": self.server.scenario == "zero-fee"},
             "/reserves/data": {"generated_ms": now * 1000, "assets": [
                 {"asset": "GRIN", "held": "12", "owed": "10", "status": "covered"},
@@ -207,7 +209,8 @@ class Handler(BaseHTTPRequestHandler):
         requested = decimal(fields.get("amount"))
         if requested <= 0 or fields.get("totp") != "123456":
             raise ValueError
-        receive = str(requested - Decimal("0.02"))
+        fee = "0.027" if self.server.scenario == "higher-withdrawal-fee" else "0.02"
+        receive = str(requested - Decimal(fee))
         if self.server.withdraw_offer_handler is None:
             slate_id = "2e601064-cd99-45fa-b594-aa2ed20300dd"
             slatepack = "BEGINSLATEPACK. synthetic ENDSLATEPACK."
@@ -216,7 +219,7 @@ class Handler(BaseHTTPRequestHandler):
         offer = {
             "slate_id": slate_id,
             "amount": str(requested + (1 if self.server.scenario == "wrong-amount" else 0)),
-            "fee": "0.02",
+            "fee": fee,
             "receive": receive,
             "expires_at": now - 1 if self.server.scenario == "expired" else now + 600,
             "expires_in_seconds": 0 if self.server.scenario == "expired" else 600,
@@ -258,7 +261,7 @@ def main():
     parser.add_argument("--port", type=int, default=0)
     parser.add_argument("--scenario", choices=(
         "normal", "partial", "expired", "rate-limit", "wrong-amount",
-        "malformed", "lost-order-response", "paused", "zero-fee",
+        "malformed", "lost-order-response", "paused", "zero-fee", "higher-withdrawal-fee",
     ), default="normal")
     args = parser.parse_args()
     with Exchange(args.port, args.scenario) as server:

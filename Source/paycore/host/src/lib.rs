@@ -70,6 +70,7 @@ mod board_contact;
 mod board_identity;
 mod module_file;
 mod modules;
+mod other_coins;
 #[cfg(feature = "exchange-orkoswap")]
 mod exchange;
 use std::sync::mpsc::{self, SyncSender, TrySendError};
@@ -700,6 +701,7 @@ struct OpenWallet {
     instance: [u8; 16],
     short_password: bool,
     own_point: Option<Arc<own_point::OwnPoint>>,
+    other_addresses: Option<other_coins::Addresses>,
 }
 
 struct Host {
@@ -1217,6 +1219,7 @@ impl Host {
         ready_for_unlock(&secrets)?;
         let network = secrets.network;
         let instance = secrets.instance;
+        let other_addresses = other_coins::at_unlock(&secrets.seed);
         let reset = p.reset_guard.unwrap_or(false);
         let (places, setup, report, out) = (self.places.clone(), self.setup, self.report.clone(), self.out.clone());
         let chain_report = self.chain_report.clone();
@@ -1242,6 +1245,7 @@ impl Host {
                 self.runner = Some(OpenWallet {
                     runner, lease, network, instance, short_password: short_password(&p.password),
                     own_point: opened.own_point,
+                    other_addresses,
                 });
                 Ok(json!({
                     "guard": guard_name(opened.guard),
@@ -1463,6 +1467,11 @@ impl Host {
         let (Some(method), true, Some("2.0")) = (head.method.as_deref(), valid_id, head.jsonrpc.as_deref()) else {
             return answer(&Value::Null, Err(fail(-32600, "invalid_request", "")));
         };
+        if method.starts_with("other_coins.") {
+            return other_coins::call(method, &id, line,
+                self.runner.as_ref().map(|wallet| wallet.other_addresses.as_ref()),
+                |pass| self.profile_for_session(pass));
+        }
         if method.starts_with("host.") && !["host.glaux.", "host.board.", "host.exchange."].iter().any(|prefix| method.starts_with(prefix)) {
             return self.host_call(method, &id, line);
         }

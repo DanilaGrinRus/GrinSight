@@ -33,6 +33,8 @@ pub(crate) fn release_recipe() -> Option<(bool, Arc<str>)> { connection::release
 pub(crate) fn selected_release_route() -> Option<bool> { release_recipe().map(|(direct, _)| direct) }
 mod glaux;
 mod marketplace;
+pub(crate) use marketplace::wire_composer_helpers;
+mod other_coins;
 mod card_ui;
 mod contact_phrase;
 #[cfg(target_os = "android")]
@@ -5840,6 +5842,7 @@ impl Live {
         wire_more(app);
         glaux::wire(app);
         marketplace::wire(app);
+        other_coins::wire(app);
         wire_options(app, notes.clone());
         own_notes(app);
         wire_tor(app);
@@ -5979,6 +5982,7 @@ impl Live {
                 }
                 glaux::clear(&app);
                 marketplace::clear(&app);
+                other_coins::clear(&app);
                 checkpoint::interrupt_export(&app);
             }
             end_session();

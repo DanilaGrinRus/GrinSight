@@ -3,6 +3,7 @@ use super::{
 };
 use crate::ui::{BoardMessage, ExchangeLine, ExchangeQuote, Glaux, Listing, Marketplace, Settings};
 use crate::{model, tr};
+use fly_paycore_board_pipe::{listing_body_limit, location_tag, valid_listing_tag};
 use fly_safe_display::{amount, foreign_line, foreign_text, parse_amount};
 use slint::{Model, SharedString};
 use std::cell::RefCell;
@@ -60,12 +61,8 @@ fn listing(value: &Value) -> Option<Listing> {
     if title.is_empty() {
         return None;
     }
-    let mut place = foreign_line(field(value, "location"), 120).text;
-    if let Some(canonical) = value.get("place_tag").and_then(Value::as_str) {
-        if !canonical.is_empty() {
-            place = format!("{place} #{}", foreign_line(canonical, 32).text);
-        }
-    }
+    let place = foreign_line(field(value, "location"), 120).text;
+    let place_tag = location_tag(&place).unwrap_or_default();
     let description = foreign_text(field(value, "text"), 2000).text;
     let mut search = format!("{title} {description} {place}");
     let tags = value.get("tags").and_then(Value::as_array);
@@ -83,11 +80,13 @@ fn listing(value: &Value) -> Option<Listing> {
         category: category(field(value, "category")).unwrap_or("").into(),
         price: price.into(),
         place: place.into(),
+        place_tag: place_tag.into(),
         search: search.into(),
         own: flag(value, "own"),
         archived: flag(value, "archived"),
         sold: flag(value, "sold"),
         notifications: flag(value, "notifications"),
+        external: flag(value, "others"),
     })
 }
 
@@ -195,6 +194,7 @@ fn show_board_status(app: &App, result: Result<Value, CallError>) {
         m.set_publish_state(state.into());
     }
     if !enabled {
+        m.set_external_count(-1);
         m.set_feed(model(Vec::new()));
         m.set_personal(model(Vec::new()));
         m.set_compose(false);
@@ -287,9 +287,14 @@ fn load_feed(app: &App) {
                 if tab == 2 {
                     m.set_personal(model(items));
                 } else {
-                    m.set_feed(model(
-                        items.into_iter().filter(|row| !row.archived).collect(),
-                    ));
+                    let feed: Vec<_> = items.into_iter().filter(|row| !row.archived).collect();
+                    if others {
+                        m.set_external_count(
+                            i32::try_from(feed.iter().filter(|row| row.external).count())
+                                .unwrap_or_default(),
+                        );
+                    }
+                    m.set_feed(model(feed));
                 }
             }
         },
@@ -708,6 +713,12 @@ fn show_exchange(app: &App, value: &Value) {
             .unwrap_or_default()
             .into(),
     );
+    let fee_change = value.get("withdraw_fee_change").filter(|_| enabled);
+    let expected = fee_change.and_then(|change| safe_decimal(field(change, "expected")));
+    let offered = fee_change.and_then(|change| safe_decimal(field(change, "offered")));
+    m.set_withdraw_fee_expected(expected.unwrap_or_default().into());
+    m.set_withdraw_fee_offered(offered.unwrap_or_default().into());
+    m.set_withdraw_fee_cancelled(fee_change.is_some_and(|change| flag(change, "cancelled")));
     m.set_order_review(
         safe_decimal(field(value, "receive_minimum"))
             .unwrap_or_default()
@@ -722,6 +733,25 @@ fn show_exchange(app: &App, value: &Value) {
         }
         .into(),
     );
+    let direction = match field(operation, "kind") {
+        "deposit" if enabled => "deposit",
+        "withdrawal" if enabled => "withdrawal",
+        _ => "",
+    };
+    let stage = field(operation, "stage");
+    let order_active = enabled && matches!(stage, "order" | "execution");
+    m.set_exchange_direction(direction.into());
+    m.set_exchange_amount(
+        if direction.is_empty() { "" } else { safe_decimal(field(operation, "amount")).unwrap_or_default() }.into(),
+    );
+    m.set_exchange_progress(match direction {
+        "deposit" => 1,
+        "withdrawal" => 3,
+        _ if order_active => 2,
+        _ => 0,
+    });
+    m.set_exchange_deposit_confirmed(order_active);
+    m.set_exchange_funds_held(order_active || (direction == "withdrawal" && reviewed));
     let retry = value
         .get("retry_after_secs")
         .and_then(Value::as_u64)
@@ -895,6 +925,7 @@ pub(super) fn clear(app: &App) {
     m.set_publish_state("".into());
     m.set_tab(0);
     m.set_others(false);
+    m.set_external_count(-1);
     m.set_category("".into());
     m.set_feed(model(Vec::new()));
     m.set_personal(model(Vec::new()));
@@ -1058,6 +1089,37 @@ struct Draft<'a> {
     price: &'a str,
     place: &'a str,
     tags: &'a str,
+    notifications: bool,
+}
+
+fn canonical_tag(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    let tag = trimmed.strip_prefix('#').unwrap_or(trimmed).to_lowercase();
+    (valid_listing_tag(&tag) && tag != "grin" && category(&tag).is_none()).then_some(tag)
+}
+
+fn tag_values(tags: &str) -> impl Iterator<Item = &str> {
+    tags.split(',').map(str::trim).filter(|tag| !tag.is_empty())
+}
+
+pub(crate) fn wire_composer_helpers(app: &App) {
+    let m = app.global::<Marketplace>();
+    m.on_canonical_location(|place| location_tag(&place).unwrap_or_default().into());
+    m.on_canonical_tag(|tag| canonical_tag(&tag).unwrap_or_default().into());
+    m.on_tag_chips(|tags| model(tag_values(&tags).map(SharedString::from).collect()));
+    m.on_add_tag(|tags, entry| {
+        let Some(entry) = canonical_tag(&entry) else { return tags };
+        let mut items: Vec<_> = tag_values(&tags).collect();
+        if items.len() < 5 && !items.contains(&entry.as_str()) {
+            items.push(&entry);
+        }
+        items.join(",").into()
+    });
+    m.on_remove_tag(|tags, entry| {
+        tag_values(&tags).filter(|tag| *tag != entry.as_str()).collect::<Vec<_>>().join(",").into()
+    });
+    m.on_char_count(|text| i32::try_from(text.chars().count()).unwrap_or(i32::MAX));
+    m.on_body_limit(|locale| i32::try_from(listing_body_limit(&locale)).unwrap_or_default());
 }
 
 fn draft_params(draft: &Draft<'_>, locale: &str, confirmed: bool) -> Option<Value> {
@@ -1067,18 +1129,13 @@ fn draft_params(draft: &Draft<'_>, locale: &str, confirmed: bool) -> Option<Valu
     if title.is_empty()
         || title.chars().count() > 120
         || text.is_empty()
-        || text.chars().count() > 2000
+        || text.chars().count() > listing_body_limit(locale)
         || place.chars().count() > 120
         || draft.tags.len() > 800
     {
         return None;
     }
-    let tags: Vec<_> = draft
-        .tags
-        .split(',')
-        .map(str::trim)
-        .filter(|tag| !tag.is_empty())
-        .collect();
+    let tags: Vec<_> = tag_values(draft.tags).collect();
     if tags.len() > 5
         || tags
             .iter()
@@ -1103,7 +1160,7 @@ fn draft_params(draft: &Draft<'_>, locale: &str, confirmed: bool) -> Option<Valu
     Some(json!({
         "title": title, "text": text, "category": wire_category,
         "price": price, "location": place, "tags": tags,
-        "locale": locale, "direct_confirmed": confirmed,
+        "locale": locale, "direct_confirmed": confirmed, "notifications": draft.notifications,
     }))
 }
 
@@ -1392,6 +1449,7 @@ fn exchange_action(app: &App, action: &str, a: &str, b: &str, c: &str) {
 pub(super) fn wire(app: &App) {
     let m = app.global::<Marketplace>();
     clear(app);
+    wire_composer_helpers(app);
     let weak = app.as_weak();
     m.on_configure(move |name, on| {
         if let Some(app) = weak.upgrade() {
@@ -1405,7 +1463,7 @@ pub(super) fn wire(app: &App) {
         }
     });
     let weak = app.as_weak();
-    m.on_publish(move |title, text, kind, price, place, tags, confirmed| {
+    m.on_publish(move |title, text, kind, price, place, tags, notifications, confirmed| {
         let Some(app) = weak.upgrade() else { return };
         let m = app.global::<Marketplace>();
         if !m.get_board_enabled()
@@ -1422,6 +1480,7 @@ pub(super) fn wire(app: &App) {
             price: &price,
             place: &place,
             tags: &tags,
+            notifications,
         };
         let locale = app.global::<Settings>().get_language();
         if let Some(params) = draft_params(&draft, &locale, confirmed) {
@@ -1559,12 +1618,14 @@ mod tests {
             price: "12345.67",
             place: "Town",
             tags: "camera, optics",
+            notifications: false,
         };
         let params = draft_params(&draft, "en", true).checked()?;
         assert_eq!(field(&params, "title"), "Test listing");
         assert_eq!(field(&params, "category"), "swap");
         assert_eq!(field(&params, "price"), "12345.67");
         assert!(flag(&params, "direct_confirmed"));
+        assert_eq!(params.get("notifications").and_then(Value::as_bool), Some(false));
         let draft = Draft {
             tags: "1,2,3,4,5,6",
             ..draft

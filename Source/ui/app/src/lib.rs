@@ -350,6 +350,7 @@ const UI_FIELDS: &[&str] = &[
     "lang", "theme", "direct", "delivery", "tor", "nostr", "received", "history-hidden",
     "gather", "requisites", "problems", "tor_blocked", "auto-finalize-contacts",
     "connection_way", "connection_checked", "direct_consent", "direct_no_ask", "direct_launches",
+    "other-coins",
 ];
 
 fn parse_ui_preferences(text: &str) -> UiPreferences {
@@ -403,6 +404,7 @@ fn ui_preferences(app: &App) -> UiPreferences {
     if history_hidden() != 0 { values.insert("history-hidden", history_hidden().to_string()); }
     if gather() { values.insert("gather", "on".into()); }
     if settings.get_problems_collapsed() { values.insert("problems", "collapsed".into()); }
+    if settings.get_other_coins_enabled() { values.insert("other-coins", "on".into()); }
     values
 }
 
@@ -594,6 +596,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
                 }
                 "delivery=hand" => app.global::<Settings>().set_by_hand(true),
                 "auto-finalize-contacts=off" => app.global::<Settings>().set_auto_finalize_contacts(false),
+                "other-coins=on" => app.global::<Settings>().set_other_coins_enabled(true),
                 "requisites=collapsed" => app.global::<Settings>().set_requisites_collapsed(true),
                 "requisites=expanded" => app.global::<Settings>().set_requisites_collapsed(false),
                 "problems=collapsed" => app.global::<Settings>().set_problems_collapsed(true),
@@ -1350,6 +1353,7 @@ mod snapshot {
         use slint::LogicalPosition;
 
         app.show().map_err(|e| e.to_string())?;
+        live::wire_composer_helpers(app);
         app.global::<Theme>().set_name(ThemeName::Ice);
         let market = app.global::<ui::Marketplace>();
         let id = SharedString::from("01".repeat(32));
@@ -1363,10 +1367,20 @@ mod snapshot {
             app.set_waiting(model(Vec::new()));
             app.set_wait_note("".into());
             app.set_ops(model(Vec::new()));
-            for (width, height) in [(360, 800), (390, 844), (WIDTH, HEIGHT)] {
+            for (width, height) in [(360, 800), (390, 844), (440, 844), (WIDTH, HEIGHT), (1440, 1191)] {
                 app.global::<Device>().set_phone(width < WIDTH);
                 window.set_size(PhysicalSize::new(width, height));
                 let shot = |name: &str| {
+                    let height = if width == 1440 {
+                        match name {
+                            "board-enablement" | "exchange-enablement" => 820,
+                            "exchange" | "exchange-atomic" | "exchange-board" => 1752,
+                            "new-listing" | "proof-of-work" => 1480,
+                            "exchange-progress" | "my-listings" | "my-listings-list" => 800,
+                            _ => height,
+                        }
+                    } else { height };
+                    window.set_size(PhysicalSize::new(width, height));
                     slint::platform::update_timers_and_animations();
                     draw(window, &dir.join(format!("marketplace-{language}-{width}-{name}.bmp")))
                 };
@@ -1392,14 +1406,17 @@ mod snapshot {
                     category: "sell".into(),
                     price: "0.50".into(),
                     place: tr("Moscow", "Москва").into(),
+                    place_tag: "moscow".into(),
                     search: "office lamp".into(),
                     own: false,
                     archived: false,
                     sold: false,
                     notifications: false,
+                    external: false,
                 };
                 market.set_feed(model(vec![listing.clone()]));
                 market.set_personal(model(vec![ui::Listing { own: true, notifications: true, ..listing }]));
+                market.set_external_count(4);
                 market.set_tab(1);
                 shot("dashboard")?;
                 app.window().dispatch_event(WindowEvent::PointerScrolled {
@@ -1415,6 +1432,13 @@ mod snapshot {
                 market.set_publish_state("".into());
                 market.set_compose(false);
                 market.set_tab(2);
+                if width == 1440 { window.set_size(PhysicalSize::new(width, 800)); }
+                app.window().dispatch_event(WindowEvent::PointerScrolled {
+                    position: LogicalPosition::new(160., 640.),
+                    delta_x: 0.,
+                    delta_y: -1200.,
+                });
+                shot("my-listings-list")?;
                 market.set_thread_listing(id.clone());
                 market.set_thread_id(id.clone());
                 market.set_thread_title(tr("Office lamp", "Настольная лампа").into());
@@ -1425,6 +1449,7 @@ mod snapshot {
                     incoming: true,
                     reviewed: false,
                 }]));
+                shot("my-listings")?;
                 shot("listing-thread")?;
                 market.invoke_close_thread();
                 market.set_board_route("direct".into());
@@ -1436,12 +1461,27 @@ mod snapshot {
                 market.set_pending_id("".into());
 
                 market.set_exchange_enabled(true);
-                market.set_exchange_ready(false);
+                market.set_exchange_ready(true);
+                market.set_exchange_method(0);
+                market.set_signed_in(true);
+                market.set_can_deposit(true);
+                market.set_can_withdraw(true);
                 market.set_exchange_open(true);
+                market.set_minimum_deposit("0.10".into());
+                market.set_withdraw_fee("0.01".into());
                 shot("exchange")?;
+                market.set_exchange_method(1);
+                shot("exchange-atomic")?;
+                market.set_exchange_method(2);
+                shot("exchange-board")?;
                 market.set_exchange_open(false);
                 market.set_tab(0);
                 market.set_exchange_operation(tr("Checking order outcome", "Проверяем исход заявки").into());
+                market.set_exchange_direction("deposit".into());
+                market.set_exchange_amount("20.00".into());
+                market.set_exchange_progress(2);
+                market.set_exchange_deposit_confirmed(true);
+                market.set_exchange_funds_held(true);
                 slint::platform::update_timers_and_animations();
                 app.window().dispatch_event(WindowEvent::PointerScrolled {
                     position: LogicalPosition::new(160., 640.),
@@ -1450,6 +1490,10 @@ mod snapshot {
                 });
                 shot("exchange-progress")?;
                 market.set_exchange_operation("".into());
+                market.set_exchange_progress(0);
+                market.set_exchange_amount("".into());
+                market.set_exchange_deposit_confirmed(false);
+                market.set_exchange_funds_held(false);
             }
         }
         Ok(())

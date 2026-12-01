@@ -16,8 +16,12 @@ use serde::{Deserialize, Serialize};
 use std::{io, path::Path, time::Duration};
 use zeroize::{Zeroize, Zeroizing};
 
+mod places;
+pub use places::{has_wallet_reference, location_tag, valid_listing_tag};
+
 pub const MAX_FRAME: usize = 256 * 1024;
 pub const MAX_EVENT: usize = 8 * 1024;
+pub const MAX_LISTING_TEXT: usize = 2_000;
 pub const MAX_FEED: usize = 500;
 pub const PAGE_SIZE: usize = 16;
 pub const PROOF_BITS: u16 = 16;
@@ -28,6 +32,22 @@ const REQUEST: u8 = 0x20;
 const RESPONSE: u8 = 0xa0;
 const POLL_BUDGET: Duration = Duration::from_millis(1);
 const CALL_BUDGET: Duration = Duration::from_secs(45);
+
+pub fn listing_warning(locale: &str) -> &'static str {
+    match locale {
+        "ru" => "Никто не проверял это объявление и автора.",
+        "de" => "Niemand hat diese Anzeige oder ihren Verfasser überprüft.",
+        "fr" => "Personne n’a vérifié cette annonce ni son auteur.",
+        "ja" => "この掲載内容と投稿者は第三者の確認を受けていません。",
+        "ko" => "이 게시글과 작성자는 확인되지 않았습니다.",
+        "zh" => "这条信息和发布者未经核验。",
+        _ => "No one has checked this listing or its author.",
+    }
+}
+
+pub fn listing_body_limit(locale: &str) -> usize {
+    MAX_LISTING_TEXT.saturating_sub(listing_warning(locale).chars().count().saturating_add(2))
+}
 
 #[derive(Clone, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
