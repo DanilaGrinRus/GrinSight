@@ -66,6 +66,9 @@ fn event_notification(source: &str, item: &Value) -> String {
 }
 
 fn profile_round<D: Dir, G: Guard, K: Keychain>(bridge: &mut Bridge<D, G, K>) -> (Vec<String>, bool) {
+    if let Some(mailbox) = &mut bridge.mailboxes.nostr {
+        mailbox.poll_startup();
+    }
     let mut out = Vec::new();
     let mut more = false;
     for (method, list) in [

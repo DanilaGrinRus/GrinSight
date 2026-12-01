@@ -213,6 +213,9 @@ struct HostParams {
     bridges: Option<String>,
     checked: Option<bool>,
     consent: Option<bool>,
+    decline_automatic: Option<bool>,
+    temporary_sync: Option<bool>,
+    verified_relays: Option<Vec<String>>,
     #[serde(default)]
     test: Option<Value>,
 }
@@ -548,8 +551,6 @@ fn private_dir(path: &Path) -> std::io::Result<PathBuf> {
     std::path::absolute(path)
 }
 
-const DEFAULT_RELAYS: &str = "wss://relay.floonet.dev\nwss://relay.damus.io\nwss://nos.lol";
-
 #[derive(Clone)]
 pub(crate) struct Nostr {
     launcher: Launcher,
@@ -566,7 +567,7 @@ impl Nostr {
         retry: Duration,
     ) -> Self {
         let default_relays = if default_relay == "wss://relay.floonet.dev" {
-            DEFAULT_RELAYS.to_owned()
+            connection::DEFAULT_RELAYS.to_owned()
         } else {
             default_relay
         };
@@ -895,6 +896,7 @@ impl Host {
         };
         let nostr = self.places.nostr.as_ref();
         let launcher = nostr.filter(|nostr| nostr.enabled).map(|nostr| &nostr.launcher);
+        let active = launcher.map(Launcher::active_relays);
         let route = self.places.tor.way();
         let direct = route == Some(connection::Way::Direct);
         json!({
@@ -904,8 +906,8 @@ impl Host {
             "direct_chat": launcher.is_some_and(|l| route.map_or(l.direct_chat, |_| direct)),
             "socks_chat": route.is_none() && launcher.is_some_and(|l| !l.socks_proxy.is_empty()),
             "payments_without_tor": launcher.is_some_and(|l| route.map_or(l.payments_without_tor, |_| direct)),
-            "relay_count": launcher.map_or(0, |l| l.relay.lines().count()),
-            "chat_relay_count": launcher.map_or(0, |l| l.chat_relay.lines().count()),
+            "relay_count": active.as_ref().map_or(0, |(payment, _)| payment.lines().count()),
+            "chat_relay_count": active.as_ref().map_or(0, |(_, chat)| chat.lines().count()),
             "phase": phase_name(report.phase),
             "error": report.error,
             "problem": report.problem,
@@ -926,9 +928,20 @@ impl Host {
             fields.insert("checked".into(), json!(checked));
             fields.insert("revision".into(), json!(self.connection_revision));
             fields.insert("network".into(), json!(network));
-            fields.insert("nostr_enabled".into(), json!(nostr.is_some_and(|n| n.enabled)));
+            let usable = nostr.filter(|n| n.enabled && !n.launcher.invalid_preferences);
+            fields.insert("nostr_enabled".into(), json!(usable.is_some()));
             fields.insert("relay".into(), json!(nostr.map(|n| &n.launcher.relay)));
             fields.insert("chat_relay".into(), json!(nostr.map(|n| &n.launcher.chat_relay)));
+            fields.insert("temporary_sync".into(), json!(self.places.tor.temporary_sync()));
+            let candidates = usable.map_or_else(Vec::new, |n|
+                connection::RelaySelection::candidates(&n.launcher.relay, &n.launcher.chat_relay));
+            fields.insert("probe_relays".into(), json!(candidates));
+            let verified = route.verified_relays.as_ref().filter(|selection|
+                usable.is_some_and(|n| selection.matches(&n.launcher.relay, &n.launcher.chat_relay)));
+            fields.insert("verified_relays".into(), json!(verified.map(|selection| &selection.relays)));
+            let active = usable.map(|n| n.launcher.active_relays());
+            fields.insert("active_relay".into(), json!(active.as_ref().map(|(payment, _)| payment)));
+            fields.insert("active_chat_relay".into(), json!(active.as_ref().map(|(_, chat)| chat)));
             fields.insert("peers".into(), json!(self.places.chain.as_ref().map(|chain| &chain.peers)));
         }
         view
@@ -974,13 +987,29 @@ impl Host {
         if action == "status" {
             return Ok(self.connection_status());
         }
+        let wallet = self.runner.as_ref().ok_or_else(|| fail(-32040, "locked", ""))?;
         if p.expected_revision.is_some_and(|revision| revision != self.connection_revision)
             || p.expected_way.is_some_and(|way| way != current.way)
         {
             return Err(fail(-32049, "connection_changed", "the connection was changed before applying this result"));
         }
         let revision = self.connection_revision.checked_add(1).ok_or_else(|| bad_params("connection revision exhausted"))?;
-        let now = connection::timestamp().ok_or_else(|| bad_params("the connection needs a usable device clock"))?;
+        if action == "stop_temporary_sync" {
+            if self.places.tor.temporary_sync() {
+                let gate = self.places.tor.clone();
+                wallet.runner.reconfigure_network(move || {
+                    gate.set_temporary_sync(false);
+                    Ok(())
+                })?.map_err(profile_io)?;
+                self.connection_revision = revision;
+            }
+            return Ok(self.connection_status());
+        }
+        let temporary_sync = p.temporary_sync == Some(true);
+        if temporary_sync && (action != "checking" || current.way != connection::Way::Pending || p.consent != Some(true)) {
+            return Err(bad_params("temporary direct chain sync needs explicit consent and a pending route"));
+        }
+        let now = || connection::timestamp().ok_or_else(|| bad_params("the connection needs a usable device clock"));
         let checked = if action == "tor" && p.checked == Some(true) {
             let network = p.network.as_deref().or(self.connection_network().map(Network::name)).unwrap_or("main");
             if !matches!(network, "main" | "test") || self.connection_network().is_some_and(|active| active.name() != network) {
@@ -991,12 +1020,14 @@ impl Host {
             }) {
                 return Err(fail(-32049, "connection_changed", "the relay settings changed before applying this result"));
             }
-            Some(connection::Checked { at: now, network: network.to_string(), endpoints: self.connection_endpoints(network) })
+            Some(connection::Checked { at: now()?, network: network.to_string(), endpoints: self.connection_endpoints(network) })
         } else {
             None
         };
         let mut next = match action {
-            "direct" if p.consent == Some(true) => Route::direct(revision, now),
+            "direct" if p.consent == Some(true) => Route::direct(revision, now()?, p.decline_automatic == Some(true)),
+            "checking" if current.way == connection::Way::Pending => Some(Route::pending_answered(revision)),
+            "offline" => Some(Route::pending_answered(revision)),
             "tor" => Route::tor(
                 p.way.ok_or_else(|| bad_params("missing Tor connection mode"))?,
                 p.bridges.clone().ok_or_else(|| bad_params("missing bridge configuration"))?,
@@ -1005,6 +1036,14 @@ impl Host {
             ),
             _ => None,
         }.ok_or_else(|| bad_params("invalid route or missing direct connection consent"))?;
+        if let Some(relays) = &p.verified_relays {
+            let launcher = self.places.nostr.as_ref().filter(|n| n.enabled && !n.launcher.invalid_preferences)
+                .map(|n| &n.launcher)
+                .filter(|_| next.way.uses_tor() && next.checked.is_some())
+                .ok_or_else(|| bad_params("verified relays require a checked Tor route with Nostr enabled"))?;
+            next.verified_relays = Some(connection::RelaySelection::new(relays.clone(), &launcher.relay, &launcher.chat_relay)
+                .ok_or_else(|| bad_params("verified relays differ from the connection check candidates"))?);
+        }
         if next.way == connection::Way::Tor && current.migration == Some(connection::Migration::UnreadableBridges) {
             next.migration = current.migration;
         }
@@ -1025,12 +1064,12 @@ impl Host {
                 Route::pending(revision)
             };
             gate.replace_route(route);
+            if saved.is_ok() && temporary_sync {
+                gate.set_temporary_sync(true);
+            }
             saved
         };
-        let installed = match &self.runner {
-            Some(wallet) => wallet.runner.reconfigure_network(install).map_err(HostFail::from)?,
-            None => install(),
-        };
+        let installed = wallet.runner.reconfigure_network(install).map_err(HostFail::from)?;
         self.connection_on_disk = Some(connection::load(&path));
         self.connection_revision = revision;
         installed.map_err(|_| fail(-32049, "connection_io", "the connection settings could not be saved"))?;
@@ -1202,6 +1241,8 @@ impl Host {
         if let Some(wallet) = self.runner.take() {
             // returns when the worker, the core and the transport are gone
             wallet.runner.stop();
+            self.places.tor.set_temporary_sync(false);
+            self.connection_revision = self.connection_revision.saturating_add(1);
         }
     }
 

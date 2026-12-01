@@ -245,9 +245,23 @@ pub trait ChainFeed {
     fn historical_kernel(&mut self, _query: kernel::Query) -> Result<kernel::Answer, Unknown> {
         Err(Unknown)
     }
+    /// As `historical_kernel`, yielding `Ok(None)` while waiting for the answer.
+    fn historical_kernel_in_slice(&mut self, query: kernel::Query, _budget: std::time::Duration) -> Result<Option<kernel::Answer>, Unknown> {
+        self.historical_kernel(query).map(Some)
+    }
+    /// Tell the chain layer the completed old-output search is durable.
+    /// `None` means the cleanup receipt is still pending.
+    fn release_old_cache_in_slice(&mut self, _budget: std::time::Duration) -> Option<bool> {
+        Some(self.checkpoint_control(r#"{"action":"old_search_committed"}"#).is_ok())
+    }
     /// What comes after the wallet's position `at` (`None`: the wallet has
     /// no position yet).
     fn next(&mut self, at: Option<Tip>) -> Result<Step, Unknown>;
+    /// As `next`, with a caller's time slice. `Ok(None)` means the request
+    /// is still in flight; ask for the same position again on the next slice.
+    fn next_in_slice(&mut self, at: Option<Tip>, _budget: std::time::Duration) -> Result<Option<Step>, Unknown> {
+        self.next(at).map(Some)
+    }
     /// Hand a finished transaction to the network.
     fn post(&mut self, tx: &[u8]) -> Posted;
     /// The same, with the owner's agreement that this one transaction may
@@ -285,6 +299,13 @@ pub trait ChainFeed {
     fn old_outputs_since(&mut self, piece: u64, since: Tip) -> Result<OldOutputs, Unknown> {
         let _ = since;
         self.old_outputs(piece)
+    }
+    /// Read an old-output piece, yielding `Ok(None)` while waiting.
+    fn old_outputs_in_slice(&mut self, piece: u64, since: Option<Tip>, _budget: std::time::Duration) -> Result<Option<OldOutputs>, Unknown> {
+        match since {
+            Some(since) => self.old_outputs_since(piece, since),
+            None => self.old_outputs(piece),
+        }.map(Some)
     }
     /// The record of a starting point made from the chain the layer has
     /// verified, for a later start from there (K188). A layer that makes

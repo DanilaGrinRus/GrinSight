@@ -71,7 +71,21 @@ fn read_latest(dir: &Path) -> Option<String> {
 }
 
 fn allowed(dir: &Path) -> bool {
-    matches!(dir.join("disabled").try_exists(), Ok(false))
+    match fs::File::open(dir.join("preference")) {
+        Ok(file) => {
+            let mut choice = String::new();
+            file.take(5).read_to_string(&mut choice).is_ok() && choice == "on\n"
+        }
+        // Older versions removed their opt-out marker when enabled. A prior
+        // poll alone does not show that someone opted in.
+        Err(_) => false,
+    }
+}
+
+fn save_choice(dir: &Path, enabled: bool) -> std::io::Result<()> {
+    fs::create_dir_all(dir)?;
+    let dir = crate::replace_settings(&dir.join("preference"), if enabled { "on\n" } else { "off\n" })?;
+    crate::sync_settings_directory(&dir)
 }
 
 fn due(dir: &Path, now: SystemTime) -> bool {
@@ -138,7 +152,7 @@ fn wire_links(app: &App) {
     news.on_open_link(move |destination| {
         let Some(app) = weak.upgrade() else { return };
         let news = app.global::<ReleaseNews>();
-        if !news.get_menu_open() || news.get_opening_link() {
+        if !news.get_menu_open() || news.get_opening_link() || crate::live::selected_release_route().is_none() {
             return;
         }
         let language = app.global::<crate::ui::Settings>().get_language();
@@ -303,16 +317,9 @@ pub(crate) fn install(app: &App, args: &Args) -> Option<Watch> {
         let Some(app) = weak.upgrade() else { return };
         let news = app.global::<ReleaseNews>();
         c.generation.fetch_add(1, Ordering::SeqCst);
-        let saved = if enabled {
-            match fs::remove_file(c.dir.join("disabled")) {
-                Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
-                other => other,
-            }
-        } else {
-            fs::create_dir_all(&c.dir).and_then(|()| fs::write(c.dir.join("disabled"), []))
-        };
+        let saved = save_choice(&c.dir, enabled);
         news.set_save_error(saved.is_err());
-        news.set_enabled(enabled && saved.is_ok());
+        news.set_enabled(allowed(&c.dir));
         show(&app, &c.dir);
         if news.get_enabled() {
             begin(&app, c.clone());
@@ -439,7 +446,10 @@ mod tests {
         let watch = install(&app, &args);
         let update_watch = crate::updates::wire(&app, &args);
         let news = app.global::<ReleaseNews>();
-        assert!(news.get_available() && news.get_enabled());
+        assert!(news.get_available() && !news.get_enabled());
+        assert!(news.get_version().is_empty());
+        news.invoke_enable(true);
+        assert!(news.get_enabled());
         assert_eq!(news.get_version().as_str(), "999.1.0");
         assert!(!dir.join("last-attempt").exists());
         if !fly_update::public_key_configured() {
@@ -492,17 +502,25 @@ mod tests {
             std::env::temp_dir().join(format!("grinsight-version-check-{}", std::process::id()));
         fs::create_dir(&dir)?;
         let result = (|| -> std::io::Result<()> {
-            assert!(allowed(&dir) && due(&dir, SystemTime::now()));
+            assert!(!allowed(&dir) && due(&dir, SystemTime::now()));
+            assert!(!claim_check(&dir)?);
             assert!(!visible(&dir, "0.4.7A", "0.4.7A"));
             fs::write(dir.join("dismissed-0.4.8"), [])?;
             assert!(!visible(&dir, "0.4.8", "0.4.7A"));
             assert!(visible(&dir, "0.4.9", "0.4.7A"));
+            save_choice(&dir, true)?;
             assert!(claim_check(&dir)?);
             assert!(!claim_check(&dir)?);
             let modified = fs::metadata(dir.join("last-attempt"))?.modified()?;
             assert!(!due(&dir, modified));
             assert!(due(&dir, modified + PERIOD));
+            fs::remove_file(dir.join("preference"))?;
+            assert!(!allowed(&dir));
             fs::write(dir.join("disabled"), [])?;
+            assert!(!allowed(&dir));
+            save_choice(&dir, true)?;
+            assert!(allowed(&dir));
+            save_choice(&dir, false)?;
             assert!(!allowed(&dir));
             fs::write(dir.join("latest"), "0.4.9")?;
             assert_eq!(read_latest(&dir).as_deref(), Some("0.4.9"));

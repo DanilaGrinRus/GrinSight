@@ -96,7 +96,9 @@ fn main() -> ExitCode {
         [] => serve_mailbox(false),
         [mode] if mode == "serve-without-tor" => serve_mailbox(true),
         [mode, scratch, bridge_file, seconds] if mode == "probe-relay" =>
-            probe::run(Path::new(scratch), Path::new(bridge_file), seconds),
+            probe::run(Path::new(scratch), Path::new(bridge_file), seconds, false),
+        [mode, scratch, bridge_file, seconds] if mode == "probe-relays" =>
+            probe::run(Path::new(scratch), Path::new(bridge_file), seconds, true),
         _ => ExitCode::from(2),
     }
 }

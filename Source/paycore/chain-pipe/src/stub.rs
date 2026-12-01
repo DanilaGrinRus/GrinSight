@@ -20,6 +20,8 @@
 //!   number as text) without range proofs. Every request that names a
 //!   block is noted in `old-since`: a line "piece height";
 //! * `dark` - present: the layer knows nothing (no status, unknown steps).
+//! * `next-gate`, `old-gate` - hold an answer and create the corresponding
+//!   `next-waiting` or `old-waiting` marker.
 //!
 //! What the process was told at its start is left in `told` in its data
 //! directory.
@@ -43,6 +45,21 @@ impl Stub {
     }
     fn has(&self, name: &str) -> bool {
         self.dir.join(name).exists()
+    }
+    fn wait_for_fixture(&self, request: &str) -> Result<(), Unknown> {
+        use std::time::{Duration, Instant};
+        let gate = self.dir.join(format!("{request}-gate"));
+        if gate.exists() {
+            std::fs::write(self.dir.join(format!("{request}-waiting")), "").map_err(|_| Unknown)?;
+            let began = Instant::now();
+            while gate.exists() {
+                if began.elapsed() >= Duration::from_secs(8) {
+                    return Err(Unknown);
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        }
+        Ok(())
     }
     fn anchor(&self) -> Option<Tip> {
         self.saved_tip("anchor")
@@ -107,6 +124,7 @@ impl ChainFeed for Stub {
     }
 
     fn next(&mut self, at: Option<Tip>) -> Result<Step, Unknown> {
+        self.wait_for_fixture("next")?;
         if self.has("dark") {
             return Err(Unknown);
         }
@@ -154,6 +172,7 @@ impl ChainFeed for Stub {
         self.text("trouble")
     }
     fn old_outputs(&mut self, piece: u64) -> Result<OldOutputs, Unknown> {
+        self.wait_for_fixture("old")?;
         if self.has("dark") {
             return Err(Unknown);
         }

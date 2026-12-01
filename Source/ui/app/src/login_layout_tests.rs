@@ -195,7 +195,7 @@ fn five_logo_taps_reveal_the_bear_den_without_unlocking() -> Result<(), Box<dyn 
 }
 
 #[test]
-fn compact_login_scroll_reaches_relay_actions() -> Result<(), Box<dyn std::error::Error>> {
+fn login_options_offer_only_network_and_updates_on_desktop_and_phone() -> Result<(), Box<dyn std::error::Error>> {
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
     slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
     for (width, height) in [(1280, 960), (744, 521), (364, 521)] {
@@ -203,6 +203,7 @@ fn compact_login_scroll_reaches_relay_actions() -> Result<(), Box<dyn std::error
         crate::set_language(&app, "en");
         app.set_live(true);
         app.set_has_profile(false);
+        app.global::<crate::ui::Device>().set_phone(width < 600);
         app.set_nostr_on(true);
         app.set_tor_on(true);
         app.show()?;
@@ -217,47 +218,33 @@ fn compact_login_scroll_reaches_relay_actions() -> Result<(), Box<dyn std::error
             let y = element.absolute_position().y;
             y >= 0. && y + element.size().height <= height as f32 + 1.
         };
-        for name in ["Create a wallet", "Restore a wallet from words", "Options"] {
+        let restore = if width < 600 { "Restore from words" } else { "Restore a wallet from words" };
+        for name in ["Create a wallet", restore, "Options"] {
             assert!(visible(&button(&app, name)?), "{name} starts outside {width}x{height}");
         }
         button(&app, "Options")?.invoke_accessible_default_action();
         paint();
-        button(&app, "Mainnet")?;
-        button(&app, "Tor")?.invoke_accessible_default_action();
-        paint();
-        button(&app, "Bridges")?;
-        button(&app, "Nostr")?.invoke_accessible_default_action();
-        paint();
-        let scroll_to_end = || {
-            window.window().dispatch_event(WindowEvent::PointerScrolled {
-                position: LogicalPosition::new(width as f32 / 2., height as f32 / 2.),
-                delta_x: 0., delta_y: -2000.,
-            });
-            paint();
+        let assert_no_private_routes = || {
+            for name in ["Tor", "Nostr", "Bridges", "Nostr relay settings"] {
+                assert!(button(&app, name).is_err(), "{name} offered on the locked page");
+            }
         };
-        scroll_to_end();
-        button(&app, "Nostr relay settings")?.invoke_accessible_default_action();
+        assert_no_private_routes();
+        button(&app, "Mainnet")?;
+        button(&app, "Testnet")?.invoke_accessible_default_action();
+        assert!(app.get_testnet());
+        button(&app, "Updates")?.invoke_accessible_default_action();
         paint();
-        scroll_to_end();
-        let control = ElementHandle::find_by_accessible_label(&app, "Direct")
-            .find(|e| e.accessible_checkable() == Some(true)).ok_or_else(|| TestFailure::new("accessible direct-chat switch"))?;
-        assert_eq!(control.accessible_checked(), Some(false));
-        control.invoke_accessible_default_action();
-        assert_eq!(control.accessible_checked(), Some(true));
+        assert!(button(&app, "Mainnet").is_err());
+        let update_switch = ElementHandle::find_by_accessible_label(&app, "Check for new versions at startup")
+            .find(|e| e.accessible_checkable() == Some(true));
+        assert!(update_switch.is_some(), "updates tab missing its control at {width}x{height}");
+        assert_no_private_routes();
+        button(&app, "Network")?.invoke_accessible_default_action();
         paint();
-        scroll_to_end();
-        let permission = ElementHandle::find_by_accessible_label(&app, "Send and receive contact payments over Nostr without Tor")
-            .find(|e| e.accessible_checkable() == Some(true)).ok_or_else(|| TestFailure::new("separate payment permission"))?;
-        assert_eq!(permission.accessible_checked(), Some(false));
-        permission.invoke_accessible_default_action();
-        assert_eq!(permission.accessible_checked(), Some(true));
-        for name in ["Save", "Cancel"] {
-            let element = button(&app, name)?;
-            assert!(visible(&element), "{name} clipped at y={} in {width}x{height}", element.absolute_position().y);
-        }
-        button(&app, "Cancel")?.invoke_accessible_default_action();
-        paint();
-        assert!(ElementHandle::find_by_accessible_label(&app, "Save").next().is_none());
+        button(&app, "Mainnet")?.invoke_accessible_default_action();
+        assert!(!app.get_testnet());
+        assert!(ElementHandle::find_by_accessible_label(&app, "Check for new versions at startup").next().is_none());
         app.hide()?;
     }
     Ok(())

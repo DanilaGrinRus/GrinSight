@@ -639,7 +639,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
 /// The scripts that pack the Windows installer, the APK and the Linux and
 /// macOS packages read it here, so the window and the package it came in
 /// cannot name different versions.
-pub const APP_VERSION: &str = "0.4.8C";
+pub const APP_VERSION: &str = "0.4.8D";
 
 /// Shows the synchronisation block and the troubles of this session.
 pub(crate) fn show_sync(app: &App, facts: &sync::Facts, journal: &sync::Journal) {
@@ -685,6 +685,7 @@ fn show_problems(app: &App, journal: &sync::Journal) {
             open: entry.open,
             // O66: offered only while the trouble is there
             restart: entry.open && sync::restart_offered(entry.trouble.kind),
+            retry_connection: entry.open && entry.trouble.kind == sync::Kind::OfflineConnection,
         }
     };
     let problems: Vec<Problem> = journal.newest().map(row).collect();
@@ -1299,6 +1300,49 @@ mod snapshot {
         Ok(())
     }
 
+    fn setup_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path) -> Result<(), String> {
+        use ui::SetupStage::{Automatic, DirectNotice, Failed, Hidden, Running, Success, Sync};
+        let check = app.global::<ui::ConnectionCheck>();
+        app.set_live(true);
+        app.set_has_profile(true);
+        app.global::<ui::ReleaseNews>().set_available(true);
+        app.set_testnet(true);
+        app.set_network("TESTNET".into());
+        app.set_wallet_name("Test".into());
+        app.set_balance(amount(0).into());
+        app.show().map_err(|e| e.to_string())?;
+        for language in ["ru", "en", "zh"] {
+            set_language(app, language);
+            fill_common(app);
+            check.set_elapsed("0:37".into());
+            check.set_attempt(fill(tr("Trying: {}", "Пробуем: {}"), &[tr("obfs4 bridges", "мосты obfs4")]).into());
+            check.set_setup_way("Snowflake".into());
+            check.set_relay_answered(2);
+            check.set_relay_total(3);
+            for (width, height) in [(360, 800), (390, 844), (WIDTH, HEIGHT)] {
+                app.global::<Device>().set_phone(width < WIDTH);
+                window.set_size(PhysicalSize::new(width, height));
+                for (stage, name) in [(Hidden, "options"), (Automatic, "automatic-help"), (Sync, "sync"),
+                    (Running, "checking"), (Success, "success"), (Failed, "failed"), (DirectNotice, "direct-notice")] {
+                    let question = matches!(stage, Automatic | Sync);
+                    app.set_tor_on(stage == Success);
+                    check.set_direct_active(stage == DirectNotice);
+                    check.set_pending(!matches!(stage, DirectNotice | Success));
+                    app.set_page(if question || stage == Hidden { 0 } else { 1 });
+                    app.set_options_open(stage == Hidden);
+                    app.set_busy(question);
+                    app.set_opening_loading(question);
+                    app.set_opening_elapsed(if question { live::span_words(1).into() } else { SharedString::new() });
+                    check.set_setup_stage(stage);
+                    check.set_setup_help(stage == Automatic);
+                    slint::platform::update_timers_and_animations();
+                    draw(window, &dir.join(format!("setup-{language}-{width}-{name}.bmp")))?;
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub fn run(dir: &Path, args: &Args) -> Result<(), String> {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
@@ -1306,6 +1350,9 @@ mod snapshot {
         let app = App::new().map_err(|e| e.to_string())?;
         if std::env::var("GRINSIGHT_SNAPSHOT_OPENING").as_deref() == Ok("1") {
             return opening_screens(&app, &window, dir);
+        }
+        if std::env::var("GRINSIGHT_SNAPSHOT_SETUP").as_deref() == Ok("1") {
+            return setup_screens(&app, &window, dir);
         }
         // Kept until the pictures are drawn, then dropped: the host locks.
         // the pictures are English unless asked otherwise: the guides are
@@ -1837,7 +1884,10 @@ mod scenario {
             }
         }
 
-        fn check(&mut self, what: &str, ok: bool, seen: &str) {
+        fn check(&mut self, what: &'static str, ok: bool, seen: &str) {
+            if std::env::var_os("GRINSIGHT_SCENARIO_TRACE").is_some() {
+                eprintln!("{} {what}", if ok { "ok" } else { "FAIL" });
+            }
             if !ok {
                 self.failed = self.failed.saturating_add(1);
             }
@@ -1857,7 +1907,9 @@ mod scenario {
         while let Some(arg) = it.next() {
             if arg == "--profile" || arg == "--guard-dir" {
                 if let Some(value) = it.next() {
-                    *value = Path::new(value.as_str()).join(sub).to_string_lossy().into_owned();
+                    let mut path = Path::new(value.as_str()).join(sub);
+                    if arg == "--profile" { path.push("profile"); }
+                    *value = path.to_string_lossy().into_owned();
                 }
             }
         }
@@ -1994,30 +2046,10 @@ mod scenario {
         std::fs::write(node_file, saved.as_bytes()).map_err(|e| e.to_string())?;
         run.draw("live-login-after-create");
 
-        // The portable smoke runs without network helpers. A bridge choice
-        // can be checked locally, but selecting a route requires a probe.
-        run.check("the pending Tor route has no bridges", app.get_tor_way() == "Tor без мостов"
-            && live::tor_lines_at_host() == Some(0), &app.get_tor_way());
-        app.invoke_open_tor();
-        run.check("the window for bridges opens with the choice that is written down", app.get_sheet() == 12 && app.get_tor_mode() == 0, "");
-        app.invoke_save_tor(3, "not a bridge".into());
-        run.check("a line that is not a bridge line is refused with its number", app.get_sheet_error().starts_with("Строка 1 — не строка моста") && live::tor_lines_at_host() == Some(0), &app.get_sheet_error());
-        app.invoke_save_tor(1, "".into());
-        run.check(
-            "obfs4 without a probe helper reports a failed check and changes no route",
-            connection.get_open() && connection.get_stage() == ui::ConnectionStage::Failed
-                && live::tor_lines_at_host() == Some(0), &connection.get_result(),
-        );
-        connection.invoke_stop();
-        app.invoke_open_tor();
-        app.set_tor_mode(1);
-        run.draw("live-tor-bridges");
-        app.invoke_save_tor(0, "".into());
-        run.check("Tor without bridges also awaits a probe before applying",
-            connection.get_stage() == ui::ConnectionStage::Failed && !app.get_direct_post()
-                && live::tor_lines_at_host() == Some(0), &connection.get_result());
-        connection.invoke_stop();
-        app.set_sheet(0);
+        connection.invoke_begin();
+        run.check("a locked wallet cannot start a connection check or show setup", !connection.get_busy()
+            && !connection.get_open() && connection.get_setup_stage() == ui::SetupStage::Hidden
+            && !app.get_direct_post() && live::profile_locked_at_host(), "");
 
         // The profile has a wallet instance before its first chain process starts.
         let profile = Path::new(args_a.iter().position(|a| a == "--profile")
@@ -2028,7 +2060,9 @@ mod scenario {
         let chain_dir = profile.join(format!("chain-{instance}"));
         app.invoke_enter("wrong-password".into());
         run.pump(&app, SLOW, |a| !a.get_busy() && !a.get_login_error().is_empty());
-        run.check("a wrong password is refused", app.get_page() == 0 && app.get_login_error() == "Пароль не подошёл", &app.get_login_error());
+        run.check("a wrong password is refused without showing network setup", app.get_page() == 0
+            && app.get_login_error() == "Пароль не подошёл" && connection.get_setup_stage() == ui::SetupStage::Hidden
+            && live::profile_locked_at_host(), &app.get_login_error());
         app.set_login_error("".into());
         app.invoke_enter(PASSWORD.into());
         run.check("password check keeps the login page and starts the timer", app.get_page() == 0
@@ -2044,15 +2078,31 @@ mod scenario {
         let loading = run.pump(&app, SLOW, |a| a.get_opening_loading() || !a.get_busy());
         run.check("wallet data loads on the login page with the timer running", loading && app.get_page() == 0
             && app.get_busy() && app.get_opening_loading() && !app.get_opening_elapsed().is_empty()
-            && app.get_opening_elapsed() != live::span_words(0).as_str(), &app.get_login_error());
+            && app.get_opening_elapsed() != live::span_words(0).as_str()
+            && connection.get_setup_stage() == ui::SetupStage::Automatic, &app.get_login_error());
         app.invoke_cancel_opening();
         let cancelled = run.pump(&app, QUICK, |a| !a.get_busy());
         run.check("cancelling wallet data loading leaves the profile locked on the login page", cancelled
             && app.get_page() == 0 && !app.get_opening_loading() && app.get_opening_elapsed().is_empty()
+            && connection.get_setup_stage() == ui::SetupStage::Hidden
             && app.get_login_error().is_empty() && live::profile_locked_at_host(), &app.get_login_error());
         app.invoke_enter(PASSWORD.into());
-        let opened = run.pump(&app, SLOW, |a| a.get_page() == 1);
-        run.check("a new unlock after cancellation opens the wallet", opened, &app.get_login_error());
+        let asked = run.pump(&app, SLOW, |a| a.get_opening_loading() && connection.get_setup_stage() == ui::SetupStage::Automatic);
+        run.check("cancelling before an answer leaves the first setup question pending", asked && app.get_page() == 0
+            && connection.get_pending() && !connection.get_direct_active(), &app.get_login_error());
+        connection.invoke_automatic(true);
+        run.check("yes asks separately about direct synchronisation before opening the dashboard",
+            connection.get_setup_stage() == ui::SetupStage::Sync && app.get_page() == 0 && !connection.get_direct_active(), "");
+        connection.invoke_sync_during_check(false);
+        let opened = run.pump(&app, SLOW, |a| a.get_page() == 1 && connection.get_setup_stage() == ui::SetupStage::Failed);
+        run.check("waiting without probe helpers opens the dashboard with an explicit failed check",
+            opened && connection.get_pending() && !connection.get_direct_active(), &connection.get_error());
+        connection.invoke_work_offline();
+        let offline = run.pump(&app, QUICK, |_| connection.get_setup_stage() == ui::SetupStage::Offline);
+        run.check("declining direct access keeps the wallet open and offline", offline && app.get_page() == 1
+            && !connection.get_direct_active() && connection.get_pending(), &connection.get_error());
+        let retry = run.pump(&app, QUICK, |a| a.get_problems().iter().any(|p| p.open && p.retry_connection));
+        run.check("the offline problem offers another connection check", retry, "");
         run.check("unlock clears the elapsed indicator on the dashboard", app.get_opening_elapsed().is_empty()
             && !app.get_opening_loading() && !app.get_busy(), "");
         run.check("own nodes are in the chain folder before the unlock", std::fs::read_to_string(chain_dir.join("own-nodes.txt")).unwrap_or_default() == "https://node.example.org:3413\n", "");
@@ -2063,7 +2113,8 @@ mod scenario {
         let rows = app.get_sync_rows();
         let first = rows.row_data(0).map(|r| r.value.to_string()).unwrap_or_default();
         run.check("the path of synchronisation is shown; without a chain process it says so", rows.row_count() >= 5 && first == "не задана", &first);
-        let trouble = app.get_problems().row_data(0).map(|p| (p.what.to_string(), p.help.to_string(), p.open)).unwrap_or_default();
+        let trouble = app.get_problems().iter().find(|p| p.what == "Нет проверки сети")
+            .map(|p| (p.what.to_string(), p.help.to_string(), p.open)).unwrap_or_default();
         run.check("the trouble is listed with a line of help", trouble.0 == "Нет проверки сети" && trouble.1.len() > 20 && trouble.2, &trouble.0);
         run.check("the Tor for the address says where it stands", app.get_addr_line() == "Tor для вашего адреса: не настроен — платежи на адрес передаются вручную" && !app.get_addr_good(), &app.get_addr_line());
         // Slatepack text as a file of the wallet's own folder, next to the profile
@@ -2318,7 +2369,8 @@ mod scenario {
         app.set_sheet(0);
         app.invoke_enter(NEW_PASSWORD.into());
         let opened = run.pump(&app, SLOW, |a| a.get_page() == 1);
-        run.check("the new password opens it", opened, &app.get_login_error());
+        run.check("the new password opens the offline profile without asking about Tor again",
+            opened && connection.get_setup_stage() == ui::SetupStage::Offline, &app.get_login_error());
         run.check("cleared options leave the chain folder too", !chain_dir.join("own-nodes.txt").exists() && !chain_dir.join("own-point.json").exists(), "");
         app.invoke_leave();
         drop(live);
@@ -2338,11 +2390,25 @@ mod scenario {
         run.check("the words restore a wallet with an explicitly approved short password", restored && app.get_page() == 0, &app.get_flow_error());
         words.zeroize();
         app.invoke_enter("1".into());
+        let asked = run.pump(&app, SLOW, |a| a.get_opening_loading() && connection.get_setup_stage() == ui::SetupStage::Automatic);
+        run.check("the restored profile gets its own connection question", asked && app.get_page() == 0
+            && connection.get_pending() && !connection.get_direct_active(), &app.get_login_error());
+        connection.invoke_automatic(false);
         run.pump(&app, SLOW, |a| a.get_page() == 1 || !a.get_login_error().is_empty());
+        run.check("declining automatic setup shows the direct IP notice on the restored dashboard", app.get_page() == 1
+            && connection.get_direct_active() && connection.get_setup_stage() == ui::SetupStage::DirectNotice
+            && connection.get_offer().is_empty(), &connection.get_error());
         run.pump(&app, QUICK, |a| !a.get_address_full().is_empty());
         run.check("the restored wallet has the same address", app.get_address_full() == mine.as_str(), "");
         run.check("unlocking the restored wallet reports its short password", app.get_page() == 1 && app.get_short_password(), &app.get_login_error());
         run.draw("live-main-restored");
+        app.invoke_leave();
+        let locked = run.pump(&app, QUICK, |a| !a.get_busy());
+        run.check("the restored direct profile locks", locked && live::profile_locked_at_host(), "");
+        app.invoke_enter("1".into());
+        let reopened = run.pump(&app, SLOW, |a| a.get_page() == 1 || connection.get_asking());
+        run.check("a later unlock of the direct profile skips the questions and the one-time notice", reopened
+            && app.get_page() == 1 && connection.get_setup_stage() == ui::SetupStage::Hidden && connection.get_direct_active(), "");
         app.invoke_leave();
         drop(live);
 

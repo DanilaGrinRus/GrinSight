@@ -4154,6 +4154,7 @@ msgstr "연결 경로 숨기기"
 msgid "Hide the message key QR code"
 msgstr "메시지 키 QR 코드 숨기기"
 
+#. runtime
 msgid "Nostr relays"
 msgstr "Nostr 릴레이"
 
@@ -4465,6 +4466,76 @@ msgstr "직접 연결"
 #. runtime
 msgid "Nostr settings changed in another window. Reopen the editor and try again."
 msgstr "다른 창에서 Nostr 설정이 변경되었습니다. 편집기를 다시 열고 다시 시도하세요."
+
+msgid "Set up Tor and Nostr automatically?"
+msgstr "Tor와 Nostr를 자동으로 설정할까요?"
+
+msgid "Yes"
+msgstr "예"
+
+msgid "The wallet will try each way to reach Tor in turn: directly, through obfs4 and Snowflake bridges. It will also check which Nostr relays answer. This usually takes 1–2 minutes. The working way is remembered; you can change it in Settings, under Connection."
+msgstr "지갑이 Tor 직접 연결, obfs4 브리지, Snowflake 브리지를 순서대로 시도하고 어떤 Nostr 릴레이가 응답하는지 확인합니다. 보통 1~2분 걸립니다. 연결에 성공한 방식은 저장되며 설정의 ‘연결’에서 변경할 수 있습니다."
+
+msgid "If you choose No, Grin nodes and Nostr relays will see your device's IP address."
+msgstr "‘아니요’를 선택하면 Grin 노드와 Nostr 릴레이에 기기의 IP 주소가 보입니다."
+
+msgid "Start syncing the wallet while the check runs?"
+msgstr "확인하는 동안 지갑 동기화를 시작할까요?"
+
+msgid "Until the check ends, the wallet will contact Grin nodes directly, and they will see your device's IP address. If you wait, your data updates in 1–2 minutes."
+msgstr "확인이 끝날 때까지 지갑은 Grin 노드에 직접 연결하며, 노드에 기기의 IP 주소가 보입니다. 기다리면 1~2분 후에 데이터가 업데이트됩니다."
+
+msgid "Nostr and outgoing payments wait until the check ends."
+msgstr "확인이 끝날 때까지 Nostr 연결과 결제 전송을 보류합니다."
+
+msgid "Start now"
+msgstr "지금 시작"
+
+msgid "Wait for the check"
+msgstr "확인이 끝날 때까지 대기"
+
+msgid "Checking the connection…"
+msgstr "연결 확인 중…"
+
+msgid "Connection set up: {} · relays: {} of {}"
+msgstr "연결 설정 완료: {} · 릴레이: {} / {}"
+
+msgid "Tor did not work directly or through bridges. Work without Tor?"
+msgstr "직접 연결과 브리지를 통한 Tor 연결이 모두 실패했습니다. Tor 없이 계속할까요?"
+
+msgid "Work without Tor"
+msgstr "Tor 없이 계속"
+
+msgid "Don't connect"
+msgstr "연결하지 않기"
+
+msgid "Check interrupted"
+msgstr "확인 중단됨"
+
+msgid "Check again"
+msgstr "다시 확인"
+
+#. runtime
+msgid "No Nostr relays answered"
+msgstr "응답한 Nostr 릴레이가 없습니다"
+
+#. runtime
+msgid "The wallet will use its built-in relays. Check them in connection settings."
+msgstr "지갑은 기본 릴레이를 사용합니다. 연결 설정에서 확인할 수 있습니다."
+
+#. runtime
+msgid "The wallet shows saved data."
+msgstr "지갑에 저장된 데이터가 표시됩니다."
+
+#. runtime
+msgid "No connection"
+msgstr "연결 없음"
+
+msgid "Without Tor, Grin nodes and Nostr relays see your device's address. You can turn Tor on in Settings, under Connection."
+msgstr "Tor를 사용하지 않으면 Grin 노드와 Nostr 릴레이에 기기의 주소가 보입니다. 설정의 ‘연결’에서 Tor를 사용할 수 있습니다."
+
+msgid "Checks GitHub through Tor. Does not work without Tor."
+msgstr "Tor를 통해 GitHub를 확인합니다. Tor 없이는 작동하지 않습니다."
 
 msgid "Checking the password…"
 msgstr "비밀번호 확인 중…"

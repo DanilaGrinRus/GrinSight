@@ -566,6 +566,7 @@ struct Flow {
     client: Option<Arc<Client>>,
     refresh: RefreshState,
     open_after_refresh: bool,
+    open_view_ready: bool,
     opening_started: Option<Instant>,
     opening_cancelled: bool,
     lock_unconfirmed: bool,
@@ -724,6 +725,7 @@ fn end_session() {
             f.retired_point_ack = None;
             f.refresh = RefreshState::Idle;
             f.open_after_refresh = false;
+            f.open_view_ready = false;
             f.opening_started = None;
             f.opening_cancelled = false;
             f.send_fee = send_fee::Preview::default();
@@ -1977,8 +1979,15 @@ fn apply(app: &App, mut view: View) {
     settings.set_active_payment_route(crate::sync::non_tor_payment_route(&view.sync).into());
     app.set_link_good(view.transport_ready);
     app.set_contact_tor_wait(view.sync.answered && !view.sync.direct_chat && !view.sync.socks_chat && !view.transport_ready);
+    let mut troubles = crate::sync::troubles(&view.sync);
+    if connection::explicitly_offline() {
+        troubles.push(crate::sync::Trouble { kind: crate::sync::Kind::OfflineConnection, detail: String::new() });
+    }
+    if connection::relay_fallback() {
+        troubles.push(crate::sync::Trouble { kind: crate::sync::Kind::RelayProbeFallback, detail: String::new() });
+    }
     let journal = with(|f| {
-        f.journal.note(unix_now(), &crate::sync::troubles(&view.sync));
+        f.journal.note(unix_now(), &troubles);
         f.journal.clone()
     });
     crate::show_sync(app, &view.sync, &journal);
@@ -3604,15 +3613,35 @@ fn finish_opening(app: &App) {
     app.set_opening_loading(false);
 }
 
-fn open_after_refresh(app: &App) {
+fn open_after_refresh(app: &App, status: Option<connection::HostStatus>) {
+    let Some(status) = status else {
+        app.invoke_leave();
+        app.set_login_error(tr("The connection check could not start.", "Не удалось запустить проверку подключения.").into());
+        return;
+    };
     app.set_busy(true);
     with(|f| {
         f.open_after_refresh = true;
+        f.open_view_ready = false;
         f.opening_started.get_or_insert_with(Instant::now);
     });
     show_opening_elapsed(app);
     app.set_opening_loading(true);
+    connection::unlocked(app, status);
     refresh(app);
+}
+
+fn finish_open_if_ready(app: &App) {
+    if connection::requires_setup_answer() { return; }
+    if with(|f| f.open_after_refresh && f.open_view_ready) {
+        with(|f| {
+            f.open_after_refresh = false;
+            f.open_view_ready = false;
+        });
+        finish_opening(app);
+        app.set_busy(false);
+        app.set_page(1);
+    }
 }
 
 fn read_wallet(app: &App, after_action: bool) {
@@ -3632,7 +3661,7 @@ fn read_wallet(app: &App, after_action: bool) {
             refresh(app);
             return;
         }
-        let opening = with(|f| std::mem::take(&mut f.open_after_refresh));
+        let opening = with(|f| f.open_after_refresh);
         if opening && view.balance.is_none() {
             app.invoke_leave();
             app.set_login_error(tr("Balance unavailable", "Баланс недоступен").into());
@@ -3640,9 +3669,8 @@ fn read_wallet(app: &App, after_action: bool) {
         }
         apply(app, view);
         if opening {
-            finish_opening(app);
-            app.set_busy(false);
-            app.set_page(1);
+            with(|f| f.open_view_ready = true);
+            finish_open_if_ready(app);
         }
     });
 }
@@ -5378,7 +5406,7 @@ fn show_backup(app: &App, words: Zeroizing<String>, password: Zeroizing<String>)
 }
 
 enum LoginOutcome {
-    Unlocked,
+    Unlocked(Option<connection::HostStatus>),
     ChainOptionsBlocked,
     ShowBackup(Zeroizing<String>, Zeroizing<String>),
 }
@@ -5406,7 +5434,8 @@ fn login_on_client(client: &Client, retry_lock: bool, backup_only: bool, passwor
             client.call_secret("host.unlock", json!(null), "password", &password, SLOW)
         });
     match opened {
-        Ok(_) => Ok(LoginOutcome::Unlocked),
+        Ok(_) => Ok(LoginOutcome::Unlocked(client.call("host.status", json!({}), QUICK).ok()
+            .and_then(|receipt| receipt.get("connection").and_then(connection::HostStatus::read)))),
         Err(CallError::Rpc { name, .. }) if name == "backup_pending" => resume()
             .map(|answer| LoginOutcome::ShowBackup(take_mnemonic(answer), password)),
         Err(e) => Err(e),
@@ -5646,13 +5675,6 @@ pub(crate) fn gather_at_host() -> Option<bool> {
     client()?.call("paycore.history", json!({}), QUICK).ok()?.get("gather")?.as_bool()
 }
 
-/// How many Tor bridges the wallet process hands to the processes that
-/// use Tor, as it says itself. For the scenario.
-pub(crate) fn tor_lines_at_host() -> Option<u64> {
-    let status = client()?.call("host.status", json!({}), QUICK).ok()?;
-    status.get("tor_bridges")?.get("lines")?.as_u64()
-}
-
 fn tor_file() -> Option<std::path::PathBuf> {
     with(|f| f.profile.as_deref().and_then(crate::tor::file))
 }
@@ -5803,10 +5825,6 @@ impl Live {
                     note(app, "There is no wallet on this computer yet.", "На этом компьютере кошелька ещё нет.");
                 }
             }
-            // the wallet stayed open (Android's service kept it): straight in
-            Some("unlocked") if confirmed => {
-                open_after_refresh(app);
-            }
             _ => {}
         }
         wire_create(app);
@@ -5880,14 +5898,14 @@ impl Live {
                         app.invoke_leave();
                         return;
                     }
-                    if !matches!(&opened, Ok(LoginOutcome::Unlocked)) {
+                    if !matches!(&opened, Ok(LoginOutcome::Unlocked(_))) {
                         finish_opening(app);
                     }
                     match opened {
-                        Ok(LoginOutcome::Unlocked) => {
+                        Ok(LoginOutcome::Unlocked(status)) => {
                             with(|f| f.lock_unconfirmed = false);
                             app.set_login_note(SharedString::new());
-                            open_after_refresh(app);
+                            open_after_refresh(app, status);
                         }
                         Ok(LoginOutcome::ShowBackup(words, password)) => {
                             with(|f| f.lock_unconfirmed = false);
@@ -5997,6 +6015,7 @@ impl Live {
                 app.set_contact_edit_phrase(0);
                 app.global::<crate::ui::ConnectionCheck>().set_open(false);
                 app.global::<crate::ui::ConnectionCheck>().set_busy(false);
+                connection::show(&app);
                 tor_way(&app);
                 app.set_sheet_busy(false);
                 app.set_words(model(Vec::new()));
@@ -6031,9 +6050,14 @@ impl Live {
             }
         });
         app.global::<crate::ui::ReleaseNews>().set_update_host_ready(true);
-        if unlocked && !confirmed {
-            with(|f| f.restart_after_lock = true);
-            app.invoke_leave();
+        if unlocked {
+            // Android's service may have kept the wallet open after its window closed.
+            if confirmed {
+                open_after_refresh(app, status.get("connection").and_then(connection::HostStatus::read));
+            } else {
+                with(|f| f.restart_after_lock = true);
+                app.invoke_leave();
+            }
         }
         Ok(Live { _timer: timer, _opening_timer: opening_timer })
     }
@@ -6420,15 +6444,15 @@ mod chip_tests {
         assert_eq!(app.matches("if op.show:").count(), 1);
     }
 
-    /// Bridges are chosen from the main screen too: the button of the
-    /// "Link" card opens the same window as the one on the entry screen,
-    /// in both layouts. The held money is written larger than other marks.
+    /// The dashboard link card and Settings expose bridges after unlock.
+    /// The held money is written larger than other marks.
     #[test]
     fn bridges_are_reached_from_the_main_screen_and_held_money_is_written_larger() {
         let app = include_str!("../ui/app.slint");
         assert_eq!(app.matches("bridges => { root.tor-options(); }").count(), 2);
         assert_eq!(app.matches("LinkCard {").count(), 2);
-        assert_eq!(app.matches("tor-options => { root.open-tor(); }").count(), 2);
+        assert_eq!(app.matches("tor-options => { root.open-tor(); }").count(), 1);
+        assert!(app.contains("bridges => { root.open-tor(); }"));
         // the button of the connection card, and the one in Settings (O73)
         assert_eq!(app.matches("=> { root.bridges(); }").count(), 2);
         assert!(app.contains("Chip { text: root.incoming; text-size: 15px; }"));

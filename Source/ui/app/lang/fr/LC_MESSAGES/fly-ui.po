@@ -4154,6 +4154,7 @@ msgstr "Masquer les routes"
 msgid "Hide the message key QR code"
 msgstr "Masquer le code QR de la clé de message"
 
+#. runtime
 msgid "Nostr relays"
 msgstr "Relais Nostr"
 
@@ -4465,6 +4466,76 @@ msgstr "Se connecter directement"
 #. runtime
 msgid "Nostr settings changed in another window. Reopen the editor and try again."
 msgstr "Les paramètres Nostr ont été modifiés dans une autre fenêtre. Rouvrez l’éditeur et réessayez."
+
+msgid "Set up Tor and Nostr automatically?"
+msgstr "Configurer Tor et Nostr automatiquement ?"
+
+msgid "Yes"
+msgstr "Oui"
+
+msgid "The wallet will try each way to reach Tor in turn: directly, through obfs4 and Snowflake bridges. It will also check which Nostr relays answer. This usually takes 1–2 minutes. The working way is remembered; you can change it in Settings, under Connection."
+msgstr "Le portefeuille essaiera de joindre Tor directement, puis par des ponts obfs4 et Snowflake. Il vérifiera aussi quels relais Nostr répondent. Cela prend généralement 1 à 2 minutes. Le mode de connexion retenu sera enregistré. Vous pourrez le modifier dans les paramètres, sous « Connexion »."
+
+msgid "If you choose No, Grin nodes and Nostr relays will see your device's IP address."
+msgstr "Si vous choisissez « Non », les nœuds Grin et les relais Nostr verront l’adresse IP de votre appareil."
+
+msgid "Start syncing the wallet while the check runs?"
+msgstr "Commencer la synchronisation du portefeuille pendant la vérification ?"
+
+msgid "Until the check ends, the wallet will contact Grin nodes directly, and they will see your device's IP address. If you wait, your data updates in 1–2 minutes."
+msgstr "Jusqu’à la fin de la vérification, le portefeuille contactera directement les nœuds Grin, qui verront l’adresse IP de votre appareil. Si vous attendez, vos données seront mises à jour dans 1 à 2 minutes."
+
+msgid "Nostr and outgoing payments wait until the check ends."
+msgstr "Nostr et l’envoi des paiements attendront la fin de la vérification."
+
+msgid "Start now"
+msgstr "Commencer maintenant"
+
+msgid "Wait for the check"
+msgstr "Attendre la vérification"
+
+msgid "Checking the connection…"
+msgstr "Vérification de la connexion…"
+
+msgid "Connection set up: {} · relays: {} of {}"
+msgstr "Connexion configurée : {} · relais : {} sur {}"
+
+msgid "Tor did not work directly or through bridges. Work without Tor?"
+msgstr "Tor n’a fonctionné ni en connexion directe ni via les ponts. Continuer sans Tor ?"
+
+msgid "Work without Tor"
+msgstr "Continuer sans Tor"
+
+msgid "Don't connect"
+msgstr "Ne pas se connecter"
+
+msgid "Check interrupted"
+msgstr "Vérification interrompue"
+
+msgid "Check again"
+msgstr "Vérifier à nouveau"
+
+#. runtime
+msgid "No Nostr relays answered"
+msgstr "Aucun relais Nostr n’a répondu"
+
+#. runtime
+msgid "The wallet will use its built-in relays. Check them in connection settings."
+msgstr "Le portefeuille utilisera ses relais intégrés. Vous pouvez les vérifier dans les paramètres de connexion."
+
+#. runtime
+msgid "The wallet shows saved data."
+msgstr "Le portefeuille affiche les données enregistrées."
+
+#. runtime
+msgid "No connection"
+msgstr "Pas de connexion"
+
+msgid "Without Tor, Grin nodes and Nostr relays see your device's address. You can turn Tor on in Settings, under Connection."
+msgstr "Sans Tor, les nœuds Grin et les relais Nostr voient l’adresse de votre appareil. Vous pouvez activer Tor dans les paramètres, sous « Connexion »."
+
+msgid "Checks GitHub through Tor. Does not work without Tor."
+msgstr "Vérifie GitHub via Tor. Ne fonctionne pas sans Tor."
 
 msgid "Checking the password…"
 msgstr "Vérification du mot de passe…"

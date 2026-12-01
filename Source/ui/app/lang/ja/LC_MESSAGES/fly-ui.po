@@ -4154,6 +4154,7 @@ msgstr "接続経路を隠す"
 msgid "Hide the message key QR code"
 msgstr "メッセージキーの QR コードを隠す"
 
+#. runtime
 msgid "Nostr relays"
 msgstr "Nostrリレー"
 
@@ -4465,6 +4466,76 @@ msgstr "直接接続"
 #. runtime
 msgid "Nostr settings changed in another window. Reopen the editor and try again."
 msgstr "別のウィンドウで Nostr の設定が変更されました。編集画面を開き直して、もう一度お試しください。"
+
+msgid "Set up Tor and Nostr automatically?"
+msgstr "Tor と Nostr を自動設定しますか？"
+
+msgid "Yes"
+msgstr "はい"
+
+msgid "The wallet will try each way to reach Tor in turn: directly, through obfs4 and Snowflake bridges. It will also check which Nostr relays answer. This usually takes 1–2 minutes. The working way is remembered; you can change it in Settings, under Connection."
+msgstr "ウォレットは Tor への直接接続、obfs4 ブリッジ、Snowflake ブリッジを順に試し、どの Nostr リレーが応答するかも確認します。通常は 1 分から 2 分かかります。接続できた方法は保存され、設定の「接続」で変更できます。"
+
+msgid "If you choose No, Grin nodes and Nostr relays will see your device's IP address."
+msgstr "「いいえ」を選ぶと、Grin ノードと Nostr リレーに端末の IP アドレスが伝わります。"
+
+msgid "Start syncing the wallet while the check runs?"
+msgstr "確認中にウォレットの同期を開始しますか？"
+
+msgid "Until the check ends, the wallet will contact Grin nodes directly, and they will see your device's IP address. If you wait, your data updates in 1–2 minutes."
+msgstr "確認が終わるまで、ウォレットは Grin ノードに直接接続し、ノードに端末の IP アドレスが伝わります。待つ場合は 1 分から 2 分後にデータが更新されます。"
+
+msgid "Nostr and outgoing payments wait until the check ends."
+msgstr "確認が終わるまで Nostr 接続と支払いの送信は保留されます。"
+
+msgid "Start now"
+msgstr "今すぐ開始"
+
+msgid "Wait for the check"
+msgstr "確認が終わるまで待つ"
+
+msgid "Checking the connection…"
+msgstr "接続を確認しています…"
+
+msgid "Connection set up: {} · relays: {} of {}"
+msgstr "接続設定完了：{} · リレー：{} / {}"
+
+msgid "Tor did not work directly or through bridges. Work without Tor?"
+msgstr "直接接続でもブリッジ経由でも Tor に接続できませんでした。Tor を使わずに続けますか？"
+
+msgid "Work without Tor"
+msgstr "Tor を使わずに続ける"
+
+msgid "Don't connect"
+msgstr "接続しない"
+
+msgid "Check interrupted"
+msgstr "確認を中断しました"
+
+msgid "Check again"
+msgstr "もう一度確認"
+
+#. runtime
+msgid "No Nostr relays answered"
+msgstr "Nostr リレーから応答がありませんでした"
+
+#. runtime
+msgid "The wallet will use its built-in relays. Check them in connection settings."
+msgstr "ウォレットは内蔵のリレーを使います。接続設定で確認できます。"
+
+#. runtime
+msgid "The wallet shows saved data."
+msgstr "保存されているデータを表示しています。"
+
+#. runtime
+msgid "No connection"
+msgstr "未接続"
+
+msgid "Without Tor, Grin nodes and Nostr relays see your device's address. You can turn Tor on in Settings, under Connection."
+msgstr "Tor を使わない場合、Grin ノードと Nostr リレーに端末のアドレスが伝わります。設定の「接続」で Tor をオンにできます。"
+
+msgid "Checks GitHub through Tor. Does not work without Tor."
+msgstr "Tor 経由で GitHub を確認します。Tor がなければ確認できません。"
 
 msgid "Checking the password…"
 msgstr "パスワードを確認しています…"

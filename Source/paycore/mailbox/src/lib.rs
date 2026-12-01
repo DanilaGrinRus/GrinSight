@@ -63,6 +63,8 @@ pub struct Incoming {
 
 /// The message transport as the payment core sees it.
 pub trait Mailbox {
+    /// Observe the local helper starting without sending wallet or mailbox requests.
+    fn poll_startup(&mut self) {}
     /// Whether the local transport is ready to seal new payments.
     fn ready_for_send(&mut self) -> bool {
         true

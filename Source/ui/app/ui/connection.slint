@@ -1,13 +1,27 @@
 import { Theme } from "theme.slint";
-import { Btn, Muted } from "parts.slint";
+import { Btn, Card, Heading, Muted } from "parts.slint";
 import { Sheet, WalletCheckBox } from "flows.slint";
 
 export enum ConnectionStage { idle, question, running, result, failed, confirm-direct, applying }
+export enum SetupStage { hidden, automatic, sync, running, success, failed, direct-notice, offline }
 
 export global ConnectionCheck {
+    in property <SetupStage> setup-stage;
+    in-out property <bool> setup-help;
+    in property <bool> setup-interrupted;
+    in property <string> setup-way;
+    in property <int> relay-answered;
+    in property <int> relay-total;
+    out property <bool> asking: setup-stage == SetupStage.automatic || setup-stage == SetupStage.sync;
+    out property <bool> has-card: setup-stage != SetupStage.hidden && !asking;
+    callback automatic(bool);
+    callback sync-during-check(bool);
+    callback work-offline();
+    callback dismiss-notice();
+    callback details();
     in property <bool> available;
     in property <bool> managed;
-    in property <bool> open;
+    in-out property <bool> open;
     in property <bool> blocked;
     in property <bool> busy;
     in property <bool> direct-active;
@@ -35,6 +49,88 @@ export global ConnectionCheck {
     callback remember-direct(bool);
 }
 
+export component LoginConnectionQuestion inherits VerticalLayout {
+    spacing: 8px;
+    private property <bool> first: ConnectionCheck.setup-stage == SetupStage.automatic;
+    HorizontalLayout {
+        spacing: 8px;
+        Heading {
+            horizontal-stretch: 1; vertical-alignment: center; wrap: word-wrap;
+            text: root.first ? @tr("Set up Tor and Nostr automatically?") : @tr("Start syncing the wallet while the check runs?");
+        }
+        Btn {
+            size: S; text: "?"; accessible-label: @tr("Help");
+            clicked => { ConnectionCheck.setup-help = !ConnectionCheck.setup-help; }
+        }
+    }
+    if root.first && ConnectionCheck.setup-help: Muted {
+        text: @tr("The wallet will try each way to reach Tor in turn: directly, through obfs4 and Snowflake bridges. It will also check which Nostr relays answer. This usually takes 1–2 minutes. The working way is remembered; you can change it in Settings, under Connection.");
+        wrap: word-wrap;
+    }
+    if !root.first && ConnectionCheck.setup-help: Muted {
+        text: @tr("Nostr and outgoing payments wait until the check ends.");
+        wrap: word-wrap;
+    }
+    Muted {
+        text: root.first ? @tr("If you choose No, Grin nodes and Nostr relays will see your device's IP address.")
+            : @tr("Until the check ends, the wallet will contact Grin nodes directly, and they will see your device's IP address. If you wait, your data updates in 1–2 minutes.");
+        color: Theme.warn; wrap: word-wrap;
+    }
+    if ConnectionCheck.error != "": Muted { text: ConnectionCheck.error; color: Theme.warn; wrap: word-wrap; }
+    if root.first: HorizontalLayout {
+        spacing: 8px;
+        Btn { kind: primary; text: @tr("Yes"); clicked => { ConnectionCheck.setup-help = false; ConnectionCheck.automatic(true); } }
+        Btn { text: @tr("No"); clicked => { ConnectionCheck.setup-help = false; ConnectionCheck.automatic(false); } }
+    }
+    if !root.first: Btn { kind: primary; text: @tr("Wait for the check"); clicked => { ConnectionCheck.setup-help = false; ConnectionCheck.sync-during-check(false); } }
+    if !root.first: Btn { text: @tr("Start now"); clicked => { ConnectionCheck.setup-help = false; ConnectionCheck.sync-during-check(true); } }
+}
+
+export component ConnectionSetupCard inherits Card {
+    VerticalLayout {
+        spacing: 7px; padding: 12px;
+        if ConnectionCheck.setup-stage == SetupStage.running: Heading {
+            text: @tr("Checking the connection…") + " " + ConnectionCheck.elapsed; wrap: word-wrap;
+        }
+        if ConnectionCheck.setup-stage == SetupStage.running: Muted { text: ConnectionCheck.attempt; wrap: word-wrap; }
+        if ConnectionCheck.setup-stage == SetupStage.running: HorizontalLayout {
+            spacing: 8px;
+            Btn { size: S; text: @tr("Details"); clicked => { ConnectionCheck.details(); } }
+            Btn { size: S; text: @tr("Cancel"); clicked => { ConnectionCheck.stop(); } }
+        }
+        if ConnectionCheck.setup-stage == SetupStage.success: Heading {
+            text: @tr("Connection set up: {} · relays: {} of {}", ConnectionCheck.setup-way, ConnectionCheck.relay-answered, ConnectionCheck.relay-total);
+            wrap: word-wrap;
+        }
+        if ConnectionCheck.setup-stage == SetupStage.failed && ConnectionCheck.setup-interrupted: Muted {
+            text: @tr("Check interrupted"); wrap: word-wrap;
+        }
+        if ConnectionCheck.setup-stage == SetupStage.failed: Heading {
+            text: @tr("Tor did not work directly or through bridges. Work without Tor?"); wrap: word-wrap;
+        }
+        if ConnectionCheck.setup-stage == SetupStage.failed: Muted {
+            text: @tr("Without Tor, Grin nodes and Nostr relays see your device's address. You can turn Tor on in Settings, under Connection."); wrap: word-wrap;
+        }
+        if ConnectionCheck.setup-stage == SetupStage.failed: Btn {
+            text: @tr("Work without Tor"); clicked => { ConnectionCheck.automatic(false); }
+        }
+        if ConnectionCheck.setup-stage == SetupStage.failed: Btn {
+            text: @tr("Don't connect"); clicked => { ConnectionCheck.work-offline(); }
+        }
+        if ConnectionCheck.setup-stage == SetupStage.direct-notice: Muted {
+            text: @tr("Without Tor, Grin nodes and Nostr relays see your device's address. You can turn Tor on in Settings, under Connection."); wrap: word-wrap;
+        }
+        if ConnectionCheck.setup-stage == SetupStage.direct-notice: Btn {
+            size: S; text: @tr("Got it"); clicked => { ConnectionCheck.dismiss-notice(); }
+        }
+        if ConnectionCheck.setup-stage == SetupStage.offline: Muted { text: @tr("No connection"); wrap: word-wrap; }
+        if ConnectionCheck.setup-stage == SetupStage.offline: Btn {
+            size: S; text: @tr("Try again"); clicked => { ConnectionCheck.begin(); }
+        }
+        if ConnectionCheck.error != "": Muted { text: ConnectionCheck.error; color: Theme.warn; wrap: word-wrap; }
+    }
+}
+
 export component ConnectionReturnOffer inherits VerticalLayout {
     spacing: 6px;
     Muted { text: ConnectionCheck.offer; wrap: word-wrap; }
@@ -59,7 +155,10 @@ export component ConnectionCheckSheet inherits Sheet {
         ? @tr("How to connect to the network") : ConnectionCheck.stage == ConnectionStage.confirm-direct
         ? @tr("Work directly") : @tr("Checking the connection");
     card-width: 500px;
-    close => { ConnectionCheck.stop(); }
+    close => {
+        if ConnectionCheck.setup-stage == SetupStage.running { ConnectionCheck.open = false; }
+        else { ConnectionCheck.stop(); }
+    }
 
     if ConnectionCheck.error != "": Text {
         text: ConnectionCheck.error;
@@ -112,7 +211,7 @@ export component ConnectionCheckSheet inherits Sheet {
             enabled: !ConnectionCheck.skipping;
             clicked => { ConnectionCheck.skip(); }
         }
-        Btn { text: @tr("Stop"); clicked => { ConnectionCheck.stop(); } }
+        Btn { text: ConnectionCheck.setup-stage == SetupStage.running ? @tr("Cancel") : @tr("Stop"); clicked => { ConnectionCheck.stop(); } }
     }
     if ConnectionCheck.stage == ConnectionStage.result: VerticalLayout {
         spacing: 8px;

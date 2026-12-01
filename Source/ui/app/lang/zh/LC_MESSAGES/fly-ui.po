@@ -4154,6 +4154,7 @@ msgstr "隐藏连接路径"
 msgid "Hide the message key QR code"
 msgstr "隐藏消息密钥二维码"
 
+#. runtime
 msgid "Nostr relays"
 msgstr "Nostr 中继"
 
@@ -4465,6 +4466,76 @@ msgstr "直接连接"
 #. runtime
 msgid "Nostr settings changed in another window. Reopen the editor and try again."
 msgstr "Nostr 设置已在另一个窗口更改。请重新打开编辑器后再试。"
+
+msgid "Set up Tor and Nostr automatically?"
+msgstr "要自动设置 Tor 和 Nostr 吗？"
+
+msgid "Yes"
+msgstr "是"
+
+msgid "The wallet will try each way to reach Tor in turn: directly, through obfs4 and Snowflake bridges. It will also check which Nostr relays answer. This usually takes 1–2 minutes. The working way is remembered; you can change it in Settings, under Connection."
+msgstr "钱包会依次尝试直接连接 Tor，以及通过 obfs4 和 Snowflake 网桥连接 Tor，并检查哪些 Nostr 中继有响应。通常需要 1 到 2 分钟。钱包会保存可用的连接方式，你可以在设置中的「连接」里更改。"
+
+msgid "If you choose No, Grin nodes and Nostr relays will see your device's IP address."
+msgstr "如果选择「否」，Grin 节点和 Nostr 中继将能看到你设备的 IP 地址。"
+
+msgid "Start syncing the wallet while the check runs?"
+msgstr "检查期间开始同步钱包吗？"
+
+msgid "Until the check ends, the wallet will contact Grin nodes directly, and they will see your device's IP address. If you wait, your data updates in 1–2 minutes."
+msgstr "检查结束前，钱包将直接连接 Grin 节点，这些节点能看到你设备的 IP 地址。如果选择等待，数据将在 1 到 2 分钟后更新。"
+
+msgid "Nostr and outgoing payments wait until the check ends."
+msgstr "Nostr 和付款发送会等到检查结束。"
+
+msgid "Start now"
+msgstr "立即开始"
+
+msgid "Wait for the check"
+msgstr "等待检查完成"
+
+msgid "Checking the connection…"
+msgstr "正在检查连接…"
+
+msgid "Connection set up: {} · relays: {} of {}"
+msgstr "连接已设置：{} · 中继：{} / {}"
+
+msgid "Tor did not work directly or through bridges. Work without Tor?"
+msgstr "直接连接和通过网桥连接 Tor 都没有成功。要在不使用 Tor 的情况下继续吗？"
+
+msgid "Work without Tor"
+msgstr "不使用 Tor 继续"
+
+msgid "Don't connect"
+msgstr "不连接"
+
+msgid "Check interrupted"
+msgstr "检查已中断"
+
+msgid "Check again"
+msgstr "重新检查"
+
+#. runtime
+msgid "No Nostr relays answered"
+msgstr "没有 Nostr 中继响应"
+
+#. runtime
+msgid "The wallet will use its built-in relays. Check them in connection settings."
+msgstr "钱包将使用内置中继。可在连接设置中检查。"
+
+#. runtime
+msgid "The wallet shows saved data."
+msgstr "钱包显示已保存的数据。"
+
+#. runtime
+msgid "No connection"
+msgstr "无连接"
+
+msgid "Without Tor, Grin nodes and Nostr relays see your device's address. You can turn Tor on in Settings, under Connection."
+msgstr "不使用 Tor 时，Grin 节点和 Nostr 中继能看到你设备的地址。你可以在设置中的「连接」里开启 Tor。"
+
+msgid "Checks GitHub through Tor. Does not work without Tor."
+msgstr "通过 Tor 检查 GitHub。没有 Tor 时无法检查。"
 
 msgid "Checking the password…"
 msgstr "正在验证密码…"

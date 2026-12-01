@@ -36,7 +36,7 @@ mod kernel;
 pub use wire::{Config, MAX_FRAME, VERSION};
 
 use fly_paycore_chain_port::{plain_problem, ChainFeed, OldOutputs, Posted, Status, Step, Tip, Unknown, MAX_POINT_LEN, MAX_TX_LEN};
-use fly_paycore_pipe_link::{read_frame, read_hello, write_failed, write_frame, write_ready, Cut, Link};
+use fly_paycore_pipe_link::{read_frame, read_hello, write_failed, write_frame, write_ready, Cut, Exchange, Link};
 use std::io::{self, Read, Write};
 use std::path::Path;
 use std::time::Duration;
@@ -66,7 +66,7 @@ impl Starting {
 
 fn named(r: Result<Link, String>, timeout: Duration) -> Result<PipeChain, String> {
     match r {
-        Ok(link) => Ok(PipeChain { link, timeout }),
+        Ok(link) => Ok(PipeChain { link, timeout, pending: None }),
         Err(why) => Err(why.replacen("it did not start", "the chain process did not start", 1)),
     }
 }
@@ -75,6 +75,7 @@ fn named(r: Result<Link, String>, timeout: Duration) -> Result<PipeChain, String
 pub struct PipeChain {
     link: Link,
     timeout: Duration,
+    pending: Option<(u8, Vec<u8>)>,
 }
 
 impl PipeChain {
@@ -134,10 +135,58 @@ impl PipeChain {
         self.link.exchange(tag, payload, self.timeout)
     }
 
+    fn ask_in_slice(&mut self, tag: u8, payload: Vec<u8>, budget: Duration, timeout: Duration) -> Exchange {
+        let same_request = if let Some((waiting_tag, waiting_payload)) = &self.pending {
+            *waiting_tag == tag && *waiting_payload == payload
+        } else {
+            if !self.link.begin_exchange(tag, &payload, timeout) {
+                return Exchange::Complete(None);
+            }
+            self.pending = Some((tag, payload));
+            true
+        };
+        let answer = self.link.wait_exchange(budget);
+        if matches!(answer, Exchange::Complete(_)) {
+            self.pending = None;
+            if !same_request {
+                // A wallet action changed which data is needed. The caller
+                // retries the new query after the previous answer is drained.
+                return Exchange::Pending;
+            }
+        }
+        answer
+    }
+
     /// An answer that is not one of the expected ones ends the conversation.
     fn confused<T>(&mut self, fallback: T) -> T {
+        self.pending = None;
         self.link.hang_up();
         fallback
+    }
+
+    fn decode_step(&mut self, at: Option<Tip>, answer: Option<(u8, Vec<u8>)>) -> Result<Step, Unknown> {
+        let Some((tag, body)) = answer else { return Err(Unknown) };
+        // The answer must make sense for the position that was sent.
+        let step = match (tag, at) {
+            (wire::NOTHING, Some(_)) if body.is_empty() => Some(Step::Nothing),
+            (wire::BLOCK, Some(at)) => wire::decode_block(&body)
+                .filter(|b| at.height.checked_add(1) == Some(b.height))
+                .map(|b| Step::Block(Box::new(b))),
+            (wire::ROLLBACK, Some(at)) => Cut(&body)
+                .u64()
+                .filter(|to| body.len() == 8 && *to < at.height)
+                .map(|to| Step::Rollback { to }),
+            (wire::REANCHOR_EXTENDING, Some(previous)) => wire::decode_tip(&body).flatten()
+                .filter(|anchor| anchor.height > previous.height)
+                .map(Step::ReanchorExtending),
+            (wire::REANCHOR, _) => wire::decode_tip(&body).flatten().map(Step::Reanchor),
+            (wire::UNKNOWN, _) if body.is_empty() => return Err(Unknown),
+            _ => None,
+        };
+        match step {
+            Some(step) => Ok(step),
+            None => self.confused(Err(Unknown)),
+        }
     }
 }
 
@@ -174,29 +223,13 @@ impl ChainFeed for PipeChain {
     }
 
     fn next(&mut self, at: Option<Tip>) -> Result<Step, Unknown> {
-        let Some((tag, body)) = self.ask(wire::NEXT, &wire::encode_tip(at)) else {
-            return Err(Unknown);
-        };
-        // the answer must make sense for the position that was sent
-        let step = match (tag, at) {
-            (wire::NOTHING, Some(_)) if body.is_empty() => Some(Step::Nothing),
-            (wire::BLOCK, Some(at)) => wire::decode_block(&body)
-                .filter(|b| at.height.checked_add(1) == Some(b.height))
-                .map(|b| Step::Block(Box::new(b))),
-            (wire::ROLLBACK, Some(at)) => Cut(&body)
-                .u64()
-                .filter(|to| body.len() == 8 && *to < at.height)
-                .map(|to| Step::Rollback { to }),
-            (wire::REANCHOR_EXTENDING, Some(previous)) => wire::decode_tip(&body).flatten()
-                .filter(|anchor| anchor.height > previous.height)
-                .map(Step::ReanchorExtending),
-            (wire::REANCHOR, _) => wire::decode_tip(&body).flatten().map(Step::Reanchor),
-            (wire::UNKNOWN, _) if body.is_empty() => return Err(Unknown),
-            _ => None,
-        };
-        match step {
-            Some(step) => Ok(step),
-            None => self.confused(Err(Unknown)),
+        self.next_in_slice(at, self.timeout)?.ok_or(Unknown)
+    }
+
+    fn next_in_slice(&mut self, at: Option<Tip>, budget: Duration) -> Result<Option<Step>, Unknown> {
+        match self.ask_in_slice(wire::NEXT, wire::encode_tip(at), budget, self.timeout) {
+            Exchange::Pending => Ok(None),
+            Exchange::Complete(answer) => self.decode_step(at, answer).map(Some),
         }
     }
 
@@ -209,16 +242,8 @@ impl ChainFeed for PipeChain {
     }
 
     fn problem(&mut self) -> Option<String> {
-        match self.ask(wire::PROBLEM, &[]) {
-            // whatever the other side wrote, only plain text is handed on
-            Some((wire::TEXT, body)) => match std::str::from_utf8(&body) {
-                Ok(text) if !text.is_empty() => Some(plain_problem(text)),
-                _ => self.confused(None),
-            },
-            Some((wire::NO_PROBLEM, body)) if body.is_empty() => None,
-            Some(_) => self.confused(None),
-            None => None,
-        }
+        let answer = self.ask(wire::PROBLEM, &[]);
+        self.decode_problem(answer)
     }
 
     fn old_outputs(&mut self, piece: u64) -> Result<OldOutputs, Unknown> {
@@ -231,15 +256,26 @@ impl ChainFeed for PipeChain {
         self.old_answer(answer, piece, true)
     }
 
+    fn old_outputs_in_slice(&mut self, piece: u64, since: Option<Tip>, budget: Duration) -> Result<Option<OldOutputs>, Unknown> {
+        let (tag, payload) = match since {
+            Some(since) => (wire::OLD_SINCE, wire::encode_old_since(piece, since)),
+            None => (wire::OLD, piece.to_le_bytes().to_vec()),
+        };
+        match self.ask_in_slice(tag, payload, budget, self.timeout) {
+            Exchange::Pending => Ok(None),
+            Exchange::Complete(answer) => self.old_answer(answer, piece, since.is_some()).map(Some),
+        }
+    }
+
     fn historical_kernel(&mut self, query: kernel::Query) -> Result<kernel::Answer, Unknown> {
-        match self.ask(wire::KERNEL, &kernel::encode_query(query)) {
-            Some((wire::KERNEL_IS, body)) => match kernel::decode_answer(query, &body) {
-                Some(answer) => Ok(answer),
-                None => self.confused(Err(Unknown)),
-            },
-            Some((wire::UNKNOWN, body)) if body.is_empty() => Err(Unknown),
-            Some(_) => self.confused(Err(Unknown)),
-            None => Err(Unknown),
+        let answer = self.ask(wire::KERNEL, &kernel::encode_query(query));
+        self.decode_kernel(query, answer)
+    }
+
+    fn historical_kernel_in_slice(&mut self, query: kernel::Query, budget: Duration) -> Result<Option<kernel::Answer>, Unknown> {
+        match self.ask_in_slice(wire::KERNEL, kernel::encode_query(query), budget, self.timeout) {
+            Exchange::Pending => Ok(None),
+            Exchange::Complete(answer) => self.decode_kernel(query, answer).map(Some),
         }
     }
 
@@ -267,13 +303,65 @@ impl ChainFeed for PipeChain {
     }
 
     fn checkpoint_control(&mut self, request: &str) -> Result<String, String> {
+        if self.pending.is_some() {
+            return Err("the chain process is still answering a sync request".into());
+        }
         if request.is_empty() || request.len() > fly_paycore_chain_port::MAX_CHECKPOINT_CONTROL {
             return Err("invalid checkpoint request size".into());
         }
         // A transfer checks the complete 420-sample proof and persists a file.
         // Normal status and block requests retain their short response budget.
         let timeout = self.timeout.max(Duration::from_secs(300));
-        match self.link.exchange(wire::CHECKPOINT, request.as_bytes(), timeout) {
+        let answer = self.link.exchange(wire::CHECKPOINT, request.as_bytes(), timeout);
+        self.decode_checkpoint(answer)
+    }
+
+    fn release_old_cache_in_slice(&mut self, budget: Duration) -> Option<bool> {
+        let timeout = self.timeout.max(Duration::from_secs(300));
+        let request = br#"{"action":"old_search_committed"}"#.to_vec();
+        match self.ask_in_slice(wire::CHECKPOINT, request, budget, timeout) {
+            Exchange::Pending => None,
+            Exchange::Complete(answer) => Some(self.decode_checkpoint(answer).is_ok()),
+        }
+    }
+}
+
+impl PipeChain {
+    /// Poll the diagnostics on the same pipe without exceeding the sync slice.
+    pub fn problem_in_slice(&mut self, budget: Duration) -> Option<Option<String>> {
+        match self.ask_in_slice(wire::PROBLEM, Vec::new(), budget, self.timeout) {
+            Exchange::Pending => None,
+            Exchange::Complete(answer) => Some(self.decode_problem(answer)),
+        }
+    }
+
+    fn decode_problem(&mut self, answer: Option<(u8, Vec<u8>)>) -> Option<String> {
+        match answer {
+            // Whatever the other side wrote, only plain text is handed on.
+            Some((wire::TEXT, body)) => match std::str::from_utf8(&body) {
+                Ok(text) if !text.is_empty() => Some(plain_problem(text)),
+                _ => self.confused(None),
+            },
+            Some((wire::NO_PROBLEM, body)) if body.is_empty() => None,
+            Some(_) => self.confused(None),
+            None => None,
+        }
+    }
+
+    fn decode_kernel(&mut self, query: kernel::Query, answer: Option<(u8, Vec<u8>)>) -> Result<kernel::Answer, Unknown> {
+        match answer {
+            Some((wire::KERNEL_IS, body)) => match kernel::decode_answer(query, &body) {
+                Some(answer) => Ok(answer),
+                None => self.confused(Err(Unknown)),
+            },
+            Some((wire::UNKNOWN, body)) if body.is_empty() => Err(Unknown),
+            Some(_) => self.confused(Err(Unknown)),
+            None => Err(Unknown),
+        }
+    }
+
+    fn decode_checkpoint(&mut self, answer: Option<(u8, Vec<u8>)>) -> Result<String, String> {
+        match answer {
             Some((wire::CHECKPOINT_RECEIPT, bytes)) if !bytes.is_empty() && bytes.len() <= fly_paycore_chain_port::MAX_CHECKPOINT_CONTROL =>
                 String::from_utf8(bytes).map_err(|_| "invalid checkpoint receipt".to_string()),
             Some((wire::TEXT, bytes)) => std::str::from_utf8(&bytes)

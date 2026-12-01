@@ -2,7 +2,7 @@
 //! a wallet route. Probe processes get the same bridge file and no wallet data.
 use super::{civil_date, client, refresh, spawn, tor_file, with};
 use crate::tor::{self, Mode};
-use crate::ui::{App, ConnectionCheck, ConnectionStage, Settings};
+use crate::ui::{App, ConnectionCheck, ConnectionStage, Settings, SetupStage};
 use crate::{fill, tr};
 use serde_json::{json, Value};
 use slint::ComponentHandle;
@@ -18,6 +18,8 @@ use std::time::{Duration, Instant};
 const MAX_PEERS: usize = 32;
 const MAX_PEER_BYTES: usize = 512;
 const MAX_PEER_INPUT: usize = MAX_PEERS * (MAX_PEER_BYTES + 2);
+const MAX_PROBE_RELAYS: usize = 10;
+const RECEIPT_GRACE: Duration = Duration::from_secs(2);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct Attempt {
@@ -99,10 +101,22 @@ pub(super) struct HostStatus {
     consent: Option<u64>,
     network: Option<bool>,
     nostr: bool,
-    relays: String,
+    relays: Vec<String>,
     peers: String,
     previous_direct: bool,
     legacy_bridges_unreadable: bool,
+    asked: bool,
+    declined: bool,
+    temporary_sync: bool,
+    verified_relays: Option<Vec<String>>,
+}
+
+fn endpoint_list(list: &[Value]) -> Option<Vec<String>> {
+    if list.len() > MAX_PROBE_RELAYS { return None; }
+    list.iter().map(|value| {
+        value.as_str().filter(|url| !url.is_empty() && url.len() <= 512 && !url.contains(['\r', '\n']))
+            .map(str::to_owned)
+    }).collect()
 }
 
 impl HostStatus {
@@ -128,20 +142,29 @@ impl HostStatus {
             Some(_) => return None,
         };
         let relay = |key| value.get(key).and_then(Value::as_str).filter(|text| text.len() <= 3000);
-        let mut relays = String::new();
+        let mut relays = Vec::new();
         if nostr {
-            for key in ["relay", "chat_relay"] {
-                let list = relay(key)?;
-                for url in list.split([',', '\n']).map(str::trim)
-                    .filter(|url| !url.is_empty()).chain(list.trim().is_empty().then_some(crate::DEFAULT_RELAY))
-                {
-                    if !relays.lines().any(|seen| seen == url) {
-                        relays.push_str(url);
-                        relays.push('\n');
+            if let Some(list) = value.get("probe_relays").and_then(Value::as_array) {
+                relays = endpoint_list(list)?;
+            } else {
+                for key in ["relay", "chat_relay"] {
+                    let list = relay(key)?;
+                    for url in list.split([',', '\n']).map(str::trim)
+                        .filter(|url| !url.is_empty()).chain(list.trim().is_empty().then_some(crate::DEFAULT_RELAY))
+                    {
+                        if !relays.iter().any(|seen| seen == url) {
+                            relays.push(url.to_owned());
+                        }
                     }
                 }
             }
+            if relays.len() > MAX_PROBE_RELAYS { return None; }
         }
+        let verified_relays = match value.get("verified_relays") {
+            None | Some(Value::Null) => None,
+            Some(Value::Array(list)) => Some(endpoint_list(list)?),
+            _ => return None,
+        };
         let peer_valid = |peer: &str| !peer.is_empty() && peer.len() <= MAX_PEER_BYTES && !peer.contains(['\r', '\n']);
         let peers = match value.get("peers") {
             None | Some(Value::Null) => String::new(),
@@ -157,6 +180,10 @@ impl HostStatus {
             route, bridges: bridges.into(), revision: value.get("revision").and_then(Value::as_u64), checked, consent, network, nostr, relays, peers,
             previous_direct: route == Route::Pending && migration == Some("previous_direct"),
             legacy_bridges_unreadable: migration == Some("unreadable_bridges"),
+            asked: value.get("asked").and_then(Value::as_bool) == Some(true),
+            declined: value.get("declined_automatic").and_then(Value::as_bool) == Some(true),
+            temporary_sync: value.get("temporary_sync").and_then(Value::as_bool) == Some(true),
+            verified_relays,
         })
     }
 
@@ -178,22 +205,28 @@ impl HostStatus {
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 struct Evidence {
     node: bool,
-    relay: bool,
+    mask: u16,
 }
 
-impl Evidence {
-    fn passed(self, nostr: bool) -> bool { self.node && (!nostr || self.relay) }
+fn relay_receipt(receipt: &str) -> Option<u16> {
+    let mask: u16 = receipt.strip_prefix("relay-mask ")?.parse().ok()?;
+    (mask < (1u16 << MAX_PROBE_RELAYS)).then_some(mask)
+}
+
+fn answering_relays(relays: &[String], mask: u16) -> Vec<String> {
+    relays.iter().zip((0u32..).map(|shift| 1u16.checked_shl(shift).unwrap_or_default()))
+        .filter(|(_, bit)| mask & bit != 0).map(|(relay, _)| relay.clone()).collect()
 }
 
 struct ProbeChild {
     child: Child,
     receipt: PathBuf,
-    expected: &'static str,
-    done: Option<bool>,
+    node: bool,
+    done: Option<u16>,
 }
 
 impl ProbeChild {
-    fn start(program: &Path, args: &[&std::ffi::OsStr], input: Stdio, receipt: PathBuf, expected: &'static str) -> io::Result<Self> {
+    fn start(program: &Path, args: &[&std::ffi::OsStr], input: Stdio, receipt: PathBuf, node: bool) -> io::Result<Self> {
         let mut command = Command::new(program);
         command.args(args).stdin(input).stdout(std::fs::File::create(&receipt)?).stderr(Stdio::null());
         #[cfg(windows)]
@@ -202,24 +235,25 @@ impl ProbeChild {
             command.creation_flags(0x08000000);
         }
         let child = command.spawn()?;
-        Ok(Self { child, receipt, expected, done: None })
+        Ok(Self { child, receipt, node, done: None })
     }
 
-    fn poll(&mut self) -> Option<bool> {
+    fn poll(&mut self) -> Option<u16> {
         if self.done.is_none() {
             self.done = match self.child.try_wait() {
                 Ok(None) => None,
-                Ok(Some(status)) => Some(status.success() && self.valid_receipt()),
-                Err(_) => Some(false),
+                Ok(Some(status)) if status.success() => Some(self.read_receipt().unwrap_or_default()),
+                Ok(Some(_)) | Err(_) => Some(0),
             };
         }
         self.done
     }
 
-    fn valid_receipt(&self) -> bool {
+    fn read_receipt(&self) -> Option<u16> {
         let mut receipt = String::new();
-        std::fs::File::open(&self.receipt).and_then(|file| file.take(32).read_to_string(&mut receipt)).is_ok()
-            && receipt.trim_end_matches('\n').trim_end_matches('\r') == self.expected
+        std::fs::File::open(&self.receipt).ok()?.take(32).read_to_string(&mut receipt).ok()?;
+        let receipt = receipt.strip_suffix('\n')?.trim_end_matches('\r');
+        if self.node { (receipt == "node-ready").then_some(1) } else { relay_receipt(receipt) }
     }
 }
 
@@ -237,6 +271,7 @@ struct Probe {
     bridges: Arc<str>,
     began: Instant,
     cancelled: Arc<AtomicBool>,
+    node_ready: Arc<AtomicBool>,
     reply: mpsc::Receiver<Evidence>,
 }
 
@@ -252,7 +287,7 @@ struct Targets {
     transport: Option<PathBuf>,
     scratch: PathBuf,
     network: &'static str,
-    relays: String,
+    relays: Vec<String>,
     peers: String,
     nostr: bool,
 }
@@ -270,7 +305,7 @@ impl Targets {
         })
     }
 
-    fn probe(&self, state: &Path, bridge: &Path, deadline: Instant, seconds: u64, cancelled: &AtomicBool) -> Evidence {
+    fn probe(&self, state: &Path, bridge: &Path, deadline: Instant, seconds: u64, cancelled: &AtomicBool, node_ready: &AtomicBool) -> Evidence {
         use std::ffi::OsStr;
         let seconds = seconds.to_string();
         let chain_dir = state.join("grin");
@@ -284,21 +319,22 @@ impl Targets {
             let input = Stdio::from(std::fs::File::open(list).ok()?);
             ProbeChild::start(&self.chain, &[
                 OsStr::new("probe-node"), OsStr::new(self.network), chain_dir.as_os_str(), bridge.as_os_str(), OsStr::new(&seconds),
-            ], input, state.join("node.receipt"), "node-ready").ok()
+            ], input, state.join("node.receipt"), true).ok()
         })();
         let mut relay = self.transport.as_ref().filter(|_| self.nostr && !self.relays.is_empty()).and_then(|program| {
             let list = state.join("relays");
-            std::fs::write(&list, &self.relays).ok()?;
+            std::fs::write(&list, self.relays.join("\n")).ok()?;
             let input = Stdio::from(std::fs::File::open(list).ok()?);
-            ProbeChild::start(program, &[OsStr::new("probe-relay"), relay_dir.as_os_str(), bridge.as_os_str(), OsStr::new(&seconds)],
-                input, state.join("relay.receipt"), "relay-ready").ok()
+            ProbeChild::start(program, &[OsStr::new("probe-relays"), relay_dir.as_os_str(), bridge.as_os_str(), OsStr::new(&seconds)],
+                input, state.join("relay.receipt"), false).ok()
         });
         loop {
             if cancelled.load(Ordering::Acquire) { return Evidence::default(); }
-            let node_ok = node.as_mut().map_or(Some(false), ProbeChild::poll);
-            let relay_ok = relay.as_mut().map_or(Some(false), ProbeChild::poll);
+            let node_ok = node.as_mut().map_or(Some(0), ProbeChild::poll);
+            if node_ok == Some(1) { node_ready.store(true, Ordering::Release); }
+            let relay_ok = relay.as_mut().map_or(Some(0), ProbeChild::poll);
             if (node_ok.is_some() && relay_ok.is_some()) || Instant::now() >= deadline {
-                return Evidence { node: node_ok.unwrap_or(false), relay: relay_ok.unwrap_or(false) };
+                return Evidence { node: node_ok == Some(1), mask: relay_ok.unwrap_or_default() };
             }
             std::thread::sleep(Duration::from_millis(100));
         }
@@ -306,7 +342,7 @@ impl Targets {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum CheckKind { Foreground, Startup, Background, Return }
+enum CheckKind { Foreground, Setup, Background, Return }
 
 struct Check {
     targets: Targets,
@@ -317,7 +353,6 @@ struct Check {
     kind: CheckKind,
     remaining: VecDeque<Attempt>,
     probing: Option<Probe>,
-    node_replied: bool,
     stopped: bool,
 }
 
@@ -329,10 +364,12 @@ struct Success {
     network: &'static str,
     nostr: bool,
     kind: CheckKind,
+    relays: Vec<String>,
+    relay_total: usize,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Outcome { Waiting, Applying, Verified(Mode, bool), NoReply, NodeOnly, SetupError, ConfirmDirect }
+enum Outcome { Applying, Verified(Mode, bool), NoReply, SetupError, ConfirmDirect }
 
 #[derive(Default)]
 struct State {
@@ -342,8 +379,24 @@ struct State {
     suggestion: Option<Success>,
     no_ask: bool,
     startup: Option<CheckKind>,
+    unlocked: bool,
+    setup: Option<SetupStage>,
+    setup_started: Option<Instant>,
+    setup_completed: Option<Instant>,
+    setup_interrupted: bool,
+    setup_result: Option<(Mode, usize, usize)>,
     bridge_import_warning: bool,
     mirror: Option<(Route, Option<u64>, Option<u64>)>,
+}
+
+impl State {
+    fn waiting_for_answer(&self) -> bool {
+        matches!(self.setup, Some(SetupStage::Automatic | SetupStage::Sync))
+    }
+
+    fn can_repeat_check(&self) -> bool {
+        self.unlocked && !self.waiting_for_answer()
+    }
 }
 
 thread_local! {
@@ -434,6 +487,44 @@ pub(super) fn pending() -> bool {
     STATE.with(|state| state.borrow().status.as_ref().is_some_and(|status| status.route == Route::Pending))
 }
 
+pub(super) fn unlocked(app: &App, status: HostStatus) {
+    update(app, status);
+    STATE.with(|state| {
+        let mut state = state.borrow_mut();
+        state.unlocked = true;
+        let Some(status) = state.status.as_ref() else { return };
+        match status.route {
+            Route::Pending if !status.asked => state.setup = Some(SetupStage::Automatic),
+            Route::Pending => state.setup = Some(SetupStage::Offline),
+            Route::Direct if !status.declined => {
+                let (probe, no_ask) = preference_path().as_deref().and_then(|path| count_direct_launch(path).ok()).unwrap_or_default();
+                state.no_ask = no_ask;
+                state.startup = probe.then_some(CheckKind::Background);
+            }
+            _ => {}
+        }
+    });
+    publish_release_recipe();
+    show(app);
+}
+
+pub(super) fn requires_setup_answer() -> bool {
+    STATE.with(|state| state.borrow().waiting_for_answer())
+}
+
+pub(super) fn relay_fallback() -> bool {
+    STATE.with(|state| state.borrow().status.as_ref()
+        .and_then(|status| status.verified_relays.as_ref()).is_some_and(Vec::is_empty))
+}
+
+pub(super) fn explicitly_offline() -> bool {
+    STATE.with(|state| {
+        let state = state.borrow();
+        state.status.as_ref().is_some_and(|status| status.route == Route::Pending && status.asked)
+            && matches!(state.setup, None | Some(SetupStage::Offline))
+    })
+}
+
 fn recipe(saved: Option<&(Mode, Arc<str>)>, mode: Mode, own: &str) -> Result<Arc<str>, tor::OwnError> {
     if let Some((_, recipe)) = saved.filter(|(saved_mode, _)| *saved_mode == mode) {
         Ok(recipe.clone())
@@ -450,12 +541,15 @@ fn start_probe(targets: Targets, attempt: Attempt, bridges: Arc<str>) -> io::Res
     let began = Instant::now();
     let cancelled = Arc::new(AtomicBool::new(false));
     let worker = cancelled.clone();
+    let node_ready = Arc::new(AtomicBool::new(false));
+    let node_seen = node_ready.clone();
     std::thread::Builder::new().name("connection-check".into()).spawn(move || {
-        let deadline = began.checked_add(Duration::from_secs(attempt.seconds)).unwrap_or(began);
-        let result = targets.probe(state.path(), &bridge, deadline, attempt.seconds, &worker);
+        let deadline = began.checked_add(Duration::from_secs(attempt.seconds).saturating_add(RECEIPT_GRACE))
+            .unwrap_or(began);
+        let result = targets.probe(state.path(), &bridge, deadline, attempt.seconds, &worker, &node_seen);
         let _ = send.send(result);
     })?;
-    Ok(Probe { attempt, bridges, began, cancelled, reply })
+    Ok(Probe { attempt, bridges, began, cancelled, node_ready, reply })
 }
 
 fn start_next(state: &mut State) {
@@ -473,34 +567,140 @@ fn start_next(state: &mut State) {
             Err(_) => state.outcome = Some(Outcome::SetupError),
         }
     }
-    if check.node_replied {
-        state.outcome = Some(Outcome::NodeOnly);
-    }
     state.check = None;
     state.outcome.get_or_insert(Outcome::NoReply);
 }
 
 pub(super) fn begin(app: &App) {
-    if !available() { return; }
+    if !STATE.with(|state| state.borrow().can_repeat_check()) { return; }
     let global = app.global::<ConnectionCheck>();
     if global.get_busy() { return; }
-    stop(app);
-    global.set_open(true);
-    global.set_error("".into());
-    let ask = STATE.with(|state| {
-        state.borrow().status.as_ref().map(|status| (status.route == Route::Pending, status.previous_direct))
-    });
-    match (ask, preference_path().as_deref().map(blocked)) {
-        (Some((_, true)), _) | (Some((true, false)), Some(Ok(None))) => {
-            STATE.with(|state| state.borrow_mut().outcome = Some(Outcome::Waiting));
-        }
-        (_, Some(Ok(value))) => run(app, value.unwrap_or(false), CheckKind::Foreground, None),
-        _ => {
-            STATE.with(|state| state.borrow_mut().outcome = Some(Outcome::Waiting));
-            show_error(app);
-        }
+    if pending() {
+        submit_decision(app, Decision::Start(false));
+    } else {
+        start_setup(app);
     }
+}
+
+#[derive(Clone, Copy)]
+enum Decision { Direct { declined: bool }, Start(bool), Offline, Revoke { interrupted: bool } }
+
+fn answer_automatic(app: &App, yes: bool) {
+    if app.global::<ConnectionCheck>().get_busy() { return; }
+    let stage = STATE.with(|state| state.borrow().setup);
+    match (stage, yes) {
+        (Some(SetupStage::Automatic), true) => {
+            STATE.with(|state| state.borrow_mut().setup = Some(SetupStage::Sync));
+            show(app);
+        }
+        (Some(SetupStage::Automatic | SetupStage::Failed), false) =>
+            submit_decision(app, Decision::Direct { declined: stage == Some(SetupStage::Automatic) }),
+        _ => {}
+    }
+}
+
+fn answer_sync(app: &App, now: bool) {
+    if STATE.with(|state| state.borrow().setup == Some(SetupStage::Sync)) {
+        submit_decision(app, Decision::Start(now));
+    }
+}
+
+fn start_setup(app: &App) {
+    cancel_checks();
+    STATE.with(|state| {
+        let mut state = state.borrow_mut();
+        state.setup = Some(SetupStage::Running);
+        state.setup_started = Some(Instant::now());
+        state.setup_result = None;
+    });
+    run(app, false, CheckKind::Setup, None);
+    if !STATE.with(|state| state.borrow().check.is_some()) {
+        fail_setup(app, false);
+    }
+}
+
+fn fail_setup(app: &App, interrupted: bool) {
+    cancel_checks();
+    let temporary = STATE.with(|state| {
+        state.borrow().status.as_ref().is_some_and(|status| status.temporary_sync)
+    });
+    if temporary {
+        submit_decision(app, Decision::Revoke { interrupted });
+    } else {
+        show_failure(app, interrupted);
+    }
+}
+
+fn show_failure(app: &App, interrupted: bool) {
+    STATE.with(|state| {
+        let mut state = state.borrow_mut();
+        state.setup = Some(SetupStage::Failed);
+        state.setup_interrupted = interrupted;
+        state.outcome = Some(Outcome::NoReply);
+    });
     show(app);
+}
+
+fn submit_decision(app: &App, decision: Decision) {
+    let global = app.global::<ConnectionCheck>();
+    if global.get_busy() { return; }
+    let expected = STATE.with(|state| {
+        let state = state.borrow();
+        state.status.as_ref().filter(|_| state.unlocked)
+            .map(|status| (status.route, status.revision))
+    });
+    let (Some((way, revision)), Some(host)) = (expected, client()) else {
+        show_error(app);
+        return;
+    };
+    let mut params = match decision {
+        Decision::Direct { declined } => json!({"action":"direct","consent":true,"decline_automatic":declined}),
+        Decision::Start(now) => json!({"action":"checking","temporary_sync":now,"consent":now}),
+        Decision::Offline => json!({"action":"offline"}),
+        Decision::Revoke { .. } => json!({"action":"stop_temporary_sync"}),
+    };
+    if let Some(fields) = params.as_object_mut().filter(|_| !matches!(decision, Decision::Revoke { .. })) {
+        fields.insert("expected_way".into(), json!(way.word()));
+        fields.insert("expected_revision".into(), json!(revision));
+    }
+    global.set_error("".into());
+    global.set_busy(true);
+    spawn(app, move || host.call("host.connection", params, super::SLOW), move |app, result| {
+        let global = app.global::<ConnectionCheck>();
+        global.set_busy(false);
+        let receipt = result.ok().as_ref().and_then(HostStatus::read);
+        let accepted = receipt.as_ref().is_some_and(|status| match decision {
+            Decision::Direct { declined } => status.direct() && status.asked && status.declined == declined,
+            Decision::Start(now) => status.route == Route::Pending && status.asked && status.temporary_sync == now,
+            Decision::Offline => status.route == Route::Pending && status.asked && !status.temporary_sync,
+            Decision::Revoke { .. } => !status.temporary_sync,
+        });
+        if let Some(status) = receipt { update(app, status); }
+        if !accepted {
+            if matches!(decision, Decision::Revoke { .. }) {
+                app.invoke_leave();
+                app.set_login_error(tr("The connection preference could not be saved.", "Не удалось сохранить настройку подключения.").into());
+            } else {
+                show_error(app);
+            }
+            return;
+        }
+        match decision {
+            Decision::Direct { .. } => {
+                STATE.with(|state| state.borrow_mut().setup = Some(SetupStage::DirectNotice));
+                global.set_open(false);
+            }
+            Decision::Start(_) => start_setup(app),
+            Decision::Offline => {
+                STATE.with(|state| state.borrow_mut().setup = Some(SetupStage::Offline));
+                global.set_open(false);
+            }
+            Decision::Revoke { interrupted } => show_failure(app, interrupted),
+        }
+        show(app);
+        super::finish_open_if_ready(app);
+        if app.get_page() == 1 { refresh(app); }
+    });
 }
 
 fn choose(app: &App, value: bool, start: bool) {
@@ -525,6 +725,7 @@ fn show_error(app: &App) {
 fn run(app: &App, blocked: bool, kind: CheckKind, choice: Option<(Mode, String)>) {
     let result = STATE.with(|state| {
         let mut state = state.borrow_mut();
+        if !state.unlocked { return false; }
         let Some(status) = state.status.as_ref() else { return false };
         let Some(targets) = Targets::from_status(app, status) else { return false };
         let expected = status.route;
@@ -535,7 +736,7 @@ fn run(app: &App, blocked: bool, kind: CheckKind, choice: Option<(Mode, String)>
                 _ => None,
             }
         } else { None };
-        let bridge = choice.clone().or_else(bridge_choice);
+        let bridge = choice.clone().or_else(|| (kind != CheckKind::Setup).then(bridge_choice).flatten());
         let remaining = if let Some((mode, _)) = choice {
             let seconds = match mode { Mode::Direct => 60, Mode::Snowflake => 180, _ => 90 };
             [Attempt { mode, seconds }].into()
@@ -545,7 +746,7 @@ fn run(app: &App, blocked: bool, kind: CheckKind, choice: Option<(Mode, String)>
         };
         let own = bridge.map(|(_, lines)| lines).unwrap_or_default();
         state.outcome = remaining.is_empty().then_some(Outcome::SetupError);
-        state.check = Some(Check { targets, own, saved, expected, revision, kind, remaining, probing: None, node_replied: false, stopped: false });
+        state.check = Some(Check { targets, own, saved, expected, revision, kind, remaining, probing: None, stopped: false });
         start_next(&mut state);
         true
     });
@@ -573,12 +774,30 @@ fn skip(app: &App) {
 
 pub(super) fn stop(app: &App) {
     if app.global::<ConnectionCheck>().get_busy() { return; }
-    leave();
+    if STATE.with(|state| state.borrow().setup == Some(SetupStage::Running)) {
+        fail_setup(app, true);
+        return;
+    }
+    cancel_checks();
     app.global::<ConnectionCheck>().set_open(false);
     show(app);
 }
 
 pub(super) fn leave() {
+    if let Ok(mut route) = RELEASE_RECIPE.write() { *route = None; }
+    cancel_checks();
+    STATE.with(|state| {
+        let mut state = state.borrow_mut();
+        state.unlocked = false;
+        state.setup = None;
+        state.setup_started = None;
+        state.setup_completed = None;
+        state.setup_result = None;
+        state.suggestion = None;
+    });
+}
+
+fn cancel_checks() {
     STATE.with(|state| {
         let mut state = state.borrow_mut();
         if let Some(check) = &mut state.check {
@@ -591,6 +810,15 @@ pub(super) fn leave() {
         state.outcome = None;
         state.startup = None;
     });
+}
+
+fn publish_release_recipe() {
+    let allowed = STATE.with(|state| {
+        let state = state.borrow();
+        state.status.as_ref().filter(|status| state.unlocked && status.route != Route::Pending)
+            .map(|status| (status.direct(), status.bridges.clone()))
+    });
+    if let Ok(mut route) = RELEASE_RECIPE.write() { *route = allowed; }
 }
 
 pub(super) fn forget_host(app: &App) {
@@ -610,13 +838,11 @@ pub(super) fn update(app: &App, status: HostStatus) {
         return;
     }
     let direct = status.direct();
-    if let Ok(mut route) = RELEASE_RECIPE.write() {
-        *route = (status.route != Route::Pending).then(|| (direct, status.bridges.clone()));
-    }
     crate::set_direct(direct);
-    crate::set_tor_off(direct);
+    let tor_on = matches!(status.route, Route::Tor(_));
+    crate::set_tor_off(!tor_on);
     app.set_direct_post(direct);
-    app.set_tor_on(!direct);
+    app.set_tor_on(tor_on);
     let settings = app.global::<Settings>();
     settings.set_direct_chat(direct && status.nostr);
     settings.set_payments_without_tor(direct && status.nostr);
@@ -632,6 +858,7 @@ pub(super) fn update(app: &App, status: HostStatus) {
         state.status = Some(status);
         (state.mirror != Some(saved)).then_some(saved)
     });
+    publish_release_recipe();
     if let Some((route, checked, consent)) = saved {
         if preference_path().is_some_and(|path| write_preferences(&path, |prefs| {
             prefs.insert("connection_way", route.word().into());
@@ -666,7 +893,8 @@ fn set_route(app: &App, target: Route, params: Value, proof: Option<Success>) {
         let receipt = result.ok().as_ref().and_then(HostStatus::read);
         let applied = receipt.as_ref().is_some_and(|status| {
             status.route == target && proof.as_ref().is_none_or(|proof| status.checked.is_some()
-                && status.bridges.as_ref() == proof.bridges.as_str())
+                && status.bridges.as_ref() == proof.bridges.as_str()
+                && (!proof.nostr || status.verified_relays.as_ref() == Some(&proof.relays)))
         });
         if let Some(status) = receipt {
             update(app, status);
@@ -678,10 +906,26 @@ fn set_route(app: &App, target: Route, params: Value, proof: Option<Success>) {
                 let _ = crate::replace_settings(&path, &recipe)
                     .and_then(|dir| crate::sync_settings_directory(&dir));
             }
-            STATE.with(|state| state.borrow_mut().outcome = proof.map(|p| Outcome::Verified(p.mode, p.nostr)));
+            STATE.with(|state| {
+                let mut state = state.borrow_mut();
+                if let Some(proof) = proof {
+                    state.outcome = Some(Outcome::Verified(proof.mode, proof.nostr));
+                    if proof.kind == CheckKind::Setup {
+                        state.setup = Some(SetupStage::Success);
+                        state.setup_result = Some((proof.mode, proof.relays.len(), proof.relay_total));
+                        state.setup_completed = Some(Instant::now());
+                    }
+                } else {
+                    state.outcome = None;
+                }
+            });
             if target == Route::Direct { check.set_open(false); }
             if app.get_page() != 0 { refresh(app); }
         } else {
+            if STATE.with(|state| state.borrow().setup == Some(SetupStage::Running)) {
+                fail_setup(app, false);
+                return;
+            }
             check.set_open(true);
             show_error(app);
             STATE.with(|state| state.borrow_mut().outcome = Some(Outcome::SetupError));
@@ -692,15 +936,21 @@ fn set_route(app: &App, target: Route, params: Value, proof: Option<Success>) {
 
 fn activate(app: &App, proof: Success) {
     let route = Route::Tor(proof.mode);
-    let params = json!({ "action":"tor", "way":route.word(), "bridges":proof.bridges,
+    let mut params = json!({ "action":"tor", "way":route.word(), "bridges":proof.bridges,
         "checked":true, "network":proof.network, "expected_way":proof.expected.word(), "expected_revision":proof.revision });
+    if let Some(fields) = params.as_object_mut().filter(|_| proof.nostr) {
+        fields.insert("verified_relays".into(), json!(proof.relays));
+    }
     set_route(app, route, params, Some(proof));
 }
 
 pub(super) fn request_direct(app: &App) {
     let check = app.global::<ConnectionCheck>();
     if !available() || check.get_busy() { return; }
-    if STATE.with(|state| state.borrow().status.as_ref().is_some_and(HostStatus::direct)) { return; }
+    if STATE.with(|state| {
+        let state = state.borrow();
+        !state.unlocked || state.status.as_ref().is_some_and(HostStatus::direct)
+    }) { return; }
     stop(app);
     check.set_open(true);
     STATE.with(|state| state.borrow_mut().outcome = Some(Outcome::ConfirmDirect));
@@ -747,11 +997,12 @@ fn set_no_ask(app: &App, value: bool) {
     show(app);
 }
 
-enum Step { Idle, Refresh, Open, Success(Success) }
+enum Step { Idle, Refresh, Failed, Success(Success) }
 
 impl Success {
     fn apply_immediately(&self) -> bool {
-        self.kind != CheckKind::Background && (self.expected != Route::Direct || self.kind == CheckKind::Return)
+        self.kind != CheckKind::Background
+            && (self.expected != Route::Direct || matches!(self.kind, CheckKind::Return | CheckKind::Setup))
     }
 
     fn matches_status(&self, status: &HostStatus, testnet: bool) -> bool {
@@ -772,22 +1023,37 @@ fn advance(state: &mut State) -> Step {
         state.check = None;
         return Step::Refresh;
     }
-    if result.passed(check.targets.nostr) {
+    if result.node {
         let mode = probe.attempt.mode;
         let bridges = probe.bridges.to_string();
         let success = Success { mode, bridges, expected: check.expected, revision: check.revision,
-            network: check.targets.network, nostr: check.targets.nostr, kind: check.kind };
+            network: check.targets.network, nostr: check.targets.nostr, kind: check.kind,
+            relays: answering_relays(&check.targets.relays, result.mask), relay_total: check.targets.relays.len() };
         state.check = None;
         return Step::Success(success);
     }
-    check.node_replied |= result.node;
-    let startup = check.kind == CheckKind::Startup;
+    let setup = check.kind == CheckKind::Setup;
     check.probing = None;
     start_next(state);
-    if startup { Step::Open } else { Step::Refresh }
+    if setup && state.check.is_none() { Step::Failed } else { Step::Refresh }
 }
 
 pub(super) fn tick(app: &App) {
+    tick_at(app, Instant::now());
+}
+
+fn tick_at(app: &App, now: Instant) {
+    let expired = STATE.with(|cell| {
+        let mut state = cell.borrow_mut();
+        if state.setup == Some(SetupStage::Success) && state.setup_completed.is_some_and(|time| now.saturating_duration_since(time) >= Duration::from_secs(10)) {
+            state.setup = None;
+            state.setup_completed = None;
+            true
+        } else {
+            false
+        }
+    });
+    if expired { show(app); }
     if !app.global::<Settings>().get_choose_language() {
         let startup = STATE.with(|state| state.borrow_mut().startup.take());
         if let Some(kind) = startup {
@@ -802,10 +1068,7 @@ pub(super) fn tick(app: &App) {
     match STATE.with(|state| advance(&mut state.borrow_mut())) {
         Step::Idle => {}
         Step::Refresh => show(app),
-        Step::Open => {
-            app.global::<ConnectionCheck>().set_open(true);
-            show(app);
-        }
+        Step::Failed => fail_setup(app, false),
         Step::Success(success) if success.apply_immediately() => activate(app, success),
         Step::Success(success) => {
             STATE.with(|state| {
@@ -833,6 +1096,17 @@ pub(super) fn show(app: &App) {
         global.set_migrated_without_tor(state.status.as_ref().is_some_and(|status| status.previous_direct));
         global.set_direct_active(state.status.as_ref().is_some_and(HostStatus::direct));
         global.set_no_ask(state.no_ask);
+        let setup = state.setup.unwrap_or(SetupStage::Hidden);
+        if global.get_setup_stage() != setup {
+            global.set_setup_help(false);
+            global.set_setup_stage(setup);
+        }
+        global.set_setup_interrupted(state.setup_interrupted);
+        if let Some((mode, answered, total)) = state.setup_result {
+            global.set_setup_way(mode_name(mode).into());
+            global.set_relay_answered(i32::try_from(answered).unwrap_or_default());
+            global.set_relay_total(i32::try_from(total).unwrap_or_default());
+        }
         global.set_offer(state.suggestion.as_ref().map_or_else(String::new, |offer|
             fill(tr("Tor is available again via {}. Back to Tor?", "Tor снова доступен через {}. Вернуться на Tor?"),
                 &[mode_name(offer.mode)])).into());
@@ -841,12 +1115,16 @@ pub(super) fn show(app: &App) {
             let elapsed = probe.began.elapsed().min(max);
             global.set_stage(ConnectionStage::Running);
             global.set_progress(elapsed.div_duration_f32(max));
-            global.set_attempt(fill(tr("Trying: {}", "Пробуем: {}"), &[mode_name(probe.attempt.mode)]).into());
+            let attempt = if probe.node_ready.load(Ordering::Acquire) && state.check.as_ref().is_some_and(|check| check.targets.nostr) {
+                tr("Nostr relays", "Релеи Nostr").into()
+            } else {
+                fill(tr("Trying: {}", "Пробуем: {}"), &[mode_name(probe.attempt.mode)])
+            };
+            global.set_attempt(attempt.into());
             global.set_elapsed(fill(tr("{} s of {} s", "{} с из {} с"), &[&elapsed.as_secs().to_string(), &probe.attempt.seconds.to_string()]).into());
             global.set_skipping(probe.cancelled.load(Ordering::Acquire));
         } else {
             let (stage, result) = match state.outcome {
-                Some(Outcome::Waiting) => (ConnectionStage::Question, String::new()),
                 Some(Outcome::ConfirmDirect) => (ConnectionStage::ConfirmDirect, String::new()),
                 Some(Outcome::Applying) => (ConnectionStage::Applying, String::new()),
                 Some(Outcome::Verified(mode, nostr)) => (ConnectionStage::Result, fill(if nostr {
@@ -857,9 +1135,6 @@ pub(super) fn show(app: &App) {
                 Some(Outcome::NoReply) => (ConnectionStage::Failed, tr(
                     "No Grin node replied through the tested Tor routes.", "Ни один узел Grin не ответил через проверенные маршруты Tor.",
                 ).into()),
-                Some(Outcome::NodeOnly) => (ConnectionStage::Failed, tr(
-                    "A node answered, Nostr relays are unreachable.", "Узел ответил, релеи Nostr недоступны.",
-                ).into()),
                 Some(Outcome::SetupError) => (ConnectionStage::Failed, tr(
                     "The connection check could not start.", "Не удалось запустить проверку подключения.",
                 ).into()),
@@ -867,6 +1142,15 @@ pub(super) fn show(app: &App) {
             };
             global.set_stage(stage);
             global.set_result(result.into());
+            global.set_attempt("".into());
+        }
+        if setup == SetupStage::Running {
+            if let Some(started) = state.setup_started {
+                let seconds = started.elapsed().as_secs();
+                let minutes = seconds.checked_div(60).unwrap_or_default();
+                let rest = seconds.checked_rem(60).unwrap_or_default();
+                global.set_elapsed(format!("{minutes}:{rest:02}").into());
+            }
         }
     });
 }
@@ -883,6 +1167,32 @@ pub(super) fn wire(app: &App, status: Option<HostStatus>) {
     check.set_available(available());
     check.set_managed(managed());
     check.set_blocked(preference_path().as_deref().and_then(|path| blocked(path).ok().flatten()).unwrap_or(false));
+    let weak = app.as_weak();
+    check.on_automatic(move |yes| { if let Some(app) = weak.upgrade() { answer_automatic(&app, yes); } });
+    let weak = app.as_weak();
+    check.on_sync_during_check(move |now| { if let Some(app) = weak.upgrade() { answer_sync(&app, now); } });
+    let weak = app.as_weak();
+    check.on_work_offline(move || {
+        if let Some(app) = weak.upgrade() {
+            if STATE.with(|state| state.borrow().setup == Some(SetupStage::Failed)) {
+                submit_decision(&app, Decision::Offline);
+            }
+        }
+    });
+    let weak = app.as_weak();
+    check.on_dismiss_notice(move || {
+        if let Some(app) = weak.upgrade() {
+            STATE.with(|state| {
+                let mut state = state.borrow_mut();
+                if state.setup == Some(SetupStage::DirectNotice) { state.setup = None; }
+            });
+            show(&app);
+        }
+    });
+    let weak = app.as_weak();
+    check.on_details(move || {
+        if let Some(app) = weak.upgrade() { app.global::<ConnectionCheck>().set_open(true); }
+    });
     let weak = app.as_weak();
     check.on_begin(move || { if let Some(app) = weak.upgrade() { begin(&app); } });
     let weak = app.as_weak();
@@ -914,22 +1224,6 @@ pub(super) fn wire(app: &App, status: Option<HostStatus>) {
             app.set_tor_mode(Mode::Own.index());
         }
     });
-    if available() {
-        STATE.with(|state| {
-            let mut state = state.borrow_mut();
-            let route = state.status.as_ref().map(|status| status.route);
-            state.startup = match route {
-                Some(Route::Pending) => Some(CheckKind::Foreground),
-                Some(Route::Tor(_)) => Some(CheckKind::Startup),
-                Some(Route::Direct) => {
-                    let (probe, no_ask) = preference_path().as_deref().and_then(|path| count_direct_launch(path).ok()).unwrap_or_default();
-                    state.no_ask = no_ask;
-                    probe.then_some(CheckKind::Background)
-                }
-                None => None,
-            };
-        });
-    }
     show(app);
 }
 
@@ -937,6 +1231,62 @@ pub(super) fn wire(app: &App, status: Option<HostStatus>) {
 mod tests {
     use super::*;
     use crate::checked::{Checked, TestResult};
+
+    #[test]
+    fn the_dashboard_waits_for_each_setup_answer() {
+        for (setup, waiting) in [
+            (None, false),
+            (Some(SetupStage::Automatic), true),
+            (Some(SetupStage::Sync), true),
+            (Some(SetupStage::Running), false),
+            (Some(SetupStage::Offline), false),
+        ] {
+            STATE.with(|state| state.borrow_mut().setup = setup);
+            assert_eq!(requires_setup_answer(), waiting);
+        }
+    }
+
+    #[test]
+    fn an_open_wallet_can_repeat_the_check_on_every_saved_route() -> TestResult {
+        for way in ["pending", "direct", "tor", "obfs4", "snowflake", "own"] {
+            let bridges = if matches!(way, "obfs4" | "snowflake" | "own") { "saved recipe" } else { "" };
+            let status = HostStatus::read(&json!({
+                "way":way, "bridges":bridges, "network":"test", "nostr_enabled":false,
+                "direct_consent":(way == "direct").then_some(7)
+            })).checked()?;
+            let mut state = State { status: Some(status), ..Default::default() };
+            assert!(!state.can_repeat_check());
+            state.unlocked = true;
+            assert!(state.can_repeat_check(), "{way}");
+            state.setup = Some(SetupStage::Automatic);
+            assert!(!state.can_repeat_check());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn success_card_is_visible_until_exactly_ten_seconds() -> Result<(), Box<dyn std::error::Error>> {
+        use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+        let app = App::new()?;
+        let check = app.global::<ConnectionCheck>();
+        let started = Instant::now();
+        STATE.with(|state| *state.borrow_mut() = State {
+            setup: Some(SetupStage::Success),
+            setup_completed: Some(started),
+            ..State::default()
+        });
+        show(&app);
+        tick_at(&app, started.checked_add(Duration::from_millis(9_999)).checked()?);
+        assert_eq!(check.get_setup_stage(), SetupStage::Success);
+        assert!(check.get_has_card());
+        tick_at(&app, started.checked_add(Duration::from_secs(10)).checked()?);
+        assert_eq!(check.get_setup_stage(), SetupStage::Hidden);
+        assert!(!check.get_has_card());
+        assert!(STATE.with(|state| state.borrow().setup_completed.is_none()));
+        Ok(())
+    }
 
     #[test]
     fn saved_route_and_blocking_answer_define_a_bounded_attempt_order() {
@@ -1011,7 +1361,7 @@ mod tests {
         let check = Check {
             targets: Targets {
                 chain: PathBuf::new(), transport: None, scratch: PathBuf::new(), network: "test",
-                relays: String::new(), peers: String::new(), nostr,
+                relays: vec!["wss://first.invalid".into(), "wss://second.invalid".into()], peers: String::new(), nostr,
             },
             own: String::new(),
             saved: None,
@@ -1024,24 +1374,28 @@ mod tests {
                 bridges: "".into(),
                 began: Instant::now(),
                 cancelled: Arc::new(AtomicBool::new(cancelled)),
+                node_ready: Arc::new(AtomicBool::new(false)),
                 reply,
             }),
-            node_replied: false,
             stopped,
         };
         (send, State { check: Some(check), ..Default::default() })
     }
 
     #[test]
-    fn one_route_needs_both_replies_unless_nostr_is_off() -> TestResult {
-        for (nostr, relay, passed) in [(true, true, true), (true, false, false), (false, false, true)] {
+    fn first_working_tor_route_keeps_only_answering_relays() -> TestResult {
+        for (nostr, mask) in [(true, 2), (true, 0), (false, 0)] {
             let (send, mut state) = test_attempt(nostr, false, false);
             assert!(matches!(advance(&mut state), Step::Refresh));
-            send.send(Evidence { node: true, relay }).checked()?;
-            let step = advance(&mut state);
-            assert_eq!(matches!(step, Step::Success(_)), passed);
-            if !passed { assert_eq!(state.outcome, Some(Outcome::NodeOnly)); }
+            send.send(Evidence { node: true, mask }).checked()?;
+            let Step::Success(proof) = advance(&mut state) else { return Err("missing Tor proof".into()); };
+            assert_eq!(proof.relay_total, 2);
+            let expected: Vec<String> = if mask == 2 { vec!["wss://second.invalid".into()] } else { Vec::new() };
+            assert_eq!(proof.relays, expected);
         }
+        assert_eq!(relay_receipt("relay-mask 2"), Some(2));
+        assert!(relay_receipt("relay-mask 1024").is_none());
+        assert!(relay_receipt("relay-mask 1\nextra").is_none());
         Ok(())
     }
 
@@ -1049,7 +1403,7 @@ mod tests {
     fn a_skipped_or_stopped_probe_cannot_activate_a_route() -> TestResult {
         for (cancelled, stopped, expected) in [(true, false, Some(Outcome::NoReply)), (true, true, None)] {
             let (send, mut state) = test_attempt(true, cancelled, stopped);
-            send.send(Evidence { node: true, relay: true }).checked()?;
+            send.send(Evidence { node: true, mask: 2 }).checked()?;
             assert!(matches!(advance(&mut state), Step::Refresh));
             assert!(state.check.is_none());
             assert_eq!(state.outcome, expected);
@@ -1062,6 +1416,7 @@ mod tests {
         let mut proof = Success {
             mode: Mode::Direct, bridges: String::new(), expected: Route::Direct, revision: Some(3),
             network: "test", nostr: true, kind: CheckKind::Background,
+            relays: Vec::new(), relay_total: 0,
         };
         assert!(!proof.apply_immediately());
         proof.kind = CheckKind::Foreground;
@@ -1086,6 +1441,7 @@ mod tests {
         let proof = Success {
             mode: Mode::Obfs4, bridges: keep.1.to_string(), expected: Route::Direct,
             revision: Some(4), network: "test", nostr: false, kind: CheckKind::Background,
+            relays: Vec::new(), relay_total: 0,
         };
         let status = |revision, network| HostStatus::read(&json!({
             "way":"direct", "network":network, "revision":revision, "nostr_enabled":false,

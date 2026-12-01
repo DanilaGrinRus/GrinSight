@@ -1,6 +1,7 @@
 //! Unified route and the local consent that allows clearnet connections.
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -12,6 +13,7 @@ const FILE: &str = "connection-route.json";
 const VERSION: u8 = 1;
 const LIMIT: u64 = 360_512;
 const LEGACY_UI_LIMIT: u64 = 16_384;
+pub(crate) const DEFAULT_RELAYS: &str = "wss://relay.floonet.dev\nwss://relay.damus.io\nwss://nos.lol";
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -60,6 +62,63 @@ pub(crate) struct Route {
     pub(crate) revision: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) migration: Option<Migration>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    asked: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    declined_automatic: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) verified_relays: Option<RelaySelection>,
+}
+
+fn is_false(value: &bool) -> bool { !value }
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct RelaySelection {
+    inputs: [u8; 32],
+    pub(crate) relays: Vec<String>,
+}
+
+impl RelaySelection {
+    pub(crate) fn candidates<'a>(payment: &'a str, chat: &'a str) -> Vec<&'a str> {
+        let mut candidates = Vec::new();
+        for relay in payment.lines().chain(chat.lines()) {
+            if !candidates.contains(&relay) { candidates.push(relay); }
+        }
+        candidates
+    }
+
+    fn inputs(payment: &str, chat: &str) -> [u8; 32] {
+        Sha256::digest(json!([payment, chat]).to_string()).into()
+    }
+
+    pub(crate) fn new(relays: Vec<String>, payment: &str, chat: &str) -> Option<Self> {
+        let selection = Self { inputs: Self::inputs(payment, chat), relays };
+        let candidates = Self::candidates(payment, chat);
+        (selection.valid() && selection.relays.iter().all(|relay| candidates.contains(&relay.as_str())))
+            .then_some(selection)
+    }
+
+    fn valid(&self) -> bool {
+        let unique: std::collections::BTreeSet<_> = self.relays.iter().collect();
+        self.relays.len() <= 10 && unique.len() == self.relays.len()
+            && self.relays.iter().all(|relay| relay.lines().count() == 1 &&
+                crate::RelayPreferences::with_lists(false, relay, "", "", false)
+                    .is_ok_and(|parsed| parsed.relay == *relay))
+    }
+
+    pub(crate) fn matches(&self, payment: &str, chat: &str) -> bool {
+        self.inputs == Self::inputs(payment, chat)
+    }
+
+    pub(crate) fn effective(&self, payment: &str, chat: &str) -> (String, String) {
+        let Some(first) = self.relays.first() else { return (DEFAULT_RELAYS.into(), DEFAULT_RELAYS.into()) };
+        let selected = |role: &str| {
+            let mut active = role.lines().filter(|candidate| self.relays.iter().any(|relay| relay == candidate)).peekable();
+            if active.peek().is_none() { first.clone() } else { active.collect::<Vec<_>>().join("\n") }
+        };
+        (selected(payment), selected(chat))
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -72,13 +131,20 @@ pub(crate) struct Checked {
 
 impl Default for Route {
     fn default() -> Self {
-        Self { version: VERSION, way: Way::Pending, bridges: String::new(), checked: None, direct_consent: None, revision: 0, migration: None }
+        Self {
+            version: VERSION, way: Way::Pending, bridges: String::new(), checked: None, direct_consent: None,
+            revision: 0, migration: None, asked: false, declined_automatic: false, verified_relays: None,
+        }
     }
 }
 
 impl Route {
     pub(crate) fn pending(revision: u64) -> Self {
         Self { revision, ..Self::default() }
+    }
+
+    pub(crate) fn pending_answered(revision: u64) -> Self {
+        Self { asked: true, ..Self::pending(revision) }
     }
 
     pub(crate) fn view(&self) -> Value {
@@ -89,11 +155,13 @@ impl Route {
             "direct_consent": self.direct_consent,
             "revision": self.revision,
             "migration": self.migration,
+            "asked": self.asked || self.way != Way::Pending,
+            "declined_automatic": self.declined_automatic,
         })
     }
 
-    pub(crate) fn direct(revision: u64, now: u64) -> Option<Self> {
-        let route = Self { way: Way::Direct, direct_consent: Some(now), revision, ..Self::default() };
+    pub(crate) fn direct(revision: u64, now: u64, declined_automatic: bool) -> Option<Self> {
+        let route = Self { way: Way::Direct, direct_consent: Some(now), revision, declined_automatic, ..Self::default() };
         route.valid().then_some(route)
     }
 
@@ -109,6 +177,9 @@ impl Route {
             || self.checked.as_ref().is_some_and(|check| check.at == 0 || !matches!(check.network.as_str(), "main" | "test"))
             || (self.migration == Some(Migration::PreviousDirect) && self.way != Way::Pending)
             || (self.migration == Some(Migration::UnreadableBridges) && self.way != Way::Tor)
+            || (self.declined_automatic && self.way != Way::Direct)
+            || self.verified_relays.as_ref().is_some_and(|selection|
+                !self.way.uses_tor() || self.checked.is_none() || !selection.valid())
         {
             return false;
         }
@@ -126,8 +197,16 @@ pub(crate) fn timestamp() -> Option<u64> {
     SystemTime::now().duration_since(UNIX_EPOCH).ok().map(|elapsed| elapsed.as_secs()).filter(|now| *now > 0)
 }
 
+fn uses_app_layout(profile: &Path) -> bool {
+    profile.file_name().is_some_and(|name| name == "profile")
+}
+
 pub(crate) fn path(profile: &Path) -> Option<PathBuf> {
-    Some(profile.parent()?.join(FILE))
+    // Packaged applications give each wallet its own data directory with
+    // one `profile` child. A named CLI wallet can share a parent with other
+    // wallets and must neither read nor overwrite their adjacent settings.
+    let directory = if uses_app_layout(profile) { profile.parent()? } else { profile };
+    Some(directory.join(FILE))
 }
 
 fn absent(path: &Path) -> bool {
@@ -147,7 +226,7 @@ pub(crate) fn open_locked(profile: &Path, _lease: &crate::profile::Lease) -> Rou
     let Some(path) = path(profile) else { return Route::default() };
     if !absent(&path) || !crate::profile::exists(profile) { return load(&path); }
     let Some(directory) = path.parent() else { return Route::default() };
-    let route = migrate(directory);
+    let route = if uses_app_layout(profile) { migrate(directory) } else { Route::default() };
     let _ = save_inner(&path, &route, false);
     // An unsuccessful write never grants the in-memory route. A concurrent
     // writer wins even when its different profile shares this directory.
@@ -155,14 +234,11 @@ pub(crate) fn open_locked(profile: &Path, _lease: &crate::profile::Lease) -> Rou
 }
 
 /// Record fresh creation before publishing a vault. On restart a new wallet
-/// left pending must not be mistaken for an older installation.
+/// left pending must not be mistaken for an older installation or inherit a
+/// connection preference from a previously deleted wallet.
 pub(crate) fn initialize_new(profile: &Path, _lease: &crate::profile::Lease) -> io::Result<()> {
     let Some(path) = path(profile) else { return Ok(()) };
-    if !absent(&path) { return Ok(()); }
-    match save_inner(&path, &Route::default(), false) {
-        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Ok(()),
-        result => result,
-    }
+    save(&path, &Route::default())
 }
 
 fn migrate(directory: &Path) -> Route {
@@ -271,7 +347,7 @@ mod tests {
         assert_eq!(load(&path).way, Way::Pending);
         std::fs::write(&path, r#"{"version":1,"way":"direct","bridges":"","checked":null,"direct_consent":null,"revision":17}"#)?;
         assert_eq!(load(&path).way, Way::Pending);
-        let approved = Route::direct(1, 12345).ok_or_else(|| io::Error::other("expected route"))?;
+        let approved = Route::direct(1, 12345, false).ok_or_else(|| io::Error::other("expected route"))?;
         save(&path, &approved)?;
         assert_eq!(load(&path), approved);
         let check = Checked { at: 12346, network: "test".into(), endpoints: [1; 32] };

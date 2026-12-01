@@ -65,11 +65,11 @@ const DELIVERY_SLICE: Duration = Duration::from_secs(2);
 /// starting points. More wait for the next call, so that a long catch-up
 /// does not keep the interface waiting.
 pub const MAX_CHAIN_STEPS: usize = 64;
-/// Most pieces of the old outputs read in one `paycore.chain.sync`, and the
-/// longest it goes on reading them: other requests wait meanwhile.
+/// Most pieces of the old outputs read in one `paycore.chain.sync`.
 pub const MAX_OLD_PIECES: usize = 64;
-/// See [`MAX_OLD_PIECES`].
-pub const OLD_BUDGET: Duration = Duration::from_secs(1);
+/// Time one sync round may spend waiting for the next verified block or
+/// starting more work before returning to queued wallet requests.
+pub const CHAIN_SYNC_BUDGET: Duration = Duration::from_millis(300);
 /// For this long after a piece of old outputs was read, the next piece is
 /// taken to be on its way: `paycore.chain.sync` that meets a piece which is
 /// not there yet still says `more`, and the next round follows without the
@@ -453,6 +453,10 @@ pub struct Bridge<D: Dir, G: Guard, K: Keychain> {
     slatepack: bool,
     /// Where verified blocks come from, if the host has a chain layer.
     feed: Option<Box<dyn ChainFeed>>,
+    /// A rollback below the journal floor needs a fresh verified anchor.
+    awaiting_chain_anchor: bool,
+    /// Which additional sync request to finish before asking for another block.
+    chain_sync_tail: Option<SyncTail>,
     /// Starts the transport whenever the identity or the contacts change.
     factory: Option<ports::MailboxFactory>,
     /// Why the transport is not running, if the factory failed.
@@ -496,6 +500,13 @@ struct Asked {
     not_ready: u64,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SyncTail {
+    OldOutputs { full: bool },
+    OldCleanup,
+    HistoricalKernel,
+}
+
 impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     /// Wrap a core the host has opened.
     pub fn new(core: Core<D, G, K>, mut ports: Ports) -> Self {
@@ -518,6 +529,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             phrases: contact_phrase::Phrases::default(),
             slatepack: false,
             feed: None,
+            awaiting_chain_anchor: false,
+            chain_sync_tail: None,
             factory: None,
             transport_error: None,
             asked: Asked::default(),
@@ -539,6 +552,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     /// one, chain facts reach the core only through [`Bridge::core_mut`].
     pub fn set_chain_feed(&mut self, feed: Box<dyn ChainFeed>) {
         self.feed = Some(feed);
+        self.awaiting_chain_anchor = false;
+        self.chain_sync_tail = None;
     }
 
     /// Change for how long after a piece of old outputs the next one is
@@ -637,6 +652,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         install: impl FnOnce() -> std::io::Result<()>,
     ) -> std::io::Result<()> {
         self.at_tip = false;
+        self.awaiting_chain_anchor = false;
+        self.chain_sync_tail = None;
         if let Some(feed) = self.feed.as_mut() {
             feed.suspend_network();
         }
@@ -1832,20 +1849,39 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         // until this call has run to "nothing new", the wallet may be behind
         self.at_tip = false;
         let feed = self.feed.as_mut().ok_or_else(no_chain)?;
+        let began = Instant::now();
+        let remaining = || CHAIN_SYNC_BUDGET.saturating_sub(began.elapsed());
+        let resuming = self.chain_sync_tail.take();
         let (mut applied, mut rolled_back, mut reanchored, mut unknown) = (0u32, 0u32, false, false);
         let mut left = MAX_CHAIN_STEPS;
         let mut at_tip = false;
         self.asked.rounds = self.asked.rounds.saturating_add(1);
-        let more = loop {
-            if left == 0 {
+        let more = resuming.is_some() || loop {
+            let budget = remaining();
+            if left == 0 || budget.is_zero() {
                 break true;
             }
             left = left.saturating_sub(1);
-            let at = self.core.tip().map(|(height, hash)| Tip { height, hash });
+            let at = if self.awaiting_chain_anchor {
+                None
+            } else {
+                self.core.tip().map(|(height, hash)| Tip { height, hash })
+            };
             let asking = Instant::now();
-            let step = feed.next(at);
-            self.asked.steps = self.asked.steps.saturating_add(1);
+            let answer = feed.next_in_slice(at, budget);
             self.asked.steps_took = self.asked.steps_took.saturating_add(asking.elapsed());
+            if matches!(answer, Ok(None)) {
+                break true;
+            }
+            self.asked.steps = self.asked.steps.saturating_add(1);
+            let step = answer.and_then(|step| step.ok_or(chain_port::Unknown));
+            if self.awaiting_chain_anchor {
+                self.awaiting_chain_anchor = false;
+                if !matches!(step, Ok(Step::Reanchor(_))) {
+                    unknown = true;
+                    break false;
+                }
+            }
             match step {
                 Err(_) => {
                     // not "nothing new": the chain layer could not say
@@ -1878,16 +1914,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                         // This branch cannot be reached by undo. A fresh-position
                         // query is answered from the feed's verified active archive.
                         // Keep the old state until that archive is actually available.
-                        let asking = Instant::now();
-                        let anchor = feed.next(None);
-                        self.asked.steps = self.asked.steps.saturating_add(1);
-                        self.asked.steps_took = self.asked.steps_took.saturating_add(asking.elapsed());
-                        let Ok(Step::Reanchor(tip)) = anchor else {
-                            unknown = true;
-                            break false;
-                        };
-                        self.core.chain_reanchor(tip.height, tip.hash)?;
-                        reanchored = true;
+                        self.awaiting_chain_anchor = true;
                     } else {
                         self.core.chain_rollback(to)?;
                         rolled_back = rolled_back.saturating_add(1);
@@ -1907,11 +1934,15 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         // the chain layer has: a piece says what is unspent after the last
         // of them.
         let (mut read, mut more_old) = (0usize, false);
-        if at_tip {
-            let started = Instant::now();
+        if at_tip || matches!(resuming, Some(SyncTail::OldOutputs { .. })) {
+            let mut full = resuming == Some(SyncTail::OldOutputs { full: true });
             while let Some((next, since)) = self.core.old_search().and_then(|s| Some((s.next?, s.since))) {
                 self.old_cache_released = false;
-                if read >= MAX_OLD_PIECES || started.elapsed() >= OLD_BUDGET {
+                let budget = remaining();
+                if read >= MAX_OLD_PIECES || budget.is_zero() {
+                    if full {
+                        self.chain_sync_tail = Some(SyncTail::OldOutputs { full });
+                    }
                     more_old = true;
                     break;
                 }
@@ -1923,20 +1954,20 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 // A wallet that knew its outputs up to a block says so:
                 // what was there by that block may come without range
                 // proofs, and is not fetched from anybody.
-                let mut answer = match since {
-                    Some((height, hash)) => feed.old_outputs_since(next, Tip { height, hash }),
-                    None => feed.old_outputs(next),
-                };
-                if answer.as_ref().is_ok_and(|old| old.bare && old.answers_since(next)
-                    && old.outputs.iter().any(|o| self.core.archive_position_changed(&o.commit, o.pos)))
-                {
-                    answer = feed.old_outputs(next).and_then(|old| old.answers(next).then_some(old).ok_or(chain_port::Unknown));
-                }
+                let since = since.filter(|_| !full).map(|(height, hash)| Tip { height, hash });
+                let answer = feed.old_outputs_in_slice(next, since, budget);
                 self.asked.pieces_took = self.asked.pieces_took.saturating_add(asking.elapsed());
-                let Ok(old) = answer else {
-                    self.asked.not_ready = self.asked.not_ready.saturating_add(1);
-                    more_old = self.old_read_at.is_some_and(|at| at.elapsed() < self.old_coming_for);
-                    break;
+                let old = match answer {
+                    Ok(Some(old)) => old,
+                    Ok(None) => {
+                        self.chain_sync_tail = Some(SyncTail::OldOutputs { full });
+                        break;
+                    }
+                    Err(_) => {
+                        self.asked.not_ready = self.asked.not_ready.saturating_add(1);
+                        more_old = self.old_read_at.is_some_and(|at| at.elapsed() < self.old_coming_for);
+                        break;
+                    }
                 };
                 self.asked.pieces = self.asked.pieces.saturating_add(1);
                 if !(if since.is_some() { old.answers_since(next) } else { old.answers(next) }) {
@@ -1946,6 +1977,10 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     // the chain layer has a block the wallet has not: that first
                     more_old = true;
                     break;
+                }
+                if old.bare && old.outputs.iter().any(|o| self.core.archive_position_changed(&o.commit, o.pos)) {
+                    full = true;
+                    continue;
                 }
                 let mut piece = OldPiece {
                     piece: next,
@@ -1966,25 +2001,42 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 self.core.old_apply(&piece)?;
                 read = read.saturating_add(1);
                 self.old_read_at = Some(Instant::now());
+                full = false;
+                if !at_tip {
+                    break;
+                }
             }
         }
-        if !self.old_cache_released && self.core.old_search().is_some_and(|s| s.next.is_none()) {
-            self.old_cache_released = feed.checkpoint_control(r#"{"action":"old_search_committed"}"#).is_ok();
+        let budget = remaining();
+        if (at_tip || resuming == Some(SyncTail::OldCleanup)) && self.chain_sync_tail.is_none()
+            && !budget.is_zero() && !self.old_cache_released && self.core.old_search().is_some_and(|s| s.next.is_none())
+        {
+            match feed.release_old_cache_in_slice(budget) {
+                Some(released) => self.old_cache_released = released,
+                None => self.chain_sync_tail = Some(SyncTail::OldCleanup),
+            }
         }
         if reanchored || rolled_back > 0 {
             self.kernel_history.clear();
         }
         let mut more_kernels = false;
-        if at_tip && self.core.old_search().is_none_or(|search| search.next.is_none()) {
+        let budget = remaining();
+        if (at_tip || resuming == Some(SyncTail::HistoricalKernel)) && self.chain_sync_tail.is_none()
+            && !budget.is_zero() && self.core.old_search().is_none_or(|search| search.next.is_none())
+        {
             if let Some((height, hash)) = self.core.tip() {
-                more_kernels = self.kernel_history.read(
+                match self.kernel_history.read(
                     feed.as_mut(),
                     Tip { height, hash },
                     self.core.historical_kernel_candidates(),
-                );
+                    budget,
+                ) {
+                    Some(more) => more_kernels = more,
+                    None => self.chain_sync_tail = Some(SyncTail::HistoricalKernel),
+                }
             }
         }
-        self.at_tip = at_tip;
+        self.at_tip = at_tip && self.chain_sync_tail.is_none();
         // The journal is folded as it grows (5.5, K118): every block writes
         // a frame, and a journal never folded would grow without end and in
         // the end be too long to open.
@@ -2006,7 +2058,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         Ok(json!({
             "chain": events,
             "tip_height": tip_height,
-            "more": more || more_old || more_kernels,
+            "more": more || more_old || more_kernels || self.chain_sync_tail.is_some(),
             "unknown": unknown,
         }))
     }

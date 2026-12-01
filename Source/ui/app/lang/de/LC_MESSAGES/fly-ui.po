@@ -4154,6 +4154,7 @@ msgstr "Verbindungswege ausblenden"
 msgid "Hide the message key QR code"
 msgstr "QR-Code des Nachrichtenschlüssels ausblenden"
 
+#. runtime
 msgid "Nostr relays"
 msgstr "Nostr-Relays"
 
@@ -4465,6 +4466,76 @@ msgstr "Direkt verbinden"
 #. runtime
 msgid "Nostr settings changed in another window. Reopen the editor and try again."
 msgstr "Die Nostr-Einstellungen wurden in einem anderen Fenster geändert. Öffnen Sie den Editor erneut und versuchen Sie es noch einmal."
+
+msgid "Set up Tor and Nostr automatically?"
+msgstr "Tor und Nostr automatisch einrichten?"
+
+msgid "Yes"
+msgstr "Ja"
+
+msgid "The wallet will try each way to reach Tor in turn: directly, through obfs4 and Snowflake bridges. It will also check which Nostr relays answer. This usually takes 1–2 minutes. The working way is remembered; you can change it in Settings, under Connection."
+msgstr "Die Wallet versucht nacheinander, Tor direkt sowie über obfs4- und Snowflake-Brücken zu erreichen. Sie prüft auch, welche Nostr-Relays antworten. Das dauert normalerweise 1–2 Minuten. Der funktionierende Weg wird gespeichert. Sie können ihn in den Einstellungen unter „Verbindung“ ändern."
+
+msgid "If you choose No, Grin nodes and Nostr relays will see your device's IP address."
+msgstr "Wenn Sie „Nein“ wählen, sehen Grin-Knoten und Nostr-Relays die IP-Adresse Ihres Geräts."
+
+msgid "Start syncing the wallet while the check runs?"
+msgstr "Die Wallet schon während der Prüfung synchronisieren?"
+
+msgid "Until the check ends, the wallet will contact Grin nodes directly, and they will see your device's IP address. If you wait, your data updates in 1–2 minutes."
+msgstr "Bis zum Ende der Prüfung verbindet sich die Wallet direkt mit Grin-Knoten. Diese sehen die IP-Adresse Ihres Geräts. Wenn Sie warten, werden Ihre Daten in 1–2 Minuten aktualisiert."
+
+msgid "Nostr and outgoing payments wait until the check ends."
+msgstr "Nostr und ausgehende Zahlungen warten bis zum Ende der Prüfung."
+
+msgid "Start now"
+msgstr "Jetzt starten"
+
+msgid "Wait for the check"
+msgstr "Prüfung abwarten"
+
+msgid "Checking the connection…"
+msgstr "Verbindung wird geprüft…"
+
+msgid "Connection set up: {} · relays: {} of {}"
+msgstr "Verbindung eingerichtet: {} · Relays: {} von {}"
+
+msgid "Tor did not work directly or through bridges. Work without Tor?"
+msgstr "Tor war weder direkt noch über Brücken erreichbar. Ohne Tor arbeiten?"
+
+msgid "Work without Tor"
+msgstr "Ohne Tor arbeiten"
+
+msgid "Don't connect"
+msgstr "Nicht verbinden"
+
+msgid "Check interrupted"
+msgstr "Prüfung unterbrochen"
+
+msgid "Check again"
+msgstr "Erneut prüfen"
+
+#. runtime
+msgid "No Nostr relays answered"
+msgstr "Kein Nostr-Relay hat geantwortet"
+
+#. runtime
+msgid "The wallet will use its built-in relays. Check them in connection settings."
+msgstr "Die Wallet verwendet ihre voreingestellten Relays. Sie können sie in den Verbindungseinstellungen prüfen."
+
+#. runtime
+msgid "The wallet shows saved data."
+msgstr "Die Wallet zeigt die gespeicherten Daten an."
+
+#. runtime
+msgid "No connection"
+msgstr "Keine Verbindung"
+
+msgid "Without Tor, Grin nodes and Nostr relays see your device's address. You can turn Tor on in Settings, under Connection."
+msgstr "Ohne Tor sehen Grin-Knoten und Nostr-Relays die Adresse Ihres Geräts. Sie können Tor in den Einstellungen unter „Verbindung“ einschalten."
+
+msgid "Checks GitHub through Tor. Does not work without Tor."
+msgstr "Prüft GitHub über Tor. Ohne Tor ist keine Prüfung möglich."
 
 msgid "Checking the password…"
 msgstr "Passwort wird geprüft…"

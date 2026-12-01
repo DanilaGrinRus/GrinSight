@@ -1785,6 +1785,63 @@ msgstr "Открыть страницу выпуска"
 msgid "Nostr settings changed in another window. Reopen the editor and try again."
 msgstr "Настройки Nostr изменились в другом окне. Откройте редактор заново."
 
+msgid "Set up Tor and Nostr automatically?"
+msgstr "Определить настройки Tor и Nostr автоматически?"
+
+msgid "Yes"
+msgstr "Да"
+
+msgid "The wallet will try each way to reach Tor in turn: directly, through obfs4 and Snowflake bridges. It will also check which Nostr relays answer. This usually takes 1–2 minutes. The working way is remembered; you can change it in Settings, under Connection."
+msgstr "Кошелёк по очереди проверит, как выйти в сеть Tor: напрямую, через мосты obfs4 и Snowflake. Он также проверит, какие релеи Nostr отвечают. Обычно это 1–2 минуты. Найденный способ запомнится, поменять его можно в настройках, раздел «Подключение»."
+
+msgid "If you choose No, Grin nodes and Nostr relays will see your device's IP address."
+msgstr "Если выбрать «Нет», узлы Grin и релеи Nostr увидят IP-адрес вашего устройства."
+
+msgid "Start syncing the wallet while the check runs?"
+msgstr "Начать синхронизацию кошелька, пока идёт проверка?"
+
+msgid "Until the check ends, the wallet will contact Grin nodes directly, and they will see your device's IP address. If you wait, your data updates in 1–2 minutes."
+msgstr "Пока проверка не закончилась, кошелёк будет ходить к узлам Grin напрямую, и узлы увидят IP-адрес вашего устройства. Если дождаться, данные обновятся через 1–2 минуты."
+
+msgid "Nostr and outgoing payments wait until the check ends."
+msgstr "Nostr и отправка платежей подождут до окончания проверки."
+
+msgid "Start now"
+msgstr "Начать сейчас"
+
+msgid "Wait for the check"
+msgstr "Дождаться проверки"
+
+msgid "Checking the connection…"
+msgstr "Проверяем подключение…"
+
+msgid "Connection set up: {} · relays: {} of {}"
+msgstr "Подключение настроено: {} · релеи: {} из {}"
+
+msgid "Tor did not work directly or through bridges. Work without Tor?"
+msgstr "Tor не заработал ни напрямую, ни через мосты. Работать без Tor?"
+
+msgid "Work without Tor"
+msgstr "Работать без Tor"
+
+msgid "Don't connect"
+msgstr "Не подключаться"
+
+msgid "Check interrupted"
+msgstr "Проверка прервана"
+
+msgid "Check again"
+msgstr "Проверить снова"
+
+msgid "No connection"
+msgstr "Нет подключения"
+
+msgid "Without Tor, Grin nodes and Nostr relays see your device's address. You can turn Tor on in Settings, under Connection."
+msgstr "Без Tor узлы Grin и релеи Nostr видят адрес вашего устройства. Включить Tor можно в настройках, раздел «Подключение»."
+
+msgid "Checks GitHub through Tor. Does not work without Tor."
+msgstr "Проверяет GitHub через Tor. Без Tor не работает."
+
 msgid "Checking the password…"
 msgstr "Проверяем пароль…"
 

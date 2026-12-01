@@ -5,7 +5,7 @@ import { ChatPage, ChatBox, ChatWindow, OpsPage, SecuritySheet, PathLine, Wallet
 import { AddressLine, CreatePage, RestorePage, SendSheet, SlateSheet, SignSheet, ReceiveSheet, IncomingSheet, InvoiceSheet, ReleaseSheet, ContactSheet, OutputsSheet, Sheet, TextBox, Field, QrView } from "flows.slint";
 import { ReleaseNews, ReleaseFlag, UpdatePhase, UpdateSheet, WalletActions, WalletReleaseLine } from "wallet-header.slint";
 import { WalletGuide, WalletGuideData } from "wallet-guide.slint";
-import { ConnectionCheck, ConnectionCheckSheet, ConnectionStage, ConnectionReturnOffer } from "connection.slint";
+import { ConnectionCheck, ConnectionCheckSheet, ConnectionStage, SetupStage, ConnectionReturnOffer, ConnectionSetupCard, LoginConnectionQuestion } from "connection.slint";
 import { MyContactCard } from "contact-card.slint";
 import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
 
@@ -16,7 +16,7 @@ import "../fonts/DejaVuSansMono.ttf";
 import "../fonts/DejaVuSansMono-Bold.ttf";
 
 export { Theme, ThemeName, Device, Settings, Glaux, Files, Qr, Help, Find, ChatLine, OpLine, ChatWindow, ReleaseNews, UpdatePhase, WalletGuideData }
-export { ConnectionCheck, ConnectionStage }
+export { ConnectionCheck, ConnectionStage, SetupStage }
 export { ContactPayment }
 
 export struct ProfileSearchRow {
@@ -85,6 +85,7 @@ export struct Problem {
     open: bool,
     // the wallet's processes can be started anew for this one (O66)
     restart: bool,
+    retry-connection: bool,
 }
 
 // The whole path of following the chain, with the wallet's own numbers (О14).
@@ -185,7 +186,7 @@ component ReleaseOption inherits HorizontalLayout {
     VerticalLayout {
         horizontal-stretch: 1;
         Text { text: @tr("Check for new versions at startup"); color: Theme.text; font-size: 14px; wrap: word-wrap; }
-        Muted { text: ReleaseNews.save-error ? @tr("This choice could not be saved.") : @tr("Checks GitHub through Tor. Paused while Tor is off."); }
+        Muted { text: ReleaseNews.save-error ? @tr("This choice could not be saved.") : @tr("Checks GitHub through Tor. Does not work without Tor."); }
     }
     VerticalLayout { alignment: center; ToggleChip { enabled: root.enabled; text: ReleaseNews.enabled ? @tr("On") : @tr("Off"); selected: ReleaseNews.enabled; accessible-label: @tr("Check for new versions at startup"); clicked => { ReleaseNews.enable(!ReleaseNews.enabled); } } }
 }
@@ -637,6 +638,7 @@ component ProblemsCard inherits Card {
     in property <string> more;
     in property <string> collapsed-more;
     callback restart();
+    callback retry-connection();
     property <bool> collapsed: Settings.problems-collapsed;
     property <[Problem]> rows: root.collapsed ? root.featured-problems : root.problems;
     border-width: 0px;
@@ -666,6 +668,7 @@ component ProblemsCard inherits Card {
             if p.detail != "": Text { text: p.detail; color: Theme.muted; font-family: "DejaVu Sans Mono"; font-size: 12px; wrap: char-wrap; }
             Muted { text: p.help; font-size: 12px; }
             if p.restart: HorizontalLayout { alignment: start; Btn { size: S; text: @tr("Restart the wallet"); clicked => { root.restart(); } } }
+            if p.retry-connection: HorizontalLayout { alignment: start; Btn { size: S; text: @tr("Check again"); clicked => { root.retry-connection(); } } }
         }
         if root.collapsed-more != "" && root.collapsed: Muted { text: root.collapsed-more; font-size: 12px; }
         if root.more != "" && !root.collapsed: Muted { text: root.more; font-size: 12px; }
@@ -843,23 +846,18 @@ component RelayOptions inherits VerticalLayout {
     }
 }
 
-enum StartPanel { network, tor, nostr, updates }
+enum StartPanel { network, updates }
 
 component StartTabs inherits Segmented {
     in-out property <StartPanel> selected: network;
     in property <bool> enabled: true;
-    private property <bool> narrow: self.width < 355px;
-    private property <int> count: ReleaseNews.available ? 4 : 3;
     for tab[i] in [
         { label: @tr("Network"), panel: StartPanel.network },
-        { label: "Tor", panel: StartPanel.tor },
-        { label: "Nostr", panel: StartPanel.nostr },
         { label: @tr("Updates"), panel: StartPanel.updates },
     ]: Segment {
-        visible: i < root.count;
         enabled: root.enabled;
-        row: root.narrow ? floor(i / 2) : 0;
-        col: root.narrow ? mod(i, 2) : i;
+        row: 0;
+        col: i;
         text: tab.label;
         selected: root.selected == tab.panel;
         horizontal-stretch: 1;
@@ -992,12 +990,6 @@ component Login inherits Rectangle {
     in-out property <bool> options-open: false;
     property <StartPanel> options-panel: network;
     in-out property <bool> testnet: false;
-    in-out property <bool> direct-post: false;
-    // the two parts that can be switched off (O42)
-    in property <bool> tor-on: true;
-    in property <bool> nostr-on: true;
-    callback switch-tor(bool);
-    callback switch-nostr(bool);
     in property <string> start-point;
     in property <string> own-nodes;
     in property <string> version;
@@ -1023,10 +1015,6 @@ component Login inherits Rectangle {
     callback find-profiles();
     callback move-profile(int);
     callback select-profile(int);
-    // how Tor is reached, in words, and the window to change it
-    in property <string> tor-way;
-    callback tor-options();
-    callback direct-changed(bool);
     property <bool> shone: false;
     init => { shone = true; }
 
@@ -1196,7 +1184,8 @@ component Login inherits Rectangle {
             }
             if root.error != "": Text { text: root.error; color: Theme.warn; font-size: 14px; wrap: word-wrap; horizontal-alignment: center; }
             if Settings.save-failed || Settings.network-save-failed || Settings.apply-error != "": SettingsSaveError { enabled: !root.busy; }
-            if root.has-profile: Btn {
+            if ConnectionCheck.asking: LoginConnectionQuestion {}
+            if root.has-profile && !ConnectionCheck.asking: Btn {
                 kind: primary;
                 size: L;
                 busy: root.busy;
@@ -1249,42 +1238,7 @@ component Login inherits Rectangle {
                         note: root.start-point + "\n" + root.own-nodes;
                         VerticalLayout { alignment: center; Btn { enabled: !root.busy; text: @tr("Set"); clicked => { root.options(); } } }
                     }
-                    if root.options-panel == StartPanel.tor: OptionRow {
-                        enabled: !root.busy;
-                        title: "Tor";
-                        last: !root.tor-on;
-                        why: ConnectionCheck.managed
-                            ? @tr("Changing this setting opens a confirmation for the wallet's whole connection.")
-                            : @tr("Tor bridges help when Tor is blocked. Turning Tor off stops address payments and sends transactions directly to nodes, exposing your IP. Direct chat is a separate choice.");
-                        note: root.tor-on ? root.tor-way : (Device.phone
-                            ? @tr("Off · nodes will see the IP of this phone") : @tr("Off · nodes will see the IP of this computer"));
-                        HorizontalLayout {
-                            spacing: 10px;
-                            alignment: end;
-                            if root.tor-on: VerticalLayout { alignment: center; Btn { enabled: !root.busy; text: @tr("Bridges"); clicked => { root.tor-options(); } } }
-                            VerticalLayout { alignment: center; Toggle { on: root.tor-on; label: "Tor"; enabled: !root.busy; toggled(v) => { root.switch-tor(v); } } }
-                        }
-                    }
-                    if root.options-panel == StartPanel.tor && root.tor-on && !ConnectionCheck.managed: OptionRow {
-                        enabled: !root.busy;
-                        title: @tr("Send directly if Tor fails");
-                        last: true;
-                        why: @tr("On: if Tor does not work, a payment goes out without it and the node sees your address. Off: the wallet waits for Tor.");
-                        note: !root.direct-post ? "" : (Device.phone
-                            ? @tr("On · nodes will see the IP of this phone") : @tr("On · nodes will see the IP of this computer"));
-                        VerticalLayout { alignment: center; Toggle { on: root.direct-post; label: @tr("Send directly"); enabled: !root.busy; toggled(v) => { root.direct-changed(v); } } }
-                    }
-                    if root.options-panel == StartPanel.nostr: OptionRow {
-                        enabled: !root.busy;
-                        title: @tr("Messages (Nostr)");
-                        why: ConnectionCheck.managed ? ConnectionCheck.status
-                            : @tr("Choose Tor, Direct or SOCKS5 in Nostr relays. Contact payments without Tor require separate permission.");
-                        note: !root.nostr-on ? @tr("Off · payments to contacts go by hand") : Settings.chat-proxy != "" ? "SOCKS5" : Settings.direct-chat ? @tr("Direct chat") : root.tor-on ? @tr("On") : @tr("Do not work without Tor");
-                        last: true;
-                        VerticalLayout { alignment: center; Toggle { on: root.nostr-on; label: "Nostr"; enabled: !root.busy; toggled(v) => { root.switch-nostr(v); } } }
-                    }
-                    if root.options-panel == StartPanel.nostr: RelayOptions { enabled: !root.busy; }
-                    if root.options-panel == StartPanel.updates && ReleaseNews.available: ReleaseOption { enabled: !root.busy; }
+                    if root.options-panel == StartPanel.updates: ReleaseOption { enabled: !root.busy && ReleaseNews.available; }
                     if root.profile-search-enabled: VerticalLayout {
                         spacing: 5px;
                         Btn {
@@ -2633,6 +2587,7 @@ component Dashboard inherits Rectangle {
                 dashboard-deck := VerticalLayout {
                     spacing: root.deck-gap;
                     alignment: start;
+                    if ConnectionCheck.has-card: ConnectionSetupCard {}
                     HorizontalLayout {
                         spacing: root.deck-gap;
                         VerticalLayout {
@@ -2770,6 +2725,7 @@ component Dashboard inherits Rectangle {
             content-height: column.preferred-height;
             column := VerticalLayout {
                 width: parent.width;
+                if ConnectionCheck.has-card: ConnectionSetupCard {}
                 spacing: 10px;
                 alignment: start;
                 BalanceCard { scan-available: root.scan-available; balance: root.balance; balance-note: root.balance-note; incoming: root.incoming; verified: root.verified; verified-chip: root.verified-chip; verified-good: root.verified-good; narrow: true; open(n) => { root.open(n); } }
@@ -3275,14 +3231,9 @@ export component App inherits Window {
             move-profile(i) => { root.move-profile(i); }
             select-profile(i) => { root.select-profile(i); }
             testnet <=> root.testnet;
-            direct-post <=> root.direct-post;
-            tor-on: root.tor-on;
-            nostr-on: root.nostr-on;
-            switch-tor(v) => { root.switch-tor(v); }
-            switch-nostr(v) => { root.switch-nostr(v); }
             live: root.live;
             has-profile: root.has-profile;
-            busy: root.busy;
+            busy: root.busy || ConnectionCheck.asking;
             note: root.login-note;
             opening-elapsed: root.opening-elapsed;
             opening-loading: root.opening-loading;
@@ -3292,9 +3243,6 @@ export component App inherits Window {
             create => { root.go-create(); }
             restore => { root.go-restore(); }
             options => { root.open-own(); }
-            tor-way: root.tor-way;
-            tor-options => { root.open-tor(); }
-            direct-changed(v) => { root.direct-changed(v); }
         }
         if root.page == 2: CreatePage {
             step: root.create-step;
@@ -3540,6 +3488,7 @@ export component App inherits Window {
                 more: root.problems-more;
                 collapsed-more: root.problems-collapsed-more;
                 restart => { root.sheet = 0; root.restart-wallet(); }
+                retry-connection => { root.sheet = 0; ConnectionCheck.begin(); }
             }
         }
         if root.page == 1 && root.sheet == 14: ContactsSheet {

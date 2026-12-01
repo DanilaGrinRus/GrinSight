@@ -908,6 +908,8 @@ pub(crate) fn address_line(f: &Facts) -> (String, bool) {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Kind {
     NoAnswer,
+    OfflineConnection,
+    RelayProbeFallback,
     LegacyBridgesUnreadable,
     NoChain,
     ChainDown,
@@ -1022,6 +1024,14 @@ pub(crate) fn words(kind: Kind) -> (&'static str, &'static str) {
         Kind::NoAnswer => (
             tr("The wallet does not answer", "Кошелёк не отвечает"),
             tr("Wait a few seconds. If it stays, lock the wallet and open it again.", "Подождите несколько секунд. Если не проходит — выйдите и откройте кошелёк снова."),
+        ),
+        Kind::OfflineConnection => (
+            tr("No connection", "Нет подключения"),
+            tr("The wallet shows saved data.", "Кошелёк показывает сохранённые данные."),
+        ),
+        Kind::RelayProbeFallback => (
+            tr("No Nostr relays answered", "Ни один релей Nostr не ответил"),
+            tr("The wallet will use its built-in relays. Check them in connection settings.", "Кошелёк будет использовать встроенные релеи. Их можно проверить в настройках подключения."),
         ),
         Kind::LegacyBridgesUnreadable => (
             tr("Could not import the old Tor bridges", "Не удалось перенести прежние мосты Tor"),

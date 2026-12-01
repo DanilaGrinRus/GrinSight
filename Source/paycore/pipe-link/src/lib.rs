@@ -31,7 +31,7 @@
 use std::io::{self, Read, Write};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
-use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, TryRecvError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -176,6 +176,15 @@ pub struct Link {
     frames: Receiver<(Instant, Frame)>,
     child: Option<Child>,
     max_frame: usize,
+    request_until: Option<Instant>,
+}
+
+/// The state of a single request after a limited wait for the helper.
+pub enum Exchange {
+    /// The request is still in flight within its original deadline.
+    Pending,
+    /// The request has finished. `None` means the link closed or timed out.
+    Complete(Option<(u8, Vec<u8>)>),
 }
 
 /// A helper that has been told its configuration and has not answered yet.
@@ -288,7 +297,7 @@ impl Link {
             .map_err(|_| "the I/O thread could not be started".to_string())?;
         to_peer.try_send(first).map_err(|_| "could not start the link".to_string())?;
         Ok(Starting {
-            link: Some(Link { to_peer: Some(to_peer), frames, child: None, max_frame }),
+            link: Some(Link { to_peer: Some(to_peer), frames, child: None, max_frame, request_until: None }),
             until,
             version,
         })
@@ -382,6 +391,7 @@ impl Link {
 
     /// Stop talking: close our end and, if we started the process, end it.
     pub fn hang_up(&mut self) {
+        self.request_until = None;
         self.to_peer = None;
         if let Some(mut child) = self.child.take() {
             let _ = child.kill();
@@ -389,23 +399,54 @@ impl Link {
         }
     }
 
-    /// One request, one answer, within `wait`. Any trouble ends the
-    /// conversation for good: later calls return `None` at once.
-    pub fn exchange(&mut self, tag: u8, payload: &[u8], wait: Duration) -> Option<(u8, Vec<u8>)> {
-        let until = Instant::now().checked_add(wait);
+    /// Start one request. If another request is in flight, leave it alone
+    /// and refuse the new one. `timeout` is the helper's original budget.
+    pub fn begin_exchange(&mut self, tag: u8, payload: &[u8], timeout: Duration) -> bool {
+        if self.request_until.is_some() { return false; }
+        let Some(until) = Instant::now().checked_add(timeout) else {
+            self.hang_up();
+            return false;
+        };
         if payload.len().checked_add(1).is_none_or(|n| n > self.max_frame || u32::try_from(n).is_err()) {
             self.hang_up();
-            return None;
+            return false;
         }
         let request = Outgoing { tag, payload: payload.to_vec() };
-        if self.to_peer.as_ref()?.try_send(request).is_err() {
+        if self.to_peer.as_ref().is_none_or(|peer| peer.try_send(request).is_err()) {
             self.hang_up();
-            return None;
+            return false;
         }
-        let left = until.map(|end| end.saturating_duration_since(Instant::now())).unwrap_or_default();
-        match self.frames.recv_timeout(left).ok().and_then(|reply| within(reply, until)) {
-            Some(frame) => Some(frame),
-            None => {
+        self.request_until = Some(until);
+        true
+    }
+
+    /// Wait at most `budget` for the in-flight request, leaving the same
+    /// answer in flight if the budget expires before the original deadline.
+    pub fn wait_exchange(&mut self, budget: Duration) -> Exchange {
+        let Some(until) = self.request_until else { return Exchange::Complete(None) };
+        let wait = budget.min(until.saturating_duration_since(Instant::now()));
+        match self.frames.recv_timeout(wait) {
+            Ok(reply) => {
+                self.request_until = None;
+                let result = within(reply, Some(until));
+                if result.is_none() { self.hang_up(); }
+                Exchange::Complete(result)
+            }
+            Err(RecvTimeoutError::Timeout) if Instant::now() < until => Exchange::Pending,
+            Err(_) => {
+                self.hang_up();
+                Exchange::Complete(None)
+            }
+        }
+    }
+
+    /// One request, one answer, within `wait`. Any trouble ends the
+    /// conversation for good. A split exchange in flight is left alone.
+    pub fn exchange(&mut self, tag: u8, payload: &[u8], wait: Duration) -> Option<(u8, Vec<u8>)> {
+        if !self.begin_exchange(tag, payload, wait) { return None; }
+        match self.wait_exchange(wait) {
+            Exchange::Complete(answer) => answer,
+            Exchange::Pending => {
                 self.hang_up();
                 None
             }

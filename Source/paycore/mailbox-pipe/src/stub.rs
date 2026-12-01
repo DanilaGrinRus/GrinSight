@@ -157,6 +157,16 @@ pub fn run() {
             Some(shared) => PathBuf::from(shared),
             None => PathBuf::from(&config.data_dir),
         };
+        if dir.join("ready-after-chain-next").exists() {
+            use std::time::{Duration, Instant};
+            let started = Instant::now();
+            while !dir.join("next-waiting").exists() {
+                if started.elapsed() >= Duration::from_secs(8) {
+                    return Err("the test chain did not start its request".into());
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        }
         // Tor bridges it was given, kept for the tests to look at
         if !config.tor_bridges.is_empty() {
             let _ = std::fs::create_dir_all(&config.data_dir);

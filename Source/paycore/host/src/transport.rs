@@ -52,6 +52,15 @@ pub struct Launcher {
     pub off: crate::chain::TorSwitch,
 }
 
+impl Launcher {
+    pub(crate) fn active_relays(&self) -> (String, String) {
+        self.off.route().and_then(|route| route.verified_relays)
+            .filter(|selection| selection.matches(&self.relay, &self.chat_relay))
+            .map_or_else(|| (self.relay.clone(), self.chat_relay.clone()),
+                |selection| selection.effective(&self.relay, &self.chat_relay))
+    }
+}
+
 /// What the transport is doing, for the interface.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Phase {
@@ -173,6 +182,7 @@ impl HostMailbox {
 
     fn launch(&mut self) {
         self.config.tor_bridges = self.launcher.off.bridge_text();
+        (self.config.relay, self.config.chat_relay) = self.launcher.active_relays();
         if let Some(way) = self.launcher.off.way() {
             self.config.direct_chat = way == Way::Direct;
             self.config.payments_without_tor = way == Way::Direct;
@@ -209,11 +219,10 @@ impl HostMailbox {
         });
     }
 
-    /// Move the state on and return the transport if it can be asked.
-    fn live(&mut self) -> Option<&mut PipeMailbox> {
+    fn advance_launch(&mut self) {
         // K193: the switch decides first, in both directions, at once
         if self.launcher.invalid_preferences {
-            return None;
+            return;
         }
         match (self.network_blocked(), matches!(self.stage, Stage::Off)) {
             (true, false) => self.rest(),
@@ -226,14 +235,15 @@ impl HostMailbox {
             }
             _ => {}
         }
-        let mut became_ready = false;
         match &mut self.stage {
             Stage::Off => {}
             Stage::Starting(starting) => match starting.poll() {
                 None => {}
                 Some(Ok(mailbox)) => {
                     self.stage = Stage::Ready(mailbox);
-                    became_ready = true;
+                    if !self.contacts_pending {
+                        update(&self.report, |r| r.phase = Phase::Ready);
+                    }
                 }
                 Some(Err(why)) => self.down(why),
             },
@@ -248,6 +258,11 @@ impl HostMailbox {
                 }
             }
         }
+    }
+
+    /// Move the state on and return the transport if it can be asked.
+    fn live(&mut self) -> Option<&mut PipeMailbox> {
+        self.advance_launch();
         if let Stage::Ready(mailbox) = &mut self.stage {
             if self.contacts_pending {
                 if let Err(why) = mailbox.set_contacts(&self.config.contacts) {
@@ -255,8 +270,6 @@ impl HostMailbox {
                     return None;
                 }
                 self.contacts_pending = false;
-            }
-            if became_ready {
                 update(&self.report, |r| r.phase = Phase::Ready);
             }
         }
@@ -306,6 +319,10 @@ impl HostMailbox {
 }
 
 impl Mailbox for HostMailbox {
+    fn poll_startup(&mut self) {
+        self.advance_launch();
+    }
+
     fn ready_for_send(&mut self) -> bool {
         self.live().is_some()
     }

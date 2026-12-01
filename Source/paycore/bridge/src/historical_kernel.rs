@@ -1,8 +1,9 @@
 use fly_paycore_chain_port::{
     kernel::{Action, Answer, Cursor, Query},
-    ChainFeed, Tip,
+    ChainFeed, Tip, Unknown,
 };
 use std::collections::{BTreeMap, BTreeSet};
+use std::time::Duration;
 
 type Op = [u8; 16];
 
@@ -68,11 +69,12 @@ impl History {
         feed: &mut dyn ChainFeed,
         at: Tip,
         mut candidates: impl Iterator<Item = (Op, u64, [u8; 33])>,
-    ) -> bool {
+        budget: Duration,
+    ) -> Option<bool> {
         let Some((op, made, excess)) = candidates.find(|(op, _, _)| {
             self.consent(op).is_none() && !self.proved.contains_key(op) && !self.absent.contains(op)
         }) else {
-            return false;
+            return Some(false);
         };
         let read = self.reading.entry(op).or_default();
         let action = match (read.cursor, read.matching_pos) {
@@ -82,7 +84,11 @@ impl History {
                 allowed_bytes: read.allowed_bytes,
             },
         };
-        match feed.historical_kernel(Query { at, made, action }) {
+        let answer = feed.historical_kernel_in_slice(Query { at, made, action }, budget);
+        if matches!(answer, Ok(None)) {
+            return None;
+        }
+        Some(match answer.and_then(|answer| answer.ok_or(Unknown)) {
             Ok(Answer::Pending) => {
                 read.working = true;
                 false
@@ -111,7 +117,7 @@ impl History {
                     read.cursor = Some(cursor);
                     read.matching_pos = Some(leaf.pos);
                     read.working = true;
-                    return true;
+                    return Some(true);
                 }
                 if let Some(index) = cursor.index.checked_add(1).filter(|_| more) {
                     read.cursor = Some(Cursor { index, ..cursor });
@@ -133,6 +139,6 @@ impl History {
                 read.working = false;
                 false
             }
-        }
+        })
     }
 }
