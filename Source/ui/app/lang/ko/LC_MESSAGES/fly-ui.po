@@ -6064,3 +6064,30 @@ msgstr "거래소"
 
 msgid "From the board"
 msgstr "게시판에서"
+
+msgid "Active"
+msgstr "게시 중"
+
+msgid "Saved"
+msgstr "저장됨"
+
+msgid "Extend"
+msgstr "연장"
+
+msgid "All listings"
+msgstr "모든 광고"
+
+msgid "My listing"
+msgstr "내 광고"
+
+msgid "Published: a relay confirmed it."
+msgstr "게시됨: 릴레이가 확인했습니다."
+
+msgid "Sent, but no relay has confirmed it yet. It usually appears anyway; check My listings in a minute."
+msgstr "보냈지만 아직 확인한 릴레이가 없습니다. 보통은 그래도 표시됩니다. 1분 뒤 ‘내 광고’를 확인하세요."
+
+msgid "Card button: your contact card, one link or QR code with your name, wallet address and message key. Whoever opens it can save you as a contact in one step."
+msgstr "카드 버튼: 이름, 지갑 주소, 메시지 키가 담긴 연락처 카드(링크 또는 QR 코드)입니다. 받은 사람은 한 번에 당신을 연락처로 저장할 수 있습니다."
+
+msgid "Arrow button: hide or show this block."
+msgstr "화살표 버튼: 이 블록을 접거나 펼칩니다."

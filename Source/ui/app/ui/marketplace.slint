@@ -60,6 +60,8 @@ export global Marketplace {
     in-out property <string> category;
     in-out property <[Listing]> feed;
     in-out property <[Listing]> personal;
+    // The listing opened from the compact My listings list.
+    in-out property <string> detail-id;
     in-out property <bool> compose;
     in-out property <string> pending-action;
     in-out property <string> pending-id;
@@ -273,8 +275,7 @@ export component CommunicationTabs inherits VerticalLayout {
     Segmented {
         Row {
             Segment { text: @tr("Chat"); selected: Marketplace.tab == 0; clicked => { Marketplace.pick(0); } }
-            Segment { text: Device.phone ? @tr("Board") : @tr("Classifieds"); selected: Marketplace.tab == 1; clicked => { Marketplace.pick(1); } }
-            Segment { text: Device.phone ? @tr("Mine") : @tr("My listings"); selected: Marketplace.tab == 2; clicked => { Marketplace.pick(2); } }
+            Segment { text: Device.phone ? @tr("Board") : @tr("Classifieds"); selected: Marketplace.tab != 0; clicked => { Marketplace.pick(1); } }
         }
     }
 }
@@ -290,27 +291,73 @@ component CategoryButtons inherits FilterChips {
 
 component PlacePicker inherits VerticalLayout {
     in-out property <string> place;
+    private property <[string]> names: [@tr("Russia"), @tr("Thailand"), @tr("Germany"), @tr("France"), @tr("Japan"), @tr("China"),
+        @tr("Moscow"), @tr("Paris"), @tr("Berlin"), @tr("Bangkok"), @tr("Tokyo")];
     min-width: 0px;
     preferred-width: 0px;
-    spacing: 6px;
+    spacing: 4px;
     Field { label: @tr("Place (optional)"); text <=> root.place; }
-    for group in [
-        { names: [@tr("Russia"), @tr("Thailand"), @tr("Germany"), @tr("France")] },
-        { names: [@tr("Japan"), @tr("China"), @tr("Moscow"), @tr("Paris")] },
-        { names: [@tr("Berlin"), @tr("Bangkok"), @tr("Tokyo")] },
-    ]: HorizontalLayout {
-        spacing: 4px;
-        for name in group.names: FilterChip {
-            text: name;
-            min-width: 0px;
-            preferred-width: 0px;
-            horizontal-stretch: 1;
-            inset: 4px;
-            min-height: max(Device.phone ? 44px : 40px, self.caption-height + 8px);
-            selected: root.place != "" && Marketplace.canonical-location(root.place) == Marketplace.canonical-location(name);
-            clicked => { root.place = name; }
+    // Suggestions appear only while typing: the listed places that match, one per line.
+    if root.place != "": VerticalLayout {
+        spacing: 0px;
+        for name in root.names: VerticalLayout {
+            if name != root.place && Find.matches(name, root.place): Btn {
+                text: name;
+                kind: BtnKind.text;
+                link-arrow: false;
+                min-width: 0px;
+                clicked => { root.place = name; }
+            }
         }
-        if group.names.length < 4: Rectangle { horizontal-stretch: 1; }
+    }
+}
+
+component MyListingRow inherits Rectangle {
+    in property <Listing> listing;
+    background: Theme.bg;
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: Theme.line;
+    min-width: 0px;
+    TouchArea {
+        accessible-role: button;
+        accessible-label: root.listing.title;
+        accessible-action-default => { Marketplace.detail-id = root.listing.id; }
+        clicked => { Marketplace.detail-id = root.listing.id; }
+    }
+    VerticalLayout {
+        padding: 8px;
+        spacing: 6px;
+        HorizontalLayout {
+            spacing: 8px;
+            MarketHeading { text: root.listing.title; wrap: no-wrap; overflow: elide; horizontal-stretch: 1; }
+            MarketText {
+                text: root.listing.price != "" ? root.listing.price + " GRIN" : @tr("Negotiable");
+                color: Theme.accent; wrap: no-wrap; horizontal-stretch: 0;
+            }
+        }
+        MarketText {
+            text: root.listing.archived ? @tr("Archived")
+                : root.listing.own && root.listing.sold ? @tr("Removal is not confirmed by a relay.")
+                : root.listing.own ? @tr("Active") : @tr("Saved");
+            color: root.listing.own && root.listing.sold && !root.listing.archived ? Theme.warn : Theme.muted;
+            font-size: 13px;
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            Btn { text: @tr("Replies"); size: S; min-width: 0px; clicked => { Marketplace.thread-open(root.listing.id, root.listing.title); } }
+            if root.listing.own && !root.listing.archived: Btn {
+                text: @tr("Extend"); size: S; min-width: 0px;
+                enabled: Marketplace.board-phase == "ready" && !Marketplace.board-busy;
+                clicked => { Marketplace.confirm-board("extend", root.listing.id); }
+            }
+            if root.listing.own && !root.listing.archived: Btn {
+                text: @tr("Withdraw"); size: S; kind: BtnKind.danger; danger-quiet: true; min-width: 0px;
+                enabled: Marketplace.board-phase == "ready" && !Marketplace.board-busy;
+                clicked => { Marketplace.confirm-board("withdraw", root.listing.id); }
+            }
+        }
     }
 }
 
@@ -433,12 +480,22 @@ export component BoardPanel inherits Card {
                 else { Marketplace.consent = 3; }
             }
         }
-        if Marketplace.board-enabled: Btn {
-            text: @tr("New listing");
-            kind: BtnKind.tonal;
-            min-width: 0px;
-            enabled: Marketplace.board-phase == "ready" && !Marketplace.board-busy;
-            clicked => { Marketplace.publish-state = ""; Marketplace.compose = true; }
+        if Marketplace.board-enabled: HorizontalLayout {
+            spacing: 6px;
+            Btn {
+                text: @tr("New listing");
+                kind: BtnKind.tonal;
+                min-width: 0px;
+                horizontal-stretch: 1;
+                enabled: Marketplace.board-phase == "ready" && !Marketplace.board-busy;
+                clicked => { Marketplace.publish-state = ""; Marketplace.compose = true; }
+            }
+            Btn {
+                text: root.personal ? @tr("All listings") : @tr("My listings");
+                min-width: 0px;
+                horizontal-stretch: 1;
+                clicked => { Marketplace.pick(root.personal ? 1 : 2); }
+            }
         }
         if Marketplace.board-error != "": MarketText { text: Marketplace.error-text(Marketplace.board-error); color: Theme.warn; }
         if Marketplace.publish-state == "working": VerticalLayout {
@@ -446,8 +503,12 @@ export component BoardPanel inherits Card {
             MarketText { text: @tr("Computing proof of work…"); color: Theme.accent; }
             Btn { text: @tr("Cancel"); min-width: 0px; enabled: !Marketplace.board-requesting; clicked => { Marketplace.board-action("cancel", "", false); } }
         }
-        if Marketplace.publish-state == "accepted": MarketText { text: @tr("Accepted by a relay"); color: Theme.state-ok; }
-        if Marketplace.publish-state == "unknown": MarketText { text: @tr("Relay acceptance is unknown."); color: Theme.warn; }
+        if Marketplace.publish-state == "accepted": MarketText { text: @tr("Published: a relay confirmed it."); color: Theme.state-ok; }
+        if Marketplace.publish-state == "unknown": VerticalLayout {
+            spacing: 5px;
+            MarketText { text: @tr("Sent, but no relay has confirmed it yet. It usually appears anyway; check My listings in a minute."); color: Theme.warn; }
+            if !root.personal: Btn { text: @tr("My listings"); min-width: 0px; clicked => { Marketplace.pick(2); } }
+        }
         if Marketplace.board-enabled && !root.personal: VerticalLayout {
             spacing: 7px;
             MarketText {
@@ -494,7 +555,7 @@ export component BoardPanel inherits Card {
         if Marketplace.board-enabled && root.personal: VerticalLayout {
             spacing: 8px;
             if Marketplace.personal.length == 0: MarketText { text: @tr("No saved listings yet."); color: Theme.muted; }
-            for row in Marketplace.personal: ListingCard { listing: row; personal: true; }
+            for row in Marketplace.personal: MyListingRow { listing: row; }
         }
     }
 }
@@ -583,14 +644,14 @@ export component BoardCompose inherits Sheet {
     if Marketplace.publish-state == "working": VerticalLayout {
         spacing: 8px;
         MarketText { text: @tr("Computing proof of work…"); color: Theme.accent; }
-        if !Device.phone: MarketText {
-            text: @tr("At difficulty 16, nine in ten desktop proofs took about 20 ms or less in the benchmark. Relay response time varies.");
-            color: Theme.muted;
-        }
         Btn { text: @tr("Cancel"); enabled: !Marketplace.board-requesting; clicked => { Marketplace.board-action("cancel", "", false); } }
     }
-    if Marketplace.publish-state == "accepted": MarketText { text: @tr("Accepted by a relay"); color: Theme.state-ok; }
-    if Marketplace.publish-state == "unknown": MarketText { text: @tr("Relay acceptance is unknown."); color: Theme.warn; }
+    if Marketplace.publish-state == "accepted": MarketText { text: @tr("Published: a relay confirmed it."); color: Theme.state-ok; }
+    if Marketplace.publish-state == "unknown": VerticalLayout {
+        spacing: 8px;
+        MarketText { text: @tr("Sent, but no relay has confirmed it yet. It usually appears anyway; check My listings in a minute."); color: Theme.warn; }
+        Btn { text: @tr("My listings"); clicked => { Marketplace.compose = false; Marketplace.pick(2); } }
+    }
     if Marketplace.publish-state == "refused": MarketText { text: @tr("The listing was not accepted."); color: Theme.warn; }
     if Marketplace.board-error != "": MarketText { text: Marketplace.error-text(Marketplace.board-error); color: Theme.warn; }
     if root.editing: VerticalLayout {
@@ -661,10 +722,6 @@ export component BoardCompose inherits Sheet {
                 MarketText { text: @tr("The wallet adds this line: “No one has checked this listing or its author.”"); }
                 MarketText { text: @tr("A new key signs this listing. Your messaging key and grin1 address are left out. Replies go to this listing."); color: Theme.muted; }
                 MarketText { text: @tr("The wallet computes proof of work before publishing. Time depends on the device."); color: Theme.muted; }
-                if !Device.phone: MarketText {
-                    text: @tr("At difficulty 16, nine in ten desktop proofs took about 20 ms or less in the benchmark. Relay response time varies.");
-                    color: Theme.muted;
-                }
             }
         }
         if Marketplace.board-route == "tor": MarketText {
@@ -676,6 +733,14 @@ export component BoardCompose inherits Sheet {
             MarketText { text: @tr("Without Tor, the relay will see your device's address next to the listing and its replies."); color: Theme.warn; }
             Choice { text: @tr("Publish this listing directly"); chosen: root.confirmed; clicked => { root.confirmed = !root.confirmed; } }
         }
+    }
+}
+
+export component BoardListingSheet inherits Sheet {
+    title: @tr("My listing");
+    close => { Marketplace.detail-id = ""; }
+    for row in Marketplace.personal: VerticalLayout {
+        if row.id == Marketplace.detail-id: ListingCard { listing: row; personal: true; }
     }
 }
 

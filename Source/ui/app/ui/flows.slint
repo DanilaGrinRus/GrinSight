@@ -1014,6 +1014,15 @@ export component SendSheet inherits Sheet {
             chosen: root.contact-chosen && !root.by-hand;
             select => { root.pick-contact(); }
         }
+        // Why "To a contact" is unavailable, and the way back, right under it.
+        if root.by-hand && !root.busy && !root.retrying: VerticalLayout {
+            spacing: 2px;
+            Muted { text: @tr("Delivery is set to “By hand” on the main screen: contacts and Tor are not offered here."); font-size: 12px; wrap: word-wrap; }
+            HorizontalLayout {
+                alignment: start;
+                Btn { size: S; kind: text; link-arrow: false; text: @tr("Allow delivery to contacts"); clicked => { Settings.by-hand = false; Settings.save(); } }
+            }
+        }
         if root.picker-open && !root.by-hand && !root.busy: SendContactPicker {
             contacts: root.contacts;
             glaux-contacts: root.glaux-contacts;
@@ -1071,7 +1080,6 @@ export component SendSheet inherits Sheet {
     }
     if root.to == -2: Field { label: @tr("Recipient's address"); hint: @tr("grin1… — the wallet there must be open"); mono: true; read-only: root.busy; text <=> root.address; }
     if root.to == -1: Field { label: @tr("Recipient's address (optional)"); hint: @tr("grin1… — for a payment proof"); mono: true; read-only: root.busy; text <=> root.address; }
-    if root.by-hand: Muted { text: @tr("Delivery is set to “By hand” on the main screen: contacts and Tor are not offered here."); font-size: 12px; }
     if root.to == -2: Muted { text: @tr("The payment goes over Tor straight to the wallet at this address. You sign it when that wallet replies."); }
     if root.to == -1: Muted { text: @tr("You pass the text on yourself and paste the reply. An invoice is paid from “Receive”: paste its text there."); font-size: 12px; }
     send-amount-field := Field {

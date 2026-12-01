@@ -6064,3 +6064,30 @@ msgstr "Plateforme"
 
 msgid "From the board"
 msgstr "Via les annonces"
+
+msgid "Active"
+msgstr "Active"
+
+msgid "Saved"
+msgstr "Enregistrée"
+
+msgid "Extend"
+msgstr "Prolonger"
+
+msgid "All listings"
+msgstr "Toutes les annonces"
+
+msgid "My listing"
+msgstr "Mon annonce"
+
+msgid "Published: a relay confirmed it."
+msgstr "Publiée : un relais l’a confirmée."
+
+msgid "Sent, but no relay has confirmed it yet. It usually appears anyway; check My listings in a minute."
+msgstr "Envoyée, mais aucun relais ne l’a encore confirmée. Elle apparaît généralement quand même ; vérifiez « Mes annonces » dans une minute."
+
+msgid "Card button: your contact card, one link or QR code with your name, wallet address and message key. Whoever opens it can save you as a contact in one step."
+msgstr "Bouton carte : votre carte de contact, un lien ou un code QR avec votre nom, l’adresse du portefeuille et la clé de messagerie. Qui l’ouvre vous enregistre comme contact en une étape."
+
+msgid "Arrow button: hide or show this block."
+msgstr "Bouton flèche : masquer ou afficher ce bloc."

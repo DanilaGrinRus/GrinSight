@@ -9,7 +9,7 @@ import { ConnectionCheck, ConnectionCheckSheet, ConnectionStage, SetupStage, Con
 import { MyContactCard } from "contact-card.slint";
 import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
 import { OtherCoins, OtherCoinsError, OtherCoinsSheet } from "other-coins.slint";
-import { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, CommunicationTabs, ModuleSettings, ModuleConsent, BoardPanel, BoardCompose, BoardThread, BoardActionConfirmation, GlauxOfferConfirmation, ExchangeSheet, ExchangeProgressCard } from "marketplace.slint";
+import { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, CommunicationTabs, ModuleSettings, ModuleConsent, BoardPanel, BoardCompose, BoardThread, BoardListingSheet, BoardActionConfirmation, GlauxOfferConfirmation, ExchangeSheet, ExchangeProgressCard } from "marketplace.slint";
 
 import "../fonts/Inter-Regular.otf";
 import "../fonts/WalletCJK.otf";
@@ -261,12 +261,15 @@ component SettingsEntry inherits HorizontalLayout {
     Muted { text: root.note; min-width: 0px; horizontal-stretch: 1; vertical-alignment: center; }
     VerticalLayout {
         min-width: 0px;
-        preferred-width: 144px;
-        max-width: 166px;
+        preferred-width: 160px;
+        // Long actions such as "Проверить подключение" need the room.
+        max-width: 240px;
         horizontal-stretch: 0;
         alignment: center;
         Btn {
             text: root.action;
+            // Never let the caption run past the button's edge.
+            elide-label: true;
             clicked => { root.run(); }
         }
     }
@@ -1553,6 +1556,8 @@ component RequisitesCard inherits Card {
                     title: @tr("My details");
                     text: @tr("Wallet address (grin1): share it to get paid. Copy it or show its QR code.")
                         + "\n\n" + @tr("Message key (npub1): copy it and share it so a contact can save you.")
+                        + "\n\n" + @tr("Card button: your contact card, one link or QR code with your name, wallet address and message key. Whoever opens it can save you as a contact in one step.")
+                        + "\n\n" + @tr("Arrow button: hide or show this block.")
                         + "\n\n" + @tr("Tor: a payment to a contact or to a grin1 address is delivered by itself.")
                         + "\n\n" + @tr("Contact payments use the selected Nostr route.")
                         + "\n\n" + @tr("By hand: every payment is a text you pass on yourself.")
@@ -3982,6 +3987,7 @@ export component App inherits Window {
         }
         if root.page == 1 && Marketplace.exchange-enabled && Marketplace.exchange-open: ExchangeSheet {}
         if root.page == 1 && Marketplace.board-enabled && Marketplace.compose: BoardCompose {}
+        if root.page == 1 && root.sheet == 0 && Marketplace.board-enabled && Marketplace.detail-id != "" && Marketplace.thread-listing == "": BoardListingSheet {}
         if root.page == 1 && root.sheet == 0 && Marketplace.board-enabled && Marketplace.thread-listing != "": BoardThread {}
         if root.page == 1 && Marketplace.glaux-confirm: GlauxOfferConfirmation {}
         if root.page == 1 && Marketplace.pending-action != "": BoardActionConfirmation {}

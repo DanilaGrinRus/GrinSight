@@ -6064,3 +6064,30 @@ msgstr "取引所"
 
 msgid "From the board"
 msgstr "掲示板から"
+
+msgid "Active"
+msgstr "公開中"
+
+msgid "Saved"
+msgstr "保存済み"
+
+msgid "Extend"
+msgstr "延長"
+
+msgid "All listings"
+msgstr "すべての広告"
+
+msgid "My listing"
+msgstr "自分の広告"
+
+msgid "Published: a relay confirmed it."
+msgstr "公開しました。リレーが受信を確認しました。"
+
+msgid "Sent, but no relay has confirmed it yet. It usually appears anyway; check My listings in a minute."
+msgstr "送信しましたが、まだどのリレーも受信を確認していません。通常はそれでも表示されます。1分後に「自分の広告」を確認してください。"
+
+msgid "Card button: your contact card, one link or QR code with your name, wallet address and message key. Whoever opens it can save you as a contact in one step."
+msgstr "カードのボタン：名前、ウォレットアドレス、メッセージ用キーをまとめた連絡先カード（リンクまたはQRコード）です。開いた人はワンステップであなたを連絡先に保存できます。"
+
+msgid "Arrow button: hide or show this block."
+msgstr "矢印のボタン：このブロックを折りたたむ／開きます。"

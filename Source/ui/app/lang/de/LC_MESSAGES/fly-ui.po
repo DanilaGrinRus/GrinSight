@@ -6064,3 +6064,30 @@ msgstr "Börse"
 
 msgid "From the board"
 msgstr "Aus Anzeigen"
+
+msgid "Active"
+msgstr "Aktiv"
+
+msgid "Saved"
+msgstr "Gespeichert"
+
+msgid "Extend"
+msgstr "Verlängern"
+
+msgid "All listings"
+msgstr "Alle Anzeigen"
+
+msgid "My listing"
+msgstr "Meine Anzeige"
+
+msgid "Published: a relay confirmed it."
+msgstr "Veröffentlicht: Ein Relay hat es bestätigt."
+
+msgid "Sent, but no relay has confirmed it yet. It usually appears anyway; check My listings in a minute."
+msgstr "Gesendet, aber noch kein Relay hat es bestätigt. Meist erscheint es trotzdem; sehen Sie in einer Minute unter „Meine Anzeigen“ nach."
+
+msgid "Card button: your contact card, one link or QR code with your name, wallet address and message key. Whoever opens it can save you as a contact in one step."
+msgstr "Karten-Schaltfläche: Ihre Kontaktkarte – ein Link oder QR-Code mit Ihrem Namen, Ihrer Wallet-Adresse und Ihrem Nachrichtenschlüssel. Wer sie öffnet, speichert Sie mit einem Schritt als Kontakt."
+
+msgid "Arrow button: hide or show this block."
+msgstr "Pfeil-Schaltfläche: diesen Bereich ein- oder ausblenden."

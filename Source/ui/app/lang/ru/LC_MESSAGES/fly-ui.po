@@ -3032,3 +3032,30 @@ msgstr "Биржа"
 
 msgid "From the board"
 msgstr "С доски"
+
+msgid "Active"
+msgstr "Активно"
+
+msgid "Saved"
+msgstr "Сохранено"
+
+msgid "Extend"
+msgstr "Продлить"
+
+msgid "All listings"
+msgstr "Все объявления"
+
+msgid "My listing"
+msgstr "Моё объявление"
+
+msgid "Published: a relay confirmed it."
+msgstr "Опубликовано: релей подтвердил приём."
+
+msgid "Sent, but no relay has confirmed it yet. It usually appears anyway; check My listings in a minute."
+msgstr "Отправлено, но ни один релей пока не подтвердил приём. Обычно объявление всё равно появляется — загляните в «Мои объявления» через минуту."
+
+msgid "Card button: your contact card, one link or QR code with your name, wallet address and message key. Whoever opens it can save you as a contact in one step."
+msgstr "Кнопка с карточкой: ваша визитка — одна ссылка или QR-код с вашим именем, адресом кошелька и ключом сообщений. Кто её откроет, сохранит вас в контакты одним шагом."
+
+msgid "Arrow button: hide or show this block."
+msgstr "Кнопка со стрелкой: свернуть или развернуть этот блок."

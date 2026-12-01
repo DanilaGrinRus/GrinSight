@@ -142,6 +142,8 @@ fn phone_classified_composer_preserves_price_place_tags_and_notification_choice(
     let app = App::new()?;
     crate::set_language(&app, "en");
     crate::live::wire_composer_helpers(&app);
+    app.global::<crate::ui::Find>()
+        .on_matches(|name, part| name.to_lowercase().contains(part.trim().to_lowercase().as_str()));
     app.set_page(1);
     app.global::<Device>().set_phone(true);
     let m = app.global::<Marketplace>();
@@ -178,6 +180,8 @@ fn phone_classified_composer_preserves_price_place_tags_and_notification_choice(
     input(&app, "Listing title")?.set_accessible_value("Used camera");
     input(&app, "Description")?.set_accessible_value("Still works.");
     input(&app, "Price in GRIN")?.set_accessible_value("120");
+    in_scroll(&app, "Place (optional)", input, &paint)?.set_accessible_value("Bang");
+    paint();
     let place = in_scroll(&app, "Bangkok", button, &paint)?;
     assert!(place.absolute_position().x + place.size().width <= 440.);
     place.invoke_accessible_default_action();

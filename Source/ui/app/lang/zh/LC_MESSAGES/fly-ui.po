@@ -6064,3 +6064,30 @@ msgstr "交易所"
 
 msgid "From the board"
 msgstr "来自公告板"
+
+msgid "Active"
+msgstr "有效"
+
+msgid "Saved"
+msgstr "已保存"
+
+msgid "Extend"
+msgstr "延期"
+
+msgid "All listings"
+msgstr "全部广告"
+
+msgid "My listing"
+msgstr "我的广告"
+
+msgid "Published: a relay confirmed it."
+msgstr "已发布：中继已确认。"
+
+msgid "Sent, but no relay has confirmed it yet. It usually appears anyway; check My listings in a minute."
+msgstr "已发送，但还没有中继确认。通常它仍会出现；一分钟后请查看“我的广告”。"
+
+msgid "Card button: your contact card, one link or QR code with your name, wallet address and message key. Whoever opens it can save you as a contact in one step."
+msgstr "名片按钮：您的联系人名片，一个包含您的名字、钱包地址和消息密钥的链接或二维码。打开它的人可以一步把您保存为联系人。"
+
+msgid "Arrow button: hide or show this block."
+msgstr "箭头按钮：收起或展开此区域。"
