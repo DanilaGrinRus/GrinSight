@@ -3,6 +3,30 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Language: fr\n"
 
+msgid "Swaps"
+msgstr "Swaps"
+
+msgid "Open the exchange"
+msgstr "Ouvrir la plateforme"
+
+msgid "No such payments"
+msgstr "Aucun paiement de ce type"
+
+msgid "With contacts"
+msgstr "Avec des contacts"
+
+msgid "Payment details"
+msgstr "Détails du paiement"
+
+msgid "Off in this version. New versions: the «Updates» button at the top."
+msgstr "Désactivé dans cette version. Nouvelles versions : le bouton « Mises à jour » en haut."
+
+msgid "The block under Payments and the block below the columns each show one of them. Switch with the tabs on their frames; the lower block offers what the right one does not show."
+msgstr "Le bloc sous « Paiements » et le bloc sous les colonnes en montrent chacun un. Changez avec les onglets sur leur cadre ; le bloc du bas propose ce que celui de droite ne montre pas."
+
+msgid "Filter the latest payments with the signs in their header and press a payment for its details. Waiting for you lists items that need your approval or signature."
+msgstr "Filtrez les derniers paiements avec les signes de leur en-tête et appuyez sur un paiement pour ses détails. « En attente de vous » liste ce qui demande votre accord ou votre signature."
+
 #. runtime
 msgid "{} of about {} headers"
 msgstr "{} en-têtes sur environ {}"
@@ -6332,3 +6356,7 @@ msgstr "plus discret mais bien plus lent ; peut ne pas se synchroniser via des p
 
 msgid "blocks come directly; payments and messages go through Tor"
 msgstr "les blocs arrivent en direct ; paiements et messages passent par Tor"
+
+#. runtime
+msgid "Tor is switched in the Network window: choose a way there or work directly."
+msgstr "Tor se règle dans la fenêtre « Réseau » : choisissez-y une voie ou le travail direct."

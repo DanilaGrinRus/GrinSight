@@ -5041,11 +5041,24 @@ fn change_network(app: &App, notes: &Notes, change: NetworkChange) {
         }, move |app, result| {
             app.set_busy(false);
             let (response, configuration) = result;
-            if response.ok().and_then(|value| value.get("off").and_then(Value::as_bool)) == Some(policy.tor_off) {
-                publish_network(app, configuration);
-                refresh(app);
-            } else {
-                switch_part(app, &notes);
+            match response {
+                Ok(value) if value.get("off").and_then(Value::as_bool) == Some(policy.tor_off) => {
+                    publish_network(app, configuration);
+                    refresh(app);
+                }
+                // 0.4.9A: a host with a chosen route takes Tor changes only
+                // through the connection window. Its refusal used to lock the
+                // wallet and restart it; now the network window opens instead.
+                Err(CallError::Rpc { code: -32602, .. }) => {
+                    with(|f| f.network_retry = None);
+                    app.global::<crate::ui::Settings>().set_apply_error(tr(
+                        "Tor is switched in the Network window: choose a way there or work directly.",
+                        "Tor переключается в окне «Сеть»: выберите там способ или работу напрямую.",
+                    ).into());
+                    app.invoke_open_tor();
+                    refresh(app);
+                }
+                _ => switch_part(app, &notes),
             }
         });
     } else if app.get_page() == 0 {

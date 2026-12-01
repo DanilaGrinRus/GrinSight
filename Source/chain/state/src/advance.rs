@@ -20,9 +20,11 @@
 //! to the kernels before it. A coinbase spend requires a known maturity
 //! boundary from the verified headers.
 use crate::archive::State;
+use crate::chunks::Chunks;
 use crate::mmr::Builder;
 use croaring::Bitmap;
 use grin_chain::txhashset::BitmapAccumulator;
+use grin_core::core::pmmr::ReadablePMMR;
 use grin_core::core::hash::{Hash, Hashed};
 use grin_core::core::pmmr;
 use grin_core::core::{Block, BlockHeader, CommitWrapper, OutputFeatures};
@@ -120,7 +122,8 @@ struct Undo {
 /// The state after some block, with the way back to the archive header.
 pub struct Live {
     header: BlockHeader,
-    accumulator: BitmapAccumulator,
+    /// The bitmap's accumulator, rehashed only where a block changes it.
+    accumulator: Chunks,
     bitmap: Bitmap,
     unspent: HashMap<[u8; 33], Unspent>,
     outputs: Builder,
@@ -145,6 +148,12 @@ impl Live {
     /// forward.
     pub fn new(state: State) -> Option<Live> {
         let bitmap = state.bitmap.as_bitmap().ok()?;
+        // the same chunks as the collected accumulator, hashed the same way
+        let count = pmmr::n_leaves(state.bitmap.readonly_pmmr().unpruned_size());
+        let accumulator = Chunks::of(&bitmap, count)?;
+        if accumulator.root() != state.bitmap.root() {
+            return None;
+        }
         let unspent: HashMap<[u8; 33], Unspent> = state
             .unspent
             .iter()
@@ -164,7 +173,7 @@ impl Live {
         }
         Some(Live {
             header: state.header,
-            accumulator: state.bitmap,
+            accumulator,
             bitmap,
             unspent,
             outputs: state.outputs,
@@ -318,18 +327,18 @@ impl Live {
         if rangeproofs.root() != verified.range_proof_root || kernels.root() != verified.kernel_root {
             return Err(Rejected::Roots);
         }
-        // the bitmap: its accumulator is rebuilt from the first chunk touched
+        // the bitmap: its accumulator, the chunks touched hashed again
         touched.sort_unstable();
+        touched.dedup();
+        let leaves = pmmr::n_leaves(outputs.size());
+        let fits = |accumulator: &Chunks| (outputs.root(), accumulator.root()).hash_with_index(outputs.size()) == verified.output_root;
         let mut accumulator = self.accumulator.clone();
-        if let Some(first) = touched.first() {
-            let from = BitmapAccumulator::chunk_start_idx(*first);
-            let leaves = pmmr::n_leaves(outputs.size());
-            accumulator
-                .apply(touched.iter().copied(), bitmap.iter().map(u64::from).filter(|index| *index >= from), leaves)
-                .map_err(|_| Rejected::Range)?;
-        }
-        if (outputs.root(), accumulator.root()).hash_with_index(outputs.size()) != verified.output_root {
-            return Err(Rejected::Roots);
+        let quick = touched.is_empty() || accumulator.apply(&touched, &bitmap, leaves).is_some();
+        if !quick || !fits(&accumulator) {
+            // The node's own accumulator decides: a block is refused only
+            // if the root it gives does not fit either. A fault in the
+            // chunks then costs time, never a valid block.
+            accumulator = self.by_the_node(&touched, &bitmap, leaves).filter(fits).ok_or(Rejected::Roots)?;
         }
         // everything fits: the state moves
         let applied = Applied {
@@ -353,6 +362,27 @@ impl Live {
         self.accumulator = accumulator;
         self.bitmap = bitmap;
         Ok(applied)
+    }
+
+    /// The accumulator after a change, made the way the node makes it: its
+    /// accumulator of the bitmap before, rebuilt from the first chunk
+    /// touched. For when the chunks kept here do not give the root.
+    fn by_the_node(&self, touched: &[u64], bitmap: &Bitmap, leaves: u64) -> Option<Chunks> {
+        let mut node = BitmapAccumulator::new();
+        node.init(self.bitmap.iter().map(u64::from), pmmr::n_leaves(self.outputs.size())).ok()?;
+        if let Some(first) = touched.first() {
+            let from = BitmapAccumulator::chunk_start_idx(*first);
+            node.apply(touched.iter().copied(), bitmap.iter().map(u64::from).filter(|index| *index >= from), leaves).ok()?;
+        }
+        let count = pmmr::n_leaves(node.readonly_pmmr().unpruned_size());
+        Chunks::of(bitmap, count).filter(|chunks| chunks.root() == node.root())
+    }
+
+    /// Lose the accumulator, as a fault in it would: for the test that the
+    /// node's own then decides.
+    #[cfg(feature = "testkit")]
+    pub fn spoil_accumulator(&mut self) {
+        self.accumulator = Chunks::default();
     }
 
     /// Take the last block back. False if the state is at the archive
@@ -379,20 +409,14 @@ impl Live {
         self.outputs = undo.outputs;
         self.rangeproofs = undo.rangeproofs;
         self.kernels = undo.kernels;
-        // the accumulator, rebuilt from the first chunk the block touched,
-        // for as many outputs as there were before it
+        // the accumulator, the chunks the block touched hashed again, for
+        // as many outputs as there were before it
         touched.sort_unstable();
-        if let Some(first) = touched.first() {
-            let from = BitmapAccumulator::chunk_start_idx(*first);
-            let leaves = pmmr::n_leaves(self.outputs.size());
-            let rebuilt = self
-                .accumulator
-                .apply(touched.iter().copied(), self.bitmap.iter().map(u64::from).filter(|index| *index >= from), leaves);
-            if rebuilt.is_err() {
-                // cannot be: the same was done going forward. If it is, the
-                // roots will not fit the next block, and nothing is applied.
-                self.accumulator = BitmapAccumulator::new();
-            }
+        touched.dedup();
+        if !touched.is_empty() && self.accumulator.apply(&touched, &self.bitmap, pmmr::n_leaves(self.outputs.size())).is_none() {
+            // cannot be: the same was done going forward. If it is, the
+            // roots will not fit the next block, and nothing is applied.
+            self.accumulator = Chunks::default();
         }
         true
     }

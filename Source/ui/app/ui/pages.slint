@@ -82,28 +82,43 @@ export component ChatBox inherits VerticalLayout {
     // position is gone once the owner scrolls by hand, so it is set again:
     // always after the owner's own message, after another one only when the
     // conversation was at its end already (reading older lines is not broken).
+    // A new line is laid out after the model grows, so the height of the
+    // list changes later than the count: the end is followed until the
+    // list has its new height (pin), not just at the moment the count changes.
     private property <int> line-count: root.lines.length;
+    private property <length> list-height: list.preferred-height;
     private property <length> shown-height;
+    private property <bool> pin;
     function to-end() {
         root.shown-height = list.preferred-height;
         flick.content-y = min(0px, flick.height - max(list.preferred-height, flick.height));
     }
+    function follow() {
+        root.pin = true;
+        root.to-end();
+    }
     changed line-count => {
         if root.submitted != "" || flick.content-y <= min(0px, flick.height - max(root.shown-height, flick.height)) + 48px {
+            root.follow();
+        }
+    }
+    changed list-height => {
+        if root.pin || flick.content-y <= min(0px, flick.height - max(root.shown-height, flick.height)) + 48px {
             root.to-end();
         }
     }
+    pin-timer := Timer { interval: 600ms; running: root.pin; triggered => { root.pin = false; } }
     changed draft-key => {
         root.draft = "";
         root.submitted = "";
-        root.to-end();
+        root.follow();
     }
     changed sent => {
         if root.submitted != "" && root.draft == root.submitted {
             root.draft = "";
         }
         root.submitted = "";
-        root.to-end();
+        root.follow();
     }
     function send-draft() {
         if !root.busy && root.draft != "" {

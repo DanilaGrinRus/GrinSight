@@ -55,6 +55,16 @@ export global Marketplace {
     in-out property <string> board-error;
     in-out property <string> publish-state;
     in-out property <int> tab;
+    // 0.4.9A Прибор: two communication blocks: the one in the right column
+    // (panel) and the one below the columns (lower). Each shows the chat (0),
+    // the board (1), the exchange (2) or swaps (3); the lower one never repeats
+    // the right one.
+    in-out property <int> panel;
+    in-out property <int> lower: 1;
+    out property <int> right: root.has(root.panel) ? root.panel : 0;
+    out property <int> below: root.lower != root.right && root.has(root.lower) ? root.lower
+        : root.right != 0 ? 0 : root.board-available ? 1 : root.exchange-available ? 2 : -1;
+    out property <bool> board-shown: root.right == 1 || root.below == 1;
     in-out property <bool> others;
     in-out property <int> external-count: -1;
     in-out property <string> category;
@@ -146,6 +156,10 @@ export global Marketplace {
             if !root.board-enabled { root.consent = 1; }
             else { root.reload-board(); }
         }
+    }
+
+    public pure function has(view: int) -> bool {
+        return view == 0 || (view == 1 && root.board-available) || ((view == 2 || view == 3) && root.exchange-available);
     }
 
     public function exchange() {
@@ -276,6 +290,81 @@ export component CommunicationTabs inherits VerticalLayout {
         Row {
             Segment { text: @tr("Chat"); selected: Marketplace.tab == 0; clicked => { Marketplace.pick(0); } }
             Segment { text: Device.phone ? @tr("Board") : @tr("Classifieds"); selected: Marketplace.tab != 0; clicked => { Marketplace.pick(1); } }
+        }
+    }
+}
+
+// 0.4.9A Прибор: a communication block. The tabs sit on the top edge of
+// the panel's frame; one panel is shown at a time. The lower block offers
+// only what the right one does not show.
+export component CommDeck inherits Rectangle {
+    in property <bool> lower;
+    min-width: 0px;
+    // 0 chat, 1 board, 2 exchange, 3 swaps
+    out property <int> view: root.lower ? Marketplace.below : Marketplace.right;
+    out property <bool> tabbed: root.lower || Marketplace.board-available || Marketplace.exchange-available;
+    // what a panel leaves free at its top so the tabs do not cover it
+    out property <length> room: root.tabbed ? legend.height / 2 + 6px : 0px;
+    private property <bool> shown: Marketplace.board-shown;
+    private property <int> tab: Marketplace.tab;
+    // the board feed follows Marketplace.tab: it runs while a block shows the board
+    changed shown => { root.sync(); }
+    init => { root.sync(); }
+    // a board opened from elsewhere (a listing, a reply) comes up on the right
+    changed tab => {
+        if !root.lower && root.tab != 0 && !Marketplace.board-shown { Marketplace.panel = 1; }
+    }
+    function sync() {
+        if Marketplace.board-shown && Marketplace.tab == 0 {
+            Marketplace.tab = 1;
+            if Marketplace.board-enabled { Marketplace.reload-board(); }
+        }
+        if !Marketplace.board-shown && Marketplace.tab != 0 { Marketplace.tab = 0; }
+    }
+    function choose(view: int) {
+        if root.lower { Marketplace.lower = view; } else { Marketplace.panel = view; }
+        if view == 1 {
+            if Marketplace.board-enabled { Marketplace.reload-board(); } else { Marketplace.consent = 1; }
+        }
+        if view == 2 && Marketplace.exchange-enabled { Marketplace.exchange-refresh(); }
+    }
+    VerticalLayout {
+        padding-top: root.tabbed ? legend.height / 2 : 0px;
+        @children
+    }
+    legend := Rectangle {
+        visible: root.tabbed;
+        x: 16px;
+        y: 0px;
+        width: min(row.preferred-width, root.width - 32px);
+        height: row.preferred-height;
+        background: Theme.card;
+        border-width: 1px;
+        border-color: Theme.line;
+        border-radius: Theme.corner(12px);
+        row := HorizontalLayout {
+            padding: 3px;
+            spacing: 2px;
+            if !root.lower || Marketplace.right != 0: Segment {
+                text: @tr("Chat");
+                selected: root.view == 0;
+                clicked => { root.choose(0); }
+            }
+            if Marketplace.board-available && (!root.lower || Marketplace.right != 1): Segment {
+                text: @tr("Board");
+                selected: root.view == 1;
+                clicked => { root.choose(1); }
+            }
+            if Marketplace.exchange-available && (!root.lower || Marketplace.right != 2): Segment {
+                text: @tr("Exchange service");
+                selected: root.view == 2;
+                clicked => { root.choose(2); }
+            }
+            if Marketplace.exchange-available && (!root.lower || Marketplace.right != 3): Segment {
+                text: @tr("Swaps");
+                selected: root.view == 3;
+                clicked => { root.choose(3); }
+            }
         }
     }
 }
@@ -444,6 +533,8 @@ component ListingCard inherits Rectangle {
 
 export component BoardPanel inherits Card {
     in property <bool> personal;
+    // room left at the top for the tabs on the frame (CommDeck)
+    in property <length> tab-room;
     private property <string> search;
     private property <string> place;
     private property <bool> picking-place;
@@ -452,6 +543,7 @@ export component BoardPanel inherits Card {
     VerticalLayout {
         spacing: 10px;
         padding: 12px;
+        padding-top: 12px + root.tab-room;
         MarketHeading { text: root.personal ? @tr("My listings") : @tr("Classifieds"); }
         if !root.personal: MarketText {
             text: @tr("We don't check listings or people.") + " " + @tr("The board holds no money and takes no part in the deal.");
@@ -903,6 +995,53 @@ component ExchangeLineView inherits VerticalLayout {
     spacing: 2px;
     MarketHeading { text: root.line.asset; }
     MarketText { text: root.line.value; color: root.line.stale ? Theme.muted : Theme.text; }
+}
+
+export component ExchangePanel inherits Card {
+    in property <length> tab-room;
+    min-width: 0px;
+    VerticalLayout {
+        spacing: 10px;
+        padding: 14px;
+        padding-top: 14px + root.tab-room;
+        alignment: start;
+        MarketHeading { text: @tr("Via OrkoSwap"); }
+        MarketText { text: @tr("OrkoSwap is a separate service. It uses Tor and holds funds during the deal."); color: Theme.muted; }
+        MarketText { text: @tr("During the deal, the funds are held by the exchange. This is not an atomic swap."); color: Theme.warn; }
+        if Marketplace.exchange-error != "": MarketText { text: Marketplace.error-text(Marketplace.exchange-error); color: Theme.warn; }
+        if Marketplace.exchange-enabled && Marketplace.signed-in: VerticalLayout {
+            spacing: 6px;
+            for line in Marketplace.exchange-balances: ExchangeLineView { line: line; }
+        }
+        if !Marketplace.exchange-enabled: Btn {
+            text: @tr("Enable exchange via OrkoSwap");
+            kind: BtnKind.primary;
+            min-width: 0px;
+            enabled: !Marketplace.exchange-busy;
+            clicked => { Marketplace.consent = 2; }
+        }
+        if Marketplace.exchange-enabled: Btn {
+            text: @tr("Open the exchange");
+            kind: BtnKind.tonal;
+            min-width: 0px;
+            clicked => { Marketplace.exchange(); }
+        }
+    }
+}
+
+export component SwapsPanel inherits Card {
+    in property <length> tab-room;
+    min-width: 0px;
+    VerticalLayout {
+        spacing: 10px;
+        padding: 14px;
+        padding-top: 14px + root.tab-room;
+        alignment: start;
+        MarketHeading { text: @tr("Atomic swap GRIN ↔ BTC"); }
+        MarketText { text: @tr("Coming soon"); color: Theme.accent; }
+        MarketText { text: @tr("Both transfers go through or funds can return at the refund deadline."); }
+        MarketText { text: @tr("Funds locked on-chain until swap or refund"); color: Theme.muted; }
+    }
 }
 
 component ExchangeMethod inherits Btn {

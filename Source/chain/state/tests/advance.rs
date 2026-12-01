@@ -455,6 +455,78 @@ fn the_blocks_are_kept_and_checked_again() -> TestResult {
     Ok(())
 }
 
+/// 0.4.9A: the accumulator kept in chunks is a faster way to the same root.
+/// If it is lost or wrong, the node's own accumulator decides: valid blocks
+/// are still applied and the roots are the chain's; a block that does not
+/// fit is still refused.
+#[test]
+fn a_faulty_accumulator_costs_time_not_blocks() -> TestResult {
+    let source = shared();
+    let mut live = live_at(source, 220)?;
+    live.spoil_accumulator();
+    for b in source.blocks.get(221..=230).checked()? {
+        live.apply(b, &b.header, Check::Kept, maturity(source, b)).checked()?;
+    }
+    assert_eq!(picture(&live, source), picture(&live_at(source, 230)?, source));
+    live.spoil_accumulator();
+    let wrong = source.blocks.get(232).checked()?;
+    assert_eq!(live.apply(wrong, &wrong.header, Check::Kept, maturity(source, wrong)), Err(Rejected::NotNext));
+    let next = source.blocks.get(231).checked()?;
+    let mut other = next.clone();
+    other.body.outputs.first_mut().checked()?.identifier.commit = source.blocks.get(236).checked()?.outputs().first().checked()?.commitment();
+    assert_eq!(live.apply(&other, &next.header, Check::Kept, maturity(source, next)), Err(Rejected::Roots));
+    live.apply(next, &next.header, Check::Kept, maturity(source, next)).checked()?;
+    assert_eq!(picture(&live, source), picture(&live_at(source, 231)?, source));
+    Ok(())
+}
+
+/// Block 223 with the commitment of one of its outputs replaced by that of
+/// an output made later (at 236), so that nothing but the root of the
+/// outputs tells.
+fn swapped_output(source: &Source) -> TestResult<Block> {
+    let mut block = source.blocks.get(223).checked()?.clone();
+    let later = source.blocks.get(236).checked()?.outputs().first().checked()?.commitment();
+    let output = block.body.outputs.first_mut().checked()?;
+    output.identifier.commit = later;
+    Ok(block)
+}
+
+/// 0.4.9A: a file of blocks whose block 223 had an output swapped - its
+/// sizes, range proofs and kernels fit, only the root of the outputs tells:
+/// the start ends the file before 223 and the rest is added again.
+#[test]
+fn a_file_with_a_swapped_output_is_cut_where_it_was_swapped() -> TestResult {
+    let source = shared();
+    let dir = Temp::new("swapped");
+    let path = dir.0.join(FILE_NAME);
+    let verified = |height: u64| source.blocks.get(usize::try_from(height).ok()?).map(|b| b.header.clone());
+    let (mut blocks, _) = Blocks::open(&dir.0, source.collect(), false, verified).checked()?;
+    let mut ends = vec![48u64];
+    for b in source.blocks.get(211..).checked()? {
+        blocks.add(b, &b.header, maturity(source, b)).checked()?;
+        ends.push(blocks.file_len());
+    }
+    drop(blocks);
+    let full = std::fs::read(&path).checked()?;
+    let swapped = grin_core::ser::ser_vec(&swapped_output(source)?, grin_core::ser::ProtocolVersion::local()).checked()?;
+    let (start, end) = (usize::try_from(*ends.get(12).checked()?).checked()?, usize::try_from(*ends.get(13).checked()?).checked()?);
+    let mut bytes = full.get(..start).checked()?.to_vec();
+    bytes.extend_from_slice(&u32::try_from(swapped.len()).checked()?.to_be_bytes());
+    bytes.extend_from_slice(&swapped);
+    bytes.extend_from_slice(full.get(end..).checked()?);
+    std::fs::write(&path, &bytes).checked()?;
+    let (mut blocks, reopened) = Blocks::open(&dir.0, source.collect(), false, verified).checked()?;
+    assert_eq!(reopened.kept, 12);
+    assert_eq!(blocks.live().header().height, 222);
+    assert_eq!(picture(blocks.live(), source), picture(&live_at(source, 222)?, source));
+    for b in source.blocks.get(223..).checked()? {
+        blocks.add(b, &b.header, maturity(source, b)).checked()?;
+    }
+    drop(blocks);
+    assert_eq!(std::fs::read(&path).checked()?, full);
+    Ok(())
+}
+
 /// The range proofs of the unspent outputs, segment by segment, under the
 /// root of the rangeproof MMR in the header: every unspent output has its
 /// proof, no spent one has, and a segment with a proof changed is refused.

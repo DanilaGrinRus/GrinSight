@@ -209,7 +209,7 @@ fn phone_login_and_contact_actions_stay_in_their_rows() -> Result<(), Box<dyn st
     let options = button(&app, "Hide options")?;
     let restore = button(&app, "Restore from words")?;
     assert_eq!(options.size().height, restore.size().height);
-    for label in ["Theme: Instrument · Cyan", "EN"] {
+    for label in ["Theme: Cyan", "EN"] {
         let control = button(&app, label)?;
         assert_eq!(control.size().height, 44.);
         assert!(control.absolute_position().y + control.size().height < restore.absolute_position().y);
@@ -258,7 +258,8 @@ fn dashboard_help_sits_by_settings_and_opens_the_walkthrough() -> Result<(), Box
         let headings: Vec<&str> = body.split("\n\n").filter_map(|section| section.lines().next()).collect();
         assert_eq!(headings, [
             "Available / Connection and synchronisation", "Send / Receive", "My details",
-            "Contact list / Conversation", "Payments / Waiting for you", "Problems / Settings",
+            "Contact list / Conversation", "Chat / Board / Exchange service / Swaps",
+            "Payments / Waiting for you", "Problems / Settings",
         ]);
         let panel = by_id(&app, "WalletGuide::guide-card")?;
         let dismiss = by_id(&app, "WalletGuide::guide-close")?;
@@ -403,9 +404,9 @@ fn settings_and_security_scroll_vertically_with_the_close_button_pinned() -> Res
                 }
                 assert!(close.y + dismiss.size().height <= scroll.absolute_position().y);
                 if sheet == 16 {
-                    // Theme, the colour of Прибор, Language: one row of equal buttons
+                    // 0.4.9A: the colour of Прибор and Language: one row of equal buttons
                     let choices: Vec<_> = ElementHandle::find_by_element_id(&app, "AppearanceOption::value-button").collect();
-                    assert_eq!(choices.len(), 3, "Theme, Colour and Language");
+                    assert_eq!(choices.len(), 2, "Colour and Language");
                     for pair in choices.windows(2) {
                         let (a, b) = (pair.first().checked()?, pair.get(1).checked()?);
                         assert!(a.absolute_position().x + a.size().width <= b.absolute_position().x);
@@ -468,7 +469,9 @@ fn settings_and_security_scroll_vertically_with_the_close_button_pinned() -> Res
     crate::set_language(&app, "en");
     app.set_sheet(16);
     let theme = app.global::<Theme>();
-    theme.set_name(ThemeName::Ice);
+    // 0.4.9A: Прибор is the only theme; the choice is its colour
+    theme.set_name(ThemeName::Instrument);
+    theme.set_tint(crate::ui::Tint::Cyan);
     let saves = Rc::new(Cell::new(0u32));
     let observed = saves.clone();
     let settings = app.global::<Settings>();
@@ -476,8 +479,8 @@ fn settings_and_security_scroll_vertically_with_the_close_button_pinned() -> Res
         observed.set(observed.get().saturating_add(1));
         true
     });
-    button(&app, "Theme · Ice")?.invoke_accessible_default_action();
-    assert_eq!(theme.get_name(), ThemeName::Honey);
+    button(&app, "Colour · Cyan")?.invoke_accessible_default_action();
+    assert_eq!((theme.get_name(), theme.get_tint()), (ThemeName::Instrument, crate::ui::Tint::Honey));
     button(&app, "Language · EN")?.invoke_accessible_default_action();
     assert!(settings.get_choose_language());
     button(&app, "Français")?.invoke_accessible_default_action();

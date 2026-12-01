@@ -3,6 +3,30 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Language: ja\n"
 
+msgid "Swaps"
+msgstr "スワップ"
+
+msgid "Open the exchange"
+msgstr "取引所を開く"
+
+msgid "No such payments"
+msgstr "該当する支払いはありません"
+
+msgid "With contacts"
+msgstr "連絡先との支払い"
+
+msgid "Payment details"
+msgstr "支払いの詳細"
+
+msgid "Off in this version. New versions: the «Updates» button at the top."
+msgstr "このバージョンではオフです。新しいバージョンは上部の「更新」ボタンで確認します。"
+
+msgid "The block under Payments and the block below the columns each show one of them. Switch with the tabs on their frames; the lower block offers what the right one does not show."
+msgstr "「支払い」の下のブロックと列の下のブロックが、それぞれ一つを表示します。枠の上のタブで切り替えます。下のブロックは右に表示されていないものを示します。"
+
+msgid "Filter the latest payments with the signs in their header and press a payment for its details. Waiting for you lists items that need your approval or signature."
+msgstr "見出しの記号で最近の支払いを絞り込み、支払いを押すと詳細が出ます。「あなたの対応待ち」は承認や署名が必要なものの一覧です。"
+
 #. runtime
 msgid "{} of about {} headers"
 msgstr "{} / 約 {} ヘッダー"
@@ -6332,3 +6356,7 @@ msgstr "より秘匿されますがかなり遅くなります。ブリッジで
 
 msgid "blocks come directly; payments and messages go through Tor"
 msgstr "ブロックは直接取得し、支払いとメッセージは Tor を使います"
+
+#. runtime
+msgid "Tor is switched in the Network window: choose a way there or work directly."
+msgstr "Tor は「ネットワーク」ウィンドウで切り替えます。そこで接続方法か直接接続を選んでください。"

@@ -40,7 +40,7 @@ function Line([int]$x, [int]$y, [int]$x2, [int]$y2) {
     $graphics.DrawLine($edge, $x, $y, $x2, $y2)
 }
 
-function Card([int]$x, [int]$y, [int]$w, [int]$h, [string]$fill = '#111D2D', [int]$r = 16) {
+function Card([int]$x, [int]$y, [int]$w, [int]$h, [string]$fill = '#13171B', [int]$r = 6) {
     $d = $r * 2
     $path = [Drawing.Drawing2D.GraphicsPath]::new()
     try {
@@ -56,26 +56,26 @@ function Card([int]$x, [int]$y, [int]$w, [int]$h, [string]$fill = '#111D2D', [in
     }
 }
 
-function Label([string]$str, [int]$x, [int]$y, [int]$size = 22, [string]$hex = '#E8F0FB', [bool]$bold = $false) {
+function Label([string]$str, [int]$x, [int]$y, [int]$size = 22, [string]$hex = '#DCE1E6', [bool]$bold = $false) {
     $graphics.DrawString($str, (Font $size $bold), (Colour $hex), [float]$x, [float]$y)
 }
 
 function Button([string]$str, [int]$x, [int]$y, [int]$w, [int]$h = 42, [bool]$primary = $false) {
-    $fill = if ($primary) { '#61B2FB' } else { '#101A29' }
-    $ink = if ($primary) { '#071321' } else { '#E8F0FB' }
-    Card $x $y $w $h $fill 9
+    $fill = if ($primary) { '#6FE0FF' } else { '#161B20' }
+    $ink = if ($primary) { '#03222B' } else { '#DCE1E6' }
+    Card $x $y $w $h $fill 5
     $size = 19
     while ($graphics.MeasureString($str, (Font $size $true)).Width -gt ($w - 10) -and $size -gt 13) { $size-- }
     $graphics.DrawString($str, (Font $size $true), (Colour $ink), (Rect $x $y $w $h), $centre)
 }
 
-function Dot([int]$x, [int]$y, [string]$colour = '#3AD6A2') {
+function Dot([int]$x, [int]$y, [string]$colour = '#3DDC97') {
     $graphics.FillEllipse((Colour $colour), $x, $y, 10, 10)
 }
 
 function Marker([int]$number, [int]$x, [int]$y) {
-    $graphics.FillEllipse((Colour '#80CBFF'), $x, $y, 34, 34)
-    $graphics.DrawString(('{0:D2}' -f $number), (Font 16 $true), (Colour '#091828'), (Rect $x $y 34 34), $centre)
+    $graphics.FillEllipse((Colour '#6FE0FF'), $x, $y, 34, 34)
+    $graphics.DrawString(('{0:D2}' -f $number), (Font 16 $true), (Colour '#03222B'), (Rect $x $y 34 34), $centre)
 }
 
 # The compact screen labels come from the app's catalogues, just like the UI.
@@ -110,112 +110,158 @@ function Tr([string]$source) {
     $catalogue[$source]
 }
 
+# 0.4.9A «Прибор»: tabs that sit on the top edge of a block's frame; returns
+# the x where they end.
+function Tabs([string[]]$names, [int]$x, [int]$y, [int]$selected = 0) {
+    $widths = @()
+    foreach ($n in $names) { $widths += [int]([Math]::Ceiling($graphics.MeasureString($n, (Font 17 $true)).Width) + 26) }
+    $total = 4
+    foreach ($w in $widths) { $total += $w + 4 }
+    Card $x $y $total 38 '#13171B' 6
+    $cx = $x + 4
+    for ($i = 0; $i -lt $names.Count; $i++) {
+        if ($i -eq $selected) { Card $cx ($y + 4) $widths[$i] 30 '#133540' 5 }
+        $ink = if ($i -eq $selected) { '#8BE8FF' } else { '#8E99A4' }
+        $graphics.DrawString($names[$i], (Font 17 $true), (Colour $ink), (Rect $cx ($y + 4) $widths[$i] 30), $centre)
+        $cx += $widths[$i] + 4
+    }
+    $x + $total
+}
+
+function Person([int]$x, [int]$y) {
+    Card $x $y 34 30 '#161B20' 5
+    $pen = [Drawing.Pen]::new([Drawing.ColorTranslator]::FromHtml('#8E99A4'), 1.8)
+    try {
+        $graphics.DrawEllipse($pen, $x + 12, $y + 5, 10, 10)
+        $graphics.DrawArc($pen, $x + 8, $y + 17, 18, 16, 180, 180)
+    } finally { $pen.Dispose() }
+}
+
 function Draw-Sample {
-    Card 38 144 1424 806 '#0C1421'
+    Card 38 144 1424 806 '#101317'
     $graphics.DrawImage($logo, 60, 162, 35, 35)
-    Label 'GrinSight' 104 166 25 '#E8F0FB' $true
-    Label 'Alex' 230 173 17 '#B0C4D9'
+    Label 'GrinSight' 104 166 25 '#DCE1E6' $true
+    Label 'Alex' 230 173 17 '#8E99A4'
     Button 'MAINNET' 284 162 120 34
     Marker 1 416 162
-    Label 'v0.4.8' 607 169 18 '#B0C4D9'
-    Button (Tr 'Updates') 713 157 145
+    Label 'v0.4.9A' 586 169 18 '#8E99A4'
     Marker 2 670 161
+    Button (Tr 'Updates') 713 157 145
     Button ((Tr 'Problems') + ' 1') 867 157 155
     Marker 3 1033 161
     Button (Tr 'Help') 1083 157 92
     Button (Tr 'Settings') 1182 157 122
     Button (Tr 'Lock') 1311 157 126
-    Marker 4 1128 193
 
-    Marker 5 60 209
-    Label (Tr 'Wallet files have shared access') 104 214 21 '#FFC65E'
-    Button (Tr 'Check access') 865 205 190 39
+    # the balance: the check line and its scale, the money in cells, how
+    # payments go, Send and Receive
+    Card 58 214 808 320
+    Card 76 228 34 26 '#123829' 5
+    Label '✓' 84 227 18 '#3DDC97' $true
+    Label '… 4 131 122' 122 229 18 '#8E99A4'
+    Marker 5 810 224
+    Line 76 268 846 268
+    for ($t = 0; $t -le 20; $t++) { $tx = [int](76 + $t * 38.5); Line $tx 262 $tx 268 }
+    Label (Tr 'Available') 76 276 20 '#8E99A4'
+    Label '24.137' 72 298 54 '#DCE1E6' $true
+    Label 'GRIN' 262 328 24 '#8E99A4'
+    Line 76 372 846 372
+    Label (Tr 'in reserve') 78 378 15 '#8E99A4'
+    Label '0.00' 78 396 18
+    Label (Tr 'maturing') 268 378 15 '#8E99A4'
+    Label '0.00' 268 396 18
+    Label (Tr 'in all') 458 378 15 '#8E99A4'
+    Label '24.137' 458 396 18
+    Label ((Tr 'Outputs') + ' ›') 690 388 18 '#6FE0FF'
+    Marker 6 810 382
+    Line 76 424 846 424
+    Label (Tr 'Payment delivery') 78 440 17 '#8E99A4'
+    $end = Tabs @('Tor', (Tr 'By hand')) 300 432 0
+    Button 'GlauxMail' ($end + 10) 434 130 34
+    Marker 7 ($end + 152) 434
+    Button (Tr 'Send') 76 480 372 44 $true
+    Button (Tr 'Receive') 474 480 372 44
+    Marker 8 444 485
 
-    Card 58 258 808 256
-    Label (Tr 'Available') 77 276 22 '#B0C4D9'
-    Marker 6 807 272
-    Label '24.137' 74 312 60 '#E8F0FB' $true
-    Label 'GRIN' 273 347 25 '#B0C4D9'
-    Button (Tr 'Details') 583 358 116 39
-    Button (Tr 'Outputs') 711 358 130 39
-    Button (Tr 'Send') 76 437 367 54 $true
-    Button (Tr 'Receive') 476 437 365 54
-    Marker 7 442 447
+    Card 58 548 500 182
+    Label (Tr 'My details') 76 560 22 '#DCE1E6' $true
+    Marker 9 506 558
+    Label 'grin16ftx…hw' 78 598 19 '#8E99A4'
+    Label 'npub1…' 78 624 19 '#8E99A4'
+    Button (Tr 'Copy') 330 600 100 32
+    Button 'QR' 440 600 62 32
+    Line 76 662 540 662
+    Label (Tr 'Connection') 78 672 17
+    Button (Tr 'Check') 300 668 110 30
+    Button (Tr 'Settings') 418 668 124 30
+    Label (Tr 'Auto-receive') 78 702 17
+    $toggle = [int]([Math]::Ceiling($graphics.MeasureString((Tr 'Auto-receive'), (Font 17 $false)).Width)) + 90
+    Card $toggle 702 44 22 '#6FE0FF' 11
+    Dot ($toggle + 70) 709
+    Label 'Tor' ($toggle + 84) 702 15 '#8E99A4'
+    Dot ($toggle + 124) 709
+    Label 'Nostr' ($toggle + 138) 702 15 '#8E99A4'
+    Marker 10 250 666
 
-    Card 879 258 563 256
-    Label (Tr 'Connection and synchronisation') 898 270 21 '#E8F0FB' $true
-    Marker 8 1394 270
-    Button (Tr 'Tor bridges') 899 308 247 37
-    Button (Tr 'Nostr relays') 1163 308 257 37
-    Dot 901 362
-    Label (Tr 'Ready to use') 920 354 24 '#3AD6A2' $true
-    Label 'Tor' 1252 359 18 '#B0C4D9'
-    Dot 1295 366 '#61B2FB'
-    Label 'Nostr' 1321 359 18 '#B0C4D9'
-    Dot 1403 366 '#61B2FB'
-    Line 898 392 1420 392
-    $stages = @('Block headers', 'Network state', 'Blocks', 'Tip', 'Wallet')
-    for ($i = 0; $i -lt $stages.Count; $i++) {
-        $x = if ($i % 2 -eq 0) { 899 } else { 1148 }
-        $y = 404 + [Math]::Floor($i / 2) * 33
-        Dot $x ($y + 7)
-        Label (Tr $stages[$i]) ($x + 18) $y 19 '#B0C4D9'
-    }
-    Marker 9 1394 456
+    Card 571 548 295 182
+    Label (Tr 'Recent contacts') 589 560 21 '#DCE1E6' $true
+    Marker 11 818 558
+    Button 'A' 591 602 34 32
+    Label 'Alex' 635 604 20
+    Button 'M' 591 644 34 32
+    Label 'Mika' 635 646 20
 
-    Card 58 528 470 198
-    Label (Tr 'My details') 76 540 23 '#E8F0FB' $true
-    Marker 10 477 539
-    Label 'grin16ftx…hw' 78 578 20 '#B0C4D9'
-    Label 'npub1…' 78 604 20 '#B0C4D9'
-    Button (Tr 'Copy') 300 578 96 35
-    Button 'QR' 405 578 99 35
-    Line 76 639 505 639
-    Label (Tr 'Payment delivery') 77 644 18 '#B0C4D9'
-    Marker 11 477 648
-    Label ('Tor · ' + (Tr 'By hand') + ' · GlauxMail') 77 668 19
-    Label (Tr 'Auto-receive') 77 695 17 '#B0C4D9'
-    Dot 494 702 '#61B2FB'
+    # the payments with their three filters
+    Card 879 214 563 236
+    Label (Tr 'Payments') 899 226 22 '#DCE1E6' $true
+    Button '↗' 1112 224 34 30
+    Button '↙' 1152 224 34 30
+    Person 1192 224
+    Label ((Tr 'All payments') + ' ›') 1240 230 16 '#6FE0FF'
+    Line 899 266 1420 266
+    Label '↙  Mika' 902 276 21
+    Label '+2.00' 1330 276 21 '#3DDC97'
+    Line 899 314 1420 314
+    Label '↗  Alex' 902 324 21
+    Label '−0.50' 1330 324 21 '#8E99A4'
+    Line 899 362 1420 362
+    Label '↗  Mika' 902 372 21
+    Label '−1.20' 1330 372 21 '#8E99A4'
+    Marker 12 1394 404
+    # drawn after the card under it, so the card's edge does not hide it
+    Marker 4 1128 190
 
-    Card 541 528 325 198
-    Label (Tr 'Recent contacts') 557 540 22 '#E8F0FB' $true
-    Marker 12 818 538
-    Button 'A' 561 586 37 34
-    Label 'Alex' 609 588 22
-    Button 'M' 561 627 37 34
-    Label 'Mika' 609 629 22
-    Button (Tr 'All contacts') 555 678 239 33
+    # the communication block on the right: its tabs on the top edge
+    Card 879 481 563 249
+    $end = Tabs @((Tr 'Chat'), (Tr 'Board'), (Tr 'Exchange service'), (Tr 'Swaps')) 897 462 0
+    Marker 13 ($end + 8) 464
+    Label 'Alex' 899 516 22 '#DCE1E6' $true
+    Button (Tr 'Send GRIN') 1092 510 160 32
+    Button '⧉' 1260 510 36 32
+    Button '⋯' 1304 510 36 32
+    Marker 14 1394 510
+    Card 1180 566 160 40 '#133540' 8
+    Label 'Hi!' 1196 573 19
+    Button (Tr 'Message') 899 678 520 36
 
-    Card 879 528 563 198
-    Label (Tr 'Payments') 899 540 23 '#E8F0FB' $true
-    Button (Tr 'All payments') 1123 537 252 36
-    Marker 13 1394 538
-    Line 899 583 1420 583
-    Label '↙  Mika' 902 595 23
-    Label '+2.00 GRIN' 1271 595 22 '#3AD6A2'
-    Line 899 634 1420 634
-    Label '↗  Alex' 902 648 23
-    Label '−0.50 GRIN' 1271 648 22 '#B0C4D9'
+    # the second block: what the right one does not show
+    Card 58 761 1384 120
+    $end = Tabs @((Tr 'Board'), (Tr 'Exchange service'), (Tr 'Swaps')) 76 742 0
+    Marker 15 ($end + 8) 744
+    Label (Tr 'Classifieds') 76 796 21 '#DCE1E6' $true
+    Button (Tr 'New listing') 1040 790 186 34
+    Button (Tr 'My listings') 1236 790 186 34
+    Label ((Tr 'Selling') + ' · ' + (Tr 'Buying') + ' · …') 76 836 18 '#8E99A4'
 
-    Card 58 739 808 188
-    Label ((Tr 'Conversation') + ' · Alex') 77 751 23 '#E8F0FB' $true
-    Marker 15 809 748
-    Button (Tr 'Send GRIN') 551 748 242 36
-    Card 79 794 340 45 '#1C3249' 10
-    Label '0.50 GRIN' 94 803 23
-    Line 79 851 841 851
-    Button (Tr 'Message') 78 868 558 39
-    Button (Tr 'Send') 681 868 159 39 $true
-    Marker 16 637 871
-
-    Card 879 739 563 188
-    Label (Tr 'Waiting for you') 899 752 23 '#FFC65E' $true
-    Marker 14 1394 748
-    Line 899 793 1420 793
-    Label '0.50 GRIN' 899 811 23
-    Button (Tr 'Sign the payment') 1146 800 274 40 $true
-    Label '1.00 GRIN' 899 868 23
-    Button (Tr 'Accept') 1146 857 274 40
+    # the bottom strip
+    Card 58 896 1384 40 '#13171B' 5
+    Marker 16 66 899
+    $tail = (Tr 'Connection and synchronisation') + ' ›'
+    $w = [int][Math]::Ceiling($graphics.MeasureString($tail, (Font 16 $false)).Width)
+    Label $tail (1250 - $w) 905 16 '#6FE0FF'
+    Dot 1264 912
+    Label '✓' 1280 903 16 '#3DDC97' $true
+    Label 'v0.4.9A' 1340 905 15 '#8E99A4'
 }
 
 foreach ($lang in @('en', 'ru', 'de', 'fr', 'ja', 'ko', 'zh')) {
@@ -240,21 +286,21 @@ foreach ($lang in @('en', 'ru', 'de', 'fr', 'ja', 'ko', 'zh')) {
 
     $canvas = [Drawing.Bitmap]::new(1500, [int](1028 + 8 * $rowHeight), 'Format24bppRgb')
     $graphics = [Drawing.Graphics]::FromImage($canvas)
-    $edge = [Drawing.Pen]::new([Drawing.ColorTranslator]::FromHtml('#293F57'), 1.5)
+    $edge = [Drawing.Pen]::new([Drawing.ColorTranslator]::FromHtml('#2B3138'), 1.5)
     try {
         $graphics.SmoothingMode = 'AntiAlias'
         $graphics.TextRenderingHint = 'AntiAliasGridFit'
-        $graphics.Clear([Drawing.ColorTranslator]::FromHtml('#0D1523'))
-        Label $items[0] 36 29 46 '#E8F0FB' $true
-        Label $items[1] 39 91 25 '#B0C4D9'
+        $graphics.Clear([Drawing.ColorTranslator]::FromHtml('#0D0F11'))
+        Label $items[0] 36 29 46 '#DCE1E6' $true
+        Label $items[1] 39 91 25 '#8E99A4'
         Draw-Sample
         for ($i = 0; $i -lt 16; $i++) {
             $x = if ($i -lt 8) { 38 } else { 762 }
             $y = 977 + ($i % 8) * $rowHeight
             $item = $items[$i + 2]
             Marker ($i + 1) $x ($y + 1)
-            Label $item[0] ($x + 50) $y 26 '#E8F0FB' $true
-            $graphics.DrawString($item[1], (Font 22 $false), (Colour '#B0C4D9'), (Rect ($x + 50) ($y + 36) 610 ($rowHeight - 40)), $body)
+            Label $item[0] ($x + 50) $y 26 '#DCE1E6' $true
+            $graphics.DrawString($item[1], (Font 22 $false), (Colour '#8E99A4'), (Rect ($x + 50) ($y + 36) 610 ($rowHeight - 40)), $body)
             if ($i % 8 -ne 7) { Line ($x + 50) ($y + $rowHeight - 6) ($x + 682) ($y + $rowHeight - 6) }
         }
         $file = Join-Path $Output "guide-$lang.png"

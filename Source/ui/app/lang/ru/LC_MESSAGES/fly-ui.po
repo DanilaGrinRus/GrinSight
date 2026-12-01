@@ -3188,3 +3188,27 @@ msgstr "скрытнее, но намного медленнее; через м�
 
 msgid "blocks come directly; payments and messages go through Tor"
 msgstr "блоки качаются напрямую, платежи и сообщения идут через Tor"
+
+msgid "Swaps"
+msgstr "Свопы"
+
+msgid "Open the exchange"
+msgstr "Открыть биржу"
+
+msgid "No such payments"
+msgstr "Таких операций нет"
+
+msgid "With contacts"
+msgstr "С контактами"
+
+msgid "Payment details"
+msgstr "Подробности операции"
+
+msgid "Off in this version. New versions: the «Updates» button at the top."
+msgstr "В этой версии отключено. Новые версии — кнопка «Обновления» сверху."
+
+msgid "The block under Payments and the block below the columns each show one of them. Switch with the tabs on their frames; the lower block offers what the right one does not show."
+msgstr "Блок под «Операциями» и блок под колонками показывают по одному из них. Переключайте вкладками на их рамках; нижний блок предлагает то, что не открыто справа."
+
+msgid "Filter the latest payments with the signs in their header and press a payment for its details. Waiting for you lists items that need your approval or signature."
+msgstr "Отфильтруйте последние операции значками в заголовке и нажмите на операцию, чтобы увидеть подробности. «Ждут вас» — то, что требует вашего согласия или подписи."

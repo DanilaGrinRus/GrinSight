@@ -3,6 +3,30 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Language: zh\n"
 
+msgid "Swaps"
+msgstr "兑换"
+
+msgid "Open the exchange"
+msgstr "打开交易所"
+
+msgid "No such payments"
+msgstr "没有此类付款"
+
+msgid "With contacts"
+msgstr "与联系人"
+
+msgid "Payment details"
+msgstr "付款详情"
+
+msgid "Off in this version. New versions: the «Updates» button at the top."
+msgstr "此版本中已关闭。新版本：请使用顶部的“更新”按钮。"
+
+msgid "The block under Payments and the block below the columns each show one of them. Switch with the tabs on their frames; the lower block offers what the right one does not show."
+msgstr "“付款”下方的区块和各列下方的区块各显示其中之一。用边框上的标签切换；下方区块提供右侧未显示的内容。"
+
+msgid "Filter the latest payments with the signs in their header and press a payment for its details. Waiting for you lists items that need your approval or signature."
+msgstr "用标题中的符号筛选最近的付款，点击付款查看详情。“待您处理”列出需要你同意或签名的事项。"
+
 #. runtime
 msgid "{} of about {} headers"
 msgstr "{} / 约 {} 个区块头"
@@ -6332,3 +6356,7 @@ msgstr "更隐私，但慢得多；通过网桥可能无法同步"
 
 msgid "blocks come directly; payments and messages go through Tor"
 msgstr "区块直接下载；付款和消息通过 Tor"
+
+#. runtime
+msgid "Tor is switched in the Network window: choose a way there or work directly."
+msgstr "Tor 在“网络”窗口中切换：请在那里选择连接方式或直接连接。"

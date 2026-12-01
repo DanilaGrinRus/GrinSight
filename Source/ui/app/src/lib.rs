@@ -319,7 +319,8 @@ fn tint_word(tint: ui::Tint) -> &'static str {
     match tint {
         ui::Tint::Cyan => "cyan",
         ui::Tint::Honey => "honey",
-        ui::Tint::Ice => "ice",
+        ui::Tint::Mono => "mono",
+        ui::Tint::Emerald => "emerald",
     }
 }
 
@@ -590,6 +591,9 @@ fn a_checked_network_policy_excludes_other_writes_until_unlock_finishes() -> std
 fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
     let network = NetworkSettings { path: path.clone(), relay_directory: None };
     let mut language = None;
+    // 0.4.9A: Прибор is the only theme; an older theme comes back as its colour
+    let mut look_tint: Option<ui::Tint> = None;
+    let mut tint: Option<ui::Tint> = None;
     let mut network_policy = NetworkPolicy::default();
     if let Some(text) = path.as_ref().and_then(|p| std::fs::read_to_string(p).ok()) {
         network_policy = NetworkPolicy::from_saved(&parse_ui_preferences(&text));
@@ -613,17 +617,22 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
                 "requisites=collapsed" => app.global::<Settings>().set_requisites_collapsed(true),
                 "requisites=expanded" => app.global::<Settings>().set_requisites_collapsed(false),
                 "problems=collapsed" => app.global::<Settings>().set_problems_collapsed(true),
-                "look=emerald" => app.global::<Theme>().set_name(ThemeName::Emerald),
-                "look=ice" => app.global::<Theme>().set_name(ThemeName::Ice),
-                "look=honey" => app.global::<Theme>().set_name(ThemeName::Honey),
-                "look=mono" => app.global::<Theme>().set_name(ThemeName::Mono),
-                "look=instrument" => app.global::<Theme>().set_name(ThemeName::Instrument),
-                "tint=cyan" => app.global::<Theme>().set_tint(ui::Tint::Cyan),
-                "tint=honey" => app.global::<Theme>().set_tint(ui::Tint::Honey),
-                "tint=ice" => app.global::<Theme>().set_tint(ui::Tint::Ice),
+                "look=emerald" => look_tint = Some(ui::Tint::Emerald),
+                "look=ice" => look_tint = Some(ui::Tint::Cyan),
+                "look=honey" => look_tint = Some(ui::Tint::Honey),
+                "look=mono" => look_tint = Some(ui::Tint::Mono),
+                "look=instrument" => look_tint = None,
+                "tint=cyan" | "tint=ice" => tint = Some(ui::Tint::Cyan),
+                "tint=honey" => tint = Some(ui::Tint::Honey),
+                "tint=mono" => tint = Some(ui::Tint::Mono),
+                "tint=emerald" => tint = Some(ui::Tint::Emerald),
                 _ => {}
             }
         }
+    }
+    app.global::<Theme>().set_name(ThemeName::Instrument);
+    if let Some(chosen) = look_tint.or(tint) {
+        app.global::<Theme>().set_tint(chosen);
     }
     network_policy.publish();
     set_language(app, language.unwrap_or("en"));
@@ -1571,13 +1580,8 @@ mod snapshot {
         }
         window.set_size(PhysicalSize::new(WIDTH.saturating_mul(scale()), height().saturating_mul(scale())));
         app.show().map_err(|e| e.to_string())?;
-        let themes = [
-            (ThemeName::Emerald, "emerald"),
-            (ThemeName::Ice, "ice"),
-            (ThemeName::Honey, "honey"),
-            (ThemeName::Mono, "mono"),
-            (ThemeName::Instrument, "instrument"),
-        ];
+        // 0.4.9A: Прибор is the only theme; its colours are drawn below
+        let themes = [(ThemeName::Instrument, "instrument")];
         let tag = if args.host.is_some() { "live-" } else { "" };
         if args.host.is_none() {
             fill_sample_sheets(&app);
@@ -1760,9 +1764,9 @@ mod snapshot {
                 draw(&window, &dir.join(format!("{tag}{what}-{name}.bmp")))?;
             }
         }
-        // Прибор in the honey and ice colours
+        // Прибор in its other colours
         app.global::<Theme>().set_name(ThemeName::Instrument);
-        for (tint, name) in [(ui::Tint::Honey, "honey"), (ui::Tint::Ice, "ice")] {
+        for (tint, name) in [(ui::Tint::Honey, "honey"), (ui::Tint::Mono, "mono"), (ui::Tint::Emerald, "emerald")] {
             app.global::<Theme>().set_tint(tint);
             for (page, sheet, what) in [(0, 0, "login"), (1, 0, "main"), (1, 1, "send"), (1, 16, "settings")] {
                 app.set_page(page);

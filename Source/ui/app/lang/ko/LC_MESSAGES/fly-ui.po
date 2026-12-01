@@ -3,6 +3,30 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Language: ko\n"
 
+msgid "Swaps"
+msgstr "스왑"
+
+msgid "Open the exchange"
+msgstr "거래소 열기"
+
+msgid "No such payments"
+msgstr "해당 결제가 없습니다"
+
+msgid "With contacts"
+msgstr "연락처와의 결제"
+
+msgid "Payment details"
+msgstr "결제 상세"
+
+msgid "Off in this version. New versions: the «Updates» button at the top."
+msgstr "이 버전에서는 꺼져 있습니다. 새 버전은 위쪽의 \"업데이트\" 버튼으로 확인하세요."
+
+msgid "The block under Payments and the block below the columns each show one of them. Switch with the tabs on their frames; the lower block offers what the right one does not show."
+msgstr "\"결제\" 아래 블록과 열 아래 블록이 각각 하나를 보여 줍니다. 테두리 위의 탭으로 바꾸세요. 아래 블록은 오른쪽에 없는 것을 보여 줍니다."
+
+msgid "Filter the latest payments with the signs in their header and press a payment for its details. Waiting for you lists items that need your approval or signature."
+msgstr "머리글의 기호로 최근 결제를 거르고, 결제를 누르면 자세한 내용이 나옵니다. \"처리 대기\"는 승인이나 서명이 필요한 것들입니다."
+
 #. runtime
 msgid "{} of about {} headers"
 msgstr "{} / 약 {}개 헤더"
@@ -6332,3 +6356,7 @@ msgstr "더 비공개적이지만 훨씬 느립니다. 브리지로는 동기화
 
 msgid "blocks come directly; payments and messages go through Tor"
 msgstr "블록은 직접 받고, 결제와 메시지는 Tor로 보냅니다"
+
+#. runtime
+msgid "Tor is switched in the Network window: choose a way there or work directly."
+msgstr "Tor는 \"네트워크\" 창에서 바꿉니다. 그곳에서 연결 방식이나 직접 연결을 고르세요."

@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { Btn, Card, Heading, IconBtn, Icons, Muted } from "parts.slint";
+import { Btn, Card, Heading, Muted } from "parts.slint";
 
 export struct ContactPayment {
     op: string,
@@ -27,7 +27,6 @@ export struct ContactPayment {
 export component ContactPaymentCard inherits Card {
     in property <ContactPayment> payment;
     callback action(string, int);
-    private property <bool> menu-open;
     edge: root.payment.warning == "" ? Theme.line : Theme.warn;
     VerticalLayout {
         padding: 14px;
@@ -49,16 +48,6 @@ export component ContactPaymentCard inherits Card {
                 font-size: 14px;
                 vertical-alignment: center;
             }
-            if root.payment.can-cancel: IconBtn {
-                sign: Icons.more;
-                says: @tr("Payment actions");
-                clicked => { root.menu-open = !root.menu-open; }
-            }
-        }
-        if root.menu-open && root.payment.can-cancel: Btn {
-            size: S;
-            text: @tr("Cancel the payment");
-            clicked => { root.menu-open = false; root.action(root.payment.op, 1); }
         }
         if root.payment.step > 0: VerticalLayout {
             spacing: 5px;
@@ -97,7 +86,8 @@ export component ContactPaymentCard inherits Card {
             text: @tr("Send again");
             clicked => { root.action(root.payment.op, 2); }
         }
-        if root.payment.cancel-expired: Btn {
+        // 0.4.9A: cancelling stays in view while the payment waits; the ⋯ menu hid it.
+        if root.payment.cancel-expired || root.payment.can-cancel: Btn {
             text: @tr("Cancel the payment");
             clicked => { root.action(root.payment.op, 1); }
         }

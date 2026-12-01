@@ -56,6 +56,8 @@ impl Screen {
             PremultipliedRgbaColor::default();
             width.saturating_mul(usize::from(HEIGHT))
         ];
+        // `changed` handlers in the UI run here, as in the event loop
+        slint::platform::update_timers_and_animations();
         self.window.request_redraw();
         self.window.draw_if_needed(|renderer| {
             renderer.render(&mut frame, width);
@@ -262,7 +264,10 @@ fn collapsed_details_keep_copy_qr_delivery_and_the_known_auto_switch() -> Result
         button(&app, create_key)?.invoke_accessible_default_action();
         assert!(made.get());
 
-        element(&app, "RequisitesCard::manual-delivery")?.invoke_accessible_default_action();
+        // 0.4.9A: the saved choices open Прибор, which on a computer has the
+        // delivery by Send and Receive; a phone keeps it in My details
+        let delivery = if width == 360 { "RequisitesCard" } else { "PaymentDelivery" };
+        element(&app, &format!("{delivery}::manual-delivery"))?.invoke_accessible_default_action();
         assert!(app.global::<Settings>().get_by_hand());
         assert!(!app.get_contact_delivery());
         let auto = if lang == "ru" { "Автоприём" } else { "Auto-receive" };
@@ -288,7 +293,7 @@ fn collapsed_details_keep_copy_qr_delivery_and_the_known_auto_switch() -> Result
         assert!(reopened.global::<Settings>().get_by_hand(), "manual route must survive a restart");
         screen.paint(width);
         requisites_preview_is_readable(&reopened, width)?;
-        element(&reopened, "RequisitesCard::network-delivery")?.invoke_accessible_default_action();
+        element(&reopened, &format!("{delivery}::network-delivery"))?.invoke_accessible_default_action();
         assert!(!reopened.global::<Settings>().get_by_hand());
         assert!(reopened.get_contact_delivery());
         reopened.hide()?;
@@ -533,6 +538,41 @@ fn conversation_compares_in_place_and_reports_the_phrase_result() -> Result<(), 
         assert_eq!(warning.accessible_label().as_deref(), Some("The check code with this contact does not match. Check their Grin address before paying."));
         app.hide()?;
     }
+    Ok(())
+}
+
+#[test]
+fn the_newest_message_is_in_view_after_each_new_line() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::the_newest_message_is_in_view_after_each_new_line")? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    let app = screen.open(1280)?;
+    app.set_page(4);
+    app.set_chat_name("Харли".into());
+    app.set_chat_can_write(true);
+    let message = |i: usize| crate::ui::ChatLine {
+        mine: i % 2 == 0, text: format!("message {i}").into(), when: "now".into(), state: "".into(), warn: false, kind: 0,
+    };
+    let mut lines: Vec<_> = (0..14).map(message).collect();
+    app.set_chat_lines(crate::model(lines.clone()));
+    screen.paint(1280);
+    screen.paint(1280);
+    // a new line arrives three times; each time the newest is fully visible
+    for i in 14..17 {
+        lines.push(message(i));
+        app.set_chat_lines(crate::model(lines.clone()));
+        screen.paint(1280);
+        screen.paint(1280);
+        let flick = element(&app, "ChatBox::flick")?;
+        let newest = ElementHandle::find_by_element_id(&app, "ChatBox::message-bubble").last()
+            .ok_or_else(|| TestFailure::new("missing newest bubble"))?;
+        let bottom = flick.absolute_position().y + flick.size().height;
+        let newest_bottom = newest.absolute_position().y + newest.size().height;
+        assert!(newest_bottom <= bottom + 1. && newest_bottom >= bottom - 60.,
+            "message {i}: its bottom {newest_bottom} is not at the end of the view {bottom}");
+    }
+    app.hide()?;
     Ok(())
 }
 
@@ -1338,6 +1378,136 @@ fn the_chain_sync_switch_sits_in_the_tor_window_and_asks_the_wallet() -> Result<
 }
 
 #[test]
+fn instrument_communication_sits_under_payments_with_tabs_on_its_frame() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process(
+        "card_tests::instrument_communication_sits_under_payments_with_tabs_on_its_frame",
+    )? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    let app = screen.open(1280)?;
+    crate::set_language(&app, "en");
+    app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Instrument);
+    let market = app.global::<crate::ui::Marketplace>();
+    market.set_board_available(true);
+    market.set_exchange_available(true);
+    app.set_contacts(crate::model(["Ana", "Boris"].into_iter().map(|name| crate::ui::Contact {
+        name: name.into(),
+        ..Default::default()
+    }).collect()));
+    screen.paint(1280);
+    // a tab of the right block (upper) or of the lower one
+    let tab = |label: &str, lower: bool| -> TestResult<ElementHandle> {
+        let mut found: Vec<ElementHandle> = ElementHandle::find_by_accessible_label(&app, label)
+            .filter(|e| matches!(e.accessible_role(), Some(AccessibleRole::RadioButton | AccessibleRole::Button)))
+            .collect();
+        found.sort_by(|a, b| a.absolute_position().y.total_cmp(&b.absolute_position().y));
+        let deck = element(&app, "Dashboard::lower-deck")?.absolute_position().y;
+        found.into_iter().find(|e| (e.absolute_position().y >= deck - 1.) == lower)
+            .ok_or_else(|| TestFailure::new(format_args!("no tab {label:?} in the {} block", if lower { "lower" } else { "right" })))
+    };
+    let deck = element(&app, "Dashboard::comm-deck")?;
+    let ops = element(&app, "Dashboard::operations")?;
+    assert!((deck.absolute_position().x - ops.absolute_position().x).abs() < 1.);
+    assert!((deck.size().width - ops.size().width).abs() < 1.);
+    assert!(deck.absolute_position().y >= ops.absolute_position().y + ops.size().height);
+    assert!(element(&app, "Dashboard::conversation").is_err(), "no «Communication» strip in Прибор");
+    let chat = element(&app, "Dashboard::deck-conversation")?;
+    // a contact is open: its own-window button stays in view in the narrow block
+    app.set_chat_index(0);
+    app.set_chat_name("Ana".into());
+    screen.paint(1280);
+    let apart = ElementHandle::find_by_accessible_label(&app, "Open the conversation in a window of its own")
+        .find(|e| e.absolute_position().x >= chat.absolute_position().x)
+        .ok_or_else(|| TestFailure::new("no own-window button in the right block"))?;
+    assert!(apart.absolute_position().x + apart.size().width <= chat.absolute_position().x + chat.size().width);
+    // the tabs straddle the top edge of the panel's frame
+    let swaps = tab("Swaps", false)?;
+    let edge = chat.absolute_position().y;
+    assert!(swaps.absolute_position().y < edge && swaps.absolute_position().y + swaps.size().height > edge);
+    assert!(swaps.size().height >= 28.);
+    // below: what the right block does not show; the board feed runs for it
+    assert!(tab("Chat", true).is_err());
+    assert_eq!(market.get_tab(), 1);
+    let lower = element(&app, "Dashboard::lower-deck")?;
+    let columns = element(&app, "Dashboard::quick-cards")?;
+    assert!(lower.absolute_position().y - (columns.absolute_position().y + columns.size().height) <= 20.,
+        "the lower block follows the columns");
+
+    tab("Swaps", false)?.invoke_accessible_default_action();
+    screen.paint(1280);
+    assert!(element(&app, "Dashboard::deck-conversation").is_err());
+    assert!(ElementHandle::find_by_accessible_label(&app, "Coming soon").next().is_some());
+    tab("Chat", true)?;
+    // the board taken to the right gives the lower block the chat
+    tab("Board", false)?.invoke_accessible_default_action();
+    screen.paint(1280);
+    assert_eq!((market.get_panel(), market.get_tab()), (1, 1));
+    element(&app, "Dashboard::lower-conversation")?;
+    tab("Chat", false)?.invoke_accessible_default_action();
+    screen.paint(1280);
+    element(&app, "Dashboard::deck-conversation")?;
+    tab("Exchange service", true)?.invoke_accessible_default_action();
+    screen.paint(1280);
+    assert_eq!(market.get_tab(), 0, "no block shows the board, so its feed stops");
+    button(&app, "Enable exchange via OrkoSwap")?;
+    // a board opened from elsewhere comes up on the right
+    market.set_tab(2);
+    screen.paint(1280);
+    assert_eq!(market.get_panel(), 1);
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn instrument_payments_filter_in_place_and_open_in_full() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process(
+        "card_tests::instrument_payments_filter_in_place_and_open_in_full",
+    )? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    let app = screen.open(1280)?;
+    crate::set_language(&app, "en");
+    app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Instrument);
+    let line = |who: &str, amount: &str, incoming: bool, contact: &str| crate::ui::OpLine {
+        who: who.into(),
+        sub: "sent · in block".into(),
+        amount: amount.into(),
+        tone: 0,
+        show: false,
+        block: "4 131 122".into(),
+        incoming,
+        contact: contact.into(),
+        cancelled: false,
+    };
+    app.set_all_ops(crate::model(vec![
+        line("Ana", "-0.5", false, "Ana"),
+        line("Incoming", "+2.0", true, ""),
+        line("grin1qq…zz", "-1.0", false, ""),
+    ]));
+    screen.paint(1280);
+    let shown = || ElementHandle::find_by_element_id(&app, "OpsCard::op-line").count();
+    assert_eq!(shown(), 3);
+    for (filter, count) in [("OpsCard::out-filter", 2), ("OpsCard::contact-filter", 1), ("OpsCard::in-filter", 1)] {
+        element(&app, filter)?.invoke_accessible_default_action();
+        screen.paint(1280);
+        assert_eq!(shown(), count, "{filter}");
+    }
+    element(&app, "OpsCard::in-filter")?.invoke_accessible_default_action();
+    screen.paint(1280);
+    assert_eq!(shown(), 3, "a second press shows every payment again");
+
+    button(&app, "Ana -0.5")?.invoke_accessible_default_action();
+    screen.paint(1280);
+    element(&app, "Dashboard::op-details")?;
+    assert!(ElementHandle::find_by_accessible_label(&app, "4 131 122").next().is_some());
+    button(&app, "All payments")?;
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
 fn instrument_columns_end_on_one_line() -> Result<(), Box<dyn std::error::Error>> {
     if !crate::package01_tests::in_layout_test_process("card_tests::instrument_columns_end_on_one_line")? {
         return Ok(());
@@ -1360,7 +1530,11 @@ fn instrument_columns_end_on_one_line() -> Result<(), Box<dyn std::error::Error>
         }).collect()));
         screen.paint(1280);
         let left = bottom("Dashboard::quick-cards")?;
-        let right = if waiting > 0 { bottom("Dashboard::waiting-actions")? } else { bottom("Dashboard::operations")? };
+        // 0.4.9A: the communication block closes the right column
+        let right = bottom("Dashboard::comm-deck")?;
+        if waiting > 0 {
+            assert!(bottom("Dashboard::waiting-actions")? <= element(&app, "Dashboard::comm-deck")?.absolute_position().y);
+        }
         assert!((left - right).abs() <= 1., "the columns end at {left} and {right} with {waiting} waiting");
     }
     app.hide()?;

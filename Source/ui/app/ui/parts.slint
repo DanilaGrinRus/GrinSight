@@ -27,11 +27,11 @@ export enum BtnKind { primary, tonal, outline, text, danger }
 export enum BtnSize { L, M, S }
 
 global ButtonColors {
-    out property <color> tonal-bg: Theme.instrument ? (Theme.tint == Tint.honey ? #3A2F0C : Theme.tint == Tint.ice ? #17304C : #133540) : Theme.name == ThemeName.emerald ? #153A2C
+    out property <color> tonal-bg: Theme.instrument ? (Theme.tint == Tint.honey ? #3A2F0C : Theme.tint == Tint.mono ? #17150D : Theme.tint == Tint.emerald ? #123829 : #133540) : Theme.name == ThemeName.emerald ? #153A2C
         : Theme.name == ThemeName.ice ? #203B59 : Theme.name == ThemeName.honey ? #4A3D14 : #494949;
-    out property <color> tonal-text: Theme.instrument ? (Theme.tint == Tint.honey ? #FFD866 : Theme.tint == Tint.ice ? #8CC8FF : #8BE8FF) : Theme.name == ThemeName.emerald ? #8FF2C4
+    out property <color> tonal-text: Theme.instrument ? (Theme.tint == Tint.honey ? #FFD866 : Theme.tint == Tint.mono ? #FFC814 : Theme.tint == Tint.emerald ? #8FF2C4 : #8BE8FF) : Theme.name == ThemeName.emerald ? #8FF2C4
         : Theme.name == ThemeName.ice ? #81C6FF : Theme.name == ThemeName.honey ? #FFD758 : Theme.text;
-    out property <color> neutral-selection: Theme.instrument ? (Theme.tint == Tint.honey ? #3A2F0C : Theme.tint == Tint.ice ? #17304C : #133540) : Theme.name == ThemeName.emerald ? #24323F
+    out property <color> neutral-selection: Theme.instrument ? (Theme.tint == Tint.honey ? #3A2F0C : Theme.tint == Tint.mono ? #262626 : Theme.tint == Tint.emerald ? #123829 : #133540) : Theme.name == ThemeName.emerald ? #24323F
         : Theme.name == ThemeName.ice ? #2A3343 : Theme.name == ThemeName.honey ? #312F2D : #343434;
     out property <color> danger: #FF9A9E;
     out property <color> danger-border: #7A2E33;
@@ -54,7 +54,7 @@ export component Btn inherits Rectangle {
     in property <bool> danger-quiet;
     in property <color> ink: Theme.text;
     in property <color> foreground: !root.enabled && !root.busy ? Theme.disabled-fg : root.hot ? Theme.hot-fg
-        : root.kind == BtnKind.primary ? (Theme.name == ThemeName.emerald ? #06291B : Theme.on-accent)
+        : root.kind == BtnKind.primary ? (Theme.gold ? Theme.hot-fg : Theme.name == ThemeName.emerald ? #06291B : Theme.on-accent)
         : root.kind == BtnKind.tonal ? ButtonColors.tonal-text
         : root.kind == BtnKind.text ? (Theme.name == ThemeName.emerald ? #7FE0B5 : Theme.accent)
         : root.kind == BtnKind.danger ? (root.danger-filled ? white : ButtonColors.danger) : root.ink;
@@ -66,7 +66,8 @@ export component Btn inherits Rectangle {
     private property <bool> compact: root.size == BtnSize.S && !Device.phone;
     private property <bool> large: root.size == BtnSize.L;
     private property <bool> interactive: root.enabled && !root.busy;
-    private property <bool> hot: Theme.dots && root.interactive && (touch.has-hover || focus.has-focus);
+    // Ч/Б and Прибор in black and white: black and gold under the pointer or focus
+    private property <bool> hot: (Theme.dots || Theme.gold) && root.interactive && (touch.has-hover || focus.has-focus);
     in property <length> inset: root.compact ? 10px : 12px;
     private property <length> icon-room: root.busy || root.leading-icon != "" ? 22px : 0px;
     private property <length> arrow-room: root.link-arrow ? 18px : 0px;
@@ -92,13 +93,15 @@ export component Btn inherits Rectangle {
     accessible-enabled: root.interactive;
     accessible-action-default => { root.activate(); }
     background: !root.enabled && !root.busy ? Theme.disabled-bg : root.hot ? Theme.hot-bg
+        : root.kind == BtnKind.primary && Theme.gold ? Theme.hot-bg
         : root.kind == BtnKind.primary ? (touch.pressed && !root.hold-to-activate
             ? (Theme.name == ThemeName.emerald ? #2FB97E : Theme.accent.darker(0.12))
             : touch.has-hover && !root.holding ? (Theme.name == ThemeName.emerald ? #6AE8B2 : Theme.accent.brighter(0.08)) : Theme.accent)
         : root.kind == BtnKind.tonal ? ButtonColors.tonal-bg
         : root.kind == BtnKind.danger && root.danger-filled ? #D93A40
         : root.interactive && touch.has-hover ? Theme.soft : transparent;
-    border-color: root.hot ? Theme.hot-fg : focus.has-focus && root.interactive ? Theme.accent
+    border-color: root.hot ? Theme.hot-fg : Theme.gold && root.kind == BtnKind.primary && root.interactive ? Theme.hot-fg.with-alpha(0.7)
+        : focus.has-focus && root.interactive ? Theme.accent
         : !root.enabled && !root.busy ? transparent
         : root.kind == BtnKind.danger && !root.danger-quiet && !root.danger-filled ? ButtonColors.danger-border
         : root.kind == BtnKind.outline ? (Theme.name == ThemeName.emerald ? #2D3B49 : Theme.line-strong) : transparent;
@@ -283,7 +286,7 @@ export component Choice inherits Rectangle {
     accessible-enabled: root.enabled;
     accessible-label: text;
     accessible-action-default => { if root.enabled { root.clicked(); } }
-    property <bool> hot: Theme.dots && (touch.has-hover || focus.has-focus);
+    property <bool> hot: (Theme.dots || Theme.gold) && (touch.has-hover || focus.has-focus);
     background: !root.enabled ? Theme.bg
         : hot ? Theme.hot-bg : root.chosen ? ButtonColors.neutral-selection : (touch.has-hover ? Theme.soft : transparent);
     border-color: hot ? Theme.hot-fg : focus.has-focus ? Theme.accent : Theme.line;
@@ -475,6 +478,7 @@ export global Icons {
     out property <string> window: "M 14 4 L 20 4 L 20 10 M 20 4 L 12 12 M 18 14 L 18 19 L 5 19 L 5 6 L 10 6";
     out property <string> more: "M 4.5 12 L 5.5 12 M 11.5 12 L 12.5 12 M 18.5 12 L 19.5 12";
     out property <string> plus: "M 12 5 L 12 19 M 5 12 L 19 12";
+    out property <string> person: "M 12 12 A 4 4 0 1 1 12 4 A 4 4 0 1 1 12 12 M 4 21 C 4 16.5 7.5 14.5 12 14.5 C 16.5 14.5 20 16.5 20 21";
     out property <string> find: "M 16 16 L 20 20 M 18 11 C 18 14.9 14.9 18 11 18 C 7.1 18 4 14.9 4 11 C 4 7.1 7.1 4 11 4 C 14.9 4 18 7.1 18 11 Z";
     out property <string> tick: "M 5 12 L 10 17 L 19 7";
     out property <string> settings: "M 5 6 L 12 6 M 16 6 L 19 6 M 14 3 L 14 9 M 5 12 L 8 12 M 12 12 L 19 12 M 10 9 L 10 15 M 5 18 L 14 18 M 18 18 L 19 18 M 16 15 L 16 21";

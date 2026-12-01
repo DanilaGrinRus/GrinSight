@@ -121,9 +121,11 @@ pub(super) struct HostStatus {
     sync_over_tor: bool,
 }
 
+// 0.4.9A: more relays than a check can try keep the first ones. Refusing the
+// whole status here left the window without the chosen route, and its old
+// Tor switch then locked the wallet.
 fn endpoint_list(list: &[Value]) -> Option<Vec<String>> {
-    if list.len() > MAX_PROBE_RELAYS { return None; }
-    list.iter().map(|value| {
+    list.iter().take(MAX_PROBE_RELAYS).map(|value| {
         value.as_str().filter(|url| !url.is_empty() && url.len() <= 512 && !url.contains(['\r', '\n']))
             .map(str::to_owned)
     }).collect()
@@ -168,7 +170,7 @@ impl HostStatus {
                     }
                 }
             }
-            if relays.len() > MAX_PROBE_RELAYS { return None; }
+            relays.truncate(MAX_PROBE_RELAYS);
         }
         let verified_relays = match value.get("verified_relays") {
             None | Some(Value::Null) => None,
@@ -621,7 +623,13 @@ pub(super) fn begin(app: &App) {
     if pending() {
         submit_decision(app, Decision::Start(false));
     } else {
-        start_setup(app);
+        // 0.4.9A: «Check» on a chosen route shows its progress in the
+        // connection window. If the way in use answers, nothing is applied
+        // and nothing restarts; only another way that answers is switched to.
+        cancel_checks();
+        global.set_error("".into());
+        global.set_open(true);
+        run(app, global.get_blocked(), CheckKind::Foreground, None);
     }
 }
 
@@ -781,8 +789,7 @@ fn run(app: &App, blocked: bool, kind: CheckKind, choice: Option<(Mode, String)>
         } else { None };
         let bridge = choice.clone().or_else(|| (kind != CheckKind::Setup).then(bridge_choice).flatten());
         let remaining = if let Some((mode, _)) = choice {
-            let seconds = match mode { Mode::Direct => 60, Mode::Snowflake => 180, _ => 90 };
-            [Attempt { mode, seconds }].into()
+            [Attempt { mode, seconds: budget(mode) }].into()
         } else {
             plan(saved.as_ref().map(|(mode, _)| *mode).or_else(|| bridge.as_ref().map(|(mode, _)| *mode)),
                 blocked, with(|f| f.tor_program))
@@ -1141,6 +1148,13 @@ fn tick_at(app: &App, now: Instant) {
         Step::Idle => {}
         Step::Refresh => show(app),
         Step::Failed => fail_setup(app, false),
+        // the way in use answered: nothing to apply, and nothing is restarted
+        Step::Success(success) if success.kind == CheckKind::Foreground && STATE.with(|state| state.borrow().status.as_ref()
+            .is_some_and(|status| status.route == Route::Tor(success.mode) && status.bridges.as_ref() == success.bridges.as_str())) =>
+        {
+            STATE.with(|state| state.borrow_mut().outcome = Some(Outcome::Verified(success.mode, success.nostr)));
+            show(app);
+        }
         Step::Success(success) if success.apply_immediately() => activate(app, success),
         Step::Success(success) => {
             STATE.with(|state| {
