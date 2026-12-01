@@ -362,6 +362,8 @@ fn send_sheet_offers_routes_without_sending_or_changing_privacy() -> Result<(), 
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
     slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
     let app = App::new()?;
+    // the delivery choices of the older themes (Прибор: one row, card_tests)
+    app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Ice);
     crate::set_language(&app, "en");
     // Open from the contact page, so only the active send sheet owns a relay settings button.
     app.set_page(4);
@@ -453,6 +455,8 @@ fn glaux_settings_and_contact_delivery_work_with_tor_and_nostr_off() -> Result<(
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
     slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
     let app = App::new()?;
+    // the delivery choices of the older themes (Прибор: one row, card_tests)
+    app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Ice);
     crate::set_language(&app, "en");
     app.set_live(true);
     app.set_page(1);

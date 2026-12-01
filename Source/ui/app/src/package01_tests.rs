@@ -1,4 +1,4 @@
-use crate::checked::{TestFailure, TestResult};
+use crate::checked::{Checked, TestFailure, TestResult};
 use crate::ui::{App, ReleaseNews, Settings, Theme, ThemeName};
 use i_slint_backend_testing::{AccessibleRole, ElementHandle};
 use slint::platform::WindowEvent;
@@ -173,7 +173,7 @@ fn phone_login_and_contact_actions_stay_in_their_rows() -> Result<(), Box<dyn st
     let options = button(&app, "Hide options")?;
     let restore = button(&app, "Restore from words")?;
     assert_eq!(options.size().height, restore.size().height);
-    for label in ["Theme: Ice", "EN"] {
+    for label in ["Theme: Instrument · Cyan", "EN"] {
         let control = button(&app, label)?;
         assert_eq!(control.size().height, 44.);
         assert!(control.absolute_position().y + control.size().height < restore.absolute_position().y);
@@ -367,15 +367,18 @@ fn settings_and_security_scroll_vertically_with_the_close_button_pinned() -> Res
                 }
                 assert!(close.y + dismiss.size().height <= scroll.absolute_position().y);
                 if sheet == 16 {
-                    let mut choices = ElementHandle::find_by_element_id(&app, "AppearanceOption::value-button");
-                    let theme = choices.next().ok_or_else(|| TestFailure::new("missing Theme"))?;
-                    let language_button = choices.next().ok_or_else(|| TestFailure::new("missing Language"))?;
-                    let theme_position = theme.absolute_position();
-                    let language_position = language_button.absolute_position();
-                    assert!(theme_position.x + theme.size().width <= language_position.x);
-                    assert!(language_position.x + language_button.size().width <= right);
-                    assert!((theme_position.y - language_position.y).abs() < 1.);
-                    assert!((theme.size().width - language_button.size().width).abs() < 1.);
+                    // Theme, the colour of Прибор, Language: one row of equal buttons
+                    let choices: Vec<_> = ElementHandle::find_by_element_id(&app, "AppearanceOption::value-button").collect();
+                    assert_eq!(choices.len(), 3, "Theme, Colour and Language");
+                    for pair in choices.windows(2) {
+                        let (a, b) = (pair.first().checked()?, pair.get(1).checked()?);
+                        assert!(a.absolute_position().x + a.size().width <= b.absolute_position().x);
+                        assert!((a.absolute_position().y - b.absolute_position().y).abs() < 1.);
+                        assert!((a.size().width - b.size().width).abs() < 1.);
+                    }
+                    let theme_position = choices.first().checked()?.absolute_position();
+                    let language_button = choices.last().checked()?;
+                    assert!(language_button.absolute_position().x + language_button.size().width <= right);
                     let categories: Vec<_> = ElementHandle::find_by_element_id(&app, "SettingsSheet::category-button").collect();
                     assert_eq!(categories.len(), 6);
                     for category in &categories {

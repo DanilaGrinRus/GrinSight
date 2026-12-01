@@ -1,9 +1,9 @@
-import { Theme, ThemeName, Device, Help, Settings } from "theme.slint";
+import { Theme, ThemeName, Tint, Device, Help, Settings } from "theme.slint";
 
 export component Card inherits Rectangle {
     in property <color> edge: Theme.line;
     background: Theme.card;
-    border-radius: 18px;
+    border-radius: Theme.corner(18px);
     border-width: 1px;
     border-color: edge;
 }
@@ -27,11 +27,11 @@ export enum BtnKind { primary, tonal, outline, text, danger }
 export enum BtnSize { L, M, S }
 
 global ButtonColors {
-    out property <color> tonal-bg: Theme.name == ThemeName.emerald ? #153A2C
+    out property <color> tonal-bg: Theme.instrument ? (Theme.tint == Tint.honey ? #3A2F0C : Theme.tint == Tint.ice ? #17304C : #133540) : Theme.name == ThemeName.emerald ? #153A2C
         : Theme.name == ThemeName.ice ? #203B59 : Theme.name == ThemeName.honey ? #4A3D14 : #494949;
-    out property <color> tonal-text: Theme.name == ThemeName.emerald ? #8FF2C4
+    out property <color> tonal-text: Theme.instrument ? (Theme.tint == Tint.honey ? #FFD866 : Theme.tint == Tint.ice ? #8CC8FF : #8BE8FF) : Theme.name == ThemeName.emerald ? #8FF2C4
         : Theme.name == ThemeName.ice ? #81C6FF : Theme.name == ThemeName.honey ? #FFD758 : Theme.text;
-    out property <color> neutral-selection: Theme.name == ThemeName.emerald ? #24323F
+    out property <color> neutral-selection: Theme.instrument ? (Theme.tint == Tint.honey ? #3A2F0C : Theme.tint == Tint.ice ? #17304C : #133540) : Theme.name == ThemeName.emerald ? #24323F
         : Theme.name == ThemeName.ice ? #2A3343 : Theme.name == ThemeName.honey ? #312F2D : #343434;
     out property <color> danger: #FF9A9E;
     out property <color> danger-border: #7A2E33;
@@ -53,7 +53,7 @@ export component Btn inherits Rectangle {
     in property <bool> danger-filled;
     in property <bool> danger-quiet;
     in property <color> ink: Theme.text;
-    in property <color> foreground: !root.enabled && !root.busy ? #5B6B7B : root.hot ? Theme.hot-fg
+    in property <color> foreground: !root.enabled && !root.busy ? Theme.disabled-fg : root.hot ? Theme.hot-fg
         : root.kind == BtnKind.primary ? (Theme.name == ThemeName.emerald ? #06291B : Theme.on-accent)
         : root.kind == BtnKind.tonal ? ButtonColors.tonal-text
         : root.kind == BtnKind.text ? (Theme.name == ThemeName.emerald ? #7FE0B5 : Theme.accent)
@@ -84,14 +84,14 @@ export component Btn inherits Rectangle {
     preferred-width: max(idle-label.preferred-width + (root.leading-icon != "" ? 22px : 0px),
         root.busy-text == "…" ? 0px : working-label.preferred-width + 22px,
         detail-width.preferred-width) + root.inset * 2 + root.arrow-room;
-    border-radius: root.large ? 14px : root.compact ? 10px : 12px;
+    border-radius: Theme.corner(root.large ? 14px : root.compact ? 10px : 12px);
     border-width: focus.has-focus && root.interactive ? 2px : 1px;
     clip: true;
     accessible-role: button;
     accessible-label: root.busy ? root.busy-text : root.text;
     accessible-enabled: root.interactive;
     accessible-action-default => { root.activate(); }
-    background: !root.enabled && !root.busy ? #1A2430 : root.hot ? Theme.hot-bg
+    background: !root.enabled && !root.busy ? Theme.disabled-bg : root.hot ? Theme.hot-bg
         : root.kind == BtnKind.primary ? (touch.pressed && !root.hold-to-activate
             ? (Theme.name == ThemeName.emerald ? #2FB97E : Theme.accent.darker(0.12))
             : touch.has-hover && !root.holding ? (Theme.name == ThemeName.emerald ? #6AE8B2 : Theme.accent.brighter(0.08)) : Theme.accent)
@@ -101,7 +101,7 @@ export component Btn inherits Rectangle {
     border-color: root.hot ? Theme.hot-fg : focus.has-focus && root.interactive ? Theme.accent
         : !root.enabled && !root.busy ? transparent
         : root.kind == BtnKind.danger && !root.danger-quiet && !root.danger-filled ? ButtonColors.danger-border
-        : root.kind == BtnKind.outline ? (Theme.name == ThemeName.emerald ? #2D3B49 : Theme.line) : transparent;
+        : root.kind == BtnKind.outline ? (Theme.name == ThemeName.emerald ? #2D3B49 : Theme.line-strong) : transparent;
 
     if root.holding: Rectangle {
         width: parent.width * root.progress;
@@ -186,7 +186,7 @@ export component Segmented inherits Rectangle {
     background: Theme.bg;
     border-color: Theme.line;
     border-width: 1px;
-    border-radius: 12px;
+    border-radius: Theme.corner(12px);
     GridLayout {
         padding: 4px;
         spacing: 4px;
@@ -199,10 +199,10 @@ export component Segment inherits Btn {
     size: S;
     inset: 6px;
     min-width: 0px;
-    border-radius: 8px;
+    border-radius: Theme.corner(8px);
     border-color: root.focused ? Theme.accent : transparent;
-    background: !root.enabled ? #1A2430 : root.selected ? ButtonColors.neutral-selection : root.hovered ? Theme.soft : transparent;
-    foreground: !root.enabled ? #5B6B7B : root.selected ? Theme.text : Theme.muted;
+    background: !root.enabled ? Theme.disabled-bg : root.selected ? ButtonColors.neutral-selection : root.hovered ? Theme.soft : transparent;
+    foreground: !root.enabled ? Theme.disabled-fg : root.selected ? (Theme.instrument ? ButtonColors.tonal-text : Theme.text) : Theme.muted;
     accessible-role: radio-button;
     accessible-checkable: true;
     accessible-checked: root.selected;
@@ -213,7 +213,7 @@ export component FilterChip inherits Segment {
     inset: 12px;
     horizontal-stretch: 0;
     min-height: Device.phone ? 44px : 40px;
-    border-radius: 20px;
+    border-radius: Theme.corner(20px);
     border-color: root.focused ? Theme.accent : root.selected ? transparent : Theme.line;
 }
 
@@ -236,13 +236,13 @@ export component ToggleChip inherits Btn {
     in property <bool> selected;
     in property <bool> warning;
     size: S;
-    border-radius: 20px;
+    border-radius: Theme.corner(20px);
     min-height: max(Device.phone ? 44px : 36px, root.caption-height + 8px);
     border-color: root.focused ? Theme.accent : !root.enabled ? transparent
         : root.selected ? (root.warning ? #F5B800 : transparent) : Theme.line;
-    background: !root.enabled ? #1A2430 : root.selected ? (root.warning ? #2A2108 : ButtonColors.tonal-bg)
+    background: !root.enabled ? Theme.disabled-bg : root.selected ? (root.warning ? #2A2108 : ButtonColors.tonal-bg)
         : root.hovered ? Theme.soft : transparent;
-    foreground: !root.enabled ? #5B6B7B : root.selected ? (root.warning ? #FFD66B : ButtonColors.tonal-text) : Theme.text;
+    foreground: !root.enabled ? Theme.disabled-fg : root.selected ? (root.warning ? #FFD66B : ButtonColors.tonal-text) : Theme.text;
     accessible-checkable: true;
     accessible-checked: root.selected;
 }
@@ -275,7 +275,7 @@ export component Choice inherits Rectangle {
     out property <length> caption-height: caption.preferred-height;
     callback clicked;
     min-height: max(44px, caption.preferred-height + 20px);
-    border-radius: 12px;
+    border-radius: Theme.corner(12px);
     border-width: root.chosen ? 2px : 1px;
     accessible-role: radio-button;
     accessible-checkable: true;
@@ -301,7 +301,7 @@ export component Choice inherits Rectangle {
                 border-radius: 9px;
                 border-width: 2px;
                 border-color: root.chosen ? Theme.text : Theme.muted;
-                Rectangle { x: 5px; y: 5px; width: 8px; height: 8px; border-radius: 4px; background: root.chosen ? Theme.text : transparent; }
+                Rectangle { x: 5px; y: 5px; width: 8px; height: 8px; border-radius: Theme.corner(4px); background: root.chosen ? Theme.text : transparent; }
             }
         }
         caption := Text { text: root.text; color: !root.enabled ? Theme.muted : root.hot ? Theme.hot-fg : Theme.text; font-size: 14px; font-weight: root.chosen ? 600 : 500; vertical-alignment: center; horizontal-stretch: 1; wrap: word-wrap; }
@@ -332,7 +332,7 @@ export component Chip inherits Rectangle {
     in property <color> fill: Theme.warn-soft;
     in property <length> text-size: 13px;
     background: fill;
-    border-radius: 10px;
+    border-radius: Theme.corner(10px);
     height: 32px;
     width: chip-text.preferred-width + 24px;
     chip-text := Text {
@@ -349,7 +349,7 @@ export component ContactPeerHint inherits Rectangle {
     in property <string> contact-name;
     callback compare();
     callback dismiss();
-    border-radius: 10px;
+    border-radius: Theme.corner(10px);
     border-width: 1px;
     border-color: Theme.line;
     background: Theme.bg;
@@ -392,7 +392,7 @@ export component Ask inherits Rectangle {
         height: 30px;
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
-        border-radius: 15px;
+        border-radius: Theme.corner(15px);
         border-width: 1px;
         border-color: touch.has-hover || focus.has-focus ? Theme.accent : Theme.line;
         background: touch.has-hover || focus.has-focus ? Theme.soft : transparent;
@@ -498,7 +498,7 @@ export component IconBtn inherits Rectangle {
     out property <bool> hover: touch.has-hover;
     width: Device.phone ? 44px : 40px;
     height: self.width;
-    border-radius: 12px;
+    border-radius: Theme.corner(12px);
     border-width: 1px;
     property <bool> highlighted: root.enabled && (touch.has-hover || focus.has-focus);
     border-color: root.highlighted ? (root.danger ? ButtonColors.danger : Theme.accent) : root.danger ? ButtonColors.danger-border : Theme.line;
@@ -534,7 +534,7 @@ export component MenuItem inherits Rectangle {
     in property <bool> danger: false;
     callback clicked;
     height: 44px;
-    border-radius: 8px;
+    border-radius: Theme.corner(8px);
     background: touch.has-hover ? Theme.soft : transparent;
     accessible-role: button;
     accessible-label: root.text;

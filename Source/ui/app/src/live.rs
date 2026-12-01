@@ -639,6 +639,9 @@ struct Flow {
     /// stood at the tip with its money found (O47).
     opened_at: Option<Instant>,
     synced_after: Option<u64>,
+    /// 0.4.9A: the block the wallet stood at when it was first seen in
+    /// this opening: the left end of the scale of the chain check.
+    gauge_start: Option<u64>,
     /// The contact whose conversation is open (key, hex).
     chat: Option<String>,
     /// O75: per contact key, how many messages the owner has seen in this
@@ -725,6 +728,7 @@ fn end_session() {
         if let Ok(mut f) = flow.try_borrow_mut() {
             f.opened_at = None;
             f.synced_after = None;
+            f.gauge_start = None;
             f.checkpoint_export_height = None;
             f.checkpoint_preview = None;
             f.retired_point_ack = None;
@@ -1525,6 +1529,55 @@ pub(crate) fn chain_chip(chain: Option<(&str, Option<u64>, Option<u64>)>, config
     }
 }
 
+/// 0.4.9A: the scale of the chain check: from where the wallet started in
+/// this opening (at least a day of blocks before the tip) to the tip, and
+/// how much of it is checked, 0 to 1.
+pub(crate) fn gauge(start: u64, at: u64, tip: u64) -> (u64, u64, f32) {
+    const DAY: u64 = 1440;
+    let from = start.min(tip.saturating_sub(DAY));
+    let span = tip.saturating_sub(from).max(1);
+    let done = at.min(tip).saturating_sub(from);
+    #[allow(clippy::cast_precision_loss)]
+    let share = (done as f32 / span as f32).clamp(0.0, 1.0);
+    (from, tip, share)
+}
+
+/// 0.4.9A: «Send GRIN» next to a contact chooses that contact, even when
+/// its route is down now: the window then says why and offers the other
+/// ways. Only with «By hand» chosen is the payment not addressed to it.
+fn recipient_for(app: &App, index: i32) -> i32 {
+    if app.global::<crate::ui::Settings>().get_by_hand() { -1 } else { index }
+}
+
+/// 0.4.9A: the parts of the money for the cells under the amount:
+/// spendable, reserved, maturing, marked «not to be spent», still searching.
+pub(crate) fn show_money(app: &App, parts: Option<(u64, u64, u64, u64, bool)>) {
+    let m = app.global::<crate::ui::Money>();
+    m.set_known(parts.is_some());
+    if let Some((spendable, reserved, immature, kept, searching)) = parts {
+        let total = spendable.saturating_add(reserved).saturating_add(immature).saturating_add(kept);
+        m.set_reserved(amount(reserved).into());
+        m.set_maturing(amount(immature).into());
+        m.set_kept(amount(kept).into());
+        m.set_total(amount(total).into());
+        m.set_has_reserved(reserved > 0);
+        m.set_has_maturing(immature > 0);
+        m.set_has_kept(kept > 0);
+        m.set_searching(searching);
+    }
+}
+
+pub(crate) fn show_gauge(app: &App, scale: Option<(u64, u64, f32)>, good: bool) {
+    let g = app.global::<crate::ui::Gauge>();
+    g.set_shown(scale.is_some());
+    if let Some((from, tip, share)) = scale {
+        g.set_from(crate::sync::spaced(from).into());
+        g.set_to(crate::sync::spaced(tip).into());
+        g.set_at(share);
+        g.set_good(good);
+    }
+}
+
 /// The line under the amount for money that is held: reserved by a
 /// payment under way (its change comes back when the payment is in a
 /// block, all of it when the payment is cancelled) or still maturing.
@@ -1936,6 +1989,7 @@ fn apply(app: &App, mut view: View) {
         app.set_balance_note(tr("Balance unavailable", "Баланс недоступен").into());
         with(|f| f.spendable = 0);
     }
+    show_money(app, view.balance.map(|(spendable, reserved, immature, incomplete)| (spendable, reserved, immature, view.kept, incomplete)));
     // money that is the wallet's and cannot be spent now is said in a line of its own
     let held = view.balance.map(|(_, reserved, immature, _)| held_line(reserved, immature, view.kept)).unwrap_or_default();
     let changed = with(|f| {
@@ -1974,6 +2028,13 @@ fn apply(app: &App, mut view: View) {
         time
     });
     app.set_verified_chip(chip.into());
+    let scale = chain.and_then(|(state, wallet, selected)| {
+        let at = wallet?;
+        let tip = if state == "at_tip" { at.max(selected.unwrap_or(at)) } else { selected? };
+        let start = with(|f| *f.gauge_start.get_or_insert(at));
+        Some(gauge(start, at, tip))
+    });
+    show_gauge(app, scale, good);
     checkpoint::show_status(app, &view.sync.checkpoint);
     app.set_verified_good(good);
     app.set_verified(format!("{line} · {time}").into());
@@ -4143,11 +4204,8 @@ fn wire_more(app: &App) {
         let Some(app) = weak.upgrade() else { return };
         if app.get_sheet() == 1 || app.get_sheet_busy() { return; }
         let index = with(|f| f.chat.as_ref().and_then(|k| f.contacts.iter().position(|c| &c.key == k)));
-        // with "By hand" chosen the payment is not addressed to the contact
-        let recipient = index
-            .filter(|i| with(|f| f.contacts.get(*i).is_some_and(|c| glaux::can_deliver(&app, c))))
-            .and_then(|i| i32::try_from(i).ok());
-        app.set_send_to(recipient.unwrap_or(-1));
+        let recipient = index.and_then(|i| i32::try_from(i).ok()).map_or(-1, |i| recipient_for(&app, i));
+        app.set_send_to(recipient);
         app.set_sheet_error(SharedString::new());
         app.set_sheet(1);
     });
@@ -4167,7 +4225,9 @@ fn wire_more(app: &App) {
             let made = out.as_ref().ok().and_then(|v| Some((text(v, "slate_id")?, text(v, "slate").filter(|t| !t.is_empty())?)));
             match (made, out) {
                 (Some((id, slate)), _) => {
-                    show_out(app, tr("Invoice to pass on", "Счёт для передачи"), tr("Pass this text to whoever pays you. Paste their answer below: the wallet checks it against this invoice and signs its part. The money is yours when the payment is in a block.", "Передайте этот текст тому, кто платит. Его ответ вставьте ниже: кошелёк сверит его с этим счётом и подпишет свою часть. Деньги ваши, когда платёж попадёт в блок."), &slate, true);
+                    let payer = app.global::<crate::ui::InvoiceFor>().get_name();
+                    let title = if payer.is_empty() { tr("Invoice to pass on", "Счёт для передачи").to_string() } else { fill(tr("Invoice: {}", "Счёт: {}"), &[payer.as_str()]) };
+                    show_out(app, &title, tr("Pass this text to whoever pays you. Paste their answer below: the wallet checks it against this invoice and signs its part. The money is yours when the payment is in a block.", "Передайте этот текст тому, кто платит. Его ответ вставьте ниже: кошелёк сверит его с этим счётом и подпишет свою часть. Деньги ваши, когда платёж попадёт в блок."), &slate, true);
                     with(|f| {
                         f.send = None;
                         f.issued = Some(id);
@@ -4289,9 +4349,8 @@ fn wire_more(app: &App) {
     app.on_contact_pay(move |index| {
         let Some(app) = weak.upgrade() else { return };
         if app.get_sheet() == 1 || app.get_sheet_busy() { return; }
-        let available = usize::try_from(index).ok().is_some_and(|i| with(|f| f.contacts.get(i).is_some_and(|c| glaux::can_deliver(&app, c))));
-        // with "By hand" chosen the payment is not addressed to the contact
-        app.set_send_to(if available { index } else { -1 });
+        let known = usize::try_from(index).ok().is_some_and(|i| with(|f| f.contacts.get(i).is_some()));
+        app.set_send_to(if known { recipient_for(&app, index) } else { -1 });
         app.set_sheet_error(SharedString::new());
         app.set_sheet(1);
     });
@@ -6462,8 +6521,9 @@ mod chip_tests {
     #[test]
     fn bridges_are_reached_from_the_main_screen_and_held_money_is_written_larger() {
         let app = include_str!("../ui/app.slint");
-        assert_eq!(app.matches("bridges => { root.tor-options(); }").count(), 2);
-        assert_eq!(app.matches("LinkCard {").count(), 2);
+        // the wide and the narrow card, and the connection window of Прибор
+        assert_eq!(app.matches("bridges => { root.tor-options(); }").count(), 3);
+        assert_eq!(app.matches("LinkCard {").count(), 3);
         assert_eq!(app.matches("tor-options => { root.open-tor(); }").count(), 1);
         assert!(app.contains("bridges => { root.open-tor(); }"));
         // the button of the connection card, and the one in Settings (O73)
@@ -7390,5 +7450,22 @@ mod payment_line_tests {
         assert_eq!(resend_params("ab", true), json!({ "op": "ab", "direct": true }));
         let gone = IncomingRow { abandoned: true, ..row("confirmed", Some(100)) };
         assert_eq!(incoming_words(&gone, Some(111), 10, false), ("abandoned".into(), 0));
+    }
+}
+
+#[cfg(test)]
+mod gauge_tests {
+    use super::gauge;
+
+    #[test]
+    fn the_scale_runs_from_the_start_of_the_opening_to_the_tip() {
+        // at the tip from the start: a day of blocks, all of it checked
+        assert_eq!(gauge(4_118_626, 4_118_626, 4_118_626), (4_117_186, 4_118_626, 1.0));
+        // catching up from far behind: the scale starts where the wallet started
+        let (from, tip, share) = gauge(4_000_000, 4_050_000, 4_100_000);
+        assert_eq!((from, tip), (4_000_000, 4_100_000));
+        assert!((share - 0.5).abs() < 1e-6);
+        // a young chain and a wallet ahead of the chosen tip stay on the scale
+        assert_eq!(gauge(10, 12, 11), (0, 11, 1.0));
     }
 }

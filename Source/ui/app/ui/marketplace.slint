@@ -315,7 +315,7 @@ component PlacePicker inherits VerticalLayout {
 component MyListingRow inherits Rectangle {
     in property <Listing> listing;
     background: Theme.bg;
-    border-radius: 10px;
+    border-radius: Theme.corner(10px);
     border-width: 1px;
     border-color: Theme.line;
     min-width: 0px;
@@ -365,7 +365,7 @@ component ListingCard inherits Rectangle {
     in property <Listing> listing;
     in property <bool> personal;
     background: Theme.bg;
-    border-radius: 12px;
+    border-radius: Theme.corner(12px);
     border-width: 1px;
     border-color: Theme.line;
     min-width: 0px;
@@ -865,7 +865,7 @@ component ExchangeStages inherits HorizontalLayout {
         height: 34px;
         horizontal-stretch: 1;
         border-width: 1px;
-        border-radius: 10px;
+        border-radius: Theme.corner(10px);
         border-color: Marketplace.exchange-progress == stage.index ? Theme.accent : Theme.line;
         background: Theme.bg;
         MarketText {

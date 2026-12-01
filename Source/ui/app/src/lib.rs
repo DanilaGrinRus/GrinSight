@@ -311,6 +311,15 @@ fn theme_word(name: ThemeName) -> &'static str {
         ThemeName::Ice => "ice",
         ThemeName::Honey => "honey",
         ThemeName::Mono => "mono",
+        ThemeName::Instrument => "instrument",
+    }
+}
+
+fn tint_word(tint: ui::Tint) -> &'static str {
+    match tint {
+        ui::Tint::Cyan => "cyan",
+        ui::Tint::Honey => "honey",
+        ui::Tint::Ice => "ice",
     }
 }
 
@@ -350,7 +359,7 @@ const UI_FIELDS: &[&str] = &[
     "lang", "theme", "direct", "delivery", "tor", "nostr", "received", "history-hidden",
     "gather", "requisites", "problems", "tor_blocked", "auto-finalize-contacts",
     "connection_way", "connection_checked", "direct_consent", "direct_no_ask", "direct_launches",
-    "other-coins",
+    "other-coins", "look", "tint",
 ];
 
 fn parse_ui_preferences(text: &str) -> UiPreferences {
@@ -395,7 +404,11 @@ fn ui_preferences(app: &App) -> UiPreferences {
     let settings = app.global::<Settings>();
     let mut values = UiPreferences::from([
         ("lang", settings.get_language().to_string()),
-        ("theme", theme_word(app.global::<Theme>().get_name()).into()),
+        // 0.4.9A: the theme is kept under `look`; the `theme` of earlier
+        // versions is left as it was and no longer read, so that everyone
+        // starts once on Прибор and may pick an old theme again
+        ("look", theme_word(app.global::<Theme>().get_name()).into()),
+        ("tint", tint_word(app.global::<Theme>().get_tint()).into()),
         ("delivery", if settings.get_by_hand() { "hand" } else { "tor" }.into()),
         ("auto-finalize-contacts", if settings.get_auto_finalize_contacts() { "on" } else { "off" }.into()),
         ("requisites", if settings.get_requisites_collapsed() { "collapsed" } else { "expanded" }.into()),
@@ -572,7 +585,7 @@ fn a_checked_network_policy_excludes_other_writes_until_unlock_finishes() -> std
     Ok(())
 }
 
-/// Reads the saved choices (English and Ice when there are none) and makes
+/// Reads the saved choices (English and Прибор when there are none) and makes
 /// the buttons save them again.
 fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
     let network = NetworkSettings { path: path.clone(), relay_directory: None };
@@ -600,10 +613,14 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
                 "requisites=collapsed" => app.global::<Settings>().set_requisites_collapsed(true),
                 "requisites=expanded" => app.global::<Settings>().set_requisites_collapsed(false),
                 "problems=collapsed" => app.global::<Settings>().set_problems_collapsed(true),
-                "theme=emerald" => app.global::<Theme>().set_name(ThemeName::Emerald),
-                "theme=ice" => app.global::<Theme>().set_name(ThemeName::Ice),
-                "theme=honey" => app.global::<Theme>().set_name(ThemeName::Honey),
-                "theme=mono" => app.global::<Theme>().set_name(ThemeName::Mono),
+                "look=emerald" => app.global::<Theme>().set_name(ThemeName::Emerald),
+                "look=ice" => app.global::<Theme>().set_name(ThemeName::Ice),
+                "look=honey" => app.global::<Theme>().set_name(ThemeName::Honey),
+                "look=mono" => app.global::<Theme>().set_name(ThemeName::Mono),
+                "look=instrument" => app.global::<Theme>().set_name(ThemeName::Instrument),
+                "tint=cyan" => app.global::<Theme>().set_tint(ui::Tint::Cyan),
+                "tint=honey" => app.global::<Theme>().set_tint(ui::Tint::Honey),
+                "tint=ice" => app.global::<Theme>().set_tint(ui::Tint::Ice),
                 _ => {}
             }
         }
@@ -663,6 +680,16 @@ pub(crate) fn show_sync(app: &App, facts: &sync::Facts, journal: &sync::Journal)
     app.set_tor_line(messages.0.into());
     app.set_tx_line(transactions.0.into());
     app.set_tx_good(transactions.1);
+    // 0.4.9A: the two lamps of the main screen
+    let lamps = app.global::<ui::Lamps>();
+    let (tone, words, hint) = sync::tor_lamp(facts);
+    lamps.set_tor_tone(tone);
+    lamps.set_tor(words.into());
+    lamps.set_tor_hint(hint.into());
+    let (tone, words, hint) = sync::nostr_lamp(facts);
+    lamps.set_nostr_tone(tone);
+    lamps.set_nostr(words.into());
+    lamps.set_nostr_hint(hint.into());
     let tones = sync::tor_tones(facts);
     app.set_tor_tone(tones.0);
     app.set_tx_tone(tones.1);
@@ -772,6 +799,8 @@ fn fill_sample(app: &App) {
     app.set_balance_note(fill(tr("can be spent · in reserve {} · in all {}", "можно тратить · в резерве {} · всего {}"), &[&amount(NANO / 2), &amount(24_697_000_000)]).into());
     app.set_incoming(fill(tr("Coming in: {} GRIN · waiting for a block", "Входит {} GRIN · ждёт блока"), &[&amount(60_000_000)]).into());
     app.set_verified(tr("to the tip, 4 118 626 · confirmed by Grincoin.org and Grin.money", "до вершины 4 118 626 · её подтвердили Grincoin.org и Grin.money").into());
+    live::show_gauge(app, Some(live::gauge(4_090_000, 4_118_626, 4_118_626)), true);
+    live::show_money(app, Some((24_137_000_000, NANO / 2, 0, 0, false)));
     let groups: Vec<SharedString> = match address(SAMPLE_ADDRESS) {
         Ok(a) => a.groups.into_iter().map(SharedString::from).collect(),
         Err(_) => vec![tr("address with a mistake", "адрес с ошибкой").into()],
@@ -1025,6 +1054,8 @@ fn missing_host(app: &App) {
     app.set_live(true);
     app.set_verified_chip(SharedString::new());
     app.set_verified_good(false);
+    live::show_gauge(app, None, false);
+    live::show_money(app, None);
     app.set_login_note(tr("A part of the program is missing. Install it again.", "Не хватает части программы. Установите её заново.").into());
 }
 
@@ -1545,11 +1576,12 @@ mod snapshot {
             (ThemeName::Ice, "ice"),
             (ThemeName::Honey, "honey"),
             (ThemeName::Mono, "mono"),
+            (ThemeName::Instrument, "instrument"),
         ];
         let tag = if args.host.is_some() { "live-" } else { "" };
         if args.host.is_none() {
             fill_sample_sheets(&app);
-            app.global::<Theme>().set_name(ThemeName::Emerald);
+            app.global::<Theme>().set_name(ThemeName::Instrument);
             draw_connection_check(&app, &window, dir, "")?;
             let mut shots: Vec<(i32, i32, i32, &str)> = vec![(2, 0, 0, "create-1"), (2, 1, 0, "create-2-words"), (2, 2, 0, "create-3-check"), (3, 0, 0, "restore")];
             for (sheet, what) in [(1, "send"), (2, "slatepack"), (3, "sign"), (4, "receive"), (5, "incoming"), (6, "contact"), (7, "security"), (10, "invoice"), (11, "release"), (13, "outputs"), (14, "contacts"), (8, "words"), (16, "settings"), (20, "nostr"), (21, "ops-dialog")] {
@@ -1641,7 +1673,7 @@ mod snapshot {
             slint::platform::update_timers_and_animations();
             draw(&window, &dir.join("phone-login-options.bmp"))?;
             app.set_options_open(false);
-            for (theme, name) in themes.into_iter().filter(|(theme, _)| *theme != ThemeName::Emerald) {
+            for (theme, name) in themes.into_iter().filter(|(theme, _)| *theme != ThemeName::Instrument) {
                 app.global::<Theme>().set_name(theme);
                 app.set_page(1);
                 for (sheet, what) in [(0, "main"), (3, "sign")] {
@@ -1650,7 +1682,7 @@ mod snapshot {
                     draw(&window, &dir.join(format!("phone-{what}-{name}.bmp")))?;
                 }
             }
-            app.global::<Theme>().set_name(ThemeName::Emerald);
+            app.global::<Theme>().set_name(ThemeName::Instrument);
             let news = app.global::<ui::ReleaseNews>();
             let available = news.get_available();
             app.set_page(1);
@@ -1727,6 +1759,34 @@ mod snapshot {
                 draw(&window, &dir.join(format!("{tag}{what}-{name}.bmp")))?;
             }
         }
+        // Прибор in the honey and ice colours
+        app.global::<Theme>().set_name(ThemeName::Instrument);
+        for (tint, name) in [(ui::Tint::Honey, "honey"), (ui::Tint::Ice, "ice")] {
+            app.global::<Theme>().set_tint(tint);
+            for (page, sheet, what) in [(0, 0, "login"), (1, 0, "main"), (1, 1, "send"), (1, 16, "settings")] {
+                app.set_page(page);
+                app.set_sheet(sheet);
+                std::thread::sleep(std::time::Duration::from_millis(50));
+                slint::platform::update_timers_and_animations();
+                draw(&window, &dir.join(format!("{tag}{what}-instrument-{name}.bmp")))?;
+            }
+        }
+        app.set_sheet(0);
+        app.global::<Theme>().set_tint(ui::Tint::Cyan);
+        // «Ask for GRIN» next to a contact, and «Send GRIN» with a contact chosen
+        app.set_page(1);
+        app.global::<ui::InvoiceFor>().set_name(tr("Anna", "Аня").into());
+        app.set_sheet(4);
+        slint::platform::update_timers_and_animations();
+        draw(&window, &dir.join(format!("{tag}receive-for-contact.bmp")))?;
+        app.global::<ui::InvoiceFor>().set_name(SharedString::new());
+        let before = app.get_send_to();
+        app.set_send_to(0);
+        app.set_sheet(1);
+        slint::platform::update_timers_and_animations();
+        draw(&window, &dir.join(format!("{tag}send-to-contact.bmp")))?;
+        app.set_send_to(before);
+        app.set_sheet(0);
         if args.host.is_none() {
             chat_examples(&app, &window, dir, language)?;
         }
@@ -1737,7 +1797,7 @@ mod snapshot {
         let long_message = std::env::var_os("GRINSIGHT_SNAPSHOT_LONGMSG").is_some();
         let compare = std::env::var_os("GRINSIGHT_SNAPSHOT_CONTACT_CHECK").is_some();
         if !long_message && !compare { return Ok(()); }
-        app.global::<Theme>().set_name(ThemeName::Emerald);
+        app.global::<Theme>().set_name(ThemeName::Instrument);
         for (phone, width, height, prefix) in [(false, WIDTH, height(), ""), (true, phone_width(), 930, "phone-")] {
             let chosen_language = if phone && std::env::var_os("GRINSIGHT_SNAPSHOT_LANG").is_none() { "ru" } else { language };
             set_language(app, chosen_language);

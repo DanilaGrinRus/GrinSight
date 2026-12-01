@@ -79,11 +79,23 @@ mod tests {
             assert!(!reopened.global::<Settings>().get_choose_language());
             assert_eq!(reopened.global::<Settings>().get_language().as_str(), code);
         }
+        // a theme saved by 0.4.9 and earlier gives way once to Прибор
         std::fs::write(&path, "lang=ru\ntheme=honey\n")?;
         let old = App::new()?;
         crate::wire_settings(&old, Some(path.clone()));
         assert_eq!(old.global::<Settings>().get_language().as_str(), "ru");
-        assert_eq!(old.global::<crate::Theme>().get_name(), crate::ThemeName::Honey);
+        assert_eq!(old.global::<crate::Theme>().get_name(), crate::ThemeName::Instrument);
+        // a theme picked again in 0.4.9A stays
+        std::fs::write(&path, "lang=ru\ntheme=ice\nlook=honey\n")?;
+        let picked = App::new()?;
+        crate::wire_settings(&picked, Some(path.clone()));
+        assert_eq!(picked.global::<crate::Theme>().get_name(), crate::ThemeName::Honey);
+        // the colour of Прибор is kept apart from the theme
+        std::fs::write(&path, "look=instrument\ntint=ice\n")?;
+        let tinted = App::new()?;
+        crate::wire_settings(&tinted, Some(path.clone()));
+        assert_eq!(tinted.global::<crate::Theme>().get_name(), crate::ThemeName::Instrument);
+        assert_eq!(tinted.global::<crate::Theme>().get_tint(), crate::ui::Tint::Ice);
         Ok(())
     }
 }

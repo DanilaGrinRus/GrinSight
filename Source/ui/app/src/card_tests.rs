@@ -32,6 +32,9 @@ impl Screen {
 
     fn open(&self, width: u16) -> Result<App, Box<dyn std::error::Error>> {
         let app = App::new()?;
+        // these checks are of the card layout of the older themes; Прибор
+        // moves the connection card into a window (instrument_tests)
+        app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Ice);
         app.set_page(1);
         app.set_live(true);
         app.set_address_full(ADDRESS.into());
@@ -387,7 +390,8 @@ fn details_delivery_and_help_fit_with_the_seven_languages() -> Result<(), Box<dy
             screen.paint(width);
             let help = app.global::<Help>();
             assert!(help.get_open());
-            assert_eq!(help.get_text().split("\n\n").count(), 7);
+            // 0.4.9 added the card button and the arrow button to the help
+            assert_eq!(help.get_text().split("\n\n").count(), 9);
             let card = element(&app, "App::help-card")?;
             let words = element(&app, "App::help-words")?;
             assert!(words.size().width <= card.size().width + 1. && card.size().width <= f32::from(width));
@@ -1139,6 +1143,71 @@ fn access_warning_and_long_path_actions_fit_without_losing_the_path() -> Result<
         screen.paint(width);
         button(&app, "Сменить пароль")?.invoke_accessible_default_action();
         assert_eq!(app.get_sheet(), 7);
+        app.hide()?;
+    }
+    Ok(())
+}
+
+#[test]
+fn instrument_keeps_the_connection_card_one_press_away() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::instrument_keeps_the_connection_card_one_press_away")? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    for width in [1280u16, 360] {
+        let app = screen.open(width)?;
+        crate::set_language(&app, "en");
+        app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Instrument);
+        app.global::<crate::ui::Gauge>().set_shown(true);
+        screen.paint(width);
+        // the main screen has no connection card, and no bridges button of its own
+        assert!(element(&app, "Dashboard::network-overview").is_err());
+        assert!(button(&app, "Tor bridges").is_err());
+        let way = if width == 360 { "Connection ›" } else { "Connection and synchronisation ›" };
+        button(&app, way)?.invoke_accessible_default_action();
+        screen.paint(width);
+        element(&app, "Dashboard::connection-window")?;
+        button(&app, "Tor bridges")?;
+        button(&app, "Nostr relays")?;
+        button(&app, "Close")?.invoke_accessible_default_action();
+        screen.paint(width);
+        assert!(element(&app, "Dashboard::connection-window").is_err());
+        app.hide()?;
+    }
+    Ok(())
+}
+
+#[test]
+fn instrument_send_keeps_the_route_in_one_row_and_frames_the_fee() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::instrument_send_keeps_the_route_in_one_row_and_frames_the_fee")? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    for width in [1280u16, 360] {
+        let app = screen.open(width)?;
+        crate::set_language(&app, "en");
+        app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Instrument);
+        app.set_tor_on(true);
+        app.set_tor_address(true);
+        app.set_send_to(-1);
+        app.set_sheet(1);
+        screen.paint(width);
+        let row: Vec<_> = ["SendSheet::route-contact", "SendSheet::route-address", "SendSheet::route-hand"].into_iter().map(|id| element(&app, id)).collect::<TestResult<_>>()?;
+        for pair in row.windows(2) {
+            let (a, b) = (pair.first().checked()?, pair.get(1).checked()?);
+            assert!((a.absolute_position().y - b.absolute_position().y).abs() < 1., "one row at {width}px");
+            assert!(a.absolute_position().x + a.size().width <= b.absolute_position().x + 1.);
+        }
+        // the fee and the outputs: one framed block, inside the window
+        let block = element(&app, "SendSheet::fee-block")?;
+        let panel = element(&app, "Sheet::panel")?;
+        assert!(block.absolute_position().x >= panel.absolute_position().x);
+        assert!(block.absolute_position().x + block.size().width <= panel.absolute_position().x + panel.size().width);
+        element(&app, "SendSheet::send-auto-fee-toggle")?;
+        element(&app, "SendSheet::send-includes-fee-toggle")?;
+        button(&app, "Choose the outputs to pay with")?.invoke_accessible_default_action();
+        screen.paint(width);
+        button(&app, "Let the wallet choose the outputs")?;
         app.hide()?;
     }
     Ok(())

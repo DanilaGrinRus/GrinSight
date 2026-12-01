@@ -194,14 +194,14 @@ export component ConnectionCheckSheet inherits Sheet {
         Muted { text: ConnectionCheck.attempt; wrap: word-wrap; }
         Rectangle {
             height: 6px;
-            border-radius: 3px;
+            border-radius: Theme.corner(3px);
             background: Theme.line;
             Rectangle {
                 x: 0px;
                 y: 0px;
                 width: parent.width * ConnectionCheck.progress;
                 height: parent.height;
-                border-radius: 3px;
+                border-radius: Theme.corner(3px);
                 background: Theme.accent;
             }
         }

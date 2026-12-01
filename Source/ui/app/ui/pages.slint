@@ -45,7 +45,7 @@ export component OperationGlyph inherits Rectangle {
     private property <color> ink: root.cancelled ? Theme.muted : root.tone == 2 ? Theme.warn : root.incoming ? Theme.state-ok : Theme.accent;
     width: 30px;
     height: 30px;
-    border-radius: 8px;
+    border-radius: Theme.corner(8px);
     background: root.ink.with-alpha(0.14);
     Icon {
         size: 17px;
@@ -97,7 +97,7 @@ export component ChatBox inherits VerticalLayout {
     Rectangle {
         vertical-stretch: 1;
         background: root.flat ? transparent : Theme.card;
-        border-radius: root.flat ? 0px : 18px;
+        border-radius: root.flat ? 0px : Theme.corner(18px);
         border-width: root.flat ? 0px : 1px;
         border-color: Theme.line;
         flick := Flickable {
@@ -122,7 +122,7 @@ export component ChatBox inherits VerticalLayout {
                     alignment: l.kind != 0 ? center : l.mine ? end : start;
                     // the day the lines below are of
                     if l.kind == 2: Rectangle {
-                        border-radius: 10px;
+                        border-radius: Theme.corner(10px);
                         background: Theme.line.with-alpha(0.6);
                         HorizontalLayout {
                             padding-left: 10px;
@@ -134,7 +134,7 @@ export component ChatBox inherits VerticalLayout {
                     }
                     // a payment to the contact, where it happened in the conversation
                     if l.kind == 1: Rectangle {
-                        border-radius: 12px;
+                        border-radius: Theme.corner(12px);
                         border-width: 1px;
                         border-color: Theme.line;
                         background: Theme.bg;
@@ -148,7 +148,7 @@ export component ChatBox inherits VerticalLayout {
                                 Rectangle {
                                     width: 28px;
                                     height: 28px;
-                                    border-radius: 14px;
+                                    border-radius: Theme.corner(14px);
                                     background: l.warn ? Theme.warn-soft : Theme.state-ok.with-alpha(0.15);
                                     Icon { x: 6px; y: 6px; sign: l.mine ? Icons.outgoing-payment : Icons.incoming-payment; size: 16px; tint: l.warn ? Theme.warn : Theme.state-ok; }
                                 }
@@ -215,7 +215,7 @@ export component ChatBox inherits VerticalLayout {
         Rectangle {
             horizontal-stretch: 1;
             height: max(46px, min(106px, box.preferred-height + 24px));
-            border-radius: 12px;
+            border-radius: Theme.corner(12px);
             border-width: 1px;
             border-color: box.has-focus ? Theme.accent : Theme.line;
             background: Theme.card;
@@ -420,7 +420,7 @@ export component ChatPage inherits Rectangle {
                 width: 272px;
                 Rectangle {
                     background: Theme.card.mix(Theme.bg, 0.45);
-                    border-radius: 12px;
+                    border-radius: Theme.corner(12px);
                     border-width: 1px;
                     border-color: Theme.line;
                     VerticalLayout {
@@ -579,7 +579,7 @@ export component OpsPage inherits Rectangle {
     background: root.embedded ? Theme.bg : transparent;
     border-color: Theme.line;
     border-width: root.embedded ? 1px : 0px;
-    border-radius: root.embedded ? 18px : 0px;
+    border-radius: root.embedded ? Theme.corner(18px) : 0px;
     pure function seen(op: OpLine) -> bool {
         root.filter == 0
             || (root.filter == 1 && op.incoming)
@@ -648,7 +648,7 @@ export component OpsPage inherits Rectangle {
                 }
                 if root.hide-asked: Rectangle {
                     background: Theme.bg;
-                    border-radius: 10px;
+                    border-radius: Theme.corner(10px);
                     VerticalLayout {
                         padding: 12px;
                         spacing: 8px;
@@ -760,7 +760,7 @@ export component PathLine inherits Rectangle {
     }
     min-width: 0px;
     background: Theme.bg;
-    border-radius: 10px;
+    border-radius: Theme.corner(10px);
     HorizontalLayout {
         padding: 10px;
         spacing: 8px;

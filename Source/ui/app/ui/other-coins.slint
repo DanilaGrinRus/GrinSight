@@ -141,7 +141,7 @@ export component OtherCoinsSheet inherits Sheet {
             Rectangle {
                 min-height: 88px;
                 background: Theme.bg;
-                border-radius: 10px;
+                border-radius: Theme.corner(10px);
                 border-width: 1px;
                 border-color: key.has-focus ? Theme.accent : Theme.line;
                 key := TextInput {

@@ -736,6 +736,9 @@ msgstr "隐藏程序报告的内容"
 msgid "History before the starting point"
 msgstr "起点之前的历史记录"
 
+msgid "Instrument"
+msgstr "仪表"
+
 msgid "Honey"
 msgstr "蜂蜜"
 
@@ -6091,3 +6094,176 @@ msgstr "名片按钮：您的联系人名片，一个包含您的名字、钱包
 
 msgid "Arrow button: hide or show this block."
 msgstr "箭头按钮：收起或展开此区域。"
+
+msgid "Chain checked"
+msgstr "链已验证"
+
+msgid "Sending"
+msgstr "发送"
+
+msgid "Address"
+msgstr "地址"
+
+msgid "in reserve"
+msgstr "预留"
+
+msgid "maturing"
+msgstr "成熟中"
+
+msgid "not to be spent"
+msgstr "不花费"
+
+msgid "in all"
+msgstr "总计"
+
+msgid "The search for your money is still running: the amount can grow."
+msgstr "仍在查找您的资金：金额可能增加。"
+
+msgid "Cyan"
+msgstr "青色"
+
+msgid "Colour"
+msgstr "颜色"
+
+msgid "Contact"
+msgstr "联系人"
+
+msgid "grin1 over Tor"
+msgstr "经 Tor 发往 grin1"
+
+msgid "Change"
+msgstr "更换"
+
+msgid "Send {} GRIN"
+msgstr "发送 {} GRIN"
+
+msgid "Ask for GRIN: {}"
+msgstr "向 {} 请求 GRIN"
+
+msgid "Make an invoice for {}: they pay it, you paste their answer here."
+msgstr "为 {} 开具账单：对方付款后，把对方的回复粘贴到这里。"
+
+msgid "Keep the wallet unlocked until you paste their reply and finish the invoice."
+msgstr "在粘贴对方回复并完成账单之前，请保持钱包解锁。"
+
+
+
+
+
+
+
+msgid "the recipient gets the amount minus the fee"
+msgstr "收款人收到金额减去手续费"
+
+msgid "lower the amount if the outputs are not enough"
+msgstr "输出不足时减少金额"
+
+msgid "Outputs to pay with"
+msgstr "用于支付的输出"
+
+msgid "the wallet picks them"
+msgstr "由钱包选择"
+
+msgid "mark them in the list below"
+msgstr "在下方列表中勾选"
+
+msgid "By the wallet"
+msgstr "由钱包"
+
+msgid "Choose"
+msgstr "选择"
+
+msgid "checks the amount and fee in the reply, then signs"
+msgstr "核对回复中的金额和手续费后签名"
+
+#. runtime
+msgid "switched off"
+msgstr "已关闭"
+
+#. runtime
+msgid "no answer"
+msgstr "无应答"
+
+#. runtime
+msgid "unavailable"
+msgstr "不可用"
+
+#. runtime
+msgid "connecting"
+msgstr "连接中"
+
+#. runtime
+msgid "needs Tor"
+msgstr "需要 Tor"
+
+#. runtime
+msgid "not set up"
+msgstr "未设置"
+
+#. runtime
+msgid "hindered"
+msgstr "受阻"
+
+#. runtime
+msgid "no message key"
+msgstr "无密钥"
+
+#. runtime
+msgid "not working"
+msgstr "异常"
+
+#. runtime
+msgid "Invoice: {}"
+msgstr "账单：{}"
+
+#. runtime
+msgid "The wallet process does not answer. Wait a minute; if it lasts, see Problems or restart the wallet."
+msgstr "钱包进程没有应答。请等一分钟；如果持续，请查看“问题”或重启钱包。"
+
+#. runtime
+msgid "Tor is switched off: payments to an address go by hand, and transactions reach nodes directly. Switch Tor on in this window."
+msgstr "Tor 已关闭：向地址付款需手动进行，交易直接发往节点。请在此窗口中开启 Tor。"
+
+#. runtime
+msgid "Tor is connected: your address takes payments, and what goes over Tor gets through."
+msgstr "Tor 已连接：您的地址可以收款，经 Tor 的通信可以送达。"
+
+#. runtime
+msgid "Tor cannot connect. Press «Check» by Auto-receive; if your network blocks Tor, try Tor bridges."
+msgstr "Tor 无法连接。请点“自动接收”旁的“检查”；如果您的网络屏蔽 Tor，请尝试 Tor 网桥。"
+
+#. runtime
+msgid "Tor is starting. The first connection can take a few minutes."
+msgstr "Tor 正在启动。首次连接可能需要几分钟。"
+
+#. runtime
+msgid "Nothing uses Tor yet. It starts when your address or the messages need it."
+msgstr "目前没有任何功能使用 Tor。当您的地址或消息需要时它会启动。"
+
+#. runtime
+msgid "Nostr is switched off: no messages, and payments to contacts go by hand. Switch Nostr on in this window."
+msgstr "Nostr 已关闭：没有消息，向联系人付款需手动进行。请在此窗口中开启 Nostr。"
+
+#. runtime
+msgid "Nostr is set to go through Tor, and Tor is off. Switch Tor on, or choose a direct or SOCKS5 route in Nostr relays."
+msgstr "Nostr 设置为经 Tor 连接，但 Tor 已关闭。请开启 Tor，或在“Nostr 中继”中选择直连或 SOCKS5。"
+
+#. runtime
+msgid "The message service is not set up. Choose relays in Nostr relays."
+msgstr "消息服务尚未设置。请在“Nostr 中继”中选择中继。"
+
+#. runtime
+msgid "Messages and payments to contacts get through."
+msgstr "消息和向联系人的付款可以送达。"
+
+#. runtime
+msgid "Connected, but a relay does not answer or refuses. See Problems; you can choose other relays in Nostr relays."
+msgstr "已连接，但有中继无应答或拒绝。请查看“问题”；可在“Nostr 中继”中选择其他中继。"
+
+#. runtime
+msgid "Connecting to the relays. It usually takes less than a minute."
+msgstr "正在连接中继，通常不到一分钟。"
+
+#. runtime
+msgid "The message service stopped. See Problems, press «Check», or choose other relays."
+msgstr "消息服务已停止。请查看“问题”、点“检查”，或选择其他中继。"

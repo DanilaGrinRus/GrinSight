@@ -736,6 +736,9 @@ msgstr "Masquer ce que le programme signale"
 msgid "History before the starting point"
 msgstr "Historique avant le point de départ"
 
+msgid "Instrument"
+msgstr "Instrument"
+
 msgid "Honey"
 msgstr "Miel"
 
@@ -6091,3 +6094,176 @@ msgstr "Bouton carte : votre carte de contact, un lien ou un code QR avec votre 
 
 msgid "Arrow button: hide or show this block."
 msgstr "Bouton flèche : masquer ou afficher ce bloc."
+
+msgid "Chain checked"
+msgstr "Chaîne vérifiée"
+
+msgid "Sending"
+msgstr "Envoi"
+
+msgid "Address"
+msgstr "Adresse"
+
+msgid "in reserve"
+msgstr "en réserve"
+
+msgid "maturing"
+msgstr "en maturation"
+
+msgid "not to be spent"
+msgstr "à ne pas dépenser"
+
+msgid "in all"
+msgstr "au total"
+
+msgid "The search for your money is still running: the amount can grow."
+msgstr "La recherche de votre argent continue : le montant peut augmenter."
+
+msgid "Cyan"
+msgstr "Turquoise"
+
+msgid "Colour"
+msgstr "Couleur"
+
+msgid "Contact"
+msgstr "Contact"
+
+msgid "grin1 over Tor"
+msgstr "grin1 via Tor"
+
+msgid "Change"
+msgstr "Changer"
+
+msgid "Send {} GRIN"
+msgstr "Envoyer {} GRIN"
+
+msgid "Ask for GRIN: {}"
+msgstr "Demander des GRIN à {}"
+
+msgid "Make an invoice for {}: they pay it, you paste their answer here."
+msgstr "Établissez une facture pour {} : cette personne la paie, vous collez sa réponse ici."
+
+msgid "Keep the wallet unlocked until you paste their reply and finish the invoice."
+msgstr "Gardez le portefeuille déverrouillé jusqu’à coller la réponse et terminer la facture."
+
+
+
+
+
+
+
+msgid "the recipient gets the amount minus the fee"
+msgstr "le destinataire reçoit le montant moins les frais"
+
+msgid "lower the amount if the outputs are not enough"
+msgstr "réduire le montant si les sorties ne suffisent pas"
+
+msgid "Outputs to pay with"
+msgstr "Sorties pour payer"
+
+msgid "the wallet picks them"
+msgstr "le portefeuille les choisit"
+
+msgid "mark them in the list below"
+msgstr "cochez-les dans la liste ci-dessous"
+
+msgid "By the wallet"
+msgstr "Par le portefeuille"
+
+msgid "Choose"
+msgstr "Choisir"
+
+msgid "checks the amount and fee in the reply, then signs"
+msgstr "vérifie le montant et les frais de la réponse, puis signe"
+
+#. runtime
+msgid "switched off"
+msgstr "désactivé"
+
+#. runtime
+msgid "no answer"
+msgstr "pas de réponse"
+
+#. runtime
+msgid "unavailable"
+msgstr "indisponible"
+
+#. runtime
+msgid "connecting"
+msgstr "connexion"
+
+#. runtime
+msgid "needs Tor"
+msgstr "Tor requis"
+
+#. runtime
+msgid "not set up"
+msgstr "non configuré"
+
+#. runtime
+msgid "hindered"
+msgstr "perturbé"
+
+#. runtime
+msgid "no message key"
+msgstr "pas de clé"
+
+#. runtime
+msgid "not working"
+msgstr "en panne"
+
+#. runtime
+msgid "Invoice: {}"
+msgstr "Facture : {}"
+
+#. runtime
+msgid "The wallet process does not answer. Wait a minute; if it lasts, see Problems or restart the wallet."
+msgstr "Le processus du portefeuille ne répond pas. Attendez une minute ; si cela dure, consultez Problèmes ou redémarrez le portefeuille."
+
+#. runtime
+msgid "Tor is switched off: payments to an address go by hand, and transactions reach nodes directly. Switch Tor on in this window."
+msgstr "Tor est désactivé : les paiements vers une adresse se font à la main et les transactions vont directement aux nœuds. Activez Tor dans cette fenêtre."
+
+#. runtime
+msgid "Tor is connected: your address takes payments, and what goes over Tor gets through."
+msgstr "Tor est connecté : votre adresse reçoit les paiements et ce qui passe par Tor arrive."
+
+#. runtime
+msgid "Tor cannot connect. Press «Check» by Auto-receive; if your network blocks Tor, try Tor bridges."
+msgstr "Tor ne peut pas se connecter. Appuyez sur «Vérifier» près de Réception automatique ; si votre réseau bloque Tor, essayez les ponts Tor."
+
+#. runtime
+msgid "Tor is starting. The first connection can take a few minutes."
+msgstr "Tor démarre. La première connexion peut prendre quelques minutes."
+
+#. runtime
+msgid "Nothing uses Tor yet. It starts when your address or the messages need it."
+msgstr "Rien n’utilise encore Tor. Il démarrera quand votre adresse ou les messages en auront besoin."
+
+#. runtime
+msgid "Nostr is switched off: no messages, and payments to contacts go by hand. Switch Nostr on in this window."
+msgstr "Nostr est désactivé : pas de messages, et les paiements aux contacts se font à la main. Activez Nostr dans cette fenêtre."
+
+#. runtime
+msgid "Nostr is set to go through Tor, and Tor is off. Switch Tor on, or choose a direct or SOCKS5 route in Nostr relays."
+msgstr "Nostr doit passer par Tor, mais Tor est désactivé. Activez Tor ou choisissez une route directe ou SOCKS5 dans Relais Nostr."
+
+#. runtime
+msgid "The message service is not set up. Choose relays in Nostr relays."
+msgstr "Le service de messages n’est pas configuré. Choisissez des relais dans Relais Nostr."
+
+#. runtime
+msgid "Messages and payments to contacts get through."
+msgstr "Les messages et les paiements aux contacts passent."
+
+#. runtime
+msgid "Connected, but a relay does not answer or refuses. See Problems; you can choose other relays in Nostr relays."
+msgstr "Connecté, mais un relais ne répond pas ou refuse. Voir Problèmes ; vous pouvez choisir d’autres relais dans Relais Nostr."
+
+#. runtime
+msgid "Connecting to the relays. It usually takes less than a minute."
+msgstr "Connexion aux relais. Cela prend en général moins d’une minute."
+
+#. runtime
+msgid "The message service stopped. See Problems, press «Check», or choose other relays."
+msgstr "Le service de messages s’est arrêté. Voir Problèmes, appuyez sur «Vérifier» ou choisissez d’autres relais."

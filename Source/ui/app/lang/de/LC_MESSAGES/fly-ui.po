@@ -736,6 +736,9 @@ msgstr "Ausblenden, was das Programm meldet"
 msgid "History before the starting point"
 msgstr "Verlauf vor dem Ausgangspunkt"
 
+msgid "Instrument"
+msgstr "Instrument"
+
 msgid "Honey"
 msgstr "Honig"
 
@@ -6091,3 +6094,176 @@ msgstr "Karten-Schaltfläche: Ihre Kontaktkarte – ein Link oder QR-Code mit Ih
 
 msgid "Arrow button: hide or show this block."
 msgstr "Pfeil-Schaltfläche: diesen Bereich ein- oder ausblenden."
+
+msgid "Chain checked"
+msgstr "Kette geprüft"
+
+msgid "Sending"
+msgstr "Senden"
+
+msgid "Address"
+msgstr "Adresse"
+
+msgid "in reserve"
+msgstr "reserviert"
+
+msgid "maturing"
+msgstr "reift"
+
+msgid "not to be spent"
+msgstr "nicht ausgeben"
+
+msgid "in all"
+msgstr "insgesamt"
+
+msgid "The search for your money is still running: the amount can grow."
+msgstr "Die Suche nach Ihrem Geld läuft noch: der Betrag kann wachsen."
+
+msgid "Cyan"
+msgstr "Türkis"
+
+msgid "Colour"
+msgstr "Farbe"
+
+msgid "Contact"
+msgstr "Kontakt"
+
+msgid "grin1 over Tor"
+msgstr "grin1 über Tor"
+
+msgid "Change"
+msgstr "Ändern"
+
+msgid "Send {} GRIN"
+msgstr "{} GRIN senden"
+
+msgid "Ask for GRIN: {}"
+msgstr "GRIN von {} anfordern"
+
+msgid "Make an invoice for {}: they pay it, you paste their answer here."
+msgstr "Erstellen Sie eine Rechnung für {}: diese Person zahlt, die Antwort fügen Sie hier ein."
+
+msgid "Keep the wallet unlocked until you paste their reply and finish the invoice."
+msgstr "Lassen Sie die Wallet entsperrt, bis Sie die Antwort einfügen und die Rechnung abschließen."
+
+
+
+
+
+
+
+msgid "the recipient gets the amount minus the fee"
+msgstr "der Empfänger erhält den Betrag abzüglich der Gebühr"
+
+msgid "lower the amount if the outputs are not enough"
+msgstr "den Betrag senken, wenn die Outputs nicht reichen"
+
+msgid "Outputs to pay with"
+msgstr "Outputs zum Bezahlen"
+
+msgid "the wallet picks them"
+msgstr "die Wallet wählt sie"
+
+msgid "mark them in the list below"
+msgstr "markieren Sie sie in der Liste unten"
+
+msgid "By the wallet"
+msgstr "Von der Wallet"
+
+msgid "Choose"
+msgstr "Wählen"
+
+msgid "checks the amount and fee in the reply, then signs"
+msgstr "prüft Betrag und Gebühr der Antwort und signiert dann"
+
+#. runtime
+msgid "switched off"
+msgstr "aus"
+
+#. runtime
+msgid "no answer"
+msgstr "keine Antwort"
+
+#. runtime
+msgid "unavailable"
+msgstr "nicht erreichbar"
+
+#. runtime
+msgid "connecting"
+msgstr "verbindet"
+
+#. runtime
+msgid "needs Tor"
+msgstr "braucht Tor"
+
+#. runtime
+msgid "not set up"
+msgstr "nicht eingerichtet"
+
+#. runtime
+msgid "hindered"
+msgstr "gestört"
+
+#. runtime
+msgid "no message key"
+msgstr "kein Schlüssel"
+
+#. runtime
+msgid "not working"
+msgstr "funktioniert nicht"
+
+#. runtime
+msgid "Invoice: {}"
+msgstr "Rechnung: {}"
+
+#. runtime
+msgid "The wallet process does not answer. Wait a minute; if it lasts, see Problems or restart the wallet."
+msgstr "Der Wallet-Prozess antwortet nicht. Warten Sie eine Minute; wenn es anhält, sehen Sie unter Probleme nach oder starten Sie die Wallet neu."
+
+#. runtime
+msgid "Tor is switched off: payments to an address go by hand, and transactions reach nodes directly. Switch Tor on in this window."
+msgstr "Tor ist ausgeschaltet: Zahlungen an eine Adresse gehen von Hand, Transaktionen erreichen die Nodes direkt. Schalten Sie Tor in diesem Fenster ein."
+
+#. runtime
+msgid "Tor is connected: your address takes payments, and what goes over Tor gets through."
+msgstr "Tor ist verbunden: Ihre Adresse nimmt Zahlungen an, und was über Tor geht, kommt durch."
+
+#. runtime
+msgid "Tor cannot connect. Press «Check» by Auto-receive; if your network blocks Tor, try Tor bridges."
+msgstr "Tor kann sich nicht verbinden. Drücken Sie «Prüfen» bei Automatischer Empfang; wenn Ihr Netz Tor sperrt, versuchen Sie Tor-Brücken."
+
+#. runtime
+msgid "Tor is starting. The first connection can take a few minutes."
+msgstr "Tor startet. Die erste Verbindung kann einige Minuten dauern."
+
+#. runtime
+msgid "Nothing uses Tor yet. It starts when your address or the messages need it."
+msgstr "Noch nutzt nichts Tor. Es startet, wenn Ihre Adresse oder die Nachrichten es brauchen."
+
+#. runtime
+msgid "Nostr is switched off: no messages, and payments to contacts go by hand. Switch Nostr on in this window."
+msgstr "Nostr ist ausgeschaltet: keine Nachrichten, Zahlungen an Kontakte gehen von Hand. Schalten Sie Nostr in diesem Fenster ein."
+
+#. runtime
+msgid "Nostr is set to go through Tor, and Tor is off. Switch Tor on, or choose a direct or SOCKS5 route in Nostr relays."
+msgstr "Nostr soll über Tor laufen, aber Tor ist aus. Schalten Sie Tor ein oder wählen Sie in Nostr-Relays einen direkten oder SOCKS5-Weg."
+
+#. runtime
+msgid "The message service is not set up. Choose relays in Nostr relays."
+msgstr "Der Nachrichtendienst ist nicht eingerichtet. Wählen Sie Relays in Nostr-Relays."
+
+#. runtime
+msgid "Messages and payments to contacts get through."
+msgstr "Nachrichten und Zahlungen an Kontakte kommen durch."
+
+#. runtime
+msgid "Connected, but a relay does not answer or refuses. See Problems; you can choose other relays in Nostr relays."
+msgstr "Verbunden, aber ein Relay antwortet nicht oder lehnt ab. Siehe Probleme; andere Relays wählen Sie in Nostr-Relays."
+
+#. runtime
+msgid "Connecting to the relays. It usually takes less than a minute."
+msgstr "Verbindung zu den Relays. Das dauert meist weniger als eine Minute."
+
+#. runtime
+msgid "The message service stopped. See Problems, press «Check», or choose other relays."
+msgstr "Der Nachrichtendienst ist angehalten. Siehe Probleme, drücken Sie «Prüfen» oder wählen Sie andere Relays."

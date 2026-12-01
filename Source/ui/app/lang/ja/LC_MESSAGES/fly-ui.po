@@ -736,6 +736,9 @@ msgstr "プログラムが報告する内容を隠す"
 msgid "History before the starting point"
 msgstr "開始点より前の履歴"
 
+msgid "Instrument"
+msgstr "計器"
+
 msgid "Honey"
 msgstr "ハニー"
 
@@ -6091,3 +6094,176 @@ msgstr "カードのボタン：名前、ウォレットアドレス、メッセ
 
 msgid "Arrow button: hide or show this block."
 msgstr "矢印のボタン：このブロックを折りたたむ／開きます。"
+
+msgid "Chain checked"
+msgstr "チェーン検証済み"
+
+msgid "Sending"
+msgstr "送金"
+
+msgid "Address"
+msgstr "アドレス"
+
+msgid "in reserve"
+msgstr "予約中"
+
+msgid "maturing"
+msgstr "成熟待ち"
+
+msgid "not to be spent"
+msgstr "使わない"
+
+msgid "in all"
+msgstr "合計"
+
+msgid "The search for your money is still running: the amount can grow."
+msgstr "資金の検索はまだ続いています。金額は増える可能性があります。"
+
+msgid "Cyan"
+msgstr "シアン"
+
+msgid "Colour"
+msgstr "色"
+
+msgid "Contact"
+msgstr "連絡先"
+
+msgid "grin1 over Tor"
+msgstr "Tor経由でgrin1"
+
+msgid "Change"
+msgstr "変更"
+
+msgid "Send {} GRIN"
+msgstr "{} GRIN を送る"
+
+msgid "Ask for GRIN: {}"
+msgstr "{} に GRIN を請求"
+
+msgid "Make an invoice for {}: they pay it, you paste their answer here."
+msgstr "{} 宛ての請求書を作成します。相手が支払い、その返答をここに貼り付けます。"
+
+msgid "Keep the wallet unlocked until you paste their reply and finish the invoice."
+msgstr "返答を貼り付けて請求書を完了するまで、ウォレットを開いたままにしてください。"
+
+
+
+
+
+
+
+msgid "the recipient gets the amount minus the fee"
+msgstr "受取人は金額から手数料を引いた額を受け取ります"
+
+msgid "lower the amount if the outputs are not enough"
+msgstr "出力が足りなければ金額を減らす"
+
+msgid "Outputs to pay with"
+msgstr "支払いに使う出力"
+
+msgid "the wallet picks them"
+msgstr "ウォレットが選びます"
+
+msgid "mark them in the list below"
+msgstr "下の一覧で選んでください"
+
+msgid "By the wallet"
+msgstr "ウォレットに任せる"
+
+msgid "Choose"
+msgstr "選ぶ"
+
+msgid "checks the amount and fee in the reply, then signs"
+msgstr "返答の金額と手数料を確認してから署名します"
+
+#. runtime
+msgid "switched off"
+msgstr "オフ"
+
+#. runtime
+msgid "no answer"
+msgstr "応答なし"
+
+#. runtime
+msgid "unavailable"
+msgstr "利用不可"
+
+#. runtime
+msgid "connecting"
+msgstr "接続中"
+
+#. runtime
+msgid "needs Tor"
+msgstr "Tor が必要"
+
+#. runtime
+msgid "not set up"
+msgstr "未設定"
+
+#. runtime
+msgid "hindered"
+msgstr "不安定"
+
+#. runtime
+msgid "no message key"
+msgstr "鍵なし"
+
+#. runtime
+msgid "not working"
+msgstr "停止"
+
+#. runtime
+msgid "Invoice: {}"
+msgstr "請求書: {}"
+
+#. runtime
+msgid "The wallet process does not answer. Wait a minute; if it lasts, see Problems or restart the wallet."
+msgstr "ウォレットのプロセスが応答しません。1分待ち、続くようなら「問題」を確認するかウォレットを再起動してください。"
+
+#. runtime
+msgid "Tor is switched off: payments to an address go by hand, and transactions reach nodes directly. Switch Tor on in this window."
+msgstr "Tor はオフです。アドレスへの支払いは手動になり、トランザクションはノードへ直接送られます。このウィンドウで Tor をオンにしてください。"
+
+#. runtime
+msgid "Tor is connected: your address takes payments, and what goes over Tor gets through."
+msgstr "Tor は接続済みです。あなたのアドレスは支払いを受け取れ、Tor 経由の通信は届きます。"
+
+#. runtime
+msgid "Tor cannot connect. Press «Check» by Auto-receive; if your network blocks Tor, try Tor bridges."
+msgstr "Tor に接続できません。自動受け取りの横の「確認」を押してください。ネットワークが Tor を遮断している場合は Tor ブリッジを試してください。"
+
+#. runtime
+msgid "Tor is starting. The first connection can take a few minutes."
+msgstr "Tor を起動中です。最初の接続には数分かかることがあります。"
+
+#. runtime
+msgid "Nothing uses Tor yet. It starts when your address or the messages need it."
+msgstr "まだ Tor を使うものはありません。アドレスやメッセージが必要とした時点で起動します。"
+
+#. runtime
+msgid "Nostr is switched off: no messages, and payments to contacts go by hand. Switch Nostr on in this window."
+msgstr "Nostr はオフです。メッセージは届かず、連絡先への支払いは手動になります。このウィンドウで Nostr をオンにしてください。"
+
+#. runtime
+msgid "Nostr is set to go through Tor, and Tor is off. Switch Tor on, or choose a direct or SOCKS5 route in Nostr relays."
+msgstr "Nostr は Tor 経由に設定されていますが、Tor はオフです。Tor をオンにするか、Nostr リレーで直接接続か SOCKS5 を選んでください。"
+
+#. runtime
+msgid "The message service is not set up. Choose relays in Nostr relays."
+msgstr "メッセージサービスが設定されていません。Nostr リレーでリレーを選んでください。"
+
+#. runtime
+msgid "Messages and payments to contacts get through."
+msgstr "メッセージと連絡先への支払いは届きます。"
+
+#. runtime
+msgid "Connected, but a relay does not answer or refuses. See Problems; you can choose other relays in Nostr relays."
+msgstr "接続済みですが、リレーが応答しないか拒否しています。「問題」を確認してください。Nostr リレーで別のリレーを選べます。"
+
+#. runtime
+msgid "Connecting to the relays. It usually takes less than a minute."
+msgstr "リレーに接続中です。通常は1分もかかりません。"
+
+#. runtime
+msgid "The message service stopped. See Problems, press «Check», or choose other relays."
+msgstr "メッセージサービスが停止しました。「問題」を確認するか、「確認」を押すか、別のリレーを選んでください。"

@@ -165,6 +165,9 @@ msgstr "Архивировать повреждённые сообщения"
 msgid "My details"
 msgstr "Мои реквизиты"
 
+msgid "Instrument"
+msgstr "Прибор"
+
 msgid "Honey"
 msgstr "Мёд"
 
@@ -3059,3 +3062,84 @@ msgstr "Кнопка с карточкой: ваша визитка — одна
 
 msgid "Arrow button: hide or show this block."
 msgstr "Кнопка со стрелкой: свернуть или развернуть этот блок."
+
+msgid "Chain checked"
+msgstr "Цепь проверена"
+
+msgid "Sending"
+msgstr "Отправка"
+
+msgid "Address"
+msgstr "Адрес"
+
+msgid "in reserve"
+msgstr "в резерве"
+
+msgid "maturing"
+msgstr "созревает"
+
+msgid "not to be spent"
+msgstr "не тратить"
+
+msgid "in all"
+msgstr "всего"
+
+msgid "The search for your money is still running: the amount can grow."
+msgstr "Поиск ваших денег ещё идёт: сумма может вырасти."
+
+msgid "Cyan"
+msgstr "Бирюза"
+
+msgid "Colour"
+msgstr "Цвет"
+
+msgid "Contact"
+msgstr "Контакт"
+
+msgid "grin1 over Tor"
+msgstr "grin1 по Tor"
+
+msgid "Change"
+msgstr "Сменить"
+
+msgid "Send {} GRIN"
+msgstr "Отправить {} GRIN"
+
+msgid "Ask for GRIN: {}"
+msgstr "Запросить GRIN: {}"
+
+msgid "Make an invoice for {}: they pay it, you paste their answer here."
+msgstr "Счёт для контакта «{}»: после оплаты вставьте ответ ниже."
+
+msgid "Keep the wallet unlocked until you paste their reply and finish the invoice."
+msgstr "Держите кошелёк открытым, пока не вставите ответ и не завершите счёт."
+
+
+
+
+
+
+
+msgid "the recipient gets the amount minus the fee"
+msgstr "получатель получит сумму минус комиссию"
+
+msgid "lower the amount if the outputs are not enough"
+msgstr "уменьшить сумму, если выходов не хватит"
+
+msgid "Outputs to pay with"
+msgstr "Выходы для оплаты"
+
+msgid "the wallet picks them"
+msgstr "кошелёк выберет сам"
+
+msgid "mark them in the list below"
+msgstr "отметьте их в списке ниже"
+
+msgid "By the wallet"
+msgstr "Кошельком"
+
+msgid "Choose"
+msgstr "Выбрать"
+
+msgid "checks the amount and fee in the reply, then signs"
+msgstr "сверит сумму и комиссию в ответе и подпишет сам"
