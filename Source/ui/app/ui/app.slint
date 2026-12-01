@@ -2998,6 +2998,7 @@ export component App inherits Window {
     in-out property <int> send-to: -1;
     in property <bool> send-contact-retry;
     in property <bool> contact-tor-wait;
+    in property <bool> contact-transport-starting;
     in-out property <bool> relay-draft-for-payment;
     in-out property <string> send-amount;
     in-out property <bool> send-includes-fee: false;
@@ -3458,6 +3459,7 @@ export component App inherits Window {
             to <=> root.send-to;
             retrying: root.send-contact-retry;
             contact-tor-wait: root.contact-tor-wait;
+            contact-transport-starting: root.contact-transport-starting;
             tor-bridges => { root.sign-try-bridges(); }
             check-code-mismatch: root.send-to >= 0 && root.send-to < root.contacts.length
                 && (root.contacts[root.send-to].phrase == 3 || root.contacts[root.send-to].mismatch);

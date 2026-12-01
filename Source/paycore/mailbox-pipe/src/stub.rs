@@ -58,6 +58,10 @@ impl Stub {
     }
 }
 impl Mailbox for Stub {
+    fn set_contacts(&mut self, _contacts: &[[u8; 32]]) -> Result<(), String> {
+        Ok(())
+    }
+
     fn seal(&mut self, to: &[u8; 32], text: &str) -> Result<Envelope, String> {
         if *to == [0xDD; 32] {
             std::process::exit(3);

@@ -269,6 +269,50 @@ fn automatic_contact_signing_follows_settings_and_can_be_changed_per_payment() -
 }
 
 #[test]
+fn starting_nostr_keeps_a_contact_payment_waiting_for_readiness() -> Result<(), Box<dyn std::error::Error>> {
+    use std::cell::Cell;
+    let screen = Screen::new()?;
+    let app = screen.show(true, 390, 930)?;
+    app.set_nostr_on(true);
+    app.set_send_to(0);
+    app.set_send_amount("1.50".into());
+    app.set_send_quote_ready(true);
+    app.set_send_contact_retry(true);
+    app.set_contact_transport_starting(true);
+    let submitted = Rc::new(Cell::new(None));
+    let seen = submitted.clone();
+    app.on_send_prepare(move |_, to, _, _| seen.set(Some(to)));
+
+    let button = "SendSheet::prepare-payment";
+    let hint = "SendSheet::contact-wait-hint";
+    screen.draw(390, 930);
+    element(&app, hint)?;
+    assert_eq!(element(&app, button)?.accessible_enabled(), Some(false));
+    element(&app, button)?.invoke_accessible_default_action();
+    assert_eq!(submitted.get(), None);
+    assert_eq!(app.get_send_to(), 0);
+    assert_eq!(app.get_send_amount().as_str(), "1.50");
+
+    app.set_contact_transport_starting(false);
+    screen.draw(390, 930);
+    assert!(element(&app, hint).is_err());
+    assert_eq!(submitted.get(), None, "readiness does not submit a payment");
+    element(&app, button)?.invoke_accessible_default_action();
+    assert_eq!(submitted.get(), Some(0));
+
+    app.set_send_contact_retry(false);
+    app.set_contact_transport_starting(true);
+    for to in [1, -1] {
+        app.set_send_to(to);
+        screen.draw(390, 930);
+        assert!(element(&app, hint).is_err());
+        element(&app, button)?.invoke_accessible_default_action();
+        assert_eq!(submitted.get(), Some(to));
+    }
+    Ok(())
+}
+
+#[test]
 fn fee_controls_and_preview_fit_phone_and_require_a_quote() -> Result<(), Box<dyn std::error::Error>> {
     use std::cell::Cell;
     let screen = Screen::new()?;

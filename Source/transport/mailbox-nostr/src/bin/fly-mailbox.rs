@@ -3,7 +3,7 @@
 //! Started by the wallet's process for Tor, or with an explicit launch
 //! grant for a non-Tor route. It reads one start-up message from stdin (the profile's
 //! transport identity, contacts, relay and data directory), brings up Tor,
-//! and then answers the six calls of the `Mailbox` port until its input is
+//! and then answers the calls of the `Mailbox` port until its input is
 //! closed. It holds no wallet key and takes no part in deciding payments.
 //!
 //! Standard output carries the protocol and nothing else; nothing is logged.

@@ -30,8 +30,7 @@ use std::pin::Pin;
 use std::time::{Duration, Instant};
 use store::{ReplyStore, StoreError, StoredReply};
 
-/// Contacts one mailbox talks to; each has its own relay connections.
-pub const MAX_CONTACTS: usize = 64;
+pub use fly_paycore_mailbox::MAX_CONTACTS;
 /// Maximum relay addresses per delivery channel (K203).
 pub const MAX_RELAYS: usize = 5;
 /// Pause before a contact whose relay connection failed is tried again.
@@ -276,6 +275,22 @@ async fn until_taken<'a>(mut all: Vec<Publishing<'a>>, grace: Duration) -> Vec<O
 }
 
 impl<C: Connector> NostrMailbox<C> {
+    fn contact_list(me: [u8; 32], contacts: &[[u8; 32]]) -> Result<Vec<[u8; 32]>, String> {
+        if contacts.len() > MAX_CONTACTS {
+            return Err("too many contacts".into());
+        }
+        let mut list = Vec::with_capacity(contacts.len());
+        for contact in contacts {
+            if *contact == me || PublicKey::from_slice(contact).is_err() {
+                return Err("a contact key is not usable".into());
+            }
+            if !list.contains(contact) {
+                list.push(*contact);
+            }
+        }
+        Ok(list)
+    }
+
     /// A mailbox for `keys` that talks to `contacts` and nobody else.
     /// `replies` is where replies to incoming payments are kept. Nothing is
     /// connected here; sessions are opened when first needed.
@@ -316,19 +331,7 @@ impl<C: Connector> NostrMailbox<C> {
     where
         F: FnOnce(&tokio::runtime::Runtime) -> Result<C, String>,
     {
-        if contacts.len() > MAX_CONTACTS {
-            return Err("too many contacts".into());
-        }
-        let me = keys.public_key().to_bytes();
-        let mut list = Vec::new();
-        for c in contacts {
-            if *c == me || PublicKey::from_slice(c).is_err() {
-                return Err("a contact key is not usable".into());
-            }
-            if !list.contains(c) {
-                list.push(*c);
-            }
-        }
+        let list = Self::contact_list(keys.public_key().to_bytes(), contacts)?;
         if timing.delivery_window.subsec_nanos() != 0
             || timing.delivery_window.is_zero()
             || timing.publish_timeout.is_zero()
@@ -701,6 +704,39 @@ fn clear(note: &Note) {
 }
 
 impl<C: Connector> Mailbox for NostrMailbox<C> {
+    fn set_contacts(&mut self, contacts: &[[u8; 32]]) -> Result<(), String> {
+        let contacts = Self::contact_list(self.keys.public_key().to_bytes(), contacts)?;
+        if contacts == self.contacts {
+            return Ok(());
+        }
+
+        let round = &mut self.round;
+        self.held.retain(|id, (contact, _)| {
+            let keep = contacts.contains(contact);
+            if !keep {
+                round.remove(id);
+            }
+            keep
+        });
+        self.retry_at.retain(|(contact, _), _| contacts.contains(contact));
+        self.connecting.retain(|(contact, _), (handle, _)| {
+            let keep = contacts.contains(contact);
+            if !keep {
+                handle.abort();
+            }
+            keep
+        });
+        let removed: Vec<Slot> = self.sessions.keys().copied()
+            .filter(|(contact, _)| !contacts.contains(contact)).collect();
+        for slot in removed {
+            self.drop_session(slot);
+        }
+        self.contacts = contacts;
+        self.begin_at = 0;
+        self.begin_relay = 0;
+        Ok(())
+    }
+
     fn note_reply_expiry_time(&mut self, time: u64) {
         self.confirmed_reply_time = self.confirmed_reply_time.max(time);
     }

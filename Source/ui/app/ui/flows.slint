@@ -968,6 +968,8 @@ export component SendSheet inherits Sheet {
     changed to => { root.sign-automatically = Settings.auto-finalize-contacts; root.other-delivery = false; }
     in property <bool> retrying;
     in property <bool> contact-tor-wait;
+    in property <bool> contact-transport-starting;
+    private property <bool> contact-waiting: root.selected-delivery && !root.contact-glaux && root.contact-transport-starting;
     callback tor-bridges();
     in-out property <string> amount;
     in-out property <bool> includes-fee;
@@ -975,7 +977,8 @@ export component SendSheet inherits Sheet {
     in property <bool> quote-ready;
     in property <string> quote-line;
     in property <string> quote-note;
-    private property <bool> can-prepare: !root.busy && !root.picker-open && root.quote-ready && (root.to < 0 || root.selected-delivery);
+    private property <bool> can-prepare: !root.busy && !root.picker-open && root.quote-ready && !root.contact-waiting
+        && (root.to < 0 || root.selected-delivery);
     in-out property <int> to: -1;
     // "By hand" is chosen on the main screen: contacts and Tor are not offered
     in property <bool> by-hand: false;
@@ -1015,14 +1018,15 @@ export component SendSheet inherits Sheet {
             choose(i) => { root.choose-contact(i); }
         }
         if root.contact-chosen && !root.by-hand && root.contact-reason != "": Muted { text: root.contact-reason; color: Theme.warn; font-size: 12px; wrap: word-wrap; }
-        if root.selected-delivery && !root.contact-glaux && root.contact-tor-wait: VerticalLayout {
+        if root.selected-delivery && !root.contact-glaux && (root.contact-tor-wait || root.contact-waiting): VerticalLayout {
             spacing: 4px;
-            Muted {
-                text: @tr("Tor has not connected yet: the payment goes when there is a connection");
+            contact-wait-hint := Muted {
+                text: root.contact-waiting ? @tr("Message delivery is starting")
+                    : @tr("Tor has not connected yet: the payment goes when there is a connection");
                 color: Theme.warn;
                 wrap: word-wrap;
             }
-            tor-bridges-link := Btn {
+            if root.contact-tor-wait: tor-bridges-link := Btn {
                 size: S;
                 kind: text;
                 link-arrow: false;

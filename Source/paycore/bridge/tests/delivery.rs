@@ -1523,8 +1523,7 @@ fn a_payment_travels_as_slatepack_text() -> TestResult {
     Ok(())
 }
 
-/// The interface manages the identity and the contacts through JSON, and the
-/// bridge starts the transport anew whenever either changes.
+/// An identity starts a transport and contact edits update the existing one.
 #[test]
 fn identity_and_contacts_drive_the_transport() -> TestResult {
     use fly_paycore_bridge::ports::{MailboxFactory, TransportSpec};
@@ -1533,6 +1532,7 @@ fn identity_and_contacts_drive_the_transport() -> TestResult {
     type Spec = ([u8; 32], [u8; 32], Vec<[u8; 32]>);
     struct Seen {
         specs: Vec<Spec>,
+        updates: Vec<Vec<[u8; 32]>>,
         alive: u32,
         overlap: bool,
         fail: bool,
@@ -1544,6 +1544,10 @@ fn identity_and_contacts_drive_the_transport() -> TestResult {
         }
     }
     impl Mailbox for Tracked {
+        fn set_contacts(&mut self, contacts: &[[u8; 32]]) -> Result<(), String> {
+            self.0.borrow_mut().updates.push(contacts.to_vec());
+            Ok(())
+        }
         fn seal(&mut self, to: &[u8; 32], text: &str) -> Result<Envelope, String> {
             self.1.seal(to, text)
         }
@@ -1571,7 +1575,7 @@ fn identity_and_contacts_drive_the_transport() -> TestResult {
     let mut ports = Wallet::new(6, &relay)?.ports();
     ports.mailbox = None;
     let mut b: B = Bridge::new(core, ports);
-    let seen = Rc::new(RefCell::new(Seen { specs: vec![], alive: 0, overlap: false, fail: false }));
+    let seen = Rc::new(RefCell::new(Seen { specs: vec![], updates: vec![], alive: 0, overlap: false, fail: false }));
     let (log, post_relay) = (seen.clone(), relay.clone());
     let factory: MailboxFactory = Box::new(move |spec: &TransportSpec| {
         let mut s = log.borrow_mut();
@@ -1627,13 +1631,13 @@ fn identity_and_contacts_drive_the_transport() -> TestResult {
     assert_eq!((*rpc(&mut b, "paycore.transport.status", json!({}))?.checked()?.get("running").checked()?), true);
     assert_eq!((*(*rpc(&mut b, "paycore.identity.create", json!({}))?.checked_error()?.get("data").checked()?).get("kind").checked()?), "refused");
 
-    // contacts: by npub or by key; a new key restarts the transport, a new name does not
+    // A contact key changes the subscriptions, a rename does not.
     let bob = contact(2)?;
     rpc(&mut b, "paycore.contacts.set", json!({"npub": npub_encode(&bob).checked()?, "name": "Bob"}))?.checked()?;
-    assert_eq!(seen.borrow().specs.len(), 2);
-    assert_eq!((*seen.borrow().specs.get(1).checked()?).2, vec![bob]);
+    assert_eq!(seen.borrow().specs.len(), 1);
+    assert_eq!(seen.borrow().updates, vec![vec![bob]]);
     rpc(&mut b, "paycore.contacts.set", json!({"key": hex(&bob), "name": "Robert"}))?.checked()?;
-    assert_eq!(seen.borrow().specs.len(), 2, "a new name restarted the transport");
+    assert_eq!(seen.borrow().updates.len(), 1);
     rpc(&mut b, "paycore.contacts.set", json!({"key": hex(&contact(3)?), "name": "Carol"}))?.checked()?;
     let list = rpc(&mut b, "paycore.contacts.list", json!({}))?.checked()?;
     assert_eq!((*(*(*list.get("contacts").checked()?).get(0).checked()?).get("name").checked()?), "Carol");
@@ -1657,8 +1661,10 @@ fn identity_and_contacts_drive_the_transport() -> TestResult {
     }
     rpc(&mut b, "paycore.contacts.remove", json!({"key": hex(&contact(3)?)}))?.checked()?;
     assert_eq!((*(*rpc(&mut b, "paycore.contacts.remove", json!({"key": hex(&contact(3)?)}))?.checked_error()?.get("data").checked()?).get("kind").checked()?), "not_found");
-    assert_eq!(seen.borrow().specs.len(), 4);
-    assert_eq!((*seen.borrow().specs.get(3).checked()?).2, vec![bob]);
+    let mut both = vec![bob, contact(3)?];
+    both.sort_unstable();
+    assert_eq!(seen.borrow().specs.len(), 1);
+    assert_eq!(seen.borrow().updates, vec![vec![bob], both, vec![bob]]);
 
     // an imported identity replaces the old one and the transport follows
     let theirs = nsec_encode(&secret(7)).checked()?;
@@ -1669,9 +1675,11 @@ fn identity_and_contacts_drive_the_transport() -> TestResult {
     assert_eq!((id.get("imported").checked()?, id.get("previous").checked()?), (&json!(true), &json!([npub_encode(&public).checked()?])));
     {
         let s = seen.borrow();
-        assert_eq!(s.specs.len(), 5);
-        assert_eq!((*s.specs.get(4).checked()?).0, secret(7));
-        assert_ne!((*s.specs.get(4).checked()?).1, (*s.specs.get(3).checked()?).1, "the store key did not follow the identity");
+        assert_eq!(s.specs.len(), 2);
+        let new = s.specs.get(1).checked()?;
+        assert_eq!(new.0, secret(7));
+        assert_eq!(new.2, vec![bob]);
+        assert_ne!(new.1, (*s.specs.first().checked()?).1, "the store key did not follow the identity");
         assert_eq!(s.alive, 1);
         assert!(!s.overlap, "two transports were alive at once");
     }

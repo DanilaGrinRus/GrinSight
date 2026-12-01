@@ -566,9 +566,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     }
 
     /// Let the bridge start the transport itself: now, and again whenever
-    /// the transport identity or the set of contacts changes. While the
-    /// wallet has no identity there is no transport. A transport given in
-    /// [`Ports::mailbox`] is replaced.
+    /// its identity or network changes. While the wallet has no identity
+    /// there is no transport. A transport given in [`Ports::mailbox`] is replaced.
     pub fn set_mailbox_factory(&mut self, factory: ports::MailboxFactory) {
         self.replace_nostr(Some(factory), || true);
     }
@@ -601,6 +600,16 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         self.mailboxes.glaux_keys = contacts.iter().map(|(key, _)| *key).collect();
         if let Some(mailbox) = self.mailboxes.glaux.as_mut() {
             mailbox.update_contacts(&contacts);
+        }
+    }
+
+    fn update_nostr_contacts(&mut self, previous: Vec<[u8; 32]>) {
+        let contacts = self.contact_keys();
+        if contacts == previous {
+            return;
+        }
+        if let Err(why) = self.mailboxes.set_nostr_contacts(&contacts) {
+            self.transport_error = Some(why.chars().take(200).collect());
         }
     }
 
@@ -667,7 +676,10 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     }
 
     fn contact_keys(&self) -> Vec<[u8; 32]> {
-        self.core.contacts().iter().filter(|c| c.glaux_invite.is_none()).map(|c| c.key).collect()
+        let mut keys: Vec<_> = self.core.contacts().into_iter()
+            .filter(|c| c.glaux_invite.is_none()).map(|c| c.key).collect();
+        keys.sort_unstable();
+        keys
     }
 
     fn identity_json(&self) -> Result<Value, Fail> {
@@ -1193,8 +1205,11 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     }
                     let slatepack = self.slatepack;
                     let addresses = self.delivery_addresses(&to)?;
-                    let codec = &mut self.ports.codec;
                     if !self.mailboxes.running() { return Err(no_mailbox()); }
+                    if self.mailboxes.nostr_waiting(&to) {
+                        return Err(fail(-32019, "transport_starting", ""));
+                    }
+                    let codec = &mut self.ports.codec;
                     let mailbox = &mut self.mailboxes;
                     let mut seal = |s1: &[u8]| -> Result<Envelope, String> {
                         let text = delivery_text(codec.as_mut(), s1, slatepack, addresses)?;
@@ -1325,8 +1340,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 self.core.identity_create(p.flag("replace")?)?;
                 if before != self.core.identity().map(|i| i.public) {
                     self.phrases = contact_phrase::Phrases::default();
+                    self.restart_transport();
                 }
-                self.restart_transport();
                 self.identity_json()
             }
             "paycore.identity.import" => {
@@ -1336,8 +1351,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 self.core.identity_import(&secret, p.flag("replace")?)?;
                 if before != self.core.identity().map(|i| i.public) {
                     self.phrases = contact_phrase::Phrases::default();
+                    self.restart_transport();
                 }
-                self.restart_transport();
                 self.identity_json()
             }
             "paycore.identity.export" => {
@@ -1401,9 +1416,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     self.core.contact_set(key, name, address)?;
                 }
                 self.invalidate_contact_phrase(&key);
-                if before != self.contact_keys() {
-                    self.restart_transport();
-                }
+                self.update_nostr_contacts(before);
                 Ok(json!({}))
             }
             // ----- text messages to contacts (K120–K122)
@@ -1451,9 +1464,11 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             }
             "paycore.contacts.remove" => {
                 let key = p.bytes::<32>("key")?;
+                let before = self.contact_keys();
                 self.core.contact_remove(&key)?;
                 self.invalidate_contact_phrase(&key);
-                self.restart_transport();
+                self.update_glaux_contacts();
+                self.update_nostr_contacts(before);
                 Ok(json!({}))
             }
             "paycore.transport.status" => Ok(json!({

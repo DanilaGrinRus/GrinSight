@@ -33,7 +33,7 @@ mod wire;
 
 pub use wire::{Config, MAX_FRAME, VERSION};
 
-use fly_paycore_mailbox::{Envelope, Incoming, Mailbox, Published};
+use fly_paycore_mailbox::{Envelope, Incoming, Mailbox, Published, MAX_CONTACTS};
 use fly_paycore_pipe_link::{read_frame, wipe, write_failed, write_frame, write_ready, Cut, Link, HELLO};
 use std::io::{self, Read, Write};
 use std::path::Path;
@@ -200,6 +200,19 @@ impl PipeMailbox {
         self.link.alive()
     }
 
+    /// Replace the contact list in the running transport process.
+    pub fn set_contacts(&mut self, contacts: &[[u8; 32]]) -> Result<(), String> {
+        if contacts.len() > MAX_CONTACTS {
+            return Err("too many transport contacts".into());
+        }
+        match self.ask(wire::CONTACTS, contacts.as_flattened()) {
+            Some((wire::OK, body)) if body.is_empty() => Ok(()),
+            Some((wire::CONTACTS_REFUSED, body)) if body.is_empty() => Err("the transport refused the contact list".into()),
+            Some(_) => self.confused(Err("the transport answered nonsense".into())),
+            None => Err("the transport does not answer".into()),
+        }
+    }
+
     fn ask(&mut self, tag: u8, payload: &[u8]) -> Option<(u8, Vec<u8>)> {
         self.link.exchange(tag, payload, self.timeout)
     }
@@ -212,6 +225,14 @@ impl PipeMailbox {
 }
 
 impl Mailbox for PipeMailbox {
+    fn ready_for_send(&mut self) -> bool {
+        self.alive()
+    }
+
+    fn set_contacts(&mut self, contacts: &[[u8; 32]]) -> Result<(), String> {
+        PipeMailbox::set_contacts(self, contacts)
+    }
+
     fn note_reply_expiry_time(&mut self, time: u64) {
         // A stale lower bound can delay reclamation, but cannot remove a
         // reply early. Do not add an IPC round trip for each clock tick.
@@ -422,6 +443,14 @@ where
                 let time = c.u64().filter(|_| c.done()).ok_or_else(bad)?;
                 mailbox.note_reply_expiry_time(time);
                 write_frame(writer, wire::OK, &[], MAX_FRAME)?;
+            }
+            wire::CONTACTS => {
+                let (contacts, trailing) = body.as_chunks::<32>();
+                if contacts.len() > MAX_CONTACTS || !trailing.is_empty() {
+                    return Err(bad());
+                }
+                let result = if mailbox.set_contacts(contacts).is_ok() { wire::OK } else { wire::CONTACTS_REFUSED };
+                write_frame(writer, result, &[], MAX_FRAME)?;
             }
             wire::RESEND => {
                 let incoming = key(&mut c).filter(|_| c.done()).ok_or_else(bad)?;

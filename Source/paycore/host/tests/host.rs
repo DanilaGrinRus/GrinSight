@@ -1354,9 +1354,10 @@ fn the_wallet_does_not_depend_on_the_transport_being_up() -> TestResult {
     assert_eq!(h.kind("paycore.contacts.set", json!({"key": (*me.get_or_null("public")), "name": "me"}))?, "refused");
     h.ok("paycore.contacts.set", json!({"key": SOMEBODY, "name": "somebody"}))?;
     let refused = h.call("paycore.send.prepare", json!({"amount": GRIN.to_string(), "deliver_to": SOMEBODY}))?;
-    assert!(refused.is_err());
+    assert_eq!(refused.checked_error()?, json!({"code": -32019, "message": "transport_starting", "data": {"kind": "transport_starting", "reason": ""}}));
     assert_eq!((*h.ok("paycore.balance", json!({}))?.get_or_null("spendable")), (5 * GRIN).to_string());
     assert_eq!((*h.ok("paycore.balance", json!({}))?.get_or_null("reserved")), "0");
+    assert_eq!((*h.ok("paycore.history", json!({}))?.get_or_null("sends")), json!([]));
     // by hand it still works
     assert!(h.call("paycore.send.prepare", json!({"amount": GRIN.to_string()}))?.is_ok());
     let began = Instant::now();
@@ -1428,8 +1429,12 @@ fn a_refusing_relay_is_reported_and_not_hammered() -> TestResult {
     create(&mut h, "pw", &[5 * GRIN])?;
     h.ok("host.unlock", json!({"password": "pw"}))?;
     h.ok("paycore.identity.create", json!({}))?;
-    h.ok("paycore.contacts.set", json!({"key": SOMEBODY, "name": "somebody"}))?;
     wait_for("the transport", || Ok(h.phase()? == "ready"))?;
+    let processes = transports(&t.0)?;
+    h.ok("paycore.contacts.set", json!({"key": SOMEBODY, "name": "somebody"}))?;
+    assert_eq!(h.phase()?, "ready");
+    assert_eq!((*h.status()?.get_or_null("transport").get_or_null("starts")), 1);
+    assert_eq!(transports(&t.0)?, processes);
     assert_eq!((*(*h.status()?.get_or_null("transport")).get_or_null("problem")), Value::Null);
     // what a relay says is anybody's text
     let trouble = t.0.join("relay").join("trouble");
@@ -2640,9 +2645,10 @@ fn live_the_host_runs_the_real_transport() -> TestResult {
     h.ok("paycore.identity.create", json!({}))?;
     println!("identity created in {:.1} s", began.elapsed().as_secs_f32());
     ready(&mut h, "first start")?;
-    // a new contact starts the transport again; Tor has its state on disk now
+    let starts = h.status()?.get_or_null("transport").get_or_null("starts").clone();
     h.ok("paycore.contacts.set", json!({"key": SOMEBODY, "name": "somebody"}))?;
-    ready(&mut h, "second start")?;
+    assert_eq!(h.phase()?, "ready");
+    assert_eq!((*h.status()?.get_or_null("transport").get_or_null("starts")), starts);
 
     // sealed by the real transport, without any relay
     let began = Instant::now();

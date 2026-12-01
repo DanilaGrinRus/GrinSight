@@ -915,6 +915,7 @@ fn say(err: &CallError) -> String {
             "conflict" => tr("Another reply was already chosen for this payment", "На этот платёж уже выбран другой ответ").into(),
             "unknown_outcome" => tr("The signature may have happened, there is no result. This payment is not signed again — follow it in the payments", "Подпись могла состояться, результата нет. Повторно этот платёж не подписывается — следите за ним в операциях").into(),
             "no_mailbox" => tr("Delivery over Tor is not set up — send by hand", "Доставка через Tor не настроена — отправьте вручную").into(),
+            "transport_starting" => tr("Message delivery is starting", "Связь для сообщений поднимается").into(),
             "no_chain" => tr("No connection to the chain", "Нет связи с цепью").into(),
             "no_point" => no_point(message).into(),
             "own_point_save_unconfirmed" => tr("Could not confirm that the wallet saved its starting point. Check Details and try again.",
@@ -1967,6 +1968,8 @@ fn apply(app: &App, mut view: View) {
         settings.set_direct_chat(view.sync.direct_chat);
         settings.set_chat_proxy(view.transport_proxy.as_str().into());
         settings.set_payments_without_tor(view.sync.payments_without_tor);
+        app.set_contact_transport_starting(view.sync.transport.configured
+            && matches!(view.sync.transport.phase.as_str(), "starting" | "down"));
     }
     settings.set_host_non_tor(view.sync.socks_chat || view.sync.direct_chat);
     settings.set_active_payment_route(crate::sync::non_tor_payment_route(&view.sync).into());
@@ -3037,16 +3040,22 @@ fn wire_sheets(app: &App) {
                         refresh(app);
                     }
                     Err(e) => {
+                        let starting = matches!(&e, CallError::Rpc { name, .. } if name == "transport_starting");
+                        if starting {
+                            app.set_contact_transport_starting(true);
+                        }
                         let why = say(&e);
                         let line = if cancelled {
                             fill(tr("The previous payment was cancelled. The new one could not be prepared: {}",
                                     "Старый платёж отменён. Не удалось подготовить новый: {}"), &[&why])
+                        } else if starting {
+                            String::new()
                         } else {
                             why
                         };
                         sheet_error(app, line);
                         send_fee::update(app, true);
-                        if cancelled { refresh(app); }
+                        if cancelled || starting { refresh(app); }
                     }
                     Ok((op, slate, id, posted)) => {
                         clear_output_choice(app);

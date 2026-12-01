@@ -2193,6 +2193,9 @@ msgstr "Мосты Tor ›"
 msgid "Tor has not connected yet: the payment goes when there is a connection"
 msgstr "Tor пока не подключился. Платёж уйдёт, когда появится связь."
 
+msgid "Message delivery is starting"
+msgstr "Связь для сообщений поднимается"
+
 msgid "Try Tor bridges"
 msgstr "Попробовать мосты Tor"
 

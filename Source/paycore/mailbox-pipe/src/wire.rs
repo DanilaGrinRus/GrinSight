@@ -4,7 +4,7 @@ use fly_paycore_pipe_link::Cut;
 /// Largest frame in either direction, checked before anything is allocated.
 pub const MAX_FRAME: usize = 256 * 1024;
 /// Version of this protocol; the two sides must agree exactly.
-pub const VERSION: u8 = 9;
+pub const VERSION: u8 = 10;
 
 // requests
 pub(crate) const SEAL: u8 = 0x01;
@@ -17,7 +17,7 @@ pub(crate) const DONE: u8 = 0x06;
 pub(crate) const PROBLEM: u8 = 0x07;
 pub(crate) const OWNS: u8 = 0x09;
 pub(crate) const REPLY_EXPIRY_TIME: u8 = 0x0a;
-pub(crate) const LOOKUP_FAILED: u8 = 0x89;
+pub(crate) const CONTACTS: u8 = 0x0b;
 // answers
 pub(crate) const SEALED: u8 = 0x81;
 pub(crate) const NOT_SEALED: u8 = 0x82;
@@ -27,6 +27,8 @@ pub(crate) const NOTHING: u8 = 0x85;
 pub(crate) const NO_REPLY: u8 = 0x86;
 pub(crate) const OK: u8 = 0x87;
 pub(crate) const TEXT: u8 = 0x88;
+pub(crate) const LOOKUP_FAILED: u8 = 0x89;
+pub(crate) const CONTACTS_REFUSED: u8 = 0x8a;
 
 /// What the transport process needs to start. It crosses the pipe once, as
 /// the first frame; nothing of it is put on a command line or in the

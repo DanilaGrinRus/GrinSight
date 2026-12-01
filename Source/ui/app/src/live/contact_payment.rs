@@ -17,7 +17,7 @@ pub(super) fn prepare_definitely_refused(error: &CallError) -> bool {
     matches!(error, CallError::Rpc { name, .. } if matches!(name.as_str(),
         "invalid_params" | "refused" | "not_found" | "insufficient_funds"
         | "fee_consumes_amount" | "fee_shortfall" | "send_quote_changed"
-        | "no_mailbox" | "rng" | "build" | "locked" | "busy"))
+        | "no_mailbox" | "transport_starting" | "rng" | "build" | "locked" | "busy"))
 }
 
 pub(super) struct Attempt {
@@ -270,7 +270,7 @@ pub(super) fn sample(shot: usize) -> ContactPayment {
 #[test]
 fn only_preparation_errors_before_commit_allow_a_second_try() {
     let rpc = |name: &str| CallError::Rpc { code: 0, name: name.into(), message: String::new() };
-    for cause in ["send_quote_changed", "no_mailbox", "insufficient_funds", "refused"] {
+    for cause in ["send_quote_changed", "no_mailbox", "transport_starting", "insufficient_funds", "refused"] {
         assert!(prepare_definitely_refused(&rpc(cause)), "{cause}");
     }
     for cause in [CallError::Timeout, CallError::Gone, rpc("codec"), rpc("storage"), rpc("unknown_outcome"), rpc("")] {

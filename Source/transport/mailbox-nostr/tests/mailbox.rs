@@ -8,6 +8,7 @@ use fly_mailbox_nostr::store::{ReplyStore, StoreError, StoredReply, MAX_REPLIES}
 use fly_mailbox_nostr::{Connecting, Connector, NostrMailbox, Timing, SharedNote, RECONNECT_AFTER, RECONNECT_MAX};
 use fly_nostr_research::nostr::contact_session::{ContactSession, Note};
 use fly_paycore_mailbox::{Mailbox, Published};
+use fly_paycore_mailbox_pipe::{serve, Config, PipeMailbox};
 use futures_util::{SinkExt, StreamExt};
 use nostr_sdk::{ClientMessage, Event, JsonUtil, Keys, PublicKey};
 use std::path::PathBuf;
@@ -740,44 +741,44 @@ fn direct_chat_rejects_nonlocal_plaintext_and_onion_names_before_connecting() ->
     Ok(())
 }
 
+fn behind_pipe(me: &Keys, contacts: Vec<[u8; 32]>, dir: &Temp, relay: &Relay) -> TestResult<PipeMailbox> {
+    let config = Config {
+        identity_secret: me.secret_key().to_secret_bytes(),
+        identity_public: me.public_key().to_bytes(),
+        store_key: [9; 32],
+        relay: relay.url.clone(),
+        chat_relay: String::new(),
+        data_dir: dir.0.to_string_lossy().into_owned(),
+        contacts,
+        delivery_window_secs: 600,
+        publish_timeout_ms: 2000,
+        poll_ms: 300,
+        start_timeout_secs: 10,
+        socks_proxy: String::new(),
+        direct_chat: false,
+        payments_without_tor: false,
+        tor_bridges: String::new(),
+    };
+    let (client_reads, mut server_writes) = std::io::pipe().checked()?;
+    let (mut server_reads, client_writes) = std::io::pipe().checked()?;
+    std::thread::spawn(move || {
+        serve(&mut server_reads, &mut server_writes, |config: Config| {
+            let url = config.relay.clone();
+            fly_mailbox_nostr::from_config(&config, move |_| Ok(Loopback::one(&url)))
+        })
+    });
+    PipeMailbox::connect(client_reads, client_writes, &config, Duration::from_secs(8)).checked()
+}
+
 /// The same mailbox behind the process pipe: the wallet's side talks to
 /// `serve`, which runs the Nostr mailbox on another thread.
 #[test]
 fn the_mailbox_works_behind_the_pipe() -> TestResult {
-    use fly_paycore_mailbox_pipe::{serve, Config, PipeMailbox};
     let relay = Relay::start()?;
     let (alice, bob) = (Keys::generate(), Keys::generate());
     let (da, db) = (Temp::new("pa")?, Temp::new("pb")?);
-    let behind_pipe = |me: &Keys, other: &Keys, dir: &Temp| -> TestResult<PipeMailbox> {
-        let config = Config {
-            identity_secret: me.secret_key().to_secret_bytes(),
-            identity_public: me.public_key().to_bytes(),
-            store_key: [9; 32],
-            relay: relay.url.clone(),
-            chat_relay: String::new(),
-            data_dir: dir.0.to_string_lossy().into_owned(),
-            contacts: vec![other.public_key().to_bytes()],
-            delivery_window_secs: 600,
-            publish_timeout_ms: 2000,
-            poll_ms: 300,
-            start_timeout_secs: 10,
-            socks_proxy: String::new(),
-            direct_chat: false,
-            payments_without_tor: false,
-            tor_bridges: String::new(),
-        };
-        let (client_reads, mut server_writes) = std::io::pipe().checked()?;
-        let (mut server_reads, client_writes) = std::io::pipe().checked()?;
-        std::thread::spawn(move || {
-            serve(&mut server_reads, &mut server_writes, |config: Config| {
-                let url = config.relay.clone();
-                fly_mailbox_nostr::from_config(&config, move |_| Ok(Loopback::one(&url)))
-            })
-        });
-        PipeMailbox::connect(client_reads, client_writes, &config, Duration::from_secs(8)).checked()
-    };
-    let mut a = behind_pipe(&alice, &bob, &da)?;
-    let mut b = behind_pipe(&bob, &alice, &db)?;
+    let mut a = behind_pipe(&alice, vec![bob.public_key().to_bytes()], &da, &relay)?;
+    let mut b = behind_pipe(&bob, vec![alice.public_key().to_bytes()], &db, &relay)?;
     let envelope = a.seal(&bob.public_key().to_bytes(), S1).checked()?;
     assert_eq!(envelope.event_id, id_of(&envelope.bytes)?);
     assert!(a.seal(&Keys::generate().public_key().to_bytes(), S1).is_err());
@@ -838,6 +839,41 @@ fn the_mailbox_works_behind_the_pipe() -> TestResult {
     }
     let r = PipeMailbox::connect(client_reads, client_writes, &bad, Duration::from_secs(5));
     assert!(r.err().checked()?.starts_with("the transport did not start: "));
+    Ok(())
+}
+
+#[test]
+fn contacts_update_behind_the_pipe_without_reconnecting_other_contacts() -> TestResult {
+    let relay = Relay::start()?;
+    let (alice, bob, carol) = (Keys::generate(), Keys::generate(), Keys::generate());
+    let (da, dc) = (Temp::new("update-a")?, Temp::new("update-c")?);
+    let (alice_key, bob_key, carol_key) = (alice.public_key().to_bytes(), bob.public_key().to_bytes(), carol.public_key().to_bytes());
+    let mut a = behind_pipe(&alice, vec![], &da, &relay)?;
+    let mut c = mailbox(&carol, &[&alice], &relay.url, &dc, timing())?;
+    assert!(a.seal(&bob_key, S1).is_err());
+
+    a.set_contacts(&[bob_key, carol_key]).checked()?;
+    let to_bob = a.seal(&bob_key, S1).checked()?;
+    assert_eq!(a.publish(&to_bob), Published::Accepted);
+    let from_carol = c.seal(&alice_key, S1).checked()?;
+    assert_eq!(c.publish(&from_carol), Published::Accepted);
+    let pending = wait_incoming(&mut a);
+    assert_eq!((pending.id, pending.from), (from_carol.event_id, carol_key));
+    assert!(a.owns_incoming(&pending.id).checked()?);
+    let connections = relay.state.connections.load(Ordering::SeqCst);
+
+    assert!(a.set_contacts(&[bob_key, alice_key]).is_err());
+    assert!(a.set_contacts(&vec![bob_key; fly_mailbox_nostr::MAX_CONTACTS.saturating_add(1)]).is_err());
+    assert!(a.owns_incoming(&pending.id).checked()?);
+    a.set_contacts(&[bob_key]).checked()?;
+    assert!(!a.owns_incoming(&pending.id).checked()?);
+    assert_eq!(a.reply(&pending.id, S2), Published::Unknown);
+    assert!(a.seal(&carol_key, S1).is_err());
+    let after_removal = c.seal(&alice_key, OTHER).checked()?;
+    assert_eq!(c.publish(&after_removal), Published::Accepted);
+    assert!(a.next_incoming().is_none());
+    assert_eq!(a.publish(&to_bob), Published::Accepted);
+    assert_eq!(relay.state.connections.load(Ordering::SeqCst), connections);
     Ok(())
 }
 

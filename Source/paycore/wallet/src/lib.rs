@@ -59,7 +59,7 @@ pub const DRAFT_TTL_SECS: u64 = 7 * 24 * 3600;
 /// Largest slate accepted, checked before parsing.
 pub const MAX_SLATE_LEN: usize = 64 * 1024;
 /// Contacts a wallet keeps; each has its own connection in the transport.
-pub const MAX_CONTACTS: usize = 64;
+pub use fly_paycore_mailbox::MAX_CONTACTS;
 /// Longest contact name, in bytes of UTF-8.
 pub const MAX_CONTACT_NAME: usize = 64;
 /// Maximum encoded Glaux invitation kept in a contact.

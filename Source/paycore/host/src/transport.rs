@@ -106,6 +106,7 @@ pub const TOR_OFF: &str = "Tor is switched off";
 pub struct HostMailbox {
     launcher: Launcher,
     config: Config,
+    contacts_pending: bool,
     stage: Stage,
     report: SharedReport,
     /// The change of the bridges the process was started under (K201).
@@ -136,6 +137,7 @@ impl HostMailbox {
         let mut mailbox = HostMailbox {
             launcher: launcher.clone(),
             config,
+            contacts_pending: false,
             stage: Stage::Down(Instant::now()),
             report,
             turn: 0,
@@ -184,6 +186,7 @@ impl HostMailbox {
         };
         match started {
             Ok(starting) => {
+                self.contacts_pending = false;
                 self.stage = Stage::Starting(starting);
                 update(&self.report, |r| {
                     r.phase = Phase::Starting;
@@ -223,13 +226,14 @@ impl HostMailbox {
             }
             _ => {}
         }
+        let mut became_ready = false;
         match &mut self.stage {
             Stage::Off => {}
             Stage::Starting(starting) => match starting.poll() {
                 None => {}
                 Some(Ok(mailbox)) => {
                     self.stage = Stage::Ready(mailbox);
-                    update(&self.report, |r| r.phase = Phase::Ready);
+                    became_ready = true;
                 }
                 Some(Err(why)) => self.down(why),
             },
@@ -242,6 +246,18 @@ impl HostMailbox {
                 if since.elapsed() >= self.launcher.retry {
                     self.launch();
                 }
+            }
+        }
+        if let Stage::Ready(mailbox) = &mut self.stage {
+            if self.contacts_pending {
+                if let Err(why) = mailbox.set_contacts(&self.config.contacts) {
+                    self.down(why);
+                    return None;
+                }
+                self.contacts_pending = false;
+            }
+            if became_ready {
+                update(&self.report, |r| r.phase = Phase::Ready);
             }
         }
         match &mut self.stage {
@@ -290,6 +306,19 @@ impl HostMailbox {
 }
 
 impl Mailbox for HostMailbox {
+    fn ready_for_send(&mut self) -> bool {
+        self.live().is_some()
+    }
+
+    fn set_contacts(&mut self, contacts: &[[u8; 32]]) -> Result<(), String> {
+        if self.config.contacts != contacts {
+            self.config.contacts = contacts.to_vec();
+            self.contacts_pending = true;
+            let _ = self.live();
+        }
+        Ok(())
+    }
+
     fn note_reply_expiry_time(&mut self, time: u64) {
         if let Some(mailbox) = self.live() {
             mailbox.note_reply_expiry_time(time);

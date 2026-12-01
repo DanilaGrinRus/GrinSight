@@ -19,6 +19,8 @@ pub const MESSAGE_PREFIX: &str = "GSTEXT1\n";
 pub const GLAUX_ENVELOPE_MAGIC: &[u8] = b"GLAUX1\n";
 /// Maximum size of a chat body in UTF-8 bytes.
 pub const MAX_MESSAGE_LEN: usize = 2000;
+/// Maximum number of contacts accepted by the message transport.
+pub const MAX_CONTACTS: usize = 64;
 
 /// A sealed message for one contact. It is already encrypted; nothing in it
 /// is secret from whoever stores it.
@@ -61,6 +63,14 @@ pub struct Incoming {
 
 /// The message transport as the payment core sees it.
 pub trait Mailbox {
+    /// Whether the local transport is ready to seal new payments.
+    fn ready_for_send(&mut self) -> bool {
+        true
+    }
+    /// Replace the contacts of a transport that supports live updates.
+    fn set_contacts(&mut self, _contacts: &[[u8; 32]]) -> Result<(), String> {
+        Err("this transport cannot update contacts".into())
+    }
     /// A confirmed lower bound on time from the wallet's chain view. A
     /// transport can use it for irreversible expiry of retained replies.
     fn note_reply_expiry_time(&mut self, _time: u64) {}
