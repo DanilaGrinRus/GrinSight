@@ -31,11 +31,11 @@ foreach ($mode in @('--prepare-only', ('--verify-checkpoint main "{0}"' -f $pair
     $start.Arguments = $mode
     $start.RedirectStandardOutput = $prepare -or $mode.StartsWith('--verify-checkpoint')
     $start.StandardOutputEncoding = if ($start.RedirectStandardOutput) { [Text.Encoding]::UTF8 }
-    $start.RedirectStandardError = $prepare
+    $start.RedirectStandardError = $true
     $proc = [Diagnostics.Process]::Start($start)
     try {
         $answer = if ($start.RedirectStandardOutput) { $proc.StandardOutput.ReadToEndAsync() }
-        $failure = if ($prepare) { $proc.StandardError.ReadToEndAsync() }
+        $failure = $proc.StandardError.ReadToEndAsync()
         if (!$proc.WaitForExit(300000)) {
             try { $proc.Kill() } catch {}
             throw "Timeout in $mode"
@@ -44,7 +44,7 @@ foreach ($mode in @('--prepare-only', ('--verify-checkpoint main "{0}"' -f $pair
         if ($prepare -and $code -ne 0) {
             throw "Portable preparation failed in $test. Choose a shorter private smoke-test root if needed. $($failure.GetAwaiter().GetResult())"
         }
-        if ($code -ne $expected) {throw "Exit $code in $mode, expected $expected. Inspect $test\checks\scenario.log"}
+        if ($code -ne $expected) {throw "Exit $code in $mode, expected $expected. Inspect $test\checks\scenario.log. $($failure.GetAwaiter().GetResult())"}
         if ($prepare) {
             $prepared = @($answer.GetAwaiter().GetResult() -split '\r?\n' | Where-Object { $_ -like 'PORTABLE_RUNTIME=*' })
             if ($prepared.Count -ne 1) { throw 'The portable launcher did not report its runtime path' }

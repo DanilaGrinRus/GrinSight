@@ -1889,19 +1889,40 @@ mod scenario {
         let saved = std::fs::read_to_string(own_dir.join("own-nodes.txt")).unwrap_or_default();
         run.check("node preferences are saved without installing a trust point", saved == "https://node.example.org:3413\n" && !own_dir.join("own-point.json").exists() && app.get_sheet_error().is_empty(), &app.get_security_note());
         app.set_sheet(0);
+        let connection = app.global::<ui::ConnectionCheck>();
+        app.invoke_direct_changed(true);
+        run.check("the offline managed host does not offer or enable a direct connection",
+            connection.get_managed() && !connection.get_available() && !connection.get_open()
+                && !direct() && !app.get_direct_post() && live::answers(), "");
+
+        let nostr = app.get_nostr_on();
+        let before = std::fs::read(&preferences).map_err(|e| e.to_string())?;
         app.set_busy(true);
-        app.invoke_direct_changed(true);
-        run.check("unlocking ignores a concurrent network change", !direct() && !app.get_direct_post(), "");
+        app.invoke_switch_nostr(!nostr);
+        run.check("unlocking ignores a concurrent network change", app.get_nostr_on() == nostr
+            && std::fs::read(&preferences).is_ok_and(|contents| contents == before), "");
         app.set_busy(false);
+
+        // The managed host has already mirrored its pending route in ui.txt.
+        // Keep that file while a directory blocks the next preference write.
+        let backup = tempfile::tempdir_in(dir).map_err(|e| e.to_string())?;
+        let saved_preferences = backup.path().join("ui.txt");
+        std::fs::rename(&preferences, &saved_preferences).map_err(|e| e.to_string())?;
         std::fs::create_dir(&preferences).map_err(|e| e.to_string())?;
-        app.invoke_direct_changed(true);
-        run.check("failed network save keeps the active choice", !direct() && !app.get_direct_post() && app.global::<Settings>().get_network_save_failed() && live::answers(), "");
+        connection.invoke_choose(true, false);
+        run.check("a failed connection preference save keeps the pending route",
+            !connection.get_error().is_empty() && !connection.get_blocked()
+                && !direct() && live::answers(), &connection.get_error());
         std::fs::remove_dir(&preferences).map_err(|e| e.to_string())?;
-        app.global::<Settings>().invoke_retry_save();
-        let applied = run.pump(&app, QUICK, |a| !a.get_busy());
-        run.check("retry saves the route and waits for the new host", applied && app.get_direct_post() && live::answers() && std::fs::read_to_string(&preferences).is_ok_and(|text| text.contains("direct=on\n")), "");
-        app.invoke_direct_changed(false);
-        run.pump(&app, QUICK, |a| !a.get_busy() && !a.get_direct_post());
+        std::fs::rename(&saved_preferences, &preferences).map_err(|e| e.to_string())?;
+        connection.invoke_choose(true, false);
+        let kept = read_ui_preferences(&preferences).map_err(|e| e.to_string())?;
+        run.check("retry saves the connection preference and keeps the pending route",
+            connection.get_error().is_empty() && connection.get_blocked() && live::answers()
+                && kept.get("tor_blocked").is_some_and(|value| value == "on")
+                && kept.get("connection_way").is_some_and(|value| value == "pending")
+                && !kept.contains_key("direct_consent"), &connection.get_error());
+        connection.invoke_choose(false, false);
         app.set_testnet(true);
         app.invoke_go_create();
         run.check("create page opens", app.get_page() == 2, "");
@@ -1948,22 +1969,29 @@ mod scenario {
         std::fs::write(node_file, saved.as_bytes()).map_err(|e| e.to_string())?;
         run.draw("live-login-after-create");
 
-        // how Tor is reached: directly, until bridges are chosen
-        run.check("Tor is reached directly until bridges are chosen", app.get_tor_way() == "Напрямую · мосты нужны там, где Tor блокируют" && live::tor_lines_at_host() == Some(0), &app.get_tor_way());
+        // The portable smoke runs without network helpers. A bridge choice
+        // can be checked locally, but selecting a route requires a probe.
+        run.check("the pending Tor route has no bridges", app.get_tor_way() == "Tor без мостов"
+            && live::tor_lines_at_host() == Some(0), &app.get_tor_way());
         app.invoke_open_tor();
         run.check("the window for bridges opens with the choice that is written down", app.get_sheet() == 12 && app.get_tor_mode() == 0, "");
         app.invoke_save_tor(3, "not a bridge".into());
         run.check("a line that is not a bridge line is refused with its number", app.get_sheet_error().starts_with("Строка 1 — не строка моста") && live::tor_lines_at_host() == Some(0), &app.get_sheet_error());
         app.invoke_save_tor(1, "".into());
         run.check(
-            "the built-in obfs4 bridges are written down and the wallet process has them",
-            app.get_security_note() == "Сохранено. Действует со следующего входа." && app.get_tor_way() == "Через встроенные мосты obfs4: 7" && live::tor_lines_at_host() == Some(7),
-            &app.get_tor_way(),
+            "obfs4 without a probe helper reports a failed check and changes no route",
+            connection.get_open() && connection.get_stage() == ui::ConnectionStage::Failed
+                && live::tor_lines_at_host() == Some(0), &connection.get_result(),
         );
+        connection.invoke_stop();
+        app.invoke_open_tor();
         app.set_tor_mode(1);
         run.draw("live-tor-bridges");
         app.invoke_save_tor(0, "".into());
-        run.check("back to directly: the wallet process has no bridge left", app.get_tor_way().starts_with("Напрямую") && live::tor_lines_at_host() == Some(0), &app.get_tor_way());
+        run.check("Tor without bridges also awaits a probe before applying",
+            connection.get_stage() == ui::ConnectionStage::Failed && !app.get_direct_post()
+                && live::tor_lines_at_host() == Some(0), &connection.get_result());
+        connection.invoke_stop();
         app.set_sheet(0);
 
         // The profile has a wallet instance before its first chain process starts.
