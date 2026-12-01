@@ -6146,12 +6146,6 @@ msgstr "{} 宛ての請求書を作成します。相手が支払い、その返
 msgid "Keep the wallet unlocked until you paste their reply and finish the invoice."
 msgstr "返答を貼り付けて請求書を完了するまで、ウォレットを開いたままにしてください。"
 
-
-
-
-
-
-
 msgid "the recipient gets the amount minus the fee"
 msgstr "受取人は金額から手数料を引いた額を受け取ります"
 
@@ -6267,3 +6261,74 @@ msgstr "リレーに接続中です。通常は1分もかかりません。"
 #. runtime
 msgid "The message service stopped. See Problems, press «Check», or choose other relays."
 msgstr "メッセージサービスが停止しました。「問題」を確認するか、「確認」を押すか、別のリレーを選んでください。"
+
+msgid "My address"
+msgstr "自分のアドレス"
+
+msgid "Paste a text"
+msgstr "テキストを貼り付け"
+
+msgid "Invoice"
+msgstr "請求書"
+
+msgid "A Slatepack you were sent: a payment, an invoice, or the answer to your invoice"
+msgstr "送られてきた Slatepack：支払い、請求書、または請求書への返答"
+
+msgid "Download v{} from the release page and install it over this version."
+msgstr "リリースページから v{} をダウンロードし、このバージョンに上書きインストールしてください。"
+
+#. runtime
+msgid "Tor goes through Snowflake: it works, but slower than usual."
+msgstr "Tor は Snowflake 経由です。動作しますが、通常より遅くなります。"
+
+#. runtime
+msgid "connecting, up to 5 min"
+msgstr "接続中（最大5分）"
+
+#. runtime
+msgid "Tor goes through Snowflake, so connecting to the relays can take 3 to 5 minutes. Keep the wallet open; nothing needs to be done."
+msgstr "Tor が Snowflake 経由のため、リレーへの接続に3〜5分かかることがあります。ウォレットを開いたままにしてください。操作は不要です。"
+
+#. runtime
+msgid "Through Snowflake · slower: Nostr can take up to 5 min"
+msgstr "Snowflake 経由・低速：Nostr の接続に最大5分"
+
+msgid "Snowflake: slower"
+msgstr "Snowflake：低速"
+
+msgid "Tor goes through Snowflake. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out."
+msgstr "Tor は Snowflake 経由です。低速のため、Nostr への接続に3〜5分かかり、支払いの送信にも時間がかかることがあります。"
+
+msgid "All options"
+msgstr "すべてのオプション"
+
+msgid "The reply is signed automatically"
+msgstr "返答は自動で署名されます"
+
+msgid "You sign the reply yourself"
+msgstr "返答はご自身で署名します"
+
+msgid "Network: Tor and Nostr"
+msgstr "ネットワーク：Tor と Nostr"
+
+msgid "Closing the wallet…"
+msgstr "ウォレットを閉じています…"
+
+msgid "The wallet finishes its current synchronisation step before it closes. With slow public nodes or Tor this can take a minute or two."
+msgstr "ウォレットは閉じる前に現在の同期処理を終えます。公開ノードや Tor が遅いと1〜2分かかることがあります。"
+
+#. runtime
+msgid "The wallet did not give its balance in two minutes: the chain is still being checked, or the public nodes or Tor are slow. Try again in a minute."
+msgstr "ウォレットが2分以内に残高を返しませんでした。チェーンを確認中か、公開ノードや Tor が遅い可能性があります。1分後にもう一度お試しください。"
+
+msgid "Where Tor is blocked it can be reached through bridges: obfs4, Snowflake or your own. The choice holds from the next unlock."
+msgstr "Tor が遮断されている場所では、ブリッジ（obfs4、Snowflake、または自分のもの）経由で接続できます。選択は次回のロック解除から有効です。"
+
+msgid "Sync the Grin chain through Tor too"
+msgstr "Grin チェーンも Tor で同期する"
+
+msgid "more private, but much slower; may not sync through bridges"
+msgstr "より秘匿されますがかなり遅くなります。ブリッジでは同期できないことがあります"
+
+msgid "blocks come directly; payments and messages go through Tor"
+msgstr "ブロックは直接取得し、支払いとメッセージは Tor を使います"

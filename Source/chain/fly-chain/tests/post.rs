@@ -487,7 +487,7 @@ fn program(tag: &str, source: &Arc<RwLock<Source>>, nodes: &[&Node], public: &[&
         start_timeout_secs: 30,
         direct_post: start.direct,
         tor_off: start.tor_off,
-        tor_bridges: String::new(), own_point_digest: None,
+        tor_bridges: String::new(), sync_over_tor: false, own_point_digest: None,
     };
     let mut chain = PipeChain::spawn(std::path::Path::new(FLY), &config, Duration::from_secs(10)).checked()?;
     wait_for("the blocks", || Ok(chain.status().is_some_and(|s| s.level == Level::AtTip)))?;

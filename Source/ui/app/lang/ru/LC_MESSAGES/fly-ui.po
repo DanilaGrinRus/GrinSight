@@ -3114,12 +3114,6 @@ msgstr "Счёт для контакта «{}»: после оплаты вст�
 msgid "Keep the wallet unlocked until you paste their reply and finish the invoice."
 msgstr "Держите кошелёк открытым, пока не вставите ответ и не завершите счёт."
 
-
-
-
-
-
-
 msgid "the recipient gets the amount minus the fee"
 msgstr "получатель получит сумму минус комиссию"
 
@@ -3143,3 +3137,54 @@ msgstr "Выбрать"
 
 msgid "checks the amount and fee in the reply, then signs"
 msgstr "сверит сумму и комиссию в ответе и подпишет сам"
+
+msgid "My address"
+msgstr "Мой адрес"
+
+msgid "Paste a text"
+msgstr "Вставить текст"
+
+msgid "Invoice"
+msgstr "Счёт"
+
+msgid "A Slatepack you were sent: a payment, an invoice, or the answer to your invoice"
+msgstr "Присланный вам Slatepack: платёж, счёт или ответ на ваш счёт"
+
+msgid "Download v{} from the release page and install it over this version."
+msgstr "Скачайте v{} со страницы выпуска и установите поверх этой версии."
+
+msgid "Snowflake: slower"
+msgstr "Snowflake: медленнее"
+
+msgid "Tor goes through Snowflake. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out."
+msgstr "Tor идёт через Snowflake. Это медленнее: подключение к Nostr может занять 3–5 минут, платежи могут уходить дольше."
+
+msgid "All options"
+msgstr "Все варианты"
+
+msgid "The reply is signed automatically"
+msgstr "Ответ подпишется сам"
+
+msgid "You sign the reply yourself"
+msgstr "Ответ подпишете вы"
+
+msgid "Network: Tor and Nostr"
+msgstr "Сеть: Tor и Nostr"
+
+msgid "Closing the wallet…"
+msgstr "Закрываю кошелёк…"
+
+msgid "The wallet finishes its current synchronisation step before it closes. With slow public nodes or Tor this can take a minute or two."
+msgstr "Перед закрытием кошелёк доделывает текущий шаг синхронизации. При медленных публичных нодах или Tor это может занять минуту-две."
+
+msgid "Where Tor is blocked it can be reached through bridges: obfs4, Snowflake or your own. The choice holds from the next unlock."
+msgstr "Там, где Tor блокируют, до него можно достучаться через мосты: obfs4, Snowflake или свои. Выбор действует со следующего входа."
+
+msgid "Sync the Grin chain through Tor too"
+msgstr "Синхронизировать цепочку Grin тоже через Tor"
+
+msgid "more private, but much slower; may not sync through bridges"
+msgstr "скрытнее, но намного медленнее; через мосты может не синхронизироваться"
+
+msgid "blocks come directly; payments and messages go through Tor"
+msgstr "блоки качаются напрямую, платежи и сообщения идут через Tor"

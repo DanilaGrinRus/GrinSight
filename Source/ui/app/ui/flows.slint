@@ -522,6 +522,15 @@ export component Sheet inherits Rectangle {
     }
 }
 
+// 0.4.9A Прибор: the Tor bridges and the Nostr relays as two tabs of one
+// window, «Network: Tor and Nostr»
+export component NetworkTabs inherits Segmented {
+    in property <bool> tor;
+    callback pick(bool);
+    tor-tab := Segment { row: 0; col: 0; text: "Tor"; selected: root.tor; clicked => { if !root.tor { root.pick(true); } } }
+    nostr-tab := Segment { row: 0; col: 1; text: "Nostr"; selected: !root.tor; clicked => { if root.tor { root.pick(false); } } }
+}
+
 // The signing window (О10): what goes out, what it costs, to whom — and
 // nothing from the other side but a checked name.
 export component SignSheet inherits Sheet {
@@ -610,6 +619,8 @@ export component WalletCheckBox inherits Rectangle {
     // Прибор: a line under the words, what the switch does
     in property <string> detail;
     in-out property <bool> checked;
+    // after the person changed it
+    callback toggled(bool);
     min-height: Theme.instrument && root.detail != "" ? (Device.phone ? 58px : 50px) : Device.phone ? 44px : 36px;
     border-radius: Theme.corner(8px);
     border-width: check-focus.has-focus ? 1px : 0px;
@@ -621,7 +632,7 @@ export component WalletCheckBox inherits Rectangle {
     accessible-checked: root.checked;
     accessible-label: root.text;
     accessible-action-default => {
-        if root.enabled { root.checked = !root.checked; }
+        if root.enabled { root.checked = !root.checked; root.toggled(root.checked); }
     }
     if Theme.instrument: HorizontalLayout {
         padding-left: 8px;
@@ -677,7 +688,7 @@ export component WalletCheckBox inherits Rectangle {
         enabled: root.enabled;
         key-pressed(event) => {
             if (event.text == " " || event.text == "\n") {
-                root.checked = !root.checked;
+                root.checked = !root.checked; root.toggled(root.checked);
                 return accept;
             }
             reject
@@ -686,7 +697,7 @@ export component WalletCheckBox inherits Rectangle {
     check-touch := TouchArea {
         enabled: root.enabled;
         mouse-cursor: pointer;
-        clicked => { check-focus.focus(); root.checked = !root.checked; }
+        clicked => { check-focus.focus(); root.checked = !root.checked; root.toggled(root.checked); }
     }
 }
 
@@ -1045,11 +1056,15 @@ export component SendSheet inherits Sheet {
     callback pick(int);
     callback unpick();
     property <bool> choosing: false;
+    // 0.4.9A Прибор: to a contact that can be reached, the window is only
+    // whom, how much and Send; «All options» unfolds the rest
+    in-out property <bool> all-options: false;
+    private property <bool> compact: Theme.instrument && root.selected-delivery && !root.retrying && !root.all-options && !root.choosing;
     // `to`: a contact's number, -2 an address over Tor, -1 by hand
     title: @tr("Send");
     if !Theme.instrument: Muted { text: @tr("Payment delivery"); font-size: 12px; font-weight: 600; }
     // Прибор: the three ways side by side, the chosen contact under them
-    if Theme.instrument && !root.retrying: route-bar := Segmented {
+    if Theme.instrument && !root.retrying && !root.compact: route-bar := Segmented {
         route-contact := Segment {
             row: 0;
             col: 0;
@@ -1200,16 +1215,22 @@ export component SendSheet inherits Sheet {
     }
     if root.quote-line != "": send-fee-summary := Muted { text: root.quote-line; color: Theme.text; }
     if root.quote-note != "": Muted { text: root.quote-note; color: root.quote-ready ? Theme.muted : Theme.warn; }
-    Muted { text: @tr("Available ") + root.spendable + " GRIN"; font-size: 12px; }
+    if !root.compact: Muted { text: @tr("Available ") + root.spendable + " GRIN"; font-size: 12px; }
+    if root.compact: Muted {
+        text: (root.sign-automatically ? @tr("The reply is signed automatically") : @tr("You sign the reply yourself"))
+            + " · " + @tr("Available ") + root.spendable + " GRIN";
+        font-size: 12px;
+        wrap: word-wrap;
+    }
     // Прибор: the answer of a contact signed by itself, as one switch with its words under it
-    if Theme.instrument && root.selected-delivery: WalletCheckBox {
+    if Theme.instrument && root.selected-delivery && !root.compact: WalletCheckBox {
         text: @tr("Sign the reply automatically");
         detail: root.sign-automatically ? @tr("checks the amount and fee in the reply, then signs") : "";
         enabled: !root.busy;
         checked <=> root.sign-automatically;
     }
     // the fee and the outputs; in Прибор one framed block of three rows
-    fee-block := Rectangle {
+    if !root.compact: fee-block := Rectangle {
         border-width: Theme.instrument ? 1px : 0px;
         border-color: Theme.line;
         border-radius: Theme.corner(6px);
@@ -1347,6 +1368,10 @@ export component SendSheet inherits Sheet {
         enabled: root.can-prepare;
         opacity: root.can-prepare ? 1.0 : 0.65;
         clicked => { if (root.can-prepare) { root.prepare(root.amount, root.to, root.address, root.selected-delivery && root.sign-automatically); } }
+    }
+    if root.compact: HorizontalLayout {
+        alignment: center;
+        all-options-button := Btn { kind: text; size: S; text: @tr("All options"); enabled: !root.busy; clicked => { root.all-options = true; } }
     }
 }
 
@@ -1624,8 +1649,18 @@ export component ReceiveSheet inherits Sheet {
     property <string> text;
     property <string> asked;
     title: InvoiceFor.name != "" ? @tr("Ask for GRIN: {}", InvoiceFor.name) : @tr("Receive");
+    // Прибор: one of three at a time - the address, a text you were sent, an invoice
+    property <int> tab: InvoiceFor.name != "" ? 2 : 0;
+    private property <bool> show-address: Theme.instrument ? root.tab == 0 : InvoiceFor.name == "";
+    private property <bool> show-paste: !Theme.instrument || root.tab == 1;
+    private property <bool> show-invoice: Theme.instrument ? root.tab == 2 : InvoiceFor.name == "";
+    if Theme.instrument: receive-tabs := Segmented {
+        Segment { row: 0; col: 0; text: @tr("My address"); selected: root.tab == 0; clicked => { root.tab = 0; } }
+        Segment { row: 0; col: 1; text: @tr("Paste a text"); selected: root.tab == 1; clicked => { root.tab = 1; } }
+        Segment { row: 0; col: 2; text: @tr("Invoice"); selected: root.tab == 2; clicked => { root.tab = 2; } }
+    }
     // 0.4.9A: «Ask for GRIN» next to a contact: the invoice comes first
-    if InvoiceFor.name != "": VerticalLayout {
+    if !Theme.instrument && InvoiceFor.name != "": VerticalLayout {
         spacing: 8px;
         Muted { text: @tr("Make an invoice for {}: they pay it, you paste their answer here.", InvoiceFor.name); wrap: word-wrap; }
         HorizontalLayout {
@@ -1637,25 +1672,31 @@ export component ReceiveSheet inherits Sheet {
         Rectangle { height: 1px; background: Theme.line; }
     }
     // an invoice for a contact needs no address: only the answer is pasted below
-    if InvoiceFor.name == "": Muted { text: @tr("Your address. A payment sent to it over Tor arrives by itself while the wallet is open; a sender can also name it for a payment proof."); }
-    if InvoiceFor.name == "": AddressLine { groups: root.groups; full: root.full; with-qr: true; }
-    if InvoiceFor.name == "": Rectangle { height: 1px; background: Theme.line; }
-    TextBox { with-files: true; label: @tr("Or a Slatepack you were sent: a payment, an invoice, or the answer to your invoice"); hint: @tr("paste the BEGINSLATEPACK… ENDSLATEPACK. text you were sent"); text <=> root.text; box-height: 110px; }
+    if root.show-address: Muted { text: @tr("Your address. A payment sent to it over Tor arrives by itself while the wallet is open; a sender can also name it for a payment proof."); }
+    if root.show-address: AddressLine { groups: root.groups; full: root.full; with-qr: true; }
+    if !Theme.instrument && root.show-address: Rectangle { height: 1px; background: Theme.line; }
+    if root.show-paste: TextBox { with-files: true; label: Theme.instrument ? @tr("A Slatepack you were sent: a payment, an invoice, or the answer to your invoice") : @tr("Or a Slatepack you were sent: a payment, an invoice, or the answer to your invoice"); hint: @tr("paste the BEGINSLATEPACK… ENDSLATEPACK. text you were sent"); text <=> root.text; box-height: Theme.instrument ? 150px : 110px; }
     if root.error != "": Text { text: root.error; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
     // Прибор: the button is coloured only once there is a text to accept
-    Btn { kind: Theme.instrument && root.text == "" ? BtnKind.outline : BtnKind.primary; size: Theme.instrument && root.text == "" ? BtnSize.M : BtnSize.L; busy: root.busy; busy-text: @tr("Reading…"); text: @tr("Accept the Slatepack"); clicked => { if (!root.busy) { root.read(root.text); } } }
-    if InvoiceFor.name == "": Rectangle { height: 1px; background: Theme.line; }
-    if InvoiceFor.name == "": Muted { text: @tr("To request GRIN, send the invoice to the payer. Keep the wallet unlocked until you paste their reply and finish the invoice."); font-size: 12px; }
-    if InvoiceFor.name == "" && !Device.phone: HorizontalLayout {
-        spacing: 8px;
-        Field { hint: @tr("amount to ask for, GRIN"); mono: true; text <=> root.asked; horizontal-stretch: 1; }
-        VerticalLayout { alignment: end; Btn { kind: tonal; text: @tr("Make an invoice"); clicked => { if (!root.busy) { root.invoice(root.asked); } } } }
+    if root.show-paste: Btn { kind: Theme.instrument && root.text == "" ? BtnKind.outline : BtnKind.primary; size: Theme.instrument && root.text == "" ? BtnSize.M : BtnSize.L; busy: root.busy; busy-text: @tr("Reading…"); text: @tr("Accept the Slatepack"); clicked => { if (!root.busy) { root.read(root.text); } } }
+    if !Theme.instrument && root.show-invoice: Rectangle { height: 1px; background: Theme.line; }
+    if root.show-invoice: Muted {
+        text: InvoiceFor.name != "" ? @tr("Make an invoice for {}: they pay it, you paste their answer here.", InvoiceFor.name)
+            : @tr("To request GRIN, send the invoice to the payer. Keep the wallet unlocked until you paste their reply and finish the invoice.");
+        font-size: Theme.instrument ? 13px : 12px;
+        wrap: word-wrap;
     }
-    if InvoiceFor.name == "" && Device.phone: VerticalLayout {
+    if root.show-invoice && !Device.phone: HorizontalLayout {
+        spacing: 8px;
+        Field { hint: @tr("amount to ask for, GRIN"); mono: true; text <=> root.asked; horizontal-stretch: 1; input-height: Theme.instrument ? 52px : 46px; input-font-size: Theme.instrument ? 22px : 15px; }
+        VerticalLayout { alignment: end; Btn { kind: Theme.instrument ? BtnKind.primary : BtnKind.tonal; text: @tr("Make an invoice"); clicked => { if (!root.busy) { root.invoice(root.asked); } } } }
+    }
+    if root.show-invoice && Device.phone: VerticalLayout {
         spacing: 6px;
         Field { hint: @tr("amount to ask for, GRIN"); mono: true; text <=> root.asked; }
-        Btn { kind: tonal; text: @tr("Make an invoice"); enabled: !root.busy; clicked => { root.invoice(root.asked); } }
+        Btn { kind: Theme.instrument ? BtnKind.primary : BtnKind.tonal; text: @tr("Make an invoice"); enabled: !root.busy; clicked => { root.invoice(root.asked); } }
     }
+    if Theme.instrument && root.show-invoice && InvoiceFor.name != "": Muted { text: @tr("Keep the wallet unlocked until you paste their reply and finish the invoice."); font-size: 12px; wrap: word-wrap; }
 }
 
 // An incoming payment waiting for a yes or a no.

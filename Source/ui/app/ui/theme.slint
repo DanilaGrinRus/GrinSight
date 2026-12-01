@@ -97,6 +97,14 @@ export global Lamps {
     // what each state means and what to do about it
     in-out property <string> tor-hint;
     in-out property <string> nostr-hint;
+    // Tor goes through Snowflake: slow, and Nostr can take minutes to connect
+    in-out property <bool> snowflake;
+}
+
+// 0.4.9A: the wallet is being closed: the wallet process first finishes
+// the step of synchronisation it is in, which can take a while
+export global Session {
+    in-out property <bool> locking;
 }
 
 // What the app runs on, for the words: «телефон» on Android, «компьютер»

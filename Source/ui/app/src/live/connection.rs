@@ -27,20 +27,29 @@ struct Attempt {
     seconds: u64,
 }
 
+/// How long one way may take to come up when its Tor directory is not cached
+/// yet. Snowflake regularly needs several minutes on a cold start.
+fn budget(mode: Mode) -> u64 {
+    match mode {
+        Mode::Direct => 120,
+        Mode::Obfs4 => 150,
+        Mode::Own => 180,
+        Mode::Snowflake => 300,
+    }
+}
+
 fn plan(saved: Option<Mode>, blocked: bool, bridges_available: bool) -> VecDeque<Attempt> {
-    let attempt = |mode, seconds| Attempt { mode, seconds };
+    let attempt = |mode| Attempt { mode, seconds: budget(mode) };
     if saved == Some(Mode::Own) {
-        return [attempt(Mode::Own, 90)].into();
+        return [attempt(Mode::Own)].into();
     }
     let mut ways = VecDeque::new();
     if let Some(mode) = saved.filter(|m| *m != Mode::Direct || !blocked) {
         if mode == Mode::Direct || bridges_available {
-            ways.push_back(attempt(mode, 90));
+            ways.push_back(attempt(mode));
         }
     }
-    for way in [
-        attempt(Mode::Direct, 60), attempt(Mode::Obfs4, 90), attempt(Mode::Snowflake, 180),
-    ] {
+    for way in [attempt(Mode::Direct), attempt(Mode::Obfs4), attempt(Mode::Snowflake)] {
         if ways.iter().any(|saved| saved.mode == way.mode) {
             continue;
         }
@@ -109,6 +118,7 @@ pub(super) struct HostStatus {
     declined: bool,
     temporary_sync: bool,
     verified_relays: Option<Vec<String>>,
+    sync_over_tor: bool,
 }
 
 fn endpoint_list(list: &[Value]) -> Option<Vec<String>> {
@@ -184,6 +194,7 @@ impl HostStatus {
             declined: value.get("declined_automatic").and_then(Value::as_bool) == Some(true),
             temporary_sync: value.get("temporary_sync").and_then(Value::as_bool) == Some(true),
             verified_relays,
+            sync_over_tor: value.get("sync_over_tor").and_then(Value::as_bool) == Some(true),
         })
     }
 
@@ -305,12 +316,14 @@ impl Targets {
         })
     }
 
-    fn probe(&self, state: &Path, bridge: &Path, deadline: Instant, seconds: u64, cancelled: &AtomicBool, node_ready: &AtomicBool) -> Evidence {
+    fn probe(&self, state: &Path, cache: &Path, bridge: &Path, deadline: Instant, seconds: u64, cancelled: &AtomicBool, node_ready: &AtomicBool) -> Evidence {
         use std::ffi::OsStr;
         let seconds = seconds.to_string();
-        let chain_dir = state.join("grin");
-        let relay_dir = state.join("nostr");
-        if std::fs::create_dir(&chain_dir).is_err() || std::fs::create_dir(&relay_dir).is_err() {
+        // Tor keeps its directory between checks of the same way, so a repeat
+        // check does not download the whole network list again.
+        let chain_dir = cache.join("grin");
+        let relay_dir = cache.join("nostr");
+        if private_dirs(&chain_dir).is_err() || private_dirs(&relay_dir).is_err() {
             return Evidence::default();
         }
         let mut node = (|| {
@@ -464,6 +477,15 @@ pub(super) fn selected_tor() -> Option<(Mode, Arc<str>)> {
     })
 }
 
+/// 0.4.9A: Tor goes through Snowflake now: the route the connection check
+/// settled on, or else the bridges the owner chose. Snowflake is slow, and
+/// the window says so.
+pub(super) fn snowflake_in_use() -> bool {
+    // a managed connection knows its route; without one, the saved choice tells
+    let mode = if managed() { selected_tor().map(|(mode, _)| mode) } else { bridge_choice().map(|(mode, _)| mode) };
+    mode == Some(Mode::Snowflake)
+}
+
 pub(super) fn bridge_editor_choice() -> (Mode, String) {
     if let Some((mode, recipe)) = selected_tor() {
         let own = if mode == Mode::Own { tor::bridge_lines(&recipe).collect::<Vec<_>>().join("\n") } else { String::new() };
@@ -533,8 +555,29 @@ fn recipe(saved: Option<&(Mode, Arc<str>)>, mode: Mode, own: &str) -> Result<Arc
     }
 }
 
+/// Folders only this user can read, as Tor wants for its own files.
+fn private_dirs(path: &Path) -> io::Result<()> {
+    let mut builder = std::fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    builder.create(path)
+}
+
+/// Where the checks of one way keep Tor's directory between runs.
+fn check_cache(scratch: &Path, mode: Mode) -> PathBuf {
+    let way = match mode {
+        Mode::Direct => "tor",
+        Mode::Obfs4 => "obfs4",
+        Mode::Snowflake => "snowflake",
+        Mode::Own => "own",
+    };
+    scratch.join("connection-check").join(way)
+}
+
 fn start_probe(targets: Targets, attempt: Attempt, bridges: Arc<str>) -> io::Result<Probe> {
     let state = tempfile::Builder::new().prefix("grinsight-connect-").tempdir_in(&targets.scratch)?;
+    let cache = check_cache(&targets.scratch, attempt.mode);
     let bridge = state.path().join(tor::FILE);
     std::fs::write(&bridge, bridges.as_bytes())?;
     let (send, reply) = mpsc::sync_channel(1);
@@ -546,7 +589,7 @@ fn start_probe(targets: Targets, attempt: Attempt, bridges: Arc<str>) -> io::Res
     std::thread::Builder::new().name("connection-check".into()).spawn(move || {
         let deadline = began.checked_add(Duration::from_secs(attempt.seconds).saturating_add(RECEIPT_GRACE))
             .unwrap_or(began);
-        let result = targets.probe(state.path(), &bridge, deadline, attempt.seconds, &worker, &node_seen);
+        let result = targets.probe(state.path(), &cache, &bridge, deadline, attempt.seconds, &worker, &node_seen);
         let _ = send.send(result);
     })?;
     Ok(Probe { attempt, bridges, began, cancelled, node_ready, reply })
@@ -841,6 +884,9 @@ pub(super) fn update(app: &App, status: HostStatus) {
     crate::set_direct(direct);
     let tor_on = matches!(status.route, Route::Tor(_));
     crate::set_tor_off(!tor_on);
+    let check = app.global::<ConnectionCheck>();
+    check.set_uses_tor(tor_on);
+    check.set_sync_over_tor(tor_on && status.sync_over_tor);
     app.set_direct_post(direct);
     app.set_tor_on(tor_on);
     let settings = app.global::<Settings>();
@@ -967,6 +1013,32 @@ fn direct_params(state: &State) -> Option<Value> {
     if state.outcome != Some(Outcome::ConfirmDirect) { return None; }
     let status = state.status.as_ref().filter(|status| !status.direct())?;
     Some(json!({"action":"direct","consent":true,"expected_way":status.route.word(),"expected_revision":status.revision}))
+}
+
+/// The owner's choice: the Grin chain through Tor as well, or directly.
+fn set_sync_over_tor(app: &App, on: bool) {
+    let check = app.global::<ConnectionCheck>();
+    let revision = STATE.with(|state| state.borrow().status.as_ref().and_then(|status| status.revision));
+    let saved = || STATE.with(|state| state.borrow().status.as_ref().is_some_and(|status| status.sync_over_tor));
+    let Some(host) = client().filter(|_| !check.get_busy()) else {
+        // the switch goes back to what the wallet uses
+        check.set_sync_over_tor(saved());
+        return;
+    };
+    check.set_busy(true);
+    let params = json!({"action": "sync_over_tor", "enabled": on, "expected_revision": revision});
+    spawn(app, move || host.call("host.connection", params, super::SLOW), move |app, result| {
+        let check = app.global::<ConnectionCheck>();
+        check.set_busy(false);
+        match result.ok().as_ref().and_then(HostStatus::read) {
+            Some(status) => update(app, status),
+            None => {
+                check.set_sync_over_tor(STATE.with(|state| state.borrow().status.as_ref().is_some_and(|status| status.sync_over_tor)));
+                show_error(app);
+            }
+        }
+        show(app);
+    });
 }
 
 pub(super) fn back_to_tor(app: &App) {
@@ -1196,6 +1268,8 @@ pub(super) fn wire(app: &App, status: Option<HostStatus>) {
     let weak = app.as_weak();
     check.on_begin(move || { if let Some(app) = weak.upgrade() { begin(&app); } });
     let weak = app.as_weak();
+    check.on_set_sync_over_tor(move |on| { if let Some(app) = weak.upgrade() { set_sync_over_tor(&app, on); } });
+    let weak = app.as_weak();
     check.on_choose(move |value, start| { if let Some(app) = weak.upgrade() { choose(&app, value, start); } });
     let weak = app.as_weak();
     check.on_skip(move || { if let Some(app) = weak.upgrade() { skip(&app); } });
@@ -1292,11 +1366,12 @@ mod tests {
     fn saved_route_and_blocking_answer_define_a_bounded_attempt_order() {
         let sequence = |saved, blocked, available| plan(saved, blocked, available)
             .into_iter().map(|way| (way.mode, way.seconds)).collect::<Vec<_>>();
-        assert_eq!(sequence(None, false, true), [(Mode::Direct, 60), (Mode::Obfs4, 90), (Mode::Snowflake, 180)]);
-        assert_eq!(sequence(None, true, true), [(Mode::Obfs4, 90), (Mode::Snowflake, 180)]);
-        assert_eq!(sequence(Some(Mode::Snowflake), false, true), [(Mode::Snowflake, 90), (Mode::Direct, 60), (Mode::Obfs4, 90)]);
-        assert_eq!(sequence(Some(Mode::Direct), true, true), [(Mode::Obfs4, 90), (Mode::Snowflake, 180)]);
-        assert_eq!(sequence(Some(Mode::Own), false, true), [(Mode::Own, 90)]);
+        assert_eq!(sequence(None, false, true), [(Mode::Direct, 120), (Mode::Obfs4, 150), (Mode::Snowflake, 300)]);
+        assert_eq!(sequence(None, true, true), [(Mode::Obfs4, 150), (Mode::Snowflake, 300)]);
+        // a saved Snowflake keeps the time a cold Snowflake start needs
+        assert_eq!(sequence(Some(Mode::Snowflake), false, true), [(Mode::Snowflake, 300), (Mode::Direct, 120), (Mode::Obfs4, 150)]);
+        assert_eq!(sequence(Some(Mode::Direct), true, true), [(Mode::Obfs4, 150), (Mode::Snowflake, 300)]);
+        assert_eq!(sequence(Some(Mode::Own), false, true), [(Mode::Own, 180)]);
         assert!(sequence(None, true, false).is_empty());
     }
 

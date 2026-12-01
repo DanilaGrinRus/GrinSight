@@ -60,7 +60,7 @@ fn pipe() -> ExitCode {
     let mut worker = None;
     let served = serve(&mut std::io::stdin().lock(), &mut std::io::stdout().lock(), |config: Config| {
         let net = Net::from_tag(config.network).ok_or("a network this program does not know")?;
-        let (view, events, handle) = fly_chain::start_wallet(net, config.genesis, PathBuf::from(config.data_dir), config.peers, fly_chain::Sending { direct_post: config.direct_post, tor_off: config.tor_off, tor_bridges: config.tor_bridges }, config.own_point_digest, stop.clone())?;
+        let (view, events, handle) = fly_chain::start_wallet(net, config.genesis, PathBuf::from(config.data_dir), config.peers, fly_chain::Sending { direct_post: config.direct_post, tor_off: config.tor_off, tor_bridges: config.tor_bridges, sync_over_tor: config.sync_over_tor }, config.own_point_digest, stop.clone())?;
         worker = Some(handle);
         Ok(Feed::new(view, events))
     });
@@ -1180,7 +1180,7 @@ fn main() -> ExitCode {
                 "test" => Net::Test,
                 _ => return ExitCode::from(2),
             };
-            let Ok(seconds @ 1..=180) = seconds.parse::<u64>() else { return ExitCode::from(2) };
+            let Ok(seconds @ 1..=300) = seconds.parse::<u64>() else { return ExitCode::from(2) };
             let mut lines = String::new();
             let limit = u64::try_from(MAX_INPUT.saturating_add(1)).unwrap_or(u64::MAX);
             if !std::io::stdin().is_terminal()

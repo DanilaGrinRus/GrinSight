@@ -1693,9 +1693,10 @@ mod snapshot {
             news.set_telegram_url("https://t.me/grinsightwallet".into());
             news.set_site_url("https://danilagrinrus.github.io/GrinSight/".into());
             news.set_site_en_url("https://danilagrinrus.github.io/GrinSight/en/".into());
+            // 0.4.9A: the program does not update itself: the release page by hand
             news.set_update_manual(true);
-            news.set_update_capable(true);
-            news.set_update_phase(ui::UpdatePhase::Ready);
+            news.set_update_capable(false);
+            news.set_update_phase(ui::UpdatePhase::Unavailable);
             news.set_menu_open(true);
             slint::platform::update_timers_and_animations();
             draw(&window, &dir.join("phone-update-manual.bmp"))?;
@@ -1787,6 +1788,17 @@ mod snapshot {
         draw(&window, &dir.join(format!("{tag}send-to-contact.bmp")))?;
         app.set_send_to(before);
         app.set_sheet(0);
+        // Tor through Snowflake while Nostr is still connecting
+        if args.host.is_none() {
+            let lamps = app.global::<ui::Lamps>();
+            lamps.set_nostr_tone(3);
+            lamps.set_nostr_hint(SharedString::new());
+            live::slow_tor(&app, true);
+            slint::platform::update_timers_and_animations();
+            draw(&window, &dir.join("main-snowflake.bmp"))?;
+            live::slow_tor(&app, false);
+            show_sync(&app, &sample_facts(), &sample_journal());
+        }
         if args.host.is_none() {
             chat_examples(&app, &window, dir, language)?;
         }

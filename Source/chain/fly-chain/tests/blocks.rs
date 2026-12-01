@@ -165,7 +165,7 @@ fn the_wallet_is_given_the_blocks() -> TestResult {
         start_timeout_secs: 30,
         direct_post: false,
         tor_off: false,
-        tor_bridges: String::new(), own_point_digest: None,
+        tor_bridges: String::new(), sync_over_tor: false, own_point_digest: None,
     };
     let mut chain = PipeChain::spawn(std::path::Path::new(FLY), &config, Duration::from_secs(10)).checked()?;
     // before anything is collected: unknown, and no position leads anywhere
@@ -659,7 +659,7 @@ fn autonomous_genesis_export_failure_retains_replay_until_a_verified_retry() -> 
         start_timeout_secs: 30,
         direct_post: false,
         tor_off: true,
-        tor_bridges: String::new(), own_point_digest: None,
+        tor_bridges: String::new(), sync_over_tor: false, own_point_digest: None,
     };
     let mut restarted = PipeChain::spawn(std::path::Path::new(FLY), &config, Duration::from_secs(10)).checked()?;
     wait_for("restarted wallet reaches the checked tip", || Ok(restarted.status().is_some_and(|s|
@@ -767,7 +767,7 @@ fn bodies_wait_for_state_and_all_bulk_requests_share_one_peer_rate() -> TestResu
         start_timeout_secs: 30,
         direct_post: false,
         tor_off: false,
-        tor_bridges: String::new(), own_point_digest: None,
+        tor_bridges: String::new(), sync_over_tor: false, own_point_digest: None,
     };
     let mut chain = PipeChain::spawn(std::path::Path::new(FLY), &config, Duration::from_secs(10)).checked()?;
     wait_for("a prefetched block while the archive is paused", || {

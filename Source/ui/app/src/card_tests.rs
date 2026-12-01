@@ -1212,3 +1212,157 @@ fn instrument_send_keeps_the_route_in_one_row_and_frames_the_fee() -> Result<(),
     }
     Ok(())
 }
+
+#[test]
+fn instrument_receive_shows_one_of_three_at_a_time() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::instrument_receive_shows_one_of_three_at_a_time")? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    for width in [1280u16, 360] {
+        let app = screen.open(width)?;
+        crate::set_language(&app, "en");
+        app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Instrument);
+        app.global::<crate::ui::InvoiceFor>().set_name("".into());
+        app.set_sheet(4);
+        screen.paint(width);
+        // the address first; the text and the invoice wait behind their tabs
+        assert!(button(&app, "Accept the Slatepack").is_err());
+        assert!(button(&app, "Make an invoice").is_err());
+        button(&app, "Paste a text")?.invoke_accessible_default_action();
+        screen.paint(width);
+        button(&app, "Accept the Slatepack")?;
+        button(&app, "Invoice")?.invoke_accessible_default_action();
+        screen.paint(width);
+        button(&app, "Make an invoice")?;
+        assert!(button(&app, "Accept the Slatepack").is_err());
+        app.set_sheet(0);
+        // «Ask for GRIN» next to a contact opens on the invoice
+        app.global::<crate::ui::InvoiceFor>().set_name("Anna".into());
+        app.set_sheet(4);
+        screen.paint(width);
+        button(&app, "Make an invoice")?;
+        app.hide()?;
+    }
+    Ok(())
+}
+
+#[test]
+fn instrument_send_to_a_contact_is_whom_how_much_and_send() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::instrument_send_to_a_contact_is_whom_how_much_and_send")? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    for width in [1280u16, 360] {
+        let app = screen.open(width)?;
+        crate::set_language(&app, "en");
+        app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Instrument);
+        app.set_contact_names(crate::model(vec!["Anna".into()]));
+        app.set_tor_on(true);
+        app.set_nostr_on(true);
+        app.set_send_to(0);
+        app.set_sheet(1);
+        screen.paint(width);
+        // whom, how much, Send - and one button to all the rest
+        element(&app, "SendSheet::chosen-contact")?;
+        element(&app, "SendSheet::send-amount-field")?;
+        element(&app, "SendSheet::prepare-payment")?;
+        assert!(element(&app, "SendSheet::route-bar").is_err());
+        assert!(element(&app, "SendSheet::fee-block").is_err());
+        element(&app, "SendSheet::all-options-button")?.invoke_accessible_default_action();
+        screen.paint(width);
+        element(&app, "SendSheet::route-bar")?;
+        element(&app, "SendSheet::fee-block")?;
+        assert!(element(&app, "SendSheet::all-options-button").is_err());
+        app.hide()?;
+    }
+    Ok(())
+}
+
+#[test]
+fn instrument_network_window_has_tor_and_nostr_as_tabs() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::instrument_network_window_has_tor_and_nostr_as_tabs")? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    let app = screen.open(1280)?;
+    crate::set_language(&app, "en");
+    app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Instrument);
+    let weak = app.as_weak();
+    app.on_open_tor(move || { if let Some(app) = weak.upgrade() { app.set_sheet(12); } });
+    screen.paint(1280);
+    // the gear by «Check» opens the network window on its Tor tab
+    element(&app, "RequisitesCard::requisites-network")?.invoke_accessible_default_action();
+    screen.paint(1280);
+    assert_eq!(app.get_sheet(), 12);
+    element(&app, "NetworkTabs::nostr-tab")?.invoke_accessible_default_action();
+    screen.paint(1280);
+    assert_eq!(app.get_sheet(), 20);
+    element(&app, "NetworkTabs::tor-tab")?.invoke_accessible_default_action();
+    screen.paint(1280);
+    assert_eq!(app.get_sheet(), 12);
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn the_chain_sync_switch_sits_in_the_tor_window_and_asks_the_wallet() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::the_chain_sync_switch_sits_in_the_tor_window_and_asks_the_wallet")? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    let app = screen.open(1280)?;
+    crate::set_language(&app, "en");
+    app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Instrument);
+    let check = app.global::<crate::ui::ConnectionCheck>();
+    check.set_managed(true);
+    check.set_uses_tor(true);
+    check.set_sync_over_tor(false);
+    let asked = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let seen = asked.clone();
+    check.on_set_sync_over_tor(move |on| seen.borrow_mut().push(on));
+    app.set_sheet(12);
+    screen.paint(1280);
+    let switch = element(&app, "TorSheet::chain-sync-tor")?;
+    assert!(switch.size().height >= 30.0, "the chain sync switch has no room in the Tor window");
+    switch.invoke_accessible_default_action();
+    screen.paint(1280);
+    assert_eq!(asked.borrow().as_slice(), &[true]);
+    assert!(check.get_sync_over_tor());
+    // without Tor there is nothing to choose
+    check.set_uses_tor(false);
+    screen.paint(1280);
+    assert!(element(&app, "TorSheet::chain-sync-tor").is_err());
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn instrument_columns_end_on_one_line() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::instrument_columns_end_on_one_line")? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    let app = screen.open(1280)?;
+    crate::set_language(&app, "en");
+    app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Instrument);
+    let bottom = |id: &str| -> TestResult<f32> {
+        let e = element(&app, id)?;
+        Ok(e.absolute_position().y + e.size().height)
+    };
+    // a payment waiting makes the right column the taller one; then none does
+    for waiting in [2usize, 0] {
+        app.set_waiting(crate::model((0..waiting).map(|i| crate::ui::Waiting {
+            who: format!("Chris {i}").into(),
+            what: "has sent you a payment".into(),
+            action: "Accept payment".into(),
+            second: "Decline payment".into(),
+        }).collect()));
+        screen.paint(1280);
+        let left = bottom("Dashboard::quick-cards")?;
+        let right = if waiting > 0 { bottom("Dashboard::waiting-actions")? } else { bottom("Dashboard::operations")? };
+        assert!((left - right).abs() <= 1., "the columns end at {left} and {right} with {waiting} waiting");
+    }
+    app.hide()?;
+    Ok(())
+}

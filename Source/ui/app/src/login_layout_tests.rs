@@ -225,11 +225,20 @@ fn login_options_offer_only_network_and_updates_on_desktop_and_phone() -> Result
         button(&app, "Options")?.invoke_accessible_default_action();
         paint();
         let assert_no_private_routes = || {
-            for name in ["Tor", "Nostr", "Bridges", "Nostr relay settings"] {
+            // 0.4.9A: Tor and its bridges are set on the locked page too;
+            // the Nostr relays only in an open wallet
+            for name in ["Nostr", "Nostr relay settings"] {
                 assert!(button(&app, name).is_err(), "{name} offered on the locked page");
             }
         };
         assert_no_private_routes();
+        // on the large window the whole card is in view; on the small ones
+        // the Tor row may be below the fold, where the search does not reach
+        if width == 1280 {
+            let tor = button(&app, "Tor bridges")
+                .map_err(|_| TestFailure::new(format_args!("the Tor row is missing from the login options at {width}x{height}")))?;
+            assert!(visible(&tor), "the Tor row is outside {width}x{height}");
+        }
         button(&app, "Mainnet")?;
         button(&app, "Testnet")?.invoke_accessible_default_action();
         assert!(app.get_testnet());

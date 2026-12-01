@@ -68,6 +68,11 @@ pub(crate) struct Route {
     declined_automatic: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) verified_relays: Option<RelaySelection>,
+    /// The owner wants the Grin chain synchronised through Tor as well.
+    /// Otherwise headers, state and blocks come directly and only
+    /// transactions and messages use Tor, as before 0.4.8C.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub(crate) sync_over_tor: bool,
 }
 
 fn is_false(value: &bool) -> bool { !value }
@@ -134,6 +139,7 @@ impl Default for Route {
         Self {
             version: VERSION, way: Way::Pending, bridges: String::new(), checked: None, direct_consent: None,
             revision: 0, migration: None, asked: false, declined_automatic: false, verified_relays: None,
+            sync_over_tor: false,
         }
     }
 }
@@ -157,7 +163,18 @@ impl Route {
             "migration": self.migration,
             "asked": self.asked || self.way != Way::Pending,
             "declined_automatic": self.declined_automatic,
+            "sync_over_tor": self.sync_over_tor,
         })
+    }
+
+    /// Whether the chain process syncs through Tor on this route.
+    pub(crate) fn chain_sync_over_tor(&self) -> bool {
+        self.sync_over_tor && self.way.uses_tor()
+    }
+
+    /// The same route under a new revision with the owner's sync choice.
+    pub(crate) fn with_sync_over_tor(&self, revision: u64, on: bool) -> Self {
+        Self { revision, sync_over_tor: on, ..self.clone() }
     }
 
     pub(crate) fn direct(revision: u64, now: u64, declined_automatic: bool) -> Option<Self> {
@@ -357,6 +374,28 @@ mod tests {
         assert_eq!(load(&path), fallback);
         assert!(Route::tor(Way::Tor, "Bridge obfs4 test".into(), 2, None).is_none());
         assert!(Route::tor(Way::Snowflake, String::new(), 2, None).is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn the_chain_syncs_directly_unless_the_owner_chose_tor_for_it() -> io::Result<()> {
+        let directory = tempfile::tempdir()?;
+        let path = directory.path().join(FILE);
+        // a route saved before 0.4.9A has no such field: the chain syncs directly
+        std::fs::write(&path, r#"{"version":1,"way":"tor","bridges":"","checked":null,"direct_consent":null,"revision":3}"#)?;
+        let old = load(&path);
+        assert_eq!(old.way, Way::Tor);
+        assert!(!old.chain_sync_over_tor());
+        let synced = old.with_sync_over_tor(4, true);
+        assert!(synced.chain_sync_over_tor());
+        assert_eq!(synced.revision, 4);
+        save(&path, &synced)?;
+        assert_eq!(load(&path), synced);
+        assert_eq!(synced.view().get("sync_over_tor"), Some(&json!(true)));
+        // without Tor there is nothing to sync through
+        let direct = Route::direct(5, 12345, false).ok_or_else(|| io::Error::other("expected route"))?;
+        assert!(!direct.with_sync_over_tor(6, true).chain_sync_over_tor());
+        assert!(!Route::pending(7).with_sync_over_tor(8, true).chain_sync_over_tor());
         Ok(())
     }
 }

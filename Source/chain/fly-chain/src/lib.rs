@@ -255,6 +255,9 @@ pub struct Sending {
     pub tor_off: bool,
     /// Tor bridges the user chose, one a line; empty for none.
     pub tor_bridges: String,
+    /// The user wants headers, state and blocks fetched through Tor too.
+    /// Otherwise a wallet syncs directly and only sends transactions through Tor.
+    pub sync_over_tor: bool,
 }
 
 /// Start the node on a thread of its own. `genesis` is the genesis hash the
@@ -314,7 +317,7 @@ fn start_with(
         #[cfg(not(target_os = "emscripten"))]
         // Snowflake can need the full three minutes in the connection check.
         // Give the selected bridge that time when the wallet uses it too.
-        () if route_fixed && !sending.tor_off => net::Route::tor(
+        () if route_fixed && !sending.tor_off && sending.sync_over_tor => net::Route::tor(
             data_dir.clone(), sending.tor_bridges.clone(), std::time::Duration::from_secs(180),
         ),
         () => net::Route::Native,

@@ -6146,12 +6146,6 @@ msgstr "为 {} 开具账单：对方付款后，把对方的回复粘贴到这�
 msgid "Keep the wallet unlocked until you paste their reply and finish the invoice."
 msgstr "在粘贴对方回复并完成账单之前，请保持钱包解锁。"
 
-
-
-
-
-
-
 msgid "the recipient gets the amount minus the fee"
 msgstr "收款人收到金额减去手续费"
 
@@ -6267,3 +6261,74 @@ msgstr "正在连接中继，通常不到一分钟。"
 #. runtime
 msgid "The message service stopped. See Problems, press «Check», or choose other relays."
 msgstr "消息服务已停止。请查看“问题”、点“检查”，或选择其他中继。"
+
+msgid "My address"
+msgstr "我的地址"
+
+msgid "Paste a text"
+msgstr "粘贴文本"
+
+msgid "Invoice"
+msgstr "账单"
+
+msgid "A Slatepack you were sent: a payment, an invoice, or the answer to your invoice"
+msgstr "收到的 Slatepack：付款、账单或对您账单的回复"
+
+msgid "Download v{} from the release page and install it over this version."
+msgstr "从发布页面下载 v{}，覆盖安装到此版本上。"
+
+#. runtime
+msgid "Tor goes through Snowflake: it works, but slower than usual."
+msgstr "Tor 经 Snowflake 连接：可以使用，但比平时慢。"
+
+#. runtime
+msgid "connecting, up to 5 min"
+msgstr "连接中，最多 5 分钟"
+
+#. runtime
+msgid "Tor goes through Snowflake, so connecting to the relays can take 3 to 5 minutes. Keep the wallet open; nothing needs to be done."
+msgstr "Tor 经 Snowflake 连接，连接中继可能需要 3 到 5 分钟。请保持钱包打开，无需任何操作。"
+
+#. runtime
+msgid "Through Snowflake · slower: Nostr can take up to 5 min"
+msgstr "经 Snowflake · 较慢：Nostr 最多需要 5 分钟"
+
+msgid "Snowflake: slower"
+msgstr "Snowflake：较慢"
+
+msgid "Tor goes through Snowflake. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out."
+msgstr "Tor 经 Snowflake 连接，速度较慢：连接 Nostr 可能需要 3 到 5 分钟，付款发出也可能更久。"
+
+msgid "All options"
+msgstr "全部选项"
+
+msgid "The reply is signed automatically"
+msgstr "回复将自动签名"
+
+msgid "You sign the reply yourself"
+msgstr "回复由您自己签名"
+
+msgid "Network: Tor and Nostr"
+msgstr "网络：Tor 和 Nostr"
+
+msgid "Closing the wallet…"
+msgstr "正在关闭钱包…"
+
+msgid "The wallet finishes its current synchronisation step before it closes. With slow public nodes or Tor this can take a minute or two."
+msgstr "钱包关闭前会完成当前的同步步骤。公共节点或 Tor 较慢时，这可能需要一两分钟。"
+
+#. runtime
+msgid "The wallet did not give its balance in two minutes: the chain is still being checked, or the public nodes or Tor are slow. Try again in a minute."
+msgstr "钱包两分钟内未给出余额：链仍在核验，或公共节点、Tor 较慢。请一分钟后再试。"
+
+msgid "Where Tor is blocked it can be reached through bridges: obfs4, Snowflake or your own. The choice holds from the next unlock."
+msgstr "在 Tor 被屏蔽的地方，可通过网桥连接：obfs4、Snowflake 或您自己的网桥。选择从下次解锁起生效。"
+
+msgid "Sync the Grin chain through Tor too"
+msgstr "Grin 链也通过 Tor 同步"
+
+msgid "more private, but much slower; may not sync through bridges"
+msgstr "更隐私，但慢得多；通过网桥可能无法同步"
+
+msgid "blocks come directly; payments and messages go through Tor"
+msgstr "区块直接下载；付款和消息通过 Tor"

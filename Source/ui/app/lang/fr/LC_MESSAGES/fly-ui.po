@@ -6146,12 +6146,6 @@ msgstr "Établissez une facture pour {} : cette personne la paie, vous collez sa
 msgid "Keep the wallet unlocked until you paste their reply and finish the invoice."
 msgstr "Gardez le portefeuille déverrouillé jusqu’à coller la réponse et terminer la facture."
 
-
-
-
-
-
-
 msgid "the recipient gets the amount minus the fee"
 msgstr "le destinataire reçoit le montant moins les frais"
 
@@ -6267,3 +6261,74 @@ msgstr "Connexion aux relais. Cela prend en général moins d’une minute."
 #. runtime
 msgid "The message service stopped. See Problems, press «Check», or choose other relays."
 msgstr "Le service de messages s’est arrêté. Voir Problèmes, appuyez sur «Vérifier» ou choisissez d’autres relais."
+
+msgid "My address"
+msgstr "Mon adresse"
+
+msgid "Paste a text"
+msgstr "Coller un texte"
+
+msgid "Invoice"
+msgstr "Facture"
+
+msgid "A Slatepack you were sent: a payment, an invoice, or the answer to your invoice"
+msgstr "Un Slatepack reçu : un paiement, une facture ou la réponse à votre facture"
+
+msgid "Download v{} from the release page and install it over this version."
+msgstr "Téléchargez v{} depuis la page de la version et installez-la par-dessus celle-ci."
+
+#. runtime
+msgid "Tor goes through Snowflake: it works, but slower than usual."
+msgstr "Tor passe par Snowflake : cela fonctionne, mais plus lentement que d’habitude."
+
+#. runtime
+msgid "connecting, up to 5 min"
+msgstr "connexion, jusqu’à 5 min"
+
+#. runtime
+msgid "Tor goes through Snowflake, so connecting to the relays can take 3 to 5 minutes. Keep the wallet open; nothing needs to be done."
+msgstr "Tor passe par Snowflake : la connexion aux relais peut prendre 3 à 5 minutes. Gardez le portefeuille ouvert ; rien à faire."
+
+#. runtime
+msgid "Through Snowflake · slower: Nostr can take up to 5 min"
+msgstr "Via Snowflake · plus lent : Nostr peut prendre jusqu’à 5 min"
+
+msgid "Snowflake: slower"
+msgstr "Snowflake : plus lent"
+
+msgid "Tor goes through Snowflake. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out."
+msgstr "Tor passe par Snowflake. C’est plus lent : la connexion à Nostr peut prendre 3 à 5 minutes et les paiements partir plus tard."
+
+msgid "All options"
+msgstr "Toutes les options"
+
+msgid "The reply is signed automatically"
+msgstr "La réponse est signée automatiquement"
+
+msgid "You sign the reply yourself"
+msgstr "Vous signez la réponse vous-même"
+
+msgid "Network: Tor and Nostr"
+msgstr "Réseau : Tor et Nostr"
+
+msgid "Closing the wallet…"
+msgstr "Fermeture du portefeuille…"
+
+msgid "The wallet finishes its current synchronisation step before it closes. With slow public nodes or Tor this can take a minute or two."
+msgstr "Avant de se fermer, le portefeuille termine l’étape de synchronisation en cours. Avec des nœuds publics ou Tor lents, cela peut prendre une à deux minutes."
+
+#. runtime
+msgid "The wallet did not give its balance in two minutes: the chain is still being checked, or the public nodes or Tor are slow. Try again in a minute."
+msgstr "Le portefeuille n’a pas donné son solde en deux minutes : la chaîne est encore vérifiée, ou les nœuds publics ou Tor sont lents. Réessayez dans une minute."
+
+msgid "Where Tor is blocked it can be reached through bridges: obfs4, Snowflake or your own. The choice holds from the next unlock."
+msgstr "Là où Tor est bloqué, on l’atteint par des ponts : obfs4, Snowflake ou les vôtres. Le choix vaut à partir du prochain déverrouillage."
+
+msgid "Sync the Grin chain through Tor too"
+msgstr "Synchroniser aussi la chaîne Grin via Tor"
+
+msgid "more private, but much slower; may not sync through bridges"
+msgstr "plus discret mais bien plus lent ; peut ne pas se synchroniser via des ponts"
+
+msgid "blocks come directly; payments and messages go through Tor"
+msgstr "les blocs arrivent en direct ; paiements et messages passent par Tor"

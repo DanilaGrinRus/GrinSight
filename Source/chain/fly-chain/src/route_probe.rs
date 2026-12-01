@@ -33,7 +33,7 @@ fn remaining(deadline: Instant) -> Duration {
 /// address uses the foreign API. A bare peer address uses a Grin handshake
 /// and GetHeaders reply. The bridge file must exist, even when empty.
 pub fn probe_node(net: Net, directory: &Path, bridges: &Path, peers: Vec<String>, within: Duration) -> bool {
-    if net == Net::Automated || within.is_zero() || within > Duration::from_secs(180) || peers.len() > 32 {
+    if net == Net::Automated || within.is_zero() || within > Duration::from_secs(300) || peers.len() > 32 {
         return false;
     }
     let Ok(file) = std::fs::File::open(bridges) else { return false };

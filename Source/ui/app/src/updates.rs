@@ -666,6 +666,9 @@ fn install_verified(app: &App, ctx: Arc<Context>) {
     }
 }
 
+/// Whether the program downloads and installs a verified update itself.
+const IN_APP_UPDATES: bool = false;
+
 pub(crate) fn wire(app: &App, args: &Args) -> Option<Watch> {
     let news = app.global::<ReleaseNews>();
     news.set_update_phase(UpdatePhase::Unavailable);
@@ -695,7 +698,12 @@ pub(crate) fn wire(app: &App, args: &Args) -> Option<Watch> {
                 }
             });
     }
-    if !fly_update::public_key_configured() {
+    // 0.4.9A: no update is downloaded or installed from inside the program
+    // while the packages carry no publisher signature the systems trust:
+    // Windows and Android take a program that fetches and starts other
+    // programs for suspicious. The release page, the site and Telegram stay
+    // as links; what an update left behind above is still cleaned up.
+    if !IN_APP_UPDATES || !fly_update::public_key_configured() {
         return None;
     }
     news.set_update_capable(true);

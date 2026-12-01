@@ -63,7 +63,7 @@ fn killed_after_compact_commit_retries_export_without_redownloading_genesis() ->
         start_timeout_secs: 30,
         direct_post: false,
         tor_off: true,
-        tor_bridges: String::new(), own_point_digest: None,
+        tor_bridges: String::new(), sync_over_tor: false, own_point_digest: None,
     };
     let mut recovered = PipeChain::spawn(std::path::Path::new(FLY), &config, std::time::Duration::from_secs(10)).checked()?;
     wait_for("restored compact point reaching the tip", || Ok(recovered.status().is_some_and(|status|

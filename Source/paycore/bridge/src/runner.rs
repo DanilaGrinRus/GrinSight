@@ -10,6 +10,7 @@ use crate::{ports, Bridge};
 use fly_paycore_store::{Dir, Guard};
 use grin_keychain::Keychain;
 use serde_json::{json, Value};
+use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
@@ -78,7 +79,7 @@ impl<B> ProfileServices<B> for () {
 /// notifications worth showing, as JSON-RPC notification texts, and whether
 /// the embedding should promptly call again for chain or Glaux payment work.
 pub fn round<D: Dir, G: Guard, K: Keychain>(bridge: &mut Bridge<D, G, K>) -> (Vec<String>, bool) {
-    let (events, more) = profile_round(bridge);
+    let (events, more) = profile_round(bridge, &mut |_, _| true);
     (events, more || bridge.awaiting_glaux_dial())
 }
 
@@ -86,7 +87,16 @@ fn event_notification(source: &str, item: &Value) -> String {
     json!({"jsonrpc": "2.0", "method": "paycore.event", "params": {"source": source, "event": item}}).to_string()
 }
 
-fn profile_round<D: Dir, G: Guard, K: Keychain>(bridge: &mut Bridge<D, G, K>) -> (Vec<String>, bool) {
+/// `between` runs before each step after the first: the worker answers the
+/// interface's requests there, so that one waits for a step and not for a
+/// whole round, and it returns `false` when the profile is being locked:
+/// the rest of the round is then not started (0.4.9A). It is given the
+/// notifications of the steps so far, to send them before any answer: what
+/// a request then reads was already announced.
+fn profile_round<D: Dir, G: Guard, K: Keychain>(
+    bridge: &mut Bridge<D, G, K>,
+    between: &mut dyn FnMut(&mut Bridge<D, G, K>, &mut Vec<String>) -> bool,
+) -> (Vec<String>, bool) {
     if let Some(mailbox) = &mut bridge.mailboxes.nostr {
         mailbox.poll_startup();
     }
@@ -107,6 +117,9 @@ fn profile_round<D: Dir, G: Guard, K: Keychain>(bridge: &mut Bridge<D, G, K>) ->
         // Launch background dials after potentially slow receive/onion calls.
         ("paycore.delivery.pump", "published"),
     ] {
+        if list != "chain" && !between(bridge, &mut out) {
+            return (out, more);
+        }
         let request = json!({"jsonrpc": "2.0", "id": 0, "method": method}).to_string();
         let Ok(reply) = serde_json::from_str::<Value>(&bridge.call(&request)) else {
             continue;
@@ -187,10 +200,17 @@ impl Runner {
                     }
                 };
                 let mut next_round = Instant::now();
+                // jobs other than requests that came in during a round
+                let mut deferred: VecDeque<Job> = VecDeque::new();
                 loop {
-                    let wait = next_round.saturating_duration_since(Instant::now());
-                    let wait = if bridge.awaiting_glaux_dial() { wait.min(DIAL_POLL) } else { wait };
-                    let job = inbox.recv_timeout(wait);
+                    let job = match deferred.pop_front() {
+                        Some(job) => Ok(job),
+                        None => {
+                            let wait = next_round.saturating_duration_since(Instant::now());
+                            let wait = if bridge.awaiting_glaux_dial() { wait.min(DIAL_POLL) } else { wait };
+                            inbox.recv_timeout(wait)
+                        }
+                    };
                     // once the profile is being locked nothing more is
                     // started: a waiting request loses its answer channel
                     // and its caller is told the worker has stopped
@@ -224,9 +244,38 @@ impl Runner {
                         for event in services.poll(&mut bridge) {
                             on_event(&event);
                         }
-                        let (notes, more) = profile_round(&mut bridge);
+                        let mut stop_job = false;
+                        let (notes, more) = profile_round(&mut bridge, &mut |bridge, notes| {
+                            for note in notes.drain(..) {
+                                on_event(&note);
+                            }
+                            if stop_seen.load(Ordering::SeqCst) {
+                                return false;
+                            }
+                            while let Ok(job) = inbox.try_recv() {
+                                match job {
+                                    Job::Call(request, answer) => {
+                                        let response = services.call(bridge, &request)
+                                            .unwrap_or_else(|| bridge.call(&request));
+                                        let _ = answer.send(response);
+                                    }
+                                    Job::Stop => {
+                                        stop_job = true;
+                                        return false;
+                                    }
+                                    other => deferred.push_back(other),
+                                }
+                                if stop_seen.load(Ordering::SeqCst) {
+                                    return false;
+                                }
+                            }
+                            true
+                        });
                         for note in notes {
                             on_event(&note);
+                        }
+                        if stop_job || stop_seen.load(Ordering::SeqCst) {
+                            break;
                         }
                         // A wallet that has blocks or old outputs still to
                         // take does not sit out the pause between rounds;

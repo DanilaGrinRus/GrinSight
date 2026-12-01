@@ -56,6 +56,7 @@ fn config(dir: &Path, peer: Option<&str>) -> Config {
         direct_post: false,
         tor_off: false,
         tor_bridges: String::new(),
+        sync_over_tor: false,
     }
 }
 fn markers(dir: &Path) -> usize {

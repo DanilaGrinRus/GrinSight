@@ -344,6 +344,7 @@ impl HostChain {
             direct_post: route.as_ref().map_or(self.launcher.direct_post, |selected| selected.way == Way::Direct),
             tor_off: self.told_off,
             // read at every start: a change is taken up when the process is next started
+            sync_over_tor: route.as_ref().is_some_and(crate::connection::Route::chain_sync_over_tor),
             tor_bridges: route.map_or_else(crate::tor_bridges::text, |selected| selected.bridges),
         };
         let begun = match self.launcher.inside {

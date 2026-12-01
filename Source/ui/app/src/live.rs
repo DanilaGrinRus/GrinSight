@@ -50,6 +50,9 @@ mod contact_payment;
 mod freshness_tests;
 
 const QUICK: Duration = Duration::from_secs(10);
+/// 0.4.9A: how many reads the opening of a wallet waits for its balance
+/// (each up to QUICK, two seconds apart): about two minutes.
+const OPEN_TRIES: u8 = 10;
 /// Opening, creating or restoring a profile runs scrypt (128 MB, a second
 /// or more on a slow machine).
 const SLOW: Duration = Duration::from_secs(120);
@@ -572,6 +575,9 @@ struct Flow {
     refresh: RefreshState,
     open_after_refresh: bool,
     open_view_ready: bool,
+    /// 0.4.9A: first reads after unlocking that came back without the
+    /// balance; the opening waits for the wallet instead of giving up at once.
+    open_misses: u8,
     opening_started: Option<Instant>,
     opening_cancelled: bool,
     lock_unconfirmed: bool,
@@ -1549,6 +1555,25 @@ fn recipient_for(app: &App, index: i32) -> i32 {
     if app.global::<crate::ui::Settings>().get_by_hand() { -1 } else { index }
 }
 
+/// 0.4.9A: Tor through Snowflake is slow: the lamps say so, and while the
+/// message service is still connecting, that it can take minutes.
+pub(crate) fn slow_tor(app: &App, snowflake: bool) {
+    let lamps = app.global::<crate::ui::Lamps>();
+    lamps.set_snowflake(snowflake);
+    if !snowflake {
+        return;
+    }
+    lamps.set_tor_hint(format!("{} {}", lamps.get_tor_hint(), tr(
+        "Tor goes through Snowflake: it works, but slower than usual.",
+        "Tor идёт через Snowflake: это работает, но медленнее обычного.")).into());
+    if lamps.get_nostr_tone() == 3 {
+        lamps.set_nostr(tr("connecting, up to 5 min", "подключается, до 5 мин").into());
+        lamps.set_nostr_hint(tr(
+            "Tor goes through Snowflake, so connecting to the relays can take 3 to 5 minutes. Keep the wallet open; nothing needs to be done.",
+            "Tor идёт через Snowflake, поэтому подключение к релеям может занять 3–5 минут. Держите кошелёк открытым, ничего делать не нужно.").into());
+    }
+}
+
 /// 0.4.9A: the parts of the money for the cells under the amount:
 /// spendable, reserved, maturing, marked «not to be spent», still searching.
 pub(crate) fn show_money(app: &App, parts: Option<(u64, u64, u64, u64, bool)>) {
@@ -2062,6 +2087,7 @@ fn apply(app: &App, mut view: View) {
         f.journal.clone()
     });
     crate::show_sync(app, &view.sync, &journal);
+    slow_tor(app, !view.sync.tor_off && connection::snowflake_in_use());
     if view.sync.nostr_off && app.global::<crate::ui::Glaux>().get_enabled() {
         app.set_tor_line(tr("Nostr is off. GlauxMail contacts use a direct connection.", "Nostr выключен. Связь с контактами GlauxMail идёт напрямую.").into());
     }
@@ -3694,6 +3720,7 @@ fn open_after_refresh(app: &App, status: Option<connection::HostStatus>) {
     with(|f| {
         f.open_after_refresh = true;
         f.open_view_ready = false;
+        f.open_misses = 0;
         f.opening_started.get_or_insert_with(Instant::now);
     });
     show_opening_elapsed(app);
@@ -3735,8 +3762,30 @@ fn read_wallet(app: &App, after_action: bool) {
         }
         let opening = with(|f| f.open_after_refresh);
         if opening && view.balance.is_none() {
+            // 0.4.9A: the wallet process answers between its sync rounds, and
+            // the first round after unlocking can outlast one answer's wait
+            // (slow public nodes, Tor through bridges). Ask again for a while
+            // before giving up; the login screen keeps counting the time.
+            let misses = with(|f| {
+                f.open_misses = f.open_misses.saturating_add(1);
+                f.open_misses
+            });
+            if misses < OPEN_TRIES {
+                let weak = app.as_weak();
+                Timer::single_shot(Duration::from_secs(2), move || {
+                    if let Some(app) = weak.upgrade() {
+                        if with(|f| f.open_after_refresh) {
+                            show_opening_elapsed(&app);
+                            refresh(&app);
+                        }
+                    }
+                });
+                return;
+            }
             app.invoke_leave();
-            app.set_login_error(tr("Balance unavailable", "Баланс недоступен").into());
+            app.set_login_error(tr(
+                "The wallet did not give its balance in two minutes: the chain is still being checked, or the public nodes or Tor are slow. Try again in a minute.",
+                "Кошелёк не выдал баланс за две минуты: цепь ещё проверяется или публичные ноды и Tor медленные. Попробуйте войти ещё раз через минуту.").into());
             return;
         }
         apply(app, view);
@@ -5761,7 +5810,8 @@ pub(crate) fn tor_way(app: &App) {
                 |(_, recipe)| crate::tor::bridge_lines(&recipe).count());
             fill(tr("Through {} built-in obfs4 bridges", "Через встроенные мосты obfs4: {}"), &[&count.to_string()])
         }
-        Mode::Snowflake => tr("Through Snowflake", "Через Snowflake").to_string(),
+        // 0.4.9A: Snowflake is slow, and the owner is told before waiting for it
+        Mode::Snowflake => tr("Through Snowflake · slower: Nostr can take up to 5 min", "Через Snowflake · медленнее: Nostr до 5 мин").to_string(),
         Mode::Own => fill(tr("Through your own bridges: {}", "Через свои мосты: {}"), &[&own.lines().count().to_string()]),
     };
     app.set_tor_way(words.into());
@@ -6105,8 +6155,10 @@ impl Live {
                     return;
                 };
                 app.set_busy(true);
+                app.global::<crate::ui::Session>().set_locking(true);
                 spawn(&app, move || client.call("host.lock", json!({}), SLOW), move |app, receipt| {
                     app.set_busy(false);
+                    app.global::<crate::ui::Session>().set_locking(false);
                     // a process started anew holds no open wallet: that is a lock too
                     if restart_if_switched(app) {
                         app.global::<crate::ui::ReleaseNews>().invoke_update_lock_result(false);

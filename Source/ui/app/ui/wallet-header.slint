@@ -249,7 +249,7 @@ export component UpdateSheet inherits Sheet {
         text: @tr("Update");
         clicked => { ReleaseNews.update-download(); }
     }
-    if !ReleaseNews.update-manual && root.available && (root.phase == UpdatePhase.idle || root.phase == UpdatePhase.unavailable || root.checking
+    if ReleaseNews.update-capable && !ReleaseNews.update-manual && root.available && (root.phase == UpdatePhase.idle || root.phase == UpdatePhase.unavailable || root.checking
         || (root.phase == UpdatePhase.failed && ReleaseNews.update-error == 0)): Btn {
         text: @tr("Update");
         kind: primary;
@@ -275,7 +275,28 @@ export component UpdateSheet inherits Sheet {
             clicked => { if !ReleaseNews.opening-link { ReleaseNews.link-error = false; ReleaseNews.open-link(1); } }
         }
     }
-    if root.available && (!ReleaseNews.update-capable || root.phase == UpdatePhase.unavailable
+    // 0.4.9A: the program does not update itself: the new version is taken
+    // from the release page, by hand
+    if root.available && !ReleaseNews.update-capable: VerticalLayout {
+        spacing: 8px;
+        Muted {
+            text: @tr("Download v{} from the release page and install it over this version.", ReleaseNews.version);
+            wrap: word-wrap;
+        }
+        if Device.phone: Text {
+            text: @tr("Install it over this version. Removing GrinSight first deletes the wallet files on this phone.");
+            color: Theme.warn;
+            wrap: word-wrap;
+        }
+        Btn {
+            kind: primary;
+            size: L;
+            text: @tr("Open release page");
+            enabled: !ReleaseNews.opening-link;
+            clicked => { if !ReleaseNews.opening-link { ReleaseNews.link-error = false; ReleaseNews.open-link(1); } }
+        }
+    }
+    if root.available && ReleaseNews.update-capable && (root.phase == UpdatePhase.unavailable
         || (root.phase == UpdatePhase.failed && ReleaseNews.update-error == 0)): Muted {
         text: @tr("This release cannot be verified. Download it from GitHub.");
         wrap: word-wrap;

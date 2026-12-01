@@ -47,6 +47,10 @@ export global ConnectionCheck {
     callback return-tor();
     callback not-now();
     callback remember-direct(bool);
+    // the Grin chain through Tor too; otherwise only payments and messages
+    in-out property <bool> sync-over-tor;
+    in property <bool> uses-tor;
+    callback set-sync-over-tor(bool);
 }
 
 export component LoginConnectionQuestion inherits VerticalLayout {
@@ -100,6 +104,13 @@ export component ConnectionSetupCard inherits Card {
         }
         if ConnectionCheck.setup-stage == SetupStage.success: Heading {
             text: @tr("Connection set up: {} · relays: {} of {}", ConnectionCheck.setup-way, ConnectionCheck.relay-answered, ConnectionCheck.relay-total);
+            wrap: word-wrap;
+        }
+        // 0.4.9A: Tor found only through Snowflake: slower, and Nostr takes minutes
+        if ConnectionCheck.setup-stage == SetupStage.success && ConnectionCheck.setup-way == "Snowflake": Text {
+            text: @tr("Tor goes through Snowflake. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out.");
+            color: Theme.warn;
+            font-size: 13px;
             wrap: word-wrap;
         }
         if ConnectionCheck.setup-stage == SetupStage.failed && ConnectionCheck.setup-interrupted: Muted {

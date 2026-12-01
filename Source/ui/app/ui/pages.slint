@@ -2,7 +2,8 @@
 // windows for the password and the words.
 import { Theme, Device, Settings } from "theme.slint";
 import { Card, Btn, Choice, Chip, Heading, Muted, Logo, Ground, Ask, Explained, Icons, Icon, IconBtn, MenuItem, BtnKind, Segment, FilterChips, FilterChip, Stepper, ContactPeerHint } from "parts.slint";
-import { Field, Sheet, TextBox, PasswordAdvice } from "flows.slint";
+import { Field, Sheet, TextBox, PasswordAdvice, NetworkTabs, WalletCheckBox } from "flows.slint";
+import { ConnectionCheck } from "connection.slint";
 import { WalletActions, WalletReleaseLine } from "wallet-header.slint";
 
 // One line of a conversation. `mine` decides the side and the look; the
@@ -77,15 +78,32 @@ export component ChatBox inherits VerticalLayout {
     callback send(string);
     property <string> draft;
     private property <string> submitted;
+    // 0.4.9A: the newest message stays in view. The binding of the scroll
+    // position is gone once the owner scrolls by hand, so it is set again:
+    // always after the owner's own message, after another one only when the
+    // conversation was at its end already (reading older lines is not broken).
+    private property <int> line-count: root.lines.length;
+    private property <length> shown-height;
+    function to-end() {
+        root.shown-height = list.preferred-height;
+        flick.content-y = min(0px, flick.height - max(list.preferred-height, flick.height));
+    }
+    changed line-count => {
+        if root.submitted != "" || flick.content-y <= min(0px, flick.height - max(root.shown-height, flick.height)) + 48px {
+            root.to-end();
+        }
+    }
     changed draft-key => {
         root.draft = "";
         root.submitted = "";
+        root.to-end();
     }
     changed sent => {
         if root.submitted != "" && root.draft == root.submitted {
             root.draft = "";
         }
         root.submitted = "";
+        root.to-end();
     }
     function send-draft() {
         if !root.busy && root.draft != "" {
@@ -963,7 +981,11 @@ export component TorSheet inherits Sheet {
     in property <string> error;
     in property <string> done-note;
     callback save(int, string);
-    title: @tr("How Tor is reached");
+    // 0.4.9A: with the wallet open, the Nostr relays are the second tab
+    in property <bool> with-nostr;
+    callback to-nostr();
+    title: Theme.instrument && root.with-nostr ? @tr("Network: Tor and Nostr") : @tr("How Tor is reached");
+    if Theme.instrument && root.with-nostr: NetworkTabs { tor: true; pick(tor) => { if !tor { root.to-nostr(); } } }
     Muted { text: @tr("Where Tor is blocked it can be reached through bridges: relays that are not in the public list, with the traffic disguised. The choice holds for everything the wallet does through Tor: messages, payments to an address, sending transactions."); }
     Choice { text: @tr("Directly — the ordinary way"); chosen: root.mode == 0; clicked => { root.mode = 0; } }
     Choice { text: @tr("Through built-in obfs4 bridges — the first thing to try"); chosen: root.mode == 1; clicked => { root.mode = 1; } }
@@ -973,6 +995,17 @@ export component TorSheet inherits Sheet {
     if root.mode == 3: TextBox { label: @tr("My bridges"); hint: "obfs4 203.0.113.7:443 0123…CDEF cert=… iat-mode=0"; text <=> root.own; box-height: 110px; }
     if root.mode != 0 && !root.has-program: Text { text: @tr("This build has no program for bridges (lyrebird) next to the wallet's programs: obfs4 and Snowflake will not connect."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
     if root.mode != 0: Muted { text: @tr("With bridges chosen the wallet reaches Tor through them only. If they do not answer, Tor does not connect; it is never reached directly instead."); }
+    // 0.4.9A: the chain syncs directly unless the owner asks for Tor here;
+    // payments and messages use Tor either way
+    if root.with-nostr && ConnectionCheck.managed && ConnectionCheck.uses-tor: chain-sync-tor := WalletCheckBox {
+        text: @tr("Sync the Grin chain through Tor too");
+        detail: ConnectionCheck.sync-over-tor
+            ? @tr("more private, but much slower; may not sync through bridges")
+            : @tr("blocks come directly; payments and messages go through Tor");
+        enabled: !ConnectionCheck.busy;
+        checked <=> ConnectionCheck.sync-over-tor;
+        toggled(on) => { ConnectionCheck.set-sync-over-tor(on); }
+    }
     if root.error != "": Text { text: root.error; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
     if root.done-note != "": Text { text: root.done-note; color: Theme.accent; font-size: 14px; wrap: word-wrap; }
     Btn { kind: primary; size: L; text: @tr("Save"); clicked => { root.save(root.mode, root.own); } }

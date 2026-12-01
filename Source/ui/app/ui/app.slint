@@ -1,8 +1,8 @@
 import { ScrollView } from "std-widgets.slint";
-import { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps } from "theme.slint";
+import { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session } from "theme.slint";
 import { Card, Btn, Chip, Heading, Muted, Logo, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, MenuItem, BtnKind, Segmented, Segment, ToggleChip } from "parts.slint";
 import { ChatPage, ChatBox, ChatWindow, OpsPage, SecuritySheet, PathLine, WalletPaths, WordsSheet, OwnSheet, TorSheet, ChatLine, OpLine, OperationGlyph, ContactCheckAction, ContactPhraseFeedback } from "pages.slint";
-import { AddressLine, CreatePage, RestorePage, SendSheet, SlateSheet, SignSheet, ReceiveSheet, IncomingSheet, InvoiceSheet, ReleaseSheet, ContactSheet, OutputsSheet, Sheet, TextBox, Field, QrView } from "flows.slint";
+import { NetworkTabs, AddressLine, CreatePage, RestorePage, SendSheet, SlateSheet, SignSheet, ReceiveSheet, IncomingSheet, InvoiceSheet, ReleaseSheet, ContactSheet, OutputsSheet, Sheet, TextBox, Field, QrView } from "flows.slint";
 import { ReleaseNews, ReleaseFlag, UpdatePhase, UpdateSheet, WalletActions, WalletReleaseLine } from "wallet-header.slint";
 import { WalletGuide, WalletGuideData } from "wallet-guide.slint";
 import { ConnectionCheck, ConnectionCheckSheet, ConnectionStage, SetupStage, ConnectionReturnOffer, ConnectionSetupCard, LoginConnectionQuestion } from "connection.slint";
@@ -17,7 +17,7 @@ import "../fonts/Inter-SemiBold.otf";
 import "../fonts/DejaVuSansMono.ttf";
 import "../fonts/DejaVuSansMono-Bold.ttf";
 
-export { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, ChatLine, OpLine, ChatWindow, ReleaseNews, UpdatePhase, WalletGuideData }
+export { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, ChatLine, OpLine, ChatWindow, ReleaseNews, UpdatePhase, WalletGuideData }
 export { ConnectionCheck, ConnectionStage, SetupStage }
 export { ContactPayment }
 export { OtherCoins, OtherCoinsError }
@@ -460,6 +460,8 @@ component SettingsSheet inherits Sheet {
                     action: @tr("Details");
                     run => { root.open(15); }
                 }
+                // Прибор: the modules are switched here too, not only in the connection window
+                if Theme.instrument && (Marketplace.board-available || Marketplace.exchange-available): ModuleSettings {}
             }
             if root.category == SettingsCategory.payments: SettingsSection {
                 heading: @tr("Payments");
@@ -1040,6 +1042,9 @@ component Login inherits Rectangle {
     callback create();
     callback restore();
     callback options();
+    // 0.4.9A: how Tor is reached, set before unlocking too
+    in property <string> tor-way;
+    callback tor();
     in property <bool> profile-search-enabled;
     in-out property <bool> profile-search-open;
     in property <bool> profile-search-busy;
@@ -1223,10 +1228,17 @@ component Login inherits Rectangle {
                 kind: primary;
                 size: L;
                 busy: root.busy;
-                busy-text: root.opening-loading ? @tr("Loading wallet data…")
+                busy-text: Session.locking ? @tr("Closing the wallet…")
+                    : root.opening-loading ? @tr("Loading wallet data…")
                     : root.opening-elapsed != "" ? @tr("Checking the password…") : @tr("Unlocking…");
                 text: @tr("Unlock");
                 clicked => { root.submit(); }
+            }
+            // 0.4.9A: a lock waits for the sync step in progress; said, so that it is not taken for a hang
+            if Session.locking: Muted {
+                text: @tr("The wallet finishes its current synchronisation step before it closes. With slow public nodes or Tor this can take a minute or two.");
+                horizontal-alignment: center;
+                wrap: word-wrap;
             }
             if root.opening-elapsed != "": Muted {
                 text: root.opening-elapsed;
@@ -1262,6 +1274,14 @@ component Login inherits Rectangle {
                             last: true;
                         }
                         LoginNetworkMode { enabled: !root.busy; testnet <=> root.testnet; }
+                    }
+                    // 0.4.9A: Tor and its bridges, chosen before the wallet is opened
+                    if root.options-panel == StartPanel.network: OptionRow {
+                        enabled: !root.busy;
+                        title: "Tor";
+                        why: @tr("Where Tor is blocked it can be reached through bridges: obfs4, Snowflake or your own. The choice holds from the next unlock.");
+                        note: root.tor-way;
+                        VerticalLayout { alignment: center; login-tor := Btn { enabled: !root.busy; text: @tr("Set"); accessible-label: @tr("Tor bridges"); clicked => { root.tor(); } } }
                     }
                     // one row and one window for both: they are set together (О34)
                     if root.options-panel == StartPanel.network: OptionRow {
@@ -1521,6 +1541,8 @@ component StatusStrip inherits Rectangle {
         // the two lamps: is Tor there, does Nostr get through
         tor-lamp := StatusCell { label: "Tor · " + Lamps.tor; says: Lamps.tor-hint; tone: Lamps.tor-tone; clicked => { root.connection(); } }
         nostr-lamp := StatusCell { label: "Nostr · " + Lamps.nostr; says: Lamps.nostr-hint; tone: Lamps.nostr-tone; clicked => { root.connection(); } }
+        // Snowflake: said on the strip itself, so that a slow start is not taken for a fault
+        if Lamps.snowflake && !root.compact: StatusCell { label: @tr("Snowflake: slower"); says: Lamps.tor-hint; tone: 3; clicked => { root.connection(); } }
         if !root.compact: StatusCell { label: root.verified-chip; tone: root.verified-good ? 1 : 3; clicked => { root.open(15); } }
         Rectangle { horizontal-stretch: 1; }
         if root.compact: StatusCell { label: @tr("Connection") + " ›"; tone: -1; clicked => { root.connection(); } }
@@ -1719,12 +1741,16 @@ component RequisitesCard inherits Card {
     callback make-identity();
     callback show-contact-card();
     callback set-auto(bool);
+    // 0.4.9A: the network settings (Tor bridges and Nostr relays), by the check
+    callback network-settings();
     property <bool> copied: false;
     property <bool> key-qr: false;
     property <bool> collapsed: Settings.requisites-collapsed;
     property <bool> contact-route: Settings.contact-route(root.tor-on, root.nostr-on);
     property <bool> non-tor-route: (Settings.direct-chat || Settings.chat-proxy != "") && root.contact-route;
     VerticalLayout {
+        // Прибор: a card made taller to end with its column keeps its rows at the top
+        alignment: Theme.instrument ? LayoutAlignment.start : LayoutAlignment.stretch;
         padding: root.narrow ? 14px : 12px;
         spacing: root.narrow ? 6px : 4px;
         HorizontalLayout {
@@ -1891,6 +1917,10 @@ component RequisitesCard inherits Card {
                     enabled: ConnectionCheck.available;
                     clicked => { ConnectionCheck.begin(); }
                 }
+            }
+            if Theme.instrument: VerticalLayout {
+                alignment: center;
+                requisites-network := IconBtn { sign: Icons.settings; says: @tr("Network: Tor and Nostr"); clicked => { root.network-settings(); } }
             }
             VerticalLayout {
                 alignment: center;
@@ -2879,8 +2909,11 @@ component Dashboard inherits Rectangle {
                         VerticalLayout {
                             width: root.balance-width;
                             spacing: root.deck-gap;
-                            alignment: start;
+                            // Прибор: both columns end at one line: the shorter one
+                            // lets its last cards grow instead of leaving a hole
+                            alignment: Theme.instrument ? LayoutAlignment.stretch : LayoutAlignment.start;
                             balance-overview := BalanceCard {
+                                vertical-stretch: 0;
                                 scan-available: root.scan-available;
                                 balance: root.balance;
                                 balance-note: root.balance-note;
@@ -2893,6 +2926,7 @@ component Dashboard inherits Rectangle {
                                 connection => { root.link-open = true; }
                             }
                             quick-cards := HorizontalLayout {
+                                vertical-stretch: Theme.instrument ? 1 : 0;
                                 spacing: 12px;
                                 RequisitesCard {
                                     horizontal-stretch: 3;
@@ -2913,6 +2947,7 @@ component Dashboard inherits Rectangle {
                                     auto-known: root.auto-known;
                                     make-identity => { root.make-identity(); }
                                     show-contact-card => { root.open(23); }
+                                    network-settings => { root.tor-options(); }
                                     set-auto(v) => { root.set-auto(v); }
                                 }
                                 RecentContacts {
@@ -2932,7 +2967,7 @@ component Dashboard inherits Rectangle {
                         VerticalLayout {
                             width: root.network-width;
                             spacing: root.deck-gap;
-                            alignment: start;
+                            alignment: Theme.instrument ? LayoutAlignment.stretch : LayoutAlignment.start;
                             // Прибор: the scale and the instruments below say how the
                             // connection stands; the card opens from them
                             if !Theme.instrument: network-overview := LinkCard {
@@ -2963,6 +2998,7 @@ component Dashboard inherits Rectangle {
                                 relays => { root.nostr-options(); }
                             }
                             operations := OpsCard {
+                                vertical-stretch: Theme.instrument ? 1 : 0;
                                 ops: root.ops;
                                 all => { root.all-ops(); }
                                 show(i) => { root.op-show(i); }
@@ -3083,6 +3119,7 @@ component Dashboard inherits Rectangle {
                     auto-known: root.auto-known;
                     make-identity => { root.make-identity(); }
                     show-contact-card => { root.open(23); }
+                    network-settings => { root.tor-options(); }
                     set-auto(v) => { root.set-auto(v); }
                 }
                 if Marketplace.board-available: CommunicationTabs {}
@@ -3138,6 +3175,12 @@ component Dashboard inherits Rectangle {
         // the two lamps of the main screen, each with what it means and what to do
         LampRow { name: "Tor"; state: Lamps.tor; hint: Lamps.tor-hint; tone: Lamps.tor-tone; }
         LampRow { name: "Nostr"; state: Lamps.nostr; hint: Lamps.nostr-hint; tone: Lamps.nostr-tone; }
+        if Lamps.snowflake: Text {
+            text: @tr("Tor goes through Snowflake. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out.");
+            color: Theme.warn;
+            font-size: 13px;
+            wrap: word-wrap;
+        }
         Rectangle { height: 1px; background: Theme.line; }
         LinkCard {
             bare: true;
@@ -3593,6 +3636,8 @@ export component App inherits Window {
         height: (root.virtual-keyboard-size.height > 0 ? root.virtual-keyboard-position.y : root.height - root.safe-area-insets.bottom) - root.safe-area-insets.top;
         if root.page == 0: Login {
             version: root.version;
+            tor-way: root.tor-way;
+            tor => { root.open-tor(); }
             start-point: root.start-point;
             own-nodes: root.own-nodes;
             options-open <=> root.options-open;
@@ -4097,10 +4142,13 @@ export component App inherits Window {
             card-width: 640px;
             close => { root.sheet = 0; }
             save(m, o) => { root.save-tor(m, o); }
+            with-nostr: root.page != 0;
+            to-nostr => { root.sheet = 20; }
         }
         if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 20: Sheet {
-            title: @tr("Nostr relays");
+            title: Theme.instrument ? @tr("Network: Tor and Nostr") : @tr("Nostr relays");
             close => { root.sheet = 0; }
+            if Theme.instrument: NetworkTabs { tor: false; pick(tor) => { if tor { root.open-tor(); } } }
             RelayOptions {
                 show-button: false;
                 start-open: true;

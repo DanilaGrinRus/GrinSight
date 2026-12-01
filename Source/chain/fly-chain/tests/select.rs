@@ -226,7 +226,7 @@ impl World {
             start_timeout_secs: 30,
             direct_post: false,
             tor_off: false,
-            tor_bridges: String::new(),
+            tor_bridges: String::new(), sync_over_tor: false,
             own_point_digest,
         };
         Ok(PipeChain::spawn(std::path::Path::new(FLY), &config, Duration::from_secs(10)).checked()?)
