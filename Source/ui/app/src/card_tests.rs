@@ -96,6 +96,89 @@ fn requisites_preview_is_readable(app: &App, width: u16) -> TestResult {
 }
 
 #[test]
+fn contact_card_clipboard_prefills_before_the_owner_saves() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::contact_card_clipboard_prefills_before_the_owner_saves")? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    let app = screen.open(360)?;
+    crate::set_language(&app, "en");
+    crate::live::wire_test_contact_cards(&app);
+    app.set_wallet_name("Wallet".into());
+    let address = fly_safe_display::address_of_key(&[1; 32], false);
+    app.set_address_full(address.as_str().into());
+    screen.paint(360);
+    button(&app, "My contact card")?.invoke_accessible_default_action();
+    assert_eq!(app.get_sheet(), 23);
+    screen.paint(360);
+    button(&app, "Copy link")?.invoke_accessible_default_action();
+    let own_link = screen.clipboard.borrow().clone();
+    assert_eq!(crate::contact_card::paste(&own_link, false), Ok(crate::contact_card::Card {
+        name: Some("Wallet".into()),
+        key: KEY.into(),
+        address: Some(address.clone()),
+    }));
+
+    app.set_sheet(6);
+    app.set_contact_edit_name("Existing draft".into());
+    let saves = Rc::new(Cell::new(0u32));
+    let save_count = saves.clone();
+    app.on_contact_add(move |_, _, _| save_count.set(save_count.get().saturating_add(1)));
+    screen.paint(360);
+    button(&app, "Paste contact card")?.invoke_accessible_default_action();
+    assert_eq!(app.get_contact_edit_name(), "Existing draft");
+    assert!(!app.get_sheet_error().is_empty());
+    assert!(!app.get_contact_card_filled());
+
+    const OTHER: &str = "npub1ccz8l9zpa47k6vz9gphftsrumpw80rjt3nhnefat4symjhrsnmjs38mnyd";
+    *screen.clipboard.borrow_mut() = crate::contact_card::web_link("Other", OTHER, &address, false).checked()?;
+    button(&app, "Paste contact card")?.invoke_accessible_default_action();
+    assert_eq!(app.get_contact_edit_name(), "Other");
+    assert_eq!(app.get_contact_edit_npub(), OTHER);
+    assert_eq!(app.get_contact_edit_address(), address.as_str());
+    assert!(app.get_contact_card_filled());
+    assert!(app.get_sheet_error().is_empty());
+    assert!(!app.get_contact_checked());
+    assert_eq!(saves.get(), 0);
+    *screen.clipboard.borrow_mut() = "grinsight:contact?v=2&k=npub1bad".into();
+    button(&app, "Paste contact card")?.invoke_accessible_default_action();
+    assert_eq!(app.get_contact_edit_name(), "Other");
+    assert_eq!(app.get_contact_edit_npub(), OTHER);
+    assert_eq!(app.get_contact_edit_address(), address.as_str());
+    assert!(!app.get_sheet_error().is_empty());
+    button(&app, "Save contact")?.invoke_accessible_default_action();
+    assert_eq!(saves.get(), 1);
+
+    let long_name = "李".repeat(40);
+    *screen.clipboard.borrow_mut() = crate::contact_card::web_link(&long_name, OTHER, &address, false).checked()?;
+    button(&app, "Paste contact card")?.invoke_accessible_default_action();
+    assert_eq!(app.get_contact_edit_name(), "李".repeat(21).as_str());
+    assert!(app.get_contact_card_name_shortened());
+    assert_eq!(saves.get(), 1);
+
+    let saved_address = fly_safe_display::address_of_key(&[2; 32], false);
+    crate::live::add_test_contact_for_card(OTHER, &saved_address).checked()?;
+    *screen.clipboard.borrow_mut() = crate::contact_card::web_link("Other", OTHER, &saved_address, false).checked()?;
+    button(&app, "Paste contact card")?.invoke_accessible_default_action();
+    screen.paint(360);
+    assert_eq!(app.get_contact_card_duplicate(), "Already in contacts: Saved contact");
+    assert!(button(&app, "Save contact").is_err());
+    assert!(button(&app, "Update address").is_err());
+
+    *screen.clipboard.borrow_mut() = crate::contact_card::web_link("Other", OTHER, &address, false).checked()?;
+    button(&app, "Paste contact card")?.invoke_accessible_default_action();
+    screen.paint(360);
+    assert_eq!(app.get_contact_card_previous_address(), saved_address.as_str());
+    assert_eq!(app.get_contact_edit_address(), address.as_str());
+    button(&app, "Update address")?.invoke_accessible_default_action();
+    assert_eq!(saves.get(), 1);
+    screen.paint(360);
+    button(&app, "Confirm address update")?.invoke_accessible_default_action();
+    assert_eq!(saves.get(), 2);
+    Ok(())
+}
+
+#[test]
 fn collapsed_details_keep_copy_qr_delivery_and_the_known_auto_switch() -> Result<(), Box<dyn std::error::Error>> {
     if !crate::package01_tests::in_layout_test_process("card_tests::collapsed_details_keep_copy_qr_delivery_and_the_known_auto_switch")? {
         return Ok(());

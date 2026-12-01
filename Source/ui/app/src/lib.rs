@@ -33,6 +33,9 @@ mod ui {
 #[cfg(test)]
 #[path = "../../../test-support/checked.rs"]
 mod checked;
+mod contact_card;
+#[cfg(target_os = "android")]
+mod contact_card_android;
 mod files;
 #[cfg(test)]
 mod keys_tests;
@@ -44,6 +47,8 @@ mod package01_tests;
 mod card_tests;
 #[cfg(all(test, feature = "layout-audit"))]
 mod send_contact_tests;
+#[cfg(all(test, feature = "layout-audit"))]
+mod marketplace_layout_tests;
 mod language;
 mod live;
 mod qr;
@@ -343,11 +348,13 @@ type UiPreferences = std::collections::BTreeMap<&'static str, String>;
 
 const UI_FIELDS: &[&str] = &[
     "lang", "theme", "direct", "delivery", "tor", "nostr", "received", "history-hidden",
-    "gather", "requisites", "problems",
+    "gather", "requisites", "problems", "tor_blocked", "auto-finalize-contacts",
+    "connection_way", "connection_checked", "direct_consent", "direct_no_ask", "direct_launches",
+    "other-coins",
 ];
 
 fn parse_ui_preferences(text: &str) -> UiPreferences {
-    text.lines().take(16).filter_map(|line| {
+    text.lines().take(32).filter_map(|line| {
         let (key, value) = line.trim().split_once('=')?;
         let key = UI_FIELDS.iter().copied().find(|known| *known == key)?;
         Some((key, value.to_owned()))
@@ -390,12 +397,14 @@ fn ui_preferences(app: &App) -> UiPreferences {
         ("lang", settings.get_language().to_string()),
         ("theme", theme_word(app.global::<Theme>().get_name()).into()),
         ("delivery", if settings.get_by_hand() { "hand" } else { "tor" }.into()),
+        ("auto-finalize-contacts", if settings.get_auto_finalize_contacts() { "on" } else { "off" }.into()),
         ("requisites", if settings.get_requisites_collapsed() { "collapsed" } else { "expanded" }.into()),
     ]);
     if confirmations() != 0 { values.insert("received", confirmations().to_string()); }
     if history_hidden() != 0 { values.insert("history-hidden", history_hidden().to_string()); }
     if gather() { values.insert("gather", "on".into()); }
     if settings.get_problems_collapsed() { values.insert("problems", "collapsed".into()); }
+    if settings.get_other_coins_enabled() { values.insert("other-coins", "on".into()); }
     values
 }
 
@@ -571,7 +580,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
     let mut network_policy = NetworkPolicy::default();
     if let Some(text) = path.as_ref().and_then(|p| std::fs::read_to_string(p).ok()) {
         network_policy = NetworkPolicy::from_saved(&parse_ui_preferences(&text));
-        for line in text.lines().take(16) {
+        for line in text.lines().take(32) {
             match line.trim() {
                 word if word.starts_with("lang=") => language = word.strip_prefix("lang=").and_then(language::known),
                 "gather=on" => set_gather(true),
@@ -586,6 +595,8 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
                     }
                 }
                 "delivery=hand" => app.global::<Settings>().set_by_hand(true),
+                "auto-finalize-contacts=off" => app.global::<Settings>().set_auto_finalize_contacts(false),
+                "other-coins=on" => app.global::<Settings>().set_other_coins_enabled(true),
                 "requisites=collapsed" => app.global::<Settings>().set_requisites_collapsed(true),
                 "requisites=expanded" => app.global::<Settings>().set_requisites_collapsed(false),
                 "problems=collapsed" => app.global::<Settings>().set_problems_collapsed(true),
@@ -633,7 +644,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
 /// The scripts that pack the Windows installer, the APK and the Linux and
 /// macOS packages read it here, so the window and the package it came in
 /// cannot name different versions.
-pub const APP_VERSION: &str = "0.4.8B";
+pub const APP_VERSION: &str = "0.4.9";
 
 /// Shows the synchronisation block and the troubles of this session.
 pub(crate) fn show_sync(app: &App, facts: &sync::Facts, journal: &sync::Journal) {
@@ -679,6 +690,7 @@ fn show_problems(app: &App, journal: &sync::Journal) {
             open: entry.open,
             // O66: offered only while the trouble is there
             restart: entry.open && sync::restart_offered(entry.trouble.kind),
+            retry_connection: entry.open && entry.trouble.kind == sync::Kind::OfflineConnection,
         }
     };
     let problems: Vec<Problem> = journal.newest().map(row).collect();
@@ -716,6 +728,7 @@ fn sample_facts() -> sync::Facts {
         direct_chat: false,
         socks_chat: false,
         payments_without_tor: false,
+        legacy_bridges_unreadable: false,
     }
 }
 
@@ -1123,6 +1136,9 @@ fn end_within(grace: std::time::Duration) {
 #[no_mangle]
 fn android_main(app: slint::android::AndroidApp) {
     let data = app.internal_data_path();
+    if let Some(data) = data.clone() {
+        contact_card_android::init(data);
+    }
     if slint::android::init(app).is_err() {
         return;
     }
@@ -1202,11 +1218,301 @@ mod snapshot {
             .unwrap_or(430)
     }
 
+    fn contact_cards(window: &Rc<MinimalSoftwareWindow>, app: &App, dir: &Path, prefix: &str) -> Result<(), String> {
+        const OWNER: &str = "npub10xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqpkge6d";
+        const CONTACT: &str = "npub1ccz8l9zpa47k6vz9gphftsrumpw80rjt3nhnefat4symjhrsnmjs38mnyd";
+        let key = app.get_phrase();
+        let has_key = app.get_identity_made();
+        let previous_address = app.get_address_full();
+        let address = fly_safe_display::address_of_key(&[1; 32], false);
+        app.set_page(1);
+        app.set_phrase(OWNER.into());
+        app.set_identity_made(true);
+        app.set_address_full(address.as_str().into());
+        app.set_sheet(23);
+        slint::platform::update_timers_and_animations();
+        draw(window, &dir.join(format!("{prefix}my-contact-card.bmp")))?;
+        app.set_sheet(0);
+        app.set_phrase(key);
+        app.set_identity_made(has_key);
+        app.set_address_full(previous_address);
+
+        app.set_contact_card_filled(true);
+        app.set_contact_edit_name(tr("Paul", "Павел").into());
+        app.set_contact_edit_npub(CONTACT.into());
+        app.set_contact_edit_address(address.into());
+        app.set_sheet(6);
+        slint::platform::update_timers_and_animations();
+        draw(window, &dir.join(format!("{prefix}contact-card-preview.bmp")))?;
+        app.set_sheet(0);
+        app.set_contact_card_filled(false);
+        app.set_contact_edit_name(SharedString::new());
+        app.set_contact_edit_npub(SharedString::new());
+        app.set_contact_edit_address(SharedString::new());
+        Ok(())
+    }
+
+    fn contact_payments(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path, prefix: &str) -> Result<(), String> {
+        app.set_page(1);
+        app.set_sheet(0);
+        let pictures = [
+            "contact-payment-replying", "contact-payment-signed",
+            "contact-payment-expired", "contact-payment-tor",
+        ];
+        for (state, name) in pictures.into_iter().enumerate() {
+            app.set_contact_payments(model(vec![live::sample_contact_payment(state)]));
+            slint::platform::update_timers_and_animations();
+            draw(window, &dir.join(format!("{prefix}{name}.bmp")))?;
+        }
+        app.set_contact_payments(model(Vec::new()));
+        app.set_tor_on(true);
+        app.set_nostr_on(true);
+        app.set_sheet(1);
+        app.set_send_to(0);
+        app.set_send_amount("1.5".into());
+        app.set_send_quote_ready(true);
+        app.set_send_quote_line(fill(tr("Network fee {} GRIN · recipient gets {} · total debit {}", "Комиссия сети {} GRIN · получатель получит {} · спишется {}"), &["0.023", "1.5", "1.523"]).into());
+        for (retry, name) in [(false, "contact-send"), (true, "contact-payment-retry")] {
+            app.set_send_contact_retry(retry);
+            slint::platform::update_timers_and_animations();
+            draw(window, &dir.join(format!("{prefix}{name}.bmp")))?;
+        }
+        app.set_send_contact_retry(false);
+        app.set_sheet(0);
+        app.set_send_to(-1);
+        Ok(())
+    }
+
+    fn opening_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path) -> Result<(), String> {
+        app.set_page(0);
+        app.set_live(true);
+        app.set_has_profile(true);
+        app.set_busy(true);
+        app.show().map_err(|e| e.to_string())?;
+        for language in ["ru", "en", "zh"] {
+            set_language(app, language);
+            for (width, height) in [(360, 800), (390, 844), (WIDTH, HEIGHT)] {
+                app.global::<Device>().set_phone(width < WIDTH);
+                window.set_size(PhysicalSize::new(width, height));
+                for (loading, label, seconds) in [(false, "checking", 1), (true, "loading", 3)] {
+                    app.set_opening_loading(loading);
+                    app.set_opening_elapsed(live::span_words(seconds).into());
+                    slint::platform::update_timers_and_animations();
+                    draw(window, &dir.join(format!("login-{language}-{width}-{label}.bmp")))?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn setup_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path) -> Result<(), String> {
+        use ui::SetupStage::{Automatic, DirectNotice, Failed, Hidden, Running, Success, Sync};
+        let check = app.global::<ui::ConnectionCheck>();
+        app.set_live(true);
+        app.set_has_profile(true);
+        app.global::<ui::ReleaseNews>().set_available(true);
+        app.set_testnet(true);
+        app.set_network("TESTNET".into());
+        app.set_wallet_name("Test".into());
+        app.set_balance(amount(0).into());
+        app.show().map_err(|e| e.to_string())?;
+        for language in ["ru", "en", "zh"] {
+            set_language(app, language);
+            fill_common(app);
+            check.set_elapsed("0:37".into());
+            check.set_attempt(fill(tr("Trying: {}", "Пробуем: {}"), &[tr("obfs4 bridges", "мосты obfs4")]).into());
+            check.set_setup_way("Snowflake".into());
+            check.set_relay_answered(2);
+            check.set_relay_total(3);
+            for (width, height) in [(360, 800), (390, 844), (WIDTH, HEIGHT)] {
+                app.global::<Device>().set_phone(width < WIDTH);
+                window.set_size(PhysicalSize::new(width, height));
+                for (stage, name) in [(Hidden, "options"), (Automatic, "automatic-help"), (Sync, "sync"),
+                    (Running, "checking"), (Success, "success"), (Failed, "failed"), (DirectNotice, "direct-notice")] {
+                    let question = matches!(stage, Automatic | Sync);
+                    app.set_tor_on(stage == Success);
+                    check.set_direct_active(stage == DirectNotice);
+                    check.set_pending(!matches!(stage, DirectNotice | Success));
+                    app.set_page(if question || stage == Hidden { 0 } else { 1 });
+                    app.set_options_open(stage == Hidden);
+                    app.set_busy(question);
+                    app.set_opening_loading(question);
+                    app.set_opening_elapsed(if question { live::span_words(1).into() } else { SharedString::new() });
+                    check.set_setup_stage(stage);
+                    check.set_setup_help(stage == Automatic);
+                    slint::platform::update_timers_and_animations();
+                    draw(window, &dir.join(format!("setup-{language}-{width}-{name}.bmp")))?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path) -> Result<(), String> {
+        use slint::platform::WindowEvent;
+        use slint::LogicalPosition;
+
+        app.show().map_err(|e| e.to_string())?;
+        live::wire_composer_helpers(app);
+        app.global::<Theme>().set_name(ThemeName::Ice);
+        let market = app.global::<ui::Marketplace>();
+        let id = SharedString::from("01".repeat(32));
+        for language in ["en", "ru"] {
+            set_language(app, language);
+            fill_sample(app);
+            app.set_sheet(0);
+            app.set_page(1);
+            app.set_testnet(true);
+            app.set_network("TESTNET".into());
+            app.set_waiting(model(Vec::new()));
+            app.set_wait_note("".into());
+            app.set_ops(model(Vec::new()));
+            for (width, height) in [(360, 800), (390, 844), (440, 844), (WIDTH, HEIGHT), (1440, 1191)] {
+                app.global::<Device>().set_phone(width < WIDTH);
+                window.set_size(PhysicalSize::new(width, height));
+                let shot = |name: &str| {
+                    let height = if width == 1440 {
+                        match name {
+                            "board-enablement" | "exchange-enablement" => 820,
+                            "exchange" | "exchange-atomic" | "exchange-board" => 1752,
+                            "new-listing" | "proof-of-work" => 1480,
+                            "exchange-progress" | "my-listings" | "my-listings-list" => 800,
+                            _ => height,
+                        }
+                    } else { height };
+                    window.set_size(PhysicalSize::new(width, height));
+                    slint::platform::update_timers_and_animations();
+                    draw(window, &dir.join(format!("marketplace-{language}-{width}-{name}.bmp")))
+                };
+
+                market.set_board_available(true);
+                market.set_exchange_available(true);
+                market.set_board_enabled(false);
+                market.set_exchange_enabled(false);
+                market.set_tab(0);
+                market.set_consent(1);
+                shot("board-enablement")?;
+                market.set_consent(2);
+                shot("exchange-enablement")?;
+                market.set_consent(0);
+
+                market.set_board_enabled(true);
+                market.set_board_phase("ready".into());
+                market.set_board_route("tor".into());
+                let listing = ui::Listing {
+                    id: id.clone(),
+                    title: tr("Office lamp", "Настольная лампа").into(),
+                    description: tr("Working lamp with an adjustable arm.", "Рабочая лампа с регулируемой стойкой.").into(),
+                    category: "sell".into(),
+                    price: "0.50".into(),
+                    place: tr("Moscow", "Москва").into(),
+                    place_tag: "moscow".into(),
+                    search: "office lamp".into(),
+                    own: false,
+                    archived: false,
+                    sold: false,
+                    notifications: false,
+                    external: false,
+                };
+                market.set_feed(model(vec![listing.clone()]));
+                market.set_personal(model(vec![ui::Listing { own: true, notifications: true, ..listing }]));
+                market.set_external_count(4);
+                market.set_tab(1);
+                shot("dashboard")?;
+                app.window().dispatch_event(WindowEvent::PointerScrolled {
+                    position: LogicalPosition::new(160., 640.),
+                    delta_x: 0.,
+                    delta_y: if width < WIDTH { -650. } else { -920. },
+                });
+                shot("feed")?;
+                market.set_compose(true);
+                shot("new-listing")?;
+                market.set_publish_state("working".into());
+                shot("proof-of-work")?;
+                market.set_publish_state("".into());
+                market.set_compose(false);
+                market.set_tab(2);
+                if width == 1440 { window.set_size(PhysicalSize::new(width, 800)); }
+                app.window().dispatch_event(WindowEvent::PointerScrolled {
+                    position: LogicalPosition::new(160., 640.),
+                    delta_x: 0.,
+                    delta_y: -1200.,
+                });
+                shot("my-listings-list")?;
+                market.set_thread_listing(id.clone());
+                market.set_thread_id(id.clone());
+                market.set_thread_title(tr("Office lamp", "Настольная лампа").into());
+                market.set_messages(model(vec![ui::BoardMessage {
+                    id: id.clone(),
+                    text: tr("Can we meet on Friday?", "Можем встретиться в пятницу?").into(),
+                    kind: "text".into(),
+                    incoming: true,
+                    reviewed: false,
+                }]));
+                shot("my-listings")?;
+                shot("listing-thread")?;
+                market.invoke_close_thread();
+                market.set_board_route("direct".into());
+                market.set_direct_allowed(true);
+                market.set_pending_action("extend".into());
+                market.set_pending_id(id.clone());
+                shot("direct-warning")?;
+                market.set_pending_action("".into());
+                market.set_pending_id("".into());
+
+                market.set_exchange_enabled(true);
+                market.set_exchange_ready(true);
+                market.set_exchange_method(0);
+                market.set_signed_in(true);
+                market.set_can_deposit(true);
+                market.set_can_withdraw(true);
+                market.set_exchange_open(true);
+                market.set_minimum_deposit("0.10".into());
+                market.set_withdraw_fee("0.01".into());
+                shot("exchange")?;
+                market.set_exchange_method(1);
+                shot("exchange-atomic")?;
+                market.set_exchange_method(2);
+                shot("exchange-board")?;
+                market.set_exchange_open(false);
+                market.set_tab(0);
+                market.set_exchange_operation(tr("Checking order outcome", "Проверяем исход заявки").into());
+                market.set_exchange_direction("deposit".into());
+                market.set_exchange_amount("20.00".into());
+                market.set_exchange_progress(2);
+                market.set_exchange_deposit_confirmed(true);
+                market.set_exchange_funds_held(true);
+                slint::platform::update_timers_and_animations();
+                app.window().dispatch_event(WindowEvent::PointerScrolled {
+                    position: LogicalPosition::new(160., 640.),
+                    delta_x: 0.,
+                    delta_y: 1200.,
+                });
+                shot("exchange-progress")?;
+                market.set_exchange_operation("".into());
+                market.set_exchange_progress(0);
+                market.set_exchange_amount("".into());
+                market.set_exchange_deposit_confirmed(false);
+                market.set_exchange_funds_held(false);
+            }
+        }
+        Ok(())
+    }
+
     pub fn run(dir: &Path, args: &Args) -> Result<(), String> {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
         slint::platform::set_platform(Box::new(Headless(window.clone()))).map_err(|e| e.to_string())?;
         let app = App::new().map_err(|e| e.to_string())?;
+        if std::env::var("GRINSIGHT_SNAPSHOT_OPENING").as_deref() == Ok("1") {
+            return opening_screens(&app, &window, dir);
+        }
+        if std::env::var("GRINSIGHT_SNAPSHOT_SETUP").as_deref() == Ok("1") {
+            return setup_screens(&app, &window, dir);
+        }
+        if std::env::var("GRINSIGHT_SNAPSHOT_MARKETPLACE").as_deref() == Ok("1") {
+            return marketplace_screens(&app, &window, dir);
+        }
         // Kept until the pictures are drawn, then dropped: the host locks.
         // the pictures are English unless asked otherwise: the guides are
         // made in both languages from the same sample
@@ -1244,6 +1550,7 @@ mod snapshot {
         if args.host.is_none() {
             fill_sample_sheets(&app);
             app.global::<Theme>().set_name(ThemeName::Emerald);
+            draw_connection_check(&app, &window, dir, "")?;
             let mut shots: Vec<(i32, i32, i32, &str)> = vec![(2, 0, 0, "create-1"), (2, 1, 0, "create-2-words"), (2, 2, 0, "create-3-check"), (3, 0, 0, "restore")];
             for (sheet, what) in [(1, "send"), (2, "slatepack"), (3, "sign"), (4, "receive"), (5, "incoming"), (6, "contact"), (7, "security"), (10, "invoice"), (11, "release"), (13, "outputs"), (14, "contacts"), (8, "words"), (16, "settings"), (20, "nostr"), (21, "ops-dialog")] {
                 shots.push((1, 0, sheet, what));
@@ -1262,6 +1569,7 @@ mod snapshot {
                 slint::platform::update_timers_and_animations();
                 draw(&window, &dir.join(format!("{what}.bmp")))?;
             }
+            contact_payments(&app, &window, dir, "")?;
             // a contact being changed, with its check code shown (O64, O65)
             app.set_page(1);
             app.set_contact_editing(true);
@@ -1278,6 +1586,7 @@ mod snapshot {
             app.set_contact_code(SharedString::new());
             app.set_sheet(0);
             app.set_create_step(0);
+            contact_cards(&window, &app, dir, "")?;
             // a phone-sized window: the same screens must fit 430 px
             // `GRINSIGHT_SNAPSHOT_PHONE`: another width, for a narrower phone
             let phone = phone_width();
@@ -1288,6 +1597,7 @@ mod snapshot {
             set_language(&app, phone_language);
             fill_sample(&app);
             fill_sample_sheets(&app);
+            draw_connection_check(&app, &window, dir, "phone-")?;
             let phone_shots = [
                 (0, 0, 0, "phone-login"),
                 (1, 0, 0, "phone-main"),
@@ -1324,6 +1634,8 @@ mod snapshot {
                 slint::platform::update_timers_and_animations();
                 draw(&window, &dir.join(format!("{what}.bmp")))?;
             }
+            contact_cards(&window, &app, dir, "phone-")?;
+            contact_payments(&app, &window, dir, "phone-")?;
             app.set_page(0);
             app.set_options_open(true);
             slint::platform::update_timers_and_animations();
@@ -1481,6 +1793,46 @@ mod snapshot {
                 shot("operations-long-name")?;
             }
         }
+        Ok(())
+    }
+
+    fn draw_connection_check(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path, prefix: &str) -> Result<(), String> {
+        use crate::ui::{ConnectionCheck, ConnectionStage};
+        let check = app.global::<ConnectionCheck>();
+        app.set_page(1);
+        app.set_sheet(0);
+        check.set_available(true);
+        check.set_open(true);
+        check.set_attempt(fill(tr("Trying: {}", "Пробуем: {}"), &[tr("obfs4 bridges", "мосты obfs4")]).into());
+        check.set_elapsed(fill(tr("{} s of {} s", "{} с из {} с"), &["32", "90"]).into());
+        check.set_progress(0.36);
+        check.set_result(tr("No Grin node replied through the tested Tor routes.", "Ни один узел Grin не ответил через проверенные маршруты Tor.").into());
+        for (stage, name) in [
+            (ConnectionStage::Question, "question"),
+            (ConnectionStage::Running, "running"),
+            (ConnectionStage::Failed, "no-reply"),
+            (ConnectionStage::ConfirmDirect, "direct-consent"),
+        ] {
+            check.set_stage(stage);
+            slint::platform::update_timers_and_animations();
+            draw(window, &dir.join(format!("{prefix}connection-{name}.bmp")))?;
+        }
+        check.set_stage(ConnectionStage::Question);
+        check.set_migrated_without_tor(true);
+        slint::platform::update_timers_and_animations();
+        draw(window, &dir.join(format!("{prefix}connection-migrated-without-tor.bmp")))?;
+        check.set_migrated_without_tor(false);
+        check.set_open(false);
+        check.set_direct_active(true);
+        check.set_offer(fill(
+            tr("Tor is available again via {}. Back to Tor?", "Tor снова доступен через {}. Вернуться на Tor?"),
+            &[tr("obfs4 bridges", "мосты obfs4")],
+        ).into());
+        slint::platform::update_timers_and_animations();
+        draw(window, &dir.join(format!("{prefix}connection-return.bmp")))?;
+        check.set_offer("".into());
+        check.set_direct_active(false);
+        check.set_available(false);
         Ok(())
     }
 
@@ -1691,7 +2043,10 @@ mod scenario {
             }
         }
 
-        fn check(&mut self, what: &str, ok: bool, seen: &str) {
+        fn check(&mut self, what: &'static str, ok: bool, seen: &str) {
+            if std::env::var_os("GRINSIGHT_SCENARIO_TRACE").is_some() {
+                eprintln!("{} {what}", if ok { "ok" } else { "FAIL" });
+            }
             if !ok {
                 self.failed = self.failed.saturating_add(1);
             }
@@ -1711,7 +2066,9 @@ mod scenario {
         while let Some(arg) = it.next() {
             if arg == "--profile" || arg == "--guard-dir" {
                 if let Some(value) = it.next() {
-                    *value = Path::new(value.as_str()).join(sub).to_string_lossy().into_owned();
+                    let mut path = Path::new(value.as_str()).join(sub);
+                    if arg == "--profile" { path.push("profile"); }
+                    *value = path.to_string_lossy().into_owned();
                 }
             }
         }
@@ -1768,19 +2125,40 @@ mod scenario {
         let saved = std::fs::read_to_string(own_dir.join("own-nodes.txt")).unwrap_or_default();
         run.check("node preferences are saved without installing a trust point", saved == "https://node.example.org:3413\n" && !own_dir.join("own-point.json").exists() && app.get_sheet_error().is_empty(), &app.get_security_note());
         app.set_sheet(0);
+        let connection = app.global::<ui::ConnectionCheck>();
+        app.invoke_direct_changed(true);
+        run.check("the offline managed host does not offer or enable a direct connection",
+            connection.get_managed() && !connection.get_available() && !connection.get_open()
+                && !direct() && !app.get_direct_post() && live::answers(), "");
+
+        let nostr = app.get_nostr_on();
+        let before = std::fs::read(&preferences).map_err(|e| e.to_string())?;
         app.set_busy(true);
-        app.invoke_direct_changed(true);
-        run.check("unlocking ignores a concurrent network change", !direct() && !app.get_direct_post(), "");
+        app.invoke_switch_nostr(!nostr);
+        run.check("unlocking ignores a concurrent network change", app.get_nostr_on() == nostr
+            && std::fs::read(&preferences).is_ok_and(|contents| contents == before), "");
         app.set_busy(false);
+
+        // The managed host has already mirrored its pending route in ui.txt.
+        // Keep that file while a directory blocks the next preference write.
+        let backup = tempfile::tempdir_in(dir).map_err(|e| e.to_string())?;
+        let saved_preferences = backup.path().join("ui.txt");
+        std::fs::rename(&preferences, &saved_preferences).map_err(|e| e.to_string())?;
         std::fs::create_dir(&preferences).map_err(|e| e.to_string())?;
-        app.invoke_direct_changed(true);
-        run.check("failed network save keeps the active choice", !direct() && !app.get_direct_post() && app.global::<Settings>().get_network_save_failed() && live::answers(), "");
+        connection.invoke_choose(true, false);
+        run.check("a failed connection preference save keeps the pending route",
+            !connection.get_error().is_empty() && !connection.get_blocked()
+                && !direct() && live::answers(), &connection.get_error());
         std::fs::remove_dir(&preferences).map_err(|e| e.to_string())?;
-        app.global::<Settings>().invoke_retry_save();
-        let applied = run.pump(&app, QUICK, |a| !a.get_busy());
-        run.check("retry saves the route and waits for the new host", applied && app.get_direct_post() && live::answers() && std::fs::read_to_string(&preferences).is_ok_and(|text| text.contains("direct=on\n")), "");
-        app.invoke_direct_changed(false);
-        run.pump(&app, QUICK, |a| !a.get_busy() && !a.get_direct_post());
+        std::fs::rename(&saved_preferences, &preferences).map_err(|e| e.to_string())?;
+        connection.invoke_choose(true, false);
+        let kept = read_ui_preferences(&preferences).map_err(|e| e.to_string())?;
+        run.check("retry saves the connection preference and keeps the pending route",
+            connection.get_error().is_empty() && connection.get_blocked() && live::answers()
+                && kept.get("tor_blocked").is_some_and(|value| value == "on")
+                && kept.get("connection_way").is_some_and(|value| value == "pending")
+                && !kept.contains_key("direct_consent"), &connection.get_error());
+        connection.invoke_choose(false, false);
         app.set_testnet(true);
         app.invoke_go_create();
         run.check("create page opens", app.get_page() == 2, "");
@@ -1827,23 +2205,10 @@ mod scenario {
         std::fs::write(node_file, saved.as_bytes()).map_err(|e| e.to_string())?;
         run.draw("live-login-after-create");
 
-        // how Tor is reached: directly, until bridges are chosen
-        run.check("Tor is reached directly until bridges are chosen", app.get_tor_way() == "Напрямую · мосты нужны там, где Tor блокируют" && live::tor_lines_at_host() == Some(0), &app.get_tor_way());
-        app.invoke_open_tor();
-        run.check("the window for bridges opens with the choice that is written down", app.get_sheet() == 12 && app.get_tor_mode() == 0, "");
-        app.invoke_save_tor(3, "not a bridge".into());
-        run.check("a line that is not a bridge line is refused with its number", app.get_sheet_error().starts_with("Строка 1 — не строка моста") && live::tor_lines_at_host() == Some(0), &app.get_sheet_error());
-        app.invoke_save_tor(1, "".into());
-        run.check(
-            "the built-in obfs4 bridges are written down and the wallet process has them",
-            app.get_security_note() == "Сохранено. Действует со следующего входа." && app.get_tor_way() == "Через встроенные мосты obfs4: 7" && live::tor_lines_at_host() == Some(7),
-            &app.get_tor_way(),
-        );
-        app.set_tor_mode(1);
-        run.draw("live-tor-bridges");
-        app.invoke_save_tor(0, "".into());
-        run.check("back to directly: the wallet process has no bridge left", app.get_tor_way().starts_with("Напрямую") && live::tor_lines_at_host() == Some(0), &app.get_tor_way());
-        app.set_sheet(0);
+        connection.invoke_begin();
+        run.check("a locked wallet cannot start a connection check or show setup", !connection.get_busy()
+            && !connection.get_open() && connection.get_setup_stage() == ui::SetupStage::Hidden
+            && !app.get_direct_post() && live::profile_locked_at_host(), "");
 
         // The profile has a wallet instance before its first chain process starts.
         let profile = Path::new(args_a.iter().position(|a| a == "--profile")
@@ -1854,13 +2219,51 @@ mod scenario {
         let chain_dir = profile.join(format!("chain-{instance}"));
         app.invoke_enter("wrong-password".into());
         run.pump(&app, SLOW, |a| !a.get_busy() && !a.get_login_error().is_empty());
-        run.check("a wrong password is refused", app.get_page() == 0 && app.get_login_error() == "Пароль не подошёл", &app.get_login_error());
+        run.check("a wrong password is refused without showing network setup", app.get_page() == 0
+            && app.get_login_error() == "Пароль не подошёл" && connection.get_setup_stage() == ui::SetupStage::Hidden
+            && live::profile_locked_at_host(), &app.get_login_error());
         app.set_login_error("".into());
         app.invoke_enter(PASSWORD.into());
-        run.check("unlock shows its elapsed time", app.get_busy() && !app.get_opening_elapsed().is_empty(), "");
-        let opened = run.pump(&app, SLOW, |a| a.get_page() == 1);
-        run.check("the password opens the wallet", opened, &app.get_login_error());
-        run.check("unlock clears the elapsed indicator on the dashboard", app.get_opening_elapsed().is_empty(), "");
+        run.check("password check keeps the login page and starts the timer", app.get_page() == 0
+            && app.get_busy() && !app.get_opening_loading() && !app.get_opening_elapsed().is_empty(), "");
+        app.invoke_cancel_opening();
+        let cancelled = run.pump(&app, SLOW, |a| !a.get_busy());
+        run.check("cancel during the password check waits for the host to lock", cancelled
+            && app.get_page() == 0 && !app.get_opening_loading() && app.get_opening_elapsed().is_empty()
+            && app.get_login_error().is_empty() && live::profile_locked_at_host(), &app.get_login_error());
+        app.invoke_enter(PASSWORD.into());
+        // Hold UI callbacks across one timer unit so a timer restarted at the phase change is observable.
+        std::thread::sleep(Duration::from_millis(1100));
+        let loading = run.pump(&app, SLOW, |a| a.get_opening_loading() || !a.get_busy());
+        run.check("wallet data loads on the login page with the timer running", loading && app.get_page() == 0
+            && app.get_busy() && app.get_opening_loading() && !app.get_opening_elapsed().is_empty()
+            && app.get_opening_elapsed() != live::span_words(0).as_str()
+            && connection.get_setup_stage() == ui::SetupStage::Automatic, &app.get_login_error());
+        app.invoke_cancel_opening();
+        let cancelled = run.pump(&app, QUICK, |a| !a.get_busy());
+        run.check("cancelling wallet data loading leaves the profile locked on the login page", cancelled
+            && app.get_page() == 0 && !app.get_opening_loading() && app.get_opening_elapsed().is_empty()
+            && connection.get_setup_stage() == ui::SetupStage::Hidden
+            && app.get_login_error().is_empty() && live::profile_locked_at_host(), &app.get_login_error());
+        app.invoke_enter(PASSWORD.into());
+        let asked = run.pump(&app, SLOW, |a| a.get_opening_loading() && connection.get_setup_stage() == ui::SetupStage::Automatic);
+        run.check("cancelling before an answer leaves the first setup question pending", asked && app.get_page() == 0
+            && connection.get_pending() && !connection.get_direct_active(), &app.get_login_error());
+        connection.invoke_automatic(true);
+        run.check("yes asks separately about direct synchronisation before opening the dashboard",
+            connection.get_setup_stage() == ui::SetupStage::Sync && app.get_page() == 0 && !connection.get_direct_active(), "");
+        connection.invoke_sync_during_check(false);
+        let opened = run.pump(&app, SLOW, |a| a.get_page() == 1 && connection.get_setup_stage() == ui::SetupStage::Failed);
+        run.check("waiting without probe helpers opens the dashboard with an explicit failed check",
+            opened && connection.get_pending() && !connection.get_direct_active(), &connection.get_error());
+        connection.invoke_work_offline();
+        let offline = run.pump(&app, QUICK, |_| connection.get_setup_stage() == ui::SetupStage::Offline);
+        run.check("declining direct access keeps the wallet open and offline", offline && app.get_page() == 1
+            && !connection.get_direct_active() && connection.get_pending(), &connection.get_error());
+        let retry = run.pump(&app, QUICK, |a| a.get_problems().iter().any(|p| p.open && p.retry_connection));
+        run.check("the offline problem offers another connection check", retry, "");
+        run.check("unlock clears the elapsed indicator on the dashboard", app.get_opening_elapsed().is_empty()
+            && !app.get_opening_loading() && !app.get_busy(), "");
         run.check("own nodes are in the chain folder before the unlock", std::fs::read_to_string(chain_dir.join("own-nodes.txt")).unwrap_or_default() == "https://node.example.org:3413\n", "");
         run.pump(&app, QUICK, |a| !a.get_address_full().is_empty());
         let mine = app.get_address_full().to_string();
@@ -1869,7 +2272,8 @@ mod scenario {
         let rows = app.get_sync_rows();
         let first = rows.row_data(0).map(|r| r.value.to_string()).unwrap_or_default();
         run.check("the path of synchronisation is shown; without a chain process it says so", rows.row_count() >= 5 && first == "не задана", &first);
-        let trouble = app.get_problems().row_data(0).map(|p| (p.what.to_string(), p.help.to_string(), p.open)).unwrap_or_default();
+        let trouble = app.get_problems().iter().find(|p| p.what == "Нет проверки сети")
+            .map(|p| (p.what.to_string(), p.help.to_string(), p.open)).unwrap_or_default();
         run.check("the trouble is listed with a line of help", trouble.0 == "Нет проверки сети" && trouble.1.len() > 20 && trouble.2, &trouble.0);
         run.check("the Tor for the address says where it stands", app.get_addr_line() == "Tor для вашего адреса: не настроен — платежи на адрес передаются вручную" && !app.get_addr_good(), &app.get_addr_line());
         // Slatepack text as a file of the wallet's own folder, next to the profile
@@ -2124,7 +2528,8 @@ mod scenario {
         app.set_sheet(0);
         app.invoke_enter(NEW_PASSWORD.into());
         let opened = run.pump(&app, SLOW, |a| a.get_page() == 1);
-        run.check("the new password opens it", opened, &app.get_login_error());
+        run.check("the new password opens the offline profile without asking about Tor again",
+            opened && connection.get_setup_stage() == ui::SetupStage::Offline, &app.get_login_error());
         run.check("cleared options leave the chain folder too", !chain_dir.join("own-nodes.txt").exists() && !chain_dir.join("own-point.json").exists(), "");
         app.invoke_leave();
         drop(live);
@@ -2144,11 +2549,25 @@ mod scenario {
         run.check("the words restore a wallet with an explicitly approved short password", restored && app.get_page() == 0, &app.get_flow_error());
         words.zeroize();
         app.invoke_enter("1".into());
+        let asked = run.pump(&app, SLOW, |a| a.get_opening_loading() && connection.get_setup_stage() == ui::SetupStage::Automatic);
+        run.check("the restored profile gets its own connection question", asked && app.get_page() == 0
+            && connection.get_pending() && !connection.get_direct_active(), &app.get_login_error());
+        connection.invoke_automatic(false);
         run.pump(&app, SLOW, |a| a.get_page() == 1 || !a.get_login_error().is_empty());
+        run.check("declining automatic setup shows the direct IP notice on the restored dashboard", app.get_page() == 1
+            && connection.get_direct_active() && connection.get_setup_stage() == ui::SetupStage::DirectNotice
+            && connection.get_offer().is_empty(), &connection.get_error());
         run.pump(&app, QUICK, |a| !a.get_address_full().is_empty());
         run.check("the restored wallet has the same address", app.get_address_full() == mine.as_str(), "");
         run.check("unlocking the restored wallet reports its short password", app.get_page() == 1 && app.get_short_password(), &app.get_login_error());
         run.draw("live-main-restored");
+        app.invoke_leave();
+        let locked = run.pump(&app, QUICK, |a| !a.get_busy());
+        run.check("the restored direct profile locks", locked && live::profile_locked_at_host(), "");
+        app.invoke_enter("1".into());
+        let reopened = run.pump(&app, SLOW, |a| a.get_page() == 1 || connection.get_asking());
+        run.check("a later unlock of the direct profile skips the questions and the one-time notice", reopened
+            && app.get_page() == 1 && connection.get_setup_stage() == ui::SetupStage::Hidden && connection.get_direct_active(), "");
         app.invoke_leave();
         drop(live);
 

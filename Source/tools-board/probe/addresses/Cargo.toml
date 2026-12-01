@@ -1,0 +1,20 @@
+[package]
+name = "fly-board-address-probe"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+bs58 = "=0.3.1"
+ed25519-dalek = "=2.2.0"
+grin_keychain = { path = "../../../vendor/grin/keychain" }
+grin_util = { path = "../../../vendor/grin/util" }
+hex = "=0.4.3"
+hmac = "=0.12.1"
+ripemd160 = "=0.9.1"
+serde_json = "=1.0.154"
+sha2 = "=0.10.9"
+sha3 = "=0.8.2"
+zeroize = "=1.9.2"
+
+[workspace]

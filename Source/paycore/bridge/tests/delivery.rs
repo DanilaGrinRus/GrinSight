@@ -515,6 +515,13 @@ fn prepare(a: &mut Wallet, to: u8, amount: u64) -> TestResult<Value> {
     )?
     .checked()?)
 }
+fn prepare_auto(a: &mut Wallet, to: u8, amount: u64, auto_finalize: bool) -> TestResult<Value> {
+    Ok(a.rpc("paycore.send.prepare", json!({
+        "amount": amount.to_string(),
+        "deliver_to": hex(&contact(to)?),
+        "auto_finalize": auto_finalize,
+    }))?.checked()?)
+}
 fn status(w: &mut Wallet, op: &Value) -> TestResult<Value> {
     Ok(w.rpc("paycore.send.status", json!({"op": op}))?.checked()?)
 }
@@ -618,19 +625,26 @@ fn without_a_mailbox_slates_travel_by_hand() -> TestResult {
 /// reply that could not be signed stays held and is signed later.
 #[test]
 fn auto_sign_needs_the_selected_tip() -> TestResult {
+    for scoped_auto in [false, true] {
+        signing_needs_the_selected_tip(scoped_auto)?;
+    }
+    Ok(())
+}
+
+fn signing_needs_the_selected_tip(scoped_auto: bool) -> TestResult {
     let World {
         relay: _relay,
         mut a,
         mut b,
         mut chain,
     } = world(true)?;
-    a.b()?.set_auto_sign(true);
+    a.b()?.set_auto_sign(!scoped_auto);
     a.sel.set(Some(chain.tip()));
     let before = a.rpc("paycore.chain.status", json!({}))?.checked()?;
     assert_eq!((*before.get("selected_height").checked()?), chain.height);
     assert_eq!((*before.get("tip_height").checked()?), chain.height);
     assert_eq!((*before.get("confirmed_time").checked()?), 1_000);
-    let p = prepare(&mut a, 2, GRIN)?;
+    let p = prepare_auto(&mut a, 2, GRIN, scoped_auto)?;
     let reserved = (*a.rpc("paycore.balance", json!({}))?.checked()?.get("reserved").checked()?).clone();
     assert_ne!(reserved, "0");
     a.rpc("paycore.delivery.pump", json!({}))?.checked()?;
@@ -657,6 +671,7 @@ fn auto_sign_needs_the_selected_tip() -> TestResult {
     assert_eq!(a.signatures()?, 0);
     assert_eq!((*a.rpc("paycore.balance", json!({}))?.checked()?.get("reserved").checked()?), reserved);
     assert_eq!((*status(&mut a, p.get("op").checked()?)?.get("reply_held").checked()?), true);
+    assert_eq!((*status(&mut a, p.get("op").checked()?)?.get("reply_needs_signature").checked()?), false);
     // The right tip is still insufficient without the same conditions
     // that the UI requires for a confirmed chain.
     a.sel.set(Some(chain.tip()));
@@ -682,7 +697,7 @@ fn auto_sign_needs_the_selected_tip() -> TestResult {
     assert_eq!(a.signatures()?, 1);
 
     // with the tip in place a fresh reply is signed as it arrives
-    let q = prepare(&mut a, 2, GRIN)?;
+    let q = prepare_auto(&mut a, 2, GRIN, scoped_auto)?;
     a.rpc("paycore.delivery.pump", json!({}))?.checked()?;
     b.kinds()?;
     assert_eq!(a.kinds()?, vec!["reply_signed"]);
@@ -696,7 +711,7 @@ fn auto_sign_needs_the_selected_tip() -> TestResult {
     let mut fork = chain.tip();
     fork.1[5] ^= 1;
     a.sel.set(Some(fork));
-    let f = prepare(&mut a, 2, GRIN / 4)?;
+    let f = prepare_auto(&mut a, 2, GRIN / 4, scoped_auto)?;
     a.rpc("paycore.delivery.pump", json!({}))?.checked()?;
     b.kinds()?;
     assert_eq!(a.kinds()?, vec!["reply_held"]);
@@ -712,6 +727,157 @@ fn auto_sign_needs_the_selected_tip() -> TestResult {
     assert_eq!(a.kinds()?, vec!["reply_held"]);
     assert_eq!(a.signatures()?, 2);
     assert_eq!((*status(&mut a, r.get("op").checked()?)?.get("state").checked()?), "prepared");
+    assert_eq!((*status(&mut a, r.get("op").checked()?)?.get("reply_needs_signature").checked()?), true);
+    Ok(())
+}
+
+#[test]
+fn contact_auto_sign_rejects_a_reply_that_does_not_match() -> TestResult {
+    let World { relay, mut a, mut b, .. } = world(true)?;
+    let payment = prepare_auto(&mut a, 2, GRIN, true)?;
+    let op = payment.get("op").checked()?;
+    let reply = b.rpc("paycore.receive.draft", json!({"slate": payment.get("slate")}))?.checked()?;
+    let good: Value = serde_json::from_str(reply.get("slate").and_then(Value::as_str).checked()?).checked()?;
+    let genuine = reply.get("slate").and_then(Value::as_str).checked()?;
+    relay.borrow_mut().inject(contact(3)?, contact(1)?, genuine)?;
+    assert_eq!(a.kinds()?, vec!["dropped"]);
+    assert_eq!(a.signatures()?, 0, "a valid reply from a nonrecipient was signed");
+    // Omitted terms in a normal response must never be replaced by new terms.
+    let reserve = a.b()?.core().balance().reserved;
+    for (field, term) in [("amt", json!("1000000001")), ("fee", json!("1")), ("feat", json!(1))] {
+        let mut invalid = good.clone();
+        invalid.as_object_mut().checked()?.insert(field.to_string(), term);
+        relay.borrow_mut().inject(contact(2)?, contact(1)?, &invalid.to_string())?;
+        let received = a.rpc("paycore.delivery.receive", json!({}))?.checked()?;
+        let event = received.get("events").and_then(Value::as_array).and_then(|events| events.first()).checked()?;
+        assert_eq!(event.get("kind").and_then(Value::as_str), Some("dropped"), "{field}");
+        assert_eq!(event.get("op"), Some(op), "{field}");
+        assert_eq!(a.signatures()?, 0);
+        assert_eq!(a.b()?.core().balance().reserved, reserve);
+        assert_eq!(status(&mut a, op)?.get("reply_held").and_then(Value::as_bool), Some(false));
+    }
+    Ok(())
+}
+
+#[test]
+fn rollback_after_an_expired_contact_never_becomes_an_ordinary_cancellation() -> TestResult {
+    let World { mut a, .. } = world(true)?;
+    let payment = prepare_auto(&mut a, 2, GRIN, true)?;
+    let op = payment.get("op").checked()?;
+    a.restart()?;
+    let expired = a.sim.disk_image();
+    a.rpc("paycore.send.cancel", json!({"op": op}))?.checked()?;
+    drop(a.b.take());
+    a.sim.restore_disk(&expired);
+    let (core, recovery) = Core::open(a.sim.dir(), a.sim.guard(), &RootKey::new([0x42; 32]),
+        identity(a.seed), kc(a.seed)?, 3).checked()?;
+    assert!(recovery.recovered);
+    a.b = Some(Bridge::new(core, a.ports()));
+    assert!(a.rpc("paycore.send.cancel", json!({"op": op}))?.is_err());
+    assert!(a.rpc("paycore.send.quote", json!({"amount": GRIN.to_string(), "expired_contact_op": op}))?.is_err());
+    assert!(a.b()?.core().balance().reserved > 0);
+    assert_eq!(status(&mut a, op)?.get("session_expired").and_then(Value::as_bool), Some(false));
+    Ok(())
+}
+
+#[test]
+fn a_queued_contact_payment_also_passed_as_text_can_only_credit_one_output() -> TestResult {
+    let World { relay, mut a, mut b, mut chain } = world(true)?;
+    relay.borrow_mut().mode = Mode::Down;
+    let prepared = prepare_auto(&mut a, 2, GRIN, true)?;
+    let op = prepared.get("op").checked()?;
+    a.rpc("paycore.delivery.pump", json!({}))?.checked()?;
+    assert_eq!(status(&mut a, op)?.get("delivery").and_then(Value::as_str), Some("waiting_relay"));
+    let stored = a.rpc("paycore.send.review", json!({"op": op}))?.checked()?;
+    assert_eq!(stored.get("slate"), prepared.get("slate"));
+    let reply = b.rpc("paycore.receive.draft", json!({"slate": stored.get("slate")}))?.checked()?;
+    let manual = a.rpc("paycore.send.finalize", json!({"op": op, "slate": reply.get("slate")}))?.checked()?;
+    assert_eq!(a.signatures()?, 1);
+
+    // Resume the queued route before manually completing S1 in a second run.
+    // Here the delayed envelope is equivalent to a relay which already
+    // accepted S1 but only delivered it after the text exchange finished.
+    relay.borrow_mut().mode = Mode::Up;
+    relay.borrow_mut().inject(contact(1)?, contact(2)?, stored.get("slate").and_then(Value::as_str).checked()?)?;
+    assert_eq!(b.kinds()?, vec!["payment_answered"]);
+    assert_eq!(a.kinds()?, vec!["dropped"]);
+    assert_eq!(a.signatures()?, 1);
+    let tx = unhex(manual.get("tx").and_then(Value::as_str).checked()?)?;
+    chain.mine(&tx, &mut [&mut a, &mut b])?;
+    assert_eq!(b.b()?.core().balance().spendable, GRIN);
+    assert_eq!(status(&mut a, op)?.get("state").and_then(Value::as_str), Some("confirmed"));
+    Ok(())
+}
+
+#[test]
+fn contact_auto_progress_describes_the_current_open_wallet_session() -> TestResult {
+    let World { mut a, mut b, .. } = world(true)?;
+    let start = Instant::now();
+    a.monotonic.set(Some(start));
+    let automatic = prepare_auto(&mut a, 2, GRIN, true)?;
+    let op = automatic.get("op").checked()?;
+    assert_eq!(status(&mut a, op)?.get("auto_finalizing_seconds").and_then(Value::as_u64), Some(0));
+    a.monotonic.set(start.checked_add(Duration::from_secs(63)));
+    a.rpc("paycore.delivery.pump", json!({}))?.checked()?;
+    assert_eq!(b.kinds()?, vec!["payment_answered"]);
+    assert_eq!(a.kinds()?, vec!["reply_signed"]);
+    assert!(a.kinds()?.is_empty(), "no second signature on the next poll");
+    let current = status(&mut a, op)?;
+    assert_eq!(current.get("state").and_then(Value::as_str), Some("finalized"));
+    assert_eq!(current.get("auto_finalizing_seconds").and_then(Value::as_u64), Some(63));
+    assert_eq!(a.signatures()?, 1);
+    let manual = prepare_auto(&mut a, 2, GRIN, false)?;
+    let manual_op = manual.get("op").checked()?;
+    assert_eq!(status(&mut a, manual_op)?.get("auto_finalizing_seconds"), Some(&Value::Null));
+    a.restart()?;
+    assert_eq!(status(&mut a, op)?.get("auto_finalizing_seconds"), Some(&Value::Null));
+    assert_eq!(status(&mut a, manual_op)?.get("session_expired").and_then(Value::as_bool), Some(true));
+    Ok(())
+}
+
+#[test]
+fn contact_expired_retry_quotes_its_reserve_without_releasing_it() -> TestResult {
+    let World { mut a, mut b, mut chain, .. } = world(true)?;
+    let amount = "9950000000";
+    let payment = prepare_auto(&mut a, 2, amount.parse::<u64>().checked()?, true)?;
+    let op = payment.get("op").checked()?;
+    assert_eq!(a.b()?.core().balance().spendable, 0);
+    assert!(a.rpc("paycore.send.quote", json!({"amount": amount, "expired_contact_op": op}))?.is_err());
+    let old = a.b()?.core().balance().reserved;
+    a.restart()?;
+    let no_cancel = a.rpc("paycore.send.quote", json!({"amount": amount}))?;
+    assert!(no_cancel.is_err());
+    let quote = a.rpc("paycore.send.quote", json!({"amount": amount, "expired_contact_op": op}))?.checked()?;
+    assert_eq!(quote.get("amount").and_then(Value::as_str), Some(amount));
+    assert_eq!(a.b()?.core().balance().reserved, old);
+    // Cancel alone is durable, even if preparing the new payment fails.
+    a.rpc("paycore.send.cancel", json!({"op": op}))?.checked()?;
+    let failed = a.rpc("paycore.send.prepare", json!({
+        "amount": amount,
+        "deliver_to": hex(&contact(2)?),
+        "expected_amount": amount,
+        "expected_fee": "1",
+    }))?;
+    assert!(failed.is_err());
+    assert_eq!(a.b()?.core().balance().reserved, 0);
+    a.restart()?;
+    assert_eq!(status(&mut a, op)?.get("state").and_then(Value::as_str), Some("cancelled"));
+    let replacement = a.rpc("paycore.send.prepare", json!({
+        "amount": amount,
+        "deliver_to": hex(&contact(2)?),
+        "auto_finalize": true,
+        "expected_amount": amount,
+        "expected_fee": quote.get("fee"),
+    }))?.checked()?;
+    assert_ne!(replacement.get("op"), Some(op));
+    a.rpc("paycore.delivery.pump", json!({}))?.checked()?;
+    assert_eq!(b.kinds()?, vec!["payment_answered"]);
+    assert_eq!(a.kinds()?, vec!["reply_signed"]);
+    let final_result = a.rpc("paycore.send.result", json!({"op": replacement.get("op")}))?.checked()?;
+    let tx = unhex(final_result.get("tx").and_then(Value::as_str).checked()?)?;
+    chain.mine(&tx, &mut [&mut a, &mut b])?;
+    assert_eq!(a.b()?.core().balance().reserved, 0);
+    assert_eq!(b.b()?.core().balance().spendable, amount.parse::<u64>().checked()?);
     Ok(())
 }
 
@@ -1357,8 +1523,7 @@ fn a_payment_travels_as_slatepack_text() -> TestResult {
     Ok(())
 }
 
-/// The interface manages the identity and the contacts through JSON, and the
-/// bridge starts the transport anew whenever either changes.
+/// An identity starts a transport and contact edits update the existing one.
 #[test]
 fn identity_and_contacts_drive_the_transport() -> TestResult {
     use fly_paycore_bridge::ports::{MailboxFactory, TransportSpec};
@@ -1367,6 +1532,7 @@ fn identity_and_contacts_drive_the_transport() -> TestResult {
     type Spec = ([u8; 32], [u8; 32], Vec<[u8; 32]>);
     struct Seen {
         specs: Vec<Spec>,
+        updates: Vec<Vec<[u8; 32]>>,
         alive: u32,
         overlap: bool,
         fail: bool,
@@ -1378,6 +1544,10 @@ fn identity_and_contacts_drive_the_transport() -> TestResult {
         }
     }
     impl Mailbox for Tracked {
+        fn set_contacts(&mut self, contacts: &[[u8; 32]]) -> Result<(), String> {
+            self.0.borrow_mut().updates.push(contacts.to_vec());
+            Ok(())
+        }
         fn seal(&mut self, to: &[u8; 32], text: &str) -> Result<Envelope, String> {
             self.1.seal(to, text)
         }
@@ -1405,7 +1575,7 @@ fn identity_and_contacts_drive_the_transport() -> TestResult {
     let mut ports = Wallet::new(6, &relay)?.ports();
     ports.mailbox = None;
     let mut b: B = Bridge::new(core, ports);
-    let seen = Rc::new(RefCell::new(Seen { specs: vec![], alive: 0, overlap: false, fail: false }));
+    let seen = Rc::new(RefCell::new(Seen { specs: vec![], updates: vec![], alive: 0, overlap: false, fail: false }));
     let (log, post_relay) = (seen.clone(), relay.clone());
     let factory: MailboxFactory = Box::new(move |spec: &TransportSpec| {
         let mut s = log.borrow_mut();
@@ -1461,13 +1631,13 @@ fn identity_and_contacts_drive_the_transport() -> TestResult {
     assert_eq!((*rpc(&mut b, "paycore.transport.status", json!({}))?.checked()?.get("running").checked()?), true);
     assert_eq!((*(*rpc(&mut b, "paycore.identity.create", json!({}))?.checked_error()?.get("data").checked()?).get("kind").checked()?), "refused");
 
-    // contacts: by npub or by key; a new key restarts the transport, a new name does not
+    // A contact key changes the subscriptions, a rename does not.
     let bob = contact(2)?;
     rpc(&mut b, "paycore.contacts.set", json!({"npub": npub_encode(&bob).checked()?, "name": "Bob"}))?.checked()?;
-    assert_eq!(seen.borrow().specs.len(), 2);
-    assert_eq!((*seen.borrow().specs.get(1).checked()?).2, vec![bob]);
+    assert_eq!(seen.borrow().specs.len(), 1);
+    assert_eq!(seen.borrow().updates, vec![vec![bob]]);
     rpc(&mut b, "paycore.contacts.set", json!({"key": hex(&bob), "name": "Robert"}))?.checked()?;
-    assert_eq!(seen.borrow().specs.len(), 2, "a new name restarted the transport");
+    assert_eq!(seen.borrow().updates.len(), 1);
     rpc(&mut b, "paycore.contacts.set", json!({"key": hex(&contact(3)?), "name": "Carol"}))?.checked()?;
     let list = rpc(&mut b, "paycore.contacts.list", json!({}))?.checked()?;
     assert_eq!((*(*(*list.get("contacts").checked()?).get(0).checked()?).get("name").checked()?), "Carol");
@@ -1491,8 +1661,10 @@ fn identity_and_contacts_drive_the_transport() -> TestResult {
     }
     rpc(&mut b, "paycore.contacts.remove", json!({"key": hex(&contact(3)?)}))?.checked()?;
     assert_eq!((*(*rpc(&mut b, "paycore.contacts.remove", json!({"key": hex(&contact(3)?)}))?.checked_error()?.get("data").checked()?).get("kind").checked()?), "not_found");
-    assert_eq!(seen.borrow().specs.len(), 4);
-    assert_eq!((*seen.borrow().specs.get(3).checked()?).2, vec![bob]);
+    let mut both = vec![bob, contact(3)?];
+    both.sort_unstable();
+    assert_eq!(seen.borrow().specs.len(), 1);
+    assert_eq!(seen.borrow().updates, vec![vec![bob], both, vec![bob]]);
 
     // an imported identity replaces the old one and the transport follows
     let theirs = nsec_encode(&secret(7)).checked()?;
@@ -1503,9 +1675,11 @@ fn identity_and_contacts_drive_the_transport() -> TestResult {
     assert_eq!((id.get("imported").checked()?, id.get("previous").checked()?), (&json!(true), &json!([npub_encode(&public).checked()?])));
     {
         let s = seen.borrow();
-        assert_eq!(s.specs.len(), 5);
-        assert_eq!((*s.specs.get(4).checked()?).0, secret(7));
-        assert_ne!((*s.specs.get(4).checked()?).1, (*s.specs.get(3).checked()?).1, "the store key did not follow the identity");
+        assert_eq!(s.specs.len(), 2);
+        let new = s.specs.get(1).checked()?;
+        assert_eq!(new.0, secret(7));
+        assert_eq!(new.2, vec![bob]);
+        assert_ne!(new.1, (*s.specs.first().checked()?).1, "the store key did not follow the identity");
         assert_eq!(s.alive, 1);
         assert!(!s.overlap, "two transports were alive at once");
     }

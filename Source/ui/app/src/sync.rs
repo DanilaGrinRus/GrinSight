@@ -121,6 +121,7 @@ pub(crate) struct Facts {
     pub direct_chat: bool,
     pub socks_chat: bool,
     pub payments_without_tor: bool,
+    pub legacy_bridges_unreadable: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -806,13 +807,13 @@ pub(crate) fn tor_lines(f: &Facts, direct: bool) -> ((String, bool), (String, bo
         (tr("Messages (Nostr): switched off — payments to contacts go by hand", "Сообщения (Nostr): выключены — платежи контактам передаются вручную"), false)
     } else if (f.direct_chat || f.socks_chat) && f.answered {
         match f.transport.phase.as_str() {
-            "ready" if f.socks_chat && f.transport.problem.is_empty() => ("SOCKS5".into(), true),
+            "ready" if f.socks_chat && f.transport.problem.is_empty() => ("SOCKS5", true),
             "ready" if f.transport.problem.is_empty() => (tr("Chat service ready. Direct connections expose your IP to the relay.", "Служба чата готова. При прямом подключении релей видит ваш IP."), true),
-            "none" => (tr("Create a message key under My details to start chat.", "Для переписки создайте ключ сообщений в «Моих реквизитах».").into(), false),
-            "starting" if f.socks_chat => ("SOCKS5…".into(), false),
+            "none" => (tr("Create a message key under My details to start chat.", "Для переписки создайте ключ сообщений в «Моих реквизитах»."), false),
+            "starting" if f.socks_chat => ("SOCKS5…", false),
             _ if f.socks_chat => (tr("Check the relay list and proxy address (IP:port).", "Проверьте список релеев и адрес прокси (IP:порт)."), false),
-            "starting" => (tr("Connecting directly to the chat relay…", "Подключение к релею чата напрямую…").into(), false),
-            _ => (tr("Direct chat is unavailable. Check the relay settings.", "Прямой чат недоступен. Проверьте настройки релея.").into(), false),
+            "starting" => (tr("Connecting directly to the chat relay…", "Подключение к релею чата напрямую…"), false),
+            _ => (tr("Direct chat is unavailable. Check the relay settings.", "Прямой чат недоступен. Проверьте настройки релея."), false),
         }
     } else if f.tor_off {
         (tr("Messages (Nostr): do not work without Tor — payments go by hand", "Сообщения (Nostr): без Tor не работают — платежи передаются вручную"), false)
@@ -907,6 +908,9 @@ pub(crate) fn address_line(f: &Facts) -> (String, bool) {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Kind {
     NoAnswer,
+    OfflineConnection,
+    RelayProbeFallback,
+    LegacyBridgesUnreadable,
     NoChain,
     ChainDown,
     /// O66: the chain process cannot start because another one holds its files.
@@ -980,6 +984,9 @@ pub(crate) fn troubles(f: &Facts) -> Vec<Trouble> {
         return vec![one(Kind::NoAnswer, "")];
     }
     let mut out = Vec::new();
+    if f.legacy_bridges_unreadable {
+        out.push(one(Kind::LegacyBridgesUnreadable, ""));
+    }
     if !f.chain.configured {
         out.push(one(Kind::NoChain, ""));
     } else if f.chain.problem.contains(CHAIN_HELD) || f.chain.error.contains(CHAIN_HELD) {
@@ -1017,6 +1024,18 @@ pub(crate) fn words(kind: Kind) -> (&'static str, &'static str) {
         Kind::NoAnswer => (
             tr("The wallet does not answer", "Кошелёк не отвечает"),
             tr("Wait a few seconds. If it stays, lock the wallet and open it again.", "Подождите несколько секунд. Если не проходит — выйдите и откройте кошелёк снова."),
+        ),
+        Kind::OfflineConnection => (
+            tr("No connection", "Нет подключения"),
+            tr("The wallet shows saved data.", "Кошелёк показывает сохранённые данные."),
+        ),
+        Kind::RelayProbeFallback => (
+            tr("No Nostr relays answered", "Ни один релей Nostr не ответил"),
+            tr("The wallet will use its built-in relays. Check them in connection settings.", "Кошелёк будет использовать встроенные релеи. Их можно проверить в настройках подключения."),
+        ),
+        Kind::LegacyBridgesUnreadable => (
+            tr("Could not import the old Tor bridges", "Не удалось перенести прежние мосты Tor"),
+            tr("The old bridge file could not be read. The wallet chose Tor without bridges during the update. You can choose bridges in connection settings.", "Старый файл мостов не удалось прочитать. При обновлении кошелёк выбрал Tor без мостов. Мосты можно выбрать в настройках подключения."),
         ),
         Kind::NoChain => (
             tr("The network check is missing", "Нет проверки сети"),

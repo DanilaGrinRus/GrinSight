@@ -101,7 +101,7 @@ impl HostOnion {
             turn: 0,
             requests: RequestIds::default(),
         };
-        if crate::chain::tor_is_off(&onion.given.off) {
+        if !onion.given.off.onion_allowed() {
             onion.stage = Stage::Down(Instant::now(), TOR_OFF.to_string());
         } else {
             onion.launch();
@@ -117,7 +117,7 @@ impl HostOnion {
             data_dir: self.given.data_dir.clone(),
             listen: true,
             // read at every start: a change is taken up when the process is next started
-            tor_bridges: crate::tor_bridges::text(),
+            tor_bridges: self.given.off.bridge_text(),
         };
         self.failed_since = None;
         self.tries = self.tries.saturating_add(1);
@@ -137,7 +137,7 @@ impl HostOnion {
     fn live(&mut self) -> Option<&mut PipeOnion> {
         // K193: with Tor switched off there is no process - the one that
         // ran is let go at once; switched back on, one is started at once
-        if crate::chain::tor_is_off(&self.given.off) {
+        if !self.given.off.onion_allowed() {
             if !matches!(&self.stage, Stage::Down(_, why) if why == TOR_OFF) {
                 self.down(TOR_OFF);
             }
@@ -187,6 +187,9 @@ impl HostOnion {
 }
 
 impl Onion for HostOnion {
+    fn suspend_network(&mut self) {
+        self.down(TOR_OFF);
+    }
     fn post(&mut self, ticket: &[u8; 16], to: &[u8; 32], body: &str) -> bool {
         self.live().is_some_and(|onion| onion.post(ticket, to, body))
     }

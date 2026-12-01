@@ -58,6 +58,10 @@ impl Stub {
     }
 }
 impl Mailbox for Stub {
+    fn set_contacts(&mut self, _contacts: &[[u8; 32]]) -> Result<(), String> {
+        Ok(())
+    }
+
     fn seal(&mut self, to: &[u8; 32], text: &str) -> Result<Envelope, String> {
         if *to == [0xDD; 32] {
             std::process::exit(3);
@@ -153,6 +157,16 @@ pub fn run() {
             Some(shared) => PathBuf::from(shared),
             None => PathBuf::from(&config.data_dir),
         };
+        if dir.join("ready-after-chain-next").exists() {
+            use std::time::{Duration, Instant};
+            let started = Instant::now();
+            while !dir.join("next-waiting").exists() {
+                if started.elapsed() >= Duration::from_secs(8) {
+                    return Err("the test chain did not start its request".into());
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        }
         // Tor bridges it was given, kept for the tests to look at
         if !config.tor_bridges.is_empty() {
             let _ = std::fs::create_dir_all(&config.data_dir);

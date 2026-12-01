@@ -502,6 +502,7 @@ msgstr "목록의 연락처 {}: {} 그 앞에 추가됨: {}"
 msgid "Contacts"
 msgstr "연락처"
 
+#. runtime
 msgid "Conversation"
 msgstr "대화"
 
@@ -4154,6 +4155,7 @@ msgstr "연결 경로 숨기기"
 msgid "Hide the message key QR code"
 msgstr "메시지 키 QR 코드 숨기기"
 
+#. runtime
 msgid "Nostr relays"
 msgstr "Nostr 릴레이"
 
@@ -4466,6 +4468,79 @@ msgstr "직접 연결"
 msgid "Nostr settings changed in another window. Reopen the editor and try again."
 msgstr "다른 창에서 Nostr 설정이 변경되었습니다. 편집기를 다시 열고 다시 시도하세요."
 
+msgid "Set up Tor and Nostr automatically?"
+msgstr "Tor와 Nostr를 자동으로 설정할까요?"
+
+msgid "Yes"
+msgstr "예"
+
+msgid "The wallet will try each way to reach Tor in turn: directly, through obfs4 and Snowflake bridges. It will also check which Nostr relays answer. This usually takes 1–2 minutes. The working way is remembered; you can change it in Settings, under Connection."
+msgstr "지갑이 Tor 직접 연결, obfs4 브리지, Snowflake 브리지를 순서대로 시도하고 어떤 Nostr 릴레이가 응답하는지 확인합니다. 보통 1~2분 걸립니다. 연결에 성공한 방식은 저장되며 설정의 ‘연결’에서 변경할 수 있습니다."
+
+msgid "If you choose No, Grin nodes and Nostr relays will see your device's IP address."
+msgstr "‘아니요’를 선택하면 Grin 노드와 Nostr 릴레이에 기기의 IP 주소가 보입니다."
+
+msgid "Start syncing the wallet while the check runs?"
+msgstr "확인하는 동안 지갑 동기화를 시작할까요?"
+
+msgid "Until the check ends, the wallet will contact Grin nodes directly, and they will see your device's IP address. If you wait, your data updates in 1–2 minutes."
+msgstr "확인이 끝날 때까지 지갑은 Grin 노드에 직접 연결하며, 노드에 기기의 IP 주소가 보입니다. 기다리면 1~2분 후에 데이터가 업데이트됩니다."
+
+msgid "Nostr and outgoing payments wait until the check ends."
+msgstr "확인이 끝날 때까지 Nostr 연결과 결제 전송을 보류합니다."
+
+msgid "Start now"
+msgstr "지금 시작"
+
+msgid "Wait for the check"
+msgstr "확인이 끝날 때까지 대기"
+
+msgid "Checking the connection…"
+msgstr "연결 확인 중…"
+
+msgid "Connection set up: {} · relays: {} of {}"
+msgstr "연결 설정 완료: {} · 릴레이: {} / {}"
+
+msgid "Tor did not work directly or through bridges. Work without Tor?"
+msgstr "직접 연결과 브리지를 통한 Tor 연결이 모두 실패했습니다. Tor 없이 계속할까요?"
+
+msgid "Work without Tor"
+msgstr "Tor 없이 계속"
+
+msgid "Don't connect"
+msgstr "연결하지 않기"
+
+msgid "Check interrupted"
+msgstr "확인 중단됨"
+
+msgid "Check again"
+msgstr "다시 확인"
+
+#. runtime
+msgid "No Nostr relays answered"
+msgstr "응답한 Nostr 릴레이가 없습니다"
+
+#. runtime
+msgid "The wallet will use its built-in relays. Check them in connection settings."
+msgstr "지갑은 기본 릴레이를 사용합니다. 연결 설정에서 확인할 수 있습니다."
+
+#. runtime
+msgid "The wallet shows saved data."
+msgstr "지갑에 저장된 데이터가 표시됩니다."
+
+#. runtime
+msgid "No connection"
+msgstr "연결 없음"
+
+msgid "Without Tor, Grin nodes and Nostr relays see your device's address. You can turn Tor on in Settings, under Connection."
+msgstr "Tor를 사용하지 않으면 Grin 노드와 Nostr 릴레이에 기기의 주소가 보입니다. 설정의 ‘연결’에서 Tor를 사용할 수 있습니다."
+
+msgid "Checks GitHub through Tor. Does not work without Tor."
+msgstr "Tor를 통해 GitHub를 확인합니다. Tor 없이는 작동하지 않습니다."
+
+msgid "Checking the password…"
+msgstr "비밀번호 확인 중…"
+
 msgid "Loading wallet data…"
 msgstr "지갑 데이터를 불러오는 중…"
 
@@ -4758,3 +4833,1261 @@ msgstr "대조하기"
 
 msgid "The contact will get a hint to compare the code on their side."
 msgstr "상대에게 확인 코드를 대조하라는 안내가 표시됩니다。"
+
+msgid "Bridges: bridges.torproject.org, @GetBridgesBot in Telegram, or an email to bridges@torproject.org."
+msgstr "bridges.torproject.org, Telegram의 @GetBridgesBot 또는 bridges@torproject.org 이메일에서 브리지를 받을 수 있습니다."
+
+msgid "Check the connection"
+msgstr "연결 확인"
+
+msgid "Checking the connection"
+msgstr "연결 확인 중"
+
+#. runtime
+msgid "GitHub replied through {}. Grin nodes and Nostr relays are still unverified."
+msgstr "GitHub가 {} 경로로 응답했습니다. Grin 노드와 Nostr 릴레이는 아직 확인하지 않았습니다."
+
+msgid "How to connect to the network"
+msgstr "네트워크 연결 방식"
+
+msgid "You previously used the wallet without Tor. Confirm your choice: check Tor or work directly."
+msgstr "이전에 Tor 없이 연결했습니다. Tor를 확인하거나 직접 연결을 선택하세요."
+
+#. runtime
+msgid "Could not import the old Tor bridges"
+msgstr "이전 Tor 브리지를 가져올 수 없습니다"
+
+#. runtime
+msgid "The old bridge file could not be read. The wallet chose Tor without bridges during the update. You can choose bridges in connection settings."
+msgstr "이전 브리지 파일을 읽을 수 없습니다. 업데이트 후 브리지 없이 Tor를 사용합니다. 연결 설정에서 브리지를 선택할 수 있습니다."
+
+#. runtime
+msgid "No attempt received a reply from GitHub through Tor."
+msgstr "Tor를 통한 모든 시도에서 GitHub 응답을 받지 못했습니다."
+
+msgid "Skip this way"
+msgstr "이 방법은 사용하지 않기"
+
+msgid "Start with bridges where Tor is blocked"
+msgstr "Tor가 차단된 곳에서는 브리지부터 사용"
+
+#. runtime
+msgid "The connection check could not start."
+msgstr "연결 확인을 시작하지 못했습니다."
+
+#. runtime
+msgid "The connection preference could not be saved."
+msgstr "연결 설정을 저장하지 못했습니다."
+
+msgid "Through a separate Tor connection, the wallet asks GitHub for the latest release. It tries your saved route before the alternatives."
+msgstr "지갑이 별도의 Tor 연결을 통해 GitHub에서 최신 버전을 조회합니다. 저장된 경로를 먼저 시도합니다."
+
+msgid "Tor is blocked here — start with bridges"
+msgstr "여기서는 Tor가 차단됩니다. 브리지부터 사용"
+
+#. runtime
+msgid "Tor without bridges"
+msgstr "브리지 없는 Tor"
+
+msgid "Tor works for me, or I don't know"
+msgstr "Tor를 사용할 수 있거나 잘 모르겠습니다"
+
+msgid "Try Tor and bridges through an independent connection."
+msgstr "별도의 연결을 통해 Tor와 브리지를 확인합니다."
+
+#. runtime
+msgid "Trying: {}"
+msgstr "시도 중: {}"
+
+msgid "Where Tor is blocked, trying it directly does not help and your provider can see it."
+msgstr "Tor가 차단된 곳에서는 브리지 없는 연결을 시도해도 소용없으며 인터넷 제공업체가 이를 볼 수 있습니다."
+
+#. runtime
+msgid "obfs4 bridges"
+msgstr "obfs4 브리지"
+
+#. runtime
+msgid "your bridges"
+msgstr "내 브리지"
+
+#. runtime
+msgid "{} s of {} s"
+msgstr "{}초 / {}초"
+
+#. runtime
+msgid "Already in contacts: {}"
+msgstr "이미 연락처에 있음: {}"
+
+msgid "Confirm address update"
+msgstr "주소 변경 확인"
+
+msgid "Copy link"
+msgstr "링크 복사"
+
+#. runtime
+msgid "Could not open Android sharing. You can copy the link."
+msgstr "Android 공유 창을 열지 못했습니다. 링크를 복사할 수 있습니다."
+
+msgid "Create a Nostr message key in My details to make a contact card."
+msgstr "연락처 카드를 만들려면 ‘내 정보’에서 Nostr 메시지 키를 생성하세요."
+
+msgid "Current address"
+msgstr "현재 주소"
+
+msgid "Filled in from a contact card"
+msgstr "연락처 카드에서 자동 입력"
+
+msgid "Make sure {} sent this link themselves. Then compare the six words — that gives “check code compared”."
+msgstr "{} 본인이 보낸 링크인지 확인하세요. 6개의 단어를 비교한 뒤 ‘확인 코드 대조 완료’로 표시하세요."
+
+msgid "My contact card"
+msgstr "내 연락처 카드"
+
+msgid "Name on the card"
+msgstr "카드에 표시할 이름"
+
+msgid "New address"
+msgstr "새 주소"
+
+msgid "Paste contact card"
+msgstr "연락처 카드 붙여넣기"
+
+msgid "Save contact"
+msgstr "연락처 저장"
+
+msgid "Share"
+msgstr "공유"
+
+msgid "The card holds only public details. Still compare the six check words in person or by phone."
+msgstr "카드에는 공개 정보만 들어 있습니다. 확인용 단어 6개는 직접 만나거나 전화로 비교하세요."
+
+#. runtime
+msgid "The contact changed. Paste the card again to review it."
+msgstr "연락처가 변경되었습니다. 카드를 다시 붙여넣어 확인하세요."
+
+#. runtime
+msgid "This is not a GrinSight contact card"
+msgstr "GrinSight 연락처 카드가 아닙니다"
+
+#. runtime
+msgid "This is your own contact card"
+msgstr "내 연락처 카드입니다"
+
+msgid "Update address"
+msgstr "주소 업데이트"
+
+msgid "Updating the address clears the contact’s check mark."
+msgstr "주소가 변경되면 연락처의 확인 표시가 지워집니다."
+
+msgid "Enter a name of 1 to 40 characters without line breaks or control characters."
+msgstr "줄을 나누거나 제어 문자를 넣지 말고 1~40자의 이름을 입력하세요."
+
+msgid "the contact"
+msgstr "연락처"
+
+#. runtime
+msgid "Choose the original contact to send this payment again."
+msgstr "이 결제를 다시 보내려면 원래 연락처를 선택하세요."
+
+msgid "Hide other delivery methods"
+msgstr "다른 전달 방법 숨기기"
+
+#. runtime
+msgid "In a block"
+msgstr "블록에 포함됨"
+
+#. runtime
+msgid "Keep the wallet unlocked until {} replies: otherwise the reply cannot be signed."
+msgstr "{}의 응답이 올 때까지 지갑을 열어 두세요. 지갑이 잠기면 응답에 서명할 수 없습니다."
+
+#. runtime
+msgid "Not delivered: Tor is not connecting. The payment waits in the queue, the money is reserved."
+msgstr "전달되지 않음: Tor에 연결되지 않습니다. 결제는 대기 중이며 자금은 예약되어 있습니다."
+
+msgid "Other delivery methods"
+msgstr "다른 전달 방법"
+
+msgid "Pass on as text"
+msgstr "텍스트로 전달"
+
+msgid "Payment actions"
+msgstr "결제 작업"
+
+#. runtime
+msgid "Queued for {}"
+msgstr "{}에게 전송 대기 중"
+
+msgid "Saving this changes the relay connection for all Nostr chats. To deliver pending Nostr payments directly, also enable payments without Tor."
+msgstr "저장하면 모든 Nostr 대화의 릴레이 연결이 변경됩니다. 대기 중인 Nostr 결제를 직접 보내려면 Tor 없는 결제도 허용하세요."
+
+msgid "Send again"
+msgstr "다시 보내기"
+
+msgid "Send to the network directly…"
+msgstr "네트워크로 직접 전송…"
+
+#. runtime
+msgid "Sent: {}"
+msgstr "전송 완료: {}"
+
+msgid "Sign contacts' replies automatically"
+msgstr "연락처의 응답에 자동으로 서명"
+
+msgid "Sign the reply automatically"
+msgstr "답장 자동 서명"
+
+#. runtime
+msgid "Signed but not sent to the network: Tor is not connecting. The wallet keeps trying."
+msgstr "서명했지만 아직 네트워크로 전송되지 않았습니다. Tor에 연결할 수 없어 계속 시도 중입니다."
+
+#. runtime
+msgid "Signed · in the network"
+msgstr "서명됨 · 네트워크에 전송됨"
+
+#. runtime
+msgid "Signed · waiting for the network"
+msgstr "서명됨 · 네트워크 대기 중"
+
+#. runtime
+msgid "Signing session ended"
+msgstr "서명 세션 종료"
+
+msgid "The money is reserved until the payment is completed or cancelled."
+msgstr "결제가 완료되거나 취소될 때까지 자금이 예약됩니다."
+
+#. runtime
+msgid "The payment did not finish: the wallet was locked before signing {}'s reply. The money is reserved."
+msgstr "결제가 완료되지 않았습니다. {}의 응답에 서명하기 전에 지갑이 잠겼습니다. 자금은 계속 예약되어 있습니다."
+
+#. runtime
+msgid "The previous payment was cancelled. The new one could not be prepared: {}"
+msgstr "이전 결제가 취소되었습니다. 새 결제를 준비하지 못했습니다: {}"
+
+#. runtime
+msgid "The reply did not match this payment. Ask the contact for the correct reply before signing."
+msgstr "응답이 이 결제와 일치하지 않습니다. 서명하기 전에 연락처에 올바른 응답을 요청하세요."
+
+msgid "The wallet checks {}'s reply and signs it without you if the amount and fee are the same."
+msgstr "지갑이 {}의 응답을 확인하고 금액과 수수료가 같으면 자동으로 서명합니다."
+
+msgid "Tor bridges ›"
+msgstr "Tor 브리지 ›"
+
+msgid "Tor has not connected yet: the payment goes when there is a connection"
+msgstr "Tor에 아직 연결되지 않았습니다. 연결되면 결제가 전송됩니다."
+
+msgid "Try Tor bridges"
+msgstr "Tor 브리지 시도"
+
+msgid "Via Nostr directly…"
+msgstr "Nostr로 직접 연결…"
+
+#. runtime
+msgid "We sign the reply"
+msgstr "응답에 자동으로 서명"
+
+msgid "With Tor bridges the Nostr relay cannot see your IP. With a direct connection it can. To deliver as text, send it yourself and paste the reply here."
+msgstr "Tor 브리지로 연결하면 Nostr 릴레이에서 IP를 볼 수 없습니다. 직접 연결하면 볼 수 있습니다. 텍스트를 직접 전달한 뒤 응답을 여기에 붙여넣으세요."
+
+#. runtime
+msgid "sending · {}"
+msgstr "보내기 · {}"
+
+#. runtime
+msgid "{} is replying"
+msgstr "{} 응답 중"
+
+#. runtime
+msgid "{}'s reply has arrived. We sign it once the wallet has checked the network."
+msgstr "{}의 응답을 받았습니다. 지갑이 네트워크를 검증한 뒤 서명합니다."
+
+msgid "The contact name was shortened to fit."
+msgstr "연락처 이름의 길이 제한으로 이름을 줄여 입력했습니다."
+
+#. runtime
+msgid "The previous payment was cancelled. The wallet could not confirm whether it prepared the new payment. Check All operations before sending again."
+msgstr "이전 결제가 취소되었습니다. 새 결제를 준비했는지 확인할 수 없습니다. 다시 보내기 전에 ‘모든 작업’을 확인하세요."
+
+msgid "Applying the connection…"
+msgstr "연결 설정 적용 중…"
+
+msgid "Back to Tor"
+msgstr "Tor로 돌아가기"
+
+msgid "Changing this setting opens a confirmation for the wallet's whole connection."
+msgstr "확인하면 지갑 전체의 연결이 변경됩니다."
+
+msgid "Don't ask again, work directly"
+msgstr "다시 묻지 않고 직접 연결"
+
+msgid "Not now"
+msgstr "나중에"
+
+msgid "Own bridges…"
+msgstr "내 브리지…"
+
+msgid "The wallet checks a Grin node and a Nostr relay over the same Tor route. It tries your saved route first."
+msgstr "지갑은 같은 Tor 경로에서 Grin 노드와 Nostr 릴레이를 확인합니다. 저장한 경로를 먼저 시도합니다."
+
+msgid "Try later"
+msgstr "나중에 시도"
+
+msgid "Without Tor, Grin nodes and Nostr relays see your IP address. Receiving at a grin1 address requires Tor. Contact payments and manual Slatepack are available."
+msgstr "Tor 없이 연결하면 Grin 노드와 Nostr 릴레이가 IP 주소를 볼 수 있습니다. grin1 주소로 받으려면 Tor가 필요합니다. 연락처 결제와 수동 Slatepack을 사용할 수 있습니다."
+
+msgid "Without a network the wallet shows its saved balance and history."
+msgstr "연결이 없으면 저장한 잔액과 기록을 표시합니다."
+
+msgid "Work directly"
+msgstr "직접 연결"
+
+msgid "Work directly…"
+msgstr "직접 연결…"
+
+#. runtime
+msgid "A node answered, Nostr relays are unreachable."
+msgstr "노드가 응답했습니다. Nostr 릴레이에 연결할 수 없습니다."
+
+#. runtime
+msgid "Connection: direct · chosen {}"
+msgstr "직접 연결 · 선택일 {}"
+
+#. runtime
+msgid "Connection: waiting for a route"
+msgstr "연결 경로 대기 중"
+
+#. runtime
+msgid "Connection: {} · checked {}"
+msgstr "연결: {} · 확인일 {}"
+
+#. runtime
+msgid "Connection: {} · awaiting verification"
+msgstr "연결: {} · 확인 대기"
+
+#. runtime
+msgid "No Grin node replied through the tested Tor routes."
+msgstr "확인한 Tor 경로에서 Grin 노드의 응답이 없습니다."
+
+#. runtime
+msgid "Tor is available again via {}. Back to Tor?"
+msgstr "{} 경로로 Tor를 다시 사용할 수 있습니다. Tor로 돌아갈까요?"
+
+#. runtime
+msgid "Tor via {} · node and Nostr relay checked"
+msgstr "Tor 경로 {} · 노드와 Nostr 릴레이 확인"
+
+#. runtime
+msgid "Tor via {} · node checked"
+msgstr "Tor 경로 {} · 노드 확인"
+
+#. runtime
+msgid "Signed and waiting for a block. You can share this text as proof of your signature. Until the payment reaches a block, you can try to take it back."
+msgstr "서명된 결제가 블록에 들어가기를 기다리고 있습니다. 이 텍스트를 서명 증명으로 공유할 수 있습니다. 블록에 들어가기 전에는 회수를 시도할 수 있습니다."
+
+msgid "Waiting for a connection. The wallet keeps this signed payment in its queue."
+msgstr "연결 대기 중입니다. 지갑은 서명된 결제를 대기열에 유지합니다."
+
+msgid "The wallet is sending directly. Grin nodes can see your IP address."
+msgstr "지갑에서 직접 전송합니다. Grin 노드가 IP 주소를 볼 수 있습니다."
+
+msgid "The wallet keeps trying to send the payment through the chosen Tor route."
+msgstr "지갑이 선택한 Tor 경로를 통해 결제 전송을 재시도합니다."
+
+msgid "1 day"
+msgstr "1일"
+
+msgid "2FA code"
+msgstr "2FA 코드"
+
+msgid "30 days"
+msgstr "30일"
+
+msgid "7 days"
+msgstr "7일"
+
+msgid "Accepted by a relay"
+msgstr "릴레이가 수락함"
+
+msgid "Add to contacts"
+msgstr "연락처에 추가"
+
+msgid "Allow direct classifieds"
+msgstr "게시판 직접 연결 허용"
+
+msgid "Amount in GRIN"
+msgstr "GRIN 금액"
+
+msgid "An action is already in progress."
+msgstr "이미 처리 중인 작업이 있습니다."
+
+msgid "An unfilled order can be cancelled before it executes. Any unfilled remainder is cancelled at its selected deadline."
+msgstr "체결되지 않은 주문은 체결 전에 취소할 수 있습니다. 미체결 잔량은 선택한 기한에 취소됩니다."
+
+msgid "Archived"
+msgstr "보관됨"
+
+#. runtime
+msgid "Ask your contact for a new signed GlauxMail invitation (glaux3)."
+msgstr "연락처에 새로 서명한 GlauxMail 초대(glaux3)를 요청하세요."
+
+msgid "Asset"
+msgstr "자산"
+
+msgid "Atomic swap GRIN ↔ BTC"
+msgstr "GRIN ↔ BTC 아토믹 스왑"
+
+#. runtime
+msgid "Best ask"
+msgstr "최우선 매도 호가"
+
+#. runtime
+msgid "Best bid"
+msgstr "최우선 매수 호가"
+
+msgid "Board"
+msgstr "게시판"
+
+msgid "Buying"
+msgstr "구매"
+
+msgid "Cancel withdrawal"
+msgstr "출금 취소"
+
+msgid "Chat"
+msgstr "대화"
+
+msgid "Check the address: a withdrawal cannot be reversed."
+msgstr "주소를 확인하세요. 출금은 되돌릴 수 없습니다."
+
+msgid "Check the amount and required details."
+msgstr "금액과 필수 정보를 확인하세요."
+
+msgid "Check the listing title, price and tags."
+msgstr "게시글 제목, 가격, 태그를 확인하세요."
+
+msgid "Classifieds"
+msgstr "거래 게시판"
+
+msgid "Classifieds are offline."
+msgstr "게시판이 오프라인입니다."
+
+msgid "Classifieds need separate permission to connect directly."
+msgstr "게시판 직접 연결에는 별도 허용이 필요합니다."
+
+msgid "Coming soon"
+msgstr "추후 지원"
+
+msgid "Communication"
+msgstr "소통"
+
+msgid "Computing proof of work…"
+msgstr "작업 증명 계산 중…"
+
+msgid "Confirm"
+msgstr "확인"
+
+msgid "Confirm limit order"
+msgstr "지정가 주문 확인"
+
+msgid "Confirm withdrawal"
+msgstr "출금 확인"
+
+msgid "Connecting…"
+msgstr "연결 중…"
+
+msgid "Contact card"
+msgstr "연락처 카드"
+
+msgid "Contact offers a direct channel"
+msgstr "연락처가 직접 채널을 제안합니다"
+
+msgid "Create invitation"
+msgstr "초대 만들기"
+
+msgid "Create your exchange account, confirm email and enable 2FA on its website. Withdrawals require 2FA."
+msgstr "거래소 웹사이트에서 가입하고 이메일을 확인한 후 2FA를 켜세요. 출금에는 2FA가 필요합니다."
+
+msgid "Currency exchange"
+msgstr "자산 교환"
+
+#. runtime
+msgid "Deposit in progress"
+msgstr "입금 처리 중"
+
+#. runtime
+msgid "Deposit status unknown"
+msgstr "입금 상태를 알 수 없음"
+
+msgid "Deposit to OrkoSwap"
+msgstr "OrkoSwap에 입금"
+
+msgid "Deposit → order → execution → withdrawal"
+msgstr "입금 → 주문 → 체결 → 출금"
+
+#. runtime
+msgid "Deposits closed"
+msgstr "입금 중단"
+
+#. runtime
+msgid "Deposits open"
+msgstr "입금 가능"
+
+msgid "Description"
+msgstr "설명"
+
+msgid "During the deal, the funds are held by the exchange. This is not an atomic swap."
+msgstr "거래 중 자금은 거래소에 보관됩니다. 아토믹 스왑이 아닙니다."
+
+msgid "Enable classifieds"
+msgstr "거래 게시판 활성화"
+
+msgid "Enable exchange via OrkoSwap"
+msgstr "OrkoSwap 교환 활성화"
+
+msgid "Enable module"
+msgstr "모듈 활성화"
+
+#. runtime
+msgid "Enable the listener and enter an invitation address first."
+msgstr "먼저 수신기를 켜고 초대 주소를 입력하세요."
+
+msgid "Exchange"
+msgstr "교환"
+
+msgid "Exchange in progress"
+msgstr "교환 처리 중"
+
+msgid "Exchange password"
+msgstr "거래소 비밀번호"
+
+#. runtime
+msgid "Exchange quote unavailable"
+msgstr "거래소 시세를 확인할 수 없음"
+
+msgid "Exchange requests are temporarily limited."
+msgstr "거래소 요청이 일시적으로 제한되었습니다."
+
+msgid "Exchange username"
+msgstr "거래소 사용자 이름"
+
+msgid "Exchange via an exchange service"
+msgstr "거래소를 통해 교환"
+
+#. runtime
+msgid "Executing exchange"
+msgstr "교환 실행 중"
+
+#. runtime
+msgid "Expires"
+msgstr "만료"
+
+msgid "Extend for 30 days"
+msgstr "30일 연장"
+
+msgid "Forget exchange login"
+msgstr "거래소 로그인 정보 삭제"
+
+msgid "Fresh 2FA code"
+msgstr "새 2FA 코드"
+
+msgid "Funds already deposited remain at OrkoSwap."
+msgstr "이미 입금한 자금은 OrkoSwap에 남습니다."
+
+msgid "Funds held by the exchange"
+msgstr "거래소 보유 자금"
+
+msgid "I have read this"
+msgstr "내용을 읽었습니다"
+
+msgid "Invitation validity"
+msgstr "초대 유효 기간"
+
+msgid "Jobs"
+msgstr "일자리"
+
+msgid "Limit orders are unavailable until price and quantity rules are confirmed."
+msgstr "가격과 수량 규칙을 확인하기 전에는 지정가 주문을 사용할 수 없습니다."
+
+msgid "Limit price"
+msgstr "지정 가격"
+
+#. runtime
+msgid "Listing conversation"
+msgstr "게시글 대화"
+
+msgid "Listing title"
+msgstr "게시글 제목"
+
+msgid "Listings and replies use their own keys. You decide when to share your contact details."
+msgstr "게시글과 답글은 각각 전용 키를 사용합니다. 연락처 공유 시점은 직접 정할 수 있습니다."
+
+#. runtime
+msgid "Manual invitation"
+msgstr "수동 초대"
+
+msgid "Market"
+msgstr "시장"
+
+msgid "Mine"
+msgstr "내 글"
+
+msgid "Minimum deposit"
+msgstr "최소 입금액"
+
+msgid "Modules"
+msgstr "모듈"
+
+msgid "My invitations"
+msgstr "내 초대"
+
+msgid "My listings"
+msgstr "내 게시글"
+
+msgid "Negotiable"
+msgstr "협의 가능"
+
+msgid "New listing"
+msgstr "새 게시글"
+
+msgid "Next possible request"
+msgstr "다음 요청까지"
+
+msgid "No expiration"
+msgstr "만료 없음"
+
+msgid "No invitations to show."
+msgstr "표시할 초대가 없습니다."
+
+msgid "No listings to show."
+msgstr "표시할 게시글이 없습니다."
+
+msgid "No middleman: both transfers go through or neither does. Your coins come back after the deadline."
+msgstr "중개자 없이 두 전송이 모두 이루어지거나 모두 취소됩니다. 기한이 지나면 코인을 돌려받습니다."
+
+msgid "No saved listings yet."
+msgstr "저장된 게시글이 아직 없습니다."
+
+#. runtime
+msgid "No trades in the last 24 hours"
+msgstr "최근 24시간 체결 없음"
+
+msgid "Offer a direct GlauxMail channel"
+msgstr "GlauxMail 직접 채널 제안"
+
+msgid "Only listings with proof of work are shown. The feed stays in memory. Images and links are not loaded."
+msgstr "작업 증명이 있는 게시글만 표시됩니다. 목록은 메모리에만 남습니다. 이미지와 링크는 불러오지 않습니다."
+
+#. runtime
+msgid "Order in progress"
+msgstr "주문 처리 중"
+
+#. runtime
+msgid "Order outcome is unknown"
+msgstr "주문 결과를 알 수 없음"
+
+msgid "OrkoSwap is a separate service. It uses Tor and holds funds during the deal."
+msgstr "OrkoSwap은 별도 서비스입니다. Tor로 연결하며 거래 중 자금을 보관합니다."
+
+msgid "OrkoSwap learns your account, email, amounts and on-chain output. If you withdraw to a grin1 address, it also learns that address."
+msgstr "OrkoSwap은 계정, 이메일, 금액, 온체인 출력을 알게 됩니다. grin1 주소로 출금하면 그 주소도 알게 됩니다."
+
+msgid "OrkoSwap needs Tor. The exchange is unavailable right now."
+msgstr "OrkoSwap에는 Tor가 필요합니다. 현재 거래소에 연결할 수 없습니다."
+
+msgid "Others, from other apps"
+msgstr "다른 앱의 게시글"
+
+#. runtime
+msgid "Partially filled order"
+msgstr "주문 일부 체결"
+
+msgid "Place"
+msgstr "장소"
+
+msgid "Price in GRIN"
+msgstr "GRIN 가격"
+
+msgid "Publish"
+msgstr "게시"
+
+msgid "Publish this listing directly"
+msgstr "이 게시글을 직접 연결로 게시"
+
+msgid "Publish through a direct connection?"
+msgstr "직접 연결로 게시할까요?"
+
+msgid "Quantity"
+msgstr "수량"
+
+msgid "Refresh exchange data"
+msgstr "거래소 데이터 새로 고침"
+
+msgid "Refresh market"
+msgstr "시장 새로 고침"
+
+msgid "Relay acceptance is unknown."
+msgstr "릴레이의 수락 여부를 알 수 없습니다."
+
+msgid "Remember exchange login"
+msgstr "거래소 로그인 기억"
+
+msgid "Replies"
+msgstr "답글"
+
+msgid "Reply"
+msgstr "답글 달기"
+
+msgid "Reply notifications"
+msgstr "답글 알림"
+
+#. runtime
+msgid "Reserve status unknown"
+msgstr "준비금 상태를 알 수 없음"
+
+#. runtime
+msgid "Reserves covered, according to OrkoSwap"
+msgstr "OrkoSwap 보고 기준 준비금 충족"
+
+#. runtime
+msgid "Reserves short, according to OrkoSwap"
+msgstr "OrkoSwap 보고 기준 준비금 부족"
+
+msgid "Review limit order"
+msgstr "지정가 주문 검토"
+
+msgid "Search listings"
+msgstr "게시글 검색"
+
+msgid "Selling"
+msgstr "판매"
+
+msgid "Send invitation"
+msgstr "초대 보내기"
+
+msgid "Send reply"
+msgstr "답글 보내기"
+
+msgid "Services"
+msgstr "서비스"
+
+msgid "Sign in to OrkoSwap"
+msgstr "OrkoSwap 로그인"
+
+msgid "Sign out of OrkoSwap"
+msgstr "OrkoSwap 로그아웃"
+
+msgid "Tags (up to five, separated by commas)"
+msgstr "태그(쉼표로 구분하여 최대 5개)"
+
+msgid "The board holds no money and takes no part in the deal."
+msgstr "게시판은 자금을 보관하거나 거래에 관여하지 않습니다."
+
+msgid "The connection is unavailable."
+msgstr "연결할 수 없습니다."
+
+msgid "The exchange session expired. Sign in again."
+msgstr "거래소 세션이 만료되었습니다. 다시 로그인하세요."
+
+#. runtime
+msgid "The invitation has expired, ask for a new one"
+msgstr "초대가 만료되었습니다. 새 초대를 요청하세요."
+
+msgid "The listing was not accepted."
+msgstr "게시글이 수락되지 않았습니다."
+
+msgid "The order outcome is unknown."
+msgstr "주문 결과를 알 수 없습니다."
+
+msgid "The other person will see your computer's IP address and port. Valid for 1 day."
+msgstr "상대방이 컴퓨터의 IP 주소와 포트를 볼 수 있습니다. 1일간 유효합니다."
+
+msgid "The request could not be completed."
+msgstr "요청을 완료하지 못했습니다."
+
+msgid "This action is not available in this build."
+msgstr "이 빌드에서는 해당 작업을 사용할 수 없습니다."
+
+msgid "Trade with someone from the board"
+msgstr "게시판에서 상대와 거래"
+
+msgid "Trading"
+msgstr "교환"
+
+msgid "Turn off direct classifieds"
+msgstr "게시판 직접 연결 끄기"
+
+msgid "Turning notifications off keeps replies in this listing’s conversation."
+msgstr "알림을 꺼도 답글은 게시글 대화에 남습니다."
+
+msgid "Via OrkoSwap"
+msgstr "OrkoSwap 이용"
+
+#. runtime
+msgid "Visible depth"
+msgstr "표시된 호가 잔량"
+
+#. runtime
+msgid "Waiting for the exchange operator"
+msgstr "거래소 운영자 처리 대기 중"
+
+msgid "We do not and cannot know who will use this and in which jurisdiction. The exchange and trading laws in your country are your responsibility."
+msgstr "이 기능을 누가 어느 관할 지역에서 사용하는지 저희는 알 수 없습니다. 거주 국가의 거래소 및 교환 관련 법률을 준수할 책임은 사용자에게 있습니다."
+
+msgid "We don't check listings or people."
+msgstr "게시글이나 이용자를 확인하지 않습니다."
+
+msgid "We have not confirmed an independent audit of OrkoSwap."
+msgstr "OrkoSwap에 대한 독립 감사를 확인하지 못했습니다."
+
+msgid "Withdraw"
+msgstr "내리기"
+
+msgid "Withdraw from OrkoSwap"
+msgstr "OrkoSwap에서 출금"
+
+msgid "Withdrawal address"
+msgstr "출금 주소"
+
+msgid "Withdrawal amount"
+msgstr "출금액"
+
+msgid "Withdrawal fee"
+msgstr "출금 수수료"
+
+#. runtime
+msgid "Withdrawal in progress"
+msgstr "출금 처리 중"
+
+#. runtime
+msgid "Withdrawal status unknown"
+msgstr "출금 상태를 알 수 없음"
+
+#. runtime
+msgid "Withdrawals closed"
+msgstr "출금 중단"
+
+#. runtime
+msgid "Withdrawals open"
+msgstr "출금 가능"
+
+msgid "Without Tor, the relay sees your device's address."
+msgstr "Tor 없이 연결하면 릴레이가 기기 주소를 볼 수 있습니다."
+
+msgid "Without Tor, the relay will see your device's address next to the listing and its replies."
+msgstr "Tor 없이 연결하면 릴레이가 기기 주소를 게시글과 답글에 연결할 수 있습니다."
+
+#. runtime
+msgid "You get"
+msgstr "받는 자산"
+
+msgid "You get at least"
+msgstr "최소 수령액"
+
+msgid "You give"
+msgstr "보내는 자산"
+
+msgid "Your reply"
+msgstr "내 답글"
+
+#. runtime
+msgid "Can we meet on Friday?"
+msgstr "금요일에 만날 수 있나요?"
+
+#. runtime
+msgid "Checking order outcome"
+msgstr "주문 결과 확인 중"
+
+#. runtime
+msgid "Moscow"
+msgstr "모스크바"
+
+#. runtime
+msgid "Office lamp"
+msgstr "책상 램프"
+
+#. runtime
+msgid "Working lamp with an adjustable arm."
+msgstr "각도를 조절할 수 있는 암이 달린 램프입니다."
+
+#. runtime
+msgid "Amount"
+msgstr "금액"
+
+msgid "Cancel deposit"
+msgstr "입금 취소"
+
+msgid "Confirm deposit"
+msgstr "입금 확인"
+
+msgid "Deposits and withdrawals are unavailable in this build."
+msgstr "이 빌드에서는 입금과 출금을 사용할 수 없습니다."
+
+#. runtime
+msgid "Fee"
+msgstr "수수료"
+
+msgid "Listings stay active for 30 days."
+msgstr "게시글은 30일 동안 유효합니다."
+
+msgid "Load older replies"
+msgstr "이전 답글 불러오기"
+
+msgid "No relays are configured for direct classifieds."
+msgstr "게시판에 직접 연결할 릴레이가 설정되지 않았습니다."
+
+msgid "Remove your wallet address and messaging key. Share contact details with a private contact card."
+msgstr "지갑 주소와 메시징 키를 지우세요. 연락처 정보는 비공개 연락처 카드로 공유하세요."
+
+#. runtime
+msgid "Review deposit"
+msgstr "입금 검토"
+
+#. runtime
+msgid "Review withdrawal"
+msgstr "출금 검토"
+
+msgid "The Tor connection to OrkoSwap is not available."
+msgstr "Tor를 통한 OrkoSwap 연결을 사용할 수 없습니다."
+
+msgid "The active listings limit has been reached."
+msgstr "활성 게시글 수가 한도에 도달했습니다."
+
+msgid "The module could not read its saved data."
+msgstr "모듈이 저장된 데이터를 읽지 못했습니다."
+
+msgid "The saved listings limit has been reached."
+msgstr "저장된 게시글 수가 한도에 도달했습니다."
+
+#. runtime
+msgid "Total debit"
+msgstr "총 차감액"
+
+msgid "Removal is not confirmed by a relay."
+msgstr "릴레이가 게시글 내리기를 확인하지 않았습니다."
+
+#. runtime
+msgid "Submitted, awaiting confirmation"
+msgstr "제출됨, 확인 대기 중"
+
+#. runtime
+msgid "Transfer outcome is unknown"
+msgstr "이체 결과를 알 수 없음"
+
+#. runtime
+msgid "Waiting for the verified chain"
+msgstr "검증된 체인 대기 중"
+
+msgid "At difficulty 16, nine in ten desktop proofs took about 20 ms or less in the benchmark. Relay response time varies."
+msgstr "데스크톱 시험에서 난이도 16의 작업 증명 열 건 중 아홉 건이 약 20ms 이내에 완료되었습니다. 릴레이 응답 시간은 달라질 수 있습니다."
+
+msgid "Receive other coins"
+msgstr "다른 코인 받기"
+
+msgid "Show addresses for other networks"
+msgstr "다른 네트워크의 주소 표시"
+
+msgid "Key for TronLink"
+msgstr "TronLink용 키"
+
+msgid "Key for Phantom"
+msgstr "Phantom용 키"
+
+msgid "Use only the matching network. Send TRX or USDT (TRC-20) to TRON, and SOL or USDC (SPL) to Solana."
+msgstr "반드시 해당 네트워크를 사용하세요. TRX 또는 USDT(TRC-20)는 TRON으로, SOL 또는 USDC(SPL)는 Solana로 보내세요."
+
+msgid "To spend these coins, use TronLink for TRON or Phantom for Solana. Fees require some TRX or SOL on that address. The issuer can freeze USDT and USDC."
+msgstr "이 코인을 사용하려면 TRON은 TronLink를, Solana는 Phantom을 사용하세요. 수수료를 내려면 해당 주소에 TRX 또는 SOL이 조금 필요합니다. 발행사는 USDT와 USDC를 동결할 수 있습니다."
+
+msgid "Loading addresses…"
+msgstr "주소를 불러오는 중…"
+
+msgid "The wallet could not load addresses."
+msgstr "지갑에서 주소를 불러올 수 없습니다."
+
+msgid "Import the key for this address in the other wallet. Restoring with the same 24 words shares your Grin wallet's words with another app."
+msgstr "다른 지갑에서 이 주소의 키를 가져오세요. 같은 24단어로 복원하면 다른 앱에 Grin 지갑의 단어를 전달하게 됩니다."
+
+msgid "Anyone who knows this key can spend coins at this address. It does not unlock your Grin keys."
+msgstr "이 키를 아는 사람은 해당 주소의 코인을 사용할 수 있습니다. 이 키로 Grin 키를 잠금 해제할 수는 없습니다."
+
+msgid "The key will be hidden in one minute."
+msgstr "1분 후에 키가 숨겨집니다."
+
+msgid "Hide key"
+msgstr "키 숨기기"
+
+msgid "The wallet could not show this key."
+msgstr "지갑에서 이 키를 표시할 수 없습니다."
+
+msgid "Show private key"
+msgstr "개인 키 표시"
+
+msgid "Addresses for other networks require a Grin wallet with 24 words."
+msgstr "다른 네트워크의 주소를 사용하려면 24단어 Grin 지갑이 필요합니다."
+
+msgid "A new key signs this listing. Your messaging key and grin1 address are left out. Replies go to this listing."
+msgstr "새 키로 게시글에 서명합니다. 메시지 키와 grin1 주소는 게시글에 포함되지 않습니다. 답장은 이 게시글로 옵니다."
+
+msgid "Add a hashtag"
+msgstr "해시태그 추가"
+
+msgid "Agree on amounts and payment order in the conversation."
+msgstr "대화에서 금액과 결제 순서를 정하세요."
+
+msgid "Agree on amounts, deadlines and verify the deal keys."
+msgstr "금액과 기한을 정하고 거래 키를 확인하세요."
+
+msgid "Any place"
+msgstr "모든 장소"
+
+msgid "As agreed between you."
+msgstr "합의한 일정에 따릅니다."
+
+msgid "Atomic swap"
+msgstr "아토믹 스왑"
+
+msgid "Bangkok"
+msgstr "방콕"
+
+msgid "Before locking, yes. After locking, wait for the refund deadline."
+msgstr "잠그기 전에는 가능합니다. 이후에는 환불 기한까지 기다리세요."
+
+msgid "Berlin"
+msgstr "베를린"
+
+msgid "Both transfers go through or funds can return at the refund deadline."
+msgstr "두 이체가 모두 완료되거나 환불 기한에 자금을 돌려받을 수 있습니다."
+
+msgid "Can I cancel?"
+msgstr "취소할 수 있나요?"
+
+msgid "Cancellation could not be confirmed"
+msgstr "취소를 확인하지 못했습니다"
+
+msgid "Category"
+msgstr "분류"
+
+msgid "China"
+msgstr "중국"
+
+msgid "Deposit"
+msgstr "입금"
+
+msgid "Deposit: the exchange replies with a Slatepack. The wallet checks the amount and finalizes it."
+msgstr "입금. 거래소가 Slatepack으로 응답합니다. 지갑이 금액을 확인하고 마무리합니다."
+
+msgid "Deposits need chain confirmation. Order execution depends on matching orders."
+msgstr "입금은 체인 확인이 필요합니다. 주문 체결은 매칭되는 주문에 따라 달라집니다."
+
+msgid "Execution: watch partial fills. The remainder is cancelled at the deadline."
+msgstr "체결. 일부 체결을 확인할 수 있습니다. 남은 주문은 기한에 취소됩니다."
+
+msgid "France"
+msgstr "프랑스"
+
+msgid "Funds at the exchange from deposit to withdrawal"
+msgstr "입금부터 출금까지 거래소가 보관"
+
+msgid "Funds credited to OrkoSwap stay there until withdrawn."
+msgstr "OrkoSwap에 입금된 자금은 출금할 때까지 거래소에 있습니다."
+
+msgid "Funds locked on-chain until swap or refund"
+msgstr "교환 또는 환불까지 체인에 잠김"
+
+msgid "Germany"
+msgstr "독일"
+
+msgid "Hours, depending on both chains and the refund deadlines."
+msgstr "두 체인과 환불 기한에 따라 몇 시간이 걸립니다."
+
+msgid "How long does it take?"
+msgstr "얼마나 걸리나요?"
+
+msgid "If OrkoSwap disappears, GrinSight cannot return funds held there."
+msgstr "OrkoSwap이 사라지면 GrinSight는 거래소가 보관한 자금을 돌려드릴 수 없습니다."
+
+msgid "If the other party disappears, GRIN comes back at the deadline while the wallet is online."
+msgstr "상대가 사라져도 지갑이 온라인이면 기한에 GRIN을 돌려받습니다."
+
+msgid "If the other person disappears, whoever paid first may lose their payment."
+msgstr "상대가 사라지면 먼저 결제한 사람이 돈을 잃을 수 있습니다."
+
+msgid "Japan"
+msgstr "일본"
+
+msgid "Limit order"
+msgstr "지정가 주문"
+
+msgid "Local spellings of a listed place use the same tag."
+msgstr "목록에 있는 장소는 언어가 달라도 같은 태그를 사용합니다."
+
+msgid "Offered fee: {} GRIN"
+msgstr "제안 수수료: {} GRIN"
+
+msgid "Only the deal keys and amounts."
+msgstr "이 거래의 키와 금액만 알게 됩니다."
+
+msgid "Only the details you decide to share."
+msgstr "직접 공유하기로 한 정보만 알게 됩니다."
+
+msgid "Order"
+msgstr "주문"
+
+msgid "Order: choose your limit. There are no market orders."
+msgstr "주문. 가격 한도를 정합니다. 시장가 주문은 없습니다."
+
+msgid "Orders are paused because the exchange does not specify price and quantity precision."
+msgstr "거래소가 가격과 수량의 정밀도를 명시하지 않아 주문이 중지되었습니다."
+
+msgid "OrkoSwap → wallet"
+msgstr "OrkoSwap → 지갑"
+
+msgid "Paris"
+msgstr "파리"
+
+msgid "Pay GRIN just as you would send a normal wallet payment."
+msgstr "일반 지갑 결제처럼 GRIN을 보내세요."
+
+msgid "Place (optional)"
+msgstr "장소(선택 사항)"
+
+msgid "Place tag: #{}"
+msgstr "장소 태그: #{}"
+
+msgid "Place: any"
+msgstr "장소: 모두"
+
+msgid "Place: {}"
+msgstr "장소: {}"
+
+msgid "Price"
+msgstr "가격"
+
+msgid "Published fee: {} GRIN"
+msgstr "공시 수수료: {} GRIN"
+
+msgid "Publishing via Tor hides your device address from the relay."
+msgstr "Tor로 게시하면 릴레이에 기기 주소가 보이지 않습니다."
+
+msgid "Remove #{}"
+msgstr "#{} 삭제"
+
+msgid "Reply privately to the listing key using a new key."
+msgstr "새 키로 게시글 키에 비공개 답장을 보냅니다."
+
+msgid "Russia"
+msgstr "러시아"
+
+msgid "Take the XMR or wait until the deadline for your GRIN back."
+msgstr "XMR을 받거나 기한까지 기다려 GRIN을 돌려받으세요."
+
+msgid "Thailand"
+msgstr "태국"
+
+msgid "The exchange is holding the funds now."
+msgstr "현재 거래소가 자금을 보관하고 있습니다."
+
+msgid "The exchange sees your account, email, amounts, on-chain output and withdrawal address."
+msgstr "거래소는 계정, 이메일, 금액, 체인 출력과 출금 주소를 확인할 수 있습니다."
+
+msgid "The other party locks XMR, which the wallet detects."
+msgstr "상대가 XMR을 잠그면 지갑이 이를 감지합니다."
+
+msgid "The wallet adds this line: “No one has checked this listing or its author.”"
+msgstr "지갑이 ‘이 게시글과 작성자는 확인되지 않았습니다’라는 문구를 추가합니다."
+
+msgid "The wallet computes proof of work before publishing. Time depends on the device."
+msgstr "지갑은 게시하기 전에 작업 증명을 계산합니다. 시간은 기기에 따라 달라집니다."
+
+msgid "Tokyo"
+msgstr "도쿄"
+
+msgid "Unfilled orders can be cancelled. Getting deposited funds back requires a withdrawal."
+msgstr "미체결 주문은 취소할 수 있습니다. 입금한 자금을 돌려받으려면 출금하세요."
+
+msgid "Use a listed place or one short tag without spaces."
+msgstr "목록에서 장소를 고르거나 공백 없는 짧은 태그를 입력하세요."
+
+msgid "Wallet → OrkoSwap"
+msgstr "지갑 → OrkoSwap"
+
+msgid "What are you looking for?"
+msgstr "무엇을 찾으시나요?"
+
+msgid "What happens next"
+msgstr "다음 단계"
+
+msgid "What if the other side disappears?"
+msgstr "상대가 사라지면 어떻게 되나요?"
+
+msgid "What will the other side learn?"
+msgstr "상대는 어떤 정보를 알게 되나요?"
+
+msgid "Whoever pays first trusts the other party."
+msgstr "먼저 결제하는 사람은 상대를 신뢰해야 합니다."
+
+msgid "With someone from the board"
+msgstr "게시판에서 상대와 거래"
+
+msgid "Withdrawal"
+msgstr "출금"
+
+msgid "Withdrawal cancelled"
+msgstr "출금이 취소되었습니다"
+
+msgid "Withdrawal fee changed"
+msgstr "출금 수수료가 변경되었습니다"
+
+msgid "Withdrawal: enter a fresh 2FA code. The wallet checks the amount, fee and offer expiry."
+msgstr "출금. 새 2FA 코드를 입력하세요. 지갑이 금액, 수수료와 제안 만료를 확인합니다."
+
+msgid "Yes, before anyone pays."
+msgstr "아무도 결제하기 전에는 가능합니다."
+
+msgid "You hold the funds until you pay"
+msgstr "결제 전까지 직접 자금을 보관"
+
+msgid "Your GRIN is locked in a shared on-chain output."
+msgstr "GRIN이 체인의 공유 출력에 잠깁니다."
+
+msgid "Your own hashtags"
+msgstr "내 해시태그"
+
+msgid "{} / {} characters"
+msgstr "{} / {}자"
+
+msgid "{} of 5"
+msgstr "5개 중 {}개"
+
+msgid "Exchange service"
+msgstr "거래소"
+
+msgid "From the board"
+msgstr "게시판에서"
+
+msgid "Active"
+msgstr "게시 중"
+
+msgid "Saved"
+msgstr "저장됨"
+
+msgid "Extend"
+msgstr "연장"
+
+msgid "All listings"
+msgstr "모든 광고"
+
+msgid "My listing"
+msgstr "내 광고"
+
+msgid "Published: a relay confirmed it."
+msgstr "게시됨: 릴레이가 확인했습니다."
+
+msgid "Sent, but no relay has confirmed it yet. It usually appears anyway; check My listings in a minute."
+msgstr "보냈지만 아직 확인한 릴레이가 없습니다. 보통은 그래도 표시됩니다. 1분 뒤 ‘내 광고’를 확인하세요."
+
+msgid "Card button: your contact card, one link or QR code with your name, wallet address and message key. Whoever opens it can save you as a contact in one step."
+msgstr "카드 버튼: 이름, 지갑 주소, 메시지 키가 담긴 연락처 카드(링크 또는 QR 코드)입니다. 받은 사람은 한 번에 당신을 연락처로 저장할 수 있습니다."
+
+msgid "Arrow button: hide or show this block."
+msgstr "화살표 버튼: 이 블록을 접거나 펼칩니다."

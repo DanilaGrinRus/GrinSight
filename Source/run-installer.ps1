@@ -42,6 +42,9 @@ Say "iscc: $iscc"
 # the pack must be whole: its own sums
 $programs = @('GrinSight.exe', 'bin\grinsight-host.exe', 'bin\grinsight-chain.exe', 'bin\grinsight-mailbox.exe', 'bin\grinsight-onion.exe', 'bin\lyrebird.exe', 'LICENSE-GPL-3.0.txt', 'LICENSE-lyrebird.txt')
 if (Test-Path -LiteralPath (Join-Path $src 'FONT-LICENSES.txt')) { $programs += 'FONT-LICENSES.txt' }
+foreach ($helper in 'bin\grinsight-board.exe', 'bin\grinsight-exchange.exe') {
+    if (Test-Path -LiteralPath (Join-Path $src $helper) -PathType Leaf) { $programs += $helper }
+}
 $sums = @{}
 Get-Content -LiteralPath (Join-Path $src 'SHA256SUMS.txt') -ErrorAction SilentlyContinue | ForEach-Object {
     if ($_ -match '^([0-9a-f]{64})  (.+)$') { $sums[$Matches[2].Replace('/','\')] = $Matches[1] }

@@ -101,6 +101,20 @@ impl Handshake {
 		self_addr: PeerAddr,
 		conn: &mut TcpStream,
 	) -> Result<PeerInfo, Error> {
+		let peer_addr = PeerAddr(conn.peer_addr().map_err(Error::Connection)?);
+		self.initiate_to(capabilities, total_difficulty, self_addr, peer_addr, conn)
+	}
+
+	/// Initiate a handshake over a stream to an explicitly selected endpoint.
+	/// A proxied stream's immediate socket peer is the local proxy.
+	pub fn initiate_to(
+		&self,
+		capabilities: Capabilities,
+		total_difficulty: Difficulty,
+		self_addr: PeerAddr,
+		peer_addr: PeerAddr,
+		conn: &mut TcpStream,
+	) -> Result<PeerInfo, Error> {
 		// Set explicit timeouts on the tcp stream for hand/shake messages.
 		// Once the peer is up and running we will set new values for these.
 		// We initiate this connection, writing a Hand message and read a Shake reply.
@@ -109,10 +123,6 @@ impl Handshake {
 
 		// prepare the first part of the handshake
 		let nonce = self.next_nonce();
-		let peer_addr = match conn.peer_addr() {
-			Ok(pa) => PeerAddr(pa),
-			Err(e) => return Err(Error::Connection(e)),
-		};
 
 		let hand = Hand {
 			version: self.protocol_version,

@@ -38,7 +38,6 @@ struct Selection {
 struct Context {
     dir: PathBuf,
     helper: PathBuf,
-    bridges: PathBuf,
     target: Target,
     selection: Mutex<Option<Selection>>,
     active: Mutex<Option<Arc<AtomicBool>>>,
@@ -272,11 +271,16 @@ fn process(
     cancel: &AtomicBool,
     mut progress: impl FnMut(u64, u64),
 ) -> Result<(), Failure> {
+    let recipe = crate::live::release_recipe().filter(|(direct, _)| *direct == chosen.direct)
+        .ok_or(Failure::Network)?;
+    std::fs::create_dir_all(&ctx.dir).map_err(|_| Failure::Storage)?;
+    let bridges = tempfile::NamedTempFile::new_in(&ctx.dir).map_err(|_| Failure::Storage)?;
+    std::fs::write(bridges.path(), recipe.1.as_bytes()).map_err(|_| Failure::Storage)?;
     let mut cmd = Command::new(&ctx.helper);
     cmd.arg("release-update")
         .arg(if download { "download" } else { "check" })
         .arg(&ctx.dir)
-        .arg(&ctx.bridges)
+        .arg(bridges.path())
         .arg(if chosen.direct { "direct" } else { "tor" })
         .arg(&chosen.version)
         .arg(ctx.target.asset().kind())
@@ -334,7 +338,7 @@ fn process(
     let mut drained = false;
     let result = loop {
         if cancelled_at.is_none()
-            && (cancel.load(Ordering::Relaxed) || (!chosen.direct && crate::tor_off()))
+            && (cancel.load(Ordering::Relaxed) || crate::live::release_recipe().as_ref() != Some(&recipe))
         {
             drop(child.stdin.take());
             cancelled_at = Some(Instant::now());
@@ -391,7 +395,8 @@ fn process(
 fn failed(app: &App, why: Failure, can_offer_direct: bool) {
     let news = app.global::<ReleaseNews>();
     news.set_update_error(why.display());
-    news.set_update_offer_direct(can_offer_direct && why == Failure::Network);
+    news.set_update_offer_direct(can_offer_direct && why == Failure::Network
+        && crate::live::selected_release_route() == Some(true));
     news.set_update_phase(UpdatePhase::Failed);
 }
 
@@ -416,7 +421,7 @@ fn begin(app: &App, ctx: Arc<Context>, chosen: Selection, download: bool) {
     }
     news.set_update_retry_download(download);
     news.set_update_direct_selected(chosen.direct);
-    if !chosen.direct && crate::tor_off() {
+    if crate::live::selected_release_route() != Some(chosen.direct) {
         return failed(app, Failure::Network, true);
     }
     let flag = Arc::new(AtomicBool::new(false));
@@ -698,7 +703,6 @@ pub(crate) fn wire(app: &App, args: &Args) -> Option<Watch> {
     let ctx = Arc::new(Context {
         dir,
         helper,
-        bridges: root.join(crate::tor::FILE),
         target,
         selection: Mutex::new(None),
         active: Mutex::new(None),
@@ -717,7 +721,9 @@ pub(crate) fn wire(app: &App, args: &Args) -> Option<Watch> {
     news.on_update_direct(move || {
         let Some(app) = weak.upgrade() else { return };
         let news = app.global::<ReleaseNews>();
-        if news.get_update_phase() != UpdatePhase::Failed || !news.get_update_offer_direct() {
+        if news.get_update_phase() != UpdatePhase::Failed || !news.get_update_offer_direct()
+            || crate::live::selected_release_route() != Some(true)
+        {
             return;
         }
         let chosen = c.selection.lock().ok().and_then(|mut selection| {

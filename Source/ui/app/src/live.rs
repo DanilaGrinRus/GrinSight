@@ -27,15 +27,25 @@ use std::time::{Duration, Instant};
 use zeroize::{Zeroize, Zeroizing};
 
 pub(crate) mod apart;
-mod bridges;
+mod connection;
+
+pub(crate) fn release_recipe() -> Option<(bool, Arc<str>)> { connection::release_recipe() }
+pub(crate) fn selected_release_route() -> Option<bool> { release_recipe().map(|(direct, _)| direct) }
 mod glaux;
+mod marketplace;
+pub(crate) use marketplace::wire_composer_helpers;
+mod other_coins;
+mod card_ui;
 mod contact_phrase;
+#[cfg(target_os = "android")]
+mod payment_notice;
 pub(crate) mod checkpoint;
 mod previous_chain;
 mod storage_access;
 #[cfg(not(target_os = "android"))]
 pub(crate) mod profiles;
 mod send_fee;
+mod contact_payment;
 #[cfg(test)]
 mod freshness_tests;
 
@@ -80,6 +90,7 @@ thread_local! {
 
 impl Drop for Live {
     fn drop(&mut self) {
+        connection::leave();
         end_session();
         HOST.with(|h| drop(h.borrow_mut().take()));
     }
@@ -279,6 +290,7 @@ struct SendRow {
     session_expired: bool,
     /// The contact it was sent to, when it went through the transport.
     to: Option<String>,
+    orkoswap: bool,
     /// The block its kernel was seen in.
     kernel_height: Option<u64>,
     kernel_from_history: bool,
@@ -297,6 +309,11 @@ struct SendRow {
     replaced_by: Option<String>,
     /// K198: the owner agreed to the direct way for this payment.
     direct: bool,
+    delivery: Option<String>,
+    manual_reply: bool,
+    broadcast_accepted: bool,
+    broadcast_pending: bool,
+    auto_finalizing_seconds: Option<u64>,
 }
 
 impl SendRow {
@@ -333,6 +350,7 @@ fn to_self(sends: &[SendRow], incoming: &[IncomingRow]) -> std::collections::BTr
 #[derive(Clone, Debug, Default)]
 struct IncomingRow {
     value: u64,
+    orkoswap: bool,
     fee: Option<u64>,
     abandoned: bool,
     session_expired: bool,
@@ -495,6 +513,10 @@ fn wait_of(row: &SendRow) -> Option<Wait> {
     })
 }
 
+pub(crate) fn sample_contact_payment(state: usize) -> crate::ui::ContactPayment {
+    contact_payment::sample(state)
+}
+
 /// What the wallet is asked to send a signed payment to the network again:
 /// plainly, or with the owner's agreement to the direct way for this one
 /// payment (K192). The agreement is said only when it was given.
@@ -549,7 +571,9 @@ struct Flow {
     client: Option<Arc<Client>>,
     refresh: RefreshState,
     open_after_refresh: bool,
+    open_view_ready: bool,
     opening_started: Option<Instant>,
+    opening_cancelled: bool,
     lock_unconfirmed: bool,
     testnet: Option<bool>,
     /// Owner-reviewed comparison selection bound to this unlocked profile.
@@ -634,17 +658,16 @@ struct Flow {
     network_retry: Option<NetworkRetry>,
     /// The signed payment whose text is open and can be sent to the network again.
     resend: Option<String>,
+    contact_payments: contact_payment::Attempts,
+    contact_cards: Vec<crate::ui::ContactPayment>,
+    expired_contacts: std::collections::BTreeMap<String, (String, u64)>,
+    retry: Option<contact_payment::Retry>,
     /// For that start: where the wallet process's notifications go.
     notes: Option<Notes>,
     /// The profile folder, if the arguments name one.
     profile: Option<std::path::PathBuf>,
     /// the program for Tor bridges stands next to the wallet's programs
     tor_program: bool,
-    /// O71: the wallet is trying the built-in Tor bridges, and since when
-    /// the way of the moment.
-    bridge_try: Option<(crate::tor::Try, Instant)>,
-    /// How many times the message program has been started, as last read.
-    transport_starts: u64,
 }
 
 thread_local! {
@@ -664,6 +687,7 @@ pub(crate) fn update_has_pending_signing() -> bool {
         f.send.is_some()
             || f.issued.is_some()
             || f.invoice_pending.is_some()
+            || f.contact_cards.iter().any(|card| card.can_cancel)
             || f.waits.iter().any(|wait| matches!(wait, Wait::Sign(_) | Wait::Reply(_) | Wait::Sent(_)))
     })
 }
@@ -706,9 +730,15 @@ fn end_session() {
             f.retired_point_ack = None;
             f.refresh = RefreshState::Idle;
             f.open_after_refresh = false;
+            f.open_view_ready = false;
             f.opening_started = None;
+            f.opening_cancelled = false;
             f.send_fee = send_fee::Preview::default();
             f.send_attempt = None;
+            f.retry = None;
+            f.contact_payments.clear();
+            f.contact_cards.clear();
+            f.expired_contacts.clear();
             f.collect_preview = None;
             f.contact_mismatches.clear();
             f.phrase_checks = contact_phrase::Session::default();
@@ -811,6 +841,9 @@ fn hex32(text: &str) -> Option<[u8; 32]> {
 /// sent to by the wallet's own record, else what this window named when it
 /// was prepared.
 fn payee(f: &Flow, row: &SendRow) -> String {
+    if row.orkoswap {
+        return "OrkoSwap".into();
+    }
     row.to
         .as_deref()
         .and_then(|key| contact_name(&f.contacts, key))
@@ -894,6 +927,7 @@ fn say(err: &CallError) -> String {
             "conflict" => tr("Another reply was already chosen for this payment", "На этот платёж уже выбран другой ответ").into(),
             "unknown_outcome" => tr("The signature may have happened, there is no result. This payment is not signed again — follow it in the payments", "Подпись могла состояться, результата нет. Повторно этот платёж не подписывается — следите за ним в операциях").into(),
             "no_mailbox" => tr("Delivery over Tor is not set up — send by hand", "Доставка через Tor не настроена — отправьте вручную").into(),
+            "transport_starting" => tr("Message delivery is starting", "Связь для сообщений поднимается").into(),
             "no_chain" => tr("No connection to the chain", "Нет связи с цепью").into(),
             "no_point" => no_point(message).into(),
             "own_point_save_unconfirmed" => tr("Could not confirm that the wallet saved its starting point. Check Details and try again.",
@@ -1127,6 +1161,7 @@ struct View {
     transport_line: String,
     transport_ready: bool,
     transport_proxy: String,
+    connection: Option<connection::HostStatus>,
     sends: Vec<SendRow>,
     /// Amount, abandoned, status, slate id.
     incoming: Vec<IncomingRow>,
@@ -1207,6 +1242,10 @@ fn gather_from(
         }
     }
     if let Ok(status) = call("host.status", json!({})) {
+        view.connection = status.get("connection").and_then(connection::HostStatus::read);
+        if let Some(route) = &view.connection {
+            view.sync.tor_off = route.direct();
+        }
         let part = |name: &str| {
             let p = status.get(name);
             let word = |key: &str| p.and_then(|p| p.get(key)).and_then(Value::as_str).map(|s| foreign_line(s, 160).text).unwrap_or_default();
@@ -1338,6 +1377,7 @@ fn gather_from(
                 locked: send.get("locked").and_then(Value::as_bool) == Some(true),
                 session_expired: send.get("session_expired").and_then(Value::as_bool) == Some(true),
                 to: text(send, "deliver_to"),
+                orkoswap: send.get("service").and_then(Value::as_str) == Some("OrkoSwap"),
                 kernel_height: send.get("kernel_height").and_then(Value::as_u64),
                 kernel_from_history: send.get("kernel_from_history").and_then(Value::as_bool) == Some(true),
                 kernel_height_bound: send.get("kernel_height_bound").and_then(Value::as_bool) == Some(true),
@@ -1349,6 +1389,11 @@ fn gather_from(
                 replaces: text(send, "replaces"),
                 replaced_by: text(send, "replaced_by"),
                 direct: send.get("direct").and_then(Value::as_bool) == Some(true),
+                delivery: text(send, "delivery"),
+                manual_reply: send.get("reply_needs_signature").and_then(Value::as_bool) == Some(true),
+                broadcast_accepted: send.get("broadcast_accepted").and_then(Value::as_bool) == Some(true),
+                broadcast_pending: send.get("broadcast_pending").and_then(Value::as_bool) == Some(true),
+                auto_finalizing_seconds: send.get("auto_finalizing_seconds").and_then(Value::as_u64),
             });
         }
         // K196: the owner's word about small outputs is told to the wallet
@@ -1359,6 +1404,7 @@ fn gather_from(
         for inc in h.get("incoming").and_then(Value::as_array).into_iter().flatten() {
             view.incoming.push(IncomingRow {
                 value: nano(field(inc, "amount")),
+                orkoswap: inc.get("service").and_then(Value::as_str) == Some("OrkoSwap"),
                 fee: inc.get("fee").and_then(Value::as_str).and_then(|s| s.parse().ok()),
                 abandoned: inc.get("abandoned").and_then(Value::as_bool).unwrap_or(false),
                 session_expired: inc.get("session_expired").and_then(Value::as_bool) == Some(true),
@@ -1520,6 +1566,7 @@ fn point_made_words(block: &str) -> String {
 /// note about a starting point made in this opening.
 pub(crate) fn say_again(app: &App) {
     tor_way(app);
+    connection::show(app);
     if let Some(block) = with(|f| f.point_made.clone()) {
         if app.get_point_good() {
             app.set_point_note(point_made_words(&block).into());
@@ -1850,7 +1897,11 @@ fn show_auto(app: &App, setting: Option<bool>) {
     }.into());
 }
 
-fn apply(app: &App, view: View) {
+fn apply(app: &App, mut view: View) {
+    if let Some(status) = view.connection.clone() {
+        connection::update(app, status);
+    }
+    view.sync.legacy_bridges_unreadable = connection::bridge_import_warning();
     app.set_signing_wait(view.signing_wait.words().into());
     if view.signing_wait == SigningWait::Ready && app.get_sheet() == 10 && !app.get_sheet_busy() {
         if let Some(invoice) = with(|f| f.invoice_pending.clone()) {
@@ -1911,7 +1962,7 @@ fn apply(app: &App, view: View) {
     app.set_address_full(full.clone().into());
     app.set_phrase_label(tr("Message key", "Ключ Nostr").into());
     app.set_identity_made(view.npub.is_some());
-    app.set_phrase(view.npub.map(|n| foreign_line(&n, 80).text).unwrap_or_else(|| tr("not made", "не создан").into()).into());
+    app.set_phrase(view.npub.as_deref().map(|n| foreign_line(n, 80).text).unwrap_or_else(|| tr("not made", "не создан").into()).into());
     let searching = matches!(view.balance, Some((_, _, _, true)));
     let chain = view.sync.state.as_deref().map(|state| (state, view.sync.wallet_height, view.sync.selected_height));
     let chain = chain.filter(|(state, _, _)| *state != "at_tip" || view.balance.is_some());
@@ -1931,12 +1982,22 @@ fn apply(app: &App, view: View) {
         settings.set_direct_chat(view.sync.direct_chat);
         settings.set_chat_proxy(view.transport_proxy.as_str().into());
         settings.set_payments_without_tor(view.sync.payments_without_tor);
+        app.set_contact_transport_starting(view.sync.transport.configured
+            && matches!(view.sync.transport.phase.as_str(), "starting" | "down"));
     }
     settings.set_host_non_tor(view.sync.socks_chat || view.sync.direct_chat);
     settings.set_active_payment_route(crate::sync::non_tor_payment_route(&view.sync).into());
     app.set_link_good(view.transport_ready);
+    app.set_contact_tor_wait(view.sync.answered && !view.sync.direct_chat && !view.sync.socks_chat && !view.transport_ready);
+    let mut troubles = crate::sync::troubles(&view.sync);
+    if connection::explicitly_offline() {
+        troubles.push(crate::sync::Trouble { kind: crate::sync::Kind::OfflineConnection, detail: String::new() });
+    }
+    if connection::relay_fallback() {
+        troubles.push(crate::sync::Trouble { kind: crate::sync::Kind::RelayProbeFallback, detail: String::new() });
+    }
     let journal = with(|f| {
-        f.journal.note(unix_now(), &crate::sync::troubles(&view.sync));
+        f.journal.note(unix_now(), &troubles);
         f.journal.clone()
     });
     crate::show_sync(app, &view.sync, &journal);
@@ -1953,9 +2014,7 @@ fn apply(app: &App, view: View) {
     let tor_doubt = crate::sync::tor_doubt(&view.sync);
     let signing_doubt = if crate::direct() { None } else { tor_doubt };
     app.set_sign_tor_doubt(signing_doubt.map(sign_doubt_words).unwrap_or_default().into());
-    // O71: one more way out of that doubt - the built-in bridges, tried by the wallet
-    bridges::step(app, &view.sync);
-    app.set_sign_bridges_offered(tor_doubt.is_some() && bridges::offered());
+    app.set_sign_bridges_offered(tor_doubt.is_some() && connection::available());
     // where the files are (O40): the folder of the profile, and the guards;
     // both are this program's own words and are shown whole, to be copied
     app.set_files_path(own_dir().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default().into());
@@ -2004,6 +2063,14 @@ fn apply(app: &App, view: View) {
         // for the table (O50): the block, the direction, the contact
         let mut extras: Vec<(Option<u64>, bool, String)> = Vec::new();
         let mut waits = Vec::new();
+        f.expired_contacts = view.sends.iter().filter(|row| row.state == "prepared" && row.session_expired)
+            .filter_map(|row| Some((row.op.clone(), (row.to.clone()?, row.amount)))).collect();
+        let contact_cards = contact_payment::cards(f, &view, now);
+        if f.contact_cards != contact_cards {
+            f.contact_cards.clone_from(&contact_cards);
+            app.set_contact_payments(model(contact_cards.clone()));
+        }
+        let shown_as_card = |op: &str| contact_cards.iter().any(|card| card.op == op);
         let unsent = !view.sync.tor_off && crate::sync::not_sent(&view.sync).is_some();
         let own = to_self(&view.sends, &view.incoming);
         for row in &view.sends {
@@ -2043,12 +2110,14 @@ fn apply(app: &App, view: View) {
             } else {
                 OpRef::None
             });
-            waits.extend(wait_of(row));
+            if !shown_as_card(&row.op) {
+                waits.extend(wait_of(row));
+            }
             if let Some(bytes) = row.kernel_history_bytes {
                 waits.push(Wait::KernelHistory { op: row.op.clone(), bytes });
             }
             // signed, and the network check says it could not send: the owner is asked
-            if unsent && row.state == "finalized" && !row.invoice {
+            if unsent && row.state == "finalized" && !row.invoice && !shown_as_card(&row.op) {
                 waits.push(Wait::Unsent(row.op.clone()));
             }
         }
@@ -2068,7 +2137,7 @@ fn apply(app: &App, view: View) {
             refs.push(if !row.abandoned && row.reply_kept { OpRef::Reply(row.slate_id.clone()) } else { OpRef::None });
             let (label, tone) = incoming_words(row, view.history_tip, view.k_conf, view.sync.state.as_deref() != Some("at_tip"));
             ops.push(Op {
-                who: tr("Incoming", "Входящий").into(),
+                who: if row.orkoswap { "OrkoSwap" } else { tr("Incoming", "Входящий") }.into(),
                 sub: row.fee.map_or(label.clone(), |fee| format!("{label} · {}", fill(
                     tr("Network fee {} GRIN", "Комиссия сети {} GRIN"),
                     &[&amount(fee)],
@@ -2278,6 +2347,15 @@ pub(super) fn take_notes(app: &App, notes: &Mutex<VecDeque<HostNote>>) {
                 continue;
             }
             let event = field(params, "event");
+            if event.get("kind").and_then(Value::as_str) == Some("dropped")
+                && event.get("reason").and_then(Value::as_str) == Some("reply does not match what was sent")
+            {
+                if let Some(payment) = event.get("op").and_then(Value::as_str)
+                    .and_then(|op| f.contact_payments.get_mut(op))
+                {
+                    payment.rejected = true;
+                }
+            }
             if note.in_opening && app.get_nostr_on() && matches!(app.get_page(), 1 | 4 | 5) {
                 f.phrase_checks.event(event, note.received);
             }
@@ -2755,16 +2833,8 @@ fn close_sheet(app: &App) {
     with(|f| {
         f.issued = None;
         f.invoice_pending = None;
-        f.edit_key = None;
     });
-    app.set_contact_editing(false);
-    app.set_contact_edit_name(SharedString::new());
-    app.set_contact_edit_address(SharedString::new());
-    app.set_contact_stored_address(SharedString::new());
-    app.set_contact_stored_key(SharedString::new());
-    app.set_contact_code(SharedString::new());
-    app.set_contact_peer_check_hint(false);
-    app.set_contact_edit_phrase(0);
+    card_ui::reset(app);
     app.set_sheet_busy(false);
     app.set_sheet_error(SharedString::new());
     app.set_sheet(0);
@@ -2827,9 +2897,13 @@ fn TOR_SENT_NOTE() -> &'static str {
 }
 
 fn wire_sheets(app: &App) {
-    app.on_send_form_left(|| with(|f| {
+    let weak = app.as_weak();
+    app.on_send_form_left(move || with(|f| {
         if let Some(attempt) = &mut f.send_attempt { attempt.form_visible = false; }
+        f.retry = None;
+        if let Some(app) = weak.upgrade() { app.set_send_contact_retry(false); }
     }));
+    contact_payment::attach(app);
     send_fee::attach(app);
     // the text sheet of a payment to an address: send it over Tor (again)
     let weak = app.as_weak();
@@ -2910,6 +2984,16 @@ fn wire_sheets(app: &App) {
             return;
         }
         let delivered = params.get("deliver_to").is_some();
+        let auto_contact = delivered && auto_finalize;
+        let retry = with(|f| f.retry.clone());
+        if retry.as_ref().is_some_and(|retry| text(&params, "deliver_to").as_deref() != Some(&retry.key)) {
+            return sheet_error(&app, tr("Choose the original contact to send this payment again.", "Чтобы отправить платёж заново, выберите того же получателя."));
+        }
+        #[cfg(target_os = "android")]
+        let notice = named.as_ref().and_then(|(name, _)| {
+            let value = params.get("expected_amount")?.as_str()?.parse::<u64>().ok()?;
+            auto_contact.then(|| (name.clone(), value))
+        });
         let delivery_label = if usize::try_from(to).ok().is_some_and(|i| with(|f| f.contacts.get(i).is_some_and(|c| c.glaux))) { "GlauxMail" } else { "Nostr" };
         // "Over Tor — to a grin1 address" was chosen in the send window
         let to_address = !delivered && to == TO_ADDRESS && params.get("proof_to").is_some() && with(|f| f.onion);
@@ -2920,45 +3004,98 @@ fn wire_sheets(app: &App) {
         spawn(
             &app,
             move || {
-                let prepared = client.call("paycore.send.prepare", params, SIGN)?;
+                let cancelled = if let Some(retry) = retry {
+                    if let Err(err) = client.call("paycore.send.cancel", cancel_params(&retry.op, false), QUICK) {
+                        return (false, Err(err));
+                    }
+                    true
+                } else {
+                    false
+                };
+                let prepared = match client.call("paycore.send.prepare", params, SIGN) {
+                    Ok(prepared) => prepared,
+                    Err(err) => return (cancelled, Err(err)),
+                };
                 let slate = text(&prepared, "slate").unwrap_or_default();
-                let id = client.call("paycore.slate.read", json!({ "slate": slate }), QUICK).ok().and_then(|r| text(&r, "slate_id"));
                 let op = text(&prepared, "op").unwrap_or_default();
+                #[cfg(target_os = "android")]
+                if let Some((recipient_name, recipient_amount)) = notice {
+                    payment_notice::track(&client, &op, &recipient_name, recipient_amount);
+                }
+                let id = if auto_contact {
+                    None
+                } else {
+                    client.call("paycore.slate.read", json!({ "slate": slate }), QUICK).ok().and_then(|r| text(&r, "slate_id"))
+                };
                 // the payment is prepared whatever Tor says; what Tor says
                 // decides only how its text travels
                 let posted = to_address.then(|| client.call("paycore.onion.send", json!({ "op": op }), QUICK).map(|_| ()).map_err(|e| say_tor(&e)));
-                Ok::<_, CallError>((op, slate, id, posted))
+                (cancelled, Ok((op, slate, id, posted)))
             },
-            move |app, out| {
+            move |app, (cancelled, out)| {
                 let current = with(|f| take_send_attempt(&mut f.send_attempt, &attempt)) && app.get_sheet() == 1;
+                if cancelled && current {
+                    with(|f| f.retry = None);
+                    app.set_send_contact_retry(false);
+                }
                 if !current {
                     if let Ok((op, _, _, _)) = out {
-                        if let Some(recipient) = named { with(|f| f.op_to.insert(op, recipient)); }
+                        with(|f| {
+                            if auto_contact { f.contact_payments.insert(op.clone(), contact_payment::Attempt::new()); }
+                            if let Some(recipient) = named { f.op_to.insert(op, recipient); }
+                        });
+                        refresh(app);
+                    } else if cancelled {
                         refresh(app);
                     }
                     return;
                 }
                 match out {
+                    Err(e) if cancelled && !contact_payment::prepare_definitely_refused(&e) => {
+                        close_sheet(app);
+                        app.set_page(1);
+                        app.set_wait_note(tr(
+                            "The previous payment was cancelled. The wallet could not confirm whether it prepared the new payment. Check All operations before sending again.",
+                            "Старый платёж отменён. Кошелёк не смог проверить, создался ли новый. Откройте «Все операции» перед повторной отправкой.",
+                        ).into());
+                        refresh(app);
+                    }
                     Err(e) => {
-                        sheet_error(app, say(&e));
+                        let starting = matches!(&e, CallError::Rpc { name, .. } if name == "transport_starting");
+                        if starting {
+                            app.set_contact_transport_starting(true);
+                        }
+                        let why = say(&e);
+                        let line = if cancelled {
+                            fill(tr("The previous payment was cancelled. The new one could not be prepared: {}",
+                                    "Старый платёж отменён. Не удалось подготовить новый: {}"), &[&why])
+                        } else if starting {
+                            String::new()
+                        } else {
+                            why
+                        };
+                        sheet_error(app, line);
                         send_fee::update(app, true);
+                        if cancelled || starting { refresh(app); }
                     }
                     Ok((op, slate, id, posted)) => {
                         clear_output_choice(app);
                         let who = named.as_ref().map(|(w, _)| w.clone());
                         with(|f| {
                             f.op_to.insert(op.clone(), named.unwrap_or_else(|| (tr("Payment", "Отправка").into(), None)));
-                            if !delivered {
+                            if auto_contact {
+                                f.contact_payments.insert(op.clone(), contact_payment::Attempt::new());
+                            } else if !delivered {
                                 f.send = Some(SendFlow { op: op.clone(), slate_id: id });
                             }
                         });
-                        if delivered {
+                        if auto_contact {
+                            close_sheet(app);
+                            app.set_page(1);
+                            refresh(app);
+                        } else if delivered {
                             let who = who.unwrap_or_default();
-                            let note = if auto_finalize {
-                                tr("Queued for {} via {}. Keep the wallet unlocked for automatic finalization after a verified reply.", "В очереди на доставку контакту {} через {}. Оставьте кошелёк открытым для автоматического завершения после проверки ответа.")
-                            } else {
-                                tr("Queued for {} via {}. Sign the reply under Waiting for you.", "В очереди на доставку контакту {} через {}. Подпишите ответ в разделе «Ждут вас».")
-                            };
+                            let note = tr("Queued for {} via {}. Sign the reply under Waiting for you.", "В очереди на доставку контакту {} через {}. Подпишите ответ в разделе «Ждут вас».");
                             show_out(app, tr("Payment prepared", "Платёж подготовлен"), &fill(note, &[&who, delivery_label]), &slate, false);
                             app.set_out_needs_session(true);
                         } else if let Some(posted) = posted {
@@ -3029,6 +3166,10 @@ fn wire_sheets(app: &App) {
     let weak = app.as_weak();
     app.on_sign_direct(move || {
         let Some(app) = weak.upgrade() else { return };
+        if connection::direct() == Some(false) {
+            connection::request_direct(&app);
+            return;
+        }
         sign_now(&app, true);
     });
     let weak = app.as_weak();
@@ -3040,12 +3181,7 @@ fn wire_sheets(app: &App) {
     let weak = app.as_weak();
     app.on_sign_try_bridges(move || {
         let Some(app) = weak.upgrade() else { return };
-        bridges::begin(&app);
-    });
-    let weak = app.as_weak();
-    app.on_sign_stop_bridges(move || {
-        let Some(app) = weak.upgrade() else { return };
-        bridges::stop(&app);
+        connection::begin(&app);
     });
     install_rest(app);
 }
@@ -3210,20 +3346,25 @@ fn install_rest(app: &App) {
     let weak = app.as_weak();
     app.on_contact_add(move |typed_name, npub, typed_address| {
         let Some(app) = weak.upgrade() else { return };
+        if app.get_sheet() != 6 || app.get_sheet_busy() { return; }
+        let Some(reviewed_card) = card_ui::review_save(&app, npub.trim(), typed_address.trim()) else { return };
         let typed_name = typed_name.trim().to_string();
         if typed_name.is_empty() {
             return sheet_error(&app, tr("Type a name", "Впишите имя"));
         }
         // O64: a contact being changed is named by its key, which stays
-        let mut params = match with(|f| f.edit_key.clone()) {
-            Some(key) => json!({ "key": key, "name": typed_name }),
-            None => {
-                let npub = npub.trim().to_string();
-                if !npub.starts_with("npub1") {
-                    return sheet_error(&app, tr("A message key starts with npub1", "Ключ для сообщений начинается с npub1"));
+        let mut params = match reviewed_card {
+            card_ui::Save::Replace(contact) => json!({ "key": contact.key, "name": contact.raw_name }),
+            card_ui::Save::Ordinary => match with(|f| f.edit_key.clone()) {
+                Some(key) => json!({ "key": key, "name": typed_name }),
+                None => {
+                    let npub = npub.trim().to_string();
+                    if !npub.starts_with("npub1") {
+                        return sheet_error(&app, tr("A message key starts with npub1", "Ключ для сообщений начинается с npub1"));
+                    }
+                    json!({ "npub": npub, "name": typed_name })
                 }
-                json!({ "npub": npub, "name": typed_name })
-            }
+            },
         };
         let typed_address = typed_address.trim().to_string();
         if !typed_address.is_empty() {
@@ -3331,17 +3472,9 @@ fn install_rest(app: &App) {
             f.invoice_pending = None;
             f.release = None;
             f.issued = None;
-            f.edit_key = None;
         });
         if let Some(app) = for_edit.upgrade() {
-            app.set_contact_editing(false);
-            app.set_contact_edit_name(SharedString::new());
-            app.set_contact_edit_address(SharedString::new());
-            app.set_contact_stored_address(SharedString::new());
-            app.set_contact_stored_key(SharedString::new());
-            app.set_contact_code(SharedString::new());
-            app.set_contact_peer_check_hint(false);
-            app.set_contact_edit_phrase(0);
+            card_ui::reset(&app);
         }
     });
 }
@@ -3406,13 +3539,20 @@ fn reopen_by_hand(app: &App, op: String) {
     );
 }
 
-/// What to do with a payment that is signed and has not got into a block
-/// (O43): said next to its text.
+/// Legacy reminder for hosts without a shared connection choice (O43).
 #[allow(non_snake_case)]
 fn WAITING_NOTE() -> &'static str {
     tr(
         "Signed, not in a block yet. The wallet keeps sending it through Tor by itself. If Tor does not come up, choose below: wait for Tor and try again; send this one payment directly — the node then sees the address of your device; or switch Tor off for everything, so that you are not asked again. This text can be passed to the recipient as proof that you signed. A signed payment cannot be cancelled; while it is in no block you can try to take it back - below.",
         "Подписан, но в блок ещё не попал. Кошелёк сам отправляет его через Tor снова. Если Tor не поднимается, выберите ниже: ждать Tor и попробовать ещё раз; отправить этот один платёж напрямую — тогда нода увидит адрес вашего устройства; или выключить Tor для всех операций, чтобы не выбирать каждый раз. Этот текст можно передать получателю как подтверждение вашей подписи. Отменить подписанный платёж нельзя; пока он не в блоке, его можно попробовать отозвать — ниже.",
+    )
+}
+
+fn waiting_signed_note() -> &'static str {
+    if !connection::managed() { return WAITING_NOTE(); }
+    tr(
+        "Signed and waiting for a block. You can share this text as proof of your signature. Until the payment reaches a block, you can try to take it back.",
+        "Платёж подписан и ждёт блока. Этот текст можно передать как подтверждение подписи. Пока платёж не в блоке, можно попробовать его отозвать.",
     )
 }
 
@@ -3428,7 +3568,7 @@ fn show_signed(app: &App, op: String, waiting: bool, back: bool) {
         let Some(slate) = text(&result, "slate").filter(|t| !t.is_empty()) else {
             return app.set_wait_note(tr("The wallet did not give the payment's text", "Кошелёк не выдал текст платежа").into());
         };
-        let note = if waiting { WAITING_NOTE() } else { tr("The final text of this payment, with your signature.", "Итоговый текст этого платежа, с вашей подписью.") };
+        let note = if waiting { waiting_signed_note() } else { tr("The final text of this payment, with your signature.", "Итоговый текст этого платежа, с вашей подписью.") };
         let number = |key| result.get(key).and_then(Value::as_str)?.parse::<u64>().ok();
         let note = match (number("amount"), number("fee")) {
             (Some(received), Some(fee)) => format!("{}\n{note}", recipient_and_fee(received, fee)),
@@ -3440,8 +3580,9 @@ fn show_signed(app: &App, op: String, waiting: bool, back: bool) {
         with(|f| f.resend = waiting.then_some(op));
         app.set_out_can_resend(waiting);
         // the direct way is a choice only while Tor is in use
-        app.set_out_can_direct(waiting && !crate::tor_off() && !agreed);
-        app.set_out_resend_note(direct_note(waiting, agreed, crate::tor_off()).into());
+        let legacy = !connection::managed();
+        app.set_out_can_direct(waiting && legacy && !crate::tor_off() && !agreed);
+        app.set_out_resend_note(direct_note(waiting && legacy, agreed, crate::tor_off()).into());
         app.set_out_can_back(back);
         app.set_out_back_plan(SharedString::new());
     });
@@ -3452,6 +3593,11 @@ fn show_signed(app: &App, op: String, waiting: bool, back: bool) {
 /// Whether the wallet process of this window answers (for the scenario).
 pub fn answers() -> bool {
     client().is_some_and(|c| c.call("host.status", json!({}), QUICK).is_ok())
+}
+
+pub(super) fn profile_locked_at_host() -> bool {
+    client().and_then(|c| c.call("host.status", json!({}), QUICK).ok())
+        .is_some_and(|status| status.get("profile").and_then(Value::as_str) == Some("locked"))
 }
 
 /// Capture the window's selection before transferring the read to a worker.
@@ -3474,23 +3620,49 @@ fn show_opening_elapsed(app: &App) {
 fn finish_opening(app: &App) {
     with(|f| f.opening_started = None);
     app.set_opening_elapsed(SharedString::new());
+    app.set_opening_loading(false);
 }
 
-fn open_after_refresh(app: &App) {
+fn open_after_refresh(app: &App, status: Option<connection::HostStatus>) {
+    let Some(status) = status else {
+        app.invoke_leave();
+        app.set_login_error(tr("The connection check could not start.", "Не удалось запустить проверку подключения.").into());
+        return;
+    };
     app.set_busy(true);
     with(|f| {
         f.open_after_refresh = true;
+        f.open_view_ready = false;
         f.opening_started.get_or_insert_with(Instant::now);
     });
     show_opening_elapsed(app);
-    // Show the loading screen after the host acknowledges unlock. The real
-    // dashboard and its actions stay hidden until it has a fresh snapshot.
-    app.set_page(6);
+    app.set_opening_loading(true);
+    connection::unlocked(app, status);
     refresh(app);
 }
 
+fn finish_open_if_ready(app: &App) {
+    if connection::requires_setup_answer() { return; }
+    if with(|f| f.open_after_refresh && f.open_view_ready) {
+        with(|f| {
+            f.open_after_refresh = false;
+            f.open_view_ready = false;
+        });
+        finish_opening(app);
+        app.set_busy(false);
+        app.set_page(1);
+        marketplace::tick(app);
+    }
+}
+
 fn read_wallet(app: &App, after_action: bool) {
-    let Some(client) = client() else { return };
+    let Some(client) = client() else {
+        if app.get_opening_loading() {
+            app.invoke_leave();
+            app.set_login_error(say(&CallError::Gone).into());
+        }
+        return;
+    };
     if !with(|f| f.refresh.begin(after_action)) {
         return;
     }
@@ -3500,11 +3672,16 @@ fn read_wallet(app: &App, after_action: bool) {
             refresh(app);
             return;
         }
+        let opening = with(|f| f.open_after_refresh);
+        if opening && view.balance.is_none() {
+            app.invoke_leave();
+            app.set_login_error(tr("Balance unavailable", "Баланс недоступен").into());
+            return;
+        }
         apply(app, view);
-        if with(|f| std::mem::take(&mut f.open_after_refresh)) {
-            finish_opening(app);
-            app.set_busy(false);
-            app.set_page(1);
+        if opening {
+            with(|f| f.open_view_ready = true);
+            finish_open_if_ready(app);
         }
     });
 }
@@ -3587,8 +3764,33 @@ pub(crate) fn qr_picture(text: &str) -> slint::Image {
 
 pub(crate) fn wire_qr(app: &App) {
     app.global::<crate::ui::Qr>().on_picture(|text| qr_picture(&text));
+    card_ui::wire_owner(app);
     // O75: finding a contact by a part of its name
     app.global::<crate::ui::Find>().on_matches(|name, part| name.to_lowercase().contains(part.trim().to_lowercase().as_str()));
+}
+
+#[cfg(all(test, feature = "layout-audit"))]
+pub(crate) fn wire_test_contact_cards(app: &App) {
+    with(|f| f.testnet = Some(false));
+    card_ui::wire_owner(app);
+    card_ui::wire_import(app);
+}
+
+#[cfg(all(test, feature = "layout-audit"))]
+pub(crate) fn add_test_contact_for_card(npub: &str, address: &str) -> Option<()> {
+    let (npub, key) = crate::contact_card::nostr_public_key(npub)?;
+    with(|f| f.contacts.push(ContactRec {
+        key: hex(&key),
+        npub,
+        shown: "Saved contact".into(),
+        raw_name: "Saved contact".into(),
+        glaux: false,
+        needs_signed_invite: false,
+        address: Some(address.into()),
+        checked: true,
+        phrase: contact_phrase::Phrase::Idle,
+    }));
+    Some(())
 }
 
 /// What the window says next to a contact's name over a conversation:
@@ -3792,10 +3994,15 @@ fn wire_more(app: &App) {
     let weak = app.as_weak();
     app.on_out_resend(move |direct| {
         let Some(app) = weak.upgrade() else { return };
+        if connection::pending() {
+            connection::begin(&app);
+            return;
+        }
         let (Some(op), Some(client)) = (with(|f| f.resend.clone()), client()) else { return };
+        let direct = direct && !connection::managed();
         app.set_out_resend_note(tr("Sending…", "Отправляю…").into());
-        // the same stored transaction; nothing is signed again. `direct`:
-        // the owner's agreement to the direct way for this one payment (K192)
+        // The same stored transaction is sent by the host's selected route.
+        // A per-payment direct flag exists only for the legacy host (K192).
         spawn(&app, move || client.call("paycore.send.broadcast", resend_params(&op, direct), SIGN), move |app, out| {
             let said = match out.as_ref().ok().and_then(|v| v.get("outcome")).and_then(Value::as_str) {
                 Some("accepted") => tr("The network took it. It will show as in a block once it is.", "Сеть приняла. Когда попадёт в блок, это будет видно в операциях."),
@@ -3988,6 +4195,7 @@ fn wire_more(app: &App) {
             glaux::open(&app, Some(&c));
             return;
         }
+        card_ui::reset(&app);
         with(|f| {
             f.edit_key = Some(c.key.clone());
             contact_phrase::show_editor(&app, Some(&c), &f.phrase_checks);
@@ -4420,6 +4628,10 @@ fn network_ack(status: &Value, args: &[String], configuration: &crate::NetworkCo
     } else {
         (flag("--chain-direct-post"), flag("--chain-no-tor"), flag("--transport") && !flag("--nostr-off"))
     };
+    if status.get("connection").and_then(connection::HostStatus::read).is_some() {
+        return status.pointer("/transport/configured").and_then(Value::as_bool) == Some(nostr)
+            && (!nostr || status.get("transport").is_some_and(|transport| relay_preferences_ack(transport, configuration.relay.as_ref())));
+    }
     status.get("direct_post").and_then(Value::as_bool) == Some(direct)
         && status.get("tor_off").and_then(Value::as_bool) == Some(tor_off)
         && status.pointer("/transport/configured").and_then(Value::as_bool) == Some(nostr)
@@ -4431,11 +4643,15 @@ fn relay_ack(status: &Value, expected: Option<&crate::relay_preferences::RelayPr
 }
 
 fn nostr_route_ack(transport: &Value, expected: Option<&crate::relay_preferences::RelayPreferences>) -> bool {
-    let saved = expected.map_or(Value::Null, |prefs| prefs.to_value());
-    transport.get("route_settings") == Some(&saved)
+    relay_preferences_ack(transport, expected)
         && transport.get("direct_chat").and_then(Value::as_bool) == Some(expected.is_some_and(|prefs| prefs.direct_chat))
         && transport.get("socks_chat").and_then(Value::as_bool) == Some(expected.is_some_and(|prefs| !prefs.socks_proxy.is_empty()))
         && transport.get("payments_without_tor").and_then(Value::as_bool) == Some(expected.is_some_and(|prefs| prefs.payments_without_tor))
+}
+
+fn relay_preferences_ack(transport: &Value, expected: Option<&crate::relay_preferences::RelayPreferences>) -> bool {
+    let saved = expected.map_or(Value::Null, |prefs| prefs.to_value());
+    transport.get("route_settings") == Some(&saved)
 }
 
 #[cfg(not(target_os = "android"))]
@@ -4485,7 +4701,11 @@ fn relay_confirmation_covers_the_actual_route_and_saved_destinations() -> std::i
 }
 
 fn publish_network(app: &App, configuration: crate::NetworkConfiguration) {
-    let policy = configuration.policy;
+    let mut policy = configuration.policy;
+    if let Some(direct) = connection::direct() {
+        policy.direct = direct;
+        policy.tor_off = direct;
+    }
     policy.publish();
     show_active_relay(app, configuration.relay.as_ref().filter(|_| !policy.nostr_off));
     with(|f| {
@@ -4517,6 +4737,7 @@ impl HostLaunch {
     fn prepare(app: &App, policy: crate::NetworkPolicy, notes: Notes) -> Self {
         checkpoint::interrupt_export(app);
         end_session();
+        connection::forget_host(app);
         let (program, base) = with(|f| {
             f.client = None;
             f.applied_network = None;
@@ -4527,7 +4748,7 @@ impl HostLaunch {
         Self { program, args, notes, old }
     }
 
-    fn start(self, configuration: &crate::NetworkConfiguration) -> Result<Host, String> {
+    fn start(self, configuration: &crate::NetworkConfiguration) -> Result<(Host, Option<connection::HostStatus>), String> {
         let Self { program, args, notes, old } = self;
         #[cfg(target_os = "android")]
         let host = restart_service_host(old, &program, &args, notes)?;
@@ -4540,7 +4761,7 @@ impl HostLaunch {
         if !network_ack(&status, &args, configuration) || !matches!(status.get("profile").and_then(Value::as_str), Some("locked" | "none")) {
             return Err(tr("Chain options could not be applied", "Не удалось применить настройки цепи").into());
         }
-        Ok(host)
+        Ok((host, status.get("connection").and_then(connection::HostStatus::read)))
     }
 }
 
@@ -4573,13 +4794,14 @@ fn respawn_host(app: &App, latest: crate::LockedNetwork, notes: Notes) {
     let launch = HostLaunch::prepare(app, latest.configuration.policy, notes);
     app.set_busy(true);
     spawn(app, move || {
-        let host = launch.start(&latest.configuration)?;
-        Ok::<_, String>((host, latest.configuration))
+        let (host, status) = launch.start(&latest.configuration)?;
+        Ok::<_, String>((host, status, latest.configuration))
     }, move |app, restarted| {
         app.set_busy(false);
         match restarted {
-            Ok((host, configuration)) => {
+            Ok((host, status, configuration)) => {
                 install_host(host);
+                if let Some(status) = status { connection::update(app, status); }
                 publish_network(app, configuration);
             }
             Err(error) => network_failed(app, &error),
@@ -4636,7 +4858,11 @@ fn apply_nostr(app: &App, latest: crate::LockedNetwork) {
             let available = transport.get("available").and_then(Value::as_bool);
             available.is_some()
                 && transport.get("configured").and_then(Value::as_bool) == Some(enabled && available == Some(true))
-                && (!enabled || available == Some(false) || nostr_route_ack(&transport, requested.relay.as_ref()))
+                && (!enabled || available == Some(false) || if connection::managed() {
+                    relay_preferences_ack(&transport, requested.relay.as_ref())
+                } else {
+                    nostr_route_ack(&transport, requested.relay.as_ref())
+                })
         });
         if !applied {
             failure(app);
@@ -4763,6 +4989,12 @@ fn save_relay_preferences(dir: &Path, pref: &crate::relay_preferences::RelayPref
 
 fn show_active_relay(app: &App, choice: Option<&crate::relay_preferences::RelayPreferences>) {
     let settings = app.global::<crate::ui::Settings>();
+    if let Some(direct) = connection::direct() {
+        settings.set_chat_proxy("".into());
+        settings.set_direct_chat(direct && choice.is_some());
+        settings.set_payments_without_tor(direct && choice.is_some());
+        return;
+    }
     settings.set_chat_proxy(choice.map_or("", |pref| pref.socks_proxy.as_str()).into());
     settings.set_direct_chat(choice.is_some_and(|pref| pref.direct_chat));
     settings.set_payments_without_tor(choice.is_some_and(|pref| pref.payments_without_tor));
@@ -5005,7 +5237,11 @@ fn wire_options(app: &App, notes: Notes) {
     let for_tor = notes.clone();
     app.on_switch_tor(move |on| {
         let Some(app) = weak.upgrade() else { return };
-        change_network(&app, &for_tor, NetworkChange::Tor(on));
+        if connection::managed() {
+            if on { connection::back_to_tor(&app); } else { connection::request_direct(&app); }
+        } else {
+            change_network(&app, &for_tor, NetworkChange::Tor(on));
+        }
     });
     let weak = app.as_weak();
     let for_nostr = notes.clone();
@@ -5016,7 +5252,11 @@ fn wire_options(app: &App, notes: Notes) {
     let weak = app.as_weak();
     app.on_direct_changed(move |on| {
         let Some(app) = weak.upgrade() else { return };
-        change_network(&app, &notes, NetworkChange::Direct(on));
+        if connection::managed() {
+            if on { connection::request_direct(&app); } else { connection::back_to_tor(&app); }
+        } else {
+            change_network(&app, &notes, NetworkChange::Direct(on));
+        }
     });
     let weak = app.as_weak();
     app.on_make_point(move || {
@@ -5177,7 +5417,7 @@ fn show_backup(app: &App, words: Zeroizing<String>, password: Zeroizing<String>)
 }
 
 enum LoginOutcome {
-    Unlocked,
+    Unlocked(Option<connection::HostStatus>),
     ChainOptionsBlocked,
     ShowBackup(Zeroizing<String>, Zeroizing<String>),
 }
@@ -5205,7 +5445,8 @@ fn login_on_client(client: &Client, retry_lock: bool, backup_only: bool, passwor
             client.call_secret("host.unlock", json!(null), "password", &password, SLOW)
         });
     match opened {
-        Ok(_) => Ok(LoginOutcome::Unlocked),
+        Ok(_) => Ok(LoginOutcome::Unlocked(client.call("host.status", json!({}), QUICK).ok()
+            .and_then(|receipt| receipt.get("connection").and_then(connection::HostStatus::read)))),
         Err(CallError::Rpc { name, .. }) if name == "backup_pending" => resume()
             .map(|answer| LoginOutcome::ShowBackup(take_mnemonic(answer), password)),
         Err(e) => Err(e),
@@ -5445,13 +5686,6 @@ pub(crate) fn gather_at_host() -> Option<bool> {
     client()?.call("paycore.history", json!({}), QUICK).ok()?.get("gather")?.as_bool()
 }
 
-/// How many Tor bridges the wallet process hands to the processes that
-/// use Tor, as it says itself. For the scenario.
-pub(crate) fn tor_lines_at_host() -> Option<u64> {
-    let status = client()?.call("host.status", json!({}), QUICK).ok()?;
-    status.get("tor_bridges")?.get("lines")?.as_u64()
-}
-
 fn tor_file() -> Option<std::path::PathBuf> {
     with(|f| f.profile.as_deref().and_then(crate::tor::file))
 }
@@ -5459,10 +5693,15 @@ fn tor_file() -> Option<std::path::PathBuf> {
 /// The words for how Tor is reached, on the login screen.
 pub(crate) fn tor_way(app: &App) {
     use crate::tor::Mode;
-    let (mode, own) = tor_file().map(|p| crate::tor::load(&p)).unwrap_or((Mode::Direct, String::new()));
+    let (mode, own) = connection::bridge_editor_choice();
     let words = match mode {
+        Mode::Direct if connection::managed() => tr("Tor without bridges", "Tor без мостов").to_string(),
         Mode::Direct => tr("Directly · bridges are for where Tor is blocked", "Напрямую · мосты нужны там, где Tor блокируют").to_string(),
-        Mode::Obfs4 => fill(tr("Through {} built-in obfs4 bridges", "Через встроенные мосты obfs4: {}"), &[&crate::tor::built_in("obfs4").len().to_string()]),
+        Mode::Obfs4 => {
+            let count = connection::selected_tor().map_or_else(|| crate::tor::built_in("obfs4").len(),
+                |(_, recipe)| crate::tor::bridge_lines(&recipe).count());
+            fill(tr("Through {} built-in obfs4 bridges", "Через встроенные мосты obfs4: {}"), &[&count.to_string()])
+        }
         Mode::Snowflake => tr("Through Snowflake", "Через Snowflake").to_string(),
         Mode::Own => fill(tr("Through your own bridges: {}", "Через свои мосты: {}"), &[&own.lines().count().to_string()]),
     };
@@ -5487,7 +5726,7 @@ fn wire_tor(app: &App) {
     let weak = app.as_weak();
     app.on_open_tor(move || {
         let Some(app) = weak.upgrade() else { return };
-        let (mode, own) = tor_file().map(|p| crate::tor::load(&p)).unwrap_or((crate::tor::Mode::Direct, String::new()));
+        let (mode, own) = connection::bridge_editor_choice();
         app.set_tor_mode(mode.index());
         app.set_tor_own_text(own.into());
         app.set_tor_program(with(|f| f.tor_program));
@@ -5502,11 +5741,20 @@ fn wire_tor(app: &App) {
         let (Some(path), Some(mode)) = (tor_file(), crate::tor::Mode::of(mode)) else {
             return app.set_sheet_error(tr("No profile folder", "Нет папки профиля").into());
         };
+        if connection::managed() {
+            if let Err(error) = crate::tor::file_text(mode, &own) {
+                return app.set_sheet_error(own_error_words(error).into());
+            }
+            if connection::manual_tor(&app, mode, &own) {
+                app.set_sheet(0);
+                return;
+            }
+        }
         match crate::tor::save(&path, mode, &own) {
             Err(_) => app.set_sheet_error(tr("The file could not be written", "Файл не записался").into()),
             Ok(Err(e)) => app.set_sheet_error(own_error_words(e).into()),
             Ok(Ok(())) => {
-                bridges::manual_saved(&app);
+                connection::stop(&app);
                 tor_way(&app);
                 app.set_sheet_error(SharedString::new());
                 app.set_security_note(tr("Saved. It is used from the next unlock.", "Сохранено. Действует со следующего входа.").into());
@@ -5579,29 +5827,26 @@ impl Live {
         app.set_storage_shared(status.get("profile_storage_shared").and_then(Value::as_bool).unwrap_or(false));
         app.set_short_password(status.get("short_password").and_then(Value::as_bool).unwrap_or(false));
         app.set_wallet_name(name(tr("wallet", "кошелёк")));
-        match status.get("profile").and_then(Value::as_str) {
-            Some("none") => {
-                app.set_has_profile(false);
-                if cfg!(target_os = "android") {
-                    note(app, "There is no wallet on this phone yet.", "На этом телефоне кошелька ещё нет.");
-                } else {
-                    note(app, "There is no wallet on this computer yet.", "На этом компьютере кошелька ещё нет.");
-                }
+        if status.get("profile").and_then(Value::as_str) == Some("none") {
+            app.set_has_profile(false);
+            if cfg!(target_os = "android") {
+                note(app, "There is no wallet on this phone yet.", "На этом телефоне кошелька ещё нет.");
+            } else {
+                note(app, "There is no wallet on this computer yet.", "На этом компьютере кошелька ещё нет.");
             }
-            // the wallet stayed open (Android's service kept it): straight in
-            Some("unlocked") if confirmed => {
-                open_after_refresh(app);
-            }
-            _ => {}
         }
         wire_create(app);
         wire_sheets(app);
+        card_ui::wire_import(app);
         storage_access::wire(app);
         wire_more(app);
         glaux::wire(app);
+        marketplace::wire(app);
+        other_coins::wire(app);
         wire_options(app, notes.clone());
         own_notes(app);
         wire_tor(app);
+        connection::wire(app, status.get("connection").and_then(connection::HostStatus::read));
 
         let weak = app.as_weak();
         let enter_notes = notes.clone();
@@ -5623,6 +5868,7 @@ impl Live {
                 });
             app.set_busy(true);
             with(|f| f.opening_started = Some(started));
+            app.set_login_error(SharedString::new());
             show_opening_elapsed(&app);
             let password = Zeroizing::new(password.to_string());
             let login_notes = enter_notes.clone();
@@ -5630,9 +5876,9 @@ impl Live {
                 &app,
                 move || {
                     let restarted = restart.zip(latest.as_ref()).map(|(launch, latest)| {
-                        launch.start(&latest.configuration).map(|host| (host, latest.configuration.clone()))
+                        launch.start(&latest.configuration).map(|(host, status)| (host, status, latest.configuration.clone()))
                     }).transpose()?;
-                    let client = restarted.as_ref().map(|(host, _)| host.client()).or(previous);
+                    let client = restarted.as_ref().map(|(host, _, _)| host.client()).or(previous);
                     let opened = match client {
                         Some(client) => login_on_client(&client, retry_lock && restarted.is_none(), backup_only, password, &login_notes),
                         None if backup_only => Ok(LoginOutcome::ChainOptionsBlocked),
@@ -5641,25 +5887,35 @@ impl Live {
                     Ok::<_, String>((restarted, opened))
                 },
                 |app, result| {
+                    let cancelled = with(|f| std::mem::take(&mut f.opening_cancelled));
                     let (restarted, opened) = match result {
                         Ok(out) => out,
                         Err(error) => {
                             finish_opening(app);
+                            if cancelled {
+                                app.invoke_leave();
+                                return;
+                            }
                             return network_failed(app, &error);
                         }
                     };
-                    if let Some((host, configuration)) = restarted {
+                    if let Some((host, status, configuration)) = restarted {
                         install_host(host);
+                        if let Some(status) = status { connection::update(app, status); }
                         publish_network(app, configuration);
                     }
-                    if !matches!(&opened, Ok(LoginOutcome::Unlocked)) {
+                    if cancelled {
+                        app.invoke_leave();
+                        return;
+                    }
+                    if !matches!(&opened, Ok(LoginOutcome::Unlocked(_))) {
                         finish_opening(app);
                     }
                     match opened {
-                        Ok(LoginOutcome::Unlocked) => {
+                        Ok(LoginOutcome::Unlocked(status)) => {
                             with(|f| f.lock_unconfirmed = false);
                             app.set_login_note(SharedString::new());
-                            open_after_refresh(app);
+                            open_after_refresh(app, status);
                         }
                         Ok(LoginOutcome::ShowBackup(words, password)) => {
                             with(|f| f.lock_unconfirmed = false);
@@ -5679,11 +5935,30 @@ impl Live {
             );
         });
 
+        let weak = app.as_weak();
+        app.on_cancel_opening(move || {
+            let Some(app) = weak.upgrade() else { return };
+            if app.get_opening_elapsed().is_empty() { return; }
+            if app.get_opening_loading() {
+                app.invoke_leave();
+            } else {
+                // Lock after the in-flight unlock has returned, including when
+                // entering has to start a new host with different settings.
+                with(|f| f.opening_cancelled = true);
+                finish_opening(&app);
+            }
+        });
+
         let opening_weak = app.as_weak();
         let opening_timer = Timer::default();
         opening_timer.start(TimerMode::Repeated, Duration::from_millis(250), move || {
             if let Some(app) = opening_weak.upgrade() {
                 show_opening_elapsed(&app);
+                if app.get_page() != 0 || !app.get_busy() {
+                    connection::tick(&app);
+                }
+                #[cfg(target_os = "android")]
+                card_ui::poll_android(&app);
             }
         });
 
@@ -5696,6 +5971,7 @@ impl Live {
             }
             take_notes(&app, &notes);
             read_wallet(&app, false);
+            marketplace::tick(&app);
         });
 
         let weak = app.as_weak();
@@ -5705,6 +5981,8 @@ impl Live {
                     with(|f| f.restart_after_lock = true);
                 }
                 glaux::clear(&app);
+                marketplace::clear(&app);
+                other_coins::clear(&app);
                 checkpoint::interrupt_export(&app);
             }
             end_session();
@@ -5726,8 +6004,7 @@ impl Live {
             });
             // O70: no conversation stays on the screen behind a locked wallet
             apart::close_all();
-            // O71: a try of the bridges cut short leaves the owner's choice in the file
-            bridges::leave();
+            connection::leave();
             if let Some(app) = weak.upgrade() {
                 app.set_bootstrap_submitting(false);
                 app.set_checkpoint_file_action(0);
@@ -5745,10 +6022,13 @@ impl Live {
                 app.set_apart_note(SharedString::new());
                 app.set_chat_busy(false);
                 app.set_chat_key(SharedString::new());
+                card_ui::reset(&app);
+                app.set_contact_payments(model(Vec::new()));
                 app.set_contact_peer_check_hint(false);
                 app.set_contact_edit_phrase(0);
-                app.set_sign_bridges_note(SharedString::new());
-                app.set_sign_bridges_busy(false);
+                app.global::<crate::ui::ConnectionCheck>().set_open(false);
+                app.global::<crate::ui::ConnectionCheck>().set_busy(false);
+                connection::show(&app);
                 tor_way(&app);
                 app.set_sheet_busy(false);
                 app.set_words(model(Vec::new()));
@@ -5783,9 +6063,14 @@ impl Live {
             }
         });
         app.global::<crate::ui::ReleaseNews>().set_update_host_ready(true);
-        if unlocked && !confirmed {
-            with(|f| f.restart_after_lock = true);
-            app.invoke_leave();
+        if unlocked {
+            // Android's service may have kept the wallet open after its window closed.
+            if confirmed {
+                open_after_refresh(app, status.get("connection").and_then(connection::HostStatus::read));
+            } else {
+                with(|f| f.restart_after_lock = true);
+                app.invoke_leave();
+            }
         }
         Ok(Live { _timer: timer, _opening_timer: opening_timer })
     }
@@ -6172,15 +6457,15 @@ mod chip_tests {
         assert_eq!(app.matches("if op.show:").count(), 1);
     }
 
-    /// Bridges are chosen from the main screen too: the button of the
-    /// "Link" card opens the same window as the one on the entry screen,
-    /// in both layouts. The held money is written larger than other marks.
+    /// The dashboard link card and Settings expose bridges after unlock.
+    /// The held money is written larger than other marks.
     #[test]
     fn bridges_are_reached_from_the_main_screen_and_held_money_is_written_larger() {
         let app = include_str!("../ui/app.slint");
         assert_eq!(app.matches("bridges => { root.tor-options(); }").count(), 2);
         assert_eq!(app.matches("LinkCard {").count(), 2);
-        assert_eq!(app.matches("tor-options => { root.open-tor(); }").count(), 2);
+        assert_eq!(app.matches("tor-options => { root.open-tor(); }").count(), 1);
+        assert!(app.contains("bridges => { root.open-tor(); }"));
         // the button of the connection card, and the one in Settings (O73)
         assert_eq!(app.matches("=> { root.bridges(); }").count(), 2);
         assert!(app.contains("Chip { text: root.incoming; text-size: 15px; }"));
@@ -6545,45 +6830,6 @@ mod snapshot_tests {
         assert_eq!(contact_list(&"npub1x\n".repeat(200), "", false, 0).map(|l| l.len()), Ok(200));
     }
 
-    /// An explicit owner choice takes over from an automatic bridge trial.
-    #[test]
-    fn saving_a_bridge_choice_ends_the_automatic_trial() -> Result<(), Box<dyn std::error::Error>> {
-        use crate::tor::{load, save, Mode};
-        let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(
-            slint::platform::software_renderer::RepaintBufferType::NewBuffer,
-        );
-        slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
-        let app = App::new()?;
-        let dir = std::env::temp_dir().join(format!("fly-ui-bridge-choice-{}", std::process::id()));
-        std::fs::create_dir(&dir)?;
-        let file = dir.join(crate::tor::FILE);
-        with(|f| {
-            f.profile = Some(dir.join("profile"));
-            f.tor_program = true;
-        });
-        wire_tor(&app);
-        let initial_saved = matches!(save(&file, Mode::Snowflake, ""), Ok(Ok(())));
-        bridges::begin(&app);
-        let trial = (load(&file).0, app.get_sign_bridges_busy());
-
-        app.invoke_save_tor(Mode::Own.index(), "".into());
-        let refused = (load(&file).0, with(|f| f.bridge_try.is_some()), app.get_sheet_error().is_empty());
-
-        let line = "198.51.100.25:443 7DD62766BF2052432051D7B7E08A22F7E34A4543";
-        app.invoke_save_tor(Mode::Own.index(), line.into());
-        let saved = (load(&file).0, with(|f| f.bridge_try.is_some()), app.get_sign_bridges_busy());
-        bridges::leave();
-        let final_choice = load(&file);
-        std::fs::remove_dir_all(&dir)?;
-
-        assert!(initial_saved);
-        assert_eq!(trial, (Mode::Obfs4, true));
-        assert_eq!(refused, (Mode::Obfs4, true, false));
-        assert_eq!(saved, (Mode::Own, false, false));
-        assert_eq!(final_choice, (Mode::Own, line.to_string()));
-        Ok(())
-    }
-
     /// O73: what a "?" says opens in the help window, never as small print
     /// under the thing; the details are a window too, not a card that
     /// unfolds below the fold; the state stands above the money.
@@ -6777,68 +7023,7 @@ mod snapshot_tests {
         let down = crate::sync::Facts { answered: true, transport: crate::sync::Part { configured: true, phase: "down".into(), ..crate::sync::Part::default() }, ..crate::sync::Facts::default() };
         apply(&app, View { sync: down.clone(), ..View::default() });
         assert!(app.get_sign_tor_doubt().starts_with("Tor is not working on this device now. A payment signed now may wait"), "{}", app.get_sign_tor_doubt());
-        // O71: with that doubt the built-in bridges are offered - where there
-        // is the program for them and a built-in way is left to try
-        use crate::tor::{load, save, Mode, TRY_WAIT};
-        let dir = std::env::temp_dir().join(format!("fly-ui-bridges-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        let file = dir.join(crate::tor::FILE);
-        with(|f| f.profile = Some(dir.join("profile")));
-        apply(&app, View { sync: down.clone(), ..View::default() });
-        assert!(!app.get_sign_bridges_offered(), "no program for bridges here");
-        with(|f| f.tor_program = true);
-        apply(&app, View { sync: down.clone(), ..View::default() });
-        assert!(app.get_sign_bridges_offered());
-        let late = || with(|f| {
-            if let Some((_, since)) = &mut f.bridge_try {
-                *since = Instant::now().checked_sub(TRY_WAIT).unwrap_or(*since);
-            }
-        });
-        // the owner's word: obfs4 first, written down as the choice
-        bridges::begin(&app);
-        assert_eq!(load(&file).0, Mode::Obfs4);
-        assert!(app.get_sign_bridges_busy() && app.get_sign_bridges_note().starts_with("Trying to reach Tor through the built-in obfs4 bridges"), "{}", app.get_sign_bridges_note());
-        apply(&app, View { sync: down.clone(), ..View::default() });
-        assert_eq!(load(&file).0, Mode::Obfs4, "there is time left");
-        // the time is up and Tor is still down: Snowflake
-        late();
-        apply(&app, View { sync: down.clone(), ..View::default() });
-        assert_eq!(load(&file).0, Mode::Snowflake);
-        assert!(app.get_sign_bridges_busy() && app.get_sign_bridges_note().starts_with("Trying to reach Tor through Snowflake"), "{}", app.get_sign_bridges_note());
-        // that fails too: the owner's choice is back, and the window says so
-        late();
-        apply(&app, View { sync: down.clone(), ..View::default() });
-        assert_eq!(load(&file).0, Mode::Direct);
-        assert!(!app.get_sign_bridges_busy() && app.get_sign_bridges_note().starts_with("Tor did not come up through the built-in bridges. Your earlier choice is back: directly."), "{}", app.get_sign_bridges_note());
-        assert!(with(|f| f.bridge_try.is_none()));
-        // a Tor that comes up anew through the way tried: it worked, and the way stays
-        bridges::begin(&app);
-        let up = crate::sync::Facts { transport: crate::sync::Part { configured: true, phase: "ready".into(), starts: 1, ..crate::sync::Part::default() }, ..down.clone() };
-        apply(&app, View { sync: up, ..View::default() });
-        assert_eq!(load(&file).0, Mode::Obfs4);
-        assert!(!app.get_sign_bridges_busy() && app.get_sign_bridges_note().starts_with("Tor works through the built-in obfs4 bridges."), "{}", app.get_sign_bridges_note());
-        // «enough» in the middle of a try, and a lock in the middle of one: the choice goes back
-        assert!(matches!(save(&file, Mode::Snowflake, ""), Ok(Ok(()))));
-        bridges::begin(&app);
-        assert_eq!(load(&file).0, Mode::Obfs4, "the one built-in way that was not chosen");
-        bridges::stop(&app);
-        assert_eq!((load(&file).0, app.get_sign_bridges_busy(), app.get_sign_bridges_note().to_string()), (Mode::Snowflake, false, String::new()));
-        bridges::begin(&app);
-        bridges::leave();
-        assert_eq!(load(&file).0, Mode::Snowflake);
-        assert!(with(|f| f.bridge_try.is_none()));
-        // bridges of the owner's own are not replaced: nothing is offered
-        assert!(matches!(save(&file, Mode::Own, "198.51.100.25:443 7DD62766BF2052432051D7B7E08A22F7E34A4543"), Ok(Ok(()))));
-        apply(&app, View { sync: down.clone(), ..View::default() });
-        assert!(!app.get_sign_bridges_offered());
-        bridges::begin(&app);
-        assert!(with(|f| f.bridge_try.is_none()) && load(&file).0 == Mode::Own);
-        with(|f| {
-            f.tor_program = false;
-            f.profile = None;
-        });
-        let _ = std::fs::remove_dir_all(&dir);
-        app.set_sign_bridges_note("".into());
+        assert!(!app.get_sign_bridges_offered(), "there is no probe helper on this test setup");
         apply(&app, View { sync: crate::sync::Facts { tor_off: true, ..down.clone() }, ..View::default() });
         assert_eq!(app.get_sign_tor_doubt(), "");
         crate::set_direct(true);

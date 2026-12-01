@@ -3,7 +3,8 @@ param([ValidateSet('Core','Portable','All')][string]$Phase = 'All',
       [Parameter(Mandatory)][string]$BaselinePortable,
       [Parameter(Mandatory)][string]$OutputDirectory,
       [string]$BuildCache = 'C:\DHW\dist',
-      [string]$SmokeRoot = [IO.Path]::GetTempPath())
+      [string]$SmokeRoot = [IO.Path]::GetTempPath(),
+      [switch]$WithExchange)
 $ErrorActionPreference = 'Stop'
 $source = $PSScriptRoot
 . (Join-Path $PSScriptRoot 'package-version.ps1')
@@ -16,11 +17,16 @@ if ($env:GRINSIGHT_RELEASE_SOURCE_TREE -and $Phase -ne 'Core') {
     & py -3 $buildRecord begin
     if ($LASTEXITCODE -ne 0) { throw 'Release input verification failed.' }
 }
+$hostFeatures = @()
+if ($env:GRINSIGHT_RELEASE_SOURCE_TREE) { $hostFeatures += 'release-package' }
+if ($WithExchange) { $hostFeatures += 'exchange-orkoswap' }
 $jobs = @(
-    @{crate='paycore\host'; target='target-host'; bin='fly-paycore-host'},
+    @{crate='paycore\host'; target='target-host'; bin='fly-paycore-host'; features=$hostFeatures},
     @{crate='chain\fly-chain'; target='target-chain'; bin='fly-chain'},
     @{crate='onion'; target='target-chain'; bin='fly-onion'},
-    @{crate='transport\mailbox-nostr'; target='target-mailbox'; bin='fly-mailbox'})
+    @{crate='transport\mailbox-nostr'; target='target-mailbox'; bin='fly-mailbox'},
+    @{crate='transport\board-nostr'; target='target-mailbox'; bin='fly-board'})
+if ($WithExchange) { $jobs += @{crate='transport\exchange-orkoswap'; target='target-mailbox'; bin='fly-exchange'} }
 if ($Phase -ne 'Core') { $jobs += @{crate='ui\app'; target='target-ui'; bin='fly-ui'} }
 $previousTargetDir = $env:CARGO_TARGET_DIR
 $previousEncodedFlags = $env:CARGO_ENCODED_RUSTFLAGS
@@ -48,7 +54,8 @@ try {
             Push-Location (Join-Path $source $job.crate)
             try {
                 $env:CARGO_TARGET_DIR = Join-Path $cargoRoot $job.target
-                & cargo build --offline --locked --release --target $windowsTarget --bin $job.bin
+                $features = if ($job.features) { @('--features', ($job.features -join ',')) } else { @() }
+                & cargo build --offline --locked --release --target $windowsTarget --bin $job.bin @features
                 if ($LASTEXITCODE -ne 0) { throw "Build failed: $($job.bin)" }
             } finally { Pop-Location }
         }
@@ -64,7 +71,9 @@ try {
         ChainExe="$cargoRoot\target-chain\$windowsTarget\release\fly-chain.exe"
         MailboxExe="$cargoRoot\target-mailbox\$windowsTarget\release\fly-mailbox.exe"
         OnionExe="$cargoRoot\target-chain\$windowsTarget\release\fly-onion.exe"
+        BoardExe="$cargoRoot\target-mailbox\$windowsTarget\release\fly-board.exe"
     }
+    if ($WithExchange) { $argsForPack.ExchangeExe = "$cargoRoot\target-mailbox\$windowsTarget\release\fly-exchange.exe" }
     & "$source\run-autonomous-portable.ps1" @argsForPack
 } finally {
     if ($stage) {

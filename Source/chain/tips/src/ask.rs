@@ -33,11 +33,14 @@ const MAX_ADDRESSES: usize = 4;
 
 pub use crate::asked::{Answer, Failure};
 
+type Connector = dyn Fn(&Source, Duration) -> io::Result<(TcpStream, SocketAddr)> + Send + Sync;
+
 /// Asks sources, authenticating them against one set of certificate
 /// authorities.
 #[derive(Clone)]
 pub struct Asker {
     config: Arc<ClientConfig>,
+    connector: Option<Arc<Connector>>,
 }
 
 impl Asker {
@@ -78,13 +81,26 @@ impl Asker {
         config.resumption = Resumption::disabled();
         Ok(Asker {
             config: Arc::new(config),
+            connector: None,
         })
+    }
+
+    /// Use a caller-selected route for every Grin node question, including those
+    /// passed explicit addresses. No system lookup or direct fallback is
+    /// used. The TLS name and HTTP host are still taken from the source.
+    pub fn with_connector(mut self, connect: impl Fn(&Source, Duration) -> io::Result<(TcpStream, SocketAddr)> + Send + Sync + 'static) -> Self {
+        self.connector = Some(Arc::new(connect));
+        self
     }
 
     /// Asks `source` what its tip is and waits no longer than `within`
     /// once the address of the name is known.
     pub fn ask(&self, source: &Source, within: Duration) -> Result<Answer, Failure> {
-        self.ask_at(source, &addresses(source), within)
+        if self.connector.is_some() {
+            self.ask_at(source, &[], within)
+        } else {
+            self.ask_at(source, &addresses(source), within)
+        }
     }
 
     /// Asks `source` at the given addresses of its name, in their order,
@@ -136,26 +152,12 @@ impl Asker {
     fn secure_stream(&self, host: &str, addresses: &[SocketAddr], deadline: Instant)
         -> Result<(StreamOwned<ClientConnection, TcpStream>, SocketAddr), Failure> {
         let name = ServerName::try_from(host.to_owned()).map_err(|_| Failure::Name)?;
-        if addresses.is_empty() {
-            return Err(Failure::Name);
-        }
+        self.secure_on(name, direct(addresses, deadline)?, deadline)
+    }
 
-        let mut connected = None;
-        let tried = addresses.len().min(MAX_ADDRESSES);
-        for (index, address) in addresses.iter().take(MAX_ADDRESSES).enumerate() {
-            let wait = share(left(deadline)?, tried.saturating_sub(index));
-            if wait.is_zero() {
-                return Err(Failure::Late);
-            }
-            if let Ok(socket) = dial(address, wait) {
-                connected = Some((socket, *address));
-                break;
-            }
-        }
-        let Some((socket, peer)) = connected else {
-            left(deadline)?;
-            return Err(Failure::Connect);
-        };
+    fn secure_on(&self, name: ServerName<'static>, connection: (TcpStream, SocketAddr), deadline: Instant)
+        -> Result<(StreamOwned<ClientConnection, TcpStream>, SocketAddr), Failure> {
+        let (socket, peer) = connection;
         let _ = socket.set_nodelay(true);
 
         let connection =
@@ -179,7 +181,15 @@ impl Asker {
         body: &str,
     ) -> Result<Heard, Failure> {
         let deadline = Instant::now().checked_add(within).ok_or(Failure::Late)?;
-        let (mut tls, peer) = self.secure_stream(&source.host, addresses, deadline)?;
+        let (mut tls, peer) = if let Some(connect) = &self.connector {
+            let name = ServerName::try_from(source.host.clone()).map_err(|_| Failure::Name)?;
+            let connection = connect(source, left(deadline)?).map_err(|error| {
+                if error.kind() == ErrorKind::TimedOut { Failure::Late } else { Failure::Connect }
+            })?;
+            self.secure_on(name, connection, deadline)?
+        } else {
+            self.secure_stream(&source.host, addresses, deadline)?
+        };
         let request = http::request(&source.host, source.port, &source.path, AGENT, body);
         limit(&tls.sock, deadline)?;
         let sent = Instant::now();
@@ -220,6 +230,24 @@ impl Asker {
             peer,
         })
     }
+}
+
+fn direct(addresses: &[SocketAddr], deadline: Instant) -> Result<(TcpStream, SocketAddr), Failure> {
+    if addresses.is_empty() {
+        return Err(Failure::Name);
+    }
+    let tried = addresses.len().min(MAX_ADDRESSES);
+    for (index, address) in addresses.iter().take(MAX_ADDRESSES).enumerate() {
+        let wait = share(left(deadline)?, tried.saturating_sub(index));
+        if wait.is_zero() {
+            return Err(Failure::Late);
+        }
+        if let Ok(socket) = dial(address, wait) {
+            return Ok((socket, *address));
+        }
+    }
+    left(deadline)?;
+    Err(Failure::Connect)
 }
 
 /// An answer with a good status, not yet read for what it says.

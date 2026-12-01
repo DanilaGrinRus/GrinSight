@@ -257,6 +257,8 @@ pub(crate) enum Event {
     Cancelled {
         op: OpId,
     },
+    /// A contact payment that lost its unarmed signer in an ordinary session end.
+    ExpiredContactCancelled { op: OpId },
     Armed {
         op: OpId,
         s2: Vec<u8>,
@@ -853,9 +855,18 @@ impl State {
 
     /// Operation holding `commit` in reserve, if any.
     fn reserved_by(&self, commit: &[u8]) -> Option<&SendRec> {
+        self.reserved_by_except(commit, None)
+    }
+
+    fn reserved_by_except(&self, commit: &[u8], expired: Option<&OpId>) -> Option<&SendRec> {
         self.sends
             .values()
-            .find(|s| Self::in_flight(s) && s.inputs.iter().any(|c| c == commit))
+            .find(|s| expired != Some(&s.op) && Self::in_flight(s) && s.inputs.iter().any(|c| c == commit))
+    }
+
+    pub(crate) fn expired_contact(&self, op: &OpId) -> bool {
+        self.send_status(op) == Some(SendStatus::Prepared)
+            && self.sends.get(&hex(op)).is_some_and(|send| send.locked && send.session_expired && send.delivery.is_some())
     }
 
     pub(crate) fn send_status(&self, op: &OpId) -> Option<SendStatus> {
@@ -1011,14 +1022,14 @@ impl State {
     /// its one change output. Only a payment that has change takes any;
     /// `most` at most; never one that is marked, held, immature or would
     /// not pay for the fee it adds. The amount paid does not change.
-    pub(crate) fn gather_small(&self, picked: &mut Picked, target: SpendTarget, maturity: u64, most: usize) -> Result<(), CoreError> {
+    pub(crate) fn gather_small(&self, picked: &mut Picked, target: SpendTarget, maturity: u64, most: usize, expired: Option<&OpId>) -> Result<(), CoreError> {
         if picked.change == 0 || picked.inputs.is_empty() {
             return Ok(());
         }
         let mut pool: Vec<&OutputRec> = self
             .outputs
             .values()
-            .filter(|o| o.spent.is_none() && self.mature(o, maturity) && self.reserved_by(&o.commit).is_none() && !self.is_kept(&o.commit))
+            .filter(|o| o.spent.is_none() && self.mature(o, maturity) && self.reserved_by_except(&o.commit, expired).is_none() && !self.is_kept(&o.commit))
             .filter(|o| !picked.inputs.iter().any(|taken| taken.commit == o.commit))
             .collect();
         pool.sort_by(|a, b| a.value.cmp(&b.value).then(a.commit.cmp(&b.commit)));
@@ -1077,7 +1088,7 @@ impl State {
     /// payment is refused.
     /// K197: `held_by` - the payment being taken back, whose outputs these
     /// are: held by it, they can be chosen all the same.
-    pub(crate) fn select_chosen(&self, target: SpendTarget, chosen: &[[u8; 33]], spend_kept: bool, maturity: u64, held_by: Option<&OpId>) -> Result<(u64, Picked), CoreError> {
+    pub(crate) fn select_chosen(&self, target: SpendTarget, chosen: &[[u8; 33]], spend_kept: bool, maturity: u64, held_by: Option<&OpId>, expired: Option<&OpId>) -> Result<(u64, Picked), CoreError> {
         if chosen.is_empty() {
             return Err(CoreError::Refused("no output is chosen"));
         }
@@ -1087,7 +1098,7 @@ impl State {
                 return Err(CoreError::Refused("an output is chosen twice"));
             }
             let o = self.outputs.get(&hex(commit)).filter(|o| o.spent.is_none()).ok_or(CoreError::Refused("a chosen output is not an unspent output of this wallet"))?;
-            if !self.mature(o, maturity) || self.reserved_by(&o.commit).is_some_and(|holder| Some(&holder.op) != held_by) {
+            if !self.mature(o, maturity) || self.reserved_by_except(&o.commit, expired).is_some_and(|holder| Some(&holder.op) != held_by) {
                 return Err(CoreError::Refused("a chosen output cannot be spent now"));
             }
             if self.is_kept(&o.commit) && !spend_kept {
@@ -1117,7 +1128,7 @@ impl State {
         replaces: Option<&OpId>,
         maturity: u64,
     ) -> Result<Picked, CoreError> {
-        self.select_priced_inputs(SpendTarget { entered: amount, pricing: None }, replaces, maturity).map(|(_, picked)| picked)
+        self.select_priced_inputs(SpendTarget { entered: amount, pricing: None }, replaces, maturity, None).map(|(_, picked)| picked)
     }
 
     pub(crate) fn select_priced_inputs(
@@ -1125,6 +1136,7 @@ impl State {
         target: SpendTarget,
         replaces: Option<&OpId>,
         maturity: u64,
+        expired: Option<&OpId>,
     ) -> Result<(u64, Picked), CoreError> {
         let old = match replaces {
             Some(op) => Some(self.sends.get(&hex(op)).ok_or(CoreError::NotFound)?),
@@ -1135,7 +1147,7 @@ impl State {
             if o.spent.is_some() || !self.mature(o, maturity) || self.is_kept(&o.commit) {
                 return false;
             }
-            match self.reserved_by(&o.commit) {
+            match self.reserved_by_except(&o.commit, expired) {
                 None => true,
                 Some(holder) => old.map(|x| x.op == holder.op).unwrap_or(false),
             }
@@ -1337,6 +1349,11 @@ impl State {
                 // K15: nothing prepared before the rollback may be signed
                 for s in self.sends.values_mut() {
                     s.locked = true;
+                    // A normal end of session no longer proves this contact
+                    // payment had no signature in the lost journal suffix.
+                    if s.delivery.is_some() && !s.cancelled {
+                        s.session_expired = false;
+                    }
                 }
                 // an issued invoice that was not armed can no longer be signed
                 for d in self.drafts.values_mut() {
@@ -1425,6 +1442,14 @@ impl State {
                 // what a rollback locked may have been signed in the part
                 // of the journal that was lost: said so from here on
                 s.released = s.locked;
+                Ok(())
+            }
+            Event::ExpiredContactCancelled { op } => {
+                if !self.expired_contact(op) {
+                    return Err(CoreError::Refused("only an expired contact payment can be cancelled this way"));
+                }
+                let send = self.sends.get_mut(&hex(op)).ok_or(CoreError::NotFound)?;
+                send.cancelled = true;
                 Ok(())
             }
             Event::Armed { op, s2, sel } => {

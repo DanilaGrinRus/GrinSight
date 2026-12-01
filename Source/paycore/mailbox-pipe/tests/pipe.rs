@@ -346,6 +346,9 @@ fn a_transport_that_talks_nonsense_is_cut_off() -> TestResult {
     let mut m = raw_peer(vec![frame(0x85, &[])?], false)?;
     assert_eq!(m.resend_reply(&[1; 32]), Some(Published::Busy), "\"nothing arrived\" as an answer about a reply");
     assert!(!m.alive());
+    let mut m = raw_peer(vec![frame(0x87, &[1])?], false)?;
+    assert!(m.set_contacts(&[]).is_err(), "a contact acknowledgement with a tail");
+    assert!(!m.alive());
     Ok(())
 }
 
@@ -399,6 +402,8 @@ fn the_server_stops_on_requests_it_does_not_understand() -> TestResult {
         ("a key with a tail", frame(0x04, &[1; 33])?),
         ("\"next\" with a payload", frame(0x03, &[1])?),
         ("\"problem\" with a payload", frame(0x07, &[1])?),
+        ("a contact cut short", frame(0x0b, &[1; 31])?),
+        ("too many contacts", frame(0x0b, &vec![1; 32usize.saturating_mul(fly_paycore_mailbox::MAX_CONTACTS.saturating_add(1))])?),
         ("an envelope without a deadline", frame(0x02, &[1; 35])?),
         ("text that is not text", frame(0x01, &[[1u8; 32].as_slice(), &[0xFF, 0xFE]].concat())?),
         ("a frame cut off", vec![40, 0, 0, 0, 0x01, 1, 2]),

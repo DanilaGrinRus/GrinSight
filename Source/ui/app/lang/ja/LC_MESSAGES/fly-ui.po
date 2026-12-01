@@ -502,6 +502,7 @@ msgstr "リストの連絡先 {}：{} これより前に追加済み：{}"
 msgid "Contacts"
 msgstr "連絡先"
 
+#. runtime
 msgid "Conversation"
 msgstr "会話"
 
@@ -4154,6 +4155,7 @@ msgstr "接続経路を隠す"
 msgid "Hide the message key QR code"
 msgstr "メッセージキーの QR コードを隠す"
 
+#. runtime
 msgid "Nostr relays"
 msgstr "Nostrリレー"
 
@@ -4466,6 +4468,79 @@ msgstr "直接接続"
 msgid "Nostr settings changed in another window. Reopen the editor and try again."
 msgstr "別のウィンドウで Nostr の設定が変更されました。編集画面を開き直して、もう一度お試しください。"
 
+msgid "Set up Tor and Nostr automatically?"
+msgstr "Tor と Nostr を自動設定しますか？"
+
+msgid "Yes"
+msgstr "はい"
+
+msgid "The wallet will try each way to reach Tor in turn: directly, through obfs4 and Snowflake bridges. It will also check which Nostr relays answer. This usually takes 1–2 minutes. The working way is remembered; you can change it in Settings, under Connection."
+msgstr "ウォレットは Tor への直接接続、obfs4 ブリッジ、Snowflake ブリッジを順に試し、どの Nostr リレーが応答するかも確認します。通常は 1 分から 2 分かかります。接続できた方法は保存され、設定の「接続」で変更できます。"
+
+msgid "If you choose No, Grin nodes and Nostr relays will see your device's IP address."
+msgstr "「いいえ」を選ぶと、Grin ノードと Nostr リレーに端末の IP アドレスが伝わります。"
+
+msgid "Start syncing the wallet while the check runs?"
+msgstr "確認中にウォレットの同期を開始しますか？"
+
+msgid "Until the check ends, the wallet will contact Grin nodes directly, and they will see your device's IP address. If you wait, your data updates in 1–2 minutes."
+msgstr "確認が終わるまで、ウォレットは Grin ノードに直接接続し、ノードに端末の IP アドレスが伝わります。待つ場合は 1 分から 2 分後にデータが更新されます。"
+
+msgid "Nostr and outgoing payments wait until the check ends."
+msgstr "確認が終わるまで Nostr 接続と支払いの送信は保留されます。"
+
+msgid "Start now"
+msgstr "今すぐ開始"
+
+msgid "Wait for the check"
+msgstr "確認が終わるまで待つ"
+
+msgid "Checking the connection…"
+msgstr "接続を確認しています…"
+
+msgid "Connection set up: {} · relays: {} of {}"
+msgstr "接続設定完了：{} · リレー：{} / {}"
+
+msgid "Tor did not work directly or through bridges. Work without Tor?"
+msgstr "直接接続でもブリッジ経由でも Tor に接続できませんでした。Tor を使わずに続けますか？"
+
+msgid "Work without Tor"
+msgstr "Tor を使わずに続ける"
+
+msgid "Don't connect"
+msgstr "接続しない"
+
+msgid "Check interrupted"
+msgstr "確認を中断しました"
+
+msgid "Check again"
+msgstr "もう一度確認"
+
+#. runtime
+msgid "No Nostr relays answered"
+msgstr "Nostr リレーから応答がありませんでした"
+
+#. runtime
+msgid "The wallet will use its built-in relays. Check them in connection settings."
+msgstr "ウォレットは内蔵のリレーを使います。接続設定で確認できます。"
+
+#. runtime
+msgid "The wallet shows saved data."
+msgstr "保存されているデータを表示しています。"
+
+#. runtime
+msgid "No connection"
+msgstr "未接続"
+
+msgid "Without Tor, Grin nodes and Nostr relays see your device's address. You can turn Tor on in Settings, under Connection."
+msgstr "Tor を使わない場合、Grin ノードと Nostr リレーに端末のアドレスが伝わります。設定の「接続」で Tor をオンにできます。"
+
+msgid "Checks GitHub through Tor. Does not work without Tor."
+msgstr "Tor 経由で GitHub を確認します。Tor がなければ確認できません。"
+
+msgid "Checking the password…"
+msgstr "パスワードを確認しています…"
+
 msgid "Loading wallet data…"
 msgstr "ウォレットのデータを読み込んでいます…"
 
@@ -4758,3 +4833,1261 @@ msgstr "照合する"
 
 msgid "The contact will get a hint to compare the code on their side."
 msgstr "相手に確認コードを照合するよう案内が表示されます。"
+
+msgid "Bridges: bridges.torproject.org, @GetBridgesBot in Telegram, or an email to bridges@torproject.org."
+msgstr "ブリッジは bridges.torproject.org、Telegram の @GetBridgesBot、または bridges@torproject.org 宛のメールで入手できます。"
+
+msgid "Check the connection"
+msgstr "接続を確認"
+
+msgid "Checking the connection"
+msgstr "接続を確認中"
+
+#. runtime
+msgid "GitHub replied through {}. Grin nodes and Nostr relays are still unverified."
+msgstr "GitHub が {} 経由で応答しました。Grin ノードと Nostr リレーは未確認です。"
+
+msgid "How to connect to the network"
+msgstr "ネットワークへの接続方法"
+
+msgid "You previously used the wallet without Tor. Confirm your choice: check Tor or work directly."
+msgstr "以前は Tor なしで接続していました。Tor を試すか、直接接続を選んでください。"
+
+#. runtime
+msgid "Could not import the old Tor bridges"
+msgstr "以前の Tor ブリッジを読み込めませんでした"
+
+#. runtime
+msgid "The old bridge file could not be read. The wallet chose Tor without bridges during the update. You can choose bridges in connection settings."
+msgstr "以前のブリッジのファイルを読み込めませんでした。更新後はブリッジなしの Tor を使います。接続設定でブリッジを選べます。"
+
+#. runtime
+msgid "No attempt received a reply from GitHub through Tor."
+msgstr "Tor 経由でのいずれの試行でも GitHub から応答がありませんでした。"
+
+msgid "Skip this way"
+msgstr "この方法をスキップ"
+
+msgid "Start with bridges where Tor is blocked"
+msgstr "Tor がブロックされる場合はブリッジから試す"
+
+#. runtime
+msgid "The connection check could not start."
+msgstr "接続確認を開始できませんでした。"
+
+#. runtime
+msgid "The connection preference could not be saved."
+msgstr "接続設定を保存できませんでした。"
+
+msgid "Through a separate Tor connection, the wallet asks GitHub for the latest release. It tries your saved route before the alternatives."
+msgstr "ウォレットは別の Tor 接続で GitHub に最新版を問い合わせます。まず保存済みの接続方法を試します。"
+
+msgid "Tor is blocked here — start with bridges"
+msgstr "ここでは Tor がブロックされています。ブリッジから試す"
+
+#. runtime
+msgid "Tor without bridges"
+msgstr "ブリッジなしの Tor"
+
+msgid "Tor works for me, or I don't know"
+msgstr "Tor が使える、またはわからない"
+
+msgid "Try Tor and bridges through an independent connection."
+msgstr "別の接続で Tor とブリッジを試します。"
+
+#. runtime
+msgid "Trying: {}"
+msgstr "試行中：{}"
+
+msgid "Where Tor is blocked, trying it directly does not help and your provider can see it."
+msgstr "Tor がブロックされている場所では、ブリッジなしの接続は失敗し、通信事業者から接続の試みが見えます。"
+
+#. runtime
+msgid "obfs4 bridges"
+msgstr "obfs4 ブリッジ"
+
+#. runtime
+msgid "your bridges"
+msgstr "自分のブリッジ"
+
+#. runtime
+msgid "{} s of {} s"
+msgstr "{} 秒 / {} 秒"
+
+#. runtime
+msgid "Already in contacts: {}"
+msgstr "すでに連絡先に登録済み：{}"
+
+msgid "Confirm address update"
+msgstr "アドレス変更を確定"
+
+msgid "Copy link"
+msgstr "リンクをコピー"
+
+#. runtime
+msgid "Could not open Android sharing. You can copy the link."
+msgstr "Android の共有メニューを開けませんでした。リンクはコピーできます。"
+
+msgid "Create a Nostr message key in My details to make a contact card."
+msgstr "連絡先カードを作るには「自分の情報」で Nostr メッセージキーを作成してください。"
+
+msgid "Current address"
+msgstr "現在のアドレス"
+
+msgid "Filled in from a contact card"
+msgstr "連絡先カードから入力済み"
+
+msgid "Make sure {} sent this link themselves. Then compare the six words — that gives “check code compared”."
+msgstr "{} 本人が送ったリンクか確認し、6 語を照合して確認コードを検証済みにしてください。"
+
+msgid "My contact card"
+msgstr "自分の連絡先カード"
+
+msgid "Name on the card"
+msgstr "カードに表示する名前"
+
+msgid "New address"
+msgstr "新しいアドレス"
+
+msgid "Paste contact card"
+msgstr "連絡先カードを貼り付ける"
+
+msgid "Save contact"
+msgstr "連絡先を保存"
+
+msgid "Share"
+msgstr "共有"
+
+msgid "The card holds only public details. Still compare the six check words in person or by phone."
+msgstr "カードには公開情報だけが含まれます。確認用の 6 語は対面か電話で照合してください。"
+
+#. runtime
+msgid "The contact changed. Paste the card again to review it."
+msgstr "連絡先が変更されました。カードを貼り付け直して確認してください。"
+
+#. runtime
+msgid "This is not a GrinSight contact card"
+msgstr "GrinSight の連絡先カードではありません"
+
+#. runtime
+msgid "This is your own contact card"
+msgstr "自分の連絡先カードです"
+
+msgid "Update address"
+msgstr "アドレスを更新"
+
+msgid "Updating the address clears the contact’s check mark."
+msgstr "アドレスを変更すると連絡先の確認済みマークが消えます。"
+
+msgid "Enter a name of 1 to 40 characters without line breaks or control characters."
+msgstr "名前は 1-40 文字で入力してください。改行と表示できない文字は使えません。"
+
+msgid "the contact"
+msgstr "連絡先"
+
+#. runtime
+msgid "Choose the original contact to send this payment again."
+msgstr "この支払いを送り直すには、元の連絡先を選んでください。"
+
+msgid "Hide other delivery methods"
+msgstr "ほかの配信方法を隠す"
+
+#. runtime
+msgid "In a block"
+msgstr "ブロックに記録済み"
+
+#. runtime
+msgid "Keep the wallet unlocked until {} replies: otherwise the reply cannot be signed."
+msgstr "{} から返信が来るまでウォレットをロックしないでください。このセッションで署名する必要があります。"
+
+#. runtime
+msgid "Not delivered: Tor is not connecting. The payment waits in the queue, the money is reserved."
+msgstr "未配信：Tor に接続できません。支払いは待機中で、資金は確保されています。"
+
+msgid "Other delivery methods"
+msgstr "ほかの配信方法"
+
+msgid "Pass on as text"
+msgstr "テキストで渡す"
+
+msgid "Payment actions"
+msgstr "支払いの操作"
+
+#. runtime
+msgid "Queued for {}"
+msgstr "{} への配信を待機中"
+
+msgid "Saving this changes the relay connection for all Nostr chats. To deliver pending Nostr payments directly, also enable payments without Tor."
+msgstr "保存するとすべての Nostr チャットのリレー接続が変わります。待機中の支払いを直接届けるには、Tor を使わない支払いも有効にしてください。"
+
+msgid "Send again"
+msgstr "送り直す"
+
+msgid "Send to the network directly…"
+msgstr "ネットワークへ直接送信…"
+
+#. runtime
+msgid "Sent: {}"
+msgstr "送信済み: {}"
+
+msgid "Sign contacts' replies automatically"
+msgstr "連絡先の返信に自動署名する"
+
+msgid "Sign the reply automatically"
+msgstr "返信を自動で署名する"
+
+#. runtime
+msgid "Signed but not sent to the network: Tor is not connecting. The wallet keeps trying."
+msgstr "署名済みですがネットワークに未送信です。ウォレットは Tor への接続を再試行します。"
+
+#. runtime
+msgid "Signed · in the network"
+msgstr "署名済み · ネットワークへ送信済み"
+
+#. runtime
+msgid "Signed · waiting for the network"
+msgstr "署名済み · ネットワークを待機中"
+
+#. runtime
+msgid "Signing session ended"
+msgstr "署名セッションが終了しました"
+
+msgid "The money is reserved until the payment is completed or cancelled."
+msgstr "支払いが完了または取り消されるまで資金は確保されます。"
+
+#. runtime
+msgid "The payment did not finish: the wallet was locked before signing {}'s reply. The money is reserved."
+msgstr "{} の返信に署名する前にウォレットがロックされ、支払いは完了しませんでした。資金は確保されています。"
+
+#. runtime
+msgid "The previous payment was cancelled. The new one could not be prepared: {}"
+msgstr "以前の支払いは取り消されました。新しい支払いを準備できませんでした：{}"
+
+#. runtime
+msgid "The reply did not match this payment. Ask the contact for the correct reply before signing."
+msgstr "返信が支払いと一致しません。署名する前に正しい返信を連絡先に依頼してください。"
+
+msgid "The wallet checks {}'s reply and signs it without you if the amount and fee are the same."
+msgstr "ウォレットは {} からの返信を確認し、金額と手数料が一致すれば自動で署名します。"
+
+msgid "Tor bridges ›"
+msgstr "Tor ブリッジ ›"
+
+msgid "Tor has not connected yet: the payment goes when there is a connection"
+msgstr "Tor はまだ接続されていません。接続後に支払いを送信します。"
+
+msgid "Try Tor bridges"
+msgstr "Tor ブリッジを試す"
+
+msgid "Via Nostr directly…"
+msgstr "Nostr で直接接続…"
+
+#. runtime
+msgid "We sign the reply"
+msgstr "返信に自動で署名"
+
+msgid "With Tor bridges the Nostr relay cannot see your IP. With a direct connection it can. To deliver as text, send it yourself and paste the reply here."
+msgstr "Tor ブリッジ経由では Nostr リレーに IP が見えません。直接接続では見えます。テキストは自分で渡し、返信をここに貼り付けてください。"
+
+#. runtime
+msgid "sending · {}"
+msgstr "送金 · {}"
+
+#. runtime
+msgid "{} is replying"
+msgstr "{} からの返信を待機中"
+
+#. runtime
+msgid "{}'s reply has arrived. We sign it once the wallet has checked the network."
+msgstr "{} から返信が届きました。ウォレットがネットワークを確認した後に署名します。"
+
+msgid "The contact name was shortened to fit."
+msgstr "連絡先リストに収まるよう名前を短くしました。"
+
+#. runtime
+msgid "The previous payment was cancelled. The wallet could not confirm whether it prepared the new payment. Check All operations before sending again."
+msgstr "以前の支払いは取り消されました。新しい支払いが準備されたか確認できません。「すべての取引」を確認してから送り直してください。"
+
+msgid "Applying the connection…"
+msgstr "接続を設定中…"
+
+msgid "Back to Tor"
+msgstr "Tor に戻る"
+
+msgid "Changing this setting opens a confirmation for the wallet's whole connection."
+msgstr "確認するとウォレット全体の接続が変わります。"
+
+msgid "Don't ask again, work directly"
+msgstr "直接接続を続ける・再確認しない"
+
+msgid "Not now"
+msgstr "後で"
+
+msgid "Own bridges…"
+msgstr "自分のブリッジ…"
+
+msgid "The wallet checks a Grin node and a Nostr relay over the same Tor route. It tries your saved route first."
+msgstr "同じ Tor 経路で Grin ノードと Nostr リレーを確認します。保存した経路から試します。"
+
+msgid "Try later"
+msgstr "後で試す"
+
+msgid "Without Tor, Grin nodes and Nostr relays see your IP address. Receiving at a grin1 address requires Tor. Contact payments and manual Slatepack are available."
+msgstr "Tor を使わない場合、Grin ノードと Nostr リレーに IP アドレスが見えます。grin1 アドレスでの受け取りには Tor が必要です。連絡先への支払いと手動の Slatepack は利用できます。"
+
+msgid "Without a network the wallet shows its saved balance and history."
+msgstr "接続がない場合は保存済みの残高と履歴を表示します。"
+
+msgid "Work directly"
+msgstr "直接接続する"
+
+msgid "Work directly…"
+msgstr "直接接続する…"
+
+#. runtime
+msgid "A node answered, Nostr relays are unreachable."
+msgstr "ノードは応答しました。Nostr リレーには接続できません。"
+
+#. runtime
+msgid "Connection: direct · chosen {}"
+msgstr "直接接続 · 選択日 {}"
+
+#. runtime
+msgid "Connection: waiting for a route"
+msgstr "接続経路を選択してください"
+
+#. runtime
+msgid "Connection: {} · checked {}"
+msgstr "接続：{} · 確認日 {}"
+
+#. runtime
+msgid "Connection: {} · awaiting verification"
+msgstr "接続：{} · 確認待ち"
+
+#. runtime
+msgid "No Grin node replied through the tested Tor routes."
+msgstr "確認した Tor 経路では Grin ノードの応答がありませんでした。"
+
+#. runtime
+msgid "Tor is available again via {}. Back to Tor?"
+msgstr "{} 経由で Tor が再び使えます。Tor に戻りますか？"
+
+#. runtime
+msgid "Tor via {} · node and Nostr relay checked"
+msgstr "Tor 経路 {} · ノードと Nostr リレー確認済み"
+
+#. runtime
+msgid "Tor via {} · node checked"
+msgstr "Tor 経路 {} · ノード確認済み"
+
+#. runtime
+msgid "Signed and waiting for a block. You can share this text as proof of your signature. Until the payment reaches a block, you can try to take it back."
+msgstr "署名済みでブロックへの取り込みを待っています。このテキストを署名の証明として共有できます。ブロックに入る前なら取り消しを試せます。"
+
+msgid "Waiting for a connection. The wallet keeps this signed payment in its queue."
+msgstr "接続待ちです。署名済みの支払いはキューに保持されます。"
+
+msgid "The wallet is sending directly. Grin nodes can see your IP address."
+msgstr "ウォレットは直接送信します。Grin ノードに IP アドレスが見えます。"
+
+msgid "The wallet keeps trying to send the payment through the chosen Tor route."
+msgstr "選択した Tor 経路で支払いの送信を続けます。"
+
+msgid "1 day"
+msgstr "1日"
+
+msgid "2FA code"
+msgstr "2FA コード"
+
+msgid "30 days"
+msgstr "30日"
+
+msgid "7 days"
+msgstr "7日"
+
+msgid "Accepted by a relay"
+msgstr "リレーが受理しました"
+
+msgid "Add to contacts"
+msgstr "連絡先に追加"
+
+msgid "Allow direct classifieds"
+msgstr "掲示板の直接接続を許可"
+
+msgid "Amount in GRIN"
+msgstr "GRIN の金額"
+
+msgid "An action is already in progress."
+msgstr "処理中の操作があります。"
+
+msgid "An unfilled order can be cancelled before it executes. Any unfilled remainder is cancelled at its selected deadline."
+msgstr "未約定の注文は約定前に取り消せます。未約定の残数量は設定した期限に取り消されます。"
+
+msgid "Archived"
+msgstr "アーカイブ済み"
+
+#. runtime
+msgid "Ask your contact for a new signed GlauxMail invitation (glaux3)."
+msgstr "連絡相手に新しい署名済み GlauxMail 招待（glaux3）を依頼してください。"
+
+msgid "Asset"
+msgstr "資産"
+
+msgid "Atomic swap GRIN ↔ BTC"
+msgstr "GRIN ↔ BTC アトミックスワップ"
+
+#. runtime
+msgid "Best ask"
+msgstr "最良売り気配"
+
+#. runtime
+msgid "Best bid"
+msgstr "最良買い気配"
+
+msgid "Board"
+msgstr "掲示板"
+
+msgid "Buying"
+msgstr "買います"
+
+msgid "Cancel withdrawal"
+msgstr "出金を取り消す"
+
+msgid "Chat"
+msgstr "チャット"
+
+msgid "Check the address: a withdrawal cannot be reversed."
+msgstr "アドレスを確認してください。出金は取り消せません。"
+
+msgid "Check the amount and required details."
+msgstr "金額と必須項目を確認してください。"
+
+msgid "Check the listing title, price and tags."
+msgstr "掲載のタイトル、価格、タグを確認してください。"
+
+msgid "Classifieds"
+msgstr "掲載一覧"
+
+msgid "Classifieds are offline."
+msgstr "掲示板はオフラインです。"
+
+msgid "Classifieds need separate permission to connect directly."
+msgstr "掲示板の直接接続には別の許可が必要です。"
+
+msgid "Coming soon"
+msgstr "近日対応"
+
+msgid "Communication"
+msgstr "通信"
+
+msgid "Computing proof of work…"
+msgstr "作業証明を計算中…"
+
+msgid "Confirm"
+msgstr "確認"
+
+msgid "Confirm limit order"
+msgstr "指値注文を確認"
+
+msgid "Confirm withdrawal"
+msgstr "出金を確認"
+
+msgid "Connecting…"
+msgstr "接続中…"
+
+msgid "Contact card"
+msgstr "連絡先カード"
+
+msgid "Contact offers a direct channel"
+msgstr "連絡相手が直接通信を提案しています"
+
+msgid "Create invitation"
+msgstr "招待を作成"
+
+msgid "Create your exchange account, confirm email and enable 2FA on its website. Withdrawals require 2FA."
+msgstr "取引所のサイトで登録し、メールを確認して 2FA を有効にしてください。出金には 2FA が必要です。"
+
+msgid "Currency exchange"
+msgstr "通貨交換"
+
+#. runtime
+msgid "Deposit in progress"
+msgstr "入金処理中"
+
+#. runtime
+msgid "Deposit status unknown"
+msgstr "入金状況は不明"
+
+msgid "Deposit to OrkoSwap"
+msgstr "OrkoSwap に入金"
+
+msgid "Deposit → order → execution → withdrawal"
+msgstr "入金 → 注文 → 約定 → 出金"
+
+#. runtime
+msgid "Deposits closed"
+msgstr "入金停止中"
+
+#. runtime
+msgid "Deposits open"
+msgstr "入金可能"
+
+msgid "Description"
+msgstr "説明"
+
+msgid "During the deal, the funds are held by the exchange. This is not an atomic swap."
+msgstr "取引中の資金は取引所が保管します。これはアトミックスワップではありません。"
+
+msgid "Enable classifieds"
+msgstr "掲示板を有効にする"
+
+msgid "Enable exchange via OrkoSwap"
+msgstr "OrkoSwap での交換を有効にする"
+
+msgid "Enable module"
+msgstr "モジュールを有効にする"
+
+#. runtime
+msgid "Enable the listener and enter an invitation address first."
+msgstr "先に受信を有効にして、招待用のアドレスを入力してください。"
+
+msgid "Exchange"
+msgstr "交換"
+
+msgid "Exchange in progress"
+msgstr "交換中"
+
+msgid "Exchange password"
+msgstr "取引所のパスワード"
+
+#. runtime
+msgid "Exchange quote unavailable"
+msgstr "取引所の価格は取得できません"
+
+msgid "Exchange requests are temporarily limited."
+msgstr "取引所へのリクエストは一時的に制限されています。"
+
+msgid "Exchange username"
+msgstr "取引所のユーザー名"
+
+msgid "Exchange via an exchange service"
+msgstr "取引所で交換"
+
+#. runtime
+msgid "Executing exchange"
+msgstr "交換を実行中"
+
+#. runtime
+msgid "Expires"
+msgstr "有効期限"
+
+msgid "Extend for 30 days"
+msgstr "30日延長"
+
+msgid "Forget exchange login"
+msgstr "取引所のログイン情報を消去"
+
+msgid "Fresh 2FA code"
+msgstr "新しい 2FA コード"
+
+msgid "Funds already deposited remain at OrkoSwap."
+msgstr "入金済みの資金は OrkoSwap に残ります。"
+
+msgid "Funds held by the exchange"
+msgstr "取引所が保管する資金"
+
+msgid "I have read this"
+msgstr "内容を確認しました"
+
+msgid "Invitation validity"
+msgstr "招待の有効期間"
+
+msgid "Jobs"
+msgstr "仕事"
+
+msgid "Limit orders are unavailable until price and quantity rules are confirmed."
+msgstr "価格と数量のルールが確認できるまで指値注文は利用できません。"
+
+msgid "Limit price"
+msgstr "指値"
+
+#. runtime
+msgid "Listing conversation"
+msgstr "掲載についてのやり取り"
+
+msgid "Listing title"
+msgstr "掲載タイトル"
+
+msgid "Listings and replies use their own keys. You decide when to share your contact details."
+msgstr "掲載と返信はそれぞれ専用の鍵を使用します。連絡先を共有するタイミングはご自身で決められます。"
+
+#. runtime
+msgid "Manual invitation"
+msgstr "手動で作成した招待"
+
+msgid "Market"
+msgstr "市場"
+
+msgid "Mine"
+msgstr "自分の掲載"
+
+msgid "Minimum deposit"
+msgstr "最低入金額"
+
+msgid "Modules"
+msgstr "モジュール"
+
+msgid "My invitations"
+msgstr "自分の招待"
+
+msgid "My listings"
+msgstr "自分の掲載"
+
+msgid "Negotiable"
+msgstr "応相談"
+
+msgid "New listing"
+msgstr "新規掲載"
+
+msgid "Next possible request"
+msgstr "次のリクエストまで"
+
+msgid "No expiration"
+msgstr "有効期限なし"
+
+msgid "No invitations to show."
+msgstr "表示する招待がありません。"
+
+msgid "No listings to show."
+msgstr "表示する掲載がありません。"
+
+msgid "No middleman: both transfers go through or neither does. Your coins come back after the deadline."
+msgstr "仲介者なしで、両方の送金が成立するか、どちらも成立しません。期限後にコインは戻ります。"
+
+msgid "No saved listings yet."
+msgstr "保存済みの掲載がありません。"
+
+#. runtime
+msgid "No trades in the last 24 hours"
+msgstr "過去24時間に取引はありません"
+
+msgid "Offer a direct GlauxMail channel"
+msgstr "GlauxMail の直接通信を提案"
+
+msgid "Only listings with proof of work are shown. The feed stays in memory. Images and links are not loaded."
+msgstr "作業証明がある掲載のみ表示します。一覧はメモリ内に留まり、画像とリンクは読み込みません。"
+
+#. runtime
+msgid "Order in progress"
+msgstr "注文を処理中"
+
+#. runtime
+msgid "Order outcome is unknown"
+msgstr "注文結果は不明"
+
+msgid "OrkoSwap is a separate service. It uses Tor and holds funds during the deal."
+msgstr "OrkoSwap は別個のサービスです。Tor を利用し、取引中の資金を保管します。"
+
+msgid "OrkoSwap learns your account, email, amounts and on-chain output. If you withdraw to a grin1 address, it also learns that address."
+msgstr "OrkoSwap はアカウント、メール、金額、チェーン上の出力を把握します。grin1 アドレスへの出金では、そのアドレスも取得します。"
+
+msgid "OrkoSwap needs Tor. The exchange is unavailable right now."
+msgstr "OrkoSwap には Tor が必要です。現在、取引所を利用できません。"
+
+msgid "Others, from other apps"
+msgstr "他のアプリの掲載"
+
+#. runtime
+msgid "Partially filled order"
+msgstr "注文が一部約定"
+
+msgid "Place"
+msgstr "場所"
+
+msgid "Price in GRIN"
+msgstr "GRIN の価格"
+
+msgid "Publish"
+msgstr "公開"
+
+msgid "Publish this listing directly"
+msgstr "この掲載を直接接続で公開"
+
+msgid "Publish through a direct connection?"
+msgstr "直接接続で公開しますか？"
+
+msgid "Quantity"
+msgstr "数量"
+
+msgid "Refresh exchange data"
+msgstr "取引所データを更新"
+
+msgid "Refresh market"
+msgstr "市場情報を更新"
+
+msgid "Relay acceptance is unknown."
+msgstr "リレーが受理したかは不明です。"
+
+msgid "Remember exchange login"
+msgstr "取引所のログインを保存"
+
+msgid "Replies"
+msgstr "返信一覧"
+
+msgid "Reply"
+msgstr "返信"
+
+msgid "Reply notifications"
+msgstr "返信通知"
+
+#. runtime
+msgid "Reserve status unknown"
+msgstr "準備金の状況は不明"
+
+#. runtime
+msgid "Reserves covered, according to OrkoSwap"
+msgstr "OrkoSwap によると準備金は十分です"
+
+#. runtime
+msgid "Reserves short, according to OrkoSwap"
+msgstr "OrkoSwap によると準備金は不足しています"
+
+msgid "Review limit order"
+msgstr "指値注文を確認"
+
+msgid "Search listings"
+msgstr "掲載を検索"
+
+msgid "Selling"
+msgstr "売ります"
+
+msgid "Send invitation"
+msgstr "招待を送る"
+
+msgid "Send reply"
+msgstr "返信を送る"
+
+msgid "Services"
+msgstr "サービス"
+
+msgid "Sign in to OrkoSwap"
+msgstr "OrkoSwap にログイン"
+
+msgid "Sign out of OrkoSwap"
+msgstr "OrkoSwap からログアウト"
+
+msgid "Tags (up to five, separated by commas)"
+msgstr "タグ（カンマ区切りで最大5件）"
+
+msgid "The board holds no money and takes no part in the deal."
+msgstr "掲示板は資金を保管せず、取引に関与しません。"
+
+msgid "The connection is unavailable."
+msgstr "接続を利用できません。"
+
+msgid "The exchange session expired. Sign in again."
+msgstr "取引所のセッションが期限切れです。再度ログインしてください。"
+
+#. runtime
+msgid "The invitation has expired, ask for a new one"
+msgstr "招待の有効期限が切れました。新しい招待を依頼してください。"
+
+msgid "The listing was not accepted."
+msgstr "掲載は受理されませんでした。"
+
+msgid "The order outcome is unknown."
+msgstr "注文結果は不明です。"
+
+msgid "The other person will see your computer's IP address and port. Valid for 1 day."
+msgstr "相手にコンピューターの IP アドレスとポートが表示されます。有効期間は1日です。"
+
+msgid "The request could not be completed."
+msgstr "リクエストを完了できませんでした。"
+
+msgid "This action is not available in this build."
+msgstr "このビルドではこの操作を利用できません。"
+
+msgid "Trade with someone from the board"
+msgstr "掲示板で相手を探して交換"
+
+msgid "Trading"
+msgstr "交換します"
+
+msgid "Turn off direct classifieds"
+msgstr "掲示板の直接接続を無効にする"
+
+msgid "Turning notifications off keeps replies in this listing’s conversation."
+msgstr "通知を無効にしても、返信は掲載のやり取りに残ります。"
+
+msgid "Via OrkoSwap"
+msgstr "OrkoSwap を利用"
+
+#. runtime
+msgid "Visible depth"
+msgstr "表示されている板の厚み"
+
+#. runtime
+msgid "Waiting for the exchange operator"
+msgstr "取引所の運営担当者を待っています"
+
+msgid "We do not and cannot know who will use this and in which jurisdiction. The exchange and trading laws in your country are your responsibility."
+msgstr "誰がどの法域で利用するかは把握できません。お住まいの国の取引所や交換に関する法令を守る責任は利用者にあります。"
+
+msgid "We don't check listings or people."
+msgstr "掲載や利用者を確認していません。"
+
+msgid "We have not confirmed an independent audit of OrkoSwap."
+msgstr "OrkoSwap の独立した監査は確認できていません。"
+
+msgid "Withdraw"
+msgstr "取り下げる"
+
+msgid "Withdraw from OrkoSwap"
+msgstr "OrkoSwap から出金"
+
+msgid "Withdrawal address"
+msgstr "出金先アドレス"
+
+msgid "Withdrawal amount"
+msgstr "出金額"
+
+msgid "Withdrawal fee"
+msgstr "出金手数料"
+
+#. runtime
+msgid "Withdrawal in progress"
+msgstr "出金処理中"
+
+#. runtime
+msgid "Withdrawal status unknown"
+msgstr "出金状況は不明"
+
+#. runtime
+msgid "Withdrawals closed"
+msgstr "出金停止中"
+
+#. runtime
+msgid "Withdrawals open"
+msgstr "出金可能"
+
+msgid "Without Tor, the relay sees your device's address."
+msgstr "Tor を使わない場合、リレーに端末のアドレスが見えます。"
+
+msgid "Without Tor, the relay will see your device's address next to the listing and its replies."
+msgstr "Tor を使わない場合、リレーが端末のアドレスを掲載と返信に関連付けられます。"
+
+#. runtime
+msgid "You get"
+msgstr "受け取り"
+
+msgid "You get at least"
+msgstr "最低受取額"
+
+msgid "You give"
+msgstr "支払い"
+
+msgid "Your reply"
+msgstr "あなたの返信"
+
+#. runtime
+msgid "Can we meet on Friday?"
+msgstr "金曜日に会えますか？"
+
+#. runtime
+msgid "Checking order outcome"
+msgstr "注文結果を確認中"
+
+#. runtime
+msgid "Moscow"
+msgstr "モスクワ"
+
+#. runtime
+msgid "Office lamp"
+msgstr "デスクライト"
+
+#. runtime
+msgid "Working lamp with an adjustable arm."
+msgstr "アームの角度を調整できるライトです。"
+
+#. runtime
+msgid "Amount"
+msgstr "金額"
+
+msgid "Cancel deposit"
+msgstr "入金を取り消す"
+
+msgid "Confirm deposit"
+msgstr "入金を確認"
+
+msgid "Deposits and withdrawals are unavailable in this build."
+msgstr "このビルドでは入金と出金を利用できません。"
+
+#. runtime
+msgid "Fee"
+msgstr "手数料"
+
+msgid "Listings stay active for 30 days."
+msgstr "掲載は30日間有効です。"
+
+msgid "Load older replies"
+msgstr "古い返信を読み込む"
+
+msgid "No relays are configured for direct classifieds."
+msgstr "掲示板の直接接続用リレーが設定されていません。"
+
+msgid "Remove your wallet address and messaging key. Share contact details with a private contact card."
+msgstr "ウォレットのアドレスとメッセージ鍵を削除してください。連絡先は非公開の連絡先カードで共有できます。"
+
+#. runtime
+msgid "Review deposit"
+msgstr "入金内容を確認"
+
+#. runtime
+msgid "Review withdrawal"
+msgstr "出金内容を確認"
+
+msgid "The Tor connection to OrkoSwap is not available."
+msgstr "OrkoSwap への Tor 接続を利用できません。"
+
+msgid "The active listings limit has been reached."
+msgstr "有効な掲載数が上限に達しました。"
+
+msgid "The module could not read its saved data."
+msgstr "モジュールが保存データを読み取れませんでした。"
+
+msgid "The saved listings limit has been reached."
+msgstr "保存した掲載数が上限に達しました。"
+
+#. runtime
+msgid "Total debit"
+msgstr "引落合計"
+
+msgid "Removal is not confirmed by a relay."
+msgstr "掲載の取り下げをリレーが確認していません。"
+
+#. runtime
+msgid "Submitted, awaiting confirmation"
+msgstr "送信済み、確認待ち"
+
+#. runtime
+msgid "Transfer outcome is unknown"
+msgstr "送金結果は不明"
+
+#. runtime
+msgid "Waiting for the verified chain"
+msgstr "検証済みチェーンを待っています"
+
+msgid "At difficulty 16, nine in ten desktop proofs took about 20 ms or less in the benchmark. Relay response time varies."
+msgstr "デスクトップでの測定では、難易度16の証明の10件中9件が約20ミリ秒以内でした。リレーの応答時間は変動します。"
+
+msgid "Receive other coins"
+msgstr "他のコインを受け取る"
+
+msgid "Show addresses for other networks"
+msgstr "他のネットワークのアドレスを表示"
+
+msgid "Key for TronLink"
+msgstr "TronLink 用のキー"
+
+msgid "Key for Phantom"
+msgstr "Phantom 用のキー"
+
+msgid "Use only the matching network. Send TRX or USDT (TRC-20) to TRON, and SOL or USDC (SPL) to Solana."
+msgstr "対応するネットワークのみを使用してください。TRX または USDT（TRC-20）は TRON に、SOL または USDC（SPL）は Solana に送ってください。"
+
+msgid "To spend these coins, use TronLink for TRON or Phantom for Solana. Fees require some TRX or SOL on that address. The issuer can freeze USDT and USDC."
+msgstr "使用するには、TRON は TronLink、Solana は Phantom を使ってください。手数料には、そのアドレスに少量の TRX または SOL が必要です。発行者は USDT と USDC を凍結できます。"
+
+msgid "Loading addresses…"
+msgstr "アドレスを読み込み中…"
+
+msgid "The wallet could not load addresses."
+msgstr "ウォレットがアドレスを読み込めませんでした。"
+
+msgid "Import the key for this address in the other wallet. Restoring with the same 24 words shares your Grin wallet's words with another app."
+msgstr "別のウォレットでこのアドレスのキーをインポートしてください。同じ24語で復元すると、Grin ウォレットの復元用の単語が別のアプリに渡ります。"
+
+msgid "Anyone who knows this key can spend coins at this address. It does not unlock your Grin keys."
+msgstr "このキーを知っている人は、このアドレスのコインを使用できます。このキーで Grin のキーを解除することはできません。"
+
+msgid "The key will be hidden in one minute."
+msgstr "キーは1分後に非表示になります。"
+
+msgid "Hide key"
+msgstr "キーを非表示"
+
+msgid "The wallet could not show this key."
+msgstr "ウォレットがこのキーを表示できませんでした。"
+
+msgid "Show private key"
+msgstr "秘密キーを表示"
+
+msgid "Addresses for other networks require a Grin wallet with 24 words."
+msgstr "他のネットワークのアドレスには、24語の Grin ウォレットが必要です。"
+
+msgid "A new key signs this listing. Your messaging key and grin1 address are left out. Replies go to this listing."
+msgstr "新しい鍵で掲載に署名します。メッセージ鍵と grin1 アドレスは掲載に含まれません。返信はこの掲載に届きます。"
+
+msgid "Add a hashtag"
+msgstr "ハッシュタグを追加"
+
+msgid "Agree on amounts and payment order in the conversation."
+msgstr "チャットで金額と支払い順を決めます。"
+
+msgid "Agree on amounts, deadlines and verify the deal keys."
+msgstr "金額と期限を合意し、取引の鍵を確認します。"
+
+msgid "Any place"
+msgstr "すべての場所"
+
+msgid "As agreed between you."
+msgstr "双方の取り決め次第です。"
+
+msgid "Atomic swap"
+msgstr "アトミックスワップ"
+
+msgid "Bangkok"
+msgstr "バンコク"
+
+msgid "Before locking, yes. After locking, wait for the refund deadline."
+msgstr "ロック前ならできます。ロック後は返金期限まで待ちます。"
+
+msgid "Berlin"
+msgstr "ベルリン"
+
+msgid "Both transfers go through or funds can return at the refund deadline."
+msgstr "両方の送金が成立します。成立しなければ返金期限に資金を取り戻せます。"
+
+msgid "Can I cancel?"
+msgstr "取り消せますか？"
+
+msgid "Cancellation could not be confirmed"
+msgstr "取り消しを確認できませんでした"
+
+msgid "Category"
+msgstr "カテゴリ"
+
+msgid "China"
+msgstr "中国"
+
+msgid "Deposit"
+msgstr "入金"
+
+msgid "Deposit: the exchange replies with a Slatepack. The wallet checks the amount and finalizes it."
+msgstr "入金。取引所が Slatepack で応答します。ウォレットが金額を確認して確定します。"
+
+msgid "Deposits need chain confirmation. Order execution depends on matching orders."
+msgstr "入金にはチェーン上の確認が必要です。注文の成立は相手の注文次第です。"
+
+msgid "Execution: watch partial fills. The remainder is cancelled at the deadline."
+msgstr "約定。部分約定を確認できます。残りは期限に取り消されます。"
+
+msgid "France"
+msgstr "フランス"
+
+msgid "Funds at the exchange from deposit to withdrawal"
+msgstr "入金から出金まで取引所が保管"
+
+msgid "Funds credited to OrkoSwap stay there until withdrawn."
+msgstr "OrkoSwap に入金された資金は出金まで取引所にあります。"
+
+msgid "Funds locked on-chain until swap or refund"
+msgstr "交換または返金までチェーン上でロック"
+
+msgid "Germany"
+msgstr "ドイツ"
+
+msgid "Hours, depending on both chains and the refund deadlines."
+msgstr "数時間です。両方のチェーンと返金期限に依存します。"
+
+msgid "How long does it take?"
+msgstr "どのくらい待ちますか？"
+
+msgid "If OrkoSwap disappears, GrinSight cannot return funds held there."
+msgstr "OrkoSwap がなくなった場合、GrinSight は取引所の資金を取り戻せません。"
+
+msgid "If the other party disappears, GRIN comes back at the deadline while the wallet is online."
+msgstr "相手がいなくなった場合、ウォレットがオンラインなら期限に GRIN が戻ります。"
+
+msgid "If the other person disappears, whoever paid first may lose their payment."
+msgstr "相手がいなくなると、先に支払った側は支払いを失う可能性があります。"
+
+msgid "Japan"
+msgstr "日本"
+
+msgid "Limit order"
+msgstr "指値注文"
+
+msgid "Local spellings of a listed place use the same tag."
+msgstr "一覧の場所は、言語が異なっても同じタグを使います。"
+
+msgid "Offered fee: {} GRIN"
+msgstr "提示手数料：{} GRIN"
+
+msgid "Only the deal keys and amounts."
+msgstr "この取引の鍵と金額だけです。"
+
+msgid "Only the details you decide to share."
+msgstr "あなたが共有した情報だけです。"
+
+msgid "Order"
+msgstr "注文"
+
+msgid "Order: choose your limit. There are no market orders."
+msgstr "注文。指値を決めます。成行注文はありません。"
+
+msgid "Orders are paused because the exchange does not specify price and quantity precision."
+msgstr "取引所が価格と数量の桁数を示していないため、注文は一時停止中です。"
+
+msgid "OrkoSwap → wallet"
+msgstr "OrkoSwap → ウォレット"
+
+msgid "Paris"
+msgstr "パリ"
+
+msgid "Pay GRIN just as you would send a normal wallet payment."
+msgstr "通常のウォレット送金と同じように GRIN を支払います。"
+
+msgid "Place (optional)"
+msgstr "場所（任意）"
+
+msgid "Place tag: #{}"
+msgstr "場所タグ：#{}"
+
+msgid "Place: any"
+msgstr "場所：すべて"
+
+msgid "Place: {}"
+msgstr "場所：{}"
+
+msgid "Price"
+msgstr "価格"
+
+msgid "Published fee: {} GRIN"
+msgstr "公表手数料：{} GRIN"
+
+msgid "Publishing via Tor hides your device address from the relay."
+msgstr "Tor 経由で掲載するとリレーに端末のアドレスは見えません。"
+
+msgid "Remove #{}"
+msgstr "#{} を削除"
+
+msgid "Reply privately to the listing key using a new key."
+msgstr "新しい鍵を使って、掲載の鍵に非公開で返信します。"
+
+msgid "Russia"
+msgstr "ロシア"
+
+msgid "Take the XMR or wait until the deadline for your GRIN back."
+msgstr "XMR を受け取るか、返金期限まで待って GRIN を取り戻します。"
+
+msgid "Thailand"
+msgstr "タイ"
+
+msgid "The exchange is holding the funds now."
+msgstr "現在、取引所が資金を保管しています。"
+
+msgid "The exchange sees your account, email, amounts, on-chain output and withdrawal address."
+msgstr "取引所にはアカウント、メール、金額、オンチェーン出力、出金先アドレスが見えます。"
+
+msgid "The other party locks XMR, which the wallet detects."
+msgstr "相手が XMR をロックすると、ウォレットが検出します。"
+
+msgid "The wallet adds this line: “No one has checked this listing or its author.”"
+msgstr "ウォレットは「この掲載内容と投稿者は第三者の確認を受けていません」と追記します。"
+
+msgid "The wallet computes proof of work before publishing. Time depends on the device."
+msgstr "掲載前にウォレットが作業証明を計算します。時間は端末によります。"
+
+msgid "Tokyo"
+msgstr "東京"
+
+msgid "Unfilled orders can be cancelled. Getting deposited funds back requires a withdrawal."
+msgstr "未約定分は取り消せます。入金した資金を戻すには出金が必要です。"
+
+msgid "Use a listed place or one short tag without spaces."
+msgstr "一覧の場所か、空白を含まない短いタグを使ってください。"
+
+msgid "Wallet → OrkoSwap"
+msgstr "ウォレット → OrkoSwap"
+
+msgid "What are you looking for?"
+msgstr "何をお探しですか？"
+
+msgid "What happens next"
+msgstr "次にどうなりますか？"
+
+msgid "What if the other side disappears?"
+msgstr "相手がいなくなったら？"
+
+msgid "What will the other side learn?"
+msgstr "相手に何が伝わりますか？"
+
+msgid "Whoever pays first trusts the other party."
+msgstr "先に支払う側は相手を信頼する必要があります。"
+
+msgid "With someone from the board"
+msgstr "掲示板の相手と交換"
+
+msgid "Withdrawal"
+msgstr "出金"
+
+msgid "Withdrawal cancelled"
+msgstr "出金を取り消しました"
+
+msgid "Withdrawal fee changed"
+msgstr "出金手数料が変更されました"
+
+msgid "Withdrawal: enter a fresh 2FA code. The wallet checks the amount, fee and offer expiry."
+msgstr "出金。新しい 2FA コードを入力します。ウォレットが金額、手数料、提示の有効期限を確認します。"
+
+msgid "Yes, before anyone pays."
+msgstr "双方が支払う前なら可能です。"
+
+msgid "You hold the funds until you pay"
+msgstr "支払うまではあなたが資金を保管"
+
+msgid "Your GRIN is locked in a shared on-chain output."
+msgstr "GRIN はチェーン上の共同出力にロックされます。"
+
+msgid "Your own hashtags"
+msgstr "自分のハッシュタグ"
+
+msgid "{} / {} characters"
+msgstr "{} / {} 文字"
+
+msgid "{} of 5"
+msgstr "{} / 5"
+
+msgid "Exchange service"
+msgstr "取引所"
+
+msgid "From the board"
+msgstr "掲示板から"
+
+msgid "Active"
+msgstr "公開中"
+
+msgid "Saved"
+msgstr "保存済み"
+
+msgid "Extend"
+msgstr "延長"
+
+msgid "All listings"
+msgstr "すべての広告"
+
+msgid "My listing"
+msgstr "自分の広告"
+
+msgid "Published: a relay confirmed it."
+msgstr "公開しました。リレーが受信を確認しました。"
+
+msgid "Sent, but no relay has confirmed it yet. It usually appears anyway; check My listings in a minute."
+msgstr "送信しましたが、まだどのリレーも受信を確認していません。通常はそれでも表示されます。1分後に「自分の広告」を確認してください。"
+
+msgid "Card button: your contact card, one link or QR code with your name, wallet address and message key. Whoever opens it can save you as a contact in one step."
+msgstr "カードのボタン：名前、ウォレットアドレス、メッセージ用キーをまとめた連絡先カード（リンクまたはQRコード）です。開いた人はワンステップであなたを連絡先に保存できます。"
+
+msgid "Arrow button: hide or show this block."
+msgstr "矢印のボタン：このブロックを折りたたむ／開きます。"

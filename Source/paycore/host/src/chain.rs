@@ -5,9 +5,10 @@
 //! ready the core is told the truth: nothing is known about the chain, no
 //! time is confirmed, the next step is unknown, a broadcast is unknown.
 //! "Nothing new" is said only by a chain process that said it.
+use crate::connection::{Route, Way};
 use crate::transport::Phase;
 use fly_paycore_bridge::chain_pipe::{Config, PipeChain, Starting};
-use fly_paycore_bridge::chain_port::{bootstrap, ChainFeed, Level, OldOutputs, Posted, Status, Step, Tip, Unknown};
+use fly_paycore_bridge::chain_port::{bootstrap, kernel, ChainFeed, Level, OldOutputs, Posted, Status, Step, Tip, Unknown};
 use fly_paycore_bridge::ports::{Broadcaster, ChainView, Clock, PaymentBasis, SigningWait};
 use fly_paycore_wallet::{Broadcast, ChainState};
 use std::cell::RefCell;
@@ -58,6 +59,58 @@ pub struct TorSet {
     off: std::sync::atomic::AtomicBool,
     /// Grows with every change of the bridges the host is told of.
     turn: std::sync::atomic::AtomicU64,
+    /// Native applications use an explicit route independently of old switches.
+    route: Mutex<Option<Route>>,
+    /// Does not authorize transactions or any of the other network ports.
+    temporary_sync: std::sync::atomic::AtomicBool,
+}
+
+impl TorSet {
+    pub(crate) fn managed(route: Route) -> TorSwitch {
+        Arc::new(Self { route: Mutex::new(Some(route)), ..Self::default() })
+    }
+
+    pub(crate) fn route(&self) -> Option<Route> {
+        self.route.lock().unwrap_or_else(|error| error.into_inner()).clone()
+    }
+
+    pub(crate) fn way(&self) -> Option<Way> {
+        self.route.lock().unwrap_or_else(|error| error.into_inner()).as_ref().map(|route| route.way)
+    }
+
+    pub(crate) fn replace_route(&self, route: Route) {
+        self.temporary_sync.store(false, std::sync::atomic::Ordering::SeqCst);
+        *self.route.lock().unwrap_or_else(|error| error.into_inner()) = Some(route);
+        self.turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    pub(crate) fn temporary_sync(&self) -> bool {
+        self.temporary_sync.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    pub(crate) fn set_temporary_sync(&self, allow: bool) {
+        let allow = allow && self.way() == Some(Way::Pending);
+        let was_allowed = self.temporary_sync.swap(allow, std::sync::atomic::Ordering::SeqCst);
+        if was_allowed != allow {
+            self.turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+
+    fn payments_allowed(&self) -> bool {
+        self.way() != Some(Way::Pending)
+    }
+
+    fn sync_allowed(&self) -> bool {
+        self.payments_allowed() || self.temporary_sync()
+    }
+
+    pub(crate) fn onion_allowed(&self) -> bool {
+        self.way().map_or_else(|| !self.load(std::sync::atomic::Ordering::SeqCst), Way::uses_tor)
+    }
+
+    pub(crate) fn bridge_text(&self) -> String {
+        self.route().map_or_else(crate::tor_bridges::text, |route| route.bridges)
+    }
 }
 
 /// The switch itself, as it is set and read.
@@ -73,12 +126,12 @@ pub type TorSwitch = Arc<TorSet>;
 
 /// A switch that starts as `off` says.
 pub fn tor_switch(off: bool) -> TorSwitch {
-    Arc::new(TorSet { off: std::sync::atomic::AtomicBool::new(off), turn: std::sync::atomic::AtomicU64::new(0) })
+    Arc::new(TorSet { off: std::sync::atomic::AtomicBool::new(off), ..TorSet::default() })
 }
 
 /// What the switch says now.
 pub fn tor_is_off(switch: &TorSwitch) -> bool {
-    switch.load(std::sync::atomic::Ordering::SeqCst)
+    switch.way().map_or_else(|| switch.load(std::sync::atomic::Ordering::SeqCst), |way| !way.uses_tor())
 }
 
 /// K201: which change of the bridges is the latest. A process started
@@ -235,6 +288,7 @@ pub struct HostChain {
     told_off: bool,
     /// The change of the bridges the running process was started under (K201).
     turn: u64,
+    problem_due: bool,
 }
 
 impl HostChain {
@@ -247,15 +301,22 @@ impl HostChain {
             report,
             told_off: false,
             turn: 0,
+            problem_due: false,
         };
         chain.launch();
         chain
     }
 
     fn launch(&mut self) {
+        self.problem_due = false;
         // a process is told at its start what the switch says then
+        let route = self.launcher.tor_off.route();
         self.told_off = tor_is_off(&self.launcher.tor_off);
         self.turn = bridges_turn(&self.launcher.tor_off);
+        if !self.launcher.tor_off.sync_allowed() {
+            self.down("a network connection has not been selected".into());
+            return;
+        }
         let own_point_digest = match bootstrap::selected(
             Path::new(&self.launcher.data_dir),
             self.launcher.network,
@@ -280,10 +341,10 @@ impl HostChain {
             data_dir: self.launcher.data_dir.clone(),
             peers: self.launcher.peers.clone(),
             start_timeout_secs: START_TIMEOUT_SECS,
-            direct_post: self.launcher.direct_post,
+            direct_post: route.as_ref().map_or(self.launcher.direct_post, |selected| selected.way == Way::Direct),
             tor_off: self.told_off,
             // read at every start: a change is taken up when the process is next started
-            tor_bridges: crate::tor_bridges::text(),
+            tor_bridges: route.map_or_else(crate::tor_bridges::text, |selected| selected.bridges),
         };
         let begun = match self.launcher.inside {
             Some(inside) => inside(&config, CALL_TIMEOUT),
@@ -315,6 +376,12 @@ impl HostChain {
 
     /// Move the state on and return the chain process if it can be asked.
     fn live(&mut self) -> Option<&mut PipeChain> {
+        if !self.launcher.tor_off.sync_allowed() {
+            if !matches!(self.stage, Stage::Down(_)) {
+                self.down("a network connection has not been selected".into());
+            }
+            return None;
+        }
         // K201: the bridges were changed - the process that runs on the old
         // lines is let go and one is started at once on the new. With Tor
         // switched off too: the lines it starts with are the ones its Tor
@@ -349,7 +416,7 @@ impl HostChain {
         // told again at the next call if it did not take it up
         let want = tor_is_off(&self.launcher.tor_off);
         if let Stage::Ready(chain) = &mut self.stage {
-            if want != self.told_off && chain.set_tor(want) {
+            if self.launcher.tor_off.way().is_none() && want != self.told_off && chain.set_tor(want) {
                 self.told_off = want;
             }
         }
@@ -367,6 +434,9 @@ impl Drop for HostChain {
 }
 
 impl ChainFeed for HostChain {
+    fn suspend_network(&mut self) {
+        self.down("the network connection is changing".into());
+    }
     fn status(&mut self) -> Option<Status> {
         self.live()?.status()
     }
@@ -382,13 +452,31 @@ impl ChainFeed for HostChain {
         }
         step
     }
+    fn next_in_slice(&mut self, at: Option<Tip>, budget: Duration) -> Result<Option<Step>, Unknown> {
+        let started = Instant::now();
+        let problem_due = self.problem_due;
+        let report = self.report.clone();
+        let chain = self.live().ok_or(Unknown)?;
+        let remaining = || budget.saturating_sub(started.elapsed());
+        if problem_due {
+            let Some(problem) = chain.problem_in_slice(remaining()) else { return Ok(None) };
+            update(&report, |r| r.problem = problem);
+        }
+        let step = chain.next_in_slice(at, remaining());
+        self.problem_due = !matches!(step, Ok(None | Some(Step::Block(_))));
+        step
+    }
     fn post(&mut self, tx: &[u8]) -> Posted {
+        if !self.launcher.tor_off.payments_allowed() { return Posted::Unknown; }
         match self.live() {
             Some(chain) => chain.post(tx),
             None => Posted::Unknown,
         }
     }
     fn post_direct(&mut self, tx: &[u8]) -> Posted {
+        if self.launcher.tor_off.way().is_some() {
+            return self.post(tx);
+        }
         match self.live() {
             Some(chain) => chain.post_direct(tx),
             None => Posted::Unknown,
@@ -403,16 +491,37 @@ impl ChainFeed for HostChain {
     fn old_outputs_since(&mut self, piece: u64, since: Tip) -> Result<OldOutputs, Unknown> {
         self.live().ok_or(Unknown)?.old_outputs_since(piece, since)
     }
+    fn old_outputs_in_slice(&mut self, piece: u64, since: Option<Tip>, budget: Duration) -> Result<Option<OldOutputs>, Unknown> {
+        let began = Instant::now();
+        self.live().ok_or(Unknown)?.old_outputs_in_slice(piece, since, budget.saturating_sub(began.elapsed()))
+    }
     fn historical_kernel(&mut self, query: fly_paycore_bridge::chain_port::kernel::Query) -> Result<fly_paycore_bridge::chain_port::kernel::Answer, Unknown> {
+        if !self.launcher.tor_off.payments_allowed() { return Err(Unknown); }
         self.live().ok_or(Unknown)?.historical_kernel(query)
     }
+    fn historical_kernel_in_slice(&mut self, query: kernel::Query, budget: Duration) -> Result<Option<kernel::Answer>, Unknown> {
+        if !self.launcher.tor_off.payments_allowed() { return Err(Unknown); }
+        let began = Instant::now();
+        self.live().ok_or(Unknown)?.historical_kernel_in_slice(query, budget.saturating_sub(began.elapsed()))
+    }
+    fn release_old_cache_in_slice(&mut self, budget: Duration) -> Option<bool> {
+        let began = Instant::now();
+        match self.live() {
+            Some(chain) => chain.release_old_cache_in_slice(budget.saturating_sub(began.elapsed())),
+            None => Some(false),
+        }
+    }
     fn point(&mut self) -> Result<Vec<u8>, String> {
+        if !self.launcher.tor_off.payments_allowed() { return Err(NO_CHAIN_NOW.into()); }
         match self.live() {
             Some(chain) => chain.point(),
             None => Err(NO_CHAIN_NOW.to_string()),
         }
     }
     fn checkpoint_control(&mut self, request: &str) -> Result<String, String> {
+        if !self.launcher.tor_off.payments_allowed() && request != r#"{"action":"old_search_committed"}"# {
+            return Err(NO_CHAIN_NOW.into());
+        }
         self.live().ok_or_else(|| NO_CHAIN_NOW.to_string())?.checkpoint_control(request)
     }
     fn schedule_genesis(&mut self) -> Result<(), String> {
@@ -443,14 +552,23 @@ impl Link {
     fn now(&self) -> Option<Status> {
         self.0.try_borrow_mut().ok()?.status()
     }
+    fn payments_allowed(&self) -> bool {
+        self.0.try_borrow().is_ok_and(|chain| chain.launcher.tor_off.payments_allowed())
+    }
 }
 
 impl ChainFeed for Link {
+    fn suspend_network(&mut self) {
+        self.0.borrow_mut().suspend_network();
+    }
     fn status(&mut self) -> Option<Status> {
         self.now()
     }
     fn next(&mut self, at: Option<Tip>) -> Result<Step, Unknown> {
         self.0.try_borrow_mut().map_err(|_| Unknown)?.next(at)
+    }
+    fn next_in_slice(&mut self, at: Option<Tip>, budget: Duration) -> Result<Option<Step>, Unknown> {
+        self.0.try_borrow_mut().map_err(|_| Unknown)?.next_in_slice(at, budget)
     }
     fn post(&mut self, tx: &[u8]) -> Posted {
         match self.0.try_borrow_mut() {
@@ -473,8 +591,20 @@ impl ChainFeed for Link {
     fn old_outputs_since(&mut self, piece: u64, since: Tip) -> Result<OldOutputs, Unknown> {
         self.0.try_borrow_mut().map_err(|_| Unknown)?.old_outputs_since(piece, since)
     }
+    fn old_outputs_in_slice(&mut self, piece: u64, since: Option<Tip>, budget: Duration) -> Result<Option<OldOutputs>, Unknown> {
+        self.0.try_borrow_mut().map_err(|_| Unknown)?.old_outputs_in_slice(piece, since, budget)
+    }
     fn historical_kernel(&mut self, query: fly_paycore_bridge::chain_port::kernel::Query) -> Result<fly_paycore_bridge::chain_port::kernel::Answer, Unknown> {
         self.0.try_borrow_mut().map_err(|_| Unknown)?.historical_kernel(query)
+    }
+    fn historical_kernel_in_slice(&mut self, query: kernel::Query, budget: Duration) -> Result<Option<kernel::Answer>, Unknown> {
+        self.0.try_borrow_mut().map_err(|_| Unknown)?.historical_kernel_in_slice(query, budget)
+    }
+    fn release_old_cache_in_slice(&mut self, budget: Duration) -> Option<bool> {
+        match self.0.try_borrow_mut() {
+            Ok(mut chain) => chain.release_old_cache_in_slice(budget),
+            Err(_) => Some(false),
+        }
     }
     fn point(&mut self) -> Result<Vec<u8>, String> {
         match self.0.try_borrow_mut() {
@@ -527,6 +657,7 @@ fn payment_state(status: &Status) -> ChainState {
 
 impl ChainView for Link {
     fn unattended_receive_allowed(&self) -> bool {
+        if !self.payments_allowed() { return false; }
         match self.now().map(|s| s.level) {
             Some(Level::WaypointConflict) => return false,
             Some(Level::AtTip | Level::Behind) => return true,
@@ -536,6 +667,7 @@ impl ChainView for Link {
             fly_paycore_bridge::chain_port::bootstrap::no_waypoint(std::path::Path::new(&chain.launcher.data_dir)))
     }
     fn payment_basis(&self) -> PaymentBasis {
+        let network_pending = !self.payments_allowed();
         match self.now() {
             Some(status) => PaymentBasis {
                 state: payment_state(&status),
@@ -543,6 +675,7 @@ impl ChainView for Link {
                 confirmed_time: status.confirmed_time,
                 k_conf: if status.k_conf > 0 { status.k_conf } else { DEFAULT_K_CONF },
                 signing_block: match status.level {
+                    _ if network_pending => Some(SigningWait::Connection),
                     Level::WaypointConflict => Some(SigningWait::Comparison),
                     _ if status.provisional => Some(SigningWait::Preliminary),
                     Level::AtTip if status.confirmed_time.is_none() => Some(SigningWait::Time),
@@ -690,6 +823,36 @@ mod tests {
             std::thread::sleep(Duration::from_millis(5));
         }
         Ok(false)
+    }
+
+    #[test]
+    fn temporary_direct_sync_rejects_both_transaction_posts_with_chain_ready() -> TestResult {
+        fn fixed(config: &Config, timeout: Duration) -> Result<Starting, String> {
+            serve_inside(config, timeout, |_| Ok(Fixed), || {})
+        }
+
+        let root = tempfile::tempdir().checked()?;
+        let route = TorSet::managed(Route::pending(0));
+        let mut launcher = inside(3);
+        launcher.inside = Some(fixed);
+        launcher.data_dir = root.path().to_string_lossy().to_string();
+        launcher.tor_off = route.clone();
+        let mut link = Link::start(launcher, SharedChainReport::default());
+        assert!(link.status().is_none());
+        route.set_temporary_sync(true);
+        assert!(until(|| Ok(link.status().is_some()))?);
+        assert!(matches!(link.post(b"synthetic tx"), Posted::Unknown));
+        assert!(matches!(link.post_direct(b"synthetic tx"), Posted::Unknown));
+        assert!(!link.unattended_receive_allowed());
+        assert!(matches!(link.payment_basis().signing_block, Some(SigningWait::Connection)));
+
+        let selected = Route::tor(Way::Tor, String::new(), 1, None).checked()?;
+        route.replace_route(selected);
+        assert!(!route.temporary_sync());
+        assert!(until(|| Ok(link.status().is_some()))?);
+        assert!(matches!(link.post(b"synthetic tx"), Posted::Rejected));
+        assert!(matches!(link.post_direct(b"synthetic tx"), Posted::Rejected));
+        Ok(())
     }
 
     #[test]

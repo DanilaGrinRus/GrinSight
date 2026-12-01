@@ -102,6 +102,18 @@ impl Mailboxes {
     pub fn running(&self) -> bool {
         self.nostr.is_some() || self.glaux.as_ref().is_some_and(|m| m.active())
     }
+
+    pub(super) fn nostr_waiting(&mut self, to: &[u8; 32]) -> bool {
+        !self.glaux_keys.contains(to) && self.nostr.as_mut().is_some_and(|m| !m.ready_for_send())
+    }
+
+    pub(super) fn set_nostr_contacts(&mut self, contacts: &[[u8; 32]]) -> Result<(), String> {
+        if self.current.is_some_and(|(_, glaux)| !glaux) {
+            self.current = None;
+        }
+        self.nostr.as_mut().map_or(Ok(()), |mailbox| mailbox.set_contacts(contacts))
+    }
+
     pub(super) fn drop_nostr(&mut self) {
         self.nostr = None;
         if self.current.is_some_and(|(_, glaux)| !glaux) {

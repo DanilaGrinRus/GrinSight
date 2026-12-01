@@ -15,6 +15,436 @@ trait FixtureJson {
     fn get_or_null(&self, index: impl serde_json::value::Index) -> &Value;
 }
 
+#[test]
+fn offline_addresses_are_available_from_the_process_after_unlock() -> TestResult {
+    let tmp = Temp::new("other-coins-offline")?;
+    let mut host = Proc::start(HOST, &tmp.0, "p", None)?;
+    let password = "offline-other-coins-profile";
+    let phrase = std::iter::repeat_n("abandon", 23)
+        .chain(["art"])
+        .collect::<Vec<_>>()
+        .join(" ");
+    host.ok("host.profile.restore", json!({"network":"test", "mnemonic":phrase, "password":password}))?;
+    assert_eq!(host.kind("other_coins.addresses", json!({}))?, "locked");
+    host.ok("host.unlock", json!({"password":password}))?;
+    let before = host.status()?;
+    let addresses = host.ok("other_coins.addresses", json!({}))?;
+    assert_eq!(addresses, json!({
+        "tron":"TEfhiqsW1SdN44DeHrAWVmbyr8ZbvChrtS",
+        "solana":"3Cy3YNTFywCmxoxt8n7UH6hg6dLo5uACowX3CFceaSnx",
+    }));
+    let after = host.status()?;
+    for status in [&before, &after] {
+        assert_eq!(status.pointer("/chain/starts"), Some(&json!(0)));
+        assert_eq!(status.pointer("/transport/starts"), Some(&json!(0)));
+    }
+    host.ok("host.lock", json!({}))?;
+    assert_eq!(host.kind("other_coins.addresses", json!({}))?, "locked");
+    host.ok("host.unlock", json!({"password":password}))?;
+    assert_eq!(host.ok("other_coins.addresses", json!({}))?, addresses);
+    let (code, stderr) = host.end()?;
+    assert_eq!(code, 0);
+    assert!(stderr.is_empty());
+    Ok(())
+}
+
+#[test]
+fn product_routes_require_one_explicit_consent_and_refuse_a_stale_probe() -> TestResult {
+    let tmp = Temp::new("unified-route")?;
+    let prefs = tmp.0.join("nostr-route.json");
+    std::fs::write(&prefs, r#"{"relay":"wss://one.example","direct_chat":true}"#).checked()?;
+    let relay = tmp.relay()?;
+    let mut args = Command::new(HOST);
+    args.arg("--profile").arg(tmp.0.join("p"))
+        .arg("--guard-dir").arg(tmp.0.join("p-guard"))
+        .arg("--chain").arg(CHAIN).arg("--chain-no-tor").arg("--chain-direct-post")
+        .arg("--transport").arg(STUB).arg("--relay").arg(&relay).arg("--nostr-direct-chat");
+    let mut host = Proc::spawn(args)?;
+    let mut other = Proc::start(HOST, &tmp.0, "p", Some(&relay))?;
+    let status = host.status()?;
+    assert_eq!(status.get_or_null("connection").get_or_null("way"), "pending");
+    assert_eq!(status.get_or_null("tor_off"), true);
+    assert_eq!(status.get_or_null("direct_post"), false);
+    assert_eq!(status.get_or_null("transport").get_or_null("direct_chat"), false);
+    assert!(host.call("host.tor", json!({"off": true}))?.is_err());
+    assert!(host.call("host.connection", json!({"action": "direct", "consent": false}))?.is_err());
+    assert_eq!(host.kind("host.connection", json!({"action":"direct", "consent":true}))?, "locked");
+    let password = "isolated initial connection settings";
+    host.ok("host.profile.create", json!({"network":"test", "password":password}))?;
+    host.ok("host.unlock", json!({"password":password}))?;
+
+    let tested = host.ok("host.connection", json!({
+        "action": "tor", "way": "tor", "bridges": "", "network": "test",
+        "checked": true, "expected_way": "pending", "expected_revision": 0,
+    }))?;
+    assert!(tested.get_or_null("checked").as_u64().is_some_and(|value| value > 0));
+    let before_change = tested.get_or_null("revision").clone();
+    assert_eq!(other.status()?.get_or_null("connection").get_or_null("way"), "tor");
+
+    std::fs::write(&prefs, r#"{"relay":"wss://two.example","direct_chat":true}"#).checked()?;
+    host.ok("host.nostr", json!({"enabled": true}))?;
+    assert!(host.status()?.get_or_null("connection").get_or_null("checked").is_null());
+    assert!(host.call("host.connection", json!({
+        "action": "tor", "way": "tor", "bridges": "", "network": "test", "checked": true,
+        "expected_way": "tor", "expected_revision": before_change,
+    }))?.is_err());
+    let direct = host.ok("host.connection", json!({"action":"direct", "consent":true}))?;
+    assert_eq!(direct.get_or_null("way"), "direct");
+    assert!(direct.get_or_null("direct_consent").as_u64().is_some_and(|value| value > 0));
+    let status = host.status()?;
+    assert_eq!(status.get_or_null("tor_off"), true);
+    assert_eq!(status.get_or_null("direct_post"), true);
+    assert_eq!(status.get_or_null("transport").get_or_null("direct_chat"), true);
+    assert_eq!(status.get_or_null("transport").get_or_null("payments_without_tor"), true);
+    assert_eq!(other.status()?.get_or_null("connection").get_or_null("way"), "direct");
+
+    let tor = host.ok("host.connection", json!({
+        "action":"tor", "way":"tor", "bridges":"", "expected_way":"direct",
+    }))?;
+    assert!(tor.get_or_null("direct_consent").is_null());
+    assert_eq!(other.status()?.get_or_null("connection").get_or_null("way"), "tor");
+    Ok(())
+}
+
+#[test]
+fn temporary_direct_sync_starts_only_chain_and_is_revoked_on_stop_and_lock() -> TestResult {
+    let tmp = Temp::new("temporary-direct-sync")?;
+    let chain = Chain::new(&tmp.0)?;
+    let relay = tmp.relay()?;
+    let mut args = Command::new(HOST);
+    args.arg("--profile").arg(tmp.0.join("p")).arg("--guard-dir").arg(tmp.0.join("p-guard"))
+        .arg("--chain").arg(CHAIN).arg("--chain-peer").arg(chain.peer()?)
+        .arg("--transport").arg(STUB).arg("--relay").arg(relay).arg("--onion").arg(ONION);
+    let mut host = Proc::spawn(args)?;
+    let password = "isolated temporary synchronization fixture";
+    let route_path = tmp.0.join("p").join("connection-route.json");
+    host.ok("host.profile.create", json!({"network":"test", "password":password}))?;
+    let original = std::fs::read(&route_path).checked()?;
+    let grant = json!({"action":"checking","temporary_sync":true,"consent":true});
+    assert_eq!(host.kind("host.unlock", json!({"password":"wrong for this fixture"}))?, "wrong_password");
+    assert_eq!(host.kind("host.connection", grant.clone())?, "locked");
+    assert_eq!(std::fs::read(&route_path).checked()?, original);
+    host.ok("host.unlock", json!({"password":password}))?;
+    host.ok("paycore.identity.create", json!({}))?;
+    let saved_glaux = only_dir(&tmp.0.join("p"), "glaux-")?.join("listener.json");
+    host.ok("host.lock", json!({}))?;
+    // Give the old wallet an enabled GlauxMail listener. Its saved address
+    // has no effect until the wallet itself is allowed to use Direct.
+    let loopback = std::net::TcpListener::bind("127.0.0.1:0").checked()?;
+    let address = loopback.local_addr().checked()?;
+    drop(loopback);
+    std::fs::write(saved_glaux, json!({"enabled":true,"listen":address,"advertise":address}).to_string()).checked()?;
+    host.ok("host.unlock", json!({"password":password}))?;
+    assert_eq!(host.status()?.get_or_null("connection").get_or_null("asked"), false);
+    assert_eq!(host.ok("host.glaux.status", json!({}))?.get_or_null("enabled"), false);
+    drop(std::net::TcpListener::bind(address).checked()?);
+    assert_eq!(host.kind("host.connection", json!({"action":"checking","temporary_sync":true}))?, "invalid_params");
+    assert_eq!(std::fs::read(&route_path).checked()?, original);
+    assert!(chain.processes()?.is_empty());
+
+    let checking = host.ok("host.connection", json!({"action":"checking"}))?;
+    assert_eq!(checking.get_or_null("asked"), true);
+    assert_eq!(checking.get_or_null("way"), "pending");
+    assert_eq!(checking.get_or_null("temporary_sync"), false);
+    assert_eq!(host.status()?.get_or_null("chain").get_or_null("starts"), 0);
+    assert_eq!(host.status()?.get_or_null("transport").get_or_null("starts"), 0);
+    assert!(chain.processes()?.is_empty());
+
+    let temporary = host.ok("host.connection", grant.clone())?;
+    assert_eq!(temporary.get_or_null("way"), "pending");
+    assert_eq!(temporary.get_or_null("temporary_sync"), true);
+    assert!(temporary.get_or_null("direct_consent").is_null());
+    wait_for("chain only on temporary direct sync", || Ok(host.tip()? == Chain::ANCHOR))?;
+    let chain_data = only_dir(&tmp.0.join("p"), "chain-")?;
+    let told = std::fs::read_to_string(chain_data.join("told")).checked()?;
+    assert!(told.ends_with("\ntor_off=1\ndirect_post=0\n"), "{told}");
+    let status = host.status()?;
+    assert_eq!(status.get_or_null("direct_post"), false);
+    assert_eq!(status.get_or_null("transport").get_or_null("starts"), 0);
+    assert_eq!(host.ok("host.glaux.status", json!({}))?.get_or_null("enabled"), false);
+    drop(std::net::TcpListener::bind(address).checked()?);
+    let onion = host.ok("paycore.onion.status", json!({}))?;
+    assert_eq!(onion.get_or_null("problem"), "Tor is switched off");
+    assert_eq!(host.ok("paycore.wallet.chain_status", json!({}))?.get_or_null("signing_wait"), "connection");
+    assert!(serde_json::from_slice::<Value>(&std::fs::read(&route_path).checked()?).checked()?.get("temporary_sync").is_none());
+
+    let revoked = host.ok("host.connection", json!({"action":"stop_temporary_sync"}))?;
+    assert_eq!(revoked.get_or_null("temporary_sync"), false);
+    assert_eq!(revoked.get_or_null("asked"), true);
+    assert_eq!(host.chain_phase()?, "down");
+    wait_for("temporarily started chain stopped", || Ok(chain.processes()?.is_empty()))?;
+    host.ok("host.connection", grant.clone())?;
+    wait_for("temporary direct chain restarts on a new approval", || Ok(host.chain_phase()? == "ready"))?;
+    let selected = host.ok("host.connection", json!({"action":"tor","way":"tor","bridges":""}))?;
+    assert_eq!(selected.get_or_null("temporary_sync"), false);
+    wait_for("chain restarts on the selected Tor route", || {
+        Ok(std::fs::read_to_string(chain_data.join("told")).is_ok_and(|config|
+            config.ends_with("\ndirect_post=0\n") && !config.contains("tor_off")))
+    })?;
+    assert_eq!(host.status()?.get_or_null("profile"), "unlocked");
+    host.ok("host.connection", json!({"action":"offline"}))?;
+    let temporary = host.ok("host.connection", grant)?;
+    wait_for("temporary direct chain restarts on a new approval", || Ok(host.chain_phase()? == "ready"))?;
+    host.ok("host.lock", json!({}))?;
+    host.ok("host.unlock", json!({"password":password}))?;
+    let status = host.status()?;
+    assert_eq!(status.get_or_null("connection").get_or_null("asked"), true);
+    assert_eq!(status.get_or_null("connection").get_or_null("temporary_sync"), false);
+    assert_eq!(status.get_or_null("chain").get_or_null("starts"), 0);
+    assert!(host.call("host.connection", json!({"action":"tor", "way":"tor", "bridges":"",
+        "expected_revision":temporary.get_or_null("revision")}))?.is_err());
+    host.ok("host.connection", json!({"action":"direct","consent":true}))?;
+    assert_eq!(host.ok("host.glaux.status", json!({}))?.get_or_null("enabled"), true);
+    Ok(())
+}
+
+#[test]
+fn direct_decline_and_offline_answers_survive_a_profile_reopen() -> TestResult {
+    let tmp = Temp::new("durable-route-answers")?;
+    let start = || Proc::with_chain(HOST, &tmp.0, "p", None, "fixture.invalid");
+    let mut host = start()?;
+    let password = "isolated durable connection fixture";
+    host.ok("host.profile.create", json!({"network":"test", "password":password}))?;
+    host.ok("host.unlock", json!({"password":password}))?;
+    let asked = host.ok("host.connection", json!({"action":"direct", "consent":true, "decline_automatic":true}))?;
+    assert_eq!(asked.get_or_null("way"), "direct");
+    assert_eq!(asked.get_or_null("asked"), true);
+    assert_eq!(asked.get_or_null("declined_automatic"), true);
+    assert!(asked.get_or_null("direct_consent").as_u64().is_some_and(|time| time > 0));
+    host.end()?;
+    let mut host = start()?;
+    assert_eq!(host.status()?.get_or_null("connection").get_or_null("declined_automatic"), true);
+    host.ok("host.unlock", json!({"password":password}))?;
+    let fallback = host.ok("host.connection", json!({"action":"direct", "consent":true}))?;
+    assert_eq!(fallback.get_or_null("declined_automatic"), false);
+    let offline = host.ok("host.connection", json!({"action":"offline"}))?;
+    assert_eq!(offline.get_or_null("way"), "pending");
+    assert_eq!(offline.get_or_null("asked"), true);
+    assert!(offline.get_or_null("direct_consent").is_null());
+    host.end()?;
+    let mut host = start()?;
+    host.ok("host.unlock", json!({"password":password}))?;
+    let reopened = host.status()?;
+    assert_eq!(reopened.get_or_null("connection").get_or_null("asked"), true);
+    assert_eq!(reopened.get_or_null("connection").get_or_null("way"), "pending");
+    assert_eq!(reopened.get_or_null("chain").get_or_null("starts"), 0);
+    Ok(())
+}
+
+#[test]
+fn new_wallets_and_named_siblings_do_not_inherit_another_wallets_answer() -> TestResult {
+    let tmp = Temp::new("named-profile-routes")?;
+    let adjacent = tmp.0.join("connection-route.json");
+    let old = r#"{"version":1,"way":"direct","bridges":"","checked":null,"direct_consent":42,"revision":3}"#;
+    std::fs::write(&adjacent, old).checked()?;
+    let password = "isolated named profile fixture";
+    let open = |name| Proc::start(HOST, &tmp.0, name, None);
+    let mut left = open("left")?;
+    assert_eq!(left.status()?.get_or_null("connection").get_or_null("asked"), false);
+    left.ok("host.profile.create", json!({"network":"test","password":password}))?;
+    left.ok("host.unlock", json!({"password":password}))?;
+    left.ok("host.connection", json!({"action":"direct","consent":true,"decline_automatic":true}))?;
+
+    let mut right = open("right")?;
+    right.ok("host.profile.create", json!({"network":"test","password":password}))?;
+    right.ok("host.unlock", json!({"password":password}))?;
+    let fresh = right.status()?.get_or_null("connection").clone();
+    assert_eq!(fresh.get_or_null("way"), "pending");
+    assert_eq!(fresh.get_or_null("asked"), false);
+    assert_eq!(left.status()?.get_or_null("connection").get_or_null("declined_automatic"), true);
+    assert_eq!(std::fs::read_to_string(&adjacent).checked()?, old);
+
+    let mut packaged = open("profile")?;
+    packaged.ok("host.profile.create", json!({"network":"test","password":password}))?;
+    packaged.ok("host.unlock", json!({"password":password}))?;
+    let fresh = packaged.status()?.get_or_null("connection").clone();
+    assert_eq!(fresh.get_or_null("way"), "pending");
+    assert_eq!(fresh.get_or_null("asked"), false);
+    assert!(fresh.get_or_null("direct_consent").is_null());
+    assert_eq!(left.status()?.get_or_null("connection").get_or_null("way"), "direct");
+    Ok(())
+}
+
+#[test]
+fn verified_relays_are_bound_to_candidates_and_retained_with_the_route() -> TestResult {
+    let tmp = Temp::new("verified-relays")?;
+    let prefs = tmp.0.join("nostr-route.json");
+    std::fs::write(&prefs, r#"{"relay":"wss://a.example,wss://b.example","chat_relay":"wss://b.example,wss://c.example","direct_chat":false}"#).checked()?;
+    let start = || Proc::start(HOST, &tmp.0, "p", Some("wss://relay.floonet.dev"));
+    let mut host = start()?;
+    let password = "isolated verified relay fixture";
+    host.ok("host.profile.create", json!({"network":"test", "password":password}))?;
+    host.ok("host.unlock", json!({"password":password}))?;
+    let connection = host.status()?.get_or_null("connection").clone();
+    assert_eq!(connection.get_or_null("probe_relays"), &json!(["wss://a.example", "wss://b.example", "wss://c.example"]));
+    let apply = |relays| json!({"action":"tor", "way":"tor", "bridges":"", "checked":true,
+        "network":"test", "verified_relays": relays});
+    assert_eq!(host.kind("host.connection", apply(json!(["wss://unknown.example"])))?, "invalid_params");
+    let found = host.ok("host.connection", apply(json!(["wss://a.example", "wss://c.example"])))?;
+    assert_eq!(found.get_or_null("verified_relays"), &json!(["wss://a.example", "wss://c.example"]));
+    assert_eq!(found.get_or_null("active_relay"), "wss://a.example");
+    assert_eq!(found.get_or_null("active_chat_relay"), "wss://c.example");
+    host.end()?;
+    let mut host = start()?;
+    let reopened = host.status()?.get_or_null("connection").clone();
+    assert_eq!(reopened.get_or_null("verified_relays"), found.get_or_null("verified_relays"));
+    host.ok("host.unlock", json!({"password":password}))?;
+    let fallback = host.ok("host.connection", apply(json!([])))?;
+    let defaults = "wss://relay.floonet.dev\nwss://relay.damus.io\nwss://nos.lol";
+    assert_eq!(fallback.get_or_null("verified_relays"), &json!([]));
+    assert_eq!(fallback.get_or_null("active_relay"), defaults);
+    assert_eq!(fallback.get_or_null("active_chat_relay"), defaults);
+    std::fs::write(&prefs, r#"{"relay":"wss://edited.example","chat_relay":"wss://edited.example","direct_chat":false}"#).checked()?;
+    host.ok("host.nostr", json!({"enabled":true}))?;
+    let edited = host.status()?.get_or_null("connection").clone();
+    assert!(edited.get_or_null("verified_relays").is_null());
+    assert!(edited.get_or_null("checked").is_null());
+    assert_eq!(edited.get_or_null("active_relay"), "wss://edited.example");
+    std::fs::write(prefs, "invalid relay settings").checked()?;
+    assert!(host.call("host.nostr", json!({"enabled":true}))?.is_err());
+    let invalid = host.status()?.get_or_null("connection").clone();
+    assert_eq!(invalid.get_or_null("probe_relays"), &json!([]));
+    assert_eq!(invalid.get_or_null("nostr_enabled"), false);
+    Ok(())
+}
+
+#[test]
+fn pending_testnet_profile_does_not_start_helpers_and_route_changes_keep_it_unlocked() -> TestResult {
+    let tmp = Temp::new("pending-route")?;
+    let relay = tmp.relay()?;
+    let mut host = Proc::with_chain(HOST, &tmp.0, "p", Some(&relay), "fixture.invalid")?;
+    let password = "temporary isolated route fixture";
+    host.ok("host.profile.create", json!({"network": "test", "password": password}))?;
+    host.ok("host.unlock", json!({"password": password}))?;
+    let identity = host.ok("paycore.identity.create", json!({}))?;
+    let status = host.status()?;
+    assert_eq!(status.get_or_null("profile"), "unlocked");
+    assert_eq!(status.get_or_null("connection").get_or_null("way"), "pending");
+    assert_eq!(status.get_or_null("chain").get_or_null("starts"), 0);
+    assert_eq!(status.get_or_null("transport").get_or_null("starts"), 0);
+    host.ok("host.connection", json!({
+        "action": "tor", "way": "own",
+        "bridges": "Bridge 192.0.2.1:443 D9918820074DF4B2A4C0C09A8DFF822B843335AF",
+    }))?;
+    wait_for("isolated helpers for the approved route", || {
+        let status = host.status()?;
+        Ok(status.get_or_null("chain").get_or_null("phase") == "ready"
+            && status.get_or_null("transport").get_or_null("phase") == "ready")
+    })?;
+    host.ok("host.connection", json!({"action": "direct", "consent": true}))?;
+    host.ok("host.connection", json!({"action": "tor", "way": "tor", "bridges": ""}))?;
+    wait_for("chain helper replaced after withdrawal of direct permission", || {
+        Ok(host.status()?.get_or_null("chain").get_or_null("starts").as_u64() == Some(3))
+    })?;
+    let status = host.status()?;
+    assert_eq!(status.get_or_null("profile"), "unlocked");
+    assert_eq!(status.get_or_null("tor_off"), false);
+    assert_eq!(host.ok("paycore.identity.get", json!({}))?.get_or_null("public"), identity.get_or_null("public"));
+    Ok(())
+}
+
+#[test]
+fn old_connection_migrates_once_and_never_grants_direct_access() -> TestResult {
+    let bundled: Value = serde_json::from_str(include_str!("../../../ui/app/tor/pt_config.json")).checked()?;
+    let preset = |name: &str| -> TestResult<String> {
+        let lines = bundled.get_or_null("bridges").get_or_null(name).as_array().checked()?.iter()
+            .map(|line| line.as_str().checked()).collect::<TestResult<Vec<_>>>()?;
+        Ok(format!("# GrinSight: {name}\n{}\n", lines.join("\n")))
+    };
+    let own = "# GrinSight: own\r\nBridge 192.0.2.1:443 D9918820074DF4B2A4C0C09A8DFF822B843335AF\r\n";
+    let snowflake = preset("snowflake")?;
+    let obfs4 = preset("obfs4")?;
+    let old_direct = r#"{"relay":"wss://first.example","direct_chat":true,"payments_without_tor":true}"#;
+    let old_proxy = r#"{"relay":"wss://first.example","direct_chat":false,"socks_proxy":"127.0.0.1:9050"}"#;
+    let password = "isolated synthetic migration fixture";
+    for (name, tor, raw, wrong, expected, warning, relay) in [
+        ("plain", "on", "", false, "tor", Value::Null, old_direct),
+        ("saved-obfs4", "on", obfs4.as_str(), false, "obfs4", Value::Null, old_proxy),
+        ("saved-snowflake", "on", snowflake.as_str(), false, "snowflake", Value::Null, old_direct),
+        ("own", "on", own, false, "own", Value::Null, old_proxy),
+        ("previous-direct", "off", snowflake.as_str(), false, "pending", json!("previous_direct"), old_proxy),
+        ("bad-bridge", "on", "not a bridge line\n", true, "tor", json!("unreadable_bridges"), old_direct),
+        ("unreadable-bridge", "on", "", true, "tor", json!("unreadable_bridges"), old_direct),
+    ] {
+        let t = Temp::new(name)?;
+        let base = &t.0;
+        let route_path = base.join("connection-route.json");
+        let mut old = Proc::start(HOST, base, "profile", None)?;
+        old.ok("host.profile.create", json!({"network":"test", "password":password}))?;
+        drop(old);
+        // A product-strength vault with the layout of 0.4.8B, which had no
+        // unified route file. The test host's reduced KDF cannot open here.
+        std::fs::remove_file(&route_path).checked()?;
+        std::fs::write(base.join("ui.txt"), format!("lang=en\ndirect=on\ntor={tor}\n")).checked()?;
+        std::fs::write(base.join("nostr-route.json"), relay).checked()?;
+        let legacy = base.join("tor-bridges.txt");
+        if name == "unreadable-bridge" {
+            std::fs::create_dir(&legacy).checked()?;
+        } else if !raw.is_empty() {
+            std::fs::write(&legacy, raw).checked()?;
+        }
+        let start = || Proc::with_chain(HOST, base, "profile", Some("wss://default.example"), "fixture.invalid");
+        let mut host = start()?;
+        let status = host.status()?;
+        let connection = status.get_or_null("connection");
+        assert_eq!(connection.get_or_null("way"), expected, "{name}");
+        assert_eq!(connection.get_or_null("asked"), expected != "pending", "{name}");
+        assert_eq!(connection.get_or_null("migration"), &warning, "{name}");
+        assert_eq!(connection.get_or_null("bridges"), if wrong || expected == "pending" { "" } else { raw }, "{name}");
+        assert_eq!(connection.get_or_null("relay"), "wss://first.example", "{name}");
+        assert!(connection.get_or_null("checked").is_null());
+        assert!(connection.get_or_null("direct_consent").is_null());
+        assert_eq!(status.get_or_null("direct_post"), false);
+        assert_eq!(status.get_or_null("transport").get_or_null("direct_chat"), false);
+        assert_eq!(status.get_or_null("transport").get_or_null("socks_chat"), false);
+        let saved = std::fs::read(&route_path).checked()?;
+        // Old settings change while both upgraded hosts still use the saved record.
+        std::fs::write(base.join("ui.txt"), "tor=off\n").checked()?;
+        let mut again = start()?;
+        assert_eq!(again.status()?.get_or_null("connection"), connection);
+        assert_eq!(std::fs::read(&route_path).checked()?, saved);
+        host.ok("host.unlock", json!({"password":password}))?;
+        if expected == "pending" {
+            assert_eq!(host.status()?.get_or_null("chain").get_or_null("starts"), 0);
+            assert!(host.call("host.connection", json!({"action":"direct","consent":false}))?.is_err());
+            let selected = host.ok("host.connection", json!({"action":"direct","consent":true}))?;
+            assert_eq!(selected.get_or_null("way"), "direct");
+            assert!(selected.get_or_null("migration").is_null());
+            assert!(selected.get_or_null("direct_consent").as_u64().is_some());
+            assert_eq!(again.status()?.get_or_null("connection").get_or_null("way"), "direct");
+        } else {
+            wait_for("chain started over the imported route", || Ok(host.chain_phase()? == "ready"))?;
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn fresh_pending_profile_and_bad_route_files_are_not_migrated_on_restart() -> TestResult {
+    let tmp = Temp::new("fresh-connection")?;
+    let route = tmp.0.join("connection-route.json");
+    let start = || Proc::with_chain(HOST, &tmp.0, "profile", None, "fixture.invalid");
+    let mut fresh = start()?;
+    assert_eq!(fresh.status()?.get_or_null("connection").get_or_null("way"), "pending");
+    assert!(!route.exists());
+    let password = "isolated pending migration fixture";
+    fresh.ok("host.profile.create", json!({"network":"test", "password":password}))?;
+    assert!(route.exists());
+    drop(fresh);
+    std::fs::write(tmp.0.join("ui.txt"), "tor=on\n").checked()?;
+    let mut fresh = start()?;
+    let status = fresh.status()?;
+    assert_eq!(status.get_or_null("connection").get_or_null("way"), "pending");
+    assert!(status.get_or_null("connection").get_or_null("migration").is_null());
+    drop(fresh);
+    let corrupted = b"invalid connection-route.json";
+    std::fs::write(&route, corrupted).checked()?;
+    let mut damaged = start()?;
+    assert_eq!(damaged.status()?.get_or_null("connection").get_or_null("way"), "pending");
+    assert_eq!(std::fs::read(&route).checked()?, corrupted);
+    Ok(())
+}
+
 impl FixtureJson for Value {
     fn get_or_null(&self, index: impl serde_json::value::Index) -> &Value {
         self.get(index).unwrap_or(&Value::Null)
@@ -474,7 +904,7 @@ fn previous_chain_cleanup_is_scoped_to_the_unlocked_instance() -> TestResult {
     let old_retirement = older.parent().checked()?.join(retired).join("imported-gshp1-v1/history.proof");
     let before = host.ok("host.previous_chain", json!({}))?;
     // The chain fixture may write its launch configuration before the host stops it.
-    let stub_bytes = match std::fs::metadata(archived.join("told")) {
+    let stub_bytes = match std::fs::metadata(archived.join("chain/told")) {
         Ok(found) => found.len(),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => 0,
         Err(error) => Err(error).checked()?,
@@ -1164,9 +1594,10 @@ fn the_wallet_does_not_depend_on_the_transport_being_up() -> TestResult {
     assert_eq!(h.kind("paycore.contacts.set", json!({"key": (*me.get_or_null("public")), "name": "me"}))?, "refused");
     h.ok("paycore.contacts.set", json!({"key": SOMEBODY, "name": "somebody"}))?;
     let refused = h.call("paycore.send.prepare", json!({"amount": GRIN.to_string(), "deliver_to": SOMEBODY}))?;
-    assert!(refused.is_err());
+    assert_eq!(refused.checked_error()?, json!({"code": -32019, "message": "transport_starting", "data": {"kind": "transport_starting", "reason": ""}}));
     assert_eq!((*h.ok("paycore.balance", json!({}))?.get_or_null("spendable")), (5 * GRIN).to_string());
     assert_eq!((*h.ok("paycore.balance", json!({}))?.get_or_null("reserved")), "0");
+    assert_eq!((*h.ok("paycore.history", json!({}))?.get_or_null("sends")), json!([]));
     // by hand it still works
     assert!(h.call("paycore.send.prepare", json!({"amount": GRIN.to_string()}))?.is_ok());
     let began = Instant::now();
@@ -1238,8 +1669,12 @@ fn a_refusing_relay_is_reported_and_not_hammered() -> TestResult {
     create(&mut h, "pw", &[5 * GRIN])?;
     h.ok("host.unlock", json!({"password": "pw"}))?;
     h.ok("paycore.identity.create", json!({}))?;
-    h.ok("paycore.contacts.set", json!({"key": SOMEBODY, "name": "somebody"}))?;
     wait_for("the transport", || Ok(h.phase()? == "ready"))?;
+    let processes = transports(&t.0)?;
+    h.ok("paycore.contacts.set", json!({"key": SOMEBODY, "name": "somebody"}))?;
+    assert_eq!(h.phase()?, "ready");
+    assert_eq!((*h.status()?.get_or_null("transport").get_or_null("starts")), 1);
+    assert_eq!(transports(&t.0)?, processes);
     assert_eq!((*(*h.status()?.get_or_null("transport")).get_or_null("problem")), Value::Null);
     // what a relay says is anybody's text
     let trouble = t.0.join("relay").join("trouble");
@@ -1438,12 +1873,14 @@ fn the_product_program_and_bad_input() -> TestResult {
     let chain = Chain::new(&t.0)?;
     let mut h = Proc::with_chain(HOST, &t.0, "p", None, &chain.peer()?)?;
     h.ok("host.unlock", json!({"password": "product-test-password"}))?;
+    assert_eq!(h.status()?.get_or_null("chain").get_or_null("starts"), 0);
+    h.ok("host.connection", json!({"action":"tor","way":"tor","bridges":""}))?;
     wait_for("the product to follow the chain", || Ok(h.tip()? == Chain::ANCHOR))?;
     assert_eq!((*h.ok("paycore.chain.status", json!({}))?.get_or_null("state")), "at_tip");
     let told = std::fs::read_to_string(only_dir(&t.0.join("p"), "chain-")?.join("told")).checked()?;
     assert!(told.starts_with("network=2\ngenesis=") && told.ends_with("\ndirect_post=0\n"), "{told}");
     assert_eq!(h.end()?, (0, String::new()));
-    // the user's agreement to send without Tor is passed on, and only then
+    // Legacy launch arguments cannot authorize the direct route.
     let mut command = Command::new(HOST);
     command
         .arg("--profile")
@@ -1457,9 +1894,8 @@ fn the_product_program_and_bad_input() -> TestResult {
         .arg("--chain-direct-post");
     let mut h = Proc::spawn(command)?;
     h.ok("host.unlock", json!({"password": "product-test-password"}))?;
-    wait_for("the chain process told again", || {
-        Ok(std::fs::read_to_string(only_dir(&t.0.join("p"), "chain-")?.join("told")).is_ok_and(|told| told.ends_with("\ndirect_post=1\n")))
-    })?;
+    wait_for("the saved Tor route", || Ok(h.tip()? == Chain::ANCHOR))?;
+    assert_eq!(h.status()?.get_or_null("direct_post"), false);
     assert_eq!(h.end()?, (0, String::new()));
     // K189: Tor switched off is passed on too, and only when it is
     assert!(!told.contains("tor_off"), "{told}");
@@ -1470,8 +1906,10 @@ fn the_product_program_and_bad_input() -> TestResult {
     };
     let mut h = Proc::spawn(no_tor()?)?;
     h.ok("host.unlock", json!({"password": "product-test-password"}))?;
+    assert_eq!(h.status()?.get_or_null("tor_off"), false);
+    h.ok("host.connection", json!({"action":"direct","consent":true}))?;
     wait_for("the chain process told that Tor is off", || {
-        Ok(std::fs::read_to_string(only_dir(&t.0.join("p"), "chain-")?.join("told")).is_ok_and(|told| told.ends_with("\ntor_off=1\ndirect_post=0\n")))
+        Ok(std::fs::read_to_string(only_dir(&t.0.join("p"), "chain-")?.join("told")).is_ok_and(|told| told.ends_with("\ntor_off=1\ndirect_post=1\n")))
     })?;
     assert_eq!(h.end()?, (0, String::new()));
     // K193: programs that need Tor may be named with it; they are not
@@ -1485,17 +1923,17 @@ fn the_product_program_and_bad_input() -> TestResult {
     let onion = |h: &mut Proc| h.ok("paycore.onion.status", json!({}));
     assert_eq!((*onion(&mut h)?.get_or_null("problem")), "Tor is switched off");
     assert!(!chain.dir.join("tor").exists(), "the chain process was told at its start, not again");
-    assert_eq!(h.ok("host.tor", json!({"off": false}))?, json!({"off": false}));
+    h.ok("host.connection", json!({"action":"tor","way":"tor","bridges":""}))?;
     assert_eq!((*h.status()?.get_or_null("tor_off")), false);
     wait_for("the Tor process of the address", || Ok((*onion(&mut h)?.get_or_null("phase")) == "listening"))?;
-    wait_for("the chain process told", || Ok(std::fs::read_to_string(chain.dir.join("tor")).is_ok_and(|t| t == "on")))?;
-    assert_eq!(h.ok("host.tor", json!({"off": true}))?, json!({"off": true}));
-    wait_for("the Tor process let go", || Ok((*onion(&mut h)?.get_or_null("problem")) == "Tor is switched off"))?;
-    wait_for("the chain process told again", || { let _ = h.tip()?; Ok(std::fs::read_to_string(chain.dir.join("tor")).is_ok_and(|t| t == "off")) })?;
-    for bad in [json!({}), json!({"off": "yes"}), json!({"off": 1})] {
+    wait_for("the chain process restarted on Tor", || {
+        Ok(std::fs::read_to_string(only_dir(&t.0.join("p"), "chain-")?.join("told"))
+            .is_ok_and(|told| told.ends_with("\ndirect_post=0\n") && !told.contains("\ntor_off")))
+    })?;
+    for bad in [json!({}), json!({"off": "yes"}), json!({"off": 1}), json!({"off": true})] {
         assert!(h.call("host.tor", bad.clone())?.is_err(), "{bad}");
     }
-    assert_eq!((*h.status()?.get_or_null("tor_off")), true, "a refused turn changes nothing");
+    assert_eq!((*h.status()?.get_or_null("tor_off")), false, "a refused turn leaves Tor active");
     assert_eq!(h.end()?, (0, String::new()));
     // without a chain program there is nothing to send without Tor
     let mut bare = Proc::start(HOST, &t.0, "p", None)?;
@@ -2136,10 +2574,14 @@ fn glaux_chat_payment_and_reconnect_without_nostr_or_tor() -> TestResult {
         host.ok("host.glaux.configure", json!({"enabled":true,"listen":bind.to_string()}))
     };
     assert_eq!((*alice.ok("host.glaux.status", json!({}))?.get_or_null("enabled")), false);
-    let a_invite = configure(&mut alice, a_bind)?.get_or_null("invite").clone();
-    let b_invite = configure(&mut bob, b_bind)?.get_or_null("invite").clone();
+    assert_eq!((*configure(&mut alice, a_bind)?.get_or_null("invite")), "");
+    assert_eq!((*configure(&mut bob, b_bind)?.get_or_null("invite")), "");
+    let a_invite = alice.ok("host.glaux.issue", json!({}))?.get_or_null("invite").clone();
+    let b_invite = bob.ok("host.glaux.issue", json!({"days": 7}))?.get_or_null("invite").clone();
+    assert!(a_invite.as_str().is_some_and(|invite| invite.starts_with("glaux3:")));
     let a_view = alice.ok("host.glaux.preview", json!({"invite":b_invite}))?;
     let b_view = bob.ok("host.glaux.preview", json!({"invite":a_invite}))?;
+    assert_eq!((*b_view.get_or_null("without_expiry")), false);
     assert!((*a_view.get_or_null("check_code")).as_str().is_some_and(|code| code.len() == 14));
     assert_eq!((*a_view.get_or_null("check_code")), (*b_view.get_or_null("check_code")));
     assert!(alice.call("host.glaux.add", json!({"name":"Self","invite":a_invite}))?.is_err());
@@ -2172,6 +2614,8 @@ fn glaux_chat_payment_and_reconnect_without_nostr_or_tor() -> TestResult {
     alice.ok("paycore.messages.send", json!({"key":a_to,"text":"glaux after reconnect"}))?;
     bob.ok("host.unlock", password)?;
     assert_eq!((*bob.ok("host.glaux.status", json!({}))?.get_or_null("invite")), b_invite);
+    let issued = bob.ok("host.glaux.invitations", json!({}))?;
+    assert_eq!((*(*issued.get_or_null("invitations")).get_or_null(0)).get_or_null("source"), "manual");
     wait_for("queued chat reaches Bob after reopening", || {
         alice.ok("paycore.delivery.pump", json!({"now":true}))?;
         Ok(saw(&mut bob, &b_to, "glaux after reconnect")?)
@@ -2305,6 +2749,55 @@ fn a_restored_profile_finds_its_old_outputs() -> TestResult {
     assert_eq!(a.spendable()?, (7 * GRIN).to_string());
     assert_eq!(a.end()?.0, 0);
     assert_eq!(b.end()?.0, 0);
+    Ok(())
+}
+
+#[test]
+fn transport_ready_and_wallet_requests_progress_while_chain_next_is_pending() -> TestResult {
+    let temp = Temp::new("transport-ready-during-chain")?;
+    let mut chain = Chain::new(&temp.0)?;
+    chain.set("next-gate", Some(""))?;
+    chain.set("ready-after-chain-next", Some(""))?;
+    chain.empty(10)?;
+    chain.empty(11)?;
+    let peer = chain.peer()?;
+    let mut host = Proc::with_chain(HOST, &temp.0, "p", Some(&peer), &peer)?;
+    let password = "synthetic chain readiness profile";
+    host.ok("host.profile.create", json!({"network": "test", "password": password}))?;
+    host.ok("host.unlock", json!({"password": password}))?;
+    host.ok("paycore.identity.create", json!({}))?;
+    host.ok("host.connection", json!({"action": "direct", "consent": true}))?;
+    wait_for("first chain request", || Ok(chain.dir.join("next-waiting").exists()))?;
+
+    let began = Instant::now();
+    wait_for("transport READY while the chain request waits", || Ok(host.phase()? == "ready"))?;
+    let sync = host.ok("paycore.chain.sync", json!({}))?;
+    assert_eq!(sync, json!({"chain": [], "tip_height": null, "more": true, "unknown": false}));
+    assert_eq!(host.spendable()?, "0");
+    assert!(began.elapsed() < Duration::from_secs(3), "chain work delayed the wallet worker: {:?}", began.elapsed());
+
+    chain.set("next-gate", None)?;
+    wait_for("the wallet to apply the archived anchor and both blocks", || Ok(host.tip()? == chain.tip()))?;
+    wait_for("the wallet to confirm it has caught up", || {
+        Ok(host.ok("paycore.chain.status", json!({}))?.get_or_null("state") == "at_tip")
+    })?;
+
+    chain.set("old-pieces", Some("1"))?;
+    chain.set("old-gate", Some(""))?;
+    host.ok("paycore.search.start", json!({}))?;
+    wait_for("the first old-output request", || Ok(chain.dir.join("old-waiting").exists()))?;
+    let began = Instant::now();
+    let sync = host.ok("paycore.chain.sync", json!({}))?;
+    assert_eq!(sync, json!({"chain": [], "tip_height": chain.tip(), "more": true, "unknown": false}));
+    assert_eq!(host.spendable()?, "0");
+    assert!(began.elapsed() < Duration::from_secs(3), "the old-output request delayed the wallet worker: {:?}", began.elapsed());
+    chain.set("old-gate", None)?;
+    wait_for("the wallet to apply the old-output piece", || {
+        Ok(host.ok("paycore.search.status", json!({}))?.get_or_null("state") == "done")
+    })?;
+    assert_eq!(host.status()?.get_or_null("chain").get_or_null("starts"), 1);
+    assert_eq!(host.status()?.get_or_null("transport").get_or_null("starts"), 1);
+    assert_eq!(host.end()?.0, 0);
     Ok(())
 }
 
@@ -2447,9 +2940,10 @@ fn live_the_host_runs_the_real_transport() -> TestResult {
     h.ok("paycore.identity.create", json!({}))?;
     println!("identity created in {:.1} s", began.elapsed().as_secs_f32());
     ready(&mut h, "first start")?;
-    // a new contact starts the transport again; Tor has its state on disk now
+    let starts = h.status()?.get_or_null("transport").get_or_null("starts").clone();
     h.ok("paycore.contacts.set", json!({"key": SOMEBODY, "name": "somebody"}))?;
-    ready(&mut h, "second start")?;
+    assert_eq!(h.phase()?, "ready");
+    assert_eq!((*h.status()?.get_or_null("transport").get_or_null("starts")), starts);
 
     // sealed by the real transport, without any relay
     let began = Instant::now();

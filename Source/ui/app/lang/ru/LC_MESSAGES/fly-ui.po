@@ -1785,6 +1785,66 @@ msgstr "Открыть страницу выпуска"
 msgid "Nostr settings changed in another window. Reopen the editor and try again."
 msgstr "Настройки Nostr изменились в другом окне. Откройте редактор заново."
 
+msgid "Set up Tor and Nostr automatically?"
+msgstr "Определить настройки Tor и Nostr автоматически?"
+
+msgid "Yes"
+msgstr "Да"
+
+msgid "The wallet will try each way to reach Tor in turn: directly, through obfs4 and Snowflake bridges. It will also check which Nostr relays answer. This usually takes 1–2 minutes. The working way is remembered; you can change it in Settings, under Connection."
+msgstr "Кошелёк по очереди проверит, как выйти в сеть Tor: напрямую, через мосты obfs4 и Snowflake. Он также проверит, какие релеи Nostr отвечают. Обычно это 1–2 минуты. Найденный способ запомнится, поменять его можно в настройках, раздел «Подключение»."
+
+msgid "If you choose No, Grin nodes and Nostr relays will see your device's IP address."
+msgstr "Если выбрать «Нет», узлы Grin и релеи Nostr увидят IP-адрес вашего устройства."
+
+msgid "Start syncing the wallet while the check runs?"
+msgstr "Начать синхронизацию кошелька, пока идёт проверка?"
+
+msgid "Until the check ends, the wallet will contact Grin nodes directly, and they will see your device's IP address. If you wait, your data updates in 1–2 minutes."
+msgstr "Пока проверка не закончилась, кошелёк будет ходить к узлам Grin напрямую, и узлы увидят IP-адрес вашего устройства. Если дождаться, данные обновятся через 1–2 минуты."
+
+msgid "Nostr and outgoing payments wait until the check ends."
+msgstr "Nostr и отправка платежей подождут до окончания проверки."
+
+msgid "Start now"
+msgstr "Начать сейчас"
+
+msgid "Wait for the check"
+msgstr "Дождаться проверки"
+
+msgid "Checking the connection…"
+msgstr "Проверяем подключение…"
+
+msgid "Connection set up: {} · relays: {} of {}"
+msgstr "Подключение настроено: {} · релеи: {} из {}"
+
+msgid "Tor did not work directly or through bridges. Work without Tor?"
+msgstr "Tor не заработал ни напрямую, ни через мосты. Работать без Tor?"
+
+msgid "Work without Tor"
+msgstr "Работать без Tor"
+
+msgid "Don't connect"
+msgstr "Не подключаться"
+
+msgid "Check interrupted"
+msgstr "Проверка прервана"
+
+msgid "Check again"
+msgstr "Проверить снова"
+
+msgid "No connection"
+msgstr "Нет подключения"
+
+msgid "Without Tor, Grin nodes and Nostr relays see your device's address. You can turn Tor on in Settings, under Connection."
+msgstr "Без Tor узлы Grin и релеи Nostr видят адрес вашего устройства. Включить Tor можно в настройках, раздел «Подключение»."
+
+msgid "Checks GitHub through Tor. Does not work without Tor."
+msgstr "Проверяет GitHub через Tor. Без Tor не работает."
+
+msgid "Checking the password…"
+msgstr "Проверяем пароль…"
+
 msgid "Loading wallet data…"
 msgstr "Загружаем данные кошелька…"
 
@@ -2060,3 +2120,942 @@ msgstr "Сверить"
 
 msgid "The contact will get a hint to compare the code on their side."
 msgstr "Контакт получит подсказку сверить код у себя."
+
+msgid "Bridges: bridges.torproject.org, @GetBridgesBot in Telegram, or an email to bridges@torproject.org."
+msgstr "Мосты можно получить на bridges.torproject.org, у бота @GetBridgesBot в Telegram или по почте bridges@torproject.org."
+
+msgid "Check the connection"
+msgstr "Проверить подключение"
+
+msgid "Checking the connection"
+msgstr "Проверяем подключение"
+
+msgid "How to connect to the network"
+msgstr "Как подключаться к сети"
+
+msgid "You previously used the wallet without Tor. Confirm your choice: check Tor or work directly."
+msgstr "Раньше вы работали без Tor. Подтвердите выбор: проверьте Tor или работайте напрямую."
+
+msgid "Skip this way"
+msgstr "Пропустить этот способ"
+
+msgid "Start with bridges where Tor is blocked"
+msgstr "Начинать с мостов там, где Tor блокируют"
+
+msgid "Through a separate Tor connection, the wallet asks GitHub for the latest release. It tries your saved route before the alternatives."
+msgstr "Кошелёк запрашивает последний выпуск на GitHub через отдельное подключение Tor. Сначала он пробует сохранённый способ."
+
+msgid "Tor is blocked here — start with bridges"
+msgstr "У меня Tor блокируют. Начать с мостов"
+
+msgid "Tor works for me, or I don't know"
+msgstr "Tor у меня работает или не знаю"
+
+msgid "Try Tor and bridges through an independent connection."
+msgstr "Проверить Tor и мосты через отдельное подключение."
+
+msgid "Where Tor is blocked, trying it directly does not help and your provider can see it."
+msgstr "Там, где Tor блокируют, попытка подключения без мостов бесполезна и видна провайдеру."
+
+msgid "Confirm address update"
+msgstr "Подтвердить смену адреса"
+
+msgid "Copy link"
+msgstr "Скопировать ссылку"
+
+msgid "Create a Nostr message key in My details to make a contact card."
+msgstr "Создайте ключ сообщений Nostr в «Моих реквизитах», чтобы сделать визитку."
+
+msgid "Current address"
+msgstr "Текущий адрес"
+
+msgid "Filled in from a contact card"
+msgstr "Заполнено из визитки"
+
+msgid "Make sure {} sent this link themselves. Then compare the six words — that gives “check code compared”."
+msgstr "Убедитесь, что ссылку прислал(а) сам(а) {}. Затем сверьте шесть слов, чтобы появилась отметка «код сверен»."
+
+msgid "My contact card"
+msgstr "Моя визитка"
+
+msgid "Name on the card"
+msgstr "Имя в визитке"
+
+msgid "New address"
+msgstr "Новый адрес"
+
+msgid "Paste contact card"
+msgstr "Вставить визитку"
+
+msgid "Save contact"
+msgstr "Сохранить контакт"
+
+msgid "Share"
+msgstr "Поделиться"
+
+msgid "The card holds only public details. Still compare the six check words in person or by phone."
+msgstr "В визитке только открытые данные. Шесть слов сверки всё равно сравните при встрече или по телефону."
+
+msgid "Update address"
+msgstr "Обновить адрес"
+
+msgid "Updating the address clears the contact’s check mark."
+msgstr "При смене адреса отметка о сверке исчезнет."
+
+msgid "Enter a name of 1 to 40 characters without line breaks or control characters."
+msgstr "Введите имя от 1 до 40 знаков без переносов строк и управляющих символов."
+
+msgid "the contact"
+msgstr "контакт"
+
+msgid "Cancel the payment"
+msgstr "Отменить платёж"
+
+msgid "Hide other delivery methods"
+msgstr "Скрыть другие способы доставки"
+
+msgid "Other delivery methods"
+msgstr "Другие способы доставки"
+
+msgid "Pass on as text"
+msgstr "Передать текстом"
+
+msgid "Payment actions"
+msgstr "Действия с платежом"
+
+msgid "Saving this changes the relay connection for all Nostr chats. To deliver pending Nostr payments directly, also enable payments without Tor."
+msgstr "Сохранение меняет подключение для всех чатов Nostr. Для прямой доставки платежей из очереди включите также платежи без Tor."
+
+msgid "Send again"
+msgstr "Отправить заново"
+
+msgid "Send to the network directly…"
+msgstr "Отправить в сеть напрямую…"
+
+msgid "Sign"
+msgstr "Подписать"
+
+msgid "Sign contacts' replies automatically"
+msgstr "Подписывать ответы контактов автоматически"
+
+msgid "Sign the reply automatically"
+msgstr "Подписывать ответ автоматически"
+
+msgid "The money is reserved until the payment is completed or cancelled."
+msgstr "Деньги в резерве, пока платёж не завершён или не отменён."
+
+msgid "The wallet checks {}'s reply and signs it without you if the amount and fee are the same."
+msgstr "Кошелёк проверит ответ {} и подпишет его автоматически, если сумма и комиссия совпадут."
+
+msgid "Tor bridges ›"
+msgstr "Мосты Tor ›"
+
+msgid "Tor has not connected yet: the payment goes when there is a connection"
+msgstr "Tor пока не подключился. Платёж уйдёт, когда появится связь."
+
+msgid "Message delivery is starting"
+msgstr "Связь для сообщений поднимается"
+
+msgid "Try Tor bridges"
+msgstr "Попробовать мосты Tor"
+
+msgid "Via Nostr directly…"
+msgstr "Через Nostr напрямую…"
+
+msgid "With Tor bridges the Nostr relay cannot see your IP. With a direct connection it can. To deliver as text, send it yourself and paste the reply here."
+msgstr "При подключении через мосты Tor релей Nostr не видит ваш IP. При прямом подключении релей видит IP. Чтобы передать платёж текстом, отправьте его сами и вставьте ответ сюда."
+
+msgid "The contact name was shortened to fit."
+msgstr "Укоротили имя для списка контактов."
+
+msgid "Applying the connection…"
+msgstr "Применяем настройки подключения…"
+
+msgid "Back to Tor"
+msgstr "Вернуться на Tor"
+
+msgid "Changing this setting opens a confirmation for the wallet's whole connection."
+msgstr "Подтверждение изменит маршрут всего кошелька."
+
+msgid "Don't ask again, work directly"
+msgstr "Больше не спрашивать, работать напрямую"
+
+msgid "Not now"
+msgstr "Не сейчас"
+
+msgid "Own bridges…"
+msgstr "Свои мосты…"
+
+msgid "The wallet checks a Grin node and a Nostr relay over the same Tor route. It tries your saved route first."
+msgstr "Кошелёк проверяет узел Grin и релей Nostr по одному маршруту Tor. Сначала он пробует сохранённый маршрут."
+
+msgid "Try later"
+msgstr "Попробовать позже"
+
+msgid "Without Tor, Grin nodes and Nostr relays see your IP address. Receiving at a grin1 address requires Tor. Contact payments and manual Slatepack are available."
+msgstr "Без Tor узлы Grin и релеи Nostr увидят ваш IP-адрес. Для приёма на адрес grin1 нужен Tor. Доступны платежи контактам и вручную через Slatepack."
+
+msgid "Without a network the wallet shows its saved balance and history."
+msgstr "Без подключения кошелёк показывает сохранённый баланс и историю."
+
+msgid "Work directly"
+msgstr "Работать напрямую"
+
+msgid "Work directly…"
+msgstr "Работать напрямую…"
+
+msgid "Waiting for a connection. The wallet keeps this signed payment in its queue."
+msgstr "Ждём подключения. Кошелёк держит подписанный платёж в очереди."
+
+msgid "The wallet is sending directly. Grin nodes can see your IP address."
+msgstr "Кошелёк отправляет напрямую. Узлы Grin могут видеть ваш IP-адрес."
+
+msgid "The wallet keeps trying to send the payment through the chosen Tor route."
+msgstr "Кошелёк повторяет отправку платежа по выбранному маршруту Tor."
+
+msgid "1 day"
+msgstr "1 день"
+
+msgid "2FA code"
+msgstr "Код 2FA"
+
+msgid "30 days"
+msgstr "30 дней"
+
+msgid "7 days"
+msgstr "7 дней"
+
+msgid "Accepted by a relay"
+msgstr "Принято релеем"
+
+msgid "Add to contacts"
+msgstr "Добавить в контакты"
+
+msgid "Allow direct classifieds"
+msgstr "Разрешить прямую работу доски"
+
+msgid "Amount in GRIN"
+msgstr "Сумма в GRIN"
+
+msgid "An action is already in progress."
+msgstr "Действие уже выполняется."
+
+msgid "An unfilled order can be cancelled before it executes. Any unfilled remainder is cancelled at its selected deadline."
+msgstr "Неисполненную заявку можно отменить до исполнения. По истечении выбранного срока остаток заявки отменяется."
+
+msgid "Archived"
+msgstr "В архиве"
+
+msgid "Asset"
+msgstr "Монета"
+
+msgid "Atomic swap GRIN ↔ BTC"
+msgstr "Атомарный обмен GRIN ↔ BTC"
+
+msgid "Board"
+msgstr "Доска"
+
+msgid "Buying"
+msgstr "Покупаю"
+
+msgid "Cancel withdrawal"
+msgstr "Отменить вывод"
+
+msgid "Chat"
+msgstr "Переписка"
+
+msgid "Check the address: a withdrawal cannot be reversed."
+msgstr "Проверьте адрес: вывод не отменить."
+
+msgid "Check the amount and required details."
+msgstr "Проверьте сумму и обязательные реквизиты."
+
+msgid "Check the listing title, price and tags."
+msgstr "Проверьте заголовок, цену и метки объявления."
+
+msgid "Classifieds"
+msgstr "Доска объявлений"
+
+msgid "Classifieds are offline."
+msgstr "Доска вне сети."
+
+msgid "Classifieds need separate permission to connect directly."
+msgstr "Доске нужно отдельное разрешение на прямое подключение."
+
+msgid "Coming soon"
+msgstr "Скоро"
+
+msgid "Communication"
+msgstr "Связь"
+
+msgid "Computing proof of work…"
+msgstr "Считаем доказательство работы…"
+
+msgid "Confirm"
+msgstr "Подтвердить"
+
+msgid "Confirm limit order"
+msgstr "Подтвердить лимитную заявку"
+
+msgid "Confirm withdrawal"
+msgstr "Подтвердить вывод"
+
+msgid "Connecting…"
+msgstr "Подключаемся…"
+
+msgid "Contact card"
+msgstr "Визитка"
+
+msgid "Contact offers a direct channel"
+msgstr "Собеседник предлагает прямой канал"
+
+msgid "Create invitation"
+msgstr "Создать приглашение"
+
+msgid "Create your exchange account, confirm email and enable 2FA on its website. Withdrawals require 2FA."
+msgstr "Зарегистрируйтесь, подтвердите почту и включите 2FA на сайте биржи. Для вывода нужен 2FA."
+
+msgid "Deposit to OrkoSwap"
+msgstr "Завести на OrkoSwap"
+
+msgid "Deposit → order → execution → withdrawal"
+msgstr "Ввод → заявка → исполнение → вывод"
+
+msgid "Description"
+msgstr "Описание"
+
+msgid "During the deal, the funds are held by the exchange. This is not an atomic swap."
+msgstr "Деньги на время сделки — у биржи. Это не атомарный обмен."
+
+msgid "Enable classifieds"
+msgstr "Включить доску объявлений"
+
+msgid "Enable exchange via OrkoSwap"
+msgstr "Включить обмен через OrkoSwap"
+
+msgid "Enable module"
+msgstr "Включить модуль"
+
+msgid "Exchange"
+msgstr "Обменять"
+
+msgid "Exchange in progress"
+msgstr "Обмен идёт"
+
+msgid "Exchange password"
+msgstr "Пароль на бирже"
+
+msgid "Exchange requests are temporarily limited."
+msgstr "Биржа временно ограничила запросы."
+
+msgid "Exchange username"
+msgstr "Имя на бирже"
+
+msgid "Exchange via an exchange service"
+msgstr "Обмен через биржу"
+
+msgid "Expires"
+msgstr "Истекает"
+
+msgid "Extend for 30 days"
+msgstr "Продлить на 30 дней"
+
+msgid "Forget exchange login"
+msgstr "Забыть вход на биржу"
+
+msgid "Fresh 2FA code"
+msgstr "Новый код 2FA"
+
+msgid "Funds already deposited remain at OrkoSwap."
+msgstr "Деньги, уже внесённые на биржу, остаются у OrkoSwap."
+
+msgid "Funds held by the exchange"
+msgstr "Средства у биржи"
+
+msgid "I have read this"
+msgstr "Я прочитал"
+
+msgid "Invitation validity"
+msgstr "Срок приглашения"
+
+msgid "Jobs"
+msgstr "Работа"
+
+msgid "Limit orders are unavailable until price and quantity rules are confirmed."
+msgstr "Лимитные заявки недоступны, пока не подтверждены правила цены и количества."
+
+msgid "Limit price"
+msgstr "Предельная цена"
+
+msgid "Listing title"
+msgstr "Заголовок объявления"
+
+msgid "Listings and replies use their own keys. You decide when to share your contact details."
+msgstr "Объявления и отклики используют свои ключи. Вы сами решаете, когда делиться контактами."
+
+msgid "Market"
+msgstr "Рынок"
+
+msgid "Mine"
+msgstr "Мои"
+
+msgid "Minimum deposit"
+msgstr "Минимум для ввода"
+
+msgid "Modules"
+msgstr "Модули"
+
+msgid "My invitations"
+msgstr "Мои приглашения"
+
+msgid "My listings"
+msgstr "Мои объявления"
+
+msgid "Negotiable"
+msgstr "Договорная"
+
+msgid "New listing"
+msgstr "Новое объявление"
+
+msgid "No expiration"
+msgstr "Без срока"
+
+msgid "No invitations to show."
+msgstr "Приглашений пока нет."
+
+msgid "No listings to show."
+msgstr "Объявлений пока нет."
+
+msgid "No middleman: both transfers go through or neither does. Your coins come back after the deadline."
+msgstr "Без посредника: проходят обе передачи или ни одной. Свои монеты возвращаются по сроку."
+
+msgid "No saved listings yet."
+msgstr "Сохранённых объявлений пока нет."
+
+msgid "Offer a direct GlauxMail channel"
+msgstr "Предложить прямой канал GlauxMail"
+
+msgid "Only listings with proof of work are shown. The feed stays in memory. Images and links are not loaded."
+msgstr "Показаны объявления с доказательством работы. Лента только в памяти. Картинки и ссылки не загружаются."
+
+msgid "OrkoSwap is a separate service. It uses Tor and holds funds during the deal."
+msgstr "OrkoSwap — отдельная служба. Подключается через Tor и держит средства на время сделки."
+
+msgid "OrkoSwap learns your account, email, amounts and on-chain output. If you withdraw to a grin1 address, it also learns that address."
+msgstr "OrkoSwap узнаёт счёт, почту, суммы и выход в цепи. При выводе на grin1 биржа узнаёт и этот адрес."
+
+msgid "OrkoSwap needs Tor. The exchange is unavailable right now."
+msgstr "OrkoSwap нужен Tor. Биржа пока недоступна."
+
+msgid "Others, from other apps"
+msgstr "Прочие, из других программ"
+
+msgid "Place"
+msgstr "Место"
+
+msgid "Price in GRIN"
+msgstr "Цена в GRIN"
+
+msgid "Publish"
+msgstr "Опубликовать"
+
+msgid "Publish this listing directly"
+msgstr "Опубликовать это объявление напрямую"
+
+msgid "Publish through a direct connection?"
+msgstr "Опубликовать через прямое соединение?"
+
+msgid "Quantity"
+msgstr "Количество"
+
+msgid "Refresh exchange data"
+msgstr "Обновить данные биржи"
+
+msgid "Relay acceptance is unknown."
+msgstr "Неизвестно, принял ли релей."
+
+msgid "Remember exchange login"
+msgstr "Запомнить вход на биржу"
+
+msgid "Replies"
+msgstr "Отклики"
+
+msgid "Reply"
+msgstr "Откликнуться"
+
+msgid "Reply notifications"
+msgstr "Уведомления об откликах"
+
+msgid "Review limit order"
+msgstr "Проверить лимитную заявку"
+
+msgid "Search listings"
+msgstr "Найти объявления"
+
+msgid "Selling"
+msgstr "Продаю"
+
+msgid "Send invitation"
+msgstr "Отправить приглашение"
+
+msgid "Send reply"
+msgstr "Отправить отклик"
+
+msgid "Services"
+msgstr "Услуги"
+
+msgid "Sign in to OrkoSwap"
+msgstr "Войти в OrkoSwap"
+
+msgid "Sign out of OrkoSwap"
+msgstr "Выйти из OrkoSwap"
+
+msgid "Tags (up to five, separated by commas)"
+msgstr "Метки (до пяти, через запятую)"
+
+msgid "The board holds no money and takes no part in the deal."
+msgstr "Доска денег не держит и в сделке не участвует."
+
+msgid "The connection is unavailable."
+msgstr "Подключение недоступно."
+
+msgid "The exchange session expired. Sign in again."
+msgstr "Вход на биржу истёк. Войдите снова."
+
+msgid "The listing was not accepted."
+msgstr "Объявление не принято."
+
+msgid "The order outcome is unknown."
+msgstr "Исход заявки неизвестен."
+
+msgid "The other person will see your computer's IP address and port. Valid for 1 day."
+msgstr "Собеседник увидит IP-адрес и порт вашего компьютера. Срок — 1 день."
+
+msgid "The request could not be completed."
+msgstr "Не удалось выполнить запрос."
+
+msgid "This action is not available in this build."
+msgstr "Это действие недоступно в этой сборке."
+
+msgid "Trade with someone from the board"
+msgstr "С человеком через доску"
+
+msgid "Trading"
+msgstr "Меняю"
+
+msgid "Turn off direct classifieds"
+msgstr "Выключить прямую работу доски"
+
+msgid "Turning notifications off keeps replies in this listing’s conversation."
+msgstr "При выключенных уведомлениях отклики остаются в переписке объявления."
+
+msgid "Via OrkoSwap"
+msgstr "Через биржу OrkoSwap"
+
+msgid "We do not and cannot know who will use this and in which jurisdiction. The exchange and trading laws in your country are your responsibility."
+msgstr "Мы понятия не имеем и иметь не можем, кто и в какой юрисдикции этим будет пользоваться. Законы о бирже и обмене в вашей стране — ваша забота."
+
+msgid "We don't check listings or people."
+msgstr "Объявления и людей мы не проверяем."
+
+msgid "We have not confirmed an independent audit of OrkoSwap."
+msgstr "Мы не подтвердили наличие независимого аудита OrkoSwap."
+
+msgid "Withdraw"
+msgstr "Снять"
+
+msgid "Withdraw from OrkoSwap"
+msgstr "Вывести с OrkoSwap"
+
+msgid "Withdrawal address"
+msgstr "Адрес вывода"
+
+msgid "Withdrawal amount"
+msgstr "Сумма вывода"
+
+msgid "Withdrawal fee"
+msgstr "Комиссия за вывод"
+
+msgid "Without Tor, the relay sees your device's address."
+msgstr "Без Tor релей видит адрес устройства."
+
+msgid "Without Tor, the relay will see your device's address next to the listing and its replies."
+msgstr "Без Tor релей увидит адрес вашего устройства рядом с объявлением и откликами на него."
+
+msgid "You get"
+msgstr "Получаете"
+
+msgid "You get at least"
+msgstr "Получите не меньше"
+
+msgid "You give"
+msgstr "Отдаёте"
+
+msgid "Your reply"
+msgstr "Ваш отклик"
+
+msgid "Currency exchange"
+msgstr "Обмен"
+
+msgid "Next possible request"
+msgstr "Следующий запрос возможен через"
+
+msgid "Refresh market"
+msgstr "Обновить рынок"
+
+msgid "Cancel deposit"
+msgstr "Отменить ввод"
+
+msgid "Confirm deposit"
+msgstr "Подтвердить ввод"
+
+msgid "Deposits and withdrawals are unavailable in this build."
+msgstr "В этой сборке ввод и вывод недоступны."
+
+msgid "Listings stay active for 30 days."
+msgstr "Объявления действуют 30 дней."
+
+msgid "Load older replies"
+msgstr "Загрузить предыдущие отклики"
+
+msgid "No relays are configured for direct classifieds."
+msgstr "Для прямой работы доски не настроены релеи."
+
+msgid "Remove your wallet address and messaging key. Share contact details with a private contact card."
+msgstr "Уберите адрес кошелька и ключ сообщений. Делитесь контактами с помощью личной визитки."
+
+msgid "The Tor connection to OrkoSwap is not available."
+msgstr "Подключение к OrkoSwap через Tor недоступно."
+
+msgid "The active listings limit has been reached."
+msgstr "Достигнут предел действующих объявлений."
+
+msgid "The module could not read its saved data."
+msgstr "Модуль не смог прочитать сохранённые данные."
+
+msgid "The saved listings limit has been reached."
+msgstr "Достигнут предел сохранённых объявлений."
+
+msgid "Removal is not confirmed by a relay."
+msgstr "Релей не подтвердил снятие объявления."
+
+msgid "At difficulty 16, nine in ten desktop proofs took about 20 ms or less in the benchmark. Relay response time varies."
+msgstr "В замере на компьютере 9 из 10 доказательств со сложностью 16 заняли около 20 мс или меньше. Время ответа релея зависит от связи."
+
+msgid "Receive other coins"
+msgstr "Приём других монет"
+
+msgid "Show addresses for other networks"
+msgstr "Показывать адреса других сетей"
+
+msgid "Key for TronLink"
+msgstr "Ключ для TronLink"
+
+msgid "Key for Phantom"
+msgstr "Ключ для Phantom"
+
+msgid "Use only the matching network. Send TRX or USDT (TRC-20) to TRON, and SOL or USDC (SPL) to Solana."
+msgstr "Отправляйте только в нужной сети. TRX или USDT (TRC-20) — на адрес TRON, SOL или USDC (SPL) — на адрес Solana."
+
+msgid "To spend these coins, use TronLink for TRON or Phantom for Solana. Fees require some TRX or SOL on that address. The issuer can freeze USDT and USDC."
+msgstr "Для отправки используйте TronLink для TRON или Phantom для Solana. Для комиссий на адресе нужно немного TRX или SOL. Эмитент может заморозить USDT и USDC."
+
+msgid "Loading addresses…"
+msgstr "Загружаем адреса…"
+
+msgid "The wallet could not load addresses."
+msgstr "Кошелёк не смог загрузить адреса."
+
+msgid "Import the key for this address in the other wallet. Restoring with the same 24 words shares your Grin wallet's words with another app."
+msgstr "Импортируйте ключ этого адреса в другой кошелёк. Если восстановить там те же 24 слова, слова вашего кошелька Grin попадут в другую программу."
+
+msgid "Anyone who knows this key can spend coins at this address. It does not unlock your Grin keys."
+msgstr "Кто знает этот ключ, распоряжается монетами на этом адресе. Ключи Grin он не открывает."
+
+msgid "The key will be hidden in one minute."
+msgstr "Ключ скроется через минуту."
+
+msgid "Hide key"
+msgstr "Скрыть ключ"
+
+msgid "The wallet could not show this key."
+msgstr "Кошелёк не смог показать этот ключ."
+
+msgid "Show private key"
+msgstr "Показать закрытый ключ"
+
+msgid "Wrong password"
+msgstr "Пароль не подошёл"
+
+msgid "Addresses for other networks require a Grin wallet with 24 words."
+msgstr "Для адресов других сетей нужен кошелёк Grin с 24 словами."
+
+msgid "A new key signs this listing. Your messaging key and grin1 address are left out. Replies go to this listing."
+msgstr "Объявление подпишет новый ключ. Ключ сообщений и адрес grin1 в объявление не попадут. Отклики придут в папку объявления."
+
+msgid "Add a hashtag"
+msgstr "Добавить хештег"
+
+msgid "Agree on amounts and payment order in the conversation."
+msgstr "Договоритесь в переписке о суммах и порядке платежей."
+
+msgid "Agree on amounts, deadlines and verify the deal keys."
+msgstr "Согласуйте суммы и сроки, проверьте ключи сделки."
+
+msgid "Any place"
+msgstr "Любое место"
+
+msgid "As agreed between you."
+msgstr "Как договоритесь."
+
+msgid "Atomic swap"
+msgstr "Атомарный обмен"
+
+msgid "Bangkok"
+msgstr "Бангкок"
+
+msgid "Before locking, yes. After locking, wait for the refund deadline."
+msgstr "До блокировки — да. После неё дождитесь срока возврата."
+
+msgid "Berlin"
+msgstr "Берлин"
+
+msgid "Both transfers go through or funds can return at the refund deadline."
+msgstr "Оба перевода проходят, иначе средства можно вернуть по истечении срока."
+
+msgid "Can I cancel?"
+msgstr "Можно ли отменить?"
+
+msgid "Cancellation could not be confirmed"
+msgstr "Отмену не удалось подтвердить"
+
+msgid "Category"
+msgstr "Категория"
+
+msgid "China"
+msgstr "Китай"
+
+msgid "Deposit"
+msgstr "Ввод"
+
+msgid "Deposit: the exchange replies with a Slatepack. The wallet checks the amount and finalizes it."
+msgstr "Ввод. Биржа отвечает Slatepack, кошелёк сверяет сумму и завершает перевод."
+
+msgid "Deposits need chain confirmation. Order execution depends on matching orders."
+msgstr "Ввод ждёт подтверждения в цепи. Скорость исполнения зависит от встречных заявок."
+
+msgid "Execution: watch partial fills. The remainder is cancelled at the deadline."
+msgstr "Исполнение. Частичное видно, остаток отменяется в срок."
+
+msgid "France"
+msgstr "Франция"
+
+msgid "Funds at the exchange from deposit to withdrawal"
+msgstr "Деньги у биржи с ввода до вывода"
+
+msgid "Funds credited to OrkoSwap stay there until withdrawn."
+msgstr "Зачисленные в OrkoSwap деньги остаются там до вывода."
+
+msgid "Funds locked on-chain until swap or refund"
+msgstr "Деньги заперты в цепи до обмена или возврата"
+
+msgid "Germany"
+msgstr "Германия"
+
+msgid "Hours, depending on both chains and the refund deadlines."
+msgstr "Часы. Зависит от обеих цепей и сроков возврата."
+
+msgid "How long does it take?"
+msgstr "Сколько ждать?"
+
+msgid "If OrkoSwap disappears, GrinSight cannot return funds held there."
+msgstr "Если OrkoSwap пропадёт, GrinSight не сможет вернуть деньги с биржи."
+
+msgid "If the other party disappears, GRIN comes back at the deadline while the wallet is online."
+msgstr "Если вторая сторона пропадёт, GRIN вернутся по сроку, если кошелёк будет в сети."
+
+msgid "If the other person disappears, whoever paid first may lose their payment."
+msgstr "Если человек пропадёт, тот, кто заплатил первым, может потерять деньги."
+
+msgid "Japan"
+msgstr "Япония"
+
+msgid "Limit order"
+msgstr "Лимитная заявка"
+
+msgid "Local spellings of a listed place use the same tag."
+msgstr "Названия места из списка на разных языках дают одну метку."
+
+msgid "Moscow"
+msgstr "Москва"
+
+msgid "Offered fee: {} GRIN"
+msgstr "В предложении: {} GRIN"
+
+msgid "Only the deal keys and amounts."
+msgstr "Только ключи этой сделки и суммы."
+
+msgid "Only the details you decide to share."
+msgstr "Только то, чем вы решите поделиться."
+
+msgid "Order"
+msgstr "Заявка"
+
+msgid "Order: choose your limit. There are no market orders."
+msgstr "Заявка. Вы задаёте лимит. Рыночных заявок нет."
+
+msgid "Orders are paused because the exchange does not specify price and quantity precision."
+msgstr "Заявки пока закрыты: биржа не сообщает точность цены и количества."
+
+msgid "OrkoSwap → wallet"
+msgstr "OrkoSwap → кошелёк"
+
+msgid "Paris"
+msgstr "Париж"
+
+msgid "Pay GRIN just as you would send a normal wallet payment."
+msgstr "Отправьте GRIN обычным платежом кошелька."
+
+msgid "Place (optional)"
+msgstr "Место, по желанию"
+
+msgid "Place tag: #{}"
+msgstr "Метка места: #{}"
+
+msgid "Place: any"
+msgstr "Место: любое"
+
+msgid "Place: {}"
+msgstr "Место: {}"
+
+msgid "Price"
+msgstr "Цена"
+
+msgid "Published fee: {} GRIN"
+msgstr "Комиссия по тарифу: {} GRIN"
+
+msgid "Publishing via Tor hides your device address from the relay."
+msgstr "При публикации через Tor релей не видит адрес устройства."
+
+msgid "Remove #{}"
+msgstr "Убрать #{}"
+
+msgid "Reply privately to the listing key using a new key."
+msgstr "Ответьте на ключ объявления личным сообщением с новым ключом."
+
+msgid "Russia"
+msgstr "Россия"
+
+msgid "Take the XMR or wait until the deadline for your GRIN back."
+msgstr "Получите XMR или дождитесь срока возврата GRIN."
+
+msgid "Thailand"
+msgstr "Таиланд"
+
+msgid "The exchange is holding the funds now."
+msgstr "Деньги сейчас у биржи."
+
+msgid "The exchange sees your account, email, amounts, on-chain output and withdrawal address."
+msgstr "Биржа видит ваш счёт, почту, суммы, выход в цепи и адрес вывода."
+
+msgid "The other party locks XMR, which the wallet detects."
+msgstr "Вторая сторона запирает XMR, кошелёк проверяет это."
+
+msgid "The wallet adds this line: “No one has checked this listing or its author.”"
+msgstr "Кошелёк добавит строку «Никто не проверял это объявление и автора»."
+
+msgid "The wallet computes proof of work before publishing. Time depends on the device."
+msgstr "Перед публикацией кошелёк посчитает доказательство работы. Время зависит от устройства."
+
+msgid "Tokyo"
+msgstr "Токио"
+
+msgid "Unfilled orders can be cancelled. Getting deposited funds back requires a withdrawal."
+msgstr "Неисполненную часть заявки можно отменить. Зачисленные средства возвращаются через вывод."
+
+msgid "Use a listed place or one short tag without spaces."
+msgstr "Выберите место из списка или введите короткую метку без пробелов."
+
+msgid "Wallet → OrkoSwap"
+msgstr "Кошелёк → OrkoSwap"
+
+msgid "What are you looking for?"
+msgstr "Что ищете?"
+
+msgid "What happens next"
+msgstr "Что будет"
+
+msgid "What if the other side disappears?"
+msgstr "Что если другая сторона пропадёт?"
+
+msgid "What will the other side learn?"
+msgstr "Что узнает другая сторона?"
+
+msgid "Whoever pays first trusts the other party."
+msgstr "Кто платит первым, тот доверяет второй стороне."
+
+msgid "With someone from the board"
+msgstr "С человеком через доску"
+
+msgid "Withdrawal"
+msgstr "Вывод"
+
+msgid "Withdrawal cancelled"
+msgstr "Вывод отменён"
+
+msgid "Withdrawal fee changed"
+msgstr "Комиссия вывода изменилась"
+
+msgid "Withdrawal: enter a fresh 2FA code. The wallet checks the amount, fee and offer expiry."
+msgstr "Вывод. Введите свежий код 2FA. Кошелёк сверит сумму, комиссию и срок предложения."
+
+msgid "Yes, before anyone pays."
+msgstr "Да, пока никто не заплатил."
+
+msgid "You hold the funds until you pay"
+msgstr "Деньги у вас, пока вы не заплатили"
+
+msgid "Your GRIN is locked in a shared on-chain output."
+msgstr "Ваши GRIN запираются в общем выходе в цепи."
+
+msgid "Your own hashtags"
+msgstr "Свои хештеги"
+
+msgid "{} / {} characters"
+msgstr "{} / {} знаков"
+
+msgid "{} of 5"
+msgstr "{} из 5"
+
+msgid "Exchange service"
+msgstr "Биржа"
+
+msgid "From the board"
+msgstr "С доски"
+
+msgid "Active"
+msgstr "Активно"
+
+msgid "Saved"
+msgstr "Сохранено"
+
+msgid "Extend"
+msgstr "Продлить"
+
+msgid "All listings"
+msgstr "Все объявления"
+
+msgid "My listing"
+msgstr "Моё объявление"
+
+msgid "Published: a relay confirmed it."
+msgstr "Опубликовано: релей подтвердил приём."
+
+msgid "Sent, but no relay has confirmed it yet. It usually appears anyway; check My listings in a minute."
+msgstr "Отправлено, но ни один релей пока не подтвердил приём. Обычно объявление всё равно появляется — загляните в «Мои объявления» через минуту."
+
+msgid "Card button: your contact card, one link or QR code with your name, wallet address and message key. Whoever opens it can save you as a contact in one step."
+msgstr "Кнопка с карточкой: ваша визитка — одна ссылка или QR-код с вашим именем, адресом кошелька и ключом сообщений. Кто её откроет, сохранит вас в контакты одним шагом."
+
+msgid "Arrow button: hide or show this block."
+msgstr "Кнопка со стрелкой: свернуть или развернуть этот блок."

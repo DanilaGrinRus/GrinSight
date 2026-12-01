@@ -42,6 +42,7 @@ mod own_point;
 pub mod tor_bridges;
 pub mod transport;
 mod relay_preferences;
+mod connection;
 mod app_layout;
 
 pub use session::{HostBridge, HostCore};
@@ -64,6 +65,14 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 mod glaux;
 mod glaux_transport;
+mod board;
+mod board_contact;
+mod board_identity;
+mod module_file;
+mod modules;
+mod other_coins;
+#[cfg(feature = "exchange-orkoswap")]
+mod exchange;
 use std::sync::mpsc::{self, SyncSender, TrySendError};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -205,6 +214,16 @@ struct HostParams {
     expected_kind: Option<String>,
     pair_id: Option<String>,
     confirmed: Option<bool>,
+    action: Option<String>,
+    way: Option<connection::Way>,
+    expected_way: Option<connection::Way>,
+    expected_revision: Option<u64>,
+    bridges: Option<String>,
+    checked: Option<bool>,
+    consent: Option<bool>,
+    decline_automatic: Option<bool>,
+    temporary_sync: Option<bool>,
+    verified_relays: Option<Vec<String>>,
     #[serde(default)]
     test: Option<Value>,
 }
@@ -375,6 +394,7 @@ struct Args {
     /// `--device-key-stdin`: the first line of the input is not a request
     /// but the device's key for the tail guard (see [`device_key_line`]).
     device_key_first: bool,
+    managed_test_route: bool,
 }
 
 fn parse_args(args: &[String]) -> Result<Args, String> {
@@ -388,6 +408,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
     let mut direct_chat = false;
     let mut nostr_off = false;
     let mut device_key_first = false;
+    let mut managed_test_route = false;
     let mut it = args.iter();
     while let Some(name) = it.next() {
         if name == "--chain-direct-post" {
@@ -404,6 +425,10 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         }
         if name == "--chain-no-tor" {
             tor_off = true;
+            continue;
+        }
+        if name == "--managed-test-route" {
+            managed_test_route = true;
             continue;
         }
         if name == "--device-key-stdin" {
@@ -486,6 +511,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         tor_off,
         nostr_off,
         device_key_first,
+        managed_test_route,
     })
 }
 
@@ -540,8 +566,6 @@ fn private_dir(path: &Path) -> std::io::Result<PathBuf> {
     std::path::absolute(path)
 }
 
-const DEFAULT_RELAYS: &str = "wss://relay.floonet.dev\nwss://relay.damus.io\nwss://nos.lol";
-
 #[derive(Clone)]
 pub(crate) struct Nostr {
     launcher: Launcher,
@@ -558,7 +582,7 @@ impl Nostr {
         retry: Duration,
     ) -> Self {
         let default_relays = if default_relay == "wss://relay.floonet.dev" {
-            DEFAULT_RELAYS.to_owned()
+            connection::DEFAULT_RELAYS.to_owned()
         } else {
             default_relay
         };
@@ -625,14 +649,24 @@ fn places(args: Args, setup: &Setup, device_key: Option<Zeroizing<[u8; 32]>>) ->
     if profile.to_str().is_none() {
         return Err("the profile path is not text".to_string());
     }
+    if let Some(file) = args.tor_bridges {
+        tor_bridges::set_file(file);
+    }
     // one switch for everything that uses Tor (K189, K193)
-    let tor = chain::tor_switch(args.tor_off);
+    if args.managed_test_route && !setup.allow_automated {
+        return Err("managed test route is unavailable in the product".into());
+    }
+    let tor = if setup.allow_automated && !args.managed_test_route {
+        chain::tor_switch(args.tor_off)
+    } else {
+        chain::TorSet::managed(connection::open(&profile))
+    };
     let nostr = args.launcher.map(|(program, default_relay)| {
         let mut nostr = Nostr::new(program, default_relay, tor.clone(), setup.transport_retry);
-        nostr.configure(!args.nostr_off, saved_relay_preferences(&profile), args.direct_chat);
+        nostr.configure(!args.nostr_off, saved_relay_preferences(&profile), setup.allow_automated && args.direct_chat);
         nostr
     });
-    let direct_post = args.direct_post;
+    let direct_post = setup.allow_automated && args.direct_post;
     let tor_off = tor.clone();
     let chain = args.chain.map(|(program, peers)| chain::ChainProgram {
         inside: None,
@@ -642,9 +676,6 @@ fn places(args: Args, setup: &Setup, device_key: Option<Zeroizing<[u8; 32]>>) ->
         direct_post,
         tor_off,
     });
-    if let Some(file) = args.tor_bridges {
-        tor_bridges::set_file(file);
-    }
     let onion = args.onion.map(|program| onion::OnionProgram {
         program,
         data_dir: String::new(),
@@ -670,6 +701,7 @@ struct OpenWallet {
     instance: [u8; 16],
     short_password: bool,
     own_point: Option<Arc<own_point::OwnPoint>>,
+    other_addresses: Option<other_coins::Addresses>,
 }
 
 struct Host {
@@ -679,6 +711,9 @@ struct Host {
     runner: Option<OpenWallet>,
     report: SharedReport,
     chain_report: chain::SharedChainReport,
+    /// The last saved value we observed while holding the profile lease.
+    connection_on_disk: Option<connection::Route>,
+    connection_revision: u64,
 }
 
 fn guard_name(check: GuardCheck) -> &'static str {
@@ -852,13 +887,17 @@ impl Host {
             // place on this computer, not a secret
             "guard_dir": session::shown_guard_root(&self.places, self.runner.as_ref().map(|wallet| &wallet.instance)).to_string_lossy(),
             "transport": self.transport_status(),
+            "connection": self.connection_status(),
             // its state is the wallet's to ask: `paycore.onion.status`
             "onion": { "configured": self.places.onion.is_some() },
             // the owner's switch: with it set nothing here uses Tor
             "tor_off": chain::tor_is_off(&self.places.tor),
-            "direct_post": self.places.chain.as_ref().is_some_and(|chain| chain.direct_post),
+            "direct_post": self.places.tor.way().map_or_else(
+                || self.places.chain.as_ref().is_some_and(|chain| chain.direct_post),
+                |way| way == connection::Way::Direct,
+            ),
             // how many Tor bridges the helper processes are given when they start
-            "tor_bridges": { "lines": tor_bridges::count(&tor_bridges::text()), "usable": tor_bridges::text() != tor_bridges::UNUSABLE },
+            "tor_bridges": { "lines": tor_bridges::count(&self.places.tor.bridge_text()), "usable": self.places.tor.bridge_text() != tor_bridges::UNUSABLE },
             "chain": {
                 "configured": self.places.chain.is_some(),
                 "phase": phase_name(chain.phase),
@@ -876,20 +915,184 @@ impl Host {
         };
         let nostr = self.places.nostr.as_ref();
         let launcher = nostr.filter(|nostr| nostr.enabled).map(|nostr| &nostr.launcher);
+        let active = launcher.map(Launcher::active_relays);
+        let route = self.places.tor.way();
+        let direct = route == Some(connection::Way::Direct);
         json!({
             "available": nostr.is_some(),
             "configured": launcher.is_some(),
             "route_settings": nostr.and_then(|nostr| nostr.preferences.as_ref()).map(RelayPreferences::to_value),
-            "direct_chat": launcher.is_some_and(|l| l.direct_chat),
-            "socks_chat": launcher.is_some_and(|l| !l.socks_proxy.is_empty()),
-            "payments_without_tor": launcher.is_some_and(|l| l.payments_without_tor),
-            "relay_count": launcher.map_or(0, |l| l.relay.lines().count()),
-            "chat_relay_count": launcher.map_or(0, |l| l.chat_relay.lines().count()),
+            "direct_chat": launcher.is_some_and(|l| route.map_or(l.direct_chat, |_| direct)),
+            "socks_chat": route.is_none() && launcher.is_some_and(|l| !l.socks_proxy.is_empty()),
+            "payments_without_tor": launcher.is_some_and(|l| route.map_or(l.payments_without_tor, |_| direct)),
+            "relay_count": active.as_ref().map_or(0, |(payment, _)| payment.lines().count()),
+            "chat_relay_count": active.as_ref().map_or(0, |(_, chat)| chat.lines().count()),
             "phase": phase_name(report.phase),
             "error": report.error,
             "problem": report.problem,
             "starts": report.starts,
         })
+    }
+
+    fn connection_status(&self) -> Value {
+        let Some(route) = self.places.tor.route() else { return Value::Null };
+        let network = self.connection_network().map(Network::name);
+        let nostr = self.places.nostr.as_ref();
+        let mut view = route.view();
+        if let Some(fields) = view.as_object_mut() {
+            let checked = route.checked.as_ref().filter(|check| {
+                network.is_none_or(|name| check.network == name)
+                    && check.endpoints == self.connection_endpoints(&check.network)
+            }).map(|check| check.at);
+            fields.insert("checked".into(), json!(checked));
+            fields.insert("revision".into(), json!(self.connection_revision));
+            fields.insert("network".into(), json!(network));
+            let usable = nostr.filter(|n| n.enabled && !n.launcher.invalid_preferences);
+            fields.insert("nostr_enabled".into(), json!(usable.is_some()));
+            fields.insert("relay".into(), json!(nostr.map(|n| &n.launcher.relay)));
+            fields.insert("chat_relay".into(), json!(nostr.map(|n| &n.launcher.chat_relay)));
+            fields.insert("temporary_sync".into(), json!(self.places.tor.temporary_sync()));
+            let candidates = usable.map_or_else(Vec::new, |n|
+                connection::RelaySelection::candidates(&n.launcher.relay, &n.launcher.chat_relay));
+            fields.insert("probe_relays".into(), json!(candidates));
+            let verified = route.verified_relays.as_ref().filter(|selection|
+                usable.is_some_and(|n| selection.matches(&n.launcher.relay, &n.launcher.chat_relay)));
+            fields.insert("verified_relays".into(), json!(verified.map(|selection| &selection.relays)));
+            let active = usable.map(|n| n.launcher.active_relays());
+            fields.insert("active_relay".into(), json!(active.as_ref().map(|(payment, _)| payment)));
+            fields.insert("active_chat_relay".into(), json!(active.as_ref().map(|(_, chat)| chat)));
+            fields.insert("peers".into(), json!(self.places.chain.as_ref().map(|chain| &chain.peers)));
+        }
+        view
+    }
+
+    fn reload_locked_connection(&mut self, lease: Option<&profile::Lease>) {
+        if self.runner.is_some() || self.connection_on_disk.is_none() {
+            return;
+        }
+        let profile = &self.places.profile;
+        let saved = match lease {
+            Some(lease) => connection::open_locked(profile, lease),
+            None => connection::open(profile),
+        };
+        if self.connection_on_disk.as_ref() != Some(&saved) {
+            self.connection_revision = self.connection_revision.saturating_add(1).max(saved.revision);
+            self.places.tor.replace_route(saved.clone());
+            self.connection_on_disk = Some(saved);
+        }
+    }
+
+    fn connection_network(&self) -> Option<Network> {
+        self.runner.as_ref().map(|wallet| wallet.network)
+            .or_else(|| profile::network(&self.places.profile).ok())
+    }
+
+    fn connection_endpoints(&self, network: &str) -> [u8; 32] {
+        use sha2::{Digest, Sha256};
+        let nostr = self.places.nostr.as_ref().filter(|value| value.enabled);
+        let endpoints = json!([
+            network,
+            self.places.chain.as_ref().map(|chain| &chain.peers),
+            nostr.map(|value| (&value.launcher.relay, &value.launcher.chat_relay)),
+        ]);
+        Sha256::digest(endpoints.to_string()).into()
+    }
+
+    fn configure_connection(&mut self, p: &HostParams) -> Result<Value, HostFail> {
+        use connection::Route;
+        self.reload_locked_connection(None);
+        let current = self.places.tor.route().ok_or_else(|| bad_params("unified connection is not available"))?;
+        let action = p.action.as_deref().unwrap_or("status");
+        if action == "status" {
+            return Ok(self.connection_status());
+        }
+        let wallet = self.runner.as_ref().ok_or_else(|| fail(-32040, "locked", ""))?;
+        if p.expected_revision.is_some_and(|revision| revision != self.connection_revision)
+            || p.expected_way.is_some_and(|way| way != current.way)
+        {
+            return Err(fail(-32049, "connection_changed", "the connection was changed before applying this result"));
+        }
+        let revision = self.connection_revision.checked_add(1).ok_or_else(|| bad_params("connection revision exhausted"))?;
+        if action == "stop_temporary_sync" {
+            if self.places.tor.temporary_sync() {
+                let gate = self.places.tor.clone();
+                wallet.runner.reconfigure_network(move || {
+                    gate.set_temporary_sync(false);
+                    Ok(())
+                })?.map_err(profile_io)?;
+                self.connection_revision = revision;
+            }
+            return Ok(self.connection_status());
+        }
+        let temporary_sync = p.temporary_sync == Some(true);
+        if temporary_sync && (action != "checking" || current.way != connection::Way::Pending || p.consent != Some(true)) {
+            return Err(bad_params("temporary direct chain sync needs explicit consent and a pending route"));
+        }
+        let now = || connection::timestamp().ok_or_else(|| bad_params("the connection needs a usable device clock"));
+        let checked = if action == "tor" && p.checked == Some(true) {
+            let network = p.network.as_deref().or(self.connection_network().map(Network::name)).unwrap_or("main");
+            if !matches!(network, "main" | "test") || self.connection_network().is_some_and(|active| active.name() != network) {
+                return Err(bad_params("the connection check used a different Grin network"));
+            }
+            if self.places.nostr.as_ref().filter(|n| n.enabled).is_some_and(|n| {
+                saved_relay_preferences(&self.places.profile) != n.preferences
+            }) {
+                return Err(fail(-32049, "connection_changed", "the relay settings changed before applying this result"));
+            }
+            Some(connection::Checked { at: now()?, network: network.to_string(), endpoints: self.connection_endpoints(network) })
+        } else {
+            None
+        };
+        let mut next = match action {
+            "direct" if p.consent == Some(true) => Route::direct(revision, now()?, p.decline_automatic == Some(true)),
+            "checking" if current.way == connection::Way::Pending => Some(Route::pending_answered(revision)),
+            "offline" => Some(Route::pending_answered(revision)),
+            "tor" => Route::tor(
+                p.way.ok_or_else(|| bad_params("missing Tor connection mode"))?,
+                p.bridges.clone().ok_or_else(|| bad_params("missing bridge configuration"))?,
+                revision,
+                checked,
+            ),
+            _ => None,
+        }.ok_or_else(|| bad_params("invalid route or missing direct connection consent"))?;
+        if let Some(relays) = &p.verified_relays {
+            let launcher = self.places.nostr.as_ref().filter(|n| n.enabled && !n.launcher.invalid_preferences)
+                .map(|n| &n.launcher)
+                .filter(|_| next.way.uses_tor() && next.checked.is_some())
+                .ok_or_else(|| bad_params("verified relays require a checked Tor route with Nostr enabled"))?;
+            next.verified_relays = Some(connection::RelaySelection::new(relays.clone(), &launcher.relay, &launcher.chat_relay)
+                .ok_or_else(|| bad_params("verified relays differ from the connection check candidates"))?);
+        }
+        if next.way == connection::Way::Tor && current.migration == Some(connection::Migration::UnreadableBridges) {
+            next.migration = current.migration;
+        }
+        let path = connection::path(&self.places.profile).ok_or_else(|| bad_params("no connection settings path"))?;
+        let _lease = self.lease()?;
+        if self.connection_on_disk.as_ref() != Some(&connection::load(&path)) {
+            return Err(fail(-32049, "connection_changed", "the saved connection was changed by another window"));
+        }
+        let gate = self.places.tor.clone();
+        let path_to_save = path.clone();
+        let install = move || {
+            let saved = connection::save(&path_to_save, &next);
+            // A failed write never authorizes a new route or resumes the old
+            // direct route after the user requested a change.
+            let route = if saved.is_ok() {
+                next
+            } else {
+                Route::pending(revision)
+            };
+            gate.replace_route(route);
+            if saved.is_ok() && temporary_sync {
+                gate.set_temporary_sync(true);
+            }
+            saved
+        };
+        let installed = wallet.runner.reconfigure_network(install).map_err(HostFail::from)?;
+        self.connection_on_disk = Some(connection::load(&path));
+        self.connection_revision = revision;
+        installed.map_err(|_| fail(-32049, "connection_io", "the connection settings could not be saved"))?;
+        Ok(self.connection_status())
     }
 
     fn reconfigure_nostr(&mut self, p: &HostParams) -> Result<Value, HostFail> {
@@ -907,6 +1110,9 @@ impl Host {
         let replace = previous.enabled != next.enabled
             || (next.enabled && (previous.preferences != next.preferences
                 || previous.launcher.direct_chat != next.launcher.direct_chat));
+        if replace {
+            self.connection_revision = self.connection_revision.saturating_add(1);
+        }
         let mut stale = false;
         if let Some(wallet) = self.runner.as_ref().filter(|_| replace) {
             let factory = next.enabled.then(|| session::nostr_factory(
@@ -990,6 +1196,9 @@ impl Host {
             .map_err(|_| fail(-32049, "profile_io", "creation failed"))?;
         let (unpublished, extra) = made?;
         session::creation::checkpoint(&extra, "before_vault");
+        if self.connection_on_disk.is_some() {
+            connection::initialize_new(&self.places.profile, &lease).map_err(profile_io)?;
+        }
         lease.write_new(&text)?;
         session::creation::checkpoint(&extra, "after_vault");
         unpublished.published();
@@ -1002,6 +1211,7 @@ impl Host {
         }
         let pass = password(&p.password, "password")?;
         let lease = self.lease()?;
+        self.reload_locked_connection(Some(&lease));
         let secrets = profile::open(&self.places.profile, &pass, self.setup.kdf_min_log_n)?;
         if secrets.network == Network::Automated && !self.setup.allow_automated {
             return Err(ProfileError::Damaged("network").into());
@@ -1009,15 +1219,16 @@ impl Host {
         ready_for_unlock(&secrets)?;
         let network = secrets.network;
         let instance = secrets.instance;
+        let other_addresses = other_coins::at_unlock(&secrets.seed);
         let reset = p.reset_guard.unwrap_or(false);
         let (places, setup, report, out) = (self.places.clone(), self.setup, self.report.clone(), self.out.clone());
         let chain_report = self.chain_report.clone();
         let slot: Arc<Mutex<Option<Result<Opened, Fail>>>> = Arc::new(Mutex::new(None));
         let told = slot.clone();
-        let started = Runner::start(
+        let started = Runner::start_with_services(
             move || {
                 let (bridge, outcome) = match session::open(&secrets, &places, &setup, reset, &report, &chain_report) {
-                    Ok((bridge, opened)) => (Ok(bridge), Ok(opened)),
+                    Ok((bridge, opened)) => (Ok((bridge, modules::Modules::new(&places, &secrets))), Ok(opened)),
                     Err(why) => (Err(String::new()), Err(why)),
                 };
                 if let Ok(mut slot) = told.lock() {
@@ -1034,6 +1245,7 @@ impl Host {
                 self.runner = Some(OpenWallet {
                     runner, lease, network, instance, short_password: short_password(&p.password),
                     own_point: opened.own_point,
+                    other_addresses,
                 });
                 Ok(json!({
                     "guard": guard_name(opened.guard),
@@ -1050,6 +1262,8 @@ impl Host {
         if let Some(wallet) = self.runner.take() {
             // returns when the worker, the core and the transport are gone
             wallet.runner.stop();
+            self.places.tor.set_temporary_sync(false);
+            self.connection_revision = self.connection_revision.saturating_add(1);
         }
     }
 
@@ -1097,7 +1311,10 @@ impl Host {
         };
         let p = request.params.unwrap_or_default();
         let result = match method {
-            "host.status" => Ok(self.status()),
+            "host.status" => {
+                self.reload_locked_connection(None);
+                Ok(self.status())
+            }
             "host.profile.check_storage" => Ok(session::profile_storage_report(
                 &self.places,
                 self.runner.as_ref().map(|wallet| &wallet.instance),
@@ -1149,8 +1366,12 @@ impl Host {
                 Ok(json!({}))
             }
             "host.nostr" => self.reconfigure_nostr(&p),
+            "host.connection" => self.configure_connection(&p),
             // K193: the owner's Tor switch, locked or open, without a restart
             "host.tor" => match (p.off, self.places.chain.is_some()) {
+                (Some(_), _) if self.places.tor.way().is_some() => {
+                    Err(bad_params("use the connection selection to change network routes"))
+                }
                 (Some(off), true) => {
                     self.places.tor.store(off, std::sync::atomic::Ordering::SeqCst);
                     Ok(json!({ "off": off }))
@@ -1163,7 +1384,9 @@ impl Host {
             // the lines are in the file it was named at its start, and each
             // process that uses Tor is started anew with them.
             "host.tor.bridges" => {
-                chain::bridges_changed(&self.places.tor);
+                if self.places.tor.way().is_none() {
+                    chain::bridges_changed(&self.places.tor);
+                }
                 let text = tor_bridges::text();
                 Ok(json!({ "lines": tor_bridges::count(&text), "usable": text != tor_bridges::UNUSABLE }))
             }
@@ -1244,7 +1467,12 @@ impl Host {
         let (Some(method), true, Some("2.0")) = (head.method.as_deref(), valid_id, head.jsonrpc.as_deref()) else {
             return answer(&Value::Null, Err(fail(-32600, "invalid_request", "")));
         };
-        if method.starts_with("host.") && !method.starts_with("host.glaux.") {
+        if method.starts_with("other_coins.") {
+            return other_coins::call(method, &id, line,
+                self.runner.as_ref().map(|wallet| wallet.other_addresses.as_ref()),
+                |pass| self.profile_for_session(pass));
+        }
+        if method.starts_with("host.") && !["host.glaux.", "host.board.", "host.exchange."].iter().any(|prefix| method.starts_with(prefix)) {
             return self.host_call(method, &id, line);
         }
         match &self.runner {
@@ -1317,6 +1545,8 @@ where
     }) else {
         return 2;
     };
+    let connection_on_disk = places.tor.route();
+    let connection_revision = connection_on_disk.as_ref().map_or(0, |route| route.revision);
     let mut host = Host {
         setup,
         places,
@@ -1324,6 +1554,8 @@ where
         runner: None,
         report: Arc::new(Mutex::new(Report::default())),
         chain_report: Arc::new(Mutex::new(chain::ChainReport::default())),
+        connection_on_disk,
+        connection_revision,
     };
     for note in session::creation::recover(&host.places) {
         host.out.event(&note);

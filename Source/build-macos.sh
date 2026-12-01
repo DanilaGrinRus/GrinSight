@@ -16,6 +16,13 @@ STAMP=$(date +%Y%m%d-%H%M)
 VER=$(awk -v field=display -f "$ROOT/package-version.awk" "$ROOT/ui/app/src/lib.rs")
 numeric_version=$(awk -v field=numeric -f "$ROOT/package-version.awk" "$ROOT/ui/app/src/lib.rs")
 bundle_version=$(awk -v field=bundle -f "$ROOT/package-version.awk" "$ROOT/ui/app/src/lib.rs")
+with_exchange=${GRINSIGHT_WITH_EXCHANGE:-0}
+case "$with_exchange" in 0|1) ;; *) echo 'GRINSIGHT_WITH_EXCHANGE must be 0 or 1' >&2; exit 2;; esac
+host_features=()
+[[ -z "${GRINSIGHT_RELEASE_SOURCE_TREE:-}" ]] || host_features+=(release-package)
+[[ "$with_exchange" == 0 ]] || host_features+=(exchange-orkoswap)
+host_flags=()
+if (("${#host_features[@]}")); then host_flags+=(--features "$(IFS=,; printf '%s' "${host_features[*]}")"); fi
 [[ $(uname -s) == Darwin ]] || { echo "Requires macOS, Xcode command line tools, codesign and hdiutil."; exit 2; }
 say() { echo "$(date +%H:%M:%S) $*"; }
 if [[ -n "${GRINSIGHT_RELEASE_SOURCE_TREE:-}" ]]; then
@@ -50,9 +57,11 @@ done
 export CARGO_TARGET_DIR="$ROOT/target-macos"
 build() { local what=$1 dir=$2 t=$3; shift 3; local s=$SECONDS; (cd "$dir" && cargo build --release --locked -q --target "$t" "$@"); say "$what $t built in $((SECONDS - s)) s"; }
 for t in $TARGETS; do
-  build host paycore/host "$t" --bin fly-paycore-host
+  build host paycore/host "$t" --bin fly-paycore-host "${host_flags[@]}"
   build chain chain/fly-chain "$t"
   build mailbox transport/mailbox-nostr "$t" --bin fly-mailbox
+  build board transport/board-nostr "$t" --bin fly-board
+  if [[ "$with_exchange" == 1 ]]; then build exchange transport/exchange-orkoswap "$t" --bin fly-exchange; fi
   build onion onion "$t" --bin fly-onion
   build ui ui/app "$t" --bin fly-ui
 done
@@ -71,6 +80,8 @@ universal fly-ui "$MACOS/grinsight"
 universal fly-paycore-host "$MACOS/bin/grinsight-host"
 universal fly-chain "$MACOS/bin/grinsight-chain"
 universal fly-mailbox "$MACOS/bin/grinsight-mailbox"
+universal fly-board "$MACOS/bin/grinsight-board"
+if [[ "$with_exchange" == 1 ]]; then universal fly-exchange "$MACOS/bin/grinsight-exchange"; fi
 universal fly-onion "$MACOS/bin/grinsight-onion"
 
 # the icon, from the app's own picture

@@ -1,9 +1,7 @@
 //! Tor for the chain process.
 //!
-//! The chain process sends the wallet's transactions through Tor, so that
-//! the node that takes a transaction first does not see the address of the
-//! computer it came from. Everything else the chain process does - headers,
-//! state, blocks, the question to public nodes - goes on as before.
+//! The chain process can resolve and connect to Grin nodes through Tor for
+//! headers, state, public-node surveys and transaction delivery.
 //!
 //! The code that speaks to a node - TLS for a public node's API, the
 //! node's own network code for a stem transaction - works on an ordinary
@@ -250,6 +248,53 @@ impl Tor {
             runtime,
             client,
         })
+    }
+
+    /// Resolve a public name through Tor. A literal public IP needs no query.
+    pub fn resolve(&self, host: &str, within: Duration) -> Result<Vec<IpAddr>, TorError> {
+        let within = bounded(within)?;
+        let host = destination(host, 1)?;
+        if let Ok(ip) = host.parse::<IpAddr>() {
+            return Ok(vec![ip]);
+        }
+        let client = self.client.clone();
+        self.runtime.block_on(async move {
+            let addresses = tokio::time::timeout(within, client.resolve(&host))
+                .await
+                .map_err(|_| TorError::Late)?
+                .map_err(|e| TorError::Connect(e.kind()))?;
+            Ok(addresses.into_iter().filter(|ip| public(*ip)).collect())
+        })
+    }
+
+    /// Dial through Tor and return the caller's already-paired local socket.
+    /// The transient listener is closed before the caller receives the socket.
+    pub fn stream(&self, host: &str, port: u16, within: Duration) -> Result<std::net::TcpStream, TorError> {
+        let within = bounded(within)?;
+        let target = destination(host, port)?;
+        let client = self.client.clone();
+        let socket = self.runtime.block_on(async move {
+            tokio::time::timeout(within, async move {
+                let mut stream = client.connect((target.as_str(), port)).await
+                    .map_err(|e| TorError::Connect(e.kind()))?;
+                let listener = tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await
+                    .map_err(|_| TorError::Local)?;
+                let address = listener.local_addr().map_err(|_| TorError::Local)?;
+                let caller = tokio::net::TcpStream::connect(address).await.map_err(|_| TorError::Local)?;
+                let expected = caller.local_addr().map_err(|_| TorError::Local)?;
+                loop {
+                    let (mut relay, source) = listener.accept().await.map_err(|_| TorError::Local)?;
+                    if source == expected {
+                        tokio::spawn(async move {
+                            let _ = tokio::io::copy_bidirectional(&mut relay, &mut stream).await;
+                        });
+                        return caller.into_std().map_err(|_| TorError::Local);
+                    }
+                }
+            }).await.map_err(|_| TorError::Late)?
+        })?;
+        socket.set_nonblocking(false).map_err(|_| TorError::Local)?;
+        Ok(socket)
     }
 
     /// Open a stream through Tor to `host` at `port`, waiting no longer

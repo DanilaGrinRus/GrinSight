@@ -1,0 +1,362 @@
+//! Unified route and the local consent that allows clearnet connections.
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::io::{self, Read, Write};
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+#[path = "../../../tor-bridges/src/wallet_file.rs"]
+mod wallet_file;
+
+const FILE: &str = "connection-route.json";
+const VERSION: u8 = 1;
+const LIMIT: u64 = 360_512;
+const LEGACY_UI_LIMIT: u64 = 16_384;
+pub(crate) const DEFAULT_RELAYS: &str = "wss://relay.floonet.dev\nwss://relay.damus.io\nwss://nos.lol";
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Way {
+    #[default]
+    Pending,
+    Tor,
+    Obfs4,
+    Snowflake,
+    Own,
+    Direct,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Migration {
+    PreviousDirect,
+    UnreadableBridges,
+}
+
+impl Way {
+    pub(crate) const fn uses_tor(self) -> bool {
+        matches!(self, Self::Tor | Self::Obfs4 | Self::Snowflake | Self::Own)
+    }
+
+    pub(crate) const fn name(self) -> &'static str {
+        match self {
+            Self::Pending => "pending",
+            Self::Tor => "tor",
+            Self::Obfs4 => "obfs4",
+            Self::Snowflake => "snowflake",
+            Self::Own => "own",
+            Self::Direct => "direct",
+        }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Route {
+    version: u8,
+    pub(crate) way: Way,
+    pub(crate) bridges: String,
+    pub(crate) checked: Option<Checked>,
+    direct_consent: Option<u64>,
+    pub(crate) revision: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) migration: Option<Migration>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    asked: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    declined_automatic: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) verified_relays: Option<RelaySelection>,
+}
+
+fn is_false(value: &bool) -> bool { !value }
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct RelaySelection {
+    inputs: [u8; 32],
+    pub(crate) relays: Vec<String>,
+}
+
+impl RelaySelection {
+    pub(crate) fn candidates<'a>(payment: &'a str, chat: &'a str) -> Vec<&'a str> {
+        let mut candidates = Vec::new();
+        for relay in payment.lines().chain(chat.lines()) {
+            if !candidates.contains(&relay) { candidates.push(relay); }
+        }
+        candidates
+    }
+
+    fn inputs(payment: &str, chat: &str) -> [u8; 32] {
+        Sha256::digest(json!([payment, chat]).to_string()).into()
+    }
+
+    pub(crate) fn new(relays: Vec<String>, payment: &str, chat: &str) -> Option<Self> {
+        let selection = Self { inputs: Self::inputs(payment, chat), relays };
+        let candidates = Self::candidates(payment, chat);
+        (selection.valid() && selection.relays.iter().all(|relay| candidates.contains(&relay.as_str())))
+            .then_some(selection)
+    }
+
+    fn valid(&self) -> bool {
+        let unique: std::collections::BTreeSet<_> = self.relays.iter().collect();
+        self.relays.len() <= 10 && unique.len() == self.relays.len()
+            && self.relays.iter().all(|relay| relay.lines().count() == 1 &&
+                crate::RelayPreferences::with_lists(false, relay, "", "", false)
+                    .is_ok_and(|parsed| parsed.relay == *relay))
+    }
+
+    pub(crate) fn matches(&self, payment: &str, chat: &str) -> bool {
+        self.inputs == Self::inputs(payment, chat)
+    }
+
+    pub(crate) fn effective(&self, payment: &str, chat: &str) -> (String, String) {
+        let Some(first) = self.relays.first() else { return (DEFAULT_RELAYS.into(), DEFAULT_RELAYS.into()) };
+        let selected = |role: &str| {
+            let mut active = role.lines().filter(|candidate| self.relays.iter().any(|relay| relay == candidate)).peekable();
+            if active.peek().is_none() { first.clone() } else { active.collect::<Vec<_>>().join("\n") }
+        };
+        (selected(payment), selected(chat))
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Checked {
+    pub(crate) at: u64,
+    pub(crate) network: String,
+    pub(crate) endpoints: [u8; 32],
+}
+
+impl Default for Route {
+    fn default() -> Self {
+        Self {
+            version: VERSION, way: Way::Pending, bridges: String::new(), checked: None, direct_consent: None,
+            revision: 0, migration: None, asked: false, declined_automatic: false, verified_relays: None,
+        }
+    }
+}
+
+impl Route {
+    pub(crate) fn pending(revision: u64) -> Self {
+        Self { revision, ..Self::default() }
+    }
+
+    pub(crate) fn pending_answered(revision: u64) -> Self {
+        Self { asked: true, ..Self::pending(revision) }
+    }
+
+    pub(crate) fn view(&self) -> Value {
+        json!({
+            "way": self.way.name(),
+            "bridges": self.bridges,
+            "checked": self.checked.as_ref().map(|check| check.at),
+            "direct_consent": self.direct_consent,
+            "revision": self.revision,
+            "migration": self.migration,
+            "asked": self.asked || self.way != Way::Pending,
+            "declined_automatic": self.declined_automatic,
+        })
+    }
+
+    pub(crate) fn direct(revision: u64, now: u64, declined_automatic: bool) -> Option<Self> {
+        let route = Self { way: Way::Direct, direct_consent: Some(now), revision, declined_automatic, ..Self::default() };
+        route.valid().then_some(route)
+    }
+
+    pub(crate) fn tor(way: Way, bridges: String, revision: u64, checked: Option<Checked>) -> Option<Self> {
+        if !way.uses_tor() { return None; }
+        let route = Self { way, bridges, checked, revision, ..Self::default() };
+        route.valid().then_some(route)
+    }
+
+    fn valid(&self) -> bool {
+        if self.version != VERSION || self.bridges.len() > crate::tor_bridges::MAX_FILE
+            || self.bridges.contains('\0')
+            || self.checked.as_ref().is_some_and(|check| check.at == 0 || !matches!(check.network.as_str(), "main" | "test"))
+            || (self.migration == Some(Migration::PreviousDirect) && self.way != Way::Pending)
+            || (self.migration == Some(Migration::UnreadableBridges) && self.way != Way::Tor)
+            || (self.declined_automatic && self.way != Way::Direct)
+            || self.verified_relays.as_ref().is_some_and(|selection|
+                !self.way.uses_tor() || self.checked.is_none() || !selection.valid())
+        {
+            return false;
+        }
+        match self.way {
+            Way::Pending => self.bridges.is_empty() && self.checked.is_none() && self.direct_consent.is_none(),
+            Way::Direct => self.bridges.is_empty() && self.checked.is_none() && self.direct_consent.is_some_and(|time| time > 0),
+            Way::Tor => self.bridges.is_empty() && self.direct_consent.is_none(),
+            Way::Obfs4 | Way::Snowflake | Way::Own => !self.bridges.trim().is_empty()
+                && self.bridges != crate::tor_bridges::UNUSABLE && self.direct_consent.is_none(),
+        }
+    }
+}
+
+pub(crate) fn timestamp() -> Option<u64> {
+    SystemTime::now().duration_since(UNIX_EPOCH).ok().map(|elapsed| elapsed.as_secs()).filter(|now| *now > 0)
+}
+
+fn uses_app_layout(profile: &Path) -> bool {
+    profile.file_name().is_some_and(|name| name == "profile")
+}
+
+pub(crate) fn path(profile: &Path) -> Option<PathBuf> {
+    // Packaged applications give each wallet its own data directory with
+    // one `profile` child. A named CLI wallet can share a parent with other
+    // wallets and must neither read nor overwrite their adjacent settings.
+    let directory = if uses_app_layout(profile) { profile.parent()? } else { profile };
+    Some(directory.join(FILE))
+}
+
+fn absent(path: &Path) -> bool {
+    std::fs::symlink_metadata(path).is_err_and(|error| error.kind() == io::ErrorKind::NotFound)
+}
+
+/// Install legacy settings only when the route demonstrably does not exist.
+/// A missed try-lock is retried by status or immediately before unlocking.
+pub(crate) fn open(profile: &Path) -> Route {
+    let Some(path) = path(profile) else { return Route::default() };
+    if !absent(&path) || !crate::profile::exists(profile) { return load(&path); }
+    let Ok(lease) = crate::profile::Lease::acquire(profile) else { return load(&path) };
+    open_locked(profile, &lease)
+}
+
+pub(crate) fn open_locked(profile: &Path, _lease: &crate::profile::Lease) -> Route {
+    let Some(path) = path(profile) else { return Route::default() };
+    if !absent(&path) || !crate::profile::exists(profile) { return load(&path); }
+    let Some(directory) = path.parent() else { return Route::default() };
+    let route = if uses_app_layout(profile) { migrate(directory) } else { Route::default() };
+    let _ = save_inner(&path, &route, false);
+    // An unsuccessful write never grants the in-memory route. A concurrent
+    // writer wins even when its different profile shares this directory.
+    load(&path)
+}
+
+/// Record fresh creation before publishing a vault. On restart a new wallet
+/// left pending must not be mistaken for an older installation or inherit a
+/// connection preference from a previously deleted wallet.
+pub(crate) fn initialize_new(profile: &Path, _lease: &crate::profile::Lease) -> io::Result<()> {
+    let Some(path) = path(profile) else { return Ok(()) };
+    save(&path, &Route::default())
+}
+
+fn migrate(directory: &Path) -> Route {
+    let mut route = Route::pending(1);
+    match legacy_tor_off(&directory.join("ui.txt")) {
+        Ok(true) => {
+            route.migration = Some(Migration::PreviousDirect);
+            return route;
+        }
+        Ok(false) => route.way = Way::Tor,
+        Err(_) => return route,
+    }
+    match legacy_bridges(directory) {
+        Ok((way, bridges)) => {
+            route.way = way;
+            route.bridges = bridges;
+        }
+        Err(()) => route.migration = Some(Migration::UnreadableBridges),
+    }
+    route
+}
+
+fn legacy_tor_off(path: &Path) -> io::Result<bool> {
+    if absent(path) { return Ok(false); }
+    let invalid = || io::Error::new(io::ErrorKind::InvalidData, "invalid legacy UI settings");
+    if !std::fs::symlink_metadata(path)?.is_file() { return Err(invalid()); }
+    let mut text = String::new();
+    std::fs::File::open(path)?.take(LEGACY_UI_LIMIT.saturating_add(1)).read_to_string(&mut text)?;
+    if u64::try_from(text.len()).map_or(true, |len| len > LEGACY_UI_LIMIT) || text.contains('\0') {
+        return Err(invalid());
+    }
+    // Match 0.4.8B's parser. In that version `direct=on` only allowed a
+    // fallback for posting, and the Nostr file only chose the relay route.
+    // Neither can stand for the wallet-wide Tor switch.
+    Ok(text.lines().take(16).filter_map(|line| line.trim().split_once('='))
+        .filter(|(key, _)| *key == "tor").last().is_some_and(|(_, value)| value == "off"))
+}
+
+fn legacy_bridges(directory: &Path) -> Result<(Way, String), ()> {
+    let file = crate::tor_bridges::legacy_path(directory);
+    if absent(&file) { return Ok((Way::Tor, String::new())); }
+    if !std::fs::symlink_metadata(&file).is_ok_and(|meta| meta.is_file()) { return Err(()); }
+    let text = crate::tor_bridges::read(&file);
+    let lines: Vec<_> = wallet_file::bridge_lines(&text).collect();
+    if lines.len() > wallet_file::MAX_LINES
+        || lines.iter().any(|line| line.len() > wallet_file::MAX_LINE || !wallet_file::looks_like_a_bridge(line))
+    {
+        return Err(());
+    }
+    let label = text.lines().next().and_then(|line| line.trim().strip_prefix(wallet_file::HEAD));
+    if lines.is_empty() {
+        return if label.is_some() { Err(()) } else { Ok((Way::Tor, String::new())) };
+    }
+    let way = match label {
+        Some("obfs4") if lines == wallet_file::built_in("obfs4") => Way::Obfs4,
+        Some("snowflake") if lines == wallet_file::built_in("snowflake") => Way::Snowflake,
+        _ => Way::Own,
+    };
+    Ok((way, text))
+}
+
+pub(crate) fn load(path: &Path) -> Route {
+    fn read(path: &Path) -> Option<Route> {
+        if !std::fs::symlink_metadata(path).ok()?.is_file() { return None; }
+        let mut data = Vec::new();
+        std::fs::File::open(path).ok()?.take(LIMIT.saturating_add(1)).read_to_end(&mut data).ok()?;
+        if u64::try_from(data.len()).ok()? > LIMIT { return None; }
+        let route: Route = serde_json::from_slice(&data).ok()?;
+        route.valid().then_some(route)
+    }
+    read(path).unwrap_or_default()
+}
+
+pub(crate) fn save(path: &Path, route: &Route) -> io::Result<()> {
+    save_inner(path, route, true)
+}
+
+fn save_inner(path: &Path, route: &Route, replace: bool) -> io::Result<()> {
+    let dir = path.parent().ok_or_else(|| io::Error::other("no connection settings directory"))?;
+    let file_name = path.file_name().ok_or_else(|| io::Error::other("no connection settings filename"))?;
+    // Use the same absolute spelling for both sides of the rename, including Windows UNC paths.
+    let dir = dir.canonicalize()?;
+    let mut temp = tempfile::NamedTempFile::new_in(&dir)?;
+    serde_json::to_writer(&mut temp, route)?;
+    temp.flush()?;
+    temp.as_file().sync_all()?;
+    let target = dir.join(file_name);
+    if replace {
+        temp.persist(target).map_err(|error| error.error)?;
+    } else {
+        temp.persist_noclobber(target).map_err(|error| error.error)?;
+    }
+    #[cfg(unix)]
+    std::fs::File::open(&dir)?.sync_all()?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pending_is_the_default_and_direct_needs_versioned_dated_consent() -> io::Result<()> {
+        let directory = tempfile::tempdir()?;
+        let path = directory.path().join(FILE);
+        assert_eq!(load(&path).way, Way::Pending);
+        std::fs::write(&path, r#"{"version":1,"way":"direct","bridges":"","checked":null,"direct_consent":null,"revision":17}"#)?;
+        assert_eq!(load(&path).way, Way::Pending);
+        let approved = Route::direct(1, 12345, false).ok_or_else(|| io::Error::other("expected route"))?;
+        save(&path, &approved)?;
+        assert_eq!(load(&path), approved);
+        let check = Checked { at: 12346, network: "test".into(), endpoints: [1; 32] };
+        let fallback = Route::tor(Way::Obfs4, "Bridge obfs4 test".into(), 2, Some(check))
+            .ok_or_else(|| io::Error::other("expected route"))?;
+        save(&path, &fallback)?;
+        assert_eq!(load(&path), fallback);
+        assert!(Route::tor(Way::Tor, "Bridge obfs4 test".into(), 2, None).is_none());
+        assert!(Route::tor(Way::Snowflake, String::new(), 2, None).is_none());
+        Ok(())
+    }
+}

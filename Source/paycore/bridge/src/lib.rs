@@ -65,11 +65,11 @@ const DELIVERY_SLICE: Duration = Duration::from_secs(2);
 /// starting points. More wait for the next call, so that a long catch-up
 /// does not keep the interface waiting.
 pub const MAX_CHAIN_STEPS: usize = 64;
-/// Most pieces of the old outputs read in one `paycore.chain.sync`, and the
-/// longest it goes on reading them: other requests wait meanwhile.
+/// Most pieces of the old outputs read in one `paycore.chain.sync`.
 pub const MAX_OLD_PIECES: usize = 64;
-/// See [`MAX_OLD_PIECES`].
-pub const OLD_BUDGET: Duration = Duration::from_secs(1);
+/// Time one sync round may spend waiting for the next verified block or
+/// starting more work before returning to queued wallet requests.
+pub const CHAIN_SYNC_BUDGET: Duration = Duration::from_millis(300);
 /// For this long after a piece of old outputs was read, the next piece is
 /// taken to be on its way: `paycore.chain.sync` that meets a piece which is
 /// not there yet still says `more`, and the next round follows without the
@@ -429,7 +429,7 @@ pub struct Bridge<D: Dir, G: Guard, K: Keychain> {
     auto_sign: bool,
     /// The owner approved automatic finalization of these specific sends.
     /// It lives as long as the signing contexts, in this unlocked session.
-    auto_finalize: BTreeSet<[u8; 16]>,
+    auto_finalize: BTreeMap<[u8; 16], Instant>,
     /// Pasted or claimed replies wait for the owner for this signing session.
     manual_finalize: BTreeSet<[u8; 16]>,
     /// Smallest amount answered by unattended receive through the mailbox.
@@ -453,6 +453,10 @@ pub struct Bridge<D: Dir, G: Guard, K: Keychain> {
     slatepack: bool,
     /// Where verified blocks come from, if the host has a chain layer.
     feed: Option<Box<dyn ChainFeed>>,
+    /// A rollback below the journal floor needs a fresh verified anchor.
+    awaiting_chain_anchor: bool,
+    /// Which additional sync request to finish before asking for another block.
+    chain_sync_tail: Option<SyncTail>,
     /// Starts the transport whenever the identity or the contacts change.
     factory: Option<ports::MailboxFactory>,
     /// Why the transport is not running, if the factory failed.
@@ -496,6 +500,13 @@ struct Asked {
     not_ready: u64,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SyncTail {
+    OldOutputs { full: bool },
+    OldCleanup,
+    HistoricalKernel,
+}
+
 impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     /// Wrap a core the host has opened.
     pub fn new(core: Core<D, G, K>, mut ports: Ports) -> Self {
@@ -505,7 +516,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             ports,
             mailboxes,
             auto_sign: false,
-            auto_finalize: BTreeSet::new(),
+            auto_finalize: BTreeMap::new(),
             manual_finalize: BTreeSet::new(),
             min_auto_amount: 0,
             auto_reply_budget: AutoReplyBudget::default(),
@@ -518,6 +529,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             phrases: contact_phrase::Phrases::default(),
             slatepack: false,
             feed: None,
+            awaiting_chain_anchor: false,
+            chain_sync_tail: None,
             factory: None,
             transport_error: None,
             asked: Asked::default(),
@@ -539,6 +552,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     /// one, chain facts reach the core only through [`Bridge::core_mut`].
     pub fn set_chain_feed(&mut self, feed: Box<dyn ChainFeed>) {
         self.feed = Some(feed);
+        self.awaiting_chain_anchor = false;
+        self.chain_sync_tail = None;
     }
 
     /// Change for how long after a piece of old outputs the next one is
@@ -566,9 +581,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     }
 
     /// Let the bridge start the transport itself: now, and again whenever
-    /// the transport identity or the set of contacts changes. While the
-    /// wallet has no identity there is no transport. A transport given in
-    /// [`Ports::mailbox`] is replaced.
+    /// its identity or network changes. While the wallet has no identity
+    /// there is no transport. A transport given in [`Ports::mailbox`] is replaced.
     pub fn set_mailbox_factory(&mut self, factory: ports::MailboxFactory) {
         self.replace_nostr(Some(factory), || true);
     }
@@ -596,11 +610,27 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         self.update_glaux_contacts();
     }
 
+    /// Issue a one-day GlauxMail invitation after the board caller has obtained direct-address consent.
+    pub fn issue_board_glaux_invite(&mut self, listing: [u8; 32]) -> Result<String, String> {
+        self.mailboxes.glaux.as_mut().ok_or("GlauxMail invitation issuance is unavailable")?
+            .issue_board_invite(listing)
+    }
+
     fn update_glaux_contacts(&mut self) {
         let contacts: Vec<_> = self.core.contacts().into_iter().filter_map(|c| c.glaux_invite.map(|invite| (c.key, invite))).collect();
         self.mailboxes.glaux_keys = contacts.iter().map(|(key, _)| *key).collect();
         if let Some(mailbox) = self.mailboxes.glaux.as_mut() {
             mailbox.update_contacts(&contacts);
+        }
+    }
+
+    fn update_nostr_contacts(&mut self, previous: Vec<[u8; 32]>) {
+        let contacts = self.contact_keys();
+        if contacts == previous {
+            return;
+        }
+        if let Err(why) = self.mailboxes.set_nostr_contacts(&contacts) {
+            self.transport_error = Some(why.chars().take(200).collect());
         }
     }
 
@@ -621,6 +651,27 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         // a new transport has not been asked anything yet
         self.publish_wait.clear();
         self.message_wait.clear();
+    }
+
+    fn reconfigure_network(
+        &mut self,
+        install: impl FnOnce() -> std::io::Result<()>,
+    ) -> std::io::Result<()> {
+        self.at_tip = false;
+        self.awaiting_chain_anchor = false;
+        self.chain_sync_tail = None;
+        if let Some(feed) = self.feed.as_mut() {
+            feed.suspend_network();
+        }
+        self.stop_nostr();
+        self.suspend_onion_network();
+        if let Some(glaux) = self.mailboxes.glaux.as_mut() {
+            glaux.suspend_network();
+        }
+        let result = install();
+        self.start_nostr();
+        self.update_glaux_contacts();
+        result
     }
 
     fn start_nostr(&mut self) {
@@ -648,7 +699,10 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     }
 
     fn contact_keys(&self) -> Vec<[u8; 32]> {
-        self.core.contacts().iter().filter(|c| c.glaux_invite.is_none()).map(|c| c.key).collect()
+        let mut keys: Vec<_> = self.core.contacts().into_iter()
+            .filter(|c| c.glaux_invite.is_none()).map(|c| c.key).collect();
+        keys.sort_unstable();
+        keys
     }
 
     fn identity_json(&self) -> Result<Value, Fail> {
@@ -813,6 +867,20 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         }
         self.finalize_held(op)?;
         Ok(())
+    }
+
+    fn reply_needs_signature(&self, op: &[u8; 16]) -> bool {
+        self.core.send_held(op).is_some()
+            && (self.manual_finalize.contains(op) || (!self.auto_sign && !self.auto_finalize.contains_key(op)))
+    }
+
+    /// A window can attach again while the wallet process is still open.
+    fn auto_finalizing_seconds(&self, op: &[u8; 16], status: SendStatus) -> Option<u64> {
+        if !matches!(status, SendStatus::Prepared | SendStatus::Finalized) && !self.core.send_waiting_for_chain(op) {
+            return None;
+        }
+        let started = *self.auto_finalize.get(op)?;
+        Some(self.ports.clock.monotonic_now().saturating_duration_since(started).as_secs())
     }
 
     fn require_signing_tip(&self) -> Result<(), CoreError> {
@@ -1006,6 +1074,11 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                         let observed = self.core.send_kernel_height(&op);
                         let historical = (history_is_current && observed.is_none())
                             .then(|| self.kernel_history.evidence(&op)).flatten();
+                        let (accepted, rejected, unknown) = if st == SendStatus::Finalized {
+                            self.core.broadcast_attempts(&op).unwrap_or_default()
+                        } else {
+                            (0, 0, 0)
+                        };
                         json!({
                             "op": hex(&op),
                             "state": if historical.is_some() { "confirmed" } else { self.outgoing_state(&op, st) },
@@ -1013,6 +1086,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                             "fee": fee.to_string(),
                             "delivery": self.core.delivery_status(&op).map(delivery_name),
                             "reply_held": self.core.send_held(&op).is_some() || self.core.send_waiting_for_chain(&op),
+                            "reply_needs_signature": self.reply_needs_signature(&op),
+                            "auto_finalizing_seconds": historical.is_none().then(|| self.auto_finalizing_seconds(&op, st)).flatten(),
                             "invoice": self.core.send_is_invoice(&op),
                             "locked": self.core.send_locked(&op),
                             "session_expired": self.core.send_session_expired(&op),
@@ -1028,6 +1103,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                             // K197: the payment this one replaces, and the
                             // payment under way that replaces this one
                             "direct": self.core.send_direct(&op),
+                            "broadcast_accepted": accepted > 0,
+                            "broadcast_pending": unknown > 0 && rejected == 0,
                             "replaces": self.core.send_replaces(&op).map(|id| hex(&id)),
                             "replaced_by": self.core.send_replaced_by(&op).map(|id| hex(&id)),
                             "made_height": self.core.send_made_height(&op),
@@ -1110,7 +1187,9 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
 
             // ----- sending
             "paycore.send.quote" => {
-                let quote = self.core.send_quote(&p.send_terms()?)?;
+                let terms = p.send_terms()?;
+                let expired = p.bytes_opt::<16>("expired_contact_op")?;
+                let quote = self.core.send_quote_after_cancel(&terms, expired.as_ref())?;
                 Ok(json!({
                     "entered": quote.entered.to_string(),
                     "amount": quote.amount.to_string(),
@@ -1149,8 +1228,11 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     }
                     let slatepack = self.slatepack;
                     let addresses = self.delivery_addresses(&to)?;
-                    let codec = &mut self.ports.codec;
                     if !self.mailboxes.running() { return Err(no_mailbox()); }
+                    if self.mailboxes.nostr_waiting(&to) {
+                        return Err(fail(-32019, "transport_starting", ""));
+                    }
+                    let codec = &mut self.ports.codec;
                     let mailbox = &mut self.mailboxes;
                     let mut seal = |s1: &[u8]| -> Result<Envelope, String> {
                         let text = delivery_text(codec.as_mut(), s1, slatepack, addresses)?;
@@ -1163,7 +1245,9 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     } else {
                         self.core.send_prepare_delivery(terms.entered, ttl, proof_to, late, to, &mut seal)?
                     };
-                    if auto_finalize { self.auto_finalize.insert(prepared.op); }
+                    if auto_finalize {
+                        self.auto_finalize.insert(prepared.op, self.ports.clock.monotonic_now());
+                    }
                     // a new payment to a contact gives it a clean slate
                     self.strikes.remove(&to);
                     return Ok(json!({
@@ -1249,6 +1333,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     "broadcasts": { "accepted": accepted, "rejected": rejected, "unknown": unknown },
                     "delivery": self.core.delivery_status(&op).map(delivery_name),
                     "reply_held": self.core.send_held(&op).is_some() || self.core.send_waiting_for_chain(&op),
+                    "reply_needs_signature": self.reply_needs_signature(&op),
+                    "auto_finalizing_seconds": historical.is_none().then(|| self.auto_finalizing_seconds(&op, st)).flatten(),
                 }))
             }
             "paycore.send.hold_reply" => {
@@ -1277,8 +1363,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 self.core.identity_create(p.flag("replace")?)?;
                 if before != self.core.identity().map(|i| i.public) {
                     self.phrases = contact_phrase::Phrases::default();
+                    self.restart_transport();
                 }
-                self.restart_transport();
                 self.identity_json()
             }
             "paycore.identity.import" => {
@@ -1288,8 +1374,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 self.core.identity_import(&secret, p.flag("replace")?)?;
                 if before != self.core.identity().map(|i| i.public) {
                     self.phrases = contact_phrase::Phrases::default();
+                    self.restart_transport();
                 }
-                self.restart_transport();
                 self.identity_json()
             }
             "paycore.identity.export" => {
@@ -1353,9 +1439,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     self.core.contact_set(key, name, address)?;
                 }
                 self.invalidate_contact_phrase(&key);
-                if before != self.contact_keys() {
-                    self.restart_transport();
-                }
+                self.update_nostr_contacts(before);
                 Ok(json!({}))
             }
             // ----- text messages to contacts (K120–K122)
@@ -1403,9 +1487,11 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             }
             "paycore.contacts.remove" => {
                 let key = p.bytes::<32>("key")?;
+                let before = self.contact_keys();
                 self.core.contact_remove(&key)?;
                 self.invalidate_contact_phrase(&key);
-                self.restart_transport();
+                self.update_glaux_contacts();
+                self.update_nostr_contacts(before);
                 Ok(json!({}))
             }
             "paycore.transport.status" => Ok(json!({
@@ -1422,6 +1508,16 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             }
 
             "host.glaux.status" => Ok(self.mailboxes.glaux.as_ref().ok_or_else(no_mailbox)?.status()),
+            "host.glaux.issue" => {
+                let days = match p.0.get("days") {
+                    Some(value) => value.as_u64().ok_or_else(|| bad_params("days"))?,
+                    None => 7,
+                };
+                self.mailboxes.glaux.as_mut().ok_or_else(no_mailbox)?.issue_invite(days)
+                    .map_err(|why| fail(-32035, "glaux_refused", &why))
+            }
+            "host.glaux.invitations" => self.mailboxes.glaux.as_ref().ok_or_else(no_mailbox)?
+                .issued_invitations().map_err(|why| fail(-32035, "glaux_refused", &why)),
             "host.glaux.archive_damaged" => {
                 let mailbox = self.mailboxes.glaux.as_mut().ok_or_else(no_mailbox)?;
                 let archived = mailbox.archive_damaged()
@@ -1463,6 +1559,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 Ok(json!({
                     "key": hex(&key), "check_code": code, "endpoint": endpoint.to_string(),
                     "previous_endpoint": previous_endpoint.map(|addr| addr.to_string()),
+                    "without_expiry": invite.starts_with("glaux2:"),
                 }))
             }
 
@@ -1769,20 +1866,39 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         // until this call has run to "nothing new", the wallet may be behind
         self.at_tip = false;
         let feed = self.feed.as_mut().ok_or_else(no_chain)?;
+        let began = Instant::now();
+        let remaining = || CHAIN_SYNC_BUDGET.saturating_sub(began.elapsed());
+        let resuming = self.chain_sync_tail.take();
         let (mut applied, mut rolled_back, mut reanchored, mut unknown) = (0u32, 0u32, false, false);
         let mut left = MAX_CHAIN_STEPS;
         let mut at_tip = false;
         self.asked.rounds = self.asked.rounds.saturating_add(1);
-        let more = loop {
-            if left == 0 {
+        let more = resuming.is_some() || loop {
+            let budget = remaining();
+            if left == 0 || budget.is_zero() {
                 break true;
             }
             left = left.saturating_sub(1);
-            let at = self.core.tip().map(|(height, hash)| Tip { height, hash });
+            let at = if self.awaiting_chain_anchor {
+                None
+            } else {
+                self.core.tip().map(|(height, hash)| Tip { height, hash })
+            };
             let asking = Instant::now();
-            let step = feed.next(at);
-            self.asked.steps = self.asked.steps.saturating_add(1);
+            let answer = feed.next_in_slice(at, budget);
             self.asked.steps_took = self.asked.steps_took.saturating_add(asking.elapsed());
+            if matches!(answer, Ok(None)) {
+                break true;
+            }
+            self.asked.steps = self.asked.steps.saturating_add(1);
+            let step = answer.and_then(|step| step.ok_or(chain_port::Unknown));
+            if self.awaiting_chain_anchor {
+                self.awaiting_chain_anchor = false;
+                if !matches!(step, Ok(Step::Reanchor(_))) {
+                    unknown = true;
+                    break false;
+                }
+            }
             match step {
                 Err(_) => {
                     // not "nothing new": the chain layer could not say
@@ -1815,16 +1931,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                         // This branch cannot be reached by undo. A fresh-position
                         // query is answered from the feed's verified active archive.
                         // Keep the old state until that archive is actually available.
-                        let asking = Instant::now();
-                        let anchor = feed.next(None);
-                        self.asked.steps = self.asked.steps.saturating_add(1);
-                        self.asked.steps_took = self.asked.steps_took.saturating_add(asking.elapsed());
-                        let Ok(Step::Reanchor(tip)) = anchor else {
-                            unknown = true;
-                            break false;
-                        };
-                        self.core.chain_reanchor(tip.height, tip.hash)?;
-                        reanchored = true;
+                        self.awaiting_chain_anchor = true;
                     } else {
                         self.core.chain_rollback(to)?;
                         rolled_back = rolled_back.saturating_add(1);
@@ -1844,11 +1951,15 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         // the chain layer has: a piece says what is unspent after the last
         // of them.
         let (mut read, mut more_old) = (0usize, false);
-        if at_tip {
-            let started = Instant::now();
+        if at_tip || matches!(resuming, Some(SyncTail::OldOutputs { .. })) {
+            let mut full = resuming == Some(SyncTail::OldOutputs { full: true });
             while let Some((next, since)) = self.core.old_search().and_then(|s| Some((s.next?, s.since))) {
                 self.old_cache_released = false;
-                if read >= MAX_OLD_PIECES || started.elapsed() >= OLD_BUDGET {
+                let budget = remaining();
+                if read >= MAX_OLD_PIECES || budget.is_zero() {
+                    if full {
+                        self.chain_sync_tail = Some(SyncTail::OldOutputs { full });
+                    }
                     more_old = true;
                     break;
                 }
@@ -1860,20 +1971,20 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 // A wallet that knew its outputs up to a block says so:
                 // what was there by that block may come without range
                 // proofs, and is not fetched from anybody.
-                let mut answer = match since {
-                    Some((height, hash)) => feed.old_outputs_since(next, Tip { height, hash }),
-                    None => feed.old_outputs(next),
-                };
-                if answer.as_ref().is_ok_and(|old| old.bare && old.answers_since(next)
-                    && old.outputs.iter().any(|o| self.core.archive_position_changed(&o.commit, o.pos)))
-                {
-                    answer = feed.old_outputs(next).and_then(|old| old.answers(next).then_some(old).ok_or(chain_port::Unknown));
-                }
+                let since = since.filter(|_| !full).map(|(height, hash)| Tip { height, hash });
+                let answer = feed.old_outputs_in_slice(next, since, budget);
                 self.asked.pieces_took = self.asked.pieces_took.saturating_add(asking.elapsed());
-                let Ok(old) = answer else {
-                    self.asked.not_ready = self.asked.not_ready.saturating_add(1);
-                    more_old = self.old_read_at.is_some_and(|at| at.elapsed() < self.old_coming_for);
-                    break;
+                let old = match answer {
+                    Ok(Some(old)) => old,
+                    Ok(None) => {
+                        self.chain_sync_tail = Some(SyncTail::OldOutputs { full });
+                        break;
+                    }
+                    Err(_) => {
+                        self.asked.not_ready = self.asked.not_ready.saturating_add(1);
+                        more_old = self.old_read_at.is_some_and(|at| at.elapsed() < self.old_coming_for);
+                        break;
+                    }
                 };
                 self.asked.pieces = self.asked.pieces.saturating_add(1);
                 if !(if since.is_some() { old.answers_since(next) } else { old.answers(next) }) {
@@ -1883,6 +1994,10 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     // the chain layer has a block the wallet has not: that first
                     more_old = true;
                     break;
+                }
+                if old.bare && old.outputs.iter().any(|o| self.core.archive_position_changed(&o.commit, o.pos)) {
+                    full = true;
+                    continue;
                 }
                 let mut piece = OldPiece {
                     piece: next,
@@ -1903,25 +2018,42 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 self.core.old_apply(&piece)?;
                 read = read.saturating_add(1);
                 self.old_read_at = Some(Instant::now());
+                full = false;
+                if !at_tip {
+                    break;
+                }
             }
         }
-        if !self.old_cache_released && self.core.old_search().is_some_and(|s| s.next.is_none()) {
-            self.old_cache_released = feed.checkpoint_control(r#"{"action":"old_search_committed"}"#).is_ok();
+        let budget = remaining();
+        if (at_tip || resuming == Some(SyncTail::OldCleanup)) && self.chain_sync_tail.is_none()
+            && !budget.is_zero() && !self.old_cache_released && self.core.old_search().is_some_and(|s| s.next.is_none())
+        {
+            match feed.release_old_cache_in_slice(budget) {
+                Some(released) => self.old_cache_released = released,
+                None => self.chain_sync_tail = Some(SyncTail::OldCleanup),
+            }
         }
         if reanchored || rolled_back > 0 {
             self.kernel_history.clear();
         }
         let mut more_kernels = false;
-        if at_tip && self.core.old_search().is_none_or(|search| search.next.is_none()) {
+        let budget = remaining();
+        if (at_tip || resuming == Some(SyncTail::HistoricalKernel)) && self.chain_sync_tail.is_none()
+            && !budget.is_zero() && self.core.old_search().is_none_or(|search| search.next.is_none())
+        {
             if let Some((height, hash)) = self.core.tip() {
-                more_kernels = self.kernel_history.read(
+                match self.kernel_history.read(
                     feed.as_mut(),
                     Tip { height, hash },
                     self.core.historical_kernel_candidates(),
-                );
+                    budget,
+                ) {
+                    Some(more) => more_kernels = more,
+                    None => self.chain_sync_tail = Some(SyncTail::HistoricalKernel),
+                }
             }
         }
-        self.at_tip = at_tip;
+        self.at_tip = at_tip && self.chain_sync_tail.is_none();
         // The journal is folded as it grows (5.5, K118): every block writes
         // a frame, and a journal never folded would grow without end and in
         // the end be too long to open.
@@ -1943,7 +2075,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         Ok(json!({
             "chain": events,
             "tip_height": tip_height,
-            "more": more || more_old || more_kernels,
+            "more": more || more_old || more_kernels || self.chain_sync_tail.is_some(),
             "unknown": unknown,
         }))
     }
@@ -2234,13 +2366,18 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         let mut per_sender: BTreeMap<[u8; 32], u32> = BTreeMap::new();
         let mut events = Vec::new();
         // replies kept earlier are signed once the selected tip allows it
-        self.auto_finalize.retain(|op| self.core.send_status(op) == Some(SendStatus::Prepared)
-            || self.core.send_waiting_for_chain(op));
+        let mut auto_signing_pending = false;
+        self.auto_finalize.retain(|op, _| {
+            let status = self.core.send_status(op);
+            let pending = status == Some(SendStatus::Prepared) || self.core.send_waiting_for_chain(op);
+            auto_signing_pending |= pending;
+            pending || status == Some(SendStatus::Finalized)
+        });
         self.manual_finalize.retain(|op| self.core.send_status(op) == Some(SendStatus::Prepared)
             || self.core.send_waiting_for_chain(op));
-        if self.auto_sign || !self.auto_finalize.is_empty() {
+        if self.auto_sign || auto_signing_pending {
             for op in self.core.held_ops() {
-                if !self.auto_sign && !self.auto_finalize.contains(&op) {
+                if !self.auto_sign && !self.auto_finalize.contains_key(&op) {
                     continue;
                 }
                 let kind = match self.auto_finalize_held(&op) {
@@ -2357,14 +2494,17 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     Ok(()) => {}
                     Err(CoreError::BadSlate(_)) => {
                         self.strike(&msg.from);
-                        return dropped("reply does not match what was sent");
+                        return Ok(("dropped", true, vec![
+                            ("reason", "reply does not match what was sent".into()),
+                            ("op", hex(&op).into()),
+                        ]));
                     }
                     Err(CoreError::Refused(r)) => return dropped(r),
                     Err(CoreError::Conflict) => return dropped("another reply was already chosen"),
                     Err(e) => return Err(e.into()),
                 }
                 let op_field = ("op", Value::String(hex(&op)));
-                if self.auto_sign || self.auto_finalize.contains(&op) {
+                if self.auto_sign || self.auto_finalize.contains_key(&op) {
                     match self.auto_finalize_held(&op) {
                         Ok(()) => return Ok(("reply_signed", true, vec![op_field])),
                         Err(CoreError::Refused(_)) => {}

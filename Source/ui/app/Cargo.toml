@@ -25,6 +25,7 @@ ring = "=0.17.14"
 [dependencies]
 fly-safe-display = { path = "../safe-display" }
 fly-host-link = { path = "../host-link" }
+fly-paycore-board-pipe = { path = "../../paycore/board-pipe" }
 fly-update = { path = "../../update" }
 qrcodegen = "1.8"
 serde_json = "1"

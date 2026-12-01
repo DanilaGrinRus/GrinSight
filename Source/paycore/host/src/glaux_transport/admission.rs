@@ -5,6 +5,8 @@ use std::time::{Duration, Instant};
 const WINDOW: Duration = Duration::from_secs(10);
 const ATTEMPTS_PER_GROUP: usize = 24;
 const MAX_GROUPS: usize = 256;
+pub(super) const MAX_ACTIVE: usize = 8;
+const GENERAL_SLOTS: usize = 7;
 
 pub(super) fn group(ip: IpAddr) -> IpAddr {
     match ip.to_canonical() {
@@ -16,6 +18,7 @@ pub(super) fn group(ip: IpAddr) -> IpAddr {
 #[derive(Default)]
 pub(super) struct Admission {
     attempts: BTreeMap<IpAddr, VecDeque<Instant>>,
+    known: VecDeque<(IpAddr, [u8; 32])>,
 }
 impl Admission {
     pub(super) fn allow(&mut self, group: IpAddr, at: Instant) -> bool {
@@ -38,12 +41,57 @@ impl Admission {
         queue.push_back(at);
         true
     }
+
+    pub(super) fn authenticated(&mut self, group: IpAddr, contact: [u8; 32]) {
+        self.known.retain(|entry| *entry != (group, contact));
+        if self.known.len() >= MAX_GROUPS {
+            self.known.pop_front();
+        }
+        self.known.push_back((group, contact));
+    }
+
+    pub(super) fn has_slot(
+        &self,
+        incoming: IpAddr,
+        active: impl Iterator<Item = IpAddr>,
+        is_contact: impl Fn(&[u8; 32]) -> bool,
+    ) -> bool {
+        let known_group = |group| self.known.iter().any(|(ip, contact)| *ip == group && is_contact(contact));
+        let mut count = 0usize;
+        let mut known = known_group(incoming);
+        for group in active {
+            if group == incoming {
+                return false;
+            }
+            count = count.saturating_add(1);
+            known |= known_group(group);
+        }
+        count < MAX_ACTIVE && (count < GENERAL_SLOTS || known)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::net::Ipv4Addr;
+    #[test]
+    fn only_an_authenticated_current_contact_group_can_use_the_reserved_slot() {
+        let ip = |mark| IpAddr::V4(Ipv4Addr::new(192, 0, 2, mark));
+        let mut admission = Admission::default();
+        let seven = || (1..=7).map(ip);
+        let key = [1; 32];
+        let is_current = |contact: &[u8; 32]| *contact == key;
+        assert!(!admission.has_slot(ip(8), seven(), is_current));
+        admission.authenticated(ip(8), key);
+        assert!(admission.has_slot(ip(8), seven(), is_current));
+        assert!(!admission.has_slot(ip(8), seven(), |_| false));
+        assert!(!admission.has_slot(ip(7), seven(), is_current));
+        assert!(!admission.has_slot(ip(9), (1..=8).map(ip), is_current));
+        // If a contact arrived earlier, one of seven active connections is
+        // already using the reserved place. A seventh general place remains.
+        assert!(admission.has_slot(ip(9), (2..=8).map(ip), is_current));
+    }
+
     #[test]
     fn same_network_counts_together_and_quota_recovers_over_the_window() -> Result<(), &'static str>
     {

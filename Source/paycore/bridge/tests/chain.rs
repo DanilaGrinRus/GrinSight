@@ -51,6 +51,7 @@ struct Mem {
     blocks: Vec<BlockFacts>,
     dark: bool,
     archive_unavailable: bool,
+    yield_archive_once: bool,
     asked: Vec<Option<(u64, u8)>>,
     /// Handed over as it is, whatever the wallet's position.
     forced: Option<Step>,
@@ -120,6 +121,16 @@ impl ChainFeed for Shared {
             _ if at.height < anchor.height && m.known.contains(&at) => Ok(Step::ReanchorExtending(anchor)),
             _ => Ok(Step::Reanchor(anchor)),
         }
+    }
+    fn next_in_slice(&mut self, at: Option<Tip>, _budget: Duration) -> Result<Option<Step>, Unknown> {
+        if at.is_none() {
+            let mut m = self.0.borrow_mut();
+            if std::mem::take(&mut m.yield_archive_once) {
+                m.asked.push(None);
+                return Ok(None);
+            }
+        }
+        self.next(at).map(Some)
     }
     fn post(&mut self, _tx: &[u8]) -> fly_paycore_bridge::chain_port::Posted {
         fly_paycore_bridge::chain_port::Posted::Unknown
@@ -338,11 +349,21 @@ fn deeper_than_the_wallet_undo_window_waits_for_a_verified_archive_then_follows_
     let waiting = catch_up(&mut w)?;
     assert_eq!((*waiting.get("unknown").checked()?), true);
     assert_eq!(w.b.core().tip(), Some((101, [11; 32])));
-    w.chain.borrow_mut().archive_unavailable = false;
+    {
+        let mut chain = w.chain.borrow_mut();
+        chain.archive_unavailable = false;
+        chain.yield_archive_once = true;
+    }
+    let waiting = sync(&mut w)?;
+    assert_eq!((*waiting.get("unknown").checked()?), false);
+    assert_eq!((*waiting.get("more").checked()?), true);
+    assert_eq!(w.b.core().tip(), Some((101, [11; 32])));
+    assert_eq!(w.chain.borrow().asked.last(), Some(&None));
     assert_eq!((*(*(*sync(&mut w)?.get("chain").checked()?).get(0).checked()?).get("reanchored").checked()?), true);
+    assert!(w.chain.borrow().asked.windows(2).any(|asks| asks == [None, None]));
     assert_eq!((*catch_up(&mut w)?.get("unknown").checked()?), false);
     assert_eq!(w.b.core().tip(), Some((100 + depth, [22; 32])));
-    assert_eq!(w.chain.borrow().asked.iter().filter(|at| at.is_none()).count(), 3);
+    assert_eq!(w.chain.borrow().asked.iter().filter(|at| at.is_none()).count(), 4);
     Ok(())
 }
 

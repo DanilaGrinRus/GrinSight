@@ -13,6 +13,7 @@ export component Field inherits VerticalLayout {
     in property <bool> secret: false;
     in property <bool> mono: false;
     in property <bool> read-only: false;
+    in property <bool> enabled: true;
     in property <length> input-height: 46px;
     // a button that puts what was copied elsewhere into the field (O62)
     in property <bool> with-paste: false;
@@ -26,7 +27,7 @@ export component Field inherits VerticalLayout {
         spacing: 6px;
         alignment: start;
         Muted { text: root.label; font-size: 13px; font-weight: 700; vertical-alignment: center; }
-        Ask { title: root.label; text: root.help; }
+        Ask { enabled: root.enabled; title: root.label; text: root.help; }
     }
     Rectangle {
         height: root.input-height;
@@ -40,6 +41,7 @@ export component Field inherits VerticalLayout {
             width: parent.width - 24px - (root.with-paste ? paste.width + 6px : 0px);
             height: parent.height;
             vertical-alignment: center;
+            enabled: root.enabled;
             read-only: root.read-only;
             input-type: root.secret ? InputType.password : InputType.text;
             color: Theme.text;
@@ -61,6 +63,7 @@ export component Field inherits VerticalLayout {
         }
         paste := Btn {
             size: S;
+            enabled: root.enabled;
             visible: root.with-paste;
             x: parent.width - self.width - 6px;
             y: (parent.height - self.height) / 2;
@@ -87,6 +90,7 @@ export component Field inherits VerticalLayout {
 // pixels a module: that is what a camera reads best.
 export component QrView inherits Rectangle {
     in property <string> text;
+    in property <bool> allow-save: true;
     in property <length> max-side: 372px;
     property <image> picture: Qr.picture(root.text);
     property <int> modules: root.picture.width;
@@ -95,8 +99,8 @@ export component QrView inherits Rectangle {
     // O61: what saving the picture answered
     property <string> saved;
     private property <length> save-height: Device.phone ? 44px : 36px;
-    height: root.modules > 0 ? root.side + 8px + root.save-height + (root.saved != "" ? 6px + said.preferred-height : 0px) : too-long.preferred-height;
-    if root.modules > 0: Btn {
+    height: root.modules > 0 ? root.side + (root.allow-save ? 8px + root.save-height + (root.saved != "" ? 6px + said.preferred-height : 0px) : 0px) : too-long.preferred-height;
+    if root.modules > 0 && root.allow-save: Btn {
         size: S;
         x: (root.width - self.width) / 2;
         y: root.side + 8px;
@@ -397,6 +401,7 @@ export component AddressLine inherits Rectangle {
 export component Sheet inherits Rectangle {
     in property <string> title;
     in property <length> card-width: 560px;
+    in property <bool> full-page;
     in property <length> row-spacing: 10px;
     in property <bool> can-close: true;
     in property <bool> close-icon;
@@ -404,6 +409,8 @@ export component Sheet inherits Rectangle {
     in property <string> footer-total;
     in property <string> footer-hint;
     in property <string> footer-cancel;
+    // Cancelling a payment is destructive; closing a form is not.
+    in property <bool> footer-cancel-danger: true;
     in property <bool> footer-enabled: true;
     in property <bool> footer-busy;
     in property <bool> footer-hold;
@@ -411,13 +418,15 @@ export component Sheet inherits Rectangle {
     callback footer-cancelled();
     callback close();
     private property <length> inset: root.width < 480px ? 14px : 18px;
-    background: #000000a0;
+    background: root.full-page ? Theme.bg : #000000a0;
     TouchArea { }
     panel := Card {
-        width: min(root.card-width, root.width - 24px);
-        height: min(body-scroll.y + inner.preferred-height + footer.height + 6px, root.height - 24px);
+        width: min(root.card-width, root.full-page ? root.width : root.width - 24px);
+        height: root.full-page ? root.height : min(body-scroll.y + inner.preferred-height + footer.height + 6px, root.height - 24px);
         x: (root.width - self.width) / 2;
-        y: root.footer-label != "" && Device.phone ? root.height - self.height - 12px : (root.height - self.height) / 2;
+        y: root.full-page ? 0px : root.footer-label != "" && Device.phone ? root.height - self.height - 12px : (root.height - self.height) / 2;
+        background: root.full-page ? Theme.bg : Theme.card;
+        border-width: root.full-page ? 0px : 1px;
         clip: true;
         heading-row := HorizontalLayout {
             x: root.inset;
@@ -494,8 +503,8 @@ export component Sheet inherits Rectangle {
             }
             if root.footer-hint != "": Muted { text: root.footer-hint; font-size: 12px; horizontal-alignment: center; }
             if root.footer-cancel != "": Btn {
-                kind: danger;
-                danger-quiet: true;
+                kind: root.footer-cancel-danger ? BtnKind.danger : BtnKind.outline;
+                danger-quiet: root.footer-cancel-danger;
                 text: root.footer-cancel;
                 enabled: !root.footer-busy;
                 clicked => { root.footer-cancelled(); }
@@ -525,13 +534,10 @@ export component SignSheet inherits Sheet {
     callback tor-off();
     // O71: the wallet tries the built-in Tor bridges by itself
     in property <bool> bridges-offered;
-    in property <bool> bridges-busy;
-    in property <string> bridges-note;
     callback try-bridges();
-    callback stop-bridges();
     callback cancel-payment();
-    property <string> sign-text: root.busy ? @tr("Signing…") : root.tor-doubt != "" || root.bridges-busy ? @tr("Sign and wait for Tor") : @tr("Sign and send");
-    private property <bool> pin-sign: Device.phone && root.tor-doubt == "" && !root.bridges-busy;
+    property <string> sign-text: root.busy ? @tr("Signing…") : root.tor-doubt != "" ? @tr("Sign and wait for Tor") : @tr("Sign and send");
+    private property <bool> pin-sign: Device.phone && root.tor-doubt == "";
     title: @tr("Sign the payment");
     footer-label: root.pin-sign ? @tr("Sign and send") : "";
     footer-total: root.total + " GRIN";
@@ -563,17 +569,14 @@ export component SignSheet inherits Sheet {
     if root.who-groups.length > 0: AddressLine { groups: root.who-groups; copyable: false; }
     if root.who-note != "": Text { text: root.who-note; color: Theme.warn; font-size: 13px; wrap: word-wrap; }
     if root.chain-wait != "": Text { text: root.chain-wait; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
-    if root.tor-doubt != "" || root.bridges-note != "": Rectangle {
+    if root.tor-doubt != "": Rectangle {
         background: Theme.bg;
         border-radius: 10px;
         VerticalLayout {
             padding: 12px;
             spacing: 10px;
             if root.tor-doubt != "": Text { text: root.tor-doubt; color: Theme.warn; font-size: 13px; wrap: word-wrap; }
-            if root.bridges-note != "": Text { text: root.bridges-note; color: root.bridges-busy ? Theme.muted : Theme.text; font-size: 13px; wrap: word-wrap; }
-            if root.bridges-offered && !root.bridges-busy && root.tor-doubt != "": Btn { size: S; text: @tr("Try through Tor bridges"); clicked => { if (!root.busy) { root.try-bridges(); } } }
-            if root.bridges-offered && !root.bridges-busy && root.tor-doubt != "": Muted { text: @tr("The wallet tries the built-in obfs4 bridges, then Snowflake, up to three minutes each. Tor still hides your device."); font-size: 12px; }
-            if root.bridges-busy: Btn { size: S; text: @tr("Stop trying the bridges"); clicked => { root.stop-bridges(); } }
+            if root.bridges-offered: Btn { size: S; text: @tr("Try through Tor bridges"); clicked => { if (!root.busy) { root.try-bridges(); } } }
             if root.tor-doubt != "": Btn { text: @tr("Sign, and send this one directly"); enabled: root.can-sign; clicked => { if (root.can-sign) { root.sign-direct(); } } }
             if root.tor-doubt != "": Btn { kind: danger; text: @tr("Switch Tor off for all payments"); clicked => { if (!root.busy) { root.tor-off(); } } }
         }
@@ -581,18 +584,18 @@ export component SignSheet inherits Sheet {
     if root.error != "": Text { text: root.error; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
     if !root.pin-sign && root.width >= 520px: HorizontalLayout {
         spacing: 10px;
-        Btn { kind: root.tor-doubt == "" && !root.bridges-busy ? primary : outline; size: root.tor-doubt == "" && !root.bridges-busy ? L : M; text: root.sign-text; horizontal-stretch: 2; enabled: root.can-sign; clicked => { if (root.can-sign) { root.sign(); } } }
+        Btn { kind: root.tor-doubt == "" ? primary : outline; size: root.tor-doubt == "" ? L : M; text: root.sign-text; horizontal-stretch: 2; enabled: root.can-sign; clicked => { if (root.can-sign) { root.sign(); } } }
         if root.can-cancel: Btn { danger-quiet: true; kind: danger; text: @tr("Cancel payment"); horizontal-stretch: 1; clicked => { if (!root.busy) { root.cancel-payment(); } } }
     }
     // a phone: one under the other
     if !root.pin-sign && root.width < 520px: VerticalLayout {
         spacing: 8px;
-        Btn { kind: root.tor-doubt == "" && !root.bridges-busy ? primary : outline; size: root.tor-doubt == "" && !root.bridges-busy ? L : M; text: root.sign-text; enabled: root.can-sign; clicked => { if (root.can-sign) { root.sign(); } } }
+        Btn { kind: root.tor-doubt == "" ? primary : outline; size: root.tor-doubt == "" ? L : M; text: root.sign-text; enabled: root.can-sign; clicked => { if (root.can-sign) { root.sign(); } } }
         if root.can-cancel: Btn { danger-quiet: true; kind: danger; text: @tr("Cancel payment"); clicked => { if (!root.busy) { root.cancel-payment(); } } }
     }
 }
 
-component WalletCheckBox inherits Rectangle {
+export component WalletCheckBox inherits Rectangle {
     in property <bool> enabled: true;
     in property <string> text;
     in-out property <bool> checked;
@@ -968,16 +971,22 @@ export component SendSheet inherits Sheet {
     private property <string> contact-reason: root.contact-chosen
         ? PaymentContactRoute.reason(root.contact-glaux, root.contact-has-invite, root.nostr-on, root.contact-delivery) : "";
     private property <bool> selected-delivery: root.contact-chosen && !root.by-hand && root.contact-reason == "";
-    private property <bool> auto-finalize: false;
-    changed to => { root.auto-finalize = false; }
-    changed selected-delivery => { if (!root.selected-delivery) { root.auto-finalize = false; } }
+    private property <bool> sign-automatically: Settings.auto-finalize-contacts;
+    private property <bool> other-delivery: false;
+    changed to => { root.sign-automatically = Settings.auto-finalize-contacts; root.other-delivery = false; }
+    in property <bool> retrying;
+    in property <bool> contact-tor-wait;
+    in property <bool> contact-transport-starting;
+    private property <bool> contact-waiting: root.selected-delivery && !root.contact-glaux && root.contact-transport-starting;
+    callback tor-bridges();
     in-out property <string> amount;
     in-out property <bool> includes-fee;
     in-out property <bool> auto-fee: true;
     in property <bool> quote-ready;
     in property <string> quote-line;
     in property <string> quote-note;
-    private property <bool> can-prepare: !root.busy && !root.picker-open && root.quote-ready && (root.to < 0 || root.selected-delivery);
+    private property <bool> can-prepare: !root.busy && !root.picker-open && root.quote-ready && !root.contact-waiting
+        && (root.to < 0 || root.selected-delivery);
     in-out property <int> to: -1;
     // "By hand" is chosen on the main screen: contacts and Tor are not offered
     in property <bool> by-hand: false;
@@ -1001,9 +1010,18 @@ export component SendSheet inherits Sheet {
             text: root.contact-chosen && !root.by-hand
                 ? @tr("To a contact: {} · {}", root.contacts[root.to], PaymentContactRoute.label(root.contact-glaux))
                 : @tr("To a contact…");
-            selectable: !root.by-hand && !root.busy;
+            selectable: !root.by-hand && !root.busy && !root.retrying;
             chosen: root.contact-chosen && !root.by-hand;
             select => { root.pick-contact(); }
+        }
+        // Why "To a contact" is unavailable, and the way back, right under it.
+        if root.by-hand && !root.busy && !root.retrying: VerticalLayout {
+            spacing: 2px;
+            Muted { text: @tr("Delivery is set to “By hand” on the main screen: contacts and Tor are not offered here."); font-size: 12px; wrap: word-wrap; }
+            HorizontalLayout {
+                alignment: start;
+                Btn { size: S; kind: text; link-arrow: false; text: @tr("Allow delivery to contacts"); clicked => { Settings.by-hand = false; Settings.save(); } }
+            }
         }
         if root.picker-open && !root.by-hand && !root.busy: SendContactPicker {
             contacts: root.contacts;
@@ -1017,7 +1035,31 @@ export component SendSheet inherits Sheet {
             choose(i) => { root.choose-contact(i); }
         }
         if root.contact-chosen && !root.by-hand && root.contact-reason != "": Muted { text: root.contact-reason; color: Theme.warn; font-size: 12px; wrap: word-wrap; }
-        Segmented {
+        if root.selected-delivery && !root.contact-glaux && (root.contact-tor-wait || root.contact-waiting): VerticalLayout {
+            spacing: 4px;
+            contact-wait-hint := Muted {
+                text: root.contact-waiting ? @tr("Message delivery is starting")
+                    : @tr("Tor has not connected yet: the payment goes when there is a connection");
+                color: Theme.warn;
+                wrap: word-wrap;
+            }
+            if root.contact-tor-wait: tor-bridges-link := Btn {
+                size: S;
+                kind: text;
+                link-arrow: false;
+                text: @tr("Tor bridges ›");
+                enabled: !root.busy;
+                clicked => { root.tor-bridges(); }
+            }
+        }
+        if root.selected-delivery && !root.retrying: Btn {
+            size: S;
+            kind: text;
+            text: root.other-delivery ? @tr("Hide other delivery methods") : @tr("Other delivery methods");
+            enabled: !root.busy;
+            clicked => { root.other-delivery = !root.other-delivery; }
+        }
+        if !root.retrying && (!root.selected-delivery || root.other-delivery): Segmented {
             if !root.by-hand && root.tor-address: Segment {
                 row: 0;
                 col: 0;
@@ -1038,7 +1080,6 @@ export component SendSheet inherits Sheet {
     }
     if root.to == -2: Field { label: @tr("Recipient's address"); hint: @tr("grin1… — the wallet there must be open"); mono: true; read-only: root.busy; text <=> root.address; }
     if root.to == -1: Field { label: @tr("Recipient's address (optional)"); hint: @tr("grin1… — for a payment proof"); mono: true; read-only: root.busy; text <=> root.address; }
-    if root.by-hand: Muted { text: @tr("Delivery is set to “By hand” on the main screen: contacts and Tor are not offered here."); font-size: 12px; }
     if root.to == -2: Muted { text: @tr("The payment goes over Tor straight to the wallet at this address. You sign it when that wallet replies."); }
     if root.to == -1: Muted { text: @tr("You pass the text on yourself and paste the reply. An invoice is paid from “Receive”: paste its text there."); font-size: 12px; }
     send-amount-field := Field {
@@ -1064,8 +1105,15 @@ export component SendSheet inherits Sheet {
     @children
     if root.selected-delivery: VerticalLayout {
         spacing: 4px;
-        WalletCheckBox { text: @tr("Automatically finalize after the reply"); enabled: !root.busy; checked <=> root.auto-finalize; }
-        Muted { text: @tr("When enabled, the unlocked wallet signs and submits this payment after checking the reply and chain. Otherwise you sign it yourself."); wrap: word-wrap; }
+        sign-reply-automatically := WalletCheckBox {
+            text: @tr("Sign the reply automatically");
+            enabled: !root.busy;
+            checked <=> root.sign-automatically;
+        }
+        if root.sign-automatically: Muted {
+            text: @tr("The wallet checks {}'s reply and signs it without you if the amount and fee are the same.", root.contacts[root.to]);
+            wrap: word-wrap;
+        }
     }
     Muted { text: @tr("Keep the wallet unlocked until this payment is signed. Closing or locking it ends the signing session."); font-size: 12px; }
     HorizontalLayout {
@@ -1130,7 +1178,7 @@ export component SendSheet inherits Sheet {
         text: root.to == -1 ? @tr("Make the Slatepack text") : @tr("Send");
         enabled: root.can-prepare;
         opacity: root.can-prepare ? 1.0 : 0.65;
-        clicked => { if (root.can-prepare) { root.prepare(root.amount, root.to, root.address, root.selected-delivery && root.auto-finalize); } }
+        clicked => { if (root.can-prepare) { root.prepare(root.amount, root.to, root.address, root.selected-delivery && root.sign-automatically); } }
     }
 }
 
@@ -1319,6 +1367,8 @@ export component SlateSheet inherits Sheet {
     // sending this one payment directly is a choice while Tor is in use (K192)
     in property <bool> can-direct;
     in property <string> resend-note;
+    in property <string> resend-route-note;
+    in property <bool> can-check-connection;
     in property <bool> can-back;
     // K200: the sender's text of this payment can be shown too
     in property <bool> can-request;
@@ -1328,6 +1378,7 @@ export component SlateSheet inherits Sheet {
     callback back-do();
     callback back-cancel();
     callback resend(bool);
+    callback check-connection();
     callback tor-off();
     property <bool> direct-asked: false;
     property <string> back-text;
@@ -1346,6 +1397,8 @@ export component SlateSheet inherits Sheet {
     if root.needs-session: Muted { text: @tr("Keep the wallet unlocked until this payment is signed. Closing or locking it ends the signing session."); font-size: 12px; }
     TextBox { label: @tr("Pass on this text"); read-only: true; with-files: true; with-qr: true; text: root.out; }
     if root.can-tor: Btn { busy: root.busy; busy-text: @tr("Sending…"); text: @tr("Send over Tor to the address"); clicked => { if (!root.busy) { root.tor(); } } }
+    if root.resend-route-note != "": Muted { text: root.resend-route-note; font-size: 13px; wrap: word-wrap; }
+    if root.can-check-connection: Btn { text: @tr("Check the connection"); clicked => { root.check-connection(); } }
     if root.can-resend: Btn { text: root.can-direct ? @tr("Wait for Tor: send through Tor again") : @tr("Send to the network again"); clicked => { root.direct-asked = false; root.resend(false); } }
     if root.can-resend && root.can-direct && !root.direct-asked: Btn { text: @tr("Send this payment directly"); clicked => { root.direct-asked = true; } }
     if root.can-resend && root.can-direct && root.direct-asked: Rectangle {
@@ -1529,7 +1582,18 @@ export component ReleaseSheet inherits Sheet {
 export component ContactSheet inherits Sheet {
     in property <bool> busy;
     in property <string> error;
+    can-close: !root.busy;
     callback add(string, string, string);
+    callback paste-card(string);
+    in property <bool> card-filled;
+    in property <bool> name-shortened;
+    in property <string> duplicate;
+    in property <string> previous-address;
+    in property <bool> can-update-address;
+    private property <bool> confirming-update: false;
+    changed npub => { root.confirming-update = false; }
+    changed previous-address => { root.confirming-update = false; }
+    changed address => { root.confirming-update = false; }
     // O64: a contact that is there already is changed in the same window:
     // its name and address; the message key is the contact itself
     in property <bool> editing;
@@ -1542,22 +1606,48 @@ export component ContactSheet inherits Sheet {
     callback show-code();
     callback check(bool);
     callback mismatch();
-    in property <string> start-name;
-    in property <string> start-address;
     in property <string> stored-key;
     in property <string> stored-address;
     private property <bool> can-compare: root.stored-key != "" && root.stored-address != "" && root.address == root.stored-address;
     private property <bool> mismatch-reported: false;
     changed can-compare => { root.mismatch-reported = false; }
-    property <string> name: root.start-name;
-    property <string> npub;
-    property <string> address: root.start-address;
+    in-out property <string> name;
+    in-out property <string> npub;
+    in-out property <string> address;
     title: root.editing ? @tr("Change the contact") : @tr("New contact");
-    if !root.editing: Muted { text: @tr("The contact finds their message key (npub1…) under “My details”. The address lets the signing window name them."); }
+    if !root.editing && !root.card-filled: Muted { text: @tr("The contact finds their message key (npub1…) under “My details”. The address lets the signing window name them."); }
+    if !root.editing: Btn {
+        size: S;
+        text: @tr("Paste contact card");
+        enabled: !root.busy;
+        clicked => {
+            card-clipboard.text = "";
+            card-clipboard.paste();
+            root.paste-card(card-clipboard.text);
+            card-clipboard.text = "";
+        }
+    }
+    card-clipboard := TextInput { width: 0px; height: 0px; visible: false; }
+    if root.card-filled: Heading { text: @tr("Filled in from a contact card"); font-size: 15px; wrap: word-wrap; }
+    if root.name-shortened: Muted { text: @tr("The contact name was shortened to fit."); wrap: word-wrap; }
+    if root.card-filled: Muted {
+        text: @tr("Make sure {} sent this link themselves. Then compare the six words — that gives “check code compared”.", root.name == "" ? @tr("the contact") : root.name);
+        wrap: word-wrap;
+    }
+    if root.duplicate != "": Muted { text: root.duplicate; wrap: word-wrap; }
     if root.editing: Muted { text: @tr("The name and the wallet address can be changed. The message key cannot: with another key it is another contact — add that one and delete this."); }
-    Field { label: @tr("Name"); hint: @tr("what you call them"); text <=> root.name; }
-    if !root.editing: Field { label: @tr("Message key"); hint: "npub1…"; mono: true; with-paste: true; text <=> root.npub; }
-    grin-address-field := Field { label: @tr("Wallet address (optional)"); hint: "grin1…"; mono: true; with-paste: true; text <=> root.address; }
+    if root.duplicate == "": Field { label: @tr("Name"); hint: @tr("what you call them"); text <=> root.name; }
+    if !root.editing && root.duplicate == "": Field { label: @tr("Message key"); hint: "npub1…"; mono: true; with-paste: true; text <=> root.npub; }
+    grin-address-field := Field {
+        visible: root.duplicate == "";
+        min-height: root.duplicate == "" ? self.preferred-height : 0px;
+        max-height: root.duplicate == "" ? 1000px : 0px;
+        label: @tr("Wallet address (optional)");
+        hint: "grin1…";
+        mono: true;
+        with-paste: true;
+        text <=> root.address;
+    }
     if root.editing: Rectangle {
         background: Theme.bg;
         border-radius: 10px;
@@ -1625,7 +1715,7 @@ export component ContactSheet inherits Sheet {
                 min-width: 0px;
             }
             if root.can-compare && root.peer-check-hint && !root.checked: ContactPeerHint {
-                contact-name: root.start-name;
+                contact-name: root.name;
                 compare => { if !root.busy { root.show-code(); } }
                 dismiss => { root.peer-check-dismiss(); }
             }
@@ -1667,6 +1757,34 @@ export component ContactSheet inherits Sheet {
             }
         }
     }
+    if root.can-update-address: VerticalLayout {
+        spacing: 6px;
+        Muted { text: @tr("Current address"); }
+        Text { text: root.previous-address == "" ? @tr("Missing") : root.previous-address; color: Theme.text; wrap: char-wrap; font-family: "DejaVu Sans Mono"; font-size: 13px; }
+        Muted { text: @tr("New address"); }
+        Text { text: root.address; color: Theme.text; wrap: char-wrap; font-family: "DejaVu Sans Mono"; font-size: 13px; }
+        if root.confirming-update: Muted { text: @tr("Updating the address clears the contact’s check mark."); color: Theme.warn; }
+        Btn {
+            kind: root.confirming-update ? primary : outline;
+            size: L;
+            busy: root.busy;
+            busy-text: @tr("Saving…");
+            text: root.confirming-update ? @tr("Confirm address update") : @tr("Update address");
+            clicked => {
+                if (!root.busy) {
+                    if root.confirming-update { root.add(root.name, root.npub, root.address); }
+                    else { root.confirming-update = true; }
+                }
+            }
+        }
+    }
     if root.error != "": Text { text: root.error; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
-    Btn { kind: primary; size: L; busy: root.busy; busy-text: @tr("Saving…"); text: @tr("Save"); clicked => { if (!root.busy) { root.add(root.name, root.npub, root.address); } } }
+    if root.duplicate == "": Btn {
+        kind: primary;
+        size: L;
+        busy: root.busy;
+        busy-text: @tr("Saving…");
+        text: root.editing ? @tr("Save") : @tr("Save contact");
+        clicked => { if (!root.busy) { root.add(root.name, root.npub, root.address); } }
+    }
 }

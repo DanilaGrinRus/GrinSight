@@ -264,6 +264,7 @@ struct Shared {
     net: Net,
     cursor: Cursor,
     peers: Arc<Mutex<Pool>>,
+    route: crate::net::Route,
     sockets: Mutex<HashMap<SocketAddr, Live>>,
     stop: AtomicBool,
     traffic: Arc<Traffic>,
@@ -307,7 +308,8 @@ impl Shared {
                 shared: Arc::clone(self),
                 addr,
             };
-            let Ok(mut session) = Session::connect(
+            let Ok(mut session) = Session::connect_on(
+                &self.route,
                 addr,
                 self.net.genesis_hash(),
                 self.cursor.work,
@@ -502,6 +504,7 @@ impl Prefetch {
         dir: &Path,
         net: Net,
         peers: Arc<Mutex<Pool>>,
+        route: crate::net::Route,
         cursor: Cursor,
         traffic: Arc<Traffic>,
         spool_bytes: Arc<AtomicU64>,
@@ -518,6 +521,7 @@ impl Prefetch {
             net,
             cursor,
             peers,
+            route,
             sockets: Mutex::default(),
             stop: AtomicBool::new(false),
             traffic,

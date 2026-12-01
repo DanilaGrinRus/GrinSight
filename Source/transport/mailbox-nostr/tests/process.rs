@@ -6,7 +6,9 @@ use checked::{Checked, TestFailure, TestResult};
 use fly_paycore_mailbox::Mailbox;
 use fly_paycore_mailbox_pipe::{Config, PipeMailbox};
 use nostr_sdk::Keys;
+use std::io::Write;
 use std::path::Path;
+use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_fly-mailbox");
@@ -52,6 +54,49 @@ fn the_process_refuses_an_unusable_configuration_without_network() {
     let r = PipeMailbox::spawn(Path::new(PROGRAM), &other, Duration::from_secs(10));
     assert_eq!(r.err().as_deref(), Some("the transport did not start: the identity key is not usable"));
     assert!(started.elapsed() < Duration::from_secs(10), "it waited for the network: {:?}", started.elapsed());
+}
+
+#[test]
+fn a_non_tor_route_requires_both_the_host_launch_grant_and_matching_configuration() {
+    let word = Some("the transport did not start: the transport route does not match the wallet's launch grant");
+    let timeout = Duration::from_secs(3);
+    let mut c = config("relative/dir", 3);
+    let program = Path::new(PROGRAM);
+    let got = PipeMailbox::spawn_begin_without_tor(program, &c, timeout).and_then(|start| start.wait());
+    assert_eq!(got.err().as_deref(), word);
+    c.payments_without_tor = true;
+    let got = PipeMailbox::spawn(program, &c, timeout);
+    assert_eq!(got.err().as_deref(), word);
+    c.direct_chat = true;
+    let got = PipeMailbox::spawn(program, &c, timeout);
+    assert_eq!(got.err().as_deref(), word);
+    c.direct_chat = false;
+    c.socks_proxy = "127.0.0.1:1".into();
+    let got = PipeMailbox::spawn(program, &c, timeout);
+    assert_eq!(got.err().as_deref(), word);
+}
+
+#[test]
+fn probe_reports_no_relay_when_the_selected_bridge_cannot_be_used() -> TestResult {
+    let root = tempfile::tempdir().checked()?;
+    let bridges = root.path().join("bridges.txt");
+    std::fs::write(&bridges, "intentionally invalid bridge line\n").checked()?;
+    let mut child = Command::new(PROGRAM)
+        .arg("probe-relay")
+        .arg(root.path())
+        .arg(bridges)
+        .arg("3")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn().checked()?;
+    child.stdin.take().checked()?.write_all(b"wss://relay.invalid/\n").checked()?;
+    let out = child.wait_with_output().checked()?;
+    assert_eq!(out.status.code(), Some(1));
+    assert!(out.stdout.is_empty());
+    assert!(out.stderr.is_empty());
+    assert!(!root.path().join("tor").exists());
+    Ok(())
 }
 
 /// Brings up Tor for real and seals one message. Uses the network: run it on

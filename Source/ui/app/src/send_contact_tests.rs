@@ -220,6 +220,99 @@ fn contact_picker_and_its_controls_fit_a_phone_in_seven_languages() -> Result<()
 }
 
 #[test]
+fn automatic_contact_signing_follows_settings_and_can_be_changed_per_payment() -> Result<(), Box<dyn std::error::Error>> {
+    use std::cell::Cell;
+    let screen = Screen::new()?;
+    let app = screen.show(true, 390, 930)?;
+    app.set_nostr_on(true);
+    app.set_send_to(0);
+    app.set_contact_tor_wait(true);
+    app.set_send_quote_ready(true);
+    let prepared = Rc::new(Cell::new(None));
+    let seen = prepared.clone();
+    app.on_send_prepare(move |_, to, _, automatic| seen.set(Some((to, automatic))));
+    let bridge_check = Rc::new(Cell::new(false));
+    let opened = bridge_check.clone();
+    app.on_sign_try_bridges(move || opened.set(true));
+    screen.draw(390, 930);
+
+    let sign = "SendSheet::sign-reply-automatically";
+    let pay = "SendSheet::prepare-payment";
+    assert_eq!(element(&app, sign)?.accessible_checked(), Some(true));
+    element(&app, pay)?.invoke_accessible_default_action();
+    assert_eq!(prepared.get(), Some((0, true)));
+    element(&app, "SendSheet::tor-bridges-link")?.invoke_accessible_default_action();
+    assert!(bridge_check.get());
+    element(&app, sign)?.invoke_accessible_default_action();
+    assert_eq!(element(&app, sign)?.accessible_checked(), Some(false));
+    element(&app, pay)?.invoke_accessible_default_action();
+    assert_eq!(prepared.get(), Some((0, false)));
+    assert!(app.global::<Settings>().get_auto_finalize_contacts());
+
+    app.set_send_to(1);
+    screen.draw(390, 930);
+    assert_eq!(element(&app, sign)?.accessible_checked(), Some(true));
+    app.global::<Settings>().set_auto_finalize_contacts(false);
+    app.set_send_to(0);
+    screen.draw(390, 930);
+    assert_eq!(element(&app, sign)?.accessible_checked(), Some(false));
+    element(&app, sign)?.invoke_accessible_default_action();
+    element(&app, pay)?.invoke_accessible_default_action();
+    assert_eq!(prepared.get(), Some((0, true)));
+    assert!(!app.global::<Settings>().get_auto_finalize_contacts());
+    app.set_send_to(-1);
+    screen.draw(390, 930);
+    assert!(element(&app, sign).is_err());
+    element(&app, pay)?.invoke_accessible_default_action();
+    assert_eq!(prepared.get(), Some((-1, false)));
+    Ok(())
+}
+
+#[test]
+fn starting_nostr_keeps_a_contact_payment_waiting_for_readiness() -> Result<(), Box<dyn std::error::Error>> {
+    use std::cell::Cell;
+    let screen = Screen::new()?;
+    let app = screen.show(true, 390, 930)?;
+    app.set_nostr_on(true);
+    app.set_send_to(0);
+    app.set_send_amount("1.50".into());
+    app.set_send_quote_ready(true);
+    app.set_send_contact_retry(true);
+    app.set_contact_transport_starting(true);
+    let submitted = Rc::new(Cell::new(None));
+    let seen = submitted.clone();
+    app.on_send_prepare(move |_, to, _, _| seen.set(Some(to)));
+
+    let button = "SendSheet::prepare-payment";
+    let hint = "SendSheet::contact-wait-hint";
+    screen.draw(390, 930);
+    element(&app, hint)?;
+    assert_eq!(element(&app, button)?.accessible_enabled(), Some(false));
+    element(&app, button)?.invoke_accessible_default_action();
+    assert_eq!(submitted.get(), None);
+    assert_eq!(app.get_send_to(), 0);
+    assert_eq!(app.get_send_amount().as_str(), "1.50");
+
+    app.set_contact_transport_starting(false);
+    screen.draw(390, 930);
+    assert!(element(&app, hint).is_err());
+    assert_eq!(submitted.get(), None, "readiness does not submit a payment");
+    element(&app, button)?.invoke_accessible_default_action();
+    assert_eq!(submitted.get(), Some(0));
+
+    app.set_send_contact_retry(false);
+    app.set_contact_transport_starting(true);
+    for to in [1, -1] {
+        app.set_send_to(to);
+        screen.draw(390, 930);
+        assert!(element(&app, hint).is_err());
+        element(&app, button)?.invoke_accessible_default_action();
+        assert_eq!(submitted.get(), Some(to));
+    }
+    Ok(())
+}
+
+#[test]
 fn fee_controls_and_preview_fit_phone_and_require_a_quote() -> Result<(), Box<dyn std::error::Error>> {
     use std::cell::Cell;
     let screen = Screen::new()?;

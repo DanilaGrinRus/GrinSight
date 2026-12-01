@@ -1,0 +1,31 @@
+[package]
+name = "fly-board-nostr"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+fly-board-pow = { path = "../../tools-board/probe/pow" }
+fly-paycore-board-pipe = { path = "../../paycore/board-pipe" }
+fly-nostr-research = { path = "../nostr" }
+fly-tor = { path = "../tor" }
+nostr-sdk = { version = "=0.44.1", default-features = false, features = ["nip44", "nip59"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "=0.10.9"
+tokio = { version = "1", features = ["rt-multi-thread", "time"] }
+
+[dev-dependencies]
+futures-util = { version = "0.3", features = ["sink"] }
+tokio = { version = "1", features = ["macros", "net"] }
+tokio-tungstenite = { version = "=0.26.2", default-features = false, features = ["handshake"] }
+
+[[bin]]
+name = "fly-board"
+path = "src/main.rs"
+
+[patch.crates-io]
+nostr-relay-pool = { path = "../vendor/nostr-relay-pool-0.44.3-privacy" }
+nostr-sdk = { path = "../vendor/nostr-sdk-0.44.1-privacy" }

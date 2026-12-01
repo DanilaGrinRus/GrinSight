@@ -224,6 +224,47 @@ fn every_answer_crosses_and_comes_back() -> TestResult {
     Ok(())
 }
 
+#[test]
+fn a_pending_block_reply_cannot_be_taken_by_a_different_command() -> TestResult {
+    struct Gated(std::sync::mpsc::Receiver<()>);
+    impl ChainFeed for Gated {
+        fn next(&mut self, at: Option<Tip>) -> Result<Step, Unknown> {
+            if at != Some(tip(100, 1)) || self.0.recv_timeout(Duration::from_secs(5)).is_err() {
+                return Err(Unknown);
+            }
+            Ok(Step::Block(Box::new(block(101, 2, 0))))
+        }
+        fn status(&mut self) -> Option<Status> { Some(full_status()) }
+        fn post(&mut self, _tx: &[u8]) -> Posted { Posted::Accepted }
+        fn problem(&mut self) -> Option<String> { Some("test diagnostics".into()) }
+    }
+    let e = ends()?;
+    let (resume, gate) = std::sync::mpsc::channel();
+    let (mut server_reads, mut server_writes) = (e.server_reads, e.server_writes);
+    let server = std::thread::spawn(move || serve(&mut server_reads, &mut server_writes, |_| Ok(Gated(gate))));
+    let mut client = PipeChain::connect(e.client_reads, e.client_writes, &config(), Duration::from_secs(5)).checked()?;
+    let at = Some(tip(100, 1));
+    assert_eq!(client.next_in_slice(at, Duration::from_millis(20)), Ok(None));
+    assert_eq!(client.status(), None);
+    assert_eq!(client.problem(), None);
+    assert_eq!(client.post(&[1]), Posted::Unknown);
+    assert!(client.checkpoint_control("{}").is_err());
+    resume.send(()).checked()?;
+    assert_eq!(client.next_in_slice(at, Duration::from_secs(1)), Ok(Some(Step::Block(Box::new(block(101, 2, 0))))));
+    assert_eq!(client.status(), Some(full_status()));
+    assert_eq!(client.problem(), Some("test diagnostics".into()));
+    assert_eq!(client.post(&[1]), Posted::Accepted);
+    assert_eq!(client.next_in_slice(at, Duration::from_millis(20)), Ok(None));
+    resume.send(()).checked()?;
+    let new_position = Some(tip(100, 9));
+    assert_eq!(client.next_in_slice(new_position, Duration::from_secs(1)), Ok(None));
+    assert_eq!(client.next_in_slice(new_position, Duration::from_secs(1)), Err(Unknown));
+    assert!(client.alive());
+    drop(client);
+    server.join().checked()?.checked()?;
+    Ok(())
+}
+
 /// The encoding itself: what goes in comes out, limits hold in both
 /// directions, and every byte is accounted for.
 #[test]

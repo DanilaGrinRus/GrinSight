@@ -1,5 +1,5 @@
 # Offline ownership and uninstall contract. Does not run either installer.
-param([string]$PriorInstallerFile)
+param([string]$PriorInstallerFile, [switch]$CurrentOnly)
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $source = Join-Path $PSScriptRoot 'grinsight.iss'
@@ -46,7 +46,10 @@ function Check-Uninstall([string]$Text, [string]$Description, [bool]$HasShortcut
 
 $current = Get-Content -LiteralPath $source -Raw
 Check-Uninstall $current 'Current installer' $true
-if ($PriorInstallerFile) {
+if ($CurrentOnly -and $PriorInstallerFile) { throw 'Choose either CurrentOnly or PriorInstallerFile.' }
+if ($CurrentOnly) {
+    Write-Output 'Checking the current installer contract only.'
+} elseif ($PriorInstallerFile) {
     Check-Uninstall (Get-Content -LiteralPath $PriorInstallerFile -Raw) 'Prior installer fixture'
 } else {
     foreach ($commit in @('f79cf84', '75f96de')) {
@@ -63,7 +66,7 @@ foreach ($rule in @('AppName=GrinSight', 'DefaultDirName={localappdata}\Programs
 }
 $cleanup = Read-Section $current 'InstallDelete'
 $removed = @($cleanup -split '\r?\n' | Where-Object { $_ -and $_ -notmatch '^\s*;' })
-$expectedRemoved = @('fly-paycore-host','fly-chain','fly-mailbox','fly-onion') |
+$expectedRemoved = @('fly-paycore-host','fly-chain','fly-mailbox','fly-onion','grinsight-board','grinsight-exchange') |
     ForEach-Object { 'Type: files; Name: "{app}\bin\' + $_ + '.exe"' }
 if ($removed.Count -ne $expectedRemoved.Count -or (Compare-Object $removed $expectedRemoved)) {
     throw 'Unexpected in-place file deletion.'
@@ -136,4 +139,8 @@ if ($cleanup -notmatch 'SamePath\(ProgramDir, RemoveBackslashUnlessRoot\(Registe
     $cleanup -match '\b(Exec|DelTree|RenameFile|RegDeleteKeyIncludingSubkeys)\(') {
     throw 'Uninstall must remove only unchanged shortcuts recorded for the installation being removed.'
 }
-Write-Output 'PASS: prior/current uninstall, installer ownership and silent update contracts.'
+if ($CurrentOnly) {
+    Write-Output 'PASS: current uninstall, installer ownership and silent update contracts.'
+} else {
+    Write-Output 'PASS: prior/current uninstall, installer ownership and silent update contracts.'
+}

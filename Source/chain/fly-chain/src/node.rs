@@ -133,6 +133,8 @@ pub struct Settings {
     pub tor_off: bool,
     /// Tor bridges the user chose, one a line; empty for none.
     pub tor_bridges: String,
+    pub(crate) route: crate::net::Route,
+    pub(crate) route_fixed: bool,
 }
 
 /// What the rest of the process may know about the node. A copy, renewed
@@ -479,6 +481,8 @@ struct Node {
     sender: Option<SyncSender<crate::send::Job>>,
     /// The owner's switch, shared with the thread that sends through Tor.
     tor_off: Arc<AtomicBool>,
+    route: crate::net::Route,
+    route_fixed: bool,
     /// How the last transaction went out.
     last_sent: Option<crate::send::Way>,
     /// Lines of the user's file of own nodes that named none.
@@ -599,6 +603,10 @@ fn reject_words(reject: Reject) -> &'static str {
 /// the named `peers`, or - if none is named - of the network's seed names.
 /// Looks names up, and waits for that.
 pub fn addresses(net: Net, peers: &[String]) -> Vec<SocketAddr> {
+    addresses_on(net, peers, &crate::net::Route::Native)
+}
+
+pub(crate) fn addresses_on(net: Net, peers: &[String], route: &crate::net::Route) -> Vec<SocketAddr> {
     let (seeds, port): (&[&str], Option<u16>) = match net {
         Net::Main => (MAIN_SEEDS, Some(grin_p2p::types::MAINNET_PEER_PORT)),
         Net::Test => (TEST_SEEDS, Some(grin_p2p::types::TESTNET_PEER_PORT)),
@@ -607,18 +615,13 @@ pub fn addresses(net: Net, peers: &[String]) -> Vec<SocketAddr> {
     let names: Vec<String> = if peers.is_empty() { seeds.iter().map(|s| (*s).to_string()).collect() } else { peers.to_vec() };
     let mut all: Vec<SocketAddr> = Vec::new();
     for name in names {
-        for addr in resolve(&name, port) {
+        for addr in route.lookup(&name, port) {
             if !all.contains(&addr) && all.len() < MAX_CANDIDATES {
                 all.push(addr);
             }
         }
     }
     all
-}
-
-/// Addresses of `text`, which is `host:port` or `host`.
-fn resolve(text: &str, default_port: Option<u16>) -> Vec<SocketAddr> {
-    crate::net::lookup(text, default_port)
 }
 
 impl Node {
@@ -908,14 +911,15 @@ impl Node {
         let local_fixture = cfg!(feature = "test-net") && self.chain.net() == Net::Automated;
         let adapter = Arc::new(self.adapter.connection(addr, ticket.clone(), bulk_only, local_fixture));
         let (events, handshake) = (self.events.clone(), self.handshake.clone());
+        let route = self.route.clone();
         let work = self.our_work().max(1);
         let spawned = thread::Builder::new().name("fly-chain-connect".into()).spawn(move || {
-            let peer = crate::net::connect(&addr, CONNECT_TIMEOUT)
+            let peer = route.connect(&addr, CONNECT_TIMEOUT)
                 .map_err(|_| "no connection".to_string())
                 .and_then(|conn| {
                     // this process listens nowhere; it says so
                     let nowhere = PeerAddr(SocketAddr::new(Ipv4Addr::UNSPECIFIED.into(), 0));
-                    Peer::connect(conn, Capabilities::UNKNOWN, Difficulty::from_num(work), nowhere, &handshake, adapter)
+                    Peer::connect_to(conn, Capabilities::UNKNOWN, Difficulty::from_num(work), nowhere, PeerAddr(addr), &handshake, adapter)
                         .map(Arc::new)
                         .map_err(|e| handshake_error(&e).to_string())
                 });
@@ -1043,6 +1047,10 @@ impl Node {
                 let _ = reply.try_send(self.historical_kernel(query, Instant::now()));
             }
             Event::Tor { off, reply } => {
+                if self.route_fixed {
+                    let _ = reply.try_send(off == self.tor_off.load(Ordering::SeqCst));
+                    return;
+                }
                 // the sending thread sees it at its next step; what waited
                 // for Tor goes out over the program's own connections now
                 self.tor_off.store(off, Ordering::SeqCst);
@@ -1104,7 +1112,7 @@ impl Node {
                     }
                 }
                 let mut todo: Vec<_> = todo.into_iter().collect();
-                if direct {
+                if direct && !self.route_fixed {
                     let peers: Vec<SocketAddr> = self.control_links().map(|l| l.addr).collect();
                     todo.extend(self.outbox.agree_direct(&tx, Instant::now(), &peers).1);
                 }
@@ -1874,12 +1882,14 @@ impl Node {
 
     fn discover(&mut self, now: Instant) {
         let events = &self.events;
+        let route = &self.route;
         let named_connected = self.control_links().next().is_some();
         self.discovery.lookup_if_needed(now, named_connected, |names, port, origin| {
             let events = events.clone();
+            let route = route.clone();
             thread::Builder::new().name("fly-chain-names".into()).spawn(move || {
                 for text in names {
-                    let addrs = resolve(&text, port);
+                    let addrs = route.lookup(&text, port);
                     if events.send(Event::Resolved { origin: origin.clone(), addrs }).is_err() {
                         return;
                     }
@@ -2174,7 +2184,7 @@ pub fn run(
         let Some(peer) = run_generation(settings.clone(), view.clone(), stop.clone(), events.clone(), &inbox) else {
             return;
         };
-        let mut addrs = addresses(settings.net, &settings.peers);
+        let mut addrs = addresses_on(settings.net, &settings.peers, &settings.route);
         addrs.retain(|s| *s != peer);
         settings.peers = std::iter::once(peer).chain(addrs).map(|s| s.to_string()).collect();
     }
@@ -2192,11 +2202,12 @@ fn run_generation(
     let handoff = if settings.point.autonomous() {
         let dir = settings.data_dir.clone();
         let peers = settings.peers.clone();
+        let route = settings.route.clone();
         let (worker_view, cancel) = (view.clone(), stop.clone());
         let (result, completed) = std::sync::mpsc::sync_channel(1);
         let worker = thread::Builder::new().name("fly-chain-genesis".into()).spawn(move || {
             net.enter();
-            let _ = result.send(crate::bootstrap::prepare(net, &dir, &peers, &worker_view, &cancel));
+            let _ = result.send(crate::bootstrap::prepare(net, &dir, &peers, &route, &worker_view, &cancel));
         });
         let worker = match worker {
             Ok(worker) => worker,
@@ -2258,8 +2269,10 @@ fn run_generation(
                     let _ = reply.try_send(fly_paycore_chain_port::Posted::Unknown);
                 }
                 Ok(Event::Tor { off, reply }) => {
-                    settings.tor_off = off;
-                    let _ = reply.try_send(true);
+                    if !settings.route_fixed {
+                        settings.tor_off = off;
+                    }
+                    let _ = reply.try_send(settings.tor_off == off);
                 }
                 Err(RecvTimeoutError::Disconnected) => {
                     stop.store(true, Ordering::Relaxed);
@@ -2334,11 +2347,15 @@ fn run_generation(
         crate::send::start(
             crate::send::Setup {
                 // the switch decides while the program runs; the way itself is always there
-                dial: crate::send::Dial::of(settings.data_dir.clone(), settings.tor_bridges.clone(), false),
+                dial: if settings.route.is_tor() {
+                    crate::send::Dial::Routed(settings.route.clone())
+                } else {
+                    crate::send::Dial::of(settings.data_dir.clone(), settings.tor_bridges.clone(), false)
+                },
                 off: tor_off.clone(),
                 sources,
                 own: tips.own,
-                asker: tips.asker,
+                asker: tips.asker.map(|asker| settings.route.asker(asker)),
                 handshake: handshake.clone(),
                 adapter: adapter.clone(),
             },
@@ -2423,6 +2440,8 @@ fn run_generation(
         // with Tor switched off the direct way is the only one, and the user chose it
         outbox: Outbox::with_tor(settings.direct_post, settings.tor_off),
         tor_off,
+        route: settings.route,
+        route_fixed: settings.route_fixed,
         trail: Trail::default(),
         watch,
         waiting_segments,

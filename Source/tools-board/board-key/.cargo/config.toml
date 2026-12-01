@@ -1,0 +1,8 @@
+[source.crates-io]
+replace-with = "nostr-vendored-sources"
+
+[source.nostr-vendored-sources]
+directory = "../../transport/vendor-sets/nostr-tor"
+
+[net]
+offline = true

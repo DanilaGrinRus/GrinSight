@@ -407,6 +407,7 @@ fn a_signed_payment_without_change_gets_a_current_historical_confirmation() -> T
         tip: Tip,
         excess: [u8; 33],
         queries: Rc<RefCell<Vec<Query>>>,
+        pending: Option<Query>,
     }
 
     impl ChainFeed for KernelFeed {
@@ -435,6 +436,16 @@ fn a_signed_payment_without_change_gets_a_current_historical_confirmation() -> T
                 _ => Err(Unknown),
             }
         }
+        fn historical_kernel_in_slice(&mut self, query: Query, _budget: std::time::Duration) -> Result<Option<Answer>, Unknown> {
+            if self.queries.borrow().is_empty() && self.pending.is_none() {
+                self.pending = Some(query);
+                return Ok(None);
+            }
+            if self.pending.take().is_some_and(|pending| pending != query) {
+                return Err(Unknown);
+            }
+            self.historical_kernel(query).map(Some)
+        }
     }
 
     let (mut a, mut b, _) = pair()?;
@@ -453,9 +464,12 @@ fn a_signed_payment_without_change_gets_a_current_historical_confirmation() -> T
     let tip = Tip { height: 40, hash: [0x40; 32] };
     let queries = Rc::new(RefCell::new(Vec::new()));
     a.b.set_chain_feed(Box::new(KernelFeed {
-        tip, excess: a.b.core().send_result(&op).checked()?.excess, queries: queries.clone(),
+        tip, excess: a.b.core().send_result(&op).checked()?.excess, queries: queries.clone(), pending: None,
     }));
     *a.selected.borrow_mut() = Some((tip.height, tip.hash));
+    let yielded = rpc(&mut a, "paycore.chain.sync", json!({}))?.checked()?;
+    assert_eq!(yielded.get("more").and_then(Value::as_bool), Some(true));
+    assert!(queries.borrow().is_empty());
     rpc(&mut a, "paycore.chain.sync", json!({}))?.checked()?;
     assert_eq!(queries.borrow().len(), 1);
     assert_eq!(queries.borrow().first().checked()?.made, 2);

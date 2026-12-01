@@ -1,10 +1,9 @@
-//! Native shared embedded Tor foundation, not yet connected to a wallet.
+//! Embedded Tor client for the Nostr transport and its reachability probe.
 //!
-//! No direct-network fallback is provided. These functions do not supply an
-//! onion service, bridge transports, Nostr framing, or Android lifecycle. The
-//! caller must own a stable application data directory and share one instance.
-//! Host OS Tor connections see the client's IP; Tor bootstrap and live routing
-//! have not yet been tested. This crate is unsupported on browser targets.
+//! The caller supplies bridge lines and owns a stable application data
+//! directory. Clones share one Tor client, with hostname resolution performed
+//! by Tor. The Nostr transport verifies TLS on the resulting stream. This
+//! crate is unsupported on browser targets.
 
 #[cfg(not(target_arch = "wasm32"))]
 mod native;

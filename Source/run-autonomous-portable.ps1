@@ -6,7 +6,9 @@ param(
     [Parameter(Mandatory)][string]$HostExe,
     [Parameter(Mandatory)][string]$OutputDir,
     [string]$MailboxExe,
-    [string]$OnionExe
+    [string]$OnionExe,
+    [string]$BoardExe,
+    [string]$ExchangeExe
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'package-version.ps1')
@@ -63,6 +65,14 @@ Copy-Item -LiteralPath $HostExe -Destination (Join-Path $tree 'bin\grinsight-hos
 if ($MailboxExe) {
     Copy-Item -LiteralPath $MailboxExe -Destination (Join-Path $tree 'bin\grinsight-mailbox.exe')
     Copy-Item -LiteralPath $OnionExe -Destination (Join-Path $tree 'bin\grinsight-onion.exe')
+}
+if ($BoardExe) {
+    Copy-Item -LiteralPath $BoardExe -Destination (Join-Path $tree 'bin\grinsight-board.exe')
+    $allowed += 'bin\grinsight-board.exe'
+}
+if ($ExchangeExe) {
+    Copy-Item -LiteralPath $ExchangeExe -Destination (Join-Path $tree 'bin\grinsight-exchange.exe')
+    $allowed += 'bin\grinsight-exchange.exe'
 }
 # README is specific to this candidate. Keep inherited notices and licenses in the package.
 $readme = Join-Path $tree 'README.txt'

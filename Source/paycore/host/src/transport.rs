@@ -9,6 +9,7 @@
 //! process is gone.
 use fly_paycore_bridge::pipe::{Config, PipeMailbox, Starting};
 use fly_paycore_bridge::ports::{Envelope, Incoming, Mailbox, Published, TransportSpec};
+use crate::connection::Way;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -49,6 +50,15 @@ pub struct Launcher {
     /// The owner's Tor switch: the transport speaks through Tor only, so
     /// while it is set there is no process.
     pub off: crate::chain::TorSwitch,
+}
+
+impl Launcher {
+    pub(crate) fn active_relays(&self) -> (String, String) {
+        self.off.route().and_then(|route| route.verified_relays)
+            .filter(|selection| selection.matches(&self.relay, &self.chat_relay))
+            .map_or_else(|| (self.relay.clone(), self.chat_relay.clone()),
+                |selection| selection.effective(&self.relay, &self.chat_relay))
+    }
 }
 
 /// What the transport is doing, for the interface.
@@ -105,6 +115,7 @@ pub const TOR_OFF: &str = "Tor is switched off";
 pub struct HostMailbox {
     launcher: Launcher,
     config: Config,
+    contacts_pending: bool,
     stage: Stage,
     report: SharedReport,
     /// The change of the bridges the process was started under (K201).
@@ -135,6 +146,7 @@ impl HostMailbox {
         let mut mailbox = HostMailbox {
             launcher: launcher.clone(),
             config,
+            contacts_pending: false,
             stage: Stage::Down(Instant::now()),
             report,
             turn: 0,
@@ -145,7 +157,7 @@ impl HostMailbox {
                 r.phase = Phase::Down;
                 r.error = Some("the saved messenger settings cannot be read".into());
             });
-        } else if !mailbox.without_tor() && crate::chain::tor_is_off(&mailbox.launcher.off) {
+        } else if mailbox.network_blocked() {
             mailbox.rest();
         } else {
             mailbox.launch();
@@ -156,19 +168,35 @@ impl HostMailbox {
     /// With Tor switched off: whatever ran is let go, and that is said.
     fn rest(&mut self) {
         self.stage = Stage::Off;
+        let reason = if self.launcher.off.way() == Some(Way::Pending) {
+            "a network connection has not been selected"
+        } else {
+            TOR_OFF
+        };
         update(&self.report, |r| {
             r.phase = Phase::Down;
-            r.error = Some(TOR_OFF.to_string());
+            r.error = Some(reason.to_string());
             r.problem = None;
         });
     }
 
     fn launch(&mut self) {
-        // read at every start: a change is taken up when the process is next started
-        self.config.tor_bridges = crate::tor_bridges::text();
+        self.config.tor_bridges = self.launcher.off.bridge_text();
+        (self.config.relay, self.config.chat_relay) = self.launcher.active_relays();
+        if let Some(way) = self.launcher.off.way() {
+            self.config.direct_chat = way == Way::Direct;
+            self.config.payments_without_tor = way == Way::Direct;
+            self.config.socks_proxy.clear();
+        }
         self.turn = crate::chain::bridges_turn(&self.launcher.off);
-        match PipeMailbox::spawn_begin(&self.launcher.program, &self.config, CALL_TIMEOUT) {
+        let started = if self.without_tor() {
+            PipeMailbox::spawn_begin_without_tor(&self.launcher.program, &self.config, CALL_TIMEOUT)
+        } else {
+            PipeMailbox::spawn_begin(&self.launcher.program, &self.config, CALL_TIMEOUT)
+        };
+        match started {
             Ok(starting) => {
+                self.contacts_pending = false;
                 self.stage = Stage::Starting(starting);
                 update(&self.report, |r| {
                     r.phase = Phase::Starting;
@@ -191,13 +219,12 @@ impl HostMailbox {
         });
     }
 
-    /// Move the state on and return the transport if it can be asked.
-    fn live(&mut self) -> Option<&mut PipeMailbox> {
+    fn advance_launch(&mut self) {
         // K193: the switch decides first, in both directions, at once
         if self.launcher.invalid_preferences {
-            return None;
+            return;
         }
-        match (!self.without_tor() && crate::chain::tor_is_off(&self.launcher.off), matches!(self.stage, Stage::Off)) {
+        match (self.network_blocked(), matches!(self.stage, Stage::Off)) {
             (true, false) => self.rest(),
             (false, true) => self.launch(),
             // K201: the bridges were changed - a new process, on the new lines, at once
@@ -214,7 +241,9 @@ impl HostMailbox {
                 None => {}
                 Some(Ok(mailbox)) => {
                     self.stage = Stage::Ready(mailbox);
-                    update(&self.report, |r| r.phase = Phase::Ready);
+                    if !self.contacts_pending {
+                        update(&self.report, |r| r.phase = Phase::Ready);
+                    }
                 }
                 Some(Err(why)) => self.down(why),
             },
@@ -227,6 +256,21 @@ impl HostMailbox {
                 if since.elapsed() >= self.launcher.retry {
                     self.launch();
                 }
+            }
+        }
+    }
+
+    /// Move the state on and return the transport if it can be asked.
+    fn live(&mut self) -> Option<&mut PipeMailbox> {
+        self.advance_launch();
+        if let Stage::Ready(mailbox) = &mut self.stage {
+            if self.contacts_pending {
+                if let Err(why) = mailbox.set_contacts(&self.config.contacts) {
+                    self.down(why);
+                    return None;
+                }
+                self.contacts_pending = false;
+                update(&self.report, |r| r.phase = Phase::Ready);
             }
         }
         match &mut self.stage {
@@ -243,9 +287,23 @@ impl Drop for HostMailbox {
 }
 
 impl HostMailbox {
-    fn without_tor(&self) -> bool { self.launcher.direct_chat || !self.launcher.socks_proxy.is_empty() }
+    fn network_blocked(&self) -> bool {
+        self.launcher.off.way().map_or_else(
+            || !self.without_tor() && crate::chain::tor_is_off(&self.launcher.off),
+            |way| way == Way::Pending,
+        )
+    }
 
-    fn chat_only(&self) -> bool { self.without_tor() && !self.launcher.payments_without_tor }
+    fn without_tor(&self) -> bool {
+        self.launcher.off.way().map_or_else(
+            || self.launcher.direct_chat || !self.launcher.socks_proxy.is_empty(),
+            |way| way == Way::Direct,
+        )
+    }
+
+    fn chat_only(&self) -> bool {
+        self.launcher.off.way().is_none() && self.without_tor() && !self.launcher.payments_without_tor
+    }
 
     fn publish_envelope(&mut self, envelope: &Envelope, chat: bool) -> Published {
         let Some(mailbox) = self.live() else { return Published::Busy };
@@ -261,6 +319,23 @@ impl HostMailbox {
 }
 
 impl Mailbox for HostMailbox {
+    fn poll_startup(&mut self) {
+        self.advance_launch();
+    }
+
+    fn ready_for_send(&mut self) -> bool {
+        self.live().is_some()
+    }
+
+    fn set_contacts(&mut self, contacts: &[[u8; 32]]) -> Result<(), String> {
+        if self.config.contacts != contacts {
+            self.config.contacts = contacts.to_vec();
+            self.contacts_pending = true;
+            let _ = self.live();
+        }
+        Ok(())
+    }
+
     fn note_reply_expiry_time(&mut self, time: u64) {
         if let Some(mailbox) = self.live() {
             mailbox.note_reply_expiry_time(time);

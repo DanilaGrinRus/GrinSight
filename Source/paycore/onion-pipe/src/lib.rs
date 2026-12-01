@@ -182,6 +182,8 @@ pub enum Event {
 
 /// The port: payments to and from an address through Tor.
 pub trait Onion {
+    /// Retire the connection before the host changes routes.
+    fn suspend_network(&mut self) {}
     /// Start posting `body` to the onion service of the address key `to`.
     /// `false`: not taken, nothing was sent. The outcome comes as
     /// [`Event::Posted`] with the same ticket.

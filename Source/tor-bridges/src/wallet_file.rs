@@ -1,0 +1,51 @@
+//! The legacy wallet bridge format. Shared by the editor and settings migration.
+use std::net::SocketAddr;
+
+pub(crate) const BUILT_IN: &str = include_str!("../../ui/app/tor/pt_config.json");
+pub(crate) const HEAD: &str = "# GrinSight: ";
+pub(crate) const MAX_LINES: usize = 32;
+pub(crate) const MAX_LINE: usize = 2048;
+
+/// The built-in bridges of one kind (`obfs4`, `snowflake`).
+pub(crate) fn built_in(kind: &str) -> Vec<String> {
+    let Ok(all) = serde_json::from_str::<serde_json::Value>(BUILT_IN) else { return Vec::new() };
+    let lines = all.get("bridges").and_then(|b| b.get(kind)).and_then(|k| k.as_array()).cloned().unwrap_or_default();
+    lines.iter().filter_map(|l| l.as_str()).filter(|l| looks_like_a_bridge(l)).map(str::to_string).collect()
+}
+
+/// Whether a line has the shape of a bridge line: an optional word
+/// `Bridge`, an optional transport name, `address:port`, a fingerprint of
+/// 40 hexadecimal digits, then `key=value` words. Plain characters only.
+pub(crate) fn looks_like_a_bridge(line: &str) -> bool {
+    if !line.bytes().all(|b| b == b' ' || b.is_ascii_graphic()) {
+        return false;
+    }
+    let mut words = line.split(' ').filter(|w| !w.is_empty()).peekable();
+    if words.peek().is_some_and(|w| w.eq_ignore_ascii_case("bridge")) {
+        words.next();
+    }
+    let Some(mut word) = words.next() else { return false };
+    if word.parse::<SocketAddr>().is_err() {
+        // a transport name, then the address
+        let named = word.bytes().enumerate().all(|(i, b)| b == b'_' || b.is_ascii_alphabetic() || (i > 0 && b.is_ascii_digit()));
+        if !named {
+            return false;
+        }
+        match words.next() {
+            Some(next) => word = next,
+            None => return false,
+        }
+    }
+    if word.parse::<SocketAddr>().is_err() {
+        return false;
+    }
+    let Some(print) = words.next() else { return false };
+    if print.len() != 40 || !print.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return false;
+    }
+    words.all(|w| w.split_once('=').is_some_and(|(key, _)| !key.is_empty()))
+}
+
+pub(crate) fn bridge_lines(text: &str) -> impl Iterator<Item = &str> {
+    text.lines().map(str::trim).filter(|line| !line.is_empty() && !line.starts_with('#'))
+}

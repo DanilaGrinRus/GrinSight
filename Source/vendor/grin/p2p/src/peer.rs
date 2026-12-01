@@ -126,21 +126,35 @@ impl Peer {
 	}
 
 	pub fn connect(
-		mut conn: TcpStream,
+		conn: TcpStream,
 		capab: Capabilities,
 		total_difficulty: Difficulty,
 		self_addr: PeerAddr,
 		hs: &Handshake,
 		adapter: Arc<dyn NetAdapter>,
 	) -> Result<Peer, Error> {
-		debug!("connect: handshaking with {:?}", conn.peer_addr());
-		let info = hs.initiate(capab, total_difficulty, self_addr, &mut conn);
+		let peer = PeerAddr(conn.peer_addr().map_err(Error::Connection)?);
+		Self::connect_to(conn, capab, total_difficulty, self_addr, peer, hs, adapter)
+	}
+
+	/// Connect over an already opened stream to an explicitly selected endpoint.
+	pub fn connect_to(
+		mut conn: TcpStream,
+		capab: Capabilities,
+		total_difficulty: Difficulty,
+		self_addr: PeerAddr,
+		peer: PeerAddr,
+		hs: &Handshake,
+		adapter: Arc<dyn NetAdapter>,
+	) -> Result<Peer, Error> {
+		debug!("connect: handshaking with {:?}", peer);
+		let info = hs.initiate_to(capab, total_difficulty, self_addr, peer, &mut conn);
 		match info {
 			Ok(info) => Ok(Peer::new(info, conn, adapter)?),
 			Err(e) => {
 				debug!(
 					"connect: handshaking with {:?} failed with error: {:?}",
-					conn.peer_addr(),
+					peer,
 					e
 				);
 				if let Err(e) = conn.shutdown(Shutdown::Both) {
