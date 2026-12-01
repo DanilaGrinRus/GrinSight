@@ -1,3 +1,19 @@
+# GrinSight 0.4.9A
+
+The chain syncs directly again while payments and messages stay on Tor, the connection check is patient with Snowflake, and sign-in no longer stalls. The Instrument theme in four colours, chat and board side by side in the main window, a lighter start, a two-tap payment to a contact, and Linux packages again.
+
+[Release notes](RELEASE-0.4.9A.md) · [Packages and signed manifest](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.4.9A)
+
+---
+
+# GrinSight 0.4.9
+
+Windows and Android. A classifieds board over Nostr, an exchange module for OrkoSwap over Tor, and TRON and Solana receiving addresses, all off until enabled.
+
+[Packages and signed manifest](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.4.9)
+
+---
+
 # GrinSight 0.4.8A
 
 Nostr can be enabled without locking the wallet. Chats keep the draft if sending fails, and two wallets can compare their six check words from the conversation.
