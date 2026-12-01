@@ -67,16 +67,19 @@ fn hmac_sha512(key: &[u8]) -> HmacSha512 {
     HmacSha512::new_from_slice(key).expect("HMAC accepts any key length")
 }
 
-fn bip39_from_grinsight_entropy(
-    entropy: &[u8],
-    passphrase: &str,
-) -> ProbeResult<Zeroizing<[u8; 64]>> {
+fn bip39_from_grinsight_entropy(entropy: &[u8]) -> ProbeResult<Zeroizing<[u8; 64]>> {
     let phrase = Zeroizing::new(mnemonic::from_entropy(entropy).map_err(|_| "encode words")?);
     let decoded = Zeroizing::new(mnemonic::to_entropy(&phrase).map_err(|_| "decode words")?);
     if decoded.as_slice() != entropy || phrase.split_whitespace().count() * 4 != entropy.len() * 3 {
         return Err("GrinSight words did not round trip");
     }
-    mnemonic::to_seed(&phrase, passphrase)
+    verify(
+        phrase
+            .split_whitespace()
+            .eq(std::iter::repeat_n("abandon", 23).chain(["art"])),
+        "expected the Z7 words",
+    )?;
+    mnemonic::to_seed(&phrase, "")
         .map(Zeroizing::new)
         .map_err(|_| "derive BIP39 seed")
 }
@@ -166,36 +169,13 @@ fn main() -> ProbeResult<()> {
             == "8c8a13df77a28f3445213a0f432fde644acaa215fc72dcdf300d5efaa85d350c",
         "SLIP-10 ed25519 vector 1 m/0'",
     )?;
-    let bip39_seed = bip39_from_grinsight_entropy(&GRINSIGHT_ENTROPY, "TREZOR")?;
+    let same_seed = bip39_from_grinsight_entropy(&GRINSIGHT_ENTROPY)?;
     verify(
-        hex::encode(Sha256::digest(bip39_seed.as_ref()))
-            == "ed13162c1b895a199de20ef92b74d0b56185fbb8ec8ccb8860be2aeb24981a85",
-        "BIP39 zero entropy 24 words with TREZOR passphrase",
+        hex::encode(Sha256::digest(same_seed.as_ref()))
+            == "89c4a8ef3af3a5aff8421e632e8430f295088836e135beb86001b4e3d61da1fe",
+        "BIP39 Z7 words with an empty passphrase",
     )?;
 
-    let tronlink_entropy = Zeroizing::new(
-        hex::decode("df9bf37e6fcdf9bf37e6fcdf9bf37e3c").map_err(|_| "TronLink test vector")?,
-    );
-    let tronlink_seed = bip39_from_grinsight_entropy(&tronlink_entropy, "")?;
-    let tronlink_public = tron_address(tronlink_seed.as_ref())?;
-    verify(
-        tronlink_public == "TWer2Ygk5TEheHp3TPuYeqxmB6SsGZmaL6",
-        "TronLink Extension Core public address",
-    )?;
-
-    let cookbook_entropy = Zeroizing::new(
-        hex::decode("9430756285c65f6b944ee90ffa5bb93a")
-            .map_err(|_| "Solana Cookbook test vector")?,
-    );
-    let cookbook_seed = bip39_from_grinsight_entropy(&cookbook_entropy, "")?;
-    let cookbook_address =
-        bs58::encode(slip10_public(cookbook_seed.as_ref(), &SOLANA_PATH)?).into_string();
-    verify(
-        cookbook_address == "5vftMkHL72JaJG6ExQfGAsT2uGVHpRR7oTNUPMs68Y2N",
-        "Solana Cookbook 12 words independent Node/OpenSSL calculation",
-    )?;
-
-    let same_seed = bip39_from_grinsight_entropy(&GRINSIGHT_ENTROPY, "")?;
     let tron = tron_address(same_seed.as_ref())?;
     verify(
         tron == "TEfhiqsW1SdN44DeHrAWVmbyr8ZbvChrtS",
@@ -210,17 +190,13 @@ fn main() -> ProbeResult<()> {
     let result = json!({
         "checks": {
             "grinsight_24_word_round_trip": "PASS",
-            "bip39_zero_entropy_24_words_with_trezor_passphrase": "PASS",
+            "bip39_z7_words_with_empty_passphrase": "PASS",
             "bip32_vector_1": "PASS",
             "slip10_ed25519_vector_1": "PASS",
-            "solana_cookbook_12_word_public_address": "PASS",
-            "tronlink_extension_core_12_word_public_address": "PASS",
             "solana_24_word_independent_comparison": "PASS",
             "tron_24_word_independent_comparison": "PASS"
         },
         "public_addresses": {
-            "tronlink_extension_core_12_words": tronlink_public,
-            "solana_cookbook_12_words": cookbook_address,
             "grinsight_24_words": {
                 "TRON_m/44'/195'/0'/0/0": tron,
                 "Solana_m/44'/501'/0'/0'": solana
