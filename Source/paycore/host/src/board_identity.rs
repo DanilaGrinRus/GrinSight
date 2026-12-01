@@ -1,10 +1,19 @@
 //! Public board identity only. The owner prepares the release record offline.
 use fly_paycore_board_pipe::BoardIdentity;
 
-const RELEASE_SIGNED_RECORD: &str = "";
-const RELEASE_PUBLIC_KEY: &str = "";
+// Owner board key created 01.12.2026; record signed offline by the owner.
+const RELEASE_SIGNED_RECORD: &str = r#"{"id":"49c0a95589d097836dac35aa9137ee4c4cc1590edf30deb9b7ad34ed62842edc","pubkey":"70d27b49dfb3e6c6cba5a7f322a2e6f0550312a0e20b6a8bc4894e878ca0b220","created_at":1796114612,"kind":30078,"tags":[["d","grinsight-board-v1"]],"content":"{\"name\":\"GrinSight\",\"rules\":\"Объявления о товарах, услугах и работе за GRIN. Никто не проверяет объявления и их авторов: сделка — между вами и автором. Не публикуйте личные данные других людей и незаконные предложения. Listings for goods, services and jobs paid in GRIN. Nobody checks listings or their authors: a deal is between you and the author. Do not post other people's personal data or illegal offers.\",\"relays\":[\"wss://relay.floonet.dev\",\"wss://relay.primal.net\",\"wss://relay.snort.social\"]}","sig":"9e17c58ed659354fd085c73ee3cb461fb41aa267a954ce2ee6fea97478e4b62a9af9d843d0ceed41af5ac409876f47fdf8671319b567d0328e6510327bf07017"}"#;
+const RELEASE_PUBLIC_KEY: &str =
+    "70d27b49dfb3e6c6cba5a7f322a2e6f0550312a0e20b6a8bc4894e878ca0b220";
 const REVOKED: &[&str] = &[];
-const DIRECT_RELAYS: &[&str] = &[];
+// Direct (no Tor) board relays, chosen 01.12.2026 from the 0.4.9 measurements.
+// None of them is a default chat relay; the board process also drops any that
+// matches the user's chat relays.
+const DIRECT_RELAYS: &[&str] = &[
+    "wss://relay.primal.net",
+    "wss://nostr.mom",
+    "wss://relay.snort.social",
+];
 
 #[cfg(all(feature = "release-package", not(feature = "test-chain")))]
 const _: () = assert!(
@@ -20,8 +29,11 @@ const _: () = assert!(
 const TEST_RECORD: &str = include_str!("board_test_record.json");
 
 pub(super) fn identity() -> Option<BoardIdentity> {
+    // Only release packages talk to the owner's board. Developer and test
+    // builds stay on the public test board, so test listings never reach it.
+    let release = cfg!(all(feature = "release-package", not(feature = "test-chain")));
     let (identifier, record, public_key) =
-        if RELEASE_PUBLIC_KEY.is_empty() && RELEASE_SIGNED_RECORD.is_empty() {
+        if !release || (RELEASE_PUBLIC_KEY.is_empty() && RELEASE_SIGNED_RECORD.is_empty()) {
             let value: serde_json::Value = serde_json::from_str(TEST_RECORD).ok()?;
             (
                 "grinsight-board-test",
@@ -48,4 +60,29 @@ pub(super) fn direct_relays() -> Vec<String> {
         .iter()
         .map(|relay| (*relay).to_owned())
         .collect()
+}
+
+#[cfg(test)]
+mod release_record_tests {
+    use super::{DIRECT_RELAYS, RELEASE_PUBLIC_KEY, RELEASE_SIGNED_RECORD};
+
+    #[test]
+    fn release_record_matches_the_owner_key_and_board() -> Result<(), String> {
+        let event: serde_json::Value =
+            serde_json::from_str(RELEASE_SIGNED_RECORD).map_err(|e| e.to_string())?;
+        assert_eq!(event.get("pubkey").and_then(|v| v.as_str()), Some(RELEASE_PUBLIC_KEY));
+        assert_eq!(event.get("kind").and_then(|v| v.as_u64()), Some(30078));
+        assert_eq!(
+            event.pointer("/tags/0/1").and_then(|v| v.as_str()),
+            Some("grinsight-board-v1")
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn direct_relays_never_reuse_default_chat_relays() {
+        for relay in DIRECT_RELAYS {
+            assert!(!crate::connection::DEFAULT_RELAYS.lines().any(|chat| chat == *relay), "{relay}");
+        }
+    }
 }

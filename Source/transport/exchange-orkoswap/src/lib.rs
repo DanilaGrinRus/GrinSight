@@ -131,13 +131,8 @@ fn credentials(username: &Secret, password: &Secret, totp: &Secret) -> bool {
     let username = username.expose();
     let password = password.expose();
     let totp = totp.expose();
-    let valid_code = totp.is_empty()
-        || valid_totp(totp)
-        || totp.split_once('-').is_some_and(|(first, last)| {
-            [first, last].into_iter().all(|part| {
-                part.len() == 5 && part.bytes().all(|byte| byte.is_ascii_alphanumeric())
-            })
-        });
+    // Б6: the 2FA code is mandatory; recovery codes are used on the site.
+    let valid_code = valid_totp(totp);
     (3..=32).contains(&username.len())
         && simple_id(username)
         && (1..=512).contains(&password.len())

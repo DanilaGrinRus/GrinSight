@@ -1334,7 +1334,8 @@ fn exchange_login(
         || username.len() > 128
         || password.is_empty()
         || password.len() > 512
-        || (!code.is_empty() && (code.len() != 6 || !code.bytes().all(|b| b.is_ascii_digit())))
+        || code.len() != 6
+        || !code.bytes().all(|b| b.is_ascii_digit())
     {
         m.set_exchange_error("invalid".into());
         return;

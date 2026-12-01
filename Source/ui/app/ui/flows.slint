@@ -409,6 +409,8 @@ export component Sheet inherits Rectangle {
     in property <string> footer-total;
     in property <string> footer-hint;
     in property <string> footer-cancel;
+    // Cancelling a payment is destructive; closing a form is not.
+    in property <bool> footer-cancel-danger: true;
     in property <bool> footer-enabled: true;
     in property <bool> footer-busy;
     in property <bool> footer-hold;
@@ -501,8 +503,8 @@ export component Sheet inherits Rectangle {
             }
             if root.footer-hint != "": Muted { text: root.footer-hint; font-size: 12px; horizontal-alignment: center; }
             if root.footer-cancel != "": Btn {
-                kind: danger;
-                danger-quiet: true;
+                kind: root.footer-cancel-danger ? BtnKind.danger : BtnKind.outline;
+                danger-quiet: root.footer-cancel-danger;
                 text: root.footer-cancel;
                 enabled: !root.footer-busy;
                 clicked => { root.footer-cancelled(); }

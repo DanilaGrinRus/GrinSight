@@ -11,3 +11,9 @@ key.properties
 local.properties
 
 /build-047A-*/
+
+# Offline Cargo sets prepared by Source/tools-audit/release-cargo-sources.py
+/Source/vendor-crates/
+/Source/ui/vendor-crates/
+/Source/transport/vendor-sets/
+__pycache__/

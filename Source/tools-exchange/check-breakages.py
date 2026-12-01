@@ -34,6 +34,11 @@ CASES = [
         "src/model.rs", "if status.kill_switch {", "if status.kill_switch && !cfg!(test) {",
     ),
     (
+        "allow login without a 2FA code",
+        TRANSPORT, HELPER_TEST, "tests::login_requires_six_digit_two_factor_code",
+        "src/lib.rs", "let valid_code = valid_totp(totp);", "let valid_code = totp.is_empty() || valid_totp(totp);",
+    ),
+    (
         "accept a malformed login reply",
         TRANSPORT, HELPER_TEST, "tests::bearer_is_validated_and_handed_to_host_only_when_requested",
         "src/model.rs", '#[serde(rename = "totp_enabled")]', '#[serde(rename = "totp_enabled", default)]',

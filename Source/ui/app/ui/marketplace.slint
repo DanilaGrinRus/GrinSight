@@ -569,6 +569,7 @@ export component BoardCompose inherits Sheet {
     close => { Marketplace.compose = false; }
     footer-label: root.editing ? @tr("Publish") : "";
     footer-cancel: @tr("Cancel");
+    footer-cancel-danger: false;
     footer-cancelled => { Marketplace.compose = false; }
     footer-enabled: Marketplace.board-phase == "ready" && root.listing-title != ""
         && root.description-count > 0 && root.description-count <= root.description-limit
@@ -609,8 +610,11 @@ export component BoardCompose inherits Sheet {
                 horizontal-stretch: 1;
                 MarketHeading { text: @tr("Price"); }
                 Choice { text: @tr("Amount in GRIN"); chosen: !root.negotiable; clicked => { root.negotiable = false; } }
-                if !root.negotiable: Field { label: @tr("Price in GRIN"); text <=> root.price; mono: true; }
+                if !root.negotiable: Field { label: @tr("Price in GRIN"); text <=> root.price; mono: true; vertical-stretch: 0; }
                 Choice { text: @tr("Negotiable"); chosen: root.negotiable; clicked => { root.negotiable = true; } }
+                // The place column is taller; the spare height goes below, not
+                // between the price label and its field.
+                Rectangle { vertical-stretch: 1; }
             }
             VerticalLayout {
                 col: root.compact ? 0 : 1; row: root.compact ? 1 : 0;

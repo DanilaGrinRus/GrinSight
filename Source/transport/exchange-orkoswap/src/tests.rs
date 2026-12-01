@@ -660,3 +660,13 @@ async fn cancelling_requires_the_same_current_offer() -> io::Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn login_requires_six_digit_two_factor_code() {
+    let user = Secret::new("synthetic".into());
+    let pass = Secret::new("fixture".into());
+    assert!(credentials(&user, &pass, &Secret::new("123456".into())));
+    for bad in ["", "12345", "abcde-fghij", "12345a"] {
+        assert!(!credentials(&user, &pass, &Secret::new(bad.into())), "{bad:?}");
+    }
+}

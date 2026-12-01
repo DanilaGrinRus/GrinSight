@@ -465,8 +465,7 @@ impl Service {
             || self
                 .asset_amount("min_withdrawal")
                 .is_none_or(|minimum| amount < minimum)
-            || totp.expose().len() != 6
-            || !totp.expose().bytes().all(|byte| byte.is_ascii_digit())
+            || !six_digit_code(totp.expose())
         {
             return Err(error("exchange_withdraw_unavailable"));
         }
@@ -617,9 +616,7 @@ impl Service {
             } = serde_json::from_str(wire).map_err(|_| bad_params("exchange login"))?;
             if !(1..=128).contains(&username.expose().len())
                 || !(1..=512).contains(&password.expose().len())
-                || (!totp.expose().is_empty()
-                    && (totp.expose().len() != 6
-                        || !totp.expose().bytes().all(|byte| byte.is_ascii_digit())))
+                || !six_digit_code(totp.expose())
             {
                 return Err(bad_params("exchange login"));
             }
@@ -901,6 +898,25 @@ impl Service {
                 let token = Secret::new(token.expose().into());
                 let _ = self.start(Work::Restore, Request::RestoreSession { token });
             }
+        }
+    }
+}
+
+/// Б6/Б8: login and every withdrawal need a fresh six-digit 2FA code.
+/// An empty or malformed code never reaches the exchange.
+fn six_digit_code(code: &str) -> bool {
+    code.len() == 6 && code.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+#[cfg(test)]
+mod two_factor_tests {
+    use super::six_digit_code;
+
+    #[test]
+    fn two_factor_code_is_required_and_six_digits() {
+        assert!(six_digit_code("123456"));
+        for bad in ["", "12345", "1234567", "12345a", "abcde-fghij", " 23456"] {
+            assert!(!six_digit_code(bad), "{bad:?}");
         }
     }
 }
