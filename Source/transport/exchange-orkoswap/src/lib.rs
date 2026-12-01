@@ -1,0 +1,518 @@
+//! Isolated OrkoSwap transport on GrinSight's dedicated Tor client.
+#![forbid(unsafe_code)]
+#![deny(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    clippy::cast_possible_truncation
+)]
+
+mod http;
+mod model;
+
+#[cfg(feature = "native-tor")]
+pub use http::TorApi;
+pub use http::{account_request, request, AccountCall, Api, Endpoint, Failure, Reply};
+
+use fly_paycore_exchange_pipe::{
+    simple_id, Amount, ErrorCode, Request, Response, Secret, WithdrawalOffer,
+};
+use std::time::{Duration, SystemTime};
+use tokio::time::Instant;
+
+const MIN_INTERVAL: Duration = Duration::from_secs(2);
+const PUBLIC_FOREGROUND: Duration = Duration::from_secs(5);
+const PUBLIC_BACKGROUND: Duration = Duration::from_secs(10);
+
+pub struct Client<A> {
+    api: A,
+    rate: Rate,
+    next_snapshot: Option<Instant>,
+    next_market: Option<Instant>,
+    session: Option<Secret>,
+    offer: Option<ActiveOffer>,
+    wait_to_withdraw_until: Option<Instant>,
+}
+
+struct ActiveOffer {
+    finish_key: Secret,
+    slate_id: String,
+    amount: Amount,
+    fee: Amount,
+    receive: Amount,
+    expires_at: u64,
+    deadline: Instant,
+}
+
+impl ActiveOffer {
+    fn new(offer: &WithdrawalOffer, began: Instant, started_at: u64) -> Result<Self, Failure> {
+        let deadline = began
+            .checked_add(Duration::from_secs(
+                offer.expires_at.saturating_sub(started_at),
+            ))
+            .ok_or(Failure::InvalidResponse)?;
+        Ok(Self {
+            finish_key: Secret::new(offer.finish_key.expose().to_owned()),
+            slate_id: offer.slate_id.clone(),
+            amount: offer.amount,
+            fee: offer.fee,
+            receive: offer.receive,
+            expires_at: offer.expires_at,
+            deadline,
+        })
+    }
+
+    fn valid(&self, key: &Secret, now: u64) -> bool {
+        self.finish_key.expose() == key.expose()
+            && now < self.expires_at
+            && Instant::now() < self.deadline
+    }
+}
+
+struct Rate {
+    next: Instant,
+    cooldown: Option<(Option<Instant>, bool)>,
+}
+
+fn left(until: Instant) -> u64 {
+    let remaining = until.saturating_duration_since(Instant::now());
+    remaining
+        .as_secs()
+        .saturating_add(u64::from(remaining.subsec_nanos() != 0))
+}
+
+fn now_unix() -> Result<u64, Failure> {
+    SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map(|span| span.as_secs())
+        .map_err(|_| Failure::Unavailable)
+}
+
+impl Rate {
+    async fn wait(&mut self) -> Result<(), Failure> {
+        if let Some((until, known)) = self.cooldown {
+            if until.is_none_or(|until| left(until) > 0) {
+                return Err(Failure::RateLimited(
+                    known.then_some(until.map_or(u64::MAX, left)),
+                ));
+            }
+            self.cooldown = None;
+        }
+        tokio::time::sleep_until(self.next).await;
+        let now = Instant::now();
+        self.next = now.checked_add(MIN_INTERVAL).ok_or(Failure::Unavailable)?;
+        Ok(())
+    }
+
+    fn note(&mut self, result: Result<Reply, Failure>) -> Result<Reply, Failure> {
+        if let Err(Failure::RateLimited(server)) = result {
+            // If the time exceeds the clock's range, keep the service inhibited.
+            let now = Instant::now();
+            let secs = server.unwrap_or(PUBLIC_BACKGROUND.as_secs());
+            let until = now.checked_add(Duration::from_secs(secs).max(MIN_INTERVAL));
+            self.cooldown = Some((until, server.is_some()));
+        }
+        result
+    }
+}
+
+async fn account<A: Api>(
+    api: &mut A,
+    rate: &mut Rate,
+    call: AccountCall<'_>,
+) -> Result<Reply, Failure> {
+    rate.wait().await?;
+    rate.note(api.account(call).await)
+}
+
+fn credentials(username: &Secret, password: &Secret, totp: &Secret) -> bool {
+    let username = username.expose();
+    let password = password.expose();
+    let totp = totp.expose();
+    let valid_code = totp.is_empty()
+        || valid_totp(totp)
+        || totp.split_once('-').is_some_and(|(first, last)| {
+            [first, last].into_iter().all(|part| {
+                part.len() == 5 && part.bytes().all(|byte| byte.is_ascii_alphanumeric())
+            })
+        });
+    (3..=32).contains(&username.len())
+        && simple_id(username)
+        && (1..=512).contains(&password.len())
+        && valid_code
+}
+
+fn valid_totp(code: &str) -> bool {
+    code.len() == 6 && code.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+fn write_result<T>(result: Result<T, Failure>) -> Result<T, Failure> {
+    result.map_err(|failure| match failure {
+        Failure::Unavailable | Failure::InvalidResponse => Failure::OutcomeUnknown,
+        other => other,
+    })
+}
+
+impl<A: Api> Client<A> {
+    pub fn new(api: A) -> Self {
+        Self {
+            api,
+            rate: Rate {
+                next: Instant::now(),
+                cooldown: None,
+            },
+            next_snapshot: None,
+            next_market: None,
+            session: None,
+            offer: None,
+            wait_to_withdraw_until: None,
+        }
+    }
+
+    async fn fetch(&mut self, endpoint: Endpoint) -> Result<Reply, Failure> {
+        self.rate.wait().await?;
+        self.rate.note(self.api.fetch(endpoint).await)
+    }
+
+    pub async fn handle(&mut self, request: Request) -> Response {
+        let result = match request {
+            Request::PublicSnapshot { foreground } => {
+                if let Some(seconds) = poll_slot(&mut self.next_snapshot, foreground) {
+                    return Response::rate_limited(seconds, false);
+                }
+                self.snapshot().await
+            }
+            Request::Market { market, foreground } => {
+                if !simple_id(&market) {
+                    return Response::error(ErrorCode::Invalid);
+                }
+                if let Some(seconds) = poll_slot(&mut self.next_market, foreground) {
+                    return Response::rate_limited(seconds, false);
+                }
+                self.market(market).await
+            }
+            Request::Login {
+                username,
+                password,
+                totp,
+                remember,
+            } => self.login(&username, &password, &totp, remember).await,
+            Request::RestoreSession { token } => self.restore(token).await,
+            Request::Logout => self.logout().await,
+            Request::Balances => self.balances().await,
+            Request::Deposit { amount, slatepack } => self.deposit(amount, &slatepack).await,
+            Request::WithdrawStart { amount, totp } => self.withdraw_start(amount, &totp).await,
+            Request::WithdrawFinish {
+                finish_key,
+                slatepack,
+            } => self.withdraw_finish(&finish_key, &slatepack).await,
+            Request::WithdrawCancel { finish_key } => self.withdraw_cancel(&finish_key).await,
+            // Wallet signing and the durable order journal have their own
+            // gates in the host. Only enabled workflows are dispatched here.
+            _ => return Response::error(ErrorCode::Unsupported),
+        };
+        match result {
+            Ok(response) => response,
+            Err(Failure::Unavailable) => Response::error(ErrorCode::Unavailable),
+            Err(Failure::InvalidResponse) => Response::error(ErrorCode::ResponseInvalid),
+            Err(Failure::InvalidCredentials) => Response::error(ErrorCode::Invalid),
+            Err(Failure::SessionExpired) => {
+                self.session = None;
+                self.offer = None;
+                Response::error(ErrorCode::SessionExpired)
+            }
+            Err(Failure::Unsupported) => Response::error(ErrorCode::Unsupported),
+            Err(Failure::OutcomeUnknown) => Response::error(ErrorCode::OutcomeUnknown),
+            Err(Failure::RateLimited(secs)) => {
+                let next = self
+                    .rate
+                    .cooldown
+                    .and_then(|(until, _)| until)
+                    .map_or(u64::MAX, left);
+                Response::rate_limited(next, secs.is_some())
+            }
+        }
+    }
+
+    async fn login(
+        &mut self,
+        username: &Secret,
+        password: &Secret,
+        totp: &Secret,
+        remember: bool,
+    ) -> Result<Response, Failure> {
+        if !credentials(username, password, totp) {
+            return Err(Failure::InvalidCredentials);
+        }
+        if self.session.is_some() {
+            return Err(Failure::InvalidCredentials);
+        }
+        let reply = account(
+            &mut self.api,
+            &mut self.rate,
+            AccountCall::Login {
+                username,
+                password,
+                totp,
+            },
+        )
+        .await?;
+        let token = model::token(&reply)?;
+        let saved = remember.then(|| Secret::new(token.expose().to_owned()));
+        self.session = Some(token);
+        Ok(Response::Session {
+            active: true,
+            token: saved,
+        })
+    }
+
+    async fn restore(&mut self, token: Secret) -> Result<Response, Failure> {
+        if self.session.is_some() || !http::valid_token(&token) {
+            return Err(Failure::InvalidCredentials);
+        }
+        let reply = account(
+            &mut self.api,
+            &mut self.rate,
+            AccountCall::Balances { token: &token },
+        )
+        .await?;
+        model::balances(&reply)?;
+        self.session = Some(token);
+        Ok(Response::Session {
+            active: true,
+            token: None,
+        })
+    }
+
+    async fn balances(&mut self) -> Result<Response, Failure> {
+        let token = self.session.as_ref().ok_or(Failure::SessionExpired)?;
+        let reply = account(
+            &mut self.api,
+            &mut self.rate,
+            AccountCall::Balances { token },
+        )
+        .await?;
+        Ok(Response::Balances {
+            assets: model::balances(&reply)?,
+        })
+    }
+
+    async fn logout(&mut self) -> Result<Response, Failure> {
+        self.offer = None;
+        if let Some(token) = self.session.take() {
+            let _ = account(
+                &mut self.api,
+                &mut self.rate,
+                AccountCall::Logout { token: &token },
+            )
+            .await;
+        }
+        Ok(Response::Session {
+            active: false,
+            token: None,
+        })
+    }
+
+    async fn grin_ready(&mut self, amount: Amount, withdrawal: bool) -> Result<(), Failure> {
+        if self.session.is_none() {
+            return Err(Failure::SessionExpired);
+        }
+        let state = self.fetch(Endpoint::Status).await?;
+        let fees = self.fetch(Endpoint::Fees).await?;
+        if model::grin_ready(&state, &fees, withdrawal, amount)? {
+            Ok(())
+        } else {
+            Err(Failure::InvalidCredentials)
+        }
+    }
+
+    async fn deposit(&mut self, amount: Amount, slatepack: &Secret) -> Result<Response, Failure> {
+        if !amount.is_positive() || !model::slatepack(slatepack) {
+            return Err(Failure::InvalidCredentials);
+        }
+        self.grin_ready(amount, false).await?;
+        let token = self.session.as_ref().ok_or(Failure::SessionExpired)?;
+        let result = account(
+            &mut self.api,
+            &mut self.rate,
+            AccountCall::Deposit { token, slatepack },
+        )
+        .await;
+        let reply = write_result(result)?;
+        let answer = write_result(model::deposit(&reply, amount))?;
+        Ok(Response::DepositAnswer {
+            amount: answer.amount,
+            slatepack: answer.slatepack,
+        })
+    }
+
+    async fn withdraw_start(&mut self, amount: Amount, totp: &Secret) -> Result<Response, Failure> {
+        if !amount.is_positive() || !valid_totp(totp.expose()) {
+            return Err(Failure::InvalidCredentials);
+        }
+        if self
+            .wait_to_withdraw_until
+            .is_some_and(|until| Instant::now() < until)
+            || self
+                .offer
+                .as_ref()
+                .is_some_and(|offer| Instant::now() < offer.deadline)
+        {
+            return Err(Failure::OutcomeUnknown);
+        }
+        self.grin_ready(amount, true).await?;
+        let token = self.session.as_ref().ok_or(Failure::SessionExpired)?;
+        let now = now_unix()?;
+        let began = Instant::now();
+        let result = account(
+            &mut self.api,
+            &mut self.rate,
+            AccountCall::WithdrawStart {
+                token,
+                amount,
+                totp,
+            },
+        )
+        .await;
+        let offered = write_result(result)
+            .and_then(|reply| write_result(model::withdrawal(&reply, amount, now, now_unix()?)));
+        if matches!(&offered, Err(Failure::OutcomeUnknown)) {
+            self.wait_to_withdraw_until = Instant::now().checked_add(Duration::from_secs(600));
+        }
+        let offer = offered?;
+        self.offer = Some(ActiveOffer::new(&offer, began, now)?);
+        Ok(Response::Withdrawal { offer })
+    }
+
+    async fn withdraw_finish(
+        &mut self,
+        finish_key: &Secret,
+        slatepack: &Secret,
+    ) -> Result<Response, Failure> {
+        if !model::slatepack(slatepack) {
+            return Err(Failure::InvalidCredentials);
+        }
+        let now = now_unix()?;
+        if !self
+            .offer
+            .as_ref()
+            .is_some_and(|offer| offer.valid(finish_key, now))
+        {
+            return Err(Failure::InvalidCredentials);
+        }
+        let token = self.session.as_ref().ok_or(Failure::SessionExpired)?;
+        self.rate.wait().await?;
+        let now = now_unix()?;
+        if !self
+            .offer
+            .as_ref()
+            .is_some_and(|offer| offer.valid(finish_key, now))
+        {
+            return Err(Failure::InvalidCredentials);
+        }
+        let offer = self.offer.take().ok_or(Failure::InvalidCredentials)?;
+        let result = self
+            .api
+            .account(AccountCall::WithdrawFinish {
+                token,
+                finish_key,
+                slatepack,
+            })
+            .await;
+        let response = write_result(self.rate.note(result))
+            .and_then(|reply| write_result(model::submitted(&reply, offer.fee, offer.receive)));
+        if matches!(&response, Err(Failure::OutcomeUnknown)) {
+            self.wait_to_withdraw_until = Instant::now().checked_add(Duration::from_secs(600));
+        }
+        let outcome = response?;
+        Ok(Response::WithdrawalSubmitted {
+            withdrawal_id: outcome.withdrawal_id,
+            status: outcome.status,
+            fee: outcome.fee,
+            receive: outcome.receive,
+        })
+    }
+
+    async fn withdraw_cancel(&mut self, finish_key: &Secret) -> Result<Response, Failure> {
+        let now = now_unix()?;
+        let offer = self
+            .offer
+            .as_ref()
+            .filter(|offer| offer.valid(finish_key, now))
+            .ok_or(Failure::InvalidCredentials)?;
+        let token = self.session.as_ref().ok_or(Failure::SessionExpired)?;
+        let list = account(
+            &mut self.api,
+            &mut self.rate,
+            AccountCall::Withdrawals { token },
+        )
+        .await?;
+        if !model::current_offer(&list, &offer.slate_id, offer.amount, now_unix()?)? {
+            return Err(Failure::InvalidCredentials);
+        }
+        self.rate.wait().await?;
+        if !offer.valid(finish_key, now_unix()?) {
+            return Err(Failure::InvalidCredentials);
+        }
+        self.offer = None;
+        let result = self
+            .api
+            .account(AccountCall::WithdrawCancel { token })
+            .await;
+        let response = write_result(self.rate.note(result))?;
+        if response.body.is_empty() {
+            Ok(Response::Acknowledged)
+        } else {
+            Err(Failure::OutcomeUnknown)
+        }
+    }
+
+    async fn snapshot(&mut self) -> Result<Response, Failure> {
+        let markets = model::markets(&self.fetch(Endpoint::Markets).await?)?;
+        let status = self.fetch(Endpoint::Status).await?;
+        let fees = self.fetch(Endpoint::Fees).await?;
+        let reserves = self.fetch(Endpoint::Reserves).await?;
+        let (assets, zero_fee_trading) = model::assets(&status, &fees, &reserves)?;
+        Ok(Response::PublicSnapshot {
+            markets,
+            assets,
+            checked_at: now_unix()?,
+            zero_fee_trading,
+        })
+    }
+
+    async fn market(&mut self, market: String) -> Result<Response, Failure> {
+        let depth = model::depth(&self.fetch(Endpoint::Depth(market.clone())).await?)?;
+        let trades = self.fetch(Endpoint::Trades(market.clone())).await?;
+        let now = now_unix()?;
+        let (status, traded_at, price) = model::price(&trades, now)?;
+        Ok(Response::Market {
+            market,
+            checked_at: now,
+            traded_at,
+            status,
+            price,
+            bids: depth.bids,
+            asks: depth.asks,
+        })
+    }
+}
+
+fn poll_slot(next: &mut Option<Instant>, foreground: bool) -> Option<u64> {
+    let now = Instant::now();
+    if let Some(seconds) = next.map(left).filter(|seconds| *seconds > 0) {
+        return Some(seconds);
+    }
+    let interval = if foreground {
+        PUBLIC_FOREGROUND
+    } else {
+        PUBLIC_BACKGROUND
+    };
+    *next = now.checked_add(interval);
+    None
+}
+
+#[cfg(test)]
+mod tests;

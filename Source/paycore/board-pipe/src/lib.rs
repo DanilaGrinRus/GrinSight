@@ -1,0 +1,327 @@
+//! Messages between the wallet and the isolated classifieds transport.
+#![forbid(unsafe_code)]
+#![deny(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    clippy::cast_possible_truncation
+)]
+
+use fly_paycore_pipe_link::{
+    read_frame, read_hello, write_failed, write_frame, write_ready, Exchange, Link,
+};
+use serde::{Deserialize, Serialize};
+use std::{io, path::Path, time::Duration};
+use zeroize::{Zeroize, Zeroizing};
+
+pub const MAX_FRAME: usize = 256 * 1024;
+pub const MAX_EVENT: usize = 8 * 1024;
+pub const MAX_FEED: usize = 500;
+pub const PAGE_SIZE: usize = 16;
+pub const PROOF_BITS: u16 = 16;
+pub const LISTING_SECS: u64 = 30 * 86_400;
+pub const WIDE_SECS: u64 = 7 * 86_400;
+const VERSION: u8 = 1;
+const REQUEST: u8 = 0x20;
+const RESPONSE: u8 = 0xa0;
+const POLL_BUDGET: Duration = Duration::from_millis(1);
+const CALL_BUDGET: Duration = Duration::from_secs(45);
+
+#[derive(Clone, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum Route {
+    Tor { bridges: String },
+    Direct,
+}
+
+#[derive(Clone, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct BoardIdentity {
+    pub public_key: String,
+    pub record: String,
+    pub revoked: Vec<String>,
+    pub identifier: String,
+}
+
+#[derive(Clone, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Config {
+    pub route: Route,
+    pub identity: BoardIdentity,
+    pub tor_relays: Vec<String>,
+    pub chat_relays: Vec<String>,
+    pub direct_relays: Vec<String>,
+    pub data_dir: String,
+}
+
+#[derive(Clone, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(transparent)]
+pub struct Key(pub [u8; 32]);
+
+impl Drop for Key {
+    fn drop(&mut self) {
+        self.0.zeroize();
+    }
+}
+
+#[derive(Clone, Copy, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Category {
+    Sell,
+    Buy,
+    Swap,
+    Services,
+    Work,
+}
+
+impl Category {
+    pub const fn tag(self) -> &'static str {
+        match self {
+            Self::Sell => "sell",
+            Self::Buy => "buy",
+            Self::Swap => "swap",
+            Self::Services => "services",
+            Self::Work => "work",
+        }
+    }
+}
+
+#[derive(Clone, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Draft {
+    pub title: String,
+    pub text: String,
+    pub category: Category,
+    #[serde(default)]
+    pub price: Option<String>,
+    #[serde(default)]
+    pub location: Option<String>,
+    #[serde(default)]
+    pub tags: Vec<String>,
+}
+
+#[derive(Clone, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Listing {
+    /// Stable local identifier derived from the author and the NIP-01 d tag.
+    pub id: String,
+    pub event_id: String,
+    pub author: String,
+    pub identifier: String,
+    pub title: String,
+    pub text: String,
+    pub category: Option<Category>,
+    pub price: Option<String>,
+    pub location: Option<String>,
+    pub tags: Vec<String>,
+    pub created_at: u64,
+    pub expires_at: u64,
+    pub sold: bool,
+    pub others: bool,
+}
+
+#[derive(Clone, Copy, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Edit {
+    Publish,
+    Extend,
+    Withdraw,
+}
+
+#[derive(Clone, Copy, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MessageKind {
+    Text,
+    ContactCard,
+    GlauxOffer,
+}
+
+#[derive(Clone, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Message {
+    pub kind: MessageKind,
+    pub text: String,
+}
+
+/// Only per-listing and per-reply signing keys cross this boundary.
+#[derive(Deserialize, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Request {
+    Feed {
+        others: bool,
+        offset: Option<usize>,
+    },
+    Publish {
+        edit: Edit,
+        key: Key,
+        identifier: String,
+        draft: Draft,
+        locale: String,
+        published_at: Option<u64>,
+        previous_created_at: Option<u64>,
+        direct_confirmed: bool,
+    },
+    Reply {
+        key: Key,
+        recipient: String,
+        listing: String,
+        message: Message,
+        direct_confirmed: bool,
+    },
+    NextIncoming {
+        key: Key,
+        listing: String,
+        since: u64,
+    },
+    Done {
+        id: String,
+    },
+    BoardRecord,
+}
+
+#[derive(Clone, Copy, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Delivery {
+    Accepted,
+    Unknown,
+    Refused,
+}
+
+#[derive(Clone, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Response {
+    Feed {
+        listings: Vec<Listing>,
+        next: Option<usize>,
+    },
+    Published {
+        status: Delivery,
+        deletion: Option<Delivery>,
+        listing: Listing,
+    },
+    Sent {
+        status: Delivery,
+        id: String,
+    },
+    Incoming {
+        id: String,
+        outer_id: String,
+        sender: String,
+        listing: String,
+        created_at: u64,
+        message: Message,
+    },
+    Empty,
+    BoardRecord {
+        record: String,
+    },
+    Error {
+        code: ErrorCode,
+    },
+}
+
+#[derive(Clone, Copy, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ErrorCode {
+    BadRequest,
+    Unavailable,
+    DirectConsent,
+    Cancelled,
+}
+
+fn invalid() -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, "invalid board frame")
+}
+
+fn encode<T: Serialize>(value: &T) -> io::Result<Zeroizing<Vec<u8>>> {
+    let bytes = Zeroizing::new(serde_json::to_vec(value).map_err(|_| invalid())?);
+    if bytes.len() >= MAX_FRAME {
+        return Err(invalid());
+    }
+    Ok(bytes)
+}
+
+fn decode<T: for<'a> Deserialize<'a>>(frame: &[u8]) -> io::Result<T> {
+    serde_json::from_slice(frame).map_err(|_| invalid())
+}
+
+pub struct Starting(fly_paycore_pipe_link::Starting);
+
+impl Starting {
+    pub fn poll(&mut self) -> Option<Result<PipeBoard, String>> {
+        self.0.poll().map(|result| result.map(PipeBoard))
+    }
+}
+
+pub struct PipeBoard(Link);
+
+impl PipeBoard {
+    pub fn spawn_begin(program: &Path, config: &Config) -> Result<Starting, String> {
+        let payload = encode(config).map_err(|e| e.to_string())?;
+        let mut hello = Zeroizing::new(vec![VERSION]);
+        hello.extend_from_slice(&payload);
+        Link::spawn_begin(
+            program,
+            &mut hello,
+            VERSION,
+            Duration::from_secs(150),
+            MAX_FRAME,
+        )
+        .map(Starting)
+    }
+
+    pub fn alive(&self) -> bool {
+        self.0.alive()
+    }
+
+    pub fn begin(&mut self, request: &Request) -> bool {
+        encode(request).is_ok_and(|value| self.0.begin_exchange(REQUEST, &value, CALL_BUDGET))
+    }
+
+    pub fn poll(&mut self) -> Option<io::Result<Response>> {
+        match self.0.wait_exchange(POLL_BUDGET) {
+            Exchange::Pending => None,
+            Exchange::Complete(Some((RESPONSE, payload))) => {
+                let response = decode(&Zeroizing::new(payload));
+                if response.is_err() {
+                    self.0.hang_up();
+                }
+                Some(response)
+            }
+            _ => {
+                self.0.hang_up();
+                Some(Err(invalid()))
+            }
+        }
+    }
+}
+
+/// One request at a time over the link. The caller's async link handles
+/// latency and cancellation by dropping the child without waiting for a relay.
+pub fn serve<T>(
+    reader: &mut dyn io::Read,
+    writer: &mut dyn io::Write,
+    start: impl FnOnce(Config) -> Result<T, &'static str>,
+    mut handle: impl FnMut(&mut T, Request) -> Response,
+) -> io::Result<()> {
+    let hello = Zeroizing::new(read_hello(reader, MAX_FRAME)?);
+    let Some((&VERSION, body)) = hello.split_first() else {
+        return Err(invalid());
+    };
+    let mut state = match start(decode(body)?) {
+        Ok(state) => state,
+        Err(reason) => return write_failed(writer, reason, MAX_FRAME),
+    };
+    write_ready(writer, VERSION, MAX_FRAME)?;
+    while let Some((tag, payload)) = read_frame(reader, MAX_FRAME)? {
+        let payload = Zeroizing::new(payload);
+        if tag != REQUEST {
+            return Err(invalid());
+        }
+        let response = handle(&mut state, decode(&payload)?);
+        write_frame(writer, RESPONSE, &encode(&response)?, MAX_FRAME)?;
+    }
+    Ok(())
+}

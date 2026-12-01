@@ -32,6 +32,7 @@ mod connection;
 pub(crate) fn release_recipe() -> Option<(bool, Arc<str>)> { connection::release_recipe() }
 pub(crate) fn selected_release_route() -> Option<bool> { release_recipe().map(|(direct, _)| direct) }
 mod glaux;
+mod marketplace;
 mod card_ui;
 mod contact_phrase;
 #[cfg(target_os = "android")]
@@ -287,6 +288,7 @@ struct SendRow {
     session_expired: bool,
     /// The contact it was sent to, when it went through the transport.
     to: Option<String>,
+    orkoswap: bool,
     /// The block its kernel was seen in.
     kernel_height: Option<u64>,
     kernel_from_history: bool,
@@ -346,6 +348,7 @@ fn to_self(sends: &[SendRow], incoming: &[IncomingRow]) -> std::collections::BTr
 #[derive(Clone, Debug, Default)]
 struct IncomingRow {
     value: u64,
+    orkoswap: bool,
     fee: Option<u64>,
     abandoned: bool,
     session_expired: bool,
@@ -836,6 +839,9 @@ fn hex32(text: &str) -> Option<[u8; 32]> {
 /// sent to by the wallet's own record, else what this window named when it
 /// was prepared.
 fn payee(f: &Flow, row: &SendRow) -> String {
+    if row.orkoswap {
+        return "OrkoSwap".into();
+    }
     row.to
         .as_deref()
         .and_then(|key| contact_name(&f.contacts, key))
@@ -1369,6 +1375,7 @@ fn gather_from(
                 locked: send.get("locked").and_then(Value::as_bool) == Some(true),
                 session_expired: send.get("session_expired").and_then(Value::as_bool) == Some(true),
                 to: text(send, "deliver_to"),
+                orkoswap: send.get("service").and_then(Value::as_str) == Some("OrkoSwap"),
                 kernel_height: send.get("kernel_height").and_then(Value::as_u64),
                 kernel_from_history: send.get("kernel_from_history").and_then(Value::as_bool) == Some(true),
                 kernel_height_bound: send.get("kernel_height_bound").and_then(Value::as_bool) == Some(true),
@@ -1395,6 +1402,7 @@ fn gather_from(
         for inc in h.get("incoming").and_then(Value::as_array).into_iter().flatten() {
             view.incoming.push(IncomingRow {
                 value: nano(field(inc, "amount")),
+                orkoswap: inc.get("service").and_then(Value::as_str) == Some("OrkoSwap"),
                 fee: inc.get("fee").and_then(Value::as_str).and_then(|s| s.parse().ok()),
                 abandoned: inc.get("abandoned").and_then(Value::as_bool).unwrap_or(false),
                 session_expired: inc.get("session_expired").and_then(Value::as_bool) == Some(true),
@@ -2127,7 +2135,7 @@ fn apply(app: &App, mut view: View) {
             refs.push(if !row.abandoned && row.reply_kept { OpRef::Reply(row.slate_id.clone()) } else { OpRef::None });
             let (label, tone) = incoming_words(row, view.history_tip, view.k_conf, view.sync.state.as_deref() != Some("at_tip"));
             ops.push(Op {
-                who: tr("Incoming", "Входящий").into(),
+                who: if row.orkoswap { "OrkoSwap" } else { tr("Incoming", "Входящий") }.into(),
                 sub: row.fee.map_or(label.clone(), |fee| format!("{label} · {}", fill(
                     tr("Network fee {} GRIN", "Комиссия сети {} GRIN"),
                     &[&amount(fee)],
@@ -3641,6 +3649,7 @@ fn finish_open_if_ready(app: &App) {
         finish_opening(app);
         app.set_busy(false);
         app.set_page(1);
+        marketplace::tick(app);
     }
 }
 
@@ -5816,16 +5825,13 @@ impl Live {
         app.set_storage_shared(status.get("profile_storage_shared").and_then(Value::as_bool).unwrap_or(false));
         app.set_short_password(status.get("short_password").and_then(Value::as_bool).unwrap_or(false));
         app.set_wallet_name(name(tr("wallet", "кошелёк")));
-        match status.get("profile").and_then(Value::as_str) {
-            Some("none") => {
-                app.set_has_profile(false);
-                if cfg!(target_os = "android") {
-                    note(app, "There is no wallet on this phone yet.", "На этом телефоне кошелька ещё нет.");
-                } else {
-                    note(app, "There is no wallet on this computer yet.", "На этом компьютере кошелька ещё нет.");
-                }
+        if status.get("profile").and_then(Value::as_str) == Some("none") {
+            app.set_has_profile(false);
+            if cfg!(target_os = "android") {
+                note(app, "There is no wallet on this phone yet.", "На этом телефоне кошелька ещё нет.");
+            } else {
+                note(app, "There is no wallet on this computer yet.", "На этом компьютере кошелька ещё нет.");
             }
-            _ => {}
         }
         wire_create(app);
         wire_sheets(app);
@@ -5833,6 +5839,7 @@ impl Live {
         storage_access::wire(app);
         wire_more(app);
         glaux::wire(app);
+        marketplace::wire(app);
         wire_options(app, notes.clone());
         own_notes(app);
         wire_tor(app);
@@ -5961,6 +5968,7 @@ impl Live {
             }
             take_notes(&app, &notes);
             read_wallet(&app, false);
+            marketplace::tick(&app);
         });
 
         let weak = app.as_weak();
@@ -5970,6 +5978,7 @@ impl Live {
                     with(|f| f.restart_after_lock = true);
                 }
                 glaux::clear(&app);
+                marketplace::clear(&app);
                 checkpoint::interrupt_export(&app);
             }
             end_session();

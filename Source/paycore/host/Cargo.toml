@@ -10,12 +10,15 @@ fly-paycore-mailbox = { path = "../mailbox" }
 fly-paycore-bridge = { path = "../bridge" }
 fly-paycore-wallet = { path = "../wallet" }
 fly-paycore-store = { path = "../store" }
+fly-paycore-board-pipe = { path = "../board-pipe" }
+fly-paycore-exchange-pipe = { path = "../exchange-pipe", optional = true }
 fly-paycore-guard-os = { path = "../guard-os" }
 fly-paycore-keys = { path = "../keys", optional = true }
 grin_keychain = { path = "../../vendor/grin/keychain" }
 grin_core = { path = "../../vendor/grin/core" }
+grin_util = { path = "../../vendor/grin/util" }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { version = "1", features = ["raw_value"] }
 age = { version = "=0.8.2", default-features = false }
 bech32 = "=0.8.1"
 ed25519-dalek = "2"
@@ -34,6 +37,8 @@ scrypt = { path = "../../vendor/scrypt-0.9-research", default-features = false }
 rustix = { version = "1.1.6", features = ["fs"] }
 
 [features]
+exchange-orkoswap = ["dep:fly-paycore-exchange-pipe"]
+release-package = []
 # Builds a second program with a stand-in chain and a stand-in transport for
 # the tests. Nothing of it is in the product program.
 test-chain = ["fly-paycore-bridge/stub", "dep:fly-paycore-keys"]
@@ -70,7 +75,6 @@ required-features = ["test-chain"]
 [dev-dependencies]
 serde_json = "1"
 getrandom = "0.2"
-grin_util = { path = "../../vendor/grin/util" }
 grin_core = { path = "../../vendor/grin/core" }
 grin_keychain = { path = "../../vendor/grin/keychain" }
 fly-paycore-keys = { path = "../keys" }

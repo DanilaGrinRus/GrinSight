@@ -21,7 +21,8 @@ $helper = Join-Path $case 'stop-own.ps1'
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'stop-own.ps1') -Destination $helper
 $legacy = @('bin\fly-paycore-host.exe','bin\fly-chain.exe','bin\fly-mailbox.exe','bin\fly-onion.exe') |
     ForEach-Object { Join-Path $case $_ }
-$modern = @('GrinSight.exe','bin\grinsight-host.exe','bin\grinsight-chain.exe','bin\grinsight-mailbox.exe','bin\grinsight-onion.exe','bin\lyrebird.exe') |
+$modern = @('GrinSight.exe','bin\grinsight-host.exe','bin\grinsight-chain.exe','bin\grinsight-mailbox.exe',
+    'bin\grinsight-onion.exe','bin\grinsight-board.exe','bin\grinsight-exchange.exe','bin\lyrebird.exe') |
     ForEach-Object { Join-Path $case $_ }
 $others = @((Join-Path $case 'nested\GrinSight.exe'), (Join-Path ($case + '-2') 'bin\fly-chain.exe'),
     (Join-Path ($case + '-2') 'bin\grinsight-chain.exe'))

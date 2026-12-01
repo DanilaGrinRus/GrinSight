@@ -25,7 +25,7 @@ use store::Store;
 const IO_BUDGET: Duration = Duration::from_secs(3);
 const FIRST_FRAME_BUDGET: Duration = Duration::from_millis(500);
 const PAYMENT_WRITE_BUDGET: Duration = Duration::from_millis(25);
-const MAX_ACTIVE: usize = 2;
+const MAX_OUTBOUND_ACTIVE: usize = 2;
 
 #[derive(Clone)]
 pub(crate) struct GlauxPeer {
@@ -161,7 +161,7 @@ struct Shared {
     closing: AtomicBool,
 }
 impl Shared {
-    fn receive(&self, stream: TcpStream, accepted: Instant) -> io::Result<()> {
+    fn receive(&self, stream: TcpStream, accepted: Instant, authenticated: impl FnOnce([u8; 32])) -> io::Result<()> {
         stream.set_nonblocking(false)?;
         let mut socket = Connection {
             stream,
@@ -174,6 +174,7 @@ impl Shared {
             let message = self.me.open(&peers, &frame, false)?;
             let peer = peers.get(&message.from).ok_or_else(bad)?;
             std::str::from_utf8(&message.body).map_err(|_| bad())?;
+            authenticated(message.from);
             let id = hash(&frame);
             self.store
                 .lock()
@@ -220,16 +221,23 @@ impl GlauxMailbox {
         let worker = thread::Builder::new()
             .name("glauxmail-listen".into())
             .spawn(move || {
-                let mut serving: Vec<(std::net::IpAddr, JoinHandle<()>)> = Vec::new();
+                let mut serving: Vec<(std::net::IpAddr, JoinHandle<Option<[u8; 32]>>)> = Vec::new();
                 let mut admission = admission::Admission::default();
                 while !shared_listener.closing.load(Ordering::Acquire) {
-                    serving.retain(|(_, worker)| !worker.is_finished());
-                    if serving.len() < MAX_ACTIVE {
+                    for (group, worker) in serving.extract_if(.., |(_, worker)| worker.is_finished()) {
+                        if let Ok(Some(contact)) = worker.join() {
+                            admission.authenticated(group, contact);
+                        }
+                    }
+                    if serving.len() < admission::MAX_ACTIVE {
                         if let Ok((stream, remote)) = listener.accept() {
                             let accepted = Instant::now();
                             let group = admission::group(remote.ip());
+                            let has_slot = shared_listener.peers.read().is_ok_and(|peers| {
+                                admission.has_slot(group, serving.iter().map(|(ip, _)| *ip), |key| peers.contains_key(key))
+                            });
                             if !admission.allow(group, accepted)
-                                || serving.iter().any(|(ip, _)| *ip == group)
+                                || !has_slot
                             {
                                 drop(stream);
                                 thread::sleep(Duration::from_millis(5));
@@ -239,7 +247,9 @@ impl GlauxMailbox {
                             if let Ok(task) = thread::Builder::new()
                                 .name("glauxmail-in".into())
                                 .spawn(move || {
-                                    let _ = state.receive(stream, accepted);
+                                    let mut authenticated = None;
+                                    let _ = state.receive(stream, accepted, |contact| authenticated = Some(contact));
+                                    authenticated
                                 })
                             {
                                 serving.push((group, task));
@@ -500,7 +510,7 @@ impl GlauxMailbox {
                 .filter(|(_, w)| !w.is_finished())
                 .count();
             if self.dialing.contains_key(&e.event_id)
-                || self.dialing.len().saturating_add(active) >= MAX_ACTIVE
+                || self.dialing.len().saturating_add(active) >= MAX_OUTBOUND_ACTIVE
             {
                 return Published::Busy;
             }

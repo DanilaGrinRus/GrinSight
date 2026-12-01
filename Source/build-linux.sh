@@ -18,6 +18,12 @@ REL=$(awk -v field=revision -f "$SOURCE/package-version.awk" "$SOURCE/ui/app/src
 DEB_VERSION=$(awk -v field=deb -f "$SOURCE/package-version.awk" "$SOURCE/ui/app/src/lib.rs")
 export DEBIAN_FRONTEND=noninteractive
 release_tree=${GRINSIGHT_RELEASE_SOURCE_TREE:-}
+with_exchange=${GRINSIGHT_WITH_EXCHANGE:-0}
+case "$with_exchange" in 0|1) ;; *) echo 'GRINSIGHT_WITH_EXCHANGE must be 0 or 1' >&2; exit 2;; esac
+host_features=()
+[[ -z "$release_tree" ]] || host_features+=(release-package)
+[[ "$with_exchange" == 0 ]] || host_features+=(exchange-orkoswap)
+host_features_csv=$(IFS=,; printf '%s' "${host_features[*]}")
 archive_prefix="grinsight-$VER"
 if [[ -n "$release_tree" && "$PHASE" == all ]]; then
   record_script="$SOURCE/tools-release/build-record.py"
@@ -124,12 +130,16 @@ chroot "$OLD" bash -c 'set -e; export PATH=/root/.cargo/bin:$PATH CARGO_TARGET_D
     (cd "$build_dir/src/$1" && shift && cargo build --release --locked --offline -q "$@")
     echo "  built in $((SECONDS - t)) s"
   }
-  b paycore/host --bin fly-paycore-host
+  flags=()
+  [[ -z "$3" ]] || flags+=(--features "$3")
+  b paycore/host --bin fly-paycore-host "${flags[@]}"
   b chain/fly-chain --bin fly-chain
   b transport/mailbox-nostr --bin fly-mailbox
+  b transport/board-nostr --bin fly-board
+  if [[ $4 == 1 ]]; then b transport/exchange-orkoswap --bin fly-exchange; fi
   b onion --bin fly-onion
   if [[ $1 == core ]]; then exit 0; fi
-  CARGO_TARGET_DIR="$2/target-ui" b ui/app --bin fly-ui' bash "$PHASE" "$CHROOT_WORK"
+  CARGO_TARGET_DIR="$2/target-ui" b ui/app --bin fly-ui' bash "$PHASE" "$CHROOT_WORK" "$host_features_csv" "$with_exchange"
 if [[ $PHASE == core ]]; then say "core phase complete"; exit 0; fi
 
 say "scenario on Debian 10 (the oldest system)"
@@ -145,7 +155,9 @@ PACKAGE=grinsight-wallet
 LIB=/usr/lib/$PACKAGE
 install -D -m755 "$WORK/target-ui/release/fly-ui" "$TREE$LIB/grinsight"
 install -D -m755 "$WORK/target/release/fly-paycore-host" "$TREE$LIB/bin/grinsight-host"
-for p in chain mailbox onion; do
+helpers=(chain mailbox onion board)
+[[ "$with_exchange" == 0 ]] || helpers+=(exchange)
+for p in "${helpers[@]}"; do
   install -D -m755 "$WORK/target/release/fly-$p" "$TREE$LIB/bin/grinsight-$p"
 done
 strip "$TREE$LIB/grinsight" "$TREE$LIB/bin/"*
@@ -197,11 +209,12 @@ DEB="$OUT/grinsight_${DEB_VERSION}_amd64.deb"
 if [[ -n "$release_tree" ]]; then DEB="$OUT/$archive_prefix-amd64.deb"; fi
 D="$PACK_WORK/debroot" && cp -a "$TREE" "$D" && mkdir -p "$D/DEBIAN"
 printf 'deb\n' > "$D$LIB/update-package-format"
-DEPS=$(chroot "$OLD" bash -c 'set -e; w=$(mktemp -d); trap '\''rm -rf "$w"'\'' EXIT
+DEPS=$(chroot "$OLD" bash -c 'set -e; build_dir=$1; shift; w=$(mktemp -d); trap '\''rm -rf "$w"'\'' EXIT
   cd "$w"; mkdir debian; touch debian/control
-  dpkg-shlibdeps -O -e "$1/target-ui/release/fly-ui" -e "$1/target/release/fly-paycore-host" \
-    -e "$1/target/release/fly-chain" -e "$1/target/release/fly-mailbox" -e "$1/target/release/fly-onion" 2>/dev/null' \
-  bash "$CHROOT_WORK" | sed -n 's/^shlibs:Depends=//p')
+  elf=(-e "$build_dir/target-ui/release/fly-ui" -e "$build_dir/target/release/fly-paycore-host")
+  for helper in "$@"; do elf+=(-e "$build_dir/target/release/fly-$helper"); done
+  dpkg-shlibdeps -O "${elf[@]}" 2>/dev/null' \
+  bash "$CHROOT_WORK" "${helpers[@]}" | sed -n 's/^shlibs:Depends=//p')
 [ -n "$DEPS" ] || { say 'No ELF dependency metadata'; exit 1; }
 cat > "$D/DEBIAN/control" <<CTRL
 Package: $PACKAGE

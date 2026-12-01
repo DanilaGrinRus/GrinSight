@@ -807,13 +807,13 @@ pub(crate) fn tor_lines(f: &Facts, direct: bool) -> ((String, bool), (String, bo
         (tr("Messages (Nostr): switched off — payments to contacts go by hand", "Сообщения (Nostr): выключены — платежи контактам передаются вручную"), false)
     } else if (f.direct_chat || f.socks_chat) && f.answered {
         match f.transport.phase.as_str() {
-            "ready" if f.socks_chat && f.transport.problem.is_empty() => ("SOCKS5".into(), true),
+            "ready" if f.socks_chat && f.transport.problem.is_empty() => ("SOCKS5", true),
             "ready" if f.transport.problem.is_empty() => (tr("Chat service ready. Direct connections expose your IP to the relay.", "Служба чата готова. При прямом подключении релей видит ваш IP."), true),
-            "none" => (tr("Create a message key under My details to start chat.", "Для переписки создайте ключ сообщений в «Моих реквизитах».").into(), false),
-            "starting" if f.socks_chat => ("SOCKS5…".into(), false),
+            "none" => (tr("Create a message key under My details to start chat.", "Для переписки создайте ключ сообщений в «Моих реквизитах»."), false),
+            "starting" if f.socks_chat => ("SOCKS5…", false),
             _ if f.socks_chat => (tr("Check the relay list and proxy address (IP:port).", "Проверьте список релеев и адрес прокси (IP:порт)."), false),
-            "starting" => (tr("Connecting directly to the chat relay…", "Подключение к релею чата напрямую…").into(), false),
-            _ => (tr("Direct chat is unavailable. Check the relay settings.", "Прямой чат недоступен. Проверьте настройки релея.").into(), false),
+            "starting" => (tr("Connecting directly to the chat relay…", "Подключение к релею чата напрямую…"), false),
+            _ => (tr("Direct chat is unavailable. Check the relay settings.", "Прямой чат недоступен. Проверьте настройки релея."), false),
         }
     } else if f.tor_off {
         (tr("Messages (Nostr): do not work without Tor — payments go by hand", "Сообщения (Nostr): без Tor не работают — платежи передаются вручную"), false)

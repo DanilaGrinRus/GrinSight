@@ -502,6 +502,7 @@ msgstr "Kontakt {} aus der Liste: {} Zuvor hinzugefügt: {}"
 msgid "Contacts"
 msgstr "Kontakte"
 
+#. runtime
 msgid "Conversation"
 msgstr "Unterhaltung"
 
@@ -5191,3 +5192,590 @@ msgstr "Das Wallet sendet direkt. Grin-Knoten können deine IP-Adresse sehen."
 
 msgid "The wallet keeps trying to send the payment through the chosen Tor route."
 msgstr "Das Wallet versucht weiterhin, die Zahlung über den gewählten Tor-Weg zu senden."
+
+msgid "1 day"
+msgstr "1 Tag"
+
+msgid "2FA code"
+msgstr "2FA-Code"
+
+msgid "30 days"
+msgstr "30 Tage"
+
+msgid "7 days"
+msgstr "7 Tage"
+
+msgid "Accepted by a relay"
+msgstr "Vom Relay angenommen"
+
+msgid "Add to contacts"
+msgstr "Zu Kontakten hinzufügen"
+
+msgid "Allow direct classifieds"
+msgstr "Direkte Anzeigenverbindung erlauben"
+
+msgid "Amount in GRIN"
+msgstr "Betrag in GRIN"
+
+msgid "An action is already in progress."
+msgstr "Ein Vorgang läuft bereits."
+
+msgid "An unfilled order can be cancelled before it executes. Any unfilled remainder is cancelled at its selected deadline."
+msgstr "Ein nicht ausgeführter Auftrag ist vor der Ausführung stornierbar. Ein offener Rest wird zum gewählten Zeitpunkt storniert."
+
+msgid "Archived"
+msgstr "Archiviert"
+
+#. runtime
+msgid "Ask your contact for a new signed GlauxMail invitation (glaux3)."
+msgstr "Bitten Sie den Kontakt um eine neue signierte GlauxMail-Einladung (glaux3)."
+
+msgid "Asset"
+msgstr "Währung"
+
+msgid "Atomic swap GRIN ↔ BTC"
+msgstr "Atomarer Tausch GRIN ↔ BTC"
+
+#. runtime
+msgid "Best ask"
+msgstr "Bestes Angebot"
+
+#. runtime
+msgid "Best bid"
+msgstr "Bestes Gebot"
+
+msgid "Board"
+msgstr "Anzeigen"
+
+msgid "Buying"
+msgstr "Kaufen"
+
+msgid "Cancel withdrawal"
+msgstr "Auszahlung stornieren"
+
+msgid "Chat"
+msgstr "Chat"
+
+msgid "Check the address: a withdrawal cannot be reversed."
+msgstr "Prüfen Sie die Adresse. Eine Auszahlung ist unumkehrbar."
+
+msgid "Check the amount and required details."
+msgstr "Prüfen Sie den Betrag und die erforderlichen Angaben."
+
+msgid "Check the listing title, price and tags."
+msgstr "Prüfen Sie Titel, Preis und Tags der Anzeige."
+
+msgid "Classifieds"
+msgstr "Kleinanzeigen"
+
+msgid "Classifieds are offline."
+msgstr "Die Anzeigen sind offline."
+
+msgid "Classifieds need separate permission to connect directly."
+msgstr "Kleinanzeigen benötigen eine eigene Erlaubnis für eine direkte Verbindung."
+
+msgid "Coming soon"
+msgstr "Bald verfügbar"
+
+msgid "Communication"
+msgstr "Kommunikation"
+
+msgid "Computing proof of work…"
+msgstr "Arbeitsnachweis wird berechnet…"
+
+msgid "Confirm"
+msgstr "Bestätigen"
+
+msgid "Confirm limit order"
+msgstr "Limitauftrag bestätigen"
+
+msgid "Confirm withdrawal"
+msgstr "Auszahlung bestätigen"
+
+msgid "Connecting…"
+msgstr "Verbindung wird hergestellt…"
+
+msgid "Contact card"
+msgstr "Kontaktkarte"
+
+msgid "Contact offers a direct channel"
+msgstr "Kontakt bietet einen direkten Kanal an"
+
+msgid "Create invitation"
+msgstr "Einladung erstellen"
+
+msgid "Create your exchange account, confirm email and enable 2FA on its website. Withdrawals require 2FA."
+msgstr "Erstellen Sie Ihr Konto, bestätigen Sie Ihre E-Mail und aktivieren Sie 2FA auf der Website der Börse. Auszahlungen erfordern 2FA."
+
+msgid "Currency exchange"
+msgstr "Währungstausch"
+
+#. runtime
+msgid "Deposit in progress"
+msgstr "Einzahlung läuft"
+
+#. runtime
+msgid "Deposit status unknown"
+msgstr "Einzahlungsstatus unbekannt"
+
+msgid "Deposit to OrkoSwap"
+msgstr "Bei OrkoSwap einzahlen"
+
+msgid "Deposit → order → execution → withdrawal"
+msgstr "Einzahlung → Auftrag → Ausführung → Auszahlung"
+
+#. runtime
+msgid "Deposits closed"
+msgstr "Einzahlungen geschlossen"
+
+#. runtime
+msgid "Deposits open"
+msgstr "Einzahlungen möglich"
+
+msgid "Description"
+msgstr "Beschreibung"
+
+msgid "During the deal, the funds are held by the exchange. This is not an atomic swap."
+msgstr "Während des Handels verwahrt die Börse das Guthaben. Dies ist kein atomarer Tausch."
+
+msgid "Enable classifieds"
+msgstr "Kleinanzeigen aktivieren"
+
+msgid "Enable exchange via OrkoSwap"
+msgstr "Handel über OrkoSwap aktivieren"
+
+msgid "Enable module"
+msgstr "Modul aktivieren"
+
+#. runtime
+msgid "Enable the listener and enter an invitation address first."
+msgstr "Aktivieren Sie zuerst den Listener und geben Sie eine Einladungsadresse ein."
+
+msgid "Exchange"
+msgstr "Tauschen"
+
+msgid "Exchange in progress"
+msgstr "Tausch läuft"
+
+msgid "Exchange password"
+msgstr "Börsenpasswort"
+
+#. runtime
+msgid "Exchange quote unavailable"
+msgstr "Börsenkurs nicht verfügbar"
+
+msgid "Exchange requests are temporarily limited."
+msgstr "Börsenanfragen sind vorübergehend begrenzt."
+
+msgid "Exchange username"
+msgstr "Benutzername an der Börse"
+
+msgid "Exchange via an exchange service"
+msgstr "Über eine Börse tauschen"
+
+#. runtime
+msgid "Executing exchange"
+msgstr "Tausch wird ausgeführt"
+
+#. runtime
+msgid "Expires"
+msgstr "Läuft ab"
+
+msgid "Extend for 30 days"
+msgstr "Um 30 Tage verlängern"
+
+msgid "Forget exchange login"
+msgstr "Börsenanmeldung vergessen"
+
+msgid "Fresh 2FA code"
+msgstr "Neuer 2FA-Code"
+
+msgid "Funds already deposited remain at OrkoSwap."
+msgstr "Bereits eingezahltes Guthaben bleibt bei OrkoSwap."
+
+msgid "Funds held by the exchange"
+msgstr "Guthaben bei der Börse"
+
+msgid "I have read this"
+msgstr "Ich habe dies gelesen"
+
+msgid "Invitation validity"
+msgstr "Gültigkeit der Einladung"
+
+msgid "Jobs"
+msgstr "Stellen"
+
+msgid "Limit orders are unavailable until price and quantity rules are confirmed."
+msgstr "Limitaufträge sind erst verfügbar, wenn die Regeln für Preis und Menge bestätigt sind."
+
+msgid "Limit price"
+msgstr "Limitpreis"
+
+#. runtime
+msgid "Listing conversation"
+msgstr "Unterhaltung zur Anzeige"
+
+msgid "Listing title"
+msgstr "Anzeigentitel"
+
+msgid "Listings and replies use their own keys. You decide when to share your contact details."
+msgstr "Anzeigen und Antworten verwenden jeweils eigene Schlüssel. Sie entscheiden, wann Sie Kontaktdaten teilen."
+
+#. runtime
+msgid "Manual invitation"
+msgstr "Manuelle Einladung"
+
+msgid "Market"
+msgstr "Markt"
+
+msgid "Mine"
+msgstr "Meine"
+
+msgid "Minimum deposit"
+msgstr "Mindesteinzahlung"
+
+msgid "Modules"
+msgstr "Module"
+
+msgid "My invitations"
+msgstr "Meine Einladungen"
+
+msgid "My listings"
+msgstr "Meine Anzeigen"
+
+msgid "Negotiable"
+msgstr "Verhandelbar"
+
+msgid "New listing"
+msgstr "Neue Anzeige"
+
+msgid "Next possible request"
+msgstr "Nächste Anfrage möglich in"
+
+msgid "No expiration"
+msgstr "Ohne Ablaufdatum"
+
+msgid "No invitations to show."
+msgstr "Keine Einladungen vorhanden."
+
+msgid "No listings to show."
+msgstr "Keine Anzeigen vorhanden."
+
+msgid "No middleman: both transfers go through or neither does. Your coins come back after the deadline."
+msgstr "Ohne Vermittler. Beide Übertragungen werden ausgeführt oder keine. Nach Fristablauf erhalten Sie Ihre Coins zurück."
+
+msgid "No saved listings yet."
+msgstr "Noch keine gespeicherten Anzeigen."
+
+#. runtime
+msgid "No trades in the last 24 hours"
+msgstr "Keine Abschlüsse in den letzten 24 Stunden"
+
+msgid "Offer a direct GlauxMail channel"
+msgstr "Direkten GlauxMail-Kanal anbieten"
+
+msgid "Only listings with proof of work are shown. The feed stays in memory. Images and links are not loaded."
+msgstr "Nur Anzeigen mit Arbeitsnachweis werden gezeigt. Die Liste bleibt im Arbeitsspeicher. Bilder und Links werden nicht geladen."
+
+#. runtime
+msgid "Order in progress"
+msgstr "Auftrag wird ausgeführt"
+
+#. runtime
+msgid "Order outcome is unknown"
+msgstr "Auftragsausgang unbekannt"
+
+msgid "OrkoSwap is a separate service. It uses Tor and holds funds during the deal."
+msgstr "OrkoSwap ist ein separater Dienst. Er nutzt Tor und verwahrt das Guthaben während des Handels."
+
+msgid "OrkoSwap learns your account, email, amounts and on-chain output. If you withdraw to a grin1 address, it also learns that address."
+msgstr "OrkoSwap erfährt Ihr Konto, Ihre E-Mail-Adresse, die Beträge und den On-Chain-Output. Bei einer Auszahlung an grin1 erfährt die Börse auch diese Adresse."
+
+msgid "OrkoSwap needs Tor. The exchange is unavailable right now."
+msgstr "OrkoSwap benötigt Tor. Die Börse ist derzeit nicht erreichbar."
+
+msgid "Others, from other apps"
+msgstr "Andere, aus anderen Apps"
+
+#. runtime
+msgid "Partially filled order"
+msgstr "Auftrag teilweise ausgeführt"
+
+msgid "Place"
+msgstr "Ort"
+
+msgid "Price in GRIN"
+msgstr "Preis in GRIN"
+
+msgid "Publish"
+msgstr "Veröffentlichen"
+
+msgid "Publish this listing directly"
+msgstr "Diese Anzeige direkt veröffentlichen"
+
+msgid "Publish through a direct connection?"
+msgstr "Über eine direkte Verbindung veröffentlichen?"
+
+msgid "Quantity"
+msgstr "Menge"
+
+msgid "Refresh exchange data"
+msgstr "Börsendaten aktualisieren"
+
+msgid "Refresh market"
+msgstr "Markt aktualisieren"
+
+msgid "Relay acceptance is unknown."
+msgstr "Unbekannt, ob ein Relay die Nachricht angenommen hat."
+
+msgid "Remember exchange login"
+msgstr "Börsenanmeldung speichern"
+
+msgid "Replies"
+msgstr "Antworten"
+
+msgid "Reply"
+msgstr "Antworten"
+
+msgid "Reply notifications"
+msgstr "Hinweise auf Antworten"
+
+#. runtime
+msgid "Reserve status unknown"
+msgstr "Reservestatus unbekannt"
+
+#. runtime
+msgid "Reserves covered, according to OrkoSwap"
+msgstr "Reserven laut OrkoSwap gedeckt"
+
+#. runtime
+msgid "Reserves short, according to OrkoSwap"
+msgstr "Reserven laut OrkoSwap unterdeckt"
+
+msgid "Review limit order"
+msgstr "Limitauftrag prüfen"
+
+msgid "Search listings"
+msgstr "Anzeigen suchen"
+
+msgid "Selling"
+msgstr "Verkaufen"
+
+msgid "Send invitation"
+msgstr "Einladung senden"
+
+msgid "Send reply"
+msgstr "Antwort senden"
+
+msgid "Services"
+msgstr "Dienstleistungen"
+
+msgid "Sign in to OrkoSwap"
+msgstr "Bei OrkoSwap anmelden"
+
+msgid "Sign out of OrkoSwap"
+msgstr "Von OrkoSwap abmelden"
+
+msgid "Tags (up to five, separated by commas)"
+msgstr "Tags (bis zu fünf, durch Kommas getrennt)"
+
+msgid "The board holds no money and takes no part in the deal."
+msgstr "Die Kleinanzeigen verwahren kein Geld und nehmen nicht am Handel teil."
+
+msgid "The connection is unavailable."
+msgstr "Die Verbindung ist nicht verfügbar."
+
+msgid "The exchange session expired. Sign in again."
+msgstr "Die Börsensitzung ist abgelaufen. Melden Sie sich erneut an."
+
+#. runtime
+msgid "The invitation has expired, ask for a new one"
+msgstr "Die Einladung ist abgelaufen. Bitten Sie um eine neue."
+
+msgid "The listing was not accepted."
+msgstr "Die Anzeige wurde nicht angenommen."
+
+msgid "The order outcome is unknown."
+msgstr "Der Auftragsausgang ist unbekannt."
+
+msgid "The other person will see your computer's IP address and port. Valid for 1 day."
+msgstr "Ihr Gegenüber sieht die IP-Adresse und den Port Ihres Computers. Gültig für 1 Tag."
+
+msgid "The request could not be completed."
+msgstr "Die Anfrage konnte nicht abgeschlossen werden."
+
+msgid "This action is not available in this build."
+msgstr "Diese Aktion ist in dieser Version nicht verfügbar."
+
+msgid "Trade with someone from the board"
+msgstr "Mit einer Person über die Anzeigen tauschen"
+
+msgid "Trading"
+msgstr "Tauschen"
+
+msgid "Turn off direct classifieds"
+msgstr "Direkte Anzeigenverbindung ausschalten"
+
+msgid "Turning notifications off keeps replies in this listing’s conversation."
+msgstr "Bei ausgeschalteten Hinweisen bleiben Antworten in der Unterhaltung zur Anzeige."
+
+msgid "Via OrkoSwap"
+msgstr "Über OrkoSwap"
+
+#. runtime
+msgid "Visible depth"
+msgstr "Sichtbare Markttiefe"
+
+#. runtime
+msgid "Waiting for the exchange operator"
+msgstr "Warten auf den Börsenbetreiber"
+
+msgid "We do not and cannot know who will use this and in which jurisdiction. The exchange and trading laws in your country are your responsibility."
+msgstr "Wir wissen nicht und können nicht wissen, wer dies wo nutzt. Für die Einhaltung der Börsen- und Handelsgesetze Ihres Landes sind Sie selbst verantwortlich."
+
+msgid "We don't check listings or people."
+msgstr "Wir prüfen weder Anzeigen noch Personen."
+
+msgid "We have not confirmed an independent audit of OrkoSwap."
+msgstr "Wir haben kein unabhängiges Audit von OrkoSwap bestätigt."
+
+msgid "Withdraw"
+msgstr "Zurückziehen"
+
+msgid "Withdraw from OrkoSwap"
+msgstr "Bei OrkoSwap auszahlen"
+
+msgid "Withdrawal address"
+msgstr "Auszahlungsadresse"
+
+msgid "Withdrawal amount"
+msgstr "Auszahlungsbetrag"
+
+msgid "Withdrawal fee"
+msgstr "Auszahlungsgebühr"
+
+#. runtime
+msgid "Withdrawal in progress"
+msgstr "Auszahlung läuft"
+
+#. runtime
+msgid "Withdrawal status unknown"
+msgstr "Auszahlungsstatus unbekannt"
+
+#. runtime
+msgid "Withdrawals closed"
+msgstr "Auszahlungen geschlossen"
+
+#. runtime
+msgid "Withdrawals open"
+msgstr "Auszahlungen möglich"
+
+msgid "Without Tor, the relay sees your device's address."
+msgstr "Ohne Tor sieht das Relay die Adresse Ihres Geräts."
+
+msgid "Without Tor, the relay will see your device's address next to the listing and its replies."
+msgstr "Ohne Tor kann das Relay die Adresse Ihres Geräts der Anzeige und ihren Antworten zuordnen."
+
+#. runtime
+msgid "You get"
+msgstr "Sie erhalten"
+
+msgid "You get at least"
+msgstr "Sie erhalten mindestens"
+
+msgid "You give"
+msgstr "Sie geben"
+
+msgid "Your reply"
+msgstr "Ihre Antwort"
+
+#. runtime
+msgid "Can we meet on Friday?"
+msgstr "Können wir uns am Freitag treffen?"
+
+#. runtime
+msgid "Checking order outcome"
+msgstr "Auftragsausgang wird geprüft"
+
+#. runtime
+msgid "Moscow"
+msgstr "Moskau"
+
+#. runtime
+msgid "Office lamp"
+msgstr "Schreibtischlampe"
+
+#. runtime
+msgid "Working lamp with an adjustable arm."
+msgstr "Funktionsfähige Lampe mit verstellbarem Arm."
+
+#. runtime
+msgid "Amount"
+msgstr "Betrag"
+
+msgid "Cancel deposit"
+msgstr "Einzahlung abbrechen"
+
+msgid "Confirm deposit"
+msgstr "Einzahlung bestätigen"
+
+msgid "Deposits and withdrawals are unavailable in this build."
+msgstr "Ein- und Auszahlungen sind in dieser Version nicht verfügbar."
+
+#. runtime
+msgid "Fee"
+msgstr "Gebühr"
+
+msgid "Listings stay active for 30 days."
+msgstr "Anzeigen bleiben 30 Tage aktiv."
+
+msgid "Load older replies"
+msgstr "Ältere Antworten laden"
+
+msgid "No relays are configured for direct classifieds."
+msgstr "Für direkte Anzeigen sind keine Relays eingerichtet."
+
+msgid "Remove your wallet address and messaging key. Share contact details with a private contact card."
+msgstr "Entfernen Sie Wallet-Adresse und Nachrichtenschlüssel. Teilen Sie Kontaktdaten mit einer privaten Kontaktkarte."
+
+#. runtime
+msgid "Review deposit"
+msgstr "Einzahlung prüfen"
+
+#. runtime
+msgid "Review withdrawal"
+msgstr "Auszahlung prüfen"
+
+msgid "The Tor connection to OrkoSwap is not available."
+msgstr "Die Tor-Verbindung zu OrkoSwap ist nicht verfügbar."
+
+msgid "The active listings limit has been reached."
+msgstr "Das Limit aktiver Anzeigen ist erreicht."
+
+msgid "The module could not read its saved data."
+msgstr "Das Modul konnte seine gespeicherten Daten nicht lesen."
+
+msgid "The saved listings limit has been reached."
+msgstr "Das Limit gespeicherter Anzeigen ist erreicht."
+
+#. runtime
+msgid "Total debit"
+msgstr "Gesamtabbuchung"
+
+msgid "Removal is not confirmed by a relay."
+msgstr "Das Zurückziehen wurde von keinem Relay bestätigt."
+
+#. runtime
+msgid "Submitted, awaiting confirmation"
+msgstr "Übermittelt, Bestätigung ausstehend"
+
+#. runtime
+msgid "Transfer outcome is unknown"
+msgstr "Ergebnis der Übertragung unbekannt"
+
+#. runtime
+msgid "Waiting for the verified chain"
+msgstr "Warte auf die verifizierte Blockchain"
+
+msgid "At difficulty 16, nine in ten desktop proofs took about 20 ms or less in the benchmark. Relay response time varies."
+msgstr "Im Desktop-Test dauerten neun von zehn Nachweisen bei Schwierigkeit 16 etwa 20 ms oder weniger. Die Antwortzeit des Relays variiert."

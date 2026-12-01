@@ -502,6 +502,7 @@ msgstr "목록의 연락처 {}: {} 그 앞에 추가됨: {}"
 msgid "Contacts"
 msgstr "연락처"
 
+#. runtime
 msgid "Conversation"
 msgstr "대화"
 
@@ -5191,3 +5192,590 @@ msgstr "지갑에서 직접 전송합니다. Grin 노드가 IP 주소를 볼 수
 
 msgid "The wallet keeps trying to send the payment through the chosen Tor route."
 msgstr "지갑이 선택한 Tor 경로를 통해 결제 전송을 재시도합니다."
+
+msgid "1 day"
+msgstr "1일"
+
+msgid "2FA code"
+msgstr "2FA 코드"
+
+msgid "30 days"
+msgstr "30일"
+
+msgid "7 days"
+msgstr "7일"
+
+msgid "Accepted by a relay"
+msgstr "릴레이가 수락함"
+
+msgid "Add to contacts"
+msgstr "연락처에 추가"
+
+msgid "Allow direct classifieds"
+msgstr "게시판 직접 연결 허용"
+
+msgid "Amount in GRIN"
+msgstr "GRIN 금액"
+
+msgid "An action is already in progress."
+msgstr "이미 처리 중인 작업이 있습니다."
+
+msgid "An unfilled order can be cancelled before it executes. Any unfilled remainder is cancelled at its selected deadline."
+msgstr "체결되지 않은 주문은 체결 전에 취소할 수 있습니다. 미체결 잔량은 선택한 기한에 취소됩니다."
+
+msgid "Archived"
+msgstr "보관됨"
+
+#. runtime
+msgid "Ask your contact for a new signed GlauxMail invitation (glaux3)."
+msgstr "연락처에 새로 서명한 GlauxMail 초대(glaux3)를 요청하세요."
+
+msgid "Asset"
+msgstr "자산"
+
+msgid "Atomic swap GRIN ↔ BTC"
+msgstr "GRIN ↔ BTC 아토믹 스왑"
+
+#. runtime
+msgid "Best ask"
+msgstr "최우선 매도 호가"
+
+#. runtime
+msgid "Best bid"
+msgstr "최우선 매수 호가"
+
+msgid "Board"
+msgstr "게시판"
+
+msgid "Buying"
+msgstr "구매"
+
+msgid "Cancel withdrawal"
+msgstr "출금 취소"
+
+msgid "Chat"
+msgstr "대화"
+
+msgid "Check the address: a withdrawal cannot be reversed."
+msgstr "주소를 확인하세요. 출금은 되돌릴 수 없습니다."
+
+msgid "Check the amount and required details."
+msgstr "금액과 필수 정보를 확인하세요."
+
+msgid "Check the listing title, price and tags."
+msgstr "게시글 제목, 가격, 태그를 확인하세요."
+
+msgid "Classifieds"
+msgstr "거래 게시판"
+
+msgid "Classifieds are offline."
+msgstr "게시판이 오프라인입니다."
+
+msgid "Classifieds need separate permission to connect directly."
+msgstr "게시판 직접 연결에는 별도 허용이 필요합니다."
+
+msgid "Coming soon"
+msgstr "추후 지원"
+
+msgid "Communication"
+msgstr "소통"
+
+msgid "Computing proof of work…"
+msgstr "작업 증명 계산 중…"
+
+msgid "Confirm"
+msgstr "확인"
+
+msgid "Confirm limit order"
+msgstr "지정가 주문 확인"
+
+msgid "Confirm withdrawal"
+msgstr "출금 확인"
+
+msgid "Connecting…"
+msgstr "연결 중…"
+
+msgid "Contact card"
+msgstr "연락처 카드"
+
+msgid "Contact offers a direct channel"
+msgstr "연락처가 직접 채널을 제안합니다"
+
+msgid "Create invitation"
+msgstr "초대 만들기"
+
+msgid "Create your exchange account, confirm email and enable 2FA on its website. Withdrawals require 2FA."
+msgstr "거래소 웹사이트에서 가입하고 이메일을 확인한 후 2FA를 켜세요. 출금에는 2FA가 필요합니다."
+
+msgid "Currency exchange"
+msgstr "자산 교환"
+
+#. runtime
+msgid "Deposit in progress"
+msgstr "입금 처리 중"
+
+#. runtime
+msgid "Deposit status unknown"
+msgstr "입금 상태를 알 수 없음"
+
+msgid "Deposit to OrkoSwap"
+msgstr "OrkoSwap에 입금"
+
+msgid "Deposit → order → execution → withdrawal"
+msgstr "입금 → 주문 → 체결 → 출금"
+
+#. runtime
+msgid "Deposits closed"
+msgstr "입금 중단"
+
+#. runtime
+msgid "Deposits open"
+msgstr "입금 가능"
+
+msgid "Description"
+msgstr "설명"
+
+msgid "During the deal, the funds are held by the exchange. This is not an atomic swap."
+msgstr "거래 중 자금은 거래소에 보관됩니다. 아토믹 스왑이 아닙니다."
+
+msgid "Enable classifieds"
+msgstr "거래 게시판 활성화"
+
+msgid "Enable exchange via OrkoSwap"
+msgstr "OrkoSwap 교환 활성화"
+
+msgid "Enable module"
+msgstr "모듈 활성화"
+
+#. runtime
+msgid "Enable the listener and enter an invitation address first."
+msgstr "먼저 수신기를 켜고 초대 주소를 입력하세요."
+
+msgid "Exchange"
+msgstr "교환"
+
+msgid "Exchange in progress"
+msgstr "교환 처리 중"
+
+msgid "Exchange password"
+msgstr "거래소 비밀번호"
+
+#. runtime
+msgid "Exchange quote unavailable"
+msgstr "거래소 시세를 확인할 수 없음"
+
+msgid "Exchange requests are temporarily limited."
+msgstr "거래소 요청이 일시적으로 제한되었습니다."
+
+msgid "Exchange username"
+msgstr "거래소 사용자 이름"
+
+msgid "Exchange via an exchange service"
+msgstr "거래소를 통해 교환"
+
+#. runtime
+msgid "Executing exchange"
+msgstr "교환 실행 중"
+
+#. runtime
+msgid "Expires"
+msgstr "만료"
+
+msgid "Extend for 30 days"
+msgstr "30일 연장"
+
+msgid "Forget exchange login"
+msgstr "거래소 로그인 정보 삭제"
+
+msgid "Fresh 2FA code"
+msgstr "새 2FA 코드"
+
+msgid "Funds already deposited remain at OrkoSwap."
+msgstr "이미 입금한 자금은 OrkoSwap에 남습니다."
+
+msgid "Funds held by the exchange"
+msgstr "거래소 보유 자금"
+
+msgid "I have read this"
+msgstr "내용을 읽었습니다"
+
+msgid "Invitation validity"
+msgstr "초대 유효 기간"
+
+msgid "Jobs"
+msgstr "일자리"
+
+msgid "Limit orders are unavailable until price and quantity rules are confirmed."
+msgstr "가격과 수량 규칙을 확인하기 전에는 지정가 주문을 사용할 수 없습니다."
+
+msgid "Limit price"
+msgstr "지정 가격"
+
+#. runtime
+msgid "Listing conversation"
+msgstr "게시글 대화"
+
+msgid "Listing title"
+msgstr "게시글 제목"
+
+msgid "Listings and replies use their own keys. You decide when to share your contact details."
+msgstr "게시글과 답글은 각각 전용 키를 사용합니다. 연락처 공유 시점은 직접 정할 수 있습니다."
+
+#. runtime
+msgid "Manual invitation"
+msgstr "수동 초대"
+
+msgid "Market"
+msgstr "시장"
+
+msgid "Mine"
+msgstr "내 글"
+
+msgid "Minimum deposit"
+msgstr "최소 입금액"
+
+msgid "Modules"
+msgstr "모듈"
+
+msgid "My invitations"
+msgstr "내 초대"
+
+msgid "My listings"
+msgstr "내 게시글"
+
+msgid "Negotiable"
+msgstr "협의 가능"
+
+msgid "New listing"
+msgstr "새 게시글"
+
+msgid "Next possible request"
+msgstr "다음 요청까지"
+
+msgid "No expiration"
+msgstr "만료 없음"
+
+msgid "No invitations to show."
+msgstr "표시할 초대가 없습니다."
+
+msgid "No listings to show."
+msgstr "표시할 게시글이 없습니다."
+
+msgid "No middleman: both transfers go through or neither does. Your coins come back after the deadline."
+msgstr "중개자 없이 두 전송이 모두 이루어지거나 모두 취소됩니다. 기한이 지나면 코인을 돌려받습니다."
+
+msgid "No saved listings yet."
+msgstr "저장된 게시글이 아직 없습니다."
+
+#. runtime
+msgid "No trades in the last 24 hours"
+msgstr "최근 24시간 체결 없음"
+
+msgid "Offer a direct GlauxMail channel"
+msgstr "GlauxMail 직접 채널 제안"
+
+msgid "Only listings with proof of work are shown. The feed stays in memory. Images and links are not loaded."
+msgstr "작업 증명이 있는 게시글만 표시됩니다. 목록은 메모리에만 남습니다. 이미지와 링크는 불러오지 않습니다."
+
+#. runtime
+msgid "Order in progress"
+msgstr "주문 처리 중"
+
+#. runtime
+msgid "Order outcome is unknown"
+msgstr "주문 결과를 알 수 없음"
+
+msgid "OrkoSwap is a separate service. It uses Tor and holds funds during the deal."
+msgstr "OrkoSwap은 별도 서비스입니다. Tor로 연결하며 거래 중 자금을 보관합니다."
+
+msgid "OrkoSwap learns your account, email, amounts and on-chain output. If you withdraw to a grin1 address, it also learns that address."
+msgstr "OrkoSwap은 계정, 이메일, 금액, 온체인 출력을 알게 됩니다. grin1 주소로 출금하면 그 주소도 알게 됩니다."
+
+msgid "OrkoSwap needs Tor. The exchange is unavailable right now."
+msgstr "OrkoSwap에는 Tor가 필요합니다. 현재 거래소에 연결할 수 없습니다."
+
+msgid "Others, from other apps"
+msgstr "다른 앱의 게시글"
+
+#. runtime
+msgid "Partially filled order"
+msgstr "주문 일부 체결"
+
+msgid "Place"
+msgstr "장소"
+
+msgid "Price in GRIN"
+msgstr "GRIN 가격"
+
+msgid "Publish"
+msgstr "게시"
+
+msgid "Publish this listing directly"
+msgstr "이 게시글을 직접 연결로 게시"
+
+msgid "Publish through a direct connection?"
+msgstr "직접 연결로 게시할까요?"
+
+msgid "Quantity"
+msgstr "수량"
+
+msgid "Refresh exchange data"
+msgstr "거래소 데이터 새로 고침"
+
+msgid "Refresh market"
+msgstr "시장 새로 고침"
+
+msgid "Relay acceptance is unknown."
+msgstr "릴레이의 수락 여부를 알 수 없습니다."
+
+msgid "Remember exchange login"
+msgstr "거래소 로그인 기억"
+
+msgid "Replies"
+msgstr "답글"
+
+msgid "Reply"
+msgstr "답글 달기"
+
+msgid "Reply notifications"
+msgstr "답글 알림"
+
+#. runtime
+msgid "Reserve status unknown"
+msgstr "준비금 상태를 알 수 없음"
+
+#. runtime
+msgid "Reserves covered, according to OrkoSwap"
+msgstr "OrkoSwap 보고 기준 준비금 충족"
+
+#. runtime
+msgid "Reserves short, according to OrkoSwap"
+msgstr "OrkoSwap 보고 기준 준비금 부족"
+
+msgid "Review limit order"
+msgstr "지정가 주문 검토"
+
+msgid "Search listings"
+msgstr "게시글 검색"
+
+msgid "Selling"
+msgstr "판매"
+
+msgid "Send invitation"
+msgstr "초대 보내기"
+
+msgid "Send reply"
+msgstr "답글 보내기"
+
+msgid "Services"
+msgstr "서비스"
+
+msgid "Sign in to OrkoSwap"
+msgstr "OrkoSwap 로그인"
+
+msgid "Sign out of OrkoSwap"
+msgstr "OrkoSwap 로그아웃"
+
+msgid "Tags (up to five, separated by commas)"
+msgstr "태그(쉼표로 구분하여 최대 5개)"
+
+msgid "The board holds no money and takes no part in the deal."
+msgstr "게시판은 자금을 보관하거나 거래에 관여하지 않습니다."
+
+msgid "The connection is unavailable."
+msgstr "연결할 수 없습니다."
+
+msgid "The exchange session expired. Sign in again."
+msgstr "거래소 세션이 만료되었습니다. 다시 로그인하세요."
+
+#. runtime
+msgid "The invitation has expired, ask for a new one"
+msgstr "초대가 만료되었습니다. 새 초대를 요청하세요."
+
+msgid "The listing was not accepted."
+msgstr "게시글이 수락되지 않았습니다."
+
+msgid "The order outcome is unknown."
+msgstr "주문 결과를 알 수 없습니다."
+
+msgid "The other person will see your computer's IP address and port. Valid for 1 day."
+msgstr "상대방이 컴퓨터의 IP 주소와 포트를 볼 수 있습니다. 1일간 유효합니다."
+
+msgid "The request could not be completed."
+msgstr "요청을 완료하지 못했습니다."
+
+msgid "This action is not available in this build."
+msgstr "이 빌드에서는 해당 작업을 사용할 수 없습니다."
+
+msgid "Trade with someone from the board"
+msgstr "게시판에서 상대와 거래"
+
+msgid "Trading"
+msgstr "교환"
+
+msgid "Turn off direct classifieds"
+msgstr "게시판 직접 연결 끄기"
+
+msgid "Turning notifications off keeps replies in this listing’s conversation."
+msgstr "알림을 꺼도 답글은 게시글 대화에 남습니다."
+
+msgid "Via OrkoSwap"
+msgstr "OrkoSwap 이용"
+
+#. runtime
+msgid "Visible depth"
+msgstr "표시된 호가 잔량"
+
+#. runtime
+msgid "Waiting for the exchange operator"
+msgstr "거래소 운영자 처리 대기 중"
+
+msgid "We do not and cannot know who will use this and in which jurisdiction. The exchange and trading laws in your country are your responsibility."
+msgstr "이 기능을 누가 어느 관할 지역에서 사용하는지 저희는 알 수 없습니다. 거주 국가의 거래소 및 교환 관련 법률을 준수할 책임은 사용자에게 있습니다."
+
+msgid "We don't check listings or people."
+msgstr "게시글이나 이용자를 확인하지 않습니다."
+
+msgid "We have not confirmed an independent audit of OrkoSwap."
+msgstr "OrkoSwap에 대한 독립 감사를 확인하지 못했습니다."
+
+msgid "Withdraw"
+msgstr "내리기"
+
+msgid "Withdraw from OrkoSwap"
+msgstr "OrkoSwap에서 출금"
+
+msgid "Withdrawal address"
+msgstr "출금 주소"
+
+msgid "Withdrawal amount"
+msgstr "출금액"
+
+msgid "Withdrawal fee"
+msgstr "출금 수수료"
+
+#. runtime
+msgid "Withdrawal in progress"
+msgstr "출금 처리 중"
+
+#. runtime
+msgid "Withdrawal status unknown"
+msgstr "출금 상태를 알 수 없음"
+
+#. runtime
+msgid "Withdrawals closed"
+msgstr "출금 중단"
+
+#. runtime
+msgid "Withdrawals open"
+msgstr "출금 가능"
+
+msgid "Without Tor, the relay sees your device's address."
+msgstr "Tor 없이 연결하면 릴레이가 기기 주소를 볼 수 있습니다."
+
+msgid "Without Tor, the relay will see your device's address next to the listing and its replies."
+msgstr "Tor 없이 연결하면 릴레이가 기기 주소를 게시글과 답글에 연결할 수 있습니다."
+
+#. runtime
+msgid "You get"
+msgstr "받는 자산"
+
+msgid "You get at least"
+msgstr "최소 수령액"
+
+msgid "You give"
+msgstr "보내는 자산"
+
+msgid "Your reply"
+msgstr "내 답글"
+
+#. runtime
+msgid "Can we meet on Friday?"
+msgstr "금요일에 만날 수 있나요?"
+
+#. runtime
+msgid "Checking order outcome"
+msgstr "주문 결과 확인 중"
+
+#. runtime
+msgid "Moscow"
+msgstr "모스크바"
+
+#. runtime
+msgid "Office lamp"
+msgstr "책상 램프"
+
+#. runtime
+msgid "Working lamp with an adjustable arm."
+msgstr "각도를 조절할 수 있는 암이 달린 램프입니다."
+
+#. runtime
+msgid "Amount"
+msgstr "금액"
+
+msgid "Cancel deposit"
+msgstr "입금 취소"
+
+msgid "Confirm deposit"
+msgstr "입금 확인"
+
+msgid "Deposits and withdrawals are unavailable in this build."
+msgstr "이 빌드에서는 입금과 출금을 사용할 수 없습니다."
+
+#. runtime
+msgid "Fee"
+msgstr "수수료"
+
+msgid "Listings stay active for 30 days."
+msgstr "게시글은 30일 동안 유효합니다."
+
+msgid "Load older replies"
+msgstr "이전 답글 불러오기"
+
+msgid "No relays are configured for direct classifieds."
+msgstr "게시판에 직접 연결할 릴레이가 설정되지 않았습니다."
+
+msgid "Remove your wallet address and messaging key. Share contact details with a private contact card."
+msgstr "지갑 주소와 메시징 키를 지우세요. 연락처 정보는 비공개 연락처 카드로 공유하세요."
+
+#. runtime
+msgid "Review deposit"
+msgstr "입금 검토"
+
+#. runtime
+msgid "Review withdrawal"
+msgstr "출금 검토"
+
+msgid "The Tor connection to OrkoSwap is not available."
+msgstr "Tor를 통한 OrkoSwap 연결을 사용할 수 없습니다."
+
+msgid "The active listings limit has been reached."
+msgstr "활성 게시글 수가 한도에 도달했습니다."
+
+msgid "The module could not read its saved data."
+msgstr "모듈이 저장된 데이터를 읽지 못했습니다."
+
+msgid "The saved listings limit has been reached."
+msgstr "저장된 게시글 수가 한도에 도달했습니다."
+
+#. runtime
+msgid "Total debit"
+msgstr "총 차감액"
+
+msgid "Removal is not confirmed by a relay."
+msgstr "릴레이가 게시글 내리기를 확인하지 않았습니다."
+
+#. runtime
+msgid "Submitted, awaiting confirmation"
+msgstr "제출됨, 확인 대기 중"
+
+#. runtime
+msgid "Transfer outcome is unknown"
+msgstr "이체 결과를 알 수 없음"
+
+#. runtime
+msgid "Waiting for the verified chain"
+msgstr "검증된 체인 대기 중"
+
+msgid "At difficulty 16, nine in ten desktop proofs took about 20 ms or less in the benchmark. Relay response time varies."
+msgstr "데스크톱 시험에서 난이도 16의 작업 증명 열 건 중 아홉 건이 약 20ms 이내에 완료되었습니다. 릴레이 응답 시간은 달라질 수 있습니다."

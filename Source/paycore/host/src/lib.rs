@@ -65,6 +65,13 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 mod glaux;
 mod glaux_transport;
+mod board;
+mod board_contact;
+mod board_identity;
+mod module_file;
+mod modules;
+#[cfg(feature = "exchange-orkoswap")]
+mod exchange;
 use std::sync::mpsc::{self, SyncSender, TrySendError};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -386,6 +393,7 @@ struct Args {
     /// `--device-key-stdin`: the first line of the input is not a request
     /// but the device's key for the tail guard (see [`device_key_line`]).
     device_key_first: bool,
+    managed_test_route: bool,
 }
 
 fn parse_args(args: &[String]) -> Result<Args, String> {
@@ -399,6 +407,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
     let mut direct_chat = false;
     let mut nostr_off = false;
     let mut device_key_first = false;
+    let mut managed_test_route = false;
     let mut it = args.iter();
     while let Some(name) = it.next() {
         if name == "--chain-direct-post" {
@@ -415,6 +424,10 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         }
         if name == "--chain-no-tor" {
             tor_off = true;
+            continue;
+        }
+        if name == "--managed-test-route" {
+            managed_test_route = true;
             continue;
         }
         if name == "--device-key-stdin" {
@@ -497,6 +510,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         tor_off,
         nostr_off,
         device_key_first,
+        managed_test_route,
     })
 }
 
@@ -638,7 +652,10 @@ fn places(args: Args, setup: &Setup, device_key: Option<Zeroizing<[u8; 32]>>) ->
         tor_bridges::set_file(file);
     }
     // one switch for everything that uses Tor (K189, K193)
-    let tor = if setup.allow_automated {
+    if args.managed_test_route && !setup.allow_automated {
+        return Err("managed test route is unavailable in the product".into());
+    }
+    let tor = if setup.allow_automated && !args.managed_test_route {
         chain::tor_switch(args.tor_off)
     } else {
         chain::TorSet::managed(connection::open(&profile))
@@ -1205,10 +1222,10 @@ impl Host {
         let chain_report = self.chain_report.clone();
         let slot: Arc<Mutex<Option<Result<Opened, Fail>>>> = Arc::new(Mutex::new(None));
         let told = slot.clone();
-        let started = Runner::start(
+        let started = Runner::start_with_services(
             move || {
                 let (bridge, outcome) = match session::open(&secrets, &places, &setup, reset, &report, &chain_report) {
-                    Ok((bridge, opened)) => (Ok(bridge), Ok(opened)),
+                    Ok((bridge, opened)) => (Ok((bridge, modules::Modules::new(&places, &secrets))), Ok(opened)),
                     Err(why) => (Err(String::new()), Err(why)),
                 };
                 if let Ok(mut slot) = told.lock() {
@@ -1446,7 +1463,7 @@ impl Host {
         let (Some(method), true, Some("2.0")) = (head.method.as_deref(), valid_id, head.jsonrpc.as_deref()) else {
             return answer(&Value::Null, Err(fail(-32600, "invalid_request", "")));
         };
-        if method.starts_with("host.") && !method.starts_with("host.glaux.") {
+        if method.starts_with("host.") && !["host.glaux.", "host.board.", "host.exchange."].iter().any(|prefix| method.starts_with(prefix)) {
             return self.host_call(method, &id, line);
         }
         match &self.runner {

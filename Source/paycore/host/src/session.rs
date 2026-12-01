@@ -262,6 +262,8 @@ pub(crate) fn forget(
         onion_dir(&places.profile, instance),
         transport_dir(&places.profile, instance),
         glaux_dir(&places.profile, instance),
+        crate::board::directory(&places.profile, instance),
+        exchange_dir(&places.profile, instance),
         chain_dir(&places.profile, instance),
         chain_backups(&places.profile, instance),
         previous_chain::exports(&places.profile, instance),
@@ -326,6 +328,10 @@ pub(crate) fn nostr_factory(
 
 fn glaux_dir(profile: &Path, instance: &[u8; 16]) -> PathBuf {
     profile.join(format!("glaux-{}", hex(instance)))
+}
+
+pub(super) fn exchange_dir(profile: &Path, instance: &[u8; 16]) -> PathBuf {
+    profile.join(format!("exchange-{}", hex(instance)))
 }
 
 fn create_directory(path: &Path, recursive: bool) -> std::io::Result<()> {

@@ -87,15 +87,26 @@ Say "NDK $ndk"
 
 $coreTarget = Join-Path $root 'target-android-core'
 $uiTarget = Join-Path $root 'target-android-ui'
+$withExchange = $env:GRINSIGHT_WITH_EXCHANGE -eq '1'
+if ($env:GRINSIGHT_WITH_EXCHANGE -and $env:GRINSIGHT_WITH_EXCHANGE -notin '0','1') { throw 'GRINSIGHT_WITH_EXCHANGE must be 0 or 1.' }
+$hostFeatures = @()
+if ($env:GRINSIGHT_RELEASE_SOURCE_TREE) { $hostFeatures += 'release-package' }
+if ($withExchange) { $hostFeatures += 'exchange-orkoswap' }
+$hostFlags = '--bin fly-paycore-host'
+if ($hostFeatures) { $hostFlags += ' --features ' + ($hostFeatures -join ',') }
+$coreJobs = @(
+    @{name='host'; dir="$core\paycore\host"; flags=$hostFlags},
+    @{name='chain'; dir="$core\chain\fly-chain"; flags=''},
+    @{name='mailbox'; dir="$core\transport\mailbox-nostr"; flags='--bin fly-mailbox'},
+    @{name='onion'; dir="$core\onion"; flags='--bin fly-onion'},
+    @{name='board'; dir="$core\transport\board-nostr"; flags='--bin fly-board'}
+)
+if ($withExchange) { $coreJobs += @{name='exchange'; dir="$core\transport\exchange-orkoswap"; flags='--bin fly-exchange'} }
 if (-not $NoBuild) {
     foreach ($t in $targets) {
         $triple = $t.triple
-        foreach ($job in @(
-                @('host', "$core\paycore\host", '--bin fly-paycore-host'),
-                @('chain', "$core\chain\fly-chain", ''),
-                @('mailbox', "$core\transport\mailbox-nostr", '--bin fly-mailbox'),
-                @('onion', "$core\onion", '--bin fly-onion'))) {
-            $name, $dir, $extra = $job
+        foreach ($job in $coreJobs) {
+            $name, $dir, $extra = $job.name, $job.dir, $job.flags
             $env:CARGO_TARGET_DIR = $coreTarget
             $started = Get-Date
             $part = Join-Path $out "build-$name-$triple.log"
@@ -130,6 +141,8 @@ foreach ($t in $targets) {
     $libs += @{ name = 'libfly_chain.so'; abi = $abi; path = Join-Path $coreTarget "$triple\release\fly-chain" }
     $libs += @{ name = 'libfly_mailbox.so'; abi = $abi; path = Join-Path $coreTarget "$triple\release\fly-mailbox" }
     $libs += @{ name = 'libfly_onion.so'; abi = $abi; path = Join-Path $coreTarget "$triple\release\fly-onion" }
+    $libs += @{ name = 'libfly_board.so'; abi = $abi; path = Join-Path $coreTarget "$triple\release\fly-board" }
+    if ($withExchange) { $libs += @{ name = 'libfly_exchange.so'; abi = $abi; path = Join-Path $coreTarget "$triple\release\fly-exchange" } }
     # The program for Tor bridges is not built here: it is the lyrebird of the official Tor
     # Expert Bundle for this ABI, fetched and checked by get-tor-bridge-programs.ps1.
     $ptPlatform = if ($abi -eq 'arm64-v8a') { 'android-aarch64' } else { 'android-x86_64' }

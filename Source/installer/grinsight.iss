@@ -63,6 +63,8 @@ Source: "{#SourceDir}\bin\grinsight-host.exe"; DestDir: "{app}\bin"; Flags: igno
 Source: "{#SourceDir}\bin\grinsight-chain.exe"; DestDir: "{app}\bin"; Flags: ignoreversion
 Source: "{#SourceDir}\bin\grinsight-mailbox.exe"; DestDir: "{app}\bin"; Flags: ignoreversion
 Source: "{#SourceDir}\bin\grinsight-onion.exe"; DestDir: "{app}\bin"; Flags: ignoreversion
+Source: "{#SourceDir}\bin\grinsight-board.exe"; DestDir: "{app}\bin"; Flags: ignoreversion skipifsourcedoesntexist
+Source: "{#SourceDir}\bin\grinsight-exchange.exe"; DestDir: "{app}\bin"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "{#SourceDir}\bin\lyrebird.exe"; DestDir: "{app}\bin"; Flags: ignoreversion
 Source: "{#SourceDir}\LICENSE-lyrebird.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\LICENSE-GPL-3.0.txt"; DestDir: "{app}"; Flags: ignoreversion
@@ -84,6 +86,8 @@ Type: files; Name: "{app}\bin\fly-paycore-host.exe"
 Type: files; Name: "{app}\bin\fly-chain.exe"
 Type: files; Name: "{app}\bin\fly-mailbox.exe"
 Type: files; Name: "{app}\bin\fly-onion.exe"
+Type: files; Name: "{app}\bin\grinsight-board.exe"
+Type: files; Name: "{app}\bin\grinsight-exchange.exe"
 
 [Run]
 Filename: "{app}\GrinSight.exe"; Description: "{cm:LaunchProgram,GrinSight}"; Flags: nowait postinstall skipifsilent

@@ -23,7 +23,8 @@ $lines = [Collections.Generic.List[string]]::new()
 $lines.Add($zipHash)
 $required = @('GrinSight.exe','README.txt','LICENSE-GPL-3.0.txt','SHA256SUMS.txt',
     'bin\grinsight-chain.exe','bin\grinsight-mailbox.exe','bin\grinsight-host.exe')
-$allowed = $required + @('bin\grinsight-onion.exe','bin\lyrebird.exe','LICENSE-lyrebird.txt','FONT-LICENSES.txt')
+$allowed = $required + @('bin\grinsight-onion.exe','bin\grinsight-board.exe','bin\grinsight-exchange.exe',
+    'bin\lyrebird.exe','LICENSE-lyrebird.txt','FONT-LICENSES.txt')
 $seen = @{}
 $root = $null
 Add-Type -AssemblyName System.IO.Compression.FileSystem

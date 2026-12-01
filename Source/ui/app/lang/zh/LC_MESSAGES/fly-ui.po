@@ -502,6 +502,7 @@ msgstr "列表中的联系人 {}：{} 此前已添加：{}"
 msgid "Contacts"
 msgstr "联系人"
 
+#. runtime
 msgid "Conversation"
 msgstr "对话"
 
@@ -5191,3 +5192,590 @@ msgstr "钱包正在直连发送。Grin 节点可以看到您的 IP 地址。"
 
 msgid "The wallet keeps trying to send the payment through the chosen Tor route."
 msgstr "钱包继续尝试通过所选的 Tor 连接发送支付。"
+
+msgid "1 day"
+msgstr "1 天"
+
+msgid "2FA code"
+msgstr "2FA 验证码"
+
+msgid "30 days"
+msgstr "30 天"
+
+msgid "7 days"
+msgstr "7 天"
+
+msgid "Accepted by a relay"
+msgstr "中继已接受"
+
+msgid "Add to contacts"
+msgstr "添加到联系人"
+
+msgid "Allow direct classifieds"
+msgstr "允许公告板直连"
+
+msgid "Amount in GRIN"
+msgstr "GRIN 金额"
+
+msgid "An action is already in progress."
+msgstr "已有操作正在进行。"
+
+msgid "An unfilled order can be cancelled before it executes. Any unfilled remainder is cancelled at its selected deadline."
+msgstr "未成交委托可在成交前撤销，未成交部分会在选定期限届满时撤销。"
+
+msgid "Archived"
+msgstr "已归档"
+
+#. runtime
+msgid "Ask your contact for a new signed GlauxMail invitation (glaux3)."
+msgstr "请向联系人索取新的已签名 GlauxMail 邀请（glaux3）。"
+
+msgid "Asset"
+msgstr "资产"
+
+msgid "Atomic swap GRIN ↔ BTC"
+msgstr "GRIN ↔ BTC 原子交换"
+
+#. runtime
+msgid "Best ask"
+msgstr "最优卖价"
+
+#. runtime
+msgid "Best bid"
+msgstr "最优买价"
+
+msgid "Board"
+msgstr "公告板"
+
+msgid "Buying"
+msgstr "求购"
+
+msgid "Cancel withdrawal"
+msgstr "取消提现"
+
+msgid "Chat"
+msgstr "聊天"
+
+msgid "Check the address: a withdrawal cannot be reversed."
+msgstr "请核对地址：提现无法撤回。"
+
+msgid "Check the amount and required details."
+msgstr "请检查金额和必填信息。"
+
+msgid "Check the listing title, price and tags."
+msgstr "请检查公告标题、价格和标签。"
+
+msgid "Classifieds"
+msgstr "分类公告"
+
+msgid "Classifieds are offline."
+msgstr "分类公告板已离线。"
+
+msgid "Classifieds need separate permission to connect directly."
+msgstr "公告板直连需要单独授权。"
+
+msgid "Coming soon"
+msgstr "即将推出"
+
+msgid "Communication"
+msgstr "通信"
+
+msgid "Computing proof of work…"
+msgstr "正在计算工作量证明…"
+
+msgid "Confirm"
+msgstr "确认"
+
+msgid "Confirm limit order"
+msgstr "确认限价委托"
+
+msgid "Confirm withdrawal"
+msgstr "确认提现"
+
+msgid "Connecting…"
+msgstr "正在连接…"
+
+msgid "Contact card"
+msgstr "联系人名片"
+
+msgid "Contact offers a direct channel"
+msgstr "联系人提议建立直连通道"
+
+msgid "Create invitation"
+msgstr "创建邀请"
+
+msgid "Create your exchange account, confirm email and enable 2FA on its website. Withdrawals require 2FA."
+msgstr "请在交易所网站注册、确认邮箱并启用 2FA。提现需要 2FA。"
+
+msgid "Currency exchange"
+msgstr "货币兑换"
+
+#. runtime
+msgid "Deposit in progress"
+msgstr "正在充值"
+
+#. runtime
+msgid "Deposit status unknown"
+msgstr "充值状态未知"
+
+msgid "Deposit to OrkoSwap"
+msgstr "充值到 OrkoSwap"
+
+msgid "Deposit → order → execution → withdrawal"
+msgstr "充值 → 委托 → 成交 → 提现"
+
+#. runtime
+msgid "Deposits closed"
+msgstr "充值已关闭"
+
+#. runtime
+msgid "Deposits open"
+msgstr "充值已开放"
+
+msgid "Description"
+msgstr "描述"
+
+msgid "During the deal, the funds are held by the exchange. This is not an atomic swap."
+msgstr "交易期间资金由交易所保管。这不是原子交换。"
+
+msgid "Enable classifieds"
+msgstr "启用分类公告"
+
+msgid "Enable exchange via OrkoSwap"
+msgstr "启用 OrkoSwap 兑换功能"
+
+msgid "Enable module"
+msgstr "启用模块"
+
+#. runtime
+msgid "Enable the listener and enter an invitation address first."
+msgstr "请先启用监听并输入邀请地址。"
+
+msgid "Exchange"
+msgstr "兑换"
+
+msgid "Exchange in progress"
+msgstr "正在兑换"
+
+msgid "Exchange password"
+msgstr "交易所密码"
+
+#. runtime
+msgid "Exchange quote unavailable"
+msgstr "交易所报价不可用"
+
+msgid "Exchange requests are temporarily limited."
+msgstr "交易所请求暂时受限。"
+
+msgid "Exchange username"
+msgstr "交易所用户名"
+
+msgid "Exchange via an exchange service"
+msgstr "通过交易所兑换"
+
+#. runtime
+msgid "Executing exchange"
+msgstr "正在执行兑换"
+
+#. runtime
+msgid "Expires"
+msgstr "到期"
+
+msgid "Extend for 30 days"
+msgstr "延长 30 天"
+
+msgid "Forget exchange login"
+msgstr "忘记交易所登录"
+
+msgid "Fresh 2FA code"
+msgstr "新的 2FA 验证码"
+
+msgid "Funds already deposited remain at OrkoSwap."
+msgstr "已充值的资金仍由 OrkoSwap 保管。"
+
+msgid "Funds held by the exchange"
+msgstr "交易所保管的资金"
+
+msgid "I have read this"
+msgstr "我已阅读"
+
+msgid "Invitation validity"
+msgstr "邀请有效期"
+
+msgid "Jobs"
+msgstr "招聘"
+
+msgid "Limit orders are unavailable until price and quantity rules are confirmed."
+msgstr "确认价格与数量规则后才能提交限价委托。"
+
+msgid "Limit price"
+msgstr "限价"
+
+#. runtime
+msgid "Listing conversation"
+msgstr "公告对话"
+
+msgid "Listing title"
+msgstr "公告标题"
+
+msgid "Listings and replies use their own keys. You decide when to share your contact details."
+msgstr "公告和回复使用独立的密钥。您自行决定何时分享联系方式。"
+
+#. runtime
+msgid "Manual invitation"
+msgstr "手动邀请"
+
+msgid "Market"
+msgstr "市场"
+
+msgid "Mine"
+msgstr "我的"
+
+msgid "Minimum deposit"
+msgstr "最低充值额"
+
+msgid "Modules"
+msgstr "模块"
+
+msgid "My invitations"
+msgstr "我的邀请"
+
+msgid "My listings"
+msgstr "我的公告"
+
+msgid "Negotiable"
+msgstr "面议"
+
+msgid "New listing"
+msgstr "新建公告"
+
+msgid "Next possible request"
+msgstr "下次可请求时间"
+
+msgid "No expiration"
+msgstr "无有效期限制"
+
+msgid "No invitations to show."
+msgstr "暂无邀请。"
+
+msgid "No listings to show."
+msgstr "暂无公告。"
+
+msgid "No middleman: both transfers go through or neither does. Your coins come back after the deadline."
+msgstr "无需中介。两笔转账要么都完成，要么都不发生。期限届满后资金会退回。"
+
+msgid "No saved listings yet."
+msgstr "暂无已保存的公告。"
+
+#. runtime
+msgid "No trades in the last 24 hours"
+msgstr "过去 24 小时无成交"
+
+msgid "Offer a direct GlauxMail channel"
+msgstr "提议建立 GlauxMail 直连通道"
+
+msgid "Only listings with proof of work are shown. The feed stays in memory. Images and links are not loaded."
+msgstr "只显示具有工作量证明的公告。公告列表仅保存在内存中。不加载图片或链接。"
+
+#. runtime
+msgid "Order in progress"
+msgstr "委托正在执行"
+
+#. runtime
+msgid "Order outcome is unknown"
+msgstr "委托结果未知"
+
+msgid "OrkoSwap is a separate service. It uses Tor and holds funds during the deal."
+msgstr "OrkoSwap 是独立服务，通过 Tor 连接，并在交易期间保管资金。"
+
+msgid "OrkoSwap learns your account, email, amounts and on-chain output. If you withdraw to a grin1 address, it also learns that address."
+msgstr "OrkoSwap 会获知您的账户、邮箱、金额及链上输出。若提现到 grin1 地址，也会获知该地址。"
+
+msgid "OrkoSwap needs Tor. The exchange is unavailable right now."
+msgstr "OrkoSwap 需要 Tor。交易所当前不可用。"
+
+msgid "Others, from other apps"
+msgstr "其他应用的公告"
+
+#. runtime
+msgid "Partially filled order"
+msgstr "委托部分成交"
+
+msgid "Place"
+msgstr "地点"
+
+msgid "Price in GRIN"
+msgstr "GRIN 价格"
+
+msgid "Publish"
+msgstr "发布"
+
+msgid "Publish this listing directly"
+msgstr "直接发布此公告"
+
+msgid "Publish through a direct connection?"
+msgstr "通过直连发布？"
+
+msgid "Quantity"
+msgstr "数量"
+
+msgid "Refresh exchange data"
+msgstr "刷新交易所数据"
+
+msgid "Refresh market"
+msgstr "刷新市场"
+
+msgid "Relay acceptance is unknown."
+msgstr "未知中继是否已接受。"
+
+msgid "Remember exchange login"
+msgstr "记住交易所登录"
+
+msgid "Replies"
+msgstr "回复"
+
+msgid "Reply"
+msgstr "回复"
+
+msgid "Reply notifications"
+msgstr "回复通知"
+
+#. runtime
+msgid "Reserve status unknown"
+msgstr "储备状态未知"
+
+#. runtime
+msgid "Reserves covered, according to OrkoSwap"
+msgstr "据 OrkoSwap 报告，储备充足"
+
+#. runtime
+msgid "Reserves short, according to OrkoSwap"
+msgstr "据 OrkoSwap 报告，储备不足"
+
+msgid "Review limit order"
+msgstr "检查限价委托"
+
+msgid "Search listings"
+msgstr "搜索公告"
+
+msgid "Selling"
+msgstr "出售"
+
+msgid "Send invitation"
+msgstr "发送邀请"
+
+msgid "Send reply"
+msgstr "发送回复"
+
+msgid "Services"
+msgstr "服务"
+
+msgid "Sign in to OrkoSwap"
+msgstr "登录 OrkoSwap"
+
+msgid "Sign out of OrkoSwap"
+msgstr "退出 OrkoSwap"
+
+msgid "Tags (up to five, separated by commas)"
+msgstr "标签（最多五个，用逗号分隔）"
+
+msgid "The board holds no money and takes no part in the deal."
+msgstr "公告板不保管资金，也不参与交易。"
+
+msgid "The connection is unavailable."
+msgstr "连接不可用。"
+
+msgid "The exchange session expired. Sign in again."
+msgstr "交易所会话已过期，请重新登录。"
+
+#. runtime
+msgid "The invitation has expired, ask for a new one"
+msgstr "邀请已过期，请索取新邀请"
+
+msgid "The listing was not accepted."
+msgstr "公告未被接受。"
+
+msgid "The order outcome is unknown."
+msgstr "委托结果未知。"
+
+msgid "The other person will see your computer's IP address and port. Valid for 1 day."
+msgstr "对方将看到您计算机的 IP 地址和端口。邀请有效期为 1 天。"
+
+msgid "The request could not be completed."
+msgstr "无法完成请求。"
+
+msgid "This action is not available in this build."
+msgstr "此构建版本不支持该操作。"
+
+msgid "Trade with someone from the board"
+msgstr "通过公告板与他人交易"
+
+msgid "Trading"
+msgstr "交换"
+
+msgid "Turn off direct classifieds"
+msgstr "关闭公告板直连"
+
+msgid "Turning notifications off keeps replies in this listing’s conversation."
+msgstr "关闭通知后，回复仍会保留在此公告的对话中。"
+
+msgid "Via OrkoSwap"
+msgstr "通过 OrkoSwap"
+
+#. runtime
+msgid "Visible depth"
+msgstr "可见深度"
+
+#. runtime
+msgid "Waiting for the exchange operator"
+msgstr "等待交易所运营方处理"
+
+msgid "We do not and cannot know who will use this and in which jurisdiction. The exchange and trading laws in your country are your responsibility."
+msgstr "我们无法知道使用者的身份及其所在司法管辖区。遵守您所在国家的交易和兑换法律是您的责任。"
+
+msgid "We don't check listings or people."
+msgstr "我们不核验公告或发布者。"
+
+msgid "We have not confirmed an independent audit of OrkoSwap."
+msgstr "我们尚未确认 OrkoSwap 是否经过独立审计。"
+
+msgid "Withdraw"
+msgstr "撤下"
+
+msgid "Withdraw from OrkoSwap"
+msgstr "从 OrkoSwap 提现"
+
+msgid "Withdrawal address"
+msgstr "提现地址"
+
+msgid "Withdrawal amount"
+msgstr "提现金额"
+
+msgid "Withdrawal fee"
+msgstr "提现手续费"
+
+#. runtime
+msgid "Withdrawal in progress"
+msgstr "正在提现"
+
+#. runtime
+msgid "Withdrawal status unknown"
+msgstr "提现状态未知"
+
+#. runtime
+msgid "Withdrawals closed"
+msgstr "提现已关闭"
+
+#. runtime
+msgid "Withdrawals open"
+msgstr "提现已开放"
+
+msgid "Without Tor, the relay sees your device's address."
+msgstr "不使用 Tor 时，中继可看到设备地址。"
+
+msgid "Without Tor, the relay will see your device's address next to the listing and its replies."
+msgstr "不使用 Tor 时，中继可将设备地址与公告及其回复关联。"
+
+#. runtime
+msgid "You get"
+msgstr "您收到"
+
+msgid "You get at least"
+msgstr "您至少收到"
+
+msgid "You give"
+msgstr "您支付"
+
+msgid "Your reply"
+msgstr "您的回复"
+
+#. runtime
+msgid "Can we meet on Friday?"
+msgstr "我们星期五能见面吗？"
+
+#. runtime
+msgid "Checking order outcome"
+msgstr "正在检查委托结果"
+
+#. runtime
+msgid "Moscow"
+msgstr "莫斯科"
+
+#. runtime
+msgid "Office lamp"
+msgstr "台灯"
+
+#. runtime
+msgid "Working lamp with an adjustable arm."
+msgstr "带有可调支臂的台灯，可正常使用。"
+
+#. runtime
+msgid "Amount"
+msgstr "金额"
+
+msgid "Cancel deposit"
+msgstr "取消充值"
+
+msgid "Confirm deposit"
+msgstr "确认充值"
+
+msgid "Deposits and withdrawals are unavailable in this build."
+msgstr "此构建版本不支持充值和提现。"
+
+#. runtime
+msgid "Fee"
+msgstr "手续费"
+
+msgid "Listings stay active for 30 days."
+msgstr "公告有效期为 30 天。"
+
+msgid "Load older replies"
+msgstr "加载较早的回复"
+
+msgid "No relays are configured for direct classifieds."
+msgstr "未配置公告板直连中继。"
+
+msgid "Remove your wallet address and messaging key. Share contact details with a private contact card."
+msgstr "请删除钱包地址和消息密钥。使用私密联系人名片分享联系方式。"
+
+#. runtime
+msgid "Review deposit"
+msgstr "核对充值信息"
+
+#. runtime
+msgid "Review withdrawal"
+msgstr "核对提现信息"
+
+msgid "The Tor connection to OrkoSwap is not available."
+msgstr "无法通过 Tor 连接 OrkoSwap。"
+
+msgid "The active listings limit has been reached."
+msgstr "已达到有效公告数量上限。"
+
+msgid "The module could not read its saved data."
+msgstr "模块无法读取已保存的数据。"
+
+msgid "The saved listings limit has been reached."
+msgstr "已达到已保存公告数量上限。"
+
+#. runtime
+msgid "Total debit"
+msgstr "扣款总额"
+
+msgid "Removal is not confirmed by a relay."
+msgstr "中继尚未确认撤下公告。"
+
+#. runtime
+msgid "Submitted, awaiting confirmation"
+msgstr "已提交，等待确认"
+
+#. runtime
+msgid "Transfer outcome is unknown"
+msgstr "转账结果未知"
+
+#. runtime
+msgid "Waiting for the verified chain"
+msgstr "正在等待已验证的链"
+
+msgid "At difficulty 16, nine in ten desktop proofs took about 20 ms or less in the benchmark. Relay response time varies."
+msgstr "在电脑测试中，难度为 16 时九成证明约在 20 毫秒内完成。中继响应时间不固定。"

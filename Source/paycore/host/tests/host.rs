@@ -2541,10 +2541,14 @@ fn glaux_chat_payment_and_reconnect_without_nostr_or_tor() -> TestResult {
         host.ok("host.glaux.configure", json!({"enabled":true,"listen":bind.to_string()}))
     };
     assert_eq!((*alice.ok("host.glaux.status", json!({}))?.get_or_null("enabled")), false);
-    let a_invite = configure(&mut alice, a_bind)?.get_or_null("invite").clone();
-    let b_invite = configure(&mut bob, b_bind)?.get_or_null("invite").clone();
+    assert_eq!((*configure(&mut alice, a_bind)?.get_or_null("invite")), "");
+    assert_eq!((*configure(&mut bob, b_bind)?.get_or_null("invite")), "");
+    let a_invite = alice.ok("host.glaux.issue", json!({}))?.get_or_null("invite").clone();
+    let b_invite = bob.ok("host.glaux.issue", json!({"days": 7}))?.get_or_null("invite").clone();
+    assert!(a_invite.as_str().is_some_and(|invite| invite.starts_with("glaux3:")));
     let a_view = alice.ok("host.glaux.preview", json!({"invite":b_invite}))?;
     let b_view = bob.ok("host.glaux.preview", json!({"invite":a_invite}))?;
+    assert_eq!((*b_view.get_or_null("without_expiry")), false);
     assert!((*a_view.get_or_null("check_code")).as_str().is_some_and(|code| code.len() == 14));
     assert_eq!((*a_view.get_or_null("check_code")), (*b_view.get_or_null("check_code")));
     assert!(alice.call("host.glaux.add", json!({"name":"Self","invite":a_invite}))?.is_err());
@@ -2577,6 +2581,8 @@ fn glaux_chat_payment_and_reconnect_without_nostr_or_tor() -> TestResult {
     alice.ok("paycore.messages.send", json!({"key":a_to,"text":"glaux after reconnect"}))?;
     bob.ok("host.unlock", password)?;
     assert_eq!((*bob.ok("host.glaux.status", json!({}))?.get_or_null("invite")), b_invite);
+    let issued = bob.ok("host.glaux.invitations", json!({}))?;
+    assert_eq!((*(*issued.get_or_null("invitations")).get_or_null(0)).get_or_null("source"), "manual");
     wait_for("queued chat reaches Bob after reopening", || {
         alice.ok("paycore.delivery.pump", json!({"now":true}))?;
         Ok(saw(&mut bob, &b_to, "glaux after reconnect")?)

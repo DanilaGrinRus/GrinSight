@@ -419,8 +419,35 @@ fn first_frame_deadline_is_measured_from_accept_even_when_a_worker_starts_late()
     let (socket, _) = listener.accept().checked()?;
     caller.send(destination(&mail).checked()?.1).checked()?;
     let accepted = Instant::now().checked_sub(FIRST_FRAME_BUDGET).checked()?;
-    let error = receiver.shared.receive(socket, accepted).checked_error()?;
+    let mut authenticated = None;
+    let error = receiver.shared.receive(socket, accepted, |key| authenticated = Some(key)).checked_error()?;
     assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+    assert_eq!(authenticated, None);
     assert!(!receiver.owns_incoming(&mail.event_id).checked()?);
+    Ok(())
+}
+
+#[test]
+fn removed_contact_cannot_send_a_first_frame_to_the_same_listener() -> TestResult {
+    let (alice, bob, carol) = (identity(46)?, identity(47)?, identity(48)?);
+    let (ad, bd, cd) = (tempdir().checked()?, tempdir().checked()?, tempdir().checked()?);
+    let (ax, bx, cx) = (reserve()?, reserve()?, reserve()?);
+    let mut a = GlauxMailbox::start(alice.clone(), ax, vec![peer(&bob, bx)], ad.path()).checked()?;
+    let mut b = GlauxMailbox::start(bob.clone(), bx, vec![peer(&alice, ax), peer(&carol, cx)], bd.path()).checked()?;
+    let mut c = GlauxMailbox::start(carol.clone(), cx, vec![peer(&bob, bx)], cd.path()).checked()?;
+
+    let first = a.seal(&bob.key(), "GSTEXT1\nbefore revocation").checked()?;
+    assert_eq!(receipt(|| Ok(a.publish_chat(&first)))?, Published::Accepted);
+    assert!(b.owns_incoming(&first.event_id).checked()?);
+    let listener = b.listener.as_ref().checked()?.thread().id();
+    b.update_peers(vec![peer(&carol, cx)]).checked()?;
+    assert_eq!(b.listener.as_ref().checked()?.thread().id(), listener);
+
+    let refused = a.seal(&bob.key(), "GSTEXT1\nafter revocation").checked()?;
+    assert_ne!(receipt(|| Ok(a.publish_chat(&refused)))?, Published::Accepted);
+    assert!(!b.owns_incoming(&refused.event_id).checked()?);
+    let permitted = c.seal(&bob.key(), "GSTEXT1\nunchanged contact").checked()?;
+    assert_eq!(receipt(|| Ok(c.publish_chat(&permitted)))?, Published::Accepted);
+    assert!(b.owns_incoming(&permitted.event_id).checked()?);
     Ok(())
 }

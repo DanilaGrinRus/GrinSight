@@ -2,8 +2,8 @@ use super::{client, foreign_line, json, refresh, say, spawn, tr, App, ComponentH
 use crate::ui::{Glaux, Settings};
 use std::net::SocketAddr;
 
-fn signed_invite(text: &str) -> bool {
-    text.starts_with("glaux2:") && text.len() > "glaux2:".len() && text.len() <= 1024
+pub(super) fn signed_invite(text: &str) -> bool {
+    (text.starts_with("glaux2:") || text.starts_with("glaux3:")) && text.len() > "glaux2:".len() && text.len() <= 1024
         && text.bytes().all(|b| b.is_ascii_graphic())
 }
 
@@ -32,6 +32,7 @@ struct Review<'a> {
     code: &'a str,
     endpoint: &'a str,
     previous: Option<&'a str>,
+    without_expiry: bool,
 }
 
 impl<'a> Review<'a> {
@@ -55,7 +56,8 @@ impl<'a> Review<'a> {
                 Some(address)
             }
         };
-        Some(Self { key, code, endpoint, previous })
+        let without_expiry = reply.get("without_expiry").and_then(Value::as_bool).unwrap_or(false);
+        Some(Self { key, code, endpoint, previous, without_expiry })
     }
 }
 
@@ -64,6 +66,7 @@ pub(super) struct Status {
     listen: String,
     advertise: String,
     invite: String,
+    expires: Option<u64>,
     problem: String,
     inbox_issue: String,
     damaged_inbox: bool,
@@ -89,6 +92,7 @@ impl Status {
             listen: listen.to_owned(),
             advertise: advertised.to_owned(),
             invite: invite.to_owned(),
+            expires: reply.get("expires").and_then(Value::as_u64),
             problem: foreign_line(reply.get("problem").and_then(Value::as_str).unwrap_or_default(), 160).text,
             inbox_issue: reply.get("inbox_issue").and_then(Value::as_str)
                 .filter(|issue| matches!(*issue, "damaged_inbox" | "inbox_read_retry"))
@@ -106,7 +110,15 @@ pub(super) fn show(app: &App, status: Option<&Status>) {
         g.set_listen(status.listen.as_str().into());
         g.set_advertise(status.advertise.as_str().into());
     }
-    g.set_invite(status.map_or("", |s| s.invite.as_str()).into());
+    let invite = status.map_or("", |s| s.invite.as_str());
+    // The issue receipt contains the exact expiry. An older host may omit
+    // it from status, so keep the receipt only while showing that same card.
+    if let Some(expires) = status.and_then(|s| s.expires) {
+        g.set_invite_expiry(invitation_time(expires).into());
+    } else if invite != g.get_invite().as_str() {
+        g.set_invite_expiry("".into());
+    }
+    g.set_invite(invite.into());
     g.set_problem(status.map_or("", |s| s.problem.as_str()).into());
     g.set_inbox_issue(status.map_or("", |s| s.inbox_issue.as_str()).into());
     g.set_damaged_inbox(status.is_some_and(|s| s.damaged_inbox));
@@ -121,6 +133,8 @@ pub(super) fn clear(app: &App) {
     g.set_listen("".into());
     g.set_advertise("".into());
     g.set_busy(false);
+    g.set_invitations(crate::model(Vec::new()));
+    g.set_invite_expiry("".into());
     clear_review(app);
     g.set_feedback("".into());
 }
@@ -172,6 +186,8 @@ fn error_message(error: &super::CallError) -> String {
             "Invalid GlauxMail invitation" => {
                 tr("Invitation could not be verified.", "Приглашение не удалось проверить.")
             }
+            "The GlauxMail invitation has expired; ask for a new one" =>
+                tr("The invitation has expired, ask for a new one", "Приглашение истекло, попросите новое"),
             "GlauxMail invitation uses a different contact key" => tr(
                 "This invitation belongs to a different contact.",
                 "Это приглашение принадлежит другому контакту.",
@@ -205,6 +221,7 @@ fn clear_review(app: &App) {
     g.set_check_code("".into());
     g.set_reviewed_endpoint("".into());
     g.set_previous_endpoint("".into());
+    g.set_reviewed_without_expiry(false);
 }
 
 pub(super) fn open(app: &App, contact: Option<&ContactRec>) {
@@ -229,6 +246,58 @@ pub(super) fn wire(app: &App) {
         open(&app, None);
     });
     let weak = app.as_weak();
+    g.on_issue(move |days| {
+        let Some(app) = weak.upgrade() else { return };
+        let g = app.global::<Glaux>();
+        if !g.get_enabled() || g.get_busy() || app.get_sheet() != 18 || !matches!(days, 1 | 7 | 30) {
+            return;
+        }
+        let Some(c) = client() else { return };
+        g.set_busy(true);
+        g.set_feedback("".into());
+        spawn(&app, move || c.call("host.glaux.issue", json!({ "days": days }), QUICK), |app, result| {
+            let g = app.global::<Glaux>();
+            g.set_busy(false);
+            if app.get_sheet() != 18 { return; }
+            match result {
+                Ok(reply) => {
+                    if let (Some(card), Some(expires)) = (reply.get("invite").and_then(Value::as_str), reply.get("expires").and_then(Value::as_u64)) {
+                        if card.starts_with("glaux3:") && signed_invite(card) && expires > super::unix_now() {
+                            g.set_invite(card.into());
+                            g.set_invite_expiry(invitation_time(expires).into());
+                            g.set_invitations(crate::model(Vec::new()));
+                            g.invoke_list_invitations();
+                            return;
+                        }
+                    }
+                    g.set_feedback(tr("Invitation could not be verified.", "Приглашение не удалось проверить.").into());
+                }
+                Err(e) => g.set_feedback(error_message(&e).into()),
+            }
+        });
+    });
+    let weak = app.as_weak();
+    g.on_list_invitations(move || {
+        let Some(app) = weak.upgrade() else { return };
+        let g = app.global::<Glaux>();
+        if g.get_busy() || app.get_sheet() != 18 { return; }
+        let Some(c) = client() else { return };
+        g.set_busy(true);
+        spawn(&app, move || c.call("host.glaux.invitations", json!({}), QUICK), |app, result| {
+            let g = app.global::<Glaux>();
+            g.set_busy(false);
+            if app.get_sheet() != 18 { return; }
+            match result {
+                Ok(reply) => {
+                    let items = reply.get("invitations").and_then(Value::as_array).into_iter()
+                        .flatten().take(200).filter_map(invitation_line).collect();
+                    g.set_invitations(crate::model(items));
+                }
+                Err(e) => g.set_feedback(error_message(&e).into()),
+            }
+        });
+    });
+    let weak = app.as_weak();
     g.on_archive_damaged(move || {
         let Some(app) = weak.upgrade() else { return };
         let g = app.global::<Glaux>();
@@ -245,7 +314,7 @@ pub(super) fn wire(app: &App) {
                 let g = app.global::<Glaux>();
                 g.set_busy(false);
                 match result {
-                    Ok(reply) => show(&app, reply.get("status").cloned().and_then(Status::read).as_ref()),
+                    Ok(reply) => show(app, reply.get("status").cloned().and_then(Status::read).as_ref()),
                     Err(error) => g.set_feedback(error_message(&error).into()),
                 }
             },
@@ -300,8 +369,8 @@ pub(super) fn wire(app: &App) {
         if !signed_invite(value) {
             g.set_feedback(
                 tr(
-                    "Ask your contact for a new signed GlauxMail invitation (glaux2).",
-                    "Попросите у контакта новое подписанное приглашение GlauxMail (glaux2).",
+                    "Ask your contact for a new signed GlauxMail invitation (glaux3).",
+                    "Попросите у контакта новое подписанное приглашение GlauxMail (glaux3).",
                 )
                 .into(),
             );
@@ -329,6 +398,7 @@ pub(super) fn wire(app: &App) {
                             g.set_check_code(review.code.into());
                             g.set_reviewed_endpoint(review.endpoint.into());
                             g.set_previous_endpoint(review.previous.unwrap_or_default().into());
+                            g.set_reviewed_without_expiry(review.without_expiry);
                             return;
                         }
                         g.set_feedback(
@@ -394,6 +464,31 @@ pub(super) fn wire(app: &App) {
             },
         );
     });
+}
+
+fn invitation_line(value: &Value) -> Option<slint::SharedString> {
+    let issued = value.get("issued_at")?.as_u64()?;
+    let expires = value.get("expires")?.as_u64()?;
+    if expires <= issued { return None; }
+    let source = match value.get("source")?.as_str()? {
+        "manual" => tr("Manual invitation", "Ручное приглашение"),
+        "board" => tr("Listing conversation", "Переписка по объявлению"),
+        _ => return None,
+    };
+    let issued = invitation_time(issued);
+    let expires = invitation_time(expires);
+    let listing = value.get("listing").and_then(Value::as_str)
+        .filter(|id| super::hex32(id).is_some()).and_then(|id| id.get(..12))
+        .map_or_else(String::new, |hint| format!(" #{hint}"));
+    Some(format!("{issued} → {expires} UTC · {source}{listing}").into())
+}
+
+fn invitation_time(seconds: u64) -> String {
+    let day = super::civil_date(seconds);
+    let minutes = seconds.checked_div(60).unwrap_or(0);
+    let hours = minutes.checked_div(60).unwrap_or(0).checked_rem(24).unwrap_or(0);
+    let minutes = minutes.checked_rem(60).unwrap_or(0);
+    format!("{day} {hours:02}:{minutes:02}")
 }
 
 #[cfg(test)]

@@ -2312,3 +2312,432 @@ msgstr "Кошелёк отправляет напрямую. Узлы Grin мо
 
 msgid "The wallet keeps trying to send the payment through the chosen Tor route."
 msgstr "Кошелёк повторяет отправку платежа по выбранному маршруту Tor."
+
+msgid "1 day"
+msgstr "1 день"
+
+msgid "2FA code"
+msgstr "Код 2FA"
+
+msgid "30 days"
+msgstr "30 дней"
+
+msgid "7 days"
+msgstr "7 дней"
+
+msgid "Accepted by a relay"
+msgstr "Принято релеем"
+
+msgid "Add to contacts"
+msgstr "Добавить в контакты"
+
+msgid "Allow direct classifieds"
+msgstr "Разрешить прямую работу доски"
+
+msgid "Amount in GRIN"
+msgstr "Сумма в GRIN"
+
+msgid "An action is already in progress."
+msgstr "Действие уже выполняется."
+
+msgid "An unfilled order can be cancelled before it executes. Any unfilled remainder is cancelled at its selected deadline."
+msgstr "Неисполненную заявку можно отменить до исполнения. По истечении выбранного срока остаток заявки отменяется."
+
+msgid "Archived"
+msgstr "В архиве"
+
+msgid "Asset"
+msgstr "Монета"
+
+msgid "Atomic swap GRIN ↔ BTC"
+msgstr "Атомарный обмен GRIN ↔ BTC"
+
+msgid "Board"
+msgstr "Доска"
+
+msgid "Buying"
+msgstr "Покупаю"
+
+msgid "Cancel withdrawal"
+msgstr "Отменить вывод"
+
+msgid "Chat"
+msgstr "Переписка"
+
+msgid "Check the address: a withdrawal cannot be reversed."
+msgstr "Проверьте адрес: вывод не отменить."
+
+msgid "Check the amount and required details."
+msgstr "Проверьте сумму и обязательные реквизиты."
+
+msgid "Check the listing title, price and tags."
+msgstr "Проверьте заголовок, цену и метки объявления."
+
+msgid "Classifieds"
+msgstr "Доска объявлений"
+
+msgid "Classifieds are offline."
+msgstr "Доска вне сети."
+
+msgid "Classifieds need separate permission to connect directly."
+msgstr "Доске нужно отдельное разрешение на прямое подключение."
+
+msgid "Coming soon"
+msgstr "Скоро"
+
+msgid "Communication"
+msgstr "Связь"
+
+msgid "Computing proof of work…"
+msgstr "Считаем доказательство работы…"
+
+msgid "Confirm"
+msgstr "Подтвердить"
+
+msgid "Confirm limit order"
+msgstr "Подтвердить лимитную заявку"
+
+msgid "Confirm withdrawal"
+msgstr "Подтвердить вывод"
+
+msgid "Connecting…"
+msgstr "Подключаемся…"
+
+msgid "Contact card"
+msgstr "Визитка"
+
+msgid "Contact offers a direct channel"
+msgstr "Собеседник предлагает прямой канал"
+
+msgid "Create invitation"
+msgstr "Создать приглашение"
+
+msgid "Create your exchange account, confirm email and enable 2FA on its website. Withdrawals require 2FA."
+msgstr "Зарегистрируйтесь, подтвердите почту и включите 2FA на сайте биржи. Для вывода нужен 2FA."
+
+msgid "Deposit to OrkoSwap"
+msgstr "Завести на OrkoSwap"
+
+msgid "Deposit → order → execution → withdrawal"
+msgstr "Ввод → заявка → исполнение → вывод"
+
+msgid "Description"
+msgstr "Описание"
+
+msgid "During the deal, the funds are held by the exchange. This is not an atomic swap."
+msgstr "Деньги на время сделки — у биржи. Это не атомарный обмен."
+
+msgid "Enable classifieds"
+msgstr "Включить доску объявлений"
+
+msgid "Enable exchange via OrkoSwap"
+msgstr "Включить обмен через OrkoSwap"
+
+msgid "Enable module"
+msgstr "Включить модуль"
+
+msgid "Exchange"
+msgstr "Обменять"
+
+msgid "Exchange in progress"
+msgstr "Обмен идёт"
+
+msgid "Exchange password"
+msgstr "Пароль на бирже"
+
+msgid "Exchange requests are temporarily limited."
+msgstr "Биржа временно ограничила запросы."
+
+msgid "Exchange username"
+msgstr "Имя на бирже"
+
+msgid "Exchange via an exchange service"
+msgstr "Обмен через биржу"
+
+msgid "Expires"
+msgstr "Истекает"
+
+msgid "Extend for 30 days"
+msgstr "Продлить на 30 дней"
+
+msgid "Forget exchange login"
+msgstr "Забыть вход на биржу"
+
+msgid "Fresh 2FA code"
+msgstr "Новый код 2FA"
+
+msgid "Funds already deposited remain at OrkoSwap."
+msgstr "Деньги, уже внесённые на биржу, остаются у OrkoSwap."
+
+msgid "Funds held by the exchange"
+msgstr "Средства у биржи"
+
+msgid "I have read this"
+msgstr "Я прочитал"
+
+msgid "Invitation validity"
+msgstr "Срок приглашения"
+
+msgid "Jobs"
+msgstr "Работа"
+
+msgid "Limit orders are unavailable until price and quantity rules are confirmed."
+msgstr "Лимитные заявки недоступны, пока не подтверждены правила цены и количества."
+
+msgid "Limit price"
+msgstr "Предельная цена"
+
+msgid "Listing title"
+msgstr "Заголовок объявления"
+
+msgid "Listings and replies use their own keys. You decide when to share your contact details."
+msgstr "Объявления и отклики используют свои ключи. Вы сами решаете, когда делиться контактами."
+
+msgid "Market"
+msgstr "Рынок"
+
+msgid "Mine"
+msgstr "Мои"
+
+msgid "Minimum deposit"
+msgstr "Минимум для ввода"
+
+msgid "Modules"
+msgstr "Модули"
+
+msgid "My invitations"
+msgstr "Мои приглашения"
+
+msgid "My listings"
+msgstr "Мои объявления"
+
+msgid "Negotiable"
+msgstr "Договорная"
+
+msgid "New listing"
+msgstr "Новое объявление"
+
+msgid "No expiration"
+msgstr "Без срока"
+
+msgid "No invitations to show."
+msgstr "Приглашений пока нет."
+
+msgid "No listings to show."
+msgstr "Объявлений пока нет."
+
+msgid "No middleman: both transfers go through or neither does. Your coins come back after the deadline."
+msgstr "Без посредника: проходят обе передачи или ни одной. Свои монеты возвращаются по сроку."
+
+msgid "No saved listings yet."
+msgstr "Сохранённых объявлений пока нет."
+
+msgid "Offer a direct GlauxMail channel"
+msgstr "Предложить прямой канал GlauxMail"
+
+msgid "Only listings with proof of work are shown. The feed stays in memory. Images and links are not loaded."
+msgstr "Показаны объявления с доказательством работы. Лента только в памяти. Картинки и ссылки не загружаются."
+
+msgid "OrkoSwap is a separate service. It uses Tor and holds funds during the deal."
+msgstr "OrkoSwap — отдельная служба. Подключается через Tor и держит средства на время сделки."
+
+msgid "OrkoSwap learns your account, email, amounts and on-chain output. If you withdraw to a grin1 address, it also learns that address."
+msgstr "OrkoSwap узнаёт счёт, почту, суммы и выход в цепи. При выводе на grin1 биржа узнаёт и этот адрес."
+
+msgid "OrkoSwap needs Tor. The exchange is unavailable right now."
+msgstr "OrkoSwap нужен Tor. Биржа пока недоступна."
+
+msgid "Others, from other apps"
+msgstr "Прочие, из других программ"
+
+msgid "Place"
+msgstr "Место"
+
+msgid "Price in GRIN"
+msgstr "Цена в GRIN"
+
+msgid "Publish"
+msgstr "Опубликовать"
+
+msgid "Publish this listing directly"
+msgstr "Опубликовать это объявление напрямую"
+
+msgid "Publish through a direct connection?"
+msgstr "Опубликовать через прямое соединение?"
+
+msgid "Quantity"
+msgstr "Количество"
+
+msgid "Refresh exchange data"
+msgstr "Обновить данные биржи"
+
+msgid "Relay acceptance is unknown."
+msgstr "Неизвестно, принял ли релей."
+
+msgid "Remember exchange login"
+msgstr "Запомнить вход на биржу"
+
+msgid "Replies"
+msgstr "Отклики"
+
+msgid "Reply"
+msgstr "Откликнуться"
+
+msgid "Reply notifications"
+msgstr "Уведомления об откликах"
+
+msgid "Review limit order"
+msgstr "Проверить лимитную заявку"
+
+msgid "Search listings"
+msgstr "Найти объявления"
+
+msgid "Selling"
+msgstr "Продаю"
+
+msgid "Send invitation"
+msgstr "Отправить приглашение"
+
+msgid "Send reply"
+msgstr "Отправить отклик"
+
+msgid "Services"
+msgstr "Услуги"
+
+msgid "Sign in to OrkoSwap"
+msgstr "Войти в OrkoSwap"
+
+msgid "Sign out of OrkoSwap"
+msgstr "Выйти из OrkoSwap"
+
+msgid "Tags (up to five, separated by commas)"
+msgstr "Метки (до пяти, через запятую)"
+
+msgid "The board holds no money and takes no part in the deal."
+msgstr "Доска денег не держит и в сделке не участвует."
+
+msgid "The connection is unavailable."
+msgstr "Подключение недоступно."
+
+msgid "The exchange session expired. Sign in again."
+msgstr "Вход на биржу истёк. Войдите снова."
+
+msgid "The listing was not accepted."
+msgstr "Объявление не принято."
+
+msgid "The order outcome is unknown."
+msgstr "Исход заявки неизвестен."
+
+msgid "The other person will see your computer's IP address and port. Valid for 1 day."
+msgstr "Собеседник увидит IP-адрес и порт вашего компьютера. Срок — 1 день."
+
+msgid "The request could not be completed."
+msgstr "Не удалось выполнить запрос."
+
+msgid "This action is not available in this build."
+msgstr "Это действие недоступно в этой сборке."
+
+msgid "Trade with someone from the board"
+msgstr "С человеком через доску"
+
+msgid "Trading"
+msgstr "Меняю"
+
+msgid "Turn off direct classifieds"
+msgstr "Выключить прямую работу доски"
+
+msgid "Turning notifications off keeps replies in this listing’s conversation."
+msgstr "При выключенных уведомлениях отклики остаются в переписке объявления."
+
+msgid "Via OrkoSwap"
+msgstr "Через биржу OrkoSwap"
+
+msgid "We do not and cannot know who will use this and in which jurisdiction. The exchange and trading laws in your country are your responsibility."
+msgstr "Мы понятия не имеем и иметь не можем, кто и в какой юрисдикции этим будет пользоваться. Законы о бирже и обмене в вашей стране — ваша забота."
+
+msgid "We don't check listings or people."
+msgstr "Объявления и людей мы не проверяем."
+
+msgid "We have not confirmed an independent audit of OrkoSwap."
+msgstr "Мы не подтвердили наличие независимого аудита OrkoSwap."
+
+msgid "Withdraw"
+msgstr "Снять"
+
+msgid "Withdraw from OrkoSwap"
+msgstr "Вывести с OrkoSwap"
+
+msgid "Withdrawal address"
+msgstr "Адрес вывода"
+
+msgid "Withdrawal amount"
+msgstr "Сумма вывода"
+
+msgid "Withdrawal fee"
+msgstr "Комиссия за вывод"
+
+msgid "Without Tor, the relay sees your device's address."
+msgstr "Без Tor релей видит адрес устройства."
+
+msgid "Without Tor, the relay will see your device's address next to the listing and its replies."
+msgstr "Без Tor релей увидит адрес вашего устройства рядом с объявлением и откликами на него."
+
+msgid "You get"
+msgstr "Получаете"
+
+msgid "You get at least"
+msgstr "Получите не меньше"
+
+msgid "You give"
+msgstr "Отдаёте"
+
+msgid "Your reply"
+msgstr "Ваш отклик"
+
+msgid "Currency exchange"
+msgstr "Обмен"
+
+msgid "Next possible request"
+msgstr "Следующий запрос возможен через"
+
+msgid "Refresh market"
+msgstr "Обновить рынок"
+
+msgid "Cancel deposit"
+msgstr "Отменить ввод"
+
+msgid "Confirm deposit"
+msgstr "Подтвердить ввод"
+
+msgid "Deposits and withdrawals are unavailable in this build."
+msgstr "В этой сборке ввод и вывод недоступны."
+
+msgid "Listings stay active for 30 days."
+msgstr "Объявления действуют 30 дней."
+
+msgid "Load older replies"
+msgstr "Загрузить предыдущие отклики"
+
+msgid "No relays are configured for direct classifieds."
+msgstr "Для прямой работы доски не настроены релеи."
+
+msgid "Remove your wallet address and messaging key. Share contact details with a private contact card."
+msgstr "Уберите адрес кошелька и ключ сообщений. Делитесь контактами с помощью личной визитки."
+
+msgid "The Tor connection to OrkoSwap is not available."
+msgstr "Подключение к OrkoSwap через Tor недоступно."
+
+msgid "The active listings limit has been reached."
+msgstr "Достигнут предел действующих объявлений."
+
+msgid "The module could not read its saved data."
+msgstr "Модуль не смог прочитать сохранённые данные."
+
+msgid "The saved listings limit has been reached."
+msgstr "Достигнут предел сохранённых объявлений."
+
+msgid "Removal is not confirmed by a relay."
+msgstr "Релей не подтвердил снятие объявления."
+
+msgid "At difficulty 16, nine in ten desktop proofs took about 20 ms or less in the benchmark. Relay response time varies."
+msgstr "В замере на компьютере 9 из 10 доказательств со сложностью 16 заняли около 20 мс или меньше. Время ответа релея зависит от связи."

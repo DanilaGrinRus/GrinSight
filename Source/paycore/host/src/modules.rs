@@ -1,0 +1,82 @@
+//! Wallet-scoped process lifetimes and RPC dispatch for optional modules.
+use crate::profile::Secrets;
+use crate::session::{HostBridge, Places};
+use crate::{answer, HostFail};
+use fly_paycore_bridge::runner::ProfileServices;
+use serde::Deserialize;
+use serde_json::{value::RawValue, Value};
+
+pub(super) struct Modules {
+    board: crate::board::Service,
+    #[cfg(feature = "exchange-orkoswap")]
+    exchange: crate::exchange::Service,
+}
+
+#[derive(Deserialize)]
+struct Request<'a> {
+    method: &'a str,
+    #[serde(default)]
+    id: Value,
+    #[serde(default, borrow)]
+    params: Option<&'a RawValue>,
+}
+
+impl Modules {
+    pub(super) fn new(places: &Places, secrets: &Secrets) -> Self {
+        Self {
+            board: crate::board::Service::new(places, secrets),
+            #[cfg(feature = "exchange-orkoswap")]
+            exchange: crate::exchange::Service::new(places, secrets),
+        }
+    }
+}
+
+impl ProfileServices<HostBridge> for Modules {
+    fn call(&mut self, bridge: &mut HostBridge, line: &str) -> Option<String> {
+        let request: Request<'_> = serde_json::from_str(line).ok()?;
+        let params = request.params.map_or("null", RawValue::get);
+        let result: Result<Value, HostFail> =
+            if let Some(method) = request.method.strip_prefix("host.board.") {
+                serde_json::from_str(params)
+                    .map_err(|_| crate::bad_params("params"))
+                    .and_then(|params| self.board.call(bridge, method, params))
+            } else if let Some(method) = request.method.strip_prefix("host.exchange.") {
+                #[cfg(feature = "exchange-orkoswap")]
+                {
+                    self.exchange.call(bridge, method, params)
+                }
+                #[cfg(not(feature = "exchange-orkoswap"))]
+                {
+                    if method == "status" {
+                        Ok(serde_json::json!({"available":false,"enabled":false,"phase":"off"}))
+                    } else {
+                        Err(crate::bad_params("exchange unavailable in this build"))
+                    }
+                }
+            } else if request.method == "paycore.history" {
+                #[cfg(feature = "exchange-orkoswap")]
+                {
+                    let raw = bridge.call(line);
+                    return self.exchange.decorate_history(&raw).or(Some(raw));
+                }
+                #[cfg(not(feature = "exchange-orkoswap"))]
+                return None;
+            } else {
+                return None;
+            };
+        Some(answer(&request.id, result).to_string())
+    }
+
+    fn poll(&mut self, _bridge: &mut HostBridge) -> Vec<String> {
+        let events = self.board.poll();
+        #[cfg(feature = "exchange-orkoswap")]
+        self.exchange.poll(_bridge);
+        events
+    }
+
+    fn pause_network(&mut self) {
+        self.board.pause();
+        #[cfg(feature = "exchange-orkoswap")]
+        self.exchange.pause();
+    }
+}

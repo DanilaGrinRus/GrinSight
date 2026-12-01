@@ -1,0 +1,37 @@
+[package]
+name = "fly-exchange-orkoswap"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Tor-only OrkoSwap transport for GrinSight"
+
+[workspace]
+
+[features]
+default = ["native-tor"]
+native-tor = ["dep:fly-tor", "dep:tokio-util"]
+loopback-fixture = ["tokio/net"]
+
+[dependencies]
+fly-paycore-exchange-pipe = { path = "../../paycore/exchange-pipe" }
+fly-tor = { path = "../tor", optional = true }
+httparse = "=1.10.1"
+httpdate = "=1.0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["io-util", "rt-multi-thread", "time"] }
+tokio-util = { version = "=0.7.20", features = ["compat"], optional = true }
+zeroize = "1"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "test-util"] }
+
+[[bin]]
+name = "fly-exchange"
+path = "src/main.rs"
+required-features = ["native-tor"]
+
+[[bin]]
+name = "fly-exchange-fixture"
+path = "src/bin/fly-exchange-fixture.rs"
+required-features = ["loopback-fixture"]

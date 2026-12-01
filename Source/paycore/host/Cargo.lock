@@ -880,6 +880,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "fly-paycore-board-pipe"
+version = "0.1.0"
+dependencies = [
+ "fly-paycore-pipe-link",
+ "serde",
+ "serde_json",
+ "zeroize",
+]
+
+[[package]]
 name = "fly-paycore-bridge"
 version = "0.1.0"
 dependencies = [
@@ -909,6 +919,16 @@ name = "fly-paycore-chain-port"
 version = "0.1.0"
 
 [[package]]
+name = "fly-paycore-exchange-pipe"
+version = "0.1.0"
+dependencies = [
+ "fly-paycore-pipe-link",
+ "serde",
+ "serde_json",
+ "zeroize",
+]
+
+[[package]]
 name = "fly-paycore-guard-os"
 version = "0.1.0"
 dependencies = [
@@ -926,7 +946,9 @@ dependencies = [
  "bech32 0.8.1",
  "chacha20poly1305 0.10.1",
  "ed25519-dalek",
+ "fly-paycore-board-pipe",
  "fly-paycore-bridge",
+ "fly-paycore-exchange-pipe",
  "fly-paycore-guard-os",
  "fly-paycore-keys",
  "fly-paycore-mailbox",

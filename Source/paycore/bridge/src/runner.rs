@@ -15,6 +15,7 @@ use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
+use zeroize::Zeroizing;
 
 /// Shortest pause between two rounds of delivery.
 pub const MIN_TICK: Duration = Duration::from_millis(200);
@@ -34,7 +35,7 @@ pub enum RunnerError {
 }
 
 enum Job {
-    Call(String, mpsc::Sender<String>),
+    Call(Zeroizing<String>, mpsc::Sender<String>),
     Nostr(Option<NostrFactory>, Box<dyn FnOnce() -> bool + Send>, mpsc::Sender<bool>),
     Network(Box<dyn FnOnce() -> std::io::Result<()> + Send>, mpsc::Sender<std::io::Result<()>>),
     Stop,
@@ -50,6 +51,26 @@ pub struct Runner {
     jobs: mpsc::SyncSender<Job>,
     stopping: Arc<AtomicBool>,
     thread: Mutex<Option<JoinHandle<()>>>,
+}
+
+/// Optional profile services on the same lane as their wallet. Services own
+/// their helpers, start operations without waiting for network responses, and
+/// release both network state and keys when the lane is closed.
+pub trait ProfileServices<B>: Send + 'static {
+    /// Handle the service's own RPC namespace.
+    fn call(&mut self, bridge: &mut B, request: &str) -> Option<String>;
+
+    /// Advance at most one short step per service and report notifications.
+    fn poll(&mut self, bridge: &mut B) -> Vec<String>;
+
+    /// Stop helpers before the owner changes the effective network route.
+    fn pause_network(&mut self);
+}
+
+impl<B> ProfileServices<B> for () {
+    fn call(&mut self, _bridge: &mut B, _request: &str) -> Option<String> { None }
+    fn poll(&mut self, _bridge: &mut B) -> Vec<String> { Vec::new() }
+    fn pause_network(&mut self) {}
 }
 
 /// One round: follow the chain, publish what waits, take what arrived,
@@ -121,13 +142,31 @@ impl Runner {
     pub fn start<D, G, K, F>(
         open: F,
         tick: Duration,
-        mut on_event: Box<dyn FnMut(&str) + Send>,
+        on_event: Box<dyn FnMut(&str) + Send>,
     ) -> Result<Runner, String>
     where
         D: Dir + 'static,
         G: Guard + 'static,
         K: Keychain + 'static,
         F: FnOnce() -> Result<Bridge<D, G, K>, String> + Send + 'static,
+    {
+        Self::start_with_services(move || open().map(|bridge| (bridge, ())), tick, on_event)
+    }
+
+    /// Start the wallet together with other services scoped to its open
+    /// profile. They are polled before the chain round so a long sync cannot
+    /// prevent starting them.
+    pub fn start_with_services<D, G, K, F, S>(
+        open: F,
+        tick: Duration,
+        mut on_event: Box<dyn FnMut(&str) + Send>,
+    ) -> Result<Runner, String>
+    where
+        D: Dir + 'static,
+        G: Guard + 'static,
+        K: Keychain + 'static,
+        F: FnOnce() -> Result<(Bridge<D, G, K>, S), String> + Send + 'static,
+        S: ProfileServices<Bridge<D, G, K>>,
     {
         let tick = tick.max(MIN_TICK);
         let (jobs, inbox) = mpsc::sync_channel::<Job>(MAX_WAITING);
@@ -137,10 +176,10 @@ impl Runner {
         let thread = thread::Builder::new()
             .name("paycore-profile".into())
             .spawn(move || {
-                let mut bridge = match open() {
-                    Ok(b) => {
+                let (mut bridge, mut services) = match open() {
+                    Ok(opened) => {
                         let _ = ready.send(Ok(()));
-                        b
+                        opened
                     }
                     Err(e) => {
                         let _ = ready.send(Err(e));
@@ -160,7 +199,9 @@ impl Runner {
                     }
                     match job {
                         Ok(Job::Call(request, answer)) => {
-                            let _ = answer.send(bridge.call(&request));
+                            let response = services.call(&mut bridge, &request)
+                                .unwrap_or_else(|| bridge.call(&request));
+                            let _ = answer.send(response);
                         }
                         Ok(Job::Nostr(factory, still_allowed, answer)) => {
                             let factory = factory.map(|factory| -> ports::MailboxFactory { factory });
@@ -169,6 +210,7 @@ impl Runner {
                             next_round = Instant::now();
                         }
                         Ok(Job::Network(install, answer)) => {
+                            services.pause_network();
                             let _ = answer.send(bridge.reconfigure_network(install));
                             next_round = Instant::now();
                         }
@@ -179,6 +221,9 @@ impl Runner {
                         on_event(&event_notification("published", &event));
                     }
                     if Instant::now() >= next_round {
+                        for event in services.poll(&mut bridge) {
+                            on_event(&event);
+                        }
                         let (notes, more) = profile_round(&mut bridge);
                         for note in notes {
                             on_event(&note);
@@ -192,6 +237,7 @@ impl Runner {
                     }
                 }
                 // the bridge, the core, its keys and the transport end here
+                drop(services);
                 drop(bridge);
             })
             .map_err(|_| "the worker thread could not be started".to_string())?;
@@ -216,7 +262,7 @@ impl Runner {
     /// doing now. May be called from any thread.
     pub fn call(&self, request: &str) -> Result<String, RunnerError> {
         let (answer, reply) = mpsc::channel();
-        self.submit(Job::Call(request.to_string(), answer))?;
+        self.submit(Job::Call(Zeroizing::new(request.to_string()), answer))?;
         reply.recv().map_err(|_| RunnerError::Stopped)
     }
 

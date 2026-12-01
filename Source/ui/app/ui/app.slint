@@ -8,6 +8,7 @@ import { WalletGuide, WalletGuideData } from "wallet-guide.slint";
 import { ConnectionCheck, ConnectionCheckSheet, ConnectionStage, SetupStage, ConnectionReturnOffer, ConnectionSetupCard, LoginConnectionQuestion } from "connection.slint";
 import { MyContactCard } from "contact-card.slint";
 import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
+import { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, CommunicationTabs, ModuleSettings, ModuleConsent, BoardPanel, BoardCompose, BoardThread, BoardActionConfirmation, GlauxOfferConfirmation, ExchangeSheet, ExchangeProgressCard } from "marketplace.slint";
 
 import "../fonts/Inter-Regular.otf";
 import "../fonts/WalletCJK.otf";
@@ -18,6 +19,7 @@ import "../fonts/DejaVuSansMono-Bold.ttf";
 export { Theme, ThemeName, Device, Settings, Glaux, Files, Qr, Help, Find, ChatLine, OpLine, ChatWindow, ReleaseNews, UpdatePhase, WalletGuideData }
 export { ConnectionCheck, ConnectionStage, SetupStage }
 export { ContactPayment }
+export { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote }
 
 export struct ProfileSearchRow {
     path: string,
@@ -1425,6 +1427,7 @@ component BalanceCard inherits Card {
             spacing: 10px;
             Btn { kind: primary; size: L; text: @tr("Send"); leading-icon: root.narrow ? "" : Icons.outgoing-payment; horizontal-stretch: 1; clicked => { root.open(1); } }
             Btn { kind: tonal; size: L; text: @tr("Receive"); leading-icon: root.narrow ? "" : Icons.incoming-payment; horizontal-stretch: 1; clicked => { root.open(4); } }
+            if Marketplace.exchange-enabled: Btn { text: @tr("Exchange"); size: L; min-width: 0px; horizontal-stretch: 1; clicked => { Marketplace.exchange(); } }
         }
     }
 }
@@ -2026,6 +2029,8 @@ component GlauxSheet inherits Sheet {
     property <string> advertised: Glaux.advertise;
     property <string> peer-name: Glaux.initial-name;
     property <string> peer-invite;
+    property <int> invite-days: 7;
+    property <bool> listing-invitations;
     property <int> added: Glaux.added;
     property <bool> reviewed: root.peer-invite == Glaux.reviewed-invite && Glaux.check-code != "" && Glaux.reviewed-endpoint != "";
     changed added => { root.peer-name = ""; root.peer-invite = ""; }
@@ -2043,7 +2048,39 @@ component GlauxSheet inherits Sheet {
     if Glaux.known: Btn { kind: primary; size: L; text: Glaux.enabled ? @tr("Apply listener settings") : @tr("Enable listener"); clicked => { if (!Glaux.busy) { Glaux.configure(true, root.listen, root.advertised); } } }
     if !Glaux.known || Glaux.enabled: Btn { text: @tr("Stop listener"); clicked => { if (!Glaux.busy) { Glaux.configure(false, Glaux.listen, Glaux.advertise); } } }
     if Settings.by-hand && Glaux.enabled: Btn { text: @tr("Allow delivery to contacts"); clicked => { Settings.by-hand = false; Settings.save(); } }
+    if Glaux.enabled: VerticalLayout {
+        spacing: 6px;
+        Muted { text: @tr("Invitation validity"); wrap: word-wrap; }
+        Segmented {
+            Row {
+                Segment { text: @tr("1 day"); selected: root.invite-days == 1; clicked => { root.invite-days = 1; } }
+                Segment { text: @tr("7 days"); selected: root.invite-days == 7; clicked => { root.invite-days = 7; } }
+                Segment { text: @tr("30 days"); selected: root.invite-days == 30; clicked => { root.invite-days = 30; } }
+            }
+        }
+        Btn {
+            text: @tr("Create invitation");
+            enabled: !Glaux.busy;
+            min-width: 0px;
+            clicked => { Glaux.issue(root.invite-days); }
+        }
+    }
     if Glaux.invite != "": TextBox { label: @tr("Your invitation"); read-only: true; text: Glaux.invite; box-height: 58px; }
+    if Glaux.invite != "" && Glaux.invite-expiry != "": Muted { text: @tr("Expires") + ": " + Glaux.invite-expiry + " UTC"; wrap: word-wrap; }
+    Btn {
+        text: @tr("My invitations");
+        min-width: 0px;
+        enabled: !Glaux.busy;
+        clicked => {
+            root.listing-invitations = !root.listing-invitations;
+            if root.listing-invitations { Glaux.list-invitations(); }
+        }
+    }
+    if root.listing-invitations: VerticalLayout {
+        spacing: 5px;
+        if Glaux.invitations.length == 0 && !Glaux.busy: Muted { text: @tr("No invitations to show."); wrap: word-wrap; }
+        for item in Glaux.invitations: Muted { text: item; wrap: word-wrap; }
+    }
     Field { label: @tr("Contact name"); text <=> root.peer-name; }
     TextBox { label: @tr("Contact invitation"); text <=> root.peer-invite; box-height: 58px; }
     Btn { text: @tr("Check invitation"); clicked => { if (!Glaux.busy) { Glaux.preview(root.peer-invite); } } }
@@ -2053,6 +2090,7 @@ component GlauxSheet inherits Sheet {
     if root.reviewed: Muted {
         text: @tr("Address in the signed invitation") + ": " + Glaux.reviewed-endpoint; wrap: word-wrap;
     }
+    if root.reviewed && Glaux.reviewed-without-expiry: Muted { text: @tr("No expiration"); wrap: word-wrap; }
     if root.reviewed: Muted {
         text: @tr("Compare this code with your contact using a separate channel before saving.") + " " + Glaux.check-code;
         wrap: word-wrap;
@@ -2367,6 +2405,7 @@ component LinkCard inherits Card {
             }
         }
         for w in root.rest: Text { text: w; color: Theme.warn; font-size: 13px; wrap: word-wrap; }
+        if Marketplace.board-available || Marketplace.exchange-available: ModuleSettings {}
     }
 }
 
@@ -2682,6 +2721,7 @@ component Dashboard inherits Rectangle {
                                 payment: payment;
                                 action(op, which) => { root.contact-payment-action(op, which); }
                             }
+                            if Marketplace.exchange-enabled && Marketplace.exchange-operation != "": ExchangeProgressCard {}
                             if root.waiting.length == 0 && root.wait-note != "": Muted { text: root.wait-note; color: Theme.warn; wrap: word-wrap; }
                             if root.waiting.length > 0: waiting-actions := WaitCard {
                                 waiting: root.waiting;
@@ -2691,7 +2731,9 @@ component Dashboard inherits Rectangle {
                             }
                         }
                     }
-                    conversation := ConversationCard {
+                    if Marketplace.board-available: CommunicationTabs {}
+                    if Marketplace.board-available && Marketplace.tab != 0: BoardPanel { personal: Marketplace.tab == 2; }
+                    if !Marketplace.board-available || Marketplace.tab == 0: conversation := ConversationCard {
                         picked: root.picked-at-start;
                         contacts: root.contacts;
                         chat-name: root.chat-name;
@@ -2739,6 +2781,7 @@ component Dashboard inherits Rectangle {
                     payment: payment;
                     action(op, which) => { root.contact-payment-action(op, which); }
                 }
+                if Marketplace.exchange-enabled && Marketplace.exchange-operation != "": ExchangeProgressCard {}
                 if root.waiting.length > 0: WaitCard { waiting: root.waiting; note: root.wait-note; narrow: true; act(i, yes) => { root.act(i, yes); } }
                 if root.waiting.length == 0 && root.wait-note != "": Muted { text: root.wait-note; color: Theme.warn; wrap: word-wrap; }
                 OpsCard { ops: root.ops; all => { root.all-ops(); } show(i) => { root.op-show(i); } }
@@ -2761,7 +2804,9 @@ component Dashboard inherits Rectangle {
                     show-contact-card => { root.open(23); }
                     set-auto(v) => { root.set-auto(v); }
                 }
-                ContactsCard { contacts: root.contacts; open(n) => { root.open(n); } chat(i) => { root.chat(i); } menu(i) => { root.contact-menu(i); } }
+                if Marketplace.board-available: CommunicationTabs {}
+                if Marketplace.board-available && Marketplace.tab != 0: BoardPanel { personal: Marketplace.tab == 2; }
+                if !Marketplace.board-available || Marketplace.tab == 0: ContactsCard { contacts: root.contacts; open(n) => { root.open(n); } chat(i) => { root.chat(i); } menu(i) => { root.contact-menu(i); } }
                 LinkCard {
                     panel-width: root.width - 24px;
                     height: self.natural-height;
@@ -2799,8 +2844,9 @@ component Dashboard inherits Rectangle {
             padding-top: 12px;
             padding-bottom: 22px;
             spacing: 8px;
-            Btn { kind: primary; size: L; text: @tr("Send"); leading-icon: Icons.outgoing-payment; horizontal-stretch: 1; clicked => { root.open(1); } }
-            Btn { kind: tonal; size: L; text: @tr("Receive"); leading-icon: Icons.incoming-payment; horizontal-stretch: 1; clicked => { root.open(4); } }
+            Btn { kind: primary; size: L; text: @tr("Send"); leading-icon: Marketplace.exchange-enabled && root.width < 440px ? "" : Icons.outgoing-payment; inset: Marketplace.exchange-enabled ? 6px : 12px; horizontal-stretch: 1; clicked => { root.open(1); } }
+            Btn { kind: tonal; size: L; text: @tr("Receive"); leading-icon: Marketplace.exchange-enabled && root.width < 440px ? "" : Icons.incoming-payment; inset: Marketplace.exchange-enabled ? 6px : 12px; horizontal-stretch: 1; clicked => { root.open(4); } }
+            if Marketplace.exchange-enabled: Btn { text: @tr("Exchange"); size: L; inset: 6px; min-width: 0px; horizontal-stretch: 1; clicked => { Marketplace.exchange(); } }
         }
     }
 }
@@ -3896,6 +3942,12 @@ export component App inherits Window {
                 }
             }
         }
+        if root.page == 1 && Marketplace.exchange-enabled && Marketplace.exchange-open: ExchangeSheet {}
+        if root.page == 1 && Marketplace.board-enabled && Marketplace.compose: BoardCompose {}
+        if root.page == 1 && root.sheet == 0 && Marketplace.board-enabled && Marketplace.thread-listing != "": BoardThread {}
+        if root.page == 1 && Marketplace.glaux-confirm: GlauxOfferConfirmation {}
+        if root.page == 1 && Marketplace.pending-action != "": BoardActionConfirmation {}
+        if root.page == 1 && Marketplace.consent != 0: ModuleConsent {}
         if root.page == 1 && WalletGuideData.open: WalletGuide {
             nostr-available: root.nostr-on;
             open-relays => { root.sheet = 20; }

@@ -47,6 +47,8 @@ mod package01_tests;
 mod card_tests;
 #[cfg(all(test, feature = "layout-audit"))]
 mod send_contact_tests;
+#[cfg(all(test, feature = "layout-audit"))]
+mod marketplace_layout_tests;
 mod language;
 mod live;
 mod qr;
@@ -639,7 +641,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
 /// The scripts that pack the Windows installer, the APK and the Linux and
 /// macOS packages read it here, so the window and the package it came in
 /// cannot name different versions.
-pub const APP_VERSION: &str = "0.4.8D";
+pub const APP_VERSION: &str = "0.4.9";
 
 /// Shows the synchronisation block and the troubles of this session.
 pub(crate) fn show_sync(app: &App, facts: &sync::Facts, journal: &sync::Journal) {
@@ -1343,6 +1345,116 @@ mod snapshot {
         Ok(())
     }
 
+    fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path) -> Result<(), String> {
+        use slint::platform::WindowEvent;
+        use slint::LogicalPosition;
+
+        app.show().map_err(|e| e.to_string())?;
+        app.global::<Theme>().set_name(ThemeName::Ice);
+        let market = app.global::<ui::Marketplace>();
+        let id = SharedString::from("01".repeat(32));
+        for language in ["en", "ru"] {
+            set_language(app, language);
+            fill_sample(app);
+            app.set_sheet(0);
+            app.set_page(1);
+            app.set_testnet(true);
+            app.set_network("TESTNET".into());
+            app.set_waiting(model(Vec::new()));
+            app.set_wait_note("".into());
+            app.set_ops(model(Vec::new()));
+            for (width, height) in [(360, 800), (390, 844), (WIDTH, HEIGHT)] {
+                app.global::<Device>().set_phone(width < WIDTH);
+                window.set_size(PhysicalSize::new(width, height));
+                let shot = |name: &str| {
+                    slint::platform::update_timers_and_animations();
+                    draw(window, &dir.join(format!("marketplace-{language}-{width}-{name}.bmp")))
+                };
+
+                market.set_board_available(true);
+                market.set_exchange_available(true);
+                market.set_board_enabled(false);
+                market.set_exchange_enabled(false);
+                market.set_tab(0);
+                market.set_consent(1);
+                shot("board-enablement")?;
+                market.set_consent(2);
+                shot("exchange-enablement")?;
+                market.set_consent(0);
+
+                market.set_board_enabled(true);
+                market.set_board_phase("ready".into());
+                market.set_board_route("tor".into());
+                let listing = ui::Listing {
+                    id: id.clone(),
+                    title: tr("Office lamp", "Настольная лампа").into(),
+                    description: tr("Working lamp with an adjustable arm.", "Рабочая лампа с регулируемой стойкой.").into(),
+                    category: "sell".into(),
+                    price: "0.50".into(),
+                    place: tr("Moscow", "Москва").into(),
+                    search: "office lamp".into(),
+                    own: false,
+                    archived: false,
+                    sold: false,
+                    notifications: false,
+                };
+                market.set_feed(model(vec![listing.clone()]));
+                market.set_personal(model(vec![ui::Listing { own: true, notifications: true, ..listing }]));
+                market.set_tab(1);
+                shot("dashboard")?;
+                app.window().dispatch_event(WindowEvent::PointerScrolled {
+                    position: LogicalPosition::new(160., 640.),
+                    delta_x: 0.,
+                    delta_y: if width < WIDTH { -650. } else { -920. },
+                });
+                shot("feed")?;
+                market.set_compose(true);
+                shot("new-listing")?;
+                market.set_publish_state("working".into());
+                shot("proof-of-work")?;
+                market.set_publish_state("".into());
+                market.set_compose(false);
+                market.set_tab(2);
+                market.set_thread_listing(id.clone());
+                market.set_thread_id(id.clone());
+                market.set_thread_title(tr("Office lamp", "Настольная лампа").into());
+                market.set_messages(model(vec![ui::BoardMessage {
+                    id: id.clone(),
+                    text: tr("Can we meet on Friday?", "Можем встретиться в пятницу?").into(),
+                    kind: "text".into(),
+                    incoming: true,
+                    reviewed: false,
+                }]));
+                shot("listing-thread")?;
+                market.invoke_close_thread();
+                market.set_board_route("direct".into());
+                market.set_direct_allowed(true);
+                market.set_pending_action("extend".into());
+                market.set_pending_id(id.clone());
+                shot("direct-warning")?;
+                market.set_pending_action("".into());
+                market.set_pending_id("".into());
+
+                market.set_exchange_enabled(true);
+                market.set_exchange_ready(false);
+                market.set_exchange_open(true);
+                shot("exchange")?;
+                market.set_exchange_open(false);
+                market.set_tab(0);
+                market.set_exchange_operation(tr("Checking order outcome", "Проверяем исход заявки").into());
+                slint::platform::update_timers_and_animations();
+                app.window().dispatch_event(WindowEvent::PointerScrolled {
+                    position: LogicalPosition::new(160., 640.),
+                    delta_x: 0.,
+                    delta_y: 1200.,
+                });
+                shot("exchange-progress")?;
+                market.set_exchange_operation("".into());
+            }
+        }
+        Ok(())
+    }
+
     pub fn run(dir: &Path, args: &Args) -> Result<(), String> {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
@@ -1353,6 +1465,9 @@ mod snapshot {
         }
         if std::env::var("GRINSIGHT_SNAPSHOT_SETUP").as_deref() == Ok("1") {
             return setup_screens(&app, &window, dir);
+        }
+        if std::env::var("GRINSIGHT_SNAPSHOT_MARKETPLACE").as_deref() == Ok("1") {
+            return marketplace_screens(&app, &window, dir);
         }
         // Kept until the pictures are drawn, then dropped: the host locks.
         // the pictures are English unless asked otherwise: the guides are

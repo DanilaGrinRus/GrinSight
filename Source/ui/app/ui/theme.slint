@@ -130,6 +130,8 @@ export global Glaux {
     in-out property <string> listen;
     in-out property <string> advertise;
     in-out property <string> invite;
+    in-out property <string> invite-expiry;
+    in-out property <[string]> invitations;
     in-out property <string> problem;
     in-out property <string> inbox-issue;
     in-out property <bool> damaged-inbox;
@@ -145,7 +147,10 @@ export global Glaux {
     in-out property <string> reviewed-key;
     in-out property <string> reviewed-endpoint;
     in-out property <string> previous-endpoint;
+    in-out property <bool> reviewed-without-expiry;
     in-out property <string> check-code;
     callback preview(string);
     callback add(string, string);
+    callback issue(int);
+    callback list-invitations();
 }

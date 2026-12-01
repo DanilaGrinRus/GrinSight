@@ -1,0 +1,439 @@
+//! Separate Nostr client for classifieds. Standard IO is the board pipe.
+#![forbid(unsafe_code)]
+#![deny(
+    clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing,
+    clippy::arithmetic_side_effects, clippy::cast_possible_truncation
+)]
+
+mod listing;
+#[cfg(test)]
+mod tests;
+
+use fly_nostr_research::nostr::{tor_transport, verified_unwrap::unwrap_verified_sender};
+use fly_paycore_board_pipe::{
+    Config, Delivery, Edit, ErrorCode, Key, Listing, Message, MessageKind, Request, Response, Route,
+    MAX_EVENT, MAX_FEED, PAGE_SIZE, WIDE_SECS,
+};
+use nostr_sdk::prelude::*;
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::Path,
+    process::ExitCode,
+    sync::atomic::AtomicBool,
+    time::{Duration, Instant},
+};
+
+const RECORD_KIND: Kind = Kind::Custom(30078);
+const LOOK_BUDGET: Duration = Duration::from_secs(5);
+const WRITE_BUDGET: Duration = Duration::from_secs(7);
+const MAX_REPLY: usize = 4096;
+const MAX_RELAYS: usize = 16;
+const REPLY_WINDOW: u64 = 7 * 86_400;
+
+#[derive(Deserialize)]
+struct Record {
+    name: String,
+    rules: String,
+    relays: Vec<String>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct PrivateReply {
+    version: u8,
+    listing: String,
+    message: Message,
+}
+
+struct Board {
+    config: Config,
+    read: Client,
+    interact: Client,
+    record: Event,
+    coordinate: String,
+    last_record_lookup: Instant,
+    pages: Vec<Listing>,
+    page_others: bool,
+    delivered: BTreeSet<String>,
+    inbox_before: BTreeMap<PublicKey, u64>,
+}
+
+struct ListingEdit {
+    edit: Edit,
+    key: Key,
+    identifier: String,
+    draft: fly_paycore_board_pipe::Draft,
+    locale: String,
+    published_at: Option<u64>,
+    previous: Option<u64>,
+}
+fn error(code: ErrorCode) -> Response { Response::Error { code } }
+
+fn configured_relays(config: &Config) -> Vec<String> {
+    match config.route {
+        Route::Tor { .. } => config.tor_relays.iter().chain(&config.chat_relays).cloned().collect(),
+        Route::Direct => config.direct_relays.iter().filter(|relay| {
+            relay_host(relay).is_some_and(|host| config.chat_relays.iter()
+                .filter_map(|other| relay_host(other)).all(|other| host != other))
+        }).cloned().collect(),
+    }
+}
+
+fn relay_host(raw: &str) -> Option<String> {
+    let endpoint = Url::parse(raw).ok()?;
+    let (name, _) = tor_transport::destination(&endpoint, LOOK_BUDGET).ok()?;
+    Some(name.trim_end_matches('.').to_ascii_lowercase())
+}
+
+fn check_record(config: &Config, event: &Event) -> Option<Record> {
+    if event.kind != RECORD_KIND || event.pubkey.to_hex() != config.identity.public_key
+        || config.identity.revoked.contains(&config.identity.public_key)
+        || serde_json::to_vec(event).ok()?.len() > MAX_EVENT
+        || event.created_at.as_secs() > Timestamp::now().as_secs().saturating_add(3600)
+        || event.tags.identifier() != Some(config.identity.identifier.as_str())
+        || event.verify().is_err()
+    {
+        return None;
+    }
+    let record: Record = serde_json::from_str(&event.content).ok()?;
+    if record.name.trim().is_empty() || record.name.chars().count() > 120
+        || record.rules.chars().count() > 2000 || record.relays.len() > 3
+        || record.relays.iter().any(|relay| relay_host(relay).is_none())
+    {
+        return None;
+    }
+    Some(record)
+}
+
+fn client(tor: Option<&fly_tor::SharedTor>) -> Client {
+    let mut limits = nostr_sdk::pool::RelayLimits::default();
+    limits.messages.max_size = Some(32_768);
+    limits.events.max_size = Some(16_384);
+    limits.events.max_size_per_kind.insert(listing::KIND, Some(8192));
+    limits.events.max_num_tags_per_kind.insert(listing::KIND, Some(16));
+    let builder = ClientBuilder::new().opts(
+        ClientOptions::new().automatic_authentication(false).relay_limits(limits),
+    );
+    match tor {
+        Some(tor) => builder.websocket_transport(tor_transport::TorWebSocketTransport::new(tor.clone())).build(),
+        None => builder.build(),
+    }
+}
+
+impl Board {
+    async fn start(config: Config) -> Result<Self, &'static str> {
+        if config.data_dir.is_empty() || !Path::new(&config.data_dir).is_absolute()
+            || config.chat_relays.len() > MAX_RELAYS || config.direct_relays.len() > MAX_RELAYS
+            || config.tor_relays.len() > MAX_RELAYS
+            || !matches!(config.identity.identifier.as_str(), "grinsight-board-v1" | "grinsight-board-test")
+        {
+            return Err("board_configuration");
+        }
+        let record = Event::from_json(&config.identity.record).map_err(|_| "board_record")?;
+        let data = check_record(&config, &record).ok_or("board_record")?;
+        let coordinate = format!("30078:{}:{}", config.identity.public_key, config.identity.identifier);
+        let mut relays = configured_relays(&config);
+        let tor = match &config.route {
+            Route::Tor { bridges } => {
+                relays.extend(data.relays);
+                Some(fly_tor::SharedTor::bootstrap_through(
+                    Path::new(&config.data_dir), Duration::from_secs(120), bridges,
+                ).await.map_err(|_| "board_tor")?)
+            }
+            Route::Direct => None,
+        };
+        relays.retain(|url| relay_host(url).is_some());
+        relays.sort();
+        relays.dedup();
+        if relays.is_empty() || relays.len() > MAX_RELAYS {
+            return Err("board_relays");
+        }
+        let read = client(tor.as_ref());
+        let interact = client(tor.as_ref());
+        Self::add_relays(&read, &interact, &relays).await;
+        let now = Instant::now();
+        Ok(Self {
+            config, read, interact, record, coordinate, pages: Vec::new(),
+            page_others: false, delivered: BTreeSet::new(), inbox_before:BTreeMap::new(),
+            last_record_lookup: now.checked_sub(Duration::from_secs(600)).unwrap_or(now),
+        })
+    }
+
+    async fn add_relays(read: &Client, interact: &Client, relays: &[String]) {
+        for relay in relays {
+            let _ = read.add_relay(relay.as_str()).await;
+            let _ = interact.add_relay(relay.as_str()).await;
+        }
+        // Only the anonymous reader connects until an explicit interaction.
+        read.connect().await;
+    }
+
+    async fn refresh_record(&mut self) {
+        if self.last_record_lookup.elapsed() < Duration::from_secs(600) ||
+            matches!(self.config.route, Route::Direct)
+        {
+            return;
+        }
+        self.last_record_lookup = Instant::now();
+        let filter = Filter::new().kind(RECORD_KIND).author(self.record.pubkey)
+            .identifier(self.config.identity.identifier.clone()).limit(10);
+        let Ok(events) = self.read.fetch_events(filter, LOOK_BUDGET).await else { return };
+        for event in events {
+            if event.created_at < self.record.created_at
+                || (event.created_at == self.record.created_at && event.id >= self.record.id)
+            {
+                continue;
+            }
+            if let Some(record) = check_record(&self.config, &event) {
+                let mut relays = configured_relays(&self.config);
+                relays.extend(record.relays.iter().cloned());
+                relays.sort();
+                relays.dedup();
+                if relays.len() > MAX_RELAYS { continue; }
+                // The new directory entry augments the pinned relays. Only
+                // record-added relays absent from its new version are retired.
+                if let Some(old) = check_record(&self.config, &self.record) {
+                    let pinned = configured_relays(&self.config);
+                    for relay in old.relays {
+                        if !pinned.contains(&relay) && !record.relays.contains(&relay) {
+                            let _ = self.read.remove_relay(relay.as_str()).await;
+                            let _ = self.interact.remove_relay(relay.as_str()).await;
+                        }
+                    }
+                }
+                Self::add_relays(&self.read, &self.interact, &relays).await;
+                self.record = event;
+            }
+        }
+    }
+
+    async fn feed(&mut self, others: bool, offset: Option<usize>) -> Response {
+        if offset.is_none() {
+            self.refresh_record().await;
+            let now = Timestamp::now().as_secs();
+            let filter = feed_filter(&self.config.route, &self.coordinate, others, now);
+            let Ok(events) = self.read.fetch_events(filter, LOOK_BUDGET).await else {
+                return error(ErrorCode::Unavailable);
+            };
+            self.pages = collect_listings(events.into_iter(), &self.coordinate, others, now);
+            self.page_others = others;
+        }
+        let from = offset.unwrap_or_default();
+        if self.page_others != others || from > self.pages.len() {
+            return error(ErrorCode::BadRequest);
+        }
+        let listings: Vec<Listing> = self.pages.iter().skip(from).take(PAGE_SIZE).cloned().collect();
+        let read = from.saturating_add(listings.len());
+        Response::Feed { listings, next: (read < self.pages.len()).then_some(read) }
+    }
+
+    async fn publish(&mut self, update: ListingEdit) -> Response {
+        let ListingEdit { edit,key,identifier,draft,locale,published_at,previous } = update;
+        let Some(keys) = keys(&key) else { return error(ErrorCode::BadRequest) };
+        let now = Timestamp::now().as_secs();
+        let Some(at) = listing_timestamp(edit, now, previous) else { return error(ErrorCode::BadRequest) };
+        let Some(event) = listing::build(listing::Publication {
+            key: &keys, identifier: &identifier, coordinate: &self.coordinate, draft: &draft,
+            locale: &locale, created_at: at, published_at: published_at.unwrap_or(now),
+            sold: edit == Edit::Withdraw,
+        }, &AtomicBool::new(false)) else { return error(ErrorCode::BadRequest) };
+        let Some(view) = listing::read(&event, &self.coordinate, now) else { return error(ErrorCode::BadRequest) };
+        let deletion = if edit == Edit::Withdraw {
+            let coordinate = format!("30402:{}:{identifier}", keys.public_key().to_hex());
+            let Some(event) = listing::deletion(&keys, coordinate, at.saturating_sub(1)) else {
+                return error(ErrorCode::BadRequest);
+            };
+            Some(event)
+        } else {
+            None
+        };
+        self.interact.connect().await;
+        self.interact.wait_for_connection(LOOK_BUDGET).await;
+        let deletion = match deletion {
+            Some(event) => Some(send(&self.interact, &event).await),
+            None => None,
+        };
+        let status = send(&self.interact, &event).await;
+        Response::Published { status, deletion, listing: view }
+    }
+
+    async fn reply(&mut self, key: Key, recipient: String, listing: String, message: Message) -> Response {
+        let Some(keys) = keys(&key) else { return error(ErrorCode::BadRequest) };
+        let Ok(recipient) = PublicKey::from_hex(&recipient) else { return error(ErrorCode::BadRequest) };
+        if recipient == keys.public_key() || !hash(&listing) || !valid_message(&message) {
+            return error(ErrorCode::BadRequest);
+        }
+        let Ok(body) = serde_json::to_string(&PrivateReply { version: 1, listing, message }) else {
+            return error(ErrorCode::BadRequest);
+        };
+        let rumor = EventBuilder::private_msg_rumor(recipient, body).build(keys.public_key());
+        let Ok(event) = EventBuilder::gift_wrap(&keys, &recipient, rumor, []).await else {
+            return error(ErrorCode::BadRequest);
+        };
+        self.interact.connect().await;
+        self.interact.wait_for_connection(LOOK_BUDGET).await;
+        Response::Sent { status: send(&self.interact, &event).await, id: event.id.to_hex() }
+    }
+
+    async fn next(&mut self, key: Key, expected: &str, since: u64) -> Response {
+        let Some(keys) = keys(&key) else { return error(ErrorCode::BadRequest) };
+        let now = Timestamp::now().as_secs();
+        let reader = keys.public_key();
+        let floor = since.max(now.saturating_sub(REPLY_WINDOW)).saturating_sub(172_800);
+        let mut filter = Filter::new().kind(Kind::GiftWrap).pubkey(reader)
+            .since(Timestamp::from_secs(floor)).limit(64);
+        if let Some(until) = self.inbox_before.get(&reader) {
+            filter = filter.until(Timestamp::from_secs(*until));
+        }
+        self.interact.connect().await;
+        let Ok(events) = self.interact.fetch_events(filter, LOOK_BUDGET).await else {
+            return error(ErrorCode::Unavailable);
+        };
+        let mut oldest = None;
+        let crowded = events.len() >= 64;
+        for event in events {
+            let stamp = event.created_at.as_secs();
+            oldest = Some(oldest.map_or(stamp, |old: u64| old.min(stamp)));
+            let outer_id = event.id.to_hex();
+            if self.delivered.contains(&outer_id) { continue; }
+            let Ok(gift) = unwrap_verified_sender(&keys, &event).await else { continue };
+            let mut rumor = gift.rumor;
+            if rumor.content.len() > MAX_REPLY || gift.sender == keys.public_key() { continue; }
+            let Ok(payload) = serde_json::from_str::<PrivateReply>(&rumor.content) else { continue };
+            let at = rumor.created_at.as_secs();
+            if payload.version != 1 || payload.listing != expected || !valid_message(&payload.message)
+                || at < now.saturating_sub(REPLY_WINDOW) || at > now.saturating_add(3600)
+            {
+                continue;
+            }
+            // The authenticated rumor ID is stable across rewrapped copies.
+            return Response::Incoming {
+                id: rumor.id().to_hex(), outer_id, sender: gift.sender.to_hex(), listing: payload.listing,
+                created_at: at, message: payload.message,
+            };
+        }
+        // A full page of already seen or irrelevant wraps must not pin the
+        // reader to the newest page forever. Return to the head when caught up.
+        if let Some(until) = oldest.and_then(|t| t.checked_sub(1)).filter(|t| crowded && *t >= floor) {
+            if self.inbox_before.len() >= 256 { self.inbox_before.pop_first(); }
+            self.inbox_before.insert(reader,until);
+        } else {
+            self.inbox_before.remove(&reader);
+        }
+        Response::Empty
+    }
+
+    async fn handle(&mut self, request: Request) -> Response {
+        match request {
+            Request::Feed { others, offset } => self.feed(others, offset).await,
+            Request::Publish { edit, key, identifier, draft, locale, published_at, previous_created_at, direct_confirmed } => {
+                if matches!(self.config.route, Route::Direct) && !direct_confirmed {
+                    return error(ErrorCode::DirectConsent);
+                }
+                self.publish(ListingEdit {edit,key,identifier,draft,locale,published_at,previous:previous_created_at}).await
+            }
+            Request::Reply { key, recipient, listing, message, direct_confirmed } => {
+                if matches!(self.config.route, Route::Direct) && !direct_confirmed {
+                    return error(ErrorCode::DirectConsent);
+                }
+                self.reply(key, recipient, listing, message).await
+            }
+            Request::NextIncoming { key, listing, since } => self.next(key, &listing, since).await,
+            Request::Done { id } => {
+                if !hash(&id) { return error(ErrorCode::BadRequest); }
+                if self.delivered.len() >= 4096 {
+                    self.delivered.pop_first();
+                }
+                self.delivered.insert(id);
+                Response::Empty
+            }
+            Request::BoardRecord => {
+                self.refresh_record().await;
+                Response::BoardRecord { record: self.record.as_json() }
+            }
+        }
+    }
+}
+
+fn listing_timestamp(edit: Edit, now: u64, previous: Option<u64>) -> Option<u64> {
+    match (edit, previous) {
+        (Edit::Publish, None) => Some(now),
+        (Edit::Extend | Edit::Withdraw, Some(previous)) if previous <= now.saturating_add(5) => {
+            let current = now.max(previous.checked_add(1)?);
+            if edit == Edit::Withdraw { current.checked_add(1) } else { Some(current) }
+        }
+        _ => None,
+    }
+}
+
+fn feed_filter(route: &Route, coordinate: &str, others: bool, now: u64) -> Filter {
+    let filter = Filter::new().kind(listing::KIND).limit(MAX_FEED);
+    match route {
+        Route::Direct => filter.since(Timestamp::from_secs(now.saturating_sub(WIDE_SECS))),
+        Route::Tor { .. } if others => filter.custom_tag(SingleLetterTag::lowercase(Alphabet::T), "grin"),
+        Route::Tor { .. } => filter.custom_tag(SingleLetterTag::lowercase(Alphabet::A), coordinate),
+    }
+}
+
+fn collect_listings(events: impl Iterator<Item = Event>, coordinate: &str, others: bool, now: u64) -> Vec<Listing> {
+    let mut newest = BTreeMap::<String, Listing>::new();
+    for event in events.take(MAX_FEED.saturating_mul(MAX_RELAYS)) {
+        let Some(view) = listing::read(&event, coordinate, now) else { continue };
+        if view.others != others { continue; }
+        if newest.get(&view.id).is_none_or(|current| view.created_at > current.created_at ||
+            (view.created_at == current.created_at && view.event_id < current.event_id))
+        {
+            newest.insert(view.id.clone(), view);
+        }
+    }
+    let mut items: Vec<_> = newest.into_values().filter(|view| !view.sold).collect();
+    items.sort_unstable_by(|a, b| b.created_at.cmp(&a.created_at).then_with(|| a.event_id.cmp(&b.event_id)));
+    let mut per_author = BTreeMap::<String, usize>::new();
+    items.retain(|view| {
+        let kept = per_author.entry(view.author.clone()).or_default();
+        *kept = kept.saturating_add(1);
+        *kept <= 5
+    });
+    items.truncate(MAX_FEED);
+    items
+}
+
+fn keys(key: &Key) -> Option<Keys> {
+    Some(Keys::new(SecretKey::from_slice(&key.0).ok()?))
+}
+
+fn hash(text: &str) -> bool {
+    text.len() == 64 && text.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+fn valid_message(message: &Message) -> bool {
+    !message.text.trim().is_empty() && message.text.len() <= 3000 && match message.kind {
+        MessageKind::Text => !listing::has_wallet_reference(&message.text) &&
+            !listing::has_wallet_reference(&listing::display(&message.text, 3000)),
+        MessageKind::ContactCard => message.text.starts_with("grinsight:contact?"),
+        MessageKind::GlauxOffer => message.text.starts_with("glaux3:"),
+    }
+}
+
+async fn send(client: &Client, event: &Event) -> Delivery {
+    match tokio::time::timeout(WRITE_BUDGET, client.send_event(event)).await {
+        Ok(Ok(output)) if output.val == event.id && !output.success.is_empty() => Delivery::Accepted,
+        _ => Delivery::Unknown,
+    }
+}
+
+fn main() -> ExitCode {
+    if std::env::args_os().nth(1).is_some() {
+        return ExitCode::from(2);
+    }
+    let Ok(runtime) = tokio::runtime::Builder::new_multi_thread().enable_all().worker_threads(2).build() else {
+        return ExitCode::from(2);
+    };
+    let result = fly_paycore_board_pipe::serve(
+        &mut std::io::stdin().lock(), &mut std::io::stdout().lock(),
+        |config| runtime.block_on(Board::start(config)),
+        |state, request| runtime.block_on(state.handle(request)),
+    );
+    if result.is_ok() { ExitCode::SUCCESS } else { ExitCode::from(2) }
+}

@@ -1,0 +1,552 @@
+use super::*;
+use fly_paycore_exchange_pipe::{Availability, PriceStatus, Reserves, Secret, ONION};
+use std::io;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use zeroize::Zeroizing;
+
+struct Fixture {
+    calls: Vec<(Endpoint, Instant)>,
+    failure: Option<Failure>,
+}
+
+impl Api for Fixture {
+    async fn fetch(&mut self, endpoint: Endpoint) -> Result<Reply, Failure> {
+        self.calls.push((endpoint.clone(), Instant::now()));
+        if let Some(error) = self.failure.take() {
+            return Err(error);
+        }
+        let json = match endpoint {
+            Endpoint::Markets => {
+                r#"{"markets":[{"name":"GRIN-BTC","base":"GRIN","quote":"BTC","best_bid":"0.01","best_ask":"0.012","last_price":"0.012"}]}"#
+            }
+            Endpoint::Status => {
+                r#"{"kill_switch":true,"assets":{"GRIN":{"deposits":"ok","withdrawals":"ok"}}}"#
+            }
+            Endpoint::Fees => {
+                r#"{"min_deposit":{"GRIN":"1","USDT-ETH":"5"},"min_withdrawal":{"GRIN":"1"},"zero_fee_trading":true}"#
+            }
+            Endpoint::Reserves => {
+                r#"{"assets":[{"asset":"GRIN","held":"10","owed":"8","status":"covered"}],"generated_ms":1000}"#
+            }
+            Endpoint::Depth(_) => {
+                r#"{"bids":[{"price":"0.01","qty":"10"}],"asks":[{"price":"0.012","qty":"2"}]}"#
+            }
+            Endpoint::Trades(_) => r#"{"trades":[]}"#,
+        };
+        Ok(reply(json, now_unix().ok()))
+    }
+}
+
+fn reply(json: &str, date: Option<u64>) -> Reply {
+    Reply {
+        body: Zeroizing::new(json.as_bytes().to_vec()),
+        date,
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn public_api_timing_and_cross_asset_isolation() -> io::Result<()> {
+    let mut client = Client::new(Fixture {
+        calls: Vec::new(),
+        failure: None,
+    });
+    let result = client
+        .handle(Request::PublicSnapshot { foreground: false })
+        .await;
+    let Response::PublicSnapshot {
+        markets,
+        assets,
+        zero_fee_trading,
+        ..
+    } = result
+    else {
+        return Err(io::Error::other("snapshot unavailable"));
+    };
+    assert_eq!(markets.len(), 1);
+    assert!(zero_fee_trading);
+    assert_eq!(
+        assets
+            .get("GRIN")
+            .map(|grin| (grin.deposit, grin.withdrawal, grin.reserves)),
+        Some((
+            Availability::Closed,
+            Availability::Closed,
+            Reserves::Covered
+        ))
+    );
+    assert_eq!(
+        assets.get("USDT-ETH").map(|usdt| usdt.reserves),
+        Some(Reserves::Unknown)
+    );
+    let second = client
+        .handle(Request::PublicSnapshot { foreground: true })
+        .await;
+    assert!(matches!(
+        second,
+        Response::Error {
+            code: ErrorCode::RateLimited,
+            retry_after_secs: Some(4),
+            server_retry_known: Some(false)
+        }
+    ));
+    let market = client
+        .handle(Request::Market {
+            market: "GRIN-BTC".into(),
+            foreground: true,
+        })
+        .await;
+    assert!(matches!(
+        market,
+        Response::Market {
+            status: PriceStatus::Unknown,
+            price: None,
+            ..
+        }
+    ));
+    assert_eq!(client.api.calls.len(), 6);
+    for pair in client.api.calls.windows(2) {
+        let (Some((_, before)), Some((_, after))) = (pair.first(), pair.last()) else {
+            return Err(io::Error::other("call history"));
+        };
+        assert!(after.duration_since(*before) >= Duration::from_secs(2));
+    }
+    Ok(())
+}
+
+#[tokio::test(start_paused = true)]
+async fn rate_limit_and_unconfirmed_contract_do_not_hit_the_network() {
+    let mut client = Client::new(Fixture {
+        calls: Vec::new(),
+        failure: Some(Failure::RateLimited(Some(21))),
+    });
+    let first = client
+        .handle(Request::PublicSnapshot { foreground: true })
+        .await;
+    assert!(matches!(
+        first,
+        Response::Error {
+            code: ErrorCode::RateLimited,
+            retry_after_secs: Some(21),
+            server_retry_known: Some(true)
+        }
+    ));
+    let market = client
+        .handle(Request::Market {
+            market: "GRIN-BTC".into(),
+            foreground: true,
+        })
+        .await;
+    assert!(matches!(
+        market,
+        Response::Error {
+            code: ErrorCode::RateLimited,
+            retry_after_secs: Some(21),
+            server_retry_known: Some(true)
+        }
+    ));
+    let start = client
+        .handle(Request::WithdrawAddress {
+            asset: "USDT".into(),
+            amount: "2".parse().unwrap_or_default(),
+            address: Secret::new("synthetic-address".into()),
+            totp: Secret::new("000000".into()),
+        })
+        .await;
+    assert!(matches!(
+        start,
+        Response::Error {
+            code: ErrorCode::Unsupported,
+            ..
+        }
+    ));
+    assert_eq!(client.api.calls.len(), 1);
+}
+
+#[test]
+fn price_requires_fresh_trade_or_proven_empty_window() -> io::Result<()> {
+    let now = 100_000;
+    let trade = reply(
+        r#"{"trades":[{"id":3,"price":"0.2","qty":"1","side":"sell","time":99999}]}"#,
+        Some(now),
+    );
+    let recent = model::price(&trade, now).map_err(|_| io::Error::other("recent"))?;
+    assert_eq!(recent.0, PriceStatus::Recent);
+    assert_eq!(recent.1, Some(99_999));
+    let empty = reply(r#"{"trades":[]}"#, Some(now));
+    assert_eq!(
+        model::price(&empty, now),
+        Ok((PriceStatus::Unknown, None, None))
+    );
+    let stale = reply(
+        r#"{"trades":[{"id":3,"price":"0.2","qty":"1","side":"sell","time":9999}]}"#,
+        Some(now),
+    );
+    let older = model::price(&stale, now).map_err(|_| io::Error::other("old"))?;
+    assert_eq!(older.0, PriceStatus::NoRecentTrades);
+    let bad = reply(
+        r#"{"trades":[{"id":3,"price":"0.2","qty":"1","side":"???","time":99999}]}"#,
+        Some(now),
+    );
+    assert_eq!(model::price(&bad, now), Err(Failure::InvalidResponse));
+    Ok(())
+}
+
+#[tokio::test]
+async fn canned_wire_pins_onion_and_rejects_redirects() -> io::Result<()> {
+    let (client, mut server) = tokio::io::duplex(4096);
+    let fixture = tokio::spawn(async move {
+        let mut header = [0; 1024];
+        let count = server.read(&mut header).await?;
+        let raw = header
+            .get(..count)
+            .ok_or_else(|| io::Error::other("header overflow"))?;
+        let request = std::str::from_utf8(raw).map_err(io::Error::other)?;
+        assert!(request.starts_with("GET /markets/GRIN-BTC/depth HTTP/1.1\r\n"));
+        assert!(request.contains(&format!("\r\nHost: {ONION}\r\n")));
+        assert!(!request.contains("Cookie:") && !request.contains("Authorization:"));
+        server
+            .write_all(
+                b"HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1/\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}",
+            )
+            .await?;
+        server.shutdown().await
+    });
+    let response = request(client, Endpoint::Depth("GRIN-BTC".into())).await;
+    assert!(matches!(response, Err(Failure::InvalidResponse)));
+    fixture.await.map_err(io::Error::other)??;
+    Ok(())
+}
+
+#[test]
+fn refuses_truncation_ambiguity_and_unsupported_encoding() {
+    let now = SystemTime::now();
+    let incomplete =
+        b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 15\r\n\r\n{}";
+    let duplicate = b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\nContent-Length: 2\r\n\r\n{}";
+    let ambiguous = b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\nContent-Length: 2\r\n\r\n{}";
+    let compressed =
+        b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Encoding: gzip\r\n\r\n{}";
+    for wire in [
+        incomplete.as_slice(),
+        duplicate.as_slice(),
+        ambiguous.as_slice(),
+        compressed.as_slice(),
+    ] {
+        assert!(matches!(
+            http::decode(wire, true, now),
+            Err(Failure::InvalidResponse)
+        ));
+    }
+    let chunked = b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n2\r\n{}\r\n0\r\n\r\n";
+    assert!(
+        matches!(http::decode(chunked, true, now), Ok(reply) if reply.body.as_slice() == b"{}")
+    );
+    let limit = b"HTTP/1.1 429 Too Many Requests\r\nRetry-After: 17\r\nContent-Length: 0\r\n\r\n";
+    assert!(matches!(
+        http::decode(limit, true, now),
+        Err(Failure::RateLimited(Some(17)))
+    ));
+}
+
+#[derive(Default)]
+struct SignedFixture {
+    posted: Vec<&'static str>,
+    malformed_login: bool,
+    expired: bool,
+    wrong_deposit: bool,
+    lost_withdrawal_response: bool,
+    offer_time: u64,
+}
+
+const TEST_SLATE_ID: &str = "2e601064-cd99-45fa-b594-aa2ed20300dd";
+const TEST_SLATEPACK: &str = "BEGINSLATEPACK. synthetic ENDSLATEPACK.";
+const TEST_TOKEN: &str = "synthetic-session-only";
+const FINISH: &str = "synthetic-finish-key";
+
+fn secret(value: &str) -> Secret {
+    Secret::new(value.to_owned())
+}
+
+impl Api for SignedFixture {
+    async fn fetch(&mut self, endpoint: Endpoint) -> Result<Reply, Failure> {
+        let json = match endpoint {
+            Endpoint::Status => {
+                r#"{"kill_switch":false,"assets":{"GRIN":{"deposits":"ok","withdrawals":"ok"}}}"#
+            }
+            Endpoint::Fees => {
+                r#"{"min_deposit":{"GRIN":"1"},"min_withdrawal":{"GRIN":"1"},"zero_fee_trading":false}"#
+            }
+            _ => return Err(Failure::Unsupported),
+        };
+        Ok(reply(json, now_unix().ok()))
+    }
+
+    async fn account(&mut self, call: AccountCall<'_>) -> Result<Reply, Failure> {
+        let now = now_unix()?;
+        let value = match call {
+            AccountCall::Login {
+                username,
+                password,
+                totp,
+            } => {
+                assert_eq!(username.expose(), "fixture_user");
+                assert_eq!(password.expose(), "synthetic");
+                assert_eq!(totp.expose(), "012345");
+                self.posted.push("login");
+                if self.malformed_login {
+                    serde_json::json!({ "token": TEST_TOKEN })
+                } else {
+                    serde_json::json!({ "token": TEST_TOKEN, "totp_enabled": true })
+                }
+            }
+            AccountCall::Balances { token } => {
+                assert_eq!(token.expose(), TEST_TOKEN);
+                if self.expired {
+                    return Err(Failure::SessionExpired);
+                }
+                serde_json::json!({"balances": [{"asset":"GRIN", "available":"4", "locked":"1"}]})
+            }
+            AccountCall::Logout { token } => {
+                assert_eq!(token.expose(), TEST_TOKEN);
+                self.posted.push("logout");
+                serde_json::json!({})
+            }
+            AccountCall::Deposit { token, slatepack } => {
+                assert_eq!(token.expose(), TEST_TOKEN);
+                assert_eq!(slatepack.expose(), TEST_SLATEPACK);
+                self.posted.push("deposit");
+                serde_json::json!({
+                    "amount": if self.wrong_deposit { "3" } else { "2" },
+                    "slatepack": TEST_SLATEPACK,
+                })
+            }
+            AccountCall::WithdrawStart {
+                token,
+                amount,
+                totp,
+            } => {
+                assert_eq!(token.expose(), TEST_TOKEN);
+                assert_eq!(amount.to_string(), "2");
+                assert_eq!(totp.expose(), "123456");
+                self.posted.push("withdraw_start");
+                self.offer_time = now;
+                serde_json::json!({
+                    "amount":"2", "fee":"0.02", "receive":"1.98", "expires_in_seconds":600,
+                    "slate_id": TEST_SLATE_ID, "slatepack": TEST_SLATEPACK, "finish_key": FINISH,
+                })
+            }
+            AccountCall::WithdrawFinish {
+                token,
+                finish_key,
+                slatepack,
+            } => {
+                assert_eq!(token.expose(), TEST_TOKEN);
+                assert_eq!(finish_key.expose(), FINISH);
+                assert_eq!(slatepack.expose(), TEST_SLATEPACK);
+                self.posted.push("withdraw_finish");
+                if self.lost_withdrawal_response {
+                    return Err(Failure::Unavailable);
+                }
+                serde_json::json!({"withdrawal_id":1,"status":"requested","fee":"0.02","receive":"1.98"})
+            }
+            AccountCall::Withdrawals { token } => {
+                assert_eq!(token.expose(), TEST_TOKEN);
+                serde_json::json!({"offers":[{"slate_id":TEST_SLATE_ID,
+                    "amount":"2","time_ms":self.offer_time.saturating_mul(1000)}]})
+            }
+            AccountCall::WithdrawCancel { token } => {
+                assert_eq!(token.expose(), TEST_TOKEN);
+                self.posted.push("withdraw_cancel");
+                return Ok(reply("", Some(now)));
+            }
+        };
+        Ok(reply(&value.to_string(), Some(now)))
+    }
+}
+
+fn login(remember: bool) -> Request {
+    Request::Login {
+        username: secret("fixture_user"),
+        password: secret("synthetic"),
+        totp: secret("012345"),
+        remember,
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn bearer_is_validated_and_handed_to_host_only_when_requested() -> io::Result<()> {
+    let mut client = Client::new(SignedFixture {
+        malformed_login: true,
+        ..Default::default()
+    });
+    assert!(matches!(
+        client.handle(login(false)).await,
+        Response::Error {
+            code: ErrorCode::ResponseInvalid,
+            ..
+        }
+    ));
+    assert!(matches!(
+        client.handle(Request::Balances).await,
+        Response::Error {
+            code: ErrorCode::SessionExpired,
+            ..
+        }
+    ));
+    client.api.malformed_login = false;
+    assert!(matches!(
+        client.handle(login(false)).await,
+        Response::Session {
+            active: true,
+            token: None
+        }
+    ));
+    let Response::Balances { assets } = client.handle(Request::Balances).await else {
+        return Err(io::Error::other("valid balance response was refused"));
+    };
+    assert_eq!(
+        assets.get("GRIN").map(ToString::to_string).as_deref(),
+        Some("5")
+    );
+    assert!(matches!(
+        client.handle(Request::Logout).await,
+        Response::Session {
+            active: false,
+            token: None
+        }
+    ));
+    assert!(matches!(client.handle(login(true)).await,
+        Response::Session { active: true, token: Some(token) } if token.expose() == TEST_TOKEN));
+    client.api.expired = true;
+    assert!(matches!(
+        client.handle(Request::Balances).await,
+        Response::Error {
+            code: ErrorCode::SessionExpired,
+            ..
+        }
+    ));
+    assert!(client.session.is_none());
+    Ok(())
+}
+
+#[tokio::test(start_paused = true)]
+async fn money_calls_require_matching_reply_and_never_repeat_finish() -> io::Result<()> {
+    let mut client = Client::new(SignedFixture {
+        wrong_deposit: true,
+        ..Default::default()
+    });
+    let amount = "2".parse::<Amount>().map_err(io::Error::other)?;
+    assert!(matches!(
+        client.handle(login(false)).await,
+        Response::Session { active: true, .. }
+    ));
+    let deposit = || Request::Deposit {
+        amount,
+        slatepack: secret(TEST_SLATEPACK),
+    };
+    assert!(matches!(
+        client.handle(deposit()).await,
+        Response::Error {
+            code: ErrorCode::OutcomeUnknown,
+            ..
+        }
+    ));
+    client.api.wrong_deposit = false;
+    assert!(
+        matches!(client.handle(deposit()).await, Response::DepositAnswer { amount: agreed, .. } if agreed == amount)
+    );
+    let start = || Request::WithdrawStart {
+        amount,
+        totp: secret("123456"),
+    };
+    let result = client.handle(start()).await;
+    assert!(
+        matches!(result, Response::Withdrawal { offer } if offer.amount == amount && offer.slate_id == TEST_SLATE_ID)
+    );
+    let finish = |key| Request::WithdrawFinish {
+        finish_key: secret(key),
+        slatepack: secret(TEST_SLATEPACK),
+    };
+    assert!(matches!(
+        client.handle(finish("wrong")).await,
+        Response::Error {
+            code: ErrorCode::Invalid,
+            ..
+        }
+    ));
+    client.api.lost_withdrawal_response = true;
+    assert!(matches!(
+        client.handle(finish(FINISH)).await,
+        Response::Error {
+            code: ErrorCode::OutcomeUnknown,
+            ..
+        }
+    ));
+    assert!(matches!(
+        client.handle(finish(FINISH)).await,
+        Response::Error {
+            code: ErrorCode::Invalid,
+            ..
+        }
+    ));
+    assert!(matches!(
+        client.handle(start()).await,
+        Response::Error {
+            code: ErrorCode::OutcomeUnknown,
+            ..
+        }
+    ));
+    assert_eq!(
+        client.api.posted,
+        [
+            "login",
+            "deposit",
+            "deposit",
+            "withdraw_start",
+            "withdraw_finish"
+        ]
+    );
+    Ok(())
+}
+
+#[tokio::test(start_paused = true)]
+async fn cancelling_requires_the_same_current_offer() -> io::Result<()> {
+    let mut client = Client::new(SignedFixture::default());
+    let amount = "2".parse::<Amount>().map_err(io::Error::other)?;
+    assert!(matches!(
+        client.handle(login(false)).await,
+        Response::Session { active: true, .. }
+    ));
+    let start = Request::WithdrawStart {
+        amount,
+        totp: secret("123456"),
+    };
+    assert!(matches!(
+        client.handle(start).await,
+        Response::Withdrawal { .. }
+    ));
+    assert!(matches!(
+        client
+            .handle(Request::WithdrawCancel {
+                finish_key: secret("wrong")
+            })
+            .await,
+        Response::Error {
+            code: ErrorCode::Invalid,
+            ..
+        }
+    ));
+    assert!(matches!(
+        client
+            .handle(Request::WithdrawCancel {
+                finish_key: secret(FINISH)
+            })
+            .await,
+        Response::Acknowledged
+    ));
+    assert_eq!(
+        client.api.posted,
+        ["login", "withdraw_start", "withdraw_cancel"]
+    );
+    Ok(())
+}

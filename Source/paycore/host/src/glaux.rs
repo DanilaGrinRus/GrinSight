@@ -1,4 +1,5 @@
 //! GlauxMail contact invitations and the explicitly enabled local listener.
+mod invitations;
 #[cfg(test)]
 #[path = "../../../test-support/checked.rs"]
 mod checked;
@@ -7,6 +8,7 @@ use checked::{Checked, TestResult};
 
 use crate::glaux_transport::{validate_peer, GlauxIdentity, GlauxMailbox, GlauxPeer};
 use fly_paycore_bridge::ports::{Envelope, GlauxControl, Incoming, Mailbox, Published};
+use invitations::Issued;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -14,10 +16,15 @@ use std::fs;
 use std::io::{Read, Write};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
 
-const PREFIX: &str = "glaux2:";
+const PREFIX: &str = "glaux3:";
+const NO_EXPIRY_PREFIX: &str = "glaux2:";
 const LEGACY_PREFIX: &str = "glaux1:";
-const INVITE_DOMAIN: &[u8] = b"GrinSight GlauxMail signed invitation v2\0";
+const INVITE_DOMAIN_V2: &[u8] = b"GrinSight GlauxMail signed invitation v2\0";
+const INVITE_DOMAIN_V3: &[u8] = b"GrinSight GlauxMail signed invitation v3\0";
+const EXPIRED: &str = "The GlauxMail invitation has expired; ask for a new one";
+const DAY: u64 = 86_400;
 const MAX_INVITE: usize = 1024;
 const CONFIG: &str = "listener.json";
 
@@ -41,17 +48,30 @@ struct Invite {
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-struct SignedInvite {
-    invite: Invite,
+struct SignedInvite<T> {
+    invite: T,
     signature: String,
 }
 
-impl Invite {
-    fn signing_bytes(&self) -> serde_json::Result<Vec<u8>> {
-        let mut bytes = INVITE_DOMAIN.to_vec();
-        serde_json::to_writer(&mut bytes, self)?;
-        Ok(bytes)
-    }
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct TimedInvite {
+    contact: Invite,
+    expires: u64,
+    id: [u8; 16],
+}
+
+fn signing_bytes<T: Serialize>(domain: &[u8], invite: &T) -> serde_json::Result<Vec<u8>> {
+    let mut bytes = domain.to_vec();
+    serde_json::to_writer(&mut bytes, invite)?;
+    Ok(bytes)
+}
+
+fn invitation_time() -> Result<u64, String> {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|time| time.as_secs())
+        .map_err(|_| "GlauxMail invitation time is unavailable".into())
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -108,6 +128,7 @@ pub(crate) struct Glaux {
     network: u8,
     dir: PathBuf,
     settings: Settings,
+    issued: Issued,
     contacts: Vec<GlauxPeer>,
     mailbox: Option<GlauxMailbox>,
     offline_inbox: (bool, Option<&'static str>),
@@ -126,6 +147,7 @@ impl Glaux {
             identity: GlauxIdentity::from_profile_root(root)?,
             address,
             network,
+            issued: Issued::new(&dir, root)?,
             dir,
             settings: Settings::default(),
             contacts: Vec::new(),
@@ -156,25 +178,34 @@ impl Glaux {
             .map_or((false, Some("inbox_read_retry")), |(_, status)| status);
     }
 
-    fn invite(&self) -> String {
-        self.settings
-            .advertise
-            .and_then(|endpoint| {
-                let invite = Invite {
-                    network: self.network,
-                    endpoint,
-                    key: self.identity.public(),
-                    recipient: self.identity.recipient(),
-                    grin: self.address.map(|a| hex(&a)),
-                };
-                let signature = hex(&self.identity.sign_invite(&invite.signing_bytes().ok()?));
-                serde_json::to_string(&SignedInvite { invite, signature }).ok()
-            })
-            .map(|json| format!("{PREFIX}{json}"))
-            .unwrap_or_default()
+    fn invitation_contact(&self, endpoint: SocketAddr) -> Invite {
+        Invite {
+            network: self.network,
+            endpoint,
+            key: self.identity.public(),
+            recipient: self.identity.recipient(),
+            grin: self.address.map(|address| hex(&address)),
+        }
     }
 
-    fn parse_invite(&self, wire: &str) -> Result<(Invite, GlauxPeer), String> {
+    fn issue_at(&mut self, days: u64, listing: Option<[u8; 32]>, now: u64) -> Result<(String, u64), String> {
+        let endpoint = self.settings.advertise.filter(|endpoint| {
+            endpoint.port() != 0 && !endpoint.ip().is_unspecified() && !endpoint.ip().is_multicast()
+        }).ok_or("Set a reachable GlauxMail invitation address")?;
+        let expires = days.checked_mul(DAY).and_then(|lifetime| now.checked_add(lifetime))
+            .ok_or("GlauxMail invitation time is unavailable")?;
+        let mut id = [0u8; 16];
+        getrandom::getrandom(&mut id).map_err(|_| "GlauxMail invitation randomness is unavailable")?;
+        let invite = TimedInvite { contact: self.invitation_contact(endpoint), expires, id };
+        let encode_error = |_| "GlauxMail invitation could not be encoded";
+        let signature = hex(&self.identity.sign_invite(&signing_bytes(INVITE_DOMAIN_V3, &invite).map_err(encode_error)?));
+        let body = serde_json::to_string(&SignedInvite { invite, signature }).map_err(encode_error)?;
+        let wire = format!("{PREFIX}{body}");
+        self.issued.add(&self.dir, &wire, endpoint, now, expires, listing)?;
+        Ok((wire, expires))
+    }
+
+    fn parse_invite(&self, wire: &str, now: Option<u64>) -> Result<(Invite, GlauxPeer), String> {
         let invalid = || "Invalid GlauxMail invitation".to_string();
         if wire.len() > MAX_INVITE {
             return Err(invalid());
@@ -182,9 +213,18 @@ impl Glaux {
         if wire.starts_with(LEGACY_PREFIX) {
             return Err("Ask the contact for a new signed GlauxMail invitation".into());
         }
-        let SignedInvite { invite, signature } =
-            serde_json::from_str(wire.strip_prefix(PREFIX).ok_or_else(invalid)?)
-            .map_err(|_| invalid())?;
+        let (invite, expires, bytes, signature) = if let Some(body) = wire.strip_prefix(PREFIX) {
+            let SignedInvite { invite, signature }: SignedInvite<TimedInvite> =
+                serde_json::from_str(body).map_err(|_| invalid())?;
+            let bytes = signing_bytes(INVITE_DOMAIN_V3, &invite).map_err(|_| invalid())?;
+            (invite.contact, Some(invite.expires), bytes, signature)
+        } else {
+            let SignedInvite { invite, signature }: SignedInvite<Invite> =
+                serde_json::from_str(wire.strip_prefix(NO_EXPIRY_PREFIX).ok_or_else(invalid)?)
+                    .map_err(|_| invalid())?;
+            let bytes = signing_bytes(INVITE_DOMAIN_V2, &invite).map_err(|_| invalid())?;
+            (invite, None, bytes, signature)
+        };
         if invite.network != self.network {
             return Err("The GlauxMail contact uses another Grin network".into());
         }
@@ -210,8 +250,10 @@ impl Glaux {
         let signature = ed25519_dalek::Signature::from_bytes(
             &decode_hex::<64>(&signature).ok_or_else(invalid)?,
         );
-        verify.verify_strict(&invite.signing_bytes().map_err(|_| invalid())?, &signature)
-            .map_err(|_| invalid())?;
+        verify.verify_strict(&bytes, &signature).map_err(|_| invalid())?;
+        if expires.zip(now).is_some_and(|(expires, now)| expires <= now) {
+            return Err(EXPIRED.into());
+        }
         Ok((invite, peer))
     }
 
@@ -221,7 +263,7 @@ impl Glaux {
             return (invite.network == self.network && decode_hex::<32>(&invite.key).as_ref() == Some(key))
                 .then_some(invite.endpoint);
         }
-        self.parse_invite(stored).ok().and_then(|(_, peer)| (peer.key == *key).then_some(peer.endpoint))
+        self.parse_invite(stored, None).ok().and_then(|(_, peer)| (peer.key == *key).then_some(peer.endpoint))
     }
 
     fn compare(&self, invite: &Invite) -> Result<String, String> {
@@ -296,11 +338,27 @@ impl GlauxControl for Glaux {
             "enabled": self.mailbox.is_some(),
             "listen": self.settings.listen.map(|a| a.to_string()).unwrap_or_default(),
             "advertise": self.settings.advertise.map(|a| a.to_string()).unwrap_or_default(),
-            "invite": self.invite(),
+            "invite": invitation_time().ok().map_or("", |now| self.issued.latest_manual(self.settings.advertise, now)),
             "damaged_inbox": damaged,
             "inbox_issue": issue,
             "problem": self.problem.as_deref().or_else(|| self.mailbox.as_ref().and_then(GlauxMailbox::current_problem)),
         })
+    }
+    fn issue_invite(&mut self, days: u64) -> Result<Value, String> {
+        if !matches!(days, 1 | 7 | 30) {
+            return Err("Choose an invitation lifetime of 1, 7 or 30 days".into());
+        }
+        let (invite, expires) = self.issue_at(days, None, invitation_time()?)?;
+        Ok(json!({"invite": invite, "expires": expires}))
+    }
+    fn issue_board_invite(&mut self, listing: [u8; 32]) -> Result<String, String> {
+        if !self.active() || !self.may_connect() {
+            return Err("Enable the GlauxMail listener and set an invitation address".into());
+        }
+        self.issue_at(1, Some(listing), invitation_time()?).map(|(wire, _)| wire)
+    }
+    fn issued_invitations(&self) -> Result<Value, String> {
+        self.issued.list()
     }
     fn archive_damaged(&mut self) -> Result<usize, String> {
         let result = if let Some(mailbox) = self.mailbox.as_ref() {
@@ -371,7 +429,7 @@ impl GlauxControl for Glaux {
     }
 
     fn inspect_invite(&self, wire: &str) -> Result<([u8; 32], Option<[u8; 32]>, String), String> {
-        let (invite, peer) = self.parse_invite(wire)?;
+        let (invite, peer) = self.parse_invite(wire, Some(invitation_time()?))?;
         if self
             .contacts
             .iter()
@@ -396,7 +454,7 @@ impl GlauxControl for Glaux {
     fn invite_addresses(
         &self, wire: &str, stored: Option<&str>, key: &[u8; 32],
     ) -> Result<(SocketAddr, Option<SocketAddr>), String> {
-        let (_, peer) = self.parse_invite(wire)?;
+        let (_, peer) = self.parse_invite(wire, Some(invitation_time()?))?;
         if peer.key != *key {
             return Err("GlauxMail invitation uses a different contact key".into());
         }
@@ -407,7 +465,7 @@ impl GlauxControl for Glaux {
         self.contacts = invitations
             .iter()
             .filter_map(|(key, invite)| {
-                self.parse_invite(invite)
+                self.parse_invite(invite, None)
                     .ok()
                     .map(|(_, peer)| peer)
                     .filter(|peer| peer.key == *key)
@@ -484,23 +542,34 @@ mod invitation_tests {
 
     fn pair() -> TestResult<(tempfile::TempDir, Glaux, Glaux)> {
         let directory = tempfile::tempdir().checked()?;
-        let alice = Glaux::new(&[1; 32], 1, None, directory.path().join("alice")).checked()?;
-        let mut bob = Glaux::new(&[2; 32], 1, None, directory.path().join("bob")).checked()?;
+        let a_dir = directory.path().join("alice");
+        let b_dir = directory.path().join("bob");
+        fs::create_dir(&a_dir).checked()?;
+        fs::create_dir(&b_dir).checked()?;
+        let alice = Glaux::new(&[1; 32], 1, None, a_dir).checked()?;
+        let mut bob = Glaux::new(&[2; 32], 1, None, b_dir).checked()?;
         bob.settings.advertise = Some("127.0.0.1:3418".parse().checked()?);
         Ok((directory, alice, bob))
+    }
+
+    fn v2_card(bob: &Glaux) -> TestResult<SignedInvite<Invite>> {
+        let invite = bob.invitation_contact(bob.settings.advertise.checked()?);
+        let signature = hex(&bob.identity.sign_invite(&signing_bytes(INVITE_DOMAIN_V2, &invite).checked()?));
+        Ok(SignedInvite { invite, signature })
     }
 
     #[test]
     fn the_signed_address_cannot_be_replaced_or_imported_from_legacy() -> TestResult {
         let (_directory, alice, bob) = pair()?;
-        let wire = bob.invite();
-        let mut signed: SignedInvite = serde_json::from_str(wire.strip_prefix(PREFIX).checked()?).checked()?;
-        let peer = alice.parse_invite(&wire).checked()?.1;
+        let mut signed = v2_card(&bob)?;
+        let wire = format!("{NO_EXPIRY_PREFIX}{}", serde_json::to_string(&signed).checked()?);
+        let peer = alice.parse_invite(&wire, Some(u64::MAX)).checked()?.1;
+        assert!(alice.inspect_invite(&wire).is_ok());
         let legacy = format!("{LEGACY_PREFIX}{}", serde_json::to_string(&signed.invite).checked()?);
         assert!(alice.inspect_invite(&legacy).is_err());
         assert_eq!(alice.previous_endpoint(&legacy, &peer.key), Some(peer.endpoint));
         signed.invite.endpoint.set_port(3419);
-        let modified = format!("{PREFIX}{}", serde_json::to_string(&signed).checked()?);
+        let modified = format!("{NO_EXPIRY_PREFIX}{}", serde_json::to_string(&signed).checked()?);
         assert!(alice.inspect_invite(&modified).is_err());
         Ok(())
     }
@@ -509,12 +578,73 @@ mod invitation_tests {
     fn a_signed_but_noncontributory_recipient_is_refused_before_saving() -> TestResult {
         use bech32::ToBase32;
         let (_directory, alice, bob) = pair()?;
-        let wire = bob.invite();
-        let mut signed: SignedInvite = serde_json::from_str(wire.strip_prefix(PREFIX).checked()?).checked()?;
+        let mut signed = v2_card(&bob)?;
         signed.invite.recipient = bech32::encode("age", [0u8; 32].to_base32(), bech32::Variant::Bech32).checked()?;
-        signed.signature = hex(&bob.identity.sign_invite(&signed.invite.signing_bytes().checked()?));
-        let invalid = format!("{PREFIX}{}", serde_json::to_string(&signed).checked()?);
+        signed.signature = hex(&bob.identity.sign_invite(&signing_bytes(INVITE_DOMAIN_V2, &signed.invite).checked()?));
+        let invalid = format!("{NO_EXPIRY_PREFIX}{}", serde_json::to_string(&signed).checked()?);
         assert!(alice.inspect_invite(&invalid).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn expiry_and_random_id_are_bound_to_the_card_signature() -> TestResult {
+        let (_directory, alice, mut bob) = pair()?;
+        for days in [1, 7, 30] {
+            let (wire, expires) = bob.issue_at(days, None, 1).checked()?;
+            assert_eq!(Some(expires), days.checked_mul(DAY).and_then(|lifetime| lifetime.checked_add(1)));
+            let before_expiry = expires.checked_sub(1).checked()?;
+            let peer = alice.parse_invite(&wire, Some(before_expiry)).checked()?.1;
+            assert_eq!(alice.parse_invite(&wire, Some(expires)).err(), Some(EXPIRED.into()));
+            // Import lifetime does not revoke a previously accepted contact.
+            assert_eq!(alice.previous_endpoint(&wire, &peer.key), Some(peer.endpoint));
+            let original = wire.strip_prefix(PREFIX).checked()?;
+            for change_expiry in [false, true] {
+                let mut signed: SignedInvite<TimedInvite> = serde_json::from_str(original).checked()?;
+                if change_expiry {
+                    signed.invite.expires = expires.saturating_add(1);
+                } else {
+                    *signed.invite.id.first_mut().checked()? ^= 1;
+                }
+                let changed = format!("{PREFIX}{}", serde_json::to_string(&signed).checked()?);
+                assert_eq!(alice.parse_invite(&changed, Some(before_expiry)).err(), Some("Invalid GlauxMail invitation".into()));
+            }
+            let (other, _) = bob.issue_at(days, None, 1).checked()?;
+            assert_ne!(other, wire);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn issued_history_survives_reopen_and_private_cards_are_not_in_status() -> TestResult {
+        let (_directory, alice, mut bob) = pair()?;
+        assert_eq!(bob.status().get("invite").and_then(Value::as_str), Some(""));
+        assert!(bob.issue_board_invite([3; 32]).is_err());
+        let reservation = std::net::TcpListener::bind("127.0.0.1:0").checked()?;
+        let listen = reservation.local_addr().checked()?.to_string();
+        drop(reservation);
+        bob.configure(true, &listen, "").checked()?;
+        let now = invitation_time().checked()?;
+        let (manual, manual_expires) = bob.issue_at(7, None, now).checked()?;
+        let private = bob.issue_board_invite([3; 32]).checked()?;
+        let timed: SignedInvite<TimedInvite> = serde_json::from_str(private.strip_prefix(PREFIX).checked()?).checked()?;
+        let private_issued = timed.invite.expires.checked_sub(DAY).checked()?;
+        assert!(private_issued >= now);
+        assert!(alice.parse_invite(&private, Some(private_issued)).is_ok());
+        let dir = bob.dir.clone();
+        let endpoint = bob.settings.advertise;
+        let disk = fs::read(dir.join("invitations-v1")).checked()?;
+        assert!(!disk.windows(PREFIX.len()).any(|word| word == PREFIX.as_bytes()));
+        assert!(!disk.windows(private.len()).any(|word| word == private.as_bytes()));
+        drop(bob);
+        let mut reopened = Glaux::new(&[2; 32], 1, None, dir.clone()).checked()?;
+        reopened.settings.advertise = endpoint;
+        assert_eq!(reopened.status().get("invite").and_then(Value::as_str), Some(manual.as_str()));
+        assert_eq!(reopened.issued_invitations().checked()?, json!({"invitations": [
+            {"issued_at": private_issued, "expires": timed.invite.expires, "source": "board", "listing": hex(&[3; 32])},
+            {"issued_at": now, "expires": manual_expires, "source": "manual"},
+        ]}));
+        let foreign = Glaux::new(&[7; 32], 1, None, dir).checked()?;
+        assert!(foreign.issued_invitations().is_err());
         Ok(())
     }
 }

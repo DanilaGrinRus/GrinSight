@@ -610,6 +610,12 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         self.update_glaux_contacts();
     }
 
+    /// Issue a one-day GlauxMail invitation after the board caller has obtained direct-address consent.
+    pub fn issue_board_glaux_invite(&mut self, listing: [u8; 32]) -> Result<String, String> {
+        self.mailboxes.glaux.as_mut().ok_or("GlauxMail invitation issuance is unavailable")?
+            .issue_board_invite(listing)
+    }
+
     fn update_glaux_contacts(&mut self) {
         let contacts: Vec<_> = self.core.contacts().into_iter().filter_map(|c| c.glaux_invite.map(|invite| (c.key, invite))).collect();
         self.mailboxes.glaux_keys = contacts.iter().map(|(key, _)| *key).collect();
@@ -1502,6 +1508,16 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             }
 
             "host.glaux.status" => Ok(self.mailboxes.glaux.as_ref().ok_or_else(no_mailbox)?.status()),
+            "host.glaux.issue" => {
+                let days = match p.0.get("days") {
+                    Some(value) => value.as_u64().ok_or_else(|| bad_params("days"))?,
+                    None => 7,
+                };
+                self.mailboxes.glaux.as_mut().ok_or_else(no_mailbox)?.issue_invite(days)
+                    .map_err(|why| fail(-32035, "glaux_refused", &why))
+            }
+            "host.glaux.invitations" => self.mailboxes.glaux.as_ref().ok_or_else(no_mailbox)?
+                .issued_invitations().map_err(|why| fail(-32035, "glaux_refused", &why)),
             "host.glaux.archive_damaged" => {
                 let mailbox = self.mailboxes.glaux.as_mut().ok_or_else(no_mailbox)?;
                 let archived = mailbox.archive_damaged()
@@ -1543,6 +1559,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 Ok(json!({
                     "key": hex(&key), "check_code": code, "endpoint": endpoint.to_string(),
                     "previous_endpoint": previous_endpoint.map(|addr| addr.to_string()),
+                    "without_expiry": invite.starts_with("glaux2:"),
                 }))
             }
 

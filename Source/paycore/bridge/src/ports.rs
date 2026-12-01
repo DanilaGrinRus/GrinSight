@@ -167,6 +167,18 @@ pub trait GlauxControl: Mailbox {
     fn active(&self) -> bool;
     /// UI status and the current public invitation, even when stopped.
     fn status(&self) -> serde_json::Value;
+    /// Issue a signed invitation with the chosen lifetime and record its issuance.
+    fn issue_invite(&mut self, _days: u64) -> Result<serde_json::Value, String> {
+        Err("GlauxMail invitation issuance is unavailable".into())
+    }
+    /// Issue the one-day invitation for a confirmed private board conversation.
+    fn issue_board_invite(&mut self, _listing: [u8; 32]) -> Result<String, String> {
+        Err("GlauxMail invitation issuance is unavailable".into())
+    }
+    /// Read this profile's issued invitation metadata without returning private cards.
+    fn issued_invitations(&self) -> Result<serde_json::Value, String> {
+        Err("GlauxMail invitations could not be read".into())
+    }
     /// Preserve unreadable inbox records outside the active delivery queue.
     fn archive_damaged(&mut self) -> Result<usize, String> {
         Err("GlauxMail inbox is unavailable".into())

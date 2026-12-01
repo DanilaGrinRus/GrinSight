@@ -502,6 +502,7 @@ msgstr "リストの連絡先 {}：{} これより前に追加済み：{}"
 msgid "Contacts"
 msgstr "連絡先"
 
+#. runtime
 msgid "Conversation"
 msgstr "会話"
 
@@ -5191,3 +5192,590 @@ msgstr "ウォレットは直接送信します。Grin ノードに IP アドレ
 
 msgid "The wallet keeps trying to send the payment through the chosen Tor route."
 msgstr "選択した Tor 経路で支払いの送信を続けます。"
+
+msgid "1 day"
+msgstr "1日"
+
+msgid "2FA code"
+msgstr "2FA コード"
+
+msgid "30 days"
+msgstr "30日"
+
+msgid "7 days"
+msgstr "7日"
+
+msgid "Accepted by a relay"
+msgstr "リレーが受理しました"
+
+msgid "Add to contacts"
+msgstr "連絡先に追加"
+
+msgid "Allow direct classifieds"
+msgstr "掲示板の直接接続を許可"
+
+msgid "Amount in GRIN"
+msgstr "GRIN の金額"
+
+msgid "An action is already in progress."
+msgstr "処理中の操作があります。"
+
+msgid "An unfilled order can be cancelled before it executes. Any unfilled remainder is cancelled at its selected deadline."
+msgstr "未約定の注文は約定前に取り消せます。未約定の残数量は設定した期限に取り消されます。"
+
+msgid "Archived"
+msgstr "アーカイブ済み"
+
+#. runtime
+msgid "Ask your contact for a new signed GlauxMail invitation (glaux3)."
+msgstr "連絡相手に新しい署名済み GlauxMail 招待（glaux3）を依頼してください。"
+
+msgid "Asset"
+msgstr "資産"
+
+msgid "Atomic swap GRIN ↔ BTC"
+msgstr "GRIN ↔ BTC アトミックスワップ"
+
+#. runtime
+msgid "Best ask"
+msgstr "最良売り気配"
+
+#. runtime
+msgid "Best bid"
+msgstr "最良買い気配"
+
+msgid "Board"
+msgstr "掲示板"
+
+msgid "Buying"
+msgstr "買います"
+
+msgid "Cancel withdrawal"
+msgstr "出金を取り消す"
+
+msgid "Chat"
+msgstr "チャット"
+
+msgid "Check the address: a withdrawal cannot be reversed."
+msgstr "アドレスを確認してください。出金は取り消せません。"
+
+msgid "Check the amount and required details."
+msgstr "金額と必須項目を確認してください。"
+
+msgid "Check the listing title, price and tags."
+msgstr "掲載のタイトル、価格、タグを確認してください。"
+
+msgid "Classifieds"
+msgstr "掲載一覧"
+
+msgid "Classifieds are offline."
+msgstr "掲示板はオフラインです。"
+
+msgid "Classifieds need separate permission to connect directly."
+msgstr "掲示板の直接接続には別の許可が必要です。"
+
+msgid "Coming soon"
+msgstr "近日対応"
+
+msgid "Communication"
+msgstr "通信"
+
+msgid "Computing proof of work…"
+msgstr "作業証明を計算中…"
+
+msgid "Confirm"
+msgstr "確認"
+
+msgid "Confirm limit order"
+msgstr "指値注文を確認"
+
+msgid "Confirm withdrawal"
+msgstr "出金を確認"
+
+msgid "Connecting…"
+msgstr "接続中…"
+
+msgid "Contact card"
+msgstr "連絡先カード"
+
+msgid "Contact offers a direct channel"
+msgstr "連絡相手が直接通信を提案しています"
+
+msgid "Create invitation"
+msgstr "招待を作成"
+
+msgid "Create your exchange account, confirm email and enable 2FA on its website. Withdrawals require 2FA."
+msgstr "取引所のサイトで登録し、メールを確認して 2FA を有効にしてください。出金には 2FA が必要です。"
+
+msgid "Currency exchange"
+msgstr "通貨交換"
+
+#. runtime
+msgid "Deposit in progress"
+msgstr "入金処理中"
+
+#. runtime
+msgid "Deposit status unknown"
+msgstr "入金状況は不明"
+
+msgid "Deposit to OrkoSwap"
+msgstr "OrkoSwap に入金"
+
+msgid "Deposit → order → execution → withdrawal"
+msgstr "入金 → 注文 → 約定 → 出金"
+
+#. runtime
+msgid "Deposits closed"
+msgstr "入金停止中"
+
+#. runtime
+msgid "Deposits open"
+msgstr "入金可能"
+
+msgid "Description"
+msgstr "説明"
+
+msgid "During the deal, the funds are held by the exchange. This is not an atomic swap."
+msgstr "取引中の資金は取引所が保管します。これはアトミックスワップではありません。"
+
+msgid "Enable classifieds"
+msgstr "掲示板を有効にする"
+
+msgid "Enable exchange via OrkoSwap"
+msgstr "OrkoSwap での交換を有効にする"
+
+msgid "Enable module"
+msgstr "モジュールを有効にする"
+
+#. runtime
+msgid "Enable the listener and enter an invitation address first."
+msgstr "先に受信を有効にして、招待用のアドレスを入力してください。"
+
+msgid "Exchange"
+msgstr "交換"
+
+msgid "Exchange in progress"
+msgstr "交換中"
+
+msgid "Exchange password"
+msgstr "取引所のパスワード"
+
+#. runtime
+msgid "Exchange quote unavailable"
+msgstr "取引所の価格は取得できません"
+
+msgid "Exchange requests are temporarily limited."
+msgstr "取引所へのリクエストは一時的に制限されています。"
+
+msgid "Exchange username"
+msgstr "取引所のユーザー名"
+
+msgid "Exchange via an exchange service"
+msgstr "取引所で交換"
+
+#. runtime
+msgid "Executing exchange"
+msgstr "交換を実行中"
+
+#. runtime
+msgid "Expires"
+msgstr "有効期限"
+
+msgid "Extend for 30 days"
+msgstr "30日延長"
+
+msgid "Forget exchange login"
+msgstr "取引所のログイン情報を消去"
+
+msgid "Fresh 2FA code"
+msgstr "新しい 2FA コード"
+
+msgid "Funds already deposited remain at OrkoSwap."
+msgstr "入金済みの資金は OrkoSwap に残ります。"
+
+msgid "Funds held by the exchange"
+msgstr "取引所が保管する資金"
+
+msgid "I have read this"
+msgstr "内容を確認しました"
+
+msgid "Invitation validity"
+msgstr "招待の有効期間"
+
+msgid "Jobs"
+msgstr "仕事"
+
+msgid "Limit orders are unavailable until price and quantity rules are confirmed."
+msgstr "価格と数量のルールが確認できるまで指値注文は利用できません。"
+
+msgid "Limit price"
+msgstr "指値"
+
+#. runtime
+msgid "Listing conversation"
+msgstr "掲載についてのやり取り"
+
+msgid "Listing title"
+msgstr "掲載タイトル"
+
+msgid "Listings and replies use their own keys. You decide when to share your contact details."
+msgstr "掲載と返信はそれぞれ専用の鍵を使用します。連絡先を共有するタイミングはご自身で決められます。"
+
+#. runtime
+msgid "Manual invitation"
+msgstr "手動で作成した招待"
+
+msgid "Market"
+msgstr "市場"
+
+msgid "Mine"
+msgstr "自分の掲載"
+
+msgid "Minimum deposit"
+msgstr "最低入金額"
+
+msgid "Modules"
+msgstr "モジュール"
+
+msgid "My invitations"
+msgstr "自分の招待"
+
+msgid "My listings"
+msgstr "自分の掲載"
+
+msgid "Negotiable"
+msgstr "応相談"
+
+msgid "New listing"
+msgstr "新規掲載"
+
+msgid "Next possible request"
+msgstr "次のリクエストまで"
+
+msgid "No expiration"
+msgstr "有効期限なし"
+
+msgid "No invitations to show."
+msgstr "表示する招待がありません。"
+
+msgid "No listings to show."
+msgstr "表示する掲載がありません。"
+
+msgid "No middleman: both transfers go through or neither does. Your coins come back after the deadline."
+msgstr "仲介者なしで、両方の送金が成立するか、どちらも成立しません。期限後にコインは戻ります。"
+
+msgid "No saved listings yet."
+msgstr "保存済みの掲載がありません。"
+
+#. runtime
+msgid "No trades in the last 24 hours"
+msgstr "過去24時間に取引はありません"
+
+msgid "Offer a direct GlauxMail channel"
+msgstr "GlauxMail の直接通信を提案"
+
+msgid "Only listings with proof of work are shown. The feed stays in memory. Images and links are not loaded."
+msgstr "作業証明がある掲載のみ表示します。一覧はメモリ内に留まり、画像とリンクは読み込みません。"
+
+#. runtime
+msgid "Order in progress"
+msgstr "注文を処理中"
+
+#. runtime
+msgid "Order outcome is unknown"
+msgstr "注文結果は不明"
+
+msgid "OrkoSwap is a separate service. It uses Tor and holds funds during the deal."
+msgstr "OrkoSwap は別個のサービスです。Tor を利用し、取引中の資金を保管します。"
+
+msgid "OrkoSwap learns your account, email, amounts and on-chain output. If you withdraw to a grin1 address, it also learns that address."
+msgstr "OrkoSwap はアカウント、メール、金額、チェーン上の出力を把握します。grin1 アドレスへの出金では、そのアドレスも取得します。"
+
+msgid "OrkoSwap needs Tor. The exchange is unavailable right now."
+msgstr "OrkoSwap には Tor が必要です。現在、取引所を利用できません。"
+
+msgid "Others, from other apps"
+msgstr "他のアプリの掲載"
+
+#. runtime
+msgid "Partially filled order"
+msgstr "注文が一部約定"
+
+msgid "Place"
+msgstr "場所"
+
+msgid "Price in GRIN"
+msgstr "GRIN の価格"
+
+msgid "Publish"
+msgstr "公開"
+
+msgid "Publish this listing directly"
+msgstr "この掲載を直接接続で公開"
+
+msgid "Publish through a direct connection?"
+msgstr "直接接続で公開しますか？"
+
+msgid "Quantity"
+msgstr "数量"
+
+msgid "Refresh exchange data"
+msgstr "取引所データを更新"
+
+msgid "Refresh market"
+msgstr "市場情報を更新"
+
+msgid "Relay acceptance is unknown."
+msgstr "リレーが受理したかは不明です。"
+
+msgid "Remember exchange login"
+msgstr "取引所のログインを保存"
+
+msgid "Replies"
+msgstr "返信一覧"
+
+msgid "Reply"
+msgstr "返信"
+
+msgid "Reply notifications"
+msgstr "返信通知"
+
+#. runtime
+msgid "Reserve status unknown"
+msgstr "準備金の状況は不明"
+
+#. runtime
+msgid "Reserves covered, according to OrkoSwap"
+msgstr "OrkoSwap によると準備金は十分です"
+
+#. runtime
+msgid "Reserves short, according to OrkoSwap"
+msgstr "OrkoSwap によると準備金は不足しています"
+
+msgid "Review limit order"
+msgstr "指値注文を確認"
+
+msgid "Search listings"
+msgstr "掲載を検索"
+
+msgid "Selling"
+msgstr "売ります"
+
+msgid "Send invitation"
+msgstr "招待を送る"
+
+msgid "Send reply"
+msgstr "返信を送る"
+
+msgid "Services"
+msgstr "サービス"
+
+msgid "Sign in to OrkoSwap"
+msgstr "OrkoSwap にログイン"
+
+msgid "Sign out of OrkoSwap"
+msgstr "OrkoSwap からログアウト"
+
+msgid "Tags (up to five, separated by commas)"
+msgstr "タグ（カンマ区切りで最大5件）"
+
+msgid "The board holds no money and takes no part in the deal."
+msgstr "掲示板は資金を保管せず、取引に関与しません。"
+
+msgid "The connection is unavailable."
+msgstr "接続を利用できません。"
+
+msgid "The exchange session expired. Sign in again."
+msgstr "取引所のセッションが期限切れです。再度ログインしてください。"
+
+#. runtime
+msgid "The invitation has expired, ask for a new one"
+msgstr "招待の有効期限が切れました。新しい招待を依頼してください。"
+
+msgid "The listing was not accepted."
+msgstr "掲載は受理されませんでした。"
+
+msgid "The order outcome is unknown."
+msgstr "注文結果は不明です。"
+
+msgid "The other person will see your computer's IP address and port. Valid for 1 day."
+msgstr "相手にコンピューターの IP アドレスとポートが表示されます。有効期間は1日です。"
+
+msgid "The request could not be completed."
+msgstr "リクエストを完了できませんでした。"
+
+msgid "This action is not available in this build."
+msgstr "このビルドではこの操作を利用できません。"
+
+msgid "Trade with someone from the board"
+msgstr "掲示板で相手を探して交換"
+
+msgid "Trading"
+msgstr "交換します"
+
+msgid "Turn off direct classifieds"
+msgstr "掲示板の直接接続を無効にする"
+
+msgid "Turning notifications off keeps replies in this listing’s conversation."
+msgstr "通知を無効にしても、返信は掲載のやり取りに残ります。"
+
+msgid "Via OrkoSwap"
+msgstr "OrkoSwap を利用"
+
+#. runtime
+msgid "Visible depth"
+msgstr "表示されている板の厚み"
+
+#. runtime
+msgid "Waiting for the exchange operator"
+msgstr "取引所の運営担当者を待っています"
+
+msgid "We do not and cannot know who will use this and in which jurisdiction. The exchange and trading laws in your country are your responsibility."
+msgstr "誰がどの法域で利用するかは把握できません。お住まいの国の取引所や交換に関する法令を守る責任は利用者にあります。"
+
+msgid "We don't check listings or people."
+msgstr "掲載や利用者を確認していません。"
+
+msgid "We have not confirmed an independent audit of OrkoSwap."
+msgstr "OrkoSwap の独立した監査は確認できていません。"
+
+msgid "Withdraw"
+msgstr "取り下げる"
+
+msgid "Withdraw from OrkoSwap"
+msgstr "OrkoSwap から出金"
+
+msgid "Withdrawal address"
+msgstr "出金先アドレス"
+
+msgid "Withdrawal amount"
+msgstr "出金額"
+
+msgid "Withdrawal fee"
+msgstr "出金手数料"
+
+#. runtime
+msgid "Withdrawal in progress"
+msgstr "出金処理中"
+
+#. runtime
+msgid "Withdrawal status unknown"
+msgstr "出金状況は不明"
+
+#. runtime
+msgid "Withdrawals closed"
+msgstr "出金停止中"
+
+#. runtime
+msgid "Withdrawals open"
+msgstr "出金可能"
+
+msgid "Without Tor, the relay sees your device's address."
+msgstr "Tor を使わない場合、リレーに端末のアドレスが見えます。"
+
+msgid "Without Tor, the relay will see your device's address next to the listing and its replies."
+msgstr "Tor を使わない場合、リレーが端末のアドレスを掲載と返信に関連付けられます。"
+
+#. runtime
+msgid "You get"
+msgstr "受け取り"
+
+msgid "You get at least"
+msgstr "最低受取額"
+
+msgid "You give"
+msgstr "支払い"
+
+msgid "Your reply"
+msgstr "あなたの返信"
+
+#. runtime
+msgid "Can we meet on Friday?"
+msgstr "金曜日に会えますか？"
+
+#. runtime
+msgid "Checking order outcome"
+msgstr "注文結果を確認中"
+
+#. runtime
+msgid "Moscow"
+msgstr "モスクワ"
+
+#. runtime
+msgid "Office lamp"
+msgstr "デスクライト"
+
+#. runtime
+msgid "Working lamp with an adjustable arm."
+msgstr "アームの角度を調整できるライトです。"
+
+#. runtime
+msgid "Amount"
+msgstr "金額"
+
+msgid "Cancel deposit"
+msgstr "入金を取り消す"
+
+msgid "Confirm deposit"
+msgstr "入金を確認"
+
+msgid "Deposits and withdrawals are unavailable in this build."
+msgstr "このビルドでは入金と出金を利用できません。"
+
+#. runtime
+msgid "Fee"
+msgstr "手数料"
+
+msgid "Listings stay active for 30 days."
+msgstr "掲載は30日間有効です。"
+
+msgid "Load older replies"
+msgstr "古い返信を読み込む"
+
+msgid "No relays are configured for direct classifieds."
+msgstr "掲示板の直接接続用リレーが設定されていません。"
+
+msgid "Remove your wallet address and messaging key. Share contact details with a private contact card."
+msgstr "ウォレットのアドレスとメッセージ鍵を削除してください。連絡先は非公開の連絡先カードで共有できます。"
+
+#. runtime
+msgid "Review deposit"
+msgstr "入金内容を確認"
+
+#. runtime
+msgid "Review withdrawal"
+msgstr "出金内容を確認"
+
+msgid "The Tor connection to OrkoSwap is not available."
+msgstr "OrkoSwap への Tor 接続を利用できません。"
+
+msgid "The active listings limit has been reached."
+msgstr "有効な掲載数が上限に達しました。"
+
+msgid "The module could not read its saved data."
+msgstr "モジュールが保存データを読み取れませんでした。"
+
+msgid "The saved listings limit has been reached."
+msgstr "保存した掲載数が上限に達しました。"
+
+#. runtime
+msgid "Total debit"
+msgstr "引落合計"
+
+msgid "Removal is not confirmed by a relay."
+msgstr "掲載の取り下げをリレーが確認していません。"
+
+#. runtime
+msgid "Submitted, awaiting confirmation"
+msgstr "送信済み、確認待ち"
+
+#. runtime
+msgid "Transfer outcome is unknown"
+msgstr "送金結果は不明"
+
+#. runtime
+msgid "Waiting for the verified chain"
+msgstr "検証済みチェーンを待っています"
+
+msgid "At difficulty 16, nine in ten desktop proofs took about 20 ms or less in the benchmark. Relay response time varies."
+msgstr "デスクトップでの測定では、難易度16の証明の10件中9件が約20ミリ秒以内でした。リレーの応答時間は変動します。"

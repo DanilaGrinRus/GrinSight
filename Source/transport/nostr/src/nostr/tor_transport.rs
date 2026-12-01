@@ -15,6 +15,11 @@ const MAX_TIMEOUT: Duration = Duration::from_secs(300);
 #[derive(Clone)]
 pub struct TorWebSocketTransport { tor: SharedTor }
 
+impl TorWebSocketTransport {
+    /// Install the caller's isolated Tor transport without adding a signer.
+    pub fn new(tor: SharedTor) -> Self { Self { tor } }
+}
+
 impl fmt::Debug for TorWebSocketTransport {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { f.write_str("TorWebSocketTransport { redacted }") }
 }
