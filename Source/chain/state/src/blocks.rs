@@ -29,6 +29,14 @@ pub const FILE_NAME: &str = "blocks.dat";
 const MAGIC: &[u8; 8] = b"FLYBLK1\n";
 /// Magic, height, hash of the archive header.
 const START_LEN: u64 = 48;
+/// 0.4.9A: how many of the last blocks can be taken back, and for how many
+/// the bitmap of unspent outputs can be looked back at. The header chain
+/// follows no change of branch deeper than 1440 blocks, and the search for
+/// old outputs looks back to the archive header the nodes serve now, at
+/// most some 3600 blocks below the tip. Without a bound the records for
+/// taking blocks back grew with every block since the archive header, in
+/// memory, for as long as the wallet had been in use.
+pub const UNDO_KEPT: usize = 7200;
 /// No block is larger.
 const MAX_RECORD: u32 = 8 * 1024 * 1024;
 /// The file is synced to disk after this many blocks.
@@ -258,6 +266,7 @@ impl Blocks {
                 Err(Rejected::MaturityUnknown) => return Err(BlocksError::MaturityUnknown(next)),
                 Err(_) => return Ok(()),
             }
+            self.live.forget_before(UNDO_KEPT);
             self.records.push(Record {
                 end: self.len().saturating_add(4).saturating_add(u64::from(length)),
                 digest: record_digest(&body).map_err(BlocksError::Io)?,
@@ -333,7 +342,10 @@ impl Blocks {
     fn add_under(&mut self, block: &Block, verified: &BlockHeader, check: Check, maturity: Maturity) -> Result<Applied, AddError> {
         let applied = self.live.apply(block, verified, check, maturity).map_err(AddError::Rejected)?;
         match self.write(block, File::sync_data) {
-            Ok(()) => Ok(applied),
+            Ok(()) => {
+                self.live.forget_before(UNDO_KEPT);
+                Ok(applied)
+            }
             Err(e) => {
                 self.live.undo();
                 Err(AddError::Io(e))

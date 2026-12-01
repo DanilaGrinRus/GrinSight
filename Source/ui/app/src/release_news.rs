@@ -70,6 +70,11 @@ fn read_latest(dir: &Path) -> Option<String> {
     Some(stored)
 }
 
+/// 0.4.9A: the check for new versions at startup is off in this version: it
+/// asks nothing and its switch cannot be turned on. New versions are found
+/// by the «Updates» button.
+const STARTUP_CHECK: bool = false;
+
 fn allowed(dir: &Path) -> bool {
     match fs::File::open(dir.join("preference")) {
         Ok(file) => {
@@ -260,7 +265,7 @@ fn claim_check(dir: &Path) -> std::io::Result<bool> {
 }
 
 fn begin(app: &App, ctx: Arc<Context>) {
-    if crate::live::selected_release_route() != Some(false) || !matches!(claim_check(&ctx.dir), Ok(true)) {
+    if !STARTUP_CHECK || crate::live::selected_release_route() != Some(false) || !matches!(claim_check(&ctx.dir), Ok(true)) {
         return;
     }
     let ticket = ctx.generation.load(Ordering::SeqCst);
@@ -308,7 +313,7 @@ pub(crate) fn install(app: &App, args: &Args) -> Option<Watch> {
     });
     let news = app.global::<ReleaseNews>();
     news.set_available(true);
-    news.set_enabled(allowed(&ctx.dir));
+    news.set_enabled(STARTUP_CHECK && allowed(&ctx.dir));
     wire_links(app);
     show(app, &ctx.dir);
     let weak = app.as_weak();

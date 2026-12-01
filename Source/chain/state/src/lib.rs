@@ -26,6 +26,7 @@
 pub mod advance;
 pub mod archive;
 pub mod blocks;
+pub mod chunks;
 pub mod mmr;
 pub mod store;
 #[cfg(feature = "testkit")]

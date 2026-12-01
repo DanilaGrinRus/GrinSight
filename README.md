@@ -1,41 +1,54 @@
-<p align="center"><b>English</b> · <a href="README.ru.md">Русский</a> · <a href="https://danilagrinrus.github.io/GrinSight/en/">Website</a></p>
+<p align="center"><b>English</b> · <a href="README.ru.md">Русский</a> · <a href="https://danilagrinrus.github.io/GrinSight/en/">Website</a> · <a href="https://t.me/grinsightwallet">Telegram</a></p>
 
-# GrinSight 0.4.8A
+# GrinSight 0.4.9A
 
-GrinSight checks Grin headers, unspent outputs and the selected chain tip on your device. It works with standard public nodes. Verification can start from the built-in checkpoint, genesis or a point created by the current profile.
-
-Nostr can be enabled without locking the wallet. Chats keep the draft if sending fails, and two wallets can compare their six check words from the conversation.
+A light Grin wallet that verifies the chain itself, on your device. It checks the headers and their proof of work, the history before its starting point (by sampling the accumulated work, after the FlyClient scheme), the state your coins depend on, and every new block. Public nodes of different operators confirm the tip. No full node of your own, and no change to Grin's consensus.
 
 <p align="center">
-  <img src="site/app-wallet.png" width="800" alt="GrinSight 0.4.8 start screen in a clean Windows Sandbox">
+  <img src="site/shot-main-en.png" width="800" alt="GrinSight 0.4.9A main window in the Instrument theme, with sample data">
 </p>
 
-## Downloads
+## Download
 
-[Release files](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.4.8A) · [SHA256SUMS.txt](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.8A/SHA256SUMS.txt) · [SHA256SUMS.txt.sig](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.8A/SHA256SUMS.txt.sig) · [Source at the release tag](https://github.com/DanilaGrinRus/GrinSight/archive/refs/tags/v0.4.8A.zip)
+| System | Package |
+|---|---|
+| Windows 10/11 x64 | [Installer](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9A/GrinSight-0.4.9A-windows-x64-setup.exe) · [Portable](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9A/GrinSight-0.4.9A-windows-x64-portable.exe) |
+| macOS 11+, Apple silicon and Intel, no Tor bridges | still 0.4.8A: [DMG](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.8A/GrinSight-0.4.8A-macos-universal.dmg); the 0.4.9A Mac build comes later |
+| Linux x86_64, glibc 2.28+ | [.deb](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9A/GrinSight-0.4.9A-linux-amd64.deb) · [.rpm](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9A/GrinSight-0.4.9A-linux-x86_64.rpm) · [.tar.gz](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9A/GrinSight-0.4.9A-linux-x86_64.tar.gz) |
+| Android 8+, arm64 | [APK](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9A/GrinSight-0.4.9A-android-arm64.apk) |
 
-Use the signed update in 0.4.8 or download the package for your system. To update Windows portable, close the wallet and replace its EXE. Keep the `data` folder next to it.
+[All release files](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.4.9A) · [SHA256SUMS.txt](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9A/SHA256SUMS.txt) · [SHA256SUMS.txt.sig](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9A/SHA256SUMS.txt.sig) · [Source at the tag](https://github.com/DanilaGrinRus/GrinSight/archive/refs/tags/v0.4.9A.zip)
 
-The SHA-256 manifest has an Ed25519 signature. On upgrade, previously imported starting points move to `retired-points-v1`.
+The packages carry no Microsoft or Apple certificate, so Windows warns about an unknown publisher. The SHA-256 list is signed with the author's Ed25519 key. In-app updates are off: install the new version over the old one, the wallet and its history stay. The APK has the same signature as earlier releases.
 
-## Wallet guide
+## New in 0.4.9 and 0.4.9A
 
-- **Start**. Choose a language, then create a wallet or restore one. Windows portable keeps the profile in the data folder next to the EXE.
-- **Restore**. Enter the recovery words in their original order. The ? next to the field shows an example. Choose a password for this device.
-- **Check the status**. The status above the balance and in Details uses the same wallet observation. Yellow means verification is pending. Green VERIFIED means the wallet has completed its check.
-- **Receive**. Share your receiving address or exchange a Slatepack manually. You can enable automatic replies to contacts in Settings.
-- **Send**. Check the amount, fee and recipient before signing. The payment history shows the state of each operation.
-- **Local checkpoint**. This profile can continue verification from a checkpoint it created. Settings also offers a comparison point. Use your recovery words to restore on another device.
+- **Instrument theme.** A chain check scale above the balance and Tor and Nostr lamps that turn green only when they really work, with a hint for every state. Four colours: cyan, honey, black and white with gold, and emerald.
+- **Connection.** The chain syncs directly again while payments and messages go through Tor; "Sync the Grin chain through Tor too" is a switch for those who want it. The connection check keeps Tor's directory between checks and gives Snowflake the time a cold start needs. Tor and Nostr share one Network window.
+- **Payments to contacts.** Amount and Send; the fee, chosen outputs and other ways are under "All options". Asking a contact for GRIN makes an invoice.
+- **Sign-in.** Opening retries the balance instead of failing on a slow first round; a quick lock and sign-in no longer hangs on "Opening…".
+- **Classifieds board** (off by default). Listings over Nostr, each signed by a new key, with proof of work.
+- **Exchange through OrkoSwap** (off by default). 2FA sign-in, deposits and withdrawals as wallet payments, the exchange reached only over Tor. Funds stay with the exchange during a deal; this is not an atomic swap.
+- **Other coins** (off by default). TRON and Solana receiving addresses from the same 24 words.
 
-## Evidence
+[Release notes](Documents/RELEASE-0.4.9A.md)
 
-On a local Android 37 x86_64 emulator, we installed and opened 0.4.8A. Two test wallets checked Nostr activation, message retry and the six-word exchange using a local test relay. Native interface tests covered the draft and contact check.
+## How to use it
 
-The 0.4.8 installer and portable opened in a clean Windows Sandbox without Visual C++ Runtime. Each Linux package and the universal DMG passed the wallet scenario. The APK signature matches the previous release certificate.
+1. **Create or restore** a wallet. Set a password for this device and write down the 24 words. Windows portable keeps the wallet in the `data` folder next to the file.
+2. **Choose how to connect.** After the password the wallet offers to find a connection: Tor directly, obfs4 bridges or Snowflake. Your own bridges and a direct connection without Tor are in the Network window.
+3. **Wait for VERIFIED.** The first check takes longer; reopening is quick.
+4. **Receive** at your `grin1` address over Tor, from contacts over Nostr, or by hand as a Slatepack.
+5. **Send** to a contact, an address or by hand. The amount, fee and recipient are shown before signing.
+6. **Verify a contact** with the six check words in the chat.
 
-An independent human cryptographic audit is still open. If quorum or time checks are unavailable, Details shows the reason.
+## Tested, and not
 
-[0.4.8A release notes](Documents/RELEASE-0.4.8A.md) · [0.4.8 main screen guide](Source/ui/app/ui/assets/help/guide-en.png) · [0.4.7A acceptance and timings](Documents/BOOTSTRAP-0.4.7A-ACCEPT.md) · [0.4.7A security review](Documents/RELEASE-0.4.7A-SECURITY.md)
+Tested: automated tests of the core, the chain process, delivery, the board and the exchange; 201 window tests and 260 layout checks; at build time the Windows and Linux (Debian 10) packages pass the wallet scenario; the APK signature is matched against earlier releases.
+
+Not tested: no independent human cryptographic audit yet; the APK has not run on a real phone.
+
+[How it works](Documents/HOW_IT_WORKS_EN.md) · [The mathematics](Documents/MATHEMATICS_EN.md) · [RFC: history proof, grin-rfcs #95](https://github.com/mimblewimble/grin-rfcs/pull/95) · [0.4.7A acceptance and timings](Documents/BOOTSTRAP-0.4.7A-ACCEPT.md) · [0.4.7A security review](Documents/RELEASE-0.4.7A-SECURITY.md)
 
 ## License
 

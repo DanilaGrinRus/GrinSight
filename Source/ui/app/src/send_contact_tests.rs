@@ -36,6 +36,8 @@ impl Screen {
 
     fn show(&self, phone: bool, width: u16, height: u16) -> Result<App, Box<dyn std::error::Error>> {
         let app = App::new()?;
+        // the delivery choices of the older themes; Прибор puts them in one row
+        app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Ice);
         app.set_page(4);
         app.set_sheet(1);
         app.set_tor_on(true);

@@ -464,7 +464,7 @@ fn program_at(tag: &str, source: &Arc<RwLock<Source>>, peers: &[SocketAddr]) -> 
         start_timeout_secs: 30,
         direct_post: false,
         tor_off: false,
-        tor_bridges: String::new(), own_point_digest: None,
+        tor_bridges: String::new(), sync_over_tor: false, own_point_digest: None,
     };
     let chain = PipeChain::spawn(std::path::Path::new(FLY), &config, Duration::from_secs(10)).checked()?;
     Ok((t, chain))
@@ -546,7 +546,7 @@ fn a_historical_kernel_has_exact_height_and_is_read_again_after_restart() -> Tes
         start_timeout_secs: 30,
         direct_post: false,
         tor_off: false,
-        tor_bridges: String::new(), own_point_digest: None,
+        tor_bridges: String::new(), sync_over_tor: false, own_point_digest: None,
     };
     let mut chain = PipeChain::spawn(std::path::Path::new(FLY), &config, Duration::from_secs(10)).checked()?;
     wait_for("cached state after restart", || Ok(chain.status().is_some_and(|s| s.level == Level::AtTip)))?;
@@ -729,7 +729,7 @@ fn a_wallet_that_names_its_block_is_spared_the_range_proofs() -> TestResult {
         start_timeout_secs: 30,
         direct_post: false,
         tor_off: false,
-        tor_bridges: String::new(), own_point_digest: None,
+        tor_bridges: String::new(), sync_over_tor: false, own_point_digest: None,
     };
     let mut chain = PipeChain::spawn(std::path::Path::new(FLY), &config, Duration::from_secs(10)).checked()?;
     wait_for("the blocks", || Ok(chain.status().is_some_and(|s| s.level == Level::AtTip)))?;
@@ -851,7 +851,7 @@ fn more_nodes_are_asked_while_a_wallet_reads() -> TestResult {
         start_timeout_secs: 30,
         direct_post: false,
         tor_off: false,
-        tor_bridges: String::new(), own_point_digest: None,
+        tor_bridges: String::new(), sync_over_tor: false, own_point_digest: None,
     };
     let mut chain = PipeChain::spawn(std::path::Path::new(FLY), &config, Duration::from_secs(10)).checked()?;
     wait_for("the blocks from the files", || Ok(chain.status().is_some_and(|s| s.level == Level::AtTip)))?;

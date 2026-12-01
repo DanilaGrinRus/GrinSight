@@ -232,11 +232,13 @@ pub fn run() {
         };
         // what this process was told, for the tests of whoever started it
         let genesis: String = config.genesis.iter().map(|b| format!("{b:02x}")).collect();
-        // Tor switched off is said only when it is: the line before the last
+        // Tor switched off is said only when it is: the line before the last;
+        // syncing through Tor too, only when asked: the line before that
         let told = format!(
-            "network={}\ngenesis={genesis}\npeers={}\n{}direct_post={}\n",
+            "network={}\ngenesis={genesis}\npeers={}\n{}{}direct_post={}\n",
             config.network,
             config.peers.join(","),
+            if config.sync_over_tor { "sync_over_tor=1\n" } else { "" },
             if config.tor_off { "tor_off=1\n" } else { "" },
             u8::from(config.direct_post)
         );

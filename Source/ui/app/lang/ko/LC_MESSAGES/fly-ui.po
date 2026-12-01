@@ -3,6 +3,30 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Language: ko\n"
 
+msgid "Swaps"
+msgstr "스왑"
+
+msgid "Open the exchange"
+msgstr "거래소 열기"
+
+msgid "No such payments"
+msgstr "해당 결제가 없습니다"
+
+msgid "With contacts"
+msgstr "연락처와의 결제"
+
+msgid "Payment details"
+msgstr "결제 상세"
+
+msgid "Off in this version. New versions: the «Updates» button at the top."
+msgstr "이 버전에서는 꺼져 있습니다. 새 버전은 위쪽의 \"업데이트\" 버튼으로 확인하세요."
+
+msgid "The block under Payments and the block below the columns each show one of them. Switch with the tabs on their frames; the lower block offers what the right one does not show."
+msgstr "\"결제\" 아래 블록과 열 아래 블록이 각각 하나를 보여 줍니다. 테두리 위의 탭으로 바꾸세요. 아래 블록은 오른쪽에 없는 것을 보여 줍니다."
+
+msgid "Filter the latest payments with the signs in their header and press a payment for its details. Waiting for you lists items that need your approval or signature."
+msgstr "머리글의 기호로 최근 결제를 거르고, 결제를 누르면 자세한 내용이 나옵니다. \"처리 대기\"는 승인이나 서명이 필요한 것들입니다."
+
 #. runtime
 msgid "{} of about {} headers"
 msgstr "{} / 약 {}개 헤더"
@@ -735,6 +759,9 @@ msgstr "프로그램이 보고한 내용 숨기기"
 #. runtime
 msgid "History before the starting point"
 msgstr "시작점 이전의 기록"
+
+msgid "Instrument"
+msgstr "계기"
 
 msgid "Honey"
 msgstr "꿀"
@@ -6091,3 +6118,245 @@ msgstr "카드 버튼: 이름, 지갑 주소, 메시지 키가 담긴 연락처 
 
 msgid "Arrow button: hide or show this block."
 msgstr "화살표 버튼: 이 블록을 접거나 펼칩니다."
+
+msgid "Chain checked"
+msgstr "체인 확인됨"
+
+msgid "Sending"
+msgstr "보내기"
+
+msgid "Address"
+msgstr "주소"
+
+msgid "in reserve"
+msgstr "예약됨"
+
+msgid "maturing"
+msgstr "성숙 중"
+
+msgid "not to be spent"
+msgstr "사용 안 함"
+
+msgid "in all"
+msgstr "합계"
+
+msgid "The search for your money is still running: the amount can grow."
+msgstr "자금 검색이 아직 진행 중입니다. 금액이 늘어날 수 있습니다."
+
+msgid "Cyan"
+msgstr "청록"
+
+msgid "Colour"
+msgstr "색상"
+
+msgid "Contact"
+msgstr "연락처"
+
+msgid "grin1 over Tor"
+msgstr "Tor로 grin1"
+
+msgid "Change"
+msgstr "변경"
+
+msgid "Send {} GRIN"
+msgstr "{} GRIN 보내기"
+
+msgid "Ask for GRIN: {}"
+msgstr "{}에게 GRIN 요청"
+
+msgid "Make an invoice for {}: they pay it, you paste their answer here."
+msgstr "{}에게 보낼 청구서를 만드세요. 상대가 지불하면 답장을 여기에 붙여넣습니다."
+
+msgid "Keep the wallet unlocked until you paste their reply and finish the invoice."
+msgstr "답장을 붙여넣고 청구서를 마칠 때까지 지갑을 열어 두세요."
+
+msgid "the recipient gets the amount minus the fee"
+msgstr "받는 사람은 금액에서 수수료를 뺀 만큼 받습니다"
+
+msgid "lower the amount if the outputs are not enough"
+msgstr "출력이 부족하면 금액을 줄입니다"
+
+msgid "Outputs to pay with"
+msgstr "지불에 쓸 출력"
+
+msgid "the wallet picks them"
+msgstr "지갑이 선택합니다"
+
+msgid "mark them in the list below"
+msgstr "아래 목록에서 표시하세요"
+
+msgid "By the wallet"
+msgstr "지갑에 맡기기"
+
+msgid "Choose"
+msgstr "선택"
+
+msgid "checks the amount and fee in the reply, then signs"
+msgstr "답장의 금액과 수수료를 확인한 뒤 서명합니다"
+
+#. runtime
+msgid "switched off"
+msgstr "꺼짐"
+
+#. runtime
+msgid "no answer"
+msgstr "응답 없음"
+
+#. runtime
+msgid "unavailable"
+msgstr "사용 불가"
+
+#. runtime
+msgid "connecting"
+msgstr "연결 중"
+
+#. runtime
+msgid "needs Tor"
+msgstr "Tor 필요"
+
+#. runtime
+msgid "not set up"
+msgstr "설정 안 됨"
+
+#. runtime
+msgid "hindered"
+msgstr "방해 있음"
+
+#. runtime
+msgid "no message key"
+msgstr "키 없음"
+
+#. runtime
+msgid "not working"
+msgstr "작동 안 함"
+
+#. runtime
+msgid "Invoice: {}"
+msgstr "청구서: {}"
+
+#. runtime
+msgid "The wallet process does not answer. Wait a minute; if it lasts, see Problems or restart the wallet."
+msgstr "지갑 프로세스가 응답하지 않습니다. 1분 기다리고, 계속되면 문제를 확인하거나 지갑을 다시 시작하세요."
+
+#. runtime
+msgid "Tor is switched off: payments to an address go by hand, and transactions reach nodes directly. Switch Tor on in this window."
+msgstr "Tor가 꺼져 있습니다. 주소로 보내는 결제는 수동이 되고 거래는 노드로 직접 갑니다. 이 창에서 Tor를 켜세요."
+
+#. runtime
+msgid "Tor is connected: your address takes payments, and what goes over Tor gets through."
+msgstr "Tor가 연결되었습니다. 내 주소로 결제를 받을 수 있고 Tor를 거치는 통신이 전달됩니다."
+
+#. runtime
+msgid "Tor cannot connect. Press «Check» by Auto-receive; if your network blocks Tor, try Tor bridges."
+msgstr "Tor에 연결할 수 없습니다. 자동 받기 옆의 «확인»을 누르세요. 네트워크가 Tor를 막는다면 Tor 브리지를 시도하세요."
+
+#. runtime
+msgid "Tor is starting. The first connection can take a few minutes."
+msgstr "Tor를 시작하는 중입니다. 첫 연결에는 몇 분이 걸릴 수 있습니다."
+
+#. runtime
+msgid "Nothing uses Tor yet. It starts when your address or the messages need it."
+msgstr "아직 Tor를 쓰는 것이 없습니다. 주소나 메시지에 필요할 때 시작됩니다."
+
+#. runtime
+msgid "Nostr is switched off: no messages, and payments to contacts go by hand. Switch Nostr on in this window."
+msgstr "Nostr가 꺼져 있습니다. 메시지가 없고 연락처 결제는 수동입니다. 이 창에서 Nostr를 켜세요."
+
+#. runtime
+msgid "Nostr is set to go through Tor, and Tor is off. Switch Tor on, or choose a direct or SOCKS5 route in Nostr relays."
+msgstr "Nostr는 Tor를 거치도록 설정되어 있는데 Tor가 꺼져 있습니다. Tor를 켜거나 Nostr 릴레이에서 직접 연결 또는 SOCKS5를 선택하세요."
+
+#. runtime
+msgid "The message service is not set up. Choose relays in Nostr relays."
+msgstr "메시지 서비스가 설정되지 않았습니다. Nostr 릴레이에서 릴레이를 고르세요."
+
+#. runtime
+msgid "Messages and payments to contacts get through."
+msgstr "메시지와 연락처 결제가 전달됩니다."
+
+#. runtime
+msgid "Connected, but a relay does not answer or refuses. See Problems; you can choose other relays in Nostr relays."
+msgstr "연결되었지만 릴레이가 응답하지 않거나 거부합니다. 문제를 확인하세요. Nostr 릴레이에서 다른 릴레이를 고를 수 있습니다."
+
+#. runtime
+msgid "Connecting to the relays. It usually takes less than a minute."
+msgstr "릴레이에 연결하는 중입니다. 보통 1분이 걸리지 않습니다."
+
+#. runtime
+msgid "The message service stopped. See Problems, press «Check», or choose other relays."
+msgstr "메시지 서비스가 멈췄습니다. 문제를 확인하거나 «확인»을 누르거나 다른 릴레이를 고르세요."
+
+msgid "My address"
+msgstr "내 주소"
+
+msgid "Paste a text"
+msgstr "텍스트 붙여넣기"
+
+msgid "Invoice"
+msgstr "청구서"
+
+msgid "A Slatepack you were sent: a payment, an invoice, or the answer to your invoice"
+msgstr "받은 Slatepack: 결제, 청구서 또는 내 청구서에 대한 답장"
+
+msgid "Download v{} from the release page and install it over this version."
+msgstr "릴리스 페이지에서 v{}를 내려받아 이 버전 위에 설치하세요."
+
+#. runtime
+msgid "Tor goes through Snowflake: it works, but slower than usual."
+msgstr "Tor가 Snowflake를 거칩니다. 작동하지만 평소보다 느립니다."
+
+#. runtime
+msgid "connecting, up to 5 min"
+msgstr "연결 중, 최대 5분"
+
+#. runtime
+msgid "Tor goes through Snowflake, so connecting to the relays can take 3 to 5 minutes. Keep the wallet open; nothing needs to be done."
+msgstr "Tor가 Snowflake를 거치므로 릴레이 연결에 3~5분이 걸릴 수 있습니다. 지갑을 열어 두세요. 따로 할 일은 없습니다."
+
+#. runtime
+msgid "Through Snowflake · slower: Nostr can take up to 5 min"
+msgstr "Snowflake 경유 · 느림: Nostr 연결에 최대 5분"
+
+msgid "Snowflake: slower"
+msgstr "Snowflake: 느림"
+
+msgid "Tor goes through Snowflake. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out."
+msgstr "Tor가 Snowflake를 거칩니다. 느리기 때문에 Nostr 연결에 3~5분이 걸리고 결제 전송도 늦어질 수 있습니다."
+
+msgid "All options"
+msgstr "모든 옵션"
+
+msgid "The reply is signed automatically"
+msgstr "답장은 자동으로 서명됩니다"
+
+msgid "You sign the reply yourself"
+msgstr "답장은 직접 서명합니다"
+
+msgid "Network: Tor and Nostr"
+msgstr "네트워크: Tor와 Nostr"
+
+msgid "Closing the wallet…"
+msgstr "지갑을 닫는 중…"
+
+msgid "The wallet finishes its current synchronisation step before it closes. With slow public nodes or Tor this can take a minute or two."
+msgstr "지갑은 닫기 전에 진행 중인 동기화 단계를 마칩니다. 공개 노드나 Tor가 느리면 1~2분 걸릴 수 있습니다."
+
+#. runtime
+msgid "The wallet did not give its balance in two minutes: the chain is still being checked, or the public nodes or Tor are slow. Try again in a minute."
+msgstr "지갑이 2분 안에 잔액을 알려 주지 않았습니다. 체인을 아직 확인 중이거나 공개 노드나 Tor가 느립니다. 1분 뒤 다시 시도하세요."
+
+msgid "Where Tor is blocked it can be reached through bridges: obfs4, Snowflake or your own. The choice holds from the next unlock."
+msgstr "Tor가 막힌 곳에서는 브리지(obfs4, Snowflake 또는 직접 입력)로 연결할 수 있습니다. 선택은 다음 잠금 해제부터 적용됩니다."
+
+msgid "Sync the Grin chain through Tor too"
+msgstr "Grin 체인도 Tor로 동기화"
+
+msgid "more private, but much slower; may not sync through bridges"
+msgstr "더 비공개적이지만 훨씬 느립니다. 브리지로는 동기화되지 않을 수 있습니다"
+
+msgid "blocks come directly; payments and messages go through Tor"
+msgstr "블록은 직접 받고, 결제와 메시지는 Tor로 보냅니다"
+
+#. runtime
+msgid "Tor is switched in the Network window: choose a way there or work directly."
+msgstr "Tor는 \"네트워크\" 창에서 바꿉니다. 그곳에서 연결 방식이나 직접 연결을 고르세요."

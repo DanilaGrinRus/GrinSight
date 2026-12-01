@@ -56,7 +56,7 @@ fn genesis_to_restoration_inputs_keeps_tip_freshness_separate() -> TestResult {
         genesis: Net::Automated.genesis_hash(),
         data_dir: data.0.to_str().checked()?.to_owned(),
         peers: vec![first.addr.to_string(), second.addr.to_string()],
-        start_timeout_secs: 30, direct_post: false, tor_off: true, tor_bridges: String::new(), own_point_digest: None,
+        start_timeout_secs: 30, direct_post: false, tor_off: true, tor_bridges: String::new(), sync_over_tor: false, own_point_digest: None,
     };
     // A migrated user's legacy checkpoint is untrusted input; the new path
     // must neither depend on its format nor modify the legacy file.

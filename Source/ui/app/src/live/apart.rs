@@ -122,9 +122,13 @@ pub(crate) fn open(app: &App, index: i32) -> Opened {
         app.invoke_contact_pay(index);
     });
     let main = app.as_weak();
+    let asker = id.clone();
     window.on_ask(move || {
         let Some(app) = main.upgrade() else { return };
         if matches!(app.get_page(), 1 | 4) && app.get_sheet() == 0 && !app.get_sheet_busy() {
+            // 0.4.9A: the invoice window names whom it is for
+            let shown = key_of(&asker).and_then(|key| with(|f| f.contacts.iter().find(|c| c.key == key).map(|c| c.shown.clone())));
+            app.global::<crate::ui::InvoiceFor>().set_name(shown.unwrap_or_default().into());
             app.set_sheet_error(SharedString::new());
             app.set_sheet(4);
         }

@@ -1043,6 +1043,11 @@ impl Host {
         } else {
             None
         };
+        if action == "sync_over_tor" {
+            let on = p.enabled.ok_or_else(|| bad_params("enabled: missing"))?;
+            let next = current.with_sync_over_tor(revision, on);
+            return self.install_connection(next, revision, false);
+        }
         let mut next = match action {
             "direct" if p.consent == Some(true) => Route::direct(revision, now()?, p.decline_automatic == Some(true)),
             "checking" if current.way == connection::Way::Pending => Some(Route::pending_answered(revision)),
@@ -1066,6 +1071,14 @@ impl Host {
         if next.way == connection::Way::Tor && current.migration == Some(connection::Migration::UnreadableBridges) {
             next.migration = current.migration;
         }
+        // the owner's choice about syncing stays with every new route
+        next.sync_over_tor = current.sync_over_tor;
+        self.install_connection(next, revision, temporary_sync)
+    }
+
+    fn install_connection(&mut self, next: connection::Route, revision: u64, temporary_sync: bool) -> Result<Value, HostFail> {
+        use connection::Route;
+        let wallet = self.runner.as_ref().ok_or_else(|| fail(-32040, "locked", ""))?;
         let path = connection::path(&self.places.profile).ok_or_else(|| bad_params("no connection settings path"))?;
         let _lease = self.lease()?;
         if self.connection_on_disk.as_ref() != Some(&connection::load(&path)) {

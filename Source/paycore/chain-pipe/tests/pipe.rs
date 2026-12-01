@@ -24,6 +24,7 @@ fn config() -> Config {
         direct_post: false,
         tor_off: false,
         tor_bridges: String::new(),
+        sync_over_tor: false,
     }
 }
 fn tip(height: u64, fill: u8) -> Tip {
@@ -363,11 +364,20 @@ fn the_wire_form_is_exact_and_bounded() -> TestResult {
     let mut longer = bytes.clone();
     longer.push(0);
     assert_eq!(Config::decode(&longer), None);
-    // Tor switched off (K189) is the byte before it: yes or no, nothing else
+    // syncing through Tor too is the byte before it: yes or no, nothing else
+    let synced = Config { sync_over_tor: true, ..c.clone() };
+    let bytes = synced.encode().checked()?;
+    assert_eq!(Config::decode(&bytes), Some(synced));
+    let at = bytes.len() - 2;
+    assert_eq!((*bytes.get(at).checked()?, *c.encode().checked()?.get(at).checked()?), (1, 0));
+    let mut odd = bytes.clone();
+    *odd.get_mut(at).checked()? = 2;
+    assert_eq!(Config::decode(&odd), None, "sync through Tor: neither yes nor no");
+    // Tor switched off (K189) is the byte before that: yes or no, nothing else
     let off = Config { tor_off: true, ..c.clone() };
     let bytes = off.encode().checked()?;
     assert_eq!(Config::decode(&bytes), Some(off));
-    let at = bytes.len() - 2;
+    let at = bytes.len() - 3;
     assert_eq!((*bytes.get(at).checked()?, *c.encode().checked()?.get(at).checked()?), (1, 0));
     let mut odd = bytes.clone();
     *odd.get_mut(at).checked()? = 2;

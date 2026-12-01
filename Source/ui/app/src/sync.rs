@@ -849,6 +849,93 @@ pub(crate) fn tor_lines(f: &Facts, direct: bool) -> ((String, bool), (String, bo
 /// in use, 3 coming up, 1 working, 2 needs attention. The same marks as
 /// the stages of synchronisation, so that "starting" is not shown like
 /// "broken" (О35). In the order: messages, transactions, your address.
+/// 0.4.9A: a lamp of the main screen: its tone (0 off or not in use,
+/// 3 coming up, 1 working, 2 needs attention), its word, and a hint that
+/// says what it means and what to do about it.
+pub(crate) type Lamp = (i32, &'static str, &'static str);
+
+fn no_answer() -> Lamp {
+    (2, tr("no answer", "нет ответа"),
+     tr("The wallet process does not answer. Wait a minute; if it lasts, see Problems or restart the wallet.",
+        "Кошелёк не отвечает. Подождите минуту; если не пройдёт — смотрите «Неполадки» или перезапустите кошелёк."))
+}
+
+/// 0.4.9A: the Tor lamp. "Working" needs a proof: the wallet's address is
+/// listening over Tor, or the message service is connected through Tor. A
+/// Tor that failed, or a transaction Tor could not send, is said as
+/// unavailable; one that is still starting, as such.
+pub(crate) fn tor_lamp(f: &Facts) -> Lamp {
+    if f.tor_off {
+        return (0, tr("switched off", "выключен"),
+            tr("Tor is switched off: payments to an address go by hand, and transactions reach nodes directly. Switch Tor on in this window.",
+               "Tor выключен: платежи на адрес передаются вручную, транзакции идут к нодам напрямую. Включите Tor в этом окне."));
+    }
+    if !f.answered {
+        return no_answer();
+    }
+    let messages_over_tor = !f.nostr_off && !f.direct_chat && !f.socks_chat && f.transport.configured;
+    let onion = if f.onion.configured { f.onion.phase.as_str() } else { "none" };
+    let messages = if messages_over_tor { f.transport.phase.as_str() } else { "none" };
+    if onion == "listening" || (messages == "ready" && f.transport.problem.is_empty()) {
+        return (1, tr("working", "работает"),
+            tr("Tor is connected: your address takes payments, and what goes over Tor gets through.",
+               "Tor подключён: ваш адрес принимает платежи, всё, что идёт через Tor, проходит."));
+    }
+    if onion == "failed" || messages == "down" || not_sent(f).is_some() {
+        return (2, tr("unavailable", "недоступен"),
+            tr("Tor cannot connect. Press «Check» by Auto-receive; if your network blocks Tor, try Tor bridges.",
+               "Tor не может подключиться. Нажмите «Проверить» у «Автоприёма»; если сеть блокирует Tor, попробуйте мосты Tor."));
+    }
+    if matches!(onion, "starting" | "up") || messages == "starting" {
+        return (3, tr("connecting", "подключается"),
+            tr("Tor is starting. The first connection can take a few minutes.",
+               "Tor запускается. Первое подключение может занять несколько минут."));
+    }
+    (0, tr("not started", "не запущен"),
+     tr("Nothing uses Tor yet. It starts when your address or the messages need it.",
+        "Tor пока ничем не занят. Он запустится, когда понадобится вашему адресу или сообщениям."))
+}
+
+/// 0.4.9A: the Nostr lamp: whether messages and contact payments get
+/// through now, by the message service and the route chosen for it.
+pub(crate) fn nostr_lamp(f: &Facts) -> Lamp {
+    if f.nostr_off {
+        return (0, tr("switched off", "выключен"),
+            tr("Nostr is switched off: no messages, and payments to contacts go by hand. Switch Nostr on in this window.",
+               "Nostr выключен: переписки нет, платежи контактам передаются вручную. Включите Nostr в этом окне."));
+    }
+    if !f.answered {
+        return no_answer();
+    }
+    if f.tor_off && !f.direct_chat && !f.socks_chat {
+        return (2, tr("needs Tor", "нужен Tor"),
+            tr("Nostr is set to go through Tor, and Tor is off. Switch Tor on, or choose a direct or SOCKS5 route in Nostr relays.",
+               "Nostr настроен идти через Tor, а Tor выключен. Включите Tor или выберите прямой путь или SOCKS5 в «Релеях Nostr»."));
+    }
+    if !f.transport.configured {
+        return (0, tr("not set up", "не настроен"),
+            tr("The message service is not set up. Choose relays in Nostr relays.",
+               "Служба сообщений не настроена. Выберите релеи в «Релеях Nostr»."));
+    }
+    match f.transport.phase.as_str() {
+        "ready" if f.transport.problem.is_empty() => (1, tr("working", "работает"),
+            tr("Messages and payments to contacts get through.",
+               "Сообщения и платежи контактам проходят.")),
+        "ready" => (2, tr("hindered", "с помехами"),
+            tr("Connected, but a relay does not answer or refuses. See Problems; you can choose other relays in Nostr relays.",
+               "Подключено, но релей не отвечает или отказывает. Смотрите «Неполадки»; другие релеи можно выбрать в «Релеях Nostr».")),
+        "starting" => (3, tr("connecting", "подключается"),
+            tr("Connecting to the relays. It usually takes less than a minute.",
+               "Подключение к релеям. Обычно это меньше минуты.")),
+        "none" => (0, tr("no message key", "нет ключа"),
+            tr("Create a message key under My details to start chat.",
+               "Для переписки создайте ключ сообщений в «Моих реквизитах».")),
+        _ => (2, tr("not working", "не работает"),
+            tr("The message service stopped. See Problems, press «Check», or choose other relays.",
+               "Служба сообщений остановилась. Смотрите «Неполадки», нажмите «Проверить» или выберите другие релеи.")),
+    }
+}
+
 pub(crate) fn tor_tones(f: &Facts) -> (i32, i32, i32) {
     if !f.answered {
         return (2, 2, 2);
@@ -1847,4 +1934,90 @@ fn phase_details_distinguish_an_observed_zero_from_an_unreached_milestone() {
     let facts = Facts { answered: true, sync_phases: summary.clone(), ..Facts::default() };
     assert!(rows(&facts).iter().any(|r| Some(&r.value) == summary.as_ref() && r.tone == 0));
     assert!(phase_summary(&serde_json::json!({"wallet":null})).is_none());
+}
+
+#[cfg(test)]
+mod lamp_tests {
+    use super::{nostr_lamp, tor_lamp, Facts, Part};
+
+    fn part(phase: &str) -> Part {
+        Part { configured: true, phase: phase.into(), ..Part::default() }
+    }
+
+    fn facts(onion: &str, transport: &str) -> Facts {
+        Facts { answered: true, onion: part(onion), transport: part(transport), chain: part("ready"), ..Facts::default() }
+    }
+
+    #[test]
+    fn the_tor_lamp_needs_a_proof_to_say_working() {
+        assert_eq!(tor_lamp(&facts("listening", "starting")).0, 1);
+        assert_eq!(tor_lamp(&facts("starting", "ready")).0, 1);
+        // a hindered message service proves nothing about Tor
+        let mut hindered = facts("starting", "ready");
+        hindered.transport.problem = "relay: no answer".into();
+        assert_eq!(tor_lamp(&hindered).0, 3);
+        assert_eq!(tor_lamp(&facts("failed", "starting")).0, 2);
+        assert_eq!(tor_lamp(&facts("up", "down")).0, 2);
+        assert_eq!(tor_lamp(&facts("up", "starting")).0, 3);
+        assert_eq!(tor_lamp(&facts("none", "none")).0, 0);
+        // a message service reached directly says nothing about Tor
+        let mut direct = facts("none", "ready");
+        direct.direct_chat = true;
+        assert_eq!(tor_lamp(&direct).0, 0);
+        // a transaction Tor could not send
+        let mut unsent = facts("up", "starting");
+        unsent.chain.problem = format!("{}tx 1", super::NOT_SENT);
+        assert_eq!(tor_lamp(&unsent).0, 2);
+        let mut off = facts("listening", "ready");
+        off.tor_off = true;
+        assert_eq!(tor_lamp(&off).0, 0);
+        assert_eq!(tor_lamp(&Facts::default()).0, 2, "no answer from the wallet");
+    }
+
+    #[test]
+    fn every_lamp_says_what_to_do() {
+        let mut cases = vec![facts("listening", "ready"), facts("failed", "down"), facts("up", "starting"), facts("none", "none"), Facts::default()];
+        let mut off = facts("listening", "ready");
+        off.tor_off = true;
+        off.nostr_off = true;
+        cases.push(off);
+        let mut needs_tor = facts("none", "down");
+        needs_tor.tor_off = true;
+        cases.push(needs_tor);
+        let mut hindered = facts("listening", "ready");
+        hindered.transport.problem = "relay: no answer".into();
+        cases.push(hindered);
+        let mut unset = facts("none", "none");
+        unset.transport.configured = false;
+        cases.push(unset);
+        for f in &cases {
+            for (tone, word, hint) in [tor_lamp(f), nostr_lamp(f)] {
+                assert!((0..=3).contains(&tone));
+                assert!(!word.is_empty() && hint.len() > word.len(), "{word}: a hint for every case");
+            }
+        }
+    }
+
+    #[test]
+    fn the_nostr_lamp_follows_the_message_service() {
+        assert_eq!(nostr_lamp(&facts("listening", "ready")).0, 1);
+        let mut hindered = facts("listening", "ready");
+        hindered.transport.problem = "relay: no answer".into();
+        assert_eq!(nostr_lamp(&hindered).0, 2);
+        assert_eq!(nostr_lamp(&facts("listening", "starting")).0, 3);
+        assert_eq!(nostr_lamp(&facts("listening", "down")).0, 2);
+        assert_eq!(nostr_lamp(&facts("listening", "none")).0, 0);
+        let mut off = facts("listening", "ready");
+        off.nostr_off = true;
+        assert_eq!(nostr_lamp(&off).0, 0);
+        // over Tor with Tor switched off it cannot work; directly it can
+        let mut no_tor = facts("none", "down");
+        no_tor.tor_off = true;
+        assert_eq!(nostr_lamp(&no_tor).0, 2);
+        let mut direct = facts("none", "ready");
+        direct.tor_off = true;
+        direct.direct_chat = true;
+        assert_eq!(nostr_lamp(&direct).0, 1);
+        assert_eq!(nostr_lamp(&Facts::default()).0, 2, "no answer from the wallet");
+    }
 }

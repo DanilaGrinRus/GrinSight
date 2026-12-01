@@ -181,6 +181,23 @@ fn temporary_direct_sync_starts_only_chain_and_is_revoked_on_stop_and_lock() -> 
         Ok(std::fs::read_to_string(chain_data.join("told")).is_ok_and(|config|
             config.ends_with("\ndirect_post=0\n") && !config.contains("tor_off")))
     })?;
+    // 0.4.9A: on a Tor route the chain syncs directly unless the owner asks
+    assert!(!std::fs::read_to_string(chain_data.join("told")).checked()?.contains("sync_over_tor"));
+    let synced = host.ok("host.connection", json!({"action":"sync_over_tor","enabled":true}))?;
+    assert_eq!(synced.get_or_null("sync_over_tor"), true);
+    assert_eq!(synced.get_or_null("way"), "tor");
+    wait_for("chain restarts to sync through Tor", || {
+        Ok(std::fs::read_to_string(chain_data.join("told")).is_ok_and(|config|
+            config.ends_with("\nsync_over_tor=1\ndirect_post=0\n")))
+    })?;
+    let again = host.ok("host.connection", json!({"action":"tor","way":"tor","bridges":""}))?;
+    assert_eq!(again.get_or_null("sync_over_tor"), true, "a new route keeps the owner's choice");
+    let direct_sync = host.ok("host.connection", json!({"action":"sync_over_tor","enabled":false}))?;
+    assert_eq!(direct_sync.get_or_null("sync_over_tor"), false);
+    wait_for("chain restarts to sync directly", || {
+        Ok(std::fs::read_to_string(chain_data.join("told")).is_ok_and(|config|
+            config.ends_with("\ndirect_post=0\n") && !config.contains("sync_over_tor")))
+    })?;
     assert_eq!(host.status()?.get_or_null("profile"), "unlocked");
     host.ok("host.connection", json!({"action":"offline"}))?;
     let temporary = host.ok("host.connection", grant)?;

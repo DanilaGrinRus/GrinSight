@@ -5,7 +5,7 @@ use fly_paycore_pipe_link::Cut;
 /// Largest frame in either direction: room for the largest block.
 pub const MAX_FRAME: usize = 4 * 1024 * 1024;
 /// Version of this protocol; the two sides must agree exactly.
-pub const VERSION: u8 = 15;
+pub const VERSION: u8 = 16;
 
 // requests
 pub(crate) const STATUS: u8 = 0x01;
@@ -61,6 +61,9 @@ pub struct Config {
     /// process reads and checks them; with any, Tor is reached through
     /// them only.
     pub tor_bridges: String,
+    /// The user wants the chain synchronised through Tor as well. Without it
+    /// a wallet on a Tor route syncs directly and sends transactions through Tor.
+    pub sync_over_tor: bool,
 }
 
 impl Config {
@@ -91,6 +94,7 @@ impl Config {
         out.extend_from_slice(&u16::try_from(self.tor_bridges.len()).ok()?.to_le_bytes());
         out.extend_from_slice(self.tor_bridges.as_bytes());
         out.push(u8::from(self.tor_off));
+        out.push(u8::from(self.sync_over_tor));
         // the agreement to the direct way stays the last byte
         out.push(u8::from(self.direct_post));
         (out.len() < MAX_FRAME).then_some(out)
@@ -124,6 +128,11 @@ impl Config {
             start_timeout_secs: c.u32()?,
             tor_bridges: c.short_text()?,
             tor_off: match c.u8()? {
+                0 => false,
+                1 => true,
+                _ => return None,
+            },
+            sync_over_tor: match c.u8()? {
                 0 => false,
                 1 => true,
                 _ => return None,

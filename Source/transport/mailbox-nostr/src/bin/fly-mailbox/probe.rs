@@ -12,7 +12,7 @@ const MAX_ENDPOINT: usize = 512;
 const MAX_RELAYS: usize = fly_mailbox_nostr::MAX_RELAYS * 2;
 const MAX_RELAY_INPUT: usize = MAX_RELAYS * (MAX_ENDPOINT + 2);
 const MAX_BRIDGE_INPUT: usize = 60_000;
-const MAX_SECONDS: u64 = 180;
+const MAX_SECONDS: u64 = 300;
 
 fn read_text(input: impl Read, max_bytes: usize) -> Option<String> {
     let limit = u64::try_from(max_bytes).ok()?.checked_add(1)?;

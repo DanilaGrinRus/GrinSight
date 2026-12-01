@@ -1,4 +1,4 @@
-use crate::checked::{TestFailure, TestResult};
+use crate::checked::{Checked, TestFailure, TestResult};
 use crate::ui::{App, ReleaseNews, Settings, Theme, ThemeName};
 use i_slint_backend_testing::{AccessibleRole, ElementHandle};
 use slint::platform::WindowEvent;
@@ -154,6 +154,42 @@ fn android_verified_update_offers_the_release_page() -> Result<(), Box<dyn std::
 }
 
 #[test]
+fn without_in_app_updates_the_release_page_is_offered() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::ui::{Device, UpdatePhase};
+
+    if !in_layout_test_process("package01_tests::without_in_app_updates_the_release_page_is_offered")? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    for phone in [false, true] {
+        let app = App::new()?;
+        crate::set_language(&app, "en");
+        app.set_page(1);
+        app.global::<Device>().set_phone(phone);
+        let news = app.global::<ReleaseNews>();
+        news.set_available(true);
+        news.set_version("0.5.0".into());
+        news.set_update_manual(phone);
+        news.set_update_capable(false);
+        news.set_update_phase(UpdatePhase::Unavailable);
+        news.set_menu_open(true);
+        let opened = Rc::new(Cell::new(None));
+        let destination = opened.clone();
+        news.on_open_link(move |link| destination.set(Some(link)));
+        app.show()?;
+        window.set_size(PhysicalSize::new(if phone { 360 } else { 1280 }, 720));
+        // nothing is downloaded or installed from inside the program
+        assert!(button(&app, "Update").is_err());
+        assert!(button(&app, "Install update").is_err());
+        button(&app, "Open release page")?.invoke_accessible_default_action();
+        assert_eq!(opened.get(), Some(1));
+        app.hide()?;
+    }
+    Ok(())
+}
+
+#[test]
 fn phone_login_and_contact_actions_stay_in_their_rows() -> Result<(), Box<dyn std::error::Error>> {
     use crate::ui::Device;
 
@@ -173,7 +209,7 @@ fn phone_login_and_contact_actions_stay_in_their_rows() -> Result<(), Box<dyn st
     let options = button(&app, "Hide options")?;
     let restore = button(&app, "Restore from words")?;
     assert_eq!(options.size().height, restore.size().height);
-    for label in ["Theme: Ice", "EN"] {
+    for label in ["Theme: Cyan", "EN"] {
         let control = button(&app, label)?;
         assert_eq!(control.size().height, 44.);
         assert!(control.absolute_position().y + control.size().height < restore.absolute_position().y);
@@ -222,7 +258,8 @@ fn dashboard_help_sits_by_settings_and_opens_the_walkthrough() -> Result<(), Box
         let headings: Vec<&str> = body.split("\n\n").filter_map(|section| section.lines().next()).collect();
         assert_eq!(headings, [
             "Available / Connection and synchronisation", "Send / Receive", "My details",
-            "Contact list / Conversation", "Payments / Waiting for you", "Problems / Settings",
+            "Contact list / Conversation", "Chat / Board / Exchange service / Swaps",
+            "Payments / Waiting for you", "Problems / Settings",
         ]);
         let panel = by_id(&app, "WalletGuide::guide-card")?;
         let dismiss = by_id(&app, "WalletGuide::guide-close")?;
@@ -367,15 +404,18 @@ fn settings_and_security_scroll_vertically_with_the_close_button_pinned() -> Res
                 }
                 assert!(close.y + dismiss.size().height <= scroll.absolute_position().y);
                 if sheet == 16 {
-                    let mut choices = ElementHandle::find_by_element_id(&app, "AppearanceOption::value-button");
-                    let theme = choices.next().ok_or_else(|| TestFailure::new("missing Theme"))?;
-                    let language_button = choices.next().ok_or_else(|| TestFailure::new("missing Language"))?;
-                    let theme_position = theme.absolute_position();
-                    let language_position = language_button.absolute_position();
-                    assert!(theme_position.x + theme.size().width <= language_position.x);
-                    assert!(language_position.x + language_button.size().width <= right);
-                    assert!((theme_position.y - language_position.y).abs() < 1.);
-                    assert!((theme.size().width - language_button.size().width).abs() < 1.);
+                    // 0.4.9A: the colour of Прибор and Language: one row of equal buttons
+                    let choices: Vec<_> = ElementHandle::find_by_element_id(&app, "AppearanceOption::value-button").collect();
+                    assert_eq!(choices.len(), 2, "Colour and Language");
+                    for pair in choices.windows(2) {
+                        let (a, b) = (pair.first().checked()?, pair.get(1).checked()?);
+                        assert!(a.absolute_position().x + a.size().width <= b.absolute_position().x);
+                        assert!((a.absolute_position().y - b.absolute_position().y).abs() < 1.);
+                        assert!((a.size().width - b.size().width).abs() < 1.);
+                    }
+                    let theme_position = choices.first().checked()?.absolute_position();
+                    let language_button = choices.last().checked()?;
+                    assert!(language_button.absolute_position().x + language_button.size().width <= right);
                     let categories: Vec<_> = ElementHandle::find_by_element_id(&app, "SettingsSheet::category-button").collect();
                     assert_eq!(categories.len(), 6);
                     for category in &categories {
@@ -429,7 +469,9 @@ fn settings_and_security_scroll_vertically_with_the_close_button_pinned() -> Res
     crate::set_language(&app, "en");
     app.set_sheet(16);
     let theme = app.global::<Theme>();
-    theme.set_name(ThemeName::Ice);
+    // 0.4.9A: Прибор is the only theme; the choice is its colour
+    theme.set_name(ThemeName::Instrument);
+    theme.set_tint(crate::ui::Tint::Cyan);
     let saves = Rc::new(Cell::new(0u32));
     let observed = saves.clone();
     let settings = app.global::<Settings>();
@@ -437,8 +479,8 @@ fn settings_and_security_scroll_vertically_with_the_close_button_pinned() -> Res
         observed.set(observed.get().saturating_add(1));
         true
     });
-    button(&app, "Theme · Ice")?.invoke_accessible_default_action();
-    assert_eq!(theme.get_name(), ThemeName::Honey);
+    button(&app, "Colour · Cyan")?.invoke_accessible_default_action();
+    assert_eq!((theme.get_name(), theme.get_tint()), (ThemeName::Instrument, crate::ui::Tint::Honey));
     button(&app, "Language · EN")?.invoke_accessible_default_action();
     assert!(settings.get_choose_language());
     button(&app, "Français")?.invoke_accessible_default_action();
@@ -671,7 +713,9 @@ fn update_menu_links_are_clickable_and_installation_is_disabled() -> Result<(), 
     assert_eq!(open_website.accessible_enabled(), Some(false));
     open_website.invoke_accessible_default_action();
     assert_eq!(destination.get(), None);
-    assert_eq!(button(&app, "Update")?.accessible_enabled(), Some(false));
+    // 0.4.9A: no update from inside the program: the release page instead
+    assert!(button(&app, "Update").is_err());
+    button(&app, "Open release page")?;
     news.set_version("".into());
     news.set_github_url("https://example.test/releases/v0.4.8".into());
     copy_button("GitHub: release v0.4.8")?;

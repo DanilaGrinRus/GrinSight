@@ -3,6 +3,30 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Language: zh\n"
 
+msgid "Swaps"
+msgstr "兑换"
+
+msgid "Open the exchange"
+msgstr "打开交易所"
+
+msgid "No such payments"
+msgstr "没有此类付款"
+
+msgid "With contacts"
+msgstr "与联系人"
+
+msgid "Payment details"
+msgstr "付款详情"
+
+msgid "Off in this version. New versions: the «Updates» button at the top."
+msgstr "此版本中已关闭。新版本：请使用顶部的“更新”按钮。"
+
+msgid "The block under Payments and the block below the columns each show one of them. Switch with the tabs on their frames; the lower block offers what the right one does not show."
+msgstr "“付款”下方的区块和各列下方的区块各显示其中之一。用边框上的标签切换；下方区块提供右侧未显示的内容。"
+
+msgid "Filter the latest payments with the signs in their header and press a payment for its details. Waiting for you lists items that need your approval or signature."
+msgstr "用标题中的符号筛选最近的付款，点击付款查看详情。“待您处理”列出需要你同意或签名的事项。"
+
 #. runtime
 msgid "{} of about {} headers"
 msgstr "{} / 约 {} 个区块头"
@@ -735,6 +759,9 @@ msgstr "隐藏程序报告的内容"
 #. runtime
 msgid "History before the starting point"
 msgstr "起点之前的历史记录"
+
+msgid "Instrument"
+msgstr "仪表"
 
 msgid "Honey"
 msgstr "蜂蜜"
@@ -6091,3 +6118,245 @@ msgstr "名片按钮：您的联系人名片，一个包含您的名字、钱包
 
 msgid "Arrow button: hide or show this block."
 msgstr "箭头按钮：收起或展开此区域。"
+
+msgid "Chain checked"
+msgstr "链已验证"
+
+msgid "Sending"
+msgstr "发送"
+
+msgid "Address"
+msgstr "地址"
+
+msgid "in reserve"
+msgstr "预留"
+
+msgid "maturing"
+msgstr "成熟中"
+
+msgid "not to be spent"
+msgstr "不花费"
+
+msgid "in all"
+msgstr "总计"
+
+msgid "The search for your money is still running: the amount can grow."
+msgstr "仍在查找您的资金：金额可能增加。"
+
+msgid "Cyan"
+msgstr "青色"
+
+msgid "Colour"
+msgstr "颜色"
+
+msgid "Contact"
+msgstr "联系人"
+
+msgid "grin1 over Tor"
+msgstr "经 Tor 发往 grin1"
+
+msgid "Change"
+msgstr "更换"
+
+msgid "Send {} GRIN"
+msgstr "发送 {} GRIN"
+
+msgid "Ask for GRIN: {}"
+msgstr "向 {} 请求 GRIN"
+
+msgid "Make an invoice for {}: they pay it, you paste their answer here."
+msgstr "为 {} 开具账单：对方付款后，把对方的回复粘贴到这里。"
+
+msgid "Keep the wallet unlocked until you paste their reply and finish the invoice."
+msgstr "在粘贴对方回复并完成账单之前，请保持钱包解锁。"
+
+msgid "the recipient gets the amount minus the fee"
+msgstr "收款人收到金额减去手续费"
+
+msgid "lower the amount if the outputs are not enough"
+msgstr "输出不足时减少金额"
+
+msgid "Outputs to pay with"
+msgstr "用于支付的输出"
+
+msgid "the wallet picks them"
+msgstr "由钱包选择"
+
+msgid "mark them in the list below"
+msgstr "在下方列表中勾选"
+
+msgid "By the wallet"
+msgstr "由钱包"
+
+msgid "Choose"
+msgstr "选择"
+
+msgid "checks the amount and fee in the reply, then signs"
+msgstr "核对回复中的金额和手续费后签名"
+
+#. runtime
+msgid "switched off"
+msgstr "已关闭"
+
+#. runtime
+msgid "no answer"
+msgstr "无应答"
+
+#. runtime
+msgid "unavailable"
+msgstr "不可用"
+
+#. runtime
+msgid "connecting"
+msgstr "连接中"
+
+#. runtime
+msgid "needs Tor"
+msgstr "需要 Tor"
+
+#. runtime
+msgid "not set up"
+msgstr "未设置"
+
+#. runtime
+msgid "hindered"
+msgstr "受阻"
+
+#. runtime
+msgid "no message key"
+msgstr "无密钥"
+
+#. runtime
+msgid "not working"
+msgstr "异常"
+
+#. runtime
+msgid "Invoice: {}"
+msgstr "账单：{}"
+
+#. runtime
+msgid "The wallet process does not answer. Wait a minute; if it lasts, see Problems or restart the wallet."
+msgstr "钱包进程没有应答。请等一分钟；如果持续，请查看“问题”或重启钱包。"
+
+#. runtime
+msgid "Tor is switched off: payments to an address go by hand, and transactions reach nodes directly. Switch Tor on in this window."
+msgstr "Tor 已关闭：向地址付款需手动进行，交易直接发往节点。请在此窗口中开启 Tor。"
+
+#. runtime
+msgid "Tor is connected: your address takes payments, and what goes over Tor gets through."
+msgstr "Tor 已连接：您的地址可以收款，经 Tor 的通信可以送达。"
+
+#. runtime
+msgid "Tor cannot connect. Press «Check» by Auto-receive; if your network blocks Tor, try Tor bridges."
+msgstr "Tor 无法连接。请点“自动接收”旁的“检查”；如果您的网络屏蔽 Tor，请尝试 Tor 网桥。"
+
+#. runtime
+msgid "Tor is starting. The first connection can take a few minutes."
+msgstr "Tor 正在启动。首次连接可能需要几分钟。"
+
+#. runtime
+msgid "Nothing uses Tor yet. It starts when your address or the messages need it."
+msgstr "目前没有任何功能使用 Tor。当您的地址或消息需要时它会启动。"
+
+#. runtime
+msgid "Nostr is switched off: no messages, and payments to contacts go by hand. Switch Nostr on in this window."
+msgstr "Nostr 已关闭：没有消息，向联系人付款需手动进行。请在此窗口中开启 Nostr。"
+
+#. runtime
+msgid "Nostr is set to go through Tor, and Tor is off. Switch Tor on, or choose a direct or SOCKS5 route in Nostr relays."
+msgstr "Nostr 设置为经 Tor 连接，但 Tor 已关闭。请开启 Tor，或在“Nostr 中继”中选择直连或 SOCKS5。"
+
+#. runtime
+msgid "The message service is not set up. Choose relays in Nostr relays."
+msgstr "消息服务尚未设置。请在“Nostr 中继”中选择中继。"
+
+#. runtime
+msgid "Messages and payments to contacts get through."
+msgstr "消息和向联系人的付款可以送达。"
+
+#. runtime
+msgid "Connected, but a relay does not answer or refuses. See Problems; you can choose other relays in Nostr relays."
+msgstr "已连接，但有中继无应答或拒绝。请查看“问题”；可在“Nostr 中继”中选择其他中继。"
+
+#. runtime
+msgid "Connecting to the relays. It usually takes less than a minute."
+msgstr "正在连接中继，通常不到一分钟。"
+
+#. runtime
+msgid "The message service stopped. See Problems, press «Check», or choose other relays."
+msgstr "消息服务已停止。请查看“问题”、点“检查”，或选择其他中继。"
+
+msgid "My address"
+msgstr "我的地址"
+
+msgid "Paste a text"
+msgstr "粘贴文本"
+
+msgid "Invoice"
+msgstr "账单"
+
+msgid "A Slatepack you were sent: a payment, an invoice, or the answer to your invoice"
+msgstr "收到的 Slatepack：付款、账单或对您账单的回复"
+
+msgid "Download v{} from the release page and install it over this version."
+msgstr "从发布页面下载 v{}，覆盖安装到此版本上。"
+
+#. runtime
+msgid "Tor goes through Snowflake: it works, but slower than usual."
+msgstr "Tor 经 Snowflake 连接：可以使用，但比平时慢。"
+
+#. runtime
+msgid "connecting, up to 5 min"
+msgstr "连接中，最多 5 分钟"
+
+#. runtime
+msgid "Tor goes through Snowflake, so connecting to the relays can take 3 to 5 minutes. Keep the wallet open; nothing needs to be done."
+msgstr "Tor 经 Snowflake 连接，连接中继可能需要 3 到 5 分钟。请保持钱包打开，无需任何操作。"
+
+#. runtime
+msgid "Through Snowflake · slower: Nostr can take up to 5 min"
+msgstr "经 Snowflake · 较慢：Nostr 最多需要 5 分钟"
+
+msgid "Snowflake: slower"
+msgstr "Snowflake：较慢"
+
+msgid "Tor goes through Snowflake. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out."
+msgstr "Tor 经 Snowflake 连接，速度较慢：连接 Nostr 可能需要 3 到 5 分钟，付款发出也可能更久。"
+
+msgid "All options"
+msgstr "全部选项"
+
+msgid "The reply is signed automatically"
+msgstr "回复将自动签名"
+
+msgid "You sign the reply yourself"
+msgstr "回复由您自己签名"
+
+msgid "Network: Tor and Nostr"
+msgstr "网络：Tor 和 Nostr"
+
+msgid "Closing the wallet…"
+msgstr "正在关闭钱包…"
+
+msgid "The wallet finishes its current synchronisation step before it closes. With slow public nodes or Tor this can take a minute or two."
+msgstr "钱包关闭前会完成当前的同步步骤。公共节点或 Tor 较慢时，这可能需要一两分钟。"
+
+#. runtime
+msgid "The wallet did not give its balance in two minutes: the chain is still being checked, or the public nodes or Tor are slow. Try again in a minute."
+msgstr "钱包两分钟内未给出余额：链仍在核验，或公共节点、Tor 较慢。请一分钟后再试。"
+
+msgid "Where Tor is blocked it can be reached through bridges: obfs4, Snowflake or your own. The choice holds from the next unlock."
+msgstr "在 Tor 被屏蔽的地方，可通过网桥连接：obfs4、Snowflake 或您自己的网桥。选择从下次解锁起生效。"
+
+msgid "Sync the Grin chain through Tor too"
+msgstr "Grin 链也通过 Tor 同步"
+
+msgid "more private, but much slower; may not sync through bridges"
+msgstr "更隐私，但慢得多；通过网桥可能无法同步"
+
+msgid "blocks come directly; payments and messages go through Tor"
+msgstr "区块直接下载；付款和消息通过 Tor"
+
+#. runtime
+msgid "Tor is switched in the Network window: choose a way there or work directly."
+msgstr "Tor 在“网络”窗口中切换：请在那里选择连接方式或直接连接。"
