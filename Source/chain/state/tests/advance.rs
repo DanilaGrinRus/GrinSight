@@ -483,6 +483,64 @@ fn a_faulty_accumulator_costs_time_not_blocks() -> TestResult {
 /// Block 223 with the commitment of one of its outputs replaced by that of
 /// an output made later (at 236), so that nothing but the root of the
 /// outputs tells.
+/// A state collected later at a newer archive header takes the blocks
+/// above it over from the file that led there from the older one: the
+/// same state results, the blocks are in the new file, and a restart
+/// finds them there.
+#[test]
+fn a_newer_state_takes_over_the_blocks_that_follow_it() -> TestResult {
+    global::set_local_chain_type(ChainTypes::AutomatedTesting);
+    let mut source = Source::thin(40);
+    let old_base = source.archive().height;
+    let (old_state, older_again) = (source.collect(), source.collect());
+    source.grow(27);
+    let new_base = source.archive().height;
+    assert!(new_base > old_base && new_base < 67, "{old_base} {new_base}");
+    let headers = source.headers();
+    let verified = |height: u64| headers.get(usize::try_from(height).ok()?).cloned();
+    let read = |height: u64| Ok(verified(height));
+
+    let (old_dir, new_dir) = (Temp::new("carry-old"), Temp::new("carry-new"));
+    let (mut old, _) = Blocks::open(&old_dir.0, old_state, false, verified).checked()?;
+    for b in source.blocks.iter().filter(|b| b.header.height > old_base) {
+        old.add(b, &b.header, Maturity::at(b.header.height, verified)).checked()?;
+    }
+    assert_eq!(old.live().header().height, 67);
+
+    let (mut new, _) = Blocks::open(&new_dir.0, source.collect(), false, verified).checked()?;
+    assert_eq!(new.base().height, new_base);
+    // a few at a time, as the program does between its other work
+    let mut calls = 0;
+    while !new.carry_from(&mut old, 5, read).checked()? {
+        calls += 1;
+        assert!(calls < 20);
+    }
+    assert!(calls >= 1);
+    assert_eq!(new.live().header(), old.live().header());
+    assert_eq!((new.live().roots(), new.live().unspent_count()), (old.live().roots(), old.live().unspent_count()));
+    for height in new_base + 1..=67 {
+        assert_eq!(new.read(height).checked()?.checked()?.hash(), old.read(height).checked()?.checked()?.hash());
+    }
+    assert!(new.read(new_base).checked()?.is_none(), "the archive block itself is not kept");
+    // once level, there is nothing more to take
+    assert!(new.carry_from(&mut old, 5, read).checked()?);
+    let roots = new.live().roots();
+    drop(new);
+    let (new, reopened) = Blocks::open(&new_dir.0, source.collect(), false, verified).checked()?;
+    assert_eq!(reopened, Reopened { kept: 67 - new_base, cut_bytes: 0 });
+    assert_eq!(new.live().roots(), roots);
+
+    // A file whose blocks begin above this state has nothing that follows
+    // it: refused, and nothing is written. One that is behind gives nothing.
+    let (lag_dir, empty_dir) = (Temp::new("carry-lagging"), Temp::new("carry-empty"));
+    let (mut lagging, _) = Blocks::open(&lag_dir.0, older_again, false, verified).checked()?;
+    let (mut empty, _) = Blocks::open(&empty_dir.0, source.collect(), false, verified).checked()?;
+    assert!(matches!(lagging.carry_from(&mut empty, 5, read), Err(AddError::Rejected(Rejected::NotNext))));
+    assert_eq!(lagging.file_len(), 48);
+    assert!(matches!(old.carry_from(&mut empty, 5, read), Ok(false)));
+    Ok(())
+}
+
 fn swapped_output(source: &Source) -> TestResult<Block> {
     let mut block = source.blocks.get(223).checked()?.clone();
     let later = source.blocks.get(236).checked()?.outputs().first().checked()?.commitment();

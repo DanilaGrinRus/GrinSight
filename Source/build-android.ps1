@@ -48,7 +48,10 @@ if (!$NoBuild -and !$CoreOnly) {
     if (!(Test-Path -LiteralPath "$core\ui\vendor-crates" -PathType Container)) {
         throw 'The Android UI build requires ui\vendor-crates for offline dependency resolution.'
     }
-    foreach ($name in $skiaVariables) { [Environment]::SetEnvironmentVariable($name, $null, 'Process') }
+    # Remove-Item, not SetEnvironmentVariable(name, $null): PowerShell 7.5+ leaves an empty variable behind that way,
+    # and an empty DOCS_RS makes skia-bindings take its docs.rs bindings, whose symbols the Skia library does not have.
+    foreach ($name in $skiaVariables) { Remove-Item -LiteralPath "env:$name" -ErrorAction SilentlyContinue }
+    if (cmd /c 'set DOCS_RS 2>nul') { throw 'DOCS_RS is still set for child processes.' }
     $cacheArgs = @{ CacheDirectory = $SkiaCacheDirectory; StageDirectory = (Join-Path $out ('skia-' + [guid]::NewGuid().ToString('N'))) }
     try { $env:SKIA_BINARIES_URL = & "$core\stage-android-skia.ps1" @cacheArgs }
     catch { throw "Android Skia preparation failed: $($_.Exception.Message)" }
@@ -371,5 +374,8 @@ foreach ($t in $targets) {
 } finally {
     $env:GRINSIGHT_ANDROID_STORE_PASS = $inheritedStorePass
     $env:GRINSIGHT_ANDROID_KEY_PASS = $inheritedKeyPass
-    foreach ($name in $skiaVariables) { [Environment]::SetEnvironmentVariable($name, $inheritedSkia[$name], 'Process') }
+    foreach ($name in $skiaVariables) {
+        if ([string]::IsNullOrEmpty($inheritedSkia[$name])) { Remove-Item -LiteralPath "env:$name" -ErrorAction SilentlyContinue }
+        else { Set-Item -LiteralPath "env:$name" -Value $inheritedSkia[$name] }
+    }
 }

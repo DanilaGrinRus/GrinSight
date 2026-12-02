@@ -144,7 +144,7 @@ function Draw-Sample {
     Label 'Alex' 230 173 17 '#8E99A4'
     Button 'MAINNET' 284 162 120 34
     Marker 1 416 162
-    Label 'v0.4.9A' 586 169 18 '#8E99A4'
+    Label 'v0.4.9B' 586 169 18 '#8E99A4'
     Marker 2 670 161
     Button (Tr 'Updates') 713 157 145
     Button ((Tr 'Problems') + ' 1') 867 157 155
@@ -261,7 +261,7 @@ function Draw-Sample {
     Label $tail (1250 - $w) 905 16 '#6FE0FF'
     Dot 1264 912
     Label '✓' 1280 903 16 '#3DDC97' $true
-    Label 'v0.4.9A' 1340 905 15 '#8E99A4'
+    Label 'v0.4.9B' 1340 905 15 '#8E99A4'
 }
 
 foreach ($lang in @('en', 'ru', 'de', 'fr', 'ja', 'ko', 'zh')) {

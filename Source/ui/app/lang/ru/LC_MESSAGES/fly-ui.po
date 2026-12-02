@@ -3212,3 +3212,6 @@ msgstr "Блок под «Операциями» и блок под колонк
 
 msgid "Filter the latest payments with the signs in their header and press a payment for its details. Waiting for you lists items that need your approval or signature."
 msgstr "Отфильтруйте последние операции значками в заголовке и нажмите на операцию, чтобы увидеть подробности. «Ждут вас» — то, что требует вашего согласия или подписи."
+
+msgid "Cancel this payment?"
+msgstr "Отменить этот платёж?"

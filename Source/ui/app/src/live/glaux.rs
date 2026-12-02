@@ -572,7 +572,7 @@ mod tests {
             {"key":"d","name":"Needs update","transport":"glaux","needs_signed_invite":true},
             {"key":"e","name":"Unknown card version","transport":"glaux"},
             {"key":"x","name":"Unknown","transport":"unsupported"}]});
-        let view = super::super::gather_from(None, None, |method, _| match method {
+        let view = super::super::gather_from(None, None, false, |method, _| match method {
             "paycore.contacts.list" => Ok(raw.clone()),
             _ => Err(super::super::CallError::Timeout),
         });

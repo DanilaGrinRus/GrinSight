@@ -60,8 +60,10 @@ foreach ($net in $nets) {
     $code = $LASTEXITCODE
     $secs = [int]((Get-Date) - $started).TotalSeconds
     Say "exit=$code seconds=$secs"
-    $file = Join-Path $data 'state.dat'
-    $size = if (Test-Path $file) { (Get-Item $file).Length } else { 0 }
+    # since 0.4.9B the state in use, with its blocks, may live in a folder of its own
+    $file = @($data, (Join-Path $data 'rolled-archive-v1'), (Join-Path $data 'staged-archive-v1')) | ForEach-Object { Join-Path $_ 'state.dat' } |
+        Where-Object { Test-Path $_ } | Sort-Object { (Get-Item $_).LastWriteTimeUtc } | Select-Object -Last 1
+    $size = if ($file) { (Get-Item $file).Length } else { 0 }
     $summary += "$net exit=$code seconds=$secs state_file_bytes=$size"
 }
 Say "=== summary ==="

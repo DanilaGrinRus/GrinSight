@@ -89,6 +89,11 @@ impl<K: Copy + PartialEq> Schedule<K> {
         self.out.iter().any(|request| request.piece == piece)
     }
 
+    /// Whether this peer has been asked for this piece and has not answered yet.
+    pub(crate) fn asked(&self, from: SocketAddr, piece: K) -> bool {
+        self.out.iter().any(|request| request.addr == from && request.piece == piece)
+    }
+
     /// The requests to send now. Of the `wanted` pieces, in their order,
     /// each one not already asked for goes to a peer that has room, has not
     /// been asked anything for [`ASK_GAP`] and gets nothing else in this

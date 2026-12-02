@@ -60,7 +60,7 @@ fn pipe() -> ExitCode {
     let mut worker = None;
     let served = serve(&mut std::io::stdin().lock(), &mut std::io::stdout().lock(), |config: Config| {
         let net = Net::from_tag(config.network).ok_or("a network this program does not know")?;
-        let (view, events, handle) = fly_chain::start_wallet(net, config.genesis, PathBuf::from(config.data_dir), config.peers, fly_chain::Sending { direct_post: config.direct_post, tor_off: config.tor_off, tor_bridges: config.tor_bridges, sync_over_tor: config.sync_over_tor }, config.own_point_digest, stop.clone())?;
+        let (view, events, handle) = fly_chain::start_wallet(net, config.genesis, PathBuf::from(config.data_dir), config.peers, fly_chain::Sending { direct_post: config.direct_post, tor_off: config.tor_off, tor_bridges: config.tor_bridges, sync_over_tor: config.sync_over_tor, roll_after: None }, config.own_point_digest, stop.clone())?;
         worker = Some(handle);
         Ok(Feed::new(view, events))
     });
@@ -91,6 +91,10 @@ struct Trial {
     /// How many nodes to try segments of other heights on.
     nodes: usize,
     traffic: bool,
+    /// For a trial of collecting the state anew: how many blocks the
+    /// archive header must be above the state, and the run goes on until
+    /// the new state is in use.
+    roll_after: Option<u64>,
 }
 
 fn trial_args(args: &[String]) -> Result<Trial, String> {
@@ -98,6 +102,7 @@ fn trial_args(args: &[String]) -> Result<Trial, String> {
     #[cfg(feature = "header-proofs-probe")]
     let (mut rounds, mut sample) = (5u32, 0usize);
     let mut traffic = false;
+    let mut roll_after = None;
     let mut it = args.iter();
     while let Some(name) = it.next() {
         let value = it.next().ok_or_else(|| format!("{name} needs a value"))?;
@@ -115,6 +120,7 @@ fn trial_args(args: &[String]) -> Result<Trial, String> {
             "--seconds" => seconds = value.parse().map_err(|_| "--seconds is a number".to_string())?,
             "--traffic" if value == "on" => traffic = true,
             "--traffic" if value == "off" => traffic = false,
+            "--roll-after" => roll_after = Some(value.parse().ok().filter(|n| *n > 0).ok_or("--roll-after is a number of blocks")?),
             "--steady" => steady = value.parse().map_err(|_| "--steady is a number".to_string())?,
             "--nodes" => nodes = value.parse().ok().filter(|n| (1..=8).contains(n)).ok_or("--nodes is a number from 1 to 8")?,
             #[cfg(feature = "header-proofs-probe")]
@@ -136,6 +142,7 @@ fn trial_args(args: &[String]) -> Result<Trial, String> {
         sample,
         nodes,
         traffic,
+        roll_after,
     })
 }
 
@@ -179,7 +186,7 @@ fn run_trial(args: &[String], goal: Goal) -> ExitCode {
     };
     let stop = Arc::new(AtomicBool::new(false));
     let genesis = trial.net.genesis_hash();
-    let (view, events, handle) = match fly_chain::start(trial.net, genesis, trial.data.clone(), trial.peers.clone(), fly_chain::Sending::default(), stop.clone()) {
+    let (view, events, handle) = match fly_chain::start(trial.net, genesis, trial.data.clone(), trial.peers.clone(), fly_chain::Sending { roll_after: trial.roll_after, ..Default::default() }, stop.clone()) {
         Ok(started) => started,
         Err(why) => {
             eprintln!("fly-chain: {why}");
@@ -197,6 +204,7 @@ fn run_trial(args: &[String], goal: Goal) -> ExitCode {
     let (mut opened, mut last, mut steady) = (false, String::new(), 0u32);
     let (mut state_at, mut synced_at, mut last_shown) = (None, None, Instant::now());
     let (mut blocks_shown, mut at_tip_for) = (false, 0u32);
+    let (mut first_base, mut rolled_shown) = (None::<u64>, false);
     let mut feed = Feed::new(view.clone(), events);
     let mut old = OldRead::default();
     let mut last_traffic = None;
@@ -251,7 +259,12 @@ fn run_trial(args: &[String], goal: Goal) -> ExitCode {
         if let Some(blocks) = now.blocks.as_ref().filter(|_| goal == Goal::Blocks || goal == Goal::Old || goal == Goal::Select) {
             if !blocks_shown {
                 blocks_shown = true;
+                first_base = Some(blocks.base);
                 println!("blocks: base={} kept={} cut_bytes={}", blocks.base, blocks.kept, blocks.cut_bytes);
+            }
+            if first_base.is_some_and(|base| base != blocks.base) && !rolled_shown {
+                rolled_shown = true;
+                println!("rolled: base={} from={} height={} seconds={:.1}", blocks.base, first_base.unwrap_or(0), blocks.height, began.elapsed().as_secs_f32());
             }
             pieces = format!(" blocks={}/{}", blocks.height, now.height);
         }
@@ -343,7 +356,7 @@ fn run_trial(args: &[String], goal: Goal) -> ExitCode {
                 println!("{:7.1}s old: piece={}/{} outputs={} proof_bytes={}", began.elapsed().as_secs_f32(), old.next, old.pieces, old.outputs, old.proof_bytes);
             }
         }
-        if let Some(done) = now.blocks.as_ref().filter(|_| goal == Goal::Blocks && at_tip_for >= trial.steady.max(1)) {
+        if let Some(done) = now.blocks.as_ref().filter(|_| goal == Goal::Blocks && at_tip_for >= trial.steady.max(1) && (trial.roll_after.is_none() || rolled_shown)) {
             println!(
                 "applied: height={} hash={} base={} blocks={} unspent={} file_bytes={} maturity_unknown_refusals={} seconds={:.1}",
                 done.height,

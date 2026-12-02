@@ -311,6 +311,33 @@ impl Blocks {
         self.len()
     }
 
+    /// Take over the blocks that follow this state from `other`, which
+    /// leads to its own state from an older archive header of the same
+    /// verified chain. Each block is read back from `other`'s file and
+    /// applied here as a kept block is on reopening: under the verified
+    /// header, with the roots checked, and written to this file. At most
+    /// `limit` blocks a call; true once this state is where `other`'s is.
+    /// A block that does not fit leaves this state at the block before it.
+    pub fn carry_from(
+        &mut self,
+        other: &mut Blocks,
+        limit: usize,
+        verified: impl Fn(u64) -> io::Result<Option<BlockHeader>>,
+    ) -> Result<bool, AddError> {
+        for _ in 0..limit {
+            let at = self.live.header().height;
+            if at >= other.live.header().height {
+                break;
+            }
+            let next = at.saturating_add(1);
+            let block = other.read(next).map_err(AddError::Io)?.ok_or(AddError::Rejected(Rejected::NotNext))?;
+            let header = verified(next).map_err(AddError::Io)?.ok_or(AddError::Rejected(Rejected::NotNext))?;
+            let maturity = Maturity::try_at(next, &verified).map_err(AddError::Io)?;
+            self.add_under(&block, &header, Check::Kept, maturity)?;
+        }
+        Ok(self.live.header() == other.live.header())
+    }
+
     /// Apply the block that follows the state, with every check, and write
     /// it down. The verified header and maturity boundary are the same as in Live::apply.
     pub fn add(&mut self, block: &Block, verified: &BlockHeader, maturity: Maturity) -> Result<Applied, AddError> {

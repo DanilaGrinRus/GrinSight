@@ -1,0 +1,353 @@
+//! Collecting the state anew at a later archive header while the blocks
+//! are followed from an older one.
+//!
+//! The file of blocks holds every block applied since the archive header
+//! the state was collected at, and all of them are applied again at each
+//! start. Left alone, both grow for as long as the data directory lives.
+//! So once the network's archive header is far enough ahead, the state is
+//! collected there as well: in a directory of its own, from the same nodes
+//! and with the same checks as the first time, while the wallet goes on
+//! being served from the old one. The blocks above the new header are then
+//! taken over from the old file and applied to the new state, each under
+//! its verified header with its roots checked. Only when both states stand
+//! at one header does the new one take the old one's place; the old files
+//! are removed after that, and not before.
+//!
+//! A wallet that reads blocks below the new header keeps the old state in
+//! place until it has read past them.
+use super::{archive_height, later, maturity_floor, Node, STAGED_ARCHIVE};
+use crate::follow::{BodyQueue, Follow};
+use crate::schedule::Piece;
+use crate::state::{Arrived, Fetch, Took};
+use fly_chain_state::blocks::BlocksError;
+use fly_chain_state::store::{Store, StoreError};
+use grin_core::core::hash::{Hash, Hashed};
+use grin_core::core::BlockHeader;
+use grin_core::global;
+use std::io::Write;
+use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+/// Where a state collected anew goes when the one in use is not there.
+pub(super) const ROLLED_ARCHIVE: &str = "rolled-archive-v1";
+/// Written into a directory below the data directory once the state in it
+/// is complete and its blocks are followed: a start looks there before it
+/// looks at the data directory itself.
+const LIVE_MARK: &str = "live-archive";
+/// The state is collected anew once nodes give theirs out this many
+/// archive intervals above it: a week on the main network.
+const INTERVALS: u64 = 14;
+/// Blocks taken over between two rounds of the program's other work.
+const CARRY_AT_ONCE: usize = 32;
+/// After a failure the next attempt waits.
+const RETRY: Duration = Duration::from_secs(1800);
+
+
+/// The state being collected anew, and then the blocks that lead from it.
+pub(super) struct Rolling {
+    fetch: Fetch,
+    follow: Option<Follow>,
+}
+
+impl Rolling {
+    pub(super) fn outstanding(&self, addr: SocketAddr) -> usize {
+        self.fetch.outstanding(addr)
+    }
+
+    pub(super) fn forget(&mut self, addr: SocketAddr) {
+        self.fetch.forget(addr);
+    }
+
+    /// Whether this segment was asked of `from` for the state collected anew.
+    pub(super) fn awaits(&self, from: SocketAddr, block: Hash, piece: &Arrived) -> bool {
+        self.fetch.awaits(from, block, piece)
+    }
+
+    pub(super) fn arrived(&mut self, from: SocketAddr, block: Hash, piece: Arrived) -> Took {
+        self.fetch.arrived(from, block, piece)
+    }
+}
+
+fn mark_live(dir: &Path, header: &BlockHeader) -> std::io::Result<()> {
+    let mut file = std::fs::File::create(dir.join(LIVE_MARK))?;
+    let hash: String = fly_chain_headers::hash_bytes(header).iter().map(|byte| format!("{byte:02x}")).collect();
+    writeln!(file, "{} {hash}", header.height)?;
+    file.sync_all()?;
+    fly_chain_headers::chain::sync_directory(dir)
+}
+
+impl Node {
+    /// The directory a state collected anew goes to: never the one in use.
+    fn roll_dir(&self, live: &Path) -> PathBuf {
+        let rolled = self.data_dir.join(ROLLED_ARCHIVE);
+        if live == rolled { self.data_dir.join(STAGED_ARCHIVE) } else { rolled }
+    }
+
+    /// How far above the state the network's archive header must be.
+    fn roll_after(&self) -> u64 {
+        self.roll_after.unwrap_or_else(|| INTERVALS.saturating_mul(global::txhashset_archive_interval().max(1)))
+    }
+
+    /// Neither the wallet nor the search for a sent transaction's kernels
+    /// reads blocks below `base`.
+    fn may_move_to(&self, base: u64) -> bool {
+        self.wallet_at.is_none_or(|at| at >= base) && self.trail.at().is_none_or(|tip| tip.height >= base)
+    }
+
+    fn drop_rolling(&mut self, now: Instant) {
+        self.rolling = None;
+        self.roll_retry = Some(later(now, RETRY));
+    }
+
+    /// A state that took an older one's place in an earlier run, if the
+    /// chain still carries its header and the data directory itself holds
+    /// nothing newer on this chain.
+    pub(super) fn marked_archive(&self) -> std::io::Result<Option<(PathBuf, BlockHeader)>> {
+        let on_chain = |dir: &Path| -> std::io::Result<Option<BlockHeader>> {
+            let Some((height, hash)) = Store::peek(dir)? else { return Ok(None) };
+            Ok(self.chain.header_at(height)?.filter(|header| header.hash() == hash))
+        };
+        let mut best: Option<(PathBuf, BlockHeader)> = None;
+        for name in [ROLLED_ARCHIVE, STAGED_ARCHIVE] {
+            let dir = self.data_dir.join(name);
+            if !dir.join(LIVE_MARK).is_file() {
+                continue;
+            }
+            let Some(header) = on_chain(&dir)? else { continue };
+            if best.as_ref().is_none_or(|(_, found)| found.height < header.height) {
+                best = Some((dir, header));
+            }
+        }
+        let Some((dir, header)) = best else { return Ok(None) };
+        if on_chain(&self.data_dir)?.is_some_and(|root| root.height >= header.height) {
+            return Ok(None);
+        }
+        Ok(Some((dir, header)))
+    }
+
+    /// The blocks are followed from the complete state in `dir`. Outside
+    /// the data directory itself that is written down for the next start,
+    /// and states this chain has passed are removed.
+    pub(super) fn settled_in(&self, dir: &Path) {
+        if dir != self.data_dir && !dir.join(LIVE_MARK).is_file() {
+            if let Some(header) = self.fetch.as_ref().filter(|fetch| fetch.directory() == dir).map(Fetch::header) {
+                let _ = mark_live(dir, header);
+            }
+        }
+        self.retire_superseded(dir);
+    }
+
+    /// A marked state turned out not to be whole: until it is, a start
+    /// must not prefer it to anything else.
+    pub(super) fn unmark(dir: &Path) {
+        let _ = std::fs::remove_file(dir.join(LIVE_MARK));
+    }
+
+    /// Remove the files of states this chain has passed: those collected
+    /// at a lower header of the verified chain than the one in `live`.
+    /// Anything else in those places was left there for a reason.
+    pub(super) fn retire_superseded(&self, live: &Path) {
+        let Ok(Some((height, _))) = Store::peek(live) else { return };
+        for dir in [self.data_dir.clone(), self.data_dir.join(STAGED_ARCHIVE), self.data_dir.join(ROLLED_ARCHIVE)] {
+            if dir == live {
+                continue;
+            }
+            let Ok(Some((old, hash))) = Store::peek(&dir) else { continue };
+            let passed = old < height
+                && matches!(self.chain.header_at(old), Ok(Some(header)) if header.hash() == hash);
+            if !passed {
+                continue;
+            }
+            // the mark first: a directory half emptied is never taken for the one in use
+            for name in [LIVE_MARK, fly_chain_state::blocks::FILE_NAME, fly_chain_state::store::FILE_NAME] {
+                let _ = std::fs::remove_file(dir.join(name));
+            }
+        }
+    }
+
+    /// One round of collecting the state anew, taking the blocks over, and
+    /// putting the new state in the old one's place.
+    pub(super) fn tend_rolling(&mut self, now: Instant) {
+        if self.rolling.is_none() {
+            self.begin_rolling(now);
+        }
+        let Some(rolling) = self.rolling.as_ref() else { return };
+        let header = rolling.fetch.header();
+        let on_chain = self.chain.hash_at(header.height) == Some(fly_chain_headers::hash_bytes(header));
+        let followed = self.maturity_failure.is_none()
+            && self.follow.as_ref().is_some_and(|follow| follow.on_chain(&self.chain) && follow.base() < header.height);
+        if !on_chain || !followed || rolling.fetch.fault() {
+            self.drop_rolling(now);
+            return;
+        }
+        if rolling.follow.is_some() {
+            self.carry_rolling(now);
+        } else if rolling.fetch.complete() {
+            self.open_rolled(now);
+        } else {
+            self.collect_rolling(now);
+        }
+    }
+
+    fn begin_rolling(&mut self, now: Instant) {
+        if self.roll_retry.is_some_and(|next| now < next) || !self.at_tip() {
+            return;
+        }
+        let (Some(follow), Some(fetch)) = (self.follow.as_ref(), self.fetch.as_ref()) else { return };
+        if !fetch.complete() || fetch.header().height != follow.base() {
+            return;
+        }
+        let archive = archive_height(self.chain.tip().height);
+        if archive < follow.base().saturating_add(self.roll_after()) || !self.may_move_to(archive) {
+            return;
+        }
+        // the blocks above the new header need the same maturity context as any others
+        if self.chain.start().height() > maturity_floor(archive) {
+            return;
+        }
+        let Ok(Some(header)) = self.chain.header_at(archive) else { return };
+        let dir = self.roll_dir(fetch.directory());
+        match Self::open_roll(&dir, header) {
+            Ok(fetch) => {
+                self.roll_retry = None;
+                self.rolling = Some(Rolling { fetch, follow: None });
+            }
+            Err(_) => self.roll_retry = Some(later(now, RETRY)),
+        }
+    }
+
+    /// What an interrupted run collected at this header is kept; a state
+    /// at another header is started over. A file that is not this
+    /// program's is left as it is.
+    fn open_roll(dir: &Path, header: BlockHeader) -> Result<Fetch, StoreError> {
+        match Fetch::open(dir, header.clone(), false) {
+            Err(StoreError::Other(..)) => Fetch::open(dir, header, true),
+            other => other,
+        }
+    }
+
+    fn collect_rolling(&mut self, now: Instant) {
+        let Some(rolling) = self.rolling.as_mut() else { return };
+        rolling.fetch.retry_write(now);
+        if rolling.fetch.file_trouble() {
+            return;
+        }
+        // nodes answer only for the archive header they have now
+        let archive = archive_height(self.chain.tip().height);
+        if rolling.fetch.header().height < archive {
+            let dir = rolling.fetch.directory().to_owned();
+            // the file is let go of before it is opened anew
+            self.rolling = None;
+            let again = if self.may_move_to(archive) && self.chain.start().height() <= maturity_floor(archive) {
+                self.chain.header_at(archive).ok().flatten().and_then(|header| Self::open_roll(&dir, header).ok())
+            } else {
+                None
+            };
+            match again {
+                Some(fetch) => self.rolling = Some(Rolling { fetch, follow: None }),
+                None => self.roll_retry = Some(later(now, RETRY)),
+            }
+            return;
+        }
+        for addr in rolling.fetch.expire(now) {
+            self.leave(addr, false, "no answer to requests for the state");
+        }
+        let mut able: Vec<SocketAddr> = self.links.iter().filter(|link| link.pibd).map(|link| link.addr).collect();
+        able.retain(|addr| self.bulk_available(*addr, now));
+        if able.is_empty() {
+            return;
+        }
+        let Some(rolling) = self.rolling.as_mut() else { return };
+        let block = rolling.fetch.header().hash();
+        let plan = rolling.fetch.plan(now, &able);
+        let mut failed = Vec::new();
+        for (addr, piece) in plan {
+            let Some(link) = self.links.iter().find(|link| link.addr == addr) else {
+                continue;
+            };
+            let sent = match piece {
+                Piece::Bitmap(id) => link.peer.send_bitmap_segment_request(block, id),
+                Piece::Output(id) => link.peer.send_output_segment_request(block, id),
+                Piece::RangeproofTail(id) => link.peer.send_rangeproof_segment_request(block, id),
+                Piece::KernelTail(id) => link.peer.send_kernel_segment_request(block, id),
+            };
+            if sent.is_err() {
+                failed.push(addr);
+            } else {
+                self.note_bulk_request(addr);
+            }
+        }
+        for addr in failed {
+            self.leave(addr, false, "a request could not be sent");
+        }
+    }
+
+    /// Every segment has verified: open the blocks that will lead from it.
+    fn open_rolled(&mut self, now: Instant) {
+        let Some(rolling) = self.rolling.as_mut() else { return };
+        let dir = rolling.fetch.directory().to_owned();
+        let fetch = &mut rolling.fetch;
+        let opened = Follow::open_with_state(
+            &dir,
+            || {
+                if let Some(state) = fetch.take_state() {
+                    return Ok(state);
+                }
+                let (store, _) = Store::open(&dir, fetch.header().clone()).map_err(|e| match e {
+                    StoreError::Io(e) => BlocksError::Io(e),
+                    StoreError::Busy => BlocksError::Busy,
+                    StoreError::NotOurs | StoreError::Other(..) => BlocksError::State,
+                })?;
+                store.finish().ok_or(BlocksError::State)
+            },
+            &self.chain,
+        );
+        match opened {
+            Ok(follow) => rolling.follow = Some(follow),
+            Err(_) => self.drop_rolling(now),
+        }
+    }
+
+    fn carry_rolling(&mut self, now: Instant) {
+        let (Some(rolling), Some(old)) = (self.rolling.as_mut(), self.follow.as_mut()) else { return };
+        let Some(new) = rolling.follow.as_mut() else { return };
+        // blocks of a branch the chain has left are taken back here as well
+        new.rewind(&self.chain);
+        match new.carry_from(old, &self.chain, CARRY_AT_ONCE) {
+            Ok(true) => self.replace_with_rolled(now),
+            Ok(false) => {}
+            Err(_) => self.drop_rolling(now),
+        }
+    }
+
+    /// Both states stand at one header: the new one takes the old one's
+    /// place, unless something still depends on the old one's blocks.
+    fn replace_with_rolled(&mut self, now: Instant) {
+        let Some(base) = self.rolling.as_ref().map(|rolling| rolling.fetch.header().height) else { return };
+        if !self.at_tip() || !self.may_move_to(base) {
+            return;
+        }
+        // nothing asked of the old queue may still be on its way
+        if self.follow.as_ref().is_some_and(|follow| self.links.iter().any(|link| follow.queue.outstanding(link.addr) > 0)) {
+            return;
+        }
+        let Some(Rolling { fetch, follow: Some(mut follow) }) = self.rolling.take() else { return };
+        follow.sync();
+        let dir = fetch.directory().to_owned();
+        if follow.file_trouble() || mark_live(&dir, fetch.header()).is_err() {
+            self.roll_retry = Some(later(now, RETRY));
+            return;
+        }
+        follow.queue = BodyQueue::with_events(&dir, self.chain.net(), self.events.clone());
+        // the old files are let go of here, before they are removed
+        self.follow = Some(follow);
+        self.fetch = Some(fetch);
+        self.prefetched = None;
+        self.blocks_retry = None;
+        self.blocks_note = None;
+        self.again_from = None;
+        self.roll_retry = None;
+        self.retire_superseded(&dir);
+    }
+}

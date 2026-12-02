@@ -197,6 +197,15 @@ impl ChainFeed for Feed {
         let (reply, answer) = sync_channel(1);
         self.events.try_send(Event::CheckpointControl { request: request.into(), reply })
             .map_err(|_| POINT_BUSY.to_string())?;
+        // A status read waits no longer than any other question: while the
+        // owner thread applies the kept blocks at a start it answers nothing,
+        // and the wallet process, which asks on behalf of the window, must
+        // not stand still for all of that time (0.4.9B).
+        let status = serde_json::from_str::<serde_json::Value>(request)
+            .is_ok_and(|data| data.get("action").and_then(serde_json::Value::as_str) == Some("status"));
+        if status {
+            return answer.recv_timeout(ANSWER_WITHIN).map_err(|_| POINT_BUSY.to_string())?;
+        }
         // Unlike a status read, this may verify all 420 samples and synchronize a file.
         answer.recv().map_err(|_| "checkpoint worker stopped".to_string())?
     }
@@ -422,6 +431,32 @@ mod tests {
     /// point only while the wallet is told of a selected tip that is not
     /// provisional; otherwise the reason is given and nothing is asked.
     /// No answer from the thread is "busy", never a point.
+    /// A question about the checkpoint status does not wait for an owner
+    /// thread that is busy; anything that changes the checkpoint does.
+    #[test]
+    fn a_status_read_does_not_wait_for_a_busy_owner() {
+        let (events, inbox) = sync_channel(2);
+        let mut feed = Feed::new(Arc::new(Mutex::new(View::default())), events);
+        let owner = std::thread::spawn(move || {
+            // busy for longer than a status read waits, then answering both in turn
+            std::thread::sleep(ANSWER_WITHIN + Duration::from_millis(500));
+            let mut answered = 0;
+            while let Ok(Event::CheckpointControl { request, reply }) = inbox.recv_timeout(Duration::from_secs(2)) {
+                let _ = reply.try_send(Ok(request));
+                answered += 1;
+            }
+            answered
+        });
+        let began = std::time::Instant::now();
+        assert_eq!(feed.checkpoint_control(r#"{"action":"status"}"#), Err(POINT_BUSY.to_string()));
+        assert!(began.elapsed() < ANSWER_WITHIN + Duration::from_millis(400), "{:?}", began.elapsed());
+        // the change waits for the owner however long it takes
+        assert_eq!(feed.checkpoint_control(r#"{"action":"export"}"#), Ok(r#"{"action":"export"}"#.to_string()));
+        // and a status read is answered as before when the owner is there
+        assert_eq!(feed.checkpoint_control(r#"{"action":"status"}"#), Ok(r#"{"action":"status"}"#.to_string()));
+        assert_eq!(owner.join().unwrap(), 3);
+    }
+
     #[test]
     fn a_starting_point_is_made_only_of_a_selected_tip_that_is_vouched_for() {
         let now_ms = crate::node::clock_ms();

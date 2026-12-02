@@ -24,9 +24,18 @@ export struct ContactPayment {
     reserve-note: bool,
 }
 
+// 0.4.9B: which payment "Cancel this payment?" is being asked about. The
+// cards are made anew whenever the list is refreshed, so the question is
+// kept here, by the payment's own name: it neither disappears under the
+// owner nor passes to another payment.
+global CancelQuestion {
+    in-out property <string> asked;
+}
+
 export component ContactPaymentCard inherits Card {
     in property <ContactPayment> payment;
     callback action(string, int);
+    private property <bool> asking: CancelQuestion.asked != "" && CancelQuestion.asked == root.payment.op;
     edge: root.payment.warning == "" ? Theme.line : Theme.warn;
     VerticalLayout {
         padding: 14px;
@@ -87,9 +96,27 @@ export component ContactPaymentCard inherits Card {
             clicked => { root.action(root.payment.op, 2); }
         }
         // 0.4.9A: cancelling stays in view while the payment waits; the ⋯ menu hid it.
-        if root.payment.cancel-expired || root.payment.can-cancel: Btn {
+        // 0.4.9B: a visible button is easy to hit by accident, so it asks first.
+        if (root.payment.cancel-expired || root.payment.can-cancel) && !root.asking: Btn {
             text: @tr("Cancel the payment");
-            clicked => { root.action(root.payment.op, 1); }
+            clicked => { CancelQuestion.asked = root.payment.op; }
+        }
+        if (root.payment.cancel-expired || root.payment.can-cancel) && root.asking: HorizontalLayout {
+            spacing: 8px;
+            Muted {
+                text: @tr("Cancel this payment?");
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+            }
+            Btn {
+                kind: danger;
+                text: @tr("Yes");
+                clicked => { CancelQuestion.asked = ""; root.action(root.payment.op, 1); }
+            }
+            Btn {
+                text: @tr("No");
+                clicked => { CancelQuestion.asked = ""; }
+            }
         }
         if root.payment.bridges: Btn {
             kind: tonal;

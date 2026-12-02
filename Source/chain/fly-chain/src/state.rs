@@ -396,6 +396,21 @@ impl Fetch {
         if self.fault { Took::Fault } else { Took::Restarted }
     }
 
+    /// Whether `from` was asked for just this segment of the state at
+    /// `block` and the answer is still wanted. Nothing changes by asking.
+    pub(crate) fn awaits(&self, from: SocketAddr, block: Hash, piece: &Arrived) -> bool {
+        if self.fault || block != self.block || self.store.is_none() {
+            return false;
+        }
+        let key = match piece {
+            Arrived::Bitmap { segment, .. } => Piece::Bitmap(segment.id()),
+            Arrived::Output(segment) => Piece::Output(segment.id()),
+            Arrived::Rangeproof(segment) => Piece::RangeproofTail(segment.id()),
+            Arrived::Kernel(segment) => Piece::KernelTail(segment.id()),
+        };
+        self.schedule.asked(from, key)
+    }
+
     /// A segment from `from` for the state at `block`.
     pub fn arrived(&mut self, from: SocketAddr, block: Hash, piece: Arrived) -> Took {
         if self.fault {

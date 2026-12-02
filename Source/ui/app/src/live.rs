@@ -1214,13 +1214,14 @@ fn view_address(key: Option<[u8; 32]>, testnet: Option<bool>) -> Option<String> 
 /// `known`: the network this session already learned from the host, kept
 /// when one status answer is missing (a timeout must not blank or flip the
 /// addresses); a status answer that names the network always wins.
-fn gather(client: &Client, chat: Option<String>, known: Option<bool>) -> View {
-    gather_from(chat, known, |method, params| client.call(method, params, QUICK))
+fn gather(client: &Client, chat: Option<String>, known: Option<bool>, opening: bool) -> View {
+    gather_from(chat, known, opening, |method, params| client.call(method, params, QUICK))
 }
 
 fn gather_from(
     chat: Option<String>,
     known: Option<bool>,
+    opening: bool,
     mut call: impl FnMut(&str, Value) -> Result<Value, CallError>,
 ) -> View {
     let mut view = View { testnet: known, ..View::default() };
@@ -1326,12 +1327,6 @@ fn gather_from(
     if let Ok(id) = call("paycore.identity.get", json!({})) {
         view.npub = text(&id, "npub");
     }
-    if let Ok(status) = call("paycore.chain.checkpoint_control", json!({"request":{"action":"status"}})) {
-        view.sync.sync_phases = status.get("sync_phases").and_then(crate::sync::phase_summary);
-        view.sync.genesis = crate::sync::GenesisDetails::read(&status);
-        view.sync.maturity = crate::sync::MaturityDetails::read(&status);
-        view.sync.checkpoint = checkpoint::Summary::read(&status);
-    }
     if let Ok(c) = call("paycore.wallet.chain_status", json!({})) {
         view.signing_wait = SigningWait::read(&c);
         // The wallet serializes one RPC with its sync rounds. A second
@@ -1352,6 +1347,18 @@ fn gather_from(
         if view.sync.state.as_deref() == Some("at_tip") && (view.sync.selected_height.is_none()
             || view.sync.wallet_height != view.sync.selected_height) {
             view.sync.state = Some("behind".into());
+        }
+    }
+    // The chain process answers this one itself, and while it applies its
+    // kept blocks at a start it answers nothing. The balance above is the
+    // wallet's own record and does not wait for it; the first read of an
+    // opening leaves this question out altogether (0.4.9B).
+    if !opening {
+        if let Ok(status) = call("paycore.chain.checkpoint_control", json!({"request":{"action":"status"}})) {
+            view.sync.sync_phases = status.get("sync_phases").and_then(crate::sync::phase_summary);
+            view.sync.genesis = crate::sync::GenesisDetails::read(&status);
+            view.sync.maturity = crate::sync::MaturityDetails::read(&status);
+            view.sync.checkpoint = checkpoint::Summary::read(&status);
         }
     }
     if let Ok(s) = call("paycore.search.status", json!({})) {
@@ -1481,7 +1488,7 @@ fn gather_from(
 
 #[cfg(test)]
 pub(crate) fn auto_receive_fixture(app: &App, info: Option<Value>) {
-    let view = gather_from(None, None, |method, _| match (method, &info) {
+    let view = gather_from(None, None, false, |method, _| match (method, &info) {
         ("paycore.info", Some(info)) => Ok(info.clone()),
         _ => Err(CallError::Timeout),
     });
@@ -3754,7 +3761,9 @@ fn read_wallet(app: &App, after_action: bool) {
     if !with(|f| f.refresh.begin(after_action)) {
         return;
     }
-    spawn(app, chat_work(move |chat, network| gather(&client, chat, network)), |app, view| {
+    // the read an opening waits for asks only what the window needs to appear
+    let first = with(|f| f.open_after_refresh && !f.open_view_ready);
+    spawn(app, chat_work(move |chat, network| gather(&client, chat, network, first)), move |app, view| {
         if !with(|f| f.refresh.finish()) {
             // An action completed during this read. Read its result before drawing.
             refresh(app);
@@ -3792,6 +3801,10 @@ fn read_wallet(app: &App, after_action: bool) {
         if opening {
             with(|f| f.open_view_ready = true);
             finish_open_if_ready(app);
+        }
+        if first {
+            // what the first read left out follows at once
+            refresh(app);
         }
     });
 }
@@ -6221,7 +6234,7 @@ pub fn snapshot_fill(app: &App, program: &Path, args: &[String]) -> Result<Host,
     client.call_secret("host.unlock", json!(null), "password", THROWAWAY, SLOW).map_err(|e| format!("host.unlock: {}", say(&e)))?;
     with(|f| f.client = Some(client.clone()));
     app.set_wallet_name(name(tr("test", "проба")));
-    apply(app, gather(&client, with(|f| f.chat.clone()), with(|f| f.testnet)));
+    apply(app, gather(&client, with(|f| f.chat.clone()), with(|f| f.testnet), false));
     Ok(host)
 }
 
@@ -7365,7 +7378,7 @@ mod snapshot_tests {
                 {"slate_id":"k","status":"confirmed","kernel_height":10}
             ]
         });
-        let view = gather_from(None, None, |method, _| Ok(if method == "paycore.history" { history.clone() } else { Value::Null }));
+        let view = gather_from(None, None, false, |method, _| Ok(if method == "paycore.history" { history.clone() } else { Value::Null }));
         let [held, uncertain, saved] = view.sends.as_slice() else {
             return Err(TestFailure::new("expected three outgoing rows"));
         };
@@ -7387,7 +7400,7 @@ mod snapshot_tests {
         // During the refresh an ordinary sync completes. Before it the
         // balance was seven and the wallet behind, afterwards zero and at tip.
         let mut synchronized = false;
-        let view = gather_from(None, None, |method, _params| {
+        let view = gather_from(None, None, false, |method, _params| {
             let spendable = if synchronized { "0" } else { "7" };
             let balance = json!({"spendable":spendable,"reserved":"0","immature":"0","incomplete":false});
             let status = json!({"state":if synchronized {"at_tip"} else {"behind"},
@@ -7404,6 +7417,36 @@ mod snapshot_tests {
         let seen = view.balance.zip(view.sync.state).map(|(b, state)| (b.0, state));
         assert!(matches!(seen, Some((7, ref s)) if s == "behind")
              || matches!(seen, Some((0, ref s)) if s == "at_tip"), "{seen:?}");
+    }
+
+    /// 0.4.9B: the wallet's own record of the balance is read before the
+    /// question the chain process answers itself, and the first read of an
+    /// opening does not ask that question at all. A chain process busy
+    /// applying its kept blocks does not hold the window back.
+    #[test]
+    fn an_opening_reads_the_balance_without_asking_the_chain_process() {
+        let read = |opening: bool| {
+            let mut asked = Vec::new();
+            let view = gather_from(None, None, opening, |method, _params| {
+                asked.push(method.to_string());
+                match method {
+                    "paycore.wallet.chain_status" => Ok(json!({"state":"unknown",
+                        "balance":{"spendable":"7","reserved":"0","immature":"0","incomplete":false}})),
+                    // the chain process does not answer
+                    "paycore.chain.checkpoint_control" => Err(CallError::Gone),
+                    _ => Ok(Value::Null),
+                }
+            });
+            (view.balance.map(|balance| balance.0), view.sync.state, asked)
+        };
+        let (balance, state, asked) = read(true);
+        assert_eq!((balance, state.as_deref()), (Some(7), Some("unknown")));
+        assert!(!asked.iter().any(|method| method == "paycore.chain.checkpoint_control"), "{asked:?}");
+        let (balance, _, asked) = read(false);
+        assert_eq!(balance, Some(7));
+        let at = |name: &str| asked.iter().position(|method| method == name);
+        assert!(at("paycore.wallet.chain_status").is_some()
+            && at("paycore.wallet.chain_status") < at("paycore.chain.checkpoint_control"), "{asked:?}");
     }
 
     /// The two words asked for are always two different ones among the 24.

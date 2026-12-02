@@ -1540,3 +1540,96 @@ fn instrument_columns_end_on_one_line() -> Result<(), Box<dyn std::error::Error>
     app.hide()?;
     Ok(())
 }
+
+/// 0.4.9B: cancelling a waiting payment to a contact asks first. The
+/// question stays with its payment while the list is refreshed under it,
+/// and does not pass to another payment.
+#[test]
+fn cancelling_a_contact_payment_asks_first() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::cancelling_a_contact_payment_asks_first")? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    let app = screen.open(1280)?;
+    crate::set_language(&app, "en");
+    let asked = Rc::new(RefCell::new(Vec::new()));
+    let log = asked.clone();
+    app.on_contact_payment_action(move |op, which| log.borrow_mut().push((op.to_string(), which)));
+    let payment = |op: &str| crate::ui::ContactPayment {
+        op: op.into(),
+        who: "Anna".into(),
+        status: "Waiting for the reply".into(),
+        amount: "1.5".into(),
+        can_cancel: true,
+        ..Default::default()
+    };
+    app.set_contact_payments(crate::model(vec![payment("first")]));
+    screen.paint(1280);
+    assert!(button(&app, "Yes").is_err());
+    button(&app, "Cancel the payment")?.invoke_accessible_default_action();
+    screen.paint(1280);
+    assert!(asked.borrow().is_empty(), "one press cancels nothing");
+    assert!(button(&app, "Cancel the payment").is_err());
+    button(&app, "No")?.invoke_accessible_default_action();
+    screen.paint(1280);
+    assert!(asked.borrow().is_empty() && button(&app, "Yes").is_err());
+
+    button(&app, "Cancel the payment")?.invoke_accessible_default_action();
+    screen.paint(1280);
+    // the list is read anew under the question
+    app.set_contact_payments(crate::model(vec![payment("first")]));
+    screen.paint(1280);
+    button(&app, "Yes")?;
+    // another payment in its place is not the one that was asked about
+    app.set_contact_payments(crate::model(vec![payment("second")]));
+    screen.paint(1280);
+    assert!(button(&app, "Yes").is_err());
+    button(&app, "Cancel the payment")?.invoke_accessible_default_action();
+    screen.paint(1280);
+    button(&app, "Yes")?.invoke_accessible_default_action();
+    screen.paint(1280);
+    assert_eq!(*asked.borrow(), vec![("second".to_string(), 1)]);
+    button(&app, "Cancel the payment")?;
+    app.hide()?;
+    Ok(())
+}
+
+/// The question and its two answers fit the card on a phone in the wallet's languages.
+#[test]
+fn the_cancel_question_fits_a_phone() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::the_cancel_question_fits_a_phone")? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    let app = screen.open(360)?;
+    app.set_contact_payments(crate::model(vec![crate::ui::ContactPayment {
+        op: "one".into(),
+        who: "Anna".into(),
+        status: "Waiting for the reply".into(),
+        amount: "1.5".into(),
+        can_cancel: true,
+        ..Default::default()
+    }]));
+    for (language, cancel, question, yes, no) in [
+        ("en", "Cancel the payment", "Cancel this payment?", "Yes", "No"),
+        ("ru", "Отменить платёж", "Отменить этот платёж?", "Да", "Нет"),
+        ("de", "Zahlung abbrechen", "Diese Zahlung abbrechen?", "Ja", "Nein"),
+    ] {
+        crate::set_language(&app, language);
+        screen.paint(360);
+        button(&app, cancel)?.invoke_accessible_default_action();
+        screen.paint(360);
+        let asked = ElementHandle::find_by_accessible_label(&app, question).next()
+            .ok_or_else(|| TestFailure::new(format_args!("no question in {language}")))?;
+        let (yes, no) = (button(&app, yes)?, button(&app, no)?);
+        for (name, item) in [("question", &asked), ("yes", &yes), ("no", &no)] {
+            let (x, width) = (item.absolute_position().x, item.size().width);
+            assert!(x >= 0. && x + width <= 360. && width >= 24., "{language}: {name} at {x} is {width} wide");
+        }
+        assert!(asked.absolute_position().x + asked.size().width <= yes.absolute_position().x + 1., "{language}: the question runs under its answers");
+        no.invoke_accessible_default_action();
+        screen.paint(360);
+    }
+    app.hide()?;
+    Ok(())
+}

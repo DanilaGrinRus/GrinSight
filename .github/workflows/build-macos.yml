@@ -1,6 +1,11 @@
 name: Build and check macOS universal DMG
 on:
   workflow_dispatch:
+    inputs:
+      source_tree:
+        description: Reviewed Git tree ID of Source for a signable release
+        type: string
+        required: false
 permissions:
   contents: read
 jobs:
@@ -12,15 +17,25 @@ jobs:
         with:
           persist-credentials: false
       - name: Build both architectures and run the wallet checks
-        # the same module set as the Windows, Android and Linux packages
         env:
+          # the same module set as the Windows, Android and Linux packages
           GRINSIGHT_WITH_EXCHANGE: '1'
-        run: bash Source/build-macos.sh
+          # with the reviewed tree the package is a release one and gets its build record
+          GRINSIGHT_RELEASE_SOURCE_TREE: ${{ inputs.source_tree }}
+        run: |
+          set -e
+          bash_path="$(brew --prefix bash)/bin/bash"
+          if [ ! -x "$bash_path" ]; then
+            HOMEBREW_NO_AUTO_UPDATE=1 brew install bash
+          fi
+          "$bash_path" --version
+          "$bash_path" Source/build-macos.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: GrinSight-macos-universal
           path: |
             Source/dist-macos/*.dmg
+            Source/dist-macos/*.build.txt
             Source/dist-macos/SHA256SUMS.txt
             Source/dist-macos/scenario.log
           if-no-files-found: error

@@ -301,6 +301,13 @@ impl Follow {
         }
     }
 
+    /// Take over from `other`, which follows the same verified chain from
+    /// an older archive header, the blocks that lead from this state to
+    /// its own; see [`Blocks::carry_from`]. True once both are at one header.
+    pub(crate) fn carry_from(&mut self, other: &mut Follow, chain: &HeaderChain, limit: usize) -> Result<bool, AddError> {
+        self.blocks.carry_from(&mut other.blocks, limit, |height| chain.header_at(height))
+    }
+
     /// Make sure what was written is on disk.
     pub fn sync(&mut self) {
         if self.blocks.sync().is_err() {

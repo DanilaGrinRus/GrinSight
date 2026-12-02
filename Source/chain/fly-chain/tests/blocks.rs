@@ -580,6 +580,123 @@ fn the_live_follower_uses_the_new_archive_when_the_old_branch_ends_before_it() -
     Ok(())
 }
 
+/// Once nodes give their state out far enough above the state the blocks
+/// are followed from, the state is collected there anew beside the old
+/// one. It takes the old one's place when the blocks above it have been
+/// applied to it too, and only then are the old files removed. A wallet
+/// that has not read up to the new archive header holds all of that back;
+/// one at the tip notices nothing. A restart begins from the new state.
+#[test]
+fn the_state_is_collected_anew_when_the_archive_is_far_ahead() -> TestResult {
+    use std::sync::atomic::AtomicBool;
+
+    let source = Arc::new(RwLock::new(Source::thin(40)));
+    let node = Node::with_state(&source)?;
+    let dir = data("rolled-state", &source)?;
+    let net = Net::Automated;
+    let root_state = dir.0.join(fly_chain_state::store::FILE_NAME);
+    let root_bodies = dir.0.join(fly_chain_state::blocks::FILE_NAME);
+    let rolled = dir.0.join("rolled-archive-v1");
+    // the first state and its blocks, as an earlier run leaves them
+    let first = apply(&dir, &[node.addr], 60)?;
+    assert_eq!((first.code, number(&first, "blocks:", "base")?), (0, 20), "{}", first.out);
+    let (old_state, old_bodies) = (std::fs::read(&root_state).checked()?, std::fs::read(&root_bodies).checked()?);
+    let stop = Arc::new(AtomicBool::new(false));
+    // 20 blocks instead of a week's worth. The test network carries only
+    // small segments, and every block mined on top of the thin chain leaves
+    // one more range proof in the state: the new archive header stays low.
+    let sending = fly_chain::Sending { roll_after: Some(20), ..Default::default() };
+    let (view, events, worker) = fly_chain::start(
+        net, net.genesis_hash(), dir.0.clone(), vec![node.addr.to_string()], sending, stop.clone(),
+    ).checked()?;
+    let checked = (|| -> TestResult {
+        let at_tip = |height: u64, base: u64| -> TestResult<bool> {
+            Ok(view.lock().checked()?.blocks.as_ref().is_some_and(|blocks| blocks.at_tip && blocks.height == height && blocks.base == base))
+        };
+        let grow = |count: u64| -> TestResult<Vec<grin_core::core::BlockHeader>> {
+            let headers = {
+                let mut source = source.write().checked()?;
+                source.grow(count);
+                source.headers()
+            };
+            node.set(&headers)?;
+            node.announce()?;
+            Ok(headers)
+        };
+        wait_for("the first state and its blocks", || at_tip(40, 20))?;
+        let mut feed = fly_chain::feed::Feed::new(view.clone(), events);
+        let old_anchor = Tip { height: 20, hash: hash_bytes(&source.read().checked()?.archive()) };
+        let read_to = |feed: &mut fly_chain::feed::Feed, mut at: Tip, limit: u64| -> TestResult<Tip> {
+            while at.height < limit {
+                match feed.next(Some(at)).checked()? {
+                    Step::Block(facts) => at = Tip { height: facts.height, hash: facts.hash },
+                    Step::Nothing => break,
+                    other => return Err(TestFailure::new(format_args!("unexpected step {other:?}"))),
+                }
+            }
+            Ok(at)
+        };
+        // the wallet has read to 35
+        let wallet = read_to(&mut feed, old_anchor, 35)?;
+        assert_eq!(wallet.height, 35);
+
+        // Nodes give their state out at 30 now: not yet 20 above the state at 20.
+        grow(10)?;
+        wait_for("the blocks to 50", || at_tip(50, 20))?;
+        std::thread::sleep(Duration::from_secs(2));
+        assert!(at_tip(50, 20)? && !rolled.exists(), "the archive header is not far enough ahead yet");
+
+        // At 40 they are. But the wallet still stands at 35, below it.
+        let headers = grow(10)?;
+        wait_for("the blocks to 60", || at_tip(60, 20))?;
+        std::thread::sleep(Duration::from_secs(2));
+        assert!(at_tip(60, 20)? && !rolled.exists(), "nothing moves under a wallet that reads below the new archive header");
+        assert!(root_state.exists() && root_bodies.exists());
+
+        // The wallet reads on to the tip, and the state is collected anew.
+        let wallet = read_to(&mut feed, wallet, u64::MAX)?;
+        assert_eq!(wallet.height, 60);
+        wait_for("the state collected anew to take over", || at_tip(60, 40))?;
+        let new_anchor = Tip { height: 40, hash: hash_bytes(headers.get(40).checked()?) };
+        {
+            let view = view.lock().checked()?;
+            let state = view.state.as_ref().checked()?;
+            assert!(state.complete && (state.height, state.hash) == (new_anchor.height, new_anchor.hash));
+        }
+        assert_eq!(feed.next(Some(wallet)), Ok(Step::Nothing));
+        // the blocks above the new header are served from the new file
+        let at_50 = Tip { height: 50, hash: hash_bytes(headers.get(50).checked()?) };
+        let Ok(Step::Block(facts)) = feed.next(Some(at_50)) else { return Err(TestFailure::new("expected block 51")) };
+        assert_eq!((facts.height, facts.hash), (51, hash_bytes(headers.get(51).checked()?)));
+        // and a wallet from below it is sent to the new archive header
+        assert_eq!(feed.next(Some(old_anchor)), Ok(Step::ReanchorExtending(new_anchor)));
+        assert!(!root_state.exists() && !root_bodies.exists(), "the old files are removed once the new state is in use");
+        assert!(rolled.join("live-archive").is_file() && rolled.join(fly_chain_state::store::FILE_NAME).is_file());
+
+        // new blocks are asked for and applied as before
+        grow(3)?;
+        wait_for("the blocks after the change", || at_tip(63, 40))?;
+        Ok(())
+    })();
+    stop.store(true, Ordering::Relaxed);
+    worker.join().checked()?;
+    checked?;
+
+    // A run that ended after the new state took over and before the old
+    // files were removed leaves both. A restart finds the new state and
+    // its blocks, with or without a node, and removes the old files then.
+    std::fs::write(&root_state, old_state).checked()?;
+    std::fs::write(&root_bodies, old_bodies).checked()?;
+    let alone = apply(&dir, &[], 5)?;
+    assert_eq!((alone.code, number(&alone, "blocks:", "base")?, number(&alone, "blocks:", "kept")?), (1, 40, 23), "{}", alone.out);
+    assert!(!root_state.exists() && !root_bodies.exists());
+    let again = apply(&dir, &[node.addr], 60)?;
+    assert_eq!(again.code, 0, "{}", again.out);
+    assert_eq!((number(&again, "applied:", "height")?, number(&again, "applied:", "base")?), (63, 40));
+    assert!(!root_state.exists());
+    Ok(())
+}
+
 #[test]
 fn rotation_retries_after_the_inactive_directory_becomes_available() -> TestResult {
     use std::sync::atomic::AtomicBool;
