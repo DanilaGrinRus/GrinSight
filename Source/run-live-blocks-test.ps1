@@ -13,7 +13,7 @@
 # nothing. Writes one log next to this script. Headers, state and blocks are kept in target\live-headers (the
 # same directory the other live tests use), so what they collected is not fetched again, and a second run
 # shows what a restart finds ("blocks: ... kept=...").
-param([ValidateSet('both', 'test', 'main')][string]$Network = 'both', [string[]]$Peer = @(), [int]$Seconds = 3600)
+param([ValidateSet('both', 'test', 'main')][string]$Network = 'both', [string[]]$Peer = @(), [int]$Seconds = 3600, [int]$RollAfter = 0)
 $ErrorActionPreference = 'Continue'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $stamp = Get-Date -Format 'yyyyMMdd-HHmm'
@@ -53,20 +53,25 @@ foreach ($net in $nets) {
     New-Item -ItemType Directory -Force -Path $data | Out-Null
     $arguments = @('blocks', '--network', $net, '--data', $data, '--seconds', "$Seconds")
     foreach ($p in $Peer) { $arguments += @('--peer', $p) }
+    # a trial of collecting the state anew: the archive block need be only this many blocks above the state
+    # (a week's worth otherwise), and the run goes on until the new state is in use
+    if ($RollAfter -gt 0) { $arguments += @('--roll-after', "$RollAfter") }
     Say "=== $net ==="
     $started = Get-Date
     & $exe @arguments 2>&1 | ForEach-Object { Say "$_" }
     $code = $LASTEXITCODE
     $secs = [int]((Get-Date) - $started).TotalSeconds
     Say "exit=$code seconds=$secs"
-    $file = Join-Path $data 'blocks.dat'
-    $size = if (Test-Path $file) { (Get-Item $file).Length } else { 0 }
+    # since 0.4.9B the state in use, with its blocks, may live in a folder of its own
+    $file = @($data, (Join-Path $data 'rolled-archive-v1'), (Join-Path $data 'staged-archive-v1')) | ForEach-Object { Join-Path $_ 'blocks.dat' } |
+        Where-Object { Test-Path $_ } | Sort-Object { (Get-Item $_).LastWriteTimeUtc } | Select-Object -Last 1
+    $size = if ($file) { (Get-Item $file).Length } else { 0 }
     $summary += "$net exit=$code seconds=$secs blocks_file_bytes=$size"
 }
 Say "=== summary ==="
 $summary | ForEach-Object { Say $_ }
 # read the log to the end first: writing into it while it is being read would never finish
-$lines = @(Select-String -Path $log -Pattern '^(start|opened|synced|state|blocks|applied|timeout|failed):' | ForEach-Object { $_.Line })
+$lines = @(Select-String -Path $log -Pattern '^(start|opened|synced|state|blocks|rolled|applied|timeout|failed):' | ForEach-Object { $_.Line })
 $lines | ForEach-Object { Say $_ }
 Say "finished $(Get-Date -Format s)"
 Write-Host ""

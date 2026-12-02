@@ -6360,3 +6360,6 @@ msgstr "区块直接下载；付款和消息通过 Tor"
 #. runtime
 msgid "Tor is switched in the Network window: choose a way there or work directly."
 msgstr "Tor 在“网络”窗口中切换：请在那里选择连接方式或直接连接。"
+
+msgid "Cancel this payment?"
+msgstr "取消这笔付款？"

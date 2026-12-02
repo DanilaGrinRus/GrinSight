@@ -258,6 +258,9 @@ pub struct Sending {
     /// The user wants headers, state and blocks fetched through Tor too.
     /// Otherwise a wallet syncs directly and only sends transactions through Tor.
     pub sync_over_tor: bool,
+    /// For trials and tests only: collect the state anew once nodes give
+    /// theirs out this many blocks above it. None: a week's worth.
+    pub roll_after: Option<u64>,
 }
 
 /// Start the node on a thread of its own. `genesis` is the genesis hash the
@@ -335,6 +338,7 @@ fn start_with(
         retired_points,
         direct_post: !route_fixed && sending.direct_post,
         tor_off: sending.tor_off,
+        roll_after: sending.roll_after,
         tor_bridges: sending.tor_bridges,
         route,
         route_fixed,

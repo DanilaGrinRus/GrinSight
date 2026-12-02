@@ -892,7 +892,9 @@ pub(super) fn tick(app: &App) {
             m.set_glaux_ready(g.get_enabled() && !g.get_advertise().is_empty());
             let feed_age =
                 unix_now().saturating_sub(STATE.with_borrow(|state| state.feed_loaded_at));
-            if m.get_board_enabled() && m.get_tab() != 0 && feed_age >= 5 {
+            // 0.4.9B: since the board sits in a block of the main page its tab stays chosen, so the
+            // feed is re-read only while that page is the one on screen.
+            if m.get_board_enabled() && m.get_tab() != 0 && app.get_page() == 1 && feed_age >= 5 {
                 load_feed(app);
             }
             if m.get_board_enabled() && !m.get_thread_listing().is_empty() {

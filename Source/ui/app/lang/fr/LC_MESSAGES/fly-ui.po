@@ -6360,3 +6360,6 @@ msgstr "les blocs arrivent en direct ; paiements et messages passent par Tor"
 #. runtime
 msgid "Tor is switched in the Network window: choose a way there or work directly."
 msgstr "Tor se règle dans la fenêtre « Réseau » : choisissez-y une voie ou le travail direct."
+
+msgid "Cancel this payment?"
+msgstr "Annuler ce paiement ?"

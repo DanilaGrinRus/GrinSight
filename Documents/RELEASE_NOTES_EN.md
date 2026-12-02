@@ -1,3 +1,11 @@
+# GrinSight 0.4.9B
+
+The chain state is collected anew about once a week, so the file of blocks and the start no longer grow without end. The main window opens at once with the last known balance and does not wait for the chain process to apply its kept blocks; sending still waits for the check. "Cancel the payment" asks first.
+
+[Release notes](RELEASE-0.4.9B.md)
+
+---
+
 # GrinSight 0.4.9A
 
 The chain syncs directly again while payments and messages stay on Tor, the connection check is patient with Snowflake, and sign-in no longer stalls. The Instrument theme in four colours, chat and board side by side in the main window, a lighter start, a two-tap payment to a contact, and Linux packages again.

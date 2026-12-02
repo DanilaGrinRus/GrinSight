@@ -41,6 +41,7 @@ mod historical_runs;
 mod kernel_history;
 mod checkpoints;
 mod cursor_history;
+mod rolling;
 pub(crate) use checkpoints::WaypointState;
 
 /// Peers kept connected.
@@ -135,6 +136,8 @@ pub struct Settings {
     pub tor_bridges: String,
     pub(crate) route: crate::net::Route,
     pub(crate) route_fixed: bool,
+    /// For trials: see [`crate::Sending::roll_after`].
+    pub(crate) roll_after: Option<u64>,
 }
 
 /// What the rest of the process may know about the node. A copy, renewed
@@ -517,6 +520,12 @@ struct Node {
     no_state_node_since: Option<Instant>,
     follow: Option<Follow>,
     prefetched: Option<crate::follow::BodyQueue>,
+    /// The state being collected anew at a later archive header.
+    rolling: Option<rolling::Rolling>,
+    roll_retry: Option<Instant>,
+    roll_after: Option<u64>,
+    /// The height the wallet last asked from; none if it has not asked in this run.
+    wallet_at: Option<u64>,
     body_turn: bool,
     /// Why the blocks cannot be followed, if they cannot.
     blocks_note: Option<String>,
@@ -636,7 +645,8 @@ impl Node {
         let gap_ok = link.last_bulk.is_none_or(|last| now.saturating_duration_since(last) >= REQUEST_GAP);
         let bodies = self.follow.as_ref().map(|f| &f.queue).or(self.prefetched.as_ref())
             .map_or(0, |q| q.outstanding(addr));
-        let state = self.fetch.as_ref().map_or(0, |f| f.outstanding(addr));
+        let state = self.fetch.as_ref().map_or(0, |f| f.outstanding(addr))
+            .saturating_add(self.rolling.as_ref().map_or(0, |rolling| rolling.outstanding(addr)));
         let discovery = usize::from(link.discovery_ticket.load(Ordering::Acquire));
         let headers = usize::from(self.asked.is_some_and(|pending| pending.addr == addr)
             || self.transfer_run.as_ref().is_some_and(|run| run.uses(addr)));
@@ -675,6 +685,9 @@ impl Node {
         }
         if let Some(fetch) = &mut self.fetch {
             fetch.forget(addr);
+        }
+        if let Some(rolling) = &mut self.rolling {
+            rolling.forget(addr);
         }
         if let Some(queue) = self.body_queue() {
             queue.forget(addr);
@@ -1027,6 +1040,8 @@ impl Node {
             Event::CheckedBodies(queued) => queued.store(false, Ordering::Release),
             Event::Surveyed(news) => self.surveyed(&news),
             Event::Ask { at, reply } => {
+                // a wallet with no position yet begins at the archive header
+                self.wallet_at = Some(at.map_or(0, |tip| tip.height));
                 let at_tip = self.at_tip();
                 let displaced = self.cursor_history.displaced(at, &self.chain);
                 let answer = match self.follow.as_mut().filter(|_| !self.waypoint.conflict()) {
@@ -1141,6 +1156,17 @@ impl Node {
             Event::Segment { from, block, piece } => {
                 crate::adapter::count_down(&self.waiting_segments);
                 if !self.links.iter().any(|l| l.addr == from) {
+                    return;
+                }
+                // what was asked for the state that is collected anew goes there
+                if let Some(rolling) = self.rolling.as_mut().filter(|rolling| rolling.awaits(from, block, &piece)) {
+                    if rolling.arrived(from, block, piece) == Took::Invalid {
+                        self.remark = Some((
+                            "a node sent a piece of the state that does not fit the verified header; it was left".to_string(),
+                            Instant::now(),
+                        ));
+                        self.leave(from, true, "an invalid segment");
+                    }
                     return;
                 }
                 if self.follow.is_some() && matches!(&piece, Arrived::Kernel(_)) {
@@ -1271,6 +1297,30 @@ impl Node {
         let dir = self.data_dir.clone();
         let cached = Store::peek(&dir)?;
         self.state_note = None;
+        // A state that took an older one's place is the one in use,
+        // wherever its directory is.
+        if self.fetch.is_none() && self.follow.is_none() {
+            if let Some((marked, header)) = self.marked_archive()? {
+                if self.open_state(&marked, header, false) {
+                    return Ok(retry);
+                }
+                if let Some(fetch) = &self.fetch {
+                    if !fetch.complete() {
+                        // damaged since: it is collected on, and marked again when it is whole
+                        Self::unmark(&marked);
+                    }
+                    // what the data directory itself holds is judged as ever
+                    return Ok(match cached {
+                        Some((height, _)) if height > self.chain.tip().height => CachedArchive::Ahead(height),
+                        Some((height, hash)) => match self.chain.header_at(height)? {
+                            Some(header) if header.hash() != hash => CachedArchive::OtherBranch,
+                            _ => CachedArchive::Checked,
+                        },
+                        None => CachedArchive::Checked,
+                    });
+                }
+            }
+        }
         let result = match cached {
             Some((height, _)) if height > self.chain.tip().height => CachedArchive::Ahead(height),
             Some((height, hash)) => match self.chain.header_at(height)? {
@@ -1428,6 +1478,8 @@ impl Node {
                     }
                     self.follow = Some(follow);
                     self.blocks_note = None;
+                    // written down for the next start; states of this chain below it have had their day
+                    self.settled_in(&dir);
                 }
                 Err(BlocksError::NotOurs) => {
                     self.blocks_note =
@@ -1869,6 +1921,7 @@ impl Node {
             self.tend_blocks(now);
         }
         self.tend_old(now);
+        self.tend_rolling(now);
         self.tend_kernel_history(now);
         if !transfer_waited {
             self.tend_history_transfer(now);
@@ -2429,6 +2482,10 @@ fn run_generation(
         no_state_node_since: None,
         follow: None,
         prefetched: None,
+        rolling: None,
+        roll_retry: None,
+        roll_after: settings.roll_after.filter(|blocks| *blocks > 0),
+        wallet_at: None,
         body_turn: false,
         blocks_note: None,
         maturity_failure: None,

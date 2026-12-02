@@ -6360,3 +6360,6 @@ msgstr "ブロックは直接取得し、支払いとメッセージは Tor を�
 #. runtime
 msgid "Tor is switched in the Network window: choose a way there or work directly."
 msgstr "Tor は「ネットワーク」ウィンドウで切り替えます。そこで接続方法か直接接続を選んでください。"
+
+msgid "Cancel this payment?"
+msgstr "この支払いをキャンセルしますか？"

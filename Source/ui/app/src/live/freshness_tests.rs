@@ -22,7 +22,7 @@ fn refresh(app: &App, history: &str, host_report: &str, wallet: Wallet) {
     let report = format!("headers verified to {HEIGHT} from {history}; blocks applied to the tip, {HEIGHT}; {host_report}");
     let mut wallet_reads = 0u32;
     let mut split_method = None;
-    let view = gather_from(None, Some(false), |method, _| {
+    let view = gather_from(None, Some(false), false, |method, _| {
         Ok(match method {
             "host.status" => {
                 json!({"network":"main","chain":{"configured":true,"phase":"ready","problem":report}})
