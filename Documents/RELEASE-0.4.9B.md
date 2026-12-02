@@ -2,7 +2,7 @@
 
 ## English
 
-0.4.9B follows 0.4.9A on the same platforms (Windows, Android, Linux; macOS stays on 0.4.8A until its build is ready). It finishes what 0.4.9A left open in the chain process and at sign-in.
+0.4.9B follows 0.4.9A on Windows, Android and Linux, and macOS has a package again (its last one was 0.4.8A). It finishes what 0.4.9A left open in the chain process and at sign-in.
 
 ### Chain
 
@@ -32,12 +32,13 @@
 ### Not checked
 
 - A week passing in a running wallet: the trial lowered the threshold instead of waiting.
+- The macOS package on anyone's own Mac: it was built and put through the package checks (106 of 106) on GitHub's machine only.
 - The APK on a real phone; the new start and the weekly collection on a live wallet with funds.
 - No independent human cryptographic audit.
 
 ## Русский
 
-0.4.9B идёт за 0.4.9A на тех же системах (Windows, Android, Linux; macOS остаётся на 0.4.8A, пока не готова её сборка). Выпуск доделывает то, что 0.4.9A оставил в процессе цепи и при входе.
+0.4.9B идёт за 0.4.9A на Windows, Android и Linux, и у macOS снова есть пакет (прошлый был 0.4.8A). Выпуск доделывает то, что 0.4.9A оставил в процессе цепи и при входе.
 
 ### Цепь
 
@@ -67,5 +68,6 @@
 ### Не проверено
 
 - Неделя работы настоящего кошелька: в пробе порог снижали, а не ждали.
+- Пакет macOS на чьём-либо своём Mac: он собран и прошёл проверки пакета (106 из 106) только на машине GitHub.
 - APK на настоящем телефоне; новый вход и еженедельный сбор на живом кошельке с деньгами.
 - Независимого криптографического аудита человеком не было.

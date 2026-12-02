@@ -13,7 +13,7 @@
 | Система | Пакет |
 |---|---|
 | Windows 10/11 x64 | [Установщик](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9B/GrinSight-0.4.9B-windows-x64-setup.exe) · [Переносная версия](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9B/GrinSight-0.4.9B-windows-x64-portable.exe) |
-| macOS 11+, Apple silicon и Intel, без мостов Tor | пока 0.4.8A: [DMG](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.8A/GrinSight-0.4.8A-macos-universal.dmg); сборка 0.4.9B для Mac — позже |
+| macOS 11+, Apple silicon и Intel, без мостов Tor | [DMG](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9B/GrinSight-0.4.9B-macos-universal.dmg) |
 | Linux x86_64, glibc 2.28+ | [.deb](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9B/GrinSight-0.4.9B-linux-amd64.deb) · [.rpm](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9B/GrinSight-0.4.9B-linux-x86_64.rpm) · [.tar.gz](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9B/GrinSight-0.4.9B-linux-x86_64.tar.gz) |
 | Android 8+, arm64 | [APK](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9B/GrinSight-0.4.9B-android-arm64.apk) |
 

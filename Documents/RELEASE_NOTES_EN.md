@@ -1,6 +1,6 @@
 # GrinSight 0.4.9B
 
-The chain state is collected anew about once a week, so the file of blocks and the start no longer grow without end. The main window opens at once with the last known balance and does not wait for the chain process to apply its kept blocks; sending still waits for the check. "Cancel the payment" asks first.
+The chain state is collected anew about once a week, so the file of blocks and the start no longer grow without end. The main window opens at once with the last known balance and does not wait for the chain process to apply its kept blocks; sending still waits for the check. "Cancel the payment" asks first. There is a macOS package again.
 
 [Release notes](RELEASE-0.4.9B.md)
 

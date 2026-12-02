@@ -13,7 +13,7 @@ A light Grin wallet that verifies the chain itself, on your device. It checks th
 | System | Package |
 |---|---|
 | Windows 10/11 x64 | [Installer](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9B/GrinSight-0.4.9B-windows-x64-setup.exe) · [Portable](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9B/GrinSight-0.4.9B-windows-x64-portable.exe) |
-| macOS 11+, Apple silicon and Intel, no Tor bridges | still 0.4.8A: [DMG](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.8A/GrinSight-0.4.8A-macos-universal.dmg); the 0.4.9B Mac build comes later |
+| macOS 11+, Apple silicon and Intel, no Tor bridges | [DMG](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9B/GrinSight-0.4.9B-macos-universal.dmg) |
 | Linux x86_64, glibc 2.28+ | [.deb](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9B/GrinSight-0.4.9B-linux-amd64.deb) · [.rpm](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9B/GrinSight-0.4.9B-linux-x86_64.rpm) · [.tar.gz](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9B/GrinSight-0.4.9B-linux-x86_64.tar.gz) |
 | Android 8+, arm64 | [APK](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9B/GrinSight-0.4.9B-android-arm64.apk) |
 
