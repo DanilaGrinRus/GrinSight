@@ -1,0 +1,22 @@
+[package]
+name = "fly-chain-gpu-point"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Experimental CPU verification of recursive Grin header-history points"
+
+[lib]
+name = "gpu_point"
+
+[dependencies]
+bincode = "=1.3.3"
+blake2 = { package = "blake2-rfc", version = "0.2" }
+fly-chain-headers = { path = "../headers" }
+grin_core = { path = "../../vendor/grin/core" }
+risc0-zkvm = { version = "=3.1.0", default-features = false, features = ["std", "disable-dev-mode"] }
+tempfile = "3"
+
+[target.'cfg(windows)'.dependencies]
+risc0-zkvm-platform = { version = "=2.2.3", default-features = false, features = ["export-syscalls"] }
+
+[workspace]
