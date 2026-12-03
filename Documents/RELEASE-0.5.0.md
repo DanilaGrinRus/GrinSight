@@ -35,7 +35,8 @@
 
 - Automated tests: the window (221 unit tests, 303 layout tests), the wallet core, the bridge, the wallet process (among them two wallets in one process: the message key leaves one only for its password and enters the other only for its own; a wrong password, a request made directly and a malformed key are refused), the updater (the macOS package follows the processor), the Android Java code. New layout tests: the short list keeps its buttons whole; comparing the check code opens on the check itself; a contact card goes to a file and comes back from one; the message key is shown and brought under the password; replies waiting on the board are counted where the board is reached.
 - The scenario with the real wallet process, 118 steps, among them: a wrong password shows no message key; the key is shown for the password; closing drops it from the window; the wallet's own key is not taken again.
-- The APK of the trial build of 0.5.0 (arm64 only) on an Android emulator through the arm64 translation: installation, the chosen processor, three starts of the app and its service, a replaced child process, the window closed to screenshots.
+- The packages are built from one Source tree, `95f72a3802ae49b6f9f457eb5c4b4d1819c1789c`, after the full checks before a release passed (18 of 18): Windows and Linux on the build machine, Android with the offline crate set of the fingerprint above, macOS in GitHub Actions, where the same scenario of 118 steps passed on a Mac too. Each package has its build record.
+- The release APK on an Android emulator through the arm64 translation: installation, the chosen processor, three starts of the app and its service, a replaced child process, the window closed to screenshots. The start check ran apart from the build: within the build the emulator exited before booting three times in a row, right after the Linux build had used WSL on the same machine; a few minutes later the same check of the committed tree passed on the first try.
 
 ### Not checked
 
@@ -82,7 +83,8 @@
 
 - Автоматические тесты: окно (221 модульный тест, 303 теста раскладки), ядро кошелька, мост, процесс кошелька (среди них два кошелька в одном процессе: ключ сообщений уходит из одного только по его паролю и входит в другой только по своему; неверный пароль, прямой запрос и испорченный ключ отклоняются), обновлялка (пакет macOS по процессору), Java-код Android. Новые тесты раскладки: короткий список не обрезает кнопки; сверка кода открывается на самой сверке; визитка уходит в файл и возвращается из него; ключ сообщений показывается и приносится по паролю; непросмотренные ответы доски считаются там, откуда в доску попадают.
 - Сценарий с настоящим процессом кошелька, 118 шагов, среди них: неверный пароль ключ не показывает; по паролю ключ показан; закрытие убирает его из окна; свой же ключ второй раз не принимается.
-- APK пробной сборки 0.5.0 (только arm64) на эмуляторе Android через трансляцию arm64: установка, выбранный процессор, три запуска приложения и службы, замена дочернего процесса, окно закрыто для снимков.
+- Пакеты собраны из одного дерева исходников `95f72a3802ae49b6f9f457eb5c4b4d1819c1789c` после того, как прошли все проверки перед выпуском (18 из 18): Windows и Linux на сборочной машине, Android с офлайн-набором крейтов указанного выше отпечатка, macOS в GitHub Actions, где тот же сценарий из 118 шагов прошёл и на Mac. У каждого пакета есть квитанция сборки.
+- Выпускной APK на эмуляторе Android через трансляцию arm64: установка, выбранный процессор, три запуска приложения и службы, замена дочернего процесса, окно закрыто для снимков. Проверка запуска шла отдельно от сборки: внутри сборки эмулятор три раза подряд закрывался до загрузки сразу после того, как сборка Linux пользовалась WSL на той же машине; через несколько минут та же проверка закоммиченного дерева прошла с первой попытки.
 
 ### Не проверено
 
