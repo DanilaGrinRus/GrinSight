@@ -20,10 +20,14 @@ export component Field inherits VerticalLayout {
     in property <bool> enabled: true;
     in property <length> input-height: 46px;
     in property <length> input-font-size: 15px;
+    in property <string> input-label: root.label != "" ? root.label : root.hint;
+    in property <string> suffix;
     // a button that puts what was copied elsewhere into the field (O62)
     in property <bool> with-paste: false;
     in-out property <string> text;
     callback accepted();
+    callback filter-edit(string) -> string;
+    filter-edit(value) => { value }
     spacing: 4px;
     public function focus-it() { ti.focus(); }
     public function clear() { root.text = ""; }
@@ -45,7 +49,7 @@ export component Field inherits VerticalLayout {
         // stays in sight; without that the end of a long line is typed blind.
         view := Rectangle {
             x: 12px;
-            width: parent.width - 24px - (root.with-paste ? paste.width + 6px : 0px);
+            width: parent.width - 24px - (root.with-paste ? paste.width + 6px : 0px) - (root.suffix == "" ? 0px : unit.preferred-width + 6px);
             height: parent.height;
             clip: true;
             ti := TextInput {
@@ -71,8 +75,12 @@ export component Field inherits VerticalLayout {
                 font-size: root.input-font-size;
                 font-family: root.mono ? "DejaVu Sans Mono" : "Inter";
                 text <=> root.text;
-                accessible-label: root.label != "" ? root.label : root.hint;
+                accessible-label: root.input-label;
                 accepted => { root.accepted(); }
+                edited => {
+                    let filtered = root.filter-edit(self.text);
+                    if filtered != self.text { self.text = filtered; }
+                }
                 // Ctrl+V and Ctrl+A under a Cyrillic layout: the key gives «м», not "v"
                 key-pressed(event) => {
                     if (event.modifiers.control && !event.modifiers.shift && !event.modifiers.alt) {
@@ -96,6 +104,15 @@ export component Field inherits VerticalLayout {
             text: @tr("Paste");
             // what was in the field goes, what was copied comes
             clicked => { ti.focus(); ti.select-all(); ti.paste(); }
+        }
+        unit := Text {
+            text: root.suffix;
+            visible: root.suffix != "";
+            x: view.x + view.width + 6px;
+            height: parent.height;
+            color: Theme.muted;
+            font-size: 14px;
+            vertical-alignment: center;
         }
         if root.text == "": Text {
             x: 12px;
@@ -1168,6 +1185,17 @@ export component SendSheet inherits Sheet {
     in property <bool> quote-ready;
     in property <string> quote-line;
     in property <string> quote-note;
+    pure callback limit-precision(string) -> string;
+    callback use-share(string) -> bool;
+    private property <string> share;
+    private property <bool> share-valid: true;
+    private property <string> share-base: root.picked-sum != "" ? root.picked-sum : root.spendable;
+    private property <bool> can-use-share: !root.busy && !root.picker-open
+        && root.share-base != "" && root.share-base != "0.00" && root.share-base != "—";
+    function choose-share(value: string) {
+        root.share = value;
+        root.share-valid = root.use-share(value);
+    }
     private property <bool> can-prepare: !root.busy && !root.picker-open && root.quote-ready && !root.contact-waiting
         && (root.to < 0 || root.selected-delivery);
     in-out property <int> to: -1;
@@ -1340,7 +1368,52 @@ export component SendSheet inherits Sheet {
         input-font-size: Theme.instrument ? 28px : 15px;
         read-only: root.busy;
         text <=> root.amount;
+        filter-edit(value) => {
+            root.share = "";
+            root.share-valid = true;
+            return root.limit-precision(value);
+        }
     }
+    if !root.retrying: HorizontalLayout {
+        spacing: 6px;
+        alignment: start;
+        send-share-field := Field {
+            input-label: @tr("Percentage of available funds");
+            suffix: "%";
+            width: 78px;
+            input-height: Device.phone ? 44px : 36px;
+            mono: true;
+            enabled: root.can-use-share;
+            text <=> root.share;
+            filter-edit(value) => {
+                let filtered = root.limit-precision(value);
+                root.share-valid = root.use-share(filtered);
+                return filtered;
+            }
+        }
+        send-share-ten := Btn {
+            text: "10%";
+            size: S;
+            accessible-label: @tr("Use {}% of available funds", 10);
+            enabled: root.can-use-share;
+            clicked => { root.choose-share("10"); }
+        }
+        send-share-twenty-five := Btn {
+            text: "25%";
+            size: S;
+            accessible-label: @tr("Use {}% of available funds", 25);
+            enabled: root.can-use-share;
+            clicked => { root.choose-share("25"); }
+        }
+        send-all-funds := Btn {
+            size: S;
+            leading-icon: Device.phone ? "" : Icons.outgoing-payment;
+            text: @tr("Send all");
+            enabled: root.can-use-share;
+            clicked => { root.choose-share("100"); }
+        }
+    }
+    if !root.share-valid: Text { text: @tr("Enter a percentage from 0 to 100"); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
     if root.quote-line != "": send-fee-summary := Muted { text: root.quote-line; color: Theme.text; }
     if root.quote-note != "": Muted { text: root.quote-note; color: root.quote-ready ? Theme.muted : Theme.warn; }
     if !root.compact: Muted { text: @tr("Available ") + root.spendable + " GRIN"; font-size: 12px; }

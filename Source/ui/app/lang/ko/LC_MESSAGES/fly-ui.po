@@ -6734,3 +6734,18 @@ msgstr "저장할 내용이 없습니다"
 #. runtime
 msgid "No window to choose a place, and no Downloads folder"
 msgstr "저장 위치를 고를 창도, 다운로드 폴더도 없습니다"
+
+msgid "Percentage of available funds"
+msgstr "사용 가능 금액의 비율"
+
+msgid "Use {}% of available funds"
+msgstr "사용 가능 금액의 {}% 사용"
+
+msgid "Send all"
+msgstr "전액 보내기"
+
+msgid "Enter a percentage from 0 to 100"
+msgstr "0에서 100 사이의 비율을 입력하세요"
+
+msgid "New message about a listing"
+msgstr "게시물에 새 메시지가 있습니다"

@@ -77,6 +77,9 @@ impl Preview {
 }
 
 pub(super) fn attach(app: &App) {
+    app.on_limit_send_precision(|typed| limit_precision(&typed).into());
+    let share_app = app.as_weak();
+    app.on_use_send_share(move |typed| share_app.upgrade().is_some_and(|app| use_share(&app, &typed)));
     let weak = app.as_weak();
     let timer = slint::Timer::default();
     app.on_send_quote(move || {
@@ -87,6 +90,57 @@ pub(super) fn attach(app: &App) {
             }
         });
     });
+}
+
+fn limit_precision(typed: &str) -> String {
+    let mut after_separator = false;
+    let mut digits = 0u8;
+    typed.chars().filter(|ch| {
+        if matches!(*ch, '.' | ',') {
+            after_separator = true;
+        }
+        if after_separator && ch.is_ascii_digit() {
+            digits = digits.saturating_add(1);
+            return digits <= 9;
+        }
+        true
+    }).collect()
+}
+
+const FULL_SHARE: u64 = 100 * fly_safe_display::NANO;
+
+fn share_amount(available: u64, share: u64) -> Option<u64> {
+    if share > FULL_SHARE { return None; }
+    let product = u128::from(available).checked_mul(u128::from(share))?;
+    u64::try_from(product.checked_div(u128::from(FULL_SHARE))?).ok()
+}
+
+fn use_share(app: &App, typed: &str) -> bool {
+    if app.get_sheet() != 1 || app.get_sheet_busy() || app.get_send_contact_retry() { return false; }
+    if typed.trim().is_empty() { return true; }
+    let share = match super::parse_amount(typed) {
+        Ok(value) if value <= FULL_SHARE => value,
+        Err(super::AmountError::Zero) => 0,
+        _ => {
+            app.set_send_quote_ready(false);
+            app.set_send_amount(SharedString::new());
+            return false;
+        }
+    };
+    let picked = app.get_picked_sum();
+    let base = if picked.is_empty() { app.get_balance() } else { picked };
+    let available = super::parse_amount(&base).unwrap_or_default();
+    let value = share_amount(available, share).unwrap_or_default();
+    let text: SharedString = if value > 0 { amount(value).into() } else { SharedString::new() };
+    let include_fee = share == FULL_SHARE && value > 0 && !app.get_send_includes_fee();
+    if include_fee || text != app.get_send_amount() {
+        app.set_send_quote_ready(false);
+    }
+    if include_fee {
+        app.set_send_includes_fee(true);
+    }
+    app.set_send_amount(text);
+    true
 }
 
 fn clear(app: &App, message: &str) {
@@ -262,4 +316,22 @@ fn failed_quote_does_not_stall_an_unchanged_form() {
     assert!(!preview.covers(Some(&request), retry_after.unwrap_or(now)));
     preview.reading = true;
     assert!(preview.covers(Some(&request), retry_after.unwrap_or(now)));
+}
+
+#[test]
+fn limits_only_the_fraction_of_a_typed_or_pasted_amount() {
+    assert_eq!(limit_precision("0,1325124855"), "0,132512485");
+    assert_eq!(limit_precision("12 345.12345678961"), "12 345.123456789");
+    assert_eq!(limit_precision("123456789012"), "123456789012");
+    assert_eq!(limit_precision("1.1234567890e3"), "1.123456789e");
+}
+
+#[test]
+fn balance_shares_round_down_to_a_nanogrin() {
+    let balance = 8_312_879_942;
+    assert_eq!(share_amount(balance, 10 * fly_safe_display::NANO), Some(831_287_994));
+    assert_eq!(share_amount(balance, 25 * fly_safe_display::NANO), Some(2_078_219_985));
+    assert_eq!(share_amount(11, 37_500_000_000), Some(4));
+    assert_eq!(share_amount(u64::MAX, FULL_SHARE), Some(u64::MAX));
+    assert_eq!(share_amount(balance, FULL_SHARE.saturating_add(1)), None);
 }

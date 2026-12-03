@@ -50,6 +50,13 @@ fn stable_id(id: &str) -> bool {
     hex32(id).is_some()
 }
 
+pub(super) fn reply_arrived(app: &App, event: &Value) {
+    let listing = field(event, "listing");
+    if stable_id(listing) && matches!(app.get_page(), 1 | 4 | 5) {
+        app.global::<Marketplace>().set_reply_notice(listing.into());
+    }
+}
+
 fn category(value: &str) -> Option<&'static str> {
     match value {
         "sell" | "selling" | "продаю" => Some("sell"),
@@ -146,6 +153,7 @@ fn show_board_status(app: &App, result: Result<Value, CallError>) {
         Err(CallError::Rpc { code: -32601, .. }) => {
             m.set_board_available(false);
             m.set_board_enabled(false);
+            m.set_reply_notice("".into());
             return;
         }
         _ => {
@@ -213,6 +221,7 @@ fn show_board_status(app: &App, result: Result<Value, CallError>) {
         m.set_publish_state(state.into());
     }
     if !enabled {
+        m.set_reply_notice("".into());
         m.set_external_count(-1);
         m.set_feed(model(Vec::new()));
         m.set_personal(model(Vec::new()));
@@ -1135,6 +1144,7 @@ pub(super) fn clear(app: &App) {
     let m = app.global::<Marketplace>();
     m.set_board_available(false);
     m.set_board_enabled(false);
+    m.set_reply_notice("".into());
     m.set_board_route("offline".into());
     m.set_board_phase("off".into());
     m.set_direct_allowed(false);
@@ -1800,6 +1810,9 @@ pub(super) fn wire(app: &App) {
         let m = app.global::<Marketplace>();
         if !m.get_board_enabled() || !stable_id(&id) {
             return;
+        }
+        if m.get_reply_notice() == id {
+            m.set_reply_notice("".into());
         }
         m.invoke_close_thread();
         m.set_thread_listing(id);

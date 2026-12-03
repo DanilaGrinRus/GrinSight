@@ -1844,6 +1844,7 @@ component PhoneNavItem inherits Rectangle {
 
 component PhoneNav inherits Rectangle {
     in property <int> tab;
+    in property <int> unread-contacts;
     callback pick(int);
     height: 86px;
     background: Theme.card;
@@ -1856,7 +1857,7 @@ component PhoneNav inherits Rectangle {
         PhoneNavItem { sign: "M 3 7 L 21 7 L 21 19 L 3 19 Z M 3 11 L 21 11 M 16 15 L 18 15"; label: @tr("Wallet"); on: root.tab == 0; clicked => { root.pick(0); } }
         PhoneNavItem { sign: "M 8 7 L 20 7 M 8 12 L 20 12 M 8 17 L 20 17 M 4 7 L 4.1 7 M 4 12 L 4.1 12 M 4 17 L 4.1 17"; label: @tr("Payments"); clicked => { root.pick(1); } }
         // 0.5.0: on a phone the board is under «Contacts»
-        PhoneNavItem { sign: Icons.person; label: @tr("Contacts"); on: root.tab == 2; count: Marketplace.unseen; clicked => { root.pick(2); } }
+        PhoneNavItem { sign: Icons.person; label: @tr("Contacts"); on: root.tab == 2; count: min(100, root.unread-contacts) + min(100, Marketplace.unseen); clicked => { root.pick(2); } }
         PhoneNavItem { sign: Icons.more; label: @tr("More"); on: root.tab == 3; clicked => { root.pick(3); } }
     }
 }
@@ -2467,10 +2468,13 @@ component ContactsCard inherits Card {
         for c[i] in root.contacts: Rectangle {
             height: 64px;
             border-radius: Theme.corner(10px);
-            background: row.has-hover ? Theme.soft : transparent;
+            border-width: c.unread > 0 ? 1px : 0px;
+            border-color: Theme.accent.with-alpha(0.55);
+            background: c.unread > 0 ? Theme.accent.with-alpha(0.14) : row.has-hover ? Theme.soft : transparent;
             row := TouchArea { mouse-cursor: pointer; clicked => { root.chat(i); } }
             HorizontalLayout {
                 spacing: 10px;
+                padding-left: c.unread > 0 ? 6px : 0px;
                 VerticalLayout { alignment: center; Avatar { letter: c.initial; side: 42px; } }
                 VerticalLayout {
                     alignment: center;
@@ -2484,17 +2488,7 @@ component ContactsCard inherits Card {
                     HorizontalLayout {
                         spacing: 6px;
                         Text { text: c.last; color: c.attention ? Theme.warn : c.unread > 0 ? Theme.text : Theme.muted; font-size: 13px; overflow: elide; horizontal-stretch: 1; }
-                        if c.unread > 0: Rectangle {
-                            min-width: 22px;
-                            height: 22px;
-                            border-radius: Theme.corner(11px);
-                            background: Theme.accent;
-                            HorizontalLayout {
-                                padding-left: 7px;
-                                padding-right: 7px;
-                                Text { text: c.unread; color: Theme.on-accent; font-size: 12px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
-                            }
-                        }
+                        if c.unread > 0: CountBadge { count: c.unread; }
                     }
                 }
                 VerticalLayout { alignment: center; IconBtn { sign: Icons.more; says: @tr("Actions on the contact"); clicked => { root.menu(i); } } }
@@ -2552,8 +2546,8 @@ component RecentContacts inherits Card {
             min-height: 47px;
             border-radius: Theme.corner(9px);
             border-width: 1px;
-            border-color: row-focus.has-focus ? Theme.accent.with-alpha(0.6) : index == root.picked ? Theme.accent.with-alpha(0.26) : transparent;
-            background: index == root.picked ? Theme.soft : row-touch.has-hover || row-focus.has-focus ? Theme.accent.with-alpha(0.08) : transparent;
+            border-color: contact.unread > 0 ? Theme.accent.with-alpha(0.60) : row-focus.has-focus ? Theme.accent.with-alpha(0.6) : index == root.picked ? Theme.accent.with-alpha(0.26) : transparent;
+            background: contact.unread > 0 ? Theme.accent.with-alpha(0.14) : index == root.picked ? Theme.soft : row-touch.has-hover || row-focus.has-focus ? Theme.accent.with-alpha(0.08) : transparent;
             accessible-role: button;
             accessible-label: self.contact.name;
             accessible-action-default => { if self.valid { root.chat(index); } }
@@ -2577,7 +2571,7 @@ component RecentContacts inherits Card {
                 }
                 if contact.unread > 0: VerticalLayout {
                     alignment: center;
-                    unread-count := Text { text: contact.unread; color: Theme.accent; font-size: 14px; font-weight: 650; }
+                    unread-count := CountBadge { count: contact.unread; }
                 }
             }
             row-focus := FocusScope {
@@ -2784,10 +2778,11 @@ component ConversationCard inherits Card {
                                     text: c.name;
                                     elide-label: true;
                                     accessible-label: @tr("Contact list") + " · " + c.name;
-                                    kind: i == root.picked ? BtnKind.tonal : BtnKind.outline;
+                                    kind: i == root.picked || c.unread > 0 ? BtnKind.tonal : BtnKind.outline;
                                     horizontal-stretch: 1;
                                     clicked => { root.select-contact(i); }
                                 }
+                                if c.unread > 0: VerticalLayout { alignment: center; CountBadge { count: c.unread; } }
                                 IconBtn { sign: Icons.edit; says: @tr("Change the contact's details") + " · " + c.name; clicked => { root.edit(i); } }
                             }
                         }
@@ -2908,7 +2903,9 @@ component ContactsSheet inherits Sheet {
         min-height: !self.matches ? 0px : Device.phone ? max(44px, contact-row.preferred-height) : 44px;
         max-height: self.matches ? 1000px : 0px;
         border-radius: Theme.corner(10px);
-        background: Theme.bg;
+        border-width: c.unread > 0 ? 1px : 0px;
+        border-color: Theme.accent.with-alpha(0.55);
+        background: c.unread > 0 ? Theme.accent.with-alpha(0.14) : Theme.bg;
         contact-row := HorizontalLayout {
             visible: parent.matches;
             padding: 8px;
@@ -2921,6 +2918,7 @@ component ContactsSheet inherits Sheet {
                 if c.checked || c.mismatch || c.phrase == 2 || c.phrase == 3: ContactState { c: c; show-tick: true; font-size: 12px; min-width: 0px; }
                 if c.traded: Muted { text: @tr("you have paid them: a payment is in a block"); font-size: 12px; wrap: Device.phone ? no-wrap : word-wrap; overflow: elide; min-width: 0px; }
             }
+            if c.unread > 0: VerticalLayout { alignment: center; CountBadge { count: c.unread; } }
             if root.asking != i: VerticalLayout {
                 alignment: center;
                 IconBtn { sign: Icons.send; says: @tr("Open conversation with {}", c.name); clicked => { root.chat(i); } }
@@ -3400,6 +3398,7 @@ component Dashboard inherits Rectangle {
     callback contact-payment-action(string, int);
     in property <[Contact]> contacts;
     in property <[int]> recent-contacts;
+    in property <int> unread-contacts;
     in property <[Op]> ops;
     // 0.4.9A: every payment, for the filters of the small list and its details
     in property <[OpLine]> all-lines;
@@ -3934,6 +3933,7 @@ component Dashboard inherits Rectangle {
         width: root.width;
         y: root.height - self.height;
         tab: root.phone-tab;
+        unread-contacts: root.unread-contacts;
         pick(part) => {
             if part == 1 { root.all-ops(); } else { root.phone-tab = part; }
         }
@@ -4165,6 +4165,8 @@ export component App inherits Window {
     out property <bool> contact-delivery: !Settings.by-hand && Settings.contact-route(root.tor-on, root.nostr-on);
     callback send-prepare(string, int, string, bool);
     callback send-quote();
+    pure callback limit-send-precision(string) -> string;
+    callback use-send-share(string) -> bool;
     callback send-form-left();
     callback out-reply(string);
     callback sign();
@@ -4289,6 +4291,8 @@ export component App inherits Window {
     callback open-chat(int);
     // O63: on a wide window a chosen contact's conversation stays on the main screen
     out property <bool> chat-inline: root.width >= 760px;
+    out property <bool> chat-pane-visible: root.sheet == 0 && (root.page == 4 || (root.page == 1 && root.chat-inline
+        && (Theme.instrument || !Marketplace.board-available || Marketplace.tab == 0)));
     callback contact-pay(int);
     callback contact-remove(int);
     callback contacts-remove-all();
@@ -4380,6 +4384,7 @@ export component App inherits Window {
     callback contact-payment-action(string, int);
     in property <[Contact]> contacts;
     in property <[int]> recent-contacts;
+    in property <int> unread-contacts;
     in property <[Op]> ops;
     in property <string> tor-line;
     in property <bool> link-good: true;
@@ -4688,6 +4693,7 @@ export component App inherits Window {
             wait-note: root.wait-note;
             contacts: root.contacts;
             recent-contacts: root.recent-contacts;
+            unread-contacts: root.unread-contacts;
             ops: root.ops;
             all-lines: root.all-ops;
             op-carded: root.op-carded;
@@ -4846,6 +4852,8 @@ export component App inherits Window {
             close => { if !root.sheet-busy { root.sheet-closed(root.sheet); root.sheet = 0; } }
             prepare(a, to, addr, automatic) => { if (!root.send-contact-picker) { root.send-prepare(a, to, addr, automatic); } }
             amount <=> root.send-amount;
+            limit-precision(value) => { root.limit-send-precision(value) }
+            use-share(value) => { root.use-send-share(value) }
             includes-fee <=> root.send-includes-fee;
             auto-fee <=> root.send-auto-fee;
             quote-ready: root.send-quote-ready;
@@ -5307,6 +5315,39 @@ export component App inherits Window {
                         LanguageButton { code: "fr"; text: "Français"; }
                     }
                 }
+            }
+        }
+        if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 0
+            && Marketplace.board-enabled && Marketplace.reply-notice != "": board-reply-notice := Card {
+            width: min(420px, parent.width - 24px);
+            height: reply-notice-content.preferred-height;
+            x: parent.width - self.width - 12px;
+            y: 12px;
+            edge: Theme.accent;
+            TouchArea { }
+            reply-notice-content := HorizontalLayout {
+                padding: 10px;
+                spacing: 8px;
+                Text {
+                    text: @tr("New message about a listing");
+                    color: Theme.text;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                    accessible-role: text;
+                    accessible-label: self.text;
+                }
+                board-reply-open := Btn {
+                    size: S;
+                    text: @tr("Replies");
+                    clicked => {
+                        let listing = Marketplace.reply-notice;
+                        Marketplace.reply-notice = "";
+                        root.page = 1;
+                        Marketplace.thread-open(listing, @tr("Replies"));
+                    }
+                }
+                board-reply-dismiss := IconBtn { sign: Icons.close; says: @tr("Dismiss"); clicked => { Marketplace.reply-notice = ""; } }
             }
         }
         if root.page == 1 && Marketplace.exchange-enabled && Marketplace.exchange-open: ExchangeSheet { wallet: root.balance; }

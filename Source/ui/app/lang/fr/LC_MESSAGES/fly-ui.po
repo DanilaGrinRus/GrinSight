@@ -6734,3 +6734,18 @@ msgstr "Rien à enregistrer"
 #. runtime
 msgid "No window to choose a place, and no Downloads folder"
 msgstr "Aucune fenêtre pour choisir l’emplacement et aucun dossier Téléchargements"
+
+msgid "Percentage of available funds"
+msgstr "Pourcentage du montant disponible"
+
+msgid "Use {}% of available funds"
+msgstr "Utiliser {} % du montant disponible"
+
+msgid "Send all"
+msgstr "Tout envoyer"
+
+msgid "Enter a percentage from 0 to 100"
+msgstr "Saisissez un pourcentage de 0 à 100"
+
+msgid "New message about a listing"
+msgstr "Nouveau message à propos d’une annonce"

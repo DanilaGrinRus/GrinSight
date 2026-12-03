@@ -3524,3 +3524,18 @@ msgstr "Буфер обмена может прочитать любая про�
 
 msgid "New messages: {}"
 msgstr "Новых сообщений: {}"
+
+msgid "Percentage of available funds"
+msgstr "Процент от доступной суммы"
+
+msgid "Use {}% of available funds"
+msgstr "Подставить {}% доступной суммы"
+
+msgid "Send all"
+msgstr "Отправить всё"
+
+msgid "Enter a percentage from 0 to 100"
+msgstr "Введите процент от 0 до 100"
+
+msgid "New message about a listing"
+msgstr "Новое сообщение по объявлению"

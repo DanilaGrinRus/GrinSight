@@ -1952,6 +1952,8 @@ fn text_messages_travel_and_are_kept() -> TestResult {
     let alice = hex(&contact(1)?);
     let sent = a.rpc("paycore.messages.send", json!({"key": bob, "text": "Привет, это я\nвторая строка"}))?.checked()?;
     assert_eq!((*sent.get("state").checked()?), "waiting");
+    let outgoing = a.rpc("paycore.messages.summary", json!({}))?.checked()?;
+    assert_eq!(outgoing.pointer("/conversations/0/received_in_session").and_then(Value::as_u64), Some(0));
     let list = (*a.rpc("paycore.messages.list", json!({"key": bob}))?.checked()?.get("messages").checked()?).clone();
     assert_eq!(((*(*list.get(0).checked()?).get("dir").checked()?).as_str(), (*(*list.get(0).checked()?).get("state").checked()?).as_str()), (Some("out"), Some("waiting")));
 
@@ -1967,12 +1969,15 @@ fn text_messages_travel_and_are_kept() -> TestResult {
     let got = (*b.rpc("paycore.messages.list", json!({"key": alice}))?.checked()?.get("messages").checked()?).clone();
     assert_eq!(((*(*got.get(0).checked()?).get("dir").checked()?).as_str(), (*(*got.get(0).checked()?).get("text").checked()?).as_str()), (Some("in"), Some("Привет, это я\nвторая строка")));
     assert_eq!((*(*got.get(0).checked()?).get("id").checked()?), (*sent.get("id").checked()?));
+    let incoming = b.rpc("paycore.messages.summary", json!({}))?.checked()?;
+    assert_eq!(incoming.pointer("/conversations/0/received_in_session").and_then(Value::as_u64), Some(1));
     // kept in the journal: after a restart it is there, and not offered again
     b.restart()?;
     assert_eq!((*b.rpc("paycore.messages.list", json!({"key": alice}))?.checked()?.get("messages").checked()?).as_array().checked()?.len(), 1);
     assert!(b.kinds()?.is_empty());
     let summary = (*b.rpc("paycore.messages.summary", json!({}))?.checked()?.get("conversations").checked()?).clone();
     assert_eq!(((*(*summary.get(0).checked()?).get("key").checked()?).as_str(), (*(*summary.get(0).checked()?).get("count").checked()?).as_u64()), (Some(alice.as_str()), Some(1)));
+    assert_eq!(summary.pointer("/0/received_in_session").and_then(Value::as_u64), Some(0));
 
     // a relay that loses it: the same envelope again, never a new one
     relay.borrow_mut().mode = Mode::Down;

@@ -103,6 +103,8 @@ export global Marketplace {
     in-out property <bool> board-enabled;
     // 0.5.0: replies to listings not yet on screen, all listings together
     in-out property <int> unseen;
+    // The listing of the latest reply announced by the opened wallet.
+    in-out property <string> reply-notice;
     out property <string> board-count: root.unseen > 0 ? " · " + (root.unseen > 99 ? "99+" : "" + root.unseen) : "";
     in-out property <string> board-phase;
     in-out property <string> board-route;

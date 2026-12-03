@@ -133,6 +133,57 @@ fn replies_waiting_on_the_board_are_counted_where_the_board_is_reached() -> Resu
     Ok(())
 }
 
+#[test]
+fn a_board_reply_notifies_the_window_without_a_payment() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::live::{take_notes, HostNote};
+    use std::collections::VecDeque;
+    use std::sync::Mutex;
+
+    if !crate::package01_tests::in_layout_test_process("card_tests::a_board_reply_notifies_the_window_without_a_payment")? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    let app = screen.open(360)?;
+    crate::set_language(&app, "en");
+    let market = app.global::<crate::ui::Marketplace>();
+    market.set_board_available(true);
+    market.set_board_enabled(true);
+    let listing = "01".repeat(32);
+    let arrived = |id: &str| HostNote::from(serde_json::json!({
+        "jsonrpc": "2.0", "method": "paycore.event", "params": {
+            "source": "board", "event": {"listing": id, "text": "synthetic private reply"}
+        }
+    }));
+    let deliver = |note| take_notes(&app, &Mutex::new(VecDeque::from([note])));
+    let banner = "App::board-reply-notice";
+
+    deliver(arrived("invalid"));
+    screen.paint(360);
+    assert!(element(&app, banner).is_err());
+    deliver(arrived(&listing));
+    screen.paint(360);
+    let card = element(&app, banner)?;
+    let left = card.absolute_position().x;
+    assert!(left >= 0. && left + card.size().width <= 360.);
+    assert!(ElementHandle::find_by_accessible_label(&app, "New message about a listing").next().is_some());
+    assert!(ElementHandle::find_by_accessible_label(&app, "synthetic private reply").next().is_none());
+
+    element(&app, "App::board-reply-dismiss")?.invoke_accessible_default_action();
+    screen.paint(360);
+    assert!(element(&app, banner).is_err());
+
+    let opened = Rc::new(RefCell::new(String::new()));
+    let selected = opened.clone();
+    market.on_thread_open(move |id, _| *selected.borrow_mut() = id.to_string());
+    deliver(arrived(&listing));
+    screen.paint(360);
+    element(&app, "App::board-reply-open")?.invoke_accessible_default_action();
+    screen.paint(360);
+    assert_eq!(*opened.borrow(), listing);
+    assert!(element(&app, banner).is_err());
+    Ok(())
+}
+
 /// 0.5.0: the message key is shown for the password on a page never
 /// captured, and a key from another wallet is taken with this wallet's
 /// password; both from "Password and words".

@@ -6734,3 +6734,18 @@ msgstr "Es gibt nichts zu speichern"
 #. runtime
 msgid "No window to choose a place, and no Downloads folder"
 msgstr "Kein Fenster zur Wahl des Speicherorts und kein Download-Ordner"
+
+msgid "Percentage of available funds"
+msgstr "Anteil am verfügbaren Betrag in Prozent"
+
+msgid "Use {}% of available funds"
+msgstr "{} % des verfügbaren Betrags verwenden"
+
+msgid "Send all"
+msgstr "Alles senden"
+
+msgid "Enter a percentage from 0 to 100"
+msgstr "Geben Sie einen Prozentsatz von 0 bis 100 ein"
+
+msgid "New message about a listing"
+msgstr "Neue Nachricht zu einer Anzeige"

@@ -306,7 +306,7 @@ public class CoreService extends Service {
         publishPaymentNotice(notice);
     }
 
-    private void observePaymentEvent(InputStream source, JSONObject frame) {
+    private void observeWalletEvent(InputStream source, JSONObject frame) {
         if (!"paycore.event".equals(frame.opt("method"))) return;
         JSONObject params = frame.optJSONObject("params");
         if (params != null && "board".equals(params.opt("source"))) {
@@ -546,13 +546,12 @@ public class CoreService extends Service {
                     continue;
                 }
                 boolean paymentReceipt = id != null && id.startsWith(PaymentNotices.RECEIPT_PREFIX);
-                boolean observe;
-                synchronized (paymentNotices) { observe = paymentNotices.waiting(); }
-                if (length <= 4096 && (paymentReceipt || observe && id == null)) {
+                // Board replies arrive as id-less events whether or not a payment is waiting.
+                if (length <= 4096 && (paymentReceipt || id == null)) {
                     try {
                         JSONObject frame = new JSONObject(line.toString(StandardCharsets.UTF_8.name()));
                         if (paymentReceipt) observePaymentReply(out, id, frame);
-                        else observePaymentEvent(out, frame);
+                        else observeWalletEvent(out, frame);
                     } catch (JSONException invalid) {
                         // The wallet window still receives the original bytes.
                     }

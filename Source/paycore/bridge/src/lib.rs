@@ -1480,7 +1480,11 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     .conversations()
                     .into_iter()
                     .map(|(key, count, at, out)| {
-                        json!({ "key": hex(&key), "count": count, "last_at": at, "last_dir": if out { "out" } else { "in" } })
+                        json!({
+                            "key": hex(&key), "count": count, "last_at": at,
+                            "last_dir": if out { "out" } else { "in" },
+                            "received_in_session": self.core.received_in_session(&key),
+                        })
                     })
                     .collect();
                 Ok(json!({ "conversations": list }))

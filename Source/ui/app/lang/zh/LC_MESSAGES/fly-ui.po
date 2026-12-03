@@ -6734,3 +6734,18 @@ msgstr "没有可保存的内容"
 #. runtime
 msgid "No window to choose a place, and no Downloads folder"
 msgstr "没有选择位置的窗口，也没有“下载”文件夹"
+
+msgid "Percentage of available funds"
+msgstr "可用金额的百分比"
+
+msgid "Use {}% of available funds"
+msgstr "使用可用金额的 {}%"
+
+msgid "Send all"
+msgstr "全部发送"
+
+msgid "Enter a percentage from 0 to 100"
+msgstr "请输入 0 到 100 之间的百分比"
+
+msgid "New message about a listing"
+msgstr "公告有新消息"

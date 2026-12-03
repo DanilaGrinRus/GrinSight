@@ -6734,3 +6734,18 @@ msgstr "保存するものがありません"
 #. runtime
 msgid "No window to choose a place, and no Downloads folder"
 msgstr "保存先を選ぶウィンドウもダウンロードフォルダーもありません"
+
+msgid "Percentage of available funds"
+msgstr "利用可能残高の割合"
+
+msgid "Use {}% of available funds"
+msgstr "利用可能残高の {}% を使う"
+
+msgid "Send all"
+msgstr "全額を送る"
+
+msgid "Enter a percentage from 0 to 100"
+msgstr "0～100 の割合を入力してください"
+
+msgid "New message about a listing"
+msgstr "掲示に新しいメッセージがあります"

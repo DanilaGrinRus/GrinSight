@@ -45,6 +45,16 @@ pub(crate) fn keys() -> Vec<String> {
     OPEN.with(|o| o.borrow().iter().map(|w| w.key.clone()).collect())
 }
 
+/// Conversations shown in separate, non-minimized windows.
+pub(super) fn visible_keys() -> Vec<String> {
+    OPEN.with(|o| {
+        o.borrow().iter()
+            .filter(|w| w.window.window().is_visible() && !w.window.window().is_minimized())
+            .map(|w| w.key.clone())
+            .collect()
+    })
+}
+
 /// Whether a window may be opened for `key`, given the open ones.
 fn room(open: &[String], key: &str) -> Opened {
     if open.iter().any(|k| k == key) {

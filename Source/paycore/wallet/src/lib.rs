@@ -359,6 +359,8 @@ pub struct Core<D: Dir, G: Guard, K: Keychain> {
     /// Arm frames written by this session whose sole context has not been used.
     deferred_arms: BTreeMap<OpId, Sealed>,
     invoice_contexts: BTreeMap<SlateId, slates::SigningContext>,
+    /// Incoming messages committed during this opening, including messages trimmed from the history.
+    received_in_session: BTreeMap<[u8; 32], u64>,
     timing: Timing,
     /// K196: how many of its smallest outputs a payment takes along on
     /// the owner's standing word; 0: none. In memory only.
@@ -430,6 +432,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             send_contexts: BTreeMap::new(),
             deferred_arms: BTreeMap::new(),
             invoice_contexts: BTreeMap::new(),
+            received_in_session: BTreeMap::new(),
             timing: Timing::default(),
             gather: 0,
         };
@@ -482,6 +485,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             send_contexts: BTreeMap::new(),
             deferred_arms: BTreeMap::new(),
             invoice_contexts: BTreeMap::new(),
+            received_in_session: BTreeMap::new(),
             timing: Timing::default(),
             gather: 0,
         };
@@ -791,7 +795,9 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     /// Remove a contact. Refused while a payment delivered to it waits for
     /// its reply.
     pub fn contact_remove(&mut self, key: &[u8; 32]) -> Result<(), CoreError> {
-        self.commit_plain(Event::ContactRemoved { key: key.to_vec() })
+        self.commit_plain(Event::ContactRemoved { key: key.to_vec() })?;
+        self.received_in_session.remove(key);
+        Ok(())
     }
 
     /// Whether the transport key still belongs to a saved contact.
@@ -870,7 +876,11 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             at,
             text: text.to_string(),
         }) {
-            Ok(()) => Ok(true),
+            Ok(()) => {
+                let count = self.received_in_session.entry(from).or_default();
+                *count = count.saturating_add(1);
+                Ok(true)
+            }
             Err(CoreError::Conflict) => Ok(false),
             Err(e) => Err(e),
         }
@@ -934,8 +944,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             .unwrap_or_default()
     }
 
-    /// For each contact with a conversation: how many messages, and the
-    /// newest one's time and direction.
+    /// For each contact with a conversation: how many messages and the newest one's time and direction.
     pub fn conversations(&self) -> Vec<([u8; 32], usize, u64, bool)> {
         self.st
             .conversations
@@ -947,6 +956,11 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
                 Some((key, list.len(), last.at, last.out))
             })
             .collect()
+    }
+
+    /// Incoming messages committed since opening, regardless of history trimming.
+    pub fn received_in_session(&self, contact: &[u8; 32]) -> u64 {
+        self.received_in_session.get(contact).copied().unwrap_or_default()
     }
 
     /// The secret behind the receive address. Lives only for one call.
