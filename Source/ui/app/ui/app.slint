@@ -1,6 +1,6 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, Back, Wallets, WalletSlot, Words, OpCancel } from "theme.slint";
-import { Card, Btn, Chip, Heading, Muted, Logo, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, MenuItem, BtnKind, Segmented, Segment, ToggleChip, OpCancelLine } from "parts.slint";
+import { Card, Btn, Chip, Heading, Muted, Logo, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, MenuItem, BtnKind, Segmented, Segment, ToggleChip, OpCancelLine, CountBadge } from "parts.slint";
 import { ChatPage, ChatBox, ChatWindow, OpsPage, SecuritySheet, PathLine, WalletPaths, WordsSheet, KeySheet, OwnSheet, TorSheet, ChatLine, OpLine, OperationGlyph, ContactCheckAction, ContactPhraseFeedback } from "pages.slint";
 import { NetworkTabs, AddressLine, CreatePage, RestorePage, SendSheet, SlateSheet, SignSheet, ReceiveSheet, IncomingSheet, InvoiceSheet, ReleaseSheet, ContactSheet, OutputsSheet, Sheet, TextBox, Field, QrView } from "flows.slint";
 import { ReleaseNews, ReleaseFlag, UpdatePhase, UpdateSheet, WalletActions, WalletReleaseLine } from "wallet-header.slint";
@@ -1823,6 +1823,8 @@ component PhoneNavItem inherits Rectangle {
     in property <string> sign;
     in property <string> label;
     in property <bool> on;
+    // 0.5.0: new messages waiting behind the item
+    in property <int> count;
     callback clicked();
     horizontal-stretch: 1;
     border-radius: Theme.corner(12px);
@@ -1837,6 +1839,7 @@ component PhoneNavItem inherits Rectangle {
         HorizontalLayout { alignment: center; Icon { sign: root.sign; size: 22px; tint: root.on ? Theme.accent : Theme.muted; } }
         Text { text: root.label; horizontal-alignment: center; font-size: 12px; font-weight: root.on ? 700 : 400; color: root.on ? Theme.accent : Theme.muted; overflow: elide; }
     }
+    if root.count > 0: CountBadge { count: root.count; x: parent.width / 2 + 6px; y: 2px; }
 }
 
 component PhoneNav inherits Rectangle {
@@ -1852,7 +1855,8 @@ component PhoneNav inherits Rectangle {
         padding-bottom: 22px;
         PhoneNavItem { sign: "M 3 7 L 21 7 L 21 19 L 3 19 Z M 3 11 L 21 11 M 16 15 L 18 15"; label: @tr("Wallet"); on: root.tab == 0; clicked => { root.pick(0); } }
         PhoneNavItem { sign: "M 8 7 L 20 7 M 8 12 L 20 12 M 8 17 L 20 17 M 4 7 L 4.1 7 M 4 12 L 4.1 12 M 4 17 L 4.1 17"; label: @tr("Payments"); clicked => { root.pick(1); } }
-        PhoneNavItem { sign: Icons.person; label: @tr("Contacts"); on: root.tab == 2; clicked => { root.pick(2); } }
+        // 0.5.0: on a phone the board is under «Contacts»
+        PhoneNavItem { sign: Icons.person; label: @tr("Contacts"); on: root.tab == 2; count: Marketplace.unseen; clicked => { root.pick(2); } }
         PhoneNavItem { sign: Icons.more; label: @tr("More"); on: root.tab == 3; clicked => { root.pick(3); } }
     }
 }
@@ -1896,6 +1900,8 @@ component PhoneRow inherits Rectangle {
 component PhoneTile inherits Rectangle {
     in property <string> sign;
     in property <string> label;
+    // 0.5.0: new messages waiting behind the tile
+    in property <int> count;
     callback clicked();
     // equal shares of the row, whatever the length of the word
     horizontal-stretch: 1;
@@ -1920,6 +1926,7 @@ component PhoneTile inherits Rectangle {
         HorizontalLayout { alignment: center; Icon { sign: root.sign; size: 22px; tint: Theme.accent; } }
         Text { text: root.label; horizontal-alignment: center; font-size: 12px; color: Theme.text; wrap: word-wrap; overflow: elide; }
     }
+    if root.count > 0: CountBadge { count: root.count; x: parent.width - self.width - 6px; y: 6px; }
 }
 
 // Under the latest payments of a phone: one press to the windows asked for
@@ -1939,6 +1946,7 @@ component PhoneWays inherits HorizontalLayout {
     if Marketplace.board-available: PhoneTile {
         sign: "M 3 4 L 21 4 L 21 20 L 3 20 Z M 7 8 L 11 8 L 11 12 L 7 12 Z M 14 8 L 17 8 M 14 11 L 17 11 M 7 16 L 17 16";
         label: @tr("Board");
+        count: Marketplace.unseen;
         clicked => { root.board(); }
     }
     PhoneTile { sign: Icons.file-text; label: @tr("Outputs"); clicked => { root.open(13); } }

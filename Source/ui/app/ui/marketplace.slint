@@ -1,5 +1,5 @@
 import { Theme, Device, Find, Settings } from "theme.slint";
-import { Ask, Btn, BtnKind, Card, Choice, FilterChip, FilterChips, Segment, Segmented, ToggleChip } from "parts.slint";
+import { Ask, Btn, BtnKind, Card, Choice, CountBadge, FilterChip, FilterChips, Segment, Segmented, ToggleChip } from "parts.slint";
 import { Field, Sheet, TextBox } from "flows.slint";
 
 export struct Listing {
@@ -16,6 +16,8 @@ export struct Listing {
     sold: bool,
     notifications: bool,
     external: bool,
+    // 0.5.0: replies not yet on screen
+    unseen: int,
 }
 
 export struct BoardMessage {
@@ -99,6 +101,9 @@ export struct OrderDraft {
 export global Marketplace {
     in-out property <bool> board-available;
     in-out property <bool> board-enabled;
+    // 0.5.0: replies to listings not yet on screen, all listings together
+    in-out property <int> unseen;
+    out property <string> board-count: root.unseen > 0 ? " · " + (root.unseen > 99 ? "99+" : "" + root.unseen) : "";
     in-out property <string> board-phase;
     in-out property <string> board-route;
     in-out property <string> board-reason;
@@ -389,7 +394,7 @@ export component CommunicationTabs inherits VerticalLayout {
     Segmented {
         Row {
             Segment { text: @tr("Chat"); selected: Marketplace.tab == 0; clicked => { Marketplace.pick(0); } }
-            Segment { text: Device.phone ? @tr("Board") : @tr("Classifieds"); selected: Marketplace.tab != 0; clicked => { Marketplace.pick(1); } }
+            Segment { text: (Device.phone ? @tr("Board") : @tr("Classifieds")) + Marketplace.board-count; selected: Marketplace.tab != 0; clicked => { Marketplace.pick(1); } }
         }
     }
 }
@@ -451,7 +456,7 @@ export component CommDeck inherits Rectangle {
                 clicked => { root.choose(0); }
             }
             if Marketplace.board-available && (!root.lower || Marketplace.right != 1): Segment {
-                text: @tr("Board");
+                text: @tr("Board") + Marketplace.board-count;
                 selected: root.view == 1;
                 clicked => { root.choose(1); }
             }
@@ -520,6 +525,7 @@ component MyListingRow inherits Rectangle {
         HorizontalLayout {
             spacing: 8px;
             MarketHeading { text: root.listing.title; wrap: no-wrap; overflow: elide; horizontal-stretch: 1; }
+            if root.listing.unseen > 0: VerticalLayout { alignment: center; CountBadge { count: root.listing.unseen; } }
             MarketText {
                 text: root.listing.price != "" ? root.listing.price + " GRIN" : @tr("Negotiable");
                 color: Theme.accent; wrap: no-wrap; horizontal-stretch: 0;

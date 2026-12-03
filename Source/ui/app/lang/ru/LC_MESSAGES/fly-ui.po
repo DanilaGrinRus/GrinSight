@@ -3521,3 +3521,6 @@ msgstr "В другом кошельке: «Пароль и слова» → «�
 
 msgid "Any program on this computer can read the clipboard. In a minute the wallet empties it if the key is still there."
 msgstr "Буфер обмена может прочитать любая программа на этом компьютере. Через минуту кошелёк очистит его, если ключ всё ещё там."
+
+msgid "New messages: {}"
+msgstr "Новых сообщений: {}"

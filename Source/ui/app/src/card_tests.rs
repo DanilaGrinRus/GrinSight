@@ -100,6 +100,39 @@ fn requisites_preview_is_readable(app: &App, width: u16) -> TestResult {
     Ok(())
 }
 
+/// 0.5.0: replies to listings not yet on screen are counted where the board
+/// is reached: its tile, the phone's «Contacts» and the board's tab.
+#[test]
+fn replies_waiting_on_the_board_are_counted_where_the_board_is_reached() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::replies_waiting_on_the_board_are_counted_where_the_board_is_reached")? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    let app = screen.open(360)?;
+    crate::set_language(&app, "en");
+    let market = app.global::<crate::ui::Marketplace>();
+    market.set_board_available(true);
+    market.set_board_enabled(true);
+    app.set_phone_tab(0);
+    screen.paint(360);
+    let badges = |app: &App| ElementHandle::find_by_accessible_label(app, "New messages: 3").count();
+    assert_eq!(badges(&app), 0);
+    button(&app, "Board")?;
+    market.set_unseen(3);
+    screen.paint(360);
+    // the tile on the wallet's page and «Contacts» below
+    assert_eq!(badges(&app), 2);
+    button(&app, "Board")?;
+    app.set_phone_tab(2);
+    screen.paint(360);
+    button(&app, "Board · 3")?;
+    market.set_unseen(0);
+    screen.paint(360);
+    assert_eq!(badges(&app), 0);
+    button(&app, "Board")?;
+    Ok(())
+}
+
 /// 0.5.0: the message key is shown for the password on a page never
 /// captured, and a key from another wallet is taken with this wallet's
 /// password; both from "Password and words".

@@ -34,6 +34,31 @@ final class PaymentNoticeText {
 
     static String channel(String code) { return language(code).channel; }
 
+    // 0.5.0: replies about listings of the board
+    static String boardChannel(String code) {
+        switch (code) {
+            case "ru": return "Доска объявлений";
+            case "de": return "Kleinanzeigen";
+            case "fr": return "Petites annonces";
+            case "ja": return "掲示板";
+            case "ko": return "게시판";
+            case "zh": return "公告板";
+            default: return "Board";
+        }
+    }
+
+    static String boardReply(String code) {
+        switch (code) {
+            case "ru": return "Новое сообщение по объявлению";
+            case "de": return "Neue Nachricht zu einer Anzeige";
+            case "fr": return "Nouveau message à propos d’une annonce";
+            case "ja": return "掲示に新しいメッセージがあります";
+            case "ko": return "게시물에 새 메시지가 있습니다";
+            case "zh": return "公告有新消息";
+            default: return "New message about a listing";
+        }
+    }
+
     static String text(String code, PaymentNotices.Notice notice) {
         PaymentNoticeText copy = language(code);
         return String.format(Locale.ROOT, notice.sent ? copy.sent : copy.signature, notice.payment.name, notice.payment.amount);

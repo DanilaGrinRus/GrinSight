@@ -1604,9 +1604,11 @@ mod snapshot {
                     sold: false,
                     notifications: false,
                     external: false,
+                    unseen: 0,
                 };
                 market.set_feed(model(vec![listing.clone()]));
-                market.set_personal(model(vec![ui::Listing { own: true, notifications: true, ..listing }]));
+                market.set_personal(model(vec![ui::Listing { own: true, notifications: true, unseen: 2, ..listing }]));
+                market.set_unseen(2);
                 market.set_external_count(4);
                 market.set_tab(1);
                 shot("dashboard")?;

@@ -55,6 +55,9 @@ public class CoreService extends Service {
     private static final String SOCKET = "org.grinsight.fly.core";
     private static final String CHANNEL = "core";
     private static final String PAYMENT_CHANNEL = "contact-payments";
+    // 0.5.0: a reply about a listing; one notice, replaced by the next
+    private static final String BOARD_CHANNEL = "board-replies";
+    private static final String BOARD_TAG = "board-reply";
     private static final int NOTICE_ID = 1;
     private static final int MAX_LINE = 1024 * 1024 + 1024;
 
@@ -229,6 +232,38 @@ public class CoreService extends Service {
         }
     }
 
+    // 0.5.0: the board's word that a reply came, without what it says or about which listing
+    private void publishBoardNotice() {
+        if (stopping) return;
+        NotificationManager manager = getSystemService(NotificationManager.class);
+        if (manager == null || !manager.areNotificationsEnabled()) return;
+        String language = noticeLanguage();
+        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, FlyActivity.class), PendingIntent.FLAG_IMMUTABLE);
+        int icon = android.R.drawable.stat_notify_chat;
+        if (Build.VERSION.SDK_INT >= 26) {
+            NotificationChannel channel = new NotificationChannel(BOARD_CHANNEL,
+                    PaymentNoticeText.boardChannel(language), NotificationManager.IMPORTANCE_DEFAULT);
+            channel.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
+            manager.createNotificationChannel(channel);
+        }
+        Notification.Builder publicBuilder = Build.VERSION.SDK_INT >= 26
+                ? new Notification.Builder(this, BOARD_CHANNEL) : new Notification.Builder(this);
+        Notification publicNotice = publicBuilder.setContentTitle("GrinSight").setSmallIcon(icon).build();
+        String message = PaymentNoticeText.boardReply(language);
+        Notification.Builder builder = Build.VERSION.SDK_INT >= 26
+                ? new Notification.Builder(this, BOARD_CHANNEL) : new Notification.Builder(this);
+        Notification notification = builder
+                .setContentTitle("GrinSight").setContentText(message).setSmallIcon(icon)
+                .setContentIntent(open).setAutoCancel(true)
+                .setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(publicNotice)
+                .build();
+        try {
+            manager.notify(BOARD_TAG, 0, notification);
+        } catch (SecurityException permissionChanged) {
+            // The notification permission can be revoked between the check and notify.
+        }
+    }
+
     private Notification.Builder paymentBuilder() {
         return Build.VERSION.SDK_INT >= 26
                 ? new Notification.Builder(this, PAYMENT_CHANNEL) : new Notification.Builder(this);
@@ -274,6 +309,13 @@ public class CoreService extends Service {
     private void observePaymentEvent(InputStream source, JSONObject frame) {
         if (!"paycore.event".equals(frame.opt("method"))) return;
         JSONObject params = frame.optJSONObject("params");
+        if (params != null && "board".equals(params.opt("source"))) {
+            synchronized (windowLock) {
+                if (activeOutput != source) return;
+            }
+            publishBoardNotice();
+            return;
+        }
         if (params == null || !"broadcast".equals(params.opt("source"))) return;
         JSONObject event = params.optJSONObject("event");
         if (event == null || !"accepted".equals(event.opt("outcome"))) return;

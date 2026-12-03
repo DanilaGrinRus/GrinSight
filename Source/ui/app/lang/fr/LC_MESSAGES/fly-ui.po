@@ -6722,3 +6722,6 @@ msgstr "Un paiement envoyé par messages attend encore sa réponse. Changez de c
 #. runtime
 msgid "This key belongs to one of your contacts"
 msgstr "Cette clé appartient à l’un de vos contacts"
+
+msgid "New messages: {}"
+msgstr "Nouveaux messages : {}"

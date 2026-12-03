@@ -6722,3 +6722,6 @@ msgstr "通过消息发送的一笔付款仍在等待回复。请在回复到达
 #. runtime
 msgid "This key belongs to one of your contacts"
 msgstr "此密钥属于您的某位联系人"
+
+msgid "New messages: {}"
+msgstr "新消息：{}"

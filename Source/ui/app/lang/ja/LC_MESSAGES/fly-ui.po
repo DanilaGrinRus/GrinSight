@@ -6722,3 +6722,6 @@ msgstr "メッセージで送った支払いがまだ返信を待っています
 #. runtime
 msgid "This key belongs to one of your contacts"
 msgstr "この鍵はあなたの連絡先の一人のものです"
+
+msgid "New messages: {}"
+msgstr "新しいメッセージ：{}"

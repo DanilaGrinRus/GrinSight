@@ -6722,3 +6722,6 @@ msgstr "Eine über Nachrichten gesendete Zahlung wartet noch auf ihre Antwort. W
 #. runtime
 msgid "This key belongs to one of your contacts"
 msgstr "Dieser Schlüssel gehört einem Ihrer Kontakte"
+
+msgid "New messages: {}"
+msgstr "Neue Nachrichten: {}"
