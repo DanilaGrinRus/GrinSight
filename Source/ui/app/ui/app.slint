@@ -3216,6 +3216,7 @@ component OpsFilter inherits Rectangle {
 component OpsLineRow inherits VerticalLayout {
     in property <OpLine> line;
     in property <int> index;
+    in property <bool> carded;
     callback show(int);
     callback detail(int);
     spacing: 5px;
@@ -3250,7 +3251,8 @@ component OpsLineRow inherits VerticalLayout {
             }
         }
     }
-    if root.line.cancel != 0: HorizontalLayout { padding-left: 38px; alignment: start; OpCancelLine { index: root.index; way: root.line.cancel; } }
+    // 0.5.0: a payment that has a card of its own just below is stopped from that card
+    if root.line.cancel != 0 && !root.carded: HorizontalLayout { padding-left: 38px; alignment: start; OpCancelLine { index: root.index; way: root.line.cancel; } }
 }
 
 // 0.4.9A: one fact of a payment in its details
@@ -3266,6 +3268,8 @@ component OpsCard inherits Card {
     in property <[Op]> ops;
     // 0.4.9A Прибор: every payment, for the filters and the details
     in property <[OpLine]> lines;
+    // 0.5.0: which payments, by their place in both lists, have a card of their own on this screen
+    in property <[bool]> carded;
     in property <bool> filters;
     // 0 every payment, 1 outgoing, 2 incoming, 3 with a contact
     in-out property <int> kind;
@@ -3304,7 +3308,8 @@ component OpsCard inherits Card {
                 height: 28px;
             }
             ops-scroll := ScrollView {
-                height: min(list.preferred-height, 156px);
+                // room for a plain line and two that each carry their button: receiving and sending at once
+                height: min(list.preferred-height, 264px);
                 horizontal-scrollbar-policy: always-off;
                 content-width: self.visible-width;
                 content-height: list.preferred-height;
@@ -3312,10 +3317,13 @@ component OpsCard inherits Card {
                     width: ops-scroll.visible-width;
                     alignment: start;
                     spacing: 0px;
+                    // the bar of the scrolled list is drawn over its right edge: the sums keep clear of it
+                    padding-right: 10px;
                     for line[i] in root.lines: VerticalLayout {
                         if root.kind == 0 || (root.kind == 1 && !line.incoming) || (root.kind == 2 && line.incoming)
                             || (root.kind == 3 && line.contact != ""): op-line := OpsLineRow {
                             line: line;
+                            carded: root.carded[i];
                             show(i) => { root.show(i); }
                             detail(i) => { root.detail(i); }
                             index: i;
@@ -3350,7 +3358,7 @@ component OpsCard inherits Card {
                         Text { text: op.sub; color: op.tone == 2 ? Theme.warn : Theme.muted; font-size: 13px; overflow: elide; accessible-role: text; accessible-label: op.sub; }
                     }
                 }
-                if op.cancel != 0: HorizontalLayout { padding-left: 38px; alignment: start; OpCancelLine { index: i; way: op.cancel; } }
+                if op.cancel != 0 && !root.carded[i]: HorizontalLayout { padding-left: 38px; alignment: start; OpCancelLine { index: i; way: op.cancel; } }
             }
         }
     }
@@ -3387,6 +3395,7 @@ component Dashboard inherits Rectangle {
     in property <[Op]> ops;
     // 0.4.9A: every payment, for the filters of the small list and its details
     in property <[OpLine]> all-lines;
+    in property <[bool]> op-carded;
     property <int> op-detail: -1;
     in property <string> tor-line;
     in property <bool> link-good;
@@ -3655,6 +3664,7 @@ component Dashboard inherits Rectangle {
                                 vertical-stretch: 0;
                                 ops: root.ops;
                                 lines: root.all-lines;
+                                carded: root.op-carded;
                                 filters: Theme.instrument;
                                 detail(i) => { root.op-detail = i; }
                                 all => { root.all-ops(); }
@@ -3847,7 +3857,7 @@ component Dashboard inherits Rectangle {
                 if root.waiting.length > 0 && root.in-main: WaitCard { waiting: root.waiting; note: root.wait-note; narrow: true; act(i, yes) => { root.act(i, yes); } }
                 if root.waiting.length == 0 && root.wait-note != "" && root.in-main: Muted { text: root.wait-note; color: Theme.warn; wrap: word-wrap; }
                 // a phone keeps the three latest: a list scrolled inside the scrolled page would catch the finger
-                if root.in-main: OpsCard { ops: root.ops; all => { root.all-ops(); } show(i) => { root.op-show(i); } }
+                if root.in-main: OpsCard { ops: root.ops; carded: root.op-carded; all => { root.all-ops(); } show(i) => { root.op-show(i); } }
                 if Device.phone && root.phone-tab == 0: PhoneWays {
                     open(n) => { root.open(n); }
                     connection => { root.link-open = true; }
@@ -4208,6 +4218,8 @@ export component App inherits Window {
     in property <string> chat-error;
     in property <bool> chat-can-write: true;
     in property <[OpLine]> all-ops;
+    // 0.5.0: by the place in `all-ops` and in `ops`: the payment has a card of its own on the main screen
+    in property <[bool]> op-carded;
     // the wallet's outputs, the owner's marks and the choice for a payment (O51)
     in property <[OutLine]> outs;
     in property <string> picked-sum;
@@ -4665,6 +4677,7 @@ export component App inherits Window {
             recent-contacts: root.recent-contacts;
             ops: root.ops;
             all-lines: root.all-ops;
+            op-carded: root.op-carded;
             tor-line: root.tor-line;
             tx-line: root.tx-line;
             tx-good: root.tx-good;

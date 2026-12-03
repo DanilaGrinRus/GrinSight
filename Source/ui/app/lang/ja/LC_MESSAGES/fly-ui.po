@@ -6643,3 +6643,7 @@ msgstr "新しいブロックを追加しています（数秒）。支払いは
 #. runtime
 msgid "The block took longer than expected, so nothing was signed. Agree again."
 msgstr "ブロックの追加に予想より時間がかかったため、署名は行われませんでした。もう一度確認してください。"
+
+#. runtime
+msgid "This is a payment to yourself: there is nothing to get back, the money stays in this wallet either way. Taking it back signs one more payment of the same outputs, to yourself again: {} GRIN stay with you, and the fee is paid a second time - {} GRIN more. Do it only if you really have to, for example when this payment hangs and does not get into a block. Only one of the two can be in a block, and it may be the first one all the same. Take it back?"
+msgstr "これは自分宛ての支払いです。取り戻すものはなく、資金はどちらにしてもこのウォレットに残ります。取り戻しを行うと、同じ出力でもう一度自分宛ての支払いに署名します。手元に残るのは {} GRIN で、手数料がもう一度かかります（追加で {} GRIN）。この支払いが止まったままブロックに入らないときなど、どうしても必要な場合にだけ行ってください。ブロックに入るのは 2 件のうち 1 件だけで、それでも最初の支払いになることがあります。取り戻しますか？"

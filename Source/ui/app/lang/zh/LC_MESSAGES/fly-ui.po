@@ -6643,3 +6643,7 @@ msgstr "正在加入新区块：只需几秒。付款可照常准备和签名。
 #. runtime
 msgid "The block took longer than expected, so nothing was signed. Agree again."
 msgstr "区块加入耗时超出预期，因此未签名。请再次确认。"
+
+#. runtime
+msgid "This is a payment to yourself: there is nothing to get back, the money stays in this wallet either way. Taking it back signs one more payment of the same outputs, to yourself again: {} GRIN stay with you, and the fee is paid a second time - {} GRIN more. Do it only if you really have to, for example when this payment hangs and does not get into a block. Only one of the two can be in a block, and it may be the first one all the same. Take it back?"
+msgstr "这是一笔转给自己的付款：没有可收回的钱，资金无论如何都留在本钱包中。收回会用同样的输出再签名一笔转给自己的付款：您保留 {} GRIN，并且要再付一次手续费——额外 {} GRIN。只有在确实需要时才这样做，例如这笔付款卡住、迟迟不能进入区块。两笔付款只有一笔能纳入区块，而且仍可能是第一笔。要收回吗？"

@@ -646,6 +646,8 @@ struct Flow {
     point_made: Option<String>,
     /// K198: the payments the owner agreed to send directly, by the wallet's last history.
     direct_ops: std::collections::BTreeSet<String>,
+    /// 0.5.0: the payments the wallet made to itself (outputs collected), by the wallet's last history.
+    own_ops: std::collections::BTreeSet<String>,
     /// The wallet's outputs as last listed, and those chosen for the
     /// payment that is being prepared (O51).
     outputs: Vec<OutRow>,
@@ -2028,8 +2030,27 @@ fn contact_list(keys: &str, addresses: &str, testnet: bool, taken: usize) -> Res
     Ok(out)
 }
 
+/// K197: taking back is offered for a signed payment that is in no block
+/// and that nothing replaces yet. 0.5.0: outputs collected to oneself too -
+/// the owner asked for a way out of a payment that hangs; the taking back
+/// itself is not taken back.
+fn may_take_back(waiting: bool, own: bool, takes_back: bool, replaced: bool) -> bool {
+    waiting && !replaced && !(own && takes_back)
+}
+
 /// K197: what the owner is told before a signed payment is taken back.
-fn back_ask_words(returns: u64, fee: u64) -> String {
+/// 0.5.0: of a payment to oneself it is said plainly that nothing returns
+/// and the fee is paid twice.
+fn back_ask_words(returns: u64, fee: u64, own: bool) -> String {
+    if own {
+        return fill(
+            tr(
+                "This is a payment to yourself: there is nothing to get back, the money stays in this wallet either way. Taking it back signs one more payment of the same outputs, to yourself again: {} GRIN stay with you, and the fee is paid a second time - {} GRIN more. Do it only if you really have to, for example when this payment hangs and does not get into a block. Only one of the two can be in a block, and it may be the first one all the same. Take it back?",
+                "Это платёж самому себе: возвращать нечего, деньги в любом случае остаются в этом кошельке. Отзыв подпишет ещё один платёж теми же выходами — снова себе: у вас останется {} GRIN, а комиссия спишется второй раз — ещё {} GRIN. Делайте это, только если очень нужно: например, когда платёж завис и не попадает в блок. В блок попадёт только один из двух, и это может оказаться первый. Отозвать?",
+            ),
+            &[&amount(returns), &amount(fee)],
+        );
+    }
     fill(
         tr(
             "Take this payment back? The wallet signs a second payment of the same money - to itself: {} GRIN return to you, the fee is {} GRIN more. Only one of the two can be in a block, and it is not sure to be this one: if the first payment has reached the network, or the recipient sends it there, it may get into a block all the same - then the payment stands and only this try is lost. Without a connection it waits like any payment. Until one of them is in a block the payment is shown as “being taken back”, and the wallet stops sending the first one.",
@@ -2445,7 +2466,7 @@ fn apply(app: &App, mut view: View) {
                 // every signed payment keeps its final text (K191)
                 let waiting = row.state == "finalized" && !row.invoice;
                 // K197: taking back is offered for a payment to someone else that nothing replaces yet
-                OpRef::Signed { op: row.op.clone(), waiting, back: waiting && !own_one && row.replaced_by.is_none() }
+                OpRef::Signed { op: row.op.clone(), waiting, back: may_take_back(waiting, own_one, row.replaces.is_some(), row.replaced_by.is_some()) }
             } else {
                 OpRef::None
             });
@@ -2466,6 +2487,7 @@ fn apply(app: &App, mut view: View) {
             waits.push(Wait::Point(gap));
         }
         f.direct_ops = view.sends.iter().filter(|row| row.direct).map(|row| row.op.clone()).collect();
+        f.own_ops = view.sends.iter().filter(|row| own.contains(&row.slate_id)).map(|row| row.op.clone()).collect();
         f.requests = view.incoming.iter().filter(|row| row.request_kept && !row.abandoned).map(|row| row.slate_id.clone()).collect();
         for row in &view.incoming {
             // its line is the line of the payment (K196)
@@ -2535,6 +2557,12 @@ fn apply(app: &App, mut view: View) {
         ));
         // the latest few on the main screen, each with the same way back to its text
         let latest: Vec<Op> = ops.iter().zip(refs.iter()).take(6).map(|(o, r)| Op { show: r.shows(), cancel: r.cancels(), ..o.clone() }).collect();
+        // 0.5.0: a payment with a card of its own on the main screen is stopped from the card, not from its line too
+        let carded: Vec<bool> = refs.iter().map(|r| match r {
+            OpRef::Send(op) | OpRef::Signed { op, .. } => contact_cards.iter().any(|card| card.op.as_str() == op.as_str()),
+            _ => false,
+        }).collect();
+        app.set_op_carded(model(carded));
         // a question about one line is not carried over to another line that took its place
         if f.op_rows != refs {
             app.global::<crate::ui::OpCancel>().set_asked(-1);
@@ -4394,8 +4422,9 @@ fn wire_more(app: &App) {
     app.on_out_back_ask(move || {
         let Some(app) = weak.upgrade() else { return };
         let (Some(op), Some(client)) = (with(|f| f.resend.clone()), client()) else { return };
-        spawn(&app, move || client.call("paycore.send.take_back", json!({ "op": op, "plan": true }), QUICK), |app, out| match out {
-            Ok(plan) => app.set_out_back_plan(back_ask_words(nano(field(&plan, "amount")), nano(field(&plan, "fee"))).into()),
+        let own = with(|f| f.own_ops.contains(&op));
+        spawn(&app, move || client.call("paycore.send.take_back", json!({ "op": op, "plan": true }), QUICK), move |app, out| match out {
+            Ok(plan) => app.set_out_back_plan(back_ask_words(nano(field(&plan, "amount")), nano(field(&plan, "fee")), own).into()),
             Err(err) => app.set_out_resend_note(say(&err).into()),
         });
     });
@@ -7931,8 +7960,14 @@ mod snapshot_tests {
         // K198: the kept agreement is said only where it matters
         assert!(direct_note(true, true, false).starts_with("You agreed"));
         assert_eq!((direct_note(true, false, false), direct_note(false, true, false), direct_note(true, true, true)), ("", "", ""));
-        let asked = back_ask_words(4_987_000_000, 13_000_000);
+        let asked = back_ask_words(4_987_000_000, 13_000_000, false);
         assert!(asked.contains("4.987 GRIN return to you") && asked.contains("0.013 GRIN more") && asked.contains("not sure"), "{asked}");
+        // 0.5.0: outputs collected to oneself can be taken back too, and it is said what that costs
+        let own = back_ask_words(4_987_000_000, 13_000_000, true);
+        assert!(own.contains("payment to yourself") && own.contains("4.987 GRIN stay with you") && own.contains("a second time - 0.013 GRIN more") && own.contains("only if you really have to"), "{own}");
+        // signed and in no block: to someone else, or outputs collected; not what is replaced already, not the taking back itself
+        assert!(may_take_back(true, false, false, false) && may_take_back(true, true, false, false));
+        assert!(!may_take_back(false, true, false, false) && !may_take_back(true, true, true, false) && !may_take_back(true, false, false, true) && !may_take_back(true, true, false, true));
         Ok(())
     }
 

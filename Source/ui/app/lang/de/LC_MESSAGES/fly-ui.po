@@ -6643,3 +6643,7 @@ msgstr "Ein neuer Block wird hinzugefügt: wenige Sekunden. Zahlungen können wi
 #. runtime
 msgid "The block took longer than expected, so nothing was signed. Agree again."
 msgstr "Der Block hat länger gebraucht als erwartet, deshalb wurde nichts signiert. Bestätigen Sie erneut."
+
+#. runtime
+msgid "This is a payment to yourself: there is nothing to get back, the money stays in this wallet either way. Taking it back signs one more payment of the same outputs, to yourself again: {} GRIN stay with you, and the fee is paid a second time - {} GRIN more. Do it only if you really have to, for example when this payment hangs and does not get into a block. Only one of the two can be in a block, and it may be the first one all the same. Take it back?"
+msgstr "Dies ist eine Zahlung an Sie selbst: Es gibt nichts zurückzuholen, das Geld bleibt in jedem Fall in dieser Wallet. Die Rückholung signiert eine weitere Zahlung mit denselben Ausgängen, wieder an Sie selbst: {} GRIN bleiben bei Ihnen, und die Gebühr fällt ein zweites Mal an – weitere {} GRIN. Tun Sie das nur, wenn es wirklich nötig ist, etwa wenn diese Zahlung hängt und in keinen Block gelangt. Nur eine der beiden Zahlungen kann in einen Block gelangen, und es kann trotzdem die erste sein. Zurücknehmen?"
