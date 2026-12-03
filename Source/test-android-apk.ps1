@@ -1,4 +1,5 @@
-# Check the packaged Java activity and x86_64 native code on a new, disposable AVD.
+# Check the packaged Java activity and the native code on a new, disposable AVD: an x86_64 APK as it is, an arm64
+# APK (the published one) through the image's translation of arm64 code.
 param([Parameter(Mandatory)][string]$Apk, [Parameter(Mandatory)][string]$Evidence,
       [string]$Sdk='C:\DHW\.toolchain\android-sdk', [string]$VersionName, [int]$VersionCode,
       [ValidateSet('x86_64','arm64-v8a')][string]$ExpectedAbi='x86_64')
@@ -16,6 +17,11 @@ $name = 'GrinSightCheck' + [Guid]::NewGuid().ToString('N')
 $dir = (New-Item -Type Directory -Path (Join-Path $testRoot $name)).FullName
 $env:ANDROID_AVD_HOME = $dir
 $env:ANDROID_SDK_ROOT = $Sdk
+# 0.5.0: the emulator keeps its own files (feature flags, their lock) in a folder of the check. In the user's
+# .android it may be refused the lock (controlled folder access), and then it never boots.
+if (!$env:ANDROID_EMULATOR_HOME) {
+    $env:ANDROID_EMULATOR_HOME = (New-Item -ItemType Directory -Force -Path (Join-Path $testRoot 'GrinSightEmulatorHome')).FullName
+}
 $adb = Join-Path $Sdk 'platform-tools\adb.exe'
 $emulator = Join-Path $Sdk 'emulator\emulator.exe'
 $manager = Join-Path $Sdk 'cmdline-tools\latest\bin\avdmanager.bat'
@@ -35,6 +41,25 @@ function Adb([string[]]$Commands) {
     $reply = @(& $adb -s $serial @Commands 2>&1)
     if ($LASTEXITCODE -ne 0) { throw "adb failed ($LASTEXITCODE) for $($Commands -join ' '): $($reply -join ' ')" }
     return $reply
+}
+# 0.5.0: a question to a booting emulator that may never answer ("adb emu avd name" once hung for a quarter of an
+# hour): it is given $Seconds, then stopped, and counts as no answer. The boot limit then still applies.
+function Probe([string[]]$Commands, [int]$Seconds = 20) {
+    $info = New-Object Diagnostics.ProcessStartInfo
+    $info.FileName = $adb
+    $info.Arguments = (@('-s', $serial) + $Commands) -join ' '
+    $info.UseShellExecute = $false
+    $info.RedirectStandardOutput = $true
+    $info.RedirectStandardError = $true
+    $info.CreateNoWindow = $true
+    $probe = [Diagnostics.Process]::Start($info)
+    $text = $probe.StandardOutput.ReadToEndAsync()
+    $null = $probe.StandardError.ReadToEndAsync()
+    if (!$probe.WaitForExit($Seconds * 1000)) {
+        try { $probe.Kill() } catch {}
+        return @()
+    }
+    return @($text.Result -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })
 }
 function WalletHostPid([string]$serviceId) {
     if ($serviceId -notmatch '^[1-9]\d*$') { throw 'Expected a single wallet service PID.' }
@@ -69,11 +94,11 @@ try {
     do {
         Start-Sleep -Seconds 2
         if ($process.HasExited) { throw 'Isolated emulator exited before boot.' }
-        $reported = @(& { $ErrorActionPreference='Continue'; & $adb -s $serial emu avd name 2>$null })
+        $reported = @(Probe @('emu','avd','name'))
         if ($reported -contains $name) { $ours=$true }
         if ($ours) {
-            $booted = & { $ErrorActionPreference='Continue'; & $adb -s $serial shell getprop sys.boot_completed 2>$null }
-            if ($booted -eq '1') { break }
+            $booted = @(Probe @('shell','getprop','sys.boot_completed'))
+            if ($booted -contains '1') { break }
         }
         if ($clock.Elapsed.TotalSeconds -gt 240) { throw 'Isolated emulator did not finish booting.' }
     } while ($true)
@@ -126,8 +151,13 @@ try {
     Write-Error -Message ("Android check: " + $_.Exception.Message) -ErrorAction Continue
     throw
 } finally {
-    if ($ours) { & $adb -s $serial emu kill 2>$null | Out-Null }
-    if ($process -and !$process.WaitForExit(55000)) { throw 'Isolated emulator has not exited; its test directory is retained.' }
+    if ($ours) { $null = Probe @('emu','kill') 30 }
+    if ($process -and !$process.WaitForExit(55000)) {
+        # 0.5.0: an emulator left running keeps this script's output open, and whoever reads it waits for ever
+        Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -eq $process.Id -or $_.ParentProcessId -eq $process.Id } |
+            ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction Continue }
+        if (!$process.WaitForExit(30000)) { throw 'Isolated emulator has not exited; its test directory is retained.' }
+    }
     $base=(Get-Item -LiteralPath $testRoot).FullName.TrimEnd('\')
     $folder=Get-Item -LiteralPath $dir
     if ($folder.Parent.FullName.TrimEnd('\') -ne $base -or $folder.Name -ne $name -or ($folder.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Unexpected AVD cleanup path.' }

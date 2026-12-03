@@ -58,4 +58,9 @@ skia-bindings = { version = "=0.157.0", default-features = false, features = ["b
 slint-build = "1.19"
 rspolib = "0.1.2"
 
+# 0.5.0: the software renderer with two changes of ours (sharper semibold text): see
+# ../patched/i-slint-renderer-software/PATCH.md
+[patch.crates-io]
+i-slint-renderer-software = { path = "../patched/i-slint-renderer-software" }
+
 [workspace]

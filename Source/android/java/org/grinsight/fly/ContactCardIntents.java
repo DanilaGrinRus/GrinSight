@@ -15,7 +15,8 @@ final class ContactCardIntents {
     private static final int LINK_MAX = 1024;
     private static final String OPEN = "contact-card-open";
     private static final String SHARE = "contact-card-share";
-    private static final String WEB = "https://danilagrinrus.github.io/GrinSight/c/#";
+    // 0.5.0: a card is shared as the app's own text, without the website
+    private static final String CARD = "grinsight:contact?";
 
     private final FlyActivity activity;
     private final File files;
@@ -85,7 +86,7 @@ final class ContactCardIntents {
         } finally {
             discard(SHARE);
         }
-        if (!asciiLink(link) || !link.startsWith(WEB)) return;
+        if (!asciiLink(link) || !link.startsWith(CARD)) return;
         Intent send = new Intent(Intent.ACTION_SEND);
         send.setType("text/plain");
         send.putExtra(Intent.EXTRA_TEXT, link);

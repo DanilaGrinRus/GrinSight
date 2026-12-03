@@ -12,7 +12,7 @@ use crate::profile::{self, Network, ProfileError, Secrets};
 use crate::other_coins;
 use crate::session::{self, HostBridge, Places};
 use crate::{
-    answer, bad_params, creation_password, fail, guard_name, new_password, origin_name, password, phrase_answer, private_dir, random, Head, HostFail, HostParams, HostRequest,
+    answer, bad_params, creation_password, fail, guard_name, identity_direct, identity_request, new_password, origin_name, password, phrase_answer, private_dir, random, Head, HostFail, HostParams, HostRequest,
     short_password, Secret, Setup, HOST_API_VERSION,
 };
 use fly_paycore_bridge::MAX_REQUEST_LEN;
@@ -285,6 +285,16 @@ impl Inline {
                 Ok(line) => return line,
                 Err(e) => Err(e),
             },
+            "host.identity.export" | "host.identity.import" => {
+                let asked = password(&p.password, "password")
+                    .and_then(|pass| self.profile_for_session(&pass))
+                    .and_then(|_| identity_request(id, &p, method == "host.identity.import"));
+                match (asked, &mut self.open) {
+                    (Ok(line), Some(wallet)) => return Zeroizing::new(wallet.bridge.call(&line)),
+                    (Ok(_), None) => Err(fail(-32040, "locked", "")),
+                    (Err(e), _) => Err(e),
+                }
+            }
             "host.profile.mnemonic" => {
                 let shown = password(&p.password, "password")
                     .and_then(|pass| self.profile_for_session(&pass))
@@ -330,6 +340,9 @@ impl Inline {
         }
         if method.starts_with("host.") {
             return self.host_call(method, &id, line);
+        }
+        if identity_direct(method) {
+            return answer(&id, Err(fail(-32601, "method_not_found", "the message key moves with the password: host.identity.*")));
         }
         match &mut self.open {
             None => answer(&id, Err(fail(-32040, "locked", ""))),
@@ -439,6 +452,41 @@ mod tests {
             && row.get("path") == Some(&json!(selected.to_string_lossy()))));
         assert!(!selected.exists());
         assert!(moved.is_dir());
+        Ok(())
+    }
+
+    /// 0.5.0: the message key goes from one wallet to another only for each
+    /// wallet's password; the wallet's own requests for it are refused.
+    #[test]
+    fn the_message_key_moves_between_wallets_only_for_the_password() -> Result<(), Box<dyn std::error::Error>> {
+        let root = tempfile::tempdir()?;
+        let open = |name: &str, password: &str| -> Result<Inline, Box<dyn std::error::Error>> {
+            let mut host = Inline::new(quick(), &root.path().join(name), &root.path().join(format!("{name}-guard")))?;
+            assert!(call(&mut host, "host.profile.create", json!({"password": password, "network": "test"})).get("result").is_some());
+            assert!(call(&mut host, "host.unlock", json!({"password": password})).get("result").is_some());
+            Ok(host)
+        };
+        let mut old = open("old", "synthetic-old-wallet-password")?;
+        let mut new = open("new", "synthetic-new-wallet-password")?;
+        let made = call(&mut old, "paycore.identity.create", json!({}));
+        let public = made.pointer("/result/public").cloned().ok_or("old identity")?;
+        assert!(call(&mut new, "paycore.identity.create", json!({})).get("result").is_some());
+
+        assert_eq!(kind(&call(&mut old, "paycore.identity.export", json!({}))), "method_not_found");
+        assert_eq!(kind(&call(&mut old, "host.identity.export", json!({}))), "invalid_params");
+        assert_eq!(kind(&call(&mut old, "host.identity.export", json!({"password": "wrong"}))), "wrong_password");
+        let shown = call(&mut old, "host.identity.export", json!({"password": "synthetic-old-wallet-password"}));
+        let nsec = shown.pointer("/result/nsec").and_then(Value::as_str).ok_or("nsec")?.to_string();
+        assert!(nsec.starts_with("nsec1"));
+
+        assert_eq!(kind(&call(&mut new, "paycore.identity.import", json!({"nsec": &nsec, "replace": true}))), "method_not_found");
+        assert_eq!(kind(&call(&mut new, "host.identity.import", json!({"password": "synthetic-old-wallet-password", "nsec": &nsec}))), "wrong_password");
+        assert_eq!(kind(&call(&mut new, "host.identity.import", json!({"password": "synthetic-new-wallet-password", "nsec": "nsec1 \"x"}))), "invalid_params");
+        let taken = call(&mut new, "host.identity.import", json!({"password": "synthetic-new-wallet-password", "nsec": format!(" {} ", nsec.to_uppercase())}));
+        assert_eq!(taken.pointer("/result/public"), Some(&public));
+        assert_eq!(call(&mut new, "paycore.identity.get", json!({})).pointer("/result/public"), Some(&public));
+        // the same key again: nothing to change
+        assert_eq!(kind(&call(&mut new, "host.identity.import", json!({"password": "synthetic-new-wallet-password", "nsec": &nsec}))), "conflict");
         Ok(())
     }
 

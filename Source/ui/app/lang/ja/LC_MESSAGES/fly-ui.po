@@ -4476,6 +4476,9 @@ msgstr "ウォレットのロックを確認できませんでした。"
 msgid "The update could not restore the previous file automatically."
 msgstr "更新前のファイルを自動で復元できませんでした。"
 
+msgid "New versions are built only for Macs with Apple silicon (M1 and later). This Mac has an Intel processor."
+msgstr "新しいバージョンは Apple シリコン搭載の Mac（M1 以降）専用です。この Mac は Intel プロセッサです。"
+
 msgid "The installer could not complete the update."
 msgstr "インストーラーが更新を完了できませんでした。"
 
@@ -4950,6 +4953,12 @@ msgstr "アドレス変更を確定"
 
 msgid "Copy link"
 msgstr "リンクをコピー"
+
+msgid "Copy the card"
+msgstr "カードをコピー"
+
+msgid "The card is a short text. Someone with GrinSight pastes it, takes it from a file or scans the QR code with a phone; no website is needed."
+msgstr "カードは短いテキストです。GrinSight を持つ人は、それを貼り付けるか、ファイルから読み込むか、電話で QR コードを読み取ります。ウェブサイトは不要です。"
 
 #. runtime
 msgid "Could not open Android sharing. You can copy the link."
@@ -6643,3 +6652,76 @@ msgstr "新しいブロックを追加しています（数秒）。支払いは
 #. runtime
 msgid "The block took longer than expected, so nothing was signed. Agree again."
 msgstr "ブロックの追加に予想より時間がかかったため、署名は行われませんでした。もう一度確認してください。"
+
+#. runtime
+msgid "This is a payment to yourself: there is nothing to get back, the money stays in this wallet either way. Taking it back signs one more payment of the same outputs, to yourself again: {} GRIN stay with you, and the fee is paid a second time - {} GRIN more. Do it only if you really have to, for example when this payment hangs and does not get into a block. Only one of the two can be in a block, and it may be the first one all the same. Take it back?"
+msgstr "これは自分宛ての支払いです。取り戻すものはなく、資金はどちらにしてもこのウォレットに残ります。取り戻しを行うと、同じ出力でもう一度自分宛ての支払いに署名します。手元に残るのは {} GRIN で、手数料がもう一度かかります（追加で {} GRIN）。この支払いが止まったままブロックに入らないときなど、どうしても必要な場合にだけ行ってください。ブロックに入るのは 2 件のうち 1 件だけで、それでも最初の支払いになることがあります。取り戻しますか？"
+
+#. runtime
+msgid "You received {} GRIN"
+msgstr "{} GRIN を受け取りました"
+
+#. runtime
+msgid "accepted automatically"
+msgstr "自動で受け取りました"
+
+msgid "Your name for messages and contact cards (npub). The 24 words do not bring it back: to keep it in another wallet, carry it there. It moves no money, but whoever has it reads and writes messages as you."
+msgstr "メッセージと連絡先カードでのあなたの名前（npub）です。24 語では復元できません。別のウォレットで使い続けるには、そちらへ移してください。お金は動かせませんが、持っている人はあなたとしてメッセージを読み書きできます。"
+
+msgid "Show the message key"
+msgstr "メッセージ鍵を表示"
+
+msgid "Bring a key from another wallet"
+msgstr "別のウォレットから鍵を持ち込む"
+
+msgid "The key of this wallet is replaced by the one you bring. Contacts see you under it, and the check code has to be compared with each of them again. Do not keep using it in the other wallet."
+msgstr "このウォレットの鍵は持ち込んだ鍵に置き換わります。連絡先にはその鍵で表示され、確認コードは各連絡先ともう一度照合する必要があります。もう一方のウォレットでは使い続けないでください。"
+
+msgid "Message key of the other wallet (nsec1…)"
+msgstr "もう一方のウォレットのメッセージ鍵（nsec1…）"
+
+msgid "Password of this wallet"
+msgstr "このウォレットのパスワード"
+
+msgid "Use this key"
+msgstr "この鍵を使う"
+
+msgid "Your message key"
+msgstr "あなたのメッセージ鍵"
+
+msgid "In the other wallet: “Password and words” → “Bring a key from another wallet”. Whoever has this key reads and writes messages as you; it moves no money."
+msgstr "もう一方のウォレットで「パスワードと単語」→「別のウォレットから鍵を持ち込む」。この鍵を持つ人はあなたとしてメッセージを読み書きできます。お金は動かせません。"
+
+msgid "Any program on this computer can read the clipboard. In a minute the wallet empties it if the key is still there."
+msgstr "このコンピューターのどのプログラムもクリップボードを読めます。1 分後、鍵がまだ残っていればウォレットが消去します。"
+
+#. runtime
+msgid "The wallet sent no key"
+msgstr "ウォレットから鍵が送られてきませんでした"
+
+#. runtime
+msgid "The key is in this wallet. Compare the check code with each contact again, and do not keep using the key in the other wallet."
+msgstr "鍵はこのウォレットに入りました。確認コードを各連絡先ともう一度照合し、もう一方のウォレットではこの鍵を使い続けないでください。"
+
+#. runtime
+msgid "This is not a message key: it begins with nsec1"
+msgstr "これはメッセージ鍵ではありません。鍵は nsec1 で始まります"
+
+#. runtime
+msgid "This wallet already uses this key"
+msgstr "このウォレットはすでにこの鍵を使っています"
+
+#. runtime
+msgid "This wallet has no message key yet"
+msgstr "このウォレットにはまだメッセージ鍵がありません"
+
+#. runtime
+msgid "A payment sent through messages still waits for its reply. Change the key when it has come back or was cancelled."
+msgstr "メッセージで送った支払いがまだ返信を待っています。返信が届くか、支払いが取り消されてから鍵を変えてください。"
+
+#. runtime
+msgid "This key belongs to one of your contacts"
+msgstr "この鍵はあなたの連絡先の一人のものです"
+
+msgid "New messages: {}"
+msgstr "新しいメッセージ：{}"

@@ -1,3 +1,11 @@
+# GrinSight 0.5.0
+
+A payment a contact sent stands in the conversation with them. A contact card is passed as text, a file or a QR code without the website, and the message key can be carried to another wallet for the password. The board counts the replies not yet seen and, on Android, says when one came. Text on the computer is sharper. The last release for Intel Macs.
+
+[Release notes](RELEASE-0.5.0.md)
+
+---
+
 # GrinSight 0.4.9C
 
 The phone has a new layout with four sections at the bottom, and the 24 words are typed on the wallet's own keys, so the phone's keyboard never sees them. Several wallets live side by side, each with its own password. The exchange has an order book and limit orders, and is reached without Tor only with a permission of its own. An unfinished payment is cancelled from its own line, a new block is a calm state of the mark, and screenshots on the phone are allowed except on the pages of the password and of the words.

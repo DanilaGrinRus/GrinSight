@@ -100,6 +100,143 @@ fn requisites_preview_is_readable(app: &App, width: u16) -> TestResult {
     Ok(())
 }
 
+/// 0.5.0: replies to listings not yet on screen are counted where the board
+/// is reached: its tile, the phone's «Contacts» and the board's tab.
+#[test]
+fn replies_waiting_on_the_board_are_counted_where_the_board_is_reached() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::replies_waiting_on_the_board_are_counted_where_the_board_is_reached")? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    let app = screen.open(360)?;
+    crate::set_language(&app, "en");
+    let market = app.global::<crate::ui::Marketplace>();
+    market.set_board_available(true);
+    market.set_board_enabled(true);
+    app.set_phone_tab(0);
+    screen.paint(360);
+    let badges = |app: &App| ElementHandle::find_by_accessible_label(app, "New messages: 3").count();
+    assert_eq!(badges(&app), 0);
+    button(&app, "Board")?;
+    market.set_unseen(3);
+    screen.paint(360);
+    // the tile on the wallet's page and «Contacts» below
+    assert_eq!(badges(&app), 2);
+    button(&app, "Board")?;
+    app.set_phone_tab(2);
+    screen.paint(360);
+    button(&app, "Board · 3")?;
+    market.set_unseen(0);
+    screen.paint(360);
+    assert_eq!(badges(&app), 0);
+    button(&app, "Board")?;
+    Ok(())
+}
+
+/// 0.5.0: the message key is shown for the password on a page never
+/// captured, and a key from another wallet is taken with this wallet's
+/// password; both from "Password and words".
+#[test]
+fn the_message_key_is_shown_and_brought_under_the_password() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::the_message_key_is_shown_and_brought_under_the_password")? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    let app = screen.open(360)?;
+    crate::set_language(&app, "en");
+    app.set_identity_made(true);
+    let asked = Rc::new(RefCell::new(Vec::<String>::new()));
+    {
+        let (asked, weak) = (asked.clone(), app.as_weak());
+        app.on_show_key(move |password| {
+            asked.borrow_mut().push(format!("show {password}"));
+            if let Some(app) = weak.upgrade() {
+                app.set_words_line("nsec1synthetickeyfortheviewonly".into());
+                app.set_sheet(25);
+            }
+        });
+    }
+    {
+        let asked = asked.clone();
+        app.on_import_key(move |password, nsec| asked.borrow_mut().push(format!("import {password} {nsec}")));
+    }
+    app.set_sheet(7);
+    screen.paint(360);
+    assert!(app.get_secret_on_screen());
+    button(&app, "Use this key")?.invoke_accessible_default_action();
+    button(&app, "Show the message key")?.invoke_accessible_default_action();
+    assert_eq!(*asked.borrow(), ["import  ", "show "]);
+    assert_eq!(app.get_sheet(), 25);
+    screen.paint(360);
+    assert!(app.get_secret_on_screen());
+    assert!(ElementHandle::find_by_accessible_label(&app, "nsec1synthetickeyfortheviewonly").next().is_some());
+    button(&app, "Copy the key")?;
+    button(&app, "Close")?.invoke_accessible_default_action();
+    assert_eq!(app.get_sheet(), 0);
+    assert!(!app.get_secret_on_screen());
+
+    // without a key of its own the wallet offers only to bring one
+    app.set_identity_made(false);
+    app.set_sheet(7);
+    screen.paint(360);
+    assert!(button(&app, "Show the message key").is_err());
+    button(&app, "Use this key")?;
+    Ok(())
+}
+
+/// 0.5.0: the card is passed without the website: its own text goes to a
+/// file of the wallet's folder, and a file of that folder fills the editor.
+#[test]
+fn a_contact_card_goes_to_a_file_and_comes_back_from_one() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::a_contact_card_goes_to_a_file_and_comes_back_from_one")? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    let app = screen.open(360)?;
+    crate::set_language(&app, "en");
+    crate::live::wire_test_contact_cards(&app);
+    app.set_wallet_name("Wallet".into());
+    let address = fly_safe_display::address_of_key(&[1; 32], false);
+    app.set_address_full(address.as_str().into());
+    let saved = Rc::new(RefCell::new(String::new()));
+    let into_file = saved.clone();
+    app.global::<Files>().on_save_card(move |text| {
+        *into_file.borrow_mut() = text.to_string();
+        "Saved: contact-test.txt".into()
+    });
+    app.set_phone_tab(3);
+    screen.paint(360);
+    button(&app, "My contact card")?.invoke_accessible_default_action();
+    screen.paint(360);
+    button(&app, "QR code to a file")?;
+    button(&app, "To a file")?.invoke_accessible_default_action();
+    let own = saved.borrow().clone();
+    assert!(own.starts_with("grinsight:contact?v=1&"), "{own}");
+    assert!(!own.contains("https:"));
+
+    const OTHER: &str = "npub1ccz8l9zpa47k6vz9gphftsrumpw80rjt3nhnefat4symjhrsnmjs38mnyd";
+    let other = crate::contact_card::card_text("Other", OTHER, &address, false).checked()?;
+    let listed = Rc::new(Cell::new(0u32));
+    let count = listed.clone();
+    app.global::<Files>().on_list(move || {
+        count.set(count.get().saturating_add(1));
+        slint::ModelRc::new(slint::VecModel::from(vec![slint::SharedString::from("contact-other.txt")]))
+    });
+    app.global::<Files>().on_load(move |_| format!("{other}\n").into());
+    app.set_sheet(6);
+    screen.paint(360);
+    button(&app, "From a file")?.invoke_accessible_default_action();
+    assert_eq!(listed.get(), 1);
+    screen.paint(360);
+    button(&app, "contact-other.txt")?.invoke_accessible_default_action();
+    assert_eq!(app.get_contact_edit_name(), "Other");
+    assert_eq!(app.get_contact_edit_npub(), OTHER);
+    assert_eq!(app.get_contact_edit_address(), address.as_str());
+    assert!(app.get_contact_card_filled());
+    assert!(app.get_sheet_error().is_empty());
+    Ok(())
+}
+
 #[test]
 fn contact_card_clipboard_prefills_before_the_owner_saves() -> Result<(), Box<dyn std::error::Error>> {
     if !crate::package01_tests::in_layout_test_process("card_tests::contact_card_clipboard_prefills_before_the_owner_saves")? {
@@ -118,8 +255,10 @@ fn contact_card_clipboard_prefills_before_the_owner_saves() -> Result<(), Box<dy
     button(&app, "My contact card")?.invoke_accessible_default_action();
     assert_eq!(app.get_sheet(), 23);
     screen.paint(360);
-    button(&app, "Copy link")?.invoke_accessible_default_action();
+    button(&app, "Copy the card")?.invoke_accessible_default_action();
     let own_link = screen.clipboard.borrow().clone();
+    // 0.5.0: the card is the app's own text, no website
+    assert!(own_link.starts_with("grinsight:contact?v=1&"), "{own_link}");
     assert_eq!(crate::contact_card::paste(&own_link, false), Ok(crate::contact_card::Card {
         name: Some("Wallet".into()),
         key: KEY.into(),

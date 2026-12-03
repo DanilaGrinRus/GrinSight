@@ -72,6 +72,31 @@ struct Chat {
     delivery: Option<Delivery>,
     #[serde(default)]
     reviewed: bool,
+    /// 0.5.0: an incoming message the owner has not had on screen yet. Not
+    /// written while false, so a file with every message seen reads as before.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    unseen: bool,
+}
+
+/// 0.5.0: incoming messages not yet on screen.
+fn unseen(messages: &[Chat]) -> usize {
+    messages.iter().filter(|message| message.incoming && message.unseen).count()
+}
+
+impl Own {
+    /// Counted only where the owner wants to hear of replies.
+    fn unseen(&self) -> usize {
+        if !self.notifications { return 0; }
+        self.threads.values().map(|messages| unseen(messages)).sum()
+    }
+}
+
+impl Saved {
+    fn unseen(&self) -> usize {
+        let own: usize = self.own.values().map(Own::unseen).sum();
+        let favorites: usize = self.favorites.values().map(|item| unseen(&item.messages)).sum();
+        own.saturating_add(favorites)
+    }
 }
 
 #[derive(Clone, Serialize)]
@@ -337,6 +362,7 @@ impl Service {
             "enabled": self.saved.enabled, "direct_allowed":self.saved.direct_allowed,
             "route": if effective_way == Way::Direct { "direct" } else { route_name(&self.active_config) },
             "phase":phase, "reason":reason, "activity":self.activity,
+            "unseen": self.saved.unseen(),
         })
     }
 
@@ -412,13 +438,18 @@ impl Service {
                     fields.insert("own".into(), Value::Bool(true));
                     fields.insert("archived".into(), Value::Bool(entry.archived));
                     fields.insert("notifications".into(), Value::Bool(entry.notifications));
+                    fields.insert("unseen".into(), Value::from(entry.unseen()));
                     Some(view)
                 }).collect();
                 Ok(json!({"my_listings":page,"next_offset":found.next().map(|_| offset.saturating_add(page.len()))}))
             }
             "favorites" => {
                 let mut found = self.saved.favorites.values().skip(offset);
-                let page: Vec<_> = found.by_ref().take(PAGE_SIZE).map(|entry| &entry.view).collect();
+                let page: Vec<_> = found.by_ref().take(PAGE_SIZE).filter_map(|entry| {
+                    let mut view = serde_json::to_value(&entry.view).ok()?;
+                    view.as_object_mut()?.insert("unseen".into(), Value::from(unseen(&entry.messages)));
+                    Some(view)
+                }).collect();
                 Ok(json!({"favorites":page,"next_offset":found.next().map(|_| offset.saturating_add(page.len()))}))
             }
             _ => Err(bad_params("view")),
@@ -512,6 +543,27 @@ impl Service {
             json!({"id":key,"messages":page,"before":(start > 0).then_some(start),"has_older":start > 0})
         }).collect();
         Ok(json!({"threads":threads,"selected":selected}))
+    }
+
+    /// 0.5.0: the conversation on screen: its incoming messages are seen.
+    /// Without `thread`, the one conversation of a saved listing.
+    fn seen(&mut self, params: &Value) -> Result<Value, HostFail> {
+        let id = text(params, "id")?;
+        let thread = params.get("thread").and_then(Value::as_str);
+        let mut saved = self.saved.clone();
+        let messages = if let Some(own) = saved.own.get_mut(id) {
+            own.threads.get_mut(thread.ok_or_else(|| bad_params("thread"))?)
+        } else {
+            saved.favorites.get_mut(id).filter(|item| thread.is_none_or(|key| key == item.view.author))
+                .map(|item| &mut item.messages)
+        }.ok_or_else(|| bad_params("thread"))?;
+        let mut changed = false;
+        for message in messages.iter_mut().filter(|message| message.unseen) {
+            message.unseen = false;
+            changed = true;
+        }
+        if changed { self.store(saved)?; }
+        Ok(json!({"unseen": self.saved.unseen()}))
     }
 
     fn peer_for(&mut self, id: &str, thread: Option<&str>) -> Result<(Key, String), HostFail> {
@@ -611,6 +663,7 @@ impl Service {
             "configure" => self.configure(&params),
             "feed" if self.saved.enabled => self.feed(&params),
             "thread" if self.saved.enabled => self.thread(&params),
+            "seen" if self.saved.enabled => self.seen(&params),
             "publish" => self.publish(bridge, &params),
             "cancel" => {
                 let requested = params.get("id").and_then(Value::as_str);
@@ -749,7 +802,7 @@ impl Service {
             }
             (Job::Reply { id,thread,message }, Response::Sent { status,id:message_id }) => {
                 let stored = self.append(&id, &thread, Chat {
-                    id:message_id,kind:message.kind,text:message.text,incoming:false,created_at:now(),delivery:Some(status),reviewed:false,
+                    id:message_id,kind:message.kind,text:message.text,incoming:false,created_at:now(),delivery:Some(status),reviewed:false,unseen:false,
                 }).is_ok();
                 self.finish(if stored && status == Delivery::Accepted { "accepted" } else { "unknown" });
             }
@@ -764,7 +817,7 @@ impl Service {
                     return None;
                 }
                 let stored = self.append(&listing, &sender, Chat {
-                    id:message_id,kind:message.kind,text:tag_room(&message.text),incoming:true,created_at,delivery:None,reviewed:false,
+                    id:message_id,kind:message.kind,text:tag_room(&message.text),incoming:true,created_at,delivery:None,reviewed:false,unseen:true,
                 });
                 if let Ok(notify) = stored {
                     self.pending_done.push_back(outer_id);

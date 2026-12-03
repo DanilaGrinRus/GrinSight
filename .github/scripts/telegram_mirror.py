@@ -18,6 +18,22 @@ from telethon.sessions import MemorySession
 
 API = "https://api.github.com/repos/DanilaGrinRus/GrinSight/releases/"
 BRIDGE = "https://grinsight-release-bot.nurlinec.workers.dev/mirror/v1"
+# Match the four document slots in the Worker's release album.
+ALBUM_PATTERNS = (
+    r"android.*\.apk$",
+    r"windows.*setup.*\.exe$",
+    r"linux.*\.deb$",
+    r"(?:macos|mac).*\.dmg$",
+)
+
+
+def album_assets(assets):
+    selected = []
+    for pattern in ALBUM_PATTERNS:
+        asset = next((item for item in assets if re.search(pattern, item["name"], re.IGNORECASE)), None)
+        if asset is not None:
+            selected.append(asset)
+    return selected
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -123,6 +139,9 @@ async def main():
         if not os.getenv(key):
             raise SystemExit("Missing Actions secret: " + key)
     release = stable_release()
+    release["assets"] = album_assets(release["assets"])
+    if not release["assets"]:
+        raise ValueError("No Telegram album assets found in this release")
     rid = release["id"]
     repost = os.getenv("REPOST_ALBUM", "").lower() == "true"
     preflight = bridge(release, "preflight")

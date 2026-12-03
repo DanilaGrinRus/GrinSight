@@ -64,6 +64,10 @@ pub trait ProfileServices<B>: Send + 'static {
     /// Advance at most one short step per service and report notifications.
     fn poll(&mut self, bridge: &mut B) -> Vec<String>;
 
+    /// 0.5.0: see a notification of the wallet's own round before the
+    /// interface does. A service only takes notes here: it starts nothing.
+    fn observe(&mut self, _bridge: &mut B, _note: &str) {}
+
     /// Stop helpers before the owner changes the effective network route.
     fn pause_network(&mut self);
 }
@@ -247,6 +251,7 @@ impl Runner {
                         let mut stop_job = false;
                         let (notes, more) = profile_round(&mut bridge, &mut |bridge, notes| {
                             for note in notes.drain(..) {
+                                services.observe(bridge, &note);
                                 on_event(&note);
                             }
                             if stop_seen.load(Ordering::SeqCst) {
@@ -272,6 +277,7 @@ impl Runner {
                             true
                         });
                         for note in notes {
+                            services.observe(&mut bridge, &note);
                             on_event(&note);
                         }
                         if stop_job || stop_seen.load(Ordering::SeqCst) {

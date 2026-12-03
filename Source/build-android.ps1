@@ -1,11 +1,14 @@
-# GrinSight for Android: builds the wallet's programs and interface in separate
-# arm64 and x86_64 APKs, installs the x86_64 APK on the emulator, starts it
-# and saves a screenshot, the process list and the error log into
-# C:\DHW\ui-probe\out\android-<time>\.
+# GrinSight for Android: builds the wallet's programs and interface in an
+# arm64 APK, installs that APK on the emulator (an x86_64 image runs it
+# through its translation of arm64 code), starts it and saves the process
+# list and the error log into C:\DHW\ui-probe\out\android-<time>\.
+# 0.5.0: the x86_64 APK is no longer built unless asked for (-WithX86_64):
+# it was built only for the start check, and the check now runs the APK
+# that is published.
 # The programs are packed as lib*.so: the app's native library folder is the
 # one place Android lets an app start programs from.
 # Run: powershell -File Source\build-android.ps1
-param([switch]$NoBuild, [switch]$CoreOnly, [switch]$PackageOnly,
+param([switch]$NoBuild, [switch]$CoreOnly, [switch]$PackageOnly, [switch]$WithX86_64,
       [string]$SigningPasswordFile,
       [string]$SkiaCacheDirectory = $env:GRINSIGHT_ANDROID_SKIA_CACHE,
       [string]$OutputDirectory)
@@ -66,9 +69,8 @@ $emu = Join-Path $sdk 'emulator\emulator.exe'
 $llvm = Join-Path $ndk 'toolchains\llvm\prebuilt\windows-x86_64\bin'
 $api = 26
 # Pin the ABI and filename spelling for each build.
-$targets = @(
-    @{ triple = 'aarch64-linux-android'; abi = 'arm64-v8a'; label = 'arm64' },
-    @{ triple = 'x86_64-linux-android'; abi = 'x86_64'; label = 'x86_64' })
+$targets = @(@{ triple = 'aarch64-linux-android'; abi = 'arm64-v8a'; label = 'arm64' })
+if ($WithX86_64) { $targets += @{ triple = 'x86_64-linux-android'; abi = 'x86_64'; label = 'x86_64' } }
 # See android-core-build.ps1: lmdb-master-sys asks for advapi32 when built on Windows.
 $stub = Join-Path $root 'android-link-stub'
 New-Item -ItemType Directory -Force -Path $stub | Out-Null
@@ -349,7 +351,7 @@ foreach ($t in $targets) {
 }
 
 if (!$PackageOnly) {
-    & "$PSScriptRoot\test-android-apk.ps1" -Apk $releaseApks['x86_64'] -Sdk $sdk -Evidence $out
+    & "$PSScriptRoot\test-android-apk.ps1" -Apk $releaseApks['arm64-v8a'] -ExpectedAbi 'arm64-v8a' -Sdk $sdk -Evidence $out
     if (!$?) { throw 'Android emulator check failed.' }
 }
 if (!$OutputDirectory) {

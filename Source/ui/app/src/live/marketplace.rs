@@ -96,7 +96,13 @@ fn listing(value: &Value) -> Option<Listing> {
         sold: flag(value, "sold"),
         notifications: flag(value, "notifications"),
         external: flag(value, "others"),
+        unseen: count(value, "unseen"),
     })
+}
+
+/// 0.5.0: a count the host gives, bounded for showing.
+fn count(value: &Value, key: &str) -> i32 {
+    value.get(key).and_then(Value::as_u64).map_or(0, |n| i32::try_from(n.min(9_999)).unwrap_or(0))
 }
 
 fn rows(value: &Value, key: &str, limit: usize) -> Vec<Listing> {
@@ -159,6 +165,7 @@ fn show_board_status(app: &App, result: Result<Value, CallError>) {
             .unwrap_or(true),
     );
     m.set_board_enabled(enabled);
+    m.set_unseen(if enabled { count(&reply, "unseen") } else { 0 });
     let route = match field(&reply, "route") {
         "tor" => "tor",
         "direct" => "direct",
@@ -363,6 +370,7 @@ fn load_thread(app: &App, before: Option<u64>) {
         params.insert("before".into(), cursor.into());
     }
     let testnet = app.get_testnet();
+    let seen_listing = id.to_string();
     STATE.with_borrow_mut(|s| s.thread_pending = true);
     spawn(
         app,
@@ -445,6 +453,13 @@ fn load_thread(app: &App, before: Option<u64>) {
                         }
                     }
                 }
+                // 0.5.0: the conversation is on screen: what came in is seen now
+                let fresh = item.get("messages").and_then(Value::as_array).is_some_and(|list| {
+                    list.iter().any(|entry| flag(entry, "incoming") && flag(entry, "unseen"))
+                });
+                if fresh {
+                    mark_seen(seen_listing.as_str(), id);
+                }
                 if before.is_some() || STATE.with_borrow(|s| s.thread_before.is_none()) {
                     STATE.with_borrow_mut(|s| {
                         s.thread_before = item.get("before").and_then(Value::as_u64)
@@ -455,6 +470,16 @@ fn load_thread(app: &App, before: Option<u64>) {
             }
         },
     );
+}
+
+/// 0.5.0: tell the host that a conversation was on screen. Its answer
+/// changes nothing here: the next status reads the new counts.
+fn mark_seen(listing: &str, thread: &str) {
+    let Some(c) = client() else { return };
+    let params = json!({ "id": listing, "thread": thread });
+    std::thread::spawn(move || {
+        let _ = c.call("host.board.seen", params, QUICK);
+    });
 }
 
 fn safe_decimal(value: &str) -> Option<&str> {

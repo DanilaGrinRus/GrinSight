@@ -197,6 +197,26 @@ export component Segmented inherits Rectangle {
     }
 }
 
+// 0.5.0: how many new messages wait, as a small round mark. Nothing when none.
+export component CountBadge inherits Rectangle {
+    in property <int> count;
+    visible: root.count > 0;
+    height: 18px;
+    width: max(18px, number.preferred-width + 10px);
+    border-radius: 9px;
+    background: Theme.accent;
+    accessible-role: text;
+    accessible-label: @tr("New messages: {}", root.count);
+    number := Text {
+        text: root.count > 99 ? "99+" : "" + root.count;
+        color: Theme.on-accent;
+        font-size: 11px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
 export component Segment inherits Btn {
     in property <bool> selected;
     size: S;

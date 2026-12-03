@@ -708,7 +708,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
 /// The scripts that pack the Windows installer, the APK and the Linux and
 /// macOS packages read it here, so the window and the package it came in
 /// cannot name different versions.
-pub const APP_VERSION: &str = "0.4.9C";
+pub const APP_VERSION: &str = "0.5.0";
 
 /// Shows the synchronisation block and the troubles of this session.
 pub(crate) fn show_sync(app: &App, facts: &sync::Facts, journal: &sync::Journal) {
@@ -1604,9 +1604,11 @@ mod snapshot {
                     sold: false,
                     notifications: false,
                     external: false,
+                    unseen: 0,
                 };
                 market.set_feed(model(vec![listing.clone()]));
-                market.set_personal(model(vec![ui::Listing { own: true, notifications: true, ..listing }]));
+                market.set_personal(model(vec![ui::Listing { own: true, notifications: true, unseen: 2, ..listing }]));
+                market.set_unseen(2);
                 market.set_external_count(4);
                 market.set_tab(1);
                 shot("dashboard")?;
@@ -2849,6 +2851,25 @@ mod scenario {
         app.invoke_words_closed();
         app.set_sheet(0);
         run.check("closing drops the words from the window", app.get_words().row_count() == 0, "");
+        // 0.5.0: the message key for the password; brought back into the same wallet it changes nothing
+        app.set_sheet(7);
+        app.invoke_show_key("wrong-scenario-password".into());
+        run.pump(&app, SLOW, |a| !a.get_sheet_busy() && (a.get_sheet() == 25 || !a.get_sheet_error().is_empty()));
+        run.check("a wrong password shows no message key", app.get_sheet() == 7 && app.get_sheet_error() == "Пароль не подошёл", &app.get_sheet_error());
+        app.set_sheet_error("".into());
+        app.invoke_show_key(NEW_PASSWORD.into());
+        run.pump(&app, SLOW, |a| !a.get_sheet_busy() && (a.get_sheet() == 25 || !a.get_sheet_error().is_empty()));
+        let key = zeroize::Zeroizing::new(app.get_words_line().to_string());
+        run.check("the message key is shown for the password", app.get_sheet() == 25 && key.starts_with("nsec1") && app.get_secret_on_screen(), &app.get_sheet_error());
+        app.invoke_words_closed();
+        app.set_sheet(7);
+        run.check("closing drops the message key from the window", app.get_words_line().is_empty(), "");
+        app.invoke_import_key(NEW_PASSWORD.into(), key.as_str().into());
+        run.pump(&app, SLOW, |a| !a.get_sheet_busy() && (!a.get_sheet_error().is_empty() || !a.get_security_note().is_empty()));
+        run.check("the wallet's own key is not taken again", app.get_sheet_error() == "Этот кошелёк уже пользуется этим ключом", &app.get_sheet_error());
+        app.set_sheet_error("".into());
+        app.set_security_note("".into());
+        app.set_sheet(0);
 
         // O70: a conversation open in a window of its own does not outlive the lock
         app.set_sheet(6);

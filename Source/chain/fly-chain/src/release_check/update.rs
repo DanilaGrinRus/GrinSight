@@ -55,6 +55,8 @@ enum Problem {
     Version,
     Signature,
     Asset,
+    /// 0.5.0: the release has the package, but not for this machine's processor.
+    OtherMachine,
     Network,
     Redirect,
     Size,
@@ -76,6 +78,7 @@ impl Problem {
             Self::Version => "version",
             Self::Signature => "signature",
             Self::Asset => "asset",
+            Self::OtherMachine => "other-machine",
             Self::Network => "network",
             Self::Redirect => "redirect",
             Self::Size => "size",
@@ -109,6 +112,7 @@ impl From<signing::Error> for Problem {
             signing::Error::Version | signing::Error::NotNewer => Self::Version,
             signing::Error::Manifest | signing::Error::Signature => Self::Signature,
             signing::Error::AssetMissing => Self::Asset,
+            signing::Error::OtherMachine => Self::OtherMachine,
             signing::Error::AssetSize => Self::Size,
             signing::Error::Hash => Self::Hash,
             signing::Error::Read(_) => Self::Storage,
@@ -658,7 +662,10 @@ fn try_run(args: &[String]) -> Result<Value> {
     let cancelled = active();
     if result.is_ok() && cancelled && matches!(config.phase, Phase::Download) {
         let ready = ready_directory(store.root, config.version, config.asset);
-        clear_ready(&ready, &config.asset.filename(config.version)?)?;
+        // the package under the name this release carries it for this machine
+        let names = config.asset.filenames(config.version)?;
+        let name = names.iter().find(|name| ready.join(name).exists()).or(names.last()).ok_or(Problem::Storage)?;
+        clear_ready(&ready, name)?;
     }
     clean_on_cancel(&store, &config.phase, &|| cancelled, result)
 }

@@ -379,6 +379,23 @@ struct IncomingRow {
     request_kept: bool,
     /// The block the wallet stood at when it was answered.
     made: Option<u64>,
+    /// 0.5.0: the contact whose delivery brought it, where the wallet process noted one.
+    from: Option<String>,
+}
+
+/// 0.5.0: a payment a contact delivered, as the wallet process noted it
+/// beside the wallet: the wallet's own record of an incoming payment names
+/// no sender, and unattended receive leaves no record at all.
+#[derive(Clone, Debug, Default)]
+struct ReceivedRow {
+    slate_id: String,
+    /// The transport key of the contact.
+    from: String,
+    value: u64,
+    /// When this wallet answered it, seconds of the device's clock.
+    at: u64,
+    /// Answered by unattended receive: there is no record to follow.
+    auto: bool,
 }
 
 /// Money of the wallet's own that came with no record of a payment (K194):
@@ -646,6 +663,8 @@ struct Flow {
     point_made: Option<String>,
     /// K198: the payments the owner agreed to send directly, by the wallet's last history.
     direct_ops: std::collections::BTreeSet<String>,
+    /// 0.5.0: the payments the wallet made to itself (outputs collected), by the wallet's last history.
+    own_ops: std::collections::BTreeSet<String>,
     /// The wallet's outputs as last listed, and those chosen for the
     /// payment that is being prepared (O51).
     outputs: Vec<OutRow>,
@@ -981,6 +1000,33 @@ fn say(err: &CallError) -> String {
 
 /// Chat can use several routes. The payment fallback for a missing
 /// transport does not apply to messages.
+/// 0.5.0: what went wrong with the message key, in the window's words.
+fn key_words(err: &CallError) -> String {
+    match err {
+        CallError::Rpc { name, .. } if name == "invalid_params" => tr(
+            "This is not a message key: it begins with nsec1",
+            "Это не ключ сообщений: он начинается с nsec1",
+        ).into(),
+        CallError::Rpc { name, .. } if name == "conflict" => tr(
+            "This wallet already uses this key",
+            "Этот кошелёк уже пользуется этим ключом",
+        ).into(),
+        CallError::Rpc { name, .. } if name == "not_found" => tr(
+            "This wallet has no message key yet",
+            "У этого кошелька ещё нет ключа сообщений",
+        ).into(),
+        CallError::Rpc { name, message, .. } if name == "refused" && message.contains("waits for its reply") => tr(
+            "A payment sent through messages still waits for its reply. Change the key when it has come back or was cancelled.",
+            "Платёж, отправленный через сообщения, ещё ждёт ответа. Сменить ключ можно, когда ответ придёт или платёж будет отменён.",
+        ).into(),
+        CallError::Rpc { name, message, .. } if name == "refused" && message.contains("belongs to a contact") => tr(
+            "This key belongs to one of your contacts",
+            "Этот ключ принадлежит одному из ваших контактов",
+        ).into(),
+        _ => say(err),
+    }
+}
+
 fn say_chat(err: &CallError) -> String {
     if matches!(err, CallError::Rpc { name, .. } if name == "no_mailbox") {
         refused("the transport cannot seal now").into()
@@ -1205,6 +1251,7 @@ struct View {
     sends: Vec<SendRow>,
     /// Amount, abandoned, status, slate id.
     incoming: Vec<IncomingRow>,
+    received: Vec<ReceivedRow>,
     /// Own money that came with no record of a payment.
     found: Vec<FoundRow>,
     /// The wallet's unspent outputs (K195), and what is marked "not to be spent".
@@ -1462,6 +1509,16 @@ fn gather_from(
                 reply_kept: inc.get("reply_kept").and_then(Value::as_bool) == Some(true),
                 request_kept: inc.get("request_kept").and_then(Value::as_bool) == Some(true),
                 made: inc.get("made_height").and_then(Value::as_u64),
+                from: text(inc, "from"),
+            });
+        }
+        for got in h.get("received_from").and_then(Value::as_array).into_iter().flatten() {
+            view.received.push(ReceivedRow {
+                slate_id: text(got, "slate_id").unwrap_or_default(),
+                from: text(got, "from").unwrap_or_default(),
+                value: nano(field(got, "amount")),
+                at: got.get("at").and_then(Value::as_u64).unwrap_or(0),
+                auto: got.get("auto").and_then(Value::as_bool) == Some(true),
             });
         }
         if let Ok(o) = call("paycore.outputs.list", json!({})) {
@@ -2028,8 +2085,27 @@ fn contact_list(keys: &str, addresses: &str, testnet: bool, taken: usize) -> Res
     Ok(out)
 }
 
+/// K197: taking back is offered for a signed payment that is in no block
+/// and that nothing replaces yet. 0.5.0: outputs collected to oneself too -
+/// the owner asked for a way out of a payment that hangs; the taking back
+/// itself is not taken back.
+fn may_take_back(waiting: bool, own: bool, takes_back: bool, replaced: bool) -> bool {
+    waiting && !replaced && !(own && takes_back)
+}
+
 /// K197: what the owner is told before a signed payment is taken back.
-fn back_ask_words(returns: u64, fee: u64) -> String {
+/// 0.5.0: of a payment to oneself it is said plainly that nothing returns
+/// and the fee is paid twice.
+fn back_ask_words(returns: u64, fee: u64, own: bool) -> String {
+    if own {
+        return fill(
+            tr(
+                "This is a payment to yourself: there is nothing to get back, the money stays in this wallet either way. Taking it back signs one more payment of the same outputs, to yourself again: {} GRIN stay with you, and the fee is paid a second time - {} GRIN more. Do it only if you really have to, for example when this payment hangs and does not get into a block. Only one of the two can be in a block, and it may be the first one all the same. Take it back?",
+                "Это платёж самому себе: возвращать нечего, деньги в любом случае остаются в этом кошельке. Отзыв подпишет ещё один платёж теми же выходами — снова себе: у вас останется {} GRIN, а комиссия спишется второй раз — ещё {} GRIN. Делайте это, только если очень нужно: например, когда платёж завис и не попадает в блок. В блок попадёт только один из двух, и это может оказаться первый. Отозвать?",
+            ),
+            &[&amount(returns), &amount(fee)],
+        );
+    }
     fill(
         tr(
             "Take this payment back? The wallet signs a second payment of the same money - to itself: {} GRIN return to you, the fee is {} GRIN more. Only one of the two can be in a block, and it is not sure to be this one: if the first payment has reached the network, or the recipient sends it there, it may get into a block all the same - then the payment stands and only this try is lost. Without a connection it waits like any payment. Until one of them is in a block the payment is shown as “being taken back”, and the wallet stops sending the first one.",
@@ -2445,7 +2521,7 @@ fn apply(app: &App, mut view: View) {
                 // every signed payment keeps its final text (K191)
                 let waiting = row.state == "finalized" && !row.invoice;
                 // K197: taking back is offered for a payment to someone else that nothing replaces yet
-                OpRef::Signed { op: row.op.clone(), waiting, back: waiting && !own_one && row.replaced_by.is_none() }
+                OpRef::Signed { op: row.op.clone(), waiting, back: may_take_back(waiting, own_one, row.replaces.is_some(), row.replaced_by.is_some()) }
             } else {
                 OpRef::None
             });
@@ -2466,6 +2542,7 @@ fn apply(app: &App, mut view: View) {
             waits.push(Wait::Point(gap));
         }
         f.direct_ops = view.sends.iter().filter(|row| row.direct).map(|row| row.op.clone()).collect();
+        f.own_ops = view.sends.iter().filter(|row| own.contains(&row.slate_id)).map(|row| row.op.clone()).collect();
         f.requests = view.incoming.iter().filter(|row| row.request_kept && !row.abandoned).map(|row| row.slate_id.clone()).collect();
         for row in &view.incoming {
             // its line is the line of the payment (K196)
@@ -2475,8 +2552,10 @@ fn apply(app: &App, mut view: View) {
             // the reply made to it is kept by the wallet and can be shown again
             refs.push(if !row.abandoned && row.reply_kept { OpRef::Reply(row.slate_id.clone()) } else { OpRef::None });
             let (label, tone) = incoming_words(row, view.history_tip, view.k_conf, view.sync.state.as_deref() != Some("at_tip"));
+            // 0.5.0: a payment a contact delivered carries the contact's name
+            let sender = row.from.as_deref().and_then(|key| contact_name(&f.contacts, key)).filter(|name| !name.is_empty());
             ops.push(Op {
-                who: if row.orkoswap { "OrkoSwap" } else { tr("Incoming", "Входящий") }.into(),
+                who: if row.orkoswap { "OrkoSwap".to_string() } else { sender.clone().unwrap_or_else(|| tr("Incoming", "Входящий").to_string()) }.into(),
                 sub: row.fee.map_or(label.clone(), |fee| format!("{label} · {}", fill(
                     tr("Network fee {} GRIN", "Комиссия сети {} GRIN"),
                     &[&amount(fee)],
@@ -2487,7 +2566,7 @@ fn apply(app: &App, mut view: View) {
                 cancel: 0, cancelled: row.abandoned && row.kernel_height.is_none(),
             });
             times.push(op_time(row.kernel_height, row.made, !row.abandoned));
-            extras.push((row.kernel_height, true, String::new()));
+            extras.push((row.kernel_height, true, sender.unwrap_or_default()));
         }
         // money that came with no record of a payment has its line too (K194)
         for row in &view.found {
@@ -2535,6 +2614,12 @@ fn apply(app: &App, mut view: View) {
         ));
         // the latest few on the main screen, each with the same way back to its text
         let latest: Vec<Op> = ops.iter().zip(refs.iter()).take(6).map(|(o, r)| Op { show: r.shows(), cancel: r.cancels(), ..o.clone() }).collect();
+        // 0.5.0: a payment with a card of its own on the main screen is stopped from the card, not from its line too
+        let carded: Vec<bool> = refs.iter().map(|r| match r {
+            OpRef::Send(op) | OpRef::Signed { op, .. } => contact_cards.iter().any(|card| card.op.as_str() == op.as_str()),
+            _ => false,
+        }).collect();
+        app.set_op_carded(model(carded));
         // a question about one line is not carried over to another line that took its place
         if f.op_rows != refs {
             app.global::<crate::ui::OpCancel>().set_asked(-1);
@@ -2618,6 +2703,7 @@ fn apply(app: &App, mut view: View) {
         // O63: the contacts a payment to whom is in a block
         let paid: std::collections::BTreeSet<String> = view.sends.iter().filter(|row| row.state == "confirmed").filter_map(|row| row.to.clone()).collect();
         f.plaques = plaques(&view.sends, view.history_tip, now);
+        received_plaques(&mut f.plaques, &view.received, &view.incoming, view.history_tip, view.k_conf, view.sync.state.as_deref() != Some("at_tip"), now);
         let (contacts, seen_map, open_chat) = (&f.contacts, &mut f.seen, &f.chat);
         let mut activity = Vec::with_capacity(contacts.len());
         app.set_contacts(model(
@@ -2777,6 +2863,8 @@ pub(crate) struct Plaque {
     text: String,
     state: String,
     warn: bool,
+    /// 0.5.0: a payment from the contact stands on the contact's side.
+    incoming: bool,
 }
 
 /// The payments to contacts, per contact key (O75).
@@ -2795,9 +2883,37 @@ fn plaques(sends: &[SendRow], tip: Option<u64>, now: u64) -> std::collections::B
         let confirmed = row.state == "confirmed";
         let (state, _) = outgoing_caption(row, tip);
         let text = fill(tr("You sent {} GRIN", "Вы отправили {} GRIN"), &[&amount(row.amount)]);
-        out.entry(key.clone()).or_default().push(Plaque { at, text, state, warn: !confirmed });
+        out.entry(key.clone()).or_default().push(Plaque { at, text, state, warn: !confirmed, incoming: false });
     }
     out
+}
+
+/// 0.5.0: the payments contacts delivered, per contact key, added to the
+/// payments made to them. One the wallet has a record of says where it
+/// stands; one taken by unattended receive has no record and says only that.
+/// A payment that was let go without reaching a block is not shown.
+fn received_plaques(out: &mut std::collections::BTreeMap<String, Vec<Plaque>>, received: &[ReceivedRow], incoming: &[IncomingRow],
+    tip: Option<u64>, k_conf: u64, catching_up: bool, now: u64) {
+    for got in received {
+        if got.from.is_empty() || got.value == 0 {
+            continue;
+        }
+        let row = incoming.iter().find(|row| row.slate_id == got.slate_id);
+        if row.is_some_and(|row| row.abandoned && row.kernel_height.is_none()) {
+            continue;
+        }
+        let (state, warn) = match row {
+            Some(row) => (incoming_words(row, tip, k_conf, catching_up).0, row.kernel_height.is_none()),
+            None if got.auto => (tr("accepted automatically", "принят автоматически").to_string(), false),
+            None => (String::new(), false),
+        };
+        let at = match (row.and_then(|row| row.kernel_height), tip) {
+            (Some(h), Some(tip)) => now.saturating_sub(tip.saturating_sub(h).saturating_mul(60)),
+            _ => got.at.min(now),
+        };
+        let text = fill(tr("You received {} GRIN", "Вы получили {} GRIN"), &[&amount(got.value)]);
+        out.entry(got.from.clone()).or_default().push(Plaque { at, text, state, warn, incoming: true });
+    }
 }
 
 /// O75: how many of a contact's `count` messages are new. The first count
@@ -2827,7 +2943,7 @@ fn day_words(at: u64, now: u64) -> String {
 pub(crate) fn chat_view(lines: &[Said], pays: &[Plaque], now: u64, glaux: bool) -> Vec<ChatLine> {
     let mut events: Vec<(u64, ChatLine)> = lines.iter().map(|(out, at, words, state)| (*at, chat_line(*out, *at, words, state, now, glaux))).collect();
     for p in pays {
-        events.push((p.at, ChatLine { mine: true, text: p.text.clone().into(), when: when(p.at, now).into(), state: p.state.clone().into(), warn: p.warn, kind: 1 }));
+        events.push((p.at, ChatLine { mine: !p.incoming, text: p.text.clone().into(), when: when(p.at, now).into(), state: p.state.clone().into(), warn: p.warn, kind: 1 }));
     }
     // stable: messages of one moment keep their order
     events.sort_by_key(|(at, _)| *at);
@@ -4139,6 +4255,16 @@ fn wire_files(app: &App) {
             Err(e) => file_words(e).into(),
         }
     });
+    // 0.5.0: one's own contact card as a text file of the same folder
+    files.on_save_card(|text| {
+        let Some(dir) = slatepack_dir() else {
+            return tr("The wallet's folder is not known", "Папка кошелька неизвестна").into();
+        };
+        match crate::files::save_card(&dir, &text, std::time::SystemTime::now()) {
+            Ok(path) => fill(tr("Saved: {}", "Сохранено: {}"), &[&path.to_string_lossy()]).into(),
+            Err(e) => file_words(e).into(),
+        }
+    });
     // O61: the QR code of a text the window shows, as a picture in the same folder
     files.on_save_qr(|text| {
         let Some(dir) = slatepack_dir() else {
@@ -4394,8 +4520,9 @@ fn wire_more(app: &App) {
     app.on_out_back_ask(move || {
         let Some(app) = weak.upgrade() else { return };
         let (Some(op), Some(client)) = (with(|f| f.resend.clone()), client()) else { return };
-        spawn(&app, move || client.call("paycore.send.take_back", json!({ "op": op, "plan": true }), QUICK), |app, out| match out {
-            Ok(plan) => app.set_out_back_plan(back_ask_words(nano(field(&plan, "amount")), nano(field(&plan, "fee"))).into()),
+        let own = with(|f| f.own_ops.contains(&op));
+        spawn(&app, move || client.call("paycore.send.take_back", json!({ "op": op, "plan": true }), QUICK), move |app, out| match out {
+            Ok(plan) => app.set_out_back_plan(back_ask_words(nano(field(&plan, "amount")), nano(field(&plan, "fee")), own).into()),
             Err(err) => app.set_out_resend_note(say(&err).into()),
         });
     });
@@ -4613,8 +4740,21 @@ fn wire_more(app: &App) {
         });
     });
     let weak = app.as_weak();
+    // 0.5.0: comparing the check code opens the contact's window on the check itself: the six words are asked
+    // for at once, the wallets' own comparison runs beside them, and what is missing is said there
     app.on_contact_compare(move |index| {
-        if let Some(app) = weak.upgrade() { contact_phrase::start(&app, index); }
+        let Some(app) = weak.upgrade() else { return };
+        if !matches!(app.get_page(), 1 | 4 | 5) || app.get_sheet_busy() || app.get_busy() {
+            return;
+        }
+        let glaux = usize::try_from(index).ok().and_then(|i| with(|f| f.contacts.get(i).map(|c| c.glaux)));
+        app.invoke_contact_edit(index);
+        if glaux != Some(false) || app.get_sheet() != 6 {
+            return;
+        }
+        app.set_contact_comparing(true);
+        contact_phrase::start(&app, index);
+        app.invoke_contact_code_ask();
     });
     let weak = app.as_weak();
     app.on_dismiss_peer_check_hint(move |index| {
@@ -4635,6 +4775,7 @@ fn wire_more(app: &App) {
             contact_phrase::show_editor(&app, Some(&c), &f.phrase_checks);
         });
         app.set_contact_editing(true);
+        app.set_contact_comparing(false);
         // the name as it is shown: what was hidden in it does not come back
         app.set_contact_edit_name(c.shown.into());
         let saved_address = SharedString::from(c.address.unwrap_or_default());
@@ -4899,6 +5040,72 @@ fn wire_more(app: &App) {
                     }
                     Ok(_) => app.set_sheet_error(tr("The wallet sent no words", "Кошелёк не прислал слова").into()),
                     Err(e) => app.set_sheet_error(say(&e).into()),
+                }
+            },
+        );
+    });
+    // 0.5.0: the message key for the password, shown like the words (sheet 25)
+    let weak = app.as_weak();
+    app.on_show_key(move |password| {
+        let Some(app) = weak.upgrade() else { return };
+        let mut password = password.to_string();
+        let Some(client) = client() else { return };
+        app.set_sheet_busy(true);
+        app.set_sheet_error(SharedString::new());
+        app.set_security_note(SharedString::new());
+        spawn(
+            &app,
+            move || {
+                let got = client.call_secret("host.identity.export", json!({}), "password", &password, SLOW);
+                password.zeroize();
+                got.map(|mut answer| match answer.get_mut("nsec").map(Value::take) {
+                    Some(Value::String(nsec)) => Zeroizing::new(nsec),
+                    _ => Zeroizing::new(String::new()),
+                })
+            },
+            |app, out| {
+                app.set_sheet_busy(false);
+                match out {
+                    Ok(nsec) if nsec.starts_with("nsec1") => {
+                        app.set_words(model(Vec::new()));
+                        app.set_words_line(nsec.as_str().into());
+                        app.set_sheet(25);
+                    }
+                    Ok(_) => app.set_sheet_error(tr("The wallet sent no key", "Кошелёк не прислал ключ").into()),
+                    Err(e) => app.set_sheet_error(key_words(&e).into()),
+                }
+            },
+        );
+    });
+    // 0.5.0: a message key brought from another wallet takes the place of this one's
+    let weak = app.as_weak();
+    app.on_import_key(move |password, nsec| {
+        let Some(app) = weak.upgrade() else { return };
+        let mut password = password.to_string();
+        let mut nsec = nsec.to_string();
+        let Some(client) = client() else { return };
+        app.set_sheet_busy(true);
+        app.set_sheet_error(SharedString::new());
+        app.set_security_note(SharedString::new());
+        spawn(
+            &app,
+            move || {
+                let done = client.call_secrets("host.identity.import", json!({}), &[("password", &password), ("nsec", &nsec)], SLOW);
+                password.zeroize();
+                nsec.zeroize();
+                done
+            },
+            |app, out| {
+                app.set_sheet_busy(false);
+                match out {
+                    Ok(_) => {
+                        app.set_security_note(tr(
+                            "The key is in this wallet. Compare the check code with each contact again, and do not keep using the key in the other wallet.",
+                            "Ключ теперь в этом кошельке. Сверьте код проверки с каждым контактом заново и не пользуйтесь этим ключом в другом кошельке.",
+                        ).into());
+                        refresh(app);
+                    }
+                    Err(e) => app.set_sheet_error(key_words(&e).into()),
                 }
             },
         );
@@ -7875,6 +8082,26 @@ mod snapshot_tests {
         assert_eq!(view.get(2).map(|l| l.text.as_str() == tr("Today", "Сегодня")), Some(true));
         assert_eq!(day_words(9 * day + 5, now), tr("Yesterday", "Вчера"));
         assert_eq!(day_words(2 * day, now), "03.01.1970");
+
+        // 0.5.0: what the contact sent stands in the same conversation, on the contact's side
+        let got = |slate: &str, from: &str, at: u64, auto: bool| ReceivedRow { slate_id: slate.into(), from: from.into(), value: 1_250_000_000, at, auto };
+        let kept = |slate: &str, kernel: Option<u64>, abandoned: bool| IncomingRow { slate_id: slate.into(), value: 1_250_000_000, kernel_height: kernel, abandoned, ..IncomingRow::default() };
+        let mut all = plaques(&[send(Some("k"), "confirmed", Some(990))], Some(1000), now);
+        received_plaques(&mut all,
+            &[got("in-block", "k", now - 5_000, false), got("auto", "k", now - 30, true), got("let-go", "k", now - 20, false), got("other", "j", now - 10, false), got("nobody", "", now, false)],
+            &[kept("in-block", Some(995), false), kept("let-go", None, true), kept("other", None, false)], Some(1000), 10, false, now);
+        let pays = all.get("k").cloned().unwrap_or_default();
+        assert_eq!(pays.iter().map(|p| p.incoming).collect::<Vec<_>>(), [false, true, true], "the one let go is not shown");
+        let in_block = pays.get(1).cloned().unwrap_or_default();
+        assert_eq!((in_block.at, in_block.warn), (now - 5 * 60, false), "its block gives its time");
+        assert!(in_block.text.contains("1.25"), "{}", in_block.text);
+        let auto = pays.get(2).cloned().unwrap_or_default();
+        assert_eq!((auto.at, auto.warn, auto.state.as_str()), (now - 30, false, tr("accepted automatically", "принят автоматически")));
+        assert!(all.get("j").is_some_and(|p| p.first().is_some_and(|p| p.incoming && p.warn)), "answered, not in a block yet");
+        assert!(!all.contains_key(""));
+        let view = chat_view(&lines, &pays, now, false);
+        let sides: Vec<(i32, bool)> = view.iter().filter(|l| l.kind == 1).map(|l| (l.kind, l.mine)).collect();
+        assert_eq!(sides, [(1, true), (1, false), (1, false)], "sent is mine, received is theirs");
     }
 
     /// K197: a payment being taken back, the payment that takes it back and
@@ -7931,8 +8158,14 @@ mod snapshot_tests {
         // K198: the kept agreement is said only where it matters
         assert!(direct_note(true, true, false).starts_with("You agreed"));
         assert_eq!((direct_note(true, false, false), direct_note(false, true, false), direct_note(true, true, true)), ("", "", ""));
-        let asked = back_ask_words(4_987_000_000, 13_000_000);
+        let asked = back_ask_words(4_987_000_000, 13_000_000, false);
         assert!(asked.contains("4.987 GRIN return to you") && asked.contains("0.013 GRIN more") && asked.contains("not sure"), "{asked}");
+        // 0.5.0: outputs collected to oneself can be taken back too, and it is said what that costs
+        let own = back_ask_words(4_987_000_000, 13_000_000, true);
+        assert!(own.contains("payment to yourself") && own.contains("4.987 GRIN stay with you") && own.contains("a second time - 0.013 GRIN more") && own.contains("only if you really have to"), "{own}");
+        // signed and in no block: to someone else, or outputs collected; not what is replaced already, not the taking back itself
+        assert!(may_take_back(true, false, false, false) && may_take_back(true, true, false, false));
+        assert!(!may_take_back(false, true, false, false) && !may_take_back(true, true, true, false) && !may_take_back(true, false, false, true) && !may_take_back(true, true, false, true));
         Ok(())
     }
 

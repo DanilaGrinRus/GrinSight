@@ -1307,6 +1307,137 @@ fn an_unfinished_payment_is_stopped_from_its_own_line() -> Result<(), Box<dyn st
     Ok(())
 }
 
+/// 0.5.0. "Compare the check code" opens the contact's window on the check
+/// itself: the six words and the owner's mark, not the fields of the
+/// contact. The fields are one press away.
+#[test]
+fn comparing_the_check_code_opens_on_the_check_itself() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process(
+        "marketplace_layout_tests::comparing_the_check_code_opens_on_the_check_itself",
+    )? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.global::<Device>().set_phone(true);
+    app.set_page(1);
+    app.set_network("MAINNET".into());
+    app.set_contact_editing(true);
+    app.set_contact_comparing(true);
+    app.set_contact_edit_name("Boris".into());
+    app.set_contact_stored_key("npub1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq".into());
+    app.set_contact_stored_address("grin1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq".into());
+    app.set_contact_edit_address("grin1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq".into());
+    app.set_contact_code("amber – birch – cedar – delta – ember – frost".into());
+    app.set_contact_edit_phrase(2);
+    let marked = Rc::new(RefCell::new(Vec::<bool>::new()));
+    app.on_contact_check({
+        let marked = marked.clone();
+        move |on| marked.borrow_mut().push(on)
+    });
+    app.show()?;
+    window.set_size(PhysicalSize::new(390, 844));
+    app.set_sheet(6);
+    let paint = || {
+        let mut frame = vec![PremultipliedRgbaColor::default(); 390 * 844];
+        slint::platform::update_timers_and_animations();
+        window.request_redraw();
+        window.draw_if_needed(|renderer| {
+            renderer.render(&mut frame, 390);
+        });
+    };
+    let seen = |label: &str| ElementHandle::find_by_accessible_label(&app, label).next().is_some();
+    paint();
+    // the check is the window: its name, the contact, the words, the mark
+    assert!(seen("Compare the check code") && seen("Boris"));
+    assert!(seen("amber – birch – cedar – delta – ember – frost"), "the six words are not in view");
+    assert!(seen("The words matched in the conversation: the address is saved right. Whether it is the right person only a check over another channel shows."));
+    assert!(button(&app, "Save").is_err(), "the form's button is in the way");
+    for label in ["They are the same", "Words do not match", "Change the contact's details"] {
+        let control = button(&app, label)?;
+        let (x, y) = (control.absolute_position().x, control.absolute_position().y);
+        assert!(x >= 0. && x + control.size().width <= 390. && y >= 0. && y + control.size().height <= 844., "{label} leaves the screen");
+    }
+    button(&app, "They are the same")?.invoke_accessible_default_action();
+    assert_eq!(*marked.borrow(), [true]);
+    // the fields of the contact are one press away
+    button(&app, "Change the contact's details")?.invoke_accessible_default_action();
+    paint();
+    assert!(!app.get_contact_comparing());
+    assert!(seen("Change the contact"));
+    input(&app, "Name")?;
+    assert!(button(&app, "Change the contact's details").is_err());
+    // the form's own button is back; a short window keeps it below the fold until the mark is set
+    app.set_contact_checked(true);
+    paint();
+    button(&app, "Save")?;
+    app.hide()?;
+    Ok(())
+}
+
+/// 0.5.0. Receiving and sending at once: the short list of the main window
+/// keeps every button whole inside its own frame, and a payment that has a
+/// card of its own below the list is stopped from that card only.
+#[test]
+fn the_short_list_keeps_its_buttons_whole() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process(
+        "marketplace_layout_tests::the_short_list_keeps_its_buttons_whole",
+    )? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Instrument);
+    app.set_page(1);
+    app.set_network("MAINNET".into());
+    app.set_balance("24.137".into());
+    let line = |who: &str, cancel: i32, incoming: bool| crate::ui::OpLine {
+        who: who.into(), sub: "prepared, waiting for the reply · Recipient gets 0.358961976 GRIN · Network fee 0.023 GRIN".into(),
+        amount: if incoming { "+1.00" } else { "−0.381961976" }.into(), tone: 2, cancel, cancelled: false, show: !incoming,
+        block: "—".into(), incoming, contact: "".into(),
+    };
+    app.set_all_ops(Rc::new(VecModel::from(vec![line("Incoming", 0, true), line("Anna", 1, false), line("Paul", 1, false)])).into());
+    app.show()?;
+    window.set_size(PhysicalSize::new(1280, 960));
+    let paint = || {
+        let mut frame = vec![PremultipliedRgbaColor::default(); 1280 * 960];
+        slint::platform::update_timers_and_animations();
+        window.request_redraw();
+        window.draw_if_needed(|renderer| {
+            renderer.render(&mut frame, 1280);
+        });
+    };
+    let cancels = || -> Vec<ElementHandle> {
+        ElementHandle::find_by_accessible_label(&app, "Cancel the payment").filter(|item| item.accessible_role() == Some(AccessibleRole::Button)).collect()
+    };
+    paint();
+    let frame = ElementHandle::find_by_element_id(&app, "OpsCard::ops-scroll").next().ok_or_else(|| TestFailure::new("no short list"))?;
+    let (top, bottom) = (frame.absolute_position().y, frame.absolute_position().y + frame.size().height);
+    let right = frame.absolute_position().x + frame.size().width;
+    let shown = cancels();
+    assert_eq!(shown.len(), 2);
+    for control in &shown {
+        let y = control.absolute_position().y;
+        assert!(y >= top && y + control.size().height <= bottom, "a button is cut by the list's frame: {y} + {} in {top}..{bottom}", control.size().height);
+    }
+    // the sums keep clear of the bar at the list's right edge
+    for sum in ["+1.00", "−0.381961976"] {
+        for text in ElementHandle::find_by_accessible_label(&app, sum) {
+            assert!(text.absolute_position().x + text.size().width <= right - 8., "{sum} is under the bar");
+        }
+    }
+    // Anna's payment has a card of its own below: its line does not repeat the button
+    app.set_op_carded(Rc::new(VecModel::from(vec![false, true, false])).into());
+    paint();
+    assert_eq!(cancels().len(), 1);
+    app.hide()?;
+    Ok(())
+}
+
 /// Under the latest payments a phone has a row of ways to the windows asked
 /// for most: the exchange, the board, the outputs, the connection. Each is
 /// large enough for a finger, none leaves the screen, each opens its own

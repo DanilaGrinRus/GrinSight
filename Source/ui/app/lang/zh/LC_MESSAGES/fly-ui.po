@@ -4476,6 +4476,9 @@ msgstr "钱包无法确认已锁定。"
 msgid "The update could not restore the previous file automatically."
 msgstr "无法自动恢复原来的程序文件。"
 
+msgid "New versions are built only for Macs with Apple silicon (M1 and later). This Mac has an Intel processor."
+msgstr "新版本仅为搭载 Apple 芯片（M1 及更新机型）的 Mac 构建。这台 Mac 使用 Intel 处理器。"
+
 msgid "The installer could not complete the update."
 msgstr "安装程序未能完成更新。"
 
@@ -4950,6 +4953,12 @@ msgstr "确认更改地址"
 
 msgid "Copy link"
 msgstr "复制链接"
+
+msgid "Copy the card"
+msgstr "复制名片"
+
+msgid "The card is a short text. Someone with GrinSight pastes it, takes it from a file or scans the QR code with a phone; no website is needed."
+msgstr "名片是一段短文本。有 GrinSight 的人可以粘贴它、从文件读取，或用手机扫描二维码；不需要网站。"
 
 #. runtime
 msgid "Could not open Android sharing. You can copy the link."
@@ -6643,3 +6652,76 @@ msgstr "正在加入新区块：只需几秒。付款可照常准备和签名。
 #. runtime
 msgid "The block took longer than expected, so nothing was signed. Agree again."
 msgstr "区块加入耗时超出预期，因此未签名。请再次确认。"
+
+#. runtime
+msgid "This is a payment to yourself: there is nothing to get back, the money stays in this wallet either way. Taking it back signs one more payment of the same outputs, to yourself again: {} GRIN stay with you, and the fee is paid a second time - {} GRIN more. Do it only if you really have to, for example when this payment hangs and does not get into a block. Only one of the two can be in a block, and it may be the first one all the same. Take it back?"
+msgstr "这是一笔转给自己的付款：没有可收回的钱，资金无论如何都留在本钱包中。收回会用同样的输出再签名一笔转给自己的付款：您保留 {} GRIN，并且要再付一次手续费——额外 {} GRIN。只有在确实需要时才这样做，例如这笔付款卡住、迟迟不能进入区块。两笔付款只有一笔能纳入区块，而且仍可能是第一笔。要收回吗？"
+
+#. runtime
+msgid "You received {} GRIN"
+msgstr "您收到了 {} GRIN"
+
+#. runtime
+msgid "accepted automatically"
+msgstr "已自动接收"
+
+msgid "Your name for messages and contact cards (npub). The 24 words do not bring it back: to keep it in another wallet, carry it there. It moves no money, but whoever has it reads and writes messages as you."
+msgstr "这是您在消息和名片中的名字（npub）。24 个单词无法恢复它：要在另一个钱包中继续使用，请把它转移过去。它不能转移资金，但拥有它的人可以以您的身份读写消息。"
+
+msgid "Show the message key"
+msgstr "显示消息密钥"
+
+msgid "Bring a key from another wallet"
+msgstr "从另一个钱包带入密钥"
+
+msgid "The key of this wallet is replaced by the one you bring. Contacts see you under it, and the check code has to be compared with each of them again. Do not keep using it in the other wallet."
+msgstr "此钱包的密钥将被带入的密钥替换。联系人将以该密钥看到您，并且需要与每位联系人重新核对校验码。不要在另一个钱包中继续使用它。"
+
+msgid "Message key of the other wallet (nsec1…)"
+msgstr "另一个钱包的消息密钥（nsec1…）"
+
+msgid "Password of this wallet"
+msgstr "此钱包的密码"
+
+msgid "Use this key"
+msgstr "使用此密钥"
+
+msgid "Your message key"
+msgstr "您的消息密钥"
+
+msgid "In the other wallet: “Password and words” → “Bring a key from another wallet”. Whoever has this key reads and writes messages as you; it moves no money."
+msgstr "在另一个钱包中：“密码和单词”→“从另一个钱包带入密钥”。拥有此密钥的人可以以您的身份读写消息；它不能转移资金。"
+
+msgid "Any program on this computer can read the clipboard. In a minute the wallet empties it if the key is still there."
+msgstr "这台电脑上的任何程序都能读取剪贴板。一分钟后，如果密钥仍在剪贴板中，钱包会将其清空。"
+
+#. runtime
+msgid "The wallet sent no key"
+msgstr "钱包没有发送密钥"
+
+#. runtime
+msgid "The key is in this wallet. Compare the check code with each contact again, and do not keep using the key in the other wallet."
+msgstr "密钥现已在此钱包中。请与每位联系人重新核对校验码，并且不要在另一个钱包中继续使用此密钥。"
+
+#. runtime
+msgid "This is not a message key: it begins with nsec1"
+msgstr "这不是消息密钥：消息密钥以 nsec1 开头"
+
+#. runtime
+msgid "This wallet already uses this key"
+msgstr "此钱包已在使用此密钥"
+
+#. runtime
+msgid "This wallet has no message key yet"
+msgstr "此钱包还没有消息密钥"
+
+#. runtime
+msgid "A payment sent through messages still waits for its reply. Change the key when it has come back or was cancelled."
+msgstr "通过消息发送的一笔付款仍在等待回复。请在回复到达或付款被取消后再更换密钥。"
+
+#. runtime
+msgid "This key belongs to one of your contacts"
+msgstr "此密钥属于您的某位联系人"
+
+msgid "New messages: {}"
+msgstr "新消息：{}"
