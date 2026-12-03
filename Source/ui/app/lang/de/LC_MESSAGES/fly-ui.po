@@ -6104,6 +6104,7 @@ msgstr "Aus Anzeigen"
 msgid "Active"
 msgstr "Aktiv"
 
+#. runtime
 msgid "Saved"
 msgstr "Gespeichert"
 
@@ -6725,3 +6726,11 @@ msgstr "Dieser Schlüssel gehört einem Ihrer Kontakte"
 
 msgid "New messages: {}"
 msgstr "Neue Nachrichten: {}"
+
+#. runtime
+msgid "There is nothing to save"
+msgstr "Es gibt nichts zu speichern"
+
+#. runtime
+msgid "No window to choose a place, and no Downloads folder"
+msgstr "Kein Fenster zur Wahl des Speicherorts und kein Download-Ordner"

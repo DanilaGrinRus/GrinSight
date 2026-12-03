@@ -200,9 +200,9 @@ fn a_contact_card_goes_to_a_file_and_comes_back_from_one() -> Result<(), Box<dyn
     app.set_address_full(address.as_str().into());
     let saved = Rc::new(RefCell::new(String::new()));
     let into_file = saved.clone();
-    app.global::<Files>().on_save_card(move |text| {
+    app.global::<Files>().on_export(move |kind, text| {
+        assert_eq!(kind, "card");
         *into_file.borrow_mut() = text.to_string();
-        "Saved: contact-test.txt".into()
     });
     app.set_phone_tab(3);
     screen.paint(360);
@@ -382,9 +382,9 @@ fn collapsed_details_keep_copy_qr_delivery_and_the_known_auto_switch() -> Result
 
         let saved_qr = Rc::new(RefCell::new(String::new()));
         let observed = saved_qr.clone();
-        app.global::<Files>().on_save_qr(move |value| {
+        app.global::<Files>().on_export(move |kind, value| {
+            assert_eq!(kind, "qr");
             *observed.borrow_mut() = value.to_string();
-            "Saved".into()
         });
         button(&app, qr)?.invoke_accessible_default_action();
         screen.paint(width);

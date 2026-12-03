@@ -121,7 +121,7 @@ export component QrView inherits Rectangle {
     property <int> zoom: max(1, floor(min(root.width, root.max-side) / 1px / max(1, root.modules)));
     property <length> side: root.modules * root.zoom * 1px;
     // O61: what saving the picture answered
-    property <string> saved;
+    property <string> saved: Files.export-kind == "qr" ? Files.export-note : "";
     private property <length> save-height: Device.phone ? 44px : 36px;
     height: root.modules > 0 ? root.side + (root.allow-save ? 8px + root.save-height + (root.saved != "" ? 6px + said.preferred-height : 0px) : 0px) : too-long.preferred-height;
     if root.modules > 0 && root.allow-save: Btn {
@@ -131,7 +131,7 @@ export component QrView inherits Rectangle {
         width: min(parent.width, self.preferred-width);
         height: root.save-height;
         text: @tr("QR code to a file");
-        clicked => { root.saved = Files.save-qr(root.text); }
+        clicked => { Files.export("qr", root.text); }
     }
     said := Text {
         x: 0px;

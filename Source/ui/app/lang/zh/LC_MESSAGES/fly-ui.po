@@ -6104,6 +6104,7 @@ msgstr "来自公告板"
 msgid "Active"
 msgstr "有效"
 
+#. runtime
 msgid "Saved"
 msgstr "已保存"
 
@@ -6725,3 +6726,11 @@ msgstr "此密钥属于您的某位联系人"
 
 msgid "New messages: {}"
 msgstr "新消息：{}"
+
+#. runtime
+msgid "There is nothing to save"
+msgstr "没有可保存的内容"
+
+#. runtime
+msgid "No window to choose a place, and no Downloads folder"
+msgstr "没有选择位置的窗口，也没有“下载”文件夹"

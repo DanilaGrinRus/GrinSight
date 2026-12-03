@@ -36,6 +36,9 @@ mod checked;
 mod contact_card;
 #[cfg(target_os = "android")]
 mod contact_card_android;
+mod export;
+#[cfg(target_os = "android")]
+mod export_android;
 mod files;
 mod screen_guard;
 mod wallets;
@@ -708,7 +711,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
 /// The scripts that pack the Windows installer, the APK and the Linux and
 /// macOS packages read it here, so the window and the package it came in
 /// cannot name different versions.
-pub const APP_VERSION: &str = "0.5.0";
+pub const APP_VERSION: &str = "0.5.1";
 
 /// Shows the synchronisation block and the troubles of this session.
 pub(crate) fn show_sync(app: &App, facts: &sync::Facts, journal: &sync::Journal) {
@@ -1246,6 +1249,7 @@ fn android_main(app: slint::android::AndroidApp) {
     let data = app.internal_data_path();
     if let Some(data) = data.clone() {
         contact_card_android::init(data.clone());
+        export_android::init(data.clone());
         screen_guard::init(data);
     }
     if slint::android::init(app).is_err() {
@@ -2785,11 +2789,17 @@ mod scenario {
         run.check("all contacts are deleted", none, &format!("{:?}", names(&app)));
         run.check("with the contacts their windows go", apart() == 0, &apart().to_string());
 
-        // ---- O61: a QR code as a picture in the wallet's folder
-        let said = files.invoke_save_qr(mine.as_str().into()).to_string();
+        // ---- O61, 0.5.1: a QR code as a picture where the owner chooses (here: a folder of the run)
+        let exports = std::env::temp_dir().join(format!("grinsight-scenario-exports-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&exports);
+        crate::export::use_folder(exports.clone());
+        files.invoke_export("qr".into(), mine.as_str().into());
+        let said = files.get_export_note().to_string();
         let picture = said.strip_prefix("Сохранено: ").map(|p| std::fs::read(p).unwrap_or_default()).unwrap_or_default();
-        run.check("the QR code of the address is saved as a PNG picture", said.contains("qr-") && said.ends_with(".png") && picture.starts_with(&[0x89, b'P', b'N', b'G']), &said);
-        run.check("no picture of a text too long for a code, and a picture is not offered as a text", files.invoke_save_qr("a".repeat(3000).into()) == "Нет QR-кода для сохранения" && files.invoke_list().row_count() == 1, "");
+        run.check("the QR code of the address is saved as a PNG picture", said.ends_with(".png") && picture.starts_with(&[0x89, b'P', b'N', b'G']), &said);
+        files.invoke_export("qr".into(), "a".repeat(3000).into());
+        run.check("no picture of a text too long for a code, and a picture is not offered as a text", files.get_export_note() == "Сохранять нечего" && files.invoke_list().row_count() == 1, &files.get_export_note());
+        let _ = std::fs::remove_dir_all(&exports);
 
         // ---- K196 in the window: the outputs, collecting, small ones with payments
         app.set_sheet(13);

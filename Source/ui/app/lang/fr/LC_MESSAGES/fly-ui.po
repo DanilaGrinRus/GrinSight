@@ -6104,6 +6104,7 @@ msgstr "Via les annonces"
 msgid "Active"
 msgstr "Active"
 
+#. runtime
 msgid "Saved"
 msgstr "Enregistrée"
 
@@ -6725,3 +6726,11 @@ msgstr "Cette clé appartient à l’un de vos contacts"
 
 msgid "New messages: {}"
 msgstr "Nouveaux messages : {}"
+
+#. runtime
+msgid "There is nothing to save"
+msgstr "Rien à enregistrer"
+
+#. runtime
+msgid "No window to choose a place, and no Downloads folder"
+msgstr "Aucune fenêtre pour choisir l’emplacement et aucun dossier Téléchargements"

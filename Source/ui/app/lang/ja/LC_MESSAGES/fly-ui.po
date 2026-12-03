@@ -6104,6 +6104,7 @@ msgstr "掲示板から"
 msgid "Active"
 msgstr "公開中"
 
+#. runtime
 msgid "Saved"
 msgstr "保存済み"
 
@@ -6725,3 +6726,11 @@ msgstr "この鍵はあなたの連絡先の一人のものです"
 
 msgid "New messages: {}"
 msgstr "新しいメッセージ：{}"
+
+#. runtime
+msgid "There is nothing to save"
+msgstr "保存するものがありません"
+
+#. runtime
+msgid "No window to choose a place, and no Downloads folder"
+msgstr "保存先を選ぶウィンドウもダウンロードフォルダーもありません"

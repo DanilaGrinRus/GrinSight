@@ -6104,6 +6104,7 @@ msgstr "게시판에서"
 msgid "Active"
 msgstr "게시 중"
 
+#. runtime
 msgid "Saved"
 msgstr "저장됨"
 
@@ -6725,3 +6726,11 @@ msgstr "이 키는 연락처 중 한 명의 것입니다"
 
 msgid "New messages: {}"
 msgstr "새 메시지: {}"
+
+#. runtime
+msgid "There is nothing to save"
+msgstr "저장할 내용이 없습니다"
+
+#. runtime
+msgid "No window to choose a place, and no Downloads folder"
+msgstr "저장 위치를 고를 창도, 다운로드 폴더도 없습니다"

@@ -12,9 +12,9 @@ export component MyContactCard inherits Sheet {
     property <string> card-name: root.wallet-name;
     private property <string> link: root.key != "" ? root.make-link(root.card-name, root.key, root.address) : "";
     private property <bool> copied: false;
-    // 0.5.0: what saving the card to a file answered
-    private property <string> file-note;
-    changed link => { root.copied = false; root.error = ""; root.file-note = ""; }
+    // 0.5.1: what saving the card to a file answered
+    private property <string> file-note: Files.export-kind == "card" ? Files.export-note : "";
+    changed link => { root.copied = false; root.error = ""; Files.export-note = ""; }
     title: @tr("My contact card");
     card-width: 500px;
     if root.key == "": Muted {
@@ -67,7 +67,7 @@ export component MyContactCard inherits Sheet {
         Btn {
             text: @tr("To a file");
             enabled: root.link != "";
-            clicked => { root.file-note = Files.save-card(root.link); }
+            clicked => { Files.export("card", root.link); }
         }
         if root.file-note != "": Muted { text: root.file-note; font-size: 12px; wrap: word-wrap; }
     }

@@ -3951,6 +3951,8 @@ fn install_rest(app: &App) {
     app.on_sheet_closed(move |sheet| {
         if let Some(app) = weak.upgrade() {
             app.set_sheet_busy(false);
+            // 0.5.1: what the last save answered belongs to the window it was made in
+            app.global::<crate::ui::Files>().set_export_note(SharedString::new());
             if sheet == 1 {
                 send_fee::close(&app);
                 clear_output_choice(&app);
@@ -4234,9 +4236,6 @@ fn file_words(e: crate::files::FileError) -> &'static str {
     }
 }
 
-/// Pixels a module in a saved QR code: large enough to print and to scan
-/// from a screen.
-const QR_FILE_ZOOM: usize = 8;
 
 /// The wallet's own folder for Slatepack files, if the profile is known.
 fn slatepack_dir() -> Option<std::path::PathBuf> {
@@ -4255,27 +4254,32 @@ fn wire_files(app: &App) {
             Err(e) => file_words(e).into(),
         }
     });
-    // 0.5.0: one's own contact card as a text file of the same folder
-    files.on_save_card(|text| {
-        let Some(dir) = slatepack_dir() else {
-            return tr("The wallet's folder is not known", "Папка кошелька неизвестна").into();
+    // 0.5.1: a contact card or a QR picture where the owner chooses
+    let weak = app.as_weak();
+    files.on_export(move |kind, text| {
+        let Some(app) = weak.upgrade() else { return };
+        let f = app.global::<crate::ui::Files>();
+        f.set_export_kind(kind.clone());
+        f.set_export_note(SharedString::new());
+        let Some(export) = crate::export::prepare(kind.as_str(), text.as_str()) else {
+            f.set_export_note(tr("There is nothing to save", "Сохранять нечего").into());
+            return;
         };
-        match crate::files::save_card(&dir, &text, std::time::SystemTime::now()) {
-            Ok(path) => fill(tr("Saved: {}", "Сохранено: {}"), &[&path.to_string_lossy()]).into(),
-            Err(e) => file_words(e).into(),
+        #[cfg(target_os = "android")]
+        if !crate::export_android::request(&export) {
+            f.set_export_note(tr("The file could not be written", "Файл не удалось записать").into());
         }
-    });
-    // O61: the QR code of a text the window shows, as a picture in the same folder
-    files.on_save_qr(|text| {
-        let Some(dir) = slatepack_dir() else {
-            return tr("The wallet's folder is not known", "Папка кошелька неизвестна").into();
-        };
-        let Some(png) = crate::qr::grid(&text).and_then(|g| g.png(QR_FILE_ZOOM)) else {
-            return tr("There is no QR code to save", "Нет QR-кода для сохранения").into();
-        };
-        match crate::files::save_qr(&dir, &png, std::time::SystemTime::now()) {
-            Ok(path) => fill(tr("Saved: {}", "Сохранено: {}"), &[&path.to_string_lossy()]).into(),
-            Err(e) => file_words(e).into(),
+        #[cfg(not(target_os = "android"))]
+        if crate::export::ON_MAIN_THREAD || crate::export::fixed_folder().is_some() {
+            f.set_export_note(crate::export::run(&export).into());
+        } else {
+            let weak = app.as_weak();
+            std::thread::spawn(move || {
+                let note = crate::export::run(&export);
+                let _ = weak.upgrade_in_event_loop(move |app| {
+                    app.global::<crate::ui::Files>().set_export_note(note.into());
+                });
+            });
         }
     });
     let weak = app.as_weak();
@@ -6724,6 +6728,15 @@ impl Live {
                 }
                 #[cfg(target_os = "android")]
                 card_ui::poll_android(&app);
+                #[cfg(target_os = "android")]
+                if let Some(word) = crate::export_android::take() {
+                    let note = match word.as_str() {
+                        "saved" => tr("Saved", "Сохранено"),
+                        "failed" => tr("The file could not be written", "Файл не удалось записать"),
+                        _ => "",
+                    };
+                    app.global::<crate::ui::Files>().set_export_note(note.into());
+                }
             }
         });
 
