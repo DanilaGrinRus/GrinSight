@@ -91,7 +91,8 @@ pub enum Took {
     Invalid,
     /// The collector could not read this piece. Request another copy.
     Retry,
-    /// The archive could not be assembled after repeated attempts.
+    /// The archive could not be assembled after repeated attempts, or one
+    /// piece came unreadable here too often.
     Fault,
     /// The archive did not assemble and is being collected afresh.
     Restarted,
@@ -426,8 +427,14 @@ impl Fetch {
             Err(AddError::Refused(Refused::NotWanted)) => Took::Unasked,
             Err(AddError::Refused(Refused::OutputAssembly)) => self.restart_assembly(),
             Err(AddError::Refused(Refused::Unreadable)) => {
-                self.schedule.retry_elsewhere(key, from, Instant::now());
-                Took::Retry
+                if self.schedule.retry_elsewhere(key, from, Instant::now()) {
+                    Took::Retry
+                } else {
+                    // Readable for the node's check, unreadable here every
+                    // time: stop and say so rather than ask forever.
+                    self.fault = true;
+                    Took::Fault
+                }
             }
         }
     }

@@ -59,7 +59,13 @@ pub struct Schedule<K> {
     failed: Vec<(K, SocketAddr)>,
     /// A source whose answer we could not use. Only this piece waits.
     deferred: Vec<Out<K>>,
+    /// Every unreadable copy of a piece not taken yet, by its source.
+    unreadable: Vec<(K, SocketAddr)>,
 }
+
+/// After this many unreadable copies of one piece, from whatever sources,
+/// the fault is this program's, and asking again only costs traffic.
+pub(crate) const UNREADABLE_LIMIT: usize = 3;
 
 impl<K: Copy + PartialEq> Default for Schedule<K> {
     fn default() -> Self {
@@ -75,6 +81,7 @@ impl<K: Copy + PartialEq> Schedule<K> {
             peers: HashMap::new(),
             failed: Vec::new(),
             deferred: Vec::new(),
+            unreadable: Vec::new(),
         }
     }
 
@@ -139,11 +146,17 @@ impl<K: Copy + PartialEq> Schedule<K> {
 
     /// Retry a checked but unreadable answer elsewhere. A sole source can
     /// serve this piece again after a timeout and other pieces immediately.
-    pub(crate) fn retry_elsewhere(&mut self, piece: K, addr: SocketAddr, now: Instant) {
+    /// False when the piece has come unreadable too often to ask again.
+    pub(crate) fn retry_elsewhere(&mut self, piece: K, addr: SocketAddr, now: Instant) -> bool {
+        self.unreadable.push((piece, addr));
+        if self.unreadable.iter().filter(|(p, _)| *p == piece).count() >= UNREADABLE_LIMIT {
+            return false;
+        }
         self.failed.retain(|(failed, _)| *failed != piece);
         self.failed.push((piece, addr));
         self.deferred.retain(|o| (o.piece != piece || o.addr != addr) && now.saturating_duration_since(o.at) < SEGMENT_TIMEOUT);
         self.deferred.push(Out { piece, addr, at: now });
+        true
     }
 
     pub(crate) fn awaiting_readable_copy(&self, piece: K) -> bool {
@@ -156,6 +169,7 @@ impl<K: Copy + PartialEq> Schedule<K> {
 
     pub(crate) fn accepted(&mut self, piece: K) {
         self.deferred.retain(|o| o.piece != piece);
+        self.unreadable.retain(|(p, _)| *p != piece);
     }
 
     /// Ask a second peer for `piece` when the one asked has not answered
@@ -275,6 +289,7 @@ impl<K: Copy + PartialEq> Schedule<K> {
         self.out.retain(|o| !which(&o.piece));
         self.failed.retain(|(piece, _)| !which(piece));
         self.deferred.retain(|o| !which(&o.piece));
+        self.unreadable.retain(|(piece, _)| !which(piece));
     }
 
     /// Give in-flight replies a fresh timeout after a local storage pause.
@@ -423,6 +438,25 @@ mod tests {
         assert_eq!(s.plan(t0, &wanted, &peers), vec![(addr(1), output(0))]);
         s.forget(addr(1));
         assert_eq!(s.plan(t0, &wanted, &[addr(2)]), vec![(addr(2), output(0))]);
+    }
+
+    #[test]
+    fn a_piece_unreadable_too_often_is_not_asked_again() {
+        let now = Instant::now();
+        let (a, b, c) = (addr(1), addr(2), addr(3));
+        let mut s = Schedule::new();
+        assert!(s.retry_elsewhere(1, a, now));
+        assert!(s.retry_elsewhere(1, b, now));
+        // a copy that could be read forgives the piece
+        s.accepted(1);
+        assert!(s.retry_elsewhere(1, c, now));
+        assert!(s.retry_elsewhere(1, a, now));
+        assert!(!s.retry_elsewhere(1, b, now), "three unreadable copies: the program's fault");
+        // a sole source counts as well, and other pieces are not touched
+        assert!(s.retry_elsewhere(2, a, now));
+        assert!(s.retry_elsewhere(2, a, now + SEGMENT_TIMEOUT));
+        assert!(!s.retry_elsewhere(2, a, now + SEGMENT_TIMEOUT + SEGMENT_TIMEOUT));
+        assert!(s.retry_elsewhere(3, a, now));
     }
 
     #[test]
