@@ -4476,6 +4476,9 @@ msgstr "Die Wallet konnte die Sperrung nicht bestätigen."
 msgid "The update could not restore the previous file automatically."
 msgstr "Die vorherige Programmdatei konnte nicht automatisch wiederhergestellt werden."
 
+msgid "New versions are built only for Macs with Apple silicon (M1 and later). This Mac has an Intel processor."
+msgstr "Neue Versionen werden nur für Macs mit Apple-Chip (M1 und neuer) gebaut. Dieser Mac hat einen Intel-Prozessor."
+
 msgid "The installer could not complete the update."
 msgstr "Das Installationsprogramm konnte das Update nicht abschließen."
 

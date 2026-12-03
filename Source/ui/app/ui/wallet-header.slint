@@ -227,7 +227,8 @@ export component UpdateSheet inherits Sheet {
     private property <bool> checking: root.phase == UpdatePhase.checking;
     private property <bool> available: ReleaseNews.version != "";
     private property <bool> retryable: root.available && ReleaseNews.update-capable && root.phase == UpdatePhase.failed
-        && ReleaseNews.update-error != 0 && ReleaseNews.update-error != 3 && ReleaseNews.update-error != 8;
+        && ReleaseNews.update-error != 0 && ReleaseNews.update-error != 3 && ReleaseNews.update-error != 8
+        && ReleaseNews.update-error != 9;
     title: @tr("Updates");
     card-width: 456px;
     init => { ReleaseNews.update-inspect(); }
@@ -374,6 +375,7 @@ export component UpdateSheet inherits Sheet {
             : ReleaseNews.update-error == 5 ? @tr("Another update is in progress.")
             : ReleaseNews.update-error == 7 ? @tr("The wallet could not confirm that it is locked.")
             : ReleaseNews.update-error == 8 ? @tr("The update could not restore the previous file automatically.")
+            : ReleaseNews.update-error == 9 ? @tr("New versions are built only for Macs with Apple silicon (M1 and later). This Mac has an Intel processor.")
             : @tr("The installer could not complete the update.");
         color: Theme.warn;
         wrap: word-wrap;

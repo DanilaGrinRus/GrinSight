@@ -4476,6 +4476,9 @@ msgstr "钱包无法确认已锁定。"
 msgid "The update could not restore the previous file automatically."
 msgstr "无法自动恢复原来的程序文件。"
 
+msgid "New versions are built only for Macs with Apple silicon (M1 and later). This Mac has an Intel processor."
+msgstr "新版本仅为搭载 Apple 芯片（M1 及更新机型）的 Mac 构建。这台 Mac 使用 Intel 处理器。"
+
 msgid "The installer could not complete the update."
 msgstr "安装程序未能完成更新。"
 

@@ -4476,6 +4476,9 @@ msgstr "ウォレットのロックを確認できませんでした。"
 msgid "The update could not restore the previous file automatically."
 msgstr "更新前のファイルを自動で復元できませんでした。"
 
+msgid "New versions are built only for Macs with Apple silicon (M1 and later). This Mac has an Intel processor."
+msgstr "新しいバージョンは Apple シリコン搭載の Mac（M1 以降）専用です。この Mac は Intel プロセッサです。"
+
 msgid "The installer could not complete the update."
 msgstr "インストーラーが更新を完了できませんでした。"
 

@@ -4476,6 +4476,9 @@ msgstr "Le portefeuille n’a pas pu confirmer son verrouillage."
 msgid "The update could not restore the previous file automatically."
 msgstr "Impossible de restaurer automatiquement le fichier précédent du programme."
 
+msgid "New versions are built only for Macs with Apple silicon (M1 and later). This Mac has an Intel processor."
+msgstr "Les nouvelles versions ne sont compilées que pour les Mac à puce Apple (M1 et ultérieures). Ce Mac a un processeur Intel."
+
 msgid "The installer could not complete the update."
 msgstr "Le programme d’installation n’a pas pu terminer la mise à jour."
 

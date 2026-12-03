@@ -1761,6 +1761,9 @@ msgstr "Кошелёк не подтвердил блокировку."
 msgid "The update could not restore the previous file automatically."
 msgstr "Не удалось автоматически вернуть прежний файл программы."
 
+msgid "New versions are built only for Macs with Apple silicon (M1 and later). This Mac has an Intel processor."
+msgstr "Новые версии собираются только для Mac с процессором Apple (M1 и новее). У этого Mac процессор Intel."
+
 msgid "The installer could not complete the update."
 msgstr "Установщик не смог завершить обновление."
 

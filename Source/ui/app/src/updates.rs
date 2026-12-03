@@ -146,6 +146,13 @@ fn remove_package(dir: &Path, filename: &str) {
     }
 }
 
+/// 0.5.0: a macOS package may stand under either of two names.
+fn remove_ready(dir: &Path, asset: Asset, version: &str) {
+    for name in asset.filenames(version).unwrap_or_default() {
+        remove_package(dir, &name);
+    }
+}
+
 fn clean_finished(dir: &Path) -> bool {
     let Ok(_lock) = open_lock(dir) else {
         return false;
@@ -166,12 +173,10 @@ fn clean_finished(dir: &Path) -> bool {
         let (Some(v), Some(asset)) = (fly_update::version(version), Asset::parse_kind(kind)) else {
             continue;
         };
-        if v <= current {
-            if let Ok(filename) = asset.filename(version) {
-                let path = entry.path();
-                remove_package(&path, &filename);
-                complete &= !path.exists();
-            }
+        if v <= current && asset.filename(version).is_ok() {
+            let path = entry.path();
+            remove_ready(&path, asset, version);
+            complete &= !path.exists();
         }
     }
     complete
@@ -186,6 +191,8 @@ enum Failure {
     Cancelled,
     Busy,
     Install,
+    /// 0.5.0: the release carries no package for this processor.
+    OtherMachine,
     #[cfg(not(target_os = "android"))]
     Lock,
     #[cfg(any(windows, target_os = "linux", all(test, not(target_os = "android"))))]
@@ -199,6 +206,7 @@ impl Failure {
             "network" | "interrupted" => Self::Network,
             "storage" => Self::Storage,
             "busy" => Self::Busy,
+            "other-machine" => Self::OtherMachine,
             "unavailable" | "refused" | "version" | "asset" | "signature" => Self::Unavailable,
             _ => Self::Integrity,
         }
@@ -217,6 +225,7 @@ impl Failure {
             Self::Lock => 7,
             #[cfg(any(windows, target_os = "linux", all(test, not(target_os = "android"))))]
             Self::Rollback => 8,
+            Self::OtherMachine => 9,
         }
     }
 }
@@ -577,12 +586,11 @@ fn inspect(app: &App, ctx: &Arc<Context>) {
 fn discard_verified(ctx: &Context, chosen: &Selection) {
     if let Ok(_lock) = open_lock(&ctx.dir) {
         let asset = ctx.target.asset();
-        if let Ok(filename) = asset.filename(&chosen.version) {
-            remove_package(
-                &ready_directory(&ctx.dir, &chosen.version, asset),
-                &filename,
-            );
-        }
+        remove_ready(
+            &ready_directory(&ctx.dir, &chosen.version, asset),
+            asset,
+            &chosen.version,
+        );
     }
 }
 
@@ -806,9 +814,11 @@ pub(crate) fn wire(app: &App, args: &Args) -> Option<Watch> {
                     .and_then(|selected| selected.clone());
                 if let Some(chosen) = chosen {
                     let asset = c.target.asset();
-                    if let Ok(filename) = asset.filename(&chosen.version) {
-                        remove_package(&ready_directory(&c.dir, &chosen.version, asset), &filename);
-                    }
+                    remove_ready(
+                        &ready_directory(&c.dir, &chosen.version, asset),
+                        asset,
+                        &chosen.version,
+                    );
                 }
                 reset_direct(&c);
                 failed(&app, Failure::Cancelled, false);

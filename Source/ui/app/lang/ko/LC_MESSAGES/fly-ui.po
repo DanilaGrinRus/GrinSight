@@ -4476,6 +4476,9 @@ msgstr "지갑이 잠겼는지 확인할 수 없었습니다."
 msgid "The update could not restore the previous file automatically."
 msgstr "이전 프로그램 파일을 자동으로 복원하지 못했습니다."
 
+msgid "New versions are built only for Macs with Apple silicon (M1 and later). This Mac has an Intel processor."
+msgstr "새 버전은 Apple Silicon Mac(M1 이상) 전용으로 빌드됩니다. 이 Mac은 Intel 프로세서입니다."
+
 msgid "The installer could not complete the update."
 msgstr "설치 프로그램이 업데이트를 완료하지 못했습니다."
 
