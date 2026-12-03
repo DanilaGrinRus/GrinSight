@@ -1,0 +1,73 @@
+// 0.5.1: the modules in a window of their own: the board, the exchange and
+// swaps, chosen by tabs. It opens from the price tile on the main page and
+// from anything that opens the board (a listing, a reply).
+import { Theme, Device } from "theme.slint";
+import { Btn, Card, Segment } from "parts.slint";
+import { Marketplace, BoardPanel, SwapsPanel, ModuleSettings } from "marketplace.slint";
+import { ExchangePanel } from "exchange.slint";
+
+export component ModulesWindow inherits Rectangle {
+    in property <string> wallet;
+    private property <bool> shown: Marketplace.board-shown;
+    background: #000000b0;
+    // the board feed runs while this window shows the board
+    changed shown => { root.sync(); }
+    init => { root.sync(); }
+    function sync() {
+        if Marketplace.board-shown && Marketplace.tab == 0 {
+            Marketplace.tab = 1;
+            if Marketplace.board-enabled { Marketplace.reload-board(); }
+        }
+    }
+    function choose(view: int) {
+        Marketplace.modules-view = view;
+        if view == 1 {
+            if Marketplace.board-enabled { Marketplace.reload-board(); } else { Marketplace.consent = 1; }
+        }
+        if view == 2 && Marketplace.exchange-enabled { Marketplace.exchange-refresh(); }
+    }
+    TouchArea { clicked => { Marketplace.modules-open = false; } }
+    modules-card := Card {
+        width: min(1180px, root.width - (Device.phone ? 0px : 24px));
+        height: root.height - (Device.phone ? 0px : 24px);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        clip: true;
+        TouchArea { }
+        VerticalLayout {
+            padding: Device.phone ? 10px : 14px;
+            spacing: 10px;
+            HorizontalLayout {
+                spacing: 6px;
+                if Marketplace.board-available: modules-board := Segment {
+                    text: @tr("Board") + Marketplace.board-count;
+                    selected: Marketplace.modules-shown == 1;
+                    clicked => { root.choose(1); }
+                }
+                if Marketplace.exchange-available: modules-exchange := Segment {
+                    text: @tr("Exchange service");
+                    selected: Marketplace.modules-shown == 2;
+                    clicked => { root.choose(2); }
+                }
+                if Marketplace.exchange-available: modules-swaps := Segment {
+                    text: @tr("Swaps");
+                    selected: Marketplace.modules-shown == 3;
+                    clicked => { root.choose(3); }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                modules-close := Btn {
+                    text: @tr("Close");
+                    horizontal-stretch: 0;
+                    clicked => { Marketplace.modules-open = false; }
+                }
+            }
+            if Marketplace.modules-shown == 1: BoardPanel {
+                vertical-stretch: 1;
+                personal: Marketplace.tab == 2;
+            }
+            if Marketplace.modules-shown == 2: ExchangePanel { vertical-stretch: 1; wallet: root.wallet; }
+            if Marketplace.modules-shown == 3: SwapsPanel { vertical-stretch: 1; }
+            ModuleSettings { vertical-stretch: 0; }
+        }
+    }
+}

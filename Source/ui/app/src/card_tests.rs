@@ -1606,15 +1606,11 @@ fn instrument_communication_sits_under_payments_with_tabs_on_its_frame() -> Resu
         ..Default::default()
     }).collect()));
     screen.paint(1280);
-    // a tab of the right block (upper) or of the lower one
-    let tab = |label: &str, lower: bool| -> TestResult<ElementHandle> {
-        let mut found: Vec<ElementHandle> = ElementHandle::find_by_accessible_label(&app, label)
-            .filter(|e| matches!(e.accessible_role(), Some(AccessibleRole::RadioButton | AccessibleRole::Button)))
-            .collect();
-        found.sort_by(|a, b| a.absolute_position().y.total_cmp(&b.absolute_position().y));
-        let deck = element(&app, "Dashboard::lower-deck")?.absolute_position().y;
-        found.into_iter().find(|e| (e.absolute_position().y >= deck - 1.) == lower)
-            .ok_or_else(|| TestFailure::new(format_args!("no tab {label:?} in the {} block", if lower { "lower" } else { "right" })))
+    // 0.5.1: one block, under the payments: the chat and the exchange
+    let tab = |label: &str| -> TestResult<ElementHandle> {
+        ElementHandle::find_by_accessible_label(&app, label)
+            .find(|e| matches!(e.accessible_role(), Some(AccessibleRole::RadioButton | AccessibleRole::Button)))
+            .ok_or_else(|| TestFailure::new(format_args!("no tab {label:?}")))
     };
     let deck = element(&app, "Dashboard::comm-deck")?;
     let ops = element(&app, "Dashboard::operations")?;
@@ -1622,6 +1618,7 @@ fn instrument_communication_sits_under_payments_with_tabs_on_its_frame() -> Resu
     assert!((deck.size().width - ops.size().width).abs() < 1.);
     assert!(deck.absolute_position().y >= ops.absolute_position().y + ops.size().height);
     assert!(element(&app, "Dashboard::conversation").is_err(), "no «Communication» strip in Прибор");
+    assert!(element(&app, "Dashboard::lower-deck").is_err(), "no block below the columns");
     let chat = element(&app, "Dashboard::deck-conversation")?;
     // a contact is open: its own-window button stays in view in the narrow block
     app.set_chat_index(0);
@@ -1631,40 +1628,45 @@ fn instrument_communication_sits_under_payments_with_tabs_on_its_frame() -> Resu
         .find(|e| e.absolute_position().x >= chat.absolute_position().x)
         .ok_or_else(|| TestFailure::new("no own-window button in the right block"))?;
     assert!(apart.absolute_position().x + apart.size().width <= chat.absolute_position().x + chat.size().width);
-    // the tabs straddle the top edge of the panel's frame
-    let swaps = tab("Swaps", false)?;
+    // the tabs straddle the top edge of the panel's frame; the board and swaps are not among them
+    let exchange = tab("Exchange service")?;
     let edge = chat.absolute_position().y;
-    assert!(swaps.absolute_position().y < edge && swaps.absolute_position().y + swaps.size().height > edge);
-    assert!(swaps.size().height >= 28.);
-    // below: what the right block does not show; the board feed runs for it
-    assert!(tab("Chat", true).is_err());
-    assert_eq!(market.get_tab(), 1);
-    let lower = element(&app, "Dashboard::lower-deck")?;
-    let columns = element(&app, "Dashboard::quick-cards")?;
-    assert!(lower.absolute_position().y - (columns.absolute_position().y + columns.size().height) <= 20.,
-        "the lower block follows the columns");
-
-    tab("Swaps", false)?.invoke_accessible_default_action();
+    assert!(exchange.absolute_position().y < edge && exchange.absolute_position().y + exchange.size().height > edge);
+    assert!(exchange.size().height >= 28.);
+    assert!(tab("Swaps").is_err() && tab("Board").is_err());
+    assert_eq!(market.get_tab(), 0, "no board on screen, so its feed stops");
+    exchange.invoke_accessible_default_action();
     screen.paint(1280);
     assert!(element(&app, "Dashboard::deck-conversation").is_err());
-    assert!(ElementHandle::find_by_accessible_label(&app, "Coming soon").next().is_some());
-    tab("Chat", true)?;
-    // the board taken to the right gives the lower block the chat
-    tab("Board", false)?.invoke_accessible_default_action();
-    screen.paint(1280);
-    assert_eq!((market.get_panel(), market.get_tab()), (1, 1));
-    element(&app, "Dashboard::lower-conversation")?;
-    tab("Chat", false)?.invoke_accessible_default_action();
+    button(&app, "Enable exchange via OrkoSwap")?;
+    tab("Chat")?.invoke_accessible_default_action();
     screen.paint(1280);
     element(&app, "Dashboard::deck-conversation")?;
-    tab("Exchange service", true)?.invoke_accessible_default_action();
+
+    // the price tile opens the modules window; the board in it runs the feed
+    market.set_price_line("GRIN · 0.0213 USDT".into());
     screen.paint(1280);
-    assert_eq!(market.get_tab(), 0, "no block shows the board, so its feed stops");
-    button(&app, "Enable exchange via OrkoSwap")?;
-    // a board opened from elsewhere comes up on the right
+    button(&app, "Board and exchange")?.invoke_accessible_default_action();
+    screen.paint(1280);
+    assert!(market.get_modules_open());
+    let window = element(&app, "App::modules-window")?;
+    assert!(window.size().width >= 1200.);
+    tab("Swaps")?.invoke_accessible_default_action();
+    screen.paint(1280);
+    assert!(ElementHandle::find_by_accessible_label(&app, "Coming soon").next().is_some());
+    assert_eq!(market.get_tab(), 0);
+    tab("Board")?.invoke_accessible_default_action();
+    screen.paint(1280);
+    assert_eq!(market.get_tab(), 1);
+    element(&app, "ModulesWindow::modules-close")?.invoke_accessible_default_action();
+    screen.paint(1280);
+    assert!(!market.get_modules_open());
+    assert_eq!(market.get_tab(), 0);
+    // a board opened from elsewhere comes up in the modules window
     market.set_tab(2);
     screen.paint(1280);
-    assert_eq!(market.get_panel(), 1);
+    assert!(market.get_modules_open());
+    assert_eq!(market.get_modules_shown(), 1);
     app.hide()?;
     Ok(())
 }

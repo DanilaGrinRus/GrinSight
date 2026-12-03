@@ -116,16 +116,18 @@ export global Marketplace {
     in-out property <string> board-error;
     in-out property <string> publish-state;
     in-out property <int> tab;
-    // 0.4.9A Прибор: two communication blocks: the one in the right column
-    // (panel) and the one below the columns (lower). Each shows the chat (0),
-    // the board (1), the exchange (2) or swaps (3); the lower one never repeats
-    // the right one.
+    // 0.5.1 Прибор: the block in the right column shows the chat (0) or the
+    // exchange (2). The board (1), the exchange (2) and swaps (3) open in a
+    // window of their own, the modules window, from the price tile.
     in-out property <int> panel;
-    in-out property <int> lower: 1;
-    out property <int> right: root.has(root.panel) ? root.panel : 0;
-    out property <int> below: root.lower != root.right && root.has(root.lower) ? root.lower
-        : root.right != 0 ? 0 : root.board-available ? 1 : root.exchange-available ? 2 : -1;
-    out property <bool> board-shown: root.right == 1 || root.below == 1;
+    out property <int> right: root.panel == 2 && root.has(2) ? 2 : 0;
+    in-out property <bool> modules-open;
+    in-out property <int> modules-view: 1;
+    out property <int> modules-shown: root.modules-view != 0 && root.has(root.modules-view) ? root.modules-view
+        : root.board-available ? 1 : root.exchange-available ? 2 : -1;
+    out property <bool> board-shown: root.modules-open && root.modules-shown == 1;
+    // 0.5.1: GRIN's last price at the exchange, for the tile on the main page
+    in-out property <string> price-line;
     in-out property <bool> others;
     in-out property <int> external-count: -1;
     in-out property <string> category;
@@ -402,14 +404,13 @@ export component CommunicationTabs inherits VerticalLayout {
 }
 
 // 0.4.9A Прибор: a communication block. The tabs sit on the top edge of
-// the panel's frame; one panel is shown at a time. The lower block offers
-// only what the right one does not show.
+// the panel's frame; one panel is shown at a time. 0.5.1: the chat and the
+// exchange; the board and swaps are in the modules window.
 export component CommDeck inherits Rectangle {
-    in property <bool> lower;
     min-width: 0px;
-    // 0 chat, 1 board, 2 exchange, 3 swaps
-    out property <int> view: root.lower ? Marketplace.below : Marketplace.right;
-    out property <bool> tabbed: root.lower || Marketplace.board-available || Marketplace.exchange-available;
+    // 0 chat, 2 exchange
+    out property <int> view: Marketplace.right;
+    out property <bool> tabbed: Marketplace.exchange-available;
     // what a panel leaves free at its top so the tabs do not cover it
     out property <length> room: root.tabbed ? legend.height / 2 + 6px : 0px;
     private property <bool> shown: Marketplace.board-shown;
@@ -417,9 +418,12 @@ export component CommDeck inherits Rectangle {
     // the board feed follows Marketplace.tab: it runs while a block shows the board
     changed shown => { root.sync(); }
     init => { root.sync(); }
-    // a board opened from elsewhere (a listing, a reply) comes up on the right
+    // a board opened from elsewhere (a listing, a reply) comes up in the modules window
     changed tab => {
-        if !root.lower && root.tab != 0 && !Marketplace.board-shown { Marketplace.panel = 1; }
+        if root.tab != 0 && !Marketplace.board-shown && Marketplace.board-available {
+            Marketplace.modules-view = 1;
+            Marketplace.modules-open = true;
+        }
     }
     function sync() {
         if Marketplace.board-shown && Marketplace.tab == 0 {
@@ -429,10 +433,7 @@ export component CommDeck inherits Rectangle {
         if !Marketplace.board-shown && Marketplace.tab != 0 { Marketplace.tab = 0; }
     }
     function choose(view: int) {
-        if root.lower { Marketplace.lower = view; } else { Marketplace.panel = view; }
-        if view == 1 {
-            if Marketplace.board-enabled { Marketplace.reload-board(); } else { Marketplace.consent = 1; }
-        }
+        Marketplace.panel = view;
         if view == 2 && Marketplace.exchange-enabled { Marketplace.exchange-refresh(); }
     }
     VerticalLayout {
@@ -452,25 +453,15 @@ export component CommDeck inherits Rectangle {
         row := HorizontalLayout {
             padding: 3px;
             spacing: 2px;
-            if !root.lower || Marketplace.right != 0: Segment {
+            Segment {
                 text: @tr("Chat");
                 selected: root.view == 0;
                 clicked => { root.choose(0); }
             }
-            if Marketplace.board-available && (!root.lower || Marketplace.right != 1): Segment {
-                text: @tr("Board") + Marketplace.board-count;
-                selected: root.view == 1;
-                clicked => { root.choose(1); }
-            }
-            if Marketplace.exchange-available && (!root.lower || Marketplace.right != 2): Segment {
+            if Marketplace.exchange-available: Segment {
                 text: @tr("Exchange service");
                 selected: root.view == 2;
                 clicked => { root.choose(2); }
-            }
-            if Marketplace.exchange-available && (!root.lower || Marketplace.right != 3): Segment {
-                text: @tr("Swaps");
-                selected: root.view == 3;
-                clicked => { root.choose(3); }
             }
         }
     }

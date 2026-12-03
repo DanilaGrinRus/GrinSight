@@ -6749,3 +6749,6 @@ msgstr "0～100 の割合を入力してください"
 
 msgid "New message about a listing"
 msgstr "掲示に新しいメッセージがあります"
+
+msgid "Board and exchange"
+msgstr "掲示板と取引所"

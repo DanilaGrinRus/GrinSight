@@ -3539,3 +3539,6 @@ msgstr "Введите процент от 0 до 100"
 
 msgid "New message about a listing"
 msgstr "Новое сообщение по объявлению"
+
+msgid "Board and exchange"
+msgstr "Доска и биржа"

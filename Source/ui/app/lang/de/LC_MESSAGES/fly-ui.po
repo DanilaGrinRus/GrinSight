@@ -6749,3 +6749,6 @@ msgstr "Geben Sie einen Prozentsatz von 0 bis 100 ein"
 
 msgid "New message about a listing"
 msgstr "Neue Nachricht zu einer Anzeige"
+
+msgid "Board and exchange"
+msgstr "Kleinanzeigen und Börse"

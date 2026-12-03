@@ -7,6 +7,7 @@ import { ReleaseNews, ReleaseFlag, UpdatePhase, UpdateSheet, WalletActions, Wall
 import { WalletGuide, WalletGuideData } from "wallet-guide.slint";
 import { ConnectionCheck, ConnectionCheckSheet, ConnectionStage, SetupStage, ConnectionReturnOffer, ConnectionSetupCard, LoginConnectionQuestion } from "connection.slint";
 import { MyContactCard } from "contact-card.slint";
+import { ModulesWindow } from "modules.slint";
 import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
 import { OtherCoins, OtherCoinsError, OtherCoinsSheet } from "other-coins.slint";
 import { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, CommunicationTabs, CommDeck, SwapsPanel, ModuleSettings, ModuleConsent, BoardPanel, BoardCompose, BoardThread, BoardListingSheet, BoardActionConfirmation, GlauxOfferConfirmation } from "marketplace.slint";
@@ -2121,7 +2122,15 @@ component BalanceCard inherits Card {
             spacing: 10px;
             Btn { kind: primary; size: L; text: @tr("Send"); leading-icon: root.narrow ? "" : Icons.outgoing-payment; horizontal-stretch: 1; clicked => { root.open(1); } }
             Btn { kind: tonal; size: L; text: @tr("Receive"); leading-icon: root.narrow ? "" : Icons.incoming-payment; horizontal-stretch: 1; clicked => { InvoiceFor.name = ""; root.open(4); } }
-            if Marketplace.exchange-enabled: Btn { text: @tr("Exchange"); size: L; min-width: 0px; horizontal-stretch: 1; clicked => { Marketplace.exchange(); } }
+            // 0.5.1: GRIN's price at the exchange; the modules (board, exchange, swaps) open from it
+            if Marketplace.board-available || Marketplace.exchange-available: price-tile := Btn {
+                text: Marketplace.price-line != "" ? Marketplace.price-line : @tr("Board and exchange");
+                accessible-label: @tr("Board and exchange");
+                size: L;
+                min-width: 0px;
+                horizontal-stretch: 1;
+                clicked => { Marketplace.modules-open = true; }
+            }
         }
     }
 }
@@ -3732,41 +3741,6 @@ component Dashboard inherits Rectangle {
                             }
                         }
                     }
-                    // 0.4.9A Прибор: the second block, with what the right one does not show
-                    if Theme.instrument && Marketplace.below >= 0: lower-deck := CommDeck {
-                        lower: true;
-                        if lower-deck.view == 1: BoardPanel {
-                            personal: Marketplace.tab == 2;
-                            tab-room: lower-deck.room;
-                        }
-                        if lower-deck.view == 2: ExchangePanel { tab-room: lower-deck.room; wallet: root.balance; }
-                        if lower-deck.view == 3: SwapsPanel { tab-room: lower-deck.room; }
-                        if lower-deck.view == 0: lower-conversation := ConversationCard {
-                            titled: false;
-                            tab-room: lower-deck.room;
-                            picked: root.picked-at-start;
-                            contacts: root.contacts;
-                            chat-name: root.chat-name;
-                            chat-note: root.chat-note;
-                            chat-lines: root.chat-lines;
-                            chat-busy: root.chat-busy;
-                            chat-sent: root.chat-sent;
-                            chat-key: root.chat-key;
-                            chat-error: root.chat-error;
-                            chat-can-write: root.chat-can-write;
-                            apart-note: root.apart-note;
-                            open(n) => { root.open(n); }
-                            pay(i) => { root.contact-pay(i); }
-                            ask-remove(i) => { root.ask-remove(i); }
-                            edit(i) => { root.contact-edit(i); }
-                            compare(i) => { root.contact-compare(i); }
-                            peer-check-dismiss(i) => { root.peer-check-dismiss(i); }
-                            peer-check-compare(i) => { root.peer-check-compare(i); }
-                            select-contact(i) => { root.chat(i); }
-                            apart(i) => { root.contact-apart(i); }
-                            chat-send(t) => { root.chat-send(t); }
-                        }
-                    }
                     if !Theme.instrument && Marketplace.board-available: CommunicationTabs {}
                     if !Theme.instrument && Marketplace.board-available && Marketplace.tab != 0: BoardPanel { personal: Marketplace.tab == 2; }
                     if !Theme.instrument && (!Marketplace.board-available || Marketplace.tab == 0): conversation := ConversationCard {
@@ -4091,7 +4065,7 @@ export component App inherits Window {
     changed page => {
         root.storage-check-open = false;
         root.storage-checking = false;
-        if root.page != 1 { WalletGuideData.open = false; }
+        if root.page != 1 { WalletGuideData.open = false; Marketplace.modules-open = false; }
         if root.page != 1 && root.page != 4 { root.send-form-left(); }
     }
     in property <bool> short-password;
@@ -4522,6 +4496,7 @@ export component App inherits Window {
     function back-pressed() -> bool {
         if Help.open { Help.open = false; return true; }
         if root.page == 1 && WalletGuideData.open { WalletGuideData.open = false; return true; }
+        if root.page == 1 && root.sheet == 0 && Marketplace.modules-open { Marketplace.modules-open = false; return true; }
         if Settings.choose-language { Settings.choose-language = false; return true; }
         if root.remove-asking >= 0 { root.remove-asking = -1; return true; }
         if root.menu-for >= 0 { root.menu-for = -1; return true; }
@@ -5317,6 +5292,8 @@ export component App inherits Window {
                 }
             }
         }
+        // 0.5.1: the board, the exchange and swaps in a window of their own
+        if root.page == 1 && root.sheet == 0 && Marketplace.modules-open: modules-window := ModulesWindow { wallet: root.balance; }
         if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 0
             && Marketplace.board-enabled && Marketplace.reply-notice != "": board-reply-notice := Card {
             width: min(420px, parent.width - 24px);

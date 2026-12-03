@@ -6749,3 +6749,6 @@ msgstr "0에서 100 사이의 비율을 입력하세요"
 
 msgid "New message about a listing"
 msgstr "게시물에 새 메시지가 있습니다"
+
+msgid "Board and exchange"
+msgstr "게시판과 거래소"

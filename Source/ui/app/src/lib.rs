@@ -1685,6 +1685,15 @@ mod snapshot {
                 market.set_panel(2);
                 shot("exchange-summary")?;
                 market.set_panel(panel);
+                // 0.5.1: the price tile and the modules window
+                market.set_price_line("GRIN · 0.0213 USDT".into());
+                market.set_modules_open(true);
+                market.set_modules_view(1);
+                shot("modules-board")?;
+                market.set_modules_view(2);
+                shot("modules-exchange")?;
+                market.set_modules_open(false);
+                shot("price-tile")?;
                 market.set_exchange_open(true);
                 shot("exchange")?;
                 market.set_book_folded(true);

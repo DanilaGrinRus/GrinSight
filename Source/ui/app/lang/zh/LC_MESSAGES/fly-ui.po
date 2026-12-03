@@ -6749,3 +6749,6 @@ msgstr "请输入 0 到 100 之间的百分比"
 
 msgid "New message about a listing"
 msgstr "公告有新消息"
+
+msgid "Board and exchange"
+msgstr "公告板和交易所"

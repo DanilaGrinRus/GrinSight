@@ -944,6 +944,12 @@ fn show_exchange(app: &App, value: &Value) {
             })
         })
         .collect::<Vec<_>>();
+    // 0.5.1: the tile on the main page: the last price, in USDT where the exchange has it
+    let tile = quotes.iter().filter(|quote| !quote.last.is_empty())
+        .min_by_key(|quote| u8::from(quote.asset.as_str() != "USDT"))
+        .map(|quote| format!("GRIN · {} {}", quote.last, quote.asset))
+        .unwrap_or_default();
+    m.set_price_line(if enabled { tile.into() } else { SharedString::new() });
     m.set_quotes(model(if enabled { quotes } else { Vec::new() }));
     m.set_exchange_status(model(if enabled { statuses } else { Vec::new() }));
     m.set_exchange_balances(model(if signed_in { balances } else { Vec::new() }));
@@ -1129,8 +1135,9 @@ pub(super) fn tick(app: &App) {
             }
             let last = STATE.with_borrow(|state| state.exchange_loaded_at);
             let foreground = m.get_exchange_open();
+            // 0.5.1: the price tile of the main page wants the snapshot too, once a minute
             if m.get_exchange_ready()
-                && (foreground || m.get_tab() == 1)
+                && (foreground || exchange_shown(&m) || app.get_page() == 1)
                 && unix_now().saturating_sub(last) >= if foreground { 6 } else { 10 }
             {
                 refresh_exchange(app, false);
@@ -1460,14 +1467,20 @@ fn thread_action(app: &App, action: &str, value: &str, confirmed: bool) {
 fn refresh_exchange(app: &App, manual: bool) {
     let m = app.global::<Marketplace>();
     let foreground = m.get_exchange_open();
-    if !m.get_exchange_enabled()
-        || !m.get_exchange_ready()
-        || m.get_exchange_busy()
-        || (!foreground && m.get_tab() != 1)
-    {
+    if !m.get_exchange_enabled() || !m.get_exchange_ready() || m.get_exchange_busy() {
         return;
     }
     let now = unix_now();
+    // 0.5.1: with no exchange on screen only the price tile is fed: the
+    // snapshot, once a minute, and nothing else
+    if !foreground && !exchange_shown(&m) {
+        let due = STATE.with_borrow(|state| now.saturating_sub(state.exchange_snapshot_at) >= 60 || state.markets.is_empty());
+        if due && m.get_can_snapshot() {
+            STATE.with_borrow_mut(|state| state.exchange_loaded_at = now);
+            exchange_call(app, "host.exchange.snapshot", json!({ "foreground": false }), false);
+        }
+        return;
+    }
     let next = STATE.with_borrow(|state| {
         if manual
             || now.saturating_sub(state.exchange_snapshot_at) >= 60
@@ -1522,6 +1535,11 @@ fn refresh_exchange(app: &App, manual: bool) {
         STATE.with_borrow_mut(|state| state.exchange_loaded_at = now);
         exchange_call(app, method, params, false);
     }
+}
+
+/// 0.5.1: the exchange is on screen: in the right block or the modules window.
+fn exchange_shown(m: &Marketplace) -> bool {
+    m.get_right() == 2 || (m.get_modules_open() && m.get_modules_shown() == 2)
 }
 
 fn exchange_call(app: &App, method: &'static str, params: Value, switched_off: bool) {
