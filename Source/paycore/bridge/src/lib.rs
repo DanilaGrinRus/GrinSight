@@ -1528,6 +1528,12 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     .map_err(|why| fail(-32035, "glaux_refused", &why))?;
                 Ok(json!({ "archived": archived, "status": mailbox.status() }))
             }
+            "host.glaux.stun" => {
+                let mailbox = self.mailboxes.glaux.as_mut().ok_or_else(no_mailbox)?;
+                mailbox.set_stun(p.text("servers")?)
+                    .map_err(|why| fail(-32035, "glaux_refused", &why))?;
+                Ok(mailbox.status())
+            }
             "host.glaux.configure" => {
                 let mailbox = self.mailboxes.glaux.as_mut().ok_or_else(no_mailbox)?;
                 if !p.0.contains_key("enabled") { return Err(bad_params("enabled")); }

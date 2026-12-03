@@ -1,6 +1,7 @@
 //! GlauxMail contact invitations and the explicitly enabled local listener.
 mod invitations;
 mod reach;
+mod signal;
 #[cfg(test)]
 #[path = "../../../test-support/checked.rs"]
 mod checked;
@@ -8,7 +9,7 @@ mod checked;
 use checked::{Checked, TestResult};
 
 use crate::glaux_transport::{validate_peer, GlauxIdentity, GlauxMailbox, GlauxPeer, MAX_ALSO, NEARBY_GROUP_PORT};
-use fly_paycore_bridge::ports::{Envelope, GlauxControl, Incoming, Mailbox, Published};
+use fly_paycore_bridge::ports::{Envelope, GlauxControl, Incoming, Mailbox, MailboxFactory, Published};
 use invitations::Issued;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -43,6 +44,9 @@ struct Settings {
     /// setting still reads in earlier versions.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     auto: bool,
+    /// The owner's own STUN servers; none means the public ones.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    stun: Option<Vec<String>>,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -76,6 +80,9 @@ struct TimedInvite {
 struct TimedInviteV4 {
     contact: Invite,
     also: Vec<SocketAddr>,
+    /// The signal key for punched paths, in hex.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    signal: Option<String>,
     expires: u64,
     id: [u8; 16],
 }
@@ -154,6 +161,9 @@ pub(crate) struct Glaux {
     problem: Option<String>,
     connection: Option<crate::chain::TorSwitch>,
     reach: Option<reach::Reach>,
+    signal_keys: Option<signal::Keys>,
+    signal_factory: Option<MailboxFactory>,
+    signal: Option<signal::Channel>,
 }
 
 impl Glaux {
@@ -176,6 +186,9 @@ impl Glaux {
             problem: None,
             connection: None,
             reach: None,
+            signal_keys: signal::keys(root),
+            signal_factory: None,
+            signal: None,
         };
         match load(&this.dir) {
             Ok(settings) => this.settings = settings,
@@ -188,6 +201,70 @@ impl Glaux {
     pub(crate) fn with_connection(mut self, connection: crate::chain::TorSwitch) -> Self {
         self.connection = Some(connection);
         self
+    }
+
+    /// The Nostr transport for punch signals, started only while needed.
+    pub(crate) fn with_signal(mut self, factory: MailboxFactory) -> Self {
+        self.signal_factory = Some(factory);
+        self
+    }
+
+    /// The signal key put into invitations, when punched paths are possible.
+    fn signal_public(&self) -> Option<String> {
+        (self.settings.auto && self.signal_factory.is_some())
+            .then(|| self.signal_keys.as_ref().map(|keys| hex(&keys.public)))
+            .flatten()
+    }
+
+    fn stun_servers(&self) -> Vec<String> {
+        match &self.settings.stun {
+            Some(own) if !own.is_empty() => own.clone(),
+            _ => crate::glaux_transport::DEFAULT_STUN.iter().map(|s| (*s).to_owned()).collect(),
+        }
+    }
+
+    /// Carry punch signals between the listener and the signal channel.
+    fn pump_signals(&mut self) {
+        let Some(punch) = self.mailbox.as_ref().and_then(GlauxMailbox::punch) else {
+            self.signal = None;
+            return;
+        };
+        let routes: Vec<([u8; 32], [u8; 32])> =
+            self.contacts.iter().filter_map(|peer| peer.signal.map(|signal| (peer.key, signal))).collect();
+        let mut keys: Vec<[u8; 32]> = routes.iter().map(|(_, signal)| *signal).collect();
+        keys.sort_unstable();
+        keys.dedup();
+        if keys.is_empty() {
+            self.signal = None;
+        } else if let Some(channel) = self.signal.as_mut() {
+            channel.set_contacts(keys);
+        } else if let (Some(factory), Some(identity)) = (self.signal_factory.as_mut(), self.signal_keys.as_ref()) {
+            self.signal = signal::Channel::start(factory, identity, keys);
+        }
+        let Some(channel) = self.signal.as_mut() else {
+            punch.set_ready(false);
+            return;
+        };
+        punch.set_ready(channel.ready());
+        for outgoing in punch.take_signals() {
+            let (crate::glaux_transport::Signal::Offer { to, .. } | crate::glaux_transport::Signal::Answer { to, .. }) = &outgoing;
+            if let Some((_, key)) = routes.iter().find(|(glaux, _)| glaux == to) {
+                channel.send(key, &outgoing);
+            }
+        }
+        channel.flush();
+        let now = signal::current_time();
+        for (from, text) in channel.received() {
+            let Some((contact, _)) = routes.iter().find(|(_, key)| *key == from) else { continue };
+            let Some((offer, session, outside)) = signal::decode(&text, now) else { continue };
+            if offer {
+                if let Some(mailbox) = self.mailbox.as_mut() {
+                    mailbox.accept_punch(*contact, session, outside);
+                }
+            } else {
+                punch.answered(*contact, session, outside);
+            }
+        }
     }
 
     fn may_connect(&self) -> bool {
@@ -244,14 +321,15 @@ impl Glaux {
         getrandom::getrandom(&mut id).map_err(|_| "GlauxMail invitation randomness is unavailable")?;
         let encode_error = |_| "GlauxMail invitation could not be encoded";
         let also = self.advertised_also();
-        // One address keeps the card readable by earlier versions.
-        let wire = if also.is_empty() {
+        let signal = self.signal_public();
+        // One address and no signal key keep the card readable by earlier versions.
+        let wire = if also.is_empty() && signal.is_none() {
             let invite = TimedInvite { contact: self.invitation_contact(endpoint), expires, id };
             let signature = hex(&self.identity.sign_invite(&signing_bytes(INVITE_DOMAIN_V3, &invite).map_err(encode_error)?));
             let body = serde_json::to_string(&SignedInvite { invite, signature }).map_err(encode_error)?;
             format!("{PREFIX}{body}")
         } else {
-            let invite = TimedInviteV4 { contact: self.invitation_contact(endpoint), also, expires, id };
+            let invite = TimedInviteV4 { contact: self.invitation_contact(endpoint), also, signal, expires, id };
             let signature = hex(&self.identity.sign_invite(&signing_bytes(INVITE_DOMAIN_V4, &invite).map_err(encode_error)?));
             let body = serde_json::to_string(&SignedInvite { invite, signature }).map_err(encode_error)?;
             format!("{PREFIX_V4}{body}")
@@ -268,22 +346,26 @@ impl Glaux {
         if wire.starts_with(LEGACY_PREFIX) {
             return Err("Ask the contact for a new signed GlauxMail invitation".into());
         }
-        let (invite, also, expires, bytes, signature) = if let Some(body) = wire.strip_prefix(PREFIX_V4) {
+        let (invite, also, signal, expires, bytes, signature) = if let Some(body) = wire.strip_prefix(PREFIX_V4) {
             let SignedInvite { invite, signature }: SignedInvite<TimedInviteV4> =
                 serde_json::from_str(body).map_err(|_| invalid())?;
             let bytes = signing_bytes(INVITE_DOMAIN_V4, &invite).map_err(|_| invalid())?;
-            (invite.contact, invite.also, Some(invite.expires), bytes, signature)
+            let signal = match &invite.signal {
+                Some(text) => Some(decode_hex::<32>(text).filter(|key| hex(key) == *text).ok_or_else(invalid)?),
+                None => None,
+            };
+            (invite.contact, invite.also, signal, Some(invite.expires), bytes, signature)
         } else if let Some(body) = wire.strip_prefix(PREFIX) {
             let SignedInvite { invite, signature }: SignedInvite<TimedInvite> =
                 serde_json::from_str(body).map_err(|_| invalid())?;
             let bytes = signing_bytes(INVITE_DOMAIN_V3, &invite).map_err(|_| invalid())?;
-            (invite.contact, Vec::new(), Some(invite.expires), bytes, signature)
+            (invite.contact, Vec::new(), None, Some(invite.expires), bytes, signature)
         } else {
             let SignedInvite { invite, signature }: SignedInvite<Invite> =
                 serde_json::from_str(wire.strip_prefix(NO_EXPIRY_PREFIX).ok_or_else(invalid)?)
                     .map_err(|_| invalid())?;
             let bytes = signing_bytes(INVITE_DOMAIN_V2, &invite).map_err(|_| invalid())?;
-            (invite, Vec::new(), None, bytes, signature)
+            (invite, Vec::new(), None, None, bytes, signature)
         };
         if invite.network != self.network {
             return Err("The GlauxMail contact uses another Grin network".into());
@@ -305,6 +387,7 @@ impl Glaux {
             recipient: invite.recipient.clone(),
             endpoint: invite.endpoint,
             also,
+            signal,
         };
         validate_peer(&self.identity, &peer)?;
         let verify = ed25519_dalek::VerifyingKey::from_bytes(&who).map_err(|_| invalid())?;
@@ -362,6 +445,8 @@ impl Glaux {
         // and contacts in the same local network are looked for.
         // Tests never call out into the network of the computer they run on.
         let nearby = auto.then_some((listen.port(), NEARBY_GROUP_PORT)).filter(|_| !cfg!(test));
+        // STUN is asked only when contacts can be signalled at all.
+        let stun = (auto && self.signal_factory.is_some()).then(|| self.stun_servers());
         let addresses = if auto {
             vec![
                 SocketAddr::from((std::net::Ipv6Addr::UNSPECIFIED, listen.port())),
@@ -376,7 +461,37 @@ impl Glaux {
             self.contacts.clone(),
             &self.dir,
             nearby,
+            stun,
         )
+    }
+
+    fn punch_state(&self) -> &'static str {
+        let Some(punch) = self.mailbox.as_ref().and_then(GlauxMailbox::punch) else {
+            return if self.settings.auto && self.mailbox.is_some() && self.signal_factory.is_none() { "unavailable" } else { "off" };
+        };
+        if punch.outside().is_none() {
+            "no_stun"
+        } else if !self.contacts.iter().any(|peer| peer.signal.is_some()) {
+            "no_contacts"
+        } else if punch.ready() {
+            "ready"
+        } else {
+            "no_signal"
+        }
+    }
+
+    /// Write the settings file whole, or leave the old one.
+    fn save(&self, next: &Settings) -> Result<(), String> {
+        let failed = |_| "Could not save GlauxMail settings".to_string();
+        #[cfg(windows)]
+        let directory = self.dir.canonicalize().map_err(failed)?;
+        #[cfg(not(windows))]
+        let directory = self.dir.clone();
+        let mut tmp = tempfile::NamedTempFile::new_in(&directory).map_err(failed)?;
+        serde_json::to_writer(&mut tmp, next).map_err(|_| "Could not save GlauxMail settings")?;
+        tmp.flush().and_then(|_| tmp.as_file().sync_all()).map_err(failed)?;
+        tmp.persist(directory.join(CONFIG)).map_err(|_| "Could not save GlauxMail settings")?;
+        Ok(())
     }
 
     fn reopen_old_listener(&mut self) {
@@ -393,6 +508,7 @@ impl Glaux {
     fn sync_reach(&mut self) {
         if self.mailbox.is_none() || !self.settings.auto {
             self.reach = None;
+            self.signal = None;
         } else if self.reach.is_none() {
             if let Some(listen) = self.settings.listen {
                 self.reach = Some(reach::Reach::start(listen.port()));
@@ -449,7 +565,31 @@ impl GlauxControl for Glaux {
             "damaged_inbox": damaged,
             "inbox_issue": issue,
             "problem": self.problem.as_deref().or_else(|| self.mailbox.as_ref().and_then(GlauxMailbox::current_problem)),
+            "punch": self.punch_state(),
+            "outside_udp": self.mailbox.as_ref().and_then(GlauxMailbox::punch).and_then(|p| p.outside()).map(|a| a.to_string()).unwrap_or_default(),
+            "stun": self.settings.stun.as_ref().map(|own| own.join(", ")).unwrap_or_default(),
         })
+    }
+    fn set_stun(&mut self, servers: &str) -> Result<(), String> {
+        let own: Vec<String> = servers.split([',', ' ', '\n']).map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned).collect();
+        let valid = |server: &String| {
+            server.len() <= 100
+                && server.is_ascii()
+                && server.rsplit_once(':').is_some_and(|(host, port)| !host.is_empty() && port.parse::<u16>().is_ok_and(|p| p != 0))
+        };
+        if own.len() > 3 || !own.iter().all(valid) {
+            return Err("Give up to three STUN servers as host:port".into());
+        }
+        let mut next = self.settings.clone();
+        next.stun = (!own.is_empty()).then_some(own);
+        self.save(&next)?;
+        self.settings = next;
+        // A running listener asks the new servers from now on.
+        if self.mailbox.is_some() && self.settings.auto {
+            self.mailbox = None;
+            self.reopen_old_listener();
+        }
+        Ok(())
     }
     fn issue_invite(&mut self, days: u64) -> Result<Value, String> {
         if !matches!(days, 1 | 7 | 30) {
@@ -483,7 +623,7 @@ impl GlauxControl for Glaux {
         // Both addresses left empty: the wallet finds them itself. Turning
         // the listener off keeps that choice and its port.
         let next = if enabled && listen.trim().is_empty() && advertise.trim().is_empty() {
-            Settings { enabled, listen: Some(self.auto_port()?), advertise: None, auto: true }
+            Settings { enabled, listen: Some(self.auto_port()?), advertise: None, auto: true, stun: self.settings.stun.clone() }
         } else if !enabled && self.settings.auto {
             Settings { enabled, ..self.settings.clone() }
         } else {
@@ -494,7 +634,7 @@ impl GlauxControl for Glaux {
             {
                 return Err("Set a listener address and a reachable invitation address".into());
             }
-            Settings { enabled, listen, advertise, auto: false }
+            Settings { enabled, listen, advertise, auto: false, stun: self.settings.stun.clone() }
         };
         let (listen, auto) = (next.listen, next.auto);
         // Keep the extended Windows spelling for both sides of the rename.
@@ -633,6 +773,8 @@ impl Mailbox for Glaux {
         self.mailbox.as_mut().map_or(Published::Busy, |m| m.publish_chat(e))
     }
     fn next_incoming(&mut self) -> Option<Incoming> {
+        // Polled often: the moment to carry punch signals as well.
+        self.pump_signals();
         self.mailbox.as_mut()?.next_incoming()
     }
     fn resend_reply(&mut self, id: &[u8; 32]) -> Option<Published> {
@@ -682,6 +824,7 @@ mod invitation_tests {
         let mut invite = TimedInviteV4 {
             contact: bob.invitation_contact(bob.settings.advertise.checked()?),
             also: vec![v6],
+            signal: None,
             expires: u64::MAX,
             id: [5; 16],
         };

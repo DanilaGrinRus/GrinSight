@@ -4,11 +4,15 @@
 mod admission;
 mod crypto;
 mod lan;
+mod punch;
 mod store;
+mod udp;
 #[cfg(test)]
 mod tests;
 
 pub(crate) use crypto::GlauxIdentity;
+pub(crate) use punch::{Punch, Signal};
+pub(crate) use udp::DEFAULT_STUN;
 use crypto::{destination, hash, Contact, Contacts, MAX_FRAME};
 use fly_paycore_bridge::ports::{Envelope, Incoming, Mailbox, Published};
 use std::collections::{BTreeMap, BTreeSet};
@@ -35,6 +39,8 @@ pub(crate) struct GlauxPeer {
     pub(crate) endpoint: SocketAddr,
     /// More addresses from a signed invitation, tried in this order.
     pub(crate) also: Vec<SocketAddr>,
+    /// The contact's signal key for punched paths, from its invitation.
+    pub(crate) signal: Option<[u8; 32]>,
 }
 /// The group port where wallets call out in the local network.
 pub(crate) const NEARBY_GROUP_PORT: u16 = lan::PORT;
@@ -111,8 +117,15 @@ fn contacts(identity: &GlauxIdentity, peers: Vec<GlauxPeer>) -> Result<Contacts,
     Ok(contacts)
 }
 
+/// How long one frame and its receipt may take over a punched UDP path.
+const UDP_BUDGET: Duration = Duration::from_secs(20);
+
+enum Link {
+    Tcp(TcpStream),
+    Udp(Box<udp::Session>),
+}
 struct Connection {
-    stream: TcpStream,
+    link: Link,
     deadline: Instant,
 }
 struct Dialed {
@@ -120,6 +133,8 @@ struct Dialed {
     endpoint: SocketAddr,
     recipient: String,
     connected_at: Instant,
+    /// Reached through a punched path agreed with this very contact.
+    punched: bool,
 }
 type PaymentDial = JoinHandle<io::Result<Dialed>>;
 type ReceiptWorker = (Instant, JoinHandle<io::Result<()>>);
@@ -133,6 +148,13 @@ impl Connection {
             })
     }
     fn frame(&mut self) -> io::Result<Vec<u8>> {
+        if let Link::Udp(path) = &mut self.link {
+            let bytes = path.receive(self.deadline)?;
+            if bytes.is_empty() || bytes.len() > MAX_FRAME {
+                return Err(bad());
+            }
+            return Ok(bytes);
+        }
         let mut len = [0; 4];
         self.read_exact(&mut len)?;
         let len = u32::from_be_bytes(len) as usize;
@@ -147,23 +169,42 @@ impl Connection {
         if bytes.len() > MAX_FRAME {
             return Err(bad());
         }
+        if let Link::Udp(path) = &mut self.link {
+            return path.send(bytes);
+        }
         self.write_all(&u32::try_from(bytes.len()).map_err(|_| bad())?.to_be_bytes())?;
         self.write_all(bytes)
+    }
+    /// Over UDP: keep repeating the last frame until the other side has it.
+    fn finish(&mut self) {
+        if let Link::Udp(path) = &mut self.link {
+            path.finish(self.deadline);
+        }
+    }
+    fn tcp(&mut self) -> io::Result<&mut TcpStream> {
+        match &mut self.link {
+            Link::Tcp(stream) => Ok(stream),
+            Link::Udp(_) => Err(bad()),
+        }
     }
 }
 impl Read for Connection {
     fn read(&mut self, b: &mut [u8]) -> io::Result<usize> {
-        self.stream.set_read_timeout(Some(self.left()?))?;
-        self.stream.read(b)
+        let left = self.left()?;
+        let stream = self.tcp()?;
+        stream.set_read_timeout(Some(left))?;
+        stream.read(b)
     }
 }
 impl Write for Connection {
     fn write(&mut self, b: &[u8]) -> io::Result<usize> {
-        self.stream.set_write_timeout(Some(self.left()?))?;
-        self.stream.write(b)
+        let left = self.left()?;
+        let stream = self.tcp()?;
+        stream.set_write_timeout(Some(left))?;
+        stream.write(b)
     }
     fn flush(&mut self) -> io::Result<()> {
-        self.stream.flush()
+        self.tcp()?.flush()
     }
 }
 struct Shared {
@@ -173,6 +214,8 @@ struct Shared {
     closing: AtomicBool,
     /// Contacts heard in the local network, with when they were heard.
     nearby: Mutex<lan::Nearby>,
+    /// The punched UDP path, when the wallet finds its own address.
+    punch: Option<Arc<Punch>>,
 }
 impl Shared {
     /// Whether a connection to this address may carry a frame for `to`.
@@ -230,22 +273,46 @@ impl Shared {
     fn receive(&self, stream: TcpStream, accepted: Instant, authenticated: impl FnOnce([u8; 32])) -> io::Result<()> {
         stream.set_nonblocking(false)?;
         let mut socket = Connection {
-            stream,
+            link: Link::Tcp(stream),
             deadline: accepted.checked_add(FIRST_FRAME_BUDGET).ok_or_else(bad)?,
         };
         let frame = socket.frame()?;
         socket.deadline = accepted.checked_add(IO_BUDGET).ok_or_else(bad)?;
+        self.accept_frame(&mut socket, &frame, |from| {
+            authenticated(from);
+            Ok(())
+        })
+    }
+    /// A frame over a punched path: only from the contact that asked for it.
+    fn receive_punched(&self, mut path: udp::Session, from: [u8; 32]) -> io::Result<()> {
+        let start = Instant::now();
+        path.punch(start.checked_add(punch::PUNCH_WAIT).ok_or_else(bad)?)?;
+        let mut socket = Connection {
+            link: Link::Udp(Box::new(path)),
+            deadline: Instant::now().checked_add(UDP_BUDGET).ok_or_else(bad)?,
+        };
+        let frame = socket.frame()?;
+        self.accept_frame(&mut socket, &frame, |sender| if sender == from { Ok(()) } else { Err(bad()) })?;
+        socket.finish();
+        Ok(())
+    }
+    fn accept_frame(
+        &self,
+        socket: &mut Connection,
+        frame: &[u8],
+        authenticated: impl FnOnce([u8; 32]) -> io::Result<()>,
+    ) -> io::Result<()> {
         let ack = {
             let peers = self.peers.read().map_err(|_| bad())?;
-            let message = self.me.open(&peers, &frame, false)?;
+            let message = self.me.open(&peers, frame, false)?;
             let peer = peers.get(&message.from).ok_or_else(bad)?;
             std::str::from_utf8(&message.body).map_err(|_| bad())?;
-            authenticated(message.from);
-            let id = hash(&frame);
+            authenticated(message.from)?;
+            let id = hash(frame);
             self.store
                 .lock()
                 .map_err(|_| bad())?
-                .accept(&id, message.deadline, &frame)?;
+                .accept(&id, message.deadline, frame)?;
             self.me.ack(peer, &id, message.deadline)?
         };
         socket.send(&ack)
@@ -256,6 +323,8 @@ pub(crate) struct GlauxMailbox {
     shared: Arc<Shared>,
     listener: Option<JoinHandle<()>>,
     calling: Option<JoinHandle<()>>,
+    punch: Option<Arc<Punch>>,
+    answering: Vec<JoinHandle<()>>,
     cursor: Option<[u8; 32]>,
     problem: Option<String>,
     inbox_scan_failed: bool,
@@ -271,7 +340,7 @@ impl GlauxMailbox {
         peers: Vec<GlauxPeer>,
         data_dir: &Path,
     ) -> Result<Self, String> {
-        Self::start_on(me, &[listen], peers, data_dir, None)
+        Self::start_on(me, &[listen], peers, data_dir, None, None)
     }
     /// Listen on every address that can be opened; at least one must open.
     /// IPv6 goes first: where one socket also takes IPv4, the IPv4 one is
@@ -284,7 +353,11 @@ impl GlauxMailbox {
         peers: Vec<GlauxPeer>,
         data_dir: &Path,
         nearby: Option<(u16, u16)>,
+        stun: Option<Vec<String>>,
     ) -> Result<Self, String> {
+        // The punched path shares the listener's port number, over UDP.
+        let port = listen.first().map(SocketAddr::port);
+        let punch = port.zip(stun).and_then(|(port, servers)| Punch::open(port, servers).ok());
         let peers = contacts(&me, peers)?;
         let store =
             Store::open(data_dir, me.clone()).map_err(|_| "GlauxMail storage unavailable")?;
@@ -306,6 +379,7 @@ impl GlauxMailbox {
             store: Mutex::new(store),
             closing: AtomicBool::new(false),
             nearby: Mutex::new(lan::Nearby::new()),
+            punch: punch.clone(),
         });
         let calling = nearby.and_then(|(port, group_port)| {
             let shared = Arc::clone(&shared);
@@ -365,6 +439,8 @@ impl GlauxMailbox {
             shared,
             listener: Some(worker),
             calling,
+            punch,
+            answering: Vec::new(),
             cursor: None,
             problem: None,
             inbox_scan_failed: false,
@@ -425,17 +501,17 @@ impl GlauxMailbox {
             .map(|p| Arc::clone(&p))
             .map_err(|_| bad())
     }
-    fn peer_route(shared: &Shared, e: &Envelope) -> io::Result<(Vec<SocketAddr>, String)> {
+    fn peer_route(shared: &Shared, e: &Envelope) -> io::Result<(Vec<SocketAddr>, String, [u8; 32])> {
         let (to, _) = destination(e)?;
         if shared.closing.load(Ordering::Acquire) {
             return Err(bad());
         }
         let contacts = Arc::clone(&*shared.peers.read().map_err(|_| bad())?);
         let peer = contacts.get(to).ok_or_else(bad)?;
-        Ok((shared.routes(to, peer), peer.encrypt.to_string()))
+        Ok((shared.routes(to, peer), peer.encrypt.to_string(), *to))
     }
-    /// The first route that answers.
-    fn connect(routes: Vec<SocketAddr>, recipient: String) -> io::Result<Dialed> {
+    /// The first route that answers; when none does, a punched path.
+    fn connect(punch: Option<Arc<Punch>>, to: [u8; 32], routes: Vec<SocketAddr>, recipient: String) -> io::Result<Dialed> {
         let mut failure = io::Error::new(io::ErrorKind::NotConnected, "no GlauxMail route");
         for endpoint in routes {
             match TcpStream::connect_timeout(&endpoint, IO_BUDGET) {
@@ -443,16 +519,55 @@ impl GlauxMailbox {
                     let connected_at = Instant::now();
                     let deadline = connected_at.checked_add(IO_BUDGET).ok_or_else(bad)?;
                     return Ok(Dialed {
-                        connection: Connection { stream, deadline },
+                        connection: Connection { link: Link::Tcp(stream), deadline },
                         endpoint,
                         recipient,
                         connected_at,
+                        punched: false,
                     });
                 }
                 Err(error) => failure = error,
             }
         }
+        if let Some(punch) = punch {
+            let path = punch.dial(to)?;
+            let endpoint = path.peer().ok_or_else(bad)?;
+            let connected_at = Instant::now();
+            return Ok(Dialed {
+                connection: Connection {
+                    link: Link::Udp(Box::new(path)),
+                    deadline: connected_at.checked_add(UDP_BUDGET).ok_or_else(bad)?,
+                },
+                endpoint,
+                recipient,
+                connected_at,
+                punched: true,
+            });
+        }
         Err(failure)
+    }
+    /// The punched path, for the wallet's signal channel.
+    pub(crate) fn punch(&self) -> Option<Arc<Punch>> {
+        self.punch.clone()
+    }
+    /// A contact offered a punched path: answer it and wait for its frame.
+    pub(crate) fn accept_punch(&mut self, from: [u8; 32], session: [u8; 16], peer: SocketAddr) -> bool {
+        self.answering.retain(|worker| !worker.is_finished());
+        let known = self.peers().is_ok_and(|peers| peers.contains_key(&from));
+        let Some(punch) = self.punch.as_ref().filter(|_| known) else { return false };
+        let Ok(path) = punch.accept(from, session, peer) else { return false };
+        let shared = Arc::clone(&self.shared);
+        match thread::Builder::new()
+            .name("glauxmail-punched".into())
+            .spawn(move || {
+                let _ = shared.receive_punched(path, from);
+            }) {
+            Ok(worker) => {
+                self.answering.push(worker);
+                true
+            }
+            Err(_) => false,
+        }
     }
     fn write_frame(
         shared: &Shared,
@@ -476,7 +591,7 @@ impl GlauxMailbox {
             let current = shared.peers.try_read().map_err(|_| bad())?;
             if shared.closing.load(Ordering::Acquire)
                 || !current.get(to).is_some_and(|p| {
-                    shared.may_use(to, p, ready.endpoint) && p.encrypt.to_string() == ready.recipient
+                    (ready.punched || shared.may_use(to, p, ready.endpoint)) && p.encrypt.to_string() == ready.recipient
                 })
             {
                 return Err(bad());
@@ -622,12 +737,13 @@ impl GlauxMailbox {
                 return Published::Busy;
             }
             if wallet_payment {
-                let Ok((routes, recipient)) = Self::peer_route(&self.shared, e) else {
+                let Ok((routes, recipient, to)) = Self::peer_route(&self.shared, e) else {
                     return Published::Unknown;
                 };
+                let punch = self.punch.clone();
                 match thread::Builder::new()
                     .name("glauxmail-connect".into())
-                    .spawn(move || Self::connect(routes, recipient))
+                    .spawn(move || Self::connect(punch, to, routes, recipient))
                 {
                     Ok(w) => {
                         self.dialing.insert(e.event_id, w);
@@ -676,11 +792,11 @@ impl GlauxMailbox {
                 let connection = match sent {
                     Some(connection) => connection,
                     None => {
-                        let (routes, recipient) = Self::peer_route(&shared, &envelope)?;
+                        let (routes, recipient, to) = Self::peer_route(&shared, &envelope)?;
                         Self::write_frame(
                             &shared,
                             &envelope,
-                            Self::connect(routes, recipient)?,
+                            Self::connect(shared.punch.clone(), to, routes, recipient)?,
                             false,
                         )?
                     }
@@ -773,6 +889,13 @@ impl Mailbox for GlauxMailbox {
 impl Drop for GlauxMailbox {
     fn drop(&mut self) {
         self.shared.closing.store(true, Ordering::Release);
+        // Punched paths end at once, so no worker waits on one.
+        if let Some(punch) = &self.punch {
+            punch.close();
+        }
+        for answering in std::mem::take(&mut self.answering) {
+            let _ = answering.join();
+        }
         for (_, dial) in std::mem::take(&mut self.dialing) {
             let _ = dial.join();
         }

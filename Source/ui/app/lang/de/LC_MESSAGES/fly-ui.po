@@ -6795,3 +6795,28 @@ msgstr "Außerdem in der Einladung"
 
 msgid "Contacts in the same local network are found by themselves."
 msgstr "Kontakte im selben lokalen Netz werden von selbst gefunden."
+
+msgid "NAT punching is ready: when no address answers, the wallets agree over Nostr and connect directly over UDP"
+msgstr "NAT-Durchbruch bereit: Antwortet keine Adresse, verständigen sich die Wallets über Nostr und verbinden sich direkt über UDP"
+
+msgid "NAT punching is ready for contacts whose invitation was made by version 0.5.1 or later."
+msgstr "NAT-Durchbruch funktioniert mit Kontakten, deren Einladung ab Version 0.5.1 erstellt wurde."
+
+msgid "NAT punching waits for the Nostr connection."
+msgstr "NAT-Durchbruch wartet auf die Nostr-Verbindung."
+
+msgid "No STUN server answered, so NAT punching is not available now."
+msgstr "Kein STUN-Server hat geantwortet, daher ist NAT-Durchbruch gerade nicht verfügbar."
+
+msgid "NAT punching needs Nostr, which is switched off."
+msgstr "NAT-Durchbruch braucht Nostr, und das ist ausgeschaltet."
+
+msgid "Your STUN servers, host:port, comma-separated (empty: public ones)"
+msgstr "Eigene STUN-Server, host:port, durch Kommas getrennt (leer: öffentliche)"
+
+msgid "Save STUN servers"
+msgstr "STUN-Server speichern"
+
+#. runtime
+msgid "Give up to three STUN servers as host:port."
+msgstr "Geben Sie bis zu drei STUN-Server als host:port an."

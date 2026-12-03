@@ -1706,6 +1706,8 @@ mod snapshot {
                     glaux.set_reach("router".into());
                     glaux.set_advertise("203.0.113.7:41873".into());
                     glaux.set_also("[2a01:4f8:c0c:1::7]:41873".into());
+                    glaux.set_punch("ready".into());
+                    glaux.set_outside_udp("203.0.113.7:52011".into());
                     app.set_sheet(18);
                     shot("glaux-router")?;
                     glaux.set_reach("local".into());

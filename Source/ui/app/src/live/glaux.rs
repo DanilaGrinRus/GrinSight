@@ -68,6 +68,9 @@ pub(super) struct Status {
     reach: String,
     carrier_nat: bool,
     also: String,
+    punch: String,
+    outside_udp: String,
+    stun: String,
     listen: String,
     advertise: String,
     invite: String,
@@ -103,6 +106,12 @@ impl Status {
                 list.iter().filter_map(Value::as_str).filter(|a| a.parse::<SocketAddr>().is_ok())
                     .take(3).collect::<Vec<_>>().join(", ")
             }).unwrap_or_default(),
+            punch: reply.get("punch").and_then(Value::as_str)
+                .filter(|state| matches!(*state, "off" | "unavailable" | "no_stun" | "no_contacts" | "no_signal" | "ready"))
+                .unwrap_or_default().to_owned(),
+            outside_udp: reply.get("outside_udp").and_then(Value::as_str)
+                .filter(|a| a.parse::<SocketAddr>().is_ok()).unwrap_or_default().to_owned(),
+            stun: foreign_line(reply.get("stun").and_then(Value::as_str).unwrap_or_default(), 320).text,
             listen: listen.to_owned(),
             advertise: advertised.to_owned(),
             invite: invite.to_owned(),
@@ -124,6 +133,11 @@ pub(super) fn show(app: &App, status: Option<&Status>) {
     g.set_reach(status.map_or("", |s| s.reach.as_str()).into());
     g.set_carrier_nat(status.is_some_and(|s| s.carrier_nat));
     g.set_also(status.map_or("", |s| s.also.as_str()).into());
+    g.set_punch(status.map_or("", |s| s.punch.as_str()).into());
+    g.set_outside_udp(status.map_or("", |s| s.outside_udp.as_str()).into());
+    if let Some(status) = status {
+        g.set_stun(status.stun.as_str().into());
+    }
     if let Some(status) = status {
         g.set_listen(status.listen.as_str().into());
         g.set_advertise(status.advertise.as_str().into());
@@ -221,6 +235,10 @@ fn error_message(error: &super::CallError) -> String {
             "The GlauxMail contact uses another Grin network" => tr(
                 "This invitation is for another Grin network.",
                 "Эта сеть Grin не совпадает с сетью приглашения.",
+            ),
+            "Give up to three STUN servers as host:port" => tr(
+                "Give up to three STUN servers as host:port.",
+                "Укажите до трёх STUN-серверов в виде host:port.",
             ),
             "GlauxMail is still looking for an address your contact can reach" => tr(
                 "The wallet is still looking for an address your contact can reach. Try again in a few seconds.",
@@ -379,6 +397,30 @@ pub(super) fn wire(app: &App) {
                     g.set_feedback(error_message(&e).into());
                 }
                 refresh(app);
+            },
+        );
+    });
+    let weak = app.as_weak();
+    g.on_save_stun(move |servers| {
+        let Some(app) = weak.upgrade() else { return };
+        let g = app.global::<Glaux>();
+        if !g.get_available() || g.get_busy() || !g.get_known() {
+            return;
+        }
+        let Some(c) = client() else { return };
+        g.set_busy(true);
+        g.set_feedback("".into());
+        let params = json!({"servers": servers.trim()});
+        spawn(
+            &app,
+            move || c.call("host.glaux.stun", params, QUICK),
+            |app, result| {
+                let g = app.global::<Glaux>();
+                g.set_busy(false);
+                match result {
+                    Ok(reply) => show(app, Status::read(reply).as_ref()),
+                    Err(e) => g.set_feedback(error_message(&e).into()),
+                }
             },
         );
     });
@@ -635,6 +677,11 @@ mod tests {
         let more = Status::read(json!({"enabled":true,"auto":true,"reach":"router","listen":"0.0.0.0:41000",
             "advertise":"203.0.113.7:41000","also":["[2a01:4f8::7]:41000","<i>"]}));
         assert!(more.is_some_and(|more| more.also == "[2a01:4f8::7]:41000"));
+        let punched = Status::read(json!({"enabled":true,"auto":true,"reach":"local","listen":"0.0.0.0:41000",
+            "punch":"ready","outside_udp":"203.0.113.9:52011","stun":"stun.example.org:3478"}));
+        assert!(punched.is_some_and(|p| p.punch == "ready" && p.outside_udp == "203.0.113.9:52011" && p.stun == "stun.example.org:3478"));
+        let odd = Status::read(json!({"enabled":true,"listen":"0.0.0.0:41000","punch":"x","outside_udp":"nope"}));
+        assert!(odd.is_some_and(|p| p.punch.is_empty() && p.outside_udp.is_empty()));
         let odd = Status::read(json!({"enabled":true,"auto":true,"reach":"<b>","listen":"0.0.0.0:41000"}));
         assert!(odd.is_some_and(|odd| odd.reach.is_empty()));
         for (listen, advert) in [

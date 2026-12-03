@@ -6795,3 +6795,28 @@ msgstr "邀请中还包括"
 
 msgid "Contacts in the same local network are found by themselves."
 msgstr "同一本地网络中的联系人会被自动找到。"
+
+msgid "NAT punching is ready: when no address answers, the wallets agree over Nostr and connect directly over UDP"
+msgstr "NAT 穿透已就绪：没有地址应答时，钱包通过 Nostr 协商，再经 UDP 直接连接"
+
+msgid "NAT punching is ready for contacts whose invitation was made by version 0.5.1 or later."
+msgstr "NAT 穿透适用于邀请由 0.5.1 或更新版本生成的联系人。"
+
+msgid "NAT punching waits for the Nostr connection."
+msgstr "NAT 穿透正在等待 Nostr 连接。"
+
+msgid "No STUN server answered, so NAT punching is not available now."
+msgstr "没有 STUN 服务器应答，目前无法进行 NAT 穿透。"
+
+msgid "NAT punching needs Nostr, which is switched off."
+msgstr "NAT 穿透需要 Nostr，但它已关闭。"
+
+msgid "Your STUN servers, host:port, comma-separated (empty: public ones)"
+msgstr "自己的 STUN 服务器，host:port，用逗号分隔（留空则用公共服务器）"
+
+msgid "Save STUN servers"
+msgstr "保存 STUN 服务器"
+
+#. runtime
+msgid "Give up to three STUN servers as host:port."
+msgstr "最多填写三个 STUN 服务器，格式为 host:port。"

@@ -154,6 +154,7 @@ mod tests {
             recipient: who.recipient(),
             endpoint: SocketAddr::from(([203, 0, 113, 5], 4000)),
             also: Vec::new(),
+            signal: None,
         };
         contacts(me, vec![peer]).map_err(|e| e.as_str().into())
     }

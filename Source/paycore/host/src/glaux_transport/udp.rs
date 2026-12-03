@@ -1,0 +1,571 @@
+//! GlauxMail over UDP through a hole punched in both NATs.
+//!
+//! Both wallets learn their outside UDP address from a STUN server and tell
+//! each other over the encrypted signal channel (Nostr), with a random
+//! session number. Each then sends small probes to the other's outside
+//! address, which opens the way in its own NAT; once a probe from the other
+//! side comes in, the frame goes over the same path in numbered pieces. A
+//! packet counts only when it carries a session this wallet agreed to and
+//! comes from the very address the contact gave. What goes through is the
+//! same signed and encrypted GlauxMail frame as over TCP.
+
+use std::collections::BTreeMap;
+use std::io;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, ToSocketAddrs, UdpSocket};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::{Arc, Mutex};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+
+#[cfg(test)]
+#[path = "../../../../test-support/checked.rs"]
+mod checked;
+
+const MAGIC: &[u8; 4] = b"GXU1";
+const HEADER: usize = 26;
+const CHUNK: usize = 1100;
+const PROBE: u8 = 0;
+const DATA: u8 = 1;
+const GOT: u8 = 2;
+const NEED: u8 = 3;
+/// How often probes and repeats go out while nothing comes back.
+const BEAT: Duration = Duration::from_millis(250);
+/// Most sessions open at once; more signals are ignored until some end.
+pub(crate) const MAX_SESSIONS: usize = 4;
+const STUN_COOKIE: [u8; 4] = [0x21, 0x12, 0xa4, 0x42];
+const STUN_WAIT: Duration = Duration::from_millis(1500);
+/// Public STUN servers used when the owner names none.
+pub(crate) const DEFAULT_STUN: [&str; 3] =
+    ["stun.cloudflare.com:3478", "stun.l.google.com:19302", "stun1.l.google.com:19302"];
+
+pub(crate) type SessionId = [u8; 16];
+
+struct Route {
+    peer: Option<SocketAddr>,
+    heard: bool,
+    inbox: Sender<Vec<u8>>,
+}
+
+#[derive(Default)]
+struct Table {
+    sessions: BTreeMap<SessionId, Route>,
+    stun: BTreeMap<[u8; 12], Sender<SocketAddr>>,
+}
+
+/// The UDP socket of the listener and who may speak on it.
+pub(crate) struct Hub {
+    socket: Arc<UdpSocket>,
+    table: Arc<Mutex<Table>>,
+    closing: Arc<AtomicBool>,
+    worker: Option<JoinHandle<()>>,
+}
+
+fn bad() -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, "unexpected GlauxMail packet")
+}
+
+fn timed_out() -> io::Error {
+    io::Error::new(io::ErrorKind::TimedOut, "GlauxMail punched path timed out")
+}
+
+impl Hub {
+    pub(crate) fn open(port: u16) -> io::Result<Self> {
+        let socket = Arc::new(UdpSocket::bind((Ipv4Addr::UNSPECIFIED, port))?);
+        socket.set_read_timeout(Some(Duration::from_millis(200)))?;
+        let table = Arc::new(Mutex::new(Table::default()));
+        let closing = Arc::new(AtomicBool::new(false));
+        let (reader, routes, stop) = (Arc::clone(&socket), Arc::clone(&table), Arc::clone(&closing));
+        let worker = thread::Builder::new()
+            .name("glauxmail-udp".into())
+            .spawn(move || {
+                let mut buffer = vec![0u8; 2048];
+                while !stop.load(Ordering::Acquire) {
+                    let Ok((size, from)) = reader.recv_from(&mut buffer) else { continue };
+                    if let Some(packet) = buffer.get(..size) {
+                        deliver(&routes, packet, from);
+                    }
+                }
+            })?;
+        Ok(Self { socket, table, closing, worker: Some(worker) })
+    }
+
+    /// The local UDP port.
+    #[cfg(test)]
+    pub(crate) fn port(&self) -> Option<u16> {
+        self.socket.local_addr().ok().map(|a| a.port())
+    }
+
+    /// End every session: their waits return at once.
+    pub(crate) fn close_sessions(&self) {
+        if let Ok(mut table) = self.table.lock() {
+            table.sessions.clear();
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn sessions(&self) -> usize {
+        self.table.lock().map_or(MAX_SESSIONS, |t| t.sessions.len())
+    }
+
+    /// Agree to a session; packets for it count only from `peer` once known.
+    pub(crate) fn admit(&self, id: SessionId, peer: Option<SocketAddr>) -> io::Result<Session> {
+        let (inbox, packets) = mpsc::channel();
+        let mut table = self.table.lock().map_err(|_| bad())?;
+        if table.sessions.len() >= MAX_SESSIONS || table.sessions.contains_key(&id) {
+            return Err(io::Error::new(io::ErrorKind::WouldBlock, "too many GlauxMail sessions"));
+        }
+        table.sessions.insert(id, Route { peer, heard: false, inbox });
+        Ok(Session {
+            id,
+            peer,
+            socket: Arc::clone(&self.socket),
+            table: Arc::clone(&self.table),
+            packets,
+            out: None,
+            out_number: 0,
+            inn: None,
+        })
+    }
+
+    /// This wallet's outside UDP address, as the first answering server sees it.
+    pub(crate) fn outside(&self, servers: &[String]) -> Option<SocketAddr> {
+        servers.iter().find_map(|server| {
+            let address = server.to_socket_addrs().ok()?.find(SocketAddr::is_ipv4)?;
+            self.ask_stun(address)
+        })
+    }
+
+    fn ask_stun(&self, server: SocketAddr) -> Option<SocketAddr> {
+        let mut transaction = [0u8; 12];
+        getrandom::getrandom(&mut transaction).ok()?;
+        let (answer, answers) = mpsc::channel();
+        self.table.lock().ok()?.stun.insert(transaction, answer);
+        let mut request = vec![0x00, 0x01, 0x00, 0x00];
+        request.extend_from_slice(&STUN_COOKIE);
+        request.extend_from_slice(&transaction);
+        let mut found = None;
+        for _ in 0..2 {
+            if self.socket.send_to(&request, server).is_err() {
+                break;
+            }
+            if let Ok(address) = answers.recv_timeout(STUN_WAIT) {
+                found = Some(address);
+                break;
+            }
+        }
+        if let Ok(mut table) = self.table.lock() {
+            table.stun.remove(&transaction);
+        }
+        found
+    }
+}
+
+impl Drop for Hub {
+    fn drop(&mut self) {
+        self.closing.store(true, Ordering::Release);
+        if let Some(worker) = self.worker.take() {
+            let _ = worker.join();
+        }
+    }
+}
+
+fn deliver(table: &Mutex<Table>, packet: &[u8], from: SocketAddr) {
+    let Ok(mut table) = table.lock() else { return };
+    if packet.get(4..8) == Some(&STUN_COOKIE[..]) {
+        let transaction: Option<[u8; 12]> = packet.get(8..20).and_then(|t| t.try_into().ok());
+        if let (Some(transaction), Some(address)) = (transaction, stun_address(packet)) {
+            if let Some(answer) = table.stun.remove(&transaction) {
+                let _ = answer.send(address);
+            }
+        }
+        return;
+    }
+    let Some(id) = packet_session(packet) else { return };
+    let Some(route) = table.sessions.get_mut(&id) else { return };
+    if route.peer != Some(from) {
+        return;
+    }
+    route.heard = true;
+    let _ = route.inbox.send(packet.to_vec());
+}
+
+fn packet_session(packet: &[u8]) -> Option<SessionId> {
+    (packet.get(..4)? == MAGIC).then_some(())?;
+    packet.get(4..20)?.try_into().ok()
+}
+
+/// The XOR-MAPPED-ADDRESS (or MAPPED-ADDRESS) of a STUN success answer.
+fn stun_address(packet: &[u8]) -> Option<SocketAddr> {
+    if packet.get(..2)? != [0x01, 0x01] {
+        return None;
+    }
+    let length = usize::from(u16::from_be_bytes(packet.get(2..4)?.try_into().ok()?));
+    let body = packet.get(20..20usize.checked_add(length)?)?;
+    let mut at = 0usize;
+    let mut plain = None;
+    while let Some(head) = body.get(at..at.checked_add(4)?) {
+        let kind = u16::from_be_bytes([*head.first()?, *head.get(1)?]);
+        let size = usize::from(u16::from_be_bytes([*head.get(2)?, *head.get(3)?]));
+        let value = body.get(at.checked_add(4)?..at.checked_add(4)?.checked_add(size)?)?;
+        // IPv4 only: family 1, port, four bytes.
+        if value.len() == 8 && value.get(1) == Some(&1) {
+            let port = u16::from_be_bytes([*value.get(2)?, *value.get(3)?]);
+            let ip = [*value.get(4)?, *value.get(5)?, *value.get(6)?, *value.get(7)?];
+            match kind {
+                0x0020 => {
+                    let [c0, c1, c2, c3] = STUN_COOKIE;
+                    let [i0, i1, i2, i3] = ip;
+                    let port = port ^ u16::from_be_bytes([c0, c1]);
+                    let ip = [i0 ^ c0, i1 ^ c1, i2 ^ c2, i3 ^ c3];
+                    return Some(SocketAddr::from((ip, port)));
+                }
+                0x0001 => plain = Some(SocketAddr::from((ip, port))),
+                _ => {}
+            }
+        }
+        // Attributes are padded to four bytes.
+        at = at.checked_add(4)?.checked_add(size.checked_add(3)? & !3)?;
+    }
+    plain
+}
+
+/// A whole message on its way out, kept until the other side has it.
+struct Out {
+    number: u8,
+    pieces: Vec<Vec<u8>>,
+    done: bool,
+}
+
+/// A message coming in, piece by piece.
+struct In {
+    number: u8,
+    pieces: Vec<Option<Vec<u8>>>,
+}
+
+/// One punched path to one contact.
+pub(crate) struct Session {
+    id: SessionId,
+    peer: Option<SocketAddr>,
+    socket: Arc<UdpSocket>,
+    table: Arc<Mutex<Table>>,
+    packets: Receiver<Vec<u8>>,
+    out: Option<Out>,
+    out_number: u8,
+    inn: Option<In>,
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        if let Ok(mut table) = self.table.lock() {
+            table.sessions.remove(&self.id);
+        }
+    }
+}
+
+/// Which byte and which bit of a piece map stand for piece `index`.
+fn bit(index: usize) -> (usize, u8) {
+    let shift = u32::try_from(index & 7).unwrap_or(0);
+    (index.checked_div(8).unwrap_or(0), 1u8.checked_shl(shift).unwrap_or(0))
+}
+
+fn packet(id: &SessionId, kind: u8, number: u8, index: u16, total: u16, payload: &[u8]) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity(HEADER.saturating_add(payload.len()));
+    bytes.extend_from_slice(MAGIC);
+    bytes.extend_from_slice(id);
+    bytes.push(kind);
+    bytes.push(number);
+    bytes.extend_from_slice(&index.to_be_bytes());
+    bytes.extend_from_slice(&total.to_be_bytes());
+    bytes.extend_from_slice(payload);
+    bytes
+}
+
+struct Parsed<'a> {
+    kind: u8,
+    number: u8,
+    index: u16,
+    total: u16,
+    payload: &'a [u8],
+}
+
+fn parse(bytes: &[u8]) -> Option<Parsed<'_>> {
+    let head = bytes.get(20..HEADER)?;
+    Some(Parsed {
+        kind: *head.first()?,
+        number: *head.get(1)?,
+        index: u16::from_be_bytes([*head.get(2)?, *head.get(3)?]),
+        total: u16::from_be_bytes([*head.get(4)?, *head.get(5)?]),
+        payload: bytes.get(HEADER..)?,
+    })
+}
+
+impl Session {
+    /// The contact's outside address, if known.
+    pub(crate) fn peer(&self) -> Option<SocketAddr> {
+        self.peer
+    }
+
+    /// The contact's outside address, once its answer has come.
+    pub(crate) fn set_peer(&mut self, peer: SocketAddr) {
+        self.peer = Some(peer);
+        if let Ok(mut table) = self.table.lock() {
+            if let Some(route) = table.sessions.get_mut(&self.id) {
+                route.peer = Some(peer);
+            }
+        }
+    }
+
+    fn heard(&self) -> bool {
+        self.table.lock().is_ok_and(|t| t.sessions.get(&self.id).is_some_and(|r| r.heard))
+    }
+
+    fn put(&self, bytes: &[u8]) {
+        if let Some(peer) = self.peer {
+            let _ = self.socket.send_to(bytes, peer);
+        }
+    }
+
+    /// Probe until the other side's probe comes in, which opens both NATs.
+    pub(crate) fn punch(&mut self, deadline: Instant) -> io::Result<()> {
+        while !self.heard() {
+            if Instant::now() >= deadline {
+                return Err(timed_out());
+            }
+            self.put(&packet(&self.id, PROBE, 0, 0, 0, &[]));
+            match self.packets.recv_timeout(BEAT) {
+                Ok(bytes) => self.take(&bytes),
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => return Err(bad()),
+            }
+        }
+        // One more probe so the other side hears this one too.
+        self.put(&packet(&self.id, PROBE, 0, 0, 0, &[]));
+        Ok(())
+    }
+
+    /// Send a whole message; repeats of lost pieces go out while waiting.
+    pub(crate) fn send(&mut self, bytes: &[u8]) -> io::Result<()> {
+        let pieces: Vec<Vec<u8>> = bytes.chunks(CHUNK).map(<[u8]>::to_vec).collect();
+        let total = u16::try_from(pieces.len()).map_err(|_| bad())?;
+        if total == 0 {
+            return Err(bad());
+        }
+        let number = self.out_number;
+        self.out_number = self.out_number.wrapping_add(1);
+        for (index, piece) in pieces.iter().enumerate() {
+            let index = u16::try_from(index).map_err(|_| bad())?;
+            self.put(&packet(&self.id, DATA, number, index, total, piece));
+        }
+        self.out = Some(Out { number, pieces, done: false });
+        Ok(())
+    }
+
+    fn resend(&self, missing: Option<&[u8]>) {
+        let Some(out) = self.out.as_ref().filter(|out| !out.done) else { return };
+        let Ok(total) = u16::try_from(out.pieces.len()) else { return };
+        for (index, piece) in out.pieces.iter().enumerate() {
+            let (at, mask) = bit(index);
+            let wanted = missing.is_none_or(|bits| bits.get(at).is_some_and(|byte| byte & mask != 0));
+            if let (true, Ok(index)) = (wanted, u16::try_from(index)) {
+                self.put(&packet(&self.id, DATA, out.number, index, total, piece));
+            }
+        }
+    }
+
+    fn take(&mut self, bytes: &[u8]) {
+        let Some(p) = parse(bytes) else { return };
+        match p.kind {
+            DATA => {
+                let total = usize::from(p.total);
+                if total == 0 || total.saturating_mul(CHUNK) > super::MAX_FRAME.saturating_add(CHUNK) {
+                    return;
+                }
+                match self.inn.as_ref() {
+                    // The message already taken: say so again.
+                    Some(i) if i.pieces.is_empty() && i.number == p.number => {
+                        self.put(&packet(&self.id, GOT, p.number, 0, 0, &[]));
+                        return;
+                    }
+                    Some(i) if !i.pieces.is_empty() && (i.number != p.number || i.pieces.len() != total) => return,
+                    _ => {}
+                }
+                if self.inn.as_ref().is_none_or(|i| i.pieces.is_empty()) {
+                    self.inn = Some(In { number: p.number, pieces: vec![None; total] });
+                }
+                let Some(inn) = self.inn.as_mut() else { return };
+                if let Some(slot) = inn.pieces.get_mut(usize::from(p.index)) {
+                    if slot.is_none() && p.payload.len() <= CHUNK {
+                        *slot = Some(p.payload.to_vec());
+                    }
+                }
+            }
+            GOT => {
+                if let Some(out) = self.out.as_mut().filter(|out| out.number == p.number) {
+                    out.done = true;
+                }
+            }
+            NEED => {
+                if self.out.as_ref().is_some_and(|out| out.number == p.number) {
+                    self.resend(Some(p.payload));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn complete(&mut self) -> Option<Vec<u8>> {
+        let inn = self.inn.as_ref()?;
+        if inn.pieces.is_empty() || inn.pieces.iter().any(Option::is_none) {
+            return None;
+        }
+        let number = inn.number;
+        let whole = inn.pieces.iter().flatten().flatten().copied().collect();
+        self.put(&packet(&self.id, GOT, number, 0, 0, &[]));
+        // Keep the number, so repeats of this message are answered as taken.
+        self.inn = Some(In { number, pieces: Vec::new() });
+        Some(whole)
+    }
+
+    fn ask_missing(&self) {
+        let Some(inn) = self.inn.as_ref().filter(|i| !i.pieces.is_empty()) else { return };
+        let mut bits = vec![0u8; inn.pieces.len().div_ceil(8)];
+        for (index, piece) in inn.pieces.iter().enumerate() {
+            if piece.is_none() {
+                let (at, mask) = bit(index);
+                if let Some(byte) = bits.get_mut(at) {
+                    *byte |= mask;
+                }
+            }
+        }
+        self.put(&packet(&self.id, NEED, inn.number, 0, 0, &bits));
+    }
+
+    /// The next whole message from the other side.
+    pub(crate) fn receive(&mut self, deadline: Instant) -> io::Result<Vec<u8>> {
+        loop {
+            if let Some(whole) = self.complete() {
+                return Ok(whole);
+            }
+            let left = deadline.checked_duration_since(Instant::now()).filter(|t| !t.is_zero()).ok_or_else(timed_out)?;
+            match self.packets.recv_timeout(left.min(BEAT)) {
+                Ok(bytes) => self.take(&bytes),
+                Err(RecvTimeoutError::Timeout) => {
+                    self.resend(None);
+                    self.ask_missing();
+                }
+                Err(RecvTimeoutError::Disconnected) => return Err(bad()),
+            }
+        }
+    }
+
+    /// Keep repeating the last message until the other side has it.
+    pub(crate) fn finish(&mut self, deadline: Instant) {
+        while self.out.as_ref().is_some_and(|out| !out.done) {
+            let Some(left) = deadline.checked_duration_since(Instant::now()).filter(|t| !t.is_zero()) else { return };
+            match self.packets.recv_timeout(left.min(BEAT)) {
+                Ok(bytes) => self.take(&bytes),
+                Err(RecvTimeoutError::Timeout) => self.resend(None),
+                Err(RecvTimeoutError::Disconnected) => return,
+            }
+        }
+    }
+}
+
+/// A fresh random session number.
+pub(crate) fn new_session() -> Option<SessionId> {
+    let mut id = [0u8; 16];
+    getrandom::getrandom(&mut id).ok()?;
+    Some(id)
+}
+
+/// An outside address worth telling a contact.
+pub(crate) fn usable_outside(address: SocketAddr) -> bool {
+    match address.ip() {
+        // Tests run both sides on one computer.
+        IpAddr::V4(ip) if cfg!(test) && ip.is_loopback() => address.port() != 0,
+        IpAddr::V4(ip) => !(ip.is_private() || ip.is_loopback() || ip.is_link_local() || ip.is_unspecified()) && address.port() != 0,
+        IpAddr::V6(_) => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::checked::{Checked, TestResult};
+    use super::*;
+
+    fn loopback_pair() -> TestResult<(Hub, Hub, SocketAddr, SocketAddr)> {
+        let a = Hub::open(0).checked()?;
+        let b = Hub::open(0).checked()?;
+        let at = |hub: &Hub| -> TestResult<SocketAddr> {
+            Ok(SocketAddr::from((Ipv4Addr::LOCALHOST, hub.socket.local_addr().checked()?.port())))
+        };
+        let (pa, pb) = (at(&a)?, at(&b)?);
+        Ok((a, b, pa, pb))
+    }
+
+    #[test]
+    fn a_large_message_and_its_answer_cross_a_punched_path() -> TestResult {
+        let (a, b, pa, pb) = loopback_pair()?;
+        let id = new_session().checked()?;
+        let mut left = a.admit(id, Some(pb)).checked()?;
+        let mut right = b.admit(id, Some(pa)).checked()?;
+        let message: Vec<u8> = (0..50_000u32).map(|n| n.to_le_bytes()[0]).collect();
+        let deadline = Instant::now().checked_add(Duration::from_secs(10)).checked()?;
+        let sent = message.clone();
+        let answerer = thread::spawn(move || -> io::Result<Vec<u8>> {
+            right.punch(deadline)?;
+            let got = right.receive(deadline)?;
+            right.send(b"receipt")?;
+            right.finish(deadline);
+            Ok(got)
+        });
+        left.punch(deadline).checked()?;
+        left.send(&sent).checked()?;
+        assert_eq!(left.receive(deadline).checked()?, b"receipt");
+        let got = answerer.join().map_err(|_| "answerer")?.checked()?;
+        assert_eq!(got, message);
+        Ok(())
+    }
+
+    #[test]
+    fn packets_from_another_address_or_session_are_dropped() -> TestResult {
+        let (a, b, _, pb) = loopback_pair()?;
+        let stranger = UdpSocket::bind("127.0.0.1:0").checked()?;
+        let id = new_session().checked()?;
+        let mut left = a.admit(id, Some(pb)).checked()?;
+        let left_port = a.socket.local_addr().checked()?.port();
+        let to_left = SocketAddr::from((Ipv4Addr::LOCALHOST, left_port));
+        stranger.send_to(&packet(&id, PROBE, 0, 0, 0, &[]), to_left).checked()?;
+        let other = new_session().checked()?;
+        b.socket.send_to(&packet(&other, PROBE, 0, 0, 0, &[]), to_left).checked()?;
+        assert!(left.punch(Instant::now().checked_add(Duration::from_millis(600)).checked()?).is_err());
+        drop(left);
+        assert_eq!(a.sessions(), 0);
+        Ok(())
+    }
+
+    #[test]
+    fn sessions_are_limited() -> TestResult {
+        let hub = Hub::open(0).checked()?;
+        let kept: Vec<Session> = (0..MAX_SESSIONS).filter_map(|_| hub.admit(new_session()?, None).ok()).collect();
+        assert_eq!(kept.len(), MAX_SESSIONS);
+        assert!(hub.admit(new_session().checked()?, None).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn stun_answers_are_read() {
+        // Binding success, XOR-MAPPED-ADDRESS 203.0.113.7:41000.
+        let mut answer = vec![0x01, 0x01, 0x00, 0x0c, 0x21, 0x12, 0xa4, 0x42];
+        answer.extend_from_slice(&[7; 12]);
+        let port = 41000u16 ^ 0x2112;
+        let [p0, p1] = port.to_be_bytes();
+        answer.extend_from_slice(&[0x00, 0x20, 0x00, 0x08, 0x00, 0x01, p0, p1, 203 ^ 0x21, 0x12, 113 ^ 0xa4, 7 ^ 0x42]);
+        assert_eq!(stun_address(&answer), Some(SocketAddr::from(([203, 0, 113, 7], 41000))));
+        assert_eq!(stun_address(answer.get(..22).unwrap_or_default()), None);
+        assert!(usable_outside(SocketAddr::from(([203, 0, 113, 7], 41000))));
+        assert!(!usable_outside(SocketAddr::from(([192, 168, 1, 2], 41000))));
+        assert!(!usable_outside(SocketAddr::from(([100, 64, 0, 1], 0))));
+    }
+}
