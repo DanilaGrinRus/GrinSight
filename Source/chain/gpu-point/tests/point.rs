@@ -56,6 +56,8 @@ fn advances_the_local_anchor_only_after_grin_consensus() -> Result<(), Box<dyn E
     let bytes = pack_point(&pack(&input.journal, &input.receipt)?, &input.context)?;
     let mut point = VerifiedPoint::open(&bytes)?;
     let header = fs::read(env::var_os("GPU_POINT_NEXT_HEADER").ok_or("GPU_POINT_NEXT_HEADER")?)?;
+    let second =
+        fs::read(env::var_os("GPU_POINT_SECOND_HEADER").ok_or("GPU_POINT_SECOND_HEADER")?)?;
     let mut bad = header.clone();
     bad[50] ^= 1;
     assert!(point.append(&bad, 2_000_000_000).is_err());
@@ -75,6 +77,8 @@ fn advances_the_local_anchor_only_after_grin_consensus() -> Result<(), Box<dyn E
         anchor.append(&header, 2_000_000_000)?;
         assert!(!anchor.consider_branch([header.as_slice()], 2_000_000_000)?);
         assert_eq!(anchor.point().tip().height, 41);
+        assert!(anchor.consider_branch([header.as_slice(), second.as_slice()], 2_000_000_000)?);
+        assert_eq!(anchor.point().tip().height, 42);
     }
     drop(store);
     let log = directory.path().join("anchor-a.log");
@@ -84,7 +88,7 @@ fn advances_the_local_anchor_only_after_grin_consensus() -> Result<(), Box<dyn E
         .open(&log)?
         .write_all(&[1])?;
     let mut reopened = Store::open(directory.path())?;
-    assert_eq!(reopened.anchor(2_000_000_000)?.point().tip().height, 41);
+    assert_eq!(reopened.anchor(2_000_000_000)?.point().tip().height, 42);
     assert_eq!(fs::metadata(log)?.len(), clean_len);
     Ok(())
 }

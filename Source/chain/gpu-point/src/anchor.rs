@@ -19,7 +19,7 @@ pub struct Anchor<'a> {
     path: PathBuf,
     base: VerifiedPoint,
     live: VerifiedPoint,
-    file: File,
+    verified_end: u64,
 }
 
 fn prefix(point: &VerifiedPoint) -> Vec<u8> {
@@ -118,6 +118,7 @@ impl<'a> Anchor<'a> {
                 if matches_base(&mut known, &base)? {
                     known
                 } else {
+                    drop(known);
                     reset(&path, &base)?
                 }
             }
@@ -144,13 +145,12 @@ impl<'a> Anchor<'a> {
             file.set_len(verified_end)?;
             file.sync_data()?;
         }
-        file.seek(SeekFrom::Start(verified_end))?;
         Ok(Self {
             _store: store,
             path,
             base,
             live,
-            file,
+            verified_end,
         })
     }
 
@@ -161,14 +161,17 @@ impl<'a> Anchor<'a> {
     pub fn append(&mut self, header: &[u8], now: u64) -> io::Result<()> {
         let mut next = self.live.clone();
         next.append(header, now).map_err(bad_point)?;
-        let offset = self.file.seek(SeekFrom::End(0))?;
-        if let Err(error) =
-            write_header(&mut self.file, header).and_then(|()| self.file.sync_data())
-        {
-            self.file.set_len(offset)?;
-            self.file.sync_data()?;
+        let mut file = open_file(&self.path)?;
+        let offset = file.seek(SeekFrom::End(0))?;
+        if offset != self.verified_end {
+            return Err(io::Error::other("GPU anchor log changed while open"));
+        }
+        if let Err(error) = write_header(&mut file, header).and_then(|()| file.sync_data()) {
+            file.set_len(offset)?;
+            file.sync_data()?;
             return Err(error);
         }
+        self.verified_end = offset + 2 + header.len() as u64;
         self.live = next;
         Ok(())
     }
@@ -189,7 +192,9 @@ impl<'a> Anchor<'a> {
         if candidate.tip().total_difficulty() <= self.live.tip().total_difficulty() {
             return Ok(false);
         }
-        self.file = publish(staged, &self.path)?;
+        let length = staged.as_file().metadata()?.len();
+        drop(publish(staged, &self.path)?);
+        self.verified_end = length;
         self.live = candidate;
         sync_parent(&self.path)?;
         Ok(true)
