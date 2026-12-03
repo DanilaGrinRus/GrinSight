@@ -21,6 +21,11 @@ def decimal(value):
     return Decimal(value)
 
 
+def plain(value):
+    """A decimal as the exchange writes it: digits and a point, never an exponent."""
+    return format(value, "f")
+
+
 class Exchange(HTTPServer):
     def __init__(self, port, scenario):
         super().__init__(("127.0.0.1", port), Handler)
@@ -238,22 +243,22 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError
         order_id = self.server.next_order
         self.server.next_order += 1
-        order = {"id": order_id, "market": MARKET, "side": side, "price": str(price),
-                 "original_qty": str(qty)}
+        order = {"id": order_id, "market": MARKET, "side": side, "price": plain(price),
+                 "original_qty": plain(qty)}
         trades = []
         remaining = qty
         if self.server.scenario == "partial":
             fill = qty / 2
             remaining -= fill
             trade = {"id": order_id + 1000, "market": MARKET, "side": side,
-                     "price": str(price), "qty": str(fill), "time": now}
+                     "price": plain(price), "qty": plain(fill), "time": now}
             self.server.trades.append(trade)
             trades.append(trade)
-        self.server.orders[order_id] = {**order, "qty_remaining": str(remaining)}
+        self.server.orders[order_id] = {**order, "qty_remaining": plain(remaining)}
         if self.server.scenario == "lost-order-response":
             self.close_connection = True
             return
-        self.reply(200, {**order, "trades": trades, "resting_qty": str(remaining)})
+        self.reply(200, {**order, "trades": trades, "resting_qty": plain(remaining)})
 
 
 def main():

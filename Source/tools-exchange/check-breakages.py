@@ -85,6 +85,24 @@ CASES = [
         TRANSPORT, HELPER_TEST, "tests::a_fee_above_fresh_grin_tariff_cancels_before_slate_exchange",
         "src/lib.rs", "if offer.fee > fee_limit {", "if offer.fee > fee_limit && !cfg!(test) {",
     ),
+    (
+        "send an order finer than the exchange takes",
+        PIPE, CONTRACT_TEST, "a_limit_order_takes_only_the_digits_the_exchange_takes",
+        "src/trading.rs", "&& price.within_places(price_places)",
+        "&& (price.within_places(price_places) || cfg!(debug_assertions))",
+    ),
+    (
+        "call a lost order answer a plain failure",
+        TRANSPORT, HELPER_TEST, "tests::a_lost_order_answer_is_unknown_and_a_refusal_is_final",
+        "src/lib.rs", "let reply = write_result(self.rate.note(result))?;\n        Ok(Response::OrderPlaced {",
+        "let reply = self.rate.note(result)?;\n        Ok(Response::OrderPlaced {",
+    ),
+    (
+        "list an open order whose side cannot be read",
+        TRANSPORT, HELPER_TEST, "tests::an_order_list_with_an_unreadable_entry_is_refused_whole",
+        "src/model.rs", '"sell" => Some(Side::Sell),\n        _ => None,',
+        '"sell" => Some(Side::Sell),\n        _ => Some(Side::Buy),',
+    ),
 ]
 
 

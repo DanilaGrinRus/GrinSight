@@ -1,4 +1,5 @@
-//! Separate test executable. The production helper only uses TorApi.
+//! Separate test executable. The production helper uses TorApi or DirectApi
+//! and never a loopback address.
 #![forbid(unsafe_code)]
 
 use fly_exchange_orkoswap::{

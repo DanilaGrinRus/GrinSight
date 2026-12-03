@@ -1,4 +1,6 @@
-use fly_paycore_exchange_pipe::{simple_id, Amount, Secret, ONION};
+#[cfg(feature = "native-tor")]
+use fly_paycore_exchange_pipe::DIRECT_HOST;
+use fly_paycore_exchange_pipe::{order_id, simple_id, Amount, LimitOrder, Secret, Side, ONION};
 use serde::{Deserialize, Serialize};
 #[cfg(feature = "native-tor")]
 use std::time::Duration;
@@ -25,6 +27,8 @@ pub enum Failure {
     Unsupported,
     OutcomeUnknown,
     RateLimited(Option<u64>),
+    /// The exchange answered an order call with a plain refusal.
+    Rejected,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -88,6 +92,20 @@ pub enum AccountCall<'a> {
     WithdrawCancel {
         token: &'a Secret,
     },
+    PlaceOrder {
+        token: &'a Secret,
+        order: &'a LimitOrder,
+    },
+    Orders {
+        token: &'a Secret,
+    },
+    CancelOrder {
+        token: &'a Secret,
+        id: &'a str,
+    },
+    MyTrades {
+        token: &'a Secret,
+    },
 }
 
 /// Typed endpoint source. Tests can use an isolated fake server.
@@ -144,6 +162,66 @@ impl Api for TorApi {
     }
 }
 
+/// The exchange under its public name over TLS, for a wallet that works
+/// without Tor. The name is built in; certificates are checked against the
+/// bundled web roots.
+#[cfg(feature = "native-tor")]
+pub struct DirectApi(tokio_rustls::TlsConnector);
+
+#[cfg(feature = "native-tor")]
+impl DirectApi {
+    pub fn new() -> Result<Self, Failure> {
+        let mut roots = rustls::RootCertStore::empty();
+        roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+        let provider = std::sync::Arc::new(rustls::crypto::ring::default_provider());
+        let config = rustls::ClientConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()
+            .map_err(|_| Failure::Unavailable)?
+            .with_root_certificates(roots)
+            .with_no_client_auth();
+        Ok(Self(tokio_rustls::TlsConnector::from(std::sync::Arc::new(
+            config,
+        ))))
+    }
+
+    async fn stream(
+        &self,
+    ) -> Result<tokio_rustls::client::TlsStream<tokio::net::TcpStream>, Failure> {
+        let name = rustls::pki_types::ServerName::try_from(DIRECT_HOST)
+            .map_err(|_| Failure::Unavailable)?;
+        tokio::time::timeout(CONNECTION_BUDGET, async {
+            let plain = tokio::net::TcpStream::connect((DIRECT_HOST, 443))
+                .await
+                .map_err(|_| Failure::Unavailable)?;
+            self.0
+                .connect(name, plain)
+                .await
+                .map_err(|_| Failure::Unavailable)
+        })
+        .await
+        .map_err(|_| Failure::Unavailable)?
+    }
+}
+
+#[cfg(feature = "native-tor")]
+impl Api for DirectApi {
+    async fn fetch(&mut self, endpoint: Endpoint) -> Result<Reply, Failure> {
+        tokio::time::timeout(HTTP_BUDGET, async {
+            request_to(self.stream().await?, DIRECT_HOST, endpoint).await
+        })
+        .await
+        .map_err(|_| Failure::Unavailable)?
+    }
+
+    async fn account(&mut self, call: AccountCall<'_>) -> Result<Reply, Failure> {
+        tokio::time::timeout(HTTP_BUDGET, async {
+            account_request_to(self.stream().await?, DIRECT_HOST, call).await
+        })
+        .await
+        .map_err(|_| Failure::Unavailable)?
+    }
+}
+
 #[derive(Serialize)]
 struct Credentials<'a> {
     username: &'a str,
@@ -162,6 +240,15 @@ pub async fn account_request(
     stream: impl AsyncRead + AsyncWrite + Unpin,
     call: AccountCall<'_>,
 ) -> Result<Reply, Failure> {
+    account_request_to(stream, ONION, call).await
+}
+
+/// The same call under the given built-in name of the exchange.
+pub async fn account_request_to(
+    stream: impl AsyncRead + AsyncWrite + Unpin,
+    host: &'static str,
+    call: AccountCall<'_>,
+) -> Result<Reply, Failure> {
     match call {
         AccountCall::Login {
             username,
@@ -175,16 +262,40 @@ pub async fn account_request(
             };
             let mut body = Zeroizing::new(Vec::new());
             serde_json::to_writer(&mut *body, &config).map_err(|_| Failure::InvalidResponse)?;
-            request_wire(stream, "POST", "/login", None, Some(&body)).await
+            request_wire(stream, host, "POST", "/login", None, Some(&body), false).await
         }
         AccountCall::Balances { token } => {
-            request_wire(stream, "GET", "/balances", Some(token), None).await
+            request_wire(stream, host, "GET", "/balances", Some(token), None, false).await
         }
         AccountCall::Logout { token } => {
-            request_wire(stream, "POST", "/logout", Some(token), None).await
+            request_wire(stream, host, "POST", "/logout", Some(token), None, false).await
+        }
+        AccountCall::PlaceOrder { token, order } => {
+            let mut body = Zeroizing::new(Vec::new());
+            let payload = NewOrder {
+                market: &order.market,
+                side: order.side,
+                price: order.price,
+                qty: order.qty,
+            };
+            serde_json::to_writer(&mut *body, &payload).map_err(|_| Failure::InvalidResponse)?;
+            request_wire(stream, host, "POST", "/orders", Some(token), Some(&body), true).await
+        }
+        AccountCall::Orders { token } => {
+            request_wire(stream, host, "GET", "/orders", Some(token), None, false).await
+        }
+        AccountCall::CancelOrder { token, id } => {
+            if !order_id(id) {
+                return Err(Failure::InvalidCredentials);
+            }
+            let path = format!("/orders/{id}");
+            request_wire(stream, host, "DELETE", &path, Some(token), None, true).await
+        }
+        AccountCall::MyTrades { token } => {
+            request_wire(stream, host, "GET", "/trades/mine", Some(token), None, false).await
         }
         AccountCall::Deposit { token, slatepack } => {
-            post(stream, "/grin/deposit", token, &Slatepack { slatepack }).await
+            post(stream, host, "/grin/deposit", token, &Slatepack { slatepack }).await
         }
         AccountCall::WithdrawStart {
             token,
@@ -193,6 +304,7 @@ pub async fn account_request(
         } => {
             post(
                 stream,
+                host,
                 "/grin/withdraw/start",
                 token,
                 &Withdrawal { amount, totp },
@@ -206,6 +318,7 @@ pub async fn account_request(
         } => {
             post(
                 stream,
+                host,
                 "/grin/withdraw/finish",
                 token,
                 &WithdrawalReply {
@@ -216,10 +329,10 @@ pub async fn account_request(
             .await
         }
         AccountCall::Withdrawals { token } => {
-            request_wire(stream, "GET", "/withdrawals", Some(token), None).await
+            request_wire(stream, host, "GET", "/withdrawals", Some(token), None, false).await
         }
         AccountCall::WithdrawCancel { token } => {
-            post(stream, "/grin/withdraw/cancel", token, &Empty {}).await
+            post(stream, host, "/grin/withdraw/cancel", token, &Empty {}).await
         }
     }
 }
@@ -244,35 +357,58 @@ struct WithdrawalReply<'a> {
 #[derive(Serialize)]
 struct Empty {}
 
+#[derive(Serialize)]
+struct NewOrder<'a> {
+    market: &'a str,
+    side: Side,
+    price: Amount,
+    qty: Amount,
+}
+
 async fn post(
     stream: impl AsyncRead + AsyncWrite + Unpin,
+    host: &'static str,
     path: &str,
     token: &Secret,
     payload: &impl Serialize,
 ) -> Result<Reply, Failure> {
     let mut body = Zeroizing::new(Vec::new());
     serde_json::to_writer(&mut *body, payload).map_err(|_| Failure::InvalidResponse)?;
-    request_wire(stream, "POST", path, Some(token), Some(&body)).await
+    request_wire(stream, host, "POST", path, Some(token), Some(&body), false).await
 }
 
-/// Uses an already connected stream. Only TorApi connects in production.
+/// Uses an already connected stream. In production only TorApi and
+/// DirectApi connect, each to its built-in name.
 pub async fn request(
     stream: impl AsyncRead + AsyncWrite + Unpin,
     endpoint: Endpoint,
 ) -> Result<Reply, Failure> {
-    let path = endpoint.path().ok_or(Failure::InvalidResponse)?;
-    request_wire(stream, "GET", &path, None, None).await
+    request_to(stream, ONION, endpoint).await
 }
 
+/// The same public read under the given built-in name of the exchange.
+pub async fn request_to(
+    stream: impl AsyncRead + AsyncWrite + Unpin,
+    host: &'static str,
+    endpoint: Endpoint,
+) -> Result<Reply, Failure> {
+    let path = endpoint.path().ok_or(Failure::InvalidResponse)?;
+    request_wire(stream, host, "GET", &path, None, None, false).await
+}
+
+/// `refusals`: an order call tells a plain refusal of the exchange apart
+/// from an answer that cannot be read.
 async fn request_wire(
     mut stream: impl AsyncRead + AsyncWrite + Unpin,
+    host: &'static str,
     method: &'static str,
     path: &str,
     bearer: Option<&Secret>,
     body: Option<&[u8]>,
+    refusals: bool,
 ) -> Result<Reply, Failure> {
     let mut header = Zeroizing::new(format!(
-        "{method} {path} HTTP/1.1\r\nHost: {ONION}\r\n\
+        "{method} {path} HTTP/1.1\r\nHost: {host}\r\n\
          Accept: application/json\r\nAccept-Encoding: identity\r\nConnection: close\r\n"
     ));
     if let Some(token) = bearer {
@@ -316,7 +452,13 @@ async fn request_wire(
             return Err(Failure::Unavailable);
         }
     }
-    decode_response(&bytes, read.is_ok(), SystemTime::now(), bearer.is_some())
+    decode_response(
+        &bytes,
+        read.is_ok(),
+        SystemTime::now(),
+        bearer.is_some(),
+        refusals,
+    )
 }
 
 fn header<'a>(headers: &'a [httparse::Header<'a>], name: &str) -> Result<Option<&'a str>, Failure> {
@@ -334,7 +476,7 @@ fn header<'a>(headers: &'a [httparse::Header<'a>], name: &str) -> Result<Option<
 
 #[cfg(test)]
 pub(crate) fn decode(raw: &[u8], clean_eof: bool, now: SystemTime) -> Result<Reply, Failure> {
-    decode_response(raw, clean_eof, now, false)
+    decode_response(raw, clean_eof, now, false, false)
 }
 
 #[derive(Deserialize)]
@@ -347,6 +489,7 @@ fn decode_response(
     clean_eof: bool,
     now: SystemTime,
     authenticated: bool,
+    refusals: bool,
 ) -> Result<Reply, Failure> {
     let mut header_storage = [httparse::EMPTY_HEADER; 96];
     let mut response = httparse::Response::new(&mut header_storage);
@@ -377,6 +520,7 @@ fn decode_response(
             return Err(Failure::RateLimited(seconds));
         }
         500..=599 => return Err(Failure::Unavailable),
+        400 | 403 | 404 | 409 | 422 if refusals => return Err(Failure::Rejected),
         _ => return Err(Failure::InvalidResponse),
     }
     let content_type =

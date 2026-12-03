@@ -1,8 +1,9 @@
 use crate::http::{valid_token, Failure, Reply};
 use fly_paycore_exchange_pipe::{
-    simple_id, Amount, Asset, Availability, Level, Market, PriceStatus, Reserves, Secret, Side,
-    WithdrawalOffer,
+    order_id, simple_id, Amount, Asset, Availability, Level, LimitOrder, Market, OpenOrder,
+    OwnTrade, Placed, PriceStatus, PublicTrade, Reserves, Secret, Side, WithdrawalOffer,
 };
+use serde_json::Value;
 use serde::{
     de::{self, DeserializeOwned, MapAccess, Visitor},
     Deserialize, Deserializer,
@@ -13,6 +14,7 @@ use std::{fmt, marker::PhantomData};
 const SECONDS_IN_DAY: u64 = 86_400;
 const CLOCK_SKEW: u64 = 300;
 const MAX_LIST: usize = 1_000;
+const SHOWN_TRADES: usize = 40;
 
 pub fn parse<T: DeserializeOwned>(reply: &Reply) -> Result<T, Failure> {
     serde_json::from_slice(&reply.body).map_err(|_| Failure::InvalidResponse)
@@ -77,21 +79,169 @@ struct Balance {
 }
 
 pub fn balances(reply: &Reply) -> Result<BTreeMap<String, Amount>, Failure> {
+    funds(reply).map(|funds| funds.totals)
+}
+
+/// Every asset's whole balance and the part of it no open order holds.
+pub struct Funds {
+    pub totals: BTreeMap<String, Amount>,
+    pub free: BTreeMap<String, Amount>,
+}
+
+pub fn funds(reply: &Reply) -> Result<Funds, Failure> {
     let Balances { balances } = parse(reply)?;
     if balances.len() > MAX_LIST {
         return Err(Failure::InvalidResponse);
     }
-    let mut output = BTreeMap::new();
+    let mut totals = BTreeMap::new();
+    let mut free = BTreeMap::new();
     for entry in balances {
         let total = entry
             .available
             .checked_add(entry.locked)
             .ok_or(Failure::InvalidResponse)?;
-        if !simple_id(&entry.asset) || output.insert(entry.asset, total).is_some() {
+        if !simple_id(&entry.asset) || totals.insert(entry.asset.clone(), total).is_some() {
             return Err(Failure::InvalidResponse);
         }
+        free.insert(entry.asset, entry.available);
     }
-    Ok(output)
+    Ok(Funds { totals, free })
+}
+
+fn text<'a>(entry: &'a Value, names: &[&str]) -> Option<&'a str> {
+    names
+        .iter()
+        .find_map(|name| entry.get(*name).and_then(Value::as_str))
+}
+
+fn number(entry: &Value, names: &[&str]) -> Option<Amount> {
+    text(entry, names)?.parse().ok()
+}
+
+fn side(entry: &Value) -> Option<Side> {
+    match text(entry, &["side"])? {
+        "buy" => Some(Side::Buy),
+        "sell" => Some(Side::Sell),
+        _ => None,
+    }
+}
+
+/// The exchange writes an order number as a number or as text.
+fn order_number(entry: &Value) -> Option<String> {
+    let value = entry.get("order_id").or_else(|| entry.get("id"))?;
+    let number = value
+        .as_u64()
+        .map(|number| number.to_string())
+        .or_else(|| value.as_str().map(str::to_owned))?;
+    order_id(&number).then_some(number)
+}
+
+/// Seconds from the exchange's `time_ms`, or from a plain `time`.
+fn seconds(entry: &Value) -> Option<u64> {
+    entry
+        .get("time_ms")
+        .and_then(Value::as_u64)
+        .and_then(|time| time.checked_div(1_000))
+        .or_else(|| entry.get("time").and_then(Value::as_u64))
+        .filter(|time| *time > 0)
+}
+
+/// What an accepted order's answer says. The order is placed whatever this
+/// reads: an answer that cannot be understood only leaves the details out.
+pub fn placed(reply: &Reply, order: &LimitOrder) -> Placed {
+    let unknown = Placed {
+        id: None,
+        filled: Amount::ZERO,
+        resting: None,
+    };
+    let Ok(answer) = parse::<Value>(reply) else {
+        return unknown;
+    };
+    let id = order_number(&answer);
+    let filled = answer
+        .get("trades")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .take(MAX_LIST)
+        .try_fold(Amount::ZERO, |sum, trade| {
+            sum.checked_add(number(trade, &["qty"])?)
+        });
+    let resting = number(&answer, &["resting_qty"]);
+    let (Some(filled), true) = (
+        filled,
+        resting.is_none_or(|resting| resting <= order.qty),
+    ) else {
+        return Placed { id, ..unknown };
+    };
+    if filled > order.qty {
+        return Placed { id, ..unknown };
+    }
+    Placed {
+        id,
+        filled,
+        resting,
+    }
+}
+
+/// The owner's open orders. One unreadable entry fails the whole list: an
+/// order must not silently go missing from it.
+pub fn open_orders(reply: &Reply) -> Result<Vec<OpenOrder>, Failure> {
+    let answer: Value = parse(reply)?;
+    let list = answer
+        .get("orders")
+        .and_then(Value::as_array)
+        .filter(|list| list.len() <= MAX_LIST)
+        .ok_or(Failure::InvalidResponse)?;
+    list.iter()
+        .map(|entry| {
+            let market = text(entry, &["market"]).filter(|market| simple_id(market))?;
+            Some(OpenOrder {
+                id: order_number(entry)?,
+                market: market.to_owned(),
+                side: side(entry)?,
+                price: number(entry, &["price"]).filter(|price| price.is_positive())?,
+                qty_remaining: number(entry, &["qty_remaining"])
+                    .filter(|left| left.is_positive())?,
+                qty: number(entry, &["qty", "original_qty"]),
+                time: seconds(entry),
+            })
+        })
+        .collect::<Option<Vec<_>>>()
+        .ok_or(Failure::InvalidResponse)
+}
+
+/// The owner's latest trades, newest first.
+pub fn own_trades(reply: &Reply) -> Result<Vec<OwnTrade>, Failure> {
+    let answer: Value = parse(reply)?;
+    let list = answer
+        .get("trades")
+        .and_then(Value::as_array)
+        .filter(|list| list.len() <= MAX_LIST)
+        .ok_or(Failure::InvalidResponse)?;
+    let mut trades = list
+        .iter()
+        .map(|entry| {
+            let market = text(entry, &["market"]).filter(|market| simple_id(market))?;
+            Some(OwnTrade {
+                time: seconds(entry)?,
+                market: market.to_owned(),
+                side: side(entry)?,
+                price: number(entry, &["price"]).filter(|price| price.is_positive())?,
+                qty: number(entry, &["qty"]).filter(|qty| qty.is_positive())?,
+                total: number(entry, &["total"]),
+                fee: number(entry, &["fee"]),
+                fee_asset: text(entry, &["fee_asset"])
+                    .filter(|asset| simple_id(asset))
+                    .map(str::to_owned),
+                maker: text(entry, &["role"]).map(|role| role == "maker"),
+            })
+        })
+        .collect::<Option<Vec<_>>>()
+        .ok_or(Failure::InvalidResponse)?;
+    trades.sort_by_key(|trade| std::cmp::Reverse(trade.time));
+    trades.truncate(200);
+    Ok(trades)
 }
 
 pub fn slatepack(text: &Secret) -> bool {
@@ -469,9 +619,25 @@ struct Trade {
     id: u64,
     price: Amount,
     qty: Amount,
-    #[serde(rename = "side")]
-    _side: Side,
+    side: Side,
     time: u64,
+}
+
+/// The newest public trades, newest first. `price` checks the same reply
+/// and must have accepted it before the list is shown.
+pub fn recent_trades(reply: &Reply) -> Result<Vec<PublicTrade>, Failure> {
+    let Trades { mut trades, .. } = parse(reply)?;
+    trades.sort_by_key(|trade| std::cmp::Reverse((trade.time, trade.id)));
+    Ok(trades
+        .into_iter()
+        .take(SHOWN_TRADES)
+        .map(|trade| PublicTrade {
+            time: trade.time,
+            side: trade.side,
+            price: trade.price,
+            qty: trade.qty,
+        })
+        .collect())
 }
 
 pub fn price(

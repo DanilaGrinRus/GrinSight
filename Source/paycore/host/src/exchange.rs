@@ -7,7 +7,8 @@ use crate::profile::Secrets;
 use crate::session::{HostBridge, Places};
 use crate::{bad_params, fail, HostFail};
 use fly_paycore_exchange_pipe::{
-    Amount, Config, ErrorCode, PipeExchange, Request, Response, Secret, Starting, WithdrawalOffer,
+    order_id, Amount, Config, ErrorCode, LimitOrder, PipeExchange, Request, Response, Secret,
+    Side, Starting, WithdrawalOffer,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -30,6 +31,10 @@ struct Saved {
     movement: Option<funding::Movement>,
     #[serde(default)]
     history: BTreeMap<String, funding::Kind>,
+    /// The owner let the exchange be reached without Tor while the wallet
+    /// itself works without Tor. Asked separately from the wallet's choice.
+    #[serde(default)]
+    direct_allowed: bool,
 }
 
 impl Saved {
@@ -39,6 +44,7 @@ impl Saved {
             token,
             movement: self.movement.clone(),
             history: self.history.clone(),
+            direct_allowed: self.direct_allowed,
         }
     }
 
@@ -50,6 +56,13 @@ impl Saved {
                 .map(|token| Secret::new(token.expose().into())),
         )
     }
+}
+
+/// How the helper reaches the exchange. Another path is another helper.
+#[derive(Clone, PartialEq, Eq)]
+enum Path {
+    Tor(String),
+    Direct,
 }
 
 enum Process {
@@ -70,6 +83,10 @@ enum Work {
     WithdrawStart,
     WithdrawFinish,
     WithdrawCancel,
+    Order,
+    Orders,
+    OrderCancel,
+    OwnTrades,
 }
 
 impl Work {
@@ -101,7 +118,7 @@ pub(super) struct Service {
     saved: Saved,
     damaged: bool,
     process: Process,
-    active_route: Option<String>,
+    active_route: Option<Path>,
     work: Option<Work>,
     restore_attempted: bool,
     signed_in: bool,
@@ -114,6 +131,16 @@ pub(super) struct Service {
     deposit: Option<funding::Deposit>,
     offer: Option<ReviewOffer>,
     fee_change: Option<FeeChange>,
+    /// The part of each asset no open order holds, as the exchange said last.
+    available: Option<Value>,
+    /// A limit order shown to the owner and not yet confirmed.
+    order: Option<LimitOrder>,
+    /// How the last confirmed order ended.
+    placed: Option<Value>,
+    orders: Option<Value>,
+    own_trades: Option<Value>,
+    reread_orders: bool,
+    reread_balances: bool,
 }
 
 fn helper() -> Option<PathBuf> {
@@ -189,6 +216,13 @@ impl Service {
             deposit: None,
             offer: None,
             fee_change: None,
+            available: None,
+            order: None,
+            placed: None,
+            orders: None,
+            own_trades: None,
+            reread_orders: false,
+            reread_balances: false,
         }
     }
 
@@ -217,16 +251,39 @@ impl Service {
         self.deposit = None;
         self.offer = None;
         self.fee_change = None;
+        self.forget_account();
     }
 
-    fn route(&self) -> Option<String> {
+    /// What was read under a session is not shown under another one.
+    fn forget_account(&mut self) {
+        self.available = None;
+        self.order = None;
+        self.placed = None;
+        self.orders = None;
+        self.own_trades = None;
+        self.reread_orders = false;
+        self.reread_balances = false;
+    }
+
+    /// The exchange follows the wallet's own way to the network: through Tor
+    /// when the wallet uses Tor; directly only when the wallet works without
+    /// Tor and the owner allowed that for the exchange as well.
+    fn route(&self) -> Option<Path> {
         if self.damaged || !self.saved.enabled || self.program.is_none() {
             return None;
         }
-        self.tor
-            .route()
-            .filter(|route| route.way.uses_tor())
-            .map(|route| route.bridges)
+        let route = self.tor.route()?;
+        if route.way.uses_tor() {
+            Some(Path::Tor(route.bridges))
+        } else if route.way == Way::Direct && self.saved.direct_allowed {
+            Some(Path::Direct)
+        } else {
+            None
+        }
+    }
+
+    fn direct_consent_missing(&self) -> bool {
+        !self.saved.direct_allowed && self.tor.way() == Some(Way::Direct)
     }
 
     fn connection(&mut self) {
@@ -263,8 +320,12 @@ impl Service {
                 };
                 let config = Config {
                     data_dir,
-                    tor_bridges: route.clone(),
+                    tor_bridges: match route {
+                        Path::Tor(bridges) => bridges.clone(),
+                        Path::Direct => String::new(),
+                    },
                     start_timeout_secs: 120,
+                    direct: *route == Path::Direct,
                 };
                 self.process = PipeExchange::spawn_begin(program, &config)
                     .map(Process::Starting)
@@ -282,8 +343,21 @@ impl Service {
             (Process::Ready(_), _) => ("ready", ""),
             (Process::Starting(_), _) => ("starting", ""),
             (Process::Failed(_), _) => ("unavailable", "exchange_transport"),
+            (Process::Off, _) if self.direct_consent_missing() => {
+                ("unavailable", "exchange_direct_consent")
+            }
             (Process::Off, _) => ("unavailable", "exchange_needs_tor"),
         };
+        let path = match self.route() {
+            Some(Path::Tor(_)) => "tor",
+            Some(Path::Direct) => "direct",
+            None => "offline",
+        };
+        let draft = self.order.as_ref().filter(|_| self.work.is_none());
+        let order = draft.map(|order| {
+            json!({"market":order.market,"side":order.side,"price":order.price,"qty":order.qty,
+                   "total":order.total(),"needs":order.needs().map(|(asset, amount)| json!({"asset":asset,"amount":amount}))})
+        });
         let amount_min = self.asset_amount("min_deposit");
         let deposit = self.deposit.filter(|_| self.work.is_none());
         let offer = self
@@ -307,9 +381,13 @@ impl Service {
         };
         json!({
             "available":self.program.is_some() && !self.damaged,"enabled":self.saved.enabled,"phase":phase,
-            "reason":reason,"route": if self.tor.route().is_some_and(|route| route.way != Way::Pending && route.way.uses_tor()) { "tor" } else { "offline" },
+            "reason":reason,"route":path,"direct_allowed":self.saved.direct_allowed,
             "signed_in":self.signed_in,"busy":self.work.is_some(),"snapshot":self.snapshot,
-            "market":self.market,"balances":self.balances,"problem":self.problem,
+            // the funds no order holds have a key of their own: the first key says whether
+            // the module can be used at all, and a second one of that name would replace it
+            "market":self.market,"balances":self.balances,"free":self.available,
+            "order":order,"placed":self.placed,"orders":self.orders,"own_trades":self.own_trades,
+            "problem":self.problem,
             "retry_after_secs":self.retry_after_secs,
             "server_retry_known":self.server_retry_known,
             "operation":operation, "minimum_deposit":amount_min,
@@ -320,8 +398,111 @@ impl Service {
                         "confirm_deposit":deposit.is_some(),"cancel_deposit":deposit.is_some(),
                         "withdraw":free && self.asset_open("withdrawal"),
                         "confirm_withdraw":offer.is_some_and(|offer| offer.expires_at > now()),
-                        "cancel_withdraw":offer.is_some_and(|offer| offer.expires_at > now()),"order":false},
+                        "cancel_withdraw":offer.is_some_and(|offer| offer.expires_at > now()),
+                        "trade":self.trading_allowed(),
+                        "order":self.trading_can_start() && self.order.is_none(),
+                        "confirm_order":draft.is_some() && self.trading_can_start(),
+                        "orders":ready && self.signed_in},
         })
+    }
+
+    /// Orders move the owner's funds at the exchange, so they follow the
+    /// same rule as deposits: not from a test profile, one thing at a time.
+    fn trading_can_start(&self) -> bool {
+        self.trading_allowed() && self.work.is_none()
+    }
+
+    /// Whether orders are possible at all, whatever is in progress.
+    fn trading_allowed(&self) -> bool {
+        self.signed_in
+            && self.route().is_some()
+            && matches!(self.process, Process::Ready(_))
+            && self.network != crate::profile::Network::Test
+    }
+
+    fn known_market(&self, market: &str) -> bool {
+        self.snapshot
+            .as_ref()
+            .and_then(|value| value.get("markets"))
+            .and_then(Value::as_array)
+            .is_some_and(|markets| {
+                markets
+                    .iter()
+                    .any(|item| item.get("name").and_then(Value::as_str) == Some(market))
+            })
+    }
+
+    fn free_funds(&self, asset: &str) -> Option<Amount> {
+        self.available.as_ref()?.get(asset)?.as_str()?.parse().ok()
+    }
+
+    /// Checks an order and keeps it for the owner to read. Nothing is sent.
+    fn order_prepare(&mut self, params: &Value) -> Result<Value, HostFail> {
+        self.connection();
+        if !self.trading_can_start() {
+            return Err(error("exchange_order_unavailable"));
+        }
+        let market = field(params, "market")?;
+        if !self.known_market(market) {
+            return Err(bad_params("market"));
+        }
+        let side = match field(params, "side")? {
+            "buy" => Side::Buy,
+            "sell" => Side::Sell,
+            _ => return Err(bad_params("side")),
+        };
+        let price: Amount = field(params, "price")?
+            .parse()
+            .map_err(|_| bad_params("price"))?;
+        let qty: Amount = field(params, "quantity")?
+            .parse()
+            .map_err(|_| bad_params("quantity"))?;
+        let order = LimitOrder::checked(market, side, price, qty)
+            .ok_or_else(|| error("exchange_order_precision"))?;
+        let (asset, needed) = order
+            .needs()
+            .ok_or_else(|| error("exchange_order_precision"))?;
+        // The exchange decides in the end; a known shortage is said at once.
+        if self.free_funds(asset).is_some_and(|free| needed > free) {
+            return Err(error("exchange_order_funds"));
+        }
+        self.order = Some(order);
+        self.placed = None;
+        Ok(self.status())
+    }
+
+    /// Sends the order the owner has just read, once.
+    fn order_confirm(&mut self) -> Result<Value, HostFail> {
+        self.connection();
+        let order = self
+            .order
+            .take()
+            .ok_or_else(|| error("exchange_review_required"))?;
+        if !self.trading_can_start() {
+            return Err(error("exchange_order_unavailable"));
+        }
+        self.placed = None;
+        self.start(Work::Order, Request::PlaceOrder { order })
+    }
+
+    fn order_cancel(&mut self, params: &Value) -> Result<Value, HostFail> {
+        let id = field(params, "id")?;
+        let listed = self
+            .orders
+            .as_ref()
+            .and_then(|orders| orders.get("list"))
+            .and_then(Value::as_array)
+            .is_some_and(|list| {
+                list.iter()
+                    .any(|order| order.get("id").and_then(Value::as_str) == Some(id))
+            });
+        if !order_id(id) || !listed {
+            return Err(bad_params("id"));
+        }
+        if !self.trading_can_start() {
+            return Err(error("exchange_order_unavailable"));
+        }
+        self.start(Work::OrderCancel, Request::CancelOpenOrder { id: id.into() })
     }
 
     fn start(&mut self, work: Work, request: Request) -> Result<Value, HostFail> {
@@ -675,10 +856,16 @@ impl Service {
                         .token
                         .as_ref()
                         .map(|token| Secret::new(token.expose().into()));
-                    self.save(self.saved.with_token(true, token))?;
+                    let mut saved = self.saved.with_token(true, token);
+                    if let Some(direct) = params.get("direct_allowed").and_then(Value::as_bool) {
+                        saved.direct_allowed = direct;
+                    }
+                    self.save(saved)?;
                 } else {
                     self.pause();
-                    self.save(self.saved.with_token(false, None))?;
+                    let mut saved = self.saved.with_token(false, None);
+                    saved.direct_allowed = false;
+                    self.save(saved)?;
                 }
                 self.connection();
                 Ok(self.status())
@@ -691,17 +878,7 @@ impl Service {
             ),
             "market" => {
                 let market = field(&params, "market")?;
-                let known = self
-                    .snapshot
-                    .as_ref()
-                    .and_then(|value| value.get("markets"))
-                    .and_then(Value::as_array)
-                    .is_some_and(|markets| {
-                        markets
-                            .iter()
-                            .any(|item| item.get("name").and_then(Value::as_str) == Some(market))
-                    });
-                if !known {
+                if !self.known_market(market) {
                     return Err(bad_params("market"));
                 }
                 self.start(
@@ -712,6 +889,15 @@ impl Service {
                     },
                 )
             }
+            "order_prepare" => self.order_prepare(&params),
+            "order_confirm" => self.order_confirm(),
+            "order_discard" => {
+                self.order = None;
+                Ok(self.status())
+            }
+            "order_cancel" => self.order_cancel(&params),
+            "orders" if self.signed_in => self.start(Work::Orders, Request::Orders),
+            "own_trades" if self.signed_in => self.start(Work::OwnTrades, Request::MyTrades),
             "logout" | "forget" => {
                 self.pause();
                 self.save(self.saved.with_token(self.saved.enabled, None))?;
@@ -727,7 +913,6 @@ impl Service {
             "withdraw_confirm" | "withdraw_cancel" => {
                 self.finish_offer(bridge, method == "withdraw_cancel")
             }
-            "order_prepare" | "order_confirm" => Err(error("exchange_contract_unconfirmed")),
             _ => Err(fail(-32601, "method_not_found", "")),
         }
     }
@@ -755,11 +940,29 @@ impl Service {
                 (Some(Work::Market), Ok(value @ Response::Market { .. })) => {
                     self.market = serde_json::to_value(value).ok();
                 }
-                (Some(Work::Balances), Ok(Response::Balances { assets })) => {
+                (Some(Work::Balances), Ok(Response::Balances { assets, available })) => {
                     self.balances = serde_json::to_value(assets).ok();
+                    self.available = serde_json::to_value(available).ok();
+                }
+                (Some(Work::Order), Ok(Response::OrderPlaced { placed })) => {
+                    self.placed = Some(json!({"state":"placed","id":placed.id,
+                        "filled":placed.filled,"resting":placed.resting}));
+                    self.reread_orders = true;
+                    self.reread_balances = true;
+                }
+                (Some(Work::Orders), Ok(Response::Orders { orders, checked_at })) => {
+                    self.orders = Some(json!({"list":orders,"checked_at":checked_at}));
+                }
+                (Some(Work::OwnTrades), Ok(Response::MyTrades { trades })) => {
+                    self.own_trades = serde_json::to_value(trades).ok();
+                }
+                (Some(Work::OrderCancel), Ok(Response::Acknowledged)) => {
+                    self.reread_orders = true;
+                    self.reread_balances = true;
                 }
                 (Some(Work::Login(remember)), Ok(Response::Session { active, token })) => {
                     self.signed_in = active;
+                    self.reread_orders = active;
                     if active {
                         let enabled = self.saved.enabled;
                         if self
@@ -778,6 +981,7 @@ impl Service {
                 }
                 (Some(Work::Restore), Ok(Response::Session { active, .. })) => {
                     self.signed_in = active;
+                    self.reread_orders = active;
                     if active {
                         let _ = self.start(Work::Balances, Request::Balances);
                     }
@@ -852,9 +1056,24 @@ impl Service {
                     self.problem = Some(code);
                     self.retry_after_secs = retry_after_secs;
                     self.server_retry_known = server_retry_known;
+                    if matches!(work, Some(Work::Order)) {
+                        // Only a lost answer leaves the order in doubt; the
+                        // lists are read again either way.
+                        let state = match code {
+                            ErrorCode::OutcomeUnknown => "unknown",
+                            ErrorCode::Rejected => "rejected",
+                            _ => "failed",
+                        };
+                        self.placed = Some(json!({"state":state}));
+                    }
+                    if matches!(work, Some(Work::Order | Work::OrderCancel)) {
+                        self.reread_orders = true;
+                        self.reread_balances = true;
+                    }
                     if code == ErrorCode::SessionExpired {
                         self.signed_in = false;
                         self.balances = None;
+                        self.forget_account();
                         let _ = self.save(self.saved.with_token(self.saved.enabled, None));
                     }
                     if matches!(work, Some(Work::WithdrawStart))
@@ -875,6 +1094,10 @@ impl Service {
                     self.problem = Some(code);
                     self.signed_in = false;
                     self.balances = None;
+                    self.forget_account();
+                    if matches!(work, Some(Work::Order)) {
+                        self.placed = Some(json!({"state":"unknown"}));
+                    }
                     self.restore_attempted = false;
                     self.process = Process::Failed(Instant::now());
                     if work.is_some_and(Work::funding) {
@@ -886,7 +1109,32 @@ impl Service {
                     if work.is_some_and(Work::funding) {
                         self.mark(funding::Stage::Unknown);
                     }
+                    if matches!(work, Some(Work::Order)) {
+                        self.placed = Some(json!({"state":"unknown"}));
+                        self.reread_orders = true;
+                        self.reread_balances = true;
+                    }
                 }
+            }
+        }
+        // After an order or its cancellation the exchange is asked again
+        // what stands in the book and what is free: one request at a time.
+        if self.work.is_none() && self.signed_in && matches!(self.process, Process::Ready(_)) {
+            let problem = self.problem;
+            let retry = (self.retry_after_secs, self.server_retry_known);
+            let started = if self.reread_orders {
+                self.reread_orders = false;
+                self.start(Work::Orders, Request::Orders).is_ok()
+            } else if self.reread_balances {
+                self.reread_balances = false;
+                self.start(Work::Balances, Request::Balances).is_ok()
+            } else {
+                false
+            };
+            if started {
+                // a follow-up read does not hide what the owner has not seen yet
+                self.problem = problem;
+                (self.retry_after_secs, self.server_retry_known) = retry;
             }
         }
         if !self.restore_attempted
@@ -906,6 +1154,21 @@ impl Service {
 /// An empty or malformed code never reaches the exchange.
 fn six_digit_code(code: &str) -> bool {
     code.len() == 6 && code.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+#[cfg(test)]
+mod status_tests {
+    /// The window reads "available" as whether the exchange can be used at
+    /// all. The funds no order holds once went out under the same key and
+    /// replaced it: the exchange vanished from every window.
+    #[test]
+    fn the_status_has_one_key_for_whether_the_exchange_can_be_used() {
+        let source = include_str!("exchange.rs");
+        let status = source.split("fn status(&self) -> Value {").nth(1).and_then(|rest| rest.split("\n    }\n").next()).unwrap_or_default();
+        assert_eq!(status.matches("\"available\":").count(), 1, "{status}");
+        assert!(status.contains("\"available\":self.program.is_some() && !self.damaged"));
+        assert!(status.contains("\"free\":self.available"));
+    }
 }
 
 #[cfg(test)]
