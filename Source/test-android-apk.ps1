@@ -1,4 +1,5 @@
-# Check the packaged Java activity and x86_64 native code on a new, disposable AVD.
+# Check the packaged Java activity and the native code on a new, disposable AVD: an x86_64 APK as it is, an arm64
+# APK (the published one) through the image's translation of arm64 code.
 param([Parameter(Mandatory)][string]$Apk, [Parameter(Mandatory)][string]$Evidence,
       [string]$Sdk='C:\DHW\.toolchain\android-sdk', [string]$VersionName, [int]$VersionCode,
       [ValidateSet('x86_64','arm64-v8a')][string]$ExpectedAbi='x86_64')
@@ -16,6 +17,11 @@ $name = 'GrinSightCheck' + [Guid]::NewGuid().ToString('N')
 $dir = (New-Item -Type Directory -Path (Join-Path $testRoot $name)).FullName
 $env:ANDROID_AVD_HOME = $dir
 $env:ANDROID_SDK_ROOT = $Sdk
+# 0.5.0: the emulator keeps its own files (feature flags, their lock) in a folder of the check. In the user's
+# .android it may be refused the lock (controlled folder access), and then it never boots.
+if (!$env:ANDROID_EMULATOR_HOME) {
+    $env:ANDROID_EMULATOR_HOME = (New-Item -ItemType Directory -Force -Path (Join-Path $testRoot 'GrinSightEmulatorHome')).FullName
+}
 $adb = Join-Path $Sdk 'platform-tools\adb.exe'
 $emulator = Join-Path $Sdk 'emulator\emulator.exe'
 $manager = Join-Path $Sdk 'cmdline-tools\latest\bin\avdmanager.bat'
