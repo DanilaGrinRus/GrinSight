@@ -35,13 +35,13 @@
 - Automated tests, among them new ones: the phone bar and its sections; the Back key; a secret page is covered until the window is closed to screenshots; wallet words on the wallet's own keys; a new block is not catching up; a signature asked while a block comes in is made when the block is in and dropped when it is more than a block; a payment stopped from its own line; the ways on the phone's main screen; the exchange status has one key for whether the exchange can be used.
 - Several wallets with the real wallet process on the computer: the next folder, both listed, each password opens only its own wallet.
 - Exchange orders against a stand-in exchange: a lost answer to an order is told as unknown and not repeated; a partial fill and own trades are read.
-- The APK on an Android emulator (x86_64): making a wallet with the words checked on the wallet's own keys, restoring from 24 words, a second wallet and the way back to the first, deleting a wallet, the exchange under More and its window, the board, and the mark on a new block of the main network ("NEW BLOCK" for about three seconds between two "VERIFIED").
+- The APK on an Android emulator (x86_64). The release build: making a wallet with the words checked on the wallet's own keys; the four ways on the main screen, each to its window; screenshots, closed on the page of the password, while a wallet is made and in "Password and words", open elsewhere, with the switch on by default. Test builds on the way to it: restoring from 24 words, a second wallet and the way back to the first, deleting a wallet, the exchange under More and its window, the board, and the mark on a new block of the main network ("NEW BLOCK" for about three seconds between two "VERIFIED").
 
 ### Not checked
 
 - The APK on a real phone.
 - The cancel button on a payment's line and a signature agreed to while a block comes in, on a device with money: only automated tests pressed them.
-- Screenshots by default and the pages closed to them, on the emulator: the final rule is covered by automated tests only.
+- The private key of another coin and the form that signs in to the exchange, closed to screenshots: automated tests only.
 - An order on the live exchange: only the owner signs in to OrkoSwap.
 - Several wallets: deleting one of several, and wallets of different networks side by side.
 - The wallet's own keys for words do not take letters from a keyboard attached to the phone.
@@ -82,13 +82,13 @@
 - Автоматические тесты, в том числе новые: нижняя панель телефона и её разделы; кнопка «Назад»; секретная страница прикрыта, пока окно не закрыто для снимков; слова кошелька на его собственных клавишах; новый блок — не «догоняет»; подпись, запрошенная во время блока, делается, когда блок встал, и снимается, если это больше чем блок; платёж останавливается из своей строки; переходы на главном экране телефона; в состоянии биржи один ключ о том, можно ли ей пользоваться.
 - Несколько кошельков с настоящим процессом кошелька на компьютере: следующая папка, оба в списке, каждый пароль открывает только свой кошелёк.
 - Ордера с подставной биржей: потерянный ответ на ордер показывается как неизвестный и не повторяется; частичное исполнение и свои сделки читаются.
-- APK на эмуляторе Android (x86_64): создание кошелька с проверкой слов клавишами кошелька, восстановление по 24 словам, второй кошелёк и возврат к первому, удаление кошелька, биржа в «Ещё» и её окно, доска, метка на новом блоке основной сети («NEW BLOCK» около трёх секунд между двумя «VERIFIED»).
+- APK на эмуляторе Android (x86_64). Выпускная сборка: создание кошелька с проверкой слов клавишами кошелька; четыре перехода на главном экране, каждый в своё окно; скриншоты — закрыты на странице пароля, при создании кошелька и в «Пароль и слова», открыты в остальном, переключатель по умолчанию включён. Тестовые сборки на пути к ней: восстановление по 24 словам, второй кошелёк и возврат к первому, удаление кошелька, биржа в «Ещё» и её окно, доска, метка на новом блоке основной сети («NEW BLOCK» около трёх секунд между двумя «VERIFIED»).
 
 ### Не проверено
 
 - APK на настоящем телефоне.
 - Кнопка отмены в строке платежа и подпись, подтверждённая во время нового блока, на устройстве с деньгами: их нажимали только автоматические тесты.
-- Скриншоты по умолчанию и закрытые для них страницы на эмуляторе: итоговое правило покрыто только автоматическими тестами.
+- Приватный ключ другой монеты и форма входа на биржу, закрытые для скриншотов: только автоматические тесты.
 - Ордер на живой бирже: вход в OrkoSwap делает только владелец.
 - Несколько кошельков: удаление одного из нескольких и кошельки разных сетей рядом.
 - Клавиши кошелька для слов не принимают буквы с подключённой к телефону клавиатуры.
