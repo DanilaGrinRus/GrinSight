@@ -6789,3 +6789,9 @@ msgstr "アドレスを手動で設定"
 #. runtime
 msgid "The wallet is still looking for an address your contact can reach. Try again in a few seconds."
 msgstr "相手が接続できるアドレスをまだ探しています。数秒後にもう一度お試しください。"
+
+msgid "Also in the invitation"
+msgstr "招待に含まれる他のアドレス"
+
+msgid "Contacts in the same local network are found by themselves."
+msgstr "同じローカルネットワーク内の相手は自動で見つかります。"

@@ -3575,3 +3575,9 @@ msgstr "Провайдер выдаёт один внешний адрес мн�
 
 msgid "Set the address by hand"
 msgstr "Указать адрес вручную"
+
+msgid "Also in the invitation"
+msgstr "Также в приглашении"
+
+msgid "Contacts in the same local network are found by themselves."
+msgstr "Контакты в вашей локальной сети находятся сами."

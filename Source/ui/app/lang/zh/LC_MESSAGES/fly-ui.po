@@ -6789,3 +6789,9 @@ msgstr "手动设置地址"
 #. runtime
 msgid "The wallet is still looking for an address your contact can reach. Try again in a few seconds."
 msgstr "钱包仍在寻找联系人能连上的地址。请几秒后再试。"
+
+msgid "Also in the invitation"
+msgstr "邀请中还包括"
+
+msgid "Contacts in the same local network are found by themselves."
+msgstr "同一本地网络中的联系人会被自动找到。"

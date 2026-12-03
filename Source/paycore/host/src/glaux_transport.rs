@@ -3,6 +3,7 @@
 //! after storing the authenticated ciphertext; processing and confirmation are separate.
 mod admission;
 mod crypto;
+mod lan;
 mod store;
 #[cfg(test)]
 mod tests;
@@ -32,6 +33,15 @@ pub(crate) struct GlauxPeer {
     pub(crate) key: [u8; 32],
     pub(crate) recipient: String,
     pub(crate) endpoint: SocketAddr,
+    /// More addresses from a signed invitation, tried in this order.
+    pub(crate) also: Vec<SocketAddr>,
+}
+/// The group port where wallets call out in the local network.
+pub(crate) const NEARBY_GROUP_PORT: u16 = lan::PORT;
+/// At most this many addresses besides the first.
+pub(crate) const MAX_ALSO: usize = 3;
+fn usable(endpoint: &SocketAddr) -> bool {
+    !endpoint.ip().is_unspecified() && !endpoint.ip().is_multicast() && endpoint.port() != 0
 }
 fn bad() -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, "invalid GlauxMail envelope")
@@ -67,9 +77,10 @@ fn checked_contact(identity: &GlauxIdentity, peer: &GlauxPeer) -> Result<Contact
         || peer.key == identity.key()
         || encrypt.to_string() != peer.recipient
         || peer.recipient == identity.recipient()
-        || peer.endpoint.ip().is_unspecified()
-        || peer.endpoint.ip().is_multicast()
-        || peer.endpoint.port() == 0
+        || !usable(&peer.endpoint)
+        || peer.also.len() > MAX_ALSO
+        || !peer.also.iter().all(usable)
+        || peer.also.contains(&peer.endpoint)
     {
         return Err("invalid GlauxMail contact".into());
     }
@@ -77,6 +88,7 @@ fn checked_contact(identity: &GlauxIdentity, peer: &GlauxPeer) -> Result<Contact
         verify,
         encrypt,
         endpoint: peer.endpoint,
+        also: peer.also.clone(),
     })
 }
 
@@ -159,8 +171,62 @@ struct Shared {
     peers: RwLock<Arc<Contacts>>,
     store: Mutex<Store>,
     closing: AtomicBool,
+    /// Contacts heard in the local network, with when they were heard.
+    nearby: Mutex<lan::Nearby>,
 }
 impl Shared {
+    /// Whether a connection to this address may carry a frame for `to`.
+    fn may_use(&self, to: &[u8; 32], contact: &Contact, endpoint: SocketAddr) -> bool {
+        contact.endpoint == endpoint
+            || contact.also.contains(&endpoint)
+            || self.nearby.lock().is_ok_and(|nearby| nearby.get(to).is_some_and(|(at, _)| *at == endpoint))
+    }
+    /// Every route to a contact: where it was heard nearby, then its invitation.
+    fn routes(&self, to: &[u8; 32], contact: &Contact) -> Vec<SocketAddr> {
+        let mut routes = Vec::new();
+        if let Ok(nearby) = self.nearby.lock() {
+            if let Some((at, heard)) = nearby.get(to) {
+                if heard.elapsed() < lan::FORGET {
+                    routes.push(*at);
+                }
+            }
+        }
+        for endpoint in std::iter::once(contact.endpoint).chain(contact.also.iter().copied()) {
+            if !routes.contains(&endpoint) {
+                routes.push(endpoint);
+            }
+        }
+        routes
+    }
+    /// Call out in the local network and listen for contacts doing the same.
+    fn keep_nearby(&self, port: u16, group_port: u16) {
+        let Ok((socket, hearing)) = lan::socket(group_port) else { return };
+        let mut next = Instant::now();
+        let mut buffer = [0u8; 256];
+        while !self.closing.load(Ordering::Acquire) {
+            if Instant::now() >= next {
+                if let Some(call) = lan::own_address().and_then(|ip| lan::beacon(&self.me, ip, port, now())) {
+                    let _ = socket.send_to(&call, lan::target(group_port));
+                }
+                next = Instant::now().checked_add(lan::EVERY).unwrap_or_else(Instant::now);
+            }
+            if !hearing {
+                thread::sleep(Duration::from_millis(400));
+                continue;
+            }
+            let Ok((size, from)) = socket.recv_from(&mut buffer) else { continue };
+            let Some(call) = buffer.get(..size) else { continue };
+            let found = self.peers.read().ok().and_then(|peers| lan::read(call, from, &peers, now()));
+            if let Some((key, address)) = found {
+                if let Ok(mut nearby) = self.nearby.lock() {
+                    // A contact newly heard hears this wallet back at once.
+                    if nearby.insert(key, (address, Instant::now())).is_none() {
+                        next = Instant::now();
+                    }
+                }
+            }
+        }
+    }
     fn receive(&self, stream: TcpStream, accepted: Instant, authenticated: impl FnOnce([u8; 32])) -> io::Result<()> {
         stream.set_nonblocking(false)?;
         let mut socket = Connection {
@@ -189,6 +255,7 @@ impl Shared {
 pub(crate) struct GlauxMailbox {
     shared: Arc<Shared>,
     listener: Option<JoinHandle<()>>,
+    calling: Option<JoinHandle<()>>,
     cursor: Option<[u8; 32]>,
     problem: Option<String>,
     inbox_scan_failed: bool,
@@ -204,16 +271,19 @@ impl GlauxMailbox {
         peers: Vec<GlauxPeer>,
         data_dir: &Path,
     ) -> Result<Self, String> {
-        Self::start_on(me, &[listen], peers, data_dir)
+        Self::start_on(me, &[listen], peers, data_dir, None)
     }
     /// Listen on every address that can be opened; at least one must open.
     /// IPv6 goes first: where one socket also takes IPv4, the IPv4 one is
     /// then refused as taken and is not needed.
+    /// `nearby`: the port to call out in the local network, and the group
+    /// port to use; none keeps the wallet silent there.
     pub(crate) fn start_on(
         me: GlauxIdentity,
         listen: &[SocketAddr],
         peers: Vec<GlauxPeer>,
         data_dir: &Path,
+        nearby: Option<(u16, u16)>,
     ) -> Result<Self, String> {
         let peers = contacts(&me, peers)?;
         let store =
@@ -235,6 +305,14 @@ impl GlauxMailbox {
             peers: RwLock::new(Arc::new(peers)),
             store: Mutex::new(store),
             closing: AtomicBool::new(false),
+            nearby: Mutex::new(lan::Nearby::new()),
+        });
+        let calling = nearby.and_then(|(port, group_port)| {
+            let shared = Arc::clone(&shared);
+            thread::Builder::new()
+                .name("glauxmail-nearby".into())
+                .spawn(move || shared.keep_nearby(port, group_port))
+                .ok()
         });
         let shared_listener = Arc::clone(&shared);
         let worker = thread::Builder::new()
@@ -286,6 +364,7 @@ impl GlauxMailbox {
         Ok(Self {
             shared,
             listener: Some(worker),
+            calling,
             cursor: None,
             problem: None,
             inbox_scan_failed: false,
@@ -346,25 +425,34 @@ impl GlauxMailbox {
             .map(|p| Arc::clone(&p))
             .map_err(|_| bad())
     }
-    fn peer_route(shared: &Shared, e: &Envelope) -> io::Result<(SocketAddr, String)> {
+    fn peer_route(shared: &Shared, e: &Envelope) -> io::Result<(Vec<SocketAddr>, String)> {
         let (to, _) = destination(e)?;
         if shared.closing.load(Ordering::Acquire) {
             return Err(bad());
         }
         let contacts = Arc::clone(&*shared.peers.read().map_err(|_| bad())?);
         let peer = contacts.get(to).ok_or_else(bad)?;
-        Ok((peer.endpoint, peer.encrypt.to_string()))
+        Ok((shared.routes(to, peer), peer.encrypt.to_string()))
     }
-    fn connect(endpoint: SocketAddr, recipient: String) -> io::Result<Dialed> {
-        let stream = TcpStream::connect_timeout(&endpoint, IO_BUDGET)?;
-        let connected_at = Instant::now();
-        let deadline = connected_at.checked_add(IO_BUDGET).ok_or_else(bad)?;
-        Ok(Dialed {
-            connection: Connection { stream, deadline },
-            endpoint,
-            recipient,
-            connected_at,
-        })
+    /// The first route that answers.
+    fn connect(routes: Vec<SocketAddr>, recipient: String) -> io::Result<Dialed> {
+        let mut failure = io::Error::new(io::ErrorKind::NotConnected, "no GlauxMail route");
+        for endpoint in routes {
+            match TcpStream::connect_timeout(&endpoint, IO_BUDGET) {
+                Ok(stream) => {
+                    let connected_at = Instant::now();
+                    let deadline = connected_at.checked_add(IO_BUDGET).ok_or_else(bad)?;
+                    return Ok(Dialed {
+                        connection: Connection { stream, deadline },
+                        endpoint,
+                        recipient,
+                        connected_at,
+                    });
+                }
+                Err(error) => failure = error,
+            }
+        }
+        Err(failure)
     }
     fn write_frame(
         shared: &Shared,
@@ -388,7 +476,7 @@ impl GlauxMailbox {
             let current = shared.peers.try_read().map_err(|_| bad())?;
             if shared.closing.load(Ordering::Acquire)
                 || !current.get(to).is_some_and(|p| {
-                    p.endpoint == ready.endpoint && p.encrypt.to_string() == ready.recipient
+                    shared.may_use(to, p, ready.endpoint) && p.encrypt.to_string() == ready.recipient
                 })
             {
                 return Err(bad());
@@ -534,12 +622,12 @@ impl GlauxMailbox {
                 return Published::Busy;
             }
             if wallet_payment {
-                let Ok((endpoint, recipient)) = Self::peer_route(&self.shared, e) else {
+                let Ok((routes, recipient)) = Self::peer_route(&self.shared, e) else {
                     return Published::Unknown;
                 };
                 match thread::Builder::new()
                     .name("glauxmail-connect".into())
-                    .spawn(move || Self::connect(endpoint, recipient))
+                    .spawn(move || Self::connect(routes, recipient))
                 {
                     Ok(w) => {
                         self.dialing.insert(e.event_id, w);
@@ -588,11 +676,11 @@ impl GlauxMailbox {
                 let connection = match sent {
                     Some(connection) => connection,
                     None => {
-                        let (endpoint, recipient) = Self::peer_route(&shared, &envelope)?;
+                        let (routes, recipient) = Self::peer_route(&shared, &envelope)?;
                         Self::write_frame(
                             &shared,
                             &envelope,
-                            Self::connect(endpoint, recipient)?,
+                            Self::connect(routes, recipient)?,
                             false,
                         )?
                     }
@@ -692,6 +780,9 @@ impl Drop for GlauxMailbox {
             let _ = worker.join();
         }
         if let Some(t) = self.listener.take() {
+            let _ = t.join();
+        }
+        if let Some(t) = self.calling.take() {
             let _ = t.join();
         }
     }

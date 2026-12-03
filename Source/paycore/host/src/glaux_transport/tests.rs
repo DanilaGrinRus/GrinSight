@@ -19,6 +19,7 @@ fn peer(i: &GlauxIdentity, endpoint: SocketAddr) -> GlauxPeer {
         key: i.key(),
         recipient: i.recipient(),
         endpoint,
+        also: Vec::new(),
     }
 }
 fn receipt(mut attempt: impl FnMut() -> TestResult<Published>) -> TestResult<Published> {
@@ -449,5 +450,37 @@ fn removed_contact_cannot_send_a_first_frame_to_the_same_listener() -> TestResul
     let permitted = c.seal(&bob.key(), "GSTEXT1\nunchanged contact").checked()?;
     assert_eq!(receipt(|| Ok(c.publish_chat(&permitted)))?, Published::Accepted);
     assert!(b.owns_incoming(&permitted.event_id).checked()?);
+    Ok(())
+}
+
+#[test]
+fn a_contact_is_reached_where_it_was_heard_then_at_every_signed_address() -> TestResult {
+    let (a, b) = (identity(41)?, identity(42)?);
+    let dir = tempdir().checked()?;
+    let dead = reserve()?;
+    let live = TcpListener::bind("127.0.0.1:0").checked()?;
+    let alive = live.local_addr().checked()?;
+    let mut contact = peer(&b, dead);
+    contact.also = vec![alive];
+    let mailbox = GlauxMailbox::start(a.clone(), reserve()?, vec![contact.clone()], dir.path()).checked()?;
+    let peers = mailbox.peers().checked()?;
+    let known = peers.get(&b.key()).checked()?;
+    assert_eq!(mailbox.shared.routes(&b.key(), known), vec![dead, alive]);
+    // The first address is silent: the next one answers.
+    let dialed = GlauxMailbox::connect(mailbox.shared.routes(&b.key(), known), b.recipient()).checked()?;
+    assert_eq!(dialed.endpoint, alive);
+    assert!(mailbox.shared.may_use(&b.key(), known, alive));
+    let heard = SocketAddr::from(([192, 168, 7, 9], 4100));
+    assert!(!mailbox.shared.may_use(&b.key(), known, heard));
+    mailbox.shared.nearby.lock().checked()?.insert(b.key(), (heard, Instant::now()));
+    assert_eq!(mailbox.shared.routes(&b.key(), known), vec![heard, dead, alive]);
+    assert!(mailbox.shared.may_use(&b.key(), known, heard));
+    // More than three extra addresses, or a repeated one, is not a contact.
+    let mut crowded = contact.clone();
+    crowded.also = (1..=4).map(|n| SocketAddr::from(([10, 0, 0, n], 4000))).collect();
+    assert!(contacts(&a, vec![crowded]).is_err());
+    let mut repeated = contact;
+    repeated.also = vec![dead];
+    assert!(contacts(&a, vec![repeated]).is_err());
     Ok(())
 }

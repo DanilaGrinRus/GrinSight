@@ -3,7 +3,8 @@ use crate::ui::{Glaux, Settings};
 use std::net::SocketAddr;
 
 pub(super) fn signed_invite(text: &str) -> bool {
-    (text.starts_with("glaux2:") || text.starts_with("glaux3:")) && text.len() > "glaux2:".len() && text.len() <= 1024
+    (text.starts_with("glaux2:") || text.starts_with("glaux3:") || text.starts_with("glaux4:"))
+        && text.len() > "glaux2:".len() && text.len() <= 1024
         && text.bytes().all(|b| b.is_ascii_graphic())
 }
 
@@ -66,6 +67,7 @@ pub(super) struct Status {
     auto: bool,
     reach: String,
     carrier_nat: bool,
+    also: String,
     listen: String,
     advertise: String,
     invite: String,
@@ -97,6 +99,10 @@ impl Status {
                 .filter(|way| matches!(*way, "off" | "searching" | "public" | "router" | "ipv6" | "local" | "none"))
                 .unwrap_or_default().to_owned(),
             carrier_nat: reply.get("carrier_nat").and_then(Value::as_bool) == Some(true),
+            also: reply.get("also").and_then(Value::as_array).map(|list| {
+                list.iter().filter_map(Value::as_str).filter(|a| a.parse::<SocketAddr>().is_ok())
+                    .take(3).collect::<Vec<_>>().join(", ")
+            }).unwrap_or_default(),
             listen: listen.to_owned(),
             advertise: advertised.to_owned(),
             invite: invite.to_owned(),
@@ -117,6 +123,7 @@ pub(super) fn show(app: &App, status: Option<&Status>) {
     g.set_auto(status.is_some_and(|s| s.auto));
     g.set_reach(status.map_or("", |s| s.reach.as_str()).into());
     g.set_carrier_nat(status.is_some_and(|s| s.carrier_nat));
+    g.set_also(status.map_or("", |s| s.also.as_str()).into());
     if let Some(status) = status {
         g.set_listen(status.listen.as_str().into());
         g.set_advertise(status.advertise.as_str().into());
@@ -281,7 +288,7 @@ pub(super) fn wire(app: &App) {
             match result {
                 Ok(reply) => {
                     if let (Some(card), Some(expires)) = (reply.get("invite").and_then(Value::as_str), reply.get("expires").and_then(Value::as_u64)) {
-                        if card.starts_with("glaux3:") && signed_invite(card) && expires > super::unix_now() {
+                        if (card.starts_with("glaux3:") || card.starts_with("glaux4:")) && signed_invite(card) && expires > super::unix_now() {
                             g.set_invite(card.into());
                             g.set_invite_expiry(invitation_time(expires).into());
                             g.set_invitations(crate::model(Vec::new()));
@@ -542,6 +549,7 @@ mod tests {
         assert!(signed_invite("glaux2:signed-card"));
         assert!(!signed_invite("glaux1:unsigned-card"));
         assert!(!signed_invite("glaux2:"));
+        assert!(signed_invite("glaux4:signed-card"));
         assert!(!signed_invite(&format!("glaux2:{}", "a".repeat(1024))));
         assert!(Status::read(json!({"enabled":false,"invite":"glaux1:unsigned-card"})).is_none());
     }
@@ -624,6 +632,9 @@ mod tests {
         let found = Status::read(json!({"enabled":true,"auto":true,"reach":"router","carrier_nat":false,
             "listen":"0.0.0.0:41000","advertise":"203.0.113.7:41000"}));
         assert!(found.is_some_and(|found| found.auto && found.reach == "router"));
+        let more = Status::read(json!({"enabled":true,"auto":true,"reach":"router","listen":"0.0.0.0:41000",
+            "advertise":"203.0.113.7:41000","also":["[2a01:4f8::7]:41000","<i>"]}));
+        assert!(more.is_some_and(|more| more.also == "[2a01:4f8::7]:41000"));
         let odd = Status::read(json!({"enabled":true,"auto":true,"reach":"<b>","listen":"0.0.0.0:41000"}));
         assert!(odd.is_some_and(|odd| odd.reach.is_empty()));
         for (listen, advert) in [

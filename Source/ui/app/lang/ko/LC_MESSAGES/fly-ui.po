@@ -6789,3 +6789,9 @@ msgstr "주소 직접 입력"
 #. runtime
 msgid "The wallet is still looking for an address your contact can reach. Try again in a few seconds."
 msgstr "상대방이 접속할 수 있는 주소를 아직 찾는 중입니다. 몇 초 후 다시 시도하세요."
+
+msgid "Also in the invitation"
+msgstr "초대에 함께 들어가는 주소"
+
+msgid "Contacts in the same local network are found by themselves."
+msgstr "같은 로컬 네트워크의 상대방은 자동으로 찾습니다."

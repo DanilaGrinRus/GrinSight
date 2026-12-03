@@ -6789,3 +6789,9 @@ msgstr "Saisir l’adresse à la main"
 #. runtime
 msgid "The wallet is still looking for an address your contact can reach. Try again in a few seconds."
 msgstr "Le portefeuille cherche encore une adresse où votre contact peut vous joindre. Réessayez dans quelques secondes."
+
+msgid "Also in the invitation"
+msgstr "Aussi dans l’invitation"
+
+msgid "Contacts in the same local network are found by themselves."
+msgstr "Les contacts du même réseau local sont trouvés d’eux-mêmes."

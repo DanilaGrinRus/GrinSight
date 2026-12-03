@@ -2830,6 +2830,12 @@ component GlauxSheet inherits Sheet {
         color: (Glaux.reach == "public" || Glaux.reach == "router") ? Theme.state-ok : Glaux.reach == "searching" ? Theme.muted : Theme.warn;
         wrap: word-wrap;
     }
+    if Glaux.enabled && Glaux.auto && Glaux.also != "": Muted {
+        text: @tr("Also in the invitation") + ": " + Glaux.also; wrap: word-wrap;
+    }
+    if Glaux.enabled && Glaux.auto: Muted {
+        text: @tr("Contacts in the same local network are found by themselves."); wrap: word-wrap;
+    }
     if Glaux.enabled && Glaux.auto && Glaux.carrier-nat: Muted {
         text: @tr("Your provider shares one outside address among many customers, so a port on your router does not help.");
         color: Theme.warn; wrap: word-wrap;

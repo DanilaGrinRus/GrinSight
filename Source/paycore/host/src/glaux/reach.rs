@@ -56,6 +56,8 @@ impl Way {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Found {
     pub(crate) endpoint: Option<(SocketAddr, Way)>,
+    /// A public IPv6 address besides an IPv4 one, for contacts that have it.
+    pub(crate) also: Vec<SocketAddr>,
     pub(crate) searching: bool,
     /// The router gave an address that is itself behind the provider's NAT.
     pub(crate) carrier_nat: bool,
@@ -127,7 +129,11 @@ fn keep_reachable(port: u16, found: &Mutex<Found>, stop: &AtomicBool) {
             break;
         }
         if let Ok(mut f) = found.lock() {
-            *f = Found { endpoint: next, searching: false, carrier_nat };
+            let also = match next {
+                Some((_, Way::Public | Way::Router)) => public_v6_address(port).into_iter().collect(),
+                _ => Vec::new(),
+            };
+            *f = Found { endpoint: next, also, searching: false, carrier_nat };
         }
         // Renew the router port at half its lease, and look again from time
         // to time in case the address or the router changed.
@@ -174,6 +180,13 @@ fn search(port: u16, opened: &mut Option<Opened>, stop: &AtomicBool) -> (Option<
         return (Some((SocketAddr::from((ip, port)), Way::Ipv6)), carrier_nat);
     }
     (local_v4.map(|ip| (SocketAddr::from((ip, port)), Way::Local)), carrier_nat)
+}
+
+fn public_v6_address(port: u16) -> Option<SocketAddr> {
+    match route_address(SocketAddr::from((Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 1), 9)))? {
+        IpAddr::V6(ip) if public_v6(ip) => Some(SocketAddr::from((ip, port))),
+        _ => None,
+    }
 }
 
 /// The address this computer would use to reach `probe`. Nothing is sent.
