@@ -1,38 +1,40 @@
 <p align="center"><a href="README.md">English</a> · <b>Русский</b> · <a href="https://danilagrinrus.github.io/GrinSight/">Сайт</a> · <a href="https://t.me/grinsightwallet">Telegram</a></p>
 
-# GrinSight 0.4.9B
+# GrinSight 0.4.9C
 
 Лёгкий кошелёк Grin, который сам проверяет цепь на вашем устройстве. Он проверяет заголовки и доказательство работы, историю до точки старта (выборкой по накопленной работе, по схеме FlyClient), состояние, от которого зависят ваши монеты, и каждый новый блок. Вершину подтверждают публичные ноды разных операторов. Своя полная нода не нужна, консенсус Grin не меняется.
 
 <p align="center">
-  <img src="site/shot-main-ru.png" width="800" alt="Главное окно GrinSight 0.4.9B в теме «Прибор», учебные данные">
+  <img src="site/shot-main-ru.png" width="800" alt="Главное окно GrinSight 0.4.9C в теме «Прибор», учебные данные">
 </p>
 
 ## Скачать
 
 | Система | Пакет |
 |---|---|
-| Windows 10/11 x64 | [Установщик](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9B/GrinSight-0.4.9B-windows-x64-setup.exe) · [Переносная версия](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9B/GrinSight-0.4.9B-windows-x64-portable.exe) |
-| macOS 11+, Apple silicon и Intel, без мостов Tor | [DMG](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9B/GrinSight-0.4.9B-macos-universal.dmg) |
-| Linux x86_64, glibc 2.28+ | [.deb](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9B/GrinSight-0.4.9B-linux-amd64.deb) · [.rpm](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9B/GrinSight-0.4.9B-linux-x86_64.rpm) · [.tar.gz](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9B/GrinSight-0.4.9B-linux-x86_64.tar.gz) |
-| Android 8+, arm64 | [APK](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9B/GrinSight-0.4.9B-android-arm64.apk) |
+| Windows 10/11 x64 | [Установщик](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9C/GrinSight-0.4.9C-windows-x64-setup.exe) · [Переносная версия](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9C/GrinSight-0.4.9C-windows-x64-portable.exe) |
+| macOS 11+, Apple silicon и Intel, без мостов Tor | [DMG](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9C/GrinSight-0.4.9C-macos-universal.dmg) |
+| Linux x86_64, glibc 2.28+ | [.deb](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9C/GrinSight-0.4.9C-linux-amd64.deb) · [.rpm](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9C/GrinSight-0.4.9C-linux-x86_64.rpm) · [.tar.gz](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9C/GrinSight-0.4.9C-linux-x86_64.tar.gz) |
+| Android 8+, arm64 | [APK](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9C/GrinSight-0.4.9C-android-arm64.apk) |
 
-[Все файлы выпуска](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.4.9B) · [SHA256SUMS.txt](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9B/SHA256SUMS.txt) · [SHA256SUMS.txt.sig](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9B/SHA256SUMS.txt.sig) · [Исходники тега](https://github.com/DanilaGrinRus/GrinSight/archive/refs/tags/v0.4.9B.zip)
+[Все файлы выпуска](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.4.9C) · [SHA256SUMS.txt](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9C/SHA256SUMS.txt) · [SHA256SUMS.txt.sig](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9C/SHA256SUMS.txt.sig) · [Исходники тега](https://github.com/DanilaGrinRus/GrinSight/archive/refs/tags/v0.4.9C.zip)
 
 Пакеты не подписаны сертификатами Microsoft и Apple, поэтому Windows покажет «неизвестный издатель». Список SHA-256 подписан ключом Ed25519 автора. Встроенное обновление отключено: ставьте новую версию поверх старой, кошелёк и история сохранятся. Подпись APK та же, что у прежних выпусков.
 
-## Что нового в 0.4.9, 0.4.9A и 0.4.9B
+## Что нового в 0.4.9, 0.4.9A, 0.4.9B и 0.4.9C
 
 - **Тема «Прибор».** Шкала проверки цепи над балансом и лампы Tor и Nostr: зелёные, только когда действительно работают, и с подсказкой на каждый случай. Четыре расцветки: голубая, «Мёд», чёрно-белая с золотом и «Изумруд».
 - **Связь.** Цепь снова синхронизируется напрямую, а платежи и сообщения идут через Tor; «Синхронизировать цепочку Grin тоже через Tor» — переключатель для тех, кому это нужно. Проверка подключения запоминает каталог Tor и даёт Snowflake столько времени, сколько нужно на первый запуск. Tor и Nostr — в одном окне «Сеть».
 - **Платежи контактам.** Сумма и «Отправить»; комиссия, выбор выходов и другие способы — в «Все варианты». Запрос GRIN у контакта — счётом.
 - **Вход.** Главное окно открывается сразу с последним известным балансом, пока цепь ещё проверяется; отправка ждёт проверки. Быстрый выход и вход больше не зависает на «Открываю…».
 - **Цепь.** Состояние, от которого кошелёк ведёт цепь, собирается заново примерно раз в неделю, поэтому запуск и файл блоков больше не растут без конца.
+- **Телефон.** Четыре раздела внизу, окна выезжают снизу, а 24 слова набираются клавишами самого кошелька, так что клавиатура телефона их не видит. Под последними операциями — переходы в одно нажатие: биржа, доска, выходы, связь. Скриншоты разрешены, кроме страниц пароля и слов.
+- **Несколько кошельков рядом**, у каждого свой пароль и свои 24 слова, на телефоне и на компьютере.
 - **Доска объявлений** (выключена по умолчанию). Объявления через Nostr, каждое подписано новым ключом, с доказательством работы.
-- **Обмен через OrkoSwap** (выключен по умолчанию). Вход с 2FA, ввод и вывод обычными платежами кошелька, биржа только через Tor. На время сделки деньги у биржи, это не атомарный обмен.
+- **Обмен через OrkoSwap** (выключен по умолчанию). Вход с 2FA, стакан, лимитные ордера, которые можно снять, ввод и вывод обычными платежами кошелька. Связь с биржей идёт через Tor; кошелёк, работающий без Tor, ходит к ней напрямую только с отдельным разрешением. На время сделки деньги у биржи, это не атомарный обмен.
 - **Другие монеты** (выключены по умолчанию). Адреса для приёма TRON и Solana из тех же 24 слов.
 
-[Заметки к выпуску](Documents/RELEASE-0.4.9B.md)
+[Заметки к выпуску](Documents/RELEASE-0.4.9C.md)
 
 ## Как пользоваться
 
