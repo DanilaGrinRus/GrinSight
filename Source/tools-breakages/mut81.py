@@ -23,8 +23,8 @@ CASES = [
          'let amount = entered;'),
     ]),
     ('wallet', CORPUS, 'the preview substitutes a separate fixed fee calculation', [
-        (CORE, '}).map(|(quote, _)| quote)',
-         '}).map(|(mut quote, _)| { quote.fee = grin_core::libtx::tx_fee(1, 2, 1); quote })'),
+        (CORE, '}, expired).map(|(quote, _)| quote)',
+         '}, expired).map(|(mut quote, _)| { quote.fee = grin_core::libtx::tx_fee(1, 2, 1); quote })'),
     ]),
     ('wallet', LIMITS, 'an inclusive amount equal to the fee is accepted', [
         (SELECTION, '(self.entered > fee).then_some(self.entered)?',
@@ -45,7 +45,7 @@ CASES = [
     ]),
     ('ui', (*CONTACTS, 'send_contact_tests::by_hand_prevents_opening_the_contact_picker'),
      'manual delivery leaves the contact option enabled', [
-         (SHEET, 'selectable: !root.by-hand && !root.busy;', 'selectable: !root.busy;'),
+         (SHEET, 'selectable: !root.by-hand && !root.busy && !root.retrying;', 'selectable: !root.busy && !root.retrying;'),
     ]),
 ]
 

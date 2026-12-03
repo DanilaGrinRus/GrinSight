@@ -9,12 +9,12 @@ from header_proofs_probe import run_case
 CLI = ['--test', 'probe_cli']
 NETWORK = ['--features', 'test-net', '--test', 'old']
 SYNC = 'standard_wallet_sync_ignores_unsolicited_header_proofs'
-CONNECT = 'Peer::connect(conn, Capabilities::UNKNOWN, Difficulty::from_num(work), nowhere, &handshake, adapter)'
+CONNECT = 'Peer::connect_to(conn, Capabilities::UNKNOWN, Difficulty::from_num(work), nowhere, PeerAddr(addr), &handshake, adapter)'
 CONNECT_RESULT = CONNECT + '\n                        .map(Arc::new)\n                        .map_err(|e| handshake_error(&e).to_string())'
 
 # This deliberate regression can send only to the local peer used by the test.
 REQUEST_AFTER_HANDSHAKE = '''let mut wire = conn.try_clone().map_err(|e| e.to_string())?;
-                    let peer = Peer::connect(conn, Capabilities::UNKNOWN, Difficulty::from_num(work), nowhere, &handshake, adapter)
+                    let peer = Peer::connect_to(conn, Capabilities::UNKNOWN, Difficulty::from_num(work), nowhere, PeerAddr(addr), &handshake, adapter)
                         .map_err(|e| handshake_error(&e).to_string())?;
                     if addr.ip().is_loopback() {
                         use grin_core::ser;

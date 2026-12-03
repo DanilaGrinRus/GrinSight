@@ -76,9 +76,8 @@ def output(command):
 
 
 def unsafe_uninstall(anchors):
-    prior = subprocess.check_output(
-        ["git", "show", "f79cf84:Source/installer/grinsight.iss"], cwd=SOURCE.parent
-    )
+    # the installer of f79cf84, kept as a file: a clone of this repository has no such commit
+    prior = (SOURCE / "installer" / "prior" / "grinsight-f79cf84.iss").read_bytes()
     if b"[UninstallDelete]" in prior:
         return False
     if anchors:

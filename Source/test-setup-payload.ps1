@@ -4,7 +4,7 @@ param([Parameter(Mandatory)][string]$ExtractedApp, [Parameter(Mandatory)][string
 $ErrorActionPreference='Stop'
 $app=(Get-Item -LiteralPath $ExtractedApp).FullName
 $files=@{}
-foreach ($name in 'GrinSight.exe','bin\grinsight-host.exe','bin\grinsight-chain.exe','bin\grinsight-mailbox.exe','bin\grinsight-onion.exe','bin\lyrebird.exe','FONT-LICENSES.txt','LICENSE-lyrebird.txt','LICENSE-GPL-3.0.txt') {
+foreach ($name in 'GrinSight.exe','bin\grinsight-host.exe','bin\grinsight-chain.exe','bin\grinsight-mailbox.exe','bin\grinsight-onion.exe','bin\grinsight-board.exe','bin\grinsight-exchange.exe','bin\lyrebird.exe','FONT-LICENSES.txt','LICENSE-lyrebird.txt','LICENSE-GPL-3.0.txt') {
     $files[$name] = Join-Path $Runtime $name
 }
 foreach ($name in 'README.txt','installed.txt','SHA256SUMS.txt') { $files[$name]=Join-Path $SetupExtra $name }

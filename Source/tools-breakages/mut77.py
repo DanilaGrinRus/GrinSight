@@ -13,8 +13,9 @@ UI = ('ui/app', ['--lib', '--features', 'layout-audit',
 FILES = 'chain/fly-chain/src/'
 CASES = [
     ('chain', (*CHAIN, PAIR_TEST), 'an extension replaces the recipient start', [
-        (FILES + 'bootstrap/waypoint.rs', 'check_recipient(net, root, pair)?;\n    let target = root.join(WAYPOINT);',
-         'check_recipient(net, root, pair)?;\n    let target = root.join(export::IMPORT);'),
+        (FILES + 'bootstrap/waypoint.rs',
+         'return Err(invalid("expected a waypoint"));\n    }\n    let target = root.join(WAYPOINT);',
+         'return Err(invalid("expected a waypoint"));\n    }\n    let target = root.join(export::IMPORT);'),
     ]),
     ('chain', (*CHAIN, BRANCH_TEST), 'a conflicting branch is selected', [
         (FILES + 'node.rs', 'self.selected && !self.waypoint.conflict() && seconds.is_some()',

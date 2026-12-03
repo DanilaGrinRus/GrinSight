@@ -46,8 +46,8 @@ CASES = [
     ]),
     ("chain", (*CHAIN, "bootstrap::tests::genesis_rotation_keeps_headers_for_immature_coinbase_rejection"),
      "rotation loses the coinbase maturity header", [
-        ("chain/fly-chain/src/bootstrap.rs", "let target = crate::node::maturity_floor(archive_height(chain.tip().height));",
-         "let target = archive_height(chain.tip().height);"),
+        ("chain/fly-chain/src/bootstrap.rs", "let target = crate::node::maturity_floor(archive.min(floor));",
+         "let target = archive.min(floor);"),
     ]),
     # K242 replaces the applied-with-gap behavior. Its regression is in mut85 case 1.
     ("chain", ("chain/fly-chain", ["--features", "test-net", "--test", "old",

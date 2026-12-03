@@ -431,8 +431,14 @@ mod tests {
     }
 
     fn committed(dir: &Path) -> TestResult<Vec<u8>> {
+        committed_from(dir, &fly_chain_state::testkit::Source::thin(40).headers())
+    }
+
+    /// The same, from headers the test keeps: the test kit makes another
+    /// chain at every call, and a source that is to serve this history has
+    /// to be given these headers and no others.
+    fn committed_from(dir: &Path, h: &[BlockHeader]) -> TestResult<Vec<u8>> {
         let net = Net::Automated;
-        let h = fly_chain_state::testkit::Source::thin(40).headers();
         let mut log = File::create(dir.join(LOG)).checked()?;
         let mut verifier = GenesisVerifier::new(net).checked()?;
         for header in h.get(..=20).checked()? {
@@ -479,14 +485,15 @@ mod tests {
         let root = tempfile::tempdir().checked()?;
         let dir = generation(root.path(), true);
         fs::create_dir(&dir).checked()?;
-        let record = committed(&dir)?;
+        let history = fly_chain_state::testkit::Source::thin(40).headers();
+        let record = committed_from(&dir, &history)?;
         let tip = checkpoint::check(&record, net).checked()?;
         prepare_reuse(net, &dir).checked()?;
         let old = fs::read_dir(&dir).checked()?.filter_map(Result::ok)
             .find(|e| e.file_name().to_string_lossy().starts_with(PREVIOUS)).checked()?.path();
         assert!(old.join(LOG).is_file());
         assert!(!dir.join(LOG).exists());
-        let (events, peer, _) = source(fly_chain_state::testkit::Source::thin(40).headers(), false);
+        let (events, peer, _) = source(history, false);
         let state = TransferState { view: &Arc::default(), stop: &AtomicBool::new(false) };
         retry_previous(net, root.path(), &dir, &events, &state).checked()?;
         drop(events);
@@ -502,7 +509,8 @@ mod tests {
         let net = Net::Automated;
         let root = tempfile::tempdir().checked()?;
         let dir = root.path();
-        let record = committed(dir)?;
+        let history = fly_chain_state::testkit::Source::thin(40).headers();
+        let record = committed_from(dir, &history)?;
         let starting = checkpoint::check(&record, net).checked()?;
         let published = dir.join("history-exports").join(export::export_name(net, starting.height(), starting.hash()));
         let (offline, unavailable) = sync_channel(1);
@@ -521,7 +529,7 @@ mod tests {
         assert_eq!(checkpoint::check(&compact::State::read(dir, net).checked()?.checked()?.anchor.bytes, net).checked()?.hash(), starting.hash());
         assert!(prefix_dir(dir).checked()?.join(super::super::index::INDEX).exists());
         assert!(!published.exists());
-        let (events, peer, count) = source(fly_chain_state::testkit::Source::thin(40).headers(), true);
+        let (events, peer, count) = source(history, true);
         let state = TransferState { view: &view, stop: &AtomicBool::new(false) };
         perform(net, dir, dir, &record, &events, &runs::Traffic::default(), &state).checked()?;
         drop(events);

@@ -52,10 +52,11 @@ if ($CurrentOnly) {
 } elseif ($PriorInstallerFile) {
     Check-Uninstall (Get-Content -LiteralPath $PriorInstallerFile -Raw) 'Prior installer fixture'
 } else {
+    # The installers of these two commits of the earlier repository, kept as
+    # files: this repository does not have the commits.
     foreach ($commit in @('f79cf84', '75f96de')) {
-        $prior = & git -C $repo show ("{0}:Source/installer/grinsight.iss" -f $commit)
-        if ($LASTEXITCODE -ne 0) { throw "Could not read installer from $commit." }
-        Check-Uninstall ($prior -join [Environment]::NewLine) $commit
+        $prior = Get-Content -LiteralPath (Join-Path $PSScriptRoot "prior\grinsight-$commit.iss") -Raw
+        Check-Uninstall $prior $commit
     }
 }
 
