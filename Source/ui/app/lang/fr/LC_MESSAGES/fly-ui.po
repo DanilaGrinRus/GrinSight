@@ -4954,6 +4954,12 @@ msgstr "Confirmer le changement d’adresse"
 msgid "Copy link"
 msgstr "Copier le lien"
 
+msgid "Copy the card"
+msgstr "Copier la carte"
+
+msgid "The card is a short text. Someone with GrinSight pastes it, takes it from a file or scans the QR code with a phone; no website is needed."
+msgstr "La carte est un court texte. Une personne qui a GrinSight le colle, le prend dans un fichier ou scanne le code QR avec un téléphone ; aucun site web n’est nécessaire."
+
 #. runtime
 msgid "Could not open Android sharing. You can copy the link."
 msgstr "Impossible d’ouvrir le menu de partage Android. Vous pouvez copier le lien."

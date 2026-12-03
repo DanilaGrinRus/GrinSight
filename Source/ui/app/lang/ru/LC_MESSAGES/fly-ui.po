@@ -2169,6 +2169,12 @@ msgstr "Подтвердить смену адреса"
 msgid "Copy link"
 msgstr "Скопировать ссылку"
 
+msgid "Copy the card"
+msgstr "Скопировать визитку"
+
+msgid "The card is a short text. Someone with GrinSight pastes it, takes it from a file or scans the QR code with a phone; no website is needed."
+msgstr "Визитка — короткий текст. Человек с GrinSight вставляет его, берёт из файла или сканирует QR-код телефоном; сайт не нужен."
+
 msgid "Create a Nostr message key in My details to make a contact card."
 msgstr "Создайте ключ сообщений Nostr в «Моих реквизитах», чтобы сделать визитку."
 

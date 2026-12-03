@@ -4954,6 +4954,12 @@ msgstr "アドレス変更を確定"
 msgid "Copy link"
 msgstr "リンクをコピー"
 
+msgid "Copy the card"
+msgstr "カードをコピー"
+
+msgid "The card is a short text. Someone with GrinSight pastes it, takes it from a file or scans the QR code with a phone; no website is needed."
+msgstr "カードは短いテキストです。GrinSight を持つ人は、それを貼り付けるか、ファイルから読み込むか、電話で QR コードを読み取ります。ウェブサイトは不要です。"
+
 #. runtime
 msgid "Could not open Android sharing. You can copy the link."
 msgstr "Android の共有メニューを開けませんでした。リンクはコピーできます。"

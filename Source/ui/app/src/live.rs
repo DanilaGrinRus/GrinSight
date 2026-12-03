@@ -4228,6 +4228,16 @@ fn wire_files(app: &App) {
             Err(e) => file_words(e).into(),
         }
     });
+    // 0.5.0: one's own contact card as a text file of the same folder
+    files.on_save_card(|text| {
+        let Some(dir) = slatepack_dir() else {
+            return tr("The wallet's folder is not known", "Папка кошелька неизвестна").into();
+        };
+        match crate::files::save_card(&dir, &text, std::time::SystemTime::now()) {
+            Ok(path) => fill(tr("Saved: {}", "Сохранено: {}"), &[&path.to_string_lossy()]).into(),
+            Err(e) => file_words(e).into(),
+        }
+    });
     // O61: the QR code of a text the window shows, as a picture in the same folder
     files.on_save_qr(|text| {
         let Some(dir) = slatepack_dir() else {

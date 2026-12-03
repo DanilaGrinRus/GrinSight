@@ -1955,6 +1955,9 @@ export component ContactSheet inherits Sheet {
     can-close: !root.busy;
     callback add(string, string, string);
     callback paste-card(string);
+    // 0.5.0: the files of the wallet's folder a card can be taken from
+    private property <bool> card-picking: false;
+    private property <[string]> card-files;
     in property <bool> card-filled;
     in property <bool> name-shortened;
     in property <string> duplicate;
@@ -1999,6 +2002,27 @@ export component ContactSheet inherits Sheet {
             card-clipboard.paste();
             root.paste-card(card-clipboard.text);
             card-clipboard.text = "";
+        }
+    }
+    // 0.5.0: a card someone saved as a file and passed on, from the wallet's folder
+    if !root.editing: Btn {
+        size: S;
+        text: root.card-picking ? @tr("Close the list") : @tr("From a file");
+        enabled: !root.busy;
+        clicked => {
+            if (root.card-picking) { root.card-picking = false; } else { root.card-files = Files.list(); root.card-picking = true; }
+        }
+    }
+    if !root.editing && root.card-picking: VerticalLayout {
+        spacing: 4px;
+        if root.card-files.length == 0: Muted { text: @tr("No files yet. Put a .txt or .slatepack file into this folder: ") + Files.folder; font-size: 12px; wrap: word-wrap; }
+        for name[i] in root.card-files: Btn {
+            size: S;
+            text: name;
+            clicked => {
+                root.card-picking = false;
+                root.paste-card(Files.load(i));
+            }
         }
     }
     card-clipboard := TextInput { width: 0px; height: 0px; visible: false; }

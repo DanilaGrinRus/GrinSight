@@ -4954,6 +4954,12 @@ msgstr "주소 변경 확인"
 msgid "Copy link"
 msgstr "링크 복사"
 
+msgid "Copy the card"
+msgstr "카드 복사"
+
+msgid "The card is a short text. Someone with GrinSight pastes it, takes it from a file or scans the QR code with a phone; no website is needed."
+msgstr "카드는 짧은 텍스트입니다. GrinSight가 있는 사람은 이를 붙여넣거나 파일에서 가져오거나 휴대폰으로 QR 코드를 스캔합니다. 웹사이트는 필요 없습니다."
+
 #. runtime
 msgid "Could not open Android sharing. You can copy the link."
 msgstr "Android 공유 창을 열지 못했습니다. 링크를 복사할 수 있습니다."

@@ -100,6 +100,59 @@ fn requisites_preview_is_readable(app: &App, width: u16) -> TestResult {
     Ok(())
 }
 
+/// 0.5.0: the card is passed without the website: its own text goes to a
+/// file of the wallet's folder, and a file of that folder fills the editor.
+#[test]
+fn a_contact_card_goes_to_a_file_and_comes_back_from_one() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::a_contact_card_goes_to_a_file_and_comes_back_from_one")? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    let app = screen.open(360)?;
+    crate::set_language(&app, "en");
+    crate::live::wire_test_contact_cards(&app);
+    app.set_wallet_name("Wallet".into());
+    let address = fly_safe_display::address_of_key(&[1; 32], false);
+    app.set_address_full(address.as_str().into());
+    let saved = Rc::new(RefCell::new(String::new()));
+    let into_file = saved.clone();
+    app.global::<Files>().on_save_card(move |text| {
+        *into_file.borrow_mut() = text.to_string();
+        "Saved: contact-test.txt".into()
+    });
+    app.set_phone_tab(3);
+    screen.paint(360);
+    button(&app, "My contact card")?.invoke_accessible_default_action();
+    screen.paint(360);
+    button(&app, "QR code to a file")?;
+    button(&app, "To a file")?.invoke_accessible_default_action();
+    let own = saved.borrow().clone();
+    assert!(own.starts_with("grinsight:contact?v=1&"), "{own}");
+    assert!(!own.contains("https:"));
+
+    const OTHER: &str = "npub1ccz8l9zpa47k6vz9gphftsrumpw80rjt3nhnefat4symjhrsnmjs38mnyd";
+    let other = crate::contact_card::card_text("Other", OTHER, &address, false).checked()?;
+    let listed = Rc::new(Cell::new(0u32));
+    let count = listed.clone();
+    app.global::<Files>().on_list(move || {
+        count.set(count.get().saturating_add(1));
+        slint::ModelRc::new(slint::VecModel::from(vec![slint::SharedString::from("contact-other.txt")]))
+    });
+    app.global::<Files>().on_load(move |_| format!("{other}\n").into());
+    app.set_sheet(6);
+    screen.paint(360);
+    button(&app, "From a file")?.invoke_accessible_default_action();
+    assert_eq!(listed.get(), 1);
+    screen.paint(360);
+    button(&app, "contact-other.txt")?.invoke_accessible_default_action();
+    assert_eq!(app.get_contact_edit_name(), "Other");
+    assert_eq!(app.get_contact_edit_npub(), OTHER);
+    assert_eq!(app.get_contact_edit_address(), address.as_str());
+    assert!(app.get_contact_card_filled());
+    assert!(app.get_sheet_error().is_empty());
+    Ok(())
+}
+
 #[test]
 fn contact_card_clipboard_prefills_before_the_owner_saves() -> Result<(), Box<dyn std::error::Error>> {
     if !crate::package01_tests::in_layout_test_process("card_tests::contact_card_clipboard_prefills_before_the_owner_saves")? {
@@ -118,8 +171,10 @@ fn contact_card_clipboard_prefills_before_the_owner_saves() -> Result<(), Box<dy
     button(&app, "My contact card")?.invoke_accessible_default_action();
     assert_eq!(app.get_sheet(), 23);
     screen.paint(360);
-    button(&app, "Copy link")?.invoke_accessible_default_action();
+    button(&app, "Copy the card")?.invoke_accessible_default_action();
     let own_link = screen.clipboard.borrow().clone();
+    // 0.5.0: the card is the app's own text, no website
+    assert!(own_link.starts_with("grinsight:contact?v=1&"), "{own_link}");
     assert_eq!(crate::contact_card::paste(&own_link, false), Ok(crate::contact_card::Card {
         name: Some("Wallet".into()),
         key: KEY.into(),

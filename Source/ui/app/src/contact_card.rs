@@ -1,10 +1,14 @@
-//! Public contact card links. Opening one only fills an editor.
+//! Public contact cards. Opening one only fills an editor.
+//!
+//! 0.5.0: a card is passed as the app's own text `grinsight:contact?…` - as
+//! text, a file of the wallet's folder or a QR code - without the website.
+//! Links of the website made by older versions are still read.
 
 use fly_safe_display::{address, foreign_line, key_of_address};
 use url::form_urlencoded;
 
 pub(crate) const WEB: &str = "https://danilagrinrus.github.io/GrinSight/c/#";
-const APP: &str = "grinsight:contact?";
+pub(crate) const APP: &str = "grinsight:contact?";
 const ANDROID_AUTHORITY: &str = "grinsight://contact?";
 const NAME_MAX: usize = 40;
 pub(crate) const LINK_MAX: usize = 1024;
@@ -30,7 +34,19 @@ pub(crate) enum Error {
     OtherNetwork,
 }
 
+/// 0.5.0: the card as the app's own text, the same fields as the website's
+/// links of 0.4.9.
+pub(crate) fn card_text(name: &str, key: &str, grin: &str, testnet: bool) -> Option<String> {
+    Some(format!("{APP}{}", fields(name, key, grin, testnet)?))
+}
+
+/// The website's link of 0.4.9, for the tests that a pasted one is read.
+#[cfg(test)]
 pub(crate) fn web_link(name: &str, key: &str, grin: &str, testnet: bool) -> Option<String> {
+    Some(format!("{WEB}{}", fields(name, key, grin, testnet)?))
+}
+
+fn fields(name: &str, key: &str, grin: &str, testnet: bool) -> Option<String> {
     let name = card_name(name).ok()?;
     let (key, _) = nostr_public_key(key)?;
     let mut fields = form_urlencoded::Serializer::new(String::new());
@@ -38,7 +54,8 @@ pub(crate) fn web_link(name: &str, key: &str, grin: &str, testnet: bool) -> Opti
     if !grin.is_empty() {
         fields.append_pair("a", &wallet_address(grin, testnet).ok()?);
     }
-    Some(format!("{WEB}{}", fields.finish()))
+    let text = fields.finish();
+    (APP.len().saturating_add(text.len()) <= LINK_MAX).then_some(text)
 }
 
 pub(crate) fn app_link(text: &str, testnet: bool) -> Result<Card, Error> {
@@ -212,6 +229,10 @@ mod tests {
         assert_eq!(paste(&url, false), Err(Error::OtherNetwork));
         let app = url.replacen(WEB, APP, 1);
         assert_eq!(app_link(&app, true), paste(&url, true));
+        // 0.5.0: the card's own text carries the same fields, no website
+        let text = card_text("Миша & 李+", KEY, &fly_safe_display::address_of_key(&[1; 32], true), true).ok_or("card text")?;
+        assert_eq!(text, app);
+        assert_eq!(paste(&format!("  {text}\n"), true), paste(&url, true));
         Ok(())
     }
 
@@ -235,8 +256,8 @@ mod tests {
         ] {
             assert_eq!(paste(&format!("{APP}{fields}"), false), Err(Error::Invalid));
         }
-        assert!(web_link(" ", KEY, "", false).is_none());
-        assert!(web_link("\u{202E}", KEY, "", false).is_none());
+        assert!(card_text(" ", KEY, "", false).is_none());
+        assert!(card_text("\u{202E}", KEY, "", false).is_none());
     }
 
     #[test]

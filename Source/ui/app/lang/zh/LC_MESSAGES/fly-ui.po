@@ -4954,6 +4954,12 @@ msgstr "确认更改地址"
 msgid "Copy link"
 msgstr "复制链接"
 
+msgid "Copy the card"
+msgstr "复制名片"
+
+msgid "The card is a short text. Someone with GrinSight pastes it, takes it from a file or scans the QR code with a phone; no website is needed."
+msgstr "名片是一段短文本。有 GrinSight 的人可以粘贴它、从文件读取，或用手机扫描二维码；不需要网站。"
+
 #. runtime
 msgid "Could not open Android sharing. You can copy the link."
 msgstr "无法通过 Android 发送。您可以复制链接。"

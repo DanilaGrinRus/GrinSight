@@ -76,6 +76,11 @@ fn named(what: &str, ending: &str, secs: u64) -> String {
     format!("{what}-{y:04}{mo:02}{d:02}-{h:02}{mi:02}{s:02}.{ending}")
 }
 
+/// 0.5.0: the name of a contact card saved at `secs`.
+pub(crate) fn card_name_at(secs: u64) -> String {
+    named("contact", "txt", secs)
+}
+
 /// O61: save the picture of a QR code as a new file of `dir`. Nothing is
 /// ever written over. The picture is of a text the window already shows.
 pub(crate) fn save_qr(dir: &Path, png: &[u8], now: SystemTime) -> Result<PathBuf, FileError> {
@@ -113,6 +118,16 @@ fn plain_dir(dir: &Path) -> Result<(), FileError> {
 
 /// Save `text` as a new file of `dir`. Nothing is ever written over.
 pub(crate) fn save(dir: &Path, text: &str, now: SystemTime) -> Result<PathBuf, FileError> {
+    save_as(dir, text, now, name_at)
+}
+
+/// 0.5.0: save a contact card's text as a new file of `dir`, named
+/// `contact-…txt`: the list of files offers it like any text.
+pub(crate) fn save_card(dir: &Path, text: &str, now: SystemTime) -> Result<PathBuf, FileError> {
+    save_as(dir, text, now, card_name_at)
+}
+
+fn save_as(dir: &Path, text: &str, now: SystemTime, name: fn(u64) -> String) -> Result<PathBuf, FileError> {
     let text = text.trim();
     if text.is_empty() {
         return Err(FileError::Empty);
@@ -121,7 +136,7 @@ pub(crate) fn save(dir: &Path, text: &str, now: SystemTime) -> Result<PathBuf, F
     let secs = now.duration_since(SystemTime::UNIX_EPOCH).unwrap_or(Duration::ZERO).as_secs();
     // two texts in one second: the next second's name, and so on
     for step in 0..60u64 {
-        let path = dir.join(name_at(secs.saturating_add(step)));
+        let path = dir.join(name(secs.saturating_add(step)));
         match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
             Ok(mut file) => {
                 use std::io::Write;
@@ -235,6 +250,11 @@ mod tests {
         assert_eq!(load(&first).checked()?, "BEGINSLATEPACK. one. ENDSLATEPACK.");
         assert_eq!(save(&dir, " \n ", now), Err(FileError::Empty));
         assert_eq!(list(&dir).len(), 2);
+        // 0.5.0: a contact card goes to the same folder under its own name
+        let card = save_card(&dir, "grinsight:contact?v=1&n=A&k=npub1x\n", now).checked()?;
+        assert_eq!(card.file_name().checked()?, "contact-20261124-071205.txt");
+        assert_eq!(load(&card).checked()?, "grinsight:contact?v=1&n=A&k=npub1x");
+        assert_eq!(list(&dir).len(), 3);
         // a file where the folder should be
         let other = temp("blocked")?;
         std::fs::write(other.join(FOLDER), b"x").checked()?;

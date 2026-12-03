@@ -30,7 +30,8 @@ pub(crate) fn take() -> Option<String> {
 }
 
 pub(crate) fn share(link: &str) -> bool {
-    if link.len() > crate::contact_card::LINK_MAX || !link.starts_with(crate::contact_card::WEB) {
+    // 0.5.0: the card's own text, no website
+    if link.len() > crate::contact_card::LINK_MAX || !link.starts_with(crate::contact_card::APP) {
         return false;
     }
     PRIVATE_FILES.with(|dir| {

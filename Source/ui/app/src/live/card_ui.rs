@@ -8,7 +8,7 @@ pub(super) fn wire_owner(app: &App) {
         let network = with(|f| f.testnet).or_else(|| (!app.get_live()).then(|| {
             fly_safe_display::address(&address).is_ok_and(|grin| grin.testnet)
         }));
-        network.and_then(|testnet| contact_card::web_link(&name, &key, &address, testnet))
+        network.and_then(|testnet| contact_card::card_text(&name, &key, &address, testnet))
             .unwrap_or_default().into()
     });
     #[cfg(target_os = "android")]
