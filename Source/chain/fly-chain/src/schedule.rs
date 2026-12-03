@@ -61,7 +61,14 @@ pub struct Schedule<K> {
     deferred: Vec<Out<K>>,
     /// Every unreadable copy of a piece not taken yet, by its source.
     unreadable: Vec<(K, SocketAddr)>,
+    /// When the requests were last looked at for their age.
+    looked: Option<Instant>,
 }
+
+/// A gap this long between two looks means this program did not run (the
+/// computer slept, the phone froze the process): nobody was silent then.
+/// The looks come every fraction of a second while requests are out.
+pub(crate) const PAUSE: Duration = Duration::from_secs(if cfg!(feature = "test-net") { 6 } else { 40 });
 
 /// After this many unreadable copies of one piece, from whatever sources,
 /// the fault is this program's, and asking again only costs traffic.
@@ -82,6 +89,7 @@ impl<K: Copy + PartialEq> Schedule<K> {
             failed: Vec::new(),
             deferred: Vec::new(),
             unreadable: Vec::new(),
+            looked: None,
         }
     }
 
@@ -258,6 +266,12 @@ impl<K: Copy + PartialEq> Schedule<K> {
     /// Returns the peers that have now left [`MAX_SILENT`] requests in a
     /// row unanswered.
     pub fn expire(&mut self, now: Instant) -> Vec<SocketAddr> {
+        // After a pause of the whole program every request would be late at
+        // once and every peer would be dropped; they get a fresh wait instead.
+        if self.looked.is_some_and(|looked| now.saturating_duration_since(looked) > PAUSE) {
+            self.restart_waits(now);
+        }
+        self.looked = Some(now);
         let mut leave = Vec::new();
         let (late, waiting): (Vec<Out<K>>, Vec<Out<K>>) = std::mem::take(&mut self.out)
             .into_iter()
@@ -438,6 +452,29 @@ mod tests {
         assert_eq!(s.plan(t0, &wanted, &peers), vec![(addr(1), output(0))]);
         s.forget(addr(1));
         assert_eq!(s.plan(t0, &wanted, &[addr(2)]), vec![(addr(2), output(0))]);
+    }
+
+    #[test]
+    fn a_pause_of_the_program_does_not_make_peers_silent() {
+        let t0 = Instant::now();
+        let (a, b) = (addr(1), addr(2));
+        let mut s = Schedule::new();
+        let asked = s.plan(t0, &[1, 2, 3, 4], &[a, b]);
+        assert!(!asked.is_empty());
+        assert!(s.expire(t0 + Duration::from_millis(200)).is_empty());
+        // the computer slept far longer than any timeout
+        let woke = t0 + SEGMENT_TIMEOUT * 10;
+        assert!(s.expire(woke).is_empty());
+        assert!(!s.overdue(woke, |_| true), "the requests wait afresh");
+        // silence after waking is still silence: looked at in time, the
+        // requests come due a timeout after the wake
+        let half = woke + SEGMENT_TIMEOUT / 2;
+        assert!(s.expire(half).is_empty());
+        let due = woke + SEGMENT_TIMEOUT + Duration::from_millis(1);
+        assert!(due.saturating_duration_since(half) <= PAUSE);
+        assert!(s.overdue(due, |_| true));
+        s.expire(due);
+        assert!(!s.overdue(due, |_| true), "the late requests were given up");
     }
 
     #[test]
