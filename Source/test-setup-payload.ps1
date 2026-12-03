@@ -4,7 +4,11 @@ param([Parameter(Mandatory)][string]$ExtractedApp, [Parameter(Mandatory)][string
 $ErrorActionPreference='Stop'
 $app=(Get-Item -LiteralPath $ExtractedApp).FullName
 $files=@{}
-foreach ($name in 'GrinSight.exe','bin\grinsight-host.exe','bin\grinsight-chain.exe','bin\grinsight-mailbox.exe','bin\grinsight-onion.exe','bin\grinsight-board.exe','bin\grinsight-exchange.exe','bin\lyrebird.exe','FONT-LICENSES.txt','LICENSE-lyrebird.txt','LICENSE-GPL-3.0.txt') {
+# The exchange program is in a build made with -WithExchange only: the setup
+# has to carry it exactly when the files it was packed from do.
+$programs = @('GrinSight.exe','bin\grinsight-host.exe','bin\grinsight-chain.exe','bin\grinsight-mailbox.exe','bin\grinsight-onion.exe','bin\grinsight-board.exe','bin\lyrebird.exe')
+if (Test-Path -LiteralPath (Join-Path $Runtime 'bin\grinsight-exchange.exe')) { $programs += 'bin\grinsight-exchange.exe' }
+foreach ($name in ($programs + @('FONT-LICENSES.txt','LICENSE-lyrebird.txt','LICENSE-GPL-3.0.txt'))) {
     $files[$name] = Join-Path $Runtime $name
 }
 foreach ($name in 'README.txt','installed.txt','SHA256SUMS.txt') { $files[$name]=Join-Path $SetupExtra $name }
