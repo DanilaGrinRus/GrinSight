@@ -6639,3 +6639,7 @@ msgstr "NOUVEAU BLOC"
 #. runtime
 msgid "A new block is being added: a few seconds. Payments can be prepared and signed as usual."
 msgstr "Un nouveau bloc est en cours d'ajout : quelques secondes. Les paiements se préparent et se signent comme d'habitude."
+
+#. runtime
+msgid "The block took longer than expected, so nothing was signed. Agree again."
+msgstr "Le bloc a mis plus de temps que prévu : rien n’a été signé. Confirmez à nouveau."

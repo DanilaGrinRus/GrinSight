@@ -6639,3 +6639,7 @@ msgstr "新区块"
 #. runtime
 msgid "A new block is being added: a few seconds. Payments can be prepared and signed as usual."
 msgstr "正在加入新区块：只需几秒。付款可照常准备和签名。"
+
+#. runtime
+msgid "The block took longer than expected, so nothing was signed. Agree again."
+msgstr "区块加入耗时超出预期，因此未签名。请再次确认。"

@@ -668,6 +668,8 @@ struct Flow {
     /// A signature the owner gave while a new block was coming in: it is
     /// made when the block is in.
     deferred: Option<Deferred>,
+    /// When it was given: an agreement has an age (see [`AGREEMENT_HOLD`]).
+    deferred_at: Option<Given>,
     /// The window of a signed payment is opened to take it back: the
     /// question with the numbers is put at once.
     back_wanted: bool,
@@ -762,6 +764,7 @@ fn end_session() {
             f.tip_seen = BlockWatch::default();
             f.block_coming = false;
             f.deferred = None;
+            f.deferred_at = None;
             f.checkpoint_export_height = None;
             f.checkpoint_preview = None;
             f.retired_point_ack = None;
@@ -1671,7 +1674,44 @@ fn drop_deferred() {
     FLOW.with(|flow| {
         if let Ok(mut f) = flow.try_borrow_mut() {
             f.deferred = None;
+            f.deferred_at = None;
         }
+    });
+}
+
+/// How long an agreement given ahead of a block is kept. The window says
+/// "a few seconds". A block that takes longer than this, or a phone that
+/// slept or kept the wallet behind another app meanwhile, ends the
+/// agreement: nothing is signed and the owner is asked again.
+const AGREEMENT_HOLD: Duration = Duration::from_secs(30);
+
+/// When an agreement was given: by the clock that only runs while the
+/// device is awake, and by the clock on the wall, which also counts the time
+/// a phone slept.
+#[derive(Clone, Copy)]
+struct Given {
+    run: Instant,
+    wall: std::time::SystemTime,
+}
+
+impl Given {
+    fn now() -> Self {
+        Given { run: Instant::now(), wall: std::time::SystemTime::now() }
+    }
+
+    /// Within the hold by both clocks. A wall clock that went back says
+    /// nothing good about the time that passed: not fresh.
+    fn fresh(self, now: Given) -> bool {
+        now.run.saturating_duration_since(self.run) <= AGREEMENT_HOLD
+            && now.wall.duration_since(self.wall).is_ok_and(|passed| passed <= AGREEMENT_HOLD)
+    }
+}
+
+/// Keeps an agreement given ahead of a block, with the moment it was given.
+fn defer(what: Deferred) {
+    with(|f| {
+        f.deferred = Some(what);
+        f.deferred_at = Some(Given::now());
     });
 }
 
@@ -2170,6 +2210,10 @@ fn apply(app: &App, mut view: View) {
         if !with(|f| deferred.stands(sheet, f.send.as_ref(), f.invoice.as_ref())) {
             // another window, or the same window about another payment: nothing was agreed for it
             drop_deferred();
+        } else if !with(|f| f.deferred_at.is_some_and(|given| given.fresh(Given::now()))) {
+            // the same payment in the same window, but longer ago than the owner was told it would take
+            drop_deferred();
+            sheet_error(app, tr("The block took longer than expected, so nothing was signed. Agree again.", "Блок шёл дольше обычного, поэтому ничего не подписано. Подтвердите ещё раз."));
         } else if view.signing_wait == SigningWait::Ready {
             // taken before the wallet is asked, so a second look at the chain finds nothing to do again
             drop_deferred();
@@ -2185,7 +2229,7 @@ fn apply(app: &App, mut view: View) {
             }
         } else if !app.get_signing_soon() {
             // it is more than a block, or another reason: the window says what the wallet waits for
-            with(|f| f.deferred = None);
+            drop_deferred();
             app.set_sheet_busy(false);
         }
     }
@@ -3110,7 +3154,7 @@ fn pay_invoice(app: &App, flow: InvoiceFlow, again: bool) {
         // a new block is coming in: the agreement is taken now and kept until the block is in
         // only the wait the window called short: any other reason keeps the button closed
         if app.get_signing_soon() {
-            with(|f| f.deferred = Some(Deferred::Pay(flow)));
+            defer(Deferred::Pay(flow));
             app.set_sheet_busy(true);
             app.set_sheet_error(SharedString::new());
         }
@@ -3146,6 +3190,7 @@ fn close_sheet(app: &App) {
         f.issued = None;
         f.invoice_pending = None;
         f.deferred = None;
+        f.deferred_at = None;
     });
     card_ui::reset(app);
     app.set_sheet_busy(false);
@@ -3523,7 +3568,7 @@ fn sign_now(app: &App, direct: bool) {
         // only the wait the window called short: any other reason keeps the button closed
         if app.get_signing_soon() {
             // for this payment and no other
-            with(|f| f.deferred = Some(Deferred::Sign { op: flow.op, direct }));
+            defer(Deferred::Sign { op: flow.op, direct });
             app.set_sheet_busy(true);
             app.set_sheet_error(SharedString::new());
         }
@@ -3810,6 +3855,7 @@ fn install_rest(app: &App) {
             f.issued = None;
             // an agreement given ahead of a block goes with the window it was given in
             f.deferred = None;
+            f.deferred_at = None;
         });
         if let Some(app) = for_edit.upgrade() {
             card_ui::reset(&app);
@@ -6892,6 +6938,50 @@ mod signing_tests {
         assert!(pending().is_some());
         close_sheet(&app);
         assert!(pending().is_none());
+
+        // The agreement has an age. A block that takes longer than the owner
+        // was told, or a phone that slept meanwhile, ends it: nothing is
+        // signed, the window says so, and the owner is asked again.
+        app.set_sheet(3);
+        app.set_sheet_busy(false);
+        with(|f| f.send = Some(SendFlow { op: "cc".into(), slate_id: None }));
+        said(&app, SigningWait::Ready, chain("at_tip", 118, 118));
+        said(&app, SigningWait::CatchUp, chain("behind", 118, 119));
+        sign_now(&app, false);
+        assert!(pending().is_some());
+        let long_ago = AGREEMENT_HOLD.saturating_add(Duration::from_secs(1));
+        with(|f| f.deferred_at = f.deferred_at.and_then(|given| given.wall.checked_sub(long_ago).map(|wall| Given { run: given.run, wall })));
+        assert!(with(|f| f.deferred_at.is_some()));
+        said(&app, SigningWait::Ready, chain("at_tip", 119, 119));
+        assert!(pending().is_none());
+        assert!(!app.get_sheet_busy());
+        assert!(app.get_sheet_error().contains("nothing was signed"), "{}", app.get_sheet_error());
+        assert_eq!(asked(), ["aa", "bb", "invoice one"], "an agreement that grew old signs nothing");
+        // agreed to again at the tip, it is signed
+        app.set_sheet_error("".into());
+        sign_now(&app, false);
+        assert_eq!(asked(), ["aa", "bb", "invoice one", "cc"]);
+        Ok(())
+    }
+
+    /// An agreement given ahead of a block is fresh for half a minute by
+    /// both clocks, and never when the clock on the wall went back.
+    #[test]
+    fn an_agreement_ahead_of_a_block_grows_old() -> Result<(), Box<dyn std::error::Error>> {
+        let given = Given::now();
+        let later = |run: u64, wall: u64| -> Option<Given> {
+            Some(Given { run: given.run.checked_add(Duration::from_secs(run))?, wall: given.wall.checked_add(Duration::from_secs(wall))? })
+        };
+        assert!(given.fresh(given));
+        assert!(given.fresh(later(10, 10).ok_or("time")?));
+        assert!(given.fresh(later(30, 30).ok_or("time")?));
+        assert!(!given.fresh(later(31, 31).ok_or("time")?));
+        // the device slept: the running clock stood still, the wall did not
+        assert!(!given.fresh(later(2, 600).ok_or("time")?));
+        // the wall was set forward or back while the wallet waited
+        assert!(!given.fresh(later(31, 2).ok_or("time")?));
+        let back = Given { run: given.run, wall: given.wall.checked_sub(Duration::from_secs(5)).ok_or("time")? };
+        assert!(!given.fresh(back));
         Ok(())
     }
 

@@ -6639,3 +6639,7 @@ msgstr "新しいブロック"
 #. runtime
 msgid "A new block is being added: a few seconds. Payments can be prepared and signed as usual."
 msgstr "新しいブロックを追加しています（数秒）。支払いはいつもどおり作成・署名できます。"
+
+#. runtime
+msgid "The block took longer than expected, so nothing was signed. Agree again."
+msgstr "ブロックの追加に予想より時間がかかったため、署名は行われませんでした。もう一度確認してください。"
