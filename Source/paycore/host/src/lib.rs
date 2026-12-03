@@ -70,6 +70,7 @@ mod board_contact;
 mod board_identity;
 mod module_file;
 mod modules;
+mod senders;
 mod other_coins;
 #[cfg(feature = "exchange-orkoswap")]
 mod exchange;

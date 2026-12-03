@@ -8,6 +8,7 @@ use serde_json::{value::RawValue, Value};
 
 pub(super) struct Modules {
     board: crate::board::Service,
+    senders: crate::senders::Service,
     #[cfg(feature = "exchange-orkoswap")]
     exchange: crate::exchange::Service,
 }
@@ -25,6 +26,7 @@ impl Modules {
     pub(super) fn new(places: &Places, secrets: &Secrets) -> Self {
         Self {
             board: crate::board::Service::new(places, secrets),
+            senders: crate::senders::Service::new(places, secrets),
             #[cfg(feature = "exchange-orkoswap")]
             exchange: crate::exchange::Service::new(places, secrets),
         }
@@ -54,13 +56,16 @@ impl ProfileServices<HostBridge> for Modules {
                     }
                 }
             } else if request.method == "paycore.history" {
+                let raw = bridge.call(line);
                 #[cfg(feature = "exchange-orkoswap")]
-                {
-                    let raw = bridge.call(line);
-                    return self.exchange.decorate_history(&raw).or(Some(raw));
-                }
-                #[cfg(not(feature = "exchange-orkoswap"))]
-                return None;
+                let raw = self.exchange.decorate_history(&raw).unwrap_or(raw);
+                // 0.5.0: which contact delivered an incoming payment
+                return Some(self.senders.decorate_history(&raw).unwrap_or(raw));
+            } else if request.method == "paycore.delivery.reply" {
+                // the wallet answers as ever; the sender of a payment whose reply has gone is noted
+                let raw = bridge.call(line);
+                self.senders.replied(params, &raw, now());
+                return Some(raw);
             } else {
                 return None;
             };
@@ -74,9 +79,17 @@ impl ProfileServices<HostBridge> for Modules {
         events
     }
 
+    fn observe(&mut self, _bridge: &mut HostBridge, note: &str) {
+        self.senders.observe(note, now());
+    }
+
     fn pause_network(&mut self) {
         self.board.pause();
         #[cfg(feature = "exchange-orkoswap")]
         self.exchange.pause();
     }
+}
+
+fn now() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |since| since.as_secs())
 }

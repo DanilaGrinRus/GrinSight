@@ -379,6 +379,23 @@ struct IncomingRow {
     request_kept: bool,
     /// The block the wallet stood at when it was answered.
     made: Option<u64>,
+    /// 0.5.0: the contact whose delivery brought it, where the wallet process noted one.
+    from: Option<String>,
+}
+
+/// 0.5.0: a payment a contact delivered, as the wallet process noted it
+/// beside the wallet: the wallet's own record of an incoming payment names
+/// no sender, and unattended receive leaves no record at all.
+#[derive(Clone, Debug, Default)]
+struct ReceivedRow {
+    slate_id: String,
+    /// The transport key of the contact.
+    from: String,
+    value: u64,
+    /// When this wallet answered it, seconds of the device's clock.
+    at: u64,
+    /// Answered by unattended receive: there is no record to follow.
+    auto: bool,
 }
 
 /// Money of the wallet's own that came with no record of a payment (K194):
@@ -1207,6 +1224,7 @@ struct View {
     sends: Vec<SendRow>,
     /// Amount, abandoned, status, slate id.
     incoming: Vec<IncomingRow>,
+    received: Vec<ReceivedRow>,
     /// Own money that came with no record of a payment.
     found: Vec<FoundRow>,
     /// The wallet's unspent outputs (K195), and what is marked "not to be spent".
@@ -1464,6 +1482,16 @@ fn gather_from(
                 reply_kept: inc.get("reply_kept").and_then(Value::as_bool) == Some(true),
                 request_kept: inc.get("request_kept").and_then(Value::as_bool) == Some(true),
                 made: inc.get("made_height").and_then(Value::as_u64),
+                from: text(inc, "from"),
+            });
+        }
+        for got in h.get("received_from").and_then(Value::as_array).into_iter().flatten() {
+            view.received.push(ReceivedRow {
+                slate_id: text(got, "slate_id").unwrap_or_default(),
+                from: text(got, "from").unwrap_or_default(),
+                value: nano(field(got, "amount")),
+                at: got.get("at").and_then(Value::as_u64).unwrap_or(0),
+                auto: got.get("auto").and_then(Value::as_bool) == Some(true),
             });
         }
         if let Ok(o) = call("paycore.outputs.list", json!({})) {
@@ -2497,8 +2525,10 @@ fn apply(app: &App, mut view: View) {
             // the reply made to it is kept by the wallet and can be shown again
             refs.push(if !row.abandoned && row.reply_kept { OpRef::Reply(row.slate_id.clone()) } else { OpRef::None });
             let (label, tone) = incoming_words(row, view.history_tip, view.k_conf, view.sync.state.as_deref() != Some("at_tip"));
+            // 0.5.0: a payment a contact delivered carries the contact's name
+            let sender = row.from.as_deref().and_then(|key| contact_name(&f.contacts, key)).filter(|name| !name.is_empty());
             ops.push(Op {
-                who: if row.orkoswap { "OrkoSwap" } else { tr("Incoming", "Входящий") }.into(),
+                who: if row.orkoswap { "OrkoSwap".to_string() } else { sender.clone().unwrap_or_else(|| tr("Incoming", "Входящий").to_string()) }.into(),
                 sub: row.fee.map_or(label.clone(), |fee| format!("{label} · {}", fill(
                     tr("Network fee {} GRIN", "Комиссия сети {} GRIN"),
                     &[&amount(fee)],
@@ -2509,7 +2539,7 @@ fn apply(app: &App, mut view: View) {
                 cancel: 0, cancelled: row.abandoned && row.kernel_height.is_none(),
             });
             times.push(op_time(row.kernel_height, row.made, !row.abandoned));
-            extras.push((row.kernel_height, true, String::new()));
+            extras.push((row.kernel_height, true, sender.unwrap_or_default()));
         }
         // money that came with no record of a payment has its line too (K194)
         for row in &view.found {
@@ -2646,6 +2676,7 @@ fn apply(app: &App, mut view: View) {
         // O63: the contacts a payment to whom is in a block
         let paid: std::collections::BTreeSet<String> = view.sends.iter().filter(|row| row.state == "confirmed").filter_map(|row| row.to.clone()).collect();
         f.plaques = plaques(&view.sends, view.history_tip, now);
+        received_plaques(&mut f.plaques, &view.received, &view.incoming, view.history_tip, view.k_conf, view.sync.state.as_deref() != Some("at_tip"), now);
         let (contacts, seen_map, open_chat) = (&f.contacts, &mut f.seen, &f.chat);
         let mut activity = Vec::with_capacity(contacts.len());
         app.set_contacts(model(
@@ -2805,6 +2836,8 @@ pub(crate) struct Plaque {
     text: String,
     state: String,
     warn: bool,
+    /// 0.5.0: a payment from the contact stands on the contact's side.
+    incoming: bool,
 }
 
 /// The payments to contacts, per contact key (O75).
@@ -2823,9 +2856,37 @@ fn plaques(sends: &[SendRow], tip: Option<u64>, now: u64) -> std::collections::B
         let confirmed = row.state == "confirmed";
         let (state, _) = outgoing_caption(row, tip);
         let text = fill(tr("You sent {} GRIN", "Вы отправили {} GRIN"), &[&amount(row.amount)]);
-        out.entry(key.clone()).or_default().push(Plaque { at, text, state, warn: !confirmed });
+        out.entry(key.clone()).or_default().push(Plaque { at, text, state, warn: !confirmed, incoming: false });
     }
     out
+}
+
+/// 0.5.0: the payments contacts delivered, per contact key, added to the
+/// payments made to them. One the wallet has a record of says where it
+/// stands; one taken by unattended receive has no record and says only that.
+/// A payment that was let go without reaching a block is not shown.
+fn received_plaques(out: &mut std::collections::BTreeMap<String, Vec<Plaque>>, received: &[ReceivedRow], incoming: &[IncomingRow],
+    tip: Option<u64>, k_conf: u64, catching_up: bool, now: u64) {
+    for got in received {
+        if got.from.is_empty() || got.value == 0 {
+            continue;
+        }
+        let row = incoming.iter().find(|row| row.slate_id == got.slate_id);
+        if row.is_some_and(|row| row.abandoned && row.kernel_height.is_none()) {
+            continue;
+        }
+        let (state, warn) = match row {
+            Some(row) => (incoming_words(row, tip, k_conf, catching_up).0, row.kernel_height.is_none()),
+            None if got.auto => (tr("accepted automatically", "принят автоматически").to_string(), false),
+            None => (String::new(), false),
+        };
+        let at = match (row.and_then(|row| row.kernel_height), tip) {
+            (Some(h), Some(tip)) => now.saturating_sub(tip.saturating_sub(h).saturating_mul(60)),
+            _ => got.at.min(now),
+        };
+        let text = fill(tr("You received {} GRIN", "Вы получили {} GRIN"), &[&amount(got.value)]);
+        out.entry(got.from.clone()).or_default().push(Plaque { at, text, state, warn, incoming: true });
+    }
 }
 
 /// O75: how many of a contact's `count` messages are new. The first count
@@ -2855,7 +2916,7 @@ fn day_words(at: u64, now: u64) -> String {
 pub(crate) fn chat_view(lines: &[Said], pays: &[Plaque], now: u64, glaux: bool) -> Vec<ChatLine> {
     let mut events: Vec<(u64, ChatLine)> = lines.iter().map(|(out, at, words, state)| (*at, chat_line(*out, *at, words, state, now, glaux))).collect();
     for p in pays {
-        events.push((p.at, ChatLine { mine: true, text: p.text.clone().into(), when: when(p.at, now).into(), state: p.state.clone().into(), warn: p.warn, kind: 1 }));
+        events.push((p.at, ChatLine { mine: !p.incoming, text: p.text.clone().into(), when: when(p.at, now).into(), state: p.state.clone().into(), warn: p.warn, kind: 1 }));
     }
     // stable: messages of one moment keep their order
     events.sort_by_key(|(at, _)| *at);
@@ -7918,6 +7979,26 @@ mod snapshot_tests {
         assert_eq!(view.get(2).map(|l| l.text.as_str() == tr("Today", "Сегодня")), Some(true));
         assert_eq!(day_words(9 * day + 5, now), tr("Yesterday", "Вчера"));
         assert_eq!(day_words(2 * day, now), "03.01.1970");
+
+        // 0.5.0: what the contact sent stands in the same conversation, on the contact's side
+        let got = |slate: &str, from: &str, at: u64, auto: bool| ReceivedRow { slate_id: slate.into(), from: from.into(), value: 1_250_000_000, at, auto };
+        let kept = |slate: &str, kernel: Option<u64>, abandoned: bool| IncomingRow { slate_id: slate.into(), value: 1_250_000_000, kernel_height: kernel, abandoned, ..IncomingRow::default() };
+        let mut all = plaques(&[send(Some("k"), "confirmed", Some(990))], Some(1000), now);
+        received_plaques(&mut all,
+            &[got("in-block", "k", now - 5_000, false), got("auto", "k", now - 30, true), got("let-go", "k", now - 20, false), got("other", "j", now - 10, false), got("nobody", "", now, false)],
+            &[kept("in-block", Some(995), false), kept("let-go", None, true), kept("other", None, false)], Some(1000), 10, false, now);
+        let pays = all.get("k").cloned().unwrap_or_default();
+        assert_eq!(pays.iter().map(|p| p.incoming).collect::<Vec<_>>(), [false, true, true], "the one let go is not shown");
+        let in_block = pays.get(1).cloned().unwrap_or_default();
+        assert_eq!((in_block.at, in_block.warn), (now - 5 * 60, false), "its block gives its time");
+        assert!(in_block.text.contains("1.25"), "{}", in_block.text);
+        let auto = pays.get(2).cloned().unwrap_or_default();
+        assert_eq!((auto.at, auto.warn, auto.state.as_str()), (now - 30, false, tr("accepted automatically", "принят автоматически")));
+        assert!(all.get("j").is_some_and(|p| p.first().is_some_and(|p| p.incoming && p.warn)), "answered, not in a block yet");
+        assert!(!all.contains_key(""));
+        let view = chat_view(&lines, &pays, now, false);
+        let sides: Vec<(i32, bool)> = view.iter().filter(|l| l.kind == 1).map(|l| (l.kind, l.mine)).collect();
+        assert_eq!(sides, [(1, true), (1, false), (1, false)], "sent is mine, received is theirs");
     }
 
     /// K197: a payment being taken back, the payment that takes it back and

@@ -2518,17 +2518,22 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             }
             SlateStage::S1 => {
                 let glaux = self.mailboxes.is_current_glaux(&msg.id);
+                // 0.5.0: which payment the message carries, for whoever keeps a note of its sender
+                let about: Vec<(&'static str, Value)> = fly_paycore_wallet::slate_summary(&slate)
+                    .map(|sum| vec![
+                        ("slate_id", Value::String(hex(&sum.id))),
+                        ("amount", Value::String(sum.amount.to_string())),
+                    ])
+                    .unwrap_or_default();
                 // Auto-receive controls creating a reply. An already signed and
                 // saved reply keeps its original envelope across mode changes.
                 let stored = self.mailboxes.resend_reply(&msg.id);
                 let outcome = match stored {
                     Some(o) => o,
                     None if !auto_receive => {
-                        return Ok((
-                            "needs_approval",
-                            false,
-                            vec![("slate", Value::String(msg.text.clone()))],
-                        ));
+                        let mut fields = vec![("slate", Value::String(msg.text.clone()))];
+                        fields.extend(about);
+                        return Ok(("needs_approval", false, fields));
                     }
                     None => {
                         if !self.core.has_contact(&msg.from) {
@@ -2563,7 +2568,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     }
                 };
                 match outcome {
-                    Published::Accepted => Ok(("payment_answered", true, vec![])),
+                    Published::Accepted => Ok(("payment_answered", true, about)),
                     Published::Expired if glaux => Ok(("reply_window_expired", true, vec![])),
                     _ => Ok(("reply_pending", false, vec![])),
                 }

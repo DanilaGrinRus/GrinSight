@@ -555,7 +555,15 @@ fn payment_travels_by_itself_and_waits_for_the_user() -> TestResult {
     let st = status(&mut a, p.get("op").checked()?)?;
     assert_eq!((st.get("state").checked()?, st.get("reply_held").checked()?), (&json!("prepared"), &json!(false)));
 
-    assert_eq!(b.kinds()?, vec!["payment_answered"]);
+    // 0.5.0: unattended receive leaves no record of the payment; the event names it
+    let read = b.rpc("paycore.slate.read", json!({"slate": (*p.get("slate").checked()?)}))?.checked()?;
+    let answered = b.rpc("paycore.delivery.receive", json!({}))?.checked()?;
+    let events = answered.get("events").and_then(Value::as_array).checked()?;
+    assert_eq!(events.len(), 1);
+    let first = events.first().checked()?;
+    assert_eq!((first.get("kind").checked()?, first.get("slate_id").checked()?, first.get("amount").checked()?),
+        (&json!("payment_answered"), read.get("slate_id").checked()?, &json!((2 * GRIN).to_string())));
+    assert_eq!(first.get("from").and_then(Value::as_str).map(str::len), Some(64));
     assert!(b.kinds()?.is_empty(), "an answered message came again");
 
     let ev = a.rpc("paycore.delivery.receive", json!({}))?.checked()?;
@@ -1420,6 +1428,10 @@ fn an_incoming_payment_can_wait_for_approval() -> TestResult {
     let ev = b.rpc("paycore.delivery.receive", json!({}))?.checked()?;
     assert_eq!((*(*(*ev.get("events").checked()?).get(0).checked()?).get("kind").checked()?), "needs_approval");
     assert_eq!((*(*(*ev.get("events").checked()?).get(0).checked()?).get("slate").checked()?), (*p.get("slate").checked()?));
+    // 0.5.0: the event names the payment, for the note of who delivered it
+    let read = b.rpc("paycore.slate.read", json!({"slate": (*p.get("slate").checked()?)}))?.checked()?;
+    let first = (*(*ev.get("events").checked()?).get(0).checked()?).clone();
+    assert_eq!((first.get("slate_id").checked()?, first.get("amount").checked()?), (read.get("slate_id").checked()?, &json!(GRIN.to_string())));
     assert_eq!(b.sim.ops(), ops, "an unapproved payment was written");
     // it stays with the transport until the user decides
     b.restart()?;
