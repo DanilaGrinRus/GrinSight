@@ -55,8 +55,10 @@ struct Use {
 pub struct Schedule<K> {
     out: Vec<Out<K>>,
     peers: HashMap<SocketAddr, Use>,
-    /// Who last left a piece unanswered: asked last for it the next time.
+    /// The last source that timed out or gave an unreadable copy of a piece.
     failed: Vec<(K, SocketAddr)>,
+    /// A source whose answer we could not use. Only this piece waits.
+    deferred: Vec<Out<K>>,
 }
 
 impl<K: Copy + PartialEq> Default for Schedule<K> {
@@ -72,6 +74,7 @@ impl<K: Copy + PartialEq> Schedule<K> {
             out: Vec::new(),
             peers: HashMap::new(),
             failed: Vec::new(),
+            deferred: Vec::new(),
         }
     }
 
@@ -106,9 +109,9 @@ impl<K: Copy + PartialEq> Schedule<K> {
                 continue;
             }
             let avoid = self.failed.iter().find(|(failed, _)| failed == piece).map(|(_, addr)| *addr);
-            let others = peers.iter().any(|addr| Some(*addr) != avoid);
-            let choice = peers
-                .iter()
+            let eligible = peers.iter().filter(|addr| self.can_retry(*piece, **addr, now));
+            let others = eligible.clone().any(|addr| Some(*addr) != avoid);
+            let choice = eligible
                 .filter(|addr| !(others && Some(**addr) == avoid))
                 .filter(|addr| !plan.iter().any(|(taken, _)| taken == *addr))
                 .filter(|addr| self.out_to(**addr) < PER_PEER)
@@ -134,6 +137,27 @@ impl<K: Copy + PartialEq> Schedule<K> {
         plan
     }
 
+    /// Retry a checked but unreadable answer elsewhere. A sole source can
+    /// serve this piece again after a timeout and other pieces immediately.
+    pub(crate) fn retry_elsewhere(&mut self, piece: K, addr: SocketAddr, now: Instant) {
+        self.failed.retain(|(failed, _)| *failed != piece);
+        self.failed.push((piece, addr));
+        self.deferred.retain(|o| (o.piece != piece || o.addr != addr) && now.saturating_duration_since(o.at) < SEGMENT_TIMEOUT);
+        self.deferred.push(Out { piece, addr, at: now });
+    }
+
+    pub(crate) fn awaiting_readable_copy(&self, piece: K) -> bool {
+        self.deferred.iter().any(|o| o.piece == piece)
+    }
+
+    fn can_retry(&self, piece: K, addr: SocketAddr, now: Instant) -> bool {
+        !self.deferred.iter().any(|o| o.piece == piece && o.addr == addr && now.saturating_duration_since(o.at) < SEGMENT_TIMEOUT)
+    }
+
+    pub(crate) fn accepted(&mut self, piece: K) {
+        self.deferred.retain(|o| o.piece != piece);
+    }
+
     /// Ask a second peer for `piece` when the one asked has not answered
     /// it for `after`: for what everything else waits on, so that one slow
     /// or silent peer holds nothing up until its time is out. Only one
@@ -149,6 +173,7 @@ impl<K: Copy + PartialEq> Schedule<K> {
         let choice = peers
             .iter()
             .filter(|addr| **addr != first)
+            .filter(|addr| self.can_retry(piece, **addr, now))
             .filter(|addr| self.out_to(**addr) < PER_PEER)
             .filter(|addr| {
                 let last = self.peers.get(*addr).and_then(|peer| peer.last);
@@ -249,6 +274,7 @@ impl<K: Copy + PartialEq> Schedule<K> {
     pub fn withdraw(&mut self, which: impl Fn(&K) -> bool) {
         self.out.retain(|o| !which(&o.piece));
         self.failed.retain(|(piece, _)| !which(piece));
+        self.deferred.retain(|o| !which(&o.piece));
     }
 
     /// Give in-flight replies a fresh timeout after a local storage pause.
@@ -397,6 +423,21 @@ mod tests {
         assert_eq!(s.plan(t0, &wanted, &peers), vec![(addr(1), output(0))]);
         s.forget(addr(1));
         assert_eq!(s.plan(t0, &wanted, &[addr(2)]), vec![(addr(2), output(0))]);
+    }
+
+    #[test]
+    fn unreadable_copies_back_off_per_piece_and_source() {
+        let now = Instant::now();
+        let (a, b, c) = (addr(1), addr(2), addr(3));
+        let mut s = Schedule::new();
+        s.retry_elsewhere(1, a, now);
+        assert_eq!(s.plan(now, &[1, 2], &[a, b]), vec![(b, 1), (a, 2)]);
+        assert!(s.answered(b, 1));
+        s.retry_elsewhere(1, b, now);
+        assert!(s.plan(now + ASK_GAP, &[1], &[a, b]).is_empty());
+        assert_eq!(s.plan(now + ASK_GAP, &[1], &[a, b, c]), vec![(c, 1)]);
+        s.forget(c);
+        assert_eq!(s.plan(now + SEGMENT_TIMEOUT, &[1], &[a]), vec![(a, 1)]);
     }
 
     #[test]
