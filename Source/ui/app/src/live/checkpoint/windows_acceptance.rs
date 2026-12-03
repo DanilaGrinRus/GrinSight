@@ -16,7 +16,8 @@ fn request(client: &Client, name: &str, params: Value) -> TestResult<Value> {
 
 fn button(app: &App, label: &str) -> TestResult<ElementHandle> {
     ElementHandle::find_by_accessible_label(app, label)
-        .find(|e| e.accessible_role() == Some(AccessibleRole::Button))
+        // the parts of the settings are radio buttons, the rest are buttons
+        .find(|e| matches!(e.accessible_role(), Some(AccessibleRole::Button | AccessibleRole::RadioButton)))
         .checked()
 }
 

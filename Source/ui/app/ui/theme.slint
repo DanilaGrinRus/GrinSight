@@ -238,6 +238,11 @@ export global Settings {
     in-out property <bool> screenshots-allowed: false;
     in property <bool> screenshots-switch: false;
     callback guard-screen(bool) -> bool;
+    // `screen-confirms`: the system is asked and answers (a phone);
+    // `screen-is-closed`: it has said the window is closed to capture
+    // since the window was last asked to be.
+    in property <bool> screen-confirms: false;
+    callback screen-is-closed() -> bool;
     in-out property <bool> requisites-collapsed: true;
     in-out property <bool> problems-collapsed: false;
     in-out property <bool> direct-chat: false;

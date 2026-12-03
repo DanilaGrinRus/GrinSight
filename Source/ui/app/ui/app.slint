@@ -4189,6 +4189,8 @@ export component App inherits Window {
     in property <string> contact-stored-key;
     in property <string> contact-stored-address;
     callback sheet-closed(int);
+    // any change of the window on top, however it was left
+    callback sheet-changed();
     callback load-previous-chain();
     callback delete-previous-chain();
     callback export-previous-chain-checkpoint();
@@ -4255,6 +4257,7 @@ export component App inherits Window {
         }
         if root.sheet != 20 { root.relay-draft-for-payment = false; }
         root.send-quote();
+        root.sheet-changed();
     }
     private property <bool> send-contact-picker: false;
     in-out property <string> send-contact-query;
@@ -4452,19 +4455,27 @@ export component App inherits Window {
     out property <bool> secret-on-screen: root.page == 0 || root.page == 2 || root.page == 3
         || ((root.page == 1 || root.page == 4 || root.page == 5) && (root.sheet == 7 || root.sheet == 8))
         || OtherCoins.key-network != "" || OtherCoins.private-key != ""
+        || (root.page == 1 && Marketplace.exchange-open && Marketplace.exchange-code-form)
         || (root.page == 1 && Marketplace.exchange-open && !Marketplace.signed-in && Marketplace.exchange-ready && Marketplace.can-login);
     private property <bool> screens-open: Settings.screenshots-allowed && !root.secret-on-screen;
-    // The window is known to be closed to screenshots again. Until it is,
-    // a cover hides what must not be captured: the cover comes in the same
-    // frame as the secret, the system's own protection a moment later.
-    private property <bool> screen-closed: true;
+    // The system has said that the window is closed to screenshots. Until it
+    // has, a cover hides what must not be captured. The cover comes in the
+    // same frame as the secret; the system's word comes some frames later,
+    // and nothing but that word takes the cover away: no length of time
+    // does. A start is not said to be closed either until the word is read.
+    // Where no system is asked (not a phone) there is nothing to wait for.
+    private property <bool> screen-closed: !Settings.screen-confirms;
+    // looks at the word that found none, to say what goes on when it takes long
+    private property <int> screen-waited;
+    out property <bool> secret-covered: root.secret-on-screen && !root.screen-closed;
     changed screens-open => {
-        screen-wait.running = false;
+        root.screen-waited = 0;
         if root.screens-open {
             root.screen-closed = false;
             Settings.guard-screen(true);
-        } else if Settings.guard-screen(false) {
-            screen-wait.running = true;
+        } else {
+            // asked; closed is what the system says afterwards
+            Settings.guard-screen(false);
         }
     }
     private property <bool> back-exit-armed;
@@ -4538,7 +4549,18 @@ export component App inherits Window {
         }
     }
     back-exit := Timer { interval: 2500ms; running: false; triggered => { self.running = false; root.back-exit-armed = false; } }
-    screen-wait := Timer { interval: 400ms; running: false; triggered => { self.running = false; root.screen-closed = true; } }
+    screen-wait := Timer {
+        interval: 50ms;
+        running: Settings.screen-confirms && !root.screens-open && !root.screen-closed;
+        triggered => {
+            if Settings.screen-is-closed() {
+                root.screen-closed = true;
+                root.screen-waited = 0;
+            } else if root.screen-waited < 1000 {
+                root.screen-waited += 1;
+            }
+        }
+    }
     back-scope := FocusScope {
         focus-on-click: false;
         focus-on-tab-navigation: false;
@@ -5304,12 +5326,13 @@ export component App inherits Window {
                 }
             }
         }
-        if Settings.screenshots-allowed && root.secret-on-screen && !root.screen-closed: Rectangle {
+        if root.secret-covered: Rectangle {
             background: Theme.bg;
             TouchArea {}
             Text {
                 width: parent.width - 48px;
-                text: @tr("Protecting the screen…");
+                // four seconds without the system's word: it will not come by waiting
+                text: root.screen-waited >= 80 ? @tr("The screen could not be closed to screenshots. Close GrinSight and open it again.") : @tr("Protecting the screen…");
                 color: Theme.muted;
                 font-size: 14px;
                 wrap: word-wrap;

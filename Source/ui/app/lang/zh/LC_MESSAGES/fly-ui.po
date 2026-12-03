@@ -6575,6 +6575,9 @@ msgstr "允许截屏"
 msgid "The 24 words and the password pages stay protected. While this is on, the wallet is also shown in the list of recent apps."
 msgstr "24 个助记词和密码页面仍受保护。开启期间，钱包也会显示在最近使用的应用列表中。"
 
+msgid "The screen could not be closed to screenshots. Close GrinSight and open it again."
+msgstr "无法阻止对屏幕截图。请关闭 GrinSight 后重新打开。"
+
 msgid "Protecting the screen…"
 msgstr "正在保护屏幕…"
 

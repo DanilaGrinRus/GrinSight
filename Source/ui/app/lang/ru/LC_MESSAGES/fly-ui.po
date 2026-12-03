@@ -3423,6 +3423,9 @@ msgstr "Разрешить снимки экрана"
 msgid "The 24 words and the password pages stay protected. While this is on, the wallet is also shown in the list of recent apps."
 msgstr "24 слова и страницы с паролем остаются защищёнными. Пока разрешение включено, кошелёк виден и в списке недавних приложений."
 
+msgid "The screen could not be closed to screenshots. Close GrinSight and open it again."
+msgstr "Не удалось закрыть экран от снимков. Закройте GrinSight и откройте снова."
+
 msgid "Protecting the screen…"
 msgstr "Защищаем экран…"
 

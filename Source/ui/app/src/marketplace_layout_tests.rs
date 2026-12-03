@@ -849,63 +849,113 @@ fn a_secret_page_is_covered_until_the_window_is_closed_to_screenshots(
             renderer.render(&mut frame, 390);
         });
     };
+    let said = Rc::new(Cell::new(true));
+    {
+        let said = said.clone();
+        settings.on_screen_is_closed(move || said.get());
+    }
+    let words = |text: &str| ElementHandle::find_by_accessible_label(&app, text).next().is_some();
     let covered = || {
         paint();
-        ElementHandle::find_by_accessible_label(&app, "Protecting the screen…").next().is_some()
+        app.get_secret_covered()
     };
 
-    // screenshots are not allowed: the window was never opened, nothing is asked or covered
+    // where no system is asked (not a phone) a secret page waits for nothing
     assert!(!app.get_secret_on_screen());
     app.set_page(3);
     assert!(app.get_secret_on_screen() && !covered());
-    pass(30);
-    assert!(asked.borrow().is_empty());
     app.set_page(1);
-    pass(30);
+    pass(60);
+
+    // A phone. A start is closed by the activity before the first frame, and
+    // still the page of the password is covered until the activity says so.
+    settings.set_screen_confirms(true);
+    said.set(false);
+    app.set_page(0);
+    assert!(covered());
+    pass(60);
+    assert!(covered());
+    said.set(true);
+    pass(60);
+    pass(60);
+    assert!(!covered());
+    assert!(asked.borrow().is_empty(), "the window was never opened: nothing is asked");
+    // screenshots are not allowed: other secret pages need no new word
+    app.set_page(3);
+    assert!(!covered());
+    app.set_page(1);
+    pass(60);
+    assert!(asked.borrow().is_empty());
 
     // allowed: the window is opened while nothing secret is shown
     settings.set_screenshots_allowed(true);
-    pass(30);
+    pass(60);
     assert_eq!(asked.borrow().as_slice(), &[true]);
+    said.set(false);
     assert!(!covered());
 
-    // a secret page: covered in its first frame
+    // A secret page: covered in its first frame, and for as long as the
+    // system has not said that the window is closed. Time alone opens nothing.
     app.set_page(3);
     assert!(covered());
-    pass(30);
+    pass(60);
     assert_eq!(asked.borrow().as_slice(), &[true, false]);
-    assert!(covered(), "the system needs a moment to close the window");
+    assert!(covered() && words("Protecting the screen…"));
     pass(500);
+    assert!(covered(), "400 ms have passed and nothing was confirmed");
+    for _ in 0..100 { pass(50); }
+    assert!(covered());
+    assert!(words("The screen could not be closed to screenshots. Close GrinSight and open it again."));
+    said.set(true);
+    pass(60);
+    pass(60);
     assert!(!covered());
+    assert!(!words("Protecting the screen…"));
 
-    // leaving it opens the window again
+    // leaving it opens the window again, and the word given is spent
     app.set_page(1);
-    pass(30);
+    pass(60);
     assert_eq!(asked.borrow().last(), Some(&true));
     assert!(!covered());
+    said.set(false);
+    app.set_page(2);
+    assert!(covered(), "the confirmation of the closing before does not count for this one");
+    pass(60);
+    assert!(covered());
+    said.set(true);
+    pass(60);
+    pass(60);
+    assert!(!covered());
+    app.set_page(1);
+    pass(60);
+    said.set(false);
 
-    // the window could not be closed: the cover stays for as long as the secret is shown
+    // the window could not be asked to close: the cover stays for as long as the secret is shown
     works.set(false);
     app.set_page(2);
     assert!(covered());
-    pass(30);
+    pass(60);
     assert_eq!(asked.borrow().last(), Some(&false));
-    pass(5_000);
+    for _ in 0..100 { pass(50); }
     assert!(covered());
     app.set_page(1);
-    pass(30);
+    pass(60);
     assert!(!covered());
 
-    // switched off: closed again, and secret pages need no cover
+    // switched off: asked to close, and closed when the system says so, whatever the switch says
     works.set(true);
     settings.set_screenshots_allowed(false);
-    pass(30);
+    pass(60);
     assert_eq!(asked.borrow().last(), Some(&false));
     app.set_page(3);
+    assert!(covered(), "switched off is not yet closed");
+    said.set(true);
+    pass(60);
+    pass(60);
     assert!(!covered());
 
     // what else is never captured: the page of the password, the private key
-    // of another coin, the form that takes the exchange's password
+    // of another coin, the forms that take the exchange's password and a 2FA code
     app.set_page(0);
     assert!(app.get_secret_on_screen());
     app.set_page(1);
@@ -926,11 +976,15 @@ fn a_secret_page_is_covered_until_the_window_is_closed_to_screenshots(
     assert!(app.get_secret_on_screen());
     market.set_signed_in(true);
     assert!(!app.get_secret_on_screen());
+    market.set_exchange_code_form(true);
+    assert!(app.get_secret_on_screen(), "a withdrawal asks for a fresh 2FA code");
     market.set_exchange_open(false);
+    assert!(!app.get_secret_on_screen());
+    market.set_exchange_code_form(false);
     // allowed again: a start on the page of the password stays closed
     settings.set_screenshots_allowed(true);
     app.set_page(0);
-    pass(30);
+    pass(60);
     assert_eq!(asked.borrow().last(), Some(&false));
     app.hide()?;
     Ok(())
@@ -1335,6 +1389,70 @@ fn the_main_screen_of_a_phone_leads_to_its_other_windows() -> Result<(), Box<dyn
     assert_eq!(app.get_phone_tab(), 2);
     assert_ne!(m.get_tab(), 0);
     assert!(button(&app, "Outputs").is_err(), "the ways belong to the main part only");
+    app.hide()?;
+    Ok(())
+}
+
+/// The question before a cancellation and both its answers stay within a
+/// narrow phone in a long language: the question stands over the answers,
+/// and «No» can always be reached.
+#[test]
+fn the_question_before_a_cancellation_fits_a_narrow_phone() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process(
+        "marketplace_layout_tests::the_question_before_a_cancellation_fits_a_narrow_phone",
+    )? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    app.global::<Device>().set_phone(true);
+    app.set_page(1);
+    app.set_network("MAINNET".into());
+    app.set_balance("24.137".into());
+    let op = crate::ui::Op {
+        who: "Anna".into(), sub: "waiting".into(), amount: "−1.00".into(), tone: 2, show: true, cancel: 1, cancelled: false,
+    };
+    app.set_ops(Rc::new(VecModel::from(vec![op])).into());
+    app.show()?;
+    let paint = |width: u32| {
+        window.set_size(PhysicalSize::new(width, 844));
+        let across = usize::try_from(width).unwrap_or(390);
+        let mut frame = vec![PremultipliedRgbaColor::default(); across.saturating_mul(844)];
+        slint::platform::update_timers_and_animations();
+        window.request_redraw();
+        window.draw_if_needed(|renderer| {
+            renderer.render(&mut frame, across);
+        });
+    };
+    for (language, cancel, question, yes, no) in [
+        ("en", "Cancel the payment", "Cancel this payment?", "Yes", "No"),
+        ("de", "Zahlung abbrechen", "Diese Zahlung abbrechen?", "Ja", "Nein"),
+        ("ja", "支払いをキャンセル", "この支払いをキャンセルしますか？", "はい", "いいえ"),
+    ] {
+        crate::set_language(&app, language);
+        for width in [320u32, 360, 390] {
+            let edge = f32::from(u16::try_from(width).unwrap_or(390));
+            paint(width);
+            button(&app, cancel)?.invoke_accessible_default_action();
+            paint(width);
+            let asked = ElementHandle::find_by_accessible_label(&app, question).next()
+                .ok_or_else(|| TestFailure::new(format_args!("no question in {language} at {width}")))?;
+            let under = asked.absolute_position().y + asked.size().height - 0.5;
+            assert!(asked.absolute_position().x >= 0. && asked.absolute_position().x + asked.size().width <= edge, "the question leaves the screen in {language} at {width}");
+            for answer in [yes, no] {
+                let control = button(&app, answer)?;
+                let (x, y) = (control.absolute_position().x, control.absolute_position().y);
+                assert!(x >= 0. && x + control.size().width <= edge, "{answer} leaves the screen in {language} at {width}: {x} + {:?}", control.size());
+                assert!(control.size().height >= 40. && control.size().width >= 32., "{answer} is too small for a finger in {language}");
+                assert!(y >= under, "{answer} is not under the question in {language} at {width}");
+            }
+            // «No» takes the question away and changes nothing
+            button(&app, no)?.invoke_accessible_default_action();
+            paint(width);
+            assert!(ElementHandle::find_by_accessible_label(&app, question).next().is_none());
+        }
+    }
     app.hide()?;
     Ok(())
 }

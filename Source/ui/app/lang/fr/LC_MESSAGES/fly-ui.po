@@ -6575,6 +6575,9 @@ msgstr "Autoriser les captures d’écran"
 msgid "The 24 words and the password pages stay protected. While this is on, the wallet is also shown in the list of recent apps."
 msgstr "Les 24 mots et les pages du mot de passe restent protégés. Tant que cette option est activée, le portefeuille apparaît aussi dans la liste des applications récentes."
 
+msgid "The screen could not be closed to screenshots. Close GrinSight and open it again."
+msgstr "L’écran n’a pas pu être protégé contre les captures. Fermez GrinSight et rouvrez-le."
+
 msgid "Protecting the screen…"
 msgstr "Protection de l’écran…"
 

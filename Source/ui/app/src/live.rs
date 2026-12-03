@@ -573,7 +573,7 @@ struct ReceiveFlow {
 
 /// The invoice the paying window is about: its text, and the numbers the
 /// wallet gave and the window showed. Paying holds the wallet to them.
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 struct InvoiceFlow {
     slate: String,
     amount: u64,
@@ -1626,12 +1626,53 @@ pub(crate) fn new_block(watch: &mut BlockWatch, sync: &crate::sync::Facts, now: 
     }
 }
 
-/// What the owner agreed to while a new block was coming in.
+/// A block on its way in is a calm state only while the wallet itself has
+/// no other reason to keep the pen down. A comparison it asks for, a time
+/// it has lost or a recovery is said at once, by its own mark and words: the
+/// calm mark promises that payments are signed as usual, and they are not.
+fn calm_block(coming: bool, wait: SigningWait) -> bool {
+    coming && matches!(wait, SigningWait::Ready | SigningWait::CatchUp | SigningWait::Connection)
+}
+
+// Tests: what the wallet was about to be asked to sign or pay, in order.
+#[cfg(test)]
+thread_local! {
+    static SIGN_ASKED: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// What the owner agreed to while a new block was coming in. The agreement
+/// is to one payment: the one the window showed when it was given. It is
+/// carried here with the payment's own identity, not looked up again when
+/// the block is in.
 #[derive(Clone)]
 enum Deferred {
-    /// Sign the payment in the window; `true`: by the direct way.
-    Sign(bool),
+    /// Sign the payment `op`; `direct`: by the direct way.
+    Sign { op: String, direct: bool },
+    /// Pay this invoice, with the numbers the window showed.
     Pay(InvoiceFlow),
+}
+
+impl Deferred {
+    /// The agreement still stands: the window it was given in is open and
+    /// shows the same payment. A window closed and opened on another payment
+    /// between two looks at the chain does not inherit it.
+    fn stands(&self, sheet: i32, send: Option<&SendFlow>, invoice: Option<&InvoiceFlow>) -> bool {
+        match self {
+            Deferred::Sign { op, .. } => sheet == 3 && send.is_some_and(|shown| shown.op == *op),
+            Deferred::Pay(flow) => sheet == 10 && invoice == Some(flow),
+        }
+    }
+}
+
+/// Withdraws an agreement given ahead of a block: the window it was given
+/// in was left.
+fn drop_deferred() {
+    // asked by the window at any moment; what stands is checked again before the wallet is asked
+    FLOW.with(|flow| {
+        if let Ok(mut f) = flow.try_borrow_mut() {
+            f.deferred = None;
+        }
+    });
 }
 
 /// The mark under the buttons: where the wallet stands with the chain,
@@ -2118,21 +2159,28 @@ fn apply(app: &App, mut view: View) {
     view.sync.legacy_bridges_unreadable = connection::bridge_import_warning();
     with(|f| steady_chain(&mut f.chain_seen, &mut view.sync, Instant::now()));
     let coming = with(|f| {
-        f.block_coming = new_block(&mut f.tip_seen, &view.sync, Instant::now());
+        f.block_coming = calm_block(new_block(&mut f.tip_seen, &view.sync, Instant::now()), view.signing_wait);
         f.block_coming
     });
     app.set_signing_wait(view.signing_wait.words().into());
     // the wallet waits for the block; the owner need not
-    app.set_signing_soon(coming && matches!(view.signing_wait, SigningWait::CatchUp | SigningWait::Connection));
+    app.set_signing_soon(coming && view.signing_wait != SigningWait::Ready);
     if let Some(deferred) = with(|f| f.deferred.clone()) {
-        let window = match deferred { Deferred::Sign(_) => 3, Deferred::Pay(_) => 10 };
-        if app.get_sheet() != window {
-            with(|f| f.deferred = None);
+        let sheet = app.get_sheet();
+        if !with(|f| deferred.stands(sheet, f.send.as_ref(), f.invoice.as_ref())) {
+            // another window, or the same window about another payment: nothing was agreed for it
+            drop_deferred();
         } else if view.signing_wait == SigningWait::Ready {
-            with(|f| f.deferred = None);
+            // taken before the wallet is asked, so a second look at the chain finds nothing to do again
+            drop_deferred();
             app.set_sheet_busy(false);
             match deferred {
-                Deferred::Sign(direct) => sign_now(app, direct),
+                Deferred::Sign { op, direct } => {
+                    // the payment agreed to, by its own identity
+                    if let Some(flow) = with(|f| f.send.clone()).filter(|shown| shown.op == op) {
+                        sign_payment(app, flow, direct);
+                    }
+                }
                 Deferred::Pay(flow) => pay_invoice(app, flow, false),
             }
         } else if !app.get_signing_soon() {
@@ -3068,6 +3116,8 @@ fn pay_invoice(app: &App, flow: InvoiceFlow, again: bool) {
         }
         return;
     }
+    #[cfg(test)]
+    SIGN_ASKED.with(|asked| asked.borrow_mut().push(format!("invoice {}", flow.slate)));
     let Some(client) = client() else { return };
     app.set_sheet_busy(true);
     app.set_sheet_error(SharedString::new());
@@ -3095,6 +3145,7 @@ fn close_sheet(app: &App) {
     with(|f| {
         f.issued = None;
         f.invoice_pending = None;
+        f.deferred = None;
     });
     card_ui::reset(app);
     app.set_sheet_busy(false);
@@ -3466,17 +3517,28 @@ fn a_retired_send_form_cannot_receive_a_prepared_payment() {
 /// `direct`: with the owner's agreement to the direct way for this one.
 fn sign_now(app: &App, direct: bool) {
     if app.get_sheet() != 3 || app.get_sheet_busy() { return; }
+    let Some(flow) = with(|f| f.send.clone()) else { return };
     if !app.get_signing_wait().is_empty() {
         // a new block is coming in: the signature is asked for now and made when the block is in
         // only the wait the window called short: any other reason keeps the button closed
-        if app.get_signing_soon() && with(|f| f.send.is_some()) {
-            with(|f| f.deferred = Some(Deferred::Sign(direct)));
+        if app.get_signing_soon() {
+            // for this payment and no other
+            with(|f| f.deferred = Some(Deferred::Sign { op: flow.op, direct }));
             app.set_sheet_busy(true);
             app.set_sheet_error(SharedString::new());
         }
         return;
     }
-    let Some(flow) = with(|f| f.send.clone()) else { return };
+    sign_payment(app, flow, direct);
+}
+
+/// Signs `flow`, the payment the owner agreed to, and hands it to the
+/// network. The payment comes from the caller: what the window holds by the
+/// time the wallet answers is not asked again.
+fn sign_payment(app: &App, flow: SendFlow, direct: bool) {
+    if app.get_sheet() != 3 || app.get_sheet_busy() { return; }
+    #[cfg(test)]
+    SIGN_ASKED.with(|asked| asked.borrow_mut().push(flow.op.clone()));
     let Some(client) = client() else { return };
     app.set_sheet_busy(true);
     app.set_sheet_error(SharedString::new());
@@ -3491,9 +3553,11 @@ fn sign_now(app: &App, direct: bool) {
         move |app, out| match out {
             Ok(op) => {
                 with(|f| {
-                    f.send = None;
+                    // the window's payment is forgotten only if it is the one that was signed
+                    if f.send.as_ref().is_some_and(|shown| shown.op == op) {
+                        f.send = None;
+                    }
                 });
-                let _ = op;
                 close_sheet(app);
             }
             Err(e) if signing_wait_error(&e) => wait_for_signing_chain(app),
@@ -3744,11 +3808,15 @@ fn install_rest(app: &App) {
             f.invoice_pending = None;
             f.release = None;
             f.issued = None;
+            // an agreement given ahead of a block goes with the window it was given in
+            f.deferred = None;
         });
         if let Some(app) = for_edit.upgrade() {
             card_ui::reset(&app);
         }
     });
+    // any way a window is left, not only its own button: the same for the agreement
+    app.on_sheet_changed(drop_deferred);
 }
 
 /// Lets a payment go: cancels it, or - `release` - gives up one locked
@@ -6728,11 +6796,11 @@ mod signing_tests {
         assert!(app.get_signing_soon());
         assert!(!app.get_signing_wait().is_empty());
         sign_now(&app, false);
-        assert!(matches!(pending(), Some(Deferred::Sign(false))));
+        assert!(matches!(pending(), Some(Deferred::Sign { direct: false, .. })));
         assert!(app.get_sheet_busy());
         // still coming in: nothing changes
         said(&app, SigningWait::CatchUp, chain("behind", 100, 101));
-        assert!(matches!(pending(), Some(Deferred::Sign(false))));
+        assert!(matches!(pending(), Some(Deferred::Sign { direct: false, .. })));
         assert!(app.get_sheet_busy());
         // the block is in: the signature is asked of the wallet (there is none here, so nothing stays busy)
         said(&app, SigningWait::Ready, chain("at_tip", 101, 101));
@@ -6741,7 +6809,7 @@ mod signing_tests {
         // it turns out to be more than a block: nothing is left pending and the wait is said
         said(&app, SigningWait::CatchUp, chain("behind", 101, 102));
         sign_now(&app, true);
-        assert!(matches!(pending(), Some(Deferred::Sign(true))));
+        assert!(matches!(pending(), Some(Deferred::Sign { direct: true, .. })));
         said(&app, SigningWait::CatchUp, chain("behind", 101, 110));
         assert!(!app.get_signing_soon());
         assert!(pending().is_none());
@@ -6763,7 +6831,89 @@ mod signing_tests {
         app.set_sheet(0);
         said(&app, SigningWait::Ready, chain("at_tip", 112, 112));
         assert!(pending().is_none());
+        // so far the wallet was to be asked once, for the payment agreed to at the first block
+        let asked = || SIGN_ASKED.with(|asked| asked.borrow().clone());
+        assert_eq!(asked(), ["aa"]);
+
+        // The agreement is to one payment. The window is closed and opened on
+        // another payment between two looks at the chain: the block comes in
+        // and nothing is signed, now or at the next look.
+        app.set_sheet(3);
+        app.set_sheet_busy(false);
+        said(&app, SigningWait::CatchUp, chain("behind", 112, 113));
+        sign_now(&app, false);
+        assert!(matches!(pending(), Some(Deferred::Sign { ref op, direct: false }) if op == "aa"));
+        app.set_sheet(0);
+        app.set_sheet_busy(false);
+        with(|f| f.send = Some(SendFlow { op: "bb".into(), slate_id: None }));
+        app.set_sheet(3);
+        said(&app, SigningWait::Ready, chain("at_tip", 113, 113));
+        assert!(pending().is_none());
+        said(&app, SigningWait::Ready, chain("at_tip", 113, 113));
+        assert_eq!(asked(), ["aa"], "the other payment was never agreed to");
+        // the owner agrees to it: it is the one asked for, once, however often the chain is looked at
+        said(&app, SigningWait::CatchUp, chain("behind", 113, 114));
+        sign_now(&app, true);
+        assert!(matches!(pending(), Some(Deferred::Sign { ref op, direct: true }) if op == "bb"));
+        said(&app, SigningWait::Ready, chain("at_tip", 114, 114));
+        said(&app, SigningWait::Ready, chain("at_tip", 114, 114));
+        said(&app, SigningWait::CatchUp, chain("behind", 114, 115));
+        said(&app, SigningWait::Ready, chain("at_tip", 115, 115));
+        assert_eq!(asked(), ["aa", "bb"]);
+
+        // the same for an invoice: the numbers agreed to belong to one invoice
+        let invoice = |slate: &str, amount: u64| InvoiceFlow { slate: slate.into(), amount, fee: 23 };
+        app.set_sheet(10);
+        app.set_sheet_busy(false);
+        with(|f| { f.send = None; f.invoice = Some(invoice("one", 100)); });
+        said(&app, SigningWait::CatchUp, chain("behind", 115, 116));
+        pay_invoice(&app, invoice("one", 100), false);
+        assert!(matches!(pending(), Some(Deferred::Pay(_))));
+        assert!(app.get_sheet_busy());
+        // another invoice in the window, or the same text with other numbers
+        for other in [invoice("two", 100), invoice("one", 101)] {
+            with(|f| f.invoice = Some(other));
+            said(&app, SigningWait::Ready, chain("at_tip", 116, 116));
+            assert!(pending().is_none());
+            assert_eq!(asked(), ["aa", "bb"], "an invoice that was not agreed to is not paid");
+            app.set_sheet_busy(false);
+            with(|f| f.invoice = Some(invoice("one", 100)));
+            said(&app, SigningWait::CatchUp, chain("behind", 116, 117));
+            pay_invoice(&app, invoice("one", 100), false);
+            assert!(pending().is_some());
+        }
+        said(&app, SigningWait::Ready, chain("at_tip", 117, 117));
+        said(&app, SigningWait::Ready, chain("at_tip", 117, 117));
+        assert_eq!(asked(), ["aa", "bb", "invoice one"]);
+        // a window that is left takes its agreement with it, whatever way it is left
+        said(&app, SigningWait::CatchUp, chain("behind", 117, 118));
+        app.set_sheet_busy(false);
+        pay_invoice(&app, invoice("one", 100), false);
+        assert!(pending().is_some());
+        close_sheet(&app);
+        assert!(pending().is_none());
         Ok(())
+    }
+
+    /// An agreement given ahead of a block stands only for the window it was
+    /// given in and the payment that window showed.
+    #[test]
+    fn an_agreement_ahead_of_a_block_is_to_one_payment() {
+        let send = |op: &str| SendFlow { op: op.into(), slate_id: None };
+        let invoice = |slate: &str, amount: u64, fee: u64| InvoiceFlow { slate: slate.into(), amount, fee };
+        let sign = Deferred::Sign { op: "aa".into(), direct: false };
+        assert!(sign.stands(3, Some(&send("aa")), None));
+        assert!(!sign.stands(3, Some(&send("bb")), None));
+        assert!(!sign.stands(3, None, None));
+        assert!(!sign.stands(0, Some(&send("aa")), None));
+        assert!(!sign.stands(10, Some(&send("aa")), Some(&invoice("aa", 1, 1))));
+        let pay = Deferred::Pay(invoice("one", 100, 23));
+        assert!(pay.stands(10, None, Some(&invoice("one", 100, 23))));
+        assert!(!pay.stands(10, None, Some(&invoice("two", 100, 23))));
+        assert!(!pay.stands(10, None, Some(&invoice("one", 101, 23))));
+        assert!(!pay.stands(10, None, Some(&invoice("one", 100, 24))));
+        assert!(!pay.stands(10, None, None));
+        assert!(!pay.stands(3, Some(&send("one")), Some(&invoice("one", 100, 23))));
     }
 
     #[test]
@@ -7062,6 +7212,13 @@ mod chip_tests {
         assert_eq!(chain_chip(Some(("at_tip", Some(101), Some(101))), true, false, true).0, "VERIFIED");
         assert_eq!(chain_chip(Some(("behind", Some(100), Some(101))), true, true, true).0, "CATCHING UP");
         assert_eq!(chain_chip(Some(("unknown", None, None)), false, false, true).0, "NO CHAIN");
+        // a reason of the wallet's own to keep the pen down is said at once: no calm mark stands over it
+        for wait in [SigningWait::Comparison, SigningWait::Preliminary, SigningWait::Time, SigningWait::Recovery] {
+            assert!(!calm_block(true, wait));
+        }
+        for wait in [SigningWait::Ready, SigningWait::CatchUp, SigningWait::Connection] {
+            assert!(calm_block(true, wait) && !calm_block(false, wait));
+        }
     }
 
     /// A payment that is not finished is stopped from its own line: one

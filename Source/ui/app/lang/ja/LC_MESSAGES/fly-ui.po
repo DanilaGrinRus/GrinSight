@@ -6575,6 +6575,9 @@ msgstr "スクリーンショットを許可"
 msgid "The 24 words and the password pages stay protected. While this is on, the wallet is also shown in the list of recent apps."
 msgstr "24 個の単語とパスワードの画面は引き続き保護されます。オンの間は、ウォレットが最近使ったアプリの一覧にも表示されます。"
 
+msgid "The screen could not be closed to screenshots. Close GrinSight and open it again."
+msgstr "画面をスクリーンショットから保護できませんでした。GrinSight を閉じて、もう一度開いてください。"
+
 msgid "Protecting the screen…"
 msgstr "画面を保護しています…"
 

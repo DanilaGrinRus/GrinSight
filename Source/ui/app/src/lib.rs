@@ -664,6 +664,9 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
     settings.set_screenshots_switch(cfg!(target_os = "android"));
     words::wire(app);
     settings.on_guard_screen(screen_guard::set);
+    // the cover over a secret goes only when the activity has said the window is closed
+    settings.on_screen_is_closed(screen_guard::closed);
+    settings.set_screen_confirms(cfg!(target_os = "android"));
     // A start is on the page of the password, which is never captured: a
     // mark left by a run that was killed while the window was open is taken
     // away, whatever the owner allowed. The window opens itself again when a

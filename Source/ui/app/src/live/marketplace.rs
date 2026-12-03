@@ -1903,7 +1903,8 @@ mod tests {
     /// a yes or a no. The funds no order holds come under a key of their own.
     #[test]
     fn whether_the_exchange_can_be_used_is_not_read_from_its_funds() {
-        let source = include_str!("marketplace.rs");
+        // a checkout that turned the line ends into CRLF reads the same function
+        let source = include_str!("marketplace.rs").replace("\r\n", "\n");
         let show = source.split("fn show_exchange(app: &App, value: &Value) {").nth(1).and_then(|rest| rest.split("\n}\n").next()).unwrap_or_default();
         assert!(show.contains("let available = flag(value, \"available\");"));
         assert!(show.contains(".get(\"free\")"));

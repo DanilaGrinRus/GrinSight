@@ -146,6 +146,8 @@ export global Marketplace {
     in-out property <string> exchange-phase;
     in-out property <string> exchange-reason;
     in-out property <bool> exchange-open;
+    // the form that takes a fresh 2FA code for a withdrawal is on the screen
+    in-out property <bool> exchange-code-form;
     // what the terminal opens on: 0 trading, 1 a deposit, 2 a withdrawal, 3 the funds
     in-out property <int> exchange-focus;
     // the market on screen and its tables

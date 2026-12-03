@@ -6575,6 +6575,9 @@ msgstr "Screenshots erlauben"
 msgid "The 24 words and the password pages stay protected. While this is on, the wallet is also shown in the list of recent apps."
 msgstr "Die 24 Wörter und die Passwortseiten bleiben geschützt. Solange dies eingeschaltet ist, erscheint das Wallet auch in der Liste der letzten Apps."
 
+msgid "The screen could not be closed to screenshots. Close GrinSight and open it again."
+msgstr "Der Bildschirm konnte nicht vor Screenshots geschützt werden. Schließen Sie GrinSight und öffnen Sie es erneut."
+
 msgid "Protecting the screen…"
 msgstr "Bildschirm wird geschützt…"
 

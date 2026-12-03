@@ -937,6 +937,12 @@ export component ExchangeSheet inherits Sheet {
     // 1 the book, 2 the trades, 3 the funds
     private property <int> part: Marketplace.exchange-focus != 0 ? 3 : 0;
     private property <int> funds-form: Marketplace.exchange-focus == 1 || Marketplace.exchange-focus == 2 ? Marketplace.exchange-focus : 0;
+    // The withdrawal form asks for a fresh 2FA code: while it is shown the
+    // window is closed to screenshots like the form that signs in. The field
+    // is empty when the form appears; the cover is there before a digit is.
+    private property <bool> code-form: root.funds-form == 2 && Marketplace.can-withdraw && (root.wide || root.part == 3);
+    changed code-form => { Marketplace.exchange-code-form = root.code-form; }
+    init => { Marketplace.exchange-code-form = root.code-form; }
     private property <bool> buying: true;
     private property <bool> explained;
     private property <string> buy-price;

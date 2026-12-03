@@ -623,22 +623,31 @@ component LineButton inherits Rectangle {
 export component OpCancelLine inherits Rectangle {
     in property <int> index;
     in property <int> way;
-    height: Device.phone ? 44px : 34px;
-    HorizontalLayout {
-        spacing: 8px;
-        alignment: start;
-        if OpCancel.asked != root.index: VerticalLayout {
-            alignment: center;
-            LineButton {
-                danger: true;
-                text: root.way == 2 ? @tr("Take this payment back") : @tr("Cancel the payment");
-                clicked => {
-                    if (root.way == 2) { OpCancel.run(root.index); } else { OpCancel.asked = root.index; }
+    private property <bool> question: OpCancel.asked == root.index;
+    // A phone: the question stands over its two answers. In one row with
+    // them a long language pushed «No» off a narrow screen.
+    private property <bool> stacked: Device.phone && root.question;
+    height: Device.phone ? (root.stacked ? 70px : 44px) : 34px;
+    VerticalLayout {
+        alignment: center;
+        spacing: 4px;
+        if root.stacked: Text { height: 22px; text: @tr("Cancel this payment?"); color: Theme.muted; font-size: 13px; vertical-alignment: center; overflow: elide; }
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            if !root.question: VerticalLayout {
+                alignment: center;
+                LineButton {
+                    danger: true;
+                    text: root.way == 2 ? @tr("Take this payment back") : @tr("Cancel the payment");
+                    clicked => {
+                        if (root.way == 2) { OpCancel.run(root.index); } else { OpCancel.asked = root.index; }
+                    }
                 }
             }
+            if root.question && !Device.phone: Text { text: @tr("Cancel this payment?"); color: Theme.muted; font-size: 13px; vertical-alignment: center; }
+            if root.question: VerticalLayout { alignment: center; LineButton { danger: true; text: @tr("Yes"); clicked => { OpCancel.asked = -1; OpCancel.run(root.index); } } }
+            if root.question: VerticalLayout { alignment: center; LineButton { text: @tr("No"); clicked => { OpCancel.asked = -1; } } }
         }
-        if OpCancel.asked == root.index: Text { text: @tr("Cancel this payment?"); color: Theme.muted; font-size: 13px; vertical-alignment: center; }
-        if OpCancel.asked == root.index: VerticalLayout { alignment: center; LineButton { danger: true; text: @tr("Yes"); clicked => { OpCancel.asked = -1; OpCancel.run(root.index); } } }
-        if OpCancel.asked == root.index: VerticalLayout { alignment: center; LineButton { text: @tr("No"); clicked => { OpCancel.asked = -1; } } }
     }
 }
