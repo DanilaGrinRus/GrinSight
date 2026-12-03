@@ -1,5 +1,6 @@
 //! GlauxMail contact invitations and the explicitly enabled local listener.
 mod invitations;
+mod reach;
 #[cfg(test)]
 #[path = "../../../test-support/checked.rs"]
 mod checked;
@@ -34,6 +35,11 @@ struct Settings {
     enabled: bool,
     listen: Option<SocketAddr>,
     advertise: Option<SocketAddr>,
+    /// The invitation address is found by the wallet itself; `listen` then
+    /// holds only the port. Left out of the file when false, so a manual
+    /// setting still reads in earlier versions.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    auto: bool,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -115,7 +121,7 @@ fn load(dir: &Path) -> Result<Settings, String> {
     let result: Settings =
         serde_json::from_slice(&data).map_err(|_| "Invalid GlauxMail settings")?;
     if data.len() > 2048
-        || result.enabled && (result.listen.is_none() || result.advertise.is_none())
+        || result.enabled && (result.listen.is_none() || (result.advertise.is_none() && !result.auto))
     {
         return Err("Invalid GlauxMail settings".into());
     }
@@ -134,6 +140,7 @@ pub(crate) struct Glaux {
     offline_inbox: (bool, Option<&'static str>),
     problem: Option<String>,
     connection: Option<crate::chain::TorSwitch>,
+    reach: Option<reach::Reach>,
 }
 
 impl Glaux {
@@ -155,6 +162,7 @@ impl Glaux {
             offline_inbox: (false, None),
             problem: None,
             connection: None,
+            reach: None,
         };
         match load(&this.dir) {
             Ok(settings) => this.settings = settings,
@@ -188,10 +196,23 @@ impl Glaux {
         }
     }
 
+    /// The address written into a new invitation.
+    fn advertised(&self) -> Option<SocketAddr> {
+        if self.settings.auto {
+            self.reach.as_ref().and_then(|reach| reach.found().endpoint).map(|(endpoint, _)| endpoint)
+        } else {
+            self.settings.advertise
+        }
+    }
+
     fn issue_at(&mut self, days: u64, listing: Option<[u8; 32]>, now: u64) -> Result<(String, u64), String> {
-        let endpoint = self.settings.advertise.filter(|endpoint| {
+        let endpoint = self.advertised().filter(|endpoint| {
             endpoint.port() != 0 && !endpoint.ip().is_unspecified() && !endpoint.ip().is_multicast()
-        }).ok_or("Set a reachable GlauxMail invitation address")?;
+        }).ok_or(if self.settings.auto {
+            "GlauxMail is still looking for an address your contact can reach"
+        } else {
+            "Set a reachable GlauxMail invitation address"
+        })?;
         let expires = days.checked_mul(DAY).and_then(|lifetime| now.checked_add(lifetime))
             .ok_or("GlauxMail invitation time is unavailable")?;
         let mut id = [0u8; 16];
@@ -293,13 +314,22 @@ impl Glaux {
         Ok(digest.chunks_exact(2).take(3).map(hex).collect::<Vec<_>>().join("-"))
     }
 
-    fn start(&self, listen: SocketAddr) -> Result<GlauxMailbox, String> {
+    fn start(&self, listen: SocketAddr, auto: bool) -> Result<GlauxMailbox, String> {
         if !self.may_connect() {
             return Err("GlauxMail needs permission to use a direct connection".into());
         }
-        GlauxMailbox::start(
+        // Found by itself: every address of this computer, IPv6 and IPv4.
+        let addresses = if auto {
+            vec![
+                SocketAddr::from((std::net::Ipv6Addr::UNSPECIFIED, listen.port())),
+                SocketAddr::from((std::net::Ipv4Addr::UNSPECIFIED, listen.port())),
+            ]
+        } else {
+            vec![listen]
+        };
+        GlauxMailbox::start_on(
             self.identity.clone(),
-            listen,
+            &addresses,
             self.contacts.clone(),
             &self.dir,
         )
@@ -307,17 +337,38 @@ impl Glaux {
 
     fn reopen_old_listener(&mut self) {
         if let Some(listen) = self.settings.listen {
-            match self.start(listen) {
+            match self.start(listen, self.settings.auto) {
                 Ok(mailbox) => self.mailbox = Some(mailbox),
                 Err(error) => self.problem = Some(error),
             }
         }
+        self.sync_reach();
+    }
+
+    /// The router port stays open exactly while the listener runs.
+    fn sync_reach(&mut self) {
+        if self.mailbox.is_none() || !self.settings.auto {
+            self.reach = None;
+        } else if self.reach.is_none() {
+            if let Some(listen) = self.settings.listen {
+                self.reach = Some(reach::Reach::start(listen.port()));
+            }
+        }
+    }
+
+    fn auto_port(&self) -> Result<SocketAddr, String> {
+        let port = match self.settings.listen {
+            Some(listen) if self.settings.auto && listen.port() != 0 => listen.port(),
+            _ => reach::random_port().ok_or("GlauxMail randomness is unavailable")?,
+        };
+        Ok(SocketAddr::from((std::net::Ipv4Addr::UNSPECIFIED, port)))
     }
 }
 
 impl GlauxControl for Glaux {
     fn suspend_network(&mut self) {
         self.mailbox = None;
+        self.sync_reach();
     }
     fn payment_dial(&self, event: &[u8;32]) -> Option<bool> {
         self.mailbox.as_ref()?.payment_dial(event)
@@ -334,11 +385,22 @@ impl GlauxControl for Glaux {
 
     fn status(&self) -> Value {
         let (damaged, issue) = self.mailbox.as_ref().map_or(self.offline_inbox, GlauxMailbox::inbox_status);
+        let found = self.reach.as_ref().map(reach::Reach::found);
+        let reach = match &found {
+            _ if !self.settings.auto => "",
+            None => "off",
+            Some(found) if found.searching => "searching",
+            Some(found) => found.endpoint.map_or("none", |(_, way)| way.name()),
+        };
+        let advertised = self.advertised();
         json!({
             "enabled": self.mailbox.is_some(),
+            "auto": self.settings.auto,
+            "reach": reach,
+            "carrier_nat": found.is_some_and(|found| found.carrier_nat),
             "listen": self.settings.listen.map(|a| a.to_string()).unwrap_or_default(),
-            "advertise": self.settings.advertise.map(|a| a.to_string()).unwrap_or_default(),
-            "invite": invitation_time().ok().map_or("", |now| self.issued.latest_manual(self.settings.advertise, now)),
+            "advertise": advertised.map(|a| a.to_string()).unwrap_or_default(),
+            "invite": invitation_time().ok().map_or("", |now| self.issued.latest_manual(advertised, now)),
             "damaged_inbox": damaged,
             "inbox_issue": issue,
             "problem": self.problem.as_deref().or_else(|| self.mailbox.as_ref().and_then(GlauxMailbox::current_problem)),
@@ -373,18 +435,23 @@ impl GlauxControl for Glaux {
     }
 
     fn configure(&mut self, enabled: bool, listen: &str, advertise: &str) -> Result<(), String> {
-        let listen = address(listen)?;
-        let advertise = address(advertise)?.or_else(|| listen.filter(|a| !a.ip().is_unspecified()));
-        if advertise.is_some_and(|a| a.ip().is_unspecified())
-            || (enabled && (listen.is_none() || advertise.is_none()))
-        {
-            return Err("Set a listener address and a reachable invitation address".into());
-        }
-        let next = Settings {
-            enabled,
-            listen,
-            advertise,
+        // Both addresses left empty: the wallet finds them itself. Turning
+        // the listener off keeps that choice and its port.
+        let next = if enabled && listen.trim().is_empty() && advertise.trim().is_empty() {
+            Settings { enabled, listen: Some(self.auto_port()?), advertise: None, auto: true }
+        } else if !enabled && self.settings.auto {
+            Settings { enabled, ..self.settings.clone() }
+        } else {
+            let listen = address(listen)?;
+            let advertise = address(advertise)?.or_else(|| listen.filter(|a| !a.ip().is_unspecified()));
+            if advertise.is_some_and(|a| a.ip().is_unspecified())
+                || (enabled && (listen.is_none() || advertise.is_none()))
+            {
+                return Err("Set a listener address and a reachable invitation address".into());
+            }
+            Settings { enabled, listen, advertise, auto: false }
         };
+        let (listen, auto) = (next.listen, next.auto);
         // Keep the extended Windows spelling for both sides of the rename.
         #[cfg(windows)]
         let directory = self.dir.canonicalize().map_err(|_| "Could not save GlauxMail settings")?;
@@ -396,11 +463,14 @@ impl GlauxControl for Glaux {
         tmp.flush()
             .and_then(|_| tmp.as_file().sync_all())
             .map_err(|_| "Could not save GlauxMail settings")?;
-        let rebind = enabled && (self.mailbox.is_none() || self.settings.listen != listen);
+        let rebind = enabled
+            && (self.mailbox.is_none() || self.settings.listen != listen || self.settings.auto != auto);
         let mut replacement = None;
         let was_running = rebind && self.mailbox.take().is_some();
         if rebind {
-            match self.start(listen.ok_or("Set a listener address")?) {
+            // The old router port belongs to the old listener.
+            self.reach = None;
+            match self.start(listen.ok_or("Set a listener address")?, auto) {
                 Ok(mailbox) => replacement = Some(mailbox),
                 Err(error) => {
                     if was_running {
@@ -424,6 +494,7 @@ impl GlauxControl for Glaux {
         if !enabled {
             self.refresh_offline_inbox();
         }
+        self.sync_reach();
         self.problem = None;
         Ok(())
     }
@@ -479,7 +550,7 @@ impl GlauxControl for Glaux {
             }
         } else if self.settings.enabled && self.may_connect() {
             if let Some(listen) = self.settings.listen {
-                match self.start(listen) {
+                match self.start(listen, self.settings.auto) {
                     Ok(mailbox) => {
                         self.mailbox = Some(mailbox);
                         self.problem = None;
@@ -488,6 +559,7 @@ impl GlauxControl for Glaux {
                 }
             }
         }
+        self.sync_reach();
     }
 }
 
@@ -645,6 +717,35 @@ mod invitation_tests {
         ]}));
         let foreign = Glaux::new(&[7; 32], 1, None, dir).checked()?;
         assert!(foreign.issued_invitations().is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn empty_addresses_let_the_wallet_find_its_own_and_keep_the_port() -> TestResult {
+        let (_directory, _alice, mut bob) = pair()?;
+        bob.settings.advertise = None;
+        bob.configure(true, "", "").checked()?;
+        assert!(bob.settings.auto && bob.active());
+        let port = bob.settings.listen.checked()?.port();
+        assert!((20_000..60_000).contains(&port));
+        let status = bob.status();
+        assert_eq!(status.get("auto"), Some(&json!(true)));
+        assert!(matches!(status.get("reach").and_then(Value::as_str), Some("searching" | "local" | "ipv6" | "public" | "none")));
+        // Off and on again: the same port, so earlier invitations stay valid.
+        bob.configure(false, "", "").checked()?;
+        assert!(!bob.active() && bob.reach.is_none() && bob.settings.auto);
+        assert_eq!(bob.status().get("reach").and_then(Value::as_str), Some("off"));
+        bob.configure(true, "", "").checked()?;
+        assert_eq!(bob.settings.listen.checked()?.port(), port);
+        let saved = load(&bob.dir).checked()?;
+        assert!(saved.auto && saved.enabled && saved.advertise.is_none());
+        // The file of a manual setting has no new field for older versions.
+        let reservation = std::net::TcpListener::bind("127.0.0.1:0").checked()?;
+        let manual = reservation.local_addr().checked()?.to_string();
+        drop(reservation);
+        bob.configure(true, &manual, "").checked()?;
+        assert!(!bob.settings.auto && bob.reach.is_none());
+        assert!(!fs::read_to_string(bob.dir.join(CONFIG)).checked()?.contains("auto"));
         Ok(())
     }
 }

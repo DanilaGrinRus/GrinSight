@@ -280,6 +280,11 @@ export global Glaux {
     in-out property <bool> available;
     in-out property <bool> known;
     in-out property <bool> enabled;
+    // The wallet finds the invitation address itself; `reach` names how:
+    // searching, public, router, ipv6, local, none.
+    in-out property <bool> auto;
+    in-out property <string> reach;
+    in-out property <bool> carrier-nat;
     in-out property <bool> busy;
     in-out property <string> listen;
     in-out property <string> advertise;

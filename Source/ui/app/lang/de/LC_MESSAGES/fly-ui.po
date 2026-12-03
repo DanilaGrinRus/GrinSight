@@ -6752,3 +6752,40 @@ msgstr "Neue Nachricht zu einer Anzeige"
 
 msgid "Board and exchange"
 msgstr "Kleinanzeigen und Börse"
+
+msgid "A direct connection between two wallets, without Tor or relays: your contact sees your IP address. The wallet finds an address your contact can reach and opens a port on your router if it allows that. Both wallets must be unlocked and online; locking the wallet closes the listener."
+msgstr "Eine direkte Verbindung zweier Wallets ohne Tor und Relays: Ihr Kontakt sieht Ihre IP-Adresse. Die Wallet findet selbst eine Adresse, unter der Ihr Kontakt Sie erreicht, und öffnet einen Port am Router, wenn er das erlaubt. Beide Wallets müssen entsperrt und online sein; Sperren der Wallet beendet den Empfang."
+
+msgid "Looking for an address your contact can reach…"
+msgstr "Suche eine Adresse, unter der Ihr Kontakt Sie erreicht…"
+
+msgid "Your address is open to contacts"
+msgstr "Ihre Adresse ist für Kontakte erreichbar"
+
+msgid "Your router opened a port"
+msgstr "Ihr Router hat einen Port geöffnet"
+
+msgid "Public IPv6 address"
+msgstr "Öffentliche IPv6-Adresse"
+
+msgid "Your router may still block calls from outside: try it with a contact."
+msgstr "Ihr Router kann Anrufe von außen trotzdem blockieren: probieren Sie es mit einem Kontakt aus."
+
+msgid "Only your local network"
+msgstr "Nur Ihr lokales Netz"
+
+msgid "Contacts outside your network cannot reach you: allow UPnP or NAT-PMP on your router, or set the address by hand."
+msgstr "Kontakte außerhalb Ihres Netzes erreichen Sie nicht: erlauben Sie UPnP oder NAT-PMP am Router oder geben Sie die Adresse von Hand ein."
+
+msgid "No address found. Set the address by hand."
+msgstr "Keine Adresse gefunden. Geben Sie sie von Hand ein."
+
+msgid "Your provider shares one outside address among many customers, so a port on your router does not help."
+msgstr "Ihr Anbieter teilt eine äußere Adresse unter vielen Kunden, daher hilft ein Port am Router nicht."
+
+msgid "Set the address by hand"
+msgstr "Adresse von Hand eingeben"
+
+#. runtime
+msgid "The wallet is still looking for an address your contact can reach. Try again in a few seconds."
+msgstr "Die Wallet sucht noch eine Adresse, unter der Ihr Kontakt Sie erreicht. Versuchen Sie es in ein paar Sekunden erneut."

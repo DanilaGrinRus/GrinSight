@@ -63,6 +63,9 @@ impl<'a> Review<'a> {
 
 pub(super) struct Status {
     enabled: bool,
+    auto: bool,
+    reach: String,
+    carrier_nat: bool,
     listen: String,
     advertise: String,
     invite: String,
@@ -89,6 +92,11 @@ impl Status {
         }
         Some(Self {
             enabled,
+            auto: reply.get("auto").and_then(Value::as_bool) == Some(true),
+            reach: reply.get("reach").and_then(Value::as_str)
+                .filter(|way| matches!(*way, "off" | "searching" | "public" | "router" | "ipv6" | "local" | "none"))
+                .unwrap_or_default().to_owned(),
+            carrier_nat: reply.get("carrier_nat").and_then(Value::as_bool) == Some(true),
             listen: listen.to_owned(),
             advertise: advertised.to_owned(),
             invite: invite.to_owned(),
@@ -106,6 +114,9 @@ pub(super) fn show(app: &App, status: Option<&Status>) {
     let g = app.global::<Glaux>();
     g.set_known(status.is_some());
     g.set_enabled(status.is_some_and(|s| s.enabled));
+    g.set_auto(status.is_some_and(|s| s.auto));
+    g.set_reach(status.map_or("", |s| s.reach.as_str()).into());
+    g.set_carrier_nat(status.is_some_and(|s| s.carrier_nat));
     if let Some(status) = status {
         g.set_listen(status.listen.as_str().into());
         g.set_advertise(status.advertise.as_str().into());
@@ -165,6 +176,10 @@ fn configure_params(enabled: bool, listen: &str, advertise: &str) -> Option<Valu
     if !enabled {
         return Some(json!({"enabled": false, "listen": listen, "advertise": advertise.trim()}));
     }
+    // Nothing typed: the wallet finds an address by itself.
+    if listen.is_empty() && advertise.trim().is_empty() {
+        return Some(json!({"enabled": true, "listen": "", "advertise": ""}));
+    }
     let bind: SocketAddr = listen.parse().ok()?;
     let advertised = advertise.trim();
     if bind.port() == 0 || (bind.ip().is_unspecified() && advertised.is_empty()) {
@@ -199,6 +214,10 @@ fn error_message(error: &super::CallError) -> String {
             "The GlauxMail contact uses another Grin network" => tr(
                 "This invitation is for another Grin network.",
                 "Эта сеть Grin не совпадает с сетью приглашения.",
+            ),
+            "GlauxMail is still looking for an address your contact can reach" => tr(
+                "The wallet is still looking for an address your contact can reach. Try again in a few seconds.",
+                "Кошелёк ещё ищет адрес, по которому до вас дозвонится контакт. Попробуйте через несколько секунд.",
             ),
             "This is your own GlauxMail invitation" => {
                 tr("This is your own invitation.", "Это ваше собственное приглашение.")
@@ -239,7 +258,7 @@ pub(super) fn open(app: &App, contact: Option<&ContactRec>) {
 pub(super) fn wire(app: &App) {
     let g = app.global::<Glaux>();
     clear(app);
-    g.set_available(cfg!(windows));
+    g.set_available(true);
     let weak = app.as_weak();
     g.on_open(move || {
         let Some(app) = weak.upgrade() else { return };
@@ -601,6 +620,12 @@ mod tests {
             Some(json!({"enabled":true,"listen":"127.0.0.1:3418"}))
         );
         assert!(configure_params(true, "[::]:3418", "[::1]:3419").is_some());
+        assert_eq!(configure_params(true, " ", ""), Some(json!({"enabled":true,"listen":"","advertise":""})));
+        let found = Status::read(json!({"enabled":true,"auto":true,"reach":"router","carrier_nat":false,
+            "listen":"0.0.0.0:41000","advertise":"203.0.113.7:41000"}));
+        assert!(found.is_some_and(|found| found.auto && found.reach == "router"));
+        let odd = Status::read(json!({"enabled":true,"auto":true,"reach":"<b>","listen":"0.0.0.0:41000"}));
+        assert!(odd.is_some_and(|odd| odd.reach.is_empty()));
         for (listen, advert) in [
             ("relay.test:765", ""),
             ("0.0.0.0:3418", ""),

@@ -6752,3 +6752,40 @@ msgstr "公告有新消息"
 
 msgid "Board and exchange"
 msgstr "公告板和交易所"
+
+msgid "A direct connection between two wallets, without Tor or relays: your contact sees your IP address. The wallet finds an address your contact can reach and opens a port on your router if it allows that. Both wallets must be unlocked and online; locking the wallet closes the listener."
+msgstr "两个钱包之间的直接连接，不经过 Tor 或中继：联系人会看到你的 IP 地址。钱包会自行找到联系人能连上的地址，并在路由器允许时打开端口。两个钱包都必须已解锁并在线；锁定钱包会关闭接收。"
+
+msgid "Looking for an address your contact can reach…"
+msgstr "正在寻找联系人能连上的地址…"
+
+msgid "Your address is open to contacts"
+msgstr "你的地址可供联系人连接"
+
+msgid "Your router opened a port"
+msgstr "路由器已打开端口"
+
+msgid "Public IPv6 address"
+msgstr "公网 IPv6 地址"
+
+msgid "Your router may still block calls from outside: try it with a contact."
+msgstr "路由器仍可能阻止来自外部的连接：请与联系人试一试。"
+
+msgid "Only your local network"
+msgstr "仅限本地网络"
+
+msgid "Contacts outside your network cannot reach you: allow UPnP or NAT-PMP on your router, or set the address by hand."
+msgstr "网络之外的联系人无法连上你：请在路由器上允许 UPnP 或 NAT-PMP，或手动设置地址。"
+
+msgid "No address found. Set the address by hand."
+msgstr "未找到地址。请手动设置。"
+
+msgid "Your provider shares one outside address among many customers, so a port on your router does not help."
+msgstr "你的运营商让许多用户共用一个外部地址，因此路由器上的端口无济于事。"
+
+msgid "Set the address by hand"
+msgstr "手动设置地址"
+
+#. runtime
+msgid "The wallet is still looking for an address your contact can reach. Try again in a few seconds."
+msgstr "钱包仍在寻找联系人能连上的地址。请几秒后再试。"

@@ -1694,6 +1694,30 @@ mod snapshot {
                 shot("modules-exchange")?;
                 market.set_modules_open(false);
                 shot("price-tile")?;
+                // GlauxMail finding its own address: the router opened a
+                // port, then only the local network is found.
+                {
+                    let glaux = app.global::<ui::Glaux>();
+                    glaux.set_available(true);
+                    glaux.set_known(true);
+                    glaux.set_enabled(true);
+                    glaux.set_auto(true);
+                    glaux.set_listen("0.0.0.0:41873".into());
+                    glaux.set_reach("router".into());
+                    glaux.set_advertise("203.0.113.7:41873".into());
+                    app.set_sheet(18);
+                    shot("glaux-router")?;
+                    glaux.set_reach("local".into());
+                    glaux.set_advertise("192.168.1.20:41873".into());
+                    glaux.set_carrier_nat(true);
+                    shot("glaux-local")?;
+                    glaux.set_enabled(false);
+                    glaux.set_auto(false);
+                    glaux.set_carrier_nat(false);
+                    glaux.set_listen("".into());
+                    shot("glaux-off")?;
+                    app.set_sheet(0);
+                }
                 market.set_exchange_open(true);
                 shot("exchange")?;
                 market.set_book_folded(true);

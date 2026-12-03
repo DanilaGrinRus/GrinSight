@@ -1322,9 +1322,7 @@ fn gather_from(
     mut call: impl FnMut(&str, Value) -> Result<Value, CallError>,
 ) -> View {
     let mut view = View { testnet: known, ..View::default() };
-    if cfg!(windows) {
-        view.glaux = call("host.glaux.status", json!({})).ok().and_then(glaux::Status::read);
-    }
+    view.glaux = call("host.glaux.status", json!({})).ok().and_then(glaux::Status::read);
     view.sync.tor_off = crate::tor_off();
     view.sync.nostr_off = crate::nostr_off();
     if let Ok(info) = call("paycore.info", json!({})) {

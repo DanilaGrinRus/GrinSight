@@ -197,20 +197,39 @@ pub(crate) struct GlauxMailbox {
     dialing: BTreeMap<[u8; 32], PaymentDial>,
 }
 impl GlauxMailbox {
+    #[cfg(test)]
     pub(crate) fn start(
         me: GlauxIdentity,
         listen: SocketAddr,
         peers: Vec<GlauxPeer>,
         data_dir: &Path,
     ) -> Result<Self, String> {
+        Self::start_on(me, &[listen], peers, data_dir)
+    }
+    /// Listen on every address that can be opened; at least one must open.
+    /// IPv6 goes first: where one socket also takes IPv4, the IPv4 one is
+    /// then refused as taken and is not needed.
+    pub(crate) fn start_on(
+        me: GlauxIdentity,
+        listen: &[SocketAddr],
+        peers: Vec<GlauxPeer>,
+        data_dir: &Path,
+    ) -> Result<Self, String> {
         let peers = contacts(&me, peers)?;
         let store =
             Store::open(data_dir, me.clone()).map_err(|_| "GlauxMail storage unavailable")?;
-        let listener = TcpListener::bind(listen)
-            .map_err(|_| "GlauxMail cannot listen on the chosen address")?;
-        listener
-            .set_nonblocking(true)
-            .map_err(|_| "GlauxMail listener unavailable")?;
+        let mut listeners = Vec::new();
+        for address in listen {
+            if let Ok(listener) = TcpListener::bind(address) {
+                listener
+                    .set_nonblocking(true)
+                    .map_err(|_| "GlauxMail listener unavailable")?;
+                listeners.push(listener);
+            }
+        }
+        if listeners.is_empty() {
+            return Err("GlauxMail cannot listen on the chosen address".into());
+        }
         let shared = Arc::new(Shared {
             me,
             peers: RwLock::new(Arc::new(peers)),
@@ -230,7 +249,7 @@ impl GlauxMailbox {
                         }
                     }
                     if serving.len() < admission::MAX_ACTIVE {
-                        if let Ok((stream, remote)) = listener.accept() {
+                        if let Some((stream, remote)) = listeners.iter().find_map(|l| l.accept().ok()) {
                             let accepted = Instant::now();
                             let group = admission::group(remote.ip());
                             let has_slot = shared_listener.peers.read().is_ok_and(|peers| {

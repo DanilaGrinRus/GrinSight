@@ -2813,11 +2813,27 @@ component GlauxSheet inherits Sheet {
     property <string> peer-invite;
     property <int> invite-days: 7;
     property <bool> listing-invitations;
+    // The listener's own addresses: shown when chosen, or when already set by hand.
+    property <bool> by-hand: Glaux.known && !Glaux.auto && Glaux.listen != "";
     property <int> added: Glaux.added;
     property <bool> reviewed: root.peer-invite == Glaux.reviewed-invite && Glaux.check-code != "" && Glaux.reviewed-endpoint != "";
     changed added => { root.peer-name = ""; root.peer-invite = ""; }
-    Muted { text: @tr("Direct IP connection without relays or discovery: your contact sees your IP. Both wallets must be unlocked and online. Locking the wallet closes the listener."); wrap: word-wrap; }
-    Text { text: !Glaux.known ? @tr("Listener state unknown") : Glaux.enabled ? @tr("Listening") + " · " + Glaux.listen : @tr("Listener off"); color: Glaux.enabled ? Theme.state-ok : Theme.muted; wrap: word-wrap; }
+    Muted { text: @tr("A direct connection between two wallets, without Tor or relays: your contact sees your IP address. The wallet finds an address your contact can reach and opens a port on your router if it allows that. Both wallets must be unlocked and online; locking the wallet closes the listener."); wrap: word-wrap; }
+    Text { text: !Glaux.known ? @tr("Listener state unknown") : Glaux.enabled ? @tr("Listening") + (Glaux.auto ? "" : " · " + Glaux.listen) : @tr("Listener off"); color: Glaux.enabled ? Theme.state-ok : Theme.muted; wrap: word-wrap; }
+    if Glaux.enabled && Glaux.auto: Muted {
+        text: Glaux.reach == "searching" ? @tr("Looking for an address your contact can reach…")
+            : Glaux.reach == "public" ? @tr("Your address is open to contacts") + ": " + Glaux.advertise
+            : Glaux.reach == "router" ? @tr("Your router opened a port") + ": " + Glaux.advertise
+            : Glaux.reach == "ipv6" ? @tr("Public IPv6 address") + ": " + Glaux.advertise + ". " + @tr("Your router may still block calls from outside: try it with a contact.")
+            : Glaux.reach == "local" ? @tr("Only your local network") + ": " + Glaux.advertise + ". " + @tr("Contacts outside your network cannot reach you: allow UPnP or NAT-PMP on your router, or set the address by hand.")
+            : @tr("No address found. Set the address by hand.");
+        color: (Glaux.reach == "public" || Glaux.reach == "router") ? Theme.state-ok : Glaux.reach == "searching" ? Theme.muted : Theme.warn;
+        wrap: word-wrap;
+    }
+    if Glaux.enabled && Glaux.auto && Glaux.carrier-nat: Muted {
+        text: @tr("Your provider shares one outside address among many customers, so a port on your router does not help.");
+        color: Theme.warn; wrap: word-wrap;
+    }
     if Glaux.inbox-issue == "inbox_read_retry": Muted { text: @tr("GlauxMail could not read an inbox file. It will retry."); color: Theme.warn; wrap: word-wrap; }
     if Glaux.damaged-inbox: VerticalLayout {
         spacing: 4px;
@@ -2825,10 +2841,21 @@ component GlauxSheet inherits Sheet {
         Btn { text: @tr("Archive damaged messages"); clicked => { if (!Glaux.busy) { Glaux.archive-damaged(); } } }
     }
     if Glaux.problem != "" && Glaux.inbox-issue == "": Muted { text: Glaux.problem; color: Theme.warn; wrap: word-wrap; }
-    Field { label: @tr("Listen address (numeric IP:port)"); hint: "127.0.0.1:3418"; text <=> root.listen; }
-    Field { label: @tr("Invitation address (required for a wildcard listen address)"); hint: "192.168.1.2:3418"; text <=> root.advertised; }
-    if Glaux.known: Btn { kind: primary; size: L; text: Glaux.enabled ? @tr("Apply listener settings") : @tr("Enable listener"); clicked => { if (!Glaux.busy) { Glaux.configure(true, root.listen, root.advertised); } } }
-    if !Glaux.known || Glaux.enabled: Btn { text: @tr("Stop listener"); clicked => { if (!Glaux.busy) { Glaux.configure(false, Glaux.listen, Glaux.advertise); } } }
+    if Glaux.known && !Glaux.enabled: Btn { kind: primary; size: L; text: @tr("Enable listener"); clicked => { if (!Glaux.busy) { Glaux.configure(true, root.by-hand ? root.listen : "", root.by-hand ? root.advertised : ""); } } }
+    if !Glaux.known || Glaux.enabled: Btn { text: @tr("Stop listener"); clicked => { if (!Glaux.busy) { Glaux.configure(false, Glaux.auto ? "" : Glaux.listen, Glaux.auto ? "" : Glaux.advertise); } } }
+    if Glaux.known: ToggleChip {
+        text: @tr("Set the address by hand");
+        selected: root.by-hand;
+        min-width: 0px;
+        clicked => {
+            root.by-hand = !root.by-hand;
+            // Back to finding the address itself while it runs.
+            if (!root.by-hand && Glaux.enabled && !Glaux.auto && !Glaux.busy) { Glaux.configure(true, "", ""); }
+        }
+    }
+    if root.by-hand: Field { label: @tr("Listen address (numeric IP:port)"); hint: "0.0.0.0:3418"; text <=> root.listen; }
+    if root.by-hand: Field { label: @tr("Invitation address (required for a wildcard listen address)"); hint: "203.0.113.5:3418"; text <=> root.advertised; }
+    if root.by-hand && Glaux.enabled: Btn { kind: primary; text: @tr("Apply listener settings"); clicked => { if (!Glaux.busy) { Glaux.configure(true, root.listen, root.advertised); } } }
     if Settings.by-hand && Glaux.enabled: Btn { text: @tr("Allow delivery to contacts"); clicked => { Settings.by-hand = false; Settings.save(); } }
     if Glaux.enabled: VerticalLayout {
         spacing: 6px;
