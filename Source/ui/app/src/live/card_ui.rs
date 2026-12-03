@@ -93,6 +93,7 @@ fn invalid(app: &App) {
 pub(super) fn reset(app: &App) {
     with(|f| f.edit_key = None);
     app.set_contact_editing(false);
+    app.set_contact_comparing(false);
     app.set_contact_edit_name(SharedString::new());
     app.set_contact_edit_npub(SharedString::new());
     app.set_contact_edit_address(SharedString::new());

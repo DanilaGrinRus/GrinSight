@@ -1307,6 +1307,76 @@ fn an_unfinished_payment_is_stopped_from_its_own_line() -> Result<(), Box<dyn st
     Ok(())
 }
 
+/// 0.5.0. "Compare the check code" opens the contact's window on the check
+/// itself: the six words and the owner's mark, not the fields of the
+/// contact. The fields are one press away.
+#[test]
+fn comparing_the_check_code_opens_on_the_check_itself() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process(
+        "marketplace_layout_tests::comparing_the_check_code_opens_on_the_check_itself",
+    )? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.global::<Device>().set_phone(true);
+    app.set_page(1);
+    app.set_network("MAINNET".into());
+    app.set_contact_editing(true);
+    app.set_contact_comparing(true);
+    app.set_contact_edit_name("Boris".into());
+    app.set_contact_stored_key("npub1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq".into());
+    app.set_contact_stored_address("grin1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq".into());
+    app.set_contact_edit_address("grin1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq".into());
+    app.set_contact_code("amber – birch – cedar – delta – ember – frost".into());
+    app.set_contact_edit_phrase(2);
+    let marked = Rc::new(RefCell::new(Vec::<bool>::new()));
+    app.on_contact_check({
+        let marked = marked.clone();
+        move |on| marked.borrow_mut().push(on)
+    });
+    app.show()?;
+    window.set_size(PhysicalSize::new(390, 844));
+    app.set_sheet(6);
+    let paint = || {
+        let mut frame = vec![PremultipliedRgbaColor::default(); 390 * 844];
+        slint::platform::update_timers_and_animations();
+        window.request_redraw();
+        window.draw_if_needed(|renderer| {
+            renderer.render(&mut frame, 390);
+        });
+    };
+    let seen = |label: &str| ElementHandle::find_by_accessible_label(&app, label).next().is_some();
+    paint();
+    // the check is the window: its name, the contact, the words, the mark
+    assert!(seen("Compare the check code") && seen("Boris"));
+    assert!(seen("amber – birch – cedar – delta – ember – frost"), "the six words are not in view");
+    assert!(seen("The words matched in the conversation: the address is saved right. Whether it is the right person only a check over another channel shows."));
+    assert!(button(&app, "Save").is_err(), "the form's button is in the way");
+    for label in ["They are the same", "Words do not match", "Change the contact's details"] {
+        let control = button(&app, label)?;
+        let (x, y) = (control.absolute_position().x, control.absolute_position().y);
+        assert!(x >= 0. && x + control.size().width <= 390. && y >= 0. && y + control.size().height <= 844., "{label} leaves the screen");
+    }
+    button(&app, "They are the same")?.invoke_accessible_default_action();
+    assert_eq!(*marked.borrow(), [true]);
+    // the fields of the contact are one press away
+    button(&app, "Change the contact's details")?.invoke_accessible_default_action();
+    paint();
+    assert!(!app.get_contact_comparing());
+    assert!(seen("Change the contact"));
+    input(&app, "Name")?;
+    assert!(button(&app, "Change the contact's details").is_err());
+    // the form's own button is back; a short window keeps it below the fold until the mark is set
+    app.set_contact_checked(true);
+    paint();
+    button(&app, "Save")?;
+    app.hide()?;
+    Ok(())
+}
+
 /// 0.5.0. Receiving and sending at once: the short list of the main window
 /// keeps every button whole inside its own frame, and a payment that has a
 /// card of its own below the list is stopped from that card only.

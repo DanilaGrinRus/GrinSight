@@ -1984,7 +1984,11 @@ export component ContactSheet inherits Sheet {
     in-out property <string> name;
     in-out property <string> npub;
     in-out property <string> address;
-    title: root.editing ? @tr("Change the contact") : @tr("New contact");
+    // 0.5.0: opened to compare the check code: the check is the whole window,
+    // the fields of the contact are one press away
+    in-out property <bool> comparing;
+    private property <bool> check-only: root.comparing && root.editing;
+    title: root.check-only ? @tr("Compare the check code") : root.editing ? @tr("Change the contact") : @tr("New contact");
     if !root.editing && !root.card-filled: Muted { text: @tr("The contact finds their message key (npub1…) under “My details”. The address lets the signing window name them."); }
     if !root.editing: Btn {
         size: S;
@@ -2005,13 +2009,16 @@ export component ContactSheet inherits Sheet {
         wrap: word-wrap;
     }
     if root.duplicate != "": Muted { text: root.duplicate; wrap: word-wrap; }
-    if root.editing: Muted { text: @tr("The name and the wallet address can be changed. The message key cannot: with another key it is another contact — add that one and delete this."); }
-    if root.duplicate == "": Field { label: @tr("Name"); hint: @tr("what you call them"); text <=> root.name; }
+    if root.editing && !root.check-only: Muted { text: @tr("The name and the wallet address can be changed. The message key cannot: with another key it is another contact — add that one and delete this."); }
+    if root.check-only: Heading { text: root.name; font-size: 16px; wrap: word-wrap; }
+    if root.duplicate == "" && !root.check-only: Field { label: @tr("Name"); hint: @tr("what you call them"); text <=> root.name; }
     if !root.editing && root.duplicate == "": Field { label: @tr("Message key"); hint: "npub1…"; mono: true; with-paste: true; text <=> root.npub; }
     grin-address-field := Field {
-        visible: root.duplicate == "";
-        min-height: root.duplicate == "" ? self.preferred-height : 0px;
-        max-height: root.duplicate == "" ? 1000px : 0px;
+        // comparing: the field is in the way unless the address is still to be saved
+        private property <bool> wanted: root.duplicate == "" && !(root.check-only && root.can-compare);
+        visible: self.wanted;
+        min-height: self.wanted ? self.preferred-height : 0px;
+        max-height: self.wanted ? 1000px : 0px;
         label: @tr("Wallet address (optional)");
         hint: "grin1…";
         mono: true;
@@ -2127,6 +2134,13 @@ export component ContactSheet inherits Sheet {
             }
         }
     }
+    if root.check-only: Btn {
+        kind: text;
+        size: S;
+        text: @tr("Change the contact's details");
+        enabled: !root.busy;
+        clicked => { if (!root.busy) { root.comparing = false; } }
+    }
     if root.can-update-address: VerticalLayout {
         spacing: 6px;
         Muted { text: @tr("Current address"); }
@@ -2149,7 +2163,7 @@ export component ContactSheet inherits Sheet {
         }
     }
     if root.error != "": Text { text: root.error; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
-    if root.duplicate == "": Btn {
+    if root.duplicate == "" && !(root.check-only && root.can-compare): Btn {
         kind: primary;
         size: L;
         busy: root.busy;

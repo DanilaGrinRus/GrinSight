@@ -4642,8 +4642,21 @@ fn wire_more(app: &App) {
         });
     });
     let weak = app.as_weak();
+    // 0.5.0: comparing the check code opens the contact's window on the check itself: the six words are asked
+    // for at once, the wallets' own comparison runs beside them, and what is missing is said there
     app.on_contact_compare(move |index| {
-        if let Some(app) = weak.upgrade() { contact_phrase::start(&app, index); }
+        let Some(app) = weak.upgrade() else { return };
+        if !matches!(app.get_page(), 1 | 4 | 5) || app.get_sheet_busy() || app.get_busy() {
+            return;
+        }
+        let glaux = usize::try_from(index).ok().and_then(|i| with(|f| f.contacts.get(i).map(|c| c.glaux)));
+        app.invoke_contact_edit(index);
+        if glaux != Some(false) || app.get_sheet() != 6 {
+            return;
+        }
+        app.set_contact_comparing(true);
+        contact_phrase::start(&app, index);
+        app.invoke_contact_code_ask();
     });
     let weak = app.as_weak();
     app.on_dismiss_peer_check_hint(move |index| {
@@ -4664,6 +4677,7 @@ fn wire_more(app: &App) {
             contact_phrase::show_editor(&app, Some(&c), &f.phrase_checks);
         });
         app.set_contact_editing(true);
+        app.set_contact_comparing(false);
         // the name as it is shown: what was hidden in it does not come back
         app.set_contact_edit_name(c.shown.into());
         let saved_address = SharedString::from(c.address.unwrap_or_default());

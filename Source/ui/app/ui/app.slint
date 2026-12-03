@@ -4178,6 +4178,8 @@ export component App inherits Window {
     callback contact-edit(int);
     callback contact-compare(int);
     in property <bool> contact-editing;
+    // 0.5.0: the contact's window was opened to compare the check code
+    in-out property <bool> contact-comparing;
     in property <bool> contact-peer-check-hint;
     in property <int> contact-edit-phrase;
     callback dismiss-peer-check-hint(int);
@@ -5122,6 +5124,7 @@ export component App inherits Window {
             busy: root.sheet-busy;
             error: root.sheet-error;
             editing: root.contact-editing;
+            comparing <=> root.contact-comparing;
             checked: root.contact-checked;
             phrase: root.contact-edit-phrase;
             peer-check-hint: root.contact-peer-check-hint;
