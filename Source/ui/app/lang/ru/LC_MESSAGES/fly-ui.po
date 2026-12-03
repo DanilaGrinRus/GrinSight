@@ -3215,3 +3215,267 @@ msgstr "Отфильтруйте последние операции значк�
 
 msgid "Cancel this payment?"
 msgstr "Отменить этот платёж?"
+
+msgid "At the exchange"
+msgstr "На бирже"
+
+msgid "Buy"
+msgstr "Покупка"
+
+msgid "Sell"
+msgstr "Продажа"
+
+msgid "Buying at"
+msgstr "Покупают по"
+
+msgid "Selling at"
+msgstr "Продают по"
+
+msgid "Collapse"
+msgstr "Свернуть"
+
+msgid "Expand"
+msgstr "Развернуть"
+
+msgid "Funds"
+msgstr "Средства"
+
+msgid "How it works"
+msgstr "Как это устроено"
+
+msgid "In the wallet"
+msgstr "В кошельке"
+
+msgid "Last price"
+msgstr "Последняя цена"
+
+msgid "Last trade"
+msgstr "Последняя сделка"
+
+msgid "Last trade at {}"
+msgstr "Последняя сделка в {}"
+
+msgid "My orders"
+msgstr "Мои заявки"
+
+msgid "No trades listed."
+msgstr "Сделок в списке нет."
+
+msgid "Order book"
+msgstr "Стакан"
+
+msgid "Price of the latest trades"
+msgstr "Цена последних сделок"
+
+msgid "Side"
+msgstr "Сторона"
+
+msgid "Sum"
+msgstr "Сумма"
+
+msgid "Tap a price to put it into the order."
+msgstr "Нажмите цену, чтобы подставить её в заявку."
+
+msgid "The order book has not been read yet."
+msgstr "Стакан ещё не получен."
+
+msgid "The wallet does not read your orders from the exchange yet."
+msgstr "Кошелёк пока не читает ваши заявки с биржи."
+
+msgid "Time, UTC"
+msgstr "Время, UTC"
+
+msgid "Total"
+msgstr "Итого"
+
+msgid "Trade"
+msgstr "Торговать"
+
+msgid "Trades"
+msgstr "Сделки"
+
+msgid "Updated {}"
+msgstr "Обновлено в {}"
+
+msgid "for 1 GRIN"
+msgstr "за 1 GRIN"
+
+msgid "not connected"
+msgstr "нет соединения"
+
+msgid "via Tor, connected"
+msgstr "через Tor, подключено"
+
+msgid "Buy {}"
+msgstr "Купить {}"
+
+msgid "Sell {}"
+msgstr "Продать {}"
+
+msgid "Qty"
+msgstr "Кол-во"
+
+msgid "Add funds"
+msgstr "Пополнить"
+
+msgid "Withdraw funds"
+msgstr "Вывести"
+
+msgid "Allow without Tor"
+msgstr "Разрешить без Tor"
+
+msgid "Cancel the order"
+msgstr "Отменить заявку"
+
+msgid "Change the order"
+msgstr "Изменить"
+
+msgid "Check the order"
+msgstr "Проверьте заявку"
+
+msgid "Check the price and the quantity: the exchange takes fewer digits."
+msgstr "Проверьте цену и количество: биржа принимает меньше знаков после запятой."
+
+msgid "Look at your open orders before sending it again."
+msgstr "Прежде чем отправлять её снова, посмотрите открытые заявки."
+
+msgid "My trades"
+msgstr "Мои сделки"
+
+msgid "No open orders."
+msgstr "Открытых заявок нет."
+
+msgid "No trades yet."
+msgstr "Сделок пока нет."
+
+msgid "Not enough free funds at the exchange for this order."
+msgstr "На бирже не хватает свободных средств для этой заявки."
+
+msgid "Open orders"
+msgstr "Открытые"
+
+msgid "Orders are unavailable right now."
+msgstr "Заявки сейчас недоступны."
+
+msgid "Place the order"
+msgstr "Поставить заявку"
+
+msgid "Reach the exchange without Tor"
+msgstr "Биржа без Tor"
+
+msgid "Reading your orders…"
+msgstr "Читаем ваши заявки…"
+
+msgid "Reading your trades…"
+msgstr "Читаем ваши сделки…"
+
+msgid "Sign in to place orders."
+msgstr "Войдите на биржу, чтобы ставить заявки."
+
+msgid "Sign in to see your orders."
+msgstr "Войдите на биржу, чтобы увидеть свои заявки."
+
+msgid "Stop reaching the exchange without Tor"
+msgstr "Не ходить на биржу без Tor"
+
+msgid "Taken from the free funds"
+msgstr "Спишется из свободных средств"
+
+msgid "The connection to OrkoSwap is not available."
+msgstr "Нет соединения с OrkoSwap."
+
+msgid "The exchange did not accept the order."
+msgstr "Биржа не приняла заявку."
+
+msgid "The order is placed."
+msgstr "Заявка поставлена."
+
+msgid "The order is sent once. It may trade at once or wait in the book until you cancel it."
+msgstr "Заявка отправляется один раз. Она может исполниться сразу или стоять в стакане, пока вы её не отмените."
+
+msgid "The order was not sent."
+msgstr "Заявка не отправлена."
+
+msgid "The wallet works without Tor now, so the exchange asks for this separately."
+msgstr "Кошелёк сейчас работает без Tor, поэтому биржа спрашивает об этом отдельно."
+
+msgid "The wallet works without Tor. Reaching the exchange that way needs a separate permission."
+msgstr "Кошелёк работает без Tor. Чтобы и биржа работала так же, нужно отдельное разрешение."
+
+msgid "Traded at once: {} GRIN."
+msgstr "Исполнено сразу: {} GRIN."
+
+msgid "Waiting in the book: {} GRIN."
+msgstr "Стоит в стакане: {} GRIN."
+
+msgid "Without Tor, OrkoSwap and your internet provider see your device's address."
+msgstr "Без Tor биржа OrkoSwap и ваш провайдер видят адрес вашего устройства."
+
+msgid "directly, without Tor"
+msgstr "напрямую, без Tor"
+
+msgid "Press Back again to leave the wallet"
+msgstr "Нажмите «Назад» ещё раз, чтобы выйти из кошелька"
+
+msgid "Allow screenshots"
+msgstr "Разрешить снимки экрана"
+
+msgid "The 24 words and the password pages stay protected. While this is on, the wallet is also shown in the list of recent apps."
+msgstr "24 слова и страницы с паролем остаются защищёнными. Пока разрешение включено, кошелёк виден и в списке недавних приложений."
+
+msgid "Protecting the screen…"
+msgstr "Защищаем экран…"
+
+msgid "Wallet"
+msgstr "Кошелёк"
+
+msgid "Appearance, security, payments, recovery, updates"
+msgstr "Оформление, безопасность, платежи, восстановление, обновления"
+
+msgid "Hide wallets"
+msgstr "Скрыть кошельки"
+
+msgid "Wallet {} · other wallets"
+msgstr "Кошелёк {} · другие кошельки"
+
+msgid "Another wallet"
+msgstr "Другой кошелёк"
+
+msgid "Wallet {}"
+msgstr "Кошелёк {}"
+
+msgid "Each wallet has its own password and its own 24 words. The others stay on this device, locked."
+msgstr "У каждого кошелька свой пароль и свои 24 слова. Остальные остаются на этом устройстве закрытыми."
+
+msgid "The other wallet could not be opened."
+msgstr "Не удалось открыть другой кошелёк."
+
+msgid "Wallet {} is not made yet: create it or restore it from words."
+msgstr "Кошелёк {} ещё не создан: создайте его или восстановите по словам."
+
+msgid "Type the first letters: the word comes from the wallet's list."
+msgstr "Наберите первые буквы: слово подставится из списка кошелька."
+
+msgid "No word of the wallet's list begins this way."
+msgstr "В списке кошелька нет слова с таким началом."
+
+msgid "Erase"
+msgstr "Стереть"
+
+msgid "24 words, in their order"
+msgstr "24 слова по порядку"
+
+msgid "Erase the last word"
+msgstr "Стереть последнее слово"
+
+msgid "Type or paste with the phone's keyboard"
+msgstr "Набрать или вставить клавиатурой телефона"
+
+msgid "The phone's keyboard sees what is typed and may remember it."
+msgstr "Клавиатура телефона видит набранное и может его запомнить."
+
+msgid "Use the wallet's own keys"
+msgstr "Набирать клавишами кошелька"
+
+msgid "A new block is being added. You can agree now: the wallet signs in a few seconds, when the block is in."
+msgstr "Добавляется новый блок. Можно подтверждать сейчас: кошелёк подпишет через несколько секунд, когда блок встанет."

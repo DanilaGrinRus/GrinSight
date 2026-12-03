@@ -572,7 +572,12 @@ fn connection_check_keeps_the_underlying_settings_visible_after_stop() -> Result
     });
 
     app.set_sheet(16);
-    button(&app, "Connection")?.invoke_accessible_default_action();
+    // the page under the settings has a way named the same: the one of the settings is drawn last
+    ElementHandle::find_by_accessible_label(&app, "Connection")
+        .filter(|item| matches!(item.accessible_role(), Some(AccessibleRole::Button | AccessibleRole::RadioButton)))
+        .last()
+        .ok_or_else(|| TestFailure::new("missing control \"Connection\""))?
+        .invoke_accessible_default_action();
     button(&app, "Check the connection")?.invoke_accessible_default_action();
     assert!(check.get_open());
     for action in ["Skip this way", "Stop"] {

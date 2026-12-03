@@ -65,6 +65,29 @@ export global Theme {
 // 0.4.9A: the scale of the chain check on the main screen. It runs from the
 // block the wallet stood at when it was opened (at least a day of blocks) to
 // the tip it checks against; `at` is where the wallet stands, 0 to 1.
+// 0.4.9C: several wallets side by side. Each is a profile folder with its
+// own password; the page of the password says which one it opens and
+// lists the others. `pick` opens another, `add` makes room for a new one.
+export struct WalletSlot {
+    number: int,
+    testnet: bool,
+    current: bool,
+}
+
+export global Wallets {
+    in-out property <bool> available;
+    in-out property <[WalletSlot]> list;
+    // the number of the wallet this page opens; it may not exist yet
+    in-out property <int> current: 1;
+    in-out property <bool> can-add;
+    in-out property <bool> open;
+    in-out property <bool> failed;
+    callback pick(int);
+    callback add();
+    // the page of the password is shown: read the folders again
+    callback refresh();
+}
+
 export global Gauge {
     in-out property <bool> shown: false;
     in-out property <string> from;
@@ -139,6 +162,28 @@ export global Files {
     in-out property <string> folder;
 }
 
+// The phone's own keys for wallet words: what is typed on them does not pass
+// through the phone's keyboard, which may suggest and remember.
+export global Words {
+    // up to four words of the wallet's list that begin with these letters
+    pure callback complete(string) -> [string];
+    // the text without its last letter
+    pure callback shorter(string) -> string;
+    // words separated by spaces, one by one
+    pure callback apart(string) -> [string];
+    // the words without the last of them
+    pure callback fewer(string) -> string;
+}
+
+// 0.4.9C: a payment that is not finished is stopped from its own line in
+// the lists of payments. The line asks first: a button in view is easy to
+// hit by accident. One question at a time.
+export global OpCancel {
+    // the line asked about, as the lists number them; -1 when none
+    in-out property <int> asked: -1;
+    callback run(int);
+}
+
 // A QR code of a text the window already shows: the wallet's own address
 // or a Slatepack text to pass on. Never of the wallet's words.
 export global Qr {
@@ -155,6 +200,17 @@ export global Find {
 
 // O73: what a "?" says opens in a window of its own over everything, at
 // the size of ordinary text; never as small print under the thing.
+// The system Back key of a phone. The wallet asks its open sheets which of
+// them is the newest (`ask`, answered in `claim`) and then tells that one to
+// close as its own Close button would (`chosen`, `go`).
+export global Back {
+    in-out property <int> serial;
+    in-out property <int> ask;
+    in-out property <int> claim;
+    in-out property <int> chosen;
+    in-out property <int> go;
+}
+
 export global Help {
     in-out property <bool> open: false;
     in-out property <string> title;
@@ -175,6 +231,13 @@ export global Settings {
     in-out property <bool> by-hand: false;
     in-out property <bool> auto-finalize-contacts: true;
     in-out property <bool> other-coins-enabled: false;
+    // Android: the owner may let the screen be captured. Making or
+    // restoring a wallet, the password page and the 24 words stay closed
+    // to it; `guard-screen` asks the program to open or close the window,
+    // and answers false when it could not.
+    in-out property <bool> screenshots-allowed: false;
+    in property <bool> screenshots-switch: false;
+    callback guard-screen(bool) -> bool;
     in-out property <bool> requisites-collapsed: true;
     in-out property <bool> problems-collapsed: false;
     in-out property <bool> direct-chat: false;

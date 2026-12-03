@@ -37,6 +37,9 @@ mod contact_card;
 #[cfg(target_os = "android")]
 mod contact_card_android;
 mod files;
+mod screen_guard;
+mod wallets;
+mod words;
 #[cfg(test)]
 mod keys_tests;
 #[cfg(all(test, feature = "layout-audit"))]
@@ -128,8 +131,8 @@ fn fill_sample_sheets(app: &App) {
         line(true, tr("This went out while the network was down", "Это ушло, когда сеть лежала"), "21.11.2026", tr("not sent: the delivery window closed", "не отправлено: окно доставки закрылось"), true),
     ]));
     app.set_all_ops(model(vec![
-        OpLine { who: name(tr("Anna", "Аня")), sub: tr("waiting for your signature", "ждёт вашей подписи").into(), amount: format!("−{}", amount(NANO / 2)).into(), tone: 2, show: true, cancelled: false, block: "—".into(), incoming: false, contact: name(tr("Anna", "Аня")) },
-        OpLine { who: name(tr("Paul", "Павел")), sub: tr("in block 4 118 590", "в блоке 4 118 590").into(), amount: format!("+{}", amount(2 * NANO)).into(), tone: 1, show: false, cancelled: false, block: "4 118 590".into(), incoming: true, contact: SharedString::new() },
+        OpLine { who: name(tr("Anna", "Аня")), sub: tr("waiting for your signature", "ждёт вашей подписи").into(), amount: format!("−{}", amount(NANO / 2)).into(), tone: 2, show: true, cancel: 0, cancelled: false, block: "—".into(), incoming: false, contact: name(tr("Anna", "Аня")) },
+        OpLine { who: name(tr("Paul", "Павел")), sub: tr("in block 4 118 590", "в блоке 4 118 590").into(), amount: format!("+{}", amount(2 * NANO)).into(), tone: 1, show: false, cancel: 0, cancelled: false, block: "4 118 590".into(), incoming: true, contact: SharedString::new() },
     ]));
     app.set_op_contacts(model(vec![name(tr("Anna", "Аня"))]));
     let out = |value: u64, block: &str, state: &str, free: bool, kept: bool, account: i32| ui::OutLine {
@@ -360,7 +363,7 @@ const UI_FIELDS: &[&str] = &[
     "lang", "theme", "direct", "delivery", "tor", "nostr", "received", "history-hidden",
     "gather", "requisites", "problems", "tor_blocked", "auto-finalize-contacts",
     "connection_way", "connection_checked", "direct_consent", "direct_no_ask", "direct_launches",
-    "other-coins", "look", "tint",
+    "other-coins", "look", "tint", "screenshots",
 ];
 
 fn parse_ui_preferences(text: &str) -> UiPreferences {
@@ -419,7 +422,23 @@ fn ui_preferences(app: &App) -> UiPreferences {
     if gather() { values.insert("gather", "on".into()); }
     if settings.get_problems_collapsed() { values.insert("problems", "collapsed".into()); }
     if settings.get_other_coins_enabled() { values.insert("other-coins", "on".into()); }
+    if let Some(word) = screenshots_word(settings.get_screenshots_allowed(), cfg!(target_os = "android")) {
+        values.insert("screenshots", word.into());
+    }
     values
+}
+
+/// A phone: screenshots are allowed unless the owner switched them off; the
+/// pages of the password and of the 24 words are closed to them whatever is
+/// chosen. Elsewhere there is no such switch and nothing is decided here.
+fn screenshots_choice(saved: Option<&str>, phone: bool) -> bool {
+    phone && saved != Some("off")
+}
+
+/// What is written down: on a phone the choice itself, either way, so that
+/// "off" is not taken for "never asked".
+fn screenshots_word(allowed: bool, phone: bool) -> Option<&'static str> {
+    phone.then_some(if allowed { "on" } else { "off" })
 }
 
 /// Merge this window's changed fields against the latest settings on disk.
@@ -595,6 +614,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
     let mut look_tint: Option<ui::Tint> = None;
     let mut tint: Option<ui::Tint> = None;
     let mut network_policy = NetworkPolicy::default();
+    let mut screenshots: Option<&'static str> = None;
     if let Some(text) = path.as_ref().and_then(|p| std::fs::read_to_string(p).ok()) {
         network_policy = NetworkPolicy::from_saved(&parse_ui_preferences(&text));
         for line in text.lines().take(32) {
@@ -614,6 +634,8 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
                 "delivery=hand" => app.global::<Settings>().set_by_hand(true),
                 "auto-finalize-contacts=off" => app.global::<Settings>().set_auto_finalize_contacts(false),
                 "other-coins=on" => app.global::<Settings>().set_other_coins_enabled(true),
+                "screenshots=on" => screenshots = Some("on"),
+                "screenshots=off" => screenshots = Some("off"),
                 "requisites=collapsed" => app.global::<Settings>().set_requisites_collapsed(true),
                 "requisites=expanded" => app.global::<Settings>().set_requisites_collapsed(false),
                 "problems=collapsed" => app.global::<Settings>().set_problems_collapsed(true),
@@ -634,6 +656,19 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
     if let Some(chosen) = look_tint.or(tint) {
         app.global::<Theme>().set_tint(chosen);
     }
+    // 0.4.9C: screenshots are allowed on a phone unless the owner switched
+    // them off; a mark left by an earlier run does not decide it. The pages
+    // of the password and of the words stay closed either way.
+    let settings = app.global::<Settings>();
+    settings.set_screenshots_allowed(screenshots_choice(screenshots, cfg!(target_os = "android")));
+    settings.set_screenshots_switch(cfg!(target_os = "android"));
+    words::wire(app);
+    settings.on_guard_screen(screen_guard::set);
+    // A start is on the page of the password, which is never captured: a
+    // mark left by a run that was killed while the window was open is taken
+    // away, whatever the owner allowed. The window opens itself again when a
+    // page with nothing secret is shown.
+    screen_guard::set(false);
     network_policy.publish();
     set_language(app, language.unwrap_or("en"));
     app.global::<Settings>().set_choose_language(language.is_none());
@@ -670,7 +705,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
 /// The scripts that pack the Windows installer, the APK and the Linux and
 /// macOS packages read it here, so the window and the package it came in
 /// cannot name different versions.
-pub const APP_VERSION: &str = "0.4.9B";
+pub const APP_VERSION: &str = "0.4.9C";
 
 /// Shows the synchronisation block and the troubles of this session.
 pub(crate) fn show_sync(app: &App, facts: &sync::Facts, journal: &sync::Journal) {
@@ -829,10 +864,10 @@ fn fill_sample(app: &App) {
     ]));
     app.set_recent_contacts(model(vec![1, 0]));
     app.set_ops(model(vec![
-        Op { who: name(tr("Anna", "Аня")), sub: tr("waiting for your signature", "ждёт вашей подписи").into(), amount: format!("−{}", amount(NANO / 2)).into(), tone: 2, show: true, cancelled: false },
-        Op { who: tr("Incoming", "Входящий").into(), sub: tr("in the network, waiting for a block", "в сети, ждёт блока").into(), amount: format!("+{}", amount(60_000_000)).into(), tone: 2, show: false, cancelled: false },
-        Op { who: name(tr("Paul", "Павел")), sub: tr("in block 4 118 590 · proof", "в блоке 4 118 590 · доказательство").into(), amount: format!("+{}", amount(2_000_000_000)).into(), tone: 1, show: false, cancelled: false },
-        Op { who: name(tr("“Coffee shop”", "«Кофейня»")), sub: tr("invoice paid · in block 4 118 402", "счёт оплачен · в блоке 4 118 402").into(), amount: format!("−{}", amount(120_000_000)).into(), tone: 0, show: false, cancelled: false },
+        Op { who: name(tr("Anna", "Аня")), sub: tr("waiting for your signature", "ждёт вашей подписи").into(), amount: format!("−{}", amount(NANO / 2)).into(), tone: 2, show: true, cancel: 0, cancelled: false },
+        Op { who: tr("Incoming", "Входящий").into(), sub: tr("in the network, waiting for a block", "в сети, ждёт блока").into(), amount: format!("+{}", amount(60_000_000)).into(), tone: 2, show: false, cancel: 0, cancelled: false },
+        Op { who: name(tr("Paul", "Павел")), sub: tr("in block 4 118 590 · proof", "в блоке 4 118 590 · доказательство").into(), amount: format!("+{}", amount(2_000_000_000)).into(), tone: 1, show: false, cancel: 0, cancelled: false },
+        Op { who: name(tr("“Coffee shop”", "«Кофейня»")), sub: tr("invoice paid · in block 4 118 402", "счёт оплачен · в блоке 4 118 402").into(), amount: format!("−{}", amount(120_000_000)).into(), tone: 0, show: false, cancel: 0, cancelled: false },
     ]));
     app.set_files_path(tr("C:\\Users\\you\\AppData\\Local\\GrinSight\\data", "C:\\Users\\вы\\AppData\\Local\\GrinSight\\data").into());
     app.set_guard_path(tr("C:\\Users\\you\\AppData\\Local\\GrinSight\\guard", "C:\\Users\\вы\\AppData\\Local\\GrinSight\\guard").into());
@@ -1038,6 +1073,10 @@ pub fn desktop_main() {
         std::process::exit(1);
     }
     portable(&mut args);
+    // several wallets side by side: open the one chosen last; drawn pictures and scenarios keep their own folder
+    if args.snapshot.is_none() && args.scenario.is_none() {
+        wallets::apply(&mut args.host_args);
+    }
     if let Some(dir) = &args.scenario {
         match scenario::run(dir, &args) {
             Ok(true) => return,
@@ -1068,6 +1107,31 @@ fn missing_host(app: &App) {
     app.set_login_note(tr("A part of the program is missing. Install it again.", "Не хватает части программы. Установите её заново.").into());
 }
 
+/// Whether anything in the window holds the keyboard focus.
+fn has_focus_item(app: &App) -> bool {
+    let window = slint::private_unstable_api::re_exports::WindowInner::from_pub(app.window());
+    window.focus_item.borrow().upgrade().is_some()
+}
+
+/// Android hands the Back key to whatever holds the focus and closes the app
+/// when nothing does. A sheet that closes takes the focus away with it, so
+/// the focus is given back to the window's own scope whenever it is lost.
+fn keep_back_focus(app: &App) -> slint::Timer {
+    let weak = app.as_weak();
+    let timer = slint::Timer::default();
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(150),
+        move || {
+            let Some(app) = weak.upgrade() else { return };
+            if !has_focus_item(&app) {
+                app.invoke_hold_back_focus();
+            }
+        },
+    );
+    timer
+}
+
 /// Opens the wallet window.
 fn run_window(args: &Args) {
     let Ok(app) = App::new() else {
@@ -1078,6 +1142,7 @@ fn run_window(args: &Args) {
     };
     app.global::<Device>().set_phone(cfg!(target_os = "android"));
     app.global::<Device>().set_windows_font(cfg!(windows));
+    let _back_focus = cfg!(target_os = "android").then(|| keep_back_focus(&app));
     crate::sync::set_layout_notice(args.layout_notice);
     let network_settings = wire_settings(&app, settings_path(args));
     let _release_watch = release_news::install(&app, args);
@@ -1177,7 +1242,8 @@ fn end_within(grace: std::time::Duration) {
 fn android_main(app: slint::android::AndroidApp) {
     let data = app.internal_data_path();
     if let Some(data) = data.clone() {
-        contact_card_android::init(data);
+        contact_card_android::init(data.clone());
+        screen_guard::init(data);
     }
     if slint::android::init(app).is_err() {
         return;
@@ -1202,6 +1268,8 @@ fn android_main(app: slint::android::AndroidApp) {
             DEFAULT_RELAY.into(),
         ];
     }
+    // the service starts the wallet process on the same choice (WalletChoice.java)
+    wallets::apply(&mut args.host_args);
     run_window(&args);
 }
 
@@ -1388,6 +1456,86 @@ mod snapshot {
         Ok(())
     }
 
+    /// The phone alone (`GRINSIGHT_SNAPSHOT_PHONE_ONLY=1`): the parts of the
+    /// wallet page the bar at the bottom picks, the opened mark of the
+    /// header, and three windows. Russian unless another language is asked for.
+    fn phone_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path) -> Result<(), String> {
+        app.show().map_err(|e| e.to_string())?;
+        window.set_size(PhysicalSize::new(phone_width().saturating_mul(scale()), 930u32.saturating_mul(scale())));
+        app.global::<Device>().set_phone(true);
+        app.global::<Theme>().set_name(ThemeName::Instrument);
+        let asked = std::env::var("GRINSIGHT_SNAPSHOT_LANG").ok();
+        set_language(app, asked.as_deref().and_then(crate::language::known).unwrap_or("ru"));
+        fill_sample(app);
+        fill_sample_sheets(app);
+        app.set_page(1);
+        // the modules a release carries, so the row of ways shows all four
+        app.global::<ui::Marketplace>().set_board_available(true);
+        app.global::<ui::Marketplace>().set_exchange_available(true);
+        let shots = [
+            (0, false, 0, "phone-wallet"),
+            (2, false, 0, "phone-tab-contacts"),
+            (3, false, 0, "phone-tab-more"),
+            (0, true, 0, "phone-status"),
+            (0, false, 1, "phone-send"),
+            (0, false, 4, "phone-receive"),
+            (0, false, 16, "phone-settings"),
+        ];
+        for (tab, status, sheet, what) in shots {
+            app.set_phone_tab(tab);
+            app.set_phone_status(status);
+            app.set_sheet(sheet);
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            slint::platform::update_timers_and_animations();
+            draw(window, &dir.join(format!("{what}.bmp")))?;
+        }
+        // payments that are not finished: the way out on the line itself
+        app.set_phone_tab(0);
+        app.set_sheet(0);
+        app.set_waiting(model(Vec::new()));
+        app.set_ops(model(vec![
+            Op { who: name(tr("Anna", "Аня")), sub: tr("waiting for your signature", "ждёт вашей подписи").into(), amount: "−0.50".into(), tone: 2, show: true, cancel: 1, cancelled: false },
+            Op { who: name(tr("Paul", "Павел")), sub: tr("in the network, waiting for a block", "в сети, ждёт блока").into(), amount: "−2.00".into(), tone: 2, show: true, cancel: 2, cancelled: false },
+            Op { who: tr("Incoming", "Входящий").into(), sub: tr("in block 4 118 590", "в блоке 4 118 590").into(), amount: "+0.06".into(), tone: 1, show: false, cancel: 0, cancelled: false },
+        ]));
+        app.set_verified_chip(tr("NEW BLOCK", "НОВЫЙ БЛОК").into());
+        app.set_verified_good(true);
+        slint::platform::update_timers_and_animations();
+        draw(window, &dir.join("phone-ops-cancel.bmp"))?;
+        app.global::<ui::OpCancel>().set_asked(0);
+        slint::platform::update_timers_and_animations();
+        draw(window, &dir.join("phone-ops-cancel-asked.bmp"))?;
+        app.global::<ui::OpCancel>().set_asked(-1);
+        // the page of the password with two wallets side by side
+        let wallets = app.global::<ui::Wallets>();
+        wallets.set_list(model(vec![
+            ui::WalletSlot { number: 1, testnet: false, current: true },
+            ui::WalletSlot { number: 2, testnet: true, current: false },
+        ]));
+        wallets.set_available(true);
+        wallets.set_can_add(true);
+        wallets.set_open(true);
+        app.set_phone_status(false);
+        app.set_sheet(0);
+        app.set_has_profile(true);
+        app.set_live(true);
+        app.set_page(0);
+        slint::platform::update_timers_and_animations();
+        draw(window, &dir.join("phone-login-wallets.bmp"))?;
+        // wallet words on the phone: the wallet's own keys, not the phone's keyboard
+        crate::words::wire(app);
+        wallets.set_open(false);
+        app.set_ask(model(vec![3, 11, 20]));
+        app.set_create_step(2);
+        app.set_page(2);
+        slint::platform::update_timers_and_animations();
+        draw(window, &dir.join("phone-words-check.bmp"))?;
+        app.set_page(3);
+        slint::platform::update_timers_and_animations();
+        draw(window, &dir.join("phone-words-restore.bmp"))?;
+        Ok(())
+    }
+
     fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path) -> Result<(), String> {
         use slint::platform::WindowEvent;
         use slint::LogicalPosition;
@@ -1414,7 +1562,7 @@ mod snapshot {
                     let height = if width == 1440 {
                         match name {
                             "board-enablement" | "exchange-enablement" => 820,
-                            "exchange" | "exchange-atomic" | "exchange-board" => 1752,
+                            "exchange-atomic" | "exchange-board" => 1752,
                             "new-listing" | "proof-of-work" => 1480,
                             "exchange-progress" | "my-listings" | "my-listings-list" => 800,
                             _ => height,
@@ -1502,19 +1650,72 @@ mod snapshot {
 
                 market.set_exchange_enabled(true);
                 market.set_exchange_ready(true);
-                market.set_exchange_method(0);
+                market.set_exchange_phase("ready".into());
                 market.set_signed_in(true);
+                market.set_can_snapshot(true);
                 market.set_can_deposit(true);
                 market.set_can_withdraw(true);
-                market.set_exchange_open(true);
+                market.set_can_trade(true);
+                market.set_can_order(true);
+                market.set_can_orders(true);
+                market.set_exchange_route("tor".into());
+                market.set_orders_known(true);
+                market.set_orders(model(vec![ui::OpenOrderRow {
+                    id: "77".into(),
+                    market: "GRIN / BTC".into(),
+                    buy: false,
+                    price: "0.00000040".into(),
+                    left: "75.5".into(),
+                }]));
                 market.set_minimum_deposit("0.10".into());
                 market.set_withdraw_fee("0.01".into());
+                sample_market(&market);
+                // the exchange is drawn in the theme its tab lives in
+                app.global::<Theme>().set_name(ThemeName::Instrument);
+                let panel = market.get_panel();
+                market.set_panel(2);
+                shot("exchange-summary")?;
+                market.set_panel(panel);
+                market.set_exchange_open(true);
                 shot("exchange")?;
-                market.set_exchange_method(1);
-                shot("exchange-atomic")?;
-                market.set_exchange_method(2);
-                shot("exchange-board")?;
+                market.set_book_folded(true);
+                market.set_tape_folded(true);
+                shot("exchange-folded")?;
+                market.set_book_folded(false);
+                market.set_tape_folded(false);
+                market.set_has_draft(true);
+                market.set_can_confirm_order(true);
+                market.set_draft(ui::OrderDraft {
+                    market: "GRIN-BTC".into(),
+                    buy: true,
+                    price: "0.00000027".into(),
+                    qty: "150".into(),
+                    total: "0.0000405".into(),
+                    asset: "BTC".into(),
+                    needs: "0.0000405 BTC".into(),
+                });
+                shot("exchange-order")?;
+                market.set_has_draft(false);
+                market.set_can_confirm_order(false);
+                market.set_placed_state("placed".into());
+                market.set_placed_filled("50".into());
+                market.set_placed_resting("100".into());
+                market.set_exchange_route("direct".into());
+                shot("exchange-placed-direct")?;
+                market.set_placed_state("".into());
+                market.set_exchange_route("tor".into());
+                market.set_exchange_focus(1);
+                shot("exchange-deposit")?;
+                market.set_signed_in(false);
+                market.set_can_login(true);
+                market.set_exchange_balances(model(Vec::new()));
+                market.set_exchange_focus(3);
+                shot("exchange-sign-in")?;
+                market.set_signed_in(true);
+                market.set_can_login(false);
+                market.set_exchange_focus(0);
                 market.set_exchange_open(false);
+                app.global::<Theme>().set_name(ThemeName::Ice);
                 market.set_tab(0);
                 market.set_exchange_operation(tr("Checking order outcome", "Проверяем исход заявки").into());
                 market.set_exchange_direction("deposit".into());
@@ -1539,6 +1740,63 @@ mod snapshot {
         Ok(())
     }
 
+    /// A market as the exchange module would describe it, for the sample screens.
+    fn sample_market(market: &ui::Marketplace<'_>) {
+        let level = |price: &str, qty: &str, brief: &str, sum: &str, share: i32| ui::BookLevel {
+            price: price.into(),
+            qty: qty.into(),
+            brief: brief.into(),
+            sum: sum.into(),
+            share,
+        };
+        let trade = |time: &str, buy: bool, price: &str, qty: &str| ui::MarketTrade {
+            time: time.into(),
+            buy,
+            price: price.into(),
+            qty: qty.into(),
+        };
+        let quote = |asset: &str, last: &str, bid: &str, ask: &str| ui::ExchangeQuote {
+            market: format!("GRIN-{asset}").into(),
+            asset: asset.into(),
+            message: format!("≈ {last} {asset} · OrkoSwap · 05:16 UTC").into(),
+            stale: false,
+            rate: last.into(),
+            at: "05:16 UTC".into(),
+            last: last.into(),
+            bid: bid.into(),
+            ask: ask.into(),
+            checked: "09:15 UTC".into(),
+        };
+        let chosen = quote("BTC", "0.00000027", "0.00000018", "0.00000040");
+        market.set_quotes(model(vec![chosen.clone(), quote("USDT", "0.0162", "0.0150", "0.0190")]));
+        market.set_market_name(chosen.market.clone());
+        market.set_chosen(chosen);
+        market.set_book_known(true);
+        market.set_book_asks(model(vec![level("0.00000040", "4\u{202f}039.079", "4\u{202f}039", "0.00161563", 85)]));
+        market.set_book_bids(model(vec![
+            level("0.00000018", "32\u{202f}942.555", "32\u{202f}942", "0.00592965", 696),
+            level("0.00000015", "14\u{202f}349.666", "14\u{202f}349", "0.00808210", 1000),
+        ]));
+        market.set_book_buy_share(921);
+        market.set_tape(model(vec![
+            trade("05:16:51", true, "0.00000027", "1\u{202f}234.000"),
+            trade("22:07:51", true, "0.00000027", "5\u{202f}490.425"),
+            trade("22:07:22", true, "0.00000030", "3\u{202f}984.996"),
+            trade("22:07:14", true, "0.00000030", "19\u{202f}765.533"),
+            trade("22:06:59", false, "0.00000020", "29\u{202f}648.300"),
+            trade("22:06:43", true, "0.00000030", "19\u{202f}765.533"),
+            trade("22:06:38", true, "0.00000028", "1\u{202f}161.348"),
+            trade("22:06:32", true, "0.00000028", "21\u{202f}177.357"),
+        ]));
+        market.set_tape_line("M 0 19 L 85 19 L 171 6 L 257 74 L 342 6 L 428 6 L 514 26 L 600 26".into());
+        market.set_exchange_balances(model(vec![
+            ui::ExchangeLine { asset: "BTC".into(), value: "0.000081".into(), stale: false },
+            ui::ExchangeLine { asset: "GRIN".into(), value: "300".into(), stale: false },
+        ]));
+        market.set_funds_base("300".into());
+        market.set_funds_quote("0.000081".into());
+    }
+
     pub fn run(dir: &Path, args: &Args) -> Result<(), String> {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
@@ -1552,6 +1810,9 @@ mod snapshot {
         }
         if std::env::var("GRINSIGHT_SNAPSHOT_MARKETPLACE").as_deref() == Ok("1") {
             return marketplace_screens(&app, &window, dir);
+        }
+        if std::env::var("GRINSIGHT_SNAPSHOT_PHONE_ONLY").as_deref() == Ok("1") {
+            return phone_screens(&app, &window, dir);
         }
         // Kept until the pictures are drawn, then dropped: the host locks.
         // the pictures are English unless asked otherwise: the guides are
@@ -2645,6 +2906,51 @@ mod scenario {
         run.check("a later unlock of the direct profile skips the questions and the one-time notice", reopened
             && app.get_page() == 1 && connection.get_setup_stage() == ui::SetupStage::Hidden && connection.get_direct_active(), "");
         app.invoke_leave();
+
+        // ---- several wallets side by side: the second lives next to the first, under its own password
+        let locked = run.pump(&app, QUICK, |a| !a.get_busy() && a.get_page() == 0);
+        let mut side = args_b.clone();
+        crate::wallets::apply(&mut side);
+        let beside = app.global::<ui::Wallets>();
+        beside.invoke_refresh();
+        run.check("one wallet is listed, and another can be added", locked && beside.get_list().row_count() == 1 && beside.get_current() == 1 && beside.get_can_add(), "");
+        beside.invoke_add();
+        let moved = run.pump(&app, SLOW, |a| !a.get_busy());
+        let chosen = || crate::wallets::first().map(|first| crate::wallets::chosen(&first));
+        let second = crate::wallets::first().and_then(|first| crate::wallets::folder(&first, 2));
+        run.check("a new wallet gets the next folder, empty so far", moved && !app.get_has_profile() && beside.get_current() == 2
+            && !beside.get_failed() && chosen() == Some(2), &app.get_login_note());
+        app.set_testnet(true);
+        app.invoke_go_create();
+        app.invoke_make(NEW_PASSWORD.into(), NEW_PASSWORD.into(), false);
+        let made = run.pump(&app, SLOW, |a| a.get_create_step() == 1 || !a.get_flow_error().is_empty());
+        let mut other = words_of(&app);
+        let ask: Vec<usize> = app.get_ask().iter().filter_map(|n| usize::try_from(n).ok()).collect();
+        app.invoke_check("".into(), "".into(), "".into());
+        let word = |n: usize| other.split_whitespace().nth(ask.get(n).copied().unwrap_or(1).saturating_sub(1)).unwrap_or("").to_owned();
+        let (w1, w2, w3) = (word(0), word(1), word(2));
+        app.invoke_check(w1.into(), w2.into(), w3.into());
+        let finished = run.pump(&app, SLOW, |a| a.get_page() == 0 || !a.get_flow_error().is_empty());
+        other.zeroize();
+        run.check("the second wallet is made in its own folder", made && finished && app.get_has_profile()
+            && second.as_ref().is_some_and(|dir| dir.join("profile.json").is_file()), &app.get_flow_error());
+        beside.invoke_refresh();
+        run.check("both wallets are listed, the second is the open one", beside.get_list().row_count() == 2 && beside.get_current() == 2, "");
+        app.invoke_enter("1".into());
+        let refused = run.pump(&app, SLOW, |a| !a.get_busy());
+        run.check("the first wallet's password does not open the second", refused && app.get_page() == 0 && !app.get_login_error().is_empty(), &app.get_login_error());
+        beside.invoke_pick(1);
+        let back = run.pump(&app, SLOW, |a| !a.get_busy());
+        run.check("the first wallet is chosen again", back && app.get_has_profile() && beside.get_current() == 1 && chosen() == Some(1), "");
+        app.invoke_enter(NEW_PASSWORD.into());
+        let refused = run.pump(&app, SLOW, |a| !a.get_busy());
+        run.check("the second wallet's password does not open the first", refused && app.get_page() == 0 && !app.get_login_error().is_empty(), &app.get_login_error());
+        app.invoke_enter("1".into());
+        let opened = run.pump(&app, SLOW, |a| a.get_page() == 1 || !a.get_login_error().is_empty());
+        run.pump(&app, QUICK, |a| !a.get_address_full().is_empty());
+        run.check("the first wallet opens with its own password and is the same wallet", opened && app.get_page() == 1 && app.get_address_full() == mine.as_str(), &app.get_login_error());
+        app.invoke_leave();
+        run.pump(&app, QUICK, |a| !a.get_busy());
         drop(live);
 
         let passed = run.lines.len().saturating_sub(run.failed);
@@ -2653,6 +2959,26 @@ mod scenario {
         println!("{text}");
         std::fs::write(dir.join("scenario.log"), text).map_err(|e| e.to_string())?;
         Ok(run.failed == 0)
+    }
+}
+
+#[cfg(test)]
+mod screenshot_choice_tests {
+    use super::{screenshots_choice, screenshots_word};
+
+    /// A phone allows screenshots until the owner switches them off, and the
+    /// choice is written down either way; a computer has no such switch.
+    #[test]
+    fn a_phone_allows_screenshots_until_the_owner_says_no() {
+        assert!(screenshots_choice(None, true));
+        assert!(screenshots_choice(Some("on"), true));
+        assert!(!screenshots_choice(Some("off"), true));
+        assert!(!screenshots_choice(None, false));
+        assert!(!screenshots_choice(Some("on"), false));
+        assert_eq!(screenshots_word(true, true), Some("on"));
+        assert_eq!(screenshots_word(false, true), Some("off"));
+        assert_eq!(screenshots_word(true, false), None);
+        assert_eq!(screenshots_word(false, false), None);
     }
 }
 

@@ -1,7 +1,10 @@
 use super::{
     client, hex32, json, spawn, unix_now, App, CallError, Client, ComponentHandle, Value, QUICK,
 };
-use crate::ui::{BoardMessage, ExchangeLine, ExchangeQuote, Glaux, Listing, Marketplace, Settings};
+use crate::ui::{
+    BoardMessage, ExchangeLine, ExchangeQuote, Glaux, Listing, Marketplace, OpenOrderRow,
+    OrderDraft, OwnTradeRow, Settings,
+};
 use crate::{model, tr};
 use fly_paycore_board_pipe::{listing_body_limit, location_tag, valid_listing_tag};
 use fly_safe_display::{amount, foreign_line, foreign_text, parse_amount};
@@ -9,6 +12,8 @@ use slint::{Model, SharedString};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use zeroize::Zeroizing;
+
+mod view;
 
 #[derive(Default)]
 struct State {
@@ -23,6 +28,10 @@ struct State {
     exchange_snapshot_at: u64,
     markets: Vec<String>,
     market_details: BTreeMap<String, Value>,
+    /// What no open order holds, by asset, as the exchange said last.
+    free: BTreeMap<String, String>,
+    orders_asked_at: u64,
+    balances_asked_at: u64,
 }
 
 thread_local! {
@@ -116,6 +125,9 @@ fn status_code(error: &CallError) -> &'static str {
         CallError::Rpc { name, .. } if name == "exchange_needs_tor" || name == "board_offline" => {
             "unavailable"
         }
+        CallError::Rpc { name, .. } if name == "exchange_order_precision" => "order_precision",
+        CallError::Rpc { name, .. } if name == "exchange_order_funds" => "order_funds",
+        CallError::Rpc { name, .. } if name == "exchange_order_unavailable" => "order_unavailable",
         CallError::Rpc { .. } => "refused",
         _ => "unavailable",
     }
@@ -527,7 +539,7 @@ fn quote(value: &Value, detail: Option<&Value>, now: u64) -> Option<ExchangeQuot
             true,
         ),
     };
-    let book = exchange_book(value, detail, asset).unwrap_or_default();
+    let shown = |key| view::price_text(field(value, key), asset).unwrap_or_default();
     Some(ExchangeQuote {
         market: market.into(),
         asset: asset.into(),
@@ -535,30 +547,73 @@ fn quote(value: &Value, detail: Option<&Value>, now: u64) -> Option<ExchangeQuot
         stale,
         rate: rate.into(),
         at: at.into(),
-        book: book.into(),
+        last: shown("last_price").into(),
+        bid: shown("best_bid").into(),
+        ask: shown("best_ask").into(),
+        checked: checked_at.map(utc_time).unwrap_or_default().into(),
     })
 }
 
-fn exchange_book(summary: &Value, detail: &Value, quote_asset: &str) -> Option<String> {
-    let bids = detail.get("bids")?.as_array()?;
-    let asks = detail.get("asks")?.as_array()?;
-    let bid = safe_decimal(field(summary, "best_bid"))?;
-    let ask = safe_decimal(field(summary, "best_ask"))?;
-    let depth = bids
+/// Fills the tables of the market the owner is looking at: the chosen one,
+/// or the first listed while nothing is chosen.
+fn show_market(app: &App) {
+    let m = app.global::<Marketplace>();
+    let wanted = m.get_market_name();
+    let quotes = m.get_quotes();
+    let chosen = quotes
         .iter()
-        .chain(asks)
-        .take(100)
-        .try_fold(0u64, |sum, level| {
-            let qty = parse_amount(field(level, "qty")).ok()?;
-            sum.checked_add(qty)
-        })?;
-    Some(format!(
-        "{} {bid} {quote_asset} · {} {ask} {quote_asset} · {} {} GRIN",
-        tr("Best bid", "Лучшая покупка"),
-        tr("Best ask", "Лучшая продажа"),
-        tr("Visible depth", "Видимая глубина"),
-        amount(depth)
-    ))
+        .find(|quote| quote.market == wanted)
+        .or_else(|| quotes.iter().next());
+    let Some(quote) = chosen else {
+        m.set_chosen(ExchangeQuote::default());
+        m.set_book_known(false);
+        m.set_book_asks(model(Vec::new()));
+        m.set_book_bids(model(Vec::new()));
+        m.set_book_buy_share(0);
+        m.set_tape(model(Vec::new()));
+        m.set_tape_line("".into());
+        m.set_funds_base("".into());
+        m.set_funds_quote("".into());
+        return;
+    };
+    if quote.market != wanted {
+        m.set_market_name(quote.market.clone());
+    }
+    let now = unix_now();
+    let (book, tape) = STATE.with_borrow(|state| {
+        let detail = state.market_details.get(quote.market.as_str());
+        (
+            detail.and_then(|detail| view::book(detail, &quote.asset)),
+            detail.map(|detail| view::tape(detail, &quote.asset, now)),
+        )
+    });
+    m.set_book_known(book.is_some());
+    let (asks, bids, share) = book.map_or((Vec::new(), Vec::new(), 0), |book| {
+        (book.asks, book.bids, book.buy_share)
+    });
+    m.set_book_asks(model(asks));
+    m.set_book_bids(model(bids));
+    m.set_book_buy_share(share);
+    let (rows, line) = tape.map_or((Vec::new(), String::new()), |tape| (tape.rows, tape.line));
+    m.set_tape(model(rows));
+    m.set_tape_line(line.into());
+    // What an order may spend: the free part when the exchange names it,
+    // otherwise the whole balance.
+    let held = |asset: &str| {
+        STATE
+            .with_borrow(|state| state.free.get(asset).cloned())
+            .map(SharedString::from)
+            .or_else(|| {
+                m.get_exchange_balances()
+                    .iter()
+                    .find(|line| line.asset == asset)
+                    .map(|line| line.value)
+            })
+            .unwrap_or_default()
+    };
+    m.set_funds_base(held("GRIN"));
+    m.set_funds_quote(held(&quote.asset));
+    m.set_chosen(quote);
 }
 
 fn listing_quote(price: &str, quote: &ExchangeQuote) -> Option<String> {
@@ -675,7 +730,16 @@ fn show_exchange(app: &App, value: &Value) {
         match field(value, "reason") {
             "exchange_storage" => "exchange_storage",
             "exchange_transport" => "exchange_transport",
+            "exchange_direct_consent" if enabled => "exchange_direct_consent",
             _ => "",
+        }
+        .into(),
+    );
+    m.set_exchange_route(
+        match field(value, "route") {
+            "tor" if enabled => "tor",
+            "direct" if enabled => "direct",
+            _ => "offline",
         }
         .into(),
     );
@@ -698,6 +762,9 @@ fn show_exchange(app: &App, value: &Value) {
     m.set_can_cancel_deposit(signed_in && flag(actions, "cancel_deposit"));
     m.set_can_withdraw(signed_in && flag(actions, "withdraw"));
     m.set_can_order(signed_in && flag(actions, "order"));
+    m.set_can_orders(signed_in && flag(actions, "orders"));
+    m.set_can_trade(signed_in && flag(actions, "trade"));
+    show_trading(app, value, signed_in);
     m.set_can_confirm_order(signed_in && flag(actions, "confirm_order"));
     m.set_can_confirm_withdraw(
         reviewed && field(operation, "kind") == "withdrawal" && flag(actions, "confirm_withdraw"),
@@ -772,6 +839,23 @@ fn show_exchange(app: &App, value: &Value) {
             state.exchange_snapshot_at = 0;
         });
     }
+    STATE.with_borrow_mut(|state| {
+        // the funds no order holds; the key read above says only whether the exchange can be used
+        state.free = value
+            .get("free")
+            .and_then(Value::as_object)
+            .filter(|_| signed_in)
+            .into_iter()
+            .flatten()
+            .take(30)
+            .filter_map(|(asset, amount)| {
+                Some((
+                    safe_asset(asset)?.to_owned(),
+                    safe_decimal(amount.as_str()?)?.to_owned(),
+                ))
+            })
+            .collect();
+    });
     let snapshot = value.get("snapshot").unwrap_or(value);
     let checked_at = snapshot
         .get("checked_at")
@@ -829,6 +913,115 @@ fn show_exchange(app: &App, value: &Value) {
     m.set_quotes(model(if enabled { quotes } else { Vec::new() }));
     m.set_exchange_status(model(if enabled { statuses } else { Vec::new() }));
     m.set_exchange_balances(model(if signed_in { balances } else { Vec::new() }));
+    show_market(app);
+}
+
+fn pair(value: &str) -> Option<(&str, &str)> {
+    let (base, quote) = value.split_once('-')?;
+    Some((safe_asset(base)?, safe_asset(quote)?))
+}
+
+fn buying(value: &Value) -> Option<bool> {
+    match field(value, "side") {
+        "buy" => Some(true),
+        "sell" => Some(false),
+        _ => None,
+    }
+}
+
+/// The owner's order under review, how the last one ended, the open orders
+/// and the latest trades, as the host passed them.
+fn show_trading(app: &App, value: &Value, signed_in: bool) {
+    let m = app.global::<Marketplace>();
+    let draft = value.get("order").filter(|_| signed_in).and_then(|order| {
+        let (_, quote) = pair(field(order, "market"))?;
+        let needs = order.get("needs")?;
+        Some(OrderDraft {
+            market: field(order, "market").replace('-', " / ").into(),
+            buy: buying(order)?,
+            price: safe_decimal(field(order, "price"))?.into(),
+            qty: safe_decimal(field(order, "qty"))?.into(),
+            total: safe_decimal(field(order, "total"))?.into(),
+            asset: quote.into(),
+            needs: format!(
+                "{} {}",
+                safe_decimal(field(needs, "amount"))?,
+                safe_asset(field(needs, "asset"))?
+            )
+            .into(),
+        })
+    });
+    m.set_has_draft(draft.is_some());
+    m.set_draft(draft.unwrap_or_default());
+    let placed = value.get("placed").filter(|_| signed_in);
+    let text = |key| {
+        placed
+            .and_then(|placed| safe_decimal(field(placed, key)))
+            .unwrap_or_default()
+    };
+    m.set_placed_state(
+        match placed.map(|placed| field(placed, "state")) {
+            Some("placed") => "placed",
+            Some("unknown") => "unknown",
+            Some("rejected") => "rejected",
+            Some("failed") => "failed",
+            _ => "",
+        }
+        .into(),
+    );
+    m.set_placed_filled(text("filled").into());
+    m.set_placed_resting(text("resting").into());
+    let listed = value
+        .get("orders")
+        .filter(|_| signed_in)
+        .and_then(|orders| orders.get("list"))
+        .and_then(Value::as_array);
+    m.set_orders_known(listed.is_some());
+    let orders = listed
+        .into_iter()
+        .flatten()
+        .take(200)
+        .filter_map(|order| {
+            let id = field(order, "id");
+            let market = field(order, "market");
+            let (_, quote) = pair(market)?;
+            if id.is_empty() || id.len() > 64 || !id.bytes().all(|byte| byte.is_ascii_alphanumeric())
+            {
+                return None;
+            }
+            Some(OpenOrderRow {
+                id: id.into(),
+                market: market.replace('-', " / ").into(),
+                buy: buying(order)?,
+                price: view::price_text(field(order, "price"), quote)?.into(),
+                left: safe_decimal(field(order, "qty_remaining"))?.into(),
+            })
+        })
+        .collect::<Vec<_>>();
+    m.set_orders(model(orders));
+    let trades = value
+        .get("own_trades")
+        .filter(|_| signed_in)
+        .and_then(Value::as_array);
+    m.set_own_trades_known(trades.is_some());
+    let now = unix_now();
+    let rows = trades
+        .into_iter()
+        .flatten()
+        .take(200)
+        .filter_map(|trade| {
+            let market = field(trade, "market");
+            let (_, quote) = pair(market)?;
+            Some(OwnTradeRow {
+                time: view::when(trade.get("time").and_then(Value::as_u64)?, now).into(),
+                market: market.replace('-', " / ").into(),
+                buy: buying(trade)?,
+                price: view::price_text(field(trade, "price"), quote)?.into(),
+                qty: safe_decimal(field(trade, "qty"))?.into(),
+            })
+        })
+        .collect::<Vec<_>>();
+    m.set_own_trades(model(rows));
 }
 
 fn exchange_asset_status(asset: &str, value: &Value) -> Option<ExchangeLine> {
@@ -1027,6 +1220,16 @@ fn configure(app: &App, which: &str, enabled: bool) {
                 "host.exchange.configure",
                 json!({ "enabled": enabled, "confirmed": enabled }),
                 !enabled,
+            );
+        }
+        // Reaching the exchange without Tor is allowed and taken back
+        // apart from switching the exchange on.
+        "exchange-direct" if m.get_exchange_enabled() => {
+            exchange_call(
+                app,
+                "host.exchange.configure",
+                json!({ "enabled": true, "confirmed": true, "direct_allowed": enabled }),
+                false,
             );
         }
         _ => {}
@@ -1243,7 +1446,10 @@ fn refresh_exchange(app: &App, manual: bool) {
         if !m.get_can_market() {
             return None;
         }
-        let candidate = state.markets.iter().find(|name| {
+        // The market on screen is refreshed before the others.
+        let chosen = m.get_market_name();
+        let first = state.markets.iter().filter(|name| name.as_str() == chosen.as_str());
+        let candidate = first.chain(state.markets.iter()).find(|name| {
             let checked_at = state
                 .market_details
                 .get(*name)
@@ -1259,6 +1465,24 @@ fn refresh_exchange(app: &App, manual: bool) {
             )
         })
     });
+    // With the terminal open and the owner signed in, the open orders and
+    // the funds are read again between the public reads.
+    let account = (foreground && m.get_can_orders())
+        .then(|| {
+            STATE.with_borrow_mut(|state| {
+                if now.saturating_sub(state.orders_asked_at) >= 30 {
+                    state.orders_asked_at = now;
+                    Some("host.exchange.orders")
+                } else if now.saturating_sub(state.balances_asked_at) >= 60 {
+                    state.balances_asked_at = now;
+                    Some("host.exchange.balances")
+                } else {
+                    None
+                }
+            })
+        })
+        .flatten();
+    let next = account.map(|method| (method, json!({}))).or(next);
     if let Some((method, params)) = next {
         STATE.with_borrow_mut(|state| state.exchange_loaded_at = now);
         exchange_call(app, method, params, false);
@@ -1314,6 +1538,7 @@ fn safe_exchange_error(code: &str) -> &'static str {
         "unsupported" => "unsupported",
         "outcome_unknown" => "outcome_unknown",
         "busy" => "busy",
+        "rejected" => "rejected",
         _ => "refused",
     }
 }
@@ -1413,7 +1638,7 @@ fn exchange_action(app: &App, action: &str, a: &str, b: &str, c: &str) {
             );
             return;
         }
-        "order_prepare" if m.get_can_order() => {
+        "order_prepare" if m.get_can_trade() => {
             let Some((market, side)) = a.split_once(':') else {
                 return;
             };
@@ -1435,6 +1660,17 @@ fn exchange_action(app: &App, action: &str, a: &str, b: &str, c: &str) {
             )
         }
         "order_confirm" if m.get_can_confirm_order() => ("host.exchange.order_confirm", json!({})),
+        "order_discard" => ("host.exchange.order_discard", json!({})),
+        "order_cancel"
+            if (1..=64).contains(&a.len()) && a.bytes().all(|byte| byte.is_ascii_alphanumeric()) =>
+        {
+            ("host.exchange.order_cancel", json!({ "id": a }))
+        }
+        "orders" if m.get_can_orders() => {
+            STATE.with_borrow_mut(|state| state.orders_asked_at = unix_now());
+            ("host.exchange.orders", json!({}))
+        }
+        "own_trades" if m.get_can_orders() => ("host.exchange.own_trades", json!({})),
         "withdraw_confirm" if m.get_can_confirm_withdraw() => {
             ("host.exchange.withdraw_confirm", json!({}))
         }
@@ -1446,7 +1682,42 @@ fn exchange_action(app: &App, action: &str, a: &str, b: &str, c: &str) {
             return;
         }
     };
-    exchange_call(app, method, params, false);
+    if action.starts_with("order_") {
+        order_call(app, method, params);
+    } else {
+        exchange_call(app, method, params, false);
+    }
+}
+
+/// A step of an order. What goes wrong with it is kept apart from the
+/// exchange's general trouble line, which every background read clears.
+fn order_call(app: &App, method: &'static str, params: Value) {
+    let Some(c) = client() else { return };
+    let m = app.global::<Marketplace>();
+    if m.get_exchange_busy() {
+        m.set_order_error("busy".into());
+        return;
+    }
+    m.set_exchange_requesting(true);
+    m.set_order_error("".into());
+    spawn(
+        app,
+        move || c.call(method, params, QUICK),
+        move |app, result| {
+            let m = app.global::<Marketplace>();
+            m.set_exchange_requesting(false);
+            match result {
+                Ok(reply) => {
+                    let view = reply.get("status").unwrap_or(&reply);
+                    if view.get("available").and_then(Value::as_bool).is_some() {
+                        show_exchange(app, view);
+                    }
+                }
+                Err(error) => m.set_order_error(status_code(&error).into()),
+            }
+            tick(app);
+        },
+    );
 }
 
 pub(super) fn wire(app: &App) {
@@ -1581,6 +1852,22 @@ pub(super) fn wire(app: &App) {
         );
     });
     m.on_listing_quote(|price, quote| listing_quote(&price, &quote).unwrap_or_default().into());
+    m.on_order_total(|price, quantity, asset| {
+        view::order_total(&price, &quantity, &asset).into()
+    });
+    m.on_order_part(|funds, percent, price, buy| {
+        view::order_part(&funds, percent, &price, buy).into()
+    });
+    let weak = app.as_weak();
+    m.on_exchange_pick(move |market| {
+        let Some(app) = weak.upgrade() else { return };
+        if market_name(&market).is_none() {
+            return;
+        }
+        app.global::<Marketplace>().set_market_name(market);
+        show_market(&app);
+        refresh_exchange(&app, false);
+    });
     let weak = app.as_weak();
     m.on_exchange_login(move |user, password, code, remember| {
         if let Some(app) = weak.upgrade() {
@@ -1611,6 +1898,19 @@ pub(super) fn wire(app: &App) {
 mod tests {
     use super::*;
     use crate::checked::{Checked, TestResult};
+
+    /// The exchange is offered when the wallet process says it can be used:
+    /// a yes or a no. The funds no order holds come under a key of their own.
+    #[test]
+    fn whether_the_exchange_can_be_used_is_not_read_from_its_funds() {
+        let source = include_str!("marketplace.rs");
+        let show = source.split("fn show_exchange(app: &App, value: &Value) {").nth(1).and_then(|rest| rest.split("\n}\n").next()).unwrap_or_default();
+        assert!(show.contains("let available = flag(value, \"available\");"));
+        assert!(show.contains(".get(\"free\")"));
+        assert_eq!(show.matches("\"available\"").count(), 1, "the funds are read from the key that says yes or no");
+        assert!(flag(&json!({"available": true, "free": {"GRIN": "4"}}), "available"));
+        assert!(!flag(&json!({"available": {"GRIN": "4"}}), "available"));
+    }
 
     #[test]
     fn drafts_are_bounded_and_use_the_canonical_category_and_amount() -> TestResult {

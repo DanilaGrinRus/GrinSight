@@ -72,12 +72,12 @@ fn element(app: &App, id: &str) -> TestResult<ElementHandle> {
 }
 
 fn problems_button(app: &App) -> TestResult<ElementHandle> {
-    let id = if app.global::<Device>().get_phone() {
-        "WalletActions::phone-problems-button"
-    } else {
-        "WalletActions::problems-button"
-    };
-    element(app, id)
+    // a phone keeps the problems in the list under «More»
+    if app.global::<Device>().get_phone() {
+        app.set_phone_tab(3);
+        return element(app, "PhoneMore::problems-row");
+    }
+    element(app, "WalletActions::problems-button")
 }
 
 fn button(app: &App, label: &str) -> TestResult<ElementHandle> {
@@ -112,6 +112,8 @@ fn contact_card_clipboard_prefills_before_the_owner_saves() -> Result<(), Box<dy
     app.set_wallet_name("Wallet".into());
     let address = fly_safe_display::address_of_key(&[1; 32], false);
     app.set_address_full(address.as_str().into());
+    // a phone keeps «My details» under «More»
+    app.set_phone_tab(3);
     screen.paint(360);
     button(&app, "My contact card")?.invoke_accessible_default_action();
     assert_eq!(app.get_sheet(), 23);
@@ -198,6 +200,9 @@ fn collapsed_details_keep_copy_qr_delivery_and_the_known_auto_switch() -> Result
         std::fs::write(&path, format!("lang={lang}\nrequisites=expanded\n"))?;
         let app = screen.open(width)?;
         crate::wire_settings(&app, Some(path.clone()));
+        if width == 360 {
+            app.set_phone_tab(3);
+        }
         screen.paint(width);
         assert!(!app.global::<Settings>().get_requisites_collapsed());
         assert!(!app.global::<Settings>().get_problems_collapsed());
@@ -288,6 +293,9 @@ fn collapsed_details_keep_copy_qr_delivery_and_the_known_auto_switch() -> Result
 
         let reopened = screen.open(width)?;
         crate::wire_settings(&reopened, Some(path));
+        if width == 360 {
+            reopened.set_phone_tab(3);
+        }
         assert!(reopened.global::<Settings>().get_requisites_collapsed());
         assert!(reopened.global::<Settings>().get_problems_collapsed());
         assert!(reopened.global::<Settings>().get_by_hand(), "manual route must survive a restart");
@@ -375,6 +383,7 @@ fn details_delivery_and_help_fit_with_the_seven_languages() -> Result<(), Box<dy
             app.set_active_problems(12);
             screen.paint(width);
             let problems = problems_button(&app)?;
+            screen.paint(width);
             let x = problems.absolute_position().x;
             assert!(x >= 0. && x + problems.size().width <= f32::from(width));
             assert!(problems.accessible_label().is_some_and(|label| label.ends_with("12")));
@@ -418,7 +427,11 @@ fn help_opens_the_visual_guide_in_each_wallet_language() -> Result<(), Box<dyn s
         for lang in ["en", "ru", "de", "fr", "ja", "ko", "zh"] {
             crate::set_language(&app, lang);
             screen.paint(width);
-            let id = if width == 360 { "WalletActions::phone-guide-button" } else { "WalletActions::wallet-guide-button" };
+            let id = if width == 360 { "PhoneMore::help-row" } else { "WalletActions::wallet-guide-button" };
+            if width == 360 {
+                app.set_phone_tab(3);
+                screen.paint(width);
+            }
             element(&app, id)?.invoke_accessible_default_action();
             screen.paint(width);
             let guide = app.global::<crate::ui::WalletGuideData>();
@@ -609,7 +622,7 @@ fn a_long_word_does_not_move_chat_or_history_off_screen() -> Result<(), Box<dyn 
 
         app.set_all_ops(crate::model(vec![crate::ui::OpLine {
             who: long.clone().into(), sub: long.clone().into(), amount: "+1.00".into(),
-            tone: 1, show: false, cancelled: false, block: "1".into(), incoming: true, contact: long.clone().into(),
+            tone: 1, show: false, cancel: 0, cancelled: false, block: "1".into(), incoming: true, contact: long.clone().into(),
         }]));
         app.set_page(5);
         screen.paint(width);
@@ -818,7 +831,7 @@ fn desktop_chat_starts_in_view_with_a_full_payment_history() -> Result<(), Box<d
             amount: "+8.04818687".into(),
             tone: 1,
             show: i == 0,
-            cancelled: false,
+            cancel: 0, cancelled: false,
         }).collect()));
         screen.paint(width);
 
@@ -880,6 +893,7 @@ fn history_tabs_filter_without_changing_payment_actions() -> Result<(), Box<dyn 
                     block: "—".into(),
                     incoming,
                     contact: contact.into(),
+                    cancel: 0,
                     cancelled,
                 })
                 .collect(),
@@ -1204,6 +1218,12 @@ fn instrument_keeps_the_connection_card_one_press_away() -> Result<(), Box<dyn s
         assert!(element(&app, "Dashboard::network-overview").is_err());
         assert!(button(&app, "Tor bridges").is_err());
         let way = if width == 360 { "Connection ›" } else { "Connection and synchronisation ›" };
+        if width == 360 {
+            // a phone: the mark of the header opens what the wallet is connected through
+            assert!(button(&app, way).is_err());
+            button(&app, "CHECKING")?.invoke_accessible_default_action();
+            screen.paint(width);
+        }
         button(&app, way)?.invoke_accessible_default_action();
         screen.paint(width);
         element(&app, "Dashboard::connection-window")?;
@@ -1479,7 +1499,7 @@ fn instrument_payments_filter_in_place_and_open_in_full() -> Result<(), Box<dyn 
         block: "4 131 122".into(),
         incoming,
         contact: contact.into(),
-        cancelled: false,
+        cancel: 0, cancelled: false,
     };
     app.set_all_ops(crate::model(vec![
         line("Ana", "-0.5", false, "Ana"),

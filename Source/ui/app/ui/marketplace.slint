@@ -39,7 +39,61 @@ export struct ExchangeQuote {
     stale: bool,
     rate: string,
     at: string,
-    book: string,
+    // the last price, best bid and best ask, each with the places of its market
+    last: string,
+    bid: string,
+    ask: string,
+    // when this market was read, UTC
+    checked: string,
+}
+
+// One price level of the order book.
+export struct BookLevel {
+    price: string,
+    qty: string,
+    // the quantity in a narrow column
+    brief: string,
+    // the quote asset needed to trade down to this level
+    sum: string,
+    // depth up to this level, in thousandths of the deeper side
+    share: int,
+}
+
+export struct MarketTrade {
+    time: string,
+    buy: bool,
+    price: string,
+    qty: string,
+}
+
+// An order of the owner that still stands in the book.
+export struct OpenOrderRow {
+    id: string,
+    market: string,
+    buy: bool,
+    price: string,
+    // what is still to be traded
+    left: string,
+}
+
+export struct OwnTradeRow {
+    time: string,
+    market: string,
+    buy: bool,
+    price: string,
+    qty: string,
+}
+
+// A limit order the host has checked and the owner has not confirmed yet.
+export struct OrderDraft {
+    market: string,
+    buy: bool,
+    price: string,
+    qty: string,
+    total: string,
+    asset: string,
+    // what the order takes from the free funds, with its asset
+    needs: string,
 }
 
 export global Marketplace {
@@ -92,7 +146,38 @@ export global Marketplace {
     in-out property <string> exchange-phase;
     in-out property <string> exchange-reason;
     in-out property <bool> exchange-open;
-    in-out property <int> exchange-method;
+    // what the terminal opens on: 0 trading, 1 a deposit, 2 a withdrawal, 3 the funds
+    in-out property <int> exchange-focus;
+    // the market on screen and its tables
+    in-out property <string> market-name;
+    in-out property <ExchangeQuote> chosen;
+    in-out property <bool> book-known;
+    in-out property <[BookLevel]> book-asks;
+    in-out property <[BookLevel]> book-bids;
+    in-out property <int> book-buy-share;
+    in-out property <[MarketTrade]> tape;
+    in-out property <string> tape-line;
+    // GRIN and the quote asset of the market held at the exchange
+    in-out property <string> funds-base;
+    in-out property <string> funds-quote;
+    in-out property <bool> book-folded;
+    in-out property <bool> tape-folded;
+    // tor, direct or offline: how the exchange is reached now
+    in-out property <string> exchange-route;
+    in-out property <bool> has-draft;
+    in-out property <OrderDraft> draft;
+    // how the last confirmed order ended: placed, unknown, rejected, failed
+    in-out property <string> placed-state;
+    in-out property <string> placed-filled;
+    in-out property <string> placed-resting;
+    in-out property <string> order-error;
+    in-out property <bool> can-orders;
+    // orders are possible at all; a request in progress does not close the form
+    in-out property <bool> can-trade;
+    in-out property <bool> orders-known;
+    in-out property <[OpenOrderRow]> orders;
+    in-out property <bool> own-trades-known;
+    in-out property <[OwnTradeRow]> own-trades;
     in-out property <bool> exchange-requesting;
     in-out property <bool> exchange-worker-busy;
     out property <bool> exchange-busy: exchange-requesting || exchange-worker-busy;
@@ -146,6 +231,11 @@ export global Marketplace {
     callback exchange-refresh();
     callback exchange-market(string);
     pure callback listing-quote(string, ExchangeQuote) -> string;
+    callback exchange-pick(string);
+    // price, quantity, quote asset -> what the order costs or brings
+    pure callback order-total(string, string, string) -> string;
+    // funds, percent, price, buying -> the quantity that spends that share
+    pure callback order-part(string, int, string, bool) -> string;
     callback exchange-login(string, string, string, bool);
     callback exchange-auth(string);
     callback exchange-action(string, string, string, string);
@@ -163,8 +253,12 @@ export global Marketplace {
     }
 
     public function exchange() {
+        root.exchange-at(0);
+    }
+
+    public function exchange-at(focus: int) {
         if root.exchange-available && root.exchange-enabled {
-            root.exchange-method = 0;
+            root.exchange-focus = focus;
             root.exchange-open = true;
             root.exchange-refresh();
         }
@@ -215,20 +309,24 @@ export global Marketplace {
         if code == "board_private_reference" { return @tr("Remove your wallet address and messaging key. Share contact details with a private contact card."); }
         if code == "board_listings_full" { return @tr("The active listings limit has been reached."); }
         if code == "board_favorites_full" { return @tr("The saved listings limit has been reached."); }
-        if code == "exchange_transport" { return @tr("The Tor connection to OrkoSwap is not available."); }
+        if code == "rejected" { return @tr("The exchange did not accept the order."); }
+        if code == "order_precision" { return @tr("Check the price and the quantity: the exchange takes fewer digits."); }
+        if code == "order_funds" { return @tr("Not enough free funds at the exchange for this order."); }
+        if code == "order_unavailable" { return @tr("Orders are unavailable right now."); }
+        if code == "exchange_transport" { return @tr("The connection to OrkoSwap is not available."); }
         if code == "exchange_storage" || code == "board_storage" { return @tr("The module could not read its saved data."); }
         return @tr("The request could not be completed.");
     }
 }
 
-component MarketText inherits Text {
+export component MarketText inherits Text {
     color: Theme.text;
     font-size: 14px;
     wrap: word-wrap;
     min-width: 0px;
 }
 
-component MarketHeading inherits MarketText {
+export component MarketHeading inherits MarketText {
     font-size: 15px;
     font-weight: 700;
 }
@@ -473,7 +571,10 @@ component ListingCard inherits Rectangle {
             for quote in Marketplace.quotes: estimate-row := VerticalLayout {
                 property <string> estimate: Marketplace.listing-quote(root.listing.price, quote);
                 if estimate-row.estimate != "": MarketText { text: estimate-row.estimate; color: quote.stale ? Theme.muted : Theme.text; }
-                if root.listing.category == "trade" && quote.book != "": MarketText { text: quote.book; color: Theme.muted; }
+                if root.listing.category == "trade" && quote.bid != "" && quote.ask != "": MarketText {
+                    text: @tr("Buying at") + " " + quote.bid + " · " + @tr("Selling at") + " " + quote.ask + " " + quote.asset;
+                    color: Theme.muted;
+                }
             }
         }
         if root.listing.description != "": MarketText { text: root.listing.description; }
@@ -657,7 +758,8 @@ export component ModuleConsent inherits Sheet {
     private property <bool> read;
     changed which => { root.read = false; }
     title: root.which == 1 ? @tr("Enable classifieds")
-        : root.which == 2 ? @tr("Enable exchange via OrkoSwap") : @tr("Allow direct classifieds");
+        : root.which == 2 ? @tr("Enable exchange via OrkoSwap")
+        : root.which == 4 ? @tr("Reach the exchange without Tor") : @tr("Allow direct classifieds");
     close => { Marketplace.consent = 0; }
     if root.which == 1: VerticalLayout {
         spacing: 8px;
@@ -675,15 +777,20 @@ export component ModuleConsent inherits Sheet {
         text: @tr("Without Tor, the relay will see your device's address next to the listing and its replies.");
         color: Theme.warn;
     }
+    if root.which == 4: VerticalLayout {
+        spacing: 8px;
+        MarketText { text: @tr("The wallet works without Tor now, so the exchange asks for this separately."); }
+        MarketText { text: @tr("Without Tor, OrkoSwap and your internet provider see your device's address."); color: Theme.warn; }
+    }
     Choice { text: @tr("I have read this"); chosen: root.read; clicked => { root.read = !root.read; } }
     Btn {
-        text: root.which == 3 ? @tr("Allow direct classifieds") : @tr("Enable module");
+        text: root.which == 3 ? @tr("Allow direct classifieds") : root.which == 4 ? @tr("Allow without Tor") : @tr("Enable module");
         kind: BtnKind.primary;
         min-width: 0px;
         enabled: root.read;
         clicked => {
             if root.read {
-                Marketplace.configure(root.which == 1 ? "board" : root.which == 2 ? "exchange" : "direct", true);
+                Marketplace.configure(root.which == 1 ? "board" : root.which == 2 ? "exchange" : root.which == 4 ? "exchange-direct" : "direct", true);
                 Marketplace.consent = 0;
             }
         }
@@ -947,88 +1054,6 @@ export component GlauxOfferConfirmation inherits Sheet {
     }
 }
 
-component ExchangeStages inherits HorizontalLayout {
-    spacing: 5px;
-    for stage in [
-        { index: 1, title: @tr("Deposit") },
-        { index: 2, title: @tr("Order") },
-        { index: 3, title: @tr("Withdrawal") },
-    ]: Rectangle {
-        height: 34px;
-        horizontal-stretch: 1;
-        border-width: 1px;
-        border-radius: Theme.corner(10px);
-        border-color: Marketplace.exchange-progress == stage.index ? Theme.accent : Theme.line;
-        background: Theme.bg;
-        MarketText {
-            text: stage.title + (stage.index == 1 && Marketplace.exchange-deposit-confirmed ? " ✓"
-                : Marketplace.exchange-progress == stage.index ? "…" : "");
-            color: stage.index == 1 && Marketplace.exchange-deposit-confirmed ? Theme.state-ok
-                : Marketplace.exchange-progress == stage.index ? Theme.accent : Theme.muted;
-            font-size: 13px;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-        }
-    }
-}
-
-export component ExchangeProgressCard inherits Card {
-    min-width: 0px;
-    VerticalLayout {
-        spacing: 6px;
-        padding: 12px;
-        MarketHeading { text: @tr("Exchange in progress"); }
-        if Marketplace.exchange-amount != "": MarketHeading {
-            text: Marketplace.exchange-amount + " GRIN · " + (Marketplace.exchange-direction == "withdrawal"
-                ? @tr("OrkoSwap → wallet") : @tr("Wallet → OrkoSwap"));
-        }
-        ExchangeStages {}
-        MarketText { text: Marketplace.exchange-operation; color: Theme.muted; }
-        if Marketplace.exchange-funds-held: MarketText { text: @tr("The exchange is holding the funds now."); color: Theme.warn; }
-        if !Marketplace.exchange-funds-held: MarketText { text: @tr("Funds credited to OrkoSwap stay there until withdrawn."); color: Theme.muted; }
-        Btn { text: @tr("Details"); min-width: 0px; clicked => { Marketplace.exchange(); } }
-    }
-}
-
-component ExchangeLineView inherits VerticalLayout {
-    in property <ExchangeLine> line;
-    spacing: 2px;
-    MarketHeading { text: root.line.asset; }
-    MarketText { text: root.line.value; color: root.line.stale ? Theme.muted : Theme.text; }
-}
-
-export component ExchangePanel inherits Card {
-    in property <length> tab-room;
-    min-width: 0px;
-    VerticalLayout {
-        spacing: 10px;
-        padding: 14px;
-        padding-top: 14px + root.tab-room;
-        alignment: start;
-        MarketHeading { text: @tr("Via OrkoSwap"); }
-        MarketText { text: @tr("OrkoSwap is a separate service. It uses Tor and holds funds during the deal."); color: Theme.muted; }
-        MarketText { text: @tr("During the deal, the funds are held by the exchange. This is not an atomic swap."); color: Theme.warn; }
-        if Marketplace.exchange-error != "": MarketText { text: Marketplace.error-text(Marketplace.exchange-error); color: Theme.warn; }
-        if Marketplace.exchange-enabled && Marketplace.signed-in: VerticalLayout {
-            spacing: 6px;
-            for line in Marketplace.exchange-balances: ExchangeLineView { line: line; }
-        }
-        if !Marketplace.exchange-enabled: Btn {
-            text: @tr("Enable exchange via OrkoSwap");
-            kind: BtnKind.primary;
-            min-width: 0px;
-            enabled: !Marketplace.exchange-busy;
-            clicked => { Marketplace.consent = 2; }
-        }
-        if Marketplace.exchange-enabled: Btn {
-            text: @tr("Open the exchange");
-            kind: BtnKind.tonal;
-            min-width: 0px;
-            clicked => { Marketplace.exchange(); }
-        }
-    }
-}
-
 export component SwapsPanel inherits Card {
     in property <length> tab-room;
     min-width: 0px;
@@ -1041,356 +1066,5 @@ export component SwapsPanel inherits Card {
         MarketText { text: @tr("Coming soon"); color: Theme.accent; }
         MarketText { text: @tr("Both transfers go through or funds can return at the refund deadline."); }
         MarketText { text: @tr("Funds locked on-chain until swap or refund"); color: Theme.muted; }
-    }
-}
-
-component ExchangeMethod inherits Btn {
-    in property <string> title;
-    in property <string> short-title;
-    in property <string> custody;
-    in property <bool> selected;
-    in property <bool> upcoming;
-    min-width: 0px;
-    min-height: max(copy.preferred-height + 10px, Device.phone ? 58px : 88px);
-    horizontal-stretch: 1;
-    accessible-label: root.title;
-    accessible-role: radio-button;
-    accessible-checkable: true;
-    accessible-checked: root.selected;
-    border-color: root.selected || root.focused ? Theme.accent : Theme.line;
-    background: root.selected || root.hovered ? Theme.soft : Theme.bg;
-    copy := VerticalLayout {
-        padding: Device.phone ? 6px : 10px;
-        spacing: 4px;
-        alignment: center;
-        MarketHeading { text: Device.phone ? root.short-title : root.title; horizontal-alignment: center; color: root.upcoming ? Theme.warn : Theme.text; }
-        if !Device.phone: MarketText { text: root.custody; horizontal-alignment: center; color: Theme.muted; font-size: 12px; }
-    }
-}
-
-component ExchangeExplanation inherits Card {
-    in property <int> method;
-    min-width: 0px;
-    background: Theme.bg;
-    VerticalLayout {
-        padding: 12px;
-        spacing: 10px;
-        MarketHeading { text: @tr("What happens next"); }
-        for step[index] in (root.method == 1 ? [
-            @tr("Agree on amounts, deadlines and verify the deal keys."),
-            @tr("Your GRIN is locked in a shared on-chain output."),
-            @tr("The other party locks XMR, which the wallet detects."),
-            @tr("Take the XMR or wait until the deadline for your GRIN back."),
-        ] : root.method == 2 ? [
-            @tr("Reply privately to the listing key using a new key."),
-            @tr("Agree on amounts and payment order in the conversation."),
-            @tr("Whoever pays first trusts the other party."),
-            @tr("Pay GRIN just as you would send a normal wallet payment."),
-        ] : [
-            @tr("Deposit: the exchange replies with a Slatepack. The wallet checks the amount and finalizes it."),
-            @tr("Order: choose your limit. There are no market orders."),
-            @tr("Execution: watch partial fills. The remainder is cancelled at the deadline."),
-            @tr("Withdrawal: enter a fresh 2FA code. The wallet checks the amount, fee and offer expiry."),
-        ]): HorizontalLayout {
-            spacing: 8px;
-            MarketText { text: "" + (index + 1); color: Theme.accent; min-width: 14px; }
-            MarketText { text: step; horizontal-stretch: 1; }
-        }
-        Rectangle { height: 1px; background: Theme.line; }
-        for answer[index] in (root.method == 1 ? [
-            @tr("Before locking, yes. After locking, wait for the refund deadline."),
-            @tr("If the other party disappears, GRIN comes back at the deadline while the wallet is online."),
-            @tr("Only the deal keys and amounts."),
-            @tr("Hours, depending on both chains and the refund deadlines."),
-        ] : root.method == 2 ? [
-            @tr("Yes, before anyone pays."),
-            @tr("If the other person disappears, whoever paid first may lose their payment."),
-            @tr("Only the details you decide to share."),
-            @tr("As agreed between you."),
-        ] : [
-            @tr("Unfilled orders can be cancelled. Getting deposited funds back requires a withdrawal."),
-            @tr("If OrkoSwap disappears, GrinSight cannot return funds held there."),
-            @tr("The exchange sees your account, email, amounts, on-chain output and withdrawal address."),
-            @tr("Deposits need chain confirmation. Order execution depends on matching orders."),
-        ]): VerticalLayout {
-            spacing: 4px;
-            MarketHeading {
-                text: index == 0 ? @tr("Can I cancel?") : index == 1 ? @tr("What if the other side disappears?")
-                    : index == 2 ? @tr("What will the other side learn?") : @tr("How long does it take?");
-            }
-            MarketText { text: answer; color: Theme.muted; }
-        }
-    }
-}
-
-export component ExchangeSheet inherits Sheet {
-    title: @tr("Currency exchange");
-    card-width: 1360px;
-    full-page: true;
-    close => { Marketplace.exchange-open = false; }
-    private property <string> user-name;
-    private property <string> password;
-    private property <string> otp;
-    private property <bool> remember;
-    private property <string> deposit;
-    private property <string> withdrawal;
-    private property <string> withdrawal-code;
-    private property <string> order-market;
-    private property <string> order-side: "sell";
-    private property <string> order-price;
-    private property <string> order-quantity;
-    private property <int> method: Marketplace.exchange-method;
-    private property <bool> two-columns: !Device.phone && root.width >= 760px;
-    changed method => { root.password = ""; root.otp = ""; root.withdrawal-code = ""; }
-    HorizontalLayout {
-        spacing: Device.phone ? 5px : 10px;
-        ExchangeMethod {
-            title: @tr("Via OrkoSwap");
-            short-title: Settings.language == "en" ? @tr("Exchange") : @tr("Exchange service");
-            custody: @tr("Funds at the exchange from deposit to withdrawal");
-            selected: Marketplace.exchange-method == 0;
-            clicked => { Marketplace.exchange-method = 0; }
-        }
-        ExchangeMethod {
-            title: @tr("Atomic swap") + " · " + @tr("Coming soon");
-            short-title: @tr("Atomic swap") + "\n" + @tr("Coming soon");
-            custody: @tr("Funds locked on-chain until swap or refund");
-            selected: Marketplace.exchange-method == 1;
-            upcoming: true;
-            clicked => { Marketplace.exchange-method = 1; }
-        }
-        ExchangeMethod {
-            title: @tr("With someone from the board");
-            short-title: @tr("From the board");
-            custody: @tr("You hold the funds until you pay");
-            selected: Marketplace.exchange-method == 2;
-            clicked => { Marketplace.exchange-method = 2; }
-        }
-    }
-    if Device.phone: MarketText {
-        text: Marketplace.exchange-method == 1 ? @tr("Funds locked on-chain until swap or refund")
-            : Marketplace.exchange-method == 2 ? @tr("You hold the funds until you pay")
-            : @tr("Funds at the exchange from deposit to withdrawal");
-        color: Theme.muted;
-    }
-    GridLayout {
-        spacing: 12px;
-        VerticalLayout {
-            col: 0; row: 0;
-            horizontal-stretch: 3;
-            spacing: 10px;
-            if Marketplace.exchange-method == 1: VerticalLayout {
-                spacing: 8px;
-                MarketHeading { text: @tr("Atomic swap") + " · " + @tr("Coming soon"); }
-                MarketText { text: @tr("Both transfers go through or funds can return at the refund deadline."); color: Theme.muted; }
-            }
-            if Marketplace.exchange-method == 2: VerticalLayout {
-                spacing: 8px;
-                MarketHeading { text: @tr("With someone from the board"); }
-                MarketText { text: @tr("The board holds no money and takes no part in the deal."); color: Theme.warn; }
-                if Marketplace.board-available: Btn {
-                    text: @tr("Trade with someone from the board");
-                    min-width: 0px;
-                    clicked => {
-                        Marketplace.exchange-open = false;
-                        Marketplace.category = "trade";
-                        Marketplace.pick(1);
-                    }
-                }
-            }
-            if Marketplace.exchange-method == 0: VerticalLayout {
-                spacing: 10px;
-                if Marketplace.exchange-error != "": MarketText { text: Marketplace.error-text(Marketplace.exchange-error); color: Theme.warn; }
-                if Marketplace.exchange-retry != "": MarketText { text: @tr("Next possible request") + ": " + Marketplace.exchange-retry; color: Theme.warn; }
-                MarketText { text: @tr("During the deal, the funds are held by the exchange. This is not an atomic swap."); color: Theme.warn; }
-                VerticalLayout {
-                    spacing: 8px;
-                    MarketHeading { text: @tr("Limit order"); }
-                    if !Marketplace.can-order: MarketText {
-                        text: @tr("Orders are paused because the exchange does not specify price and quantity precision.");
-                        color: Theme.muted;
-                    }
-                    Field { label: @tr("Market"); text <=> root.order-market; enabled: Marketplace.can-order; }
-                    Choice {
-                        text: @tr("You give") + " GRIN";
-                        chosen: root.order-side == "sell";
-                        enabled: Marketplace.can-order;
-                        clicked => { root.order-side = "sell"; }
-                    }
-                    Choice {
-                        text: @tr("You get") + " GRIN";
-                        chosen: root.order-side == "buy";
-                        enabled: Marketplace.can-order;
-                        clicked => { root.order-side = "buy"; }
-                    }
-                    Field { label: @tr("Limit price"); text <=> root.order-price; enabled: Marketplace.can-order; }
-                    Field { label: @tr("Quantity"); text <=> root.order-quantity; enabled: Marketplace.can-order; }
-                    Btn {
-                        text: @tr("Review limit order");
-                        min-width: 0px;
-                        enabled: Marketplace.can-order && !Marketplace.exchange-busy && root.order-market != "" && root.order-price != "" && root.order-quantity != "";
-                        clicked => {
-                            Marketplace.exchange-action("order_prepare", root.order-market + ":" + root.order-side, root.order-price, root.order-quantity);
-                        }
-                    }
-                }
-                MarketText { text: @tr("Create your exchange account, confirm email and enable 2FA on its website. Withdrawals require 2FA."); }
-                if !Marketplace.exchange-ready: MarketText {
-                    text: Marketplace.exchange-phase == "starting" ? @tr("Connecting…")
-                        : Marketplace.exchange-reason == "exchange_transport" || Marketplace.exchange-reason == "exchange_storage"
-                            ? Marketplace.error-text(Marketplace.exchange-reason)
-                            : @tr("OrkoSwap needs Tor. The exchange is unavailable right now.");
-                    color: Theme.muted;
-                }
-                if Marketplace.exchange-ready && Marketplace.can-snapshot: Btn {
-                    text: @tr("Refresh exchange data");
-                    min-width: 0px;
-                    enabled: !Marketplace.exchange-busy;
-                    clicked => { Marketplace.exchange-refresh(); }
-                }
-                for quote in Marketplace.quotes: VerticalLayout {
-                    spacing: 5px;
-                    MarketHeading { text: quote.market; }
-                    MarketText { text: quote.message; color: quote.stale ? Theme.muted : Theme.text; }
-                    if quote.book != "": MarketText { text: quote.book; color: Theme.muted; }
-                    if Marketplace.can-market: Btn {
-                        text: @tr("Refresh market") + " " + quote.market;
-                        min-width: 0px;
-                        enabled: !Marketplace.exchange-busy;
-                        clicked => { Marketplace.exchange-market(quote.market); }
-                    }
-                }
-                for status in Marketplace.exchange-status: ExchangeLineView { line: status; }
-                if Marketplace.exchange-balances.length > 0: MarketHeading { text: @tr("Funds held by the exchange"); }
-                for balance in Marketplace.exchange-balances: ExchangeLineView { line: balance; }
-                if !Marketplace.signed-in && Marketplace.exchange-ready && Marketplace.can-login: VerticalLayout {
-                    spacing: 8px;
-                    Field { label: @tr("Exchange username"); text <=> root.user-name; }
-                    Field { label: @tr("Exchange password"); secret: true; text <=> root.password; }
-                    Field { label: @tr("2FA code"); secret: true; text <=> root.otp; }
-                    Choice { text: @tr("Remember exchange login"); chosen: root.remember; clicked => { root.remember = !root.remember; } }
-                    Btn {
-                        text: @tr("Sign in to OrkoSwap");
-                        kind: BtnKind.tonal;
-                        min-width: 0px;
-                        enabled: !Marketplace.exchange-busy && root.user-name != "" && root.password != "";
-                        clicked => {
-                            Marketplace.exchange-login(root.user-name, root.password, root.otp, root.remember);
-                            root.password = "";
-                            root.otp = "";
-                        }
-                    }
-                }
-                if Marketplace.signed-in: HorizontalLayout {
-                    spacing: 7px;
-                    Btn {
-                        text: @tr("Sign out of OrkoSwap");
-                        min-width: 0px;
-                        enabled: !Marketplace.exchange-busy;
-                        clicked => { Marketplace.exchange-auth("logout"); }
-                    }
-                    Btn {
-                        text: @tr("Forget exchange login");
-                        min-width: 0px;
-                        enabled: !Marketplace.exchange-busy;
-                        clicked => { Marketplace.exchange-auth("forget"); }
-                    }
-                }
-                MarketHeading { text: @tr("Deposit → order → execution → withdrawal"); }
-                if Marketplace.exchange-operation != "": VerticalLayout {
-                    spacing: 6px;
-                    ExchangeStages {}
-                    MarketText { text: Marketplace.exchange-operation; }
-                }
-                for item in Marketplace.exchange-review: ExchangeLineView { line: item; }
-                if Marketplace.can-order: MarketText { text: @tr("An unfilled order can be cancelled before it executes. Any unfilled remainder is cancelled at its selected deadline."); }
-                MarketText { text: @tr("OrkoSwap learns your account, email, amounts and on-chain output. If you withdraw to a grin1 address, it also learns that address."); }
-                if Marketplace.can-deposit: VerticalLayout {
-                    spacing: 8px;
-                    Field { label: @tr("Amount in GRIN"); text <=> root.deposit; }
-                    if Marketplace.minimum-deposit != "": MarketText { text: @tr("Minimum deposit") + " " + Marketplace.minimum-deposit + " GRIN"; }
-                    Btn {
-                        text: @tr("Deposit to OrkoSwap");
-                        min-width: 0px;
-                        enabled: !Marketplace.exchange-busy && root.deposit != "";
-                        clicked => { Marketplace.exchange-action("deposit_prepare", root.deposit, "", ""); }
-                    }
-                }
-                if Marketplace.can-confirm-deposit || Marketplace.can-cancel-deposit: HorizontalLayout {
-                    spacing: 7px;
-                    if Marketplace.can-confirm-deposit: Btn {
-                        text: @tr("Confirm deposit");
-                        min-width: 0px;
-                        enabled: !Marketplace.exchange-busy;
-                        clicked => { Marketplace.exchange-action("deposit_confirm", "", "", ""); }
-                    }
-                    if Marketplace.can-cancel-deposit: Btn {
-                        text: @tr("Cancel deposit");
-                        min-width: 0px;
-                        enabled: !Marketplace.exchange-busy;
-                        clicked => { Marketplace.exchange-action("deposit_cancel", "", "", ""); }
-                    }
-                }
-                if Marketplace.can-withdraw: VerticalLayout {
-                    spacing: 8px;
-                    Field { label: @tr("Amount in GRIN"); text <=> root.withdrawal; }
-                    if Marketplace.withdraw-fee != "": MarketText { text: @tr("Withdrawal fee") + " " + Marketplace.withdraw-fee; }
-                    Field { label: @tr("Fresh 2FA code"); secret: true; text <=> root.withdrawal-code; }
-                    Btn {
-                        text: @tr("Withdraw from OrkoSwap");
-                        min-width: 0px;
-                        enabled: !Marketplace.exchange-busy && root.withdrawal != "" && root.withdrawal-code != "";
-                        clicked => {
-                            Marketplace.exchange-action("withdraw_prepare", root.withdrawal, "", root.withdrawal-code);
-                            root.withdrawal-code = "";
-                        }
-                    }
-                }
-                if Marketplace.withdraw-fee-expected != "" && Marketplace.withdraw-fee-offered != "": Card {
-                    edge: Theme.warn;
-                    VerticalLayout {
-                        padding: 10px;
-                        spacing: 6px;
-                        MarketHeading { text: @tr("Withdrawal fee changed"); color: Theme.warn; }
-                        MarketText { text: @tr("Published fee: {} GRIN", Marketplace.withdraw-fee-expected); }
-                        MarketText { text: @tr("Offered fee: {} GRIN", Marketplace.withdraw-fee-offered); }
-                        MarketText { text: Marketplace.withdraw-fee-cancelled
-                            ? @tr("Withdrawal cancelled") : @tr("Cancellation could not be confirmed"); }
-                    }
-                }
-                if Marketplace.can-confirm-withdraw || Marketplace.can-cancel-withdraw: HorizontalLayout {
-                    spacing: 7px;
-                    if Marketplace.can-confirm-withdraw: Btn {
-                        text: @tr("Confirm withdrawal");
-                        min-width: 0px;
-                        enabled: !Marketplace.exchange-busy;
-                        clicked => { Marketplace.exchange-action("withdraw_confirm", "", "", ""); }
-                    }
-                    if Marketplace.can-cancel-withdraw: Btn {
-                        text: @tr("Cancel withdrawal");
-                        min-width: 0px;
-                        enabled: !Marketplace.exchange-busy;
-                        clicked => { Marketplace.exchange-action("withdraw_cancel", "", "", ""); }
-                    }
-                }
-                if Marketplace.order-review != "": MarketText { text: @tr("You get at least") + " " + Marketplace.order-review; }
-                if Marketplace.can-confirm-order: Btn {
-                    text: @tr("Confirm limit order");
-                    min-width: 0px;
-                    enabled: !Marketplace.exchange-busy;
-                    clicked => { Marketplace.exchange-action("order_confirm", "", "", ""); }
-                }
-                if Marketplace.signed-in && !Marketplace.can-deposit && !Marketplace.can-withdraw: MarketText {
-                    text: @tr("Deposits and withdrawals are unavailable in this build.");
-                    color: Theme.muted;
-                }
-            }
-        }
-        VerticalLayout {
-            col: root.two-columns ? 1 : 0; row: root.two-columns ? 0 : 1;
-            horizontal-stretch: 2;
-            alignment: start;
-            ExchangeExplanation { method: Marketplace.exchange-method; }
-        }
     }
 }

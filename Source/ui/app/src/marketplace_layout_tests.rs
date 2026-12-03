@@ -1,10 +1,12 @@
 use crate::checked::{TestFailure, TestResult};
-use crate::ui::{App, Device, Marketplace};
+use crate::ui::{
+    App, BookLevel, Device, ExchangeQuote, MarketTrade, Marketplace, OpenOrderRow, OrderDraft,
+};
 use i_slint_backend_testing::{AccessibleRole, ElementHandle};
 use slint::platform::software_renderer::{
     MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType,
 };
-use slint::{ComponentHandle, PhysicalSize};
+use slint::{ComponentHandle, PhysicalSize, VecModel};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -211,11 +213,59 @@ fn phone_classified_composer_preserves_price_place_tags_and_notification_choice(
     Ok(())
 }
 
+fn sample_book(m: &Marketplace<'_>) {
+    let level = |price: &str, share: i32| BookLevel {
+        price: price.into(),
+        qty: "4\u{202f}039.079".into(),
+        brief: "4\u{202f}039".into(),
+        sum: "0.00161563".into(),
+        share,
+    };
+    let quote = ExchangeQuote {
+        market: "GRIN-BTC".into(),
+        asset: "BTC".into(),
+        last: "0.00000027".into(),
+        bid: "0.00000018".into(),
+        ask: "0.00000040".into(),
+        ..ExchangeQuote::default()
+    };
+    m.set_quotes(Rc::new(VecModel::from(vec![quote.clone()])).into());
+    m.set_market_name("GRIN-BTC".into());
+    m.set_chosen(quote);
+    m.set_book_known(true);
+    m.set_book_asks(Rc::new(VecModel::from(vec![level("0.00000040", 85)])).into());
+    m.set_book_bids(
+        Rc::new(VecModel::from(vec![
+            level("0.00000018", 600),
+            level("0.00000015", 900),
+            level("0.00000012", 1000),
+        ]))
+        .into(),
+    );
+    m.set_book_buy_share(921);
+    let trade = |time: &str| MarketTrade {
+        time: time.into(),
+        buy: true,
+        price: "0.00000027".into(),
+        qty: "1\u{202f}234.000".into(),
+    };
+    m.set_tape(
+        Rc::new(VecModel::from(vec![
+            trade("05:16:51"),
+            trade("05:16:40"),
+            trade("05:16:30"),
+            trade("05:16:20"),
+        ]))
+        .into(),
+    );
+    m.set_tape_line("M 0 6 L 600 74".into());
+}
+
 #[test]
-fn phone_exchange_methods_keep_unavailable_order_fields_disabled(
+fn phone_terminal_keeps_closed_orders_disabled_and_fits_the_screen(
 ) -> Result<(), Box<dyn std::error::Error>> {
     if !crate::package01_tests::in_layout_test_process(
-        "marketplace_layout_tests::phone_exchange_methods_keep_unavailable_order_fields_disabled",
+        "marketplace_layout_tests::phone_terminal_keeps_closed_orders_disabled_and_fits_the_screen",
     )? {
         return Ok(());
     }
@@ -235,48 +285,1056 @@ fn phone_exchange_methods_keep_unavailable_order_fields_disabled(
     m.set_signed_in(true);
     m.set_can_deposit(true);
     m.set_can_withdraw(true);
+    sample_book(&m);
     app.show()?;
-    window.set_size(PhysicalSize::new(440, 844));
+    window.set_size(PhysicalSize::new(390, 844));
     let paint = || {
-        let mut frame = vec![PremultipliedRgbaColor::default(); 440 * 844];
+        let mut frame = vec![PremultipliedRgbaColor::default(); 390 * 844];
         window.request_redraw();
         window.draw_if_needed(|renderer| {
-            renderer.render(&mut frame, 440);
+            renderer.render(&mut frame, 390);
         });
     };
     paint();
+    // the wallet part has no version; it stands by the heading of «More», above the list
+    assert!(ElementHandle::find_by_accessible_label(&app, "v0.4.9").next().is_none());
+    app.set_phone_tab(3);
+    paint();
     let version = ElementHandle::find_by_accessible_label(&app, "v0.4.9")
         .next()
-        .ok_or_else(|| TestFailure::new(format_args!("missing version in compact header")))?;
+        .ok_or_else(|| TestFailure::new(format_args!("missing version under More")))?;
     let settings = button(&app, "Settings")?;
-    let version_middle = version.absolute_position().y + version.size().height / 2.;
-    let settings_top = settings.absolute_position().y;
     assert!(
-        version_middle >= settings_top && version_middle <= settings_top + settings.size().height,
-        "the version should share the settings button row: version y={version_middle}, settings y={settings_top}",
+        version.absolute_position().y + version.size().height <= settings.absolute_position().y,
+        "the version stands above the list",
     );
+    assert!(version.absolute_position().x >= 0. && version.absolute_position().x + version.size().width <= 390.);
+    app.set_phone_tab(0);
+    paint();
     m.invoke_exchange();
     paint();
-    let order = in_scroll(&app, "Review limit order", button, &paint)?;
+    // the order form is there, and closed until the wallet may place orders
+    let order = in_scroll(&app, "Buy GRIN", button, &paint)?;
     assert_eq!(order.accessible_enabled(), Some(false));
+    for part in ["Order", "Order book", "Trades", "Funds"] {
+        let tab = button(&app, part)?;
+        assert!(
+            tab.absolute_position().x >= 0. && tab.absolute_position().x + tab.size().width <= 390.,
+            "the part {part} leaves the screen",
+        );
+    }
+    // a price of the narrow book is inside the screen and can be chosen
+    let level = button(&app, "0.00000018")?;
+    assert!(level.absolute_position().x + level.size().width <= 390.);
+    assert!(level.size().height >= 32.);
+    assert_eq!(level.accessible_enabled(), Some(true));
+    level.invoke_accessible_default_action();
+    paint();
+    assert_eq!(
+        input(&app, "Limit price, BTC")?.accessible_value().as_deref(),
+        Some("0.00000018"),
+    );
+    button(&app, "Funds")?.invoke_accessible_default_action();
+    paint();
+    assert!(button(&app, "Buy GRIN").is_err());
+    let deposit = in_scroll(&app, "Add funds", button, &paint)?;
+    assert!(deposit.absolute_position().x + deposit.size().width <= 390.);
+    deposit.invoke_accessible_default_action();
+    paint();
     assert!(in_scroll(&app, "Deposit to OrkoSwap", button, &paint).is_ok());
+    in_scroll(&app, "Withdraw funds", button, &paint)?.invoke_accessible_default_action();
+    paint();
     assert!(in_scroll(&app, "Withdraw from OrkoSwap", button, &paint).is_ok());
     m.set_exchange_open(false);
     paint();
+    // the summary opens the terminal on a deposit
+    m.invoke_exchange_at(1);
+    paint();
+    assert!(in_scroll(&app, "Deposit to OrkoSwap", button, &paint).is_ok());
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn wide_terminal_folds_the_book_and_the_trades() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process(
+        "marketplace_layout_tests::wide_terminal_folds_the_book_and_the_trades",
+    )? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.set_page(1);
+    let m = app.global::<Marketplace>();
+    m.set_exchange_available(true);
+    m.set_exchange_enabled(true);
+    m.set_exchange_ready(true);
+    m.set_signed_in(true);
+    m.set_can_deposit(true);
+    m.set_can_withdraw(true);
+    sample_book(&m);
+    app.show()?;
+    window.set_size(PhysicalSize::new(1360, 900));
+    let paint = || {
+        let mut frame = vec![PremultipliedRgbaColor::default(); 1360 * 900];
+        window.request_redraw();
+        window.draw_if_needed(|renderer| {
+            renderer.render(&mut frame, 1360);
+        });
+    };
     m.invoke_exchange();
     paint();
-    let atomic = button(&app, "Atomic swap · Coming soon")?;
-    assert!(atomic.absolute_position().x + atomic.size().width <= 440.);
-    atomic.invoke_accessible_default_action();
+    // both order forms, the book and the funds share one screen
+    let buy = button(&app, "Buy GRIN")?;
+    let sell = button(&app, "Sell GRIN")?;
+    let far = button(&app, "0.00000012")?;
+    let deposit = button(&app, "Add funds")?;
+    assert!(buy.absolute_position().x + buy.size().width <= sell.absolute_position().x);
+    assert!(far.absolute_position().x + far.size().width <= buy.absolute_position().x);
+    assert!(sell.absolute_position().x + sell.size().width <= deposit.absolute_position().x);
+    assert!(deposit.absolute_position().x + deposit.size().width <= 1360.);
+    // folded, the book keeps its two nearest levels of a side and the forms move up
+    let before = buy.absolute_position().y;
+    button(&app, "Collapse: Trades")?.invoke_accessible_default_action();
     paint();
-    assert_eq!(m.get_exchange_method(), 1);
-    assert!(button(&app, "Deposit to OrkoSwap").is_err());
-    button(&app, "With someone from the board")?.invoke_accessible_default_action();
+    assert!(m.get_tape_folded());
+    assert!(button(&app, "Buy GRIN")?.absolute_position().y < before);
+    button(&app, "Collapse: Order book")?.invoke_accessible_default_action();
     paint();
-    assert_eq!(m.get_exchange_method(), 2);
-    button(&app, "Trade with someone from the board")?.invoke_accessible_default_action();
+    assert!(m.get_book_folded());
+    assert!(button(&app, "0.00000015").is_ok());
+    assert!(button(&app, "0.00000012").is_err());
+    button(&app, "Expand: Order book")?.invoke_accessible_default_action();
+    paint();
+    assert!(!m.get_book_folded());
+    assert!(button(&app, "0.00000012").is_ok());
+    // a price of the book goes into both forms
+    button(&app, "0.00000040")?.invoke_accessible_default_action();
+    paint();
+    let prices: Vec<_> = ElementHandle::find_by_accessible_label(&app, "Limit price, BTC")
+        .filter(|item| item.accessible_role() == Some(AccessibleRole::TextInput))
+        .filter_map(|item| item.accessible_value())
+        .collect();
+    assert_eq!(prices, ["0.00000040", "0.00000040"]);
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn wide_terminal_shows_an_order_before_it_is_placed_and_cancels_one(
+) -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process(
+        "marketplace_layout_tests::wide_terminal_shows_an_order_before_it_is_placed_and_cancels_one",
+    )? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.set_page(1);
+    let m = app.global::<Marketplace>();
+    m.set_exchange_available(true);
+    m.set_exchange_enabled(true);
+    m.set_exchange_ready(true);
+    m.set_signed_in(true);
+    m.set_can_trade(true);
+    m.set_can_order(true);
+    m.set_can_orders(true);
+    m.set_funds_base("300".into());
+    m.set_funds_quote("0.000081".into());
+    sample_book(&m);
+    let asked = Rc::new(RefCell::new(Vec::new()));
+    let seen = asked.clone();
+    m.on_exchange_action(move |action, a, b, c| {
+        seen.borrow_mut()
+            .push((action.to_string(), a.to_string(), b.to_string(), c.to_string()));
+    });
+    app.show()?;
+    window.set_size(PhysicalSize::new(1360, 900));
+    let paint = || {
+        let mut frame = vec![PremultipliedRgbaColor::default(); 1360 * 900];
+        window.request_redraw();
+        window.draw_if_needed(|renderer| {
+            renderer.render(&mut frame, 1360);
+        });
+    };
+    m.invoke_exchange();
+    paint();
+    // an empty form sends nothing
+    assert_eq!(button(&app, "Sell GRIN")?.accessible_enabled(), Some(false));
+    let fields = |name: &str| -> Vec<ElementHandle> {
+        ElementHandle::find_by_accessible_label(&app, name)
+            .filter(|item| item.accessible_role() == Some(AccessibleRole::TextInput))
+            .collect()
+    };
+    // the second pair of fields belongs to the sell form
+    let price = fields("Limit price, BTC");
+    let quantity = fields("Quantity, GRIN");
+    price.get(1).ok_or("sell price")?.set_accessible_value("0.0000004");
+    quantity.get(1).ok_or("sell quantity")?.set_accessible_value("75.5");
+    paint();
+    let sell = button(&app, "Sell GRIN")?;
+    assert_eq!(sell.accessible_enabled(), Some(true));
+    sell.invoke_accessible_default_action();
+    assert_eq!(
+        asked.borrow().last().cloned(),
+        Some((
+            "order_prepare".to_owned(),
+            "GRIN-BTC:sell".to_owned(),
+            "0.0000004".to_owned(),
+            "75.5".to_owned()
+        )),
+    );
+    // nothing is placed until the owner has read the checked order
+    assert!(button(&app, "Place the order").is_err());
+    m.set_has_draft(true);
+    m.set_draft(OrderDraft {
+        market: "GRIN-BTC".into(),
+        buy: false,
+        price: "0.0000004".into(),
+        qty: "75.5".into(),
+        total: "0.0000302".into(),
+        asset: "BTC".into(),
+        needs: "75.5 GRIN".into(),
+    });
+    m.set_can_confirm_order(true);
+    m.set_can_order(false);
+    paint();
+    assert_eq!(button(&app, "Sell GRIN")?.accessible_enabled(), Some(false));
+    let place = in_scroll(&app, "Place the order", button, &paint)?;
+    assert!(place.absolute_position().x + place.size().width <= 1360.);
+    place.invoke_accessible_default_action();
+    assert_eq!(asked.borrow().last().map(|call| call.0.clone()).as_deref(), Some("order_confirm"));
+    in_scroll(&app, "Change the order", button, &paint)?.invoke_accessible_default_action();
+    assert_eq!(asked.borrow().last().map(|call| call.0.clone()).as_deref(), Some("order_discard"));
+    // an order in the book is listed with its own cancelling
+    m.set_has_draft(false);
+    m.set_orders_known(true);
+    m.set_orders(
+        Rc::new(VecModel::from(vec![OpenOrderRow {
+            id: "77".into(),
+            market: "GRIN / BTC".into(),
+            buy: false,
+            price: "0.00000040".into(),
+            left: "75.5".into(),
+        }]))
+        .into(),
+    );
+    paint();
+    let cancel = in_scroll(&app, "Cancel the order 77", button, &paint)?;
+    assert!(cancel.absolute_position().x + cancel.size().width <= 1360.);
+    cancel.invoke_accessible_default_action();
+    assert_eq!(
+        asked.borrow().last().map(|call| (call.0.clone(), call.1.clone())),
+        Some(("order_cancel".to_owned(), "77".to_owned())),
+    );
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn the_exchange_asks_separately_before_it_goes_without_tor(
+) -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process(
+        "marketplace_layout_tests::the_exchange_asks_separately_before_it_goes_without_tor",
+    )? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.set_page(1);
+    let m = app.global::<Marketplace>();
+    m.set_exchange_available(true);
+    m.set_exchange_enabled(true);
+    m.set_exchange_phase("unavailable".into());
+    m.set_exchange_reason("exchange_direct_consent".into());
+    let configured = Rc::new(RefCell::new(Vec::new()));
+    let events = configured.clone();
+    m.on_configure(move |module, enabled| events.borrow_mut().push((module.to_string(), enabled)));
+    app.show()?;
+    window.set_size(PhysicalSize::new(1360, 900));
+    let paint = || {
+        let mut frame = vec![PremultipliedRgbaColor::default(); 1360 * 900];
+        window.request_redraw();
+        window.draw_if_needed(|renderer| {
+            renderer.render(&mut frame, 1360);
+        });
+    };
+    m.invoke_exchange();
+    paint();
+    let press_all = |name: &str| {
+        let found: Vec<_> = ElementHandle::find_by_accessible_label(&app, name)
+            .filter(|item| item.accessible_role() == Some(AccessibleRole::Button))
+            .collect();
+        for item in &found {
+            item.invoke_accessible_default_action();
+        }
+        found.len()
+    };
+    // the terminal only opens the question; nothing is allowed by that press
+    let asking = press_all("Allow without Tor");
+    assert!(asking >= 1);
+    assert_eq!(m.get_consent(), 4);
+    assert!(configured.borrow().is_empty());
+    paint();
+    // the question's own button is one more, and does nothing until the warning is read
+    assert_eq!(press_all("Allow without Tor"), asking.saturating_add(1));
+    assert!(configured.borrow().is_empty());
+    button(&app, "I have read this")?.invoke_accessible_default_action();
+    paint();
+    press_all("Allow without Tor");
+    assert_eq!(configured.borrow().as_slice(), &[("exchange-direct".to_owned(), true)]);
+    // on the direct route the terminal says so and offers to take it back
+    m.set_consent(0);
+    m.set_exchange_reason("".into());
+    m.set_exchange_phase("ready".into());
+    m.set_exchange_ready(true);
+    m.set_exchange_route("direct".into());
+    paint();
+    assert!(ElementHandle::find_by_accessible_label(&app, "directly, without Tor").next().is_some());
+    button(&app, "Stop reaching the exchange without Tor")?.invoke_accessible_default_action();
+    assert_eq!(configured.borrow().last(), Some(&("exchange-direct".to_owned(), false)));
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn the_back_key_closes_the_newest_sheet_and_leaves_only_on_a_second_press(
+) -> Result<(), Box<dyn std::error::Error>> {
+    use slint::platform::{Key, Platform, WindowAdapter, WindowEvent};
+    use std::cell::Cell;
+    use std::time::Duration;
+
+    /// A window whose clock the test moves, so that the wallet's timers and
+    /// the answers of its sheets run in a known order.
+    struct Clocked(Rc<MinimalSoftwareWindow>, Rc<Cell<u64>>);
+    impl Platform for Clocked {
+        fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, slint::PlatformError> {
+            Ok(self.0.clone())
+        }
+        fn duration_since_start(&self) -> Duration {
+            Duration::from_millis(self.1.get())
+        }
+    }
+
+    if !crate::package01_tests::in_layout_test_process(
+        "marketplace_layout_tests::the_back_key_closes_the_newest_sheet_and_leaves_only_on_a_second_press",
+    )? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    let clock = Rc::new(Cell::new(1_000u64));
+    slint::platform::set_platform(Box::new(Clocked(window.clone(), clock.clone())))?;
+    let pass = |milliseconds: u64| {
+        clock.set(clock.get().saturating_add(milliseconds));
+        slint::platform::update_timers_and_animations();
+    };
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.set_page(1);
+    app.global::<Device>().set_phone(true);
+    let m = app.global::<Marketplace>();
+    m.set_board_available(true);
+    m.set_board_enabled(true);
+    m.set_exchange_available(true);
+    m.set_exchange_enabled(true);
+    app.show()?;
+    window.set_size(PhysicalSize::new(390, 844));
+    let paint = || {
+        let mut frame = vec![PremultipliedRgbaColor::default(); 390 * 844];
+        window.request_redraw();
+        window.draw_if_needed(|renderer| {
+            renderer.render(&mut frame, 390);
+        });
+    };
+    // Whether the wallet took the key: an untaken Back closes the app on Android.
+    let back = || {
+        paint();
+        // what the Android watch does: nothing focused means the window's own scope
+        if !crate::has_focus_item(&app) {
+            app.invoke_hold_back_focus();
+        }
+        let text: slint::SharedString = Key::Back.into();
+        let taken = app
+            .window()
+            .dispatch_event_with_result(WindowEvent::KeyPressed { text: text.clone() });
+        let _ = app
+            .window()
+            .dispatch_event_with_result(WindowEvent::KeyReleased { text });
+        // the sheets answer, the newest one is chosen, and it closes
+        for _ in 0..5 {
+            pass(30);
+        }
+        paint();
+        matches!(taken, Ok(slint::platform::WindowEventDispatchResult::Accepted))
+    };
+    let leaving = || {
+        ElementHandle::find_by_accessible_label(&app, "Press Back again to leave the wallet")
+            .next()
+            .is_some()
+    };
+    // a sheet closes, the wallet stays
+    app.set_sheet(16);
+    assert!(back());
+    assert_eq!(app.get_sheet(), 0);
+    assert!(!leaving());
+    // of two, the one opened last closes first
+    m.invoke_exchange();
+    paint();
+    m.set_consent(4);
+    assert!(back());
+    assert_eq!(m.get_consent(), 0);
+    assert!(m.get_exchange_open());
+    assert!(back());
     assert!(!m.get_exchange_open());
-    assert_eq!(m.get_category(), "trade");
+    // a sheet that may not be closed now stays, and so does the wallet
+    m.set_compose(true);
+    m.set_publish_state("working".into());
+    assert!(back());
+    assert!(m.get_compose());
+    m.set_publish_state("".into());
+    assert!(back());
+    assert!(!m.get_compose());
+    // the help card is above everything
+    app.set_sheet(16);
+    paint();
+    app.global::<crate::ui::Help>().set_open(true);
+    assert!(back());
+    assert!(!app.global::<crate::ui::Help>().get_open());
+    assert_eq!(app.get_sheet(), 16);
+    assert!(back());
+    assert_eq!(app.get_sheet(), 0);
+    // with nothing open the first press only warns; the second one leaves
+    assert!(back());
+    assert!(leaving());
+    assert!(!back());
+    // the warning passes, and the next press warns again
+    pass(3000);
+    pass(30);
+    paint();
+    assert!(!leaving());
+    assert!(back());
+    assert!(leaving());
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn a_long_line_in_a_narrow_field_keeps_its_end_in_sight() -> Result<(), Box<dyn std::error::Error>>
+{
+    use slint::platform::{PointerEventButton, WindowEvent};
+
+    if !crate::package01_tests::in_layout_test_process(
+        "marketplace_layout_tests::a_long_line_in_a_narrow_field_keeps_its_end_in_sight",
+    )? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.set_page(1);
+    app.global::<Device>().set_phone(true);
+    let m = app.global::<Marketplace>();
+    m.set_exchange_available(true);
+    m.set_exchange_enabled(true);
+    m.set_exchange_ready(true);
+    m.set_signed_in(true);
+    m.set_can_trade(true);
+    sample_book(&m);
+    app.show()?;
+    window.set_size(PhysicalSize::new(360, 800));
+    let paint = || {
+        let mut frame = vec![PremultipliedRgbaColor::default(); 360 * 800];
+        window.request_redraw();
+        window.draw_if_needed(|renderer| {
+            renderer.render(&mut frame, 360);
+        });
+    };
+    m.invoke_exchange();
+    paint();
+    let field = input(&app, "Limit price, BTC")?;
+    let left = field.absolute_position().x;
+    let room = field.size().width;
+    field.mock_single_click(PointerEventButton::Left);
+    let typed = "0.000000123456789012345678901234567890";
+    for letter in typed.chars() {
+        let text = slint::SharedString::from(letter.to_string());
+        app.window().dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+        app.window().dispatch_event(WindowEvent::KeyReleased { text });
+    }
+    paint();
+    let field = input(&app, "Limit price, BTC")?;
+    assert_eq!(field.accessible_value().as_deref(), Some(typed));
+    let line = field.size().width;
+    let end = field.absolute_position().x + line;
+    assert!(line > room, "the line should be longer than the field: {line} in {room}");
+    // the line has moved left under the field and ends where the field ends
+    assert!(field.absolute_position().x < left);
+    assert!(
+        (end - (left + room)).abs() <= 3.,
+        "the end of the line is out of sight: it ends at {end}, the field at {}",
+        left + room,
+    );
+    // back at the start, the beginning of the line is in sight again
+    let home = slint::SharedString::from(slint::platform::Key::Home);
+    app.window().dispatch_event(WindowEvent::KeyPressed { text: home.clone() });
+    app.window().dispatch_event(WindowEvent::KeyReleased { text: home });
+    paint();
+    let field = input(&app, "Limit price, BTC")?;
+    assert!((field.absolute_position().x - left).abs() <= 1.);
+    app.hide()?;
+    Ok(())
+}
+
+/// Android: with screenshots allowed, a page that shows the 24 words is
+/// covered from its first frame until the window has been closed to
+/// screenshots again; if that cannot be asked for, the cover stays.
+#[test]
+fn a_secret_page_is_covered_until_the_window_is_closed_to_screenshots(
+) -> Result<(), Box<dyn std::error::Error>> {
+    use crate::ui::Settings;
+    use slint::platform::{Platform, WindowAdapter};
+    use std::cell::Cell;
+    use std::time::Duration;
+
+    struct Clocked(Rc<MinimalSoftwareWindow>, Rc<Cell<u64>>);
+    impl Platform for Clocked {
+        fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, slint::PlatformError> {
+            Ok(self.0.clone())
+        }
+        fn duration_since_start(&self) -> Duration {
+            Duration::from_millis(self.1.get())
+        }
+    }
+
+    if !crate::package01_tests::in_layout_test_process(
+        "marketplace_layout_tests::a_secret_page_is_covered_until_the_window_is_closed_to_screenshots",
+    )? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    let clock = Rc::new(Cell::new(1_000u64));
+    slint::platform::set_platform(Box::new(Clocked(window.clone(), clock.clone())))?;
+    let pass = |milliseconds: u64| {
+        clock.set(clock.get().saturating_add(milliseconds));
+        slint::platform::update_timers_and_animations();
+    };
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.set_page(1);
+    app.global::<Device>().set_phone(true);
+    let settings = app.global::<Settings>();
+    settings.set_screenshots_switch(true);
+    let asked = Rc::new(RefCell::new(Vec::new()));
+    let works = Rc::new(Cell::new(true));
+    {
+        let (asked, works) = (asked.clone(), works.clone());
+        settings.on_guard_screen(move |open| {
+            asked.borrow_mut().push(open);
+            open || works.get()
+        });
+    }
+    app.show()?;
+    window.set_size(PhysicalSize::new(390, 844));
+    let paint = || {
+        let mut frame = vec![PremultipliedRgbaColor::default(); 390 * 844];
+        window.request_redraw();
+        window.draw_if_needed(|renderer| {
+            renderer.render(&mut frame, 390);
+        });
+    };
+    let covered = || {
+        paint();
+        ElementHandle::find_by_accessible_label(&app, "Protecting the screen…").next().is_some()
+    };
+
+    // screenshots are not allowed: the window was never opened, nothing is asked or covered
+    assert!(!app.get_secret_on_screen());
+    app.set_page(3);
+    assert!(app.get_secret_on_screen() && !covered());
+    pass(30);
+    assert!(asked.borrow().is_empty());
+    app.set_page(1);
+    pass(30);
+
+    // allowed: the window is opened while nothing secret is shown
+    settings.set_screenshots_allowed(true);
+    pass(30);
+    assert_eq!(asked.borrow().as_slice(), &[true]);
+    assert!(!covered());
+
+    // a secret page: covered in its first frame
+    app.set_page(3);
+    assert!(covered());
+    pass(30);
+    assert_eq!(asked.borrow().as_slice(), &[true, false]);
+    assert!(covered(), "the system needs a moment to close the window");
+    pass(500);
+    assert!(!covered());
+
+    // leaving it opens the window again
+    app.set_page(1);
+    pass(30);
+    assert_eq!(asked.borrow().last(), Some(&true));
+    assert!(!covered());
+
+    // the window could not be closed: the cover stays for as long as the secret is shown
+    works.set(false);
+    app.set_page(2);
+    assert!(covered());
+    pass(30);
+    assert_eq!(asked.borrow().last(), Some(&false));
+    pass(5_000);
+    assert!(covered());
+    app.set_page(1);
+    pass(30);
+    assert!(!covered());
+
+    // switched off: closed again, and secret pages need no cover
+    works.set(true);
+    settings.set_screenshots_allowed(false);
+    pass(30);
+    assert_eq!(asked.borrow().last(), Some(&false));
+    app.set_page(3);
+    assert!(!covered());
+
+    // what else is never captured: the page of the password, the private key
+    // of another coin, the form that takes the exchange's password
+    app.set_page(0);
+    assert!(app.get_secret_on_screen());
+    app.set_page(1);
+    assert!(!app.get_secret_on_screen());
+    let coins = app.global::<crate::ui::OtherCoins>();
+    coins.set_key_network("tron".into());
+    assert!(app.get_secret_on_screen());
+    coins.set_key_network("".into());
+    coins.set_private_key("key".into());
+    assert!(app.get_secret_on_screen());
+    coins.set_private_key("".into());
+    assert!(!app.get_secret_on_screen());
+    let market = app.global::<Marketplace>();
+    market.set_exchange_open(true);
+    assert!(!app.get_secret_on_screen(), "the book and the trades are not secret");
+    market.set_exchange_ready(true);
+    market.set_can_login(true);
+    assert!(app.get_secret_on_screen());
+    market.set_signed_in(true);
+    assert!(!app.get_secret_on_screen());
+    market.set_exchange_open(false);
+    // allowed again: a start on the page of the password stays closed
+    settings.set_screenshots_allowed(true);
+    app.set_page(0);
+    pass(30);
+    assert_eq!(asked.borrow().last(), Some(&false));
+    app.hide()?;
+    Ok(())
+}
+
+/// The phone: the bar at the bottom picks one of four parts of the wallet
+/// page. The wallet part has the money and the actions, «More» has the list
+/// and the owner's details, the mark of the header opens where the wallet
+/// stands, and a window comes up from the bottom edge as wide as the screen.
+#[test]
+fn the_phone_bar_picks_the_part_of_the_wallet_page() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process(
+        "marketplace_layout_tests::the_phone_bar_picks_the_part_of_the_wallet_page",
+    )? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.set_page(1);
+    app.set_app_version("v0.4.9".into());
+    app.set_wallet_name("Main".into());
+    app.set_network("MAINNET".into());
+    app.set_balance("24.137".into());
+    app.set_verified_chip("VERIFIED".into());
+    app.set_verified_good(true);
+    app.global::<Device>().set_phone(true);
+    app.show()?;
+    window.set_size(PhysicalSize::new(390, 844));
+    let paint = || {
+        let mut frame = vec![PremultipliedRgbaColor::default(); 390 * 844];
+        slint::platform::update_timers_and_animations();
+        window.request_redraw();
+        window.draw_if_needed(|renderer| {
+            renderer.render(&mut frame, 390);
+        });
+    };
+    let inside = |item: &ElementHandle| {
+        let (x, y) = (item.absolute_position().x, item.absolute_position().y);
+        x >= 0. && x + item.size().width <= 390. && y >= 0. && y + item.size().height <= 844.
+    };
+    paint();
+    // the wallet part: the three things of the header, the actions, and nothing of the other parts
+    for name in ["VERIFIED", "Lock the wallet", "Send", "Receive", "Wallet", "Payments", "Contacts", "More"] {
+        let control = button(&app, name)?;
+        assert!(inside(&control), "{name} leaves the screen");
+        assert!(control.size().height >= 36., "{name} is too small to press");
+    }
+    assert!(button(&app, "Settings").is_err());
+    assert!(button(&app, "My contact card").is_err());
+    assert!(ElementHandle::find_by_accessible_label(&app, "v0.4.9").next().is_none());
+    // «More»: the list and the owner's details; the money is not repeated there
+    button(&app, "More")?.invoke_accessible_default_action();
+    paint();
+    assert_eq!(app.get_phone_tab(), 3);
+    for name in ["Connection", "Details", "Problems", "Outputs", "Settings", "Help"] {
+        assert!(inside(&button(&app, name)?), "{name} leaves the screen");
+    }
+    button(&app, "My contact card")?;
+    assert!(button(&app, "Send").is_err());
+    button(&app, "Settings")?.invoke_accessible_default_action();
+    assert_eq!(app.get_sheet(), 16);
+    paint();
+    // a window of the phone: from the bottom edge, as wide as the screen
+    let close = button(&app, "Close")?;
+    assert!(inside(&close));
+    app.set_sheet(0);
+    // payments open as a window of their own; contacts are a part
+    button(&app, "Payments")?.invoke_accessible_default_action();
+    assert_eq!(app.get_sheet(), 21);
+    assert_eq!(app.get_phone_tab(), 3);
+    app.set_sheet(0);
+    paint();
+    button(&app, "Contacts")?.invoke_accessible_default_action();
+    paint();
+    assert_eq!(app.get_phone_tab(), 2);
+    assert!(button(&app, "Settings").is_err());
+    button(&app, "Wallet")?.invoke_accessible_default_action();
+    paint();
+    // the mark of the header, opened
+    button(&app, "VERIFIED")?.invoke_accessible_default_action();
+    paint();
+    assert!(app.get_phone_status());
+    button(&app, "Details")?.invoke_accessible_default_action();
+    assert!(!app.get_phone_status());
+    assert_eq!(app.get_sheet(), 15);
+    app.hide()?;
+    Ok(())
+}
+
+/// On a phone the words of a wallet are typed on keys the window draws
+/// itself: no field of the system takes them, so the phone's keyboard, which
+/// suggests and may remember, does not come up. The word is offered from the
+/// wallet's list and goes to the place it was asked for.
+#[test]
+fn on_a_phone_wallet_words_are_typed_on_the_wallets_own_keys() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process(
+        "marketplace_layout_tests::on_a_phone_wallet_words_are_typed_on_the_wallets_own_keys",
+    )? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    crate::words::wire(&app);
+    app.global::<Device>().set_phone(true);
+    app.set_page(2);
+    app.set_create_step(2);
+    app.set_ask(Rc::new(VecModel::from(vec![3, 11, 20])).into());
+    let checked = Rc::new(RefCell::new(Vec::<String>::new()));
+    app.on_check({
+        let checked = checked.clone();
+        move |a, b, c| checked.borrow_mut().extend([a.to_string(), b.to_string(), c.to_string()])
+    });
+    let restored = Rc::new(RefCell::new(Vec::<String>::new()));
+    app.on_restore({
+        let restored = restored.clone();
+        move |words, _, _, _| restored.borrow_mut().push(words.to_string())
+    });
+    app.show()?;
+    window.set_size(PhysicalSize::new(390, 844));
+    let paint = || {
+        let mut frame = vec![PremultipliedRgbaColor::default(); 390 * 844];
+        slint::platform::update_timers_and_animations();
+        window.request_redraw();
+        window.draw_if_needed(|renderer| {
+            renderer.render(&mut frame, 390);
+        });
+    };
+    let inside = |item: &ElementHandle| {
+        let (x, y) = (item.absolute_position().x, item.absolute_position().y);
+        x >= 0. && x + item.size().width <= 390. && y >= 0. && y + item.size().height <= 844.
+    };
+    let tap = |name: &str| -> TestResult<()> {
+        button(&app, name)?.invoke_accessible_default_action();
+        paint();
+        Ok(())
+    };
+    let shown = |name: &str| -> TestResult<String> {
+        Ok(button(&app, name)?.accessible_value().map(|value| value.to_string()).unwrap_or_default())
+    };
+    paint();
+    // the three words asked for are not fields of the system
+    for name in ["Word No. 3", "Word No. 11", "Word No. 20"] {
+        assert!(input(&app, name).is_err(), "{name} is a field of the system");
+        assert!(inside(&button(&app, name)?), "{name} leaves the screen");
+    }
+    // every key is on the screen and large enough for a finger
+    for key in "qwertyuiopasdfghjklzxcvbnm".chars() {
+        let key = button(&app, &key.to_string())?;
+        assert!(inside(&key), "a key leaves the screen");
+        assert!(key.size().width >= 30. && key.size().height >= 44., "a key is too small: {:?}", key.size());
+    }
+    assert!(inside(&button(&app, "Erase")?));
+    assert!(inside(&button(&app, "Check")?), "the button under the keys leaves the screen");
+    // letters offer words of the list; one more letter than the list has offers none
+    tap("z")?;
+    tap("o")?;
+    assert_eq!(shown("Word No. 3")?, "zo");
+    button(&app, "zone")?;
+    button(&app, "zoo")?;
+    tap("q")?;
+    assert!(button(&app, "zone").is_err());
+    tap("Erase")?;
+    assert_eq!(shown("Word No. 3")?, "zo");
+    // a word that is picked goes to its place, and the next place is typed
+    tap("zone")?;
+    assert_eq!(shown("Word No. 3")?, "zone");
+    for key in ["a", "c", "t"] {
+        tap(key)?;
+    }
+    assert_eq!(shown("Word No. 11")?, "act");
+    tap("act")?;
+    for key in ["z", "o", "o"] {
+        tap(key)?;
+    }
+    tap("zoo")?;
+    assert_eq!(shown("Word No. 20")?, "zoo");
+    // a place touched again is typed again
+    tap("Word No. 11")?;
+    tap("Erase")?;
+    assert_eq!(shown("Word No. 11")?, "ac");
+    tap("t")?;
+    tap("Check")?;
+    assert_eq!(*checked.borrow(), ["zone", "act", "zoo"]);
+
+    // restoring: the 24 words one by one on the same keys
+    app.set_page(3);
+    paint();
+    assert!(input(&app, "24 words, separated by spaces").is_err());
+    assert!(ElementHandle::find_by_accessible_label(&app, "0 / 24").next().is_some());
+    let keys_at = button(&app, "q")?.absolute_position().y;
+    for key in ["z", "o"] {
+        tap(key)?;
+    }
+    tap("zone")?;
+    assert_eq!(shown("Word No. 2")?, "");
+    // the words already typed are listed under the keys: a key stays where the finger expects it
+    assert_eq!(button(&app, "q")?.absolute_position().y, keys_at);
+    for key in ["a", "c", "t"] {
+        tap(key)?;
+    }
+    tap("act")?;
+    tap("z")?;
+    tap("Erase")?;
+    // nothing typed: the eraser takes the last word back
+    tap("Erase")?;
+    assert!(ElementHandle::find_by_accessible_label(&app, "1 / 24").next().is_some());
+    for key in ["z", "o", "o"] {
+        tap(key)?;
+    }
+    tap("zoo")?;
+    // the button is under the keys: the page scrolls to it
+    for _ in 0..8 {
+        if button(&app, "Restore").is_ok() {
+            break;
+        }
+        app.window().dispatch_event(slint::platform::WindowEvent::PointerScrolled {
+            position: slint::LogicalPosition::new(195., 400.),
+            delta_x: 0.,
+            delta_y: -220.,
+        });
+        paint();
+    }
+    button(&app, "Restore")?.invoke_accessible_default_action();
+    assert_eq!(*restored.borrow(), ["zone zoo"]);
+    paint();
+    assert!(ElementHandle::find_by_accessible_label(&app, "0 / 24").next().is_some());
+    // the phone's keyboard stays available for those who paste, and says what it costs
+    tap("Type or paste with the phone's keyboard")?;
+    input(&app, "24 words, separated by spaces")?;
+    assert!(button(&app, "q").is_err());
+    tap("Use the wallet's own keys")?;
+    button(&app, "q")?;
+    app.hide()?;
+    Ok(())
+}
+
+/// A payment that is not finished has its way out in view on its own line,
+/// in the short list and in the whole one. Cancelling asks first; taking a
+/// signed payment back opens its window, which asks with the numbers.
+#[test]
+fn an_unfinished_payment_is_stopped_from_its_own_line() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process(
+        "marketplace_layout_tests::an_unfinished_payment_is_stopped_from_its_own_line",
+    )? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.global::<Device>().set_phone(true);
+    app.set_page(1);
+    app.set_network("MAINNET".into());
+    app.set_balance("24.137".into());
+    let op = |who: &str, cancel: i32| crate::ui::Op {
+        who: who.into(), sub: "waiting".into(), amount: "−1.00".into(), tone: 2, show: true, cancel, cancelled: false,
+    };
+    app.set_ops(Rc::new(VecModel::from(vec![op("Anna", 1), op("Paul", 2), op("Done", 0)])).into());
+    let asked = Rc::new(RefCell::new(Vec::<i32>::new()));
+    app.global::<crate::ui::OpCancel>().on_run({
+        let asked = asked.clone();
+        move |index| asked.borrow_mut().push(index)
+    });
+    app.show()?;
+    window.set_size(PhysicalSize::new(390, 844));
+    let paint = || {
+        let mut frame = vec![PremultipliedRgbaColor::default(); 390 * 844];
+        slint::platform::update_timers_and_animations();
+        window.request_redraw();
+        window.draw_if_needed(|renderer| {
+            renderer.render(&mut frame, 390);
+        });
+    };
+    let all = |name: &str| -> Vec<ElementHandle> {
+        ElementHandle::find_by_accessible_label(&app, name).filter(|item| item.accessible_role() == Some(AccessibleRole::Button)).collect()
+    };
+    paint();
+    // one line cancels, one takes back, the finished one offers neither
+    let cancel = all("Cancel the payment");
+    let back = all("Take this payment back");
+    assert_eq!((cancel.len(), back.len()), (1, 1));
+    for control in cancel.iter().chain(back.iter()) {
+        let (x, y) = (control.absolute_position().x, control.absolute_position().y);
+        assert!(x >= 0. && x + control.size().width <= 390. && y >= 0. && y + control.size().height <= 844., "the button leaves the screen");
+        assert!(control.size().height >= 40., "too small for a finger: {:?}", control.size());
+    }
+    // cancelling asks first, and "No" changes nothing
+    cancel.first().ok_or_else(|| TestFailure::new("no cancel button"))?.invoke_accessible_default_action();
+    paint();
+    assert!(asked.borrow().is_empty());
+    assert!(all("Cancel the payment").is_empty());
+    button(&app, "No")?.invoke_accessible_default_action();
+    paint();
+    assert!(asked.borrow().is_empty());
+    button(&app, "Cancel the payment")?.invoke_accessible_default_action();
+    paint();
+    button(&app, "Yes")?.invoke_accessible_default_action();
+    paint();
+    assert_eq!(*asked.borrow(), [0]);
+    assert_eq!(app.global::<crate::ui::OpCancel>().get_asked(), -1);
+    // a signed payment: its window asks, with the numbers
+    button(&app, "Take this payment back")?.invoke_accessible_default_action();
+    assert_eq!(*asked.borrow(), [0, 1]);
+
+    // signing while a new block comes in: said calmly, and the owner may agree now
+    app.set_signing_wait("Waiting for verification up to the chain tip.".into());
+    app.set_signing_soon(true);
+    app.set_sheet(3);
+    paint();
+    assert!(ElementHandle::find_by_accessible_label(&app, "A new block is being added. You can agree now: the wallet signs in a few seconds, when the block is in.").next().is_some());
+    assert!(ElementHandle::find_by_accessible_label(&app, "Waiting for verification up to the chain tip.").next().is_none());
+    app.set_signing_soon(false);
+    paint();
+    assert!(ElementHandle::find_by_accessible_label(&app, "Waiting for verification up to the chain tip.").next().is_some());
+    app.hide()?;
+    Ok(())
+}
+
+/// Under the latest payments a phone has a row of ways to the windows asked
+/// for most: the exchange, the board, the outputs, the connection. Each is
+/// large enough for a finger, none leaves the screen, each opens its own
+/// window, and a module the build does not have takes no place in the row.
+#[test]
+fn the_main_screen_of_a_phone_leads_to_its_other_windows() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process(
+        "marketplace_layout_tests::the_main_screen_of_a_phone_leads_to_its_other_windows",
+    )? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.global::<Device>().set_phone(true);
+    app.set_page(1);
+    app.set_network("MAINNET".into());
+    app.set_balance("24.137".into());
+    let m = app.global::<Marketplace>();
+    app.show()?;
+    let paint = |width: u32| {
+        window.set_size(PhysicalSize::new(width, 844));
+        let mut frame = vec![PremultipliedRgbaColor::default(); usize::try_from(width).unwrap_or(390) * 844];
+        slint::platform::update_timers_and_animations();
+        window.request_redraw();
+        window.draw_if_needed(|renderer| {
+            renderer.render(&mut frame, usize::try_from(width).unwrap_or(390));
+        });
+    };
+    paint(390);
+    // without the modules: two ways, and the money actions keep the row to themselves
+    assert!(button(&app, "Exchange service").is_err());
+    assert!(button(&app, "Board").is_err());
+    assert!(button(&app, "Exchange").is_err());
+    let alone = button(&app, "Outputs")?.size().width;
+    m.set_board_available(true);
+    m.set_board_enabled(true);
+    m.set_exchange_available(true);
+    for width in [390u32, 320] {
+        paint(width);
+        let mut edge = 0.;
+        let mut line = None;
+        for name in ["Exchange service", "Board", "Outputs", "Connection"] {
+            let tile = button(&app, name)?;
+            let (x, y) = (tile.absolute_position().x, tile.absolute_position().y);
+            assert!(x >= edge && x + tile.size().width <= f32::from(u16::try_from(width).unwrap_or(390)), "{name} leaves its place at {width}");
+            assert!(tile.size().width >= 44. && tile.size().height >= 44., "{name} is too small for a finger: {:?}", tile.size());
+            assert!(y + tile.size().height <= 844. - 86., "{name} goes under the bar at the bottom");
+            assert!((*line.get_or_insert(y) - y).abs() < 0.5, "{name} is not on the line of the others");
+            edge = x + tile.size().width;
+        }
+    }
+    paint(390);
+    assert!(button(&app, "Outputs")?.size().width < alone, "four ways share the row two had");
+    // the outputs and the connection: their windows
+    button(&app, "Outputs")?.invoke_accessible_default_action();
+    assert_eq!(app.get_sheet(), 13);
+    app.set_sheet(0);
+    paint(390);
+    assert!(button(&app, "Close").is_err());
+    button(&app, "Connection")?.invoke_accessible_default_action();
+    paint(390);
+    button(&app, "Close")?.invoke_accessible_default_action();
+    paint(390);
+    // the exchange is not switched on: the press asks first, and opens nothing
+    button(&app, "Exchange service")?.invoke_accessible_default_action();
+    assert_eq!(m.get_consent(), 2);
+    assert!(!m.get_exchange_open());
+    m.set_consent(0);
+    m.set_exchange_enabled(true);
+    paint(390);
+    button(&app, "Exchange service")?.invoke_accessible_default_action();
+    assert!(m.get_exchange_open());
+    m.set_exchange_open(false);
+    paint(390);
+    // the board: the part of the page where it lives, with the board picked
+    button(&app, "Board")?.invoke_accessible_default_action();
+    paint(390);
+    assert_eq!(app.get_phone_tab(), 2);
+    assert_ne!(m.get_tab(), 0);
+    assert!(button(&app, "Outputs").is_err(), "the ways belong to the main part only");
     app.hide()?;
     Ok(())
 }

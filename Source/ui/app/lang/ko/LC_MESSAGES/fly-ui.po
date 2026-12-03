@@ -6363,3 +6363,276 @@ msgstr "Tor는 \"네트워크\" 창에서 바꿉니다. 그곳에서 연결 방�
 
 msgid "Cancel this payment?"
 msgstr "이 결제를 취소할까요?"
+
+msgid "At the exchange"
+msgstr "거래소 보유"
+
+msgid "Buy"
+msgstr "매수"
+
+msgid "Sell"
+msgstr "매도"
+
+msgid "Buying at"
+msgstr "매수 호가"
+
+msgid "Selling at"
+msgstr "매도 호가"
+
+msgid "Collapse"
+msgstr "접기"
+
+msgid "Expand"
+msgstr "펼치기"
+
+msgid "Funds"
+msgstr "자금"
+
+msgid "How it works"
+msgstr "이용 방법"
+
+msgid "In the wallet"
+msgstr "지갑 보유"
+
+msgid "Last price"
+msgstr "최근 가격"
+
+msgid "Last trade"
+msgstr "최근 체결"
+
+msgid "Last trade at {}"
+msgstr "최근 체결 {}"
+
+msgid "My orders"
+msgstr "내 주문"
+
+msgid "No trades listed."
+msgstr "표시할 체결이 없습니다."
+
+msgid "Order book"
+msgstr "호가창"
+
+msgid "Price of the latest trades"
+msgstr "최근 체결 가격"
+
+msgid "Side"
+msgstr "구분"
+
+msgid "Sum"
+msgstr "누적"
+
+msgid "Tap a price to put it into the order."
+msgstr "가격을 누르면 주문에 입력됩니다."
+
+msgid "The order book has not been read yet."
+msgstr "호가창을 아직 불러오지 않았습니다."
+
+msgid "The wallet does not read your orders from the exchange yet."
+msgstr "지갑은 아직 거래소의 주문을 불러오지 않습니다."
+
+msgid "Time, UTC"
+msgstr "시간, UTC"
+
+msgid "Total"
+msgstr "합계"
+
+msgid "Trade"
+msgstr "거래"
+
+msgid "Trades"
+msgstr "체결"
+
+msgid "Updated {}"
+msgstr "{} 갱신"
+
+msgid "for 1 GRIN"
+msgstr "/ 1 GRIN"
+
+msgid "not connected"
+msgstr "연결 안 됨"
+
+msgid "via Tor, connected"
+msgstr "Tor로 연결됨"
+
+#. runtime
+msgid "{} d ago"
+msgstr "{}일 전"
+
+msgid "Buy {}"
+msgstr "{} 매수"
+
+msgid "Sell {}"
+msgstr "{} 매도"
+
+msgid "Qty"
+msgstr "수량"
+
+msgid "Add funds"
+msgstr "입금"
+
+msgid "Withdraw funds"
+msgstr "출금"
+
+msgid "Allow without Tor"
+msgstr "Tor 없이 허용"
+
+msgid "Cancel the order"
+msgstr "주문 취소"
+
+msgid "Change the order"
+msgstr "주문 수정"
+
+msgid "Check the order"
+msgstr "주문을 확인하세요"
+
+msgid "Check the price and the quantity: the exchange takes fewer digits."
+msgstr "가격과 수량을 확인하세요. 거래소가 허용하는 소수 자릿수가 더 적습니다."
+
+msgid "Look at your open orders before sending it again."
+msgstr "다시 보내기 전에 미체결 주문을 확인하세요."
+
+msgid "My trades"
+msgstr "내 체결"
+
+msgid "No open orders."
+msgstr "미체결 주문이 없습니다."
+
+msgid "No trades yet."
+msgstr "아직 체결이 없습니다."
+
+msgid "Not enough free funds at the exchange for this order."
+msgstr "이 주문에 필요한 거래소 가용 자금이 부족합니다."
+
+msgid "Open orders"
+msgstr "미체결 주문"
+
+msgid "Orders are unavailable right now."
+msgstr "지금은 주문할 수 없습니다."
+
+msgid "Place the order"
+msgstr "주문 넣기"
+
+msgid "Reach the exchange without Tor"
+msgstr "Tor 없이 거래소 접속"
+
+msgid "Reading your orders…"
+msgstr "주문을 불러오는 중…"
+
+msgid "Reading your trades…"
+msgstr "체결 내역을 불러오는 중…"
+
+msgid "Sign in to place orders."
+msgstr "주문하려면 로그인하세요."
+
+msgid "Sign in to see your orders."
+msgstr "주문을 보려면 로그인하세요."
+
+msgid "Stop reaching the exchange without Tor"
+msgstr "Tor 없이 거래소 접속 중지"
+
+msgid "Taken from the free funds"
+msgstr "가용 자금에서 차감"
+
+msgid "The connection to OrkoSwap is not available."
+msgstr "OrkoSwap에 연결할 수 없습니다."
+
+msgid "The exchange did not accept the order."
+msgstr "거래소가 주문을 받아들이지 않았습니다."
+
+msgid "The order is placed."
+msgstr "주문이 접수되었습니다."
+
+msgid "The order is sent once. It may trade at once or wait in the book until you cancel it."
+msgstr "주문은 한 번만 전송됩니다. 바로 체결되거나, 취소할 때까지 호가창에 남을 수 있습니다."
+
+msgid "The order was not sent."
+msgstr "주문이 전송되지 않았습니다."
+
+msgid "The wallet works without Tor now, so the exchange asks for this separately."
+msgstr "지갑이 현재 Tor 없이 작동하므로 거래소는 이를 따로 묻습니다."
+
+msgid "The wallet works without Tor. Reaching the exchange that way needs a separate permission."
+msgstr "지갑이 Tor 없이 작동합니다. 거래소도 그렇게 접속하려면 별도 허용이 필요합니다."
+
+msgid "Traded at once: {} GRIN."
+msgstr "즉시 체결: {} GRIN."
+
+msgid "Waiting in the book: {} GRIN."
+msgstr "호가창 대기: {} GRIN."
+
+msgid "Without Tor, OrkoSwap and your internet provider see your device's address."
+msgstr "Tor 없이는 OrkoSwap과 인터넷 사업자가 기기의 주소를 볼 수 있습니다."
+
+msgid "directly, without Tor"
+msgstr "직접 연결, Tor 없음"
+
+msgid "Press Back again to leave the wallet"
+msgstr "뒤로를 한 번 더 누르면 지갑을 나갑니다"
+
+msgid "Allow screenshots"
+msgstr "스크린샷 허용"
+
+msgid "The 24 words and the password pages stay protected. While this is on, the wallet is also shown in the list of recent apps."
+msgstr "24개 단어와 비밀번호 화면은 계속 보호됩니다. 이 설정이 켜져 있는 동안 지갑이 최근 앱 목록에도 표시됩니다."
+
+msgid "Protecting the screen…"
+msgstr "화면을 보호하는 중…"
+
+msgid "Appearance, security, payments, recovery, updates"
+msgstr "모양, 보안, 결제, 복구, 업데이트"
+
+msgid "Hide wallets"
+msgstr "지갑 숨기기"
+
+msgid "Wallet {} · other wallets"
+msgstr "지갑 {} · 다른 지갑"
+
+msgid "Another wallet"
+msgstr "다른 지갑"
+
+msgid "Wallet {}"
+msgstr "지갑 {}"
+
+msgid "Each wallet has its own password and its own 24 words. The others stay on this device, locked."
+msgstr "지갑마다 비밀번호와 24개 단어가 따로 있습니다. 다른 지갑은 이 기기에 잠긴 채로 남습니다."
+
+msgid "The other wallet could not be opened."
+msgstr "다른 지갑을 열 수 없습니다."
+
+msgid "Wallet {} is not made yet: create it or restore it from words."
+msgstr "지갑 {}은(는) 아직 없습니다. 새로 만들거나 단어로 복원하세요."
+
+msgid "Type the first letters: the word comes from the wallet's list."
+msgstr "첫 글자들을 입력하면 지갑의 단어 목록에서 단어가 제시됩니다."
+
+msgid "No word of the wallet's list begins this way."
+msgstr "지갑의 단어 목록에 이렇게 시작하는 단어가 없습니다."
+
+msgid "Erase"
+msgstr "지우기"
+
+msgid "24 words, in their order"
+msgstr "24개 단어, 순서대로"
+
+msgid "Erase the last word"
+msgstr "마지막 단어 지우기"
+
+msgid "Type or paste with the phone's keyboard"
+msgstr "휴대폰 키보드로 입력하거나 붙여넣기"
+
+msgid "The phone's keyboard sees what is typed and may remember it."
+msgstr "휴대폰 키보드는 입력 내용을 볼 수 있고 기억할 수도 있습니다."
+
+msgid "Use the wallet's own keys"
+msgstr "지갑 자체 키 사용"
+
+msgid "A new block is being added. You can agree now: the wallet signs in a few seconds, when the block is in."
+msgstr "새 블록을 추가하는 중입니다. 지금 승인해도 됩니다. 블록이 들어오면 몇 초 안에 지갑이 서명합니다."
+
+#. runtime
+msgid "NEW BLOCK"
+msgstr "새 블록"
+
+#. runtime
+msgid "A new block is being added: a few seconds. Payments can be prepared and signed as usual."
+msgstr "새 블록을 추가하는 중입니다(몇 초). 결제는 평소처럼 준비하고 서명할 수 있습니다."

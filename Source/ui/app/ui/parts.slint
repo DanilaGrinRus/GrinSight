@@ -1,4 +1,4 @@
-import { Theme, ThemeName, Tint, Device, Help, Settings } from "theme.slint";
+import { Theme, ThemeName, Tint, Device, Help, Settings, OpCancel } from "theme.slint";
 
 export component Card inherits Rectangle {
     in property <color> edge: Theme.line;
@@ -587,5 +587,58 @@ export component Stepper inherits VerticalLayout {
         }
         Muted { text: @tr("confirmations"); wrap: no-wrap; vertical-alignment: center; }
         VerticalLayout { alignment: center; Ask { title: @tr("confirmations"); text: @tr("A payment gets its first confirmation with the block it is in, and one more with every block after it. Here you choose how many make an incoming payment “received”: one at least. It is a word about the status only — it does not change what can be spent."); } }
+    }
+}
+
+// A small button for a line of a list. The lists size themselves from their
+// lines, so nothing here takes its height from its width, as a caption that
+// wraps would.
+component LineButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> danger;
+    callback clicked();
+    width: label.preferred-width + 24px;
+    height: Device.phone ? 40px : 30px;
+    border-radius: Theme.corner(8px);
+    border-width: 1px;
+    border-color: root.danger ? ButtonColors.danger : Theme.line;
+    background: touch.pressed || touch.has-hover ? Theme.soft : transparent;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+    label := Text {
+        text: root.text;
+        color: root.danger ? ButtonColors.danger : Theme.text;
+        font-size: 13px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// 0.4.9C: stopping a payment from its own line. `way` 1: it is not signed
+// and is cancelled, after a question here; 2: it is signed and can only be
+// taken back - its window opens with the numbers and asks there.
+export component OpCancelLine inherits Rectangle {
+    in property <int> index;
+    in property <int> way;
+    height: Device.phone ? 44px : 34px;
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        if OpCancel.asked != root.index: VerticalLayout {
+            alignment: center;
+            LineButton {
+                danger: true;
+                text: root.way == 2 ? @tr("Take this payment back") : @tr("Cancel the payment");
+                clicked => {
+                    if (root.way == 2) { OpCancel.run(root.index); } else { OpCancel.asked = root.index; }
+                }
+            }
+        }
+        if OpCancel.asked == root.index: Text { text: @tr("Cancel this payment?"); color: Theme.muted; font-size: 13px; vertical-alignment: center; }
+        if OpCancel.asked == root.index: VerticalLayout { alignment: center; LineButton { danger: true; text: @tr("Yes"); clicked => { OpCancel.asked = -1; OpCancel.run(root.index); } } }
+        if OpCancel.asked == root.index: VerticalLayout { alignment: center; LineButton { text: @tr("No"); clicked => { OpCancel.asked = -1; } } }
     }
 }

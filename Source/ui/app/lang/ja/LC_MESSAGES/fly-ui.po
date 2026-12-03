@@ -6363,3 +6363,276 @@ msgstr "Tor は「ネットワーク」ウィンドウで切り替えます。�
 
 msgid "Cancel this payment?"
 msgstr "この支払いをキャンセルしますか？"
+
+msgid "At the exchange"
+msgstr "取引所の残高"
+
+msgid "Buy"
+msgstr "買い"
+
+msgid "Sell"
+msgstr "売り"
+
+msgid "Buying at"
+msgstr "買い気配"
+
+msgid "Selling at"
+msgstr "売り気配"
+
+msgid "Collapse"
+msgstr "折りたたむ"
+
+msgid "Expand"
+msgstr "展開"
+
+msgid "Funds"
+msgstr "資金"
+
+msgid "How it works"
+msgstr "仕組み"
+
+msgid "In the wallet"
+msgstr "ウォレット内"
+
+msgid "Last price"
+msgstr "直近価格"
+
+msgid "Last trade"
+msgstr "直近の約定"
+
+msgid "Last trade at {}"
+msgstr "直近の約定 {}"
+
+msgid "My orders"
+msgstr "自分の注文"
+
+msgid "No trades listed."
+msgstr "約定の記録はありません。"
+
+msgid "Order book"
+msgstr "板"
+
+msgid "Price of the latest trades"
+msgstr "直近の約定価格"
+
+msgid "Side"
+msgstr "売買"
+
+msgid "Sum"
+msgstr "累計"
+
+msgid "Tap a price to put it into the order."
+msgstr "価格をタップすると注文に入力されます。"
+
+msgid "The order book has not been read yet."
+msgstr "板はまだ取得されていません。"
+
+msgid "The wallet does not read your orders from the exchange yet."
+msgstr "ウォレットはまだ取引所の注文を読み込みません。"
+
+msgid "Time, UTC"
+msgstr "時刻 (UTC)"
+
+msgid "Total"
+msgstr "合計"
+
+msgid "Trade"
+msgstr "取引"
+
+msgid "Trades"
+msgstr "約定"
+
+msgid "Updated {}"
+msgstr "{} 更新"
+
+msgid "for 1 GRIN"
+msgstr "/ 1 GRIN"
+
+msgid "not connected"
+msgstr "未接続"
+
+msgid "via Tor, connected"
+msgstr "Tor 経由で接続済み"
+
+#. runtime
+msgid "{} d ago"
+msgstr "{} 日前"
+
+msgid "Buy {}"
+msgstr "{} を買う"
+
+msgid "Sell {}"
+msgstr "{} を売る"
+
+msgid "Qty"
+msgstr "数量"
+
+msgid "Add funds"
+msgstr "入金"
+
+msgid "Withdraw funds"
+msgstr "出金"
+
+msgid "Allow without Tor"
+msgstr "Tor なしを許可"
+
+msgid "Cancel the order"
+msgstr "注文を取り消す"
+
+msgid "Change the order"
+msgstr "注文を変更"
+
+msgid "Check the order"
+msgstr "注文を確認してください"
+
+msgid "Check the price and the quantity: the exchange takes fewer digits."
+msgstr "価格と数量を確認してください。取引所が受け付ける小数桁はこれより少ないです。"
+
+msgid "Look at your open orders before sending it again."
+msgstr "再送信する前に未約定の注文を確認してください。"
+
+msgid "My trades"
+msgstr "自分の約定"
+
+msgid "No open orders."
+msgstr "未約定の注文はありません。"
+
+msgid "No trades yet."
+msgstr "まだ約定はありません。"
+
+msgid "Not enough free funds at the exchange for this order."
+msgstr "この注文に必要な取引所の利用可能残高が足りません。"
+
+msgid "Open orders"
+msgstr "未約定の注文"
+
+msgid "Orders are unavailable right now."
+msgstr "現在は注文できません。"
+
+msgid "Place the order"
+msgstr "注文を出す"
+
+msgid "Reach the exchange without Tor"
+msgstr "Tor なしで取引所に接続"
+
+msgid "Reading your orders…"
+msgstr "注文を読み込み中…"
+
+msgid "Reading your trades…"
+msgstr "約定を読み込み中…"
+
+msgid "Sign in to place orders."
+msgstr "注文するにはログインしてください。"
+
+msgid "Sign in to see your orders."
+msgstr "注文を見るにはログインしてください。"
+
+msgid "Stop reaching the exchange without Tor"
+msgstr "Tor なしでの取引所接続をやめる"
+
+msgid "Taken from the free funds"
+msgstr "利用可能残高から拘束"
+
+msgid "The connection to OrkoSwap is not available."
+msgstr "OrkoSwap に接続できません。"
+
+msgid "The exchange did not accept the order."
+msgstr "取引所が注文を受け付けませんでした。"
+
+msgid "The order is placed."
+msgstr "注文を出しました。"
+
+msgid "The order is sent once. It may trade at once or wait in the book until you cancel it."
+msgstr "注文は一度だけ送信されます。すぐに約定するか、取り消すまで板に残ります。"
+
+msgid "The order was not sent."
+msgstr "注文は送信されませんでした。"
+
+msgid "The wallet works without Tor now, so the exchange asks for this separately."
+msgstr "ウォレットは現在 Tor なしで動作しているため、取引所については別途確認します。"
+
+msgid "The wallet works without Tor. Reaching the exchange that way needs a separate permission."
+msgstr "ウォレットは Tor なしで動作しています。取引所も同様に接続するには別途許可が必要です。"
+
+msgid "Traded at once: {} GRIN."
+msgstr "即時約定: {} GRIN。"
+
+msgid "Waiting in the book: {} GRIN."
+msgstr "板で待機中: {} GRIN。"
+
+msgid "Without Tor, OrkoSwap and your internet provider see your device's address."
+msgstr "Tor なしでは、OrkoSwap とプロバイダーに端末のアドレスが見えます。"
+
+msgid "directly, without Tor"
+msgstr "直接接続、Tor なし"
+
+msgid "Press Back again to leave the wallet"
+msgstr "もう一度「戻る」を押すとウォレットを終了します"
+
+msgid "Allow screenshots"
+msgstr "スクリーンショットを許可"
+
+msgid "The 24 words and the password pages stay protected. While this is on, the wallet is also shown in the list of recent apps."
+msgstr "24 個の単語とパスワードの画面は引き続き保護されます。オンの間は、ウォレットが最近使ったアプリの一覧にも表示されます。"
+
+msgid "Protecting the screen…"
+msgstr "画面を保護しています…"
+
+msgid "Appearance, security, payments, recovery, updates"
+msgstr "外観、セキュリティ、支払い、復元、更新"
+
+msgid "Hide wallets"
+msgstr "ウォレットを隠す"
+
+msgid "Wallet {} · other wallets"
+msgstr "ウォレット {} · ほかのウォレット"
+
+msgid "Another wallet"
+msgstr "別のウォレット"
+
+msgid "Wallet {}"
+msgstr "ウォレット {}"
+
+msgid "Each wallet has its own password and its own 24 words. The others stay on this device, locked."
+msgstr "ウォレットごとにパスワードと 24 個の単語があります。ほかのウォレットはロックされたままこの端末に残ります。"
+
+msgid "The other wallet could not be opened."
+msgstr "別のウォレットを開けませんでした。"
+
+msgid "Wallet {} is not made yet: create it or restore it from words."
+msgstr "ウォレット {} はまだありません。作成するか、単語から復元してください。"
+
+msgid "Type the first letters: the word comes from the wallet's list."
+msgstr "最初の数文字を入力すると、ウォレットの単語リストから候補が出ます。"
+
+msgid "No word of the wallet's list begins this way."
+msgstr "ウォレットの単語リストに、この文字で始まる単語はありません。"
+
+msgid "Erase"
+msgstr "消す"
+
+msgid "24 words, in their order"
+msgstr "24 個の単語（順番どおり）"
+
+msgid "Erase the last word"
+msgstr "最後の単語を消す"
+
+msgid "Type or paste with the phone's keyboard"
+msgstr "スマートフォンのキーボードで入力・貼り付けする"
+
+msgid "The phone's keyboard sees what is typed and may remember it."
+msgstr "スマートフォンのキーボードは入力内容を見ることができ、記憶する場合があります。"
+
+msgid "Use the wallet's own keys"
+msgstr "ウォレット独自のキーを使う"
+
+msgid "A new block is being added. You can agree now: the wallet signs in a few seconds, when the block is in."
+msgstr "新しいブロックを追加しています。今すぐ承認できます。ブロックが入り次第、数秒でウォレットが署名します。"
+
+#. runtime
+msgid "NEW BLOCK"
+msgstr "新しいブロック"
+
+#. runtime
+msgid "A new block is being added: a few seconds. Payments can be prepared and signed as usual."
+msgstr "新しいブロックを追加しています（数秒）。支払いはいつもどおり作成・署名できます。"

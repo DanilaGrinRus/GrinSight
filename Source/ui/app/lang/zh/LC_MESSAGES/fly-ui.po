@@ -6363,3 +6363,276 @@ msgstr "Tor 在“网络”窗口中切换：请在那里选择连接方式或�
 
 msgid "Cancel this payment?"
 msgstr "取消这笔付款？"
+
+msgid "At the exchange"
+msgstr "在交易所"
+
+msgid "Buy"
+msgstr "买入"
+
+msgid "Sell"
+msgstr "卖出"
+
+msgid "Buying at"
+msgstr "买一价"
+
+msgid "Selling at"
+msgstr "卖一价"
+
+msgid "Collapse"
+msgstr "收起"
+
+msgid "Expand"
+msgstr "展开"
+
+msgid "Funds"
+msgstr "资金"
+
+msgid "How it works"
+msgstr "如何运作"
+
+msgid "In the wallet"
+msgstr "钱包中"
+
+msgid "Last price"
+msgstr "最新价"
+
+msgid "Last trade"
+msgstr "最近成交"
+
+msgid "Last trade at {}"
+msgstr "最近成交于 {}"
+
+msgid "My orders"
+msgstr "我的委托"
+
+msgid "No trades listed."
+msgstr "暂无成交记录。"
+
+msgid "Order book"
+msgstr "订单簿"
+
+msgid "Price of the latest trades"
+msgstr "最近成交价格"
+
+msgid "Side"
+msgstr "方向"
+
+msgid "Sum"
+msgstr "累计"
+
+msgid "Tap a price to put it into the order."
+msgstr "点击价格可填入委托。"
+
+msgid "The order book has not been read yet."
+msgstr "尚未读取订单簿。"
+
+msgid "The wallet does not read your orders from the exchange yet."
+msgstr "钱包暂不读取您在交易所的委托。"
+
+msgid "Time, UTC"
+msgstr "时间 (UTC)"
+
+msgid "Total"
+msgstr "合计"
+
+msgid "Trade"
+msgstr "交易"
+
+msgid "Trades"
+msgstr "成交"
+
+msgid "Updated {}"
+msgstr "更新于 {}"
+
+msgid "for 1 GRIN"
+msgstr "/ 1 GRIN"
+
+msgid "not connected"
+msgstr "未连接"
+
+msgid "via Tor, connected"
+msgstr "通过 Tor 已连接"
+
+#. runtime
+msgid "{} d ago"
+msgstr "{} 天前"
+
+msgid "Buy {}"
+msgstr "买入 {}"
+
+msgid "Sell {}"
+msgstr "卖出 {}"
+
+msgid "Qty"
+msgstr "数量"
+
+msgid "Add funds"
+msgstr "充值"
+
+msgid "Withdraw funds"
+msgstr "提现"
+
+msgid "Allow without Tor"
+msgstr "允许不经 Tor"
+
+msgid "Cancel the order"
+msgstr "撤销委托"
+
+msgid "Change the order"
+msgstr "修改委托"
+
+msgid "Check the order"
+msgstr "请核对委托"
+
+msgid "Check the price and the quantity: the exchange takes fewer digits."
+msgstr "请检查价格和数量：交易所接受的小数位更少。"
+
+msgid "Look at your open orders before sending it again."
+msgstr "再次发送前，请先查看未成交委托。"
+
+msgid "My trades"
+msgstr "我的成交"
+
+msgid "No open orders."
+msgstr "没有未成交委托。"
+
+msgid "No trades yet."
+msgstr "暂无成交。"
+
+msgid "Not enough free funds at the exchange for this order."
+msgstr "交易所的可用资金不足以下此委托。"
+
+msgid "Open orders"
+msgstr "未成交委托"
+
+msgid "Orders are unavailable right now."
+msgstr "当前无法下委托。"
+
+msgid "Place the order"
+msgstr "提交委托"
+
+msgid "Reach the exchange without Tor"
+msgstr "不经 Tor 访问交易所"
+
+msgid "Reading your orders…"
+msgstr "正在读取您的委托…"
+
+msgid "Reading your trades…"
+msgstr "正在读取您的成交…"
+
+msgid "Sign in to place orders."
+msgstr "登录后才能下委托。"
+
+msgid "Sign in to see your orders."
+msgstr "登录后才能查看您的委托。"
+
+msgid "Stop reaching the exchange without Tor"
+msgstr "停止不经 Tor 访问交易所"
+
+msgid "Taken from the free funds"
+msgstr "将占用可用资金"
+
+msgid "The connection to OrkoSwap is not available."
+msgstr "无法连接 OrkoSwap。"
+
+msgid "The exchange did not accept the order."
+msgstr "交易所未接受该委托。"
+
+msgid "The order is placed."
+msgstr "委托已提交。"
+
+msgid "The order is sent once. It may trade at once or wait in the book until you cancel it."
+msgstr "委托只发送一次。它可能立即成交，也可能留在订单簿中，直到您撤销。"
+
+msgid "The order was not sent."
+msgstr "委托未发送。"
+
+msgid "The wallet works without Tor now, so the exchange asks for this separately."
+msgstr "钱包目前不经 Tor 工作，因此交易所需单独征得同意。"
+
+msgid "The wallet works without Tor. Reaching the exchange that way needs a separate permission."
+msgstr "钱包不经 Tor 工作。交易所以同样方式连接需要单独许可。"
+
+msgid "Traded at once: {} GRIN."
+msgstr "立即成交：{} GRIN。"
+
+msgid "Waiting in the book: {} GRIN."
+msgstr "订单簿中等待：{} GRIN。"
+
+msgid "Without Tor, OrkoSwap and your internet provider see your device's address."
+msgstr "不经 Tor 时，OrkoSwap 和您的网络运营商能看到您设备的地址。"
+
+msgid "directly, without Tor"
+msgstr "直连，不经 Tor"
+
+msgid "Press Back again to leave the wallet"
+msgstr "再按一次返回键退出钱包"
+
+msgid "Allow screenshots"
+msgstr "允许截屏"
+
+msgid "The 24 words and the password pages stay protected. While this is on, the wallet is also shown in the list of recent apps."
+msgstr "24 个助记词和密码页面仍受保护。开启期间，钱包也会显示在最近使用的应用列表中。"
+
+msgid "Protecting the screen…"
+msgstr "正在保护屏幕…"
+
+msgid "Appearance, security, payments, recovery, updates"
+msgstr "外观、安全、付款、恢复、更新"
+
+msgid "Hide wallets"
+msgstr "隐藏钱包"
+
+msgid "Wallet {} · other wallets"
+msgstr "钱包 {} · 其他钱包"
+
+msgid "Another wallet"
+msgstr "另一个钱包"
+
+msgid "Wallet {}"
+msgstr "钱包 {}"
+
+msgid "Each wallet has its own password and its own 24 words. The others stay on this device, locked."
+msgstr "每个钱包都有自己的密码和 24 个助记词。其他钱包仍锁定在此设备上。"
+
+msgid "The other wallet could not be opened."
+msgstr "无法打开另一个钱包。"
+
+msgid "Wallet {} is not made yet: create it or restore it from words."
+msgstr "钱包 {} 尚未创建：请创建它或用助记词恢复。"
+
+msgid "Type the first letters: the word comes from the wallet's list."
+msgstr "输入开头几个字母：单词会从钱包的词表中给出。"
+
+msgid "No word of the wallet's list begins this way."
+msgstr "钱包的词表中没有以此开头的单词。"
+
+msgid "Erase"
+msgstr "删除"
+
+msgid "24 words, in their order"
+msgstr "24 个单词，按顺序"
+
+msgid "Erase the last word"
+msgstr "删除最后一个单词"
+
+msgid "Type or paste with the phone's keyboard"
+msgstr "用手机键盘输入或粘贴"
+
+msgid "The phone's keyboard sees what is typed and may remember it."
+msgstr "手机键盘能看到输入的内容，并可能记住它。"
+
+msgid "Use the wallet's own keys"
+msgstr "使用钱包自带的按键"
+
+msgid "A new block is being added. You can agree now: the wallet signs in a few seconds, when the block is in."
+msgstr "正在加入新区块。现在即可确认：区块到位后，钱包会在几秒内签名。"
+
+#. runtime
+msgid "NEW BLOCK"
+msgstr "新区块"
+
+#. runtime
+msgid "A new block is being added: a few seconds. Payments can be prepared and signed as usual."
+msgstr "正在加入新区块：只需几秒。付款可照常准备和签名。"

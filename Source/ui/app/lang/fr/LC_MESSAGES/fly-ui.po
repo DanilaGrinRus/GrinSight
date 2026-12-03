@@ -6363,3 +6363,276 @@ msgstr "Tor se règle dans la fenêtre « Réseau » : choisissez-y une voie ou 
 
 msgid "Cancel this payment?"
 msgstr "Annuler ce paiement ?"
+
+msgid "At the exchange"
+msgstr "Sur la plateforme"
+
+msgid "Buy"
+msgstr "Achat"
+
+msgid "Sell"
+msgstr "Vente"
+
+msgid "Buying at"
+msgstr "Meilleur achat"
+
+msgid "Selling at"
+msgstr "Meilleure vente"
+
+msgid "Collapse"
+msgstr "Réduire"
+
+msgid "Expand"
+msgstr "Développer"
+
+msgid "Funds"
+msgstr "Fonds"
+
+msgid "How it works"
+msgstr "Comment ça marche"
+
+msgid "In the wallet"
+msgstr "Dans le portefeuille"
+
+msgid "Last price"
+msgstr "Dernier prix"
+
+msgid "Last trade"
+msgstr "Dernière transaction"
+
+msgid "Last trade at {}"
+msgstr "Dernière transaction à {}"
+
+msgid "My orders"
+msgstr "Mes ordres"
+
+msgid "No trades listed."
+msgstr "Aucune transaction listée."
+
+msgid "Order book"
+msgstr "Carnet d’ordres"
+
+msgid "Price of the latest trades"
+msgstr "Prix des dernières transactions"
+
+msgid "Side"
+msgstr "Sens"
+
+msgid "Sum"
+msgstr "Cumul"
+
+msgid "Tap a price to put it into the order."
+msgstr "Touchez un prix pour le reporter dans l’ordre."
+
+msgid "The order book has not been read yet."
+msgstr "Le carnet d’ordres n’a pas encore été chargé."
+
+msgid "The wallet does not read your orders from the exchange yet."
+msgstr "Le portefeuille ne lit pas encore vos ordres sur la plateforme."
+
+msgid "Time, UTC"
+msgstr "Heure, UTC"
+
+msgid "Total"
+msgstr "Total"
+
+msgid "Trade"
+msgstr "Négocier"
+
+msgid "Trades"
+msgstr "Transactions"
+
+msgid "Updated {}"
+msgstr "Mis à jour à {}"
+
+msgid "for 1 GRIN"
+msgstr "pour 1 GRIN"
+
+msgid "not connected"
+msgstr "non connecté"
+
+msgid "via Tor, connected"
+msgstr "via Tor, connecté"
+
+#. runtime
+msgid "{} d ago"
+msgstr "il y a {} j"
+
+msgid "Buy {}"
+msgstr "Acheter {}"
+
+msgid "Sell {}"
+msgstr "Vendre {}"
+
+msgid "Qty"
+msgstr "Qté"
+
+msgid "Add funds"
+msgstr "Déposer"
+
+msgid "Withdraw funds"
+msgstr "Retirer"
+
+msgid "Allow without Tor"
+msgstr "Autoriser sans Tor"
+
+msgid "Cancel the order"
+msgstr "Annuler l’ordre"
+
+msgid "Change the order"
+msgstr "Modifier l’ordre"
+
+msgid "Check the order"
+msgstr "Vérifiez l’ordre"
+
+msgid "Check the price and the quantity: the exchange takes fewer digits."
+msgstr "Vérifiez le prix et la quantité : la plateforme accepte moins de décimales."
+
+msgid "Look at your open orders before sending it again."
+msgstr "Consultez vos ordres ouverts avant de le renvoyer."
+
+msgid "My trades"
+msgstr "Mes transactions"
+
+msgid "No open orders."
+msgstr "Aucun ordre ouvert."
+
+msgid "No trades yet."
+msgstr "Aucune transaction pour l’instant."
+
+msgid "Not enough free funds at the exchange for this order."
+msgstr "Fonds libres insuffisants sur la plateforme pour cet ordre."
+
+msgid "Open orders"
+msgstr "Ordres ouverts"
+
+msgid "Orders are unavailable right now."
+msgstr "Les ordres sont indisponibles pour le moment."
+
+msgid "Place the order"
+msgstr "Passer l’ordre"
+
+msgid "Reach the exchange without Tor"
+msgstr "Accéder à la plateforme sans Tor"
+
+msgid "Reading your orders…"
+msgstr "Lecture de vos ordres…"
+
+msgid "Reading your trades…"
+msgstr "Lecture de vos transactions…"
+
+msgid "Sign in to place orders."
+msgstr "Connectez-vous pour passer des ordres."
+
+msgid "Sign in to see your orders."
+msgstr "Connectez-vous pour voir vos ordres."
+
+msgid "Stop reaching the exchange without Tor"
+msgstr "Ne plus accéder à la plateforme sans Tor"
+
+msgid "Taken from the free funds"
+msgstr "Prélevé sur les fonds libres"
+
+msgid "The connection to OrkoSwap is not available."
+msgstr "La connexion à OrkoSwap est indisponible."
+
+msgid "The exchange did not accept the order."
+msgstr "La plateforme n’a pas accepté l’ordre."
+
+msgid "The order is placed."
+msgstr "L’ordre est passé."
+
+msgid "The order is sent once. It may trade at once or wait in the book until you cancel it."
+msgstr "L’ordre est envoyé une seule fois. Il peut s’exécuter aussitôt ou rester dans le carnet jusqu’à ce que vous l’annuliez."
+
+msgid "The order was not sent."
+msgstr "L’ordre n’a pas été envoyé."
+
+msgid "The wallet works without Tor now, so the exchange asks for this separately."
+msgstr "Le portefeuille fonctionne actuellement sans Tor ; la plateforme le demande donc séparément."
+
+msgid "The wallet works without Tor. Reaching the exchange that way needs a separate permission."
+msgstr "Le portefeuille fonctionne sans Tor. Il faut une autorisation distincte pour la plateforme."
+
+msgid "Traded at once: {} GRIN."
+msgstr "Exécuté aussitôt : {} GRIN."
+
+msgid "Waiting in the book: {} GRIN."
+msgstr "En attente dans le carnet : {} GRIN."
+
+msgid "Without Tor, OrkoSwap and your internet provider see your device's address."
+msgstr "Sans Tor, OrkoSwap et votre fournisseur d’accès voient l’adresse de votre appareil."
+
+msgid "directly, without Tor"
+msgstr "en direct, sans Tor"
+
+msgid "Press Back again to leave the wallet"
+msgstr "Appuyez de nouveau sur Retour pour quitter le portefeuille"
+
+msgid "Allow screenshots"
+msgstr "Autoriser les captures d’écran"
+
+msgid "The 24 words and the password pages stay protected. While this is on, the wallet is also shown in the list of recent apps."
+msgstr "Les 24 mots et les pages du mot de passe restent protégés. Tant que cette option est activée, le portefeuille apparaît aussi dans la liste des applications récentes."
+
+msgid "Protecting the screen…"
+msgstr "Protection de l’écran…"
+
+msgid "Appearance, security, payments, recovery, updates"
+msgstr "Apparence, sécurité, paiements, récupération, mises à jour"
+
+msgid "Hide wallets"
+msgstr "Masquer les portefeuilles"
+
+msgid "Wallet {} · other wallets"
+msgstr "Portefeuille {} · autres portefeuilles"
+
+msgid "Another wallet"
+msgstr "Autre portefeuille"
+
+msgid "Wallet {}"
+msgstr "Portefeuille {}"
+
+msgid "Each wallet has its own password and its own 24 words. The others stay on this device, locked."
+msgstr "Chaque portefeuille a son propre mot de passe et ses 24 mots. Les autres restent verrouillés sur cet appareil."
+
+msgid "The other wallet could not be opened."
+msgstr "L’autre portefeuille n’a pas pu être ouvert."
+
+msgid "Wallet {} is not made yet: create it or restore it from words."
+msgstr "Le portefeuille {} n'existe pas encore : créez-le ou restaurez-le à partir des mots."
+
+msgid "Type the first letters: the word comes from the wallet's list."
+msgstr "Tapez les premières lettres : le mot vient de la liste du portefeuille."
+
+msgid "No word of the wallet's list begins this way."
+msgstr "Aucun mot de la liste du portefeuille ne commence ainsi."
+
+msgid "Erase"
+msgstr "Effacer"
+
+msgid "24 words, in their order"
+msgstr "24 mots, dans l'ordre"
+
+msgid "Erase the last word"
+msgstr "Effacer le dernier mot"
+
+msgid "Type or paste with the phone's keyboard"
+msgstr "Saisir ou coller avec le clavier du téléphone"
+
+msgid "The phone's keyboard sees what is typed and may remember it."
+msgstr "Le clavier du téléphone voit ce qui est saisi et peut s'en souvenir."
+
+msgid "Use the wallet's own keys"
+msgstr "Utiliser les touches du portefeuille"
+
+msgid "A new block is being added. You can agree now: the wallet signs in a few seconds, when the block is in."
+msgstr "Un nouveau bloc est en cours d'ajout. Vous pouvez valider maintenant : le portefeuille signe dans quelques secondes, dès que le bloc est là."
+
+#. runtime
+msgid "NEW BLOCK"
+msgstr "NOUVEAU BLOC"
+
+#. runtime
+msgid "A new block is being added: a few seconds. Payments can be prepared and signed as usual."
+msgstr "Un nouveau bloc est en cours d'ajout : quelques secondes. Les paiements se préparent et se signent comme d'habitude."
