@@ -183,6 +183,11 @@ pub trait GlauxControl: Mailbox {
     fn archive_damaged(&mut self) -> Result<usize, String> {
         Err("GlauxMail inbox is unavailable".into())
     }
+    /// Use the owner's STUN servers ("host:port", comma-separated; empty
+    /// for the public ones).
+    fn set_stun(&mut self, _servers: &str) -> Result<(), String> {
+        Err("GlauxMail STUN settings are unavailable".into())
+    }
     /// Configure the listener and the address included in invitations.
     fn configure(&mut self, enabled: bool, listen: &str, advertise: &str) -> Result<(), String>;
     /// Check an invitation and obtain its contact key, optional Grin address and comparison code.

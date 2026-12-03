@@ -326,6 +326,18 @@ pub(crate) fn nostr_factory(
     Ok(Box::new(move |spec| Ok(Box::new(HostMailbox::start(&launcher, spec, report.clone())))))
 }
 
+/// The Nostr transport that carries GlauxMail punch signals: its own
+/// directory and its own report, so the wallet's messenger status is not
+/// mixed with it.
+fn signal_factory(glaux_dir: &Path, launcher: &Launcher) -> Option<fly_paycore_bridge::ports::MailboxFactory> {
+    let data = glaux_dir.join("signal");
+    make_private_dir(&data).ok()?;
+    let data_dir = data.to_str()?.to_string();
+    let launcher = Launcher { data_dir, ..launcher.clone() };
+    let report = SharedReport::default();
+    Some(Box::new(move |spec| Ok(Box::new(HostMailbox::start(&launcher, spec, report.clone())))))
+}
+
 fn glaux_dir(profile: &Path, instance: &[u8; 16]) -> PathBuf {
     profile.join(format!("glaux-{}", hex(instance)))
 }
@@ -570,9 +582,15 @@ pub(crate) fn open(
     };
     let glaux_dir = glaux_dir(&places.profile, &secrets.instance);
     let glaux = if make_private_dir(&glaux_dir).is_ok() {
-        Some(crate::glaux::Glaux::new(&secrets.root, secrets.network.tag(), core.receive_address().ok(), glaux_dir)
+        let signal = places.nostr.as_ref().filter(|nostr| nostr.enabled)
+            .and_then(|nostr| signal_factory(&glaux_dir, &nostr.launcher));
+        let glaux = crate::glaux::Glaux::new(&secrets.root, secrets.network.tag(), core.receive_address().ok(), glaux_dir)
             .map_err(|_| other("GlauxMail keys could not be derived"))?
-            .with_connection(places.tor.clone()))
+            .with_connection(places.tor.clone());
+        Some(match signal {
+            Some(factory) => glaux.with_signal(factory),
+            None => glaux,
+        })
     } else {
         None
     };
@@ -587,6 +605,7 @@ pub(crate) fn open(
         },
     );
     bridge.set_slatepack(true);
+    bridge.set_auto_receive_default(true);
     if let Some(glaux) = glaux {
         bridge.set_glaux_mailbox(Box::new(glaux));
     }

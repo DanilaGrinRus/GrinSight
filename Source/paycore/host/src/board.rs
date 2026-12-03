@@ -198,7 +198,7 @@ pub(super) fn tag_room(text: &str) -> String {
 
 fn public_reference(raw: &str) -> bool {
     let raw = raw.to_ascii_lowercase();
-    ["grin1", "npub1", "glaux2:", "glaux3:", "grinsight:contact?", "nsec1"]
+    ["grin1", "npub1", "glaux2:", "glaux3:", "glaux4:", "grinsight:contact?", "nsec1"]
         .into_iter().any(|text| raw.contains(text))
 }
 

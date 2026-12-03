@@ -1197,7 +1197,7 @@ impl Node {
                     return;
                 };
                 match fetch.arrived(from, block, piece) {
-                    Took::Taken | Took::Unasked | Took::Fault | Took::Restarted | Took::Storage => {}
+                    Took::Taken | Took::Unasked | Took::Retry | Took::Fault | Took::Restarted | Took::Storage => {}
                     Took::Pushy => self.leave(from, false, "segments nobody asked for"),
                     Took::Invalid => {
                         self.remark = Some((

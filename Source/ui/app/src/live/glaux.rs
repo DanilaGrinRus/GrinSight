@@ -3,7 +3,8 @@ use crate::ui::{Glaux, Settings};
 use std::net::SocketAddr;
 
 pub(super) fn signed_invite(text: &str) -> bool {
-    (text.starts_with("glaux2:") || text.starts_with("glaux3:")) && text.len() > "glaux2:".len() && text.len() <= 1024
+    (text.starts_with("glaux2:") || text.starts_with("glaux3:") || text.starts_with("glaux4:"))
+        && text.len() > "glaux2:".len() && text.len() <= 1024
         && text.bytes().all(|b| b.is_ascii_graphic())
 }
 
@@ -63,6 +64,13 @@ impl<'a> Review<'a> {
 
 pub(super) struct Status {
     enabled: bool,
+    auto: bool,
+    reach: String,
+    carrier_nat: bool,
+    also: String,
+    punch: String,
+    outside_udp: String,
+    stun: String,
     listen: String,
     advertise: String,
     invite: String,
@@ -89,6 +97,21 @@ impl Status {
         }
         Some(Self {
             enabled,
+            auto: reply.get("auto").and_then(Value::as_bool) == Some(true),
+            reach: reply.get("reach").and_then(Value::as_str)
+                .filter(|way| matches!(*way, "off" | "searching" | "public" | "router" | "ipv6" | "local" | "none"))
+                .unwrap_or_default().to_owned(),
+            carrier_nat: reply.get("carrier_nat").and_then(Value::as_bool) == Some(true),
+            also: reply.get("also").and_then(Value::as_array).map(|list| {
+                list.iter().filter_map(Value::as_str).filter(|a| a.parse::<SocketAddr>().is_ok())
+                    .take(3).collect::<Vec<_>>().join(", ")
+            }).unwrap_or_default(),
+            punch: reply.get("punch").and_then(Value::as_str)
+                .filter(|state| matches!(*state, "off" | "unavailable" | "no_stun" | "no_contacts" | "no_signal" | "ready"))
+                .unwrap_or_default().to_owned(),
+            outside_udp: reply.get("outside_udp").and_then(Value::as_str)
+                .filter(|a| a.parse::<SocketAddr>().is_ok()).unwrap_or_default().to_owned(),
+            stun: foreign_line(reply.get("stun").and_then(Value::as_str).unwrap_or_default(), 320).text,
             listen: listen.to_owned(),
             advertise: advertised.to_owned(),
             invite: invite.to_owned(),
@@ -106,6 +129,15 @@ pub(super) fn show(app: &App, status: Option<&Status>) {
     let g = app.global::<Glaux>();
     g.set_known(status.is_some());
     g.set_enabled(status.is_some_and(|s| s.enabled));
+    g.set_auto(status.is_some_and(|s| s.auto));
+    g.set_reach(status.map_or("", |s| s.reach.as_str()).into());
+    g.set_carrier_nat(status.is_some_and(|s| s.carrier_nat));
+    g.set_also(status.map_or("", |s| s.also.as_str()).into());
+    g.set_punch(status.map_or("", |s| s.punch.as_str()).into());
+    g.set_outside_udp(status.map_or("", |s| s.outside_udp.as_str()).into());
+    if let Some(status) = status {
+        g.set_stun(status.stun.as_str().into());
+    }
     if let Some(status) = status {
         g.set_listen(status.listen.as_str().into());
         g.set_advertise(status.advertise.as_str().into());
@@ -165,6 +197,10 @@ fn configure_params(enabled: bool, listen: &str, advertise: &str) -> Option<Valu
     if !enabled {
         return Some(json!({"enabled": false, "listen": listen, "advertise": advertise.trim()}));
     }
+    // Nothing typed: the wallet finds an address by itself.
+    if listen.is_empty() && advertise.trim().is_empty() {
+        return Some(json!({"enabled": true, "listen": "", "advertise": ""}));
+    }
     let bind: SocketAddr = listen.parse().ok()?;
     let advertised = advertise.trim();
     if bind.port() == 0 || (bind.ip().is_unspecified() && advertised.is_empty()) {
@@ -199,6 +235,14 @@ fn error_message(error: &super::CallError) -> String {
             "The GlauxMail contact uses another Grin network" => tr(
                 "This invitation is for another Grin network.",
                 "Эта сеть Grin не совпадает с сетью приглашения.",
+            ),
+            "Give up to three STUN servers as host:port" => tr(
+                "Give up to three STUN servers as host:port.",
+                "Укажите до трёх STUN-серверов в виде host:port.",
+            ),
+            "GlauxMail is still looking for an address your contact can reach" => tr(
+                "The wallet is still looking for an address your contact can reach. Try again in a few seconds.",
+                "Кошелёк ещё ищет адрес, по которому до вас дозвонится контакт. Попробуйте через несколько секунд.",
             ),
             "This is your own GlauxMail invitation" => {
                 tr("This is your own invitation.", "Это ваше собственное приглашение.")
@@ -239,7 +283,7 @@ pub(super) fn open(app: &App, contact: Option<&ContactRec>) {
 pub(super) fn wire(app: &App) {
     let g = app.global::<Glaux>();
     clear(app);
-    g.set_available(cfg!(windows));
+    g.set_available(true);
     let weak = app.as_weak();
     g.on_open(move || {
         let Some(app) = weak.upgrade() else { return };
@@ -262,7 +306,7 @@ pub(super) fn wire(app: &App) {
             match result {
                 Ok(reply) => {
                     if let (Some(card), Some(expires)) = (reply.get("invite").and_then(Value::as_str), reply.get("expires").and_then(Value::as_u64)) {
-                        if card.starts_with("glaux3:") && signed_invite(card) && expires > super::unix_now() {
+                        if (card.starts_with("glaux3:") || card.starts_with("glaux4:")) && signed_invite(card) && expires > super::unix_now() {
                             g.set_invite(card.into());
                             g.set_invite_expiry(invitation_time(expires).into());
                             g.set_invitations(crate::model(Vec::new()));
@@ -353,6 +397,30 @@ pub(super) fn wire(app: &App) {
                     g.set_feedback(error_message(&e).into());
                 }
                 refresh(app);
+            },
+        );
+    });
+    let weak = app.as_weak();
+    g.on_save_stun(move |servers| {
+        let Some(app) = weak.upgrade() else { return };
+        let g = app.global::<Glaux>();
+        if !g.get_available() || g.get_busy() || !g.get_known() {
+            return;
+        }
+        let Some(c) = client() else { return };
+        g.set_busy(true);
+        g.set_feedback("".into());
+        let params = json!({"servers": servers.trim()});
+        spawn(
+            &app,
+            move || c.call("host.glaux.stun", params, QUICK),
+            |app, result| {
+                let g = app.global::<Glaux>();
+                g.set_busy(false);
+                match result {
+                    Ok(reply) => show(app, Status::read(reply).as_ref()),
+                    Err(e) => g.set_feedback(error_message(&e).into()),
+                }
             },
         );
     });
@@ -523,6 +591,7 @@ mod tests {
         assert!(signed_invite("glaux2:signed-card"));
         assert!(!signed_invite("glaux1:unsigned-card"));
         assert!(!signed_invite("glaux2:"));
+        assert!(signed_invite("glaux4:signed-card"));
         assert!(!signed_invite(&format!("glaux2:{}", "a".repeat(1024))));
         assert!(Status::read(json!({"enabled":false,"invite":"glaux1:unsigned-card"})).is_none());
     }
@@ -601,6 +670,20 @@ mod tests {
             Some(json!({"enabled":true,"listen":"127.0.0.1:3418"}))
         );
         assert!(configure_params(true, "[::]:3418", "[::1]:3419").is_some());
+        assert_eq!(configure_params(true, " ", ""), Some(json!({"enabled":true,"listen":"","advertise":""})));
+        let found = Status::read(json!({"enabled":true,"auto":true,"reach":"router","carrier_nat":false,
+            "listen":"0.0.0.0:41000","advertise":"203.0.113.7:41000"}));
+        assert!(found.is_some_and(|found| found.auto && found.reach == "router"));
+        let more = Status::read(json!({"enabled":true,"auto":true,"reach":"router","listen":"0.0.0.0:41000",
+            "advertise":"203.0.113.7:41000","also":["[2a01:4f8::7]:41000","<i>"]}));
+        assert!(more.is_some_and(|more| more.also == "[2a01:4f8::7]:41000"));
+        let punched = Status::read(json!({"enabled":true,"auto":true,"reach":"local","listen":"0.0.0.0:41000",
+            "punch":"ready","outside_udp":"203.0.113.9:52011","stun":"stun.example.org:3478"}));
+        assert!(punched.is_some_and(|p| p.punch == "ready" && p.outside_udp == "203.0.113.9:52011" && p.stun == "stun.example.org:3478"));
+        let odd = Status::read(json!({"enabled":true,"listen":"0.0.0.0:41000","punch":"x","outside_udp":"nope"}));
+        assert!(odd.is_some_and(|p| p.punch.is_empty() && p.outside_udp.is_empty()));
+        let odd = Status::read(json!({"enabled":true,"auto":true,"reach":"<b>","listen":"0.0.0.0:41000"}));
+        assert!(odd.is_some_and(|odd| odd.reach.is_empty()));
         for (listen, advert) in [
             ("relay.test:765", ""),
             ("0.0.0.0:3418", ""),

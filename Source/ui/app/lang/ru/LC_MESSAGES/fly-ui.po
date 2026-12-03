@@ -3542,3 +3542,66 @@ msgstr "Новое сообщение по объявлению"
 
 msgid "Board and exchange"
 msgstr "Доска и биржа"
+
+msgid "A direct connection between two wallets, without Tor or relays: your contact sees your IP address. The wallet finds an address your contact can reach and opens a port on your router if it allows that. Both wallets must be unlocked and online; locking the wallet closes the listener."
+msgstr "Прямое соединение двух кошельков без Tor и ретрансляторов: контакт видит ваш IP-адрес. Кошелёк сам находит адрес, по которому до вас дозвонится контакт, и открывает порт на роутере, если тот это разрешает. Оба кошелька должны быть разблокированы и в сети; блокировка кошелька закрывает приём."
+
+msgid "Looking for an address your contact can reach…"
+msgstr "Ищу адрес, по которому до вас дозвонится контакт…"
+
+msgid "Your address is open to contacts"
+msgstr "Ваш адрес открыт для контактов"
+
+msgid "Your router opened a port"
+msgstr "Роутер открыл порт"
+
+msgid "Public IPv6 address"
+msgstr "Публичный адрес IPv6"
+
+msgid "Your router may still block calls from outside: try it with a contact."
+msgstr "Роутер может всё же не пускать входящие соединения: проверьте с контактом."
+
+msgid "Only your local network"
+msgstr "Только локальная сеть"
+
+msgid "Contacts outside your network cannot reach you: allow UPnP or NAT-PMP on your router, or set the address by hand."
+msgstr "Контакты вне вашей сети не дозвонятся: разрешите UPnP или NAT-PMP на роутере или укажите адрес вручную."
+
+msgid "No address found. Set the address by hand."
+msgstr "Адрес не найден. Укажите его вручную."
+
+msgid "Your provider shares one outside address among many customers, so a port on your router does not help."
+msgstr "Провайдер выдаёт один внешний адрес многим клиентам, поэтому порт на роутере не поможет."
+
+msgid "Set the address by hand"
+msgstr "Указать адрес вручную"
+
+msgid "Also in the invitation"
+msgstr "Также в приглашении"
+
+msgid "Contacts in the same local network are found by themselves."
+msgstr "Контакты в вашей локальной сети находятся сами."
+
+msgid "NAT punching is ready: when no address answers, the wallets agree over Nostr and connect directly over UDP"
+msgstr "Пробивка NAT готова: если ни один адрес не отвечает, кошельки договариваются через Nostr и соединяются напрямую по UDP"
+
+msgid "NAT punching is ready for contacts whose invitation was made by version 0.5.1 or later."
+msgstr "Пробивка NAT работает с контактами, чьё приглашение создано версией 0.5.1 или новее."
+
+msgid "NAT punching waits for the Nostr connection."
+msgstr "Пробивка NAT ждёт подключения к Nostr."
+
+msgid "No STUN server answered, so NAT punching is not available now."
+msgstr "Ни один STUN-сервер не ответил, поэтому пробивка NAT сейчас недоступна."
+
+msgid "NAT punching needs Nostr, which is switched off."
+msgstr "Для пробивки NAT нужен Nostr, а он выключен."
+
+msgid "Your STUN servers, host:port, comma-separated (empty: public ones)"
+msgstr "Свои STUN-серверы, host:port через запятую (пусто — публичные)"
+
+msgid "Save STUN servers"
+msgstr "Сохранить STUN-серверы"
+
+msgid "Receiving details"
+msgstr "Реквизиты"

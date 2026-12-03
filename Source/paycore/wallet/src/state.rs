@@ -525,6 +525,11 @@ pub(crate) struct State {
     #[serde(default)]
     pub archive_instances: bool,
     pub auto_receive: Option<u64>,
+    /// 0.5.1: whether the owner ever switched unattended receive on or off.
+    /// A new profile has it on as soon as the chain allows, unless the
+    /// owner chose; an old snapshot cannot tell, so it counts as chosen.
+    #[serde(default = "chosen_before")]
+    pub auto_receive_chosen: bool,
     /// K195: the outputs the owner marked "not to be spent", by commitment.
     /// A mark outlives a gap in the blocks: the output it names is found
     /// again by the search and is still marked.
@@ -678,6 +683,7 @@ impl OldSearch {
 }
 
 fn legacy_snapshot() -> bool { true }
+fn chosen_before() -> bool { true }
 
 /// Inputs chosen for a send.
 pub(crate) struct Picked {
@@ -786,6 +792,7 @@ impl State {
             archive_conflict_undo: false,
             archive_instances: false,
             auto_receive: None,
+            auto_receive_chosen: false,
             kept: std::collections::BTreeSet::new(),
             v_base: None,
             v_deltas: Vec::new(),
@@ -1850,6 +1857,7 @@ impl State {
                 Ok(())
             }
             Event::AutoReceive { on } => {
+                self.auto_receive_chosen = true;
                 self.auto_receive = if *on {
                     Some(self.tip.as_ref().map(|t| t.0).unwrap_or(0))
                 } else {

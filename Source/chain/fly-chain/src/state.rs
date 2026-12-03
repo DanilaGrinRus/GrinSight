@@ -67,6 +67,17 @@ pub enum Arrived {
     Kernel(Segment<TxKernel>),
 }
 
+impl Arrived {
+    fn key(&self) -> Piece {
+        match self {
+            Self::Bitmap { segment, .. } => Piece::Bitmap(segment.id()),
+            Self::Output(segment) => Piece::Output(segment.id()),
+            Self::Rangeproof(segment) => Piece::RangeproofTail(segment.id()),
+            Self::Kernel(segment) => Piece::KernelTail(segment.id()),
+        }
+    }
+}
+
 /// What became of a segment that arrived.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Took {
@@ -78,8 +89,10 @@ pub enum Took {
     Pushy,
     /// It does not pass the check against the header: not the state.
     Invalid,
-    /// It passes the node's check and this program cannot read it. That is
-    /// a fault of this program; nothing is concluded about the peer.
+    /// The collector could not read this piece. Request another copy.
+    Retry,
+    /// The archive could not be assembled after repeated attempts, or one
+    /// piece came unreadable here too often.
     Fault,
     /// The archive did not assemble and is being collected afresh.
     Restarted,
@@ -104,7 +117,7 @@ pub struct Fetch {
     header: BlockHeader,
     block: Hash,
     schedule: Schedule<Piece>,
-    ahead: BTreeMap<u64, Segment<OutputIdentifier>>,
+    ahead: BTreeMap<u64, (SocketAddr, Segment<OutputIdentifier>)>,
     output_peers: BTreeSet<SocketAddr>,
     opened: Opened,
     progress: (u64, u64),
@@ -112,6 +125,8 @@ pub struct Fetch {
     last_gain: Instant,
     failed_write_at: Option<Instant>,
     fault: bool,
+    #[cfg(test)]
+    unreadable_once: Option<Piece>,
     /// Set when the state is complete: how many outputs are unspent in it.
     unspent: Option<u64>,
     /// How long the segments that came took here: checking those that
@@ -155,6 +170,8 @@ impl Fetch {
             last_gain: Instant::now(),
             failed_write_at: None,
             fault,
+            #[cfg(test)]
+            unreadable_once: None,
             unspent: None,
             work: (Duration::ZERO, Duration::ZERO),
         };
@@ -256,7 +273,7 @@ impl Fetch {
         self.settle();
     }
 
-    /// Whether a segment passed the node's check and could not be read.
+    /// Whether collection has stopped for this archive.
     pub fn fault(&self) -> bool {
         self.fault
     }
@@ -295,6 +312,19 @@ impl Fetch {
             return Vec::new();
         }
         let wanted = self.wanted();
+        if let Some((head, rest)) = wanted.split_first() {
+            if self.schedule.awaiting_readable_copy(*head) {
+                // Earlier whole-archive failures must not hide the alternate
+                // source for this piece. Other requests keep their preference.
+                let mut plan = self.schedule.plan(now, std::slice::from_ref(head), peers);
+                plan.extend(self.plan_archive(now, rest, peers));
+                return plan;
+            }
+        }
+        self.plan_archive(now, &wanted, peers)
+    }
+
+    fn plan_archive(&mut self, now: Instant, wanted: &[Piece], peers: &[SocketAddr]) -> Vec<(SocketAddr, Piece)> {
         if let Some(store) = &self.store {
             let failed = store.assembly_failures();
             if !failed.is_empty() {
@@ -302,14 +332,14 @@ impl Fetch {
                     .filter(|peer| !failed.iter().any(|attempt| attempt.contains(peer)))
                     .collect();
                 if !others.is_empty() {
-                    let preferred = self.schedule.plan(now, &wanted, &others);
+                    let preferred = self.schedule.plan(now, wanted, &others);
                     if !preferred.is_empty() || now.saturating_duration_since(self.last_gain) <= SEGMENT_TIMEOUT {
                         return preferred;
                     }
                 }
             }
         }
-        self.schedule.plan(now, &wanted, peers)
+        self.schedule.plan(now, wanted, peers)
     }
 
     /// How long the segments that came have taken this program, apart
@@ -360,9 +390,32 @@ impl Fetch {
         self.schedule.forget(addr);
     }
 
-    fn took(&mut self, result: Result<(), AddError>) -> Took {
+    fn apply(&mut self, from: SocketAddr, piece: Arrived) -> Took {
+        let key = piece.key();
+        let Some(store) = self.store.as_mut() else {
+            return Took::Unasked;
+        };
+        #[cfg(test)]
+        if self.unreadable_once == Some(key) {
+            self.unreadable_once = None;
+            return self.took(from, key, Err(AddError::Refused(Refused::Unreadable)));
+        }
+        let result = match piece {
+            Arrived::Bitmap { output_root, segment } => store.add_bitmap(segment, output_root),
+            Arrived::Output(segment) => store.add_output(segment),
+            Arrived::Rangeproof(segment) => store.add_rangeproof_tail(segment),
+            Arrived::Kernel(segment) => store.add_kernel_tail(segment),
+        };
+        self.took(from, key, result)
+    }
+
+    fn took(&mut self, from: SocketAddr, key: Piece, result: Result<(), AddError>) -> Took {
+        if matches!(key, Piece::Output(_)) && matches!(&result, Ok(()) | Err(AddError::Io(_) | AddError::Refused(Refused::OutputAssembly))) {
+            self.output_peers.insert(from);
+        }
         match result {
             Ok(()) => {
+                self.schedule.accepted(key);
                 self.last_gain = Instant::now();
                 Took::Taken
             }
@@ -374,8 +427,14 @@ impl Fetch {
             Err(AddError::Refused(Refused::NotWanted)) => Took::Unasked,
             Err(AddError::Refused(Refused::OutputAssembly)) => self.restart_assembly(),
             Err(AddError::Refused(Refused::Unreadable)) => {
-                self.fault = true;
-                Took::Fault
+                if self.schedule.retry_elsewhere(key, from, Instant::now()) {
+                    Took::Retry
+                } else {
+                    // Readable for the node's check, unreadable here every
+                    // time: stop and say so rather than ask forever.
+                    self.fault = true;
+                    Took::Fault
+                }
             }
         }
     }
@@ -402,13 +461,7 @@ impl Fetch {
         if self.fault || block != self.block || self.store.is_none() {
             return false;
         }
-        let key = match piece {
-            Arrived::Bitmap { segment, .. } => Piece::Bitmap(segment.id()),
-            Arrived::Output(segment) => Piece::Output(segment.id()),
-            Arrived::Rangeproof(segment) => Piece::RangeproofTail(segment.id()),
-            Arrived::Kernel(segment) => Piece::KernelTail(segment.id()),
-        };
-        self.schedule.asked(from, key)
+        self.schedule.asked(from, piece.key())
     }
 
     /// A segment from `from` for the state at `block`.
@@ -427,12 +480,7 @@ impl Fetch {
         if block != self.block || self.store.is_none() {
             return Took::Unasked;
         }
-        let key = match &piece {
-            Arrived::Bitmap { segment, .. } => Piece::Bitmap(segment.id()),
-            Arrived::Output(segment) => Piece::Output(segment.id()),
-            Arrived::Rangeproof(segment) => Piece::RangeproofTail(segment.id()),
-            Arrived::Kernel(segment) => Piece::KernelTail(segment.id()),
-        };
+        let key = piece.key();
         if !self.schedule.answered(from, key) {
             return Took::Unasked;
         }
@@ -441,50 +489,27 @@ impl Fetch {
             // collector past the pending change.
             return Took::Storage;
         }
-        let Some(store) = &mut self.store else {
+        let Some(store) = &self.store else {
             return Took::Unasked;
         };
         let began = Instant::now();
         let mut early = false;
         let took = match piece {
-            Arrived::Bitmap { output_root, segment } => {
-                let result = store.add_bitmap(segment, output_root);
-                self.took(result)
+            Arrived::Output(segment) if matches!(store.wanted(), Wanted::Output(next) if segment.id().idx > next.idx) => {
+                early = true;
+                if store.verifies_output(&segment) {
+                    self.ahead.insert(segment.id().idx, (from, segment));
+                    Took::Taken
+                } else {
+                    Took::Invalid
+                }
             }
-            Arrived::Rangeproof(segment) => {
-                let result = store.add_rangeproof_tail(segment);
-                self.took(result)
-            }
-            Arrived::Kernel(segment) => {
-                let result = store.add_kernel_tail(segment);
-                self.took(result)
-            }
-            Arrived::Output(segment) => {
-                let idx = segment.id().idx;
-                match store.wanted() {
-                    Wanted::Output(next) if next.idx == idx => {
-                        let result = store.add_output(segment);
-                        if matches!(&result, Ok(()) | Err(AddError::Io(_) | AddError::Refused(Refused::OutputAssembly))) {
-                            self.output_peers.insert(from);
-                        }
-                        match self.took(result) {
-                            Took::Taken => self.take_waiting().unwrap_or(Took::Taken),
-                            took => took,
-                        }
-                    }
-                    Wanted::Output(next) if idx > next.idx => {
-                        // before its turn: the check against the header
-                        // does not wait
-                        early = true;
-                        if store.verifies_output(&segment) {
-                            self.output_peers.insert(from);
-                            self.ahead.insert(idx, segment);
-                            Took::Taken
-                        } else {
-                            Took::Invalid
-                        }
-                    }
-                    _ => Took::Unasked,
+            piece => {
+                let took = self.apply(from, piece);
+                if took == Took::Taken && matches!(key, Piece::Output(_)) {
+                    self.take_waiting().unwrap_or(took)
+                } else {
+                    took
                 }
             }
         };
@@ -501,16 +526,15 @@ impl Fetch {
     /// Hand over the segments that were waiting for the one just taken.
     fn take_waiting(&mut self) -> Option<Took> {
         loop {
-            let store = self.store.as_mut()?;
+            let store = self.store.as_ref()?;
             let Wanted::Output(next) = store.wanted() else {
                 return None;
             };
-            let segment = self.ahead.remove(&next.idx)?;
-            let result = store.add_output(segment);
-            let took = self.took(result);
+            let (from, segment) = self.ahead.remove(&next.idx)?;
+            let took = self.apply(from, Arrived::Output(segment));
             if took != Took::Taken {
                 // Stop at the pending change or request the piece again.
-                return matches!(took, Took::Fault | Took::Restarted | Took::Storage).then_some(took);
+                return matches!(took, Took::Retry | Took::Fault | Took::Restarted | Took::Storage).then_some(took);
             }
         }
     }
@@ -589,6 +613,92 @@ mod assembly_tests {
     }
 
     #[test]
+    fn unreadable_cached_output_and_rangeproof_retry_without_restarting() -> TestResult {
+        use fly_chain_state::advance::{Check, Live, Maturity};
+        use grin_util::ToHex;
+
+        let dir = tempfile::tempdir()?;
+        let mut source = Source::mine(236);
+        let archive = source.archive();
+        let block = archive.hash();
+        let (a, b) = (source_peer(3414), source_peer(3415));
+        let mut fetch = opened(dir.path(), archive.clone())?;
+        let mut now = Instant::now();
+        let started = now;
+        eprintln!("archive height={} hash={} source_a={a} source_b={b}", archive.height, block.to_hex());
+        let (_, bitmap, took) = next(&source, &mut fetch, &mut now, &[a])?;
+        assert!(matches!(bitmap, Piece::Bitmap(_)));
+        assert_eq!(took, Took::Taken);
+
+        now = now.checked_add(crate::schedule::ASK_GAP).ok_or_else(|| io::Error::other("test clock overflow"))?;
+        let plan = fetch.plan(now, &[a, b]);
+        let [(first, Piece::Output(id0)), (second, Piece::Output(id1))] = plan.as_slice() else {
+            return Err(io::Error::other(format!("unexpected output plan: {plan:?}")).into());
+        };
+        assert_eq!((*first, id0.idx, *second, id1.idx), (a, 0, b, 1));
+        let output = |id| -> TestResult<Arrived> {
+            Ok(Arrived::Output(source.chain.segmenter()?.output_segment(id)?.0))
+        };
+        assert_eq!(fetch.arrived(b, block, output(*id1)?), Took::Taken);
+        fetch.unreadable_once = Some(Piece::Output(*id1));
+        assert_eq!(fetch.arrived(a, block, output(*id0)?), Took::Retry);
+        assert_eq!(fetch.progress().1, 2, "bitmap and output 0 were committed");
+        assert!(!fetch.fault());
+        eprintln!("output {} refused from {b}: kept={} bytes={} restarts={} t_ms={}",
+                  id1.idx, fetch.progress().1, fetch.file_len(), fetch.assembly_retries(), started.elapsed().as_millis());
+        // Try b first. The failed buffered segment came from b, even though
+        // a's reply was the one that caused it to be applied.
+        assert_eq!(next(&source, &mut fetch, &mut now, &[b, a])?, (a, Piece::Output(*id1), Took::Taken));
+        eprintln!("output {} accepted from {a}: kept={} t_ms={}", id1.idx, fetch.progress().1, started.elapsed().as_millis());
+
+        let Some(Piece::RangeproofTail(tail)) = fetch.wanted().first().copied() else {
+            return Err(io::Error::other("missing rangeproof request").into());
+        };
+        let piece = Piece::RangeproofTail(tail);
+        fetch.unreadable_once = Some(piece);
+        let saved = (fetch.progress(), fetch.file_len());
+        assert_eq!(next(&source, &mut fetch, &mut now, &[a])?, (a, piece, Took::Retry));
+        assert_eq!((fetch.progress(), fetch.file_len()), saved);
+        assert_eq!(fetch.assembly_retries(), 0);
+        eprintln!("rangeproof {} refused from {a}: kept={} bytes_before={} bytes_after={} restarts={} t_ms={}",
+                  tail.idx, fetch.progress().1, saved.1, fetch.file_len(), fetch.assembly_retries(), started.elapsed().as_millis());
+        assert_eq!(next(&source, &mut fetch, &mut now, &[a, b])?, (b, piece, Took::Taken));
+        eprintln!("rangeproof {} accepted from {b}: kept={} t_ms={}", tail.idx, fetch.progress().1, started.elapsed().as_millis());
+        assert_eq!(next(&source, &mut fetch, &mut now, &[a])?.2, Took::Taken);
+        let expected = source.collect();
+        let checked = fetch.take_state().ok_or_else(|| io::Error::other("archive incomplete"))?;
+        assert_eq!(checked.bitmap.root(), expected.bitmap.root());
+        assert_eq!((&checked.unspent, &checked.outputs, &checked.rangeproofs, &checked.kernels),
+                   (&expected.unspent, &expected.outputs, &expected.rangeproofs, &expected.kernels));
+        let total = fetch.progress().0;
+        drop(fetch);
+        let reopened = opened(dir.path(), archive)?;
+        assert_eq!(reopened.opened().kept, total);
+        assert!(reopened.complete());
+        eprintln!("archive verified and reopened: kept={}/{} t_ms={}", reopened.opened().kept, total, started.elapsed().as_millis());
+
+        let mut live = Live::new(checked).ok_or_else(|| io::Error::other("cannot follow archive"))?;
+        let catch_up = |live: &mut Live, source: &Source| -> TestResult {
+            let first = usize::try_from(live.header().height.saturating_add(1))?;
+            for block in source.blocks.iter().skip(first) {
+                let maturity = Maturity::at(block.header.height, |h| Some(source.blocks.get(usize::try_from(h).ok()?)?.header.clone()));
+                live.apply(block, &block.header, Check::Arrived, maturity).map_err(|e| io::Error::other(format!("{e:?}")))?;
+            }
+            let reference = source.chain.head()?.last_block_h;
+            assert_eq!(live.header().hash(), reference);
+            eprintln!("block height={} wallet={} reference={} t_ms={}",
+                      live.header().height, live.header().hash().to_hex(), reference.to_hex(), started.elapsed().as_millis());
+            Ok(())
+        };
+        catch_up(&mut live, &source)?;
+        assert_eq!(live.header().height, 236);
+        source.grow(1);
+        catch_up(&mut live, &source)?;
+        assert_eq!(live.header().height, 237);
+        Ok(())
+    }
+
+    #[test]
     fn output_assembly_restarts_from_a_clean_file_and_prefers_another_peer() -> TestResult {
         // Two output segments: the first is in the file before the final
         // aggregate check is made. All inputs came from the real segmenter.
@@ -643,6 +753,26 @@ mod assembly_tests {
         assert_eq!(checked.bitmap.root(), expected.bitmap.root());
         assert_eq!(checked.rangeproofs, expected.rangeproofs);
         assert_eq!(checked.kernels, expected.kernels);
+        Ok(())
+    }
+
+    #[test]
+    fn unreadable_piece_can_use_a_peer_from_an_earlier_archive_attempt() -> TestResult {
+        let dir = tempfile::tempdir()?;
+        let source = Source::thin(40);
+        let mut fetch = opened(dir.path(), source.archive())?;
+        let (a, b) = (source_peer(3414), source_peer(3415));
+        let mut now = Instant::now();
+        inject(&mut fetch, 1)?;
+        assert_eq!(next(&source, &mut fetch, &mut now, &[a])?.2, Took::Taken);
+        assert_eq!(next(&source, &mut fetch, &mut now, &[a])?.2, Took::Restarted);
+        let (from, _, took) = next(&source, &mut fetch, &mut now, &[a, b])?;
+        assert_eq!((from, took), (b, Took::Taken));
+        let piece = fetch.wanted().first().copied().ok_or_else(|| io::Error::other("missing output request"))?;
+        fetch.unreadable_once = Some(piece);
+        assert_eq!(next(&source, &mut fetch, &mut now, &[a, b])?, (b, piece, Took::Retry));
+        assert_eq!(next(&source, &mut fetch, &mut now, &[a, b])?, (a, piece, Took::Taken));
+        assert_eq!(fetch.assembly_retries(), 1);
         Ok(())
     }
 

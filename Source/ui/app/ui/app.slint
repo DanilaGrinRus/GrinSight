@@ -1904,6 +1904,8 @@ component PhoneTile inherits Rectangle {
     in property <string> label;
     // 0.5.0: new messages waiting behind the tile
     in property <int> count;
+    // what the tile opened is on the screen
+    in property <bool> selected;
     callback clicked();
     // equal shares of the row, whatever the length of the word
     horizontal-stretch: 1;
@@ -1912,10 +1914,12 @@ component PhoneTile inherits Rectangle {
     height: 72px;
     border-radius: Theme.corner(14px);
     border-width: 1px;
-    border-color: Theme.line;
-    background: tile-touch.pressed ? Theme.soft : Theme.card;
+    border-color: root.selected ? Theme.accent.with-alpha(0.6) : Theme.line;
+    background: tile-touch.pressed || root.selected ? Theme.soft : Theme.card;
     accessible-role: button;
     accessible-label: root.label;
+    accessible-checkable: true;
+    accessible-checked: root.selected;
     accessible-action-default => { root.clicked(); }
     tile-touch := TouchArea { clicked => { root.clicked(); } }
     // from the top, so the signs of a row stand on one line when a word takes two
@@ -1938,6 +1942,9 @@ component PhoneWays inherits HorizontalLayout {
     callback open(int);
     callback connection();
     callback board();
+    // 0.5.1: the address and keys, opened under these tiles
+    in property <bool> details-shown;
+    callback details();
     spacing: 8px;
     // not switched on yet: the press asks for the consent the module needs
     if Marketplace.exchange-available || Marketplace.exchange-enabled: PhoneTile {
@@ -1951,6 +1958,7 @@ component PhoneWays inherits HorizontalLayout {
         count: Marketplace.unseen;
         clicked => { root.board(); }
     }
+    PhoneTile { sign: Icons.contact-card; label: @tr("Receiving details"); selected: root.details-shown; clicked => { root.details(); } }
     PhoneTile { sign: Icons.file-text; label: @tr("Outputs"); clicked => { root.open(13); } }
     PhoneTile { sign: Icons.relay; label: @tr("Connection"); clicked => { root.connection(); } }
 }
@@ -2531,6 +2539,8 @@ component ContactState inherits Text {
 component RecentContacts inherits Card {
     in property <[Contact]> contacts;
     in property <[int]> recent;
+    // A row is 47px high with 5px between rows.
+    private property <int> fits: max(1, floor((rows.height + 5px) / 52px));
     in property <int> picked;
     callback open(int);
     callback chat(int);
@@ -2539,66 +2549,92 @@ component RecentContacts inherits Card {
     VerticalLayout {
         padding: 12px;
         spacing: 5px;
-        alignment: start;
+        // The rows take what the heading leaves.
+        alignment: stretch;
         HorizontalLayout {
+            vertical-stretch: 0;
             spacing: 6px;
             Heading { text: @tr("Recent contacts"); font-size: 18px; font-weight: 700; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
             if root.inline-list: Btn { kind: text; size: S; text: @tr("Contact list"); accessible-label: @tr("Contact list"); horizontal-stretch: 0; clicked => { root.open(14); } }
             IconBtn { sign: Icons.plus; says: @tr("Add a contact"); clicked => { root.open(6); } }
         }
-        if root.contacts.length == 0: Muted { text: @tr("No contacts yet."); font-size: 14px; }
-        for index in root.recent: recent-row := Rectangle {
-            private property <bool> valid: index >= 0 && index < root.contacts.length;
-            private property <Contact> contact: self.valid ? root.contacts[index] : { name: "", initial: "" };
-            private property <length> edit-inset: 5px;
-            visible: self.valid;
+        if root.contacts.length == 0: Muted { text: @tr("No contacts yet."); font-size: 14px; vertical-stretch: 0; }
+        // As many recent contacts as the card has room for.
+        // A viewport takes the room the card leaves, whatever its rows ask.
+        rows := Flickable {
+            interactive: false;
+            vertical-stretch: 1;
             min-height: 47px;
-            border-radius: Theme.corner(9px);
-            border-width: 1px;
-            border-color: contact.unread > 0 ? Theme.accent.with-alpha(0.60) : row-focus.has-focus ? Theme.accent.with-alpha(0.6) : index == root.picked ? Theme.accent.with-alpha(0.26) : transparent;
-            background: contact.unread > 0 ? Theme.accent.with-alpha(0.14) : index == root.picked ? Theme.soft : row-touch.has-hover || row-focus.has-focus ? Theme.accent.with-alpha(0.08) : transparent;
-            accessible-role: button;
-            accessible-label: self.contact.name;
-            accessible-action-default => { if self.valid { root.chat(index); } }
-            HorizontalLayout {
-                padding-left: 5px;
-                padding-right: edit-button.width + recent-row.edit-inset + 6px;
-                spacing: 7px;
-                VerticalLayout {
-                    alignment: center;
-                    Avatar {
-                        letter: contact.initial;
-                        side: 30px;
-                        background: contact.checked && !Theme.dots ? Theme.state-ok.with-alpha(0.18) : Theme.accent.with-alpha(0.16);
+            preferred-height: 47px;
+            max-height: 100000px;
+            min-width: 0px;
+            preferred-width: 0px;
+            max-width: 100000px;
+            horizontal-stretch: 1;
+            content-height: listed.preferred-height;
+            listed := VerticalLayout {
+            x: 0px;
+            y: 0px;
+            width: rows.width;
+            spacing: 5px;
+            alignment: start;
+            for index[at] in root.recent: VerticalLayout {
+                if at < root.fits: recent-row := Rectangle {
+                    private property <bool> valid: index >= 0 && index < root.contacts.length;
+                    private property <Contact> contact: self.valid ? root.contacts[index] : { name: "", initial: "" };
+                    private property <length> edit-inset: 5px;
+                    visible: self.valid;
+                    min-height: 47px;
+                    border-radius: Theme.corner(9px);
+                    border-width: 1px;
+                    border-color: contact.unread > 0 ? Theme.accent.with-alpha(0.60) : row-focus.has-focus ? Theme.accent.with-alpha(0.6) : index == root.picked ? Theme.accent.with-alpha(0.26) : transparent;
+                    background: contact.unread > 0 ? Theme.accent.with-alpha(0.14) : index == root.picked ? Theme.soft : row-touch.has-hover || row-focus.has-focus ? Theme.accent.with-alpha(0.08) : transparent;
+                    accessible-role: button;
+                    accessible-label: self.contact.name;
+                    accessible-action-default => { if self.valid { root.chat(index); } }
+                    HorizontalLayout {
+                        padding-left: 5px;
+                        padding-right: edit-button.width + recent-row.edit-inset + 6px;
+                        spacing: 7px;
+                        VerticalLayout {
+                            alignment: center;
+                            Avatar {
+                                letter: contact.initial;
+                                side: 30px;
+                                background: contact.checked && !Theme.dots ? Theme.state-ok.with-alpha(0.18) : Theme.accent.with-alpha(0.16);
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            Text { text: contact.mismatch ? contact.name + " !" : contact.checked ? contact.name + " ✓" : contact.name; color: Theme.text; font-size: 15px; font-weight: 600; overflow: elide; }
+                            Text { text: contact.last; color: contact.attention ? Theme.warn : contact.unread > 0 ? Theme.text : Theme.muted; font-size: 13px; overflow: elide; }
+                        }
+                        if contact.unread > 0: VerticalLayout {
+                            alignment: center;
+                            unread-count := CountBadge { count: contact.unread; }
+                        }
+                    }
+                    row-focus := FocusScope {
+                        key-pressed(event) => {
+                            if (event.text == " " || event.text == "\n") { root.chat(index); return accept; }
+                            reject
+                        }
+                    }
+                    row-touch := TouchArea { mouse-cursor: pointer; clicked => { row-focus.focus(); root.chat(index); } }
+                    edit-button := IconBtn {
+                        x: parent.width - self.width - recent-row.edit-inset;
+                        y: (parent.height - self.height) / 2;
+                        sign: Icons.edit;
+                        says: @tr("Change the contact's details") + " · " + contact.name;
+                        clicked => { root.edit(index); }
                     }
                 }
-                VerticalLayout {
-                    alignment: center;
-                    horizontal-stretch: 1;
-                    Text { text: contact.mismatch ? contact.name + " !" : contact.checked ? contact.name + " ✓" : contact.name; color: Theme.text; font-size: 15px; font-weight: 600; overflow: elide; }
-                    Text { text: contact.last; color: contact.attention ? Theme.warn : contact.unread > 0 ? Theme.text : Theme.muted; font-size: 13px; overflow: elide; }
-                }
-                if contact.unread > 0: VerticalLayout {
-                    alignment: center;
-                    unread-count := CountBadge { count: contact.unread; }
-                }
             }
-            row-focus := FocusScope {
-                key-pressed(event) => {
-                    if (event.text == " " || event.text == "\n") { root.chat(index); return accept; }
-                    reject
-                }
-            }
-            row-touch := TouchArea { mouse-cursor: pointer; clicked => { row-focus.focus(); root.chat(index); } }
-            edit-button := IconBtn {
-                x: parent.width - self.width - recent-row.edit-inset;
-                y: (parent.height - self.height) / 2;
-                sign: Icons.edit;
-                says: @tr("Change the contact's details") + " · " + contact.name;
-                clicked => { root.edit(index); }
             }
         }
         if !root.inline-list: HorizontalLayout {
+            vertical-stretch: 0;
             alignment: start;
             Btn { kind: text; size: S; text: @tr("Contact list"); clicked => { root.open(14); } }
         }
@@ -2813,11 +2849,43 @@ component GlauxSheet inherits Sheet {
     property <string> peer-invite;
     property <int> invite-days: 7;
     property <bool> listing-invitations;
+    // The listener's own addresses: shown when chosen, or when already set by hand.
+    property <bool> by-hand: Glaux.known && !Glaux.auto && Glaux.listen != "";
+    property <string> stun-servers: Glaux.stun;
     property <int> added: Glaux.added;
     property <bool> reviewed: root.peer-invite == Glaux.reviewed-invite && Glaux.check-code != "" && Glaux.reviewed-endpoint != "";
     changed added => { root.peer-name = ""; root.peer-invite = ""; }
-    Muted { text: @tr("Direct IP connection without relays or discovery: your contact sees your IP. Both wallets must be unlocked and online. Locking the wallet closes the listener."); wrap: word-wrap; }
-    Text { text: !Glaux.known ? @tr("Listener state unknown") : Glaux.enabled ? @tr("Listening") + " · " + Glaux.listen : @tr("Listener off"); color: Glaux.enabled ? Theme.state-ok : Theme.muted; wrap: word-wrap; }
+    Muted { text: @tr("A direct connection between two wallets, without Tor or relays: your contact sees your IP address. The wallet finds an address your contact can reach and opens a port on your router if it allows that. Both wallets must be unlocked and online; locking the wallet closes the listener."); wrap: word-wrap; }
+    Text { text: !Glaux.known ? @tr("Listener state unknown") : Glaux.enabled ? @tr("Listening") + (Glaux.auto ? "" : " · " + Glaux.listen) : @tr("Listener off"); color: Glaux.enabled ? Theme.state-ok : Theme.muted; wrap: word-wrap; }
+    if Glaux.enabled && Glaux.auto: Muted {
+        text: Glaux.reach == "searching" ? @tr("Looking for an address your contact can reach…")
+            : Glaux.reach == "public" ? @tr("Your address is open to contacts") + ": " + Glaux.advertise
+            : Glaux.reach == "router" ? @tr("Your router opened a port") + ": " + Glaux.advertise
+            : Glaux.reach == "ipv6" ? @tr("Public IPv6 address") + ": " + Glaux.advertise + ". " + @tr("Your router may still block calls from outside: try it with a contact.")
+            : Glaux.reach == "local" ? @tr("Only your local network") + ": " + Glaux.advertise + ". " + @tr("Contacts outside your network cannot reach you: allow UPnP or NAT-PMP on your router, or set the address by hand.")
+            : @tr("No address found. Set the address by hand.");
+        color: (Glaux.reach == "public" || Glaux.reach == "router") ? Theme.state-ok : Glaux.reach == "searching" ? Theme.muted : Theme.warn;
+        wrap: word-wrap;
+    }
+    if Glaux.enabled && Glaux.auto && Glaux.also != "": Muted {
+        text: @tr("Also in the invitation") + ": " + Glaux.also; wrap: word-wrap;
+    }
+    if Glaux.enabled && Glaux.auto: Muted {
+        text: @tr("Contacts in the same local network are found by themselves."); wrap: word-wrap;
+    }
+    if Glaux.enabled && Glaux.auto && Glaux.punch != "" && Glaux.punch != "off": Muted {
+        text: Glaux.punch == "ready" ? @tr("NAT punching is ready: when no address answers, the wallets agree over Nostr and connect directly over UDP") + " (" + Glaux.outside-udp + ")."
+            : Glaux.punch == "no_contacts" ? @tr("NAT punching is ready for contacts whose invitation was made by version 0.5.1 or later.")
+            : Glaux.punch == "no_signal" ? @tr("NAT punching waits for the Nostr connection.")
+            : Glaux.punch == "no_stun" ? @tr("No STUN server answered, so NAT punching is not available now.")
+            : @tr("NAT punching needs Nostr, which is switched off.");
+        color: Glaux.punch == "ready" || Glaux.punch == "no_contacts" ? Theme.muted : Theme.warn;
+        wrap: word-wrap;
+    }
+    if Glaux.enabled && Glaux.auto && Glaux.carrier-nat: Muted {
+        text: @tr("Your provider shares one outside address among many customers, so a port on your router does not help.");
+        color: Theme.warn; wrap: word-wrap;
+    }
     if Glaux.inbox-issue == "inbox_read_retry": Muted { text: @tr("GlauxMail could not read an inbox file. It will retry."); color: Theme.warn; wrap: word-wrap; }
     if Glaux.damaged-inbox: VerticalLayout {
         spacing: 4px;
@@ -2825,10 +2893,23 @@ component GlauxSheet inherits Sheet {
         Btn { text: @tr("Archive damaged messages"); clicked => { if (!Glaux.busy) { Glaux.archive-damaged(); } } }
     }
     if Glaux.problem != "" && Glaux.inbox-issue == "": Muted { text: Glaux.problem; color: Theme.warn; wrap: word-wrap; }
-    Field { label: @tr("Listen address (numeric IP:port)"); hint: "127.0.0.1:3418"; text <=> root.listen; }
-    Field { label: @tr("Invitation address (required for a wildcard listen address)"); hint: "192.168.1.2:3418"; text <=> root.advertised; }
-    if Glaux.known: Btn { kind: primary; size: L; text: Glaux.enabled ? @tr("Apply listener settings") : @tr("Enable listener"); clicked => { if (!Glaux.busy) { Glaux.configure(true, root.listen, root.advertised); } } }
-    if !Glaux.known || Glaux.enabled: Btn { text: @tr("Stop listener"); clicked => { if (!Glaux.busy) { Glaux.configure(false, Glaux.listen, Glaux.advertise); } } }
+    if Glaux.known && !Glaux.enabled: Btn { kind: primary; size: L; text: @tr("Enable listener"); clicked => { if (!Glaux.busy) { Glaux.configure(true, root.by-hand ? root.listen : "", root.by-hand ? root.advertised : ""); } } }
+    if !Glaux.known || Glaux.enabled: Btn { text: @tr("Stop listener"); clicked => { if (!Glaux.busy) { Glaux.configure(false, Glaux.auto ? "" : Glaux.listen, Glaux.auto ? "" : Glaux.advertise); } } }
+    if Glaux.known: ToggleChip {
+        text: @tr("Set the address by hand");
+        selected: root.by-hand;
+        min-width: 0px;
+        clicked => {
+            root.by-hand = !root.by-hand;
+            // Back to finding the address itself while it runs.
+            if (!root.by-hand && Glaux.enabled && !Glaux.auto && !Glaux.busy) { Glaux.configure(true, "", ""); }
+        }
+    }
+    if root.by-hand: Field { label: @tr("Listen address (numeric IP:port)"); hint: "0.0.0.0:3418"; text <=> root.listen; }
+    if root.by-hand: Field { label: @tr("Invitation address (required for a wildcard listen address)"); hint: "203.0.113.5:3418"; text <=> root.advertised; }
+    if root.by-hand && Glaux.enabled: Btn { kind: primary; text: @tr("Apply listener settings"); clicked => { if (!Glaux.busy) { Glaux.configure(true, root.listen, root.advertised); } } }
+    if root.by-hand: Field { label: @tr("Your STUN servers, host:port, comma-separated (empty: public ones)"); hint: "stun.example.org:3478"; text <=> root.stun-servers; }
+    if root.by-hand: Btn { text: @tr("Save STUN servers"); clicked => { if (!Glaux.busy) { Glaux.save-stun(root.stun-servers); } } }
     if Settings.by-hand && Glaux.enabled: Btn { text: @tr("Allow delivery to contacts"); clicked => { Settings.by-hand = false; Settings.save(); } }
     if Glaux.enabled: VerticalLayout {
         spacing: 6px;
@@ -3477,6 +3558,8 @@ component Dashboard inherits Rectangle {
     private property <bool> in-main: !Device.phone || root.phone-tab == 0;
     private property <bool> in-contacts: !Device.phone || root.phone-tab == 2;
     private property <bool> in-more: !Device.phone || root.phone-tab == 3;
+    // 0.5.1: «My details» opened on the phone's wallet tab
+    in-out property <bool> phone-details;
     private property <[ContactPayment]> no-payments;
     // with several wallets side by side the header says which one is open
     private property <string> shown-name: Wallets.list.length > 1 || Wallets.current > 1 ? @tr("Wallet {}", Wallets.current) : root.wallet-name;
@@ -3840,6 +3923,8 @@ component Dashboard inherits Rectangle {
                 // a phone keeps the three latest: a list scrolled inside the scrolled page would catch the finger
                 if root.in-main: OpsCard { ops: root.ops; carded: root.op-carded; all => { root.all-ops(); } show(i) => { root.op-show(i); } }
                 if Device.phone && root.phone-tab == 0: PhoneWays {
+                    details-shown: root.phone-details;
+                    details => { root.phone-details = !root.phone-details; }
                     open(n) => { root.open(n); }
                     connection => { root.link-open = true; }
                     board => { root.phone-tab = 2; Marketplace.pick(1); }
@@ -3855,7 +3940,7 @@ component Dashboard inherits Rectangle {
                     problems => { root.open(19); }
                     lock => { root.leave(); }
                 }
-                if root.in-more: RequisitesCard {
+                if root.in-more || (Device.phone && root.phone-tab == 0 && root.phone-details): RequisitesCard {
                     narrow: true;
                     address-columns: 4;
                     address-groups: root.address-groups;

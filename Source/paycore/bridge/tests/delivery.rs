@@ -1412,6 +1412,27 @@ fn replies_from_the_wrong_place_or_time_are_refused() -> TestResult {
     Ok(())
 }
 
+#[test]
+fn unattended_receive_is_on_by_default_unless_the_owner_chose() -> TestResult {
+    let World { mut b, .. } = world(false)?;
+    let since = |w: &mut Wallet| -> TestResult<Value> {
+        Ok(w.rpc("paycore.info", json!({}))?.checked()?.get("auto_receive_since").cloned().unwrap_or(Value::Null))
+    };
+    assert_eq!(since(&mut b)?, Value::Null);
+    b.b.as_mut().checked()?.set_auto_receive_default(true);
+    b.rpc("paycore.delivery.receive", json!({}))?.checked()?;
+    assert!(since(&mut b)?.is_u64(), "a profile whose owner never chose receives by itself");
+    // The owner switches it off: that choice stays, also after a restart.
+    b.rpc("paycore.receive.set_auto", json!({"on": false}))?.checked()?;
+    b.rpc("paycore.delivery.receive", json!({}))?.checked()?;
+    assert_eq!(since(&mut b)?, Value::Null);
+    b.restart()?;
+    b.b.as_mut().checked()?.set_auto_receive_default(true);
+    b.rpc("paycore.delivery.receive", json!({}))?.checked()?;
+    assert_eq!(since(&mut b)?, Value::Null);
+    Ok(())
+}
+
 /// With unattended receive off, an incoming payment waits for the user and
 /// the approved reply goes back through the mailbox.
 #[test]

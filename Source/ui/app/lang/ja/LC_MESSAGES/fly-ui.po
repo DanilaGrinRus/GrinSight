@@ -6752,3 +6752,74 @@ msgstr "掲示に新しいメッセージがあります"
 
 msgid "Board and exchange"
 msgstr "掲示板と取引所"
+
+msgid "A direct connection between two wallets, without Tor or relays: your contact sees your IP address. The wallet finds an address your contact can reach and opens a port on your router if it allows that. Both wallets must be unlocked and online; locking the wallet closes the listener."
+msgstr "Tor や中継を使わない、2 つのウォレットの直接接続です。相手にはあなたの IP アドレスが見えます。ウォレットは相手が接続できるアドレスを自動で探し、ルーターが許可すればポートを開きます。両方のウォレットがロック解除されオンラインである必要があります。ロックすると受信は閉じます。"
+
+msgid "Looking for an address your contact can reach…"
+msgstr "相手が接続できるアドレスを探しています…"
+
+msgid "Your address is open to contacts"
+msgstr "あなたのアドレスは相手から接続できます"
+
+msgid "Your router opened a port"
+msgstr "ルーターがポートを開きました"
+
+msgid "Public IPv6 address"
+msgstr "公開 IPv6 アドレス"
+
+msgid "Your router may still block calls from outside: try it with a contact."
+msgstr "ルーターが外部からの接続を遮断している場合があります。相手と試してください。"
+
+msgid "Only your local network"
+msgstr "ローカルネットワークのみ"
+
+msgid "Contacts outside your network cannot reach you: allow UPnP or NAT-PMP on your router, or set the address by hand."
+msgstr "ネットワーク外の相手は接続できません。ルーターで UPnP か NAT-PMP を許可するか、アドレスを手動で設定してください。"
+
+msgid "No address found. Set the address by hand."
+msgstr "アドレスが見つかりません。手動で設定してください。"
+
+msgid "Your provider shares one outside address among many customers, so a port on your router does not help."
+msgstr "プロバイダーが 1 つの外部アドレスを多くの利用者で共有しているため、ルーターのポートは役に立ちません。"
+
+msgid "Set the address by hand"
+msgstr "アドレスを手動で設定"
+
+#. runtime
+msgid "The wallet is still looking for an address your contact can reach. Try again in a few seconds."
+msgstr "相手が接続できるアドレスをまだ探しています。数秒後にもう一度お試しください。"
+
+msgid "Also in the invitation"
+msgstr "招待に含まれる他のアドレス"
+
+msgid "Contacts in the same local network are found by themselves."
+msgstr "同じローカルネットワーク内の相手は自動で見つかります。"
+
+msgid "NAT punching is ready: when no address answers, the wallets agree over Nostr and connect directly over UDP"
+msgstr "NAT 越えの準備ができました。どのアドレスも応答しないとき、ウォレットは Nostr で合意し UDP で直接接続します"
+
+msgid "NAT punching is ready for contacts whose invitation was made by version 0.5.1 or later."
+msgstr "NAT 越えは、バージョン 0.5.1 以降で作られた招待の相手と使えます。"
+
+msgid "NAT punching waits for the Nostr connection."
+msgstr "NAT 越えは Nostr への接続を待っています。"
+
+msgid "No STUN server answered, so NAT punching is not available now."
+msgstr "STUN サーバーが応答しないため、今は NAT 越えを使えません。"
+
+msgid "NAT punching needs Nostr, which is switched off."
+msgstr "NAT 越えには Nostr が必要ですが、オフになっています。"
+
+msgid "Your STUN servers, host:port, comma-separated (empty: public ones)"
+msgstr "自分の STUN サーバー（host:port、カンマ区切り。空なら公開サーバー）"
+
+msgid "Save STUN servers"
+msgstr "STUN サーバーを保存"
+
+#. runtime
+msgid "Give up to three STUN servers as host:port."
+msgstr "STUN サーバーを host:port の形で 3 つまで指定してください。"
+
+msgid "Receiving details"
+msgstr "受取情報"

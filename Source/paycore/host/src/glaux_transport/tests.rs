@@ -19,6 +19,8 @@ fn peer(i: &GlauxIdentity, endpoint: SocketAddr) -> GlauxPeer {
         key: i.key(),
         recipient: i.recipient(),
         endpoint,
+        also: Vec::new(),
+        signal: None,
     }
 }
 fn receipt(mut attempt: impl FnMut() -> TestResult<Published>) -> TestResult<Published> {
@@ -91,7 +93,7 @@ fn receipt_requires_remote_durable_storage_and_binds_both_contact_and_event() ->
         let contacts = contacts(&c2, vec![peer(&a2, ax)]).checked()?;
         for wrong_sender in [true, false] {
             let mut net = Connection {
-                stream: fake.accept().checked()?.0,
+                link: Link::Tcp(fake.accept().checked()?.0),
                 deadline: Instant::now() + IO_BUDGET,
             };
             let ciphertext = net.frame().checked()?;
@@ -413,7 +415,7 @@ fn first_frame_deadline_is_measured_from_accept_even_when_a_worker_starts_late()
     let contacts = contacts(&a, vec![peer(&b, addr)]).checked()?;
     let mail = a.data(contacts.get(&b.key()).checked()?, "ordinary text").checked()?;
     let mut caller = Connection {
-        stream: TcpStream::connect(addr).checked()?,
+        link: Link::Tcp(TcpStream::connect(addr).checked()?),
         deadline: Instant::now() + IO_BUDGET,
     };
     let (socket, _) = listener.accept().checked()?;
@@ -449,5 +451,112 @@ fn removed_contact_cannot_send_a_first_frame_to_the_same_listener() -> TestResul
     let permitted = c.seal(&bob.key(), "GSTEXT1\nunchanged contact").checked()?;
     assert_eq!(receipt(|| Ok(c.publish_chat(&permitted)))?, Published::Accepted);
     assert!(b.owns_incoming(&permitted.event_id).checked()?);
+    Ok(())
+}
+
+#[test]
+fn a_contact_is_reached_where_it_was_heard_then_at_every_signed_address() -> TestResult {
+    let (a, b) = (identity(41)?, identity(42)?);
+    let dir = tempdir().checked()?;
+    let dead = reserve()?;
+    let live = TcpListener::bind("127.0.0.1:0").checked()?;
+    let alive = live.local_addr().checked()?;
+    let mut contact = peer(&b, dead);
+    contact.also = vec![alive];
+    let mailbox = GlauxMailbox::start(a.clone(), reserve()?, vec![contact.clone()], dir.path()).checked()?;
+    let peers = mailbox.peers().checked()?;
+    let known = peers.get(&b.key()).checked()?;
+    assert_eq!(mailbox.shared.routes(&b.key(), known), vec![dead, alive]);
+    // The first address is silent: the next one answers.
+    let dialed = GlauxMailbox::connect(None, b.key(), mailbox.shared.routes(&b.key(), known), b.recipient()).checked()?;
+    assert_eq!(dialed.endpoint, alive);
+    assert!(mailbox.shared.may_use(&b.key(), known, alive));
+    let heard = SocketAddr::from(([192, 168, 7, 9], 4100));
+    assert!(!mailbox.shared.may_use(&b.key(), known, heard));
+    mailbox.shared.nearby.lock().checked()?.insert(b.key(), (heard, Instant::now()));
+    assert_eq!(mailbox.shared.routes(&b.key(), known), vec![heard, dead, alive]);
+    assert!(mailbox.shared.may_use(&b.key(), known, heard));
+    // More than three extra addresses, or a repeated one, is not a contact.
+    let mut crowded = contact.clone();
+    crowded.also = (1..=4).map(|n| SocketAddr::from(([10, 0, 0, n], 4000))).collect();
+    assert!(contacts(&a, vec![crowded]).is_err());
+    let mut repeated = contact;
+    repeated.also = vec![dead];
+    assert!(contacts(&a, vec![repeated]).is_err());
+    Ok(())
+}
+
+#[test]
+fn a_message_goes_through_a_punched_path_when_no_tcp_address_answers() -> TestResult {
+    let (a, b) = (identity(51)?, identity(52)?);
+    let (ad, bd) = (tempdir().checked()?, tempdir().checked()?);
+    let (ax, bx, dead) = (reserve()?, reserve()?, reserve()?);
+    let mut sender = GlauxMailbox::start_on(a.clone(), &[ax], vec![peer(&b, dead)], ad.path(), None, Some(Vec::new())).checked()?;
+    let mut receiver = GlauxMailbox::start_on(b.clone(), &[bx], vec![peer(&a, dead)], bd.path(), None, Some(Vec::new())).checked()?;
+    let (to_a, to_b) = (sender.punch().checked()?, receiver.punch().checked()?);
+    // Both "outside" addresses are this computer's loopback, UDP on the listener's port.
+    to_a.set_outside(SocketAddr::from(([127, 0, 0, 1], ax.port())));
+    to_b.set_outside(SocketAddr::from(([127, 0, 0, 1], bx.port())));
+    to_a.set_ready(true);
+    to_b.set_ready(true);
+    let e = sender.seal(&b.key(), "over a punched path").checked()?;
+    let limit = Instant::now().checked_add(Duration::from_secs(30)).checked()?;
+    let mut result = Published::Busy;
+    while Instant::now() < limit {
+        // What the signal channel would carry over Nostr.
+        for signal in to_a.take_signals() {
+            if let Signal::Offer { to, session, outside } = signal {
+                assert_eq!(to, b.key());
+                assert!(receiver.accept_punch(a.key(), session, outside));
+            }
+        }
+        for signal in to_b.take_signals() {
+            if let Signal::Answer { to, session, outside } = signal {
+                assert_eq!(to, a.key());
+                to_a.answered(b.key(), session, outside);
+            }
+        }
+        result = sender.publish_chat(&e);
+        if result != Published::Busy {
+            break;
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(result, Published::Accepted);
+    let got = receiver.next_incoming().checked()?;
+    assert_eq!(got.text, "over a punched path");
+    receiver.done(&got.id);
+    // A payment takes the same way: the dial is punched, the frame written after.
+    let payment = sender.seal(&b.key(), "S1 over a punched path").checked()?;
+    let limit = Instant::now().checked_add(Duration::from_secs(30)).checked()?;
+    let mut result = Published::Busy;
+    while Instant::now() < limit {
+        for signal in to_a.take_signals() {
+            if let Signal::Offer { session, outside, .. } = signal {
+                assert!(receiver.accept_punch(a.key(), session, outside));
+            }
+        }
+        for signal in to_b.take_signals() {
+            if let Signal::Answer { session, outside, .. } = signal {
+                to_a.answered(b.key(), session, outside);
+            }
+        }
+        result = sender.publish(&payment);
+        if result != Published::Busy {
+            break;
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(result, Published::Accepted);
+    // The inbox is read on the receiver's own pace: give it a moment.
+    let until = Instant::now().checked_add(Duration::from_secs(3)).checked()?;
+    let mut arrived = receiver.next_incoming();
+    while arrived.is_none() && Instant::now() < until {
+        thread::sleep(Duration::from_millis(20));
+        arrived = receiver.next_incoming();
+    }
+    assert_eq!(arrived.checked()?.text, "S1 over a punched path");
+    // A stranger cannot ask for a punched path.
+    assert!(!receiver.accept_punch([9; 32], [1; 16], SocketAddr::from(([127, 0, 0, 1], ax.port()))));
     Ok(())
 }

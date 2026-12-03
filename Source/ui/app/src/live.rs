@@ -1322,9 +1322,7 @@ fn gather_from(
     mut call: impl FnMut(&str, Value) -> Result<Value, CallError>,
 ) -> View {
     let mut view = View { testnet: known, ..View::default() };
-    if cfg!(windows) {
-        view.glaux = call("host.glaux.status", json!({})).ok().and_then(glaux::Status::read);
-    }
+    view.glaux = call("host.glaux.status", json!({})).ok().and_then(glaux::Status::read);
     view.sync.tor_off = crate::tor_off();
     view.sync.nostr_off = crate::nostr_off();
     if let Ok(info) = call("paycore.info", json!({})) {
@@ -2769,7 +2767,8 @@ fn apply(app: &App, mut view: View) {
         app.set_unread_contacts(rows.iter().map(|c| c.unread).fold(0, i32::saturating_add));
         app.set_contacts(model(rows));
         activity.sort_unstable();
-        app.set_recent_contacts(model(activity.into_iter().take(2).map(|(_, _, index)| index).collect()));
+        // More than ever fit: the card shows as many as it has room for.
+        app.set_recent_contacts(model(activity.into_iter().take(8).map(|(_, _, index)| index).collect()));
         let chat_index = open_chat.as_ref()
             .and_then(|key| contacts.iter().position(|contact| &contact.key == key))
             .and_then(|index| i32::try_from(index).ok())

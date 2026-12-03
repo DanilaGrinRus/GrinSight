@@ -6752,3 +6752,74 @@ msgstr "게시물에 새 메시지가 있습니다"
 
 msgid "Board and exchange"
 msgstr "게시판과 거래소"
+
+msgid "A direct connection between two wallets, without Tor or relays: your contact sees your IP address. The wallet finds an address your contact can reach and opens a port on your router if it allows that. Both wallets must be unlocked and online; locking the wallet closes the listener."
+msgstr "Tor나 중계 없이 두 지갑을 직접 연결합니다. 상대방에게 내 IP 주소가 보입니다. 지갑이 상대방이 접속할 수 있는 주소를 스스로 찾고, 공유기가 허용하면 포트를 엽니다. 두 지갑 모두 잠금 해제된 채 온라인이어야 하며, 지갑을 잠그면 수신이 닫힙니다."
+
+msgid "Looking for an address your contact can reach…"
+msgstr "상대방이 접속할 수 있는 주소를 찾는 중…"
+
+msgid "Your address is open to contacts"
+msgstr "내 주소로 상대방이 접속할 수 있습니다"
+
+msgid "Your router opened a port"
+msgstr "공유기가 포트를 열었습니다"
+
+msgid "Public IPv6 address"
+msgstr "공인 IPv6 주소"
+
+msgid "Your router may still block calls from outside: try it with a contact."
+msgstr "공유기가 외부 접속을 막을 수도 있습니다. 상대방과 시험해 보세요."
+
+msgid "Only your local network"
+msgstr "로컬 네트워크만"
+
+msgid "Contacts outside your network cannot reach you: allow UPnP or NAT-PMP on your router, or set the address by hand."
+msgstr "내 네트워크 밖의 상대방은 접속할 수 없습니다. 공유기에서 UPnP나 NAT-PMP를 허용하거나 주소를 직접 입력하세요."
+
+msgid "No address found. Set the address by hand."
+msgstr "주소를 찾지 못했습니다. 직접 입력하세요."
+
+msgid "Your provider shares one outside address among many customers, so a port on your router does not help."
+msgstr "통신사가 외부 주소 하나를 여러 고객과 공유하므로 공유기 포트로는 해결되지 않습니다."
+
+msgid "Set the address by hand"
+msgstr "주소 직접 입력"
+
+#. runtime
+msgid "The wallet is still looking for an address your contact can reach. Try again in a few seconds."
+msgstr "상대방이 접속할 수 있는 주소를 아직 찾는 중입니다. 몇 초 후 다시 시도하세요."
+
+msgid "Also in the invitation"
+msgstr "초대에 함께 들어가는 주소"
+
+msgid "Contacts in the same local network are found by themselves."
+msgstr "같은 로컬 네트워크의 상대방은 자동으로 찾습니다."
+
+msgid "NAT punching is ready: when no address answers, the wallets agree over Nostr and connect directly over UDP"
+msgstr "NAT 통과 준비 완료: 어떤 주소도 응답하지 않으면 지갑끼리 Nostr로 합의하고 UDP로 직접 연결합니다"
+
+msgid "NAT punching is ready for contacts whose invitation was made by version 0.5.1 or later."
+msgstr "NAT 통과는 0.5.1 이상에서 만든 초대를 가진 상대와 쓸 수 있습니다."
+
+msgid "NAT punching waits for the Nostr connection."
+msgstr "NAT 통과가 Nostr 연결을 기다립니다."
+
+msgid "No STUN server answered, so NAT punching is not available now."
+msgstr "STUN 서버가 응답하지 않아 지금은 NAT 통과를 쓸 수 없습니다."
+
+msgid "NAT punching needs Nostr, which is switched off."
+msgstr "NAT 통과에는 Nostr가 필요한데 꺼져 있습니다."
+
+msgid "Your STUN servers, host:port, comma-separated (empty: public ones)"
+msgstr "내 STUN 서버, host:port, 쉼표로 구분(비우면 공용 서버)"
+
+msgid "Save STUN servers"
+msgstr "STUN 서버 저장"
+
+#. runtime
+msgid "Give up to three STUN servers as host:port."
+msgstr "STUN 서버를 host:port 형식으로 최대 세 개까지 입력하세요."
+
+msgid "Receiving details"
+msgstr "받는 정보"

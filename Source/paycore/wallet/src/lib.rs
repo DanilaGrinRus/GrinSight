@@ -2345,6 +2345,11 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         self.commit_plain(Event::AutoReceive { on })
     }
 
+    /// Whether the owner has ever switched unattended receive on or off.
+    pub fn auto_receive_chosen(&self) -> bool {
+        self.st.auto_receive_chosen
+    }
+
     /// Height from which completeness rests on scanning, if unattended
     /// receive is on.
     pub fn auto_receive_since(&self) -> Option<u64> {

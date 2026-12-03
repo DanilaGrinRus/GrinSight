@@ -6752,3 +6752,74 @@ msgstr "Nouveau message à propos d’une annonce"
 
 msgid "Board and exchange"
 msgstr "Annonces et bourse"
+
+msgid "A direct connection between two wallets, without Tor or relays: your contact sees your IP address. The wallet finds an address your contact can reach and opens a port on your router if it allows that. Both wallets must be unlocked and online; locking the wallet closes the listener."
+msgstr "Une connexion directe entre deux portefeuilles, sans Tor ni relais : votre contact voit votre adresse IP. Le portefeuille trouve lui-même une adresse où votre contact peut vous joindre et ouvre un port sur votre routeur s’il le permet. Les deux portefeuilles doivent être déverrouillés et en ligne ; verrouiller le portefeuille ferme l’écoute."
+
+msgid "Looking for an address your contact can reach…"
+msgstr "Recherche d’une adresse où votre contact peut vous joindre…"
+
+msgid "Your address is open to contacts"
+msgstr "Votre adresse est joignable par vos contacts"
+
+msgid "Your router opened a port"
+msgstr "Votre routeur a ouvert un port"
+
+msgid "Public IPv6 address"
+msgstr "Adresse IPv6 publique"
+
+msgid "Your router may still block calls from outside: try it with a contact."
+msgstr "Votre routeur peut encore bloquer les appels de l’extérieur : essayez avec un contact."
+
+msgid "Only your local network"
+msgstr "Seulement votre réseau local"
+
+msgid "Contacts outside your network cannot reach you: allow UPnP or NAT-PMP on your router, or set the address by hand."
+msgstr "Les contacts hors de votre réseau ne peuvent pas vous joindre : autorisez UPnP ou NAT-PMP sur votre routeur, ou saisissez l’adresse à la main."
+
+msgid "No address found. Set the address by hand."
+msgstr "Aucune adresse trouvée. Saisissez-la à la main."
+
+msgid "Your provider shares one outside address among many customers, so a port on your router does not help."
+msgstr "Votre fournisseur partage une même adresse extérieure entre de nombreux clients : un port sur votre routeur n’aide pas."
+
+msgid "Set the address by hand"
+msgstr "Saisir l’adresse à la main"
+
+#. runtime
+msgid "The wallet is still looking for an address your contact can reach. Try again in a few seconds."
+msgstr "Le portefeuille cherche encore une adresse où votre contact peut vous joindre. Réessayez dans quelques secondes."
+
+msgid "Also in the invitation"
+msgstr "Aussi dans l’invitation"
+
+msgid "Contacts in the same local network are found by themselves."
+msgstr "Les contacts du même réseau local sont trouvés d’eux-mêmes."
+
+msgid "NAT punching is ready: when no address answers, the wallets agree over Nostr and connect directly over UDP"
+msgstr "Perçage NAT prêt : si aucune adresse ne répond, les portefeuilles se mettent d’accord via Nostr et se connectent directement en UDP"
+
+msgid "NAT punching is ready for contacts whose invitation was made by version 0.5.1 or later."
+msgstr "Le perçage NAT fonctionne avec les contacts dont l’invitation vient de la version 0.5.1 ou plus récente."
+
+msgid "NAT punching waits for the Nostr connection."
+msgstr "Le perçage NAT attend la connexion Nostr."
+
+msgid "No STUN server answered, so NAT punching is not available now."
+msgstr "Aucun serveur STUN n’a répondu : le perçage NAT n’est pas disponible pour l’instant."
+
+msgid "NAT punching needs Nostr, which is switched off."
+msgstr "Le perçage NAT a besoin de Nostr, qui est désactivé."
+
+msgid "Your STUN servers, host:port, comma-separated (empty: public ones)"
+msgstr "Vos serveurs STUN, host:port, séparés par des virgules (vide : publics)"
+
+msgid "Save STUN servers"
+msgstr "Enregistrer les serveurs STUN"
+
+#. runtime
+msgid "Give up to three STUN servers as host:port."
+msgstr "Indiquez jusqu’à trois serveurs STUN au format host:port."
+
+msgid "Receiving details"
+msgstr "Coordonnées"
