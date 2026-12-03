@@ -197,6 +197,9 @@ struct HostParams {
     new_password: Option<Secret>,
     #[serde(default)]
     mnemonic: Option<Secret>,
+    /// 0.5.0 `host.identity.import`: the message key brought from another wallet.
+    #[serde(default)]
+    nsec: Option<Secret>,
     #[serde(default)]
     network: Option<String>,
     #[serde(default)]
@@ -768,6 +771,36 @@ fn creation_password(p: &HostParams, setup: &Setup) -> Result<Zeroizing<Vec<u8>>
 
 fn short_password(p: &Option<Secret>) -> bool {
     p.as_ref().is_some_and(|Secret(text)| text.chars().count() < profile::MIN_NEW_PASSWORD_CHARS)
+}
+
+/// 0.5.0: the message key (Nostr identity) leaves or enters the wallet only
+/// for the password, as the 24 words are shown. The window asks the host;
+/// these two requests of the wallet process are not taken from it directly.
+pub(crate) fn identity_direct(method: &str) -> bool {
+    matches!(method, "paycore.identity.export" | "paycore.identity.import")
+}
+
+/// The request to the wallet process behind `host.identity.export` or
+/// `host.identity.import`, put together without a JSON tree so that the
+/// key leaves no copy but this line. An imported key replaces the present
+/// one, whose public key the wallet remembers.
+pub(crate) fn identity_request(id: &Value, p: &HostParams, import: bool) -> Result<Zeroizing<String>, HostFail> {
+    if !import {
+        return Ok(Zeroizing::new(format!(
+            "{{\"jsonrpc\":\"2.0\",\"id\":{id},\"method\":\"paycore.identity.export\",\"params\":{{}}}}"
+        )));
+    }
+    let Some(Secret(said)) = &p.nsec else {
+        return Err(bad_params("nsec: missing"));
+    };
+    let nsec = Zeroizing::new(said.trim().to_ascii_lowercase());
+    if nsec.len() > 128 || !nsec.starts_with("nsec1") || !nsec.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit()) {
+        return Err(bad_params("nsec"));
+    }
+    Ok(Zeroizing::new(format!(
+        "{{\"jsonrpc\":\"2.0\",\"id\":{id},\"method\":\"paycore.identity.import\",\"params\":{{\"nsec\":\"{}\",\"replace\":true}}}}",
+        nsec.as_str()
+    )))
 }
 
 /// The answer that carries the recovery phrase, put together without a
@@ -1361,6 +1394,19 @@ impl Host {
                     Err(e) => Err(e),
                 }
             }
+            "host.identity.export" | "host.identity.import" => {
+                let asked = password(&p.password, "password")
+                    .and_then(|pass| self.profile_for_session(&pass))
+                    .and_then(|_| identity_request(id, &p, method == "host.identity.import"))
+                    .and_then(|line| match &self.runner {
+                        None => Err(fail(-32040, "locked", "")),
+                        Some(wallet) => wallet.runner.call(&line).map_err(HostFail::from),
+                    });
+                match asked {
+                    Ok(text) => return Zeroizing::new(text),
+                    Err(e) => Err(e),
+                }
+            }
             "host.profile.change_password" => self.change_password(&p).map(|()| json!({})),
             "host.profile.delete" => self.delete(&p).map(|()| json!({})),
             "host.unlock" => self.unlock(&p),
@@ -1488,6 +1534,9 @@ impl Host {
         }
         if method.starts_with("host.") && !["host.glaux.", "host.board.", "host.exchange."].iter().any(|prefix| method.starts_with(prefix)) {
             return self.host_call(method, &id, line);
+        }
+        if identity_direct(method) {
+            return answer(&id, Err(fail(-32601, "method_not_found", "the message key moves with the password: host.identity.*")));
         }
         match &self.runner {
             None => answer(&id, Err(fail(-32040, "locked", ""))),

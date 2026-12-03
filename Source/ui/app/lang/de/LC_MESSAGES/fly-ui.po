@@ -6664,3 +6664,61 @@ msgstr "Sie haben {} GRIN erhalten"
 #. runtime
 msgid "accepted automatically"
 msgstr "automatisch angenommen"
+
+msgid "Your name for messages and contact cards (npub). The 24 words do not bring it back: to keep it in another wallet, carry it there. It moves no money, but whoever has it reads and writes messages as you."
+msgstr "Ihr Name für Nachrichten und Kontaktkarten (npub). Die 24 Wörter stellen ihn nicht wieder her: Um ihn in einer anderen Wallet zu behalten, übertragen Sie ihn dorthin. Er bewegt kein Geld, aber wer ihn hat, liest und schreibt Nachrichten in Ihrem Namen."
+
+msgid "Show the message key"
+msgstr "Nachrichtenschlüssel anzeigen"
+
+msgid "Bring a key from another wallet"
+msgstr "Schlüssel aus einer anderen Wallet übernehmen"
+
+msgid "The key of this wallet is replaced by the one you bring. Contacts see you under it, and the check code has to be compared with each of them again. Do not keep using it in the other wallet."
+msgstr "Der Schlüssel dieser Wallet wird durch den mitgebrachten ersetzt. Kontakte sehen Sie unter ihm, und der Prüfcode muss mit jedem von ihnen neu verglichen werden. Verwenden Sie ihn nicht weiter in der anderen Wallet."
+
+msgid "Message key of the other wallet (nsec1…)"
+msgstr "Nachrichtenschlüssel der anderen Wallet (nsec1…)"
+
+msgid "Password of this wallet"
+msgstr "Passwort dieser Wallet"
+
+msgid "Use this key"
+msgstr "Diesen Schlüssel verwenden"
+
+msgid "Your message key"
+msgstr "Ihr Nachrichtenschlüssel"
+
+msgid "In the other wallet: “Password and words” → “Bring a key from another wallet”. Whoever has this key reads and writes messages as you; it moves no money."
+msgstr "In der anderen Wallet: „Passwort und Wörter“ → „Schlüssel aus einer anderen Wallet übernehmen“. Wer diesen Schlüssel hat, liest und schreibt Nachrichten in Ihrem Namen; er bewegt kein Geld."
+
+msgid "Any program on this computer can read the clipboard. In a minute the wallet empties it if the key is still there."
+msgstr "Jedes Programm auf diesem Computer kann die Zwischenablage lesen. Nach einer Minute leert die Wallet sie, wenn der Schlüssel noch darin ist."
+
+#. runtime
+msgid "The wallet sent no key"
+msgstr "Die Wallet hat keinen Schlüssel geschickt"
+
+#. runtime
+msgid "The key is in this wallet. Compare the check code with each contact again, and do not keep using the key in the other wallet."
+msgstr "Der Schlüssel ist jetzt in dieser Wallet. Vergleichen Sie den Prüfcode mit jedem Kontakt erneut und verwenden Sie den Schlüssel nicht weiter in der anderen Wallet."
+
+#. runtime
+msgid "This is not a message key: it begins with nsec1"
+msgstr "Das ist kein Nachrichtenschlüssel: Er beginnt mit nsec1"
+
+#. runtime
+msgid "This wallet already uses this key"
+msgstr "Diese Wallet verwendet diesen Schlüssel bereits"
+
+#. runtime
+msgid "This wallet has no message key yet"
+msgstr "Diese Wallet hat noch keinen Nachrichtenschlüssel"
+
+#. runtime
+msgid "A payment sent through messages still waits for its reply. Change the key when it has come back or was cancelled."
+msgstr "Eine über Nachrichten gesendete Zahlung wartet noch auf ihre Antwort. Wechseln Sie den Schlüssel, wenn sie zurückgekommen ist oder storniert wurde."
+
+#. runtime
+msgid "This key belongs to one of your contacts"
+msgstr "Dieser Schlüssel gehört einem Ihrer Kontakte"

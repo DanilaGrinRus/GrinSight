@@ -6664,3 +6664,61 @@ msgstr "您收到了 {} GRIN"
 #. runtime
 msgid "accepted automatically"
 msgstr "已自动接收"
+
+msgid "Your name for messages and contact cards (npub). The 24 words do not bring it back: to keep it in another wallet, carry it there. It moves no money, but whoever has it reads and writes messages as you."
+msgstr "这是您在消息和名片中的名字（npub）。24 个单词无法恢复它：要在另一个钱包中继续使用，请把它转移过去。它不能转移资金，但拥有它的人可以以您的身份读写消息。"
+
+msgid "Show the message key"
+msgstr "显示消息密钥"
+
+msgid "Bring a key from another wallet"
+msgstr "从另一个钱包带入密钥"
+
+msgid "The key of this wallet is replaced by the one you bring. Contacts see you under it, and the check code has to be compared with each of them again. Do not keep using it in the other wallet."
+msgstr "此钱包的密钥将被带入的密钥替换。联系人将以该密钥看到您，并且需要与每位联系人重新核对校验码。不要在另一个钱包中继续使用它。"
+
+msgid "Message key of the other wallet (nsec1…)"
+msgstr "另一个钱包的消息密钥（nsec1…）"
+
+msgid "Password of this wallet"
+msgstr "此钱包的密码"
+
+msgid "Use this key"
+msgstr "使用此密钥"
+
+msgid "Your message key"
+msgstr "您的消息密钥"
+
+msgid "In the other wallet: “Password and words” → “Bring a key from another wallet”. Whoever has this key reads and writes messages as you; it moves no money."
+msgstr "在另一个钱包中：“密码和单词”→“从另一个钱包带入密钥”。拥有此密钥的人可以以您的身份读写消息；它不能转移资金。"
+
+msgid "Any program on this computer can read the clipboard. In a minute the wallet empties it if the key is still there."
+msgstr "这台电脑上的任何程序都能读取剪贴板。一分钟后，如果密钥仍在剪贴板中，钱包会将其清空。"
+
+#. runtime
+msgid "The wallet sent no key"
+msgstr "钱包没有发送密钥"
+
+#. runtime
+msgid "The key is in this wallet. Compare the check code with each contact again, and do not keep using the key in the other wallet."
+msgstr "密钥现已在此钱包中。请与每位联系人重新核对校验码，并且不要在另一个钱包中继续使用此密钥。"
+
+#. runtime
+msgid "This is not a message key: it begins with nsec1"
+msgstr "这不是消息密钥：消息密钥以 nsec1 开头"
+
+#. runtime
+msgid "This wallet already uses this key"
+msgstr "此钱包已在使用此密钥"
+
+#. runtime
+msgid "This wallet has no message key yet"
+msgstr "此钱包还没有消息密钥"
+
+#. runtime
+msgid "A payment sent through messages still waits for its reply. Change the key when it has come back or was cancelled."
+msgstr "通过消息发送的一笔付款仍在等待回复。请在回复到达或付款被取消后再更换密钥。"
+
+#. runtime
+msgid "This key belongs to one of your contacts"
+msgstr "此密钥属于您的某位联系人"

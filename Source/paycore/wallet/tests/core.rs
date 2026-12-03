@@ -4054,6 +4054,20 @@ fn transport_identity_and_contacts() -> TestResult {
     assert_eq!(*core.identity_secret().checked()?, one);
     assert_eq!(core.contacts().len(), 2);
 
+    // 0.5.0: a check mark holds over a restart, and not over another key of one's own
+    core.contact_set(bob, "Bob", Some(address)).checked()?;
+    core.contact_check(&bob, true).checked()?;
+    assert!(core.contacts().iter().any(|c| c.key == bob && c.checked));
+    core.identity_create(true).checked()?;
+    assert!(core.contacts().iter().all(|c| !c.checked));
+    core.contact_check(&bob, true).checked()?;
+    core.identity_import(&one, true).checked()?;
+    assert!(core.contacts().iter().all(|c| !c.checked));
+    drop(core);
+    let (mut core, _) = open(&sim, 1)?;
+    assert!(core.contacts().iter().all(|c| !c.checked));
+    assert_eq!(*core.identity_secret().checked()?, one);
+
     // a delivered payment pins its contact and the identity until it is closed
     let p = core
         .send_prepare_delivery(GRIN, 0, None, false, bob, &mut |s| seal.seal(s))

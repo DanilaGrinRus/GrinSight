@@ -100,6 +100,57 @@ fn requisites_preview_is_readable(app: &App, width: u16) -> TestResult {
     Ok(())
 }
 
+/// 0.5.0: the message key is shown for the password on a page never
+/// captured, and a key from another wallet is taken with this wallet's
+/// password; both from "Password and words".
+#[test]
+fn the_message_key_is_shown_and_brought_under_the_password() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::the_message_key_is_shown_and_brought_under_the_password")? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    let app = screen.open(360)?;
+    crate::set_language(&app, "en");
+    app.set_identity_made(true);
+    let asked = Rc::new(RefCell::new(Vec::<String>::new()));
+    {
+        let (asked, weak) = (asked.clone(), app.as_weak());
+        app.on_show_key(move |password| {
+            asked.borrow_mut().push(format!("show {password}"));
+            if let Some(app) = weak.upgrade() {
+                app.set_words_line("nsec1synthetickeyfortheviewonly".into());
+                app.set_sheet(25);
+            }
+        });
+    }
+    {
+        let asked = asked.clone();
+        app.on_import_key(move |password, nsec| asked.borrow_mut().push(format!("import {password} {nsec}")));
+    }
+    app.set_sheet(7);
+    screen.paint(360);
+    assert!(app.get_secret_on_screen());
+    button(&app, "Use this key")?.invoke_accessible_default_action();
+    button(&app, "Show the message key")?.invoke_accessible_default_action();
+    assert_eq!(*asked.borrow(), ["import  ", "show "]);
+    assert_eq!(app.get_sheet(), 25);
+    screen.paint(360);
+    assert!(app.get_secret_on_screen());
+    assert!(ElementHandle::find_by_accessible_label(&app, "nsec1synthetickeyfortheviewonly").next().is_some());
+    button(&app, "Copy the key")?;
+    button(&app, "Close")?.invoke_accessible_default_action();
+    assert_eq!(app.get_sheet(), 0);
+    assert!(!app.get_secret_on_screen());
+
+    // without a key of its own the wallet offers only to bring one
+    app.set_identity_made(false);
+    app.set_sheet(7);
+    screen.paint(360);
+    assert!(button(&app, "Show the message key").is_err());
+    button(&app, "Use this key")?;
+    Ok(())
+}
+
 /// 0.5.0: the card is passed without the website: its own text goes to a
 /// file of the wallet's folder, and a file of that folder fills the editor.
 #[test]

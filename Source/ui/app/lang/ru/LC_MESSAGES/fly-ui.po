@@ -3491,3 +3491,33 @@ msgstr "Набирать клавишами кошелька"
 
 msgid "A new block is being added. You can agree now: the wallet signs in a few seconds, when the block is in."
 msgstr "Добавляется новый блок. Можно подтверждать сейчас: кошелёк подпишет через несколько секунд, когда блок встанет."
+
+msgid "Your name for messages and contact cards (npub). The 24 words do not bring it back: to keep it in another wallet, carry it there. It moves no money, but whoever has it reads and writes messages as you."
+msgstr "Ваше имя для сообщений и визиток (npub). 24 слова его не восстанавливают: чтобы сохранить его в другом кошельке, перенесите его туда. Деньги он не двигает, но тот, у кого он есть, читает и пишет сообщения от вашего имени."
+
+msgid "Show the message key"
+msgstr "Показать ключ сообщений"
+
+msgid "Bring a key from another wallet"
+msgstr "Принести ключ из другого кошелька"
+
+msgid "The key of this wallet is replaced by the one you bring. Contacts see you under it, and the check code has to be compared with each of them again. Do not keep using it in the other wallet."
+msgstr "Ключ этого кошелька заменится принесённым. Контакты будут видеть вас под ним, а код проверки нужно будет сверить с каждым заново. В другом кошельке этим ключом больше не пользуйтесь."
+
+msgid "Message key of the other wallet (nsec1…)"
+msgstr "Ключ сообщений другого кошелька (nsec1…)"
+
+msgid "Password of this wallet"
+msgstr "Пароль этого кошелька"
+
+msgid "Use this key"
+msgstr "Пользоваться этим ключом"
+
+msgid "Your message key"
+msgstr "Ваш ключ сообщений"
+
+msgid "In the other wallet: “Password and words” → “Bring a key from another wallet”. Whoever has this key reads and writes messages as you; it moves no money."
+msgstr "В другом кошельке: «Пароль и слова» → «Принести ключ из другого кошелька». Тот, у кого есть этот ключ, читает и пишет сообщения от вашего имени; деньги он не двигает."
+
+msgid "Any program on this computer can read the clipboard. In a minute the wallet empties it if the key is still there."
+msgstr "Буфер обмена может прочитать любая программа на этом компьютере. Через минуту кошелёк очистит его, если ключ всё ещё там."

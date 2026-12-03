@@ -1,7 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, Back, Wallets, WalletSlot, Words, OpCancel } from "theme.slint";
 import { Card, Btn, Chip, Heading, Muted, Logo, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, MenuItem, BtnKind, Segmented, Segment, ToggleChip, OpCancelLine } from "parts.slint";
-import { ChatPage, ChatBox, ChatWindow, OpsPage, SecuritySheet, PathLine, WalletPaths, WordsSheet, OwnSheet, TorSheet, ChatLine, OpLine, OperationGlyph, ContactCheckAction, ContactPhraseFeedback } from "pages.slint";
+import { ChatPage, ChatBox, ChatWindow, OpsPage, SecuritySheet, PathLine, WalletPaths, WordsSheet, KeySheet, OwnSheet, TorSheet, ChatLine, OpLine, OperationGlyph, ContactCheckAction, ContactPhraseFeedback } from "pages.slint";
 import { NetworkTabs, AddressLine, CreatePage, RestorePage, SendSheet, SlateSheet, SignSheet, ReceiveSheet, IncomingSheet, InvoiceSheet, ReleaseSheet, ContactSheet, OutputsSheet, Sheet, TextBox, Field, QrView } from "flows.slint";
 import { ReleaseNews, ReleaseFlag, UpdatePhase, UpdateSheet, WalletActions, WalletReleaseLine } from "wallet-header.slint";
 import { WalletGuide, WalletGuideData } from "wallet-guide.slint";
@@ -4304,6 +4304,9 @@ export component App inherits Window {
     callback set-auto(bool);
     callback change-password(string, string, string);
     callback show-words(string);
+    // 0.5.0: the message key for the password (sheet 25), or a key brought from another wallet
+    callback show-key(string);
+    callback import-key(string, string);
     callback delete-wallet(string, string, string);
     in property <string> files-path;
     in property <string> guard-path;
@@ -4467,7 +4470,7 @@ export component App inherits Window {
     // password, making or restoring a wallet, the 24 words, the private key
     // of another coin, and the form that takes the exchange's password.
     out property <bool> secret-on-screen: root.page == 0 || root.page == 2 || root.page == 3
-        || ((root.page == 1 || root.page == 4 || root.page == 5) && (root.sheet == 7 || root.sheet == 8))
+        || ((root.page == 1 || root.page == 4 || root.page == 5) && (root.sheet == 7 || root.sheet == 8 || root.sheet == 25))
         || OtherCoins.key-network != "" || OtherCoins.private-key != ""
         || (root.page == 1 && Marketplace.exchange-open && Marketplace.exchange-code-form)
         || (root.page == 1 && Marketplace.exchange-open && !Marketplace.signed-in && Marketplace.exchange-ready && Marketplace.can-login);
@@ -5009,6 +5012,9 @@ export component App inherits Window {
             close => { root.sheet-closed(root.sheet); root.sheet = 0; }
             change(a, b, c) => { root.change-password(a, b, c); }
             words(p) => { root.show-words(p); }
+            has-key: root.identity-made;
+            key-show(p) => { root.show-key(p); }
+            key-import(p, k) => { root.import-key(p, k); }
             place-a: root.delete-place-a;
             place-b: root.delete-place-b;
             delete(p, a, b) => { root.delete-wallet(p, a, b); }
@@ -5020,6 +5026,12 @@ export component App inherits Window {
             line: root.words-line;
             card-width: 720px;
             copy-words => { root.copy-words(); }
+            close => { root.words-closed(); root.sheet = 0; }
+        }
+        // 0.5.0: the message key, shown like the words and dropped like them
+        if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 25: KeySheet {
+            key: root.words-line;
+            copy-key => { root.copy-words(); }
             close => { root.words-closed(); root.sheet = 0; }
         }
         if root.page == 1 && root.sheet == 22: OutputScanSheet {

@@ -1346,7 +1346,10 @@ fn a_payment_crosses_between_two_hosts() -> TestResult {
     assert!((*fin.get_or_null("tx")).as_str().checked()?.len() > 100);
 
     // no secret of the wallet in any file, as text or as hex
-    let nsec = a.ok("paycore.identity.export", json!({}))?.get_or_null("nsec").as_str().checked()?.to_string();
+    // 0.5.0: the message key leaves only for the password, never by the wallet's own request
+    assert!(a.call("paycore.identity.export", json!({}))?.is_err());
+    assert!(a.call("host.identity.export", json!({"password": "password of b"}))?.is_err());
+    let nsec = a.ok("host.identity.export", json!({"password": "password of a"}))?.get_or_null("nsec").as_str().checked()?.to_string();
     let mut all = Vec::new();
     files(&t.0, &mut all)?;
     assert!(all.len() > 6);

@@ -1000,6 +1000,33 @@ fn say(err: &CallError) -> String {
 
 /// Chat can use several routes. The payment fallback for a missing
 /// transport does not apply to messages.
+/// 0.5.0: what went wrong with the message key, in the window's words.
+fn key_words(err: &CallError) -> String {
+    match err {
+        CallError::Rpc { name, .. } if name == "invalid_params" => tr(
+            "This is not a message key: it begins with nsec1",
+            "Это не ключ сообщений: он начинается с nsec1",
+        ).into(),
+        CallError::Rpc { name, .. } if name == "conflict" => tr(
+            "This wallet already uses this key",
+            "Этот кошелёк уже пользуется этим ключом",
+        ).into(),
+        CallError::Rpc { name, .. } if name == "not_found" => tr(
+            "This wallet has no message key yet",
+            "У этого кошелька ещё нет ключа сообщений",
+        ).into(),
+        CallError::Rpc { name, message, .. } if name == "refused" && message.contains("waits for its reply") => tr(
+            "A payment sent through messages still waits for its reply. Change the key when it has come back or was cancelled.",
+            "Платёж, отправленный через сообщения, ещё ждёт ответа. Сменить ключ можно, когда ответ придёт или платёж будет отменён.",
+        ).into(),
+        CallError::Rpc { name, message, .. } if name == "refused" && message.contains("belongs to a contact") => tr(
+            "This key belongs to one of your contacts",
+            "Этот ключ принадлежит одному из ваших контактов",
+        ).into(),
+        _ => say(err),
+    }
+}
+
 fn say_chat(err: &CallError) -> String {
     if matches!(err, CallError::Rpc { name, .. } if name == "no_mailbox") {
         refused("the transport cannot seal now").into()
@@ -5013,6 +5040,72 @@ fn wire_more(app: &App) {
                     }
                     Ok(_) => app.set_sheet_error(tr("The wallet sent no words", "Кошелёк не прислал слова").into()),
                     Err(e) => app.set_sheet_error(say(&e).into()),
+                }
+            },
+        );
+    });
+    // 0.5.0: the message key for the password, shown like the words (sheet 25)
+    let weak = app.as_weak();
+    app.on_show_key(move |password| {
+        let Some(app) = weak.upgrade() else { return };
+        let mut password = password.to_string();
+        let Some(client) = client() else { return };
+        app.set_sheet_busy(true);
+        app.set_sheet_error(SharedString::new());
+        app.set_security_note(SharedString::new());
+        spawn(
+            &app,
+            move || {
+                let got = client.call_secret("host.identity.export", json!({}), "password", &password, SLOW);
+                password.zeroize();
+                got.map(|mut answer| match answer.get_mut("nsec").map(Value::take) {
+                    Some(Value::String(nsec)) => Zeroizing::new(nsec),
+                    _ => Zeroizing::new(String::new()),
+                })
+            },
+            |app, out| {
+                app.set_sheet_busy(false);
+                match out {
+                    Ok(nsec) if nsec.starts_with("nsec1") => {
+                        app.set_words(model(Vec::new()));
+                        app.set_words_line(nsec.as_str().into());
+                        app.set_sheet(25);
+                    }
+                    Ok(_) => app.set_sheet_error(tr("The wallet sent no key", "Кошелёк не прислал ключ").into()),
+                    Err(e) => app.set_sheet_error(key_words(&e).into()),
+                }
+            },
+        );
+    });
+    // 0.5.0: a message key brought from another wallet takes the place of this one's
+    let weak = app.as_weak();
+    app.on_import_key(move |password, nsec| {
+        let Some(app) = weak.upgrade() else { return };
+        let mut password = password.to_string();
+        let mut nsec = nsec.to_string();
+        let Some(client) = client() else { return };
+        app.set_sheet_busy(true);
+        app.set_sheet_error(SharedString::new());
+        app.set_security_note(SharedString::new());
+        spawn(
+            &app,
+            move || {
+                let done = client.call_secrets("host.identity.import", json!({}), &[("password", &password), ("nsec", &nsec)], SLOW);
+                password.zeroize();
+                nsec.zeroize();
+                done
+            },
+            |app, out| {
+                app.set_sheet_busy(false);
+                match out {
+                    Ok(_) => {
+                        app.set_security_note(tr(
+                            "The key is in this wallet. Compare the check code with each contact again, and do not keep using the key in the other wallet.",
+                            "Ключ теперь в этом кошельке. Сверьте код проверки с каждым контактом заново и не пользуйтесь этим ключом в другом кошельке.",
+                        ).into());
+                        refresh(app);
+                    }
+                    Err(e) => app.set_sheet_error(key_words(&e).into()),
                 }
             },
         );

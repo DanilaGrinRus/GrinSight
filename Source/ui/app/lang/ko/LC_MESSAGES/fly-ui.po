@@ -6664,3 +6664,61 @@ msgstr "{} GRIN을 받았습니다"
 #. runtime
 msgid "accepted automatically"
 msgstr "자동으로 수락됨"
+
+msgid "Your name for messages and contact cards (npub). The 24 words do not bring it back: to keep it in another wallet, carry it there. It moves no money, but whoever has it reads and writes messages as you."
+msgstr "메시지와 연락처 카드에서 쓰는 이름(npub)입니다. 24개 단어로는 복원되지 않습니다. 다른 지갑에서 계속 쓰려면 그곳으로 옮기세요. 돈을 옮기지는 못하지만, 이 키를 가진 사람은 당신으로서 메시지를 읽고 쓸 수 있습니다."
+
+msgid "Show the message key"
+msgstr "메시지 키 보기"
+
+msgid "Bring a key from another wallet"
+msgstr "다른 지갑의 키 가져오기"
+
+msgid "The key of this wallet is replaced by the one you bring. Contacts see you under it, and the check code has to be compared with each of them again. Do not keep using it in the other wallet."
+msgstr "이 지갑의 키가 가져온 키로 바뀝니다. 연락처에는 그 키로 표시되며, 확인 코드를 각 연락처와 다시 비교해야 합니다. 다른 지갑에서는 계속 쓰지 마세요."
+
+msgid "Message key of the other wallet (nsec1…)"
+msgstr "다른 지갑의 메시지 키 (nsec1…)"
+
+msgid "Password of this wallet"
+msgstr "이 지갑의 비밀번호"
+
+msgid "Use this key"
+msgstr "이 키 사용"
+
+msgid "Your message key"
+msgstr "내 메시지 키"
+
+msgid "In the other wallet: “Password and words” → “Bring a key from another wallet”. Whoever has this key reads and writes messages as you; it moves no money."
+msgstr "다른 지갑에서: “비밀번호와 단어” → “다른 지갑의 키 가져오기”. 이 키를 가진 사람은 당신으로서 메시지를 읽고 쓸 수 있습니다. 돈은 옮기지 못합니다."
+
+msgid "Any program on this computer can read the clipboard. In a minute the wallet empties it if the key is still there."
+msgstr "이 컴퓨터의 어떤 프로그램이든 클립보드를 읽을 수 있습니다. 1분 후 키가 아직 있으면 지갑이 클립보드를 비웁니다."
+
+#. runtime
+msgid "The wallet sent no key"
+msgstr "지갑이 키를 보내지 않았습니다"
+
+#. runtime
+msgid "The key is in this wallet. Compare the check code with each contact again, and do not keep using the key in the other wallet."
+msgstr "키가 이제 이 지갑에 있습니다. 확인 코드를 각 연락처와 다시 비교하고, 다른 지갑에서는 이 키를 계속 쓰지 마세요."
+
+#. runtime
+msgid "This is not a message key: it begins with nsec1"
+msgstr "메시지 키가 아닙니다. 키는 nsec1로 시작합니다"
+
+#. runtime
+msgid "This wallet already uses this key"
+msgstr "이 지갑은 이미 이 키를 쓰고 있습니다"
+
+#. runtime
+msgid "This wallet has no message key yet"
+msgstr "이 지갑에는 아직 메시지 키가 없습니다"
+
+#. runtime
+msgid "A payment sent through messages still waits for its reply. Change the key when it has come back or was cancelled."
+msgstr "메시지로 보낸 결제가 아직 답장을 기다리고 있습니다. 답장이 오거나 결제가 취소된 뒤에 키를 바꾸세요."
+
+#. runtime
+msgid "This key belongs to one of your contacts"
+msgstr "이 키는 연락처 중 한 명의 것입니다"
