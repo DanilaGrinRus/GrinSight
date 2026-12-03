@@ -136,6 +136,17 @@ def run(args):
             confirm_consent(owner)
             owner.ok("host.exchange.configure", {"enabled": True, "confirmed": True})
             assert owner.ok("host.exchange.status")["phase"] == "unavailable"
+            owner.ok("host.connection", {"action": "direct", "consent": True})
+            asked = owner.ok("host.exchange.status")
+            assert asked["phase"] == "unavailable" and asked["reason"] == "exchange_direct_consent", asked
+            assert asked["route"] == "offline" and not asked["direct_allowed"]
+            owner.ok("host.exchange.configure", {"enabled": True, "confirmed": True, "direct_allowed": True})
+            direct = await_status(owner, lambda value: value["phase"] == "ready")
+            assert direct["route"] == "direct" and direct["direct_allowed"]
+            owner.ok("host.exchange.configure", {"enabled": True, "confirmed": True, "direct_allowed": False})
+            taken_back = owner.ok("host.exchange.status")
+            assert taken_back["phase"] == "unavailable" and taken_back["reason"] == "exchange_direct_consent"
+            print("PASS without Tor the exchange waits for its own permission, and loses the route when it is taken back", flush=True)
             owner.ok("host.connection", {"action": "tor", "way": "tor", "bridges": ""})
             await_status(owner, lambda value: value["phase"] == "ready")
             owner.ok("host.exchange.snapshot", {"foreground": True})
@@ -173,6 +184,55 @@ def run(args):
             assert len(owner.ok("paycore.history")["incoming"]) == incoming_count
             peer.ok("paycore.send.cancel", {"op": payments.pop("op")})
             print("PASS increased GRIN charge cancelled without a new receive draft, both prices reported", flush=True)
+
+            server.scenario = "normal"
+            def refused(params):
+                try:
+                    owner.ok("host.exchange.order_prepare", params)
+                except RpcError:
+                    return True
+                return False
+            sell = {"market": "GRIN-BTC", "side": "sell", "price": "0.0000003", "quantity": "4"}
+            assert refused({**sell, "price": "0.000000301"}), "a price finer than the exchange takes was accepted"
+            assert refused({**sell, "quantity": "11"}), "an order above the free funds was accepted"
+            assert refused({**sell, "market": "GRIN-XMR"}), "an unknown market was accepted"
+            review = owner.ok("host.exchange.order_prepare", sell)
+            assert review["order"]["total"] == "0.0000012", review["order"]
+            assert review["order"]["needs"] == {"asset": "GRIN", "amount": "4"}
+            assert review["actions"]["confirm_order"] and not review["actions"]["order"]
+            assert ("POST", "/orders") not in server.requests, "an order left before it was confirmed"
+            owner.ok("host.exchange.order_confirm")
+            placed = await_status(owner, lambda value: value.get("placed") and value.get("orders") and not value["busy"])
+            assert placed["placed"]["state"] == "placed" and placed["placed"]["resting"] == "4", placed["placed"]
+            [order] = placed["orders"]["list"]
+            assert order["qty_remaining"] == "4" and order["side"] == "sell" and order["id"] == placed["placed"]["id"]
+            try:
+                owner.ok("host.exchange.order_confirm")
+                raise AssertionError("an order was sent again without a new review")
+            except RpcError:
+                pass
+            owner.ok("host.exchange.order_cancel", {"id": order["id"]})
+            await_status(owner, lambda value: value.get("orders") and value["orders"]["list"] == [] and not value["busy"])
+            assert server.requests.count(("POST", "/orders")) == 1
+            print("PASS limit order: checked, shown, sent once, listed and cancelled", flush=True)
+
+            server.scenario = "lost-order-response"
+            owner.ok("host.exchange.order_prepare", sell)
+            owner.ok("host.exchange.order_confirm")
+            lost = await_status(owner, lambda value: (value.get("placed") or {}).get("state") == "unknown"
+                                and value.get("orders") and len(value["orders"]["list"]) == 1 and not value["busy"])
+            assert server.requests.count(("POST", "/orders")) == 2, "a lost answer made the host send the order again"
+            owner.ok("host.exchange.order_cancel", {"id": lost["orders"]["list"][0]["id"]})
+            await_status(owner, lambda value: value.get("orders") and value["orders"]["list"] == [] and not value["busy"])
+            server.scenario = "partial"
+            owner.ok("host.exchange.order_prepare", sell)
+            owner.ok("host.exchange.order_confirm")
+            half = await_status(owner, lambda value: (value.get("placed") or {}).get("state") == "placed" and not value["busy"])
+            assert half["placed"]["filled"] == "2" and half["placed"]["resting"] == "2", half["placed"]
+            owner.ok("host.exchange.own_trades")
+            mine = await_status(owner, lambda value: value.get("own_trades") is not None and not value["busy"])
+            assert any(trade["qty"] == "2" and trade["side"] == "sell" for trade in mine["own_trades"]), mine["own_trades"]
+            print("PASS lost order answer told as unknown and not repeated; partial fill and own trades read", flush=True)
 
             server.scenario = "wrong-amount"
             owner.ok("host.exchange.deposit_prepare", {"amount": "2"})

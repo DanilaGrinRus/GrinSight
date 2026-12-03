@@ -56,6 +56,15 @@ impl Amount {
         Self::steps(unit, fee_units)
     }
 
+    /// Whether the value has no more than `places` digits after the point.
+    pub fn within_places(self, places: u32) -> bool {
+        u32::try_from(DIGITS)
+            .ok()
+            .and_then(|digits| digits.checked_sub(places))
+            .and_then(|spare| 10u128.checked_pow(spare))
+            .is_some_and(|unit| self.0.checked_rem(unit) == Some(0))
+    }
+
     pub fn on_step(self, step: Self) -> bool {
         self.0.checked_rem(step.0) == Some(0)
     }

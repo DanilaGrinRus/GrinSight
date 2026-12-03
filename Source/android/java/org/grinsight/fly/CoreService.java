@@ -374,7 +374,8 @@ public class CoreService extends Service {
         String files = getFilesDir().getAbsolutePath();
         List<String> a = new ArrayList<>();
         a.add(lib + "/libfly_paycore_host.so");
-        a.add("--profile"); a.add(files + "/profile");
+        // several wallets side by side: the window writes down which one opens
+        a.add("--profile"); a.add(files + "/" + WalletChoice.folder(new File(files, WalletChoice.FILE)));
         a.add("--guard-dir"); a.add(files + "/guard");
         // the first line of its input is the device's key for the guard
         a.add("--device-key-stdin");

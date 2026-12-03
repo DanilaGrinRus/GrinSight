@@ -2,7 +2,8 @@ import { ScrollView } from "std-widgets.slint";
 // Screens and windows that do something: create and restore a wallet,
 // send, receive, sign, add a contact. Text from others reaches these only
 // after `fly-safe-display` (О1–О8); the signing window follows О10.
-import { Theme, Device, Files, Qr, Settings, Glaux, Find, InvoiceFor } from "theme.slint";
+import { Theme, Device, Files, Qr, Settings, Glaux, Find, InvoiceFor, Back, Words } from "theme.slint";
+import { WordPad, WordSlot } from "word-pad.slint";
 import { Card, Btn, Choice, Chip, Heading, Muted, Logo, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, BtnKind, BtnSize, Segmented, Segment, ToggleChip, ContactPeerHint } from "parts.slint";
 
 // One line of input with a label and a hint.
@@ -12,6 +13,9 @@ export component Field inherits VerticalLayout {
     in property <string> hint;
     in property <bool> secret: false;
     in property <bool> mono: false;
+    // Wallet words, addresses and keys: the phone's keyboard is asked not to
+    // suggest, correct or capitalise, so that it does not learn them.
+    in property <bool> plain: root.mono;
     in property <bool> read-only: false;
     in property <bool> enabled: true;
     in property <length> input-height: 46px;
@@ -37,29 +41,48 @@ export component Field inherits VerticalLayout {
         border-color: ti.has-focus ? Theme.accent : Theme.line;
         background: Theme.bg;
         clip: true;
-        ti := TextInput {
+        // A text longer than the field moves under it so that the cursor
+        // stays in sight; without that the end of a long line is typed blind.
+        view := Rectangle {
             x: 12px;
             width: parent.width - 24px - (root.with-paste ? paste.width + 6px : 0px);
             height: parent.height;
-            vertical-alignment: center;
-            enabled: root.enabled;
-            read-only: root.read-only;
-            input-type: root.secret ? InputType.password : InputType.text;
-            color: Theme.text;
-            font-size: root.input-font-size;
-            font-family: root.mono ? "DejaVu Sans Mono" : "Inter";
-            text <=> root.text;
-            accessible-label: root.label != "" ? root.label : root.hint;
-            accepted => { root.accepted(); }
-            // Ctrl+V and Ctrl+A under a Cyrillic layout: the key gives «м», not "v"
-            key-pressed(event) => {
-                if (event.modifiers.control && !event.modifiers.shift && !event.modifiers.alt) {
-                    if (event.text == "м" || event.text == "М" || event.text == "\u{16}") { self.paste(); return accept; }
-                    if (event.text == "ф" || event.text == "Ф" || event.text == "\u{1}") { self.select-all(); return accept; }
-                    if (!root.secret && (event.text == "с" || event.text == "С" || event.text == "\u{3}")) { self.copy(); return accept; }
-                    if (!root.secret && (event.text == "ч" || event.text == "Ч" || event.text == "\u{18}")) { self.cut(); return accept; }
+            clip: true;
+            ti := TextInput {
+                property <length> shift;
+                x: min(0px, max(parent.width - self.width - self.text-cursor-width, self.shift));
+                width: max(parent.width - self.text-cursor-width, self.preferred-width);
+                height: parent.height;
+                vertical-alignment: center;
+                cursor-position-changed(position) => {
+                    if position.x + self.shift < 0px {
+                        self.shift = -position.x;
+                    } else if position.x + self.shift > parent.width - self.text-cursor-width {
+                        self.shift = parent.width - position.x - self.text-cursor-width;
+                    }
                 }
-                reject
+                enabled: root.enabled;
+                read-only: root.read-only;
+                input-type: root.secret ? InputType.password : InputType.text;
+                input-method-hints: root.plain
+                    ? { capitalization: CapitalizationMode.none, auto-correct: false, auto-complete: false }
+                    : { capitalization: CapitalizationMode.sentences, auto-correct: true, auto-complete: true };
+                color: Theme.text;
+                font-size: root.input-font-size;
+                font-family: root.mono ? "DejaVu Sans Mono" : "Inter";
+                text <=> root.text;
+                accessible-label: root.label != "" ? root.label : root.hint;
+                accepted => { root.accepted(); }
+                // Ctrl+V and Ctrl+A under a Cyrillic layout: the key gives «м», not "v"
+                key-pressed(event) => {
+                    if (event.modifiers.control && !event.modifiers.shift && !event.modifiers.alt) {
+                        if (event.text == "м" || event.text == "М" || event.text == "\u{16}") { self.paste(); return accept; }
+                        if (event.text == "ф" || event.text == "Ф" || event.text == "\u{1}") { self.select-all(); return accept; }
+                        if (!root.secret && (event.text == "с" || event.text == "С" || event.text == "\u{3}")) { self.copy(); return accept; }
+                        if (!root.secret && (event.text == "ч" || event.text == "Ч" || event.text == "\u{18}")) { self.cut(); return accept; }
+                    }
+                    reject
+                }
             }
         }
         paste := Btn {
@@ -76,7 +99,7 @@ export component Field inherits VerticalLayout {
         }
         if root.text == "": Text {
             x: 12px;
-            width: ti.width;
+            width: view.width;
             height: parent.height;
             vertical-alignment: center;
             text: root.hint;
@@ -251,6 +274,8 @@ export component TextBox inherits VerticalLayout {
             single-line: false;
             wrap: char-wrap;
             read-only: root.read-only;
+            // Slatepack text and the 24 words: nothing for the keyboard to suggest or learn
+            input-method-hints: { capitalization: CapitalizationMode.none, auto-correct: false, auto-complete: false };
             color: Theme.text;
             font-family: "DejaVu Sans Mono";
             font-size: 12px;
@@ -418,20 +443,40 @@ export component Sheet inherits Rectangle {
     callback footer-action();
     callback footer-cancelled();
     callback close();
+    // The Back key of a phone closes the newest sheet, and only one that
+    // its own Close button could close now.
+    private property <int> back-serial;
+    private property <int> back-ask: Back.ask;
+    private property <int> back-go: Back.go;
+    init => {
+        Back.serial += 1;
+        root.back-serial = Back.serial;
+    }
+    changed back-ask => {
+        if root.back-serial > Back.claim { Back.claim = root.back-serial; }
+    }
+    changed back-go => {
+        if Back.chosen == root.back-serial && root.can-close { root.close(); }
+    }
     private property <length> inset: root.width < 480px ? 14px : 18px;
+    // A phone: the window comes up from the bottom edge, as wide as the screen.
+    private property <bool> phone-sheet: Device.phone && !root.full-page;
+    private property <length> bottom-gap: root.phone-sheet && root.footer-label == "" ? 22px : 6px;
     background: root.full-page ? Theme.bg : #000000a0;
     TouchArea { }
     panel := Card {
-        width: min(root.card-width, root.full-page ? root.width : root.width - 24px);
-        height: root.full-page ? root.height : min(body-scroll.y + inner.preferred-height + footer.height + 6px, root.height - 24px);
+        width: root.phone-sheet ? root.width : min(root.card-width, root.full-page ? root.width : root.width - 24px);
+        height: root.full-page ? root.height : min(body-scroll.y + inner.preferred-height + footer.height + root.bottom-gap, root.height - (root.phone-sheet ? 44px : 24px));
         x: (root.width - self.width) / 2;
-        y: root.full-page ? 0px : root.footer-label != "" && Device.phone ? root.height - self.height - 12px : (root.height - self.height) / 2;
+        y: root.full-page ? 0px : root.phone-sheet ? root.height - self.height : (root.height - self.height) / 2;
+        border-bottom-left-radius: root.phone-sheet ? 0px : self.border-radius;
+        border-bottom-right-radius: root.phone-sheet ? 0px : self.border-radius;
         background: root.full-page ? Theme.bg : Theme.card;
         border-width: root.full-page ? 0px : 1px;
         clip: true;
         heading-row := HorizontalLayout {
             x: root.inset;
-            y: root.inset - 3px;
+            y: root.inset - 3px + (root.phone-sheet ? 8px : 0px);
             width: panel.width - 2 * root.inset;
             height: max(title-text.preferred-height, Device.phone || root.close-icon ? 44px : 36px);
             spacing: 10px;
@@ -459,6 +504,14 @@ export component Sheet inherits Rectangle {
                 clicked => { if root.can-close { root.close(); } }
             }
         }
+        if root.phone-sheet: Rectangle {
+            x: (panel.width - self.width) / 2;
+            y: 8px;
+            width: 40px;
+            height: 4px;
+            border-radius: 2px;
+            background: Theme.line-strong;
+        }
         // Прибор: the heading is set off by a thin line, as on a panel
         if Theme.instrument: Rectangle {
             x: 1px;
@@ -471,7 +524,7 @@ export component Sheet inherits Rectangle {
             x: 1px;
             y: heading-row.y + heading-row.height + (Theme.instrument ? 12px : 9px);
             width: panel.width - 2px;
-            height: max(0px, panel.height - self.y - footer.height - 6px);
+            height: max(0px, panel.height - self.y - footer.height - root.bottom-gap);
             horizontal-scrollbar-policy: always-off;
             content-width: self.visible-width;
             content-height: max(self.visible-height, inner.preferred-height);
@@ -544,7 +597,9 @@ export component SignSheet inherits Sheet {
     in property <string> error;
     in property <bool> can-cancel;
     in property <string> chain-wait;
-    property <bool> can-sign: !root.busy && root.chain-wait == "";
+    // a new block is coming in: the owner may sign now, the wallet signs when the block is in
+    in property <bool> chain-soon;
+    property <bool> can-sign: !root.busy && (root.chain-wait == "" || root.chain-soon);
     // O60: Tor looks unable to send now - said before the signature, with the ways out
     in property <string> tor-doubt;
     callback sign();
@@ -586,7 +641,8 @@ export component SignSheet inherits Sheet {
     Text { text: root.who; color: Theme.text; font-size: 15px; font-weight: 600; wrap: word-wrap; }
     if root.who-groups.length > 0: AddressLine { groups: root.who-groups; copyable: false; }
     if root.who-note != "": Text { text: root.who-note; color: Theme.warn; font-size: 13px; wrap: word-wrap; }
-    if root.chain-wait != "": Text { text: root.chain-wait; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
+    if root.chain-wait != "" && !root.chain-soon: Text { text: root.chain-wait; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
+    if root.chain-wait != "" && root.chain-soon: Muted { text: @tr("A new block is being added. You can agree now: the wallet signs in a few seconds, when the block is in."); font-size: 13px; wrap: word-wrap; }
     if root.tor-doubt != "": Rectangle {
         background: Theme.bg;
         border-radius: Theme.corner(10px);
@@ -737,6 +793,8 @@ export component CreatePage inherits Rectangle {
     property <string> a1;
     property <string> a2;
     property <string> a3;
+    // the phone: which of the three words the wallet's own keys type
+    property <int> word-at: 0;
     property <bool> written: false;
     property <int> cols: root.width < 600px ? 2 : 4;
     Ground { }
@@ -746,7 +804,8 @@ export component CreatePage inherits Rectangle {
         content-width: self.width;
         content-height: max(col.preferred-height, self.height);
         col := VerticalLayout {
-            width: min(step == 1 ? 720px : 460px, parent.width - 48px);
+            // the wallet's own keys of the phone need the width
+            width: min(step == 1 ? 720px : 460px, parent.width - (Device.phone && step == 2 ? 24px : 48px));
             x: (parent.width - self.width) / 2;
             height: parent.height;
             alignment: center;
@@ -840,9 +899,27 @@ export component CreatePage inherits Rectangle {
             if step == 1: Btn { enabled: root.written; kind: primary; size: L; text: @tr("Next"); clicked => { if (root.written) { root.check("", "", ""); } } }
 
             if step == 2: Muted { text: @tr("Type the words with these numbers — this shows the copy is right."); horizontal-alignment: center; }
-            if step == 2 && root.ask.length == 3: Field { label: @tr("Word No. ") + root.ask[0]; hint: @tr("word"); mono: true; text <=> root.a1; }
-            if step == 2 && root.ask.length == 3: Field { label: @tr("Word No. ") + root.ask[1]; hint: @tr("word"); mono: true; text <=> root.a2; }
-            if step == 2 && root.ask.length == 3: Field { label: @tr("Word No. ") + root.ask[2]; hint: @tr("word"); mono: true; text <=> root.a3; accepted => { root.check(root.a1, root.a2, root.a3); } }
+            if step == 2 && root.ask.length == 3 && !Device.phone: Field { label: @tr("Word No. ") + root.ask[0]; hint: @tr("word"); mono: true; text <=> root.a1; }
+            if step == 2 && root.ask.length == 3 && !Device.phone: Field { label: @tr("Word No. ") + root.ask[1]; hint: @tr("word"); mono: true; text <=> root.a2; }
+            if step == 2 && root.ask.length == 3 && !Device.phone: Field { label: @tr("Word No. ") + root.ask[2]; hint: @tr("word"); mono: true; text <=> root.a3; accepted => { root.check(root.a1, root.a2, root.a3); } }
+            // the phone: the wallet's own keys, so that the phone's keyboard never sees a word
+            if step == 2 && root.ask.length == 3 && Device.phone: WordSlot { label: @tr("Word No. ") + root.ask[0]; hint: @tr("word"); text: root.a1; active: root.word-at == 0; chosen => { root.word-at = 0; } }
+            if step == 2 && root.ask.length == 3 && Device.phone: WordSlot { label: @tr("Word No. ") + root.ask[1]; hint: @tr("word"); text: root.a2; active: root.word-at == 1; chosen => { root.word-at = 1; } }
+            if step == 2 && root.ask.length == 3 && Device.phone: WordSlot { label: @tr("Word No. ") + root.ask[2]; hint: @tr("word"); text: root.a3; active: root.word-at == 2; chosen => { root.word-at = 2; } }
+            if step == 2 && root.ask.length == 3 && Device.phone: WordPad {
+                typed: root.word-at == 0 ? root.a1 : root.word-at == 1 ? root.a2 : root.a3;
+                letter(key) => {
+                    if (root.word-at == 0) { root.a1 = root.a1 + key; } else if (root.word-at == 1) { root.a2 = root.a2 + key; } else { root.a3 = root.a3 + key; }
+                }
+                erase => {
+                    if (root.word-at == 0) { root.a1 = Words.shorter(root.a1); } else if (root.word-at == 1) { root.a2 = Words.shorter(root.a2); } else { root.a3 = Words.shorter(root.a3); }
+                }
+                pick(word) => {
+                    if (root.word-at == 0) { root.a1 = word; } else if (root.word-at == 1) { root.a2 = word; } else { root.a3 = word; }
+                    // on to the next word that is still empty
+                    if (root.word-at == 0 && root.a2 == "") { root.word-at = 1; } else if (root.word-at < 2 && root.a3 == "") { root.word-at = 2; }
+                }
+            }
             if step == 2: Btn { kind: primary; size: L; text: @tr("Check"); clicked => { root.error = ""; root.check(root.a1, root.a2, root.a3); } }
 
             if root.error != "": Text { text: root.error; color: Theme.warn; font-size: 14px; wrap: word-wrap; horizontal-alignment: center; }
@@ -862,6 +939,11 @@ export component RestorePage inherits Rectangle {
     property <string> pw1;
     property <string> pw2;
     private property <bool> allow-short-password: false;
+    // the phone: the words are typed on the wallet's own keys, one by one,
+    // unless the owner asks for the phone's keyboard (to paste them)
+    in-out property <bool> own-keys: Device.phone;
+    property <string> typing;
+    private property <[string]> entered: Words.apart(root.words);
     Ground { }
     restore-scroll := ScrollView {
         // scrolls on a small screen and when the keyboard is up
@@ -869,7 +951,7 @@ export component RestorePage inherits Rectangle {
         content-width: self.visible-width;
         content-height: max(col.preferred-height, self.visible-height);
         col := VerticalLayout {
-            width: min(520px, restore-scroll.visible-width - 48px);
+            width: min(520px, restore-scroll.visible-width - (root.own-keys ? 24px : 48px));
             x: (restore-scroll.visible-width - self.width) / 2;
             height: restore-scroll.content-height;
             alignment: center;
@@ -880,12 +962,57 @@ export component RestorePage inherits Rectangle {
                 text: (root.testnet ? @tr("Testnet. ") : @tr("Mainnet. ")) + @tr("After unlocking, the wallet finds its money in the chain by itself — this can take a while.");
                 horizontal-alignment: center;
             }
-            TextBox {
+            if !root.own-keys: TextBox {
                 label: @tr("24 words, separated by spaces");
                 hint: "apple river stone …";
                 help-text: @tr("Enter your 24 recovery words in their original order, with one space between words. For example: apple river stone …");
                 text <=> root.words;
                 box-height: 110px;
+            }
+            if !root.own-keys && Device.phone: Muted { text: @tr("The phone's keyboard sees what is typed and may remember it."); color: Theme.warn; font-size: 12px; wrap: word-wrap; }
+            if !root.own-keys && Device.phone: HorizontalLayout { alignment: start; Btn { size: S; text: @tr("Use the wallet's own keys"); clicked => { root.words = ""; root.typing = ""; root.own-keys = true; } } }
+            if root.own-keys: HorizontalLayout {
+                Muted { text: @tr("24 words, in their order"); font-size: 12px; font-weight: 600; }
+                Rectangle { horizontal-stretch: 1; }
+                Muted { text: root.entered.length + " / 24"; font-size: 12px; font-weight: 600; }
+            }
+            if root.own-keys && root.entered.length < 24: WordSlot {
+                label: @tr("Word No. ") + (root.entered.length + 1);
+                hint: @tr("word");
+                text: root.typing;
+                active: true;
+            }
+            if root.own-keys && root.entered.length < 24: WordPad {
+                enabled: !root.busy;
+                typed: root.typing;
+                letter(key) => { root.typing = root.typing + key; }
+                erase => {
+                    if (root.typing != "") { root.typing = Words.shorter(root.typing); } else { root.words = Words.fewer(root.words); }
+                }
+                pick(word) => {
+                    root.words = root.words == "" ? word : root.words + " " + word;
+                    root.typing = "";
+                }
+            }
+            // under the keys: the list grows downwards and the keys stay where the finger expects them
+            if root.own-keys && root.entered.length > 0: Card {
+                GridLayout {
+                    padding: 10px;
+                    spacing: 6px;
+                    for word[i] in root.entered: HorizontalLayout {
+                        col: mod(i, 3);
+                        row: floor(i / 3);
+                        spacing: 4px;
+                        Text { text: (i + 1) + "."; color: Theme.muted; font-size: 12px; width: 22px; horizontal-alignment: right; vertical-alignment: center; }
+                        Text { text: word; color: Theme.text; font-family: "DejaVu Sans Mono"; font-size: 13px; font-weight: 700; vertical-alignment: center; overflow: elide; }
+                    }
+                }
+            }
+            if root.own-keys: HorizontalLayout {
+                alignment: start;
+                spacing: 8px;
+                if root.entered.length == 24: Btn { size: S; enabled: !root.busy; text: @tr("Erase the last word"); clicked => { root.words = Words.fewer(root.words); } }
+                Btn { size: S; enabled: !root.busy; text: @tr("Type or paste with the phone's keyboard"); clicked => { root.typing = ""; root.own-keys = false; } }
             }
             r1 := Field { label: @tr("New password"); hint: Device.phone ? @tr("Password for this phone") : @tr("Password for this computer"); secret: true; text <=> root.pw1; accepted => { r2.focus-it(); } }
             r2 := Field { label: @tr("Once more"); hint: @tr("Repeat the password"); secret: true; text <=> root.pw2; }
@@ -906,6 +1033,7 @@ export component RestorePage inherits Rectangle {
                         root.error = "";
                         root.restore(root.words, root.pw1, root.pw2, root.allow-short-password);
                         root.words = "";
+                        root.typing = "";
                         root.pw1 = "";
                         root.pw2 = "";
                     }
@@ -1753,7 +1881,8 @@ export component InvoiceSheet inherits Sheet {
     in property <string> until;
     in property <bool> reviewed;
     in property <string> chain-wait;
-    property <bool> can-pay: root.reviewed && !root.busy && root.chain-wait == "";
+    in property <bool> chain-soon;
+    property <bool> can-pay: root.reviewed && !root.busy && (root.chain-wait == "" || root.chain-soon);
     in property <bool> busy;
     in property <string> error;
     callback pay();
@@ -1777,7 +1906,8 @@ export component InvoiceSheet inherits Sheet {
     Text { text: @tr("An invoice does not say who issued it. Pay only an invoice you were expecting."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
     Muted { text: @tr("Once signed, the payment cannot be cancelled. You pass the reply to whoever issued the invoice; they complete the payment and send it to the network."); font-size: 13px; }
     if root.until != "": Muted { text: root.until; font-size: 13px; }
-    if root.chain-wait != "": Text { text: root.chain-wait; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
+    if root.chain-wait != "" && !root.chain-soon: Text { text: root.chain-wait; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
+    if root.chain-wait != "" && root.chain-soon: Muted { text: @tr("A new block is being added. You can agree now: the wallet signs in a few seconds, when the block is in."); font-size: 13px; wrap: word-wrap; }
     if root.error != "": Text { text: root.error; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
     if root.width >= 520px: HorizontalLayout {
         spacing: 10px;

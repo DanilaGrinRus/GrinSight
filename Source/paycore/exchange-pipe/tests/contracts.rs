@@ -9,9 +9,10 @@
 )]
 
 use fly_paycore_exchange_pipe::{
-    check_order_result, prepare_order, reconcile_order, Amount, CancelCandidate, Config, Fill,
-    Level, OrderFill, OrderIntent, OrderPage, OrderStatus, Precision, PrepareOrder, Recovery,
-    Request, Secret, Side, TradePage, WithdrawalOffer,
+    check_order_result, order_id, order_places, prepare_order, reconcile_order, Amount,
+    CancelCandidate, Config, Fill, Level, LimitOrder, OrderFill, OrderIntent, OrderPage,
+    OrderStatus, Precision, PrepareOrder, Recovery, Request, Response, Secret, Side, TradePage,
+    WithdrawalOffer,
 };
 use std::{io, path::PathBuf};
 
@@ -38,10 +39,13 @@ fn decimal_and_config_do_not_silently_coerce() -> io::Result<()> {
         assert!(rejected.parse::<Amount>().is_err());
     }
     assert!(serde_json::from_str::<Amount>("1").is_err());
-    assert!(serde_json::from_str::<Config>(
-        r#"{"data_dir":"fixture","tor_bridges":"","start_timeout_secs":90,"direct":true}"#
-    )
-    .is_err());
+    // the direct route is a yes or a no, never a place to connect to
+    for route in [r#""yes""#, "1", r#""orkoswap.io""#, "null"] {
+        let text = format!(
+            r#"{{"data_dir":"fixture","tor_bridges":"","start_timeout_secs":90,"direct":{route}}}"#
+        );
+        assert!(serde_json::from_str::<Config>(&text).is_err(), "{route}");
+    }
     assert!(serde_json::from_str::<Request>(
         r#"{"kind":"public_snapshot","foreground":false,"origin":"http://127.0.0.1/"}"#
     )
@@ -231,14 +235,81 @@ fn withdrawal_rejects_wrong_sum_fee_or_time() -> io::Result<()> {
 }
 
 #[test]
-fn frame_config_without_a_network_bypass_is_serializable() -> io::Result<()> {
+fn the_route_is_a_flag_and_never_a_destination() -> io::Result<()> {
     let config = Config {
         data_dir: PathBuf::from("fixture"),
         tor_bridges: "".into(),
         start_timeout_secs: 1,
+        direct: false,
     };
     let raw = serde_json::to_value(config)?;
-    assert!(raw.get("direct").is_none());
-    assert!(raw.get("origin").is_none());
+    assert_eq!(raw.get("direct"), Some(&serde_json::Value::Bool(false)));
+    for destination in ["origin", "host", "url", "address"] {
+        assert!(raw.get(destination).is_none());
+    }
+    // a host that says nothing about the route means Tor
+    let old: Config = serde_json::from_str(
+        r#"{"data_dir":"fixture","tor_bridges":"","start_timeout_secs":1}"#,
+    )?;
+    assert!(!old.direct);
+    assert!(serde_json::from_str::<Config>(
+        r#"{"data_dir":"fixture","tor_bridges":"","start_timeout_secs":1,"origin":"x"}"#
+    )
+    .is_err());
+    Ok(())
+}
+
+#[test]
+fn a_limit_order_takes_only_the_digits_the_exchange_takes() -> io::Result<()> {
+    assert_eq!(order_places("GRIN-BTC"), Some((8, 9)));
+    assert_eq!(order_places("GRIN-USDT"), Some((6, 9)));
+    assert_eq!(order_places("WOW-BTC"), None);
+    assert_eq!(order_places("GRIN-XMR"), None);
+    let order = |market, price, qty| -> io::Result<Option<LimitOrder>> {
+        Ok(LimitOrder::checked(market, Side::Buy, amount(price)?, amount(qty)?))
+    };
+    assert!(order("GRIN-BTC", "0.00000027", "150.123456789")?.is_some());
+    assert!(order("GRIN-BTC", "0.000000271", "150")?.is_none());
+    assert!(order("GRIN-BTC", "0.00000027", "150.1234567891")?.is_none());
+    assert!(order("GRIN-USDT", "0.012345", "1")?.is_some());
+    assert!(order("GRIN-USDT", "0.0123456", "1")?.is_none());
+    assert!(order("GRIN-BTC", "0", "1")?.is_none());
+    assert!(order("GRIN-BTC", "0.00000027", "0")?.is_none());
+    assert!(order("BTC-USDT", "78000", "1")?.is_none());
+    Ok(())
+}
+
+#[test]
+fn an_order_needs_the_quote_asset_to_buy_and_grin_to_sell() -> io::Result<()> {
+    let buy = LimitOrder::checked("GRIN-BTC", Side::Buy, amount("0.00000027")?, amount("150")?)
+        .ok_or_else(|| io::Error::other("buy"))?;
+    assert_eq!(buy.needs(), Some(("BTC", amount("0.0000405")?)));
+    let sell = LimitOrder::checked("GRIN-USDT", Side::Sell, amount("0.0153")?, amount("75.5")?)
+        .ok_or_else(|| io::Error::other("sell"))?;
+    assert_eq!(sell.needs(), Some(("GRIN", amount("75.5")?)));
+    assert_eq!(sell.total(), Some(amount("1.15515")?));
+    // a total that does not fit twelve places is rounded against the owner
+    let fine = LimitOrder::checked("GRIN-BTC", Side::Buy, amount("0.00000001")?, amount("0.000000001")?)
+        .ok_or_else(|| io::Error::other("fine"))?;
+    assert_eq!(fine.total(), Some(amount("0.000000000001")?));
+    Ok(())
+}
+
+#[test]
+fn order_numbers_are_short_and_plain() {
+    assert!(order_id("42") && order_id("a1B2c3"));
+    for bad in ["", "4 2", "4/2", "../orders", "4?x=1", &"9".repeat(65)] {
+        assert!(!order_id(bad), "{bad:?}");
+    }
+}
+
+#[test]
+fn balances_from_an_older_helper_carry_no_available_part() -> io::Result<()> {
+    let old: Response = serde_json::from_str(r#"{"kind":"balances","assets":{"GRIN":"5"}}"#)?;
+    let Response::Balances { assets, available } = old else {
+        return Err(io::Error::other("balances"));
+    };
+    assert_eq!(assets.get("GRIN"), Some(&amount("5")?));
+    assert!(available.is_empty());
     Ok(())
 }

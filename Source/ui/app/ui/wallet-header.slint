@@ -83,6 +83,8 @@ export component WalletActions inherits HorizontalLayout {
     in property <bool> show-problems;
     in property <bool> show-help;
     in property <bool> help-caption;
+    // the phone's «More»: the version and its news alone; the rest are lines of the list
+    in property <bool> version-only;
     in property <int> active-problems;
     callback settings();
     callback lock();
@@ -157,8 +159,8 @@ export component WalletActions inherits HorizontalLayout {
     if !root.compact && !Device.phone: Btn { size: S; text: @tr("Lock"); clicked => { root.lock(); } }
     if root.compact && !Device.phone: CompactAction { sign: Icons.settings; accessible-label: @tr("Settings"); clicked => { root.settings(); } }
     if root.compact && !Device.phone: CompactAction { sign: Icons.lock; accessible-label: @tr("Lock"); clicked => { root.lock(); } }
-    if Device.phone: IconBtn { sign: Icons.settings; says: @tr("Settings"); clicked => { root.settings(); } }
-    if Device.phone: IconBtn { sign: Icons.lock; says: @tr("Lock the wallet"); clicked => { root.lock(); } }
+    if Device.phone && !root.version-only: IconBtn { sign: Icons.settings; says: @tr("Settings"); clicked => { root.settings(); } }
+    if Device.phone && !root.version-only: IconBtn { sign: Icons.lock; says: @tr("Lock the wallet"); clicked => { root.lock(); } }
 }
 
 export component WalletReleaseLine inherits HorizontalLayout {

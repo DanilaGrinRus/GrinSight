@@ -119,6 +119,17 @@ impl OpRef {
     fn shows(&self) -> bool {
         !matches!(self, OpRef::None)
     }
+
+    /// How the owner can stop the payment from its own line: 1 - it is not
+    /// signed and is cancelled; 2 - it is signed and can only be taken
+    /// back, which its window explains with the numbers; 0 - not at all.
+    fn cancels(&self) -> i32 {
+        match self {
+            OpRef::Send(_) => 1,
+            OpRef::Signed { back: true, .. } => 2,
+            _ => 0,
+        }
+    }
 }
 
 /// A contact as the wallet stores it, cleaned for showing.
@@ -562,7 +573,7 @@ struct ReceiveFlow {
 
 /// The invoice the paying window is about: its text, and the numbers the
 /// wallet gave and the window showed. Paying holds the wallet to them.
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 struct InvoiceFlow {
     slate: String,
     amount: u64,
@@ -648,6 +659,20 @@ struct Flow {
     /// 0.4.9A: the block the wallet stood at when it was first seen in
     /// this opening: the left end of the scale of the chain check.
     gauge_start: Option<u64>,
+    /// What the wallet last said while catching up; see [`steady_chain`].
+    chain_seen: Option<Behind>,
+    /// When the wallet last stood at the tip; see [`new_block`].
+    tip_seen: BlockWatch,
+    /// A new block is on its way in, as the last answer was read.
+    block_coming: bool,
+    /// A signature the owner gave while a new block was coming in: it is
+    /// made when the block is in.
+    deferred: Option<Deferred>,
+    /// When it was given: an agreement has an age (see [`AGREEMENT_HOLD`]).
+    deferred_at: Option<Given>,
+    /// The window of a signed payment is opened to take it back: the
+    /// question with the numbers is put at once.
+    back_wanted: bool,
     /// The contact whose conversation is open (key, hex).
     chat: Option<String>,
     /// O75: per contact key, how many messages the owner has seen in this
@@ -735,6 +760,11 @@ fn end_session() {
             f.opened_at = None;
             f.synced_after = None;
             f.gauge_start = None;
+            f.chain_seen = None;
+            f.tip_seen = BlockWatch::default();
+            f.block_coming = false;
+            f.deferred = None;
+            f.deferred_at = None;
             f.checkpoint_export_height = None;
             f.checkpoint_preview = None;
             f.retired_point_ack = None;
@@ -1511,14 +1541,194 @@ fn contact_name(contacts: &[ContactRec], key: &str) -> Option<String> {
     contacts.iter().find(|c| c.key == key).map(|c| c.shown.clone())
 }
 
+/// How long the last "catching up" answer stands in for one the chain layer
+/// was too busy to give.
+const CHAIN_HOLD: Duration = Duration::from_secs(20);
+
+/// What the wallet last said of a chain it is catching up with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Behind {
+    at: Instant,
+    wallet: Option<u64>,
+    selected: Option<u64>,
+    time: Option<u64>,
+}
+
+/// The wallet process asks the chain layer one question at a time. While the
+/// layer is still answering the previous one, the wallet can say only
+/// "unknown" - on a slow phone that is most of the time it is catching up,
+/// and the mark flickered between "CHECKING" and "CATCHING UP". For a short
+/// while an "unknown" that follows "behind" is shown as what was last known.
+/// "At the tip" is never said from memory, and nothing here opens sending:
+/// the wallet process decides that from an answer of its own moment.
+pub(crate) fn steady_chain(last: &mut Option<Behind>, sync: &mut crate::sync::Facts, now: Instant) {
+    match sync.state.as_deref() {
+        Some("behind") => {
+            *last = Some(Behind { at: now, wallet: sync.wallet_height, selected: sync.selected_height, time: sync.confirmed_time });
+        }
+        Some("unknown") => match *last {
+            Some(seen) if now.saturating_duration_since(seen.at) <= CHAIN_HOLD => {
+                sync.state = Some("behind".into());
+                sync.wallet_height = sync.wallet_height.max(seen.wallet);
+                sync.selected_height = sync.selected_height.or(seen.selected);
+                sync.confirmed_time = sync.confirmed_time.or(seen.time);
+            }
+            _ => *last = None,
+        },
+        // no answer at all in this round says nothing new
+        None => {}
+        Some(_) => *last = None,
+    }
+}
+
+/// A block comes about once a minute, and for a few seconds after each the
+/// wallet is one block behind. That is not "catching up" as after a week
+/// away: the money is where it was and a payment can be prepared. Soon
+/// after the wallet stood at the tip, being a block or two behind a tip the
+/// public nodes still agree on, with the time still confirmed, is shown as
+/// a state of its own, a calm one - and so is the moment the wallet is too
+/// busy with that block to answer. A lost agreement or a lost time is not
+/// a new block and is said at once.
+const BLOCK_HOLD: Duration = Duration::from_secs(120);
+const BLOCK_NEAR: u64 = 2;
+
+/// When the wallet last stood at the tip, and when it last gave an answer
+/// that the calm state rests on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct BlockWatch {
+    tip: Option<Instant>,
+    sure: Option<Instant>,
+}
+
+pub(crate) fn new_block(watch: &mut BlockWatch, sync: &crate::sync::Facts, now: Instant) -> bool {
+    let within = |seen: Option<Instant>, hold: Duration| seen.is_some_and(|seen| now.saturating_duration_since(seen) <= hold);
+    match sync.state.as_deref() {
+        Some("at_tip") => {
+            *watch = BlockWatch { tip: Some(now), sure: Some(now) };
+            false
+        }
+        Some("behind") => {
+            let near = match (sync.wallet_height, sync.selected_height) {
+                (Some(wallet), Some(selected)) => selected.checked_sub(wallet).is_some_and(|gap| (1..=BLOCK_NEAR).contains(&gap)),
+                _ => false,
+            };
+            let coming = near && sync.confirmed_time.is_some() && within(watch.tip, BLOCK_HOLD);
+            if coming {
+                watch.sure = Some(now);
+            }
+            coming
+        }
+        // too busy to answer: only for as long as a busy answer is held elsewhere
+        Some("unknown") => within(watch.tip, BLOCK_HOLD) && within(watch.sure, CHAIN_HOLD),
+        // no answer at all in this round says nothing new
+        None => false,
+        Some(_) => {
+            *watch = BlockWatch::default();
+            false
+        }
+    }
+}
+
+/// A block on its way in is a calm state only while the wallet itself has
+/// no other reason to keep the pen down. A comparison it asks for, a time
+/// it has lost or a recovery is said at once, by its own mark and words: the
+/// calm mark promises that payments are signed as usual, and they are not.
+fn calm_block(coming: bool, wait: SigningWait) -> bool {
+    coming && matches!(wait, SigningWait::Ready | SigningWait::CatchUp | SigningWait::Connection)
+}
+
+// Tests: what the wallet was about to be asked to sign or pay, in order.
+#[cfg(test)]
+thread_local! {
+    static SIGN_ASKED: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// What the owner agreed to while a new block was coming in. The agreement
+/// is to one payment: the one the window showed when it was given. It is
+/// carried here with the payment's own identity, not looked up again when
+/// the block is in.
+#[derive(Clone)]
+enum Deferred {
+    /// Sign the payment `op`; `direct`: by the direct way.
+    Sign { op: String, direct: bool },
+    /// Pay this invoice, with the numbers the window showed.
+    Pay(InvoiceFlow),
+}
+
+impl Deferred {
+    /// The agreement still stands: the window it was given in is open and
+    /// shows the same payment. A window closed and opened on another payment
+    /// between two looks at the chain does not inherit it.
+    fn stands(&self, sheet: i32, send: Option<&SendFlow>, invoice: Option<&InvoiceFlow>) -> bool {
+        match self {
+            Deferred::Sign { op, .. } => sheet == 3 && send.is_some_and(|shown| shown.op == *op),
+            Deferred::Pay(flow) => sheet == 10 && invoice == Some(flow),
+        }
+    }
+}
+
+/// Withdraws an agreement given ahead of a block: the window it was given
+/// in was left.
+fn drop_deferred() {
+    // asked by the window at any moment; what stands is checked again before the wallet is asked
+    FLOW.with(|flow| {
+        if let Ok(mut f) = flow.try_borrow_mut() {
+            f.deferred = None;
+            f.deferred_at = None;
+        }
+    });
+}
+
+/// How long an agreement given ahead of a block is kept. The window says
+/// "a few seconds". A block that takes longer than this, or a phone that
+/// slept or kept the wallet behind another app meanwhile, ends the
+/// agreement: nothing is signed and the owner is asked again.
+const AGREEMENT_HOLD: Duration = Duration::from_secs(30);
+
+/// When an agreement was given: by the clock that only runs while the
+/// device is awake, and by the clock on the wall, which also counts the time
+/// a phone slept.
+#[derive(Clone, Copy)]
+struct Given {
+    run: Instant,
+    wall: std::time::SystemTime,
+}
+
+impl Given {
+    fn now() -> Self {
+        Given { run: Instant::now(), wall: std::time::SystemTime::now() }
+    }
+
+    /// Within the hold by both clocks. A wall clock that went back says
+    /// nothing good about the time that passed: not fresh.
+    fn fresh(self, now: Given) -> bool {
+        now.run.saturating_duration_since(self.run) <= AGREEMENT_HOLD
+            && now.wall.duration_since(self.wall).is_ok_and(|passed| passed <= AGREEMENT_HOLD)
+    }
+}
+
+/// Keeps an agreement given ahead of a block, with the moment it was given.
+fn defer(what: Deferred) {
+    with(|f| {
+        f.deferred = Some(what);
+        f.deferred_at = Some(Given::now());
+    });
+}
+
 /// The mark under the buttons: where the wallet stands with the chain,
 /// in one word and one line, and whether all is well. "VERIFIED" is said
 /// only when the wallet is at the tip and its money is found: while the
 /// search for old outputs runs the amount can still grow and the wallet
 /// does not send, and the mark says that instead.
-pub(crate) fn chain_chip(chain: Option<(&str, Option<u64>, Option<u64>)>, configured: bool, searching: bool) -> (&'static str, bool, String) {
+pub(crate) fn chain_chip(chain: Option<(&str, Option<u64>, Option<u64>)>, configured: bool, searching: bool, coming: bool) -> (&'static str, bool, String) {
     let block = |n: Option<u64>| n.map_or("—".to_string(), |n| n.to_string());
     match chain {
+        // a new block on its way in: calm, and nothing is closed to the owner
+        Some(("behind" | "unknown", _, _)) if coming && configured && !searching => (
+            tr("NEW BLOCK", "НОВЫЙ БЛОК"),
+            true,
+            tr("A new block is being added: a few seconds. Payments can be prepared and signed as usual.", "Добавляется новый блок: несколько секунд. Платежи можно готовить и подписывать как обычно.").into(),
+        ),
         Some(("at_tip", tip, _)) if searching => (
             tr("SEARCHING", "ИДЁТ ПОИСК"),
             false,
@@ -1987,7 +2197,42 @@ fn apply(app: &App, mut view: View) {
         connection::update(app, status);
     }
     view.sync.legacy_bridges_unreadable = connection::bridge_import_warning();
+    with(|f| steady_chain(&mut f.chain_seen, &mut view.sync, Instant::now()));
+    let coming = with(|f| {
+        f.block_coming = calm_block(new_block(&mut f.tip_seen, &view.sync, Instant::now()), view.signing_wait);
+        f.block_coming
+    });
     app.set_signing_wait(view.signing_wait.words().into());
+    // the wallet waits for the block; the owner need not
+    app.set_signing_soon(coming && view.signing_wait != SigningWait::Ready);
+    if let Some(deferred) = with(|f| f.deferred.clone()) {
+        let sheet = app.get_sheet();
+        if !with(|f| deferred.stands(sheet, f.send.as_ref(), f.invoice.as_ref())) {
+            // another window, or the same window about another payment: nothing was agreed for it
+            drop_deferred();
+        } else if !with(|f| f.deferred_at.is_some_and(|given| given.fresh(Given::now()))) {
+            // the same payment in the same window, but longer ago than the owner was told it would take
+            drop_deferred();
+            sheet_error(app, tr("The block took longer than expected, so nothing was signed. Agree again.", "Блок шёл дольше обычного, поэтому ничего не подписано. Подтвердите ещё раз."));
+        } else if view.signing_wait == SigningWait::Ready {
+            // taken before the wallet is asked, so a second look at the chain finds nothing to do again
+            drop_deferred();
+            app.set_sheet_busy(false);
+            match deferred {
+                Deferred::Sign { op, direct } => {
+                    // the payment agreed to, by its own identity
+                    if let Some(flow) = with(|f| f.send.clone()).filter(|shown| shown.op == op) {
+                        sign_payment(app, flow, direct);
+                    }
+                }
+                Deferred::Pay(flow) => pay_invoice(app, flow, false),
+            }
+        } else if !app.get_signing_soon() {
+            // it is more than a block, or another reason: the window says what the wallet waits for
+            drop_deferred();
+            app.set_sheet_busy(false);
+        }
+    }
     if view.signing_wait == SigningWait::Ready && app.get_sheet() == 10 && !app.get_sheet_busy() {
         if let Some(invoice) = with(|f| f.invoice_pending.clone()) {
             open_invoice(app, invoice);
@@ -2052,7 +2297,7 @@ fn apply(app: &App, mut view: View) {
     let searching = matches!(view.balance, Some((_, _, _, true)));
     let chain = view.sync.state.as_deref().map(|state| (state, view.sync.wallet_height, view.sync.selected_height));
     let chain = chain.filter(|(state, _, _)| *state != "at_tip" || view.balance.is_some());
-    let (chip, good, line) = chain_chip(chain, view.sync.chain.configured, searching);
+    let (chip, good, line) = chain_chip(chain, view.sync.chain.configured, searching, coming);
     let time = with(|f| {
         let opened = *f.opened_at.get_or_insert_with(Instant::now);
         let (time, took) = opening_time(good, opened.elapsed().as_secs(), f.synced_after);
@@ -2188,7 +2433,7 @@ fn apply(app: &App, mut view: View) {
                 format!("{sub} · {}", recipient_and_fee(row.amount, row.fee))
             };
             ops.push(Op { who: who.into(), sub: sub.into(), amount: format!("−{}", amount(left)).into(), tone,
-                show: false, cancelled: row.state == "cancelled" });
+                show: false, cancel: 0, cancelled: row.state == "cancelled" });
             times.push(op_time(row.exact_kernel_height(), row.made, matches!(row.state.as_str(), "prepared" | "finalized" | "unknown" | "awaiting_chain" | "contested")));
             extras.push((row.exact_kernel_height(), false, row.to.as_deref().and_then(|key| contact_name(&f.contacts, key)).unwrap_or_default()));
             // the text of a payment that still waits for its reply can be shown again
@@ -2239,7 +2484,7 @@ fn apply(app: &App, mut view: View) {
                 amount: format!("+{}", amount(row.value)).into(),
                 tone,
                 show: false,
-                cancelled: row.abandoned && row.kernel_height.is_none(),
+                cancel: 0, cancelled: row.abandoned && row.kernel_height.is_none(),
             });
             times.push(op_time(row.kernel_height, row.made, !row.abandoned));
             extras.push((row.kernel_height, true, String::new()));
@@ -2248,7 +2493,7 @@ fn apply(app: &App, mut view: View) {
         for row in &view.found {
             refs.push(OpRef::None);
             let (label, tone) = found_words(row, view.history_tip, view.k_conf, view.sync.state.as_deref() != Some("at_tip"));
-            ops.push(Op { who: tr("Incoming", "Входящий").into(), sub: label.into(), amount: format!("+{}", amount(row.value)).into(), tone, show: false, cancelled: false });
+            ops.push(Op { who: tr("Incoming", "Входящий").into(), sub: label.into(), amount: format!("+{}", amount(row.value)).into(), tone, show: false, cancel: 0, cancelled: false });
             times.push(op_time(Some(row.height), None, false));
             extras.push((Some(row.height), true, String::new()));
         }
@@ -2279,6 +2524,7 @@ fn apply(app: &App, mut view: View) {
                     sub: o.sub.clone(),
                     amount: o.amount.clone(),
                     tone: o.tone,
+                    cancel: r.cancels(),
                     cancelled: o.cancelled,
                     show: r.shows(),
                     block: block.map_or_else(|| "—".to_string(), crate::sync::spaced).into(),
@@ -2288,7 +2534,11 @@ fn apply(app: &App, mut view: View) {
                 .collect(),
         ));
         // the latest few on the main screen, each with the same way back to its text
-        let latest: Vec<Op> = ops.iter().zip(refs.iter()).take(6).map(|(o, r)| Op { show: r.shows(), ..o.clone() }).collect();
+        let latest: Vec<Op> = ops.iter().zip(refs.iter()).take(6).map(|(o, r)| Op { show: r.shows(), cancel: r.cancels(), ..o.clone() }).collect();
+        // a question about one line is not carried over to another line that took its place
+        if f.op_rows != refs {
+            app.global::<crate::ui::OpCancel>().set_asked(-1);
+        }
         f.op_rows = refs;
         app.set_ops(model(latest));
         // what waits at the wallet's address is what the wallet says waits
@@ -2899,7 +3149,19 @@ fn invoice_reply_title(again: bool) -> &'static str {
 
 /// Prepares the payer's reply or returns its previously saved bytes.
 fn pay_invoice(app: &App, flow: InvoiceFlow, again: bool) {
-    if !again && (app.get_sheet() != 10 || app.get_sheet_busy() || !app.get_signing_wait().is_empty()) { return; }
+    if !again && (app.get_sheet() != 10 || app.get_sheet_busy()) { return; }
+    if !again && !app.get_signing_wait().is_empty() {
+        // a new block is coming in: the agreement is taken now and kept until the block is in
+        // only the wait the window called short: any other reason keeps the button closed
+        if app.get_signing_soon() {
+            defer(Deferred::Pay(flow));
+            app.set_sheet_busy(true);
+            app.set_sheet_error(SharedString::new());
+        }
+        return;
+    }
+    #[cfg(test)]
+    SIGN_ASKED.with(|asked| asked.borrow_mut().push(format!("invoice {}", flow.slate)));
     let Some(client) = client() else { return };
     app.set_sheet_busy(true);
     app.set_sheet_error(SharedString::new());
@@ -2927,6 +3189,8 @@ fn close_sheet(app: &App) {
     with(|f| {
         f.issued = None;
         f.invoice_pending = None;
+        f.deferred = None;
+        f.deferred_at = None;
     });
     card_ui::reset(app);
     app.set_sheet_busy(false);
@@ -3297,8 +3561,29 @@ fn a_retired_send_form_cannot_receive_a_prepared_payment() {
 /// Signs the payment that waits in the window and hands it to the network.
 /// `direct`: with the owner's agreement to the direct way for this one.
 fn sign_now(app: &App, direct: bool) {
-    if app.get_sheet() != 3 || app.get_sheet_busy() || !app.get_signing_wait().is_empty() { return; }
+    if app.get_sheet() != 3 || app.get_sheet_busy() { return; }
     let Some(flow) = with(|f| f.send.clone()) else { return };
+    if !app.get_signing_wait().is_empty() {
+        // a new block is coming in: the signature is asked for now and made when the block is in
+        // only the wait the window called short: any other reason keeps the button closed
+        if app.get_signing_soon() {
+            // for this payment and no other
+            defer(Deferred::Sign { op: flow.op, direct });
+            app.set_sheet_busy(true);
+            app.set_sheet_error(SharedString::new());
+        }
+        return;
+    }
+    sign_payment(app, flow, direct);
+}
+
+/// Signs `flow`, the payment the owner agreed to, and hands it to the
+/// network. The payment comes from the caller: what the window holds by the
+/// time the wallet answers is not asked again.
+fn sign_payment(app: &App, flow: SendFlow, direct: bool) {
+    if app.get_sheet() != 3 || app.get_sheet_busy() { return; }
+    #[cfg(test)]
+    SIGN_ASKED.with(|asked| asked.borrow_mut().push(flow.op.clone()));
     let Some(client) = client() else { return };
     app.set_sheet_busy(true);
     app.set_sheet_error(SharedString::new());
@@ -3313,9 +3598,11 @@ fn sign_now(app: &App, direct: bool) {
         move |app, out| match out {
             Ok(op) => {
                 with(|f| {
-                    f.send = None;
+                    // the window's payment is forgotten only if it is the one that was signed
+                    if f.send.as_ref().is_some_and(|shown| shown.op == op) {
+                        f.send = None;
+                    }
                 });
-                let _ = op;
                 close_sheet(app);
             }
             Err(e) if signing_wait_error(&e) => wait_for_signing_chain(app),
@@ -3566,11 +3853,16 @@ fn install_rest(app: &App) {
             f.invoice_pending = None;
             f.release = None;
             f.issued = None;
+            // an agreement given ahead of a block goes with the window it was given in
+            f.deferred = None;
+            f.deferred_at = None;
         });
         if let Some(app) = for_edit.upgrade() {
             card_ui::reset(&app);
         }
     });
+    // any way a window is left, not only its own button: the same for the agreement
+    app.on_sheet_changed(drop_deferred);
 }
 
 /// Lets a payment go: cancels it, or - `release` - gives up one locked
@@ -3656,6 +3948,7 @@ fn show_signed(app: &App, op: String, waiting: bool, back: bool) {
     let Some(client) = client() else { return };
     let asked = op.clone();
     spawn(app, move || client.call("paycore.send.result", json!({ "op": asked }), QUICK), move |app, out| {
+        let back_wanted = with(|f| std::mem::take(&mut f.back_wanted));
         let Some(result) = out.ok() else {
             return app.set_wait_note(tr("The wallet did not give the payment's text", "Кошелёк не выдал текст платежа").into());
         };
@@ -3679,6 +3972,9 @@ fn show_signed(app: &App, op: String, waiting: bool, back: bool) {
         app.set_out_resend_note(direct_note(waiting && legacy, agreed, crate::tor_off()).into());
         app.set_out_can_back(back);
         app.set_out_back_plan(SharedString::new());
+        if back && back_wanted {
+            app.invoke_out_back_ask();
+        }
     });
 }
 
@@ -4057,6 +4353,22 @@ fn wire_more(app: &App) {
                 offer_request(&app, other);
             }
             OpRef::None => {}
+        }
+    });
+    // 0.4.9C: a payment that is not finished is stopped from its own line
+    let weak = app.as_weak();
+    app.global::<crate::ui::OpCancel>().on_run(move |index| {
+        let Some(app) = weak.upgrade() else { return };
+        let Some(row) = usize::try_from(index).ok().and_then(|i| with(|f| f.op_rows.get(i).cloned())) else { return };
+        match row {
+            // asked on the line itself; a refusal is written above the list
+            OpRef::Send(op) => cancel_op(&app, op, false, true),
+            OpRef::Signed { op, waiting, back: true } => {
+                app.set_page(1);
+                with(|f| f.back_wanted = true);
+                show_signed(&app, op, waiting, true);
+            }
+            _ => {}
         }
     });
     let weak = app.as_weak();
@@ -5311,6 +5623,116 @@ fn relay_consent_and_revocation_survive_reopening() -> crate::checked::TestResul
     Ok(())
 }
 
+/// 0.4.9C: the wallets on this device, for the list at the page of the password.
+fn show_wallets(app: &App) {
+    let Some(first) = crate::wallets::first() else { return };
+    let current = with(|f| f.profile.clone());
+    let here = |number: u32| crate::wallets::folder(&first, number) == current;
+    let rows: Vec<crate::ui::WalletSlot> = crate::wallets::list(&first).iter().map(|slot| crate::ui::WalletSlot {
+        number: i32::try_from(slot.number).unwrap_or(0),
+        testnet: slot.network == "test",
+        current: here(slot.number),
+    }).collect();
+    let wallets = app.global::<crate::ui::Wallets>();
+    let number = (1..=crate::wallets::MOST).find(|number| here(*number)).unwrap_or(1);
+    wallets.set_current(i32::try_from(number).unwrap_or(1));
+    // the network of a wallet that exists was chosen when it was made
+    if app.get_page() == 0 {
+        if let Some(slot) = rows.iter().find(|slot| slot.current) {
+            app.set_testnet(slot.testnet);
+        }
+    }
+    wallets.set_list(model(rows));
+    wallets.set_can_add(crate::wallets::free(&first).is_some_and(|free| !here(free)));
+    wallets.set_available(true);
+}
+
+/// Open another wallet: the wallet process is started again on its folder,
+/// as it is for another network choice. Only from the page of the password,
+/// where no wallet is open. If the other cannot be started, the choice goes
+/// back to the wallet that was there.
+fn open_wallet(app: &App, number: u32, notes: &Notes) {
+    if app.get_page() != 0 || app.get_busy() {
+        return;
+    }
+    let Some(first) = crate::wallets::first() else { return };
+    let Some(profile) = crate::wallets::folder(&first, number) else { return };
+    if with(|f| f.profile.as_deref() == Some(profile.as_path())) {
+        return;
+    }
+    let wallets = app.global::<crate::ui::Wallets>();
+    let before = u32::try_from(wallets.get_current()).unwrap_or(1);
+    let settings = with(|f| f.network_settings.clone());
+    let Ok(latest) = settings.read() else { return wallets.set_failed(true) };
+    if crate::wallets::choose(&first, number).is_err() {
+        return wallets.set_failed(true);
+    }
+    wallets.set_failed(false);
+    let previous = with(|f| {
+        let previous = (f.base_args.clone(), f.profile.clone());
+        crate::wallets::point(&mut f.base_args, &profile);
+        f.profile = Some(profile.clone());
+        previous
+    });
+    let launch = HostLaunch::prepare(app, latest.configuration.policy, notes.clone());
+    app.set_busy(true);
+    spawn(app, move || {
+        let (host, connection) = launch.start(&latest.configuration)?;
+        let status = host.client().call("host.status", json!({}), QUICK).map_err(|e| e.to_string())?;
+        Ok::<_, String>((host, connection, status, latest.configuration))
+    }, move |app, restarted| {
+        app.set_busy(false);
+        let wallets = app.global::<crate::ui::Wallets>();
+        match restarted {
+            Ok((host, connection, status, configuration)) => {
+                install_host(host);
+                if let Some(connection) = connection { connection::update(app, connection); }
+                publish_network(app, configuration);
+                let none = status.get("profile").and_then(Value::as_str) == Some("none");
+                app.set_has_profile(!none);
+                app.set_storage_shared(status.get("profile_storage_shared").and_then(Value::as_bool).unwrap_or(false));
+                app.set_short_password(status.get("short_password").and_then(Value::as_bool).unwrap_or(false));
+                app.set_login_error(SharedString::new());
+                if !none {
+                    app.set_login_note(SharedString::new());
+                } else if cfg!(target_os = "android") {
+                    note(app, "There is no wallet on this phone yet.", "На этом телефоне кошелька ещё нет.");
+                } else {
+                    note(app, "There is no wallet on this computer yet.", "На этом компьютере кошелька ещё нет.");
+                }
+                wallets.set_open(false);
+                show_wallets(app);
+            }
+            Err(_) => {
+                with(|f| {
+                    f.base_args = previous.0;
+                    f.profile = previous.1;
+                });
+                let _ = crate::wallets::choose(&first, before);
+                wallets.set_failed(true);
+                show_wallets(app);
+            }
+        }
+    });
+}
+
+fn wire_wallets(app: &App, notes: Notes) {
+    let wallets = app.global::<crate::ui::Wallets>();
+    let weak = app.as_weak();
+    wallets.on_refresh(move || { if let Some(app) = weak.upgrade() { show_wallets(&app); } });
+    let weak = app.as_weak();
+    let pick_notes = notes.clone();
+    wallets.on_pick(move |number| {
+        if let (Some(app), Ok(number)) = (weak.upgrade(), u32::try_from(number)) { open_wallet(&app, number, &pick_notes); }
+    });
+    let weak = app.as_weak();
+    wallets.on_add(move || {
+        let Some(app) = weak.upgrade() else { return };
+        if let Some(free) = crate::wallets::first().and_then(|first| crate::wallets::free(&first)) { open_wallet(&app, free, &notes); }
+    });
+    show_wallets(app);
+}
+
 fn wire_options(app: &App, notes: Notes) {
     checkpoint::wire(app);
     previous_chain::wire(app);
@@ -5979,6 +6401,7 @@ impl Live {
         marketplace::wire(app);
         other_coins::wire(app);
         wire_options(app, notes.clone());
+        wire_wallets(app, notes.clone());
         own_notes(app);
         wire_tor(app);
         connection::wire(app, status.get("connection").and_then(connection::HostStatus::read));
@@ -6390,6 +6813,199 @@ mod signing_tests {
         Ok(())
     }
 
+    /// A block a minute: for the seconds the wallet takes one in, the owner
+    /// may agree to the signature at once. It is made when the block is in.
+    /// If it turns out to be more than a block, or the wallet waits for
+    /// another reason, nothing is left pending and the window says so.
+    #[cfg(feature = "layout-audit")]
+    #[test]
+    fn a_signature_asked_while_a_block_comes_in_is_made_when_the_block_is_in() -> Result<(), Box<dyn std::error::Error>> {
+        let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(slint::platform::software_renderer::RepaintBufferType::NewBuffer);
+        slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+        let app = App::new()?;
+        crate::set_language(&app, "en");
+        app.set_live(true);
+        app.set_page(1);
+        app.show()?;
+        let chain = |state: &str, wallet: u64, selected: u64| crate::sync::Facts {
+            state: Some(state.into()), wallet_height: Some(wallet), selected_height: Some(selected),
+            confirmed_time: Some(1_800_000_000), status_answered: true, ..Default::default()
+        };
+        let said = |app: &App, wait: SigningWait, sync: crate::sync::Facts| apply(app, View { signing_wait: wait, sync, ..View::default() });
+        let pending = || with(|f| f.deferred.clone());
+        app.set_sheet(3);
+        with(|f| f.send = Some(SendFlow { op: "aa".into(), slate_id: None }));
+        said(&app, SigningWait::Ready, chain("at_tip", 100, 100));
+        assert!(!app.get_signing_soon());
+        // a block comes: the wallet waits for it, the owner need not
+        said(&app, SigningWait::CatchUp, chain("behind", 100, 101));
+        assert!(app.get_signing_soon());
+        assert!(!app.get_signing_wait().is_empty());
+        sign_now(&app, false);
+        assert!(matches!(pending(), Some(Deferred::Sign { direct: false, .. })));
+        assert!(app.get_sheet_busy());
+        // still coming in: nothing changes
+        said(&app, SigningWait::CatchUp, chain("behind", 100, 101));
+        assert!(matches!(pending(), Some(Deferred::Sign { direct: false, .. })));
+        assert!(app.get_sheet_busy());
+        // the block is in: the signature is asked of the wallet (there is none here, so nothing stays busy)
+        said(&app, SigningWait::Ready, chain("at_tip", 101, 101));
+        assert!(pending().is_none());
+        assert!(!app.get_sheet_busy());
+        // it turns out to be more than a block: nothing is left pending and the wait is said
+        said(&app, SigningWait::CatchUp, chain("behind", 101, 102));
+        sign_now(&app, true);
+        assert!(matches!(pending(), Some(Deferred::Sign { direct: true, .. })));
+        said(&app, SigningWait::CatchUp, chain("behind", 101, 110));
+        assert!(!app.get_signing_soon());
+        assert!(pending().is_none());
+        assert!(!app.get_sheet_busy());
+        assert_eq!(app.get_signing_wait().as_str(), SigningWait::CatchUp.words());
+        sign_now(&app, false);
+        assert!(pending().is_none(), "a long wait takes no agreement in advance");
+        // another reason is never the short one, block or no block
+        said(&app, SigningWait::Ready, chain("at_tip", 110, 110));
+        said(&app, SigningWait::Comparison, chain("behind", 110, 111));
+        assert!(!app.get_signing_soon());
+        sign_now(&app, false);
+        assert!(pending().is_none());
+        // a window that is closed takes its agreement with it
+        said(&app, SigningWait::Ready, chain("at_tip", 111, 111));
+        said(&app, SigningWait::CatchUp, chain("behind", 111, 112));
+        sign_now(&app, false);
+        assert!(pending().is_some());
+        app.set_sheet(0);
+        said(&app, SigningWait::Ready, chain("at_tip", 112, 112));
+        assert!(pending().is_none());
+        // so far the wallet was to be asked once, for the payment agreed to at the first block
+        let asked = || SIGN_ASKED.with(|asked| asked.borrow().clone());
+        assert_eq!(asked(), ["aa"]);
+
+        // The agreement is to one payment. The window is closed and opened on
+        // another payment between two looks at the chain: the block comes in
+        // and nothing is signed, now or at the next look.
+        app.set_sheet(3);
+        app.set_sheet_busy(false);
+        said(&app, SigningWait::CatchUp, chain("behind", 112, 113));
+        sign_now(&app, false);
+        assert!(matches!(pending(), Some(Deferred::Sign { ref op, direct: false }) if op == "aa"));
+        app.set_sheet(0);
+        app.set_sheet_busy(false);
+        with(|f| f.send = Some(SendFlow { op: "bb".into(), slate_id: None }));
+        app.set_sheet(3);
+        said(&app, SigningWait::Ready, chain("at_tip", 113, 113));
+        assert!(pending().is_none());
+        said(&app, SigningWait::Ready, chain("at_tip", 113, 113));
+        assert_eq!(asked(), ["aa"], "the other payment was never agreed to");
+        // the owner agrees to it: it is the one asked for, once, however often the chain is looked at
+        said(&app, SigningWait::CatchUp, chain("behind", 113, 114));
+        sign_now(&app, true);
+        assert!(matches!(pending(), Some(Deferred::Sign { ref op, direct: true }) if op == "bb"));
+        said(&app, SigningWait::Ready, chain("at_tip", 114, 114));
+        said(&app, SigningWait::Ready, chain("at_tip", 114, 114));
+        said(&app, SigningWait::CatchUp, chain("behind", 114, 115));
+        said(&app, SigningWait::Ready, chain("at_tip", 115, 115));
+        assert_eq!(asked(), ["aa", "bb"]);
+
+        // the same for an invoice: the numbers agreed to belong to one invoice
+        let invoice = |slate: &str, amount: u64| InvoiceFlow { slate: slate.into(), amount, fee: 23 };
+        app.set_sheet(10);
+        app.set_sheet_busy(false);
+        with(|f| { f.send = None; f.invoice = Some(invoice("one", 100)); });
+        said(&app, SigningWait::CatchUp, chain("behind", 115, 116));
+        pay_invoice(&app, invoice("one", 100), false);
+        assert!(matches!(pending(), Some(Deferred::Pay(_))));
+        assert!(app.get_sheet_busy());
+        // another invoice in the window, or the same text with other numbers
+        for other in [invoice("two", 100), invoice("one", 101)] {
+            with(|f| f.invoice = Some(other));
+            said(&app, SigningWait::Ready, chain("at_tip", 116, 116));
+            assert!(pending().is_none());
+            assert_eq!(asked(), ["aa", "bb"], "an invoice that was not agreed to is not paid");
+            app.set_sheet_busy(false);
+            with(|f| f.invoice = Some(invoice("one", 100)));
+            said(&app, SigningWait::CatchUp, chain("behind", 116, 117));
+            pay_invoice(&app, invoice("one", 100), false);
+            assert!(pending().is_some());
+        }
+        said(&app, SigningWait::Ready, chain("at_tip", 117, 117));
+        said(&app, SigningWait::Ready, chain("at_tip", 117, 117));
+        assert_eq!(asked(), ["aa", "bb", "invoice one"]);
+        // a window that is left takes its agreement with it, whatever way it is left
+        said(&app, SigningWait::CatchUp, chain("behind", 117, 118));
+        app.set_sheet_busy(false);
+        pay_invoice(&app, invoice("one", 100), false);
+        assert!(pending().is_some());
+        close_sheet(&app);
+        assert!(pending().is_none());
+
+        // The agreement has an age. A block that takes longer than the owner
+        // was told, or a phone that slept meanwhile, ends it: nothing is
+        // signed, the window says so, and the owner is asked again.
+        app.set_sheet(3);
+        app.set_sheet_busy(false);
+        with(|f| f.send = Some(SendFlow { op: "cc".into(), slate_id: None }));
+        said(&app, SigningWait::Ready, chain("at_tip", 118, 118));
+        said(&app, SigningWait::CatchUp, chain("behind", 118, 119));
+        sign_now(&app, false);
+        assert!(pending().is_some());
+        let long_ago = AGREEMENT_HOLD.saturating_add(Duration::from_secs(1));
+        with(|f| f.deferred_at = f.deferred_at.and_then(|given| given.wall.checked_sub(long_ago).map(|wall| Given { run: given.run, wall })));
+        assert!(with(|f| f.deferred_at.is_some()));
+        said(&app, SigningWait::Ready, chain("at_tip", 119, 119));
+        assert!(pending().is_none());
+        assert!(!app.get_sheet_busy());
+        assert!(app.get_sheet_error().contains("nothing was signed"), "{}", app.get_sheet_error());
+        assert_eq!(asked(), ["aa", "bb", "invoice one"], "an agreement that grew old signs nothing");
+        // agreed to again at the tip, it is signed
+        app.set_sheet_error("".into());
+        sign_now(&app, false);
+        assert_eq!(asked(), ["aa", "bb", "invoice one", "cc"]);
+        Ok(())
+    }
+
+    /// An agreement given ahead of a block is fresh for half a minute by
+    /// both clocks, and never when the clock on the wall went back.
+    #[test]
+    fn an_agreement_ahead_of_a_block_grows_old() -> Result<(), Box<dyn std::error::Error>> {
+        let given = Given::now();
+        let later = |run: u64, wall: u64| -> Option<Given> {
+            Some(Given { run: given.run.checked_add(Duration::from_secs(run))?, wall: given.wall.checked_add(Duration::from_secs(wall))? })
+        };
+        assert!(given.fresh(given));
+        assert!(given.fresh(later(10, 10).ok_or("time")?));
+        assert!(given.fresh(later(30, 30).ok_or("time")?));
+        assert!(!given.fresh(later(31, 31).ok_or("time")?));
+        // the device slept: the running clock stood still, the wall did not
+        assert!(!given.fresh(later(2, 600).ok_or("time")?));
+        // the wall was set forward or back while the wallet waited
+        assert!(!given.fresh(later(31, 2).ok_or("time")?));
+        let back = Given { run: given.run, wall: given.wall.checked_sub(Duration::from_secs(5)).ok_or("time")? };
+        assert!(!given.fresh(back));
+        Ok(())
+    }
+
+    /// An agreement given ahead of a block stands only for the window it was
+    /// given in and the payment that window showed.
+    #[test]
+    fn an_agreement_ahead_of_a_block_is_to_one_payment() {
+        let send = |op: &str| SendFlow { op: op.into(), slate_id: None };
+        let invoice = |slate: &str, amount: u64, fee: u64| InvoiceFlow { slate: slate.into(), amount, fee };
+        let sign = Deferred::Sign { op: "aa".into(), direct: false };
+        assert!(sign.stands(3, Some(&send("aa")), None));
+        assert!(!sign.stands(3, Some(&send("bb")), None));
+        assert!(!sign.stands(3, None, None));
+        assert!(!sign.stands(0, Some(&send("aa")), None));
+        assert!(!sign.stands(10, Some(&send("aa")), Some(&invoice("aa", 1, 1))));
+        let pay = Deferred::Pay(invoice("one", 100, 23));
+        assert!(pay.stands(10, None, Some(&invoice("one", 100, 23))));
+        assert!(!pay.stands(10, None, Some(&invoice("two", 100, 23))));
+        assert!(!pay.stands(10, None, Some(&invoice("one", 101, 23))));
+        assert!(!pay.stands(10, None, Some(&invoice("one", 100, 24))));
+        assert!(!pay.stands(10, None, None));
+        assert!(!pay.stands(3, Some(&send("one")), Some(&invoice("one", 100, 23))));
+    }
+
     #[test]
     fn recipient_and_chat_keep_foreign_text_notices() {
         let addr = address_of_key(&[7u8; 32], true);
@@ -6610,27 +7226,170 @@ mod chip_tests {
         assert!(include_str!("../ui/parts.slint").contains("in property <length> text-size: 13px;"));
     }
 
+    /// The phone's keyboard is asked not to suggest or learn what is typed
+    /// into the fields for wallet words: the three words checked after
+    /// creation (monospaced fields are plain), the 24 words of a restore
+    /// and the two words asked before a wallet is removed.
+    #[test]
+    fn fields_for_wallet_words_ask_the_keyboard_not_to_learn_them() {
+        let flows = include_str!("../ui/flows.slint");
+        let quiet = "{ capitalization: CapitalizationMode.none, auto-correct: false, auto-complete: false }";
+        assert!(flows.contains("in property <bool> plain: root.mono;"));
+        assert!(flows.contains(&format!("input-method-hints: root.plain\n                    ? {quiet}")));
+        assert!(flows.contains(&format!("input-method-hints: {quiet};")), "the box for the 24 words");
+        let asked: Vec<&str> = flows.lines().filter(|line| line.contains("@tr(\"Word No. \")") && line.contains("Field {")).collect();
+        assert_eq!(asked.len(), 3);
+        assert!(asked.iter().all(|line| line.contains("mono: true") && line.contains("&& !Device.phone:")), "{asked:?}");
+        let pages = include_str!("../ui/pages.slint");
+        assert_eq!(pages.lines().filter(|line| line.contains("@tr(\"Word number \")") && line.contains("plain: true")).count(), 2);
+        // a phone's keyboard shows its suggestions whatever it is asked: there
+        // the words are typed on the wallet's own keys and no field is focused
+        let own: Vec<&str> = flows.lines().filter(|line| line.contains("@tr(\"Word No. \")") && line.contains("WordSlot {")).collect();
+        assert_eq!(own.len(), 3);
+        assert!(own.iter().all(|line| line.contains("&& Device.phone:")), "{own:?}");
+        assert!(flows.contains("in-out property <bool> own-keys: Device.phone;"));
+        assert!(flows.contains("if !root.own-keys: TextBox {"));
+        assert_eq!(pages.lines().filter(|line| line.contains("@tr(\"Word number \")") && line.contains("WordSlot {")).count(), 2);
+        assert!(pages.contains("if !Device.phone: GridLayout {"));
+        let pad = include_str!("../ui/word-pad.slint");
+        assert!(!pad.contains("TextInput"), "a field of the system would bring the phone's keyboard up");
+    }
+
+    /// A block a minute: for a few seconds after each the wallet is a block
+    /// behind. Soon after it stood at the tip that is a calm state of its
+    /// own, not "catching up"; far behind, long behind, or never at the tip
+    /// in this opening, it is what it was.
+    #[test]
+    fn a_new_block_is_not_catching_up() {
+        let facts = |state: &str, wallet: Option<u64>, selected: Option<u64>| crate::sync::Facts {
+            state: Some(state.into()), wallet_height: wallet, selected_height: selected,
+            confirmed_time: Some(1_800_000_000), status_answered: true, ..Default::default()
+        };
+        let start = Instant::now();
+        let after = |seconds: u64| start + Duration::from_secs(seconds);
+        // never at the tip yet: the first catching up is said as it is
+        let mut seen = BlockWatch::default();
+        assert!(!new_block(&mut seen, &facts("behind", Some(99), Some(100)), start));
+        assert!(!new_block(&mut seen, &facts("unknown", None, None), start));
+        // at the tip, then a block comes: busy with it, then a block behind
+        assert!(!new_block(&mut seen, &facts("at_tip", Some(100), Some(100)), start));
+        assert!(new_block(&mut seen, &facts("unknown", Some(100), None), after(5)));
+        assert!(new_block(&mut seen, &facts("behind", Some(100), Some(101)), after(6)));
+        assert!(new_block(&mut seen, &facts("behind", Some(100), Some(102)), after(7)));
+        // no answer in a round says nothing and forgets nothing
+        assert!(!new_block(&mut seen, &crate::sync::Facts::default(), after(9)));
+        assert!(new_block(&mut seen, &facts("behind", Some(100), Some(101)), after(10)));
+        // what verification rests on is lost: that is not a new block, at once
+        assert!(!new_block(&mut seen, &facts("behind", Some(100), None), after(11)), "the agreement on a tip is lost");
+        assert!(!new_block(&mut seen, &facts("behind", Some(100), Some(100)), after(11)), "the same block and still not at the tip");
+        let mut timeless = facts("behind", Some(100), Some(101));
+        timeless.confirmed_time = None;
+        assert!(!new_block(&mut seen, &timeless, after(11)), "the time is lost");
+        // more than a block or two, or longer than the hold, is catching up
+        assert!(!new_block(&mut seen, &facts("behind", Some(100), Some(103)), after(12)));
+        assert!(!new_block(&mut seen, &facts("unknown", Some(100), None), after(31)), "silent for longer than a busy answer is held");
+        assert!(!new_block(&mut seen, &facts("behind", Some(100), Some(101)), after(121)));
+        assert!(!new_block(&mut seen, &facts("unknown", Some(100), None), after(121)));
+        // the tip again starts the count again
+        assert!(!new_block(&mut seen, &facts("at_tip", Some(101), Some(101)), after(130)));
+        assert!(new_block(&mut seen, &facts("behind", Some(101), Some(102)), after(240)));
+
+        let (chip, good, line) = chain_chip(Some(("behind", Some(100), Some(101))), true, false, true);
+        assert_eq!((chip, good), ("NEW BLOCK", true));
+        assert!(line.contains("Payments can be prepared and signed as usual"), "{line}");
+        assert_eq!(chain_chip(Some(("unknown", Some(100), None)), true, false, true).0, "NEW BLOCK");
+        // the tip is the tip; a search for old money still closes sending and says so
+        assert_eq!(chain_chip(Some(("at_tip", Some(101), Some(101))), true, false, true).0, "VERIFIED");
+        assert_eq!(chain_chip(Some(("behind", Some(100), Some(101))), true, true, true).0, "CATCHING UP");
+        assert_eq!(chain_chip(Some(("unknown", None, None)), false, false, true).0, "NO CHAIN");
+        // a reason of the wallet's own to keep the pen down is said at once: no calm mark stands over it
+        for wait in [SigningWait::Comparison, SigningWait::Preliminary, SigningWait::Time, SigningWait::Recovery] {
+            assert!(!calm_block(true, wait));
+        }
+        for wait in [SigningWait::Ready, SigningWait::CatchUp, SigningWait::Connection] {
+            assert!(calm_block(true, wait) && !calm_block(false, wait));
+        }
+    }
+
+    /// A payment that is not finished is stopped from its own line: one
+    /// that waits for a reply is cancelled, one that is signed can only be
+    /// taken back, and a finished one offers nothing.
+    #[test]
+    fn a_line_says_how_its_payment_can_be_stopped() {
+        assert_eq!(OpRef::Send("a".into()).cancels(), 1);
+        assert_eq!(OpRef::Signed { op: "a".into(), waiting: true, back: true }.cancels(), 2);
+        assert_eq!(OpRef::Signed { op: "a".into(), waiting: true, back: false }.cancels(), 0);
+        assert_eq!(OpRef::Signed { op: "a".into(), waiting: false, back: false }.cancels(), 0);
+        assert_eq!(OpRef::Reply("s".into()).cancels(), 0);
+        assert_eq!(OpRef::None.cancels(), 0);
+    }
+
+    /// A busy chain layer makes the wallet answer "unknown" between two
+    /// "behind" answers. The mark keeps saying "catching up" for a short
+    /// while, with the numbers last known; it never keeps "at the tip", and
+    /// a silence longer than the hold is shown as it is.
+    #[test]
+    fn a_busy_chain_layer_does_not_make_the_mark_flicker() {
+        let facts = |state: &str, wallet: Option<u64>, selected: Option<u64>| crate::sync::Facts {
+            state: Some(state.into()), wallet_height: wallet, selected_height: selected,
+            confirmed_time: selected.map(|_| 1_800_000_000), status_answered: true, ..Default::default()
+        };
+        let start = Instant::now();
+        let mut last = None;
+        let mut behind = facts("behind", Some(4_118_023), Some(4_120_705));
+        steady_chain(&mut last, &mut behind, start);
+        assert_eq!(behind.state.as_deref(), Some("behind"));
+
+        // the layer is busy: the wallet knows only its own block
+        let mut busy = facts("unknown", Some(4_118_090), None);
+        steady_chain(&mut last, &mut busy, start + Duration::from_secs(3));
+        assert_eq!((busy.state.as_deref(), busy.wallet_height, busy.selected_height), (Some("behind"), Some(4_118_090), Some(4_120_705)));
+        assert_eq!(busy.confirmed_time, Some(1_800_000_000));
+        let chain = busy.state.as_deref().map(|state| (state, busy.wallet_height, busy.selected_height));
+        assert_eq!(chain_chip(chain, true, false, false).0, "CATCHING UP");
+
+        // a round without any answer changes nothing
+        let mut silent = crate::sync::Facts::default();
+        steady_chain(&mut last, &mut silent, start + Duration::from_secs(6));
+        assert_eq!(silent.state, None);
+        assert!(last.is_some());
+
+        // longer than the hold: said as it is, and forgotten
+        let mut long = facts("unknown", Some(4_118_090), None);
+        steady_chain(&mut last, &mut long, start + CHAIN_HOLD + Duration::from_secs(1));
+        assert_eq!((long.state.as_deref(), long.selected_height), (Some("unknown"), None));
+        assert_eq!(last, None);
+
+        // "at the tip" is never remembered
+        let mut tip = facts("at_tip", Some(4_120_705), Some(4_120_705));
+        steady_chain(&mut last, &mut tip, start);
+        let mut after = facts("unknown", Some(4_120_705), None);
+        steady_chain(&mut last, &mut after, start + Duration::from_secs(3));
+        assert_eq!(after.state.as_deref(), Some("unknown"));
+        assert_eq!(chain_chip(Some(("unknown", after.wallet_height, None)), true, false, false).0, "CHECKING");
+    }
+
     /// "VERIFIED" is not said while the wallet cannot yet send: neither
     /// behind the tip nor while its old outputs are still looked for. Each
     /// state says where the wallet is and what opens sending.
     #[test]
     fn the_mark_under_the_buttons_says_verified_only_when_the_wallet_can_send() {
-        let (chip, good, line) = chain_chip(Some(("at_tip", Some(4_120_636), Some(4_120_636))), true, false);
+        let (chip, good, line) = chain_chip(Some(("at_tip", Some(4_120_636), Some(4_120_636))), true, false, false);
         assert_eq!((chip, good), ("VERIFIED", true));
         assert!(line.contains("4120636") && line.contains("ready to use"));
-        let (chip, good, line) = chain_chip(Some(("at_tip", Some(4_120_636), Some(4_120_636))), true, true);
+        let (chip, good, line) = chain_chip(Some(("at_tip", Some(4_120_636), Some(4_120_636))), true, true, false);
         assert_eq!((chip, good), ("SEARCHING", false));
         assert!(line.contains("4120636") && line.contains("sending opens when the search ends"));
-        let (chip, good, line) = chain_chip(Some(("behind", Some(4_120_636), None)), true, true);
+        let (chip, good, line) = chain_chip(Some(("behind", Some(4_120_636), None)), true, true, false);
         assert_eq!((chip, good), ("CATCHING UP", false));
         assert!(line.contains("block 4120636") && line.contains("the tip is not chosen yet") && !line.contains("—"));
-        let (chip, good, line) = chain_chip(Some(("behind", Some(4_118_023), Some(4_120_705))), true, false);
+        let (chip, good, line) = chain_chip(Some(("behind", Some(4_118_023), Some(4_120_705))), true, false, false);
         assert_eq!((chip, good), ("CATCHING UP", false));
         assert!(line.contains("4118023 of 4120705") && line.contains("2682 to go"));
-        assert_eq!(chain_chip(Some(("other", None, None)), false, false).0, "NO CHAIN");
-        assert_eq!(chain_chip(Some(("other", None, None)), true, false).0, "CHECKING");
-        assert_eq!(chain_chip(None, true, false).0, "NO DATA");
-        for case in [chain_chip(Some(("other", None, None)), true, true), chain_chip(None, true, false), chain_chip(Some(("behind", None, None)), true, false)] {
+        assert_eq!(chain_chip(Some(("other", None, None)), false, false, false).0, "NO CHAIN");
+        assert_eq!(chain_chip(Some(("other", None, None)), true, false, false).0, "CHECKING");
+        assert_eq!(chain_chip(None, true, false, false).0, "NO DATA");
+        for case in [chain_chip(Some(("other", None, None)), true, true, false), chain_chip(None, true, false, false), chain_chip(Some(("behind", None, None)), true, false, false)] {
             assert!(!case.1);
         }
     }

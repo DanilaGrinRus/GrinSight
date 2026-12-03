@@ -1,3 +1,11 @@
+# GrinSight 0.4.9C
+
+The phone has a new layout with four sections at the bottom, and the 24 words are typed on the wallet's own keys, so the phone's keyboard never sees them. Several wallets live side by side, each with its own password. The exchange has an order book and limit orders, and is reached without Tor only with a permission of its own. An unfinished payment is cancelled from its own line, a new block is a calm state of the mark, and screenshots on the phone are allowed except on the pages of the password and of the words.
+
+[Release notes](RELEASE-0.4.9C.md)
+
+---
+
 # GrinSight 0.4.9B
 
 The chain state is collected anew about once a week, so the file of blocks and the start no longer grow without end. The main window opens at once with the last known balance and does not wait for the chain process to apply its kept blocks; sending still waits for the check. "Cancel the payment" asks first. There is a macOS package again.

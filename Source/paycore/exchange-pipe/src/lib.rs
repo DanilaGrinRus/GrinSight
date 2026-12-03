@@ -11,12 +11,15 @@
 
 mod amount;
 mod orders;
+mod trading;
 
 pub use amount::Amount;
 pub use orders::{
     check_order_result, prepare_order, reconcile_order, CancelCandidate, Fill, OrderFill,
     OrderIntent, OrderPage, OrderStatus, Precision, PrepareOrder, Recovery, Side, TradePage,
 };
+
+pub use trading::{order_id, order_places, LimitOrder, OpenOrder, OwnTrade, Placed};
 
 use fly_paycore_pipe_link::{self as wire, Exchange, Link};
 use serde::{Deserialize, Serialize};
@@ -58,14 +61,21 @@ impl Drop for Secret {
     }
 }
 
-/// Start-up is always through Tor. An empty bridge list is still Tor.
+/// Start-up is through Tor unless `direct` is set; an empty bridge list is
+/// still Tor. The host sets `direct` only when the wallet itself works
+/// without Tor and the owner allowed the exchange to do the same.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
     pub data_dir: PathBuf,
     pub tor_bridges: String,
     pub start_timeout_secs: u16,
+    #[serde(default)]
+    pub direct: bool,
 }
+
+/// The exchange's public name, used only for the direct route.
+pub const DIRECT_HOST: &str = "orkoswap.io";
 
 /// Per-attempt deadline of a withdrawal offer is independently verified by the host.
 #[derive(Serialize, Deserialize)]
@@ -152,6 +162,17 @@ pub enum Request {
     CancelOrder {
         order: CancelCandidate,
     },
+    /// A limit order the owner confirmed. Sent once, never repeated.
+    PlaceOrder {
+        order: LimitOrder,
+    },
+    /// The owner's orders that are still in the book.
+    Orders,
+    CancelOpenOrder {
+        id: String,
+    },
+    /// The owner's latest trades.
+    MyTrades,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -198,6 +219,16 @@ pub struct Level {
     pub qty: Amount,
 }
 
+/// One public trade of a market, as the exchange lists it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PublicTrade {
+    pub time: u64,
+    pub side: Side,
+    pub price: Amount,
+    pub qty: Amount,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PriceStatus {
@@ -217,6 +248,8 @@ pub enum ErrorCode {
     ResponseInvalid,
     OutcomeUnknown,
     Busy,
+    /// The exchange refused an order or its cancellation.
+    Rejected,
 }
 
 /// Replies never include peer-provided errors. Tokens travel only to the host.
@@ -237,6 +270,9 @@ pub enum Response {
         price: Option<Amount>,
         bids: Vec<Level>,
         asks: Vec<Level>,
+        /// The newest public trades, newest first.
+        #[serde(default)]
+        trades: Vec<PublicTrade>,
     },
     Session {
         active: bool,
@@ -245,6 +281,19 @@ pub enum Response {
     },
     Balances {
         assets: BTreeMap<String, Amount>,
+        /// The part of each asset that no open order holds.
+        #[serde(default)]
+        available: BTreeMap<String, Amount>,
+    },
+    OrderPlaced {
+        placed: Placed,
+    },
+    Orders {
+        orders: Vec<OpenOrder>,
+        checked_at: u64,
+    },
+    MyTrades {
+        trades: Vec<OwnTrade>,
     },
     DepositAnswer {
         amount: Amount,

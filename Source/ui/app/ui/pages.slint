@@ -1,7 +1,8 @@
 // The conversation with a contact, the list of all payments, and the
 // windows for the password and the words.
-import { Theme, Device, Settings } from "theme.slint";
-import { Card, Btn, Choice, Chip, Heading, Muted, Logo, Ground, Ask, Explained, Icons, Icon, IconBtn, MenuItem, BtnKind, Segment, FilterChips, FilterChip, Stepper, ContactPeerHint } from "parts.slint";
+import { Theme, Device, Settings, Words } from "theme.slint";
+import { WordPad, WordSlot } from "word-pad.slint";
+import { Card, Btn, Choice, Chip, Heading, Muted, Logo, Ground, Ask, Explained, Icons, Icon, IconBtn, MenuItem, BtnKind, Segment, FilterChips, FilterChip, Stepper, ContactPeerHint, OpCancelLine } from "parts.slint";
 import { Field, Sheet, TextBox, PasswordAdvice, NetworkTabs, WalletCheckBox } from "flows.slint";
 import { ConnectionCheck } from "connection.slint";
 import { WalletActions, WalletReleaseLine } from "wallet-header.slint";
@@ -32,6 +33,8 @@ export struct OpLine {
     // the contact it went to, when the wallet knows one
     contact: string,
     cancelled: bool,
+    // 0.4.9C: how the owner can stop it from this line: 0 no, 1 cancel, 2 take back
+    cancel: int,
 }
 
 export struct ChatPeer {
@@ -756,6 +759,7 @@ export component OpsPage inherits Rectangle {
                                     }
                                 }
                             }
+                            if root.seen(op) && root.wide && op.cancel != 0: HorizontalLayout { padding-left: 198px; padding-bottom: 7px; alignment: start; OpCancelLine { index: i; way: op.cancel; } }
                             if root.seen(op) && !root.wide: narrow-operation := VerticalLayout {
                                 padding-top: 8px;
                                 padding-bottom: 8px;
@@ -768,6 +772,7 @@ export component OpsPage inherits Rectangle {
                                 }
                                 Text { text: op.sub; color: !op.cancelled && op.tone == 2 ? Theme.warn : Theme.muted; font-size: 14px; wrap: word-wrap; min-width: 0px; }
                                 if op.show: HorizontalLayout { alignment: start; padding-top: 4px; Btn { kind: text; size: S; text: @tr("Show the Slatepack text"); clicked => { root.show(i); } } }
+                                if op.cancel != 0: OpCancelLine { index: i; way: op.cancel; }
                             }
                             if root.seen(op): Rectangle { height: 1px; background: Theme.line; }
                         }
@@ -852,6 +857,8 @@ export component SecuritySheet inherits Sheet {
     in property <string> files-path;
     in property <string> guard-path;
     property <string> del-pw;
+    // the phone: which of the two words the wallet's own keys type; none until one is touched
+    property <int> word-at: -1;
     property <string> word-a;
     property <string> word-b;
     property <string> old;
@@ -914,11 +921,36 @@ export component SecuritySheet inherits Sheet {
         font-size: 13px;
         wrap: word-wrap;
     }
-    GridLayout {
+    if !Device.phone: GridLayout {
         spacing: 8px;
         Row {
-            Field { label: @tr("Word number ") + root.place-a; text <=> root.word-a; input-height: 42px; }
-            Field { label: @tr("Word number ") + root.place-b; text <=> root.word-b; input-height: 42px; }
+            Field { label: @tr("Word number ") + root.place-a; plain: true; text <=> root.word-a; input-height: 42px; }
+            Field { label: @tr("Word number ") + root.place-b; plain: true; text <=> root.word-b; input-height: 42px; }
+        }
+    }
+    // the phone: the wallet's own keys, so that the phone's keyboard never sees a word
+    if Device.phone: HorizontalLayout {
+        spacing: 8px;
+        WordSlot { label: @tr("Word number ") + root.place-a; text: root.word-a; active: root.word-at == 0; input-height: 42px; chosen => { root.word-at = 0; } }
+        WordSlot { label: @tr("Word number ") + root.place-b; text: root.word-b; active: root.word-at == 1; input-height: 42px; chosen => { root.word-at = 1; } }
+    }
+    if Device.phone && root.word-at >= 0: WordPad {
+        enabled: !root.busy;
+        typed: root.word-at == 0 ? root.word-a : root.word-b;
+        letter(key) => {
+            if (root.word-at == 0) { root.word-a = root.word-a + key; } else { root.word-b = root.word-b + key; }
+        }
+        erase => {
+            if (root.word-at == 0) { root.word-a = Words.shorter(root.word-a); } else { root.word-b = Words.shorter(root.word-b); }
+        }
+        pick(word) => {
+            if (root.word-at == 0) {
+                root.word-a = word;
+                root.word-at = root.word-b == "" ? 1 : -1;
+            } else {
+                root.word-b = word;
+                root.word-at = root.word-a == "" ? 0 : -1;
+            }
         }
     }
     Field { label: @tr("Password"); secret: true; text <=> root.del-pw; input-height: 42px; }

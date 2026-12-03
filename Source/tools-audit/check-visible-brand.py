@@ -10,6 +10,10 @@ RETIRED = re.compile(r"\b(?:grinsight(?:[ -]?(?:light|fly))|grinflysight|grin fl
 TEXT = {".rs", ".toml", ".md", ".txt", ".po", ".slint", ".iss", ".ps1", ".cs",
         ".py", ".sh", ".yml", ".yaml", ".xml", ".html", ".css", ".js", ".json"}
 HISTORY = ("Source/docs/", "Source/vendor/", "Source/transport/vendor/", "Source/upstream-844/")
+# Two installers of the former product, kept byte for byte: the contract of
+# the uninstaller and breakage script 79 read them. They are not shipped.
+FIXTURES = {"Source/installer/prior/grinsight-75f96de.iss",
+            "Source/installer/prior/grinsight-f79cf84.iss"}
 MAINTENANCE = {"Source/tools-audit/check-visible-brand.py",
                "Source/tools-audit/rename-to-grinsight.py", "Source/tools-breakages/mut79.py"}
 
@@ -19,6 +23,7 @@ IDENTITIES = {
     "Source/paycore/host/src/profile.rs": {"grinsight-fly-profile"},
     "Source/paycore/host/src/profile_collection.rs": {"grinsight-fly-profile"},
     "Source/paycore/wallet/src/lib.rs": {"GrinSight Fly transport store key v1"},
+    "Source/ui/app/src/wallets.rs": {"grinsight-fly-profile"},
     "Source/transport/nostr/src/nostr/contact_book_research.rs": {"GrinSight Fly contact book v1"},
     "Source/transport/nostr/src/nostr/messaging_identity_research.rs": {"GrinSight Fly Nostr identity envelope v1"},
     "Source/transport/nostr/src/nostr/queue_record.rs": {
@@ -56,7 +61,8 @@ def current_paths():
 
 
 def permitted(path, line, match):
-    if match.group().lower() == "grinflysight" and r"C:\DHW\GrinFlySight" in line:
+    # the folder of the project on the build machine, with either slash
+    if match.group().lower() == "grinflysight" and (r"C:\DHW\GrinFlySight" in line or "C:/DHW/GrinFlySight" in line):
         return True
     if any(identity in line and match.group() in identity for identity in IDENTITIES.get(path, ())):
         return True
@@ -67,7 +73,7 @@ def main():
     found = []
     for path in current_paths():
         file = ROOT / path
-        if path.startswith(HISTORY) or path in MAINTENANCE or file.suffix.lower() not in TEXT or not file.is_file():
+        if path.startswith(HISTORY) or path in MAINTENANCE or path in FIXTURES or file.suffix.lower() not in TEXT or not file.is_file():
             continue
         lines = file.read_text(encoding="utf-8-sig", errors="replace").splitlines()
         if path in {"Source/paycore/host/src/app_layout.rs",

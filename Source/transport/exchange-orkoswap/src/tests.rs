@@ -1,5 +1,5 @@
 use super::*;
-use fly_paycore_exchange_pipe::{Availability, PriceStatus, Reserves, Secret, ONION};
+use fly_paycore_exchange_pipe::{Availability, PriceStatus, Reserves, Secret, Side, ONION};
 use std::io;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use zeroize::Zeroizing;
@@ -191,6 +191,28 @@ fn price_requires_fresh_trade_or_proven_empty_window() -> io::Result<()> {
     Ok(())
 }
 
+#[test]
+fn recent_trades_come_newest_first_with_their_side() -> io::Result<()> {
+    let list = reply(
+        r#"{"trades":[{"id":3,"price":"0.2","qty":"1","side":"sell","time":50},{"id":5,"price":"0.3","qty":"2.5","side":"buy","time":70},{"id":4,"price":"0.25","qty":"4","side":"buy","time":70}]}"#,
+        Some(100),
+    );
+    let shown = model::recent_trades(&list).map_err(|_| io::Error::other("trades"))?;
+    let order: Vec<_> = shown
+        .iter()
+        .map(|trade| (trade.time, trade.side, trade.price.to_string(), trade.qty.to_string()))
+        .collect();
+    assert_eq!(
+        order,
+        [
+            (70, Side::Buy, "0.3".to_owned(), "2.5".to_owned()),
+            (70, Side::Buy, "0.25".to_owned(), "4".to_owned()),
+            (50, Side::Sell, "0.2".to_owned(), "1".to_owned()),
+        ]
+    );
+    Ok(())
+}
+
 #[tokio::test]
 async fn canned_wire_pins_onion_and_rejects_redirects() -> io::Result<()> {
     let (client, mut server) = tokio::io::duplex(4096);
@@ -260,6 +282,9 @@ struct SignedFixture {
     high_withdrawal_fee: bool,
     cannot_confirm_cancel: bool,
     offer_time: u64,
+    lost_order_response: bool,
+    refuse_order: bool,
+    order_answer: Option<serde_json::Value>,
 }
 
 const TEST_SLATE_ID: &str = "2e601064-cd99-45fa-b594-aa2ed20300dd";
@@ -378,6 +403,41 @@ impl Api for SignedFixture {
                 }
                 return Ok(reply("", Some(now)));
             }
+            AccountCall::PlaceOrder { token, order } => {
+                assert_eq!(token.expose(), TEST_TOKEN);
+                assert_eq!(order.market, "GRIN-BTC");
+                self.posted.push("order");
+                if self.lost_order_response {
+                    return Err(Failure::Unavailable);
+                }
+                if self.refuse_order {
+                    return Err(Failure::Rejected);
+                }
+                self.order_answer.clone().unwrap_or_else(|| {
+                    serde_json::json!({"order_id": 77, "market": "GRIN-BTC", "side": "buy",
+                        "trades": [{"qty": "50", "price": "0.00000027"}], "resting_qty": "100"})
+                })
+            }
+            AccountCall::Orders { token } => {
+                assert_eq!(token.expose(), TEST_TOKEN);
+                serde_json::json!({"orders": [{"order_id": 77, "market": "GRIN-BTC", "side": "buy",
+                    "price": "0.00000027", "qty": "150", "qty_remaining": "100",
+                    "time_ms": 1_796_200_000_123u64, "extra": true}]})
+            }
+            AccountCall::CancelOrder { token, id } => {
+                assert_eq!(token.expose(), TEST_TOKEN);
+                assert_eq!(id, "77");
+                self.posted.push("cancel_order");
+                return Ok(reply("", Some(now)));
+            }
+            AccountCall::MyTrades { token } => {
+                assert_eq!(token.expose(), TEST_TOKEN);
+                serde_json::json!({"trades": [
+                    {"time_ms": 1_796_100_000_000u64, "market": "GRIN-BTC", "side": "sell", "role": "maker",
+                     "price": "0.0000003", "qty": "10", "total": "0.000003", "fee": "0", "fee_asset": "BTC"},
+                    {"time_ms": 1_796_200_000_999u64, "market": "GRIN-BTC", "side": "buy", "role": "taker",
+                     "price": "0.00000027", "qty": "50", "total": "0.0000135", "fee": "0", "fee_asset": "GRIN"}]})
+            }
         };
         Ok(reply(&value.to_string(), Some(now)))
     }
@@ -420,12 +480,16 @@ async fn bearer_is_validated_and_handed_to_host_only_when_requested() -> io::Res
             token: None
         }
     ));
-    let Response::Balances { assets } = client.handle(Request::Balances).await else {
+    let Response::Balances { assets, available } = client.handle(Request::Balances).await else {
         return Err(io::Error::other("valid balance response was refused"));
     };
     assert_eq!(
         assets.get("GRIN").map(ToString::to_string).as_deref(),
         Some("5")
+    );
+    assert_eq!(
+        available.get("GRIN").map(ToString::to_string).as_deref(),
+        Some("4")
     );
     assert!(matches!(
         client.handle(Request::Logout).await,
@@ -669,4 +733,183 @@ fn login_requires_six_digit_two_factor_code() {
     for bad in ["", "12345", "abcde-fghij", "12345a"] {
         assert!(!credentials(&user, &pass, &Secret::new(bad.into())), "{bad:?}");
     }
+}
+
+fn limit_order(price: &str, qty: &str) -> io::Result<Request> {
+    let order = fly_paycore_exchange_pipe::LimitOrder {
+        market: "GRIN-BTC".into(),
+        side: Side::Buy,
+        price: price.parse().map_err(io::Error::other)?,
+        qty: qty.parse().map_err(io::Error::other)?,
+    };
+    Ok(Request::PlaceOrder { order })
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_order_is_sent_once_and_its_answer_is_read() -> io::Result<()> {
+    let mut client = Client::new(SignedFixture::default());
+    // nothing is sent without a session, or with more digits than the exchange takes
+    assert!(matches!(
+        client.handle(limit_order("0.00000027", "150")?).await,
+        Response::Error { code: ErrorCode::SessionExpired, .. }
+    ));
+    assert!(matches!(client.handle(login(false)).await, Response::Session { active: true, .. }));
+    assert!(matches!(
+        client.handle(limit_order("0.000000271", "150")?).await,
+        Response::Error { code: ErrorCode::Invalid, .. }
+    ));
+    assert!(!client.api.posted.contains(&"order"));
+    let Response::OrderPlaced { placed } = client.handle(limit_order("0.00000027", "150")?).await
+    else {
+        return Err(io::Error::other("the order was not placed"));
+    };
+    assert_eq!(placed.id.as_deref(), Some("77"));
+    assert_eq!(placed.filled.to_string(), "50");
+    assert_eq!(placed.resting.map(|left| left.to_string()).as_deref(), Some("100"));
+    // an answer that cannot be understood still means a placed order
+    client.api.order_answer = Some(serde_json::json!(["unexpected"]));
+    let Response::OrderPlaced { placed } = client.handle(limit_order("0.00000027", "150")?).await
+    else {
+        return Err(io::Error::other("an accepted order was reported as failed"));
+    };
+    assert_eq!((placed.id, placed.resting), (None, None));
+    // more traded than ordered is not believed
+    client.api.order_answer = Some(serde_json::json!({"order_id": "78", "trades": [{"qty": "151"}]}));
+    let Response::OrderPlaced { placed } = client.handle(limit_order("0.00000027", "150")?).await
+    else {
+        return Err(io::Error::other("an accepted order was reported as failed"));
+    };
+    assert_eq!(placed.id.as_deref(), Some("78"));
+    assert_eq!(placed.filled, Amount::default());
+    assert_eq!(client.api.posted.iter().filter(|call| **call == "order").count(), 3);
+    Ok(())
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_lost_order_answer_is_unknown_and_a_refusal_is_final() -> io::Result<()> {
+    let mut client = Client::new(SignedFixture {
+        lost_order_response: true,
+        ..Default::default()
+    });
+    assert!(matches!(client.handle(login(false)).await, Response::Session { active: true, .. }));
+    assert!(matches!(
+        client.handle(limit_order("0.00000027", "150")?).await,
+        Response::Error { code: ErrorCode::OutcomeUnknown, .. }
+    ));
+    // the helper does not try again by itself
+    assert_eq!(client.api.posted.iter().filter(|call| **call == "order").count(), 1);
+    client.api.lost_order_response = false;
+    client.api.refuse_order = true;
+    assert!(matches!(
+        client.handle(limit_order("0.00000027", "150")?).await,
+        Response::Error { code: ErrorCode::Rejected, .. }
+    ));
+    Ok(())
+}
+
+#[tokio::test(start_paused = true)]
+async fn open_orders_and_own_trades_are_listed_and_an_order_is_cancelled() -> io::Result<()> {
+    let mut client = Client::new(SignedFixture::default());
+    assert!(matches!(client.handle(login(false)).await, Response::Session { active: true, .. }));
+    let Response::Orders { orders, checked_at } = client.handle(Request::Orders).await else {
+        return Err(io::Error::other("orders"));
+    };
+    assert!(checked_at > 0);
+    let order = orders.first().ok_or_else(|| io::Error::other("no order"))?;
+    assert_eq!(order.id, "77");
+    assert_eq!(order.qty_remaining.to_string(), "100");
+    assert_eq!(order.qty.map(|qty| qty.to_string()).as_deref(), Some("150"));
+    assert_eq!(order.time, Some(1_796_200_000));
+    let Response::MyTrades { trades } = client.handle(Request::MyTrades).await else {
+        return Err(io::Error::other("trades"));
+    };
+    let newest = trades.first().ok_or_else(|| io::Error::other("no trade"))?;
+    assert_eq!((newest.time, newest.side, newest.maker), (1_796_200_000, Side::Buy, Some(false)));
+    assert_eq!(trades.len(), 2);
+    for bad in ["", "7/7", "../x"] {
+        assert!(matches!(
+            client.handle(Request::CancelOpenOrder { id: bad.into() }).await,
+            Response::Error { code: ErrorCode::Invalid, .. }
+        ));
+    }
+    assert!(!client.api.posted.contains(&"cancel_order"));
+    assert!(matches!(
+        client.handle(Request::CancelOpenOrder { id: "77".into() }).await,
+        Response::Acknowledged
+    ));
+    assert!(client.api.posted.contains(&"cancel_order"));
+    Ok(())
+}
+
+#[test]
+fn an_order_list_with_an_unreadable_entry_is_refused_whole() {
+    let broken = reply(
+        r#"{"orders":[{"order_id":1,"market":"GRIN-BTC","side":"buy","price":"0.1","qty_remaining":"1"},{"order_id":2,"market":"GRIN-BTC","side":"hold","price":"0.1","qty_remaining":"1"}]}"#,
+        Some(1),
+    );
+    assert!(matches!(model::open_orders(&broken), Err(Failure::InvalidResponse)));
+    let missing = reply(r#"{"trades":[]}"#, Some(1));
+    assert!(matches!(model::open_orders(&missing), Err(Failure::InvalidResponse)));
+    let empty = reply(r#"{"orders":[]}"#, Some(1));
+    assert!(matches!(model::open_orders(&empty), Ok(list) if list.is_empty()));
+}
+
+#[tokio::test]
+async fn an_order_goes_out_as_the_exchange_reads_it_and_a_refusal_is_told_apart() -> io::Result<()> {
+    let (client, mut server) = tokio::io::duplex(4096);
+    let fixture = tokio::spawn(async move {
+        // the header and the body arrive as separate writes
+        let mut raw = Vec::new();
+        while !raw.ends_with(b"}") {
+            let mut part = [0; 1024];
+            let count = server.read(&mut part).await?;
+            if count == 0 {
+                return Err(io::Error::other("the request ended early"));
+            }
+            raw.extend_from_slice(part.get(..count).ok_or_else(|| io::Error::other("overflow"))?);
+        }
+        let request = std::str::from_utf8(&raw).map_err(io::Error::other)?;
+        assert!(request.starts_with("POST /orders HTTP/1.1\r\nHost: orkoswap.io\r\n"));
+        assert!(request.contains("\r\nAuthorization: Bearer synthetic-session-only\r\n"));
+        assert!(request.ends_with(
+            r#"{"market":"GRIN-BTC","side":"sell","price":"0.0000004","qty":"75.5"}"#
+        ));
+        server
+            .write_all(b"HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nContent-Length: 21\r\n\r\n{\"error\":\"too small\"}")
+            .await?;
+        server.shutdown().await
+    });
+    let order = fly_paycore_exchange_pipe::LimitOrder {
+        market: "GRIN-BTC".into(),
+        side: Side::Sell,
+        price: "0.0000004".parse().map_err(io::Error::other)?,
+        qty: "75.5".parse().map_err(io::Error::other)?,
+    };
+    let token = secret(TEST_TOKEN);
+    let answer = crate::account_request_to(
+        client,
+        "orkoswap.io",
+        AccountCall::PlaceOrder { token: &token, order: &order },
+    )
+    .await;
+    assert!(matches!(answer, Err(Failure::Rejected)));
+    fixture.await.map_err(io::Error::other)??;
+    Ok(())
+}
+
+/// Reads the public market list straight from the exchange. It needs the
+/// network and shows this machine's address to the exchange, so it runs
+/// only when asked for by name.
+#[cfg(feature = "native-tor")]
+#[tokio::test]
+#[ignore = "talks to the live exchange without Tor"]
+async fn live_direct_route_reads_the_public_markets() -> io::Result<()> {
+    let mut api = crate::DirectApi::new().map_err(|_| io::Error::other("tls"))?;
+    let reply = api
+        .fetch(Endpoint::Markets)
+        .await
+        .map_err(|failure| io::Error::other(format!("{failure:?}")))?;
+    let markets = model::markets(&reply).map_err(|_| io::Error::other("markets"))?;
+    assert!(markets.iter().any(|market| market.name == "GRIN-BTC"));
+    Ok(())
 }

@@ -1,4 +1,6 @@
-//! Isolated OrkoSwap transport on GrinSight's dedicated Tor client.
+//! Isolated OrkoSwap transport: on GrinSight's dedicated Tor client, or
+//! straight to the exchange's public name when the host says the owner
+//! allowed that.
 #![forbid(unsafe_code)]
 #![deny(
     clippy::unwrap_used,
@@ -13,11 +15,14 @@ mod http;
 mod model;
 
 #[cfg(feature = "native-tor")]
-pub use http::TorApi;
-pub use http::{account_request, request, AccountCall, Api, Endpoint, Failure, Reply};
+pub use http::{DirectApi, TorApi};
+pub use http::{
+    account_request, account_request_to, request, request_to, AccountCall, Api, Endpoint, Failure,
+    Reply,
+};
 
 use fly_paycore_exchange_pipe::{
-    simple_id, Amount, ErrorCode, Request, Response, Secret, WithdrawalOffer,
+    order_id, simple_id, Amount, ErrorCode, LimitOrder, Request, Response, Secret, WithdrawalOffer,
 };
 use std::time::{Duration, SystemTime};
 use tokio::time::Instant;
@@ -204,6 +209,10 @@ impl<A: Api> Client<A> {
                 slatepack,
             } => self.withdraw_finish(&finish_key, &slatepack).await,
             Request::WithdrawCancel { finish_key } => self.withdraw_cancel(&finish_key).await,
+            Request::PlaceOrder { order } => self.place_order(&order).await,
+            Request::Orders => self.open_orders().await,
+            Request::CancelOpenOrder { id } => self.cancel_order(&id).await,
+            Request::MyTrades => self.my_trades().await,
             // Wallet signing and the durable order journal have their own
             // gates in the host. Only enabled workflows are dispatched here.
             _ => return Response::error(ErrorCode::Unsupported),
@@ -220,6 +229,7 @@ impl<A: Api> Client<A> {
             }
             Err(Failure::Unsupported) => Response::error(ErrorCode::Unsupported),
             Err(Failure::OutcomeUnknown) => Response::error(ErrorCode::OutcomeUnknown),
+            Err(Failure::Rejected) => Response::error(ErrorCode::Rejected),
             Err(Failure::RateLimited(secs)) => {
                 let next = self
                     .rate
@@ -289,8 +299,60 @@ impl<A: Api> Client<A> {
             AccountCall::Balances { token },
         )
         .await?;
+        let funds = model::funds(&reply)?;
         Ok(Response::Balances {
-            assets: model::balances(&reply)?,
+            assets: funds.totals,
+            available: funds.free,
+        })
+    }
+
+    /// Sends a confirmed limit order once. A lost or unreadable connection
+    /// after that leaves the outcome unknown; nothing is sent again.
+    async fn place_order(&mut self, order: &LimitOrder) -> Result<Response, Failure> {
+        if !order.valid() {
+            return Err(Failure::InvalidCredentials);
+        }
+        let token = self.session.as_ref().ok_or(Failure::SessionExpired)?;
+        self.rate.wait().await?;
+        let result = self
+            .api
+            .account(AccountCall::PlaceOrder { token, order })
+            .await;
+        let reply = write_result(self.rate.note(result))?;
+        Ok(Response::OrderPlaced {
+            placed: model::placed(&reply, order),
+        })
+    }
+
+    async fn open_orders(&mut self) -> Result<Response, Failure> {
+        let token = self.session.as_ref().ok_or(Failure::SessionExpired)?;
+        let reply = account(&mut self.api, &mut self.rate, AccountCall::Orders { token }).await?;
+        Ok(Response::Orders {
+            orders: model::open_orders(&reply)?,
+            checked_at: now_unix()?,
+        })
+    }
+
+    async fn cancel_order(&mut self, id: &str) -> Result<Response, Failure> {
+        if !order_id(id) {
+            return Err(Failure::InvalidCredentials);
+        }
+        let token = self.session.as_ref().ok_or(Failure::SessionExpired)?;
+        self.rate.wait().await?;
+        let result = self
+            .api
+            .account(AccountCall::CancelOrder { token, id })
+            .await;
+        write_result(self.rate.note(result))?;
+        Ok(Response::Acknowledged)
+    }
+
+    async fn my_trades(&mut self) -> Result<Response, Failure> {
+        let token = self.session.as_ref().ok_or(Failure::SessionExpired)?;
+        let reply =
+            account(&mut self.api, &mut self.rate, AccountCall::MyTrades { token }).await?;
+        Ok(Response::MyTrades {
+            trades: model::own_trades(&reply)?,
         })
     }
 
@@ -497,6 +559,7 @@ impl<A: Api> Client<A> {
         let trades = self.fetch(Endpoint::Trades(market.clone())).await?;
         let now = now_unix()?;
         let (status, traded_at, price) = model::price(&trades, now)?;
+        let trades = model::recent_trades(&trades)?;
         Ok(Response::Market {
             market,
             checked_at: now,
@@ -505,6 +568,7 @@ impl<A: Api> Client<A> {
             price,
             bids: depth.bids,
             asks: depth.asks,
+            trades,
         })
     }
 }

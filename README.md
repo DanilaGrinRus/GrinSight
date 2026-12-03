@@ -1,38 +1,40 @@
 <p align="center"><b>English</b> · <a href="README.ru.md">Русский</a> · <a href="https://danilagrinrus.github.io/GrinSight/en/">Website</a> · <a href="https://t.me/grinsightwallet">Telegram</a></p>
 
-# GrinSight 0.4.9B
+# GrinSight 0.4.9C
 
 A light Grin wallet that verifies the chain itself, on your device. It checks the headers and their proof of work, the history before its starting point (by sampling the accumulated work, after the FlyClient scheme), the state your coins depend on, and every new block. Public nodes of different operators confirm the tip. No full node of your own, and no change to Grin's consensus.
 
 <p align="center">
-  <img src="site/shot-main-en.png" width="800" alt="GrinSight 0.4.9B main window in the Instrument theme, with sample data">
+  <img src="site/shot-main-en.png" width="800" alt="GrinSight 0.4.9C main window in the Instrument theme, with sample data">
 </p>
 
 ## Download
 
 | System | Package |
 |---|---|
-| Windows 10/11 x64 | [Installer](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9B/GrinSight-0.4.9B-windows-x64-setup.exe) · [Portable](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9B/GrinSight-0.4.9B-windows-x64-portable.exe) |
-| macOS 11+, Apple silicon and Intel, no Tor bridges | [DMG](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9B/GrinSight-0.4.9B-macos-universal.dmg) |
-| Linux x86_64, glibc 2.28+ | [.deb](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9B/GrinSight-0.4.9B-linux-amd64.deb) · [.rpm](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9B/GrinSight-0.4.9B-linux-x86_64.rpm) · [.tar.gz](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9B/GrinSight-0.4.9B-linux-x86_64.tar.gz) |
-| Android 8+, arm64 | [APK](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9B/GrinSight-0.4.9B-android-arm64.apk) |
+| Windows 10/11 x64 | [Installer](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9C/GrinSight-0.4.9C-windows-x64-setup.exe) · [Portable](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9C/GrinSight-0.4.9C-windows-x64-portable.exe) |
+| macOS 11+, Apple silicon and Intel, no Tor bridges | [DMG](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9C/GrinSight-0.4.9C-macos-universal.dmg) |
+| Linux x86_64, glibc 2.28+ | [.deb](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9C/GrinSight-0.4.9C-linux-amd64.deb) · [.rpm](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9C/GrinSight-0.4.9C-linux-x86_64.rpm) · [.tar.gz](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9C/GrinSight-0.4.9C-linux-x86_64.tar.gz) |
+| Android 8+, arm64 | [APK](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9C/GrinSight-0.4.9C-android-arm64.apk) |
 
-[All release files](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.4.9B) · [SHA256SUMS.txt](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9B/SHA256SUMS.txt) · [SHA256SUMS.txt.sig](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9B/SHA256SUMS.txt.sig) · [Source at the tag](https://github.com/DanilaGrinRus/GrinSight/archive/refs/tags/v0.4.9B.zip)
+[All release files](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.4.9C) · [SHA256SUMS.txt](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9C/SHA256SUMS.txt) · [SHA256SUMS.txt.sig](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.4.9C/SHA256SUMS.txt.sig) · [Source at the tag](https://github.com/DanilaGrinRus/GrinSight/archive/refs/tags/v0.4.9C.zip)
 
 The packages carry no Microsoft or Apple certificate, so Windows warns about an unknown publisher. The SHA-256 list is signed with the author's Ed25519 key. In-app updates are off: install the new version over the old one, the wallet and its history stay. The APK has the same signature as earlier releases.
 
-## New in 0.4.9, 0.4.9A and 0.4.9B
+## New in 0.4.9, 0.4.9A, 0.4.9B and 0.4.9C
 
 - **Instrument theme.** A chain check scale above the balance and Tor and Nostr lamps that turn green only when they really work, with a hint for every state. Four colours: cyan, honey, black and white with gold, and emerald.
 - **Connection.** The chain syncs directly again while payments and messages go through Tor; "Sync the Grin chain through Tor too" is a switch for those who want it. The connection check keeps Tor's directory between checks and gives Snowflake the time a cold start needs. Tor and Nostr share one Network window.
 - **Payments to contacts.** Amount and Send; the fee, chosen outputs and other ways are under "All options". Asking a contact for GRIN makes an invoice.
 - **Sign-in.** The main window opens at once with the last known balance while the chain is still being checked; sending waits for the check. A quick lock and sign-in no longer hangs on "Opening…".
 - **Chain.** The state the wallet follows the chain from is collected anew about once a week, so the start and the file of blocks no longer grow without end.
+- **Phone.** Four sections at the bottom, windows that come up from the bottom edge, and the 24 words typed on the wallet's own keys, so the phone's keyboard never sees them. Under the latest payments, one press leads to the exchange, the board, the outputs and the connection. Screenshots are allowed except on the pages of the password and of the words.
+- **Several wallets side by side**, each with its own password and its own 24 words, on the phone and on the computer.
 - **Classifieds board** (off by default). Listings over Nostr, each signed by a new key, with proof of work.
-- **Exchange through OrkoSwap** (off by default). 2FA sign-in, deposits and withdrawals as wallet payments, the exchange reached only over Tor. Funds stay with the exchange during a deal; this is not an atomic swap.
+- **Exchange through OrkoSwap** (off by default). 2FA sign-in, an order book, limit orders that can be cancelled, deposits and withdrawals as wallet payments. The exchange is reached over Tor; a wallet that works without Tor reaches it directly only with a permission of its own. Funds stay with the exchange during a deal; this is not an atomic swap.
 - **Other coins** (off by default). TRON and Solana receiving addresses from the same 24 words.
 
-[Release notes](Documents/RELEASE-0.4.9B.md)
+[Release notes](Documents/RELEASE-0.4.9C.md)
 
 ## How to use it
 

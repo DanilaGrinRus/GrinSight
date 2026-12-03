@@ -1,0 +1,132 @@
+// The phone's own keys for wallet words. The 24 words are the wallet, and a
+// phone's keyboard is another program: it suggests, corrects and may remember
+// what is typed, and it shows its suggestions even when asked not to. So on
+// the phone the words are typed here, and the word is offered from the list
+// the wallet makes its words from (`Words`). No field of the system is
+// focused, and the phone's keyboard does not come up.
+import { Theme, Words } from "theme.slint";
+import { Muted, Icon } from "parts.slint";
+
+component PadKey inherits Rectangle {
+    in property <string> sign;
+    in property <string> says;
+    in property <string> glyph;
+    in property <bool> enabled: true;
+    in property <bool> offered;
+    callback tapped();
+    height: 46px;
+    border-radius: Theme.corner(8px);
+    border-width: 1px;
+    border-color: root.offered ? Theme.accent : Theme.line;
+    background: touch.pressed ? Theme.accent.with-alpha(0.35) : Theme.card;
+    opacity: root.enabled ? 1 : 0.45;
+    accessible-role: button;
+    accessible-label: root.says != "" ? root.says : root.sign;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if (root.enabled) { root.tapped(); } }
+    if root.glyph == "": Text {
+        text: root.sign;
+        color: Theme.text;
+        font-family: root.offered ? "DejaVu Sans Mono" : "Inter";
+        font-size: root.offered ? 15px : 19px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    if root.glyph != "": Icon { sign: root.glyph; size: 22px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+    touch := TouchArea { enabled: root.enabled; clicked => { root.tapped(); } }
+}
+
+// The keys: letters, an eraser, and above them the words of the list that
+// begin with what is typed. Four letters tell any two words apart.
+export component WordPad inherits VerticalLayout {
+    in property <string> typed;
+    in property <bool> enabled: true;
+    callback letter(string);
+    callback erase();
+    callback pick(string);
+    private property <[string]> found: Words.complete(root.typed);
+    private property <[[string]]> rows: [
+        ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"],
+        ["a", "s", "d", "f", "g", "h", "j", "k", "l"],
+        ["z", "x", "c", "v", "b", "n", "m"],
+    ];
+    private property <length> gap: 4px;
+    private property <length> key-width: max(20px, (root.width - 9 * root.gap) / 10);
+    spacing: 6px;
+    HorizontalLayout {
+        height: 46px;
+        spacing: 6px;
+        for word in root.found: PadKey {
+            offered: true;
+            enabled: root.enabled;
+            sign: word;
+            horizontal-stretch: 1;
+            tapped => { root.pick(word); }
+        }
+        if root.found.length == 0: Muted {
+            text: root.typed == "" ? @tr("Type the first letters: the word comes from the wallet's list.") : @tr("No word of the wallet's list begins this way.");
+            color: root.typed == "" ? Theme.muted : Theme.warn;
+            font-size: 12px;
+            wrap: word-wrap;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+    for row[r] in root.rows: HorizontalLayout {
+        spacing: root.gap;
+        alignment: center;
+        for key in row: PadKey {
+            width: root.key-width;
+            enabled: root.enabled;
+            sign: key;
+            tapped => { root.letter(key); }
+        }
+        if r == 2: PadKey {
+            width: root.key-width * 1.6;
+            enabled: root.enabled;
+            says: @tr("Erase");
+            glyph: "M 21 5 H 9 L 3 12 L 9 19 H 21 Z M 12 9.5 L 17 14.5 M 17 9.5 L 12 14.5";
+            tapped => { root.erase(); }
+        }
+    }
+}
+
+// A word being typed on the pad: it looks like a field and is not one.
+export component WordSlot inherits VerticalLayout {
+    in property <string> label;
+    in property <string> hint;
+    in property <string> text;
+    in property <bool> active;
+    in property <length> input-height: 46px;
+    callback chosen();
+    spacing: 4px;
+    if root.label != "": Muted { text: root.label; font-size: 12px; font-weight: 600; }
+    Rectangle {
+        height: root.input-height;
+        border-radius: Theme.corner(10px);
+        border-width: 1px;
+        border-color: root.active ? Theme.accent : Theme.line;
+        background: Theme.bg;
+        accessible-role: button;
+        accessible-label: root.label != "" ? root.label : root.hint;
+        accessible-value: root.text;
+        accessible-action-default => { root.chosen(); }
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            spacing: 2px;
+            alignment: start;
+            Text {
+                text: root.text == "" && !root.active ? root.hint : root.text;
+                color: root.text == "" ? Theme.muted : Theme.text;
+                font-family: "DejaVu Sans Mono";
+                font-size: 15px;
+                vertical-alignment: center;
+            }
+            if root.active: VerticalLayout { alignment: center; Rectangle { width: 2px; height: 20px; background: Theme.accent; } }
+        }
+        TouchArea { clicked => { root.chosen(); } }
+    }
+}
