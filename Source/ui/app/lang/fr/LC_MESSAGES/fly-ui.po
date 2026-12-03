@@ -6820,3 +6820,6 @@ msgstr "Enregistrer les serveurs STUN"
 #. runtime
 msgid "Give up to three STUN servers as host:port."
 msgstr "Indiquez jusqu’à trois serveurs STUN au format host:port."
+
+msgid "Receiving details"
+msgstr "Coordonnées"

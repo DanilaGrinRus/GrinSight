@@ -6820,3 +6820,6 @@ msgstr "STUN 서버 저장"
 #. runtime
 msgid "Give up to three STUN servers as host:port."
 msgstr "STUN 서버를 host:port 형식으로 최대 세 개까지 입력하세요."
+
+msgid "Receiving details"
+msgstr "받는 정보"

@@ -3602,3 +3602,6 @@ msgstr "Свои STUN-серверы, host:port через запятую (пу�
 
 msgid "Save STUN servers"
 msgstr "Сохранить STUN-серверы"
+
+msgid "Receiving details"
+msgstr "Реквизиты"

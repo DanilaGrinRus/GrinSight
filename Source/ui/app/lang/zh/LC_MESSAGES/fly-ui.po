@@ -6820,3 +6820,6 @@ msgstr "保存 STUN 服务器"
 #. runtime
 msgid "Give up to three STUN servers as host:port."
 msgstr "最多填写三个 STUN 服务器，格式为 host:port。"
+
+msgid "Receiving details"
+msgstr "收款信息"

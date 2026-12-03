@@ -6820,3 +6820,6 @@ msgstr "STUN サーバーを保存"
 #. runtime
 msgid "Give up to three STUN servers as host:port."
 msgstr "STUN サーバーを host:port の形で 3 つまで指定してください。"
+
+msgid "Receiving details"
+msgstr "受取情報"

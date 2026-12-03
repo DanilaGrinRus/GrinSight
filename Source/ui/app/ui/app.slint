@@ -1904,6 +1904,8 @@ component PhoneTile inherits Rectangle {
     in property <string> label;
     // 0.5.0: new messages waiting behind the tile
     in property <int> count;
+    // what the tile opened is on the screen
+    in property <bool> selected;
     callback clicked();
     // equal shares of the row, whatever the length of the word
     horizontal-stretch: 1;
@@ -1912,10 +1914,12 @@ component PhoneTile inherits Rectangle {
     height: 72px;
     border-radius: Theme.corner(14px);
     border-width: 1px;
-    border-color: Theme.line;
-    background: tile-touch.pressed ? Theme.soft : Theme.card;
+    border-color: root.selected ? Theme.accent.with-alpha(0.6) : Theme.line;
+    background: tile-touch.pressed || root.selected ? Theme.soft : Theme.card;
     accessible-role: button;
     accessible-label: root.label;
+    accessible-checkable: true;
+    accessible-checked: root.selected;
     accessible-action-default => { root.clicked(); }
     tile-touch := TouchArea { clicked => { root.clicked(); } }
     // from the top, so the signs of a row stand on one line when a word takes two
@@ -1938,6 +1942,9 @@ component PhoneWays inherits HorizontalLayout {
     callback open(int);
     callback connection();
     callback board();
+    // 0.5.1: the address and keys, opened under these tiles
+    in property <bool> details-shown;
+    callback details();
     spacing: 8px;
     // not switched on yet: the press asks for the consent the module needs
     if Marketplace.exchange-available || Marketplace.exchange-enabled: PhoneTile {
@@ -1951,6 +1958,7 @@ component PhoneWays inherits HorizontalLayout {
         count: Marketplace.unseen;
         clicked => { root.board(); }
     }
+    PhoneTile { sign: Icons.contact-card; label: @tr("Receiving details"); selected: root.details-shown; clicked => { root.details(); } }
     PhoneTile { sign: Icons.file-text; label: @tr("Outputs"); clicked => { root.open(13); } }
     PhoneTile { sign: Icons.relay; label: @tr("Connection"); clicked => { root.connection(); } }
 }
@@ -3550,6 +3558,8 @@ component Dashboard inherits Rectangle {
     private property <bool> in-main: !Device.phone || root.phone-tab == 0;
     private property <bool> in-contacts: !Device.phone || root.phone-tab == 2;
     private property <bool> in-more: !Device.phone || root.phone-tab == 3;
+    // 0.5.1: «My details» opened on the phone's wallet tab
+    in-out property <bool> phone-details;
     private property <[ContactPayment]> no-payments;
     // with several wallets side by side the header says which one is open
     private property <string> shown-name: Wallets.list.length > 1 || Wallets.current > 1 ? @tr("Wallet {}", Wallets.current) : root.wallet-name;
@@ -3913,6 +3923,8 @@ component Dashboard inherits Rectangle {
                 // a phone keeps the three latest: a list scrolled inside the scrolled page would catch the finger
                 if root.in-main: OpsCard { ops: root.ops; carded: root.op-carded; all => { root.all-ops(); } show(i) => { root.op-show(i); } }
                 if Device.phone && root.phone-tab == 0: PhoneWays {
+                    details-shown: root.phone-details;
+                    details => { root.phone-details = !root.phone-details; }
                     open(n) => { root.open(n); }
                     connection => { root.link-open = true; }
                     board => { root.phone-tab = 2; Marketplace.pick(1); }
@@ -3928,7 +3940,7 @@ component Dashboard inherits Rectangle {
                     problems => { root.open(19); }
                     lock => { root.leave(); }
                 }
-                if root.in-more: RequisitesCard {
+                if root.in-more || (Device.phone && root.phone-tab == 0 && root.phone-details): RequisitesCard {
                     narrow: true;
                     address-columns: 4;
                     address-groups: root.address-groups;
