@@ -451,6 +451,9 @@ pub struct Bridge<D: Dir, G: Guard, K: Keychain> {
     /// Slates cross the bridge as Slatepack text instead of going through
     /// the `SlateCodec` port.
     slatepack: bool,
+    /// 0.5.1: switch unattended receive on by itself for a profile whose
+    /// owner never chose. The product sets it; tests choose for themselves.
+    auto_receive_default: bool,
     /// Where verified blocks come from, if the host has a chain layer.
     feed: Option<Box<dyn ChainFeed>>,
     /// A rollback below the journal floor needs a fresh verified anchor.
@@ -528,6 +531,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             message_wait: BTreeMap::new(),
             phrases: contact_phrase::Phrases::default(),
             slatepack: false,
+            auto_receive_default: false,
             feed: None,
             awaiting_chain_anchor: false,
             chain_sync_tail: None,
@@ -728,6 +732,12 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     /// transport encrypts it, a user pasting it by hand should know.
     pub fn set_slatepack(&mut self, on: bool) {
         self.slatepack = on;
+    }
+
+    /// Unattended receive is on by default: switched on as soon as the
+    /// chain can authenticate range proofs, unless the owner chose.
+    pub fn set_auto_receive_default(&mut self, on: bool) {
+        self.auto_receive_default = on;
     }
 
     fn decode_text(&mut self, text: &str) -> Result<Vec<u8>, String> {
@@ -2365,6 +2375,16 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     /// Take messages from the transport. Everything here is untrusted input
     /// from the network; see the limits at the top of this file.
     fn delivery_receive(&mut self) -> Result<Value, Fail> {
+        // 0.5.1: unattended receive is on by default. A profile whose owner
+        // never chose gets it as soon as the chain can authenticate range
+        // proofs; the owner can switch it off, and that choice stays.
+        if self.auto_receive_default
+            && !self.core.auto_receive_chosen()
+            && self.core.auto_receive_since().is_none()
+            && self.ports.chain.rangeproofs_authenticated()
+        {
+            let _ = self.core.set_auto_receive(true, true);
+        }
         if let Some(time) = self.ports.clock.confirmed_time() {
             if let Some(glaux) = self.mailboxes.glaux.as_mut() {
                 glaux.note_confirmed_time(time);

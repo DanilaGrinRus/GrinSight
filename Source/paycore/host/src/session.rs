@@ -605,6 +605,7 @@ pub(crate) fn open(
         },
     );
     bridge.set_slatepack(true);
+    bridge.set_auto_receive_default(true);
     if let Some(glaux) = glaux {
         bridge.set_glaux_mailbox(Box::new(glaux));
     }

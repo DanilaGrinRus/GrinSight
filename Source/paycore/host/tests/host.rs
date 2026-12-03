@@ -1742,6 +1742,11 @@ fn a_moved_or_rolled_back_profile_is_noticed() -> TestResult {
     let journal = only_dir(&profile, "wallet-")?;
     let guard = only_dir(&t.0.join("p-guard"), "")?;
     assert_eq!((*h.ok("host.unlock", json!({"password": "pw"}))?.get_or_null("guard")), "caught_up");
+    // 0.5.1: the owner chooses about unattended receive, so the wallet
+    // writes nothing of its own later; the choice itself is caught up next time.
+    h.ok("paycore.receive.set_auto", json!({"on": false}))?;
+    h.ok("host.lock", json!({}))?;
+    assert_eq!((*h.ok("host.unlock", json!({"password": "pw"}))?.get_or_null("guard")), "caught_up");
     h.ok("host.lock", json!({}))?;
     assert_eq!((*h.ok("host.unlock", json!({"password": "pw"}))?.get_or_null("guard")), "match");
     h.ok("host.lock", json!({}))?;
