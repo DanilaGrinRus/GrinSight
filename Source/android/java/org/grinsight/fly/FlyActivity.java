@@ -14,13 +14,18 @@ import java.lang.ref.WeakReference;
 public class FlyActivity extends NativeActivity {
     private static WeakReference<FlyActivity> active = new WeakReference<>(null);
     private ContactCardIntents contactCards;
+    private ScreenGuard screens;
 
     @Override
     protected void onCreate(Bundle state) {
         contactCards = new ContactCardIntents(this);
         if (state == null) contactCards.start(getIntent());
         // Install before NativeActivity can create a surface holding wallet words.
+        // The window stays closed to screenshots unless the owner allowed them
+        // and the window says nothing secret is shown (ScreenGuard).
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        screens = new ScreenGuard(this);
+        screens.start();
         Intent core = new Intent(this, CoreService.class);
         if (Build.VERSION.SDK_INT >= 26) {
             startForegroundService(core);
@@ -45,10 +50,12 @@ public class FlyActivity extends NativeActivity {
         super.onResume();
         active = new WeakReference<>(this);
         contactCards.resume();
+        screens.resume();
     }
 
     @Override
     protected void onPause() {
+        screens.pause();
         contactCards.pause();
         if (active.get() == this) active.clear();
         super.onPause();
