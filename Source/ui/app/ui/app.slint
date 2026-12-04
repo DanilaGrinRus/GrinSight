@@ -1,6 +1,6 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, Back, Wallets, WalletSlot, Words, OpCancel } from "theme.slint";
-import { Card, Btn, Chip, Heading, Muted, Logo, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, MenuItem, BtnKind, Segmented, Segment, ToggleChip, OpCancelLine, CountBadge } from "parts.slint";
+import { Card, Btn, Chip, Heading, Muted, Logo, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, MenuItem, GrinSign, BtnKind, Segmented, Segment, ToggleChip, OpCancelLine, CountBadge } from "parts.slint";
 import { ChatPage, ChatBox, ChatRead, ChatWindow, OpsPage, SecuritySheet, PathLine, WalletPaths, WordsSheet, KeySheet, OwnSheet, TorSheet, ChatLine, OpLine, OperationGlyph, ContactCheckAction, ContactPhraseFeedback } from "pages.slint";
 import { NetworkTabs, AddressLine, CreatePage, RestorePage, SendSheet, SlateSheet, SignSheet, ReceiveSheet, IncomingSheet, InvoiceSheet, ReleaseSheet, ContactSheet, OutputsSheet, Sheet, TextBox, Field, QrView } from "flows.slint";
 import { ReleaseNews, ReleaseFlag, UpdatePhase, UpdateSheet, WalletActions, WalletReleaseLine } from "wallet-header.slint";
@@ -1708,7 +1708,7 @@ component PaymentDelivery inherits VerticalLayout {
             alignment: center;
             Btn {
                 text: "GlauxMail";
-                size: S;
+                size: M;
                 kind: Glaux.enabled && !Settings.by-hand ? BtnKind.tonal : BtnKind.outline;
                 clicked => { Glaux.open(); }
             }
@@ -1810,7 +1810,7 @@ component PhoneBalance inherits VerticalLayout {
         spacing: 8px;
         alignment: start;
         Text { text: root.balance; color: Theme.text; font-family: "DejaVu Sans Mono"; font-size: 44px; font-weight: 700; vertical-alignment: bottom; }
-        Text { text: "GRIN"; color: Theme.muted; font-family: "DejaVu Sans Mono"; font-size: 18px; vertical-alignment: bottom; }
+        VerticalLayout { alignment: end; padding-bottom: 3px; GrinSign { size: 46px; } }
     }
     if Money.known && (Money.has-reserved || Money.has-maturing): HorizontalLayout {
         spacing: 8px;
@@ -2055,7 +2055,6 @@ component BalanceCard inherits Card {
                 padding-bottom: 2px;
                 VerticalLayout { alignment: center; WalletStatusChip { text: root.verified-chip; verified: root.verified-good; } }
                 Text { text: root.verified; color: Theme.muted; font-size: 13px; vertical-alignment: center; wrap: word-wrap; overflow: elide; min-width: 0px; horizontal-stretch: 1; }
-                Text { text: @tr("Details") + " ›"; color: state-touch.has-hover ? Theme.accent : Theme.muted; font-size: 13px; vertical-alignment: center; }
             }
             // a phone: the mark and the way to the details on one line, the words under them
             if root.narrow: VerticalLayout {
@@ -2076,7 +2075,7 @@ component BalanceCard inherits Card {
             spacing: 10px;
             alignment: start;
             Text { text: root.balance; color: Theme.text; font-family: "DejaVu Sans Mono"; font-size: root.narrow ? 36px : 48px; font-weight: 700; vertical-alignment: bottom; }
-            Text { text: "GRIN"; color: Theme.muted; font-family: "DejaVu Sans Mono"; font-size: 20px; vertical-alignment: bottom; }
+            VerticalLayout { alignment: end; padding-bottom: root.narrow ? 3px : 4px; GrinSign { size: root.narrow ? 38px : 50px; } }
         }
         // Прибор: the parts as cells between two thin lines
         if root.cells: VerticalLayout {
@@ -2092,17 +2091,19 @@ component BalanceCard inherits Card {
             }
             Rectangle { height: 1px; background: Theme.line; }
             if Money.searching: Muted { text: @tr("The search for your money is still running: the amount can grow."); font-size: 13px; wrap: word-wrap; color: Theme.warn; }
-            if root.scan-available: HorizontalLayout {
+            HorizontalLayout {
                 alignment: end;
-                Btn { kind: text; size: S; text: @tr("Find old outputs"); horizontal-stretch: 0; clicked => { root.open(22); } }
+                Btn { kind: text; size: S; text: @tr("Sync details"); horizontal-stretch: 0; clicked => { root.open(15); } }
+                if root.scan-available: Btn { kind: text; size: S; text: @tr("Find old outputs"); horizontal-stretch: 0; clicked => { root.open(22); } }
             }
         }
         if root.narrow && !root.cells: Muted { text: root.balance-note; font-size: 14px; wrap: word-wrap; }
         if !root.cells: HorizontalLayout {
             spacing: 6px;
-            if !root.narrow: Muted { text: root.balance-note; font-size: 14px; vertical-alignment: center; overflow: elide; min-width: 0px; horizontal-stretch: 1; }
+            if !root.narrow: Muted { text: root.balance-note; font-size: 14px; wrap: no-wrap; vertical-alignment: center; overflow: elide; min-width: 0px; horizontal-stretch: 1; }
             if root.narrow: Rectangle { horizontal-stretch: 1; }
             Btn { kind: text; size: S; text: @tr("Outputs"); horizontal-stretch: 0; clicked => { root.open(13); } }
+            if !root.narrow: Btn { kind: text; size: S; text: @tr("Sync details"); horizontal-stretch: 0; clicked => { root.open(15); } }
             if root.scan-available: find-outputs := Btn {
                 kind: text;
                 size: S;
@@ -2139,8 +2140,8 @@ component BalanceCard inherits Card {
             Btn { kind: tonal; size: L; text: @tr("Receive"); leading-icon: root.narrow ? "" : Icons.incoming-payment; horizontal-stretch: 1; clicked => { InvoiceFor.name = ""; root.open(4); } }
             // 0.5.1: GRIN's price at the exchange; the modules (board, exchange, swaps) open from it
             if Marketplace.board-available || Marketplace.exchange-available: price-tile := Btn {
-                text: Marketplace.price-line != "" ? Marketplace.price-line : @tr("Board and exchange");
-                accessible-label: @tr("Board and exchange");
+                text: @tr("Modules");
+                accessible-label: @tr("Modules");
                 size: L;
                 min-width: 0px;
                 horizontal-stretch: 1;
@@ -2386,7 +2387,7 @@ component RequisitesCard inherits Card {
                     alignment: center;
                     Btn {
                         text: "GlauxMail";
-                        size: S;
+                        size: M;
                         kind: Glaux.enabled && !Settings.by-hand ? BtnKind.tonal : BtnKind.outline;
                         clicked => { Glaux.open(); }
                     }

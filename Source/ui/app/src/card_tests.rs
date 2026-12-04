@@ -1836,7 +1836,7 @@ fn instrument_communication_sits_under_payments_with_tabs_on_its_frame() -> Resu
     // the price tile opens the modules window; the board in it runs the feed
     market.set_price_line("GRIN · 0.0213 USDT".into());
     screen.paint(1280);
-    button(&app, "Board and exchange")?.invoke_accessible_default_action();
+    button(&app, "Modules")?.invoke_accessible_default_action();
     screen.paint(1280);
     assert!(market.get_modules_open());
     let window = element(&app, "App::modules-window")?;

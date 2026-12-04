@@ -7114,3 +7114,14 @@ msgstr "Vérification des en-têtes jusqu’à l’ancre ZeroRisk enregistrée. 
 #. runtime
 msgid "Could not open the verified ZeroRisk point. Check access to the files or restore the point file."
 msgstr "Impossible d’ouvrir le point ZeroRisk vérifié. Vérifiez l’accès aux fichiers ou restaurez le fichier du point."
+
+msgid "Sync details"
+msgstr "Détails de la synchronisation"
+
+#. runtime
+msgid "Block {} confirmed by public nodes"
+msgstr "Bloc {} confirmé par des nœuds publics"
+
+#. runtime
+msgid "synced in {}"
+msgstr "synchronisé en {}"

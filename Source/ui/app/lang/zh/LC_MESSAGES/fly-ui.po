@@ -7114,3 +7114,14 @@ msgstr "正在验证区块头，直到已保存的 ZeroRisk 锚点。当前区�
 #. runtime
 msgid "Could not open the verified ZeroRisk point. Check access to the files or restore the point file."
 msgstr "无法打开已验证的 ZeroRisk 检查点。请检查文件访问权限或恢复检查点文件。"
+
+msgid "Sync details"
+msgstr "同步详情"
+
+#. runtime
+msgid "Block {} confirmed by public nodes"
+msgstr "公共节点已确认区块 {}"
+
+#. runtime
+msgid "synced in {}"
+msgstr "同步用时 {}"

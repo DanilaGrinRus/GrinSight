@@ -828,8 +828,8 @@ pub(crate) fn span_words(secs: u64) -> String {
 /// what is to be remembered as the time it took.
 pub(crate) fn opening_time(good: bool, since_opened: u64, synced_after: Option<u64>) -> (String, Option<u64>) {
     match (synced_after, good) {
-        (Some(took), _) => (fill(tr("from opening to the tip: {}", "от входа до вершины: {}"), &[&span_words(took)]), Some(took)),
-        (None, true) => (fill(tr("from opening to the tip: {}", "от входа до вершины: {}"), &[&span_words(since_opened)]), Some(since_opened)),
+        (Some(took), _) => (fill(tr("synced in {}", "синхронизация за {}"), &[&span_words(took)]), Some(took)),
+        (None, true) => (fill(tr("synced in {}", "синхронизация за {}"), &[&span_words(since_opened)]), Some(since_opened)),
         (None, false) => (fill(tr("since opening: {}", "с входа прошло: {}"), &[&span_words(since_opened)]), None),
     }
 }
@@ -1938,7 +1938,7 @@ pub(crate) fn chain_chip(chain: Option<(&str, Option<u64>, Option<u64>)>, config
             false,
             fill(tr("the chain is checked to block {} · your old money is still being looked for: the amount can grow, sending opens when the search ends", "Цепь проверена до блока {}. Баланс может вырасти. Отправка после поиска."), &[&block(tip)]),
         ),
-        Some(("at_tip", tip, _)) => (tr("VERIFIED", "ПРОВЕРЕНО"), true, fill(tr("Your wallet is ready to use. Public nodes verified the tip at block {}.", "Можно пользоваться. Публичные ноды подтвердили блок {}."), &[&block(tip)])),
+        Some(("at_tip", tip, _)) => (tr("VERIFIED", "ПРОВЕРЕНО"), true, fill(tr("Block {} confirmed by public nodes", "Блок {} подтверждён публичными нодами"), &[&block(tip)])),
         // behind, and the tip to catch up with is not chosen yet
         Some(("behind", tip, None)) => (
             tr("CATCHING UP", "ДОГОНЯЕТ"),
@@ -7968,7 +7968,7 @@ mod chip_tests {
     fn the_mark_under_the_buttons_says_verified_only_when_the_wallet_can_send() {
         let (chip, good, line) = chain_chip(Some(("at_tip", Some(4_120_636), Some(4_120_636))), true, false, false);
         assert_eq!((chip, good), ("VERIFIED", true));
-        assert!(line.contains("4120636") && line.contains("ready to use"));
+        assert!(line.contains("4120636") && line.contains("confirmed by public nodes"));
         let (chip, good, line) = chain_chip(Some(("at_tip", Some(4_120_636), Some(4_120_636))), true, true, false);
         assert_eq!((chip, good), ("SEARCHING", false));
         assert!(line.contains("4120636") && line.contains("sending opens when the search ends"));
@@ -9051,10 +9051,10 @@ mod payment_line_tests {
         // O47: the time of this opening
         assert_eq!((span_words(0), span_words(45), span_words(192), span_words(3725)), ("0 s".into(), "45 s".into(), "3 min 12 s".into(), "1 h 02 min".into()));
         assert_eq!(opening_time(false, 65, None), ("since opening: 1 min 05 s".into(), None));
-        assert_eq!(opening_time(true, 192, None), ("from opening to the tip: 3 min 12 s".into(), Some(192)));
+        assert_eq!(opening_time(true, 192, None), ("synced in 3 min 12 s".into(), Some(192)));
         // once reached it stays, whatever happens later
-        assert_eq!(opening_time(true, 900, Some(192)), ("from opening to the tip: 3 min 12 s".into(), Some(192)));
-        assert_eq!(opening_time(false, 900, Some(192)), ("from opening to the tip: 3 min 12 s".into(), Some(192)));
+        assert_eq!(opening_time(true, 900, Some(192)), ("synced in 3 min 12 s".into(), Some(192)));
+        assert_eq!(opening_time(false, 900, Some(192)), ("synced in 3 min 12 s".into(), Some(192)));
         // K192: the agreement to the direct way is said only when given
         assert_eq!(resend_params("ab", false), json!({ "op": "ab" }));
         assert_eq!(resend_params("ab", true), json!({ "op": "ab", "direct": true }));

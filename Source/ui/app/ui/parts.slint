@@ -23,6 +23,23 @@ export component Icon inherits Path {
     fill: transparent;
 }
 
+// The sign of Grin, the half smile ツ, drawn: none of the bundled fonts carries the character
+export component GrinSign inherits Path {
+    in property <color> tint: Theme.text;
+    in property <length> size: 36px;
+    width: root.size;
+    height: root.size;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    commands: "M 4.5 7.5 L 6.5 11.5 M 9.5 6 L 11.5 10 M 19.5 6 C 19 13.5 14.5 18.5 7 20.5";
+    stroke: root.tint;
+    stroke-width: root.size * 0.105;
+    stroke-line-cap: round;
+    fill: transparent;
+    accessible-role: text;
+    accessible-label: "GRIN";
+}
+
 export enum BtnKind { primary, tonal, outline, text, danger }
 export enum BtnSize { L, M, S }
 

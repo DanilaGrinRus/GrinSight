@@ -7114,3 +7114,14 @@ msgstr "Die Header bis zum gespeicherten ZeroRisk-Anker werden geprüft. Block {
 #. runtime
 msgid "Could not open the verified ZeroRisk point. Check access to the files or restore the point file."
 msgstr "Der verifizierte ZeroRisk-Punkt konnte nicht geöffnet werden. Prüfen Sie den Dateizugriff oder stellen Sie die Punktdatei wieder her."
+
+msgid "Sync details"
+msgstr "Synchronisierungsdetails"
+
+#. runtime
+msgid "Block {} confirmed by public nodes"
+msgstr "Block {} von öffentlichen Knoten bestätigt"
+
+#. runtime
+msgid "synced in {}"
+msgstr "synchronisiert in {}"

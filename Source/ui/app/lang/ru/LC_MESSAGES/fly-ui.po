@@ -3719,3 +3719,6 @@ msgstr "Grin может синхронизироваться. Доставка �
 
 msgid "The Tor connection check failed."
 msgstr "Не удалось подтвердить соединение через Tor."
+
+msgid "Sync details"
+msgstr "Детали синхронизации"

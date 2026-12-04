@@ -7114,3 +7114,14 @@ msgstr "保存済みの ZeroRisk アンカーまでヘッダーを検証して�
 #. runtime
 msgid "Could not open the verified ZeroRisk point. Check access to the files or restore the point file."
 msgstr "検証済みの ZeroRisk ポイントを開けませんでした。ファイルへのアクセス権を確認するか、ポイントファイルを復元してください。"
+
+msgid "Sync details"
+msgstr "同期の詳細"
+
+#. runtime
+msgid "Block {} confirmed by public nodes"
+msgstr "ブロック {} を公開ノードが確認"
+
+#. runtime
+msgid "synced in {}"
+msgstr "同期時間 {}"
