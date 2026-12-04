@@ -703,8 +703,8 @@ fn help_opens_the_visual_guide_in_each_wallet_language() -> Result<(), Box<dyn s
     if !crate::package01_tests::in_layout_test_process("card_tests::help_opens_the_visual_guide_in_each_wallet_language")? {
         return Ok(());
     }
+    use slint::Model;
     let screen = Screen::new()?;
-    let images = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/assets/help");
     for width in [1280, 360] {
         let app = screen.open(width)?;
         for lang in ["en", "ru", "de", "fr", "ja", "ko", "zh"] {
@@ -720,19 +720,25 @@ fn help_opens_the_visual_guide_in_each_wallet_language() -> Result<(), Box<dyn s
             let guide = app.global::<crate::ui::WalletGuideData>();
             assert!(guide.get_open());
             assert!(!app.global::<Help>().get_open());
-            let picture = guide.get_picture().to_rgba8().checked()?;
-            let expected = slint::Image::load_from_path(&images.join(format!("guide-{lang}.png")))?.to_rgba8().checked()?;
-            assert!(picture.as_bytes() == expected.as_bytes(), "the displayed guide must use {lang}");
-            let displayed = element(&app, "WalletGuide::guide-picture")?;
-            let position = displayed.absolute_position();
-            assert!(position.x >= 0. && position.x + displayed.size().width <= f32::from(width));
-            let toggle = element(&app, "WalletGuide::guide-variant")?;
-            toggle.invoke_accessible_default_action();
-            screen.paint(width);
-            assert!(element(&app, "WalletGuide::guide-words")?.accessible_label().is_some_and(|words| !words.is_empty()));
-            element(&app, "WalletGuide::guide-close")?.invoke_accessible_default_action();
+            guide.set_chosen(0);
+            // the first question: on a phone the list comes first, the answer after a press
+            let first = guide.get_topics().row_data(0).checked()?;
+            assert!(!first.title.is_empty() && !first.answer.is_empty(), "the topics speak {lang}");
+            if width == 360 {
+                button(&app, first.title.as_str())?.invoke_accessible_default_action();
+                screen.paint(width);
+            }
+            let answer = element(&app, "TopicAnswer::guide-answer")?;
+            assert_eq!(answer.accessible_label().map(|s| s.to_string()), Some(first.answer.to_string()));
+            let position = answer.absolute_position();
+            assert!(position.x >= 0. && position.x + answer.size().width <= f32::from(width));
+            // its button takes the owner to the place it speaks of
+            element(&app, "TopicAnswer::guide-show")?.invoke_accessible_default_action();
             screen.paint(width);
             assert!(!guide.get_open());
+            assert_eq!(app.get_sheet(), first.go);
+            app.set_sheet(0);
+            screen.paint(width);
         }
         app.hide()?;
     }
@@ -1829,6 +1835,25 @@ fn instrument_communication_sits_under_payments_with_tabs_on_its_frame() -> Resu
     screen.paint(1280);
     assert!(element(&app, "Dashboard::deck-conversation").is_err());
     button(&app, "Enable exchange via OrkoSwap")?;
+    // 0.5.1: before signing in there is no Trade; Sign in opens the small
+    // window, closed to screenshots, which goes away once signed in
+    market.set_exchange_available(true);
+    market.set_exchange_enabled(true);
+    screen.paint(1280);
+    assert!(button(&app, "Trade").is_err());
+    element(&app, "ExchangePanel::exchange-sign-in")?.invoke_accessible_default_action();
+    screen.paint(1280);
+    assert!(market.get_login_open());
+    element(&app, "ExchangeLoginSheet::login-submit")?;
+    assert!(app.get_secret_on_screen());
+    market.set_signed_in(true);
+    screen.paint(1280);
+    assert!(!market.get_login_open());
+    assert!(element(&app, "ExchangeLoginSheet::login-submit").is_err());
+    button(&app, "Trade")?;
+    market.set_signed_in(false);
+    market.set_exchange_enabled(false);
+    screen.paint(1280);
     tab("Chat")?.invoke_accessible_default_action();
     screen.paint(1280);
     element(&app, "Dashboard::deck-conversation")?;

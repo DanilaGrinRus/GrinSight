@@ -121,14 +121,14 @@ export global Marketplace {
     in-out property <string> feed-state;
     in-out property <int> tab;
     // 0.5.1 Прибор: the block in the right column shows the chat (0) or the
-    // exchange (2). The board (1), the exchange (2) and swaps (3) open in a
-    // window of their own, the modules window, from the price tile.
+    // exchange (2). The board (1) and swaps (3) open in a window of their
+    // own, the modules window, from the Modules tile; the exchange is not there.
     in-out property <int> panel;
     out property <int> right: root.panel == 2 && root.has(2) ? 2 : 0;
     in-out property <bool> modules-open;
     in-out property <int> modules-view: 1;
-    out property <int> modules-shown: root.modules-view != 0 && root.has(root.modules-view) ? root.modules-view
-        : root.board-available ? 1 : root.exchange-available ? 2 : -1;
+    out property <int> modules-shown: (root.modules-view == 1 || root.modules-view == 3) && root.has(root.modules-view) ? root.modules-view
+        : root.board-available ? 1 : root.exchange-available ? 3 : -1;
     out property <bool> board-shown: root.modules-open && root.modules-shown == 1;
     // 0.5.1: GRIN's last price at the exchange, for the tile on the main page
     in-out property <string> price-line;
@@ -164,6 +164,8 @@ export global Marketplace {
     in-out property <bool> exchange-open;
     // the form that takes a fresh 2FA code for a withdrawal is on the screen
     in-out property <bool> exchange-code-form;
+    // 0.5.1: the compact window that signs in to the exchange
+    in-out property <bool> login-open;
     // what the terminal opens on: 0 trading, 1 a deposit, 2 a withdrawal, 3 the funds
     in-out property <int> exchange-focus;
     // the market on screen and its tables

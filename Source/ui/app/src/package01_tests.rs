@@ -254,13 +254,11 @@ fn dashboard_help_sits_by_settings_and_opens_the_walkthrough() -> Result<(), Box
         assert!(next_x + settings.size().width <= f32::from(width));
         control.invoke_accessible_default_action();
         assert!(guide.get_open());
-        let body = guide.get_words();
-        let headings: Vec<&str> = body.split("\n\n").filter_map(|section| section.lines().next()).collect();
-        assert_eq!(headings, [
-            "Available / Connection and synchronisation", "Send / Receive", "My details",
-            "Contact list / Conversation", "Chat / Board / Exchange service / Swaps",
-            "Payments / Waiting for you", "Problems / Settings",
-        ]);
+        // 0.5.1: questions, each with an answer; the shown ones have a title
+        use slint::Model;
+        let topics: Vec<_> = guide.get_topics().iter().filter(|t| t.shown).collect();
+        assert!(topics.len() >= 10);
+        assert!(topics.iter().all(|t| !t.title.is_empty() && !t.answer.is_empty()));
         let panel = by_id(&app, "WalletGuide::guide-card")?;
         let dismiss = by_id(&app, "WalletGuide::guide-close")?;
         assert!(panel.size().width <= f32::from(width) - 24.);

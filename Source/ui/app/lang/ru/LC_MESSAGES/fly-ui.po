@@ -3722,3 +3722,72 @@ msgstr "Не удалось подтвердить соединение чере
 
 msgid "Sync details"
 msgstr "Детали синхронизации"
+
+msgid "Show"
+msgstr "Показать"
+
+msgid "Is my wallet ready?"
+msgstr "Готов ли кошелёк к работе?"
+
+msgid "The mark at the top of the main screen says it. VERIFIED: the wallet has checked the chain to the newest block, and public nodes confirmed it. CATCHING UP or SEARCHING: wait, the balance can still change, and sending opens at the newest block. Sync details shows every stage and what the wallet is waiting for."
+msgstr "Это показывает отметка вверху главного экрана. ПРОВЕРЕНО: кошелёк проверил цепь до самого нового блока, и публичные ноды это подтвердили. ДОГОНЯЕТ или ИДЁТ ПОИСК: подождите, баланс ещё может измениться, а отправка откроется на самом новом блоке. «Детали синхронизации» показывают каждый этап и чего ждёт кошелёк."
+
+msgid "How do I send GRIN?"
+msgstr "Как отправить GRIN?"
+
+msgid "Press Send, pick a contact or paste a grin1 address, enter the amount and check the fee. A payment to a contact or to a grin1 address is delivered by itself. With By hand you get a text (Slatepack) to pass on yourself; the reply you get back finishes the payment."
+msgstr "Нажмите «Отправить», выберите контакт или вставьте адрес grin1, введите сумму и проверьте комиссию. Платёж контакту или на адрес grin1 доставляется сам. В режиме «Вручную» вы получите текст (Slatepack), который передаёте сами; ответ, который вам вернут, завершает платёж."
+
+msgid "How do I receive GRIN?"
+msgstr "Как получить GRIN?"
+
+msgid "Press Receive to show your grin1 address and its QR code, or to ask for a set amount. A payment that arrives while the wallet is open is accepted by itself. A payment that comes as a text is pasted into Receive."
+msgstr "Нажмите «Получить», чтобы показать адрес grin1 и его QR-код или запросить определённую сумму. Платёж, пришедший, пока кошелёк открыт, принимается сам. Платёж, пришедший текстом, вставьте в «Получить»."
+
+msgid "Where is my address?"
+msgstr "Где мой адрес?"
+
+msgid "My details holds your grin1 address, your public Nostr key and their QR codes. Give them to whoever pays you: they are not secret."
+msgstr "В «Моих реквизитах» — ваш адрес grin1, публичный ключ Nostr и их QR-коды. Давайте их тем, кто вам платит: они не секретны."
+
+msgid "How are payments delivered?"
+msgstr "Как доставляются платежи?"
+
+msgid "Payment delivery on the main screen sets the way. Tor carries a payment to a contact or to a grin1 address by itself. Nostr is used for contacts when you choose it. GlauxMail goes straight from wallet to wallet. By hand makes every payment a text you pass on yourself. When a way stops working, the wallet says so under the switch."
+msgstr "Способ задаёт «Доставка платежей» на главном экране. Tor сам доставляет платёж контакту или на адрес grin1. Nostr используется для контактов, если вы его выбрали. GlauxMail идёт напрямую от кошелька к кошельку. «Вручную» делает каждый платёж текстом, который вы передаёте сами. Если способ перестал работать, кошелёк пишет об этом под переключателем."
+
+msgid "What is GlauxMail?"
+msgstr "Что такое GlauxMail?"
+
+msgid "Delivery straight between two GrinSight wallets, without relays. The two sides exchange an invitation once; after that payments and messages go to the other wallet directly. The wallet tries to open a port on your router by itself; when it cannot, it can still reach the other side through a punched path."
+msgstr "Доставка напрямую между двумя кошельками GrinSight, без релеев. Стороны один раз обмениваются приглашением; после этого платежи и сообщения идут в другой кошелёк напрямую. Кошелёк сам пробует открыть порт на роутере; если не получается, он всё равно может достучаться до другой стороны через пробитый путь."
+
+msgid "Contacts and chat"
+msgstr "Контакты и чат"
+
+msgid "The contact list keeps the people you pay. Open a contact to write to them or to start a payment from the conversation. Compare the check phrase with the person once, by a call or face to face: then you know the contact is really theirs."
+msgstr "В «Контактах» — люди, которым вы платите. Откройте контакт, чтобы написать ему или начать платёж из переписки. Один раз сверьте проверочную фразу с человеком — по звонку или лично: тогда вы знаете, что контакт действительно его."
+
+msgid "Where are my payments?"
+msgstr "Где мои платежи?"
+
+msgid "Payments lists the latest ones; press a payment for its details. Waiting for you shows what needs you: a reply to sign, an incoming payment to accept. Money counts as yours once its block is in the chain and has matured."
+msgstr "В «Операциях» — последние платежи; нажмите на платёж, чтобы увидеть подробности. «Ждут вас» показывает, что требует вашего действия: ответ, который нужно подписать, входящий платёж, который нужно принять. Деньги становятся вашими, когда их блок попал в цепь и созрел."
+
+msgid "Board and swaps"
+msgstr "Доска объявлений и свопы"
+
+msgid "The Modules button opens the board of listings and atomic swaps in a window of their own. A listing uses its own keys, and you decide when to share your contact. Modules are switched on and off in Settings."
+msgstr "Кнопка «Модули» открывает доску объявлений и атомарные свопы в отдельном окне. У объявления свои ключи, и вы сами решаете, когда поделиться контактом. Модули включаются и выключаются в «Настройках»."
+
+msgid "Exchange via OrkoSwap"
+msgstr "Обмен через OrkoSwap"
+
+msgid "OrkoSwap is a separate exchange service. It is reached over Tor and holds the funds during a deal: this is not an atomic swap. Sign in with your exchange account and a 2FA code; then you can trade, add funds and withdraw them."
+msgstr "OrkoSwap — отдельный обменный сервис. Связь с ним идёт через Tor, и во время сделки средства хранятся у него: это не атомарный своп. Войдите с учётной записью биржи и кодом 2FA; после этого можно торговать, пополнять и выводить средства."
+
+msgid "Settings and safety"
+msgstr "Настройки и безопасность"
+
+msgid "Settings holds appearance, security, payments, recovery and updates. Keep the 24 words offline: they are the only way back to the money. The wallet asks for them only when you restore it."
+msgstr "В «Настройках» — оформление, безопасность, платежи, восстановление и обновления. Храните 24 слова не в сети: только по ним можно вернуть деньги. Кошелёк спрашивает их только при восстановлении."

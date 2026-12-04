@@ -7125,3 +7125,72 @@ msgstr "저장된 ZeroRisk 앵커까지 헤더를 확인하고 있습니다. 현
 #. runtime
 msgid "Could not open the verified ZeroRisk point. Check access to the files or restore the point file."
 msgstr "검증된 ZeroRisk 지점을 열 수 없습니다. 파일 접근 권한을 확인하거나 지점 파일을 복원하세요."
+
+msgid "Show"
+msgstr "보기"
+
+msgid "Is my wallet ready?"
+msgstr "지갑을 사용할 준비가 되었나요?"
+
+msgid "The mark at the top of the main screen says it. VERIFIED: the wallet has checked the chain to the newest block, and public nodes confirmed it. CATCHING UP or SEARCHING: wait, the balance can still change, and sending opens at the newest block. Sync details shows every stage and what the wallet is waiting for."
+msgstr "메인 화면 위쪽의 표시가 알려 줍니다. 확인됨: 지갑이 최신 블록까지 체인을 확인했고 공개 노드가 이를 확인했습니다. 따라잡는 중 또는 검색 중: 기다려 주세요. 잔액이 아직 바뀔 수 있고, 보내기는 최신 블록에 도달하면 열립니다. 동기화 세부 정보에서 각 단계와 지갑이 무엇을 기다리는지 볼 수 있습니다."
+
+msgid "How do I send GRIN?"
+msgstr "GRIN은 어떻게 보내나요?"
+
+msgid "Press Send, pick a contact or paste a grin1 address, enter the amount and check the fee. A payment to a contact or to a grin1 address is delivered by itself. With By hand you get a text (Slatepack) to pass on yourself; the reply you get back finishes the payment."
+msgstr "보내기를 누르고 연락처를 고르거나 grin1 주소를 붙여 넣은 뒤 금액을 입력하고 수수료를 확인하세요. 연락처나 grin1 주소로의 결제는 자동으로 전달됩니다. 직접 전달을 쓰면 직접 넘겨줄 텍스트(Slatepack)를 받으며, 돌려받은 응답으로 결제가 완료됩니다."
+
+msgid "How do I receive GRIN?"
+msgstr "GRIN은 어떻게 받나요?"
+
+msgid "Press Receive to show your grin1 address and its QR code, or to ask for a set amount. A payment that arrives while the wallet is open is accepted by itself. A payment that comes as a text is pasted into Receive."
+msgstr "받기를 누르면 grin1 주소와 QR 코드를 보여 주거나 정해진 금액을 요청할 수 있습니다. 지갑이 열려 있는 동안 도착한 결제는 자동으로 받습니다. 텍스트로 온 결제는 받기에 붙여 넣으세요."
+
+msgid "Where is my address?"
+msgstr "내 주소는 어디에 있나요?"
+
+msgid "My details holds your grin1 address, your public Nostr key and their QR codes. Give them to whoever pays you: they are not secret."
+msgstr "내 정보에 grin1 주소, 공개 Nostr 키와 그 QR 코드가 있습니다. 돈을 보내 줄 사람에게 알려 주세요. 비밀 정보가 아닙니다."
+
+msgid "How are payments delivered?"
+msgstr "결제는 어떻게 전달되나요?"
+
+msgid "Payment delivery on the main screen sets the way. Tor carries a payment to a contact or to a grin1 address by itself. Nostr is used for contacts when you choose it. GlauxMail goes straight from wallet to wallet. By hand makes every payment a text you pass on yourself. When a way stops working, the wallet says so under the switch."
+msgstr "메인 화면의 결제 전달에서 방식을 정합니다. Tor는 연락처나 grin1 주소로의 결제를 자동으로 전달합니다. Nostr는 선택했을 때 연락처에 사용됩니다. GlauxMail은 지갑에서 지갑으로 바로 갑니다. 직접 전달은 모든 결제를 직접 넘겨줄 텍스트로 만듭니다. 방식이 작동하지 않으면 지갑이 스위치 아래에 알려 줍니다."
+
+msgid "What is GlauxMail?"
+msgstr "GlauxMail이란?"
+
+msgid "Delivery straight between two GrinSight wallets, without relays. The two sides exchange an invitation once; after that payments and messages go to the other wallet directly. The wallet tries to open a port on your router by itself; when it cannot, it can still reach the other side through a punched path."
+msgstr "릴레이 없이 두 GrinSight 지갑 사이에서 바로 전달하는 방식입니다. 양쪽이 한 번 초대를 교환하면 이후 결제와 메시지는 상대 지갑으로 바로 갑니다. 지갑은 공유기의 포트를 스스로 열려고 하며, 열 수 없어도 뚫은 경로로 상대에게 닿을 수 있습니다."
+
+msgid "Contacts and chat"
+msgstr "연락처와 채팅"
+
+msgid "The contact list keeps the people you pay. Open a contact to write to them or to start a payment from the conversation. Compare the check phrase with the person once, by a call or face to face: then you know the contact is really theirs."
+msgstr "연락처 목록에는 돈을 보내는 사람들이 있습니다. 연락처를 열어 메시지를 쓰거나 대화에서 결제를 시작하세요. 확인 문구를 전화나 직접 만나서 한 번 비교하면 그 연락처가 정말 그 사람의 것임을 알 수 있습니다."
+
+msgid "Where are my payments?"
+msgstr "내 결제는 어디에 있나요?"
+
+msgid "Payments lists the latest ones; press a payment for its details. Waiting for you shows what needs you: a reply to sign, an incoming payment to accept. Money counts as yours once its block is in the chain and has matured."
+msgstr "결제에는 최근 결제가 표시되며, 누르면 세부 정보를 볼 수 있습니다. 대기 중에는 서명할 응답이나 받을 입금처럼 내가 처리할 일이 나옵니다. 돈은 블록이 체인에 들어가 성숙하면 내 것이 됩니다."
+
+msgid "Board and swaps"
+msgstr "게시판과 스왑"
+
+msgid "The Modules button opens the board of listings and atomic swaps in a window of their own. A listing uses its own keys, and you decide when to share your contact. Modules are switched on and off in Settings."
+msgstr "모듈 버튼을 누르면 게시판과 아토믹 스왑이 별도 창에서 열립니다. 게시물은 자체 키를 쓰며, 연락처를 언제 공유할지는 직접 정합니다. 모듈은 설정에서 켜고 끕니다."
+
+msgid "Exchange via OrkoSwap"
+msgstr "OrkoSwap을 통한 교환"
+
+msgid "OrkoSwap is a separate exchange service. It is reached over Tor and holds the funds during a deal: this is not an atomic swap. Sign in with your exchange account and a 2FA code; then you can trade, add funds and withdraw them."
+msgstr "OrkoSwap은 별도의 거래 서비스입니다. Tor로 연결되며 거래 중에는 자금을 보관합니다. 아토믹 스왑이 아닙니다. 거래소 계정과 2FA 코드로 로그인하면 거래, 입금, 출금을 할 수 있습니다."
+
+msgid "Settings and safety"
+msgstr "설정과 보안"
+
+msgid "Settings holds appearance, security, payments, recovery and updates. Keep the 24 words offline: they are the only way back to the money. The wallet asks for them only when you restore it."
+msgstr "설정에는 화면, 보안, 결제, 복구, 업데이트가 있습니다. 24개 단어는 오프라인에 보관하세요. 돈을 되찾는 유일한 방법입니다. 지갑은 복구할 때만 이 단어를 묻습니다."

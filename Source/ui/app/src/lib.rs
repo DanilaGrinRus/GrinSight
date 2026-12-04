@@ -1766,8 +1766,8 @@ mod snapshot {
                 market.set_modules_open(true);
                 market.set_modules_view(1);
                 shot("modules-board")?;
-                market.set_modules_view(2);
-                shot("modules-exchange")?;
+                market.set_modules_view(3);
+                shot("modules-swaps")?;
                 market.set_modules_open(false);
                 shot("price-tile")?;
                 // GlauxMail finding its own address: the router opened a

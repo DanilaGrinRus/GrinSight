@@ -1,59 +1,180 @@
+// 0.5.1: Help as questions. Each topic gives a short answer and, where
+// there is one, a button that takes the owner to the place it speaks of.
+// Nothing here is a picture of the screen, so it does not go out of date
+// when the screen changes, and every word is translated like the rest.
 import { ScrollView } from "std-widgets.slint";
-import { Settings, Theme } from "theme.slint";
-import { Btn, Card, Heading, Muted } from "parts.slint";
+import { Settings, Theme, Device, Glaux } from "theme.slint";
+import { Btn, BtnKind, Card, Heading, Muted } from "parts.slint";
+import { Marketplace } from "marketplace.slint";
+
+export struct GuideTopic {
+    title: string,
+    answer: string,
+    action: string,
+    // >0 a sheet of the main window; -1 the modules window, -2 the
+    // exchange, -3 GlauxMail; 0 nothing to show
+    go: int,
+    shown: bool,
+}
 
 export global WalletGuideData {
     in-out property <bool> open;
-    out property <image> picture:
-        Settings.language == "ru" ? @image-url("assets/help/guide-ru.png") :
-        Settings.language == "de" ? @image-url("assets/help/guide-de.png") :
-        Settings.language == "fr" ? @image-url("assets/help/guide-fr.png") :
-        Settings.language == "ja" ? @image-url("assets/help/guide-ja.png") :
-        Settings.language == "ko" ? @image-url("assets/help/guide-ko.png") :
-        Settings.language == "zh" ? @image-url("assets/help/guide-zh.png") :
-        @image-url("assets/help/guide-en.png");
-    out property <string> words:
-        @tr("Available") + " / " + @tr("Connection and synchronisation") + "\n"
-        + @tr("Check the amount you can spend and whether synchronisation is complete.") + "\n\n"
-        + @tr("Send") + " / " + @tr("Receive") + "\n"
-        + @tr("Choose a delivery method. Review the amount and fee before sending. To receive, share your address or use a Slatepack.") + "\n\n"
-        + @tr("My details") + "\n"
-        + @tr("Copy your wallet address or public Nostr key, or show its QR code.") + "\n\n"
-        + @tr("Contact list") + " / " + @tr("Conversation") + "\n"
-        + @tr("Open a contact to write a message or start a payment from the conversation.") + "\n\n"
-        + @tr("Chat") + " / " + @tr("Board") + " / " + @tr("Exchange service") + " / " + @tr("Swaps") + "\n"
-        + @tr("The block under Payments and the block below the columns each show one of them. Switch with the tabs on their frames; the lower block offers what the right one does not show.") + "\n\n"
-        + @tr("Payments") + " / " + @tr("Waiting for you") + "\n"
-        + @tr("Filter the latest payments with the signs in their header and press a payment for its details. Waiting for you lists items that need your approval or signature.") + "\n\n"
-        + @tr("Problems") + " / " + @tr("Settings") + "\n"
-        + @tr("The counter shows open problems. Settings holds appearance, security, network and recovery controls.");
+    in-out property <int> chosen: 0;
+    out property <[GuideTopic]> topics: [
+        {
+            title: @tr("Is my wallet ready?"),
+            answer: @tr("The mark at the top of the main screen says it. VERIFIED: the wallet has checked the chain to the newest block, and public nodes confirmed it. CATCHING UP or SEARCHING: wait, the balance can still change, and sending opens at the newest block. Sync details shows every stage and what the wallet is waiting for."),
+            action: @tr("Sync details"), go: 15, shown: true,
+        },
+        {
+            title: @tr("How do I send GRIN?"),
+            answer: @tr("Press Send, pick a contact or paste a grin1 address, enter the amount and check the fee. A payment to a contact or to a grin1 address is delivered by itself. With By hand you get a text (Slatepack) to pass on yourself; the reply you get back finishes the payment."),
+            action: @tr("Send"), go: 1, shown: true,
+        },
+        {
+            title: @tr("How do I receive GRIN?"),
+            answer: @tr("Press Receive to show your grin1 address and its QR code, or to ask for a set amount. A payment that arrives while the wallet is open is accepted by itself. A payment that comes as a text is pasted into Receive."),
+            action: @tr("Receive"), go: 4, shown: true,
+        },
+        {
+            title: @tr("Where is my address?"),
+            answer: @tr("My details holds your grin1 address, your public Nostr key and their QR codes. Give them to whoever pays you: they are not secret."),
+            action: @tr("My details"), go: 23, shown: true,
+        },
+        {
+            title: @tr("How are payments delivered?"),
+            answer: @tr("Payment delivery on the main screen sets the way. Tor carries a payment to a contact or to a grin1 address by itself. Nostr is used for contacts when you choose it. GlauxMail goes straight from wallet to wallet. By hand makes every payment a text you pass on yourself. When a way stops working, the wallet says so under the switch."),
+            action: @tr("Network: Tor and Nostr"), go: 20, shown: true,
+        },
+        {
+            title: @tr("What is GlauxMail?"),
+            answer: @tr("Delivery straight between two GrinSight wallets, without relays. The two sides exchange an invitation once; after that payments and messages go to the other wallet directly. The wallet tries to open a port on your router by itself; when it cannot, it can still reach the other side through a punched path."),
+            action: "GlauxMail", go: -3, shown: Glaux.available,
+        },
+        {
+            title: @tr("Contacts and chat"),
+            answer: @tr("The contact list keeps the people you pay. Open a contact to write to them or to start a payment from the conversation. Compare the check phrase with the person once, by a call or face to face: then you know the contact is really theirs."),
+            action: @tr("Contact list"), go: 14, shown: true,
+        },
+        {
+            title: @tr("Where are my payments?"),
+            answer: @tr("Payments lists the latest ones; press a payment for its details. Waiting for you shows what needs you: a reply to sign, an incoming payment to accept. Money counts as yours once its block is in the chain and has matured."),
+            action: @tr("All payments"), go: 21, shown: true,
+        },
+        {
+            title: @tr("Board and swaps"),
+            answer: @tr("The Modules button opens the board of listings and atomic swaps in a window of their own. A listing uses its own keys, and you decide when to share your contact. Modules are switched on and off in Settings."),
+            action: @tr("Modules"), go: -1, shown: Marketplace.board-available || Marketplace.exchange-available,
+        },
+        {
+            title: @tr("Exchange via OrkoSwap"),
+            answer: @tr("OrkoSwap is a separate exchange service. It is reached over Tor and holds the funds during a deal: this is not an atomic swap. Sign in with your exchange account and a 2FA code; then you can trade, add funds and withdraw them."),
+            action: "OrkoSwap", go: -2, shown: Marketplace.exchange-available,
+        },
+        {
+            title: @tr("Chat works, but contact payments are unavailable"),
+            answer: @tr("Check the shared payment relay and permission for payments without Tor."),
+            action: @tr("Nostr relays"), go: 20, shown: true,
+        },
+        {
+            title: @tr("Connection is taking a while"),
+            answer: @tr("Use Auto to try Tor bridges. Open Details to see what synchronisation is waiting for."),
+            action: @tr("Sync details"), go: 15, shown: true,
+        },
+        {
+            title: @tr("Settings and safety"),
+            answer: @tr("Settings holds appearance, security, payments, recovery and updates. Keep the 24 words offline: they are the only way back to the money. The wallet asks for them only when you restore it."),
+            action: @tr("Settings"), go: 16, shown: true,
+        },
+    ];
+}
+
+component TopicRow inherits Rectangle {
+    in property <string> text;
+    in property <bool> selected;
+    callback clicked();
+    min-height: Device.phone ? 48px : 38px;
+    border-radius: Theme.corner(8px);
+    background: root.selected ? Theme.soft : touch.has-hover ? Theme.soft : transparent;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        padding-top: 6px;
+        padding-bottom: 6px;
+        Text {
+            text: root.text;
+            color: root.selected ? Theme.accent : Theme.text;
+            font-size: 14px;
+            font-weight: root.selected ? 600 : 400;
+            vertical-alignment: center;
+            wrap: word-wrap;
+            horizontal-stretch: 1;
+        }
+    }
+}
+
+component TopicAnswer inherits VerticalLayout {
+    in property <GuideTopic> topic;
+    callback go(int);
+    spacing: 12px;
+    alignment: start;
+    Heading { text: root.topic.title; font-size: 18px; wrap: word-wrap; }
+    guide-answer := Text {
+        text: root.topic.answer;
+        color: Theme.text;
+        font-size: 15px;
+        wrap: word-wrap;
+        accessible-role: text;
+        accessible-label: self.text;
+    }
+    if root.topic.go != 0: HorizontalLayout {
+        alignment: start;
+        guide-show := Btn {
+            kind: BtnKind.tonal;
+            text: @tr("Show") + ": " + root.topic.action;
+            clicked => { root.go(root.topic.go); }
+        }
+    }
 }
 
 export component WalletGuide inherits Rectangle {
+    // kept for the main window, which passes it
     in property <bool> nostr-available;
-    callback open-relays();
-    callback open-payments();
-    callback open-details();
-    private property <bool> actual-size;
-    private property <bool> show-text;
+    // a sheet of the main window, or one of the places named in GuideTopic
+    callback show(int);
+    private property <bool> wide: root.width >= 720px;
+    // a phone shows the list, then the chosen answer on its own
+    private property <bool> reading;
     private property <length> inset: root.width < 480px ? 12px : 18px;
+    private property <GuideTopic> topic: WalletGuideData.topics[WalletGuideData.chosen];
     background: #000000b0;
+    function go(where: int) {
+        WalletGuideData.open = false;
+        root.show(where);
+    }
     TouchArea { clicked => { WalletGuideData.open = false; } }
     guide-card := Card {
-        width: min(1160px, root.width - 24px);
-        height: root.height - 24px;
+        width: min(980px, root.width - 24px);
+        height: min(680px, root.height - 24px);
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
         clip: true;
         TouchArea { }
-        guide-tools := VerticalLayout {
-            x: root.inset;
-            y: root.inset;
-            width: parent.width - 2 * root.inset;
-            height: self.preferred-height;
-            spacing: 8px;
+        VerticalLayout {
+            padding: root.inset;
+            spacing: 12px;
             HorizontalLayout {
                 spacing: 8px;
+                if !root.wide && root.reading: guide-back := Btn {
+                    text: "‹ " + @tr("Back");
+                    kind: BtnKind.text;
+                    horizontal-stretch: 0;
+                    clicked => { root.reading = false; }
+                }
                 Heading {
                     text: @tr("Help");
                     font-size: 19px;
@@ -66,89 +187,53 @@ export component WalletGuide inherits Rectangle {
                     clicked => { WalletGuideData.open = false; }
                 }
             }
-            HorizontalLayout {
-                spacing: 8px;
-                if !root.show-text: guide-zoom := Btn {
-                    text: root.actual-size ? @tr("Fit to window") : "100%";
-                    accessible-label: root.actual-size ? @tr("Fit to window") : @tr("Actual size");
-                    clicked => {
-                        root.actual-size = !root.actual-size;
-                        guide-scroll.content-x = 0px;
-                        guide-scroll.content-y = 0px;
-                    }
-                }
-                guide-variant := Btn {
-                    text: root.show-text ? @tr("Show the picture") : @tr("Show the text");
-                    clicked => {
-                        root.show-text = !root.show-text;
-                        guide-scroll.content-x = 0px;
-                        guide-scroll.content-y = 0px;
-                    }
-                }
-            }
-        }
-        guide-scroll := ScrollView {
-            x: root.inset;
-            y: guide-tools.y + guide-tools.height + 8px;
-            width: parent.width - 2 * root.inset;
-            height: max(0px, parent.height - self.y - root.inset);
-            horizontal-scrollbar-policy: root.actual-size && !root.show-text ? as-needed : always-off;
-            mouse-drag-pan-enabled: root.actual-size && !root.show-text;
-            content-width: root.actual-size && !root.show-text ? max(self.visible-width, picture-width + 14px) : self.visible-width;
-            content-height: root.show-text ? guide-text.preferred-height + 6px : picture-height + 14px;
-            private property <length> picture-width: root.actual-size ? WalletGuideData.picture.width * 1px :
-                max(0px, min(self.visible-width - 14px, WalletGuideData.picture.width * 1px));
-            private property <length> picture-height: picture-width * WalletGuideData.picture.height / max(1, WalletGuideData.picture.width);
-            guide-picture := Image {
-                x: (guide-scroll.content-width - 14px - self.width) / 2;
-                y: 0px;
-                width: guide-scroll.picture-width;
-                height: guide-scroll.picture-height;
-                visible: !root.show-text;
-                source: WalletGuideData.picture;
-                image-fit: contain;
-            }
-            guide-text := VerticalLayout {
-                x: 0px;
-                y: 0px;
-                width: max(0px, guide-scroll.visible-width - 14px);
-                height: self.preferred-height;
-                visible: root.show-text;
-                spacing: 12px;
-                Card {
+            if root.wide: HorizontalLayout {
+                spacing: 18px;
+                vertical-stretch: 1;
+                guide-topics := ScrollView {
+                    min-width: 270px;
+                    max-width: 300px;
+                    horizontal-stretch: 0;
                     VerticalLayout {
-                        padding: 12px;
-                        spacing: 10px;
-                        Heading { text: @tr("Troubleshooting"); font-size: 17px; }
-                        Heading { text: @tr("Chat works, but contact payments are unavailable"); font-size: 14px; }
-                        Muted { text: @tr("Check the shared payment relay and permission for payments without Tor."); }
-                        if root.nostr-available: HorizontalLayout {
-                            alignment: start;
-                            Btn { text: @tr("Nostr relays"); clicked => { WalletGuideData.open = false; root.open-relays(); } }
-                        }
-                        Rectangle { height: 1px; background: Theme.line; }
-                        Heading { text: @tr("The relay accepted a payment message"); font-size: 14px; }
-                        Muted { text: @tr("The receipt confirms delivery to the relay. Check the reply and blockchain confirmation under Payments."); }
-                        HorizontalLayout {
-                            alignment: start;
-                            Btn { kind: text; text: @tr("All payments"); clicked => { WalletGuideData.open = false; root.open-payments(); } }
-                        }
-                        Rectangle { height: 1px; background: Theme.line; }
-                        Heading { text: @tr("Connection is taking a while"); font-size: 14px; }
-                        Muted { text: @tr("Use Auto to try Tor bridges. Open Details to see what synchronisation is waiting for."); }
-                        HorizontalLayout {
-                            alignment: start;
-                            Btn { kind: text; text: @tr("Details"); clicked => { WalletGuideData.open = false; root.open-details(); } }
+                        spacing: 0px;
+                        alignment: start;
+                        for t[i] in WalletGuideData.topics: VerticalLayout {
+                            if t.shown: TopicRow {
+                                text: t.title;
+                                selected: WalletGuideData.chosen == i;
+                                clicked => { WalletGuideData.chosen = i; }
+                            }
                         }
                     }
                 }
-                guide-words := Text {
-                    text: WalletGuideData.words;
-                    color: Theme.text;
-                    font-size: 15px;
-                    wrap: word-wrap;
-                    accessible-role: text;
-                    accessible-label: self.text;
+                Rectangle { width: 1px; background: Theme.line; }
+                ScrollView {
+                    horizontal-stretch: 1;
+                    VerticalLayout {
+                        padding-right: 8px;
+                        alignment: start;
+                        TopicAnswer { topic: root.topic; go(where) => { root.go(where); } }
+                    }
+                }
+            }
+            if !root.wide && !root.reading: ScrollView {
+                vertical-stretch: 1;
+                VerticalLayout {
+                    spacing: 0px;
+                    alignment: start;
+                    for t[i] in WalletGuideData.topics: VerticalLayout {
+                        if t.shown: TopicRow {
+                            text: t.title;
+                            clicked => { WalletGuideData.chosen = i; root.reading = true; }
+                        }
+                    }
+                }
+            }
+            if !root.wide && root.reading: ScrollView {
+                vertical-stretch: 1;
+                VerticalLayout {
+                    alignment: start;
+                    TopicAnswer { topic: root.topic; go(where) => { root.go(where); } }
                 }
             }
         }

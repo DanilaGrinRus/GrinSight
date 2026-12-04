@@ -7125,3 +7125,72 @@ msgstr "ブロック {} を公開ノードが確認"
 #. runtime
 msgid "synced in {}"
 msgstr "同期時間 {}"
+
+msgid "Show"
+msgstr "表示"
+
+msgid "Is my wallet ready?"
+msgstr "ウォレットは使える状態ですか？"
+
+msgid "The mark at the top of the main screen says it. VERIFIED: the wallet has checked the chain to the newest block, and public nodes confirmed it. CATCHING UP or SEARCHING: wait, the balance can still change, and sending opens at the newest block. Sync details shows every stage and what the wallet is waiting for."
+msgstr "メイン画面上部の表示でわかります。「確認済み」は、ウォレットが最新ブロックまでチェーンを確認し、公開ノードがそれを確認したことを示します。「追いつき中」や「検索中」の間は待ってください。残高はまだ変わることがあり、送金は最新ブロックに達すると可能になります。同期の詳細では各段階とウォレットが何を待っているかが分かります。"
+
+msgid "How do I send GRIN?"
+msgstr "GRIN を送るには？"
+
+msgid "Press Send, pick a contact or paste a grin1 address, enter the amount and check the fee. A payment to a contact or to a grin1 address is delivered by itself. With By hand you get a text (Slatepack) to pass on yourself; the reply you get back finishes the payment."
+msgstr "「送金」を押し、連絡先を選ぶか grin1 アドレスを貼り付け、金額を入力して手数料を確認します。連絡先や grin1 アドレスへの支払いは自動で届きます。「手動」ではテキスト（Slatepack）が作られ、自分で相手に渡します。返ってきた返信で支払いが完了します。"
+
+msgid "How do I receive GRIN?"
+msgstr "GRIN を受け取るには？"
+
+msgid "Press Receive to show your grin1 address and its QR code, or to ask for a set amount. A payment that arrives while the wallet is open is accepted by itself. A payment that comes as a text is pasted into Receive."
+msgstr "「受け取る」を押すと grin1 アドレスと QR コードを表示したり、決まった金額を請求したりできます。ウォレットを開いている間に届いた支払いは自動で受け取られます。テキストで届いた支払いは「受け取る」に貼り付けます。"
+
+msgid "Where is my address?"
+msgstr "自分のアドレスはどこ？"
+
+msgid "My details holds your grin1 address, your public Nostr key and their QR codes. Give them to whoever pays you: they are not secret."
+msgstr "「自分の情報」には grin1 アドレス、Nostr 公開鍵、それぞれの QR コードがあります。支払ってくれる相手に渡してください。秘密ではありません。"
+
+msgid "How are payments delivered?"
+msgstr "支払いはどう届きますか？"
+
+msgid "Payment delivery on the main screen sets the way. Tor carries a payment to a contact or to a grin1 address by itself. Nostr is used for contacts when you choose it. GlauxMail goes straight from wallet to wallet. By hand makes every payment a text you pass on yourself. When a way stops working, the wallet says so under the switch."
+msgstr "メイン画面の「支払いの配送」で方法を選びます。Tor は連絡先や grin1 アドレスへの支払いを自動で届けます。Nostr は選んだ場合に連絡先向けに使われます。GlauxMail はウォレット同士で直接届けます。「手動」ではすべての支払いが自分で渡すテキストになります。方法が使えなくなると、ウォレットが切り替えの下に表示します。"
+
+msgid "What is GlauxMail?"
+msgstr "GlauxMail とは？"
+
+msgid "Delivery straight between two GrinSight wallets, without relays. The two sides exchange an invitation once; after that payments and messages go to the other wallet directly. The wallet tries to open a port on your router by itself; when it cannot, it can still reach the other side through a punched path."
+msgstr "リレーを使わず、2 つの GrinSight ウォレット間で直接届ける方法です。双方が一度招待を交換すると、その後の支払いとメッセージは相手のウォレットへ直接届きます。ウォレットはルーターのポートを自動で開こうとし、開けない場合でもホールパンチングで相手に届くことがあります。"
+
+msgid "Contacts and chat"
+msgstr "連絡先とチャット"
+
+msgid "The contact list keeps the people you pay. Open a contact to write to them or to start a payment from the conversation. Compare the check phrase with the person once, by a call or face to face: then you know the contact is really theirs."
+msgstr "連絡先リストには支払う相手が入っています。連絡先を開くとメッセージを書いたり、会話から支払いを始めたりできます。確認フレーズを電話や対面で一度相手と照合すれば、その連絡先が本当に相手のものだと分かります。"
+
+msgid "Where are my payments?"
+msgstr "支払いの履歴はどこ？"
+
+msgid "Payments lists the latest ones; press a payment for its details. Waiting for you shows what needs you: a reply to sign, an incoming payment to accept. Money counts as yours once its block is in the chain and has matured."
+msgstr "「支払い」には最近の支払いが並び、押すと詳細が見られます。「あなたの対応待ち」には、署名が必要な返信や受け取りが必要な入金など、対応が必要なものが表示されます。ブロックがチェーンに入り成熟すると、そのお金はあなたのものになります。"
+
+msgid "Board and swaps"
+msgstr "掲示板とスワップ"
+
+msgid "The Modules button opens the board of listings and atomic swaps in a window of their own. A listing uses its own keys, and you decide when to share your contact. Modules are switched on and off in Settings."
+msgstr "「モジュール」ボタンで掲示板とアトミックスワップが別ウィンドウで開きます。投稿には専用の鍵が使われ、連絡先を伝えるタイミングは自分で決められます。モジュールは設定でオン・オフします。"
+
+msgid "Exchange via OrkoSwap"
+msgstr "OrkoSwap での交換"
+
+msgid "OrkoSwap is a separate exchange service. It is reached over Tor and holds the funds during a deal: this is not an atomic swap. Sign in with your exchange account and a 2FA code; then you can trade, add funds and withdraw them."
+msgstr "OrkoSwap は独立した取引サービスです。Tor 経由で接続し、取引中は資金を預かります。アトミックスワップではありません。取引所のアカウントと 2FA コードでサインインすると、取引・入金・出金ができます。"
+
+msgid "Settings and safety"
+msgstr "設定と安全"
+
+msgid "Settings holds appearance, security, payments, recovery and updates. Keep the 24 words offline: they are the only way back to the money. The wallet asks for them only when you restore it."
+msgstr "設定には表示、セキュリティ、支払い、復元、アップデートがあります。24 語はオフラインで保管してください。お金を取り戻す唯一の手段です。ウォレットがそれを尋ねるのは復元のときだけです。"

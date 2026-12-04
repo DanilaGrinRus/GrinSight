@@ -1,10 +1,10 @@
-// 0.5.1: the modules in a window of their own: the board, the exchange and
-// swaps, chosen by tabs. It opens from the price tile on the main page and
+// 0.5.1: the modules in a window of their own: the board and swaps, chosen
+// by tabs. The exchange stays on the main page; the switches of the modules
+// are in Settings. It opens from the price tile on the main page and
 // from anything that opens the board (a listing, a reply).
 import { Theme, Device } from "theme.slint";
 import { Btn, Card, Segment } from "parts.slint";
-import { Marketplace, BoardPanel, SwapsPanel, ModuleSettings } from "marketplace.slint";
-import { ExchangePanel } from "exchange.slint";
+import { Marketplace, BoardPanel, SwapsPanel } from "marketplace.slint";
 
 export component ModulesWindow inherits Rectangle {
     in property <string> wallet;
@@ -24,7 +24,6 @@ export component ModulesWindow inherits Rectangle {
         if view == 1 {
             if Marketplace.board-enabled { Marketplace.reload-board(); } else { Marketplace.consent = 1; }
         }
-        if view == 2 && Marketplace.exchange-enabled { Marketplace.exchange-refresh(); }
     }
     TouchArea { clicked => { Marketplace.modules-open = false; } }
     modules-card := Card {
@@ -44,11 +43,6 @@ export component ModulesWindow inherits Rectangle {
                     selected: Marketplace.modules-shown == 1;
                     clicked => { root.choose(1); }
                 }
-                if Marketplace.exchange-available: modules-exchange := Segment {
-                    text: @tr("Exchange service");
-                    selected: Marketplace.modules-shown == 2;
-                    clicked => { root.choose(2); }
-                }
                 if Marketplace.exchange-available: modules-swaps := Segment {
                     text: @tr("Swaps");
                     selected: Marketplace.modules-shown == 3;
@@ -65,9 +59,7 @@ export component ModulesWindow inherits Rectangle {
                 vertical-stretch: 1;
                 personal: Marketplace.tab == 2;
             }
-            if Marketplace.modules-shown == 2: ExchangePanel { vertical-stretch: 1; wallet: root.wallet; }
             if Marketplace.modules-shown == 3: SwapsPanel { vertical-stretch: 1; }
-            ModuleSettings { vertical-stretch: 0; }
         }
     }
 }

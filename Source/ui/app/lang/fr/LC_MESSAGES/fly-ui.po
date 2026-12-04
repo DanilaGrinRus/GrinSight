@@ -7125,3 +7125,72 @@ msgstr "Bloc {} confirmé par des nœuds publics"
 #. runtime
 msgid "synced in {}"
 msgstr "synchronisé en {}"
+
+msgid "Show"
+msgstr "Afficher"
+
+msgid "Is my wallet ready?"
+msgstr "Mon portefeuille est-il prêt ?"
+
+msgid "The mark at the top of the main screen says it. VERIFIED: the wallet has checked the chain to the newest block, and public nodes confirmed it. CATCHING UP or SEARCHING: wait, the balance can still change, and sending opens at the newest block. Sync details shows every stage and what the wallet is waiting for."
+msgstr "Le repère en haut de l’écran principal l’indique. VÉRIFIÉ : le portefeuille a vérifié la chaîne jusqu’au bloc le plus récent, et des nœuds publics l’ont confirmé. RATTRAPAGE ou RECHERCHE : patientez, le solde peut encore changer et l’envoi s’ouvre au bloc le plus récent. Les détails de la synchronisation montrent chaque étape et ce que le portefeuille attend."
+
+msgid "How do I send GRIN?"
+msgstr "Comment envoyer des GRIN ?"
+
+msgid "Press Send, pick a contact or paste a grin1 address, enter the amount and check the fee. A payment to a contact or to a grin1 address is delivered by itself. With By hand you get a text (Slatepack) to pass on yourself; the reply you get back finishes the payment."
+msgstr "Appuyez sur Envoyer, choisissez un contact ou collez une adresse grin1, saisissez le montant et vérifiez les frais. Un paiement à un contact ou à une adresse grin1 est livré tout seul. En mode « À la main », vous obtenez un texte (Slatepack) à transmettre vous-même ; la réponse que vous recevez termine le paiement."
+
+msgid "How do I receive GRIN?"
+msgstr "Comment recevoir des GRIN ?"
+
+msgid "Press Receive to show your grin1 address and its QR code, or to ask for a set amount. A payment that arrives while the wallet is open is accepted by itself. A payment that comes as a text is pasted into Receive."
+msgstr "Appuyez sur Recevoir pour afficher votre adresse grin1 et son code QR, ou pour demander un montant précis. Un paiement qui arrive pendant que le portefeuille est ouvert est accepté tout seul. Un paiement reçu sous forme de texte se colle dans Recevoir."
+
+msgid "Where is my address?"
+msgstr "Où est mon adresse ?"
+
+msgid "My details holds your grin1 address, your public Nostr key and their QR codes. Give them to whoever pays you: they are not secret."
+msgstr "Mes coordonnées contiennent votre adresse grin1, votre clé Nostr publique et leurs codes QR. Donnez-les à qui vous paie : elles ne sont pas secrètes."
+
+msgid "How are payments delivered?"
+msgstr "Comment les paiements sont-ils livrés ?"
+
+msgid "Payment delivery on the main screen sets the way. Tor carries a payment to a contact or to a grin1 address by itself. Nostr is used for contacts when you choose it. GlauxMail goes straight from wallet to wallet. By hand makes every payment a text you pass on yourself. When a way stops working, the wallet says so under the switch."
+msgstr "La livraison des paiements, sur l’écran principal, fixe la voie. Tor livre tout seul un paiement à un contact ou à une adresse grin1. Nostr sert pour les contacts si vous le choisissez. GlauxMail va directement de portefeuille à portefeuille. « À la main » fait de chaque paiement un texte que vous transmettez vous-même. Quand une voie cesse de fonctionner, le portefeuille l’indique sous le sélecteur."
+
+msgid "What is GlauxMail?"
+msgstr "Qu’est-ce que GlauxMail ?"
+
+msgid "Delivery straight between two GrinSight wallets, without relays. The two sides exchange an invitation once; after that payments and messages go to the other wallet directly. The wallet tries to open a port on your router by itself; when it cannot, it can still reach the other side through a punched path."
+msgstr "Une livraison directe entre deux portefeuilles GrinSight, sans relais. Les deux côtés échangent une invitation une fois ; ensuite paiements et messages vont directement à l’autre portefeuille. Le portefeuille essaie d’ouvrir lui-même un port sur votre routeur ; s’il n’y arrive pas, il peut encore joindre l’autre côté par un chemin percé."
+
+msgid "Contacts and chat"
+msgstr "Contacts et discussion"
+
+msgid "The contact list keeps the people you pay. Open a contact to write to them or to start a payment from the conversation. Compare the check phrase with the person once, by a call or face to face: then you know the contact is really theirs."
+msgstr "La liste de contacts garde les personnes que vous payez. Ouvrez un contact pour lui écrire ou lancer un paiement depuis la conversation. Comparez une fois la phrase de vérification avec la personne, par appel ou en face : vous saurez alors que le contact est bien le sien."
+
+msgid "Where are my payments?"
+msgstr "Où sont mes paiements ?"
+
+msgid "Payments lists the latest ones; press a payment for its details. Waiting for you shows what needs you: a reply to sign, an incoming payment to accept. Money counts as yours once its block is in the chain and has matured."
+msgstr "Paiements liste les plus récents ; appuyez sur un paiement pour ses détails. « En attente de vous » montre ce qui vous attend : une réponse à signer, un paiement entrant à accepter. L’argent est à vous une fois son bloc dans la chaîne et arrivé à maturité."
+
+msgid "Board and swaps"
+msgstr "Annonces et swaps"
+
+msgid "The Modules button opens the board of listings and atomic swaps in a window of their own. A listing uses its own keys, and you decide when to share your contact. Modules are switched on and off in Settings."
+msgstr "Le bouton Modules ouvre le tableau d’annonces et les swaps atomiques dans une fenêtre à part. Une annonce utilise ses propres clés, et vous décidez quand partager votre contact. Les modules s’activent et se désactivent dans les Réglages."
+
+msgid "Exchange via OrkoSwap"
+msgstr "Échange via OrkoSwap"
+
+msgid "OrkoSwap is a separate exchange service. It is reached over Tor and holds the funds during a deal: this is not an atomic swap. Sign in with your exchange account and a 2FA code; then you can trade, add funds and withdraw them."
+msgstr "OrkoSwap est un service d’échange distinct. On le joint par Tor et il détient les fonds pendant une transaction : ce n’est pas un swap atomique. Connectez-vous avec votre compte d’échange et un code 2FA ; vous pourrez alors échanger, déposer et retirer des fonds."
+
+msgid "Settings and safety"
+msgstr "Réglages et sécurité"
+
+msgid "Settings holds appearance, security, payments, recovery and updates. Keep the 24 words offline: they are the only way back to the money. The wallet asks for them only when you restore it."
+msgstr "Les Réglages regroupent apparence, sécurité, paiements, restauration et mises à jour. Gardez les 24 mots hors ligne : ce sont le seul moyen de retrouver l’argent. Le portefeuille ne les demande que lors d’une restauration."

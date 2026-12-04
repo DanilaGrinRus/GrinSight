@@ -731,6 +731,51 @@ component FundsCard inherits Card {
     }
 }
 
+// 0.5.1: signing in to the exchange in a small window of its own, over the
+// main window; it closes by itself once the exchange has let the owner in.
+// While it is shown the window is closed to screenshots (secret-on-screen).
+export component ExchangeLoginSheet inherits Sheet {
+    title: @tr("Sign in to OrkoSwap");
+    card-width: 440px;
+    close => { Marketplace.login-open = false; }
+    private property <bool> signed: Marketplace.signed-in;
+    changed signed => { if root.signed { Marketplace.login-open = false; } }
+    private property <string> user-name;
+    private property <string> password;
+    private property <string> otp;
+    private property <bool> remember;
+    if !Marketplace.exchange-ready && Marketplace.exchange-reason != "exchange_direct_consent": MarketText {
+        text: Marketplace.exchange-phase == "starting" ? @tr("Connecting…")
+            : Marketplace.exchange-reason == "exchange_transport" || Marketplace.exchange-reason == "exchange_storage"
+                ? Marketplace.error-text(Marketplace.exchange-reason)
+                : @tr("OrkoSwap needs Tor. The exchange is unavailable right now.");
+        color: Theme.muted;
+    }
+    if Marketplace.exchange-reason == "exchange_direct_consent": DirectAsk {}
+    if Marketplace.exchange-error != "": MarketText { text: Marketplace.error-text(Marketplace.exchange-error); color: Theme.warn; }
+    MarketText { text: @tr("Create your exchange account, confirm email and enable 2FA on its website. Withdrawals require 2FA."); color: Theme.muted; font-size: 13px; }
+    Field { label: @tr("Exchange username"); text <=> root.user-name; }
+    Field { label: @tr("Exchange password"); secret: true; text <=> root.password; }
+    Field { label: @tr("2FA code"); secret: true; text <=> root.otp; }
+    Choice { text: @tr("Remember exchange login"); chosen: root.remember; clicked => { root.remember = !root.remember; } }
+    login-submit := Btn {
+        text: Marketplace.exchange-busy ? @tr("Connecting…") : @tr("Sign in to OrkoSwap");
+        kind: BtnKind.primary;
+        min-width: 0px;
+        enabled: Marketplace.exchange-ready && Marketplace.can-login && !Marketplace.exchange-busy && root.user-name != "" && root.password != "";
+        clicked => {
+            Marketplace.exchange-login(root.user-name, root.password, root.otp, root.remember);
+            root.password = "";
+            root.otp = "";
+        }
+    }
+    MarketText {
+        text: @tr("OrkoSwap learns your account, email, amounts and on-chain output. If you withdraw to a grin1 address, it also learns that address.");
+        color: Theme.muted;
+        font-size: 12px;
+    }
+}
+
 // A titled block of the terminal. A foldable one keeps its heading and
 // shows less under it.
 component Pane inherits Card {
@@ -900,21 +945,13 @@ export component ExchangePanel inherits Card {
             enabled: !Marketplace.exchange-busy;
             clicked => { Marketplace.consent = 2; }
         }
-        if Marketplace.exchange-enabled && !Marketplace.signed-in: HorizontalLayout {
-            spacing: 8px;
-            Btn {
-                text: @tr("Sign in to OrkoSwap");
-                min-width: 0px;
-                horizontal-stretch: 1;
-                clicked => { Marketplace.exchange-at(3); }
-            }
-            Btn {
-                text: @tr("Trade");
-                kind: BtnKind.primary;
-                min-width: 0px;
-                horizontal-stretch: 1;
-                clicked => { Marketplace.exchange-at(0); }
-            }
+        // 0.5.1: Trade only once signed in; before that one button opens
+        // the compact sign-in window
+        if Marketplace.exchange-enabled && !Marketplace.signed-in: exchange-sign-in := Btn {
+            text: @tr("Sign in to OrkoSwap");
+            kind: BtnKind.primary;
+            min-width: 0px;
+            clicked => { Marketplace.login-open = true; }
         }
         if Marketplace.exchange-enabled && Marketplace.signed-in: HorizontalLayout {
             spacing: 8px;

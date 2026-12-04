@@ -1259,6 +1259,7 @@ pub(super) fn clear(app: &App) {
     m.set_consent(0);
     m.set_exchange_error("".into());
     m.set_exchange_requesting(false);
+    m.set_login_open(false);
     show_exchange(app, &Value::Null);
 }
 
@@ -1643,7 +1644,7 @@ fn refresh_exchange(app: &App, manual: bool) {
 
 /// 0.5.1: the exchange is on screen: in the right block or the modules window.
 fn exchange_shown(m: &Marketplace) -> bool {
-    m.get_right() == 2 || (m.get_modules_open() && m.get_modules_shown() == 2)
+    m.get_right() == 2
 }
 
 fn exchange_call(app: &App, method: &'static str, params: Value, switched_off: bool) {

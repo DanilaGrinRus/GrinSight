@@ -7125,3 +7125,72 @@ msgstr "公共节点已确认区块 {}"
 #. runtime
 msgid "synced in {}"
 msgstr "同步用时 {}"
+
+msgid "Show"
+msgstr "显示"
+
+msgid "Is my wallet ready?"
+msgstr "我的钱包准备好了吗？"
+
+msgid "The mark at the top of the main screen says it. VERIFIED: the wallet has checked the chain to the newest block, and public nodes confirmed it. CATCHING UP or SEARCHING: wait, the balance can still change, and sending opens at the newest block. Sync details shows every stage and what the wallet is waiting for."
+msgstr "主屏幕顶部的标记会告诉你。“已验证”：钱包已将链检查到最新区块，并得到公共节点确认。“追赶中”或“搜索中”：请稍候，余额仍可能变化，到达最新区块后才可发送。同步详情显示每个阶段以及钱包正在等待什么。"
+
+msgid "How do I send GRIN?"
+msgstr "如何发送 GRIN？"
+
+msgid "Press Send, pick a contact or paste a grin1 address, enter the amount and check the fee. A payment to a contact or to a grin1 address is delivered by itself. With By hand you get a text (Slatepack) to pass on yourself; the reply you get back finishes the payment."
+msgstr "点击“发送”，选择联系人或粘贴 grin1 地址，输入金额并检查手续费。发给联系人或 grin1 地址的付款会自动送达。选择“手动”时，你会得到一段需要自己转交的文本（Slatepack），收到对方的回复后付款完成。"
+
+msgid "How do I receive GRIN?"
+msgstr "如何接收 GRIN？"
+
+msgid "Press Receive to show your grin1 address and its QR code, or to ask for a set amount. A payment that arrives while the wallet is open is accepted by itself. A payment that comes as a text is pasted into Receive."
+msgstr "点击“接收”可显示你的 grin1 地址及其二维码，或请求指定金额。钱包打开时到达的付款会自动接收。以文本形式收到的付款请粘贴到“接收”中。"
+
+msgid "Where is my address?"
+msgstr "我的地址在哪里？"
+
+msgid "My details holds your grin1 address, your public Nostr key and their QR codes. Give them to whoever pays you: they are not secret."
+msgstr "“我的信息”中有你的 grin1 地址、Nostr 公钥及其二维码。把它们交给付款给你的人：它们不是秘密。"
+
+msgid "How are payments delivered?"
+msgstr "付款如何送达？"
+
+msgid "Payment delivery on the main screen sets the way. Tor carries a payment to a contact or to a grin1 address by itself. Nostr is used for contacts when you choose it. GlauxMail goes straight from wallet to wallet. By hand makes every payment a text you pass on yourself. When a way stops working, the wallet says so under the switch."
+msgstr "主屏幕上的“付款送达”决定方式。Tor 会自动把付款送到联系人或 grin1 地址。选择 Nostr 时，它用于联系人。GlauxMail 在钱包之间直接传送。“手动”会把每笔付款变成需要你自己转交的文本。某种方式失效时，钱包会在开关下方提示。"
+
+msgid "What is GlauxMail?"
+msgstr "什么是 GlauxMail？"
+
+msgid "Delivery straight between two GrinSight wallets, without relays. The two sides exchange an invitation once; after that payments and messages go to the other wallet directly. The wallet tries to open a port on your router by itself; when it cannot, it can still reach the other side through a punched path."
+msgstr "在两个 GrinSight 钱包之间直接传送，不经过中继。双方交换一次邀请后，付款和消息就直接发往对方钱包。钱包会尝试自动在路由器上开放端口；无法开放时，仍可通过打洞路径连到对方。"
+
+msgid "Contacts and chat"
+msgstr "联系人与聊天"
+
+msgid "The contact list keeps the people you pay. Open a contact to write to them or to start a payment from the conversation. Compare the check phrase with the person once, by a call or face to face: then you know the contact is really theirs."
+msgstr "联系人列表保存你付款的人。打开联系人即可给对方写消息，或在对话中发起付款。通过电话或当面与对方核对一次验证短语，就能确认这个联系人确实属于对方。"
+
+msgid "Where are my payments?"
+msgstr "我的付款在哪里？"
+
+msgid "Payments lists the latest ones; press a payment for its details. Waiting for you shows what needs you: a reply to sign, an incoming payment to accept. Money counts as yours once its block is in the chain and has matured."
+msgstr "“付款”列出最近的付款，点击某笔付款可查看详情。“等待你处理”显示需要你操作的事项：待签名的回复、待接收的付款。资金所在区块进入链并成熟后，才算属于你。"
+
+msgid "Board and swaps"
+msgstr "公告板与互换"
+
+msgid "The Modules button opens the board of listings and atomic swaps in a window of their own. A listing uses its own keys, and you decide when to share your contact. Modules are switched on and off in Settings."
+msgstr "“模块”按钮会在单独窗口中打开公告板和原子互换。每条公告使用自己的密钥，何时分享联系方式由你决定。模块在“设置”中开启或关闭。"
+
+msgid "Exchange via OrkoSwap"
+msgstr "通过 OrkoSwap 兑换"
+
+msgid "OrkoSwap is a separate exchange service. It is reached over Tor and holds the funds during a deal: this is not an atomic swap. Sign in with your exchange account and a 2FA code; then you can trade, add funds and withdraw them."
+msgstr "OrkoSwap 是独立的兑换服务。它通过 Tor 访问，交易期间由它保管资金：这不是原子互换。用你的交易所账户和 2FA 验证码登录后，即可交易、充值和提现。"
+
+msgid "Settings and safety"
+msgstr "设置与安全"
+
+msgid "Settings holds appearance, security, payments, recovery and updates. Keep the 24 words offline: they are the only way back to the money. The wallet asks for them only when you restore it."
+msgstr "“设置”包含外观、安全、付款、恢复和更新。请离线保存 24 个单词：它们是找回资金的唯一途径。钱包只会在恢复时要求输入它们。"

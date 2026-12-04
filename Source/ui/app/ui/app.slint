@@ -11,7 +11,7 @@ import { ModulesWindow } from "modules.slint";
 import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
 import { OtherCoins, OtherCoinsError, OtherCoinsSheet } from "other-coins.slint";
 import { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, CommunicationTabs, CommDeck, SwapsPanel, ModuleSettings, ModuleConsent, BoardPanel, BoardCompose, BoardThread, BoardListingSheet, BoardActionConfirmation, GlauxOfferConfirmation } from "marketplace.slint";
-import { ExchangePanel, ExchangeSheet, ExchangeProgressCard } from "exchange.slint";
+import { ExchangePanel, ExchangeSheet, ExchangeLoginSheet, ExchangeProgressCard } from "exchange.slint";
 
 import "../fonts/Inter-Regular.otf";
 import "../fonts/WalletCJK.otf";
@@ -4582,7 +4582,8 @@ export component App inherits Window {
         || ((root.page == 1 || root.page == 4 || root.page == 5) && (root.sheet == 7 || root.sheet == 8 || root.sheet == 25))
         || OtherCoins.key-network != "" || OtherCoins.private-key != ""
         || (root.page == 1 && Marketplace.exchange-open && Marketplace.exchange-code-form)
-        || (root.page == 1 && Marketplace.exchange-open && !Marketplace.signed-in && Marketplace.exchange-ready && Marketplace.can-login);
+        || (root.page == 1 && Marketplace.exchange-open && !Marketplace.signed-in && Marketplace.exchange-ready && Marketplace.can-login)
+        || (root.page == 1 && Marketplace.login-open && !Marketplace.signed-in);
     private property <bool> screens-open: Settings.screenshots-allowed && !root.secret-on-screen;
     // The system has said that the window is closed to screenshots. Until it
     // has, a cover hides what must not be captured. The cover comes in the
@@ -5500,6 +5501,7 @@ export component App inherits Window {
             }
         }
         if root.page == 1 && Marketplace.exchange-enabled && Marketplace.exchange-open: ExchangeSheet { wallet: root.balance; }
+        if root.page == 1 && Marketplace.exchange-enabled && Marketplace.login-open && !Marketplace.signed-in: ExchangeLoginSheet {}
         if root.page == 1 && Marketplace.board-enabled && Marketplace.compose: BoardCompose {}
         if root.page == 1 && root.sheet == 0 && Marketplace.board-enabled && Marketplace.detail-id != "" && Marketplace.thread-listing == "": BoardListingSheet {}
         if root.page == 1 && root.sheet == 0 && Marketplace.board-enabled && Marketplace.thread-listing != "": BoardThread {
@@ -5510,9 +5512,23 @@ export component App inherits Window {
         if root.page == 1 && Marketplace.consent != 0: ModuleConsent {}
         if root.page == 1 && WalletGuideData.open: WalletGuide {
             nostr-available: root.nostr-on;
-            open-relays => { root.sheet = 20; }
-            open-payments => { root.sheet = 21; }
-            open-details => { root.sheet = 15; root.load-previous-chain(); }
+            // 0.5.1: a topic of Help takes the owner to its place
+            show(n) => {
+                if n == -1 { Marketplace.modules-open = true; }
+                else if n == -2 {
+                    if !Marketplace.exchange-enabled { Marketplace.consent = 2; }
+                    else if Device.phone { Marketplace.exchange(); }
+                    else { Marketplace.panel = 2; }
+                }
+                else if n == -3 { Glaux.open(); }
+                else if n > 0 {
+                    root.sheet-error = "";
+                    root.security-note = "";
+                    root.send-to = (n == 1 && root.tor-on && root.tor-address && !Settings.by-hand) ? -2 : -1;
+                    root.sheet = n;
+                    if n == 15 { root.load-previous-chain(); }
+                }
+            }
         }
         if Help.open: Rectangle {
             background: #000000b0;
