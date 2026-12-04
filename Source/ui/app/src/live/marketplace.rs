@@ -525,10 +525,17 @@ fn load_thread(app: &App, before: Option<u64>) {
     );
 }
 
+/// The open thread is on the screen: in the main window, or in the modules
+/// window of its own when that one shows it.
+fn thread_read_on_screen(app: &App) -> bool {
+    (app.get_board_thread_visible() && crate::mobile_visibility::reading_window(app.window()))
+        || super::modules_apart::thread_visible()
+}
+
 /// Acknowledge displayed rows together, including older pages the next refresh will not fetch.
 fn row_shown(app: &App, listing: &str, thread: &str, id: &str) {
     let m = app.global::<Marketplace>();
-    if !app.get_board_thread_visible() || !crate::mobile_visibility::reading_window(app.window())
+    if !thread_read_on_screen(app)
         || m.get_thread_listing() != listing || m.get_thread_id() != thread || !stable_id(id) {
         return;
     }
@@ -1214,7 +1221,7 @@ pub(super) fn tick(app: &App) {
             if m.get_board_enabled() && m.get_tab() != 0 && app.get_page() == 1 && feed_age >= 5 {
                 load_feed(app);
             }
-            if app.get_board_thread_visible() && crate::mobile_visibility::reading_window(app.window()) {
+            if thread_read_on_screen(app) {
                 load_thread(app, None);
             }
             let last = STATE.with_borrow(|state| state.exchange_loaded_at);

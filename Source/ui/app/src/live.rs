@@ -33,6 +33,7 @@ pub(crate) fn release_recipe() -> Option<(bool, Arc<str>)> { connection::release
 pub(crate) fn selected_release_route() -> Option<bool> { release_recipe().map(|(direct, _)| direct) }
 mod glaux;
 mod marketplace;
+mod modules_apart;
 pub(crate) use marketplace::wire_composer_helpers;
 mod other_coins;
 mod card_ui;
@@ -6920,6 +6921,7 @@ impl Live {
         wire_more(app);
         glaux::wire(app);
         marketplace::wire(app);
+        modules_apart::wire(app);
         other_coins::wire(app);
         wire_options(app, notes.clone());
         wire_wallets(app, notes.clone());
@@ -7095,6 +7097,7 @@ impl Live {
             });
             // O70: no conversation stays on the screen behind a locked wallet
             apart::close_all();
+            modules_apart::close_all();
             connection::leave();
             if let Some(app) = weak.upgrade() {
                 app.set_bootstrap_submitting(false);

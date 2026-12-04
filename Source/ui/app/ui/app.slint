@@ -7,7 +7,7 @@ import { ReleaseNews, ReleaseFlag, UpdatePhase, UpdateSheet, WalletActions, Wall
 import { WalletGuide, WalletGuideData } from "wallet-guide.slint";
 import { ConnectionCheck, ConnectionCheckSheet, ConnectionStage, SetupStage, ConnectionReturnOffer, ConnectionSetupCard, LoginConnectionQuestion } from "connection.slint";
 import { MyContactCard } from "contact-card.slint";
-import { ModulesWindow } from "modules.slint";
+import { ModulesWindow, ModulesApart } from "modules.slint";
 import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
 import { OtherCoins, OtherCoinsError, OtherCoinsSheet } from "other-coins.slint";
 import { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, CommunicationTabs, CommDeck, SwapsPanel, ModuleSettings, ModuleConsent, BoardPanel, BoardCompose, BoardThread, BoardListingSheet, BoardActionConfirmation, GlauxOfferConfirmation } from "marketplace.slint";
@@ -19,7 +19,7 @@ import "../fonts/Inter-SemiBold.otf";
 import "../fonts/DejaVuSansMono.ttf";
 import "../fonts/DejaVuSansMono-Bold.ttf";
 
-export { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, ChatLine, OpLine, ChatWindow, ChatRead, ReleaseNews, UpdatePhase, WalletGuideData }
+export { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, ChatLine, OpLine, ChatWindow, ChatRead, ModulesApart, ReleaseNews, UpdatePhase, WalletGuideData }
 export { ConnectionCheck, ConnectionStage, SetupStage }
 export { Wallets, WalletSlot, Words, OpCancel }
 export { ContactPayment }
@@ -4129,6 +4129,11 @@ component Dashboard inherits Rectangle {
 }
 
 export component App inherits Window {
+    // 0.5.1: on a computer the modules open in a window of the system
+    private property <bool> modules-wanted: Marketplace.modules-open;
+    changed modules-wanted => {
+        if Marketplace.modules-open && Marketplace.apart-capable { Marketplace.open-apart(); }
+    }
     title: "GrinSight";
     icon: @image-url("../images/icon.png");
     preferred-width: 1280px;
@@ -4380,7 +4385,8 @@ export component App inherits Window {
     callback open-chat(int);
     // O63: on a wide window a chosen contact's conversation stays on the main screen
     out property <bool> chat-inline: root.width >= 760px;
-    out property <bool> board-thread-visible: root.page == 1 && root.sheet == 0 && Marketplace.board-enabled
+    // 0.5.1G: with the modules in a window of their own the thread is read there
+    out property <bool> board-thread-visible: root.page == 1 && root.sheet == 0 && Marketplace.board-enabled && !Marketplace.apart-open
         && Marketplace.thread-listing != "" && !Marketplace.glaux-confirm && Marketplace.pending-action == ""
         && Marketplace.consent == 0 && !WalletGuideData.open && !Help.open && !root.secret-covered;
     out property <bool> chat-pane-visible: root.sheet == 0 && !root.secret-covered
@@ -5466,7 +5472,7 @@ export component App inherits Window {
             }
         }
         // 0.5.1: the board, the exchange and swaps in a window of their own
-        if root.page == 1 && root.sheet == 0 && Marketplace.modules-open: modules-window := ModulesWindow { wallet: root.balance; }
+        if root.page == 1 && root.sheet == 0 && Marketplace.modules-open && !Marketplace.apart-capable: modules-window := ModulesWindow { wallet: root.balance; }
         if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 0
             && Marketplace.board-enabled && Marketplace.reply-notice != "": board-reply-notice := Card {
             width: min(420px, parent.width - 24px);
@@ -5502,13 +5508,14 @@ export component App inherits Window {
         }
         if root.page == 1 && Marketplace.exchange-enabled && Marketplace.exchange-open: ExchangeSheet { wallet: root.balance; }
         if root.page == 1 && Marketplace.exchange-enabled && Marketplace.login-open && !Marketplace.signed-in: ExchangeLoginSheet {}
-        if root.page == 1 && Marketplace.board-enabled && Marketplace.compose: BoardCompose {}
-        if root.page == 1 && root.sheet == 0 && Marketplace.board-enabled && Marketplace.detail-id != "" && Marketplace.thread-listing == "": BoardListingSheet {}
-        if root.page == 1 && root.sheet == 0 && Marketplace.board-enabled && Marketplace.thread-listing != "": BoardThread {
+        // with the modules in a window of their own, the board's sheets are there
+        if root.page == 1 && !Marketplace.apart-open && Marketplace.board-enabled && Marketplace.compose: BoardCompose {}
+        if root.page == 1 && root.sheet == 0 && !Marketplace.apart-open && Marketplace.board-enabled && Marketplace.detail-id != "" && Marketplace.thread-listing == "": BoardListingSheet {}
+        if root.page == 1 && root.sheet == 0 && !Marketplace.apart-open && Marketplace.board-enabled && Marketplace.thread-listing != "": BoardThread {
             reading: root.board-thread-visible;
         }
-        if root.page == 1 && Marketplace.glaux-confirm: GlauxOfferConfirmation {}
-        if root.page == 1 && Marketplace.pending-action != "": BoardActionConfirmation {}
+        if root.page == 1 && !Marketplace.apart-open && Marketplace.glaux-confirm: GlauxOfferConfirmation {}
+        if root.page == 1 && !Marketplace.apart-open && Marketplace.pending-action != "": BoardActionConfirmation {}
         if root.page == 1 && Marketplace.consent != 0: ModuleConsent {}
         if root.page == 1 && WalletGuideData.open: WalletGuide {
             nostr-available: root.nostr-on;

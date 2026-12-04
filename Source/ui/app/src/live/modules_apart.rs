@@ -1,0 +1,583 @@
+//! 0.5.1: the modules (the board and swaps) in a window of the system, on a
+//! computer, like a conversation in a window of its own: it moves and sizes
+//! freely, apart from the main window.
+//!
+//! The window has its own copy of the `Marketplace` global. Its state stays
+//! the main window's: a timer brings the two together several times a second,
+//! each property by itself, the side that changed since the last meeting
+//! winning; every action of the window is passed to the main window's
+//! handler after the two have met, so the handler reads what the owner just
+//! did. Locking the wallet closes the window like the conversations.
+use crate::ui::{App, Device, Marketplace, ModulesApart, Settings, Theme};
+use crate::ui::{BoardMessage, BookLevel, ExchangeLine, ExchangeQuote, Listing, MarketTrade, OpenOrderRow, OrderDraft, OwnTradeRow};
+use slint::{ComponentHandle, ModelRc, SharedString, Timer, TimerMode};
+use std::cell::RefCell;
+use std::time::Duration;
+
+/// What both copies held at their last meeting.
+#[derive(Default)]
+struct Last {
+    board_available: bool,
+    board_enabled: bool,
+    unseen: i32,
+    reply_notice: SharedString,
+    board_phase: SharedString,
+    board_route: SharedString,
+    board_reason: SharedString,
+    direct_allowed: bool,
+    board_requesting: bool,
+    board_worker_busy: bool,
+    board_error: SharedString,
+    publish_state: SharedString,
+    publication_token: SharedString,
+    feed_state: SharedString,
+    tab: i32,
+    panel: i32,
+    modules_view: i32,
+    price_line: SharedString,
+    others: bool,
+    external_count: i32,
+    category: SharedString,
+    feed: ModelRc<Listing>,
+    personal: ModelRc<Listing>,
+    detail_id: SharedString,
+    compose: bool,
+    pending_action: SharedString,
+    pending_id: SharedString,
+    thread_listing: SharedString,
+    thread_id: SharedString,
+    thread_draft: SharedString,
+    thread_title: SharedString,
+    thread_choices: ModelRc<SharedString>,
+    messages: ModelRc<BoardMessage>,
+    thread_has_older: bool,
+    glaux_ready: bool,
+    glaux_available: bool,
+    glaux_confirm: bool,
+    consent: i32,
+    exchange_available: bool,
+    exchange_enabled: bool,
+    exchange_ready: bool,
+    exchange_phase: SharedString,
+    exchange_reason: SharedString,
+    exchange_open: bool,
+    exchange_code_form: bool,
+    login_open: bool,
+    exchange_focus: i32,
+    market_name: SharedString,
+    chosen: ExchangeQuote,
+    book_known: bool,
+    book_asks: ModelRc<BookLevel>,
+    book_bids: ModelRc<BookLevel>,
+    book_buy_share: i32,
+    tape: ModelRc<MarketTrade>,
+    tape_line: SharedString,
+    funds_base: SharedString,
+    funds_quote: SharedString,
+    book_folded: bool,
+    tape_folded: bool,
+    exchange_route: SharedString,
+    has_draft: bool,
+    draft: OrderDraft,
+    order_draft_id: SharedString,
+    can_recheck_funding: bool,
+    placed_state: SharedString,
+    placed_filled: SharedString,
+    placed_resting: SharedString,
+    order_error: SharedString,
+    can_orders: bool,
+    can_trade: bool,
+    orders_known: bool,
+    orders: ModelRc<OpenOrderRow>,
+    own_trades_known: bool,
+    own_trades: ModelRc<OwnTradeRow>,
+    exchange_requesting: bool,
+    exchange_worker_busy: bool,
+    exchange_error: SharedString,
+    exchange_operation: SharedString,
+    exchange_direction: SharedString,
+    exchange_amount: SharedString,
+    exchange_progress: i32,
+    exchange_deposit_confirmed: bool,
+    exchange_funds_held: bool,
+    signed_in: bool,
+    remembered_exchange_login: bool,
+    exchange_logout_status: SharedString,
+    can_login: bool,
+    quotes: ModelRc<ExchangeQuote>,
+    exchange_status: ModelRc<ExchangeLine>,
+    exchange_balances: ModelRc<ExchangeLine>,
+    can_deposit: bool,
+    can_confirm_deposit: bool,
+    can_cancel_deposit: bool,
+    can_withdraw: bool,
+    can_order: bool,
+    minimum_deposit: SharedString,
+    withdraw_fee: SharedString,
+    withdraw_fee_expected: SharedString,
+    withdraw_fee_offered: SharedString,
+    withdraw_fee_cancelled: bool,
+    order_review: SharedString,
+    can_confirm_order: bool,
+    can_confirm_withdraw: bool,
+    can_cancel_withdraw: bool,
+    can_snapshot: bool,
+    can_market: bool,
+    exchange_retry: SharedString,
+    exchange_review: ModelRc<ExchangeLine>,
+}
+
+struct Open {
+    window: ModulesApart,
+    main: slint::Weak<App>,
+    last: Last,
+}
+
+thread_local! {
+    static OPEN: RefCell<Option<Open>> = const { RefCell::new(None) };
+    static TICK: RefCell<Option<Timer>> = const { RefCell::new(None) };
+}
+
+/// One property: the window's change goes to the main window, else the main
+/// window's to the window.
+macro_rules! meet {
+    ($m:ident, $a:ident, $last:ident, $field:ident, $get:ident, $set:ident) => {{
+        let ours = $a.$get();
+        if ours != $last.$field {
+            $m.$set(ours.clone());
+            $last.$field = ours;
+        } else {
+            let theirs = $m.$get();
+            if theirs != $last.$field {
+                $a.$set(theirs.clone());
+                $last.$field = theirs;
+            }
+        }
+    }};
+}
+
+fn meet(m: &Marketplace<'_>, a: &Marketplace<'_>, last: &mut Last) {
+    meet!(m, a, last, board_available, get_board_available, set_board_available);
+    meet!(m, a, last, board_enabled, get_board_enabled, set_board_enabled);
+    meet!(m, a, last, unseen, get_unseen, set_unseen);
+    meet!(m, a, last, reply_notice, get_reply_notice, set_reply_notice);
+    meet!(m, a, last, board_phase, get_board_phase, set_board_phase);
+    meet!(m, a, last, board_route, get_board_route, set_board_route);
+    meet!(m, a, last, board_reason, get_board_reason, set_board_reason);
+    meet!(m, a, last, direct_allowed, get_direct_allowed, set_direct_allowed);
+    meet!(m, a, last, board_requesting, get_board_requesting, set_board_requesting);
+    meet!(m, a, last, board_worker_busy, get_board_worker_busy, set_board_worker_busy);
+    meet!(m, a, last, board_error, get_board_error, set_board_error);
+    meet!(m, a, last, publish_state, get_publish_state, set_publish_state);
+    meet!(m, a, last, publication_token, get_publication_token, set_publication_token);
+    meet!(m, a, last, feed_state, get_feed_state, set_feed_state);
+    meet!(m, a, last, tab, get_tab, set_tab);
+    meet!(m, a, last, panel, get_panel, set_panel);
+    meet!(m, a, last, modules_view, get_modules_view, set_modules_view);
+    meet!(m, a, last, price_line, get_price_line, set_price_line);
+    meet!(m, a, last, others, get_others, set_others);
+    meet!(m, a, last, external_count, get_external_count, set_external_count);
+    meet!(m, a, last, category, get_category, set_category);
+    meet!(m, a, last, feed, get_feed, set_feed);
+    meet!(m, a, last, personal, get_personal, set_personal);
+    meet!(m, a, last, detail_id, get_detail_id, set_detail_id);
+    meet!(m, a, last, compose, get_compose, set_compose);
+    meet!(m, a, last, pending_action, get_pending_action, set_pending_action);
+    meet!(m, a, last, pending_id, get_pending_id, set_pending_id);
+    meet!(m, a, last, thread_listing, get_thread_listing, set_thread_listing);
+    meet!(m, a, last, thread_id, get_thread_id, set_thread_id);
+    meet!(m, a, last, thread_draft, get_thread_draft, set_thread_draft);
+    meet!(m, a, last, thread_title, get_thread_title, set_thread_title);
+    meet!(m, a, last, thread_choices, get_thread_choices, set_thread_choices);
+    meet!(m, a, last, messages, get_messages, set_messages);
+    meet!(m, a, last, thread_has_older, get_thread_has_older, set_thread_has_older);
+    meet!(m, a, last, glaux_ready, get_glaux_ready, set_glaux_ready);
+    meet!(m, a, last, glaux_available, get_glaux_available, set_glaux_available);
+    meet!(m, a, last, glaux_confirm, get_glaux_confirm, set_glaux_confirm);
+    meet!(m, a, last, consent, get_consent, set_consent);
+    meet!(m, a, last, exchange_available, get_exchange_available, set_exchange_available);
+    meet!(m, a, last, exchange_enabled, get_exchange_enabled, set_exchange_enabled);
+    meet!(m, a, last, exchange_ready, get_exchange_ready, set_exchange_ready);
+    meet!(m, a, last, exchange_phase, get_exchange_phase, set_exchange_phase);
+    meet!(m, a, last, exchange_reason, get_exchange_reason, set_exchange_reason);
+    meet!(m, a, last, exchange_open, get_exchange_open, set_exchange_open);
+    meet!(m, a, last, exchange_code_form, get_exchange_code_form, set_exchange_code_form);
+    meet!(m, a, last, login_open, get_login_open, set_login_open);
+    meet!(m, a, last, exchange_focus, get_exchange_focus, set_exchange_focus);
+    meet!(m, a, last, market_name, get_market_name, set_market_name);
+    meet!(m, a, last, chosen, get_chosen, set_chosen);
+    meet!(m, a, last, book_known, get_book_known, set_book_known);
+    meet!(m, a, last, book_asks, get_book_asks, set_book_asks);
+    meet!(m, a, last, book_bids, get_book_bids, set_book_bids);
+    meet!(m, a, last, book_buy_share, get_book_buy_share, set_book_buy_share);
+    meet!(m, a, last, tape, get_tape, set_tape);
+    meet!(m, a, last, tape_line, get_tape_line, set_tape_line);
+    meet!(m, a, last, funds_base, get_funds_base, set_funds_base);
+    meet!(m, a, last, funds_quote, get_funds_quote, set_funds_quote);
+    meet!(m, a, last, book_folded, get_book_folded, set_book_folded);
+    meet!(m, a, last, tape_folded, get_tape_folded, set_tape_folded);
+    meet!(m, a, last, exchange_route, get_exchange_route, set_exchange_route);
+    meet!(m, a, last, has_draft, get_has_draft, set_has_draft);
+    meet!(m, a, last, draft, get_draft, set_draft);
+    meet!(m, a, last, order_draft_id, get_order_draft_id, set_order_draft_id);
+    meet!(m, a, last, can_recheck_funding, get_can_recheck_funding, set_can_recheck_funding);
+    meet!(m, a, last, placed_state, get_placed_state, set_placed_state);
+    meet!(m, a, last, placed_filled, get_placed_filled, set_placed_filled);
+    meet!(m, a, last, placed_resting, get_placed_resting, set_placed_resting);
+    meet!(m, a, last, order_error, get_order_error, set_order_error);
+    meet!(m, a, last, can_orders, get_can_orders, set_can_orders);
+    meet!(m, a, last, can_trade, get_can_trade, set_can_trade);
+    meet!(m, a, last, orders_known, get_orders_known, set_orders_known);
+    meet!(m, a, last, orders, get_orders, set_orders);
+    meet!(m, a, last, own_trades_known, get_own_trades_known, set_own_trades_known);
+    meet!(m, a, last, own_trades, get_own_trades, set_own_trades);
+    meet!(m, a, last, exchange_requesting, get_exchange_requesting, set_exchange_requesting);
+    meet!(m, a, last, exchange_worker_busy, get_exchange_worker_busy, set_exchange_worker_busy);
+    meet!(m, a, last, exchange_error, get_exchange_error, set_exchange_error);
+    meet!(m, a, last, exchange_operation, get_exchange_operation, set_exchange_operation);
+    meet!(m, a, last, exchange_direction, get_exchange_direction, set_exchange_direction);
+    meet!(m, a, last, exchange_amount, get_exchange_amount, set_exchange_amount);
+    meet!(m, a, last, exchange_progress, get_exchange_progress, set_exchange_progress);
+    meet!(m, a, last, exchange_deposit_confirmed, get_exchange_deposit_confirmed, set_exchange_deposit_confirmed);
+    meet!(m, a, last, exchange_funds_held, get_exchange_funds_held, set_exchange_funds_held);
+    meet!(m, a, last, signed_in, get_signed_in, set_signed_in);
+    meet!(m, a, last, remembered_exchange_login, get_remembered_exchange_login, set_remembered_exchange_login);
+    meet!(m, a, last, exchange_logout_status, get_exchange_logout_status, set_exchange_logout_status);
+    meet!(m, a, last, can_login, get_can_login, set_can_login);
+    meet!(m, a, last, quotes, get_quotes, set_quotes);
+    meet!(m, a, last, exchange_status, get_exchange_status, set_exchange_status);
+    meet!(m, a, last, exchange_balances, get_exchange_balances, set_exchange_balances);
+    meet!(m, a, last, can_deposit, get_can_deposit, set_can_deposit);
+    meet!(m, a, last, can_confirm_deposit, get_can_confirm_deposit, set_can_confirm_deposit);
+    meet!(m, a, last, can_cancel_deposit, get_can_cancel_deposit, set_can_cancel_deposit);
+    meet!(m, a, last, can_withdraw, get_can_withdraw, set_can_withdraw);
+    meet!(m, a, last, can_order, get_can_order, set_can_order);
+    meet!(m, a, last, minimum_deposit, get_minimum_deposit, set_minimum_deposit);
+    meet!(m, a, last, withdraw_fee, get_withdraw_fee, set_withdraw_fee);
+    meet!(m, a, last, withdraw_fee_expected, get_withdraw_fee_expected, set_withdraw_fee_expected);
+    meet!(m, a, last, withdraw_fee_offered, get_withdraw_fee_offered, set_withdraw_fee_offered);
+    meet!(m, a, last, withdraw_fee_cancelled, get_withdraw_fee_cancelled, set_withdraw_fee_cancelled);
+    meet!(m, a, last, order_review, get_order_review, set_order_review);
+    meet!(m, a, last, can_confirm_order, get_can_confirm_order, set_can_confirm_order);
+    meet!(m, a, last, can_confirm_withdraw, get_can_confirm_withdraw, set_can_confirm_withdraw);
+    meet!(m, a, last, can_cancel_withdraw, get_can_cancel_withdraw, set_can_cancel_withdraw);
+    meet!(m, a, last, can_snapshot, get_can_snapshot, set_can_snapshot);
+    meet!(m, a, last, can_market, get_can_market, set_can_market);
+    meet!(m, a, last, exchange_retry, get_exchange_retry, set_exchange_retry);
+    meet!(m, a, last, exchange_review, get_exchange_review, set_exchange_review);
+}
+
+/// Brings the window and the main window together now.
+fn sync() {
+    OPEN.with_borrow_mut(|open| {
+        let Some(open) = open.as_mut() else { return };
+        let Some(app) = open.main.upgrade() else { return };
+        let m = app.global::<Marketplace>();
+        let a = open.window.global::<Marketplace>();
+        meet(&m, &a, &mut open.last);
+        // the look and the language follow the main window
+        let theme = app.global::<Theme>();
+        let ours = open.window.global::<Theme>();
+        if ours.get_name() != theme.get_name() { ours.set_name(theme.get_name()); }
+        if ours.get_tint() != theme.get_tint() { ours.set_tint(theme.get_tint()); }
+        let language = app.global::<Settings>().get_language();
+        if open.window.global::<Settings>().get_language() != language {
+            open.window.global::<Settings>().set_language(language);
+        }
+        let device = app.global::<Device>();
+        open.window.global::<Device>().set_windows_font(device.get_windows_font());
+    });
+}
+
+/// The modules window shows an open board thread, unminimised: its rows
+/// count as read there.
+pub(super) fn thread_visible() -> bool {
+    OPEN.with_borrow(|open| open.as_ref().is_some_and(|o| {
+        let window = o.window.window();
+        window.is_visible() && !window.is_minimized() && o.window.get_board_thread_visible()
+    }))
+}
+
+fn main_app() -> Option<App> {
+    OPEN.with_borrow(|open| open.as_ref().and_then(|o| o.main.upgrade()))
+}
+
+/// Closes the window; the main window's board goes quiet with it.
+pub(crate) fn close_all() {
+    sync();
+    let Some(open) = OPEN.with_borrow_mut(Option::take) else { return };
+    let _ = open.window.hide();
+    if let Some(app) = open.main.upgrade() {
+        let m = app.global::<Marketplace>();
+        m.set_apart_open(false);
+        m.set_modules_open(false);
+        if m.get_tab() != 0 { m.set_tab(0); }
+    }
+}
+
+fn open(app: &App) {
+    let m = app.global::<Marketplace>();
+    m.set_modules_open(false);
+    let shown = OPEN.with_borrow(|open| {
+        open.as_ref().map(|o| {
+            let a = o.window.global::<Marketplace>();
+            a.set_modules_view(m.get_modules_view());
+            a.set_modules_open(true);
+            o.window.show()
+        })
+    });
+    if shown.is_some() {
+        sync();
+        return;
+    }
+    let Ok(window) = ModulesApart::new() else {
+        // no window of its own: the modules open over the page as before
+        m.set_apart_capable(false);
+        m.set_modules_open(true);
+        return;
+    };
+    let a = window.global::<Marketplace>();
+    a.set_apart_capable(true);
+    a.set_apart_open(true);
+    a.set_modules_open(true);
+    a.set_modules_view(m.get_modules_view());
+    window.global::<Device>().set_phone(false);
+    forward(&window);
+    let weak = app.as_weak();
+    window.window().on_close_requested(move || {
+        if weak.upgrade().is_some() { close_all(); }
+        slint::CloseRequestResponse::HideWindow
+    });
+    OPEN.with_borrow_mut(|open| {
+        *open = Some(Open { window: window.clone_strong(), main: app.as_weak(), last: Last::default() })
+    });
+    sync();
+    m.set_apart_open(true);
+    let _ = window.show();
+}
+
+/// Every action of the window goes to the main window's handler, after the
+/// two have met.
+fn forward(window: &ModulesApart) {
+    let a = window.global::<Marketplace>();
+    a.on_open_apart(move || {
+        sync();
+        if let Some(app) = main_app() { app.global::<Marketplace>().invoke_open_apart(); }
+        sync();
+    });
+    a.on_configure(move |p0, p1| {
+        sync();
+        if let Some(app) = main_app() { app.global::<Marketplace>().invoke_configure(p0, p1); }
+        sync();
+    });
+    a.on_reload_board(move || {
+        sync();
+        if let Some(app) = main_app() { app.global::<Marketplace>().invoke_reload_board(); }
+        sync();
+    });
+    a.on_publish(move |p0, p1, p2, p3, p4, p5, p6, p7| {
+        sync();
+        if let Some(app) = main_app() { app.global::<Marketplace>().invoke_publish(p0, p1, p2, p3, p4, p5, p6, p7); }
+        sync();
+    });
+    a.on_canonical_location(move |p0| {
+        main_app().map_or(Default::default(), |app| app.global::<Marketplace>().invoke_canonical_location(p0))
+    });
+    a.on_canonical_tag(move |p0| {
+        main_app().map_or(Default::default(), |app| app.global::<Marketplace>().invoke_canonical_tag(p0))
+    });
+    a.on_tag_chips(move |p0| {
+        main_app().map_or(Default::default(), |app| app.global::<Marketplace>().invoke_tag_chips(p0))
+    });
+    a.on_add_tag(move |p0, p1| {
+        main_app().map_or(Default::default(), |app| app.global::<Marketplace>().invoke_add_tag(p0, p1))
+    });
+    a.on_remove_tag(move |p0, p1| {
+        main_app().map_or(Default::default(), |app| app.global::<Marketplace>().invoke_remove_tag(p0, p1))
+    });
+    a.on_char_count(move |p0| {
+        main_app().map_or(0, |app| app.global::<Marketplace>().invoke_char_count(p0))
+    });
+    a.on_body_limit(move |p0| {
+        main_app().map_or(0, |app| app.global::<Marketplace>().invoke_body_limit(p0))
+    });
+    a.on_board_action(move |p0, p1, p2| {
+        sync();
+        if let Some(app) = main_app() { app.global::<Marketplace>().invoke_board_action(p0, p1, p2); }
+        sync();
+    });
+    a.on_thread_open(move |p0, p1| {
+        sync();
+        if let Some(app) = main_app() { app.global::<Marketplace>().invoke_thread_open(p0, p1); }
+        sync();
+    });
+    a.on_thread_choose(move |p0| {
+        sync();
+        if let Some(app) = main_app() { app.global::<Marketplace>().invoke_thread_choose(p0); }
+        sync();
+    });
+    a.on_edit_reply(move |p0| {
+        sync();
+        if let Some(app) = main_app() { app.global::<Marketplace>().invoke_edit_reply(p0); }
+        sync();
+    });
+    a.on_row_shown(move |p0, p1, p2| {
+        sync();
+        if let Some(app) = main_app() { app.global::<Marketplace>().invoke_row_shown(p0, p1, p2); }
+        sync();
+    });
+    a.on_thread_older(move || {
+        sync();
+        if let Some(app) = main_app() { app.global::<Marketplace>().invoke_thread_older(); }
+        sync();
+    });
+    a.on_thread_action(move |p0, p1, p2| {
+        sync();
+        if let Some(app) = main_app() { app.global::<Marketplace>().invoke_thread_action(p0, p1, p2); }
+        sync();
+    });
+    a.on_glaux_settings(move || {
+        sync();
+        if let Some(app) = main_app() { app.global::<Marketplace>().invoke_glaux_settings(); }
+        sync();
+    });
+    a.on_exchange_refresh(move || {
+        sync();
+        if let Some(app) = main_app() { app.global::<Marketplace>().invoke_exchange_refresh(); }
+        sync();
+    });
+    a.on_exchange_market(move |p0| {
+        sync();
+        if let Some(app) = main_app() { app.global::<Marketplace>().invoke_exchange_market(p0); }
+        sync();
+    });
+    a.on_listing_quote(move |p0, p1| {
+        main_app().map_or(Default::default(), |app| app.global::<Marketplace>().invoke_listing_quote(p0, p1))
+    });
+    a.on_exchange_pick(move |p0| {
+        sync();
+        if let Some(app) = main_app() { app.global::<Marketplace>().invoke_exchange_pick(p0); }
+        sync();
+    });
+    a.on_order_total(move |p0, p1, p2| {
+        main_app().map_or(Default::default(), |app| app.global::<Marketplace>().invoke_order_total(p0, p1, p2))
+    });
+    a.on_order_part(move |p0, p1, p2, p3| {
+        main_app().map_or(Default::default(), |app| app.global::<Marketplace>().invoke_order_part(p0, p1, p2, p3))
+    });
+    a.on_exchange_login(move |p0, p1, p2, p3| {
+        sync();
+        if let Some(app) = main_app() { app.global::<Marketplace>().invoke_exchange_login(p0, p1, p2, p3); }
+        sync();
+    });
+    a.on_exchange_auth(move |p0| {
+        sync();
+        if let Some(app) = main_app() { app.global::<Marketplace>().invoke_exchange_auth(p0); }
+        sync();
+    });
+    a.on_exchange_action(move |p0, p1, p2, p3| {
+        sync();
+        if let Some(app) = main_app() { app.global::<Marketplace>().invoke_exchange_action(p0, p1, p2, p3); }
+        sync();
+    });
+}
+
+/// On a computer the modules open in a window of their own; the timer keeps
+/// it and the main window together and closes it when its Close was pressed.
+pub(super) fn wire(app: &App) {
+    let m = app.global::<Marketplace>();
+    m.set_apart_capable(!cfg!(target_os = "android"));
+    m.set_apart_open(false);
+    let weak = app.as_weak();
+    m.on_open_apart(move || {
+        if let Some(app) = weak.upgrade() { open(&app); }
+    });
+    TICK.with_borrow_mut(|tick| {
+        if tick.is_some() { return; }
+        let timer = Timer::default();
+        timer.start(TimerMode::Repeated, Duration::from_millis(120), || {
+            let closed = OPEN.with_borrow(|open| {
+                open.as_ref().is_some_and(|o| !o.window.global::<Marketplace>().get_modules_open())
+            });
+            if closed { close_all(); } else { sync(); }
+        });
+        *tick = Some(timer);
+    });
+}
+
+#[cfg(all(test, feature = "layout-audit"))]
+mod tests {
+    use super::*;
+    use crate::checked::Checked;
+    use slint::Model;
+    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+    use slint::platform::{Platform, WindowAdapter};
+    use std::rc::Rc;
+
+    /// A window of its own for every component, as on a computer.
+    struct Windows;
+
+    impl Platform for Windows {
+        fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, slint::PlatformError> {
+            Ok(MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer))
+        }
+    }
+
+    fn apart() -> Option<ModulesApart> {
+        OPEN.with_borrow(|open| open.as_ref().map(|o| o.window.clone_strong()))
+    }
+
+    /// The modules open in a window of their own; what either window
+    /// changes the other sees, the window's actions reach the main window's
+    /// handlers with its latest state, and Close takes the window away.
+    #[test]
+    fn the_modules_window_and_the_main_window_keep_one_state() -> Result<(), Box<dyn std::error::Error>> {
+        if !crate::package01_tests::in_layout_test_process("live::modules_apart::tests::the_modules_window_and_the_main_window_keep_one_state")? {
+            return Ok(());
+        }
+        slint::platform::set_platform(Box::new(Windows))?;
+        let app = App::new()?;
+        wire(&app);
+        let m = app.global::<Marketplace>();
+        assert_eq!(m.get_apart_capable(), !cfg!(target_os = "android"));
+        m.set_board_available(true);
+        m.set_board_enabled(true);
+        m.set_feed(crate::model(vec![Listing { id: "one".into(), ..Default::default() }]));
+        m.invoke_open_apart();
+        assert!(m.get_apart_open() && !m.get_modules_open());
+        let window = apart().checked()?;
+        let a = window.global::<Marketplace>();
+        assert!(a.get_modules_open() && a.get_board_enabled());
+        assert_eq!(a.get_feed().row_count(), 1);
+        // the owner picks a category in the window: the main window knows it
+        // before the reload it asks for is handled there
+        let seen = Rc::new(RefCell::new(String::new()));
+        let heard = seen.clone();
+        let weak = app.as_weak();
+        m.on_reload_board(move || {
+            if let Some(app) = weak.upgrade() {
+                *heard.borrow_mut() = app.global::<Marketplace>().get_category().to_string();
+            }
+        });
+        a.set_category("services".into());
+        a.invoke_reload_board();
+        assert_eq!(seen.borrow().as_str(), "services");
+        // and what the wallet sets in the main window comes to the window
+        m.set_board_error("busy".into());
+        sync();
+        assert_eq!(a.get_board_error(), "busy");
+        // a pure helper answers from the main window
+        m.on_char_count(|text| i32::try_from(text.chars().count()).unwrap_or(i32::MAX));
+        assert_eq!(a.invoke_char_count("абв".into()), 3);
+        // Close in the window: gone, and the main window's board is quiet
+        a.set_tab(1);
+        sync();
+        assert_eq!(m.get_tab(), 1);
+        a.set_modules_open(false);
+        close_all();
+        assert!(apart().is_none());
+        assert!(!m.get_apart_open() && !m.get_modules_open());
+        assert_eq!(m.get_tab(), 0);
+        Ok(())
+    }
+}

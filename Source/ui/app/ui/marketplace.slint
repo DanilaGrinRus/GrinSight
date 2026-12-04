@@ -129,7 +129,14 @@ export global Marketplace {
     in-out property <int> modules-view: 1;
     out property <int> modules-shown: (root.modules-view == 1 || root.modules-view == 3) && root.has(root.modules-view) ? root.modules-view
         : root.board-available ? 1 : root.exchange-available ? 3 : -1;
-    out property <bool> board-shown: root.modules-open && root.modules-shown == 1;
+    // 0.5.1: on a computer the modules window is a window of the system,
+    // like a conversation of its own: `apart-capable` says the wallet makes
+    // one, `apart-open` that it is on the screen now. The main window then
+    // draws neither the modules nor the board's sheets.
+    in-out property <bool> apart-capable;
+    in-out property <bool> apart-open;
+    callback open-apart();
+    out property <bool> board-shown: ((root.modules-open && !root.apart-capable) || root.apart-open) && root.modules-shown == 1;
     // 0.5.1: GRIN's last price at the exchange, for the tile on the main page
     in-out property <string> price-line;
     in-out property <bool> others;
