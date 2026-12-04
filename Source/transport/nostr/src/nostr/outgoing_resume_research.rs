@@ -74,56 +74,13 @@ impl ResumeSupervisor {
     }
 }
 
-/// Native-only unlocked recovery context for one catalog profile. It retains
-/// the messaging and queue keys in native memory, never returns them to UI,
-/// and must be stopped and dropped before the profile is considered locked.
-/// The application must ensure one context per profile across the process.
-#[cfg(all(windows, feature = "windows-vault-queue-research", feature = "messaging-identity-research"))]
-pub struct ProfileRecovery {
-    directory: std::path::PathBuf,
-    keys: Keys,
-    key: QueueKey,
-    supervisor: ResumeSupervisor,
-}
-
 /// Latest transport state only. A relay acknowledgement never confirms a
 /// payment. Updates are snapshots, so a slow observer can miss transitions.
+#[cfg(test)]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RecoveryWorkerState { Starting, Running, Finished(ResumeBatch), Error(SessionError), Stopped }
 
-#[cfg(all(windows, feature = "windows-vault-queue-research", feature = "messaging-identity-research"))]
-pub struct RecoveryWorker {
-    stop: tokio::sync::watch::Sender<bool>,
-    state: tokio::sync::watch::Receiver<RecoveryWorkerState>,
-    task: Option<tokio::task::JoinHandle<()>>,
-    profile: std::sync::Arc<ProfileRecovery>,
-}
-
-#[cfg(all(windows, feature = "windows-vault-queue-research", feature = "messaging-identity-research"))]
-impl RecoveryWorker {
-    pub fn state(&self) -> tokio::sync::watch::Receiver<RecoveryWorkerState> { self.state.clone() }
-
-    /// Stop starting new sends, wait for the current pass and background task,
-    /// and only then release this worker's unlocked profile. Already started
-    /// relay operations may complete. Caller must not retain other contexts.
-    pub async fn stop(mut self) -> Result<(), SessionError> {
-        self.stop.send_replace(true);
-        self.profile.stop_and_wait().await;
-        if let Some(task) = self.task.take() { task.await.map_err(|_| SessionError::StorageUnavailable)?; }
-        Ok(())
-    }
-}
-
-#[cfg(all(windows, feature = "windows-vault-queue-research", feature = "messaging-identity-research"))]
-impl Drop for RecoveryWorker {
-    fn drop(&mut self) {
-        // Nonblocking best effort only. An owner locking a profile must call
-        // and await stop(), otherwise unlocked keys may remain until task exit.
-        self.stop.send_replace(true);
-        self.profile.supervisor.active.store(false, Ordering::SeqCst);
-    }
-}
-
+#[cfg(test)]
 pub(super) async fn worker_loop<F, Fut>(mut stop: tokio::sync::watch::Receiver<bool>,
     state: tokio::sync::watch::Sender<RecoveryWorkerState>, interval: Duration, mut pass: F)
 where F: FnMut() -> Fut, Fut: Future<Output = Result<ResumeBatch, SessionError>> {
@@ -141,60 +98,6 @@ where F: FnMut() -> Fut, Fut: Future<Output = Result<ResumeBatch, SessionError>>
         }
     }
     state.send_replace(RecoveryWorkerState::Stopped);
-}
-
-#[cfg(all(windows, feature = "windows-vault-queue-research", feature = "messaging-identity-research"))]
-impl ProfileRecovery {
-    pub async fn open(catalog_root: &Path, profile_id: &str, password: &str) -> Result<Self, SessionError> {
-        let (profile, identity) = super::windows_vault_queue_research::resolve_catalog_profile(catalog_root, profile_id)
-            .map_err(|_| SessionError::StorageUnavailable)?;
-        Self::from_profile(&profile, password, &identity).await
-    }
-
-    pub(super) async fn from_profile(profile: &Path, password: &str,
-        identity: &super::contact_book_research::BookIdentity) -> Result<Self, SessionError> {
-        let directory = profile.join("messages");
-        queue_store::check_dir(&directory).map_err(|_| SessionError::StorageUnavailable)?;
-        let (keys, key) = super::windows_vault_queue_research::open_messaging_and_queue_async(profile, password, identity).await
-            .map_err(|error| match error {
-                super::windows_vault_queue_research::AsyncProfileError::Busy => SessionError::StorageBusy,
-                super::windows_vault_queue_research::AsyncProfileError::Unavailable => SessionError::StorageUnavailable,
-            })?;
-        let supervisor = ResumeSupervisor::new(identity.network, identity.wallet_id, keys.public_key())?;
-        Ok(Self { directory, keys, key, supervisor })
-    }
-
-    pub async fn run(&self, tor: SharedTor, relay: &str, timeout: Duration, max_attempts: u8)
-        -> Result<ResumeBatch, SessionError> {
-        self.supervisor.run_via_tor(tor, self.keys.clone(), relay, &self.directory, &self.key, timeout, max_attempts).await
-    }
-
-    /// Wait before dropping this context; an in-flight send can finish first.
-    pub async fn stop_and_wait(&self) { self.supervisor.stop_and_wait().await; }
-
-    /// Start one bounded periodic loop, consuming this unlocked context. A
-    /// single loop uses a single relay; other formats remain unavailable.
-    /// The app must await RecoveryWorker::stop before reporting profile lock.
-    pub fn start(self, tor: SharedTor, relay: &str, interval: Duration, timeout: Duration,
-        max_attempts: u8) -> Result<RecoveryWorker, SessionError> {
-        if interval < Duration::from_secs(5) || interval > Duration::from_secs(3600)
-            || timeout.is_zero() || timeout > Duration::from_secs(120) || max_attempts == 0 || max_attempts > 16 {
-            return Err(SessionError::InvalidInput);
-        }
-        let parsed = nostr_sdk::Url::parse(relay).map_err(|_| SessionError::InvalidInput)?;
-        super::tor_transport::destination(&parsed, timeout).map_err(|_| SessionError::InvalidInput)?;
-        let profile = std::sync::Arc::new(self);
-        let runner = profile.clone(); let relay = relay.to_owned();
-        let (stop, receiver) = tokio::sync::watch::channel(false);
-        let (state, state_receiver) = tokio::sync::watch::channel(RecoveryWorkerState::Starting);
-        let task = tokio::spawn(async move {
-            worker_loop(receiver, state, interval, move || {
-                let profile = runner.clone(); let tor = tor.clone(); let relay = relay.clone();
-                async move { profile.run(tor, &relay, timeout, max_attempts).await }
-            }).await;
-        });
-        Ok(RecoveryWorker { stop, state: state_receiver, task: Some(task), profile })
-    }
 }
 
 /// One pass, sequentially over at most 512 discovered records and at most 16

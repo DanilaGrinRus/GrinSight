@@ -13,7 +13,7 @@ use fly_paycore_bridge::ports::{
 };
 use fly_paycore_bridge::{Bridge, MAX_PER_SENDER, MAX_RECEIVE, MAX_STRIKES};
 use fly_paycore_keys::path::KeyPath;
-use fly_paycore_store::sim::{Sim, SimDir, SimGuard};
+use fly_paycore_store::sim::{Fault, Sim, SimDir, SimGuard};
 use fly_paycore_store::{Identity, RootKey};
 use fly_paycore_wallet::{Advance, Broadcast, ChainState, Core};
 use grin_core::core::transaction::{Transaction, Weighting};
@@ -1412,6 +1412,51 @@ fn replies_from_the_wrong_place_or_time_are_refused() -> TestResult {
     Ok(())
 }
 
+#[test]
+fn unattended_receive_is_on_by_default_unless_the_owner_chose() -> TestResult {
+    let World { mut b, .. } = world(false)?;
+    let since = |w: &mut Wallet| -> TestResult<Value> {
+        Ok(w.rpc("paycore.info", json!({}))?.checked()?.get("auto_receive_since").cloned().unwrap_or(Value::Null))
+    };
+    assert_eq!(since(&mut b)?, Value::Null);
+    b.b.as_mut().checked()?.set_auto_receive_default(true);
+    b.rpc("paycore.delivery.receive", json!({}))?.checked()?;
+    assert!(since(&mut b)?.is_u64(), "a profile whose owner never chose receives by itself");
+    // The owner switches it off: that choice stays, also after a restart.
+    b.rpc("paycore.receive.set_auto", json!({"on": false}))?.checked()?;
+    b.rpc("paycore.delivery.receive", json!({}))?.checked()?;
+    assert_eq!(since(&mut b)?, Value::Null);
+    b.restart()?;
+    b.b.as_mut().checked()?.set_auto_receive_default(true);
+    b.rpc("paycore.delivery.receive", json!({}))?.checked()?;
+    assert_eq!(since(&mut b)?, Value::Null);
+    Ok(())
+}
+
+#[test]
+fn default_auto_receive_storage_failure_is_visible_and_rate_limited() -> TestResult {
+    let World { mut a, mut b, .. } = world(false)?;
+    let payment = prepare(&mut a, 2, GRIN)?;
+    a.rpc("paycore.delivery.pump", json!({}))?.checked()?;
+    b.b()?.set_auto_receive_default(true);
+    b.sim.set_fault(Some(Fault::Fail(b.sim.ops())));
+    let pending = b.rpc("paycore.delivery.receive", json!({}))?.checked()?;
+    let event = pending.get("events").and_then(|events| events.get(0)).checked()?;
+    assert_eq!(event.get("kind"), Some(&json!("needs_approval")));
+    assert_eq!(event.get("slate"), payment.get("slate"));
+    let status = b.rpc("paycore.info", json!({}))?.checked()?;
+    assert!(status.get("auto_receive_error").and_then(Value::as_str).checked()?.contains("automatic receive setup failed"));
+    assert!(b.b()?.core_mut().auto_receive_since().is_none());
+    let after_failure = b.sim.ops();
+    b.rpc("paycore.delivery.receive", json!({}))?.checked()?;
+    assert_eq!(b.sim.ops(), after_failure, "the retry interval does not write repeatedly");
+    let (events, _) = fly_paycore_bridge::runner::round(b.b()?);
+    assert!(events.iter().any(|event| event.contains("auto_receive_setup_error")), "the background worker reports the failure");
+    let (events, _) = fly_paycore_bridge::runner::round(b.b()?);
+    assert!(!events.iter().any(|event| event.contains("auto_receive_setup_error")), "the same failure is not repeatedly notified");
+    Ok(())
+}
+
 /// With unattended receive off, an incoming payment waits for the user and
 /// the approved reply goes back through the mailbox.
 #[test]
@@ -1952,6 +1997,8 @@ fn text_messages_travel_and_are_kept() -> TestResult {
     let alice = hex(&contact(1)?);
     let sent = a.rpc("paycore.messages.send", json!({"key": bob, "text": "Привет, это я\nвторая строка"}))?.checked()?;
     assert_eq!((*sent.get("state").checked()?), "waiting");
+    let outgoing = a.rpc("paycore.messages.summary", json!({}))?.checked()?;
+    assert_eq!(outgoing.pointer("/conversations/0/received_in_session").and_then(Value::as_u64), Some(0));
     let list = (*a.rpc("paycore.messages.list", json!({"key": bob}))?.checked()?.get("messages").checked()?).clone();
     assert_eq!(((*(*list.get(0).checked()?).get("dir").checked()?).as_str(), (*(*list.get(0).checked()?).get("state").checked()?).as_str()), (Some("out"), Some("waiting")));
 
@@ -1967,12 +2014,15 @@ fn text_messages_travel_and_are_kept() -> TestResult {
     let got = (*b.rpc("paycore.messages.list", json!({"key": alice}))?.checked()?.get("messages").checked()?).clone();
     assert_eq!(((*(*got.get(0).checked()?).get("dir").checked()?).as_str(), (*(*got.get(0).checked()?).get("text").checked()?).as_str()), (Some("in"), Some("Привет, это я\nвторая строка")));
     assert_eq!((*(*got.get(0).checked()?).get("id").checked()?), (*sent.get("id").checked()?));
+    let incoming = b.rpc("paycore.messages.summary", json!({}))?.checked()?;
+    assert_eq!(incoming.pointer("/conversations/0/received_in_session").and_then(Value::as_u64), Some(1));
     // kept in the journal: after a restart it is there, and not offered again
     b.restart()?;
     assert_eq!((*b.rpc("paycore.messages.list", json!({"key": alice}))?.checked()?.get("messages").checked()?).as_array().checked()?.len(), 1);
     assert!(b.kinds()?.is_empty());
     let summary = (*b.rpc("paycore.messages.summary", json!({}))?.checked()?.get("conversations").checked()?).clone();
     assert_eq!(((*(*summary.get(0).checked()?).get("key").checked()?).as_str(), (*(*summary.get(0).checked()?).get("count").checked()?).as_u64()), (Some(alice.as_str()), Some(1)));
+    assert_eq!(summary.pointer("/0/received_in_session").and_then(Value::as_u64), Some(0));
 
     // a relay that loses it: the same envelope again, never a new one
     relay.borrow_mut().mode = Mode::Down;

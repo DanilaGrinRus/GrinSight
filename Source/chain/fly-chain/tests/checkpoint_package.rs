@@ -11,6 +11,16 @@ use std::io::Write;
 use tempfile::tempdir;
 
 #[test]
+fn checkpoint_keeps_coinbase_maturity_context_for_current_archive() {
+    Net::Main.enter();
+    let tip = 4_130_000;
+    let archive = fly_chain::node::archive_height(tip);
+    let point = fly_chain::node::checkpoint_height(tip);
+    assert_eq!(archive.checked_sub(point), Some(grin_core::global::coinbase_maturity()));
+    assert_eq!(fly_chain::node::checkpoint_height(0), 0);
+}
+
+#[test]
 fn single_file_replaces_renaming_and_preserves_the_original_payloads() -> TestResult {
     let files = tempdir().checked()?;
     let target = tempdir().checked()?;
@@ -79,7 +89,7 @@ fn malformed_packages_fail_independent_verification() -> TestResult {
 }
 
 #[test]
-fn legacy_cli_imports_refuse_before_reading_or_writing_files() -> TestResult {
+fn legacy_cli_point_commands_refuse_before_reading_or_writing_files() -> TestResult {
     let recipient = tempdir().checked()?;
     let point = recipient.path().join("checkpoint.json");
     let proof = recipient.path().join("history.proof");
@@ -92,6 +102,15 @@ fn legacy_cli_imports_refuse_before_reading_or_writing_files() -> TestResult {
         assert_eq!(result.status.code(), Some(2));
         assert!(String::from_utf8_lossy(&result.stderr).contains("a starting point from a file is not accepted"));
     }
+    let result = std::process::Command::new(env!("CARGO_BIN_EXE_fly-chain"))
+        .args(["point", "--network", "test", "--kind", "own", "--seconds", "1", "--peer", "127.0.0.1:1", "--data"])
+        .arg(recipient.path())
+        .arg("--out")
+        .arg(recipient.path())
+        .output()
+        .checked()?;
+    assert_eq!(result.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&result.stderr).contains("--kind must be release"));
     assert_eq!(fs::read(&point).checked()?, b"existing point");
     assert_eq!(fs::read_dir(recipient.path()).checked()?.count(), 1);
     Ok(())

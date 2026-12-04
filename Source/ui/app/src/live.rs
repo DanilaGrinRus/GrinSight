@@ -697,6 +697,7 @@ struct Flow {
     /// O75: per contact key, how many messages the owner has seen in this
     /// unlock: what came after that is new. Kept in memory only.
     seen: std::collections::BTreeMap<String, u64>,
+    summaries: Option<Vec<ConversationSummary>>,
     /// O75: per contact key, the payments to it, for its conversation.
     plaques: std::collections::BTreeMap<String, Vec<Plaque>>,
     /// How the wallet process is started: the program and its arguments
@@ -801,6 +802,8 @@ fn end_session() {
             f.collect_preview = None;
             f.contact_mismatches.clear();
             f.phrase_checks = contact_phrase::Session::default();
+            f.seen.clear();
+            f.summaries = None;
         }
     });
 }
@@ -1270,10 +1273,27 @@ struct View {
     /// Payments sent to an address over Tor whose outcome is not a held
     /// reply: the operation, whether it failed, and why.
     onion_sends: Vec<(String, bool, String)>,
-    /// Per contact key: messages, newest time, newest from the wallet.
-    summaries: Vec<(String, u64, u64, bool)>,
+    summaries: Option<Vec<ConversationSummary>>,
     /// The open conversation: (dir is out, at, text, state).
     chat: Option<(String, Vec<Said>)>,
+}
+
+struct ConversationSummary {
+    key: String,
+    count: u64,
+    last_at: u64,
+    received: Option<u64>,
+}
+
+impl ConversationSummary {
+    fn read(value: &Value) -> Option<Self> {
+        Some(Self {
+            key: text(value, "key")?,
+            count: value.get("count")?.as_u64()?,
+            last_at: value.get("last_at")?.as_u64()?,
+            received: value.get("received_in_session").and_then(Value::as_u64),
+        })
+    }
 }
 
 fn network_value(name: Option<&str>) -> Option<bool> {
@@ -1302,28 +1322,21 @@ fn gather_from(
     mut call: impl FnMut(&str, Value) -> Result<Value, CallError>,
 ) -> View {
     let mut view = View { testnet: known, ..View::default() };
-    if cfg!(windows) {
-        view.glaux = call("host.glaux.status", json!({})).ok().and_then(glaux::Status::read);
-    }
+    view.glaux = call("host.glaux.status", json!({})).ok().and_then(glaux::Status::read);
     view.sync.tor_off = crate::tor_off();
     view.sync.nostr_off = crate::nostr_off();
     if let Ok(info) = call("paycore.info", json!({})) {
+        view.sync.auto_receive_error = text(&info, "auto_receive_error")
+            .map(|reason| foreign_line(&reason, 160).text).unwrap_or_default();
         view.auto_on = match info.get("auto_receive_since") {
             Some(Value::Null) => Some(false),
             Some(value) if value.as_u64().is_some() => Some(true),
             _ => None,
         };
     }
-    if let Ok(sum) = call("paycore.messages.summary", json!({})) {
-        for c in sum.get("conversations").and_then(Value::as_array).into_iter().flatten() {
-            view.summaries.push((
-                text(c, "key").unwrap_or_default(),
-                c.get("count").and_then(Value::as_u64).unwrap_or(0),
-                c.get("last_at").and_then(Value::as_u64).unwrap_or(0),
-                text(c, "last_dir").as_deref() == Some("out"),
-            ));
-        }
-    }
+    view.summaries = call("paycore.messages.summary", json!({})).ok().and_then(|sum| {
+        sum.get("conversations")?.as_array()?.iter().map(ConversationSummary::read).collect()
+    });
     if let Some(key) = chat {
         if let Ok(list) = call("paycore.messages.list", json!({ "key": key })) {
             view.chat = Some((key, apart::said(&list)));
@@ -2439,12 +2452,16 @@ fn apply(app: &App, mut view: View) {
         show_auto(app, view.auto_on);
     }
     let now = unix_now();
+    let mut shown_chats = apart::visible_keys();
     if let Some((key, lines)) = &view.chat {
         let open = with(|f| f.chat.as_deref() == Some(key.as_str()));
         if open {
             let pays = with(|f| f.plaques.get(key).cloned().unwrap_or_default());
             let glaux = view.contacts.iter().any(|c| c.key == *key && c.glaux);
             app.set_chat_lines(model(chat_view(lines, &pays, now, glaux)));
+            if app.get_chat_pane_visible() && !app.window().is_minimized() {
+                shown_chats.push(key.clone());
+            }
         }
     }
     with(|f| {
@@ -2704,54 +2721,56 @@ fn apply(app: &App, mut view: View) {
         let paid: std::collections::BTreeSet<String> = view.sends.iter().filter(|row| row.state == "confirmed").filter_map(|row| row.to.clone()).collect();
         f.plaques = plaques(&view.sends, view.history_tip, now);
         received_plaques(&mut f.plaques, &view.received, &view.incoming, view.history_tip, view.k_conf, view.sync.state.as_deref() != Some("at_tip"), now);
-        let (contacts, seen_map, open_chat) = (&f.contacts, &mut f.seen, &f.chat);
+        if let Some(summaries) = view.summaries.take() {
+            f.summaries = Some(summaries);
+        }
+        let (contacts, seen_map, open_chat, summaries) = (&f.contacts, &mut f.seen, &f.chat, f.summaries.as_deref());
+        if view.contacts_known {
+            seen_map.retain(|key, _| contacts.iter().any(|c| &c.key == key));
+        }
         let mut activity = Vec::with_capacity(contacts.len());
-        app.set_contacts(model(
-            contacts
-                .iter()
-                .enumerate()
-                .map(|(index, c)| {
-                    let shown = foreign_line(&c.raw_name, NAME_CHARS);
-                    let summary = view.summaries.iter().find(|s| s.0 == c.key);
-                    if let Ok(index) = i32::try_from(index) {
-                        activity.push((std::cmp::Reverse(summary.map(|s| s.2)), index));
-                    }
-                    let talk = summary.map(|s| fill(tr("{} messages", "сообщений: {}"), &[&s.1.to_string()]));
-                    // O75: what is new since the owner last looked, in this unlock
-                    let count = summary.map_or(0, |s| s.1);
-                    let unread = unread(seen_map, &c.key, count, open_chat.as_deref() == Some(c.key.as_str()));
-                    let time = summary.map(|s| when(s.2, now)).unwrap_or_default();
-                    let last = if c.needs_signed_invite {
-                        glaux::renew_note().to_owned()
-                    } else if shown.changed {
-                        tr("name changed: it had hidden characters", "имя изменено: в нём были скрытые знаки").to_string()
-                    } else if shown.mixed_scripts {
-                        tr("look-alike letters in the name", "похожие буквы в имени").to_string()
-                    } else if let Some(t) = talk {
-                        t
-                    } else if c.address.is_none() {
-                        tr("no address stored", "адрес не сохранён").to_string()
-                    } else {
-                        String::new()
-                    };
-                    Contact {
-                        initial: c.shown.chars().next().map(|ch| ch.to_string()).unwrap_or_default().into(),
-                        name: c.shown.clone().into(),
-                        last: last.into(),
-                        attention: shown.changed || shown.mixed_scripts || c.needs_signed_invite,
-                        traded: paid.contains(&c.key),
-                        checked: c.checked,
-                        mismatch: contact_phrase_mismatch(&f.contact_mismatches, c),
-                        phrase: contact_phrase::shown(app, c, &f.phrase_checks),
-                        peer_check_hint: f.phrase_checks.hint(c),
-                        time: time.into(),
-                        unread,
-                    }
-                })
-                .collect(),
-        ));
+        let rows: Vec<_> = contacts.iter().enumerate().map(|(index, c)| {
+            let shown = foreign_line(&c.raw_name, NAME_CHARS);
+            let summary = summaries.and_then(|rows| rows.iter().find(|s| s.key == c.key));
+            let received = summary.map_or_else(|| summaries.map(|_| 0), |s| s.received);
+            let unread = received.map_or(0, |count| unread(seen_map, &c.key, count, shown_chats.contains(&c.key)));
+            if let Ok(index) = i32::try_from(index) {
+                activity.push((unread == 0, std::cmp::Reverse(summary.map(|s| s.last_at)), index));
+            }
+            let talk = summary.map(|s| fill(tr("{} messages", "сообщений: {}"), &[&s.count.to_string()]));
+            let time = summary.map(|s| when(s.last_at, now)).unwrap_or_default();
+            let last = if c.needs_signed_invite {
+                glaux::renew_note().to_owned()
+            } else if shown.changed {
+                tr("name changed: it had hidden characters", "имя изменено: в нём были скрытые знаки").to_string()
+            } else if shown.mixed_scripts {
+                tr("look-alike letters in the name", "похожие буквы в имени").to_string()
+            } else if let Some(t) = talk {
+                t
+            } else if c.address.is_none() {
+                tr("no address stored", "адрес не сохранён").to_string()
+            } else {
+                String::new()
+            };
+            Contact {
+                initial: c.shown.chars().next().map(|ch| ch.to_string()).unwrap_or_default().into(),
+                name: c.shown.clone().into(),
+                last: last.into(),
+                attention: shown.changed || shown.mixed_scripts || c.needs_signed_invite,
+                traded: paid.contains(&c.key),
+                checked: c.checked,
+                mismatch: contact_phrase_mismatch(&f.contact_mismatches, c),
+                phrase: contact_phrase::shown(app, c, &f.phrase_checks),
+                peer_check_hint: f.phrase_checks.hint(c),
+                time: time.into(),
+                unread,
+            }
+        }).collect();
+        app.set_unread_contacts(rows.iter().map(|c| c.unread).fold(0, i32::saturating_add));
+        app.set_contacts(model(rows));
         activity.sort_unstable();
-        app.set_recent_contacts(model(activity.into_iter().take(2).map(|(_, index)| index).collect()));
+        // More than ever fit: the card shows as many as it has room for.
+        app.set_recent_contacts(model(activity.into_iter().take(8).map(|(_, _, index)| index).collect()));
         let chat_index = open_chat.as_ref()
             .and_then(|key| contacts.iter().position(|contact| &contact.key == key))
             .and_then(|index| i32::try_from(index).ok())
@@ -2773,10 +2792,17 @@ pub(super) fn take_notes(app: &App, notes: &Mutex<VecDeque<HostNote>>) {
     with(|f| {
         for note in taken {
             let Some(params) = note.data.get("params") else { continue };
-            if params.get("source").and_then(Value::as_str) != Some("events") {
-                continue;
-            }
             let event = field(params, "event");
+            match params.get("source").and_then(Value::as_str) {
+                Some("board") => {
+                    if note.in_opening && note.data.get("method").and_then(Value::as_str) == Some("paycore.event") {
+                        marketplace::reply_arrived(app, event);
+                    }
+                    continue;
+                }
+                Some("events") => {}
+                _ => continue,
+            }
             if event.get("kind").and_then(Value::as_str) == Some("dropped")
                 && event.get("reason").and_then(Value::as_str) == Some("reply does not match what was sent")
             {
@@ -2916,8 +2942,8 @@ fn received_plaques(out: &mut std::collections::BTreeMap<String, Vec<Plaque>>, r
     }
 }
 
-/// O75: how many of a contact's `count` messages are new. The first count
-/// seen in an unlock is taken as seen; an open conversation is seen whole.
+/// O75: how many of a contact's incoming messages in this unlock are new.
+/// The first count is the baseline; a shown conversation is seen whole.
 fn unread(seen: &mut std::collections::BTreeMap<String, u64>, key: &str, count: u64, open: bool) -> i32 {
     let mark = seen.entry(key.to_string()).or_insert(count);
     if open || *mark > count {
@@ -3951,6 +3977,8 @@ fn install_rest(app: &App) {
     app.on_sheet_closed(move |sheet| {
         if let Some(app) = weak.upgrade() {
             app.set_sheet_busy(false);
+            // 0.5.1: what the last save answered belongs to the window it was made in
+            app.global::<crate::ui::Files>().set_export_note(SharedString::new());
             if sheet == 1 {
                 send_fee::close(&app);
                 clear_output_choice(&app);
@@ -4234,9 +4262,6 @@ fn file_words(e: crate::files::FileError) -> &'static str {
     }
 }
 
-/// Pixels a module in a saved QR code: large enough to print and to scan
-/// from a screen.
-const QR_FILE_ZOOM: usize = 8;
 
 /// The wallet's own folder for Slatepack files, if the profile is known.
 fn slatepack_dir() -> Option<std::path::PathBuf> {
@@ -4255,27 +4280,32 @@ fn wire_files(app: &App) {
             Err(e) => file_words(e).into(),
         }
     });
-    // 0.5.0: one's own contact card as a text file of the same folder
-    files.on_save_card(|text| {
-        let Some(dir) = slatepack_dir() else {
-            return tr("The wallet's folder is not known", "Папка кошелька неизвестна").into();
+    // 0.5.1: a contact card or a QR picture where the owner chooses
+    let weak = app.as_weak();
+    files.on_export(move |kind, text| {
+        let Some(app) = weak.upgrade() else { return };
+        let f = app.global::<crate::ui::Files>();
+        f.set_export_kind(kind.clone());
+        f.set_export_note(SharedString::new());
+        let Some(export) = crate::export::prepare(kind.as_str(), text.as_str()) else {
+            f.set_export_note(tr("There is nothing to save", "Сохранять нечего").into());
+            return;
         };
-        match crate::files::save_card(&dir, &text, std::time::SystemTime::now()) {
-            Ok(path) => fill(tr("Saved: {}", "Сохранено: {}"), &[&path.to_string_lossy()]).into(),
-            Err(e) => file_words(e).into(),
+        #[cfg(target_os = "android")]
+        if !crate::export_android::request(&export) {
+            f.set_export_note(tr("The file could not be written", "Файл не удалось записать").into());
         }
-    });
-    // O61: the QR code of a text the window shows, as a picture in the same folder
-    files.on_save_qr(|text| {
-        let Some(dir) = slatepack_dir() else {
-            return tr("The wallet's folder is not known", "Папка кошелька неизвестна").into();
-        };
-        let Some(png) = crate::qr::grid(&text).and_then(|g| g.png(QR_FILE_ZOOM)) else {
-            return tr("There is no QR code to save", "Нет QR-кода для сохранения").into();
-        };
-        match crate::files::save_qr(&dir, &png, std::time::SystemTime::now()) {
-            Ok(path) => fill(tr("Saved: {}", "Сохранено: {}"), &[&path.to_string_lossy()]).into(),
-            Err(e) => file_words(e).into(),
+        #[cfg(not(target_os = "android"))]
+        if crate::export::ON_MAIN_THREAD || crate::export::fixed_folder().is_some() {
+            f.set_export_note(crate::export::run(&export).into());
+        } else {
+            let weak = app.as_weak();
+            std::thread::spawn(move || {
+                let note = crate::export::run(&export);
+                let _ = weak.upgrade_in_event_loop(move |app| {
+                    app.global::<crate::ui::Files>().set_export_note(note.into());
+                });
+            });
         }
     });
     let weak = app.as_weak();
@@ -4312,6 +4342,11 @@ pub(crate) fn wire_qr(app: &App) {
     card_ui::wire_owner(app);
     // O75: finding a contact by a part of its name
     app.global::<crate::ui::Find>().on_matches(|name, part| name.to_lowercase().contains(part.trim().to_lowercase().as_str()));
+}
+
+#[cfg(all(test, feature = "layout-audit"))]
+pub(crate) fn wire_test_send_amounts(app: &App) {
+    send_fee::attach(app);
 }
 
 #[cfg(all(test, feature = "layout-audit"))]
@@ -6724,6 +6759,15 @@ impl Live {
                 }
                 #[cfg(target_os = "android")]
                 card_ui::poll_android(&app);
+                #[cfg(target_os = "android")]
+                if let Some(word) = crate::export_android::take() {
+                    let note = match word.as_str() {
+                        "saved" => tr("Saved", "Сохранено"),
+                        "failed" => tr("The file could not be written", "Файл не удалось записать"),
+                        _ => "",
+                    };
+                    app.global::<crate::ui::Files>().set_export_note(note.into());
+                }
             }
         });
 
@@ -8059,6 +8103,42 @@ mod snapshot_tests {
         assert_eq!(unread(&mut seen, "a", 3, false), 0, "fewer than seen: messages went, nothing is new");
         assert_eq!(unread(&mut seen, "a", 5, false), 2);
         assert_eq!(unread(&mut seen, "b", 9, false), 0);
+    }
+
+    #[test]
+    fn incoming_badges_survive_hidden_chats_and_missing_refreshes() -> Result<(), Box<dyn std::error::Error>> {
+        use slint::Model;
+        let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(
+            slint::platform::software_renderer::RepaintBufferType::NewBuffer,
+        );
+        slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+        let app = App::new()?;
+        app.set_page(4);
+        app.set_sheet(14);
+        let contact = |key: &str| ContactRec {
+            key: key.into(), npub: String::new(), shown: key.into(), raw_name: key.into(),
+            glaux: false, needs_signed_invite: false, address: None, checked: false,
+            phrase: contact_phrase::Phrase::Unavailable,
+        };
+        let view = |summaries| View {
+            contacts: ["Alice", "Bob", "Chris"].into_iter().map(contact).collect(),
+            summaries, chat: Some(("Alice".into(), Vec::new())), ..View::default()
+        };
+        let summary = |key: &str, count, last_at, received| ConversationSummary {
+            key: key.into(), count, last_at, received: Some(received),
+        };
+        with(|f| f.chat = Some("Alice".into()));
+        apply(&app, view(Some(vec![summary("Alice", 100, 1, 0)])));
+        assert_eq!(app.get_unread_contacts(), 0);
+        apply(&app, view(Some(vec![summary("Alice", 100, 2, 2), summary("Bob", 1, 3, 0), summary("Chris", 1, 4, 0)])));
+        assert_eq!(app.get_contacts().iter().map(|c| c.unread).collect::<Vec<_>>(), [2, 0, 0]);
+        assert_eq!(app.get_recent_contacts().row_data(0), Some(0), "unread before newer outgoing messages");
+        apply(&app, view(None));
+        assert_eq!(app.get_unread_contacts(), 2);
+        app.set_sheet(0);
+        apply(&app, view(None));
+        assert_eq!(app.get_unread_contacts(), 0, "reading the conversation cleared its badge");
+        Ok(())
     }
 
     /// O75: a payment to the contact stands among the messages by its time,

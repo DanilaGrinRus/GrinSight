@@ -1,7 +1,7 @@
 //! Exact applied cursors from a previously verified branch. Only the chain
 //! owner records them, before replacing that branch. A saved archive alone
 //! says nothing about the origin of a wallet cursor above the current tip.
-use crate::follow::Follow;
+use crate::follow::{CursorRecovery, Follow};
 use fly_chain_headers::{chain::{HeaderChain, MAX_REORG}, Net};
 use fly_paycore_chain_port::Tip;
 use grin_core::{core::hash::HashWriter, ser::Writer};
@@ -10,13 +10,15 @@ use std::io::{self, Read, Write};
 use std::path::Path;
 
 const FILE_NAME: &str = "wallet-cursor-history-v1";
-const MAGIC: &[u8; 8] = b"GSCURSOR";
+const LEGACY_MAGIC: &[u8; 8] = b"GSCURSOR";
+const MAGIC: &[u8; 8] = b"GSCURS02";
 const BRANCHES: usize = 4;
 const FILE_LIMIT: u64 = 192 * 1024;
 
 #[derive(Clone, PartialEq, Eq)]
 struct Branch {
     archive: Tip,
+    shared: Option<Tip>,
     first: u64,
     hashes: Vec<[u8; 32]>,
 }
@@ -32,6 +34,15 @@ fn fixed<const N: usize>(bytes: &mut &[u8]) -> io::Result<[u8; N]> {
     let mut value = [0; N];
     bytes.read_exact(&mut value)?;
     Ok(value)
+}
+
+fn read_tip(bytes: &mut &[u8]) -> io::Result<Tip> {
+    Ok(Tip { height: u64::from_be_bytes(fixed(bytes)?), hash: fixed(bytes)? })
+}
+
+fn write_tip(bytes: &mut Vec<u8>, tip: Tip) {
+    bytes.extend_from_slice(&tip.height.to_be_bytes());
+    bytes.extend_from_slice(&tip.hash);
 }
 
 fn checksum(bytes: &[u8]) -> io::Result<[u8; 32]> {
@@ -53,7 +64,9 @@ impl CursorHistory {
             return Err(invalid());
         }
         let (mut bytes, sum) = bytes.split_last_chunk::<32>().ok_or_else(invalid)?;
-        if *sum != checksum(bytes)? || &fixed::<8>(&mut bytes)? != MAGIC
+        let actual = checksum(bytes)?;
+        let magic = fixed::<8>(&mut bytes)?;
+        if *sum != actual || (&magic != MAGIC && &magic != LEGACY_MAGIC)
             || fixed::<32>(&mut bytes)? != net.genesis_hash() {
             return Err(invalid());
         }
@@ -63,15 +76,25 @@ impl CursorHistory {
         }
         let mut branches = Vec::with_capacity(usize::from(count));
         for _ in 0..count {
-            let archive = Tip { height: u64::from_be_bytes(fixed(&mut bytes)?), hash: fixed(&mut bytes)? };
+            let archive = read_tip(&mut bytes)?;
+            let shared = if &magic == LEGACY_MAGIC {
+                None
+            } else {
+                match fixed::<1>(&mut bytes)? {
+                    [0] => None,
+                    [1] => Some(read_tip(&mut bytes)?),
+                    _ => return Err(invalid()),
+                }
+            };
             let first = u64::from_be_bytes(fixed(&mut bytes)?);
             let len = u16::from_be_bytes(fixed(&mut bytes)?);
             if first < archive.height || len == 0 || u64::from(len) > MAX_REORG
+                || shared.is_some_and(|tip| tip.height < archive.height || tip.height.checked_add(1) != Some(first))
                 || first.checked_add(u64::from(len).saturating_sub(1)).is_none() {
                 return Err(invalid());
             }
             let hashes = (0..len).map(|_| fixed::<32>(&mut bytes)).collect::<io::Result<Vec<_>>>()?;
-            branches.push(Branch { archive, first, hashes });
+            branches.push(Branch { archive, shared, first, hashes });
         }
         if !bytes.is_empty() {
             return Err(invalid());
@@ -85,8 +108,11 @@ impl CursorHistory {
         bytes.extend_from_slice(&net.genesis_hash());
         bytes.push(u8::try_from(branches.len()).map_err(|_| invalid())?);
         for branch in branches {
-            bytes.extend_from_slice(&branch.archive.height.to_be_bytes());
-            bytes.extend_from_slice(&branch.archive.hash);
+            write_tip(&mut bytes, branch.archive);
+            bytes.push(u8::from(branch.shared.is_some()));
+            if let Some(shared) = branch.shared {
+                write_tip(&mut bytes, shared);
+            }
             bytes.extend_from_slice(&branch.first.to_be_bytes());
             bytes.extend_from_slice(&u16::try_from(branch.hashes.len()).map_err(|_| invalid())?.to_be_bytes());
             for hash in &branch.hashes {
@@ -107,14 +133,26 @@ impl CursorHistory {
         let Some(follow) = follow.filter(|old| old.on_chain(chain)) else { return Ok(()) };
         let archive = follow.archive_tip();
         let applied = follow.header().height;
-        if shared >= archive.height || replacing_height >= applied {
+        if replacing_height >= applied {
             return Ok(());
         }
-        let first = archive.height.max(chain.start().height()).max(replacing_height.saturating_add(1))
-            .max(applied.saturating_sub(MAX_REORG.saturating_sub(1)));
+        let shared = if shared >= archive.height {
+            let hash = chain.hash_at(shared).ok_or_else(invalid)?;
+            Some(Tip { height: shared, hash })
+        } else {
+            None
+        };
+        let first = match shared {
+            Some(tip) => tip.height.checked_add(1).ok_or_else(invalid)?,
+            None => archive.height.max(chain.start().height()).max(replacing_height.saturating_add(1))
+                .max(applied.saturating_sub(MAX_REORG.saturating_sub(1))),
+        };
+        if first > applied || applied.saturating_sub(first) >= MAX_REORG {
+            return Err(invalid());
+        }
         let hashes = (first..=applied).map(|height| chain.hash_at(height).ok_or_else(invalid))
             .collect::<io::Result<Vec<_>>>()?;
-        let branch = Branch { archive, first, hashes };
+        let branch = Branch { archive, shared, first, hashes };
         let mut combined = vec![branch.clone()];
         combined.extend(self.0.iter().filter(|old| **old != branch).take(BRANCHES.saturating_sub(1)).cloned());
         Self::save(dir, chain.net(), &combined)?;
@@ -122,13 +160,20 @@ impl CursorHistory {
         Ok(())
     }
 
-    pub(super) fn displaced(&self, cursor: Option<Tip>, chain: &HeaderChain) -> Option<(Tip, Tip)> {
+    pub(super) fn recovery(&self, cursor: Option<Tip>, chain: &HeaderChain) -> Option<CursorRecovery> {
         let cursor = cursor?;
         self.0.iter().find_map(|branch| {
             let index = usize::try_from(cursor.height.checked_sub(branch.first)?).ok()?;
-            (branch.hashes.get(index) == Some(&cursor.hash)
-                && chain.hash_at(branch.archive.height).is_some_and(|hash| hash != branch.archive.hash))
-                .then_some((cursor, branch.archive))
+            if branch.hashes.get(index) != Some(&cursor.hash) {
+                return None;
+            }
+            let evidence = match branch.shared {
+                Some(ancestor) => CursorRecovery::Shared {
+                    cursor, ancestor, former_next: *branch.hashes.first()?,
+                },
+                None => CursorRecovery::DisplacedArchive { cursor, archive: branch.archive },
+            };
+            evidence.matches(cursor, chain).then_some(evidence)
         })
     }
 }
@@ -190,7 +235,7 @@ mod tests {
         drop(old);
         let earlier_a = verified(&shorter.0, &a, 22)?;
         let mut follow_a = apply(&shorter.0, &earlier_a, &source, 22)?;
-        assert_eq!(history.displaced(Some(a_cursor), &earlier_a), None);
+        assert_eq!(history.recovery(Some(a_cursor), &earlier_a), None);
         drop(earlier_a);
 
         source.branch(18, 26);
@@ -201,8 +246,9 @@ mod tests {
         let b_cursor = Tip { height: 24, hash: hash_bytes(second.header()) };
         assert_eq!(a_archive.height, b_archive.height);
         assert_ne!(a_archive.hash, b_archive.hash);
-        assert_eq!(history.displaced(Some(a_cursor), &old), Some((a_cursor, a_archive)));
-        assert_eq!(history.displaced(Some(b_cursor), &old), None,
+        assert_eq!(history.recovery(Some(a_cursor), &old),
+            Some(CursorRecovery::DisplacedArchive { cursor: a_cursor, archive: a_archive }));
+        assert_eq!(history.recovery(Some(b_cursor), &old), None,
             "the former primary archive cannot identify a high cursor on the active staged branch");
 
         history.before_switch(&profile.0, &old, Some(&second), 18, 22)
@@ -214,13 +260,51 @@ mod tests {
         let history = CursorHistory::open(&profile.0, Net::Automated).map_err(|error| error.to_string())?;
         let selected = verified(&shorter.0, &a, 22)?;
         let unrelated = Tip { height: 24, hash: [0; 32] };
-        assert_eq!(history.displaced(Some(a_cursor), &selected), None);
-        assert_eq!(history.displaced(Some(unrelated), &selected), None);
-        let old_cursor = history.displaced(Some(b_cursor), &selected);
-        assert_eq!(old_cursor, Some((b_cursor, b_archive)));
-        assert_eq!(follow_a.step_with_displaced_archive(Some(b_cursor), &selected, false, old_cursor), Err(Unknown));
-        assert_eq!(follow_a.step_with_displaced_archive(Some(b_cursor), &selected, true, old_cursor),
+        assert_eq!(history.recovery(Some(a_cursor), &selected), None);
+        assert_eq!(history.recovery(Some(unrelated), &selected), None);
+        let old_cursor = history.recovery(Some(b_cursor), &selected);
+        assert_eq!(old_cursor, Some(CursorRecovery::DisplacedArchive { cursor: b_cursor, archive: b_archive }));
+        assert_eq!(follow_a.step_with_recovery(Some(b_cursor), &selected, false, old_cursor), Err(Unknown));
+        assert_eq!(follow_a.step_with_recovery(Some(b_cursor), &selected, true, old_cursor),
             Ok(Step::Reanchor(a_archive)));
+        Ok(())
+    }
+
+    #[test]
+    fn a_shorter_branch_over_the_same_archive_rolls_back_the_exact_old_cursor_after_restart() -> Result<(), String> {
+        let mut source = Source::thin(40);
+        let former = TestChain::from_headers(source.headers());
+        let profile = Temp::new("shorter-branch-wallet-cursor");
+        let old_files = Temp::new("former-branch");
+        let new_files = Temp::new("shorter-selected-branch");
+        let earlier_files = Temp::new("incomplete-former-branch");
+        let old = verified(&old_files.0, &former, 28)?;
+        let applied = apply(&old_files.0, &old, &source, 28)?;
+        let archive = applied.archive_tip();
+        let cursor = Tip { height: 28, hash: hash_bytes(applied.header()) };
+
+        let mut history = CursorHistory::default();
+        // Model the verified replacement from the fork chooser at height 26.
+        history.before_switch(&profile.0, &old, Some(&applied), 22, 26)
+            .map_err(|error| error.to_string())?;
+        drop(history);
+        let history = CursorHistory::open(&profile.0, Net::Automated).map_err(|error| error.to_string())?;
+        let earlier_former = verified(&earlier_files.0, &former, 26)?;
+        assert_eq!(history.recovery(Some(cursor), &earlier_former), None,
+            "the pending switch cannot unwind a wallet while the former branch is selected");
+
+        source.branch(22, 20);
+        let replacement = TestChain::from_headers(source.headers());
+        let selected = verified(&new_files.0, &replacement, 26)?;
+        let mut follow = apply(&new_files.0, &selected, &source, 26)?;
+        assert_eq!(follow.archive_tip(), archive, "the archive survives the switch");
+        let unrelated = Tip { height: cursor.height, hash: [0; 32] };
+        assert_eq!(history.recovery(Some(unrelated), &selected), None);
+        let evidence = history.recovery(Some(cursor), &selected);
+        assert_eq!(follow.step_with_recovery(Some(unrelated), &selected, true, evidence), Err(Unknown));
+        assert_eq!(follow.step_with_recovery(Some(cursor), &selected, false, evidence), Err(Unknown));
+        assert_eq!(follow.step_with_recovery(Some(cursor), &selected, true, evidence),
+            Ok(Step::Rollback { to: 22 }));
         Ok(())
     }
 
@@ -231,6 +315,20 @@ mod tests {
         CursorHistory::save(&profile.0, Net::Automated, &[])?;
         assert!(CursorHistory::open(&profile.0, Net::Automated)?.0.is_empty());
         assert!(matches!(CursorHistory::open(&profile.0, Net::Test), Err(error) if error.kind() == io::ErrorKind::InvalidData));
+        let archive = Tip { height: 80, hash: [7; 32] };
+        let mut legacy = LEGACY_MAGIC.to_vec();
+        legacy.extend_from_slice(&Net::Automated.genesis_hash());
+        legacy.push(1);
+        write_tip(&mut legacy, archive);
+        legacy.extend_from_slice(&100u64.to_be_bytes());
+        legacy.extend_from_slice(&1u16.to_be_bytes());
+        legacy.extend_from_slice(&[8; 32]);
+        let sum = checksum(&legacy)?;
+        legacy.extend_from_slice(&sum);
+        std::fs::write(profile.0.join(FILE_NAME), legacy)?;
+        assert!(CursorHistory::open(&profile.0, Net::Automated)?.0 == vec![
+            Branch { archive, shared: None, first: 100, hashes: vec![[8; 32]] },
+        ]);
         std::fs::write(profile.0.join(FILE_NAME), b"incomplete")?;
         assert!(matches!(CursorHistory::open(&profile.0, Net::Automated), Err(error) if error.kind() == io::ErrorKind::InvalidData));
         Ok(())

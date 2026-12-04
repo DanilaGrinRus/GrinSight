@@ -207,7 +207,7 @@ impl Replay {
     }
 
     fn anchor(&self) -> Option<&Anchor> {
-        let height = crate::node::maturity_floor(archive_height(self.verifier.tip().height));
+        let height = crate::node::checkpoint_height(self.verifier.tip().height);
         self.anchors.iter().rev().find(|a| a.height <= height)
     }
 }

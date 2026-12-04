@@ -3927,6 +3927,29 @@ fn glaux_messages_and_delivery_do_not_require_a_nostr_identity() -> TestResult {
 }
 
 #[test]
+fn incoming_badge_count_survives_history_trimming() -> TestResult {
+    const MAX: usize = fly_paycore_wallet::MAX_MESSAGES_PER_CONTACT;
+    net();
+    let sim = Sim::new();
+    let mut wallet = create(&sim, 1)?;
+    let mut peer = create(&Sim::new(), 2)?;
+    wallet.identity_create(false).checked()?;
+    let key = peer.identity_create(false).checked()?;
+    wallet.contact_set(key, "Peer", None).checked()?;
+    for index in 0..=MAX {
+        let id = [u8::try_from(index).checked()?; 32];
+        assert!(wallet.message_received(key, id, "Hello", u64::try_from(index).checked()?).checked()?);
+    }
+    let received = u64::try_from(MAX).checked()?.saturating_add(1);
+    assert_eq!(wallet.messages(&key).len(), MAX);
+    assert_eq!(wallet.received_in_session(&key), received);
+    let duplicated = [u8::try_from(MAX).checked()?; 32];
+    assert!(!wallet.message_received(key, duplicated, "Hello", received).checked()?);
+    assert_eq!(wallet.received_in_session(&key), received);
+    Ok(())
+}
+
+#[test]
 fn contact_phrase_binding_is_symmetric_and_exact_without_marking_trust() -> TestResult {
     net();
     let (sim_alice, sim_bob) = (Sim::new(), Sim::new());

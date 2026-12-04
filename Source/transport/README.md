@@ -20,7 +20,7 @@
 
 ## Что отличается от оригинала
 
-1. `nostr/Cargo.toml`: убраны зависимости от кошелька, хранилища и ядра исследователя (`fly-wallet`, `fly-vault-research`, `fly-core`, крейты Grin) и возможности `slatepack-inspection-research`, `windows-vault-queue-research`. Код под этими возможностями остался в исходниках, но не собирается. `Cargo.lock` соответственно сокращён с 703 до 541 пакета; версий, которых нет в оригинальном файле, в нём нет.
+1. `nostr/Cargo.toml`: убраны зависимости от кошелька, хранилища и ядра исследователя (`fly-wallet`, `fly-vault-research`, `fly-core`, крейты Grin). Экспериментальные ветки проверки Slatepack и Windows vault, зависевшие от этих крейтов, удалены вместе с их условиями сборки.
 2. Три теста, которым нужно хранилище исследователя, закрыты возможностью `repo-linked-tests` (в этой копии не включается): `vault_queue_reopen_child`, `vault_backed_queue_reopens_in_new_process`, `vault_opened_synthetic_wallet_recovers_queue_key`. Запускать их — в оригинале.
 3. В конец `nostr/src/nostr/contact_session.rs` добавлен блок «envelopes kept by the payment core» — выше него файл не менялся:
    - `seal_payment(keys, contact, armor, note, окно)` — запечатать платёжное сообщение одними ключами: без сессии, без релея, без сети;

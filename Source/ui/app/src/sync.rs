@@ -98,6 +98,8 @@ pub(crate) struct Facts {
     pub chain: Part,
     pub checkpoint: crate::live::checkpoint::Summary,
     pub transport: Part,
+    /// A failed write when trying to enable unattended receive by default.
+    pub auto_receive_error: String,
     /// The Tor process for payments to and from the wallet's address, as
     /// `paycore.onion.status` describes it: `phase` is `none`, `starting`,
     /// `up`, `listening` or `failed`.
@@ -1005,6 +1007,7 @@ pub(crate) enum Kind {
     NotSent,
     DeliveryDown,
     DeliveryProblem,
+    AutoReceiveSetup,
     /// Tor for the wallet's address does not work.
     AddressTor,
     /// A payment sent to an address through Tor did not get through.
@@ -1093,6 +1096,9 @@ pub(crate) fn troubles(f: &Facts) -> Vec<Trouble> {
             out.push(one(Kind::DeliveryProblem, &f.transport.problem));
         }
     }
+    if !f.auto_receive_error.is_empty() {
+        out.push(one(Kind::AutoReceiveSetup, &f.auto_receive_error));
+    }
     if f.onion.configured && f.onion.phase == "failed" {
         out.push(one(Kind::AddressTor, &f.onion.problem));
     }
@@ -1147,6 +1153,10 @@ pub(crate) fn words(kind: Kind) -> (&'static str, &'static str) {
         Kind::DeliveryProblem => (
             tr("Message delivery is hindered", "Доставке сообщений что-то мешает"),
             tr("The delivery server or Tor does not answer. Sending is retried; a payment can go by hand meanwhile.", "Не отвечает сервер доставки или Tor. Отправка повторяется; платёж пока можно передать вручную."),
+        ),
+        Kind::AutoReceiveSetup => (
+            tr("Automatic receive could not be enabled", "Не удалось включить автоприём"),
+            tr("The wallet could not save the setting. Check access to the wallet files. Incoming payments can still be approved manually.", "Кошелёк не смог сохранить настройку. Проверьте доступ к файлам кошелька. Входящие платежи можно принять вручную."),
         ),
         Kind::AddressTor => (
             tr("Tor for your address does not work", "Tor для вашего адреса не работает"),
@@ -1585,12 +1595,14 @@ mod tests {
         let mut f = at_tip();
         f.chain.problem = "headers verified to 10; blocks applied to the tip, 10".into();
         assert!(troubles(&f).is_empty());
+        f.auto_receive_error = "could not write the wallet journal".into();
+        assert_eq!(troubles(&f), vec![Trouble { kind: Kind::AutoReceiveSetup, detail: f.auto_receive_error }]);
     }
 
     /// Every trouble has a name and a line of help, in both languages.
     #[test]
     fn every_trouble_has_help() {
-        for kind in [Kind::NoAnswer, Kind::NoChain, Kind::ChainDown, Kind::NotSent, Kind::DeliveryDown, Kind::DeliveryProblem] {
+        for kind in [Kind::NoAnswer, Kind::NoChain, Kind::ChainDown, Kind::NotSent, Kind::DeliveryDown, Kind::DeliveryProblem, Kind::AutoReceiveSetup] {
             let (what, help) = words(kind);
             assert!(!what.is_empty() && help.len() > 20 && help.ends_with('.'), "{kind:?}");
         }

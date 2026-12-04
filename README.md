@@ -1,32 +1,39 @@
 <p align="center"><b>English</b> · <a href="README.ru.md">Русский</a> · <a href="https://danilagrinrus.github.io/GrinSight/en/">Website</a> · <a href="https://t.me/grinsightwallet">Telegram</a></p>
 
-# GrinSight 0.5.0
+# GrinSight 0.5.1
 
 A light Grin wallet that verifies the chain itself, on your device. It checks the headers and their proof of work, the history before its starting point (by sampling the accumulated work, after the FlyClient scheme), the state your coins depend on, and every new block. Public nodes of different operators confirm the tip. No full node of your own, and no change to Grin's consensus.
 
 <p align="center">
-  <img src="site/shot-main-en.png" width="800" alt="GrinSight 0.5.0 main window in the Instrument theme, with sample data">
+  <img src="site/shot-main-en.png" width="800" alt="GrinSight 0.5.1 main window in the Instrument theme, with sample data">
 </p>
 
 ## Download
 
 | System | Package |
 |---|---|
-| Windows 10/11 x64 | [Installer](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.0/GrinSight-0.5.0-windows-x64-setup.exe) · [Portable](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.0/GrinSight-0.5.0-windows-x64-portable.exe) |
-| macOS 11+, Apple silicon and Intel (the last release for Intel), no Tor bridges | [DMG](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.0/GrinSight-0.5.0-macos-universal.dmg) |
-| Linux x86_64, glibc 2.28+ | [.deb](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.0/GrinSight-0.5.0-linux-amd64.deb) · [.rpm](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.0/GrinSight-0.5.0-linux-x86_64.rpm) · [.tar.gz](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.0/GrinSight-0.5.0-linux-x86_64.tar.gz) |
-| Android 8+, arm64 | [APK](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.0/GrinSight-0.5.0-android-arm64.apk) |
+| Windows 10/11 x64 | [Installer](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.1/GrinSight-0.5.1-windows-x64-setup.exe) · [Portable](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.1/GrinSight-0.5.1-windows-x64-portable.exe) |
+| macOS 11+, Apple silicon and Intel, no Tor bridges | [DMG](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.1/GrinSight-0.5.1-macos-universal.dmg) |
+| Linux x86_64, glibc 2.28+ | [.deb](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.1/GrinSight-0.5.1-linux-amd64.deb) · [.rpm](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.1/GrinSight-0.5.1-linux-x86_64.rpm) · [.tar.gz](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.1/GrinSight-0.5.1-linux-x86_64.tar.gz) |
+| Android 8+, arm64 | [APK](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.1/GrinSight-0.5.1-android-arm64.apk) |
 
-[All release files](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.0) · [SHA256SUMS.txt](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.0/SHA256SUMS.txt) · [SHA256SUMS.txt.sig](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.0/SHA256SUMS.txt.sig) · [Source at the tag](https://github.com/DanilaGrinRus/GrinSight/archive/refs/tags/v0.5.0.zip)
+[All release files](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.1) · [SHA256SUMS.txt](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.1/SHA256SUMS.txt) · [SHA256SUMS.txt.sig](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.1/SHA256SUMS.txt.sig) · [Source at the tag](https://github.com/DanilaGrinRus/GrinSight/archive/refs/tags/v0.5.1.zip)
 
 The packages carry no Microsoft or Apple certificate, so Windows warns about an unknown publisher. The SHA-256 list is signed with the author's Ed25519 key. In-app updates are off: install the new version over the old one, the wallet and its history stay. The APK has the same signature as earlier releases.
 
-## New in 0.5.0
+## New in 0.5.1
+
+- **Receiving by itself.** Unattended receive is on by default, so payments by Tor and Nostr arrive with the window closed on a phone; switching it off is kept.
+- **GlauxMail without Tor and without typing an address.** The wallet finds how it can be reached: a port on the router (UPnP, NAT-PMP), IPv6, the local network, and NAT punching over UDP agreed through Nostr. On every system now.
+- **Main window.** The chat and the exchange are tabs of one block; a tile with the GRIN price opens the board, the exchange and the swaps. Contacts with new messages are lit with their count.
+- **Send form:** nine places at most, "Send all", a percentage, 10 % and 25 %. The card and QR "To a file" go through "Save as".
+- **Chain:** an unreadable segment is asked elsewhere instead of stopping the archive; a sleep of the computer does not drop the peers.
+
+## Earlier: 0.5.0
 
 - **Contacts.** A payment a contact sent stands in the conversation with them. A contact card is a short text, `grinsight:contact?…`, passed as text, a file or a QR code, without the website. The message key (npub) can be carried to another wallet, for the password.
 - **Board.** Replies not yet seen are counted on the board's tile, its tab and the listing; on Android a notice says one came.
 - **Sharper text** on Windows, Linux and macOS, and "Compare the check code" opens the check itself.
-- **macOS:** 0.5.0 is the last release for Intel Macs; the next ones are for Apple silicon only.
 
 ## Earlier: 0.4.9, 0.4.9A, 0.4.9B and 0.4.9C
 
@@ -41,7 +48,7 @@ The packages carry no Microsoft or Apple certificate, so Windows warns about an 
 - **Exchange through OrkoSwap** (off by default). 2FA sign-in, an order book, limit orders that can be cancelled, deposits and withdrawals as wallet payments. The exchange is reached over Tor; a wallet that works without Tor reaches it directly only with a permission of its own. Funds stay with the exchange during a deal; this is not an atomic swap.
 - **Other coins** (off by default). TRON and Solana receiving addresses from the same 24 words.
 
-[Release notes](Documents/RELEASE-0.5.0.md)
+[Release notes](Documents/RELEASE-0.5.1.md)
 
 ## How to use it
 

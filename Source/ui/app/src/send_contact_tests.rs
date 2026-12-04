@@ -336,6 +336,10 @@ fn fee_controls_and_preview_fit_phone_and_require_a_quote() -> Result<(), Box<dy
         screen.draw(width, height);
         for id in [
             "SendSheet::send-amount-field",
+            "SendSheet::send-share-field",
+            "SendSheet::send-share-ten",
+            "SendSheet::send-share-twenty-five",
+            "SendSheet::send-all-funds",
             "SendSheet::send-fee-summary",
             "SendSheet::send-includes-fee-toggle",
             "SendSheet::send-auto-fee-toggle",
@@ -378,5 +382,57 @@ fn fee_controls_and_preview_fit_phone_and_require_a_quote() -> Result<(), Box<dy
     screen.draw(width, height);
     assert!(app.get_send_auto_fee());
     assert!(!app.get_send_includes_fee());
+    Ok(())
+}
+
+#[test]
+fn typing_and_share_controls_fill_the_amount_without_submitting() -> Result<(), Box<dyn std::error::Error>> {
+    use slint::platform::PointerEventButton;
+    use std::cell::Cell;
+
+    let screen = Screen::new()?;
+    let app = screen.show(true, 390, 900)?;
+    slint::select_bundled_translation("")?;
+    app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Instrument);
+    app.set_nostr_on(true);
+    app.set_send_to(0);
+    app.set_balance("8.312879942".into());
+    crate::live::wire_test_send_amounts(&app);
+    let submitted = Rc::new(Cell::new(false));
+    let record = submitted.clone();
+    app.on_send_prepare(move |_, _, _, _| record.set(true));
+    screen.draw(390, 900);
+
+    let input = ElementHandle::find_by_accessible_label(&app, "Amount, GRIN")
+        .find(|field| field.accessible_role() == Some(AccessibleRole::TextInput))
+        .ok_or_else(|| TestFailure::new(format_args!("The amount input is missing")))?;
+    let corner = input.absolute_position();
+    let position = LogicalPosition::new(corner.x + 10., corner.y + input.size().height / 2.);
+    let view = screen.window.window();
+    let button = PointerEventButton::Left;
+    view.dispatch_event(WindowEvent::PointerMoved { position });
+    view.dispatch_event(WindowEvent::PointerPressed { position, button });
+    view.dispatch_event(WindowEvent::PointerReleased { position, button });
+    for letter in "0,1325124855".chars() {
+        let text: SharedString = letter.to_string().into();
+        view.dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+        view.dispatch_event(WindowEvent::KeyReleased { text });
+    }
+    assert_eq!(app.get_send_amount().as_str(), "0,132512485");
+
+    element(&app, "SendSheet::send-share-ten")?.invoke_accessible_default_action();
+    assert_eq!(app.get_send_amount().as_str(), "0.831287994");
+    element(&app, "SendSheet::send-share-twenty-five")?.invoke_accessible_default_action();
+    assert_eq!(app.get_send_amount().as_str(), "2.078219985");
+    element(&app, "SendSheet::send-all-funds")?.invoke_accessible_default_action();
+    assert_eq!(app.get_send_amount().as_str(), "8.312879942");
+    assert!(app.get_send_includes_fee());
+    assert!(!app.get_send_quote_ready());
+    assert!(!submitted.get());
+    assert!(!app.invoke_use_send_share("101".into()));
+    assert!(app.get_send_amount().is_empty());
+    app.set_picked_sum("4.00".into());
+    assert!(app.invoke_use_send_share("37,5".into()));
+    assert_eq!(app.get_send_amount().as_str(), "1.50");
     Ok(())
 }

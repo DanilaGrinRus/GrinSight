@@ -451,6 +451,12 @@ pub struct Bridge<D: Dir, G: Guard, K: Keychain> {
     /// Slates cross the bridge as Slatepack text instead of going through
     /// the `SlateCodec` port.
     slatepack: bool,
+    /// 0.5.1: switch unattended receive on by itself for a profile whose
+    /// owner never chose. The product sets it; tests choose for themselves.
+    auto_receive_default: bool,
+    /// A failed default-setting write is retried at most once per interval.
+    auto_receive_failure: Option<(Instant, Fail)>,
+    auto_receive_failure_notice: bool,
     /// Where verified blocks come from, if the host has a chain layer.
     feed: Option<Box<dyn ChainFeed>>,
     /// A rollback below the journal floor needs a fresh verified anchor.
@@ -528,6 +534,9 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             message_wait: BTreeMap::new(),
             phrases: contact_phrase::Phrases::default(),
             slatepack: false,
+            auto_receive_default: false,
+            auto_receive_failure: None,
+            auto_receive_failure_notice: false,
             feed: None,
             awaiting_chain_anchor: false,
             chain_sync_tail: None,
@@ -584,24 +593,37 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     /// its identity or network changes. While the wallet has no identity
     /// there is no transport. A transport given in [`Ports::mailbox`] is replaced.
     pub fn set_mailbox_factory(&mut self, factory: ports::MailboxFactory) {
-        self.replace_nostr(Some(factory), || true);
+        self.stop_nostr();
+        self.install_nostr(Some(factory));
     }
 
-    fn replace_nostr(
+    /// Retire both relay clients before checking consent for their replacements.
+    pub fn replace_nostr(
         &mut self,
         factory: Option<ports::MailboxFactory>,
+        signal: Option<ports::MailboxFactory>,
         still_allowed: impl FnOnce() -> bool,
     ) -> bool {
+        if let Some(glaux) = self.mailboxes.glaux.as_mut() {
+            glaux.replace_signal_factory(None);
+        }
         self.stop_nostr();
         let allowed = still_allowed();
-        self.factory = factory.filter(|_| allowed);
         if allowed {
-            self.start_nostr();
+            if let (Some(glaux), Some(signal)) = (self.mailboxes.glaux.as_mut(), signal) {
+                glaux.replace_signal_factory(Some(signal));
+            }
         }
+        self.install_nostr(factory.filter(|_| allowed));
+        allowed
+    }
+
+    fn install_nostr(&mut self, factory: Option<ports::MailboxFactory>) {
+        self.factory = factory;
+        self.start_nostr();
         if self.mailboxes.nostr.is_none() {
             self.phrases.clear_transport();
         }
-        allowed
     }
 
     /// Give the session an independent GlauxMail transport.
@@ -728,6 +750,12 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     /// transport encrypts it, a user pasting it by hand should know.
     pub fn set_slatepack(&mut self, on: bool) {
         self.slatepack = on;
+    }
+
+    /// Unattended receive is on by default: switched on as soon as the
+    /// chain can authenticate range proofs, unless the owner chose.
+    pub fn set_auto_receive_default(&mut self, on: bool) {
+        self.auto_receive_default = on;
     }
 
     fn decode_text(&mut self, text: &str) -> Result<Vec<u8>, String> {
@@ -972,6 +1000,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 "r_undo": fly_paycore_wallet::R_UNDO,
                 "tip_height": self.core.tip_height(),
                 "auto_receive_since": self.core.auto_receive_since(),
+                "auto_receive_error": self.auto_receive_failure.as_ref().map(|(_, error)| &error.reason),
             })),
             "paycore.balance" => Ok(self.balance_json()),
             "paycore.address" => Ok(json!({ "address": hex(&self.core.receive_address()?) })),
@@ -1480,7 +1509,11 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     .conversations()
                     .into_iter()
                     .map(|(key, count, at, out)| {
-                        json!({ "key": hex(&key), "count": count, "last_at": at, "last_dir": if out { "out" } else { "in" } })
+                        json!({
+                            "key": hex(&key), "count": count, "last_at": at,
+                            "last_dir": if out { "out" } else { "in" },
+                            "received_in_session": self.core.received_in_session(&key),
+                        })
                     })
                     .collect();
                 Ok(json!({ "conversations": list }))
@@ -1523,6 +1556,12 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 let archived = mailbox.archive_damaged()
                     .map_err(|why| fail(-32035, "glaux_refused", &why))?;
                 Ok(json!({ "archived": archived, "status": mailbox.status() }))
+            }
+            "host.glaux.stun" => {
+                let mailbox = self.mailboxes.glaux.as_mut().ok_or_else(no_mailbox)?;
+                mailbox.set_stun(p.text("servers")?)
+                    .map_err(|why| fail(-32035, "glaux_refused", &why))?;
+                Ok(mailbox.status())
             }
             "host.glaux.configure" => {
                 let mailbox = self.mailboxes.glaux.as_mut().ok_or_else(no_mailbox)?;
@@ -1765,6 +1804,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 };
                 let authenticated = self.ports.chain.rangeproofs_authenticated();
                 self.core.set_auto_receive(on, authenticated)?;
+                self.auto_receive_failure = None;
+                self.auto_receive_failure_notice = false;
                 Ok(json!({ "auto_receive_since": self.core.auto_receive_since() }))
             }
             "paycore.receive.status" => {
@@ -2352,9 +2393,35 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         }
     }
 
+    fn try_default_auto_receive(&mut self) {
+        // 0.5.1: unattended receive is on by default. A profile whose owner
+        // never chose gets it as soon as the chain can authenticate range
+        // proofs; the owner can switch it off, and that choice stays.
+        if self.auto_receive_default
+            && !self.core.auto_receive_chosen()
+            && self.core.auto_receive_since().is_none()
+            && self.ports.chain.rangeproofs_authenticated()
+        {
+            const RETRY: Duration = Duration::from_secs(30);
+            if self.auto_receive_failure.as_ref().is_some_and(|(at, _)| at.elapsed() < RETRY) {
+                return;
+            }
+            if let Err(error) = self.core.set_auto_receive(true, true) {
+                let mut failure = Fail::from(error);
+                failure.reason = format!("automatic receive setup failed: {}", failure.reason);
+                self.auto_receive_failure = Some((Instant::now(), failure));
+                self.auto_receive_failure_notice = true;
+                return;
+            }
+        }
+        self.auto_receive_failure = None;
+        self.auto_receive_failure_notice = false;
+    }
+
     /// Take messages from the transport. Everything here is untrusted input
     /// from the network; see the limits at the top of this file.
     fn delivery_receive(&mut self) -> Result<Value, Fail> {
+        self.try_default_auto_receive();
         if let Some(time) = self.ports.clock.confirmed_time() {
             if let Some(glaux) = self.mailboxes.glaux.as_mut() {
                 glaux.note_confirmed_time(time);

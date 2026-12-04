@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 import time
 
-from check_import_and_sync import Host, portable_program, require
+from check_import_and_sync import Host, check_file_start_refused, portable_program, require
 from upgrade_window import observe_window
 
 
@@ -67,10 +67,9 @@ def run(args, root):
         wallet.call("host.profile.create", dict(network="main", password=password))
         if args.point:
             wallet.call("host.unlock", dict(password=password))
-            accepted = wallet.call("host.import_checkpoint", dict(file_path=str(args.point)))
-            require(accepted.get("imported") and accepted.get("locked"), "checkpoint did not verify")
-    log("new_empty_wallet", exe_sha256=sha(installed), point_sha256=sha(args.point) if args.point else None,
-        checkpoint=accepted["height"] if args.point else "application default", public_peers=peers)
+            check_file_start_refused(wallet, file_path=str(args.point))
+    log("new_empty_wallet", exe_sha256=sha(installed), refused_point_sha256=sha(args.point) if args.point else None,
+        checkpoint="application default", public_peers=peers)
     argv = [installed, "--guard-dir", root / "guard"]
     for peer in peers:
         argv += ["--chain-peer", peer]
@@ -88,13 +87,11 @@ def run(args, root):
         if args.inspect_details:
             require(status["details"] == status["home"] and status["details_height"] == status["home_height"],
                     "inconsistent status in Details")
-            point_prefix = ("Imported checkpoint at block ", "Импортирована точка на блоке ") if args.point else (
-                "Release starting point.", "Точка из выпуска.")
+            point_prefix = ("Release starting point.", "Точка из выпуска.")
             require(status["starting_point_detail"].startswith(point_prefix), "unexpected starting point in Details")
         else:
             require(status["details"] is None, "unexpected Details observation")
-        if not args.point:
-            log("default_point_" + label, **verify_default_point(profile))
+        log("default_point_" + label, **verify_default_point(profile))
         if args.first_language:
             chosen = result.get("language_chosen")
             require((chosen == "English") if label == "first" else (chosen is None),
@@ -113,7 +110,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--exe", required=True, type=lambda s: Path(s).resolve(strict=True))
     parser.add_argument("--point", type=lambda s: Path(s).resolve(strict=True),
-                        help="optional public checkpoint to import; default is the packaged starting point")
+                        help="also verify that this file is refused as a starting point")
     parser.add_argument("--peer", required=True, action="append")
     parser.add_argument("--exclude", action="append", default=[])
     parser.add_argument("--progress", required=True, type=Path)

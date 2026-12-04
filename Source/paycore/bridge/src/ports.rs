@@ -155,6 +155,8 @@ pub type MailboxFactory = Box<dyn FnMut(&TransportSpec) -> Result<Box<dyn Mailbo
 
 /// Local controls for the independent GlauxMail transport.
 pub trait GlauxControl: Mailbox {
+    /// Replace the Nostr signalling route, keeping direct GlauxMail available.
+    fn replace_signal_factory(&mut self, _factory: Option<MailboxFactory>) {}
     /// Close the direct listener and active exchanges before policy changes.
     fn suspend_network(&mut self) {}
     /// A payment-only TCP dial: None if absent, true when ready for the wallet to recheck.
@@ -182,6 +184,11 @@ pub trait GlauxControl: Mailbox {
     /// Preserve unreadable inbox records outside the active delivery queue.
     fn archive_damaged(&mut self) -> Result<usize, String> {
         Err("GlauxMail inbox is unavailable".into())
+    }
+    /// Use the owner's STUN servers ("host:port", comma-separated; empty
+    /// for the public ones).
+    fn set_stun(&mut self, _servers: &str) -> Result<(), String> {
+        Err("GlauxMail STUN settings are unavailable".into())
     }
     /// Configure the listener and the address included in invitations.
     fn configure(&mut self, enabled: bool, listen: &str, advertise: &str) -> Result<(), String>;

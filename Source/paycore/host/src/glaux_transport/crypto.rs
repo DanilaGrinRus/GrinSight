@@ -229,6 +229,8 @@ pub(super) struct Contact {
     pub verify: VerifyingKey,
     pub encrypt: x25519::Recipient,
     pub endpoint: SocketAddr,
+    /// More signed addresses of the same contact, tried after the first.
+    pub also: Vec<SocketAddr>,
 }
 pub(super) type Contacts = BTreeMap<[u8; 32], Contact>;
 pub(super) struct Opened {

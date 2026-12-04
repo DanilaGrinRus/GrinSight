@@ -1167,19 +1167,22 @@ impl Host {
             )).transpose();
             match factory {
                 Ok(factory) => {
+                    let signal = next.enabled.then(|| session::signal_factory(
+                        &self.places.profile, &wallet.instance, &next.launcher,
+                    )).flatten();
                     let recheck = next.enabled;
                     let profile = self.places.profile.clone();
                     let approved = next.preferences.clone();
                     // The old helper may be completing a network request. Read
                     // the file again after it has stopped and before opening a
                     // connection on the saved route.
-                    stale = !wallet.runner.replace_nostr(factory, move || {
+                    stale = !wallet.runner.replace_nostr(factory, signal, move || {
                         !recheck || saved_relay_preferences(&profile) == approved
                     })?;
                     next.enabled &= !stale;
                 }
                 Err(error) => {
-                    wallet.runner.replace_nostr(None, || true)?;
+                    wallet.runner.replace_nostr(None, None, || true)?;
                     next.enabled = false;
                     self.places.nostr = Some(next);
                     return Err(error.into());
@@ -1289,6 +1292,11 @@ impl Host {
         let outcome = slot.lock().ok().and_then(|mut s| s.take());
         match (started, outcome) {
             (Ok(runner), Some(Ok(opened))) => {
+                if opened.nostr_settings_changed {
+                    if let Some(nostr) = self.places.nostr.as_mut() {
+                        nostr.enabled = false;
+                    }
+                }
                 self.runner = Some(OpenWallet {
                     runner, lease, network, instance, short_password: short_password(&p.password),
                     own_point: opened.own_point,

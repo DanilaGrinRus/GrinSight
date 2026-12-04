@@ -7,6 +7,7 @@ pub fn has_wallet_reference(text: &str) -> bool {
         "npub1",
         "glaux2:",
         "glaux3:",
+        "glaux4:",
         "grinsight:contact?",
         "nsec1",
     ]

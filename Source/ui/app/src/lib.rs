@@ -36,6 +36,9 @@ mod checked;
 mod contact_card;
 #[cfg(target_os = "android")]
 mod contact_card_android;
+mod export;
+#[cfg(target_os = "android")]
+mod export_android;
 mod files;
 mod screen_guard;
 mod wallets;
@@ -708,7 +711,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
 /// The scripts that pack the Windows installer, the APK and the Linux and
 /// macOS packages read it here, so the window and the package it came in
 /// cannot name different versions.
-pub const APP_VERSION: &str = "0.5.0";
+pub const APP_VERSION: &str = "0.5.1";
 
 /// Shows the synchronisation block and the troubles of this session.
 pub(crate) fn show_sync(app: &App, facts: &sync::Facts, journal: &sync::Journal) {
@@ -788,6 +791,7 @@ fn sample_facts() -> sync::Facts {
         chain: sync::Part { problem: "headers verified to 4118626 from a release starting point: public nodes of two operators named it when it was made (4115520); blocks applied to the tip, 4118626; the tip is confirmed by public nodes".into(), ..part("ready") },
         checkpoint: Default::default(),
         transport: part("ready"),
+        auto_receive_error: String::new(),
         onion: part("listening"),
         onion_failed: Vec::new(),
         state: Some("at_tip".into()),
@@ -865,7 +869,7 @@ fn fill_sample(app: &App) {
         Contact { initial: tr("P", "П").into(), name: name(tr("Paul", "Павел")), last: tr("Thanks, it arrived", "Спасибо, дошло").into(), attention: false, traded: true, checked: true, mismatch: false, phrase: 0, peer_check_hint: false, time: tr("1 h ago", "1 ч назад").into(), unread: 2 },
         Contact { initial: tr("C", "К").into(), name: name(tr("“Coffee shop”", "«Кофейня»")), last: tr("invoice paid", "счёт оплачен").into(), attention: false, traded: false, checked: false, mismatch: false, phrase: 0, peer_check_hint: false, time: "21.11.2026".into(), unread: 0 },
     ]));
-    app.set_recent_contacts(model(vec![1, 0]));
+    app.set_recent_contacts(model(vec![1, 0, 2]));
     app.set_ops(model(vec![
         Op { who: name(tr("Anna", "Аня")), sub: tr("waiting for your signature", "ждёт вашей подписи").into(), amount: format!("−{}", amount(NANO / 2)).into(), tone: 2, show: true, cancel: 0, cancelled: false },
         Op { who: tr("Incoming", "Входящий").into(), sub: tr("in the network, waiting for a block", "в сети, ждёт блока").into(), amount: format!("+{}", amount(60_000_000)).into(), tone: 2, show: false, cancel: 0, cancelled: false },
@@ -1246,6 +1250,7 @@ fn android_main(app: slint::android::AndroidApp) {
     let data = app.internal_data_path();
     if let Some(data) = data.clone() {
         contact_card_android::init(data.clone());
+        export_android::init(data.clone());
         screen_guard::init(data);
     }
     if slint::android::init(app).is_err() {
@@ -1681,6 +1686,43 @@ mod snapshot {
                 market.set_panel(2);
                 shot("exchange-summary")?;
                 market.set_panel(panel);
+                // 0.5.1: the price tile and the modules window
+                market.set_price_line("GRIN · 0.0213 USDT".into());
+                market.set_modules_open(true);
+                market.set_modules_view(1);
+                shot("modules-board")?;
+                market.set_modules_view(2);
+                shot("modules-exchange")?;
+                market.set_modules_open(false);
+                shot("price-tile")?;
+                // GlauxMail finding its own address: the router opened a
+                // port, then only the local network is found.
+                {
+                    let glaux = app.global::<ui::Glaux>();
+                    glaux.set_available(true);
+                    glaux.set_known(true);
+                    glaux.set_enabled(true);
+                    glaux.set_auto(true);
+                    glaux.set_listen("0.0.0.0:41873".into());
+                    glaux.set_reach("router".into());
+                    glaux.set_advertise("203.0.113.7:41873".into());
+                    glaux.set_also("[2a01:4f8:c0c:1::7]:41873".into());
+                    glaux.set_punch("ready".into());
+                    glaux.set_outside_udp("203.0.113.7:52011".into());
+                    app.set_sheet(18);
+                    shot("glaux-router")?;
+                    glaux.set_reach("local".into());
+                    glaux.set_advertise("192.168.1.20:41873".into());
+                    glaux.set_also("".into());
+                    glaux.set_carrier_nat(true);
+                    shot("glaux-local")?;
+                    glaux.set_enabled(false);
+                    glaux.set_auto(false);
+                    glaux.set_carrier_nat(false);
+                    glaux.set_listen("".into());
+                    shot("glaux-off")?;
+                    app.set_sheet(0);
+                }
                 market.set_exchange_open(true);
                 shot("exchange")?;
                 market.set_book_folded(true);
@@ -2785,11 +2827,17 @@ mod scenario {
         run.check("all contacts are deleted", none, &format!("{:?}", names(&app)));
         run.check("with the contacts their windows go", apart() == 0, &apart().to_string());
 
-        // ---- O61: a QR code as a picture in the wallet's folder
-        let said = files.invoke_save_qr(mine.as_str().into()).to_string();
+        // ---- O61, 0.5.1: a QR code as a picture where the owner chooses (here: a folder of the run)
+        let exports = std::env::temp_dir().join(format!("grinsight-scenario-exports-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&exports);
+        crate::export::use_folder(exports.clone());
+        files.invoke_export("qr".into(), mine.as_str().into());
+        let said = files.get_export_note().to_string();
         let picture = said.strip_prefix("Сохранено: ").map(|p| std::fs::read(p).unwrap_or_default()).unwrap_or_default();
-        run.check("the QR code of the address is saved as a PNG picture", said.contains("qr-") && said.ends_with(".png") && picture.starts_with(&[0x89, b'P', b'N', b'G']), &said);
-        run.check("no picture of a text too long for a code, and a picture is not offered as a text", files.invoke_save_qr("a".repeat(3000).into()) == "Нет QR-кода для сохранения" && files.invoke_list().row_count() == 1, "");
+        run.check("the QR code of the address is saved as a PNG picture", said.ends_with(".png") && picture.starts_with(&[0x89, b'P', b'N', b'G']), &said);
+        files.invoke_export("qr".into(), "a".repeat(3000).into());
+        run.check("no picture of a text too long for a code, and a picture is not offered as a text", files.get_export_note() == "Сохранять нечего" && files.invoke_list().row_count() == 1, &files.get_export_note());
+        let _ = std::fs::remove_dir_all(&exports);
 
         // ---- K196 in the window: the outputs, collecting, small ones with payments
         app.set_sheet(13);

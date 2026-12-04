@@ -668,24 +668,4 @@ mod tests {
         assert!(open(&other_key, &identity, &record, 1000).is_err());
         Ok(())
     }
-
-    #[cfg(windows)]
-    #[cfg(feature = "windows-vault-queue-research")]
-    #[tokio::test]
-    async fn vault_opened_synthetic_wallet_recovers_queue_key() -> TestResult {
-        use fly_vault_research::{Network as VaultNetwork, WalletIdentity};
-        let (identity, prepared) = fixture().await?;
-        let vault_id = WalletIdentity { network: VaultNetwork::Floonet, wallet_id: identity.wallet_id };
-        let seed = Zeroizing::new([0x42u8; 16]);
-        let container = fly_vault_research::seal(&*seed, "synthetic-password", &vault_id).checked()?;
-        assert!(fly_vault_research::open(&container, "wrong-password", &vault_id).is_err());
-        let unlocked = fly_vault_research::open(&container, "synthetic-password", &vault_id).checked()?;
-        let key = QueueKey::derive_from_wallet_entropy(&unlocked, &identity).checked()?;
-        let record = seal(&key, &identity, &prepared, 1000).checked()?;
-        drop(key); drop(unlocked);
-        let reopened = fly_vault_research::open(&container, "synthetic-password", &vault_id).checked()?;
-        let key = QueueKey::derive_from_wallet_entropy(&reopened, &identity).checked()?;
-        assert_eq!(open(&key, &identity, &record, 1000).checked()?.event.id, prepared.event.id);
-        Ok(())
-    }
 }

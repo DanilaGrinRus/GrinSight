@@ -1,32 +1,39 @@
 <p align="center"><a href="README.md">English</a> · <b>Русский</b> · <a href="https://danilagrinrus.github.io/GrinSight/">Сайт</a> · <a href="https://t.me/grinsightwallet">Telegram</a></p>
 
-# GrinSight 0.5.0
+# GrinSight 0.5.1
 
 Лёгкий кошелёк Grin, который сам проверяет цепь на вашем устройстве. Он проверяет заголовки и доказательство работы, историю до точки старта (выборкой по накопленной работе, по схеме FlyClient), состояние, от которого зависят ваши монеты, и каждый новый блок. Вершину подтверждают публичные ноды разных операторов. Своя полная нода не нужна, консенсус Grin не меняется.
 
 <p align="center">
-  <img src="site/shot-main-ru.png" width="800" alt="Главное окно GrinSight 0.5.0 в теме «Прибор», учебные данные">
+  <img src="site/shot-main-ru.png" width="800" alt="Главное окно GrinSight 0.5.1 в теме «Прибор», учебные данные">
 </p>
 
 ## Скачать
 
 | Система | Пакет |
 |---|---|
-| Windows 10/11 x64 | [Установщик](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.0/GrinSight-0.5.0-windows-x64-setup.exe) · [Переносная версия](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.0/GrinSight-0.5.0-windows-x64-portable.exe) |
-| macOS 11+, Apple silicon и Intel (последний выпуск для Intel), без мостов Tor | [DMG](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.0/GrinSight-0.5.0-macos-universal.dmg) |
-| Linux x86_64, glibc 2.28+ | [.deb](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.0/GrinSight-0.5.0-linux-amd64.deb) · [.rpm](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.0/GrinSight-0.5.0-linux-x86_64.rpm) · [.tar.gz](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.0/GrinSight-0.5.0-linux-x86_64.tar.gz) |
-| Android 8+, arm64 | [APK](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.0/GrinSight-0.5.0-android-arm64.apk) |
+| Windows 10/11 x64 | [Установщик](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.1/GrinSight-0.5.1-windows-x64-setup.exe) · [Переносная версия](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.1/GrinSight-0.5.1-windows-x64-portable.exe) |
+| macOS 11+, Apple silicon и Intel, без мостов Tor | [DMG](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.1/GrinSight-0.5.1-macos-universal.dmg) |
+| Linux x86_64, glibc 2.28+ | [.deb](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.1/GrinSight-0.5.1-linux-amd64.deb) · [.rpm](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.1/GrinSight-0.5.1-linux-x86_64.rpm) · [.tar.gz](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.1/GrinSight-0.5.1-linux-x86_64.tar.gz) |
+| Android 8+, arm64 | [APK](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.1/GrinSight-0.5.1-android-arm64.apk) |
 
-[Все файлы выпуска](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.0) · [SHA256SUMS.txt](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.0/SHA256SUMS.txt) · [SHA256SUMS.txt.sig](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.0/SHA256SUMS.txt.sig) · [Исходники тега](https://github.com/DanilaGrinRus/GrinSight/archive/refs/tags/v0.5.0.zip)
+[Все файлы выпуска](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.1) · [SHA256SUMS.txt](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.1/SHA256SUMS.txt) · [SHA256SUMS.txt.sig](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.1/SHA256SUMS.txt.sig) · [Исходники тега](https://github.com/DanilaGrinRus/GrinSight/archive/refs/tags/v0.5.1.zip)
 
 Пакеты не подписаны сертификатами Microsoft и Apple, поэтому Windows покажет «неизвестный издатель». Список SHA-256 подписан ключом Ed25519 автора. Встроенное обновление отключено: ставьте новую версию поверх старой, кошелёк и история сохранятся. Подпись APK та же, что у прежних выпусков.
 
-## Что нового в 0.5.0
+## Что нового в 0.5.1
+
+- **Приём сам.** Автоприём включён по умолчанию, поэтому платежи по Tor и Nostr приходят и при свёрнутом окне на телефоне; выключение запоминается.
+- **GlauxMail без Tor и без ручного адреса.** Кошелёк сам находит, как до него дозвониться: порт на роутере (UPnP, NAT-PMP), IPv6, локальная сеть и пробивка NAT по UDP с договорённостью через Nostr. Теперь на всех системах.
+- **Главный экран.** Переписка и биржа — вкладки одного блока; плитка с ценой GRIN открывает доску, биржу и свопы. Контакты с новыми сообщениями подсвечены с их числом.
+- **Форма отправки:** не больше девяти знаков, «Отправить всё», процент, 10 % и 25 %. Визитка и QR «В файл» — через «Сохранить как».
+- **Цепь:** нечитаемый кусок запрашивается у другого пира, а не останавливает архив; сон компьютера не отключает пиров.
+
+## Раньше: 0.5.0
 
 - **Контакты.** Платёж, присланный контактом, стоит в переписке с ним. Визитка — короткий текст `grinsight:contact?…`, передаётся текстом, файлом или QR-кодом, без сайта. Ключ сообщений (npub) можно перенести в другой кошелёк по паролю.
 - **Доска.** Непросмотренные ответы считаются на плитке доски, на её вкладке и у объявления; на Android приходит уведомление.
 - **Текст чётче** на Windows, Linux и macOS, а «Сверить код» открывает саму сверку.
-- **macOS:** 0.5.0 — последний выпуск для Mac с Intel; следующие — только для Apple silicon.
 
 ## Раньше: 0.4.9, 0.4.9A, 0.4.9B и 0.4.9C
 
@@ -41,7 +48,7 @@
 - **Обмен через OrkoSwap** (выключен по умолчанию). Вход с 2FA, стакан, лимитные ордера, которые можно снять, ввод и вывод обычными платежами кошелька. Связь с биржей идёт через Tor; кошелёк, работающий без Tor, ходит к ней напрямую только с отдельным разрешением. На время сделки деньги у биржи, это не атомарный обмен.
 - **Другие монеты** (выключены по умолчанию). Адреса для приёма TRON и Solana из тех же 24 слов.
 
-[Заметки к выпуску](Documents/RELEASE-0.5.0.md)
+[Заметки к выпуску](Documents/RELEASE-0.5.1.md)
 
 ## Как пользоваться
 

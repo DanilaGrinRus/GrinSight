@@ -447,6 +447,8 @@ mod inbox_recovery_tests {
             key: receiver.key(),
             recipient: receiver.recipient(),
             endpoint: SocketAddr::from(([127, 0, 0, 1], 1234)),
+            also: Vec::new(),
+            signal: None,
         };
         let peers = contacts(&sender, vec![peer]).map_err(io::Error::other)?;
         sender.data_at(

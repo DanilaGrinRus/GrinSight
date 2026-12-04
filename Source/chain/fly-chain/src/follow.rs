@@ -319,10 +319,10 @@ impl Follow {
     /// the state stands at the tip of the header chain and no node claims
     /// more.
     pub fn step(&mut self, at: Option<Tip>, chain: &HeaderChain, at_tip: bool) -> Result<Step, Unknown> {
-        self.step_with_displaced_archive(at, chain, at_tip, None)
+        self.step_with_recovery(at, chain, at_tip, None)
     }
 
-    pub(crate) fn step_with_displaced_archive(&mut self, at: Option<Tip>, chain: &HeaderChain, at_tip: bool, displaced: Option<(Tip, Tip)>) -> Result<Step, Unknown> {
+    pub(crate) fn step_with_recovery(&mut self, at: Option<Tip>, chain: &HeaderChain, at_tip: bool, recovery: Option<CursorRecovery>) -> Result<Step, Unknown> {
         if !self.on_chain(chain) {
             return Err(Unknown);
         }
@@ -340,11 +340,17 @@ impl Follow {
             });
         }
         if at.height > ours {
-            // A shorter, heavier branch can cross the old archive. An
-            // archive awaiting its header is not evidence of that switch.
-            if at_tip && displaced.is_some_and(|(cursor, old)| cursor == at && at.height >= old.height
-                && chain.hash_at(old.height).is_some_and(|hash| hash != old.hash)) {
-                return Ok(Step::Reanchor(anchor));
+            // Only a verified switch away from an exact former cursor can
+            // move a wallet above the current applied height backwards.
+            if at_tip {
+                if let Some(recovery) = recovery.filter(|saved| saved.matches(at, chain)) {
+                    return Ok(match recovery {
+                        CursorRecovery::Shared { ancestor, .. } if ancestor.height >= anchor.height => {
+                            Step::Rollback { to: ancestor.height }
+                        }
+                        _ => Step::Reanchor(anchor),
+                    });
+                }
             }
             return Err(Unknown);
         }
@@ -372,6 +378,26 @@ impl Follow {
         let before = compacted.or_else(|| verified(chain, at.height)).ok_or(Unknown)?;
         let block = self.blocks.read(height).ok().flatten().ok_or(Unknown)?;
         facts(&block, &before).map(|facts| Step::Block(Box::new(facts))).ok_or(Unknown)
+    }
+}
+
+/// Evidence that an exact cursor on the old branch is no longer canonical.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CursorRecovery {
+    DisplacedArchive { cursor: Tip, archive: Tip },
+    Shared { cursor: Tip, ancestor: Tip, former_next: [u8; 32] },
+}
+
+impl CursorRecovery {
+    pub(crate) fn matches(self, at: Tip, chain: &HeaderChain) -> bool {
+        match self {
+            Self::DisplacedArchive { cursor, archive } => cursor == at && at.height >= archive.height
+                && chain.hash_at(archive.height).is_some_and(|hash| hash != archive.hash),
+            Self::Shared { cursor, ancestor, former_next } => cursor == at && at.height > ancestor.height
+                && chain.hash_at(ancestor.height) == Some(ancestor.hash)
+                && ancestor.height.checked_add(1).and_then(|next| chain.hash_at(next))
+                    .is_some_and(|hash| hash != former_next),
+        }
     }
 }
 
@@ -403,10 +429,11 @@ mod tests {
         let (chain, _) = HeaderChain::open(&dir.0, Net::Automated, &record).map_err(|e| format!("{e:?}"))?;
         let mut follow = Follow::open(&dir.0, source.collect(), &chain).map_err(|e| format!("{e:?}"))?;
         assert_eq!(follow.step(Some(wallet), &chain, true), Err(Unknown));
-        assert_eq!(follow.step_with_displaced_archive(Some(wallet), &chain, true, Some((wallet, current))), Err(Unknown));
-        assert_eq!(follow.step_with_displaced_archive(Some(wallet), &chain, true, Some((current, displaced))), Err(Unknown));
-        assert_eq!(follow.step_with_displaced_archive(Some(wallet), &chain, false, Some((wallet, displaced))), Err(Unknown));
-        assert_eq!(follow.step_with_displaced_archive(Some(wallet), &chain, true, Some((wallet, displaced))), Ok(Step::Reanchor(current)));
+        let archive = |cursor, archive| Some(CursorRecovery::DisplacedArchive { cursor, archive });
+        assert_eq!(follow.step_with_recovery(Some(wallet), &chain, true, archive(wallet, current)), Err(Unknown));
+        assert_eq!(follow.step_with_recovery(Some(wallet), &chain, true, archive(current, displaced)), Err(Unknown));
+        assert_eq!(follow.step_with_recovery(Some(wallet), &chain, false, archive(wallet, displaced)), Err(Unknown));
+        assert_eq!(follow.step_with_recovery(Some(wallet), &chain, true, archive(wallet, displaced)), Ok(Step::Reanchor(current)));
         Ok(())
     }
 

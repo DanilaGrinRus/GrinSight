@@ -1,7 +1,7 @@
 """Acceptance test for Windows portable. Uses a new empty wallet, never signs or sends.
 
-The two inputs are the PUBLIC exported checkpoint and sample. The read-only
-network part starts only with --live. It writes a sanitized JSONL report.
+Verify the PUBLIC exported pair, check that a file cannot become the wallet's
+starting point, and reopen from the release point. Live sync requires --live.
 """
 import argparse
 import hashlib
@@ -93,6 +93,17 @@ class Host:
             raise
 
 
+def check_file_start_refused(wallet, **selection):
+    try:
+        wallet.call("host.import_checkpoint", selection)
+    except Refused as error:
+        if error.kind != "checkpoint_start_import_disabled":
+            raise
+    else:
+        raise AssertionError("wallet accepted a file as its starting point")
+    require(wallet.call("host.status").get("profile") == "unlocked", "refusal changed the open profile")
+
+
 def run(args, work, env):
     exe = args.exe.resolve(strict=True)
     profile = work / "wallet"
@@ -119,21 +130,9 @@ def run(args, work, env):
     with socket.socket() as offline:
         offline.bind(("127.0.0.1", 0))
         peer = f"127.0.0.1:{offline.getsockname()[1]}"
-        # Verify legacy selection, then package the public Sampled pair for
-        # transport. An offline sender cannot create a new Extended point.
-        sender_root = work / "sender"
-        sender_root.mkdir()
         bundle = work / "shared checkpoint.gshp"
-        with Host(host, chain, sender_root, env, peer) as sender:
-            sender_password = secrets.token_urlsafe()
-            sender.call("host.profile.create", {"network": "main", "password": sender_password})
-            sender.call("host.unlock", {"password": sender_password})
-            legacy = sender.call("host.import_checkpoint", {"file_path": str(point)})
-            require(legacy.get("locked") and legacy.get("hash") == block_hash, "legacy selection failed")
         subprocess.run([chain, "pack-checkpoint", "main", point, proof, bundle], check=True,
                        cwd=work, env=env, capture_output=True, timeout=45)
-        point.unlink()
-        proof.unlink()
         log("packed_existing_pair", height=height, size=bundle.stat().st_size,
             sha256=hashlib.sha256(bundle.read_bytes()).hexdigest())
         verification = subprocess.run([exe, "--verify-checkpoint", "main", bundle], capture_output=True,
@@ -143,20 +142,23 @@ def run(args, work, env):
         with Host(host, chain, work, env, peer) as wallet:
             wallet.call("host.profile.create", {"network": "main", "password": password})
             wallet.call("host.unlock", {"password": password})
-            imported = wallet.call("host.import_checkpoint", {"file_path": str(bundle)})
-            require(imported["imported"] and imported["locked"] and imported["height"] == height
-                    and imported["hash"] == block_hash and imported["samples"] > 0, "incorrect import response")
-            log("verified_and_installed", height=height, hash=block_hash, samples=imported["samples"])
-        # The recipient must no longer depend on any external source file.
+            check_file_start_refused(wallet, checkpoint_path=str(point), proof_path=str(proof))
+            check_file_start_refused(wallet, file_path=str(bundle))
+            log("file_start_refused", height=height, hash=block_hash, profile="unlocked")
+        point.unlink()
+        proof.unlink()
         bundle.unlink()
         chain_dir, = profile.glob("chain-*")
+        require(not (chain_dir / "imported-gshp1-v1").exists() and not (chain_dir / "waypoint-v1").exists(),
+                "refused file left installed checkpoint data")
+        release = json.loads((Path(__file__).resolve().parents[1] /
+                              "chain/headers/points/main.origin.json").read_bytes())
         probe = subprocess.run([chain, "headers", "--network", "main", "--data", chain_dir,
                                 "--peer", peer, "--seconds", "3"], capture_output=True, text=True,
                                encoding="utf-8", errors="replace", cwd=work, env=env, timeout=35)
-        require(probe.returncode == 1 and f"timeout: height={height} hash={block_hash} " in probe.stdout
-                and "imported" in probe.stdout.lower() and "sample" in probe.stdout.lower(),
-                "offline reopen from the imported sample failed: " + probe.stdout[-800:])
-        log("reopened_offline", height=height, hash=block_hash, original_files_absent=True)
+        require(probe.returncode == 1 and f"timeout: height={release['height']} hash={release['hash']} " in probe.stdout,
+                "offline reopen did not reach the release starting point: " + probe.stdout[-800:])
+        log("reopened_offline", height=release["height"], hash=release["hash"], source="release")
     def check_journal():
         require(not any(profile.rglob("autonomous-index-v1.bin"))
                 and not any(profile.rglob("autonomous-headers-v1.bin")), "genesis journal was created")
@@ -186,10 +188,10 @@ def run(args, work, env):
                 segments=[int(n) for n in segments.groups()] if segments else None,
                 public_nodes_confirmed="tip is confirmed by public nodes" in note)
             tip = c["tip_height"]
-            if (c["state"] == "at_tip" and isinstance(tip, int) and tip > height and c["selected_height"] == tip
+            if (c["state"] == "at_tip" and isinstance(tip, int) and tip > release["height"] and c["selected_height"] == tip
                     and stamps and stamps.get("wallet")):
                 check_journal()
-                log("wallet_at_selected_tip", height=tip, advance=tip-height,
+                log("wallet_at_selected_tip", height=tip, advance=tip-release["height"],
                     seconds_after_unlock=round(time.monotonic()-start, 1), sync_phases=stamps, genesis_journal=False)
                 return
             time.sleep(10)

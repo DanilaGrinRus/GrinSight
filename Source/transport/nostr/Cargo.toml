@@ -15,12 +15,6 @@ messaging-identity-research = ["nostr-sdk/nip49", "dep:rand_chacha", "dep:rand_c
 # on the network.
 loopback-testing = []
 
-# Code behind the features "slatepack-inspection-research" and
-# "windows-vault-queue-research" needs the wallet crates of the original
-# repository and is left out of this copy, including its integration tests.
-[lints.rust]
-unexpected_cfgs = { level = "allow" }
-
 [dependencies]
 nostr-sdk = { version = "=0.44.1", default-features = false, features = ["nip44", "nip59"] }
 nip44 = "=0.3.2"
