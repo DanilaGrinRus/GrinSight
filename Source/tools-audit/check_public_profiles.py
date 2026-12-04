@@ -13,7 +13,7 @@ import subprocess
 import tempfile
 import time
 
-from check_import_and_sync import Host, portable_program, require
+from check_import_and_sync import Host, check_file_start_refused, portable_program, require
 
 
 def verify_tip(host, label, deadline):
@@ -50,9 +50,8 @@ def run(args, root):
     with Host(host, chain, root, env, peers) as wallet:
         wallet.call("host.profile.create", dict(network="main", password=password))
         wallet.call("host.unlock", dict(password=password))
-        imported = wallet.call("host.import_checkpoint", dict(file_path=str(args.point)))
-        require(imported.get("imported") and imported.get("locked"), "checkpoint import failed")
-        wallet.call("host.unlock", dict(password=password))
+        if args.point:
+            check_file_start_refused(wallet, file_path=str(args.point))
         verify_tip(wallet, "new", args.seconds)
     with Host(host, chain, root, env, peers) as wallet:
         wallet.call("host.unlock", dict(password=password))
@@ -62,7 +61,8 @@ def run(args, root):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--exe", required=True, type=lambda s: Path(s).resolve(strict=True))
-    parser.add_argument("--point", required=True, type=lambda s: Path(s).resolve(strict=True))
+    parser.add_argument("--point", type=lambda s: Path(s).resolve(strict=True),
+                        help="also verify that this file is refused as a starting point")
     parser.add_argument("--peer", required=True, action="append")
     parser.add_argument("--seconds", default=600, type=int)
     with tempfile.TemporaryDirectory(prefix="grinsight-public-only-") as folder:

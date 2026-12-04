@@ -16,10 +16,6 @@ pub(crate) fn arr33(b: &[u8]) -> Result<[u8; 33], CoreError> {
     b.try_into().map_err(|_| CoreError::Corrupt)
 }
 
-fn arr16(b: &[u8]) -> Result<[u8; 16], CoreError> {
-    b.try_into().map_err(|_| CoreError::Corrupt)
-}
-
 /// An output of this wallet seen in a verified block.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -2471,15 +2467,6 @@ impl State {
         Ok(())
     }
 
-    #[allow(dead_code)]
-    pub(crate) fn slate_of(&self, op: &OpId) -> Option<SlateId> {
-        self.sends.get(&hex(op)).map(|s| s.slate_id)
-    }
-
-    #[allow(dead_code)]
-    pub(crate) fn op16(b: &[u8]) -> Result<OpId, CoreError> {
-        arr16(b)
-    }
 }
 
 #[cfg(test)]

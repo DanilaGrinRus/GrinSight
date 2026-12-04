@@ -21,8 +21,6 @@ pub const MAX_ORIGIN_LEN: usize = 16 * 1024;
 pub const MAX_CONFIRMED: usize = 16;
 /// Longest text in an origin.
 pub const MAX_TEXT: usize = 256;
-/// How many operators on different networks have to have given the hash.
-pub const MIN_INDEPENDENT: usize = 2;
 
 /// What the maker of a build says the point is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]

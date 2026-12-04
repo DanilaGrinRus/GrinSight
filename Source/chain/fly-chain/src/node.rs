@@ -558,6 +558,12 @@ pub fn archive_height(tip: u64) -> u64 {
     archive_floor(tip.saturating_sub(u64::from(global::state_sync_threshold())))
 }
 
+/// Highest checkpoint that retains the headers needed to check coinbase
+/// maturity when applying blocks after the current archive.
+pub fn checkpoint_height(tip: u64) -> u64 {
+    maturity_floor(archive_height(tip))
+}
+
 pub(crate) fn archive_floor(height: u64) -> u64 {
     let remainder = height.checked_rem(global::txhashset_archive_interval()).unwrap_or(0);
     height.saturating_sub(remainder)
