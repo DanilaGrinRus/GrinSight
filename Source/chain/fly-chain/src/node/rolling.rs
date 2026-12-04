@@ -51,6 +51,10 @@ pub(super) struct Rolling {
 }
 
 impl Rolling {
+    pub(super) fn fault(&self) -> bool {
+        self.fetch.fault()
+    }
+
     pub(super) fn outstanding(&self, addr: SocketAddr) -> usize {
         self.fetch.outstanding(addr)
     }
@@ -172,13 +176,18 @@ impl Node {
         if self.rolling.is_none() {
             self.begin_rolling(now);
         }
-        let Some(rolling) = self.rolling.as_ref() else { return };
+        let Some(rolling) = self.rolling.as_mut() else { return };
         let header = rolling.fetch.header();
         let on_chain = self.chain.hash_at(header.height) == Some(fly_chain_headers::hash_bytes(header));
         let followed = self.maturity_failure.is_none()
             && self.follow.as_ref().is_some_and(|follow| follow.on_chain(&self.chain) && follow.base() < header.height);
-        if !on_chain || !followed || rolling.fetch.fault() {
+        let newer = archive_height(self.chain.tip().height) > header.height;
+        if !on_chain || !followed || (rolling.fault() && newer) {
             self.drop_rolling(now);
+            return;
+        }
+        if rolling.fault() {
+            rolling.fetch.retry_write(now);
             return;
         }
         if rolling.follow.is_some() {

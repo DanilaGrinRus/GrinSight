@@ -1326,6 +1326,8 @@ fn gather_from(
     view.sync.tor_off = crate::tor_off();
     view.sync.nostr_off = crate::nostr_off();
     if let Ok(info) = call("paycore.info", json!({})) {
+        view.sync.auto_receive_error = text(&info, "auto_receive_error")
+            .map(|reason| foreign_line(&reason, 160).text).unwrap_or_default();
         view.auto_on = match info.get("auto_receive_since") {
             Some(Value::Null) => Some(false),
             Some(value) if value.as_u64().is_some() => Some(true),

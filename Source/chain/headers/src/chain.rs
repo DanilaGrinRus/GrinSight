@@ -248,8 +248,9 @@ pub struct HeaderChain {
     /// Height of the starting point whose file this chain replaced when it
     /// was opened.
     replaced: Option<u64>,
-    // Locally sealed bootstrap tails replace a competing branch atomically.
+    // Every active header file replaces a competing branch atomically.
     published_dir: Option<PathBuf>,
+    publication_pending: bool,
 }
 
 fn io_error(e: io::Error) -> OpenError {
@@ -391,6 +392,7 @@ impl HeaderChain {
         }
         let mut chain = Self::on(file, net, start);
         let cut_bytes = chain.load(len.max(HEAD_LEN)).map_err(io_error)?;
+        chain.protect_reorg(dir);
         let kept = u64::try_from(chain.entries.len()).unwrap_or(u64::MAX);
         Ok((chain, Opened { kept, cut_bytes }))
     }
@@ -407,6 +409,7 @@ impl HeaderChain {
             max_reorg: MAX_REORG,
             replaced: None,
             published_dir: None,
+            publication_pending: false,
         }
     }
 
@@ -788,22 +791,6 @@ impl HeaderChain {
         Ok(())
     }
 
-    /// Take the headers above `height` off the chain. Only the memory
-    /// changes here: whatever the file holds past the end of the chain is
-    /// cut by the next write, and until then it is a valid older branch
-    /// that a restart would verify again.
-    fn truncate(&mut self, height: u64) -> io::Result<()> {
-        let state = self.state_at(height)?;
-        let keep = usize::try_from(height.saturating_sub(self.start.height())).unwrap_or(usize::MAX);
-        self.entries.truncate(keep);
-        let snaps = usize::try_from(height.saturating_sub(self.start.height()) / SNAP)
-            .unwrap_or(usize::MAX)
-            .saturating_add(1);
-        self.snaps.truncate(snaps);
-        self.tip = state;
-        Ok(())
-    }
-
     /// Verify headers one after another on `state`; stop at the first that
     /// is ahead of the clock or breaks a rule.
     fn verify(state: &mut State, headers: &[BlockHeader], now: u64) -> (Vec<BlockHeader>, Option<Reject>, bool) {
@@ -841,40 +828,17 @@ impl HeaderChain {
             self.side = Some(side);
             return Err(error);
         }
-        if let Some(dir) = self.published_dir.clone() {
-            let stage = dir.join(NEXT_FILE_NAME);
-            let mut file = locked(&stage, true)
-                .map_err(|e| io::Error::other(format!("open staged branch: {e:?}")))?;
-            let prefix = match self.index_of(side.base) {
-                Some(index) => self.entries.get(index)
-                    .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "missing branch prefix"))?
-                    .end,
-                None => HEAD_LEN,
-            };
-            self.file.seek(SeekFrom::Start(0))?;
-            if io::copy(&mut (&self.file).take(prefix), &mut file)? != prefix {
-                return Err(io::Error::new(
-                    io::ErrorKind::UnexpectedEof,
-                    "branch prefix incomplete",
-                ));
+        let replacement = match self.publish_side(&side) {
+            Ok(replacement) => replacement,
+            Err(error) => {
+                self.side = Some(side);
+                return Err(error);
             }
-            let mut replacement = Self::on(file, self.net, self.start.clone());
-            if replacement.read_stored(prefix)? != 0 || replacement.tip().height != side.base {
-                return Err(io::Error::new(
-                    io::ErrorKind::InvalidData,
-                    "changed branch prefix",
-                ));
-            }
-            replacement.append(&side.headers, side.state)?;
-            replacement.max_reorg = self.max_reorg;
-            replacement.protect_reorg(&dir);
-            std::fs::rename(stage, dir.join(FILE_NAME))?;
-            *self = replacement;
-            sync_directory(&dir)?;
-        } else {
-            self.truncate(side.base)?;
-            self.append(&side.headers, side.state)?;
-        }
+        };
+        // Rename commits the in-process selection. A failed directory barrier
+        // must leave this new branch selected and schedule another barrier.
+        *self = replacement;
+        let _ = self.sync_publication();
         Ok(Outcome::Switched {
             from: side.base,
             removed,
@@ -882,15 +846,66 @@ impl HeaderChain {
         })
     }
 
-    /// Whether a verified heavier branch still waits for its pre-switch
-    /// write. Ordinary side branches cannot have more work than the tip.
-    pub fn switch_pending(&self) -> bool {
-        self.side.as_ref().is_some_and(|side| side.state.work() > self.tip.work())
+    fn publish_side(&mut self, side: &Side) -> io::Result<HeaderChain> {
+        let dir = self.published_dir.as_ref()
+            .ok_or_else(|| io::Error::other("branch switching needs an active header file"))?;
+        let stage = dir.join(NEXT_FILE_NAME);
+        let mut file = locked(&stage, true)
+            .map_err(|e| io::Error::other(format!("open staged branch: {e:?}")))?;
+        let prefix = match self.index_of(side.base) {
+            Some(index) => self.entries.get(index)
+                .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "missing branch prefix"))?
+                .end,
+            None => HEAD_LEN,
+        };
+        self.file.seek(SeekFrom::Start(0))?;
+        if io::copy(&mut (&self.file).take(prefix), &mut file)? != prefix {
+            return Err(io::Error::new(
+                io::ErrorKind::UnexpectedEof,
+                "branch prefix incomplete",
+            ));
+        }
+        let mut replacement = Self::on(file, self.net, self.start.clone());
+        let child = side.headers.first()
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "empty staged branch"))?;
+        if replacement.read_stored(prefix)? != 0
+            || replacement.tip.last.height != side.base
+            || hash_bytes(&replacement.tip.last).as_slice() != child.prev_hash.as_bytes()
+            || replacement.tip.peaks.root() != child.prev_root
+        {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "changed branch prefix"));
+        }
+        replacement.append(&side.headers, side.state.clone())?;
+        replacement.max_reorg = self.max_reorg;
+        replacement.replaced = self.replaced;
+        replacement.protect_reorg(dir);
+        replacement.publication_pending = true;
+        std::fs::rename(stage, dir.join(FILE_NAME))?;
+        Ok(replacement)
     }
 
-    /// Retry a verified switch after its pre-switch write failed. No
-    /// further headers or work announcements are needed.
+    fn sync_publication(&mut self) -> io::Result<()> {
+        let dir = self.published_dir.as_ref()
+            .ok_or_else(|| io::Error::other("branch publication lost its directory"))?;
+        sync_directory(dir)?;
+        self.publication_pending = false;
+        Ok(())
+    }
+
+    /// Whether a verified heavier branch still waits for its write, or its
+    /// published replacement still needs a directory barrier.
+    pub fn switch_pending(&self) -> bool {
+        self.publication_pending
+            || self.side.as_ref().is_some_and(|side| side.state.work() > self.tip.work())
+    }
+
+    /// Retry a verified switch or its directory barrier after a local write
+    /// failed. No further headers or work announcements are needed.
     pub fn retry_switch(&mut self, before_switch: impl FnOnce(&Self, u64, u64) -> io::Result<()>) -> io::Result<Outcome> {
+        if self.publication_pending {
+            self.sync_publication()?;
+            return Ok(Outcome::Nothing);
+        }
         if !self.switch_pending() {
             return Ok(Outcome::Nothing);
         }

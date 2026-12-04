@@ -13,7 +13,7 @@ use fly_paycore_bridge::ports::{
 };
 use fly_paycore_bridge::{Bridge, MAX_PER_SENDER, MAX_RECEIVE, MAX_STRIKES};
 use fly_paycore_keys::path::KeyPath;
-use fly_paycore_store::sim::{Sim, SimDir, SimGuard};
+use fly_paycore_store::sim::{Fault, Sim, SimDir, SimGuard};
 use fly_paycore_store::{Identity, RootKey};
 use fly_paycore_wallet::{Advance, Broadcast, ChainState, Core};
 use grin_core::core::transaction::{Transaction, Weighting};
@@ -1430,6 +1430,30 @@ fn unattended_receive_is_on_by_default_unless_the_owner_chose() -> TestResult {
     b.b.as_mut().checked()?.set_auto_receive_default(true);
     b.rpc("paycore.delivery.receive", json!({}))?.checked()?;
     assert_eq!(since(&mut b)?, Value::Null);
+    Ok(())
+}
+
+#[test]
+fn default_auto_receive_storage_failure_is_visible_and_rate_limited() -> TestResult {
+    let World { mut a, mut b, .. } = world(false)?;
+    let payment = prepare(&mut a, 2, GRIN)?;
+    a.rpc("paycore.delivery.pump", json!({}))?.checked()?;
+    b.b()?.set_auto_receive_default(true);
+    b.sim.set_fault(Some(Fault::Fail(b.sim.ops())));
+    let pending = b.rpc("paycore.delivery.receive", json!({}))?.checked()?;
+    let event = pending.get("events").and_then(|events| events.get(0)).checked()?;
+    assert_eq!(event.get("kind"), Some(&json!("needs_approval")));
+    assert_eq!(event.get("slate"), payment.get("slate"));
+    let status = b.rpc("paycore.info", json!({}))?.checked()?;
+    assert!(status.get("auto_receive_error").and_then(Value::as_str).checked()?.contains("automatic receive setup failed"));
+    assert!(b.b()?.core_mut().auto_receive_since().is_none());
+    let after_failure = b.sim.ops();
+    b.rpc("paycore.delivery.receive", json!({}))?.checked()?;
+    assert_eq!(b.sim.ops(), after_failure, "the retry interval does not write repeatedly");
+    let (events, _) = fly_paycore_bridge::runner::round(b.b()?);
+    assert!(events.iter().any(|event| event.contains("auto_receive_setup_error")), "the background worker reports the failure");
+    let (events, _) = fly_paycore_bridge::runner::round(b.b()?);
+    assert!(!events.iter().any(|event| event.contains("auto_receive_setup_error")), "the same failure is not repeatedly notified");
     Ok(())
 }
 

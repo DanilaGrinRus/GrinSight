@@ -18,7 +18,7 @@ use std::fs;
 use std::io::{Read, Write};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const PREFIX: &str = "glaux3:";
 /// An invitation with more than one address; issued only when there are more.
@@ -164,6 +164,7 @@ pub(crate) struct Glaux {
     signal_keys: Option<signal::Keys>,
     signal_factory: Option<MailboxFactory>,
     signal: Option<signal::Channel>,
+    retry_punch_at: Option<Instant>,
 }
 
 impl Glaux {
@@ -189,6 +190,7 @@ impl Glaux {
             signal_keys: signal::keys(root),
             signal_factory: None,
             signal: None,
+            retry_punch_at: None,
         };
         match load(&this.dir) {
             Ok(settings) => this.settings = settings,
@@ -203,10 +205,22 @@ impl Glaux {
         self
     }
 
-    /// The Nostr transport for punch signals, started only while needed.
-    pub(crate) fn with_signal(mut self, factory: MailboxFactory) -> Self {
-        self.signal_factory = Some(factory);
-        self
+    fn ensure_punch(&mut self) {
+        if self.mailbox.as_ref().is_none_or(|mailbox| mailbox.punch().is_some())
+            || !self.settings.auto || self.signal_factory.is_none() || !self.may_connect()
+        {
+            return;
+        }
+        let now = Instant::now();
+        if self.retry_punch_at.is_some_and(|retry| now < retry) {
+            return;
+        }
+        let servers = self.stun_servers();
+        if let (Some(mailbox), Some(listen)) = (self.mailbox.as_mut(), self.settings.listen) {
+            // An outgoing worker may still own the old, closed UDP socket.
+            self.retry_punch_at = mailbox.start_punch(listen.port(), servers).err()
+                .and_then(|_| now.checked_add(Duration::from_secs(5)));
+        }
     }
 
     /// The signal key put into invitations, when punched paths are possible.
@@ -225,6 +239,7 @@ impl Glaux {
 
     /// Carry punch signals between the listener and the signal channel.
     fn pump_signals(&mut self) {
+        self.ensure_punch();
         let Some(punch) = self.mailbox.as_ref().and_then(GlauxMailbox::punch) else {
             self.signal = None;
             return;
@@ -526,6 +541,15 @@ impl Glaux {
 }
 
 impl GlauxControl for Glaux {
+    fn replace_signal_factory(&mut self, factory: Option<MailboxFactory>) {
+        self.signal = None;
+        if let Some(mailbox) = self.mailbox.as_mut() {
+            mailbox.stop_punch();
+        }
+        self.signal_factory = factory;
+        self.retry_punch_at = None;
+        self.ensure_punch();
+    }
     fn suspend_network(&mut self) {
         self.mailbox = None;
         self.sync_reach();
@@ -584,11 +608,9 @@ impl GlauxControl for Glaux {
         next.stun = (!own.is_empty()).then_some(own);
         self.save(&next)?;
         self.settings = next;
-        // A running listener asks the new servers from now on.
-        if self.mailbox.is_some() && self.settings.auto {
-            self.mailbox = None;
-            self.reopen_old_listener();
-        }
+        // Only the UDP side uses STUN. Keep the listener and local discovery.
+        let factory = self.signal_factory.take();
+        self.replace_signal_factory(factory);
         Ok(())
     }
     fn issue_invite(&mut self, days: u64) -> Result<Value, String> {
@@ -815,6 +837,62 @@ mod invitation_tests {
         let invite = bob.invitation_contact(bob.settings.advertise.checked()?);
         let signature = hex(&bob.identity.sign_invite(&signing_bytes(INVITE_DOMAIN_V2, &invite).checked()?));
         Ok(SignedInvite { invite, signature })
+    }
+
+    #[test]
+    fn live_nostr_change_replaces_signalling_and_stun_but_keeps_the_tcp_listener() -> TestResult {
+        use std::{cell::Cell, net::{TcpListener, TcpStream, UdpSocket}, rc::Rc};
+
+        let (directory, mut alice, bob) = pair()?;
+        let probe = TcpListener::bind("127.0.0.1:0").checked()?;
+        let listen = probe.local_addr().checked()?;
+        drop(probe);
+        let stun = UdpSocket::bind("127.0.0.1:0").checked()?;
+        stun.set_read_timeout(Some(Duration::from_secs(3))).checked()?;
+        alice.settings.listen = Some(listen);
+        alice.settings.stun = Some(vec![stun.local_addr().checked()?.to_string()]);
+        alice.settings.auto = true;
+        alice.mailbox = Some(GlauxMailbox::start(alice.identity.clone(), listen, vec![], &alice.dir).checked()?);
+        let card = v2_card(&bob)?;
+        let wire = format!("{NO_EXPIRY_PREFIX}{}", serde_json::to_string(&card).checked()?);
+        let (_, mut peer) = alice.parse_invite(&wire, None).checked()?;
+        peer.signal = Some([3; 32]);
+        alice.contacts.push(peer);
+
+        let make_factory = |starts: Rc<Cell<u32>>| -> MailboxFactory {
+            let dir = directory.path().join("signal-test");
+            Box::new(move |_| {
+                starts.set(starts.get() + 1);
+                let mailbox = Glaux::new(&[4; 32], 1, None, dir.clone()).map_err(|e| e.to_string())?;
+                Ok(Box::new(mailbox))
+            })
+        };
+        let first = Rc::new(Cell::new(0));
+        let second = Rc::new(Cell::new(0));
+        alice.pump_signals();
+        assert!(alice.mailbox.as_ref().and_then(GlauxMailbox::punch).is_none());
+        alice.replace_signal_factory(Some(make_factory(first.clone())));
+        alice.pump_signals();
+        assert_eq!(first.get(), 1);
+        assert!(alice.signal.is_some());
+        let mut packet = [0u8; 32];
+        assert_eq!(stun.recv(&mut packet).checked()?, 20);
+
+        alice.replace_signal_factory(None);
+        assert!(alice.signal.is_none());
+        assert!(alice.signal_public().is_none());
+        alice.pump_signals();
+        assert!(alice.mailbox.as_ref().and_then(GlauxMailbox::punch).is_none());
+        assert!(TcpStream::connect(listen).is_ok());
+
+        alice.replace_signal_factory(Some(make_factory(second.clone())));
+        alice.pump_signals();
+        assert_eq!(first.get(), 1);
+        assert_eq!(second.get(), 1);
+        assert!(alice.signal.is_some());
+        assert_eq!(stun.recv(&mut packet).checked()?, 20);
+        alice.replace_signal_factory(None);
+        Ok(())
     }
 
     #[test]

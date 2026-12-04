@@ -98,8 +98,10 @@ impl Hub {
 
     /// End every session: their waits return at once.
     pub(crate) fn close_sessions(&self) {
+        self.closing.store(true, Ordering::Release);
         if let Ok(mut table) = self.table.lock() {
             table.sessions.clear();
+            table.stun.clear();
         }
     }
 
@@ -112,6 +114,9 @@ impl Hub {
     pub(crate) fn admit(&self, id: SessionId, peer: Option<SocketAddr>) -> io::Result<Session> {
         let (inbox, packets) = mpsc::channel();
         let mut table = self.table.lock().map_err(|_| bad())?;
+        if self.closing.load(Ordering::Acquire) {
+            return Err(io::Error::new(io::ErrorKind::NotConnected, "GlauxMail UDP is closed"));
+        }
         if table.sessions.len() >= MAX_SESSIONS || table.sessions.contains_key(&id) {
             return Err(io::Error::new(io::ErrorKind::WouldBlock, "too many GlauxMail sessions"));
         }
@@ -131,6 +136,9 @@ impl Hub {
     /// This wallet's outside UDP address, as the first answering server sees it.
     pub(crate) fn outside(&self, servers: &[String]) -> Option<SocketAddr> {
         servers.iter().find_map(|server| {
+            if self.closing.load(Ordering::Acquire) {
+                return None;
+            }
             let address = server.to_socket_addrs().ok()?.find(SocketAddr::is_ipv4)?;
             self.ask_stun(address)
         })
@@ -140,13 +148,22 @@ impl Hub {
         let mut transaction = [0u8; 12];
         getrandom::getrandom(&mut transaction).ok()?;
         let (answer, answers) = mpsc::channel();
-        self.table.lock().ok()?.stun.insert(transaction, answer);
+        {
+            let mut table = self.table.lock().ok()?;
+            if self.closing.load(Ordering::Acquire) {
+                return None;
+            }
+            table.stun.insert(transaction, answer);
+        }
         let mut request = vec![0x00, 0x01, 0x00, 0x00];
         request.extend_from_slice(&STUN_COOKIE);
         request.extend_from_slice(&transaction);
         let mut found = None;
         for _ in 0..2 {
-            if self.socket.send_to(&request, server).is_err() {
+            let sent = self.table.lock().is_ok_and(|table| {
+                table.stun.contains_key(&transaction) && self.socket.send_to(&request, server).is_ok()
+            });
+            if !sent {
                 break;
             }
             if let Ok(address) = answers.recv_timeout(STUN_WAIT) {
@@ -321,8 +338,10 @@ impl Session {
     }
 
     fn put(&self, bytes: &[u8]) {
-        if let Some(peer) = self.peer {
-            let _ = self.socket.send_to(bytes, peer);
+        if let (Some(peer), Ok(table)) = (self.peer, self.table.lock()) {
+            if table.sessions.contains_key(&self.id) {
+                let _ = self.socket.send_to(bytes, peer);
+            }
         }
     }
 
@@ -502,6 +521,23 @@ mod tests {
         };
         let (pa, pb) = (at(&a)?, at(&b)?);
         Ok((a, b, pa, pb))
+    }
+
+    #[test]
+    fn retired_udp_hub_rejects_new_sessions_and_stops_old_sessions_and_stun() -> TestResult {
+        let hub = Hub::open(0).checked()?;
+        let remote = UdpSocket::bind("127.0.0.1:0").checked()?;
+        remote.set_read_timeout(Some(Duration::from_millis(200))).checked()?;
+        let peer = remote.local_addr().checked()?;
+        let session = hub.admit([1; 16], Some(peer)).checked()?;
+        hub.close_sessions();
+        assert!(hub.admit([2; 16], Some(peer)).is_err());
+        session.put(b"old route");
+        assert_eq!(hub.outside(&[peer.to_string()]), None);
+        let mut received = [0u8; 64];
+        let error = remote.recv(&mut received).err().checked()?;
+        assert!(matches!(error.kind(), io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock));
+        Ok(())
     }
 
     #[test]

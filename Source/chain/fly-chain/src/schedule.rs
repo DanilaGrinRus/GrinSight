@@ -266,12 +266,7 @@ impl<K: Copy + PartialEq> Schedule<K> {
     /// Returns the peers that have now left [`MAX_SILENT`] requests in a
     /// row unanswered.
     pub fn expire(&mut self, now: Instant) -> Vec<SocketAddr> {
-        // After a pause of the whole program every request would be late at
-        // once and every peer would be dropped; they get a fresh wait instead.
-        if self.looked.is_some_and(|looked| now.saturating_duration_since(looked) > PAUSE) {
-            self.restart_waits(now);
-        }
-        self.looked = Some(now);
+        self.observe_clock(now);
         let mut leave = Vec::new();
         let (late, waiting): (Vec<Out<K>>, Vec<Out<K>>) = std::mem::take(&mut self.out)
             .into_iter()
@@ -291,8 +286,16 @@ impl<K: Copy + PartialEq> Schedule<K> {
 
     /// Whether a request for one of the pieces `which` names has waited
     /// longer than [`SEGMENT_TIMEOUT`].
-    pub fn overdue(&self, now: Instant, which: impl Fn(&K) -> bool) -> bool {
+    pub fn overdue(&mut self, now: Instant, which: impl Fn(&K) -> bool) -> bool {
+        self.observe_clock(now);
         self.out.iter().any(|o| which(&o.piece) && now.saturating_duration_since(o.at) > SEGMENT_TIMEOUT)
+    }
+
+    fn observe_clock(&mut self, now: Instant) {
+        if self.looked.is_some_and(|looked| now.saturating_duration_since(looked) > PAUSE) {
+            self.restart_waits(now);
+        }
+        self.looked = Some(now);
     }
 
     /// Take back the requests for the pieces `which` names: they are
@@ -464,6 +467,7 @@ mod tests {
         assert!(s.expire(t0 + Duration::from_millis(200)).is_empty());
         // the computer slept far longer than any timeout
         let woke = t0 + SEGMENT_TIMEOUT * 10;
+        assert!(!s.overdue(woke, |_| true), "size fallback also sees a fresh wait");
         assert!(s.expire(woke).is_empty());
         assert!(!s.overdue(woke, |_| true), "the requests wait afresh");
         // silence after waking is still silence: looked at in time, the

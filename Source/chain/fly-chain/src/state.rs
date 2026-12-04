@@ -26,6 +26,7 @@ use grin_core::core::hash::{Hash, Hashed};
 use grin_core::core::{BlockHeader, OutputIdentifier, Segment, SegmentIdentifier, TxKernel};
 use grin_util::secp::pedersen::RangeProof;
 use std::collections::{BTreeMap, BTreeSet};
+use std::io::{self, Read, Write};
 use std::net::SocketAddr;
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -40,6 +41,30 @@ pub const WINDOW: u64 = 24;
 pub const WINDOW_LARGE: u64 = 16;
 
 pub(crate) const STORAGE_RETRY: Duration = Duration::from_secs(2);
+const UNREADABLE_ARCHIVE: &str = "unreadable-archive-v1";
+
+fn unreadable_archive(dir: &Path, block: Hash) -> io::Result<bool> {
+    let path = dir.join(UNREADABLE_ARCHIVE);
+    let file = match std::fs::File::open(path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(error),
+    };
+    let mut bytes = Vec::new();
+    file.take(33).read_to_end(&mut bytes)?;
+    if bytes.len() != 32 {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "invalid unreadable archive record"));
+    }
+    Ok(bytes == block.as_bytes())
+}
+
+fn save_unreadable_archive(dir: &Path, block: Hash) -> io::Result<()> {
+    let mut pending = tempfile::NamedTempFile::new_in(dir)?;
+    pending.write_all(block.as_bytes())?;
+    pending.as_file().sync_all()?;
+    pending.persist(dir.join(UNREADABLE_ARCHIVE)).map_err(|error| error.error)?;
+    fly_chain_headers::chain::sync_directory(dir)
+}
 
 /// How many segments of this height are asked for ahead.
 fn window(height: u8) -> u64 {
@@ -125,6 +150,7 @@ pub struct Fetch {
     last_gain: Instant,
     failed_write_at: Option<Instant>,
     fault: bool,
+    unreadable: bool,
     #[cfg(test)]
     unreadable_once: Option<Piece>,
     /// Set when the state is complete: how many outputs are unspent in it.
@@ -154,14 +180,16 @@ impl Fetch {
             Store::open(dir, header.clone())?
         };
         store.set_output_height(first);
-        let fault = store.assembly_failures().len() >= ARCHIVE_ATTEMPTS;
+        let block = header.hash();
+        let unreadable = unreadable_archive(dir, block).map_err(StoreError::Io)?;
+        let fault = unreadable || store.assembly_failures().len() >= ARCHIVE_ATTEMPTS;
         let mut fetch = Fetch {
             dir: dir.to_owned(),
             progress: store.progress(),
             file_len: store.file_len(),
             store: Some(store),
             state: None,
-            block: header.hash(),
+            block,
             header,
             schedule: Schedule::new(),
             ahead: BTreeMap::new(),
@@ -170,6 +198,7 @@ impl Fetch {
             last_gain: Instant::now(),
             failed_write_at: None,
             fault,
+            unreadable,
             #[cfg(test)]
             unreadable_once: None,
             unspent: None,
@@ -258,6 +287,10 @@ impl Fetch {
         if now.saturating_duration_since(failed) < STORAGE_RETRY {
             return;
         }
+        if self.unreadable {
+            self.failed_write_at = save_unreadable_archive(&self.dir, self.block).err().map(|_| now);
+            return;
+        }
         let Some(store) = self.store.as_mut() else {
             return;
         };
@@ -304,7 +337,9 @@ impl Fetch {
         }
     }
 
-    pub(crate) fn outstanding(&self, addr: SocketAddr) -> usize { self.schedule.out_to(addr) }
+    pub(crate) fn outstanding(&self, addr: SocketAddr) -> usize {
+        if self.fault { 0 } else { self.schedule.out_to(addr) }
+    }
 
     /// The requests to send now to the given peers.
     pub fn plan(&mut self, now: Instant, peers: &[SocketAddr]) -> Vec<(SocketAddr, Piece)> {
@@ -433,6 +468,11 @@ impl Fetch {
                     // Readable for the node's check, unreadable here every
                     // time: stop and say so rather than ask forever.
                     self.fault = true;
+                    self.unreadable = true;
+                    self.schedule.withdraw(|_| true);
+                    if save_unreadable_archive(&self.dir, self.block).is_err() {
+                        self.failed_write_at = Some(Instant::now());
+                    }
                     Took::Fault
                 }
             }
@@ -610,6 +650,26 @@ mod assembly_tests {
     fn opened(dir: &Path, header: BlockHeader) -> TestResult<Fetch> {
         Fetch::open_in(dir, header, false, SMALL_OUTPUT_HEIGHT)
             .map_err(|error| io::Error::other(format!("{error:?}")).into())
+    }
+
+    #[test]
+    fn unreadable_archive_stays_stopped_after_reopen() -> TestResult {
+        let dir = tempfile::tempdir()?;
+        let source = Source::thin(5);
+        let header = source.archive();
+        let mut fetch = opened(dir.path(), header.clone())?;
+        let piece = Piece::Output(SegmentIdentifier { height: SMALL_OUTPUT_HEIGHT, idx: 0 });
+        for port in [3414, 3415] {
+            assert_eq!(fetch.took(source_peer(port), piece, Err(AddError::Refused(Refused::Unreadable))), Took::Retry);
+        }
+        assert_eq!(fetch.took(source_peer(3416), piece, Err(AddError::Refused(Refused::Unreadable))), Took::Fault);
+        assert!(!fetch.file_trouble());
+        drop(fetch);
+        let mut reopened = opened(dir.path(), header)?;
+        assert!(reopened.fault());
+        assert!(reopened.plan(Instant::now(), &[source_peer(3414)]).is_empty());
+        assert!(!unreadable_archive(dir.path(), Hash::from_vec(&[10; 32]))?);
+        Ok(())
     }
 
     #[test]

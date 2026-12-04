@@ -5,7 +5,7 @@
 mod checked;
 use checked::{Checked, TestResult};
 
-use fly_chain_headers::chain::{HeaderChain, OpenError, Opened, Outcome, FILE_NAME, MAX_BATCH};
+use fly_chain_headers::chain::{HeaderChain, OpenError, Opened, Outcome, FILE_NAME, MAX_BATCH, NEXT_FILE_NAME};
 use fly_chain_headers::checkpoint::{self, CheckError};
 use fly_chain_headers::peaks::{Peaks, PeaksError};
 use fly_chain_headers::rules::{self, Reject};
@@ -1018,6 +1018,53 @@ fn deferred_switch_is_cleared_when_the_selected_branch_overtakes_it() -> TestRes
     assert!(!chain.switch_pending());
     assert_eq!(chain.tip().hash, hash_bytes(main.tip()));
     assert_eq!(chain.retry_switch(|_, _, _| Err(std::io::Error::other("no pending write"))).checked()?, Outcome::Nothing);
+    Ok(())
+}
+
+#[test]
+fn a_failed_branch_stage_keeps_the_old_file_and_the_verified_candidate() -> TestResult {
+    let mut main = TestChain::new();
+    main.mine(30, 60);
+    let mut side = main.fork_at(37);
+    side.mine_salted(3, 60, 700);
+    for locally_published in [false, true] {
+        let dir = Temp::new("branch-staging-unavailable")?;
+        let (mut chain, _) = open(&dir, &main, 20)?;
+        chain.offer(main.after(20), FAR).checked()?;
+        let tip = chain.tip();
+        drop(chain);
+        let open_selected = || {
+            if locally_published {
+                HeaderChain::open_published(
+                    &dir.0, Net::Automated, &main.record(20), tip.total_work, tip.hash,
+                ).checked()
+            } else {
+                open(&dir, &main, 20)
+            }
+        };
+        let current = std::fs::read(dir.file()).checked()?;
+        let stage = dir.0.join(NEXT_FILE_NAME);
+        std::fs::create_dir(&stage).checked()?;
+        let (mut chain, _) = open_selected()?;
+        assert!(chain.offer(side.after(37), FAR).is_err());
+        assert!(chain.switch_pending());
+        assert_eq!(chain.tip().hash, hash_bytes(main.tip()));
+        // Check the durable bytes after releasing the exclusive lock.
+        drop(chain);
+        assert_eq!(std::fs::read(dir.file()).checked()?, current);
+
+        // Repeat the failure in a reopened chain and retry this candidate
+        // from memory, with no further reply from a peer.
+        let (mut chain, _) = open_selected()?;
+        assert!(chain.offer(side.after(37), FAR).is_err());
+        std::fs::remove_dir(stage).checked()?;
+        assert_eq!(chain.retry_switch(|_, _, _| Ok(())).checked()?,
+            Outcome::Switched { from: 37, removed: 2, added: 3 });
+        assert!(!chain.switch_pending());
+        drop(chain);
+        let (chain, _) = open(&dir, &main, 20)?;
+        assert_eq!(chain.tip().hash, hash_bytes(side.tip()));
+    }
     Ok(())
 }
 

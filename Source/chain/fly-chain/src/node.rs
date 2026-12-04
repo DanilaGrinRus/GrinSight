@@ -433,6 +433,13 @@ enum Verdict {
 }
 
 impl Pending {
+    fn restart_after_pause(&mut self, last_service: Instant, now: Instant) {
+        if now.saturating_duration_since(last_service) > crate::schedule::PAUSE {
+            self.at = now;
+            self.last = now;
+        }
+    }
+
     fn verdict(&self, now: Instant) -> Verdict {
         if self.got >= MAX_BATCH {
             Verdict::Full
@@ -811,6 +818,14 @@ impl Node {
             Ok(offered) => offered,
             Err(_) => {
                 self.file_trouble = true;
+                // A local write can fail after the peer has answered.
+                if let Some(pending) = self.asked.as_mut().filter(|pending| pending.addr == from) {
+                    pending.got = pending.got.saturating_add(headers.len());
+                    pending.last = Instant::now();
+                    if pending.got >= MAX_BATCH {
+                        self.asked = None;
+                    }
+                }
                 if self.chain.switch_pending() && self.switch_retry.is_none() {
                     self.switch_retry = Some((from, later(Instant::now(), RETRY_FIRST), RETRY_FIRST));
                 }
@@ -842,6 +857,9 @@ impl Node {
         }
         if matches!(offered.outcome, Outcome::Switched { .. }) {
             self.switched_from = Some((from, previous_work));
+            if self.chain.switch_pending() && self.switch_retry.is_none() {
+                self.switch_retry = Some((from, later(Instant::now(), RETRY_FIRST), RETRY_FIRST));
+            }
         }
         let detached = match offered.outcome {
             Outcome::Detached => !probe_progress,
@@ -908,14 +926,18 @@ impl Node {
         });
         match switched {
             Ok(Outcome::Switched { .. }) => {
-                self.switch_retry = None;
+                self.switch_retry = self.chain.switch_pending()
+                    .then_some((from, later(now, RETRY_FIRST), RETRY_FIRST));
                 self.file_trouble = false;
                 self.switched_from = Some((from, previous_work));
                 self.fork_probe = None;
                 self.refresh_waypoint();
                 self.drop_noncanonical_archive();
             }
-            Ok(_) => self.switch_retry = None,
+            Ok(_) => {
+                self.switch_retry = None;
+                self.file_trouble = false;
+            }
             Err(_) => {
                 self.file_trouble = true;
                 let delay = wait.saturating_mul(2).min(RETRY_MAX);
@@ -1049,9 +1071,9 @@ impl Node {
                 // a wallet with no position yet begins at the archive header
                 self.wallet_at = Some(at.map_or(0, |tip| tip.height));
                 let at_tip = self.at_tip();
-                let displaced = self.cursor_history.displaced(at, &self.chain);
+                let recovery = self.cursor_history.recovery(at, &self.chain);
                 let answer = match self.follow.as_mut().filter(|_| !self.waypoint.conflict()) {
-                    Some(follow) => follow.step_with_displaced_archive(at, &self.chain, at_tip, displaced),
+                    Some(follow) => follow.step_with_recovery(at, &self.chain, at_tip, recovery),
                     None => Err(Unknown),
                 };
                 let _ = reply.try_send(answer);
@@ -1693,8 +1715,8 @@ impl Node {
         if let Some(follow) = self.follow.as_mut() {
             for _ in 0..MAX_LOOKED {
                 let at = self.trail.at();
-                let displaced = self.cursor_history.displaced(at, &self.chain);
-                match follow.step_with_displaced_archive(at, &self.chain, at_tip, displaced) {
+                let recovery = self.cursor_history.recovery(at, &self.chain);
+                match follow.step_with_recovery(at, &self.chain, at_tip, recovery) {
                     Ok(Step::Block(block)) => {
                         self.outbox.block(block.height, &block.kernels);
                         self.trail.push(Tip {
@@ -2055,6 +2077,9 @@ impl Node {
                 let attempt = retries.saturating_add(1);
                 return Some(format!("restarting archive collection (attempt {attempt} of {ARCHIVE_ATTEMPTS})"));
             }
+        }
+        if self.rolling.as_ref().is_some_and(rolling::Rolling::fault) {
+            return Some("background archive collection stopped because a segment could not be read".to_string());
         }
         if self.links.is_empty() {
             if let Some((remark, _)) = &self.remark {
@@ -2524,6 +2549,7 @@ fn run_generation(
     node.publish(&view, opened.kept, opened.cut_bytes);
     node.discover(Instant::now());
     let mut last_round = now;
+    let mut last_service = Instant::now();
     let mut rotation_retry: Option<(Instant, Duration)> = None;
     let mut challenge_retry: Option<(Instant, Duration)> = None;
     while !stop.load(Ordering::Relaxed) {
@@ -2532,7 +2558,13 @@ fn run_generation(
         } else {
             next_housekeeping_wait(last_round, Instant::now(), node.links.iter().filter_map(|link| link.last_bulk))
         };
-        match inbox.recv_timeout(wait) {
+        let received = inbox.recv_timeout(wait);
+        let service_at = Instant::now();
+        if let Some(pending) = node.asked.as_mut() {
+            pending.restart_after_pause(last_service, service_at);
+        }
+        last_service = service_at;
+        match received {
             Ok(event) => node.handle(event, &view),
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => break,
@@ -2637,6 +2669,17 @@ fn run_generation(
 #[allow(clippy::unwrap_used, clippy::arithmetic_side_effects)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pending_headers_keep_a_fresh_deadline_after_a_program_pause() {
+        let sent = Instant::now();
+        let woke = sent + crate::schedule::PAUSE + REQUEST_TIMEOUT;
+        let mut request = Pending { addr: SocketAddr::from(([127, 0, 0, 1], 1)), at: sent, last: sent, got: 0, progress: false };
+        assert_eq!(request.verdict(woke), Verdict::Silent);
+        request.restart_after_pause(sent, woke);
+        assert_eq!(request.verdict(woke), Verdict::Wait);
+        assert_eq!(request.verdict(woke + REQUEST_TIMEOUT + Duration::from_millis(1)), Verdict::Silent);
+    }
 
     #[test]
     fn housekeeping_wakes_for_the_next_quota_and_never_spins_on_a_spent_deadline() {
