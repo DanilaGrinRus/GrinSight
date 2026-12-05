@@ -6,9 +6,6 @@ msgstr ""
 msgid "Swaps"
 msgstr "Swaps"
 
-msgid "Open the exchange"
-msgstr "Börse öffnen"
-
 msgid "No such payments"
 msgstr "Keine solchen Zahlungen"
 
@@ -20,12 +17,6 @@ msgstr "Zahlungsdetails"
 
 msgid "Off in this version. New versions: the «Updates» button at the top."
 msgstr "In dieser Version aus. Neue Versionen: die Schaltfläche „Updates“ oben."
-
-msgid "The block under Payments and the block below the columns each show one of them. Switch with the tabs on their frames; the lower block offers what the right one does not show."
-msgstr "Der Block unter „Zahlungen“ und der Block unter den Spalten zeigen je eines davon. Wechseln Sie mit den Tabs auf ihren Rahmen; der untere Block bietet, was der rechte nicht zeigt."
-
-msgid "Filter the latest payments with the signs in their header and press a payment for its details. Waiting for you lists items that need your approval or signature."
-msgstr "Filtern Sie die letzten Zahlungen mit den Zeichen in ihrer Kopfzeile und tippen Sie auf eine Zahlung für Details. „Warten auf Sie“ listet, was Ihre Zustimmung oder Signatur braucht."
 
 #. runtime
 msgid "{} of about {} headers"
@@ -134,9 +125,6 @@ msgstr "Ein Startpunkt lässt sich erstellen, sobald die Wallet die bestätigte 
 msgid "A recipient without an address"
 msgstr "Ein Empfänger ohne Adresse"
 
-msgid "A starting point your wallet made on another device of yours (Details → Make my own starting point) can be pasted here whole, so that this wallet starts shorter. It keeps the proof of the built-in point. Leave empty for the built-in point."
-msgstr "Ein Startpunkt, den du auf einem anderen Gerät erstellt hast (Details → Eigenen Startpunkt erstellen), kann hier ganz eingefügt werden, sodass diese Wallet kürzer beginnt. Es bleibt der Beweis des eingebauten Punktes erhalten. Lasse für den eingebauten Point leer."
-
 #. runtime
 msgid "A transaction is not sent yet"
 msgstr "Eine Transaktion wird noch nicht gesendet"
@@ -144,9 +132,6 @@ msgstr "Eine Transaktion wird noch nicht gesendet"
 #. runtime
 msgid "Accept"
 msgstr "Annehmen"
-
-msgid "Accept the Slatepack"
-msgstr "Slatepack annehmen"
 
 msgid "Accepting…"
 msgstr "Wird angenommen…"
@@ -162,9 +147,6 @@ msgstr "Einen Kontakt hinzufügen"
 
 msgid "Add a contact by their message key (npub1…): you can write to them and pay them by name. Messages travel over Tor."
 msgstr "Fügen Sie einen Kontakt über seinen Nachrichtenschlüssel (npub1…) hinzu. Sie können ihm dann schreiben und ihn namentlich für Zahlungen auswählen. Nachrichten laufen über Tor."
-
-msgid "Add a contact to write to them and to pay them by name."
-msgstr "Fügen Sie einen Kontakt hinzu, um ihm zu schreiben und ihn namentlich zu bezahlen."
 
 msgid "Add a list"
 msgstr "Eine Liste hinzufügen"
@@ -310,9 +292,6 @@ msgstr "Blockheader"
 msgid "Blocks"
 msgstr "Blöcke"
 
-msgid "Both wallets show the same six words when each has the other's message key and address right. Compare them with the contact over another channel — a call, another messenger, in person. They are not the words of your wallet and are no secret. The same words mean nobody swapped a key or an address between you; they do not prove who the person is."
-msgstr "Beide Wallets zeigen die gleichen sechs Wörter, wenn beide den Nachrichtenschlüssel und die Adresse des anderen haben. Vergleichen Sie sie mit dem Kontakt über einen anderen Kanal - einen Anruf, einen anderen Boten, persönlich. Sie sind nicht die Wörter Ihrer Wallet und sind kein Geheimnis. Die gleichen Wörter bedeuten, dass niemand einen Schlüssel oder eine Adresse zwischen Ihnen ausgetauscht hat; sie beweisen nicht, wer die Person ist."
-
 msgid "Bridges"
 msgstr "Brücken"
 
@@ -340,14 +319,8 @@ msgstr "Manuell"
 msgid "By hand — I pass the Slatepack text on myself"
 msgstr "Von Hand — ich gebe den Slatepack-Text selbst weiter"
 
-msgid "By hand — Slatepack text"
-msgstr "Von Hand — Slatepack text"
-
 msgid "By hand: every payment is a text you pass on yourself."
 msgstr "Von Hand: Jede Zahlung ist ein Text, den Sie selbst weitergeben."
-
-msgid "By hand: the wallet makes a Slatepack text, you pass it on to the recipient."
-msgstr "Von Hand: Die Wallet erstellt einen Slatepack-Text, den Sie an den Empfänger weitergeben."
 
 #. runtime
 msgid "C"
@@ -433,9 +406,6 @@ msgstr "Prüfen Sie den Vorgang, bevor Sie erneut zahlen. Möglicherweise wurde 
 msgid "Check this invoice. Its signing result is unknown."
 msgstr "Prüfen Sie diese Rechnung. Das Ergebnis der Signatur ist unbekannt."
 
-msgid "Check this network’s headers from its first block? A first Mainnet check can download about 1.7 GB. The wallet will lock. Unlock it to start or resume the check."
-msgstr "Die Header dieses Netzes ab dem ersten Block prüfen? Die erste Prüfung im Mainnet kann etwa 1,7 GB herunterladen. Die Wallet wird gesperrt. Zum Starten oder Fortsetzen entsperren Sie sie."
-
 #. runtime
 msgid "Check this payment. Signing may have completed."
 msgstr "Überprüfen Sie diese Zahlung. Die Unterzeichnung ist möglicherweise abgeschlossen."
@@ -443,31 +413,11 @@ msgstr "Überprüfen Sie diese Zahlung. Die Unterzeichnung ist möglicherweise a
 msgid "Checking…"
 msgstr "Prüfung läuft…"
 
-#. runtime
-msgid "Checkpoint for block {} saved."
-msgstr "Checkpoint für Block {} gespeichert."
-
-#. runtime
-msgid "Checkpoint saved at block {}. GSHP1 samples verified: {}. Unlock to continue."
-msgstr "Checkpoint am Block gespeichert {}- Ja, das ist es. GSHP1 Proben überprüft: {}. Entsperren, um fortzufahren."
-
-msgid "Choose a .gshp file from another wallet, or checkpoint.json with history.proof in the same folder. GSHP1 is checked locally. The next sync downloads blocks after the point. Import locks the wallet and ends unfinished signing sessions."
-msgstr "Wählen Sie eine .gshp-Datei aus einem anderen Wallet oder checkpoint.json mit history.proof im selben Ordner aus. GSHP1 wird lokal überprüft. Die nächste Synchronisation lädt Blöcke nach dem Punkt herunter. Import sperrt die Wallet und beendet unvollendete Signatursitzungen."
-
 msgid "Choose a contact"
 msgstr "Einen Kontakt auswählen"
 
-msgid "Choose a contact on the left to see the conversation."
-msgstr "Wählen Sie einen Kontakt auf der linken Seite aus, um die Unterhaltung anzuzeigen."
-
-msgid "Choose a contact on the right to see the conversation."
-msgstr "Wählen Sie einen Kontakt auf der rechten Seite aus, um die Unterhaltung anzuzeigen."
-
 msgid "Choose a password"
 msgstr "Passwort wählen"
-
-msgid "Choose checkpoint file…"
-msgstr "Checkpoint-Datei auswählen…"
 
 msgid "Choose the outputs to pay with"
 msgstr "Wählen Sie die Ausgänge für die Zahlung"
@@ -490,9 +440,6 @@ msgstr "Hinzufügen abbrechen"
 
 msgid "Collect"
 msgstr "Zusammenführen"
-
-msgid "Collect into one"
-msgstr "Zu einem zusammenführen"
 
 #. runtime
 msgid "Collect {} outputs into one of {} GRIN? The fee is {} GRIN. It is one transaction: whoever looks at the chain sees that these outputs had one owner, and that cannot be taken back. Marked outputs are left alone."
@@ -605,17 +552,11 @@ msgstr "Die Wallet löschen"
 msgid "Delete the wallet for good"
 msgstr "Die Wallet endgültig löschen"
 
-msgid "Delete this contact and its conversation?"
-msgstr "Diesen Kontakt und seine Konversation löschen?"
-
 msgid "Delete with the conversation"
 msgstr "Mit der Konversation löschen"
 
 msgid "Delivery is set to “By hand” on the main screen: contacts and Tor are not offered here."
 msgstr "Die Zustellung ist im Hauptbildschirm auf „Manuell“ eingestellt: Kontakte und Tor werden hier nicht angeboten."
-
-msgid "Delivery is set to “By hand” on the main screen: contacts are not offered here."
-msgstr "Die Zustellung ist im Hauptbildschirm auf „Per Hand“ eingestellt: Kontakte werden hier nicht angeboten."
 
 #. runtime
 msgid "Delivery over Tor is not set up — send by hand"
@@ -634,21 +575,12 @@ msgstr "Direkt — auf die gewöhnliche Art"
 msgid "Do not pay"
 msgstr "Nicht bezahlen"
 
-msgid "Do not work without Tor"
-msgstr "Nicht ohne Tor arbeiten"
-
 msgid "Done"
 msgstr "Fertig"
 
 #. runtime
 msgid "Each line is one address starting with https://"
 msgstr "Jede Zeile ist eine Adresse, die mit https:// beginnt"
-
-msgid "Each of the two can be switched off, in case you need to. Off means its program does not run. Tor is switched at once and the wallet stays open; for Nostr the wallet locks and asks for the password again."
-msgstr "Beide können bei Bedarf ausgeschaltet werden, Off bedeutet, dass das Programm nicht läuft. Tor wird sofort eingeschaltet und die Wallet bleibt geöffnet, bei Nostr wird die Wallet gesperrt und nach dem Passwort gefragt."
-
-msgid "Each of the two can be switched off, in case you need to. Off means its program is not started at all. Switching takes effect at once: the wallet locks and asks for the password again."
-msgstr "Beide können bei Bedarf ausgeschaltet werden. Aus bedeutet, dass das Programm überhaupt nicht gestartet wird. Die Umschaltung hat sofort Wirkung: Die Wallet wird gesperrt und fragt erneut nach dem Passwort."
 
 msgid "Emerald"
 msgstr "Smaragd"
@@ -686,13 +618,6 @@ msgstr "Von"
 
 msgid "From a file"
 msgstr "Aus einer Datei"
-
-#. runtime
-msgid "Full output scan requested."
-msgstr "Vollständiger Ausgabescan angefordert."
-
-msgid "GlauxMail: soon"
-msgstr "GlauxMail: demnächst"
 
 msgid "Got it"
 msgstr "Verstanden"
@@ -735,9 +660,6 @@ msgstr "In diesem Fenster versteckt:"
 msgid "Hide"
 msgstr "Ausblenden"
 
-msgid "Hide details"
-msgstr "Details ausblenden"
-
 msgid "Hide every payment that has ended by now from the lists of this window? Nothing is deleted: the records stay in the wallet's encrypted file, which needs them — for payments under way and so that no payment is answered twice. Payments still under way and new ones stay visible. You can show the hidden ones again."
 msgstr "Alle bisher abgeschlossenen Zahlungen in diesem Fenster ausblenden? Es wird nichts gelöscht. Die Einträge bleiben in der verschlüsselten Datei der Wallet, damit laufende Zahlungen weiter bearbeitet und Zahlungen nicht doppelt beantwortet werden. Laufende und neue Zahlungen bleiben sichtbar. Ausgeblendete Zahlungen können Sie wieder einblenden."
 
@@ -749,9 +671,6 @@ msgstr "QR Code ausblenden"
 
 msgid "Hide the history"
 msgstr "Verlauf ausblenden"
-
-msgid "Hide the numbers"
-msgstr "Verstecke die Zahlen"
 
 msgid "Hide what the program reports"
 msgstr "Ausblenden, was das Programm meldet"
@@ -772,9 +691,6 @@ msgstr "Wie Tor erreicht wird"
 msgid "How far the wallet has checked the network, and what its programs say"
 msgstr "Fortschritt der Netzwerkprüfung und Status der Programmkomponenten"
 
-msgid "How it gets there"
-msgstr "Wie es dorthin kommt"
-
 msgid "I wrote down all 24 words"
 msgstr "Ich habe alle 24 Wörter aufgeschrieben"
 
@@ -787,24 +703,6 @@ msgstr "Eis"
 msgid "If you release the reserve and the payment was signed, whoever has it can still send it to the network, and the money leaves anyway. Release it only if you know the payment was never signed, or after asking the recipient."
 msgstr "Wenn die Zahlung schon signiert wurde, kann jeder, der sie besitzt, sie auch nach Freigabe der Reserve an das Netzwerk senden. Das Geld wird dann ausgegeben. Geben Sie die Reserve nur frei, wenn Sie sicher sind, dass nie signiert wurde, oder nach Rücksprache mit dem Empfänger."
 
-msgid "Import a checkpoint"
-msgstr "Importieren eines Checkpoints"
-
-msgid "Import locks the wallet. Any pending Slatepack that still needs your signature will need a new exchange. Unlock after import to sync from the saved point."
-msgstr "Beim Import wird die Wallet gesperrt. Für ausstehende Slatepacks, die Ihre Signatur noch benötigen, ist ein neuer Austausch erforderlich. Entsperren Sie die Wallet nach dem Import, um ab dem gespeicherten Kontrollpunkt zu synchronisieren."
-
-#. runtime
-msgid "Import outcome unknown. Unlock and check the starting point in Details."
-msgstr "Importergebnis unbekannt. Entsperren und den Startpunkt in Details überprüfen."
-
-#. runtime
-msgid "Import refused. Check the checkpoint file and the open profile."
-msgstr "Import verweigert. Überprüfen Sie die Checkpoint-Datei und das geöffnete Profil."
-
-#. runtime
-msgid "Import refused. Check the checkpoint file, wallet network and current starting point, then unlock to try again."
-msgstr "Überprüfen Sie die Checkpoint-Datei, die Wallet-Netzwerk und den aktuellen Startpunkt, entsperren Sie dann die Sperre und versuchen Sie es erneut."
-
 #. runtime
 msgid "Imported checkpoint at block {}. Its GSHP1 history sample was verified on this device."
 msgstr "Importierter Checkpoint am Block {}. Seine GSHP1-Geschichtsprobe wurde auf diesem Gerät verifiziert."
@@ -815,9 +713,6 @@ msgstr "Checkpoint wird importiert…"
 #. runtime
 msgid "Incoming"
 msgstr "Eingang"
-
-msgid "Incoming only"
-msgstr "Nur Eingänge"
 
 msgid "Incoming payment"
 msgstr "Eingehende Zahlung"
@@ -838,9 +733,6 @@ msgstr "Rechnungssitzung beendet. Überprüfen Sie die Zahlung, bevor Sie eine n
 msgid "Invoice to pass on"
 msgstr "Rechnung zum Weiterleiten"
 
-msgid "Is it really them?"
-msgstr "Sind es wirklich sie?"
-
 #. runtime
 msgid "It cannot be paid to."
 msgstr "Darauf kann nicht gezahlt werden."
@@ -860,9 +752,6 @@ msgstr "Schlüssel kopiert"
 
 msgid "Language"
 msgstr "Sprache"
-
-msgid "Later starts use the compact point saved by this wallet. Your keys and payments stay in this profile."
-msgstr "Spätere Starts verwenden den kompakten Punkt, der von dieser Wallet gespeichert wird, Ihre Schlüssel und Zahlungen bleiben in diesem Profil."
 
 msgid "Let the wallet choose the outputs"
 msgstr "Ausgänge von der Wallet wählen lassen"
@@ -924,9 +813,6 @@ msgstr "Achten Sie darauf, dass niemand den Bildschirm sieht. Wer die Wörter ke
 msgid "Make the Slatepack text"
 msgstr "Slatepack-Text erstellen"
 
-msgid "Making the point…"
-msgstr "Machen Sie den Punkt…"
-
 msgid "Many small outputs"
 msgstr "Viele kleine Ausgänge"
 
@@ -977,9 +863,6 @@ msgstr "Nachrichten (Nostr): Ohne Tor nicht verfügbar. Zahlungen erfolgen manue
 #. runtime
 msgid "Messages (Nostr): switched off — payments to contacts go by hand"
 msgstr "Nachrichten (Nostr): ausgeschaltet. Zahlungen an Kontakte erfolgen manuell."
-
-msgid "Messages and payments to saved contacts travel through Nostr servers, over Tor. Off: the program for them is not started; payments go by hand or to an address."
-msgstr "Nachrichten und Zahlungen an gespeicherte Kontakte gehen über Nostr-Server, über Tor. Aus: das Programm für sie wird nicht gestartet; Zahlungen gehen von Hand oder an eine Adresse."
 
 #. runtime
 msgid "Messages go over Tor"
@@ -1119,14 +1002,8 @@ msgstr "Seit dem Öffnen der Wallet ist kein Problem aufgetreten."
 msgid "Off"
 msgstr "Aus"
 
-msgid "Off · payments to contacts go by hand"
-msgstr "Aus · Zahlungen an Kontakte laufen von Hand"
-
 msgid "On"
 msgstr "Ein"
-
-msgid "On: if Tor does not work, a payment goes out without it and the node sees your address. Off: the wallet waits for Tor."
-msgstr "Ein: Wenn Tor ausfällt, wird die Zahlung ohne Tor gesendet. Der Knoten sieht dann Ihre Adresse. Aus: Die Wallet wartet auf Tor."
 
 msgid "Once more"
 msgstr "Noch einmal"
@@ -1160,20 +1037,8 @@ msgstr "Nur Ziffern und ein Punkt oder Komma in einem Betrag"
 msgid "Open the conversation in a window of its own"
 msgstr "Öffnen der Konversation in einem eigenen Fenster"
 
-msgid "Open the conversation on a page of its own"
-msgstr "Die Konversation auf einer eigenen Seite öffnen"
-
 msgid "Options"
 msgstr "Optionen"
-
-msgid "Or a Slatepack you were sent: a payment or an invoice"
-msgstr "Oder ein Slatepack, das Sie erhalten haben: eine Zahlung oder eine Rechnung"
-
-msgid "Or a Slatepack you were sent: a payment, an invoice, or the answer to your invoice"
-msgstr "Oder ein empfangenes Slatepack: Zahlung, Rechnung oder Antwort auf Ihre Rechnung"
-
-msgid "Outgoing only"
-msgstr "Nur Ausgänge"
 
 msgid "Outputs"
 msgstr "Ausgänge"
@@ -1187,18 +1052,6 @@ msgstr "Über Tor, Absender nicht geprüft"
 
 msgid "Own nodes"
 msgstr "Eigene Knoten"
-
-msgid "Own nodes and a point from another device"
-msgstr "Eigene Knoten und ein Punkt von einem anderen Gerät"
-
-msgid "Own nodes and own point"
-msgstr "Eigene Knoten und eigener Punkt"
-
-msgid "Own point"
-msgstr "Eigener Checkpoint"
-
-msgid "Own starting point: an open wallet makes it under Connection → Details. A point made on another computer of yours can be pasted here whole. Leave empty for the built-in point."
-msgstr "Eigener Ausgangspunkt: Ein geöffneter Wallet macht ihn unter Verbindung → Details. Ein auf einem anderen Rechner erstellter Punkt kann hier ganz eingefügt werden, für den eingebauten Punkt lässt man das Feld leer."
 
 #. runtime
 msgid "P"
@@ -1258,9 +1111,6 @@ msgstr "Zahlung"
 msgid "Payment delivery"
 msgstr "Zahlungsübermittlung"
 
-msgid "Payment or invoice as text"
-msgstr "Zahlung oder Rechnung als Text"
-
 #. runtime
 msgid "Payment prepared"
 msgstr "Zahlung vorbereitet"
@@ -1280,9 +1130,6 @@ msgstr "Zahlungen gehen weiterhin manuell per Slatepack. Der Zustelldienst start
 msgid "Phrase to find you in Nostr"
 msgstr "Phrase, mit der man Sie in Nostr findet"
 
-msgid "Point from another device"
-msgstr "Zeigen Sie von einem anderen Gerät aus"
-
 msgid "Preparing…"
 msgstr "Vorbereitung…"
 
@@ -1295,9 +1142,6 @@ msgstr "QR-Code"
 msgid "QR code to a file"
 msgstr "QR-Code als Datei speichern"
 
-msgid "Read the text"
-msgstr "Lesen Sie den Text"
-
 msgid "Reading…"
 msgstr "Wird gelesen…"
 
@@ -1308,17 +1152,11 @@ msgstr "Einsatzbereit"
 msgid "Receive"
 msgstr "Empfangen"
 
-msgid "Receive and copy the address"
-msgstr "Adresse empfangen und kopieren"
-
 msgid "Received after"
 msgstr "Als empfangen nach"
 
 msgid "Recent payments"
 msgstr "Letzte Zahlungen"
-
-msgid "Recheck headers from genesis"
-msgstr "Header aus Genesis neu überprüfen"
 
 #. runtime
 msgid "Recipient"
@@ -1399,9 +1237,6 @@ msgstr "Checkpoint in einer neuen .gshp-Datei speichern"
 msgid "Save checkpoint to one file…"
 msgstr "Checkpoint in einer Datei speichern…"
 
-msgid "Save this wallet’s verified checkpoint and GSHP1 proof together. You can send the file to another device. This is a local copy without wallet keys or funds."
-msgstr "Speichern Sie den verifizierten Checkpoint dieser Wallet und den GSHP1-Beweis zusammen. Sie können die Datei an ein anderes Gerät senden. Dies ist eine lokale Kopie ohne Wallet-Schlüssel oder Gelder."
-
 #. runtime
 msgid "Saved. It is used from the next unlock."
 msgstr "Gespeichert. Es wird ab dem nächsten Entsperren verwendet."
@@ -1429,12 +1264,6 @@ msgstr "Suche nach altem Geld"
 
 msgid "Search the archive for outputs belonging to this wallet, including older proof formats. It keeps the current chain checkpoint. The scan can download hundreds of MB or more. Keep the wallet unlocked and follow progress in Details."
 msgstr "Durchsuchen Sie das Archiv nach Ausgängen dieser Wallet, einschließlich solcher mit älteren Beweisformaten. Der aktuelle Checkpoint bleibt erhalten. Die Suche kann mehrere Hundert MB oder mehr laden. Lassen Sie die Wallet entsperrt und verfolgen Sie den Fortschritt unter „Details“."
-
-msgid "Search the whole archive for this wallet’s outputs, including older proof formats? This can download hundreds of MB or more. Keep the wallet open to follow progress above."
-msgstr "Das gesamte Archiv nach Ausgaben dieser Wallet durchsuchen, einschließlich älterer Proof-Formate? Dies kann Hunderte von MB oder mehr herunterladen. Halten Sie die Wallet offen, um den Fortschritt oben zu verfolgen."
-
-msgid "Search the whole archive for this wallet’s outputs? This can download hundreds of MB or more. The wallet stays open."
-msgstr "Das gesamte Archiv nach Ausgaben dieser Wallet durchsuchen? Dies kann Hunderte von MB oder mehr herunterladen. Die Wallet bleibt offen."
 
 #. runtime
 msgid "Select a .gshp file or checkpoint.json"
@@ -1481,9 +1310,6 @@ msgstr "Senden Sie diesen Text an den Empfänger auf die von Ihnen gewünschte A
 #. runtime
 msgid "Send this text to whoever issued the invoice. They complete the payment and send it to the network; until then the money stays reserved. If the text is lost, read the same invoice again: the wallet gives this reply again and pays nothing twice."
 msgstr "Senden Sie diesen Text an den Rechnungssteller. Er schließt die Zahlung ab und sendet sie an das Netzwerk. Bis dahin bleibt das Geld reserviert. Falls der Text verloren geht, lesen Sie dieselbe Rechnung erneut ein. Die Wallet gibt dieselbe Antwort zurück und zahlt nicht zweimal."
-
-msgid "Send to the contact"
-msgstr "An den Kontakt senden"
 
 msgid "Send to the network again"
 msgstr "Erneut an das Netzwerk senden"
@@ -1582,33 +1408,15 @@ msgstr "Startpunkt"
 msgid "State"
 msgstr "Zustand"
 
-msgid "Stop trying the bridges"
-msgstr "Brücken nicht mehr versuchen"
-
 #. runtime
 msgid "Sure, sending now"
 msgstr "Klar, ich sende gleich"
 
-msgid "Switch Nostr off? Without it there are no messages and no payments to saved contacts; everything else works. The wallet locks and asks for the password again."
-msgstr "Switch Nostr Ohne diese Funktion gibt es keine Nachrichten und keine Zahlungen an gespeicherte Kontakte, alles andere funktioniert. Die Wallet sperrt und fragt nach dem Passwort."
-
-msgid "Switch Nostr on? The wallet locks and asks for the password again."
-msgstr "Schalten Sie Nostr ein? Die Wallet wird gesperrt und fragt erneut nach dem Passwort."
-
 msgid "Switch Tor off for all payments"
 msgstr "Tor für alle Zahlungen deaktivieren"
 
-msgid "Switch Tor off? Without it there are no payments to an address and no messages, and a transaction goes to the network directly: the node sees the address of your device. It takes effect at once; the wallet stays open."
-msgstr "Schalten Sie Tor aus? Ohne es gibt es keine Zahlungen an eine Adresse und keine Nachrichten, und eine Transaktion geht direkt an das Netzwerk: Der Knoten sieht die Adresse Ihres Geräts. Es wird sofort wirksam; die Wallet bleibt offen."
-
-msgid "Switch Tor off? Without it there are no payments to an address and no messages, and a transaction goes to the network directly: the node sees the address of your device. The wallet locks and asks for the password again."
-msgstr "Tor ausschalten? Dann sind Zahlungen an Adressen und Nachrichten nicht verfügbar. Transaktionen gehen direkt an das Netzwerk. Der Knoten sieht die IP-Adresse Ihres Geräts. Die Wallet wird gesperrt und fragt erneut nach Ihrem Passwort."
-
 msgid "Switch Tor on? It takes effect at once; Tor needs a little time to come up."
 msgstr "Tor einschalten? Die Einstellung gilt sofort. Tor benötigt etwas Zeit für den Verbindungsaufbau."
-
-msgid "Switch Tor on? The wallet locks and asks for the password again."
-msgstr "Switch Tor Die Wallet wird gesperrt und fragt erneut nach dem Passwort."
 
 msgid "Switch off"
 msgstr "Ausschalten"
@@ -1616,14 +1424,8 @@ msgstr "Ausschalten"
 msgid "Switch on"
 msgstr "Einschalten"
 
-msgid "Switching Tor off locks the wallet and asks for the password again; after that payments go directly until you switch Tor back on."
-msgstr "Das Ausschalten von Tor sperrt die Wallet und fragt erneut nach dem Passwort; danach gehen Zahlungen direkt, bis Sie Tor wieder einschalten."
-
 msgid "Synchronisation"
 msgstr "Synchronisierung"
-
-msgid "Synchronisation numbers"
-msgstr "Synchronisierungsdaten"
 
 msgid "Take the mark off"
 msgstr "Markierung entfernen"
@@ -1661,10 +1463,6 @@ msgstr "Der Betrag muss größer als Null sein"
 #. runtime
 msgid "The answer does not name its invoice"
 msgstr "Die Antwort nennt keine Rechnung"
-
-#. runtime
-msgid "The choice of bridges could not be written down."
-msgstr "Die gewählten Tor-Brücken konnten nicht gespeichert werden."
 
 #. runtime
 msgid "The chosen outputs do not cover the amount and its fee: choose more, or let the wallet choose"
@@ -1753,9 +1551,6 @@ msgstr "Die Netzwerkprüfung ist ausgelastet. Versuchen Sie es in einer Minute e
 msgid "The network check is missing"
 msgstr "Die Netzwerkprüfung fehlt"
 
-msgid "The network check reports"
-msgstr "Die Netzwerk-Prüfberichte"
-
 #. runtime
 msgid "The network check stopped"
 msgstr "Die Netzwerkprüfung wurde gestoppt"
@@ -1797,13 +1592,6 @@ msgstr "Die Zahlung ist nicht durch Tor gegangen"
 msgid "The payment goes over Tor straight to the wallet at this address. You sign it when that wallet replies."
 msgstr "Die Zahlung geht über Tor direkt an die Wallet unter dieser Adresse und Sie unterschreiben sie, wenn die Wallet antwortet."
 
-msgid "The payment goes to the contact over Tor. You sign it when the contact replies."
-msgstr "Die Zahlung geht über Tor an den Kontakt und Sie unterschreiben sie, wenn der Kontakt antwortet."
-
-#. runtime
-msgid "The payment goes to “{}” over Tor. When they reply it appears under “Waiting for you”, where you sign it. If Tor fails, this same text can be passed on by hand."
-msgstr "Die Zahlung geht über Tor an „{}“, wenn sie antworten, erscheint sie unter „Wartet auf Sie“, wo Sie sie unterschreiben. Wenn Tor fehlschlägt, kann der gleiche Text manuell weitergegeben werden."
-
 msgid "The payment history records a manual release of the reserve."
 msgstr "In der Zahlungshistorie wird eine manuelle Freigabe der Reserve erfasst."
 
@@ -1840,22 +1628,6 @@ msgid "The point could not be made. Nothing was changed."
 msgstr "Der Checkpoint konnte nicht erstellt werden. Es wurde nichts geändert."
 
 #. runtime
-msgid "The point could not be saved. Nothing was changed."
-msgstr "Der Punkt konnte nicht gespeichert werden, es wurde nichts geändert."
-
-#. runtime
-msgid "The point is saved, but could not be handed to the network check. Open the wallet again."
-msgstr "Der Punkt ist gespeichert, konnte aber nicht an die Netzwerkprüfung übergeben werden.Öffnen Sie die Wallet erneut."
-
-#. runtime
-msgid "The point is too long"
-msgstr "Der Punkt ist zu lang"
-
-#. runtime
-msgid "The point made could not be read. Nothing was changed."
-msgstr "Der Punkt konnte nicht gelesen werden. Nichts wurde geändert."
-
-#. runtime
 msgid "The present point is {} blocks below the checked chain: a new one will make the next opening noticeably faster."
 msgstr "Der aktuelle Checkpoint liegt {} Blöcke hinter der geprüften Kettenspitze. Ein neuer Checkpoint beschleunigt das nächste Öffnen spürbar."
 
@@ -1884,9 +1656,6 @@ msgstr "Die Antwort ist bereits da – unterzeichnen Sie die Zahlung unter „Wa
 #. runtime
 msgid "The reply you made to this payment, if the sender lost it."
 msgstr "Die Antwort, die Sie auf diese Zahlung gegeben haben, wenn der Absender sie verloren hat."
-
-msgid "The rest are under “Contacts”."
-msgstr "Der Rest befindet sich unter „Kontakte“."
 
 #. runtime
 msgid "The rollback guard does not match this wallet — it must not be opened here"
@@ -2017,15 +1786,6 @@ msgstr "Der Wallet-Dienst hat die Suchanfrage nicht bestätigt."
 msgid "The wallet starts checking the network from a starting point built into the program. It can make one of its own from the chain it has checked itself — a block well below the tip."
 msgstr "Die Wallet beginnt die Netzwerkprüfung an einem fest eingebauten Startpunkt. Aus der selbst geprüften Kette kann sie einen eigenen Startpunkt erstellen, der deutlich hinter der Kettenspitze liegt."
 
-msgid "The wallet starts checking the network from a starting point built into the program. It can make one of its own from the chain it has checked itself — a block well below the tip. From the next unlock the wallet starts from that point, so the start is shorter. Only you vouch for your own point: it is as good as the check this wallet has done. Money, keys and history are not touched."
-msgstr "Die Wallet beginnt mit der Überprüfung des Netzwerks von einem in das Programm integrierten Ausgangspunkt aus. Sie kann aus der Kette, die sie selbst überprüft hat, eine eigene erstellen – einen Block weit unterhalb der Spitze. Beim nächsten Entsperren beginnt die Wallet von diesem Punkt aus, so dass der Start kürzer ist. Nur Sie garantieren für Ihren eigenen Punkt: er ist so gut wie die Überprüfung, die diese Wallet durchgeführt hat. Geld, Schlüssel und Geschichte werden nicht berührt."
-
-msgid "The wallet starts checking the network from a starting point built into the program. It can make one of its own from the chain it has checked itself; from the next unlock it then starts from that one."
-msgstr "Die Wallet beginnt mit der Überprüfung des Netzwerks von einem im Programm integrierten Ausgangspunkt aus, kann aus der selbst überprüften Kette eine eigene erstellen und beim nächsten Entsperren von dieser Kette aus starten."
-
-msgid "The wallet starts from the point built into the program, and the history before that point is proved by sampling its work. The wallet can make a point of its own further up, from the chain it has checked itself since then. From the next unlock it starts from there, so the start is shorter."
-msgstr "Die Wallet beginnt mit dem Punkt, der in das Programm integriert ist, und die Geschichte vor diesem Punkt wird durch Sampling ihrer Arbeit bewiesen. Die Wallet kann einen eigenen Punkt weiter oben machen, aus der Kette, die sie seitdem selbst geprüft hat, und ab dem nächsten Entsperren beginnt sie von dort aus, so dass der Start kürzer ist."
-
 #. runtime
 msgid "The wallet starts it again by itself. If this repeats, check the internet connection and free disk space."
 msgstr "Die Wallet startet die Komponente automatisch neu. Prüfen Sie bei wiederholten Problemen die Internetverbindung und den freien Speicherplatz."
@@ -2033,9 +1793,6 @@ msgstr "Die Wallet startet die Komponente automatisch neu. Prüfen Sie bei wiede
 #. runtime
 msgid "The wallet starts it again by itself. Meanwhile payments to an address go by hand: the Slatepack text. Check the internet connection if this stays."
 msgstr "Die Wallet startet die Komponente automatisch neu. Bis dahin geben Sie Zahlungen an Adressen manuell als Slatepack weiter. Prüfen Sie bei anhaltenden Problemen die Internetverbindung."
-
-msgid "The wallet tries the built-in obfs4 bridges, then Snowflake, up to three minutes each. Tor still hides your device."
-msgstr "Die Wallet versucht es mit den eingebauten obfs4-Brücken und dann mit Snowflake, jeweils bis zu drei Minuten lang. Tor verbirgt Ihr Gerät weiterhin."
 
 #. runtime
 msgid "The wallet will not do this now: for example, the chain is not verified yet or the payment is closed"
@@ -2084,10 +1841,6 @@ msgid "There is a wallet here already — a new one is not made over it"
 msgstr "Es gibt hier bereits eine Wallet – eine neue wird nicht darüber erstellt"
 
 #. runtime
-msgid "There is no QR code to save"
-msgstr "Es gibt keinen QR-Code zum Speichern"
-
-#. runtime
 msgid "There is no message key in the list"
 msgstr "Es gibt keinen Nachrichtenschlüssel in der Liste"
 
@@ -2125,9 +1878,6 @@ msgstr "Sie stimmen überein"
 #. runtime
 msgid "This answers another invoice"
 msgstr "Das ist die Antwort auf eine andere Rechnung"
-
-msgid "This build has no program for bridges (lyrebird) next to the wallet's programs: obfs4 and Snowflake will not connect."
-msgstr "In dieser Version fehlt das Brückenprogramm lyrebird neben den Wallet-Programmen. obfs4 und Snowflake stellen keine Verbindung her."
 
 #. runtime
 msgid "This contact is no longer in the list: add it again"
@@ -2173,15 +1923,8 @@ msgid "This is not a payment that can be accepted"
 msgstr "Dies ist keine Zahlung, die akzeptiert werden kann"
 
 #. runtime
-msgid "This is not a starting point: paste it whole, from { to }"
-msgstr "Dies ist kein Ausgangspunkt: fügen Sie es ganz ein, von { to }"
-
-#. runtime
 msgid "This is not the recipient's reply to a payment"
 msgstr "Dies ist nicht die Antwort des Empfängers auf eine Zahlung"
-
-msgid "This locks the wallet. Unlock to recheck the saved headers and continue from the network."
-msgstr "Entsperren Sie die Wallet, um die gespeicherten Header erneut zu überprüfen und vom Netzwerk aus fortzufahren."
 
 #. runtime
 msgid "This payment is being taken back already: the wallet does not send it again"
@@ -2190,10 +1933,6 @@ msgstr "Diese Zahlung wird bereits zurückgenommen: Die Wallet sendet sie nicht 
 #. runtime
 msgid "This payment names no address: it goes by hand"
 msgstr "Diese Zahlung nennt keine Adresse: es geht per Hand"
-
-#. runtime
-msgid "This profile has no checkpoint ready to export. Import one or finish a check from the first block."
-msgstr "Dieses Profil hat keinen Checkpoint zum Exportieren, importieren Sie einen oder beenden Sie eine Prüfung aus dem ersten Block."
 
 #. runtime
 msgid "This replies to another payment"
@@ -2237,9 +1976,6 @@ msgstr "Über Snowflake"
 msgid "Through Snowflake — when obfs4 does not get through"
 msgstr "Über Snowflake — wenn obfs4 nicht durchkommt"
 
-msgid "Through Tor everything goes slower. That is the price of privacy, not a fault."
-msgstr "Durch Tor geht alles langsamer, das ist der Preis der Privatsphäre, kein Fehler."
-
 msgid "Through built-in obfs4 bridges — the first thing to try"
 msgstr "Über eingebaute obfs4-Brücken — zuerst versuchen"
 
@@ -2271,17 +2007,8 @@ msgstr "In eine Datei"
 msgid "To a grin1 address — the wallet sends it itself, over Tor"
 msgstr "An eine grin1-Adresse. Die Wallet sendet die Zahlung selbst über Tor."
 
-msgid "To carry the point to another device of yours: on the login screen there, Options → Own nodes and a point from another device, paste it whole. To go back to the built-in point: clear that field and save."
-msgstr "Um den Punkt auf ein anderes Gerät zu übertragen: Im Login-Bildschirm dort, Optionen → Eigene Knoten und einen Punkt von einem anderen Gerät, fügen Sie ihn ganz ein.Um zurück zum eingebauten Punkt zu gelangen: Löschen Sie dieses Feld und speichern Sie."
-
-msgid "To go back: on the login screen, Options → Own nodes and own point, clear the Own point field and save. The wallet starts from the built-in point again. The same point can be pasted into that field on another computer of yours."
-msgstr "Um zurückzukehren: auf dem Login-Bildschirm, Optionen → Eigene Knoten und eigener Punkt, deaktivieren Sie das Feld Eigener Punkt und speichern Sie es. Die Wallet startet wieder von dem eingebauten Punkt aus, der gleiche Punkt kann auf einem anderen Computer in dieses Feld eingefügt werden."
-
 msgid "To request GRIN, send the invoice to the payer. Keep the wallet unlocked until you paste their reply and finish the invoice."
 msgstr "Um GRIN anzufordern, senden Sie die Rechnung an den Zahler und halten Sie die Wallet entsperrt, bis Sie die Antwort einfügen und die Rechnung fertigstellen."
-
-msgid "To the contact: "
-msgstr "Zum Kontakt: "
 
 #. runtime
 msgid "To yourself: outputs collected"
@@ -2309,10 +2036,6 @@ msgstr "Zu viele Nachrichten an diesen Kontakt warten noch auf Zustellung: Warte
 
 msgid "Tor bridges"
 msgstr "Tor-Brücken"
-
-#. runtime
-msgid "Tor did not come up through the built-in bridges. Your earlier choice is back: {}. Bridges of your own can be set under “Tor bridges”; the other ways out are below."
-msgstr "Tor konnte über die eingebauten Brücken keine Verbindung herstellen. Ihre frühere Auswahl wurde wiederhergestellt: {}. Unter „Tor-Brücken“ können Sie eigene Brücken einstellen. Weitere Verbindungsarten stehen unten."
 
 #. runtime
 msgid "Tor did not reach the wallet at this address: it is closed, offline, or its Tor is not up yet"
@@ -2402,12 +2125,6 @@ msgstr "Tor für Ihre Adresse: unbekannt — die Wallet antwortet nicht"
 msgid "Tor gave no outcome: whether the wallet at this address got the payment is not known"
 msgstr "Tor hat kein Ergebnis gemeldet. Es ist unklar, ob die Wallet unter dieser Adresse die Zahlung erhalten hat."
 
-msgid "Tor hides where you are on the network. Bridges are for places where Tor is blocked."
-msgstr "Tor verbirgt, wo Sie sich im Netzwerk befinden, Bridges sind für Orte, an denen Tor blockiert ist."
-
-msgid "Tor hides where you are on the network. Bridges are for places where Tor is blocked. Off: nothing of Tor is started — no payments to an address and no messages, and a transaction goes to the network directly, so the node sees your address."
-msgstr "Tor verbirgt, wo Sie sich im Netzwerk befinden. Bridges sind für Orte, an denen Tor blockiert ist. Aus: Nichts von Tor wird gestartet - keine Zahlungen an eine Adresse und keine Nachrichten, und eine Transaktion geht direkt an das Netzwerk, so dass der Knoten Ihre Adresse sieht."
-
 msgid "Tor is chosen, but delivery does not work now: payments go by hand."
 msgstr "Tor ist ausgewählt, die Zustellung funktioniert aber gerade nicht. Zahlungen erfolgen manuell."
 
@@ -2418,10 +2135,6 @@ msgstr "Tor ist verbunden · Nachrichten und Transaktionen gehen durch ihn"
 #. runtime
 msgid "Tor is not working on this device now"
 msgstr "Tor funktioniert derzeit nicht auf diesem Gerät"
-
-#. runtime
-msgid "Tor is now reached through {}. Nothing in this wallet shows yet whether it works: sign the payment, and if it does not leave, try another way under “Tor bridges”."
-msgstr "Tor wird jetzt über {} erreicht. Die Wallet zeigt noch nicht an, ob dies funktioniert. Signieren Sie die Zahlung. Wird sie nicht gesendet, versuchen Sie eine andere Methode unter „Tor-Brücken“."
 
 #. runtime
 msgid "Tor is still connecting. Try again in a minute or pass the text by hand"
@@ -2437,10 +2150,6 @@ msgstr "Tor ist ausgeschaltet: Jede Zahlung ist ein Text, den Sie selbst weiterg
 msgid "Tor is switched off: transactions go to the network directly, the node sees your address"
 msgstr "Tor ist ausgeschaltet: Transaktionen gehen direkt an das Netzwerk, der Knoten sieht Ihre Adresse"
 
-#. runtime
-msgid "Tor works through {}. This way is saved as your choice; it can be changed under “Tor bridges”."
-msgstr "Tor funktioniert über {}. Die Auswahl wurde gespeichert. Sie können sie unter „Tor-Brücken“ ändern."
-
 msgid "Tor: a payment to a contact or to a grin1 address is delivered by itself."
 msgstr "Tor: Die Wallet übermittelt Zahlungen an einen Kontakt oder eine grin1-Adresse automatisch."
 
@@ -2449,10 +2158,6 @@ msgstr "Gesamtbetrag"
 
 msgid "Try through Tor bridges"
 msgstr "Über Tor-Brücken versuchen"
-
-#. runtime
-msgid "Trying to reach Tor through {}… This can take up to three minutes. You can wait here or do something else: the payment stays prepared."
-msgstr "Der Versuch, Tor über {} zu erreichen… Das kann bis zu drei Minuten dauern. Sie können hier warten oder etwas anderes tun: Die Zahlung bleibt vorbereitet."
 
 #. runtime
 msgid "Type a name"
@@ -2478,12 +2183,6 @@ msgstr "Entsperren"
 
 msgid "Unlocking…"
 msgstr "Wird entsperrt…"
-
-msgid "Usually not needed. Own nodes: servers of yours the wallet also asks. A point from another device: a starting point your wallet made there, so that this one starts shorter."
-msgstr "Eigene Nodes: Server von dir, die die Wallet auch fragt. Ein Punkt von einem anderen Gerät: Ein Startpunkt, den deine Wallet dort gemacht hat, so dass diese kürzer beginnt."
-
-msgid "Usually not needed. Own nodes: servers of yours the wallet also asks. Own point: the place in the chain the wallet starts checking from."
-msgstr "Eigene Knoten: Server, die Sie selbst betreiben und die die Wallet auch anfragt. Eigener Punkt: Die Stelle in der Kette, von der aus die Wallet zu checken beginnt."
 
 #. runtime
 msgid "VERIFIED"
@@ -2562,9 +2261,6 @@ msgstr "Was das Programm meldet"
 msgid "What to do"
 msgstr "Was zu tun ist"
 
-msgid "When a transferable point is ready, look in this network’s chain folder under history-exports/<network>-<height>-<hash>/ for checkpoint.json and history.proof."
-msgstr "Wenn ein übertragbarer Punkt bereit ist, suchen Sie im Kettenordner dieses Netzwerks unter history-exports/<network>-<height>-<hash>/ nach checkpoint.json und history.proof."
-
 msgid "Where Tor is blocked it can be reached through bridges: relays that are not in the public list, with the traffic disguised. The choice holds for everything the wallet does through Tor: messages, payments to an address, sending transactions."
 msgstr "Wo Tor blockiert ist, kann die Wallet über Tor-Brücken eine Verbindung herstellen. Das sind nicht öffentlich gelistete Relais, die den Datenverkehr tarnen. Die Auswahl gilt für alles, was die Wallet über Tor macht: Nachrichten, Zahlungen an eine Adresse und das Senden von Transaktionen."
 
@@ -2576,9 +2272,6 @@ msgstr "Welche Zeichen ein Passwort haben darf"
 
 msgid "Who"
 msgstr "Wer"
-
-msgid "Who gets it and how — choose one"
-msgstr "Wer bekommt es und wie — wählen Sie eine"
 
 msgid "With bridges chosen the wallet reaches Tor through them only. If they do not answer, Tor does not connect; it is never reached directly instead."
 msgstr "Wenn Sie Brücken auswählen, baut die Wallet Tor-Verbindungen nur darüber auf. Antworten die Brücken nicht, kommt keine Tor-Verbindung zustande. Die Wallet versucht es nie ersatzweise direkt."
@@ -2627,19 +2320,12 @@ msgstr "Ihre 24 Wörter"
 msgid "Your address. A payment sent to it over Tor arrives by itself while the wallet is open; a sender can also name it for a payment proof."
 msgstr "Ihre Adresse. Eine Zahlung, die über Tor an sie gesendet wird, kommt von selbst an, solange die Wallet geöffnet ist; ein Absender kann sie auch für einen Zahlungsnachweis angeben."
 
-msgid "Your address. A sender can name it so the payment has a payment proof."
-msgstr "Deine Adresse. Ein Absender kann sie benennen, damit die Zahlung einen Zahlungsnachweis hat."
-
 #. runtime
 msgid "Your address: does not work without Tor — payments to an address go by hand"
 msgstr "Ihre Adresse: funktioniert nicht ohne Tor — Zahlungen an eine Adresse laufen von Hand"
 
 msgid "Your contacts"
 msgstr "Ihre Kontakte"
-
-#. runtime
-msgid "Your earlier choice of bridges could not be written back: the way that was tried is still the choice. Set it under “Tor bridges”."
-msgstr "Die frühere Auswahl der Tor-Brücken konnte nicht wiederhergestellt werden. Die zuletzt versuchte Methode ist weiterhin ausgewählt. Stellen Sie sie unter „Tor-Brücken“ ein."
 
 msgid "Your money is kept in outputs: one for every payment you got and for the change of every payment you made. An output you mark “not to be spent” stays yours, but the wallet passes it by when it pays, and “Available” is shown without it. You take the mark off here whenever you like."
 msgstr "Ihr Geld liegt in Ausgängen: einer für jede erhaltene Zahlung und einer für das Wechselgeld jeder geleisteten Zahlung. Ein als „nicht auszugeben“ markierter Ausgang bleibt Ihrer. Die Wallet überspringt ihn beim Bezahlen und zählt ihn nicht zum verfügbaren Betrag. Sie können die Markierung hier jederzeit entfernen."
@@ -2653,13 +2339,6 @@ msgstr "Eigene öffentliche Knoten: bis zu vier https://-Adressen, eine pro Zeil
 #. runtime
 msgid "Your own starting point is made: block {}. The wallet starts from it at the next unlock."
 msgstr "Ihr eigener Startpunkt wurde erstellt: Block {}. Die Wallet startet beim nächsten Entsperren von diesem Punkt."
-
-msgid "Your point carries the proof of the built-in one: up to the built-in point the history stays proved, and from it to your point this wallet vouches. A point is made only from a chain that keeps that proof. Money, keys and history are not touched."
-msgstr "Dein Punkt trägt den Beweis des eingebauten Punktes: bis zum eingebauten Point bleibt die Geschichte bewiesen, und von ihm bis zu deinem Punkt bürgt diese Wallet. Ein Punkt wird nur aus einer Kette gemacht, die diesen Beweis aufbewahrt. Geld, Schlüssel und Geschichte werden nicht berührt."
-
-#. runtime
-msgid "Your wallet is ready to use. Public nodes verified the tip at block {}."
-msgstr "Ihre Wallet ist bereit. Öffentliche Knoten haben die Kettenspitze bei Block {} bestätigt."
 
 #. runtime
 msgid "a block reward"
@@ -2680,10 +2359,6 @@ msgstr "Ein öffentlicher Knoten nennt mehr Arbeit, als hier verifiziert wird"
 #. runtime
 msgid "abandoned"
 msgstr "aufgegeben"
-
-#. runtime
-msgid "accepted for delivery"
-msgstr "zur Zustellung angenommen"
 
 #. runtime
 msgid "address unavailable"
@@ -2746,9 +2421,6 @@ msgstr "abgebrochen"
 #. runtime
 msgid "cannot be spent now"
 msgstr "kann jetzt nicht ausgegeben werden"
-
-msgid "check code compared · you have paid them"
-msgstr "Checkcode verglichen · Sie haben sie bezahlt"
 
 msgid "check code not compared"
 msgstr "Prüfcode nicht verglichen"
@@ -2822,10 +2494,6 @@ msgstr "Bei der Suche nach früherem Guthaben gefunden · bis Block {} in der Ke
 #. runtime
 msgid "from before the restore — cannot be signed, the money is reserved"
 msgstr "Vor der Wiederherstellung vorbereitet. Signieren ist gesperrt, das Guthaben bleibt reserviert."
-
-#. runtime
-msgid "from opening to the tip: {}"
-msgstr "vom Öffnen bis zur Kettenspitze: {}"
 
 msgid "grin1… — for a payment proof"
 msgstr "grin1… — für einen Zahlungsnachweis"
@@ -3027,9 +2695,6 @@ msgstr "Teil {} von {} · gefunden {}"
 msgid "paste the BEGINSLATEPACK… ENDSLATEPACK. text here"
 msgstr "Hier den Text BEGINSLATEPACK… ENDSLATEPACK. einfügen"
 
-msgid "paste the BEGINSLATEPACK… ENDSLATEPACK. text you were sent"
-msgstr "Hier den empfangenen Text BEGINSLATEPACK… ENDSLATEPACK. einfügen"
-
 #. runtime
 msgid "Verified Nostr contacts are accepted automatically. Direct Tor payments require your approval."
 msgstr "Zahlungen verifizierter Nostr-Kontakte werden automatisch angenommen. Direkte Tor-Zahlungen erfordern Ihre Zustimmung."
@@ -3128,10 +2793,6 @@ msgstr "zurückgenommen — das Geld gehört wieder Ihnen"
 #. runtime
 msgid "test"
 msgstr "Test"
-
-#. runtime
-msgid "the built-in obfs4 bridges"
-msgstr "die eingebauten obfs4-Brücken"
 
 #. runtime
 msgid "the chain is checked to block {} · your old money is still being looked for: the amount can grow, sending opens when the search ends"
@@ -3325,29 +2986,8 @@ msgstr "{}. Eine jetzt signierte Zahlung muss möglicherweise warten, bis Tor wi
 msgid "“Coffee shop”"
 msgstr "„Café“"
 
-msgid "✓ Checked: you compared the check code with this contact"
-msgstr "✓ Überprüft: Sie haben den Prüfcode mit diesem Kontakt verglichen"
-
-msgid "✓ checked: the check code was compared"
-msgstr "✓ geprüft: Der Prüfcode wurde verglichen"
-
 msgid "Nostr relay settings"
 msgstr "Nostr-Relay-Einstellungen"
-
-msgid "Relay address (optional)"
-msgstr "Relay-Adresse (optional)"
-
-msgid "Leave blank for the default relay. Both contacts need a shared relay."
-msgstr "Leer lassen, um das Standard-Relay zu verwenden. Beide Kontakte brauchen ein gemeinsames Relay."
-
-msgid "Connect directly for chat"
-msgstr "Für Chats direkt verbinden"
-
-msgid "Tor and its bridges hide your IP. A direct connection shows your IP to the relay and carries chat only. Saving a change locks the wallet."
-msgstr "Tor und seine Brücken verbergen Ihre IP-Adresse. Bei direkter Verbindung sieht das Relay Ihre IP-Adresse. Diese Verbindung dient nur dem Chat. Das Speichern einer Änderung sperrt die Wallet."
-
-msgid "Use Tor for messages and contact payments, or choose direct chat in Nostr relay settings."
-msgstr "Tor für Nachrichten und Zahlungen an Kontakte verwenden oder den direkten Chat in den Nostr-Relay-Einstellungen wählen."
 
 #. runtime
 msgid "Direct chat"
@@ -3380,10 +3020,6 @@ msgid "Direct chat is unavailable. Check the relay settings."
 msgstr "Direkter Chat nicht verfügbar. Prüfen Sie die Relay-Einstellungen."
 
 #. runtime
-msgid "Enter a wss:// relay address without credentials or a query string."
-msgstr "Eine wss://-Relay-Adresse ohne Zugangsdaten und Abfrageparameter eingeben."
-
-#. runtime
 msgid "Wait for the current operation to finish."
 msgstr "Warten Sie, bis der laufende Vorgang abgeschlossen ist."
 
@@ -3398,15 +3034,6 @@ msgstr "Die Einstellung konnte nicht gespeichert werden."
 msgid "Check for new versions at startup"
 msgstr "Beim Start nach neuen Versionen suchen"
 
-msgid "Checks GitHub through Tor. Paused while Tor is off."
-msgstr "GitHub wird über Tor geprüft. Bei ausgeschaltetem Tor pausiert die Prüfung."
-
-msgid "New GrinSight version: {}"
-msgstr "Neue GrinSight-Version: {}"
-
-msgid "Copy release link"
-msgstr "Link zur Version kopieren"
-
 msgid "Dismiss"
 msgstr "Ausblenden"
 
@@ -3419,9 +3046,6 @@ msgstr "Updates"
 
 msgid "Return to the release checkpoint"
 msgstr "Zum mitgelieferten Checkpoint zurückkehren"
-
-msgid "Archive the current chain data and start from the built-in point. You can then import another checkpoint."
-msgstr "Die aktuellen Kettendaten werden archiviert. Nach dem Start am mitgelieferten Checkpoint lässt sich ein anderer Checkpoint importieren."
 
 msgid "Keep the current chain data in a backup and lock the wallet? Unlock to sync from the release checkpoint."
 msgstr "Aktuelle Kettendaten sichern und Wallet sperren? Nach dem Entsperren beginnt die Synchronisierung am mitgelieferten Checkpoint."
@@ -3442,20 +3066,8 @@ msgstr "Beschädigter importierter Checkpoint archiviert. Der mitgelieferte Chec
 msgid "Legacy user checkpoint. You can return to the release checkpoint in Settings."
 msgstr "Ein früher angegebener Checkpoint wird verwendet. In den Einstellungen können Sie zum mitgelieferten Checkpoint zurückkehren."
 
-msgid "Relay addresses (up to 5, comma-separated)"
-msgstr "Relay-Adressen (bis zu 5, durch Kommas getrennt)"
-
-msgid "Leave blank for the three wallet relays. Contacts need at least one shared relay."
-msgstr "Leer lassen, um die drei Wallet-Relays zu verwenden. Kontakte brauchen mindestens ein gemeinsames Relay."
-
-msgid "Use SOCKS5 for chat"
-msgstr "SOCKS5 für den Chat verwenden"
-
 msgid "SOCKS5 proxy (IP:port)"
 msgstr "SOCKS5-Proxy (IP:Port)"
-
-msgid "Only chat uses this proxy. Relay names are resolved by the proxy."
-msgstr "Nur der Chat verwendet diesen Proxy. Der Proxy löst die Relay-Namen auf."
 
 #. runtime
 msgid "Check the relay list and proxy address (IP:port)."
@@ -3467,41 +3079,11 @@ msgstr "Kontaktzahlungen über Nostr ohne Tor senden und empfangen"
 msgid "This also delivers pending Slatepack messages. It does not change how transactions reach the Grin network."
 msgstr "Dies gilt auch für ausstehende Slatepack-Nachrichten. Der Versand von Transaktionen an das Grin-Netz bleibt unverändert."
 
-msgid "For contact payments, both wallets need the same first relay. Leave blank to use the wallet defaults."
-msgstr "Für Kontaktzahlungen müssen beide Wallets dasselbe erste Relay verwenden. Leer lassen, um die Standard-Relays zu nutzen."
-
 msgid "The proxy resolves relay names and sees your IP."
 msgstr "Der Proxy löst die Relay-Namen auf und sieht Ihre IP-Adresse."
 
-msgid "Direct connections show your IP to the relay. Saving changes locks the wallet."
-msgstr "Bei direkter Verbindung sieht das Relay Ihre IP-Adresse. Beim Speichern wird die Wallet gesperrt."
-
 msgid "Contact payments use the selected Nostr route."
 msgstr "Kontaktzahlungen laufen über die gewählte Nostr-Verbindung."
-
-msgid "Automatically finalize after the reply"
-msgstr "Nach der Antwort automatisch abschließen"
-
-msgid "When enabled, the unlocked wallet signs and submits this payment after checking the reply and chain. Otherwise you sign it yourself."
-msgstr "Ist dies aktiviert, prüft das entsperrte Wallet die Antwort und die Kette, signiert die Zahlung und sendet sie. Andernfalls signieren Sie selbst."
-
-#. runtime
-msgid "Contact delivery is unavailable. Choose manual Slatepack or check the Nostr route."
-msgstr "Die Zustellung an Kontakte ist nicht verfügbar. Wählen Sie manuelles Slatepack oder prüfen Sie die Nostr-Verbindung."
-
-#. runtime
-msgid "Queued for {} over Nostr. Keep the wallet unlocked for automatic finalization after a verified reply."
-msgstr "Für {} über Nostr vorgemerkt. Lassen Sie die Wallet entsperrt, damit es die Zahlung nach Prüfung der Antwort automatisch abschließen kann."
-
-#. runtime
-msgid "Queued for {} over Nostr. Sign the reply under Waiting for you."
-msgstr "Für {} über Nostr vorgemerkt. Signieren Sie die Antwort unter „Wartet auf Sie“."
-
-msgid "Use Tor for Nostr"
-msgstr "Tor für Nostr verwenden"
-
-msgid "Saving a relay change locks the wallet."
-msgstr "Beim Speichern der Relay-Einstellungen wird die Wallet gesperrt."
 
 msgid "Choose a Nostr route or use manual Slatepack while delivery is unavailable."
 msgstr "Wählen Sie eine Nostr-Verbindung oder geben Sie Slatepack von Hand weiter, solange die Zustellung nicht funktioniert."
@@ -3512,14 +3094,8 @@ msgstr "Tor ist ausgeschaltet oder die Verbindung ist unbestätigt. Sie können 
 msgid "Turn Tor on"
 msgstr "Tor einschalten"
 
-msgid "Enable Nostr and lock the wallet"
-msgstr "Nostr einschalten und Wallet sperren"
-
 msgid "Direct connection"
 msgstr "Direktverbindung"
-
-msgid "For payments, put a shared relay first. If it fails, the wallet tries other relays on the same route. Leave blank for the defaults."
-msgstr "Für Zahlungen ein gemeinsames Relay an die erste Stelle setzen. Fällt es aus, versucht die Wallet weitere Relays über denselben Verbindungsweg. Leer lassen für die Standard-Relays."
 
 #. runtime
 msgid "Delivery to a grin1 address requires Tor. Choose a delivery method again."
@@ -3527,12 +3103,6 @@ msgstr "Für die Zustellung an eine grin1-Adresse ist Tor erforderlich. Wählen 
 
 msgid "Choose GlauxMail contacts in Send."
 msgstr "GlauxMail-Kontakte können unter „Senden“ ausgewählt werden."
-
-msgid "Direct IP connection without relays or discovery: your contact sees your IP. Both wallets must be unlocked and online. Locking the wallet closes the listener."
-msgstr "Direkte IP-Verbindung ohne Relays oder Knotensuche. Ihr Kontakt sieht Ihre IP. Beide Wallets müssen online und entsperrt sein. Sperren beendet den Empfang."
-
-msgid "Status unavailable"
-msgstr "Status nicht verfügbar"
 
 msgid "Listening"
 msgstr "Empfangsbereit"
@@ -3575,16 +3145,8 @@ msgid "Contact delivery is unavailable. Choose manual Slatepack or review the co
 msgstr "Die Kontaktzustellung ist nicht verfügbar. Wählen Sie manuelles Slatepack oder prüfen Sie die Verbindung des Kontakts."
 
 #. runtime
-msgid "Queued for {} via {}. Keep the wallet unlocked for automatic finalization after a verified reply."
-msgstr "Für {} über {} vorgemerkt. Lassen Sie die Wallet entsperrt, bis die geprüfte Antwort automatisch abgeschlossen ist."
-
-#. runtime
 msgid "Queued for {} via {}. Sign the reply under Waiting for you."
 msgstr "Für {} über {} vorgemerkt. Signieren Sie die Antwort unter „Wartet auf Sie“."
-
-#. runtime
-msgid "GlauxMail listener is off"
-msgstr "GlauxMail-Empfang ist ausgeschaltet"
 
 #. runtime
 msgid "Enter numeric IP:port addresses. A wildcard listener needs a reachable invitation address."
@@ -3607,10 +3169,6 @@ msgstr "Einladung prüfen"
 
 msgid "Compare this code with your contact using a separate channel before saving."
 msgstr "Vergleichen Sie vor dem Speichern diesen Code mit Ihrem Kontakt über einen anderen Kanal."
-
-#. runtime
-msgid "Paste a complete GlauxMail invitation."
-msgstr "Fügen Sie die vollständige GlauxMail-Einladung ein."
 
 #. runtime
 msgid "Invitation could not be verified."
@@ -3675,12 +3233,6 @@ msgstr "Die Zustellfrist für eine gespeicherte Zahlungsantwort ist abgelaufen. 
 msgid "Use at least twelve characters for the new password."
 msgstr "Verwenden Sie mindestens zwölf Zeichen für das neue Passwort."
 
-msgid "Wallet files are in a shared folder. Move the profile to a private folder."
-msgstr "Die Wallet-Dateien befinden sich in einem freigegebenen Ordner. Verschieben Sie das Profil in einen privaten Ordner."
-
-msgid "This wallet uses a short password. Change it in Settings."
-msgstr "Diese Wallet verwendet ein kurzes Passwort. Ändern Sie es in den Einstellungen."
-
 msgid "Auto-receive: when on, payments from verified Nostr contacts can be accepted automatically. Other payments still need your approval."
 msgstr "Automatischer Empfang: Zahlungen geprüfter Nostr-Kontakte können automatisch angenommen werden. Andere Zahlungen müssen Sie bestätigen."
 
@@ -3716,9 +3268,6 @@ msgstr "Nachrichtenschlüssel (npub1): Kopieren und teilen, damit ein Kontakt Si
 
 msgid "Telegram: GrinSight group"
 msgstr "Telegram: GrinSight-Gruppe"
-
-msgid "This release cannot be verified here. Download it from the GitHub release page."
-msgstr "Diese Version lässt sich hier nicht prüfen. Laden Sie sie von GitHub herunter."
 
 msgid "Update"
 msgstr "Aktualisieren"
@@ -3821,19 +3370,9 @@ msgstr "Netzwerkgebühr {} GRIN"
 msgid "Compare this chain with another device. The file contains no wallet keys. An extension checks the same branch on both devices; it still relies on their common starting point."
 msgstr "Vergleichen Sie die Kette mit einem zweiten Gerät. Die Datei enthält keine Wallet-Schlüssel. Eine Erweiterung vergleicht den Zweig auf beiden Geräten und stützt sich auf deren gemeinsamen Startpunkt."
 
-msgid "Choose a checkpoint file. Review the verified height and what the import will change before continuing."
-msgstr "Wählen Sie eine Checkpoint-Datei. Prüfen Sie vor dem Import die bestätigte Höhe und die angezeigten Änderungen."
-
-#. runtime
-msgid "New starting point at block {}. Import locks the wallet and ends pending signing sessions."
-msgstr "Neuer Startpunkt bei Block {}. Der Import sperrt die Wallet und beendet laufende Signaturvorgänge."
-
 #. runtime
 msgid "Comparison point at block {}. Your starting point and signing sessions stay as they are. The wallet will check that the chain passes through this block."
 msgstr "Vergleichspunkt bei Block {}. Startpunkt und Signaturvorgänge bleiben erhalten. Die Wallet prüft, ob die Kette über diesen Block führt."
-
-msgid "Import this checkpoint"
-msgstr "Diesen Checkpoint importieren"
 
 #. runtime
 msgid "This file uses another starting point. Update the application or use a file made by checking from the first block."
@@ -3956,10 +3495,6 @@ msgstr "Erweiterung des mitgelieferten Checkpoints"
 msgid "First sync milestones"
 msgstr "Erste Synchronisationsschritte"
 
-#. runtime
-msgid "Elapsed ms / cumulative sync payload B / connected peers · First peer {} · Headers {} · State {} · Blocks {} · Quorum {} · Wallet ready {}"
-msgstr "ms seit Start / empfangene Synchronisationsdaten in B / verbundene Peers · Erster Peer {} · Header {} · Zustand {} · Blöcke {} · Quorum {} · Wallet bereit {}"
-
 msgid "Discard the saved index for the transfer file? You can still use the verified checkpoint on this device."
 msgstr "Den gespeicherten Index für die Übertragungsdatei verwerfen? Der geprüfte Kontrollpunkt bleibt auf diesem Gerät nutzbar."
 
@@ -4074,10 +3609,6 @@ msgstr "Der Umzug des Wallet-Ordners ist angehalten. Schließen Sie alle anderen
 msgid "The wallet storage could not be opened. Close other copies of GrinSight and try again."
 msgstr "Auf den Wallet-Speicher konnte nicht zugegriffen werden. Schließen Sie weitere GrinSight-Kopien und versuchen Sie es erneut."
 
-#. runtime
-msgid "The previous folder also protects other wallet profiles. It stays in use."
-msgstr "Der bisherige Ordner schützt auch andere Wallet-Profile. Er bleibt in Gebrauch."
-
 msgid "Find profiles"
 msgstr "Profile finden"
 
@@ -4147,9 +3678,6 @@ msgstr "Zugriff prüfen"
 msgid "Choose a contact to open the conversation."
 msgstr "Wählen Sie einen Kontakt für den Chat."
 
-msgid "Hide browser links"
-msgstr "Browserlinks ausblenden"
-
 msgid "Hide routes"
 msgstr "Verbindungswege ausblenden"
 
@@ -4171,9 +3699,6 @@ msgstr "QR-Code des Nachrichtenschlüssels"
 
 msgid "Recent contacts"
 msgstr "Letzte Kontakte"
-
-msgid "Show browser links"
-msgstr "Browserlinks anzeigen"
 
 msgid "Show routes"
 msgstr "Verbindungswege anzeigen"
@@ -4261,33 +3786,6 @@ msgstr "Öffnen"
 
 msgid "Help"
 msgstr "Hilfe"
-
-msgid "Check the amount you can spend and whether synchronisation is complete."
-msgstr "Prüfen Sie den verfügbaren Betrag und ob die Synchronisierung abgeschlossen ist."
-
-msgid "Choose a delivery method. Review the amount and fee before sending. To receive, share your address or use a Slatepack."
-msgstr "Wählen Sie einen Übertragungsweg. Prüfen Sie vor dem Senden Betrag und Gebühr. Zum Empfangen teilen Sie Ihre Adresse oder verwenden ein Slatepack."
-
-msgid "Copy your wallet address or public Nostr key, or show its QR code."
-msgstr "Kopieren Sie Ihre Wallet-Adresse oder Ihren öffentlichen Nostr-Schlüssel oder zeigen Sie den QR-Code an."
-
-msgid "Open a contact to write a message or start a payment from the conversation."
-msgstr "Öffnen Sie einen Kontakt, um ihm zu schreiben oder aus dem Chat eine Zahlung zu starten."
-
-msgid "Open the history to see payment status. Waiting for you lists items that need your approval or signature."
-msgstr "Im Verlauf sehen Sie den Zahlungsstatus. Unter „Wartet auf Sie“ stehen Zahlungen, die Sie bestätigen oder signieren müssen."
-
-msgid "The counter shows open problems. Settings holds appearance, security, network and recovery controls."
-msgstr "Die Zahl zeigt offene Probleme. In den Einstellungen finden Sie Darstellung, Sicherheit, Netzwerk und Wiederherstellung."
-
-msgid "Fit to window"
-msgstr "Ans Fenster anpassen"
-
-msgid "Actual size"
-msgstr "Originalgröße"
-
-msgid "Show the picture"
-msgstr "Bild anzeigen"
 
 msgid "Choose a comparison point"
 msgstr "Vergleichspunkt wählen"
@@ -4505,9 +4003,6 @@ msgstr "Verbindung wird geprüft…"
 msgid "Connection set up: {} · relays: {} of {}"
 msgstr "Verbindung eingerichtet: {} · Relays: {} von {}"
 
-msgid "Tor did not work directly or through bridges. Work without Tor?"
-msgstr "Tor war weder direkt noch über Brücken erreichbar. Ohne Tor arbeiten?"
-
 msgid "Work without Tor"
 msgstr "Ohne Tor arbeiten"
 
@@ -4539,9 +4034,6 @@ msgstr "Keine Verbindung"
 msgid "Without Tor, Grin nodes and Nostr relays see your device's address. You can turn Tor on in Settings, under Connection."
 msgstr "Ohne Tor sehen Grin-Knoten und Nostr-Relays die Adresse Ihres Geräts. Sie können Tor in den Einstellungen unter „Verbindung“ einschalten."
 
-msgid "Checks GitHub through Tor. Does not work without Tor."
-msgstr "Prüft GitHub über Tor. Ohne Tor ist keine Prüfung möglich."
-
 msgid "Checking the password…"
 msgstr "Passwort wird geprüft…"
 
@@ -4563,9 +4055,6 @@ msgstr "Die Wallet hat keinen Plan zum Zusammenführen zurückgegeben."
 msgid "Auto"
 msgstr "Auto"
 
-msgid "Auto tries available Tor bridges in order: obfs4, then Snowflake. If neither works, it restores your earlier choice. Nostr keeps the route you allowed."
-msgstr "Auto versucht die verfügbaren Tor-Brücken in dieser Reihenfolge: erst obfs4, dann Snowflake. Funktioniert keine, wird Ihre bisherige Auswahl wiederhergestellt. Nostr bleibt auf der erlaubten Route."
-
 msgid "Connection and relay addresses for Nostr"
 msgstr "Verbindung und Relay-Adressen für Nostr"
 
@@ -4577,12 +4066,6 @@ msgstr "Grin-Adresse hinzufügen"
 
 msgid "Check contact details"
 msgstr "Kontaktdaten abgleichen"
-
-msgid "Check phrase does not match"
-msgstr "Prüfphrase stimmt nicht überein"
-
-msgid "Check phrase matches"
-msgstr "Prüfphrase stimmt überein"
 
 msgid "Clear selection"
 msgstr "Auswahl aufheben"
@@ -4617,23 +4100,11 @@ msgstr "Wörter stimmen nicht überein"
 msgid "{} selected · {} GRIN"
 msgstr "{} ausgewählt · {} GRIN"
 
-msgid "Show canceled payments"
-msgstr "Abgebrochene Zahlungen anzeigen"
-
-msgid "Troubleshooting"
-msgstr "Fehlerbehebung"
-
 msgid "Chat works, but contact payments are unavailable"
 msgstr "Der Chat funktioniert, Zahlungen an Kontakte sind aber nicht verfügbar"
 
 msgid "Check the shared payment relay and permission for payments without Tor."
 msgstr "Prüfen Sie das gemeinsame Zahlungs-Relay und die Freigabe für Zahlungen ohne Tor."
-
-msgid "The relay accepted a payment message"
-msgstr "Das Relay hat eine Zahlungsnachricht angenommen"
-
-msgid "The receipt confirms delivery to the relay. Check the reply and blockchain confirmation under Payments."
-msgstr "Die Empfangsbestätigung belegt die Zustellung an das Relay. Die Antwort und die Bestätigung in der Blockchain finden Sie unter „Zahlungen“."
 
 msgid "Connection is taking a while"
 msgstr "Die Verbindung dauert länger"
@@ -4655,9 +4126,6 @@ msgstr "Chat-Relays"
 
 msgid "Checkpoint"
 msgstr "Checkpoint"
-
-msgid "Choose Tor, Direct or SOCKS5 in Nostr relays. Contact payments without Tor require separate permission."
-msgstr "Wählen Sie unter „Nostr-Relays“ Tor, eine direkte Verbindung oder SOCKS5. Zahlungen an Kontakte ohne Tor müssen Sie gesondert erlauben."
 
 msgid "Direct"
 msgstr "Direkt"
@@ -4714,9 +4182,6 @@ msgstr "Erneut prüfen"
 msgid "Nostr settings could not be applied. Try again."
 msgstr "Die Nostr-Einstellungen konnten nicht angewendet werden. Versuchen Sie es erneut."
 
-msgid "Find old outputs"
-msgstr "Alte Ausgänge suchen"
-
 msgid "Use this if older payments are missing after restoring the wallet."
 msgstr "Starten Sie die Suche, wenn nach der Wiederherstellung der Wallet ältere Zahlungen fehlen."
 
@@ -4761,18 +4226,6 @@ msgstr "Passwort für diesen Computer"
 
 msgid "Password for this phone"
 msgstr "Passwort für dieses Telefon"
-
-msgid "Off · nodes will see the IP of this computer"
-msgstr "Aus · Knoten sehen die IP dieses Computers"
-
-msgid "Off · nodes will see the IP of this phone"
-msgstr "Aus · Knoten sehen die IP dieses Telefons"
-
-msgid "On · nodes will see the IP of this computer"
-msgstr "Ein · Knoten sehen die IP dieses Computers"
-
-msgid "On · nodes will see the IP of this phone"
-msgstr "Ein · Knoten sehen die IP dieses Telefons"
 
 msgid "The wallet and everything it keeps are removed from this phone. After that only your 24 words bring the money back. To show that you have them, type the two words with these numbers."
 msgstr "Die Wallet und alles, was sie speichert, wird von diesem Telefon gelöscht. Danach bringen nur Ihre 24 Wörter das Geld zurück. Um zu zeigen, dass Sie sie haben, geben Sie die beiden Wörter mit diesen Nummern ein."
@@ -4838,18 +4291,11 @@ msgstr "Abgleichen"
 msgid "The contact will get a hint to compare the code on their side."
 msgstr "Der Kontakt erhält einen Hinweis, den Prüfcode ebenfalls abzugleichen."
 
-msgid "Bridges: bridges.torproject.org, @GetBridgesBot in Telegram, or an email to bridges@torproject.org."
-msgstr "Brücken gibt es auf bridges.torproject.org, bei @GetBridgesBot in Telegram oder per E-Mail an bridges@torproject.org."
-
 msgid "Check the connection"
 msgstr "Verbindung prüfen"
 
 msgid "Checking the connection"
 msgstr "Verbindung wird geprüft"
-
-#. runtime
-msgid "GitHub replied through {}. Grin nodes and Nostr relays are still unverified."
-msgstr "GitHub hat über {} geantwortet. Grin-Knoten und Nostr-Relays wurden noch nicht geprüft."
 
 msgid "How to connect to the network"
 msgstr "Verbindung zum Netzwerk"
@@ -4860,14 +4306,6 @@ msgstr "Sie haben die Wallet bisher ohne Tor verwendet. Prüfen Sie Tor oder bes
 #. runtime
 msgid "Could not import the old Tor bridges"
 msgstr "Die alten Tor-Brücken konnten nicht übernommen werden"
-
-#. runtime
-msgid "The old bridge file could not be read. The wallet chose Tor without bridges during the update. You can choose bridges in connection settings."
-msgstr "Die alte Brückendatei war nicht lesbar. Beim Update wurde Tor ohne Brücken gewählt. Brücken können Sie in den Verbindungseinstellungen wählen."
-
-#. runtime
-msgid "No attempt received a reply from GitHub through Tor."
-msgstr "Kein Versuch über Tor hat eine Antwort von GitHub erhalten."
 
 msgid "Skip this way"
 msgstr "Diesen Weg überspringen"
@@ -4883,9 +4321,6 @@ msgstr "Die Verbindungsprüfung konnte nicht gestartet werden."
 msgid "The connection preference could not be saved."
 msgstr "Die Verbindungseinstellung konnte nicht gespeichert werden."
 
-msgid "Through a separate Tor connection, the wallet asks GitHub for the latest release. It tries your saved route before the alternatives."
-msgstr "Das Wallet fragt die neueste Version bei GitHub über eine separate Tor-Verbindung ab. Es versucht zuerst den gespeicherten Verbindungsweg."
-
 msgid "Tor is blocked here — start with bridges"
 msgstr "Tor ist hier gesperrt. Mit Brücken beginnen"
 
@@ -4895,9 +4330,6 @@ msgstr "Tor ohne Brücken"
 
 msgid "Tor works for me, or I don't know"
 msgstr "Tor funktioniert bei mir, oder ich weiß es nicht"
-
-msgid "Try Tor and bridges through an independent connection."
-msgstr "Tor und Brücken über eine separate Verbindung ausprobieren."
 
 #. runtime
 msgid "Trying: {}"
@@ -5020,9 +4452,6 @@ msgstr "Weitere Zustellwege"
 msgid "Pass on as text"
 msgstr "Als Text weitergeben"
 
-msgid "Payment actions"
-msgstr "Zahlungsaktionen"
-
 #. runtime
 msgid "Queued for {}"
 msgstr "Für {} in der Warteschlange"
@@ -5133,9 +4562,6 @@ msgstr "Nicht erneut fragen, direkt arbeiten"
 msgid "Not now"
 msgstr "Jetzt nicht"
 
-msgid "Own bridges…"
-msgstr "Eigene Brücken …"
-
 msgid "The wallet checks a Grin node and a Nostr relay over the same Tor route. It tries your saved route first."
 msgstr "Das Wallet prüft einen Grin-Knoten und ein Nostr-Relay über denselben Tor-Weg. Es versucht zuerst den gespeicherten Weg."
 
@@ -5153,10 +4579,6 @@ msgstr "Direkt verbinden"
 
 msgid "Work directly…"
 msgstr "Direkt verbinden …"
-
-#. runtime
-msgid "A node answered, Nostr relays are unreachable."
-msgstr "Ein Knoten hat geantwortet. Nostr-Relays sind nicht erreichbar."
 
 #. runtime
 msgid "Connection: direct · chosen {}"
@@ -5215,9 +4637,6 @@ msgstr "30 Tage"
 msgid "7 days"
 msgstr "7 Tage"
 
-msgid "Accepted by a relay"
-msgstr "Vom Relay angenommen"
-
 msgid "Add to contacts"
 msgstr "Zu Kontakten hinzufügen"
 
@@ -5229,9 +4648,6 @@ msgstr "Betrag in GRIN"
 
 msgid "An action is already in progress."
 msgstr "Ein Vorgang läuft bereits."
-
-msgid "An unfilled order can be cancelled before it executes. Any unfilled remainder is cancelled at its selected deadline."
-msgstr "Ein nicht ausgeführter Auftrag ist vor der Ausführung stornierbar. Ein offener Rest wird zum gewählten Zeitpunkt storniert."
 
 msgid "Archived"
 msgstr "Archiviert"
@@ -5246,14 +4662,6 @@ msgstr "Währung"
 msgid "Atomic swap GRIN ↔ BTC"
 msgstr "Atomarer Tausch GRIN ↔ BTC"
 
-#. runtime
-msgid "Best ask"
-msgstr "Bestes Angebot"
-
-#. runtime
-msgid "Best bid"
-msgstr "Bestes Gebot"
-
 msgid "Board"
 msgstr "Anzeigen"
 
@@ -5265,9 +4673,6 @@ msgstr "Auszahlung stornieren"
 
 msgid "Chat"
 msgstr "Chat"
-
-msgid "Check the address: a withdrawal cannot be reversed."
-msgstr "Prüfen Sie die Adresse. Eine Auszahlung ist unumkehrbar."
 
 msgid "Check the amount and required details."
 msgstr "Prüfen Sie den Betrag und die erforderlichen Angaben."
@@ -5296,9 +4701,6 @@ msgstr "Arbeitsnachweis wird berechnet…"
 msgid "Confirm"
 msgstr "Bestätigen"
 
-msgid "Confirm limit order"
-msgstr "Limitauftrag bestätigen"
-
 msgid "Confirm withdrawal"
 msgstr "Auszahlung bestätigen"
 
@@ -5317,9 +4719,6 @@ msgstr "Einladung erstellen"
 msgid "Create your exchange account, confirm email and enable 2FA on its website. Withdrawals require 2FA."
 msgstr "Erstellen Sie Ihr Konto, bestätigen Sie Ihre E-Mail und aktivieren Sie 2FA auf der Website der Börse. Auszahlungen erfordern 2FA."
 
-msgid "Currency exchange"
-msgstr "Währungstausch"
-
 #. runtime
 msgid "Deposit in progress"
 msgstr "Einzahlung läuft"
@@ -5330,9 +4729,6 @@ msgstr "Einzahlungsstatus unbekannt"
 
 msgid "Deposit to OrkoSwap"
 msgstr "Bei OrkoSwap einzahlen"
-
-msgid "Deposit → order → execution → withdrawal"
-msgstr "Einzahlung → Auftrag → Ausführung → Auszahlung"
 
 #. runtime
 msgid "Deposits closed"
@@ -5403,9 +4799,6 @@ msgstr "Neuer 2FA-Code"
 msgid "Funds already deposited remain at OrkoSwap."
 msgstr "Bereits eingezahltes Guthaben bleibt bei OrkoSwap."
 
-msgid "Funds held by the exchange"
-msgstr "Guthaben bei der Börse"
-
 msgid "I have read this"
 msgstr "Ich habe dies gelesen"
 
@@ -5414,9 +4807,6 @@ msgstr "Gültigkeit der Einladung"
 
 msgid "Jobs"
 msgstr "Stellen"
-
-msgid "Limit orders are unavailable until price and quantity rules are confirmed."
-msgstr "Limitaufträge sind erst verfügbar, wenn die Regeln für Preis und Menge bestätigt sind."
 
 msgid "Limit price"
 msgstr "Limitpreis"
@@ -5437,9 +4827,6 @@ msgstr "Manuelle Einladung"
 
 msgid "Market"
 msgstr "Markt"
-
-msgid "Mine"
-msgstr "Meine"
 
 msgid "Minimum deposit"
 msgstr "Mindesteinzahlung"
@@ -5485,9 +4872,6 @@ msgstr "Die Veröffentlichung ist unbestätigt. Prüfe vor einem erneuten Versuc
 
 msgid "No listings to show."
 msgstr "Keine Anzeigen vorhanden."
-
-msgid "No middleman: both transfers go through or neither does. Your coins come back after the deadline."
-msgstr "Ohne Vermittler. Beide Übertragungen werden ausgeführt oder keine. Nach Fristablauf erhalten Sie Ihre Coins zurück."
 
 msgid "No saved listings yet."
 msgstr "Noch keine gespeicherten Anzeigen."
@@ -5547,12 +4931,6 @@ msgstr "Menge"
 msgid "Refresh exchange data"
 msgstr "Börsendaten aktualisieren"
 
-msgid "Refresh market"
-msgstr "Markt aktualisieren"
-
-msgid "Relay acceptance is unknown."
-msgstr "Unbekannt, ob ein Relay die Nachricht angenommen hat."
-
 msgid "Remember exchange login"
 msgstr "Börsenanmeldung speichern"
 
@@ -5577,12 +4955,6 @@ msgstr "Reserven laut OrkoSwap gedeckt"
 #. runtime
 msgid "Reserves short, according to OrkoSwap"
 msgstr "Reserven laut OrkoSwap unterdeckt"
-
-msgid "Review limit order"
-msgstr "Limitauftrag prüfen"
-
-msgid "Search listings"
-msgstr "Anzeigen suchen"
 
 msgid "Selling"
 msgstr "Verkaufen"
@@ -5614,9 +4986,6 @@ msgstr "Die Börsenanmeldung wurde von diesem Gerät entfernt."
 msgid "OrkoSwap has not confirmed sign-out. Try again when connected."
 msgstr "OrkoSwap hat die Abmeldung noch nicht bestätigt. Versuchen Sie es erneut, sobald die Verbindung besteht."
 
-msgid "Tags (up to five, separated by commas)"
-msgstr "Tags (bis zu fünf, durch Kommas getrennt)"
-
 msgid "The board holds no money and takes no part in the deal."
 msgstr "Die Kleinanzeigen verwahren kein Geld und nehmen nicht am Handel teil."
 
@@ -5645,9 +5014,6 @@ msgstr "Die Anfrage konnte nicht abgeschlossen werden."
 msgid "This action is not available in this build."
 msgstr "Diese Aktion ist in dieser Version nicht verfügbar."
 
-msgid "Trade with someone from the board"
-msgstr "Mit einer Person über die Anzeigen tauschen"
-
 msgid "Trading"
 msgstr "Tauschen"
 
@@ -5656,13 +5022,6 @@ msgstr "Direkte Anzeigenverbindung ausschalten"
 
 msgid "Turning notifications off keeps replies in this listing’s conversation."
 msgstr "Bei ausgeschalteten Hinweisen bleiben Antworten in der Unterhaltung zur Anzeige."
-
-msgid "Via OrkoSwap"
-msgstr "Über OrkoSwap"
-
-#. runtime
-msgid "Visible depth"
-msgstr "Sichtbare Markttiefe"
 
 #. runtime
 msgid "Waiting for the exchange operator"
@@ -5682,12 +5041,6 @@ msgstr "Zurückziehen"
 
 msgid "Withdraw from OrkoSwap"
 msgstr "Bei OrkoSwap auszahlen"
-
-msgid "Withdrawal address"
-msgstr "Auszahlungsadresse"
-
-msgid "Withdrawal amount"
-msgstr "Auszahlungsbetrag"
 
 msgid "Withdrawal fee"
 msgstr "Auszahlungsgebühr"
@@ -5717,12 +5070,6 @@ msgstr "Ohne Tor kann das Relay die Adresse Ihres Geräts der Anzeige und ihren 
 #. runtime
 msgid "You get"
 msgstr "Sie erhalten"
-
-msgid "You get at least"
-msgstr "Sie erhalten mindestens"
-
-msgid "You give"
-msgstr "Sie geben"
 
 msgid "Your reply"
 msgstr "Ihre Antwort"
@@ -5784,9 +5131,6 @@ msgstr "Einzahlung prüfen"
 msgid "Review withdrawal"
 msgstr "Auszahlung prüfen"
 
-msgid "The Tor connection to OrkoSwap is not available."
-msgstr "Die Tor-Verbindung zu OrkoSwap ist nicht verfügbar."
-
 msgid "The active listings limit has been reached."
 msgstr "Das Limit aktiver Anzeigen ist erreicht."
 
@@ -5814,9 +5158,6 @@ msgstr "Ergebnis der Übertragung unbekannt"
 #. runtime
 msgid "Waiting for the verified chain"
 msgstr "Warte auf die verifizierte Blockchain"
-
-msgid "At difficulty 16, nine in ten desktop proofs took about 20 ms or less in the benchmark. Relay response time varies."
-msgstr "Im Desktop-Test dauerten neun von zehn Nachweisen bei Schwierigkeit 16 etwa 20 ms oder weniger. Die Antwortzeit des Relays variiert."
 
 msgid "Receive other coins"
 msgstr "Andere Coins empfangen"
@@ -5869,26 +5210,14 @@ msgstr "Ein neuer Schlüssel signiert die Anzeige. Nachrichtenschlüssel und gri
 msgid "Add a hashtag"
 msgstr "Hashtag hinzufügen"
 
-msgid "Agree on amounts and payment order in the conversation."
-msgstr "Vereinbaren Sie Beträge und Zahlungsreihenfolge im Chat."
-
-msgid "Agree on amounts, deadlines and verify the deal keys."
-msgstr "Vereinbaren Sie Beträge und Fristen und prüfen Sie die Schlüssel des Tauschs."
-
 msgid "Any place"
 msgstr "Beliebiger Ort"
-
-msgid "As agreed between you."
-msgstr "Wie untereinander vereinbart."
 
 msgid "Atomic swap"
 msgstr "Atomarer Tausch"
 
 msgid "Bangkok"
 msgstr "Bangkok"
-
-msgid "Before locking, yes. After locking, wait for the refund deadline."
-msgstr "Vor der Sperre ja. Danach müssen Sie die Rückerstattungsfrist abwarten."
 
 msgid "Berlin"
 msgstr "Berlin"
@@ -5923,9 +5252,6 @@ msgstr "Ausführung. Teilausführungen sind sichtbar. Der Rest wird zum Ablauf s
 msgid "France"
 msgstr "Frankreich"
 
-msgid "Funds at the exchange from deposit to withdrawal"
-msgstr "Gelder von der Einzahlung bis zur Auszahlung bei der Börse"
-
 msgid "Funds credited to OrkoSwap stay there until withdrawn."
 msgstr "Bei OrkoSwap gutgeschriebene Mittel bleiben bis zur Auszahlung dort."
 
@@ -5935,26 +5261,14 @@ msgstr "Gelder bis zum Tausch oder zur Rückerstattung in der Blockchain gesperr
 msgid "Germany"
 msgstr "Deutschland"
 
-msgid "Hours, depending on both chains and the refund deadlines."
-msgstr "Mehrere Stunden, abhängig von beiden Blockchains und den Rückerstattungsfristen."
-
 msgid "How long does it take?"
 msgstr "Wie lange dauert es?"
 
 msgid "If OrkoSwap disappears, GrinSight cannot return funds held there."
 msgstr "Fällt OrkoSwap aus, kann GrinSight die dort gehaltenen Mittel nicht zurückholen."
 
-msgid "If the other party disappears, GRIN comes back at the deadline while the wallet is online."
-msgstr "Verschwindet die Gegenseite, kommen die GRIN zum Fristende zurück, sofern die Wallet online ist."
-
-msgid "If the other person disappears, whoever paid first may lose their payment."
-msgstr "Verschwindet die andere Person, kann die zuerst zahlende Person ihre Zahlung verlieren."
-
 msgid "Japan"
 msgstr "Japan"
-
-msgid "Limit order"
-msgstr "Limitauftrag"
 
 msgid "Local spellings of a listed place use the same tag."
 msgstr "Verschiedene Sprachformen eines gelisteten Orts verwenden denselben Tag."
@@ -5962,29 +5276,17 @@ msgstr "Verschiedene Sprachformen eines gelisteten Orts verwenden denselben Tag.
 msgid "Offered fee: {} GRIN"
 msgstr "Angebotene Gebühr: {} GRIN"
 
-msgid "Only the deal keys and amounts."
-msgstr "Nur die Schlüssel und Beträge dieses Tauschs."
-
-msgid "Only the details you decide to share."
-msgstr "Nur die Angaben, die Sie teilen möchten."
-
 msgid "Order"
 msgstr "Auftrag"
 
 msgid "Order: choose your limit. There are no market orders."
 msgstr "Auftrag. Sie bestimmen Ihr Limit. Es gibt keine Marktaufträge."
 
-msgid "Orders are paused because the exchange does not specify price and quantity precision."
-msgstr "Aufträge sind pausiert, weil die Börse die Genauigkeit für Preis und Menge nicht angibt."
-
 msgid "OrkoSwap → wallet"
 msgstr "OrkoSwap → Wallet"
 
 msgid "Paris"
 msgstr "Paris"
-
-msgid "Pay GRIN just as you would send a normal wallet payment."
-msgstr "Senden Sie GRIN wie bei einer normalen Wallet-Zahlung."
 
 msgid "Place (optional)"
 msgstr "Ort (optional)"
@@ -6010,14 +5312,8 @@ msgstr "Beim Veröffentlichen über Tor sieht das Relay Ihre Geräteadresse nich
 msgid "Remove #{}"
 msgstr "#{} entfernen"
 
-msgid "Reply privately to the listing key using a new key."
-msgstr "Antworten Sie privat an den Anzeigenschlüssel und verwenden Sie dafür einen neuen Schlüssel."
-
 msgid "Russia"
 msgstr "Russland"
-
-msgid "Take the XMR or wait until the deadline for your GRIN back."
-msgstr "Nehmen Sie die XMR entgegen oder warten Sie bis zur Frist auf die GRIN-Rückerstattung."
 
 msgid "Thailand"
 msgstr "Thailand"
@@ -6027,9 +5323,6 @@ msgstr "Das Geld liegt derzeit bei der Börse."
 
 msgid "The exchange sees your account, email, amounts, on-chain output and withdrawal address."
 msgstr "Die Börse sieht Ihr Konto, Ihre E-Mail-Adresse, die Beträge, den Blockchain-Ausgang und die Auszahlungsadresse."
-
-msgid "The other party locks XMR, which the wallet detects."
-msgstr "Die Gegenseite sperrt XMR, was die Wallet erkennt."
 
 msgid "The wallet adds this line: “No one has checked this listing or its author.”"
 msgstr "Die Wallet ergänzt den Hinweis „Niemand hat diese Anzeige oder ihren Verfasser überprüft“."
@@ -6061,12 +5354,6 @@ msgstr "Was passiert, wenn die Gegenseite nicht erreichbar ist?"
 msgid "What will the other side learn?"
 msgstr "Welche Angaben sieht die Gegenseite?"
 
-msgid "Whoever pays first trusts the other party."
-msgstr "Wer zuerst zahlt, vertraut der Gegenseite."
-
-msgid "With someone from the board"
-msgstr "Mit jemandem aus den Kleinanzeigen"
-
 msgid "Withdrawal"
 msgstr "Auszahlung"
 
@@ -6079,15 +5366,6 @@ msgstr "Auszahlungsgebühr hat sich geändert"
 msgid "Withdrawal: enter a fresh 2FA code. The wallet checks the amount, fee and offer expiry."
 msgstr "Auszahlung. Geben Sie einen aktuellen 2FA-Code ein. Die Wallet vergleicht Betrag, Gebühr und Ablaufzeit des Angebots."
 
-msgid "Yes, before anyone pays."
-msgstr "Ja, bevor jemand bezahlt."
-
-msgid "You hold the funds until you pay"
-msgstr "Sie halten die Mittel bis zur Zahlung"
-
-msgid "Your GRIN is locked in a shared on-chain output."
-msgstr "Ihre GRIN werden in einem gemeinsamen Blockchain-Ausgang gesperrt."
-
 msgid "Your own hashtags"
 msgstr "Eigene Hashtags"
 
@@ -6099,9 +5377,6 @@ msgstr "{} von 5"
 
 msgid "Exchange service"
 msgstr "Börse"
-
-msgid "From the board"
-msgstr "Aus Anzeigen"
 
 msgid "Active"
 msgstr "Aktiv"
@@ -6121,9 +5396,6 @@ msgstr "Meine Anzeige"
 
 msgid "Published: a relay confirmed it."
 msgstr "Veröffentlicht: Ein Relay hat es bestätigt."
-
-msgid "Sent, but no relay has confirmed it yet. It usually appears anyway; check My listings in a minute."
-msgstr "Gesendet, aber noch kein Relay hat es bestätigt. Meist erscheint es trotzdem; sehen Sie in einer Minute unter „Meine Anzeigen“ nach."
 
 msgid "Card button: your contact card, one link or QR code with your name, wallet address and message key. Whoever opens it can save you as a contact in one step."
 msgstr "Karten-Schaltfläche: Ihre Kontaktkarte – ein Link oder QR-Code mit Ihrem Namen, Ihrer Wallet-Adresse und Ihrem Nachrichtenschlüssel. Wer sie öffnet, speichert Sie mit einem Schritt als Kontakt."
@@ -6255,10 +5527,6 @@ msgid "Tor is switched off: payments to an address go by hand, and transactions 
 msgstr "Tor ist ausgeschaltet: Zahlungen an eine Adresse gehen von Hand, Transaktionen erreichen die Nodes direkt. Schalten Sie Tor in diesem Fenster ein."
 
 #. runtime
-msgid "Tor is connected: your address takes payments, and what goes over Tor gets through."
-msgstr "Tor ist verbunden: Ihre Adresse nimmt Zahlungen an, und was über Tor geht, kommt durch."
-
-#. runtime
 msgid "Tor cannot connect. Press «Check» by Auto-receive; if your network blocks Tor, try Tor bridges."
 msgstr "Tor kann sich nicht verbinden. Drücken Sie «Prüfen» bei Automatischer Empfang; wenn Ihr Netz Tor sperrt, versuchen Sie Tor-Brücken."
 
@@ -6283,14 +5551,6 @@ msgid "The message service is not set up. Choose relays in Nostr relays."
 msgstr "Der Nachrichtendienst ist nicht eingerichtet. Wählen Sie Relays in Nostr-Relays."
 
 #. runtime
-msgid "Messages and payments to contacts get through."
-msgstr "Nachrichten und Zahlungen an Kontakte kommen durch."
-
-#. runtime
-msgid "Connected, but a relay does not answer or refuses. See Problems; you can choose other relays in Nostr relays."
-msgstr "Verbunden, aber ein Relay antwortet nicht oder lehnt ab. Siehe Probleme; andere Relays wählen Sie in Nostr-Relays."
-
-#. runtime
 msgid "Connecting to the relays. It usually takes less than a minute."
 msgstr "Verbindung zu den Relays. Das dauert meist weniger als eine Minute."
 
@@ -6306,9 +5566,6 @@ msgstr "Text einfügen"
 
 msgid "Invoice"
 msgstr "Rechnung"
-
-msgid "A Slatepack you were sent: a payment, an invoice, or the answer to your invoice"
-msgstr "Ein Slatepack, das Sie erhalten haben: eine Zahlung, eine Rechnung oder die Antwort auf Ihre Rechnung"
 
 msgid "Download v{} from the release page and install it over this version."
 msgstr "Laden Sie v{} von der Release-Seite und installieren Sie sie über diese Version."
@@ -6439,9 +5696,6 @@ msgstr "Tippen Sie auf einen Preis, um ihn in die Order zu übernehmen."
 msgid "The order book has not been read yet."
 msgstr "Das Orderbuch wurde noch nicht geladen."
 
-msgid "The wallet does not read your orders from the exchange yet."
-msgstr "Das Wallet liest Ihre Orders noch nicht von der Börse."
-
 msgid "Time, UTC"
 msgstr "Zeit, UTC"
 
@@ -6499,9 +5753,6 @@ msgstr "Order prüfen"
 
 msgid "Check the price and the quantity: the exchange takes fewer digits."
 msgstr "Preis und Menge prüfen: Die Börse akzeptiert weniger Nachkommastellen."
-
-msgid "Look at your open orders before sending it again."
-msgstr "Sehen Sie in Ihren offenen Orders nach, bevor Sie sie erneut senden."
 
 msgid "My trades"
 msgstr "Meine Trades"
@@ -6850,9 +6101,6 @@ msgstr "STUN-Server speichern"
 msgid "Give up to three STUN servers as host:port."
 msgstr "Geben Sie bis zu drei STUN-Server als host:port an."
 
-msgid "Receiving details"
-msgstr "Zahlungsdaten"
-
 msgid "Payment history could not be refreshed."
 msgstr "Der Zahlungsverlauf konnte nicht aktualisiert werden."
 
@@ -7177,17 +6425,8 @@ msgstr "Wo sind meine Zahlungen?"
 msgid "Open All payments and select a row to see its amount and status. Technical details shows the kernel ID when the wallet knows it. Waiting for you shows payments to accept or sign."
 msgstr "Öffnen Sie die Liste aller Zahlungen und wählen Sie einen Eintrag aus, um Betrag und Status zu sehen. Unter „Technische Details“ steht die Kernel-ID, sofern sie der Wallet bekannt ist. Ausstehende Zahlungen können Sie annehmen oder signieren."
 
-msgid "Board and swaps"
-msgstr "Anzeigen und Swaps"
-
-msgid "The Modules button opens the board of listings and atomic swaps in a window of their own. A listing uses its own keys, and you decide when to share your contact. Modules are switched on and off in Settings."
-msgstr "Die Schaltfläche Module öffnet die Anzeigentafel und Atomic Swaps in einem eigenen Fenster. Eine Anzeige nutzt eigene Schlüssel, und Sie entscheiden, wann Sie Ihren Kontakt teilen. Module werden in den Einstellungen ein- und ausgeschaltet."
-
 msgid "Exchange via OrkoSwap"
 msgstr "Tausch über OrkoSwap"
-
-msgid "OrkoSwap is a separate exchange service. It is reached over Tor and holds the funds during a deal: this is not an atomic swap. Sign in with your exchange account and a 2FA code; then you can trade, add funds and withdraw them."
-msgstr "OrkoSwap ist ein eigener Tauschdienst. Er wird über Tor erreicht und hält die Mittel während eines Geschäfts: Das ist kein Atomic Swap. Melden Sie sich mit Ihrem Börsenkonto und einem 2FA-Code an; dann können Sie handeln, Mittel einzahlen und abheben."
 
 msgid "Settings and safety"
 msgstr "Einstellungen und Sicherheit"

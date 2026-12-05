@@ -33,9 +33,6 @@ msgstr "Адрес получателя (необязательно)"
 msgid "Address copied"
 msgstr "Адрес скопирован"
 
-msgid "Your address. A sender can name it so the payment has a payment proof."
-msgstr "Ваш адрес. Отправитель может указать его, чтобы у платежа было доказательство оплаты."
-
 msgid "Your 24 words"
 msgstr "Ваши 24 слова"
 
@@ -59,9 +56,6 @@ msgstr "Восстановить"
 
 msgid "Type the words with these numbers — this shows the copy is right."
 msgstr "Впишите слова под этими номерами — так мы убедимся, что запись верна."
-
-msgid "By hand — Slatepack text"
-msgstr "Вручную — текстом Slatepack"
 
 msgid "By hand"
 msgstr "Вручную"
@@ -225,12 +219,6 @@ msgstr "Передайте этот текст"
 msgid "Contacts"
 msgstr "Переписка"
 
-msgid "Payment or invoice as text"
-msgstr "Платёж или счёт текстом"
-
-msgid "The payment goes to the contact over Tor. You sign it when the contact replies."
-msgstr "Платёж уйдёт контакту через Tor. Подписать его вы сможете, когда контакт ответит."
-
 msgid "Repeat the password"
 msgstr "Повторите пароль"
 
@@ -249,9 +237,6 @@ msgstr "Показать слова ещё раз"
 msgid "The recipient gets"
 msgstr "Получатель получит"
 
-msgid "Receive and copy the address"
-msgstr "Получить и скопировать адрес"
-
 msgid "Receive"
 msgstr "Получить"
 
@@ -260,9 +245,6 @@ msgstr "После входа кошелёк сам найдёт свои ден
 
 msgid "Recent payments"
 msgstr "Последние операции"
-
-msgid "Read the text"
-msgstr "Прочитать текст"
 
 msgid "Choose a password"
 msgstr "Придумайте пароль"
@@ -284,9 +266,6 @@ msgstr "Проверяю…"
 
 msgid "Own nodes"
 msgstr "Свои ноды"
-
-msgid "Own point"
-msgstr "Своя точка"
 
 msgid "Connection"
 msgstr "Связь"
@@ -363,9 +342,6 @@ msgstr "Я записал(а) все 24 слова"
 msgid "paste the BEGINSLATEPACK… ENDSLATEPACK. text here"
 msgstr "вставьте сюда текст BEGINSLATEPACK… ENDSLATEPACK."
 
-msgid "paste the BEGINSLATEPACK… ENDSLATEPACK. text you were sent"
-msgstr "вставьте присланный вам текст BEGINSLATEPACK… ENDSLATEPACK."
-
 msgid "what you call them"
 msgstr "как вы его зовёте"
 
@@ -417,14 +393,8 @@ msgstr "Показать слова"
 msgid "Write them on paper in order. Close this window when done."
 msgstr "Перепишите их на бумагу по порядку. Когда закончите, закройте окно."
 
-msgid "Own nodes and own point"
-msgstr "Свои ноды и своя точка"
-
 msgid "Your own public nodes: one https:// address a line, up to 4. They are asked like the listed ones and get your transactions first, but they never count as an independent voice."
 msgstr "Ваши публичные ноды: по одному адресу https:// в строке, до 4. Их спрашивают наравне с нодами списка, им первым уходят ваши транзакции, но независимым голосом они не считаются."
-
-msgid "Own starting point: an open wallet makes it under Connection → Details. A point made on another computer of yours can be pasted here whole. Leave empty for the built-in point."
-msgstr "Своя стартовая точка: её делает открытый кошелёк, в блоке «Связь» → «Подробнее». Точку, сделанную на другом вашем компьютере, можно вставить сюда целиком. Пусто — вшитая точка."
 
 msgid "Pay the invoice"
 msgstr "Оплата счёта"
@@ -471,9 +441,6 @@ msgstr "Неполадки"
 msgid "Nothing went wrong since the wallet was opened."
 msgstr "С открытия кошелька неполадок не было."
 
-msgid "GlauxMail: soon"
-msgstr "GlauxMail: скоро"
-
 msgid "soon"
 msgstr "скоро"
 
@@ -486,23 +453,11 @@ msgstr "Tor: платёж контакту или на адрес grin1 дост
 msgid "Tor is chosen, but delivery does not work now: payments go by hand."
 msgstr "Выбран Tor, но доставка сейчас не работает: платежи передаются вручную."
 
-msgid "Delivery is set to “By hand” on the main screen: contacts are not offered here."
-msgstr "На главном экране выбрана доставка «Вручную»: контакты здесь не предлагаются."
-
-msgid "By hand: the wallet makes a Slatepack text, you pass it on to the recipient."
-msgstr "Вручную: кошелёк делает текст Slatepack, вы передаёте его получателю."
-
 msgid "Make the Slatepack text"
 msgstr "Сделать текст Slatepack"
 
-msgid "Send to the contact"
-msgstr "Отправить контакту"
-
 msgid "The password is twelve characters or longer."
 msgstr "В пароле двенадцать знаков или больше."
-
-msgid "The network check reports"
-msgstr "Проверка сети сообщает"
 
 msgid "Show the Slatepack text"
 msgstr "Показать текст Slatepack"
@@ -512,9 +467,6 @@ msgstr "Отправляю…"
 
 msgid "Send over Tor to the address"
 msgstr "Отправить через Tor на адрес"
-
-msgid "How it gets there"
-msgstr "Как дойдёт"
 
 msgid "Over Tor — to a grin1 address"
 msgstr "Через Tor — на адрес grin1"
@@ -539,18 +491,6 @@ msgstr "Отправить через Tor"
 
 msgid "Your address. A payment sent to it over Tor arrives by itself while the wallet is open; a sender can also name it for a payment proof."
 msgstr "Ваш адрес. Платёж, отправленный на него через Tor, придёт сам, пока кошелёк открыт; отправитель может указать его и для подтверждения платежа."
-
-msgid "Or a Slatepack you were sent: a payment or an invoice"
-msgstr "Или присланный вам Slatepack: платёж или счёт"
-
-msgid "Accept the Slatepack"
-msgstr "Принять Slatepack"
-
-msgid "Who gets it and how — choose one"
-msgstr "Кому и как — выберите одно"
-
-msgid "To the contact: "
-msgstr "Контакту: "
 
 msgid "To a grin1 address — the wallet sends it itself, over Tor"
 msgstr "На адрес grin1 — кошелёк отправит сам, через Tor"
@@ -618,9 +558,6 @@ msgstr "По одному мосту в строке, как их выдаёт T
 msgid "My bridges"
 msgstr "Мои мосты"
 
-msgid "This build has no program for bridges (lyrebird) next to the wallet's programs: obfs4 and Snowflake will not connect."
-msgstr "В этой сборке рядом с программами кошелька нет программы для мостов (lyrebird): obfs4 и Snowflake не подключатся."
-
 msgid "With bridges chosen the wallet reaches Tor through them only. If they do not answer, Tor does not connect; it is never reached directly instead."
 msgstr "Когда выбраны мосты, кошелёк выходит в Tor только через них. Если они не отвечают, Tor не подключается; напрямую вместо этого кошелёк не пойдёт."
 
@@ -636,26 +573,11 @@ msgstr "Связь и синхронизация"
 msgid "Details"
 msgstr "Подробнее"
 
-msgid "Hide details"
-msgstr "Скрыть подробности"
-
-msgid "Through Tor everything goes slower. That is the price of privacy, not a fault."
-msgstr "Через Tor всё идёт медленнее. Это цена приватности, а не неполадка."
-
 msgid "Any characters will do: letters of any language, digits, signs and spaces. Capital and small letters differ."
 msgstr "Подойдут любые символы: буквы любого языка, цифры, знаки и пробелы. Заглавные и строчные буквы различаются."
 
 msgid "Mainnet is real GRIN. Testnet is practice coins that are worth nothing."
 msgstr "Mainnet — настоящие GRIN. Testnet — учебные монеты, они ничего не стоят."
-
-msgid "Usually not needed. Own nodes: servers of yours the wallet also asks. Own point: the place in the chain the wallet starts checking from."
-msgstr "Обычно не нужно. Свои ноды — ваши серверы, которые кошелёк тоже спрашивает. Своя точка — место в цепи, с которого кошелёк начинает проверку."
-
-msgid "Tor hides where you are on the network. Bridges are for places where Tor is blocked."
-msgstr "Tor скрывает, где вы в сети. Мосты нужны там, где Tor заблокирован."
-
-msgid "On: if Tor does not work, a payment goes out without it and the node sees your address. Off: the wallet waits for Tor."
-msgstr "Включено: если Tor не сработал, платёж уйдёт без него и нода увидит ваш адрес в сети. Выключено: кошелёк ждёт Tor."
 
 msgid "Delete the wallet"
 msgstr "Удалить кошелёк"
@@ -669,14 +591,8 @@ msgstr "Слово номер "
 msgid "Delete the wallet for good"
 msgstr "Удалить кошелёк насовсем"
 
-msgid "The wallet starts checking the network from a starting point built into the program. It can make one of its own from the chain it has checked itself; from the next unlock it then starts from that one."
-msgstr "Кошелёк начинает проверку сети со стартовой точки, вшитой в программу. Он может сделать свою — из цепи, которую проверил сам; со следующего входа он начнёт с неё."
-
 msgid "Make my own starting point"
 msgstr "Сделать свою стартовую точку"
-
-msgid "Making the point…"
-msgstr "Делаю точку…"
 
 msgid "Where the wallet's files are"
 msgstr "Где лежат файлы кошелька"
@@ -693,35 +609,8 @@ msgstr "Бледное кольцо — не начато. Кольцо — ид
 msgid "Which characters a password may have"
 msgstr "Какие символы подходят для пароля"
 
-msgid "Tor hides where you are on the network. Bridges are for places where Tor is blocked. Off: nothing of Tor is started — no payments to an address and no messages, and a transaction goes to the network directly, so the node sees your address."
-msgstr "Tor скрывает, где вы в сети. Мосты нужны там, где Tor заблокирован. Выключен: от Tor не запускается ничего — нет платежей на адрес и сообщений, а транзакция идёт в сеть напрямую, и нода видит ваш адрес."
-
 msgid "Messages (Nostr)"
 msgstr "Сообщения (Nostr)"
-
-msgid "Messages and payments to saved contacts travel through Nostr servers, over Tor. Off: the program for them is not started; payments go by hand or to an address."
-msgstr "Сообщения и платежи сохранённым контактам идут через серверы Nostr, поверх Tor. Выключены: программа для них не запускается; платежи передаются вручную или на адрес."
-
-msgid "Off · payments to contacts go by hand"
-msgstr "Выкл · платежи контактам — вручную"
-
-msgid "Do not work without Tor"
-msgstr "Без Tor не работают"
-
-msgid "Each of the two can be switched off, in case you need to. Off means its program is not started at all. Switching takes effect at once: the wallet locks and asks for the password again."
-msgstr "Каждую из двух частей можно выключить — на всякий случай. Выключена значит, что её программа не запускается вовсе. Переключение действует сразу: кошелёк закрывается и снова спрашивает пароль."
-
-msgid "Switch Tor off? Without it there are no payments to an address and no messages, and a transaction goes to the network directly: the node sees the address of your device. The wallet locks and asks for the password again."
-msgstr "Выключить Tor? Без него нет платежей на адрес и сообщений, а транзакция идёт в сеть напрямую: нода видит адрес вашего устройства. Кошелёк закроется и снова спросит пароль."
-
-msgid "Switch Tor on? The wallet locks and asks for the password again."
-msgstr "Включить Tor? Кошелёк закроется и снова спросит пароль."
-
-msgid "Switch Nostr off? Without it there are no messages and no payments to saved contacts; everything else works. The wallet locks and asks for the password again."
-msgstr "Выключить Nostr? Без него нет сообщений и платежей сохранённым контактам; всё остальное работает. Кошелёк закроется и снова спросит пароль."
-
-msgid "Switch Nostr on? The wallet locks and asks for the password again."
-msgstr "Включить Nostr? Кошелёк закроется и снова спросит пароль."
 
 msgid "Switch off"
 msgstr "Выключить"
@@ -759,44 +648,17 @@ msgstr "Отправить этот один платёж без Tor? Нода, 
 msgid "Switch Tor off for all payments"
 msgstr "Выключить Tor для всех платежей"
 
-msgid "Switching Tor off locks the wallet and asks for the password again; after that payments go directly until you switch Tor back on."
-msgstr "Выключение Tor закрывает кошелёк и снова спрашивает пароль; после этого платежи идут напрямую, пока вы не включите Tor обратно."
-
 msgid "Send it directly"
 msgstr "Отправить напрямую"
 
-msgid "The wallet starts checking the network from a starting point built into the program. It can make one of its own from the chain it has checked itself — a block well below the tip. From the next unlock the wallet starts from that point, so the start is shorter. Only you vouch for your own point: it is as good as the check this wallet has done. Money, keys and history are not touched."
-msgstr "Кошелёк начинает проверку сети со стартовой точки, встроенной в программу. Он может сделать свою — из цепи, которую проверил сам: это блок заметно ниже вершины. Со следующего входа кошелёк начнёт с неё, и запуск станет короче. За свою точку ручаетесь только вы: она так же хороша, как проверка, которую сделал этот кошелёк. Деньги, ключи и история не затрагиваются."
-
-msgid "To go back: on the login screen, Options → Own nodes and own point, clear the Own point field and save. The wallet starts from the built-in point again. The same point can be pasted into that field on another computer of yours."
-msgstr "Как вернуть: на экране входа «Опции» → «Свои ноды и своя точка», очистите поле «Своя точка» и сохраните. Кошелёк снова начнёт со встроенной точки. Ту же точку можно вставить в это поле на другом своём компьютере."
-
-msgid "Synchronisation numbers"
-msgstr "Числа синхронизации"
-
-msgid "Hide the numbers"
-msgstr "Скрыть числа"
-
 msgid "Tor is switched off at once, the wallet stays open; after that payments go directly until you switch Tor back on."
 msgstr "Tor выключается сразу, кошелёк остаётся открытым; дальше платежи идут напрямую, пока вы не включите Tor обратно."
-
-msgid "Each of the two can be switched off, in case you need to. Off means its program does not run. Tor is switched at once and the wallet stays open; for Nostr the wallet locks and asks for the password again."
-msgstr "Каждую из двух частей можно выключить — на всякий случай. Выключено значит, что её программа не работает. Tor переключается сразу, кошелёк остаётся открытым; для Nostr кошелёк закрывается и снова спрашивает пароль."
-
-msgid "Switch Tor off? Without it there are no payments to an address and no messages, and a transaction goes to the network directly: the node sees the address of your device. It takes effect at once; the wallet stays open."
-msgstr "Выключить Tor? Без него нет платежей на адрес и сообщений, а транзакция идёт в сеть напрямую: нода видит адрес вашего устройства. Действует сразу; кошелёк остаётся открытым."
 
 msgid "Switch Tor on? It takes effect at once; Tor needs a little time to come up."
 msgstr "Включить Tor? Действует сразу; Tor нужно немного времени, чтобы подняться."
 
 msgid "All"
 msgstr "Все"
-
-msgid "Incoming only"
-msgstr "Входящие"
-
-msgid "Outgoing only"
-msgstr "Исходящие"
 
 msgid "By contact"
 msgstr "По контакту"
@@ -867,9 +729,6 @@ msgstr "Много мелких выходов"
 msgid "Every output a payment spends adds to its fee, and a wallet restored from the words shows each as a line of its own in other programs. You can make one output of many: the wallet pays itself, for a fee. It is one transaction in the chain, and whoever looks at the chain sees from it that these outputs had one owner."
 msgstr "Каждый выход, который тратит платёж, добавляет к его комиссии, а в других программах кошелёк, восстановленный по словам, показывает каждый отдельной строкой. Из многих выходов можно сделать один: кошелёк платит сам себе, за комиссию. В цепи это одна транзакция, и по ней видно, что у этих выходов был один владелец."
 
-msgid "Collect into one"
-msgstr "Собрать в один"
-
 msgid "A payment that has change now also spends up to eight of the smallest outputs, and they come back inside the change. The amount paid is the same; the fee is a little higher; the outputs spent together are seen to have one owner. Marked outputs are not touched."
 msgstr "Платёж со сдачей теперь заодно тратит до восьми самых мелких выходов, и они возвращаются в составе сдачи. Сумма платежа та же; комиссия чуть выше; по выходам, потраченным вместе, видно, что у них один владелец. Помеченные выходы не трогаются."
 
@@ -888,26 +747,11 @@ msgstr "QR-код в файл"
 msgid "Conversation"
 msgstr "Переписка"
 
-msgid "Add a contact to write to them and to pay them by name."
-msgstr "Добавьте контакт, чтобы писать ему и платить по имени."
-
-msgid "Choose a contact on the right to see the conversation."
-msgstr "Выберите контакт справа, чтобы увидеть переписку."
-
-msgid "Open the conversation on a page of its own"
-msgstr "Открыть переписку на отдельной странице"
-
 msgid "Open the conversation in a window of its own"
 msgstr "Открыть переписку в отдельном окне"
 
 msgid "Delete the contact"
 msgstr "Удалить контакт"
-
-msgid "Delete this contact and its conversation?"
-msgstr "Удалить контакт и переписку с ним?"
-
-msgid "The rest are under “Contacts”."
-msgstr "Остальные — в «Контактах»."
 
 msgid "Add"
 msgstr "Добавить"
@@ -954,9 +798,6 @@ msgstr "Контакты"
 msgid "All contacts"
 msgstr "Все контакты"
 
-msgid "Or a Slatepack you were sent: a payment, an invoice, or the answer to your invoice"
-msgstr "Или присланный вам Slatepack: платёж, счёт или ответ на ваш счёт"
-
 msgid "To request GRIN, send the invoice to the payer. Keep the wallet unlocked until you paste their reply and finish the invoice."
 msgstr "Чтобы запросить GRIN, передайте счёт плательщику. Держите кошелёк открытым, пока не вставите ответ и не завершите счёт."
 
@@ -978,18 +819,6 @@ msgstr "Имя и адрес кошелька можно изменить. Кл�
 msgid "Ask for GRIN"
 msgstr "Запросить GRIN"
 
-msgid "✓ checked: the check code was compared"
-msgstr "✓ сверен: код сверки сравнили"
-
-msgid "✓ Checked: you compared the check code with this contact"
-msgstr "✓ Сверен: вы сравнили код сверки с этим контактом"
-
-msgid "Is it really them?"
-msgstr "Это точно он?"
-
-msgid "Both wallets show the same six words when each has the other's message key and address right. Compare them with the contact over another channel — a call, another messenger, in person. They are not the words of your wallet and are no secret. The same words mean nobody swapped a key or an address between you; they do not prove who the person is."
-msgstr "Оба кошелька показывают одни и те же шесть слов, когда у каждого верно записаны ключ сообщений и адрес другого. Сравните их с контактом по другому каналу — звонок, другой мессенджер, лично. Это не слова вашего кошелька и не секрет. Совпавшие слова значат, что между вами никто не подменил ключ или адрес; кто этот человек, они не доказывают."
-
 msgid "Show the check code"
 msgstr "Показать код сверки"
 
@@ -1010,12 +839,6 @@ msgstr "Показать платёж, как он пришёл"
 
 msgid "Try through Tor bridges"
 msgstr "Попробовать через мосты Tor"
-
-msgid "The wallet tries the built-in obfs4 bridges, then Snowflake, up to three minutes each. Tor still hides your device."
-msgstr "Кошелёк сам попробует встроенные мосты obfs4, затем Snowflake, до трёх минут на каждый. Tor по-прежнему скрывает ваше устройство."
-
-msgid "Stop trying the bridges"
-msgstr "Хватит пробовать мосты"
 
 msgid "Settings"
 msgstr "Настройки"
@@ -1050,29 +873,11 @@ msgstr "Сменить пароль, посмотреть 24 слова ещё �
 msgid "Any program on this computer can read the clipboard. In a minute the wallet empties it if the words are still there; the clipboard history of Windows (Win+V) it cannot empty."
 msgstr "Буфер обмена может прочитать любая программа на этом компьютере. Через минуту кошелёк очистит его, если слова ещё там; журнал буфера Windows (Win+V) он очистить не может."
 
-msgid "The wallet starts from the point built into the program, and the history before that point is proved by sampling its work. The wallet can make a point of its own further up, from the chain it has checked itself since then. From the next unlock it starts from there, so the start is shorter."
-msgstr "Кошелёк начинает с точки, встроенной в программу, и история до неё доказана выборкой её работы. Кошелёк может сделать свою точку выше — из цепи, которую сам проверил с тех пор. Со следующего входа он начнёт оттуда, и запуск станет короче."
-
-msgid "Your point carries the proof of the built-in one: up to the built-in point the history stays proved, and from it to your point this wallet vouches. A point is made only from a chain that keeps that proof. Money, keys and history are not touched."
-msgstr "Ваша точка несёт доказательство встроенной: до встроенной точки история остаётся доказанной, а от неё до вашей ручается этот кошелёк. Точка делается только из цепи, которая сохраняет это доказательство. Деньги, ключи и история не затрагиваются."
-
-msgid "To carry the point to another device of yours: on the login screen there, Options → Own nodes and a point from another device, paste it whole. To go back to the built-in point: clear that field and save."
-msgstr "Чтобы перенести точку на другое ваше устройство: там на экране входа «Опции → Свои узлы и точка с другого устройства», вставьте её целиком. Чтобы вернуться к встроенной точке: очистите это поле и сохраните."
-
-msgid "Own nodes and a point from another device"
-msgstr "Свои узлы и точка с другого устройства"
-
-msgid "Usually not needed. Own nodes: servers of yours the wallet also asks. A point from another device: a starting point your wallet made there, so that this one starts shorter."
-msgstr "Обычно не нужно. Свои узлы — ваши серверы, которые кошелёк тоже спрашивает. Точка с другого устройства — стартовая точка, которую там сделал ваш кошелёк, чтобы этот запускался короче."
-
 msgid "No contacts yet."
 msgstr "Контактов пока нет."
 
 msgid "Actions on the contact"
 msgstr "Действия с контактом"
-
-msgid "check code compared · you have paid them"
-msgstr "код сверен · вы ему платили"
 
 msgid "you have paid them · check code not compared"
 msgstr "вы ему платили · код не сверен"
@@ -1101,9 +906,6 @@ msgstr "Выберите контакт"
 msgid "Add a contact by their message key (npub1…): you can write to them and pay them by name. Messages travel over Tor."
 msgstr "Добавьте контакт по его ключу сообщений (npub1…): ему можно будет писать и платить по имени. Сообщения идут через Tor."
 
-msgid "Choose a contact on the left to see the conversation."
-msgstr "Выберите контакт слева, чтобы увидеть переписку."
-
 msgid "More"
 msgstr "Ещё"
 
@@ -1119,23 +921,8 @@ msgstr "Удалить контакт «{}»?"
 msgid "The conversation with them is deleted too. Payments stay in the list of payments."
 msgstr "Переписка с ним тоже удалится. Платежи останутся в списке операций."
 
-msgid "A starting point your wallet made on another device of yours (Details → Make my own starting point) can be pasted here whole, so that this wallet starts shorter. It keeps the proof of the built-in point. Leave empty for the built-in point."
-msgstr "Стартовую точку, которую ваш кошелёк сделал на другом вашем устройстве («Подробнее → Сделать свою стартовую точку»), можно вставить сюда целиком, чтобы этот кошелёк запускался короче. Она сохраняет доказательство встроенной точки. Оставьте пустым для встроенной точки."
-
-msgid "Point from another device"
-msgstr "Точка с другого устройства"
-
-msgid "Recheck headers from genesis"
-msgstr "Перепроверить заголовки от первого блока"
-
-msgid "This locks the wallet. Unlock to recheck the saved headers and continue from the network."
-msgstr "Кошелёк закроется. Войдите снова, чтобы перепроверить сохранённые заголовки и продолжить синхронизацию."
-
 msgid "Verify from the first block myself"
 msgstr "Проверить самостоятельно от первого блока"
-
-msgid "Import a checkpoint"
-msgstr "Импортировать контрольную точку"
 
 msgid "Verification and recovery"
 msgstr "Проверка и восстановление"
@@ -1143,44 +930,20 @@ msgstr "Проверка и восстановление"
 msgid "Save checkpoint to one file…"
 msgstr "Сохранить точку в один файл…"
 
-msgid "Choose a .gshp file from another wallet, or checkpoint.json with history.proof in the same folder. GSHP1 is checked locally. The next sync downloads blocks after the point. Import locks the wallet and ends unfinished signing sessions."
-msgstr "Выберите файл .gshp с другого кошелька или checkpoint.json, рядом с которым лежит history.proof. Кошелёк проверит GSHP1 локально и продолжит синхронизацию от этой точки. При импорте кошелёк блокируется, а незавершённые сеансы подписи заканчиваются."
-
-msgid "Save this wallet’s verified checkpoint and GSHP1 proof together. You can send the file to another device. This is a local copy without wallet keys or funds."
-msgstr "Сохраните проверенную точку этого кошелька и доказательство GSHP1 в одном файле для другого устройства. Экспорт выполняется локально. Ключей и средств кошелька в файле нет."
-
 msgid "Check all headers from genesis and build your own checkpoint. On Mainnet the first pass can download about 1.7 GB and take tens of minutes. It locks the wallet; unlock it to begin. Progress is in Details."
 msgstr "Проверить все заголовки от первого блока и создать собственную точку. На Mainnet первый проход может скачать около 1,7 ГБ и занять десятки минут. Кошелёк заблокируется. Войдите снова, чтобы начать. Ход проверки виден в разделе «Подробнее»."
 
 msgid "Search the archive for outputs belonging to this wallet, including older proof formats. It keeps the current chain checkpoint. The scan can download hundreds of MB or more. Keep the wallet unlocked and follow progress in Details."
 msgstr "Найти в архиве выходы этого кошелька, в том числе со старыми форматами доказательств. Стартовая точка цепи сохраняется. Объём загрузки может составить сотни МБ и больше. Оставьте кошелёк разблокированным. Ход поиска виден в разделе «Подробнее»."
 
-msgid "Import locks the wallet. Any pending Slatepack that still needs your signature will need a new exchange. Unlock after import to sync from the saved point."
-msgstr "При импорте кошелёк заблокируется. Если Slatepack ещё ждёт вашей подписи, обмен придётся начать заново. После импорта войдите для синхронизации от сохранённой точки."
-
 msgid "Start a new check from genesis? The wallet will lock, ending pending signing sessions. Unlock to begin the download."
 msgstr "Начать новую проверку от первого блока? Кошелёк заблокируется, и незавершённые сеансы подписи закончатся. Войдите снова, чтобы начать загрузку."
-
-msgid "Search the whole archive for this wallet’s outputs? This can download hundreds of MB or more. The wallet stays open."
-msgstr "Найти выходы этого кошелька во всём архиве? Может потребоваться загрузить сотни МБ и больше. Кошелёк останется открытым."
-
-msgid "Choose checkpoint file…"
-msgstr "Выбрать файл точки…"
 
 msgid "Saving checkpoint…"
 msgstr "Сохранение контрольной точки…"
 
 msgid "Importing checkpoint…"
 msgstr "Импорт контрольной точки…"
-
-msgid "Check this network’s headers from its first block? A first Mainnet check can download about 1.7 GB. The wallet will lock. Unlock it to start or resume the check."
-msgstr "Проверить заголовки этой сети от первого блока? При первой проверке Mainnet может потребоваться около 1,7 ГБ трафика. Кошелёк заблокируется. Войдите снова, чтобы начать или продолжить проверку."
-
-msgid "Later starts use the compact point saved by this wallet. Your keys and payments stay in this profile."
-msgstr "При следующих запусках кошелёк использует свою сохранённую компактную точку. Ключи и платежи останутся в этом профиле."
-
-msgid "When a transferable point is ready, look in this network’s chain folder under history-exports/<network>-<height>-<hash>/ for checkpoint.json and history.proof."
-msgstr "Когда переносимая точка будет готова, файлы checkpoint.json и history.proof можно найти в каталоге цепи этой сети, в папке history-exports/<сеть>-<высота>-<хеш>/."
 
 msgid "Verify and lock"
 msgstr "Начать проверку и заблокировать"
@@ -1193,9 +956,6 @@ msgstr "Добавьте свою ноду в список источников 
 
 msgid "Rescan old wallet outputs"
 msgstr "Заново найти старые выходы кошелька"
-
-msgid "Search the whole archive for this wallet’s outputs, including older proof formats? This can download hundreds of MB or more. Keep the wallet open to follow progress above."
-msgstr "Просканировать весь архив в поисках выходов этого кошелька, включая старые форматы доказательств? Загрузка может занять сотни МБ и больше. Оставьте кошелёк открытым, чтобы видеть ход поиска выше."
 
 msgid "Start full output scan"
 msgstr "Начать полный поиск выходов"
@@ -1211,21 +971,6 @@ msgstr "Лицензия шрифта"
 
 msgid "Nostr relay settings"
 msgstr "Настройки релея Nostr"
-
-msgid "Relay address (optional)"
-msgstr "Адрес релея (необязательно)"
-
-msgid "Leave blank for the default relay. Both contacts need a shared relay."
-msgstr "Оставьте поле пустым для штатного релея. У обоих собеседников должен быть общий релей."
-
-msgid "Connect directly for chat"
-msgstr "Подключаться для чата напрямую"
-
-msgid "Tor and its bridges hide your IP. A direct connection shows your IP to the relay and carries chat only. Saving a change locks the wallet."
-msgstr "Tor и его мосты скрывают ваш IP. При прямом подключении релей видит ваш IP. Этот режим только для чата. При сохранении изменений кошелёк заблокируется."
-
-msgid "Use Tor for messages and contact payments, or choose direct chat in Nostr relay settings."
-msgstr "Используйте Tor для чата и платежей контактам или включите прямой чат в настройках релея Nostr."
 
 msgid "Direct chat"
 msgstr "Прямой чат"
@@ -1251,9 +996,6 @@ msgstr "Подключение к релею чата напрямую…"
 msgid "Direct chat is unavailable. Check the relay settings."
 msgstr "Прямой чат недоступен. Проверьте настройки релея."
 
-msgid "Enter a wss:// relay address without credentials or a query string."
-msgstr "Введите адрес релея с wss:// без пароля и параметров запроса."
-
 msgid "Wait for the current operation to finish."
 msgstr "Дождитесь завершения текущей операции."
 
@@ -1265,15 +1007,6 @@ msgstr "Не удалось сохранить выбор."
 
 msgid "Check for new versions at startup"
 msgstr "Проверять новые версии при запуске"
-
-msgid "Checks GitHub through Tor. Paused while Tor is off."
-msgstr "Проверка GitHub идёт через Tor. При выключенном Tor она приостановлена."
-
-msgid "New GrinSight version: {}"
-msgstr "Новая версия GrinSight: {}"
-
-msgid "Copy release link"
-msgstr "Скопировать ссылку на выпуск"
 
 msgid "Dismiss"
 msgstr "Скрыть"
@@ -1287,26 +1020,11 @@ msgstr "Обновления"
 msgid "Return to the release checkpoint"
 msgstr "Вернуться к точке выпуска"
 
-msgid "Archive the current chain data and start from the built-in point. You can then import another checkpoint."
-msgstr "Сохранить текущие данные цепи в архиве и начать со встроенной точки. После этого можно импортировать другую точку."
-
 msgid "Keep the current chain data in a backup and lock the wallet? Unlock to sync from the release checkpoint."
 msgstr "Сохранить текущие данные цепи и заблокировать кошелёк? После входа синхронизация пойдёт от точки выпуска."
 
-msgid "Relay addresses (up to 5, comma-separated)"
-msgstr "Адреса релеев (до 5, через запятую)"
-
-msgid "Leave blank for the three wallet relays. Contacts need at least one shared relay."
-msgstr "Оставьте пустым для трёх штатных релеев. У собеседников должен быть хотя бы один общий релей."
-
-msgid "Use SOCKS5 for chat"
-msgstr "Использовать SOCKS5 для чата"
-
 msgid "SOCKS5 proxy (IP:port)"
 msgstr "Прокси SOCKS5 (IP:порт)"
-
-msgid "Only chat uses this proxy. Relay names are resolved by the proxy."
-msgstr "Этот прокси используется только для чата. Имена релеев разрешает прокси."
 
 msgid "Check the relay list and proxy address (IP:port)."
 msgstr "Проверьте список релеев и адрес прокси (IP:порт)."
@@ -1317,29 +1035,11 @@ msgstr "Отправлять и получать платежи контакто
 msgid "This also delivers pending Slatepack messages. It does not change how transactions reach the Grin network."
 msgstr "Это разрешает доставку и тех сообщений Slatepack, которые уже в очереди. Отправка транзакций в сеть Grin работает как прежде."
 
-msgid "For contact payments, both wallets need the same first relay. Leave blank to use the wallet defaults."
-msgstr "Для платежей между контактами у обоих кошельков первым должен быть один и тот же релей. Пустое поле оставляет штатные релеи."
-
 msgid "The proxy resolves relay names and sees your IP."
 msgstr "Прокси видит ваш IP и разрешает имена релеев."
 
-msgid "Direct connections show your IP to the relay. Saving changes locks the wallet."
-msgstr "При прямом соединении релей видит ваш IP. После сохранения изменений кошелёк заблокируется."
-
 msgid "Contact payments use the selected Nostr route."
 msgstr "Платежи контактам доставляются по выбранному маршруту Nostr."
-
-msgid "Automatically finalize after the reply"
-msgstr "Автоматически завершить после ответа"
-
-msgid "When enabled, the unlocked wallet signs and submits this payment after checking the reply and chain. Otherwise you sign it yourself."
-msgstr "Если включено, разблокированный кошелёк проверит ответ и цепь, подпишет и отправит этот платёж. Иначе вы подписываете его вручную."
-
-msgid "Use Tor for Nostr"
-msgstr "Использовать Tor для Nostr"
-
-msgid "Saving a relay change locks the wallet."
-msgstr "После сохранения изменений кошелёк заблокируется."
 
 msgid "Choose a Nostr route or use manual Slatepack while delivery is unavailable."
 msgstr "Пока доставка недоступна, выберите маршрут Nostr или передайте Slatepack вручную."
@@ -1350,23 +1050,11 @@ msgstr "Tor выключен или соединение ещё не подтв�
 msgid "Turn Tor on"
 msgstr "Включить Tor"
 
-msgid "Enable Nostr and lock the wallet"
-msgstr "Включить Nostr и заблокировать кошелёк"
-
 msgid "Direct connection"
 msgstr "Напрямую"
 
-msgid "For payments, put a shared relay first. If it fails, the wallet tries other relays on the same route. Leave blank for the defaults."
-msgstr "Для платежей поставьте общий релей первым. Если он недоступен, кошелёк попробует запасные по тому же маршруту. Пустое поле оставляет штатные релеи."
-
 msgid "Choose GlauxMail contacts in Send."
 msgstr "Выбирайте контакты GlauxMail в окне отправки."
-
-msgid "Direct IP connection without relays or discovery: your contact sees your IP. Both wallets must be unlocked and online. Locking the wallet closes the listener."
-msgstr "Прямая связь по IP без релеев и поиска узлов. Контакт видит ваш IP. Оба кошелька должны быть в сети и разблокированы. При блокировке приём прекращается."
-
-msgid "Status unavailable"
-msgstr "Статус недоступен"
 
 msgid "Listening"
 msgstr "Слушает"
@@ -1443,12 +1131,6 @@ msgstr "Срок доставки сохранённого ответа на п�
 msgid "Use at least twelve characters for the new password."
 msgstr "Для нового пароля нужно не меньше двенадцати символов."
 
-msgid "Wallet files are in a shared folder. Move the profile to a private folder."
-msgstr "Файлы кошелька находятся в общей папке. Переместите профиль в закрытую папку."
-
-msgid "This wallet uses a short password. Change it in Settings."
-msgstr "У этого кошелька короткий пароль. Смените его в настройках."
-
 msgid "Auto-receive: when on, payments from verified Nostr contacts can be accepted automatically. Other payments still need your approval."
 msgstr "Автоприём: платежи от проверенных контактов Nostr могут приниматься автоматически. Остальные платежи нужно подтвердить."
 
@@ -1484,9 +1166,6 @@ msgstr "Ключ для сообщений (npub1): скопируйте и пе
 
 msgid "Telegram: GrinSight group"
 msgstr "Telegram: группа GrinSight"
-
-msgid "This release cannot be verified here. Download it from the GitHub release page."
-msgstr "Этот выпуск нельзя проверить здесь. Скачайте его со страницы выпуска на GitHub."
 
 msgid "Update"
 msgstr "Обновить"
@@ -1532,12 +1211,6 @@ msgstr "Grin умножает вес транзакции на ставку се
 
 msgid "Compare this chain with another device. The file contains no wallet keys. An extension checks the same branch on both devices; it still relies on their common starting point."
 msgstr "Сверьте цепь с другим устройством. Файл не содержит ключей кошелька. Продолжение сверяет ветку на обоих устройствах и опирается на общую стартовую точку."
-
-msgid "Choose a checkpoint file. Review the verified height and what the import will change before continuing."
-msgstr "Выберите файл точки. Перед импортом проверьте высоту и прочитайте, что изменится."
-
-msgid "Import this checkpoint"
-msgstr "Импортировать эту точку"
 
 msgid "Remove comparison point"
 msgstr "Убрать точку сверки"
@@ -1587,9 +1260,6 @@ msgstr "Проверить доступ"
 msgid "Choose a contact to open the conversation."
 msgstr "Выберите контакт, чтобы открыть переписку."
 
-msgid "Hide browser links"
-msgstr "Скрыть ссылки для браузера"
-
 msgid "Hide routes"
 msgstr "Скрыть маршруты"
 
@@ -1610,9 +1280,6 @@ msgstr "QR-код ключа Nostr"
 
 msgid "Recent contacts"
 msgstr "Недавние"
-
-msgid "Show browser links"
-msgstr "Показать ссылки для браузера"
 
 msgid "Show routes"
 msgstr "Показать маршруты"
@@ -1640,33 +1307,6 @@ msgstr "Открыть"
 
 msgid "Help"
 msgstr "Помощь"
-
-msgid "Check the amount you can spend and whether synchronisation is complete."
-msgstr "Посмотрите, сколько можно потратить и завершилась ли синхронизация."
-
-msgid "Choose a delivery method. Review the amount and fee before sending. To receive, share your address or use a Slatepack."
-msgstr "Выберите способ доставки. Перед отправкой проверьте сумму и комиссию. Чтобы получить платёж, поделитесь адресом или используйте Slatepack."
-
-msgid "Copy your wallet address or public Nostr key, or show its QR code."
-msgstr "Скопируйте адрес кошелька или публичный ключ Nostr либо покажите QR-код."
-
-msgid "Open a contact to write a message or start a payment from the conversation."
-msgstr "Откройте контакт, чтобы написать ему или начать платёж из переписки."
-
-msgid "Open the history to see payment status. Waiting for you lists items that need your approval or signature."
-msgstr "Откройте историю, чтобы увидеть статусы платежей. В разделе «Ждут вас» показаны операции, которым нужно ваше согласие или подпись."
-
-msgid "The counter shows open problems. Settings holds appearance, security, network and recovery controls."
-msgstr "Счётчик показывает открытые неполадки. В настройках есть параметры оформления, безопасности, сети и восстановления."
-
-msgid "Fit to window"
-msgstr "По размеру окна"
-
-msgid "Actual size"
-msgstr "Исходный размер"
-
-msgid "Show the picture"
-msgstr "Показать картинку"
 
 msgid "Choose a comparison point"
 msgstr "Выбрать точку сверки"
@@ -1818,9 +1458,6 @@ msgstr "Проверяем подключение…"
 msgid "Connection set up: {} · relays: {} of {}"
 msgstr "Подключение настроено: {} · релеи: {} из {}"
 
-msgid "Tor did not work directly or through bridges. Work without Tor?"
-msgstr "Tor не заработал ни напрямую, ни через мосты. Работать без Tor?"
-
 msgid "Work without Tor"
 msgstr "Работать без Tor"
 
@@ -1838,9 +1475,6 @@ msgstr "Нет подключения"
 
 msgid "Without Tor, Grin nodes and Nostr relays see your device's address. You can turn Tor on in Settings, under Connection."
 msgstr "Без Tor узлы Grin и релеи Nostr видят адрес вашего устройства. Включить Tor можно в настройках, раздел «Подключение»."
-
-msgid "Checks GitHub through Tor. Does not work without Tor."
-msgstr "Проверяет GitHub через Tor. Без Tor не работает."
 
 msgid "Checking the password…"
 msgstr "Проверяем пароль…"
@@ -1860,9 +1494,6 @@ msgstr "Кошелёк не вернул расчёт сбора выходов.
 msgid "Auto"
 msgstr "Авто"
 
-msgid "Auto tries available Tor bridges in order: obfs4, then Snowflake. If neither works, it restores your earlier choice. Nostr keeps the route you allowed."
-msgstr "Авто пробует доступные мосты Tor по порядку: сначала obfs4, затем Snowflake. Если оба варианта недоступны, вернётся прежний выбор. Для Nostr сохраняется разрешённый маршрут."
-
 msgid "Connection and relay addresses for Nostr"
 msgstr "Соединение и адреса релеев Nostr"
 
@@ -1874,12 +1505,6 @@ msgstr "Добавить адрес Grin"
 
 msgid "Check contact details"
 msgstr "Сверить данные контакта"
-
-msgid "Check phrase does not match"
-msgstr "Контрольная фраза не совпала"
-
-msgid "Check phrase matches"
-msgstr "Контрольная фраза верна"
 
 msgid "Clear selection"
 msgstr "Очистить выбор"
@@ -1914,23 +1539,11 @@ msgstr "Слова не совпали"
 msgid "{} selected · {} GRIN"
 msgstr "Выбрано {} · {} GRIN"
 
-msgid "Show canceled payments"
-msgstr "Показывать отменённые платежи"
-
-msgid "Troubleshooting"
-msgstr "Решение проблем"
-
 msgid "Chat works, but contact payments are unavailable"
 msgstr "Чат работает, но платежи контактам недоступны"
 
 msgid "Check the shared payment relay and permission for payments without Tor."
 msgstr "Проверьте общий релей для платежей и разрешение на платежи без Tor."
-
-msgid "The relay accepted a payment message"
-msgstr "Релей принял сообщение о платеже"
-
-msgid "The receipt confirms delivery to the relay. Check the reply and blockchain confirmation under Payments."
-msgstr "Квитанция подтверждает доставку сообщения релею. Ответ и подтверждение в цепи смотрите в разделе «Платежи»."
 
 msgid "Connection is taking a while"
 msgstr "Подключение затянулось"
@@ -1955,9 +1568,6 @@ msgstr "Релеи переписки"
 
 msgid "Checkpoint"
 msgstr "Контрольная точка"
-
-msgid "Choose Tor, Direct or SOCKS5 in Nostr relays. Contact payments without Tor require separate permission."
-msgstr "В «Релеях Nostr» выберите Tor, прямое подключение или SOCKS5. Для платежей контактам без Tor нужно отдельное разрешение."
 
 msgid "Direct"
 msgstr "Напрямую"
@@ -2010,9 +1620,6 @@ msgstr "В этой сборке настройки обновлений нед�
 msgid "Verify again"
 msgstr "Проверить снова"
 
-msgid "Find old outputs"
-msgstr "Поиск старых выходов"
-
 msgid "Use this if older payments are missing after restoring the wallet."
 msgstr "Запустите поиск, если после восстановления кошелька не видите старых платежей."
 
@@ -2048,18 +1655,6 @@ msgstr "Пароль для этого компьютера"
 
 msgid "Password for this phone"
 msgstr "Пароль для этого телефона"
-
-msgid "Off · nodes will see the IP of this computer"
-msgstr "Выкл · ноды увидят IP этого компьютера"
-
-msgid "Off · nodes will see the IP of this phone"
-msgstr "Выкл · ноды увидят IP этого телефона"
-
-msgid "On · nodes will see the IP of this computer"
-msgstr "Вкл · ноды увидят IP этого компьютера"
-
-msgid "On · nodes will see the IP of this phone"
-msgstr "Вкл · ноды увидят IP этого телефона"
 
 msgid "The wallet and everything it keeps are removed from this phone. After that only your 24 words bring the money back. To show that you have them, type the two words with these numbers."
 msgstr "Кошелёк и всё, что он хранит, будет удалено с этого телефона. После этого деньги вернут только ваши 24 слова. Чтобы подтвердить, что они у вас есть, введите два слова с этими номерами."
@@ -2121,9 +1716,6 @@ msgstr "Сверить"
 msgid "The contact will get a hint to compare the code on their side."
 msgstr "Контакт получит подсказку сверить код у себя."
 
-msgid "Bridges: bridges.torproject.org, @GetBridgesBot in Telegram, or an email to bridges@torproject.org."
-msgstr "Мосты можно получить на bridges.torproject.org, у бота @GetBridgesBot в Telegram или по почте bridges@torproject.org."
-
 msgid "Check the connection"
 msgstr "Проверить подключение"
 
@@ -2142,17 +1734,11 @@ msgstr "Пропустить этот способ"
 msgid "Start with bridges where Tor is blocked"
 msgstr "Начинать с мостов там, где Tor блокируют"
 
-msgid "Through a separate Tor connection, the wallet asks GitHub for the latest release. It tries your saved route before the alternatives."
-msgstr "Кошелёк запрашивает последний выпуск на GitHub через отдельное подключение Tor. Сначала он пробует сохранённый способ."
-
 msgid "Tor is blocked here — start with bridges"
 msgstr "У меня Tor блокируют. Начать с мостов"
 
 msgid "Tor works for me, or I don't know"
 msgstr "Tor у меня работает или не знаю"
-
-msgid "Try Tor and bridges through an independent connection."
-msgstr "Проверить Tor и мосты через отдельное подключение."
 
 msgid "Where Tor is blocked, trying it directly does not help and your provider can see it."
 msgstr "Там, где Tor блокируют, попытка подключения без мостов бесполезна и видна провайдеру."
@@ -2226,9 +1812,6 @@ msgstr "Другие способы доставки"
 msgid "Pass on as text"
 msgstr "Передать текстом"
 
-msgid "Payment actions"
-msgstr "Действия с платежом"
-
 msgid "Saving this changes the relay connection for all Nostr chats. To deliver pending Nostr payments directly, also enable payments without Tor."
 msgstr "Сохранение меняет подключение для всех чатов Nostr. Для прямой доставки платежей из очереди включите также платежи без Tor."
 
@@ -2289,9 +1872,6 @@ msgstr "Больше не спрашивать, работать напряму�
 msgid "Not now"
 msgstr "Не сейчас"
 
-msgid "Own bridges…"
-msgstr "Свои мосты…"
-
 msgid "The wallet checks a Grin node and a Nostr relay over the same Tor route. It tries your saved route first."
 msgstr "Кошелёк проверяет узел Grin и релей Nostr по одному маршруту Tor. Сначала он пробует сохранённый маршрут."
 
@@ -2331,9 +1911,6 @@ msgstr "30 дней"
 msgid "7 days"
 msgstr "7 дней"
 
-msgid "Accepted by a relay"
-msgstr "Принято релеем"
-
 msgid "Add to contacts"
 msgstr "Добавить в контакты"
 
@@ -2345,9 +1922,6 @@ msgstr "Сумма в GRIN"
 
 msgid "An action is already in progress."
 msgstr "Действие уже выполняется."
-
-msgid "An unfilled order can be cancelled before it executes. Any unfilled remainder is cancelled at its selected deadline."
-msgstr "Неисполненную заявку можно отменить до исполнения. По истечении выбранного срока остаток заявки отменяется."
 
 msgid "Archived"
 msgstr "В архиве"
@@ -2369,9 +1943,6 @@ msgstr "Отменить вывод"
 
 msgid "Chat"
 msgstr "Переписка"
-
-msgid "Check the address: a withdrawal cannot be reversed."
-msgstr "Проверьте адрес: вывод не отменить."
 
 msgid "Check the amount and required details."
 msgstr "Проверьте сумму и обязательные реквизиты."
@@ -2400,9 +1971,6 @@ msgstr "Считаем доказательство работы…"
 msgid "Confirm"
 msgstr "Подтвердить"
 
-msgid "Confirm limit order"
-msgstr "Подтвердить лимитную заявку"
-
 msgid "Confirm withdrawal"
 msgstr "Подтвердить вывод"
 
@@ -2423,9 +1991,6 @@ msgstr "Зарегистрируйтесь, подтвердите почту и
 
 msgid "Deposit to OrkoSwap"
 msgstr "Завести на OrkoSwap"
-
-msgid "Deposit → order → execution → withdrawal"
-msgstr "Ввод → заявка → исполнение → вывод"
 
 msgid "Description"
 msgstr "Описание"
@@ -2475,9 +2040,6 @@ msgstr "Новый код 2FA"
 msgid "Funds already deposited remain at OrkoSwap."
 msgstr "Деньги, уже внесённые на биржу, остаются у OrkoSwap."
 
-msgid "Funds held by the exchange"
-msgstr "Средства у биржи"
-
 msgid "I have read this"
 msgstr "Я прочитал"
 
@@ -2486,9 +2048,6 @@ msgstr "Срок приглашения"
 
 msgid "Jobs"
 msgstr "Работа"
-
-msgid "Limit orders are unavailable until price and quantity rules are confirmed."
-msgstr "Лимитные заявки недоступны, пока не подтверждены правила цены и количества."
 
 msgid "Limit price"
 msgstr "Предельная цена"
@@ -2501,9 +2060,6 @@ msgstr "Объявления и отклики используют свои к�
 
 msgid "Market"
 msgstr "Рынок"
-
-msgid "Mine"
-msgstr "Мои"
 
 msgid "Minimum deposit"
 msgstr "Минимум для ввода"
@@ -2547,9 +2103,6 @@ msgstr "Публикация пока не подтверждена. Перед 
 msgid "No listings to show."
 msgstr "Объявлений пока нет."
 
-msgid "No middleman: both transfers go through or neither does. Your coins come back after the deadline."
-msgstr "Без посредника: проходят обе передачи или ни одной. Свои монеты возвращаются по сроку."
-
 msgid "No saved listings yet."
 msgstr "Сохранённых объявлений пока нет."
 
@@ -2592,9 +2145,6 @@ msgstr "Количество"
 msgid "Refresh exchange data"
 msgstr "Обновить данные биржи"
 
-msgid "Relay acceptance is unknown."
-msgstr "Неизвестно, принял ли релей."
-
 msgid "Remember exchange login"
 msgstr "Запомнить вход на биржу"
 
@@ -2606,12 +2156,6 @@ msgstr "Откликнуться"
 
 msgid "Reply notifications"
 msgstr "Уведомления об откликах"
-
-msgid "Review limit order"
-msgstr "Проверить лимитную заявку"
-
-msgid "Search listings"
-msgstr "Найти объявления"
 
 msgid "Selling"
 msgstr "Продаю"
@@ -2643,9 +2187,6 @@ msgstr "Данные входа на биржу удалены с этого у�
 msgid "OrkoSwap has not confirmed sign-out. Try again when connected."
 msgstr "OrkoSwap пока не подтвердил выход. Повторите после подключения."
 
-msgid "Tags (up to five, separated by commas)"
-msgstr "Метки (до пяти, через запятую)"
-
 msgid "The board holds no money and takes no part in the deal."
 msgstr "Доска денег не держит и в сделке не участвует."
 
@@ -2670,9 +2211,6 @@ msgstr "Не удалось выполнить запрос."
 msgid "This action is not available in this build."
 msgstr "Это действие недоступно в этой сборке."
 
-msgid "Trade with someone from the board"
-msgstr "С человеком через доску"
-
 msgid "Trading"
 msgstr "Меняю"
 
@@ -2681,9 +2219,6 @@ msgstr "Выключить прямую работу доски"
 
 msgid "Turning notifications off keeps replies in this listing’s conversation."
 msgstr "При выключенных уведомлениях отклики остаются в переписке объявления."
-
-msgid "Via OrkoSwap"
-msgstr "Через биржу OrkoSwap"
 
 msgid "We do not and cannot know who will use this and in which jurisdiction. The exchange and trading laws in your country are your responsibility."
 msgstr "Мы понятия не имеем и иметь не можем, кто и в какой юрисдикции этим будет пользоваться. Законы о бирже и обмене в вашей стране — ваша забота."
@@ -2700,12 +2235,6 @@ msgstr "Снять"
 msgid "Withdraw from OrkoSwap"
 msgstr "Вывести с OrkoSwap"
 
-msgid "Withdrawal address"
-msgstr "Адрес вывода"
-
-msgid "Withdrawal amount"
-msgstr "Сумма вывода"
-
 msgid "Withdrawal fee"
 msgstr "Комиссия за вывод"
 
@@ -2718,23 +2247,11 @@ msgstr "Без Tor релей увидит адрес вашего устрой�
 msgid "You get"
 msgstr "Получаете"
 
-msgid "You get at least"
-msgstr "Получите не меньше"
-
-msgid "You give"
-msgstr "Отдаёте"
-
 msgid "Your reply"
 msgstr "Ваш отклик"
 
-msgid "Currency exchange"
-msgstr "Обмен"
-
 msgid "Next possible request"
 msgstr "Следующий запрос возможен через"
-
-msgid "Refresh market"
-msgstr "Обновить рынок"
 
 msgid "Cancel deposit"
 msgstr "Отменить ввод"
@@ -2757,9 +2274,6 @@ msgstr "Для прямой работы доски не настроены ре
 msgid "Remove your wallet address and messaging key. Share contact details with a private contact card."
 msgstr "Уберите адрес кошелька и ключ сообщений. Делитесь контактами с помощью личной визитки."
 
-msgid "The Tor connection to OrkoSwap is not available."
-msgstr "Подключение к OrkoSwap через Tor недоступно."
-
 msgid "The active listings limit has been reached."
 msgstr "Достигнут предел действующих объявлений."
 
@@ -2771,9 +2285,6 @@ msgstr "Достигнут предел сохранённых объявлен�
 
 msgid "Removal is not confirmed by a relay."
 msgstr "Релей не подтвердил снятие объявления."
-
-msgid "At difficulty 16, nine in ten desktop proofs took about 20 ms or less in the benchmark. Relay response time varies."
-msgstr "В замере на компьютере 9 из 10 доказательств со сложностью 16 заняли около 20 мс или меньше. Время ответа релея зависит от связи."
 
 msgid "Receive other coins"
 msgstr "Приём других монет"
@@ -2829,26 +2340,14 @@ msgstr "Объявление подпишет новый ключ. Ключ со
 msgid "Add a hashtag"
 msgstr "Добавить хештег"
 
-msgid "Agree on amounts and payment order in the conversation."
-msgstr "Договоритесь в переписке о суммах и порядке платежей."
-
-msgid "Agree on amounts, deadlines and verify the deal keys."
-msgstr "Согласуйте суммы и сроки, проверьте ключи сделки."
-
 msgid "Any place"
 msgstr "Любое место"
-
-msgid "As agreed between you."
-msgstr "Как договоритесь."
 
 msgid "Atomic swap"
 msgstr "Атомарный обмен"
 
 msgid "Bangkok"
 msgstr "Бангкок"
-
-msgid "Before locking, yes. After locking, wait for the refund deadline."
-msgstr "До блокировки — да. После неё дождитесь срока возврата."
 
 msgid "Berlin"
 msgstr "Берлин"
@@ -2883,9 +2382,6 @@ msgstr "Исполнение. Частичное видно, остаток от
 msgid "France"
 msgstr "Франция"
 
-msgid "Funds at the exchange from deposit to withdrawal"
-msgstr "Деньги у биржи с ввода до вывода"
-
 msgid "Funds credited to OrkoSwap stay there until withdrawn."
 msgstr "Зачисленные в OrkoSwap деньги остаются там до вывода."
 
@@ -2895,26 +2391,14 @@ msgstr "Деньги заперты в цепи до обмена или воз�
 msgid "Germany"
 msgstr "Германия"
 
-msgid "Hours, depending on both chains and the refund deadlines."
-msgstr "Часы. Зависит от обеих цепей и сроков возврата."
-
 msgid "How long does it take?"
 msgstr "Сколько ждать?"
 
 msgid "If OrkoSwap disappears, GrinSight cannot return funds held there."
 msgstr "Если OrkoSwap пропадёт, GrinSight не сможет вернуть деньги с биржи."
 
-msgid "If the other party disappears, GRIN comes back at the deadline while the wallet is online."
-msgstr "Если вторая сторона пропадёт, GRIN вернутся по сроку, если кошелёк будет в сети."
-
-msgid "If the other person disappears, whoever paid first may lose their payment."
-msgstr "Если человек пропадёт, тот, кто заплатил первым, может потерять деньги."
-
 msgid "Japan"
 msgstr "Япония"
-
-msgid "Limit order"
-msgstr "Лимитная заявка"
 
 msgid "Local spellings of a listed place use the same tag."
 msgstr "Названия места из списка на разных языках дают одну метку."
@@ -2925,29 +2409,17 @@ msgstr "Москва"
 msgid "Offered fee: {} GRIN"
 msgstr "В предложении: {} GRIN"
 
-msgid "Only the deal keys and amounts."
-msgstr "Только ключи этой сделки и суммы."
-
-msgid "Only the details you decide to share."
-msgstr "Только то, чем вы решите поделиться."
-
 msgid "Order"
 msgstr "Заявка"
 
 msgid "Order: choose your limit. There are no market orders."
 msgstr "Заявка. Вы задаёте лимит. Рыночных заявок нет."
 
-msgid "Orders are paused because the exchange does not specify price and quantity precision."
-msgstr "Заявки пока закрыты: биржа не сообщает точность цены и количества."
-
 msgid "OrkoSwap → wallet"
 msgstr "OrkoSwap → кошелёк"
 
 msgid "Paris"
 msgstr "Париж"
-
-msgid "Pay GRIN just as you would send a normal wallet payment."
-msgstr "Отправьте GRIN обычным платежом кошелька."
 
 msgid "Place (optional)"
 msgstr "Место, по желанию"
@@ -2973,14 +2445,8 @@ msgstr "При публикации через Tor релей не видит а
 msgid "Remove #{}"
 msgstr "Убрать #{}"
 
-msgid "Reply privately to the listing key using a new key."
-msgstr "Ответьте на ключ объявления личным сообщением с новым ключом."
-
 msgid "Russia"
 msgstr "Россия"
-
-msgid "Take the XMR or wait until the deadline for your GRIN back."
-msgstr "Получите XMR или дождитесь срока возврата GRIN."
 
 msgid "Thailand"
 msgstr "Таиланд"
@@ -2990,9 +2456,6 @@ msgstr "Деньги сейчас у биржи."
 
 msgid "The exchange sees your account, email, amounts, on-chain output and withdrawal address."
 msgstr "Биржа видит ваш счёт, почту, суммы, выход в цепи и адрес вывода."
-
-msgid "The other party locks XMR, which the wallet detects."
-msgstr "Вторая сторона запирает XMR, кошелёк проверяет это."
 
 msgid "The wallet adds this line: “No one has checked this listing or its author.”"
 msgstr "Кошелёк добавит строку «Никто не проверял это объявление и автора»."
@@ -3024,12 +2487,6 @@ msgstr "Что если другая сторона пропадёт?"
 msgid "What will the other side learn?"
 msgstr "Что узнает другая сторона?"
 
-msgid "Whoever pays first trusts the other party."
-msgstr "Кто платит первым, тот доверяет второй стороне."
-
-msgid "With someone from the board"
-msgstr "С человеком через доску"
-
 msgid "Withdrawal"
 msgstr "Вывод"
 
@@ -3042,15 +2499,6 @@ msgstr "Комиссия вывода изменилась"
 msgid "Withdrawal: enter a fresh 2FA code. The wallet checks the amount, fee and offer expiry."
 msgstr "Вывод. Введите свежий код 2FA. Кошелёк сверит сумму, комиссию и срок предложения."
 
-msgid "Yes, before anyone pays."
-msgstr "Да, пока никто не заплатил."
-
-msgid "You hold the funds until you pay"
-msgstr "Деньги у вас, пока вы не заплатили"
-
-msgid "Your GRIN is locked in a shared on-chain output."
-msgstr "Ваши GRIN запираются в общем выходе в цепи."
-
 msgid "Your own hashtags"
 msgstr "Свои хештеги"
 
@@ -3062,9 +2510,6 @@ msgstr "{} из 5"
 
 msgid "Exchange service"
 msgstr "Биржа"
-
-msgid "From the board"
-msgstr "С доски"
 
 msgid "Active"
 msgstr "Активно"
@@ -3083,9 +2528,6 @@ msgstr "Моё объявление"
 
 msgid "Published: a relay confirmed it."
 msgstr "Опубликовано: релей подтвердил приём."
-
-msgid "Sent, but no relay has confirmed it yet. It usually appears anyway; check My listings in a minute."
-msgstr "Отправлено, но ни один релей пока не подтвердил приём. Обычно объявление всё равно появляется — загляните в «Мои объявления» через минуту."
 
 msgid "Card button: your contact card, one link or QR code with your name, wallet address and message key. Whoever opens it can save you as a contact in one step."
 msgstr "Кнопка с карточкой: ваша визитка — одна ссылка или QR-код с вашим именем, адресом кошелька и ключом сообщений. Кто её откроет, сохранит вас в контакты одним шагом."
@@ -3177,9 +2619,6 @@ msgstr "Вставить текст"
 msgid "Invoice"
 msgstr "Счёт"
 
-msgid "A Slatepack you were sent: a payment, an invoice, or the answer to your invoice"
-msgstr "Присланный вам Slatepack: платёж, счёт или ответ на ваш счёт"
-
 msgid "Download v{} from the release page and install it over this version."
 msgstr "Скачайте v{} со страницы выпуска и установите поверх этой версии."
 
@@ -3222,9 +2661,6 @@ msgstr "блоки качаются напрямую, платежи и сооб
 msgid "Swaps"
 msgstr "Свопы"
 
-msgid "Open the exchange"
-msgstr "Открыть биржу"
-
 msgid "No such payments"
 msgstr "Таких операций нет"
 
@@ -3236,12 +2672,6 @@ msgstr "Подробности операции"
 
 msgid "Off in this version. New versions: the «Updates» button at the top."
 msgstr "В этой версии отключено. Новые версии — кнопка «Обновления» сверху."
-
-msgid "The block under Payments and the block below the columns each show one of them. Switch with the tabs on their frames; the lower block offers what the right one does not show."
-msgstr "Блок под «Операциями» и блок под колонками показывают по одному из них. Переключайте вкладками на их рамках; нижний блок предлагает то, что не открыто справа."
-
-msgid "Filter the latest payments with the signs in their header and press a payment for its details. Waiting for you lists items that need your approval or signature."
-msgstr "Отфильтруйте последние операции значками в заголовке и нажмите на операцию, чтобы увидеть подробности. «Ждут вас» — то, что требует вашего согласия или подписи."
 
 msgid "Cancel this payment?"
 msgstr "Отменить этот платёж?"
@@ -3309,9 +2739,6 @@ msgstr "Нажмите цену, чтобы подставить её в зая�
 msgid "The order book has not been read yet."
 msgstr "Стакан ещё не получен."
 
-msgid "The wallet does not read your orders from the exchange yet."
-msgstr "Кошелёк пока не читает ваши заявки с биржи."
-
 msgid "Time, UTC"
 msgstr "Время, UTC"
 
@@ -3365,9 +2792,6 @@ msgstr "Проверьте заявку"
 
 msgid "Check the price and the quantity: the exchange takes fewer digits."
 msgstr "Проверьте цену и количество: биржа принимает меньше знаков после запятой."
-
-msgid "Look at your open orders before sending it again."
-msgstr "Прежде чем отправлять её снова, посмотрите открытые заявки."
 
 msgid "My trades"
 msgstr "Мои сделки"
@@ -3654,9 +3078,6 @@ msgstr "Свои STUN-серверы, host:port через запятую (пу�
 msgid "Save STUN servers"
 msgstr "Сохранить STUN-серверы"
 
-msgid "Receiving details"
-msgstr "Реквизиты"
-
 msgid "Payment history could not be refreshed."
 msgstr "Не удалось обновить историю платежей."
 
@@ -3774,17 +3195,8 @@ msgstr "Где мои платежи?"
 msgid "Open All payments and select a row to see its amount and status. Technical details shows the kernel ID when the wallet knows it. Waiting for you shows payments to accept or sign."
 msgstr "Откройте «Все операции» и выберите строку, чтобы увидеть сумму и статус. В разделе «Дополнительно» есть ID ядра, если он известен кошельку. В разделе «Ждут вас» собраны платежи, которые нужно принять или подписать."
 
-msgid "Board and swaps"
-msgstr "Доска объявлений и свопы"
-
-msgid "The Modules button opens the board of listings and atomic swaps in a window of their own. A listing uses its own keys, and you decide when to share your contact. Modules are switched on and off in Settings."
-msgstr "Кнопка «Модули» открывает доску объявлений и атомарные свопы в отдельном окне. У объявления свои ключи, и вы сами решаете, когда поделиться контактом. Модули включаются и выключаются в «Настройках»."
-
 msgid "Exchange via OrkoSwap"
 msgstr "Обмен через OrkoSwap"
-
-msgid "OrkoSwap is a separate exchange service. It is reached over Tor and holds the funds during a deal: this is not an atomic swap. Sign in with your exchange account and a 2FA code; then you can trade, add funds and withdraw them."
-msgstr "OrkoSwap — отдельный обменный сервис. Связь с ним идёт через Tor, и во время сделки средства хранятся у него: это не атомарный своп. Войдите с учётной записью биржи и кодом 2FA; после этого можно торговать, пополнять и выводить средства."
 
 msgid "Settings and safety"
 msgstr "Настройки и безопасность"
