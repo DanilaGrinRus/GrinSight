@@ -7264,3 +7264,67 @@ msgstr "‘게시판과 거래소’ 버튼은 게시판, 거래소, 아토믹 �
 
 msgid "OrkoSwap is a separate exchange service. It is reached over Tor and holds the funds during a deal: this is not an atomic swap. Have a look shows the market without an account. Make an account shows the exchange's address to open in Tor Browser. Sign in with your exchange account and a 2FA code; then you can trade, add funds and withdraw them."
 msgstr "OrkoSwap은 별도의 거래 서비스입니다. Tor로 접속하며 거래 중에는 자금을 보관합니다. 아토믹 스왑이 아닙니다. ‘보기’는 계정 없이 시장을 보여 줍니다. ‘계정 만들기’는 Tor Browser에서 열 거래소 주소를 보여 줍니다. 거래소 계정과 2FA 코드로 로그인하면 거래, 입금, 출금을 할 수 있습니다."
+
+#. runtime
+msgid "Wallet ready in {}"
+msgstr "지갑 준비 완료까지 {}"
+
+#. runtime
+msgid "The wallet is not ready yet"
+msgstr "지갑이 아직 준비되지 않았습니다"
+
+#. runtime
+msgid "first peer"
+msgstr "첫 피어"
+
+#. runtime
+msgid "headers"
+msgstr "헤더"
+
+#. runtime
+msgid "state"
+msgstr "상태"
+
+#. runtime
+msgid "blocks"
+msgstr "블록"
+
+#. runtime
+msgid "quorum"
+msgstr "쿼럼"
+
+#. runtime
+msgid "s"
+msgstr "초"
+
+#. runtime
+msgid "KB"
+msgstr "KB"
+
+#. runtime
+msgid "MB"
+msgstr "MB"
+
+#. runtime
+msgid " · data {}"
+msgstr " · 데이터 {}"
+
+#. runtime
+msgid " · peers {}"
+msgstr " · 피어 {}"
+
+#. runtime
+msgid "Headers from the first block to block {} are covered by a zero-knowledge proof (RISC Zero). The wallet checked the proof on this device, and its chain passes through that block."
+msgstr "첫 블록부터 블록 {}까지의 헤더는 영지식 증명(RISC Zero)으로 뒷받침됩니다. 지갑은 이 기기에서 증명을 검증했으며, 지갑의 체인은 이 블록을 지납니다."
+
+#. runtime
+msgid "Matching the chain with the zero-knowledge proof up to block {}."
+msgstr "블록 {}까지 체인을 영지식 증명과 대조하는 중입니다."
+
+#. runtime
+msgid "Built-in checkpoint. The zero-knowledge proof covers the history up to it."
+msgstr "내장 체크포인트. 그 지점까지의 기록은 영지식 증명으로 뒷받침됩니다."
+
+#. runtime
+msgid "The wallet keeps its previous folder: other wallet profiles share it. Nothing to do."
+msgstr "지갑은 이전 폴더를 계속 사용합니다. 다른 지갑 프로필도 함께 사용합니다. 할 일은 없습니다."

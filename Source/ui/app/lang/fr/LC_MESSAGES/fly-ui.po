@@ -7264,3 +7264,67 @@ msgstr "Le bouton « Tableau et échange » ouvre le tableau d’annonces, la pl
 
 msgid "OrkoSwap is a separate exchange service. It is reached over Tor and holds the funds during a deal: this is not an atomic swap. Have a look shows the market without an account. Make an account shows the exchange's address to open in Tor Browser. Sign in with your exchange account and a 2FA code; then you can trade, add funds and withdraw them."
 msgstr "OrkoSwap est un service d’échange distinct. On y accède via Tor et il détient les fonds pendant une transaction : ce n’est pas un swap atomique. « Voir » montre le marché sans compte. « Créer un compte » affiche l’adresse de la plateforme à ouvrir dans Tor Browser. Connectez-vous avec votre compte et un code 2FA ; vous pourrez alors trader, déposer et retirer des fonds."
+
+#. runtime
+msgid "Wallet ready in {}"
+msgstr "Portefeuille prêt en {}"
+
+#. runtime
+msgid "The wallet is not ready yet"
+msgstr "Le portefeuille n’est pas encore prêt"
+
+#. runtime
+msgid "first peer"
+msgstr "premier pair"
+
+#. runtime
+msgid "headers"
+msgstr "en-têtes"
+
+#. runtime
+msgid "state"
+msgstr "état"
+
+#. runtime
+msgid "blocks"
+msgstr "blocs"
+
+#. runtime
+msgid "quorum"
+msgstr "quorum"
+
+#. runtime
+msgid "s"
+msgstr "s"
+
+#. runtime
+msgid "KB"
+msgstr "Ko"
+
+#. runtime
+msgid "MB"
+msgstr "Mo"
+
+#. runtime
+msgid " · data {}"
+msgstr " · données {}"
+
+#. runtime
+msgid " · peers {}"
+msgstr " · pairs {}"
+
+#. runtime
+msgid "Headers from the first block to block {} are covered by a zero-knowledge proof (RISC Zero). The wallet checked the proof on this device, and its chain passes through that block."
+msgstr "Les en-têtes du premier bloc au bloc {} sont couverts par une preuve à divulgation nulle de connaissance (RISC Zero). Le portefeuille a vérifié la preuve sur cet appareil et sa chaîne passe par ce bloc."
+
+#. runtime
+msgid "Matching the chain with the zero-knowledge proof up to block {}."
+msgstr "Comparaison de la chaîne avec la preuve à divulgation nulle de connaissance jusqu’au bloc {}."
+
+#. runtime
+msgid "Built-in checkpoint. The zero-knowledge proof covers the history up to it."
+msgstr "Point de contrôle intégré. La preuve à divulgation nulle de connaissance couvre l’historique jusqu’à lui."
+
+#. runtime
+msgid "The wallet keeps its previous folder: other wallet profiles share it. Nothing to do."
+msgstr "Le portefeuille garde son ancien dossier : d’autres profils le partagent. Rien à faire."

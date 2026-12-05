@@ -7264,3 +7264,67 @@ msgstr "「掲示板と取引所」ボタンで、掲示板・取引所・アト
 
 msgid "OrkoSwap is a separate exchange service. It is reached over Tor and holds the funds during a deal: this is not an atomic swap. Have a look shows the market without an account. Make an account shows the exchange's address to open in Tor Browser. Sign in with your exchange account and a 2FA code; then you can trade, add funds and withdraw them."
 msgstr "OrkoSwap は独立した取引サービスです。Tor 経由で接続し、取引中は資金を預かります。アトミックスワップではありません。「見る」でアカウントなしで市場を見られます。「アカウントを作成」で Tor Browser で開く取引所のアドレスを表示します。取引所のアカウントと 2FA コードでログインすると、取引・入金・出金ができます。"
+
+#. runtime
+msgid "Wallet ready in {}"
+msgstr "ウォレットの準備完了まで {}"
+
+#. runtime
+msgid "The wallet is not ready yet"
+msgstr "ウォレットはまだ準備できていません"
+
+#. runtime
+msgid "first peer"
+msgstr "最初のピア"
+
+#. runtime
+msgid "headers"
+msgstr "ヘッダー"
+
+#. runtime
+msgid "state"
+msgstr "状態"
+
+#. runtime
+msgid "blocks"
+msgstr "ブロック"
+
+#. runtime
+msgid "quorum"
+msgstr "クォーラム"
+
+#. runtime
+msgid "s"
+msgstr "秒"
+
+#. runtime
+msgid "KB"
+msgstr "KB"
+
+#. runtime
+msgid "MB"
+msgstr "MB"
+
+#. runtime
+msgid " · data {}"
+msgstr " · データ {}"
+
+#. runtime
+msgid " · peers {}"
+msgstr " · ピア {}"
+
+#. runtime
+msgid "Headers from the first block to block {} are covered by a zero-knowledge proof (RISC Zero). The wallet checked the proof on this device, and its chain passes through that block."
+msgstr "最初のブロックからブロック {} までのヘッダーはゼロ知識証明 (RISC Zero) で裏付けられています。ウォレットはこの端末で証明を検証し、そのチェーンはこのブロックを通っています。"
+
+#. runtime
+msgid "Matching the chain with the zero-knowledge proof up to block {}."
+msgstr "ブロック {} までチェーンをゼロ知識証明と照合しています。"
+
+#. runtime
+msgid "Built-in checkpoint. The zero-knowledge proof covers the history up to it."
+msgstr "内蔵チェックポイント。そこまでの履歴はゼロ知識証明で裏付けられています。"
+
+#. runtime
+msgid "The wallet keeps its previous folder: other wallet profiles share it. Nothing to do."
+msgstr "ウォレットは以前のフォルダーを使い続けます。他のウォレットプロファイルも共有しています。操作は不要です。"

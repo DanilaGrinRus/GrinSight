@@ -7264,3 +7264,67 @@ msgstr "“公告板和交易所”按钮会在一个可独立于主窗口移动
 
 msgid "OrkoSwap is a separate exchange service. It is reached over Tor and holds the funds during a deal: this is not an atomic swap. Have a look shows the market without an account. Make an account shows the exchange's address to open in Tor Browser. Sign in with your exchange account and a 2FA code; then you can trade, add funds and withdraw them."
 msgstr "OrkoSwap 是独立的交易服务，通过 Tor 访问，交易期间由其保管资金：这不是原子兑换。“查看”可在没有账户时查看市场。“创建账户”会显示需在 Tor Browser 中打开的交易所地址。用交易所账户和 2FA 验证码登录后，即可交易、充值和提现。"
+
+#. runtime
+msgid "Wallet ready in {}"
+msgstr "钱包就绪用时 {}"
+
+#. runtime
+msgid "The wallet is not ready yet"
+msgstr "钱包尚未就绪"
+
+#. runtime
+msgid "first peer"
+msgstr "首个节点"
+
+#. runtime
+msgid "headers"
+msgstr "区块头"
+
+#. runtime
+msgid "state"
+msgstr "状态"
+
+#. runtime
+msgid "blocks"
+msgstr "区块"
+
+#. runtime
+msgid "quorum"
+msgstr "法定数"
+
+#. runtime
+msgid "s"
+msgstr "秒"
+
+#. runtime
+msgid "KB"
+msgstr "KB"
+
+#. runtime
+msgid "MB"
+msgstr "MB"
+
+#. runtime
+msgid " · data {}"
+msgstr " · 数据 {}"
+
+#. runtime
+msgid " · peers {}"
+msgstr " · 节点 {}"
+
+#. runtime
+msgid "Headers from the first block to block {} are covered by a zero-knowledge proof (RISC Zero). The wallet checked the proof on this device, and its chain passes through that block."
+msgstr "从第一个区块到区块 {} 的区块头由零知识证明（RISC Zero）覆盖。钱包已在本设备上验证该证明，其链经过该区块。"
+
+#. runtime
+msgid "Matching the chain with the zero-knowledge proof up to block {}."
+msgstr "正在将链与零知识证明比对，直到区块 {}。"
+
+#. runtime
+msgid "Built-in checkpoint. The zero-knowledge proof covers the history up to it."
+msgstr "内置检查点。其之前的历史由零知识证明覆盖。"
+
+#. runtime
+msgid "The wallet keeps its previous folder: other wallet profiles share it. Nothing to do."
+msgstr "钱包继续使用原来的文件夹：其他钱包配置文件也在使用它。无需任何操作。"
