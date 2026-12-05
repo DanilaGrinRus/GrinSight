@@ -1773,6 +1773,22 @@ mod snapshot {
                 shot("modules-swaps")?;
                 market.set_modules_open(false);
                 shot("price-tile")?;
+                // 0.5.1G: before signing in: Sign in, Have a look and Make an
+                // account; the compact sign-in window; How it works
+                let before = market.get_panel();
+                market.set_signed_in(false);
+                market.set_can_login(true);
+                market.set_panel(2);
+                shot("exchange-signed-out")?;
+                market.set_login_open(true);
+                shot("exchange-login")?;
+                market.set_login_open(false);
+                market.set_explain_open(true);
+                shot("exchange-how")?;
+                market.set_explain_open(false);
+                market.set_panel(before);
+                market.set_signed_in(true);
+                market.set_can_login(false);
                 // GlauxMail finding its own address: the router opened a
                 // port, then only the local network is found.
                 {

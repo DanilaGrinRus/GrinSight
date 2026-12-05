@@ -1699,9 +1699,11 @@ component PaymentDelivery inherits VerticalLayout {
     }
     HorizontalLayout {
         spacing: 8px;
-        if !root.compact: VerticalLayout { alignment: center; Muted { text: @tr("Payment delivery"); font-size: 13px; wrap: no-wrap; } }
+        // with the board in the row the choice speaks for itself; the line under it says the rest
+        if !root.compact && !root.with-modules: VerticalLayout { alignment: center; Muted { text: @tr("Payment delivery"); font-size: 13px; wrap: no-wrap; } }
         HorizontalLayout {
             horizontal-stretch: 1;
+            min-width: root.with-modules ? 200px : 0px;
             max-width: 320px;
             Segmented {
                 horizontal-stretch: 2;
@@ -1745,15 +1747,20 @@ component PaymentDelivery inherits VerticalLayout {
             horizontal-stretch: 1;
             clicked => { Marketplace.modules-open = true; }
         }
-        if root.with-modules && Marketplace.price-line != "": price-line := PriceNote { line: Marketplace.price-line; }
         if !root.compact && !Glaux.available && !root.with-modules: Rectangle { horizontal-stretch: 0.01; }
     }
-    Muted {
+    HorizontalLayout {
+      spacing: 8px;
+      Muted {
         font-size: 12px;
         wrap: root.compact ? TextWrap.word-wrap : TextWrap.no-wrap;
         overflow: elide;
         min-width: 0px;
+        horizontal-stretch: 1;
         text: Settings.by-hand ? @tr("By hand: every payment is a text you pass on yourself.") : root.non-tor-route ? @tr("Contact payments use the selected Nostr route.") : Glaux.enabled ? @tr("Choose GlauxMail contacts in Send.") : !root.tor-on ? @tr("Tor is switched off: every payment is a text you pass on yourself.") : (Settings.direct-chat || Settings.chat-proxy != "") ? @tr("Contact payments use manual Slatepack. Payments to a grin1 address still use Tor.") : (root.link-good || root.addr-good) ? @tr("Tor: a payment to a contact or to a grin1 address is delivered by itself.") : @tr("Tor is chosen, but delivery does not work now: payments go by hand.");
+      }
+      // GRIN's price apart from the button, under it at the right
+      if root.with-modules && Marketplace.price-line != "": price-line := PriceNote { line: Marketplace.price-line; }
     }
 }
 
