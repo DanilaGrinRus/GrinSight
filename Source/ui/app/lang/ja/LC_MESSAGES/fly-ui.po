@@ -495,10 +495,6 @@ msgid "Could not confirm the export. Check the chosen folder."
 msgstr "エクスポートを確認できませんでした。選んだフォルダーを確認してください。"
 
 #. runtime
-msgid "Could not confirm the startup choice. Try again after the wallet service is ready."
-msgstr "起動時の選択を確認できませんでした。ウォレットのサービスが準備できたら再試行してください。"
-
-#. runtime
 msgid "Could not create the file. Choose a new filename in a writable folder."
 msgstr "ファイルを作成できませんでした。書き込み可能なフォルダーで別のファイル名を選んでください。"
 
@@ -1258,10 +1254,6 @@ msgstr "古い資金の検索"
 
 msgid "Search the archive for outputs belonging to this wallet, including older proof formats. It keeps the current chain checkpoint. The scan can download hundreds of MB or more. Keep the wallet unlocked and follow progress in Details."
 msgstr "古い証明形式も含め、アーカイブからこのウォレットに属する出力を探します。チェーンのチェックポイントは維持します。スキャンは数百 MB 以上をダウンロードする場合があります。ロックを解除したまま「詳細」で進行状況を確認してください。"
-
-#. runtime
-msgid "Select a .gshp file or checkpoint.json"
-msgstr ".gshp ファイルまたは checkpoint.json を選択"
 
 msgid "Send"
 msgstr "送る"
@@ -3033,14 +3025,6 @@ msgid "Return to the release checkpoint"
 msgstr "同梱のチェックポイントに戻る"
 
 #. runtime
-msgid "Release checkpoint selected. Unlock to sync."
-msgstr "同梱のチェックポイントを選択しました。ロックを解除すると同期が始まります。"
-
-#. runtime
-msgid "Could not confirm the checkpoint change. Unlock and check Details."
-msgstr "チェックポイントの変更を確認できませんでした。ロックを解除して詳細を確認してください。"
-
-#. runtime
 msgid "Damaged imported checkpoint archived. Using the release checkpoint."
 msgstr "破損した読み込み済みチェックポイントを保管し、同梱のチェックポイントを使用しています。"
 
@@ -3349,18 +3333,6 @@ msgstr "受取額 {} GRIN · ネットワーク手数料 {} GRIN"
 msgid "Network fee {} GRIN"
 msgstr "ネットワーク手数料 {} GRIN"
 
-#. runtime
-msgid "Comparison point at block {}. Your starting point and signing sessions stay as they are. The wallet will check that the chain passes through this block."
-msgstr "ブロック {} を照合点にします。開始点と署名セッションは維持されます。チェーンがこのブロックを通るか確認します。"
-
-#. runtime
-msgid "This file uses another starting point. Update the application or use a file made by checking from the first block."
-msgstr "このファイルは開始点が異なります。アプリを更新するか、最初のブロックから検証して作成したファイルを使用してください。"
-
-#. runtime
-msgid "Comparison point saved at block {}."
-msgstr "ブロック {} の照合点を保存しました。"
-
 msgid "Remove comparison point"
 msgstr "照合点を削除"
 
@@ -3453,10 +3425,6 @@ msgstr "履歴証明を作成できませんでした。次回起動時に再試
 #. runtime
 msgid "The archive has not advanced beyond this profile’s starting point."
 msgstr "アーカイブはまだこのプロファイルの開始点を越えていません。"
-
-#. runtime
-msgid "The file changed after review. Choose it again."
-msgstr "確認後にファイルが変更されました。選び直してください。"
 
 #. runtime
 msgid "The chain is not ready to export this checkpoint. Check Details."
@@ -3761,22 +3729,11 @@ msgstr "ヘルプ"
 msgid "Choose a comparison point"
 msgstr "照合点を選ぶ"
 
-msgid "Use this comparison point"
-msgstr "この照合点を使う"
-
 msgid "Starting points from files are now disabled. The wallet starts from its built-in checkpoint, from the first block, or from a point it made. Your previous starting point was moved to this folder."
 msgstr "ファイルから取得した開始点は無効になりました。ウォレットは内蔵のチェックポイント、最初のブロック、または自分で作った点から開始します。以前の開始点はこのフォルダーに移動しました。"
 
 msgid "Open folder"
 msgstr "フォルダーを開く"
-
-#. runtime
-msgid "This file provides a starting point. Choose an extension for comparison."
-msgstr "このファイルには開始点が含まれます。照合用のファイルを選んでください。"
-
-#. runtime
-msgid "Comparison refused. Check the file and the open profile."
-msgstr "照合が拒否されました。ファイルと開いているプロファイルを確認してください。"
 
 #. runtime
 msgid "Could not confirm that the wallet saved its starting point. Check Details and try again."
@@ -3813,10 +3770,6 @@ msgstr "以前の開始点を保存しました。内蔵チェックポイント
 #. runtime
 msgid "Checkpoint made by this wallet from its verified chain."
 msgstr "このウォレットが検証済みのチェーンから作ったチェックポイントです。"
-
-#. runtime
-msgid "Comparison result is unknown. Check Details."
-msgstr "照合の結果が不明です。詳細を確認してください。"
 
 msgid "Make a starting point"
 msgstr "自分の開始点を作成"
@@ -6606,3 +6559,59 @@ msgstr "はい、6時以降なら。"
 #. runtime
 msgid "delivered"
 msgstr "配信済み"
+
+#. runtime
+msgid "the feed has not been asked for yet"
+msgstr "一覧はまだ要求されていません"
+
+#. runtime
+msgid "the feed"
+msgstr "一覧"
+
+#. runtime
+msgid "replies"
+msgstr "返信"
+
+#. runtime
+msgid "a publication"
+msgstr "公開"
+
+#. runtime
+msgid "a reply"
+msgstr "返信"
+
+#. runtime
+msgid "a request"
+msgstr "要求"
+
+#. runtime
+msgid "waiting {} s for {}"
+msgstr "{} 秒待機中：{}"
+
+#. runtime
+msgid "last read: {} listings, {} s ago"
+msgstr "最終読み込み：{} 件、{} 秒前"
+
+#. runtime
+msgid "last read: no relay answered, {} s ago"
+msgstr "最終読み込み：どのリレーも応答なし、{} 秒前"
+
+#. runtime
+msgid "last read: the board process stopped, {} s ago"
+msgstr "最終読み込み：掲示板のプロセスが停止、{} 秒前"
+
+#. runtime
+msgid "the network was set up anew"
+msgstr "ネットワークが再設定された"
+
+#. runtime
+msgid "the settings changed"
+msgstr "設定が変わった"
+
+#. runtime
+msgid "other"
+msgstr "その他"
+
+#. runtime
+msgid "board process started {} times, stopped {} (last: {})"
+msgstr "掲示板のプロセス：起動 {} 回、停止 {} 回（最後：{}）"

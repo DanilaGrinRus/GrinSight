@@ -127,6 +127,27 @@ enum Job {
     Done,
 }
 
+/// 0.5.2: what the board process has been through, for the owner to see
+/// when the feed does not come: nothing of the listings or keys in it.
+#[derive(Default)]
+struct Diag {
+    restarts: u32,
+    pauses: u32,
+    last_pause: &'static str,
+    job_since: Option<Instant>,
+    feed: Option<(Instant, String)>,
+}
+
+fn job_name(job: &Job) -> &'static str {
+    match job {
+        Job::Feed { .. } => "feed",
+        Job::Edit { .. } => "edit",
+        Job::PrepareReply { .. } | Job::DeliverReply { .. } => "reply",
+        Job::Inbox { .. } => "inbox",
+        Job::Done => "done",
+    }
+}
+
 enum Process {
     Off,
     Starting(Starting),
@@ -160,6 +181,7 @@ pub(super) struct Service {
     inbox_slot: usize,
     next_inbox: Instant,
     last_background_was_inbox: bool,
+    diag: Diag,
 }
 
 pub(super) fn directory(profile: &Path, instance: &[u8; 16]) -> PathBuf {
@@ -287,7 +309,7 @@ impl Service {
             in_flight: None, queued: None, pending_done: VecDeque::new(), activity: None,
             feed: [Vec::new(), Vec::new()], feed_read: [None; 2], next_feed: [time; 2], wanted_feed: [false; 2],
             page: None, selected_scope: false, inbox_cursors: [0; 3], inbox_slot: 0, next_inbox: time,
-            last_background_was_inbox: false,
+            last_background_was_inbox: false, diag: Diag::default(),
         }
     }
 
@@ -322,7 +344,16 @@ impl Service {
         })
     }
 
+    /// The wallet's network is being set up anew.
+    pub(super) fn pause_for_network(&mut self) {
+        self.diag.last_pause = "network";
+        self.pause();
+    }
+
     pub(super) fn pause(&mut self) {
+        self.diag.pauses = self.diag.pauses.saturating_add(1);
+        if self.diag.last_pause.is_empty() { self.diag.last_pause = "other"; }
+        self.diag.job_since = None;
         self.process = Process::Off;
         self.in_flight = None;
         self.queued = None;
@@ -338,6 +369,10 @@ impl Service {
     }
 
     fn connection_lost(&mut self) {
+        if self.in_flight.as_ref().is_some_and(|job| matches!(job, Job::Feed { .. })) {
+            self.diag.feed = Some((Instant::now(), "lost".to_owned()));
+        }
+        self.diag.job_since = None;
         self.process = Process::Failed(Instant::now());
         self.feed_read = [Some(false); 2];
         // The replacement process cannot answer a request sent to its predecessor.
@@ -350,6 +385,7 @@ impl Service {
     fn advance_connection(&mut self) {
         let config = self.config();
         if config != self.active_config {
+            if self.active_config.is_some() { self.diag.last_pause = "settings"; }
             self.pause();
             self.active_config = config;
         }
@@ -371,6 +407,7 @@ impl Service {
                 } else {
                     Process::Failed(Instant::now())
                 };
+                if matches!(self.process, Process::Starting(_)) { self.diag.restarts = self.diag.restarts.saturating_add(1); }
             }
             Process::Ready(_) => {}
         }
@@ -397,6 +434,14 @@ impl Service {
             "phase":phase, "reason":reason, "activity":self.activity,
             "feed_read":self.feed_read.get(usize::from(self.selected_scope)).copied().flatten(), "feed_others":self.selected_scope,
             "unseen": self.saved.unseen(),
+            "diag": {
+                "restarts": self.diag.restarts, "pauses": self.diag.pauses, "last_pause": self.diag.last_pause,
+                "wanted": self.wanted_feed.get(usize::from(self.selected_scope)).copied().unwrap_or(false),
+                "job": self.in_flight.as_ref().map(job_name),
+                "job_secs": self.diag.job_since.map(|since| since.elapsed().as_secs()),
+                "feed": self.diag.feed.as_ref().map(|(_, what)| what.as_str()),
+                "feed_secs": self.diag.feed.as_ref().map(|(at, _)| at.elapsed().as_secs()),
+            },
         })
     }
 
@@ -879,7 +924,7 @@ impl Service {
         if self.in_flight.is_some() || !matches!(self.process, Process::Ready(_)) { return; }
         let Some((job, request)) = self.next_job() else { return; };
         if let Process::Ready(link) = &mut self.process {
-            if link.begin(&request) { self.in_flight = Some(job); }
+            if link.begin(&request) { self.in_flight = Some(job); self.diag.job_since = Some(Instant::now()); }
             else if matches!(job, Job::Edit { .. } | Job::PrepareReply { .. } | Job::DeliverReply { .. }) { self.finish("unknown"); }
         }
     }
@@ -945,6 +990,7 @@ impl Service {
             (Job::Feed { others,first }, Response::Feed { listings,next }) if self.selected_scope == others => {
                 let index = usize::from(others);
                 if let Some(state) = self.feed_read.get_mut(index) { *state = Some(true); }
+                if first { self.diag.feed = Some((Instant::now(), format!("ok {}", listings.len()))); }
                 if let Some(feed) = self.feed.get_mut(index) {
                     if first { feed.clear(); }
                     if listings.len() <= PAGE_SIZE {
@@ -956,6 +1002,7 @@ impl Service {
                 }
             }
             (Job::Feed {others, ..}, Response::Error {..}) => {
+                self.diag.feed = Some((Instant::now(), "unavailable".to_owned()));
                 if let Some(state) = self.feed_read.get_mut(usize::from(others)) { *state = Some(false); }
             }
             (Job::Edit { id,edit }, Response::Published { status,deletion,listing }) =>
@@ -1027,6 +1074,7 @@ impl Service {
             (Process::Ready(link), Some(_)) => link.poll(),
             _ => None,
         };
+        if result.is_some() { self.diag.job_since = None; }
         let event = match result {
             Some(Ok(response)) => self.in_flight.take().and_then(|job| self.response(job,response)),
             Some(Err(_)) => {

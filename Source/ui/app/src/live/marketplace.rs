@@ -5,7 +5,7 @@ use crate::ui::{
     BoardMessage, ExchangeLine, ExchangeQuote, Glaux, Listing, Marketplace, OpenOrderRow,
     OrderDraft, OwnTradeRow, Settings,
 };
-use crate::{model, tr};
+use crate::{fill, model, tr};
 use fly_paycore_board_pipe::{listing_body_limit, location_tag, place_suggestions, valid_listing_tag};
 use fly_safe_display::{amount, foreign_line, foreign_text, parse_amount};
 use slint::{Model, SharedString};
@@ -210,6 +210,7 @@ fn show_board_status(app: &App, result: Result<Value, CallError>) {
         }
     } else { "loading" };
     m.set_feed_state(feed_state.into());
+    m.set_board_diag(if feed_state == "ready" { SharedString::new() } else { board_diag(reply.get("diag").unwrap_or(&Value::Null)).into() });
     m.set_unseen(if enabled { count(&reply, "unseen") } else { 0 });
     let route = match field(&reply, "route") {
         "tor" => "tor",
@@ -268,6 +269,46 @@ fn show_board_status(app: &App, result: Result<Value, CallError>) {
         m.set_compose(false);
         m.invoke_close_thread();
     }
+}
+
+/// 0.5.2: what the board process has been through, in one line, while the
+/// feed has not come: the owner can tell a feed that is on its way from one
+/// that is never asked for or keeps being interrupted.
+fn board_diag(diag: &Value) -> String {
+    let number = |name: &str| diag.get(name).and_then(Value::as_u64);
+    let mut parts: Vec<String> = Vec::new();
+    if diag.get("wanted").and_then(Value::as_bool) == Some(false) {
+        parts.push(tr("the feed has not been asked for yet", "ленту ещё не запрашивали").into());
+    }
+    if let (Some(job), Some(secs)) = (diag.get("job").and_then(Value::as_str), number("job_secs")) {
+        let what = match job {
+            "feed" => tr("the feed", "ленту"),
+            "inbox" => tr("replies", "отклики"),
+            "edit" => tr("a publication", "публикацию"),
+            "reply" => tr("a reply", "ответ"),
+            _ => tr("a request", "запрос"),
+        };
+        parts.push(fill(tr("waiting {} s for {}", "ждём {} с ответа на {}"), &[&secs.to_string(), what]));
+    }
+    if let (Some(feed), Some(secs)) = (diag.get("feed").and_then(Value::as_str), number("feed_secs")) {
+        let ago = secs.to_string();
+        parts.push(match feed.strip_prefix("ok ") {
+            Some(count) => fill(tr("last read: {} listings, {} s ago", "последнее чтение: {} объявл., {} с назад"), &[count, &ago]),
+            None if feed == "unavailable" => fill(tr("last read: no relay answered, {} s ago", "последнее чтение: ни одно реле не ответило, {} с назад"), &[&ago]),
+            None => fill(tr("last read: the board process stopped, {} s ago", "последнее чтение: процесс доски остановился, {} с назад"), &[&ago]),
+        });
+    }
+    let (restarts, pauses) = (number("restarts").unwrap_or(0), number("pauses").unwrap_or(0));
+    if restarts > 1 || pauses > 0 {
+        let why = match diag.get("last_pause").and_then(Value::as_str) {
+            Some("network") => tr("the network was set up anew", "сеть настраивалась заново"),
+            Some("settings") => tr("the settings changed", "изменились настройки"),
+            _ => tr("other", "другое"),
+        };
+        parts.push(fill(tr("board process started {} times, stopped {} (last: {})", "процесс доски запускался {} раз, останавливался {} (последний раз: {})"),
+            &[&restarts.to_string(), &pauses.to_string(), why]));
+    }
+    parts.join(" · ")
 }
 
 fn activity_state(value: &Value) -> &'static str {

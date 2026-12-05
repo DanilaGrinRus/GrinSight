@@ -165,6 +165,9 @@ impl Summary {
         ), &[&crate::sync::spaced(u64::from(points)), &whole, &format!("{decimals:02}")]))
     }
 
+    // 0.5.2: the checkpoint file is no longer offered in Settings; the
+    // tests still read the offer the chain process gives
+    #[cfg(test)]
     pub(crate) fn export_height(&self) -> Option<u64> {
         self.offer.map(|(_, h, _)| h)
     }
@@ -329,8 +332,6 @@ impl Summary {
 }
 
 pub(crate) fn show_status(app: &App, info: &Summary) {
-    app.set_checkpoint_can_save(info.offer.is_some());
-    app.set_checkpoint_save_note(info.note().into());
     app.set_checkpoint_has_waypoint(info.waypoint.is_some());
     app.set_checkpoint_can_decline(matches!(info.transfer.as_str(), "preparing" | "retry"));
     app.set_checkpoint_can_retry(info.transfer == "retry");

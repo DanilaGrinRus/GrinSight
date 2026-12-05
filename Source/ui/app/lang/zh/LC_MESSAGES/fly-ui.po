@@ -495,10 +495,6 @@ msgid "Could not confirm the export. Check the chosen folder."
 msgstr "无法确认导出结果。请检查所选文件夹。"
 
 #. runtime
-msgid "Could not confirm the startup choice. Try again after the wallet service is ready."
-msgstr "无法确认启动选项。请在钱包服务就绪后重试。"
-
-#. runtime
 msgid "Could not create the file. Choose a new filename in a writable folder."
 msgstr "无法创建文件。请在可写文件夹中选择新文件名。"
 
@@ -1258,10 +1254,6 @@ msgstr "查找旧资金"
 
 msgid "Search the archive for outputs belonging to this wallet, including older proof formats. It keeps the current chain checkpoint. The scan can download hundreds of MB or more. Keep the wallet unlocked and follow progress in Details."
 msgstr "在归档中查找属于此钱包的输出，包括使用旧证明格式的输出。当前链检查点会保留。扫描可能下载数百 MB 或更多数据。请保持钱包解锁，并在详情中查看进度。"
-
-#. runtime
-msgid "Select a .gshp file or checkpoint.json"
-msgstr "选择 .gshp 文件或 checkpoint.json"
 
 msgid "Send"
 msgstr "发送"
@@ -3033,14 +3025,6 @@ msgid "Return to the release checkpoint"
 msgstr "返回内置检查点"
 
 #. runtime
-msgid "Release checkpoint selected. Unlock to sync."
-msgstr "已选择内置检查点。请解锁以开始同步。"
-
-#. runtime
-msgid "Could not confirm the checkpoint change. Unlock and check Details."
-msgstr "无法确认检查点变更。请解锁并查看详情。"
-
-#. runtime
 msgid "Damaged imported checkpoint archived. Using the release checkpoint."
 msgstr "损坏的导入检查点已归档。正在使用内置检查点。"
 
@@ -3349,18 +3333,6 @@ msgstr "收款方获得 {} GRIN · 网络手续费 {} GRIN"
 msgid "Network fee {} GRIN"
 msgstr "网络手续费 {} GRIN"
 
-#. runtime
-msgid "Comparison point at block {}. Your starting point and signing sessions stay as they are. The wallet will check that the chain passes through this block."
-msgstr "在区块 {} 设置核对点。起点和签名会话保持不变。钱包会检查链是否经过此区块。"
-
-#. runtime
-msgid "This file uses another starting point. Update the application or use a file made by checking from the first block."
-msgstr "此文件使用其他起点。请更新应用，或使用从首个区块开始验证后生成的文件。"
-
-#. runtime
-msgid "Comparison point saved at block {}."
-msgstr "已在区块 {} 保存核对点。"
-
 msgid "Remove comparison point"
 msgstr "移除核对点"
 
@@ -3453,10 +3425,6 @@ msgstr "无法生成历史证明。钱包将在重启后重试。"
 #. runtime
 msgid "The archive has not advanced beyond this profile’s starting point."
 msgstr "归档高度尚未超过此配置的起点。"
-
-#. runtime
-msgid "The file changed after review. Choose it again."
-msgstr "文件在检查后发生变化。请重新选择。"
 
 #. runtime
 msgid "The chain is not ready to export this checkpoint. Check Details."
@@ -3761,22 +3729,11 @@ msgstr "帮助"
 msgid "Choose a comparison point"
 msgstr "选择核对点"
 
-msgid "Use this comparison point"
-msgstr "使用此核对点"
-
 msgid "Starting points from files are now disabled. The wallet starts from its built-in checkpoint, from the first block, or from a point it made. Your previous starting point was moved to this folder."
 msgstr "文件起点现已停用。钱包从内置检查点、首个区块或自行创建的点启动。旧起点已移至此文件夹。"
 
 msgid "Open folder"
 msgstr "打开文件夹"
-
-#. runtime
-msgid "This file provides a starting point. Choose an extension for comparison."
-msgstr "此文件包含起点。请选择同一起点生成的文件进行比对。"
-
-#. runtime
-msgid "Comparison refused. Check the file and the open profile."
-msgstr "比对被拒绝。请检查文件及当前打开的配置。"
 
 #. runtime
 msgid "Could not confirm that the wallet saved its starting point. Check Details and try again."
@@ -3813,10 +3770,6 @@ msgstr "旧起点已归档。现在使用内置检查点。"
 #. runtime
 msgid "Checkpoint made by this wallet from its verified chain."
 msgstr "此检查点由本钱包根据其已验证的链创建。"
-
-#. runtime
-msgid "Comparison result is unknown. Check Details."
-msgstr "比对结果未知。请查看详情。"
 
 msgid "Make a starting point"
 msgstr "创建自己的起点"
@@ -6606,3 +6559,59 @@ msgstr "可以，六点以后。"
 #. runtime
 msgid "delivered"
 msgstr "已送达"
+
+#. runtime
+msgid "the feed has not been asked for yet"
+msgstr "尚未请求列表"
+
+#. runtime
+msgid "the feed"
+msgstr "列表"
+
+#. runtime
+msgid "replies"
+msgstr "回复"
+
+#. runtime
+msgid "a publication"
+msgstr "发布"
+
+#. runtime
+msgid "a reply"
+msgstr "回复"
+
+#. runtime
+msgid "a request"
+msgstr "请求"
+
+#. runtime
+msgid "waiting {} s for {}"
+msgstr "已等待 {} 秒：{}"
+
+#. runtime
+msgid "last read: {} listings, {} s ago"
+msgstr "上次读取：{} 条，{} 秒前"
+
+#. runtime
+msgid "last read: no relay answered, {} s ago"
+msgstr "上次读取：没有中继响应，{} 秒前"
+
+#. runtime
+msgid "last read: the board process stopped, {} s ago"
+msgstr "上次读取：公告板进程已停止，{} 秒前"
+
+#. runtime
+msgid "the network was set up anew"
+msgstr "网络重新设置"
+
+#. runtime
+msgid "the settings changed"
+msgstr "设置已更改"
+
+#. runtime
+msgid "other"
+msgstr "其他"
+
+#. runtime
+msgid "board process started {} times, stopped {} (last: {})"
+msgstr "公告板进程启动 {} 次，停止 {} 次（最近：{}）"

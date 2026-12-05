@@ -495,10 +495,6 @@ msgid "Could not confirm the export. Check the chosen folder."
 msgstr "Impossible de confirmer l'exportation. Vérifiez le dossier choisi."
 
 #. runtime
-msgid "Could not confirm the startup choice. Try again after the wallet service is ready."
-msgstr "Impossible de confirmer le choix de démarrage. Essayez à nouveau lorsque le service de portefeuille est prêt."
-
-#. runtime
 msgid "Could not create the file. Choose a new filename in a writable folder."
 msgstr "Impossible de créer le fichier. Choisissez un nouveau nom de fichier dans un dossier en écriture."
 
@@ -1258,10 +1254,6 @@ msgstr "Recherche d’anciens fonds"
 
 msgid "Search the archive for outputs belonging to this wallet, including older proof formats. It keeps the current chain checkpoint. The scan can download hundreds of MB or more. Keep the wallet unlocked and follow progress in Details."
 msgstr "Cherchez dans l’archive les sorties de ce portefeuille, y compris celles qui utilisent des formats de preuve plus anciens. Le point de contrôle actuel est conservé. L’analyse peut télécharger des centaines de Mo ou plus. Gardez le portefeuille déverrouillé et suivez la progression dans « Détails »."
-
-#. runtime
-msgid "Select a .gshp file or checkpoint.json"
-msgstr "Sélectionnez un fichier .gshp ou checkpoint.json"
 
 msgid "Send"
 msgstr "Envoyer"
@@ -3033,14 +3025,6 @@ msgid "Return to the release checkpoint"
 msgstr "Revenir au point de contrôle intégré"
 
 #. runtime
-msgid "Release checkpoint selected. Unlock to sync."
-msgstr "Point de contrôle intégré sélectionné. Déverrouillez pour synchroniser."
-
-#. runtime
-msgid "Could not confirm the checkpoint change. Unlock and check Details."
-msgstr "Le changement de point de contrôle n’a pas pu être confirmé. Déverrouillez et consultez les détails."
-
-#. runtime
 msgid "Damaged imported checkpoint archived. Using the release checkpoint."
 msgstr "Le point importé endommagé a été archivé. Le point intégré est utilisé."
 
@@ -3349,18 +3333,6 @@ msgstr "Montant reçu {} GRIN · frais de réseau {} GRIN"
 msgid "Network fee {} GRIN"
 msgstr "Frais de réseau {} GRIN"
 
-#. runtime
-msgid "Comparison point at block {}. Your starting point and signing sessions stay as they are. The wallet will check that the chain passes through this block."
-msgstr "Point de comparaison au bloc {}. Le point de départ et les sessions de signature sont conservés. Le portefeuille vérifiera que la chaîne passe par ce bloc."
-
-#. runtime
-msgid "This file uses another starting point. Update the application or use a file made by checking from the first block."
-msgstr "Ce fichier utilise un autre point de départ. Mettez l’application à jour ou utilisez un fichier produit par une vérification depuis le premier bloc."
-
-#. runtime
-msgid "Comparison point saved at block {}."
-msgstr "Point de comparaison enregistré au bloc {}."
-
 msgid "Remove comparison point"
 msgstr "Retirer le point de comparaison"
 
@@ -3453,10 +3425,6 @@ msgstr "La preuve d’historique n’a pas pu être créée. Le portefeuille ré
 #. runtime
 msgid "The archive has not advanced beyond this profile’s starting point."
 msgstr "L’archive n’a pas encore dépassé le point de départ de ce profil."
-
-#. runtime
-msgid "The file changed after review. Choose it again."
-msgstr "Le fichier a changé depuis sa vérification. Sélectionnez-le à nouveau."
 
 #. runtime
 msgid "The chain is not ready to export this checkpoint. Check Details."
@@ -3761,22 +3729,11 @@ msgstr "Aide"
 msgid "Choose a comparison point"
 msgstr "Choisir un point de comparaison"
 
-msgid "Use this comparison point"
-msgstr "Utiliser ce point de comparaison"
-
 msgid "Starting points from files are now disabled. The wallet starts from its built-in checkpoint, from the first block, or from a point it made. Your previous starting point was moved to this folder."
 msgstr "Les points de départ fournis par fichier sont désactivés. Le portefeuille démarre depuis le point intégré, le premier bloc ou un point qu’il a créé. L’ancien point de départ a été déplacé dans ce dossier."
 
 msgid "Open folder"
 msgstr "Ouvrir le dossier"
-
-#. runtime
-msgid "This file provides a starting point. Choose an extension for comparison."
-msgstr "Ce fichier contient un point de départ. Choisissez une extension pour la comparaison."
-
-#. runtime
-msgid "Comparison refused. Check the file and the open profile."
-msgstr "Comparaison refusée. Vérifiez le fichier et le profil ouvert."
 
 #. runtime
 msgid "Could not confirm that the wallet saved its starting point. Check Details and try again."
@@ -3813,10 +3770,6 @@ msgstr "Le point de contrôle intégré est utilisé après archivage de l’anc
 #. runtime
 msgid "Checkpoint made by this wallet from its verified chain."
 msgstr "Point créé par ce portefeuille à partir de sa chaîne vérifiée."
-
-#. runtime
-msgid "Comparison result is unknown. Check Details."
-msgstr "Le résultat de la comparaison est inconnu. Consultez les détails."
 
 msgid "Make a starting point"
 msgstr "Créer son point de départ"
@@ -6606,3 +6559,59 @@ msgstr "Oui, après six heures."
 #. runtime
 msgid "delivered"
 msgstr "remis"
+
+#. runtime
+msgid "the feed has not been asked for yet"
+msgstr "le fil n’a pas encore été demandé"
+
+#. runtime
+msgid "the feed"
+msgstr "le fil"
+
+#. runtime
+msgid "replies"
+msgstr "les réponses"
+
+#. runtime
+msgid "a publication"
+msgstr "une publication"
+
+#. runtime
+msgid "a reply"
+msgstr "une réponse"
+
+#. runtime
+msgid "a request"
+msgstr "une requête"
+
+#. runtime
+msgid "waiting {} s for {}"
+msgstr "attente depuis {} s : {}"
+
+#. runtime
+msgid "last read: {} listings, {} s ago"
+msgstr "dernière lecture : {} annonces, il y a {} s"
+
+#. runtime
+msgid "last read: no relay answered, {} s ago"
+msgstr "dernière lecture : aucun relais n’a répondu, il y a {} s"
+
+#. runtime
+msgid "last read: the board process stopped, {} s ago"
+msgstr "dernière lecture : le processus du tableau s’est arrêté, il y a {} s"
+
+#. runtime
+msgid "the network was set up anew"
+msgstr "le réseau a été reconfiguré"
+
+#. runtime
+msgid "the settings changed"
+msgstr "les réglages ont changé"
+
+#. runtime
+msgid "other"
+msgstr "autre"
+
+#. runtime
+msgid "board process started {} times, stopped {} (last: {})"
+msgstr "processus du tableau démarré {} fois, arrêté {} (dernière fois : {})"

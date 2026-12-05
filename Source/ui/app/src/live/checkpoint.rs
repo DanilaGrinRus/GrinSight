@@ -8,7 +8,7 @@ pub(crate) use summary::{show_status, Summary};
 use summary::Kind;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Action { Compare = 1, Export = 2 }
+enum Action { Export = 2 }
 
 #[cfg(windows)]
 fn pick(action: Action, suggested_name: &str) -> Result<Option<String>, ()> {
@@ -21,10 +21,9 @@ fn pick(action: Action, suggested_name: &str) -> Result<Option<String>, ()> {
     let output = Command::new(shell)
         .args(["-NoLogo", "-NoProfile", "-NonInteractive", "-STA", "-Command",
             include_str!("pick-checkpoint.ps1")])
-        .env("GRINSIGHT_CHECKPOINT_ACTION", if action == Action::Export { "save" } else { "open" })
+        .env("GRINSIGHT_CHECKPOINT_ACTION", match action { Action::Export => "save" })
         .env("GRINSIGHT_POINT_FILENAME", suggested_name)
         .env("GRINSIGHT_POINT_TITLE", match action {
-            Action::Compare => tr("Select a .gshp file or checkpoint.json", "Выберите файл .gshp или checkpoint.json"),
             Action::Export => tr("Save checkpoint to a new .gshp file", "Сохранить точку в новый файл .gshp"),
         })
         .creation_flags(0x08000000)
@@ -43,68 +42,6 @@ fn suggested_name(testnet: Option<bool>, height: Option<u64>) -> String {
     match height {
         Some(height) => format!("GrinSight-{network}-{height}.gshp"),
         None => format!("GrinSight-{network}.gshp"),
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct Selection {
-    path: String,
-    id: String,
-    height: u64,
-    hash: String,
-    samples: u64,
-}
-
-impl Selection {
-    fn read(path: String, value: &Value) -> Option<Self> {
-        let digest = |name| value.get(name)?.as_str().filter(|v| v.len()==64 &&
-            v.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())).map(str::to_owned);
-        if value.get("kind")?.as_str()? != "extended" {
-            return None;
-        }
-        Some(Self {path,id:digest("id")?,
-            height:value.get("height")?.as_u64()?,hash:digest("hash")?,
-            samples:value.get("samples")?.as_u64().filter(|s| *s > 0)?})
-    }
-
-    fn confirmation(&self) -> String {
-        let prompt = tr("Comparison point at block {}. Your starting point and signing sessions stay as they are. The wallet will check that the chain passes through this block.", "Точка сверки на блоке {}. Старт и сеансы подписи сохранятся. Кошелёк проверит, что цепь проходит через этот блок.");
-        fill(prompt, &[&self.height.to_string()])
-    }
-
-    fn matches_receipt(&self, value: &Value) -> bool {
-        value.get("installed").and_then(Value::as_bool) == Some(true) &&
-        value.get("locked").and_then(Value::as_bool) == Some(false) &&
-        Self::read(self.path.clone(), value).as_ref() == Some(self)
-    }
-}
-
-fn refused_comparison(out: &Result<Value, CallError>) -> &'static str {
-    match out {
-        Err(CallError::Rpc {name,..}) if name == "checkpoint_different_start" =>
-            tr("This file uses another starting point. Update the application or use a file made by checking from the first block.", "Точка сделана от другой стартовой точки. Обновите программу или используйте файл, сделанный проверкой от первого блока."),
-        Err(CallError::Rpc {name,..}) if name == "checkpoint_preview_changed" => tr(
-            "The file changed after review. Choose it again.", "После проверки файл изменился. Выберите его ещё раз."),
-        Err(CallError::Rpc { name, .. }) if name == "checkpoint_start_import_disabled" =>
-            tr("This file provides a starting point. Choose an extension for comparison.", "Этот файл содержит стартовую точку. Для сверки выберите продолжение точки."),
-        Err(CallError::Timeout | CallError::Gone) =>
-            tr("Comparison result is unknown. Check Details.", "Результат сверки неизвестен. Проверьте «Подробнее»."),
-        _ => tr("Comparison refused. Check the file and the open profile.", "Сверка отклонена. Проверьте файл и открытый профиль."),
-    }
-}
-
-#[cfg(windows)]
-fn finish(app: &App, selected: &Selection, out: Result<Value, CallError>) {
-    app.set_checkpoint_file_action(0);
-    let installed = out.as_ref().is_ok_and(|v| selected.matches_receipt(v));
-    let notice = if installed {
-        fill(tr("Comparison point saved at block {}.", "Точка сверки сохранена на блоке {}."), &[&selected.height.to_string()])
-    } else {
-        refused_comparison(&out).to_string()
-    };
-    app.set_bootstrap_feedback(notice.into());
-    if client().is_some() {
-        read_wallet(app, true);
     }
 }
 
@@ -188,39 +125,6 @@ pub(super) fn interrupt_export(app: &App) {
 }
 
 #[cfg(windows)]
-fn comparison_picked(app: &App, picked: Result<Option<String>, ()>) {
-    if app.get_sheet() != 16 { app.set_checkpoint_file_action(0); return; }
-    let path = match picked {
-        Ok(Some(path)) => path,
-        Ok(None) => { app.set_checkpoint_file_action(0); return; }
-        Err(()) => {
-            app.set_checkpoint_file_action(0);
-            app.set_bootstrap_feedback(dialog_error().into());
-            return;
-        }
-    };
-    let Some(host) = client() else {
-        app.set_checkpoint_file_action(0);
-        app.set_bootstrap_feedback(tr("Wallet service is unavailable.", "Служба кошелька недоступна.").into());
-        return;
-    };
-    spawn(app, move || {
-        let reply = host.call("host.preview_checkpoint", json!({"file_path":path}), SLOW);
-        (path, reply)
-    }, |app, (path, reply)| {
-        if app.get_sheet() != 16 { app.set_checkpoint_file_action(0); return; }
-        if let Some(selected) = reply.as_ref().ok().and_then(|v| Selection::read(path,v)) {
-            app.set_checkpoint_file_action(3);
-            app.set_checkpoint_preview(selected.confirmation().into());
-            with(|f| f.checkpoint_preview = Some(selected));
-        } else {
-            app.set_checkpoint_file_action(0);
-            app.set_bootstrap_feedback(refused_comparison(&reply).into());
-        }
-    });
-}
-
-#[cfg(windows)]
 fn export_picked(app: &App, picked: Result<String, ExportOutcome>, method: &'static str) {
     let path = match picked {
         Ok(path) => path,
@@ -236,26 +140,6 @@ fn export_picked(app: &App, picked: Result<String, ExportOutcome>, method: &'sta
     spawn(app, move || host.call(method, json!({"file_path":path}), SLOW), |app, out| {
         finish_export(app, export_reply(out));
     });
-}
-
-#[cfg(windows)]
-fn select(app: &App, action: Action) {
-    if app.get_page() == 0 || app.get_sheet() != 16 || app.get_busy() ||
-        app.get_checkpoint_file_action() != 0 || app.get_bootstrap_submitting() || app.get_search_submitting() { return; }
-    if action == Action::Export && !app.get_checkpoint_can_save() { return; }
-    app.set_checkpoint_file_action(action as i32);
-    app.set_bootstrap_feedback(SharedString::new());
-    clear_export_result(app);
-    match action {
-        Action::Compare => spawn(app, move || pick(Action::Compare, ""), comparison_picked),
-        Action::Export => {
-            let name = with(|f| suggested_name(f.testnet, f.checkpoint_export_height));
-            // Closing Settings can hide the notice until reopening. Only a
-            // session change prevents the selected file from reaching the host.
-            spawn(app, move || export_target(pick(Action::Export, &name)),
-                |app, path| export_picked(app, path, "host.export_checkpoint"));
-        }
-    }
 }
 
 #[cfg(not(target_os = "android"))]
@@ -338,46 +222,6 @@ fn wire_retired_notice(app: &App) {
 pub(super) fn wire(app: &App) {
     wire_retired_notice(app);
     let weak = app.as_weak();
-    app.on_restore_release(move || {
-        let Some(app) = weak.upgrade() else { return };
-        if app.get_page() == 0 || app.get_sheet() != 16 || app.get_busy() ||
-            app.get_bootstrap_submitting() || app.get_checkpoint_file_action() != 0 { return; }
-        let Some(host) = client() else { return };
-        clear_export_result(&app);
-        app.set_bootstrap_submitting(true);
-        spawn(&app, move || host.call("host.restore_release_checkpoint", json!({}), SLOW), |app, reply| {
-            app.set_bootstrap_submitting(false);
-            let saved = reply.as_ref().ok().is_some_and(|v| v["release_selected"] == true && v["locked"] == true);
-            app.invoke_leave();
-            if saved {
-                app.set_login_note(tr("Release checkpoint selected. Unlock to sync.", "Выбрана точка выпуска. Войдите для синхронизации.").into());
-            } else {
-                app.set_login_error(tr("Could not confirm the checkpoint change. Unlock and check Details.", "Смена точки не подтверждена. Войдите и проверьте подробности.").into());
-            }
-        });
-    });
-    let weak = app.as_weak();
-    app.on_cancel_checkpoint(move || {
-        let Some(app) = weak.upgrade() else { return };
-        if app.get_checkpoint_file_action() == 3 { app.set_checkpoint_file_action(0); }
-        app.set_checkpoint_preview(SharedString::new());
-        with(|f| f.checkpoint_preview = None);
-    });
-    #[cfg(windows)] {
-        let weak = app.as_weak();
-        app.on_confirm_checkpoint(move || {
-            let Some(app) = weak.upgrade() else { return };
-            if app.get_sheet() != 16 || app.get_checkpoint_file_action() != 3 {return;}
-            let Some(selected) = with(|f| f.checkpoint_preview.take()) else { return };
-            app.set_checkpoint_preview(SharedString::new());
-            let Some(host) = client() else { app.set_checkpoint_file_action(0); return };
-            app.set_checkpoint_file_action(1);
-            let request = json!({"file_path":selected.path,"pair_id":selected.id,"expected_kind":"extended"});
-            spawn(&app, move || host.call("host.install_waypoint",request,SLOW),
-                move |app,reply| finish(app,&selected,reply));
-        });
-    }
-    let weak = app.as_weak();
     app.on_remove_waypoint(move || {
         let Some(app) = weak.upgrade() else { return };
         if app.get_sheet()!=16 || !app.get_checkpoint_has_waypoint() || app.get_bootstrap_submitting() {return;}
@@ -428,10 +272,6 @@ pub(super) fn wire(app: &App) {
     app.set_checkpoint_files_available(cfg!(windows));
     #[cfg(windows)] {
         let weak = app.as_weak();
-        app.on_choose_comparison(move || { if let Some(app) = weak.upgrade() { select(&app, Action::Compare); } });
-        let weak = app.as_weak();
-        app.on_save_checkpoint(move || { if let Some(app) = weak.upgrade() { select(&app, Action::Export); } });
-        let weak = app.as_weak();
         app.on_export_previous_chain_checkpoint(move || {
             let Some(app) = weak.upgrade() else { return; };
             if app.get_sheet() != 15 || !app.get_previous_chain_can_export() ||
@@ -445,8 +285,6 @@ pub(super) fn wire(app: &App) {
     }
 }
 
-#[cfg(all(windows, test, feature = "layout-audit"))]
-mod windows_acceptance;
 
 #[cfg(test)]
 mod tests {
@@ -529,50 +367,6 @@ mod tests {
         clear_export_result(&app);
         assert!(!app.get_checkpoint_export_success());
         assert!(app.get_checkpoint_export_result().is_empty());
-        Ok(())
-    }
-    #[test]
-    fn a_starting_point_cannot_be_selected_or_confirmed_as_a_waypoint() -> crate::checked::TestResult {
-        use crate::checked::Checked;
-        let good = json!({"installed":true,"kind":"extended","locked":false,"height":4122000,
-            "hash":"7".repeat(64),"id":"a".repeat(64),"samples":420});
-        let selected = Selection::read(String::new(), &good).checked()?;
-        assert!(selected.matches_receipt(&good));
-        assert!(selected.confirmation().contains("4122000"));
-        for (field, invalid) in [("installed", json!(false)), ("locked", json!(true)),
-            ("height", json!("4122000")), ("hash", json!("123")), ("samples", json!(0)),
-            ("id",json!("5".repeat(64))), ("kind",json!("sampled"))] {
-            let mut bad = good.clone();
-            *bad.get_mut(field).checked()? = invalid;
-            assert!(!selected.matches_receipt(&bad));
-            if field == "kind" {
-                assert!(Selection::read(String::new(), &bad).is_none());
-            }
-        }
-        Ok(())
-    }
-
-    #[test]
-    #[cfg(windows)]
-    fn applying_a_comparison_point_keeps_the_session_open() -> Result<(), Box<dyn std::error::Error>> {
-        let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(
-            slint::platform::software_renderer::RepaintBufferType::NewBuffer,
-        );
-        slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
-        let app = App::new()?;
-        let locks = std::rc::Rc::new(std::cell::Cell::new(0_u8));
-        let observed = locks.clone();
-        app.on_leave(move || observed.set(observed.get().saturating_add(1)));
-        use crate::checked::Checked;
-        let extended = json!({"installed":true,"kind":"extended","locked":false,"height":4122010,
-            "hash":"8".repeat(64),"id":"b".repeat(64),"samples":420});
-        let waypoint = Selection::read(String::new(), &extended).checked()?;
-        finish(&app,&waypoint,Ok(extended));
-        assert_eq!(locks.get(),0);
-        assert!(app.get_bootstrap_feedback().contains("4122010"));
-        finish(&app,&waypoint,Err(CallError::Timeout));
-        assert_eq!(locks.get(),0);
-        assert!(app.get_bootstrap_feedback().contains("unknown"));
         Ok(())
     }
 }

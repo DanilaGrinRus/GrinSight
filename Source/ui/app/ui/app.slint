@@ -4571,9 +4571,6 @@ export component App inherits Window {
     in property <bool> point-busy;
     in property <bool> own-point-source;
     callback make-point();
-    callback choose-genesis();
-    callback restore-release();
-    callback choose-comparison();
     in property <bool> checkpoint-files-available;
     in property <string> retired-point-path;
     in property <bool> retired-point-busy;
@@ -4582,7 +4579,6 @@ export component App inherits Window {
     callback ack-retired-point();
     // 0 idle, 1 comparing, 2 exporting, 3 confirming
     in property <int> checkpoint-file-action;
-    callback save-checkpoint();
     callback rescan-outputs();
     in property <bool> search-active;
     in property <float> search-progress: -1;
@@ -4590,14 +4586,9 @@ export component App inherits Window {
     in property <string> search-feedback;
     in property <bool> bootstrap-submitting;
     in property <string> bootstrap-feedback;
-    in property <bool> checkpoint-can-save;
-    in property <string> checkpoint-save-note;
-    in property <string> checkpoint-preview;
     in property <bool> checkpoint-has-waypoint;
     in property <bool> checkpoint-can-decline;
     in property <bool> checkpoint-can-retry;
-    callback confirm-checkpoint();
-    callback cancel-checkpoint();
     callback remove-waypoint();
     callback decline-transfer();
     callback retry-transfer();
@@ -5417,7 +5408,7 @@ export component App inherits Window {
             bridges => { root.open-tor(); }
             relays => { root.sheet = 20; }
             check-access => { root.check-storage(); }
-            close => { root.settings-show-payments = false; root.cancel-checkpoint(); root.sheet = 0; }
+            close => { root.settings-show-payments = false; root.sheet = 0; }
         }
         if root.other-coins-active: OtherCoinsSheet {
             allow-key-selection: !Device.phone;

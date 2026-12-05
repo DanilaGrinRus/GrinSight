@@ -29,6 +29,9 @@ use std::{
 
 const RECORD_KIND: Kind = Kind::Custom(30078);
 const LOOK_BUDGET: Duration = Duration::from_secs(5);
+/// 0.5.2: one relay's answer to the feed. Over Tor a circuit to a relay
+/// that was just added takes longer than five seconds to come up.
+const FEED_BUDGET_TOR: Duration = Duration::from_secs(20);
 const WRITE_BUDGET: Duration = Duration::from_secs(7);
 const MAX_REPLY: usize = 4096;
 const MAX_RELAYS: usize = 16;
@@ -230,9 +233,10 @@ impl Board {
             // A pool fetch discards individual relay failures. At least one relay
             // must complete its subscription before an empty feed is authoritative.
             let mut reads = tokio::task::JoinSet::new();
+            let budget = match self.config.route { Route::Tor { .. } => FEED_BUDGET_TOR, Route::Direct => LOOK_BUDGET };
             for relay in self.read.relays().await.into_values() {
                 let query = filter.clone();
-                reads.spawn(read_relay_feed(relay, query));
+                reads.spawn(read_relay_feed(relay, query, budget));
             }
             let mut events = Events::new(&filter);
             let mut completed = false;
@@ -408,11 +412,11 @@ fn listing_timestamp(edit: Edit, now: u64, previous: Option<u64>) -> Option<u64>
     }
 }
 
-async fn read_relay_feed(relay: Relay, filter: Filter) -> Option<Events> {
+async fn read_relay_feed(relay: Relay, filter: Filter, budget: Duration) -> Option<Events> {
     use nostr_sdk::pool::RelayNotification;
     let id = SubscriptionId::generate();
     let mut notices = relay.notifications();
-    let result = tokio::time::timeout(LOOK_BUDGET, async {
+    let result = tokio::time::timeout(budget, async {
         relay.subscribe_with_id(id.clone(), filter.clone(), SubscribeOptions::default()).await.ok()?;
         let mut events = Events::new(&filter);
         loop {
@@ -428,7 +432,7 @@ async fn read_relay_feed(relay: Relay, filter: Filter) -> Option<Events> {
             }
         }
     }).await.ok().flatten();
-    let _ = relay.unsubscribe(&id).await;
+    let _ = tokio::time::timeout(LOOK_BUDGET, relay.unsubscribe(&id)).await;
     result
 }
 

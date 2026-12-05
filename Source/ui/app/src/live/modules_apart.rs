@@ -31,6 +31,7 @@ struct Last {
     publish_state: SharedString,
     publication_token: SharedString,
     feed_state: SharedString,
+    board_diag: SharedString,
     tab: i32,
     panel: i32,
     modules_view: i32,
@@ -173,6 +174,7 @@ fn meet(m: &Marketplace<'_>, a: &Marketplace<'_>, last: &mut Last) {
     meet!(m, a, last, publish_state, get_publish_state, set_publish_state);
     meet!(m, a, last, publication_token, get_publication_token, set_publication_token);
     meet!(m, a, last, feed_state, get_feed_state, set_feed_state);
+    meet!(m, a, last, board_diag, get_board_diag, set_board_diag);
     meet!(m, a, last, tab, get_tab, set_tab);
     meet!(m, a, last, panel, get_panel, set_panel);
     meet!(m, a, last, modules_view, get_modules_view, set_modules_view);

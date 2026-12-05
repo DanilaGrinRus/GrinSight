@@ -99,7 +99,7 @@ impl ProfileServices<HostBridge> for Modules {
     }
 
     fn pause_network(&mut self) {
-        self.board.pause();
+        self.board.pause_for_network();
         #[cfg(feature = "exchange-orkoswap")]
         self.exchange.pause();
     }

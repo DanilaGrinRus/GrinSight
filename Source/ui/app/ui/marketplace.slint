@@ -109,6 +109,8 @@ export global Marketplace {
     // The listing of the latest reply announced by the opened wallet.
     in-out property <string> reply-notice;
     out property <string> board-count: root.unseen > 0 ? " · " + (root.unseen > 99 ? "99+" : "" + root.unseen) : "";
+    // 0.5.2: what the board process has been through while the feed has not come
+    in-out property <string> board-diag;
     in-out property <string> board-phase;
     in-out property <string> board-route;
     in-out property <string> board-reason;
@@ -803,6 +805,7 @@ component BoardFeed inherits VerticalLayout {
             : Marketplace.feed-state == "loading" ? @tr("Loading listings…") : "";
         color: Theme.muted;
     }
+    if Marketplace.board-diag != "": MarketText { text: Marketplace.board-diag; color: Theme.muted; font-size: 12px; }
     for row in Marketplace.feed: VerticalLayout {
         if (Marketplace.others || !row.external) && (Marketplace.category == "" || row.category == Marketplace.category)
             && Find.matches(row.search, root.search)

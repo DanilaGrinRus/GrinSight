@@ -179,7 +179,7 @@ async fn direct_reader_writes_no_auth_or_tags_and_positive_ok_is_needed_for_writ
     let mut notices = reader.notifications();
     let query = feed_filter(&Route::Direct,BOARD,false,NOW);
     let relay = reader.relays().await.into_values().next().ok_or_else(err)?;
-    let page = read_relay_feed(relay, query).await.ok_or_else(err)?;
+    let page = read_relay_feed(relay, query, LOOK_BUDGET).await.ok_or_else(err)?;
     assert!(page.is_empty());
     let sent = reading.await??;
     assert_eq!(sent.get(0).and_then(serde_json::Value::as_str),Some("REQ"));

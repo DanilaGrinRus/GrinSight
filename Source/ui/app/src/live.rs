@@ -637,9 +637,7 @@ struct Flow {
     lock_unconfirmed: bool,
     testnet: Option<bool>,
     /// Owner-reviewed comparison selection bound to this unlocked profile.
-    checkpoint_preview: Option<checkpoint::Selection>,
     retired_point_ack: Option<String>,
-    checkpoint_export_height: Option<u64>,
     /// The words of a wallet just made, until the user typed three back.
     phrase: Zeroizing<String>,
     backup_password: Zeroizing<String>,
@@ -807,8 +805,6 @@ fn end_session(app: Option<&App>) {
             f.block_coming = false;
             f.deferred = None;
             f.deferred_at = None;
-            f.checkpoint_export_height = None;
-            f.checkpoint_preview = None;
             f.retired_point_ack = None;
             f.refresh = RefreshState::Idle;
             f.open_after_refresh = false;
@@ -2694,7 +2690,6 @@ fn apply(app: &App, mut view: View) {
     }
     with(|f| {
         f.testnet = view.testnet;
-        f.checkpoint_export_height = view.sync.checkpoint.export_height();
         f.my_address = full;
         if let Ok(index) = usize::try_from(app.get_send_to()) {
             if app.get_sheet() == 1 && f.contacts.get(index).map(|c| (&c.key, c.glaux, c.needs_signed_invite)) != view.contacts.get(index).map(|c| (&c.key, c.glaux, c.needs_signed_invite)) {
@@ -6101,16 +6096,6 @@ fn restart_if_switched(app: &App) -> bool {
     true
 }
 
-fn finish_genesis_choice(app: &App, answer: Option<&Value>) {
-    app.set_bootstrap_submitting(false);
-    if answer.and_then(|v| v.get("scheduled")).and_then(Value::as_bool) == Some(true) {
-        with(|f| f.restart_after_lock = true);
-        app.invoke_leave();
-    } else {
-        app.set_bootstrap_feedback(tr("Could not confirm the startup choice. Try again after the wallet service is ready.", "Не удалось подтвердить выбор. Повторите, когда служба кошелька будет готова.").into());
-    }
-}
-
 fn finish_output_rescan(app: &App, answer: Option<&Value>) {
     app.set_search_submitting(false);
     if answer.and_then(|v| v.get("state")).and_then(Value::as_str) == Some("reading") {
@@ -6456,21 +6441,6 @@ fn wire_options(app: &App, notes: Notes) {
         app.set_search_feedback(SharedString::new());
         spawn(&app, move || client.call("paycore.search.start", json!({}), QUICK), |app, out| {
             finish_output_rescan(app, out.ok().as_ref());
-        });
-    });
-    let weak = app.as_weak();
-    app.on_choose_genesis(move || {
-        let Some(app) = weak.upgrade() else { return };
-        if app.get_bootstrap_submitting() || app.get_busy() || app.get_page() == 0 { return; }
-        let Some(client) = client() else {
-            finish_genesis_choice(&app, None);
-            return;
-        };
-        app.set_bootstrap_submitting(true);
-        app.set_bootstrap_feedback(SharedString::new());
-        checkpoint::clear_export_result(&app);
-        spawn(&app, move || client.call("paycore.chain.bootstrap_genesis", json!({}), QUICK), |app, out| {
-            finish_genesis_choice(app, out.ok().as_ref());
         });
     });
     // O66: the wallet's processes anew: the same road a switched part takes
@@ -7280,7 +7250,6 @@ impl Live {
             if let Some(app) = weak.upgrade() {
                 app.set_bootstrap_submitting(false);
                 app.set_checkpoint_file_action(0);
-                app.set_checkpoint_preview(SharedString::new());
                 checkpoint::show_status(&app, &checkpoint::Summary::default());
                 previous_chain::clear(&app);
                 app.set_bootstrap_feedback(SharedString::new());
@@ -8524,29 +8493,6 @@ mod snapshot_tests {
         assert!(state < money);
         // the top row: the settings and the lock, nothing else
         assert!(!app.contains("Btn { text: Settings.russian ? \"RU\" : \"EN\""));
-    }
-
-    #[test]
-    fn genesis_choice_restarts_only_after_an_explicit_acknowledgement() -> Result<(), Box<dyn std::error::Error>> {
-        let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(
-            slint::platform::software_renderer::RepaintBufferType::NewBuffer,
-        );
-        slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
-        let app = App::new()?;
-        let locks = std::rc::Rc::new(std::cell::Cell::new(0));
-        let observed = locks.clone();
-        app.on_leave(move || observed.set(observed.get() + 1));
-        for wrong in [None, Some(json!({})), Some(json!({"scheduled": false})), Some(json!({"scheduled": "true"}))] {
-            app.set_bootstrap_submitting(true);
-            finish_genesis_choice(&app, wrong.as_ref());
-            assert!(!app.get_bootstrap_submitting());
-            assert!(!app.get_bootstrap_feedback().is_empty());
-            assert_eq!(locks.get(), 0);
-        }
-        finish_genesis_choice(&app, Some(&json!({"scheduled":true})));
-        assert_eq!(locks.get(), 1);
-        assert!(with(|f| std::mem::take(&mut f.restart_after_lock)));
-        Ok(())
     }
 
     #[test]

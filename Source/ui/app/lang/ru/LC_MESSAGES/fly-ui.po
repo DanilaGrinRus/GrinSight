@@ -1290,9 +1290,6 @@ msgstr "Помощь"
 msgid "Choose a comparison point"
 msgstr "Выбрать точку сверки"
 
-msgid "Use this comparison point"
-msgstr "Использовать эту точку сверки"
-
 msgid "Starting points from files are now disabled. The wallet starts from its built-in checkpoint, from the first block, or from a point it made. Your previous starting point was moved to this folder."
 msgstr "Стартовые точки из файлов больше не принимаются. Кошелёк начинает со встроенной точки, с первого блока или с точки, которую сделал сам. Прежняя точка перенесена в эту папку."
 
