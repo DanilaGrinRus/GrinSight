@@ -13,7 +13,7 @@ loopback-test = []
 [dependencies]
 fly-board-pow = { path = "../../tools-board/probe/pow" }
 fly-paycore-board-pipe = { path = "../../paycore/board-pipe" }
-fly-nostr-research = { path = "../nostr" }
+fly-nostr = { path = "../nostr" }
 fly-tor = { path = "../tor" }
 nostr-sdk = { version = "=0.44.1", default-features = false, features = ["nip44", "nip59"] }
 serde = { version = "1", features = ["derive"] }

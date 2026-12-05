@@ -1,4 +1,6 @@
-//! Single-contact research session with experimental encrypted event storage.
+//! One contact's Nostr session: gift-wrapped payment and chat messages sealed
+//! offline, published to one relay over Tor (or a chosen direct route) and
+//! received from it. Storage of what is sent and received is the caller's.
 //! It is not a production inbox, payment processor or user interface.
 use std::{collections::{HashSet, VecDeque}, time::Duration};
 use fly_tor::SharedTor;
@@ -9,15 +11,13 @@ use super::{protocol, tor_transport, verified_unwrap::unwrap_from_contact};
 
 const MAX_WAIT: Duration = Duration::from_secs(120);
 const DELIVERY_TTL_SECS: u64 = 15 * 60;
+/// Longest delivery window a message may ask for: a week.
+pub(crate) const MAX_DELIVERY_TTL: u64 = 7 * 24 * 60 * 60;
 const MAX_PENDING: usize = 256;
 const MAX_SEEN: usize = 4096;
-// Research defaults. A budget must be shared across all inbox connections;
-// it is not durable across process restarts and does not prevent starvation.
-const MAX_UNKNOWN_OPENS: usize = 16;
-const UNKNOWN_OPEN_WINDOW: Duration = Duration::from_secs(60);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SessionError { InvalidInput, Expired, ConnectionFailed, SubscriptionFailed, Timeout, Closed, EncryptionFailed, StorageUnavailable, StorageFull, StorageBusy, RateLimited }
+pub enum SessionError { InvalidInput, Expired, ConnectionFailed, SubscriptionFailed, Timeout, Closed, EncryptionFailed }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Publication { RelayAccepted, Unknown }
@@ -48,12 +48,6 @@ fn set_note(note: Option<&Note>, what: &str, relay_words: &str) {
     if let Ok(mut slot) = note.lock() { *slot = text; }
 }
 
-/// A create-only queue slot can be occupied even if the caller did not see a
-/// successful return. Inspect that same slot; never choose another and resend.
-#[cfg(any(windows, target_os = "linux", target_os = "android"))]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum QueueWrite { Stored, Indeterminate }
-
 /// Authenticated contact message. Tags and rumor ID are retained for later
 /// protocol classification; neither they nor the outer ID authorize payments.
 /// The IDs alone do not provide durable or cross-envelope replay protection.
@@ -83,22 +77,14 @@ impl ReceivedMessage {
     pub fn envelope_id(&self) -> EventId { self.envelope_id }
     pub fn sender(&self) -> PublicKey { self.sender }
     pub fn rumor(&self) -> &UnsignedEvent { &self.rumor }
-    /// Deterministic research slot for this outer event; the file name leaks
-    /// a truncated event identifier. Cross-envelope replays are not deduped.
-    pub fn storage_slot(&self) -> [u8; 16] {
-        let mut slot = [0u8; 16]; slot.copy_from_slice(&self.envelope_id.as_bytes()[..16]); slot
-    }
 
 }
 
-/// Created once and retained by the caller for an identical retry. It does not
-/// contain plaintext; the encrypted event is not yet a persistent queue.
+/// Created once and kept by the caller for an identical retry; it holds the
+/// sealed event only, never the plaintext.
 pub struct PreparedMessage {
     pub(super) event: Event,
-    pub(super) sender: PublicKey,
-    pub(super) recipient: PublicKey,
     pub(super) expires_at: u64,
-    pub(super) local_history: Option<zeroize::Zeroizing<String>>,
 }
 
 pub struct ContactSession {
@@ -112,127 +98,6 @@ pub struct ContactSession {
     uncommitted: Option<ReceivedMessage>,
     seen: HashSet<EventId>,
     seen_order: VecDeque<EventId>,
-}
-
-/// Shared, in-memory cap on expensive opens. The application must retain one
-/// instance for the entire process and pass clones to all inboxes. It is not a
-/// cross-process or restart-resistant limit and cannot ensure fair delivery.
-#[derive(Clone, Default)]
-pub struct UnsolicitedBudget { times: std::sync::Arc<std::sync::Mutex<VecDeque<std::time::Instant>>> }
-
-impl UnsolicitedBudget {
-    pub fn new() -> Self { Self::default() }
-    fn acquire(&self) -> Result<(), SessionError> {
-        let mut times = self.times.lock().map_err(|_| SessionError::StorageUnavailable)?;
-        let now = std::time::Instant::now();
-        while times.front().is_some_and(|old| now.duration_since(*old) >= UNKNOWN_OPEN_WINDOW) { times.pop_front(); }
-        if times.len() >= MAX_UNKNOWN_OPENS { return Err(SessionError::RateLimited); }
-        times.push_back(now);
-        Ok(())
-    }
-}
-
-/// Experimental mailbox for unknown senders. Authentication establishes only
-/// the Nostr key on each message, not identity or permission to process a
-/// payment. Bounded in-memory replay filtering is not durable; the caller
-/// must impose rate limits and explicitly handle the possibility of replay.
-pub struct UnsolicitedInbox { inner: ContactSession, budget: UnsolicitedBudget }
-
-impl UnsolicitedInbox {
-    pub async fn connect(tor: SharedTor, keys: Keys, relay: &str, timeout: Duration, budget: UnsolicitedBudget) -> Result<Self, SessionError> {
-        if !valid_timeout(timeout) { return Err(SessionError::InvalidInput); }
-        let relay = Url::parse(relay).map_err(|_| SessionError::InvalidInput)?;
-        tor_transport::destination(&relay, timeout).map_err(|_| SessionError::InvalidInput)?;
-        let client = tor_transport::client(tor, keys.clone());
-        Self::connect_client(client, keys, relay, timeout, budget).await
-    }
-
-    async fn connect_client(client: Client, keys: Keys, relay: Url, timeout: Duration, budget: UnsolicitedBudget) -> Result<Self, SessionError> {
-        if !valid_timeout(timeout) { return Err(SessionError::InvalidInput); }
-        let placeholder = keys.public_key();
-        let inner = ContactSession::connect_client(client, keys, placeholder, relay, timeout).await?;
-        Ok(Self { inner, budget })
-    }
-
-    /// Hold one message until the caller explicitly completes or discards it.
-    /// No persistent wallet state or incoming operation is created here.
-    pub async fn receive_pending(&mut self, timeout: Duration) -> Result<ReceivedMessage, SessionError> {
-        self.inner.receive_pending_with_policy(timeout, Some(&self.budget)).await
-    }
-
-    /// Save a previously authorized and constructed reply before releasing
-    /// the received envelope. The caller owns wallet authorization, must
-    /// retain the same slot on uncertainty, and must not regenerate a response
-    /// after Indeterminate. This does not store an S1 wallet operation, prove
-    /// directory durability, protect against rollback, or authorize signing.
-    #[cfg(any(windows, target_os = "linux", target_os = "android"))]
-    pub async fn persist_reply_then_complete(&mut self, outgoing: &ContactSession,
-        dir: &std::path::Path, key: &super::queue_record::QueueKey,
-        identity: &super::queue_record::QueueIdentity, reply: &str, delivery_window: Duration)
-        -> Result<QueueWrite, SessionError> {
-        let message = self.inner.uncommitted.as_ref().ok_or(SessionError::InvalidInput)?;
-        if identity.sender != self.inner.keys.public_key() || identity.recipient != message.sender
-            || outgoing.keys.public_key() != identity.sender || outgoing.contact != identity.recipient {
-            return Err(SessionError::InvalidInput);
-        }
-        let id = message.envelope_id;
-        let slot = super::queue_record::incoming_event_reply_slot(key, identity.network, &identity.wallet_id,
-            identity.sender, id.as_bytes()).map_err(|_| SessionError::InvalidInput)?;
-        if identity.slot != slot { return Err(SessionError::InvalidInput); }
-        let prepared = outgoing.prepare_payment_for(reply, None, false, delivery_window).await?;
-        match super::queue_store::persist_correlated_recoverable(dir, key, identity, &prepared,
-            Timestamp::now().as_secs(), id.as_bytes()) {
-            Ok(()) => {
-                self.inner.acknowledge_received(id)?;
-                Ok(QueueWrite::Stored)
-            }
-            Err(super::queue_store::StoreError::Indeterminate) => {
-                if self.reconcile_pending_reply(dir, key, identity).is_ok() { Ok(QueueWrite::Stored) }
-                else { Ok(QueueWrite::Indeterminate) }
-            }
-            Err(super::queue_store::StoreError::InvalidRecord) => Err(SessionError::InvalidInput),
-            Err(super::queue_store::StoreError::BeforePublication) => Err(SessionError::StorageUnavailable),
-            Err(super::queue_store::StoreError::Capacity) => Err(SessionError::StorageFull),
-            Err(super::queue_store::StoreError::Busy) => Err(SessionError::StorageBusy),
-        }
-    }
-
-    /// Resolve only an already stored reply to this exact authenticated event.
-    /// Call before constructing a new S2 after an uncertain write. Failed or
-    /// expired records leave the message pending and do not authorize signing.
-    #[cfg(any(windows, target_os = "linux", target_os = "android"))]
-    pub fn reconcile_pending_reply(&mut self, dir: &std::path::Path, key: &super::queue_record::QueueKey,
-        identity: &super::queue_record::QueueIdentity) -> Result<(), SessionError> {
-        let message = self.inner.uncommitted.as_ref().ok_or(SessionError::InvalidInput)?;
-        if identity.sender != self.inner.keys.public_key() || identity.recipient != message.sender {
-            return Err(SessionError::InvalidInput);
-        }
-        let id = message.envelope_id;
-        let slot = super::queue_record::incoming_event_reply_slot(key, identity.network, &identity.wallet_id,
-            identity.sender, id.as_bytes()).map_err(|_| SessionError::InvalidInput)?;
-        if identity.slot != slot { return Err(SessionError::InvalidInput); }
-        let now = Timestamp::now().as_secs();
-        let load = || super::queue_store::load_correlated_recoverable(dir, key, identity.network,
-            &identity.wallet_id, &identity.slot, identity.sender, id.as_bytes(), now);
-        let (recovered, _) = match load() {
-            Ok(record) => record,
-            Err(_) => {
-                super::queue_store::recover_correlated_stage(dir, key, identity, id.as_bytes(), now)
-                    .map_err(|_| SessionError::StorageUnavailable)?;
-                load().map_err(|_| SessionError::StorageUnavailable)?
-            }
-        };
-        if recovered.recipient != message.sender { return Err(SessionError::StorageUnavailable); }
-        self.inner.acknowledge_received(id)
-    }
-
-    /// Release the in-memory message; it can reappear after restart or in a
-    /// different envelope. This does not assert payment or durable delivery.
-    pub fn complete_or_discard(&mut self, id: EventId) -> Result<(), SessionError> {
-        self.inner.acknowledge_received(id)
-    }
-
-    pub async fn close(self) { self.inner.close().await; }
 }
 
 fn valid_timeout(timeout: Duration) -> bool { !timeout.is_zero() && timeout <= MAX_WAIT }
@@ -250,15 +115,6 @@ fn tags_not_expired(tags: &nostr_sdk::Tags, now: u64) -> bool {
         1 => tags.expiration().is_some_and(|timestamp| timestamp.as_secs() > now),
         _ => false,
     }
-}
-
-fn validate_publication(prepared: &PreparedMessage, sender: PublicKey, contact: PublicKey, now: u64, timeout: Duration)
-    -> Result<(), SessionError> {
-    if !valid_timeout(timeout) || prepared.sender != sender || prepared.recipient != contact {
-        return Err(SessionError::InvalidInput);
-    }
-    if now >= prepared.expires_at { return Err(SessionError::Expired); }
-    Ok(())
 }
 
 impl ContactSession {
@@ -314,30 +170,6 @@ impl ContactSession {
         tor_transport::destination(&relay, timeout).map_err(|_| SessionError::InvalidInput)?;
         let client = tor_transport::client(tor, keys.clone());
         Self::connect_client_noted(client, keys, contact, relay, timeout, Some(note)).await
-    }
-
-    /// Resolve an authenticated contact-book record before connecting. The
-    /// book identity, directory and key must already come from a trusted
-    /// unlocked profile; a stored Nostr key alone is not a person's identity.
-    #[cfg(any(windows, target_os = "linux", target_os = "android"))]
-    pub async fn connect_saved(tor: SharedTor, keys: Keys, relay: &str, timeout: Duration,
-        dir: &std::path::Path, book_key: &super::contact_book_research::BookKey,
-        book: &super::contact_book_research::BookIdentity, slot: &[u8;16]) -> Result<Self, SessionError> {
-        let relay = Url::parse(relay).map_err(|_| SessionError::InvalidInput)?;
-        tor_transport::destination(&relay, timeout).map_err(|_| SessionError::InvalidInput)?;
-        let client = tor_transport::client(tor, keys.clone());
-        Self::connect_client_saved(client, keys, relay, timeout, dir, book_key, book, slot).await
-    }
-
-    #[cfg(any(windows, target_os = "linux", target_os = "android"))]
-    async fn connect_client_saved(client: Client, keys: Keys, relay: Url, timeout: Duration,
-        dir: &std::path::Path, book_key: &super::contact_book_research::BookKey,
-        book: &super::contact_book_research::BookIdentity, slot: &[u8;16]) -> Result<Self, SessionError> {
-        if !valid_timeout(timeout) { return Err(SessionError::InvalidInput); }
-        let contact = super::contact_book_research::read(dir, book_key, book, slot)
-            .map_err(|_| SessionError::StorageUnavailable)?.public_key;
-        if contact == keys.public_key() { return Err(SessionError::InvalidInput); }
-        Self::connect_client(client, keys, contact, relay, timeout).await
     }
 
     async fn connect_client(client: Client, keys: Keys, contact: PublicKey, relay: Url, timeout: Duration)
@@ -422,357 +254,16 @@ impl ContactSession {
 
     /// Create an encrypted v2 envelope; no network request is made here.
     pub async fn prepare(&self, text: &str) -> Result<PreparedMessage, SessionError> {
-        self.prepare_rumor(text, vec![], false).await
-    }
-
-    /// Opt in to retaining outgoing text encrypted in the same queue record.
-    /// The caller must still persist the result before publication.
-    pub async fn prepare_with_history(&self, text: &str) -> Result<PreparedMessage, SessionError> {
-        self.prepare_rumor(text, vec![], true).await
+        seal_chat(&self.keys, self.contact, text, Duration::from_secs(DELIVERY_TTL_SECS)).await
     }
 
     /// Format a Goblin-compatible rumor around one supplied armor block.
     /// This checks only its textual framing, not slate validity, recipient,
     /// wallet authorization or replay safety. It performs no network I/O and
     /// must not be used to enable payments without those independent checks.
+    #[cfg(test)]
     pub async fn prepare_payment_rumor(&self, armor: &str, note: Option<&str>) -> Result<PreparedMessage, SessionError> {
-        self.prepare_payment_rumor_with_retention(armor, note, false).await
-    }
-
-    /// Opt in to keeping the full payment-shaped content under local
-    /// encryption. It still does not validate or authorize the Slatepack.
-    pub async fn prepare_payment_rumor_with_history(&self, armor: &str, note: Option<&str>) -> Result<PreparedMessage, SessionError> {
-        self.prepare_payment_rumor_with_retention(armor, note, true).await
-    }
-
-    async fn prepare_payment_rumor_with_retention(&self, armor: &str, note: Option<&str>, retain: bool) -> Result<PreparedMessage, SessionError> {
-        self.prepare_payment_for(armor, note, retain, Duration::from_secs(DELIVERY_TTL_SECS)).await
-    }
-
-    /// Prepare one payment envelope for an explicitly bounded offline window.
-    /// A relay may discard it earlier; this does not change the slate's cutoff.
-    pub async fn prepare_payment_for(&self, armor: &str, note: Option<&str>, retain: bool,
-        delivery_window: Duration) -> Result<PreparedMessage, SessionError> {
-        let trimmed = armor.trim();
-        if protocol::extract_slatepack(trimmed).as_deref() != Some(trimmed) { return Err(SessionError::InvalidInput); }
-        let content = protocol::build_payment_content(trimmed);
-        self.prepare_rumor_for(&content, protocol::build_rumor_tags(note), retain, delivery_window).await
-    }
-
-    /// Stage a payment-shaped rumor in the caller's create-only slot. This
-    /// does not publish or validate the slate. An indeterminate outcome may
-    /// mean the slot already contains an event, and must not trigger an
-    /// automatic retry or a fresh slot. Directory durability and rollback
-    /// remain caller responsibilities as in `queue_store`.
-    #[cfg(any(windows, target_os = "linux", target_os = "android"))]
-    pub async fn prepare_payment_stored(&self, dir: &std::path::Path,
-        key: &super::queue_record::QueueKey, identity: &super::queue_record::QueueIdentity,
-        armor: &str, note: Option<&str>) -> Result<QueueWrite, SessionError> {
-        self.prepare_payment_stored_with_retention(dir, key, identity, armor, note, false).await
-    }
-
-    /// Store a payment-shaped message with opt-in encrypted local history.
-    /// It is still not a validated transaction or a signing capability.
-    #[cfg(any(windows, target_os = "linux", target_os = "android"))]
-    pub async fn prepare_payment_stored_with_history(&self, dir: &std::path::Path,
-        key: &super::queue_record::QueueKey, identity: &super::queue_record::QueueIdentity,
-        armor: &str, note: Option<&str>) -> Result<QueueWrite, SessionError> {
-        self.prepare_payment_stored_with_retention(dir, key, identity, armor, note, true).await
-    }
-
-    /// Persist the exact envelope for an explicit offline window before publishing.
-    #[cfg(any(windows, target_os = "linux", target_os = "android"))]
-    pub async fn prepare_payment_stored_for(&self, dir: &std::path::Path,
-        key: &super::queue_record::QueueKey, identity: &super::queue_record::QueueIdentity,
-        armor: &str, note: Option<&str>, retain: bool, delivery_window: Duration)
-        -> Result<QueueWrite, SessionError> {
-        self.persist_payment(dir, key, identity, armor, note, retain, delivery_window).await
-    }
-
-    /// Prepare one outgoing event whose recipient can be recovered after a
-    /// restart without retaining an incoming payment request or contact entry.
-    /// This does not authorize creation of a payment response.
-    #[cfg(any(windows, target_os = "linux", target_os = "android"))]
-    pub async fn prepare_recoverable_payment(&self, dir: &std::path::Path,
-        key: &super::queue_record::QueueKey, identity: &super::queue_record::QueueIdentity,
-        armor: &str, delivery_window: Duration) -> Result<QueueWrite, SessionError> {
-        self.prepare_recoverable_payment_with_history(dir, key, identity, armor, false, delivery_window).await
-    }
-
-    /// Optionally keep the outgoing payment text encrypted for native recovery.
-    /// It is not the sender's private signing context and does not authorize
-    /// finalization or prove that the chain has accepted the payment.
-    #[cfg(any(windows, target_os = "linux", target_os = "android"))]
-    pub async fn prepare_recoverable_payment_with_history(&self, dir: &std::path::Path,
-        key: &super::queue_record::QueueKey, identity: &super::queue_record::QueueIdentity,
-        armor: &str, retain_history: bool, delivery_window: Duration) -> Result<QueueWrite, SessionError> {
-        use super::queue_store::StoreError;
-        if identity.sender != self.keys.public_key() || identity.recipient != self.contact { return Err(SessionError::InvalidInput); }
-        let prepared = self.prepare_payment_for(armor, None, retain_history, delivery_window).await?;
-        match super::queue_store::persist_recoverable(dir, key, identity, &prepared, Timestamp::now().as_secs()) {
-            Ok(()) => Ok(QueueWrite::Stored),
-            Err(StoreError::Indeterminate) => Ok(QueueWrite::Indeterminate),
-            Err(StoreError::InvalidRecord) => Err(SessionError::InvalidInput),
-            Err(StoreError::BeforePublication) => Err(SessionError::StorageUnavailable),
-            Err(StoreError::Capacity) => Err(SessionError::StorageFull),
-            Err(StoreError::Busy) => Err(SessionError::StorageBusy),
-        }
-    }
-
-    /// Publish a previously recovered event, never regenerating it. An expired
-    /// authenticated record returns Expired; damaged or missing state fails closed.
-    #[cfg(any(windows, target_os = "linux", target_os = "android"))]
-    pub async fn publish_recoverable_payment(&self, dir: &std::path::Path,
-        key: &super::queue_record::QueueKey, network: super::queue_record::Network,
-        wallet_id: &[u8; 32], slot: &[u8; 16], timeout: Duration) -> Result<Publication, SessionError> {
-        if !valid_timeout(timeout) { return Err(SessionError::InvalidInput); }
-        let now = Timestamp::now().as_secs();
-        let (identity, prepared) = match super::queue_store::load_recoverable(dir, key, network, wallet_id,
-            slot, self.keys.public_key(), now) {
-            Ok(record) => record,
-            Err(_) => match super::queue_store::recoverable_status(dir, key, network, wallet_id, slot, self.keys.public_key(), now) {
-                Ok((identity, super::queue_store::OutgoingStatus::RelayAccepted { delivery_window_expired: true }
-                    | super::queue_store::OutgoingStatus::Unacknowledged { delivery_window_expired: true }))
-                    if identity.recipient == self.contact => return Err(SessionError::Expired),
-                _ => return Err(SessionError::StorageUnavailable),
-            },
-        };
-        if identity.recipient != self.contact { return Err(SessionError::InvalidInput); }
-        self.publish_loaded(dir, key, &identity, &prepared, timeout, false).await
-    }
-
-    /// Bind an already-generated reply to an authenticated S1 before sending.
-    /// This helper is not a signing capability or proof of chain state.
-    #[cfg(any(windows, target_os = "linux", target_os = "android"))]
-    pub async fn prepare_bound_reply(&self, dir: &std::path::Path,
-        key: &super::queue_record::QueueKey, identity: &super::queue_record::QueueIdentity,
-        slate_id: &[u8; 16], request: &str, reply: &str, delivery_window: Duration)
-        -> Result<QueueWrite, SessionError> {
-        use super::queue_store::StoreError;
-        if identity.sender != self.keys.public_key() || identity.recipient != self.contact {
-            return Err(SessionError::InvalidInput);
-        }
-        let prepared = self.prepare_payment_for(reply, None, false, delivery_window).await?;
-        match super::queue_store::persist_bound_reply(dir, key, identity, slate_id, request,
-            &prepared, Timestamp::now().as_secs()) {
-            Ok(()) => Ok(QueueWrite::Stored),
-            Err(StoreError::Indeterminate) => Ok(QueueWrite::Indeterminate),
-            Err(StoreError::InvalidRecord) => Err(SessionError::InvalidInput),
-            Err(StoreError::BeforePublication) => Err(SessionError::StorageUnavailable),
-            Err(StoreError::Capacity) => Err(SessionError::StorageFull),
-            Err(StoreError::Busy) => Err(SessionError::StorageBusy),
-        }
-    }
-
-    #[cfg(any(windows, target_os = "linux", target_os = "android"))]
-    async fn prepare_payment_stored_with_retention(&self, dir: &std::path::Path,
-        key: &super::queue_record::QueueKey, identity: &super::queue_record::QueueIdentity,
-        armor: &str, note: Option<&str>, retain: bool) -> Result<QueueWrite, SessionError> {
-        self.persist_payment(dir, key, identity, armor, note, retain,
-            Duration::from_secs(DELIVERY_TTL_SECS)).await
-    }
-
-    #[cfg(any(windows, target_os = "linux", target_os = "android"))]
-    async fn persist_payment(&self, dir: &std::path::Path,
-        key: &super::queue_record::QueueKey, identity: &super::queue_record::QueueIdentity,
-        armor: &str, note: Option<&str>, retain: bool, delivery_window: Duration)
-        -> Result<QueueWrite, SessionError> {
-        use super::queue_store::StoreError;
-        if identity.sender != self.keys.public_key() || identity.recipient != self.contact {
-            return Err(SessionError::InvalidInput);
-        }
-        let prepared = self.prepare_payment_for(armor, note, retain, delivery_window).await?;
-        match super::queue_store::persist(dir, key, identity, &prepared, Timestamp::now().as_secs()) {
-            Ok(()) => Ok(QueueWrite::Stored),
-            Err(StoreError::Indeterminate) => Ok(QueueWrite::Indeterminate),
-            Err(StoreError::InvalidRecord) => Err(SessionError::InvalidInput),
-            Err(StoreError::BeforePublication) => Err(SessionError::StorageUnavailable),
-            Err(StoreError::Capacity) => Err(SessionError::StorageFull),
-            Err(StoreError::Busy) => Err(SessionError::StorageBusy),
-        }
-    }
-
-    async fn prepare_rumor(&self, text: &str, tags: Vec<Tag>, retain_history: bool) -> Result<PreparedMessage, SessionError> {
-        self.prepare_rumor_for(text, tags, retain_history, Duration::from_secs(DELIVERY_TTL_SECS)).await
-    }
-
-    async fn prepare_rumor_for(&self, text: &str, tags: Vec<Tag>, retain_history: bool,
-        delivery_window: Duration) -> Result<PreparedMessage, SessionError> {
-        if text.is_empty() || text.len() > protocol::MAX_RUMOR_CONTENT { return Err(SessionError::InvalidInput); }
-        if delivery_window.subsec_nanos() != 0 || delivery_window.is_zero()
-            || delivery_window.as_secs() > super::queue_record::MAX_DELIVERY_TTL {
-            return Err(SessionError::InvalidInput);
-        }
-        let rumor = EventBuilder::new(Kind::PrivateDirectMessage, text)
-            .tag(Tag::public_key(self.contact)).tags(tags).build(self.keys.public_key());
-        let expiry = Timestamp::now().as_secs().checked_add(delivery_window.as_secs()).ok_or(SessionError::InvalidInput)?;
-        let event = EventBuilder::gift_wrap(&self.keys, &self.contact, rumor, [Tag::expiration(Timestamp::from(expiry))])
-            .await.map_err(|_| SessionError::EncryptionFailed)?;
-        if event.content.len() > protocol::MAX_WRAP_CONTENT { return Err(SessionError::InvalidInput); }
-        Ok(PreparedMessage { event, sender: self.keys.public_key(), recipient: self.contact, expires_at: expiry,
-            local_history: retain_history.then(|| zeroize::Zeroizing::new(text.to_owned())) })
-    }
-
-    /// Acknowledgement means acceptance by this relay, not delivery to a user.
-    /// Unknown covers all send errors and timeouts: the caller must retain the
-    /// same prepared envelope when retrying.
-    async fn publish(&self, prepared: &PreparedMessage, timeout: Duration) -> Result<Publication, SessionError> {
-        let now = Timestamp::now().as_secs();
-        validate_publication(prepared, self.keys.public_key(), self.contact, now, timeout)?;
-        let bounded = timeout.min(Duration::from_secs(prepared.expires_at.saturating_sub(now)));
-        let result = tokio::time::timeout(bounded, self.client.send_event_to([self.relay.clone()], &prepared.event)).await;
-        Ok(match result { Ok(Ok(output)) if output.success.len() == 1 => Publication::RelayAccepted, _ => Publication::Unknown })
-    }
-
-    /// Reloads and authenticates the same create-only record before each send.
-    /// The caller must provision a stable trusted directory and storage key.
-    /// This does not guarantee directory durability or rollback resistance.
-    #[cfg(any(windows, target_os = "linux", target_os = "android"))]
-    pub async fn publish_stored(&self, dir: &std::path::Path, key: &super::queue_record::QueueKey,
-        identity: &super::queue_record::QueueIdentity, timeout: Duration) -> Result<Publication, SessionError> {
-        if identity.sender != self.keys.public_key() || identity.recipient != self.contact || !valid_timeout(timeout) {
-            return Err(SessionError::InvalidInput);
-        }
-        let now = Timestamp::now().as_secs();
-        let prepared = match super::queue_store::load(dir, key, identity, now) {
-            Ok(prepared) => prepared,
-            Err(_) => match super::queue_store::outgoing_status(dir, key, identity, now) {
-                Ok(super::queue_store::OutgoingStatus::RelayAccepted { delivery_window_expired: true }
-                    | super::queue_store::OutgoingStatus::Unacknowledged { delivery_window_expired: true })
-                    => return Err(SessionError::Expired),
-                _ => return Err(SessionError::StorageUnavailable),
-            },
-        };
-        self.publish_loaded(dir, key, identity, &prepared, timeout, false).await
-    }
-
-    /// Retry the same persisted signed event after an uncertain relay response.
-    /// Cancellation leaves the queue untouched and can be resumed after restart.
-    /// Relay acceptance does not establish receipt by the counterparty.
-    #[cfg(any(windows, target_os = "linux", target_os = "android"))]
-    pub async fn retry_stored(&self, dir: &std::path::Path, key: &super::queue_record::QueueKey,
-        identity: &super::queue_record::QueueIdentity, timeout: Duration,
-        delay: Duration, max_attempts: u8) -> Result<Publication, SessionError> {
-        if max_attempts == 0 || max_attempts > 16 || delay.is_zero()
-            || delay > Duration::from_secs(600) || !valid_timeout(timeout) {
-            return Err(SessionError::InvalidInput);
-        }
-        for attempt in 0..max_attempts {
-            match self.publish_stored(dir, key, identity, timeout).await? {
-                Publication::RelayAccepted => return Ok(Publication::RelayAccepted),
-                Publication::Unknown if attempt.saturating_add(1) < max_attempts => tokio::time::sleep(delay).await,
-                Publication::Unknown => return Ok(Publication::Unknown),
-            }
-        }
-        Err(SessionError::InvalidInput)
-    }
-
-    /// Publish only the reply bound to the exact authenticated original S1.
-    #[cfg(any(windows, target_os = "linux", target_os = "android"))]
-    pub async fn publish_bound_reply(&self, dir: &std::path::Path, key: &super::queue_record::QueueKey,
-        identity: &super::queue_record::QueueIdentity, slate_id: &[u8; 16], request: &str,
-        timeout: Duration) -> Result<Publication, SessionError> {
-        if identity.sender != self.keys.public_key() || identity.recipient != self.contact || !valid_timeout(timeout) {
-            return Err(SessionError::InvalidInput);
-        }
-        let now = Timestamp::now().as_secs();
-        let prepared = match super::queue_store::load_bound_reply(dir, key, identity, slate_id, request, now) {
-            Ok(prepared) => prepared,
-            Err(_) => match super::queue_store::bound_reply_status(dir, key, identity, slate_id, request, now) {
-                Ok(super::queue_store::OutgoingStatus::RelayAccepted { delivery_window_expired: true }
-                    | super::queue_store::OutgoingStatus::Unacknowledged { delivery_window_expired: true })
-                    => return Err(SessionError::Expired),
-                _ => return Err(SessionError::StorageUnavailable),
-            },
-        };
-        self.publish_loaded(dir, key, identity, &prepared, timeout, false).await
-    }
-
-    /// Retry only the persisted reply that matches the original request.
-    #[cfg(any(windows, target_os = "linux", target_os = "android"))]
-    pub async fn retry_bound_reply(&self, dir: &std::path::Path,
-        key: &super::queue_record::QueueKey, identity: &super::queue_record::QueueIdentity,
-        slate_id: &[u8; 16], request: &str, timeout: Duration, delay: Duration,
-        max_attempts: u8) -> Result<Publication, SessionError> {
-        if max_attempts == 0 || max_attempts > 16 || delay.is_zero()
-            || delay > Duration::from_secs(600) || !valid_timeout(timeout) {
-            return Err(SessionError::InvalidInput);
-        }
-        for attempt in 0..max_attempts {
-            match self.publish_bound_reply(dir, key, identity, slate_id, request, timeout).await? {
-                Publication::RelayAccepted => return Ok(Publication::RelayAccepted),
-                Publication::Unknown if attempt.saturating_add(1) < max_attempts => tokio::time::sleep(delay).await,
-                Publication::Unknown => return Ok(Publication::Unknown),
-            }
-        }
-        Err(SessionError::InvalidInput)
-    }
-
-    /// Explicitly send the same stored event to this session's relay even when
-    /// another relay acknowledged it. Sharing an event across relays makes
-    /// the event ID linkable; callers choose whether redundancy is acceptable.
-    #[cfg(any(windows, target_os = "linux", target_os = "android"))]
-    pub async fn publish_stored_redundantly(&self, dir: &std::path::Path,
-        key: &super::queue_record::QueueKey, identity: &super::queue_record::QueueIdentity,
-        timeout: Duration) -> Result<Publication, SessionError> {
-        if identity.sender != self.keys.public_key() || identity.recipient != self.contact || !valid_timeout(timeout) {
-            return Err(SessionError::InvalidInput);
-        }
-        let now = Timestamp::now().as_secs();
-        let prepared = match super::queue_store::load(dir, key, identity, now) {
-            Ok(prepared) => prepared,
-            Err(_) => match super::queue_store::outgoing_status(dir, key, identity, now) {
-                Ok(super::queue_store::OutgoingStatus::RelayAccepted { delivery_window_expired: true }
-                    | super::queue_store::OutgoingStatus::Unacknowledged { delivery_window_expired: true })
-                    => return Err(SessionError::Expired),
-                _ => return Err(SessionError::StorageUnavailable),
-            },
-        };
-        self.publish_loaded(dir, key, identity, &prepared, timeout, true).await
-    }
-
-    /// Explicit redundant send of the S1-bound reply, after authenticating it.
-    #[cfg(any(windows, target_os = "linux", target_os = "android"))]
-    pub async fn publish_bound_reply_redundantly(&self, dir: &std::path::Path,
-        key: &super::queue_record::QueueKey, identity: &super::queue_record::QueueIdentity,
-        slate_id: &[u8; 16], request: &str, timeout: Duration) -> Result<Publication, SessionError> {
-        if identity.sender != self.keys.public_key() || identity.recipient != self.contact || !valid_timeout(timeout) {
-            return Err(SessionError::InvalidInput);
-        }
-        let now = Timestamp::now().as_secs();
-        let prepared = match super::queue_store::load_bound_reply(dir, key, identity, slate_id, request, now) {
-            Ok(prepared) => prepared,
-            Err(_) => match super::queue_store::bound_reply_status(dir, key, identity, slate_id, request, now) {
-                Ok(super::queue_store::OutgoingStatus::RelayAccepted { delivery_window_expired: true }
-                    | super::queue_store::OutgoingStatus::Unacknowledged { delivery_window_expired: true })
-                    => return Err(SessionError::Expired),
-                _ => return Err(SessionError::StorageUnavailable),
-            },
-        };
-        self.publish_loaded(dir, key, identity, &prepared, timeout, true).await
-    }
-
-    #[cfg(any(windows, target_os = "linux", target_os = "android"))]
-    async fn publish_loaded(&self, dir: &std::path::Path, key: &super::queue_record::QueueKey,
-        identity: &super::queue_record::QueueIdentity, prepared: &PreparedMessage,
-        timeout: Duration, resend_acknowledged: bool) -> Result<Publication, SessionError> {
-        match super::queue_store::acknowledged(dir, key, identity, &prepared) {
-            Ok(true) if !resend_acknowledged => return Ok(Publication::RelayAccepted),
-            Ok(_) => (),
-            Err(_) => return Err(SessionError::StorageUnavailable),
-        }
-        match self.publish(&prepared, timeout).await? {
-            Publication::Unknown => Ok(Publication::Unknown),
-            Publication::RelayAccepted => {
-                if super::queue_store::mark_acknowledged(dir, key, identity, &prepared).is_ok() {
-                    Ok(Publication::RelayAccepted)
-                } else {
-                    // The relay may have accepted the event. Do not report
-                    // durable acknowledgement if its marker failed to commit.
-                    Ok(Publication::Unknown)
-                }
-            }
-        }
+        seal_payment(&self.keys, self.contact, armor, note, Duration::from_secs(DELIVERY_TTL_SECS)).await
     }
 
     /// Convenience for text-only experiments. This immediately acknowledges in
@@ -794,10 +285,6 @@ impl ContactSession {
     /// in-memory retry is not persistence, exactly-once delivery, anti-rollback
     /// or permission to sign. A relay may delete an event while disconnected.
     pub async fn receive_pending(&mut self, timeout: Duration) -> Result<ReceivedMessage, SessionError> {
-        self.receive_pending_with_policy(timeout, None).await
-    }
-
-    async fn receive_pending_with_policy(&mut self, timeout: Duration, budget: Option<&UnsolicitedBudget>) -> Result<ReceivedMessage, SessionError> {
         if !valid_timeout(timeout) { return Err(SessionError::InvalidInput); }
         if let Some(message) = &self.uncommitted { return Ok(message.clone()); }
         tokio::time::timeout(timeout, async {
@@ -805,8 +292,7 @@ impl ContactSession {
                 // Do not remove an event across an await: cancellation while
                 // decrypting must leave it available for another attempt.
                 if let Some(event) = self.pending.front().cloned() {
-                    if let Some(budget) = budget { budget.acquire()?; }
-                    let message = self.accept_event_with_policy(&event, budget.is_some()).await;
+                    let message = self.accept_event(&event).await;
                     self.pending.pop_front();
                     if let Some(message) = message {
                         self.uncommitted = Some(message.clone());
@@ -828,96 +314,12 @@ impl ContactSession {
         }).await.map_err(|_| SessionError::Timeout)?
     }
 
-    #[cfg(test)]
     async fn accept_event(&mut self, event: &Event) -> Option<ReceivedMessage> {
-        self.accept_event_with_policy(event, false).await
-    }
-
-    async fn accept_event_with_policy(&mut self, event: &Event, unknown_sender: bool) -> Option<ReceivedMessage> {
         if self.seen.contains(&event.id) || !not_expired(event, Timestamp::now().as_secs()) { return None; }
-        let opened = if unknown_sender {
-            super::verified_unwrap::unwrap_verified_sender(&self.keys, event).await.ok()?
-        } else { unwrap_from_contact(&self.keys, event, &self.contact).await.ok()? };
+        let opened = unwrap_from_contact(&self.keys, event, &self.contact).await.ok()?;
         // a deadline the sender put inside the sealed part (see `seal_payment`)
         if !tags_not_expired(&opened.rumor.tags, Timestamp::now().as_secs()) { return None; }
         Some(ReceivedMessage { envelope_id: event.id, sender: opened.sender, rumor: opened.rumor, event: event.clone() })
-    }
-
-    /// Create-only encrypted inbox record; does not automatically acknowledge.
-    /// An indeterminate result requires inspection of the same slot. This is
-    /// not a durable-directory, rollback-resistant or production inbox.
-    #[cfg(any(windows, target_os = "linux", target_os = "android"))]
-    pub fn persist_pending(&self, dir: &std::path::Path, key: &super::queue_record::QueueKey,
-        identity: &super::queue_record::QueueIdentity) -> Result<QueueWrite, SessionError> {
-        use super::queue_store::StoreError;
-        let message = self.uncommitted.as_ref().ok_or(SessionError::InvalidInput)?;
-        if identity.sender != self.contact || identity.recipient != self.keys.public_key()
-            || identity.slot != message.storage_slot() { return Err(SessionError::InvalidInput); }
-        match super::queue_store::persist_incoming(dir, key, identity, &message.event) {
-            Ok(()) => Ok(QueueWrite::Stored),
-            Err(StoreError::Indeterminate) => Ok(QueueWrite::Indeterminate),
-            Err(StoreError::InvalidRecord) => Err(SessionError::InvalidInput),
-            Err(StoreError::BeforePublication) => Err(SessionError::StorageUnavailable),
-            Err(StoreError::Capacity) => Err(SessionError::StorageFull),
-            Err(StoreError::Busy) => Err(SessionError::StorageBusy),
-        }
-    }
-
-    /// Persist the current authenticated event before acknowledging it in
-    /// memory. An uncertain write must leave the same event pending so the
-    /// caller can inspect its slot; it must not be treated as a fresh message.
-    /// This does not prove directory durability, processing completion or
-    /// protection against rollback, and does not authorize a payment.
-    #[cfg(any(windows, target_os = "linux", target_os = "android"))]
-    pub fn persist_pending_and_acknowledge(&mut self, dir: &std::path::Path,
-        key: &super::queue_record::QueueKey, identity: &super::queue_record::QueueIdentity)
-        -> Result<QueueWrite, SessionError> {
-        let id = self.uncommitted.as_ref().ok_or(SessionError::InvalidInput)?.envelope_id;
-        match self.persist_pending(dir, key, identity)? {
-            QueueWrite::Stored => {
-                self.acknowledge_received(id)?;
-                Ok(QueueWrite::Stored)
-            }
-            QueueWrite::Indeterminate => Ok(QueueWrite::Indeterminate),
-        }
-    }
-
-    /// Resolve an uncertain inbox create by reopening the same slot and
-    /// reauthenticating the complete event ID, recipient and pinned sender.
-    /// A missing/corrupt record leaves the current message pending. This is
-    /// only an in-memory acknowledgement after readback, not proof of durable
-    /// directory metadata, completed payment processing or anti-rollback.
-    #[cfg(any(windows, target_os = "linux", target_os = "android"))]
-    pub async fn reconcile_pending_and_acknowledge(&mut self, dir: &std::path::Path,
-        key: &super::queue_record::QueueKey, identity: &super::queue_record::QueueIdentity)
-        -> Result<(), SessionError> {
-        let expected = self.uncommitted.as_ref().ok_or(SessionError::InvalidInput)?.envelope_id;
-        self.restore_received(dir, key, identity, expected).await?;
-        self.acknowledge_received(expected)
-    }
-
-    /// Re-authenticate a saved outer event and pinned sender. The full expected
-    /// ID prevents accepting a collision in the truncated on-disk slot. An
-    /// already-received message remains readable after its relay expiry.
-    #[cfg(any(windows, target_os = "linux", target_os = "android"))]
-    pub async fn restore_received(&self, dir: &std::path::Path, key: &super::queue_record::QueueKey,
-        identity: &super::queue_record::QueueIdentity, expected: EventId) -> Result<ReceivedMessage, SessionError> {
-        if identity.slot != expected.as_bytes()[..16] { return Err(SessionError::InvalidInput); }
-        let restored = self.restore_discovered(dir, key, identity).await?;
-        if restored.envelope_id != expected { return Err(SessionError::StorageUnavailable); }
-        Ok(restored)
-    }
-
-    /// Reopen a discovered slot without a pre-existing full event ID. The ID,
-    /// encrypted record, recipient and pinned sender are all reauthenticated;
-    /// this still does not prove completeness or protect against rollback.
-    #[cfg(any(windows, target_os = "linux", target_os = "android"))]
-    pub async fn restore_discovered(&self, dir: &std::path::Path, key: &super::queue_record::QueueKey,
-        identity: &super::queue_record::QueueIdentity) -> Result<ReceivedMessage, SessionError> {
-        if identity.sender != self.contact || identity.recipient != self.keys.public_key() { return Err(SessionError::InvalidInput); }
-        let event = super::queue_store::load_incoming(dir, key, identity).map_err(|_| SessionError::StorageUnavailable)?;
-        let opened = unwrap_from_contact(&self.keys, &event, &self.contact).await.map_err(|_| SessionError::StorageUnavailable)?;
-        Ok(ReceivedMessage { envelope_id: event.id, sender: opened.sender, rumor: opened.rumor, event })
     }
 
     /// Call only after the exact message has been committed to durable storage.
@@ -986,7 +388,7 @@ async fn seal_rumor(keys: &Keys, contact: PublicKey, content: String, tags: Vec<
     -> Result<PreparedMessage, SessionError> {
     if content.is_empty() || content.len() > protocol::MAX_RUMOR_CONTENT { return Err(SessionError::InvalidInput); }
     if delivery_window.subsec_nanos() != 0 || delivery_window.is_zero()
-        || delivery_window.as_secs() > super::queue_record::MAX_DELIVERY_TTL {
+        || delivery_window.as_secs() > MAX_DELIVERY_TTL {
         return Err(SessionError::InvalidInput);
     }
     let expiry = Timestamp::now().as_secs().checked_add(delivery_window.as_secs()).ok_or(SessionError::InvalidInput)?;
@@ -996,13 +398,13 @@ async fn seal_rumor(keys: &Keys, contact: PublicKey, content: String, tags: Vec<
     let event = EventBuilder::gift_wrap(keys, &contact, rumor, [])
         .await.map_err(|_| SessionError::EncryptionFailed)?;
     if event.content.len() > protocol::MAX_WRAP_CONTENT { return Err(SessionError::InvalidInput); }
-    Ok(PreparedMessage { event, sender: keys.public_key(), recipient: contact, expires_at: expiry, local_history: None })
+    Ok(PreparedMessage { event, expires_at: expiry })
 }
 
 /// Checks on an envelope read back from the caller's storage before it is
 /// sent: a correctly signed gift wrap of bounded size that carries its one
 /// addressee, this contact, and nothing else.
-pub fn checked_envelope(envelope_json: &str, contact: PublicKey) -> Result<Event, SessionError> {
+fn checked_envelope(envelope_json: &str, contact: PublicKey) -> Result<Event, SessionError> {
     use nostr_sdk::JsonUtil;
     if envelope_json.len() > MAX_ENVELOPE_JSON { return Err(SessionError::InvalidInput); }
     let event = Event::from_json(envelope_json).map_err(|_| SessionError::InvalidInput)?;
@@ -1046,9 +448,6 @@ impl ContactSession {
         })
     }
 
-    /// The contact this session talks to.
-    pub fn contact(&self) -> PublicKey { self.contact }
-
     /// A session without Tor to a relay on this machine: `ws://` and a
     /// numeric loopback address, nothing else. Exists only with the feature
     /// "loopback-testing"; it cannot be pointed at the network.
@@ -1080,7 +479,7 @@ impl ContactSession {
 
 #[cfg(test)]
 mod tests {
-    use crate::checked::{Checked, TestFailure, TestResult};
+    use crate::checked::{Checked, TestResult};
     use super::*;
     use std::{fmt, pin::Pin, sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}}, task::{Context, Poll}};
     use async_wsocket::{ConnectionMode, Message};
@@ -1140,250 +539,8 @@ mod tests {
             })
         }
     }
-    #[cfg(windows)]
-    async fn chain_loopback_relay() -> TestResult<(Url, tokio::task::JoinHandle<TestResult>, Arc<Mutex<Vec<String>>>, Arc<AtomicBool>, Arc<Mutex<Vec<Event>>>)> {
-        use futures_util::{SinkExt, StreamExt};
-        use tokio_tungstenite::tungstenite::Message as WireMessage;
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.checked()?;
-        let address = listener.local_addr().checked()?; assert!(address.ip().is_loopback());
-        let events = Arc::new(Mutex::new(Vec::<String>::new()));
-        let acknowledge = Arc::new(AtomicBool::new(false));
-        let stored: Arc<Mutex<Vec<Event>>> = Arc::new(Mutex::new(Vec::new()));
-        let task_events = events.clone(); let task_ack = acknowledge.clone(); let task_stored = stored.clone();
-        let server = tokio::spawn(async move {
-            loop {
-                let (socket, peer) = match listener.accept().await.checked() {
-                    Ok(pair) => pair,
-                    Err(error) => return TestResult::<()>::Err(error),
-                }; assert!(peer.ip().is_loopback());
-                let stored = task_stored.clone(); let events = task_events.clone(); let ack = task_ack.clone();
-                tokio::spawn(async move {
-                    let Ok(mut ws) = tokio_tungstenite::accept_async(socket).await else { return Ok(()); };
-                    while let Some(Ok(frame)) = ws.next().await {
-                        let WireMessage::Text(text) = frame else { continue; };
-                        match ClientMessage::from_json(text.as_str()) {
-                            Ok(ClientMessage::Req { subscription_id, .. }) => {
-                                let backlog = stored.lock().checked()?.clone();
-                                for event in backlog {
-                                    let msg = format!("[\"EVENT\",\"{}\",{}]", subscription_id, event.as_json());
-                                    if ws.send(WireMessage::Text(msg.into())).await.is_err() { return Ok(()); }
-                                }
-                                if ws.send(WireMessage::Text(format!("[\"EOSE\",\"{}\"]", subscription_id).into())).await.is_err() { return Ok(()); }
-                            }
-                            Ok(ClientMessage::Event(event)) => {
-                                if event.verify().is_err() { return Ok(()); }
-                                events.lock().checked()?.push(event.as_json());
-                                { let mut saved = stored.lock().checked()?;
-                                  if !saved.iter().any(|item| item.id == event.id) { saved.push(event.as_ref().clone()); } }
-                                if ack.load(Ordering::SeqCst) {
-                                    let msg = format!("[\"OK\",\"{}\",true,\"\"]", event.id);
-                                    if ws.send(WireMessage::Text(msg.into())).await.is_err() { return Ok(()); }
-                                }
-                            }
-                            _ => (),
-                        }
-                    }
-                    TestResult::Ok(())
-                });
-            }
-        });
-        Ok((Url::parse(&format!("ws://{address}")).checked()?, server, events, acknowledge, stored))
-    }
     // Invoked only by the isolated chain fixture. Loopback and test keys only.
     // This is a test bridge, not an application API or a signing authority.
-    #[cfg(windows)]
-    #[tokio::test]
-    async fn chain_transport_child() -> TestResult {
-        if std::env::var_os("FLY_CHAIN_TRANSPORT_CHILD").is_none() { return Ok(()); }
-        use std::io::{Read, Write};
-        use super::super::queue_record::{Network, QueueIdentity, QueueKey};
-        let mut armor = String::new();
-        std::io::stdin().take(1_000_001).read_to_string(&mut armor).checked()?;
-        assert!(armor.len() <= 1_000_000);
-        let one = Keys::parse("0000000000000000000000000000000000000000000000000000000000000001").checked()?;
-        let two = Keys::parse("0000000000000000000000000000000000000000000000000000000000000002").checked()?;
-        let reverse = std::env::var_os("FLY_CHAIN_TRANSPORT_REVERSE").is_some();
-        let (sender, receiver) = if reverse { (two, one) } else { (one, two) };
-        let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).checked()?.as_nanos();
-        let dir = std::env::temp_dir().join(format!("fly-chain-relay-{}-{stamp}", std::process::id()));
-        std::fs::create_dir(&dir).checked()?;
-        let mut identity = QueueIdentity { network: Network::Floonet, wallet_id: [1;32], slot: [2;16],
-            sender: sender.public_key(), recipient: receiver.public_key() };
-        let decode_hex = |s: &str| -> TestResult<Vec<u8>> {
-            assert!(s.is_ascii() && s.len() % 2 == 0);
-            s.as_bytes().chunks_exact(2).map(|pair| {
-                let pair = std::str::from_utf8(pair).checked()?;
-                u8::from_str_radix(pair, 16).checked()
-            }).collect()
-        };
-        let journal_mode = std::env::var("FLY_TEST_JOURNAL_MODE").ok();
-        if journal_mode.is_some() {
-            assert!(!reverse);
-            identity.slot = decode_hex(&std::env::var("FLY_TEST_JOURNAL_SLOT").checked()?)?.try_into().checked()?;
-        }
-        let key = QueueKey::derive(&[3;32], &identity).checked()?;
-        let (url, server, events, ack, stored) = chain_loopback_relay().await?;
-        let mut incoming = if reverse {
-            let encoded = std::env::var("FLY_CHAIN_ORIGINAL_EVENT").checked()?;
-            assert!(encoded.len() <= 60_000 && encoded.len() % 2 == 0);
-            let bytes = decode_hex(&encoded)?;
-            let source = Event::from_json(&bytes).checked()?; source.verify().checked()?;
-            identity.slot = super::super::queue_record::incoming_event_reply_slot(&key, identity.network,
-                &identity.wallet_id, identity.sender, source.id.as_bytes()).checked()?;
-            stored.lock().checked()?.push(source.clone());
-            let client = ClientBuilder::new().build();
-            let mut inbox = UnsolicitedInbox::connect_client(client, sender.clone(), url.clone(),
-                Duration::from_secs(3), UnsolicitedBudget::new()).await.checked()?;
-            let pending = inbox.receive_pending(Duration::from_secs(3)).await.checked()?;
-            assert_eq!(pending.envelope_id(), source.id); assert_eq!(pending.sender(), receiver.public_key());
-            Some(inbox)
-        } else { None };
-        let client = ClientBuilder::new().build();
-        let session = ContactSession::connect_client(client, sender.clone(), receiver.public_key(),
-            url.clone(), Duration::from_secs(3)).await.checked()?;
-        let now = Timestamp::now().as_secs();
-        let recovered = match journal_mode.as_deref() {
-            Some("seal") => {
-                let prepared = session.prepare_payment_for(&armor, None, true, Duration::from_secs(3600)).await.checked()?;
-                let bytes = super::super::queue_record::seal_recoverable(&key, &identity, &prepared, now).checked()?;
-                let encoded: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
-                writeln!(std::io::stdout(), "FLY_SEALED={encoded}").checked()?;
-                writeln!(std::io::stdout(), "FLY_EVENT_ID={}", prepared.event.id).checked()?;
-                assert!(events.lock().checked()?.is_empty());
-                session.close().await;
-                server.abort();
-                return Ok(());
-            }
-            Some("replay") => {
-                let bytes = decode_hex(armor.trim())?;
-                let (peer, saved) = super::super::queue_record::open_recoverable(&key, identity.network,
-                    &identity.wallet_id, &identity.slot, identity.sender, &bytes, now).checked()?;
-                assert_eq!(peer.recipient, identity.recipient);
-                let (_, history) = super::super::queue_record::open_recoverable_history(&key, identity.network,
-                    &identity.wallet_id, &identity.slot, identity.sender, &bytes).checked()?;
-                armor = protocol::extract_slatepack(history.text()).checked()?;
-                assert_eq!(history.event_id, saved.event.id);
-                Some((saved, bytes))
-            }
-            None => None,
-            _ => return Err(TestFailure::new("unknown fixture mode")),
-        };
-        if reverse {
-            let inbox = incoming.as_mut().checked()?;
-            assert_eq!(inbox.persist_reply_then_complete(&session, &dir, &key, &identity, &armor,
-                Duration::from_secs(3600)).await, Ok(QueueWrite::Stored));
-            assert_eq!(session.publish_recoverable_payment(&dir, &key, identity.network, &identity.wallet_id,
-                &identity.slot, Duration::from_millis(100)).await, Ok(Publication::Unknown));
-        } else {
-            if let Some((_, bytes)) = &recovered {
-                for _ in 0..2 {
-                    super::super::queue_store::restore_committed_outgoing(&dir, &key, &identity, bytes, now).checked()?;
-                }
-            } else {
-                assert_eq!(session.prepare_recoverable_payment_with_history(&dir, &key, &identity, &armor, true,
-                    Duration::from_secs(3600)).await, Ok(QueueWrite::Stored));
-            }
-            assert_eq!(session.publish_recoverable_payment(&dir, &key, identity.network, &identity.wallet_id,
-                &identity.slot, Duration::from_millis(100)).await,
-                Ok(Publication::Unknown));
-        }
-        session.close().await;
-        if let Some(inbox) = incoming { inbox.close().await; }
-        if reverse {
-            let client = ClientBuilder::new().build();
-            let mut reopened = UnsolicitedInbox::connect_client(client, sender.clone(), url.clone(),
-                Duration::from_secs(3), UnsolicitedBudget::new()).await.checked()?;
-            let pending = reopened.receive_pending(Duration::from_secs(3)).await.checked()?;
-            assert_eq!(pending.sender(), receiver.public_key());
-            reopened.reconcile_pending_reply(&dir, &key, &identity).checked()?;
-            reopened.close().await;
-        }
-        let client = ClientBuilder::new().build();
-        let session = ContactSession::connect_client(client, sender.clone(), receiver.public_key(),
-            url.clone(), Duration::from_secs(3)).await.checked()?;
-        ack.store(true, Ordering::SeqCst);
-        if reverse {
-            let (recovered, _) = super::super::queue_store::load_recoverable(&dir, &key, identity.network,
-                &identity.wallet_id, &identity.slot, sender.public_key(), Timestamp::now().as_secs()).checked()?;
-            assert_eq!(recovered.recipient, receiver.public_key());
-            assert_eq!(session.publish_recoverable_payment(&dir, &key, identity.network, &identity.wallet_id,
-                &identity.slot, Duration::from_secs(3)).await, Ok(Publication::RelayAccepted));
-        } else {
-            let (_, history) = super::super::queue_store::load_recoverable_history(&dir, &key, identity.network,
-                &identity.wallet_id, &identity.slot, sender.public_key()).checked()?;
-            assert_eq!(protocol::extract_slatepack(history.text()).as_deref(), Some(armor.trim()));
-            assert_eq!(session.publish_recoverable_payment(&dir, &key, identity.network, &identity.wallet_id,
-                &identity.slot, Duration::from_secs(3)).await,
-                Ok(Publication::RelayAccepted));
-        }
-        session.close().await;
-        let sent = events.lock().checked()?.clone();
-        assert_eq!(sent.len(), 2);
-        let event = Event::from_json(sent.first().checked()?).checked()?;
-        if let Some(exe) = std::env::var_os("FLY_TEST_GOBLIN_EXE") {
-            use std::process::{Command, Stdio};
-            let mut child = Command::new(exe)
-                .args(["--exact", "chain_slatepack_interop_peer", "--nocapture"])
-                .env("FLY_TEST_GOBLIN_DIRECTION", if reverse { "s2" } else { "s1" })
-                .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().checked()?;
-            child.stdin.take().checked()?.write_all(event.as_json().as_bytes()).checked()?;
-            let result = child.wait_with_output().checked()?;
-            assert!(result.status.success(), "interop peer failed");
-            let output = std::str::from_utf8(&result.stdout).checked()?;
-            let encoded = output.split_whitespace().find_map(|word| word.strip_prefix("FLY_GOBLIN_EVENT=")).checked()?;
-            let other = Event::from_json(decode_hex(encoded)?).checked()?;
-            let opened = super::super::verified_unwrap::unwrap_from_contact(&receiver, &other,
-                &sender.public_key()).await.checked()?;
-            assert!(protocol::extract_slatepack(&opened.rumor.content).as_deref() == Some(armor.trim()));
-        }
-        if let Some((saved, _)) = recovered {
-            assert_eq!(saved.event.id, event.id);
-            writeln!(std::io::stdout(), "FLY_EVENT_ID={}", event.id).checked()?;
-        }
-        assert_eq!(event.id, Event::from_json(sent.get(1).checked()?).checked()?.id);
-        let client = ClientBuilder::new().build();
-        let received = if reverse {
-            let mut session = ContactSession::connect_client(client, receiver, sender.public_key(),
-                url.clone(), Duration::from_secs(3)).await.checked()?;
-            let message = session.receive_pending(Duration::from_secs(3)).await.checked()?;
-            session.close().await;
-            message
-        } else {
-            let mut inbox = UnsolicitedInbox::connect_client(client, receiver,
-                url, Duration::from_secs(3), UnsolicitedBudget::new()).await.checked()?;
-            let message = inbox.receive_pending(Duration::from_secs(3)).await.checked()?;
-            assert_eq!(message.sender(), sender.public_key());
-            inbox.complete_or_discard(message.envelope_id()).checked()?;
-            inbox.close().await;
-            message
-        };
-        let received_armor = protocol::extract_slatepack(&received.rumor().content).checked()?;
-        assert_eq!(received_armor, armor.trim());
-        let encoded: String = received_armor.as_bytes().iter().map(|b| format!("{b:02x}")).collect();
-        if !reverse {
-            let source = event.as_json();
-            let encoded_source: String = source.as_bytes().iter().map(|b| format!("{b:02x}")).collect();
-            writeln!(std::io::stdout(), "FLY_SOURCE_EVENT={encoded_source}").checked()?;
-        }
-        server.abort();
-        writeln!(std::io::stdout(), "FLY_SYNTHETIC_SPACK={encoded}").checked()?;
-        Ok(())
-    }
-    #[tokio::test]
-    async fn prepared_envelope_rejects_expiry_identity_and_bad_timeouts() -> TestResult {
-        let alice = Keys::generate(); let bob = Keys::generate(); let other = Keys::generate();
-        let rumor = EventBuilder::new(Kind::PrivateDirectMessage, "synthetic")
-            .tag(Tag::public_key(bob.public_key())).build(alice.public_key());
-        let event = EventBuilder::gift_wrap(&alice, &bob.public_key(), rumor, [Tag::expiration(Timestamp::from(100))]).await.checked()?;
-        let prepared = PreparedMessage { event, sender: alice.public_key(), recipient: bob.public_key(), expires_at: 100, local_history: None };
-        let wait = Duration::from_secs(1);
-        assert_eq!(validate_publication(&prepared, alice.public_key(), bob.public_key(), 99, wait), Ok(()));
-        assert_eq!(validate_publication(&prepared, alice.public_key(), bob.public_key(), 100, wait), Err(SessionError::Expired));
-        assert_eq!(validate_publication(&prepared, other.public_key(), bob.public_key(), 99, wait), Err(SessionError::InvalidInput));
-        assert_eq!(validate_publication(&prepared, alice.public_key(), other.public_key(), 99, wait), Err(SessionError::InvalidInput));
-        assert_eq!(validate_publication(&prepared, alice.public_key(), bob.public_key(), 99, Duration::ZERO), Err(SessionError::InvalidInput));
-        Ok(())
-    }
 
     #[tokio::test]
     async fn backlog_before_eose_survives_and_filters_other_senders() -> TestResult {
@@ -1450,7 +607,7 @@ mod tests {
         let client = ClientBuilder::new().build();
         let sender = ContactSession::connect_client(client, alice.clone(), bob.public_key(), url.clone(), Duration::from_secs(5)).await.checked()?;
         let prepared = sender.prepare("synthetic local relay only").await.checked()?;
-        assert_eq!(sender.publish(&prepared, Duration::from_secs(5)).await, Ok(Publication::RelayAccepted));
+        assert_eq!({ let (_, json, deadline) = prepared.envelope(); sender.publish_envelope(&json, deadline, Duration::from_secs(5)).await }, Ok(Publication::RelayAccepted));
         sender.close().await;
         let client = ClientBuilder::new().build();
         let mut recipient = ContactSession::connect_client(client, bob, alice.public_key(), url, Duration::from_secs(5)).await.checked()?;
@@ -1458,468 +615,6 @@ mod tests {
         assert_eq!(stored.lock().checked()?.len(), 1);
         recipient.close().await;
         server.abort();
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn unsolicited_mailbox_authenticates_each_sender_and_bounds_replay() -> TestResult {
-        let alice = Keys::generate(); let bob = Keys::generate(); let carol = Keys::generate(); let outsider = Keys::generate();
-        let first = super::super::wrapv3::wrap(&alice, &bob.public_key(), "request one".into(), vec![]).checked()?;
-        let second = super::super::wrapv3::wrap(&carol, &bob.public_key(), "request two".into(), vec![]).checked()?;
-        let unrelated = super::super::wrapv3::wrap(&alice, &outsider.public_key(), "wrong recipient".into(), vec![]).checked()?;
-        let mut forged = second.clone(); forged.created_at = Timestamp::from(0);
-        let relay = FakeRelay { backlog: vec![unrelated, forged, first.clone(), first, second], ..Default::default() };
-        let client = ClientBuilder::new().websocket_transport(relay).build();
-        let mut inbox = UnsolicitedInbox::connect_client(client, bob, Url::parse("wss://relay.example").checked()?, Duration::from_secs(3), UnsolicitedBudget::new()).await.checked()?;
-        let a = inbox.receive_pending(Duration::from_secs(3)).await.checked()?;
-        assert_eq!(a.sender(), alice.public_key());
-        assert_eq!(inbox.receive_pending(Duration::from_secs(3)).await.checked()?.envelope_id(), a.envelope_id());
-        assert_eq!(inbox.complete_or_discard(EventId::from_hex(&"00".repeat(32)).checked()?), Err(SessionError::InvalidInput));
-        inbox.complete_or_discard(a.envelope_id()).checked()?;
-        let b = inbox.receive_pending(Duration::from_secs(3)).await.checked()?;
-        assert_eq!(b.sender(), carol.public_key());
-        inbox.complete_or_discard(b.envelope_id()).checked()?;
-        assert!(matches!(inbox.receive_pending(Duration::from_millis(100)).await, Err(SessionError::Timeout)));
-        inbox.close().await;
-        Ok(())
-    }
-
-    #[cfg(windows)]
-    #[tokio::test]
-    async fn unsolicited_reply_is_saved_before_incoming_message_is_released() -> TestResult {
-        use super::super::queue_record::{Network, QueueIdentity, QueueKey};
-        let alice = Keys::generate(); let bob = Keys::generate(); let carol = Keys::generate();
-        let first = super::super::wrapv3::wrap(&alice, &bob.public_key(), "first".into(), vec![]).checked()?;
-        let second = super::super::wrapv3::wrap(&alice, &bob.public_key(), "second".into(), vec![]).checked()?;
-        let client = ClientBuilder::new().websocket_transport(FakeRelay { backlog:vec![first.clone(),second.clone()], ..Default::default() }).build();
-        let mut inbox = UnsolicitedInbox::connect_client(client, bob.clone(), Url::parse("wss://relay.example").checked()?,
-            Duration::from_secs(3), UnsolicitedBudget::new()).await.checked()?;
-        assert_eq!(inbox.receive_pending(Duration::from_secs(3)).await.checked()?.envelope_id(), first.id);
-        let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).checked()?.as_nanos();
-        let dir = std::env::temp_dir().join(format!("fly-unsolicited-reply-{}-{stamp}", std::process::id()));
-        std::fs::create_dir(&dir).checked()?;
-        let mut identity = QueueIdentity { network:Network::Floonet, wallet_id:[7;32], slot:[8;16],
-            sender:bob.public_key(), recipient:alice.public_key() };
-        let key = QueueKey::derive_from_wallet_entropy(&[9;32], &identity).checked()?;
-        identity.slot = super::super::queue_record::incoming_event_reply_slot(&key, identity.network,
-            &identity.wallet_id, identity.sender, first.id.as_bytes()).checked()?;
-        let relay = FakeRelay::default(); relay.acknowledge.store(true, Ordering::SeqCst);
-        let client = ClientBuilder::new().websocket_transport(relay).build();
-        let outgoing = ContactSession::connect_client(client, bob.clone(), alice.public_key(),
-            Url::parse("wss://relay.example").checked()?, Duration::from_secs(3)).await.checked()?;
-        let client = ClientBuilder::new().websocket_transport(FakeRelay::default()).build();
-        let wrong = ContactSession::connect_client(client, bob.clone(), carol.public_key(),
-            Url::parse("wss://relay.example").checked()?, Duration::from_secs(3)).await.checked()?;
-        let armor = "BEGINSLATEPACK. synthetic ENDSLATEPACK.";
-        let window = Duration::from_secs(3600);
-        assert_eq!(inbox.persist_reply_then_complete(&wrong, &dir, &key, &identity, armor, window).await,
-            Err(SessionError::InvalidInput));
-        assert_eq!(inbox.persist_reply_then_complete(&outgoing, &dir.join("missing"), &key, &identity, armor, window).await,
-            Err(SessionError::StorageUnavailable));
-        assert_eq!(inbox.receive_pending(Duration::from_secs(3)).await.checked()?.envelope_id(), first.id);
-        assert_eq!(inbox.persist_reply_then_complete(&outgoing, &dir, &key, &identity, armor, window).await,
-            Ok(QueueWrite::Stored));
-        let (recovered, _) = super::super::queue_store::load_recoverable(&dir, &key, identity.network, &identity.wallet_id,
-            &identity.slot, identity.sender, Timestamp::now().as_secs()).checked()?;
-        assert_eq!(recovered.recipient, alice.public_key());
-        assert_eq!(outgoing.publish_recoverable_payment(&dir, &key, identity.network, &identity.wallet_id,
-            &identity.slot, Duration::from_secs(3)).await, Ok(Publication::RelayAccepted));
-        // Reconnect as a fresh inbox: the exact same source event can be
-        // reconciled to the existing response without another signature.
-        let client = ClientBuilder::new().websocket_transport(FakeRelay { backlog:vec![first.clone()], ..Default::default() }).build();
-        let mut reopened = UnsolicitedInbox::connect_client(client, bob.clone(), Url::parse("wss://relay.example").checked()?,
-            Duration::from_secs(3), UnsolicitedBudget::new()).await.checked()?;
-        assert_eq!(reopened.receive_pending(Duration::from_secs(3)).await.checked()?.envelope_id(), first.id);
-        reopened.reconcile_pending_reply(&dir, &key, &identity).checked()?;
-        assert!(matches!(reopened.receive_pending(Duration::from_millis(100)).await, Err(SessionError::Timeout)));
-        reopened.close().await;
-        assert_eq!(inbox.receive_pending(Duration::from_secs(3)).await.checked()?.envelope_id(), second.id);
-        assert!(inbox.reconcile_pending_reply(&dir, &key, &identity).is_err());
-        let mut occupied = identity;
-        occupied.slot = super::super::queue_record::incoming_event_reply_slot(&key, identity.network,
-            &identity.wallet_id, identity.sender, second.id.as_bytes()).checked()?;
-        assert_ne!(occupied.slot, identity.slot);
-        let mismatch = outgoing.prepare_payment_for(armor, None, false, window).await.checked()?;
-        super::super::queue_store::persist_correlated_recoverable(&dir, &key, &occupied, &mismatch,
-            Timestamp::now().as_secs(), first.id.as_bytes()).checked()?;
-        assert_eq!(inbox.persist_reply_then_complete(&outgoing, &dir, &key, &occupied, armor, window).await,
-            Ok(QueueWrite::Indeterminate));
-        assert_eq!(inbox.receive_pending(Duration::from_secs(3)).await.checked()?.envelope_id(), second.id);
-        wrong.close().await; outgoing.close().await; inbox.close().await;
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn unsolicited_open_budget_holds_next_event_until_window_expires() -> TestResult {
-        let alice = Keys::generate(); let bob = Keys::generate();
-        let repeated = super::super::wrapv3::wrap(&alice, &bob.public_key(), "repeat".into(), vec![]).checked()?;
-        let last = super::super::wrapv3::wrap(&alice, &bob.public_key(), "later".into(), vec![]).checked()?;
-        let mut backlog = vec![repeated; MAX_UNKNOWN_OPENS]; backlog.push(last.clone());
-        let client = ClientBuilder::new().websocket_transport(FakeRelay { backlog, ..Default::default() }).build();
-        let mut inbox = UnsolicitedInbox::connect_client(client, bob, Url::parse("wss://relay.example").checked()?, Duration::from_secs(3), UnsolicitedBudget::new()).await.checked()?;
-        let message = inbox.receive_pending(Duration::from_secs(3)).await.checked()?;
-        inbox.complete_or_discard(message.envelope_id()).checked()?;
-        assert!(matches!(inbox.receive_pending(Duration::from_secs(3)).await, Err(SessionError::RateLimited)));
-        assert_eq!(inbox.inner.pending.front().checked()?.id, last.id);
-        let earlier = std::time::Instant::now().checked_sub(UNKNOWN_OPEN_WINDOW).checked()?;
-        for instant in &mut *inbox.budget.times.lock().checked()? { *instant = earlier; }
-        let resumed = inbox.receive_pending(Duration::from_secs(3)).await.checked()?;
-        assert_eq!(resumed.envelope_id(), last.id);
-        inbox.close().await;
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn unsolicited_budget_is_shared_across_connections_and_reconnects() -> TestResult {
-        let alice = Keys::generate(); let bob = Keys::generate();
-        let first = super::super::wrapv3::wrap(&alice, &bob.public_key(), "first".into(), vec![]).checked()?;
-        let second = super::super::wrapv3::wrap(&alice, &bob.public_key(), "second".into(), vec![]).checked()?;
-        let budget = UnsolicitedBudget::new();
-        for _ in 0..MAX_UNKNOWN_OPENS-1 { budget.acquire().checked()?; }
-        let client = ClientBuilder::new().websocket_transport(FakeRelay { backlog: vec![first], ..Default::default() }).build();
-        let mut a = UnsolicitedInbox::connect_client(client, bob.clone(), Url::parse("wss://relay.example").checked()?, Duration::from_secs(3), budget.clone()).await.checked()?;
-        let first = a.receive_pending(Duration::from_secs(3)).await.checked()?;
-        a.complete_or_discard(first.envelope_id()).checked()?; a.close().await;
-        let client = ClientBuilder::new().websocket_transport(FakeRelay { backlog: vec![second.clone()], ..Default::default() }).build();
-        let mut b = UnsolicitedInbox::connect_client(client, bob, Url::parse("wss://relay.example").checked()?, Duration::from_secs(3), budget.clone()).await.checked()?;
-        assert!(matches!(b.receive_pending(Duration::from_secs(3)).await, Err(SessionError::RateLimited)));
-        let earlier = std::time::Instant::now().checked_sub(UNKNOWN_OPEN_WINDOW).checked()?;
-        for instant in &mut *budget.times.lock().checked()? { *instant = earlier; }
-        assert_eq!(b.receive_pending(Duration::from_secs(3)).await.checked()?.envelope_id(), second.id);
-        b.close().await;
-        Ok(())
-    }
-
-    #[cfg(windows)]
-    #[tokio::test]
-    async fn unknown_recipient_and_exact_event_recover_after_session_restart() -> TestResult {
-        use super::super::queue_record::{Network, QueueIdentity, QueueKey};
-        let sender = Keys::generate(); let recipient = Keys::generate(); let other = Keys::generate();
-        let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).checked()?.as_nanos();
-        let dir = std::env::temp_dir().join(format!("fly-recoverable-{}-{stamp}", std::process::id()));
-        std::fs::create_dir(&dir).checked()?;
-        let identity = QueueIdentity { network: Network::Floonet, wallet_id: [7;32], slot: [8;16],
-            sender: sender.public_key(), recipient: recipient.public_key() };
-        let entropy = [9;32]; let key = QueueKey::derive_from_wallet_entropy(&entropy, &identity).checked()?;
-        let event_log = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-        let ack = std::sync::Arc::new(AtomicBool::new(false));
-        let relay = FakeRelay { published_events: event_log.clone(), acknowledge: ack.clone(), ..Default::default() };
-        let client = ClientBuilder::new().websocket_transport(relay).build();
-        let session = ContactSession::connect_client(client, sender.clone(), recipient.public_key(),
-            Url::parse("wss://relay.example").checked()?, Duration::from_secs(3)).await.checked()?;
-        let armor = "BEGINSLATEPACK. synthetic ENDSLATEPACK.";
-        assert_eq!(session.prepare_recoverable_payment(&dir, &key, &identity, armor, Duration::from_secs(3600)).await, Ok(QueueWrite::Stored));
-        assert_eq!(session.publish_recoverable_payment(&dir, &key, identity.network, &identity.wallet_id,
-            &identity.slot, Duration::from_millis(100)).await, Ok(Publication::Unknown));
-        session.close().await;
-        drop(key);
-        let reopened_key = QueueKey::derive_for_wallet_entropy(&entropy, Network::Floonet, &[7;32]).checked()?;
-        let slots = super::super::queue_store::discover_outgoing(&dir).checked()?; assert_eq!(slots, vec![identity.slot]);
-        let (recovered, _) = super::super::queue_store::load_recoverable(&dir, &reopened_key, Network::Floonet,
-            &[7;32], slots.first().checked()?, sender.public_key(), Timestamp::now().as_secs()).checked()?;
-        assert_eq!(recovered.recipient, recipient.public_key());
-        let wrong_client = ClientBuilder::new().websocket_transport(FakeRelay::default()).build();
-        let wrong = ContactSession::connect_client(wrong_client, sender.clone(), other.public_key(),
-            Url::parse("wss://relay.example").checked()?, Duration::from_secs(3)).await.checked()?;
-        assert_eq!(wrong.publish_recoverable_payment(&dir, &reopened_key, Network::Floonet, &[7;32],
-            slots.first().checked()?, Duration::from_secs(3)).await, Err(SessionError::InvalidInput));
-        wrong.close().await;
-        let relay = FakeRelay { published_events: event_log.clone(), acknowledge: ack.clone(), ..Default::default() };
-        let client = ClientBuilder::new().websocket_transport(relay).build();
-        let session = ContactSession::connect_client(client, sender, recovered.recipient,
-            Url::parse("wss://relay.example").checked()?, Duration::from_secs(3)).await.checked()?;
-        ack.store(true, Ordering::SeqCst);
-        assert_eq!(session.publish_recoverable_payment(&dir, &reopened_key, Network::Floonet, &[7;32],
-            slots.first().checked()?, Duration::from_secs(3)).await, Ok(Publication::RelayAccepted));
-        let events = event_log.lock().checked()?.clone(); assert_eq!(events.len(), 2);
-        assert_eq!(Event::from_json(events.first().checked()?).checked()?.id, Event::from_json(events.get(1).checked()?).checked()?.id);
-        assert_eq!(session.publish_recoverable_payment(&dir, &reopened_key, Network::Floonet, &[7;32],
-            slots.first().checked()?, Duration::from_secs(3)).await, Ok(Publication::RelayAccepted));
-        assert_eq!(event_log.lock().checked()?.len(), 2);
-        session.close().await;
-        Ok(())
-    }
-
-    #[cfg(windows)]
-    #[tokio::test]
-    async fn resume_pass_handles_ack_expiry_corruption_and_budget_without_new_events() -> TestResult {
-        use super::super::{outgoing_resume_research::{resume_with, ResumeEntry, ResumeState},
-            queue_record::{Network, QueueIdentity, QueueKey}, queue_store};
-        let sender = Keys::generate(); let recipient = Keys::generate();
-        let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).checked()?.as_nanos();
-        let dir = std::env::temp_dir().join(format!("fly-resume-pass-{}-{stamp}", std::process::id()));
-        std::fs::create_dir(&dir).checked()?;
-        let base = QueueIdentity { network: Network::Floonet, wallet_id: [7;32], slot: [1;16],
-            sender: sender.public_key(), recipient: recipient.public_key() };
-        let key = QueueKey::derive_from_wallet_entropy(&[9;32], &base).checked()?;
-        let now = Timestamp::now().as_secs();
-        for index in [1u8, 2, 3, 5] {
-            let identity = QueueIdentity { slot: [index;16], ..base };
-            let expiry = if index == 3 { now - 1 } else { now + 3600 };
-            let rumor = EventBuilder::new(Kind::PrivateDirectMessage, "synthetic")
-                .tag(Tag::public_key(recipient.public_key())).build(sender.public_key());
-            let event = EventBuilder::gift_wrap(&sender, &recipient.public_key(), rumor,
-                [Tag::expiration(Timestamp::from(expiry))]).await.checked()?;
-            let prepared = PreparedMessage { event, sender: sender.public_key(), recipient: recipient.public_key(),
-                expires_at: expiry, local_history: None };
-            queue_store::persist_recoverable(&dir, &key, &identity, &prepared, if index == 3 { now - 2 } else { now }).checked()?;
-            if index == 2 { queue_store::mark_acknowledged(&dir, &key, &identity, &prepared).checked()?; }
-        }
-        std::fs::write(dir.join(format!("out-{}.flyq", "04".repeat(16))), [0u8;48]).checked()?;
-        let events = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-        let ack = std::sync::Arc::new(AtomicBool::new(true));
-        let connector = |peer| {
-            let sender = sender.clone(); let events = events.clone(); let ack = ack.clone();
-            async move {
-                let relay = FakeRelay { published_events: events, acknowledge: ack, ..Default::default() };
-                let client = ClientBuilder::new().websocket_transport(relay).build();
-                ContactSession::connect_client(client, sender, peer, Url::parse("wss://relay.example").map_err(|_| SessionError::InvalidInput)?, Duration::from_secs(3)).await
-            }
-        };
-        let first = resume_with(&dir, &key, Network::Floonet, &[7;32], sender.public_key(), Duration::from_secs(3), 1, None, None, connector).await.checked()?;
-        assert_eq!(first.entries, vec![
-            ResumeEntry { slot:[1;16], state:ResumeState::RelayAccepted { delivery_window_expired:false } },
-            ResumeEntry { slot:[2;16], state:ResumeState::RelayAccepted { delivery_window_expired:false } },
-            ResumeEntry { slot:[3;16], state:ResumeState::Expired },
-            ResumeEntry { slot:[4;16], state:ResumeState::Unavailable },
-            ResumeEntry { slot:[5;16], state:ResumeState::Deferred },
-        ]);
-        assert_eq!(events.lock().checked()?.len(), 1);
-        let connector = |peer| {
-            let sender = sender.clone(); let events = events.clone(); let ack = ack.clone();
-            async move {
-                let relay = FakeRelay { published_events: events, acknowledge: ack, ..Default::default() };
-                let client = ClientBuilder::new().websocket_transport(relay).build();
-                ContactSession::connect_client(client, sender, peer, Url::parse("wss://relay.example").map_err(|_| SessionError::InvalidInput)?, Duration::from_secs(3)).await
-            }
-        };
-        let second = resume_with(&dir, &key, Network::Floonet, &[7;32], sender.public_key(), Duration::from_secs(3), 1, first.next_after, None, connector).await.checked()?;
-        assert_eq!(second.entries.iter().find(|entry| entry.slot == [5;16]).checked()?.state, ResumeState::RelayAccepted { delivery_window_expired:false });
-        assert_eq!(events.lock().checked()?.len(), 2);
-        Ok(())
-    }
-
-    #[cfg(windows)]
-    #[tokio::test]
-    async fn resume_pass_retries_same_envelope_after_unknown_relay_response() -> TestResult {
-        use super::super::{outgoing_resume_research::{resume_with, ResumeState}, queue_record::{Network, QueueIdentity, QueueKey}, queue_store};
-        let sender = Keys::generate(); let recipient = Keys::generate();
-        let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).checked()?.as_nanos();
-        let dir = std::env::temp_dir().join(format!("fly-resume-unknown-{}-{stamp}", std::process::id()));
-        std::fs::create_dir(&dir).checked()?;
-        let identity = QueueIdentity { network: Network::Floonet, wallet_id: [7;32], slot: [1;16],
-            sender: sender.public_key(), recipient: recipient.public_key() };
-        let key = QueueKey::derive_from_wallet_entropy(&[9;32], &identity).checked()?;
-        let now = Timestamp::now().as_secs();
-        let rumor = EventBuilder::new(Kind::PrivateDirectMessage, "synthetic")
-            .tag(Tag::public_key(recipient.public_key())).build(sender.public_key());
-        let event = EventBuilder::gift_wrap(&sender, &recipient.public_key(), rumor,
-            [Tag::expiration(Timestamp::from(now + 3600))]).await.checked()?;
-        let prepared = PreparedMessage { event, sender: sender.public_key(), recipient: recipient.public_key(),
-            expires_at: now + 3600, local_history: None };
-        queue_store::persist_recoverable(&dir, &key, &identity, &prepared, now).checked()?;
-        let events = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-        let ack = std::sync::Arc::new(AtomicBool::new(false));
-        let connector = |peer| {
-            let sender = sender.clone(); let events = events.clone(); let ack = ack.clone();
-            async move {
-                let relay = FakeRelay { published_events: events, acknowledge: ack, ..Default::default() };
-                let client = ClientBuilder::new().websocket_transport(relay).build();
-                ContactSession::connect_client(client, sender, peer, Url::parse("wss://relay.example").map_err(|_| SessionError::InvalidInput)?, Duration::from_secs(3)).await
-            }
-        };
-        let first = resume_with(&dir, &key, Network::Floonet, &[7;32], sender.public_key(), Duration::from_millis(100), 1, None, None, connector).await.checked()?;
-        assert_eq!(first.entries.first().checked()?.state, ResumeState::Pending);
-        ack.store(true, Ordering::SeqCst);
-        let connector = |peer| {
-            let sender = sender.clone(); let events = events.clone(); let ack = ack.clone();
-            async move {
-                let relay = FakeRelay { published_events: events, acknowledge: ack, ..Default::default() };
-                let client = ClientBuilder::new().websocket_transport(relay).build();
-                ContactSession::connect_client(client, sender, peer, Url::parse("wss://relay.example").map_err(|_| SessionError::InvalidInput)?, Duration::from_secs(3)).await
-            }
-        };
-        let second = resume_with(&dir, &key, Network::Floonet, &[7;32], sender.public_key(), Duration::from_secs(3), 1, first.next_after, None, connector).await.checked()?;
-        assert_eq!(second.entries.first().checked()?.state, ResumeState::RelayAccepted { delivery_window_expired: false });
-        let sent = events.lock().checked()?; assert_eq!(sent.len(), 2);
-        assert_eq!(Event::from_json(sent.first().checked()?).checked()?.id, Event::from_json(sent.get(1).checked()?).checked()?.id);
-        Ok(())
-    }
-
-    #[cfg(windows)]
-    #[tokio::test]
-    async fn resume_rotation_prevents_failed_first_slot_starving_next() -> TestResult {
-        use super::super::{outgoing_resume_research::{resume_with, ResumeState}, queue_record::{Network, QueueIdentity, QueueKey}, queue_store};
-        let sender = Keys::generate(); let recipient = Keys::generate();
-        let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).checked()?.as_nanos();
-        let dir = std::env::temp_dir().join(format!("fly-resume-fair-{}-{stamp}", std::process::id()));
-        std::fs::create_dir(&dir).checked()?;
-        let base = QueueIdentity { network: Network::Floonet, wallet_id: [7;32], slot: [1;16], sender: sender.public_key(), recipient: recipient.public_key() };
-        let key = QueueKey::derive_from_wallet_entropy(&[9;32], &base).checked()?;
-        let now = Timestamp::now().as_secs();
-        for index in [1u8, 2] {
-            let identity = QueueIdentity { slot: [index;16], ..base };
-            let rumor = EventBuilder::new(Kind::PrivateDirectMessage, "synthetic")
-                .tag(Tag::public_key(recipient.public_key())).build(sender.public_key());
-            let event = EventBuilder::gift_wrap(&sender, &recipient.public_key(), rumor,
-                [Tag::expiration(Timestamp::from(now + 3600))]).await.checked()?;
-            let prepared = PreparedMessage { event, sender: sender.public_key(), recipient: recipient.public_key(), expires_at: now + 3600, local_history: None };
-            queue_store::persist_recoverable(&dir, &key, &identity, &prepared, now).checked()?;
-        }
-        let fail = |_| async { Err(SessionError::ConnectionFailed) };
-        let first = resume_with(&dir, &key, Network::Floonet, &[7;32], sender.public_key(), Duration::from_secs(1), 1, None, None, fail).await.checked()?;
-        assert_eq!(first.entries.first().checked()?.state, ResumeState::Pending);
-        assert_eq!(first.entries.get(1).checked()?.state, ResumeState::Deferred);
-        let fail = |_| async { Err(SessionError::ConnectionFailed) };
-        let second = resume_with(&dir, &key, Network::Floonet, &[7;32], sender.public_key(), Duration::from_secs(1), 1, first.next_after, None, fail).await.checked()?;
-        assert_eq!(second.entries.first().checked()?.slot, [2;16]);
-        assert_eq!(second.entries.first().checked()?.state, ResumeState::Pending);
-        assert_eq!(second.entries.get(1).checked()?.state, ResumeState::Deferred);
-        Ok(())
-    }
-
-    #[cfg(windows)]
-    #[tokio::test]
-    async fn supervisor_blocks_parallel_pass_and_waits_for_stop() -> TestResult {
-        use super::super::{outgoing_resume_research::{ResumeState, ResumeSupervisor}, queue_record::{Network, QueueIdentity, QueueKey}, queue_store};
-        let sender = Keys::generate(); let recipient = Keys::generate();
-        let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).checked()?.as_nanos();
-        let dir = std::env::temp_dir().join(format!("fly-resume-stop-{}-{stamp}", std::process::id()));
-        std::fs::create_dir(&dir).checked()?;
-        let identity = QueueIdentity { network: Network::Floonet, wallet_id: [7;32], slot: [1;16], sender: sender.public_key(), recipient: recipient.public_key() };
-        let key = QueueKey::derive_from_wallet_entropy(&[9;32], &identity).checked()?;
-        let now = Timestamp::now().as_secs();
-        let rumor = EventBuilder::new(Kind::PrivateDirectMessage, "synthetic")
-            .tag(Tag::public_key(recipient.public_key())).build(sender.public_key());
-        let event = EventBuilder::gift_wrap(&sender, &recipient.public_key(), rumor,
-            [Tag::expiration(Timestamp::from(now + 3600))]).await.checked()?;
-        let prepared = PreparedMessage { event, sender: sender.public_key(), recipient: recipient.public_key(), expires_at: now + 3600, local_history: None };
-        queue_store::persist_recoverable(&dir, &key, &identity, &prepared, now).checked()?;
-        let supervisor = ResumeSupervisor::new(Network::Floonet, [7;32], sender.public_key()).checked()?;
-        let events = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-        let send_log = events.clone(); let sender_for_connector = sender.clone();
-        let connect = move |peer| {
-            let events = send_log.clone(); let sender = sender_for_connector.clone();
-            async move {
-                tokio::time::sleep(Duration::from_millis(150)).await;
-                let relay = FakeRelay { published_events: events, acknowledge: std::sync::Arc::new(AtomicBool::new(true)), ..Default::default() };
-                let client = ClientBuilder::new().websocket_transport(relay).build();
-                ContactSession::connect_client(client, sender, peer, Url::parse("wss://relay.example").map_err(|_| SessionError::InvalidInput)?, Duration::from_secs(3)).await
-            }
-        };
-        let running = supervisor.run_with(&dir, &key, Duration::from_secs(3), 1, connect);
-        let stop = async {
-            tokio::time::sleep(Duration::from_millis(30)).await;
-            let fail = |_| async { Err(SessionError::ConnectionFailed) };
-            assert!(matches!(supervisor.run_with(&dir, &key, Duration::from_secs(1), 1, fail).await, Err(SessionError::StorageBusy)));
-            supervisor.stop_and_wait().await;
-        };
-        let (batch, ()) = tokio::join!(running, stop);
-        assert_eq!(batch.checked()?.entries.first().checked()?.state, ResumeState::Deferred);
-        assert!(events.lock().checked()?.is_empty());
-        let fail = |_| async { Err(SessionError::ConnectionFailed) };
-        assert!(matches!(supervisor.run_with(&dir, &key, Duration::from_secs(1), 1, fail).await, Err(SessionError::Closed)));
-        Ok(())
-    }
-
-    #[cfg(windows)]
-    #[tokio::test]
-    async fn periodic_recovery_retries_same_event_and_stops() -> TestResult {
-        use super::super::{outgoing_resume_research::{worker_loop, RecoveryWorkerState, ResumeSupervisor}, queue_record::{Network, QueueIdentity, QueueKey}, queue_store};
-        let sender = Keys::generate(); let recipient = Keys::generate();
-        let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).checked()?.as_nanos();
-        let dir = std::env::temp_dir().join(format!("fly-periodic-{}-{stamp}", std::process::id()));
-        std::fs::create_dir(&dir).checked()?;
-        let identity = QueueIdentity { network: Network::Floonet, wallet_id: [7;32], slot: [1;16], sender: sender.public_key(), recipient: recipient.public_key() };
-        let key = std::sync::Arc::new(QueueKey::derive_from_wallet_entropy(&[9;32], &identity).checked()?);
-        let now = Timestamp::now().as_secs();
-        let rumor = EventBuilder::new(Kind::PrivateDirectMessage, "synthetic")
-            .tag(Tag::public_key(recipient.public_key())).build(sender.public_key());
-        let event = EventBuilder::gift_wrap(&sender, &recipient.public_key(), rumor,
-            [Tag::expiration(Timestamp::from(now + 3600))]).await.checked()?;
-        let prepared = PreparedMessage { event, sender: sender.public_key(), recipient: recipient.public_key(), expires_at: now + 3600, local_history: None };
-        queue_store::persist_recoverable(&dir, &key, &identity, &prepared, now).checked()?;
-        let supervisor = std::sync::Arc::new(ResumeSupervisor::new(Network::Floonet, [7;32], sender.public_key()).checked()?);
-        let events = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-        let ack = std::sync::Arc::new(AtomicBool::new(false));
-        let (stop, stop_rx) = tokio::sync::watch::channel(false);
-        let (state, state_rx) = tokio::sync::watch::channel(RecoveryWorkerState::Starting);
-        let task_supervisor = supervisor.clone(); let task_events = events.clone(); let task_ack = ack.clone();
-        let worker = tokio::spawn(async move {
-            worker_loop(stop_rx, state, Duration::from_millis(20), move || {
-                let supervisor = task_supervisor.clone(); let events = task_events.clone(); let ack = task_ack.clone();
-                let key = key.clone(); let dir = dir.clone(); let sender = sender.clone();
-                async move {
-                    supervisor.run_with(&dir, &key, Duration::from_millis(100), 1, |peer| {
-                        let events = events.clone(); let ack = ack.clone(); let sender = sender.clone();
-                        async move {
-                            let relay = FakeRelay { published_events: events, acknowledge: ack, ..Default::default() };
-                            let client = ClientBuilder::new().websocket_transport(relay).build();
-                            ContactSession::connect_client(client, sender, peer, Url::parse("wss://relay.example").map_err(|_| SessionError::InvalidInput)?, Duration::from_secs(3)).await
-                        }
-                    }).await
-                }
-            }).await;
-        });
-        let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
-        while events.lock().checked()?.is_empty() {
-            assert!(tokio::time::Instant::now() < deadline);
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-        ack.store(true, Ordering::SeqCst);
-        while events.lock().checked()?.len() < 2 {
-            assert!(tokio::time::Instant::now() < deadline);
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-        stop.send_replace(true);
-        supervisor.stop_and_wait().await;
-        tokio::time::timeout(Duration::from_secs(3), worker).await.checked()?.checked()?;
-        assert_eq!(*state_rx.borrow(), RecoveryWorkerState::Stopped);
-        let sent = events.lock().checked()?; assert_eq!(sent.len(), 2);
-        assert_eq!(Event::from_json(sent.first().checked()?).checked()?.id, Event::from_json(sent.get(1).checked()?).checked()?.id);
-        Ok(())
-    }
-
-    #[test]
-    fn unsolicited_budget_limits_concurrent_workers() -> TestResult {
-        let budget = UnsolicitedBudget::new();
-        let barrier = std::sync::Arc::new(std::sync::Barrier::new(64));
-        let workers: Vec<_> = (0..64).map(|_| {
-            let budget = budget.clone(); let barrier = barrier.clone();
-            std::thread::spawn(move || { barrier.wait(); budget.acquire() })
-        }).collect();
-        let results = workers.into_iter().map(|worker| worker.join().checked()).collect::<TestResult<Vec<_>>>()?;
-        assert_eq!(results.iter().filter(|result| result.is_ok()).count(), MAX_UNKNOWN_OPENS);
-        assert_eq!(results.iter().filter(|result| **result == Err(SessionError::RateLimited)).count(), 64 - MAX_UNKNOWN_OPENS);
-        Ok(())
-    }
-
-    #[cfg(windows)]
-    #[tokio::test]
-    async fn saved_contact_session_uses_authenticated_book_key() -> TestResult {
-        use super::super::{contact_book_research::{self,BookIdentity,BookKey,Contact},queue_record::Network};
-        use std::fs;
-        let tmp = crate::synthetic_test_temp()?;
-        let mut random=[0u8;16]; getrandom::getrandom(&mut random).checked()?;
-        let suffix:String=random.iter().map(|b|format!("{b:02x}")).collect();
-        let dir=tmp.join(format!("fly-contact-session-synthetic-{suffix}")); fs::create_dir(&dir).checked()?;
-        let alice=Keys::generate(); let bob=Keys::generate(); let mallory=Keys::generate();
-        let identity=BookIdentity { network:Network::Floonet,wallet_id:[7;32] };
-        let key=BookKey::derive_from_wallet_entropy(&[9;16],&identity).checked()?;
-        let wrong=BookKey::derive_from_wallet_entropy(&[8;16],&identity).checked()?;
-        let contact=Contact::new("Synthetic",alice.public_key()).checked()?;
-        contact_book_research::create(&dir,&key,&identity,&[3;16],&contact).checked()?;
-        let make=|sender:&Keys,text:&str| super::super::wrapv3::wrap(sender,&bob.public_key(),text.to_owned(),vec![]).checked();
-        let relay=FakeRelay { backlog:vec![make(&mallory,"untrusted")?,make(&alice,"known")?],..Default::default() };
-        let url=Url::parse("wss://relay.example").checked()?;
-        let client=ClientBuilder::new().websocket_transport(relay.clone()).build();
-        assert!(matches!(ContactSession::connect_client_saved(client,bob.clone(),url.clone(),Duration::from_secs(3),
-            &dir,&wrong,&identity,&[3;16]).await,Err(SessionError::StorageUnavailable)));
-        let client=ClientBuilder::new().websocket_transport(relay).build();
-        let mut session=ContactSession::connect_client_saved(client,bob,url,Duration::from_secs(3),
-            &dir,&key,&identity,&[3;16]).await.checked()?;
-        assert_eq!(session.receive(Duration::from_secs(3)).await,Ok("known".to_owned()));
-        session.close().await;
         Ok(())
     }
 
@@ -1945,218 +640,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn bound_reply_reopens_only_for_original_request_before_publication() -> TestResult {
-        use super::super::queue_record::{payment_operation_slot, Network, PaymentStage, QueueIdentity, QueueKey};
-        use super::super::queue_store::{bound_reply_status, OutgoingStatus};
-        let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).checked()?.as_nanos();
-        let dir = std::env::temp_dir().join(format!("fly-bound-reply-{}-{stamp}", std::process::id()));
-        std::fs::create_dir(&dir).checked()?;
-        let alice = Keys::generate();
-        let bob = Keys::generate();
-        let relay = FakeRelay::default();
-        let sent = relay.published.clone();
-        let acknowledgement = relay.acknowledge.clone();
-        let client = ClientBuilder::new().websocket_transport(relay).build();
-        let session = ContactSession::connect_client(client, bob.clone(), alice.public_key(),
-            Url::parse("wss://relay.example").checked()?, Duration::from_secs(3)).await.checked()?;
-        let mut identity = QueueIdentity { network: Network::Floonet, wallet_id: [4;32], slot: [6;16],
-            sender: bob.public_key(), recipient: alice.public_key() };
-        let key = QueueKey::derive(&[7;32], &identity).checked()?;
-        let slate_id = [8;16];
-        identity.slot = payment_operation_slot(&key, &identity, &slate_id, PaymentStage::Standard1).checked()?;
-        let request = "BEGINSLATEPACK. original ENDSLATEPACK.";
-        let reply = "BEGINSLATEPACK. reply ENDSLATEPACK.";
-        assert_eq!(session.prepare_bound_reply(&dir, &key, &identity, &slate_id,
-            request, reply, Duration::from_secs(3600)).await, Ok(QueueWrite::Stored));
-        let now = Timestamp::now().as_secs();
-        assert_eq!(bound_reply_status(&dir, &key, &identity, &slate_id, request, now),
-            Ok(OutgoingStatus::Unacknowledged { delivery_window_expired: false }));
-        session.close().await;
-        let relay = FakeRelay { published: sent.clone(), acknowledge: acknowledgement.clone(),
-            ..Default::default() };
-        let client = ClientBuilder::new().websocket_transport(relay).build();
-        let session = ContactSession::connect_client(client, bob, alice.public_key(),
-            Url::parse("wss://relay.example").checked()?, Duration::from_secs(3)).await.checked()?;
-        assert_eq!(session.publish_bound_reply(&dir, &key, &identity, &slate_id,
-            "BEGINSLATEPACK. altered ENDSLATEPACK.", Duration::from_secs(3)).await,
-            Err(SessionError::StorageUnavailable));
-        assert!(sent.lock().checked()?.is_empty());
-        assert_eq!(session.prepare_bound_reply(&dir, &key, &identity, &slate_id,
-            request, reply, Duration::from_secs(3600)).await, Ok(QueueWrite::Indeterminate));
-        assert_eq!(session.retry_bound_reply(&dir, &key, &identity, &slate_id,
-            request, Duration::from_millis(100), Duration::from_millis(10), 2).await, Ok(Publication::Unknown));
-        acknowledgement.store(true, Ordering::SeqCst);
-        assert_eq!(session.retry_bound_reply(&dir, &key, &identity, &slate_id,
-            request, Duration::from_secs(3), Duration::from_millis(10), 2).await, Ok(Publication::RelayAccepted));
-        assert_eq!(sent.lock().checked()?.len(), 3);
-        assert_eq!(session.publish_bound_reply_redundantly(&dir, &key, &identity, &slate_id,
-            "BEGINSLATEPACK. altered ENDSLATEPACK.", Duration::from_secs(3)).await,
-            Err(SessionError::StorageUnavailable));
-        assert_eq!(session.publish_bound_reply_redundantly(&dir, &key, &identity, &slate_id,
-            request, Duration::from_secs(3)).await, Ok(Publication::RelayAccepted));
-        let copies = sent.lock().checked()?.clone();
-        assert_eq!(copies.len(), 4);
-        assert!(copies.windows(2).all(|pair| matches!(pair, [left, right] if left == right)));
-        assert_eq!(bound_reply_status(&dir, &key, &identity, &slate_id, request, now + 3601),
-            Ok(OutgoingStatus::RelayAccepted { delivery_window_expired: true }));
-        assert!(bound_reply_status(&dir, &key, &identity, &slate_id,
-            "BEGINSLATEPACK. altered ENDSLATEPACK.", now).is_err());
-        session.close().await;
-        std::fs::remove_dir_all(dir).checked()?;
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn expired_saved_payment_is_distinguished_from_unavailable_storage() -> TestResult {
-        use super::super::queue_record::{payment_operation_slot, Network, PaymentStage, QueueIdentity, QueueKey};
-        let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).checked()?.as_nanos();
-        let dir = std::env::temp_dir().join(format!("fly-expired-{}-{stamp}", std::process::id()));
-        std::fs::create_dir(&dir).checked()?;
-        let alice = Keys::generate();
-        let bob = Keys::generate();
-        let relay = FakeRelay::default();
-        let sent = relay.published.clone();
-        let client = ClientBuilder::new().websocket_transport(relay).build();
-        let session = ContactSession::connect_client(client, alice.clone(), bob.public_key(),
-            Url::parse("wss://relay.example").checked()?, Duration::from_secs(3)).await.checked()?;
-        let mut identity = QueueIdentity { network: Network::Floonet, wallet_id: [1;32], slot: [2;16],
-            sender: alice.public_key(), recipient: bob.public_key() };
-        let key = QueueKey::derive(&[3;32], &identity).checked()?;
-        let slate_id = [4;16];
-        let request = "BEGINSLATEPACK. request ENDSLATEPACK.";
-        let reply = "BEGINSLATEPACK. reply ENDSLATEPACK.";
-        assert_eq!(session.prepare_payment_stored_for(&dir, &key, &identity, reply, None, false,
-            Duration::from_secs(3)).await, Ok(QueueWrite::Stored));
-        identity.slot = payment_operation_slot(&key, &identity, &slate_id, PaymentStage::Standard1).checked()?;
-        assert_eq!(session.prepare_bound_reply(&dir, &key, &identity, &slate_id, request, reply,
-            Duration::from_secs(3)).await, Ok(QueueWrite::Stored));
-        tokio::time::sleep(Duration::from_secs(4)).await;
-        assert_eq!(session.publish_bound_reply(&dir, &key, &identity, &slate_id, request,
-            Duration::from_secs(1)).await, Err(SessionError::Expired));
-        assert_eq!(session.publish_bound_reply_redundantly(&dir, &key, &identity, &slate_id, request,
-            Duration::from_secs(1)).await, Err(SessionError::Expired));
-        identity.slot = [2;16];
-        assert_eq!(session.publish_stored(&dir, &key, &identity, Duration::from_secs(1)).await,
-            Err(SessionError::Expired));
-        assert_eq!(session.publish_stored_redundantly(&dir, &key, &identity, Duration::from_secs(1)).await,
-            Err(SessionError::Expired));
-        assert!(sent.lock().checked()?.is_empty());
-        session.close().await;
-        std::fs::remove_dir_all(dir).checked()?;
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn retry_worker_keeps_one_event_through_uncertain_sends_and_reconnect() -> TestResult {
-        use super::super::queue_record::{Network, QueueIdentity, QueueKey};
-        let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).checked()?.as_nanos();
-        let dir = std::env::temp_dir().join(format!("fly-retry-worker-{}-{stamp}", std::process::id()));
-        std::fs::create_dir(&dir).checked()?;
-        let alice = Keys::generate();
-        let bob = Keys::generate();
-        let identity = QueueIdentity { network: Network::Floonet, wallet_id: [1;32], slot: [2;16],
-            sender: alice.public_key(), recipient: bob.public_key() };
-        let key = QueueKey::derive(&[3;32], &identity).checked()?;
-        let relay = FakeRelay::default();
-        let sent = relay.published.clone();
-        let acknowledgement = relay.acknowledge.clone();
-        let client = ClientBuilder::new().websocket_transport(relay).build();
-        let session = ContactSession::connect_client(client, alice.clone(), bob.public_key(),
-            Url::parse("wss://relay.example").checked()?, Duration::from_secs(3)).await.checked()?;
-        assert_eq!(session.prepare_payment_stored(&dir, &key, &identity,
-            "BEGINSLATEPACK. synthetic ENDSLATEPACK.", None).await, Ok(QueueWrite::Stored));
-        assert_eq!(session.retry_stored(&dir, &key, &identity, Duration::from_millis(100),
-            Duration::from_millis(10), 2).await, Ok(Publication::Unknown));
-        assert_eq!(session.retry_stored(&dir, &key, &identity, Duration::from_millis(100),
-            Duration::from_millis(10), 0).await, Err(SessionError::InvalidInput));
-        session.close().await;
-        let relay = FakeRelay { published: sent.clone(), acknowledge: acknowledgement.clone(), ..Default::default() };
-        let client = ClientBuilder::new().websocket_transport(relay).build();
-        let session = ContactSession::connect_client(client, alice, bob.public_key(),
-            Url::parse("wss://relay.example").checked()?, Duration::from_secs(3)).await.checked()?;
-        acknowledgement.store(true, Ordering::SeqCst);
-        assert_eq!(session.retry_stored(&dir, &key, &identity, Duration::from_secs(3),
-            Duration::from_millis(10), 2).await, Ok(Publication::RelayAccepted));
-        let sent = sent.lock().checked()?.clone();
-        assert_eq!(sent.len(), 3);
-        assert!(sent.windows(2).all(|pair| matches!(pair, [left, right] if left == right)));
-        session.close().await;
-        std::fs::remove_dir_all(dir).checked()?;
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn explicit_second_relay_reuses_the_same_saved_event() -> TestResult {
-        use super::super::queue_record::{Network, QueueIdentity, QueueKey};
-        let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).checked()?.as_nanos();
-        let dir = std::env::temp_dir().join(format!("fly-redundant-{}-{stamp}", std::process::id()));
-        std::fs::create_dir(&dir).checked()?;
-        let alice = Keys::generate();
-        let bob = Keys::generate();
-        let identity = QueueIdentity { network: Network::Floonet, wallet_id: [1;32], slot: [2;16],
-            sender: alice.public_key(), recipient: bob.public_key() };
-        let key = QueueKey::derive(&[3;32], &identity).checked()?;
-        let first_relay = FakeRelay::default();
-        first_relay.acknowledge.store(true, Ordering::SeqCst);
-        let first_events = first_relay.published.clone();
-        let client = ClientBuilder::new().websocket_transport(first_relay).build();
-        let first = ContactSession::connect_client(client, alice.clone(), bob.public_key(),
-            Url::parse("wss://one.example").checked()?, Duration::from_secs(3)).await.checked()?;
-        assert_eq!(first.prepare_payment_stored(&dir, &key, &identity,
-            "BEGINSLATEPACK. synthetic ENDSLATEPACK.", None).await, Ok(QueueWrite::Stored));
-        assert_eq!(first.publish_stored(&dir, &key, &identity, Duration::from_secs(3)).await,
-            Ok(Publication::RelayAccepted));
-        first.close().await;
-
-        let second_relay = FakeRelay::default();
-        let second_ack = second_relay.acknowledge.clone();
-        let second_events = second_relay.published.clone();
-        let client = ClientBuilder::new().websocket_transport(second_relay).build();
-        let second = ContactSession::connect_client(client, alice, bob.public_key(),
-            Url::parse("wss://two.example").checked()?, Duration::from_secs(3)).await.checked()?;
-        assert_eq!(second.publish_stored_redundantly(&dir, &key, &identity, Duration::from_millis(100)).await,
-            Ok(Publication::Unknown));
-        second_ack.store(true, Ordering::SeqCst);
-        assert_eq!(second.publish_stored_redundantly(&dir, &key, &identity, Duration::from_secs(3)).await,
-            Ok(Publication::RelayAccepted));
-        let first_id = first_events.lock().checked()?.first().checked()?.clone();
-        let retried = second_events.lock().checked()?.clone();
-        assert_eq!(retried, vec![first_id.clone(), first_id]);
-        second.close().await;
-        std::fs::remove_dir_all(dir).checked()?;
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn payment_offline_window_is_bounded_and_survives_a_late_reopen() -> TestResult {
-        use super::super::queue_record::{Network, QueueIdentity, QueueKey};
-        let alice = Keys::generate();
-        let bob = Keys::generate();
-        let client = ClientBuilder::new().websocket_transport(FakeRelay::default()).build();
-        let session = ContactSession::connect_client(client, alice.clone(), bob.public_key(),
-            Url::parse("wss://relay.example").checked()?, Duration::from_secs(3)).await.checked()?;
-        let armor = "BEGINSLATEPACK. synthetic ENDSLATEPACK.";
-        assert!(matches!(session.prepare_payment_for(armor, None, false, Duration::ZERO).await,
-            Err(SessionError::InvalidInput)));
-        assert!(matches!(session.prepare_payment_for(armor, None, false, Duration::from_secs(604_801)).await,
-            Err(SessionError::InvalidInput)));
-        assert!(matches!(session.prepare_payment_for(armor, None, false, Duration::from_millis(1500)).await,
-            Err(SessionError::InvalidInput)));
-        let before = Timestamp::now().as_secs();
-        let prepared = session.prepare_payment_for(armor, None, false, Duration::from_secs(86_400)).await.checked()?;
-        assert!(prepared.expires_at >= before + 86_400);
-        let identity = QueueIdentity { network: Network::Floonet, wallet_id: [1;32], slot: [2;16],
-            sender: alice.public_key(), recipient: bob.public_key() };
-        let key = QueueKey::derive(&[3;32], &identity).checked()?;
-        let record = super::super::queue_record::seal(&key, &identity, &prepared, before).checked()?;
-        let reopened = super::super::queue_record::open(&key, &identity, &record, before + 3600).checked()?;
-        assert_eq!(reopened.event.id, prepared.event.id);
-        assert!(super::super::queue_record::open(&key, &identity, &record, prepared.expires_at).is_err());
-        session.close().await;
-        Ok(())
-    }
-
-    #[tokio::test]
     async fn prepares_payment_message_with_tags_without_claiming_slate_validity() -> TestResult {
         let alice = Keys::generate(); let bob = Keys::generate();
         let client = ClientBuilder::new().websocket_transport(FakeRelay::default()).build();
@@ -2171,49 +654,6 @@ mod tests {
         assert_eq!(protocol::extract_subject(&opened.rumor.tags).as_deref(), Some("memo"));
         assert!(opened.rumor.tags.iter().any(|tag| tag.as_slice().first().map(String::as_str) == Some("goblin")));
         assert!(prepared.expires_at > Timestamp::now().as_secs());
-        session.close().await;
-        Ok(())
-    }
-
-    #[cfg(windows)]
-    #[tokio::test]
-    async fn optional_text_history_is_stored_with_event_and_readable_after_expiry() -> TestResult {
-        use std::fs;
-        use super::super::queue_record::{Network, QueueIdentity, QueueKey};
-        let tmp = crate::synthetic_test_temp()?;
-        let mut random = [0u8; 16]; getrandom::getrandom(&mut random).checked()?;
-        let suffix: String = random.iter().map(|b| format!("{b:02x}")).collect();
-        let dir = tmp.join(format!("fly-outbox-history-synthetic-{suffix}")); fs::create_dir(&dir).checked()?;
-        let alice = Keys::generate(); let bob = Keys::generate();
-        let client = ClientBuilder::new().websocket_transport(FakeRelay::default()).build();
-        let session = ContactSession::connect_client(client, alice.clone(), bob.public_key(),
-            Url::parse("wss://relay.example").checked()?, Duration::from_secs(3)).await.checked()?;
-        let event = session.prepare_with_history("SYNTHETIC_OUTGOING_HISTORY").await.checked()?;
-        let identity = QueueIdentity { network:Network::Floonet, wallet_id:[7;32], slot:[3;16],
-            sender:alice.public_key(), recipient:bob.public_key() };
-        let key = QueueKey::derive(&[9;32], &identity).checked()?;
-        super::super::queue_store::persist(&dir, &key, &identity, &event, Timestamp::now().as_secs()).checked()?;
-        let restored = super::super::queue_store::load_history(&dir, &key, &identity).checked()?;
-        assert_eq!(restored.text(), "SYNTHETIC_OUTGOING_HISTORY");
-        assert_eq!(restored.event_id, event.event.id);
-        assert!(super::super::queue_store::load(&dir, &key, &identity, event.expires_at).is_err());
-        let path = dir.join(format!("out-{}.flyq", identity.slot.iter().map(|b| format!("{b:02x}")).collect::<String>()));
-        let bytes = fs::read(path).checked()?;
-        assert!(!bytes.windows(b"SYNTHETIC_OUTGOING_HISTORY".len()).any(|s| s == b"SYNTHETIC_OUTGOING_HISTORY"));
-        let armor = "BEGINSLATEPACK. synthetic ENDSLATEPACK.";
-        let payment_identity = QueueIdentity { slot:[4;16], ..identity };
-        let payment_key = QueueKey::derive(&[9;32], &payment_identity).checked()?;
-        assert_eq!(session.prepare_payment_stored_with_history(&dir, &payment_key, &payment_identity, armor, None).await,
-            Ok(QueueWrite::Stored));
-        let payment = super::super::queue_store::load_history(&dir, &payment_key, &payment_identity).checked()?;
-        assert_eq!(protocol::extract_slatepack(payment.text()).as_deref(), Some(armor));
-        assert!(super::super::queue_store::load(&dir, &payment_key, &payment_identity,
-            Timestamp::now().as_secs() + 3600).is_err());
-        let transient_identity = QueueIdentity { slot:[5;16], ..identity };
-        let transient_key = QueueKey::derive(&[9;32], &transient_identity).checked()?;
-        assert_eq!(session.prepare_payment_stored(&dir, &transient_key, &transient_identity, armor, None).await,
-            Ok(QueueWrite::Stored));
-        assert!(super::super::queue_store::load_history(&dir, &transient_key, &transient_identity).is_err());
         session.close().await;
         Ok(())
     }
@@ -2284,128 +724,6 @@ mod tests {
         Ok(())
     }
 
-    #[cfg(windows)]
-    #[tokio::test]
-    async fn inbox_reopen_child() -> TestResult {
-        use std::{fs, os::windows::fs::MetadataExt, path::PathBuf};
-        use super::super::queue_record::{Network, QueueIdentity, QueueKey};
-        let Some(dir) = std::env::var_os("FLY_RESEARCH_INBOX_CHILD") else { return Ok(()); };
-        let dir = PathBuf::from(dir);
-        let tmp = crate::synthetic_test_temp()?;
-        assert_eq!(fs::canonicalize(dir.parent().checked()?).checked()?, fs::canonicalize(&tmp).checked()?);
-        assert_eq!(fs::symlink_metadata(&dir).checked()?.file_attributes() & 0x400, 0);
-        assert!(dir.file_name().checked()?.to_string_lossy().starts_with("fly-inbox-synthetic-"));
-        let alice = Keys::parse(&"01".repeat(32)).checked()?; let bob = Keys::parse(&"02".repeat(32)).checked()?;
-        let expected = EventId::parse(&std::env::var("FLY_RESEARCH_INBOX_EVENT").checked()?).checked()?;
-        let slots = super::super::queue_store::discover_incoming(&dir).checked()?;
-        assert_eq!(slots.len(), 1);
-        let slot = *slots.first().checked()?;
-        assert_eq!(slot, expected.as_bytes()[..16]);
-        let identity = QueueIdentity { network: Network::Floonet, wallet_id: [7; 32], slot,
-            sender: alice.public_key(), recipient: bob.public_key() };
-        let key = QueueKey::derive(&[9; 32], &identity).checked()?;
-        let client = ClientBuilder::new().websocket_transport(FakeRelay::default()).build();
-        let session = ContactSession::connect_client(client, bob, alice.public_key(),
-            Url::parse("wss://relay.example").checked()?, Duration::from_secs(3)).await.checked()?;
-        let restored = session.restore_discovered(&dir, &key, &identity).await.checked()?;
-        assert_eq!(restored.envelope_id(), expected);
-        assert_eq!(restored.rumor().content, "INBOX_SYNTHETIC_PRIVATE");
-        session.close().await;
-        Ok(())
-    }
-
-    #[cfg(windows)]
-    #[tokio::test]
-    async fn pending_inbox_survives_new_session_and_refuses_tampering() -> TestResult {
-        use std::fs;
-        use super::super::queue_record::{Network, QueueIdentity, QueueKey};
-        let tmp = crate::synthetic_test_temp()?;
-        let mut random = [0u8; 16]; getrandom::getrandom(&mut random).checked()?;
-        let suffix: String = random.iter().map(|b| format!("{b:02x}")).collect();
-        let dir = tmp.join(format!("fly-inbox-synthetic-{suffix}")); fs::create_dir(&dir).checked()?;
-        let alice = Keys::parse(&"01".repeat(32)).checked()?; let bob = Keys::parse(&"02".repeat(32)).checked()?; let other = Keys::generate();
-        let event = super::super::wrapv3::wrap(&alice, &bob.public_key(), "INBOX_SYNTHETIC_PRIVATE".to_owned(), vec![]).checked()?;
-        let expected = event.id;
-        let relay = FakeRelay { backlog: vec![event], ..Default::default() };
-        let client = ClientBuilder::new().websocket_transport(relay).build();
-        let mut session = ContactSession::connect_client(client, bob.clone(), alice.public_key(),
-            Url::parse("wss://relay.example").checked()?, Duration::from_secs(3)).await.checked()?;
-        let message = session.receive_pending(Duration::from_secs(3)).await.checked()?;
-        let identity = QueueIdentity { network: Network::Floonet, wallet_id: [7; 32], slot: message.storage_slot(),
-            sender: alice.public_key(), recipient: bob.public_key() };
-        let key = QueueKey::derive(&[9; 32], &identity).checked()?;
-        let mut wrong = identity; wrong.sender = other.public_key();
-        assert_eq!(session.persist_pending_and_acknowledge(&dir, &key, &wrong), Err(SessionError::InvalidInput));
-        assert_eq!(session.receive_pending(Duration::from_secs(3)).await.checked()?.envelope_id(), expected);
-        assert_eq!(session.persist_pending(&dir, &key, &identity), Ok(QueueWrite::Stored));
-        assert_eq!(session.persist_pending_and_acknowledge(&dir, &key, &identity), Ok(QueueWrite::Indeterminate));
-        assert_eq!(session.receive_pending(Duration::from_secs(3)).await.checked()?.envelope_id(), expected);
-        let filename: String = identity.slot.iter().map(|b| format!("{b:02x}")).collect();
-        let path = dir.join(format!("in-{filename}.flyi"));
-        let bytes = fs::read(&path).checked()?;
-        assert!(!bytes.windows(b"INBOX_SYNTHETIC_PRIVATE".len()).any(|v| v == b"INBOX_SYNTHETIC_PRIVATE"));
-        let wrong_key = QueueKey::derive(&[8; 32], &identity).checked()?;
-        assert!(session.reconcile_pending_and_acknowledge(&dir, &wrong_key, &identity).await.is_err());
-        assert_eq!(session.receive_pending(Duration::from_secs(3)).await.checked()?.envelope_id(), expected);
-        assert_eq!(session.reconcile_pending_and_acknowledge(&dir, &key, &identity).await, Ok(()));
-        assert!(session.uncommitted.is_none());
-        session.close().await;
-        let mut child = std::process::Command::new(std::env::current_exe().checked()?)
-            .args(["nostr::contact_session::tests::inbox_reopen_child", "--exact", "--test-threads=1"])
-            .env("FLY_RESEARCH_INBOX_CHILD", &dir).env("FLY_RESEARCH_INBOX_EVENT", expected.to_string())
-            .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped())
-            .spawn().checked()?;
-        let deadline = std::time::Instant::now() + Duration::from_secs(20);
-        loop {
-            if child.try_wait().checked()?.is_some() { break; }
-            if std::time::Instant::now() >= deadline { let _ = child.kill(); let _ = child.wait(); return Err(TestFailure::new("synthetic inbox child timed out")); }
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        let output = child.wait_with_output().checked()?;
-        assert!(output.status.success());
-        assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"));
-        let client = ClientBuilder::new().websocket_transport(FakeRelay::default()).build();
-        let restored_session = ContactSession::connect_client(client, bob, alice.public_key(),
-            Url::parse("wss://relay.example").checked()?, Duration::from_secs(3)).await.checked()?;
-        let restored = restored_session.restore_received(&dir, &key, &identity, expected).await.checked()?;
-        assert_eq!(restored.envelope_id(), expected);
-        assert_eq!(restored.rumor().content, "INBOX_SYNTHETIC_PRIVATE");
-        let wrong_key = QueueKey::derive(&[8; 32], &identity).checked()?;
-        assert!(restored_session.restore_received(&dir, &wrong_key, &identity, expected).await.is_err());
-        let mut damaged = bytes; *damaged.last_mut().checked()? ^= 1; fs::write(path, damaged).checked()?;
-        assert!(restored_session.restore_received(&dir, &key, &identity, expected).await.is_err());
-        restored_session.close().await;
-        Ok(())
-    }
-
-    #[cfg(windows)]
-    #[tokio::test]
-    async fn persist_then_acknowledge_keeps_only_successful_commit() -> TestResult {
-        use std::fs;
-        use super::super::queue_record::{Network, QueueIdentity, QueueKey};
-        let tmp = crate::synthetic_test_temp()?;
-        let mut random = [0u8; 16]; getrandom::getrandom(&mut random).checked()?;
-        let suffix: String = random.iter().map(|b| format!("{b:02x}")).collect();
-        let dir = tmp.join(format!("fly-inbox-ack-synthetic-{suffix}")); fs::create_dir(&dir).checked()?;
-        let alice = Keys::generate(); let bob = Keys::generate();
-        let event = super::super::wrapv3::wrap(&alice, &bob.public_key(), "SYNTHETIC".to_owned(), vec![]).checked()?;
-        let id = event.id;
-        let client = ClientBuilder::new().websocket_transport(FakeRelay { backlog: vec![event], ..Default::default() }).build();
-        let mut session = ContactSession::connect_client(client, bob.clone(), alice.public_key(),
-            Url::parse("wss://relay.example").checked()?, Duration::from_secs(3)).await.checked()?;
-        let message = session.receive_pending(Duration::from_secs(3)).await.checked()?;
-        let identity = QueueIdentity { network:Network::Floonet, wallet_id:[7;32], slot:message.storage_slot(),
-            sender:alice.public_key(), recipient:bob.public_key() };
-        let key = QueueKey::derive(&[9;32], &identity).checked()?;
-        assert_eq!(session.persist_pending_and_acknowledge(&dir, &key, &identity), Ok(QueueWrite::Stored));
-        assert!(session.uncommitted.is_none());
-        assert!(session.seen.contains(&id));
-        assert_eq!(session.restore_received(&dir, &key, &identity, id).await.checked()?.envelope_id(), id);
-        assert_eq!(session.persist_pending_and_acknowledge(&dir, &key, &identity), Err(SessionError::InvalidInput));
-        session.close().await;
-        Ok(())
-    }
-
     #[tokio::test]
     async fn oversized_backlog_does_not_produce_a_ready_session() -> TestResult {
         let alice = Keys::generate(); let bob = Keys::generate();
@@ -2427,61 +745,13 @@ mod tests {
         let session = ContactSession::connect_client(client, alice, bob.public_key(),
             Url::parse("wss://relay.example").checked()?, Duration::from_secs(3)).await.checked()?;
         let prepared = session.prepare("synthetic").await.checked()?;
-        assert_eq!(session.publish(&prepared, Duration::from_millis(100)).await, Ok(Publication::Unknown));
+        assert_eq!({ let (_, json, deadline) = prepared.envelope(); session.publish_envelope(&json, deadline, Duration::from_millis(100)).await }, Ok(Publication::Unknown));
         ack.store(true, Ordering::SeqCst);
-        assert_eq!(session.publish(&prepared, Duration::from_secs(3)).await, Ok(Publication::RelayAccepted));
+        assert_eq!({ let (_, json, deadline) = prepared.envelope(); session.publish_envelope(&json, deadline, Duration::from_secs(3)).await }, Ok(Publication::RelayAccepted));
         let ids = ids.lock().checked()?;
         assert_eq!(ids.len(), 2);
         assert_eq!(ids.first().checked()?, ids.get(1).checked()?);
         drop(ids);
-        session.close().await;
-        Ok(())
-    }
-
-    #[cfg(windows)]
-    #[tokio::test]
-    async fn stored_send_refuses_missing_wrong_identity_and_corruption_before_network() -> TestResult {
-        use std::fs;
-        use super::super::{queue_record::{Network, QueueIdentity, QueueKey}, queue_store};
-        let tmp = crate::synthetic_test_temp()?;
-        let mut random = [0u8; 16]; getrandom::getrandom(&mut random).checked()?;
-        let suffix: String = random.iter().map(|b| format!("{b:02x}")).collect();
-        let dir = tmp.join(format!("fly-queue-session-test-{suffix}")); fs::create_dir(&dir).checked()?;
-        let alice = Keys::generate(); let bob = Keys::generate();
-        let identity = QueueIdentity { network: Network::Floonet, wallet_id: [7; 32], slot: [3; 16],
-            sender: alice.public_key(), recipient: bob.public_key() };
-        let key = QueueKey::derive(&[9; 32], &identity).checked()?;
-        let relay = FakeRelay::default();
-        let ack = relay.acknowledge.clone();
-        let ids = relay.published.clone();
-        let client = ClientBuilder::new().websocket_transport(relay).build();
-        let session = ContactSession::connect_client(client, alice, bob.public_key(),
-            Url::parse("wss://relay.example").checked()?, Duration::from_secs(3)).await.checked()?;
-        let wait = Duration::from_secs(3);
-        assert_eq!(session.publish_stored(&dir, &key, &identity, wait).await, Err(SessionError::StorageUnavailable));
-        assert!(ids.lock().checked()?.is_empty());
-        let armor = "BEGINSLATEPACK. synthetic ENDSLATEPACK.";
-        assert_eq!(session.prepare_payment_stored(&dir, &key, &identity, "bad armor", None).await, Err(SessionError::InvalidInput));
-        assert_eq!(session.prepare_payment_stored(&dir, &key, &identity, armor, Some("memo")).await, Ok(QueueWrite::Stored));
-        let original = queue_store::load(&dir, &key, &identity, Timestamp::now().as_secs()).checked()?.event.id;
-        assert_eq!(session.prepare_payment_stored(&dir, &key, &identity, armor, Some("other")).await, Ok(QueueWrite::Indeterminate));
-        assert_eq!(queue_store::load(&dir, &key, &identity, Timestamp::now().as_secs()).checked()?.event.id, original);
-        assert!(ids.lock().checked()?.is_empty(), "preparation must not publish");
-        let mut wrong = identity; wrong.recipient = Keys::generate().public_key();
-        assert_eq!(session.publish_stored(&dir, &key, &wrong, wait).await, Err(SessionError::InvalidInput));
-        assert!(ids.lock().checked()?.is_empty());
-        assert_eq!(session.publish_stored(&dir, &key, &identity, Duration::from_millis(100)).await, Ok(Publication::Unknown));
-        assert_eq!(ids.lock().checked()?.as_slice(), [original.to_string()]);
-        ack.store(true, Ordering::SeqCst);
-        assert_eq!(session.publish_stored(&dir, &key, &identity, wait).await, Ok(Publication::RelayAccepted));
-        assert_eq!(session.publish_stored(&dir, &key, &identity, wait).await, Ok(Publication::RelayAccepted));
-        assert_eq!(ids.lock().checked()?.as_slice(), [original.to_string(), original.to_string()],
-            "only the saved event may be retried; an acknowledged event must not be republished");
-        let path = dir.join(format!("out-{}.flyq", "03".repeat(16)));
-        let mut bytes = fs::read(&path).checked()?; *bytes.last_mut().checked()? ^= 1;
-        fs::write(path, bytes).checked()?;
-        assert_eq!(session.publish_stored(&dir, &key, &identity, wait).await, Err(SessionError::StorageUnavailable));
-        assert_eq!(ids.lock().checked()?.len(), 2);
         session.close().await;
         Ok(())
     }
@@ -2562,7 +832,10 @@ mod tests {
             .tag(Tag::expiration(Timestamp::from(now + 60))).sign_with_keys(&alice).checked()?;
         assert_eq!(session.publish_envelope(&plain.as_json(), deadline, wait).await, Err(SessionError::InvalidInput));
         // a gift wrap with anything more on it than its addressee is not ours
-        let marked = session.prepare("hello").await.checked()?.envelope().1;
+        let rumor = EventBuilder::new(Kind::PrivateDirectMessage, "hello")
+            .tag(Tag::public_key(bob.public_key())).build(alice.public_key());
+        let marked = EventBuilder::gift_wrap(&alice, &bob.public_key(), rumor, [Tag::expiration(Timestamp::from(now + 60))])
+            .await.checked()?.as_json();
         assert!(marked.contains("expiration"));
         assert_eq!(session.publish_envelope(&marked, deadline, wait).await, Err(SessionError::InvalidInput));
         // past the deadline the caller kept, nothing is sent

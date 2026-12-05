@@ -18,10 +18,10 @@
 
 pub mod store;
 
-use fly_nostr_research::nostr::contact_session::{
+use fly_nostr::nostr::contact_session::{
     seal_chat, seal_payment, ContactSession, Note, Publication, SessionError,
 };
-use fly_nostr_research::nostr::protocol;
+use fly_nostr::nostr::protocol;
 use fly_paycore_mailbox::{Envelope, Incoming, Mailbox, Published, MAX_MESSAGE_LEN, MESSAGE_PREFIX};
 use nostr_sdk::{Event, EventId, JsonUtil, Keys, PublicKey, Timestamp};
 use std::collections::{BTreeMap, BTreeSet};

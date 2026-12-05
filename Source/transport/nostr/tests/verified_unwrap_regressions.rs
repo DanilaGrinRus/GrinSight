@@ -5,7 +5,7 @@
 mod checked;
 use checked::{Checked, TestFailure, TestResult};
 
-use fly_nostr_research::nostr::verified_unwrap::unwrap_from_contact;
+use fly_nostr::nostr::verified_unwrap::unwrap_from_contact;
 use nostr_sdk::{
     nips::nip44::{self as nip44v2, Version}, Event, EventBuilder, EventId, JsonUtil, Keys,
     Kind, PublicKey, Tag, UnsignedEvent,

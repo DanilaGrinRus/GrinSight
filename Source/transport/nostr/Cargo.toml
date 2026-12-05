@@ -1,5 +1,5 @@
 [package]
-name = "fly-nostr-research"
+name = "fly-nostr"
 version = "0.1.0"
 edition = "2021"
 publish = false
@@ -9,7 +9,6 @@ publish = false
 [workspace]
 
 [features]
-messaging-identity-research = ["nostr-sdk/nip49", "dep:rand_chacha", "dep:rand_core"]
 # A session constructor that connects without Tor, to a numeric loopback
 # address only. For tests of code built on sessions; it cannot reach a relay
 # on the network.
@@ -25,8 +24,6 @@ chacha20poly1305 = "=0.10.1"
 hkdf = "=0.12.4"
 sha2 = "=0.10.9"
 getrandom = "0.2"
-rand_chacha = { version = "=0.3.1", optional = true }
-rand_core = { version = "=0.6.4", optional = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 fly-tor = { path = "../tor" }

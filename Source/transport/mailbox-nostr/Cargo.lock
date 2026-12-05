@@ -1365,7 +1365,7 @@ name = "fly-mailbox-nostr"
 version = "0.1.0"
 dependencies = [
  "chacha20poly1305",
- "fly-nostr-research",
+ "fly-nostr",
  "fly-paycore-mailbox",
  "fly-paycore-mailbox-pipe",
  "fly-tor",
@@ -1381,7 +1381,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "fly-nostr-research"
+name = "fly-nostr"
 version = "0.1.0"
 dependencies = [
  "async-wsocket",

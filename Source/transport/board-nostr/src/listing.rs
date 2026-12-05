@@ -1,6 +1,6 @@
 //! Build and verify NIP-99 listings. Rendering uses only sanitized text.
 use fly_board_pow::{leading_zero_bits, mine, nonce_tag, EventTemplate};
-use fly_nostr_research::nostr::sanitize::is_display_dangerous;
+use fly_nostr::nostr::sanitize::is_display_dangerous;
 use fly_paycore_board_pipe::{
     listing_warning, location_tag, valid_listing_tag, Category, Draft, Listing, LISTING_SECS,
     MAX_EVENT, MAX_LISTING_TEXT, PROOF_BITS,
@@ -26,7 +26,7 @@ pub(crate) fn display(raw: &str, max: usize) -> String {
 }
 
 fn oneline(raw: &str, max: usize) -> String {
-    fly_nostr_research::nostr::sanitize::sanitize_name(raw, max).unwrap_or_default()
+    fly_nostr::nostr::sanitize::sanitize_name(raw, max).unwrap_or_default()
 }
 
 pub(crate) fn hex(bytes: &[u8]) -> String {

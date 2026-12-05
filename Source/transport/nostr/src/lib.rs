@@ -1,38 +1,19 @@
-//! Isolated Goblin message-format research; not a Nostr wallet or transport.
-//! The upstream modules have not been changed and retain their own tests.
-//! Includes upstream gift-wrap research, but is not a usable messenger.
-//! No delivery, identity or Slatepack validity is established here.
+//! GrinSight's Nostr delivery core: sessions with one contact over a relay
+//! (`contact_session`), the Goblin message format (`protocol`, `wrapv3`),
+//! checks of what a contact sent (`verified_unwrap`, `sanitize`) and the Tor
+//! route to a relay (`tor_transport`). The mail and board processes build on
+//! it; where messages are kept is theirs to decide.
 
 #[cfg(test)]
 #[path = "../../../test-support/checked.rs"]
 mod checked;
 
-#[cfg(all(test, windows))]
-fn synthetic_test_temp() -> checked::TestResult<std::path::PathBuf> {
-    use checked::Checked;
-    use std::os::windows::fs::MetadataExt;
-
-    let temp = std::env::temp_dir();
-    let metadata = std::fs::symlink_metadata(&temp).checked()?;
-    assert!(metadata.is_dir() && metadata.file_attributes() & 0x400 == 0);
-    std::fs::canonicalize(temp).checked()
-}
 
 pub mod nostr {
     #[cfg(not(target_arch = "wasm32"))]
     pub mod tor_transport;
     #[cfg(not(target_arch = "wasm32"))]
     pub mod contact_session;
-    #[cfg(not(target_arch = "wasm32"))]
-    pub mod queue_record;
-    #[cfg(any(windows, target_os = "linux", target_os = "android"))]
-    pub mod contact_book_research;
-    #[cfg(all(any(windows, target_os = "linux", target_os = "android"), feature = "messaging-identity-research"))]
-    pub mod messaging_identity_research;
-    #[cfg(any(windows, target_os = "linux", target_os = "android"))]
-    pub mod queue_store;
-    #[cfg(any(windows, target_os = "linux", target_os = "android"))]
-    pub mod outgoing_resume_research;
     pub mod verified_unwrap;
     pub mod protocol;
     pub mod sanitize;

@@ -12,7 +12,7 @@ mod tests;
 #[cfg(all(feature = "loopback-test", not(debug_assertions)))]
 compile_error!("The board loopback test transport requires a debug build");
 
-use fly_nostr_research::nostr::{tor_transport, verified_unwrap::unwrap_verified_sender};
+use fly_nostr::nostr::{tor_transport, verified_unwrap::unwrap_verified_sender};
 use fly_paycore_board_pipe::{
     Config, Delivery, Edit, ErrorCode, Key, Listing, Message, MessageKind, Request, Response, Route,
     MAX_EVENT, MAX_FEED, PAGE_SIZE, REPLY_WINDOW, WIDE_SECS,
