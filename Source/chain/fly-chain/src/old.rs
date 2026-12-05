@@ -139,6 +139,14 @@ struct Unspent {
     all: Vec<(u64, [u8; 33], bool)>,
 }
 
+impl Unspent {
+    /// Those between the positions `first` and `last`, both included.
+    fn between(&self, first: u64, last: u64) -> Vec<(u64, [u8; 33], bool)> {
+        let from = self.all.partition_point(|(pos, _, _)| *pos < first);
+        self.all.get(from..).unwrap_or_default().iter().take_while(|(pos, _, _)| *pos <= last).copied().collect()
+    }
+}
+
 /// The pieces held for the wallet and the requests for more.
 #[derive(Default)]
 pub struct Old {
@@ -414,7 +422,12 @@ impl Old {
         // been spent since the archive header is not among the unspent
         // any more, and its proof is dropped.
         let (first, last) = id.segment_pos_range(at.header.output_mmr_size);
-        let unspent = live.unspent_between(first, last);
+        let pieces = at.pieces;
+        let size = at.header.output_mmr_size;
+        let before = at.header.height;
+        // 0.5.2: the unspent outputs in MMR order, worked out once for each
+        // block applied rather than once for each segment that comes
+        let unspent = self.sorted_unspent(live).between(first, last);
         let mut proofs = proofs.into_iter().peekable();
         let mut outputs = Vec::new();
         for (pos, commit, coinbase) in unspent {
@@ -433,12 +446,12 @@ impl Old {
         let first_piece = if id.height == 12 { id.idx.saturating_mul(2) } else { id.idx };
         let count = if id.height == 12 { 2 } else { 1 };
         let mut outputs = outputs.into_iter().peekable();
-        for piece in (first_piece..first_piece.saturating_add(count)).take_while(|p| *p < at.pieces) {
+        for piece in (first_piece..first_piece.saturating_add(count)).take_while(|p| *p < pieces) {
             let single = SegmentIdentifier {
                 height: SEGMENT_HEIGHT,
                 idx: piece,
             };
-            let (_, end) = single.segment_pos_range(at.header.output_mmr_size);
+            let (_, end) = single.segment_pos_range(size);
             let mut part = Vec::new();
             while let Some(item) = outputs.next_if(|item| item.pos <= end) {
                 part.push(item);
@@ -446,12 +459,22 @@ impl Old {
             self.held.insert(
                 piece,
                 Piece {
-                    before: at.header.height,
+                    before,
                     outputs: part,
                 },
             );
         }
         Came::Taken
+    }
+
+    /// Everything unspent in `live`, in the order of the output MMR: kept
+    /// while no block is applied, worked out again after one.
+    fn sorted_unspent(&mut self, live: &Live) -> &Unspent {
+        let tip = live.header().hash();
+        if self.unspent.as_ref().is_some_and(|unspent| unspent.at != tip) {
+            self.unspent = None;
+        }
+        self.unspent.get_or_insert_with(|| Unspent { at: tip, all: live.unspent_between(0, u64::MAX) })
     }
 
     /// The wallet asks for `piece`. It is given if it is held: of its
@@ -541,30 +564,18 @@ impl Old {
             idx: piece,
         };
         let (first, last) = id.segment_pos_range(at.header.output_mmr_size);
-        let tip = live.header().hash();
-        let unspent = match self.unspent.take().filter(|unspent| unspent.at == tip) {
-            Some(unspent) => unspent,
-            // the order of the output MMR, once for every block applied
-            None => Unspent {
-                at: tip,
-                all: live.unspent_between(0, u64::MAX),
-            },
-        };
-        let from = unspent.all.partition_point(|(pos, _, _)| *pos < first);
-        let outputs = unspent
-            .all
-            .get(from..)
-            .unwrap_or_default()
-            .iter()
-            .take_while(|(pos, _, _)| *pos <= last)
+        let (before, pieces) = (at.header.height, at.pieces);
+        let outputs = self
+            .sorted_unspent(live)
+            .between(first, last)
+            .into_iter()
             .map(|(pos, commit, coinbase)| OutputFact {
-                commit: *commit,
+                commit,
                 proof: Vec::new(),
-                pos: *pos,
-                coinbase: *coinbase,
+                pos,
+                coinbase,
             })
             .collect();
-        self.unspent = Some(unspent);
         let old = OldOutputs {
             outputs,
             bare: true,
@@ -572,9 +583,9 @@ impl Old {
                 height: live.header().height,
                 hash: hash_bytes(live.header()),
             },
-            before: at.header.height,
-            next: piece.checked_add(1).filter(|next| *next < at.pieces),
-            pieces: at.pieces,
+            before,
+            next: piece.checked_add(1).filter(|next| *next < pieces),
+            pieces,
         };
         old.answers_since(piece).then_some(old).ok_or(Unknown)
     }

@@ -66,7 +66,9 @@ const DELIVERY_SLICE: Duration = Duration::from_secs(2);
 /// does not keep the interface waiting.
 pub const MAX_CHAIN_STEPS: usize = 64;
 /// Most pieces of the old outputs read in one `paycore.chain.sync`.
-pub const MAX_OLD_PIECES: usize = 64;
+/// 0.5.2: empty pieces come at once, without the network, so a round may
+/// read many; the round's time budget still bounds it.
+pub const MAX_OLD_PIECES: usize = 256;
 /// Time one sync round may spend waiting for the next verified block or
 /// starting more work before returning to queued wallet requests.
 pub const CHAIN_SYNC_BUDGET: Duration = Duration::from_millis(300);
