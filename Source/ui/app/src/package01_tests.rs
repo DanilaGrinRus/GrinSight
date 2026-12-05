@@ -308,6 +308,12 @@ fn output_rescan_is_by_the_balance_and_requires_confirmation() -> Result<(), Box
     by_id(&app, "BalanceCard::find-outputs")?.invoke_accessible_default_action();
     assert_eq!(app.get_sheet(), 22);
     assert_eq!(started.get(), 0);
+    app.set_live(false);
+    let offline = by_id(&app, "OutputScanSheet::start-scan")?;
+    assert_eq!(offline.accessible_enabled(), Some(false));
+    offline.invoke_accessible_default_action();
+    assert_eq!(started.get(), 0);
+    app.set_live(true);
     app.set_checkpoint_file_action(2);
     let start = by_id(&app, "OutputScanSheet::start-scan")?;
     assert_eq!(start.accessible_enabled(), Some(false));

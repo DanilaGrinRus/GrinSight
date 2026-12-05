@@ -32,6 +32,12 @@ export struct OpLine {
     incoming: bool,
     // the contact it went to, when the wallet knows one
     contact: string,
+    kernel-excess: string,
+    slate-id: string,
+    operation-id: string,
+    output-commit: string,
+    fee: string,
+    seen-by: string,
     cancelled: bool,
     // An unsigned payment which the owner can cancel.
     cancel: bool,
@@ -621,9 +627,34 @@ export component ChatWindow inherits Window {
 }
 
 // Every payment, newest first.
+// The action lives behind the labels so a Slatepack or cancel button takes its own click.
+component PaymentRowAction inherits Rectangle {
+    in property <string> label;
+    callback open();
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.open(); }
+    forward-focus: row-focus;
+    background: row-touch.has-hover || row-focus.has-focus ? Theme.soft : transparent;
+    border-color: row-focus.has-focus ? Theme.accent : transparent;
+    border-width: 1px;
+    row-focus := FocusScope {
+        key-pressed(event) => {
+            if event.text == " " || event.text == "\n" { root.open(); return accept; }
+            reject
+        }
+    }
+    row-touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { row-focus.focus(); root.open(); }
+    }
+    @children
+}
+
 export component OpsPage inherits Rectangle {
     in property <string> cancel-error;
     in property <bool> stale;
+    callback detail(int);
     in property <bool> embedded: false;
     in property <[OpLine]> ops;
     in property <string> app-version;
@@ -770,43 +801,51 @@ export component OpsPage inherits Rectangle {
                         alignment: start;
                         if root.ops.length == 0: Muted { text: root.hidden-count > 0 ? @tr("Everything is hidden") : @tr("No payments yet"); }
                         for op[i] in root.ops: VerticalLayout {
-                            if root.seen(op) && root.wide: wide-operation := HorizontalLayout {
-                                padding-top: 7px;
-                                padding-bottom: 7px;
-                                spacing: 12px;
+                            if root.seen(op) && root.wide: wide-operation := PaymentRowAction {
+                                label: op.who + " " + op.amount;
+                                open => { root.detail(i); }
                                 HorizontalLayout {
-                                    width: 190px;
-                                    spacing: 8px;
-                                    VerticalLayout { alignment: center; OperationGlyph { incoming: op.incoming; cancelled: op.cancelled; tone: op.tone; } }
-                                    Text { text: op.who; color: Theme.text; font-size: 14px; font-weight: 600; horizontal-stretch: 1; min-width: 0px; overflow: elide; vertical-alignment: center; }
-                                }
-                                Text { text: op.sub; color: !op.cancelled && op.tone == 2 ? Theme.warn : Theme.muted; font-size: 14px; wrap: word-wrap; horizontal-stretch: 1; min-width: 80px; preferred-width: 80px; vertical-alignment: center; }
-                                Text { text: op.block; color: Theme.muted; font-size: 13px; width: 96px; horizontal-alignment: right; vertical-alignment: center; }
-                                Text { text: op.amount; font-family: "DejaVu Sans Mono"; font-size: 14px; font-weight: 700; width: 150px; horizontal-alignment: right; vertical-alignment: center; color: op.cancelled ? Theme.muted : op.tone == 1 ? Theme.accent : op.tone == 2 ? Theme.warn : Theme.text; }
-                                Rectangle {
-                                    width: 40px;
-                                    if op.show: IconBtn {
-                                        sign: Icons.file-text;
-                                        says: @tr("Show the Slatepack text");
-                                        y: (parent.height - self.height) / 2;
-                                        clicked => { root.show(i); }
+                                    padding-top: 7px;
+                                    padding-bottom: 7px;
+                                    spacing: 12px;
+                                    HorizontalLayout {
+                                        width: 190px;
+                                        spacing: 8px;
+                                        VerticalLayout { alignment: center; OperationGlyph { incoming: op.incoming; cancelled: op.cancelled; tone: op.tone; } }
+                                        Text { text: op.who; color: Theme.text; font-size: 14px; font-weight: 600; horizontal-stretch: 1; min-width: 0px; overflow: elide; vertical-alignment: center; }
+                                    }
+                                    Text { text: op.sub; color: !op.cancelled && op.tone == 2 ? Theme.warn : Theme.muted; font-size: 14px; wrap: word-wrap; horizontal-stretch: 1; min-width: 80px; preferred-width: 80px; vertical-alignment: center; }
+                                    Text { text: op.block; color: Theme.muted; font-size: 13px; width: 96px; horizontal-alignment: right; vertical-alignment: center; }
+                                    Text { text: op.amount; font-family: "DejaVu Sans Mono"; font-size: 14px; font-weight: 700; width: 150px; horizontal-alignment: right; vertical-alignment: center; color: op.cancelled ? Theme.muted : op.tone == 1 ? Theme.accent : op.tone == 2 ? Theme.warn : Theme.text; }
+                                    Rectangle {
+                                        width: 40px;
+                                        if op.show: IconBtn {
+                                            sign: Icons.file-text;
+                                            says: @tr("Show the Slatepack text");
+                                            y: (parent.height - self.height) / 2;
+                                            clicked => { root.show(i); }
+                                        }
                                     }
                                 }
                             }
                             if root.seen(op) && root.wide && op.cancel: HorizontalLayout { padding-left: 198px; padding-bottom: 7px; alignment: start; OpCancelLine { index: i; } }
-                            if root.seen(op) && !root.wide: narrow-operation := VerticalLayout {
-                                padding-top: 8px;
-                                padding-bottom: 8px;
-                                spacing: 4px;
-                                HorizontalLayout {
-                                    spacing: 8px;
-                                    OperationGlyph { incoming: op.incoming; cancelled: op.cancelled; tone: op.tone; }
-                                    Text { text: op.who; color: Theme.text; font-size: 14px; font-weight: 600; horizontal-stretch: 1; min-width: 0px; overflow: elide; vertical-alignment: center; }
-                                    Text { text: op.amount; font-family: "DejaVu Sans Mono"; font-size: 14px; font-weight: 700; vertical-alignment: center; color: op.cancelled ? Theme.muted : op.tone == 1 ? Theme.accent : op.tone == 2 ? Theme.warn : Theme.text; }
+                            if root.seen(op) && !root.wide: narrow-operation := PaymentRowAction {
+                                label: op.who + " " + op.amount;
+                                open => { root.detail(i); }
+                                VerticalLayout {
+                                    padding-top: 8px;
+                                    padding-bottom: 8px;
+                                    spacing: 4px;
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        OperationGlyph { incoming: op.incoming; cancelled: op.cancelled; tone: op.tone; }
+                                        Text { text: op.who; color: Theme.text; font-size: 14px; font-weight: 600; horizontal-stretch: 1; min-width: 0px; overflow: elide; vertical-alignment: center; }
+                                        Text { text: op.amount; font-family: "DejaVu Sans Mono"; font-size: 14px; font-weight: 700; vertical-alignment: center; color: op.cancelled ? Theme.muted : op.tone == 1 ? Theme.accent : op.tone == 2 ? Theme.warn : Theme.text; }
+                                    }
+                                    Text { text: op.sub; color: !op.cancelled && op.tone == 2 ? Theme.warn : Theme.muted; font-size: 14px; wrap: word-wrap; min-width: 0px; }
+                                    if op.show: HorizontalLayout { alignment: start; padding-top: 4px; Btn { kind: text; size: S; text: @tr("Show the Slatepack text"); clicked => { root.show(i); } } }
+                                    if op.cancel: OpCancelLine { index: i; }
                                 }
-                                Text { text: op.sub; color: !op.cancelled && op.tone == 2 ? Theme.warn : Theme.muted; font-size: 14px; wrap: word-wrap; min-width: 0px; }
-                                if op.show: HorizontalLayout { alignment: start; padding-top: 4px; Btn { kind: text; size: S; text: @tr("Show the Slatepack text"); clicked => { root.show(i); } } }
-                                if op.cancel: OpCancelLine { index: i; }
                             }
                             if root.seen(op): Rectangle { height: 1px; background: Theme.line; }
                         }

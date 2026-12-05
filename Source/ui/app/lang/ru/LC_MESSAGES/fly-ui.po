@@ -3771,8 +3771,8 @@ msgstr "В «Контактах» — люди, которым вы платит
 msgid "Where are my payments?"
 msgstr "Где мои платежи?"
 
-msgid "Payments lists the latest ones; press a payment for its details. Waiting for you shows what needs you: a reply to sign, an incoming payment to accept. Money counts as yours once its block is in the chain and has matured."
-msgstr "В «Операциях» — последние платежи; нажмите на платёж, чтобы увидеть подробности. «Ждут вас» показывает, что требует вашего действия: ответ, который нужно подписать, входящий платёж, который нужно принять. Деньги становятся вашими, когда их блок попал в цепь и созрел."
+msgid "Open All payments and select a row to see its amount and status. Technical details shows the kernel ID when the wallet knows it. Waiting for you shows payments to accept or sign."
+msgstr "Откройте «Все операции» и выберите строку, чтобы увидеть сумму и статус. В разделе «Дополнительно» есть ID ядра, если он известен кошельку. В разделе «Ждут вас» собраны платежи, которые нужно принять или подписать."
 
 msgid "Board and swaps"
 msgstr "Доска объявлений и свопы"
@@ -3791,3 +3791,69 @@ msgstr "Настройки и безопасность"
 
 msgid "Settings holds appearance, security, payments, recovery and updates. Keep the 24 words offline: they are the only way back to the money. The wallet asks for them only when you restore it."
 msgstr "В «Настройках» — оформление, безопасность, платежи, восстановление и обновления. Храните 24 слова не в сети: только по ним можно вернуть деньги. Кошелёк спрашивает их только при восстановлении."
+
+msgid "Find my outputs"
+msgstr "Найти свои выходы"
+
+msgid "Technical details"
+msgstr "Дополнительно"
+
+msgid "Kernel ID (excess)"
+msgstr "ID ядра (kernel excess)"
+
+msgid "Kernel ID is unavailable for this record."
+msgstr "Для этой записи ID ядра неизвестен."
+
+msgid "Slate ID"
+msgstr "ID Slate"
+
+msgid "Operation ID"
+msgstr "ID операции"
+
+msgid "Output commitment"
+msgstr "Коммитмент выхода"
+
+msgid "Seen by block"
+msgstr "Обнаружено к блоку"
+
+msgid "Clear the words"
+msgstr "Очистить слова"
+
+msgid "You can paste all 24 words at once into any cell: they take their places by themselves."
+msgstr "Можно вставить все 24 слова сразу в любую клетку: они сами встанут по местам."
+
+msgid "Make an account"
+msgstr "Создать аккаунт"
+
+msgid "Open this address in Tor Browser, make the account there, confirm the email and switch on 2FA."
+msgstr "Откройте этот адрес в Tor Browser, создайте там аккаунт, подтвердите почту и включите 2FA."
+
+msgid "Sign in to see your balances at the exchange and to trade."
+msgstr "Войдите, чтобы видеть свои средства на бирже и торговать."
+
+msgid "Have a look"
+msgstr "Посмотреть"
+
+msgid "Look at the market"
+msgstr "Посмотреть рынок"
+
+msgid "Logs"
+msgstr "Логи"
+
+msgid "Copy the logs"
+msgstr "Скопировать логи"
+
+msgid "Every error of this session once, with how many times it came. Kept only until the wallet is closed; nothing is sent anywhere."
+msgstr "Каждая ошибка этого сеанса — одной строкой, с числом повторов. Хранится только до закрытия кошелька и никуда не отправляется."
+
+msgid "No errors in this session."
+msgstr "В этом сеансе ошибок нет."
+
+msgid "Board, exchange and swaps"
+msgstr "Доска, биржа и свопы"
+
+msgid "The Board and exchange button opens the board of listings, the exchange and atomic swaps in a window of their own, which moves apart from the main window. A listing uses its own keys, and you decide when to share your contact. Modules are switched on and off in Settings."
+msgstr "Кнопка «Доска и биржа» открывает доску объявлений, биржу и атомарные свопы в отдельном окне, которое перемещается независимо от главного. Объявление использует собственные ключи, а когда делиться своим контактом, решаете вы. Модули включаются и выключаются в настройках."
+
+msgid "OrkoSwap is a separate exchange service. It is reached over Tor and holds the funds during a deal: this is not an atomic swap. Have a look shows the market without an account. Make an account shows the exchange's address to open in Tor Browser. Sign in with your exchange account and a 2FA code; then you can trade, add funds and withdraw them."
+msgstr "OrkoSwap — отдельный сервис обмена. Связь с ним идёт через Tor, а на время сделки средства находятся у него: это не атомарный своп. «Посмотреть» показывает рынок без аккаунта. «Создать аккаунт» показывает адрес биржи, который нужно открыть в Tor Browser. Войдите с аккаунтом биржи и кодом 2FA — после этого можно торговать, пополнять и выводить средства."

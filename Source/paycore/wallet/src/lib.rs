@@ -2470,6 +2470,16 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         self.st.sends.get(&state::hex(op))?.kernel_height
     }
 
+    /// A height inferred from an archived change output only bounds inclusion.
+    pub fn send_kernel_height_bound(&self, op: &OpId) -> bool {
+        self.st.sends.get(&state::hex(op)).is_some_and(|s| s.by_search && s.kernel_height.is_some())
+    }
+
+    /// Public excess recorded at signing, independent of confirmation or reorg.
+    pub fn send_kernel_excess(&self, op: &OpId) -> Option<[u8; 33]> {
+        state::arr33(&self.st.sends.get(&state::hex(op))?.fin.as_ref()?.excess).ok()
+    }
+
     /// Signed outgoing payments whose kernel fell before the retained blocks
     /// and for which neither a body nor an old change output already suffices.
     /// The excess is for local matching only, never for a request to a peer.
@@ -2490,6 +2500,12 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     /// The block an incoming payment's kernel was seen in, if it was (K190).
     pub fn incoming_kernel_height(&self, slate_id: &SlateId) -> Option<u64> {
         self.st.drafts.get(&state::hex(slate_id))?.kernel_height
+    }
+
+    /// Public excess of the receive reply or finalized invoice. An unanswered
+    /// invoice has no excess yet.
+    pub fn incoming_kernel_excess(&self, slate_id: &SlateId) -> Option<[u8; 33]> {
+        state::arr33(&self.st.drafts.get(&state::hex(slate_id))?.excess).ok()
     }
 
     /// K200: the sender's request of an incoming payment this wallet

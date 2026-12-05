@@ -1263,6 +1263,8 @@ pub(crate) struct Journal {
     // At most one record per enum variant, regardless of session duration.
     report: Vec<ReportEntry>,
     active_count: usize,
+    // 0.5.1G: troubles that began since the window last took them, for Logs
+    fresh: Vec<Trouble>,
 }
 
 /// How many troubles are remembered.
@@ -1317,6 +1319,7 @@ impl Journal {
         for trouble in current {
             if !self.entries.iter().any(|e| e.open && &e.trouble == trouble) {
                 self.entries.push(Entry { at: now, trouble: trouble.clone(), open: true });
+                if self.fresh.len() < KEPT { self.fresh.push(trouble.clone()); }
             }
             if trouble.kind == Kind::OfflineConnection {
                 continue; // The owner chose to use saved data.
@@ -1371,6 +1374,11 @@ impl Journal {
             if !keep { extra = extra.saturating_sub(1); }
             keep
         });
+    }
+
+    /// 0.5.1G: the troubles that began since the last call, once each.
+    pub(crate) fn take_fresh(&mut self) -> Vec<Trouble> {
+        std::mem::take(&mut self.fresh)
     }
 
     /// Unresolved first, most recent change first within either group.

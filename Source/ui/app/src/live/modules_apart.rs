@@ -63,6 +63,8 @@ struct Last {
     exchange_open: bool,
     exchange_code_form: bool,
     login_open: bool,
+    explain_open: bool,
+    wallet_balance: SharedString,
     exchange_focus: i32,
     market_name: SharedString,
     chosen: ExchangeQuote,
@@ -203,6 +205,8 @@ fn meet(m: &Marketplace<'_>, a: &Marketplace<'_>, last: &mut Last) {
     meet!(m, a, last, exchange_open, get_exchange_open, set_exchange_open);
     meet!(m, a, last, exchange_code_form, get_exchange_code_form, set_exchange_code_form);
     meet!(m, a, last, login_open, get_login_open, set_login_open);
+    meet!(m, a, last, explain_open, get_explain_open, set_explain_open);
+    meet!(m, a, last, wallet_balance, get_wallet_balance, set_wallet_balance);
     meet!(m, a, last, exchange_focus, get_exchange_focus, set_exchange_focus);
     meet!(m, a, last, market_name, get_market_name, set_market_name);
     meet!(m, a, last, chosen, get_chosen, set_chosen);

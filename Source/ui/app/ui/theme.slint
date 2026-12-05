@@ -181,6 +181,13 @@ export global Words {
     pure callback apart(string) -> [string];
     // the words without the last of them
     pure callback fewer(string) -> string;
+    // 0.5.1G: the 24 numbered cells of a computer after one of them got
+    // this text. One word stays in its cell; a list is spread over the
+    // cells from that one on, and a list of all 24 from the first. Numbers
+    // and commas between the words are dropped.
+    pure callback spread([string], int, string) -> [string];
+    // the cells as one line, in their order, as the wallet takes the words
+    pure callback joined([string]) -> string;
 }
 
 // 0.4.9C: a payment that is not finished is stopped from its own line in

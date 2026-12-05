@@ -273,7 +273,7 @@ fn clear_review(app: &App) {
 }
 
 pub(super) fn open(app: &App, contact: Option<&ContactRec>) {
-    if cfg!(windows) && matches!(app.get_page(), 1 | 4) {
+    if app.global::<Glaux>().get_available() && matches!(app.get_page(), 1 | 4) {
         let g = app.global::<Glaux>();
         clear_review(app);
         g.set_feedback("".into());
@@ -567,6 +567,37 @@ fn invitation_time(seconds: u64) -> String {
 mod tests {
     use super::*;
     use crate::checked::{Checked, TestResult};
+
+    #[cfg(feature = "layout-audit")]
+    #[test]
+    fn delivery_opens_glaux_before_enabling_it_on_desktop_and_phone() -> Result<(), Box<dyn std::error::Error>> {
+        use i_slint_backend_testing::{AccessibleRole, ElementHandle};
+        use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+        let case = "live::glaux::tests::delivery_opens_glaux_before_enabling_it_on_desktop_and_phone";
+        if !crate::package01_tests::in_layout_test_process(case)? { return Ok(()); }
+        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+        for (phone, width) in [(false, 1280), (true, 360)] {
+            let app = App::new()?;
+            crate::set_language(&app, "en");
+            app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Instrument);
+            app.global::<crate::ui::Device>().set_phone(phone);
+            app.set_page(1);
+            app.set_live(true);
+            app.global::<Settings>().set_by_hand(true);
+            wire(&app);
+            app.show()?;
+            window.set_size(slint::PhysicalSize::new(width, 800));
+            let action = ElementHandle::find_by_accessible_label(&app, "GlauxMail")
+                .find(|e| e.accessible_role() == Some(AccessibleRole::Button)).checked()?;
+            action.invoke_accessible_default_action();
+            assert_eq!(app.get_sheet(), 18);
+            assert!(!app.global::<Glaux>().get_enabled());
+            assert!(app.global::<Settings>().get_by_hand());
+            app.hide()?;
+        }
+        Ok(())
+    }
 
     #[test]
     fn edit_pins_the_selected_identity_in_preview_and_save_and_uses_the_reviewed_address() -> TestResult {

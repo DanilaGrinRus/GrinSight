@@ -1105,6 +1105,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     .into_iter()
                     .map(|(op, st, amount, fee)| {
                         let observed = self.core.send_kernel_height(&op);
+                        let excess = self.core.send_kernel_excess(&op);
                         let historical = (history_is_current && observed.is_none())
                             .then(|| self.kernel_history.evidence(&op)).flatten();
                         let (accepted, rejected, unknown) = if st == SendStatus::Finalized {
@@ -1127,8 +1128,9 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                             "session_expired": self.core.send_session_expired(&op),
                             "deliver_to": self.core.delivery_contact(&op).map(|key| hex(&key)),
                             "kernel_height": observed.or(historical.map(|e| e.height)),
+                            "kernel_excess": excess.map(|e| hex(&e)),
                             "kernel_from_history": historical.is_some(),
-                            "kernel_height_bound": historical.is_some_and(|e| !e.exact),
+                            "kernel_height_bound": self.core.send_kernel_height_bound(&op) || historical.is_some_and(|e| !e.exact),
                             "kernel_history_bytes": self.kernel_history.consent(&op),
                             "kernel_history_reading": self.kernel_history.working(&op),
                             // the payment's own number: an incoming payment
@@ -1142,7 +1144,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                             "replaces": self.core.send_replaces(&op).map(|id| hex(&id)),
                             "replaced_by": self.core.send_replaced_by(&op).map(|id| hex(&id)),
                             "made_height": self.core.send_made_height(&op),
-                            "signed": self.core.send_result(&op).is_some(),
+                            "signed": excess.is_some(),
                         })
                     })
                     .collect();
@@ -1166,6 +1168,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                             "session_expired": self.core.invoice_session_expired(&id),
                             "signature_unknown": self.core.invoice_signature_unknown(&id),
                             "kernel_height": self.core.incoming_kernel_height(&id),
+                            "kernel_excess": self.core.incoming_kernel_excess(&id).map(|e| hex(&e)),
                             "made_height": self.core.incoming_made_height(&id),
                             "reply_kept": self.core.incoming_reply(&id).is_some(),
                             // K200: the sender's text is kept and can be shown again
@@ -1384,7 +1387,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     "state": if historical.is_some() { "confirmed" } else { self.outgoing_state(&op, st) },
                     "kernel_height": observed.or(historical.map(|e| e.height)),
                     "kernel_from_history": historical.is_some(),
-                    "kernel_height_bound": historical.is_some_and(|e| !e.exact),
+                    "kernel_height_bound": self.core.send_kernel_height_bound(&op) || historical.is_some_and(|e| !e.exact),
                     "session_expired": self.core.send_session_expired(&op),
                     "reserve": obs.reserve,
                     "conflict": obs.conflict,

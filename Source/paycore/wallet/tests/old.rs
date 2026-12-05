@@ -1124,8 +1124,10 @@ fn a_payment_confirmed_while_the_wallet_was_away_is_confirmed() -> TestResult {
     assert_eq!(since_of(&w), Some(5));
     world.feed(&mut w)?;
     assert_eq!(w.send_status(&op), Some(SendStatus::Finalized), "nothing is concluded before the search");
+    assert!(!w.send_kernel_height_bound(&op));
     world.search_since(&mut w, 12)?;
     assert_eq!(w.send_status(&op), Some(SendStatus::Confirmed));
+    assert!(w.send_kernel_height_bound(&op), "the archive finds the change, not the original block");
     assert_eq!(held(&w), world.holds(1)?);
     assert_eq!(w.balance().reserved, 0);
     assert_eq!(w.balance().spendable + w.balance().immature, 14 * GRIN - 6 * GRIN - fin_fee(&w, &op)?);
@@ -1165,6 +1167,7 @@ fn a_payment_confirmed_while_the_wallet_was_away_is_confirmed() -> TestResult {
 #[test]
 fn a_confirmation_by_search_holds_while_what_was_read_holds() -> TestResult {
     let (mut world, _sim, mut w, op, tx) = sent()?;
+    let excess = w.send_kernel_excess(&op).checked()?;
     world.empty(3)?;
     // The payment is in block 10. The wallet is put at block 10: it has
     // not seen that block. A chain that parts at block 9 is kept aside.
@@ -1182,6 +1185,9 @@ fn a_confirmation_by_search_holds_while_what_was_read_holds() -> TestResult {
     // the search starts over, and until it has read the pieces again the
     // operation is in flight.
     w.chain_rollback(11).checked()?;
+    assert_eq!(w.send_kernel_excess(&op), Some(excess));
+    assert_eq!(w.send_kernel_height(&op), None);
+    assert!(!w.send_kernel_height_bound(&op));
     assert_eq!(w.send_status(&op), Some(SendStatus::Finalized));
     world.height = 11;
     world.blocks.truncate(11);

@@ -536,6 +536,70 @@ component ExchangeExplanation inherits Card {
     }
 }
 
+// 0.5.1G: how the exchange works, in a window of its own over the terminal
+export component ExchangeExplanationSheet inherits Sheet {
+    title: @tr("How it works");
+    card-width: 560px;
+    close-icon: true;
+    close => { Marketplace.explain-open = false; }
+    ExchangeExplanation {}
+}
+
+// 0.5.1G: where an exchange account is made, in one small line. OrkoSwap
+// lives at an onion address: an ordinary browser does not open it, Tor
+// Browser does. The line shows and copies the address; nothing is opened
+// from the wallet. Shown only while nothing for signing in is entered.
+export component AccountLink inherits VerticalLayout {
+    private property <bool> open;
+    private property <bool> copied;
+    spacing: 4px;
+    HorizontalLayout {
+        alignment: start;
+        make-account := Btn {
+            kind: text;
+            size: S;
+            text: @tr("Make an account");
+            horizontal-stretch: 0;
+            clicked => { root.open = !root.open; root.copied = false; }
+        }
+    }
+    if root.open: HorizontalLayout {
+        spacing: 6px;
+        Text {
+            text: Marketplace.exchange-site;
+            color: Theme.text;
+            font-family: "DejaVu Sans Mono";
+            font-size: 12px;
+            wrap: char-wrap;
+            min-width: 0px;
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+            accessible-role: text;
+            accessible-label: Marketplace.exchange-site;
+        }
+        VerticalLayout {
+            alignment: center;
+            Btn {
+                size: S;
+                min-width: 0px;
+                text: root.copied ? @tr("Copied") : @tr("Copy");
+                clicked => {
+                    site-copy.select-all();
+                    site-copy.copy();
+                    site-copy.clear-selection();
+                    root.copied = true;
+                }
+            }
+        }
+    }
+    if root.open: MarketText {
+        text: @tr("Open this address in Tor Browser, make the account there, confirm the email and switch on 2FA.");
+        color: Theme.muted;
+        font-size: 12px;
+    }
+    site-copy := TextInput { text: Marketplace.exchange-site; read-only: true; visible: false; width: 0px; height: 0px; }
+}
+
 // The owner's funds on both sides, signing in, and moving GRIN to the
 // exchange and back.
 component FundsCard inherits Card {
@@ -678,24 +742,18 @@ component FundsCard inherits Card {
             color: Theme.muted;
             font-size: 12px;
         }
+        // 0.5.1G: signing in is the small window of its own; here only its button
         if !Marketplace.signed-in && Marketplace.exchange-ready && Marketplace.can-login: VerticalLayout {
-            spacing: 8px;
-            MarketText { text: @tr("Create your exchange account, confirm email and enable 2FA on its website. Withdrawals require 2FA."); color: Theme.muted; font-size: 13px; }
-            Field { label: @tr("Exchange username"); text <=> root.user-name; }
-            Field { label: @tr("Exchange password"); secret: true; text <=> root.password; }
-            Field { label: @tr("2FA code"); secret: true; text <=> root.otp; }
-            Choice { text: @tr("Remember exchange login"); chosen: root.remember; clicked => { root.remember = !root.remember; } }
-            Btn {
+            spacing: 6px;
+            MarketText { text: @tr("Sign in to see your balances at the exchange and to trade."); color: Theme.muted; font-size: 13px; }
+            funds-sign-in := Btn {
                 text: @tr("Sign in to OrkoSwap");
                 kind: BtnKind.primary;
                 min-width: 0px;
-                enabled: !Marketplace.exchange-busy && root.user-name != "" && root.password != "";
-                clicked => {
-                    Marketplace.exchange-login(root.user-name, root.password, root.otp, root.remember);
-                    root.password = "";
-                    root.otp = "";
-                }
+                enabled: !Marketplace.exchange-busy;
+                clicked => { Marketplace.login-open = true; }
             }
+            if !Marketplace.remembered-exchange-login: AccountLink {}
         }
         if Marketplace.signed-in || Marketplace.remembered-exchange-login: HorizontalLayout {
             spacing: 7px;
@@ -769,6 +827,8 @@ export component ExchangeLoginSheet inherits Sheet {
             root.otp = "";
         }
     }
+    // 0.5.1G: no account yet: where to make one. Gone once anything is typed
+    if root.user-name == "" && root.password == "" && !Marketplace.remembered-exchange-login: login-account := AccountLink {}
     MarketText {
         text: @tr("OrkoSwap learns your account, email, amounts and on-chain output. If you withdraw to a grin1 address, it also learns that address.");
         color: Theme.muted;
@@ -945,14 +1005,26 @@ export component ExchangePanel inherits Card {
             enabled: !Marketplace.exchange-busy;
             clicked => { Marketplace.consent = 2; }
         }
-        // 0.5.1: Trade only once signed in; before that one button opens
-        // the compact sign-in window
-        if Marketplace.exchange-enabled && !Marketplace.signed-in: exchange-sign-in := Btn {
-            text: @tr("Sign in to OrkoSwap");
-            kind: BtnKind.primary;
-            min-width: 0px;
-            clicked => { Marketplace.login-open = true; }
+        // 0.5.1G: before signing in: the compact sign-in window, and a look at
+        // the market without an account; under them where an account is made
+        if Marketplace.exchange-enabled && !Marketplace.signed-in: HorizontalLayout {
+            spacing: 8px;
+            exchange-sign-in := Btn {
+                text: @tr("Sign in to OrkoSwap");
+                min-width: 0px;
+                horizontal-stretch: 1;
+                clicked => { Marketplace.login-open = true; }
+            }
+            exchange-look := Btn {
+                text: @tr("Have a look");
+                accessible-label: @tr("Look at the market");
+                kind: BtnKind.primary;
+                min-width: 0px;
+                horizontal-stretch: 1;
+                clicked => { Marketplace.exchange-at(0); }
+            }
         }
+        if Marketplace.exchange-enabled && !Marketplace.signed-in && !Marketplace.remembered-exchange-login: AccountLink {}
         if Marketplace.exchange-enabled && Marketplace.signed-in: HorizontalLayout {
             spacing: 8px;
             Btn {
@@ -999,7 +1071,6 @@ export component ExchangeSheet inherits Sheet {
     changed code-form => { Marketplace.exchange-code-form = root.code-form; }
     init => { Marketplace.exchange-code-form = root.code-form; }
     private property <bool> buying: true;
-    private property <bool> explained;
     private property <string> buy-price;
     private property <string> buy-quantity;
     private property <string> sell-price;
@@ -1030,7 +1101,7 @@ export component ExchangeSheet inherits Sheet {
         }
         VerticalLayout {
             alignment: center;
-            Btn { size: S; text: @tr("How it works"); min-width: 0px; clicked => { root.explained = !root.explained; } }
+            Btn { size: S; text: @tr("How it works"); min-width: 0px; clicked => { Marketplace.explain-open = true; } }
         }
     }
     if !root.wide: VerticalLayout {
@@ -1111,7 +1182,6 @@ export component ExchangeSheet inherits Sheet {
             max-width: 330px;
             FundsCard { wallet: root.wallet; form <=> root.funds-form; }
             OrdersPane {}
-            if root.explained: ExchangeExplanation {}
         }
     }
     if !root.wide: VerticalLayout {
@@ -1168,7 +1238,6 @@ export component ExchangeSheet inherits Sheet {
             TapeView { shown: 30; }
         }
         if root.part == 3: FundsCard { wallet: root.wallet; form <=> root.funds-form; }
-        if root.part == 3: Btn { size: S; text: @tr("How it works"); min-width: 0px; clicked => { root.explained = !root.explained; } }
-        if root.part == 3 && root.explained: ExchangeExplanation {}
+        if root.part == 3: Btn { size: S; text: @tr("How it works"); min-width: 0px; clicked => { Marketplace.explain-open = true; } }
     }
 }

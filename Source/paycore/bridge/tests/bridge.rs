@@ -269,6 +269,10 @@ fn fee_preferences_match_slate_payment_proof_and_both_histories() -> TestResult 
                 "proof_to": to.get("address").checked()?,
             }))?.checked()?;
             let op = prepared.get("op").checked()?;
+            let pending = rpc(&mut sender, "paycore.history", json!({}))?.checked()?;
+            let before_signing = pending.get("sends").and_then(Value::as_array).checked()?.iter()
+                .find(|row| row.get("op") == Some(op)).checked()?;
+            assert_eq!(before_signing.get("kernel_excess"), Some(&Value::Null));
             let s1 = prepared.get("slate").checked()?;
             let reviewed = rpc(&mut sender, "paycore.send.review", json!({"op":op}))?.checked()?;
             assert_eq!(fee_fixture_number(&reviewed, "amount")?, received);
@@ -303,6 +307,8 @@ fn fee_preferences_match_slate_payment_proof_and_both_histories() -> TestResult 
             let got = got.get("incoming").and_then(Value::as_array).checked()?.iter()
                 .find(|row| row.get("slate_id") == Some(slate_id)).checked()?;
             for row in [sent, got] {
+                let excess = tx.kernels().first().checked()?.excess;
+                assert_eq!(unhex(row.get("kernel_excess").and_then(Value::as_str).checked()?)?.as_slice(), excess.as_ref());
                 assert_eq!(fee_fixture_number(row, "amount")?, received);
                 assert_eq!(fee_fixture_number(row, "fee")?, fee);
             }

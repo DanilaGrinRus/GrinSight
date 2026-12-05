@@ -7174,8 +7174,8 @@ msgstr "联系人列表保存你付款的人。打开联系人即可给对方写
 msgid "Where are my payments?"
 msgstr "我的付款在哪里？"
 
-msgid "Payments lists the latest ones; press a payment for its details. Waiting for you shows what needs you: a reply to sign, an incoming payment to accept. Money counts as yours once its block is in the chain and has matured."
-msgstr "“付款”列出最近的付款，点击某笔付款可查看详情。“等待你处理”显示需要你操作的事项：待签名的回复、待接收的付款。资金所在区块进入链并成熟后，才算属于你。"
+msgid "Open All payments and select a row to see its amount and status. Technical details shows the kernel ID when the wallet knows it. Waiting for you shows payments to accept or sign."
+msgstr "在全部付款列表中选择一行，即可查看金额和状态。如果钱包已记录内核 ID，可在“技术详情”中查看。需要接收或签名的付款会显示在待处理列表中。"
 
 msgid "Board and swaps"
 msgstr "公告板与互换"
@@ -7194,3 +7194,73 @@ msgstr "设置与安全"
 
 msgid "Settings holds appearance, security, payments, recovery and updates. Keep the 24 words offline: they are the only way back to the money. The wallet asks for them only when you restore it."
 msgstr "“设置”包含外观、安全、付款、恢复和更新。请离线保存 24 个单词：它们是找回资金的唯一途径。钱包只会在恢复时要求输入它们。"
+
+msgid "Find my outputs"
+msgstr "查找我的输出"
+
+msgid "Technical details"
+msgstr "技术详情"
+
+msgid "Kernel ID (excess)"
+msgstr "内核 ID（excess）"
+
+msgid "Kernel ID is unavailable for this record."
+msgstr "此记录没有可用的内核 ID。"
+
+msgid "Slate ID"
+msgstr "Slate ID"
+
+msgid "Operation ID"
+msgstr "操作 ID"
+
+msgid "Output commitment"
+msgstr "输出承诺"
+
+msgid "Seen by block"
+msgstr "最迟发现于区块"
+
+msgid "Clear the words"
+msgstr "清空单词"
+
+msgid "You can paste all 24 words at once into any cell: they take their places by themselves."
+msgstr "可以把全部 24 个单词一次粘贴到任意格子里，它们会自动排好顺序。"
+
+msgid "Make an account"
+msgstr "创建账户"
+
+msgid "Open this address in Tor Browser, make the account there, confirm the email and switch on 2FA."
+msgstr "请在 Tor Browser 中打开此地址，在那里创建账户、确认邮箱并开启 2FA。"
+
+msgid "Sign in to see your balances at the exchange and to trade."
+msgstr "登录后即可查看交易所余额并进行交易。"
+
+msgid "Have a look"
+msgstr "查看"
+
+msgid "Look at the market"
+msgstr "查看市场"
+
+msgid "Logs"
+msgstr "日志"
+
+msgid "Copy the logs"
+msgstr "复制日志"
+
+msgid "Every error of this session once, with how many times it came. Kept only until the wallet is closed; nothing is sent anywhere."
+msgstr "本次会话的每个错误只显示一行，并附重复次数。仅保留到钱包关闭，不会发送到任何地方。"
+
+msgid "No errors in this session."
+msgstr "本次会话没有错误。"
+
+#. runtime
+msgid "Connection and sync"
+msgstr "连接与同步"
+
+msgid "Board, exchange and swaps"
+msgstr "公告板、交易所和兑换"
+
+msgid "The Board and exchange button opens the board of listings, the exchange and atomic swaps in a window of their own, which moves apart from the main window. A listing uses its own keys, and you decide when to share your contact. Modules are switched on and off in Settings."
+msgstr "“公告板和交易所”按钮会在一个可独立于主窗口移动的单独窗口中打开公告板、交易所和原子兑换。帖子使用自己的密钥，何时分享联系方式由你决定。模块可在设置中开关。"
+
+msgid "OrkoSwap is a separate exchange service. It is reached over Tor and holds the funds during a deal: this is not an atomic swap. Have a look shows the market without an account. Make an account shows the exchange's address to open in Tor Browser. Sign in with your exchange account and a 2FA code; then you can trade, add funds and withdraw them."
+msgstr "OrkoSwap 是独立的交易服务，通过 Tor 访问，交易期间由其保管资金：这不是原子兑换。“查看”可在没有账户时查看市场。“创建账户”会显示需在 Tor Browser 中打开的交易所地址。用交易所账户和 2FA 验证码登录后，即可交易、充值和提现。"

@@ -1,10 +1,11 @@
-// 0.5.1: the modules in a window of their own: the board and swaps, chosen
-// by tabs. The exchange stays on the main page; the switches of the modules
-// are in Settings. It opens from the price tile on the main page and
-// from anything that opens the board (a listing, a reply).
+// 0.5.1: the modules in a window of their own: the board, the exchange and
+// swaps, chosen by tabs (0.5.1G: the exchange is back here). The switches of
+// the modules are in Settings. It opens from "Board and exchange" on the main
+// page and from anything that opens the board (a listing, a reply).
 import { Theme, Device, Settings } from "theme.slint";
 import { Btn, Card, Segment } from "parts.slint";
-import { Marketplace, BoardPanel, SwapsPanel, BoardCompose, BoardListingSheet, BoardThread, BoardActionConfirmation, GlauxOfferConfirmation } from "marketplace.slint";
+import { Marketplace, BoardPanel, SwapsPanel, BoardCompose, BoardListingSheet, BoardThread, BoardActionConfirmation, GlauxOfferConfirmation, ModuleConsent } from "marketplace.slint";
+import { ExchangePanel, ExchangeSheet, ExchangeLoginSheet, ExchangeExplanationSheet } from "exchange.slint";
 
 export component ModulesWindow inherits Rectangle {
     in property <string> wallet;
@@ -45,6 +46,11 @@ export component ModulesWindow inherits Rectangle {
                     selected: Marketplace.modules-shown == 1;
                     clicked => { root.choose(1); }
                 }
+                if Marketplace.exchange-available: modules-exchange := Segment {
+                    text: @tr("Exchange service");
+                    selected: Marketplace.modules-shown == 2;
+                    clicked => { root.choose(2); }
+                }
                 if Marketplace.exchange-available: modules-swaps := Segment {
                     text: @tr("Swaps");
                     selected: Marketplace.modules-shown == 3;
@@ -61,6 +67,11 @@ export component ModulesWindow inherits Rectangle {
                 vertical-stretch: 1;
                 personal: Marketplace.tab == 2;
             }
+            if Marketplace.modules-shown == 2: VerticalLayout {
+                vertical-stretch: 1;
+                alignment: start;
+                ExchangePanel { wallet: Marketplace.wallet-balance; }
+            }
             if Marketplace.modules-shown == 3: SwapsPanel { vertical-stretch: 1; }
         }
     }
@@ -70,7 +81,7 @@ export component ModulesWindow inherits Rectangle {
 // moves and sizes freely, apart from the main window. Its state is the main
 // window's: the wallet copies it both ways and passes every action on.
 export component ModulesApart inherits Window {
-    title: @tr("Modules") + " · GrinSight";
+    title: @tr("Board and exchange") + " · GrinSight";
     icon: @image-url("../images/icon.png");
     preferred-width: 1100px;
     preferred-height: 780px;
@@ -89,4 +100,10 @@ export component ModulesApart inherits Window {
     }
     if Marketplace.glaux-confirm: GlauxOfferConfirmation {}
     if Marketplace.pending-action != "": BoardActionConfirmation {}
+    // 0.5.1G: the exchange opened here stays here: its terminal, the window
+    // that signs in, "How it works", and the consent a module asks for
+    if Marketplace.exchange-enabled && Marketplace.exchange-open: ExchangeSheet { wallet: Marketplace.wallet-balance; }
+    if Marketplace.exchange-enabled && Marketplace.explain-open: ExchangeExplanationSheet {}
+    if Marketplace.exchange-enabled && Marketplace.login-open && !Marketplace.signed-in: ExchangeLoginSheet {}
+    if Marketplace.consent != 0: ModuleConsent {}
 }

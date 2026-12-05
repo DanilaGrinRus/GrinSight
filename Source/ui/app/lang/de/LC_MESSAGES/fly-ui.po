@@ -7174,8 +7174,8 @@ msgstr "Die Kontaktliste enthält die Menschen, die Sie bezahlen. Öffnen Sie ei
 msgid "Where are my payments?"
 msgstr "Wo sind meine Zahlungen?"
 
-msgid "Payments lists the latest ones; press a payment for its details. Waiting for you shows what needs you: a reply to sign, an incoming payment to accept. Money counts as yours once its block is in the chain and has matured."
-msgstr "Unter Zahlungen stehen die neuesten; tippen Sie auf eine Zahlung für die Einzelheiten. „Wartet auf Sie“ zeigt, was Sie braucht: eine Antwort zum Signieren, eine eingehende Zahlung zum Annehmen. Geld zählt als Ihres, sobald sein Block in der Kette ist und gereift ist."
+msgid "Open All payments and select a row to see its amount and status. Technical details shows the kernel ID when the wallet knows it. Waiting for you shows payments to accept or sign."
+msgstr "Öffnen Sie die Liste aller Zahlungen und wählen Sie einen Eintrag aus, um Betrag und Status zu sehen. Unter „Technische Details“ steht die Kernel-ID, sofern sie der Wallet bekannt ist. Ausstehende Zahlungen können Sie annehmen oder signieren."
 
 msgid "Board and swaps"
 msgstr "Anzeigen und Swaps"
@@ -7194,3 +7194,73 @@ msgstr "Einstellungen und Sicherheit"
 
 msgid "Settings holds appearance, security, payments, recovery and updates. Keep the 24 words offline: they are the only way back to the money. The wallet asks for them only when you restore it."
 msgstr "Die Einstellungen enthalten Darstellung, Sicherheit, Zahlungen, Wiederherstellung und Updates. Bewahren Sie die 24 Wörter offline auf: Nur mit ihnen kommen Sie wieder an das Geld. Die Wallet fragt nur bei der Wiederherstellung danach."
+
+msgid "Find my outputs"
+msgstr "Eigene Ausgänge suchen"
+
+msgid "Technical details"
+msgstr "Technische Details"
+
+msgid "Kernel ID (excess)"
+msgstr "Kernel-ID (Excess)"
+
+msgid "Kernel ID is unavailable for this record."
+msgstr "Für diesen Eintrag ist keine Kernel-ID verfügbar."
+
+msgid "Slate ID"
+msgstr "Slate-ID"
+
+msgid "Operation ID"
+msgstr "Vorgangs-ID"
+
+msgid "Output commitment"
+msgstr "Output-Commitment"
+
+msgid "Seen by block"
+msgstr "Bis zu diesem Block erkannt"
+
+msgid "Clear the words"
+msgstr "Wörter leeren"
+
+msgid "You can paste all 24 words at once into any cell: they take their places by themselves."
+msgstr "Sie können alle 24 Wörter auf einmal in ein beliebiges Feld einfügen: Sie ordnen sich selbst ein."
+
+msgid "Make an account"
+msgstr "Konto anlegen"
+
+msgid "Open this address in Tor Browser, make the account there, confirm the email and switch on 2FA."
+msgstr "Öffnen Sie diese Adresse im Tor Browser, legen Sie dort das Konto an, bestätigen Sie die E-Mail und schalten Sie 2FA ein."
+
+msgid "Sign in to see your balances at the exchange and to trade."
+msgstr "Melden Sie sich an, um Ihr Guthaben an der Börse zu sehen und zu handeln."
+
+msgid "Have a look"
+msgstr "Ansehen"
+
+msgid "Look at the market"
+msgstr "Markt ansehen"
+
+msgid "Logs"
+msgstr "Protokoll"
+
+msgid "Copy the logs"
+msgstr "Protokoll kopieren"
+
+msgid "Every error of this session once, with how many times it came. Kept only until the wallet is closed; nothing is sent anywhere."
+msgstr "Jeder Fehler dieser Sitzung einmal, mit der Zahl seiner Wiederholungen. Nur bis zum Schließen der Wallet gespeichert; nichts wird gesendet."
+
+msgid "No errors in this session."
+msgstr "In dieser Sitzung gab es keine Fehler."
+
+#. runtime
+msgid "Connection and sync"
+msgstr "Verbindung und Synchronisierung"
+
+msgid "Board, exchange and swaps"
+msgstr "Brett, Börse und Swaps"
+
+msgid "The Board and exchange button opens the board of listings, the exchange and atomic swaps in a window of their own, which moves apart from the main window. A listing uses its own keys, and you decide when to share your contact. Modules are switched on and off in Settings."
+msgstr "Die Schaltfläche „Brett und Börse“ öffnet das Anzeigenbrett, die Börse und atomare Swaps in einem eigenen Fenster, das sich unabhängig vom Hauptfenster bewegen lässt. Eine Anzeige nutzt eigene Schlüssel, und Sie entscheiden, wann Sie Ihren Kontakt teilen. Module werden in den Einstellungen ein- und ausgeschaltet."
+
+msgid "OrkoSwap is a separate exchange service. It is reached over Tor and holds the funds during a deal: this is not an atomic swap. Have a look shows the market without an account. Make an account shows the exchange's address to open in Tor Browser. Sign in with your exchange account and a 2FA code; then you can trade, add funds and withdraw them."
+msgstr "OrkoSwap ist ein eigener Börsendienst. Er wird über Tor erreicht und verwahrt die Mittel während eines Geschäfts: Das ist kein atomarer Swap. „Ansehen“ zeigt den Markt ohne Konto. „Konto anlegen“ zeigt die Adresse der Börse zum Öffnen im Tor Browser. Melden Sie sich mit Ihrem Börsenkonto und einem 2FA-Code an; dann können Sie handeln, einzahlen und abheben."

@@ -36,6 +36,7 @@ mod checked;
 mod contact_card;
 #[cfg(target_os = "android")]
 mod contact_card_android;
+mod event_log;
 mod export;
 #[cfg(target_os = "android")]
 mod export_android;
@@ -136,8 +137,8 @@ fn fill_sample_sheets(app: &App) {
         line(true, tr("This went out while the network was down", "Это ушло, когда сеть лежала"), "21.11.2026", tr("not sent: the delivery window closed", "не отправлено: окно доставки закрылось"), true),
     ]));
     app.set_all_ops(model(vec![
-        OpLine { who: name(tr("Anna", "Аня")), sub: tr("waiting for your signature", "ждёт вашей подписи").into(), amount: format!("−{}", amount(NANO / 2)).into(), tone: 2, show: true, cancel: false, cancelled: false, block: "—".into(), incoming: false, contact: name(tr("Anna", "Аня")) },
-        OpLine { who: name(tr("Paul", "Павел")), sub: tr("in block 4 118 590", "в блоке 4 118 590").into(), amount: format!("+{}", amount(2 * NANO)).into(), tone: 1, show: false, cancel: false, cancelled: false, block: "4 118 590".into(), incoming: true, contact: SharedString::new() },
+        OpLine { who: name(tr("Anna", "Аня")), sub: tr("waiting for your signature", "ждёт вашей подписи").into(), amount: format!("−{}", amount(NANO / 2)).into(), tone: 2, show: true, cancel: false, cancelled: false, block: "—".into(), incoming: false, contact: name(tr("Anna", "Аня")), ..Default::default() },
+        OpLine { who: name(tr("Paul", "Павел")), sub: tr("in block 4 118 590", "в блоке 4 118 590").into(), amount: format!("+{}", amount(2 * NANO)).into(), tone: 1, show: false, cancel: false, cancelled: false, block: "4 118 590".into(), incoming: true, contact: SharedString::new(), ..Default::default() },
     ]));
     app.set_op_contacts(model(vec![name(tr("Anna", "Аня"))]));
     let out = |value: u64, block: &str, state: &str, free: bool, kept: bool, account: i32| ui::OutLine {
@@ -668,6 +669,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
     settings.set_screenshots_allowed(screenshots_choice(screenshots, cfg!(target_os = "android")));
     settings.set_screenshots_switch(cfg!(target_os = "android"));
     words::wire(app);
+    event_log::wire(app);
     settings.on_guard_screen(screen_guard::set);
     // the cover over a secret goes only when the activity has said the window is closed
     settings.on_screen_is_closed(screen_guard::closed);
@@ -905,6 +907,7 @@ pub(crate) fn fill_common(app: &App) {
 fn fill_sample(app: &App) {
     fill_common(app);
     // The sample screens offer every delivery route.
+    app.global::<crate::ui::Glaux>().set_available(true);
     app.set_tor_address(true);
     app.set_send_to(-2);
     app.set_wallet_name(name("55555"));
@@ -1762,7 +1765,7 @@ mod snapshot {
                 shot("exchange-summary")?;
                 market.set_panel(panel);
                 // 0.5.1: the price tile and the modules window
-                market.set_price_line("GRIN · 0.0213 USDT".into());
+                market.set_price_line("0.0213 USDT".into());
                 market.set_modules_open(true);
                 market.set_modules_view(1);
                 shot("modules-board")?;

@@ -947,6 +947,106 @@ export component CreatePage inherits Rectangle {
     }
 }
 
+// 0.5.1G: one of the 24 numbered cells of a computer. What is typed or
+// pasted goes to the form as a whole (Words.spread), which may put it over
+// several cells; the cell then shows what the form keeps for it.
+component WordCell inherits HorizontalLayout {
+    in property <int> index;
+    in property <string> word;
+    in property <bool> enabled: true;
+    // the form asks a cell to take the cursor: `focus-at` says which, and
+    // each new ask counts up so that the same cell can be asked again
+    in property <int> focus-at: -1;
+    in property <int> focus-ask;
+    callback put(string);
+    callback next();
+    spacing: 4px;
+    changed word => { if ti.text != root.word { ti.text = root.word; } }
+    changed focus-ask => { if root.focus-at == root.index { ti.focus(); } }
+    Text { text: (root.index + 1) + "."; color: Theme.muted; font-size: 12px; width: 22px; horizontal-alignment: right; vertical-alignment: center; }
+    Rectangle {
+        horizontal-stretch: 1;
+        min-width: 0px;
+        height: 36px;
+        border-radius: Theme.corner(8px);
+        border-width: 1px;
+        border-color: ti.has-focus ? Theme.accent : Theme.line;
+        background: Theme.bg;
+        clip: true;
+        ti := TextInput {
+            x: 8px;
+            width: parent.width - 16px;
+            height: parent.height;
+            vertical-alignment: center;
+            single-line: true;
+            enabled: root.enabled;
+            text: root.word;
+            color: Theme.text;
+            font-size: 14px;
+            font-family: "DejaVu Sans Mono";
+            input-method-hints: { capitalization: CapitalizationMode.none, auto-correct: false, auto-complete: false };
+            accessible-label: @tr("Word No. ") + (root.index + 1);
+            edited => {
+                // a space after one word: the word is done, the next cell takes the cursor
+                let done = Words.apart(self.text).length == 1 && self.text != Words.joined([self.text]);
+                root.put(self.text);
+                if self.text != root.word { self.text = root.word; }
+                if done { root.next(); }
+            }
+            accepted => { root.next(); }
+            // Ctrl+V and Ctrl+A under a Cyrillic layout: the key gives «м», not "v"
+            key-pressed(event) => {
+                if (event.modifiers.control && !event.modifiers.shift && !event.modifiers.alt) {
+                    if (event.text == "м" || event.text == "М" || event.text == "\u{16}") { self.paste(); return accept; }
+                    if (event.text == "ф" || event.text == "Ф" || event.text == "\u{1}") { self.select-all(); return accept; }
+                }
+                reject
+            }
+        }
+    }
+}
+
+// 0.5.1G: the 24 words on a computer: numbered cells in their order. A list
+// pasted into any cell is spread over the cells by itself, a list of all 24
+// from the first cell; numbers and commas in it are dropped.
+export component WordGrid inherits VerticalLayout {
+    in-out property <[string]> cells;
+    in property <bool> enabled: true;
+    property <int> cols: root.width >= 460px ? 4 : 3;
+    property <int> focus-at: -1;
+    property <int> focus-ask;
+    property <int> filled: Words.apart(Words.joined(root.cells)).length;
+    spacing: 8px;
+    HorizontalLayout {
+        Muted { text: @tr("24 words, in their order"); font-size: 12px; font-weight: 600; vertical-alignment: center; }
+        Rectangle { horizontal-stretch: 1; }
+        Muted { text: root.filled + " / 24"; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+        if root.filled > 0: Btn {
+            kind: text;
+            size: S;
+            horizontal-stretch: 0;
+            enabled: root.enabled;
+            text: @tr("Clear the words");
+            clicked => { root.cells = Words.spread(root.cells, -1, ""); root.focus-at = 0; root.focus-ask += 1; }
+        }
+    }
+    Muted { text: @tr("You can paste all 24 words at once into any cell: they take their places by themselves."); font-size: 12px; wrap: word-wrap; }
+    GridLayout {
+        spacing: 6px;
+        for w[i] in root.cells: WordCell {
+            col: mod(i, root.cols);
+            row: floor(i / root.cols);
+            index: i;
+            word: w;
+            enabled: root.enabled;
+            focus-at: root.focus-at;
+            focus-ask: root.focus-ask;
+            put(text) => { root.cells = Words.spread(root.cells, i, text); }
+            next => { if i < 23 { root.focus-at = i + 1; root.focus-ask += 1; } }
+        }
+    }
+}
+
 // Restore a wallet from its 24 words.
 export component RestorePage inherits Rectangle {
     in property <bool> testnet;
@@ -963,6 +1063,9 @@ export component RestorePage inherits Rectangle {
     in-out property <bool> own-keys: Device.phone;
     property <string> typing;
     private property <[string]> entered: Words.apart(root.words);
+    // 0.5.1G: the numbered cells of a computer; the words are their line
+    property <[string]> cells: ["", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""];
+    changed cells => { root.words = Words.joined(root.cells); }
     Ground { }
     restore-scroll := ScrollView {
         // scrolls on a small screen and when the keyboard is up
@@ -981,7 +1084,11 @@ export component RestorePage inherits Rectangle {
                 text: (root.testnet ? @tr("Testnet. ") : @tr("Mainnet. ")) + @tr("After unlocking, the wallet finds its money in the chain by itself — this can take a while.");
                 horizontal-alignment: center;
             }
-            if !root.own-keys: TextBox {
+            if !root.own-keys && !Device.phone: restore-grid := WordGrid {
+                enabled: !root.busy;
+                cells <=> root.cells;
+            }
+            if !root.own-keys && Device.phone: TextBox {
                 label: @tr("24 words, separated by spaces");
                 hint: "apple river stone …";
                 help-text: @tr("Enter your 24 recovery words in their original order, with one space between words. For example: apple river stone …");
@@ -1051,6 +1158,7 @@ export component RestorePage inherits Rectangle {
                     if (!root.busy) {
                         root.error = "";
                         root.restore(root.words, root.pw1, root.pw2, root.allow-short-password);
+                        root.cells = Words.spread(root.cells, -1, "");
                         root.words = "";
                         root.typing = "";
                         root.pw1 = "";

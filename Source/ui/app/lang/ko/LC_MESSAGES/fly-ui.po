@@ -7174,8 +7174,8 @@ msgstr "연락처 목록에는 돈을 보내는 사람들이 있습니다. 연�
 msgid "Where are my payments?"
 msgstr "내 결제는 어디에 있나요?"
 
-msgid "Payments lists the latest ones; press a payment for its details. Waiting for you shows what needs you: a reply to sign, an incoming payment to accept. Money counts as yours once its block is in the chain and has matured."
-msgstr "결제에는 최근 결제가 표시되며, 누르면 세부 정보를 볼 수 있습니다. 대기 중에는 서명할 응답이나 받을 입금처럼 내가 처리할 일이 나옵니다. 돈은 블록이 체인에 들어가 성숙하면 내 것이 됩니다."
+msgid "Open All payments and select a row to see its amount and status. Technical details shows the kernel ID when the wallet knows it. Waiting for you shows payments to accept or sign."
+msgstr "전체 결제 목록에서 항목을 선택하면 금액과 상태를 볼 수 있습니다. 지갑에 커널 ID가 있으면 기술 정보에 표시됩니다. 수락하거나 서명할 결제는 대기 목록에 표시됩니다."
 
 msgid "Board and swaps"
 msgstr "게시판과 스왑"
@@ -7194,3 +7194,73 @@ msgstr "설정과 보안"
 
 msgid "Settings holds appearance, security, payments, recovery and updates. Keep the 24 words offline: they are the only way back to the money. The wallet asks for them only when you restore it."
 msgstr "설정에는 화면, 보안, 결제, 복구, 업데이트가 있습니다. 24개 단어는 오프라인에 보관하세요. 돈을 되찾는 유일한 방법입니다. 지갑은 복구할 때만 이 단어를 묻습니다."
+
+msgid "Find my outputs"
+msgstr "내 출력 찾기"
+
+msgid "Technical details"
+msgstr "기술 정보"
+
+msgid "Kernel ID (excess)"
+msgstr "커널 ID (excess)"
+
+msgid "Kernel ID is unavailable for this record."
+msgstr "이 기록에는 커널 ID가 없습니다."
+
+msgid "Slate ID"
+msgstr "Slate ID"
+
+msgid "Operation ID"
+msgstr "작업 ID"
+
+msgid "Output commitment"
+msgstr "출력 커밋먼트"
+
+msgid "Seen by block"
+msgstr "이 블록까지 발견됨"
+
+msgid "Clear the words"
+msgstr "단어 지우기"
+
+msgid "You can paste all 24 words at once into any cell: they take their places by themselves."
+msgstr "24개 단어를 한 번에 아무 칸에나 붙여넣으면 알아서 제자리에 들어갑니다."
+
+msgid "Make an account"
+msgstr "계정 만들기"
+
+msgid "Open this address in Tor Browser, make the account there, confirm the email and switch on 2FA."
+msgstr "이 주소를 Tor Browser에서 열어 계정을 만들고 이메일을 확인한 뒤 2FA를 켜세요."
+
+msgid "Sign in to see your balances at the exchange and to trade."
+msgstr "로그인하면 거래소 잔액을 보고 거래할 수 있습니다."
+
+msgid "Have a look"
+msgstr "보기"
+
+msgid "Look at the market"
+msgstr "시장 보기"
+
+msgid "Logs"
+msgstr "로그"
+
+msgid "Copy the logs"
+msgstr "로그 복사"
+
+msgid "Every error of this session once, with how many times it came. Kept only until the wallet is closed; nothing is sent anywhere."
+msgstr "이번 세션의 오류를 반복 횟수와 함께 한 줄씩 보여 줍니다. 지갑을 닫을 때까지만 보관되며 어디에도 전송되지 않습니다."
+
+msgid "No errors in this session."
+msgstr "이번 세션에는 오류가 없습니다."
+
+#. runtime
+msgid "Connection and sync"
+msgstr "연결 및 동기화"
+
+msgid "Board, exchange and swaps"
+msgstr "게시판, 거래소, 스왑"
+
+msgid "The Board and exchange button opens the board of listings, the exchange and atomic swaps in a window of their own, which moves apart from the main window. A listing uses its own keys, and you decide when to share your contact. Modules are switched on and off in Settings."
+msgstr "‘게시판과 거래소’ 버튼은 게시판, 거래소, 아토믹 스왑을 메인 창과 따로 움직이는 별도 창에서 엽니다. 게시물은 자체 키를 사용하며, 연락처를 언제 공유할지는 사용자가 정합니다. 모듈은 설정에서 켜고 끌 수 있습니다."
+
+msgid "OrkoSwap is a separate exchange service. It is reached over Tor and holds the funds during a deal: this is not an atomic swap. Have a look shows the market without an account. Make an account shows the exchange's address to open in Tor Browser. Sign in with your exchange account and a 2FA code; then you can trade, add funds and withdraw them."
+msgstr "OrkoSwap은 별도의 거래 서비스입니다. Tor로 접속하며 거래 중에는 자금을 보관합니다. 아토믹 스왑이 아닙니다. ‘보기’는 계정 없이 시장을 보여 줍니다. ‘계정 만들기’는 Tor Browser에서 열 거래소 주소를 보여 줍니다. 거래소 계정과 2FA 코드로 로그인하면 거래, 입금, 출금을 할 수 있습니다."

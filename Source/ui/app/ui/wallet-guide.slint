@@ -58,17 +58,17 @@ export global WalletGuideData {
         },
         {
             title: @tr("Where are my payments?"),
-            answer: @tr("Payments lists the latest ones; press a payment for its details. Waiting for you shows what needs you: a reply to sign, an incoming payment to accept. Money counts as yours once its block is in the chain and has matured."),
+            answer: @tr("Open All payments and select a row to see its amount and status. Technical details shows the kernel ID when the wallet knows it. Waiting for you shows payments to accept or sign."),
             action: @tr("All payments"), go: 21, shown: true,
         },
         {
-            title: @tr("Board and swaps"),
-            answer: @tr("The Modules button opens the board of listings and atomic swaps in a window of their own. A listing uses its own keys, and you decide when to share your contact. Modules are switched on and off in Settings."),
-            action: @tr("Modules"), go: -1, shown: Marketplace.board-available || Marketplace.exchange-available,
+            title: @tr("Board, exchange and swaps"),
+            answer: @tr("The Board and exchange button opens the board of listings, the exchange and atomic swaps in a window of their own, which moves apart from the main window. A listing uses its own keys, and you decide when to share your contact. Modules are switched on and off in Settings."),
+            action: @tr("Board and exchange"), go: -1, shown: Marketplace.board-available || Marketplace.exchange-available,
         },
         {
             title: @tr("Exchange via OrkoSwap"),
-            answer: @tr("OrkoSwap is a separate exchange service. It is reached over Tor and holds the funds during a deal: this is not an atomic swap. Sign in with your exchange account and a 2FA code; then you can trade, add funds and withdraw them."),
+            answer: @tr("OrkoSwap is a separate exchange service. It is reached over Tor and holds the funds during a deal: this is not an atomic swap. Have a look shows the market without an account. Make an account shows the exchange's address to open in Tor Browser. Sign in with your exchange account and a 2FA code; then you can trade, add funds and withdraw them."),
             action: "OrkoSwap", go: -2, shown: Marketplace.exchange-available,
         },
         {

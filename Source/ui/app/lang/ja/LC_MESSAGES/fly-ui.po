@@ -7174,8 +7174,8 @@ msgstr "連絡先リストには支払う相手が入っています。連絡先
 msgid "Where are my payments?"
 msgstr "支払いの履歴はどこ？"
 
-msgid "Payments lists the latest ones; press a payment for its details. Waiting for you shows what needs you: a reply to sign, an incoming payment to accept. Money counts as yours once its block is in the chain and has matured."
-msgstr "「支払い」には最近の支払いが並び、押すと詳細が見られます。「あなたの対応待ち」には、署名が必要な返信や受け取りが必要な入金など、対応が必要なものが表示されます。ブロックがチェーンに入り成熟すると、そのお金はあなたのものになります。"
+msgid "Open All payments and select a row to see its amount and status. Technical details shows the kernel ID when the wallet knows it. Waiting for you shows payments to accept or sign."
+msgstr "すべての支払いの一覧で行を選ぶと、金額と状態を確認できます。ウォレットにカーネル ID が記録されていれば、「技術情報」に表示されます。受け取りや署名が必要な支払いは対応待ちの一覧に表示されます。"
 
 msgid "Board and swaps"
 msgstr "掲示板とスワップ"
@@ -7194,3 +7194,73 @@ msgstr "設定と安全"
 
 msgid "Settings holds appearance, security, payments, recovery and updates. Keep the 24 words offline: they are the only way back to the money. The wallet asks for them only when you restore it."
 msgstr "設定には表示、セキュリティ、支払い、復元、アップデートがあります。24 語はオフラインで保管してください。お金を取り戻す唯一の手段です。ウォレットがそれを尋ねるのは復元のときだけです。"
+
+msgid "Find my outputs"
+msgstr "自分の出力を検索"
+
+msgid "Technical details"
+msgstr "技術情報"
+
+msgid "Kernel ID (excess)"
+msgstr "カーネル ID（excess）"
+
+msgid "Kernel ID is unavailable for this record."
+msgstr "この記録にはカーネル ID がありません。"
+
+msgid "Slate ID"
+msgstr "Slate ID"
+
+msgid "Operation ID"
+msgstr "操作 ID"
+
+msgid "Output commitment"
+msgstr "出力コミットメント"
+
+msgid "Seen by block"
+msgstr "このブロックまでに検出"
+
+msgid "Clear the words"
+msgstr "単語を消去"
+
+msgid "You can paste all 24 words at once into any cell: they take their places by themselves."
+msgstr "24語をまとめてどの欄に貼り付けても、自動で順番どおりに並びます。"
+
+msgid "Make an account"
+msgstr "アカウントを作成"
+
+msgid "Open this address in Tor Browser, make the account there, confirm the email and switch on 2FA."
+msgstr "このアドレスを Tor Browser で開き、アカウントを作成してメールを確認し、2FA を有効にしてください。"
+
+msgid "Sign in to see your balances at the exchange and to trade."
+msgstr "ログインすると取引所の残高を確認し、取引できます。"
+
+msgid "Have a look"
+msgstr "見る"
+
+msgid "Look at the market"
+msgstr "市場を見る"
+
+msgid "Logs"
+msgstr "ログ"
+
+msgid "Copy the logs"
+msgstr "ログをコピー"
+
+msgid "Every error of this session once, with how many times it came. Kept only until the wallet is closed; nothing is sent anywhere."
+msgstr "このセッションのエラーを1行ずつ、繰り返し回数とともに表示します。ウォレットを閉じるまでだけ保持され、どこにも送信されません。"
+
+msgid "No errors in this session."
+msgstr "このセッションではエラーはありません。"
+
+#. runtime
+msgid "Connection and sync"
+msgstr "接続と同期"
+
+msgid "Board, exchange and swaps"
+msgstr "掲示板・取引所・スワップ"
+
+msgid "The Board and exchange button opens the board of listings, the exchange and atomic swaps in a window of their own, which moves apart from the main window. A listing uses its own keys, and you decide when to share your contact. Modules are switched on and off in Settings."
+msgstr "「掲示板と取引所」ボタンで、掲示板・取引所・アトミックスワップがメイン画面とは別に動かせる専用ウィンドウで開きます。掲載は専用の鍵を使い、連絡先を共有するタイミングはあなたが決めます。モジュールは設定でオン・オフできます。"
+
+msgid "OrkoSwap is a separate exchange service. It is reached over Tor and holds the funds during a deal: this is not an atomic swap. Have a look shows the market without an account. Make an account shows the exchange's address to open in Tor Browser. Sign in with your exchange account and a 2FA code; then you can trade, add funds and withdraw them."
+msgstr "OrkoSwap は独立した取引サービスです。Tor 経由で接続し、取引中は資金を預かります。アトミックスワップではありません。「見る」でアカウントなしで市場を見られます。「アカウントを作成」で Tor Browser で開く取引所のアドレスを表示します。取引所のアカウントと 2FA コードでログインすると、取引・入金・出金ができます。"

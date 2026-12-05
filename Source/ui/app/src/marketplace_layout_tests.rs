@@ -1295,6 +1295,91 @@ fn on_a_phone_wallet_words_are_typed_on_the_wallets_own_keys() -> Result<(), Box
     Ok(())
 }
 
+/// 0.5.1G: "Make an account" shows the exchange's own onion address, the one
+/// the wallet's exchange pipe talks to, and no other.
+#[test]
+fn the_account_line_shows_the_exchanges_own_address() {
+    let pipe = include_str!("../../../paycore/exchange-pipe/src/lib.rs");
+    let onion = pipe.split("pub const ONION: &str = \"").nth(1).and_then(|rest| rest.split('"').next()).unwrap_or_default();
+    assert!(onion.ends_with(".onion") && onion.len() == 62, "{onion}");
+    let ui = include_str!("../ui/marketplace.slint");
+    assert!(ui.contains(&format!("exchange-site: \"http://{onion}/\";")));
+}
+
+/// 0.5.1G: on a computer the 24 words go into 24 numbered cells. A list
+/// pasted into any of them, with numbers and on several lines, takes its
+/// places by itself and reaches the wallet in its order.
+#[test]
+fn on_a_computer_pasted_words_take_their_numbered_places() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process(
+        "marketplace_layout_tests::on_a_computer_pasted_words_take_their_numbered_places",
+    )? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    crate::words::wire(&app);
+    app.global::<Device>().set_phone(false);
+    let restored = Rc::new(RefCell::new(Vec::<String>::new()));
+    app.on_restore({
+        let restored = restored.clone();
+        move |words, _, _, _| restored.borrow_mut().push(words.to_string())
+    });
+    app.set_page(3);
+    app.show()?;
+    window.set_size(PhysicalSize::new(1280, 900));
+    let paint = || {
+        let mut frame = vec![PremultipliedRgbaColor::default(); 1280 * 900];
+        slint::platform::update_timers_and_animations();
+        window.request_redraw();
+        window.draw_if_needed(|renderer| {
+            renderer.render(&mut frame, 1280);
+        });
+    };
+    paint();
+    assert!(input(&app, "24 words, separated by spaces").is_err(), "one box for all the words");
+    for n in 1..=24 {
+        input(&app, &format!("Word No. {n}"))?;
+    }
+    let list = ["abandon", "ability", "able", "about", "above", "absent", "absorb", "abstract",
+        "absurd", "abuse", "access", "accident", "account", "accuse", "achieve", "acid",
+        "acoustic", "acquire", "across", "act", "action", "actor", "actress", "actual"];
+    let pasted: String = list.iter().enumerate().map(|(i, w)| format!("{}. {w}\n", i + 1)).collect();
+    // a single-line field turns new lines into spaces, as a paste into it does
+    input(&app, "Word No. 9")?.set_accessible_value(pasted.replace('\n', " ").as_str());
+    paint();
+    for (n, word) in list.iter().enumerate() {
+        let value = input(&app, &format!("Word No. {}", n + 1))?.accessible_value().map(|v| v.to_string()).unwrap_or_default();
+        assert_eq!(value, *word, "word {}", n + 1);
+    }
+    assert!(ElementHandle::find_by_accessible_label(&app, "24 / 24").next().is_some());
+    // one word typed over another stays in its own cell
+    input(&app, "Word No. 3")?.set_accessible_value("Zoo");
+    paint();
+    assert_eq!(input(&app, "Word No. 3")?.accessible_value().map(|v| v.to_string()).unwrap_or_default(), "zoo");
+    input(&app, "Word No. 3")?.set_accessible_value("able");
+    paint();
+    for _ in 0..8 {
+        if button(&app, "Restore").is_ok() {
+            break;
+        }
+        app.window().dispatch_event(slint::platform::WindowEvent::PointerScrolled {
+            position: slint::LogicalPosition::new(640., 450.),
+            delta_x: 0.,
+            delta_y: -220.,
+        });
+        paint();
+    }
+    button(&app, "Restore")?.invoke_accessible_default_action();
+    assert_eq!(*restored.borrow(), [list.join(" ")]);
+    paint();
+    assert!(ElementHandle::find_by_accessible_label(&app, "0 / 24").next().is_some());
+    app.hide()?;
+    Ok(())
+}
+
 /// An unsigned payment can be cancelled from its line after confirmation.
 #[test]
 fn an_unfinished_payment_is_stopped_from_its_own_line() -> Result<(), Box<dyn std::error::Error>> {
@@ -1464,6 +1549,7 @@ fn the_short_list_keeps_its_buttons_whole() -> Result<(), Box<dyn std::error::Er
         who: who.into(), sub: "prepared, waiting for the reply · Recipient gets 0.358961976 GRIN · Network fee 0.023 GRIN".into(),
         amount: if incoming { "+1.00" } else { "−0.381961976" }.into(), tone: 2, cancel, cancelled: false, show: !incoming,
         block: "—".into(), incoming, contact: "".into(),
+        ..Default::default()
     };
     app.set_all_ops(Rc::new(VecModel::from(vec![line("Incoming", false, true), line("Anna", true, false), line("Paul", true, false)])).into());
     app.show()?;

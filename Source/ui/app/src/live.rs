@@ -16,7 +16,7 @@ use crate::{fill, fill_common, model, name, note, tr};
 use fly_host_link::{CallError, Client, Host};
 use fly_safe_display::{address, address_of_key, amount, foreign_line, foreign_text, key_of_address, parse_amount, recipient, AmountError, Recipient, MESSAGE_CHARS, NAME_CHARS};
 use serde_json::{json, Value};
-use slint::{ComponentHandle, SharedString, Timer, TimerMode};
+use slint::{ComponentHandle, Model, SharedString, Timer, TimerMode};
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
 use std::path::Path;
@@ -301,6 +301,7 @@ struct SendRow {
     orkoswap: bool,
     /// The block its kernel was seen in.
     kernel_height: Option<u64>,
+    kernel_excess: Option<String>,
     kernel_from_history: bool,
     kernel_height_bound: bool,
     kernel_history_bytes: Option<u64>,
@@ -368,6 +369,7 @@ struct IncomingRow {
     slate_id: String,
     /// The block its kernel was seen in.
     kernel_height: Option<u64>,
+    kernel_excess: Option<String>,
     /// The reply made to it is kept by the wallet.
     reply_kept: bool,
     /// K200: the sender's text is kept by the wallet.
@@ -398,6 +400,7 @@ struct ReceivedRow {
 /// the search for old money.
 #[derive(Clone, Debug, Default)]
 struct FoundRow {
+    commit: String,
     value: u64,
     /// The block it is in; found by the search, a block by which it was there.
     height: u64,
@@ -469,6 +472,31 @@ fn found_words(row: &FoundRow, tip: Option<u64>, k_conf: u64, catching_up: bool)
 /// no such block nothing is.
 fn hidden(time: u64, through: u64) -> bool {
     through != 0 && time <= through
+}
+
+fn same_history_record(a: &OpLine, b: &OpLine) -> bool {
+    a.incoming == b.incoming && if !a.operation_id.is_empty() {
+        a.operation_id == b.operation_id
+    } else if !a.slate_id.is_empty() {
+        a.slate_id == b.slate_id
+    } else {
+        !a.output_commit.is_empty() && a.output_commit == b.output_commit
+    }
+}
+
+#[test]
+fn a_history_refresh_keeps_the_exact_open_record_or_closes_it() {
+    let a = OpLine { incoming: true, output_commit: "commit-a".into(), ..Default::default() };
+    let b = OpLine { output_commit: "commit-b".into(), ..a.clone() };
+    let reordered = [b.clone(), a.clone()];
+    assert_eq!(reordered.iter().position(|row| same_history_record(&a, row)), Some(1));
+    assert!(!same_history_record(&a, &b));
+    assert!(!same_history_record(&OpLine::default(), &OpLine::default()));
+    let send = OpLine { operation_id: "first".into(), slate_id: "same-slate".into(), ..Default::default() };
+    let replacement = OpLine { operation_id: "second".into(), ..send.clone() };
+    assert!(!same_history_record(&send, &replacement));
+    let receive = OpLine { incoming: true, ..send.clone() };
+    assert!(!same_history_record(&send, &receive));
 }
 
 /// Where an operation stands in time among the others (O49): the block it
@@ -949,6 +977,7 @@ fn outgoing_caption(row: &SendRow, tip: Option<u64>) -> (String, i32) {
     let sub = match confirmations(row.kernel_height, tip).filter(|_| row.state == "confirmed") {
         Some(have) if row.kernel_from_history && row.kernel_height_bound =>
             fill(tr("Kernel proved in history · at least {} confirmations", "Ядро доказано по истории · не менее {} подтверждений"), &[&crate::sync::spaced(have.saturating_sub(1))]),
+        Some(_) if row.kernel_height_bound => fill(tr("found by the search for old money · in the chain by block {}", "найдено поиском давних денег · в цепи к блоку {}"), &[&crate::sync::spaced(row.kernel_height.unwrap_or_default())]),
         Some(have) if row.kernel_from_history =>
             fill(tr("Kernel proved in history · confirmations: {}", "Ядро доказано по истории · подтверждений: {}"), &[&crate::sync::spaced(have)]),
         Some(have) => fill(tr("in a block · confirmations: {}", "в блоке · подтверждений: {}"), &[&crate::sync::spaced(have)]),
@@ -1609,6 +1638,7 @@ fn gather_from(
                 to: text(send, "deliver_to"),
                 orkoswap: send.get("service").and_then(Value::as_str) == Some("OrkoSwap"),
                 kernel_height: send.get("kernel_height").and_then(Value::as_u64),
+                kernel_excess: text(send, "kernel_excess"),
                 kernel_from_history: send.get("kernel_from_history").and_then(Value::as_bool) == Some(true),
                 kernel_height_bound: send.get("kernel_height_bound").and_then(Value::as_bool) == Some(true),
                 kernel_history_bytes: send.get("kernel_history_bytes").and_then(Value::as_u64),
@@ -1642,6 +1672,7 @@ fn gather_from(
                 status: text(inc, "status").unwrap_or_default(),
                 slate_id: text(inc, "slate_id").unwrap_or_default(),
                 kernel_height: inc.get("kernel_height").and_then(Value::as_u64),
+                kernel_excess: text(inc, "kernel_excess"),
                 reply_kept: inc.get("reply_kept").and_then(Value::as_bool) == Some(true),
                 request_kept: inc.get("request_kept").and_then(Value::as_bool) == Some(true),
                 made: inc.get("made_height").and_then(Value::as_u64),
@@ -1671,6 +1702,7 @@ fn gather_from(
         }
         for found in h.get("found").and_then(Value::as_array).into_iter().flatten() {
             view.found.push(FoundRow {
+                commit: text(found, "commit").unwrap_or_default(),
                 value: nano(field(found, "amount")),
                 height: found.get("height").and_then(Value::as_u64).unwrap_or(0),
                 by_search: found.get("by_search").and_then(Value::as_bool) == Some(true),
@@ -2566,10 +2598,17 @@ fn apply(app: &App, mut view: View) {
     if connection::relay_fallback() {
         troubles.push(crate::sync::Trouble { kind: crate::sync::Kind::RelayProbeFallback, detail: String::new() });
     }
-    let journal = with(|f| {
+    let (journal, fresh) = with(|f| {
         f.journal.note_observed(unix_now(), &troubles, &view.sync);
-        f.journal.clone()
+        let fresh = f.journal.take_fresh();
+        (f.journal.clone(), fresh)
     });
+    // 0.5.1G: each trouble that began goes to Logs once, with its own words
+    for trouble in fresh {
+        let (title, _) = crate::sync::words(trouble.kind);
+        let text = if trouble.detail.is_empty() { title.to_string() } else { format!("{title}: {}", trouble.detail) };
+        crate::event_log::note(app, tr("Connection and sync", "Связь и синхронизация"), &text);
+    }
     crate::show_sync(app, &view.sync, &journal);
     slow_tor(app, !view.sync.tor_off && connection::snowflake_in_use());
     if view.sync.nostr_off && app.global::<crate::ui::Glaux>().get_enabled() {
@@ -2635,8 +2674,7 @@ fn apply(app: &App, mut view: View) {
         let mut ops = Vec::new();
         let mut refs: Vec<OpRef> = Vec::new();
         let mut times: Vec<u64> = Vec::new();
-        // for the table (O50): the block, the direction, the contact
-        let mut extras: Vec<(Option<u64>, bool, String)> = Vec::new();
+        let mut details = Vec::new();
         let mut waits = Vec::new();
         f.expired_contacts = view.sends.iter().filter(|row| row.state == "prepared" && row.session_expired)
             .filter_map(|row| Some((row.op.clone(), (row.to.clone()?, row.amount)))).collect();
@@ -2671,7 +2709,16 @@ fn apply(app: &App, mut view: View) {
             ops.push(Op { who: who.into(), sub: sub.into(), amount: format!("−{}", amount(left)).into(), tone,
                 show: false, cancel: false, cancelled: row.state == "cancelled" });
             times.push(op_time(row.exact_kernel_height(), row.made, matches!(row.state.as_str(), "prepared" | "finalized" | "unknown" | "awaiting_chain" | "contested")));
-            extras.push((row.exact_kernel_height(), false, row.to.as_deref().and_then(|key| contact_name(&f.contacts, key)).unwrap_or_default()));
+            details.push(OpLine {
+                block: row.exact_kernel_height().map_or_else(|| "—".to_string(), crate::sync::spaced).into(),
+                seen_by: row.kernel_height.filter(|_| row.kernel_height_bound).map(crate::sync::spaced).unwrap_or_default().into(),
+                contact: row.to.as_deref().and_then(|key| contact_name(&f.contacts, key)).unwrap_or_default().into(),
+                kernel_excess: row.kernel_excess.as_deref().unwrap_or_default().into(),
+                operation_id: row.op.as_str().into(),
+                slate_id: row.slate_id.as_str().into(),
+                fee: amount(row.fee).into(),
+                ..Default::default()
+            });
             // the text of a payment that still waits for its reply can be shown again
             // O55: every payment that is not signed can be opened from its
             // line and cancelled there - one sent to a contact too
@@ -2716,7 +2763,15 @@ fn apply(app: &App, mut view: View) {
                 cancel: false, cancelled: row.abandoned && row.kernel_height.is_none(),
             });
             times.push(op_time(row.kernel_height, row.made, !row.abandoned));
-            extras.push((row.kernel_height, true, sender.unwrap_or_default()));
+            details.push(OpLine {
+                block: row.kernel_height.map_or_else(|| "—".to_string(), crate::sync::spaced).into(),
+                incoming: true,
+                contact: sender.unwrap_or_default().into(),
+                kernel_excess: row.kernel_excess.as_deref().unwrap_or_default().into(),
+                slate_id: row.slate_id.as_str().into(),
+                fee: row.fee.map(amount).unwrap_or_default().into(),
+                ..Default::default()
+            });
         }
         // money that came with no record of a payment has its line too (K194)
         for row in &view.found {
@@ -2724,7 +2779,13 @@ fn apply(app: &App, mut view: View) {
             let (label, tone) = found_words(row, view.history_tip, view.k_conf, history_catching_up);
             ops.push(Op { who: tr("Incoming", "Входящий").into(), sub: label.into(), amount: format!("+{}", amount(row.value)).into(), tone, show: false, cancel: false, cancelled: false });
             times.push(op_time(Some(row.height), None, false));
-            extras.push((Some(row.height), true, String::new()));
+            details.push(OpLine {
+                block: if row.by_search { "—".into() } else { crate::sync::spaced(row.height).into() },
+                seen_by: if row.by_search { crate::sync::spaced(row.height).into() } else { SharedString::new() },
+                incoming: true,
+                output_commit: row.commit.as_str().into(),
+                ..Default::default()
+            });
         }
         f.history_tip = view.history_tip;
         // the newest on top, whatever kind it is (O49)
@@ -2736,32 +2797,32 @@ fn apply(app: &App, mut view: View) {
         app.set_ops_hidden(i32::try_from(all.saturating_sub(order.len())).unwrap_or(i32::MAX));
         let ops: Vec<Op> = order.iter().filter_map(|at| ops.get(*at).cloned()).collect();
         let refs: Vec<OpRef> = order.iter().filter_map(|at| refs.get(*at).cloned()).collect();
-        let extras: Vec<(Option<u64>, bool, String)> = order.iter().filter_map(|at| extras.get(*at).cloned()).collect();
+        let lines: Vec<_> = order.iter().filter_map(|&at| details.get(at).cloned()).zip(&ops).zip(&refs)
+            .map(|((line, op), reference)| OpLine {
+                who: op.who.clone(),
+                sub: op.sub.clone(),
+                amount: op.amount.clone(),
+                tone: op.tone,
+                cancelled: op.cancelled,
+                cancel: reference.cancels(),
+                show: reference.shows(),
+                ..line
+            })
+            .collect();
         let mut names: Vec<SharedString> = Vec::new();
-        for (_, _, contact) in &extras {
-            if !contact.is_empty() && !names.iter().any(|n| n.as_str() == contact) {
-                names.push(contact.into());
+        for line in &lines {
+            if !line.contact.is_empty() && !names.contains(&line.contact) {
+                names.push(line.contact.clone());
             }
         }
         app.set_op_contacts(model(names));
-        app.set_all_ops(model(
-            ops.iter()
-                .zip(refs.iter())
-                .zip(extras.iter())
-                .map(|((o, r), (block, incoming, contact))| OpLine {
-                    who: o.who.clone(),
-                    sub: o.sub.clone(),
-                    amount: o.amount.clone(),
-                    tone: o.tone,
-                    cancel: r.cancels(),
-                    cancelled: o.cancelled,
-                    show: r.shows(),
-                    block: block.map_or_else(|| "—".to_string(), crate::sync::spaced).into(),
-                    incoming: *incoming,
-                    contact: contact.into(),
-                })
-                .collect(),
-        ));
+        // Preserve the open record across a refresh that inserts or removes rows.
+        if let Ok(index) = usize::try_from(app.get_op_detail()) {
+            let selected = app.get_all_ops().row_data(index);
+            let next = selected.and_then(|old| lines.iter().position(|new| same_history_record(&old, new)));
+            app.set_op_detail(next.and_then(|i| i.try_into().ok()).unwrap_or(-1));
+        }
+        app.set_all_ops(model(lines));
         // the latest few on the main screen, each with the same way back to its text
         let latest: Vec<Op> = ops.iter().zip(refs.iter()).take(6).map(|(o, r)| Op { show: r.shows(), cancel: r.cancels(), ..o.clone() }).collect();
         // 0.5.0: a payment with a card of its own on the main screen is stopped from the card, not from its line too
@@ -7822,7 +7883,11 @@ mod chip_tests {
         assert_eq!(own.len(), 3);
         assert!(own.iter().all(|line| line.contains("&& Device.phone:")), "{own:?}");
         assert!(flows.contains("in-out property <bool> own-keys: Device.phone;"));
-        assert!(flows.contains("if !root.own-keys: TextBox {"));
+        assert!(flows.contains("if !root.own-keys && Device.phone: TextBox {"));
+        // 0.5.1G: a computer has 24 numbered cells, each asking the same
+        assert!(flows.contains("if !root.own-keys && !Device.phone: restore-grid := WordGrid {"));
+        let cell = &flows[flows.find("component WordCell").unwrap_or(0)..flows.find("export component WordGrid").unwrap_or(0)];
+        assert!(cell.contains(&format!("input-method-hints: {quiet};")), "the numbered cells for the words");
         assert_eq!(pages.lines().filter(|line| line.contains("@tr(\"Word number \")") && line.contains("WordSlot {")).count(), 2);
         assert!(pages.contains("if !Device.phone: GridLayout {"));
         let pad = include_str!("../ui/word-pad.slint");
@@ -8172,7 +8237,7 @@ mod snapshot_tests {
                 SendRow { made: Some(8), ..row("g", "cancelled", None, false, false) },
             ],
             incoming: vec![IncomingRow { value: 5, status: "confirmed".into(), slate_id: "f".into(), kernel_height: Some(9), ..IncomingRow::default() }],
-            found: vec![FoundRow { value: 3, height: 7, by_search: false, coinbase: false }],
+            found: vec![FoundRow { value: 3, height: 7, ..FoundRow::default() }],
             history_tip: Some(20),
             k_conf: 10,
             ..View::default()
@@ -9014,6 +9079,9 @@ mod payment_line_tests {
         assert_eq!(exact.exact_kernel_height(), Some(100));
         let bound = SendRow { kernel_height_bound: true, ..exact };
         assert_eq!(outgoing_caption(&bound, Some(111)).0, "Kernel proved in history · at least 11 confirmations");
+        let archived_change = SendRow { kernel_from_history: false, ..bound.clone() };
+        assert_eq!(outgoing_caption(&archived_change, Some(111)).0, "found by the search for old money · in the chain by block 100");
+        assert_eq!(archived_change.exact_kernel_height(), None);
         assert_eq!(bound.exact_kernel_height(), None);
     }
 
@@ -9042,7 +9110,7 @@ mod payment_line_tests {
         assert_eq!((hidden(7, 0), hidden(0, 0), hidden(7, 7), hidden(8, 7), hidden(u64::MAX, 7), hidden(0, 7)), (false, false, true, false, false, true));
         // O49: money with no payment record has its words, and every
         // operation its place in time
-        let found = |height: u64, by_search: bool, coinbase: bool| FoundRow { value: 5, height, by_search, coinbase };
+        let found = |height: u64, by_search: bool, coinbase: bool| FoundRow { value: 5, height, by_search, coinbase, ..FoundRow::default() };
         assert_eq!(found_words(&found(100, false, false), Some(111), 10, false), ("received · confirmations: 12 · no payment record".into(), 1));
         assert_eq!(found_words(&found(100, false, false), Some(102), 10, false), ("in a block · confirmations: 3 of 10 · no payment record".into(), 2));
         assert_eq!(found_words(&found(100, false, true), Some(111), 10, false), ("received · confirmations: 12 · a block reward".into(), 1));

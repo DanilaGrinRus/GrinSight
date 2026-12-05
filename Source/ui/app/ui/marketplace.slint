@@ -127,7 +127,7 @@ export global Marketplace {
     out property <int> right: root.panel == 2 && root.has(2) ? 2 : 0;
     in-out property <bool> modules-open;
     in-out property <int> modules-view: 1;
-    out property <int> modules-shown: (root.modules-view == 1 || root.modules-view == 3) && root.has(root.modules-view) ? root.modules-view
+    out property <int> modules-shown: (root.modules-view == 1 || root.modules-view == 2 || root.modules-view == 3) && root.has(root.modules-view) ? root.modules-view
         : root.board-available ? 1 : root.exchange-available ? 3 : -1;
     // 0.5.1: on a computer the modules window is a window of the system,
     // like a conversation of its own: `apart-capable` says the wallet makes
@@ -173,6 +173,14 @@ export global Marketplace {
     in-out property <bool> exchange-code-form;
     // 0.5.1: the compact window that signs in to the exchange
     in-out property <bool> login-open;
+    // 0.5.1G: "How it works" of the exchange, in a window over the terminal
+    in-out property <bool> explain-open;
+    // 0.5.1G: the wallet's spendable GRIN, for the exchange in the modules
+    // window, which is a window of its own and does not see the main one
+    in-out property <string> wallet-balance;
+    // 0.5.1G: where an OrkoSwap account is made: the exchange's own onion
+    // address (exchange-pipe ONION). An ordinary browser does not open it.
+    out property <string> exchange-site: "http://orkoowht3omiom3pvfmsehmiqml5z6nmpo5htj66eozc7lpoomtzfhad.onion/";
     // what the terminal opens on: 0 trading, 1 a deposit, 2 a withdrawal, 3 the funds
     in-out property <int> exchange-focus;
     // the market on screen and its tables

@@ -1036,7 +1036,7 @@ fn show_exchange(app: &App, value: &Value) {
     // 0.5.1: the tile on the main page: the last price, in USDT where the exchange has it
     let tile = quotes.iter().filter(|quote| !quote.last.is_empty())
         .min_by_key(|quote| u8::from(quote.asset.as_str() != "USDT"))
-        .map(|quote| format!("GRIN · {} {}", quote.last, quote.asset))
+        .map(|quote| format!("{} {}", quote.last, quote.asset))
         .unwrap_or_default();
     m.set_price_line(if enabled { tile.into() } else { SharedString::new() });
     m.set_quotes(model(if enabled { quotes } else { Vec::new() }));
@@ -1651,7 +1651,9 @@ fn refresh_exchange(app: &App, manual: bool) {
 
 /// 0.5.1: the exchange is on screen: in the right block or the modules window.
 fn exchange_shown(m: &Marketplace) -> bool {
+    // 0.5.1G: the modules window has its exchange tab again
     m.get_right() == 2
+        || (m.get_modules_shown() == 2 && ((m.get_modules_open() && !m.get_apart_capable()) || m.get_apart_open()))
 }
 
 fn exchange_call(app: &App, method: &'static str, params: Value, switched_off: bool) {
