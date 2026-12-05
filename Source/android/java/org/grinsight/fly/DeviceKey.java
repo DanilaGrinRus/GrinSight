@@ -54,7 +54,7 @@ final class DeviceKey {
             KeyStore store = KeyStore.getInstance("AndroidKeyStore");
             store.load(null);
             if (file.isFile() && store.containsAlias(ALIAS)) {
-                byte[] kept = open(store, Files.readAllBytes(file.toPath()));
+                byte[] kept = open(store, readKeyFile(file));
                 if (kept != null) {
                     Log.i(TAG, "guard: the device key is opened");
                     return kept;
@@ -67,6 +67,18 @@ final class DeviceKey {
             // the class of the error only: nothing of the key is in it
             Log.w(TAG, "guard: the Keystore cannot be used: " + e.getClass().getSimpleName());
             return null;
+        }
+    }
+
+    private static byte[] readKeyFile(File file) throws IOException {
+        byte[] raw = new byte[DeviceKeyFile.FILE_LEN];
+        try (java.io.DataInputStream in = new java.io.DataInputStream(Files.newInputStream(file.toPath()))) {
+            try {
+                in.readFully(raw);
+            } catch (java.io.EOFException malformed) {
+                return new byte[0];
+            }
+            return in.read() == -1 ? raw : new byte[0];
         }
     }
 

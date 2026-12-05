@@ -128,12 +128,18 @@ fn side(entry: &Value) -> Option<Side> {
 
 /// The exchange writes an order number as a number or as text.
 fn order_number(entry: &Value) -> Option<String> {
-    let value = entry.get("order_id").or_else(|| entry.get("id"))?;
+    let decode = |value: &Value| -> Option<String> {
     let number = value
         .as_u64()
         .map(|number| number.to_string())
         .or_else(|| value.as_str().map(str::to_owned))?;
-    order_id(&number).then_some(number)
+        order_id(&number).then_some(number)
+    };
+    let id = decode(entry.get("order_id").or_else(|| entry.get("id"))?)?;
+    if entry.get("order_id").is_some() && entry.get("id").is_some_and(|other| decode(other).as_ref() != Some(&id)) {
+        return None;
+    }
+    Some(id)
 }
 
 /// Seconds from the exchange's `time_ms`, or from a plain `time`.
@@ -146,42 +152,45 @@ fn seconds(entry: &Value) -> Option<u64> {
         .filter(|time| *time > 0)
 }
 
-/// What an accepted order's answer says. The order is placed whatever this
-/// reads: an answer that cannot be understood only leaves the details out.
-pub fn placed(reply: &Reply, order: &LimitOrder) -> Placed {
-    let unknown = Placed {
-        id: None,
-        filled: Amount::ZERO,
-        resting: None,
+/// A successful POST can already have moved funds even if its receipt is unreadable.
+pub fn order_reference(reply: &Reply, order: &LimitOrder) -> Option<String> {
+    let answer: Value = parse(reply).ok()?;
+    (answer.get("error").is_none_or(Value::is_null) && text(&answer, &["market"])? == order.market
+        && side(&answer)? == order.side
+        && number(&answer, &["price"])? == order.price
+        && number(&answer, &["original_qty", "qty"])? == order.qty
+        && ["original_qty", "qty"].iter().all(|k| answer.get(*k).is_none() || number(&answer, &[*k]) == Some(order.qty)))
+        .then(|| order_number(&answer)).flatten()
+}
+
+pub fn placed(reply: &Reply, order: &LimitOrder) -> Result<Placed, Failure> {
+    let answer: Value = parse(reply).map_err(|_| Failure::OutcomeUnknown)?;
+    let id = order_number(&answer).ok_or(Failure::OutcomeUnknown)?;
+    let agrees = |value: &Value| {
+        value.get("market").is_none_or(|m| m.as_str() == Some(&order.market))
+            && (value.get("side").is_none() || side(value) == Some(order.side))
     };
-    let Ok(answer) = parse::<Value>(reply) else {
-        return unknown;
-    };
-    let id = order_number(&answer);
-    let filled = answer
-        .get("trades")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .take(MAX_LIST)
-        .try_fold(Amount::ZERO, |sum, trade| {
-            sum.checked_add(number(trade, &["qty"])?)
-        });
-    let resting = number(&answer, &["resting_qty"]);
-    let (Some(filled), true) = (
-        filled,
-        resting.is_none_or(|resting| resting <= order.qty),
-    ) else {
-        return Placed { id, ..unknown };
-    };
-    if filled > order.qty {
-        return Placed { id, ..unknown };
+    if answer.get("error").is_some_and(|error| !error.is_null())
+        || text(&answer, &["market"]) != Some(order.market.as_str()) || side(&answer) != Some(order.side)
+        || ["qty", "original_qty"].iter().any(|k|
+        answer.get(*k).is_some() && number(&answer, &[*k]) != Some(order.qty))
+        || (answer.get("price").is_some() && number(&answer, &["price"]) != Some(order.price))
+    {
+        return Err(Failure::OutcomeUnknown);
     }
-    Placed {
-        id,
-        filled,
-        resting,
+    let trades = answer.get("trades").and_then(Value::as_array)
+        .filter(|rows| rows.len() <= MAX_LIST).ok_or(Failure::OutcomeUnknown)?;
+    let filled = trades.iter().try_fold(Amount::ZERO, |sum, trade| {
+        let price = number(trade, &["price"])?;
+        let within = match order.side { Side::Buy => price <= order.price, Side::Sell => price >= order.price };
+        (agrees(trade) && price.is_positive() && within).then_some(())?;
+        sum.checked_add(number(trade, &["qty"]).filter(|q| q.is_positive())?)
+    }).ok_or(Failure::OutcomeUnknown)?;
+    let resting = number(&answer, &["resting_qty"]).ok_or(Failure::OutcomeUnknown)?;
+    if filled.checked_add(resting) != Some(order.qty) {
+        return Err(Failure::OutcomeUnknown);
     }
+    Ok(Placed { id: Some(id), filled, resting: Some(resting) })
 }
 
 /// The owner's open orders. One unreadable entry fails the whole list: an
@@ -251,6 +260,47 @@ pub fn slatepack(text: &Secret) -> bool {
         && text.is_ascii()
         && trimmed.starts_with("BEGINSLATEPACK.")
         && trimmed.ends_with("ENDSLATEPACK.")
+}
+
+// Coverage is an explicit statement by the exchange, never inferred from a short list.
+pub fn recovery_orders(reply: &Reply, market: &str) -> Result<fly_paycore_exchange_pipe::OrderPage, Failure> {
+    use fly_paycore_exchange_pipe::{CancelCandidate, OrderPage};
+    let answer: Value = parse(reply)?;
+    let rows = open_orders(reply)?;
+    let mut ids = BTreeSet::new();
+    let mut orders = Vec::new();
+    for row in rows.into_iter().filter(|row| row.market == market) {
+        let id = row.id.parse::<u64>().ok().filter(|id| *id > 0 && ids.insert(*id))
+            .ok_or(Failure::InvalidResponse)?;
+        let original_qty = row.qty.filter(|qty| *qty >= row.qty_remaining).ok_or(Failure::InvalidResponse)?;
+        orders.push(CancelCandidate { id, market: row.market, side: row.side, price: row.price,
+            original_qty, qty_remaining: row.qty_remaining });
+    }
+    Ok(OrderPage { orders, complete: answer.get("complete").and_then(Value::as_bool) == Some(true),
+        checked_at: answer.get("checked_at").and_then(Value::as_u64).unwrap_or(0) })
+}
+
+pub fn recovery_trades(reply: &Reply, market: &str) -> Result<fly_paycore_exchange_pipe::TradePage, Failure> {
+    use fly_paycore_exchange_pipe::{Fill, TradePage};
+    let answer: Value = parse(reply)?;
+    let list = answer.get("trades").and_then(Value::as_array)
+        .filter(|rows| rows.len() <= MAX_LIST).ok_or(Failure::InvalidResponse)?;
+    let mut trades = Vec::new();
+    let mut ids = BTreeSet::new();
+    for row in list {
+        let name = text(row, &["market"]).filter(|s| simple_id(s)).ok_or(Failure::InvalidResponse)?;
+        if name != market { continue; }
+        let fill = (|| Some(Fill { id: row.get("id")?.as_u64().or_else(|| row.get("id")?.as_str()?.parse().ok())?,
+            market: name.into(), side: side(row)?, price: number(row, &["price"])?,
+            qty: number(row, &["qty"])?, time: seconds(row)? }))().ok_or(Failure::InvalidResponse)?;
+        if fill.id == 0 || !ids.insert(fill.id) || !fill.qty.is_positive() || !fill.price.is_positive() { return Err(Failure::InvalidResponse); }
+        trades.push(fill);
+    }
+    let from = answer.get("from").and_then(Value::as_u64);
+    let through = answer.get("through").and_then(Value::as_u64);
+    let complete = answer.get("complete").and_then(Value::as_bool) == Some(true)
+        && from.zip(through).is_some_and(|(a, b)| a <= b && trades.iter().all(|fill| (a..=b).contains(&fill.time)));
+    Ok(TradePage { trades, complete, from: from.unwrap_or(0), through: through.unwrap_or(0) })
 }
 
 fn slate_id(text: &str) -> bool {

@@ -11,6 +11,18 @@ use checked::{Checked, CheckedError, TestFailure, TestResult};
 #[path = "host/profile_recovery.rs"]
 mod profile_recovery;
 
+#[path = "host/receive_replay.rs"]
+mod receive_replay;
+
+#[path = "host/glaux_udp.rs"]
+mod glaux_udp;
+
+#[path = "host/invoice_recovery.rs"]
+mod invoice_recovery;
+
+#[path = "host/request_payment.rs"]
+mod request_payment;
+
 trait FixtureJson {
     fn get_or_null(&self, index: impl serde_json::value::Index) -> &Value;
 }
@@ -339,15 +351,32 @@ fn pending_testnet_profile_does_not_start_helpers_and_route_changes_keep_it_unlo
     assert_eq!(status.get_or_null("connection").get_or_null("way"), "pending");
     assert_eq!(status.get_or_null("chain").get_or_null("starts"), 0);
     assert_eq!(status.get_or_null("transport").get_or_null("starts"), 0);
+    let obfs4 = "Bridge obfs4 192.0.2.1:443 D9918820074DF4B2A4C0C09A8DFF822B843335AF";
     host.ok("host.connection", json!({
-        "action": "tor", "way": "own",
-        "bridges": "Bridge 192.0.2.1:443 D9918820074DF4B2A4C0C09A8DFF822B843335AF",
+        "action": "tor", "way": "obfs4", "bridges": obfs4,
     }))?;
     wait_for("isolated helpers for the approved route", || {
         let status = host.status()?;
         Ok(status.get_or_null("chain").get_or_null("phase") == "ready"
             && status.get_or_null("transport").get_or_null("phase") == "ready")
     })?;
+    let original = transports(&tmp.0)?;
+    assert_eq!(original.len(), 1);
+    let mut observer = Proc::start(HOST, &tmp.0, "p", Some(&relay))?;
+    assert!(observer.status()?.get_or_null("connection").get_or_null("checked").is_null());
+    let check = json!({
+        "action": "tor", "way": "obfs4", "bridges": obfs4, "checked": true, "network": "test",
+    });
+    for _ in 0..2 {
+        let receipt = host.ok("host.connection", check.clone())?;
+        assert!(receipt.get_or_null("checked").is_number());
+        let observed = observer.status()?;
+        assert_eq!(observed.get_or_null("connection").get_or_null("revision"), receipt.get_or_null("revision"));
+        assert_eq!(observed.get_or_null("transport").get_or_null("starts"), 0);
+        assert_eq!(host.phase()?, "ready", "recording a check must keep the live connection");
+        assert_eq!(transports(&tmp.0)?, original, "the same Nostr session survives the check");
+        assert_eq!(host.status()?.get_or_null("chain").get_or_null("starts"), 1);
+    }
     host.ok("host.connection", json!({"action": "direct", "consent": true}))?;
     host.ok("host.connection", json!({"action": "tor", "way": "tor", "bridges": ""}))?;
     wait_for("chain helper replaced after withdrawal of direct permission", || {
@@ -361,6 +390,60 @@ fn pending_testnet_profile_does_not_start_helpers_and_route_changes_keep_it_unlo
 }
 
 #[test]
+fn webtunnel_requires_a_valid_https_bridge_and_survives_restart() -> TestResult {
+    let tmp = Temp::new("webtunnel")?;
+    let password = "synthetic bridge test profile";
+    let mut host = Proc::start(HOST, &tmp.0, "profile", None)?;
+    host.ok("host.profile.create", json!({"network":"test", "password":password}))?;
+    host.ok("host.unlock", json!({"password":password}))?;
+    let bridge = "Bridge webtunnel [2001:db8::1]:443 D9918820074DF4B2A4C0C09A8DFF822B843335AF";
+    let select = |bridges: &str| json!({"action":"tor", "way":"webtunnel", "bridges":bridges});
+    let lines = format!("{bridge} url=https://bridge.example/path ver=0.0.1\n");
+    let saved = host.ok("host.connection", select(&lines))?;
+    for invalid in [
+        String::new(), bridge.to_string(), format!("{bridge} url=http://bridge.example/"),
+        format!("{bridge} url=https:///path"), format!("{bridge} url=https://bridge.example:65536/path"),
+        format!("{bridge} url=https://another.example/ url=https://bridge.example/"),
+        format!("{lines}obfs4 192.0.2.1:443 D9918820074DF4B2A4C0C09A8DFF822B843335AF"),
+    ] {
+        assert!(host.call("host.connection", select(&invalid))?.is_err());
+    }
+    drop(host);
+    let profile = tmp.0.join("profile");
+    let mut args = Command::new(HOST);
+    args.arg("--profile").arg(&profile).arg("--guard-dir").arg(tmp.0.join("profile-guard"))
+        .arg("--chain").arg(CHAIN).arg("--chain-peer").arg("fixture.invalid")
+        .arg("--transport").arg(STUB).arg("--relay").arg(tmp.relay()?)
+        .arg("--onion").arg(ONION);
+    let mut again = Proc::spawn(args)?;
+    let status = again.status()?;
+    let connection = status.get_or_null("connection");
+    assert_eq!(connection.get_or_null("way"), "webtunnel");
+    assert_eq!(connection.get_or_null("revision"), saved.get_or_null("revision"));
+    assert_eq!(connection.get_or_null("bridges"), lines.as_str());
+    assert!(connection.get_or_null("direct_consent").is_null());
+    again.ok("host.unlock", json!({"password":password}))?;
+    again.ok("paycore.identity.create", json!({}))?;
+    wait_for("the three helpers to receive the saved WebTunnel recipe", || {
+        let mut seen = Vec::new();
+        seen_under(&profile, &mut seen);
+        Ok(seen.len() == 3 && seen.iter().all(|path| std::fs::read_to_string(path).is_ok_and(|text| text == lines)))
+    })?;
+    Ok(())
+}
+
+fn seen_under(dir: &Path, out: &mut Vec<PathBuf>) {
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            seen_under(&path, out);
+        } else if path.file_name().is_some_and(|n| n == "tor-bridges.seen") {
+            out.push(path);
+        }
+    }
+}
+
+#[test]
 fn old_connection_migrates_once_and_never_grants_direct_access() -> TestResult {
     let bundled: Value = serde_json::from_str(include_str!("../../../ui/app/tor/pt_config.json")).checked()?;
     let preset = |name: &str| -> TestResult<String> {
@@ -369,6 +452,9 @@ fn old_connection_migrates_once_and_never_grants_direct_access() -> TestResult {
         Ok(format!("# GrinSight: {name}\n{}\n", lines.join("\n")))
     };
     let own = "# GrinSight: own\r\nBridge 192.0.2.1:443 D9918820074DF4B2A4C0C09A8DFF822B843335AF\r\n";
+    let tunnel_line = "webtunnel [2001:db8::1]:443 D9918820074DF4B2A4C0C09A8DFF822B843335AF url=https://bridge.example/path";
+    let named_tunnel = format!("# GrinSight: webtunnel\n{tunnel_line}\n");
+    let old_own = format!("# GrinSight: own\n{tunnel_line}\n");
     let snowflake = preset("snowflake")?;
     let obfs4 = preset("obfs4")?;
     let old_direct = r#"{"relay":"wss://first.example","direct_chat":true,"payments_without_tor":true}"#;
@@ -379,9 +465,11 @@ fn old_connection_migrates_once_and_never_grants_direct_access() -> TestResult {
         ("saved-obfs4", "on", obfs4.as_str(), false, "obfs4", Value::Null, old_proxy),
         ("saved-snowflake", "on", snowflake.as_str(), false, "snowflake", Value::Null, old_direct),
         ("own", "on", own, false, "own", Value::Null, old_proxy),
+        ("saved-webtunnel", "on", named_tunnel.as_str(), false, "webtunnel", Value::Null, old_proxy),
+        ("own-webtunnel", "on", old_own.as_str(), false, "own", Value::Null, old_proxy),
         ("previous-direct", "off", snowflake.as_str(), false, "pending", json!("previous_direct"), old_proxy),
-        ("bad-bridge", "on", "not a bridge line\n", true, "tor", json!("unreadable_bridges"), old_direct),
-        ("unreadable-bridge", "on", "", true, "tor", json!("unreadable_bridges"), old_direct),
+        ("bad-bridge", "on", "not a bridge line\n", true, "pending", json!("unreadable_bridges"), old_direct),
+        ("unreadable-bridge", "on", "", true, "pending", json!("unreadable_bridges"), old_direct),
     ] {
         let t = Temp::new(name)?;
         let base = &t.0;
@@ -757,6 +845,62 @@ fn create(p: &mut Proc, password: &str, funds: &[u64]) -> TestResult<String> {
         json!({"password": password, "network": "automated", "test": {"funds": funds}}),
     )?;
     Ok(made.get_or_null("mnemonic").as_str().checked()?.to_string())
+}
+
+#[test]
+fn lost_prepare_reply_survives_host_process_death_and_repeated_send() -> TestResult {
+    let tmp = Temp::new("lost-prepare-ipc")?;
+    let open = || Proc::start(HOST_TEST, &tmp.0, "payer", None);
+    let mut host = open()?;
+    let unlock = json!({"password":"local lost receipt fixture"});
+    let one_input = (5 * GRIN).to_string();
+    host.ok("host.profile.create", json!({
+        "network":"test", "password":unlock.get("password"),
+        "test":{"funds":[&one_input, &one_input]}
+    }))?;
+    host.ok("host.unlock", unlock.clone())?;
+    let intent = host.ok("paycore.send.intent", json!({}))?;
+    let op = intent.get("intent_id").and_then(Value::as_str).checked()?;
+    let amount = GRIN.to_string();
+    let quote = host.ok("paycore.send.quote", json!({"amount":amount}))?;
+    let params = json!({"intent_id":op, "amount":amount,
+        "expected_amount":quote.get("amount"), "expected_fee":quote.get("fee")});
+
+    // The IPC boundary discards the entire first reply. The UI has only the
+    // original intent. Kill the writer without host.lock or a graceful exit.
+    let id = host.next_id.checked_add(1).checked()?;
+    host.send(&json!({"jsonrpc":"2.0", "id":id, "method":"paycore.send.prepare", "params":params}).to_string())?;
+    let lost = host.answers.recv_timeout(Duration::from_secs(30)).checked()??;
+    assert_eq!(lost.get("id"), Some(&json!(id)));
+    drop(lost);
+    host.child.kill().checked()?;
+    host.child.wait().checked()?;
+    drop(host);
+
+    let mut reopened = open()?;
+    reopened.ok("host.unlock", unlock)?;
+    assert_eq!(reopened.ok("paycore.send.intent", json!({}))?.get("pending"), Some(&json!(op)));
+    let check_state = |wallet: &mut Proc| -> TestResult {
+        let balance = wallet.ok("paycore.balance", json!({}))?;
+        assert_eq!(balance.get("reserved").and_then(Value::as_str), Some(one_input.as_str()));
+        // Another equally large output remains spendable: a duplicate would be possible.
+        assert_eq!(balance.get("spendable").and_then(Value::as_str), Some(one_input.as_str()));
+        let history = wallet.ok("paycore.history", json!({"paged":true}))?;
+        let sends = history.get("sends").and_then(Value::as_array).checked()?;
+        assert_eq!(sends.len(), 1);
+        assert_eq!(sends.first().checked()?.get("op").and_then(Value::as_str), Some(op));
+        Ok(())
+    };
+    check_state(&mut reopened)?;
+    for _ in 0..2 {
+        assert_eq!(reopened.ok("paycore.send.prepare", params.clone())?, json!({"op":op,"replayed":true}));
+        check_state(&mut reopened)?;
+    }
+    reopened.ok("paycore.send.ack", json!({"op":op}))?;
+    assert!(reopened.ok("paycore.send.intent", json!({}))?.get("pending").is_none());
+    check_state(&mut reopened)?;
+    assert_eq!(reopened.end()?.0, 0);
+    Ok(())
 }
 
 #[test]
@@ -1449,16 +1593,6 @@ fn the_users_tor_bridges_reach_the_process_that_uses_tor() -> TestResult {
     create(&mut e, "password of e", &[])?;
     e.ok("host.unlock", json!({"password": "password of e"}))?;
     e.ok("paycore.identity.create", json!({}))?;
-    fn seen_under(dir: &Path, out: &mut Vec<PathBuf>) {
-        for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-            let path = entry.path();
-            if path.is_dir() {
-                seen_under(&path, out);
-            } else if path.file_name().is_some_and(|n| n == "tor-bridges.seen") {
-                out.push(path);
-            }
-        }
-    }
     let mut found = Vec::new();
     wait_for("the three processes of e to be handed the bridges", || {
         found.clear();
@@ -2476,9 +2610,26 @@ fn a_payment_is_followed_on_the_chain() -> TestResult {
 #[test]
 fn a_nostr_payment_without_tor_waits_for_selected_chain_and_signs_once() -> TestResult {
     let t = Temp::new("nostr-without-tor")?;
-    std::fs::write(t.0.join("nostr-route.json"),
-        br#"{"direct_chat":true,"relay":"","payments_without_tor":true}"#).checked()?;
-    let relay = t.relay()?;
+    check_nostr_contact_payment(&t, STUB, &t.relay()?, None)
+}
+
+#[test]
+#[ignore = "run by the mailbox integration test with its local relay"]
+fn funded_contact_uses_the_real_mailbox_and_confirms_both_wallets() -> TestResult {
+    let t = Temp::new("funded-contact-local")?;
+    let mailbox = std::env::var("GRINSIGHT_AUDIT_MAILBOX").checked()?;
+    let relay = std::env::var("GRINSIGHT_AUDIT_RELAY").checked()?;
+    let port = relay.strip_prefix("ws://127.0.0.1:").checked()?.parse::<u16>().checked()?;
+    assert_ne!(port, 0);
+    let proxy = std::env::var("GRINSIGHT_AUDIT_SOCKS_PORT").ok()
+        .map(|port| port.parse::<u16>()).transpose().checked()?;
+    check_nostr_contact_payment(&t, &mailbox, &relay, proxy)
+}
+
+fn check_nostr_contact_payment(t: &Temp, mailbox: &str, relay: &str, socks: Option<u16>) -> TestResult {
+    let preferences = json!({"direct_chat":socks.is_none(),"relay":"","payments_without_tor":true,
+        "socks_proxy":socks.map_or_else(String::new, |port| format!("127.0.0.1:{port}"))});
+    std::fs::write(t.0.join("nostr-route.json"), preferences.to_string()).checked()?;
     let mut chain = Chain::new(&t.0)?;
     chain.old(0, 1, Vec::new())?;
     let host = |name: &str| {
@@ -2486,7 +2637,7 @@ fn a_nostr_payment_without_tor_waits_for_selected_chain_and_signs_once() -> Test
         command.arg("--profile").arg(t.0.join(name))
             .arg("--guard-dir").arg(t.0.join(format!("{name}-guard")))
             .arg("--chain").arg(CHAIN).arg("--chain-peer").arg(chain.peer()?).arg("--chain-no-tor")
-            .arg("--transport").arg(STUB).arg("--relay").arg(&relay);
+            .arg("--transport").arg(mailbox).arg("--relay").arg(relay);
         Proc::spawn(command)
     };
     let mut a = host("a")?;
@@ -2508,6 +2659,7 @@ fn a_nostr_payment_without_tor_waits_for_selected_chain_and_signs_once() -> Test
     b.ok("paycore.receive.set_auto", json!({"on":true}))?;
     wait_for("both transport processes", || Ok(a.phase()? == "ready" && b.phase()? == "ready"))?;
     assert_eq!((*(*a.status()?.get_or_null("transport")).get_or_null("payments_without_tor")), true);
+    assert_eq!(a.status()?.pointer("/transport/socks_chat"), Some(&json!(socks.is_some())));
     assert!(a.call("paycore.send.prepare", json!({"amount":GRIN.to_string(),"auto_finalize":true}))?.is_err());
 
     chain.set("selected", None)?;
@@ -2524,6 +2676,27 @@ fn a_nostr_payment_without_tor_waits_for_selected_chain_and_signs_once() -> Test
     assert_eq!((*status.get_or_null("delivery")), "relay_accepted");
     assert!(chain.posted()?.is_empty());
     assert_eq!(b.spendable()?, "0");
+    if mailbox == STUB {
+        check_file_mail_encryption(t, &key_a, &key_b, &mut a, &mut b)?;
+    }
+
+    chain.set("selected", Some(""))?;
+    wait_for("automatic finalization", || Ok((*a.ok("paycore.send.status", op.clone())?.get_or_null("state")) == "finalized"))?;
+    wait_for("signed bytes handed to the chain layer", || Ok(!chain.posted()?.is_empty()))?;
+    let posted = chain.posted()?;
+    assert_eq!(posted.len(), 1);
+    let signed = a.ok("paycore.send.result", op.clone())?;
+    assert_eq!((*signed.get_or_null("tx")), posted.first().checked()?.iter().map(|b| format!("{b:02x}")).collect::<String>());
+    assert_eq!(b.spendable()?, "0", "a relay ACK does not confirm payment");
+    chain.mine(13, block_of(posted.first().checked()?)?)?;
+    wait_for("recipient verifies the output in a block", || Ok(b.spendable()? == GRIN.to_string()))?;
+    wait_for("sender verifies the transaction in a block", || Ok((*a.ok("paycore.send.status", op.clone())?.get_or_null("state")) == "confirmed"))?;
+    assert_eq!(a.end()?.0, 0);
+    assert_eq!(b.end()?.0, 0);
+    Ok(())
+}
+
+fn check_file_mail_encryption(t: &Temp, key_a: &Value, key_b: &Value, a: &mut Proc, b: &mut Proc) -> TestResult {
     // The fixture carries each Slatepack through a file-based mailbox. Even
     // with that outer transport removed, only the intended wallet can read it.
     let mut transfers = 0;
@@ -2535,29 +2708,15 @@ fn a_nostr_payment_without_tor_waits_for_selected_chain_and_signs_once() -> Test
         let wire = std::fs::read(path).checked()?;
         let target = wire.get(64..96).checked()?.iter().map(|b| format!("{b:02x}")).collect::<String>();
         let slate = std::str::from_utf8(wire.get(96..).checked()?).checked()?;
-        let (recipient, other) = if key_a.as_str() == Some(&target) { (&mut a, &mut b) } else {
-            assert_eq!(key_b, target);
-            (&mut b, &mut a)
+        let (recipient, other) = if key_a.as_str() == Some(&target) { (&mut *a, &mut *b) } else {
+            assert_eq!(key_b.as_str(), Some(target.as_str()));
+            (&mut *b, &mut *a)
         };
         assert!(other.call("paycore.slate.read", json!({"slate":slate}))?.is_err());
         assert!(recipient.call("paycore.slate.read", json!({"slate":slate}))?.is_ok());
         transfers += 1;
     }
     assert_eq!(transfers, 2, "one request and one reply");
-
-    chain.set("selected", Some(""))?;
-    wait_for("automatic finalization", || Ok((*a.ok("paycore.send.status", op.clone())?.get_or_null("state")) == "finalized"))?;
-    wait_for("signed bytes handed to the chain layer", || Ok(!chain.posted()?.is_empty()))?;
-    let posted = chain.posted()?;
-    assert_eq!(posted.len(), 1);
-    let signed = a.ok("paycore.send.result", op.clone())?;
-    assert_eq!((*signed.get_or_null("tx")), posted.first().checked()?.iter().map(|b| format!("{b:02x}")).collect::<String>());
-    assert_eq!(b.spendable()?, "0", "a relay ACK does not confirm payment");
-    chain.mine(13, block_of(posted.first().checked()?)?)?;
-    wait_for("sender sees the payment in a block", || Ok((*a.ok("paycore.send.status", op.clone())?.get_or_null("state")) == "confirmed"))?;
-    wait_for("recipient sees the received output", || Ok(b.spendable()? == GRIN.to_string()))?;
-    assert_eq!(a.end()?.0, 0);
-    assert_eq!(b.end()?.0, 0);
     Ok(())
 }
 
@@ -3745,3 +3904,6 @@ fn two_open_wallets_compare_the_six_words_without_marking_trust() -> TestResult 
     assert_eq!(b.end()?.0, 0);
     Ok(())
 }
+
+#[path = "support/live_nostr_payment.rs"]
+mod live_nostr_payment;

@@ -4,6 +4,9 @@ version = "0.1.0"
 edition = "2021"
 publish = false
 
+[patch.crates-io]
+tor-chanmgr = { path = "../../../transport/vendor/tor-chanmgr-0.48.0-snowflake" }
+
 [workspace]
 
 [dependencies]

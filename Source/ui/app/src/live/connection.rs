@@ -20,6 +20,8 @@ const MAX_PEER_BYTES: usize = 512;
 const MAX_PEER_INPUT: usize = MAX_PEERS * (MAX_PEER_BYTES + 2);
 const MAX_PROBE_RELAYS: usize = 10;
 const RECEIPT_GRACE: Duration = Duration::from_secs(2);
+const STABILITY_GAP: Duration = Duration::from_secs(10);
+const RECHECK_SECONDS: u64 = 90;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct Attempt {
@@ -33,7 +35,7 @@ fn budget(mode: Mode) -> u64 {
     match mode {
         Mode::Direct => 120,
         Mode::Obfs4 => 150,
-        Mode::Own => 180,
+        Mode::Own | Mode::WebTunnel => 180,
         Mode::Snowflake => 300,
     }
 }
@@ -42,6 +44,9 @@ fn plan(saved: Option<Mode>, blocked: bool, bridges_available: bool) -> VecDeque
     let attempt = |mode| Attempt { mode, seconds: budget(mode) };
     if saved == Some(Mode::Own) {
         return [attempt(Mode::Own)].into();
+    }
+    if saved == Some(Mode::WebTunnel) {
+        return bridges_available.then(|| attempt(Mode::WebTunnel)).into_iter().collect();
     }
     let mut ways = VecDeque::new();
     if let Some(mode) = saved.filter(|m| *m != Mode::Direct || !blocked) {
@@ -65,6 +70,7 @@ fn mode_name(mode: Mode) -> &'static str {
         Mode::Direct => tr("Tor without bridges", "Tor без мостов"),
         Mode::Obfs4 => tr("obfs4 bridges", "мосты obfs4"),
         Mode::Snowflake => "Snowflake",
+        Mode::WebTunnel => "WebTunnel",
         Mode::Own => tr("your bridges", "ваши мосты"),
     }
 }
@@ -83,6 +89,7 @@ impl Route {
             "tor" => Self::Tor(Mode::Direct),
             "obfs4" => Self::Tor(Mode::Obfs4),
             "snowflake" => Self::Tor(Mode::Snowflake),
+            "webtunnel" => Self::Tor(Mode::WebTunnel),
             "own" => Self::Tor(Mode::Own),
             "direct" => Self::Direct,
             _ => return None,
@@ -95,6 +102,7 @@ impl Route {
             Self::Tor(Mode::Direct) => "tor",
             Self::Tor(Mode::Obfs4) => "obfs4",
             Self::Tor(Mode::Snowflake) => "snowflake",
+            Self::Tor(Mode::WebTunnel) => "webtunnel",
             Self::Tor(Mode::Own) => "own",
             Self::Direct => "direct",
         }
@@ -135,9 +143,10 @@ impl HostStatus {
     pub(super) fn read(value: &Value) -> Option<Self> {
         let route = Route::read(value.get("way")?.as_str()?)?;
         let bridges = value.get("bridges").and_then(Value::as_str).unwrap_or_default();
-        let needs_bridges = matches!(route, Route::Tor(Mode::Obfs4 | Mode::Snowflake | Mode::Own));
+        let needs_bridges = matches!(route, Route::Tor(Mode::Obfs4 | Mode::Snowflake | Mode::WebTunnel | Mode::Own));
         if bridges.len() > tor::MAX_FILE || bridges.contains('\0')
             || needs_bridges != !bridges.trim().is_empty()
+            || (route == Route::Tor(Mode::WebTunnel) && tor::check_own(bridges, Mode::WebTunnel).is_err())
         {
             return None;
         }
@@ -221,6 +230,19 @@ struct Evidence {
     mask: u16,
 }
 
+#[derive(Debug, Eq, PartialEq)]
+struct BridgeProgramFailed;
+
+impl Evidence {
+    fn confirmed_by(self, second: Self) -> Self {
+        if self.node && second.node {
+            Self { node: true, mask: self.mask & second.mask }
+        } else {
+            Self::default()
+        }
+    }
+}
+
 fn relay_receipt(receipt: &str) -> Option<u16> {
     let mask: u16 = receipt.strip_prefix("relay-mask ")?.parse().ok()?;
     (mask < (1u16 << MAX_PROBE_RELAYS)).then_some(mask)
@@ -251,15 +273,16 @@ impl ProbeChild {
         Ok(Self { child, receipt, node, done: None })
     }
 
-    fn poll(&mut self) -> Option<u16> {
+    fn poll(&mut self) -> Result<Option<u16>, BridgeProgramFailed> {
         if self.done.is_none() {
             self.done = match self.child.try_wait() {
                 Ok(None) => None,
                 Ok(Some(status)) if status.success() => Some(self.read_receipt().unwrap_or_default()),
+                Ok(Some(status)) if status.code() == Some(3) => return Err(BridgeProgramFailed),
                 Ok(Some(_)) | Err(_) => Some(0),
             };
         }
-        self.done
+        Ok(self.done)
     }
 
     fn read_receipt(&self) -> Option<u16> {
@@ -285,7 +308,8 @@ struct Probe {
     began: Instant,
     cancelled: Arc<AtomicBool>,
     node_ready: Arc<AtomicBool>,
-    reply: mpsc::Receiver<Evidence>,
+    confirming: Arc<AtomicBool>,
+    reply: mpsc::Receiver<Result<Evidence, BridgeProgramFailed>>,
 }
 
 impl Drop for Probe {
@@ -318,7 +342,7 @@ impl Targets {
         })
     }
 
-    fn probe(&self, state: &Path, cache: &Path, bridge: &Path, deadline: Instant, seconds: u64, cancelled: &AtomicBool, node_ready: &AtomicBool) -> Evidence {
+    fn probe(&self, state: &Path, cache: &Path, bridge: &Path, deadline: Instant, seconds: u64, cancelled: &AtomicBool, node_ready: &AtomicBool) -> Result<Evidence, BridgeProgramFailed> {
         use std::ffi::OsStr;
         let seconds = seconds.to_string();
         // Tor keeps its directory between checks of the same way, so a repeat
@@ -326,7 +350,7 @@ impl Targets {
         let chain_dir = cache.join("grin");
         let relay_dir = cache.join("nostr");
         if private_dirs(&chain_dir).is_err() || private_dirs(&relay_dir).is_err() {
-            return Evidence::default();
+            return Ok(Evidence::default());
         }
         let mut node = (|| {
             let list = state.join("peers");
@@ -344,12 +368,12 @@ impl Targets {
                 input, state.join("relay.receipt"), false).ok()
         });
         loop {
-            if cancelled.load(Ordering::Acquire) { return Evidence::default(); }
-            let node_ok = node.as_mut().map_or(Some(0), ProbeChild::poll);
+            if cancelled.load(Ordering::Acquire) { return Ok(Evidence::default()); }
+            let node_ok = node.as_mut().map_or(Ok(Some(0)), ProbeChild::poll)?;
             if node_ok == Some(1) { node_ready.store(true, Ordering::Release); }
-            let relay_ok = relay.as_mut().map_or(Some(0), ProbeChild::poll);
+            let relay_ok = relay.as_mut().map_or(Ok(Some(0)), ProbeChild::poll)?;
             if (node_ok.is_some() && relay_ok.is_some()) || Instant::now() >= deadline {
-                return Evidence { node: node_ok == Some(1), mask: relay_ok.unwrap_or_default() };
+                return Ok(Evidence { node: node_ok == Some(1), mask: relay_ok.unwrap_or_default() });
             }
             std::thread::sleep(Duration::from_millis(100));
         }
@@ -384,10 +408,11 @@ struct Success {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Outcome { Applying, Verified(Mode, bool), NoReply, SetupError, ConfirmDirect }
+enum Outcome { Applying, Verified(Mode, bool), NodeOnly(Mode), NoReply, SetupError, ConfirmDirect }
 
 #[derive(Default)]
 struct State {
+    bridge_program_failed: bool,
     check: Option<Check>,
     outcome: Option<Outcome>,
     status: Option<HostStatus>,
@@ -401,10 +426,17 @@ struct State {
     setup_interrupted: bool,
     setup_result: Option<(Mode, usize, usize)>,
     bridge_import_warning: bool,
+    // Kept only in this session so a failed manual check can be edited.
+    bridge_draft: Option<(Mode, String)>,
     mirror: Option<(Route, Option<u64>, Option<u64>)>,
 }
 
 impl State {
+    fn partial_setup(&self) -> bool {
+        self.setup == Some(SetupStage::Success)
+            && self.setup_result.is_some_and(|(_, answered, total)| answered == 0 && total > 0)
+    }
+
     fn waiting_for_answer(&self) -> bool {
         matches!(self.setup, Some(SetupStage::Automatic | SetupStage::Sync))
     }
@@ -490,7 +522,7 @@ pub(super) fn snowflake_in_use() -> bool {
 
 pub(super) fn bridge_editor_choice() -> (Mode, String) {
     if let Some((mode, recipe)) = selected_tor() {
-        let own = if mode == Mode::Own { tor::bridge_lines(&recipe).collect::<Vec<_>>().join("\n") } else { String::new() };
+        let own = if matches!(mode, Mode::Own | Mode::WebTunnel) { tor::bridge_lines(&recipe).collect::<Vec<_>>().join("\n") } else { String::new() };
         (mode, own)
     } else {
         bridge_choice().unwrap_or((Mode::Direct, String::new()))
@@ -512,6 +544,7 @@ pub(super) fn pending() -> bool {
 }
 
 pub(super) fn unlocked(app: &App, status: HostStatus) {
+    app.global::<ConnectionCheck>().set_return_after_bridges(false);
     update(app, status);
     STATE.with(|state| {
         let mut state = state.borrow_mut();
@@ -568,16 +601,13 @@ fn private_dirs(path: &Path) -> io::Result<()> {
 
 /// Where the checks of one way keep Tor's directory between runs.
 fn check_cache(scratch: &Path, mode: Mode) -> PathBuf {
-    let way = match mode {
-        Mode::Direct => "tor",
-        Mode::Obfs4 => "obfs4",
-        Mode::Snowflake => "snowflake",
-        Mode::Own => "own",
-    };
-    scratch.join("connection-check").join(way)
+    scratch.join("connection-check").join(Route::Tor(mode).word())
 }
 
-fn start_probe(targets: Targets, attempt: Attempt, bridges: Arc<str>) -> io::Result<Probe> {
+fn start_probe(targets: Targets, mut attempt: Attempt, bridges: Arc<str>) -> io::Result<Probe> {
+    if tor::uses_snowflake(&bridges) {
+        attempt.seconds = attempt.seconds.max(budget(Mode::Snowflake));
+    }
     let state = tempfile::Builder::new().prefix("grinsight-connect-").tempdir_in(&targets.scratch)?;
     let cache = check_cache(&targets.scratch, attempt.mode);
     let bridge = state.path().join(tor::FILE);
@@ -588,13 +618,29 @@ fn start_probe(targets: Targets, attempt: Attempt, bridges: Arc<str>) -> io::Res
     let worker = cancelled.clone();
     let node_ready = Arc::new(AtomicBool::new(false));
     let node_seen = node_ready.clone();
+    let confirming = Arc::new(AtomicBool::new(false));
+    let second_round = confirming.clone();
     std::thread::Builder::new().name("connection-check".into()).spawn(move || {
-        let deadline = began.checked_add(Duration::from_secs(attempt.seconds).saturating_add(RECEIPT_GRACE))
-            .unwrap_or(began);
-        let result = targets.probe(state.path(), &cache, &bridge, deadline, attempt.seconds, &worker, &node_seen);
+        let sample = |seconds| {
+            let now = Instant::now();
+            let deadline = now.checked_add(Duration::from_secs(seconds).saturating_add(RECEIPT_GRACE)).unwrap_or(now);
+            targets.probe(state.path(), &cache, &bridge, deadline, seconds, &worker, &node_seen)
+        };
+        let result = sample(attempt.seconds).and_then(|first| {
+            if !first.node || worker.load(Ordering::Acquire) { return Ok(Evidence::default()); }
+            second_round.store(true, Ordering::Release);
+            let pause = Instant::now();
+            while pause.elapsed() < STABILITY_GAP && !worker.load(Ordering::Acquire) {
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            if !worker.load(Ordering::Acquire) {
+                return sample(attempt.seconds.min(RECHECK_SECONDS)).map(|second| first.confirmed_by(second));
+            }
+            Ok(Evidence::default())
+        });
         let _ = send.send(result);
     })?;
-    Ok(Probe { attempt, bridges, began, cancelled, node_ready, reply })
+    Ok(Probe { attempt, bridges, began, cancelled, node_ready, confirming, reply })
 }
 
 fn start_next(state: &mut State) {
@@ -620,7 +666,9 @@ pub(super) fn begin(app: &App) {
     if !STATE.with(|state| state.borrow().can_repeat_check()) { return; }
     let global = app.global::<ConnectionCheck>();
     if global.get_busy() { return; }
-    if pending() {
+    if STATE.with(|state| state.borrow().partial_setup()) {
+        start_setup(app, None);
+    } else if pending() {
         submit_decision(app, Decision::Start(false));
     } else {
         // 0.4.9A: «Check» on a chosen route shows its progress in the
@@ -656,7 +704,7 @@ fn answer_sync(app: &App, now: bool) {
     }
 }
 
-fn start_setup(app: &App) {
+fn start_setup(app: &App, choice: Option<(Mode, String)>) {
     cancel_checks();
     STATE.with(|state| {
         let mut state = state.borrow_mut();
@@ -664,7 +712,7 @@ fn start_setup(app: &App) {
         state.setup_started = Some(Instant::now());
         state.setup_result = None;
     });
-    run(app, false, CheckKind::Setup, None);
+    run(app, false, CheckKind::Setup, choice);
     if !STATE.with(|state| state.borrow().check.is_some()) {
         fail_setup(app, false);
     }
@@ -672,6 +720,20 @@ fn start_setup(app: &App) {
 
 fn fail_setup(app: &App, interrupted: bool) {
     cancel_checks();
+    // A partial result already installed a Tor route. A failed recheck
+    // leaves it in use and needs no first-login decision or revocation.
+    let has_route = STATE.with(|state| state.borrow().status.as_ref()
+        .is_some_and(|status| status.route != Route::Pending));
+    if has_route {
+        STATE.with(|cell| {
+            let mut state = cell.borrow_mut();
+            state.setup = None;
+            state.outcome = (!interrupted).then_some(Outcome::NoReply);
+        });
+        app.global::<ConnectionCheck>().set_open(!interrupted);
+        show(app);
+        return;
+    }
     let temporary = STATE.with(|state| {
         state.borrow().status.as_ref().is_some_and(|status| status.temporary_sync)
     });
@@ -741,7 +803,7 @@ fn submit_decision(app: &App, decision: Decision) {
                 STATE.with(|state| state.borrow_mut().setup = Some(SetupStage::DirectNotice));
                 global.set_open(false);
             }
-            Decision::Start(_) => start_setup(app),
+            Decision::Start(_) => start_setup(app, None),
             Decision::Offline => {
                 STATE.with(|state| state.borrow_mut().setup = Some(SetupStage::Offline));
                 global.set_open(false);
@@ -777,6 +839,10 @@ fn run(app: &App, blocked: bool, kind: CheckKind, choice: Option<(Mode, String)>
     let result = STATE.with(|state| {
         let mut state = state.borrow_mut();
         if !state.unlocked { return false; }
+        if state.partial_setup() && kind == CheckKind::Foreground {
+            state.setup = None;
+        }
+        state.bridge_draft = choice.as_ref().filter(|(mode, _)| matches!(mode, Mode::Own | Mode::WebTunnel)).cloned();
         let Some(status) = state.status.as_ref() else { return false };
         let Some(targets) = Targets::from_status(app, status) else { return false };
         let expected = status.route;
@@ -787,7 +853,12 @@ fn run(app: &App, blocked: bool, kind: CheckKind, choice: Option<(Mode, String)>
                 _ => None,
             }
         } else { None };
-        let bridge = choice.clone().or_else(|| (kind != CheckKind::Setup).then(bridge_choice).flatten());
+        // A pending host has no active receipt. Once setup has consent, honour the
+        // owner's existing private bridge lines just as a foreground recheck does.
+        let bridge = choice.clone().or_else(|| {
+            if saved.is_some() { return None; }
+            bridge_choice().filter(|(mode, _)| kind != CheckKind::Setup || matches!(mode, Mode::Own | Mode::WebTunnel))
+        });
         let remaining = if let Some((mode, _)) = choice {
             [Attempt { mode, seconds: budget(mode) }].into()
         } else {
@@ -795,6 +866,7 @@ fn run(app: &App, blocked: bool, kind: CheckKind, choice: Option<(Mode, String)>
                 blocked, with(|f| f.tor_program))
         };
         let own = bridge.map(|(_, lines)| lines).unwrap_or_default();
+        state.bridge_program_failed = false;
         state.outcome = remaining.is_empty().then_some(Outcome::SetupError);
         state.check = Some(Check { targets, own, saved, expected, revision, kind, remaining, probing: None, stopped: false });
         start_next(&mut state);
@@ -809,7 +881,16 @@ fn run(app: &App, blocked: bool, kind: CheckKind, choice: Option<(Mode, String)>
 pub(super) fn manual_tor(app: &App, mode: Mode, own: &str) -> bool {
     if !managed() { return false; }
     app.global::<ConnectionCheck>().set_open(true);
-    run(app, false, CheckKind::Foreground, Some((mode, own.into())));
+    let choice = Some((mode, own.into()));
+    app.global::<ConnectionCheck>().set_return_after_bridges(false);
+    if STATE.with(|state| {
+        let state = state.borrow();
+        state.setup == Some(SetupStage::Failed) || state.partial_setup()
+    }) {
+        start_setup(app, choice);
+    } else {
+        run(app, false, CheckKind::Foreground, choice);
+    }
     true
 }
 
@@ -839,6 +920,7 @@ pub(super) fn leave() {
     STATE.with(|state| {
         let mut state = state.borrow_mut();
         state.unlocked = false;
+        state.bridge_draft = None;
         state.setup = None;
         state.setup_started = None;
         state.setup_completed = None;
@@ -877,6 +959,7 @@ pub(super) fn forget_host(app: &App) {
     let check = app.global::<ConnectionCheck>();
     check.set_available(false);
     check.set_open(false);
+    check.set_return_after_bridges(false);
     check.set_busy(false);
     show(app);
 }
@@ -903,7 +986,7 @@ pub(super) fn update(app: &App, status: HostStatus) {
     app.global::<ConnectionCheck>().set_managed(true);
     let saved = STATE.with(|state| {
         let mut state = state.borrow_mut();
-        state.bridge_import_warning |= status.legacy_bridges_unreadable;
+        state.bridge_import_warning = status.legacy_bridges_unreadable;
         let saved = (status.route, status.checked, status.consent);
         if state.suggestion.as_ref().is_some_and(|offer| !offer.matches_status(&status, app.get_testnet())) {
             state.suggestion = None;
@@ -961,8 +1044,9 @@ fn set_route(app: &App, target: Route, params: Value, proof: Option<Success>) {
             }
             STATE.with(|state| {
                 let mut state = state.borrow_mut();
+                state.bridge_draft = None;
                 if let Some(proof) = proof {
-                    state.outcome = Some(Outcome::Verified(proof.mode, proof.nostr));
+                    state.outcome = Some(proof.outcome());
                     if proof.kind == CheckKind::Setup {
                         state.setup = Some(SetupStage::Success);
                         state.setup_result = Some((proof.mode, proof.relays.len(), proof.relay_total));
@@ -1079,6 +1163,14 @@ fn set_no_ask(app: &App, value: bool) {
 enum Step { Idle, Refresh, Failed, Success(Success) }
 
 impl Success {
+    fn outcome(&self) -> Outcome {
+        if self.nostr && self.relays.is_empty() {
+            Outcome::NodeOnly(self.mode)
+        } else {
+            Outcome::Verified(self.mode, self.nostr)
+        }
+    }
+
     fn apply_immediately(&self) -> bool {
         self.kind != CheckKind::Background
             && (self.expected != Route::Direct || matches!(self.kind, CheckKind::Return | CheckKind::Setup))
@@ -1094,7 +1186,14 @@ fn advance(state: &mut State) -> Step {
     let Some(check) = &mut state.check else { return Step::Idle };
     let Some(probe) = &check.probing else { return Step::Idle };
     let result = match probe.reply.try_recv() {
-        Ok(result) if !probe.cancelled.load(Ordering::Acquire) => result,
+        Ok(result) if !probe.cancelled.load(Ordering::Acquire) && !check.stopped => match result {
+            Ok(evidence) => evidence,
+            Err(BridgeProgramFailed) => {
+                state.bridge_program_failed = true;
+                check.remaining.retain(|attempt| matches!(attempt.mode, Mode::Direct | Mode::Own));
+                Evidence::default()
+            }
+        },
         Err(mpsc::TryRecvError::Empty) => return Step::Refresh,
         _ => Evidence::default(),
     };
@@ -1124,7 +1223,8 @@ pub(super) fn tick(app: &App) {
 fn tick_at(app: &App, now: Instant) {
     let expired = STATE.with(|cell| {
         let mut state = cell.borrow_mut();
-        if state.setup == Some(SetupStage::Success) && state.setup_completed.is_some_and(|time| now.saturating_duration_since(time) >= Duration::from_secs(10)) {
+        if state.setup == Some(SetupStage::Success) && !matches!(state.outcome, Some(Outcome::NodeOnly(_)))
+            && state.setup_completed.is_some_and(|time| now.saturating_duration_since(time) >= Duration::from_secs(10)) {
             state.setup = None;
             state.setup_completed = None;
             true
@@ -1148,11 +1248,13 @@ fn tick_at(app: &App, now: Instant) {
         Step::Idle => {}
         Step::Refresh => show(app),
         Step::Failed => fail_setup(app, false),
-        // the way in use answered: nothing to apply, and nothing is restarted
+        // Keep live helpers when both the route and the confirmed endpoints are unchanged.
         Step::Success(success) if success.kind == CheckKind::Foreground && STATE.with(|state| state.borrow().status.as_ref()
-            .is_some_and(|status| status.route == Route::Tor(success.mode) && status.bridges.as_ref() == success.bridges.as_str())) =>
+            .is_some_and(|status| success.matches_status(status, app.get_testnet())
+                && status.route == Route::Tor(success.mode) && status.bridges.as_ref() == success.bridges.as_str()
+                && (!success.nostr || status.verified_relays.as_ref() == Some(&success.relays)))) =>
         {
-            STATE.with(|state| state.borrow_mut().outcome = Some(Outcome::Verified(success.mode, success.nostr)));
+            STATE.with(|state| state.borrow_mut().outcome = Some(success.outcome()));
             show(app);
         }
         Step::Success(success) if success.apply_immediately() => activate(app, success),
@@ -1163,7 +1265,7 @@ fn tick_at(app: &App, now: Instant) {
                     && (success.kind != CheckKind::Background || !state.no_ask)
                 {
                     if success.kind != CheckKind::Background {
-                        state.outcome = Some(Outcome::Verified(success.mode, success.nostr));
+                        state.outcome = Some(success.outcome());
                     }
                     state.suggestion = Some(success);
                 }
@@ -1197,11 +1299,16 @@ pub(super) fn show(app: &App) {
             fill(tr("Tor is available again via {}. Back to Tor?", "Tor снова доступен через {}. Вернуться на Tor?"),
                 &[mode_name(offer.mode)])).into());
         if let Some(probe) = state.check.as_ref().and_then(|check| check.probing.as_ref()) {
-            let max = Duration::from_secs(probe.attempt.seconds);
+            let max = Duration::from_secs(probe.attempt.seconds)
+                .saturating_add(STABILITY_GAP)
+                .saturating_add(Duration::from_secs(probe.attempt.seconds.min(RECHECK_SECONDS)))
+                .saturating_add(RECEIPT_GRACE.saturating_mul(2));
             let elapsed = probe.began.elapsed().min(max);
             global.set_stage(ConnectionStage::Running);
             global.set_progress(elapsed.div_duration_f32(max));
-            let attempt = if probe.node_ready.load(Ordering::Acquire) && state.check.as_ref().is_some_and(|check| check.targets.nostr) {
+            let attempt = if probe.confirming.load(Ordering::Acquire) {
+                fill(tr("Checking {} again for stability", "Повторно проверяем устойчивость: {}"), &[mode_name(probe.attempt.mode)])
+            } else if probe.node_ready.load(Ordering::Acquire) && state.check.as_ref().is_some_and(|check| check.targets.nostr) {
                 tr("Nostr relays", "Релеи Nostr").into()
             } else {
                 fill(tr("Trying: {}", "Пробуем: {}"), &[mode_name(probe.attempt.mode)])
@@ -1218,8 +1325,16 @@ pub(super) fn show(app: &App) {
                 } else {
                     tr("Tor via {} · node checked", "Tor через {} · узел ответил")
                 }, &[mode_name(mode)])),
+                Some(Outcome::NodeOnly(mode)) => (ConnectionStage::Partial, fill(
+                    tr("Tor via {} · Grin confirmed twice; no Nostr relay confirmed twice",
+                       "Tor через {} · Grin ответил дважды. Ни один релей Nostr не ответил в обеих проверках."),
+                    &[mode_name(mode)])),
+                Some(Outcome::NoReply) if state.bridge_program_failed => (ConnectionStage::Failed, tr(
+                    "The Tor bridge program could not start on this device.",
+                    "Не удалось запустить программу мостов Tor на этом устройстве.",
+                ).into()),
                 Some(Outcome::NoReply) => (ConnectionStage::Failed, tr(
-                    "No Grin node replied through the tested Tor routes.", "Ни один узел Grin не ответил через проверенные маршруты Tor.",
+                    "No Tor route passed both Grin checks.", "Ни один маршрут Tor не прошёл обе проверки связи с Grin.",
                 ).into()),
                 Some(Outcome::SetupError) => (ConnectionStage::Failed, tr(
                     "The connection check could not start.", "Не удалось запустить проверку подключения.",
@@ -1249,6 +1364,7 @@ pub(super) fn wire(app: &App, status: Option<HostStatus>) {
         update(app, status);
     }
     check.set_open(false);
+    check.set_return_after_bridges(false);
     check.set_busy(false);
     check.set_available(available());
     check.set_managed(managed());
@@ -1270,7 +1386,7 @@ pub(super) fn wire(app: &App, status: Option<HostStatus>) {
         if let Some(app) = weak.upgrade() {
             STATE.with(|state| {
                 let mut state = state.borrow_mut();
-                if state.setup == Some(SetupStage::DirectNotice) { state.setup = None; }
+                if state.setup == Some(SetupStage::DirectNotice) || state.partial_setup() { state.setup = None; }
             });
             show(&app);
         }
@@ -1307,9 +1423,18 @@ pub(super) fn wire(app: &App, status: Option<HostStatus>) {
     let weak = app.as_weak();
     check.on_open_bridges(move || {
         if let Some(app) = weak.upgrade() {
-            stop(&app);
+            let check = app.global::<ConnectionCheck>();
+            if check.get_busy() { return; }
+            let draft = STATE.with(|state| state.borrow().bridge_draft.clone());
+            check.set_return_after_bridges(check.get_open());
+            check.set_open(false);
             app.invoke_open_tor();
-            app.set_tor_mode(Mode::Own.index());
+            if let Some((mode, text)) = draft {
+                app.set_tor_mode(mode.index());
+                app.set_tor_own_text(text.into());
+            } else if app.get_tor_mode() != Mode::Own.index() {
+                app.set_tor_mode(Mode::WebTunnel.index());
+            }
         }
     });
     show(app);
@@ -1319,6 +1444,68 @@ pub(super) fn wire(app: &App, status: Option<HostStatus>) {
 mod tests {
     use super::*;
     use crate::checked::{Checked, TestResult};
+
+    const WEBTUNNEL: &str = "webtunnel [2001:db8::1]:443 7DD62766BF2052432051D7B7E08A22F7E34A4543 url=https://example.org/bridge ver=0.0.1";
+
+    #[test]
+    fn first_setup_after_consent_probes_the_private_webtunnel_saved_on_disk() -> Result<(), Box<dyn std::error::Error>> {
+        use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+        let app = App::new()?;
+        let dir = tempfile::tempdir()?;
+        let profile = dir.path().join("profile");
+        let bridge_file = tor::file(&profile).checked()?;
+        tor::save(&bridge_file, Mode::WebTunnel, WEBTUNNEL)?.checked()?;
+        // The empty stand-in cannot connect. Inspect the actual configured
+        // attempt before polling it, independently of the network and OS.
+        let node = dir.path().join("node");
+        std::fs::write(&node, [])?;
+        with(|f| {
+            f.profile = Some(profile);
+            f.base_args = vec!["--chain".into(), node.to_string_lossy().into_owned()];
+            f.network_settings.path = Some(dir.path().join("ui.txt"));
+            f.tor_program = true;
+        });
+        let pending = HostStatus::read(&json!({"way":"pending","network":"test","nostr_enabled":true,
+            "asked":true,"probe_relays":["wss://example.invalid"]})).checked()?;
+        wire(&app, Some(pending));
+        STATE.with(|cell| cell.borrow_mut().unlocked = true);
+        start_setup(&app, None);
+        STATE.with(|cell| -> TestResult {
+            let state = cell.borrow();
+            let check = state.check.as_ref().checked()?;
+            let probe = check.probing.as_ref().checked()?;
+            assert_eq!(probe.attempt.mode, Mode::WebTunnel);
+            assert_eq!(tor::bridge_lines(&probe.bridges).collect::<Vec<_>>(), [WEBTUNNEL]);
+            assert!(check.remaining.is_empty());
+            Ok(())
+        })?;
+        forget_host(&app);
+        Ok(())
+    }
+
+    #[test]
+    fn webtunnel_rechecks_the_saved_lines_and_edits_only_the_new_candidate() -> TestResult {
+        let mode = Mode::WebTunnel;
+        let saved = tor::file_text(mode, WEBTUNNEL).checked()?;
+        let receipt = |bridges: &str| HostStatus::read(&json!({
+            "way":"webtunnel", "bridges":bridges, "network":"test", "nostr_enabled":false
+        }));
+        let status = receipt(&saved).checked()?;
+        assert_eq!(status.route, Route::Tor(mode));
+        assert_eq!(status.route.word(), "webtunnel");
+        assert!(receipt("").is_none());
+        assert!(receipt("# invalid\nsnowflake wrong").is_none());
+        let changed = WEBTUNNEL.replace("/bridge ", "/changed ");
+        let candidate = recipe(None, mode, &changed).checked()?;
+        let active = (mode, status.bridges);
+        assert_eq!(recipe(Some(&active), mode, "").checked()?, active.1);
+        assert_eq!(tor::bridge_lines(&candidate).collect::<Vec<_>>(), [changed.as_str()]);
+        assert_ne!(active.1, candidate);
+        assert_ne!(check_cache(Path::new("scratch"), mode), check_cache(Path::new("scratch"), Mode::Own));
+        Ok(())
+    }
 
     #[test]
     fn the_dashboard_waits_for_each_setup_answer() {
@@ -1336,8 +1523,12 @@ mod tests {
 
     #[test]
     fn an_open_wallet_can_repeat_the_check_on_every_saved_route() -> TestResult {
-        for way in ["pending", "direct", "tor", "obfs4", "snowflake", "own"] {
-            let bridges = if matches!(way, "obfs4" | "snowflake" | "own") { "saved recipe" } else { "" };
+        for way in ["pending", "direct", "tor", "obfs4", "snowflake", "webtunnel", "own"] {
+            let bridges = match way {
+                "webtunnel" => WEBTUNNEL,
+                "obfs4" | "snowflake" | "own" => "saved recipe",
+                _ => "",
+            };
             let status = HostStatus::read(&json!({
                 "way":way, "bridges":bridges, "network":"test", "nostr_enabled":false,
                 "direct_consent":(way == "direct").then_some(7)
@@ -1348,6 +1539,60 @@ mod tests {
             assert!(state.can_repeat_check(), "{way}");
             state.setup = Some(SetupStage::Automatic);
             assert!(!state.can_repeat_check());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_failed_bridge_can_be_edited_and_rechecked_without_direct_consent() -> Result<(), Box<dyn std::error::Error>> {
+        use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+        let app = App::new()?;
+        let status = HostStatus::read(&json!({"way":"pending","network":"test","nostr_enabled":true,"probe_relays":["wss://example.org/"]})).checked()?;
+        wire(&app, Some(status));
+        super::super::wire_tor(&app);
+        let check = app.global::<ConnectionCheck>();
+        STATE.with(|cell| {
+            let mut state = cell.borrow_mut();
+            state.unlocked = true;
+            state.setup = Some(SetupStage::Failed);
+            state.bridge_draft = Some((Mode::WebTunnel, WEBTUNNEL.into()));
+        });
+        show(&app);
+        for from_modal in [false, true] {
+            check.set_open(from_modal);
+            check.invoke_open_bridges();
+            assert_eq!(app.get_sheet(), 12);
+            assert_eq!(check.get_return_after_bridges(), from_modal);
+            assert!(!check.get_open());
+            assert_eq!(app.get_tor_mode(), Mode::WebTunnel.index());
+            assert_eq!(app.get_tor_own_text().as_str(), WEBTUNNEL);
+        }
+        // This harness has no chain helper. The retry must return to the
+        // original failure card with the private bridge draft still available.
+        assert!(manual_tor(&app, Mode::WebTunnel, WEBTUNNEL));
+        assert_eq!(check.get_setup_stage(), SetupStage::Failed);
+        assert!(pending());
+        assert!(STATE.with(|cell| direct_params(&cell.borrow()).is_none()));
+        assert!(STATE.with(|cell| cell.borrow().bridge_draft.is_some()));
+
+        let active = HostStatus::read(&json!({"way":"webtunnel","bridges":WEBTUNNEL,"network":"test","nostr_enabled":true,"probe_relays":["wss://example.org/"]})).checked()?;
+        update(&app, active);
+        for retry in [false, true] {
+            STATE.with(|cell| {
+                let mut state = cell.borrow_mut();
+                state.setup = Some(SetupStage::Success);
+                state.setup_result = Some((Mode::WebTunnel, 0, 1));
+            });
+            show(&app);
+            if retry { check.invoke_begin(); } else { check.invoke_dismiss_notice(); }
+            assert_eq!(check.get_setup_stage(), SetupStage::Hidden);
+            if retry {
+                assert!(check.get_open());
+                assert_eq!(check.get_stage(), ConnectionStage::Failed);
+            }
+            assert!(STATE.with(|cell| cell.borrow().status.as_ref().is_some_and(|s| s.route == Route::Tor(Mode::WebTunnel))));
         }
         Ok(())
     }
@@ -1386,6 +1631,10 @@ mod tests {
         assert_eq!(sequence(Some(Mode::Snowflake), false, true), [(Mode::Snowflake, 300), (Mode::Direct, 120), (Mode::Obfs4, 150)]);
         assert_eq!(sequence(Some(Mode::Direct), true, true), [(Mode::Obfs4, 150), (Mode::Snowflake, 300)]);
         assert_eq!(sequence(Some(Mode::Own), false, true), [(Mode::Own, 180)]);
+        for blocked in [false, true] {
+            assert_eq!(sequence(Some(Mode::WebTunnel), blocked, true), [(Mode::WebTunnel, 180)]);
+            assert!(sequence(Some(Mode::WebTunnel), blocked, false).is_empty());
+        }
         assert!(sequence(None, true, false).is_empty());
     }
 
@@ -1445,7 +1694,7 @@ mod tests {
         Ok(())
     }
 
-    fn test_attempt(nostr: bool, cancelled: bool, stopped: bool) -> (mpsc::SyncSender<Evidence>, State) {
+    fn test_attempt(nostr: bool, cancelled: bool, stopped: bool) -> (mpsc::SyncSender<Result<Evidence, BridgeProgramFailed>>, State) {
         let (send, reply) = mpsc::sync_channel(1);
         let check = Check {
             targets: Targets {
@@ -1464,6 +1713,7 @@ mod tests {
                 began: Instant::now(),
                 cancelled: Arc::new(AtomicBool::new(cancelled)),
                 node_ready: Arc::new(AtomicBool::new(false)),
+                confirming: Arc::new(AtomicBool::new(false)),
                 reply,
             }),
             stopped,
@@ -1472,11 +1722,45 @@ mod tests {
     }
 
     #[test]
+    fn a_bridge_program_error_finishes_all_builtin_bridge_attempts_without_activating_a_route() -> TestResult {
+        let (send, mut state) = test_attempt(true, false, false);
+        let check = state.check.as_mut().checked()?;
+        check.remaining = plan(None, true, true);
+        send.send(Err(BridgeProgramFailed)).checked()?;
+        assert!(matches!(advance(&mut state), Step::Refresh));
+        assert!(state.check.is_none() && state.bridge_program_failed);
+        assert_eq!(state.outcome, Some(Outcome::NoReply));
+        assert!(state.suggestion.is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn two_samples_must_agree_on_grin_and_each_confirmed_relay() -> TestResult {
+        let first = Evidence { node: true, mask: 0b011 };
+        assert_eq!(first.confirmed_by(Evidence { node: false, mask: 0b011 }), Evidence::default());
+        assert_eq!(Evidence::default().confirmed_by(first), Evidence::default());
+        let common = first.confirmed_by(Evidence { node: true, mask: 0b110 });
+        assert_eq!(common, Evidence { node: true, mask: 0b010 });
+
+        for (nostr, mask, outcome) in [
+            (true, 0b100, Outcome::NodeOnly(Mode::Direct)),
+            (true, 0b010, Outcome::Verified(Mode::Direct, true)),
+            (false, 0, Outcome::Verified(Mode::Direct, false)),
+        ] {
+            let (send, mut state) = test_attempt(nostr, false, false);
+            send.send(Ok(first.confirmed_by(Evidence { node: true, mask }))).checked()?;
+            let Step::Success(proof) = advance(&mut state) else { return Err("missing Grin result".into()); };
+            assert_eq!(proof.outcome(), outcome);
+        }
+        Ok(())
+    }
+
+    #[test]
     fn first_working_tor_route_keeps_only_answering_relays() -> TestResult {
         for (nostr, mask) in [(true, 2), (true, 0), (false, 0)] {
             let (send, mut state) = test_attempt(nostr, false, false);
             assert!(matches!(advance(&mut state), Step::Refresh));
-            send.send(Evidence { node: true, mask }).checked()?;
+            send.send(Ok(Evidence { node: true, mask })).checked()?;
             let Step::Success(proof) = advance(&mut state) else { return Err("missing Tor proof".into()); };
             assert_eq!(proof.relay_total, 2);
             let expected: Vec<String> = if mask == 2 { vec!["wss://second.invalid".into()] } else { Vec::new() };
@@ -1492,7 +1776,7 @@ mod tests {
     fn a_skipped_or_stopped_probe_cannot_activate_a_route() -> TestResult {
         for (cancelled, stopped, expected) in [(true, false, Some(Outcome::NoReply)), (true, true, None)] {
             let (send, mut state) = test_attempt(true, cancelled, stopped);
-            send.send(Evidence { node: true, mask: 2 }).checked()?;
+            send.send(Ok(Evidence { node: true, mask: 2 })).checked()?;
             assert!(matches!(advance(&mut state), Step::Refresh));
             assert!(state.check.is_none());
             assert_eq!(state.outcome, expected);
@@ -1542,3 +1826,7 @@ mod tests {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "connection_stability_tests.rs"]
+mod stability_tests;

@@ -26,12 +26,18 @@ pub const MAX_FEED: usize = 500;
 pub const PAGE_SIZE: usize = 16;
 pub const PROOF_BITS: u16 = 16;
 pub const LISTING_SECS: u64 = 30 * 86_400;
+pub const REPLY_WINDOW: u64 = 7 * 86_400;
 pub const WIDE_SECS: u64 = 7 * 86_400;
-const VERSION: u8 = 1;
+const VERSION: u8 = 2;
 const REQUEST: u8 = 0x20;
 const RESPONSE: u8 = 0xa0;
 const POLL_BUDGET: Duration = Duration::from_millis(1);
 const CALL_BUDGET: Duration = Duration::from_secs(45);
+
+/// Envelope versions the classifieds may carry; the recipient verifies the signed invitation.
+pub fn board_invite_format(text: &str) -> bool {
+    text.len() <= 3000 && (text.starts_with("glaux3:") || text.starts_with("glaux4:"))
+}
 
 pub fn listing_warning(locale: &str) -> &'static str {
     match locale {
@@ -183,11 +189,17 @@ pub enum Request {
         previous_created_at: Option<u64>,
         direct_confirmed: bool,
     },
-    Reply {
+    PrepareReply {
         key: Key,
         recipient: String,
         listing: String,
         message: Message,
+        ticket: String,
+    },
+    DeliverReply {
+        recipient: String,
+        event_id: String,
+        envelope: String,
         direct_confirmed: bool,
     },
     NextIncoming {
@@ -220,6 +232,10 @@ pub enum Response {
         status: Delivery,
         deletion: Option<Delivery>,
         listing: Listing,
+    },
+    Prepared {
+        id: String,
+        envelope: String,
     },
     Sent {
         status: Delivery,

@@ -65,6 +65,7 @@ const MAX_POSTS: usize = 4;
 const MAX_SERVED: usize = 8;
 /// Time budget for accepting a busy connection and flushing its short response.
 const BUSY_WITHIN: Duration = Duration::from_secs(2);
+const RESPONSE_WITHIN: Duration = Duration::from_secs(30);
 /// Requests waiting for the wallet at once.
 const MAX_WAITING: usize = 8;
 /// Suggested delay when the recipient's queue is full.
@@ -322,7 +323,7 @@ async fn bring_up(cache: &Path, state: &Path, bridges: &str) -> Result<Client, &
         .kind(tor_config::ExplicitOrAuto::Explicit(tor_keymgr::config::ArtiKeystoreKind::Ephemeral));
     chosen.apply(&mut config, &fly_tor_bridges::own_program()).map_err(|_| BRIDGES_UNUSABLE)?;
     let config = config.build().map_err(|_| if chosen.is_empty() { "Tor could not be set up" } else { BRIDGES_UNUSABLE })?;
-    match tokio::time::timeout(BOOTSTRAP, TorClient::builder().config(config).create_bootstrapped()).await {
+    match tokio::time::timeout(chosen.bootstrap_timeout(BOOTSTRAP), TorClient::builder().config(config).create_bootstrapped()).await {
         Err(_) => Err("Tor took too long to come up"),
         Ok(Err(_)) => Err("Tor did not come up"),
         Ok(Ok(client)) => Ok(client),
@@ -456,16 +457,14 @@ where
                 if bad == http::Bad::Other {
                     held(&shared.seen).last_line = line;
                 }
-                let _ = stream.write_all(&http::refusal(bad)).await;
-                let _ = stream.flush().await;
+                let _ = reply_within(&mut stream, &http::refusal(bad), RESPONSE_WITHIN).await;
                 return;
             }
         };
         let queued = held(&shared.wallet).queue_request(body, Instant::now());
         let Some((id, receiver, deadline)) = queued else {
             count(|s| &mut s.busy);
-            let _ = stream.write_all(&http::refusal(http::Bad::Busy(Some(BUSY_RETRY_SECS)))).await;
-            let _ = stream.flush().await;
+            let _ = reply_within(&mut stream, &http::refusal(http::Bad::Busy(Some(BUSY_RETRY_SECS))), BUSY_WITHIN).await;
             return;
         };
         let pending = PendingAnswer { wallet: &shared.wallet, id };
@@ -478,10 +477,27 @@ where
             count(|s| &mut s.unanswered);
             return;
         };
-        if stream.write_all(&http::answer(&answer)).await.is_err() || stream.flush().await.is_err() {
+        if !reply_within(&mut stream, &http::answer(&answer), RESPONSE_WITHIN).await {
             return;
         }
     }
+}
+
+async fn reply_within(
+    stream: &mut (impl tokio::io::AsyncWrite + Unpin),
+    response: &[u8],
+    within: Duration,
+) -> bool {
+    matches!(tokio::time::timeout(within, async {
+        stream.write_all(response).await?;
+        stream.flush().await
+    }).await, Ok(Ok(())))
+}
+
+#[tokio::test]
+async fn a_stalled_response_has_a_deadline() {
+    let (mut stream, _peer) = tokio::io::duplex(1);
+    assert!(!reply_within(&mut stream, b"response", Duration::from_millis(20)).await);
 }
 
 async fn listen(shared: Arc<Shared>, client: Client, key: tor_hscrypto::pk::HsIdKeypair) -> &'static str {

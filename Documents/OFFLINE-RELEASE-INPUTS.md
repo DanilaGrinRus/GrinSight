@@ -1,0 +1,21 @@
+# Offline release inputs
+
+Run these commands at the checkout root with Python 3.11 or newer, Cargo and the versioned lockfiles from the selected revision.
+
+```powershell
+py -3.15 Source/tools-audit/release-cargo-sources.py list
+py -3.15 Source/tools-audit/release-cargo-sources.py prepare --offline
+py -3.15 Source/tools-audit/release-cargo-sources.py fingerprint
+```
+
+On Linux and macOS the same script runs with `python3`. Offline preparation needs the locked crates and registry index in Cargo's local cache. A preparer with network access can use `prepare` to fetch missing inputs. Both modes run Cargo with `--locked`.
+
+The three destinations are `Source/vendor-crates`, `Source/ui/vendor-crates` and `Source/transport/vendor-sets/nostr-tor`. The core group includes the host, the shipped `chain/fly-chain` binary and the onion helper. The chain's lockfile includes the native GPU-point verifier dependencies. The shipping wallet verifies receipts on CPU.
+
+Preparation stages each missing directory before installing it and checks an existing directory as supplied. Use a clean checkout or a fresh destination when the release has different inputs. Preserve the previous release's vendor directories. Give the builder the fingerprint through an independent trusted channel. The receiving builder checks the transferred sets before producing release packages.
+
+```powershell
+py -3.15 Source/tools-audit/release-cargo-sources.py verify --trusted-fingerprint $env:GRINSIGHT_VENDOR_FINGERPRINT
+```
+
+Android uses the Skia 0.157.0 archives pinned in `Source/stage-android-skia.ps1`. Use NDK 30.0.16248370 to reproduce the audit build. The x86_64 archive needs the libc++ symbol `__hash_memory`, which NDK 28.2.13676358 lacks. Android UI builds check native symbol resolution when linking the library loaded by NativeActivity.

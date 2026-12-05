@@ -5,6 +5,9 @@ edition = "2021"
 publish = false
 description = "OrkoSwap transport for GrinSight: through Tor, or directly when the owner allows it"
 
+[patch.crates-io]
+tor-chanmgr = { path = "../vendor/tor-chanmgr-0.48.0-snowflake" }
+
 [workspace]
 
 [features]

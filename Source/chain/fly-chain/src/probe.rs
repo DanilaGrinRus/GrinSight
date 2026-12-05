@@ -401,6 +401,11 @@ impl Session {
         &mut self,
         locators: &[[u8; 32]],
     ) -> Result<Option<HeaderBatch>, String> {
+        self.request_headers_within(locators, HEADER_TIMEOUT)
+    }
+
+    pub(crate) fn request_headers_within(&mut self, locators: &[[u8; 32]], within: Duration) -> Result<Option<HeaderBatch>, String> {
+        if within.is_zero() { return Ok(None); }
         struct Batch(Vec<BlockHeader>);
         impl ser::Readable for Batch {
             fn read<R: ser::Reader>(r: &mut R) -> Result<Self, ser::Error> {
@@ -422,7 +427,7 @@ impl Session {
         let locator = msg::Locator {
             hashes: locators.iter().map(|hash| Hash::from_vec(hash)).collect(),
         };
-        self.exchange::<_, Batch>(Type::GetHeaders, &locator, Type::Headers, HEADER_TIMEOUT)
+        self.exchange::<_, Batch>(Type::GetHeaders, &locator, Type::Headers, within.min(HEADER_TIMEOUT))
             .map(|reply| reply.map(|(batch, _, took)| HeaderBatch { headers: batch.0, took }))
     }
 

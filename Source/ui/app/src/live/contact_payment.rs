@@ -63,6 +63,7 @@ enum Progress {
 
 impl Progress {
     fn of(row: &SendRow, attempt: &mut Attempt, view: &View, now: Instant, uses_tor: bool) -> Option<Self> {
+        if row.replaced_by.is_some() { return None; }
         match row.state.as_str() {
             "prepared" if row.session_expired => Some(Self::Expired),
             "prepared" if row.locked => None,
@@ -223,7 +224,7 @@ pub(super) fn attach(app: &App) {
                 }
             }
             5 if card.pass_text => reopen_by_hand(&app, op),
-            6 if card.send_direct => show_signed(&app, op, true, false),
+            6 if card.send_direct => show_signed(&app, op, true),
             7 if card.sign => open_sign(&app, SendFlow { op, slate_id: None }, None),
             _ => {}
         }
@@ -323,6 +324,8 @@ fn progress_distinguishes_the_relay_tip_and_chain_receipts() -> crate::checked::
     assert_eq!(Progress::of(&row, &mut attempt, &view, time, true), Some(Progress::Broadcasting));
     row.broadcast_pending = true;
     assert_eq!(Progress::of(&row, &mut attempt, &view, time, true), Some(Progress::BroadcastTor));
+    let superseded = SendRow { replaced_by: Some("legacy-return".into()), ..row.clone() };
+    assert_eq!(Progress::of(&superseded, &mut attempt, &view, time, true), None);
     row.broadcast_accepted = true;
     assert_eq!(Progress::of(&row, &mut attempt, &view, time, true), Some(Progress::InNetwork));
     row.state = "confirmed".into();

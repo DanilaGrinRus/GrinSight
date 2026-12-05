@@ -8,7 +8,7 @@
 //! keys: these are letters on their way to the wallet process.
 
 use crate::ui::{App, Words};
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use std::rc::Rc;
 
 /// The list the wallet's words come from: the wallet's own copy of it.
@@ -50,6 +50,45 @@ pub(crate) fn fewer(words: &str) -> String {
     all.join(" ")
 }
 
+/// How many words a wallet has.
+pub(crate) const COUNT: usize = 24;
+
+/// The words of a text as a person may paste them: separated by spaces,
+/// new lines, commas or semicolons, with or without their numbers ("1.",
+/// "2)", "#3", "4:", "05"). Small letters, as the wallet's list has them.
+pub(crate) fn tokens(text: &str) -> Vec<String> {
+    text.split(|c: char| c.is_whitespace() || matches!(c, ',' | ';' | '|'))
+        .map(|piece| piece.trim_start_matches(|c: char| c.is_ascii_digit() || matches!(c, '.' | ')' | '(' | '#' | ':' | '-' | '\u{2013}')))
+        .map(|piece| piece.trim_end_matches(['.', ')', ':']))
+        .filter(|piece| !piece.is_empty())
+        .map(str::to_lowercase)
+        .collect()
+}
+
+/// The cells after cell `at` got `text`: one word (or none) stays in that
+/// cell; several go into it and the cells after it; all 24 fill the form
+/// from the first cell, wherever they were pasted. Words beyond the last
+/// cell are not kept.
+pub(crate) fn spread(cells: &[String], at: usize, text: &str) -> Vec<String> {
+    let mut out: Vec<String> = (0..COUNT).map(|i| cells.get(i).cloned().unwrap_or_default()).collect();
+    let words = tokens(text);
+    let at = at.min(COUNT - 1);
+    // a whole list (24 words, or the 12 of an older wallet) starts at the first cell
+    let from = if words.len() >= COUNT || words.len() == 12 { 0 } else { at };
+    if words.is_empty() {
+        if let Some(cell) = out.get_mut(at) { cell.clear(); }
+    }
+    for (cell, word) in out.iter_mut().skip(from).zip(words) {
+        *cell = word;
+    }
+    out
+}
+
+/// The cells as one line, in their order.
+pub(crate) fn joined(cells: &[String]) -> String {
+    cells.iter().map(|cell| cell.trim()).filter(|cell| !cell.is_empty()).collect::<Vec<_>>().join(" ")
+}
+
 fn lines(items: Vec<SharedString>) -> ModelRc<SharedString> {
     ModelRc::from(Rc::new(VecModel::from(items)))
 }
@@ -60,11 +99,56 @@ pub(crate) fn wire(app: &App) {
     words.on_shorter(|text| shorter(&text).into());
     words.on_apart(|text| lines(apart(&text).into_iter().map(SharedString::from).collect()));
     words.on_fewer(|text| fewer(&text).into());
+    words.on_spread(|cells, at, text| {
+        let cells: Vec<String> = cells.iter().map(|cell| cell.to_string()).collect();
+        // a cell below the first: the form is emptied
+        let Ok(at) = usize::try_from(at) else { return lines(vec![SharedString::new(); COUNT]) };
+        lines(spread(&cells, at, &text).into_iter().map(SharedString::from).collect())
+    });
+    words.on_joined(|cells| {
+        let cells: Vec<String> = cells.iter().map(|cell| cell.to_string()).collect();
+        joined(&cells).into()
+    });
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn empty() -> Vec<String> { vec![String::new(); COUNT] }
+
+    /// A full list pasted into any cell fills the form in its order, with
+    /// or without numbers, on one line or one word a line.
+    #[test]
+    fn a_pasted_list_of_24_goes_in_order_from_the_first_cell() {
+        let all: Vec<&str> = list().take(COUNT).collect();
+        let plain = all.join(" ");
+        let numbered: String = all.iter().enumerate().map(|(i, w)| format!("{}. {w}\n", i + 1)).collect();
+        let glued: String = all.iter().enumerate().map(|(i, w)| format!("{}){w}, ", i + 1)).collect();
+        for text in [plain.clone(), numbered, glued, plain.to_uppercase()] {
+            let cells = spread(&empty(), 7, &text);
+            assert_eq!(cells, all.iter().map(|w| w.to_string()).collect::<Vec<_>>(), "{text}");
+            assert_eq!(joined(&cells), plain);
+        }
+    }
+
+    /// One word stays in its cell; a few go from that cell on and leave the
+    /// others as they were; the end of the form is the end.
+    #[test]
+    fn a_word_stays_and_a_few_words_go_on_from_their_cell() {
+        let at = |cells: &[String], i: usize| cells.get(i).cloned().unwrap_or_default();
+        let mut cells = spread(&empty(), 3, "River");
+        assert_eq!(at(&cells, 3), "river");
+        cells = spread(&cells, 0, "apple");
+        cells = spread(&cells, 10, "stone moon\nsun");
+        assert_eq!((at(&cells, 0), at(&cells, 3)), ("apple".to_string(), "river".to_string()));
+        assert_eq!(cells.get(10..13), Some(&["stone".to_string(), "moon".to_string(), "sun".to_string()][..]));
+        assert_eq!(joined(&cells), "apple river stone moon sun");
+        cells = spread(&cells, 22, "one two three");
+        assert_eq!(cells.get(22..), Some(&["one".to_string(), "two".to_string()][..]));
+        assert_eq!(at(&spread(&cells, 3, "  "), 3), "");
+        assert_eq!(cells.len(), COUNT);
+    }
 
     /// The list is the wallet's: 2048 small-letter words in their order, and
     /// four letters are enough to tell any two of them apart.

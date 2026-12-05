@@ -23,6 +23,7 @@ END {
     # One slot for the unlettered release and 26 for letter revisions.
     code = 408 + (serial - 408) * 27 + rank
     values["display"] = version
+    values["mac"] = (serial > 500 || (serial == 500 && rank > 0)) ? "macos-arm64" : "macos-universal"
     values["numeric"] = numeric
     values["revision"] = rank + 1
     values["deb"] = numeric "-" (rank + 1)

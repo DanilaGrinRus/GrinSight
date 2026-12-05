@@ -113,6 +113,8 @@ function Deliver([string]$from, [string]$name) {
 $prepared = @($smokeLog | Where-Object { $_ -like 'PORTABLE_RUNTIME=*' })
 if ($prepared.Count -ne 1) { throw 'Expected one prepared portable runtime path' }
 $runtime = $prepared[0].Substring('PORTABLE_RUNTIME='.Length)
+& py -3 "$source\tools-release\check-webtunnel.py" "$runtime\bin\lyrebird.exe"
+if ($LASTEXITCODE -ne 0) { throw 'Packaged WebTunnel helper failed its startup check' }
 $verifyRuntime = "$source\tools-release\verify-windows-runtime.ps1"
 if ($Phase -eq 'Portable') {
     & $verifyRuntime -RuntimeDirectory $runtime -BinaryPath $portable

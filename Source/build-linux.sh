@@ -171,7 +171,7 @@ PT_ARCHIVE="$PACK_WORK/$PT"
 if [ -f "/root/$PT" ]; then
   cp -- "/root/$PT" "$PT_ARCHIVE"
 else
-  curl -fsSL -o "$PT_ARCHIVE" "https://dist.torproject.org/torbrowser/$PT_VER/$PT"
+  curl -fsSL --retry 2 -o "$PT_ARCHIVE" "https://archive.torproject.org/tor-package-archive/torbrowser/$PT_VER/$PT"
 fi
 printf '%s  %s\n' "$PT_SUM" "$PT_ARCHIVE" | sha256sum -c - || { say "the Tor Expert Bundle was not accepted"; exit 1; }
 mkdir -p "$PACK_WORK/pt" && tar -xzf "$PT_ARCHIVE" -C "$PACK_WORK/pt"
@@ -179,11 +179,7 @@ install -D -m755 "$PACK_WORK/pt/tor/pluggable_transports/lyrebird" "$TREE$LIB/bi
 install -D -m644 "$PACK_WORK/pt/docs/lyrebird.txt" "$TREE/usr/share/doc/$PACKAGE/LICENSE-lyrebird.txt"
 say "lyrebird: $(sha256sum "$TREE$LIB/bin/lyrebird" | cut -c1-16) $(stat -c %s "$TREE$LIB/bin/lyrebird") bytes"
 mkdir -p "$TREE/usr/bin"
-cat > "$TREE/usr/bin/$PACKAGE" <<SH
-#!/bin/sh
-exec "$LIB/grinsight" --installed-layout "\$@"
-SH
-chmod 755 "$TREE/usr/bin/$PACKAGE"
+install -m755 "$SRC/dist-files/grinsight-wallet.sh" "$TREE/usr/bin/$PACKAGE"
 install -D -m644 "$SRC/ui/app/images/icon.png" "$TREE/usr/share/pixmaps/$PACKAGE.png"
 mkdir -p "$TREE/usr/share/applications" "$TREE/usr/share/doc/$PACKAGE" "$TREE/usr/share/licenses/$PACKAGE"
 cat > "$TREE/usr/share/applications/$PACKAGE.desktop" <<DESK
@@ -312,7 +308,15 @@ done
 diff -qr "$TREE/usr" "$PACK_WORK/tar-check/usr"
 T="$PACK_WORK/scenario" && mkdir "$T"
 app="$PACK_WORK/deb-check$LIB"
+mkdir -m 700 "$T/pt"
+TOR_PT_MANAGED_TRANSPORT_VER=1 TOR_PT_STATE_LOCATION="$T/pt" TOR_PT_CLIENT_TRANSPORTS=webtunnel \
+  TOR_PT_EXIT_ON_STDIN_CLOSE=1 timeout 15 "$app/bin/lyrebird" </dev/null > "$T/pt-handshake"
+grep -Fxq 'VERSION 1' "$T/pt-handshake"
+grep -Exq 'CMETHOD webtunnel socks5 127\.0\.0\.1:[1-9][0-9]{0,4}' "$T/pt-handshake"
+grep -Fxq 'CMETHODS DONE' "$T/pt-handshake"
 "$app/grinsight" --scenario "$T/out" --host "$app/bin/grinsight-host" --profile "$T/p" --guard-dir "$T/g" | tail -1
+tar_app="$PACK_WORK/tar-check$LIB"
+"$PACK_WORK/tar-check/usr/bin/$PACKAGE" --scenario "$T/tar-out" --host "$tar_app/bin/grinsight-host" --profile "$T/tar-p" --guard-dir "$T/tar-g" | tail -1
 
 artifacts=("$(basename "$DEB")" "$RELEASE_RPM" "$TGZ" PKGBUILD)
 (cd "$OUT" && sha256sum -- "${artifacts[@]}" > SHA256SUMS.txt)

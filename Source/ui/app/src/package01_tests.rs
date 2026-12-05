@@ -254,13 +254,11 @@ fn dashboard_help_sits_by_settings_and_opens_the_walkthrough() -> Result<(), Box
         assert!(next_x + settings.size().width <= f32::from(width));
         control.invoke_accessible_default_action();
         assert!(guide.get_open());
-        let body = guide.get_words();
-        let headings: Vec<&str> = body.split("\n\n").filter_map(|section| section.lines().next()).collect();
-        assert_eq!(headings, [
-            "Available / Connection and synchronisation", "Send / Receive", "My details",
-            "Contact list / Conversation", "Chat / Board / Exchange service / Swaps",
-            "Payments / Waiting for you", "Problems / Settings",
-        ]);
+        // 0.5.1: questions, each with an answer; the shown ones have a title
+        use slint::Model;
+        let topics: Vec<_> = guide.get_topics().iter().filter(|t| t.shown).collect();
+        assert!(topics.len() >= 10);
+        assert!(topics.iter().all(|t| !t.title.is_empty() && !t.answer.is_empty()));
         let panel = by_id(&app, "WalletGuide::guide-card")?;
         let dismiss = by_id(&app, "WalletGuide::guide-close")?;
         assert!(panel.size().width <= f32::from(width) - 24.);
@@ -310,6 +308,12 @@ fn output_rescan_is_by_the_balance_and_requires_confirmation() -> Result<(), Box
     by_id(&app, "BalanceCard::find-outputs")?.invoke_accessible_default_action();
     assert_eq!(app.get_sheet(), 22);
     assert_eq!(started.get(), 0);
+    app.set_live(false);
+    let offline = by_id(&app, "OutputScanSheet::start-scan")?;
+    assert_eq!(offline.accessible_enabled(), Some(false));
+    offline.invoke_accessible_default_action();
+    assert_eq!(started.get(), 0);
+    app.set_live(true);
     app.set_checkpoint_file_action(2);
     let start = by_id(&app, "OutputScanSheet::start-scan")?;
     assert_eq!(start.accessible_enabled(), Some(false));
@@ -757,9 +761,47 @@ fn cancelled_export_result_remains_visible_under_save_in_settings() -> Result<()
 }
 
 #[test]
-fn checkpoint_notice_uses_status_colours_and_the_update_flag_is_green() {
-    let app = include_str!("../ui/app.slint");
-    assert!(app.contains("color: root.checkpoint-export-success ? Theme.accent : Theme.warn;"));
-    let header = include_str!("../ui/wallet-header.slint");
-    assert!(header.contains("ink: Theme.state-ok;"));
+fn checkpoint_notice_uses_status_colours_and_the_update_flag_is_green() -> Result<(), Box<dyn std::error::Error>> {
+    if !in_layout_test_process("package01_tests::checkpoint_notice_uses_status_colours_and_the_update_flag_is_green")? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    let theme = app.global::<Theme>();
+    theme.set_name(ThemeName::Ice);
+    app.set_page(1);
+    app.set_live(true);
+    app.set_checkpoint_files_available(true);
+    app.global::<ReleaseNews>().set_available(true);
+    app.global::<ReleaseNews>().set_version("0.5.2".into());
+    app.show()?;
+    const WIDTH: usize = 1280;
+    const HEIGHT: usize = 1440;
+    window.set_size(PhysicalSize::new(u32::try_from(WIDTH)?, u32::try_from(HEIGHT)?));
+    let has_ink = |item: ElementHandle, color: slint::Color| {
+        let mut frame = vec![PremultipliedRgbaColor::default(); WIDTH * HEIGHT];
+        window.request_redraw();
+        window.draw_if_needed(|renderer| { renderer.render(&mut frame, WIDTH); });
+        let pos = item.absolute_position();
+        let size = item.size();
+        frame.chunks_exact(WIDTH).enumerate().any(|(y, row)| {
+            (pos.y..pos.y + size.height).contains(&(y as f32)) && row.iter().enumerate().any(|(x, pixel)|
+                (pos.x..pos.x + size.width).contains(&(x as f32)) &&
+                pixel.red.abs_diff(color.red()) <= 4 && pixel.green.abs_diff(color.green()) <= 4 &&
+                pixel.blue.abs_diff(color.blue()) <= 4)
+        })
+    };
+    assert!(has_ink(button(&app, "Update available")?, theme.get_state_ok()));
+    button(&app, "Settings")?.invoke_accessible_default_action();
+    button(&app, "Recovery")?.invoke_accessible_default_action();
+    app.set_checkpoint_export_result("Checkpoint status".into());
+    for (success, color) in [(false, theme.get_warn()), (true, theme.get_accent())] {
+        app.set_checkpoint_export_success(success);
+        assert!(has_ink(element(&app, "Checkpoint status", AccessibleRole::Text)?, color),
+            "checkpoint success={success}");
+    }
+    app.hide()?;
+    Ok(())
 }

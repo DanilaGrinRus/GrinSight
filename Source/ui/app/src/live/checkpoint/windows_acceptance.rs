@@ -99,7 +99,7 @@ fn open(base: &Path, fixture: &Path, peer: &str) -> TestResult<Wallet> {
         "host.unlock",
         json!({"password":"isolated test profile"}),
     )?;
-    end_session();
+    end_session(None);
     with(|f| {
         f.client = Some(client);
         f.profile = Some(profile);

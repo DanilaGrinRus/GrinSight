@@ -566,6 +566,9 @@ impl GlauxControl for Glaux {
     fn active(&self) -> bool {
         self.mailbox.is_some()
     }
+    fn discovering_nearby(&self) -> bool {
+        self.mailbox.as_ref().is_some_and(GlauxMailbox::discovering_nearby)
+    }
 
     fn status(&self) -> Value {
         let (damaged, issue) = self.mailbox.as_ref().map_or(self.offline_inbox, GlauxMailbox::inbox_status);
@@ -833,6 +836,26 @@ mod invitation_tests {
         Ok((directory, alice, bob))
     }
 
+    #[test]
+    fn classifieds_carry_both_single_and_multi_address_signed_invites() -> TestResult {
+        let (_dir, reader, mut host) = pair()?;
+        let socket = std::net::TcpListener::bind("127.0.0.1:0").checked()?;
+        let first = socket.local_addr().checked()?;
+        drop(socket);
+        host.configure(true, &first.to_string(), "").checked()?;
+        for multi in [false, true] {
+            if multi {
+                host.settings.auto = true;
+                host.reach = Some(reach::Reach::fixture(first, "[::1]:3418".parse().checked()?));
+            }
+            let invite = host.issue_board_invite([3; 32]).checked()?;
+            assert!(invite.starts_with(if multi { PREFIX_V4 } else { PREFIX }));
+            assert!(reader.parse_invite(&invite, Some(invitation_time().checked()?)).is_ok());
+            assert!(fly_paycore_board_pipe::board_invite_format(&invite));
+        }
+        Ok(())
+    }
+
     fn v2_card(bob: &Glaux) -> TestResult<SignedInvite<Invite>> {
         let invite = bob.invitation_contact(bob.settings.advertise.checked()?);
         let signature = hex(&bob.identity.sign_invite(&signing_bytes(INVITE_DOMAIN_V2, &invite).checked()?));
@@ -844,10 +867,17 @@ mod invitation_tests {
         use std::{cell::Cell, net::{TcpListener, TcpStream, UdpSocket}, rc::Rc};
 
         let (directory, mut alice, bob) = pair()?;
-        let probe = TcpListener::bind("127.0.0.1:0").checked()?;
+        // The listener needs the same numeric port for TCP and UDP. Reserve both
+        // before assigning the STUN fixture its separate UDP port.
+        let (probe, udp) = (0..32).find_map(|_| {
+            let tcp = TcpListener::bind("127.0.0.1:0").ok()?;
+            let port = tcp.local_addr().ok()?.port();
+            let udp = UdpSocket::bind(("0.0.0.0", port)).ok()?;
+            Some((tcp, udp))
+        }).checked()?;
         let listen = probe.local_addr().checked()?;
-        drop(probe);
         let stun = UdpSocket::bind("127.0.0.1:0").checked()?;
+        drop((probe, udp));
         stun.set_read_timeout(Some(Duration::from_secs(3))).checked()?;
         alice.settings.listen = Some(listen);
         alice.settings.stun = Some(vec![stun.local_addr().checked()?.to_string()]);
@@ -872,6 +902,8 @@ mod invitation_tests {
         alice.pump_signals();
         assert!(alice.mailbox.as_ref().and_then(GlauxMailbox::punch).is_none());
         alice.replace_signal_factory(Some(make_factory(first.clone())));
+        assert!(alice.signal_keys.is_some(), "fixture must have signalling keys");
+        assert!(alice.mailbox.as_ref().and_then(GlauxMailbox::punch).is_some(), "UDP listener not started on {listen}; STUN {:?}", stun.local_addr());
         alice.pump_signals();
         assert_eq!(first.get(), 1);
         assert!(alice.signal.is_some());

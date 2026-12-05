@@ -30,7 +30,10 @@ $required.Add("$prefix-linux-x86_64.tar.gz", 'linux-x86_64')
 $required.Add("$prefix-linux-amd64.deb", 'linux-x86_64')
 $required.Add("$prefix-linux-x86_64.rpm", 'linux-x86_64')
 $required.Add("$prefix-android-arm64.apk", 'android-arm64')
-$required.Add("$prefix-macos-universal.dmg", 'macos-universal')
+$numericVersion = [Version]($ReleaseVersion -creplace '[A-Z]$', '')
+$macTarget = if ($numericVersion -gt [Version]'0.5.0' -or
+    ($numericVersion -eq [Version]'0.5.0' -and $ReleaseVersion -cne '0.5.0')) { 'macos-arm64' } else { 'macos-universal' }
+$required.Add("$prefix-$macTarget.dmg", $macTarget)
 foreach ($line in ($content -split '\r?\n')) {
     if ($line -cnotmatch '\A([A-Fa-f0-9]{64}) [ *]([A-Za-z0-9_\-][A-Za-z0-9_.\-]{0,159})\z') {
         throw 'Malformed SHA256SUMS.txt entry.'
@@ -57,7 +60,7 @@ foreach ($line in ($content -split '\r?\n')) {
         $target = 'source'
     }
     $tree = $ExpectedSourceTree
-    if ($target -eq 'macos-universal' -and $ExpectedMacSourceTree) { $tree = $ExpectedMacSourceTree }
+    if ($target -eq $macTarget -and $ExpectedMacSourceTree) { $tree = $ExpectedMacSourceTree }
     $record = Get-Item -LiteralPath (Join-Path $release.FullName "$name.build.txt")
     if ($record.Name -cne "$name.build.txt" -or $record.PSIsContainer -or $record.Length -gt 512 -or
         ($record.Attributes -band [IO.FileAttributes]::ReparsePoint)) {

@@ -1,5 +1,7 @@
 //! Platform handoff for a newer, signed release. Call after the wallet has locked.
 use crate::Args;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+mod unix_package;
 use fly_update::Asset;
 #[cfg(not(target_os = "android"))]
 use fly_update::{version, VerifiedAsset};
@@ -184,6 +186,8 @@ impl Target {
         {
             return Err(InstallError::UnverifiedFile);
         }
+        #[cfg(windows)]
+        let _download_path = pin_directories(downloaded).map_err(|_| InstallError::FileAccess)?;
         let mut file = open_readonly(downloaded).map_err(|_| InstallError::FileAccess)?;
         verified
             .verify_reader(&mut file)
@@ -206,10 +210,15 @@ impl Target {
                 let base = launcher.parent().ok_or(InstallError::FileAccess)?;
                 let staged = tempfile::tempdir_in(base).map_err(|_| InstallError::FileAccess)?;
                 let staged_file = staged.path().join("launcher.exe");
-                copy_staged(&mut file, &staged_file, verified)?;
-                prepare_portable(&staged_file)?;
+                copy_staged(&mut file, &staged_file)?;
+                {
+                    let _image = verified_program(&staged_file, verified)
+                        .map_err(|_| InstallError::UnverifiedFile)?;
+                    prepare_portable(&staged_file)?;
+                }
                 let replacement = Replacement::new(launcher.clone(), staged_file);
                 install_portable(launcher, verified.version(), &[replacement], || {
+                    let _image = verified_program(launcher, verified)?;
                     command(launcher)
                         .arg("--resume-update-after")
                         .arg(predecessor.to_string())
@@ -224,9 +233,9 @@ impl Target {
                 linux::install(program, file, verified.version()).map(InstallOutcome::Restart)
             }
             #[cfg(target_os = "linux")]
-            Self::LinuxDeb | Self::LinuxRpm => open_package("/usr/bin/xdg-open", downloaded),
+            Self::LinuxDeb | Self::LinuxRpm => open_package("/usr/bin/xdg-open", downloaded, &file),
             #[cfg(target_os = "macos")]
-            Self::MacOs => open_package("/usr/bin/open", downloaded),
+            Self::MacOs => open_package("/usr/bin/open", downloaded, &file),
         }
     }
 }
@@ -282,9 +291,18 @@ fn open_readonly(path: &Path) -> io::Result<File> {
     #[cfg(windows)]
     {
         use std::os::windows::fs::OpenOptionsExt;
-        options.share_mode(1); // FILE_SHARE_READ
+        options.share_mode(1).custom_flags(0x0020_0000); // FILE_SHARE_READ | OPEN_REPARSE_POINT (flags)
     }
-    options.open(path)
+    let file = options.open(path)?;
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        let meta = file.metadata()?;
+        if !meta.is_file() || meta.file_attributes() & 0x400 != 0 {
+            return Err(io::Error::other("expected a plain update file"));
+        }
+    }
+    Ok(file)
 }
 
 #[cfg(any(windows, target_os = "linux"))]
@@ -339,7 +357,9 @@ fn prepare_portable(program: &Path) -> Result<(), InstallError> {
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
-fn open_package(program: &str, package: &Path) -> Result<InstallOutcome, InstallError> {
+fn open_package(program: &str, package: &Path, verified_file: &File) -> Result<InstallOutcome, InstallError> {
+    unix_package::check(package, verified_file, rustix::process::geteuid().as_raw())
+        .map_err(|_| InstallError::UnverifiedFile)?;
     let status = command(Path::new(program))
         .arg(package)
         .status()
@@ -352,24 +372,46 @@ fn open_package(program: &str, package: &Path) -> Result<InstallOutcome, Install
 }
 
 #[cfg(windows)]
+fn pin_directories(program: &Path) -> io::Result<Vec<File>> {
+    use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+    plain_file(program)?;
+    let mut dirs = Vec::new();
+    for path in program.ancestors().skip(1).collect::<Vec<_>>().into_iter().rev() {
+        if path.parent().is_none() { continue; } // The volume root has no parent entry.
+        let handle = OpenOptions::new()
+            .access_mode(0x80) // FILE_READ_ATTRIBUTES
+            .share_mode(3) // READ | WRITE; keep this directory name stable.
+            .custom_flags(0x0200_0000 | 0x0020_0000) // BACKUP_SEMANTICS | OPEN_REPARSE_POINT
+            .open(path)?;
+        let meta = handle.metadata()?;
+        if !meta.is_dir() || meta.file_attributes() & 0x400 != 0 {
+            return Err(io::Error::other("update directory is not a plain directory"));
+        }
+        dirs.push(handle);
+    }
+    Ok(dirs)
+}
+
+#[cfg(windows)]
+fn verified_program(path: &Path, verified: &VerifiedAsset) -> io::Result<(Vec<File>, File)> {
+    let dirs = pin_directories(path)?;
+    let mut file = open_readonly(path)?;
+    verified.verify_reader(&mut file).map_err(io::Error::other)?;
+    Ok((dirs, file))
+}
+
+#[cfg(windows)]
 fn copy_staged(
     source: &mut File,
     staged: &Path,
-    verified: &VerifiedAsset,
 ) -> Result<(), InstallError> {
     let mut file = OpenOptions::new()
         .create_new(true)
-        .read(true)
         .write(true)
         .open(staged)
         .map_err(|_| InstallError::FileAccess)?;
     io::copy(source, &mut file).map_err(|_| InstallError::FileAccess)?;
-    file.sync_all()
-        .and_then(|()| file.rewind())
-        .map_err(|_| InstallError::FileAccess)?;
-    verified
-        .verify_reader(&mut file)
-        .map_err(|_| InstallError::UnverifiedFile)
+    file.sync_all().map_err(|_| InstallError::FileAccess)
 }
 
 #[cfg(any(windows, target_os = "linux", all(test, not(target_os = "android"))))]
@@ -633,26 +675,14 @@ fn clear_portable_backups(program: &Path, paths: impl IntoIterator<Item = PathBu
     let _ = remove_optional(&receipt);
 }
 
-/// Recover a tar update interrupted before the main executable was replaced.
+/// Refuse startup of a tar bundle that could contain a partial update.
 #[cfg(target_os = "linux")]
-pub(crate) fn recover_interrupted_startup() -> io::Result<()> {
+pub(crate) fn check_portable_startup() -> io::Result<()> {
     let program = std::env::current_exe()?;
     if !linux::unpacked_program(&program) {
         return Ok(());
     }
-    if linux::recover(&program)? {
-        use std::os::unix::process::CommandExt;
-
-        let mut args = std::env::args_os().skip(1).peekable();
-        if args
-            .peek()
-            .is_some_and(|mode| mode == "--await-update-parent")
-        {
-            let _ = args.next();
-        }
-        return Err(Command::new(program).args(args).exec());
-    }
-    Ok(())
+    linux::check_startup(&program)
 }
 
 pub(crate) fn finish_startup(args: &Args) {
@@ -668,7 +698,7 @@ pub(crate) fn finish_startup(args: &Args) {
             };
             clear_portable_backups(
                 &program,
-                linux::FILES.into_iter().map(|name| base.join(name)),
+                linux::FILES.into_iter().chain([linux::EXCHANGE]).map(|name| base.join(name)),
             );
         }
         _ => {}
@@ -676,25 +706,17 @@ pub(crate) fn finish_startup(args: &Args) {
 }
 
 #[cfg(target_os = "linux")]
-pub(crate) fn restore_failed_startup(args: &Args) -> bool {
-    // A manual first startup can follow a successful swap whose handoff
-    // process was interrupted. The current bundle itself may be incomplete.
-    !args.installed_layout
-        && std::env::current_exe().is_ok_and(|program| {
-            linux::unpacked_program(&program) && linux::restore(&program).is_ok()
-        })
-}
-
-#[cfg(target_os = "linux")]
 mod linux {
     use super::*;
     use std::{collections::BTreeSet, os::unix::fs::PermissionsExt};
 
-    pub(super) const FILES: [&str; 15] = [
+    pub(super) const EXCHANGE: &str = "lib/grinsight-wallet/bin/grinsight-exchange";
+    pub(super) const FILES: [&str; 16] = [
         "lib/grinsight-wallet/grinsight",
         "lib/grinsight-wallet/bin/grinsight-host",
         "lib/grinsight-wallet/bin/grinsight-chain",
         "lib/grinsight-wallet/bin/grinsight-mailbox",
+        "lib/grinsight-wallet/bin/grinsight-board",
         "lib/grinsight-wallet/bin/grinsight-onion",
         "lib/grinsight-wallet/bin/lyrebird",
         "bin/grinsight-wallet",
@@ -710,10 +732,10 @@ mod linux {
     const ROOT: &str = "usr";
     const MAX_ARCHIVE_EXPANDED: u64 = 700 * 1024 * 1024;
 
-    fn replacement_order() -> impl Iterator<Item = &'static str> {
-        // A newly started entrypoint observes either all new helpers or has
-        // its predecessor restore them before the predecessor loads any.
-        FILES.into_iter().skip(1).chain(FILES.into_iter().take(1))
+    fn replacement_order(with_exchange: bool) -> impl Iterator<Item = &'static str> {
+        // The entrypoint is replaced last. Startup of the predecessor fails
+        // closed if the update was interrupted before reaching that step.
+        FILES.into_iter().skip(1).chain(with_exchange.then_some(EXCHANGE)).chain(FILES.into_iter().take(1))
     }
 
     pub(super) fn archive_root(program: &Path) -> Option<&Path> {
@@ -762,7 +784,10 @@ mod linux {
             let Ok(relative) = raw_path.strip_prefix(ROOT) else {
                 continue;
             };
-            let Some(name) = FILES.into_iter().find(|name| relative == Path::new(name)) else {
+            let Some(name) = FILES.into_iter().chain([EXCHANGE]).find(|name| relative == Path::new(name)) else {
+                if kind.is_file() && relative.starts_with("lib/grinsight-wallet/bin") {
+                    return Err(InstallError::BadArchive);
+                }
                 continue;
             };
             if !kind.is_file()
@@ -791,7 +816,7 @@ mod linux {
                 .and_then(|()| out.sync_all())
                 .map_err(|_| InstallError::FileAccess)?;
         }
-        if seen.len() != FILES.len() {
+        if !FILES.iter().all(|name| seen.contains(name)) {
             return Err(InstallError::BadArchive);
         }
         Ok(())
@@ -806,7 +831,16 @@ mod linux {
         bundle(program).map_err(|_| InstallError::FileAccess)?;
         let staged = tempfile::tempdir_in(base).map_err(|_| InstallError::FileAccess)?;
         unpack(file, staged.path())?;
-        let replacements: Vec<_> = replacement_order()
+        let with_exchange = staged.path().join(EXCHANGE).is_file();
+        let old_exchange = match base.join(EXCHANGE).symlink_metadata() {
+            Ok(_) => { plain_file(&base.join(EXCHANGE)).map_err(|_| InstallError::FileAccess)?; true }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => false,
+            Err(_) => return Err(InstallError::FileAccess),
+        };
+        // Transactional replacement needs a predecessor for every file. A change
+        // of the installed module set requires a fresh archive installation.
+        if with_exchange != old_exchange { return Err(InstallError::BadArchive); }
+        let replacements: Vec<_> = replacement_order(with_exchange)
             .map(|name| Replacement::new(base.join(name), staged.path().join(name)))
             .collect();
         install_portable(program, version, &replacements, || {
@@ -834,79 +868,31 @@ mod linux {
         })
     }
 
-    pub(super) fn restore(program: &Path) -> Result<(), InstallError> {
-        let receipt = with_suffix(program, ".update-receipt");
-        plain_file(&receipt).map_err(|_| InstallError::UnverifiedFile)?;
-        let _lock = portable_lock(program).map_err(|_| InstallError::AnotherUpdate)?;
-        if !read_small(&receipt).is_ok_and(|version| version == crate::APP_VERSION) {
-            return Err(InstallError::UnverifiedFile);
-        }
-        let base = archive_root(program).ok_or(InstallError::FileAccess)?;
-        for name in FILES {
-            plain_file(&with_suffix(&base.join(name), ".old"))
-                .map_err(|_| InstallError::UnverifiedFile)?;
-        }
-        let rollback = with_suffix(program, ".update-rollback");
-        if publish_update_marker(&rollback, crate::APP_VERSION.as_bytes()).is_err() {
-            return Err(InstallError::RollbackFailed);
-        }
-        restore_bundle(program).map_err(|_| InstallError::RollbackFailed)
-    }
-
-    pub(super) fn recover(program: &Path) -> io::Result<bool> {
+    pub(super) fn check_startup(program: &Path) -> io::Result<()> {
         let receipt = with_suffix(program, ".update-receipt");
         let rollback = with_suffix(program, ".update-rollback");
         if matches!(receipt.symlink_metadata(), Err(error) if error.kind() == io::ErrorKind::NotFound)
             && matches!(rollback.symlink_metadata(), Err(error) if error.kind() == io::ErrorKind::NotFound)
         {
-            return Ok(false);
+            return Ok(());
         }
         let _lock = portable_lock(program)?;
-        match read_small(&rollback) {
-            Ok(record) if fly_update::version(&record).is_some() => {
-                restore_bundle(program)?;
-                return Ok(record == crate::APP_VERSION);
-            }
+        match rollback.symlink_metadata() {
+            Ok(_) => return Err(io::Error::other("portable rollback marker found")),
             Err(error) if error.kind() == io::ErrorKind::NotFound => {}
             Err(error) => return Err(error),
-            _ => return Err(io::Error::other("unknown update rollback marker")),
         }
-        let next = match read_small(&receipt) {
+        let receipt_version = match read_small(&receipt) {
             Ok(record) => record,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
             Err(error) => return Err(error),
         };
-        if next.is_empty() || fly_update::version(&next) > fly_update::version(crate::APP_VERSION) {
-            restore_bundle(program)?;
+        // These markers describe progress. They do not authenticate .old
+        // files and cannot authorize their promotion or execution.
+        match (version(&receipt_version), version(crate::APP_VERSION)) {
+            (Some(receipt), Some(current)) if receipt <= current => bundle(program),
+            _ => Err(io::Error::other("portable update may be incomplete")),
         }
-        Ok(false)
-    }
-
-    fn restore_bundle(program: &Path) -> io::Result<()> {
-        let base = archive_root(program).ok_or_else(|| io::Error::other("missing archive root"))?;
-        let mut backups = Vec::new();
-        for name in replacement_order() {
-            let target = base.join(name);
-            let backup = with_suffix(&target, ".old");
-            match plain_file(&backup) {
-                Ok(_) => match plain_file(&target) {
-                    Ok(_) => backups.push((backup, target)),
-                    Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                        backups.push((backup, target))
-                    }
-                    Err(error) => return Err(error),
-                },
-                Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                    plain_file(&target)?;
-                }
-                Err(error) => return Err(error),
-            }
-        }
-        for (backup, target) in backups {
-            restore_backup(&backup, &target)?;
-        }
-        remove_optional(&with_suffix(program, ".update-receipt"))?;
-        remove_optional(&with_suffix(program, ".update-rollback"))
     }
 
     #[cfg(test)]
@@ -932,143 +918,47 @@ mod linux {
 
     #[cfg(test)]
     #[test]
-    fn failed_linux_startup_restores_every_old_file() -> io::Result<()> {
-        let dir = tempfile::tempdir()?;
-        let base = dir.path().join(ROOT);
-        let (program, profile) = startup_fixture(&base)?;
-        let receipt = with_suffix(&program, ".update-receipt");
-        fs::write(&receipt, "0.0.1")?;
-        assert_eq!(restore(&program), Err(InstallError::UnverifiedFile));
-        assert_eq!(fs::read(&program)?, b"failed release");
-        fs::write(&receipt, crate::APP_VERSION)?;
-        assert_eq!(restore(&program), Ok(()));
-        assert!(!receipt.exists());
-        for name in FILES {
-            let target = base.join(name);
-            assert_eq!(fs::read(&target)?, name.as_bytes());
-            assert!(!with_suffix(&target, ".old").exists());
-        }
-        assert_eq!(fs::read(&profile)?, b"untouched");
-        Ok(())
-    }
-
-    #[cfg(test)]
-    #[test]
-    fn failed_linux_startup_without_a_complete_backup_keeps_the_current_bundle() -> io::Result<()> {
-        let dir = tempfile::tempdir()?;
-        let base = dir.path().join(ROOT);
-        let (program, _) = startup_fixture(&base)?;
-        let receipt = with_suffix(&program, ".update-receipt");
-        publish_update_marker(&receipt, crate::APP_VERSION.as_bytes())?;
-        fs::remove_file(with_suffix(&program, ".old"))?;
-
-        assert_eq!(restore(&program), Err(InstallError::UnverifiedFile));
-        assert!(!with_suffix(&program, ".update-rollback").exists());
-        for name in FILES {
-            assert_eq!(fs::read(base.join(name))?, b"failed release");
-        }
-        Ok(())
-    }
-
-    #[cfg(test)]
-    #[test]
-    fn manual_linux_startup_can_restore_an_incomplete_update() -> io::Result<()> {
-        const CHILD: &str = "GRINSIGHT_TEST_MANUAL_UPDATE_START";
-        if std::env::var_os(CHILD).is_some() {
-            let args = Args::default();
-            // A normal first start reaches the host failure without a handoff
-            // flag. An incomplete bundle also cannot be an update target.
-            assert!(target(&args).is_none());
-            recover_interrupted_startup()?;
-            assert!(restore_failed_startup(&args));
-            return Ok(());
-        }
-
-        let dir = tempfile::tempdir()?;
-        let base = dir.path().join(ROOT);
-        let (program, profile) = startup_fixture(&base)?;
-        fs::copy(std::env::current_exe()?, &program)?;
-        fs::remove_file(base.join("lib/grinsight-wallet/bin/grinsight-host"))?;
-        let receipt = with_suffix(&program, ".update-receipt");
-        publish_update_marker(&receipt, crate::APP_VERSION.as_bytes())?;
-        let test = concat!(
-            module_path!(),
-            "::manual_linux_startup_can_restore_an_incomplete_update"
-        )
-        .split_once("::")
-        .map_or("", |(_, name)| name);
-        let status = command(&program)
-            .args(["--exact", test])
-            .env(CHILD, "1")
-            .status()?;
-        assert!(status.success());
-        assert!(!receipt.exists());
-        for name in FILES {
-            assert_eq!(fs::read(base.join(name))?, name.as_bytes());
-        }
-        assert_eq!(fs::read(profile)?, b"untouched");
-        Ok(())
-    }
-
-    #[cfg(test)]
-    #[test]
-    fn old_linux_entrypoint_recovers_when_only_some_helpers_were_replaced() -> io::Result<()> {
-        let dir = tempfile::tempdir()?;
-        let base = dir.path().join(ROOT);
-        let (program, profile) = startup_fixture(&base)?;
-        for name in FILES {
-            let target = base.join(name);
-            restore_backup(&with_suffix(&target, ".old"), &target)?;
-        }
-        let helper = base.join("lib/grinsight-wallet/bin/grinsight-host");
-        let backup = with_suffix(&helper, ".old");
-        let next = dir.path().join("verified-helper");
-        fs::write(&next, b"new helper")?;
-        let receipt = with_suffix(&program, ".update-receipt");
-        publish_update_marker(&receipt, b"999.0.0")?;
-        backup_file(&helper, &backup)?;
-        fs::rename(&next, &helper)?;
-        let another_helper = base.join("lib/grinsight-wallet/bin/grinsight-chain");
-        backup_file(&another_helper, &with_suffix(&another_helper, ".old"))?;
-
-        assert_eq!(
-            replacement_order().last().map(|name| base.join(name)),
-            Some(program.clone())
-        );
-        assert!(!recover(&program)?);
-        assert!(!receipt.exists());
-        for name in FILES {
-            let target = base.join(name);
-            assert_eq!(fs::read(&target)?, name.as_bytes());
-            assert!(!with_suffix(&target, ".old").exists());
-        }
-        assert_eq!(fs::read(&profile)?, b"untouched");
-        Ok(())
-    }
-
-    #[cfg(test)]
-    #[test]
-    fn interrupted_linux_rollback_resumes_before_starting_any_helpers() -> io::Result<()> {
+    fn portable_startup_does_not_promote_unverified_backups() -> io::Result<()> {
         let dir = tempfile::tempdir()?;
         let base = dir.path().join(ROOT);
         let (program, profile) = startup_fixture(&base)?;
         let receipt = with_suffix(&program, ".update-receipt");
         let rollback = with_suffix(&program, ".update-rollback");
-        publish_update_marker(&receipt, crate::APP_VERSION.as_bytes())?;
-        publish_update_marker(&rollback, crate::APP_VERSION.as_bytes())?;
-        let helper = base.join("lib/grinsight-wallet/bin/grinsight-host");
-        restore_backup(&with_suffix(&helper, ".old"), &helper)?;
 
-        assert!(recover(&program)?); // The current process must relaunch the restored entrypoint.
-        assert!(!recover(&program)?);
-        assert!(!receipt.exists());
-        assert!(!rollback.exists());
+        assert!(check_startup(&program).is_ok());
+        fs::write(&receipt, "999.0.0")?;
+        assert!(check_startup(&program).is_err());
+        fs::write(&receipt, crate::APP_VERSION)?;
+        assert!(check_startup(&program).is_ok());
+        fs::write(&rollback, crate::APP_VERSION)?;
+        assert!(check_startup(&program).is_err());
+
         for name in FILES {
             let target = base.join(name);
-            assert_eq!(fs::read(&target)?, name.as_bytes());
-            assert!(!with_suffix(&target, ".old").exists());
+            assert_eq!(fs::read(&target)?, b"failed release");
+            assert_eq!(fs::read(with_suffix(&target, ".old"))?, name.as_bytes());
         }
-        assert_eq!(fs::read(profile)?, b"untouched");
+        assert_eq!(fs::read(&profile)?, b"untouched");
+        assert!(receipt.exists());
+        assert!(rollback.exists());
+        Ok(())
+    }
+
+    #[cfg(test)]
+    #[test]
+    fn incomplete_portable_bundle_requires_a_verified_reinstall() -> io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let base = dir.path().join(ROOT);
+        let (program, _) = startup_fixture(&base)?;
+        let receipt = with_suffix(&program, ".update-receipt");
+        publish_update_marker(&receipt, crate::APP_VERSION.as_bytes())?;
+        let helper = base.join("lib/grinsight-wallet/bin/grinsight-host");
+        fs::remove_file(&helper)?;
+
+        assert!(check_startup(&program).is_err());
+        assert!(!helper.exists());
+        assert!(with_suffix(&helper, ".old").is_file());
+        assert_eq!(fs::read(&program)?, b"failed release");
         Ok(())
     }
 
@@ -1140,6 +1030,13 @@ mod linux {
             assert_eq!(fs::read(good.path().join(name))?, name.as_bytes());
         }
         let absent = tempfile::tempdir()?;
+        let with_exchange = tempfile::tempdir()?;
+        let modules: Vec<_> = FILES.into_iter().chain([EXCHANGE]).collect();
+        assert_eq!(unpack(fixture(&modules)?, with_exchange.path()), Ok(()));
+        assert_eq!(fs::read(with_exchange.path().join(EXCHANGE))?, EXCHANGE.as_bytes());
+        let unknown = tempfile::tempdir()?;
+        let unknown_names: Vec<_> = FILES.into_iter().chain(["lib/grinsight-wallet/bin/unmanaged"]).collect();
+        assert_eq!(unpack(fixture(&unknown_names)?, unknown.path()), Err(InstallError::BadArchive));
         assert_eq!(
             unpack(fixture(&["lib/grinsight-wallet/grinsight"])?, absent.path()),
             Err(InstallError::BadArchive),
@@ -1381,6 +1278,29 @@ mod tests {
 
     #[cfg(windows)]
     #[test]
+    fn verified_image_remains_read_only_until_handoff() -> Result<(), Box<dyn std::error::Error>> {
+        use fly_update::testkit::{sign_manifest, verify_test_release};
+        let root = tempfile::tempdir()?;
+        let stage = root.path().join("stage");
+        fs::create_dir(&stage)?;
+        let path = stage.join("launcher.exe");
+        fs::write(&path, b"abc")?;
+        let asset = Asset::WindowsPortable;
+        let name = asset.filename("99.1.0")?;
+        let manifest = format!("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  {name}\n");
+        let signature = sign_manifest(manifest.as_bytes())?;
+        let verified = verify_test_release("0.5.1", "99.1.0", asset, manifest.as_bytes(), signature.as_ref())?;
+        let guard = verified_program(&path, &verified)?;
+        assert!(OpenOptions::new().write(true).open(&path).is_err());
+        assert!(fs::rename(&stage, root.path().join("moved")).is_err());
+        drop(guard);
+        fs::write(&path, b"incomplete")?;
+        assert!(verified_program(&path, &verified).is_err());
+        Ok(())
+    }
+
+    #[cfg(windows)]
+    #[test]
     fn signed_portable_fixture_reaches_the_real_handoff() -> Result<(), Box<dyn std::error::Error>>
     {
         use fly_update::testkit::{sign_manifest, verify_test_release};
@@ -1433,7 +1353,9 @@ mod tests {
         ));
         let started = Instant::now();
         let marker = dir.path().join("restart.fixture");
-        while !marker.exists() && started.elapsed() < Duration::from_secs(5) {
+        while fs::read(&marker).as_deref().ok() != Some(b"replacement")
+            && started.elapsed() < Duration::from_secs(5)
+        {
             std::thread::sleep(Duration::from_millis(25));
         }
         assert_eq!(fs::read(marker)?, b"replacement");

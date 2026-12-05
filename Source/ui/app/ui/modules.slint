@@ -1,15 +1,18 @@
 // 0.5.1: the modules in a window of their own: the board, the exchange and
-// swaps, chosen by tabs. It opens from the price tile on the main page and
-// from anything that opens the board (a listing, a reply).
-import { Theme, Device } from "theme.slint";
+// swaps, chosen by tabs (0.5.1G: the exchange is back here). The switches of
+// the modules are in Settings. It opens from "Board and exchange" on the main
+// page and from anything that opens the board (a listing, a reply).
+import { Theme, Device, Settings } from "theme.slint";
 import { Btn, Card, Segment } from "parts.slint";
-import { Marketplace, BoardPanel, SwapsPanel, ModuleSettings } from "marketplace.slint";
-import { ExchangePanel } from "exchange.slint";
+import { Marketplace, BoardPanel, SwapsPanel, BoardCompose, BoardListingSheet, BoardThread, BoardActionConfirmation, GlauxOfferConfirmation, ModuleConsent } from "marketplace.slint";
+import { ExchangePanel, ExchangeSheet, ExchangeLoginSheet, ExchangeExplanationSheet } from "exchange.slint";
 
 export component ModulesWindow inherits Rectangle {
     in property <string> wallet;
+    // in a window of its own: no dimmed page around it, the card fills it
+    in property <bool> apart;
     private property <bool> shown: Marketplace.board-shown;
-    background: #000000b0;
+    background: root.apart ? Theme.bg : #000000b0;
     // the board feed runs while this window shows the board
     changed shown => { root.sync(); }
     init => { root.sync(); }
@@ -24,12 +27,11 @@ export component ModulesWindow inherits Rectangle {
         if view == 1 {
             if Marketplace.board-enabled { Marketplace.reload-board(); } else { Marketplace.consent = 1; }
         }
-        if view == 2 && Marketplace.exchange-enabled { Marketplace.exchange-refresh(); }
     }
-    TouchArea { clicked => { Marketplace.modules-open = false; } }
+    if !root.apart: TouchArea { clicked => { Marketplace.modules-open = false; } }
     modules-card := Card {
-        width: min(1180px, root.width - (Device.phone ? 0px : 24px));
-        height: root.height - (Device.phone ? 0px : 24px);
+        width: root.apart ? root.width - 16px : min(1180px, root.width - (Device.phone ? 0px : 24px));
+        height: root.height - (Device.phone ? 0px : root.apart ? 16px : 24px);
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
         clip: true;
@@ -65,9 +67,43 @@ export component ModulesWindow inherits Rectangle {
                 vertical-stretch: 1;
                 personal: Marketplace.tab == 2;
             }
-            if Marketplace.modules-shown == 2: ExchangePanel { vertical-stretch: 1; wallet: root.wallet; }
+            if Marketplace.modules-shown == 2: VerticalLayout {
+                vertical-stretch: 1;
+                alignment: start;
+                ExchangePanel { wallet: Marketplace.wallet-balance; }
+            }
             if Marketplace.modules-shown == 3: SwapsPanel { vertical-stretch: 1; }
-            ModuleSettings { vertical-stretch: 0; }
         }
     }
+}
+
+// 0.5.1: the modules window as a window of the system, on a computer. It
+// moves and sizes freely, apart from the main window. Its state is the main
+// window's: the wallet copies it both ways and passes every action on.
+export component ModulesApart inherits Window {
+    title: @tr("Board and exchange") + " · GrinSight";
+    icon: @image-url("../images/icon.png");
+    preferred-width: 1100px;
+    preferred-height: 780px;
+    min-width: 520px;
+    min-height: 480px;
+    default-font-family: Settings.font-family;
+    background: Theme.bg;
+    // a thread counts as read here only when nothing covers it
+    out property <bool> board-thread-visible: Marketplace.board-enabled && Marketplace.thread-listing != ""
+        && !Marketplace.glaux-confirm && Marketplace.pending-action == "" && Marketplace.consent == 0;
+    ModulesWindow { apart: true; }
+    if Marketplace.board-enabled && Marketplace.compose: BoardCompose {}
+    if Marketplace.board-enabled && Marketplace.detail-id != "" && Marketplace.thread-listing == "": BoardListingSheet {}
+    if Marketplace.board-enabled && Marketplace.thread-listing != "": BoardThread {
+        reading: root.board-thread-visible;
+    }
+    if Marketplace.glaux-confirm: GlauxOfferConfirmation {}
+    if Marketplace.pending-action != "": BoardActionConfirmation {}
+    // 0.5.1G: the exchange opened here stays here: its terminal, the window
+    // that signs in, "How it works", and the consent a module asks for
+    if Marketplace.exchange-enabled && Marketplace.exchange-open: ExchangeSheet { wallet: Marketplace.wallet-balance; }
+    if Marketplace.exchange-enabled && Marketplace.explain-open: ExchangeExplanationSheet {}
+    if Marketplace.exchange-enabled && Marketplace.login-open && !Marketplace.signed-in: ExchangeLoginSheet {}
+    if Marketplace.consent != 0: ModuleConsent {}
 }

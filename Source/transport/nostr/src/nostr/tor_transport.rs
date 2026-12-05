@@ -32,8 +32,8 @@ fn stage_error(stage: &'static str) -> TransportError {
     TransportError::backend(std::io::Error::new(std::io::ErrorKind::Other, stage))
 }
 
-fn handshake_error(err: WireError) -> TransportError {
-    let stage = match err {
+fn handshake_error(err: WireError) -> &'static str {
+    match err {
         WireError::Io(ref io) if io.kind() == std::io::ErrorKind::UnexpectedEof => "WSS connection ended during handshake",
         WireError::Io(ref io) if io.kind() == std::io::ErrorKind::ConnectionReset => "WSS connection reset during handshake",
         WireError::Io(_) => "WSS I/O failed during handshake",
@@ -43,8 +43,7 @@ fn handshake_error(err: WireError) -> TransportError {
         WireError::Http(_) => "WSS relay rejected handshake",
         WireError::Protocol(_) => "WSS protocol handshake failed",
         _ => "WSS handshake failed",
-    };
-    stage_error(stage)
+    }
 }
 
 /// Validate the relay destination without resolving its name or opening a socket.
@@ -73,22 +72,27 @@ impl WebSocketTransport for TorWebSocketTransport {
         -> BoxedFuture<'a, Result<(WebSocketSink, WebSocketStream), TransportError>> {
         // ConnectionMode from the SDK is deliberately ignored. All relays
         // pass through our owned Arti client.
-        Box::pin(connect_relay(&self.tor, url, timeout))
+        Box::pin(async move { connect_relay(&self.tor, url, timeout).await.map_err(stage_error) })
     }
 }
 
 /// Require a certificate-verified WebSocket upgrade through the supplied Tor
 /// client. The probe sends no Nostr events, subscriptions or identity.
 pub async fn probe_relay(tor: &SharedTor, url: &Url, timeout: Duration) -> bool {
-    connect_relay(tor, url, timeout).await.is_ok()
+    probe_relay_checked(tor, url, timeout).await.is_ok()
+}
+
+/// Only a fixed failure stage is exposed to the one-shot diagnostic.
+pub async fn probe_relay_checked(tor: &SharedTor, url: &Url, timeout: Duration) -> Result<(), &'static str> {
+    connect_relay(tor, url, timeout).await.map(|_| ())
 }
 
 async fn connect_relay(tor: &SharedTor, url: &Url, timeout: Duration)
-    -> Result<(WebSocketSink, WebSocketStream), TransportError> {
-    let (host, port) = destination(url, timeout)?;
+    -> Result<(WebSocketSink, WebSocketStream), &'static str> {
+    let (host, port) = destination(url, timeout).map_err(|_| "invalid WSS destination")?;
     let connect = async {
         let stream = tor.connect_domain(host, port, timeout).await
-            .map_err(|_| stage_error("Tor connection failed"))?;
+            .map_err(|_| "Tor connection failed")?;
         let config = WebSocketConfig::default().max_message_size(Some(MAX_MESSAGE))
             .max_frame_size(Some(MAX_MESSAGE)).max_write_buffer_size(MAX_MESSAGE * 2);
         // Rustls verifies the certificate and name using webpki roots.
@@ -100,7 +104,7 @@ async fn connect_relay(tor: &SharedTor, url: &Url, timeout: Duration)
         let stream: WebSocketStream = Box::pin(stream.map(|item| item.map_err(|_| error()).and_then(from_wire)));
         Ok((sink, stream))
     };
-    tokio::time::timeout(timeout, connect).await.map_err(|_| stage_error("Tor WebSocket connection timed out"))?
+    tokio::time::timeout(timeout, connect).await.map_err(|_| "Tor WebSocket connection timed out")?
 }
 
 fn from_wire(message: WireMessage) -> Result<Message, TransportError> {

@@ -4128,6 +4128,174 @@ fn hex_to<const N: usize>(s: &str) -> TestResult<[u8; N]> {
 }
 
 #[test]
+fn old_interrupted_invoice_returns_end_on_open_and_keep_the_signed_invoice_reserved() -> TestResult {
+    use fly_paycore_store::Store;
+    use fly_paycore_wallet::KIND_EVENT;
+    use serde_json::json;
+
+    let Setup { sim, mut core, .. } = funded(1, &[5 * GRIN])?;
+    let mut issuer = funded(2, &[GRIN])?.core;
+    let (_, i1) = issuer.invoice_issue(GRIN, None).checked()?;
+    let (parent, i2) = core.invoice_pay(&i1, GRIN).checked()?;
+    let (branch, index) = core.branches().peek().checked()?;
+    drop(core);
+
+    // Build an ordinary payment and its receive draft in a separate fixture.
+    // Old versions recorded that same pair of frames with an invoice parent.
+    let Setup { sim: template, mut core, .. } = funded(1, &[5 * GRIN])?;
+    let fee = grin_core::libtx::tx_fee(1, 1, 1);
+    let payment = core.send_prepare(5 * GRIN - fee, 0, None, false).checked()?;
+    let reply = core.receive_draft(&payment.s1, None).checked()?;
+    drop(core);
+    let mut prepared = journal_event(&template, "Prepared")?.checked()?;
+    prepared["branch"] = json!(branch);
+    prepared["index"] = json!(index);
+    prepared["invoice_return"] = json!(true);
+    prepared["replaces"] = json!(parent);
+    let mut draft = journal_event(&template, "Draft")?.checked()?;
+    draft["branch"] = json!(branch);
+    draft["index"] = json!(index + 1);
+
+    for armed in [false, true] {
+        let old = Sim::new();
+        old.restore_disk(&sim.disk_image());
+        old.set_guard_value(sim.guard_value());
+        let mut disk = Store::open(old.dir(), old.guard(), &root(), id()).checked()?;
+        let mut events = vec![json!({"Prepared": prepared}), json!({"Draft": draft})];
+        if armed {
+            events.push(json!({"Armed": {"op": payment.op, "s2": reply}}));
+        }
+        for event in events {
+            disk.store.commit_sealed(KIND_EVENT, &serde_json::to_vec(&event).checked()?).checked()?;
+        }
+        drop(disk);
+        let (mut core, report) = open(&old, 1)?;
+        assert!(!report.recovered);
+        assert_eq!(core.send_status(&payment.op), Some(if armed { SendStatus::Released } else { SendStatus::Cancelled }));
+        assert!(core.incomings().iter().all(|(_, _, abandoned)| *abandoned));
+        assert!(core.send_finalize(&payment.op, &reply).is_err());
+        assert_eq!(core.invoice_pay(&i1, GRIN).checked()?, (parent, i2.clone()));
+        assert_eq!(core.send_replaced_by(&parent), None);
+        assert_eq!(core.send_status(&parent), Some(SendStatus::Finalized));
+        assert_eq!(core.balance().reserved, 5 * GRIN);
+        assert_eq!(core.signatures_made(), 0);
+    }
+    Ok(())
+}
+
+#[test]
+fn an_authenticated_request_answer_still_has_to_pay_the_right_amount_and_addresses() -> TestResult {
+    use ed25519_dalek::{Signer, SigningKey};
+    use fly_paycore_wallet::request::ANSWER_PREFIX;
+    use sha2::{Digest, Sha256};
+
+    let mut payer = funded(1, &[8 * GRIN])?.core;
+    let mut issuer = funded(2, &[GRIN])?.core;
+    let mut third = funded(3, &[8 * GRIN])?.core;
+    let (payer_key, payer_address) = payer.receive_addresses().checked()?;
+    let issuer_key = issuer.receive_address().checked()?;
+    let (text, id) = issuer.request_issue(2 * GRIN, &payer_address).checked()?;
+    assert!(issuer.request_issue(0, &payer_address).is_err());
+    assert!(issuer.request_issue(GRIN, &issuer.receive_addresses().checked()?.1).is_err());
+    assert!(third.request_review(&text).is_err());
+    let other_network = Sim::new();
+    let other = Core::create(other_network.dir(), other_network.guard(), &root(),
+        Identity { genesis: [99; 32], ..self::id() }, kc(1)?, 0, MATURITY).checked()?;
+    assert!(other.request_review(&text).is_err());
+
+    let signer = SigningKey::from_bytes(&*payer.address_secret_for_onion().checked()?);
+    assert_eq!(signer.verifying_key().to_bytes(), payer_key);
+    let hex = |bytes: &[u8]| bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
+    // Each wrapper genuinely comes from the intended payer. Its contents
+    // must independently satisfy the request and the standard payment proof.
+    let wrap = |s1: &[u8]| {
+        let digest = Sha256::new().chain_update(ANSWER_PREFIX.as_bytes()).chain_update(id).chain_update(s1).finalize();
+        format!("{ANSWER_PREFIX}{text}:{}:{}", hex(&signer.sign(&digest).to_bytes()), hex(s1))
+    };
+    let original = issuer.journal_tail();
+    let no_proof = payer.send_prepare(2 * GRIN, 0, None, false).checked()?;
+    assert!(issuer.request_receive(&wrap(&no_proof.s1), None).is_err());
+    payer.send_cancel(&no_proof.op).checked()?;
+    let wrong_amount = payer.send_prepare_with_proof(GRIN, 0, issuer_key).checked()?;
+    assert!(issuer.request_receive(&wrap(&wrong_amount.s1), None).is_err());
+    payer.send_cancel(&wrong_amount.op).checked()?;
+    let wrong_payee = payer.send_prepare_with_proof(2 * GRIN, 0, third.receive_address().checked()?).checked()?;
+    assert!(issuer.request_receive(&wrap(&wrong_payee.s1), None).is_err());
+    let wrong_payer = third.send_prepare_with_proof(2 * GRIN, 0, issuer_key).checked()?;
+    assert!(issuer.request_receive(&wrap(&wrong_payer.s1), None).is_err());
+    assert_eq!(issuer.journal_tail(), original);
+    assert!(issuer.incomings().is_empty());
+    Ok(())
+}
+
+#[test]
+fn signed_requests_pin_the_payer_and_the_first_slate_across_restart() -> TestResult {
+    use bech32::ToBase32;
+    let Setup { sim: payer_disk, mut core, mut chain } = funded(1, &[8 * GRIN])?;
+    let Setup { sim: issuer_disk, core: mut issuer, .. } = funded(2, &[GRIN])?;
+    let payer_address = bech32::encode("tgrin", core.receive_address().checked()?.to_base32()).checked()?;
+    let (text, id) = issuer.request_issue(2 * GRIN, &payer_address).checked()?;
+    let review = core.request_review(&text).checked()?;
+    assert_eq!((review.id, review.amount, review.paid_op), (id, 2 * GRIN, None));
+    assert!(issuer.request_review(&text).is_err());
+    let mut altered = text.clone();
+    let last = altered.pop().checked()?;
+    altered.push(if last == '0' { '1' } else { '0' });
+    assert!(core.request_review(&altered).is_err());
+    let initial = core.journal_tail();
+    assert!(core.request_pay(&text, GRIN, review.fee, core.tip(), || true).is_err());
+    assert!(core.request_pay(&text, 2 * GRIN, 0, core.tip(), || true).is_err());
+    assert!(core.request_pay(&text, 2 * GRIN, review.fee, None, || true).is_err());
+    assert!(core.request_pay(&text, 2 * GRIN, review.fee, core.tip(), || false).is_err());
+    assert_eq!(core.journal_tail(), initial);
+
+    // Two restored copies of the same payer can prepare different valid S1s.
+    let backup = Sim::new();
+    backup.restore_disk(&payer_disk.disk_image());
+    backup.set_guard_value(payer_disk.guard_value());
+    let (mut other_copy, _) = open(&backup, 1)?;
+    let (op, answer, got) = core.request_pay(&text, 2 * GRIN, review.fee, core.tip(), || true).checked()?;
+    assert_eq!(got, id);
+    let (_, other_answer, _) = other_copy.request_pay(&text, 2 * GRIN, review.fee, other_copy.tip(), || true).checked()?;
+    assert_ne!(answer, other_answer);
+    let (body, encoded_slate) = answer.rsplit_once(':').checked()?;
+    let (prefix, sig) = body.rsplit_once(':').checked()?;
+    let bad_answer = format!("{prefix}:{}:{encoded_slate}", "00".repeat(sig.len() / 2));
+    let before_receive = issuer.journal_tail();
+    assert!(issuer.request_receive(&bad_answer, None).is_err());
+    assert!(core.request_receive(&answer, None).is_err());
+    assert_eq!(issuer.journal_tail(), before_receive);
+    drop(issuer);
+    let (mut issuer, _) = open(&issuer_disk, 2)?;
+    let (s2, got) = issuer.request_receive(&answer, None).checked()?;
+    assert_eq!(got, id);
+    drop(issuer);
+    let (mut issuer, _) = open(&issuer_disk, 2)?;
+    let already = issuer.journal_tail();
+    let incoming = issuer.incomings();
+    assert_eq!(incoming.len(), 1);
+    assert_eq!(issuer.request_receive(&answer, None).checked()?, (s2.clone(), id));
+    assert_eq!(issuer.request_receive(&other_answer, None).checked_error()?, CoreError::Conflict);
+    assert_eq!(issuer.journal_tail(), already);
+    assert_eq!(issuer.incomings(), incoming);
+    let fin = core.send_finalize(&op, &s2).checked()?;
+    assert!(fin.payment_proof.is_some());
+    chain.mine(&mut [&mut core, &mut issuer], &fin.tx)?;
+    assert_eq!(core.send_status(&op), Some(SendStatus::Confirmed));
+    assert_eq!(issuer.balance().spendable, 3 * GRIN);
+    drop(core);
+    let stored = journal_event(&payer_disk, "Prepared")?.checked()?;
+    assert_eq!(stored["request"]["text"], text);
+    assert_eq!(stored["request"]["signature"], answer.rsplit(':').nth(1).checked()?);
+    let (mut core, _) = open(&payer_disk, 1)?;
+    let already = core.journal_tail();
+    assert_eq!(core.request_pay(&text, 2 * GRIN, review.fee, None, || false).checked()?, (op, answer, id));
+    assert_eq!(core.request_review(&text).checked()?.paid_op, Some(op));
+    assert_eq!(core.journal_tail(), already);
+    Ok(())
+}
+
+#[test]
 fn invoice_payment_waits_for_wallet_search() -> TestResult {
     let mut payer = funded(1, &[9 * GRIN])?.core;
     let mut issuer = funded(2, &[GRIN])?.core;

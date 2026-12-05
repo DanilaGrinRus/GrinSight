@@ -1,17 +1,17 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, Back, Wallets, WalletSlot, Words, OpCancel } from "theme.slint";
-import { Card, Btn, Chip, Heading, Muted, Logo, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, MenuItem, BtnKind, Segmented, Segment, ToggleChip, OpCancelLine, CountBadge } from "parts.slint";
-import { ChatPage, ChatBox, ChatWindow, OpsPage, SecuritySheet, PathLine, WalletPaths, WordsSheet, KeySheet, OwnSheet, TorSheet, ChatLine, OpLine, OperationGlyph, ContactCheckAction, ContactPhraseFeedback } from "pages.slint";
+import { Card, Btn, Chip, Heading, Muted, Logo, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, MenuItem, GrinSign, BtnKind, Segmented, Segment, ToggleChip, OpCancelLine, CountBadge } from "parts.slint";
+import { ChatPage, ChatBox, ChatRead, ChatWindow, OpsPage, SecuritySheet, PathLine, WalletPaths, WordsSheet, KeySheet, OwnSheet, TorSheet, ChatLine, OpLine, OperationGlyph, ContactCheckAction, ContactPhraseFeedback } from "pages.slint";
 import { NetworkTabs, AddressLine, CreatePage, RestorePage, SendSheet, SlateSheet, SignSheet, ReceiveSheet, IncomingSheet, InvoiceSheet, ReleaseSheet, ContactSheet, OutputsSheet, Sheet, TextBox, Field, QrView } from "flows.slint";
 import { ReleaseNews, ReleaseFlag, UpdatePhase, UpdateSheet, WalletActions, WalletReleaseLine } from "wallet-header.slint";
 import { WalletGuide, WalletGuideData } from "wallet-guide.slint";
 import { ConnectionCheck, ConnectionCheckSheet, ConnectionStage, SetupStage, ConnectionReturnOffer, ConnectionSetupCard, LoginConnectionQuestion } from "connection.slint";
 import { MyContactCard } from "contact-card.slint";
-import { ModulesWindow } from "modules.slint";
+import { ModulesWindow, ModulesApart } from "modules.slint";
 import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
 import { OtherCoins, OtherCoinsError, OtherCoinsSheet } from "other-coins.slint";
 import { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, CommunicationTabs, CommDeck, SwapsPanel, ModuleSettings, ModuleConsent, BoardPanel, BoardCompose, BoardThread, BoardListingSheet, BoardActionConfirmation, GlauxOfferConfirmation } from "marketplace.slint";
-import { ExchangePanel, ExchangeSheet, ExchangeProgressCard } from "exchange.slint";
+import { ExchangePanel, ExchangeSheet, ExchangeLoginSheet, ExchangeExplanationSheet, ExchangeProgressCard } from "exchange.slint";
 
 import "../fonts/Inter-Regular.otf";
 import "../fonts/WalletCJK.otf";
@@ -19,7 +19,7 @@ import "../fonts/Inter-SemiBold.otf";
 import "../fonts/DejaVuSansMono.ttf";
 import "../fonts/DejaVuSansMono-Bold.ttf";
 
-export { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, ChatLine, OpLine, ChatWindow, ReleaseNews, UpdatePhase, WalletGuideData }
+export { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, ChatLine, OpLine, ChatWindow, ChatRead, ModulesApart, ReleaseNews, UpdatePhase, WalletGuideData }
 export { ConnectionCheck, ConnectionStage, SetupStage }
 export { Wallets, WalletSlot, Words, OpCancel }
 export { ContactPayment }
@@ -54,8 +54,8 @@ export struct Op {
     // the payment's Slatepack text can be shown again
     show: bool,
     cancelled: bool,
-    // 0.4.9C: how the owner can stop it from this line: 0 no, 1 cancel, 2 take back
-    cancel: int,
+    // An unsigned payment which the owner can cancel.
+    cancel: bool,
 }
 
 export struct Contact {
@@ -95,6 +95,21 @@ export struct Problem {
     // the wallet's processes can be started anew for this one (O66)
     restart: bool,
     retry-connection: bool,
+}
+
+// 0.5.1G: one line of Logs: one distinct error of this session
+export struct LogRow {
+    when: string,
+    source: string,
+    text: string,
+    count: int,
+}
+
+export struct ProblemReportRow {
+    title: string,
+    timing: string,
+    advice: string,
+    active: bool,
 }
 
 // The whole path of following the chain, with the wallet's own numbers (О14).
@@ -426,7 +441,7 @@ component SettingsSheet inherits Sheet {
                             }
                         }
                     }
-                    Muted { text: @tr("The 24 words and the password pages stay protected. While this is on, the wallet is also shown in the list of recent apps."); wrap: word-wrap; }
+                    Muted { text: @tr("The 24 words and the password pages stay protected."); wrap: word-wrap; }
                 }
                 SettingsEntry {
                     note: @tr("File permissions");
@@ -1065,10 +1080,10 @@ component WalletChooser inherits VerticalLayout {
             padding: 8px;
             spacing: 6px;
             for slot in Wallets.list: Btn {
-                enabled: root.enabled && !slot.current;
+                enabled: root.enabled && !slot.current && !slot.unavailable;
                 kind: slot.current ? BtnKind.tonal : BtnKind.outline;
-                text: @tr("Wallet {}", slot.number) + (slot.testnet ? " · Testnet" : " · Mainnet") + (slot.current ? " ✓" : "");
-                accessible-label: @tr("Wallet {}", slot.number) + (slot.testnet ? " · Testnet" : " · Mainnet");
+                text: @tr("Wallet {}", slot.number) + " · " + (slot.unavailable ? @tr("This profile is unavailable") : slot.testnet ? "Testnet" : "Mainnet") + (slot.current ? " ✓" : "");
+                accessible-label: self.text;
                 clicked => { Wallets.pick(slot.number); }
             }
             if Wallets.can-add: Btn {
@@ -1378,7 +1393,7 @@ component Login inherits Rectangle {
                     if root.options-panel == StartPanel.network: OptionRow {
                         enabled: !root.busy;
                         title: "Tor";
-                        why: @tr("Where Tor is blocked it can be reached through bridges: obfs4, Snowflake or your own. The choice holds from the next unlock.");
+                        why: @tr("Where Tor is blocked it can be reached through bridges: obfs4, Snowflake, WebTunnel or your own. The choice holds from the next unlock.");
                         note: root.tor-way;
                         VerticalLayout { alignment: center; login-tor := Btn { enabled: !root.busy; text: @tr("Set"); accessible-label: @tr("Tor bridges"); clicked => { root.tor(); } } }
                     }
@@ -1652,8 +1667,21 @@ component StatusStrip inherits Rectangle {
     }
 }
 
+// 0.5.1G: GRIN's last price at the exchange, with the Grin sign for the word
+component PriceNote inherits HorizontalLayout {
+    in property <string> line;
+    spacing: 5px;
+    accessible-role: text;
+    accessible-label: "GRIN = " + root.line;
+    VerticalLayout { alignment: center; GrinSign { size: 15px; tint: Theme.muted; } }
+    Muted { text: "= " + root.line; font-size: 13px; wrap: no-wrap; vertical-alignment: center; }
+}
+
 // 0.4.9A Прибор: how payments go, by Send and Receive
 component PaymentDelivery inherits VerticalLayout {
+    in property <bool> compact;
+    // 0.5.1G: the board and exchange button and GRIN's price in the same row
+    in property <bool> with-modules;
     in property <bool> tor-on;
     in property <bool> nostr-on;
     in property <bool> link-good;
@@ -1671,9 +1699,11 @@ component PaymentDelivery inherits VerticalLayout {
     }
     HorizontalLayout {
         spacing: 8px;
-        VerticalLayout { alignment: center; Muted { text: @tr("Payment delivery"); font-size: 13px; wrap: no-wrap; } }
+        // with the board in the row the choice speaks for itself; the line under it says the rest
+        if !root.compact && !root.with-modules: VerticalLayout { alignment: center; Muted { text: @tr("Payment delivery"); font-size: 13px; wrap: no-wrap; } }
         HorizontalLayout {
             horizontal-stretch: 1;
+            min-width: root.with-modules ? 200px : 0px;
             max-width: 320px;
             Segmented {
                 horizontal-stretch: 2;
@@ -1697,23 +1727,40 @@ component PaymentDelivery inherits VerticalLayout {
                 }
             }
         }
-        if Glaux.available: VerticalLayout {
-            alignment: center;
-            Btn {
-                text: "GlauxMail";
-                size: S;
-                kind: Glaux.enabled && !Settings.by-hand ? BtnKind.tonal : BtnKind.outline;
-                clicked => { Glaux.open(); }
-            }
+        // 0.5.1G: GlauxMail and the board are buttons of their own, as tall as
+        // the choice beside them; GRIN's price stands next to them, apart
+        if Glaux.available: glaux-button := Btn {
+            text: "GlauxMail";
+            size: M;
+            leading-icon: root.compact ? "" : Icons.send;
+            min-width: root.compact ? 0px : 140px;
+            horizontal-stretch: 1;
+            kind: Glaux.enabled && !Settings.by-hand ? BtnKind.tonal : BtnKind.outline;
+            clicked => { Glaux.open(); }
         }
-        Rectangle { horizontal-stretch: 0.01; }
+        if root.with-modules && (Marketplace.board-available || Marketplace.exchange-available): price-tile := Btn {
+            text: @tr("Board and exchange");
+            accessible-label: @tr("Board and exchange");
+            size: M;
+            leading-icon: Icons.window;
+            min-width: 170px;
+            horizontal-stretch: 1;
+            clicked => { Marketplace.modules-open = true; }
+        }
+        if !root.compact && !Glaux.available && !root.with-modules: Rectangle { horizontal-stretch: 0.01; }
     }
-    Muted {
+    HorizontalLayout {
+      spacing: 8px;
+      Muted {
         font-size: 12px;
-        wrap: no-wrap;
+        wrap: root.compact ? TextWrap.word-wrap : TextWrap.no-wrap;
         overflow: elide;
         min-width: 0px;
+        horizontal-stretch: 1;
         text: Settings.by-hand ? @tr("By hand: every payment is a text you pass on yourself.") : root.non-tor-route ? @tr("Contact payments use the selected Nostr route.") : Glaux.enabled ? @tr("Choose GlauxMail contacts in Send.") : !root.tor-on ? @tr("Tor is switched off: every payment is a text you pass on yourself.") : (Settings.direct-chat || Settings.chat-proxy != "") ? @tr("Contact payments use manual Slatepack. Payments to a grin1 address still use Tor.") : (root.link-good || root.addr-good) ? @tr("Tor: a payment to a contact or to a grin1 address is delivered by itself.") : @tr("Tor is chosen, but delivery does not work now: payments go by hand.");
+      }
+      // GRIN's price apart from the button, under it at the right
+      if root.with-modules && Marketplace.price-line != "": price-line := PriceNote { line: Marketplace.price-line; }
     }
 }
 
@@ -1793,17 +1840,33 @@ component PhoneTop inherits HorizontalLayout {
 
 // The money, large; what is on its way and what is set aside, as marks.
 component PhoneBalance inherits VerticalLayout {
+    in property <bool> details-shown;
+    callback details();
     in property <string> balance;
     in property <string> balance-note;
     in property <string> incoming;
     spacing: 6px;
     padding-top: 6px;
-    Muted { text: @tr("Available"); font-size: 13px; font-weight: 600; }
+    HorizontalLayout {
+        spacing: 8px;
+        Muted { text: @tr("Available"); font-size: 13px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
+        my-details := Btn {
+            kind: root.details-shown ? tonal : outline;
+            size: S;
+            min-height: 44px;
+            leading-icon: Icons.contact-card;
+            text: @tr("My details");
+            horizontal-stretch: 0;
+            accessible-checkable: true;
+            accessible-checked: root.details-shown;
+            clicked => { root.details(); }
+        }
+    }
     HorizontalLayout {
         spacing: 8px;
         alignment: start;
         Text { text: root.balance; color: Theme.text; font-family: "DejaVu Sans Mono"; font-size: 44px; font-weight: 700; vertical-alignment: bottom; }
-        Text { text: "GRIN"; color: Theme.muted; font-family: "DejaVu Sans Mono"; font-size: 18px; vertical-alignment: bottom; }
+        VerticalLayout { alignment: end; padding-bottom: 3px; GrinSign { size: 46px; } }
     }
     if Money.known && (Money.has-reserved || Money.has-maturing): HorizontalLayout {
         spacing: 8px;
@@ -1942,9 +2005,6 @@ component PhoneWays inherits HorizontalLayout {
     callback open(int);
     callback connection();
     callback board();
-    // 0.5.1: the address and keys, opened under these tiles
-    in property <bool> details-shown;
-    callback details();
     spacing: 8px;
     // not switched on yet: the press asks for the consent the module needs
     if Marketplace.exchange-available || Marketplace.exchange-enabled: PhoneTile {
@@ -1958,7 +2018,6 @@ component PhoneWays inherits HorizontalLayout {
         count: Marketplace.unseen;
         clicked => { root.board(); }
     }
-    PhoneTile { sign: Icons.contact-card; label: @tr("Receiving details"); selected: root.details-shown; clicked => { root.details(); } }
     PhoneTile { sign: Icons.file-text; label: @tr("Outputs"); clicked => { root.open(13); } }
     PhoneTile { sign: Icons.relay; label: @tr("Connection"); clicked => { root.connection(); } }
 }
@@ -1966,7 +2025,6 @@ component PhoneWays inherits HorizontalLayout {
 component PhoneMore inherits VerticalLayout {
     in property <string> version;
     in property <int> active-problems;
-    in property <bool> scan-available;
     in property <string> connection-line;
     callback open(int);
     callback connection();
@@ -1997,8 +2055,8 @@ component PhoneMore inherits VerticalLayout {
             PhoneRow { sign: Icons.relay; title: @tr("Connection"); note: root.connection-line; clicked => { root.connection(); } }
             PhoneRow { sign: Icons.find; title: @tr("Details"); note: @tr("How far the wallet has checked the network, and what its programs say"); clicked => { root.open(15); } }
             problems-row := PhoneRow { sign: "M 12 4 L 22 20 L 2 20 Z M 12 10 L 12 14 M 12 17 L 12 17.2"; title: @tr("Problems"); mark: root.active-problems > 0 ? "" + root.active-problems : ""; clicked => { root.problems(); } }
-            PhoneRow { sign: Icons.file-text; title: @tr("Outputs"); last: !root.scan-available; clicked => { root.open(13); } }
-            if root.scan-available: PhoneRow { sign: Icons.find; title: @tr("Find old outputs"); last: true; clicked => { root.open(22); } }
+            PhoneRow { sign: Icons.file-text; title: @tr("Outputs"); clicked => { root.open(13); } }
+            PhoneRow { sign: Icons.find; title: @tr("Find my outputs"); last: true; clicked => { root.open(22); } }
         }
     }
     Card {
@@ -2010,7 +2068,6 @@ component PhoneMore inherits VerticalLayout {
 }
 
 component BalanceCard inherits Card {
-    in property <bool> scan-available;
     in property <string> balance;
     in property <string> balance-note;
     in property <string> incoming;
@@ -2048,7 +2105,6 @@ component BalanceCard inherits Card {
                 padding-bottom: 2px;
                 VerticalLayout { alignment: center; WalletStatusChip { text: root.verified-chip; verified: root.verified-good; } }
                 Text { text: root.verified; color: Theme.muted; font-size: 13px; vertical-alignment: center; wrap: word-wrap; overflow: elide; min-width: 0px; horizontal-stretch: 1; }
-                Text { text: @tr("Details") + " ›"; color: state-touch.has-hover ? Theme.accent : Theme.muted; font-size: 13px; vertical-alignment: center; }
             }
             // a phone: the mark and the way to the details on one line, the words under them
             if root.narrow: VerticalLayout {
@@ -2069,7 +2125,7 @@ component BalanceCard inherits Card {
             spacing: 10px;
             alignment: start;
             Text { text: root.balance; color: Theme.text; font-family: "DejaVu Sans Mono"; font-size: root.narrow ? 36px : 48px; font-weight: 700; vertical-alignment: bottom; }
-            Text { text: "GRIN"; color: Theme.muted; font-family: "DejaVu Sans Mono"; font-size: 20px; vertical-alignment: bottom; }
+            VerticalLayout { alignment: end; padding-bottom: root.narrow ? 3px : 4px; GrinSign { size: root.narrow ? 38px : 50px; } }
         }
         // Прибор: the parts as cells between two thin lines
         if root.cells: VerticalLayout {
@@ -2085,30 +2141,24 @@ component BalanceCard inherits Card {
             }
             Rectangle { height: 1px; background: Theme.line; }
             if Money.searching: Muted { text: @tr("The search for your money is still running: the amount can grow."); font-size: 13px; wrap: word-wrap; color: Theme.warn; }
-            if root.scan-available: HorizontalLayout {
-                alignment: end;
-                Btn { kind: text; size: S; text: @tr("Find old outputs"); horizontal-stretch: 0; clicked => { root.open(22); } }
-            }
         }
         if root.narrow && !root.cells: Muted { text: root.balance-note; font-size: 14px; wrap: word-wrap; }
-        if !root.cells: HorizontalLayout {
-            spacing: 6px;
-            if !root.narrow: Muted { text: root.balance-note; font-size: 14px; vertical-alignment: center; overflow: elide; min-width: 0px; horizontal-stretch: 1; }
-            if root.narrow: Rectangle { horizontal-stretch: 1; }
-            Btn { kind: text; size: S; text: @tr("Outputs"); horizontal-stretch: 0; clicked => { root.open(13); } }
-            if root.scan-available: find-outputs := Btn {
+        HorizontalLayout {
+            alignment: end;
+            spacing: 4px;
+            if !root.cells && !root.narrow: Muted { text: root.balance-note; font-size: 14px; wrap: no-wrap; vertical-alignment: center; overflow: elide; min-width: 0px; horizontal-stretch: 1; }
+            if !root.cells: Btn { kind: text; size: S; text: @tr("Outputs"); horizontal-stretch: 0; clicked => { root.open(13); } }
+            // The narrow balance already opens Sync details from its status heading.
+            if !root.narrow: Btn { kind: text; size: S; text: @tr("Sync details"); horizontal-stretch: 0; clicked => { root.open(15); } }
+            find-outputs := Btn {
                 kind: text;
                 size: S;
-                text: @tr("Find old outputs");
+                text: @tr("Find my outputs");
+                min-width: 0px;
+                link-arrow: !root.narrow;
                 horizontal-stretch: 0;
                 clicked => { root.open(22); }
             }
-        }
-        if Theme.instrument && !root.narrow: balance-delivery := PaymentDelivery {
-            tor-on: root.tor-on;
-            nostr-on: root.nostr-on;
-            link-good: root.link-good;
-            addr-good: root.addr-good;
         }
         // Keep the actions in the same place when a pending payment appears.
         if !Device.phone && (!root.narrow || root.incoming != ""): HorizontalLayout {
@@ -2130,15 +2180,29 @@ component BalanceCard inherits Card {
             spacing: 10px;
             Btn { kind: primary; size: L; text: @tr("Send"); leading-icon: root.narrow ? "" : Icons.outgoing-payment; horizontal-stretch: 1; clicked => { root.open(1); } }
             Btn { kind: tonal; size: L; text: @tr("Receive"); leading-icon: root.narrow ? "" : Icons.incoming-payment; horizontal-stretch: 1; clicked => { InvoiceFor.name = ""; root.open(4); } }
-            // 0.5.1: GRIN's price at the exchange; the modules (board, exchange, swaps) open from it
-            if Marketplace.board-available || Marketplace.exchange-available: price-tile := Btn {
-                text: Marketplace.price-line != "" ? Marketplace.price-line : @tr("Board and exchange");
+            // 0.5.1G: the board, the exchange and the swaps. In the Прибор look on a
+            // wide window they stand in the delivery row under these buttons
+            if !(Theme.instrument && !root.narrow) && (Marketplace.board-available || Marketplace.exchange-available): price-tile := Btn {
+                text: @tr("Board and exchange");
                 accessible-label: @tr("Board and exchange");
                 size: L;
                 min-width: 0px;
                 horizontal-stretch: 1;
                 clicked => { Marketplace.modules-open = true; }
             }
+        }
+        // GRIN's price apart from the button, not on it
+        if !Device.phone && !(Theme.instrument && !root.narrow) && Marketplace.price-line != "": HorizontalLayout {
+            alignment: end;
+            PriceNote { line: Marketplace.price-line; }
+        }
+        if Theme.instrument: balance-delivery := PaymentDelivery {
+            compact: root.narrow;
+            with-modules: !root.narrow && !Device.phone;
+            tor-on: root.tor-on;
+            nostr-on: root.nostr-on;
+            link-good: root.link-good;
+            addr-good: root.addr-good;
         }
     }
 }
@@ -2206,6 +2270,7 @@ component WaitCard inherits Card {
 
 
 component RequisitesCard inherits Card {
+    in property <bool> public-only;
     in property <[string]> address-groups;
     in property <string> address-full;
     in property <string> phrase;
@@ -2229,7 +2294,7 @@ component RequisitesCard inherits Card {
     callback connection();
     property <bool> copied: false;
     property <bool> key-qr: false;
-    property <bool> collapsed: Settings.requisites-collapsed;
+    property <bool> collapsed: !root.public-only && Settings.requisites-collapsed;
     property <bool> contact-route: Settings.contact-route(root.tor-on, root.nostr-on);
     property <bool> non-tor-route: (Settings.direct-chat || Settings.chat-proxy != "") && root.contact-route;
     // 0.4.9A Прибор on a computer: the auto-receive switch stands by its word
@@ -2239,7 +2304,7 @@ component RequisitesCard inherits Card {
         alignment: Theme.instrument ? LayoutAlignment.start : LayoutAlignment.stretch;
         padding: root.narrow ? 14px : 12px;
         spacing: root.narrow ? 6px : 4px;
-        HorizontalLayout {
+        if !root.public-only: HorizontalLayout {
             spacing: 6px;
             requisites-heading := FoldHeading {
                 title: @tr("My details");
@@ -2339,9 +2404,14 @@ component RequisitesCard inherits Card {
             clicked => { root.make-identity(); }
         }
         if root.identity-made && root.key-qr: QrView { text: root.phrase; max-side: 232px; }
-        Rectangle { height: 1px; background: Theme.line.with-alpha(0.7); }
+        if root.public-only && root.identity-made: Btn {
+            text: @tr("My contact card");
+            leading-icon: Icons.contact-card;
+            clicked => { root.show-contact-card(); }
+        }
+        if !root.public-only: Rectangle { height: 1px; background: Theme.line.with-alpha(0.7); }
         // 0.4.9A Прибор: on a computer the delivery sits by Send and Receive
-        if !(Theme.instrument && !root.narrow): VerticalLayout {
+        if !root.public-only && !Theme.instrument: VerticalLayout {
             spacing: root.narrow ? 6px : 4px;
             Muted { text: @tr("Payment delivery"); font-size: 13px; }
             if Glaux.reply-window-expired: VerticalLayout {
@@ -2379,7 +2449,7 @@ component RequisitesCard inherits Card {
                     alignment: center;
                     Btn {
                         text: "GlauxMail";
-                        size: S;
+                        size: M;
                         kind: Glaux.enabled && !Settings.by-hand ? BtnKind.tonal : BtnKind.outline;
                         clicked => { Glaux.open(); }
                     }
@@ -2391,7 +2461,7 @@ component RequisitesCard inherits Card {
             }
         }
         // Прибор: the connection the delivery depends on, in words, with its two actions named
-        if Theme.instrument: HorizontalLayout {
+        if !root.public-only && Theme.instrument: HorizontalLayout {
             spacing: 6px;
             VerticalLayout {
                 horizontal-stretch: 1;
@@ -2419,7 +2489,7 @@ component RequisitesCard inherits Card {
                 }
             }
         }
-        HorizontalLayout {
+        if !root.public-only: HorizontalLayout {
             spacing: 10px;
             VerticalLayout {
                 horizontal-stretch: root.auto-beside ? 0 : 1;
@@ -2643,6 +2713,8 @@ component RecentContacts inherits Card {
 
 // The conversation spans the deck below the independent stacks.
 component ConversationCard inherits Card {
+    in property <length> clip-top;
+    in property <length> clip-bottom;
     in property <[Contact]> contacts;
     in property <string> chat-name;
     in property <string> chat-note;
@@ -2734,8 +2806,8 @@ component ConversationCard inherits Card {
                 VerticalLayout { alignment: center; horizontal-stretch: 0; Btn { kind: tonal; size: S; text: @tr("Send GRIN"); leading-icon: Icons.outgoing-payment; clicked => { root.pay(root.picked); } } }
                 VerticalLayout {
                     alignment: center;
-                    if root.width >= 960px: Btn { size: S; text: @tr("Ask for GRIN"); leading-icon: Icons.ask; clicked => { InvoiceFor.name = root.chat-name; root.open(4); } }
-                    if root.width < 960px: IconBtn { sign: Icons.ask; says: @tr("Ask for GRIN"); clicked => { InvoiceFor.name = root.chat-name; root.open(4); } }
+                    if root.width >= 960px: Btn { size: S; text: @tr("Ask for GRIN"); leading-icon: Icons.ask; clicked => { InvoiceFor.name = root.chat-name; InvoiceFor.choose-current(); root.open(4); } }
+                    if root.width < 960px: IconBtn { sign: Icons.ask; says: @tr("Ask for GRIN"); clicked => { InvoiceFor.name = root.chat-name; InvoiceFor.choose-current(); root.open(4); } }
                 }
                 // 0.4.9A: in a narrow block (the right column of Прибор) checking,
                 // editing and deleting stay in ⋯, so the own-window button keeps its place
@@ -2763,7 +2835,7 @@ component ConversationCard inherits Card {
                     VerticalLayout {
                         padding: 6px;
                         MenuItem { sign: Icons.send; text: @tr("Send GRIN to the contact"); clicked => { root.pay(root.picked); } }
-                        MenuItem { sign: Icons.ask; text: @tr("Ask for GRIN"); clicked => { InvoiceFor.name = root.chat-name; root.open(4); } }
+                        MenuItem { sign: Icons.ask; text: @tr("Ask for GRIN"); clicked => { InvoiceFor.name = root.chat-name; InvoiceFor.choose-current(); root.open(4); } }
                         if root.current.phrase != 1: MenuItem { sign: Icons.shield; text: @tr("Compare the check code"); clicked => { menu.close(); root.compare(root.picked); } }
                         MenuItem { sign: Icons.edit; text: @tr("Change the contact's details"); clicked => { root.edit(root.picked); } }
                         Rectangle { height: 1px; background: Theme.line; }
@@ -2785,6 +2857,8 @@ component ConversationCard inherits Card {
             padding: 14px;
             padding-top: 8px;
             ChatBox {
+                clip-top: root.clip-top;
+                clip-bottom: root.clip-bottom;
                 vertical-stretch: 1;
                 horizontal-stretch: 1;
                 min-width: 0px;
@@ -2856,7 +2930,7 @@ component GlauxSheet inherits Sheet {
     property <bool> reviewed: root.peer-invite == Glaux.reviewed-invite && Glaux.check-code != "" && Glaux.reviewed-endpoint != "";
     changed added => { root.peer-name = ""; root.peer-invite = ""; }
     Muted { text: @tr("A direct connection between two wallets, without Tor or relays: your contact sees your IP address. The wallet finds an address your contact can reach and opens a port on your router if it allows that. Both wallets must be unlocked and online; locking the wallet closes the listener."); wrap: word-wrap; }
-    Text { text: !Glaux.known ? @tr("Listener state unknown") : Glaux.enabled ? @tr("Listening") + (Glaux.auto ? "" : " · " + Glaux.listen) : @tr("Listener off"); color: Glaux.enabled ? Theme.state-ok : Theme.muted; wrap: word-wrap; }
+    Text { text: !Glaux.known ? @tr("GlauxMail is unavailable") + " · " + @tr("Listener state unknown") : Glaux.enabled ? @tr("Listening") + (Glaux.auto ? "" : " · " + Glaux.listen) : @tr("Listener off"); color: !Glaux.known ? Theme.warn : Glaux.enabled ? Theme.state-ok : Theme.muted; wrap: word-wrap; }
     if Glaux.enabled && Glaux.auto: Muted {
         text: Glaux.reach == "searching" ? @tr("Looking for an address your contact can reach…")
             : Glaux.reach == "public" ? @tr("Your address is open to contacts") + ": " + Glaux.advertise
@@ -3348,7 +3422,7 @@ component OpsLineRow inherits VerticalLayout {
         }
     }
     // 0.5.0: a payment that has a card of its own just below is stopped from that card
-    if root.line.cancel != 0 && !root.carded: HorizontalLayout { padding-left: 38px; alignment: start; OpCancelLine { index: root.index; way: root.line.cancel; } }
+    if root.line.cancel && !root.carded: HorizontalLayout { padding-left: 38px; alignment: start; OpCancelLine { index: root.index; } }
 }
 
 // 0.4.9A: one fact of a payment in its details
@@ -3357,7 +3431,7 @@ component OpFact inherits VerticalLayout {
     in property <string> value;
     spacing: 2px;
     Muted { text: root.label; font-size: 12px; }
-    Text { text: root.value; color: Theme.text; font-size: 14px; wrap: word-wrap; }
+    Text { text: root.value; color: Theme.text; font-size: 14px; min-width: 0px; wrap: char-wrap; }
 }
 
 component OpsCard inherits Card {
@@ -3454,7 +3528,7 @@ component OpsCard inherits Card {
                         Text { text: op.sub; color: op.tone == 2 ? Theme.warn : Theme.muted; font-size: 13px; overflow: elide; accessible-role: text; accessible-label: op.sub; }
                     }
                 }
-                if op.cancel != 0 && !root.carded[i]: HorizontalLayout { padding-left: 38px; alignment: start; OpCancelLine { index: i; way: op.cancel; } }
+                if op.cancel && !root.carded[i]: HorizontalLayout { padding-left: 38px; alignment: start; OpCancelLine { index: i; } }
             }
         }
     }
@@ -3463,7 +3537,6 @@ component OpsCard inherits Card {
 component Dashboard inherits Rectangle {
     // 0.4.9A: the connection card in a window of its own (Прибор)
     in-out property <bool> link-open: false;
-    in property <bool> scan-available;
     in property <string> retired-point-path;
     in property <bool> retired-point-busy;
     in property <string> retired-point-error;
@@ -3484,6 +3557,7 @@ component Dashboard inherits Rectangle {
     in property <string> phrase-label;
     in property <[Waiting]> waiting;
     in property <string> wait-note;
+    in property <string> signed-notice;
     in property <[ContactPayment]> contact-payments;
     callback contact-payment-action(string, int);
     in property <[Contact]> contacts;
@@ -3493,7 +3567,7 @@ component Dashboard inherits Rectangle {
     // 0.4.9A: every payment, for the filters of the small list and its details
     in property <[OpLine]> all-lines;
     in property <[bool]> op-carded;
-    property <int> op-detail: -1;
+    callback detail(int);
     in property <string> tor-line;
     in property <bool> link-good;
     in property <string> tx-line;
@@ -3670,7 +3744,6 @@ component Dashboard inherits Rectangle {
                             alignment: Theme.instrument ? LayoutAlignment.stretch : LayoutAlignment.start;
                             balance-overview := BalanceCard {
                                 vertical-stretch: 0;
-                                scan-available: root.scan-available;
                                 balance: root.balance;
                                 balance-note: root.balance-note;
                                 incoming: root.incoming;
@@ -3765,7 +3838,7 @@ component Dashboard inherits Rectangle {
                                 lines: root.all-lines;
                                 carded: root.op-carded;
                                 filters: Theme.instrument;
-                                detail(i) => { root.op-detail = i; }
+                                detail(i) => { root.detail(i); }
                                 all => { root.all-ops(); }
                                 show(i) => { root.op-show(i); }
                             }
@@ -3775,6 +3848,7 @@ component Dashboard inherits Rectangle {
                             }
                             if Marketplace.exchange-enabled && Marketplace.exchange-operation != "": ExchangeProgressCard {}
                             if root.waiting.length == 0 && root.wait-note != "": Muted { text: root.wait-note; color: Theme.warn; wrap: word-wrap; }
+                            if root.signed-notice != "" && root.wait-note == "": Muted { text: root.signed-notice; wrap: word-wrap; }
                             if root.waiting.length > 0: waiting-actions := WaitCard {
                                 waiting: root.waiting;
                                 note: root.wait-note;
@@ -3796,6 +3870,8 @@ component Dashboard inherits Rectangle {
                                 if comm-deck.view == 2: ExchangePanel { vertical-stretch: 1; tab-room: comm-deck.room; wallet: root.balance; }
                                 if comm-deck.view == 3: SwapsPanel { vertical-stretch: 1; tab-room: comm-deck.room; }
                                 if comm-deck.view == 0: deck-conversation := ConversationCard {
+                                    clip-top: wide-scroll.absolute-position.y;
+                                    clip-bottom: wide-scroll.absolute-position.y + wide-scroll.visible-height;
                                     vertical-stretch: 1;
                                     titled: !comm-deck.tabbed;
                                     tab-room: comm-deck.room;
@@ -3827,6 +3903,8 @@ component Dashboard inherits Rectangle {
                     if !Theme.instrument && Marketplace.board-available: CommunicationTabs {}
                     if !Theme.instrument && Marketplace.board-available && Marketplace.tab != 0: BoardPanel { personal: Marketplace.tab == 2; }
                     if !Theme.instrument && (!Marketplace.board-available || Marketplace.tab == 0): conversation := ConversationCard {
+                        clip-top: wide-scroll.absolute-position.y;
+                        clip-bottom: wide-scroll.absolute-position.y + wide-scroll.visible-height;
                         min-height: 390px;
                         picked: root.picked-at-start;
                         contacts: root.contacts;
@@ -3884,14 +3962,38 @@ component Dashboard inherits Rectangle {
                 if ConnectionCheck.has-card && root.in-main: ConnectionSetupCard {}
                 spacing: 10px;
                 alignment: start;
-                if Device.phone && root.phone-tab == 0: PhoneBalance { balance: root.balance; balance-note: root.balance-note; incoming: root.incoming; }
+                if Device.phone && root.phone-tab == 0: PhoneBalance {
+                    balance: root.balance; balance-note: root.balance-note; incoming: root.incoming;
+                    details-shown: root.phone-details;
+                    details => { root.phone-details = !root.phone-details; }
+                }
+                if Device.phone && root.phone-tab == 0 && root.phone-details: RequisitesCard {
+                    public-only: true;
+                    narrow: true;
+                    address-columns: 4;
+                    address-groups: root.address-groups;
+                    address-full: root.address-full;
+                    phrase: root.phrase;
+                    phrase-label: root.phrase-label;
+                    identity-made: root.identity-made;
+                    make-identity => { root.make-identity(); }
+                    show-contact-card => { root.open(23); }
+                }
+                if Device.phone && root.phone-tab == 0: HorizontalLayout {
+                    spacing: 4px;
+                    Btn { kind: text; size: S; text: @tr("Sync details"); horizontal-stretch: 1; clicked => { root.open(15); } }
+                    Btn { kind: text; size: S; text: @tr("Find my outputs"); horizontal-stretch: 1; clicked => { root.open(22); } }
+                }
                 if Device.phone && root.phone-tab == 0: HorizontalLayout {
                     spacing: 8px;
                     Btn { kind: primary; size: L; text: @tr("Send"); leading-icon: Icons.outgoing-payment; inset: 12px; horizontal-stretch: 1; clicked => { root.open(1); } }
                     Btn { kind: tonal; size: L; text: @tr("Receive"); leading-icon: Icons.incoming-payment; inset: 12px; horizontal-stretch: 1; clicked => { InvoiceFor.name = ""; root.open(4); } }
                     // the exchange has its place in the row of ways under the payments
                 }
-                if !Device.phone: BalanceCard { scan-available: root.scan-available; balance: root.balance; balance-note: root.balance-note; incoming: root.incoming; verified: root.verified; verified-chip: root.verified-chip; verified-good: root.verified-good; narrow: true; open(n) => { root.open(n); } connection => { root.link-open = true; } }
+                if Device.phone && root.phone-tab == 0 && Theme.instrument: PaymentDelivery {
+                    compact: true; tor-on: root.tor-on; nostr-on: root.nostr-on; link-good: root.link-good; addr-good: root.addr-good;
+                }
+                if !Device.phone: BalanceCard { balance: root.balance; balance-note: root.balance-note; incoming: root.incoming; verified: root.verified; verified-chip: root.verified-chip; verified-good: root.verified-good; narrow: true; tor-on: root.tor-on; nostr-on: root.nostr-on; link-good: root.link-good; addr-good: root.addr-good; open(n) => { root.open(n); } connection => { root.link-open = true; } }
                 if Theme.instrument && !Device.phone: StatusStrip {
                     compact: true;
                     tor-tone: root.tor-tone;
@@ -3920,11 +4022,10 @@ component Dashboard inherits Rectangle {
                 if Marketplace.exchange-enabled && Marketplace.exchange-operation != "" && root.in-main: ExchangeProgressCard {}
                 if root.waiting.length > 0 && root.in-main: WaitCard { waiting: root.waiting; note: root.wait-note; narrow: true; act(i, yes) => { root.act(i, yes); } }
                 if root.waiting.length == 0 && root.wait-note != "" && root.in-main: Muted { text: root.wait-note; color: Theme.warn; wrap: word-wrap; }
+                if root.signed-notice != "" && root.wait-note == "" && root.in-main: Muted { text: root.signed-notice; wrap: word-wrap; }
                 // a phone keeps the three latest: a list scrolled inside the scrolled page would catch the finger
                 if root.in-main: OpsCard { ops: root.ops; carded: root.op-carded; all => { root.all-ops(); } show(i) => { root.op-show(i); } }
                 if Device.phone && root.phone-tab == 0: PhoneWays {
-                    details-shown: root.phone-details;
-                    details => { root.phone-details = !root.phone-details; }
                     open(n) => { root.open(n); }
                     connection => { root.link-open = true; }
                     board => { root.phone-tab = 2; Marketplace.pick(1); }
@@ -3932,7 +4033,6 @@ component Dashboard inherits Rectangle {
                 if Device.phone && root.phone-tab == 3: PhoneMore {
                     version: root.app-version;
                     active-problems: root.active-problems;
-                    scan-available: root.scan-available;
                     connection-line: root.tor-line;
                     open(n) => { root.open(n); }
                     connection => { root.link-open = true; }
@@ -3940,7 +4040,7 @@ component Dashboard inherits Rectangle {
                     problems => { root.open(19); }
                     lock => { root.leave(); }
                 }
-                if root.in-more || (Device.phone && root.phone-tab == 0 && root.phone-details): RequisitesCard {
+                if root.in-more: RequisitesCard {
                     narrow: true;
                     address-columns: 4;
                     address-groups: root.address-groups;
@@ -4024,41 +4124,6 @@ component Dashboard inherits Rectangle {
             Btn { kind: tonal; text: @tr("Details"); horizontal-stretch: 1; clicked => { root.phone-status = false; root.open(15); } }
         }
     }
-    // 0.4.9A: a payment of the small list, in full
-    if root.op-detail >= 0 && root.op-detail < root.all-lines.length: op-details := Sheet {
-        property <OpLine> line: root.all-lines[root.op-detail];
-        title: @tr("Payment details");
-        card-width: 520px;
-        close-icon: true;
-        close => { root.op-detail = -1; }
-        HorizontalLayout {
-            spacing: 12px;
-            VerticalLayout { alignment: center; OperationGlyph { incoming: op-details.line.incoming; cancelled: op-details.line.cancelled; tone: op-details.line.tone; } }
-            VerticalLayout {
-                spacing: 2px;
-                horizontal-stretch: 1;
-                Text { text: op-details.line.amount + " GRIN"; color: op-details.line.cancelled ? Theme.muted : Theme.text; font-family: "DejaVu Sans Mono"; font-size: 24px; font-weight: 700; }
-                Muted { text: op-details.line.incoming ? @tr("Incoming") : @tr("Outgoing"); font-size: 13px; }
-            }
-        }
-        Rectangle { height: 1px; background: Theme.line; }
-        OpFact { label: @tr("Who"); value: op-details.line.who; }
-        if op-details.line.contact != "" && op-details.line.contact != op-details.line.who: OpFact { label: @tr("Contact"); value: op-details.line.contact; }
-        OpFact { label: @tr("State"); value: op-details.line.sub; }
-        OpFact { label: @tr("Block"); value: op-details.line.block; }
-        HorizontalLayout {
-            spacing: 8px;
-            alignment: start;
-            if op-details.line.show: Btn {
-                kind: tonal;
-                size: S;
-                text: @tr("Show the Slatepack text");
-                clicked => { root.op-show(root.op-detail); root.op-detail = -1; }
-            }
-            Btn { size: S; kind: text; text: @tr("All payments"); clicked => { root.op-detail = -1; root.all-ops(); } }
-        }
-        if op-details.line.cancel != 0: OpCancelLine { index: root.op-detail; way: op-details.line.cancel; }
-    }
     if root.link-open: connection-window := Sheet {
         title: @tr("Connection and synchronisation");
         card-width: 640px;
@@ -4108,6 +4173,11 @@ component Dashboard inherits Rectangle {
 }
 
 export component App inherits Window {
+    // 0.5.1: on a computer the modules open in a window of the system
+    private property <bool> modules-wanted: Marketplace.modules-open;
+    changed modules-wanted => {
+        if Marketplace.modules-open && Marketplace.apart-capable { Marketplace.open-apart(); }
+    }
     title: "GrinSight";
     icon: @image-url("../images/icon.png");
     preferred-width: 1280px;
@@ -4148,6 +4218,8 @@ export component App inherits Window {
     in-out property <bool> storage-checking;
     callback check-storage();
     changed page => {
+        OpCancel.error = "";
+        root.op-detail = -1;
         root.storage-check-open = false;
         root.storage-checking = false;
         if root.page != 1 { WalletGuideData.open = false; Marketplace.modules-open = false; }
@@ -4217,10 +4289,16 @@ export component App inherits Window {
     in property <string> inv-total;
     in property <string> inv-until;
     in property <bool> inv-reviewed;
+    in property <string> inv-address;
+    in property <[string]> inv-groups;
+    in property <bool> inv-resume;
+    in property <bool> inv-request;
+    in property <bool> inv-finished;
     callback invoice-pay();
     in property <string> rel-note;
     callback release-payment();
     in property <string> wait-note;
+    in property <string> signed-notice;
     out property <bool> contact-delivery: !Settings.by-hand && Settings.contact-route(root.tor-on, root.nostr-on);
     callback send-prepare(string, int, string, bool);
     callback send-quote();
@@ -4289,6 +4367,8 @@ export component App inherits Window {
     in property <string> chat-error;
     in property <bool> chat-can-write: true;
     in property <[OpLine]> all-ops;
+    in-out property <int> op-detail: -1;
+    changed op-detail => { OpCancel.error = ""; }
     // 0.5.0: by the place in `all-ops` and in `ops`: the payment has a card of its own on the main screen
     in property <[bool]> op-carded;
     // the wallet's outputs, the owner's marks and the choice for a payment (O51)
@@ -4313,6 +4393,7 @@ export component App inherits Window {
     in property <int> ops-hidden;
     in property <[string]> op-contacts;
     callback hide-history();
+    in property <bool> history-stale;
     callback show-history();
     in-out property <string> security-note;
     in-out property <int> send-to: -1;
@@ -4331,6 +4412,8 @@ export component App inherits Window {
     changed send-auto-fee => { root.send-quote(); }
     changed spend-kept => { root.send-quote(); }
     changed sheet => {
+        OpCancel.error = "";
+        root.op-detail = -1;
         if (root.sheet != 1) {
             root.send-form-left();
             root.send-amount = "";
@@ -4350,8 +4433,19 @@ export component App inherits Window {
     callback open-chat(int);
     // O63: on a wide window a chosen contact's conversation stays on the main screen
     out property <bool> chat-inline: root.width >= 760px;
-    out property <bool> chat-pane-visible: root.sheet == 0 && (root.page == 4 || (root.page == 1 && root.chat-inline
-        && (Theme.instrument || !Marketplace.board-available || Marketplace.tab == 0)));
+    // 0.5.1G: with the modules in a window of their own the thread is read there
+    out property <bool> board-thread-visible: root.page == 1 && root.sheet == 0 && Marketplace.board-enabled && !Marketplace.apart-open
+        && Marketplace.thread-listing != "" && !Marketplace.glaux-confirm && Marketplace.pending-action == ""
+        && Marketplace.consent == 0 && !WalletGuideData.open && !Help.open && !root.secret-covered;
+    out property <bool> chat-pane-visible: root.sheet == 0 && !root.secret-covered
+        && !Help.open && !ReleaseNews.menu-open && !ConnectionCheck.open && !Settings.choose-language
+        && !root.storage-check-open && root.menu-for < 0 && root.remove-asking < 0
+        && (root.page == 4 || (root.page == 1 && root.chat-inline
+            && (Theme.instrument ? Marketplace.right == 0 : (!Marketplace.board-available || Marketplace.tab == 0))
+            && !WalletGuideData.open && !Marketplace.modules-open && Marketplace.consent == 0
+            && !Marketplace.glaux-confirm && Marketplace.pending-action == ""
+            && !(Marketplace.exchange-enabled && Marketplace.exchange-open)
+            && !(Marketplace.board-enabled && (Marketplace.compose || Marketplace.detail-id != "" || Marketplace.thread-listing != ""))));
     callback contact-pay(int);
     callback contact-remove(int);
     callback contacts-remove-all();
@@ -4392,7 +4486,7 @@ export component App inherits Window {
     // locks, the clipboard is emptied if it still holds them
     callback copy-words();
     copy-words => {
-        if (root.words-line == "") { return; }
+        if (Device.phone || root.words-line == "") { return; }
         words-out.text = root.words-line;
         words-out.select-all();
         words-out.copy();
@@ -4429,6 +4523,8 @@ export component App inherits Window {
     in property <string> wallet-name;
     in property <string> network;
     in property <string> balance;
+    // 0.5.1G: the modules window shows the same spendable GRIN
+    changed balance => { Marketplace.wallet-balance = root.balance; }
     in property <string> balance-note;
     in property <string> incoming;
     in property <string> verified;
@@ -4455,13 +4551,8 @@ export component App inherits Window {
     in property <bool> out-can-resend;
     in property <bool> out-can-direct;
     in property <string> out-resend-note;
-    in property <bool> out-can-back;
     in property <bool> out-can-request;
     callback out-request();
-    in property <string> out-back-plan;
-    callback out-back-ask();
-    callback out-back-do();
-    callback out-back-cancel();
     callback out-resend(bool);
     callback out-tor-off();
     // confirmations after which an incoming payment is called received (K190)
@@ -4533,6 +4624,21 @@ export component App inherits Window {
     in property <[Problem]> featured-problems;
     in property <string> problems-more;
     in property <string> problems-collapsed-more;
+    in property <[ProblemReportRow]> problem-report-rows;
+    in property <string> problem-report-text;
+    // 0.5.1G: Logs, the errors of this session, each once with its count
+    in property <[LogRow]> problem-log-rows;
+    in property <string> problem-log-text;
+    callback log-note(string, string);
+    // the errors the window shows go to Logs as they appear
+    private property <string> log-sheet: root.sheet-error;
+    changed log-sheet => { if root.log-sheet != "" { root.log-note(@tr("Wallet"), root.log-sheet); } }
+    private property <string> log-exchange: Marketplace.exchange-error == "" ? "" : Marketplace.error-text(Marketplace.exchange-error);
+    changed log-exchange => { if root.log-exchange != "" { root.log-note(@tr("Exchange"), root.log-exchange); } }
+    private property <string> log-board: Marketplace.board-error == "" ? "" : Marketplace.error-text(Marketplace.board-error);
+    changed log-board => { if root.log-board != "" { root.log-note(@tr("Board"), root.log-board); } }
+    private property <string> log-cancel: OpCancel.error;
+    changed log-cancel => { if root.log-cancel != "" { root.log-note(@tr("Payments"), root.log-cancel); } }
     callback act(int, bool);
     callback leave();
     // O66: lock, start the wallet's processes anew, ask for the password again
@@ -4545,7 +4651,8 @@ export component App inherits Window {
         || ((root.page == 1 || root.page == 4 || root.page == 5) && (root.sheet == 7 || root.sheet == 8 || root.sheet == 25))
         || OtherCoins.key-network != "" || OtherCoins.private-key != ""
         || (root.page == 1 && Marketplace.exchange-open && Marketplace.exchange-code-form)
-        || (root.page == 1 && Marketplace.exchange-open && !Marketplace.signed-in && Marketplace.exchange-ready && Marketplace.can-login);
+        || (root.page == 1 && Marketplace.exchange-open && !Marketplace.signed-in && Marketplace.exchange-ready && Marketplace.can-login)
+        || (root.page == 1 && Marketplace.login-open && !Marketplace.signed-in);
     private property <bool> screens-open: Settings.screenshots-allowed && !root.secret-on-screen;
     // The system has said that the window is closed to screenshots. Until it
     // has, a cover hides what must not be captured. The cover comes in the
@@ -4716,7 +4823,6 @@ export component App inherits Window {
             back => { root.back-to-login(); }
         }
         if root.page == 1: Dashboard {
-            scan-available: root.live;
             retired-point-path: root.retired-point-path;
             retired-point-busy: root.retired-point-busy;
             retired-point-error: root.retired-point-error;
@@ -4751,11 +4857,13 @@ export component App inherits Window {
             contact-payments: root.contact-payments;
             contact-payment-action(op, which) => { root.contact-payment-action(op, which); }
             wait-note: root.wait-note;
+            signed-notice: root.signed-notice;
             contacts: root.contacts;
             recent-contacts: root.recent-contacts;
             unread-contacts: root.unread-contacts;
             ops: root.ops;
             all-lines: root.all-ops;
+            detail(i) => { root.op-detail = i; }
             op-carded: root.op-carded;
             tor-line: root.tor-line;
             tx-line: root.tx-line;
@@ -4823,7 +4931,7 @@ export component App inherits Window {
             back => { root.chat-closed(); root.page = 1; }
             send(t) => { root.chat-send(t); }
             pay => { root.chat-pay(); }
-            ask => { InvoiceFor.name = root.chat-name; root.sheet-error = ""; root.sheet = 4; }
+            ask => { InvoiceFor.name = root.chat-name; InvoiceFor.choose-current(); root.sheet-error = ""; root.sheet = 4; }
             edit => { root.contact-edit(root.chat-index); }
             compare => { root.contact-compare(root.chat-index); }
             remove => { root.remove-asking = root.chat-index; }
@@ -4838,6 +4946,7 @@ export component App inherits Window {
             background: root.page == 1 ? #000000a0 : transparent;
             TouchArea { }
             OpsPage {
+                cancel-error: OpCancel.error;
                 embedded: root.page == 1;
                 width: self.embedded ? min(parent.width - 24px, 1100px) : parent.width;
                 height: self.embedded ? min(parent.height - 24px, 740px) : parent.height;
@@ -4848,6 +4957,8 @@ export component App inherits Window {
                 settings => { root.sheet-error = ""; root.security-note = ""; root.sheet = 16; }
                 lock => { root.leave(); }
                 ops: root.all-ops;
+                stale: root.history-stale;
+                detail(i) => { root.op-detail = i; }
                 hidden-count: root.ops-hidden;
                 contacts: root.op-contacts;
                 hide => { root.hide-history(); }
@@ -4857,6 +4968,62 @@ export component App inherits Window {
                 back => { root.sheet = 0; root.page = 1; }
                 show(i) => { root.op-show(i); }
             }
+        }
+        if (root.page == 1 || root.page == 5) && (root.sheet == 0 || root.sheet == 21) && root.op-detail >= 0 && root.op-detail < root.all-ops.length: op-details := Sheet {
+            property <OpLine> line: root.all-ops[root.op-detail];
+            property <bool> technical: false;
+            title: @tr("Payment details");
+            card-width: 520px;
+            close-icon: true;
+            close => { root.op-detail = -1; }
+            HorizontalLayout {
+                spacing: 12px;
+                VerticalLayout { alignment: center; OperationGlyph { incoming: op-details.line.incoming; cancelled: op-details.line.cancelled; tone: op-details.line.tone; } }
+                VerticalLayout {
+                    spacing: 2px;
+                    horizontal-stretch: 1;
+                    Text { text: op-details.line.amount + " GRIN"; color: op-details.line.cancelled ? Theme.muted : Theme.text; font-family: "DejaVu Sans Mono"; font-size: 24px; font-weight: 700; }
+                    Muted { text: op-details.line.incoming ? @tr("Incoming") : @tr("Outgoing"); font-size: 13px; }
+                }
+            }
+            Rectangle { height: 1px; background: Theme.line; }
+            OpFact { label: @tr("Who"); value: op-details.line.who; }
+            if op-details.line.contact != "" && op-details.line.contact != op-details.line.who: OpFact { label: @tr("Contact"); value: op-details.line.contact; }
+            OpFact { label: @tr("State"); value: op-details.line.sub; }
+            OpFact { label: @tr("Block"); value: op-details.line.block; }
+            technical-toggle := Btn {
+                size: S;
+                kind: op-details.technical ? tonal : text;
+                text: @tr("Technical details");
+                clicked => { op-details.technical = !op-details.technical; }
+            }
+            if op-details.technical: VerticalLayout {
+                spacing: 5px;
+                if op-details.line.fee != "": OpFact { label: @tr("Network fee"); value: op-details.line.fee + " GRIN"; }
+                if op-details.line.seen-by != "": OpFact { label: @tr("Seen by block"); value: op-details.line.seen-by; }
+                if op-details.line.kernel-excess != "": VerticalLayout {
+                    spacing: 2px;
+                    Muted { text: @tr("Kernel ID (excess)"); font-size: 12px; }
+                    PathLine { path: op-details.line.kernel-excess; compact-copy: true; }
+                }
+                if op-details.line.kernel-excess == "": Muted { text: @tr("Kernel ID is unavailable for this record."); wrap: word-wrap; }
+                if op-details.line.slate-id != "": OpFact { label: @tr("Slate ID"); value: op-details.line.slate-id; }
+                if op-details.line.operation-id != "": OpFact { label: @tr("Operation ID"); value: op-details.line.operation-id; }
+                if op-details.line.output-commit != "": OpFact { label: @tr("Output commitment"); value: op-details.line.output-commit; }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                if op-details.line.show: Btn {
+                    kind: tonal;
+                    size: S;
+                    text: @tr("Show the Slatepack text");
+                    clicked => { root.op-show(root.op-detail); root.op-detail = -1; }
+                }
+                if root.page == 1 && root.sheet != 21: Btn { size: S; kind: text; text: @tr("All payments"); clicked => { root.op-detail = -1; root.sheet = 21; } }
+            }
+            if op-details.line.cancel: OpCancelLine { index: root.op-detail; }
+            if OpCancel.error != "": detail-cancel-refusal := Muted { text: OpCancel.error; color: Theme.warn; wrap: word-wrap; }
         }
         if (root.page == 1 || root.page == 4) && root.sheet == 1: SendSheet {
             can-close: !root.sheet-busy;
@@ -4927,10 +5094,16 @@ export component App inherits Window {
             unpick => { root.outs-unpick(); }
         }
         if (root.page == 1 || root.page == 4) && root.sheet == 18: GlauxSheet { close => { root.sheet = 0; } }
-        if root.page == 1 && root.sheet == 19: Sheet {
-            title: @tr("Problems");
+        if root.page == 1 && root.sheet == 19: problems-sheet := Sheet {
+            property <bool> report-open;
+            // 0.5.1G: Logs, beside the report
+            property <bool> log-open;
+            property <bool> copied;
+            property <string> report-text: root.problem-report-text;
+            changed report-text => { self.copied = false; }
+            title: self.log-open ? @tr("Logs") : self.report-open ? @tr("Error report") : @tr("Problems");
             close => { root.sheet-closed(19); root.sheet = 0; }
-            if root.storage-shared || root.short-password: SettingsSection {
+            if !problems-sheet.report-open && !problems-sheet.log-open && (root.storage-shared || root.short-password): SettingsSection {
                 heading: @tr("Safety");
                 if root.storage-shared: StorageWarning {
                     stacked: root.width < 480px;
@@ -4944,13 +5117,100 @@ export component App inherits Window {
                     run => { root.sheet = 7; }
                 }
             }
-            ProblemsCard {
+            if !problems-sheet.report-open && !problems-sheet.log-open: ProblemsCard {
                 problems: root.problems;
                 featured-problems: root.featured-problems;
                 more: root.problems-more;
                 collapsed-more: root.problems-collapsed-more;
                 restart => { root.sheet = 0; root.restart-wallet(); }
                 retry-connection => { root.sheet = 0; ConnectionCheck.begin(); }
+            }
+            if !problems-sheet.report-open && !problems-sheet.log-open: HorizontalLayout {
+                spacing: 8px;
+                Btn {
+                    text: @tr("Error report");
+                    horizontal-stretch: 1;
+                    clicked => { problems-sheet.report-open = true; problems-sheet.copied = false; }
+                }
+                problems-logs := Btn {
+                    text: @tr("Logs") + (root.problem-log-rows.length > 0 ? " · " + root.problem-log-rows.length : "");
+                    accessible-label: @tr("Logs");
+                    horizontal-stretch: 1;
+                    clicked => { problems-sheet.log-open = true; problems-sheet.copied = false; }
+                }
+            }
+            if problems-sheet.log-open: HorizontalLayout {
+                spacing: 8px;
+                Btn { size: S; text: @tr("Back"); clicked => { problems-sheet.log-open = false; } }
+                if root.problem-log-rows.length > 0: Btn {
+                    size: S;
+                    text: problems-sheet.copied ? @tr("Copied") : @tr("Copy the logs");
+                    clicked => {
+                        log-out.select-all();
+                        log-out.copy();
+                        log-out.clear-selection();
+                        problems-sheet.copied = true;
+                    }
+                }
+            }
+            if problems-sheet.log-open: Muted {
+                text: @tr("Every error of this session once, with how many times it came. Kept only until the wallet is closed; nothing is sent anywhere.");
+                font-size: 12px;
+                wrap: word-wrap;
+            }
+            if problems-sheet.log-open && root.problem-log-rows.length == 0: Muted {
+                text: @tr("No errors in this session.");
+                accessible-role: text;
+                accessible-label: self.text;
+            }
+            if problems-sheet.log-open: VerticalLayout {
+                spacing: 8px;
+                for row in root.problem-log-rows: log-line := VerticalLayout {
+                    spacing: 1px;
+                    HorizontalLayout {
+                        spacing: 6px;
+                        Text { text: row.source; color: Theme.text; font-size: 13px; font-weight: 600; vertical-alignment: center; }
+                        if row.count > 1: Chip { text: "×" + row.count; height: 20px; }
+                        Rectangle { horizontal-stretch: 1; }
+                        Muted { text: row.when; font-size: 12px; vertical-alignment: center; }
+                    }
+                    Text {
+                        text: row.text; color: Theme.muted; font-size: 13px; wrap: word-wrap;
+                        accessible-role: text; accessible-label: row.source + ": " + row.text;
+                    }
+                }
+            }
+            if problems-sheet.report-open && !problems-sheet.log-open: HorizontalLayout {
+                spacing: 8px;
+                Btn { size: S; text: @tr("Back"); clicked => { problems-sheet.report-open = false; } }
+                if root.problem-report-rows.length > 0: Btn {
+                    size: S;
+                    text: problems-sheet.copied ? @tr("Copied") : @tr("Copy report");
+                    clicked => {
+                        report-out.select-all();
+                        report-out.copy();
+                        report-out.clear-selection();
+                        problems-sheet.copied = true;
+                    }
+                }
+            }
+            if problems-sheet.report-open && root.problem-report-rows.length == 0: Muted {
+                text: @tr("No errors to report.");
+                accessible-role: text;
+                accessible-label: self.text;
+            }
+            if problems-sheet.report-open: VerticalLayout {
+                spacing: 12px;
+                for row in root.problem-report-rows: VerticalLayout {
+                    spacing: 2px;
+                    Text {
+                        text: row.title; color: row.active ? Theme.warn : Theme.text;
+                        font-weight: 600; wrap: word-wrap;
+                        accessible-role: text; accessible-label: self.text;
+                    }
+                    Muted { text: row.timing; accessible-role: text; accessible-label: self.text; }
+                    if row.advice != "": Muted { text: row.advice; accessible-role: text; accessible-label: self.text; }
+                }
             }
         }
         if root.page == 1 && root.sheet == 14: ContactsSheet {
@@ -5002,13 +5262,8 @@ export component App inherits Window {
                 : ConnectionCheck.pending ? @tr("Waiting for a connection. The wallet keeps this signed payment in its queue.")
                 : ConnectionCheck.direct-active ? @tr("The wallet is sending directly. Grin nodes can see your IP address.")
                 : @tr("The wallet keeps trying to send the payment through the chosen Tor route.");
-            can-back: root.out-can-back;
             can-request: root.out-can-request;
             request => { root.out-request(); }
-            back-plan: root.out-back-plan;
-            back-ask => { root.out-back-ask(); }
-            back-do => { root.out-back-do(); }
-            back-cancel => { root.out-back-cancel(); }
             resend(d) => { root.out-resend(d); }
             tor-off => { root.out-tor-off(); }
             waiting: root.out-waiting;
@@ -5067,6 +5322,11 @@ export component App inherits Window {
             total: root.inv-total;
             until: root.inv-until;
             reviewed: root.inv-reviewed;
+            address: root.inv-address;
+            groups: root.inv-groups;
+            resume: root.inv-resume;
+            request: root.inv-request;
+            finished: root.inv-finished;
             chain-wait: root.signing-wait;
             chain-soon: root.signing-soon;
             busy: root.sheet-busy;
@@ -5113,7 +5373,7 @@ export component App inherits Window {
         if root.page == 1 && root.sheet == 22: OutputScanSheet {
             active: root.search-active;
             submitting: root.search-submitting;
-            blocked: root.busy || root.bootstrap-submitting || root.checkpoint-file-action != 0;
+            blocked: !root.live || root.busy || root.bootstrap-submitting || root.checkpoint-file-action != 0;
             feedback: root.search-feedback;
             start => { root.rescan-outputs(); }
             details => { root.sheet = 15; root.load-previous-chain(); }
@@ -5175,6 +5435,7 @@ export component App inherits Window {
             close => { root.settings-show-payments = false; root.cancel-checkpoint(); root.sheet = 0; }
         }
         if root.other-coins-active: OtherCoinsSheet {
+            allow-key-selection: !Device.phone;
             back => { root.settings-show-payments = true; root.sheet = 16; }
         }
         if root.page == 0 && root.sheet == 9: OwnSheet {
@@ -5192,10 +5453,16 @@ export component App inherits Window {
             error: root.sheet-error;
             done-note: root.security-note;
             card-width: 640px;
-            close => { root.sheet = 0; }
+            close => {
+                root.sheet = 0;
+                if ConnectionCheck.return-after-bridges {
+                    ConnectionCheck.return-after-bridges = false;
+                    ConnectionCheck.open = true;
+                }
+            }
             save(m, o) => { root.save-tor(m, o); }
             with-nostr: root.page != 0;
-            to-nostr => { root.sheet = 20; }
+            to-nostr => { ConnectionCheck.return-after-bridges = false; root.sheet = 20; }
         }
         if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 20: Sheet {
             title: Theme.instrument ? @tr("Network: Tor and Nostr") : @tr("Nostr relays");
@@ -5378,7 +5645,7 @@ export component App inherits Window {
             }
         }
         // 0.5.1: the board, the exchange and swaps in a window of their own
-        if root.page == 1 && root.sheet == 0 && Marketplace.modules-open: modules-window := ModulesWindow { wallet: root.balance; }
+        if root.page == 1 && root.sheet == 0 && Marketplace.modules-open && !Marketplace.apart-capable: modules-window := ModulesWindow { wallet: root.balance; }
         if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 0
             && Marketplace.board-enabled && Marketplace.reply-notice != "": board-reply-notice := Card {
             width: min(420px, parent.width - 24px);
@@ -5412,18 +5679,38 @@ export component App inherits Window {
                 board-reply-dismiss := IconBtn { sign: Icons.close; says: @tr("Dismiss"); clicked => { Marketplace.reply-notice = ""; } }
             }
         }
-        if root.page == 1 && Marketplace.exchange-enabled && Marketplace.exchange-open: ExchangeSheet { wallet: root.balance; }
-        if root.page == 1 && Marketplace.board-enabled && Marketplace.compose: BoardCompose {}
-        if root.page == 1 && root.sheet == 0 && Marketplace.board-enabled && Marketplace.detail-id != "" && Marketplace.thread-listing == "": BoardListingSheet {}
-        if root.page == 1 && root.sheet == 0 && Marketplace.board-enabled && Marketplace.thread-listing != "": BoardThread {}
-        if root.page == 1 && Marketplace.glaux-confirm: GlauxOfferConfirmation {}
-        if root.page == 1 && Marketplace.pending-action != "": BoardActionConfirmation {}
-        if root.page == 1 && Marketplace.consent != 0: ModuleConsent {}
+        // 0.5.1G: with the modules in a window of their own, the exchange's windows are there
+        if root.page == 1 && !Marketplace.apart-open && Marketplace.exchange-enabled && Marketplace.exchange-open: ExchangeSheet { wallet: root.balance; }
+        if root.page == 1 && !Marketplace.apart-open && Marketplace.exchange-enabled && Marketplace.explain-open: ExchangeExplanationSheet {}
+        if root.page == 1 && !Marketplace.apart-open && Marketplace.exchange-enabled && Marketplace.login-open && !Marketplace.signed-in: ExchangeLoginSheet {}
+        // with the modules in a window of their own, the board's sheets are there
+        if root.page == 1 && !Marketplace.apart-open && Marketplace.board-enabled && Marketplace.compose: BoardCompose {}
+        if root.page == 1 && root.sheet == 0 && !Marketplace.apart-open && Marketplace.board-enabled && Marketplace.detail-id != "" && Marketplace.thread-listing == "": BoardListingSheet {}
+        if root.page == 1 && root.sheet == 0 && !Marketplace.apart-open && Marketplace.board-enabled && Marketplace.thread-listing != "": BoardThread {
+            reading: root.board-thread-visible;
+        }
+        if root.page == 1 && !Marketplace.apart-open && Marketplace.glaux-confirm: GlauxOfferConfirmation {}
+        if root.page == 1 && !Marketplace.apart-open && Marketplace.pending-action != "": BoardActionConfirmation {}
+        if root.page == 1 && !Marketplace.apart-open && Marketplace.consent != 0: ModuleConsent {}
         if root.page == 1 && WalletGuideData.open: WalletGuide {
             nostr-available: root.nostr-on;
-            open-relays => { root.sheet = 20; }
-            open-payments => { root.sheet = 21; }
-            open-details => { root.sheet = 15; root.load-previous-chain(); }
+            // 0.5.1: a topic of Help takes the owner to its place
+            show(n) => {
+                if n == -1 { Marketplace.modules-open = true; }
+                else if n == -2 {
+                    if !Marketplace.exchange-enabled { Marketplace.consent = 2; }
+                    else if Device.phone { Marketplace.exchange(); }
+                    else { Marketplace.panel = 2; }
+                }
+                else if n == -3 { Glaux.open(); }
+                else if n > 0 {
+                    root.sheet-error = "";
+                    root.security-note = "";
+                    root.send-to = (n == 1 && root.tor-on && root.tor-address && !Settings.by-hand) ? -2 : -1;
+                    root.sheet = n;
+                    if n == 15 { root.load-previous-chain(); }
+                }
+            }
         }
         if Help.open: Rectangle {
             background: #000000b0;
@@ -5505,6 +5792,8 @@ export component App inherits Window {
     }
     // O74: the clipboard, through fields nobody sees
     words-out := TextInput { width: 0px; height: 0px; visible: false; }
+    report-out := TextInput { text: root.problem-report-text; read-only: true; width: 0px; height: 0px; visible: false; }
+    log-out := TextInput { text: root.problem-log-text; read-only: true; width: 0px; height: 0px; visible: false; }
     words-probe := TextInput { width: 0px; height: 0px; visible: false; }
     words-blank := TextInput { text: " "; read-only: true; width: 0px; height: 0px; visible: false; }
     words-timer := Timer { interval: 60s; running: false; triggered => { root.clear-copied-words(); } }

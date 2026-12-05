@@ -56,6 +56,8 @@ pub(crate) fn guard_binding(places: &Places) -> &'static str {
         "os_user"
     } else if places.device_key.is_some() {
         "device"
+    } else if cfg!(target_os = "android") {
+        "unavailable"
     } else {
         "password"
     }
@@ -185,7 +187,7 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-fn guard_path(places: &Places, instance: &[u8; 16]) -> std::io::Result<PathBuf> {
+pub(super) fn guard_path(places: &Places, instance: &[u8; 16]) -> std::io::Result<PathBuf> {
     let roots = crate::app_layout::GuardRoots {
         primary: places.guard_root.clone(),
         previous: places.previous_guard_root.clone(),
@@ -440,6 +442,10 @@ mod wrap {
 }
 
 fn guard(places: &Places, secrets: &Secrets, reset: bool) -> Result<(OsGuard, Origin), Fail> {
+    #[cfg(target_os = "android")]
+    if places.device_key.is_none() {
+        return Err(other("Android Keystore is unavailable. Restart the wallet after unlocking the device."));
+    }
     let dir = guard_path(places, &secrets.instance).map_err(|_| other("the guard location could not be determined"))?;
     make_private_dir(&dir).map_err(|_| other("the guard directory could not be made"))?;
     let protector = protector(places, secrets);

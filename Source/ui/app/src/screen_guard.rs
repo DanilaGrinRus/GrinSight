@@ -96,8 +96,8 @@ mod tests {
     /// closed whatever is written, and opening takes the old word away.
     #[test]
     fn the_window_is_closed_only_when_the_activity_said_so_after_the_last_opening() -> Result<(), Box<dyn std::error::Error>> {
-        // elsewhere than on a phone nobody is asked and nothing is waited for
-        assert!(std::thread::spawn(closed).join().map_err(|_| "thread")?);
+        // A missing Android Activity receipt must keep secret content covered.
+        assert_eq!(std::thread::spawn(closed).join().map_err(|_| "thread")?, !cfg!(target_os = "android"));
         let dir = tempfile::tempdir()?;
         init(dir.path().to_path_buf());
         let word = dir.path().join(CLOSED);

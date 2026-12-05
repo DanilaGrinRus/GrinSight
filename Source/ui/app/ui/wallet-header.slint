@@ -173,7 +173,7 @@ export component WalletReleaseLine inherits HorizontalLayout {
     if ReleaseNews.available && ReleaseNews.version == "": ReleaseMenu { }
 }
 
-component ReleaseCopyLink inherits IconBtn {
+export component CopyLink inherits IconBtn {
     in property <string> label;
     in property <string> url;
     private property <string> copied-url;
@@ -215,7 +215,7 @@ component ReleaseLink inherits HorizontalLayout {
     }
     VerticalLayout {
         alignment: center;
-        ReleaseCopyLink { label: root.label; url: root.url; }
+        CopyLink { label: root.label; url: root.url; }
     }
 }
 
@@ -238,6 +238,7 @@ export component UpdateSheet inherits Sheet {
         color: Theme.text;
         wrap: word-wrap;
     }
+    Muted { text: @tr("Links open in the system browser and use its network settings."); wrap: word-wrap; }
     ReleaseLink { destination: 0; label: @tr("Telegram: GrinSight group"); url: ReleaseNews.telegram-url; }
     ReleaseLink {
         destination: 1;

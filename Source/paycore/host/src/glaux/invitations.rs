@@ -14,7 +14,8 @@ use zeroize::Zeroizing;
 
 const FILE: &str = "invitations-v1";
 const DOMAIN: &[u8] = b"GrinSight GlauxMail issued invitations v1";
-const MAX_BYTES: u64 = 256 * 1024;
+const MAX_BYTES: usize = 256 * 1024;
+const SEALED_OVERHEAD: usize = 24 + 16; // XChaCha20 nonce and authentication tag.
 const STORAGE: &str = "GlauxMail invitations could not be saved";
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -93,7 +94,13 @@ impl Issued {
         if listing.is_none() {
             next.manual = Some(ManualCard { wire: wire.into(), endpoint, expires });
         }
-        write(dir, &self.key, &next).map_err(|_| STORAGE)?;
+        write(dir, &self.key, &mut next, issued_at).map_err(|error| {
+            if error.kind() == io::ErrorKind::FileTooLarge {
+                "The GlauxMail invitation journal is full of active invitations. Wait for one to expire."
+            } else {
+                STORAGE
+            }
+        })?;
         self.journal = Some(next);
         Ok(())
     }
@@ -107,8 +114,9 @@ fn read(dir: &Path, key: &[u8; 32]) -> io::Result<Journal> {
     };
     let invalid = || io::Error::new(io::ErrorKind::InvalidData, "invalid GlauxMail invitation journal");
     let mut data = Vec::new();
-    file.take(MAX_BYTES.saturating_add(1)).read_to_end(&mut data)?;
-    if u64::try_from(data.len()).map_err(|_| invalid())? > MAX_BYTES {
+    let limit = u64::try_from(MAX_BYTES.saturating_add(1)).map_err(|_| invalid())?;
+    file.take(limit).read_to_end(&mut data)?;
+    if data.len() > MAX_BYTES {
         return Err(invalid());
     }
     let (nonce, ciphertext) = data.split_first_chunk::<24>().ok_or_else(invalid)?;
@@ -118,17 +126,24 @@ fn read(dir: &Path, key: &[u8; 32]) -> io::Result<Journal> {
     serde_json::from_slice(&plaintext).map_err(|_| invalid())
 }
 
-fn write(dir: &Path, key: &[u8; 32], journal: &Journal) -> io::Result<()> {
-    let plaintext = Zeroizing::new(serde_json::to_vec(journal)?);
+fn write(dir: &Path, key: &[u8; 32], journal: &mut Journal, now: u64) -> io::Result<()> {
+    let fits = |bytes: usize| bytes.saturating_add(SEALED_OVERHEAD) <= MAX_BYTES;
+    let mut plaintext = Zeroizing::new(serde_json::to_vec(journal)?);
+    if !fits(plaintext.len()) {
+        journal.entries.retain(|entry| entry.expires > now);
+        if journal.manual.as_ref().is_some_and(|card| card.expires <= now) {
+            journal.manual = None;
+        }
+        plaintext = Zeroizing::new(serde_json::to_vec(journal)?);
+        if !fits(plaintext.len()) {
+            return Err(io::ErrorKind::FileTooLarge.into());
+        }
+    }
     let mut nonce = [0u8; 24];
     getrandom::getrandom(&mut nonce).map_err(|_| io::Error::other("no randomness"))?;
     let ciphertext = XChaCha20Poly1305::new(key.into())
         .encrypt(XNonce::from_slice(&nonce), Payload { msg: &plaintext, aad: DOMAIN })
         .map_err(|_| io::Error::other(STORAGE))?;
-    let len = nonce.len().saturating_add(ciphertext.len());
-    if u64::try_from(len).map_err(|_| io::Error::other(STORAGE))? > MAX_BYTES {
-        return Err(io::Error::other(STORAGE));
-    }
     #[cfg(windows)]
     let dir = dir.canonicalize()?;
     let mut file = tempfile::NamedTempFile::new_in(&dir)?;
@@ -138,4 +153,36 @@ fn write(dir: &Path, key: &[u8; 32], journal: &Journal) -> io::Result<()> {
     file.as_file().sync_all()?;
     file.persist(dir.join(FILE))?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_full_journal_keeps_live_invitations_and_reclaims_expired_history() -> io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let root = [4; 32];
+        let endpoint = SocketAddr::from(([127, 0, 0, 1], 8000));
+        let mut issued = Issued::new(dir.path(), &root)?;
+        let entry = Entry { issued_at: 1, expires: 8, listing: Some("a".repeat(64)) };
+        let mut journal = Journal::default();
+        let available = MAX_BYTES - SEALED_OVERHEAD - serde_json::to_vec(&journal)?.len();
+        let entry_len = serde_json::to_vec(&entry)?.len() + 1;
+        journal.entries = vec![entry; (available + 1) / entry_len];
+        if let Some(first) = journal.entries.first_mut() { first.expires = 9; }
+        write(dir.path(), &issued.key, &mut journal, 1)?;
+        issued.journal = Some(journal);
+        let wire = "synthetic manual card".repeat(40);
+        assert!(issued.add(dir.path(), &wire, endpoint, 2, 100, None).is_err());
+        let on_disk = read(dir.path(), &issued.key)?;
+        assert!(on_disk.entries.len() > 100);
+        assert!(on_disk.manual.is_none());
+        issued.add(dir.path(), &wire, endpoint, 8, 100, None).map_err(io::Error::other)?;
+        let restored = Issued::new(dir.path(), &root)?;
+        assert_eq!(restored.latest_manual(Some(endpoint), 11), wire);
+        let entries = read(dir.path(), &restored.key)?.entries;
+        assert_eq!(entries.iter().map(|entry| entry.expires).collect::<Vec<_>>(), [9, 100]);
+        Ok(())
+    }
 }

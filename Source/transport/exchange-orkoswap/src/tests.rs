@@ -276,6 +276,7 @@ struct SignedFixture {
     checked: Vec<&'static str>,
     malformed_login: bool,
     expired: bool,
+    lost_logout_response: bool,
     wrong_deposit: bool,
     lost_withdrawal_response: bool,
     missing_withdrawal_fee: bool,
@@ -344,6 +345,9 @@ impl Api for SignedFixture {
             AccountCall::Logout { token } => {
                 assert_eq!(token.expose(), TEST_TOKEN);
                 self.posted.push("logout");
+                if self.lost_logout_response {
+                    return Err(Failure::Unavailable);
+                }
                 serde_json::json!({})
             }
             AccountCall::Deposit { token, slatepack } => {
@@ -453,6 +457,27 @@ fn login(remember: bool) -> Request {
 }
 
 #[tokio::test(start_paused = true)]
+async fn logout_keeps_the_session_until_the_server_confirms() {
+    let mut client = Client::new(SignedFixture {
+        lost_logout_response: true,
+        ..Default::default()
+    });
+    assert!(matches!(client.handle(login(false)).await, Response::Session { active: true, .. }));
+    assert!(matches!(
+        client.handle(Request::Logout).await,
+        Response::Error { code: ErrorCode::OutcomeUnknown, .. }
+    ));
+    assert!(client.session.is_some());
+    client.api.lost_logout_response = false;
+    assert!(matches!(
+        client.handle(Request::Logout).await,
+        Response::Acknowledged
+    ));
+    assert!(client.session.is_none());
+    assert_eq!(client.api.posted, ["login", "logout", "logout"]);
+}
+
+#[tokio::test(start_paused = true)]
 async fn bearer_is_validated_and_handed_to_host_only_when_requested() -> io::Result<()> {
     let mut client = Client::new(SignedFixture {
         malformed_login: true,
@@ -493,10 +518,7 @@ async fn bearer_is_validated_and_handed_to_host_only_when_requested() -> io::Res
     );
     assert!(matches!(
         client.handle(Request::Logout).await,
-        Response::Session {
-            active: false,
-            token: None
-        }
+        Response::Acknowledged
     ));
     assert!(matches!(client.handle(login(true)).await,
         Response::Session { active: true, token: Some(token) } if token.expose() == TEST_TOKEN));
@@ -766,22 +788,29 @@ async fn an_order_is_sent_once_and_its_answer_is_read() -> io::Result<()> {
     assert_eq!(placed.id.as_deref(), Some("77"));
     assert_eq!(placed.filled.to_string(), "50");
     assert_eq!(placed.resting.map(|left| left.to_string()).as_deref(), Some("100"));
-    // an answer that cannot be understood still means a placed order
+    // A positive HTTP status cannot vouch for an unreadable trading receipt.
     client.api.order_answer = Some(serde_json::json!(["unexpected"]));
-    let Response::OrderPlaced { placed } = client.handle(limit_order("0.00000027", "150")?).await
-    else {
-        return Err(io::Error::other("an accepted order was reported as failed"));
-    };
-    assert_eq!((placed.id, placed.resting), (None, None));
+    assert!(matches!(client.handle(limit_order("0.00000027", "150")?).await,
+        Response::Error { code: ErrorCode::OutcomeUnknown, .. }));
     // more traded than ordered is not believed
     client.api.order_answer = Some(serde_json::json!({"order_id": "78", "trades": [{"qty": "151"}]}));
-    let Response::OrderPlaced { placed } = client.handle(limit_order("0.00000027", "150")?).await
-    else {
-        return Err(io::Error::other("an accepted order was reported as failed"));
-    };
-    assert_eq!(placed.id.as_deref(), Some("78"));
-    assert_eq!(placed.filled, Amount::default());
-    assert_eq!(client.api.posted.iter().filter(|call| **call == "order").count(), 3);
+    assert!(matches!(client.handle(limit_order("0.00000027", "150")?).await,
+        Response::Error { code: ErrorCode::OutcomeUnknown, .. }));
+    for contradictory in [
+        serde_json::json!({"id":77,"order_id":78,"market":"GRIN-BTC","side":"buy","trades":[],"resting_qty":"150"}),
+        serde_json::json!({"id":77,"market":"GRIN-BTC","side":"sell","trades":[],"resting_qty":"150"}),
+        serde_json::json!({"id":77,"market":"GRIN-BTC","side":"buy","error":"failed","trades":[],"resting_qty":"150"}),
+        serde_json::json!({"id":77,"market":"GRIN-BTC","side":"buy","trades":[{"price":"0.00000028","qty":"50"}],"resting_qty":"100"}),
+    ] {
+        client.api.order_answer = Some(contradictory);
+        assert!(matches!(client.handle(limit_order("0.00000027", "150")?).await,
+            Response::Error { code: ErrorCode::OutcomeUnknown, .. }));
+    }
+    client.api.order_answer = Some(serde_json::json!({"id":77,"market":"GRIN-BTC","side":"buy",
+        "price":"0.00000027","original_qty":"150","trades":null}));
+    assert!(matches!(client.handle(limit_order("0.00000027", "150")?).await,
+        Response::OrderReference { ref id, .. } if id == "77"));
+    assert_eq!(client.api.posted.iter().filter(|call| **call == "order").count(), 8);
     Ok(())
 }
 

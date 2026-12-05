@@ -10,6 +10,8 @@ mod native;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub use native::{SharedTor, TorError};
+#[cfg(not(target_arch = "wasm32"))]
+pub use fly_tor_bridges::probe::first_attempt;
 
 #[cfg(test)]
 #[path = "../../../test-support/checked.rs"]

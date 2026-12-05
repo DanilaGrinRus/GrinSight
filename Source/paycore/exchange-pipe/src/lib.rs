@@ -15,7 +15,7 @@ mod trading;
 
 pub use amount::Amount;
 pub use orders::{
-    check_order_result, prepare_order, reconcile_order, CancelCandidate, Fill, OrderFill,
+    check_order_result, prepare_order, reconcile_order, reconcile_submitted_order, CancelCandidate, Fill, OrderFill,
     OrderIntent, OrderPage, OrderStatus, Precision, PrepareOrder, Recovery, Side, TradePage,
 };
 
@@ -288,6 +288,8 @@ pub enum Response {
     OrderPlaced {
         placed: Placed,
     },
+    /// The POST named this exact order, but supplied insufficient evidence of its fills.
+    OrderReference { id: String, order: LimitOrder },
     Orders {
         orders: Vec<OpenOrder>,
         checked_at: u64,

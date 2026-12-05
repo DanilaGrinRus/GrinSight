@@ -83,7 +83,7 @@ fn assert_window(app: &App, wallet: Wallet) -> TestResult {
         assert!(app.get_sync_readiness().starts_with(app.get_verified_chip().as_str()));
     }
     assert_eq!(
-        app.get_verified().contains(&fill(tr("Your wallet is ready to use. Public nodes verified the tip at block {}.", "Можно пользоваться. Публичные ноды подтвердили блок {}."), &[&HEIGHT.to_string()])),
+        app.get_verified().contains(&fill(tr("Block {} confirmed by public nodes", "Блок {} подтверждён публичными нодами"), &[&HEIGHT.to_string()])),
         verified,
         "the readiness message must disappear as soon as verification is lost"
     );

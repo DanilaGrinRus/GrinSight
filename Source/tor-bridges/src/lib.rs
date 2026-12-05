@@ -30,6 +30,12 @@ use std::collections::BTreeSet;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 
+mod state_dir;
+pub use state_dir::create_state_dir;
+pub mod probe;
+#[cfg(any(target_os = "android", test))]
+mod helper_start;
+
 /// Bridges taken at once. The built-in obfs4 list of Tor Browser is about
 /// a dozen lines.
 pub const MAX_LINES: usize = 32;
@@ -53,6 +59,9 @@ pub enum BridgeError {
     NotABridge,
     /// A transport is asked for and its program is not next to this one.
     NoProgram,
+    /// Android could not run the installed bridge transport, including its
+    /// network-free version command. Retrying a bridge will not repair it.
+    ProgramStartup,
     /// Arti did not take the configuration.
     Refused,
 }
@@ -65,6 +74,7 @@ impl std::fmt::Display for BridgeError {
             BridgeError::NotPlain => "a bridge line has characters it cannot have",
             BridgeError::NotABridge => "a line is not a bridge line",
             BridgeError::NoProgram => "the program for Tor bridges is not next to this one",
+            BridgeError::ProgramStartup => "the installed Tor bridge program could not start",
             BridgeError::Refused => "Tor did not take the bridges",
         })
     }
@@ -153,6 +163,24 @@ impl TorBridges {
         self.lines.iter().filter_map(|l| transport_of(l)).map(str::to_string).collect()
     }
 
+    /// Check the installed Android transport before
+    /// starting network activity. Plain Tor and plain bridges use no helper.
+    pub fn check_installed_program(&self) -> Result<(), BridgeError> {
+        #[cfg(target_os = "android")]
+        if self.lines.iter().any(|line| transport_of(line).is_some()) && !helper_start::installed() {
+            return Err(BridgeError::ProgramStartup);
+        }
+        Ok(())
+    }
+
+    pub fn bootstrap_timeout(&self, ordinary: std::time::Duration) -> std::time::Duration {
+        if self.lines.iter().any(|line| transport_of(line) == Some("snowflake")) {
+            ordinary.max(std::time::Duration::from_secs(300))
+        } else {
+            ordinary
+        }
+    }
+
     /// Puts the bridges into `config`. With no bridges nothing changes.
     /// With bridges Tor is told to use them and nothing else, and to start
     /// `program` for the transports they ask for; a transport without the
@@ -162,6 +190,10 @@ impl TorBridges {
             return Ok(());
         }
         let transports = self.transports();
+        #[cfg(target_os = "android")]
+        if !transports.is_empty() && program == own_program() {
+            self.check_installed_program()?;
+        }
         if !transports.is_empty() && !program.is_file() {
             return Err(BridgeError::NoProgram);
         }
@@ -233,6 +265,9 @@ mod tests {
         assert!(b.is_ok());
         let b = b.unwrap_or_default();
         assert_eq!(b.len(), 3);
+        let ordinary = std::time::Duration::from_secs(120);
+        assert_eq!(b.bootstrap_timeout(ordinary), std::time::Duration::from_secs(300));
+        assert_eq!(TorBridges::parse(OBFS4).unwrap_or_default().bootstrap_timeout(ordinary), ordinary);
         assert_eq!(b.transports().into_iter().collect::<Vec<_>>(), vec!["obfs4".to_string(), "snowflake".to_string()]);
         // what is kept reads back as the same bridges
         assert_eq!(TorBridges::parse(&b.text()), Ok(b.clone()));
@@ -286,14 +321,15 @@ mod tests {
 
     #[test]
     fn bridges_go_into_the_configuration_with_the_program_beside() {
-        let b = TorBridges::parse(&format!("{OBFS4}\n{SNOWFLAKE}\n{PLAIN}")).unwrap_or_default();
+        let webtunnel = "webtunnel [2001:db8::1]:443 D9918820074DF4B2A4C0C09A8DFF822B843335AF url=https://bridge.example/path ver=0.0.1";
+        let b = TorBridges::parse(&format!("{OBFS4}\n{SNOWFLAKE}\n{PLAIN}\n{webtunnel}")).unwrap_or_default();
         let mut config = TorClientConfigBuilder::default();
         assert_eq!(b.apply(&mut config, &here()), Ok(()));
         assert!(built(&config));
         let shown = format!("{config:?}");
-        // bridges are insisted on, and one program serves both transports
+        // Bridges are required and the same packaged program serves all three transports.
         assert!(shown.contains("Explicit(true)"), "{shown}");
-        assert!(shown.contains("obfs4") && shown.contains("snowflake"));
+        assert!(shown.contains("obfs4") && shown.contains("snowflake") && shown.contains("webtunnel"));
         assert_eq!(shown.matches("TransportConfigBuilder").count(), 1, "{shown}");
     }
 

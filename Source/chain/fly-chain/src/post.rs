@@ -227,6 +227,8 @@ struct Sent {
     /// The owner agreed that this one transaction goes out from this
     /// computer's address if Tor fails to send it (K192).
     direct: bool,
+    /// An agreed fallback was held while the payment basis was unavailable.
+    deferred_direct: bool,
 }
 
 impl Sent {
@@ -234,8 +236,9 @@ impl Sent {
     /// to one of them, or the announcement to all once the stem's time is
     /// up. Nothing if it is in a block, was seen in a node's pool, or there
     /// is nobody connected.
-    fn go_direct(&mut self, now: Instant, peers: &[SocketAddr]) -> Option<Do> {
-        if peers.is_empty() || self.mined.is_some() || self.seen {
+    fn go_direct(&mut self, now: Instant, peers: &[SocketAddr], paused: bool) -> Option<Do> {
+        self.deferred_direct = paused;
+        if paused || peers.is_empty() || self.mined.is_some() || self.seen {
             return None;
         }
         let spread = self.excesses.first().and_then(|excess| excess.last()).copied().map_or(0, usize::from);
@@ -261,6 +264,7 @@ impl Sent {
 
     /// A try through Tor, now.
     fn through_tor(&mut self, fluff: bool) -> Do {
+        self.deferred_direct = false;
         let tries = match self.route {
             Route::Tor { tries, .. } => tries,
             Route::Direct => 0,
@@ -321,6 +325,7 @@ pub enum Do {
 pub struct Outbox {
     sent: Vec<Sent>,
     turn: usize,
+    paused: bool,
     /// The user agreed that a transaction Tor fails to send goes out over
     /// this program's own connections.
     direct: bool,
@@ -332,6 +337,12 @@ pub struct Outbox {
 }
 
 impl Outbox {
+    /// The owner of the chain refreshes this before each delivery decision.
+    /// Results from attempts already in flight and route choices still apply.
+    pub fn set_delivery_ready(&mut self, ready: bool) {
+        self.paused = !ready;
+    }
+
     /// Nothing sent yet. `direct`: the user agreed that a transaction Tor
     /// fails to send goes out from this computer's address.
     pub fn new(direct: bool) -> Outbox {
@@ -371,7 +382,7 @@ impl Outbox {
         }
         // what Tor could not do is no trouble any more: it is not asked to
         self.trouble = None;
-        self.sent.iter_mut().filter(|sent| matches!(sent.route, Route::Tor { busy: false, failed: Some(_), .. })).filter_map(|sent| sent.go_direct(now, peers)).collect()
+        self.sent.iter_mut().filter(|sent| matches!(sent.route, Route::Tor { busy: false, failed: Some(_), .. })).filter_map(|sent| sent.go_direct(now, peers, self.paused)).collect()
     }
 
     /// Why a transaction is not out, in words, while it is not.
@@ -400,16 +411,19 @@ impl Outbox {
     /// kernel. A stem transaction is given to nobody but the node it was
     /// sent to, and one sent through Tor to nobody over these connections.
     pub fn announced(&self) -> Vec<(Hash, Transaction)> {
+        self.announced_transactions().map(|(kernel, tx)| (kernel, tx.clone())).collect()
+    }
+
+    pub(crate) fn announced_transactions(&self) -> impl Iterator<Item = (Hash, &Transaction)> {
         self.sent
             .iter()
             .filter(|sent| {
-                (self.direct() || sent.direct)
+                !self.paused && (self.direct() || sent.direct)
                     && sent.mined.is_none()
                     && sent.route == Route::Direct
                     && matches!(sent.stage, Stage::Open { .. })
             })
-            .flat_map(|sent| sent.tx.kernels().iter().map(|kernel| (kernel.hash(), sent.tx.clone())))
-            .collect()
+            .flat_map(|sent| sent.tx.kernels().iter().map(|kernel| (kernel.hash(), &sent.tx)))
     }
 
     /// The wallet hands a transaction over. `live` is the verified state,
@@ -424,7 +438,7 @@ impl Outbox {
     /// that can is sent through Tor as a stem transaction and is
     /// "unknown": whether a node took it is seen only when one hands it
     /// back or it is in a block. Without a verified state at the tip
-    /// nothing is checked or sent, and the answer is "unknown".
+    /// a well-formed transaction is not sent and the answer is "unknown".
     ///
     /// A transaction this program does not know that is in the verified
     /// chain already - handed over again after this program was started
@@ -434,6 +448,7 @@ impl Outbox {
         let Ok(tx) = read(bytes) else {
             return (Posted::Rejected, None);
         };
+        if self.paused { return (Posted::Unknown, None); }
         let known = excesses(&tx);
         if let Some(sent) = self.sent.iter().find(|sent| sent.excesses == known) {
             let accepted = sent.seen || sent.mined.is_some();
@@ -467,6 +482,7 @@ impl Outbox {
             seen: false,
             mined: None,
             direct: false,
+            deferred_direct: false,
         };
         let todo = sent.through_tor(false);
         self.sent.push(sent);
@@ -490,7 +506,7 @@ impl Outbox {
         };
         sent.direct = true;
         let todo = match sent.route {
-            Route::Tor { busy: false, failed: Some(_), .. } => sent.go_direct(now, peers),
+            Route::Tor { busy: false, failed: Some(_), .. } => sent.go_direct(now, peers, self.paused),
             _ => None,
         };
         (true, todo)
@@ -507,6 +523,7 @@ impl Outbox {
         };
         match result {
             Ok(()) => {
+                sent.deferred_direct = false;
                 self.trouble = None;
                 sent.route = Route::Tor {
                     busy: false,
@@ -527,7 +544,7 @@ impl Outbox {
                 };
                 // the direct way: agreed to for everything, or for this one (K192)
                 if direct || sent.direct {
-                    if let Some(todo) = sent.go_direct(now, peers) {
+                    if let Some(todo) = sent.go_direct(now, peers, self.paused) {
                         return Some(todo);
                     }
                 }
@@ -581,6 +598,7 @@ impl Outbox {
     /// for, one node at a time.
     pub fn tend(&mut self, now: Instant, peers: &[SocketAddr]) -> Vec<Do> {
         let mut due = Vec::new();
+        if self.paused { return due; }
         let direct = self.direct();
         for sent in &mut self.sent {
             if sent.mined.is_some() || sent.seen {
@@ -592,7 +610,9 @@ impl Outbox {
                 }
                 let open = matches!(sent.stage, Stage::Open { .. });
                 if let Some(failed) = failed {
-                    if now.saturating_duration_since(failed) >= RETRY_AFTER {
+                    if sent.deferred_direct && (direct || sent.direct) && !peers.is_empty() {
+                        due.extend(sent.go_direct(now, peers, false));
+                    } else if now.saturating_duration_since(failed) >= RETRY_AFTER {
                         due.push(sent.through_tor(open));
                     }
                     continue;

@@ -6,6 +6,10 @@ publish = false
 
 [workspace]
 
+[features]
+# Offline end-to-end tests only. This build must never dial a remote relay.
+loopback-test = []
+
 [dependencies]
 fly-board-pow = { path = "../../tools-board/probe/pow" }
 fly-paycore-board-pipe = { path = "../../paycore/board-pipe" }
@@ -27,5 +31,6 @@ name = "fly-board"
 path = "src/main.rs"
 
 [patch.crates-io]
+tor-chanmgr = { path = "../vendor/tor-chanmgr-0.48.0-snowflake" }
 nostr-relay-pool = { path = "../vendor/nostr-relay-pool-0.44.3-privacy" }
 nostr-sdk = { path = "../vendor/nostr-sdk-0.44.1-privacy" }

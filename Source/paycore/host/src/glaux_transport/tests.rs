@@ -560,3 +560,70 @@ fn a_message_goes_through_a_punched_path_when_no_tcp_address_answers() -> TestRe
     assert!(!receiver.accept_punch([9; 32], [1; 16], SocketAddr::from(([127, 0, 0, 1], ax.port()))));
     Ok(())
 }
+
+#[test]
+#[ignore = "run by funded_glaux_transfer_confirms_after_both_slates_cross_udp"]
+fn exchange_funded_slatepacks_over_udp() -> TestResult {
+    let fixture = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_AUDIT_GLAUX_FIXTURE").checked()?);
+    let (a, b) = (identity(51)?, identity(52)?);
+    let (ax, bx) = (reserve()?, reserve()?);
+    // This port stays bound to UDP only. There is no listening TCP peer here.
+    let dead_port = std::net::UdpSocket::bind("127.0.0.1:0").checked()?;
+    let dead = dead_port.local_addr().checked()?;
+    assert!(TcpStream::connect(dead).is_err());
+    let mut sender = GlauxMailbox::start_on(a.clone(), &[ax], vec![peer(&b, dead)], &fixture.join("sender-mail"), None, Some(vec![])).checked()?;
+    let mut recipient = GlauxMailbox::start_on(b.clone(), &[bx], vec![peer(&a, dead)], &fixture.join("recipient-mail"), None, Some(vec![])).checked()?;
+    let (pa, pb) = (sender.punch().checked()?, recipient.punch().checked()?);
+    for (p, addr) in [(&pa, ax), (&pb, bx)] {
+        p.set_outside(addr);
+        p.set_ready(true);
+    }
+    let signal = |sender: &GlauxMailbox, recipient: &mut GlauxMailbox, from, to| -> TestResult {
+        let (x, y) = (sender.punch().checked()?, recipient.punch().checked()?);
+        for signal in x.take_signals() {
+            if let Signal::Offer {to: peer, session, outside} = signal {
+                assert_eq!(peer, to);
+                assert!(recipient.accept_punch(from, session, outside));
+            }
+        }
+        for signal in y.take_signals() {
+            if let Signal::Answer {to: peer, session, outside} = signal {
+                assert_eq!(peer, from);
+                x.answered(to, session, outside);
+            }
+        }
+        Ok(())
+    };
+    let report = |name: &str, text: &str| -> TestResult {
+        std::fs::write(fixture.join("arrival.tmp"), text).checked()?;
+        std::fs::rename(fixture.join("arrival.tmp"), fixture.join(name)).checked()
+    };
+    let s1 = std::fs::read_to_string(fixture.join("s1")).checked()?;
+    let envelope = sender.seal(&b.key(), &s1).checked()?;
+    assert_eq!(receipt(|| {
+        signal(&sender, &mut recipient, a.key(), b.key())?;
+        Ok(sender.publish(&envelope))
+    })?, Published::Accepted);
+    let received = recipient.next_incoming().checked()?;
+    assert_eq!(received.from, a.key());
+    assert_eq!(received.text, s1);
+    report("s1.arrived", &received.text)?;
+    let until = Instant::now() + Duration::from_secs(30);
+    while !fixture.join("s2").is_file() {
+        assert!(Instant::now() < until, "wallet did not supply the signed reply");
+        thread::sleep(Duration::from_millis(20));
+    }
+    let s2 = std::fs::read_to_string(fixture.join("s2")).checked()?;
+    assert_eq!(receipt(|| {
+        signal(&recipient, &mut sender, b.key(), a.key())?;
+        Ok(recipient.reply(&received.id, &s2))
+    })?, Published::Accepted);
+    let arrived = sender.next_incoming().checked()?;
+    assert_eq!(arrived.from, b.key());
+    assert_eq!(arrived.text, s2);
+    report("s2.arrived", &arrived.text)?;
+    recipient.done(&received.id);
+    sender.done(&arrived.id);
+    assert!(sender.next_incoming().is_none() && recipient.next_incoming().is_none());
+    Ok(())
+}

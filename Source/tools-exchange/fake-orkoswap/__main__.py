@@ -244,7 +244,7 @@ class Handler(BaseHTTPRequestHandler):
         order_id = self.server.next_order
         self.server.next_order += 1
         order = {"id": order_id, "market": MARKET, "side": side, "price": plain(price),
-                 "original_qty": plain(qty)}
+                 "original_qty": plain(qty), "time": now}
         trades = []
         remaining = qty
         if self.server.scenario == "partial":
@@ -257,6 +257,9 @@ class Handler(BaseHTTPRequestHandler):
         self.server.orders[order_id] = {**order, "qty_remaining": plain(remaining)}
         if self.server.scenario == "lost-order-response":
             self.close_connection = True
+            return
+        if self.server.scenario == "partial-receipt":
+            self.reply(200, {**order, "trades": None})
             return
         self.reply(200, {**order, "trades": trades, "resting_qty": plain(remaining)})
 

@@ -505,6 +505,10 @@ struct Public {
 
 impl Public {
     fn start() -> TestResult<Public> {
+        Self::before_push_reply(|| {})
+    }
+
+    fn before_push_reply(before_reply: impl Fn() + Send + 'static) -> TestResult<Public> {
         let chain = vec![CertificateDer::from_pem_slice(include_bytes!("../../tips/tests/certs/localhost.pem")).checked()?];
         let key = PrivateKeyDer::from_pem_slice(include_bytes!("../../tips/tests/certs/localhost.key")).checked()?;
         let config = Arc::new(
@@ -551,6 +555,9 @@ impl Public {
                 };
                 let Some(body) = body else { continue };
                 let Ok(call) = serde_json::from_slice::<serde_json::Value>(&body) else { continue };
+                if call.get("method").and_then(serde_json::Value::as_str) == Some("push_transaction") {
+                    before_reply();
+                }
                 let answer = if call.get("method").and_then(serde_json::Value::as_str) == Some("push_transaction") && !refuse.load(std::sync::atomic::Ordering::SeqCst) {
                     let Some(params) = call.get("params") else { continue };
                     let Some(tx) = params.get(0) else { continue };
@@ -660,6 +667,105 @@ fn a_stem_that_does_not_come_back_is_sent_again() -> TestResult {
 
 fn post_resend() -> Duration {
     fly_chain::post::RESEND_EVERY.saturating_add(Duration::from_millis(500))
+}
+
+/// Keep a real Tor API attempt in flight while the selected branch changes
+/// below the archive. The fixture signs a spend from the common prefix.
+#[test]
+fn failed_attempt_during_reorg_waits_for_the_new_archive() -> TestResult {
+    use std::sync::{atomic::Ordering, mpsc};
+
+    let mut source = Source::thin(16);
+    source.grow_paying(4);
+    source.grow(24);
+    let source = Arc::new(RwLock::new(source));
+    let peer = Node::with_state(&source)?;
+    let (entered, request) = mpsc::sync_channel(1);
+    let (release, hold) = mpsc::sync_channel(1);
+    let public = Public::before_push_reply(move || {
+        let _ = entered.try_send(());
+        let _ = hold.recv_timeout(fly_chain::send::CALL_WITHIN);
+    })?;
+    public.refuse.store(true, Ordering::SeqCst);
+    let (_dir, mut chain) = program("reorg-fallback", &source, &[&peer], &[&public], Start::default())?;
+    // One previously announced payment can already be requested by kernel.
+    let announced = Source::spend_paid(18, FEE);
+    let kernel = announced.kernels().first().checked()?.hash();
+    let request_announced = || -> TestResult {
+        let links = peer.peers.lock().checked()?;
+        links.iter().find(|link| link.is_connected()).checked()?.send_tx_request(kernel).checked()?;
+        Ok(())
+    };
+    assert!(chain.set_tor(true));
+    assert_eq!(chain.post_direct(&bytes(&announced)?), Posted::Unknown);
+    wait_for("the direct announcement", || Ok(peer.pooled()? == 1))?;
+    assert!(chain.set_tor(false));
+    let tx = bytes(&Source::spend_paid(17, FEE))?;
+    peer.served.limit.store(0, Ordering::Relaxed);
+    let headers = {
+        let mut source = source.write().checked()?;
+        source.branch(18, 30);
+        source.headers()
+    };
+    assert_eq!(chain.post(&tx), Posted::Unknown);
+    request.recv_timeout(Duration::from_secs(10)).checked()?;
+    peer.set(&headers)?;
+    peer.announce()?;
+    wait_for("the replacement archive to be pending", || Ok(chain.status().is_some_and(|s| s.level == Level::Unknown)))?;
+    request_announced()?;
+    assert!(chain.set_tor(true));
+    assert_eq!(chain.post_direct(&tx), Posted::Unknown);
+    release.send(()).checked()?;
+    wait_for("the Tor result while delivery is paused", || Ok(chain.problem().is_some_and(|why| why.contains("Tor did not come up"))))?;
+    assert!(chain.set_tor(false), "only the per-transaction fallback remains");
+    std::thread::sleep(RETRY_AFTER + Duration::from_millis(100));
+    assert_eq!((peer.stems()?, peer.pooled()?, public.count()?), (1, 1, 0), "no stem, API delivery or reply to a peer during reorg");
+    peer.served.limit.store(usize::MAX, Ordering::Relaxed);
+    wait_for("one deferred direct stem", || Ok(peer.stems()? == 2))?;
+    assert_eq!(bytes(peer.served.stems.lock().checked()?.last().checked()?)?, tx);
+    request_announced()?;
+    wait_for("peer requests answered again", || Ok(
+        peer.served.pool.lock().checked()?.iter().filter(|held| held.hash() == announced.hash()).count() == 2
+    ))?;
+    assert!(request.try_recv().is_err(), "the failed attempt was not retried through the API");
+    Ok(())
+}
+
+#[test]
+fn paused_outbox_keeps_results_and_uses_current_route_permission() -> TestResult {
+    let (_, live) = shared()?;
+    let (now, peers) = (Instant::now(), peers());
+    let mut outbox = Outbox::new(false);
+    let granted_tx = bytes(&Source::spend_paid(42, FEE))?;
+    let mut keys = Vec::new();
+    for tx in [bytes(&Source::spend_paid(41, FEE))?, granted_tx.clone(), bytes(&Source::spend_paid(43, FEE))?] {
+        let (_, action) = outbox.post(&tx, now, Some(live), true);
+        let Some(Do::Send { key, .. }) = action else { return Err(TestFailure::new("expected Tor stem")); };
+        keys.push(key);
+    }
+    let [failed, granted, success] = keys.as_slice() else { return Err(TestFailure::new("expected three jobs")); };
+    let fail = || Err("Tor unavailable".to_string());
+    assert!(outbox.sent(failed, fail(), now, &peers).is_none());
+    outbox.set_delivery_ready(false);
+    assert!(outbox.tor_switched(true, now, &peers).is_empty());
+    assert!(matches!(outbox.agree_direct(&granted_tx, now, &peers), (true, None)));
+    assert!(outbox.sent(granted, fail(), now, &peers).is_none());
+    assert!(outbox.sent(success, Ok(()), now, &peers).is_none());
+    assert!(outbox.tor_switched(false, now, &peers).is_empty());
+    assert!(outbox.tend(now, &peers).is_empty());
+    assert!(outbox.announced().is_empty());
+    outbox.set_delivery_ready(true);
+    let due = outbox.tend(now, &peers);
+    assert!(matches!(due.as_slice(), [Do::Stem { tx, .. }] if excess(tx)? == *granted.first().checked()?));
+    assert!(outbox.tend(now, &peers).is_empty(), "deferred stem goes only once");
+    let due = outbox.tend(now + RETRY_AFTER, &peers);
+    assert!(matches!(due.as_slice(), [Do::Send { key, fluff: false, .. }] if key == failed));
+    let due = outbox.tend(now + STEM_FOR, &peers);
+    assert!(due.iter().any(|action| matches!(action, Do::Send { key, fluff: true, .. } if key == success)));
+    assert_eq!(outbox.announced().len(), 1);
+    outbox.set_delivery_ready(false);
+    assert!(outbox.announced().is_empty(), "announced payloads also wait for the basis");
+    Ok(())
 }
 
 /// A transaction that gets into a block before any node handed it over is

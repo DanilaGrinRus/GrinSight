@@ -69,15 +69,30 @@ fn cancel_active(ctx: &Context) {
 fn open_lock(dir: &Path) -> io::Result<File> {
     check_dir(dir)?;
     let path = dir.join("download.lock");
-    if path.try_exists()? {
-        check_file(&path)?;
+    let mut options = OpenOptions::new();
+    options.read(true).write(true);
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600).custom_flags((rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK).bits() as i32);
     }
-    let lock = OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .read(true)
-        .write(true)
-        .open(path)?;
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        options.custom_flags(0x0020_0000); // FILE_FLAG_OPEN_REPARSE_POINT
+    }
+    let lock = match options.create_new(true).open(&path) {
+        Ok(first) => first,
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
+            check_file(&path)?;
+            options.create_new(false).open(&path)?
+        }
+        Err(e) => return Err(e),
+    };
+    let metadata = lock.metadata()?;
+    if !metadata.is_file() || is_redirected(&metadata) {
+        return Err(io::Error::other("unexpected update lock"));
+    }
     lock.try_lock().map_err(io::Error::other)?;
     Ok(lock)
 }
@@ -871,6 +886,17 @@ pub(crate) fn wire(app: &App, args: &Args) -> Option<Watch> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn update_cleanup_does_not_create_a_dangling_lock_target() -> io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let absent = dir.path().join("absent");
+        std::os::unix::fs::symlink(&absent, dir.path().join("download.lock"))?;
+        assert!(open_lock(dir.path()).is_err());
+        assert!(!absent.exists());
+        Ok(())
+    }
 
     #[test]
     fn update_progress_has_a_strict_size_and_known_event_types() {

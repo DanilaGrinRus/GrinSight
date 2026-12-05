@@ -121,6 +121,11 @@ pub struct Client {
 }
 
 impl Client {
+    /// A terminal stream failure. An RPC deadline does not close the link.
+    pub fn is_closed(&self) -> bool {
+        self.link.state.lock().map_or(true, |state| state.outbox.is_none())
+    }
+
     /// Starts a reader and an independent writer for the JSON-RPC streams.
     pub fn start(reader: Box<dyn Read + Send>, writer: Box<dyn Write + Send>, on_note: Box<dyn Fn(Value) + Send>) -> Arc<Client> {
         Self::start_with_interrupt(reader, writer, on_note, None)
@@ -365,7 +370,7 @@ fn read_line_bounded(reader: &mut impl BufRead, buf: &mut Vec<u8>) -> std::io::R
 }
 
 fn wipe_private_result(value: &mut Value) {
-    for field in ["mnemonic", "private_key"] {
+    for field in ["mnemonic", "private_key", "nsec"] {
         if let Some(Value::String(secret)) = value.get_mut(field) {
             secret.zeroize();
         }
@@ -398,12 +403,13 @@ fn outcome(message: &mut Value) -> Result<Value, CallError> {
 
 #[test]
 fn secret_result_is_moved_and_abandoned_results_are_cleared() -> Result<(), CallError> {
-    let mut reply = json!({"id": 1, "result": {"private_key": "test-only reply"}});
+    let mut reply = json!({"id": 1, "result": {"private_key": "test-only reply", "nsec": "test-only key"}});
     let mut result = outcome(&mut reply)?;
     assert_eq!(reply.get("result"), Some(&Value::Null));
     assert_eq!(result.get("private_key").and_then(Value::as_str), Some("test-only reply"));
     wipe_private_result(&mut result);
     assert_eq!(result.get("private_key").and_then(Value::as_str), Some(""));
+    assert_eq!(result.get("nsec").and_then(Value::as_str), Some(""));
     Ok(())
 }
 

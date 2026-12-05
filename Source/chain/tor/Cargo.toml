@@ -16,4 +16,7 @@ fly-tor-bridges = { path = "../../tor-bridges" }
 [dev-dependencies]
 getrandom = "0.2"
 
+[patch.crates-io]
+tor-chanmgr = { path = "../../transport/vendor/tor-chanmgr-0.48.0-snowflake" }
+
 [workspace]

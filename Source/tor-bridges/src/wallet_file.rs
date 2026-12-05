@@ -49,3 +49,27 @@ pub(crate) fn looks_like_a_bridge(line: &str) -> bool {
 pub(crate) fn bridge_lines(text: &str) -> impl Iterator<Item = &str> {
     text.lines().map(str::trim).filter(|line| !line.is_empty() && !line.starts_with('#'))
 }
+
+pub(crate) fn transport_name(line: &str) -> Option<&str> {
+    let mut words = line.split_ascii_whitespace();
+    let mut first = words.next()?;
+    if first.eq_ignore_ascii_case("bridge") { first = words.next()?; }
+    first.parse::<SocketAddr>().is_err().then_some(first)
+}
+
+/// A WebTunnel bridge has one HTTPS endpoint in addition to its Tor identity.
+pub(crate) fn is_webtunnel_bridge(line: &str) -> bool {
+    if !looks_like_a_bridge(line) || transport_name(line) != Some("webtunnel") {
+        return false;
+    }
+    let mut endpoints = line.split_ascii_whitespace().filter_map(|word| word.strip_prefix("url="));
+    let Some(endpoint) = endpoints.next() else { return false };
+    let Some(authority) = endpoint.strip_prefix("https://").and_then(|rest| rest.split(['/', '?', '#']).next())
+        else { return false };
+    !authority.is_empty() && !authority.contains('@') && !endpoint.contains('\\') && endpoints.next().is_none()
+        && url::Url::parse(endpoint).is_ok_and(|url| url.has_host() && url.fragment().is_none() && url.port() != Some(0))
+}
+
+pub(crate) fn uses_snowflake(text: &str) -> bool {
+    bridge_lines(text).any(|line| transport_name(line) == Some("snowflake"))
+}

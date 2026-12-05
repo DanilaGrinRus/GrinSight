@@ -1,8 +1,9 @@
 import { Theme } from "theme.slint";
 import { Btn, Card, Heading, Muted } from "parts.slint";
 import { Sheet, WalletCheckBox } from "flows.slint";
+import { CopyLink } from "wallet-header.slint";
 
-export enum ConnectionStage { idle, question, running, result, failed, confirm-direct, applying }
+export enum ConnectionStage { idle, question, running, result, partial, failed, confirm-direct, applying }
 export enum SetupStage { hidden, automatic, sync, running, success, failed, direct-notice, offline }
 
 export global ConnectionCheck {
@@ -22,6 +23,7 @@ export global ConnectionCheck {
     in property <bool> available;
     in property <bool> managed;
     in-out property <bool> open;
+    in-out property <bool> return-after-bridges;
     in property <bool> blocked;
     in property <bool> busy;
     in property <bool> direct-active;
@@ -90,6 +92,20 @@ export component LoginConnectionQuestion inherits VerticalLayout {
     if !root.first: Btn { text: @tr("Start now"); clicked => { ConnectionCheck.setup-help = false; ConnectionCheck.sync-during-check(true); } }
 }
 
+component FreshBridge inherits VerticalLayout {
+    spacing: 6px;
+    HorizontalLayout {
+        spacing: 8px;
+        Muted {
+            horizontal-stretch: 1; min-width: 0px;
+            text: @tr("Get a fresh WebTunnel or obfs4 bridge at bridges.torproject.org or from @GetBridgesBot on Telegram. Paste the full bridge line and check again.");
+            wrap: word-wrap;
+        }
+        CopyLink { label: "bridges.torproject.org"; url: "https://bridges.torproject.org/"; }
+    }
+    Btn { text: @tr("Enter a new bridge…"); clicked => { ConnectionCheck.open-bridges(); } }
+}
+
 export component ConnectionSetupCard inherits Card {
     VerticalLayout {
         spacing: 7px; padding: 12px;
@@ -113,12 +129,20 @@ export component ConnectionSetupCard inherits Card {
             font-size: 13px;
             wrap: word-wrap;
         }
+        if ConnectionCheck.setup-stage == SetupStage.success && ConnectionCheck.relay-total > 0 && ConnectionCheck.relay-answered == 0: VerticalLayout {
+            spacing: 6px;
+            Muted { text: @tr("Grin can sync. Nostr delivery is unverified. Check your Nostr relays or try a fresh bridge."); wrap: word-wrap; }
+            Btn { text: @tr("Check again"); clicked => { ConnectionCheck.begin(); } }
+            FreshBridge {}
+            Btn { text: @tr("Done"); clicked => { ConnectionCheck.dismiss-notice(); } }
+        }
         if ConnectionCheck.setup-stage == SetupStage.failed && ConnectionCheck.setup-interrupted: Muted {
             text: @tr("Check interrupted"); wrap: word-wrap;
         }
-        if ConnectionCheck.setup-stage == SetupStage.failed: Heading {
-            text: @tr("Tor did not work directly or through bridges. Work without Tor?"); wrap: word-wrap;
+        if ConnectionCheck.setup-stage == SetupStage.failed && !ConnectionCheck.setup-interrupted: Heading {
+            text: ConnectionCheck.result != "" ? ConnectionCheck.result : @tr("The Tor connection check failed."); wrap: word-wrap;
         }
+        if ConnectionCheck.setup-stage == SetupStage.failed: FreshBridge {}
         if ConnectionCheck.setup-stage == SetupStage.failed: Muted {
             text: @tr("Without Tor, Grin nodes and Nostr relays see your device's address. You can turn Tor on in Settings, under Connection."); wrap: word-wrap;
         }
@@ -224,9 +248,15 @@ export component ConnectionCheckSheet inherits Sheet {
         }
         Btn { text: ConnectionCheck.setup-stage == SetupStage.running ? @tr("Cancel") : @tr("Stop"); clicked => { ConnectionCheck.stop(); } }
     }
-    if ConnectionCheck.stage == ConnectionStage.result: VerticalLayout {
+    if ConnectionCheck.stage == ConnectionStage.result || ConnectionCheck.stage == ConnectionStage.partial: VerticalLayout {
         spacing: 8px;
         Muted { text: ConnectionCheck.result; wrap: word-wrap; }
+        if ConnectionCheck.stage == ConnectionStage.partial: VerticalLayout {
+            spacing: 6px;
+            Muted { text: @tr("Grin can sync. Nostr delivery is unverified. Check your Nostr relays or try a fresh bridge."); wrap: word-wrap; }
+            Btn { text: @tr("Check again"); clicked => { ConnectionCheck.begin(); } }
+            FreshBridge {}
+        }
         if ConnectionCheck.direct-active: Btn {
             text: @tr("Back to Tor"); kind: primary;
             clicked => { ConnectionCheck.return-tor(); }
@@ -236,15 +266,11 @@ export component ConnectionCheckSheet inherits Sheet {
     if ConnectionCheck.stage == ConnectionStage.failed: VerticalLayout {
         spacing: 8px;
         Muted { text: ConnectionCheck.result; wrap: word-wrap; }
+        FreshBridge {}
         if !ConnectionCheck.direct-active: Btn {
             text: @tr("Work directly…");
             clicked => { ConnectionCheck.ask-direct(); }
         }
-        Muted {
-            text: @tr("Bridges: bridges.torproject.org, @GetBridgesBot in Telegram, or an email to bridges@torproject.org.");
-            wrap: word-wrap;
-        }
-        Btn { text: @tr("Own bridges…"); clicked => { ConnectionCheck.open-bridges(); } }
         Muted {
             text: @tr("Without a network the wallet shows its saved balance and history.");
             wrap: word-wrap;

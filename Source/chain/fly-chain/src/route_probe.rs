@@ -28,35 +28,80 @@ fn remaining(deadline: Instant) -> Duration {
     deadline.saturating_duration_since(Instant::now())
 }
 
+fn candidates(net: Net, configured: Vec<String>, sources: Vec<Source>) -> Vec<Candidate> {
+    if !configured.is_empty() {
+        return configured.into_iter().filter_map(Candidate::configured).collect();
+    }
+    // A node's HTTPS gateway can refuse a Tor exit while native Grin P2P
+    // remains available. Use only the seed names already used by this chain.
+    let seeds: &[&str] = match net {
+        Net::Main => crate::node::MAIN_SEEDS,
+        Net::Test => crate::node::TEST_SEEDS,
+        Net::Automated => &[],
+    };
+    sources.into_iter().map(Candidate::ForeignApi)
+        .chain(seeds.iter().map(|&name| Candidate::Peer(name.to_string())))
+        .collect()
+}
+
 /// Check whether a known node can return a tip and its corresponding header
 /// over the exact Tor bridge selection in `bridges`. A configured HTTPS
 /// address uses the foreign API. A bare peer address uses a Grin handshake
 /// and GetHeaders reply. The bridge file must exist, even when empty.
 pub fn probe_node(net: Net, directory: &Path, bridges: &Path, peers: Vec<String>, within: Duration) -> bool {
+    matches!(probe_node_checked(net, directory, bridges, peers, within), Ok(true))
+}
+
+/// As `probe_node`, distinguishing an inoperable installed Android bridge
+/// program from an unanswered probe for the one-shot CLI.
+pub fn probe_node_checked(net: Net, directory: &Path, bridges: &Path, peers: Vec<String>, within: Duration) -> Result<bool, fly_chain_tor::BridgeError> {
     if net == Net::Automated || within.is_zero() || within > Duration::from_secs(300) || peers.len() > 32 {
-        return false;
+        return Ok(false);
     }
-    let Ok(file) = std::fs::File::open(bridges) else { return false };
+    let Ok(file) = std::fs::File::open(bridges) else { return Ok(false) };
     let mut chosen = String::new();
     if file.take(BRIDGES_MAX.saturating_add(1)).read_to_string(&mut chosen).is_err()
         || u64::try_from(chosen.len()).map_or(true, |length| length > BRIDGES_MAX)
-        || fly_chain_tor::TorBridges::parse(&chosen).is_err()
     {
-        return false;
+        return Ok(false);
     }
-    let Some(deadline) = Instant::now().checked_add(within) else { return false };
-    let route = Route::tor(directory.to_owned(), chosen, within);
+    let Some(deadline) = Instant::now().checked_add(within) else { return Ok(false) };
+    let Ok(parsed) = fly_chain_tor::TorBridges::parse(&chosen) else { return Ok(false) };
+    parsed.check_installed_program()?;
     let setup = accept::Setup::of(net, directory);
-    let asker = setup.asker.map(|asker| route.asker(asker));
-    let candidates = if peers.is_empty() {
-        setup.sources.into_iter().map(Candidate::ForeignApi).collect()
-    } else {
-        peers.into_iter().filter_map(Candidate::configured).collect()
+    let candidates = candidates(net, peers, setup.sources);
+    if candidates.is_empty() { return Ok(false); }
+    let route = match Route::probe_tor(directory.to_owned(), parsed, remaining(deadline)) {
+        Ok(route) => route,
+        Err(error) => {
+            eprintln!("probe-node: Tor bootstrap failed ({error})");
+            return Ok(false);
+        }
     };
-    any_ready(candidates, deadline, move |candidate| match candidate {
-        Candidate::ForeignApi(source) => asker.as_ref().is_some_and(|asker| coherent_header(asker, &source, deadline)),
-        Candidate::Peer(peer) => peer_header(net, &route, &peer, deadline),
-    })
+    let asker = setup.asker.map(|asker| route.asker(asker));
+    let ready = any_ready(candidates, deadline, move |candidate| {
+        // A freshly built circuit may lose its first endpoint connection.
+        // These probes only read public headers and repeat at most once.
+        probe_with_retry(deadline, Duration::from_secs(2), |end| match &candidate {
+                Candidate::ForeignApi(source) => asker.as_ref().is_some_and(|asker| coherent_header(asker, source, end)),
+                Candidate::Peer(peer) => peer_header(net, &route, peer, end),
+            })
+    });
+    if !ready {
+        eprintln!("probe-node: Tor ready, no Grin endpoint returned a matching header");
+    }
+    Ok(ready)
+}
+
+fn probe_with_retry(deadline: Instant, pause: Duration, mut probe: impl FnMut(Instant) -> bool) -> bool {
+    let now = Instant::now();
+    let left = deadline.saturating_duration_since(now);
+    if left.is_zero() { return false; }
+    let first = now.checked_add(fly_chain_tor::first_attempt(left, pause)).unwrap_or(deadline);
+    if probe(first) { return Instant::now() < deadline; }
+    if remaining(deadline) <= pause { return false; }
+    std::thread::sleep(pause);
+    Instant::now() < deadline && probe(deadline) && Instant::now() < deadline
 }
 
 fn any_ready<T: Send + 'static>(candidates: Vec<T>, deadline: Instant, probe: impl Fn(T) -> bool + Clone + Send + 'static) -> bool {
@@ -89,7 +134,7 @@ fn peer_header(net: Net, route: &Route, peer: &str, deadline: Instant) -> bool {
             return false;
         }
         let Ok(mut session) = Session::connect_within(route, addr, genesis, 1, 0, within) else { continue };
-        if session.request_headers(&[genesis]).ok().flatten().is_some_and(|batch| {
+        if session.request_headers_within(&[genesis], remaining(deadline)).ok().flatten().is_some_and(|batch| {
             batch.headers.first().is_some_and(|header| header.height == 1 && header.prev_hash == Hash::from_vec(&genesis))
         }) {
             return true;
@@ -109,6 +154,40 @@ fn coherent_header(asker: &Asker, source: &Source, deadline: Instant) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{Candidate, Source};
+
+    #[test]
+    fn default_probe_uses_chain_seeds_only_for_its_network_and_never_adds_them_to_own_peers() {
+        use fly_chain_headers::Net;
+        for (net, seeds) in [(Net::Main, crate::node::MAIN_SEEDS), (Net::Test, crate::node::TEST_SEEDS)] {
+            let source = Source::own("https://node.example").into_iter().collect::<Vec<_>>();
+            let defaults = super::candidates(net, Vec::new(), source.clone());
+            assert!(matches!(defaults.first(), Some(Candidate::ForeignApi(_))));
+            let names = defaults.iter().filter_map(|c| match c { Candidate::Peer(name) => Some(name.as_str()), _ => None }).collect::<Vec<_>>();
+            assert_eq!(names, seeds);
+            let custom = super::candidates(net, vec!["own.example:3400".into()], source.clone());
+            assert!(matches!(custom.as_slice(), [Candidate::Peer(name)] if name == "own.example:3400"));
+            assert!(super::candidates(net, vec!["http://invalid.example".into()], source).is_empty());
+        }
+    }
+
+    #[test]
+    fn a_bootstrapped_probe_reserves_time_for_a_second_header_check() {
+        use std::time::{Duration, Instant};
+        for (budget, first_ok, calls, expected) in [
+            (Duration::from_secs(30), false, 2, true),
+            (Duration::ZERO, false, 0, false),
+            (Duration::from_secs(30), true, 1, true),
+        ] {
+            let mut attempts = 0;
+            let overall = Instant::now() + budget;
+            let result = super::probe_with_retry(overall, Duration::ZERO, |end| {
+                attempts += 1;
+                if attempts == 1 { assert!(end < overall); } else { assert_eq!(end, overall); }
+                first_ok || attempts == 2
+            });
+            assert_eq!((attempts, result), (calls, expected));
+        }
+    }
 
     #[test]
     fn configured_foreign_api_and_p2p_candidates_keep_their_protocols() {

@@ -1,0 +1,5 @@
+# The compatibility test checks the original upstream bytes on every platform.
+vendor/goblin-bc62dd68/LICENSE text eol=lf
+vendor/goblin-bc62dd68/protocol.rs text eol=lf
+vendor/goblin-bc62dd68/sanitize.rs text eol=lf
+vendor/goblin-bc62dd68/wrapv3.rs text eol=lf

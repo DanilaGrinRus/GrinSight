@@ -9,7 +9,7 @@ GrinSight — переносная версия для Windows
   bin\grinsight-chain.exe         проверка цепи Grin и отправка транзакций (свой Tor внутри)
   bin\grinsight-mailbox.exe       доставка платежей контактам через Nostr и Tor
   bin\grinsight-onion.exe         платежи на адрес grin1 и приём на свой адрес через Tor
-  bin\lyrebird.exe          мосты Tor (obfs4, Snowflake) — программа проекта Tor, без изменений
+  bin\lyrebird.exe          мосты Tor (obfs4, Snowflake, WebTunnel) — программа проекта Tor
   data\                     появится при первом запуске: здесь лежит кошелёк
   SHA256SUMS.txt            контрольные суммы файлов этой папки
   LICENSE-GPL-3.0.txt       лицензия окна (Slint, GPLv3)

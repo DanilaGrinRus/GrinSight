@@ -10,6 +10,49 @@ const NOW: u64 = 1_700_000_000;
 
 fn err() -> std::io::Error { std::io::Error::other("board fixture") }
 
+#[test]
+fn optional_place_accepts_empty_absent_and_filled_values() -> Result<(), Box<dyn std::error::Error>> {
+    let key = Keys::generate();
+    for place in [Some(""), None, Some("Berlin")] {
+        let mut payload = serde_json::json!({"title":"Fixture","text":"Synthetic fixture","category":"sell","price":null,"tags":[]});
+        if let Some(place) = place {
+            payload.as_object_mut().ok_or_else(err)?.insert("location".into(), place.into());
+        }
+        let input: Draft = serde_json::from_value(payload)?;
+        let built = listing::build(listing::Publication {
+             key: &key, identifier: "audit", coordinate: BOARD, draft:&input, locale:"en",
+             created_at: NOW, published_at: NOW, sold:false,
+        }, &std::sync::atomic::AtomicBool::new(false));
+
+        assert!(built.is_some());
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn unavailable_relay_cannot_report_an_empty_feed() -> Result<(), Box<dyn std::error::Error>> {
+    let reserved = std::net::TcpListener::bind("127.0.0.1:0")?;
+    let port = reserved.local_addr()?.port();
+    drop(reserved);
+    let key = Keys::generate();
+    let record = EventBuilder::new(RECORD_KIND, r#"{"name":"Local","rules":"Synthetic","relays":[]}"#)
+        .tag(Tag::identifier("grinsight-board-test")).sign_with_keys(&key)?;
+    let config = Config {
+        route: Route::Direct,
+        data_dir: std::env::temp_dir().to_string_lossy().into_owned(),
+        tor_relays: Vec::new(), chat_relays: Vec::new(),
+        direct_relays: vec![format!("wss://localhost:{port}")],
+        identity: BoardIdentity {
+            public_key: key.public_key().to_hex(), record: record.as_json(),
+            revoked: vec![], identifier: "grinsight-board-test".into(),
+        },
+    };
+    let mut board = Board::start(config).await.map_err(std::io::Error::other)?;
+    let reply = board.feed(false,None).await;
+    assert!(matches!(reply, Response::Error { code:ErrorCode::Unavailable }));
+    Ok(())
+}
+
 fn draft() -> Draft {
     Draft {
         title: "Synthetic listing".into(), text: "Test text".into(), category: Category::Sell,
@@ -55,7 +98,7 @@ fn proof_binds_content_and_wallet_requisites_are_refused() -> Result<(), Box<dyn
     let mut changed = event;
     changed.content.push('.');
     assert!(listing::read(&changed,BOARD,NOW).is_none());
-    for bad in ["NPUB1Example","plain grin1synthetic","glaux3:test","grinsight:contact?v=1"] {
+    for bad in ["NPUB1Example","plain grin1synthetic","glaux3:test","GLAUX4:test","nsec1synthetic","grinsight:contact?v=1"] {
         let mut draft = draft();
         draft.title = bad.to_owned();
         assert!(listing::build(listing::Publication {
@@ -135,7 +178,9 @@ async fn direct_reader_writes_no_auth_or_tags_and_positive_ok_is_needed_for_writ
     // Exercise the actual SDK on a relay that challenges for authentication.
     let mut notices = reader.notifications();
     let query = feed_filter(&Route::Direct,BOARD,false,NOW);
-    let _ = reader.fetch_events(query,LOOK_BUDGET).await?;
+    let relay = reader.relays().await.into_values().next().ok_or_else(err)?;
+    let page = read_relay_feed(relay, query).await.ok_or_else(err)?;
+    assert!(page.is_empty());
     let sent = reading.await??;
     assert_eq!(sent.get(0).and_then(serde_json::Value::as_str),Some("REQ"));
     let filter = sent.get(2).and_then(serde_json::Value::as_object).ok_or_else(err)?;
@@ -152,6 +197,83 @@ async fn direct_reader_writes_no_auth_or_tags_and_positive_ok_is_needed_for_writ
     assert!(send(&writer,&event).await == Delivery::Accepted);
     let sent = writes.await??;
     assert_eq!(sent.get(0).and_then(serde_json::Value::as_str),Some("EVENT"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn lost_relay_ack_and_retry_store_one_listing_and_one_sealed_reply() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let (listener, address, first_writer) = open().await?;
+    let relay = tokio::spawn(async move {
+        let mut stored = BTreeMap::new();
+        let mut writes = 0;
+        while writes < 4 {
+            let (socket, _) = listener.accept().await?;
+            let Ok(mut ws) = accept_async(socket).await else { continue };
+            while let Some(Ok(frame)) = ws.next().await {
+                let Frame::Text(raw) = frame else { continue };
+                let value: serde_json::Value = serde_json::from_str(&raw)?;
+                if value.get(0).and_then(|v| v.as_str()) != Some("EVENT") { continue; }
+                let event: Event = serde_json::from_value(value.get(1).ok_or_else(err)?.clone())?;
+                event.verify()?;
+                let id = event.id;
+                writes += 1;
+                if stored.insert(id, event).is_some() {
+                    ws.send(Frame::Text(serde_json::json!(["OK", id, true, "duplicate: already stored"]).to_string().into())).await?;
+                }
+                // Drop the actual socket immediately after the write. The
+                // first submitter never receives a WebSocket close or an OK.
+                break;
+            }
+        }
+        Ok::<_, Box<dyn std::error::Error + Send + Sync>>(stored)
+    });
+    let new_writer = || async {
+        let writer = client(None);
+        writer.add_relay(format!("ws://{address}")).await?;
+        writer.connect().await;
+        writer.wait_for_connection(LOOK_BUDGET).await;
+        Ok::<_, Box<dyn std::error::Error + Send + Sync>>(writer)
+    };
+    first_writer.connect().await;
+    first_writer.wait_for_connection(LOOK_BUDGET).await;
+    let author = Keys::generate();
+    let at = Timestamp::now().as_secs();
+    let publication = || listing::build(listing::Publication {
+        key:&author, identifier:"ack-loss", coordinate:BOARD, draft:&draft(),
+        locale:"en", created_at:at, published_at:at, sold:false,
+    }, &AtomicBool::new(false)).ok_or_else(err);
+    let first = publication()?;
+    assert!(send(&first_writer, &first).await == Delivery::Unknown);
+    first_writer.shutdown().await;
+    let again = publication()?;
+    assert_eq!(again.id, first.id);
+    let second_writer = new_writer().await?;
+    assert!(send(&second_writer, &again).await == Delivery::Accepted);
+    second_writer.shutdown().await;
+    let receiver = author.public_key().to_hex();
+    let listing = listing::read(&first, BOARD, at).ok_or_else(err)?.id;
+    let reply = Message { kind:MessageKind::Text, text:"Synthetic local reply".into() };
+    let prepared = Board::prepare_reply(Key([33;32]), receiver.clone(), listing.clone(), reply.clone(), "1".repeat(32)).await;
+    let Response::Prepared { id, envelope } = prepared else { return Err(err().into()) };
+    let wrong = Board::deliver_reply(&first_writer, Keys::generate().public_key().to_hex(), id.clone(), envelope.clone()).await;
+    assert!(matches!(wrong, Response::Error { code:ErrorCode::BadRequest }));
+    for expected in [Delivery::Unknown, Delivery::Accepted] {
+        let writer = new_writer().await?;
+        let sent = Board::deliver_reply(&writer, receiver.clone(), id.clone(), envelope.clone()).await;
+        assert!(matches!(sent, Response::Sent { status, id:sent } if status == expected && sent == id));
+        writer.shutdown().await;
+    }
+    let stored = tokio::time::timeout(LOOK_BUDGET, relay).await???;
+    assert_eq!(stored.len(), 2);
+    let wrap = stored.values().find(|e| e.kind == Kind::GiftWrap).ok_or_else(err)?;
+    let mut opened = unwrap_verified_sender(&author, wrap).await?;
+    let body: PrivateReply = serde_json::from_str(&opened.rumor.content)?;
+    assert_eq!(body.listing, listing);
+    assert_eq!(body.message.text, "Synthetic local reply");
+    let second = Board::prepare_reply(Key([33;32]), receiver.clone(), listing.clone(), reply, "2".repeat(32)).await;
+    let Response::Prepared { envelope:another, .. } = second else { return Err(err().into()) };
+    let mut fresh = unwrap_verified_sender(&author, &Event::from_json(&another)?).await?;
+    assert_ne!(fresh.rumor.id(), opened.rumor.id());
     Ok(())
 }
 

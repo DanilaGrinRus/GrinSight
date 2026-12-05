@@ -207,7 +207,7 @@ impl Replay {
     }
 
     fn anchor(&self) -> Option<&Anchor> {
-        let height = crate::node::checkpoint_height(self.verifier.tip().height);
+        let height = crate::node::maturity_floor(archive_height(self.verifier.tip().height));
         self.anchors.iter().rev().find(|a| a.height <= height)
     }
 }
@@ -568,7 +568,6 @@ impl Handoff {
         } else {
             compact::State::ensure_seal(&self.history.dir)?;
         }
-        chain.protect_reorg(&compact::tail(&self.history.dir, self.history.slot));
         if self.candidate_floor.is_some() {
             let _routing = transfer::routing_guard(&self.history.root)?;
             write_routing(
@@ -1190,7 +1189,6 @@ mod tests {
             net,
             rotation_cleanup: None,
         };
-        chain.protect_reorg(&target);
         Ok((history, chain))
     }
 

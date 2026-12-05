@@ -1102,9 +1102,6 @@ impl Host {
             next.verified_relays = Some(connection::RelaySelection::new(relays.clone(), &launcher.relay, &launcher.chat_relay)
                 .ok_or_else(|| bad_params("verified relays differ from the connection check candidates"))?);
         }
-        if next.way == connection::Way::Tor && current.migration == Some(connection::Migration::UnreadableBridges) {
-            next.migration = current.migration;
-        }
         // the owner's choice about syncing stays with every new route
         next.sync_over_tor = current.sync_over_tor;
         self.install_connection(next, revision, temporary_sync)
@@ -1119,6 +1116,7 @@ impl Host {
             return Err(fail(-32049, "connection_changed", "the saved connection was changed by another window"));
         }
         let gate = self.places.tor.clone();
+        let refresh = gate.route().is_some_and(|saved| next.refreshes_check_of(&saved));
         let path_to_save = path.clone();
         let install = move || {
             let saved = connection::save(&path_to_save, &next);
@@ -1135,7 +1133,15 @@ impl Host {
             }
             saved
         };
-        let installed = wallet.runner.reconfigure_network(install).map_err(HostFail::from)?;
+        let installed = if refresh {
+            match install() {
+                Ok(()) => Ok(()),
+                // A failed save selected Pending. Stop the old helpers as for a route change.
+                Err(error) => wallet.runner.reconfigure_network(move || Err(error))?,
+            }
+        } else {
+            wallet.runner.reconfigure_network(install)?
+        };
         self.connection_on_disk = Some(connection::load(&path));
         self.connection_revision = revision;
         installed.map_err(|_| fail(-32049, "connection_io", "the connection settings could not be saved"))?;

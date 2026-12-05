@@ -1,19 +1,27 @@
 #!/bin/bash
-# GrinSight for macOS: builds the four programs for Apple silicon and Intel,
-# joins them into universal binaries, makes GrinSight.app and a .dmg in
+# GrinSight for macOS: builds the wallet and its selected helpers for the
+# architectures supported by this release, makes GrinSight.app and a .dmg in
 # dist-macos/, and runs the interface scenario against the built programs.
 # Runs on any Mac with Rust (rustup) and Xcode's command line tools, and on
-# GitHub's macOS machines (.github/workflows/macos.yml). Nothing is signed with
-# a developer identity: macOS asks once before the first start (right click →
-# Open). The binaries carry the ad-hoc signature macOS needs to run them at all.
+# GitHub's macOS machines (.github/workflows/build-macos.yml). The bundle is
+# ad-hoc signed and verified locally. Developer ID and notarization are separate.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")" && pwd)
 cd "$ROOT"
 TOOLCHAIN=${TOOLCHAIN:-1.99.1}
-TARGETS=${TARGETS:-"aarch64-apple-darwin x86_64-apple-darwin"}
 OUT="$ROOT/dist-macos"
 STAMP=$(date +%Y%m%d-%H%M)
 VER=$(awk -v field=display -f "$ROOT/package-version.awk" "$ROOT/ui/app/src/lib.rs")
+mac_target=$(awk -v field=mac -f "$ROOT/package-version.awk" "$ROOT/ui/app/src/lib.rs")
+targets=(aarch64-apple-darwin)
+archs=(arm64)
+if [[ "$mac_target" == macos-universal ]]; then
+  targets+=(x86_64-apple-darwin)
+  archs+=(x86_64)
+fi
+if [[ -n "${TARGETS:-}" && "$TARGETS" != "${targets[*]}" ]]; then
+  echo "This release requires ${targets[*]}." >&2; exit 2
+fi
 numeric_version=$(awk -v field=numeric -f "$ROOT/package-version.awk" "$ROOT/ui/app/src/lib.rs")
 bundle_version=$(awk -v field=bundle -f "$ROOT/package-version.awk" "$ROOT/ui/app/src/lib.rs")
 with_exchange=${GRINSIGHT_WITH_EXCHANGE:-0}
@@ -30,7 +38,7 @@ if [[ -n "${GRINSIGHT_RELEASE_SOURCE_TREE:-}" ]]; then
 fi
 
 rustup toolchain install "$TOOLCHAIN" --profile minimal >/dev/null
-for t in $TARGETS; do rustup target add --toolchain "$TOOLCHAIN" "$t" >/dev/null; done
+for t in "${targets[@]}"; do rustup target add --toolchain "$TOOLCHAIN" "$t" >/dev/null; done
 export RUSTUP_TOOLCHAIN=$TOOLCHAIN
 
 # The offline sets are used where they are in the tree; a configuration whose
@@ -56,7 +64,7 @@ done
 
 export CARGO_TARGET_DIR="$ROOT/target-macos"
 build() { local what=$1 dir=$2 t=$3; shift 3; local s=$SECONDS; (cd "$dir" && cargo build --release --locked -q --target "$t" "$@"); say "$what $t built in $((SECONDS - s)) s"; }
-for t in $TARGETS; do
+for t in "${targets[@]}"; do
   build host paycore/host "$t" --bin fly-paycore-host "${host_flags[@]}"
   build chain chain/fly-chain "$t"
   build mailbox transport/mailbox-nostr "$t" --bin fly-mailbox
@@ -71,8 +79,8 @@ APP="$OUT/GrinSight.app"
 mkdir -p "$APP/Contents/MacOS/bin" "$APP/Contents/Resources"
 universal() { # name, destination
   local parts=()
-  for t in $TARGETS; do parts+=("$CARGO_TARGET_DIR/$t/release/$1"); done
-  lipo -create "${parts[@]}" -output "$2"
+  for t in "${targets[@]}"; do parts+=("$CARGO_TARGET_DIR/$t/release/$1"); done
+  if (( ${#parts[@]} == 1 )); then cp "${parts[0]}" "$2"; else lipo -create "${parts[@]}" -output "$2"; fi
   chmod 755 "$2"
 }
 MACOS="$APP/Contents/MacOS"
@@ -83,6 +91,7 @@ universal fly-mailbox "$MACOS/bin/grinsight-mailbox"
 universal fly-board "$MACOS/bin/grinsight-board"
 if [[ "$with_exchange" == 1 ]]; then universal fly-exchange "$MACOS/bin/grinsight-exchange"; fi
 universal fly-onion "$MACOS/bin/grinsight-onion"
+bash "$ROOT/tools-release/macos-lyrebird.sh" "$APP" "${archs[@]}"
 
 # the icon, from the app's own picture
 ICONSET="$OUT/icon.iconset"
@@ -136,10 +145,12 @@ cp "$T/out/scenario.log" "$OUT/scenario.log"
 rm -rf "$T"
 
 codesign --verify --deep --strict "$APP"
+python3 "$ROOT/tools-release/check-webtunnel.py" "$MACOS/bin/lyrebird"
 for program in "$MACOS/grinsight" "$MACOS/bin/"*; do
-  lipo "$program" -verify_arch arm64 x86_64
+  lipo "$program" -verify_arch "${archs[@]}"
+  [[ $(lipo -archs "$program" | wc -w) -eq ${#archs[@]} ]] || { say "Unexpected architecture count: $program"; exit 1; }
 done
-DMG="$OUT/GrinSight-$VER-macos-universal.dmg"
+DMG="$OUT/GrinSight-$VER-$mac_target.dmg"
 mkdir "$OUT/image"
 ditto "$APP" "$OUT/image/GrinSight.app"
 hdiutil create -quiet -volname GrinSight -srcfolder "$OUT/image" -ov -format UDZO "$DMG"
@@ -155,6 +166,6 @@ rmdir "$mountpoint"
 if [[ -n "${GRINSIGHT_RELEASE_SOURCE_TREE:-}" ]]; then
   restore_configs
   disabled_cfgs=()
-  python3 "$ROOT/tools-release/build-record.py" record "$VER" macos-universal "$DMG"
+  python3 "$ROOT/tools-release/build-record.py" record "$VER" "$mac_target" "$DMG"
 fi
 say "done: $DMG"

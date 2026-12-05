@@ -27,8 +27,12 @@ struct Host {
 }
 impl Host {
     fn start(base: &Path, name: &str, peers: &[kit::Node]) -> TestResult<Host> {
-        let exe = std::env::var_os("FLY_AUTOMATED_HOST")
-            .checked().map_err(|error| TestFailure::new(format_args!("{}: {error}", "build fly-paycore-host-test and set FLY_AUTOMATED_HOST")))?;
+        Self::start_from("FLY_AUTOMATED_HOST", base, name, peers)
+    }
+
+    fn start_from(binary_env: &str, base: &Path, name: &str, peers: &[kit::Node]) -> TestResult<Host> {
+        let exe = std::env::var_os(binary_env).checked()
+            .map_err(|error| TestFailure::new(format_args!("set {binary_env} to the test host binary: {error}")))?;
         let mut cmd = Command::new(exe);
         cmd.arg("--profile")
             .arg(base.join(name))
@@ -145,9 +149,11 @@ fn announce(chain: &Arc<RwLock<Source>>, nodes: &[kit::Node], operators: &[Opera
     Ok(())
 }
 
-#[test]
-#[ignore = "cross-workspace test: set FLY_AUTOMATED_HOST to the local fly-paycore-host-test executable"]
-fn old_phrase_genesis_restore_and_payment() -> TestResult {
+fn with_funded_wallets(
+    label: &str,
+    payer_binary: &str,
+    run: impl FnOnce(Host, Host, &Path, &Arc<RwLock<Source>>, &[kit::Node], &[Operator]) -> TestResult,
+) -> TestResult {
     // An ordinary, legacy m/0/0/7 output was created BEFORE the archive.
     // Both that block and its source coinbase are mined and validated by Grin.
     let mut production = Source::thin(14);
@@ -179,8 +185,8 @@ fn old_phrase_genesis_restore_and_payment() -> TestResult {
     ];
     let operators = (0..5).map(|_| Operator::start()).collect::<TestResult<Vec<_>>>()?;
     announce(&source, &nodes, &operators)?;
-    let dir = kit::Temp::new("wallet-genesis-payment")?;
-    let mut payer = Host::start(&dir.0, "payer", &nodes)?;
+    let dir = kit::Temp::new(label)?;
+    let mut payer = Host::start_from(payer_binary, &dir.0, "payer", &nodes)?;
     let mut recipient = Host::start(&dir.0, "recipient", &nodes)?;
     payer.call("host.profile.restore", json!({"network":"automated","password":"fixture-only","mnemonic":mnemonic::from_entropy(&PAID_SEED).checked()?}))?;
     recipient.call(
@@ -215,6 +221,28 @@ fn old_phrase_genesis_restore_and_payment() -> TestResult {
             > 0),
         "the portable chain process obtained actual archive segments"
     );
+    run(payer, recipient, &dir.0, &source, &nodes, &operators)
+}
+
+#[test]
+#[ignore = "cross-workspace test: set FLY_AUTOMATED_HOST to the local fly-paycore-host-test executable"]
+fn old_phrase_genesis_restore_and_payment() -> TestResult {
+    with_funded_wallets("wallet-genesis-payment", "FLY_AUTOMATED_HOST",
+        |mut payer, mut recipient, _, source, nodes, operators| {
+            let prepared = payer.call("paycore.send.prepare", json!({"amount":PAYMENT.to_string()}))?;
+            let balance = payer.call("paycore.balance", json!({}))?;
+            assert_eq!(balance["reserved"], (REWARD - u64::from(FEE)).to_string());
+            payer.call("paycore.send.cancel", json!({"op":prepared["op"]}))?;
+            let balance = payer.call("paycore.balance", json!({}))?;
+            assert_eq!(balance["reserved"], "0");
+            assert_eq!(balance["spendable"], (REWARD - u64::from(FEE)).to_string());
+            manual_payment(&mut payer, &mut recipient, source, nodes, operators)
+        })
+}
+
+fn manual_payment(
+    payer: &mut Host, recipient: &mut Host, source: &Arc<RwLock<Source>>, nodes: &[kit::Node], operators: &[Operator],
+) -> TestResult {
     let intent = payer.call(
         "paycore.send.prepare",
         json!({"amount":PAYMENT.to_string()}),
@@ -224,11 +252,18 @@ fn old_phrase_genesis_restore_and_payment() -> TestResult {
         "paycore.send.finalize",
         json!({"op":(*intent.get("op").checked()?),"slate":(*reply.get("slate").checked()?)}),
     )?;
+    confirm_wallet_payment(payer, recipient, &intent["op"], &signed, source, nodes, operators)
+}
+
+fn confirm_wallet_payment(
+    payer: &mut Host, recipient: &mut Host, op: &Value, signed: &Value,
+    source: &Arc<RwLock<Source>>, nodes: &[kit::Node], operators: &[Operator],
+) -> TestResult {
     kit::wait_for("transaction received over local P2P", || Ok({
         nodes.iter().try_fold(false, |seen, n| -> TestResult<bool> { Ok(seen || n.stems()? > 0 || n.pooled()? > 0) })?
     }))?;
     let mut received = None;
-    for node in &nodes {
+    for node in nodes {
         received = node.served.stems.lock().checked()?.first().cloned();
         if received.is_none() {
             received = node.served.pool.lock().checked()?.first().cloned();
@@ -244,13 +279,118 @@ fn old_phrase_genesis_restore_and_payment() -> TestResult {
         "node received the exact signed transaction"
     );
     source.write().checked()?.mine_with(&[received]);
-    announce(&source, &nodes, &operators)?;
+    announce(source, nodes, operators)?;
     kit::wait_for("wallet recognizes its kernel in the verified block", || Ok({
-        payer.call("paycore.send.status", json!({"op":intent.get("op").checked()?}))?.get("state").checked()? == "confirmed"
+        payer.call("paycore.send.status", json!({"op":op}))?.get("state").checked()? == "confirmed"
     }))?;
     kit::wait_for("the recipient finds its output", || Ok({
         recipient.call("paycore.balance", json!({}))?.get("spendable").checked()? == &PAYMENT.to_string()
     }))?;
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires matching wallet hosts and the isolated automated Grin chain"]
+fn addressed_request_survives_receiver_restart_and_settles_once() -> TestResult {
+    with_funded_wallets("wallet-addressed-request", "FLY_AUTOMATED_HOST",
+        |mut payer, mut recipient, dir, source, nodes, operators| {
+            let address = payer.call("paycore.address", json!({}))?["slatepack"].clone();
+            let request = recipient.call("paycore.request.issue", json!({"payer":address,"amount":PAYMENT.to_string()}))?;
+            let review = payer.call("paycore.request.review", json!({"request":request["request"]}))?;
+            let approval = json!({"request":request["request"],"max_amount":review["amount"],"max_fee":review["fee"]});
+            let pay = payer.call("paycore.request.pay", approval.clone())?;
+            assert_eq!(pay["request_id"], request["request_id"]);
+            let message = json!({"slate":pay["slate"]});
+            let reopen = || -> TestResult<Host> {
+                let mut host = Host::start(dir, "recipient", nodes)?;
+                host.call("host.unlock", json!({"password":"fixture-only"}))?;
+                Ok(host)
+            };
+            drop(recipient);
+            recipient = reopen()?;
+            let first = recipient.call("paycore.request.receive", message.clone())?;
+            drop(recipient);
+            recipient = reopen()?;
+            let retry = recipient.call("paycore.request.receive", message)?;
+            assert_eq!(first["slate"], retry["slate"]);
+            let params = json!({"op":pay["op"],"slate":retry["slate"]});
+            let signed = payer.call("paycore.send.finalize", params.clone())?;
+            assert_eq!(payer.call("paycore.send.finalize", params)?["tx"], signed["tx"]);
+            confirm_wallet_payment(&mut payer, &mut recipient, &pay["op"], &signed, source, nodes, operators)?;
+            assert_eq!(payer.call("paycore.balance", json!({}))?["reserved"], "0");
+            assert_eq!(payer.call("paycore.request.pay", approval)?["op"], pay["op"]);
+            let history = payer.call("paycore.history", json!({}))?;
+            assert_eq!(history["sends"].as_array().checked()?.len(), 1);
+            println!("recipient reopened before S1 and after S2; payer sent one transaction to a Grin peer; recipient credited {PAYMENT} nanogrin; payer reserve=0");
+            Ok(())
+        })
+}
+
+#[test]
+#[ignore = "requires FLY_LEGACY_REFUND_HOST with take_back support and the current FLY_AUTOMATED_HOST"]
+fn previously_signed_refund_is_accounted_for_after_upgrade() -> TestResult {
+    use grin_core::core::{CommitWrapper, Transaction};
+
+    fn transaction(reply: &Value) -> TestResult<Transaction> {
+        let bytes = grin_util::from_hex(reply["tx"].as_str().checked()?).checked()?;
+        grin_core::ser::deserialize_default(&mut &bytes[..]).checked()
+    }
+
+    for refund_wins in [true, false] {
+        with_funded_wallets("wallet-invoice-conflict", "FLY_LEGACY_REFUND_HOST", |mut payer, mut issuer, dir, source, nodes, operators| {
+            let i1 = issuer.call("paycore.invoice.issue", json!({"amount":PAYMENT}))?;
+            let review = payer.call("paycore.invoice.review", json!({"slate":i1["slate"]}))?;
+            let i2 = payer.call("paycore.invoice.pay", json!({
+                "slate":i1["slate"], "max_amount":PAYMENT, "max_fee":review["fee"],
+            }))?;
+            let signed = issuer.call("paycore.invoice.finalize", json!({"slate_id":i1["slate_id"],"slate":i2["slate"]}))?;
+            let quote = payer.call("paycore.send.take_back", json!({"op":i2["op"],"plan":true}))?;
+            let refund = payer.call("paycore.send.take_back", json!({"op":i2["op"],"quote":quote}))?;
+            drop(payer);
+            let mut payer = Host::start(dir, "payer", nodes)?;
+            payer.call("host.unlock", json!({"password":"fixture-only"}))?;
+            kit::wait_for("upgraded payer retains one reserve", || {
+                let state = payer.call("paycore.balance", json!({}))?;
+                Ok(state["reserved"] == (REWARD - u64::from(FEE)).to_string() && state["spendable"] == "0")
+            })?;
+            let payment_tx = transaction(&signed)?;
+            let refund_tx = transaction(&refund)?;
+            let inputs: Vec<CommitWrapper> = payment_tx.inputs().into();
+            assert_eq!(inputs.len(), 1);
+            assert_eq!(Vec::<CommitWrapper>::from(refund_tx.inputs()), inputs);
+            let (winner, loser) = if refund_wins { (refund_tx, payment_tx) } else { (payment_tx, refund_tx) };
+            kit::wait_for("winning transaction arrives from the wallet over local P2P", || {
+                for node in nodes {
+                    if node.served.stems.lock().checked()?.contains(&winner)
+                        || node.served.pool.lock().checked()?.contains(&winner)
+                    {
+                        return Ok(true);
+                    }
+                }
+                Ok(false)
+            })?;
+            {
+                let mut local = source.write().checked()?;
+                local.chain.validate_tx(&winner).checked()?;
+                local.chain.validate_tx(&loser).checked()?;
+                local.mine_with(&[winner]);
+                assert!(matches!(local.chain.validate_tx(&loser),
+                    Err(grin_chain::Error::AlreadySpent(commit)) if commit == inputs[0].commitment()));
+            }
+            announce(source, nodes, operators)?;
+            let expected_in = if refund_wins { 0 } else { PAYMENT };
+            let fee: u64 = if refund_wins { &refund["fee"] } else { &review["fee"] }
+                .as_str().checked()?.parse().checked()?;
+            let remaining = REWARD - u64::from(FEE) - expected_in - fee;
+            kit::wait_for("wallets account for precisely the winner and its fee", || {
+                let a = payer.call("paycore.balance", json!({}))?;
+                let b = issuer.call("paycore.balance", json!({}))?;
+                Ok(a["spendable"] == remaining.to_string() && a["reserved"] == "0" && b["spendable"] == expected_in.to_string())
+            })?;
+            println!("refund_wins={refund_wins}: local Grin chain rejected the other transaction as AlreadySpent; payer={remaining}, issuer={expected_in}, fee={fee} nanogrin");
+            Ok(())
+        })?;
+    }
     Ok(())
 }
 

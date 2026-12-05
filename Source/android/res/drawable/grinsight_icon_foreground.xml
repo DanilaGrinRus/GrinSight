@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fit the 124 x 138 mark inside the adaptive icon and splash safe zones. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:insetLeft="24%" android:insetTop="21%"
+    android:insetRight="24%" android:insetBottom="21%">
+    <bitmap android:src="@drawable/grinsight_mark" android:gravity="fill" android:filter="true" />
+</inset>

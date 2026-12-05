@@ -88,7 +88,7 @@ pub(crate) fn build(input: Publication<'_>, cancelled: &AtomicBool) -> Option<Ev
     push("a", coordinate);
     push("t", draft.category.tag());
     push("t", "grin");
-    if let Some(location) = &draft.location {
+    if let Some(location) = draft.location.as_deref().filter(|s| !s.trim().is_empty()) {
         let safe = oneline(location, MAX_TITLE);
         if has_wallet_reference(&safe) || location.chars().count() > MAX_TITLE {
             return None;

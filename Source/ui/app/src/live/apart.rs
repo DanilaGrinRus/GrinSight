@@ -21,6 +21,8 @@ struct Open {
     id: Arc<()>,
     key: String,
     window: ChatWindow,
+    issued_read: u64,
+    applied_read: u64,
 }
 
 thread_local! {
@@ -43,16 +45,6 @@ pub(crate) enum Opened {
 /// The keys of the conversations open in windows, oldest first.
 pub(crate) fn keys() -> Vec<String> {
     OPEN.with(|o| o.borrow().iter().map(|w| w.key.clone()).collect())
-}
-
-/// Conversations shown in separate, non-minimized windows.
-pub(super) fn visible_keys() -> Vec<String> {
-    OPEN.with(|o| {
-        o.borrow().iter()
-            .filter(|w| w.window.window().is_visible() && !w.window.window().is_minimized())
-            .map(|w| w.key.clone())
-            .collect()
-    })
 }
 
 /// Whether a window may be opened for `key`, given the open ones.
@@ -117,6 +109,15 @@ pub(crate) fn open(app: &App, index: i32) -> Opened {
     show_contact(app, &window, &c);
     window.set_people(model(people()));
     let id = Arc::new(());
+    let reader = id.clone();
+    let main = app.as_weak();
+    let target_window = window.as_weak();
+    window.global::<crate::ui::ChatRead>().on_displayed(move |key, watermark| {
+        let (Some(app), Some(window)) = (main.upgrade(), target_window.upgrade()) else { return };
+        if key_of(&reader).as_deref() == Some(key.as_str()) && crate::mobile_visibility::reading_window(window.window()) {
+            super::acknowledge_display(&app, &window.global::<crate::ui::ChatRead>(), key.as_str(), watermark.as_str());
+        }
+    });
 
     let sender = id.clone();
     let target_window = window.as_weak();
@@ -137,8 +138,9 @@ pub(crate) fn open(app: &App, index: i32) -> Opened {
         let Some(app) = main.upgrade() else { return };
         if matches!(app.get_page(), 1 | 4) && app.get_sheet() == 0 && !app.get_sheet_busy() {
             // 0.4.9A: the invoice window names whom it is for
-            let shown = key_of(&asker).and_then(|key| with(|f| f.contacts.iter().find(|c| c.key == key).map(|c| c.shown.clone())));
-            app.global::<crate::ui::InvoiceFor>().set_name(shown.unwrap_or_default().into());
+            let Some(key) = key_of(&asker) else { return };
+            if !super::payment_request::for_contact(&app, &key) { return; }
+            app.set_page(1);
             app.set_sheet_error(SharedString::new());
             app.set_sheet(4);
         }
@@ -155,7 +157,11 @@ pub(crate) fn open(app: &App, index: i32) -> Opened {
     let main = app.as_weak();
     window.on_compare(move || {
         let (Some(app), Some(index)) = (main.upgrade(), contact_index(&checker)) else { return };
+        if app.get_sheet() != 0 { return; }
         app.invoke_contact_compare(index);
+        if app.get_sheet() == 6 {
+            let _ = app.show();
+        }
     });
     let checker = id.clone();
     let main = app.as_weak();
@@ -189,7 +195,7 @@ pub(crate) fn open(app: &App, index: i32) -> Opened {
     if window.show().is_err() {
         return Opened::No;
     }
-    OPEN.with(|o| o.borrow_mut().push(Open { id, key: c.key, window }));
+    OPEN.with(|o| o.borrow_mut().push(Open { id, key: c.key, window, issued_read: 0, applied_read: 0 }));
     read(app);
     Opened::New
 }
@@ -209,6 +215,9 @@ fn choose(app: &App, id: &Arc<()>, key: &str) {
         let Some(current) = open.iter_mut().find(|w| Arc::ptr_eq(&w.id, id)) else { return false };
         // Let the existing message send finish before moving to another contact.
         if current.window.get_busy() { return false; }
+        // The same window can return to this contact before an older read completes.
+        current.applied_read = current.issued_read;
+        current.window.global::<crate::ui::ChatRead>().set_watermark(SharedString::new());
         current.key = contact.key.clone();
         current.window.set_lines(model(Vec::new()));
         current.window.set_error(SharedString::new());
@@ -283,6 +292,7 @@ fn send(app: &App, window: &ChatWindow, key: String, words: String) {
         app,
         move || client.call("paycore.messages.send", json!({ "key": key, "text": words }), QUICK),
         move |app, out: Result<Value, CallError>| {
+            super::note_command(app, crate::sync::Kind::MessageSend, &out);
             if let Some(window) = target_window.upgrade() {
                 match &out {
                     Ok(_) => window.set_sent(!window.get_sent()),
@@ -320,42 +330,65 @@ pub(crate) fn read(app: &App) {
             None => forget_where(|w| &w.key == key),
         }
     }
+    let reads = begin_reads();
     spawn(
         app,
         move || {
-            keys.into_iter()
-                .filter_map(|key| {
+            reads.into_iter()
+                .filter_map(|(id, key, sequence)| {
                     let list = client.call("paycore.messages.list", json!({ "key": key }), QUICK).ok()?;
-                    Some((key, said(&list)))
+                    Some((id, key, sequence, MessageList::read(&list)?))
                 })
-                .collect::<Vec<(String, Vec<Said>)>>()
+                .collect::<Vec<_>>()
         },
         |_, all| {
-            let now = unix_now();
-            for (key, lines) in all {
-                let pays = with(|f| f.plaques.get(&key).cloned().unwrap_or_default());
-                let glaux = with(|f| f.contacts.iter().any(|c| c.key == key && c.glaux));
-                each(&key, |w| w.set_lines(model(chat_view(&lines, &pays, now, glaux))));
+            for (id, key, sequence, list) in all {
+                display(&id, &key, sequence, list);
             }
         },
     );
 }
 
-/// The messages of one answer of `paycore.messages.list`.
-pub(super) fn said(list: &Value) -> Vec<Said> {
-    list.get("messages")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .map(|m| {
-            (
-                super::text(m, "dir").as_deref() == Some("out"),
-                m.get("at").and_then(Value::as_u64).unwrap_or(0),
-                super::text(m, "text").unwrap_or_default(),
-                super::text(m, "state").unwrap_or_default(),
-            )
-        })
-        .collect()
+fn begin_reads() -> Vec<(Arc<()>, String, u64)> {
+    OPEN.with(|o| o.borrow_mut().iter_mut().map(|w| {
+        w.issued_read = w.issued_read.saturating_add(1);
+        (w.id.clone(), w.key.clone(), w.issued_read)
+    }).collect())
+}
+
+fn display(id: &Arc<()>, key: &str, sequence: u64, list: MessageList) -> bool {
+    let window = OPEN.with(|o| {
+        let mut open = o.borrow_mut();
+        let w = open.iter_mut().find(|w| Arc::ptr_eq(&w.id, id) && w.key == key)?;
+        if sequence <= w.applied_read { return None; }
+        w.applied_read = sequence;
+        Some(w.window.clone_strong())
+    });
+    let Some(window) = window else { return false };
+    let pays = with(|f| f.plaques.get(key).cloned().unwrap_or_default());
+    let glaux = with(|f| f.contacts.iter().any(|c| c.key == key && c.glaux));
+    window.set_lines(model(chat_view(&list.lines, &pays, unix_now(), glaux)));
+    super::pending_read(&window.global::<crate::ui::ChatRead>(), key, list.received);
+    true
+}
+
+pub(super) struct MessageList {
+    pub(super) lines: Vec<Said>,
+    pub(super) received: Option<u64>,
+}
+
+impl MessageList {
+    pub(super) fn read(list: &Value) -> Option<Self> {
+        let lines = list.get("messages")?.as_array()?.iter().map(|m| {
+            let out = match m.get("dir")?.as_str()? {
+                "out" => true, "in" => false, _ => return None,
+            };
+            Some((out, m.get("at")?.as_u64()?, super::text(m, "text")?, super::text(m, "state").unwrap_or_default()))
+        }).collect::<Option<Vec<_>>>()?;
+        let received = list.get("received_in_session").and_then(Value::as_u64)
+            .filter(|_| lines.iter().any(|(out, ..)| !*out));
+        Some(Self { lines, received })
+    }
 }
 
 #[cfg(test)]
@@ -375,16 +408,85 @@ mod tests {
     }
 
     #[test]
-    fn a_window_reads_messages_as_the_main_one_does() {
-        let list = json!({ "messages": [
+    fn a_window_reads_messages_as_the_main_one_does() -> Result<(), Box<dyn std::error::Error>> {
+        let mut list = json!({ "received_in_session": 17, "messages": [
             { "dir": "out", "at": 5, "text": "one", "state": "relay_accepted" },
             { "dir": "in", "at": 7, "text": "two" },
-            "not a message",
         ]});
+        let snapshot = MessageList::read(&list).ok_or("valid response")?;
         assert_eq!(
-            said(&list),
-            vec![(true, 5, "one".to_string(), "relay_accepted".to_string()), (false, 7, "two".to_string(), String::new()), (false, 0, String::new(), String::new())]
+            snapshot.lines,
+            vec![(true, 5, "one".to_string(), "relay_accepted".to_string()), (false, 7, "two".to_string(), String::new())]
         );
-        assert!(said(&json!({})).is_empty());
+        assert_eq!(snapshot.received, Some(17), "the host counter survives bounded history trimming");
+        *list.get_mut("received_in_session").ok_or("missing counter")? = Value::Null;
+        assert_eq!(MessageList::read(&list).ok_or("legacy response")?.received, None);
+        *list.pointer_mut("/messages/1").ok_or("missing second message")? = json!("not a message");
+        assert!(MessageList::read(&list).is_none());
+        assert!(MessageList::read(&json!({})).is_none());
+        assert_eq!(MessageList::read(&json!({"messages": [], "received_in_session": 7})).ok_or("empty list")?.received, None);
+        Ok(())
+    }
+
+    #[test]
+    fn a_detached_window_acknowledges_only_a_displayed_current_response() -> Result<(), Box<dyn std::error::Error>> {
+        use super::super::{apply, contact_phrase, ContactRec, ConversationSummary, View};
+        use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+        struct Windows;
+        impl slint::platform::Platform for Windows {
+            fn create_window_adapter(&self) -> Result<std::rc::Rc<dyn slint::platform::WindowAdapter>, slint::PlatformError> {
+                Ok(MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer))
+            }
+        }
+        slint::platform::set_platform(Box::new(Windows))?;
+        let app = App::new()?;
+        app.set_page(1);
+        let view = |received| View {
+            contacts_known: true,
+            contacts: ["Alice","Bob"].into_iter().map(|name| ContactRec {
+                key: name.into(), npub: String::new(), shown: name.into(), raw_name: name.into(),
+                glaux: false, needs_signed_invite: false, address: None, checked: false,
+                phrase: contact_phrase::Phrase::Unavailable,
+            }).collect(),
+            summaries: Some(vec![ConversationSummary {
+                key: "Alice".into(), count: received, last_at: 123, received: Some(received),
+            }]),
+            ..Default::default()
+        };
+        let list = |received| MessageList {
+            lines: vec![(false, 123, "displayed".into(), String::new())], received: Some(received),
+        };
+        apply(&app, view(0));
+        apply(&app, view(2));
+        assert_eq!(app.get_unread_contacts(), 2);
+        assert_eq!(open(&app, 0), Opened::New);
+        apply(&app, view(2));
+        assert_eq!(app.get_unread_contacts(), 2, "no list arrived for the open window");
+        let (id,key,first) = begin_reads().pop().ok_or("missing window")?;
+        choose(&app, &id, "Bob");
+        choose(&app, &id, "Alice");
+        assert!(!display(&id, &key, first, list(2)), "delayed result for a previous visit");
+        let (_,_,older) = begin_reads().pop().ok_or("missing older request")?;
+        let (_,_,newer) = begin_reads().pop().ok_or("missing newer request")?;
+        assert!(display(&id, &key, newer, list(1)));
+        let report_visible = |key: &str| each(key, |w| {
+            let viewport = w.global::<crate::ui::ChatRead>();
+            viewport.invoke_displayed(key.into(), viewport.get_watermark());
+        });
+        report_visible(&key);
+        assert!(!display(&id, &key, older, list(2)), "out-of-order callback cannot replace the displayed snapshot");
+        apply(&app, view(3));
+        assert_eq!(app.get_unread_contacts(), 2, "only the one displayed incoming message was acknowledged");
+        let (_,_,late) = begin_reads().pop().ok_or("missing pending request")?;
+        close_all();
+        assert_eq!(open(&app, 0), Opened::New);
+        assert!(!display(&id, &key, late, list(3)), "new window must read its own list");
+        let (id,key,current) = begin_reads().pop().ok_or("missing reopened request")?;
+        assert!(display(&id, &key, current, list(3)));
+        report_visible(&key);
+        close_all();
+        apply(&app, view(3));
+        assert_eq!(app.get_unread_contacts(), 0);
+        Ok(())
     }
 }

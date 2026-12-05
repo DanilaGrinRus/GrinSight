@@ -79,9 +79,13 @@ impl TorSet {
     }
 
     pub(crate) fn replace_route(&self, route: Route) {
-        self.temporary_sync.store(false, std::sync::atomic::Ordering::SeqCst);
-        *self.route.lock().unwrap_or_else(|error| error.into_inner()) = Some(route);
-        self.turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let mut current = self.route.lock().unwrap_or_else(|error| error.into_inner());
+        let refresh = current.as_ref().is_some_and(|saved| route.refreshes_check_of(saved));
+        *current = Some(route);
+        if !refresh {
+            self.temporary_sync.store(false, std::sync::atomic::Ordering::SeqCst);
+            self.turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
     }
 
     pub(crate) fn temporary_sync(&self) -> bool {

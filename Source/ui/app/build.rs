@@ -2,6 +2,11 @@
 use std::{collections::BTreeMap, env, error::Error, fmt::Write, fs, path::PathBuf};
 
 fn main() -> Result<(), Box<dyn Error>> {
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("android") {
+        // NativeActivity loads this library at startup. Catch an incompatible
+        // NDK/Skia pair here instead of delivering an APK that cannot open.
+        println!("cargo:rustc-link-arg-cdylib=-Wl,-z,defs");
+    }
     let config = slint_build::CompilerConfiguration::new()
         .embed_resources(slint_build::EmbedResourcesKind::EmbedFiles)
         .with_debug_info(cfg!(feature = "layout-audit"))

@@ -452,6 +452,10 @@ impl GlauxMailbox {
             _ => self.problem.as_deref(),
         }
     }
+    pub(crate) fn discovering_nearby(&self) -> bool {
+        self.calling.as_ref().is_some_and(|worker| !worker.is_finished())
+    }
+
     pub(crate) fn inbox_status(&self) -> (bool, Option<&'static str>) {
         let Ok(store) = self.shared.store.lock() else {
             return (false, Some("inbox_read_retry"));

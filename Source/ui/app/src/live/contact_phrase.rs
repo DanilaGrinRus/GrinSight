@@ -210,10 +210,20 @@ impl Session {
     }
 
     fn next(&mut self, contacts: &[ContactRec], now: Instant) -> Option<Request> {
-        if self.starting.is_some() || contacts.iter().any(|c| c.phrase == Phrase::Waiting) {
+        if self.starting.is_some() {
             return None;
         }
-        while let Some(r) = self.queue.pop_front() {
+        // A phone that went offline may leave its check pending for five
+        // minutes. A manual check of another peer has an independent nonce.
+        let waiting = contacts.iter().any(|c| c.phrase == Phrase::Waiting);
+        loop {
+            let r = if waiting {
+                let i = self.queue.iter().position(|r| r.origin == Origin::Manual
+                    && contacts.iter().any(|c| r.binding.is(c) && c.phrase != Phrase::Waiting))?;
+                self.queue.remove(i)?
+            } else {
+                self.queue.pop_front()?
+            };
             let Some(contact) = contacts.iter().find(|c| r.binding.is(c)) else { continue };
             let key = &r.binding.key;
             if let Origin::Background { received, first_word_differs } = r.origin {
@@ -241,7 +251,6 @@ impl Session {
             self.starting = Some(Request { binding: r.binding.clone(), origin: r.origin });
             return Some(r);
         }
-        None
     }
 
     pub(super) fn hint(&self, contact: &ContactRec) -> bool {
@@ -363,7 +372,13 @@ pub(super) fn pump(app: &App) {
     let Some(request) = with(|f| f.phrase_checks.next(&f.contacts, Instant::now())) else { return };
     show_row(app, &request.binding.key);
     let target = request.binding.key.clone();
-    spawn(app, move || client.call("paycore.contacts.compare", json!({ "key": target }), QUICK), move |app, result| {
+    let expected = address(&request.binding.address).ok().as_ref().and_then(key_of_address);
+    let Some(expected) = expected else {
+        with(|f| f.phrase_checks.starting = None);
+        show_row(app, &target);
+        return;
+    };
+    spawn(app, move || client.call("paycore.contacts.compare", json!({ "key": target, "expected_address": hex(&expected) }), QUICK), move |app, result| {
         let phase = match result {
             Ok(reply) => Phrase::received(reply.get("check")),
             Err(_) => Phrase::Unavailable,
@@ -417,10 +432,11 @@ mod tests {
         assert!(session.next(&contacts, now).is_none(), "one RPC in flight");
         session.starting = None;
         second.phrase = Phrase::Waiting;
-        assert!(session.next(&[first.clone(), second.clone(), third.clone()], now).is_none(), "host check in progress");
+        assert_eq!(session.next(&[first.clone(), second.clone(), third.clone()], now).ok_or("manual check independent of busy peer")?.binding.key, third.key);
+        session.starting = None;
         assert_eq!(session.next(&contacts, now).ok_or("scheduled check")?.binding.key, second.key);
         session.starting = None;
-        assert_eq!(session.next(&contacts, now).ok_or("scheduled check")?.binding.key, third.key);
+        assert!(session.next(&contacts, now).is_none());
         Ok(())
     }
 

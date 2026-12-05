@@ -108,6 +108,7 @@ fn no_answer_is_a_timeout_and_a_late_answer_is_dropped() -> TestResult {
         reply(w, req.get("id").checked()?, json!("late"))
     })?;
     assert_eq!(client.call("slow", json!({}), Duration::from_millis(50)), Err(CallError::Timeout));
+    assert!(!client.is_closed());
     // The next call gets its own answer, not the late one.
     assert_eq!(client.call("next", json!({}), WAIT).checked()?, json!("late"));
     assert!(client.link.state.lock().checked()?.pending.is_empty());
@@ -194,6 +195,7 @@ fn when_the_host_goes_every_waiting_call_ends() -> TestResult {
     assert_eq!(waiting.join().checked()?, Err(CallError::Gone));
     drop(to_host_r);
     assert_eq!(client.call("y", json!({}), WAIT), Err(CallError::Gone));
+    assert!(client.is_closed());
     Ok(())
 }
 

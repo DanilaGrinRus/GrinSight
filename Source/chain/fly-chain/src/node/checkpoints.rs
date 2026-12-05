@@ -2,10 +2,32 @@
 use super::{archive_height, Node, Tip, View};
 use crate::bootstrap;
 use serde_json::{json, Map, Value};
-use std::io;
+use std::io::{self, Write};
 use std::path::Path;
 use std::sync::mpsc::SyncSender;
 use std::time::Instant;
+
+fn header_recovery(opened: fly_chain_headers::chain::Opened) -> Option<Value> {
+    let tail = opened.tail?;
+    Some(json!({
+        "last_accepted_height": tail.last_accepted,
+        "expected_height": tail.last_accepted.checked_add(1),
+        "header_height": tail.header_height,
+        "reason": format!("{:?}", tail.reason),
+        "cut_bytes": opened.cut_bytes
+    }))
+}
+
+/// One local diagnostic, written only after an actual repair. Never read as chain state.
+pub(super) fn save_header_recovery(dir: &Path, opened: fly_chain_headers::chain::Opened) -> io::Result<()> {
+    let Some(report) = header_recovery(opened) else { return Ok(()); };
+    let mut stage = tempfile::NamedTempFile::new_in(dir)?;
+    serde_json::to_writer(&mut stage, &report)?;
+    stage.write_all(b"\n")?;
+    stage.as_file().sync_all()?;
+    stage.persist(dir.join("last-header-recovery.json")).map_err(|e| e.error)?;
+    fly_chain_headers::chain::sync_directory(dir)
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum WaypointState {
@@ -101,7 +123,7 @@ impl Node {
         let chain = &self.chain;
         let archive = archive_height(chain.tip().height);
         let transfer = self.transfer_status()?;
-        let selected = self.current_view(0, 0).wallet_status().selected.is_some();
+        let selected = self.current_view().wallet_status().selected.is_some();
         let (height, created, kind, reason) = if self.point.autonomous() {
             let reason = match transfer.get("state").and_then(Value::as_str) {
                 Some("ready") if selected => None,
@@ -138,7 +160,9 @@ impl Node {
                 .and_then(|h| u64::try_from(h.timestamp.timestamp()).ok());
             (Some(archive), created, "extended", reason)
         };
-        let origin = if self.point.autonomous() {
+        let origin = if self.point == crate::PointKind::ZeroRisk {
+            "zerorisk"
+        } else if self.point.autonomous() {
             "genesis"
         } else if self.point == crate::PointKind::Own {
             "own"
@@ -188,7 +212,7 @@ impl Node {
             Some("status") => {
                 if self.phases.waiting_for_wallet() {
                     if let Some(cursor) = data.get("wallet_ready_at").filter(|v| !v.is_null()) {
-                        let view = self.current_view(0, 0);
+                        let view = self.current_view();
                         let status = view.wallet_status();
                         if !status.provisional && status.selected.is_some_and(|tip| *cursor == json!([tip.height,tip.hash])) {
                             self.phases.wallet_ready(view.peers, self.tip.sync_bytes.load(std::sync::atomic::Ordering::Relaxed));
@@ -198,6 +222,17 @@ impl Node {
                 let mut status = self.export_status()?;
                 if let Some(obj) = status.as_object_mut() {
                     obj.insert("sync_phases".into(), self.phases.report());
+                    obj.insert("archive_storage_error".into(), json!(self.archive_storage_error));
+                    if let Some(report) = header_recovery(self.opened_headers) {
+                        obj.insert("header_recovery".into(), report);
+                    }
+                    let mut gpu = self.gpu_point.report(&self.chain);
+                    if self.gpu_point.configured() {
+                        if let Some(details) = gpu.as_object_mut() {
+                            details.insert("archive_bound".into(), json!(self.gpu_archive_bound()));
+                        }
+                    }
+                    obj.insert("gpu_point".into(), gpu);
                     if let Some(sampled) = sampled_history_report(self.point, self.past) {
                         obj.insert("sampled_history".into(), sampled);
                     }
@@ -231,7 +266,7 @@ impl Node {
                     return Err("no GSHP1 history proof for the active starting point".into());
                 }
                 self.tend_accept(Instant::now());
-                let view = self.current_view(0, 0);
+                let view = self.current_view();
                 let expected = view
                     .wallet_status()
                     .selected
@@ -309,6 +344,18 @@ impl Node {
 /// The genesis verifier has not handed its committed point to the chain yet.
 pub(super) fn pending_status(request: &str, view: &View) -> Result<String, String> {
     let request: Value = serde_json::from_str(request).map_err(|_| "invalid checkpoint request")?;
+    if view.gpu_basis_pending {
+        let reason = view.problem.as_deref().unwrap_or("waiting for the ZeroRisk point");
+        if request.get("action").and_then(Value::as_str) != Some("status") {
+            return Err(reason.into());
+        }
+        let gpu = match view.gpu_replay_height {
+            Some(height) => json!({"state":"replaying","height":height}),
+            None => json!({"state":"waiting","error":reason}),
+        };
+        return Ok(json!({"origin":"gpu_point","height":null,"export_kind":null,
+            "export_reason":"gpu_pending","gpu_point":gpu}).to_string());
+    }
     if request.get("action").and_then(Value::as_str) != Some("status") {
         return Err("verifying headers from genesis".into());
     }

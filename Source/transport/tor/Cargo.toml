@@ -4,7 +4,10 @@ version = "0.1.0"
 edition = "2021"
 publish = false
 
-# Isolated native integration; it is not yet linked into the wallet or Nostr.
+# Standalone Cargo workspace for the native Tor client shared by the transports.
+[patch.crates-io]
+tor-chanmgr = { path = "../vendor/tor-chanmgr-0.48.0-snowflake" }
+
 [workspace]
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]

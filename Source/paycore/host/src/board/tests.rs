@@ -4,29 +4,7 @@ use crate::checked::{Checked, TestFailure, TestResult};
 use fly_paycore_board_pipe::Category;
 use zeroize::Zeroizing;
 
-fn fixture(route: crate::connection::Route) -> TestResult<(tempfile::TempDir, Places, Secrets)> {
-    let home = tempfile::tempdir().checked()?;
-    let places = Places {
-        profile: home.path().join("profile"),
-        guard_root: home.path().join("guard"),
-        previous_guard_root: None,
-        nostr: None,
-        chain: None,
-        onion: None,
-        device_key: None,
-        tor: crate::chain::TorSet::managed(route),
-    };
-    let secrets = Secrets {
-        network: crate::profile::Network::Automated,
-        seed: Zeroizing::new(Vec::new()),
-        root: Zeroizing::new([7; 32]),
-        guard_wrap: Zeroizing::new([8; 32]),
-        instance: [9; 16],
-        account: 0,
-        backup_pending: false,
-    };
-    Ok((home, places, secrets))
-}
+use crate::module_file::fixture;
 
 fn success<T>(result: Result<T, HostFail>) -> TestResult<T> {
     result.map_err(|error| TestFailure::new(error.kind))
@@ -78,6 +56,153 @@ fn own(id: &str, author: &str, time: u64) -> TestResult<Own> {
     serde_json::from_value(data).checked()
 }
 
+#[test]
+fn uncertain_publication_uses_same_identity_and_event_inputs_after_restart() -> TestResult {
+    let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
+    let token = Some("001a".to_owned());
+    let mut service = Service::new(&places, &secrets);
+    let first = success(service.publish_draft(draft(), "en".into(), token.clone(), true, true))?;
+    let id = first.get("id").and_then(Value::as_str).checked()?.to_owned();
+    let (_, initial) = service.queued.take().checked()?;
+    let mut listing = service.saved.own.get(&id).checked()?.view.clone();
+    listing.event_id = "3".repeat(64);
+    service.published(&id, Edit::Publish, listing.clone(), Delivery::Unknown, None);
+    drop(service);
+    let mut restored = Service::new(&places, &secrets);
+    let again = success(restored.publish_draft(draft(), "en".into(), token.clone(), true, true))?;
+    assert_eq!(again.get("id"), first.get("id"));
+    assert_eq!(restored.saved.own.len(), 1);
+    let (_, repeated) = restored.queued.take().checked()?;
+    // Same key, identifier, published_at, locale, data and routing consent.
+    assert!(serde_json::to_value(initial).checked()? == serde_json::to_value(repeated).checked()?);
+    restored.published(&id, Edit::Publish, listing, Delivery::Accepted, None);
+    drop(restored);
+    let mut restored = Service::new(&places, &secrets);
+    let accepted = success(restored.publish_draft(draft(), "en".into(), token.clone(), true, true))?;
+    assert_eq!(accepted.pointer("/activity/state").and_then(Value::as_str), Some("accepted"));
+    assert!(restored.queued.is_none());
+    let mut changed = draft();
+    changed.title.push('!');
+    assert!(restored.publish_draft(changed, "en".into(), token, true, true).is_err());
+    Ok(())
+}
+
+#[test]
+fn uncertain_reply_reopens_with_one_envelope_and_one_recipient_notification() -> TestResult {
+    let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
+    let mut sender = Service::new(&places, &secrets);
+    let listing = "a".repeat(64);
+    let author = "b".repeat(64);
+    let peer = "c".repeat(64);
+    let rumor = "d".repeat(64);
+    let outer = "e".repeat(64);
+    let envelope = "test-sealed-envelope";
+    sender.saved.favorites.insert(listing.clone(), Favorite {
+        view:view(&listing, &author, now()), key:Key([33;32]), messages:Vec::new(),
+    });
+    let message = Message { kind:MessageKind::Text, text:"Local reply".into() };
+    sender.response(Job::PrepareReply {
+        id:listing.clone(), thread:author.clone(), message:message.clone(), ticket:"first".into(), direct_confirmed:true,
+    }, Response::Prepared { id:outer.clone(), envelope:envelope.into() });
+    let (job, request) = sender.queued.take().checked()?;
+    assert!(matches!(request, Request::DeliverReply { envelope: ref body, .. } if body == envelope));
+    sender.response(job, Response::Sent { id:outer.clone(), status:Delivery::Unknown });
+    assert_eq!(sender.activity.as_ref().checked()?.state, "unknown");
+    drop(sender);
+
+    let mut reopened = Service::new(&places, &secrets);
+    let unknown_page = success(reopened.thread(&json!({"id":listing})))?;
+    assert_eq!(unknown_page.pointer("/threads/0/messages/0/delivery"), Some(&json!("unknown")));
+    assert!(!unknown_page.to_string().contains(envelope));
+    reopened.retry_reply(&listing, &author, message.kind, Some(&message.text), "retry", true).checked()?;
+    let (job, repeated) = reopened.queued.take().checked()?;
+    assert!(matches!(repeated, Request::DeliverReply { envelope: ref body, .. } if body == envelope));
+    reopened.response(job, Response::Sent { id:outer.clone(), status:Delivery::Accepted });
+    assert_eq!(reopened.activity.as_ref().checked()?.state, "accepted");
+    drop(reopened);
+    let mut sender = Service::new(&places, &secrets);
+    let page = success(sender.thread(&json!({"id":listing})))?;
+    let rows = page.pointer("/threads/0/messages").and_then(Value::as_array).checked()?;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(page.pointer("/threads/0/messages/0/delivery"), Some(&json!("accepted")));
+    assert!(sender.retry_reply(&listing,&author,message.kind,Some(&message.text),"new",true).is_none());
+
+    let (_receiver_home, other_places, other_secrets) = fixture(crate::connection::Route::pending(1))?;
+    let mut receiver = Service::new(&other_places, &other_secrets);
+    receiver.saved.own.insert(listing.clone(), own(&listing, &author, now())?);
+    assert!(receiver.response(Job::Inbox { id:listing.clone() }, incoming(&listing,&peer,&rumor,&outer)).is_some());
+    drop(receiver);
+    let mut receiver = Service::new(&other_places, &other_secrets);
+    assert!(receiver.response(Job::Inbox { id:listing.clone() }, incoming(&listing,&peer,&rumor,&outer)).is_none());
+    assert_eq!(receiver.saved.unseen(), 1);
+    assert_eq!(receiver.saved.own.get(&listing).checked()?.threads.get(&peer).checked()?.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn unknown_reply_without_a_reusable_envelope_cannot_create_a_second_message() -> TestResult {
+    let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
+    let mut board = Service::new(&places, &secrets);
+    let listing = "a".repeat(64);
+    let author = "b".repeat(64);
+    let mut row = json!({"id":"f".repeat(64), "kind":"text", "text":"original",
+        "incoming":false, "delivery":"unknown", "created_at":now()});
+    for expired in [false, true] {
+        if expired {
+            let fields = row.as_object_mut().checked()?;
+            fields.insert("created_at".into(), json!(now().saturating_sub(fly_paycore_board_pipe::REPLY_WINDOW + 1)));
+            fields.insert("retry_envelope".into(), json!("expired"));
+        }
+        board.saved.favorites.insert(listing.clone(), Favorite { view:view(&listing,&author,now()),
+            key:Key([3;32]), messages:vec![serde_json::from_value(row.clone()).checked()?] });
+        let result = board.retry_reply(&listing,&author,MessageKind::Text,Some("original"),"retry",true).checked()?;
+        assert_eq!(result.pointer("/activity/state"), Some(&json!("unknown")));
+        assert!(board.queued.is_none());
+        assert!(board.retry_reply(&listing,&author,MessageKind::Text,Some("another"),"new",true).is_none());
+    }
+    Ok(())
+}
+
+#[test]
+fn sealed_reply_cannot_leave_the_host_after_snapshot_write_failure() -> TestResult {
+    let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
+    let mut board = Service::new(&places, &secrets);
+    let listing = "a".repeat(64);
+    let author = "b".repeat(64);
+    board.saved.favorites.insert(listing.clone(), Favorite {
+        view:view(&listing, &author, now()), key:Key([3;32]), messages:Vec::new(),
+    });
+    board.damaged = true;
+    let message = Message { kind:MessageKind::Text, text:"Local reply".into() };
+    board.response(Job::PrepareReply {
+        id:listing.clone(), thread:author.clone(), message, ticket:"first".into(), direct_confirmed:true,
+    }, Response::Prepared { id:"f".repeat(64), envelope:"sealed".into() });
+    assert!(board.queued.is_none());
+    assert!(board.saved.favorites.get(&listing).checked()?.messages.is_empty());
+    Ok(())
+}
+
+#[test]
+fn freeing_a_favorite_requires_confirmation_and_survives_restart() -> TestResult {
+    let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
+    let mut service = Service::new(&places, &secrets);
+    let id = "a".repeat(64);
+    let listing = view(&id, &"b".repeat(64), now());
+    service.feed.first_mut().checked()?.push(listing);
+    let (_, _, candidate) = success(service.peer_for(&id, None))?;
+    assert!(service.saved.favorites.is_empty(), "preparing the key before validating a reply must not consume a slot");
+    assert!(Service::new(&places, &secrets).saved.favorites.is_empty());
+    let mut saved = service.saved.clone();
+    saved.favorites.insert(id.clone(), candidate.checked()?);
+    success(service.store(saved))?;
+    assert!(service.forget(&json!({"id":id})).is_err());
+    assert_eq!(service.saved.favorites.len(),1);
+    success(service.forget(&json!({"id":id, "confirmed":true})))?;
+    drop(service);
+    assert!(Service::new(&places, &secrets).saved.favorites.is_empty());
+    Ok(())
+}
+
 fn incoming(id: &str, sender: &str, message_id: &str, outer_id: &str) -> Response {
     Response::Incoming {
         id: message_id.into(),
@@ -113,16 +238,26 @@ fn consent_gates_module_and_outlives_restart_without_enabling_other_routes() -> 
     assert!(service.config().is_none());
     assert_eq!(service.status().get("phase").and_then(Value::as_str), Some("consent"));
     assert!(service.configure(&json!({"direct_allowed":true})).is_err());
-    assert!(!service.saved.direct_allowed);
+    assert!(!service.direct_grant.allowed());
     // Persist the explicit grant while isolated from any helper launch.
     service.program = None;
     success(service.configure(&json!({"direct_allowed":true,"confirmed":true})))?;
     let mut reopened = Service::new(&places, &secrets);
-    assert!(reopened.saved.enabled && reopened.saved.direct_allowed);
+    assert!(reopened.saved.enabled && reopened.direct_grant.allowed());
+    let installed = reopened.file.as_ref().checked()?;
+    let mut legacy = serde_json::to_value(&reopened.saved).checked()?;
+    legacy.as_object_mut().checked()?.insert("direct_allowed".into(), json!(true));
+    installed.save(&legacy).checked()?;
+    let snapshot = std::fs::read(installed.directory().join("state.bin")).checked()?;
     reopened.program = None;
     success(reopened.configure(&json!({"enabled":false})))?;
     let disabled = Service::new(&places, &secrets);
-    assert!(!disabled.saved.enabled && !disabled.saved.direct_allowed);
+    assert!(!disabled.saved.enabled && !disabled.direct_grant.allowed());
+    let installed = disabled.file.as_ref().checked()?;
+    std::fs::write(installed.directory().join("state.bin"), snapshot).checked()?;
+    let restored = Service::new(&places, &secrets);
+    assert!(restored.saved.enabled);
+    assert!(!restored.direct_grant.allowed());
     Ok(())
 }
 
@@ -176,14 +311,58 @@ fn discard_cross_listing_reply_before_delivering_a_valid_incoming_message() -> T
     let mine = success(service.feed(&json!({"view":"mine"})))?;
     assert_eq!(mine.pointer("/my_listings/0/unseen"), Some(&json!(1)));
     assert!(service.seen(&json!({"id":id})).is_err());
-    assert_eq!(success(service.seen(&json!({"id":id,"thread":sender})))?, json!({"unseen":0}));
-    assert_eq!(service.status().get("unseen"), Some(&json!(0)));
-    // a listing whose owner does not want to hear of replies counts none
+    assert!(service.seen(&json!({"id":id,"thread":sender})).is_err());
+    // A second message arrived after the displayed page was read.
     let third = "2".repeat(64);
     assert!(service.response(Job::Inbox { id:id.clone() }, incoming(&id, &sender, &third, &third)).is_some());
+    assert_eq!(success(service.seen(&json!({"id":id,"thread":sender,"messages":[second]})))?, json!({"unseen":1}));
     assert_eq!(service.status().get("unseen"), Some(&json!(1)));
     service.saved.own.get_mut(&id).checked()?.notifications = false;
     assert_eq!(service.status().get("unseen"), Some(&json!(0)));
+    Ok(())
+}
+
+#[test]
+fn full_archive_keeps_slots_for_active_listings_and_favorites() -> TestResult {
+    let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
+    let mut service = Service::new(&places, &secrets);
+    let author = "a".repeat(64);
+    for i in 0..MAX_ARCHIVE + MAX_ACTIVE {
+        let id = format!("{i:064x}");
+        let mut item = own(&id, &author, now())?;
+        item.archived = i >= MAX_ACTIVE;
+        service.saved.own.insert(id, item);
+    }
+    for i in 1000..1000 + MAX_FAVORITES {
+        let id = format!("{i:064x}");
+        service.saved.favorites.insert(id.clone(), Favorite {
+            view:view(&id, &author, now()), key:Key([12;32]), messages:vec![],
+        });
+    }
+    let mut time = service.next_inbox;
+    let mut active = BTreeSet::new();
+    let mut favorites = BTreeSet::new();
+    let mut archive = BTreeSet::new();
+    // Five complete schedules cover every live listing within 70 seconds.
+    for _ in 0..35 {
+        let (Job::Inbox { id }, _) = service.next_inbox_job(time).checked()? else {
+            return Err(TestFailure::new("expected an inbox poll"));
+        };
+        if service.saved.favorites.contains_key(&id) { favorites.insert(id); }
+        else if service.saved.own.get(&id).checked()?.archived { archive.insert(id); }
+        else { active.insert(id); }
+        assert!(service.next_inbox_job(time).is_none());
+        time = time.checked_add(Duration::from_secs(2)).checked()?;
+    }
+    assert_eq!((active.len(), favorites.len(), archive.len()), (MAX_ACTIVE, 10, 5));
+    // A full feed can have over thirty slow pages. Both kinds of work must continue.
+    for _ in 0..3 {
+        service.next_inbox = Instant::now();
+        service.page = Some((false, PAGE_SIZE));
+        assert!(matches!(service.next_job(), Some((Job::Inbox { .. }, _))));
+        service.next_inbox = Instant::now();
+        assert!(matches!(service.next_job(), Some((Job::Feed { first:false, .. }, _))));
+    }
     Ok(())
 }
 
@@ -209,7 +388,8 @@ fn favorite_reply_authentication_stays_pinned_to_the_listing_author() -> TestRes
     let saved = success(service.feed(&json!({"view":"favorites"})))?;
     assert_eq!(saved.pointer("/favorites/0/unseen"), Some(&json!(1)));
     assert!(service.seen(&json!({"id":id,"thread":outsider})).is_err());
-    assert_eq!(success(service.seen(&json!({"id":id})))?, json!({"unseen":0}));
+    assert!(service.seen(&json!({"id":id,"thread":outsider,"messages":[message]})).is_err());
+    assert_eq!(success(service.seen(&json!({"id":id,"messages":[message]})))?, json!({"unseen":0}));
     Ok(())
 }
 
@@ -221,7 +401,7 @@ fn an_unconfirmed_withdrawal_is_kept_until_both_writes_are_accepted() -> TestRes
     let author = "b".repeat(64);
     let first = now();
     service.saved.own.insert(id.clone(), own(&id, &author, first)?);
-    service.activity = Some(Activity { id:id.clone(), action:"withdraw", state:"working" });
+    service.activity = Some(Activity { id:id.clone(), action:"withdraw", state:"working", ticket:None });
     let mut sold = view(&id,&author,first.saturating_add(1));
     sold.sold = true;
     service.published(&id, Edit::Withdraw, sold.clone(), Delivery::Accepted, Some(Delivery::Unknown));
@@ -235,13 +415,35 @@ fn an_unconfirmed_withdrawal_is_kept_until_both_writes_are_accepted() -> TestRes
     assert_eq!(entry.view.created_at,sold.created_at);
     let mut sold = sold;
     sold.created_at = sold.created_at.saturating_add(2);
-    reopened.activity = Some(Activity { id:id.clone(), action:"withdraw", state:"working" });
+    reopened.activity = Some(Activity { id:id.clone(), action:"withdraw", state:"working", ticket:None });
     reopened.published(&id, Edit::Withdraw, sold.clone(), Delivery::Accepted, None);
     assert!(!reopened.saved.own.get(&id).checked()?.archived);
     assert_eq!(reopened.activity.as_ref().checked()?.state,"unknown");
     sold.created_at = sold.created_at.saturating_add(2);
     reopened.published(&id, Edit::Withdraw, sold, Delivery::Accepted, Some(Delivery::Accepted));
     assert!(reopened.saved.own.get(&id).checked()?.archived);
+    Ok(())
+}
+
+#[test]
+fn a_replaced_board_process_releases_its_request_without_repeating_an_ambiguous_write() -> TestResult {
+    let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
+    let mut service = Service::new(&places, &secrets);
+    let id = "a".repeat(64);
+    service.activity = Some(Activity { id:id.clone(), action:"withdraw", state:"working", ticket:None });
+    service.in_flight = Some(Job::Edit { id:id.clone(), edit:Edit::Withdraw });
+    service.connection_lost();
+    assert!(matches!(service.process, Process::Failed(_)));
+    assert!(service.in_flight.is_none() && service.queued.is_none());
+    assert_eq!(service.activity.as_ref().checked()?.state, "unknown");
+    // A background read that dies before a queued user write must not cancel that write.
+    service.in_flight = Some(Job::Inbox { id:id.clone() });
+    service.queued = Some((Job::Done, Request::Done { id:id.clone() }));
+    service.activity = Some(Activity { id, action:"withdraw", state:"working", ticket:None });
+    service.connection_lost();
+    assert!(service.in_flight.is_none());
+    assert!(service.next_job().is_some());
+    assert_eq!(service.activity.as_ref().checked()?.state, "working");
     Ok(())
 }
 
@@ -257,7 +459,7 @@ fn pausing_abandons_ephemeral_work_and_clears_both_feed_scopes() -> TestResult {
     service.pending_done.push_back(id.clone());
     service.in_flight = Some(Job::Done);
     service.queued = Some((Job::Done,Request::Done { id:id.clone() }));
-    service.activity = Some(Activity { id,action:"withdraw",state:"working" });
+    service.activity = Some(Activity { id,action:"withdraw",state:"working",ticket:None });
     service.pause();
     assert!(service.feed.iter().all(Vec::is_empty));
     assert!(service.in_flight.is_none() && service.queued.is_none() && service.page.is_none());
@@ -301,6 +503,7 @@ fn board_host_replies_are_bounded_and_offer_a_cursor_for_remaining_content() -> 
         incoming: true,
         created_at,
         delivery: None,
+        retry_envelope: None,
         reviewed: false,
         unseen: false,
     }).collect();

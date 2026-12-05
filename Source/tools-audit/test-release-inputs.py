@@ -26,6 +26,19 @@ build = load(HERE.parent / "tools-release/build-record.py")
 
 
 class ReleaseInputs(unittest.TestCase):
+    def test_offline_preparation_syncs_the_shipped_chain_lock(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            destination = Path(temporary) / "vendor"
+            def run(cmd, *, cwd, env, check):
+                self.assertIn("--offline", cmd)
+                self.assertIn("--locked", cmd)
+                self.assertEqual(env["CARGO_NET_OFFLINE"], "true")
+                self.assertIn(str(vendor.SOURCE / "chain/fly-chain/Cargo.toml"), cmd)
+                Path(cmd[-1]).mkdir()
+            with patch.object(vendor.subprocess, "run", side_effect=run):
+                vendor.prepare(destination, vendor.GROUPS["vendor-crates"], {}, offline=True)
+            self.assertTrue(destination.is_dir())
+
     def test_complete_fingerprint_binds_extra_packages_in_the_transfer(self):
         with tempfile.TemporaryDirectory() as temporary:
             cache = Path(temporary)
@@ -89,6 +102,20 @@ class ReleaseInputs(unittest.TestCase):
             ])
             with self.assertRaises(FileExistsError):
                 build.write_record(tree, "0.4.8", "macos-universal", path)
+
+    def test_record_version_must_match_the_reviewed_wallet(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "ui/app/src/lib.rs"
+            source.parent.mkdir(parents=True)
+            source.write_text('pub const APP_VERSION: &str = "0.5.1";\n', encoding="utf-8")
+            asset = root / "GrinSight-0.5.0-windows-x64-portable.exe"
+            asset.write_bytes(b"local build fixture")
+            argv = ["build-record", "record", "0.5.0", "windows-x64", str(asset)]
+            with patch.object(build, "SOURCE", root), patch.object(build, "reviewed_tree", return_value="a"*40), \
+                 patch("sys.argv", argv), redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                build.main()
+            self.assertFalse(asset.with_name(asset.name + ".build.txt").exists())
 
 
 if __name__ == "__main__":

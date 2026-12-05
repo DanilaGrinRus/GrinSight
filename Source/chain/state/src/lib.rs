@@ -29,6 +29,9 @@ pub mod blocks;
 pub mod chunks;
 pub mod mmr;
 pub mod store;
+#[cfg(all(test, feature = "testkit"))]
+#[path = "../../../test-support/checked.rs"]
+mod checked;
 #[cfg(feature = "testkit")]
 pub mod testkit;
 

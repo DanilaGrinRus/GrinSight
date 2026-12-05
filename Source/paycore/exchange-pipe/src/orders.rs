@@ -153,18 +153,18 @@ pub struct OrderStatus {
     pub remaining: Amount,
 }
 
-fn valid_fill(intent: &OrderIntent, fill: &Fill) -> bool {
+fn valid_fill(market: &str, side: Side, price: Amount, fill: &Fill) -> bool {
     fill.id > 0
-        && fill.market == intent.market
-        && fill.side == intent.side
+        && fill.market == market
+        && fill.side == side
         && fill.qty.is_positive()
-        && price_within(intent.side, fill.price, intent.price)
+        && price_within(side, fill.price, price)
 }
 
-fn fill_sum(intent: &OrderIntent, fills: &[Fill]) -> Option<Amount> {
+fn fill_sum(market: &str, side: Side, price: Amount, fills: &[Fill]) -> Option<Amount> {
     let mut seen = BTreeSet::new();
     fills.iter().try_fold(Amount::ZERO, |sum, fill| {
-        if valid_fill(intent, fill) && seen.insert(fill.id) {
+        if valid_fill(market, side, price, fill) && seen.insert(fill.id) {
             sum.checked_add(fill.qty)
         } else {
             None
@@ -185,7 +185,7 @@ pub fn check_order_result(intent: &OrderIntent, result: &OrderFill) -> Option<Or
     {
         return None;
     }
-    let filled = fill_sum(intent, &result.trades)?;
+    let filled = fill_sum(&intent.market, intent.side, intent.price, &result.trades)?;
     if filled.checked_add(result.resting_qty)? != intent.qty {
         return None;
     }
@@ -255,8 +255,17 @@ pub fn reconcile_order(
     now: u64,
     exclusive_window_confirmed: bool,
 ) -> Recovery {
-    if intent.submitted_at == 0
-        || orders.checked_at < intent.submitted_at
+    let order = crate::LimitOrder { market: intent.market.clone(), side: intent.side,
+        price: intent.price, qty: intent.qty };
+    reconcile_submitted_order(&order, intent.submitted_at, orders, trades, now, exclusive_window_confirmed)
+}
+
+pub fn reconcile_submitted_order(
+    intent: &crate::LimitOrder, submitted_at: u64, orders: &OrderPage, trades: &TradePage,
+    now: u64, exclusive_window_confirmed: bool,
+) -> Recovery {
+    if submitted_at == 0
+        || orders.checked_at < submitted_at
         || orders.checked_at > now
     {
         return Recovery::Unknown;
@@ -264,7 +273,9 @@ pub fn reconcile_order(
     let mut candidates = orders
         .orders
         .iter()
-        .filter(|order| order.matches(intent, order.id));
+        .filter(|order| order.id > 0 && order.market == intent.market && order.side == intent.side
+            && order.price == intent.price && order.original_qty == intent.qty
+            && order.qty_remaining.is_positive() && order.qty_remaining <= intent.qty);
     if let Some(order) = candidates.next() {
         if !orders.complete || candidates.next().is_some() {
             return Recovery::Unknown;
@@ -286,7 +297,7 @@ pub fn reconcile_order(
         .filter(|fill| {
             fill.market == intent.market
                 && fill.side == intent.side
-                && fill.time >= intent.submitted_at
+                && fill.time >= submitted_at
                 && fill.time <= now
         })
         .cloned()
@@ -295,9 +306,9 @@ pub fn reconcile_order(
         return if trades.complete
             && orders.complete
             && exclusive_window_confirmed
-            && trades.from <= intent.submitted_at
+            && trades.from <= submitted_at
             && trades.through >= orders.checked_at
-            && fill_sum(intent, &matching) == Some(intent.qty)
+            && fill_sum(&intent.market, intent.side, intent.price, &matching) == Some(intent.qty)
         {
             Recovery::Recognized(OrderStatus {
                 id: None,
@@ -308,12 +319,12 @@ pub fn reconcile_order(
             Recovery::Unknown
         };
     }
-    let deadline = intent.submitted_at.saturating_add(RECOVERY_SECONDS);
+    let deadline = submitted_at.saturating_add(RECOVERY_SECONDS);
     if orders.complete
         && trades.complete
         && now >= deadline
         && orders.checked_at >= deadline
-        && trades.from <= intent.submitted_at
+        && trades.from <= submitted_at
         && trades.through >= orders.checked_at
         && trades.through <= now
     {

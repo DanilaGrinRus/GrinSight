@@ -471,7 +471,7 @@ impl Lease {
     /// Finish a removal after the owning worker has stopped and its files
     /// have been removed. The old temporary name may remain after upgrade.
     pub(crate) fn remove(&self) -> Result<(), ProfileError> {
-        for name in [TMP, FILE] {
+        for name in ["last-ui-failure", TMP, FILE] {
             match fs::remove_file(self.dir.join(name)) {
                 Ok(()) => {}
                 Err(e) if e.kind() == io::ErrorKind::NotFound => {}
