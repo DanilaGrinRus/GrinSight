@@ -19,6 +19,9 @@ pub(crate) struct Summary {
     restarted: bool,
     waypoint: Option<(String, u64)>,
     sampled_history: Option<(u32, u16)>,
+    /// 0.5.1G: the height the zero-knowledge proof of the header history
+    /// reaches, and whether the selected chain was already matched with it.
+    gpu_proof: Option<(u64, bool)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -118,7 +121,38 @@ impl Summary {
                 .into(),
             restarted: v.pointer("/transfer/restarted").and_then(Value::as_bool).unwrap_or(false),
             sampled_history,
+            gpu_proof: v.pointer("/gpu_point/proof_height").and_then(Value::as_u64).and_then(|height| {
+                match v.pointer("/gpu_point/state").and_then(Value::as_str)? {
+                    "current" | "advancing" | "rebasing" => Some((height, true)),
+                    "checking" => Some((height, false)),
+                    _ => None,
+                }
+            }),
         }
+    }
+
+    /// The block the zero-knowledge proof reaches, once the wallet's chain
+    /// was matched with it.
+    pub(crate) fn proved_height(&self) -> Option<u64> {
+        self.gpu_proof.filter(|(_, matched)| *matched).map(|(height, _)| height)
+    }
+
+    /// 0.5.1G: what the history before the starting point rests on, when the
+    /// program carries the zero-knowledge proof of it.
+    pub(crate) fn proof_words(&self) -> Option<(String, i32)> {
+        let (height, matched) = self.gpu_proof?;
+        let height = crate::sync::spaced(height);
+        Some(if matched {
+            (fill(tr(
+                "Headers from the first block to block {} are covered by a zero-knowledge proof (RISC Zero). The wallet checked the proof on this device, and its chain passes through that block.",
+                "Заголовки от первого блока до блока {} покрыты доказательством с нулевым разглашением (RISC Zero). Кошелёк проверил его на этом устройстве, и его цепь проходит через этот блок.",
+            ), &[&height]), 1)
+        } else {
+            (fill(tr(
+                "Matching the chain with the zero-knowledge proof up to block {}.",
+                "Сверяем цепь с доказательством с нулевым разглашением до блока {}.",
+            ), &[&height]), 0)
+        })
     }
 
     pub(crate) fn sampled_history_words(&self) -> Option<String> {
@@ -314,6 +348,21 @@ pub(crate) fn show_status(app: &App, info: &Summary) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_zero_knowledge_proof_is_said_once_the_chain_matches_it() {
+        let current = Summary::read(&json!({"gpu_point":{"state":"current","proof_height":4134220,"anchor_height":4137000}}));
+        assert_eq!(current.proved_height(), Some(4134220));
+        let (words, tone) = current.proof_words().unwrap_or_default();
+        assert!(words.contains("4 134 220") && words.contains("RISC Zero") && tone == 1, "{words}");
+        let checking = Summary::read(&json!({"gpu_point":{"state":"checking","proof_height":4134220}}));
+        assert_eq!(checking.proved_height(), None);
+        assert_eq!(checking.proof_words().map(|(_, tone)| tone), Some(0));
+        for state in ["absent", "error", "catching_up", "awaiting_overlap", "replaying"] {
+            let other = Summary::read(&json!({"gpu_point":{"state":state,"proof_height":4134220}}));
+            assert!(other.proof_words().is_none(), "{state}");
+        }
+    }
 
     #[test]
     fn detail_keeps_the_published_pair_date_while_export_waits_for_a_tip() {

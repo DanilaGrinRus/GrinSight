@@ -1670,11 +1670,14 @@ component StatusStrip inherits Rectangle {
 // 0.5.1G: GRIN's last price at the exchange, with the Grin sign for the word
 component PriceNote inherits HorizontalLayout {
     in property <string> line;
-    spacing: 5px;
+    // 0.5.1G: the price is read at a glance, as large as a button's label,
+    // at the right edge under "Board and exchange"
+    spacing: 6px;
+    alignment: end;
     accessible-role: text;
     accessible-label: "GRIN = " + root.line;
-    VerticalLayout { alignment: center; GrinSign { size: 15px; tint: Theme.muted; } }
-    Muted { text: "= " + root.line; font-size: 13px; wrap: no-wrap; vertical-alignment: center; }
+    VerticalLayout { alignment: center; GrinSign { size: 22px; tint: Theme.text; } }
+    Text { text: "= " + root.line; font-size: 18px; font-weight: 600; color: Theme.text; wrap: no-wrap; vertical-alignment: center; }
 }
 
 // 0.4.9A Прибор: how payments go, by Send and Receive

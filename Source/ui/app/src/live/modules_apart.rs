@@ -494,7 +494,14 @@ pub(super) fn wire(app: &App) {
     m.set_apart_open(false);
     let weak = app.as_weak();
     m.on_open_apart(move || {
-        if let Some(app) = weak.upgrade() { open(&app); }
+        // 0.5.1G: the request comes from a `changed` handler of the main
+        // window. Making and showing a window runs the change handlers again,
+        // and Slint stops the program when the handler still running is
+        // reached a second time; so the window opens right after it.
+        let weak = weak.clone();
+        Timer::single_shot(Duration::ZERO, move || {
+            if let Some(app) = weak.upgrade() { open(&app); }
+        });
     });
     TICK.with_borrow_mut(|tick| {
         if tick.is_some() { return; }
@@ -527,6 +534,109 @@ mod tests {
         }
     }
 
+    thread_local! {
+        static MADE: RefCell<Vec<Rc<MinimalSoftwareWindow>>> = const { RefCell::new(Vec::new()) };
+    }
+
+    /// Like `Windows`, and keeps every window it makes to draw it.
+    struct Drawn;
+
+    impl Platform for Drawn {
+        fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, slint::PlatformError> {
+            let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+            MADE.with_borrow_mut(|made| made.push(window.clone()));
+            Ok(window)
+        }
+    }
+
+    /// Runs the timers and `changed` handlers as the event loop does, then
+    /// draws every window that is on the screen.
+    fn frames(count: usize) {
+        use slint::platform::software_renderer::PremultipliedRgbaColor;
+        for _ in 0..count {
+            slint::platform::update_timers_and_animations();
+            let windows = MADE.with_borrow(Clone::clone);
+            for window in windows {
+                if !window.window().is_visible() { continue; }
+                let mut size = window.window().size();
+                if size.width == 0 || size.height == 0 {
+                    size = slint::PhysicalSize::new(1100, 780);
+                    window.set_size(size);
+                }
+                let width = size.width as usize;
+                let mut frame = vec![PremultipliedRgbaColor::default(); width * size.height as usize];
+                window.request_redraw();
+                window.draw_if_needed(|renderer| { renderer.render(&mut frame, width); });
+            }
+            std::thread::sleep(Duration::from_millis(25));
+        }
+    }
+
+    fn press(window: &impl ComponentHandle, label: &str) -> Result<(), Box<dyn std::error::Error>> {
+        use i_slint_backend_testing::{AccessibleRole, ElementHandle};
+        let button = ElementHandle::find_by_accessible_label(window, label)
+            .find(|e| matches!(e.accessible_role(), Some(AccessibleRole::Button | AccessibleRole::RadioButton | AccessibleRole::Tab)))
+            .ok_or_else(|| format!("no button {label:?}"))?;
+        button.invoke_accessible_default_action();
+        Ok(())
+    }
+
+    /// 0.5.1G: "Board and exchange" on the main page of a computer. The
+    /// window opens, every part of it is drawn while the timer brings the two
+    /// windows together, and nothing in it stops the wallet.
+    #[test]
+    fn board_and_exchange_opens_and_every_part_draws() -> Result<(), Box<dyn std::error::Error>> {
+        if !crate::package01_tests::in_layout_test_process("live::modules_apart::tests::board_and_exchange_opens_and_every_part_draws")? {
+            return Ok(());
+        }
+        slint::platform::set_platform(Box::new(Drawn))?;
+        let app = App::new()?;
+        super::super::marketplace::wire(&app);
+        wire(&app);
+        app.set_page(1);
+        app.set_live(true);
+        app.set_balance("24.137".into());
+        let m = app.global::<Marketplace>();
+        m.set_board_available(true);
+        m.set_exchange_available(true);
+        m.set_exchange_enabled(true);
+        m.set_price_line("0.0213 USDT".into());
+        app.show()?;
+        MADE.with_borrow(|made| made.iter().for_each(|w| w.set_size(slint::PhysicalSize::new(1280, 960))));
+        frames(3);
+        // the button does exactly this
+        if press(&app, "Board and exchange").is_err() { m.set_modules_open(true); }
+        frames(10);
+        let window = apart().ok_or("no window of its own")?;
+        let a = window.global::<Marketplace>();
+        assert!(a.get_modules_open() && m.get_apart_open());
+        // the tabs: the exchange, swaps, the board, the exchange again
+        for view in [2, 3, 1, 2] {
+            a.set_modules_view(view);
+            frames(8);
+            assert_eq!(m.get_modules_view(), view);
+        }
+        for (what, set) in [
+            ("sign in", (|a: &Marketplace<'_>| a.set_login_open(true)) as fn(&Marketplace<'_>)),
+            ("how it works", |a| { a.set_login_open(false); a.set_explain_open(true); }),
+            ("terminal", |a| { a.set_explain_open(false); a.set_exchange_open(true); }),
+            ("consent", |a| { a.set_exchange_open(false); a.set_consent(1); }),
+        ] {
+            eprintln!("sheet {what}");
+            set(&a);
+            frames(8);
+        }
+        a.set_consent(0);
+        a.set_modules_open(false);
+        frames(5);
+        assert!(apart().is_none() && !m.get_apart_open());
+        // and once more, as a second press does
+        if press(&app, "Board and exchange").is_err() { m.set_modules_open(true); }
+        frames(8);
+        assert!(apart().is_some());
+        Ok(())
+    }
+
     fn apart() -> Option<ModulesApart> {
         OPEN.with_borrow(|open| open.as_ref().map(|o| o.window.clone_strong()))
     }
@@ -548,6 +658,8 @@ mod tests {
         m.set_board_enabled(true);
         m.set_feed(crate::model(vec![Listing { id: "one".into(), ..Default::default() }]));
         m.invoke_open_apart();
+        // the window opens right after the handler that asked for it
+        slint::platform::update_timers_and_animations();
         assert!(m.get_apart_open() && !m.get_modules_open());
         let window = apart().checked()?;
         let a = window.global::<Marketplace>();
