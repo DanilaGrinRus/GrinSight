@@ -144,6 +144,12 @@ fn posted_slate(body: &str) -> Result<Vec<u8>, String> {
 }
 
 impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
+    /// The wallet has durably cancelled this operation. Ignore any late
+    /// answer on the already posted Tor request.
+    pub(crate) fn forget_onion_send(&mut self, op: &[u8; 16]) {
+        self.onion.sends.remove(op);
+    }
+
     pub(crate) fn suspend_onion_network(&mut self) {
         if let Some(port) = &mut self.onion.port {
             port.suspend_network();

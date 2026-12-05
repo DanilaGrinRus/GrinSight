@@ -19,7 +19,7 @@ use fly_chain_state::advance::Rejected;
 use fly_chain_state::blocks::BlocksError;
 use fly_paycore_chain_port::{Step, Tip, Unknown};
 use fly_chain_state::store::{Store, StoreError, ARCHIVE_ATTEMPTS};
-use fly_chain_headers::chain::{ForkProbe, HeaderChain, OpenError, Outcome, MAX_BATCH};
+use fly_chain_headers::chain::{DiscardedTail, ForkProbe, HeaderChain, OpenError, Outcome, MAX_BATCH};
 use fly_chain_headers::rules::Reject;
 use fly_chain_headers::Net;
 use grin_core::core::hash::{Hash, Hashed};
@@ -40,8 +40,10 @@ mod bulk_discovery;
 mod historical_runs;
 mod kernel_history;
 mod checkpoints;
+mod gpu_archive;
 mod cursor_history;
 mod rolling;
+mod zerorisk;
 pub(crate) use checkpoints::WaypointState;
 
 /// Peers kept connected.
@@ -144,6 +146,10 @@ pub struct Settings {
 /// several times a second.
 #[derive(Clone, Debug, Default)]
 pub struct View {
+    /// The profile requires a GPU point and its archive is not yet authenticated.
+    pub(crate) gpu_basis_pending: bool,
+    /// Last locally verified header while reopening an installed journal.
+    pub(crate) gpu_replay_height: Option<u64>,
     /// Result of comparing the installed cross-device point to this very branch.
     pub(crate) waypoint: WaypointState,
     /// The header file is open and verified.
@@ -172,6 +178,8 @@ pub struct View {
     pub kept: u64,
     /// Bytes cut from the file at opening.
     pub cut_bytes: u64,
+    /// Cause of the first cut record at startup, independent of subsequent sync.
+    pub header_recovery: Option<DiscardedTail>,
     /// Peers connected now.
     pub peers: usize,
     /// The greatest height a connected peer claims.
@@ -433,6 +441,13 @@ enum Verdict {
 }
 
 impl Pending {
+    fn restart_after_pause(&mut self, last_service: Instant, now: Instant) {
+        if now.saturating_duration_since(last_service) > crate::schedule::PAUSE {
+            self.at = now;
+            self.last = now;
+        }
+    }
+
     fn verdict(&self, now: Instant) -> Verdict {
         if self.got >= MAX_BATCH {
             Verdict::Full
@@ -464,6 +479,8 @@ enum CachedArchive {
 const STAGED_ARCHIVE: &str = "staged-archive-v1";
 
 struct Node {
+    opened_headers: fly_chain_headers::chain::Opened,
+    gpu_point: zerorisk::GpuPoint,
     phases: phases::Phases,
     /// Optional transfer migration has its own progress writer.
     transfer_view: SharedView,
@@ -523,12 +540,16 @@ struct Node {
     /// The state being collected anew at a later archive header.
     rolling: Option<rolling::Rolling>,
     roll_retry: Option<Instant>,
+    /// Newest local secondary archive eligible for background resumption.
+    resume_archive: Option<(u64, Hash, PathBuf)>,
     roll_after: Option<u64>,
     /// The height the wallet last asked from; none if it has not asked in this run.
     wallet_at: Option<u64>,
     body_turn: bool,
     /// Why the blocks cannot be followed, if they cannot.
     blocks_note: Option<String>,
+    /// Remains set across retries until a verified archive is committed.
+    archive_storage_error: bool,
     /// Height at which local maturity context was missing during application.
     maturity_failure: Option<u64>,
     // Next local reopen and its backoff after an I/O failure.
@@ -805,6 +826,14 @@ impl Node {
             Ok(offered) => offered,
             Err(_) => {
                 self.file_trouble = true;
+                // A local write can fail after the peer has answered.
+                if let Some(pending) = self.asked.as_mut().filter(|pending| pending.addr == from) {
+                    pending.got = pending.got.saturating_add(headers.len());
+                    pending.last = Instant::now();
+                    if pending.got >= MAX_BATCH {
+                        self.asked = None;
+                    }
+                }
                 if self.chain.switch_pending() && self.switch_retry.is_none() {
                     self.switch_retry = Some((from, later(Instant::now(), RETRY_FIRST), RETRY_FIRST));
                 }
@@ -836,6 +865,9 @@ impl Node {
         }
         if matches!(offered.outcome, Outcome::Switched { .. }) {
             self.switched_from = Some((from, previous_work));
+            if self.chain.switch_pending() && self.switch_retry.is_none() {
+                self.switch_retry = Some((from, later(Instant::now(), RETRY_FIRST), RETRY_FIRST));
+            }
         }
         let detached = match offered.outcome {
             Outcome::Detached => !probe_progress,
@@ -902,14 +934,18 @@ impl Node {
         });
         match switched {
             Ok(Outcome::Switched { .. }) => {
-                self.switch_retry = None;
+                self.switch_retry = self.chain.switch_pending()
+                    .then_some((from, later(now, RETRY_FIRST), RETRY_FIRST));
                 self.file_trouble = false;
                 self.switched_from = Some((from, previous_work));
                 self.fork_probe = None;
                 self.refresh_waypoint();
                 self.drop_noncanonical_archive();
             }
-            Ok(_) => self.switch_retry = None,
+            Ok(_) => {
+                self.switch_retry = None;
+                self.file_trouble = false;
+            }
             Err(_) => {
                 self.file_trouble = true;
                 let delay = wait.saturating_mul(2).min(RETRY_MAX);
@@ -1002,7 +1038,7 @@ impl Node {
                     // that the header owner has just replaced.
                     self.take(from, &headers);
                     self.refresh_waypoint();
-                    *slot = self.current_view(slot.kept, slot.cut_bytes);
+                    *slot = self.current_view();
                     drop(slot);
                 } else {
                     drop(slot);
@@ -1043,16 +1079,17 @@ impl Node {
                 // a wallet with no position yet begins at the archive header
                 self.wallet_at = Some(at.map_or(0, |tip| tip.height));
                 let at_tip = self.at_tip();
-                let displaced = self.cursor_history.displaced(at, &self.chain);
-                let answer = match self.follow.as_mut().filter(|_| !self.waypoint.conflict()) {
-                    Some(follow) => follow.step_with_displaced_archive(at, &self.chain, at_tip, displaced),
+                let recovery = self.cursor_history.recovery(at, &self.chain);
+                let allowed = self.gpu_basis_ready() && !self.waypoint.conflict();
+                let answer = match self.follow.as_mut().filter(|_| allowed) {
+                    Some(follow) => follow.step_with_recovery(at, &self.chain, at_tip, recovery),
                     None => Err(Unknown),
                 };
                 let _ = reply.try_send(answer);
             }
             Event::AskOld { piece, since, reply } => {
                 let known = since.and_then(|since| self.leaves_after(since));
-                let answer = match self.follow.as_ref().filter(|follow| !self.waypoint.conflict() && follow.on_chain(&self.chain)) {
+                let answer = match self.follow.as_ref().filter(|follow| self.gpu_basis_ready() && !self.waypoint.conflict() && follow.on_chain(&self.chain)) {
                     Some(follow) => self.old.ask(piece, known, Instant::now(), follow.live()),
                     None => Err(Unknown),
                 };
@@ -1066,8 +1103,7 @@ impl Node {
                     let _ = reply.try_send(off == self.tor_off.load(Ordering::SeqCst));
                     return;
                 }
-                // the sending thread sees it at its next step; what waited
-                // for Tor goes out over the program's own connections now
+                self.refresh_post_gate();
                 self.tor_off.store(off, Ordering::SeqCst);
                 let peers: Vec<SocketAddr> = self.control_links().map(|l| l.addr).collect();
                 let todo = self.outbox.tor_switched(off, Instant::now(), &peers);
@@ -1090,7 +1126,7 @@ impl Node {
                 // a durable waypoint change and publication of its selection.
                 let mut slot = shared.lock().unwrap_or_else(|p| p.into_inner());
                 let result = self.checkpoint_control(&data);
-                *slot = self.current_view(slot.kept, slot.cut_bytes);
+                *slot = self.current_view();
                 drop(slot);
                 let _ = reply.try_send(result);
             }
@@ -1098,7 +1134,7 @@ impl Node {
                 // Re-evaluate all prior events on the chain owner thread.
                 // The normal housekeeping pass may still be behind this batch.
                 self.tend_accept(Instant::now());
-                let current = self.current_view(0, 0);
+                let current = self.current_view();
                 let made = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
                     .map_or(0, |d| d.as_secs());
@@ -1110,11 +1146,7 @@ impl Node {
                 let _ = reply.try_send(result);
             }
             Event::Post { tx, direct, reply } => {
-                if self.waypoint.conflict() || self.follow.as_ref().is_some_and(|follow| !follow.on_chain(&self.chain)) {
-                    let _ = reply.try_send(fly_paycore_chain_port::Posted::Unknown);
-                    return;
-                }
-                let at_tip = self.at_tip();
+                let at_tip = self.refresh_post_gate() && self.at_tip();
                 let live = self.follow.as_ref().map(Follow::live);
                 let (answer, todo) = self.outbox.post(&tx, Instant::now(), live, at_tip);
                 if todo.is_some() && self.trail.at().is_none() {
@@ -1136,6 +1168,7 @@ impl Node {
                 let _ = reply.try_send(answer);
             }
             Event::Sent { key, result } => {
+                self.refresh_post_gate();
                 let peers: Vec<SocketAddr> = self.control_links().map(|l| l.addr).collect();
                 let done = match result {
                     Ok(way) => {
@@ -1152,6 +1185,11 @@ impl Node {
                 if self.outbox.heard(&kernels) {
                     self.tell_watch();
                 }
+            }
+            Event::RequestedTransaction { kernel, reply } => {
+                self.refresh_post_gate();
+                let tx = self.outbox.announced_transactions().find(|(hash, _)| *hash == kernel).map(|(_, tx)| tx.clone());
+                let _ = reply.try_send(tx);
             }
             Event::Segment { from, block, piece } => {
                 crate::adapter::count_down(&self.waiting_segments);
@@ -1294,66 +1332,100 @@ impl Node {
     }
 
     fn open_cached_archive(&mut self, retry: CachedArchive) -> std::io::Result<CachedArchive> {
+        struct Slot {
+            dir: PathBuf,
+            header: BlockHeader,
+            marked: bool,
+        }
         let dir = self.data_dir.clone();
-        let cached = Store::peek(&dir)?;
         self.state_note = None;
-        // A state that took an older one's place is the one in use,
-        // wherever its directory is.
-        if self.fetch.is_none() && self.follow.is_none() {
-            if let Some((marked, header)) = self.marked_archive()? {
-                if self.open_state(&marked, header, false) {
-                    return Ok(retry);
+        let mut result = CachedArchive::Checked;
+        let mut candidates = Vec::new();
+        let mut failure = None;
+        // Distinguish an unreadable slot from an absent one. Keep looking:
+        // a complete, independently verified sibling can serve the wallet.
+        for slot in [dir.clone(), dir.join(STAGED_ARCHIVE), dir.join(rolling::ROLLED_ARCHIVE)] {
+            let is_root = slot == dir;
+            let (height, hash) = match Store::peek(&slot) {
+                Ok(Some(record)) => record,
+                Ok(None) => continue,
+                Err(error) => {
+                    failure = Some(error);
+                    continue;
                 }
-                if let Some(fetch) = &self.fetch {
-                    if !fetch.complete() {
-                        // damaged since: it is collected on, and marked again when it is whole
-                        Self::unmark(&marked);
+            };
+            if is_root && height > self.chain.tip().height {
+                result = CachedArchive::Ahead(height);
+                continue;
+            }
+            let Some(header) = self.chain.header_at(height)? else {
+                if is_root && self.point.autonomous() && height < self.chain.start().height() {
+                    self.state_note = Some(format!(
+                        "the saved archive at {height} is older than the local checkpoint at {}; waiting for a current archive",
+                        self.chain.start().height(),
+                    ));
+                }
+                continue;
+            };
+            if header.hash() != hash {
+                if is_root { result = CachedArchive::OtherBranch; }
+                continue;
+            }
+            let marked = if is_root {
+                false
+            } else {
+                match Self::has_live_marker(&slot, &header) {
+                    Ok(marked) => marked,
+                    Err(error) => {
+                        failure = Some(error);
+                        continue;
                     }
-                    // what the data directory itself holds is judged as ever
-                    return Ok(match cached {
-                        Some((height, _)) if height > self.chain.tip().height => CachedArchive::Ahead(height),
-                        Some((height, hash)) => match self.chain.header_at(height)? {
-                            Some(header) if header.hash() != hash => CachedArchive::OtherBranch,
-                            _ => CachedArchive::Checked,
-                        },
-                        None => CachedArchive::Checked,
-                    });
                 }
+            };
+            candidates.push(Slot { dir: slot, header, marked });
+        }
+        if self.follow.is_some() || self.fetch.as_ref().is_some_and(Fetch::complete) {
+            return Ok(result);
+        }
+        self.resume_archive = candidates.iter()
+            .filter(|slot| slot.dir != dir)
+            .max_by_key(|slot| slot.header.height)
+            .map(|slot| (slot.header.height, slot.header.hash(), slot.dir.clone()));
+        // Root and published archives have priority over unpublished slots.
+        // Within that group try the newest first and prefer root on a tie.
+        candidates.sort_by_key(|slot| std::cmp::Reverse((slot.dir == dir || slot.marked, slot.header.height)));
+        let mut partial = self.fetch.take().map(|fetch| (fetch, self.prefetched.take()));
+        let mut retry_note = None;
+        for Slot { dir: slot, header, marked } in candidates {
+            if partial.as_ref().is_some_and(|(fetch, _)| fetch.directory() == slot) {
+                continue;
+            }
+            if self.open_state(&slot, header, false) {
+                retry_note = self.state_note.take();
+                continue;
+            }
+            let Some(fetch) = &self.fetch else { continue };
+            if fetch.complete() {
+                return Ok(result);
+            }
+            if marked {
+                Self::unmark(&slot);
+            }
+            let found = self.fetch.take().map(|fetch| (fetch, self.prefetched.take()));
+            if partial.is_none() {
+                partial = found;
             }
         }
-        let result = match cached {
-            Some((height, _)) if height > self.chain.tip().height => CachedArchive::Ahead(height),
-            Some((height, hash)) => match self.chain.header_at(height)? {
-                Some(header) if header.hash() == hash => {
-                    // The staged archive may already be supplying usable
-                    // state. Replacing that live follower is unnecessary.
-                    if self.follow.is_none() && self.open_state(&dir, header, false) {
-                        return Ok(retry);
-                    }
-                    CachedArchive::Checked
-                }
-                Some(_) => CachedArchive::OtherBranch,
-                None => {
-                    if self.point.autonomous() && height < self.chain.start().height() {
-                        self.state_note = Some(format!(
-                            "the saved archive at {height} is older than the local checkpoint at {}; waiting for a current archive",
-                            self.chain.start().height(),
-                        ));
-                    }
-                    CachedArchive::Checked
-                }
-            },
-            None => CachedArchive::Checked,
-        };
-        if self.fetch.is_none() {
-            let staged = dir.join(STAGED_ARCHIVE);
-            if let Some((height, hash)) = Store::peek(&staged)? {
-                if let Some(header) = self.chain.header_at(height)?.filter(|header| header.hash() == hash) {
-                    if self.open_state(&staged, header, false) {
-                        return Ok(retry);
-                    }
-                }
-            }
+        if let Some((fetch, queue)) = partial {
+            self.fetch = Some(fetch);
+            self.prefetched = queue;
+            self.archive_wait = None;
+            self.state_note = None;
+        } else if let Some(note) = retry_note {
+            self.state_note = Some(note);
+            return Ok(retry);
+        } else if let Some(error) = failure {
+            return Err(error);
         }
         Ok(result)
     }
@@ -1389,6 +1461,13 @@ impl Node {
     fn drop_noncanonical_archive(&mut self) {
         if self.fetch.as_ref().is_none_or(|fetch| {
             let header = fetch.header();
+            // Ordinary compact rotation can discard the maturity window of
+            // a completed archive. With a GPU point that archive would block
+            // both wallet readiness and normal rolling indefinitely. Release
+            // its handles and let ordinary state acquisition choose another.
+            if self.gpu_point.configured() && maturity_floor(header.height) < self.chain.start().height() {
+                return false;
+            }
             // A running follower can still build on a valid archive below a
             // newer local compact point on that same branch.
             (self.follow.is_some() && header.height < self.chain.start().height())
@@ -1409,10 +1488,28 @@ impl Node {
         self.cached_archive = CachedArchive::Unchecked;
     }
 
+    /// Wallet data must come from the selected headers and the independently
+    /// checked archive. The proof journal never supplies wallet outputs.
+    fn gpu_archive_bound(&self) -> bool {
+        !self.gpu_point.configured() || self.fetch.as_ref()
+            .is_some_and(|fetch| gpu_archive::binds_archive(&self.chain, fetch.header()))
+    }
+
+    fn gpu_basis_ready(&self) -> bool {
+        self.gpu_point.ready_for(&self.chain) && self.gpu_archive_bound()
+    }
+
+    fn refresh_post_gate(&mut self) -> bool {
+        let ready = !self.chain.switch_pending() && self.gpu_basis_ready() && !self.waypoint.conflict()
+            && self.follow.as_ref().is_some_and(|follow| follow.on_chain(&self.chain));
+        self.outbox.set_delivery_ready(ready);
+        ready
+    }
+
     /// The blocks applied reach the tip of the verified header chain, and
     /// no connected node claims more work than that chain has.
     fn at_tip(&self) -> bool {
-        !self.file_trouble && !self.chain.switch_pending() && self.recovery.is_none() && self.maturity_failure.is_none()
+        self.gpu_basis_ready() && !self.file_trouble && !self.chain.switch_pending() && self.recovery.is_none() && self.maturity_failure.is_none()
             && !self.waypoint.conflict() && self.caught_up()
             && self.follow.as_ref().is_some_and(|follow| {
                 follow.header().height == self.chain.tip().height && follow.on_chain(&self.chain)
@@ -1446,6 +1543,7 @@ impl Node {
                 return;
             }
             let dir = fetch.directory().to_owned();
+            let header = fetch.header().clone();
             let opened = Follow::open_with_state(
                 &dir,
                 || {
@@ -1454,7 +1552,7 @@ impl Node {
                     }
                     // A disk error after handing over the state consumed it.
                     // Re-verify the local archive only once the blocks file is locked.
-                    let (store, _) = Store::open(&dir, fetch.header().clone()).map_err(|e| match e {
+                    let (store, _) = Store::open(&dir, header.clone()).map_err(|e| match e {
                         StoreError::Io(e) => BlocksError::Io(e),
                         StoreError::Busy => BlocksError::Busy,
                         StoreError::NotOurs | StoreError::Other(..) => BlocksError::State,
@@ -1463,7 +1561,8 @@ impl Node {
                 },
                 &self.chain,
             );
-            if opened.is_err() {
+            let settled = if opened.is_ok() { self.settled_in(&dir, &header) } else { Ok(()) };
+            if opened.is_err() || settled.is_err() {
                 let wait = self
                     .blocks_retry
                     .map_or(RETRY_FIRST, |(_, wait)| wait.saturating_mul(2).min(RETRY_MAX));
@@ -1471,15 +1570,20 @@ impl Node {
             } else {
                 self.blocks_retry = None;
             }
+            if let Err(error) = settled {
+                self.archive_storage_error = true;
+                self.blocks_note = Some(format!("the active archive cannot be made durable ({})", error.kind()));
+                return;
+            }
             match opened {
                 Ok(mut follow) => {
+                    self.archive_storage_error = false;
                     if let Some(queue) = self.prefetched.take() {
                         follow.queue = queue;
                     }
                     self.follow = Some(follow);
                     self.blocks_note = None;
-                    // written down for the next start; states of this chain below it have had their day
-                    self.settled_in(&dir);
+                    self.retire_superseded(&dir);
                 }
                 Err(BlocksError::NotOurs) => {
                     self.blocks_note =
@@ -1678,17 +1782,17 @@ impl Node {
     /// The wallet's transactions: the kernels of the blocks applied since
     /// the last look, and what is due with those not in a block.
     fn tend_post(&mut self, now: Instant) {
-        if self.waypoint.conflict() { return; }
         if self.outbox.is_empty() {
             self.trail.clear();
             return;
         }
+        if !self.refresh_post_gate() { return; }
         let at_tip = self.at_tip();
         if let Some(follow) = self.follow.as_mut() {
             for _ in 0..MAX_LOOKED {
                 let at = self.trail.at();
-                let displaced = self.cursor_history.displaced(at, &self.chain);
-                match follow.step_with_displaced_archive(at, &self.chain, at_tip, displaced) {
+                let recovery = self.cursor_history.recovery(at, &self.chain);
+                match follow.step_with_recovery(at, &self.chain, at_tip, recovery) {
                     Ok(Step::Block(block)) => {
                         self.outbox.block(block.height, &block.kernels);
                         self.trail.push(Tip {
@@ -1866,6 +1970,7 @@ impl Node {
     }
 
     fn keep_house(&mut self, now: Instant) {
+        self.gpu_point.advance(&self.chain, clock_ms() / 1000);
         // connections that ended by themselves
         let gone: Vec<SocketAddr> = self.links.iter().filter(|l| !l.peer.is_connected()).map(|l| l.addr).collect();
         for addr in gone {
@@ -2019,6 +2124,13 @@ impl Node {
     }
 
     fn problem(&self) -> Option<String> {
+        if let Some(reason) = self.gpu_point.pending_reason(&self.chain) { return Some(reason); }
+        if self.gpu_point.configured() && self.archive_wait.is_some() {
+            if let Some(note) = &self.state_note { return Some(note.clone()); }
+        }
+        if self.fetch.is_some() && !self.gpu_archive_bound() {
+            return Some("waiting for a checked archive and its coinbase maturity window on the ZeroRisk chain".into());
+        }
         if let Some(height) = self.maturity_failure {
             return Some(format!("could not check the maturity of a mining reward in block {height}; block application stopped due to a wallet error"));
         }
@@ -2050,6 +2162,15 @@ impl Node {
                 return Some(format!("restarting archive collection (attempt {attempt} of {ARCHIVE_ATTEMPTS})"));
             }
         }
+        if self.rolling.as_ref().is_some_and(rolling::Rolling::fault) {
+            return Some("background archive collection stopped because a segment could not be read".to_string());
+        }
+        if let Some(note) = &self.blocks_note {
+            return Some(note.clone());
+        }
+        if self.follow.as_ref().is_some_and(Follow::file_trouble) {
+            return Some("the blocks could not be written to the disk".to_string());
+        }
         if self.links.is_empty() {
             if let Some((remark, _)) = &self.remark {
                 return Some(format!("{remark}; no other node is connected"));
@@ -2077,11 +2198,6 @@ impl Node {
                 return Some("no connected node gives its state out in segments".to_string());
             }
         }
-        if let Some(follow) = &self.follow {
-            if follow.file_trouble() {
-                return Some("the blocks could not be written to the disk".to_string());
-            }
-        }
         if self.own_refused > 0 {
             return Some(format!(
                 "{} line(s) of {} name no node (https://host[:port][/path]) or one too many; they are not used",
@@ -2089,7 +2205,7 @@ impl Node {
                 crate::accept::OWN_NODES_FILE
             ));
         }
-        self.state_note.clone().or_else(|| self.blocks_note.clone())
+        self.state_note.clone()
     }
 
     fn blocks_view(&self) -> Option<BlocksView> {
@@ -2129,10 +2245,13 @@ impl Node {
         })
     }
 
-    fn current_view(&self, kept: u64, cut_bytes: u64) -> View {
+    fn current_view(&self) -> View {
         let tip = self.chain.tip();
         let best = self.control_links().map(|l| l.work).max();
+        let gpu_basis_ready = self.gpu_basis_ready();
         View {
+            gpu_basis_pending: !gpu_basis_ready,
+            gpu_replay_height: None,
             waypoint: self.waypoint,
             ready: true,
             failed: None,
@@ -2144,8 +2263,9 @@ impl Node {
             hash: tip.hash,
             work: tip.total_work,
             time: tip.time,
-            kept,
-            cut_bytes,
+            kept: self.opened_headers.kept,
+            cut_bytes: self.opened_headers.cut_bytes,
+            header_recovery: self.opened_headers.tail,
             peers: self.links.len(),
             best_seen: self.control_links().map(|l| l.height).max().unwrap_or(0),
             caught_up: best.is_some_and(|work| work <= tip.total_work),
@@ -2158,7 +2278,7 @@ impl Node {
             state: self.state_view(),
             blocks: self.blocks_view(),
             maturity_unknown_refusals: u64::from(self.maturity_failure.is_some()),
-            selected: self.accept.selected().is_some_and(|said| said.height == tip.height && said.hash == tip.hash),
+            selected: gpu_basis_ready && self.accept.selected().is_some_and(|said| said.height == tip.height && said.hash == tip.hash),
             generation: self.accept.generation(),
             clock: self.accept.clock_evidence(),
             caveat: self.accept.caveat(),
@@ -2173,8 +2293,8 @@ impl Node {
         }
     }
 
-    fn publish(&mut self, view: &SharedView, kept: u64, cut_bytes: u64) {
-        let mut fresh = self.current_view(kept, cut_bytes);
+    fn publish(&mut self, view: &SharedView) {
+        let mut fresh = self.current_view();
         if !self.tip.sync_samples_done.load(Ordering::Relaxed) {
             self.phases.observe(&fresh, self.tip.sync_bytes.load(Ordering::Relaxed));
             if self.phases.complete() {
@@ -2243,6 +2363,45 @@ pub fn run(
     }
 }
 
+fn wait_start_event(inbox: &Receiver<Event>, settings: &mut Settings, view: &SharedView,
+    waiting_reason: &str, timeout: Duration) -> bool {
+    match inbox.recv_timeout(timeout) {
+        Ok(Event::Ask { reply, .. }) => {
+            let _ = reply.try_send(Err(Unknown));
+        }
+        Ok(Event::AskOld { reply, .. }) => {
+            let _ = reply.try_send(Err(Unknown));
+        }
+        Ok(Event::AskKernel { reply, .. }) => {
+            let _ = reply.try_send(Err(Unknown));
+        }
+        Ok(Event::Point { reply, .. }) => {
+            let _ = reply.try_send(Err(waiting_reason.into()));
+        }
+        Ok(Event::CheckpointControl { request, reply }) => {
+            let current = view.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            let result = checkpoints::pending_status(&request, &current);
+            let _ = reply.try_send(result);
+        }
+        Ok(Event::Post { tx, reply, .. }) => {
+            use fly_paycore_chain_port::Posted;
+            let status = if crate::post::read(&tx).is_ok() { Posted::Unknown } else { Posted::Rejected };
+            let _ = reply.try_send(status);
+        }
+        Ok(Event::Tor { off, reply }) => {
+            if !settings.route_fixed {
+                settings.tor_off = off;
+            }
+            let _ = reply.try_send(settings.tor_off == off);
+        }
+        Err(RecvTimeoutError::Disconnected) => {
+            return false;
+        }
+        _ => {}
+    }
+    true
+}
+
 fn run_generation(
     mut settings: Settings,
     view: SharedView,
@@ -2252,6 +2411,57 @@ fn run_generation(
 ) -> Option<SocketAddr> {
     let phase_start = Instant::now();
     let net = settings.net;
+    let directory = settings.data_dir.clone();
+    let opening = View { point: settings.point, ..View::default() };
+    *view.lock().unwrap_or_else(|p| p.into_inner()) = opening.clone();
+    let mut last_replay = None;
+    let gpu_point = zerorisk::GpuPoint::open_for_start(&directory, net, || clock_ms() / 1000, |progress| {
+        if stop.load(Ordering::Relaxed) { return false; }
+        let error = match progress {
+            zerorisk::Startup::Replay(height) => {
+                let now = Instant::now();
+                if last_replay.is_some_and(|last| now.duration_since(last) < Duration::from_millis(40)) {
+                    return true;
+                }
+                last_replay = Some(now);
+                let reason = format!("verifying saved ZeroRisk anchor at block {height}");
+                *view.lock().unwrap_or_else(|p| p.into_inner()) = View {
+                    gpu_basis_pending: true,
+                    gpu_replay_height: Some(height),
+                    problem: Some(reason.clone()),
+                    ..opening.clone()
+                };
+                return wait_start_event(inbox, &mut settings, &view, &reason, Duration::ZERO);
+            }
+            zerorisk::Startup::Wait(error) => error,
+        };
+        let reason = format!("waiting to reopen the ZeroRisk point: {error}");
+        *view.lock().unwrap_or_else(|p| p.into_inner()) = View {
+            gpu_basis_pending: true,
+            problem: Some(reason.clone()),
+            ..View::default()
+        };
+        let started = Instant::now();
+        while !stop.load(Ordering::Relaxed) {
+            let remaining = RETRY_FIRST.saturating_sub(started.elapsed());
+            if remaining.is_zero() { return true; }
+            if !wait_start_event(inbox, &mut settings, &view, &reason, TICK.min(remaining)) {
+                return false;
+            }
+        }
+        false
+    })?;
+    if let zerorisk::GpuPoint::Blocked(why) = &gpu_point {
+        *view.lock().unwrap_or_else(|p| p.into_inner()) = View {
+            failed: Some(format!("ZeroRisk point rejected: {why}")),
+            gpu_basis_pending: true,
+            ..View::default()
+        };
+        return None;
+    }
+    // A successful retry hands status back to ordinary header/bootstrap
+    // verification. The wallet still has no selected tip.
+    *view.lock().unwrap_or_else(|p| p.into_inner()) = opening;
     let handoff = if settings.point.autonomous() {
         let dir = settings.data_dir.clone();
         let peers = settings.peers.clone();
@@ -2300,48 +2510,30 @@ fn run_generation(
                 }
                 Err(std::sync::mpsc::TryRecvError::Empty) => {}
             }
-            match inbox.recv_timeout(TICK) {
-                Ok(Event::Ask { reply, .. }) => {
-                    let _ = reply.try_send(Err(Unknown));
-                }
-                Ok(Event::AskOld { reply, .. }) => {
-                    let _ = reply.try_send(Err(Unknown));
-                }
-                Ok(Event::AskKernel { reply, .. }) => {
-                    let _ = reply.try_send(Err(Unknown));
-                }
-                Ok(Event::Point { reply, .. }) => {
-                    let _ = reply.try_send(Err("verifying headers from genesis".into()));
-                }
-                Ok(Event::CheckpointControl { request, reply }) => {
-                    let current = view.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-                    let result = checkpoints::pending_status(&request, &current);
-                    let _ = reply.try_send(result);
-                }
-                Ok(Event::Post { reply, .. }) => {
-                    let _ = reply.try_send(fly_paycore_chain_port::Posted::Unknown);
-                }
-                Ok(Event::Tor { off, reply }) => {
-                    if !settings.route_fixed {
-                        settings.tor_off = off;
-                    }
-                    let _ = reply.try_send(settings.tor_off == off);
-                }
-                Err(RecvTimeoutError::Disconnected) => {
-                    stop.store(true, Ordering::Relaxed);
-                    let _ = worker.join();
-                    return None;
-                }
-                _ => {}
+            if !wait_start_event(inbox, &mut settings, &view, "verifying headers from genesis", TICK) {
+                stop.store(true, Ordering::Relaxed);
+                let _ = worker.join();
+                return None;
             }
         }
     } else {
         None
     };
     let cache = settings.data_dir.clone();
+    let header_dir = match gpu_archive::startup(&mut settings, &gpu_point) {
+        Ok(dir) => dir,
+        Err(error) => {
+            *view.lock().unwrap_or_else(|p| p.into_inner()) = View {
+                failed: Some(format!("cannot open verified ZeroRisk header generation: {error}")),
+                gpu_basis_pending: gpu_point.configured(),
+                ..View::default()
+            };
+            return None;
+        }
+    };
     let opened_chain = match &handoff {
         Some(local) => local.open_chain(net),
-        None => HeaderChain::open(&cache, net, &settings.record),
+        None => HeaderChain::open(&header_dir, net, &settings.record),
     };
     let (mut chain, opened) = match opened_chain {
         Ok(opened) => opened,
@@ -2357,6 +2549,11 @@ fn run_generation(
             return None;
         }
     };
+    // A diagnostic write failure must not prevent using the verified prefix.
+    if let Err(error) = checkpoints::save_header_recovery(&settings.data_dir, opened) {
+        use std::io::Write;
+        let _ = writeln!(std::io::stderr(), "fly-chain: cannot save header recovery diagnostic ({})", error.kind());
+    }
     let transfer_view = Arc::new(Mutex::new(View::default()));
     let mut autonomous = match handoff.map(|h| h.install(&mut chain, events.clone(), &transfer_view)).transpose() {
         Ok(history) => history,
@@ -2415,7 +2612,9 @@ fn run_generation(
             events.clone(),
         )
     };
-    let past = if autonomous.is_some() {
+    let past = if settings.point == crate::PointKind::ZeroRisk {
+        Some("history: recursive receipt from network genesis")
+    } else if autonomous.is_some() {
         Some(if settings.point == crate::PointKind::LocalGenesis {
             "history: locally saved after sequential verification from genesis"
         } else {
@@ -2438,6 +2637,8 @@ fn run_generation(
             Some((format!("the saved wallet cursor history cannot be read ({})", error.kind()), Instant::now()))),
     };
     let mut node = Node {
+        opened_headers: opened,
+        gpu_point,
         phases: phases::Phases::new(phase_start),
         transfer_view,
         profile_root: settings.data_dir.clone(),
@@ -2484,10 +2685,12 @@ fn run_generation(
         prefetched: None,
         rolling: None,
         roll_retry: None,
+        resume_archive: None,
         roll_after: settings.roll_after.filter(|blocks| *blocks > 0),
         wallet_at: None,
         body_turn: false,
         blocks_note: None,
+        archive_storage_error: false,
         maturity_failure: None,
         blocks_retry: None,
         rotation_note: None,
@@ -2506,8 +2709,9 @@ fn run_generation(
         accept: Accept::open(settings.tips, &cache),
         history: History::default(),
     };
+    node.gpu_point.advance(&node.chain, clock_ms() / 1000);
     node.refresh_waypoint();
-    node.publish(&view, opened.kept, opened.cut_bytes);
+    node.publish(&view);
     // What earlier runs left - the state, the blocks - is taken up before
     // any node is looked for. Applying the blocks again can take a minute,
     // and this thread does nothing else meanwhile: a node connected during
@@ -2515,9 +2719,10 @@ fn run_generation(
     let now = Instant::now();
     node.tend_state(now);
     node.tend_blocks(now);
-    node.publish(&view, opened.kept, opened.cut_bytes);
+    node.publish(&view);
     node.discover(Instant::now());
     let mut last_round = now;
+    let mut last_service = Instant::now();
     let mut rotation_retry: Option<(Instant, Duration)> = None;
     let mut challenge_retry: Option<(Instant, Duration)> = None;
     while !stop.load(Ordering::Relaxed) {
@@ -2526,7 +2731,13 @@ fn run_generation(
         } else {
             next_housekeeping_wait(last_round, Instant::now(), node.links.iter().filter_map(|link| link.last_bulk))
         };
-        match inbox.recv_timeout(wait) {
+        let received = inbox.recv_timeout(wait);
+        let service_at = Instant::now();
+        if let Some(pending) = node.asked.as_mut() {
+            pending.restart_after_pause(last_service, service_at);
+        }
+        last_service = service_at;
+        match received {
             Ok(event) => node.handle(event, &view),
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => break,
@@ -2571,7 +2782,7 @@ fn run_generation(
                     challenge_retry = Some((later(now, delay), delay));
                     last_round = now;
                     node.file_trouble = true;
-                    node.publish(&view, opened.kept, opened.cut_bytes);
+                    node.publish(&view);
                     continue;
                 }
                 *view.lock().unwrap_or_else(|p| p.into_inner()) = View {
@@ -2619,7 +2830,7 @@ fn run_generation(
                 }
             }
         }
-        node.publish(&view, opened.kept, opened.cut_bytes);
+        node.publish(&view);
     }
     for link in &node.links {
         link.peer.stop("shutting down");
@@ -2631,6 +2842,17 @@ fn run_generation(
 #[allow(clippy::unwrap_used, clippy::arithmetic_side_effects)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pending_headers_keep_a_fresh_deadline_after_a_program_pause() {
+        let sent = Instant::now();
+        let woke = sent + crate::schedule::PAUSE + REQUEST_TIMEOUT;
+        let mut request = Pending { addr: SocketAddr::from(([127, 0, 0, 1], 1)), at: sent, last: sent, got: 0, progress: false };
+        assert_eq!(request.verdict(woke), Verdict::Silent);
+        request.restart_after_pause(sent, woke);
+        assert_eq!(request.verdict(woke), Verdict::Wait);
+        assert_eq!(request.verdict(woke + REQUEST_TIMEOUT + Duration::from_millis(1)), Verdict::Silent);
+    }
 
     #[test]
     fn housekeeping_wakes_for_the_next_quota_and_never_spins_on_a_spent_deadline() {

@@ -27,10 +27,11 @@ path = "src/bin/fly-mailbox.rs"
 
 [dev-dependencies]
 fly-nostr-research = { path = "../nostr", features = ["loopback-testing"] }
-tokio = { version = "1", features = ["macros", "rt", "net", "sync"] }
+tokio = { version = "1", features = ["macros", "rt", "net", "sync", "test-util"] }
 tokio-tungstenite = { version = "=0.26.2", features = ["handshake"] }
 futures-util = { version = "0.3", features = ["sink"] }
 
 [patch.crates-io]
+tor-chanmgr = { path = "../vendor/tor-chanmgr-0.48.0-snowflake" }
 nostr-relay-pool = { path = "../vendor/nostr-relay-pool-0.44.3-privacy" }
 nostr-sdk = { path = "../vendor/nostr-sdk-0.44.1-privacy" }

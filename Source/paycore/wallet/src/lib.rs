@@ -24,6 +24,7 @@
 )]
 
 pub mod migrate;
+pub mod request;
 mod slates;
 mod state;
 pub mod trace;
@@ -298,6 +299,9 @@ pub struct OwnOutput {
     pub main_account: Option<bool>,
 }
 
+/// Fingerprint of the canonical JSON preparation parameters under a client intent id.
+pub fn send_intent_digest(terms: &[u8]) -> [u8; 32] { Sha256::digest(terms).into() }
+
 /// Prepared send: what to hand to the recipient.
 #[derive(Debug)]
 pub struct Prepared {
@@ -349,6 +353,7 @@ pub struct Finalized {
 pub struct Core<D: Dir, G: Guard, K: Keychain> {
     store: Store<D, G>,
     network: u8,
+    genesis: [u8; 32],
     keychain: K,
     st: State,
     maturity: u64,
@@ -425,6 +430,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         let mut core = Core {
             store,
             network: id.network,
+            genesis: id.genesis,
             keychain,
             st: State::new(account),
             maturity: coinbase_maturity,
@@ -478,6 +484,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         let mut core = Core {
             store: opened.store,
             network: id.network,
+            genesis: id.genesis,
             keychain,
             st,
             maturity: coinbase_maturity,
@@ -1312,10 +1319,24 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         proof_to: Option<[u8; 32]>,
         seal: Option<Sealer<'_>>,
     ) -> Result<Prepared, CoreError> {
+        self.send_prepare_priced_intent(terms, expected, ttl, proof_to, seal, None)
+    }
+
+    /// Like priced preparation, with an optional durable caller receipt.
+    pub fn send_prepare_priced_intent(
+        &mut self, terms: SendTerms, expected: (u64, u64), ttl: u64,
+        proof_to: Option<[u8; 32]>, seal: Option<Sealer<'_>>, intent: Option<(OpId, [u8; 32])>,
+    ) -> Result<Prepared, CoreError> {
+        if let Some((id, _)) = intent {
+            if self.st.sends.contains_key(&state::hex(&id)) || self.pending_send_receipt().is_some() {
+                return Err(CoreError::Refused("check the previous payment receipt first"));
+            }
+        }
         if let Some((contact, _)) = &seal {
             self.st.outbound_contact(contact, "the recipient is not a contact")?;
         }
         self.prepare(terms.entered, ttl, How {
+            intent,
             chosen: terms.chosen,
             pricing: Some(terms.pricing),
             expected: Some(expected),
@@ -1325,11 +1346,31 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         })
     }
 
-    /// K196: what collecting would come to - the amount of the one output,
-    /// the fee and how many outputs are spent. Reads only.
-    pub fn collect_plan(&self, chosen: Option<&[[u8; 33]]>, most: usize) -> Result<(u64, u64, usize), CoreError> {
-        let (commits, amount, fee) = self.st.collect_plan(chosen, self.maturity, most)?;
-        Ok((amount, fee, commits.len()))
+    /// A result already committed under the same id, including after a restart.
+    pub fn send_intent_replay(&self, id: &OpId, digest: &[u8; 32]) -> Result<bool, CoreError> {
+        let Some(record) = self.st.sends.get(&state::hex(id)) else { return Ok(false) };
+        if record.intent_digest.as_ref() != Some(digest) {
+            return Err(CoreError::Refused("payment intent does not match the previous request"));
+        }
+        Ok(true)
+    }
+
+    /// A submitted payment whose receipt has not yet reached the window.
+    pub fn pending_send_receipt(&self) -> Option<OpId> {
+        self.st.sends.values().find(|s| s.intent_digest.is_some() && !s.receipt_seen).map(|s| s.op)
+    }
+
+    /// The window received the original result or displayed its recovered operation.
+    pub fn acknowledge_send_receipt(&mut self, op: &OpId) -> Result<(), CoreError> {
+        let record = self.st.sends.get(&state::hex(op)).ok_or(CoreError::NotFound)?;
+        if record.intent_digest.is_none() { return Err(CoreError::Refused("no payment receipt for this operation")); }
+        if record.receipt_seen { return Ok(()); }
+        self.commit_plain(Event::ReceiptSeen { op: *op })
+    }
+
+    /// K196: the exact input commitments, output amount and fee. Reads only.
+    pub fn collect_plan(&self, chosen: Option<&[[u8; 33]]>, most: usize) -> Result<(Vec<[u8; 33]>, u64, u64), CoreError> {
+        self.st.collect_plan(chosen, self.maturity, most)
     }
 
     /// K196: prepare the payment to this wallet itself that turns several
@@ -1346,27 +1387,6 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         let (commits, amount, fee) = self.st.collect_plan(chosen.as_deref(), self.maturity, most)?;
         let count = commits.len();
         let prepared = self.prepare(amount, 0, How { chosen: Some((commits, spend_kept)), ..How::default() })?;
-        Ok((prepared, amount, fee, count))
-    }
-
-    /// K197: what taking a signed payment back would come to: the amount
-    /// that returns in one output, the fee, how many outputs are spent.
-    /// Reads only.
-    pub fn take_back_plan(&self, op: &OpId) -> Result<(u64, u64, usize), CoreError> {
-        let (commits, amount, fee) = self.st.take_back_plan(op)?;
-        Ok((amount, fee, commits.len()))
-    }
-
-    /// K197: prepare the taking back of a signed payment that is in no
-    /// block: a payment of the wallet to itself that spends every input
-    /// of that payment, so that only one of the two can be in a block.
-    /// The wallet answers and signs it as any payment. Nothing is sure:
-    /// the first payment may reach a block all the same.
-    pub fn take_back_prepare(&mut self, op: &OpId) -> Result<(Prepared, u64, u64, usize), CoreError> {
-        let (commits, amount, fee) = self.st.take_back_plan(op)?;
-        let count = commits.len();
-        // what the payment holds is spent whatever its marks say
-        let prepared = self.prepare(amount, 0, How { chosen: Some((commits, true)), replaces: Some(*op), take_back: true, ..How::default() })?;
         Ok((prepared, amount, fee, count))
     }
 
@@ -1496,7 +1516,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         let target = state::SpendTarget { entered, pricing: how.pricing };
         let (entered, mut picked) = match &how.chosen {
             Some((commits, spend_kept)) => self.st.select_chosen(
-                target, commits, *spend_kept, self.maturity, how.replaces.as_ref().filter(|_| how.take_back), expired,
+                target, commits, *spend_kept, self.maturity, expired,
             )?,
             None => self.st.select_priced_inputs(target, how.replaces.as_ref(), self.maturity, expired)?,
         };
@@ -1534,8 +1554,6 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             return Err(CoreError::Refused("time-to-live already passed"));
         }
         match how.replaces {
-            // taking back has made its own checks (`take_back_plan`)
-            Some(_) if how.take_back => {}
             Some(old) => {
                 if self.st.send_status(&old) != Some(SendStatus::Contested) {
                     return Err(CoreError::Refused(
@@ -1573,7 +1591,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             picked.change = 0;
         }
         let (branch, index) = if late { (0, 0) } else { (branch, index) };
-        let op = random16()?;
+        let op = match how.intent { Some((id, _)) => id, None => random16()? };
         let built = slates::build_s1(
             &self.keychain,
             &self.account_id(),
@@ -1608,6 +1626,9 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             }
         };
         let rec = SendRec {
+            request: how.request.map(|(id, text)| self.bind_request(id, text, &built.s1)).transpose()?,
+            intent_digest: how.intent.map(|(_, digest)| digest),
+            receipt_seen: false,
             op,
             slate_id: built.slate_id,
             s1: built.s1.clone(),
@@ -1620,6 +1641,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             r_height: tip,
             binding_interrupted: false,
             replaces,
+            invoice_return: false,
             branch,
             index,
             locked: false,
@@ -1959,6 +1981,9 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             .get(&state::hex(op))
             .ok_or(CoreError::NotFound)?
             .clone();
+        if rec.cancelled {
+            return Err(CoreError::Refused("operation was cancelled"));
+        }
         if rec.session_expired && rec.armed.is_none() {
             return Err(CoreError::Refused(SESSION_ENDED));
         }
@@ -2229,11 +2254,20 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         s1: &[u8],
         confirmed_time: Option<u64>,
     ) -> Result<Vec<u8>, CoreError> {
-        let parsed = slates::parse_s1(s1, self.st.tip.as_ref().map(|t| t.0))?;
+        let parsed = slates::parse_s1(s1, self.tip_height())?;
+        self.receive_parsed_draft(s1, parsed, confirmed_time, None)
+    }
+
+    fn receive_parsed_draft(&mut self, s1: &[u8], parsed: slates::ParsedS1, confirmed_time: Option<u64>, request_id: Option<[u8; 32]>) -> Result<Vec<u8>, CoreError> {
         let key = state::hex(&parsed.slate_id);
+        if let Some(id) = request_id {
+            if self.st.drafts.values().any(|d| d.request_id == Some(id) && d.slate_id != parsed.slate_id) {
+                return Err(CoreError::Conflict);
+            }
+        }
         if let Some(d) = self.st.drafts.get(&key) {
             // same request again: the same bytes, no new signature
-            return if d.s1_fp == sha(s1).to_vec() {
+            return if d.s1_fp == sha(s1).to_vec() && request_id.is_none_or(|id| d.request_id == Some(id)) {
                 Ok(d.s2.clone())
             } else {
                 Err(CoreError::Conflict)
@@ -2261,6 +2295,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         let built = slates::build_s2(&self.keychain, &self.account_id(), &parsed, &key_id)?;
         let rec = DraftRec {
             slate_id: parsed.slate_id,
+            request_id,
             s1_fp: sha(s1).to_vec(),
             s1: s1.to_vec(),
             s2: built.s2.clone(),
@@ -2612,6 +2647,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         let built = slates::build_i1(&self.keychain, &self.account_id(), amount, &key_id, tip)?;
         let rec = DraftRec {
             slate_id: built.slate_id,
+            request_id: None,
             s1_fp: sha(&built.i1).to_vec(),
             s1: Vec::new(),
             s2: Vec::new(),
@@ -2832,6 +2868,9 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         self.signs = self.signs.saturating_add(1);
         let op = random16()?;
         let rec = SendRec {
+            request: None,
+            intent_digest: None,
+            receipt_seen: false,
             op,
             slate_id: parsed.slate_id,
             s1: Vec::new(),
@@ -2844,6 +2883,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             r_height: tip,
             binding_interrupted: false,
             replaces: None,
+            invoice_return: false,
             branch,
             index,
             locked: false,
@@ -3056,13 +3096,12 @@ type Sealer<'a> = (
 /// The variations of preparing a send.
 #[derive(Default)]
 struct How<'a> {
+    request: Option<([u8; 32], String)>,
+    intent: Option<(OpId, [u8; 32])>,
     /// K195: the outputs the owner chose to pay with, and whether one
     /// marked "not to be spent" among them may be spent this once.
     chosen: Option<(Vec<[u8; 33]>, bool)>,
     replaces: Option<OpId>,
-    /// K197: `replaces` names a signed payment the owner takes back, and
-    /// `chosen` are its inputs.
-    take_back: bool,
     not_a_repeat: bool,
     proof_to: Option<[u8; 32]>,
     late: bool,

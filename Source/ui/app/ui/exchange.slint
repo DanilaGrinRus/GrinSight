@@ -466,13 +466,13 @@ component OrderNotes inherits VerticalLayout {
                     min-width: 0px;
                     horizontal-stretch: 1;
                     enabled: Marketplace.can-confirm-order && !Marketplace.exchange-busy;
-                    clicked => { Marketplace.exchange-action("order_confirm", "", "", ""); }
+                    clicked => { Marketplace.exchange-action("order_confirm", Marketplace.order-draft-id, "", ""); }
                 }
                 Btn {
                     text: @tr("Change the order");
                     min-width: 0px;
                     horizontal-stretch: 1;
-                    clicked => { Marketplace.exchange-action("order_discard", "", "", ""); }
+                    clicked => { Marketplace.exchange-action("order_discard", Marketplace.order-draft-id, "", ""); }
                 }
             }
         }
@@ -484,10 +484,16 @@ component OrderNotes inherits VerticalLayout {
         color: Theme.state-ok;
     }
     if Marketplace.placed-state == "unknown": MarketText {
-        text: Marketplace.error-text("outcome_unknown") + " " + @tr("Look at your open orders before sending it again.");
+        text: Marketplace.error-text("outcome_unknown") + " " + @tr("Check this order before placing another one.");
         color: Theme.warn;
     }
     if Marketplace.placed-state == "rejected": MarketText { text: Marketplace.error-text("rejected"); color: Theme.warn; }
+    if Marketplace.placed-state == "absent": MarketText { text: @tr("The exchange confirmed no matching order or trade."); }
+    if Marketplace.placed-state == "unknown": Btn {
+        text: @tr("Check order status");
+        enabled: Marketplace.can-orders && !Marketplace.exchange-busy;
+        clicked => { Marketplace.exchange-action("order_reconcile", "", "", ""); }
+    }
     if Marketplace.placed-state == "failed": MarketText { text: @tr("The order was not sent."); color: Theme.warn; }
     if !Marketplace.can-trade: MarketText {
         text: !Marketplace.signed-in ? @tr("Sign in to place orders.") : Marketplace.error-text("order_unavailable");
@@ -616,6 +622,11 @@ component FundsCard inherits Card {
             spacing: 6px;
             ExchangeStages {}
             MarketText { text: Marketplace.exchange-operation; }
+            if Marketplace.can-recheck-funding: Btn {
+                text: @tr("Check transfer status");
+                enabled: !Marketplace.exchange-busy;
+                clicked => { Marketplace.exchange-action("funding_reconcile", "", "", ""); }
+            }
         }
         for item in Marketplace.exchange-review: FundsRow { label: item.asset; value: item.value; }
         if Marketplace.can-confirm-deposit || Marketplace.can-cancel-deposit: HorizontalLayout {
@@ -686,9 +697,9 @@ component FundsCard inherits Card {
                 }
             }
         }
-        if Marketplace.signed-in: HorizontalLayout {
+        if Marketplace.signed-in || Marketplace.remembered-exchange-login: HorizontalLayout {
             spacing: 7px;
-            Btn {
+            if Marketplace.signed-in: Btn {
                 text: @tr("Sign out of OrkoSwap");
                 size: S;
                 min-width: 0px;
@@ -704,6 +715,13 @@ component FundsCard inherits Card {
                 enabled: !Marketplace.exchange-busy;
                 clicked => { Marketplace.exchange-auth("forget"); }
             }
+        }
+        if Marketplace.exchange-logout-status != "": MarketText {
+            text: Marketplace.exchange-logout-status == "confirmed" ? @tr("OrkoSwap confirmed sign-out.")
+                : Marketplace.exchange-logout-status == "pending" ? @tr("Waiting for OrkoSwap to confirm sign-out…")
+                : Marketplace.exchange-logout-status == "forgotten" ? @tr("Exchange login removed from this device.")
+                : @tr("OrkoSwap has not confirmed sign-out. Try again when connected.");
+            color: Marketplace.exchange-logout-status == "unconfirmed" ? Theme.warn : Theme.muted;
         }
         MarketText {
             text: @tr("OrkoSwap learns your account, email, amounts and on-chain output. If you withdraw to a grin1 address, it also learns that address.");

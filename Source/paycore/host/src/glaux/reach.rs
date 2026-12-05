@@ -78,6 +78,17 @@ pub(crate) struct Reach {
 }
 
 impl Reach {
+    #[cfg(test)]
+    pub(super) fn fixture(primary: SocketAddr, other: SocketAddr) -> Self {
+        Self {
+            found: Arc::new(Mutex::new(Found {
+                endpoint: Some((primary, Way::Local)), also: vec![other], ..Found::default()
+            })),
+            stop: Arc::new(AtomicBool::new(false)),
+            worker: None,
+        }
+    }
+
     pub(crate) fn start(port: u16) -> Self {
         let found = Arc::new(Mutex::new(Found { searching: true, ..Found::default() }));
         let stop = Arc::new(AtomicBool::new(false));

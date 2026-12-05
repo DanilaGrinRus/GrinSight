@@ -3,4 +3,5 @@
 Source/ui/app/tor/pt_config.json text eol=lf
 Source/ui/app/ui/*.slint text eol=lf
 Source/build-linux.sh text eol=lf
+Source/dist-files/grinsight-wallet.sh text eol=lf
 Source/build-macos.sh text eol=lf

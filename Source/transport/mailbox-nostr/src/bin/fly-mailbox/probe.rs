@@ -40,25 +40,53 @@ fn relay_urls(text: &str, timeout: Duration) -> Option<Vec<(u16, Url)>> {
     (!urls.is_empty()).then_some(urls)
 }
 
-async fn reach_relays(scratch: &Path, bridges: &str, urls: Vec<(u16, Url)>, timeout: Duration, all: bool) -> Option<u16> {
-    let deadline = tokio::time::Instant::now().checked_add(timeout)?;
-    let tor = tokio::time::timeout_at(deadline, fly_tor::SharedTor::bootstrap_through(scratch, timeout, bridges))
-        .await.ok()?.ok()?;
+async fn reach_relays(scratch: &Path, bridges: &str, urls: Vec<(u16, Url)>, timeout: Duration, all: bool) -> Result<u16, fly_tor::TorError> {
+    let deadline = tokio::time::Instant::now() + timeout;
+    let tor = fly_tor::SharedTor::bootstrap_through(scratch, timeout, bridges).await?;
     let mut attempts = tokio::task::JoinSet::new();
     for (bit, url) in urls {
         let tor = tor.clone();
         attempts.spawn(async move {
-            if tor_transport::probe_relay(&tor, &url, timeout).await { bit } else { 0 }
+            let result = probe_with_retry(deadline, Duration::from_secs(2), |within| {
+                tor_transport::probe_relay_checked(&tor, &url, within)
+            }).await;
+            (bit, result)
         });
     }
     let mut mask = 0;
+    let mut failures = std::collections::BTreeSet::new();
     while let Ok(Some(result)) = tokio::time::timeout_at(deadline, attempts.join_next()).await {
-        mask |= result.unwrap_or_default();
+        match result {
+            Ok((bit, Ok(()))) => mask |= bit,
+            Ok((_, Err(reason))) => { failures.insert(reason); }
+            Err(_) => { failures.insert("relay task interrupted"); }
+        }
         if !all && mask != 0 {
             break;
         }
     }
-    Some(mask)
+    if mask == 0 {
+        if !attempts.is_empty() { failures.insert("endpoint deadline"); }
+        eprintln!("probe-relays: Tor ready, no WSS relay answered ({})", failures.into_iter().collect::<Vec<_>>().join(", "));
+    }
+    Ok(mask)
+}
+
+/// Only the TLS/WebSocket handshake is retried, on the same Tor client.
+async fn probe_with_retry<F: std::future::Future<Output = Result<(), &'static str>>>(
+    deadline: tokio::time::Instant, pause: Duration, mut probe: impl FnMut(Duration) -> F,
+) -> Result<(), &'static str> {
+    let remaining = || deadline.saturating_duration_since(tokio::time::Instant::now());
+    let first = fly_tor::first_attempt(remaining(), pause);
+    if first.is_zero() { return Err("endpoint deadline"); }
+    let first_result = tokio::time::timeout(first, probe(first)).await.unwrap_or(Err("endpoint deadline"));
+    if remaining().is_zero() { return Err("endpoint deadline"); }
+    if first_result.is_ok() || remaining() <= pause { return first_result; }
+    tokio::time::sleep(pause).await;
+    let second = remaining();
+    if second.is_zero() { return Err("endpoint deadline"); }
+    let result = tokio::time::timeout_at(deadline, probe(second)).await.unwrap_or(Err("endpoint deadline"));
+    if remaining().is_zero() { Err("endpoint deadline") } else { result }
 }
 
 fn configuration(scratch: &Path, bridge_file: &Path, seconds: &OsStr, input: impl Read)
@@ -84,7 +112,14 @@ pub(super) fn run(scratch: &Path, bridge_file: &Path, seconds: &OsStr, all: bool
     let Ok(runtime) = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build() else {
         return ExitCode::from(2);
     };
-    let result = runtime.block_on(reach_relays(scratch, &bridges, relays, timeout, all)).unwrap_or_default();
+    let result = match runtime.block_on(reach_relays(scratch, &bridges, relays, timeout, all)) {
+        Ok(result) => result,
+        Err(error) => {
+            eprintln!("probe-relays: {error}");
+            if error == fly_tor::TorError::BridgeProgramStartup { return ExitCode::from(3); }
+            0
+        }
+    };
     let mut output = std::io::stdout().lock();
     if (all && writeln!(output, "relay-mask {result}").is_ok())
         || (!all && result != 0 && output.write_all(b"relay-ready\n").is_ok())
@@ -98,6 +133,57 @@ pub(super) fn run(scratch: &Path, bridge_file: &Path, seconds: &OsStr, all: bool
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_relay_can_recover_once_and_cannot_extend_the_probe_budget() {
+        for (budget, succeeds_on, expected_calls, expected) in [
+            (Duration::from_secs(5), 2, 2, true),
+            (Duration::from_secs(5), 1, 1, true),
+            (Duration::from_secs(5), 3, 2, false),
+            (Duration::ZERO, 1, 0, false),
+        ] {
+            let mut calls = 0;
+            let end = tokio::time::Instant::now() + budget;
+            let ready = probe_with_retry(end, Duration::ZERO, |within| {
+                assert!(!within.is_zero() && within <= budget);
+                calls += 1;
+                std::future::ready(if calls == succeeds_on { Ok(()) } else { Err("test refusal") })
+            }).await;
+            assert_eq!((calls, ready.is_ok()), (expected_calls, expected));
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_stalled_upgrade_is_cancelled_and_retried_on_the_same_route() {
+        let began = tokio::time::Instant::now();
+        let mut calls = 0;
+        let result = probe_with_retry(began + Duration::from_secs(32), Duration::from_secs(2), |within| {
+            calls += 1;
+            let call = calls;
+            async move {
+                if call == 1 {
+                    assert_eq!(within, Duration::from_secs(20));
+                    std::future::pending().await
+                } else {
+                    assert_eq!(within, Duration::from_secs(10));
+                    Ok(())
+                }
+            }
+        }).await;
+        assert_eq!((calls, result, began.elapsed()), (2, Ok(()), Duration::from_secs(22)));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn two_stalled_upgrades_stop_at_the_original_deadline() {
+        let began = tokio::time::Instant::now();
+        let budget = Duration::from_secs(32);
+        let mut calls = 0;
+        let result = probe_with_retry(began + budget, Duration::from_secs(2), |_| {
+            calls += 1;
+            std::future::pending()
+        }).await;
+        assert_eq!((calls, result, began.elapsed()), (2, Err("endpoint deadline"), budget));
+    }
 
     #[test]
     fn bound_relay_input_and_refuse_unsafe_destinations_before_bootstrap() {

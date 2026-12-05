@@ -95,9 +95,15 @@ pub(crate) struct Facts {
     pub maturity: MaturityDetails,
     /// `host.status` answered at all.
     pub answered: bool,
+    /// Snapshot read observations. A missing observation cannot resolve a prior failure.
+    pub history_read: Option<bool>,
+    pub contacts_read: Option<bool>,
     pub chain: Part,
     pub checkpoint: crate::live::checkpoint::Summary,
     pub transport: Part,
+    /// A failed write when trying to enable unattended receive by default.
+    pub auto_receive_error: String,
+    pub wallet_info_answered: bool,
     /// The Tor process for payments to and from the wallet's address, as
     /// `paycore.onion.status` describes it: `phase` is `none`, `starting`,
     /// `up`, `listening` or `failed`.
@@ -876,17 +882,29 @@ pub(crate) fn tor_lamp(f: &Facts) -> Lamp {
     let messages_over_tor = !f.nostr_off && !f.direct_chat && !f.socks_chat && f.transport.configured;
     let onion = if f.onion.configured { f.onion.phase.as_str() } else { "none" };
     let messages = if messages_over_tor { f.transport.phase.as_str() } else { "none" };
-    if onion == "listening" || (messages == "ready" && f.transport.problem.is_empty()) {
-        return (1, tr("working", "работает"),
-            tr("Tor is connected: your address takes payments, and what goes over Tor gets through.",
-               "Tor подключён: ваш адрес принимает платежи, всё, что идёт через Tor, проходит."));
+    let service_failed = onion == "failed" || messages == "down" || not_sent(f).is_some();
+    if service_failed && (matches!(onion, "listening" | "up") || messages == "ready") {
+        return (2, tr("hindered", "с помехами"),
+            tr("Tor has started. See Problems for the affected service.",
+               "Tor запущен. В «Неполадках» указано, какой службе нужна помощь."));
     }
-    if onion == "failed" || messages == "down" || not_sent(f).is_some() {
+    if onion == "listening" {
+        return (1, tr("working", "работает"),
+            tr("Your wallet address is listening on Tor.", "Адрес кошелька принимает подключения через Tor."));
+    }
+    // Both services finish Arti bootstrap before reporting up/ready. A
+    // mailbox problem (including a full reply store) cannot undo that fact.
+    if messages == "ready" || onion == "up" {
+        return (1, tr("started", "запущен"),
+            tr("Tor has started. See the address and Nostr statuses for delivery.",
+               "Tor запущен. Доступность приёма и доставки показана в статусах адреса и Nostr."));
+    }
+    if service_failed {
         return (2, tr("unavailable", "недоступен"),
             tr("Tor cannot connect. Press «Check» by Auto-receive; if your network blocks Tor, try Tor bridges.",
                "Tor не может подключиться. Нажмите «Проверить» у «Автоприёма»; если сеть блокирует Tor, попробуйте мосты Tor."));
     }
-    if matches!(onion, "starting" | "up") || messages == "starting" {
+    if onion == "starting" || messages == "starting" {
         return (3, tr("connecting", "подключается"),
             tr("Tor is starting. The first connection can take a few minutes.",
                "Tor запускается. Первое подключение может занять несколько минут."));
@@ -919,11 +937,10 @@ pub(crate) fn nostr_lamp(f: &Facts) -> Lamp {
     }
     match f.transport.phase.as_str() {
         "ready" if f.transport.problem.is_empty() => (1, tr("working", "работает"),
-            tr("Messages and payments to contacts get through.",
-               "Сообщения и платежи контактам проходят.")),
+            tr("The message service is ready.", "Служба сообщений готова.")),
         "ready" => (2, tr("hindered", "с помехами"),
-            tr("Connected, but a relay does not answer or refuses. See Problems; you can choose other relays in Nostr relays.",
-               "Подключено, но релей не отвечает или отказывает. Смотрите «Неполадки»; другие релеи можно выбрать в «Релеях Nostr».")),
+            tr("Message delivery is hindered. See Problems for the cause.",
+               "Доставке сообщений что-то мешает. Причина указана в «Неполадках».")),
         "starting" => (3, tr("connecting", "подключается"),
             tr("Connecting to the relays. It usually takes less than a minute.",
                "Подключение к релеям. Обычно это меньше минуты.")),
@@ -1005,10 +1022,23 @@ pub(crate) enum Kind {
     NotSent,
     DeliveryDown,
     DeliveryProblem,
+    AutoReceiveSetup,
     /// Tor for the wallet's address does not work.
     AddressTor,
     /// A payment sent to an address through Tor did not get through.
     TorSend,
+    HistoryRead,
+    AnchorStorage,
+    ArchiveStorage,
+    ContactsRead,
+    PaymentCommand,
+    MessageSend,
+}
+
+impl Kind {
+    pub(crate) fn is_command(self) -> bool {
+        matches!(self, Self::PaymentCommand | Self::MessageSend)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1074,6 +1104,18 @@ pub(crate) fn troubles(f: &Facts) -> Vec<Trouble> {
     if f.legacy_bridges_unreadable {
         out.push(one(Kind::LegacyBridgesUnreadable, ""));
     }
+    if f.history_read == Some(false) {
+        out.push(one(Kind::HistoryRead, ""));
+    }
+    if f.checkpoint.gpu_storage_failure == Some(true) {
+        out.push(one(Kind::AnchorStorage, ""));
+    }
+    if f.checkpoint.archive_storage_failure == Some(true) {
+        out.push(one(Kind::ArchiveStorage, ""));
+    }
+    if f.contacts_read == Some(false) {
+        out.push(one(Kind::ContactsRead, ""));
+    }
     if !f.chain.configured {
         out.push(one(Kind::NoChain, ""));
     } else if f.chain.problem.contains(CHAIN_HELD) || f.chain.error.contains(CHAIN_HELD) {
@@ -1086,14 +1128,17 @@ pub(crate) fn troubles(f: &Facts) -> Vec<Trouble> {
     }
     // The rest of what a working chain process says is its state, not a
     // trouble: it is shown whole in the synchronisation block (`chain_words`).
-    if f.transport.configured {
+    if f.transport.configured && !f.nostr_off {
         if f.transport.phase == "down" {
             out.push(one(Kind::DeliveryDown, &f.transport.error));
         } else if !f.transport.problem.is_empty() {
             out.push(one(Kind::DeliveryProblem, &f.transport.problem));
         }
     }
-    if f.onion.configured && f.onion.phase == "failed" {
+    if !f.auto_receive_error.is_empty() {
+        out.push(one(Kind::AutoReceiveSetup, &f.auto_receive_error));
+    }
+    if !f.tor_off && f.onion.configured && f.onion.phase == "failed" {
         out.push(one(Kind::AddressTor, &f.onion.problem));
     }
     for why in &f.onion_failed {
@@ -1108,6 +1153,30 @@ pub(crate) fn troubles(f: &Facts) -> Vec<Trouble> {
 /// What it is called and what to do about it: two short lines.
 pub(crate) fn words(kind: Kind) -> (&'static str, &'static str) {
     match kind {
+        Kind::AnchorStorage => (
+            tr("The wallet could not access the anchor files", "Не удалось открыть или записать файлы якоря"),
+            tr("Check free space and access to the wallet folder, then retry sync.", "Проверьте свободное место и доступ к папке кошелька, затем повторите синхронизацию."),
+        ),
+        Kind::ArchiveStorage => (
+            tr("The new archive could not be saved", "Не удалось закрепить новый архив"),
+            tr("Check free space and access to the wallet folder, then retry sync.", "Проверьте свободное место и доступ к папке кошелька, затем повторите синхронизацию."),
+        ),
+        Kind::HistoryRead => (
+            tr("Payment history could not be refreshed", "Не удалось обновить историю платежей"),
+            tr("Check All payments again after the wallet responds.", "Когда кошелёк ответит, снова откройте «Все операции»."),
+        ),
+        Kind::ContactsRead => (
+            tr("Contacts could not be refreshed", "Не удалось обновить контакты"),
+            tr("Open Contacts again after the wallet responds.", "Когда кошелёк ответит, снова откройте «Контакты»."),
+        ),
+        Kind::PaymentCommand => (
+            tr("Payment preparation could not be confirmed", "Кошелёк не подтвердил подготовку платежа"),
+            tr("Check All payments before starting another payment.", "Перед новой попыткой проверьте платёж в разделе «Все операции»."),
+        ),
+        Kind::MessageSend => (
+            tr("Message submission could not be confirmed", "Кошелёк не подтвердил отправку сообщения"),
+            tr("Check the conversation before sending the message again.", "Проверьте переписку перед повторной отправкой сообщения."),
+        ),
         Kind::NoAnswer => (
             tr("The wallet does not answer", "Кошелёк не отвечает"),
             tr("Wait a few seconds. If it stays, lock the wallet and open it again.", "Подождите несколько секунд. Если не проходит — выйдите и откройте кошелёк снова."),
@@ -1122,7 +1191,7 @@ pub(crate) fn words(kind: Kind) -> (&'static str, &'static str) {
         ),
         Kind::LegacyBridgesUnreadable => (
             tr("Could not import the old Tor bridges", "Не удалось перенести прежние мосты Tor"),
-            tr("The old bridge file could not be read. The wallet chose Tor without bridges during the update. You can choose bridges in connection settings.", "Старый файл мостов не удалось прочитать. При обновлении кошелёк выбрал Tor без мостов. Мосты можно выбрать в настройках подключения."),
+            tr("The old bridge file could not be read. Choose a connection method to continue.", "Старый файл мостов не удалось прочитать. Чтобы продолжить, выберите способ подключения."),
         ),
         Kind::NoChain => (
             tr("The network check is missing", "Нет проверки сети"),
@@ -1148,6 +1217,10 @@ pub(crate) fn words(kind: Kind) -> (&'static str, &'static str) {
             tr("Message delivery is hindered", "Доставке сообщений что-то мешает"),
             tr("The delivery server or Tor does not answer. Sending is retried; a payment can go by hand meanwhile.", "Не отвечает сервер доставки или Tor. Отправка повторяется; платёж пока можно передать вручную."),
         ),
+        Kind::AutoReceiveSetup => (
+            tr("Automatic receive could not be enabled", "Не удалось включить автоприём"),
+            tr("The wallet could not save the setting. Check access to the wallet files. Incoming payments can still be approved manually.", "Кошелёк не смог сохранить настройку. Проверьте доступ к файлам кошелька. Входящие платежи можно принять вручную."),
+        ),
         Kind::AddressTor => (
             tr("Tor for your address does not work", "Tor для вашего адреса не работает"),
             tr("The wallet starts it again by itself. Meanwhile payments to an address go by hand: the Slatepack text. Check the internet connection if this stays.", "Кошелёк запускает его снова сам. Пока платежи на адрес передаются вручную — текстом Slatepack. Если не проходит — проверьте интернет."),
@@ -1167,10 +1240,28 @@ pub(crate) struct Entry {
     pub open: bool,
 }
 
+/// Session summary for one known failure. Only the category and its timeline
+/// are retained here; process output and payment/contact data stay out.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ReportEntry {
+    pub kind: Kind,
+    pub first_at: u64,
+    /// Start of the latest episode, independent of polling frequency.
+    pub last_at: u64,
+    pub resolved_at: Option<u64>,
+    pub episodes: u32,
+    // Current distinct failures of this kind in the last successful snapshot.
+    // The detail cards can be evicted while a source is unreachable.
+    instances: usize,
+}
+
 /// The troubles of this session, oldest first, no more than `KEPT`.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Journal {
+    pub(crate) last_ui_failure: Option<u64>,
     entries: Vec<Entry>,
+    // At most one record per enum variant, regardless of session duration.
+    report: Vec<ReportEntry>,
     active_count: usize,
 }
 
@@ -1180,24 +1271,113 @@ pub(crate) const KEPT: usize = 24;
 pub(crate) const SHOWN: usize = 3;
 
 impl Journal {
-    /// Writes down what is wrong now: a trouble that began is added once,
-    /// one that is gone is marked so and kept.
+    /// A complete snapshot (fixtures and previews).
     pub(crate) fn note(&mut self, now: u64, current: &[Trouble]) {
+        self.record(now, current, |kind| !kind.is_command());
+    }
+
+    /// Silence from a failed RPC supplies no evidence that its previous
+    /// problem cleared. The two connection choices come from local UI state.
+    pub(crate) fn note_observed(&mut self, now: u64, current: &[Trouble], facts: &Facts) {
+        self.record(now, current, |kind| match kind {
+            Kind::NoAnswer | Kind::OfflineConnection | Kind::RelayProbeFallback => true,
+            Kind::HistoryRead => facts.history_read.is_some(),
+            Kind::AnchorStorage => facts.answered && facts.checkpoint.gpu_storage_failure.is_some(),
+            Kind::ArchiveStorage => facts.answered && facts.checkpoint.archive_storage_failure.is_some(),
+            Kind::ContactsRead => facts.contacts_read.is_some(),
+            Kind::AutoReceiveSetup => facts.answered && facts.wallet_info_answered,
+            Kind::NotSent => facts.answered && facts.chain.phase == "ready",
+            Kind::DeliveryProblem => facts.answered && (facts.nostr_off || !facts.transport.configured
+                || facts.transport.phase == "ready"),
+            Kind::AddressTor | Kind::TorSend => facts.answered
+                && (!facts.onion.configured || !facts.onion.phase.is_empty()),
+            Kind::PaymentCommand | Kind::MessageSend => false,
+            _ => facts.answered,
+        });
+    }
+
+    /// A payment/message command has a result only when explicitly attempted.
+    pub(crate) fn operation(&mut self, now: u64, kind: Kind, failed: bool) {
+        debug_assert!(kind.is_command());
+        let result = Trouble { kind, detail: String::new() };
+        self.record(now, if failed { std::slice::from_ref(&result) } else { &[] }, |k| k == kind);
+    }
+
+    fn record(&mut self, now: u64, current: &[Trouble], observed: impl Fn(Kind) -> bool) {
         for entry in &mut self.entries {
-            if entry.open && !current.contains(&entry.trouble) {
+            if entry.open && observed(entry.trouble.kind) && !current.contains(&entry.trouble) {
                 entry.open = false;
+            }
+        }
+        for row in &mut self.report {
+            if row.resolved_at.is_none() && observed(row.kind) && !current.iter().any(|t| t.kind == row.kind) {
+                row.resolved_at = Some(now.max(row.last_at));
             }
         }
         for trouble in current {
             if !self.entries.iter().any(|e| e.open && &e.trouble == trouble) {
                 self.entries.push(Entry { at: now, trouble: trouble.clone(), open: true });
             }
+            if trouble.kind == Kind::OfflineConnection {
+                continue; // The owner chose to use saved data.
+            }
+            if let Some(row) = self.report.iter_mut().find(|r| r.kind == trouble.kind) {
+                if let Some(end) = row.resolved_at.take() {
+                    row.last_at = now.max(end);
+                    row.episodes = row.episodes.saturating_add(1);
+                }
+            } else {
+                self.report.push(ReportEntry {
+                    kind: trouble.kind, first_at: now, last_at: now, resolved_at: None, episodes: 1,
+                    instances: 0,
+                });
+            }
         }
-        self.active_count = self.entries.iter().filter(|entry| entry.open).count();
-        let extra = self.entries.len().saturating_sub(KEPT);
-        if extra > 0 {
-            self.entries.drain(..extra);
+        for row in &mut self.report {
+            if observed(row.kind) || current.iter().any(|t| t.kind == row.kind) {
+                row.instances = self.entries.iter().filter(|e| e.open && e.trouble.kind == row.kind).count();
+            }
         }
+        let offline = self.entries.iter().filter(|e| e.open && e.trouble.kind == Kind::OfflineConnection).count();
+        self.active_count = self.report.iter().fold(offline, |count, row| count.saturating_add(row.instances));
+        self.trim_entries();
+    }
+
+    fn trim_entries(&mut self) {
+        let mut extra = self.entries.len().saturating_sub(KEPT);
+        if extra == 0 { return; }
+        // Retire old closed cards first.
+        self.entries.retain(|entry| {
+            if extra > 0 && !entry.open {
+                extra = extra.saturating_sub(1);
+                return false;
+            }
+            true
+        });
+        if extra == 0 { return; }
+        // More than KEPT simultaneous failures. Preserve the most recent
+        // representative of each kind so its action remains reachable.
+        let mut protected = Vec::new();
+        for (index, entry) in self.entries.iter().enumerate().rev() {
+            if !protected.iter().any(|(kind, _)| kind == &entry.trouble.kind) {
+                protected.push((entry.trouble.kind, index));
+                if protected.len() == KEPT { break; }
+            }
+        }
+        let mut index = 0usize;
+        self.entries.retain(|_| {
+            let keep = extra == 0 || protected.iter().any(|(_, i)| *i == index);
+            index = index.saturating_add(1);
+            if !keep { extra = extra.saturating_sub(1); }
+            keep
+        });
+    }
+
+    /// Unresolved first, most recent change first within either group.
+    pub(crate) fn report(&self) -> Vec<&ReportEntry> {
+        let mut rows: Vec<_> = self.report.iter().collect();
+        rows.sort_by_key(|r| (r.resolved_at.is_some(), std::cmp::Reverse(r.resolved_at.unwrap_or(r.last_at))));
+        rows
     }
 
     /// The newest first.
@@ -1585,12 +1765,14 @@ mod tests {
         let mut f = at_tip();
         f.chain.problem = "headers verified to 10; blocks applied to the tip, 10".into();
         assert!(troubles(&f).is_empty());
+        f.auto_receive_error = "could not write the wallet journal".into();
+        assert_eq!(troubles(&f), vec![Trouble { kind: Kind::AutoReceiveSetup, detail: f.auto_receive_error }]);
     }
 
     /// Every trouble has a name and a line of help, in both languages.
     #[test]
     fn every_trouble_has_help() {
-        for kind in [Kind::NoAnswer, Kind::NoChain, Kind::ChainDown, Kind::NotSent, Kind::DeliveryDown, Kind::DeliveryProblem] {
+        for kind in [Kind::NoAnswer, Kind::NoChain, Kind::ChainDown, Kind::NotSent, Kind::DeliveryDown, Kind::DeliveryProblem, Kind::AutoReceiveSetup] {
             let (what, help) = words(kind);
             assert!(!what.is_empty() && help.len() > 20 && help.ends_with('.'), "{kind:?}");
         }
@@ -1645,6 +1827,134 @@ mod tests {
         journal.note(10, &current);
         assert_eq!(journal.len(), KEPT);
         assert_eq!(journal.active_count(), current.len());
+    }
+
+    #[test]
+    fn report_groups_changed_details_and_tracks_real_episodes() {
+        let mut journal = Journal::default();
+        let notice = |kind, detail: &str| Trouble { kind, detail: detail.into() };
+        for at in 1..100 {
+            journal.note(at, &[notice(Kind::TorSend, &format!("private-{at}")), notice(Kind::TorSend, "wallet-address")]);
+        }
+        assert_eq!(journal.report(), vec![&ReportEntry {
+            kind: Kind::TorSend, first_at: 1, last_at: 1, episodes: 1, resolved_at: None, instances: 2,
+        }]);
+        journal.note(100, &[]);
+        journal.note(101, &[]);
+        assert_eq!(journal.report().first().and_then(|r| r.resolved_at), Some(100));
+        journal.note(110, &[notice(Kind::TorSend, "other private text"), notice(Kind::ChainDown, "")]);
+        journal.note(120, &[notice(Kind::TorSend, "other private text")]);
+        let rows = journal.report();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows.first().copied(), Some(&ReportEntry {
+            kind: Kind::TorSend, first_at: 1, last_at: 110, episodes: 2, resolved_at: None, instances: 1,
+        }));
+        assert_eq!(rows.get(1).and_then(|r| r.resolved_at), Some(120));
+        assert!(!format!("{rows:?}").contains("private"));
+    }
+
+    #[test]
+    fn report_does_not_mark_unobserved_services_as_recovered() {
+        let mut journal = Journal::default();
+        let mut f = at_tip();
+        f.onion = part("failed");
+        f.wallet_info_answered = true;
+        f.auto_receive_error = "local write failed".into();
+        f.history_read = Some(false);
+        f.contacts_read = Some(false);
+        journal.note_observed(10, &troubles(&f), &f);
+        let unavailable = Facts::default();
+        journal.note_observed(11, &troubles(&unavailable), &unavailable);
+        assert_eq!(journal.active_count(), 5); // four old conditions and the host itself
+        f.onion.phase.clear();
+        f.auto_receive_error.clear();
+        f.wallet_info_answered = false;
+        f.history_read = None;
+        f.contacts_read = Some(true);
+        journal.note_observed(12, &troubles(&f), &f);
+        assert_eq!(journal.active_count(), 3);
+        assert!(journal.report().iter().filter(|r| r.resolved_at.is_none()).all(|r|
+            matches!(r.kind, Kind::AddressTor | Kind::HistoryRead | Kind::AutoReceiveSetup)));
+        f.onion.phase = "up".into();
+        f.wallet_info_answered = true;
+        f.history_read = Some(true);
+        journal.note_observed(13, &troubles(&f), &f);
+        assert_eq!(journal.active_count(), 0);
+        assert_eq!(journal.report().iter().filter(|r| r.resolved_at == Some(13)).count(), 3);
+    }
+
+    #[test]
+    fn anchor_and_archive_io_failures_survive_partial_status_until_storage_recovers() {
+        let mut journal = Journal::default();
+        let mut facts = at_tip();
+        for (t, value, active) in [
+            (1, serde_json::json!({"archive_storage_error":true,"gpu_point":{"state":"error","error_kind":"storage"}}), 2),
+            (2, serde_json::json!({"gpu_point":{"state":"replaying"}}), 2),
+            (3, serde_json::json!({"archive_storage_error":false,"gpu_point":{"state":"current"}}), 1),
+            (4, serde_json::json!({"gpu_point":{"state":"current","error_kind":null}}), 0),
+        ] {
+            facts.checkpoint = crate::live::checkpoint::Summary::read(&value);
+            journal.note_observed(t, &troubles(&facts), &facts);
+            assert_eq!(journal.active_count(), active);
+        }
+        assert_eq!(journal.report().len(), 2);
+    }
+
+    #[test]
+    fn report_command_failure_survives_refresh_until_a_matching_command_succeeds() {
+        let mut journal = Journal::default();
+        journal.operation(1, Kind::PaymentCommand, false);
+        assert!(journal.report().is_empty());
+        journal.operation(2, Kind::MessageSend, true);
+        journal.note_observed(3, &[], &at_tip());
+        journal.operation(4, Kind::PaymentCommand, false);
+        journal.operation(5, Kind::MessageSend, true);
+        assert_eq!(journal.active_count(), 1);
+        assert_eq!(journal.report().first().map(|r| r.episodes), Some(1));
+        journal.operation(6, Kind::MessageSend, false);
+        assert_eq!(journal.report().first().and_then(|r| r.resolved_at), Some(6));
+        journal.operation(7, Kind::MessageSend, true);
+        assert_eq!(journal.report().first().map(|r| r.episodes), Some(2));
+        assert_eq!(journal.report().first().map(|r| r.last_at), Some(7));
+    }
+
+    #[test]
+    fn report_keeps_an_unresolved_command_and_full_count_when_short_cards_overflow() {
+        let mut journal = Journal::default();
+        journal.operation(1, Kind::PaymentCommand, true);
+        let mut f = at_tip();
+        f.onion = part("up");
+        f.onion_failed = (0..KEPT + 3).map(|i| format!("reason {i}")).collect();
+        journal.note_observed(2, &troubles(&f), &f);
+        assert_eq!(journal.active_count(), KEPT + 4);
+        assert_eq!(journal.len(), KEPT);
+        assert!(journal.entries.iter().any(|e| e.trouble.kind == Kind::PaymentCommand && e.open));
+        let unavailable = Facts::default();
+        journal.note_observed(3, &troubles(&unavailable), &unavailable);
+        assert_eq!(journal.active_count(), KEPT + 5);
+        f.onion_failed.clear();
+        journal.note_observed(4, &troubles(&f), &f);
+        assert_eq!(journal.active_count(), 1);
+        assert_eq!(journal.featured().map(|e| e.trouble.kind), Some(Kind::PaymentCommand));
+        journal.operation(5, Kind::PaymentCommand, false);
+        assert_eq!(journal.active_count(), 0);
+        assert!(journal.report().iter().all(|r| r.resolved_at.is_some()));
+    }
+
+    #[test]
+    fn report_excludes_deliberately_disabled_connections_and_normal_sync_progress() {
+        let mut journal = Journal::default();
+        let mut f = at_tip();
+        f.nostr_off = true;
+        f.tor_off = true;
+        f.transport = part("down");
+        f.onion = part("failed");
+        f.chain.problem = "headers verified to 365".into();
+        let mut current = troubles(&f);
+        current.push(Trouble { kind: Kind::OfflineConnection, detail: String::new() });
+        journal.note_observed(1, &current, &f);
+        assert_eq!(journal.active_count(), 1); // offline shortcut is still available
+        assert!(journal.report().is_empty());
     }
 
     /// The chain process's account of itself is shown statement by
@@ -1952,17 +2262,22 @@ mod lamp_tests {
     fn the_tor_lamp_needs_a_proof_to_say_working() {
         assert_eq!(tor_lamp(&facts("listening", "starting")).0, 1);
         assert_eq!(tor_lamp(&facts("starting", "ready")).0, 1);
-        // a hindered message service proves nothing about Tor
+        // Mailbox readiness already required Tor bootstrap on this route.
         let mut hindered = facts("starting", "ready");
         hindered.transport.problem = "relay: no answer".into();
-        assert_eq!(tor_lamp(&hindered).0, 3);
+        assert_eq!(tor_lamp(&hindered), tor_lamp(&facts("starting", "ready")));
+        assert_ne!(tor_lamp(&hindered).2, tor_lamp(&facts("listening", "ready")).2);
+        assert_eq!(nostr_lamp(&hindered).0, 2);
         assert_eq!(tor_lamp(&facts("failed", "starting")).0, 2);
         assert_eq!(tor_lamp(&facts("up", "down")).0, 2);
-        assert_eq!(tor_lamp(&facts("up", "starting")).0, 3);
+        assert_eq!(tor_lamp(&facts("up", "starting")).0, 1);
         assert_eq!(tor_lamp(&facts("none", "none")).0, 0);
         // a message service reached directly says nothing about Tor
         let mut direct = facts("none", "ready");
         direct.direct_chat = true;
+        assert_eq!(tor_lamp(&direct).0, 0);
+        direct.direct_chat = false;
+        direct.socks_chat = true;
         assert_eq!(tor_lamp(&direct).0, 0);
         // a transaction Tor could not send
         let mut unsent = facts("up", "starting");

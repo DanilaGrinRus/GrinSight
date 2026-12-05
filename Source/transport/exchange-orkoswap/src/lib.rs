@@ -211,6 +211,22 @@ impl<A: Api> Client<A> {
             Request::WithdrawCancel { finish_key } => self.withdraw_cancel(&finish_key).await,
             Request::PlaceOrder { order } => self.place_order(&order).await,
             Request::Orders => self.open_orders().await,
+            Request::OpenOrders { market } if simple_id(&market) => {
+                let token = self.session.as_ref();
+                match token {
+                    Some(token) => account(&mut self.api, &mut self.rate, AccountCall::Orders { token }).await
+                        .and_then(|reply| model::recovery_orders(&reply, &market)).map(|page| Response::OpenOrders { page }),
+                    None => Err(Failure::SessionExpired),
+                }
+            }
+            Request::OwnTrades { market } if simple_id(&market) => {
+                let token = self.session.as_ref();
+                match token {
+                    Some(token) => account(&mut self.api, &mut self.rate, AccountCall::MyTrades { token }).await
+                        .and_then(|reply| model::recovery_trades(&reply, &market)).map(|page| Response::OwnTrades { page }),
+                    None => Err(Failure::SessionExpired),
+                }
+            }
             Request::CancelOpenOrder { id } => self.cancel_order(&id).await,
             Request::MyTrades => self.my_trades().await,
             // Wallet signing and the durable order journal have their own
@@ -319,9 +335,13 @@ impl<A: Api> Client<A> {
             .account(AccountCall::PlaceOrder { token, order })
             .await;
         let reply = write_result(self.rate.note(result))?;
-        Ok(Response::OrderPlaced {
-            placed: model::placed(&reply, order),
-        })
+        match model::placed(&reply, order) {
+            Ok(placed) => Ok(Response::OrderPlaced { placed }),
+            Err(error) => match model::order_reference(&reply, order) {
+                Some(id) => Ok(Response::OrderReference { id, order: order.clone() }),
+                None => Err(error),
+            },
+        }
     }
 
     async fn open_orders(&mut self) -> Result<Response, Failure> {
@@ -357,19 +377,34 @@ impl<A: Api> Client<A> {
     }
 
     async fn logout(&mut self) -> Result<Response, Failure> {
-        self.offer = None;
-        if let Some(token) = self.session.take() {
-            let _ = account(
+        let token = self.session.as_ref().ok_or(Failure::SessionExpired)?;
+        match write_result(
+            account(
                 &mut self.api,
                 &mut self.rate,
-                AccountCall::Logout { token: &token },
+                AccountCall::Logout { token },
             )
-            .await;
+            .await,
+        ) {
+            Ok(reply) => {
+                if !reply.body.is_empty() {
+                    let value: serde_json::Value =
+                        model::parse(&reply).map_err(|_| Failure::OutcomeUnknown)?;
+                    if !value.as_object().is_some_and(|object| {
+                        !object.contains_key("error")
+                            && object.get("success").is_none_or(|success| success.as_bool() == Some(true))
+                    }) {
+                        return Err(Failure::OutcomeUnknown);
+                    }
+                }
+            }
+            // The server rejected the old token as inactive.
+            Err(Failure::SessionExpired) => {}
+            Err(error) => return Err(error),
         }
-        Ok(Response::Session {
-            active: false,
-            token: None,
-        })
+        self.session = None;
+        self.offer = None;
+        Ok(Response::Acknowledged)
     }
 
     async fn grin_ready(&mut self, amount: Amount, withdrawal: bool) -> Result<Reply, Failure> {

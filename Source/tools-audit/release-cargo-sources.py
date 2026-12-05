@@ -1,4 +1,4 @@
-"""Prepare locked sources for the five shipped Rust programs. Python 3.11+."""
+"""Prepare locked registry sources for GrinSight's release binaries. Python 3.11+."""
 import argparse
 import hashlib
 import json
@@ -95,7 +95,7 @@ def raise_error(error):
     raise error
 
 
-def prepare(destination, roots, packages):
+def prepare(destination, roots, packages, offline=False):
     if destination.exists() or destination.is_symlink():
         verify(destination, packages)
         print(f"Verified {len(packages)} locked packages in {destination}", flush=True)
@@ -106,13 +106,15 @@ def prepare(destination, roots, packages):
         registry = Path(staging) / "registry"
         cmd = ["cargo", "vendor", "--locked", "--versioned-dirs",
                "--manifest-path", str(SOURCE / roots[0] / "Cargo.toml")]
+        if offline:
+            cmd.append("--offline")
         for root in roots[1:]:
             cmd.extend(["--sync", str(SOURCE / root / "Cargo.toml")])
         cmd.append(str(registry))
         # Cargo discovers configuration from cwd. The project's offline directory
         # does not exist on first use. Keep the user's Cargo home and TLS settings.
         with tempfile.TemporaryDirectory() as neutral:
-            subprocess.run(cmd, cwd=neutral, env={**os.environ, "CARGO_NET_OFFLINE": "false"},
+            subprocess.run(cmd, cwd=neutral, env={**os.environ, "CARGO_NET_OFFLINE": "true" if offline else "false"},
                            check=True)
         verify(registry, packages)
         registry.rename(destination)
@@ -125,7 +127,10 @@ def main():
                         help="Only 'prepare' can access the network; it never builds programs.")
     parser.add_argument("--trusted-fingerprint", metavar="SHA256",
                         help="Authenticate the complete vendor sets against a separately obtained digest.")
+    parser.add_argument("--offline", action="store_true", help="Prepare using only the local Cargo cache.")
     args = parser.parse_args()
+    if args.offline and args.mode != "prepare":
+        parser.error("--offline applies to prepare")
     if args.trusted_fingerprint is not None and (args.mode != "verify" or
                                                 not re.fullmatch(r"[0-9a-fA-F]{64}", args.trusted_fingerprint)):
         parser.error("--trusted-fingerprint requires verify and a SHA-256 digest")
@@ -137,7 +142,7 @@ def main():
         if args.mode == "list":
             print(f"{group}: {len(packages)} registry packages ({', '.join(roots)})")
         elif args.mode == "prepare":
-            prepare(directory, roots, packages)
+            prepare(directory, roots, packages, offline=args.offline)
         else:
             fingerprint = verify(directory, packages, complete=complete)
             all_sets.update(f"{group} {fingerprint}\n".encode("ascii"))

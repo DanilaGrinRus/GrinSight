@@ -8,10 +8,13 @@
 # The programs are packed as lib*.so: the app's native library folder is the
 # one place Android lets an app start programs from.
 # Run: powershell -File Source\build-android.ps1
-param([switch]$NoBuild, [switch]$CoreOnly, [switch]$PackageOnly, [switch]$WithX86_64,
+param([switch]$NoBuild, [switch]$CoreOnly, [switch]$PackageOnly, [switch]$WithX86_64, [switch]$UnsignedCandidate,
       [string]$SigningPasswordFile,
       [string]$SkiaCacheDirectory = $env:GRINSIGHT_ANDROID_SKIA_CACHE,
       [string]$OutputDirectory)
+if ($UnsignedCandidate -and (!$PackageOnly -or $SigningPasswordFile -or $CoreOnly -or $NoBuild)) {
+    throw 'Use -UnsignedCandidate with -PackageOnly for a complete unsigned build.'
+}
 # Preserve callers using environment credentials, without passing them to the build tools.
 $inheritedStorePass = $env:GRINSIGHT_ANDROID_STORE_PASS
 $inheritedKeyPass = $env:GRINSIGHT_ANDROID_KEY_PASS
@@ -164,8 +167,9 @@ foreach ($l in $libs) {
     Say ("{0,-12} {1,-24} {2,12:N0} bytes" -f $l.abi, $l.name, (Get-Item $l.path).Length)
 }
 $res = Join-Path $out 'res'
-New-Item -ItemType Directory -Force -Path "$res\mipmap-xxhdpi" | Out-Null
-Copy-Item "$core\ui\app\images\icon.png" "$res\mipmap-xxhdpi\ic_launcher.png"
+New-Item -ItemType Directory -Force -Path "$res\drawable-nodpi" | Out-Null
+Copy-Item -Path "$core\android\res\*" -Destination $res -Recurse
+Copy-Item "$core\ui\app\images\icon.png" "$res\drawable-nodpi\grinsight_mark.png"
 # ---- Java: the window's activity and the core service (core-v0.2\android\java)
 $bt36 = $bt
 $obj = Join-Path $out 'obj'; $dex = Join-Path $out 'dex'
@@ -201,9 +205,17 @@ Say "version: $version (code $versionCode)"
     android:versionName="@NAME@">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.CREATE_DOCUMENT" />
+            <category android:name="android.intent.category.OPENABLE" />
+            <data android:mimeType="*/*" />
+        </intent>
+    </queries>
     <application
         android:label="GrinSight"
         android:icon="@mipmap/ic_launcher"
@@ -221,6 +233,7 @@ Say "version: $version (code $versionCode)"
         </service>
         <activity
             android:name=".FlyActivity"
+            android:theme="@style/GrinSightWindow"
             android:exported="true"
             android:launchMode="singleTop"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode|density"
@@ -266,7 +279,6 @@ try {
     }
 } finally { $noticeZip.Dispose() }
 $ks = Join-Path $root 'probe-debug.keystore'
-if (-not (Test-Path -LiteralPath $ks -PathType Leaf)) { throw 'Missing existing signing key; a replacement cannot update the prior APK.' }
 function Assert-ApkLyrebird([string]$unsigned, [string[]]$abis, [object[]]$libraries) {
     $archive = [IO.Compression.ZipFile]::OpenRead($unsigned)
     try {
@@ -284,6 +296,7 @@ function Assert-ApkLyrebird([string]$unsigned, [string[]]$abis, [object[]]$libra
     } finally { $archive.Dispose() }
 }
 function Sign-ReleaseApk([string]$unsigned, [string]$signedPath, [string[]]$abis) {
+    if (-not (Test-Path -LiteralPath $ks -PathType Leaf)) { throw 'Missing existing signing key; a replacement cannot update the prior APK.' }
     Assert-ApkLyrebird $unsigned $abis $libs
     $signer = Join-Path $bt 'apksigner.bat'
     $secure = $null
@@ -336,7 +349,13 @@ foreach ($t in $targets) {
     } finally { $zip.Dispose() }
     $c = Tool (Join-Path $bt 'zipalign.exe') @('-P', '16', '-f', '4', $unsigned, $aligned)
     if ($c -ne 0) { throw "APK alignment failed for $abi." }
-    Sign-ReleaseApk $aligned $apk @($abi)
+    if ($UnsignedCandidate) {
+        $apk = Join-Path $out "GrinSight-$version-android-$label-UNSIGNED.apk"
+        Assert-ApkLyrebird $aligned @($abi) $libs
+        [IO.File]::Copy($aligned, $apk, $false)
+    } else {
+        Sign-ReleaseApk $aligned $apk @($abi)
+    }
     $packed = [IO.Compression.ZipFile]::OpenRead($apk)
     try {
         $expected = @($selected | ForEach-Object { "lib/$abi/$($_.name)" })
@@ -372,7 +391,9 @@ foreach ($t in $targets) {
     Say ("dist: {0}  {1:N0} bytes  sha256 {2}" -f $distApk, (Get-Item -LiteralPath $distApk).Length, (Get-FileHash -LiteralPath $distApk -Algorithm SHA256).Hash.ToLower())
     $releaseNames += $name
 }
-& "$core\tools-release\write-sums.ps1" -ReleaseDirectory $destination -AssetName $releaseNames
+if (!$UnsignedCandidate) {
+    & "$core\tools-release\write-sums.ps1" -ReleaseDirectory $destination -AssetName $releaseNames
+}
 } finally {
     $env:GRINSIGHT_ANDROID_STORE_PASS = $inheritedStorePass
     $env:GRINSIGHT_ANDROID_KEY_PASS = $inheritedKeyPass

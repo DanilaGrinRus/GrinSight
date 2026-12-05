@@ -672,6 +672,8 @@ fn the_state_is_collected_anew_when_the_archive_is_far_ahead() -> TestResult {
         assert_eq!(feed.next(Some(old_anchor)), Ok(Step::ReanchorExtending(new_anchor)));
         assert!(!root_state.exists() && !root_bodies.exists(), "the old files are removed once the new state is in use");
         assert!(rolled.join("live-archive").is_file() && rolled.join(fly_chain_state::store::FILE_NAME).is_file());
+        let status = feed.checkpoint_control(r#"{"action":"status"}"#).checked()?;
+        assert_eq!(serde_json::from_str::<serde_json::Value>(&status).checked()?["archive_storage_error"], false);
 
         // new blocks are asked for and applied as before
         grow(3)?;
@@ -694,6 +696,249 @@ fn the_state_is_collected_anew_when_the_archive_is_far_ahead() -> TestResult {
     assert_eq!(again.code, 0, "{}", again.out);
     assert_eq!((number(&again, "applied:", "height")?, number(&again, "applied:", "base")?), (63, 40));
     assert!(!root_state.exists());
+    Ok(())
+}
+
+#[test]
+fn two_automatic_archive_moves_reopen_the_same_tip_without_peers() -> TestResult {
+    use std::sync::atomic::AtomicBool;
+
+    // One real, already mined chain. Only the serving node's advertised
+    // head changes. Each PIBD archive and each expected hash is from it.
+    let source = Arc::new(RwLock::new(Source::thin(60)));
+    let headers = source.read().checked()?.headers();
+    let peer = Node::with_state(&source)?;
+    let advance_peer = |height: usize| -> TestResult {
+        let header = headers.get(height).checked()?;
+        source.write().checked()?.chain.reset_chain_head(grin_chain::Tip::from_header(header), true).checked()?;
+        peer.set(&headers[..=height])?;
+        peer.announce()
+    };
+    advance_peer(40)?;
+    let dir = data("two-automatic-archive-moves", &source)?;
+    let net = Net::Automated;
+    let stop = Arc::new(AtomicBool::new(false));
+    let sending = fly_chain::Sending { roll_after: Some(10), ..Default::default() };
+    let (view, _events, worker) = fly_chain::start(net, net.genesis_hash(), dir.0.clone(),
+        vec![peer.addr.to_string()], sending, stop.clone()).checked()?;
+    let checked = (|| -> TestResult {
+        let mut previous_segments = 0;
+        for (height, base, folder) in [(40, 20, ""), (50, 30, "rolled-archive-v1"), (60, 40, "staged-archive-v1")] {
+            if height > 40 { advance_peer(height)?; }
+            let hash = hash_bytes(headers.get(base).checked()?);
+            let tip = hash_bytes(headers.get(height).checked()?);
+            wait_for("verified archive and replayed blocks", || {
+                let view = view.lock().checked()?;
+                Ok(view.state.as_ref().is_some_and(|s| s.complete && s.height == base as u64 && s.hash == hash)
+                    && view.blocks.as_ref().is_some_and(|b| b.at_tip && b.base == base as u64
+                        && b.height == height as u64 && b.hash == tip))
+            })?;
+            let archive = dir.0.join(folder);
+            let (stored_height, stored_hash) = fly_chain_state::store::Store::peek(&archive).checked()?.checked()?;
+            assert_eq!((stored_height, stored_hash.as_bytes()), (base as u64, hash.as_slice()));
+            if !folder.is_empty() {
+                assert_eq!(std::fs::read_to_string(archive.join("live-archive")).checked()?,
+                    format!("{base} {}\n", hex(&hash)));
+            }
+            let answered = peer.served.answered.load(Ordering::Relaxed);
+            assert!(answered > previous_segments, "each new archive requires fresh PIBD data");
+            println!("archive_base={base} archive_hash={} applied_tip={height} applied_hash={} pibd_segments={}",
+                hex(&hash), hex(&tip), answered - previous_segments);
+            previous_segments = answered;
+        }
+        Ok(())
+    })();
+    stop.store(true, Ordering::Relaxed);
+    worker.join().checked()?;
+    checked?;
+    drop(peer);
+
+    let reopened = apply(&dir, &[], 6)?;
+    assert_eq!(reopened.code, 1, "offline startup should time out waiting for peers: {}", reopened.out);
+    assert_eq!(number(&reopened, "blocks:", "base")?, 40);
+    assert_eq!(number(&reopened, "blocks:", "kept")?, 20);
+    let hash = reopened.field("state:", "hash")?;
+    assert_eq!(hash, hex(&hash_bytes(headers.get(40).checked()?)));
+    let tip = reopened.field("timeout:", "hash")?;
+    assert_eq!(tip, hex(&hash_bytes(headers.get(60).checked()?)));
+    println!("offline_restart_base=40 archive_hash={hash} recovered_blocks=20 header_tip=60 header_hash={tip}");
+    Ok(())
+}
+
+#[test]
+fn a_failed_live_marker_preserves_the_previous_archive_for_an_offline_restart() -> TestResult {
+    use fly_chain_state::{archive::Wanted, store::Store};
+    use std::fs;
+    use std::sync::atomic::AtomicBool;
+
+    let source = Arc::new(RwLock::new(Source::thin(40)));
+    let dir = data("archive-marker-failure", &source)?;
+    let peer = Node::with_state(&source)?;
+    let first = apply(&dir, &[peer.addr], 60)?;
+    assert_eq!((first.code, number(&first, "blocks:", "base")?), (0, 20), "{}", first.out);
+    let state = dir.0.join(fly_chain_state::store::FILE_NAME);
+    let bodies = dir.0.join(fly_chain_state::blocks::FILE_NAME);
+    let previous_state = fs::read(&state).checked()?;
+    let previous_bodies = fs::read(&bodies).checked()?;
+    let staged = dir.0.join("staged-archive-v1");
+    {
+        let mut source = source.write().checked()?;
+        source.grow(20);
+        let archive = source.archive();
+        assert_eq!(archive.height, 40);
+        let mut store = Store::begin(&staged, archive).checked()?;
+        while store.wanted() != Wanted::Nothing {
+            source.serve_store(&mut store).checked()?;
+        }
+        assert!(store.finish().is_some());
+    }
+    // Let startup select the unmarked staged archive; hold its blocks file
+    // until the older verified archive is back in place for retirement.
+    let saved = dir.0.join("old-state-for-test");
+    fs::rename(&state, &saved).checked()?;
+    let lock = fs::File::create(staged.join(fly_chain_state::blocks::FILE_NAME)).checked()?;
+    lock.try_lock().checked()?;
+    fs::create_dir(staged.join("live-archive")).checked()?;
+    let stop = Arc::new(AtomicBool::new(false));
+    let net = Net::Automated;
+    let (view, events, worker) = fly_chain::start(
+        net, net.genesis_hash(), dir.0.clone(), vec![peer.addr.to_string()], Default::default(), stop.clone(),
+    ).checked()?;
+    let checked = (|| -> TestResult {
+        wait_for("the staged state to be verified", || Ok(view.lock().checked()?.state.as_ref()
+            .is_some_and(|s| s.complete && s.height == 40)))?;
+        fs::rename(&saved, &state).checked()?;
+        drop(lock);
+        wait_for("the attempt to activate the staged archive", || {
+            let view = view.lock().checked()?;
+            Ok(view.blocks.is_some() || view.problem.as_deref()
+                .is_some_and(|msg| msg.starts_with("the active archive cannot be made durable")))
+        })?;
+        assert!(view.lock().checked()?.blocks.is_none());
+        assert!(view.lock().checked()?.peers > 0, "a failed local commit must not disconnect the peer");
+        let (reply, status) = std::sync::mpsc::sync_channel(1);
+        events.send(fly_chain::adapter::Event::CheckpointControl {
+            request: r#"{"action":"status"}"#.into(), reply,
+        }).checked()?;
+        let answer = status.recv_timeout(Duration::from_secs(5)).checked()?.checked()?;
+        assert_eq!(serde_json::from_str::<serde_json::Value>(&answer).checked()?["archive_storage_error"], true);
+        assert_eq!(fs::read(&state).checked()?, previous_state);
+        assert_eq!(fs::read(&bodies).checked()?, previous_bodies);
+        Ok(())
+    })();
+    stop.store(true, Ordering::Relaxed);
+    worker.join().checked()?;
+    checked?;
+
+    // A pre-upgrade crash could also leave a truncated marker in this slot.
+    // Its existence alone must not override the previous verified archive.
+    let marker = staged.join("live-archive");
+    fs::remove_dir(&marker).checked()?;
+    fs::write(marker, b"40 ").checked()?;
+    let alone = apply(&dir, &[], 5)?;
+    assert_eq!((alone.code, number(&alone, "blocks:", "base")?, number(&alone, "blocks:", "kept")?),
+        (1, 20, 20), "{}", alone.out);
+    // If the older version already retired the root, its remaining rolled
+    // slot is still useful once the real store has been reverified.
+    fs::rename(&state, &saved).checked()?;
+    let rolled = dir.0.join("rolled-archive-v1");
+    fs::rename(&staged, &rolled).checked()?;
+    let recovered = apply(&dir, &[], 5)?;
+    assert_eq!((recovered.code, number(&recovered, "blocks:", "base")?), (1, 40), "{}", recovered.out);
+    let header = source.read().checked()?.archive();
+    assert_eq!(fs::read_to_string(rolled.join("live-archive")).checked()?,
+        format!("40 {}\n", hex(&hash_bytes(&header))));
+    Ok(())
+}
+
+/// Startup re-verifies the old state on the first offline attempt, and
+/// later uses the pieces already verified at the higher archive.
+#[test]
+fn cached_archives_survive_file_failures_and_offline_restarts() -> TestResult {
+    use fly_chain_state::{archive::Wanted, store::Store};
+    use std::{fs, path::Path, sync::atomic::AtomicBool};
+
+    fn save(source: &Source, dir: &Path) -> TestResult {
+        let header = source.archive();
+        let mut store = Store::begin(dir, header).checked()?;
+        while store.wanted() != Wanted::Nothing {
+            source.serve_store(&mut store).checked()?;
+        }
+        assert!(store.finish().is_some());
+        Ok(())
+    }
+    let source = Arc::new(RwLock::new(Source::thin(40)));
+    let dir = data("cached-file-failures", &source)?;
+    let root = &dir.0;
+    let staged = root.join("staged-archive-v1");
+    let state = fly_chain_state::store::FILE_NAME;
+    let old = {
+        let mut source = source.write().checked()?;
+        save(&source, root)?;
+        let old = source.archive();
+        source.grow(20);
+        save(&source, &staged)?;
+        let headers = source.headers();
+        let (mut chain, _) = HeaderChain::open(root, Net::Automated,
+            &TestChain::from_headers(headers.clone()).record(14)).checked()?;
+        chain.offer(headers.get(15..).checked()?, 2_000_000_000).checked()?;
+        old
+    };
+    let newest = source.read().checked()?.archive();
+    assert_eq!((old.height, newest.height), (20, 40));
+    let marker = staged.join("live-archive");
+    let mark = format!("40 {}\n", hex(&hash_bytes(&newest)));
+    fs::write(&marker, &mark).checked()?;
+    let bytes = fs::read(staged.join(state)).checked()?;
+    fs::write(staged.join(state), &bytes[..bytes.len()-1]).checked()?;
+    let first = apply(&dir, &[], 3)?;
+    assert_eq!((first.code, number(&first, "blocks:", "base")?), (1, 20), "{}", first.out);
+    assert!(!marker.exists());
+    let (partial, _) = Store::open(&staged, newest.clone()).checked()?;
+    assert_eq!(partial.progress(), (4, 3));
+    drop(partial);
+
+    let lock = fs::OpenOptions::new().read(true).write(true)
+        .open(root.join(fly_chain_state::blocks::FILE_NAME)).checked()?;
+    lock.try_lock().checked()?;
+    let busy = apply(&dir, &[], 2)?;
+    assert!(busy.out.contains("another process has the file of blocks open"), "{}", busy.out);
+    drop(lock);
+
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        let other = data("unreadable-older-marker", &source)?;
+        let older = other.0.join("rolled-archive-v1");
+        fs::create_dir(&older).checked()?;
+        fs::copy(root.join(state), older.join(state)).checked()?;
+        fs::copy(root.join("headers.dat"), other.0.join("headers.dat")).checked()?;
+        fs::write(other.0.join(state), &bytes).checked()?;
+        let marker = older.join("live-archive");
+        fs::write(&marker, format!("20 {}\n", hex(&hash_bytes(&old)))).checked()?;
+        let held = fs::OpenOptions::new().read(true).share_mode(0).open(&marker).checked()?;
+        let offline = apply(&other, &[], 3)?;
+        assert_eq!((offline.code, number(&offline, "blocks:", "base")?), (1, 40), "{}", offline.out);
+        drop(held);
+    }
+
+    let peer = Node::with_state(&source)?;
+    let stop = Arc::new(AtomicBool::new(false));
+    let net = Net::Automated;
+    let (view, _events, worker) = fly_chain::start(net, net.genesis_hash(), root.clone(),
+        vec![peer.addr.to_string()], Default::default(), stop.clone()).checked()?;
+    let resumed = wait_for("background completion of the same partial archive", || {
+        Ok(view.lock().checked()?.blocks.as_ref().is_some_and(|b| b.base == 40 && b.height == 60))
+    });
+    stop.store(true, Ordering::Relaxed);
+    worker.join().checked()?;
+    resumed?;
+    assert_eq!(peer.served.proofs_asked.load(Ordering::Relaxed), 0);
+    assert!(peer.served.output_heights.lock().checked()?.is_empty());
+    assert_eq!(fs::read_to_string(&marker).checked()?, mark);
+    let again = apply(&dir, &[], 3)?;
+    assert_eq!((again.code, number(&again, "blocks:", "base")?, number(&again, "blocks:", "kept")?),
+        (1, 40, 20), "{}", again.out);
     Ok(())
 }
 

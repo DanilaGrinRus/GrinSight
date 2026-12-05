@@ -1,5 +1,5 @@
 use arti_client::config::{CfgPath, TorClientConfigBuilder};
-use arti_client::{DataStream, TorClient};
+use arti_client::{DataStream, ErrorKind, HasKind, TorClient};
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
@@ -15,11 +15,14 @@ pub enum TorError {
     InvalidDestination,
     InvalidTimeout,
     Config,
-    Bootstrap,
+    ClientSetup(ErrorKind),
+    Bootstrap(ErrorKind),
+    BootstrapTimeout { progress: u8, blockage: &'static str },
     Connect,
     Deadline,
     /// Tor bridges are asked for and cannot be used.
     Bridges,
+    BridgeProgramStartup,
 }
 
 impl std::fmt::Display for TorError {
@@ -70,7 +73,7 @@ fn reject_link(meta: &std::fs::Metadata) -> Result<(), TorError> {
 
 fn checked_child(parent: &Path, name: &str) -> Result<PathBuf, TorError> {
     let child = parent.join(name);
-    match std::fs::create_dir(&child) {
+    match fly_tor_bridges::create_state_dir(&child) {
         Ok(()) => (),
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => (),
         Err(_) => return Err(TorError::InvalidStorage),
@@ -128,6 +131,7 @@ impl SharedTor {
     pub async fn bootstrap_through(fly_data_root: &Path, timeout: Duration, bridges: &str) -> Result<Self, TorError> {
         let chosen = fly_tor_bridges::TorBridges::parse(bridges).map_err(|_| TorError::Bridges)?;
         let timeout = checked_timeout(timeout)?;
+        let deadline = tokio::time::Instant::now() + timeout;
         // Rustls has a process-wide provider. Install ring explicitly if the
         // application has not selected one; another initializer may win the
         // race, in which case the installed provider is used. This prevents
@@ -143,15 +147,17 @@ impl SharedTor {
         let mut builder = TorClientConfigBuilder::default();
         builder.address_filter().allow_onion_addrs(true);
         builder.storage().cache_dir(cache).state_dir(state);
-        chosen.apply(&mut builder, &fly_tor_bridges::own_program()).map_err(|_| TorError::Bridges)?;
+        chosen.apply(&mut builder, &fly_tor_bridges::own_program()).map_err(|error| {
+            if error == fly_tor_bridges::BridgeError::ProgramStartup { TorError::BridgeProgramStartup } else { TorError::Bridges }
+        })?;
         let config = builder.build().map_err(|_| if chosen.is_empty() { TorError::Config } else { TorError::Bridges })?;
-        let client = tokio::time::timeout(
-            timeout,
-            TorClient::builder().config(config).create_bootstrapped(),
-        )
-        .await
-        .map_err(|_| TorError::Deadline)?
-        .map_err(|_| TorError::Bootstrap)?;
+        let client = tokio::time::timeout_at(deadline, TorClient::builder().config(config).create_unbootstrapped_async())
+            .await.map_err(|_| TorError::Deadline)?
+            .map_err(|error| TorError::ClientSetup(error.kind()))?;
+        tokio::time::timeout_at(deadline, client.bootstrap()).await.map_err(|_| {
+            let (progress, blockage) = fly_tor_bridges::probe::bootstrap_progress(&client.bootstrap_status());
+            TorError::BootstrapTimeout { progress, blockage }
+        })?.map_err(|error| TorError::Bootstrap(error.kind()))?;
         Ok(Self { client })
     }
 

@@ -28,6 +28,7 @@ rustix = { version = "1.1.6", features = ["fs"] }
 # Tor is a program of its own on a computer; a page has none.
 [target.'cfg(not(target_os = "emscripten"))'.dependencies]
 fly-chain-tor = { path = "../tor" }
+fly-chain-gpu-point = { path = "../gpu-point" }
 fly-update = { path = "../../update" }
 
 # In a page every connection goes through the gateway.
@@ -86,5 +87,8 @@ overflow-checks = true
 # curve code is built unoptimized and they take many minutes.
 [profile.dev.package.grin_secp256k1zkp]
 opt-level = 3
+
+[patch.crates-io]
+tor-chanmgr = { path = "../../transport/vendor/tor-chanmgr-0.48.0-snowflake" }
 
 [workspace]

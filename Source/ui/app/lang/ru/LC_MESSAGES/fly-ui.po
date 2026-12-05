@@ -876,12 +876,6 @@ msgstr "Платёж со сдачей теперь заодно тратит д
 msgid "Collect"
 msgstr "Собрать"
 
-msgid "Take this payment back"
-msgstr "Отозвать этот платёж"
-
-msgid "Take it back"
-msgstr "Отозвать"
-
 msgid "Sign and wait for Tor"
 msgstr "Подписать и ждать Tor"
 
@@ -2535,6 +2529,21 @@ msgstr "Без срока"
 msgid "No invitations to show."
 msgstr "Приглашений пока нет."
 
+msgid "Could not read listings from a relay."
+msgstr "Не удалось получить объявления с релея."
+
+msgid "Loading listings…"
+msgstr "Загружаем объявления…"
+
+msgid "Delete saved listing?"
+msgstr "Удалить сохранённое объявление?"
+
+msgid "This removes the local reply key and conversation for this listing."
+msgstr "Будут удалены локальный ключ для ответов и переписка по этому объявлению."
+
+msgid "Publication is unconfirmed. Check My listings before publishing again."
+msgstr "Публикация пока не подтверждена. Перед повторной отправкой проверьте раздел «Мои объявления»."
+
 msgid "No listings to show."
 msgstr "Объявлений пока нет."
 
@@ -2621,6 +2630,18 @@ msgstr "Войти в OrkoSwap"
 
 msgid "Sign out of OrkoSwap"
 msgstr "Выйти из OrkoSwap"
+
+msgid "OrkoSwap confirmed sign-out."
+msgstr "OrkoSwap подтвердил выход."
+
+msgid "Waiting for OrkoSwap to confirm sign-out…"
+msgstr "Ждём подтверждения выхода от OrkoSwap…"
+
+msgid "Exchange login removed from this device."
+msgstr "Данные входа на биржу удалены с этого устройства."
+
+msgid "OrkoSwap has not confirmed sign-out. Try again when connected."
+msgstr "OrkoSwap пока не подтвердил выход. Повторите после подключения."
 
 msgid "Tags (up to five, separated by commas)"
 msgstr "Метки (до пяти, через запятую)"
@@ -3186,8 +3207,8 @@ msgstr "Закрываю кошелёк…"
 msgid "The wallet finishes its current synchronisation step before it closes. With slow public nodes or Tor this can take a minute or two."
 msgstr "Перед закрытием кошелёк доделывает текущий шаг синхронизации. При медленных публичных нодах или Tor это может занять минуту-две."
 
-msgid "Where Tor is blocked it can be reached through bridges: obfs4, Snowflake or your own. The choice holds from the next unlock."
-msgstr "Там, где Tor блокируют, до него можно достучаться через мосты: obfs4, Snowflake или свои. Выбор действует со следующего входа."
+msgid "Where Tor is blocked it can be reached through bridges: obfs4, Snowflake, WebTunnel or your own. The choice holds from the next unlock."
+msgstr "Там, где Tor блокируют, до него можно достучаться через мосты: obfs4, Snowflake, WebTunnel или свои. Выбор действует со следующего входа."
 
 msgid "Sync the Grin chain through Tor too"
 msgstr "Синхронизировать цепочку Grin тоже через Tor"
@@ -3402,6 +3423,30 @@ msgstr "Заявка поставлена."
 msgid "The order is sent once. It may trade at once or wait in the book until you cancel it."
 msgstr "Заявка отправляется один раз. Она может исполниться сразу или стоять в стакане, пока вы её не отмените."
 
+msgid "Check order status"
+msgstr "Проверить заявку"
+
+msgid "Check transfer status"
+msgstr "Проверить перевод"
+
+msgid "The exchange confirmed no matching order or trade."
+msgstr "Биржа подтвердила отсутствие совпадающих открытых заявок и сделок."
+
+msgid "Check this order before placing another one."
+msgstr "Проверьте эту заявку перед созданием следующей."
+
+#. runtime
+msgid "Transfer cancelled"
+msgstr "Перевод отменён"
+
+#. runtime
+msgid "Transfer confirmed by the wallet"
+msgstr "Перевод подтверждён кошельком"
+
+#. runtime
+msgid "Waiting for the unsigned offer to expire"
+msgstr "Ждём истечения предложения без подписи"
+
 msgid "The order was not sent."
 msgstr "Заявка не отправлена."
 
@@ -3429,8 +3474,11 @@ msgstr "Нажмите «Назад» ещё раз, чтобы выйти из 
 msgid "Allow screenshots"
 msgstr "Разрешить снимки экрана"
 
-msgid "The 24 words and the password pages stay protected. While this is on, the wallet is also shown in the list of recent apps."
-msgstr "24 слова и страницы с паролем остаются защищёнными. Пока разрешение включено, кошелёк виден и в списке недавних приложений."
+msgid "The 24 words and the password pages stay protected."
+msgstr "24 слова и страницы с паролем остаются защищёнными."
+
+msgid "Links open in the system browser and use its network settings."
+msgstr "Ссылки открываются в системном браузере с его настройками сети."
 
 msgid "The screen could not be closed to screenshots. Close GrinSight and open it again."
 msgstr "Не удалось закрыть экран от снимков. Закройте GrinSight и откройте снова."
@@ -3461,6 +3509,9 @@ msgstr "У каждого кошелька свой пароль и свои 24 
 
 msgid "The other wallet could not be opened."
 msgstr "Не удалось открыть другой кошелёк."
+
+msgid "This profile is unavailable"
+msgstr "Этот профиль недоступен"
 
 msgid "Wallet {} is not made yet: create it or restore it from words."
 msgstr "Кошелёк {} ещё не создан: создайте его или восстановите по словам."
@@ -3605,3 +3656,66 @@ msgstr "Сохранить STUN-серверы"
 
 msgid "Receiving details"
 msgstr "Реквизиты"
+
+msgid "Payment history could not be refreshed."
+msgstr "Не удалось обновить историю платежей."
+
+msgid "Error report"
+msgstr "Отчёт об ошибках"
+
+msgid "Copy report"
+msgstr "Скопировать отчёт"
+
+msgid "No errors to report."
+msgstr "Ошибок для отчёта нет."
+
+msgid "Payment text"
+msgstr "Текст платежа"
+
+msgid "Paste a GrinSight request, its reply, or a Slatepack"
+msgstr "Вставьте запрос GrinSight, ответ на него или Slatepack"
+
+msgid "Read payment text"
+msgstr "Прочитать текст платежа"
+
+msgid "Add a wallet address to this contact or choose Slatepack."
+msgstr "Добавьте контакту адрес кошелька или выберите Slatepack."
+
+msgid "Send the request to this contact. They finish the payment after your reply."
+msgstr "Передайте запрос контакту. Получив ваш ответ, он завершит платёж."
+
+msgid "Create request"
+msgstr "Создать запрос"
+
+msgid "Recipient address"
+msgstr "Адрес получателя"
+
+msgid "Send the payment text to the recipient, then paste their reply to sign."
+msgstr "Передайте текст платежа получателю, затем вставьте его ответ для подписи."
+
+msgid "This request already has a payment. Check its status in Payments."
+msgstr "По этому запросу уже есть платёж. Проверьте его состояние в операциях."
+
+msgid "Show saved payment text"
+msgstr "Показать сохранённый текст"
+
+msgid "Prepare payment"
+msgstr "Подготовить платёж"
+
+msgid "Request WebTunnel bridges at bridges.torproject.org. Paste one complete line per bridge, including url=https://…"
+msgstr "Получите мост WebTunnel на bridges.torproject.org. Вставьте строку целиком, включая url=https://… По одному мосту в строке."
+
+msgid "The Tor bridge helper (lyrebird) is missing from this build."
+msgstr "В этой сборке отсутствует программа для мостов Tor (lyrebird)."
+
+msgid "Get a fresh WebTunnel or obfs4 bridge at bridges.torproject.org or from @GetBridgesBot on Telegram. Paste the full bridge line and check again."
+msgstr "Получите свежий мост WebTunnel или obfs4 на bridges.torproject.org или у @GetBridgesBot в Telegram. Вставьте строку моста целиком и повторите проверку."
+
+msgid "Enter a new bridge…"
+msgstr "Ввести новый мост…"
+
+msgid "Grin can sync. Nostr delivery is unverified. Check your Nostr relays or try a fresh bridge."
+msgstr "Grin может синхронизироваться. Доставка через Nostr пока не подтверждена. Проверьте релеи Nostr или попробуйте свежий мост."
+
+msgid "The Tor connection check failed."
+msgstr "Не удалось подтвердить соединение через Tor."

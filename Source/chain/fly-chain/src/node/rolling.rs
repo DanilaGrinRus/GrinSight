@@ -24,7 +24,7 @@ use fly_chain_state::store::{Store, StoreError};
 use grin_core::core::hash::{Hash, Hashed};
 use grin_core::core::BlockHeader;
 use grin_core::global;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -51,6 +51,10 @@ pub(super) struct Rolling {
 }
 
 impl Rolling {
+    pub(super) fn fault(&self) -> bool {
+        self.fetch.fault()
+    }
+
     pub(super) fn outstanding(&self, addr: SocketAddr) -> usize {
         self.fetch.outstanding(addr)
     }
@@ -69,12 +73,23 @@ impl Rolling {
     }
 }
 
-fn mark_live(dir: &Path, header: &BlockHeader) -> std::io::Result<()> {
-    let mut file = std::fs::File::create(dir.join(LIVE_MARK))?;
+fn marker_record(header: &BlockHeader) -> String {
     let hash: String = fly_chain_headers::hash_bytes(header).iter().map(|byte| format!("{byte:02x}")).collect();
-    writeln!(file, "{} {hash}", header.height)?;
-    file.sync_all()?;
-    fly_chain_headers::chain::sync_directory(dir)
+    format!("{} {hash}\n", header.height)
+}
+
+fn mark_live(dir: &Path, header: &BlockHeader) -> std::io::Result<()> {
+    // tempfile uses the raw Windows rename API, including for deep portable paths.
+    #[cfg(windows)]
+    let dir = dir.canonicalize()?;
+    let mut file = tempfile::NamedTempFile::new_in(&dir)?;
+    file.write_all(marker_record(header).as_bytes())?;
+    file.as_file().sync_all()?;
+    let published = file.persist(dir.join(LIVE_MARK)).map_err(|error| error.error)?;
+    // Flush the published handle too. Windows has no directory fsync in
+    // sync_directory; a successful rename alone is insufficient here.
+    published.sync_all()?;
+    fly_chain_headers::chain::sync_directory(dir.as_ref())
 }
 
 impl Node {
@@ -100,42 +115,32 @@ impl Node {
         self.roll_retry = Some(later(now, RETRY));
     }
 
-    /// A state that took an older one's place in an earlier run, if the
-    /// chain still carries its header and the data directory itself holds
-    /// nothing newer on this chain.
-    pub(super) fn marked_archive(&self) -> std::io::Result<Option<(PathBuf, BlockHeader)>> {
-        let on_chain = |dir: &Path| -> std::io::Result<Option<BlockHeader>> {
-            let Some((height, hash)) = Store::peek(dir)? else { return Ok(None) };
-            Ok(self.chain.header_at(height)?.filter(|header| header.hash() == hash))
-        };
-        let mut best: Option<(PathBuf, BlockHeader)> = None;
-        for name in [ROLLED_ARCHIVE, STAGED_ARCHIVE] {
-            let dir = self.data_dir.join(name);
-            if !dir.join(LIVE_MARK).is_file() {
-                continue;
-            }
-            let Some(header) = on_chain(&dir)? else { continue };
-            if best.as_ref().is_none_or(|(_, found)| found.height < header.height) {
-                best = Some((dir, header));
-            }
+    /// A partial marker left by older versions does not give this slot
+    /// priority. Its store can still be verified as a recovery candidate.
+    pub(super) fn has_live_marker(dir: &Path, header: &BlockHeader) -> std::io::Result<bool> {
+        let marker = dir.join(LIVE_MARK);
+        match std::fs::metadata(&marker) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+            Err(e) => return Err(e),
+            Ok(meta) if !meta.is_file() => return Ok(false),
+            Ok(_) => {}
         }
-        let Some((dir, header)) = best else { return Ok(None) };
-        if on_chain(&self.data_dir)?.is_some_and(|root| root.height >= header.height) {
-            return Ok(None);
-        }
-        Ok(Some((dir, header)))
+        let expected = marker_record(header);
+        let limit = expected.len().saturating_add(1);
+        let mut bytes = Vec::with_capacity(limit);
+        std::fs::File::open(marker)?.take(limit as u64).read_to_end(&mut bytes)?;
+        Ok(bytes == expected.as_bytes())
     }
 
-    /// The blocks are followed from the complete state in `dir`. Outside
-    /// the data directory itself that is written down for the next start,
-    /// and states this chain has passed are removed.
-    pub(super) fn settled_in(&self, dir: &Path) {
-        if dir != self.data_dir && !dir.join(LIVE_MARK).is_file() {
-            if let Some(header) = self.fetch.as_ref().filter(|fetch| fetch.directory() == dir).map(Fetch::header) {
-                let _ = mark_live(dir, header);
-            }
+    /// Publish the complete archive and its directory entry before the
+    /// in-memory switch or the removal of an older archive.
+    pub(super) fn settled_in(&self, dir: &Path, header: &BlockHeader) -> std::io::Result<()> {
+        if dir != self.data_dir {
+            // An existing marker may be left over from another archive or a
+            // failed sync. Commit the verified header before deleting anything.
+            mark_live(dir, header)?;
         }
-        self.retire_superseded(dir);
+        fly_chain_headers::chain::sync_directory(&self.data_dir)
     }
 
     /// A marked state turned out not to be whole: until it is, a start
@@ -172,13 +177,18 @@ impl Node {
         if self.rolling.is_none() {
             self.begin_rolling(now);
         }
-        let Some(rolling) = self.rolling.as_ref() else { return };
+        let Some(rolling) = self.rolling.as_mut() else { return };
         let header = rolling.fetch.header();
         let on_chain = self.chain.hash_at(header.height) == Some(fly_chain_headers::hash_bytes(header));
         let followed = self.maturity_failure.is_none()
             && self.follow.as_ref().is_some_and(|follow| follow.on_chain(&self.chain) && follow.base() < header.height);
-        if !on_chain || !followed || rolling.fetch.fault() {
+        let newer = archive_height(self.chain.tip().height) > header.height;
+        if !on_chain || !followed || (rolling.fault() && newer) {
             self.drop_rolling(now);
+            return;
+        }
+        if rolling.fault() {
+            rolling.fetch.retry_write(now);
             return;
         }
         if rolling.follow.is_some() {
@@ -199,7 +209,13 @@ impl Node {
             return;
         }
         let archive = archive_height(self.chain.tip().height);
-        if archive < follow.base().saturating_add(self.roll_after()) || !self.may_move_to(archive) {
+        if archive <= follow.base() || !self.may_move_to(archive) {
+            return;
+        }
+        let saved = self.resume_archive.as_ref().filter(|(height, _, dir)|
+            *height == archive && dir != fetch.directory());
+        let due = archive >= follow.base().saturating_add(self.roll_after());
+        if saved.is_none() && !due {
             return;
         }
         // the blocks above the new header need the same maturity context as any others
@@ -207,9 +223,14 @@ impl Node {
             return;
         }
         let Ok(Some(header)) = self.chain.header_at(archive) else { return };
-        let dir = self.roll_dir(fetch.directory());
-        match Self::open_roll(&dir, header) {
+        let opened = match saved {
+            Some((_, hash, dir)) if *hash == header.hash() => Fetch::open(dir, header, false),
+            _ if due => Self::open_roll(&self.roll_dir(fetch.directory()), header),
+            _ => return,
+        };
+        match opened {
             Ok(fetch) => {
+                self.resume_archive = None;
                 self.roll_retry = None;
                 self.rolling = Some(Rolling { fetch, follow: None });
             }
@@ -335,10 +356,12 @@ impl Node {
         let Some(Rolling { fetch, follow: Some(mut follow) }) = self.rolling.take() else { return };
         follow.sync();
         let dir = fetch.directory().to_owned();
-        if follow.file_trouble() || mark_live(&dir, fetch.header()).is_err() {
+        if follow.file_trouble() || self.settled_in(&dir, fetch.header()).is_err() {
+            self.archive_storage_error = true;
             self.roll_retry = Some(later(now, RETRY));
             return;
         }
+        self.archive_storage_error = false;
         follow.queue = BodyQueue::with_events(&dir, self.chain.net(), self.events.clone());
         // the old files are let go of here, before they are removed
         self.follow = Some(follow);

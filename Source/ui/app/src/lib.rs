@@ -40,6 +40,7 @@ mod export;
 #[cfg(target_os = "android")]
 mod export_android;
 mod files;
+mod mobile_visibility;
 mod screen_guard;
 mod wallets;
 mod words;
@@ -56,6 +57,7 @@ mod send_contact_tests;
 #[cfg(all(test, feature = "layout-audit"))]
 mod marketplace_layout_tests;
 mod language;
+mod last_ui_failure;
 mod live;
 mod qr;
 mod release_news;
@@ -134,8 +136,8 @@ fn fill_sample_sheets(app: &App) {
         line(true, tr("This went out while the network was down", "Это ушло, когда сеть лежала"), "21.11.2026", tr("not sent: the delivery window closed", "не отправлено: окно доставки закрылось"), true),
     ]));
     app.set_all_ops(model(vec![
-        OpLine { who: name(tr("Anna", "Аня")), sub: tr("waiting for your signature", "ждёт вашей подписи").into(), amount: format!("−{}", amount(NANO / 2)).into(), tone: 2, show: true, cancel: 0, cancelled: false, block: "—".into(), incoming: false, contact: name(tr("Anna", "Аня")) },
-        OpLine { who: name(tr("Paul", "Павел")), sub: tr("in block 4 118 590", "в блоке 4 118 590").into(), amount: format!("+{}", amount(2 * NANO)).into(), tone: 1, show: false, cancel: 0, cancelled: false, block: "4 118 590".into(), incoming: true, contact: SharedString::new() },
+        OpLine { who: name(tr("Anna", "Аня")), sub: tr("waiting for your signature", "ждёт вашей подписи").into(), amount: format!("−{}", amount(NANO / 2)).into(), tone: 2, show: true, cancel: false, cancelled: false, block: "—".into(), incoming: false, contact: name(tr("Anna", "Аня")) },
+        OpLine { who: name(tr("Paul", "Павел")), sub: tr("in block 4 118 590", "в блоке 4 118 590").into(), amount: format!("+{}", amount(2 * NANO)).into(), tone: 1, show: false, cancel: false, cancelled: false, block: "4 118 590".into(), incoming: true, contact: SharedString::new() },
     ]));
     app.set_op_contacts(model(vec![name(tr("Anna", "Аня"))]));
     let out = |value: u64, block: &str, state: &str, free: bool, kept: bool, account: i32| ui::OutLine {
@@ -711,7 +713,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
 /// The scripts that pack the Windows installer, the APK and the Linux and
 /// macOS packages read it here, so the window and the package it came in
 /// cannot name different versions.
-pub const APP_VERSION: &str = "0.5.1";
+pub const APP_VERSION: &str = "0.5.1G";
 
 /// Shows the synchronisation block and the troubles of this session.
 pub(crate) fn show_sync(app: &App, facts: &sync::Facts, journal: &sync::Journal) {
@@ -778,6 +780,64 @@ fn show_problems(app: &App, journal: &sync::Journal) {
     let hidden = journal.len().saturating_sub(problems.len());
     app.set_problems_more(if hidden > 0 { fill(tr("and {} earlier", "и ещё {} раньше"), &[&hidden.to_string()]) } else { String::new() }.into());
     app.set_problems(model(problems));
+    show_problem_report(app, journal);
+}
+
+fn report_time(at: u64) -> String {
+    format!("{} {:02}:{:02}:{:02} UTC", live::civil_date(at), at / 3600 % 24, at / 60 % 60, at % 60)
+}
+
+fn show_problem_report(app: &App, journal: &sync::Journal) {
+    let mut lines = Vec::new();
+    let mut rows = Vec::new();
+    for entry in journal.report() {
+        let (title, help) = sync::words(entry.kind);
+        let active = entry.resolved_at.is_none();
+        let start_label = if entry.kind.is_command() {
+            tr("Failed {}", "Сбой {}")
+        } else if entry.resolved_at.is_some() && entry.episodes > 1 {
+            tr("Last seen {}", "Последний сбой {}")
+        } else {
+            tr("Since {}", "С {}")
+        };
+        let start = if entry.episodes == 1 { entry.first_at } else { entry.last_at };
+        let mut timing = vec![fill(start_label, &[&report_time(start)])];
+        if entry.episodes > 1 {
+            timing.push(fill(tr("{} occurrences", "Эпизодов: {}"), &[&entry.episodes.to_string()]));
+        }
+        if let Some(at) = entry.resolved_at {
+            let label = if entry.kind.is_command() {
+                tr("Successful attempt {}", "Успешная попытка {}")
+            } else {
+                tr("Cleared {}", "Сбой снят {}")
+            };
+            timing.push(fill(label, &[&report_time(at)]));
+        }
+        let timing = timing.join(" · ");
+        let advice = match (active, entry.kind) {
+            (false, _) => "",
+            (true, sync::Kind::ChainHeld) => tr("Close the other wallet window, then choose Restart the wallet in Problems.", "Закройте второе окно кошелька и нажмите «Перезапустить кошелёк» в «Неполадках»."),
+            (true, sync::Kind::NotSent) => tr("The wallet retries automatically. Check the payment in All payments.", "Кошелёк повторит отправку сам. Проверьте платёж в разделе «Все операции»."),
+            (true, _) => help,
+        };
+        lines.push(format!("{title} — {timing}"));
+        if !advice.is_empty() {
+            lines.push(advice.to_owned());
+        }
+        rows.push(ui::ProblemReportRow { title: title.into(), timing: timing.into(), advice: advice.into(), active });
+    }
+    if let Some(at) = journal.last_ui_failure {
+        let title = tr("Last wallet window failure", "Последний аварийный сбой окна кошелька");
+        let timing = report_time(at);
+        lines.push(format!("{title} — {timing}"));
+        rows.push(ui::ProblemReportRow { title: title.into(), timing: timing.into(), advice: "".into(), active: false });
+    }
+    let text = if lines.is_empty() { String::new() } else { format!("GrinSight {APP_VERSION}\n{}", lines.join("\n")) };
+    // Polling the same failures must not replace the rows under a reader or clear Copy feedback.
+    if app.get_problem_report_text().as_str() != text {
+        app.set_problem_report_rows(model(rows));
+        app.set_problem_report_text(text.into());
+    }
 }
 
 /// Made-up facts for the sample screens only.
@@ -788,9 +848,13 @@ fn sample_facts() -> sync::Facts {
         genesis: Default::default(),
         maturity: Default::default(),
         answered: true,
+        history_read: Some(true),
+        contacts_read: Some(true),
+        wallet_info_answered: true,
         chain: sync::Part { problem: "headers verified to 4118626 from a release starting point: public nodes of two operators named it when it was made (4115520); blocks applied to the tip, 4118626; the tip is confirmed by public nodes".into(), ..part("ready") },
         checkpoint: Default::default(),
         transport: part("ready"),
+        auto_receive_error: String::new(),
         onion: part("listening"),
         onion_failed: Vec::new(),
         state: Some("at_tip".into()),
@@ -870,10 +934,10 @@ fn fill_sample(app: &App) {
     ]));
     app.set_recent_contacts(model(vec![1, 0, 2]));
     app.set_ops(model(vec![
-        Op { who: name(tr("Anna", "Аня")), sub: tr("waiting for your signature", "ждёт вашей подписи").into(), amount: format!("−{}", amount(NANO / 2)).into(), tone: 2, show: true, cancel: 0, cancelled: false },
-        Op { who: tr("Incoming", "Входящий").into(), sub: tr("in the network, waiting for a block", "в сети, ждёт блока").into(), amount: format!("+{}", amount(60_000_000)).into(), tone: 2, show: false, cancel: 0, cancelled: false },
-        Op { who: name(tr("Paul", "Павел")), sub: tr("in block 4 118 590 · proof", "в блоке 4 118 590 · доказательство").into(), amount: format!("+{}", amount(2_000_000_000)).into(), tone: 1, show: false, cancel: 0, cancelled: false },
-        Op { who: name(tr("“Coffee shop”", "«Кофейня»")), sub: tr("invoice paid · in block 4 118 402", "счёт оплачен · в блоке 4 118 402").into(), amount: format!("−{}", amount(120_000_000)).into(), tone: 0, show: false, cancel: 0, cancelled: false },
+        Op { who: name(tr("Anna", "Аня")), sub: tr("waiting for your signature", "ждёт вашей подписи").into(), amount: format!("−{}", amount(NANO / 2)).into(), tone: 2, show: true, cancel: false, cancelled: false },
+        Op { who: tr("Incoming", "Входящий").into(), sub: tr("in the network, waiting for a block", "в сети, ждёт блока").into(), amount: format!("+{}", amount(60_000_000)).into(), tone: 2, show: false, cancel: false, cancelled: false },
+        Op { who: name(tr("Paul", "Павел")), sub: tr("in block 4 118 590 · proof", "в блоке 4 118 590 · доказательство").into(), amount: format!("+{}", amount(2_000_000_000)).into(), tone: 1, show: false, cancel: false, cancelled: false },
+        Op { who: name(tr("“Coffee shop”", "«Кофейня»")), sub: tr("invoice paid · in block 4 118 402", "счёт оплачен · в блоке 4 118 402").into(), amount: format!("−{}", amount(120_000_000)).into(), tone: 0, show: false, cancel: false, cancelled: false },
     ]));
     app.set_files_path(tr("C:\\Users\\you\\AppData\\Local\\GrinSight\\data", "C:\\Users\\вы\\AppData\\Local\\GrinSight\\data").into());
     app.set_guard_path(tr("C:\\Users\\you\\AppData\\Local\\GrinSight\\guard", "C:\\Users\\вы\\AppData\\Local\\GrinSight\\guard").into());
@@ -905,6 +969,7 @@ pub struct Args {
     /// Passed to the host as they are (none of them secret).
     host_args: Vec<String>,
     installed_layout: bool,
+    saved_wallet: bool,
     layout_notice: Option<app_layout::Notice>,
     layout_error: bool,
     update_failed: bool,
@@ -922,6 +987,10 @@ fn parse_args() -> Result<Args, String> {
             "--snapshot" => args.snapshot = Some(it.next().ok_or("--snapshot needs a folder")?.into()),
             "--scenario" => args.scenario = Some(it.next().ok_or("--scenario needs a folder")?.into()),
             "--host" => args.host = Some(it.next().ok_or("--host needs a program")?.into()),
+            "--wallet-root" => {
+                args.saved_wallet = true;
+                args.host_args.extend(["--profile".into(), it.next().ok_or("--wallet-root needs a folder")?]);
+            }
             "--installed-layout" => args.installed_layout = true,
             "--update-failed" if cfg!(windows) => args.update_failed = true,
             #[cfg(windows)]
@@ -939,6 +1008,9 @@ fn parse_args() -> Result<Args, String> {
     }
     if args.host.is_some() && !args.host_args.iter().any(|a| a == "--profile") {
         return Err("--host needs --profile".into());
+    }
+    if args.host_args.iter().filter(|arg| *arg == "--profile").count() > 1 {
+        return Err("choose one wallet profile or one wallet root".into());
     }
     Ok(args)
 }
@@ -1074,14 +1146,15 @@ pub fn desktop_main() {
         }
     }
     #[cfg(target_os = "linux")]
-    if update_install::recover_interrupted_startup().is_err() {
-        eprintln!("GrinSight: interrupted update could not be restored");
+    if update_install::check_portable_startup().is_err() {
+        eprintln!("GrinSight: the portable update may be incomplete. Reinstall from a verified release package.");
         std::process::exit(1);
     }
+    let saved_wallet = args.saved_wallet || !args.host_args.iter().any(|arg| arg == "--profile");
     portable(&mut args);
     // several wallets side by side: open the one chosen last; drawn pictures and scenarios keep their own folder
     if args.snapshot.is_none() && args.scenario.is_none() {
-        wallets::apply(&mut args.host_args);
+        wallets::apply(&mut args.host_args, saved_wallet);
     }
     if let Some(dir) = &args.scenario {
         match scenario::run(dir, &args) {
@@ -1140,9 +1213,13 @@ fn keep_back_focus(app: &App) -> slint::Timer {
 
 /// Opens the wallet window.
 fn run_window(args: &Args) {
+    let profile = args.host_args.windows(2).find_map(|pair| match pair {
+        [flag, value] if flag == "--profile" => Some(Path::new(value)),
+        _ => None,
+    });
+    let run = last_ui_failure::WindowRun(profile);
     let Ok(app) = App::new() else {
-        #[cfg(target_os = "linux")]
-        let _ = update_install::restore_failed_startup(args);
+        run.failed();
         eprintln!("GrinSight: the window cannot be made");
         std::process::exit(1);
     };
@@ -1207,10 +1284,6 @@ fn run_window(args: &Args) {
         slint::CloseRequestResponse::HideWindow
     });
     let shown = app.show();
-    #[cfg(target_os = "linux")]
-    if (_live.is_none() || shown.is_err()) && update_install::restore_failed_startup(args) {
-        updates::show_install_failure(&app);
-    }
     let ran = shown.and_then(|()| {
         // Backups belong to a previous release. Keep them until the new
         // window and host have started successfully.
@@ -1223,6 +1296,7 @@ fn run_window(args: &Args) {
     });
     end_within(CLOSE_GRACE);
     if ran.is_err() {
+        run.failed();
         std::process::exit(1);
     }
 }
@@ -1252,7 +1326,7 @@ fn android_main(app: slint::android::AndroidApp) {
         export_android::init(data.clone());
         screen_guard::init(data);
     }
-    if slint::android::init(app).is_err() {
+    if slint::android::init_with_event_listener(app, mobile_visibility::event).is_err() {
         return;
     }
     let mut args = Args::default();
@@ -1276,7 +1350,7 @@ fn android_main(app: slint::android::AndroidApp) {
         ];
     }
     // the service starts the wallet process on the same choice (WalletChoice.java)
-    wallets::apply(&mut args.host_args);
+    wallets::apply(&mut args.host_args, true);
     run_window(&args);
 }
 
@@ -1501,9 +1575,9 @@ mod snapshot {
         app.set_sheet(0);
         app.set_waiting(model(Vec::new()));
         app.set_ops(model(vec![
-            Op { who: name(tr("Anna", "Аня")), sub: tr("waiting for your signature", "ждёт вашей подписи").into(), amount: "−0.50".into(), tone: 2, show: true, cancel: 1, cancelled: false },
-            Op { who: name(tr("Paul", "Павел")), sub: tr("in the network, waiting for a block", "в сети, ждёт блока").into(), amount: "−2.00".into(), tone: 2, show: true, cancel: 2, cancelled: false },
-            Op { who: tr("Incoming", "Входящий").into(), sub: tr("in block 4 118 590", "в блоке 4 118 590").into(), amount: "+0.06".into(), tone: 1, show: false, cancel: 0, cancelled: false },
+            Op { who: name(tr("Anna", "Аня")), sub: tr("waiting for your signature", "ждёт вашей подписи").into(), amount: "−0.50".into(), tone: 2, show: true, cancel: true, cancelled: false },
+            Op { who: name(tr("Paul", "Павел")), sub: tr("in the network, waiting for a block", "в сети, ждёт блока").into(), amount: "−2.00".into(), tone: 2, show: true, cancel: false, cancelled: false },
+            Op { who: tr("Incoming", "Входящий").into(), sub: tr("in block 4 118 590", "в блоке 4 118 590").into(), amount: "+0.06".into(), tone: 1, show: false, cancel: false, cancelled: false },
         ]));
         app.set_verified_chip(tr("NEW BLOCK", "НОВЫЙ БЛОК").into());
         app.set_verified_good(true);
@@ -1516,8 +1590,8 @@ mod snapshot {
         // the page of the password with two wallets side by side
         let wallets = app.global::<ui::Wallets>();
         wallets.set_list(model(vec![
-            ui::WalletSlot { number: 1, testnet: false, current: true },
-            ui::WalletSlot { number: 2, testnet: true, current: false },
+            ui::WalletSlot { number: 1, testnet: false, current: true, unavailable: false },
+            ui::WalletSlot { number: 2, testnet: true, current: false, unavailable: false },
         ]));
         wallets.set_available(true);
         wallets.set_can_add(true);
@@ -1641,9 +1715,11 @@ mod snapshot {
                 market.set_thread_title(tr("Office lamp", "Настольная лампа").into());
                 market.set_messages(model(vec![ui::BoardMessage {
                     id: id.clone(),
+                    delivery: "".into(),
                     text: tr("Can we meet on Friday?", "Можем встретиться в пятницу?").into(),
                     kind: "text".into(),
                     incoming: true,
+                    unseen: false,
                     reviewed: false,
                 }]));
                 shot("my-listings")?;
@@ -2658,6 +2734,10 @@ mod scenario {
         let trouble = app.get_problems().iter().find(|p| p.what == "Нет проверки сети")
             .map(|p| (p.what.to_string(), p.help.to_string(), p.open)).unwrap_or_default();
         run.check("the trouble is listed with a line of help", trouble.0 == "Нет проверки сети" && trouble.1.len() > 20 && trouble.2, &trouble.0);
+        let report = app.get_problem_report_text();
+        run.check("the error report explains the missing chain service once and omits the wallet address",
+            report.matches("Нет проверки сети").count() == 1 && report.contains("UTC")
+                && report.contains(trouble.1.as_str()) && !mine.is_empty() && !report.contains(&mine), "");
         run.check("the Tor for the address says where it stands", app.get_addr_line() == "Tor для вашего адреса: не настроен — платежи на адрес передаются вручную" && !app.get_addr_good(), &app.get_addr_line());
         // Slatepack text as a file of the wallet's own folder, next to the profile
         let files = app.global::<ui::Files>();
@@ -2761,7 +2841,7 @@ mod scenario {
         app.invoke_contacts_add_list(format!("{NPUB2}\nnot a key").into(), "".into());
         run.check("a list with a wrong line names the line and adds nobody", app.get_sheet_error() == "Строка 2: ключ для сообщений начинается с npub1" && names(&app).len() == 1, &app.get_sheet_error());
         app.set_sheet_error("".into());
-        app.invoke_contacts_add_list(format!("{NPUB2}\n{NPUB3}").into(), format!("\n{mine}").into());
+        app.invoke_contacts_add_list(format!("{NPUB}\n{NPUB2}\n{NPUB3}").into(), format!("\n\n{mine}").into());
         let added = run.pump(&app, QUICK, |a| a.get_contact_names().row_count() == 3 && !a.get_sheet_busy());
         run.check("a list of contacts is added, each named in turn", added && app.get_contacts_note() == "Добавлено: 2" && names(&app).contains(&"Контакт 2".to_string()) && names(&app).contains(&"Контакт 3".to_string()), &format!("{:?} {}", names(&app), app.get_sheet_error()));
         run.draw("live-contacts");
@@ -2789,7 +2869,14 @@ mod scenario {
         app.invoke_contact_add("Тест 2".into(), "".into(), mine.clone().into());
         let renamed = run.pump(&app, QUICK, |a| a.get_sheet() == 0 && marked(a, "Тест 2") == Some(true));
         run.check("a changed name is saved and keeps the mark", renamed && names(&app).len() == 3 && !app.get_contact_editing(), &format!("{:?} {}", names(&app), app.get_sheet_error()));
+        app.set_sheet(14);
+        app.invoke_contacts_add_list(format!("{NPUB}\n{NPUB}").into(), "".into());
+        let skipped = run.pump(&app, QUICK, |a| !a.get_sheet_busy() && a.get_contacts_note() == "Добавлено: 0");
+        run.check("bulk import skips a checked contact and preserves its name and mark", skipped && marked(&app, "Тест 2") == Some(true) && names(&app).len() == 3, &app.get_contacts_note());
+        app.set_sheet(0);
+        app.invoke_sheet_closed(14);
         app.invoke_contact_edit(at(&app, "Тест 2"));
+        run.check("bulk import preserves the saved wallet address", app.get_contact_stored_address().as_str() == mine, &app.get_sheet_error());
         app.invoke_contact_add("Тест 2".into(), "".into(), "".into());
         let unmarked = run.pump(&app, QUICK, |a| a.get_sheet() == 0 && marked(a, "Тест 2") == Some(false));
         run.check("with the address gone the mark is gone", unmarked, &app.get_sheet_error());
@@ -2805,6 +2892,13 @@ mod scenario {
         run.check("a conversation opens in a window of its own and the main screen stays", apart() == 1 && app.get_page() == 1 && app.get_apart_note().is_empty(), &app.get_apart_note());
         app.invoke_chat_apart(at(&app, "Контакт 2"));
         run.check("one contact has one window", apart() == 1, &apart().to_string());
+        #[cfg(feature = "layout-audit")]
+        {
+            let open = live::apart::keys();
+            let contacts = names(&app);
+            let refreshed = live::audit_contacts_list_timeout(&app);
+            run.check("a contacts.list timeout keeps the book and detached chat open", refreshed && live::apart::keys() == open && names(&app) == contacts, "");
+        }
         app.invoke_chat_apart(at(&app, "Контакт 3"));
         app.invoke_chat_apart(at(&app, "Тест 2"));
         app.invoke_chat_apart(-1);
@@ -2924,9 +3018,24 @@ mod scenario {
         let again = run.pump(&app, QUICK, |a| a.get_contact_names().row_count() == 1 && a.get_sheet() == 0);
         app.invoke_chat_apart(0);
         let open_before = live::apart::keys().len();
+        // Delayed IPC completions use exactly the same session fence as spawn().
+        let delayed_failure = |kind| live::scoped_callback(move |app: App| {
+            live::note_command(&app, kind, &Err::<(), _>(fly_host_link::CallError::Timeout));
+        });
+        let old_payment = delayed_failure(sync::Kind::PaymentCommand);
+        let old_chat = delayed_failure(sync::Kind::MessageSend);
+        // The failure writer uses no wallet arguments or RPC text.
+        last_ui_failure::record(&own_dir.join("profile")).map_err(|err| err.to_string())?;
+        let baseline = app.get_active_problems();
+        delayed_failure(sync::Kind::MessageSend)(app.clone_strong());
+        run.check("a diagnostic failure is visible in profile A with its separate chat open",
+            open_before == 1 && app.get_active_problems() == baseline.saturating_add(1)
+                && app.get_problem_report_text().contains(sync::words(sync::Kind::MessageSend).0), "");
         app.invoke_leave();
         let locked = run.pump(&app, SLOW, |a| !a.get_busy());
         run.check("leaving locks and shows the login", locked && app.get_page() == 0 && app.get_login_error().is_empty(), "");
+        run.check("locking clears the report before another profile opens",
+            app.get_problem_report_text().is_empty() && app.get_problem_report_rows().row_count() == 0, "");
         run.check("locking closes the conversations in windows of their own", again && open_before == 1 && live::apart::keys().is_empty(), &format!("{again} {open_before}"));
         app.invoke_enter(PASSWORD.into());
         run.pump(&app, SLOW, |a| !a.get_busy() && !a.get_login_error().is_empty());
@@ -2938,6 +3047,9 @@ mod scenario {
         let opened = run.pump(&app, SLOW, |a| a.get_page() == 1);
         run.check("the new password opens the offline profile without asking about Tor again",
             opened && connection.get_setup_stage() == ui::SetupStage::Offline, &app.get_login_error());
+        let crash_title = tr("Last wallet window failure", "Последний аварийный сбой окна кошелька");
+        run.check("the reopened profile shows its one recorded window failure",
+            app.get_problem_report_text().matches(crash_title).count() == 1, "");
         run.check("cleared options leave the chain folder too", !chain_dir.join("own-nodes.txt").exists() && !chain_dir.join("own-point.json").exists(), "");
         app.invoke_leave();
         drop(live);
@@ -2968,6 +3080,13 @@ mod scenario {
         run.pump(&app, QUICK, |a| !a.get_address_full().is_empty());
         run.check("the restored wallet has the same address", app.get_address_full() == mine.as_str(), "");
         run.check("unlocking the restored wallet reports its short password", app.get_page() == 1 && app.get_short_password(), &app.get_login_error());
+        let before = (app.get_active_problems(), app.get_problem_report_text());
+        old_payment(app.clone_strong());
+        old_chat(app.clone_strong());
+        run.check("two late RPC failures from A leave B's problem count and copyable report untouched",
+            app.get_active_problems() == before.0 && app.get_problem_report_text() == before.1
+                && !before.1.contains(sync::words(sync::Kind::MessageSend).0)
+                && !before.1.contains(crash_title) && live::apart::keys().is_empty(), "");
         run.draw("live-main-restored");
         app.invoke_leave();
         let locked = run.pump(&app, QUICK, |a| !a.get_busy());
@@ -2981,7 +3100,7 @@ mod scenario {
         // ---- several wallets side by side: the second lives next to the first, under its own password
         let locked = run.pump(&app, QUICK, |a| !a.get_busy() && a.get_page() == 0);
         let mut side = args_b.clone();
-        crate::wallets::apply(&mut side);
+        crate::wallets::apply(&mut side, true);
         let beside = app.global::<ui::Wallets>();
         beside.invoke_refresh();
         run.check("one wallet is listed, and another can be added", locked && beside.get_list().row_count() == 1 && beside.get_current() == 1 && beside.get_can_add(), "");

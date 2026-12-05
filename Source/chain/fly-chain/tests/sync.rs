@@ -39,11 +39,35 @@ fn the_headers_of_a_node_are_followed() -> TestResult {
     assert_eq!(run.field("synced:", "work")?, main.tip().total_difficulty().to_num().to_string());
     assert_eq!(node.requests(), 2, "689 headers: one full answer and the rest");
 
+    // A complete duplicate record is rejected by the height rule on reopening.
+    use std::io::Write;
+    let duplicate = fly_chain_headers::write_header(main.tip()).checked()?;
+    let mut file = std::fs::OpenOptions::new().append(true)
+        .open(t.0.join(fly_chain_headers::chain::FILE_NAME)).checked()?;
+    file.write_all(&u16::try_from(duplicate.len()).checked()?.to_le_bytes()).checked()?;
+    file.write_all(&duplicate).checked()?;
+    drop(file);
+
     // a restart verifies what is stored and asks for nothing it has
     let run = follow(&t, &[node.addr], 60)?;
     assert_eq!((run.code, run.field("opened:", "kept")?), (0, "689".to_string()), "{}", run.out);
     assert_eq!(run.field("synced:", "hash")?, hex(&hash_bytes(main.tip())));
     assert_eq!(node.requests(), 2, "nothing was asked: the node claims no more work than is verified");
+    assert_eq!(run.field("header_recovery:", "last_accepted_height")?, main.tip().height.to_string());
+    assert_eq!(run.field("header_recovery:", "expected_height")?, (main.tip().height + 1).to_string());
+    assert_eq!(run.field("header_recovery:", "header_height")?, main.tip().height.to_string());
+    assert_eq!(run.field("header_recovery:", "reason")?, "Rule(Height)");
+    assert_eq!(run.field("header_recovery:", "cut_bytes")?, (2 + duplicate.len()).to_string());
+    let report_path = t.0.join("last-header-recovery.json");
+    let report_bytes = std::fs::read(&report_path).checked()?;
+    let report: serde_json::Value = serde_json::from_slice(&report_bytes).checked()?;
+    assert_eq!(report, serde_json::json!({
+        "last_accepted_height": main.tip().height,
+        "expected_height": main.tip().height + 1,
+        "header_height": main.tip().height,
+        "reason": "Rule(Height)",
+        "cut_bytes": 2 + duplicate.len()
+    }));
 
     // the chain grows
     main.mine(30, 60);
@@ -52,6 +76,8 @@ fn the_headers_of_a_node_are_followed() -> TestResult {
     assert_eq!((run.code, run.field("opened:", "kept")?), (0, "689".to_string()), "{}", run.out);
     assert_eq!(run.field("synced:", "height")?, main.tip().height.to_string());
     assert_eq!(node.requests(), 3);
+    assert!(!run.out.contains("header_recovery:"), "a repaired tail is not reported again");
+    assert_eq!(std::fs::read(&report_path).checked()?, report_bytes);
 
     // the node moves to a heavier branch that leaves the old one 12 blocks back
     let mut branch = main.fork_at(main.tip().height - 12);
@@ -62,6 +88,35 @@ fn the_headers_of_a_node_are_followed() -> TestResult {
     assert_eq!(run.field("synced:", "hash")?, hex(&hash_bytes(branch.tip())));
     let run = follow(&t, &[node.addr], 60)?;
     assert_eq!(run.field("opened:", "kept")?, (branch.tip().height - 20).to_string(), "the file holds the new branch");
+
+    // Exercise the same startup through the wallet pipe, whose stderr is normally closed.
+    let config = Config {
+        network: 3, genesis: Net::Automated.genesis_hash(), data_dir: t.0.to_str().checked()?.into(),
+        peers: vec![node.addr.to_string()], start_timeout_secs: 30, direct_post: false,
+        tor_off: false, tor_bridges: String::new(), sync_over_tor: false, own_point_digest: None,
+    };
+    let status_after_reopen = || -> TestResult<serde_json::Value> {
+        let mut chain = PipeChain::spawn(std::path::Path::new(FLY), &config, Duration::from_secs(10)).checked()?;
+        wait_for("stored headers to reopen", || Ok(chain.problem().checked()?.starts_with("headers verified")))?;
+        let status = chain.checkpoint_control(r#"{"action":"status"}"#).checked()?;
+        Ok(serde_json::from_str(&status).checked()?)
+    };
+    let headers = t.0.join(fly_chain_headers::chain::FILE_NAME);
+    std::fs::OpenOptions::new().append(true).open(&headers).checked()?.write_all(&[1]).checked()?;
+    let status = status_after_reopen()?;
+    let latest = std::fs::read(&report_path).checked()?;
+    let saved: serde_json::Value = serde_json::from_slice(&latest).checked()?;
+    assert_eq!(saved["reason"], "Incomplete");
+    assert_eq!(saved["cut_bytes"], 1);
+    assert_eq!(status.get("header_recovery"), Some(&saved));
+    assert!(status_after_reopen()?.get("header_recovery").is_none());
+    assert_eq!(std::fs::read(&report_path).checked()?, latest);
+
+    // If the diagnostic destination is unusable, the wallet still opens the repaired prefix.
+    std::fs::remove_file(&report_path).checked()?;
+    std::fs::create_dir(&report_path).checked()?;
+    std::fs::OpenOptions::new().append(true).open(headers).checked()?.write_all(&[1]).checked()?;
+    assert_eq!(status_after_reopen()?.get("header_recovery"), Some(&saved));
 
     // wrong starts: an explanation and nothing else
     for args in [&["headers"][..], &["headers", "--network", "moon", "--data", "x"], &["headers", "--network", "test"], &["serve"]] {

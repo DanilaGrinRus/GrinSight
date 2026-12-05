@@ -54,6 +54,11 @@ pub fn describe(view: &View) -> String {
     if let crate::node::WaypointState::Conflict(tip) = view.waypoint {
         return format!("the peers' chain disagrees with the checkpoint from another device at block {}", tip.height);
     }
+    if view.gpu_basis_pending {
+        if let Some(reason) = &view.problem {
+            return plain_problem(reason);
+        }
+    }
     if !view.ready && view.point.autonomous() {
         return format!(
             "genesis bootstrap: height={}, work={}; tip freshness unknown; {}",
@@ -122,6 +127,18 @@ pub fn describe(view: &View) -> String {
 }
 
 impl Feed {
+    fn unavailable_checkpoint(&self, status: bool, fallback: &str) -> Result<String, String> {
+        let view = self.view();
+        let Some(reason) = view.failed else { return Err(fallback.into()); };
+        if status && view.gpu_basis_pending {
+            return Ok(serde_json::json!({
+                "origin":"gpu_point","height":null,"export_kind":null,"export_reason":"gpu_rejected",
+                "gpu_point":{"state":"error","error":reason}
+            }).to_string());
+        }
+        Err(reason)
+    }
+
     /// A finished transaction to the node's thread; `direct`: with the
     /// owner's agreement to the direct way for this one (K192).
     fn hand_over(&mut self, tx: &[u8], direct: bool) -> Posted {
@@ -141,7 +158,9 @@ impl Feed {
 
 impl View {
     pub(crate) fn wallet_status(&self) -> Status {
-        let blocks = &self.blocks;
+        // A provisional archive can remain visible in node diagnostics while
+        // the GPU anchor is catching up. Do not present it as wallet data.
+        let blocks = self.blocks.as_ref().filter(|_| !self.gpu_basis_pending);
         let (selected, confirmed_time) = self.selection();
         Status {
             level: match blocks {
@@ -150,14 +169,13 @@ impl View {
                 Some(_) => Level::Behind,
                 None => Level::Unknown,
             },
-            tip: blocks.as_ref().map(|blocks| Tip {
+            tip: blocks.map(|blocks| Tip {
                 height: blocks.height,
                 hash: blocks.hash,
             }),
             // the wallet stands on blocks: a tip is named selected only
             // when the blocks have reached the selected tip of the headers
             selected: blocks
-                .as_ref()
                 .filter(|blocks| blocks.at_tip && selected && blocks.height == self.height && blocks.hash == self.hash)
                 .map(|blocks| Tip {
                     height: blocks.height,
@@ -168,7 +186,7 @@ impl View {
             // the range proofs handed over are those the headers commit to
             rangeproofs_authenticated: blocks.is_some(),
             // nobody vouches for a development point
-            provisional: self.point.provisional() || self.caveat,
+            provisional: self.gpu_basis_pending || self.point.provisional() || self.caveat,
         }
     }
 
@@ -194,20 +212,22 @@ impl ChainFeed for Feed {
         if request.is_empty() || request.len() > fly_paycore_chain_port::MAX_CHECKPOINT_CONTROL {
             return Err("invalid checkpoint request size".into());
         }
-        let (reply, answer) = sync_channel(1);
-        self.events.try_send(Event::CheckpointControl { request: request.into(), reply })
-            .map_err(|_| POINT_BUSY.to_string())?;
         // A status read waits no longer than any other question: while the
         // owner thread applies the kept blocks at a start it answers nothing,
         // and the wallet process, which asks on behalf of the window, must
         // not stand still for all of that time (0.4.9B).
         let status = serde_json::from_str::<serde_json::Value>(request)
             .is_ok_and(|data| data.get("action").and_then(serde_json::Value::as_str) == Some("status"));
-        if status {
-            return answer.recv_timeout(ANSWER_WITHIN).map_err(|_| POINT_BUSY.to_string())?;
+        let (reply, answer) = sync_channel(1);
+        if self.events.try_send(Event::CheckpointControl { request: request.into(), reply }).is_err() {
+            return self.unavailable_checkpoint(status, POINT_BUSY);
         }
-        // Unlike a status read, this may verify all 420 samples and synchronize a file.
-        answer.recv().map_err(|_| "checkpoint worker stopped".to_string())?
+        if status {
+            answer.recv_timeout(ANSWER_WITHIN).unwrap_or_else(|_| self.unavailable_checkpoint(true, POINT_BUSY))
+        } else {
+            // Unlike a status read, this may verify all 420 samples and synchronize a file.
+            answer.recv().unwrap_or_else(|_| self.unavailable_checkpoint(false, "checkpoint worker stopped"))
+        }
     }
     fn status(&mut self) -> Option<Status> {
         Some(self.view().wallet_status())
@@ -301,6 +321,21 @@ mod tests {
     fn status(view: View) -> Status {
         let (events, _inbox) = sync_channel(1);
         Feed::new(Arc::new(Mutex::new(view)), events).status().unwrap()
+    }
+
+    #[test]
+    fn pending_gpu_archive_keeps_maturity_reason_and_withholds_cached_wallet_facts() {
+        let reason = "coinbase maturity requires headers from height 100 at archive 1540";
+        let view = View {
+            ready: true, selected: true, gpu_basis_pending: true,
+            problem: Some(reason.into()), blocks: Some(BlocksView { at_tip: true, ..Default::default() }),
+            ..Default::default()
+        };
+        assert_eq!(describe(&view), reason);
+        let status = view.wallet_status();
+        assert!(matches!(status.level, Level::Unknown));
+        assert!(status.provisional);
+        assert!(status.tip.is_none() && status.selected.is_none() && !status.rangeproofs_authenticated);
     }
 
     /// K100: arriving blocks alone cannot replace a confirmed clock.

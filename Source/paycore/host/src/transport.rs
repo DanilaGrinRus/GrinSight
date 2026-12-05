@@ -125,6 +125,7 @@ pub struct HostMailbox {
 impl HostMailbox {
     /// Start the transport for `spec` without waiting for it.
     pub fn start(launcher: &Launcher, spec: &TransportSpec, report: SharedReport) -> HostMailbox {
+        let tor_bridges = crate::tor_bridges::text();
         let config = Config {
             identity_secret: *spec.identity_secret,
             identity_public: spec.identity_public,
@@ -136,8 +137,8 @@ impl HostMailbox {
             delivery_window_secs: DELIVERY_WINDOW_SECS,
             publish_timeout_ms: PUBLISH_TIMEOUT_MS,
             poll_ms: POLL_MS,
-            start_timeout_secs: START_TIMEOUT_SECS,
-            tor_bridges: crate::tor_bridges::text(),
+            start_timeout_secs: crate::connection::bridge_start_seconds(&tor_bridges, START_TIMEOUT_SECS),
+            tor_bridges,
             direct_chat: launcher.direct_chat,
             payments_without_tor: launcher.payments_without_tor,
             socks_proxy: launcher.socks_proxy.clone(),
@@ -182,6 +183,7 @@ impl HostMailbox {
 
     fn launch(&mut self) {
         self.config.tor_bridges = self.launcher.off.bridge_text();
+        self.config.start_timeout_secs = crate::connection::bridge_start_seconds(&self.config.tor_bridges, START_TIMEOUT_SECS);
         (self.config.relay, self.config.chat_relay) = self.launcher.active_relays();
         if let Some(way) = self.launcher.off.way() {
             self.config.direct_chat = way == Way::Direct;

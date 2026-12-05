@@ -227,6 +227,12 @@ fn run_trial(args: &[String], goal: Goal) -> ExitCode {
                 println!("replaced: the header file of the starting point at {earlier} gave way to this one");
             }
             println!("opened: kept={} cut_bytes={}", now.kept, now.cut_bytes);
+            if let Some(tail) = now.header_recovery {
+                let expected = tail.last_accepted.checked_add(1).map_or_else(|| "none".into(), |n| n.to_string());
+                let claimed = tail.header_height.map_or_else(|| "unknown".into(), |n| n.to_string());
+                println!("header_recovery: last_accepted_height={} expected_height={} header_height={} reason={:?} cut_bytes={}",
+                    tail.last_accepted, expected, claimed, tail.reason, now.cut_bytes);
+            }
         }
         if !now.ready {
             let line = describe(&now);
@@ -1205,11 +1211,10 @@ fn main() -> ExitCode {
             if peers.len() > MAX_PEERS || peers.iter().any(|peer| peer.len() > MAX_ADDRESS || !peer.bytes().all(|byte| byte.is_ascii_graphic())) {
                 return ExitCode::from(2);
             }
-            if fly_chain::probe_node(net, state.as_ref(), bridges.as_ref(), peers, Duration::from_secs(seconds)) {
-                println!("node-ready");
-                ExitCode::SUCCESS
-            } else {
-                ExitCode::FAILURE
+            match fly_chain::probe_node_checked(net, state.as_ref(), bridges.as_ref(), peers, Duration::from_secs(seconds)) {
+                Ok(true) => { println!("node-ready"); ExitCode::SUCCESS }
+                Ok(false) => ExitCode::FAILURE,
+                Err(error) => { eprintln!("probe-node: {error}"); ExitCode::from(3) }
             }
         }
         Some("import-checkpoint" | "import-checkpoint-file") => {

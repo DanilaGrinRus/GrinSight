@@ -10,7 +10,7 @@ use fly_paycore_board_pipe::{listing_body_limit, location_tag, valid_listing_tag
 use fly_safe_display::{amount, foreign_line, foreign_text, parse_amount};
 use slint::{Model, SharedString};
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use zeroize::Zeroizing;
 
 mod view;
@@ -23,6 +23,9 @@ struct State {
     thread_pending: bool,
     thread_ids: Vec<String>,
     thread_before: Option<u64>,
+    drafts: BTreeMap<(String, String), String>,
+    sent_draft: Option<SentDraft>,
+    seen: BTreeMap<(String, String), BTreeSet<String>>,
     publication_id: String,
     exchange_loaded_at: u64,
     exchange_snapshot_at: u64,
@@ -36,6 +39,34 @@ struct State {
 
 thread_local! {
     static STATE: RefCell<State> = RefCell::new(State::default());
+}
+
+struct SentDraft {
+    owner: (String, String),
+    text: String,
+    ticket: String,
+}
+
+impl State {
+    fn finish_draft(&mut self, ticket: &str, outcome: &str) -> bool {
+        if !self.sent_draft.as_ref().is_some_and(|d| d.ticket == ticket)
+            || !matches!(outcome, "accepted" | "unknown" | "refused" | "cancelled") {
+            return false;
+        }
+        let Some(sent) = self.sent_draft.take() else { return false };
+        if outcome == "accepted" && self.drafts.get(&sent.owner) == Some(&sent.text) {
+            self.drafts.remove(&sent.owner);
+            return true;
+        }
+        false
+    }
+}
+
+fn show_reply(app: &App) {
+    let m = app.global::<Marketplace>();
+    let owner = (m.get_thread_listing().to_string(), m.get_thread_id().to_string());
+    let text = STATE.with_borrow(|state| state.drafts.get(&owner).cloned().unwrap_or_default());
+    m.set_thread_draft(text.into());
 }
 
 fn field<'a>(value: &'a Value, key: &str) -> &'a str {
@@ -173,6 +204,12 @@ fn show_board_status(app: &App, result: Result<Value, CallError>) {
             .unwrap_or(true),
     );
     m.set_board_enabled(enabled);
+    let feed_state = if flag(&reply, "feed_others") == m.get_others() {
+        match reply.get("feed_read").and_then(Value::as_bool) {
+            Some(true) => "ready", Some(false) => "unavailable", None => "loading",
+        }
+    } else { "loading" };
+    m.set_feed_state(feed_state.into());
     m.set_unseen(if enabled { count(&reply, "unseen") } else { 0 });
     let route = match field(&reply, "route") {
         "tor" => "tor",
@@ -211,6 +248,9 @@ fn show_board_status(app: &App, result: Result<Value, CallError>) {
     );
     let activity = reply.get("activity").unwrap_or(&Value::Null);
     let state = activity_state(activity);
+    if STATE.with_borrow_mut(|s| s.finish_draft(field(activity, "ticket"), state)) {
+        show_reply(app);
+    }
     m.set_board_worker_busy(state == "working");
     let publication_id = STATE.with_borrow(|state| state.publication_id.clone());
     if !state.is_empty()
@@ -353,8 +393,15 @@ fn display_message(entry: &Value, testnet: bool) -> Option<BoardMessage> {
     };
     Some(BoardMessage {
         id: id.into(),
+        delivery: match (incoming, field(entry, "delivery")) {
+            (true, _) => "",
+            (false, "accepted") => tr("Relay accepted the message", "Релей принял сообщение"),
+            (false, "refused") => tr("Relay refused the reply", "Релей отклонил отклик"),
+            (false, _) => tr("Relay acknowledgement is missing", "Подтверждение от релея не получено"),
+        }.into(),
         text: shown.into(),
         incoming,
+        unseen: incoming && flag(entry, "unseen"),
         kind: kind.into(),
         reviewed,
     })
@@ -379,7 +426,6 @@ fn load_thread(app: &App, before: Option<u64>) {
         params.insert("before".into(), cursor.into());
     }
     let testnet = app.get_testnet();
-    let seen_listing = id.to_string();
     STATE.with_borrow_mut(|s| s.thread_pending = true);
     spawn(
         app,
@@ -436,7 +482,12 @@ fn load_thread(app: &App, before: Option<u64>) {
                 id => threads.iter().find(|(key, _)| *key == id),
             };
             if let Some((id, item)) = chosen {
-                m.set_thread_id((*id).into());
+                if m.get_thread_id() != *id {
+                    m.set_pending_action("".into());
+                    m.set_pending_id("".into());
+                    m.set_thread_id((*id).into());
+                    show_reply(app);
+                }
                 let page: Vec<BoardMessage> = item
                     .get("messages")
                     .and_then(Value::as_array)
@@ -462,13 +513,6 @@ fn load_thread(app: &App, before: Option<u64>) {
                         }
                     }
                 }
-                // 0.5.0: the conversation is on screen: what came in is seen now
-                let fresh = item.get("messages").and_then(Value::as_array).is_some_and(|list| {
-                    list.iter().any(|entry| flag(entry, "incoming") && flag(entry, "unseen"))
-                });
-                if fresh {
-                    mark_seen(seen_listing.as_str(), id);
-                }
                 if before.is_some() || STATE.with_borrow(|s| s.thread_before.is_none()) {
                     STATE.with_borrow_mut(|s| {
                         s.thread_before = item.get("before").and_then(Value::as_u64)
@@ -481,13 +525,40 @@ fn load_thread(app: &App, before: Option<u64>) {
     );
 }
 
-/// 0.5.0: tell the host that a conversation was on screen. Its answer
-/// changes nothing here: the next status reads the new counts.
-fn mark_seen(listing: &str, thread: &str) {
-    let Some(c) = client() else { return };
-    let params = json!({ "id": listing, "thread": thread });
-    std::thread::spawn(move || {
-        let _ = c.call("host.board.seen", params, QUICK);
+/// Acknowledge displayed rows together, including older pages the next refresh will not fetch.
+fn row_shown(app: &App, listing: &str, thread: &str, id: &str) {
+    let m = app.global::<Marketplace>();
+    if !app.get_board_thread_visible() || !crate::mobile_visibility::reading_window(app.window())
+        || m.get_thread_listing() != listing || m.get_thread_id() != thread || !stable_id(id) {
+        return;
+    }
+    let first = STATE.with_borrow_mut(|s| {
+        let first = s.seen.is_empty();
+        s.seen.entry((listing.to_owned(), thread.to_owned())).or_default().insert(id.to_owned());
+        first
+    });
+    if !first { return; }
+    let weak = app.as_weak();
+    slint::Timer::single_shot(std::time::Duration::from_millis(30), move || {
+        let pages = STATE.with_borrow_mut(|s| std::mem::take(&mut s.seen));
+        let Some(app) = weak.upgrade() else { return };
+        for ((listing, thread), ids) in pages {
+            let Some(c) = client() else { return };
+            let params = json!({"id":listing,"thread":thread,"messages":ids});
+            spawn(&app, move || c.call("host.board.seen", params, QUICK), move |app, result| {
+                let m = app.global::<Marketplace>();
+                if result.is_err() || m.get_thread_listing() != listing || m.get_thread_id() != thread {
+                    return;
+                }
+                let rows = m.get_messages();
+                for (index, mut row) in rows.iter().enumerate() {
+                    if row.incoming && row.unseen && ids.contains(row.id.as_str()) {
+                        row.unseen = false;
+                        rows.set_row_data(index, row);
+                    }
+                }
+            });
+        }
     });
 }
 
@@ -685,6 +756,9 @@ fn exchange_operation(value: &Value) -> &'static str {
                 "Передано, ожидаем подтверждения",
             ),
             (_, "unknown") => tr("Transfer outcome is unknown", "Исход перевода неизвестен"),
+            (_, "confirmed") => tr("Transfer confirmed by the wallet", "Перевод подтверждён кошельком"),
+            (_, "cancelled") => tr("Transfer cancelled", "Перевод отменён"),
+            (_, "offered") => tr("Waiting for the unsigned offer to expire", "Ждём истечения предложения без подписи"),
             _ => "",
         };
     }
@@ -778,6 +852,13 @@ fn show_exchange(app: &App, value: &Value) {
         .into(),
     );
     m.set_signed_in(signed_in);
+    m.set_remembered_exchange_login(enabled && flag(value, "remembered"));
+    m.set_exchange_logout_status(
+        match field(value, "logout") {
+            phase @ ("pending" | "confirmed" | "unconfirmed" | "forgotten") if enabled => phase,
+            _ => "",
+        }.into(),
+    );
     let actions = value.get("actions").unwrap_or(&Value::Null);
     let operation = value.get("operation").unwrap_or(&Value::Null);
     let review = if enabled && signed_in {
@@ -826,6 +907,7 @@ fn show_exchange(app: &App, value: &Value) {
             .into(),
     );
     m.set_exchange_review(model(review.unwrap_or_default()));
+    m.set_can_recheck_funding(enabled && matches!(field(operation, "stage"), "unknown" | "offered"));
     m.set_exchange_operation(
         if enabled {
             exchange_operation(operation)
@@ -992,6 +1074,7 @@ fn show_trading(app: &App, value: &Value, signed_in: bool) {
         })
     });
     m.set_has_draft(draft.is_some());
+    m.set_order_draft_id(value.pointer("/order/draft_id").and_then(Value::as_str).unwrap_or_default().into());
     m.set_draft(draft.unwrap_or_default());
     let placed = value.get("placed").filter(|_| signed_in);
     let text = |key| {
@@ -1003,6 +1086,7 @@ fn show_trading(app: &App, value: &Value, signed_in: bool) {
         match placed.map(|placed| field(placed, "state")) {
             Some("placed") => "placed",
             Some("unknown") => "unknown",
+            Some("absent") => "absent",
             Some("rejected") => "rejected",
             Some("failed") => "failed",
             _ => "",
@@ -1130,7 +1214,7 @@ pub(super) fn tick(app: &App) {
             if m.get_board_enabled() && m.get_tab() != 0 && app.get_page() == 1 && feed_age >= 5 {
                 load_feed(app);
             }
-            if m.get_board_enabled() && !m.get_thread_listing().is_empty() {
+            if app.get_board_thread_visible() && crate::mobile_visibility::reading_window(app.window()) {
                 load_thread(app, None);
             }
             let last = STATE.with_borrow(|state| state.exchange_loaded_at);
@@ -1193,6 +1277,10 @@ fn board_call(app: &App, method: &'static str, params: Value, publication: bool)
         STATE.with_borrow_mut(|state| state.publication_id.clear());
         m.set_publish_state("working".into());
     }
+    let draft = (method == "host.board.reply").then(|| (
+        (field(&params, "id").to_owned(), field(&params, "thread").to_owned()),
+        m.get_thread_draft().to_string(),
+    )).filter(|(_, text)| text.trim() == field(&params, "text"));
     spawn(
         app,
         move || c.call(method, params, QUICK),
@@ -1203,6 +1291,16 @@ fn board_call(app: &App, method: &'static str, params: Value, publication: bool)
                 Ok(reply) => {
                     let activity = reply.get("activity").unwrap_or(&reply);
                     let state = activity_state(activity);
+                    if let Some((owner, text)) = draft {
+                        let ticket = field(activity, "ticket");
+                        if !ticket.is_empty() {
+                            let cleared = STATE.with_borrow_mut(|s| {
+                                s.sent_draft = Some(SentDraft { owner, text, ticket: ticket.to_owned() });
+                                s.finish_draft(ticket, state)
+                            });
+                            if cleared { show_reply(app); }
+                        }
+                    }
                     if state == "working" {
                         m.set_board_worker_busy(true);
                     }
@@ -1226,7 +1324,11 @@ fn board_call(app: &App, method: &'static str, params: Value, publication: bool)
                 Err(error) => {
                     m.set_board_error(status_code(&error).into());
                     if publication {
-                        m.set_publish_state("unknown".into());
+                        let state = match &error {
+                            CallError::Rpc { name, .. } if name != "outcome_unknown" => "refused",
+                            _ => "unknown",
+                        };
+                        m.set_publish_state(state.into());
                     }
                 }
             }
@@ -1297,6 +1399,7 @@ fn board_action(app: &App, action: &str, id: &str, confirmed: bool) {
     }
     let (method, params, publication) = match action {
         "hide" => ("host.board.hide", json!({ "id": id }), false),
+        "forget" if confirmed => ("host.board.forget", json!({"id":id, "confirmed":true}), false),
         "notifications" => (
             "host.board.notifications",
             json!({ "id": id, "enabled": confirmed }),
@@ -1406,7 +1509,7 @@ fn draft_params(draft: &Draft<'_>, locale: &str, confirmed: bool) -> Option<Valu
     };
     Some(json!({
         "title": title, "text": text, "category": wire_category,
-        "price": price, "location": place, "tags": tags,
+        "price": price, "location": (!place.is_empty()).then_some(place), "tags": tags,
         "locale": locale, "direct_confirmed": confirmed, "notifications": draft.notifications,
     }))
 }
@@ -1432,6 +1535,7 @@ fn thread_action(app: &App, action: &str, value: &str, confirmed: bool) {
     let method = match action {
         "reply"
             if m.get_board_phase() == "ready"
+                && !thread.is_empty()
                 && !value.trim().is_empty()
                 && value.chars().count() <= 2000 =>
         {
@@ -1712,8 +1816,10 @@ fn exchange_action(app: &App, action: &str, a: &str, b: &str, c: &str) {
                 json!({ "market": market, "side": side, "price": b, "quantity": c }),
             )
         }
-        "order_confirm" if m.get_can_confirm_order() => ("host.exchange.order_confirm", json!({})),
-        "order_discard" => ("host.exchange.order_discard", json!({})),
+        "order_confirm" if m.get_can_confirm_order() => ("host.exchange.order_confirm", json!({"draft_id":a})),
+        "order_discard" => ("host.exchange.order_discard", json!({"draft_id":a})),
+        "order_reconcile" if m.get_can_orders() => ("host.exchange.order_reconcile", json!({})),
+        "funding_reconcile" if m.get_can_recheck_funding() => ("host.exchange.funding_reconcile", json!({})),
         "order_cancel"
             if (1..=64).contains(&a.len()) && a.bytes().all(|byte| byte.is_ascii_alphanumeric()) =>
         {
@@ -1810,7 +1916,16 @@ pub(super) fn wire(app: &App) {
             notifications,
         };
         let locale = app.global::<Settings>().get_language();
-        if let Some(params) = draft_params(&draft, &locale, confirmed) {
+        if let Some(mut params) = draft_params(&draft, &locale, confirmed) {
+            // A local request identifier is kept for retries of this form and never sent to a relay.
+            static SERIAL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            if m.get_publication_token().is_empty() {
+                let serial = SERIAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let time = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+                m.set_publication_token(format!("{:x}-{:x}-{serial:x}", time.as_nanos(), std::process::id()).into());
+            }
+            let Some(object) = params.as_object_mut() else { return m.set_board_error("invalid_listing".into()) };
+            object.insert("publication_token".into(), Value::String(m.get_publication_token().to_string()));
             board_call(&app, "host.board.publish", params, true);
         } else {
             m.set_board_error("invalid_listing".into());
@@ -1850,11 +1965,27 @@ pub(super) fn wire(app: &App) {
             m.set_pending_id("".into());
             m.set_glaux_confirm(false);
             m.set_thread_id(id.into());
+            show_reply(&app);
             m.set_messages(model(Vec::new()));
             m.set_thread_has_older(false);
             STATE.with_borrow_mut(|state| state.thread_before = None);
             load_thread(&app, None);
         }
+    });
+    let weak = app.as_weak();
+    m.on_edit_reply(move |value| {
+        let Some(app) = weak.upgrade() else { return };
+        let m = app.global::<Marketplace>();
+        let owner = (m.get_thread_listing().to_string(), m.get_thread_id().to_string());
+        if !stable_id(&owner.0) || !stable_id(&owner.1) { return; }
+        STATE.with_borrow_mut(|s| {
+            if value.is_empty() { s.drafts.remove(&owner); }
+            else { s.drafts.insert(owner, value.to_string()); }
+        });
+    });
+    let weak = app.as_weak();
+    m.on_row_shown(move |listing, thread, id| {
+        if let Some(app) = weak.upgrade() { row_shown(&app, &listing, &thread, &id); }
     });
     let weak = app.as_weak();
     m.on_thread_older(move || {
@@ -1955,18 +2086,46 @@ mod tests {
     use super::*;
     use crate::checked::{Checked, TestResult};
 
+    #[test]
+    fn reply_receipt_is_specific_to_the_submitted_draft_and_conversation() {
+        let a = ("listing".to_owned(), "alice".to_owned());
+        let b = ("listing".to_owned(), "bob".to_owned());
+        let mut s = State::default();
+        s.drafts.insert(a.clone(), "first".into());
+        s.drafts.insert(b.clone(), "other".into());
+        let sending = || SentDraft { owner:a.clone(), text:"first".into(), ticket:"receipt".into() };
+        s.sent_draft = Some(sending());
+        assert!(!s.finish_draft("stale", "accepted"));
+        assert!(!s.finish_draft("receipt", "refused"));
+        assert_eq!(s.drafts.len(), 2);
+        s.sent_draft = Some(sending());
+        s.drafts.insert(a.clone(), "edited".into());
+        assert!(!s.finish_draft("receipt", "accepted"));
+        s.drafts.insert(a.clone(), "first".into());
+        s.sent_draft = Some(sending());
+        assert!(s.finish_draft("receipt", "accepted"));
+        assert!(!s.drafts.contains_key(&a));
+        assert_eq!(s.drafts.get(&b).map(String::as_str), Some("other"));
+    }
+
     /// The exchange is offered when the wallet process says it can be used:
     /// a yes or a no. The funds no order holds come under a key of their own.
     #[test]
-    fn whether_the_exchange_can_be_used_is_not_read_from_its_funds() {
-        // a checkout that turned the line ends into CRLF reads the same function
-        let source = include_str!("marketplace.rs").replace("\r\n", "\n");
-        let show = source.split("fn show_exchange(app: &App, value: &Value) {").nth(1).and_then(|rest| rest.split("\n}\n").next()).unwrap_or_default();
-        assert!(show.contains("let available = flag(value, \"available\");"));
-        assert!(show.contains(".get(\"free\")"));
-        assert_eq!(show.matches("\"available\"").count(), 1, "the funds are read from the key that says yes or no");
-        assert!(flag(&json!({"available": true, "free": {"GRIN": "4"}}), "available"));
-        assert!(!flag(&json!({"available": {"GRIN": "4"}}), "available"));
+    fn whether_the_exchange_can_be_used_is_not_read_from_its_funds() -> Result<(), Box<dyn std::error::Error>> {
+        use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+        let app = App::new()?;
+        let m = app.global::<Marketplace>();
+        show_exchange(&app, &json!({"available":true,"enabled":true,"phase":"ready","signed_in":true,"free":{"GRIN":"4"}}));
+        assert!(m.get_exchange_available() && m.get_signed_in());
+        assert_eq!(STATE.with_borrow(|s| s.free.get("GRIN").cloned()).as_deref(), Some("4"));
+        show_exchange(&app, &json!({"available":true}));
+        assert!(m.get_exchange_available() && !m.get_signed_in());
+        assert!(STATE.with_borrow(|s| s.free.is_empty()));
+        show_exchange(&app, &json!({"available":{"GRIN":"4"},"enabled":true}));
+        assert!(!m.get_exchange_available() && !m.get_exchange_enabled());
+        Ok(())
     }
 
     #[test]
@@ -1991,6 +2150,22 @@ mod tests {
             ..draft
         };
         assert!(draft_params(&draft, "en", true).is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn board_delivery_is_shown_only_when_confirmed_by_the_relay() -> TestResult {
+        let id = "ab".repeat(32);
+        for (incoming, state, label) in [
+            (false, "accepted", "Relay accepted the message"),
+            (false, "unknown", "Relay acknowledgement is missing"),
+            (false, "", "Relay acknowledgement is missing"),
+            (false, "refused", "Relay refused the reply"),
+            (true, "accepted", ""),
+        ] {
+            let row = display_message(&json!({"id":id,"kind":"text","text":"test","incoming":incoming,"delivery":state}), true).checked()?;
+            assert_eq!(row.delivery, label);
+        }
         Ok(())
     }
 

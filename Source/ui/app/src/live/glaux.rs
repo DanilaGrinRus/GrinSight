@@ -219,6 +219,10 @@ fn configure_params(enabled: bool, listen: &str, advertise: &str) -> Option<Valu
 fn error_message(error: &super::CallError) -> String {
     if let super::CallError::Rpc { message, .. } = error {
         let detail = match message.as_str() {
+            "The GlauxMail invitation journal is full of active invitations. Wait for one to expire." => tr(
+                "The invitation journal is full. Try again after an active invitation expires.",
+                "Журнал приглашений заполнен. Попробуйте снова, когда истечёт одно из действующих приглашений.",
+            ),
             "Invalid GlauxMail invitation" => {
                 tr("Invitation could not be verified.", "Приглашение не удалось проверить.")
             }

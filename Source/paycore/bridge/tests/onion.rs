@@ -257,6 +257,48 @@ fn hex(b: &[u8]) -> String {
 mod hex_fixture;
 use hex_fixture::unhex;
 
+#[test]
+fn cancellation_discards_the_tor_waiter_and_refuses_a_repeated_held_reply() -> TestResult {
+    let World { tor, mut a, mut b, .. } = world()?;
+    let signatures = a.signatures();
+    let mut cancelled: Vec<[u8; 16]> = Vec::new();
+    for hold_first in [false, true] {
+        let payment = prepare(&mut a, &b.address, GRIN)?;
+        cancelled.push(unhex(payment["op"].as_str().checked()?)?.try_into().ok().checked()?);
+        let target = json!({"op": payment["op"]});
+        a.rpc("paycore.onion.send", target.clone())?.checked()?;
+        if hold_first {
+            b.approve_request()?;
+            assert_eq!(a.pump()?, vec!["reply_held"]);
+        }
+        a.rpc("paycore.send.cancel", target.clone())?.checked()?;
+        assert_eq!(a.status()?["sends"], json!([]));
+        if !hold_first {
+            b.approve_request()?;
+            assert!(a.pump()?.is_empty());
+        }
+        let response: Value = serde_json::from_str(tor.borrow().answers.last().checked()?).checked()?;
+        let replay = json!({"op": payment["op"], "slate": response["result"]["Ok"].to_string()});
+        assert!(a.rpc("paycore.send.hold_reply", replay)?.is_err());
+        assert!(a.rpc("paycore.send.finalize_held", target)?.is_err());
+        let status = send_state(&mut a, &payment["op"])?;
+        assert_eq!(status["state"], "cancelled");
+        assert_eq!(status["reserve"], false);
+        assert_eq!(status["reply_held"], false);
+        assert_eq!(a.signatures(), signatures);
+    }
+    let sim = a.sim;
+    drop(a.b);
+    let identity = Identity { network: 2, genesis: [7; 32], instance: [1; 16] };
+    let (reopened, _) = Core::open(sim.dir(), sim.guard(), &RootKey::new([0x42; 32]), identity, kc(1)?, 0).checked()?;
+    for op in cancelled {
+        assert_eq!(reopened.send_status(&op), Some(fly_paycore_wallet::SendStatus::Cancelled));
+        assert!(reopened.send_held(&op).is_none());
+        assert!(!reopened.observe_send(&op).checked()?.reserve);
+    }
+    Ok(())
+}
+
 struct World {
     tor: Rc<RefCell<Tor>>,
     a: Wallet,

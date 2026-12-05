@@ -15,7 +15,7 @@ pub(crate) const FILE: &str = "tor-bridges.txt";
 pub(crate) const MAX_FILE: usize = 60_000;
 #[path = "../../../tor-bridges/src/wallet_file.rs"]
 mod wallet_file;
-pub(crate) use wallet_file::{bridge_lines, built_in};
+pub(crate) use wallet_file::{bridge_lines, built_in, uses_snowflake};
 pub(crate) use wallet_file::MAX_LINES;
 use wallet_file::{looks_like_a_bridge, HEAD, MAX_LINE};
 
@@ -30,6 +30,8 @@ pub(crate) enum Mode {
     Snowflake,
     /// Lines the user gave.
     Own,
+    /// WebTunnel bridge lines supplied by the user.
+    WebTunnel,
 }
 
 impl Mode {
@@ -40,6 +42,7 @@ impl Mode {
             1 => Some(Mode::Obfs4),
             2 => Some(Mode::Snowflake),
             3 => Some(Mode::Own),
+            4 => Some(Mode::WebTunnel),
             _ => None,
         }
     }
@@ -51,6 +54,7 @@ impl Mode {
             Mode::Obfs4 => 1,
             Mode::Snowflake => 2,
             Mode::Own => 3,
+            Mode::WebTunnel => 4,
         }
     }
 
@@ -60,6 +64,7 @@ impl Mode {
             Mode::Obfs4 => "obfs4",
             Mode::Snowflake => "snowflake",
             Mode::Own => "own",
+            Mode::WebTunnel => "webtunnel",
         }
     }
 }
@@ -73,13 +78,15 @@ pub(crate) enum OwnError {
     TooMany,
     /// A line longer than [`MAX_LINE`].
     TooLong(usize),
+    ListTooLong,
     /// A line that does not look like a bridge line.
     NotABridge(usize),
+    NotWebTunnel(usize),
 }
 
 /// The user's lines, tidied: one bridge a line, nothing else. Empty lines
 /// and lines that begin with `#` are dropped.
-pub(crate) fn check_own(text: &str) -> Result<Vec<String>, OwnError> {
+pub(crate) fn check_own(text: &str, mode: Mode) -> Result<Vec<String>, OwnError> {
     let mut lines = Vec::new();
     for (n, raw) in text.lines().enumerate() {
         let line = raw.trim();
@@ -93,7 +100,11 @@ pub(crate) fn check_own(text: &str) -> Result<Vec<String>, OwnError> {
         if line.len() > MAX_LINE {
             return Err(OwnError::TooLong(number));
         }
-        if !looks_like_a_bridge(line) {
+        if mode == Mode::WebTunnel {
+            if !wallet_file::is_webtunnel_bridge(line) {
+                return Err(OwnError::NotWebTunnel(number));
+            }
+        } else if !looks_like_a_bridge(line) {
             return Err(OwnError::NotABridge(number));
         }
         lines.push(line.to_string());
@@ -111,22 +122,27 @@ pub(crate) fn file_text(mode: Mode, own: &str) -> Result<String, OwnError> {
         Mode::Direct => return Ok(String::new()),
         Mode::Obfs4 => built_in("obfs4"),
         Mode::Snowflake => built_in("snowflake"),
-        Mode::Own => check_own(own)?,
+        Mode::Own | Mode::WebTunnel => check_own(own, mode)?,
     };
     if lines.is_empty() {
         return Err(OwnError::Empty);
     }
-    Ok(format!("{HEAD}{}\n{}\n", mode.word(), lines.join("\n")))
+    let recipe = format!("{HEAD}{}\n{}\n", mode.word(), lines.join("\n"));
+    if recipe.len() > MAX_FILE { return Err(OwnError::ListTooLong); }
+    Ok(recipe)
 }
 
 /// What a file says: the choice, and the user's own lines when it is
 /// theirs. A file with bridges and no first line of ours is the user's own.
 pub(crate) fn read_text(text: &str) -> (Mode, String) {
     let lines: Vec<&str> = bridge_lines(text).collect();
+    let named = text.lines().next().and_then(|first| first.trim().strip_prefix(HEAD));
+    if named == Some("webtunnel") {
+        return (Mode::WebTunnel, lines.join("\n"));
+    }
     if lines.is_empty() {
         return (Mode::Direct, String::new());
     }
-    let named = text.lines().next().and_then(|first| first.trim().strip_prefix(HEAD));
     match named {
         Some("obfs4") if lines == built_in("obfs4") => (Mode::Obfs4, String::new()),
         Some("snowflake") if lines == built_in("snowflake") => (Mode::Snowflake, String::new()),
@@ -155,8 +171,11 @@ pub(crate) fn save(path: &Path, mode: Mode, own: &str) -> Result<Result<(), OwnE
 
 /// The choice that is written down at `path`; "directly" when nothing is.
 pub(crate) fn load(path: &Path) -> (Mode, String) {
-    match std::fs::read(path) {
-        Ok(bytes) if bytes.len() <= MAX_FILE => read_text(&String::from_utf8_lossy(&bytes)),
+    use std::io::Read;
+    let mut bytes = Vec::new();
+    let limit = (MAX_FILE as u64).saturating_add(1);
+    match std::fs::File::open(path).and_then(|file| file.take(limit).read_to_end(&mut bytes)) {
+        Ok(size) if size <= MAX_FILE => read_text(&String::from_utf8_lossy(&bytes)),
         // too long a file is not ours; shown as the user's own, to be put right
         Ok(_) => (Mode::Own, String::new()),
         Err(_) => (Mode::Direct, String::new()),
@@ -209,6 +228,7 @@ mod tests {
     #[test]
     fn the_users_lines_are_tidied_or_refused_with_the_number_of_the_line() {
         let text = format!("# from the site\n\n  {OBFS4}  \r\n{PLAIN}\n");
+        let check_own = |text: &str| super::check_own(text, Mode::Own);
         assert_eq!(check_own(&text), Ok(vec![OBFS4.to_string(), PLAIN.to_string()]));
         assert_eq!(check_own(""), Err(OwnError::Empty));
         assert_eq!(check_own("# nothing\n\n"), Err(OwnError::Empty));
@@ -217,6 +237,23 @@ mod tests {
         assert_eq!(check_own(&format!("{PLAIN}\n\n{long}")), Err(OwnError::TooLong(3)));
         assert_eq!(check_own(&vec![PLAIN; MAX_LINES].join("\n")).map(|l| l.len()), Ok(MAX_LINES));
         assert_eq!(check_own(&vec![PLAIN; MAX_LINES.saturating_add(1)].join("\n")), Err(OwnError::TooMany));
+    }
+
+    #[test]
+    fn webtunnel_keeps_its_method_and_refuses_mixed_or_incomplete_lines() -> std::io::Result<()> {
+        let line = "webtunnel [2001:db8::1]:443 7DD62766BF2052432051D7B7E08A22F7E34A4543 url=https://example.org/bridge ver=0.0.1";
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join(FILE);
+        assert_eq!(save(&path, Mode::WebTunnel, line)?, Ok(()));
+        assert_eq!(load(&path), (Mode::WebTunnel, line.to_string()));
+        assert_eq!(save(&path, Mode::WebTunnel, &format!("{line}\n{OBFS4}"))?, Err(OwnError::NotWebTunnel(2)));
+        assert_eq!(load(&path), (Mode::WebTunnel, line.to_string()));
+        assert_eq!(file_text(Mode::WebTunnel, ""), Err(OwnError::Empty));
+        let long = format!("{line} padding={}", "a".repeat(1850));
+        assert_eq!(file_text(Mode::WebTunnel, &vec![long; MAX_LINES].join("\n")), Err(OwnError::ListTooLong));
+        assert_eq!(file_text(Mode::WebTunnel, &format!("webtunnel {PLAIN}")), Err(OwnError::NotWebTunnel(1)));
+        assert_eq!(read_text(line), (Mode::Own, line.to_string()));
+        Ok(())
     }
 
     #[test]
@@ -239,7 +276,8 @@ mod tests {
         let changed = format!("# GrinSight: obfs4\n{PLAIN}\n");
         assert_eq!(read_text(&changed), (Mode::Own, PLAIN.to_string()));
         assert_eq!(read_text(PLAIN), (Mode::Own, PLAIN.to_string()));
-        assert_eq!(Mode::of(4), None);
+        assert_eq!(Mode::of(4), Some(Mode::WebTunnel));
+        assert_eq!(Mode::of(5), None);
         assert_eq!(Mode::of(-1), None);
     }
 

@@ -862,6 +862,8 @@ mod tests {
         }
         // the words as a person types them: capitals and extra spaces
         let typed = format!("  7  {}   19 {} ", w(6).to_uppercase(), w(18));
+        // A replacement wallet in this slot must not inherit the old window's failure.
+        assert!(std::fs::write(profile.join("last-ui-failure"), b"").is_ok());
         assert!(call(&mut host, "host.profile.delete", json!({"password": "synthetic-one-password", "words": typed})).get("result").is_some());
         assert_eq!(call(&mut host, "host.status", json!({})).pointer("/result/profile"), Some(&json!("none")));
         assert_eq!(kind(&call(&mut host, "paycore.address", json!({}))), "locked");

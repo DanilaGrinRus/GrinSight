@@ -65,7 +65,7 @@ def main():
     record = actions.add_parser("record", help="Record packages produced by this build.")
     record.add_argument("version")
     record.add_argument("target", choices=("windows-x64", "linux-x86_64", "android-arm64",
-                                         "android-x86_64", "macos-universal", "source"))
+                                         "android-x86_64", "macos-universal", "macos-arm64", "source"))
     record.add_argument("assets", nargs="+", type=Path)
     args = parser.parse_args()
     try:
@@ -76,6 +76,10 @@ def main():
         else:
             if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+[A-Z]?", args.version):
                 raise ValueError("Expected a release version such as 0.4.8.")
+            source = (SOURCE / "ui/app/src/lib.rs").read_text(encoding="utf-8")
+            versions = re.findall(r'^pub const APP_VERSION: &str = "([^"]+)";$', source, re.MULTILINE)
+            if versions != [args.version]:
+                raise ValueError("The receipt version differs from APP_VERSION in the reviewed Source tree.")
             for asset in args.assets:
                 write_record(tree, args.version, args.target, asset)
     except (OSError, ValueError, subprocess.SubprocessError) as error:

@@ -47,11 +47,22 @@ impl Route {
 
     #[cfg(not(target_os = "emscripten"))]
     pub(crate) fn tor(directory: PathBuf, bridges: String, bootstrap_within: Duration) -> Self {
+        Self::tor_state(directory, fly_chain_tor::TorBridges::parse(&bridges).ok(), bootstrap_within, TorState::Idle)
+    }
+
+    #[cfg(not(target_os = "emscripten"))]
+    pub(crate) fn probe_tor(directory: PathBuf, bridges: fly_chain_tor::TorBridges, within: Duration) -> Result<Self, fly_chain_tor::TorError> {
+        let tor = fly_chain_tor::Tor::start_through(&directory, within, &bridges, &fly_chain_tor::own_program())?;
+        Ok(Self::tor_state(directory, Some(bridges), within, TorState::Probe(Arc::new(tor))))
+    }
+
+    #[cfg(not(target_os = "emscripten"))]
+    fn tor_state(directory: PathBuf, bridges: Option<fly_chain_tor::TorBridges>, bootstrap_within: Duration, state: TorState) -> Self {
         Self::Tor(Arc::new(TorRoute {
             directory,
-            bridges: fly_chain_tor::TorBridges::parse(&bridges).ok(),
+            bridges,
             bootstrap_within,
-            state: Mutex::new(TorState::Idle),
+            state: Mutex::new(state),
             changed: Condvar::new(),
         }))
     }
@@ -145,8 +156,11 @@ impl Route {
 enum TorState {
     Idle,
     Starting,
-    Ready(Arc<fly_chain_tor::Tor>),
-    Failed(Instant),
+    Ready { tor: Arc<fly_chain_tor::Tor>, failures: u8 },
+    // One short-lived probe shares its bootstrapped client between candidates.
+    // An endpoint timeout must not restart Tor underneath another candidate.
+    Probe(Arc<fly_chain_tor::Tor>),
+    Failed(Instant, fly_chain_tor::TorError),
 }
 
 #[cfg(not(target_os = "emscripten"))]
@@ -163,7 +177,10 @@ impl TorRoute {
     fn stream(self: &Arc<Self>, host: &str, port: u16, within: Duration) -> io::Result<TcpStream> {
         fly_chain_tor::destination(host, port).map_err(io::Error::other)?;
         let deadline = Instant::now().checked_add(within).ok_or_else(timeout)?;
-        self.client(deadline)?.stream(host, port, remaining(deadline)?).map_err(io::Error::other)
+        let tor = self.client(deadline)?;
+        let result = tor.stream(host, port, remaining(deadline)?);
+        self.record_result(&tor, result.as_ref().err().copied());
+        result.map_err(io::Error::other)
     }
 
     fn resolve(self: &Arc<Self>, host: &str, within: Duration) -> io::Result<Vec<IpAddr>> {
@@ -172,7 +189,27 @@ impl TorRoute {
             return Ok(vec![ip]);
         }
         let deadline = Instant::now().checked_add(within).ok_or_else(timeout)?;
-        self.client(deadline)?.resolve(&host, remaining(deadline)?).map_err(io::Error::other)
+        let tor = self.client(deadline)?;
+        let result = tor.resolve(&host, remaining(deadline)?);
+        self.record_result(&tor, result.as_ref().err().copied());
+        result.map_err(io::Error::other)
+    }
+
+    fn record_result(&self, used: &Arc<fly_chain_tor::Tor>, error: Option<fly_chain_tor::TorError>) {
+        let Ok(mut state) = self.state.lock() else { return };
+        if let TorState::Ready { tor, failures } = &mut *state {
+            if !Arc::ptr_eq(used, tor) { return; }
+            match error {
+                None => *failures = 0,
+                Some(error) if error.can_restart_client() => {
+                    *failures = failures.saturating_add(1);
+                    if *failures >= 3 {
+                        *state = TorState::Failed(Instant::now(), error);
+                    }
+                }
+                _ => {}
+            }
+        }
     }
 
     fn client(self: &Arc<Self>, deadline: Instant) -> io::Result<Arc<fly_chain_tor::Tor>> {
@@ -180,9 +217,9 @@ impl TorRoute {
         let mut state = self.state.lock().map_err(bad)?;
         loop {
             match &*state {
-                TorState::Ready(tor) => return Ok(tor.clone()),
-                TorState::Failed(at) if at.elapsed() < Duration::from_secs(15) => return Err(io::Error::other("Tor did not come up")),
-                TorState::Idle | TorState::Failed(_) => {
+                TorState::Ready { tor, .. } | TorState::Probe(tor) => return Ok(tor.clone()),
+                TorState::Failed(at, error) if at.elapsed() < Duration::from_secs(15) => return Err(io::Error::other(*error)),
+                TorState::Idle | TorState::Failed(..) => {
                     if self.bridges.is_none() {
                         return Err(io::Error::other("invalid Tor bridge settings"));
                     }
@@ -199,13 +236,13 @@ impl TorRoute {
     fn start(self: &Arc<Self>) -> io::Result<()> {
         let route = self.clone();
         std::thread::Builder::new().name("fly-chain-route-tor".into()).spawn(move || {
-            let tor = route.bridges.as_ref().and_then(|bridges| {
-                fly_chain_tor::Tor::start_through(&route.directory, route.bootstrap_within, bridges, &fly_chain_tor::own_program()).ok()
+            let tor = route.bridges.as_ref().ok_or(fly_chain_tor::TorError::Bridges).and_then(|bridges| {
+                fly_chain_tor::Tor::start_through(&route.directory, bridges.bootstrap_timeout(route.bootstrap_within), bridges, &fly_chain_tor::own_program())
             });
             if let Ok(mut state) = route.state.lock() {
                 *state = match tor {
-                    Some(tor) => TorState::Ready(Arc::new(tor)),
-                    None => TorState::Failed(Instant::now()),
+                    Ok(tor) => TorState::Ready { tor: Arc::new(tor), failures: 0 },
+                    Err(error) => TorState::Failed(Instant::now(), error),
                 };
                 route.changed.notify_all();
             }

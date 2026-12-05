@@ -69,6 +69,8 @@ final class ScreenGuard {
     void pause() {
         if (observer != null) observer.stopWatching();
         observer = null;
+        look++;
+        activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
     }
 
     /** On the thread of the window only: every change of the flag and of the word is made here, in order. */

@@ -51,7 +51,8 @@ pub struct Follow {
     blocks: Blocks,
     pub(crate) queue: BodyQueue,
     reopened: Reopened,
-    file_trouble: bool,
+    rewind_failed: bool,
+    sync_failed: bool,
     read_retry_at: Option<Instant>,
     /// The height of a block that was refused, and why.
     refused: Option<(u64, Rejected)>,
@@ -132,7 +133,8 @@ impl Follow {
             blocks,
             queue: BodyQueue::new(dir, chain.net()),
             reopened,
-            file_trouble: false,
+            rewind_failed: false,
+            sync_failed: false,
             read_retry_at: None,
             refused: None,
         })
@@ -180,11 +182,11 @@ impl Follow {
 
     /// Whether a block could not be written to the file.
     pub fn file_trouble(&self) -> bool {
-        self.file_trouble || self.queue.storage_trouble
+        self.rewind_failed || self.sync_failed || self.queue.write_stalled() || self.queue.storage_trouble
     }
 
     pub(crate) fn body_read_pending(&self) -> bool {
-        self.read_retry_at.is_some()
+        self.read_retry_at.is_some() && !self.queue.write_stalled()
     }
 
     /// The last block that was refused: its height and why.
@@ -195,17 +197,26 @@ impl Follow {
     /// Take back the blocks that are not on the verified chain any more.
     /// Returns how many.
     pub fn rewind(&mut self, chain: &HeaderChain) -> u64 {
+        if self.rewind_failed {
+            // A previous truncation may have succeeded before its flush failed.
+            if self.blocks.sync().is_err() {
+                return 0;
+            }
+            self.rewind_failed = false;
+        }
         let mut undone = 0u64;
         loop {
             let at = self.blocks.live().header();
             if chain.hash_at(at.height) == Some(hash_bytes(at)) {
                 break;
             }
+            let before = at.height;
             match self.blocks.back() {
                 Ok(true) => undone = undone.saturating_add(1),
                 Ok(false) => break,
                 Err(_) => {
-                    self.file_trouble = true;
+                    undone = undone.saturating_add(before.saturating_sub(self.header().height));
+                    self.rewind_failed = true;
                     break;
                 }
             }
@@ -256,10 +267,16 @@ impl Follow {
     }
 
     pub(crate) fn apply_ready(&mut self, chain: &HeaderChain) -> Got {
+        self.apply_ready_at(Instant::now(), chain)
+    }
+
+    fn apply_ready_at(&mut self, now: Instant, chain: &HeaderChain) -> Got {
         if let Some(height) = self.maturity_failure() {
             return Got::MaturityUnknown(height);
         }
-        let now = Instant::now();
+        if self.rewind_failed {
+            return Got::Taken;
+        }
         if self.read_retry_at.is_some_and(|next| now < next) {
             return Got::Taken;
         }
@@ -268,7 +285,11 @@ impl Follow {
             let at = self.blocks.live().header().height;
             let body = match self.queue.next(at, |height| chain.header_at(height)) {
                 Ok(Some(body)) => body,
-                Ok(None) => break,
+                Ok(None) => {
+                    // A reorg can supersede the retained head during a storage fault.
+                    self.queue.set_write_stalled(false, now);
+                    break;
+                }
                 Err(_) => {
                     self.read_retry_at = now.checked_add(crate::state::STORAGE_RETRY);
                     break;
@@ -276,9 +297,18 @@ impl Follow {
             };
             let height = body.header.height;
             match self.blocks.add_received(&body.bytes, body.receipt, &body.header, body.maturity) {
-                Ok(_) => {}
-                Err(AddError::Rejected(Rejected::NotNext)) => break,
+                Ok(_) => {
+                    self.queue.finish(height);
+                    self.queue.set_write_stalled(false, now);
+                }
+                Err(AddError::Rejected(Rejected::NotNext) | AddError::StagingCorrupt) => {
+                    self.queue.finish(height);
+                    self.queue.set_write_stalled(false, now);
+                    break;
+                }
                 Err(AddError::Rejected(why)) => {
+                    self.queue.finish(height);
+                    self.queue.set_write_stalled(false, now);
                     self.refused = Some((height, why));
                     if why == Rejected::MaturityUnknown {
                         return Got::MaturityUnknown(height);
@@ -286,7 +316,8 @@ impl Follow {
                     return Got::Invalid(body.from);
                 }
                 Err(AddError::Io(_)) => {
-                    self.file_trouble = true;
+                    self.queue.set_write_stalled(true, now);
+                    self.read_retry_at = now.checked_add(crate::state::STORAGE_RETRY);
                     break;
                 }
             }
@@ -310,19 +341,17 @@ impl Follow {
 
     /// Make sure what was written is on disk.
     pub fn sync(&mut self) {
-        if self.blocks.sync().is_err() {
-            self.file_trouble = true;
-        }
+        self.sync_failed = self.blocks.sync().is_err();
     }
 
     /// What comes after the wallet's position `at`. `at_tip` says whether
     /// the state stands at the tip of the header chain and no node claims
     /// more.
     pub fn step(&mut self, at: Option<Tip>, chain: &HeaderChain, at_tip: bool) -> Result<Step, Unknown> {
-        self.step_with_displaced_archive(at, chain, at_tip, None)
+        self.step_with_recovery(at, chain, at_tip, None)
     }
 
-    pub(crate) fn step_with_displaced_archive(&mut self, at: Option<Tip>, chain: &HeaderChain, at_tip: bool, displaced: Option<(Tip, Tip)>) -> Result<Step, Unknown> {
+    pub(crate) fn step_with_recovery(&mut self, at: Option<Tip>, chain: &HeaderChain, at_tip: bool, recovery: Option<CursorRecovery>) -> Result<Step, Unknown> {
         if !self.on_chain(chain) {
             return Err(Unknown);
         }
@@ -340,11 +369,17 @@ impl Follow {
             });
         }
         if at.height > ours {
-            // A shorter, heavier branch can cross the old archive. An
-            // archive awaiting its header is not evidence of that switch.
-            if at_tip && displaced.is_some_and(|(cursor, old)| cursor == at && at.height >= old.height
-                && chain.hash_at(old.height).is_some_and(|hash| hash != old.hash)) {
-                return Ok(Step::Reanchor(anchor));
+            // Only a verified switch away from an exact former cursor can
+            // move a wallet above the current applied height backwards.
+            if at_tip {
+                if let Some(recovery) = recovery.filter(|saved| saved.matches(at, chain)) {
+                    return Ok(match recovery {
+                        CursorRecovery::Shared { ancestor, .. } if ancestor.height >= anchor.height => {
+                            Step::Rollback { to: ancestor.height }
+                        }
+                        _ => Step::Reanchor(anchor),
+                    });
+                }
             }
             return Err(Unknown);
         }
@@ -375,10 +410,78 @@ impl Follow {
     }
 }
 
+/// Evidence that an exact cursor on the old branch is no longer canonical.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CursorRecovery {
+    DisplacedArchive { cursor: Tip, archive: Tip },
+    Shared { cursor: Tip, ancestor: Tip, former_next: [u8; 32] },
+}
+
+impl CursorRecovery {
+    pub(crate) fn matches(self, at: Tip, chain: &HeaderChain) -> bool {
+        match self {
+            Self::DisplacedArchive { cursor, archive } => cursor == at && at.height >= archive.height
+                && chain.hash_at(archive.height).is_some_and(|hash| hash != archive.hash),
+            Self::Shared { cursor, ancestor, former_next } => cursor == at && at.height > ancestor.height
+                && chain.hash_at(ancestor.height) == Some(ancestor.hash)
+                && ancestor.height.checked_add(1).and_then(|next| chain.hash_at(next))
+                    .is_some_and(|hash| hash != former_next),
+        }
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::arithmetic_side_effects)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn failed_final_body_write_recovers_without_peers_and_survives_reopen() -> Result<(), String> {
+        use fly_chain_headers::{testkit::TestChain, Net};
+        use fly_chain_state::testkit::{Source, Temp};
+        use std::fs::File;
+
+        let source = Source::thin(40);
+        let dir = Temp::new("final-body-write-retry");
+        let headers = source.headers();
+        let record = TestChain::from_headers(headers.clone()).record(14);
+        let (mut chain, _) = HeaderChain::open(&dir.0, Net::Automated, &record).map_err(|e| format!("{e:?}"))?;
+        chain.offer(headers.get(15..).ok_or("headers")?, 2_000_000_000).map_err(|e| format!("{e:?}"))?;
+        let open = || Follow::open(&dir.0, source.collect(), &chain).map_err(|e| format!("{e:?}"));
+        let mut follow = open()?;
+        let peer = SocketAddr::from(([127, 0, 0, 1], 1000));
+        let now = Instant::now();
+        assert_eq!(follow.plan(now, &chain, &[peer]).first().map(|a| a.1), Some(21));
+        for n in 1..=3 {
+            assert_eq!(follow.plan(now + crate::schedule::ASK_GAP * n, &chain, &[peer]).first().map(|a| a.1), Some(21 + u64::from(n)));
+        }
+        let read_only_path = dir.0.join("read-only-descriptor");
+        File::create(&read_only_path).map_err(|e| e.to_string())?;
+        let read_only = File::open(&read_only_path).map_err(|e| e.to_string())?;
+        let writable = follow.blocks.swap_file_for_test(read_only);
+        let start = follow.file_len();
+        assert_eq!(follow.arrived(peer, source.blocks.get(21).ok_or("body")?.clone(), &chain), Got::Taken);
+        assert_eq!((follow.header().height, follow.file_len()), (20, start));
+        assert!(follow.file_trouble());
+        assert!(!follow.body_read_pending(), "report the failed write, not a header read");
+        let retry = follow.read_retry_at.ok_or("missing retry")? + crate::schedule::SEGMENT_TIMEOUT;
+        assert!(follow.expire(retry).is_empty());
+        assert_eq!(follow.queue.outstanding(peer), 3);
+        assert!(follow.plan(retry, &chain, &[peer]).is_empty());
+        follow.forget(peer);
+        drop(follow.blocks.swap_file_for_test(writable));
+        follow.sync();
+        assert!(follow.file_trouble(), "an idle flush must not clear a failed append");
+        assert_eq!(follow.apply_ready_at(retry, &chain), Got::Taken);
+        assert_eq!(follow.header().height, 21);
+        follow.sync();
+        assert!(!follow.file_trouble());
+        drop(follow);
+        let reopened = open()?;
+        assert_eq!(reopened.reopened(), Reopened { kept: 1, cut_bytes: 0 });
+        assert_eq!(reopened.header(), headers.get(21).ok_or("header")?);
+        Ok(())
+    }
 
     #[test]
     fn a_wallet_above_the_followed_height_reanchors_only_on_a_displaced_archive() -> Result<(), String> {
@@ -403,10 +506,11 @@ mod tests {
         let (chain, _) = HeaderChain::open(&dir.0, Net::Automated, &record).map_err(|e| format!("{e:?}"))?;
         let mut follow = Follow::open(&dir.0, source.collect(), &chain).map_err(|e| format!("{e:?}"))?;
         assert_eq!(follow.step(Some(wallet), &chain, true), Err(Unknown));
-        assert_eq!(follow.step_with_displaced_archive(Some(wallet), &chain, true, Some((wallet, current))), Err(Unknown));
-        assert_eq!(follow.step_with_displaced_archive(Some(wallet), &chain, true, Some((current, displaced))), Err(Unknown));
-        assert_eq!(follow.step_with_displaced_archive(Some(wallet), &chain, false, Some((wallet, displaced))), Err(Unknown));
-        assert_eq!(follow.step_with_displaced_archive(Some(wallet), &chain, true, Some((wallet, displaced))), Ok(Step::Reanchor(current)));
+        let archive = |cursor, archive| Some(CursorRecovery::DisplacedArchive { cursor, archive });
+        assert_eq!(follow.step_with_recovery(Some(wallet), &chain, true, archive(wallet, current)), Err(Unknown));
+        assert_eq!(follow.step_with_recovery(Some(wallet), &chain, true, archive(current, displaced)), Err(Unknown));
+        assert_eq!(follow.step_with_recovery(Some(wallet), &chain, false, archive(wallet, displaced)), Err(Unknown));
+        assert_eq!(follow.step_with_recovery(Some(wallet), &chain, true, archive(wallet, displaced)), Ok(Step::Reanchor(current)));
         Ok(())
     }
 

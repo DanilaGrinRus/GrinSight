@@ -27,6 +27,7 @@ public class FlyActivity extends NativeActivity {
         // The window stays closed to screenshots unless the owner allowed them
         // and the window says nothing secret is shown (ScreenGuard).
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false);
         screens = new ScreenGuard(this);
         screens.start();
         Intent core = new Intent(this, CoreService.class);

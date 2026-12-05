@@ -377,7 +377,7 @@ impl Node {
         now: Instant,
     ) -> Result<Answer, Unknown> {
         let follow = self.follow.as_ref().ok_or(Unknown)?;
-        if self.waypoint.conflict()
+        if !self.gpu_basis_ready() || self.waypoint.conflict()
             || !follow.on_chain(&self.chain)
             || tip(follow.header()) != query.at
         {

@@ -9,6 +9,7 @@ import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.net.LocalServerSocket;
 import android.net.LocalSocket;
+import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.IBinder;
 import android.os.PowerManager;
@@ -19,11 +20,9 @@ import android.system.Os;
 import android.system.OsConstants;
 import android.util.JsonReader;
 import android.util.JsonToken;
-import java.io.ByteArrayInputStream;
 import java.io.InputStreamReader;
 import java.util.UUID;
 import java.io.BufferedInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -72,6 +71,8 @@ public class CoreService extends Service {
     private final PaymentNotices paymentNotices = new PaymentNotices();
     private InputStream activeOutput;
     private PowerManager.WakeLock genesisWakeLock;
+    private WifiManager.MulticastLock multicastLock;
+    private final LanMulticast lanMulticast = new LanMulticast(this::allowLanMulticast);
     private final GenesisPower genesisPower = new GenesisPower(new GenesisPower.Sink() {
         @Override public void hold(long timeoutMillis) { holdGenesisWakeLock(timeoutMillis); }
         @Override public void release() { releaseGenesisWakeLock(); }
@@ -94,10 +95,6 @@ public class CoreService extends Service {
             this.socket = socket;
             output = new WindowOutput(socket.getOutputStream());
         }
-    }
-
-    private static final class HostFrame extends ByteArrayOutputStream {
-        InputStream readBuffer() { return new ByteArrayInputStream(buf, 0, count); }
     }
 
     @Override
@@ -369,9 +366,37 @@ public class CoreService extends Service {
         if (genesisWakeLock != null && genesisWakeLock.isHeld()) genesisWakeLock.release();
     }
 
+    private void allowLanMulticast(boolean listening) {
+        try {
+            if (listening) {
+                if (multicastLock == null) {
+                    WifiManager wifi = getApplicationContext().getSystemService(WifiManager.class);
+                    if (wifi == null) return;
+                    multicastLock = wifi.createMulticastLock("GrinSight:nearby");
+                    multicastLock.setReferenceCounted(false);
+                }
+                if (!multicastLock.isHeld()) multicastLock.acquire();
+            } else if (multicastLock != null && multicastLock.isHeld()) {
+                multicastLock.release();
+            }
+        } catch (SecurityException unavailable) {
+            // A device policy can withhold multicast. Other transports stay usable.
+        }
+    }
+
     private void pollGenesisProgress() {
         synchronized (lock) {
             if (stopping || hostIn == null) return;
+            String lanId = lanMulticast.query(UUID.randomUUID().toString());
+            String lanQuery = "{\"jsonrpc\":\"2.0\",\"id\":\"" + lanId
+                    + "\",\"method\":\"host.glaux.discovery_active\",\"params\":{}}\n";
+            try {
+                hostIn.write(lanQuery.getBytes(StandardCharsets.UTF_8));
+                hostIn.flush();
+            } catch (IOException stopped) {
+                lanMulticast.stop();
+                return;
+            }
             String id;
             synchronized (genesisPower) { id = genesisPower.request(SystemClock.elapsedRealtime()); }
             if (id == null) return;
@@ -474,8 +499,8 @@ public class CoreService extends Service {
     /**
      * The one line the wallet process expects before any request: the key
      * the Keystore keeps for the rollback guard, or an empty key when the
-     * Keystore cannot be used (the guard is then tied to the password
-     * alone, and the wallet's status says so). Called under lock, before
+     * Keystore cannot be used (the Android host refuses to unlock until
+     * the key is available). Called under lock, before
      * any window's line can be written.
      */
     private void giveDeviceKey(OutputStream to) throws IOException {
@@ -491,6 +516,7 @@ public class CoreService extends Service {
     }
 
     private void stopHost() {
+        lanMulticast.stop();
         synchronized (genesisPower) { genesisPower.stop(); }
         synchronized (paymentNotices) { paymentNotices.stop(); }
         if (host == null) return;
@@ -515,8 +541,8 @@ public class CoreService extends Service {
         try (JsonReader reader = new JsonReader(new InputStreamReader(frame, StandardCharsets.UTF_8))) {
             reader.beginObject();
             while (reader.hasNext()) {
-                if (reader.nextName().equals("id") && reader.peek() == JsonToken.STRING) {
-                    return reader.nextString();
+                if (reader.nextName().equals("id")) {
+                    return reader.peek() == JsonToken.STRING ? reader.nextString() : null;
                 }
                 reader.skipValue();
             }
@@ -534,20 +560,32 @@ public class CoreService extends Service {
     }
 
     private void pumpHostOut(InputStream out) {
-        try (InputStream in = new BufferedInputStream(out, 65536)) {
-            HostFrame line = new HostFrame();
+        try (InputStream in = new BufferedInputStream(out, 65536);
+             HostFrame line = new HostFrame(MAX_LINE)) {
             while (true) {
-                int length = readLine(in, line, true);
+                int length = HostFrame.readLine(in, line, MAX_LINE);
                 if (length < 0) return;
                 if (length > MAX_LINE) continue;
-                String id = stringId(line.readBuffer());
+                boolean walletEvent = length <= 4096 && line.isWalletEvent();
+                String id = walletEvent ? null : stringId(line.readBuffer());
+                if (id != null && id.startsWith(LanMulticast.PREFIX)) {
+                    boolean listening = false;
+                    if (length <= 512) {
+                        try { listening = Boolean.TRUE.equals(new JSONObject(line.toString("UTF-8")).opt("result")); }
+                        catch (JSONException invalid) { /* Unconfirmed status releases the lock. */ }
+                    }
+                    synchronized (lock) {
+                        if (activeOutput == out) lanMulticast.answer(id, listening);
+                    }
+                    continue;
+                }
                 if (id != null && id.startsWith(GenesisPower.RECEIPT_PREFIX)) {
                     genesisReceipt(out, id, line.toByteArray());
                     continue;
                 }
                 boolean paymentReceipt = id != null && id.startsWith(PaymentNotices.RECEIPT_PREFIX);
                 // Board replies arrive as id-less events whether or not a payment is waiting.
-                if (length <= 4096 && (paymentReceipt || id == null)) {
+                if (length <= 4096 && (paymentReceipt || walletEvent)) {
                     try {
                         JSONObject frame = new JSONObject(line.toString(StandardCharsets.UTF_8.name()));
                         if (paymentReceipt) observePaymentReply(out, id, frame);
@@ -667,51 +705,40 @@ public class CoreService extends Service {
             }
         }
         Thread t = new Thread(() -> {
+            WindowRequest line = new WindowRequest();
             try (InputStream in = new BufferedInputStream(s.getInputStream(), 65536)) {
-                ByteArrayOutputStream line = new ByteArrayOutputStream();
                 while (true) {
                     // a line longer than MAX_LINE is skipped, never held whole
-                    int got = readLine(in, line, false);
+                    int got = HostFrame.readLine(in, line, MAX_LINE);
                     if (got < 0) break;
                     if (got > MAX_LINE) continue;
-                    String text = new String(line.toByteArray(), StandardCharsets.UTF_8);
-                    if (text.contains("\"method\":\"service.restart\"")) {
-                        restart(text, window);
-                        continue;
-                    }
-                    if (trackPayment(text, window)) continue;
-                    synchronized (lock) {
-                        synchronized (windowLock) { if (client != window) break; }
-                        if (hostIn == null) break;
-                        line.write('\n');
-                        line.writeTo(hostIn);
-                        hostIn.flush();
+                    try {
+                        WindowRequest.Control control = line.control();
+                        if (control == WindowRequest.Control.RESTART && got <= 1024) {
+                            restart(line.toString(StandardCharsets.UTF_8.name()), window);
+                            continue;
+                        }
+                        if (control == WindowRequest.Control.TRACK && got <= 1024
+                                && trackPayment(line.toString(StandardCharsets.UTF_8.name()), window)) continue;
+                        synchronized (lock) {
+                            synchronized (windowLock) { if (client != window) break; }
+                            if (hostIn == null) break;
+                            line.write('\n');
+                            line.writeTo(hostIn);
+                            hostIn.flush();
+                        }
+                    } finally {
+                        line.reset();
                     }
                 }
             } catch (IOException ignored) {
             } finally {
+                line.reset();
                 detachWindow(window);
             }
         }, "core-window-in");
         t.setDaemon(true);
         t.start();
-    }
-
-    /**
-     * Reads one line without its newline into {@code into}, keeping at most
-     * MAX_LINE + 1 bytes. Returns the line's length (more than MAX_LINE when
-     * it was longer), or -1 at the end of the stream.
-     */
-    private static int readLine(InputStream in, ByteArrayOutputStream into, boolean requireNewline) throws IOException {
-        into.reset();
-        int length = 0;
-        while (true) {
-            int b = in.read();
-            if (b < 0) return !requireNewline && length != 0 ? length : -1;
-            if (b == '\n') return length;
-            if (length <= MAX_LINE) into.write(b);
-            if (length <= MAX_LINE) length++;
-        }
     }
 
     /** The window changed how the host is started: start it again, answer the request. */

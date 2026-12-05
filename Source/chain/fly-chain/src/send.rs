@@ -177,7 +177,7 @@ impl Dial {
                     // lines that are not bridge lines stop Tor here: it is never reached
                     // directly when the user asked for bridges
                     let chosen = fly_chain_tor::TorBridges::parse(bridges).map_err(|_| fly_chain_tor::TorError::Bridges.to_string())?;
-                    let started = fly_chain_tor::Tor::start_through(dir, START_WITHIN, &chosen, &fly_chain_tor::own_program());
+                    let started = fly_chain_tor::Tor::start_through(dir, chosen.bootstrap_timeout(START_WITHIN), &chosen, &fly_chain_tor::own_program());
                     *tor = Some(started.map_err(|e| e.to_string())?);
                 }
                 let tor = tor.as_ref().ok_or(TOR_DOWN)?;

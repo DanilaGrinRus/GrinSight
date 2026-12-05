@@ -196,12 +196,20 @@ def run(args):
             assert refused({**sell, "price": "0.000000301"}), "a price finer than the exchange takes was accepted"
             assert refused({**sell, "quantity": "11"}), "an order above the free funds was accepted"
             assert refused({**sell, "market": "GRIN-XMR"}), "an unknown market was accepted"
+            stale_id = owner.ok("host.exchange.order_prepare", {**sell, "quantity": "3"})["order"]["draft_id"]
             review = owner.ok("host.exchange.order_prepare", sell)
+            def confirm(review):
+                return owner.ok("host.exchange.order_confirm", {"draft_id": review["order"]["draft_id"]})
+            try:
+                owner.ok("host.exchange.order_confirm", {"draft_id": stale_id})
+                raise AssertionError("an earlier draft confirmed the replacement order")
+            except RpcError:
+                pass
             assert review["order"]["total"] == "0.0000012", review["order"]
             assert review["order"]["needs"] == {"asset": "GRIN", "amount": "4"}
             assert review["actions"]["confirm_order"] and not review["actions"]["order"]
             assert ("POST", "/orders") not in server.requests, "an order left before it was confirmed"
-            owner.ok("host.exchange.order_confirm")
+            confirm(review)
             placed = await_status(owner, lambda value: value.get("placed") and value.get("orders") and not value["busy"])
             assert placed["placed"]["state"] == "placed" and placed["placed"]["resting"] == "4", placed["placed"]
             [order] = placed["orders"]["list"]
@@ -216,17 +224,20 @@ def run(args):
             assert server.requests.count(("POST", "/orders")) == 1
             print("PASS limit order: checked, shown, sent once, listed and cancelled", flush=True)
 
-            server.scenario = "lost-order-response"
-            owner.ok("host.exchange.order_prepare", sell)
-            owner.ok("host.exchange.order_confirm")
+            server.scenario = "partial-receipt"
+            confirm(owner.ok("host.exchange.order_prepare", sell))
             lost = await_status(owner, lambda value: (value.get("placed") or {}).get("state") == "unknown"
                                 and value.get("orders") and len(value["orders"]["list"]) == 1 and not value["busy"])
             assert server.requests.count(("POST", "/orders")) == 2, "a lost answer made the host send the order again"
-            owner.ok("host.exchange.order_cancel", {"id": lost["orders"]["list"][0]["id"]})
+            assert refused(sell), "a second order started with an unresolved receipt"
+            owner.ok("host.exchange.order_reconcile")
+            recovered = await_status(owner, lambda v: (v.get("placed") or {}).get("state") == "placed" and not v["busy"])
+            assert recovered["placed"]["id"] == lost["orders"]["list"][0]["id"]
+            assert server.requests.count(("POST", "/orders")) == 2
+            owner.ok("host.exchange.order_cancel", {"id": recovered["placed"]["id"]})
             await_status(owner, lambda value: value.get("orders") and value["orders"]["list"] == [] and not value["busy"])
             server.scenario = "partial"
-            owner.ok("host.exchange.order_prepare", sell)
-            owner.ok("host.exchange.order_confirm")
+            confirm(owner.ok("host.exchange.order_prepare", sell))
             half = await_status(owner, lambda value: (value.get("placed") or {}).get("state") == "placed" and not value["busy"])
             assert half["placed"]["filled"] == "2" and half["placed"]["resting"] == "2", half["placed"]
             owner.ok("host.exchange.own_trades")
@@ -234,16 +245,33 @@ def run(args):
             assert any(trade["qty"] == "2" and trade["side"] == "sell" for trade in mine["own_trades"]), mine["own_trades"]
             print("PASS lost order answer told as unknown and not repeated; partial fill and own trades read", flush=True)
 
+            server.scenario = "lost-order-response"
+            confirm(owner.ok("host.exchange.order_prepare", sell))
+            await_status(owner, lambda v: (v.get("placed") or {}).get("state") == "unknown" and not v["busy"])
+            owner.ok("host.exchange.order_reconcile")
+            await_status(owner, lambda v: not v["busy"] and (v.get("placed") or {}).get("state") == "unknown")
+            assert refused(sell)
             server.scenario = "wrong-amount"
             owner.ok("host.exchange.deposit_prepare", {"amount": "2"})
             owner.ok("host.exchange.deposit_confirm")
             await_status(owner, lambda value: stage(value) == "unknown")
             history = owner.ok("paycore.history")["sends"]
             assert any(row.get("service") == "OrkoSwap" and row.get("state") == "prepared" for row in history)
+            owner.ok("host.exchange.funding_reconcile")
+            assert stage(owner.ok("host.exchange.status")) == "unknown"
+            op = next(row["op"] for row in history if row.get("service") == "OrkoSwap" and row.get("state") == "prepared")
+            owner.ok("paycore.send.cancel", {"op": op})
             owner.ok("host.lock")
             owner.unlock()
             reopened = await_status(owner, lambda value: value["phase"] == "ready" and not value["busy"])
             assert not reopened["signed_in"]
+            owner.ok("host.exchange.login", {"username":"synthetic", "password":"fixture", "totp":"123456", "remember":False})
+            reopened = await_status(owner, lambda v: v["signed_in"] and not v["busy"] and v["balances"] is not None)
+            assert reopened["placed"]["state"] == "unknown" and not reopened["actions"]["order"]
+            owner.ok("host.exchange.funding_reconcile")
+            assert stage(owner.ok("host.exchange.status")) == "cancelled"
+            assert server.requests.count(("POST", "/orders")) == 4
+            print("PASS order survives lock, ambiguous account history stays pending, core cancellation resolves the deposit", flush=True)
             print("PASS wrong amount refused before signature, no token after lock without remember", flush=True)
         finally:
             owner.close()

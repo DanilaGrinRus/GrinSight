@@ -37,7 +37,7 @@ pub enum RunnerError {
 
 enum Job {
     Call(Zeroizing<String>, mpsc::Sender<String>),
-    Nostr(Option<NostrFactory>, Box<dyn FnOnce() -> bool + Send>, mpsc::Sender<bool>),
+    Nostr(Option<NostrFactory>, Option<NostrFactory>, Box<dyn FnOnce() -> bool + Send>, mpsc::Sender<bool>),
     Network(Box<dyn FnOnce() -> std::io::Result<()> + Send>, mpsc::Sender<std::io::Result<()>>),
     Stop,
 }
@@ -128,6 +128,16 @@ fn profile_round<D: Dir, G: Guard, K: Keychain>(
         let Ok(reply) = serde_json::from_str::<Value>(&bridge.call(&request)) else {
             continue;
         };
+        if method == "paycore.delivery.receive" && bridge.auto_receive_failure_notice {
+            bridge.auto_receive_failure_notice = false;
+            if let Some((_, error)) = &bridge.auto_receive_failure {
+                out.push(event_notification("events", &json!({
+                    "kind": "auto_receive_setup_error",
+                    "error_kind": error.kind,
+                    "reason": error.reason,
+                })));
+            }
+        }
         if list == "chain" {
             more = reply.get("result").and_then(|r| r.get("more")).and_then(Value::as_bool) == Some(true);
         }
@@ -227,9 +237,10 @@ impl Runner {
                                 .unwrap_or_else(|| bridge.call(&request));
                             let _ = answer.send(response);
                         }
-                        Ok(Job::Nostr(factory, still_allowed, answer)) => {
+                        Ok(Job::Nostr(factory, signal, still_allowed, answer)) => {
                             let factory = factory.map(|factory| -> ports::MailboxFactory { factory });
-                            let applied = bridge.replace_nostr(factory, still_allowed);
+                            let signal = signal.map(|factory| -> ports::MailboxFactory { factory });
+                            let applied = bridge.replace_nostr(factory, signal, still_allowed);
                             let _ = answer.send(applied);
                             next_round = Instant::now();
                         }
@@ -327,10 +338,11 @@ impl Runner {
     pub fn replace_nostr(
         &self,
         factory: Option<NostrFactory>,
+        signal: Option<NostrFactory>,
         still_allowed: impl FnOnce() -> bool + Send + 'static,
     ) -> Result<bool, RunnerError> {
         let (answer, reply) = mpsc::channel();
-        self.submit(Job::Nostr(factory, Box::new(still_allowed), answer))?;
+        self.submit(Job::Nostr(factory, signal, Box::new(still_allowed), answer))?;
         reply.recv().map_err(|_| RunnerError::Stopped)
     }
 

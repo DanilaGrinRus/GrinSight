@@ -71,6 +71,7 @@ export global Theme {
 export struct WalletSlot {
     number: int,
     testnet: bool,
+    unavailable: bool,
     current: bool,
 }
 
@@ -114,6 +115,10 @@ export global Money {
 // them and starts with the amount. Empty from the main «Receive».
 export global InvoiceFor {
     in-out property <string> name;
+    in-out property <string> contact-key;
+    in-out property <string> address;
+    callback choose-current();
+    callback issue(string);
 }
 
 // 0.4.9A: the two lamps of the main screen, as the program judges them
@@ -182,6 +187,7 @@ export global Words {
 // the lists of payments. The line asks first: a button in view is easy to
 // hit by accident. One question at a time.
 export global OpCancel {
+    in-out property <string> error;
     // the line asked about, as the lists number them; -1 when none
     in-out property <int> asked: -1;
     callback run(int);

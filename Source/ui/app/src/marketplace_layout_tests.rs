@@ -10,6 +10,89 @@ use slint::{ComponentHandle, PhysicalSize, VecModel};
 use std::cell::RefCell;
 use std::rc::Rc;
 
+struct TestClock(Rc<MinimalSoftwareWindow>, Rc<std::cell::Cell<u64>>);
+impl slint::platform::Platform for TestClock {
+    fn create_window_adapter(&self) -> Result<Rc<dyn slint::platform::WindowAdapter>, slint::PlatformError> {
+        Ok(self.0.clone())
+    }
+    fn duration_since_start(&self) -> std::time::Duration {
+        std::time::Duration::from_millis(self.1.get())
+    }
+}
+
+#[test]
+fn board_receipts_follow_only_rows_shown_in_an_uncovered_thread() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process(
+        "marketplace_layout_tests::board_receipts_follow_only_rows_shown_in_an_uncovered_thread",
+    )? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    let clock = Rc::new(std::cell::Cell::new(1_000u64));
+    slint::platform::set_platform(Box::new(TestClock(window.clone(), clock.clone())))?;
+    let app = App::new()?;
+    app.set_page(1);
+    app.global::<Device>().set_phone(true);
+    let m = app.global::<Marketplace>();
+    m.set_board_enabled(true);
+    m.set_thread_listing("listing".into());
+    m.set_thread_id("alice".into());
+    m.set_messages(Rc::new(VecModel::from(
+        (0..50).map(|i| crate::ui::BoardMessage {
+            id: i.to_string().into(),
+            delivery: if i == 1 { "Relay acknowledgement is missing" } else { "" }.into(),
+            incoming: i != 1,
+            unseen: i != 2,
+            text: "A new reply".into(),
+            kind: "text".into(),
+            reviewed: false,
+        }).collect::<Vec<_>>(),
+    )).into());
+    let seen = Rc::new(RefCell::new(std::collections::BTreeSet::new()));
+    let events = seen.clone();
+    m.on_row_shown(move |listing, peer, id| {
+        assert_eq!(listing, "listing");
+        assert_eq!(peer, "alice");
+        events.borrow_mut().insert(id.to_string());
+    });
+    app.show()?;
+    window.set_size(PhysicalSize::new(390, 560));
+    let tick = || {
+        window.request_redraw();
+        let mut frame = vec![PremultipliedRgbaColor::default(); 390 * 560];
+        window.draw_if_needed(|renderer| {
+            renderer.render(&mut frame, 390);
+        });
+        clock.set(clock.get() + 350);
+        slint::platform::update_timers_and_animations();
+    };
+    m.set_pending_action("reply".into());
+    tick();
+    tick();
+    assert!(seen.borrow().is_empty());
+    m.set_pending_action("".into());
+    tick();
+    tick();
+    assert!(seen.borrow().contains("0"));
+    assert!(ElementHandle::find_by_accessible_label(&app, "Relay acknowledgement is missing").next().is_some());
+    assert!(!seen.borrow().contains("1"));
+    assert!(!seen.borrow().contains("2"));
+    assert!(!seen.borrow().contains("49"));
+    let first_page = seen.borrow().clone();
+    for _ in 0..3 {
+        app.window().dispatch_event(slint::platform::WindowEvent::PointerScrolled {
+            position: slint::LogicalPosition::new(190., 320.),
+            delta_x: 0.,
+            delta_y: -240.,
+        });
+        tick();
+        tick();
+    }
+    assert!(seen.borrow().difference(&first_page).next().is_some());
+    app.hide()?;
+    Ok(())
+}
+
 fn button(app: &App, name: &str) -> TestResult<ElementHandle> {
     ElementHandle::find_by_accessible_label(app, name)
         .find(|item| {
@@ -606,21 +689,8 @@ fn the_exchange_asks_separately_before_it_goes_without_tor(
 #[test]
 fn the_back_key_closes_the_newest_sheet_and_leaves_only_on_a_second_press(
 ) -> Result<(), Box<dyn std::error::Error>> {
-    use slint::platform::{Key, Platform, WindowAdapter, WindowEvent};
+    use slint::platform::{Key, WindowEvent};
     use std::cell::Cell;
-    use std::time::Duration;
-
-    /// A window whose clock the test moves, so that the wallet's timers and
-    /// the answers of its sheets run in a known order.
-    struct Clocked(Rc<MinimalSoftwareWindow>, Rc<Cell<u64>>);
-    impl Platform for Clocked {
-        fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, slint::PlatformError> {
-            Ok(self.0.clone())
-        }
-        fn duration_since_start(&self) -> Duration {
-            Duration::from_millis(self.1.get())
-        }
-    }
 
     if !crate::package01_tests::in_layout_test_process(
         "marketplace_layout_tests::the_back_key_closes_the_newest_sheet_and_leaves_only_on_a_second_press",
@@ -629,7 +699,7 @@ fn the_back_key_closes_the_newest_sheet_and_leaves_only_on_a_second_press(
     }
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
     let clock = Rc::new(Cell::new(1_000u64));
-    slint::platform::set_platform(Box::new(Clocked(window.clone(), clock.clone())))?;
+    slint::platform::set_platform(Box::new(TestClock(window.clone(), clock.clone())))?;
     let pass = |milliseconds: u64| {
         clock.set(clock.get().saturating_add(milliseconds));
         slint::platform::update_timers_and_animations();
@@ -1225,9 +1295,7 @@ fn on_a_phone_wallet_words_are_typed_on_the_wallets_own_keys() -> Result<(), Box
     Ok(())
 }
 
-/// A payment that is not finished has its way out in view on its own line,
-/// in the short list and in the whole one. Cancelling asks first; taking a
-/// signed payment back opens its window, which asks with the numbers.
+/// An unsigned payment can be cancelled from its line after confirmation.
 #[test]
 fn an_unfinished_payment_is_stopped_from_its_own_line() -> Result<(), Box<dyn std::error::Error>> {
     if !crate::package01_tests::in_layout_test_process(
@@ -1243,10 +1311,10 @@ fn an_unfinished_payment_is_stopped_from_its_own_line() -> Result<(), Box<dyn st
     app.set_page(1);
     app.set_network("MAINNET".into());
     app.set_balance("24.137".into());
-    let op = |who: &str, cancel: i32| crate::ui::Op {
+    let op = |who: &str, cancel: bool| crate::ui::Op {
         who: who.into(), sub: "waiting".into(), amount: "−1.00".into(), tone: 2, show: true, cancel, cancelled: false,
     };
-    app.set_ops(Rc::new(VecModel::from(vec![op("Anna", 1), op("Paul", 2), op("Done", 0)])).into());
+    app.set_ops(Rc::new(VecModel::from(vec![op("Anna", true), op("Signed", false), op("Done", false)])).into());
     let asked = Rc::new(RefCell::new(Vec::<i32>::new()));
     app.global::<crate::ui::OpCancel>().on_run({
         let asked = asked.clone();
@@ -1266,11 +1334,10 @@ fn an_unfinished_payment_is_stopped_from_its_own_line() -> Result<(), Box<dyn st
         ElementHandle::find_by_accessible_label(&app, name).filter(|item| item.accessible_role() == Some(AccessibleRole::Button)).collect()
     };
     paint();
-    // one line cancels, one takes back, the finished one offers neither
     let cancel = all("Cancel the payment");
-    let back = all("Take this payment back");
-    assert_eq!((cancel.len(), back.len()), (1, 1));
-    for control in cancel.iter().chain(back.iter()) {
+    assert_eq!(cancel.len(), 1);
+    assert!(all("Take this payment back").is_empty());
+    for control in &cancel {
         let (x, y) = (control.absolute_position().x, control.absolute_position().y);
         assert!(x >= 0. && x + control.size().width <= 390. && y >= 0. && y + control.size().height <= 844., "the button leaves the screen");
         assert!(control.size().height >= 40., "too small for a finger: {:?}", control.size());
@@ -1289,9 +1356,7 @@ fn an_unfinished_payment_is_stopped_from_its_own_line() -> Result<(), Box<dyn st
     paint();
     assert_eq!(*asked.borrow(), [0]);
     assert_eq!(app.global::<crate::ui::OpCancel>().get_asked(), -1);
-    // a signed payment: its window asks, with the numbers
-    button(&app, "Take this payment back")?.invoke_accessible_default_action();
-    assert_eq!(*asked.borrow(), [0, 1]);
+    assert!(all("Take this payment back").is_empty());
 
     // signing while a new block comes in: said calmly, and the owner may agree now
     app.set_signing_wait("Waiting for verification up to the chain tip.".into());
@@ -1395,12 +1460,12 @@ fn the_short_list_keeps_its_buttons_whole() -> Result<(), Box<dyn std::error::Er
     app.set_page(1);
     app.set_network("MAINNET".into());
     app.set_balance("24.137".into());
-    let line = |who: &str, cancel: i32, incoming: bool| crate::ui::OpLine {
+    let line = |who: &str, cancel: bool, incoming: bool| crate::ui::OpLine {
         who: who.into(), sub: "prepared, waiting for the reply · Recipient gets 0.358961976 GRIN · Network fee 0.023 GRIN".into(),
         amount: if incoming { "+1.00" } else { "−0.381961976" }.into(), tone: 2, cancel, cancelled: false, show: !incoming,
         block: "—".into(), incoming, contact: "".into(),
     };
-    app.set_all_ops(Rc::new(VecModel::from(vec![line("Incoming", 0, true), line("Anna", 1, false), line("Paul", 1, false)])).into());
+    app.set_all_ops(Rc::new(VecModel::from(vec![line("Incoming", false, true), line("Anna", true, false), line("Paul", true, false)])).into());
     app.show()?;
     window.set_size(PhysicalSize::new(1280, 960));
     let paint = || {
@@ -1542,7 +1607,7 @@ fn the_question_before_a_cancellation_fits_a_narrow_phone() -> Result<(), Box<dy
     app.set_network("MAINNET".into());
     app.set_balance("24.137".into());
     let op = crate::ui::Op {
-        who: "Anna".into(), sub: "waiting".into(), amount: "−1.00".into(), tone: 2, show: true, cancel: 1, cancelled: false,
+        who: "Anna".into(), sub: "waiting".into(), amount: "−1.00".into(), tone: 2, show: true, cancel: true, cancelled: false,
     };
     app.set_ops(Rc::new(VecModel::from(vec![op])).into());
     app.show()?;

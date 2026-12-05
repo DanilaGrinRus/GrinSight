@@ -32,6 +32,8 @@ pub const FILE_NAME: &str = "headers.dat";
 /// Name of the file a chain from a new starting point is built in before
 /// it replaces the file of the old one.
 pub const NEXT_FILE_NAME: &str = "headers.next";
+// Unlike the data and staging files, this name never changes generations.
+const LOCK_NAME: &str = "headers.lock";
 /// Most headers taken from one offer; what a node sends at once.
 pub const MAX_BATCH: usize = 512;
 /// Deepest change of branch that is followed. A heavier branch that leaves
@@ -69,6 +71,34 @@ pub struct Opened {
     /// Bytes cut from the end of the file: a torn write, or headers that
     /// did not verify.
     pub cut_bytes: u64,
+    /// Why replay stopped, if a tail was discarded.
+    pub tail: Option<DiscardedTail>,
+}
+
+/// First record of a header tail that failed startup replay.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DiscardedTail {
+    /// Height of the last header that actually verified.
+    pub last_accepted: u64,
+    /// Height claimed in a decodable record. Absent for damaged framing or encoding.
+    pub header_height: Option<u64>,
+    /// The storage-format error or consensus rule that stopped replay.
+    pub reason: TailReason,
+}
+
+/// Reason a stored record could not be used.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TailReason {
+    /// File ends partway through the length prefix or header bytes.
+    Incomplete,
+    /// Length is zero or exceeds the maximum header length.
+    InvalidLength,
+    /// Complete bytes do not decode as a header.
+    InvalidEncoding,
+    /// During migration the next header was ahead of the local clock.
+    AheadOfClock,
+    /// A decoded header failed this chain rule.
+    Rule(Reject),
 }
 
 /// What became of offered headers.
@@ -238,6 +268,7 @@ impl ForkProbe {
 pub struct HeaderChain {
     net: Net,
     file: File,
+    directory_lock: Option<File>,
     start: Start,
     entries: Vec<Entry>,
     tip: State,
@@ -248,8 +279,9 @@ pub struct HeaderChain {
     /// Height of the starting point whose file this chain replaced when it
     /// was opened.
     replaced: Option<u64>,
-    // Locally sealed bootstrap tails replace a competing branch atomically.
+    // Every active header file replaces a competing branch atomically.
     published_dir: Option<PathBuf>,
+    publication_pending: bool,
 }
 
 fn io_error(e: io::Error) -> OpenError {
@@ -266,12 +298,12 @@ pub fn sync_directory(dir: &Path) -> io::Result<()> {
 }
 
 /// The file at `path`, open for reading and writing and locked against
-/// other processes; emptied first if `fresh`.
-fn locked(path: &Path, fresh: bool) -> Result<File, OpenError> {
+/// other processes. A missing file is only created when requested.
+fn locked_file(path: &Path, create: bool) -> Result<File, OpenError> {
     let file = OpenOptions::new()
         .read(true)
         .write(true)
-        .create(true)
+        .create(create)
         .truncate(false)
         .open(path)
         .map_err(io_error)?;
@@ -282,10 +314,29 @@ fn locked(path: &Path, fresh: bool) -> Result<File, OpenError> {
     if file.try_lock().is_err() {
         return Err(OpenError::Busy);
     }
-    if fresh {
-        file.set_len(0).map_err(io_error)?;
-    }
     Ok(file)
+}
+
+fn staged(dir: &Path) -> Result<File, OpenError> {
+    let file = locked_file(&dir.join(NEXT_FILE_NAME), true)?;
+    file.set_len(0).map_err(io_error)?;
+    Ok(file)
+}
+
+fn shared_file(path: &Path) -> Result<File, OpenError> {
+    let file = File::open(path).map_err(io_error)?;
+    #[cfg(not(target_os = "emscripten"))]
+    file.try_lock_shared().map_err(|_| OpenError::Busy)?;
+    Ok(file)
+}
+
+fn publish_bytes(dir: &Path, destination: &Path, bytes: &[u8]) -> Result<File, OpenError> {
+    let mut stage = staged(dir)?;
+    stage.write_all(bytes).map_err(io_error)?;
+    stage.sync_all().map_err(io_error)?;
+    std::fs::rename(dir.join(NEXT_FILE_NAME), destination).map_err(io_error)?;
+    sync_directory(dir).map_err(io_error)?;
+    Ok(stage)
 }
 
 /// What a header file of `start` begins with.
@@ -314,24 +365,24 @@ fn cache_digest(raw: &[u8]) -> io::Result<Hash> {
     Ok(writer.into_hash())
 }
 
-fn read_record(reader: &mut impl Read) -> io::Result<Option<(BlockHeader, u64, Hash)>> {
+fn read_record(reader: &mut impl Read) -> io::Result<Result<(BlockHeader, u64, Hash), TailReason>> {
     let mut len = [0u8; 2];
     if !read_complete(reader, &mut len)? {
-        return Ok(None);
+        return Ok(Err(TailReason::Incomplete));
     }
     let len = u16::from_le_bytes(len);
     if len == 0 || usize::from(len) > MAX_HEADER_LEN {
-        return Ok(None);
+        return Ok(Err(TailReason::InvalidLength));
     }
     let mut raw = vec![0u8; usize::from(len)];
     if !read_complete(reader, &mut raw)? {
-        return Ok(None);
+        return Ok(Err(TailReason::Incomplete));
     }
     let size = u64::from(len).saturating_add(2);
     let Some(header) = read_header(&raw) else {
-        return Ok(None);
+        return Ok(Err(TailReason::InvalidEncoding));
     };
-    Ok(Some((header, size, cache_digest(&raw)?)))
+    Ok(Ok((header, size, cache_digest(&raw)?)))
 }
 
 fn reorg_limit(depth: u64, limit: u64) -> Option<Outcome> {
@@ -365,34 +416,47 @@ impl HeaderChain {
         let start = checkpoint::check(record, net).map_err(OpenError::Start)?;
         net.enter();
         std::fs::create_dir_all(dir).map_err(io_error)?;
-        let mut file = locked(&dir.join(FILE_NAME), false)?;
+        let guard = locked_file(&dir.join(LOCK_NAME), true)?;
+        let (mut chain, opened) = Self::open_locked(dir, net, start)?;
+        chain.directory_lock = Some(guard);
+        chain.protect_reorg(dir);
+        Ok((chain, opened))
+    }
+
+    fn open_locked(dir: &Path, net: Net, start: Start) -> Result<(Self, Opened), OpenError> {
+        let path = dir.join(FILE_NAME);
         let head = head_of(&start);
+        let mut file = match locked_file(&path, false) {
+            Ok(file) => file,
+            Err(OpenError::Io(io::ErrorKind::NotFound)) => publish_bytes(dir, &path, &head)?,
+            Err(error) => return Err(error),
+        };
         let len = file.metadata().map_err(io_error)?.len();
-        if len == 0 {
-            file.write_all(&head).map_err(io_error)?;
-            file.sync_all().map_err(io_error)?;
-            sync_directory(dir).map_err(io_error)?;
-        } else {
-            let mut found = vec![0u8; head.len()];
-            file.seek(SeekFrom::Start(0)).map_err(io_error)?;
-            let read = read_complete(&mut file, &mut found).map_err(io_error)?;
-            if !read || found != head {
-                // the magic and the network agree: another point of this network
-                let ours = head.get(..9).zip(found.get(..9)).is_some_and(|(a, b)| a == b);
-                if !read || !ours {
-                    return Err(OpenError::OtherStart);
-                }
-                let mut height = [0u8; 8];
-                for (to, from) in height.iter_mut().zip(found.iter().skip(9)) {
-                    *to = *from;
-                }
-                return Self::replace(dir, net, record, start, file, u64::from_le_bytes(height));
+        let mut found = vec![0; len.min(HEAD_LEN) as usize];
+        file.seek(SeekFrom::Start(0)).map_err(io_error)?;
+        file.read_exact(&mut found).map_err(io_error)?;
+        if len < HEAD_LEN {
+            if !head.starts_with(&found) {
+                return Err(OpenError::OtherStart);
             }
+            if !found.is_empty() {
+                // Legacy versions wrote the first prologue in place. Archive its
+                // exact surviving bytes before publishing a complete replacement.
+                let suffix: String = found.iter().map(|b| format!("{b:02x}")).collect();
+                let backup = dir.join(format!("headers.partial-{suffix}.bak"));
+                publish_bytes(dir, &backup, &found)?;
+            }
+            file = publish_bytes(dir, &path, &head)?;
+        } else if found != head {
+            if found.get(..9) != head.get(..9) {
+                return Err(OpenError::OtherStart);
+            }
+            let height = found.get(9..17).and_then(|b| b.try_into().ok()).ok_or(OpenError::OtherStart)?;
+            return Self::replace(dir, net, start, file, u64::from_le_bytes(height));
         }
         let mut chain = Self::on(file, net, start);
-        let cut_bytes = chain.load(len.max(HEAD_LEN)).map_err(io_error)?;
-        let kept = u64::try_from(chain.entries.len()).unwrap_or(u64::MAX);
-        Ok((chain, Opened { kept, cut_bytes }))
+        let opened = chain.load(len.max(HEAD_LEN)).map_err(io_error)?;
+        Ok((chain, opened))
     }
 
     fn on(file: File, net: Net, start: Start) -> HeaderChain {
@@ -402,59 +466,84 @@ impl HeaderChain {
             snaps: vec![start.peaks.clone()],
             start,
             file,
+            directory_lock: None,
             entries: Vec::new(),
             side: None,
             max_reorg: MAX_REORG,
             replaced: None,
             published_dir: None,
+            publication_pending: false,
         }
     }
 
     /// Build a chain from `start` in a file of its own out of the headers
     /// in `old` - the file of the starting point at `old_height` - and
     /// put it in the place of `old`.
-    fn replace(dir: &Path, net: Net, record: &[u8], start: Start, old: File, old_height: u64) -> Result<(HeaderChain, Opened), OpenError> {
-        let next_path = dir.join(NEXT_FILE_NAME);
-        {
-            // whatever an earlier attempt left there goes
-            let mut next = locked(&next_path, true)?;
-            next.write_all(&head_of(&start)).map_err(io_error)?;
-            next.sync_all().map_err(io_error)?;
-            let mut chain = Self::on(next, net, start);
-            let now = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |d| d.as_secs());
-            let from = chain.start.height();
-            let mut reader = BufReader::with_capacity(1 << 16, &old);
-            reader.seek(SeekFrom::Start(HEAD_LEN)).map_err(io_error)?;
-            let mut batch = Vec::with_capacity(MAX_BATCH);
-            loop {
-                let header = read_record(&mut reader).map_err(io_error)?.map(|(header, _, _)| header);
-                let more = header.is_some();
-                if let Some(header) = header.filter(|h| h.height > from) {
-                    batch.push(header);
-                }
-                if batch.len() == MAX_BATCH || (!more && !batch.is_empty()) {
-                    let offered = chain.offer(&batch, now).map_err(io_error)?;
-                    batch.clear();
-                    // only what follows the new point is kept, in one piece
-                    if !matches!(offered.outcome, Outcome::Extended { .. }) || offered.bad.is_some() || offered.held {
-                        break;
-                    }
-                }
-                if !more {
-                    break;
-                }
-            }
-            chain.file.sync_all().map_err(io_error)?;
-        }
-        // both files are closed before one takes the other's name
-        drop(old);
-        std::fs::rename(&next_path, dir.join(FILE_NAME)).map_err(io_error)?;
+    fn replace(dir: &Path, net: Net, start: Start, old: File, old_height: u64) -> Result<(HeaderChain, Opened), OpenError> {
+        let mut file = staged(dir)?;
+        file.write_all(&head_of(&start)).map_err(io_error)?;
+        let mut chain = Self::on(file, net, start);
+        let opened = chain.copy_from_previous(&old, old_height).map_err(io_error)?;
+        chain.file.sync_all().map_err(io_error)?;
+        std::fs::rename(dir.join(NEXT_FILE_NAME), dir.join(FILE_NAME)).map_err(io_error)?;
         sync_directory(dir).map_err(io_error)?;
-        let (mut chain, opened) = Self::open(dir, net, record)?;
         chain.replaced = Some(old_height);
         Ok((chain, opened))
+    }
+
+    fn copy_from_previous(&mut self, old: &File, old_height: u64) -> io::Result<Opened> {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+        let mut reader = BufReader::with_capacity(1 << 16, old);
+        reader.seek(SeekFrom::Start(HEAD_LEN))?;
+        let len = old.metadata()?.len();
+        let mut offset = HEAD_LEN;
+        let mut state = self.tip.clone();
+        let mut batch = Vec::with_capacity(MAX_BATCH);
+        let mut tail = None;
+        let from = self.start.height();
+        let mut reached_start = false;
+        // A lower or unrelated starting point has no common tail to migrate.
+        while old_height < from && offset < len {
+            let (header, size, _) = match read_record(&mut reader)? {
+                Ok(record) => record,
+                Err(reason) => {
+                    tail = Some(DiscardedTail { last_accepted: state.last.height, header_height: None, reason });
+                    break;
+                }
+            };
+            if !reached_start && header.height <= from {
+                if header.height == from {
+                    if hash_bytes(&header) != self.start.hash() {
+                        break;
+                    }
+                    reached_start = true;
+                }
+            } else {
+                reached_start = true;
+                let reason = if rules::ahead_of(&header, now) {
+                    Some(TailReason::AheadOfClock)
+                } else {
+                    state.step(&header).err().map(TailReason::Rule)
+                };
+                if let Some(reason) = reason {
+                    tail = Some(DiscardedTail { last_accepted: state.last.height, header_height: Some(header.height), reason });
+                    break;
+                }
+                batch.push(header);
+                if batch.len() == MAX_BATCH {
+                    self.append(&batch, state.clone())?;
+                    batch.clear();
+                }
+            }
+            offset = offset.checked_add(size).ok_or_else(|| io::Error::new(
+                io::ErrorKind::InvalidData, "stored header offset overflow"))?;
+        }
+        self.append(&batch, state)?;
+        let cut_bytes = if tail.is_some() {
+            len.checked_sub(offset).ok_or_else(|| io::Error::new(
+                io::ErrorKind::InvalidData, "stored header offset exceeds file length"))?
+        } else { 0 };
+        Ok(Opened { kept: self.entries.len() as u64, cut_bytes, tail })
     }
 
     /// Reopen a published local tail. Never create or rebase this file.
@@ -468,21 +557,16 @@ impl HeaderChain {
     ) -> Result<(HeaderChain, Opened), OpenError> {
         let start = checkpoint::check(record, net).map_err(OpenError::Start)?;
         net.enter();
-        let file = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .open(dir.join(FILE_NAME))
-            .map_err(io_error)?;
-        #[cfg(not(target_os = "emscripten"))]
-        file.try_lock().map_err(|_| OpenError::Busy)?;
-        let (mut chain, cut_bytes) = Self::checked_publication(file, start, work, hash)?;
-        if cut_bytes > 0 {
+        let guard = locked_file(&dir.join(LOCK_NAME), true)?;
+        let file = locked_file(&dir.join(FILE_NAME), false)?;
+        let (mut chain, opened) = Self::checked_publication(file, start, work, hash)?;
+        chain.directory_lock = Some(guard);
+        if opened.cut_bytes > 0 {
             chain.file.set_len(chain.end()).map_err(io_error)?;
             chain.file.sync_all().map_err(io_error)?;
         }
         chain.protect_reorg(dir);
-        let kept = u64::try_from(chain.entries.len()).unwrap_or(u64::MAX);
-        Ok((chain, Opened { kept, cut_bytes }))
+        Ok((chain, opened))
     }
 
     /// Inspect an offline compact tail without creating, repairing or truncating
@@ -490,14 +574,33 @@ impl HeaderChain {
     pub fn inspect_published<T>(dir: &Path, start: Start, work: u64, hash: [u8; 32],
         inspect: impl FnOnce(&HeaderChain) -> T) -> Result<T, OpenError> {
         start.net.enter();
-        let file = File::open(dir.join(FILE_NAME)).map_err(io_error)?;
-        #[cfg(not(target_os = "emscripten"))]
-        file.try_lock_shared().map_err(|_| OpenError::Busy)?;
+        // Older offline directories only have the data-file lock. Inspection
+        // must work on read-only media, so do not create a lock there.
+        let data = dir.join(FILE_NAME);
+        let guard = dir.join(LOCK_NAME);
+        let (file, _guard) = match shared_file(&guard) {
+            Ok(guard) => (shared_file(&data)?, Some(guard)),
+            Err(OpenError::Io(io::ErrorKind::NotFound)) => {
+                let legacy = shared_file(&data)?;
+                // A first writer might have created the guard and renamed the
+                // data file between our two opens. Resolve the current name
+                // again under that guard before returning a generation.
+                match shared_file(&guard) {
+                    Ok(guard) => {
+                        drop(legacy);
+                        (shared_file(&data)?, Some(guard))
+                    }
+                    Err(OpenError::Io(io::ErrorKind::NotFound)) => (legacy, None),
+                    Err(error) => return Err(error),
+                }
+            }
+            Err(error) => return Err(error),
+        };
         let (chain, _) = Self::checked_publication(file, start, work, hash)?;
         Ok(inspect(&chain))
     }
 
-    fn checked_publication(mut file: File, start: Start, work: u64, hash: [u8; 32]) -> Result<(Self, u64), OpenError> {
+    fn checked_publication(mut file: File, start: Start, work: u64, hash: [u8; 32]) -> Result<(Self, Opened), OpenError> {
         let expected = head_of(&start);
         let mut head = vec![0; expected.len()];
         file.read_exact(&mut head).map_err(io_error)?;
@@ -506,29 +609,21 @@ impl HeaderChain {
         }
         let len = file.metadata().map_err(io_error)?.len();
         let mut chain = Self::on(file, start.net, start);
-        let cut_bytes = chain.read_stored(len).map_err(io_error)?;
+        let opened = chain.read_stored(len).map_err(io_error)?;
         let tip = chain.tip();
         let corrupt = OpenError::Io(io::ErrorKind::InvalidData);
         if tip.total_work < work || (tip.total_work == work && tip.hash != hash) {
             return Err(corrupt);
         }
-        if cut_bytes > 0 {
-            let end = chain.end();
-            chain.file.seek(SeekFrom::Start(end)).map_err(io_error)?;
-            if cut_bytes >= 2 {
-                let mut n = [0; 2];
-                chain.file.read_exact(&mut n).map_err(io_error)?;
-                let n = u16::from_le_bytes(n);
-                if n == 0 || usize::from(n) > MAX_HEADER_LEN || cut_bytes >= 2 + u64::from(n) {
-                    return Err(corrupt);
-                }
-            }
+        // A committed publication may only discard an incomplete trailing append.
+        if opened.tail.is_some_and(|tail| tail.reason != TailReason::Incomplete) {
+            return Err(corrupt);
         }
-        Ok((chain, cut_bytes))
+        Ok((chain, opened))
     }
 
     /// Install all future branch replacements as complete files before dropping the old branch.
-    pub fn protect_reorg(&mut self, dir: &Path) {
+    fn protect_reorg(&mut self, dir: &Path) {
         self.published_dir = Some(dir.to_owned());
     }
 
@@ -539,24 +634,34 @@ impl HeaderChain {
     }
 
     /// Verify the stored headers and cut the file where they stop
-    /// following. Returns the number of bytes cut.
-    fn load(&mut self, len: u64) -> io::Result<u64> {
-        let cut = self.read_stored(len)?;
-        if cut != 0 {
+    /// following.
+    fn load(&mut self, len: u64) -> io::Result<Opened> {
+        let opened = self.read_stored(len)?;
+        if opened.cut_bytes != 0 {
             self.file.set_len(self.end())?;
             self.file.sync_all()?;
         }
-        Ok(cut)
+        Ok(opened)
     }
 
-    fn read_stored(&mut self, len: u64) -> io::Result<u64> {
+    fn read_stored(&mut self, len: u64) -> io::Result<Opened> {
         self.file.seek(SeekFrom::Start(HEAD_LEN))?;
         let mut end = HEAD_LEN;
+        let mut tail = None;
         {
             let mut reader = BufReader::with_capacity(1 << 16, &self.file);
             let mut state = self.tip.clone();
-            while let Some((header, size, record_digest)) = read_record(&mut reader)? {
-                if state.step(&header).is_err() {
+            while end < len {
+                let (header, size, record_digest) = match read_record(&mut reader)? {
+                    Ok(record) => record,
+                    Err(reason) => {
+                        tail = Some(DiscardedTail { last_accepted: state.last.height, header_height: None, reason });
+                        break;
+                    }
+                };
+                if let Err(rule) = state.step(&header) {
+                    tail = Some(DiscardedTail { last_accepted: state.last.height,
+                        header_height: Some(header.height), reason: TailReason::Rule(rule) });
                     break;
                 }
                 end = end.saturating_add(size);
@@ -571,7 +676,7 @@ impl HeaderChain {
             }
             self.tip = state;
         }
-        Ok(len.saturating_sub(end))
+        Ok(Opened { kept: u64::try_from(self.entries.len()).unwrap_or(u64::MAX), cut_bytes: len.saturating_sub(end), tail })
     }
 
     /// Follow changes of branch only to this depth. The depth can be
@@ -637,7 +742,7 @@ impl HeaderChain {
         let damaged = || io::Error::new(io::ErrorKind::InvalidData, "the header file changed under this process");
         let mut file = &self.file;
         file.seek(SeekFrom::Start(begin))?;
-        let (header, size, record_digest) = read_record(&mut file)?.ok_or_else(damaged)?;
+        let (header, size, record_digest) = read_record(&mut file)?.map_err(|_| damaged())?;
         if begin.checked_add(size) != Some(entry.end) || record_digest != entry.record_digest {
             return Err(damaged());
         }
@@ -788,22 +893,6 @@ impl HeaderChain {
         Ok(())
     }
 
-    /// Take the headers above `height` off the chain. Only the memory
-    /// changes here: whatever the file holds past the end of the chain is
-    /// cut by the next write, and until then it is a valid older branch
-    /// that a restart would verify again.
-    fn truncate(&mut self, height: u64) -> io::Result<()> {
-        let state = self.state_at(height)?;
-        let keep = usize::try_from(height.saturating_sub(self.start.height())).unwrap_or(usize::MAX);
-        self.entries.truncate(keep);
-        let snaps = usize::try_from(height.saturating_sub(self.start.height()) / SNAP)
-            .unwrap_or(usize::MAX)
-            .saturating_add(1);
-        self.snaps.truncate(snaps);
-        self.tip = state;
-        Ok(())
-    }
-
     /// Verify headers one after another on `state`; stop at the first that
     /// is ahead of the clock or breaks a rule.
     fn verify(state: &mut State, headers: &[BlockHeader], now: u64) -> (Vec<BlockHeader>, Option<Reject>, bool) {
@@ -841,40 +930,17 @@ impl HeaderChain {
             self.side = Some(side);
             return Err(error);
         }
-        if let Some(dir) = self.published_dir.clone() {
-            let stage = dir.join(NEXT_FILE_NAME);
-            let mut file = locked(&stage, true)
-                .map_err(|e| io::Error::other(format!("open staged branch: {e:?}")))?;
-            let prefix = match self.index_of(side.base) {
-                Some(index) => self.entries.get(index)
-                    .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "missing branch prefix"))?
-                    .end,
-                None => HEAD_LEN,
-            };
-            self.file.seek(SeekFrom::Start(0))?;
-            if io::copy(&mut (&self.file).take(prefix), &mut file)? != prefix {
-                return Err(io::Error::new(
-                    io::ErrorKind::UnexpectedEof,
-                    "branch prefix incomplete",
-                ));
+        let replacement = match self.publish_side(&side) {
+            Ok(replacement) => replacement,
+            Err(error) => {
+                self.side = Some(side);
+                return Err(error);
             }
-            let mut replacement = Self::on(file, self.net, self.start.clone());
-            if replacement.read_stored(prefix)? != 0 || replacement.tip().height != side.base {
-                return Err(io::Error::new(
-                    io::ErrorKind::InvalidData,
-                    "changed branch prefix",
-                ));
-            }
-            replacement.append(&side.headers, side.state)?;
-            replacement.max_reorg = self.max_reorg;
-            replacement.protect_reorg(&dir);
-            std::fs::rename(stage, dir.join(FILE_NAME))?;
-            *self = replacement;
-            sync_directory(&dir)?;
-        } else {
-            self.truncate(side.base)?;
-            self.append(&side.headers, side.state)?;
-        }
+        };
+        // Rename commits the in-process selection. A failed directory barrier
+        // must leave this new branch selected and schedule another barrier.
+        *self = replacement;
+        let _ = self.sync_publication();
         Ok(Outcome::Switched {
             from: side.base,
             removed,
@@ -882,15 +948,70 @@ impl HeaderChain {
         })
     }
 
-    /// Whether a verified heavier branch still waits for its pre-switch
-    /// write. Ordinary side branches cannot have more work than the tip.
-    pub fn switch_pending(&self) -> bool {
-        self.side.as_ref().is_some_and(|side| side.state.work() > self.tip.work())
+    fn publish_side(&mut self, side: &Side) -> io::Result<HeaderChain> {
+        let dir = self.published_dir.as_ref()
+            .ok_or_else(|| io::Error::other("branch switching needs an active header file"))?;
+        let stage = dir.join(NEXT_FILE_NAME);
+        let mut file = staged(dir)
+            .map_err(|e| io::Error::other(format!("open staged branch: {e:?}")))?;
+        let prefix = match self.index_of(side.base) {
+            Some(index) => self.entries.get(index)
+                .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "missing branch prefix"))?
+                .end,
+            None => HEAD_LEN,
+        };
+        file.write_all(&head_of(&self.start))?;
+        self.file.seek(SeekFrom::Start(HEAD_LEN))?;
+        let records = prefix.checked_sub(HEAD_LEN).ok_or_else(|| io::Error::new(
+            io::ErrorKind::InvalidData, "branch prefix precedes the header file"))?;
+        if io::copy(&mut (&self.file).take(records), &mut file)? != records {
+            return Err(io::Error::new(
+                io::ErrorKind::UnexpectedEof,
+                "branch prefix incomplete",
+            ));
+        }
+        let mut replacement = Self::on(file, self.net, self.start.clone());
+        let child = side.headers.first()
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "empty staged branch"))?;
+        if replacement.read_stored(prefix)?.cut_bytes != 0
+            || replacement.tip.last.height != side.base
+            || hash_bytes(&replacement.tip.last).as_slice() != child.prev_hash.as_bytes()
+            || replacement.tip.peaks.root() != child.prev_root
+        {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "changed branch prefix"));
+        }
+        replacement.append(&side.headers, side.state.clone())?;
+        replacement.max_reorg = self.max_reorg;
+        replacement.replaced = self.replaced;
+        replacement.protect_reorg(dir);
+        replacement.publication_pending = true;
+        std::fs::rename(stage, dir.join(FILE_NAME))?;
+        replacement.directory_lock = self.directory_lock.take();
+        Ok(replacement)
     }
 
-    /// Retry a verified switch after its pre-switch write failed. No
-    /// further headers or work announcements are needed.
+    fn sync_publication(&mut self) -> io::Result<()> {
+        let dir = self.published_dir.as_ref()
+            .ok_or_else(|| io::Error::other("branch publication lost its directory"))?;
+        sync_directory(dir)?;
+        self.publication_pending = false;
+        Ok(())
+    }
+
+    /// Whether a verified heavier branch still waits for its write, or its
+    /// published replacement still needs a directory barrier.
+    pub fn switch_pending(&self) -> bool {
+        self.publication_pending
+            || self.side.as_ref().is_some_and(|side| side.state.work() > self.tip.work())
+    }
+
+    /// Retry a verified switch or its directory barrier after a local write
+    /// failed. No further headers or work announcements are needed.
     pub fn retry_switch(&mut self, before_switch: impl FnOnce(&Self, u64, u64) -> io::Result<()>) -> io::Result<Outcome> {
+        if self.publication_pending {
+            self.sync_publication()?;
+            return Ok(Outcome::Nothing);
+        }
         if !self.switch_pending() {
             return Ok(Outcome::Nothing);
         }
@@ -1023,6 +1144,67 @@ mod depth_policy_tests {
 #[cfg(test)]
 mod cache_io_tests {
     use super::*;
+
+    #[cfg(all(feature = "testkit", not(target_os = "emscripten")))]
+    #[test]
+    fn process_lock_survives_migration_and_reorg_and_restart_reads_the_new_prologue() -> io::Result<()> {
+        const CHILD_DIR: &str = "GRINSIGHT_HEADERS_LOCK_TEST_DIR";
+        let net = Net::Automated;
+        if let Some(dir) = std::env::var_os(CHILD_DIR) {
+            let dir = PathBuf::from(dir);
+            let record = std::fs::read(dir.join("competitor-point"))?;
+            let start = checkpoint::check(&record, net).map_err(|_| io::Error::other("test point"))?;
+            let work = start.anchor.total_difficulty().to_num();
+            let hash = start.hash();
+            assert_eq!(HeaderChain::open(&dir, net, &record).err(), Some(OpenError::Busy));
+            assert_eq!(HeaderChain::open_published(&dir, net, &record, work, hash).err(), Some(OpenError::Busy));
+            assert_eq!(HeaderChain::inspect_published(&dir, start, work, hash, |_| ()).err(), Some(OpenError::Busy));
+            return Ok(());
+        }
+
+        let mut random = [0; 8];
+        getrandom::getrandom(&mut random).map_err(|_| io::Error::other("randomness"))?;
+        let dir = std::env::temp_dir().join(format!("fly-header-lock-{}", u64::from_le_bytes(random)));
+        std::fs::create_dir(&dir)?;
+        let mut source = crate::testkit::TestChain::new();
+        source.mine(36, 60);
+        let open = |height| HeaderChain::open(&dir, net, &source.record(height))
+            .map(|(chain, _)| chain).map_err(|e| io::Error::other(format!("{e:?}")));
+        let mut chain = open(18)?;
+        chain.offer(source.after(18), u64::MAX)?;
+        std::fs::write(dir.join("competitor-point"), source.record(18))?;
+        let check_guard = |chain: &HeaderChain| -> io::Result<()> {
+            // Remove the generation-specific lock as in the historical rename
+            // window. All three entry points must still respect the directory lock.
+            chain.file.unlock()?;
+            let status = std::process::Command::new(std::env::current_exe()?)
+                .args(["--exact", "chain::cache_io_tests::process_lock_survives_migration_and_reorg_and_restart_reads_the_new_prologue"])
+                .env(CHILD_DIR, &dir).status()?;
+            assert!(status.success());
+            chain.file.try_lock().map_err(io::Error::from)?;
+            Ok(())
+        };
+        drop(chain);
+        let mut chain = open(20)?;
+        assert_eq!(chain.replaced(), Some(18));
+        check_guard(&chain)?;
+        // Media damage after open must not become the next branch's prologue.
+        chain.file.seek(SeekFrom::Start(0))?;
+        chain.file.write_all(b"bad magic")?;
+        let mut fork = source.fork_at(24);
+        fork.mine_salted(30, 60, 7);
+        assert!(matches!(chain.offer(fork.after(24), u64::MAX)?.outcome, Outcome::Switched { .. }));
+        check_guard(&chain)?;
+        let tip = chain.tip();
+        drop(chain);
+        let chain = HeaderChain::open_published(&dir, net, &source.record(20), tip.total_work, tip.hash)
+            .map_err(|e| io::Error::other(format!("{e:?}")))?.0;
+        assert_eq!(chain.tip(), tip);
+        check_guard(&chain)?;
+        drop(chain);
+        std::fs::remove_dir_all(dir)?;
+        Ok(())
+    }
 
     #[test]
     fn unreadable_storage_keeps_its_existing_bytes() -> io::Result<()> {

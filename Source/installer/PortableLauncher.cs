@@ -2,12 +2,10 @@
 // Wallet data is addressed relative to the outer executable, even after an update.
 using System;
 using System.Collections.Generic;
-using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Reflection;
-using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
@@ -16,15 +14,6 @@ using System.Windows.Forms;
 internal static class PortableLauncher
 {
     private static readonly Assembly Self = Assembly.GetExecutingAssembly();
-
-    private const int MoveReplaceExisting = 0x1;
-    private const int MoveWriteThrough = 0x8;
-
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true, ExactSpelling = true)]
-    private static extern bool MoveFileExW(string source, string destination, int flags);
-
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
-    private static extern bool CreateHardLinkW(string link, string existing, IntPtr reserved);
 
     private static void RejectLink(string path)
     {
@@ -200,8 +189,8 @@ internal static class PortableLauncher
         if (result.Contains("--snapshot") || result.Contains("--host")) return args;
         string bin = Path.Combine(runtime, "bin");
         result.AddRange(new[] { "--host", Path.Combine(bin, "grinsight-host.exe") });
-        if (!result.Contains("--profile"))
-            result.AddRange(new[] { "--profile", Path.Combine(Path.GetDirectoryName(Self.Location), "data", "profile") });
+        if (!result.Contains("--profile") && !result.Contains("--wallet-root"))
+            result.AddRange(new[] { "--wallet-root", Path.Combine(Path.GetDirectoryName(Self.Location), "data", "profile") });
         if (!result.Contains("--scenario"))
         {
             if (!result.Contains("--chain"))
@@ -216,84 +205,11 @@ internal static class PortableLauncher
         return result.ToArray();
     }
 
-    private static FileStream OpenUpdateLock(string program)
-    {
-        string guard = program + ".update-lock";
-        if (!File.Exists(guard)) return null;
-        RejectLink(guard);
-        return new FileStream(guard, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
-    }
-
-    // Read the receipt and backup while the caller holds the update lock.
-    private static bool PendingUpdate(string program)
-    {
-        var version = Attribute.GetCustomAttribute(Self, typeof(AssemblyInformationalVersionAttribute))
-            as AssemblyInformationalVersionAttribute;
-        string receipt = program + ".update-receipt";
-        string backup = program + ".old";
-        if (version == null || !File.Exists(receipt) || !File.Exists(backup)) return false;
-        RejectLink(program);
-        RejectLink(receipt);
-        RejectLink(backup);
-        return new FileInfo(receipt).Length <= 64 &&
-            String.Equals(File.ReadAllText(receipt), version.InformationalVersion, StringComparison.Ordinal);
-    }
-
-    private static bool HasPendingUpdate()
-    {
-        string program = Self.Location;
-        try
-        {
-            using (var guard = OpenUpdateLock(program))
-                return guard != null && PendingUpdate(program);
-        }
-        catch (IOException) { return false; }
-        catch (UnauthorizedAccessException) { return false; }
-    }
-
-    private static bool RestoreUpdate(string[] args, out string failure)
-    {
-        failure = null;
-        try
-        {
-            string program = Self.Location;
-            string backup = program + ".old";
-            string receipt = program + ".update-receipt";
-            using (var guard = OpenUpdateLock(program))
-            {
-                if (guard == null || !PendingUpdate(program)) return false;
-
-                string failed = program + ".failed-" + Guid.NewGuid().ToString("N");
-                bool savedFailure = CreateHardLinkW(failed, program, IntPtr.Zero);
-                if (!MoveFileExW(backup, program, MoveReplaceExisting | MoveWriteThrough))
-                {
-                    var moveFailure = new Win32Exception(Marshal.GetLastWin32Error());
-                    if (savedFailure) File.Delete(failed);
-                    throw moveFailure;
-                }
-                File.Delete(receipt);
-            }
-            var start = new ProcessStartInfo(program, "--update-failed " +
-                String.Join(" ", Array.ConvertAll(args, Quote)));
-            start.UseShellExecute = false;
-            start.WorkingDirectory = Path.GetDirectoryName(program);
-            using (var previous = Process.Start(start))
-                if (previous == null) throw new IOException("The previous GrinSight version could not be started.");
-            return true;
-        }
-        catch (Exception error)
-        {
-            failure = error.Message;
-            return false;
-        }
-    }
-
     [STAThread]
     private static int Main(string[] args)
     {
         bool restarting = args.Length >= 2 && args[0] == "--resume-update-after";
         bool predecessorFinished = false;
-        bool recoverOnFailure = args.Length == 0; // The user may be reopening after an interrupted handoff.
         try
         {
             if (restarting)
@@ -312,7 +228,6 @@ internal static class PortableLauncher
                 Array.Copy(args, 2, forwarded, 0, forwarded.Length);
                 args = forwarded;
                 predecessorFinished = true;
-                recoverOnFailure = true;
             }
             bool bundledOnion;
             string runtime;
@@ -361,10 +276,11 @@ internal static class PortableLauncher
                     return process.ExitCode;
                 }
             }
-            bool checkingUpdate = predecessorFinished || (recoverOnFailure && HasPendingUpdate());
+            // Only the live updater handoff requests a startup check.
+            // Local receipts and .old files do not authenticate another launcher.
             string uiArgs = String.Join(" ", Array.ConvertAll(WindowArgs(args, runtime, bundledOnion), Quote));
             var start = new ProcessStartInfo(Path.Combine(runtime, "GrinSight.exe"),
-                checkingUpdate ? "--update-start " + uiArgs : uiArgs);
+                predecessorFinished ? "--update-start " + uiArgs : uiArgs);
             start.UseShellExecute = false;
             start.WorkingDirectory = restarting || args.Length == 0 ? runtime : Environment.CurrentDirectory;
             start.EnvironmentVariables["GRINSIGHT_PORTABLE_EXE"] = Self.Location;
@@ -374,22 +290,12 @@ internal static class PortableLauncher
             using (var window = Process.Start(start))
             {
                 window.WaitForExit();
-                if (recoverOnFailure && window.ExitCode != 0)
-                {
-                    string recoveryError;
-                    RestoreUpdate(args, out recoveryError);
-                    if (recoveryError != null)
-                        MessageBox.Show(recoveryError, "GrinSight", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                }
                 return window.ExitCode;
             }
         }
         catch (Exception error)
         {
-            string recoveryError = null;
-            if (recoverOnFailure && RestoreUpdate(args, out recoveryError)) return 1;
             string message = "GrinSight could not prepare or start the portable application. " + error.Message;
-            if (recoveryError != null) message += Environment.NewLine + recoveryError;
             if (restarting || args.Length == 0)
                 MessageBox.Show(message, "GrinSight", MessageBoxButtons.OK, MessageBoxIcon.Error);
             else Console.Error.WriteLine(message);

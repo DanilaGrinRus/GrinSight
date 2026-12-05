@@ -65,6 +65,8 @@ pub enum BlocksError {
 pub enum AddError {
     /// It was not applied.
     Rejected(Rejected),
+    /// The local staging file no longer holds the bytes originally verified.
+    StagingCorrupt,
     /// It could not be written down, and was taken back: the file and the
     /// state stay together.
     Io(io::Error),
@@ -135,6 +137,7 @@ fn decode(mut bytes: &[u8]) -> Option<Block> {
 
 /// Proof held in process memory that these exact serialized bytes passed
 /// Grin's independent block checks under their verified predecessor.
+#[derive(Clone)]
 pub struct BodyReceipt {
     digest: Hash,
     previous: BlockHeader,
@@ -357,12 +360,9 @@ impl Blocks {
             return Err(AddError::Rejected(Rejected::NotNext));
         }
         if record_digest(bytes).map_err(AddError::Io)? != receipt.digest {
-            return Err(AddError::Io(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "temporary block changed after verification",
-            )));
+            return Err(AddError::StagingCorrupt);
         }
-        let block = decode(bytes).ok_or_else(|| AddError::Io(io::Error::other("unreadable verified block")))?;
+        let block = decode(bytes).ok_or(AddError::StagingCorrupt)?;
         self.add_under(&block, verified, Check::Kept, maturity)
     }
 
@@ -394,6 +394,8 @@ impl Blocks {
             .and_then(|()| self.file.write_all(&bytes))
             .and_then(|()| if flush { sync_data(&self.file) } else { Ok(()) });
         if let Err(error) = stored {
+            // A partial append, or its truncation, may still need a flush.
+            self.unsynced = self.unsynced.max(1);
             self.file.set_len(at)?;
             return Err(error);
         }
@@ -407,34 +409,84 @@ impl Blocks {
 
     /// Make sure what was written is on disk.
     pub fn sync(&mut self) -> io::Result<()> {
-        self.file.sync_data()?;
+        self.sync_with(File::sync_data)
+    }
+
+    fn sync_with(&mut self, sync_data: impl FnOnce(&File) -> io::Result<()>) -> io::Result<()> {
+        if self.unsynced == 0 {
+            return Ok(());
+        }
+        sync_data(&self.file)?;
         self.unsynced = 0;
         Ok(())
+    }
+
+    /// Substitute a read-only file for a write-failure test, keeping the original lock.
+    #[cfg(feature = "testkit")]
+    pub fn swap_file_for_test(&mut self, file: File) -> File {
+        std::mem::replace(&mut self.file, file)
     }
 
     /// Take the last block back, in the state and in the file. False if
     /// the state is at the archive header.
     pub fn back(&mut self) -> io::Result<bool> {
-        if self.records.is_empty() || !self.live.undo() {
+        self.back_with(File::sync_data)
+    }
+
+    fn back_with(&mut self, sync_data: impl FnOnce(&File) -> io::Result<()>) -> io::Result<bool> {
+        if self.records.is_empty() || self.live.depth() == 0 {
             return Ok(false);
         }
+        let target = self.records.iter().rev().nth(1).map_or(START_LEN, |record| record.end);
+        self.file.set_len(target)?;
+        self.live.undo();
         self.records.pop();
-        self.file.set_len(self.len())?;
-        self.sync()?;
+        self.unsynced = self.unsynced.max(1);
+        self.sync_with(sync_data)?;
         Ok(true)
     }
 }
 
 #[cfg(all(test, feature = "testkit"))]
 mod write_tests {
+    use crate::checked::{Checked, TestResult};
     use super::*;
     use crate::mmr::Builder;
     use crate::testkit::Temp;
     use grin_chain::txhashset::BitmapAccumulator;
 
     #[test]
-    #[allow(clippy::unwrap_used)]
-    fn a_disk_read_must_still_match_the_verified_record() {
+    fn rewind_keeps_a_failed_truncation_pending_until_it_is_durable() -> Result<(), String> {
+        use crate::testkit::Source;
+        let source = Source::thin(40);
+        let dir = Temp::new("blocks-rewind-retry");
+        let header = |height: u64| source.blocks.get(usize::try_from(height).ok()?).map(|block| block.header.clone());
+        let open = || Blocks::open(&dir.0, source.collect(), false, header).map_err(|e| format!("{e:?}"));
+        let (mut blocks, _) = open()?;
+        let block = source.blocks.get(21).ok_or("body")?;
+        blocks.add(block, &block.header, Maturity::at(21, header)).map_err(|e| format!("{e:?}"))?;
+        blocks.sync().map_err(|e| e.to_string())?;
+        assert_eq!(blocks.unsynced, 0);
+        let readonly_path = dir.0.join("read-only-descriptor");
+        File::create(&readonly_path).map_err(|e| e.to_string())?;
+        let writable = blocks.swap_file_for_test(File::open(&readonly_path).map_err(|e| e.to_string())?);
+        assert!(blocks.back().is_err(), "failed truncation must preserve the applied state");
+        assert_eq!(blocks.live().header().height, 21);
+        drop(blocks.swap_file_for_test(writable));
+        assert!(blocks.back_with(|_| Err(io::Error::other("failed to flush truncation"))).is_err());
+        assert_eq!(blocks.live().header().height, 20);
+        assert_ne!(blocks.unsynced, 0);
+        blocks.sync().map_err(|e| e.to_string())?;
+        assert_eq!(blocks.unsynced, 0);
+        drop(blocks);
+        let (reopened, status) = open()?;
+        assert_eq!(status, Reopened { kept: 0, cut_bytes: 0 });
+        assert_eq!(reopened.live().header().height, 20);
+        Ok(())
+    }
+
+    #[test]
+    fn a_disk_read_must_still_match_the_verified_record() -> TestResult {
         grin_core::global::set_local_chain_type(grin_core::global::ChainTypes::Mainnet);
         let mut block = grin_core::genesis::genesis_main();
         let state = State {
@@ -446,18 +498,18 @@ mod write_tests {
             kernels: Builder::new(),
         };
         let tmp = Temp::new("cached-read-integrity");
-        let (mut blocks, _) = Blocks::open(&tmp.0, state, false, |_| None).unwrap();
+        let (mut blocks, _) = Blocks::open(&tmp.0, state, false, |_| None).checked()?;
         block.header.height = 1;
-        blocks.write(&block, File::sync_data).unwrap();
-        assert_eq!(blocks.read(1).unwrap().unwrap().header, block.header);
+        blocks.write(&block, File::sync_data).checked()?;
+        assert_eq!(blocks.read(1).checked()?.checked()?.header, block.header);
         // Simulate a storage error after indexing, independently of the decoder.
-        let pos = blocks.file_len().checked_sub(1).unwrap();
+        let pos = blocks.file_len().checked_sub(1).checked()?;
         let mut byte = [0; 1];
-        blocks.file.seek(SeekFrom::Start(pos)).unwrap();
-        blocks.file.read_exact(&mut byte).unwrap();
+        blocks.file.seek(SeekFrom::Start(pos)).checked()?;
+        blocks.file.read_exact(&mut byte).checked()?;
         byte.iter_mut().for_each(|b| *b ^= 1);
-        blocks.file.seek(SeekFrom::Start(pos)).unwrap();
-        blocks.file.write_all(&byte).unwrap();
+        blocks.file.seek(SeekFrom::Start(pos)).checked()?;
+        blocks.file.write_all(&byte).checked()?;
         let outcome = match blocks.read(1) {
             Ok(Some(_)) => "returned a block",
             Ok(None) => "no block",
@@ -465,11 +517,11 @@ mod write_tests {
             Err(_) => "other I/O error",
         };
         assert_eq!(outcome, "integrity error");
+        Ok(())
     }
 
     #[test]
-    #[allow(clippy::unwrap_used)]
-    fn retry_after_a_flush_error_keeps_one_record() {
+    fn retry_after_a_flush_error_keeps_one_record() -> TestResult {
         grin_core::global::set_local_chain_type(grin_core::global::ChainTypes::Mainnet);
         let block = grin_core::genesis::genesis_main();
         let state = State {
@@ -481,18 +533,28 @@ mod write_tests {
             kernels: Builder::new(),
         };
         let tmp = Temp::new("flush-retry");
-        let (mut blocks, _) = Blocks::open(&tmp.0, state, false, |_| None).unwrap();
+        let (mut blocks, _) = Blocks::open(&tmp.0, state, false, |_| None).checked()?;
         let previous_len = blocks.file_len();
+        blocks.sync_with(|_| Err(io::Error::other("idle file should not be flushed"))).checked()?;
         blocks.unsynced = SYNC_EVERY.saturating_sub(1);
         let previous_count = blocks.unsynced;
         assert!(blocks.write(&block, |_| Err(io::Error::other("test flush"))).is_err());
         assert_eq!(blocks.file_len(), previous_len);
         assert_eq!(blocks.unsynced, previous_count);
         let mut flushed = false;
-        blocks.write(&block, |file| { flushed = true; file.sync_data() }).unwrap();
+        blocks.write(&block, |file| { flushed = true; file.sync_data() }).checked()?;
         assert!(flushed);
         assert_eq!(blocks.records.len(), 1);
         assert_eq!(blocks.unsynced, 0);
-        assert_eq!(blocks.file.metadata().unwrap().len(), blocks.file_len());
+        assert_eq!(blocks.file.metadata().checked()?.len(), blocks.file_len());
+        blocks.sync_with(|_| Err(io::Error::other("already flushed"))).checked()?;
+        blocks.write(&block, File::sync_data).checked()?;
+        assert!(blocks.sync_with(|_| Err(io::Error::other("temporary flush failure"))).is_err());
+        let mut calls = 0u32;
+        for _ in 0..2 {
+            blocks.sync_with(|file| { calls = calls.saturating_add(1); file.sync_data() }).checked()?;
+        }
+        assert_eq!(calls, 1, "retry flushes once, idle rounds do not flush");
+        Ok(())
     }
 }

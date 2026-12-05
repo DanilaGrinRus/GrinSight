@@ -1547,8 +1547,8 @@ msgid "Signed payment"
 msgstr "已签名的付款"
 
 #. runtime
-msgid "Signed, not in a block yet. The wallet keeps sending it through Tor by itself. If Tor does not come up, choose below: wait for Tor and try again; send this one payment directly — the node then sees the address of your device; or switch Tor off for everything, so that you are not asked again. This text can be passed to the recipient as proof that you signed. A signed payment cannot be cancelled; while it is in no block you can try to take it back - below."
-msgstr "已签名，尚未纳入区块。钱包会通过 Tor 自动重发。如果 Tor 无法启动，请在下方选择等待 Tor 后重试、仅直接发送这一笔付款，或对所有付款关闭 Tor 以免再次询问。直接发送时，节点能看到您的设备地址。可将这段文本交给收款人，证明您已签名。已签名的付款无法取消，尚未纳入区块时可在下方尝试收回。"
+msgid "Signed, not in a block yet. The wallet keeps sending it through Tor by itself. If Tor does not come up, choose below: wait for Tor and try again; send this one payment directly — the node then sees the address of your device; or switch Tor off for everything, so that you are not asked again. This text can be passed to the recipient as proof that you signed."
+msgstr "已签名，尚未纳入区块。钱包会通过 Tor 自动重发。如果 Tor 无法启动，请在下方选择等待 Tor 后重试、仅直接发送这一笔付款，或对所有付款关闭 Tor 以免再次询问。直接发送时，节点能看到您的设备地址。可将这段文本交给收款人，证明您已签名。"
 
 #. runtime
 msgid "Signed. The outputs are held until the payment is in a block; it has its line in the payments."
@@ -1625,18 +1625,8 @@ msgstr "同步"
 msgid "Synchronisation numbers"
 msgstr "同步数据"
 
-msgid "Take it back"
-msgstr "收回"
-
 msgid "Take the mark off"
 msgstr "取消标记"
-
-msgid "Take this payment back"
-msgstr "收回这笔付款"
-
-#. runtime
-msgid "Take this payment back? The wallet signs a second payment of the same money - to itself: {} GRIN return to you, the fee is {} GRIN more. Only one of the two can be in a block, and it is not sure to be this one: if the first payment has reached the network, or the recipient sends it there, it may get into a block all the same - then the payment stands and only this try is lost. Without a connection it waits like any payment. Until one of them is in a block the payment is shown as “being taken back”, and the wallet stops sending the first one."
-msgstr "要收回这笔付款吗？钱包会用同一笔资金签名另一笔转给自己的付款。您将收回 {} GRIN，额外手续费为 {} GRIN。两笔付款只有一笔能纳入区块，结果无法保证。如果原付款已到达网络，或收款人将其发送到网络，原付款仍可能纳入区块。此时原付款有效，只有本次收回尝试失败。没有连接时，它会像普通付款一样等待。在任一笔纳入区块前，钱包将显示“正在收回”并停止重发原付款。"
 
 msgid "Taken from the file "
 msgstr "取自文件 "
@@ -1834,10 +1824,6 @@ msgid "The payment names no amount"
 msgstr "付款未注明金额"
 
 #. runtime
-msgid "The payment of an invoice is not taken back"
-msgstr "账单付款无法收回"
-
-#. runtime
 msgid "The payment text, if the recipient lost it. Paste their reply below."
 msgstr "这是付款文本，供收款人丢失文本时使用。请在下方粘贴对方的回复。"
 
@@ -1928,10 +1914,6 @@ msgstr "可能已签名，但未取得结果。钱包不会对这笔付款重复
 #. runtime
 msgid "The signing session for {} GRIN ended. Review the payment before starting a new exchange."
 msgstr "{} GRIN 的签名会话已结束。开始新一轮交换前，请检查这笔付款。"
-
-#. runtime
-msgid "The taking back is signed and goes to the network. Follow both lines in the payments: one of the two will be in a block."
-msgstr "收回交易已签名，正在发往网络。请在付款列表中跟踪两笔交易，其中只有一笔会纳入区块。"
 
 #. runtime
 msgid "The text failed the check: it is another payment or it is damaged"
@@ -2200,14 +2182,6 @@ msgstr "这不是收款人对付款的回复"
 
 msgid "This locks the wallet. Unlock to recheck the saved headers and continue from the network."
 msgstr "这将锁定钱包。 解锁以重新检查已保存的报头并从网络继续。"
-
-#. runtime
-msgid "This payment can no longer be taken back: it is in a block already, or it was never signed"
-msgstr "付款已纳入区块或从未签名，无法收回"
-
-#. runtime
-msgid "This payment cannot be taken back: its money is spent already or does not cover the fee"
-msgstr "资金已花费或不足以支付手续费，无法收回这笔付款"
 
 #. runtime
 msgid "This payment is being taken back already: the wallet does not send it again"
@@ -5217,8 +5191,8 @@ msgid "Tor via {} · node checked"
 msgstr "Tor 通过 {} · 节点已检查"
 
 #. runtime
-msgid "Signed and waiting for a block. You can share this text as proof of your signature. Until the payment reaches a block, you can try to take it back."
-msgstr "支付已签名，正在等待打包进区块。您可以将此文本发给对方作为签名证明。在支付进入区块前，可以尝试撤回。"
+msgid "Signed and waiting for a block. You can share this text as proof of your signature."
+msgstr "支付已签名，正在等待打包进区块。您可以将此文本发给对方作为签名证明。"
 
 msgid "Waiting for a connection. The wallet keeps this signed payment in its queue."
 msgstr "正在等待连接。钱包会保留已签名的支付，并在联网后发送。"
@@ -5494,6 +5468,21 @@ msgstr "无有效期限制"
 msgid "No invitations to show."
 msgstr "暂无邀请。"
 
+msgid "Could not read listings from a relay."
+msgstr "未能从中继读取公告。"
+
+msgid "Loading listings…"
+msgstr "正在加载公告…"
+
+msgid "Delete saved listing?"
+msgstr "删除已保存的公告？"
+
+msgid "This removes the local reply key and conversation for this listing."
+msgstr "此操作将删除该公告的本地回复密钥和对话。"
+
+msgid "Publication is unconfirmed. Check My listings before publishing again."
+msgstr "发布尚未确认。再次发布前，请先查看「我的公告」。"
+
 msgid "No listings to show."
 msgstr "暂无公告。"
 
@@ -5570,6 +5559,7 @@ msgstr "记住交易所登录"
 msgid "Replies"
 msgstr "回复"
 
+#. runtime
 msgid "Reply"
 msgstr "回复"
 
@@ -5611,6 +5601,18 @@ msgstr "登录 OrkoSwap"
 
 msgid "Sign out of OrkoSwap"
 msgstr "退出 OrkoSwap"
+
+msgid "OrkoSwap confirmed sign-out."
+msgstr "OrkoSwap 已确认退出登录。"
+
+msgid "Waiting for OrkoSwap to confirm sign-out…"
+msgstr "正在等待 OrkoSwap 确认退出登录…"
+
+msgid "Exchange login removed from this device."
+msgstr "已从此设备移除交易所登录信息。"
+
+msgid "OrkoSwap has not confirmed sign-out. Try again when connected."
+msgstr "OrkoSwap 尚未确认退出登录。请在恢复连接后重试。"
 
 msgid "Tags (up to five, separated by commas)"
 msgstr "标签（最多五个，用逗号分隔）"
@@ -6355,8 +6357,8 @@ msgstr "钱包关闭前会完成当前的同步步骤。公共节点或 Tor 较�
 msgid "The wallet did not give its balance in two minutes: the chain is still being checked, or the public nodes or Tor are slow. Try again in a minute."
 msgstr "钱包两分钟内未给出余额：链仍在核验，或公共节点、Tor 较慢。请一分钟后再试。"
 
-msgid "Where Tor is blocked it can be reached through bridges: obfs4, Snowflake or your own. The choice holds from the next unlock."
-msgstr "在 Tor 被屏蔽的地方，可通过网桥连接：obfs4、Snowflake 或您自己的网桥。选择从下次解锁起生效。"
+msgid "Where Tor is blocked it can be reached through bridges: obfs4, Snowflake, WebTunnel or your own. The choice holds from the next unlock."
+msgstr "在 Tor 被屏蔽的地方，可通过网桥连接：obfs4、Snowflake、WebTunnel 或您自己的网桥。选择从下次解锁起生效。"
 
 msgid "Sync the Grin chain through Tor too"
 msgstr "Grin 链也通过 Tor 同步"
@@ -6555,6 +6557,30 @@ msgstr "委托已提交。"
 msgid "The order is sent once. It may trade at once or wait in the book until you cancel it."
 msgstr "委托只发送一次。它可能立即成交，也可能留在订单簿中，直到您撤销。"
 
+msgid "Check order status"
+msgstr "检查订单状态"
+
+msgid "Check transfer status"
+msgstr "检查转账状态"
+
+msgid "The exchange confirmed no matching order or trade."
+msgstr "交易所确认没有匹配的挂单或成交记录。"
+
+msgid "Check this order before placing another one."
+msgstr "请先核查此订单，再提交下一笔订单。"
+
+#. runtime
+msgid "Transfer cancelled"
+msgstr "转账已取消"
+
+#. runtime
+msgid "Transfer confirmed by the wallet"
+msgstr "钱包已确认转账"
+
+#. runtime
+msgid "Waiting for the unsigned offer to expire"
+msgstr "等待未签名的报价到期"
+
 msgid "The order was not sent."
 msgstr "委托未发送。"
 
@@ -6582,8 +6608,11 @@ msgstr "再按一次返回键退出钱包"
 msgid "Allow screenshots"
 msgstr "允许截屏"
 
-msgid "The 24 words and the password pages stay protected. While this is on, the wallet is also shown in the list of recent apps."
-msgstr "24 个助记词和密码页面仍受保护。开启期间，钱包也会显示在最近使用的应用列表中。"
+msgid "The 24 words and the password pages stay protected."
+msgstr "24 个助记词和密码页面仍受保护。"
+
+msgid "Links open in the system browser and use its network settings."
+msgstr "链接会在系统浏览器中打开，并使用浏览器的网络设置。"
 
 msgid "The screen could not be closed to screenshots. Close GrinSight and open it again."
 msgstr "无法阻止对屏幕截图。请关闭 GrinSight 后重新打开。"
@@ -6653,10 +6682,6 @@ msgstr "正在加入新区块：只需几秒。付款可照常准备和签名。
 #. runtime
 msgid "The block took longer than expected, so nothing was signed. Agree again."
 msgstr "区块加入耗时超出预期，因此未签名。请再次确认。"
-
-#. runtime
-msgid "This is a payment to yourself: there is nothing to get back, the money stays in this wallet either way. Taking it back signs one more payment of the same outputs, to yourself again: {} GRIN stay with you, and the fee is paid a second time - {} GRIN more. Do it only if you really have to, for example when this payment hangs and does not get into a block. Only one of the two can be in a block, and it may be the first one all the same. Take it back?"
-msgstr "这是一笔转给自己的付款：没有可收回的钱，资金无论如何都留在本钱包中。收回会用同样的输出再签名一笔转给自己的付款：您保留 {} GRIN，并且要再付一次手续费——额外 {} GRIN。只有在确实需要时才这样做，例如这笔付款卡住、迟迟不能进入区块。两笔付款只有一笔能纳入区块，而且仍可能是第一笔。要收回吗？"
 
 #. runtime
 msgid "You received {} GRIN"
@@ -6787,6 +6812,10 @@ msgid "Set the address by hand"
 msgstr "手动设置地址"
 
 #. runtime
+msgid "The invitation journal is full. Try again after an active invitation expires."
+msgstr "邀请记录已满。请在一份有效邀请过期后重试。"
+
+#. runtime
 msgid "The wallet is still looking for an address your contact can reach. Try again in a few seconds."
 msgstr "钱包仍在寻找联系人能连上的地址。请几秒后再试。"
 
@@ -6823,3 +6852,265 @@ msgstr "最多填写三个 STUN 服务器，格式为 host:port。"
 
 msgid "Receiving details"
 msgstr "收款信息"
+
+msgid "Payment history could not be refreshed."
+msgstr "无法刷新付款记录。"
+
+#. runtime
+msgid "Payment {} was already prepared. Check All operations before starting another one."
+msgstr "付款 {} 已准备好。开始另一笔付款前，请查看所有交易。"
+
+#. runtime
+msgid "The payment result is unknown. Check All operations before sending again."
+msgstr "付款结果未知。再次发送前，请查看所有交易。"
+
+#. runtime
+msgid "The wallet service stopped. Unlock again when it is ready."
+msgstr "钱包服务已停止。请在服务就绪后重新解锁钱包。"
+
+#. runtime
+msgid "The wallet could not save the setting. Check access to the wallet files. Incoming payments can still be approved manually."
+msgstr "钱包未能保存此设置。请检查钱包文件的访问权限。您仍可手动确认收款。"
+
+#. runtime
+msgid "The old bridge file could not be read. Choose a connection method to continue."
+msgstr "无法读取旧网桥文件。请选择连接方式以继续。"
+
+#. runtime
+msgid "Automatic receive could not be enabled"
+msgstr "无法启用自动收款"
+
+#. runtime
+msgid "Checking the saved ZeroRisk anchor at block {}."
+msgstr "正在第 {} 个区块验证已保存的 ZeroRisk 锚点。"
+
+#. runtime
+msgid "Waiting to open the verified ZeroRisk point."
+msgstr "正在等待打开已验证的 ZeroRisk 检查点。"
+
+msgid "Error report"
+msgstr "错误报告"
+
+msgid "Copy report"
+msgstr "复制报告"
+
+#. runtime
+msgid "Since {}"
+msgstr "首次出现：{}"
+
+#. runtime
+msgid "Last seen {}"
+msgstr "最近出现：{}"
+
+#. runtime
+msgid "Cleared {}"
+msgstr "告警结束：{}"
+
+#. runtime
+msgid "{} occurrences"
+msgstr "出现次数：{}"
+
+#. runtime
+msgid "Payment history could not be refreshed"
+msgstr "无法刷新付款记录"
+
+#. runtime
+msgid "Check All payments again after the wallet responds."
+msgstr "钱包恢复响应后，请再次查看“所有付款”。"
+
+#. runtime
+msgid "Contacts could not be refreshed"
+msgstr "无法刷新联系人列表"
+
+#. runtime
+msgid "Open Contacts again after the wallet responds."
+msgstr "钱包恢复响应后，请重新打开联系人列表。"
+
+#. runtime
+msgid "Payment preparation could not be confirmed"
+msgstr "无法确认付款是否已准备好"
+
+#. runtime
+msgid "Check All payments before starting another payment."
+msgstr "再次发起付款前，请先查看“所有付款”。"
+
+#. runtime
+msgid "Message submission could not be confirmed"
+msgstr "无法确认消息是否已提交"
+
+#. runtime
+msgid "Check the conversation before sending the message again."
+msgstr "重新发送消息前，请先查看聊天记录。"
+
+msgid "No errors to report."
+msgstr "没有需要报告的错误。"
+
+#. runtime
+msgid "Failed {}"
+msgstr "失败时间：{}"
+
+#. runtime
+msgid "Successful attempt {}"
+msgstr "尝试成功：{}"
+
+#. runtime
+msgid "Close the other wallet window, then choose Restart the wallet in Problems."
+msgstr "关闭另一个钱包窗口，然后在“问题”中选择“重新启动钱包”。"
+
+#. runtime
+msgid "The wallet retries automatically. Check the payment in All payments."
+msgstr "钱包会自动重试。请在“所有付款”中查看这笔付款。"
+
+#. runtime
+msgid "The wallet could not access the anchor files"
+msgstr "无法访问锚点文件"
+
+#. runtime
+msgid "The new archive could not be saved"
+msgstr "无法保存新存档"
+
+#. runtime
+msgid "Check free space and access to the wallet folder, then retry sync."
+msgstr "请检查可用空间及钱包文件夹的访问权限，然后重试同步。"
+
+#. runtime
+msgid "Last wallet window failure"
+msgstr "钱包窗口上次异常退出"
+
+#. runtime
+msgid "Relay refused the reply"
+msgstr "中继拒绝了回复"
+
+#. runtime
+msgid "Relay acknowledgement is missing"
+msgstr "尚未收到中继确认"
+
+#. runtime
+msgid "Payment text"
+msgstr "付款文本"
+
+msgid "Paste a GrinSight request, its reply, or a Slatepack"
+msgstr "粘贴 GrinSight 请求、回复或 Slatepack"
+
+msgid "Read payment text"
+msgstr "读取付款文本"
+
+#. runtime
+msgid "Add a wallet address to this contact or choose Slatepack."
+msgstr "请为此联系人添加钱包地址，或选择 Slatepack。"
+
+msgid "Send the request to this contact. They finish the payment after your reply."
+msgstr "请将请求发送给此联系人。收到您的回复后，对方即可完成付款。"
+
+msgid "Create request"
+msgstr "创建请求"
+
+msgid "Recipient address"
+msgstr "收款地址"
+
+#. runtime
+msgid "Send the payment text to the recipient, then paste their reply to sign."
+msgstr "将付款文本发送给收款人，再粘贴对方的回复以签名。"
+
+msgid "This request already has a payment. Check its status in Payments."
+msgstr "此请求已有一笔付款。请在交易记录中查看状态。"
+
+#. runtime
+msgid "Payment request"
+msgstr "付款请求"
+
+#. runtime
+msgid "Send this request to the payer. Paste their payment text in Receive."
+msgstr "将此请求发给付款人，在“接收”中粘贴对方返回的付款文本。"
+
+#. runtime
+msgid "Return this Slatepack to the payer. They sign and submit the payment."
+msgstr "将此 Slatepack 发回付款人，由付款人签名并提交。"
+
+msgid "Show saved payment text"
+msgstr "显示已保存的付款文本"
+
+msgid "Prepare payment"
+msgstr "准备付款"
+
+#. runtime
+msgid "This request names a different wallet."
+msgstr "此请求指定了另一个钱包。"
+
+#. runtime
+msgid "Your wallet address is listening on Tor."
+msgstr "您的钱包地址可以通过 Tor 接受连接。"
+
+#. runtime
+msgid "started"
+msgstr "已启动"
+
+#. runtime
+msgid "Tor has started. See the address and Nostr statuses for delivery."
+msgstr "Tor 已启动。请查看钱包地址和 Nostr 的状态以了解收发情况。"
+
+#. runtime
+msgid "Tor has started. See Problems for the affected service."
+msgstr "Tor 已启动。请在「问题」中查看受影响的服务。"
+
+#. runtime
+msgid "The message service is ready."
+msgstr "消息服务已就绪。"
+
+#. runtime
+msgid "Message delivery is hindered. See Problems for the cause."
+msgstr "消息投递受阻。请在「问题」中查看原因。"
+
+msgid "Request WebTunnel bridges at bridges.torproject.org. Paste one complete line per bridge, including url=https://…"
+msgstr "请在 bridges.torproject.org 获取 WebTunnel 网桥。每行粘贴一个完整网桥地址，包括 url=https://…"
+
+msgid "The Tor bridge helper (lyrebird) is missing from this build."
+msgstr "此版本缺少 Tor 网桥辅助程序 (lyrebird)。"
+
+#. runtime
+msgid "Line {}: paste a complete WebTunnel bridge with its HTTPS URL."
+msgstr "第 {} 行：请粘贴完整的 WebTunnel 网桥信息，包括 HTTPS 地址。"
+
+#. runtime
+msgid "The bridge list is too long. Use fewer bridges."
+msgstr "网桥列表过长。请减少网桥数量。"
+
+msgid "Get a fresh WebTunnel or obfs4 bridge at bridges.torproject.org or from @GetBridgesBot on Telegram. Paste the full bridge line and check again."
+msgstr "前往 bridges.torproject.org 或在 Telegram 中向 @GetBridgesBot 获取新的 WebTunnel 或 obfs4 网桥。粘贴完整的网桥配置行，然后重新检查。"
+
+msgid "Enter a new bridge…"
+msgstr "输入新网桥…"
+
+msgid "Grin can sync. Nostr delivery is unverified. Check your Nostr relays or try a fresh bridge."
+msgstr "Grin 可以同步。Nostr 投递尚未验证。请检查 Nostr 中继或尝试新的网桥。"
+
+msgid "The Tor connection check failed."
+msgstr "Tor 连接检查失败。"
+
+#. runtime
+msgid "Checking {} again for stability"
+msgstr "正在重新检查 {} 的稳定性"
+
+#. runtime
+msgid "Tor via {} · Grin confirmed twice; no Nostr relay confirmed twice"
+msgstr "Tor 经由 {} · Grin 已响应两次。没有 Nostr 中继响应两次。"
+
+#. runtime
+msgid "No Tor route passed both Grin checks."
+msgstr "没有 Tor 路径通过两次 Grin 检查。"
+
+#. runtime
+msgid "The ZeroRisk anchor is at block {}. Saved headers start at block {}. Load a newer verified point that overlaps these headers."
+msgstr "ZeroRisk 锚点位于区块 {}。已保存的区块头从区块 {} 开始。请加载与这些区块头有重叠的较新已验证检查点。"
+
+#. runtime
+msgid "The Tor bridge program could not start on this device."
+msgstr "无法在此设备上启动 Tor 网桥程序。"
+
+#. runtime
+msgid "Checking headers up to the saved ZeroRisk anchor. Block {} of {}."
+msgstr "正在验证区块头，直到已保存的 ZeroRisk 锚点。当前区块 {}，目标区块 {}。"
+
+#. runtime
+msgid "Could not open the verified ZeroRisk point. Check access to the files or restore the point file."
+msgstr "无法打开已验证的 ZeroRisk 检查点。请检查文件访问权限或恢复检查点文件。"

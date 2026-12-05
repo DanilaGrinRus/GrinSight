@@ -199,10 +199,58 @@ fn real_hosts_exchange_chat_on_a_loopback_relay() -> TestResult {
         .arg("--relay").arg(&relay.url).status().checked()?;
     assert!(status.success(), "host-to-host chat did not complete");
     let stored = relay.stored()?;
-    assert_eq!(stored.len(), 2);
+    // Two ordinary messages, then six comparison words and the acknowledgement.
+    let distinct: std::collections::HashSet<_> = stored.iter().map(|event| event.id).collect();
+    assert_eq!(distinct.len(), 9);
     assert!(stored.iter().all(|event| event.kind == nostr_sdk::Kind::GiftWrap && event.verify().is_ok()));
     Ok(())
 }
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires the compiled host integration test with the test-chain feature"]
+async fn funded_payments_confirm_through_two_hosts_directly_and_over_socks5() -> TestResult {
+    let test_bin = std::env::var_os("GRINSIGHT_AUDIT_HOST_TEST").checked()?;
+    for proxied in [false, true] {
+        let relay = Relay::start()?;
+        let (proxy, connections, proxy_task) = loopback_socks5(&relay).await?;
+        let mut test = std::process::Command::new(&test_bin);
+        test.args(["--exact", "funded_contact_uses_the_real_mailbox_and_confirms_both_wallets", "--ignored", "--nocapture"])
+            .env("GRINSIGHT_AUDIT_MAILBOX", env!("CARGO_BIN_EXE_fly-mailbox"))
+            .env("GRINSIGHT_AUDIT_RELAY", &relay.url)
+            .env_remove("GRINSIGHT_AUDIT_SOCKS_PORT");
+        if proxied {
+            test.env("GRINSIGHT_AUDIT_SOCKS_PORT", proxy.port().to_string());
+        }
+        assert!(test.status().checked()?.success(), "funded transfer failed (SOCKS5={proxied})");
+        assert_eq!(connections.load(Ordering::SeqCst) > 0, proxied);
+        let events = relay.stored()?;
+        let distinct: std::collections::HashSet<_> = events.iter().map(|event| event.id).collect();
+        assert_eq!(distinct.len(), 2, "one payment request and one reply");
+        assert!(events.iter().all(|event| event.kind == nostr_sdk::Kind::GiftWrap && event.verify().is_ok()));
+        println!("SOCKS5={proxied}: two signed envelopes, one posted transaction, confirmed by both synthetic wallets");
+        proxy_task.abort();
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "requires run_glaux_udp_netns.sh and the funded host integration binary"]
+fn signed_signals_establish_the_udp_route_for_a_funded_contact_payment() -> TestResult {
+    let relay = Relay::start()?;
+    let status = std::process::Command::new(std::env::var_os("GRINSIGHT_AUDIT_HOST_TEST").checked()?)
+        .args(["--ignored", "--exact", "glaux_udp::automatic_glaux_contact_confirms_over_udp_when_tcp_is_blocked", "--nocapture"])
+        .env("GRINSIGHT_AUDIT_SIGNAL_RELAY", &relay.url)
+        .env("GRINSIGHT_AUDIT_MAILBOX", env!("CARGO_BIN_EXE_fly-mailbox"))
+        .status().checked()?;
+    assert!(status.success());
+    let events = relay.stored()?;
+    let distinct: std::collections::HashSet<_> = events.iter().map(|event| event.id).collect();
+    assert!(distinct.len() >= 4, "missing offers or answers for one of the two UDP connections");
+    assert!(events.iter().all(|event| event.kind == nostr_sdk::Kind::GiftWrap && event.verify().is_ok()));
+    println!("GlauxMail Nostr signalling: {} distinct signed encrypted events", distinct.len());
+    Ok(())
+}
+
 /// An address where nothing listens, and how often it was tried.
 const NOBODY: &str = "ws://127.0.0.1:1";
 static KNOCKS: AtomicU32 = AtomicU32::new(0);

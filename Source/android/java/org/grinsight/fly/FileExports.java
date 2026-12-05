@@ -2,9 +2,16 @@ package org.grinsight.fly;
 
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
+import android.content.ComponentName;
+import android.content.ContentResolver;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ProviderInfo;
+import android.content.pm.ResolveInfo;
 import android.net.Uri;
 import android.os.FileObserver;
+import android.os.Process;
+import android.provider.DocumentsContract;
 import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -30,7 +37,7 @@ final class FileExports {
     private final Activity activity;
     private final File files;
     private FileObserver observer;
-    private boolean asking;
+    private byte[] pending;
 
     FileExports(Activity activity) {
         this.activity = activity;
@@ -51,7 +58,7 @@ final class FileExports {
         };
         observer.startWatching();
         // a request left while the activity was away
-        if (Files.exists(slot(ASK)) && !asking) ask(observer);
+        if (Files.exists(slot(ASK)) && pending == null) ask(observer);
     }
 
     void pause() {
@@ -60,7 +67,7 @@ final class FileExports {
     }
 
     private void ask(FileObserver sender) {
-        if (observer != sender || asking || activity.isFinishing() || activity.isDestroyed()) return;
+        if (observer != sender || pending != null || activity.isFinishing() || activity.isDestroyed()) return;
         List<String> lines;
         try {
             if (Files.size(slot(ASK)) > 512) { finish("failed"); return; }
@@ -79,22 +86,38 @@ final class FileExports {
         create.addCategory(Intent.CATEGORY_OPENABLE);
         create.setType(lines.get(1));
         create.putExtra(Intent.EXTRA_TITLE, lines.get(0));
+        PackageManager packages = activity.getPackageManager();
+        List<ResolveInfo> pickers = packages.queryIntentActivities(
+                create, PackageManager.MATCH_DEFAULT_ONLY | PackageManager.MATCH_SYSTEM_ONLY);
+        if (pickers.isEmpty() || pickers.get(0).activityInfo == null) { finish("failed"); return; }
+        ResolveInfo picker = pickers.get(0);
+        create.setComponent(new ComponentName(picker.activityInfo.packageName, picker.activityInfo.name));
         try {
-            asking = true;
+            try (java.io.InputStream source = Files.newInputStream(slot(CONTENT));
+                 java.io.ByteArrayOutputStream snapshot = new java.io.ByteArrayOutputStream()) {
+                byte[] chunk = new byte[8192];
+                int count;
+                while ((count = source.read(chunk)) != -1) {
+                    if (snapshot.size() + count > MAX_BYTES) { finish("failed"); return; }
+                    snapshot.write(chunk, 0, count);
+                }
+                pending = snapshot.toByteArray();
+            }
             activity.startActivityForResult(create, REQUEST);
-        } catch (ActivityNotFoundException none) {
-            asking = false;
+        } catch (ActivityNotFoundException | SecurityException | IOException unavailable) {
+            pending = null;
             finish("failed");
         }
     }
 
     void result(int code, Intent data) {
-        asking = false;
+        byte[] bytes = pending;
+        pending = null;
+        if (bytes == null) return;
         Uri place = code == Activity.RESULT_OK && data != null ? data.getData() : null;
         if (place == null) { finish("cancelled"); return; }
         try {
-            if (Files.size(slot(CONTENT)) > MAX_BYTES) { finish("failed"); return; }
-            byte[] bytes = Files.readAllBytes(slot(CONTENT));
+            if (!mayWrite(data, place)) { finish("failed"); return; }
             try (OutputStream out = activity.getContentResolver().openOutputStream(place, "wt")) {
                 if (out == null) { finish("failed"); return; }
                 out.write(bytes);
@@ -103,6 +126,17 @@ final class FileExports {
         } catch (IOException | SecurityException | IllegalArgumentException failed) {
             finish("failed");
         }
+    }
+
+    private boolean mayWrite(Intent data, Uri place) {
+        int grant = Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
+        if (!ContentResolver.SCHEME_CONTENT.equals(place.getScheme()) || place.getAuthority() == null
+                || (data.getFlags() & grant) == 0
+                || activity.checkUriPermission(place, Process.myPid(), Process.myUid(), grant)
+                        != PackageManager.PERMISSION_GRANTED) return false;
+        ProviderInfo provider = activity.getPackageManager().resolveContentProvider(place.getAuthority(), 0);
+        return provider != null && !activity.getPackageName().equals(provider.packageName)
+                && DocumentsContract.isDocumentUri(activity, place);
     }
 
     private void finish(String word) {

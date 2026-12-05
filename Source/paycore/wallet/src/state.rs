@@ -105,6 +105,12 @@ fn discard_old_context<'de, D: serde::Deserializer<'de>>(reader: D) -> Result<()
 #[serde(deny_unknown_fields)]
 pub(crate) struct SendRec {
     pub op: OpId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request: Option<crate::request::Binding>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub intent_digest: Option<[u8; 32]>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub receipt_seen: bool,
     pub slate_id: SlateId,
     pub s1: Vec<u8>,
     #[serde(default, rename = "ctx", deserialize_with = "discard_old_context", skip_serializing)]
@@ -120,6 +126,9 @@ pub(crate) struct SendRec {
     #[serde(default)]
     pub binding_interrupted: bool,
     pub replaces: Option<OpId>,
+    /// Local self-payment spending exactly the inputs of a signed invoice.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub invoice_return: bool,
     pub branch: u32,
     pub index: u32,
     pub locked: bool,
@@ -196,6 +205,8 @@ pub(crate) struct DeliveryRec {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct DraftRec {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<[u8; 32]>,
     pub slate_id: SlateId,
     pub s1_fp: Vec<u8>,
     /// K200: the sender's request as it came, kept to be shown again.
@@ -407,6 +418,7 @@ pub(crate) enum Event {
         key: Vec<u8>,
         on: bool,
     },
+    ReceiptSeen { op: OpId },
     /// K198: the owner's agreement to the direct way for one signed payment.
     Direct {
         op: OpId,
@@ -809,7 +821,7 @@ impl State {
     }
 
     pub(crate) fn has_unfinished_session(&self) -> bool {
-        self.sends.values().any(|s| s.armed.is_none() && !s.cancelled && !s.locked)
+        self.sends.values().any(|s| !s.cancelled && (s.armed.is_none() && !s.locked || s.invoice_return && s.fin.is_none()))
             || self.drafts.values().any(|d| d.invoice.is_some() && d.armed.is_none() && !d.abandoned && !d.session_expired)
     }
 
@@ -898,44 +910,20 @@ impl State {
     }
 
     pub(crate) fn any_contested(&self) -> bool {
-        // K197: a payment whose inputs went to the owner's own replacement
-        // of it, now in a block, is no question to the owner any more
-        self.sends
-            .values()
-            .any(|s| Self::in_flight(s) && s.conflict_height.is_some() && !self.sends.values().any(|x| x.replaces == Some(s.op) && x.kernel_height.is_some()))
+        self.sends.values().filter(|s| Self::in_flight(s) && s.conflict_height.is_some()).any(|s| {
+            // Either half of a replacement can win. Its confirmed kernel explains
+            // the other half's conflict until a rollback removes that evidence.
+            let original_confirmed = s.replaces.and_then(|op| self.sends.get(&hex(&op)))
+                .is_some_and(|original| original.kernel_height.is_some() && original.inputs == s.inputs);
+            let replacement_confirmed = self.sends.values()
+                .any(|other| other.replaces == Some(s.op) && other.kernel_height.is_some());
+            !(original_confirmed || replacement_confirmed)
+        })
     }
 
     /// K197: the payment under way that replaces this one, if there is one.
     pub(crate) fn replaced_by(&self, op: &OpId) -> Option<OpId> {
         self.sends.values().find(|x| Self::in_flight(x) && x.replaces == Some(*op)).map(|x| x.op)
-    }
-
-    /// K197: what taking a signed payment back would spend and come to:
-    /// all the inputs of the payment, the amount of the one output the
-    /// wallet makes for itself, the fee. The payment has to be signed, in
-    /// no block, not the payment of an invoice, and not being taken back
-    /// already.
-    pub(crate) fn take_back_plan(&self, op: &OpId) -> Result<(Vec<[u8; 33]>, u64, u64), CoreError> {
-        let s = self.sends.get(&hex(op)).ok_or(CoreError::NotFound)?;
-        if self.send_status(op) != Some(SendStatus::Finalized) {
-            return Err(CoreError::Refused("only a signed payment that is in no block can be taken back"));
-        }
-        if s.invoice {
-            return Err(CoreError::Refused("the payment of an invoice is not taken back"));
-        }
-        if self.replaced_by(op).is_some() {
-            return Err(CoreError::Refused("this payment is being taken back already"));
-        }
-        let mut commits = Vec::new();
-        let mut total = 0u64;
-        for c in &s.inputs {
-            let o = self.outputs.get(&hex(c)).filter(|o| o.spent.is_none()).ok_or(CoreError::Refused("an input of the payment is spent already"))?;
-            total = total.checked_add(o.value).ok_or(CoreError::Build)?;
-            commits.push(arr33(c)?);
-        }
-        let fee = grin_core::libtx::tx_fee(commits.len(), 1, 1);
-        let amount = total.checked_sub(fee).filter(|left| *left > 0).ok_or(CoreError::Refused("the payment would not pay the fee of taking it back"))?;
-        Ok((commits, amount, fee))
     }
 
     pub(crate) fn open_drafts(&self) -> usize {
@@ -1093,9 +1081,7 @@ impl State {
     /// word for this payment (`spend_kept`). Nothing is added to them and
     /// none is left out: if they do not cover the amount and its fee, the
     /// payment is refused.
-    /// K197: `held_by` - the payment being taken back, whose outputs these
-    /// are: held by it, they can be chosen all the same.
-    pub(crate) fn select_chosen(&self, target: SpendTarget, chosen: &[[u8; 33]], spend_kept: bool, maturity: u64, held_by: Option<&OpId>, expired: Option<&OpId>) -> Result<(u64, Picked), CoreError> {
+    pub(crate) fn select_chosen(&self, target: SpendTarget, chosen: &[[u8; 33]], spend_kept: bool, maturity: u64, expired: Option<&OpId>) -> Result<(u64, Picked), CoreError> {
         if chosen.is_empty() {
             return Err(CoreError::Refused("no output is chosen"));
         }
@@ -1105,7 +1091,7 @@ impl State {
                 return Err(CoreError::Refused("an output is chosen twice"));
             }
             let o = self.outputs.get(&hex(commit)).filter(|o| o.spent.is_none()).ok_or(CoreError::Refused("a chosen output is not an unspent output of this wallet"))?;
-            if !self.mature(o, maturity) || self.reserved_by_except(&o.commit, expired).is_some_and(|holder| Some(&holder.op) != held_by) {
+            if !self.mature(o, maturity) || self.reserved_by_except(&o.commit, expired).is_some() {
                 return Err(CoreError::Refused("a chosen output cannot be spent now"));
             }
             if self.is_kept(&o.commit) && !spend_kept {
@@ -1371,6 +1357,22 @@ impl State {
                 Ok(())
             }
             Event::SigningSessionEnded => {
+                // A partial local return has no result that this session can
+                // deliver. The signed invoice continues to hold every input,
+                // including if a previously observed block is rolled back.
+                for s in self.sends.values_mut().filter(|s| s.invoice_return && s.fin.is_none() && !s.cancelled) {
+                    // A local reply with no delivered transaction must not use
+                    // a receive slot forever. Preserve it if the guard found
+                    // a rollback: a lost transaction may still be observed.
+                    if !s.locked {
+                        if let Some(draft) = self.drafts.get_mut(&hex(&s.slate_id)).filter(|d| !d.bound) {
+                            draft.abandoned = true;
+                            draft.s1.clear();
+                        }
+                    }
+                    s.released = s.armed.is_some() || s.locked;
+                    s.cancelled = true;
+                }
                 for s in self.sends.values_mut().filter(|s| s.armed.is_none() && !s.cancelled && !s.locked) {
                     s.locked = true;
                     s.session_expired = true;
@@ -1381,8 +1383,19 @@ impl State {
                 Ok(())
             }
             Event::Prepared(rec) => {
+                if rec.request.as_ref().is_some_and(|req| self.sends.values().any(|s| s.request.as_ref().is_some_and(|other| other.id == req.id))) {
+                    return Err(CoreError::Conflict);
+                }
                 let key = hex(&rec.op);
-                if self.sends.contains_key(&key)
+                if rec.invoice_return {
+                    let parent = rec.replaces.and_then(|op| self.sends.get(&hex(&op))).ok_or(CoreError::Corrupt)?;
+                    if !parent.invoice || parent.fin.is_none() || parent.inputs.is_empty()
+                        || rec.inputs != parent.inputs || rec.change.is_some() || rec.late || rec.delivery.is_some()
+                    {
+                        return Err(CoreError::Corrupt);
+                    }
+                }
+                if self.sends.contains_key(&key) || rec.receipt_seen
                     || rec.armed.is_some()
                     || rec.fin.is_some()
                     || rec.cancelled
@@ -1753,6 +1766,7 @@ impl State {
                 let key = hex(&rec.op);
                 if self.sends.contains_key(&key)
                     || !rec.invoice
+                    || rec.invoice_return
                     || rec.armed.is_none()
                     || rec.fin.is_none()
                 {
@@ -1807,6 +1821,9 @@ impl State {
                 Ok(())
             }
             Event::Draft(rec) => {
+                if rec.request_id.is_some_and(|id| self.drafts.values().any(|d| d.request_id == Some(id))) {
+                    return Err(CoreError::Conflict);
+                }
                 let key = hex(&rec.slate_id);
                 if self.drafts.contains_key(&key) {
                     return Err(CoreError::Conflict);
@@ -1831,6 +1848,12 @@ impl State {
                 d.abandoned = true;
                 // K200: what was given up is not kept
                 d.s1.clear();
+                Ok(())
+            }
+            Event::ReceiptSeen { op } => {
+                let rec = self.sends.get_mut(&hex(op)).ok_or(CoreError::NotFound)?;
+                if rec.intent_digest.is_none() { return Err(CoreError::Corrupt); }
+                rec.receipt_seen = true;
                 Ok(())
             }
             Event::Direct { op } => {
@@ -2563,6 +2586,9 @@ mod tests {
 
     fn send(op: u8, late: bool, inputs: Vec<Vec<u8>>, amount: u64, fee: u64) -> SendRec {
         SendRec {
+            request: None,
+            intent_digest: None,
+            receipt_seen: false,
             op: [op; 16],
             slate_id: [op; 16],
             s1: Vec::new(),
@@ -2575,6 +2601,7 @@ mod tests {
             r_height: 1,
             binding_interrupted: false,
             replaces: None,
+            invoice_return: false,
             branch: 0,
             index: 0,
             locked: false,

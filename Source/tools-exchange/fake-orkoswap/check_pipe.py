@@ -62,7 +62,11 @@ def check(helper, scratch):
                         session.get("kind"), session.get("code"), server.requests,
                     )
                     balance = request(process, "balances")
-                    assert balance == {"kind": "balances", "assets": {"BTC": "0.0005", "GRIN": "12"}}
+                    assert balance == {
+                        "kind": "balances",
+                        "assets": {"BTC": "0.0005", "GRIN": "12"},
+                        "available": {"BTC": "0.0005", "GRIN": "10"},
+                    }, balance
                     packet = "BEGINSLATEPACK. synthetic ENDSLATEPACK."
                     answer = request(process, "deposit", amount="2", slatepack=packet)
                     assert answer == {"kind": "deposit_answer", "amount": "2", "slatepack": packet}
@@ -93,7 +97,11 @@ def check(helper, scratch):
                     assert refused == {"kind": "error", "code": "invalid"}
                     assert server.requests.count(("POST", "/grin/withdraw/finish")) == 1
                     leave = request(process, "logout")
-                    assert leave == {"kind": "session", "active": False}
+                    assert leave == {"kind": "acknowledged"}
+                    assert not server.session_live
+                    requests_after_logout = len(server.requests)
+                    assert request(process, "balances") == {"kind": "error", "code": "session_expired"}
+                    assert len(server.requests) == requests_after_logout
                     process.stdin.close()
                     assert process.wait(timeout=5) == 0
                     assert not process.stderr.read()

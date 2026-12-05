@@ -30,7 +30,7 @@ thread_local! {
 pub(crate) struct Slot {
     pub number: u32,
     /// `main` or `test`, as its profile file says in the clear.
-    pub network: String,
+    pub network: Option<String>,
 }
 
 /// The profile folder of wallet `number`, counted from one.
@@ -46,6 +46,9 @@ pub(crate) fn folder(first: &Path, number: u32) -> Option<PathBuf> {
 }
 
 fn network_of(profile: &Path) -> Option<String> {
+    if !std::fs::symlink_metadata(profile).ok()?.is_dir() {
+        return None;
+    }
     let file = profile.join("profile.json");
     let meta = std::fs::symlink_metadata(&file).ok()?;
     if !meta.is_file() || meta.len() > 8 * 1024 {
@@ -53,19 +56,42 @@ fn network_of(profile: &Path) -> Option<String> {
     }
     let text = std::fs::read_to_string(file).ok()?;
     let value: serde_json::Value = serde_json::from_str(&text).ok()?;
-    Some(value.get("network").and_then(serde_json::Value::as_str).unwrap_or("main").to_owned())
+    let object = value.as_object()?;
+    if object.get("format")?.as_str()? != "grinsight-fly-profile" {
+        return None;
+    }
+    match object.get("network") {
+        None => Some("main".into()),
+        Some(value) => match value.as_str()? {
+            network @ ("main" | "test") => Some(network.to_owned()),
+            _ => None,
+        },
+    }
+}
+
+/// Only a missing or empty directory is available for a new wallet. A
+/// journal without its profile.json still belongs to the existing wallet.
+fn vacant(profile: &Path) -> bool {
+    match std::fs::symlink_metadata(profile) {
+        Err(error) => error.kind() == std::io::ErrorKind::NotFound,
+        Ok(meta) if meta.is_dir() => std::fs::read_dir(profile).is_ok_and(|mut entries| entries.next().is_none()),
+        Ok(_) => false,
+    }
 }
 
 /// The wallets that exist, in order.
 pub(crate) fn list(first: &Path) -> Vec<Slot> {
     (1..=MOST)
-        .filter_map(|number| Some(Slot { number, network: network_of(&folder(first, number)?)? }))
+        .filter_map(|number| {
+            let path = folder(first, number)?;
+            (!vacant(&path)).then(|| Slot { number, network: network_of(&path) })
+        })
         .collect()
 }
 
 /// The lowest number no wallet has yet.
 pub(crate) fn free(first: &Path) -> Option<u32> {
-    (1..=MOST).find(|number| folder(first, *number).is_some_and(|dir| network_of(&dir).is_none()))
+    (1..=MOST).find(|number| folder(first, *number).is_some_and(|dir| vacant(&dir)))
 }
 
 /// The number written down; the first wallet when nothing usable is.
@@ -101,15 +127,24 @@ pub(crate) fn point(host_args: &mut [String], profile: &Path) -> bool {
     true
 }
 
-/// At start: remember where the first wallet lives and open the chosen one.
-pub(crate) fn apply(host_args: &mut [String]) {
+/// Remember the slot base. Apply the saved slot only to a default launch;
+/// an explicit profile already identifies the wallet the owner selected.
+pub(crate) fn apply(host_args: &mut [String], use_saved: bool) {
     let first = host_args.windows(2).find_map(|pair| match pair {
         [name, value] if name == "--profile" => Some(PathBuf::from(value)),
         _ => None,
     });
-    let Some(first) = first else { return };
-    if let Some(profile) = folder(&first, chosen(&first)) {
-        point(host_args, &profile);
+    let Some(mut first) = first else { return };
+    if use_saved {
+        if let Some(profile) = folder(&first, chosen(&first)) {
+            point(host_args, &profile);
+        }
+    } else if let Some(number) = first.file_name().and_then(|s| s.to_str())
+        .and_then(|s| s.strip_prefix("profile-")).and_then(|s| s.parse::<u32>().ok()) {
+        let base = first.with_file_name("profile");
+        if folder(&base, number).as_ref() == Some(&first) {
+            first = base;
+        }
     }
     FIRST.with(|kept| *kept.borrow_mut() = Some(first));
 }
@@ -128,6 +163,20 @@ mod tests {
         std::fs::write(dir.join("profile.json"), format!("{{\"format\":\"grinsight-fly-profile\",\"network\":\"{network}\"}}"))
     }
 
+    #[test]
+    fn network_label_requires_a_wallet_profile() -> std::io::Result<()> {
+        let temp = tempfile::tempdir()?;
+        let first = temp.path().join("profile");
+        std::fs::create_dir(&first)?;
+        let file = first.join("profile.json");
+        std::fs::write(&file, br#"{"format":"other","network":"test"}"#)?;
+        assert_eq!(list(&first), vec![Slot { number: 1, network: None }]);
+        assert_eq!(free(&first), Some(2));
+        std::fs::write(file, br#"{"format":"grinsight-fly-profile"}"#)?;
+        assert_eq!(network_of(&first).as_deref(), Some("main"));
+        Ok(())
+    }
+
     /// The first wallet stays where it was; the others are its neighbours.
     /// A folder without a profile file is not a wallet, and its number is free.
     #[test]
@@ -144,13 +193,14 @@ mod tests {
         make(&first, "main")?;
         make(&root.path().join("profile-3"), "test")?;
         std::fs::create_dir(root.path().join("profile-2"))?;
-        assert_eq!(list(&first), vec![Slot { number: 1, network: "main".into() }, Slot { number: 3, network: "test".into() }]);
+        assert_eq!(list(&first), vec![Slot { number: 1, network: Some("main".into()) }, Slot { number: 3, network: Some("test".into()) }]);
         assert_eq!(free(&first), Some(2));
         // something large or broken under the name is not read as a wallet
         std::fs::write(root.path().join("profile-2").join("profile.json"), vec![b'x'; 9000])?;
-        assert_eq!(free(&first), Some(2));
+        assert_eq!(free(&first), Some(4));
         std::fs::write(root.path().join("profile-2").join("profile.json"), "not json")?;
-        assert_eq!(list(&first).len(), 2);
+        assert_eq!(list(&first).get(1), Some(&Slot { number: 2, network: None }));
+        assert_eq!(free(&first), Some(4));
         Ok(())
     }
 
@@ -175,11 +225,18 @@ mod tests {
 
         // at start the arguments of the wallet process get the chosen folder
         let mut args = vec!["--guard-dir".to_owned(), "g".to_owned(), "--profile".to_owned(), first.to_string_lossy().into_owned()];
-        apply(&mut args);
+        let mut explicit = args.clone();
+        apply(&mut explicit, false);
+        assert_eq!(explicit.last().map(Path::new), Some(first.as_path()));
+        *explicit.last_mut().ok_or("missing profile argument")? = first.with_file_name("profile-2").to_string_lossy().into_owned();
+        apply(&mut explicit, false);
+        assert_eq!(super::first().as_deref(), Some(first.as_path()));
+        assert_eq!(explicit.last().map(Path::new), Some(first.with_file_name("profile-2").as_path()));
+        apply(&mut args, true);
         assert_eq!(args.last().map(String::as_str), Some(root.path().join("profile-2").to_string_lossy().as_ref()));
         assert_eq!(super::first(), Some(first));
         let mut none = vec!["--guard-dir".to_owned(), "g".to_owned()];
-        apply(&mut none);
+        apply(&mut none, true);
         assert_eq!(none, ["--guard-dir", "g"]);
         Ok(())
     }

@@ -7,6 +7,7 @@
 use crate::glaux_transport::Signal;
 use bip32::secp256k1::{elliptic_curve::sec1::ToEncodedPoint, SecretKey};
 use fly_paycore_bridge::ports::{Envelope, Mailbox, Published, TransportSpec};
+use fly_paycore_mailbox::MESSAGE_PREFIX;
 use hkdf::Hkdf;
 use sha2::Sha256;
 use std::net::SocketAddr;
@@ -67,13 +68,14 @@ pub(crate) fn encode(signal: &Signal, time: u64) -> String {
         Signal::Offer { session, outside, .. } => ("offer", session, outside),
         Signal::Answer { session, outside, .. } => ("answer", session, outside),
     };
-    format!("{PREFIX} {kind} {} {outside} {time}", hex(session))
+    // The dedicated signal identity sends control messages on the chat relay.
+    format!("{MESSAGE_PREFIX}{PREFIX} {kind} {} {outside} {time}", hex(session))
 }
 
 /// What a contact's signal says: whether it is an offer, the session and
 /// the contact's outside address. `None` for anything else or stale.
 pub(crate) fn decode(text: &str, now: u64) -> Option<(bool, [u8; 16], SocketAddr)> {
-    let mut words = text.split(' ');
+    let mut words = text.strip_prefix(MESSAGE_PREFIX)?.split(' ');
     if words.next()? != PREFIX {
         return None;
     }
@@ -170,15 +172,19 @@ mod tests {
     }
 
     #[test]
-    fn signals_say_what_they_mean_and_stale_ones_are_ignored() {
+    fn signals_say_what_they_mean_and_stale_ones_are_ignored() -> crate::checked::TestResult {
+        use crate::checked::Checked;
         let outside = SocketAddr::from(([203, 0, 113, 7], 41000));
         let offer = Signal::Offer { to: [1; 32], session: [7; 16], outside };
         let text = encode(&offer, 1_000_000);
+        let body = text.strip_prefix(MESSAGE_PREFIX).checked()?;
+        assert_eq!(decode(body, 1_000_000), None);
         assert_eq!(decode(&text, 1_000_100), Some((true, [7; 16], outside)));
         assert_eq!(decode(&text, 1_000_000u64.saturating_add(FRESH).saturating_add(1)), None);
         let answer = encode(&Signal::Answer { to: [1; 32], session: [8; 16], outside }, 5);
         assert_eq!(decode(&answer, 5), Some((false, [8; 16], outside)));
         assert_eq!(decode(&format!("{answer} extra"), 5), None);
         assert_eq!(decode("hello", 5), None);
+        Ok(())
     }
 }

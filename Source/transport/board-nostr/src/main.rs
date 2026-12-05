@@ -9,10 +9,13 @@ mod listing;
 #[cfg(test)]
 mod tests;
 
+#[cfg(all(feature = "loopback-test", not(debug_assertions)))]
+compile_error!("The board loopback test transport requires a debug build");
+
 use fly_nostr_research::nostr::{tor_transport, verified_unwrap::unwrap_verified_sender};
 use fly_paycore_board_pipe::{
     Config, Delivery, Edit, ErrorCode, Key, Listing, Message, MessageKind, Request, Response, Route,
-    MAX_EVENT, MAX_FEED, PAGE_SIZE, WIDE_SECS,
+    MAX_EVENT, MAX_FEED, PAGE_SIZE, REPLY_WINDOW, WIDE_SECS,
 };
 use nostr_sdk::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -29,7 +32,6 @@ const LOOK_BUDGET: Duration = Duration::from_secs(5);
 const WRITE_BUDGET: Duration = Duration::from_secs(7);
 const MAX_REPLY: usize = 4096;
 const MAX_RELAYS: usize = 16;
-const REPLY_WINDOW: u64 = 7 * 86_400;
 
 #[derive(Deserialize)]
 struct Record {
@@ -133,6 +135,10 @@ impl Board {
         let record = Event::from_json(&config.identity.record).map_err(|_| "board_record")?;
         let data = check_record(&config, &record).ok_or("board_record")?;
         let coordinate = format!("30078:{}:{}", config.identity.public_key, config.identity.identifier);
+        #[cfg(feature = "loopback-test")]
+        if config.route != Route::Direct || config.identity.identifier != "grinsight-board-test" {
+            return Err("board_test_route");
+        }
         let mut relays = configured_relays(&config);
         let tor = match &config.route {
             Route::Tor { bridges } => {
@@ -149,6 +155,14 @@ impl Board {
         if relays.is_empty() || relays.len() > MAX_RELAYS {
             return Err("board_relays");
         }
+        // Exercise the regular SDK and host pipe while keeping every test connection on loopback.
+        #[cfg(feature = "loopback-test")]
+        let relays = {
+            let executable = std::env::current_exe().map_err(|_| "board_test_port")?;
+            let port = std::fs::read_to_string(executable.with_file_name("board-test-port")).ok()
+                .and_then(|raw| raw.trim().parse::<std::num::NonZeroU16>().ok()).ok_or("board_test_port")?;
+            vec![format!("ws://127.0.0.1:{port}")]
+        };
         let read = client(tor.as_ref());
         let interact = client(tor.as_ref());
         Self::add_relays(&read, &interact, &relays).await;
@@ -213,9 +227,22 @@ impl Board {
             self.refresh_record().await;
             let now = Timestamp::now().as_secs();
             let filter = feed_filter(&self.config.route, &self.coordinate, others, now);
-            let Ok(events) = self.read.fetch_events(filter, LOOK_BUDGET).await else {
-                return error(ErrorCode::Unavailable);
-            };
+            // A pool fetch discards individual relay failures. At least one relay
+            // must complete its subscription before an empty feed is authoritative.
+            let mut reads = tokio::task::JoinSet::new();
+            for relay in self.read.relays().await.into_values() {
+                let query = filter.clone();
+                reads.spawn(read_relay_feed(relay, query));
+            }
+            let mut events = Events::new(&filter);
+            let mut completed = false;
+            while let Some(result) = reads.join_next().await {
+                if let Ok(Some(page)) = result {
+                    completed = true;
+                    for event in page { events.insert(event); }
+                }
+            }
+            if !completed { return error(ErrorCode::Unavailable); }
             self.pages = collect_listings(events.into_iter(), &self.coordinate, others, now);
             self.page_others = others;
         }
@@ -232,7 +259,8 @@ impl Board {
         let ListingEdit { edit,key,identifier,draft,locale,published_at,previous } = update;
         let Some(keys) = keys(&key) else { return error(ErrorCode::BadRequest) };
         let now = Timestamp::now().as_secs();
-        let Some(at) = listing_timestamp(edit, now, previous) else { return error(ErrorCode::BadRequest) };
+        let event_time = if edit == Edit::Publish { published_at.unwrap_or(now) } else { now };
+        let Some(at) = listing_timestamp(edit, event_time, previous) else { return error(ErrorCode::BadRequest) };
         let Some(event) = listing::build(listing::Publication {
             key: &keys, identifier: &identifier, coordinate: &self.coordinate, draft: &draft,
             locale: &locale, created_at: at, published_at: published_at.unwrap_or(now),
@@ -258,22 +286,33 @@ impl Board {
         Response::Published { status, deletion, listing: view }
     }
 
-    async fn reply(&mut self, key: Key, recipient: String, listing: String, message: Message) -> Response {
+    async fn prepare_reply(key: Key, recipient: String, listing: String, message: Message, ticket: String) -> Response {
         let Some(keys) = keys(&key) else { return error(ErrorCode::BadRequest) };
         let Ok(recipient) = PublicKey::from_hex(&recipient) else { return error(ErrorCode::BadRequest) };
-        if recipient == keys.public_key() || !hash(&listing) || !valid_message(&message) {
+        if recipient == keys.public_key() || !hash(&listing) || !valid_message(&message)
+            || ticket.len() != 32 || !ticket.bytes().all(|b| b.is_ascii_hexdigit()) {
             return error(ErrorCode::BadRequest);
         }
         let Ok(body) = serde_json::to_string(&PrivateReply { version: 1, listing, message }) else {
             return error(ErrorCode::BadRequest);
         };
-        let rumor = EventBuilder::private_msg_rumor(recipient, body).build(keys.public_key());
+        let rumor = EventBuilder::private_msg_rumor(recipient, body).tag(Tag::identifier(ticket)).build(keys.public_key());
         let Ok(event) = EventBuilder::gift_wrap(&keys, &recipient, rumor, []).await else {
             return error(ErrorCode::BadRequest);
         };
-        self.interact.connect().await;
-        self.interact.wait_for_connection(LOOK_BUDGET).await;
-        Response::Sent { status: send(&self.interact, &event).await, id: event.id.to_hex() }
+        Response::Prepared { id: event.id.to_hex(), envelope: event.as_json() }
+    }
+
+    async fn deliver_reply(client: &Client, recipient: String, event_id: String, envelope: String) -> Response {
+        let Ok(event) = Event::from_json(&envelope) else { return error(ErrorCode::BadRequest) };
+        let Ok(recipient) = PublicKey::from_hex(&recipient) else { return error(ErrorCode::BadRequest) };
+        if event.kind != Kind::GiftWrap || event.id.to_hex() != event_id
+            || event.tags.as_slice() != [Tag::public_key(recipient)] || event.verify().is_err() {
+            return error(ErrorCode::BadRequest);
+        }
+        client.connect().await;
+        client.wait_for_connection(LOOK_BUDGET).await;
+        Response::Sent { status: send(client, &event).await, id: event.id.to_hex() }
     }
 
     async fn next(&mut self, key: Key, expected: &str, since: u64) -> Response {
@@ -333,11 +372,13 @@ impl Board {
                 }
                 self.publish(ListingEdit {edit,key,identifier,draft,locale,published_at,previous:previous_created_at}).await
             }
-            Request::Reply { key, recipient, listing, message, direct_confirmed } => {
+            Request::PrepareReply { key, recipient, listing, message, ticket } =>
+                Self::prepare_reply(key, recipient, listing, message, ticket).await,
+            Request::DeliverReply { recipient, event_id, envelope, direct_confirmed } => {
                 if matches!(self.config.route, Route::Direct) && !direct_confirmed {
                     return error(ErrorCode::DirectConsent);
                 }
-                self.reply(key, recipient, listing, message).await
+                Self::deliver_reply(&self.interact, recipient, event_id, envelope).await
             }
             Request::NextIncoming { key, listing, since } => self.next(key, &listing, since).await,
             Request::Done { id } => {
@@ -365,6 +406,30 @@ fn listing_timestamp(edit: Edit, now: u64, previous: Option<u64>) -> Option<u64>
         }
         _ => None,
     }
+}
+
+async fn read_relay_feed(relay: Relay, filter: Filter) -> Option<Events> {
+    use nostr_sdk::pool::RelayNotification;
+    let id = SubscriptionId::generate();
+    let mut notices = relay.notifications();
+    let result = tokio::time::timeout(LOOK_BUDGET, async {
+        relay.subscribe_with_id(id.clone(), filter.clone(), SubscribeOptions::default()).await.ok()?;
+        let mut events = Events::new(&filter);
+        loop {
+            match notices.recv().await.ok()? {
+                RelayNotification::Message { message: RelayMessage::EndOfStoredEvents(sub) }
+                    if sub.as_ref() == &id => return Some(events),
+                RelayNotification::Message { message: RelayMessage::Event { subscription_id, event } }
+                    if subscription_id.as_ref() == &id => { events.insert(event.into_owned()); }
+                RelayNotification::Message { message: RelayMessage::Closed { subscription_id, .. } }
+                    if subscription_id.as_ref() == &id => return None,
+                RelayNotification::Shutdown => return None,
+                _ => {}
+            }
+        }
+    }).await.ok().flatten();
+    let _ = relay.unsubscribe(&id).await;
+    result
 }
 
 fn feed_filter(route: &Route, coordinate: &str, others: bool, now: u64) -> Filter {
@@ -412,7 +477,7 @@ fn valid_message(message: &Message) -> bool {
         MessageKind::Text => !listing::has_wallet_reference(&message.text) &&
             !listing::has_wallet_reference(&listing::display(&message.text, 3000)),
         MessageKind::ContactCard => message.text.starts_with("grinsight:contact?"),
-        MessageKind::GlauxOffer => message.text.starts_with("glaux3:"),
+        MessageKind::GlauxOffer => fly_paycore_board_pipe::board_invite_format(&message.text),
     }
 }
 
@@ -424,6 +489,11 @@ async fn send(client: &Client, event: &Event) -> Delivery {
 }
 
 fn main() -> ExitCode {
+    #[cfg(feature = "loopback-test")]
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--check-test-route")) {
+        println!("board-test-loopback-only");
+        return ExitCode::SUCCESS;
+    }
     if std::env::args_os().nth(1).is_some() {
         return ExitCode::from(2);
     }

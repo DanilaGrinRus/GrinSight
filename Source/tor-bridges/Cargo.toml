@@ -10,4 +10,7 @@ description = "Tor bridges for the three Tor clients of GrinSight: the lines the
 arti-client = { version = "=0.48.0", default-features = false, features = ["pt-client", "static-sqlite"] }
 tor-config = { version = "=0.48.0", default-features = false }
 
+[patch.crates-io]
+tor-chanmgr = { path = "../transport/vendor/tor-chanmgr-0.48.0-snowflake" }
+
 [workspace]

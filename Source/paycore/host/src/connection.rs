@@ -23,6 +23,7 @@ pub(crate) enum Way {
     Tor,
     Obfs4,
     Snowflake,
+    WebTunnel,
     Own,
     Direct,
 }
@@ -36,7 +37,7 @@ pub(crate) enum Migration {
 
 impl Way {
     pub(crate) const fn uses_tor(self) -> bool {
-        matches!(self, Self::Tor | Self::Obfs4 | Self::Snowflake | Self::Own)
+        matches!(self, Self::Tor | Self::Obfs4 | Self::Snowflake | Self::WebTunnel | Self::Own)
     }
 
     pub(crate) const fn name(self) -> &'static str {
@@ -45,6 +46,7 @@ impl Way {
             Self::Tor => "tor",
             Self::Obfs4 => "obfs4",
             Self::Snowflake => "snowflake",
+            Self::WebTunnel => "webtunnel",
             Self::Own => "own",
             Self::Direct => "direct",
         }
@@ -177,6 +179,16 @@ impl Route {
         Self { revision, sync_over_tor: on, ..self.clone() }
     }
 
+    /// Only the evidence of a successful Tor check and its revision may change.
+    /// Compare the full remainder so new route or consent fields default to a restart.
+    pub(crate) fn refreshes_check_of(&self, current: &Self) -> bool {
+        let Some(check) = &self.checked else { return false };
+        self.way.uses_tor()
+            && current.checked.as_ref().is_none_or(|previous|
+                previous.network == check.network && previous.endpoints == check.endpoints)
+            && *self == (Self { checked: Some(check.clone()), revision: self.revision, ..current.clone() })
+    }
+
     pub(crate) fn direct(revision: u64, now: u64, declined_automatic: bool) -> Option<Self> {
         let route = Self { way: Way::Direct, direct_consent: Some(now), revision, declined_automatic, ..Self::default() };
         route.valid().then_some(route)
@@ -193,7 +205,7 @@ impl Route {
             || self.bridges.contains('\0')
             || self.checked.as_ref().is_some_and(|check| check.at == 0 || !matches!(check.network.as_str(), "main" | "test"))
             || (self.migration == Some(Migration::PreviousDirect) && self.way != Way::Pending)
-            || (self.migration == Some(Migration::UnreadableBridges) && self.way != Way::Tor)
+            || (self.migration == Some(Migration::UnreadableBridges) && self.way != Way::Pending)
             || (self.declined_automatic && self.way != Way::Direct)
             || self.verified_relays.as_ref().is_some_and(|selection|
                 !self.way.uses_tor() || self.checked.is_none() || !selection.valid())
@@ -204,9 +216,30 @@ impl Route {
             Way::Pending => self.bridges.is_empty() && self.checked.is_none() && self.direct_consent.is_none(),
             Way::Direct => self.bridges.is_empty() && self.checked.is_none() && self.direct_consent.is_some_and(|time| time > 0),
             Way::Tor => self.bridges.is_empty() && self.direct_consent.is_none(),
-            Way::Obfs4 | Way::Snowflake | Way::Own => !self.bridges.trim().is_empty()
-                && self.bridges != crate::tor_bridges::UNUSABLE && self.direct_consent.is_none(),
+            Way::Obfs4 | Way::Snowflake | Way::WebTunnel | Way::Own =>
+                self.direct_consent.is_none() && valid_bridge_set(self.way, &self.bridges),
         }
+    }
+}
+
+fn valid_bridge_set(way: Way, text: &str) -> bool {
+    let mut lines = wallet_file::bridge_lines(text).peekable();
+    lines.peek().is_some() && lines.enumerate().all(|(index, line)| {
+        index < wallet_file::MAX_LINES && line.len() <= wallet_file::MAX_LINE
+            && if way == Way::WebTunnel {
+                wallet_file::is_webtunnel_bridge(line)
+            } else {
+                wallet_file::looks_like_a_bridge(line)
+                    && (way == Way::Own || wallet_file::transport_name(line) == Some(way.name()))
+            }
+    })
+}
+
+pub(crate) fn bridge_start_seconds(text: &str, ordinary: u32) -> u32 {
+    if wallet_file::uses_snowflake(text) {
+        ordinary.max(300)
+    } else {
+        ordinary
     }
 }
 
@@ -273,7 +306,10 @@ fn migrate(directory: &Path) -> Route {
             route.way = way;
             route.bridges = bridges;
         }
-        Err(()) => route.migration = Some(Migration::UnreadableBridges),
+        Err(()) => {
+            route.way = Way::Pending;
+            route.migration = Some(Migration::UnreadableBridges);
+        }
     }
     route
 }
@@ -312,6 +348,8 @@ fn legacy_bridges(directory: &Path) -> Result<(Way, String), ()> {
     let way = match label {
         Some("obfs4") if lines == wallet_file::built_in("obfs4") => Way::Obfs4,
         Some("snowflake") if lines == wallet_file::built_in("snowflake") => Way::Snowflake,
+        Some("webtunnel") if lines.iter().all(|line| wallet_file::is_webtunnel_bridge(line)) => Way::WebTunnel,
+        Some("webtunnel") => return Err(()),
         _ => Way::Own,
     };
     Ok((way, text))
@@ -323,7 +361,11 @@ pub(crate) fn load(path: &Path) -> Route {
         let mut data = Vec::new();
         std::fs::File::open(path).ok()?.take(LIMIT.saturating_add(1)).read_to_end(&mut data).ok()?;
         if u64::try_from(data.len()).ok()? > LIMIT { return None; }
-        let route: Route = serde_json::from_slice(&data).ok()?;
+        let mut route: Route = serde_json::from_slice(&data).ok()?;
+        if route.way == Way::Tor && route.migration == Some(Migration::UnreadableBridges) {
+            route = Route::pending(route.revision);
+            route.migration = Some(Migration::UnreadableBridges);
+        }
         route.valid().then_some(route)
     }
     read(path).unwrap_or_default()
@@ -358,6 +400,35 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_tor_check_refresh_preserves_only_an_identical_live_configuration() -> io::Result<()> {
+        let bridges = wallet_file::built_in("obfs4").join("\n");
+        let check = Checked { at: 10, network: "test".into(), endpoints: [1; 32] };
+        let active = Route::tor(Way::Obfs4, bridges, 1, Some(check.clone()))
+            .ok_or_else(|| io::Error::other("obfs4 route"))?;
+        let gate = crate::chain::TorSet::managed(active.clone());
+        let turn = crate::chain::bridges_turn(&gate);
+        let refreshed = Route { revision: 2, checked: Some(Checked { at: 20, ..check.clone() }), ..active.clone() };
+        gate.replace_route(refreshed.clone());
+        assert_eq!(gate.route(), Some(refreshed.clone()));
+        assert_eq!(crate::chain::bridges_turn(&gate), turn);
+        for changed in [
+            Route { bridges: format!("{}\n# edited", active.bridges), ..refreshed.clone() },
+            Route { verified_relays: RelaySelection::new(vec![], "", ""), ..refreshed.clone() },
+            Route { checked: Some(Checked { endpoints: [2; 32], ..check.clone() }), ..refreshed.clone() },
+            Route { checked: Some(Checked { network: "main".into(), ..check }), ..refreshed.clone() },
+            refreshed.with_sync_over_tor(3, true),
+            Route::direct(3, 20, false).ok_or_else(|| io::Error::other("direct consent"))?,
+            Route::pending(3),
+        ] {
+            assert!(!changed.refreshes_check_of(&refreshed));
+        }
+        gate.replace_route(Route::pending(3));
+        assert!(!gate.onion_allowed());
+        assert_ne!(crate::chain::bridges_turn(&gate), turn);
+        Ok(())
+    }
+
+    #[test]
     fn pending_is_the_default_and_direct_needs_versioned_dated_consent() -> io::Result<()> {
         let directory = tempfile::tempdir()?;
         let path = directory.path().join(FILE);
@@ -368,12 +439,19 @@ mod tests {
         save(&path, &approved)?;
         assert_eq!(load(&path), approved);
         let check = Checked { at: 12346, network: "test".into(), endpoints: [1; 32] };
-        let fallback = Route::tor(Way::Obfs4, "Bridge obfs4 test".into(), 2, Some(check))
+        let obfs4 = wallet_file::built_in("obfs4").join("\n");
+        let fallback = Route::tor(Way::Obfs4, obfs4.clone(), 2, Some(check))
             .ok_or_else(|| io::Error::other("expected route"))?;
         save(&path, &fallback)?;
         assert_eq!(load(&path), fallback);
         assert!(Route::tor(Way::Tor, "Bridge obfs4 test".into(), 2, None).is_none());
         assert!(Route::tor(Way::Snowflake, String::new(), 2, None).is_none());
+        assert!(Route::tor(Way::Snowflake, obfs4, 2, None).is_none());
+        assert!(Route::tor(Way::Own, "# comments only\n".into(), 2, None).is_none());
+        assert_eq!(bridge_start_seconds(&wallet_file::built_in("snowflake").join("\n"), 180), 300);
+        std::fs::write(&path, r#"{"version":1,"way":"tor","bridges":"","checked":null,"direct_consent":null,"revision":3,"migration":"unreadable_bridges"}"#)?;
+        assert_eq!(load(&path).way, Way::Pending);
+        assert_eq!(load(&path).revision, 3);
         Ok(())
     }
 

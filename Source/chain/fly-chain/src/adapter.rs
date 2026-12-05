@@ -163,6 +163,14 @@ pub enum Event {
         /// Full hashes of the watched kernels in the checked transaction.
         kernels: Vec<Hash>,
     },
+    /// A peer requests a previously announced transaction. The chain owner
+    /// checks the current basis and route before releasing it.
+    RequestedTransaction {
+        /// Hash of the announced kernel.
+        kernel: Hash,
+        /// The transaction if still available for direct delivery.
+        reply: SyncSender<Option<core::Transaction>>,
+    },
     /// A try at sending a transaction through Tor ended.
     Sent {
         /// The kernels of the transaction.
@@ -337,9 +345,14 @@ impl ChainAdapter for Adapter {
     }
     fn get_transaction(&self, kernel: Hash) -> Option<core::Transaction> {
         if self.bulk_only { return None; }
-        // only what this program has announced itself
-        let watch = self.watch.lock().ok()?;
-        watch.announced.iter().find(|(hash, _)| *hash == kernel).map(|(_, tx)| tx.clone())
+        // Ignore unrelated requests on the network thread. An announcement
+        // can outlive its payment basis or its direct-route permission.
+        if !self.watch.lock().ok()?.announced.iter().any(|(hash, _)| *hash == kernel) {
+            return None;
+        }
+        let (reply, answer) = std::sync::mpsc::sync_channel(1);
+        self.events.try_send(Event::RequestedTransaction { kernel, reply }).ok()?;
+        answer.recv_timeout(std::time::Duration::from_secs(2)).ok()?
     }
     fn tx_kernel_received(&self, _: Hash, _: &PeerInfo) -> Result<bool, chain::Error> {
         Ok(true)

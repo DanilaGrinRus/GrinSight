@@ -20,6 +20,40 @@ pub(super) struct ModuleFile {
     max: usize,
 }
 
+/// A direct-network grant lives alongside the external rollback guard,
+/// never inside the encrypted module snapshot restored with a profile.
+pub(super) struct ModuleDirectGrant {
+    file: Option<ModuleFile>,
+    allowed: bool,
+}
+
+impl ModuleDirectGrant {
+    pub(super) fn new(
+        guard: io::Result<PathBuf>,
+        name: &str,
+        root: &[u8; 32],
+        domain: &'static [u8],
+    ) -> Self {
+        let file = guard.ok().and_then(|guard| ModuleFile::new(guard.join(name), root, domain, 128).ok());
+        let allowed = file.as_ref().and_then(|file| file.load::<bool>().ok()).unwrap_or(false);
+        Self { file, allowed }
+    }
+
+    pub(super) fn allowed(&self) -> bool {
+        self.allowed
+    }
+
+    pub(super) fn set(&mut self, allowed: bool) -> io::Result<()> {
+        // Revocation takes effect in memory even if the storage reports an error.
+        if !allowed {
+            self.allowed = false;
+        }
+        self.file.as_ref().ok_or_else(invalid)?.save(&allowed)?;
+        self.allowed = allowed;
+        Ok(())
+    }
+}
+
 impl ModuleFile {
     pub(super) fn new(
         directory: PathBuf,
@@ -43,26 +77,37 @@ impl ModuleFile {
         &self.directory
     }
 
-    fn path(&self) -> PathBuf {
-        self.directory.join("state.bin")
+    pub(super) fn load<T: DeserializeOwned + Default>(&self) -> io::Result<T> {
+        match self.bytes("state.bin")? {
+            Some(bytes) => self.decode(&bytes),
+            None => Ok(T::default()),
+        }
     }
 
-    pub(super) fn load<T: DeserializeOwned + Default>(&self) -> io::Result<T> {
-        let path = self.path();
+    fn bytes(&self, name: &str) -> io::Result<Option<Vec<u8>>> {
+        let path = self.directory.join(name);
         match std::fs::symlink_metadata(&path) {
             Ok(metadata) if metadata.is_file() && !metadata.file_type().is_symlink() => {}
             Ok(_) => return Err(invalid()),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(T::default()),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
             Err(error) => return Err(error),
         }
         let mut bytes = Vec::new();
         let limit = u64::try_from(self.max.saturating_add(1)).map_err(|_| invalid())?;
         File::open(&path)?.take(limit).read_to_end(&mut bytes)?;
-        let bytes = bytes.strip_prefix(VERSION).ok_or_else(invalid)?;
-        let (nonce, encrypted) = bytes.split_first_chunk::<24>().ok_or_else(invalid)?;
-        if bytes.len().saturating_add(VERSION.len()) > self.max {
+        if bytes.len() > self.max {
             return Err(invalid());
         }
+        Ok(Some(bytes))
+    }
+
+    fn decode<T: DeserializeOwned>(&self, bytes: &[u8]) -> io::Result<T> {
+        self.decode_format(bytes, VERSION, self.domain)
+    }
+
+    fn decode_format<T: DeserializeOwned>(&self, bytes: &[u8], version: &[u8; 4], aad: &[u8]) -> io::Result<T> {
+        let bytes = bytes.strip_prefix(version).ok_or_else(invalid)?;
+        let (nonce, encrypted) = bytes.split_first_chunk::<24>().ok_or_else(invalid)?;
         let cipher = XChaCha20Poly1305::new((&*self.key).into());
         let plain = Zeroizing::new(
             cipher
@@ -70,7 +115,7 @@ impl ModuleFile {
                     XNonce::from_slice(nonce),
                     Payload {
                         msg: encrypted,
-                        aad: self.domain,
+                        aad,
                     },
                 )
                 .map_err(|_| invalid())?,
@@ -79,6 +124,10 @@ impl ModuleFile {
     }
 
     pub(super) fn save<T: Serialize>(&self, value: &T) -> io::Result<()> {
+        self.write("state.bin", &self.encode_format(value, VERSION, self.domain)?)
+    }
+
+    fn encode_format<T: Serialize>(&self, value: &T, version: &[u8; 4], aad: &[u8]) -> io::Result<Vec<u8>> {
         let plain = Zeroizing::new(serde_json::to_vec(value).map_err(|_| invalid())?);
         if plain.len().saturating_add(44) > self.max {
             return Err(invalid());
@@ -91,23 +140,88 @@ impl ModuleFile {
                 XNonce::from_slice(&nonce),
                 Payload {
                     msg: &plain,
-                    aad: self.domain,
+                    aad,
                 },
             )
             .map_err(|_| invalid())?;
+        Ok([version.as_slice(), nonce.as_slice(), encrypted.as_slice()].concat())
+    }
+
+    fn write(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
         let directory = crate::private_dir(&self.directory)?;
         // Tempfile uses the extended-length path spelling on Windows.
         let directory = directory.canonicalize()?;
         let mut file = tempfile::NamedTempFile::new_in(&directory)?;
-        file.write_all(VERSION)?;
-        file.write_all(&nonce)?;
-        file.write_all(&encrypted)?;
+        file.write_all(bytes)?;
         file.as_file().sync_all()?;
-        file.persist(directory.join("state.bin"))
+        file.persist(directory.join(name))
             .map_err(|error| error.error)?;
         #[cfg(unix)]
         File::open(directory)?.sync_all()?;
         Ok(())
+    }
+}
+
+/// The exchange's last committed state is pinned outside the restorable profile.
+/// The only information in the encrypted guard is a digest of the encrypted file.
+#[cfg(feature = "exchange-orkoswap")]
+pub(super) struct ExchangeFile {
+    pub(super) data: ModuleFile,
+    pub(super) witness: ModuleFile,
+}
+
+#[cfg(feature = "exchange-orkoswap")]
+impl ExchangeFile {
+    const VERSION: &'static [u8; 4] = b"GSM2";
+    const AAD: &'static [u8] = b"GrinSight exchange witnessed state v2";
+
+    pub(super) fn directory(&self) -> &Path {
+        self.data.directory()
+    }
+
+    fn digest(bytes: &[u8]) -> String {
+        use sha2::{Digest, Sha256};
+        hex::encode(Sha256::digest(bytes))
+    }
+
+    fn publish(&self) -> io::Result<()> {
+        let directory = self.directory().canonicalize()?;
+        std::fs::rename(directory.join("state.next"), directory.join("state.bin"))?;
+        #[cfg(unix)]
+        File::open(directory)?.sync_all()?;
+        Ok(())
+    }
+
+    pub(super) fn load<T: DeserializeOwned + Serialize + Default>(&self) -> io::Result<T> {
+        let expected: Option<String> = self.witness.load()?;
+        let current = self.data.bytes("state.bin")?;
+        if let Some(expected) = expected {
+            if let Some(bytes) = current.filter(|bytes| Self::digest(bytes) == expected) {
+                return self.data.decode_format(&bytes, Self::VERSION, Self::AAD);
+            }
+            let staged = self.data.bytes("state.next")?
+                .filter(|bytes| Self::digest(bytes) == expected).ok_or_else(invalid)?;
+            let value = self.data.decode_format(&staged, Self::VERSION, Self::AAD)?;
+            self.publish()?;
+            return Ok(value);
+        }
+        // First open of a profile from a version without a witness. Authenticate
+        // its state before pinning it. A new profile has no snapshot to pin.
+        if let Some(bytes) = current {
+            let value = self.data.decode(&bytes)?;
+            // The upgraded blob also identifies itself to a future reader.
+            self.save(&value)?;
+            Ok(value)
+        } else {
+            Ok(T::default())
+        }
+    }
+
+    pub(super) fn save<T: Serialize>(&self, value: &T) -> io::Result<()> {
+        let bytes = self.data.encode_format(value, Self::VERSION, Self::AAD)?;
+        self.data.write("state.next", &bytes)?;
+        self.witness.save(&Self::digest(&bytes))?;
+        self.publish()
     }
 }
 
@@ -116,4 +230,83 @@ fn invalid() -> io::Error {
         io::ErrorKind::InvalidData,
         "module data cannot be read or stored",
     )
+}
+
+#[cfg(all(test, feature = "exchange-orkoswap"))]
+mod tests {
+    use super::*;
+    use crate::checked::{Checked, TestResult};
+
+    #[test]
+    fn two_open_module_files_isolate_profiles_and_keep_the_last_bounded_write() -> TestResult {
+        let dir = tempfile::tempdir().checked()?;
+        let a = ModuleFile::new(dir.path().join("a"), &[1; 32], b"fixture", 128).checked()?;
+        let b = ModuleFile::new(dir.path().join("b"), &[2; 32], b"fixture", 128).checked()?;
+        a.save(&3u64).checked()?;
+        b.save(&7u64).checked()?;
+        assert!(b.save(&"x".repeat(128)).is_err());
+        assert_eq!(a.load::<u64>().checked()?, 3);
+        assert_eq!(b.load::<u64>().checked()?, 7);
+        b.write("state.bin", &a.bytes("state.bin").checked()?.checked()?).checked()?;
+        assert!(b.load::<u64>().is_err());
+        assert_eq!(a.load::<u64>().checked()?, 3);
+        Ok(())
+    }
+
+    #[test]
+    fn legacy_state_is_pinned_and_an_interrupted_commit_opens_the_committed_version() -> TestResult {
+        let dir = tempfile::tempdir().checked()?;
+        let snapshot = ExchangeFile {
+            data: ModuleFile::new(dir.path().join("profile"), &[17; 32], b"test exchange", 256).checked()?,
+            witness: ModuleFile::new(dir.path().join("guard"), &[17; 32], b"test witness", 256).checked()?,
+        };
+        snapshot.data.save(&1u64).checked()?;
+        assert_eq!(snapshot.load::<u64>().checked()?, 1);
+        assert!(snapshot.witness.load::<Option<String>>().checked()?.is_some());
+        let next = snapshot.data.encode_format(&2u64, ExchangeFile::VERSION, ExchangeFile::AAD).checked()?;
+        snapshot.data.write("state.next", &next).checked()?;
+        assert_eq!(snapshot.load::<u64>().checked()?, 1, "the staged write has not been committed");
+        snapshot.witness.save(&ExchangeFile::digest(&next)).checked()?;
+        assert_eq!(snapshot.load::<u64>().checked()?, 2, "complete the committed write on restart");
+        assert_eq!(snapshot.load::<u64>().checked()?, 2);
+        let witness = snapshot.witness.directory().join("state.bin");
+        let aside = snapshot.witness.directory().join("held");
+        std::fs::rename(&witness, &aside).checked()?;
+        assert!(snapshot.load::<u64>().is_err(), "a missing witness is not a legacy snapshot");
+        std::fs::rename(aside, witness).checked()?;
+        snapshot.data.write("state.bin", b"damaged").checked()?;
+        assert!(snapshot.load::<u64>().is_err());
+        Ok(())
+    }
+}
+
+/// Keep the former boolean in the on-disk format without trusting its value.
+pub(super) fn discard_legacy_grant<'de, D: serde::Deserializer<'de>>(d: D) -> Result<bool, D::Error> {
+    <bool as serde::Deserialize>::deserialize(d).map(|_| false)
+}
+
+#[cfg(test)]
+pub(super) fn fixture(route: crate::connection::Route) -> crate::checked::TestResult<(tempfile::TempDir, crate::session::Places, crate::profile::Secrets)> {
+    use crate::{checked::Checked, profile::Secrets, session::Places};
+    let home = tempfile::tempdir().checked()?;
+    let places = Places {
+        profile: home.path().join("profile"),
+        guard_root: home.path().join("guard"),
+        previous_guard_root: None,
+        nostr: None,
+        chain: None,
+        onion: None,
+        device_key: None,
+        tor: crate::chain::TorSet::managed(route),
+    };
+    let secrets = Secrets {
+        network: crate::profile::Network::Automated,
+        seed: Zeroizing::new(Vec::new()),
+        root: Zeroizing::new([7; 32]),
+        guard_wrap: Zeroizing::new([8; 32]),
+        instance: [9; 16],
+        account: 0,
+        backup_pending: false,
+    };
+    Ok((home, places, secrets))
 }

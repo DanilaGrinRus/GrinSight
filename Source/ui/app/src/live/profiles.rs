@@ -166,7 +166,7 @@ fn choose(app: &App, state: Search, launch: Arc<Launch>, index: i32, move_profil
         .into(),
     );
     checkpoint::interrupt_export(app);
-    end_session();
+    end_session(Some(app));
     let notes: Option<Notes> = with(|flow| {
         flow.client = None;
         flow.notes.clone()

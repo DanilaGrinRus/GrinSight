@@ -56,6 +56,8 @@ pub(crate) fn guard_binding(places: &Places) -> &'static str {
         "os_user"
     } else if places.device_key.is_some() {
         "device"
+    } else if cfg!(target_os = "android") {
+        "unavailable"
     } else {
         "password"
     }
@@ -171,6 +173,7 @@ pub(crate) enum Fail {
 /// What opening found out.
 pub(crate) struct Opened {
     pub guard: GuardCheck,
+    pub nostr_settings_changed: bool,
     pub recovered: bool,
     pub guard_key: Origin,
     pub own_point: Option<std::sync::Arc<crate::own_point::OwnPoint>>,
@@ -184,7 +187,7 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-fn guard_path(places: &Places, instance: &[u8; 16]) -> std::io::Result<PathBuf> {
+pub(super) fn guard_path(places: &Places, instance: &[u8; 16]) -> std::io::Result<PathBuf> {
     let roots = crate::app_layout::GuardRoots {
         primary: places.guard_root.clone(),
         previous: places.previous_guard_root.clone(),
@@ -329,8 +332,11 @@ pub(crate) fn nostr_factory(
 /// The Nostr transport that carries GlauxMail punch signals: its own
 /// directory and its own report, so the wallet's messenger status is not
 /// mixed with it.
-fn signal_factory(glaux_dir: &Path, launcher: &Launcher) -> Option<fly_paycore_bridge::ports::MailboxFactory> {
-    let data = glaux_dir.join("signal");
+pub(crate) fn signal_factory(profile: &Path, instance: &[u8; 16], launcher: &Launcher) -> Option<NostrFactory> {
+    if launcher.invalid_preferences {
+        return None;
+    }
+    let data = glaux_dir(profile, instance).join("signal");
     make_private_dir(&data).ok()?;
     let data_dir = data.to_str()?.to_string();
     let launcher = Launcher { data_dir, ..launcher.clone() };
@@ -436,6 +442,10 @@ mod wrap {
 }
 
 fn guard(places: &Places, secrets: &Secrets, reset: bool) -> Result<(OsGuard, Origin), Fail> {
+    #[cfg(target_os = "android")]
+    if places.device_key.is_none() {
+        return Err(other("Android Keystore is unavailable. Restart the wallet after unlocking the device."));
+    }
     let dir = guard_path(places, &secrets.instance).map_err(|_| other("the guard location could not be determined"))?;
     make_private_dir(&dir).map_err(|_| other("the guard directory could not be made"))?;
     let protector = protector(places, secrets);
@@ -582,15 +592,10 @@ pub(crate) fn open(
     };
     let glaux_dir = glaux_dir(&places.profile, &secrets.instance);
     let glaux = if make_private_dir(&glaux_dir).is_ok() {
-        let signal = places.nostr.as_ref().filter(|nostr| nostr.enabled)
-            .and_then(|nostr| signal_factory(&glaux_dir, &nostr.launcher));
         let glaux = crate::glaux::Glaux::new(&secrets.root, secrets.network.tag(), core.receive_address().ok(), glaux_dir)
             .map_err(|_| other("GlauxMail keys could not be derived"))?
             .with_connection(places.tor.clone());
-        Some(match signal {
-            Some(factory) => glaux.with_signal(factory),
-            None => glaux,
-        })
+        Some(glaux)
     } else {
         None
     };
@@ -612,9 +617,14 @@ pub(crate) fn open(
     if let Some(link) = link {
         bridge.set_chain_feed(Box::new(link));
     }
+    let mut nostr_settings_changed = false;
     if let Some(nostr) = places.nostr.as_ref().filter(|nostr| nostr.enabled) {
         let factory = nostr_factory(&places.profile, &secrets.instance, &nostr.launcher, report.clone())?;
-        bridge.set_mailbox_factory(factory);
+        let signal = signal_factory(&places.profile, &secrets.instance, &nostr.launcher)
+            .map(|factory| -> fly_paycore_bridge::ports::MailboxFactory { factory });
+        nostr_settings_changed = !bridge.replace_nostr(Some(factory), signal, || {
+            super::saved_relay_preferences(&places.profile) == nostr.preferences
+        });
     }
     if let Some(given) = &places.onion {
         let data = onion_dir(&places.profile, &secrets.instance);
@@ -629,6 +639,7 @@ pub(crate) fn open(
     Ok((
         bridge,
         Opened {
+            nostr_settings_changed,
             guard: found.guard,
             recovered: found.recovered,
             guard_key,

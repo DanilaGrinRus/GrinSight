@@ -42,7 +42,7 @@ pub mod probe;
 #[cfg(not(target_os = "emscripten"))]
 mod route_probe;
 #[cfg(not(target_os = "emscripten"))]
-pub use route_probe::probe_node;
+pub use route_probe::{probe_node, probe_node_checked};
 pub mod schedule;
 pub mod send;
 pub mod state;
@@ -85,6 +85,8 @@ pub enum PointKind {
     Genesis,
     /// Reopened a local compact record previously made after autonomous verification.
     LocalGenesis,
+    /// Started from the context authenticated by the local recursive receipt.
+    ZeroRisk,
 }
 
 impl PointKind {
@@ -97,6 +99,7 @@ impl PointKind {
             PointKind::ReleaseAfterRetirement => "built-in starting point after old file points were archived",
             PointKind::Genesis => "local starting point: headers checked from network genesis",
             PointKind::LocalGenesis => "locally saved point: headers checked from network genesis",
+            PointKind::ZeroRisk => "starting headers verified by the ZeroRisk receipt",
             PointKind::Own => "starting point made by this wallet from its verified chain",
         }
     }
@@ -318,8 +321,7 @@ fn start_with(
         #[cfg(feature = "test-net")]
         () if fixture => net::Route::Loopback,
         #[cfg(not(target_os = "emscripten"))]
-        // Snowflake can need the full three minutes in the connection check.
-        // Give the selected bridge that time when the wallet uses it too.
+        // The routed client extends the default budget for Snowflake.
         () if route_fixed && !sending.tor_off && sending.sync_over_tor => net::Route::tor(
             data_dir.clone(), sending.tor_bridges.clone(), std::time::Duration::from_secs(180),
         ),

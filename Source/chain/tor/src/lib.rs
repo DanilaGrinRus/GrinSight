@@ -36,7 +36,8 @@
 
 use arti_client::config::{CfgPath, TorClientConfigBuilder};
 use arti_client::{ErrorKind, HasKind, TorClient};
-pub use fly_tor_bridges::{own_program, TorBridges};
+pub use fly_tor_bridges::{own_program, BridgeError, TorBridges};
+pub use fly_tor_bridges::probe::first_attempt;
 use std::fmt;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
@@ -66,6 +67,13 @@ pub enum TorError {
     Setup,
     /// Tor did not come up.
     Bootstrap,
+    /// The Tor directory did not become usable within the caller's budget.
+    BootstrapTimeout {
+        /// Arti's aggregate bootstrap progress in percent.
+        progress: u8,
+        /// Coarse Arti diagnosis without identifying details.
+        blockage: &'static str,
+    },
     /// Tor did not reach the destination; what Tor said, in its own
     /// words, which name nothing of the destination.
     Connect(ErrorKind),
@@ -78,6 +86,16 @@ pub enum TorError {
     Bridges,
 }
 
+impl TorError {
+    /// Repeated transient failures of the local client or its Tor network.
+    pub fn can_restart_client(self) -> bool {
+        matches!(self,
+            Self::Late | Self::Connect(ErrorKind::LocalNetworkError
+                | ErrorKind::ExternalToolFailed | ErrorKind::CircuitCollapse
+                | ErrorKind::TorNetworkTimeout | ErrorKind::TorDirectoryError))
+    }
+}
+
 impl fmt::Display for TorError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let words = match self {
@@ -86,6 +104,7 @@ impl fmt::Display for TorError {
             TorError::Wait => "a wait out of bounds",
             TorError::Setup => "Tor could not be set up",
             TorError::Bootstrap => "Tor did not come up",
+            TorError::BootstrapTimeout { progress, blockage } => return write!(f, "Tor bootstrap timed out ({progress}%, {blockage})"),
             TorError::Connect(kind) => return write!(f, "Tor did not reach the node ({kind})"),
             TorError::Late => "Tor took too long",
             TorError::Local => "no listener could be opened on this computer",
@@ -106,9 +125,7 @@ fn bounded(wait: Duration) -> Result<Duration, TorError> {
 }
 
 fn not_a_link(meta: &std::fs::Metadata) -> Result<(), TorError> {
-    // a file in the place of a directory fails as soon as something is
-    // made inside it
-    if meta.file_type().is_symlink() {
+    if !meta.is_dir() || meta.file_type().is_symlink() {
         return Err(TorError::Storage);
     }
     #[cfg(windows)]
@@ -124,7 +141,7 @@ fn not_a_link(meta: &std::fs::Metadata) -> Result<(), TorError> {
 
 fn child(parent: &Path, name: &str) -> Result<PathBuf, TorError> {
     let path = parent.join(name);
-    match std::fs::create_dir(&path) {
+    match fly_tor_bridges::create_state_dir(&path) {
         Ok(()) => {}
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
         Err(_) => return Err(TorError::Storage),
@@ -219,6 +236,7 @@ impl Tor {
     /// transport program the bridges may need.
     pub fn start_through(data_dir: &Path, within: Duration, bridges: &TorBridges, program: &Path) -> Result<Tor, TorError> {
         let within = bounded(within)?;
+        let deadline = std::time::Instant::now().checked_add(within).ok_or(TorError::Wait)?;
         // rustls has one provider for the whole process; Tor needs one
         if rustls::crypto::CryptoProvider::get_default().is_none() {
             let _ = rustls::crypto::ring::default_provider().install_default();
@@ -239,10 +257,14 @@ impl Tor {
         bridges.apply(&mut config, program).map_err(|_| TorError::Bridges)?;
         let config = config.build().map_err(|_| if bridges.is_empty() { TorError::Setup } else { TorError::Bridges })?;
         let client = runtime.block_on(async {
-            tokio::time::timeout(within, TorClient::builder().config(config).create_bootstrapped())
-                .await
-                .map_err(|_| TorError::Late)?
-                .map_err(|_| TorError::Bootstrap)
+            let deadline = tokio::time::Instant::from_std(deadline);
+            let client = tokio::time::timeout_at(deadline, TorClient::builder().config(config).create_unbootstrapped_async())
+                .await.map_err(|_| TorError::Late)?.map_err(|_| TorError::Setup)?;
+            tokio::time::timeout_at(deadline, client.bootstrap()).await.map_err(|_| {
+                let (progress, blockage) = fly_tor_bridges::probe::bootstrap_progress(&client.bootstrap_status());
+                TorError::BootstrapTimeout { progress, blockage }
+            })?.map_err(|_| TorError::Bootstrap)?;
+            Ok::<_, TorError>(client)
         })?;
         Ok(Tor {
             runtime,
@@ -359,6 +381,10 @@ mod tests {
 
     #[test]
     fn waits_are_bounded() {
+        assert!(TorError::Late.can_restart_client());
+        assert!(TorError::Connect(ErrorKind::LocalNetworkError).can_restart_client());
+        assert!(!TorError::Connect(ErrorKind::RemoteHostNotFound).can_restart_client());
+        assert!(!TorError::Bridges.can_restart_client());
         assert_eq!(bounded(Duration::ZERO), Err(TorError::Wait));
         assert_eq!(bounded(MAX_WAIT + Duration::from_secs(1)), Err(TorError::Wait));
         assert_eq!(bounded(MAX_WAIT), Ok(MAX_WAIT));
@@ -380,6 +406,12 @@ mod tests {
         assert_eq!((cache.clone(), state.clone()), (real.join(DIR).join("cache"), real.join(DIR).join("state")));
         // again: the same, nothing changes
         assert_eq!(storage(&root).unwrap(), (cache, state));
+        // A file in a leaf path must also fail before bootstrap.
+        let leaf = temp("cache-file");
+        std::fs::create_dir(leaf.join(DIR)).unwrap();
+        std::fs::write(leaf.join(DIR).join("cache"), b"not a directory").unwrap();
+        assert_eq!(storage(&leaf), Err(TorError::Storage));
+        let _ = std::fs::remove_dir_all(&leaf);
         // a file where the directory should be
         let other = temp("file");
         std::fs::write(other.join(DIR), b"not a directory").unwrap();

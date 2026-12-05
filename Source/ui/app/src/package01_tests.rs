@@ -757,9 +757,47 @@ fn cancelled_export_result_remains_visible_under_save_in_settings() -> Result<()
 }
 
 #[test]
-fn checkpoint_notice_uses_status_colours_and_the_update_flag_is_green() {
-    let app = include_str!("../ui/app.slint");
-    assert!(app.contains("color: root.checkpoint-export-success ? Theme.accent : Theme.warn;"));
-    let header = include_str!("../ui/wallet-header.slint");
-    assert!(header.contains("ink: Theme.state-ok;"));
+fn checkpoint_notice_uses_status_colours_and_the_update_flag_is_green() -> Result<(), Box<dyn std::error::Error>> {
+    if !in_layout_test_process("package01_tests::checkpoint_notice_uses_status_colours_and_the_update_flag_is_green")? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    let theme = app.global::<Theme>();
+    theme.set_name(ThemeName::Ice);
+    app.set_page(1);
+    app.set_live(true);
+    app.set_checkpoint_files_available(true);
+    app.global::<ReleaseNews>().set_available(true);
+    app.global::<ReleaseNews>().set_version("0.5.2".into());
+    app.show()?;
+    const WIDTH: usize = 1280;
+    const HEIGHT: usize = 1440;
+    window.set_size(PhysicalSize::new(u32::try_from(WIDTH)?, u32::try_from(HEIGHT)?));
+    let has_ink = |item: ElementHandle, color: slint::Color| {
+        let mut frame = vec![PremultipliedRgbaColor::default(); WIDTH * HEIGHT];
+        window.request_redraw();
+        window.draw_if_needed(|renderer| { renderer.render(&mut frame, WIDTH); });
+        let pos = item.absolute_position();
+        let size = item.size();
+        frame.chunks_exact(WIDTH).enumerate().any(|(y, row)| {
+            (pos.y..pos.y + size.height).contains(&(y as f32)) && row.iter().enumerate().any(|(x, pixel)|
+                (pos.x..pos.x + size.width).contains(&(x as f32)) &&
+                pixel.red.abs_diff(color.red()) <= 4 && pixel.green.abs_diff(color.green()) <= 4 &&
+                pixel.blue.abs_diff(color.blue()) <= 4)
+        })
+    };
+    assert!(has_ink(button(&app, "Update available")?, theme.get_state_ok()));
+    button(&app, "Settings")?.invoke_accessible_default_action();
+    button(&app, "Recovery")?.invoke_accessible_default_action();
+    app.set_checkpoint_export_result("Checkpoint status".into());
+    for (success, color) in [(false, theme.get_warn()), (true, theme.get_accent())] {
+        app.set_checkpoint_export_success(success);
+        assert!(has_ink(element(&app, "Checkpoint status", AccessibleRole::Text)?, color),
+            "checkpoint success={success}");
+    }
+    app.hide()?;
+    Ok(())
 }

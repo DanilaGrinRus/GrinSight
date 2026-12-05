@@ -214,8 +214,6 @@ struct Shared {
     closing: AtomicBool,
     /// Contacts heard in the local network, with when they were heard.
     nearby: Mutex<lan::Nearby>,
-    /// The punched UDP path, when the wallet finds its own address.
-    punch: Option<Arc<Punch>>,
 }
 impl Shared {
     /// Whether a connection to this address may carry a frame for `to`.
@@ -357,7 +355,6 @@ impl GlauxMailbox {
     ) -> Result<Self, String> {
         // The punched path shares the listener's port number, over UDP.
         let port = listen.first().map(SocketAddr::port);
-        let punch = port.zip(stun).and_then(|(port, servers)| Punch::open(port, servers).ok());
         let peers = contacts(&me, peers)?;
         let store =
             Store::open(data_dir, me.clone()).map_err(|_| "GlauxMail storage unavailable")?;
@@ -379,7 +376,6 @@ impl GlauxMailbox {
             store: Mutex::new(store),
             closing: AtomicBool::new(false),
             nearby: Mutex::new(lan::Nearby::new()),
-            punch: punch.clone(),
         });
         let calling = nearby.and_then(|(port, group_port)| {
             let shared = Arc::clone(&shared);
@@ -435,6 +431,7 @@ impl GlauxMailbox {
                 }
             })
             .map_err(|_| "GlauxMail listener could not start")?;
+        let punch = port.zip(stun).and_then(|(port, servers)| Punch::open(port, servers).ok());
         Ok(Self {
             shared,
             listener: Some(worker),
@@ -455,6 +452,10 @@ impl GlauxMailbox {
             _ => self.problem.as_deref(),
         }
     }
+    pub(crate) fn discovering_nearby(&self) -> bool {
+        self.calling.as_ref().is_some_and(|worker| !worker.is_finished())
+    }
+
     pub(crate) fn inbox_status(&self) -> (bool, Option<&'static str>) {
         let Ok(store) = self.shared.store.lock() else {
             return (false, Some("inbox_read_retry"));
@@ -549,6 +550,17 @@ impl GlauxMailbox {
     /// The punched path, for the wallet's signal channel.
     pub(crate) fn punch(&self) -> Option<Arc<Punch>> {
         self.punch.clone()
+    }
+    /// Stop outstanding punched sessions and STUN without closing TCP or LAN discovery.
+    pub(crate) fn stop_punch(&mut self) {
+        if let Some(punch) = self.punch.take() {
+            punch.close();
+        }
+    }
+
+    pub(crate) fn start_punch(&mut self, port: u16, servers: Vec<String>) -> io::Result<()> {
+        self.punch = Some(Punch::open(port, servers)?);
+        Ok(())
     }
     /// A contact offered a punched path: answer it and wait for its frame.
     pub(crate) fn accept_punch(&mut self, from: [u8; 32], session: [u8; 16], peer: SocketAddr) -> bool {
@@ -786,6 +798,7 @@ impl GlauxMailbox {
         } else {
             None
         };
+        let punch = self.punch.clone();
         match thread::Builder::new()
             .name("glauxmail-out".into())
             .spawn(move || {
@@ -796,7 +809,7 @@ impl GlauxMailbox {
                         Self::write_frame(
                             &shared,
                             &envelope,
-                            Self::connect(shared.punch.clone(), to, routes, recipient)?,
+                            Self::connect(punch, to, routes, recipient)?,
                             false,
                         )?
                     }
@@ -890,9 +903,7 @@ impl Drop for GlauxMailbox {
     fn drop(&mut self) {
         self.shared.closing.store(true, Ordering::Release);
         // Punched paths end at once, so no worker waits on one.
-        if let Some(punch) = &self.punch {
-            punch.close();
-        }
+        self.stop_punch();
         for answering in std::mem::take(&mut self.answering) {
             let _ = answering.join();
         }

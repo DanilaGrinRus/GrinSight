@@ -179,6 +179,7 @@ pub(crate) struct BodyQueue {
     slots: BTreeMap<u64, Slot>,
     bytes: usize,
     pub(crate) storage_trouble: bool,
+    write_stalled: bool,
     last_storage_attempt: Option<Instant>,
 }
 
@@ -194,6 +195,7 @@ impl BodyQueue {
             slots: BTreeMap::new(),
             bytes: 0,
             storage_trouble: false,
+            write_stalled: false,
             last_storage_attempt: None,
         }
     }
@@ -221,6 +223,9 @@ impl BodyQueue {
     }
 
     pub(crate) fn expire(&mut self, now: Instant) -> Vec<SocketAddr> {
+        if self.storage_trouble || self.write_stalled {
+            return Vec::new();
+        }
         self.schedule.expire(now)
     }
     pub(crate) fn forget(&mut self, who: SocketAddr) {
@@ -234,6 +239,21 @@ impl BodyQueue {
         let slot = self.slots.remove(&height)?;
         self.bytes = self.bytes.saturating_sub(slot.size);
         Some(slot)
+    }
+
+    pub(super) fn finish(&mut self, height: u64) {
+        self.remove(height);
+    }
+
+    pub(super) fn set_write_stalled(&mut self, stalled: bool, now: Instant) {
+        if self.write_stalled && !stalled {
+            self.schedule.restart_waits(now);
+        }
+        self.write_stalled = stalled;
+    }
+
+    pub(super) fn write_stalled(&self) -> bool {
+        self.write_stalled
     }
 
     pub(crate) fn discard_except(&mut self, chain: &HeaderChain, at: u64) {
@@ -272,6 +292,7 @@ impl BodyQueue {
             }
         }
         self.storage_trouble = false;
+        self.schedule.restart_waits(now);
         true
     }
 
@@ -285,7 +306,7 @@ impl BodyQueue {
     ) -> Vec<(SocketAddr, u64, [u8; 32])> {
         self.discard_except(chain, at);
         self.discard_stale_requests(chain);
-        if !self.storage_ready(now) {
+        if !self.storage_ready(now) || self.write_stalled {
             return Vec::new();
         }
         let slots = &self.slots;
@@ -419,7 +440,7 @@ impl BodyQueue {
     pub(super) fn next(&mut self, at: u64, read: impl Fn(u64) -> io::Result<Option<BlockHeader>>) -> io::Result<Option<ReadyBody>> {
         let Some(height) = at.checked_add(1) else { return Ok(None) };
         let Some(slot) = self.slots.get_mut(&height) else { return Ok(None) };
-        let Some(Staged { body: BodyFile::Stored(file), .. }) = slot.staged.as_mut() else { return Ok(None) };
+        let Some(Staged { body: BodyFile::Stored(file), receipt }) = slot.staged.as_mut() else { return Ok(None) };
         let Some(header) = read(height)?.filter(|header| *header == slot.header) else {
             self.remove(height);
             return Ok(None);
@@ -434,13 +455,14 @@ impl BodyQueue {
             }
             return Err(error);
         }
-        Ok(self.remove(height).and_then(|slot| slot.staged.map(|staged| ReadyBody {
+        // Only the consumer knows when blocks.dat has accepted the body.
+        Ok(Some(ReadyBody {
             from: slot.from,
             header,
             bytes,
-            receipt: staged.receipt,
+            receipt: receipt.clone(),
             maturity,
-        })))
+        }))
     }
 }
 
@@ -512,9 +534,9 @@ mod tests {
         Ok(())
     }
 
-    #[cfg(feature = "test-net")]
     #[test]
     fn unavailable_spool_is_retried_locally_without_a_second_download() -> Result<(), String> {
+        use crate::schedule::SEGMENT_TIMEOUT;
         use fly_chain_headers::testkit::TestChain;
         use fly_chain_state::testkit::{Source, Temp};
         use std::time::Duration;
@@ -533,6 +555,12 @@ mod tests {
         let now = Instant::now();
         let asks = queue.plan(now, &chain, &[peer], 20, 4);
         assert_eq!(asks.first().map(|(_, h, _)| *h), Some(21));
+        // Another three replies are in flight when the first write fails.
+        for step in 1..=3 {
+            let requests = queue.plan(now + crate::schedule::ASK_GAP * step, &chain, &[peer], 20, 4);
+            assert_eq!(requests.first().map(|(_, h, _)| *h), Some(21 + u64::from(step)));
+        }
+        assert!(queue.expire_on(now + Duration::from_secs(1), &chain).is_empty());
         let block = source.blocks.get(21).ok_or("body")?.clone();
         assert_eq!(queue.receive(peer, block, &chain, 20), Got::Taken);
         assert!(queue.wait_for(21, &chain).is_none());
@@ -543,8 +571,13 @@ mod tests {
             queue.plan(now + Duration::from_secs(3), &chain, &[peer], 20, 4).is_empty(),
             "a local write failure must not trigger another network request"
         );
+        let past_timeout = now + SEGMENT_TIMEOUT + Duration::from_secs(2);
+        assert!(queue.expire_on(past_timeout, &chain).is_empty());
+        assert_eq!(queue.outstanding(peer), 3, "keep the outstanding requests during the local fault");
         std::fs::create_dir(&spool).map_err(|e| e.to_string())?;
-        queue.plan(now + Duration::from_secs(6), &chain, &[], 20, 4);
+        let recovered = past_timeout + Duration::from_secs(1);
+        queue.plan(recovered, &chain, &[], 20, 4);
+        assert!(queue.expire_on(recovered, &chain).is_empty());
         let reserved = queue.bytes;
         for unavailable in [18, 21] {
             let temporarily_unavailable = |height| {
@@ -555,13 +588,63 @@ mod tests {
             };
             assert!(matches!(queue.next(20, temporarily_unavailable), Err(error) if error.kind() == io::ErrorKind::WouldBlock));
             assert_eq!(queue.bytes, reserved);
-            assert!(queue.plan(now + Duration::from_secs(7), &chain, &[peer], 20, 4).iter().all(|(_, height, _)| *height != 21));
+            assert!(queue.plan(recovered + Duration::from_secs(1), &chain, &[peer], 20, 4).iter().all(|(_, height, _)| *height != 21));
         }
         let restored = queue.next(20, read).map_err(|e| e.to_string())?.ok_or("retained body")?;
         assert_eq!(restored.header.height, 21);
         assert!(matches!(restored.maturity, Maturity::KnownBelow(_)));
+        assert_eq!(queue.bytes, reserved);
+        queue.finish(restored.header.height);
         assert!(!queue.storage_trouble);
         assert_eq!(queue.bytes, 0);
+        let deadline = recovered + SEGMENT_TIMEOUT;
+        assert!(queue.expire_on(deadline, &chain).is_empty());
+        assert_eq!(queue.outstanding(peer), 3);
+        assert_eq!(queue.expire_on(deadline + Duration::from_millis(1), &chain), vec![peer]);
+        Ok(())
+    }
+
+    #[test]
+    fn damaged_spool_is_downloaded_again_without_penalizing_its_sender() -> Result<(), String> {
+        use crate::follow::Follow;
+        use fly_chain_headers::testkit::TestChain;
+        use fly_chain_state::testkit::{Source, Temp};
+
+        let source = Source::thin(40);
+        let dir = Temp::new("damaged-body-spool");
+        let headers = source.headers();
+        let record = TestChain::from_headers(headers.clone()).record(14);
+        let (mut chain, _) = HeaderChain::open(&dir.0, Net::Automated, &record).map_err(|e| format!("{e:?}"))?;
+        chain.offer(headers.get(15..).ok_or("headers")?, 2_000_000_000).map_err(|e| format!("{e:?}"))?;
+        let mut follow = Follow::open(&dir.0, source.collect(), &chain).map_err(|e| format!("{e:?}"))?;
+        let peer = SocketAddr::from(([127, 0, 0, 1], 1000));
+        let mut now = Instant::now();
+        let block = source.blocks.get(21).ok_or("body")?;
+        for truncate in [false, true] {
+            assert_eq!(follow.plan(now, &chain, &[peer]).first().map(|a| a.1), Some(21));
+            assert_eq!(follow.queue.receive(peer, block.clone(), &chain, 20), Got::Taken);
+            assert!(follow.queue.wait_for(21, &chain).is_none());
+            let staged = follow.queue.slots.get_mut(&21).and_then(|s| s.staged.as_mut()).ok_or("staged block")?;
+            let BodyFile::Stored(file) = &mut staged.body else { return Err("missing spool".into()) };
+            if truncate {
+                file.set_len(0).map_err(|e| e.to_string())?;
+            } else {
+                file.rewind().map_err(|e| e.to_string())?;
+                let mut byte = [0];
+                file.read_exact(&mut byte).map_err(|e| e.to_string())?;
+                byte[0] ^= 1;
+                file.rewind().and_then(|()| file.write_all(&byte)).map_err(|e| e.to_string())?;
+            }
+            assert_eq!(follow.apply_ready_at(now, &chain), Got::Taken);
+            assert_eq!((follow.header().height, follow.refused(), follow.queue.bytes), (20, None, 0));
+            assert!(!follow.file_trouble());
+            now += crate::state::STORAGE_RETRY + crate::schedule::ASK_GAP;
+        }
+        assert_eq!(follow.plan(now, &chain, &[peer]).first().map(|a| a.1), Some(21));
+        assert_eq!(follow.queue.receive(peer, block.clone(), &chain, 20), Got::Taken);
+        assert!(follow.queue.wait_for(21, &chain).is_none());
+        assert_eq!(follow.apply_ready_at(now, &chain), Got::Taken);
+        assert_eq!(follow.header().height, 21);
         Ok(())
     }
 

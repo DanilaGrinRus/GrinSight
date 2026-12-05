@@ -637,12 +637,8 @@ component LineButton inherits Rectangle {
     touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
-// 0.4.9C: stopping a payment from its own line. `way` 1: it is not signed
-// and is cancelled, after a question here; 2: it is signed and can only be
-// taken back - its window opens with the numbers and asks there.
 export component OpCancelLine inherits Rectangle {
     in property <int> index;
-    in property <int> way;
     private property <bool> question: OpCancel.asked == root.index;
     // A phone: the question stands over its two answers. In one row with
     // them a long language pushed «No» off a narrow screen.
@@ -659,9 +655,9 @@ export component OpCancelLine inherits Rectangle {
                 alignment: center;
                 LineButton {
                     danger: true;
-                    text: root.way == 2 ? @tr("Take this payment back") : @tr("Cancel the payment");
+                    text: @tr("Cancel the payment");
                     clicked => {
-                        if (root.way == 2) { OpCancel.run(root.index); } else { OpCancel.asked = root.index; }
+                        OpCancel.asked = root.index;
                     }
                 }
             }

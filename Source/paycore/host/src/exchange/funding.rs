@@ -26,8 +26,10 @@ pub(super) enum Kind {
 #[serde(rename_all = "snake_case")]
 pub(super) enum Stage {
     Starting,
+    Offered,
     AwaitingChain,
     Submitted,
+    Confirmed,
     Cancelled,
     Unknown,
 }
@@ -41,15 +43,46 @@ pub(super) struct Movement {
     pub fee: Option<Amount>,
     pub receive: Option<Amount>,
     pub wallet_id: Option<String>,
+    // Exists only for a verified S1 review which has never been signed.
+    #[serde(default)]
+    pub unsigned_expires: Option<u64>,
 }
 
 impl Movement {
     pub fn awaiting(&self) -> bool {
-        matches!(self.stage, Stage::Unknown | Stage::Starting)
+        matches!(self.stage, Stage::Unknown | Stage::Starting | Stage::Offered)
     }
 
     pub fn public(&self) -> Value {
         json!({"kind":self.kind,"stage":self.stage,"amount":self.amount,"fee":self.fee,"receive":self.receive})
+    }
+
+    pub fn reconcile(&self, bridge: &mut HostBridge, now: u64) -> Option<Stage> {
+        if self.stage == Stage::Offered {
+            return self.unsigned_expires.filter(|end| now >= *end).map(|_| Stage::Cancelled);
+        }
+        if !matches!(self.stage, Stage::Unknown | Stage::Starting) { return None; }
+        let id = self.wallet_id.as_ref()?;
+        let (method, params) = match self.kind {
+            Kind::Deposit => ("paycore.send.status", json!({"op":id})),
+            Kind::Withdrawal => ("paycore.receive.status", json!({"slate_id":id})),
+        };
+        let status = through_bridge(bridge, method, params).ok()?;
+        reconcile_wallet_status(self.kind, &status)
+    }
+}
+
+fn reconcile_wallet_status(kind: Kind, status: &Value) -> Option<Stage> {
+    match kind {
+        Kind::Deposit => match status.get("state")?.as_str()? {
+            "confirmed" => Some(Stage::Confirmed),
+            // The core refuses ordinary cancellation after signing. A manually
+            // released reservation is inconclusive about the fate of its payment.
+            "cancelled" => Some(Stage::Cancelled),
+            _ => None,
+        },
+        Kind::Withdrawal => (status.get("known").and_then(Value::as_bool) == Some(true)
+            && status.get("status").and_then(Value::as_str) == Some("confirmed")).then_some(Stage::Confirmed),
     }
 }
 
@@ -219,6 +252,20 @@ fn valid_id(op: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn only_a_definite_wallet_observation_completes_an_uncertain_transfer() {
+        use super::{reconcile_wallet_status as check, Kind, Stage};
+        use serde_json::json;
+        assert!(check(Kind::Deposit, &json!({"state":"cancelled"})) == Some(Stage::Cancelled));
+        assert!(check(Kind::Deposit, &json!({"state":"confirmed"})) == Some(Stage::Confirmed));
+        for state in ["released", "prepared", "broadcast", "failed"] {
+            assert!(check(Kind::Deposit, &json!({"state":state})).is_none());
+        }
+        assert!(check(Kind::Withdrawal, &json!({"known":true,"status":"confirmed"})) == Some(Stage::Confirmed));
+        assert!(check(Kind::Withdrawal, &json!({"known":false,"status":"confirmed"})).is_none());
+        assert!(check(Kind::Withdrawal, &json!({"known":true,"status":"pending"})).is_none());
+    }
+
     use super::*;
 
     #[test]

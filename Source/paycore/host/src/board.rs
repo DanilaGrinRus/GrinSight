@@ -1,7 +1,7 @@
 //! Classifieds profile state. Wallet keys never enter the classifieds pipe.
 use crate::board_identity;
 use crate::connection::{Way, DEFAULT_RELAYS};
-use crate::module_file::ModuleFile;
+use crate::module_file::{ModuleDirectGrant, ModuleFile};
 use crate::profile::Secrets;
 use crate::session::{HostBridge, Places};
 use crate::{bad_params, fail, HostFail};
@@ -34,7 +34,10 @@ const DOMAIN: &[u8] = b"GrinSight classifieds v1";
 #[serde(deny_unknown_fields)]
 struct Saved {
     enabled: bool,
-    direct_allowed: bool,
+    // Preserve the old field for readers of this snapshot format, but never
+    // grant network access from it.
+    #[serde(default, rename = "direct_allowed", deserialize_with = "crate::module_file::discard_legacy_grant")]
+    _legacy_direct_allowed: bool,
     own: BTreeMap<String, Own>,
     favorites: BTreeMap<String, Favorite>,
     hidden: BTreeSet<String>,
@@ -48,6 +51,10 @@ struct Own {
     key: Key,
     locale: String,
     published_at: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    publication_token: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    publication_pending: bool,
     archived: bool,
     notifications: bool,
     threads: BTreeMap<String, Vec<Chat>>,
@@ -70,6 +77,9 @@ struct Chat {
     incoming: bool,
     created_at: u64,
     delivery: Option<Delivery>,
+    // Stored only in the encrypted board snapshot while relay acceptance is unknown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    retry_envelope: Option<String>,
     #[serde(default)]
     reviewed: bool,
     /// 0.5.0: an incoming message the owner has not had on screen yet. Not
@@ -104,12 +114,15 @@ struct Activity {
     id: String,
     action: &'static str,
     state: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ticket: Option<String>,
 }
 
 enum Job {
     Feed { others: bool, first: bool },
     Edit { id: String, edit: Edit },
-    Reply { id: String, thread: String, message: Message },
+    PrepareReply { id: String, thread: String, message: Message, ticket: String, direct_confirmed: bool },
+    DeliverReply { id: String, thread: String, event_id: String, ticket: String },
     Inbox { id: String },
     Done,
 }
@@ -128,6 +141,7 @@ pub(super) struct Service {
     profile: PathBuf,
     relays: Vec<String>,
     file: Option<ModuleFile>,
+    direct_grant: ModuleDirectGrant,
     saved: Saved,
     damaged: bool,
     process: Process,
@@ -137,12 +151,15 @@ pub(super) struct Service {
     pending_done: VecDeque<String>,
     activity: Option<Activity>,
     feed: [Vec<Listing>; 2],
+    feed_read: [Option<bool>; 2],
     next_feed: [Instant; 2],
     wanted_feed: [bool; 2],
     page: Option<(bool, usize)>,
     selected_scope: bool,
-    inbox_cursor: usize,
+    inbox_cursors: [usize; 3],
+    inbox_slot: usize,
     next_inbox: Instant,
+    last_background_was_inbox: bool,
 }
 
 pub(super) fn directory(profile: &Path, instance: &[u8; 16]) -> PathBuf {
@@ -252,6 +269,10 @@ impl Service {
     pub(super) fn new(places: &Places, secrets: &Secrets) -> Self {
         let file = ModuleFile::new(directory(&places.profile, &secrets.instance), &secrets.root, DOMAIN, MAX_STORE).ok();
         let loaded = file.as_ref().and_then(|file| file.load::<Saved>().ok());
+        let direct_grant = ModuleDirectGrant::new(
+            crate::session::guard_path(places, &secrets.instance),
+            "board-direct", &secrets.root, b"GrinSight board direct grant v1",
+        );
         let damaged = loaded.is_none();
         let time = Instant::now();
         let relays: BTreeSet<String> = match &places.nostr {
@@ -261,11 +282,12 @@ impl Service {
         };
         Self {
             tor: places.tor.clone(), network: secrets.network, program: helper(), profile: places.profile.clone(),
-            relays: relays.into_iter().collect(), file,
+            relays: relays.into_iter().collect(), file, direct_grant,
             saved: loaded.unwrap_or_default(), damaged, process: Process::Off, active_config: None,
             in_flight: None, queued: None, pending_done: VecDeque::new(), activity: None,
-            feed: [Vec::new(), Vec::new()], next_feed: [time; 2], wanted_feed: [false; 2],
-            page: None, selected_scope: false, inbox_cursor: 0, next_inbox: time,
+            feed: [Vec::new(), Vec::new()], feed_read: [None; 2], next_feed: [time; 2], wanted_feed: [false; 2],
+            page: None, selected_scope: false, inbox_cursors: [0; 3], inbox_slot: 0, next_inbox: time,
+            last_background_was_inbox: false,
         }
     }
 
@@ -282,7 +304,7 @@ impl Service {
         let route = self.tor.route()?;
         let route = match route.way {
             way if way.uses_tor() => Route::Tor { bridges: route.bridges },
-            Way::Direct if self.saved.direct_allowed => Route::Direct,
+            Way::Direct if self.direct_grant.allowed() => Route::Direct,
             _ => return None,
         };
         let direct_relays = board_identity::direct_relays();
@@ -307,10 +329,21 @@ impl Service {
         self.pending_done.clear();
         self.page = None;
         self.feed = [Vec::new(), Vec::new()];
+        self.feed_read = [None; 2];
         self.next_feed = [Instant::now(); 2];
         self.active_config = None;
         if let Some(activity) = &mut self.activity {
             if activity.state == "working" { activity.state = "unknown"; }
+        }
+    }
+
+    fn connection_lost(&mut self) {
+        self.process = Process::Failed(Instant::now());
+        self.feed_read = [Some(false); 2];
+        // The replacement process cannot answer a request sent to its predecessor.
+        // Preserve jobs still in the queue. An interrupted write may have reached the relay.
+        if matches!(self.in_flight.take(), Some(Job::Edit { .. } | Job::PrepareReply { .. } | Job::DeliverReply { .. })) {
+            self.finish("unknown");
         }
     }
 
@@ -323,7 +356,7 @@ impl Service {
         let (Some(config), Some(program)) = (&self.active_config, &self.program) else { return; };
         match &mut self.process {
             Process::Ready(link) if !link.alive() => {
-                self.process = Process::Failed(Instant::now());
+                self.connection_lost();
             }
             Process::Starting(starting) => match starting.poll() {
                 Some(Ok(link)) => self.process = Process::Ready(link),
@@ -352,16 +385,17 @@ impl Service {
             (Process::Ready(_), _) => ("ready", ""),
             (Process::Starting(_), _) => ("starting", ""),
             (Process::Failed(_), _) => ("unavailable", "board_transport"),
-            (Process::Off, _) if effective_way == Way::Direct && !self.saved.direct_allowed => ("consent", "board_direct_consent"),
+            (Process::Off, _) if effective_way == Way::Direct && !self.direct_grant.allowed() => ("consent", "board_direct_consent"),
             (Process::Off, _) if effective_way == Way::Direct && board_identity::direct_relays().is_empty() =>
                 ("unavailable", "board_direct_relays"),
             (Process::Off, _) => ("unavailable", "board_route"),
         };
         json!({
             "available":self.program.is_some() && board_identity::identity().is_some() && !self.damaged,
-            "enabled": self.saved.enabled, "direct_allowed":self.saved.direct_allowed,
+            "enabled": self.saved.enabled, "direct_allowed":self.direct_grant.allowed(),
             "route": if effective_way == Way::Direct { "direct" } else { route_name(&self.active_config) },
             "phase":phase, "reason":reason, "activity":self.activity,
+            "feed_read":self.feed_read.get(usize::from(self.selected_scope)).copied().flatten(), "feed_others":self.selected_scope,
             "unseen": self.saved.unseen(),
         })
     }
@@ -380,7 +414,8 @@ impl Service {
     }
 
     fn queue(&mut self, id: String, action: &'static str, job: Job, request: Request) -> Value {
-        self.activity = Some(Activity { id: id.clone(), action, state:"working" });
+        let ticket = match &job { Job::PrepareReply {ticket, ..} | Job::DeliverReply {ticket, ..} => Some(ticket.clone()), _ => None };
+        self.activity = Some(Activity { id: id.clone(), action, state:"working", ticket });
         self.queued = Some((job, request));
         self.start_job();
         json!({"id":id,"activity":self.activity})
@@ -393,15 +428,21 @@ impl Service {
                 return Err(module_error("board_notice_required"));
             }
             saved.enabled = enabled;
-            if !enabled { saved.direct_allowed = false; }
         }
-        if let Some(direct) = field(params, "direct_allowed") {
-            if direct && (!saved.enabled || !flag(params, "confirmed")) {
-                return Err(module_error("board_direct_consent"));
+        let direct = field(params, "direct_allowed");
+        if direct == Some(true) && (!saved.enabled || !flag(params, "confirmed")) {
+            return Err(module_error("board_direct_consent"));
+        }
+        if direct == Some(false) || field(params, "enabled") == Some(false) {
+            if self.active_config.as_ref().is_some_and(|config| config.route == Route::Direct) {
+                self.pause();
             }
-            saved.direct_allowed = direct;
+            self.direct_grant.set(false).map_err(|_| module_error("board_storage"))?;
         }
         self.store(saved)?;
+        if direct == Some(true) {
+            self.direct_grant.set(true).map_err(|_| module_error("board_storage"))?;
+        }
         Ok(self.status())
     }
 
@@ -415,6 +456,7 @@ impl Service {
             "public" => {
                 if self.selected_scope != others {
                     if let Some(previous) = self.feed.get_mut(usize::from(self.selected_scope)) { previous.clear(); }
+                    if let Some(state) = self.feed_read.get_mut(index) { *state = None; }
                     if let Some(next) = self.next_feed.get_mut(index) { *next = Instant::now(); }
                 }
                 self.selected_scope = others;
@@ -458,9 +500,6 @@ impl Service {
 
     fn publish(&mut self, bridge: &mut HostBridge, params: &Value) -> Result<Value, HostFail> {
         let direct_confirmed = self.ready_for_action(params)?;
-        if self.saved.own.values().filter(|entry| !entry.archived).count() >= MAX_ACTIVE {
-            return Err(module_error("board_listings_full"));
-        }
         let mut fields = params.as_object().ok_or_else(|| bad_params("params"))?.clone();
         let locale = fields.remove("locale").and_then(|value| value.as_str().map(str::to_owned)).unwrap_or_else(|| "en".into());
         let notifications = match fields.remove("notifications") {
@@ -468,13 +507,36 @@ impl Service {
             None => true,
         };
         fields.remove("direct_confirmed");
-        let draft: Draft = serde_json::from_value(Value::Object(fields)).map_err(|_| bad_params("listing"))?;
+        let token = fields.remove("publication_token").map(|v| v.as_str()
+            .filter(|s| !s.is_empty() && s.len() <= 80 && s.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-'))
+            .map(str::to_owned).ok_or_else(|| bad_params("publication_token"))).transpose()?;
+        let mut draft: Draft = serde_json::from_value(Value::Object(fields)).map_err(|_| bad_params("listing"))?;
+        draft.location = draft.location.filter(|s| !s.trim().is_empty());
         let mut reference = vec![draft.title.as_str(), draft.text.as_str()];
         reference.extend(draft.tags.iter().map(String::as_str));
         reference.extend(draft.location.as_deref());
         if own_reference(bridge, &reference)? { return Err(module_error("board_private_reference")); }
         if draft.title.chars().count() > 120 || draft.text.chars().count() > listing_body_limit(&locale) || draft.tags.len() > 5 {
             return Err(bad_params("listing"));
+        }
+        self.publish_draft(draft, locale, token, notifications, direct_confirmed)
+    }
+
+    fn publish_draft(&mut self, draft: Draft, locale: String, token: Option<String>,
+        notifications: bool, direct_confirmed: bool) -> Result<Value, HostFail> {
+        if let Some((id, entry)) = self.saved.own.iter().find(|(_, entry)| {
+            if token.is_some() && entry.publication_token == token { return true; }
+            (entry.publication_pending || entry.view.event_id.is_empty()) && !entry.archived
+                && entry.view.expires_at > now() && entry.draft == draft && entry.locale == locale
+        }) {
+            if entry.draft != draft || entry.locale != locale { return Err(bad_params("publication_token")); }
+            if !entry.publication_pending && !entry.view.event_id.is_empty() {
+                return Ok(json!({"id":id,"activity":{"id":id,"action":"publish","state":"accepted"}}));
+            }
+            return self.queue_edit("extend", id.clone(), direct_confirmed);
+        }
+        if self.saved.own.values().filter(|entry| !entry.archived).count() >= MAX_ACTIVE {
+            return Err(module_error("board_listings_full"));
         }
         let (key, author) = secret_key()?;
         let identifier = hex(crate::random::<16>()?.as_ref());
@@ -489,7 +551,7 @@ impl Service {
         };
         let new = Own {
             draft:draft.clone(), view, key:key.clone(), locale:locale.clone(), published_at:created_at,
-            archived:false, notifications, threads:BTreeMap::new(),
+            publication_token:token, publication_pending:true, archived:false, notifications, threads:BTreeMap::new(),
         };
         let mut saved = self.saved.clone();
         saved.own.insert(id.clone(), new);
@@ -503,10 +565,13 @@ impl Service {
 
     fn edit(&mut self, method: &str, params: &Value) -> Result<Value, HostFail> {
         let direct_confirmed = self.ready_for_action(params)?;
-        let id = text(params, "id")?.to_owned();
+        self.queue_edit(method, text(params, "id")?.to_owned(), direct_confirmed)
+    }
+
+    fn queue_edit(&mut self, method: &str, id: String, direct_confirmed: bool) -> Result<Value, HostFail> {
         let entry = self.saved.own.get(&id).filter(|entry| !entry.archived)
             .ok_or_else(|| bad_params("listing"))?;
-        let edit = if method == "extend" && entry.view.event_id.is_empty() { Edit::Publish }
+        let edit = if method == "extend" && (entry.view.event_id.is_empty() || entry.publication_pending) { Edit::Publish }
             else if method == "extend" { Edit::Extend } else { Edit::Withdraw };
         let request = Request::Publish {
             edit, key:entry.key.clone(), identifier:entry.view.identifier.clone(), draft:entry.draft.clone(),
@@ -534,12 +599,20 @@ impl Service {
         } else {
             Vec::new()
         };
+        // A first reply to a public listing already has a definite recipient,
+        // even before the owner's local favorite and reply key are created.
+        let all = if all.is_empty() && !self.saved.own.contains_key(id) {
+            self.lookup(id).map(|listing| vec![(listing.author.as_str(), &[][..])]).unwrap_or_default()
+        } else { all };
         let selected = selected.or_else(|| all.first().map(|(key,_)| *key));
         let threads: Vec<_> = all.into_iter().map(|(key, messages)| {
             if Some(key) != selected { return json!({"id":key,"messages":[]}); }
             let end = before.unwrap_or(messages.len()).min(messages.len());
             let start = end.saturating_sub(40);
-            let page = messages.get(start..end).unwrap_or_default();
+            let page: Vec<_> = messages.get(start..end).unwrap_or_default().iter().map(|msg| json!({
+                "id":msg.id, "kind":msg.kind, "text":msg.text, "incoming":msg.incoming, "created_at":msg.created_at,
+                "delivery":msg.delivery, "reviewed":msg.reviewed, "unseen":msg.unseen
+            })).collect();
             json!({"id":key,"messages":page,"before":(start > 0).then_some(start),"has_older":start > 0})
         }).collect();
         Ok(json!({"threads":threads,"selected":selected}))
@@ -549,6 +622,11 @@ impl Service {
     /// Without `thread`, the one conversation of a saved listing.
     fn seen(&mut self, params: &Value) -> Result<Value, HostFail> {
         let id = text(params, "id")?;
+        let ids = params.get("messages").and_then(Value::as_array)
+            .filter(|ids| !ids.is_empty() && ids.len() <= MAX_MESSAGES)
+            .ok_or_else(|| bad_params("messages"))?;
+        let shown = ids.iter().map(|id| id.as_str().filter(|id| hash_bytes(id).is_some())
+            .ok_or_else(|| bad_params("message id"))).collect::<Result<BTreeSet<_>, _>>()?;
         let thread = params.get("thread").and_then(Value::as_str);
         let mut saved = self.saved.clone();
         let messages = if let Some(own) = saved.own.get_mut(id) {
@@ -558,7 +636,7 @@ impl Service {
                 .map(|item| &mut item.messages)
         }.ok_or_else(|| bad_params("thread"))?;
         let mut changed = false;
-        for message in messages.iter_mut().filter(|message| message.unseen) {
+        for message in messages.iter_mut().filter(|message| message.incoming && message.unseen && shown.contains(message.id.as_str())) {
             message.unseen = false;
             changed = true;
         }
@@ -566,27 +644,27 @@ impl Service {
         Ok(json!({"unseen": self.saved.unseen()}))
     }
 
-    fn peer_for(&mut self, id: &str, thread: Option<&str>) -> Result<(Key, String), HostFail> {
+    fn peer_for(&self, id: &str, thread: Option<&str>) -> Result<(Key, String, Option<Favorite>), HostFail> {
         if let Some(own) = self.saved.own.get(id) {
             let recipient = match thread {
                 Some(key) if own.threads.contains_key(key) => Some(key),
                 None if own.threads.len() == 1 => own.threads.keys().next().map(String::as_str),
                 _ => None,
             };
-            return recipient.map(|key| (own.key.clone(), key.to_owned())).ok_or_else(|| bad_params("thread"));
+            return recipient.map(|key| (own.key.clone(), key.to_owned(), None)).ok_or_else(|| bad_params("thread"));
         }
         if let Some(favorite) = self.saved.favorites.get(id) {
-            return Ok((favorite.key.clone(), favorite.view.author.clone()));
+            if thread.is_some_and(|key| key != favorite.view.author) { return Err(bad_params("thread")); }
+            return Ok((favorite.key.clone(), favorite.view.author.clone(), None));
         }
         let view = self.lookup(id).filter(|view| view.expires_at > now() && !self.saved.hidden.contains(&view.author))
             .cloned().ok_or_else(|| bad_params("listing"))?;
+        if thread.is_some_and(|key| key != view.author) { return Err(bad_params("thread")); }
         if self.saved.favorites.len() >= MAX_FAVORITES { return Err(module_error("board_favorites_full")); }
         let (key, _) = secret_key()?;
         let author = view.author.clone();
-        let mut saved = self.saved.clone();
-        saved.favorites.insert(id.into(), Favorite { view, key:key.clone(), messages:Vec::new() });
-        self.store(saved)?;
-        Ok((key, author))
+        let favorite = Favorite { view, key:key.clone(), messages:Vec::new() };
+        Ok((key, author, Some(favorite)))
     }
 
     fn reply(&mut self, bridge: &mut HostBridge, method: &str, params: &Value) -> Result<Value, HostFail> {
@@ -599,14 +677,20 @@ impl Service {
         if method == "glaux_offer" && !flag(params, "ip_confirmed") {
             return Err(module_error("board_glaux_consent"));
         }
-        let (key, recipient) = self.peer_for(&id, thread)?;
+        let (key, recipient, favorite) = self.peer_for(&id, thread)?;
+        let ticket = hex(crate::random::<16>()?.as_ref());
+        if method == "glaux_offer" {
+            if let Some(result) = self.retry_reply(&id, &recipient, MessageKind::GlauxOffer, None, &ticket, direct_confirmed) {
+                return Ok(result);
+            }
+        }
         let message = match method {
             "reply" => {
-                let text = text(params, "text")?;
-                if text.len() > 3000 || text.trim().is_empty() || own_reference(bridge, &[text])? {
+                let body = tag_room(text(params, "text")?);
+                if body.len() > 3000 || body.trim().is_empty() || own_reference(bridge, &[&body])? {
                     return Err(module_error("board_private_reference"));
                 }
-                Message { kind:MessageKind::Text, text:tag_room(text) }
+                Message { kind:MessageKind::Text, text:body }
             }
             "contact_card" => Message {
                 kind:MessageKind::ContactCard, text:crate::board_contact::make_card(bridge, params, self.network)?,
@@ -618,10 +702,49 @@ impl Service {
             }
             _ => return Err(bad_params("method")),
         };
-        let request = Request::Reply {
-            key, recipient:recipient.clone(), listing:id.clone(), message:message.clone(), direct_confirmed,
+        if let Some(result) = self.retry_reply(&id, &recipient, message.kind, Some(&message.text), &ticket, direct_confirmed) {
+            return Ok(result);
+        }
+        if let Some(favorite) = favorite {
+            let mut saved = self.saved.clone();
+            saved.favorites.insert(id.clone(), favorite);
+            self.store(saved)?;
+        }
+        let request = Request::PrepareReply {
+            key, recipient:recipient.clone(), listing:id.clone(), message:message.clone(), ticket:ticket.clone(),
         };
-        Ok(self.queue(id.clone(), "reply", Job::Reply { id, thread:recipient,message }, request))
+        Ok(self.queue(id.clone(), "reply", Job::PrepareReply { id, thread:recipient,message,ticket,direct_confirmed }, request))
+    }
+
+    fn retry_reply(&mut self, id: &str, thread: &str, kind: MessageKind, text: Option<&str>, ticket: &str, direct_confirmed: bool) -> Option<Value> {
+        let messages = self.saved.own.get(id).and_then(|own| own.threads.get(thread))
+            .or_else(|| self.saved.favorites.get(id).filter(|f| f.view.author == thread).map(|f| &f.messages))?;
+        let previous = messages.iter().rev().find(|m| !m.incoming && m.kind == kind && text.is_none_or(|t| t == m.text))?;
+        if previous.delivery != Some(Delivery::Unknown) { return None; }
+        if let Some(envelope) = previous.retry_envelope.clone().filter(|_| now().saturating_sub(previous.created_at) < fly_paycore_board_pipe::REPLY_WINDOW) {
+            return Some(self.deliver(id.to_owned(), thread.to_owned(), previous.id.clone(), envelope, ticket.to_owned(), direct_confirmed));
+        }
+        // Older snapshots lack the signed envelope; an expired rumor would be ignored.
+        // Preserve the ambiguous result rather than generating a second message.
+        self.activity = Some(Activity { id:id.into(), action:"reply", state:"unknown", ticket:Some(ticket.into()) });
+        Some(json!({"id":id, "activity":self.activity}))
+    }
+
+    fn deliver(&mut self, id: String, thread: String, event_id: String, envelope: String, ticket: String, direct_confirmed: bool) -> Value {
+        let request = Request::DeliverReply { recipient:thread.clone(), event_id:event_id.clone(), envelope, direct_confirmed };
+        self.queue(id.clone(), "reply", Job::DeliverReply { id, thread, event_id, ticket }, request)
+    }
+
+    fn forget(&mut self, params: &Value) -> Result<Value, HostFail> {
+        if !flag(params, "confirmed") { return Err(bad_params("confirmed")); }
+        let id = text(params, "id")?;
+        if self.activity.as_ref().is_some_and(|a| a.id == id && a.state == "working") {
+            return Err(module_error("board_busy"));
+        }
+        let mut saved = self.saved.clone();
+        if saved.favorites.remove(id).is_none() { return Err(bad_params("listing")); }
+        self.store(saved)?;
+        Ok(json!({}))
     }
 
     fn review(&mut self, bridge: &mut HostBridge, method: &str, params: &Value) -> Result<Value, HostFail> {
@@ -685,6 +808,7 @@ impl Service {
                 self.store(saved)?;
                 Ok(json!({}))
             }
+            "forget" if self.saved.enabled => self.forget(&params),
             "notifications" if self.saved.enabled => {
                 let mut saved = self.saved.clone();
                 let own = saved.own.get_mut(text(&params, "id")?).ok_or_else(|| bad_params("listing"))?;
@@ -699,25 +823,54 @@ impl Service {
     fn next_job(&mut self) -> Option<(Job, Request)> {
         if let Some(user) = self.queued.take() { return Some(user); }
         if let Some(id) = self.pending_done.pop_front() { return Some((Job::Done, Request::Done { id })); }
+        let time = Instant::now();
+        // A slow or multi-page feed and an overdue inbox each get a turn.
+        if !self.last_background_was_inbox {
+            if let Some(inbox) = self.next_inbox_job(time) {
+                self.last_background_was_inbox = true;
+                return Some(inbox);
+            }
+        }
         if let Some((others, offset)) = self.page.take() {
+            self.last_background_was_inbox = false;
             return Some((Job::Feed { others, first:false }, Request::Feed { others,offset:Some(offset) }));
         }
         let index = usize::from(self.selected_scope);
-        let time = Instant::now();
         if self.wanted_feed.get(index) == Some(&true) && self.next_feed.get(index).is_some_and(|at| time >= *at) {
+            self.last_background_was_inbox = false;
             if let Some(at) = self.next_feed.get_mut(index) { *at = time.checked_add(FEED_POLL).unwrap_or(time); }
             return Some((Job::Feed { others:self.selected_scope,first:true }, Request::Feed { others:self.selected_scope,offset:None }));
         }
-        if time >= self.next_inbox {
-            self.next_inbox = time.checked_add(INBOX_POLL).unwrap_or(time);
-            let entries = self.saved.own.iter().map(|(id, item)| (id, &item.key))
-                .chain(self.saved.favorites.iter().map(|(id, item)| (id, &item.key)));
-            let count = self.saved.own.len().saturating_add(self.saved.favorites.len());
-            let index = self.inbox_cursor.checked_rem(count)?;
-            self.inbox_cursor = index.saturating_add(1);
-            if let Some((id,key)) = entries.into_iter().nth(index) {
-                return Some((Job::Inbox { id:id.clone() }, Request::NextIncoming { key:key.clone(),listing:id.clone(),since:0 }));
-            }
+        let inbox = self.next_inbox_job(time);
+        if inbox.is_some() { self.last_background_was_inbox = true; }
+        inbox
+    }
+
+    fn next_inbox_job(&mut self, time: Instant) -> Option<(Job, Request)> {
+        if time < self.next_inbox { return None; }
+        let mut groups = [Vec::new(), Vec::new(), Vec::new()];
+        for (id, item) in &self.saved.own {
+            let group = if item.archived { &mut groups[2] } else { &mut groups[0] };
+            group.push((id, &item.key));
+        }
+        groups[1].extend(self.saved.favorites.iter().map(|(id, item)| (id, &item.key)));
+        // Four slots for live listings, two for favorites and one for archives.
+        // Empty groups give their slots back. Each group keeps its own cursor.
+        const SLOTS: [usize; 7] = [0, 1, 0, 2, 0, 1, 0];
+        let count: usize = groups.iter().map(Vec::len).sum();
+        let interval = if count > 3 { Duration::from_secs(2) } else { INBOX_POLL };
+        self.next_inbox = time.checked_add(interval).unwrap_or(time);
+        for _ in SLOTS {
+            let group = *SLOTS.get(self.inbox_slot)?;
+            self.inbox_slot = self.inbox_slot.saturating_add(1).checked_rem(SLOTS.len())?;
+            let entries = groups.get(group)?;
+            if entries.is_empty() { continue; }
+            let cursor = self.inbox_cursors.get_mut(group)?;
+            let index = cursor.checked_rem(entries.len())?;
+            *cursor = index.saturating_add(1);
+            let &(id, key) = entries.get(index)?;
+            return Some((Job::Inbox { id: id.clone() },
+                Request::NextIncoming { key: key.clone(), listing: id.clone(), since: 0 }));
         }
         None
     }
@@ -727,7 +880,7 @@ impl Service {
         let Some((job, request)) = self.next_job() else { return; };
         if let Process::Ready(link) = &mut self.process {
             if link.begin(&request) { self.in_flight = Some(job); }
-            else if matches!(job, Job::Edit { .. } | Job::Reply { .. }) { self.finish("unknown"); }
+            else if matches!(job, Job::Edit { .. } | Job::PrepareReply { .. } | Job::DeliverReply { .. }) { self.finish("unknown"); }
         }
     }
 
@@ -744,6 +897,7 @@ impl Service {
         }
         own.view = listing;
         let accepted = status == Delivery::Accepted && (edit != Edit::Withdraw || deletion == Some(Delivery::Accepted));
+        if edit == Edit::Publish { own.publication_pending = !accepted; }
         own.archived = edit == Edit::Withdraw && accepted;
         if own.archived {
             let mut archives: Vec<_> = saved.own.iter().filter(|(_, item)| item.archived)
@@ -761,7 +915,7 @@ impl Service {
         let mut saved = self.saved.clone();
         let (messages, notify) = if let Some(own) = saved.own.get_mut(listing) {
             if own.threads.len() >= MAX_THREADS && !own.threads.contains_key(thread) {
-                return Ok(false);
+                return if message.incoming { Ok(false) } else { Err(module_error("board_storage")) };
             }
             (own.threads.entry(thread.to_owned()).or_default(), own.notifications)
         } else {
@@ -769,8 +923,16 @@ impl Service {
                 .ok_or_else(|| bad_params("reply"))?;
             (&mut favorite.messages, true)
         };
-        if messages.iter().any(|existing| existing.id == message.id) { return Ok(false); }
-        if messages.len() >= MAX_MESSAGES && !messages.is_empty() { messages.remove(0); }
+        if messages.iter().any(|existing| existing.id == message.id) {
+            return if message.incoming { Ok(false) } else { Err(module_error("board_storage")) };
+        }
+        if messages.len() >= MAX_MESSAGES {
+            // A pending outgoing envelope is the only safe way to retry this send.
+            let cutoff = now().saturating_sub(fly_paycore_board_pipe::REPLY_WINDOW);
+            let evict = messages.iter().position(|row| row.retry_envelope.is_none() || row.created_at <= cutoff)
+                .ok_or_else(|| module_error("board_storage"))?;
+            messages.remove(evict);
+        }
         let incoming = message.incoming;
         messages.push(message);
         messages.sort_by_key(|message| message.created_at);
@@ -782,6 +944,7 @@ impl Service {
         match (job, response) {
             (Job::Feed { others,first }, Response::Feed { listings,next }) if self.selected_scope == others => {
                 let index = usize::from(others);
+                if let Some(state) = self.feed_read.get_mut(index) { *state = Some(true); }
                 if let Some(feed) = self.feed.get_mut(index) {
                     if first { feed.clear(); }
                     if listings.len() <= PAGE_SIZE {
@@ -792,19 +955,42 @@ impl Service {
                     }
                 }
             }
+            (Job::Feed {others, ..}, Response::Error {..}) => {
+                if let Some(state) = self.feed_read.get_mut(usize::from(others)) { *state = Some(false); }
+            }
             (Job::Edit { id,edit }, Response::Published { status,deletion,listing }) =>
                 self.published(&id,edit,listing,status,deletion),
             (Job::Edit { id,edit:Edit::Publish }, Response::Error { code:ErrorCode::BadRequest }) => {
                 let mut saved = self.saved.clone();
-                saved.own.remove(&id);
+                if saved.own.get(&id).is_some_and(|e| e.view.event_id.is_empty() && e.threads.is_empty()) {
+                    saved.own.remove(&id);
+                }
                 let state = if self.store(saved).is_ok() { "refused" } else { "unknown" };
                 self.finish(state);
             }
-            (Job::Reply { id,thread,message }, Response::Sent { status,id:message_id }) => {
-                let stored = self.append(&id, &thread, Chat {
-                    id:message_id,kind:message.kind,text:message.text,incoming:false,created_at:now(),delivery:Some(status),reviewed:false,unseen:false,
-                }).is_ok();
-                self.finish(if stored && status == Delivery::Accepted { "accepted" } else { "unknown" });
+            (Job::PrepareReply { id,thread,message,ticket,direct_confirmed }, Response::Prepared { id:event_id,envelope }) => {
+                if hash_bytes(&event_id).is_none() || envelope.is_empty() || envelope.len() > 32 * 1024 {
+                    self.finish("refused");
+                    return None;
+                }
+                let logged = Chat { id:event_id.clone(),kind:message.kind,text:message.text,incoming:false,
+                    created_at:now(),delivery:Some(Delivery::Unknown),retry_envelope:Some(envelope.clone()),reviewed:false,unseen:false };
+                if self.append(&id, &thread, logged).is_ok() {
+                    self.deliver(id, thread, event_id, envelope, ticket, direct_confirmed);
+                } else { self.finish("refused"); }
+            }
+            (Job::DeliverReply { id,thread,event_id,.. }, Response::Sent { status,id:sent }) if event_id == sent => {
+                if status == Delivery::Unknown { self.finish("unknown"); return None; }
+                let mut saved = self.saved.clone();
+                let messages = if let Some(own) = saved.own.get_mut(&id) { own.threads.get_mut(&thread) }
+                    else { saved.favorites.get_mut(&id).filter(|f| f.view.author == thread).map(|f| &mut f.messages) };
+                let Some(row) = messages.and_then(|rows| rows.iter_mut().find(|m| !m.incoming && m.id == event_id)) else {
+                    self.finish("unknown"); return None;
+                };
+                row.delivery = Some(status);
+                row.retry_envelope = None;
+                let stored = self.store(saved).is_ok();
+                self.finish(if !stored { "unknown" } else if status == Delivery::Accepted { "accepted" } else { "refused" });
             }
             (Job::Inbox { id }, Response::Incoming { id:message_id, outer_id, sender, listing, created_at, message }) => {
                 hash_bytes(&outer_id)?;
@@ -817,7 +1003,7 @@ impl Service {
                     return None;
                 }
                 let stored = self.append(&listing, &sender, Chat {
-                    id:message_id,kind:message.kind,text:tag_room(&message.text),incoming:true,created_at,delivery:None,reviewed:false,unseen:true,
+                    id:message_id,kind:message.kind,text:tag_room(&message.text),incoming:true,created_at,delivery:None,retry_envelope:None,reviewed:false,unseen:true,
                 });
                 if let Ok(notify) = stored {
                     self.pending_done.push_back(outer_id);
@@ -828,8 +1014,8 @@ impl Service {
                     }
                 }
             }
-            (Job::Edit { .. } | Job::Reply { .. }, Response::Error { .. }) => self.finish("refused"),
-            (Job::Edit { .. } | Job::Reply { .. }, _) => self.finish("unknown"),
+            (Job::Edit { .. } | Job::PrepareReply { .. }, Response::Error { .. }) => self.finish("refused"),
+            (Job::Edit { .. } | Job::PrepareReply { .. } | Job::DeliverReply { .. }, _) => self.finish("unknown"),
             _ => {}
         }
         None
@@ -841,15 +1027,13 @@ impl Service {
             (Process::Ready(link), Some(_)) => link.poll(),
             _ => None,
         };
-        let event = match (result, self.in_flight.take()) {
-            (Some(Ok(response)), Some(job)) => self.response(job,response),
-            (Some(Err(_)), Some(job)) => {
-                self.process = Process::Failed(Instant::now());
-                if matches!(job, Job::Edit { .. } | Job::Reply { .. }) { self.finish("unknown"); }
+        let event = match result {
+            Some(Ok(response)) => self.in_flight.take().and_then(|job| self.response(job,response)),
+            Some(Err(_)) => {
+                self.connection_lost();
                 None
             }
-            (None, job) => { self.in_flight = job; None }
-            _ => None,
+            None => None,
         };
         self.start_job();
         event.into_iter().collect()

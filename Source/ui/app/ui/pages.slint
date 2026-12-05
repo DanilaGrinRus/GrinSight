@@ -33,8 +33,8 @@ export struct OpLine {
     // the contact it went to, when the wallet knows one
     contact: string,
     cancelled: bool,
-    // 0.4.9C: how the owner can stop it from this line: 0 no, 1 cancel, 2 take back
-    cancel: int,
+    // An unsigned payment which the owner can cancel.
+    cancel: bool,
 }
 
 export struct ChatPeer {
@@ -65,6 +65,14 @@ export component OperationGlyph inherits Rectangle {
 // right. Links are plain text; nothing inside a message can be pressed.
 // The conversation itself: the messages, what went wrong, and the line to
 // write in. The same on the page of its own and in the main screen (O63).
+// One instance per top-level window. Rust sets the watermark only after
+// installing the corresponding message model in that window.
+export global ChatRead {
+    in-out property <string> key;
+    in-out property <string> watermark;
+    callback displayed(string, string);
+}
+
 export component ChatBox inherits VerticalLayout {
     in property <string> name;
     in property <string> draft-key: root.name;
@@ -92,6 +100,27 @@ export component ChatBox inherits VerticalLayout {
     private property <length> list-height: list.preferred-height;
     private property <length> shown-height;
     private property <bool> pin;
+    in property <length> clip-top: 0px;
+    in property <length> clip-bottom: 1000000px;
+    in property <bool> can-read: true;
+    // The list is end-aligned; the final row ends just before its padding.
+    // A short conversation can fit even when the outer dashboard clips the card.
+    private property <length> last-row-bottom: list.absolute-position.y + list.height - list.padding-bottom;
+    private property <bool> tail-visible: root.can-read && flick.height > 0px
+        && flick.content-y + flick.content-height <= flick.height + 1px
+        && root.last-row-bottom > max(flick.absolute-position.y, root.clip-top)
+        && root.last-row-bottom <= min(flick.absolute-position.y + flick.height, root.clip-bottom) + 1px;
+    // Check after the new rows have been laid out, and when scrolling back
+    // to them. The timer stops when this particular snapshot is acknowledged.
+    Timer {
+        interval: 100ms;
+        running: root.tail-visible && root.draft-key == ChatRead.key && ChatRead.watermark != "";
+        triggered => {
+            if root.tail-visible && root.draft-key == ChatRead.key {
+                ChatRead.displayed(root.draft-key, ChatRead.watermark);
+            }
+        }
+    }
     function to-end() {
         root.shown-height = list.preferred-height;
         flick.content-y = min(0px, flick.height - max(list.preferred-height, flick.height));
@@ -508,6 +537,7 @@ export component ChatPage inherits Rectangle {
                 vertical-stretch: 1;
                 horizontal-stretch: 1;
                 min-width: 0px;
+                can-read: !root.picker-open;
                 flat: true;
                 name: root.name;
                 draft-key: root.peer-key;
@@ -592,6 +622,8 @@ export component ChatWindow inherits Window {
 
 // Every payment, newest first.
 export component OpsPage inherits Rectangle {
+    in property <string> cancel-error;
+    in property <bool> stale;
     in property <bool> embedded: false;
     in property <[OpLine]> ops;
     in property <string> app-version;
@@ -633,6 +665,8 @@ export component OpsPage inherits Rectangle {
     VerticalLayout {
         padding: root.width < 600px ? 10px : 18px;
         spacing: 10px;
+        if root.stale: Muted { text: @tr("Payment history could not be refreshed."); color: Theme.warn; wrap: word-wrap; }
+        if root.cancel-error != "": cancel-refusal := Muted { text: root.cancel-error; color: Theme.warn; wrap: word-wrap; }
         HorizontalLayout {
             spacing: 10px;
             height: max(46px, history-title.preferred-height);
@@ -759,7 +793,7 @@ export component OpsPage inherits Rectangle {
                                     }
                                 }
                             }
-                            if root.seen(op) && root.wide && op.cancel != 0: HorizontalLayout { padding-left: 198px; padding-bottom: 7px; alignment: start; OpCancelLine { index: i; way: op.cancel; } }
+                            if root.seen(op) && root.wide && op.cancel: HorizontalLayout { padding-left: 198px; padding-bottom: 7px; alignment: start; OpCancelLine { index: i; } }
                             if root.seen(op) && !root.wide: narrow-operation := VerticalLayout {
                                 padding-top: 8px;
                                 padding-bottom: 8px;
@@ -772,7 +806,7 @@ export component OpsPage inherits Rectangle {
                                 }
                                 Text { text: op.sub; color: !op.cancelled && op.tone == 2 ? Theme.warn : Theme.muted; font-size: 14px; wrap: word-wrap; min-width: 0px; }
                                 if op.show: HorizontalLayout { alignment: start; padding-top: 4px; Btn { kind: text; size: S; text: @tr("Show the Slatepack text"); clicked => { root.show(i); } } }
-                                if op.cancel != 0: OpCancelLine { index: i; way: op.cancel; }
+                                if op.cancel: OpCancelLine { index: i; }
                             }
                             if root.seen(op): Rectangle { height: 1px; background: Theme.line; }
                         }
@@ -1031,7 +1065,7 @@ export component WordsSheet inherits Sheet {
     HorizontalLayout {
         spacing: 10px;
         Btn { kind: primary; size: L; text: @tr("Close"); horizontal-stretch: 1; clicked => { root.close(); } }
-        if root.line != "": Btn {
+        if !Device.phone && root.line != "": Btn {
             text: root.copied ? @tr("Copied") : @tr("Copy the words");
             horizontal-stretch: 1;
             clicked => { root.copy-words(); root.copied = true; }
@@ -1058,8 +1092,8 @@ export component KeySheet inherits Sheet {
     }
     HorizontalLayout {
         spacing: 10px;
-        Btn { kind: primary; size: L; text: @tr("Close"); horizontal-stretch: 1; clicked => { root.close(); } }
-        if root.key != "": Btn {
+        close-secret-key := Btn { kind: primary; size: L; text: @tr("Close"); horizontal-stretch: 1; clicked => { root.close(); } }
+        if !Device.phone && root.key != "": copy-secret-key := Btn {
             text: root.copied ? @tr("Copied") : @tr("Copy the key");
             horizontal-stretch: 1;
             clicked => { root.copy-key(); root.copied = true; }
@@ -1083,7 +1117,7 @@ export component OwnSheet inherits Sheet {
 }
 
 // How Tor is reached: directly, or through bridges where Tor is blocked.
-// 0 directly, 1 built-in obfs4, 2 Snowflake, 3 the user's own lines.
+// 0 directly, 1 built-in obfs4, 2 Snowflake, 3 custom lines, 4 WebTunnel.
 export component TorSheet inherits Sheet {
     in-out property <int> mode;
     in-out property <string> own;
@@ -1101,10 +1135,12 @@ export component TorSheet inherits Sheet {
     Choice { text: @tr("Directly — the ordinary way"); chosen: root.mode == 0; clicked => { root.mode = 0; } }
     Choice { text: @tr("Through built-in obfs4 bridges — the first thing to try"); chosen: root.mode == 1; clicked => { root.mode = 1; } }
     Choice { text: @tr("Through Snowflake — when obfs4 does not get through"); chosen: root.mode == 2; clicked => { root.mode = 2; } }
+    Choice { text: "WebTunnel"; chosen: root.mode == 4; clicked => { root.mode = 4; } }
     Choice { text: @tr("Through my own bridges"); chosen: root.mode == 3; clicked => { root.mode = 3; } }
     if root.mode == 3: Muted { text: @tr("One bridge a line, as Tor gives them. Fresh ones: bridges.torproject.org, or the Telegram bot @GetBridgesBot."); }
-    if root.mode == 3: TextBox { label: @tr("My bridges"); hint: "obfs4 203.0.113.7:443 0123…CDEF cert=… iat-mode=0"; text <=> root.own; box-height: 110px; }
-    if root.mode != 0 && !root.has-program: Text { text: @tr("This build has no program for bridges (lyrebird) next to the wallet's programs: obfs4 and Snowflake will not connect."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
+    if root.mode == 4: Muted { text: @tr("Request WebTunnel bridges at bridges.torproject.org. Paste one complete line per bridge, including url=https://…"); }
+    if root.mode == 3 || root.mode == 4: TextBox { label: @tr("My bridges"); hint: root.mode == 4 ? "webtunnel … url=https://…" : "obfs4 203.0.113.7:443 0123…CDEF cert=… iat-mode=0"; text <=> root.own; box-height: 110px; }
+    if root.mode != 0 && !root.has-program: Text { text: @tr("The Tor bridge helper (lyrebird) is missing from this build."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
     if root.mode != 0: Muted { text: @tr("With bridges chosen the wallet reaches Tor through them only. If they do not answer, Tor does not connect; it is never reached directly instead."); }
     // 0.4.9A: the chain syncs directly unless the owner asks for Tor here;
     // payments and messages use Tor either way
@@ -1119,5 +1155,5 @@ export component TorSheet inherits Sheet {
     }
     if root.error != "": Text { text: root.error; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
     if root.done-note != "": Text { text: root.done-note; color: Theme.accent; font-size: 14px; wrap: word-wrap; }
-    Btn { kind: primary; size: L; text: @tr("Save"); clicked => { root.save(root.mode, root.own); } }
+    Btn { kind: primary; size: L; text: ConnectionCheck.managed ? @tr("Check the connection") : @tr("Save"); clicked => { root.save(root.mode, root.own); } }
 }

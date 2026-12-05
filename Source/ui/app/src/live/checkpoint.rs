@@ -520,7 +520,7 @@ mod tests {
         let stale = scoped_callback(|app: &App| finish_export(app, ExportOutcome::Saved(4122001,Kind::Sampled)));
         app.set_checkpoint_file_action(Action::Export as i32);
         interrupt_export(&app);
-        end_session();
+        end_session(Some(&app));
         assert!(!app.get_checkpoint_export_success());
         assert_eq!(app.get_checkpoint_export_result().as_str(), ExportOutcome::Interrupted.words());
         finish_export(&app, ExportOutcome::Saved(4122002,Kind::Sampled));

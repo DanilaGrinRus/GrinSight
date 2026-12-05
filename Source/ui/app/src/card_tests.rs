@@ -221,15 +221,25 @@ fn the_message_key_is_shown_and_brought_under_the_password() -> Result<(), Box<d
     screen.paint(360);
     assert!(app.get_secret_on_screen());
     assert!(ElementHandle::find_by_accessible_label(&app, "nsec1synthetickeyfortheviewonly").next().is_some());
-    button(&app, "Copy the key")?;
-    button(&app, "Close")?.invoke_accessible_default_action();
+    assert!(element(&app, "KeySheet::copy-secret-key").is_err(), "a phone never offers to copy the secret key");
+    assert!(screen.clipboard.borrow().is_empty());
+    // On desktop the owner can still explicitly copy the revealed key.
+    let copies = Rc::new(std::cell::Cell::new(0_u8));
+    let called = copies.clone();
+    app.on_copy_words(move || called.set(called.get() + 1));
+    app.global::<Device>().set_phone(false);
+    screen.window.set_size(PhysicalSize::new(1280, u32::from(HEIGHT)));
+    screen.paint(1280);
+    element(&app, "KeySheet::copy-secret-key")?.invoke_accessible_default_action();
+    assert_eq!(copies.get(), 1);
+    element(&app, "KeySheet::close-secret-key")?.invoke_accessible_default_action();
     assert_eq!(app.get_sheet(), 0);
     assert!(!app.get_secret_on_screen());
 
     // without a key of its own the wallet offers only to bring one
     app.set_identity_made(false);
     app.set_sheet(7);
-    screen.paint(360);
+    screen.paint(1280);
     assert!(button(&app, "Show the message key").is_err());
     button(&app, "Use this key")?;
     Ok(())
@@ -372,6 +382,42 @@ fn contact_card_clipboard_prefills_before_the_owner_saves() -> Result<(), Box<dy
     screen.paint(360);
     button(&app, "Confirm address update")?.invoke_accessible_default_action();
     assert_eq!(saves.get(), 2);
+    Ok(())
+}
+
+#[test]
+fn qr_renders_only_the_outgoing_slatepack_and_is_absent_from_wallet_word_entry() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::qr_renders_only_the_outgoing_slatepack_and_is_absent_from_wallet_word_entry")? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    let app = screen.open(1280)?;
+    crate::set_language(&app, "en");
+    let seen = Rc::new(RefCell::new(Vec::new()));
+    let observed = seen.clone();
+    app.global::<Qr>().on_picture(move |text| {
+        observed.borrow_mut().push(text.to_string());
+        crate::live::qr_picture(&text)
+    });
+    app.set_page(4);
+    app.set_out_text("outgoing-qr-fixture".into());
+    app.set_out_wants_reply(true);
+    app.set_sheet(2);
+    screen.paint(1280);
+    assert_eq!(ElementHandle::find_by_accessible_label(&app, "QR code")
+        .filter(|e| e.accessible_role() == Some(AccessibleRole::Button)).count(), 1);
+    button(&app, "QR code")?.invoke_accessible_default_action();
+    screen.paint(1280);
+    assert!(seen.borrow().iter().any(|text| text == "outgoing-qr-fixture"));
+    assert!(seen.borrow().iter().all(|text| text == "outgoing-qr-fixture"));
+    app.set_sheet(0);
+    app.set_create_step(2);
+    for page in [2, 3] {
+        app.set_page(page);
+        screen.paint(1280);
+        assert!(button(&app, "QR code").is_err(), "wallet words page {page}");
+    }
+    app.hide()?;
     Ok(())
 }
 
@@ -556,6 +602,53 @@ fn collapsed_problems_keep_an_older_open_problem_and_its_restart_action() -> Res
     screen.paint(width);
     assert!(ElementHandle::find_by_accessible_label(&app, "Nothing went wrong since the wallet was opened.").next().is_some());
     assert!(app.get_problems_collapsed_more().is_empty());
+    Ok(())
+}
+
+#[test]
+fn report_groups_errors_and_copies_only_the_visible_summary() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::report_groups_errors_and_copies_only_the_visible_summary")? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    for width in [360, 1280] {
+        let app = screen.open(width)?;
+        crate::set_language(&app, "en");
+        screen.paint(width);
+        problems_button(&app)?.invoke_accessible_default_action();
+        screen.paint(width);
+        button(&app, "Error report")?.invoke_accessible_default_action();
+        screen.paint(width);
+        assert!(button(&app, "Copy report").is_err());
+        assert!(ElementHandle::find_by_accessible_label(&app, "No errors to report.").next().is_some());
+
+        let mut journal = Journal::default();
+        let failure = Trouble { kind: Kind::DeliveryDown, detail: "private path / contact / relay reply".into() };
+        for at in [10, 20] {
+            journal.note(at, std::slice::from_ref(&failure));
+        }
+        journal.note(30, &[]);
+        journal.note(40, std::slice::from_ref(&failure));
+        journal.note(50, &[]);
+        let current = Trouble { kind: Kind::ChainHeld, detail: "private second failure".into() };
+        journal.note(60, &[current]);
+        crate::show_problems(&app, &journal);
+        screen.paint(width);
+        let text = app.get_problem_report_text();
+        let (old_title, old_help) = sync::words(Kind::DeliveryDown);
+        assert_eq!(text.matches(old_title).count(), 1);
+        assert!(text.contains("2 occurrences") && text.contains("Cleared 01.01.1970 00:00:50 UTC"));
+        assert!(text.contains("Close the other wallet window"));
+        assert!(!text.contains(old_help) && !text.contains("private") && !text.contains("\n\n"));
+        button(&app, "Copy report")?.invoke_accessible_default_action();
+        assert_eq!(screen.clipboard.borrow().as_str(), text.as_str());
+        button(&app, "Back")?.invoke_accessible_default_action();
+        screen.paint(width);
+        assert!(button(&app, "Error report").is_ok());
+        crate::show_problems(&app, &Journal::default());
+        assert!(app.get_problem_report_text().is_empty());
+        app.hide()?;
+    }
     Ok(())
 }
 
@@ -780,6 +873,86 @@ fn the_newest_message_is_in_view_after_each_new_line() -> Result<(), Box<dyn std
 }
 
 #[test]
+fn reading_older_messages_keeps_the_new_arrival_unread_until_scrolling_back() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::reading_older_messages_keeps_the_new_arrival_unread_until_scrolling_back")? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    let width = 800;
+    let app = screen.open(width)?;
+    app.set_page(4);
+    app.set_chat_name("Alice".into());
+    app.set_chat_key("alice".into());
+    let viewport = app.global::<crate::ui::ChatRead>();
+    viewport.set_key("alice".into());
+    let observed = Rc::new(Cell::new(0));
+    let got = observed.clone();
+    let weak = app.as_weak();
+    viewport.on_displayed(move |key, watermark| {
+        assert_eq!(key.as_str(), "alice");
+        assert_eq!(watermark.as_str(), "1");
+        got.set(got.get() + 1);
+        if let Some(app) = weak.upgrade() { app.global::<crate::ui::ChatRead>().set_watermark("".into()); }
+    });
+    let message = |i| crate::ui::ChatLine {
+        mine: false, text: format!("incoming {i}").into(), when: "now".into(), ..Default::default()
+    };
+    let mut lines: Vec<_> = (0..80).map(message).collect();
+    app.set_chat_lines(crate::model(lines.clone()));
+    screen.paint(width);
+    screen.paint(width);
+    std::thread::sleep(std::time::Duration::from_millis(650));
+    screen.paint(width);
+    assert!(app.get_chat_pane_visible(), "the full conversation is open without an overlay");
+    let flick = element(&app, "ChatBox::flick")?;
+    let list = element(&app, "ChatBox::list")?;
+    let scroll = |delta_y| {
+        app.window().dispatch_event(WindowEvent::PointerScrolled {
+            position: LogicalPosition::new(flick.absolute_position().x + 40., flick.absolute_position().y + 40.),
+            delta_x: 0., delta_y,
+        });
+        screen.paint(width);
+    };
+    // The Slint element search skips clipped delegates: its last match is
+    // only the last visible bubble. The full list exists across scrolling.
+    let content_end = || list.absolute_position().y + list.size().height;
+    let edge = flick.absolute_position().y + flick.size().height;
+    let wait_for_tail = |in_view: bool| -> TestResult {
+        // A real wheel event begins a physics animation. Pump frames until
+        // the bubble crosses the clipping edge, with a bounded failure.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        loop {
+            screen.paint(width);
+            let bottom = content_end();
+            if (in_view && bottom <= edge + 1.) || (!in_view && bottom > edge + 50.) { return Ok(()); }
+            if std::time::Instant::now() >= deadline {
+                return Err(TestFailure::new(format_args!("scroll did not move the last bubble into the expected position: bottom {bottom}, edge {edge}, expected visible {in_view}")));
+            }
+            std::thread::sleep(std::time::Duration::from_millis(16));
+        }
+    };
+    scroll(4000.);
+    wait_for_tail(false)?;
+    lines.push(message(80));
+    app.set_chat_lines(crate::model(lines));
+    viewport.set_watermark("1".into());
+    screen.paint(width);
+    std::thread::sleep(std::time::Duration::from_millis(130));
+    screen.paint(width);
+    assert!(content_end() > edge + 50.);
+    assert_eq!(observed.get(), 0, "the incoming row is still below the viewport");
+    scroll(-20000.);
+    wait_for_tail(true)?;
+    assert!(ElementHandle::find_by_accessible_label(&app, "incoming 80").next().is_some(),
+        "the newly arrived message is now on screen");
+    std::thread::sleep(std::time::Duration::from_millis(130));
+    screen.paint(width);
+    assert_eq!(observed.get(), 1, "returning to the latest bubble acknowledges the same snapshot");
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
 fn a_long_word_does_not_move_chat_or_history_off_screen() -> Result<(), Box<dyn std::error::Error>> {
     if !crate::package01_tests::in_layout_test_process("card_tests::a_long_word_does_not_move_chat_or_history_off_screen")? {
         return Ok(());
@@ -812,7 +985,7 @@ fn a_long_word_does_not_move_chat_or_history_off_screen() -> Result<(), Box<dyn 
 
         app.set_all_ops(crate::model(vec![crate::ui::OpLine {
             who: long.clone().into(), sub: long.clone().into(), amount: "+1.00".into(),
-            tone: 1, show: false, cancel: 0, cancelled: false, block: "1".into(), incoming: true, contact: long.clone().into(),
+            tone: 1, show: false, cancel: false, cancelled: false, block: "1".into(), incoming: true, contact: long.clone().into(),
         }]));
         app.set_page(5);
         screen.paint(width);
@@ -1021,7 +1194,7 @@ fn desktop_chat_starts_in_view_with_a_full_payment_history() -> Result<(), Box<d
             amount: "+8.04818687".into(),
             tone: 1,
             show: i == 0,
-            cancel: 0, cancelled: false,
+            cancel: false, cancelled: false,
         }).collect()));
         screen.paint(width);
 
@@ -1035,6 +1208,8 @@ fn desktop_chat_starts_in_view_with_a_full_payment_history() -> Result<(), Box<d
         assert!(deck.size().width <= 1440.);
         assert!((chat.absolute_position().x * 2. + chat.size().width - f32::from(width)).abs() <= 15.);
         assert_eq!(ElementHandle::find_by_element_id(&app, "OpsCard::latest-operation").count(), 3);
+        assert_eq!(ElementHandle::find_by_element_id(&app, "OpsCard::preview-slatepack").count(), 1,
+            "only the operation bearing an outgoing Slatepack has a preview");
 
         let opened = Rc::new(Cell::new(-1));
         let observed = opened.clone();
@@ -1083,7 +1258,7 @@ fn history_tabs_filter_without_changing_payment_actions() -> Result<(), Box<dyn 
                     block: "—".into(),
                     incoming,
                     contact: contact.into(),
-                    cancel: 0,
+                    cancel: false,
                     cancelled,
                 })
                 .collect(),
@@ -1095,6 +1270,11 @@ fn history_tabs_filter_without_changing_payment_actions() -> Result<(), Box<dyn 
         screen.paint(width);
 
         let strip = element(&app, "OpsPage::history-filters")?;
+        app.global::<crate::ui::OpCancel>().set_error("Cancellation refused".into());
+        screen.paint(width);
+        assert!(element(&app, "OpsPage::cancel-refusal")?.size().height > 0.);
+        app.global::<crate::ui::OpCancel>().set_error("".into());
+        screen.paint(width);
         let position = strip.absolute_position();
         let row_y = position.y;
         let scroll_filters = |delta_x| {
@@ -1417,7 +1597,11 @@ fn instrument_keeps_the_connection_card_one_press_away() -> Result<(), Box<dyn s
         button(&app, way)?.invoke_accessible_default_action();
         screen.paint(width);
         element(&app, "Dashboard::connection-window")?;
-        button(&app, "Tor bridges")?;
+        let selected = Rc::new(Cell::new(false));
+        let observed = selected.clone();
+        app.on_open_tor(move || observed.set(true));
+        button(&app, "Tor bridges")?.invoke_accessible_default_action();
+        assert!(selected.get());
         button(&app, "Nostr relays")?;
         button(&app, "Close")?.invoke_accessible_default_action();
         screen.paint(width);
@@ -1477,19 +1661,25 @@ fn instrument_receive_shows_one_of_three_at_a_time() -> Result<(), Box<dyn std::
         app.set_sheet(4);
         screen.paint(width);
         // the address first; the text and the invoice wait behind their tabs
-        assert!(button(&app, "Accept the Slatepack").is_err());
+        assert!(button(&app, "Read payment text").is_err());
         assert!(button(&app, "Make an invoice").is_err());
         button(&app, "Paste a text")?.invoke_accessible_default_action();
         screen.paint(width);
-        button(&app, "Accept the Slatepack")?;
+        button(&app, "Read payment text")?;
         button(&app, "Invoice")?.invoke_accessible_default_action();
         screen.paint(width);
         button(&app, "Make an invoice")?;
-        assert!(button(&app, "Accept the Slatepack").is_err());
+        assert!(button(&app, "Read payment text").is_err());
         app.set_sheet(0);
         // «Ask for GRIN» next to a contact opens on the invoice
         app.global::<crate::ui::InvoiceFor>().set_name("Anna".into());
         app.set_sheet(4);
+        screen.paint(width);
+        assert_eq!(button(&app, "Create request")?.accessible_enabled(), Some(false));
+        app.global::<crate::ui::InvoiceFor>().set_address(fly_safe_display::address_of_key(&[7; 32], true).into());
+        screen.paint(width);
+        assert_eq!(button(&app, "Create request")?.accessible_enabled(), Some(true));
+        button(&app, "Slatepack")?.invoke_accessible_default_action();
         screen.paint(width);
         button(&app, "Make an invoice")?;
         app.hide()?;
@@ -1691,7 +1881,7 @@ fn instrument_payments_filter_in_place_and_open_in_full() -> Result<(), Box<dyn 
         block: "4 131 122".into(),
         incoming,
         contact: contact.into(),
-        cancel: 0, cancelled: false,
+        cancel: false, cancelled: false,
     };
     app.set_all_ops(crate::model(vec![
         line("Ana", "-0.5", false, "Ana"),
@@ -1713,6 +1903,9 @@ fn instrument_payments_filter_in_place_and_open_in_full() -> Result<(), Box<dyn 
     button(&app, "Ana -0.5")?.invoke_accessible_default_action();
     screen.paint(1280);
     element(&app, "Dashboard::op-details")?;
+    app.global::<crate::ui::OpCancel>().set_error("Cancellation refused".into());
+    screen.paint(1280);
+    assert!(element(&app, "Dashboard::detail-cancel-refusal")?.size().height > 0.);
     assert!(ElementHandle::find_by_accessible_label(&app, "4 131 122").next().is_some());
     button(&app, "All payments")?;
     app.hide()?;

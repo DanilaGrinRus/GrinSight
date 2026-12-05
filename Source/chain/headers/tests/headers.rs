@@ -5,7 +5,7 @@
 mod checked;
 use checked::{Checked, TestResult};
 
-use fly_chain_headers::chain::{HeaderChain, OpenError, Opened, Outcome, FILE_NAME, MAX_BATCH};
+use fly_chain_headers::chain::{DiscardedTail, HeaderChain, OpenError, Opened, Outcome, TailReason, FILE_NAME, MAX_BATCH, NEXT_FILE_NAME};
 use fly_chain_headers::checkpoint::{self, CheckError};
 use fly_chain_headers::peaks::{Peaks, PeaksError};
 use fly_chain_headers::rules::{self, Reject};
@@ -191,7 +191,7 @@ fn real_points_and_real_headers() -> TestResult {
         assert_eq!(next.len(), 2);
         let t = Temp::new("real")?;
         let (mut chain, opened) = HeaderChain::open(&t.0, Net::Main, &record).checked()?;
-        assert_eq!(opened, Opened { kept: 0, cut_bytes: 0 });
+        assert_eq!(opened, Opened { kept: 0, cut_bytes: 0, tail: None });
         assert_eq!(chain.tip().height, height);
         // the second without the first hangs in the air
         assert_eq!(chain.offer(next.get(1..).checked()?, FAR).checked()?.outcome, Outcome::Detached);
@@ -201,7 +201,7 @@ fn real_points_and_real_headers() -> TestResult {
         assert_eq!(chain.tip().total_work, (*next.get(1).checked()?).total_difficulty().to_num());
         drop(chain);
         let (chain, opened) = HeaderChain::open(&t.0, Net::Main, &record).checked()?;
-        assert_eq!(opened, Opened { kept: 2, cut_bytes: 0 });
+        assert_eq!(opened, Opened { kept: 2, cut_bytes: 0, tail: None });
         assert_eq!(chain.tip().height, height + 2);
         assert_eq!(chain.header_at(height + 1).checked()?.checked()?.hash(), (*next.get(0).checked()?).hash());
 
@@ -570,7 +570,7 @@ fn a_chain_is_followed_and_kept() -> TestResult {
     let tip = main.tip().height;
     let t = Temp::new("follow")?;
     let (mut chain, opened) = open(&t, &main, 20)?;
-    assert_eq!(opened, Opened { kept: 0, cut_bytes: 0 });
+    assert_eq!(opened, Opened { kept: 0, cut_bytes: 0, tail: None });
     assert_eq!((chain.start().height(), chain.tip().height, chain.locator()), (20, 20, vec![hash_bytes(main.headers.get(20).checked()?)]));
     assert_eq!(chain.hash_at(19), None, "nothing is known below the starting point");
     assert_eq!(chain.offer(&[], FAR).checked()?.outcome, Outcome::Nothing);
@@ -602,7 +602,7 @@ fn a_chain_is_followed_and_kept() -> TestResult {
     assert_eq!(HeaderChain::open(&t.0, Net::Automated, &main.record(20)).err(), Some(OpenError::Busy));
     drop(chain);
     let (chain, opened) = open(&t, &main, 20)?;
-    assert_eq!(opened, Opened { kept: tip - 20, cut_bytes: 0 });
+    assert_eq!(opened, Opened { kept: tip - 20, cut_bytes: 0, tail: None });
     assert_eq!(chain.tip().hash, hash_bytes(main.tip()));
     drop(chain);
     // the file of a network is not used for another, and is left alone
@@ -642,7 +642,7 @@ fn the_file_of_another_point_gives_way() -> TestResult {
         whole.offer(main.after(20), FAR).checked()?;
         whole.tip()
     }));
-    assert_eq!(opened, Opened { kept: tip - 40, cut_bytes: 0 });
+    assert_eq!(opened, Opened { kept: tip - 40, cut_bytes: 0, tail: None });
     assert!(!t.0.join(fly_chain_headers::chain::NEXT_FILE_NAME).exists());
     drop(chain);
     // opened again it is the file of its own point
@@ -655,7 +655,7 @@ fn the_file_of_another_point_gives_way() -> TestResult {
     // (and a long file left by an interrupted attempt leaves nothing behind)
     std::fs::write(t.0.join(fly_chain_headers::chain::NEXT_FILE_NAME), vec![7u8; 300]).checked()?;
     let (chain, opened) = open(&t, &main, 30)?;
-    assert_eq!((chain.replaced(), opened, chain.tip().height), (Some(40), Opened { kept: 0, cut_bytes: 0 }, 30));
+    assert_eq!((chain.replaced(), opened, chain.tip().height), (Some(40), Opened { kept: 0, cut_bytes: 0, tail: None }, 30));
     drop(chain);
 
     // a point on another branch: the headers of the old one do not follow
@@ -680,6 +680,10 @@ fn the_file_of_another_point_gives_way() -> TestResult {
     std::fs::write(t.file(), &bytes).checked()?;
     let (chain, opened) = open(&t, &main, 40)?;
     assert_eq!((chain.replaced(), opened.kept), (Some(20), tip - 41));
+    assert_eq!(opened.cut_bytes, 2 + write_header(main.tip()).checked()?.len() as u64);
+    let tail = opened.tail.checked()?;
+    assert_eq!((tail.last_accepted, tail.header_height), (tip - 1, Some(tip)));
+    assert!(matches!(tail.reason, TailReason::Rule(_)));
 
     // a second process cannot replace what the first holds
     let busy = HeaderChain::open(&t.0, Net::Automated, &main.record(50)).err();
@@ -690,6 +694,109 @@ fn the_file_of_another_point_gives_way() -> TestResult {
     std::fs::write(t.0.join(fly_chain_headers::chain::NEXT_FILE_NAME), b"half a file").checked()?;
     let (chain, opened) = open(&t, &main, 50)?;
     assert_eq!((chain.replaced(), opened.kept), (Some(40), tip - 51));
+    assert_eq!((opened.cut_bytes, opened.tail), (0, None));
+    Ok(())
+}
+
+#[test]
+fn initial_prologue_is_published_whole_and_legacy_prefix_is_preserved() -> TestResult {
+    let mut main = TestChain::new();
+    main.mine(22, 60);
+    let t = Temp::new("first-header")?;
+    let stage = t.0.join(NEXT_FILE_NAME);
+    std::fs::create_dir(&stage).checked()?;
+    assert!(open(&t, &main, 20).is_err());
+    assert!(!t.file().exists());
+    std::fs::remove_dir(&stage).checked()?;
+    for n in [4, 9, 48] {
+        drop(open(&t, &main, 20)?);
+        let prologue = std::fs::read(t.file()).checked()?;
+        let prefix = prologue.get(..n).checked()?;
+        std::fs::write(t.file(), prefix).checked()?;
+        // Failure before backup publication must leave the old original.
+        std::fs::create_dir(&stage).checked()?;
+        assert!(open(&t, &main, 20).is_err());
+        assert_eq!(std::fs::read(t.file()).checked()?, prefix);
+        std::fs::remove_dir(&stage).checked()?;
+        let (chain, opened) = open(&t, &main, 20)?;
+        assert_eq!((chain.tip().height, opened.cut_bytes), (20, 0));
+        drop(chain);
+        let suffix: String = prefix.iter().map(|b| format!("{b:02x}")).collect();
+        assert_eq!(std::fs::read(t.0.join(format!("headers.partial-{suffix}.bak"))).checked()?, prefix);
+        assert_eq!(std::fs::read(t.file()).checked()?, prologue);
+    }
+    for foreign in [b"OTHER".as_slice(), b"FLYHDR1\n\xff"] {
+        std::fs::write(t.file(), foreign).checked()?;
+        assert_eq!(HeaderChain::open(&t.0, Net::Automated, &main.record(20)).err(), Some(OpenError::OtherStart));
+        assert_eq!(std::fs::read(t.file()).checked()?, foreign);
+    }
+    Ok(())
+}
+
+#[test]
+fn migration_reports_torn_source_record_once() -> TestResult {
+    use std::io::Write;
+    let mut main = TestChain::new();
+    main.mine(40, 60);
+    let t = Temp::new("source-tail")?;
+    let (mut chain, _) = open(&t, &main, 20)?;
+    chain.offer(main.after(20), FAR).checked()?;
+    let tip = chain.tip().height;
+    drop(chain);
+    std::fs::OpenOptions::new().append(true).open(t.file()).checked()?.write_all(&[7]).checked()?;
+    let (chain, opened) = open(&t, &main, 30)?;
+    assert_eq!(opened, Opened { kept: tip - 30, cut_bytes: 1, tail: Some(DiscardedTail {
+        last_accepted: tip, header_height: None, reason: TailReason::Incomplete,
+    }) });
+    drop(chain);
+    let (_chain, opened) = open(&t, &main, 30)?;
+    assert_eq!(opened, Opened { kept: tip - 30, cut_bytes: 0, tail: None });
+    Ok(())
+}
+
+#[test]
+fn legacy_offline_inspection_keeps_its_lock_and_creates_no_files() -> TestResult {
+    let mut main = TestChain::new();
+    main.mine(22, 60);
+    let dir = Temp::new("offline-reader")?;
+    let record = main.record(20);
+    let (chain, _) = open(&dir, &main, 20)?;
+    let tip = chain.tip();
+    drop(chain);
+    let guard = dir.0.join("headers.lock");
+    std::fs::remove_file(&guard).checked()?;
+    let start = checkpoint::check(&record, Net::Automated).checked()?;
+    let observed = HeaderChain::inspect_published(&dir.0, start.clone(), tip.total_work, tip.hash, |c| c.tip()).checked()?;
+    assert_eq!(observed, tip);
+    assert!(!guard.exists());
+    for _ in 0..2 {
+        let busy = HeaderChain::inspect_published(&dir.0, start.clone(), tip.total_work, tip.hash,
+            |_| HeaderChain::open(&dir.0, Net::Automated, &record).err()).checked()?;
+        assert_eq!(busy, Some(OpenError::Busy));
+    }
+    assert_eq!(open(&dir, &main, 20)?.0.tip(), tip);
+    Ok(())
+}
+
+#[test]
+fn migration_reports_a_repeated_start_header_in_the_suffix() -> TestResult {
+    use std::io::Write;
+    let mut main = TestChain::new();
+    main.mine(30, 60);
+    let t = Temp::new("repeated-start")?;
+    let (mut chain, _) = open(&t, &main, 20)?;
+    chain.offer(main.headers.get(21..=30).checked()?, FAR).checked()?;
+    drop(chain);
+    let raw = write_header(main.headers.get(30).checked()?).checked()?;
+    let mut file = std::fs::OpenOptions::new().append(true).open(t.file()).checked()?;
+    file.write_all(&u16::try_from(raw.len()).checked()?.to_le_bytes()).checked()?;
+    file.write_all(&raw).checked()?;
+    drop(file);
+    let (chain, opened) = open(&t, &main, 30)?;
+    assert_eq!(chain.tip().height, 30);
+    assert_eq!(opened, Opened { kept: 0, cut_bytes: 2 + raw.len() as u64, tail: Some(DiscardedTail {
+        last_accepted: 30, header_height: Some(30), reason: TailReason::Rule(Reject::Height),
+    }) });
     Ok(())
 }
 
@@ -763,7 +870,7 @@ fn a_header_that_breaks_a_rule_is_refused() -> TestResult {
         assert_eq!(chain.tip().hash, hash_bytes(main.tip()), "{what}");
         drop(chain);
         let (mut chain, opened) = open(&t, &main, 20)?;
-        assert_eq!(opened, Opened { kept: 19, cut_bytes: 0 }, "{what}");
+        assert_eq!(opened, Opened { kept: 19, cut_bytes: 0, tail: None }, "{what}");
         // and the honest header still fits
         assert_eq!(chain.offer(std::slice::from_ref(&honest), FAR).checked()?.outcome, Outcome::Extended { added: 1 }, "{what}");
     }
@@ -845,7 +952,7 @@ fn a_branch_wins_only_by_work() -> TestResult {
     }
     drop(chain);
     let (mut chain, opened) = open(&t, &main, 20)?;
-    assert_eq!(opened, Opened { kept: top + 1 - 20, cut_bytes: 0 });
+    assert_eq!(opened, Opened { kept: top + 1 - 20, cut_bytes: 0, tail: None });
     assert_eq!(chain.tip().hash, hash_bytes(side.tip()));
     // the old branch is now the lighter one; it wins back with more work
     assert_eq!(chain.offer(main.after(30), FAR).checked()?.outcome, Outcome::Side { height: top });
@@ -993,7 +1100,7 @@ fn work_follows_the_pace_of_the_blocks() -> TestResult {
     let record_len = 2 + write_header(short.tip()).checked()?.len();
     assert_eq!(std::fs::read(t.file()).checked()?.len(), 49 + 33 * record_len);
     let (chain, opened) = open(&t, &main, 14)?;
-    assert_eq!((opened, chain.tip().hash), (Opened { kept: 33, cut_bytes: 0 }, hash_bytes(short.tip())));
+    assert_eq!((opened, chain.tip().hash), (Opened { kept: 33, cut_bytes: 0, tail: None }, hash_bytes(short.tip())));
     Ok(())
 }
 
@@ -1018,6 +1125,53 @@ fn deferred_switch_is_cleared_when_the_selected_branch_overtakes_it() -> TestRes
     assert!(!chain.switch_pending());
     assert_eq!(chain.tip().hash, hash_bytes(main.tip()));
     assert_eq!(chain.retry_switch(|_, _, _| Err(std::io::Error::other("no pending write"))).checked()?, Outcome::Nothing);
+    Ok(())
+}
+
+#[test]
+fn a_failed_branch_stage_keeps_the_old_file_and_the_verified_candidate() -> TestResult {
+    let mut main = TestChain::new();
+    main.mine(30, 60);
+    let mut side = main.fork_at(37);
+    side.mine_salted(3, 60, 700);
+    for locally_published in [false, true] {
+        let dir = Temp::new("branch-staging-unavailable")?;
+        let (mut chain, _) = open(&dir, &main, 20)?;
+        chain.offer(main.after(20), FAR).checked()?;
+        let tip = chain.tip();
+        drop(chain);
+        let open_selected = || {
+            if locally_published {
+                HeaderChain::open_published(
+                    &dir.0, Net::Automated, &main.record(20), tip.total_work, tip.hash,
+                ).checked()
+            } else {
+                open(&dir, &main, 20)
+            }
+        };
+        let current = std::fs::read(dir.file()).checked()?;
+        let stage = dir.0.join(NEXT_FILE_NAME);
+        std::fs::create_dir(&stage).checked()?;
+        let (mut chain, _) = open_selected()?;
+        assert!(chain.offer(side.after(37), FAR).is_err());
+        assert!(chain.switch_pending());
+        assert_eq!(chain.tip().hash, hash_bytes(main.tip()));
+        // Check the durable bytes after releasing the exclusive lock.
+        drop(chain);
+        assert_eq!(std::fs::read(dir.file()).checked()?, current);
+
+        // Repeat the failure in a reopened chain and retry this candidate
+        // from memory, with no further reply from a peer.
+        let (mut chain, _) = open_selected()?;
+        assert!(chain.offer(side.after(37), FAR).is_err());
+        std::fs::remove_dir(stage).checked()?;
+        assert_eq!(chain.retry_switch(|_, _, _| Ok(())).checked()?,
+            Outcome::Switched { from: 37, removed: 2, added: 3 });
+        assert!(!chain.switch_pending());
+        drop(chain);
+        let (chain, _) = open(&dir, &main, 20)?;
+        assert_eq!(chain.tip().hash, hash_bytes(side.tip()));
+    }
     Ok(())
 }
 
@@ -1053,7 +1207,8 @@ fn the_file_is_verified_whenever_it_is_opened() -> TestResult {
     // a torn last record
     std::fs::write(t.file(), whole.get(..whole.len() - 7).checked()?).checked()?;
     let (mut chain, opened) = open(&t, &low, 20)?;
-    assert_eq!(opened, Opened { kept: top - 21, cut_bytes: record_len as u64 - 7 });
+    assert_eq!(opened, Opened { kept: top - 21, cut_bytes: record_len as u64 - 7,
+        tail: Some(DiscardedTail { last_accepted: top - 1, header_height: None, reason: TailReason::Incomplete }) });
     assert_eq!(chain.tip().height, top - 1);
     assert_eq!(chain.offer(low.after(top - 1), FAR).checked()?.outcome, Outcome::Extended { added: 1 });
     drop(chain);
@@ -1064,7 +1219,8 @@ fn the_file_is_verified_whenever_it_is_opened() -> TestResult {
     longer.extend_from_slice(&[0xAB; 1000]);
     std::fs::write(t.file(), &longer).checked()?;
     let (chain, opened) = open(&t, &low, 20)?;
-    assert_eq!(opened, Opened { kept: top - 20, cut_bytes: 1000 });
+    assert_eq!(opened, Opened { kept: top - 20, cut_bytes: 1000,
+        tail: Some(DiscardedTail { last_accepted: top, header_height: None, reason: TailReason::InvalidLength }) });
     drop(chain);
     assert_eq!(std::fs::read(t.file()).checked()?, whole);
 
@@ -1095,6 +1251,23 @@ fn the_file_is_verified_whenever_it_is_opened() -> TestResult {
     std::fs::write(t.file(), &spliced).checked()?;
     let (_, opened) = open(&t, &low, 20)?;
     assert_eq!(opened.kept, 10);
+    assert_eq!(opened.tail, Some(DiscardedTail {
+        last_accepted: 30, header_height: Some(31), reason: TailReason::Rule(Reject::Link)
+    }));
+
+    // A second open sees only the repaired prefix.
+    let (chain, clean) = open(&t, &low, 20)?;
+    assert_eq!((clean.tail, clean.cut_bytes, chain.tip().height), (None, 0, 30));
+    drop(chain);
+
+    // A complete, undecodable record has no trustworthy claimed height.
+    let mut malformed = (*whole.get(..49 + 10 * record_len).checked()?).to_vec();
+    malformed.extend_from_slice(&[1, 0, 0]);
+    std::fs::write(t.file(), malformed).checked()?;
+    let (_, opened) = open(&t, &low, 20)?;
+    assert_eq!(opened.tail, Some(DiscardedTail {
+        last_accepted: 30, header_height: None, reason: TailReason::InvalidEncoding
+    }));
 
     // a file that is no header file at all is not touched
     std::fs::write(t.file(), b"something else entirely, long enough to hold a head of forty-nine bytes").checked()?;

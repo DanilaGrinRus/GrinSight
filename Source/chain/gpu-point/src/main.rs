@@ -1,4 +1,5 @@
 use gpu_point::{
+    anchor::MAX_BATCH_HEADERS,
     pack,
     resume::{pack_point, VerifiedPoint, MAX_POINT_BYTES},
     store::Store,
@@ -58,9 +59,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
         [command, directory, path] if command == "install" => {
             let bytes = read(Path::new(path), MAX_POINT_BYTES)?;
-            let store = Store::open(Path::new(directory))?;
-            store.install(&bytes)?;
-            report(&store.active()?);
+            let mut store = Store::open(Path::new(directory))?;
+            let timestamp = now()?;
+            store.install_at(&bytes, timestamp)?;
+            report(store.anchor(timestamp)?.point());
         }
         [command, directory] if command == "status" => {
             let mut store = Store::open(Path::new(directory))?;
@@ -70,9 +72,10 @@ fn main() -> Result<(), Box<dyn Error>> {
             let mut store = Store::open(Path::new(directory))?;
             let timestamp = now()?;
             let mut anchor = store.anchor(timestamp)?;
-            for header in headers {
-                let bytes = read(Path::new(header), fly_chain_headers::MAX_HEADER_LEN)?;
-                anchor.append(&bytes, timestamp)?;
+            for batch in headers.chunks(MAX_BATCH_HEADERS) {
+                let bytes = batch.iter().map(|header| read(Path::new(header), fly_chain_headers::MAX_HEADER_LEN))
+                    .collect::<io::Result<Vec<_>>>()?;
+                anchor.append_batch(bytes.iter().map(Vec::as_slice), timestamp)?;
             }
             report(anchor.point());
         }

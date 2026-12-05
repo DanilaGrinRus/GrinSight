@@ -50,5 +50,6 @@ tokio-tungstenite = { version = "=0.26.2", features = ["handshake"] }
 tracing = "0.1"
 
 [patch.crates-io]
+tor-chanmgr = { path = "../vendor/tor-chanmgr-0.48.0-snowflake" }
 nostr-relay-pool = { path = "../vendor/nostr-relay-pool-0.44.3-privacy" }
 nostr-sdk = { path = "../vendor/nostr-sdk-0.44.1-privacy" }

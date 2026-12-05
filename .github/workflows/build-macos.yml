@@ -1,4 +1,4 @@
-name: Build and check macOS universal DMG
+name: Build and check macOS DMG
 on:
   workflow_dispatch:
     inputs:
@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - name: Build both architectures and run the wallet checks
+      - name: Build the release architectures and run the wallet checks
         env:
           # the same module set as the Windows, Android and Linux packages
           GRINSIGHT_WITH_EXCHANGE: '1'
@@ -32,7 +32,7 @@ jobs:
           "$bash_path" Source/build-macos.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: GrinSight-macos-universal
+          name: GrinSight-macos
           path: |
             Source/dist-macos/*.dmg
             Source/dist-macos/*.build.txt

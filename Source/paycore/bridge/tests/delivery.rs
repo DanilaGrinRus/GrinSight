@@ -13,7 +13,7 @@ use fly_paycore_bridge::ports::{
 };
 use fly_paycore_bridge::{Bridge, MAX_PER_SENDER, MAX_RECEIVE, MAX_STRIKES};
 use fly_paycore_keys::path::KeyPath;
-use fly_paycore_store::sim::{Sim, SimDir, SimGuard};
+use fly_paycore_store::sim::{Fault, Sim, SimDir, SimGuard};
 use fly_paycore_store::{Identity, RootKey};
 use fly_paycore_wallet::{Advance, Broadcast, ChainState, Core};
 use grin_core::core::transaction::{Transaction, Weighting};
@@ -844,6 +844,41 @@ fn contact_auto_progress_describes_the_current_open_wallet_session() -> TestResu
 }
 
 #[test]
+fn lost_first_receipt_is_recovered_after_restart_without_a_second_payment() -> TestResult {
+    let World { mut a, .. } = world(true)?;
+    let intent = a.rpc("paycore.send.intent", json!({}))?.checked()?;
+    let op = intent.get("intent_id").checked()?;
+    let quote = a.rpc("paycore.send.quote", json!({"amount":"1000000000"}))?.checked()?;
+    let params = json!({
+        "intent_id":op, "amount":"1000000000", "expected_amount":quote.get("amount"),
+        "expected_fee":quote.get("fee"), "deliver_to":hex(&contact(2)?), "auto_finalize":true
+    });
+    let first = a.rpc("paycore.send.prepare", params.clone())?.checked()?;
+    assert_eq!(first.get("op"), Some(op));
+    let reserved = a.b()?.core().balance().reserved;
+    // The first answer did not reach its window.
+    a.restart()?;
+    assert_eq!(a.rpc("paycore.send.intent", json!({}))?.checked()?.get("pending"), Some(op));
+    let replay = a.rpc("paycore.send.prepare", params.clone())?.checked()?;
+    assert_eq!(replay.get("op"), Some(op));
+    assert_eq!(replay.get("replayed"), Some(&json!(true)));
+    let mut changed = params.clone();
+    changed["auto_finalize"] = json!(false);
+    assert!(a.rpc("paycore.send.prepare", changed)?.is_err());
+    let mut separate = params.clone();
+    separate["intent_id"] = json!("55".repeat(16));
+    assert!(a.rpc("paycore.send.prepare", separate)?.is_err());
+    assert_eq!(a.b()?.core().balance().reserved, reserved);
+    assert_eq!(a.b()?.core().sends().len(), 1);
+    a.rpc("paycore.send.ack", json!({"op":op}))?.checked()?;
+    a.restart()?;
+    assert!(a.rpc("paycore.send.intent", json!({}))?.checked()?.get("intent_id").is_some());
+    assert_eq!(a.rpc("paycore.send.prepare", params)?.checked()?.get("op"), Some(op));
+    assert_eq!(a.b()?.core().sends().len(), 1);
+    Ok(())
+}
+
+#[test]
 fn contact_expired_retry_quotes_its_reserve_without_releasing_it() -> TestResult {
     let World { mut a, mut b, mut chain, .. } = world(true)?;
     let amount = "9950000000";
@@ -1433,6 +1468,30 @@ fn unattended_receive_is_on_by_default_unless_the_owner_chose() -> TestResult {
     Ok(())
 }
 
+#[test]
+fn default_auto_receive_storage_failure_is_visible_and_rate_limited() -> TestResult {
+    let World { mut a, mut b, .. } = world(false)?;
+    let payment = prepare(&mut a, 2, GRIN)?;
+    a.rpc("paycore.delivery.pump", json!({}))?.checked()?;
+    b.b()?.set_auto_receive_default(true);
+    b.sim.set_fault(Some(Fault::Fail(b.sim.ops())));
+    let pending = b.rpc("paycore.delivery.receive", json!({}))?.checked()?;
+    let event = pending.get("events").and_then(|events| events.get(0)).checked()?;
+    assert_eq!(event.get("kind"), Some(&json!("needs_approval")));
+    assert_eq!(event.get("slate"), payment.get("slate"));
+    let status = b.rpc("paycore.info", json!({}))?.checked()?;
+    assert!(status.get("auto_receive_error").and_then(Value::as_str).checked()?.contains("automatic receive setup failed"));
+    assert!(b.b()?.core_mut().auto_receive_since().is_none());
+    let after_failure = b.sim.ops();
+    b.rpc("paycore.delivery.receive", json!({}))?.checked()?;
+    assert_eq!(b.sim.ops(), after_failure, "the retry interval does not write repeatedly");
+    let (events, _) = fly_paycore_bridge::runner::round(b.b()?);
+    assert!(events.iter().any(|event| event.contains("auto_receive_setup_error")), "the background worker reports the failure");
+    let (events, _) = fly_paycore_bridge::runner::round(b.b()?);
+    assert!(!events.iter().any(|event| event.contains("auto_receive_setup_error")), "the same failure is not repeatedly notified");
+    Ok(())
+}
+
 /// With unattended receive off, an incoming payment waits for the user and
 /// the approved reply goes back through the mailbox.
 #[test]
@@ -1807,9 +1866,13 @@ fn contact_phrase_refuses_missing_data_and_reports_an_address_mismatch() -> Test
     assert_eq!(reason.pointer("/data/reason").and_then(Value::as_str), Some("the contact has no address to check"));
     let mut world = pair_for_comparison()?;
     let alice_address = world.a.b()?.core().receive_address().checked()?;
+    let previous = world.b.b()?.core().receive_address().checked()?;
     world.a.rpc("paycore.contacts.set", json!({
         "key":hex(&bob), "name":"Bob", "address":hex(&alice_address)
     }))?.checked()?;
+    let stale = world.a.rpc("paycore.contacts.compare", json!({"key":hex(&bob), "expected_address":hex(&previous)}))?.checked_error()?;
+    assert_eq!(stale.pointer("/data/reason").and_then(Value::as_str), Some("the contact details changed"));
+    assert_eq!(phrase_state(&mut world.a, 2)?, "idle");
     start_phrase(&mut world.a, 2)?;
     for _ in 0..7 { pump_phrase(&mut world)?; }
     assert_eq!(phrase_state(&mut world.a, 2)?, "mismatch");
@@ -2033,6 +2096,36 @@ fn text_messages_travel_and_are_kept() -> TestResult {
     Ok(())
 }
 
+#[test]
+fn conversation_list_reports_the_receive_count_for_that_snapshot() -> TestResult {
+    let mut w = world(false)?;
+    let alice = contact(1)?;
+    let bob = contact(2)?;
+    let query = json!({"key": hex(&alice)});
+    w.relay.borrow_mut().inject(alice, bob, "GSTEXT1\nfirst")?;
+    assert_eq!(w.b.kinds()?, vec!["message"]);
+    let shown = w.b.rpc("paycore.messages.list", query.clone())?.checked()?;
+
+    // A later summary may include a message the window hasn't displayed yet.
+    w.relay.borrow_mut().inject(alice, bob, "GSTEXT1\nsecond")?;
+    assert_eq!(w.b.kinds()?, vec!["message"]);
+    let summary = w.b.rpc("paycore.messages.summary", json!({}))?.checked()?;
+    assert_eq!(summary.pointer("/conversations/0/received_in_session"), Some(&json!(2)));
+    assert_eq!(shown.get("received_in_session"), Some(&json!(1)));
+    assert_eq!(shown.pointer("/messages/0/text"), Some(&json!("first")));
+    assert!(shown.pointer("/messages/1").is_none());
+    let next = w.b.rpc("paycore.messages.list", query.clone())?.checked()?;
+    assert_eq!(next.get("received_in_session"), Some(&json!(2)));
+    assert_eq!(next.pointer("/messages/1/text"), Some(&json!("second")));
+    let other = w.b.rpc("paycore.messages.list", json!({"key": hex(&contact(3)?)}))?.checked()?;
+    assert_eq!(other, json!({"messages": [], "received_in_session": 0}));
+    w.b.restart()?;
+    let reopened = w.b.rpc("paycore.messages.list", query)?.checked()?;
+    assert_eq!(reopened.get("messages"), next.get("messages"));
+    assert_eq!(reopened.get("received_in_session"), Some(&json!(0)));
+    Ok(())
+}
+
 /// K120, K122: only contacts, only words of a bounded size, a bounded history.
 #[test]
 fn text_messages_are_bounded() -> TestResult {
@@ -2069,7 +2162,9 @@ fn text_messages_are_bounded() -> TestResult {
             break;
         }
     }
-    let theirs = (*b.rpc("paycore.messages.list", json!({"key": alice}))?.checked()?.get("messages").checked()?).clone();
+    let snapshot = b.rpc("paycore.messages.list", json!({"key": alice}))?.checked()?;
+    assert_eq!(snapshot.get("received_in_session"), Some(&json!(105)));
+    let theirs = snapshot.get("messages").checked()?;
     assert_eq!(theirs.as_array().checked()?.len(), 100);
     assert_eq!((*(*theirs.get(99).checked()?).get("text").checked()?), "n104");
 

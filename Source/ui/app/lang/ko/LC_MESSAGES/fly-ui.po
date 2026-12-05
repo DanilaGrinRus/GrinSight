@@ -1547,8 +1547,8 @@ msgid "Signed payment"
 msgstr "서명된 결제"
 
 #. runtime
-msgid "Signed, not in a block yet. The wallet keeps sending it through Tor by itself. If Tor does not come up, choose below: wait for Tor and try again; send this one payment directly — the node then sees the address of your device; or switch Tor off for everything, so that you are not asked again. This text can be passed to the recipient as proof that you signed. A signed payment cannot be cancelled; while it is in no block you can try to take it back - below."
-msgstr "서명이 끝났지만 아직 블록에 포함되지 않았습니다. 지갑이 Tor를 통해 자동으로 계속 보냅니다. Tor가 연결되지 않으면 아래에서 Tor를 기다린 뒤 재시도하거나, 이 결제만 직접 보내거나, 앞으로 묻지 않도록 모든 결제에 Tor를 끌 수 있습니다. 직접 보내면 노드가 기기 주소를 볼 수 있습니다. 서명했다는 증거로 이 텍스트를 받는 사람에게 전달할 수 있습니다. 서명한 결제는 취소할 수 없으며 블록에 들어가기 전에는 아래에서 회수를 시도할 수 있습니다."
+msgid "Signed, not in a block yet. The wallet keeps sending it through Tor by itself. If Tor does not come up, choose below: wait for Tor and try again; send this one payment directly — the node then sees the address of your device; or switch Tor off for everything, so that you are not asked again. This text can be passed to the recipient as proof that you signed."
+msgstr "서명이 끝났지만 아직 블록에 포함되지 않았습니다. 지갑이 Tor를 통해 자동으로 계속 보냅니다. Tor가 연결되지 않으면 아래에서 Tor를 기다린 뒤 재시도하거나, 이 결제만 직접 보내거나, 앞으로 묻지 않도록 모든 결제에 Tor를 끌 수 있습니다. 직접 보내면 노드가 기기 주소를 볼 수 있습니다. 서명했다는 증거로 이 텍스트를 받는 사람에게 전달할 수 있습니다."
 
 #. runtime
 msgid "Signed. The outputs are held until the payment is in a block; it has its line in the payments."
@@ -1625,18 +1625,8 @@ msgstr "동기화"
 msgid "Synchronisation numbers"
 msgstr "동기화 수치"
 
-msgid "Take it back"
-msgstr "되돌려 받기"
-
 msgid "Take the mark off"
 msgstr "표시 해제"
-
-msgid "Take this payment back"
-msgstr "이 결제 되돌려 받기"
-
-#. runtime
-msgid "Take this payment back? The wallet signs a second payment of the same money - to itself: {} GRIN return to you, the fee is {} GRIN more. Only one of the two can be in a block, and it is not sure to be this one: if the first payment has reached the network, or the recipient sends it there, it may get into a block all the same - then the payment stands and only this try is lost. Without a connection it waits like any payment. Until one of them is in a block the payment is shown as “being taken back”, and the wallet stops sending the first one."
-msgstr "이 결제를 회수할까요? 지갑은 같은 자금으로 자신에게 보내는 두 번째 결제에 서명합니다. 돌려받을 금액은 {} GRIN, 추가 수수료는 {} GRIN입니다. 두 결제 중 하나만 블록에 들어가며 어느 쪽이 들어갈지는 확실하지 않습니다. 첫 결제가 이미 네트워크에 닿았거나 받는 사람이 전송하면 첫 결제가 블록에 들어갈 수 있습니다. 그 경우 원래 결제는 그대로 유지되고 회수 시도만 실패합니다. 연결이 없으면 일반 결제처럼 기다립니다. 둘 중 하나가 블록에 들어갈 때까지 ‘회수 중’이라고 표시하고 첫 결제의 재전송을 멈춥니다."
 
 msgid "Taken from the file "
 msgstr "파일에서 가져온 "
@@ -1834,10 +1824,6 @@ msgid "The payment names no amount"
 msgstr "결제에 금액이 없습니다"
 
 #. runtime
-msgid "The payment of an invoice is not taken back"
-msgstr "청구서 결제는 회수할 수 없습니다"
-
-#. runtime
 msgid "The payment text, if the recipient lost it. Paste their reply below."
 msgstr "받는 사람이 잃어버린 경우 다시 전달할 결제 텍스트입니다. 아래에 상대의 응답을 붙여넣으세요."
 
@@ -1928,10 +1914,6 @@ msgstr "서명했을 수 있지만 결과가 없습니다. 이 결제에 다시 
 #. runtime
 msgid "The signing session for {} GRIN ended. Review the payment before starting a new exchange."
 msgstr "{} GRIN의 서명 세션이 종료되었습니다. 새 교환을 시작하기 전에 결제를 확인하세요."
-
-#. runtime
-msgid "The taking back is signed and goes to the network. Follow both lines in the payments: one of the two will be in a block."
-msgstr "회수 거래에 서명했고 네트워크로 보냅니다. 결제 목록에서 두 항목을 확인하세요. 둘 중 하나가 블록에 포함됩니다."
 
 #. runtime
 msgid "The text failed the check: it is another payment or it is damaged"
@@ -2200,14 +2182,6 @@ msgstr "결제에 대한 받는 사람의 응답이 아닙니다"
 
 msgid "This locks the wallet. Unlock to recheck the saved headers and continue from the network."
 msgstr "저장된 헤더를 다시 확인하고 네트워크에서 계속하려면 잠금을 해제합니다."
-
-#. runtime
-msgid "This payment can no longer be taken back: it is in a block already, or it was never signed"
-msgstr "이미 블록에 포함되었거나 서명한 적이 없어 결제를 회수할 수 없습니다"
-
-#. runtime
-msgid "This payment cannot be taken back: its money is spent already or does not cover the fee"
-msgstr "자금이 이미 쓰였거나 수수료를 충당하지 못해 이 결제를 회수할 수 없습니다"
 
 #. runtime
 msgid "This payment is being taken back already: the wallet does not send it again"
@@ -5217,8 +5191,8 @@ msgid "Tor via {} · node checked"
 msgstr "Tor 경로 {} · 노드 확인"
 
 #. runtime
-msgid "Signed and waiting for a block. You can share this text as proof of your signature. Until the payment reaches a block, you can try to take it back."
-msgstr "서명된 결제가 블록에 들어가기를 기다리고 있습니다. 이 텍스트를 서명 증명으로 공유할 수 있습니다. 블록에 들어가기 전에는 회수를 시도할 수 있습니다."
+msgid "Signed and waiting for a block. You can share this text as proof of your signature."
+msgstr "서명된 결제가 블록에 들어가기를 기다리고 있습니다. 이 텍스트를 서명 증명으로 공유할 수 있습니다."
 
 msgid "Waiting for a connection. The wallet keeps this signed payment in its queue."
 msgstr "연결 대기 중입니다. 지갑은 서명된 결제를 대기열에 유지합니다."
@@ -5494,6 +5468,21 @@ msgstr "만료 없음"
 msgid "No invitations to show."
 msgstr "표시할 초대가 없습니다."
 
+msgid "Could not read listings from a relay."
+msgstr "릴레이에서 게시글을 불러올 수 없습니다."
+
+msgid "Loading listings…"
+msgstr "게시글을 불러오는 중…"
+
+msgid "Delete saved listing?"
+msgstr "저장한 게시글을 삭제할까요?"
+
+msgid "This removes the local reply key and conversation for this listing."
+msgstr "이 게시글의 로컬 답장 키와 대화가 삭제됩니다."
+
+msgid "Publication is unconfirmed. Check My listings before publishing again."
+msgstr "게시 여부가 확인되지 않았습니다. 다시 게시하기 전에 내 게시글을 확인하세요."
+
 msgid "No listings to show."
 msgstr "표시할 게시글이 없습니다."
 
@@ -5570,6 +5559,7 @@ msgstr "거래소 로그인 기억"
 msgid "Replies"
 msgstr "답글"
 
+#. runtime
 msgid "Reply"
 msgstr "답글 달기"
 
@@ -5611,6 +5601,18 @@ msgstr "OrkoSwap 로그인"
 
 msgid "Sign out of OrkoSwap"
 msgstr "OrkoSwap 로그아웃"
+
+msgid "OrkoSwap confirmed sign-out."
+msgstr "OrkoSwap이 로그아웃을 확인했습니다."
+
+msgid "Waiting for OrkoSwap to confirm sign-out…"
+msgstr "OrkoSwap의 로그아웃 확인을 기다리는 중…"
+
+msgid "Exchange login removed from this device."
+msgstr "이 기기에서 거래소 로그인 정보가 삭제되었습니다."
+
+msgid "OrkoSwap has not confirmed sign-out. Try again when connected."
+msgstr "OrkoSwap이 로그아웃을 확인하지 않았습니다. 연결 후 다시 시도하세요."
 
 msgid "Tags (up to five, separated by commas)"
 msgstr "태그(쉼표로 구분하여 최대 5개)"
@@ -6355,8 +6357,8 @@ msgstr "지갑은 닫기 전에 진행 중인 동기화 단계를 마칩니다. 
 msgid "The wallet did not give its balance in two minutes: the chain is still being checked, or the public nodes or Tor are slow. Try again in a minute."
 msgstr "지갑이 2분 안에 잔액을 알려 주지 않았습니다. 체인을 아직 확인 중이거나 공개 노드나 Tor가 느립니다. 1분 뒤 다시 시도하세요."
 
-msgid "Where Tor is blocked it can be reached through bridges: obfs4, Snowflake or your own. The choice holds from the next unlock."
-msgstr "Tor가 막힌 곳에서는 브리지(obfs4, Snowflake 또는 직접 입력)로 연결할 수 있습니다. 선택은 다음 잠금 해제부터 적용됩니다."
+msgid "Where Tor is blocked it can be reached through bridges: obfs4, Snowflake, WebTunnel or your own. The choice holds from the next unlock."
+msgstr "Tor가 막힌 곳에서는 브리지(obfs4, Snowflake, WebTunnel 또는 직접 입력)로 연결할 수 있습니다. 선택은 다음 잠금 해제부터 적용됩니다."
 
 msgid "Sync the Grin chain through Tor too"
 msgstr "Grin 체인도 Tor로 동기화"
@@ -6555,6 +6557,30 @@ msgstr "주문이 접수되었습니다."
 msgid "The order is sent once. It may trade at once or wait in the book until you cancel it."
 msgstr "주문은 한 번만 전송됩니다. 바로 체결되거나, 취소할 때까지 호가창에 남을 수 있습니다."
 
+msgid "Check order status"
+msgstr "주문 상태 확인"
+
+msgid "Check transfer status"
+msgstr "이체 상태 확인"
+
+msgid "The exchange confirmed no matching order or trade."
+msgstr "거래소에서 일치하는 미체결 주문이나 거래가 없다고 확인했습니다."
+
+msgid "Check this order before placing another one."
+msgstr "다음 주문을 넣기 전에 이 주문을 확인하세요."
+
+#. runtime
+msgid "Transfer cancelled"
+msgstr "이체 취소됨"
+
+#. runtime
+msgid "Transfer confirmed by the wallet"
+msgstr "지갑에서 이체를 확인했습니다"
+
+#. runtime
+msgid "Waiting for the unsigned offer to expire"
+msgstr "서명하지 않은 제안의 만료 대기 중"
+
 msgid "The order was not sent."
 msgstr "주문이 전송되지 않았습니다."
 
@@ -6582,8 +6608,11 @@ msgstr "뒤로를 한 번 더 누르면 지갑을 나갑니다"
 msgid "Allow screenshots"
 msgstr "스크린샷 허용"
 
-msgid "The 24 words and the password pages stay protected. While this is on, the wallet is also shown in the list of recent apps."
-msgstr "24개 단어와 비밀번호 화면은 계속 보호됩니다. 이 설정이 켜져 있는 동안 지갑이 최근 앱 목록에도 표시됩니다."
+msgid "The 24 words and the password pages stay protected."
+msgstr "24개 단어와 비밀번호 화면은 계속 보호됩니다."
+
+msgid "Links open in the system browser and use its network settings."
+msgstr "링크는 시스템 브라우저에서 열리며 해당 브라우저의 네트워크 설정을 사용합니다."
 
 msgid "The screen could not be closed to screenshots. Close GrinSight and open it again."
 msgstr "화면을 스크린샷으로부터 보호하지 못했습니다. GrinSight를 닫았다가 다시 여세요."
@@ -6653,10 +6682,6 @@ msgstr "새 블록을 추가하는 중입니다(몇 초). 결제는 평소처럼
 #. runtime
 msgid "The block took longer than expected, so nothing was signed. Agree again."
 msgstr "블록 추가가 예상보다 오래 걸려 서명하지 않았습니다. 다시 확인하세요."
-
-#. runtime
-msgid "This is a payment to yourself: there is nothing to get back, the money stays in this wallet either way. Taking it back signs one more payment of the same outputs, to yourself again: {} GRIN stay with you, and the fee is paid a second time - {} GRIN more. Do it only if you really have to, for example when this payment hangs and does not get into a block. Only one of the two can be in a block, and it may be the first one all the same. Take it back?"
-msgstr "이것은 나에게 보내는 결제입니다. 돌려받을 것은 없으며 돈은 어느 경우에도 이 지갑에 남습니다. 회수하면 같은 출력으로 다시 나에게 보내는 결제에 한 번 더 서명합니다. 남는 금액은 {} GRIN이고 수수료를 한 번 더 냅니다(추가 {} GRIN). 이 결제가 멈춰서 블록에 들어가지 않을 때처럼 꼭 필요한 경우에만 하세요. 두 결제 중 하나만 블록에 들어가며, 그래도 첫 결제가 들어갈 수 있습니다. 회수할까요?"
 
 #. runtime
 msgid "You received {} GRIN"
@@ -6787,6 +6812,10 @@ msgid "Set the address by hand"
 msgstr "주소 직접 입력"
 
 #. runtime
+msgid "The invitation journal is full. Try again after an active invitation expires."
+msgstr "초대 기록이 가득 찼습니다. 유효한 초대가 만료된 후 다시 시도하세요."
+
+#. runtime
 msgid "The wallet is still looking for an address your contact can reach. Try again in a few seconds."
 msgstr "상대방이 접속할 수 있는 주소를 아직 찾는 중입니다. 몇 초 후 다시 시도하세요."
 
@@ -6823,3 +6852,265 @@ msgstr "STUN 서버를 host:port 형식으로 최대 세 개까지 입력하세�
 
 msgid "Receiving details"
 msgstr "받는 정보"
+
+msgid "Payment history could not be refreshed."
+msgstr "결제 내역을 새로 고칠 수 없습니다."
+
+#. runtime
+msgid "Payment {} was already prepared. Check All operations before starting another one."
+msgstr "결제 {}은(는) 이미 준비되었습니다. 새 결제를 시작하기 전에 전체 거래 내역을 확인하세요."
+
+#. runtime
+msgid "The payment result is unknown. Check All operations before sending again."
+msgstr "결제 결과를 알 수 없습니다. 다시 보내기 전에 전체 거래 내역을 확인하세요."
+
+#. runtime
+msgid "The wallet service stopped. Unlock again when it is ready."
+msgstr "지갑 서비스가 중지되었습니다. 서비스가 준비되면 지갑 잠금을 다시 해제하세요."
+
+#. runtime
+msgid "The wallet could not save the setting. Check access to the wallet files. Incoming payments can still be approved manually."
+msgstr "설정을 저장하지 못했습니다. 지갑 파일의 접근 권한을 확인하세요. 들어오는 결제는 계속 수동으로 승인할 수 있습니다."
+
+#. runtime
+msgid "The old bridge file could not be read. Choose a connection method to continue."
+msgstr "기존 브리지 파일을 읽을 수 없습니다. 계속하려면 연결 방식을 선택하세요."
+
+#. runtime
+msgid "Automatic receive could not be enabled"
+msgstr "자동 수신을 켤 수 없습니다"
+
+#. runtime
+msgid "Checking the saved ZeroRisk anchor at block {}."
+msgstr "저장된 ZeroRisk 앵커의 블록 {}을 확인하고 있습니다."
+
+#. runtime
+msgid "Waiting to open the verified ZeroRisk point."
+msgstr "검증된 ZeroRisk 지점이 열리기를 기다리고 있습니다."
+
+msgid "Error report"
+msgstr "오류 보고서"
+
+msgid "Copy report"
+msgstr "보고서 복사"
+
+#. runtime
+msgid "Since {}"
+msgstr "최초 발생: {}"
+
+#. runtime
+msgid "Last seen {}"
+msgstr "마지막 발생: {}"
+
+#. runtime
+msgid "Cleared {}"
+msgstr "알림 종료: {}"
+
+#. runtime
+msgid "{} occurrences"
+msgstr "발생 횟수: {}"
+
+#. runtime
+msgid "Payment history could not be refreshed"
+msgstr "결제 내역을 새로 고칠 수 없습니다"
+
+#. runtime
+msgid "Check All payments again after the wallet responds."
+msgstr "지갑이 응답하면 ‘모든 결제’를 다시 확인하세요."
+
+#. runtime
+msgid "Contacts could not be refreshed"
+msgstr "연락처를 새로 고칠 수 없습니다"
+
+#. runtime
+msgid "Open Contacts again after the wallet responds."
+msgstr "지갑이 응답하면 연락처를 다시 여세요."
+
+#. runtime
+msgid "Payment preparation could not be confirmed"
+msgstr "결제가 준비됐는지 확인할 수 없습니다"
+
+#. runtime
+msgid "Check All payments before starting another payment."
+msgstr "다른 결제를 시작하기 전에 ‘모든 결제’를 확인하세요."
+
+#. runtime
+msgid "Message submission could not be confirmed"
+msgstr "메시지가 전송됐는지 확인할 수 없습니다"
+
+#. runtime
+msgid "Check the conversation before sending the message again."
+msgstr "메시지를 다시 보내기 전에 대화 내용을 확인하세요."
+
+msgid "No errors to report."
+msgstr "보고할 오류가 없습니다."
+
+#. runtime
+msgid "Failed {}"
+msgstr "실패 시각: {}"
+
+#. runtime
+msgid "Successful attempt {}"
+msgstr "시도 성공: {}"
+
+#. runtime
+msgid "Close the other wallet window, then choose Restart the wallet in Problems."
+msgstr "다른 지갑 창을 닫고 ‘문제’에서 ‘지갑 다시 시작하기’를 선택하세요."
+
+#. runtime
+msgid "The wallet retries automatically. Check the payment in All payments."
+msgstr "지갑이 자동으로 다시 시도합니다. ‘모든 결제’에서 해당 결제를 확인하세요."
+
+#. runtime
+msgid "The wallet could not access the anchor files"
+msgstr "앵커 파일에 접근할 수 없습니다"
+
+#. runtime
+msgid "The new archive could not be saved"
+msgstr "새 아카이브를 저장할 수 없습니다"
+
+#. runtime
+msgid "Check free space and access to the wallet folder, then retry sync."
+msgstr "남은 공간과 지갑 폴더 접근 권한을 확인한 뒤 다시 동기화하세요."
+
+#. runtime
+msgid "Last wallet window failure"
+msgstr "마지막 지갑 창 오류 종료"
+
+#. runtime
+msgid "Relay refused the reply"
+msgstr "릴레이가 답장을 거부했습니다"
+
+#. runtime
+msgid "Relay acknowledgement is missing"
+msgstr "릴레이의 수신 확인이 없습니다"
+
+#. runtime
+msgid "Payment text"
+msgstr "결제 텍스트"
+
+msgid "Paste a GrinSight request, its reply, or a Slatepack"
+msgstr "GrinSight 요청, 답변 또는 Slatepack을 붙여넣으세요"
+
+msgid "Read payment text"
+msgstr "결제 텍스트 읽기"
+
+#. runtime
+msgid "Add a wallet address to this contact or choose Slatepack."
+msgstr "이 연락처에 지갑 주소를 추가하거나 Slatepack을 선택하세요."
+
+msgid "Send the request to this contact. They finish the payment after your reply."
+msgstr "이 연락처에 요청을 보내세요. 상대방이 내 답변을 받으면 결제를 완료합니다."
+
+msgid "Create request"
+msgstr "요청 만들기"
+
+msgid "Recipient address"
+msgstr "수취인 주소"
+
+#. runtime
+msgid "Send the payment text to the recipient, then paste their reply to sign."
+msgstr "수취인에게 결제 텍스트를 보낸 뒤 답변을 붙여넣어 서명하세요."
+
+msgid "This request already has a payment. Check its status in Payments."
+msgstr "이 요청에는 이미 결제가 있습니다. 거래 내역에서 상태를 확인하세요."
+
+#. runtime
+msgid "Payment request"
+msgstr "결제 요청"
+
+#. runtime
+msgid "Send this request to the payer. Paste their payment text in Receive."
+msgstr "지불인에게 요청을 보낸 다음, 받은 결제 텍스트를 ‘받기’에 붙여넣으세요."
+
+#. runtime
+msgid "Return this Slatepack to the payer. They sign and submit the payment."
+msgstr "지불인에게 이 Slatepack을 돌려보내세요. 지불인이 서명한 뒤 결제를 전송합니다."
+
+msgid "Show saved payment text"
+msgstr "저장된 결제 텍스트 보기"
+
+msgid "Prepare payment"
+msgstr "결제 준비"
+
+#. runtime
+msgid "This request names a different wallet."
+msgstr "이 요청에는 다른 지갑이 지정되어 있습니다."
+
+#. runtime
+msgid "Your wallet address is listening on Tor."
+msgstr "지갑 주소가 Tor를 통해 연결을 받을 수 있습니다."
+
+#. runtime
+msgid "started"
+msgstr "시작됨"
+
+#. runtime
+msgid "Tor has started. See the address and Nostr statuses for delivery."
+msgstr "Tor가 시작되었습니다. 수신 및 전달 상태는 지갑 주소와 Nostr에서 확인하세요."
+
+#. runtime
+msgid "Tor has started. See Problems for the affected service."
+msgstr "Tor가 시작되었습니다. 영향을 받는 서비스는 ‘문제’에서 확인하세요."
+
+#. runtime
+msgid "The message service is ready."
+msgstr "메시지 서비스가 준비되었습니다."
+
+#. runtime
+msgid "Message delivery is hindered. See Problems for the cause."
+msgstr "메시지 전달에 문제가 있습니다. 원인은 ‘문제’에서 확인하세요."
+
+msgid "Request WebTunnel bridges at bridges.torproject.org. Paste one complete line per bridge, including url=https://…"
+msgstr "bridges.torproject.org에서 WebTunnel 브리지를 받으세요. 브리지마다 url=https://… 부분을 포함한 전체 줄을 붙여 넣으세요."
+
+msgid "The Tor bridge helper (lyrebird) is missing from this build."
+msgstr "이 빌드에는 Tor 브리지 도우미(lyrebird)가 없습니다."
+
+#. runtime
+msgid "Line {}: paste a complete WebTunnel bridge with its HTTPS URL."
+msgstr "{}번째 줄에 HTTPS URL을 포함한 WebTunnel 브리지 전체를 붙여 넣으세요."
+
+#. runtime
+msgid "The bridge list is too long. Use fewer bridges."
+msgstr "브리지 목록이 너무 깁니다. 브리지 수를 줄이세요."
+
+msgid "Get a fresh WebTunnel or obfs4 bridge at bridges.torproject.org or from @GetBridgesBot on Telegram. Paste the full bridge line and check again."
+msgstr "bridges.torproject.org 또는 Telegram의 @GetBridgesBot에서 새 WebTunnel 또는 obfs4 브리지를 받으세요. 브리지 설정 한 줄을 그대로 붙여넣고 다시 확인하세요."
+
+msgid "Enter a new bridge…"
+msgstr "새 브리지 입력…"
+
+msgid "Grin can sync. Nostr delivery is unverified. Check your Nostr relays or try a fresh bridge."
+msgstr "Grin은 동기화할 수 있습니다. Nostr 전달은 아직 확인되지 않았습니다. Nostr 릴레이를 확인하거나 새 브리지를 사용해 보세요."
+
+msgid "The Tor connection check failed."
+msgstr "Tor 연결 확인에 실패했습니다."
+
+#. runtime
+msgid "Checking {} again for stability"
+msgstr "{} 연결의 안정성을 다시 확인하는 중"
+
+#. runtime
+msgid "Tor via {} · Grin confirmed twice; no Nostr relay confirmed twice"
+msgstr "{} 경유 Tor · Grin은 두 번 응답했지만 두 번 응답한 Nostr 릴레이는 없습니다."
+
+#. runtime
+msgid "No Tor route passed both Grin checks."
+msgstr "두 번의 Grin 확인을 모두 통과한 Tor 경로가 없습니다."
+
+#. runtime
+msgid "The ZeroRisk anchor is at block {}. Saved headers start at block {}. Load a newer verified point that overlaps these headers."
+msgstr "ZeroRisk 앵커는 {} 블록에 있습니다. 저장된 헤더는 {} 블록부터 시작합니다. 이 헤더와 겹치는 더 최근의 검증된 지점을 불러오세요."
+
+#. runtime
+msgid "The Tor bridge program could not start on this device."
+msgstr "이 기기에서 Tor 브리지 프로그램을 시작할 수 없습니다."
+
+#. runtime
+msgid "Checking headers up to the saved ZeroRisk anchor. Block {} of {}."
+msgstr "저장된 ZeroRisk 앵커까지 헤더를 확인하고 있습니다. 현재 블록 {}, 목표 블록 {}."
+
+#. runtime
+msgid "Could not open the verified ZeroRisk point. Check access to the files or restore the point file."
+msgstr "검증된 ZeroRisk 지점을 열 수 없습니다. 파일 접근 권한을 확인하거나 지점 파일을 복원하세요."

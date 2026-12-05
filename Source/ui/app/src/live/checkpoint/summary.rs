@@ -7,6 +7,12 @@ pub(crate) struct Summary {
     origin: String,
     retired_points: String,
     reason: String,
+    gpu_replay_height: Option<u64>,
+    gpu_catchup: Option<(u64, u64)>,
+    gpu_header_gap: Option<(u64, u64)>,
+    gpu_wait_detail: Option<String>,
+    pub(crate) gpu_storage_failure: Option<bool>,
+    pub(crate) archive_storage_failure: Option<bool>,
     transfer: String,
     published: Option<(u64, u64)>,
     transfer_reason: String,
@@ -77,6 +83,24 @@ impl Summary {
                 .into(),
             retired_points: v.get("retired_points").and_then(Value::as_str).unwrap_or_default().into(),
             reason: reason.into(),
+            gpu_catchup: v.pointer("/gpu_point/selected_height").and_then(Value::as_u64)
+                .zip(v.pointer("/gpu_point/anchor_height").and_then(Value::as_u64))
+                .filter(|(selected, anchor)| selected < anchor &&
+                    v.pointer("/gpu_point/state").and_then(Value::as_str) == Some("catching_up")),
+            gpu_header_gap: v.pointer("/gpu_point/anchor_height").and_then(Value::as_u64)
+                .zip(v.pointer("/gpu_point/selected_start_height").and_then(Value::as_u64))
+                .filter(|(anchor, first)| anchor < first &&
+                    v.pointer("/gpu_point/state").and_then(Value::as_str) == Some("awaiting_overlap")),
+            gpu_replay_height: v.pointer("/gpu_point/height").and_then(Value::as_u64)
+                .filter(|_| v.pointer("/gpu_point/state").and_then(Value::as_str) == Some("replaying")),
+            gpu_wait_detail: v.pointer("/gpu_point/error").and_then(Value::as_str)
+                .filter(|detail| !detail.is_empty()).map(str::to_owned),
+            gpu_storage_failure: match (v.pointer("/gpu_point/state").and_then(Value::as_str), v.pointer("/gpu_point/error_kind")) {
+                (Some("error"), Some(kind)) if kind.as_str() == Some("storage") => Some(true),
+                (Some("current" | "advancing" | "rebasing" | "catching_up" | "awaiting_overlap" | "checking"), Some(Value::Null)) => Some(false),
+                _ => None,
+            },
+            archive_storage_failure: v.get("archive_storage_error").and_then(Value::as_bool),
             waypoint,
             published: v
                 .pointer("/transfer/height")
@@ -150,6 +174,35 @@ impl Summary {
                 &[label, &height.to_string(), &civil_date(created)],
             );
         }
+        if self.reason == "gpu_rejected" {
+            let title = tr("Could not open the verified ZeroRisk point. Check access to the files or restore the point file.",
+                "Не удалось открыть проверенную точку ZeroRisk. Проверьте доступ к файлам или восстановите файл точки.");
+            return match &self.gpu_wait_detail {
+                Some(detail) => format!("{title} {detail}"),
+                None => title.to_owned(),
+            };
+        }
+        if self.reason == "gpu_pending" {
+            if let Some((selected, anchor)) = self.gpu_catchup {
+                return fill(tr("Checking headers up to the saved ZeroRisk anchor. Block {} of {}.",
+                    "Проверяем заголовки до сохранённого якоря ZeroRisk. Блок {} из {}."),
+                    &[&crate::sync::spaced(selected), &crate::sync::spaced(anchor)]);
+            }
+            if let Some(note) = self.header_gap_note() {
+                return note;
+            }
+            if let Some(height) = self.gpu_replay_height {
+                return fill(tr("Checking the saved ZeroRisk anchor at block {}.",
+                    "Проверяем сохранённый якорь ZeroRisk на блоке {}."), &[&crate::sync::spaced(height)]);
+            }
+            let mut note = tr("Waiting to open the verified ZeroRisk point.",
+                "Ожидаем открытия проверенной точки ZeroRisk.").to_owned();
+            if let Some(detail) = &self.gpu_wait_detail {
+                note.push(' ');
+                note.push_str(detail);
+            }
+            return note;
+        }
         match self.reason.as_str() {
             "no_proof" => tr(
                 "This network has no built-in history proof for export.",
@@ -175,8 +228,22 @@ impl Summary {
         .into()
     }
 
+    fn header_gap_note(&self) -> Option<String> {
+        let (anchor, first) = self.gpu_header_gap?;
+        Some(fill(tr(
+            "The ZeroRisk anchor is at block {}. Saved headers start at block {}. Load a newer verified point that overlaps these headers.",
+            "Якорь ZeroRisk находится на блоке {}. Сохранённые заголовки начинаются с блока {}. Загрузите более свежую проверенную точку с общей историей.",
+        ), &[&crate::sync::spaced(anchor), &crate::sync::spaced(first)]))
+    }
+
     pub(crate) fn rows(&self) -> Vec<crate::sync::Row> {
         let mut rows = Vec::new();
+        if self.gpu_header_gap.is_some() || matches!(self.reason.as_str(), "gpu_pending" | "gpu_rejected") {
+            rows.push(crate::sync::Row {
+                label: "ZeroRisk".into(), value: self.header_gap_note().unwrap_or_else(|| self.note()),
+                tone: if self.gpu_replay_height.is_some() || self.gpu_catchup.is_some() { 0 } else { 2 },
+            });
+        }
         if self.restarted {
             rows.push(crate::sync::Row {
                 label: tr("Checking from the first block", "Проверка от первого блока").into(),
@@ -255,6 +322,40 @@ mod tests {
         assert_eq!(model.export_height(),None);
         assert!(model.rows().iter().any(|r| r.value.contains("720") && r.value.contains("1970")));
         assert!(model.note().contains("public nodes"));
+    }
+
+    #[test]
+    fn gpu_startup_reports_the_checked_height_or_storage_reason() {
+        let catching_up = Summary::read(&json!({"origin":"gpu_point","export_reason":"gpu_pending",
+            "gpu_point":{"state":"catching_up","selected_height":32,"anchor_height":48}}));
+        let rows = catching_up.rows();
+        assert!(rows.iter().any(|row| row.label == "ZeroRisk" && row.tone == 0
+            && row.value.contains("32") && row.value.contains("48")));
+        assert!(!catching_up.permits_own_point());
+        let reading = Summary::read(&json!({"origin":"gpu_point","export_reason":"gpu_pending",
+            "gpu_point":{"state":"replaying","height":415}}));
+        assert!(reading.rows().iter().any(|row| row.value.contains("415") && row.value.contains("ZeroRisk")));
+        let waiting = Summary::read(&json!({"export_reason":"gpu_pending",
+            "gpu_point":{"state":"waiting","error":"locked"}}));
+        assert!(waiting.note().contains("locked"));
+        assert!(!waiting.permits_own_point());
+        let failed = Summary::read(&json!({"origin":"gpu_point", "export_reason":"gpu_rejected",
+            "gpu_point":{"state":"error","error":"both point files are missing"}}));
+        assert!(failed.rows().iter().any(|r| r.label == "ZeroRisk" && r.value.contains("both point files are missing")));
+        assert!(!failed.permits_own_point());
+    }
+
+    #[test]
+    fn disjoint_gpu_history_has_an_action_even_when_checkpoint_export_is_available() -> Result<(), &'static str> {
+        let mut status = json!({"export_kind":"extended", "height":750, "created":86400,
+            "gpu_point":{"state":"awaiting_overlap","anchor_height":40,"selected_start_height":720}});
+        let model = Summary::read(&status);
+        assert_eq!(model.export_height(), Some(750));
+        assert!(model.rows().iter().any(|r| r.label == "ZeroRisk" && r.tone == 2 &&
+            r.value.contains("40") && r.value.contains("720") && r.value.contains("Load")));
+        *status.pointer_mut("/gpu_point/selected_start_height").ok_or("missing test height")? = json!(20);
+        assert!(!Summary::read(&status).rows().iter().any(|r| r.label == "ZeroRisk"));
+        Ok(())
     }
 
     #[test]

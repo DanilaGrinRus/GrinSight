@@ -82,6 +82,7 @@ component KeyConfirmation inherits VerticalLayout {
 }
 
 export component OtherCoinsSheet inherits Sheet {
+    in property <bool> allow-key-selection: true;
     title: OtherCoins.key-network == "tron" ? @tr("Key for TronLink")
         : OtherCoins.key-network == "solana" ? @tr("Key for Phantom")
         : @tr("Receive other coins");
@@ -138,13 +139,14 @@ export component OtherCoinsSheet inherits Sheet {
         if OtherCoins.private-key != "": VerticalLayout {
             spacing: 8px;
             Muted { text: @tr("The key will be hidden in one minute."); }
-            Rectangle {
+            key-box := Rectangle {
+                property <bool> key-focused;
                 min-height: 88px;
                 background: Theme.bg;
                 border-radius: Theme.corner(10px);
                 border-width: 1px;
-                border-color: key.has-focus ? Theme.accent : Theme.line;
-                key := TextInput {
+                border-color: key-box.key-focused ? Theme.accent : Theme.line;
+                if root.allow-key-selection: TextInput {
                     x: 10px;
                     y: 8px;
                     width: parent.width - 20px;
@@ -157,6 +159,17 @@ export component OtherCoinsSheet inherits Sheet {
                     read-only: true;
                     wrap: char-wrap;
                     accessible-label: root.title;
+                    changed has-focus => { key-box.key-focused = self.has-focus; }
+                }
+                if !root.allow-key-selection: Text {
+                    x: 10px;
+                    y: 8px;
+                    width: parent.width - 20px;
+                    text: OtherCoins.private-key;
+                    color: Theme.text;
+                    font-family: "DejaVu Sans Mono";
+                    font-size: 14px;
+                    wrap: char-wrap;
                 }
             }
             Btn { text: @tr("Hide key"); clicked => { OtherCoins.hide-key(); } }

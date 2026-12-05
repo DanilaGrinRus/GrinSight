@@ -238,6 +238,25 @@ const GATHER_MOST: usize = 8;
 
 struct Params<'a>(&'a Map<String, Value>);
 
+fn self_payment_quote(
+    inputs: &[[u8; 33]], amount: u64, fee: u64, spend_kept: bool,
+) -> Value {
+    let mut commits: Vec<_> = inputs.iter().map(|commit| hex(commit)).collect();
+    commits.sort_unstable();
+    json!({
+        "amount": amount.to_string(), "fee": fee.to_string(), "inputs": inputs.len(),
+        "commitments": commits, "replaces": null, "spend_kept": spend_kept,
+    })
+}
+
+fn require_self_payment_quote(params: &Params<'_>, quote: &Value) -> Result<(), Fail> {
+    match params.0.get("quote") {
+        Some(approved) if approved == quote => Ok(()),
+        Some(_) => Err(fail(-32011, "refused", "the payment plan has changed; review it again")),
+        None => Err(bad_params("quote")),
+    }
+}
+
 impl Params<'_> {
     fn text(&self, name: &str) -> Result<&str, Fail> {
         self.0
@@ -454,6 +473,9 @@ pub struct Bridge<D: Dir, G: Guard, K: Keychain> {
     /// 0.5.1: switch unattended receive on by itself for a profile whose
     /// owner never chose. The product sets it; tests choose for themselves.
     auto_receive_default: bool,
+    /// A failed default-setting write is retried at most once per interval.
+    auto_receive_failure: Option<(Instant, Fail)>,
+    auto_receive_failure_notice: bool,
     /// Where verified blocks come from, if the host has a chain layer.
     feed: Option<Box<dyn ChainFeed>>,
     /// A rollback below the journal floor needs a fresh verified anchor.
@@ -532,6 +554,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             phrases: contact_phrase::Phrases::default(),
             slatepack: false,
             auto_receive_default: false,
+            auto_receive_failure: None,
+            auto_receive_failure_notice: false,
             feed: None,
             awaiting_chain_anchor: false,
             chain_sync_tail: None,
@@ -588,24 +612,37 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     /// its identity or network changes. While the wallet has no identity
     /// there is no transport. A transport given in [`Ports::mailbox`] is replaced.
     pub fn set_mailbox_factory(&mut self, factory: ports::MailboxFactory) {
-        self.replace_nostr(Some(factory), || true);
+        self.stop_nostr();
+        self.install_nostr(Some(factory));
     }
 
-    fn replace_nostr(
+    /// Retire both relay clients before checking consent for their replacements.
+    pub fn replace_nostr(
         &mut self,
         factory: Option<ports::MailboxFactory>,
+        signal: Option<ports::MailboxFactory>,
         still_allowed: impl FnOnce() -> bool,
     ) -> bool {
+        if let Some(glaux) = self.mailboxes.glaux.as_mut() {
+            glaux.replace_signal_factory(None);
+        }
         self.stop_nostr();
         let allowed = still_allowed();
-        self.factory = factory.filter(|_| allowed);
         if allowed {
-            self.start_nostr();
+            if let (Some(glaux), Some(signal)) = (self.mailboxes.glaux.as_mut(), signal) {
+                glaux.replace_signal_factory(Some(signal));
+            }
         }
+        self.install_nostr(factory.filter(|_| allowed));
+        allowed
+    }
+
+    fn install_nostr(&mut self, factory: Option<ports::MailboxFactory>) {
+        self.factory = factory;
+        self.start_nostr();
         if self.mailboxes.nostr.is_none() {
             self.phrases.clear_transport();
         }
-        allowed
     }
 
     /// Give the session an independent GlauxMail transport.
@@ -982,9 +1019,13 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 "r_undo": fly_paycore_wallet::R_UNDO,
                 "tip_height": self.core.tip_height(),
                 "auto_receive_since": self.core.auto_receive_since(),
+                "auto_receive_error": self.auto_receive_failure.as_ref().map(|(_, error)| &error.reason),
             })),
             "paycore.balance" => Ok(self.balance_json()),
-            "paycore.address" => Ok(json!({ "address": hex(&self.core.receive_address()?) })),
+            "paycore.address" => {
+                let (key, address) = self.core.receive_addresses()?;
+                Ok(json!({ "address": hex(&key), "slatepack": address }))
+            }
             // ----- the wallet's outputs and the owner's marks (K195)
             "paycore.outputs.list" => {
                 let list: Vec<Value> = self
@@ -1027,12 +1068,13 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     return Err(bad_params("spend_kept goes with inputs"));
                 }
                 // asked what it would come to: nothing is made or written
-                if p.flag("plan")? {
-                    let (amount, fee, count) = self.core.collect_plan(chosen.as_deref(), MAX_COLLECT)?;
-                    return Ok(json!({ "amount": amount.to_string(), "fee": fee.to_string(), "inputs": count }));
-                }
-                self.require_signing_tip()?;
-                let (prepared, amount, fee, count) = self.core.collect_prepare(chosen, spend_kept, MAX_COLLECT)?;
+                let plan = p.flag("plan")?;
+                if !plan { self.require_signing_tip()?; }
+                let (commits, amount, fee) = self.core.collect_plan(chosen.as_deref(), MAX_COLLECT)?;
+                let quote = self_payment_quote(&commits, amount, fee, spend_kept);
+                if plan { return Ok(quote); }
+                require_self_payment_quote(p, &quote)?;
+                let (prepared, amount, fee, count) = self.core.collect_prepare(Some(commits), spend_kept, MAX_COLLECT)?;
                 let op = prepared.op;
                 // the wallet answers its own request and signs the answer.
                 // A failure on the way leaves an ordinary payment in the
@@ -1052,25 +1094,6 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             // K197: the owner takes back a signed payment that is in no
             // block: the wallet pays itself with the same inputs, and only
             // one of the two can be in a block. `plan`: only what it comes to
-            "paycore.send.take_back" => {
-                let old = p.bytes::<16>("op")?;
-                if p.flag("plan")? {
-                    let (amount, fee, count) = self.core.take_back_plan(&old)?;
-                    return Ok(json!({ "amount": amount.to_string(), "fee": fee.to_string(), "inputs": count }));
-                }
-                self.require_signing_tip()?;
-                let (prepared, amount, fee, count) = self.core.take_back_prepare(&old)?;
-                let op = prepared.op;
-                let slate = self.slate_out(&prepared.s1)?;
-                let mut ask = Map::new();
-                ask.insert("slate".into(), slate);
-                let reply = self.dispatch("paycore.receive.draft", &Params(&ask))?;
-                let mut end = Map::new();
-                end.insert("op".into(), json!(hex(&op)));
-                end.insert("slate".into(), reply.get("slate").cloned().unwrap_or(Value::Null));
-                let done = self.dispatch("paycore.send.finalize", &Params(&end))?;
-                Ok(json!({ "op": hex(&op), "amount": amount.to_string(), "fee": fee.to_string(), "inputs": count, "tx": done.get("tx").cloned().unwrap_or(Value::Null) }))
-            }
             "paycore.history" => {
                 let basis = self.wallet_basis();
                 let history_is_current = self.at_tip
@@ -1098,6 +1121,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                             "reply_held": self.core.send_held(&op).is_some() || self.core.send_waiting_for_chain(&op),
                             "reply_needs_signature": self.reply_needs_signature(&op),
                             "auto_finalizing_seconds": historical.is_none().then(|| self.auto_finalizing_seconds(&op, st)).flatten(),
+                            "request_id": self.core.send_request_id(&op).map(|id| hex(&id)),
                             "invoice": self.core.send_is_invoice(&op),
                             "locked": self.core.send_locked(&op),
                             "session_expired": self.core.send_session_expired(&op),
@@ -1135,6 +1159,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                             "status": evidence.as_ref().map(|o| o.status),
                             "status_rule": evidence.as_ref().and_then(|o| o.status_rule).map(|r| format!("{r:?}")),
                             "slate_id": hex(&id),
+                            "request_id": self.core.incoming_request_id(&id).map(|req| hex(&req)),
                             "amount": value.to_string(),
                             "fee": fee,
                             "abandoned": abandoned,
@@ -1165,7 +1190,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     })
                     .collect();
                 let k_conf = basis.k_conf;
-                Ok(json!({ "sends": sends, "incoming": incoming, "found": found, "k_conf": k_conf, "gather": self.core.gathers(), "tip_height": self.core.tip_height() }))
+                Ok(json!({ "sends": sends, "incoming": incoming, "found": found, "at_tip": basis.state == fly_paycore_wallet::ChainState::AtTip, "k_conf": k_conf, "gather": self.core.gathers(), "tip_height": self.core.tip_height() }))
             }
             "paycore.history.download_kernel" => {
                 let op = p.bytes::<16>("op")?;
@@ -1196,6 +1221,18 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             }
 
             // ----- sending
+            "paycore.send.intent" => {
+                if let Some(op) = self.core.pending_send_receipt() {
+                    return Ok(json!({"pending": hex(&op)}));
+                }
+                let mut id = [0u8; 16];
+                getrandom::getrandom(&mut id).map_err(|_| CoreError::Rng)?;
+                Ok(json!({"intent_id": hex(&id)}))
+            }
+            "paycore.send.ack" => {
+                self.core.acknowledge_send_receipt(&p.bytes::<16>("op")?)?;
+                Ok(json!({}))
+            }
             "paycore.send.quote" => {
                 let terms = p.send_terms()?;
                 let expired = p.bytes_opt::<16>("expired_contact_op")?;
@@ -1230,6 +1267,16 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 if (terms.chosen.is_some() || priced) && (late || replaces.is_some() || not_a_repeat) {
                     return Err(bad_params("inputs and send quotes are for ordinary payments only"));
                 }
+                let intent = if let Some(id) = p.bytes_opt::<16>("intent_id")? {
+                    if expected.is_none() { return Err(bad_params("intent_id requires quoted terms")); }
+                    let canonical: BTreeMap<_, _> = p.0.iter().collect();
+                    let bytes = serde_json::to_vec(&canonical).map_err(|_| bad_params("invalid intent"))?;
+                    let digest = fly_paycore_wallet::send_intent_digest(&bytes);
+                    if self.core.send_intent_replay(&id, &digest)? {
+                        return Ok(json!({"op":hex(&id), "replayed":true}));
+                    }
+                    Some((id, digest))
+                } else { None };
                 if let Some(to) = deliver_to {
                     if replaces.is_some() || not_a_repeat {
                         return Err(bad_params(
@@ -1249,7 +1296,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                         mailbox.seal(&to, &text)
                     };
                     let prepared = if let Some(expected) = expected {
-                        self.core.send_prepare_priced(terms, expected, ttl, proof_to, Some((to, &mut seal)))?
+                        self.core.send_prepare_priced_intent(terms, expected, ttl, proof_to, Some((to, &mut seal)), intent)?
                     } else if let Some((inputs, spend_kept)) = terms.chosen {
                         self.core.send_prepare_chosen(terms.entered, ttl, inputs, spend_kept, proof_to, Some((to, &mut seal)))?
                     } else {
@@ -1267,7 +1314,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     }));
                 }
                 if let Some(expected) = expected {
-                    let prepared = self.core.send_prepare_priced(terms, expected, ttl, proof_to, None)?;
+                    let prepared = self.core.send_prepare_priced_intent(terms, expected, ttl, proof_to, None, intent)?;
                     return Ok(json!({ "op": hex(&prepared.op), "slate": self.slate_out(&prepared.s1)? }));
                 }
                 if let Some((inputs, spend_kept)) = terms.chosen {
@@ -1318,6 +1365,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 } else {
                     self.core.send_cancel(&op)?;
                 }
+                self.forget_onion_send(&op);
                 Ok(json!({}))
             }
             "paycore.send.status" => {
@@ -1424,7 +1472,15 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 let key = p.bytes::<32>("key")?;
                 Ok(json!({ "words": self.core.contact_code(&key)? }))
             }
-            "paycore.contacts.compare" => self.start_contact_phrase(p.bytes::<32>("key")?),
+            "paycore.contacts.compare" => {
+                let key = p.bytes::<32>("key")?;
+                if let Some(expected) = p.bytes_opt::<32>("expected_address")? {
+                    if !self.core.contacts().iter().any(|c| c.key == key && c.address == Some(expected)) {
+                        return Err(CoreError::Refused("the contact details changed").into());
+                    }
+                }
+                self.start_contact_phrase(key)
+            }
             "paycore.contacts.check" => {
                 let key = p.bytes::<32>("key")?;
                 let on = match p.0.get("on") {
@@ -1434,15 +1490,19 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 self.set_contact_checked(key, on)?;
                 Ok(json!({ "checked": on }))
             }
-            "paycore.contacts.set" => {
+            "paycore.contacts.add" | "paycore.contacts.set" => {
                 let key = match p.bytes_opt::<32>("key")? {
                     Some(k) => k,
                     None => fly_paycore_wallet::npub_decode(p.text("npub")?)
                         .map_err(|_| bad_params("npub"))?,
                 };
-                let before = self.contact_keys();
                 let name = p.text("name")?;
                 let address = p.bytes_opt::<32>("address")?;
+                let adding = method == "paycore.contacts.add";
+                if adding && self.core.has_contact(&key) {
+                    return Ok(json!({"added": false}));
+                }
+                let before = self.contact_keys();
                 if self.mailboxes.glaux_keys.contains(&key) {
                     self.core.contact_edit_glaux(key, name, address)?;
                 } else {
@@ -1450,7 +1510,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 }
                 self.invalidate_contact_phrase(&key);
                 self.update_nostr_contacts(before);
-                Ok(json!({}))
+                Ok(if adding { json!({"added": true}) } else { json!({}) })
             }
             // ----- text messages to contacts (K120–K122)
             "paycore.messages.send" => {
@@ -1482,7 +1542,10 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                         })
                     })
                     .collect();
-                Ok(json!({ "messages": list }))
+                Ok(json!({
+                    "messages": list,
+                    "received_in_session": self.core.received_in_session(&with),
+                }))
             }
             "paycore.messages.summary" => {
                 let list: Vec<Value> = self
@@ -1522,6 +1585,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             }
 
             "host.glaux.status" => Ok(self.mailboxes.glaux.as_ref().ok_or_else(no_mailbox)?.status()),
+            "host.glaux.discovery_active" => Ok(json!(self.mailboxes.glaux.as_ref().is_some_and(|m| m.discovering_nearby()))),
             "host.glaux.issue" => {
                 let days = match p.0.get("days") {
                     Some(value) => value.as_u64().ok_or_else(|| bad_params("days"))?,
@@ -1711,12 +1775,16 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             "paycore.send.review" => {
                 let op = p.bytes::<16>("op")?;
                 let review = self.core.prepared_slate(&op)?;
-                // the stored S1 again, for a payment passed on by hand
                 let s1 = self.core.prepared_s1(&op)?;
+                let slate = match self.core.request_answer_for_send(&op)? {
+                    Some(answer) => Value::String(answer),
+                    None => self.slate_out(&s1)?,
+                };
                 Ok(json!({ "op": hex(&op), "amount": review.amount.to_string(), "fee": review.fee.to_string(),
                     "receiver_address": review.receiver.map(|key| hex(&key)),
                     "can_cancel": !self.core.send_waiting_for_chain(&op),
-                    "slate_id": hex(&review.id), "slate": self.slate_out(&s1)? }))
+                    "request_id": self.core.send_request_id(&op).map(|id| hex(&id)),
+                    "slate_id": hex(&review.id), "slate": slate }))
             }
             "paycore.send.result" => {
                 let op = p.bytes::<16>("op")?;
@@ -1785,6 +1853,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 };
                 let authenticated = self.ports.chain.rangeproofs_authenticated();
                 self.core.set_auto_receive(on, authenticated)?;
+                self.auto_receive_failure = None;
+                self.auto_receive_failure_notice = false;
                 Ok(json!({ "auto_receive_since": self.core.auto_receive_since() }))
             }
             "paycore.receive.status" => {
@@ -1838,6 +1908,45 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             }
 
             // ----- invoices
+            "paycore.request.issue" => {
+                let (text, id) = self.core.request_issue(p.amount("amount")?, p.text("payer")?)?;
+                Ok(json!({"request": text, "request_id": hex(&id)}))
+            }
+            "paycore.request.review" => {
+                let review = self.core.request_review(p.text("request")?)?;
+                let state = review.paid_op.and_then(|op| self.core.send_status(&op).map(|status| {
+                    if status == SendStatus::Prepared && self.core.send_session_expired(&op) {
+                        "session_expired"
+                    } else {
+                        self.outgoing_state(&op, status)
+                    }
+                }));
+                Ok(json!({"request_id": hex(&review.id), "amount": review.amount.to_string(),
+                    "fee": review.fee.to_string(), "address": review.address,
+                    "paid_op": review.paid_op.map(|op| hex(&op)), "state": state}))
+            }
+            "paycore.request.pay" => {
+                let request = p.text("request")?;
+                let amount = p.amount("max_amount")?;
+                let fee = p.amount("max_fee")?;
+                if let Some(existing) = p.bytes_opt::<16>("existing_op")? {
+                    if self.core.request_review(request)?.paid_op != Some(existing)
+                        || self.core.send_status(&existing) != Some(SendStatus::Prepared)
+                        || self.core.send_session_expired(&existing)
+                        || self.core.send_locked(&existing) {
+                        return Err(CoreError::Conflict.into());
+                    }
+                }
+                let (op, slate, id) = self.with_signing_chain(|core, tip, current| {
+                    core.request_pay(request, amount, fee, tip, current)
+                })?;
+                Ok(json!({"op": hex(&op), "slate": slate, "request_id": hex(&id)}))
+            }
+            "paycore.request.receive" => {
+                let now = self.ports.clock.confirmed_time();
+                let (s2, id) = self.core.request_receive(p.text("slate")?, now)?;
+                Ok(json!({"slate": self.slate_out(&s2)?, "request_id": hex(&id)}))
+            }
             "paycore.invoice.issue" => {
                 let amount = p.amount("amount")?;
                 let now = self.ports.clock.confirmed_time();
@@ -1863,10 +1972,9 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 }))
             }
             "paycore.invoice.pay" => {
-                // `max_amount` and `max_fee` are what the user agreed to on
-                // screen; without `max_fee` only the amount is held to
+                // Both ceilings are part of the user's confirmation.
                 let max = p.amount("max_amount")?;
-                let max_fee = p.amount_or("max_fee", u64::MAX)?;
+                let max_fee = p.amount("max_fee")?;
                 let i1 = self.slate_in(p)?;
                 let (op, i2) = self.with_signing_chain(|core, selected, check| {
                     core.invoice_pay_agreed_if_current(&i1, max, max_fee, selected, check)
@@ -2372,9 +2480,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         }
     }
 
-    /// Take messages from the transport. Everything here is untrusted input
-    /// from the network; see the limits at the top of this file.
-    fn delivery_receive(&mut self) -> Result<Value, Fail> {
+    fn try_default_auto_receive(&mut self) {
         // 0.5.1: unattended receive is on by default. A profile whose owner
         // never chose gets it as soon as the chain can authenticate range
         // proofs; the owner can switch it off, and that choice stays.
@@ -2383,8 +2489,26 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             && self.core.auto_receive_since().is_none()
             && self.ports.chain.rangeproofs_authenticated()
         {
-            let _ = self.core.set_auto_receive(true, true);
+            const RETRY: Duration = Duration::from_secs(30);
+            if self.auto_receive_failure.as_ref().is_some_and(|(at, _)| at.elapsed() < RETRY) {
+                return;
+            }
+            if let Err(error) = self.core.set_auto_receive(true, true) {
+                let mut failure = Fail::from(error);
+                failure.reason = format!("automatic receive setup failed: {}", failure.reason);
+                self.auto_receive_failure = Some((Instant::now(), failure));
+                self.auto_receive_failure_notice = true;
+                return;
+            }
         }
+        self.auto_receive_failure = None;
+        self.auto_receive_failure_notice = false;
+    }
+
+    /// Take messages from the transport. Everything here is untrusted input
+    /// from the network; see the limits at the top of this file.
+    fn delivery_receive(&mut self) -> Result<Value, Fail> {
+        self.try_default_auto_receive();
         if let Some(time) = self.ports.clock.confirmed_time() {
             if let Some(glaux) = self.mailboxes.glaux.as_mut() {
                 glaux.note_confirmed_time(time);
@@ -2422,9 +2546,9 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         if !self.mailboxes.running() {
             return if events.is_empty() { Err(no_mailbox()) } else { Ok(json!({ "events": events })) };
         }
-        let started = Instant::now();
+        let started = self.ports.clock.monotonic_now();
         for _ in 0..MAX_RECEIVE {
-            if started.elapsed() >= DELIVERY_SLICE { break; }
+            if self.ports.clock.monotonic_now().saturating_duration_since(started) >= DELIVERY_SLICE { break; }
             let Some(msg) = self.mailboxes.next_incoming() else {
                 break;
             };

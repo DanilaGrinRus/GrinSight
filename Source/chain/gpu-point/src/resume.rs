@@ -164,6 +164,14 @@ impl VerifiedPoint {
         self.verifier.tip()
     }
 
+    pub(crate) fn checkpoint_record(&self) -> Option<Vec<u8>> {
+        let stamp = u64::try_from(self.tip().timestamp.timestamp()).ok()?;
+        let record = self.verifier.record(stamp)?;
+        let checked = fly_chain_headers::checkpoint::check(&record, Net::Main).ok()?;
+        (checked.height() == self.tip().height && checked.hash() == hash_bytes(self.tip()))
+            .then_some(record)
+    }
+
     /// An untrusted context header is never returned through this API.
     pub fn append(&mut self, raw_header: &[u8], now: u64) -> Result<(), PointError> {
         Net::Main.enter();

@@ -1,4 +1,6 @@
 //! Wallet-scoped process lifetimes and RPC dispatch for optional modules.
+mod history;
+
 use crate::profile::Secrets;
 use crate::session::{HostBridge, Places};
 use crate::{answer, HostFail};
@@ -9,6 +11,7 @@ use serde_json::{value::RawValue, Value};
 pub(super) struct Modules {
     board: crate::board::Service,
     senders: crate::senders::Service,
+    history: history::Snapshots,
     #[cfg(feature = "exchange-orkoswap")]
     exchange: crate::exchange::Service,
 }
@@ -27,6 +30,7 @@ impl Modules {
         Self {
             board: crate::board::Service::new(places, secrets),
             senders: crate::senders::Service::new(places, secrets),
+            history: history::Snapshots::default(),
             #[cfg(feature = "exchange-orkoswap")]
             exchange: crate::exchange::Service::new(places, secrets),
         }
@@ -56,11 +60,22 @@ impl ProfileServices<HostBridge> for Modules {
                     }
                 }
             } else if request.method == "paycore.history" {
+                let args: Value = serde_json::from_str(params).ok()?;
+                if let Some(cursor) = args.get("cursor") {
+                    let result = cursor.as_str().ok_or_else(|| crate::bad_params("cursor"))
+                        .and_then(|cursor| self.history.page(cursor));
+                    return Some(answer(&request.id, result).to_string());
+                }
                 let raw = bridge.call(line);
                 #[cfg(feature = "exchange-orkoswap")]
                 let raw = self.exchange.decorate_history(&raw).unwrap_or(raw);
                 // 0.5.0: which contact delivered an incoming payment
-                return Some(self.senders.decorate_history(&raw).unwrap_or(raw));
+                let raw = self.senders.decorate_history(&raw).unwrap_or(raw);
+                if args.get("paged").and_then(Value::as_bool) != Some(true) { return Some(raw); }
+                let mut response: Value = serde_json::from_str(&raw).ok()?;
+                let Some(body) = response.get_mut("result") else { return Some(raw) };
+                let result = self.history.open(body.take());
+                return Some(answer(&request.id, result).to_string());
             } else if request.method == "paycore.delivery.reply" {
                 // the wallet answers as ever; the sender of a payment whose reply has gone is noted
                 let raw = bridge.call(line);
