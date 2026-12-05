@@ -15,7 +15,7 @@
 //! fly-chain select  --network main|test --data <directory> [--peer host:port]... [--seconds N]
 //! fly-chain old     --network main|test --data <directory> [--peer host:port]... [--seconds N]
 //! fly-chain segments --network main|test --data <directory> [--peer host:port]... [--nodes N]
-//! fly-chain point   --network main|test --data <directory> [--peer host:port]... --kind release|own --out <directory> [--height N]
+//! fly-chain point   --network main|test --data <directory> [--peer host:port]... --kind release --out <directory> [--height N]
 //! fly-chain tor     --network main|test --data <directory>
 //! ```
 //!
@@ -25,14 +25,12 @@
 //! network found by the seed names - everything a transaction would need,
 //! without one. All connections and lookups in this diagnostic use Tor.
 //!
-//! `point` follows the headers, makes the record of a starting point at the
-//! header nodes now give their state out at (or at `--height`, no higher),
-//! and asks the public nodes of the list for the header at that height. A
+//! `point` follows the headers, makes a starting point early enough to
+//! retain coinbase maturity context for the current archive (or at
+//! `--height`, no higher), and asks public nodes for the header at that height. A
 //! release point needs two operators on different networks to name it and
 //! nobody to name another; its record and its origin are written to
-//! `<network>.json` and `<network>.origin.json`, to be compiled in. An own
-//! point only needs nobody to name another; its diagnostic record is written
-//! to `own-point.json`. The wallet makes its authenticated point while open.
+//! `<network>.json` and `<network>.origin.json`, to be compiled in.
 //!
 //! The optional `header-proofs-probe` feature adds the standalone
 //! `proofs` diagnostic. The wallet does not use this diagnostic.
@@ -835,27 +833,19 @@ fn run_segments(args: &[String]) -> ExitCode {
     }
 }
 
-/// What `point` writes.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum PointGoal {
-    Release,
-    Own,
-}
-
-/// Make the record of a starting point from the verified headers.
+/// Make the record of a release point from the verified headers.
 fn run_point(args: &[String]) -> ExitCode {
     use fly_chain_headers::chain::HeaderChain;
     use fly_chain_headers::origin::{Confirmed, Kind, Origin};
     use fly_chain_tips::point::{ask_all, judge, Asked, Verdict, Voice};
-    let (mut goal, mut out, mut height, mut rest) = (None, None, None, Vec::new());
+    let (mut release, mut out, mut height, mut rest) = (false, None, None, Vec::new());
     let mut it = args.iter();
     while let Some(name) = it.next() {
         let value = it.next();
         match (name.as_str(), value) {
-            ("--kind", Some(v)) if v == "release" => goal = Some(PointGoal::Release),
-            ("--kind", Some(v)) if v == "own" => goal = Some(PointGoal::Own),
+            ("--kind", Some(v)) if v == "release" => release = true,
             ("--kind", _) => {
-                eprintln!("fly-chain: --kind is release or own");
+                eprintln!("fly-chain: --kind must be release");
                 return ExitCode::from(2);
             }
             ("--out", Some(v)) => out = Some(PathBuf::from(v)),
@@ -876,8 +866,8 @@ fn run_point(args: &[String]) -> ExitCode {
             }
         }
     }
-    let (Some(goal), Some(out)) = (goal, out) else {
-        eprintln!("fly-chain: point needs --kind release|own and --out <directory>");
+    let (true, Some(out)) = (release, out) else {
+        eprintln!("fly-chain: point needs --kind release and --out <directory>");
         return ExitCode::from(2);
     };
     let trial = match trial_args(&rest) {
@@ -902,13 +892,10 @@ fn run_point(args: &[String]) -> ExitCode {
         }
     };
     let tip = chain.tip();
-    // no higher than where nodes give their state out now: a wallet that
-    // starts from the point can collect the state at once, and the header
-    // is too deep to be taken back
-    let highest = fly_chain::node::archive_height(tip.height);
+    let highest = fly_chain::node::checkpoint_height(tip.height);
     let at = height.unwrap_or(highest);
     if at > highest {
-        println!("failed: height {at} is above {highest}, where nodes give their state out now (the tip is {})", tip.height);
+        println!("failed: height {at} is above {highest}, the latest point with enough coinbase maturity context for the current archive (tip {})", tip.height);
         return ExitCode::from(1);
     }
     let made = std::time::SystemTime::now()
@@ -950,11 +937,10 @@ fn run_point(args: &[String]) -> ExitCode {
             println!("failed: public nodes name another header at height {at}: {}; no point is written", names.join(", "));
             return ExitCode::from(1);
         }
-        Verdict::TooFew { same } if goal == PointGoal::Release => {
+        Verdict::TooFew { same } => {
             println!("failed: a release point needs public nodes of two operators on different networks to name it; {same} named it");
             return ExitCode::from(1);
         }
-        Verdict::TooFew { .. } => Vec::new(),
         Verdict::Confirmed { by } => by,
     };
     let confirmed: Vec<Confirmed> = by
@@ -977,45 +963,39 @@ fn run_point(args: &[String]) -> ExitCode {
         Net::Test => "test",
         Net::Automated => "automated",
     };
-    let mut files: Vec<(PathBuf, Vec<u8>)> = Vec::new();
-    match goal {
-        PointGoal::Own => files.push((out.join(fly_chain::OWN_POINT_FILE), record)),
-        PointGoal::Release => {
-            let start = match fly_chain_headers::checkpoint::check(&record, trial.net) {
-                Ok(start) => start,
-                Err(_) => {
-                    println!("failed: the record made does not pass its own check");
-                    return ExitCode::from(3);
-                }
-            };
-            let from = if trial.peers.is_empty() {
-                "headers from nodes found through the network's seed names".to_string()
-            } else {
-                let named: String = trial.peers.join(", ").chars().filter(|c| c.is_ascii_graphic() || *c == ' ').take(200).collect();
-                format!("headers from the nodes named: {named}")
-            };
-            let origin = Origin::of(Kind::Release, &start, made, &from, confirmed.clone());
-            let Some(origin_bytes) = origin.write().filter(|_| origin.vouches_for(&start)) else {
-                println!("failed: the origin made does not vouch for the point");
-                return ExitCode::from(3);
-            };
-            files.push((out.join(format!("{name}.json")), record));
-            files.push((out.join(format!("{name}.origin.json")), origin_bytes));
+    let start = match fly_chain_headers::checkpoint::check(&record, trial.net) {
+        Ok(start) => start,
+        Err(_) => {
+            println!("failed: the record made does not pass its own check");
+            return ExitCode::from(3);
         }
-    }
-    for (path, bytes) in &files {
-        if std::fs::write(path, bytes).is_err() {
+    };
+    let from = if trial.peers.is_empty() {
+        "headers from nodes found through the network's seed names".to_string()
+    } else {
+        let named: String = trial.peers.join(", ").chars().filter(|c| c.is_ascii_graphic() || *c == ' ').take(200).collect();
+        format!("headers from the nodes named: {named}")
+    };
+    let origin = Origin::of(Kind::Release, &start, made, &from, confirmed);
+    let Some(origin_bytes) = origin.write().filter(|_| origin.vouches_for(&start)) else {
+        println!("failed: the origin made does not vouch for the point");
+        return ExitCode::from(3);
+    };
+    for (path, bytes) in [
+        (out.join(format!("{name}.json")), record),
+        (out.join(format!("{name}.origin.json")), origin_bytes),
+    ] {
+        if std::fs::write(&path, bytes).is_err() {
             println!("failed: {} cannot be written", path.display());
             return ExitCode::from(3);
         }
         println!("written: {}", path.display());
     }
-    let operators: Vec<&str> = confirmed.iter().map(|c| c.group.as_str()).collect();
+    let operators: Vec<&str> = origin.confirmed.iter().map(|c| c.group.as_str()).collect();
     println!(
-        "made: height={at} hash={} kind={} confirmed_by={}",
+        "made: height={at} hash={} kind=release confirmed_by={}",
         hex(&asked.hash),
-        if goal == PointGoal::Release { "release" } else { "own" },
-        if operators.is_empty() { "nobody".to_string() } else { operators.join(",") }
+        operators.join(",")
     );
     ExitCode::SUCCESS
 }

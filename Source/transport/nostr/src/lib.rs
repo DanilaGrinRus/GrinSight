@@ -34,8 +34,6 @@ pub mod nostr {
     #[cfg(any(windows, target_os = "linux", target_os = "android"))]
     pub mod outgoing_resume_research;
     pub mod verified_unwrap;
-    #[cfg(all(windows, feature = "windows-vault-queue-research"))]
-    pub mod windows_vault_queue_research;
     pub mod protocol;
     pub mod sanitize;
     pub mod wrapv3;

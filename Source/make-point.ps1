@@ -1,12 +1,10 @@
-# GrinSight v0.2: MAKE A STARTING POINT from the real network (ed. 0.34, section 7.22 of the specification).
+# GrinSight: make a release starting point from the real network.
 # The chain process follows the network's headers, as in run-live-headers-test.ps1, from the starting point it
-# has, takes the header where nodes give their state out now (or -Height, no higher), writes the record of a
-# starting point at it, and asks the public nodes of its built-in list for the header at that height:
-#   -Kind release   a point for a release: two operators on different networks have to name the same header
-#                   and nobody another. Writes <network>.json and <network>.origin.json; to compile them in,
-#                   copy both over chain\headers\points\ and build again.
-#   -Kind own       a point of your own: nobody may name another header. Writes own-point.json; put it into
-#                   the data directory of a wallet and the chain process starts from it.
+# has. It chooses a height early enough to retain coinbase maturity context for the current archive, or an
+# earlier height given by -Height, and asks the public nodes for the header at that height.
+# Two operators on different networks must name the same header, with no conflicting answer.
+# The script writes <network>.json and <network>.origin.json. Copy both into chain\headers\points\
+# and build again to compile them into the program.
 #
 # THIS ONE USES THE NETWORK. It connects DIRECTLY (not through Tor) to public Grin nodes as an ordinary Grin
 # peer, and by HTTPS to the public nodes of the list:
@@ -22,13 +20,13 @@
 #   made: height=... hash=... kind=... confirmed_by=...  the point is written
 #   failed: ...                                          nothing is written; the words say why
 #
-# Run from any folder:   powershell -ExecutionPolicy Bypass -File C:\DHW\GrinFlySight\core-v0.2\make-point.ps1
-# Options:               -Network main|test (default main)  -Kind release|own (default release)  -Height N
+# Run from the source directory: powershell -ExecutionPolicy Bypass -File .\make-point.ps1
+# Options:               -Network main|test (default main)  -Kind release  -Height N
 #                        -Peer host:port (nodes to follow; by default the network's seed names)
 # Builds the program first (a few minutes if it was not built before). Uses the vendored crates; downloads
 # nothing. Headers are kept in target\live-headers (the same directory the other live tests use). The files
 # made and the log go to points-out\<network>-<kind>-<time> next to this script.
-param([ValidateSet('test', 'main')][string]$Network = 'main', [ValidateSet('release', 'own')][string]$Kind = 'release',
+param([ValidateSet('test', 'main')][string]$Network = 'main', [ValidateSet('release')][string]$Kind = 'release',
       [long]$Height = -1, [string[]]$Peer = @(), [int]$Seconds = 1800)
 $ErrorActionPreference = 'Continue'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
