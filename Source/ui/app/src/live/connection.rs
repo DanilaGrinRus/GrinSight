@@ -662,6 +662,19 @@ fn start_next(state: &mut State) {
     state.outcome.get_or_insert(Outcome::NoReply);
 }
 
+/// 0.5.2: a result of a check that runs in the background, shown to the
+/// owner. While the bridge editor is open (the owner may be away copying a
+/// bridge from a web page) it waits behind it and opens when the editor
+/// closes, instead of covering the line being pasted.
+fn surface(app: &App, open: bool) {
+    let check = app.global::<ConnectionCheck>();
+    if open && app.get_sheet() == 12 {
+        check.set_return_after_bridges(true);
+    } else {
+        check.set_open(open);
+    }
+}
+
 pub(super) fn begin(app: &App) {
     if !STATE.with(|state| state.borrow().can_repeat_check()) { return; }
     let global = app.global::<ConnectionCheck>();
@@ -730,7 +743,7 @@ fn fail_setup(app: &App, interrupted: bool) {
             state.setup = None;
             state.outcome = (!interrupted).then_some(Outcome::NoReply);
         });
-        app.global::<ConnectionCheck>().set_open(!interrupted);
+        surface(app, !interrupted);
         show(app);
         return;
     }
@@ -1063,7 +1076,7 @@ fn set_route(app: &App, target: Route, params: Value, proof: Option<Success>) {
                 fail_setup(app, false);
                 return;
             }
-            check.set_open(true);
+            surface(app, true);
             show_error(app);
             STATE.with(|state| state.borrow_mut().outcome = Some(Outcome::SetupError));
         }
@@ -1442,6 +1455,27 @@ pub(super) fn wire(app: &App, status: Option<HostStatus>) {
 
 #[cfg(test)]
 mod tests {
+    /// 0.5.2: the owner pastes a WebTunnel line taken from a web page; a
+    /// background check that ends meanwhile does not cover the editor.
+    #[test]
+    fn a_background_result_waits_behind_the_bridge_editor() -> Result<(), Box<dyn std::error::Error>> {
+        use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+        let app = App::new()?;
+        let check = app.global::<ConnectionCheck>();
+        app.set_sheet(12);
+        surface(&app, true);
+        assert!(!check.get_open() && check.get_return_after_bridges());
+        app.set_sheet(0);
+        check.set_return_after_bridges(false);
+        surface(&app, true);
+        assert!(check.get_open() && !check.get_return_after_bridges());
+        surface(&app, false);
+        assert!(!check.get_open());
+        Ok(())
+    }
+
     use super::*;
     use crate::checked::{Checked, TestResult};
 
