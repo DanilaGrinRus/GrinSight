@@ -1,3 +1,19 @@
+# GrinSight 0.5.1G
+
+A new Mainnet wallet starts at point 4,134,220. The whole header history to it is covered by a RISC Zero proof, which the wallet checks itself. Added: WebTunnel bridges, bridges on macOS (Apple silicon only), a card for every payment with its kernel ID, a separate "Board and exchange" window, entering the 24 words in cells, and Logs in Problems.
+
+[Release notes](RELEASE-0.5.1G.md)
+
+---
+
+# GrinSight 0.5.1
+
+Unattended receive is on by default, so payments arrive with the window closed on a phone. GlauxMail is a direct way without Tor: the wallet finds its own address - a router port, IPv6, the local network - and can punch through NAT after agreeing over Nostr. The chat and the exchange are tabs of one block on the main screen, with the modules in a window of their own. The send form has "Send all" and percentages; an unreadable piece of the archive and a sleeping computer no longer stop the sync.
+
+[Release notes](RELEASE-0.5.1.md)
+
+---
+
 # GrinSight 0.5.0
 
 A payment a contact sent stands in the conversation with them. A contact card is passed as text, a file or a QR code without the website, and the message key can be carried to another wallet for the password. The board counts the replies not yet seen and, on Android, says when one came. Text on the computer is sharper. The last release for Intel Macs.

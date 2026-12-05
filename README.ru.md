@@ -1,32 +1,48 @@
 <p align="center"><a href="README.md">English</a> · <b>Русский</b> · <a href="https://danilagrinrus.github.io/GrinSight/">Сайт</a> · <a href="https://t.me/grinsightwallet">Telegram</a></p>
 
-# GrinSight 0.5.0
+# GrinSight 0.5.1G
 
 Лёгкий кошелёк Grin, который сам проверяет цепь на вашем устройстве. Он проверяет заголовки и доказательство работы, историю до точки старта (выборкой по накопленной работе, по схеме FlyClient), состояние, от которого зависят ваши монеты, и каждый новый блок. Вершину подтверждают публичные ноды разных операторов. Своя полная нода не нужна, консенсус Grin не меняется.
 
 <p align="center">
-  <img src="site/shot-main-ru.png" width="800" alt="Главное окно GrinSight 0.5.0 в теме «Прибор», учебные данные">
+  <img src="site/shot-main-ru.png" width="800" alt="Главное окно GrinSight 0.5.1G в теме «Прибор», учебные данные">
 </p>
 
 ## Скачать
 
 | Система | Пакет |
 |---|---|
-| Windows 10/11 x64 | [Установщик](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.0/GrinSight-0.5.0-windows-x64-setup.exe) · [Переносная версия](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.0/GrinSight-0.5.0-windows-x64-portable.exe) |
-| macOS 11+, Apple silicon и Intel (последний выпуск для Intel), без мостов Tor | [DMG](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.0/GrinSight-0.5.0-macos-universal.dmg) |
-| Linux x86_64, glibc 2.28+ | [.deb](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.0/GrinSight-0.5.0-linux-amd64.deb) · [.rpm](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.0/GrinSight-0.5.0-linux-x86_64.rpm) · [.tar.gz](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.0/GrinSight-0.5.0-linux-x86_64.tar.gz) |
-| Android 8+, arm64 | [APK](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.0/GrinSight-0.5.0-android-arm64.apk) |
+| Windows 10/11 x64 | [Установщик](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.1G/GrinSight-0.5.1G-windows-x64-setup.exe) · [Переносная версия](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.1G/GrinSight-0.5.1G-windows-x64-portable.exe) |
+| macOS 11+, Apple silicon | [DMG](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.1G/GrinSight-0.5.1G-macos-arm64.dmg) |
+| Linux x86_64, glibc 2.28+ | [.deb](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.1G/GrinSight-0.5.1G-linux-amd64.deb) · [.rpm](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.1G/GrinSight-0.5.1G-linux-x86_64.rpm) · [.tar.gz](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.1G/GrinSight-0.5.1G-linux-x86_64.tar.gz) |
+| Android 8+, arm64 | [APK](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.1G/GrinSight-0.5.1G-android-arm64.apk) |
 
-[Все файлы выпуска](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.0) · [SHA256SUMS.txt](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.0/SHA256SUMS.txt) · [SHA256SUMS.txt.sig](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.0/SHA256SUMS.txt.sig) · [Исходники тега](https://github.com/DanilaGrinRus/GrinSight/archive/refs/tags/v0.5.0.zip)
+[Все файлы выпуска](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.1G) · [SHA256SUMS.txt](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.1G/SHA256SUMS.txt) · [SHA256SUMS.txt.sig](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.1G/SHA256SUMS.txt.sig) · [Исходники тега](https://github.com/DanilaGrinRus/GrinSight/archive/refs/tags/v0.5.1G.zip)
 
 Пакеты не подписаны сертификатами Microsoft и Apple, поэтому Windows покажет «неизвестный издатель». Список SHA-256 подписан ключом Ed25519 автора. Встроенное обновление отключено: ставьте новую версию поверх старой, кошелёк и история сохранятся. Подпись APK та же, что у прежних выпусков.
 
-## Что нового в 0.5.0
+## Что нового в 0.5.1G
+
+- **Точка старта с доказательством.** Новый кошелёк Mainnet начинает с высоты 4 134 220. Её сопровождает доказательство с нулевым разглашением (RISC Zero) для всей истории заголовков от первого блока, и кошелёк проверяет его сам, на устройстве. Дальше якорь продвигается по проверенным заголовкам и переживает перезапуски и порчу копий.
+- **Tor.** Мосты WebTunnel. Режим мостов не откатывается к Tor без мостов без вашего выбора. Snowflake получает до 300 с на холодный старт. Tor цепи перезапускается после повторных сетевых ошибок.
+- **Платежи.** Любую строку «Все операции» можно открыть. В разделе «Дополнительно» есть ID ядра, Slate ID, коммитмент выхода и комиссия. Счета, консолидация и отзыв сверяются с подтверждёнными суммами в том же запросе, что и подпись.
+- **Главный экран.** Сверху «Отправить» и «Получить». Под ними ряд доставки: Tor или «Вручную», GlauxMail и «Доска и биржа». Цена GRIN стоит отдельно, вместо слова GRIN — знак Grin.
+- **Доска и биржа** в отдельном окне, которое двигается независимо от главного. На OrkoSwap есть «Посмотреть» без аккаунта, компактная форма входа и «Создать аккаунт» с адресом биржи .onion для Tor Browser.
+- **24 слова на компьютере** вводятся в пронумерованные клетки. Вставленный список сам встаёт по порядку.
+- **Неполадки → «Логи».** Каждая ошибка сеанса показана одной строкой с числом повторов, без дублей.
+- **macOS** — только Apple silicon, начиная с этой версии, и теперь с мостами Tor.
+
+## Раньше: 0.5.1
+
+- **Приём сам.** Автоприём включён по умолчанию, выключение запоминается.
+- **GlauxMail без Tor и без ручного адреса.** Порт на роутере (UPnP, NAT-PMP), IPv6, локальная сеть и пробивка NAT по UDP с договорённостью через Nostr. На всех системах.
+- **Форма отправки:** «Отправить всё», процент, 10 % и 25 %. **Цепь:** нечитаемый кусок запрашивается у другого пира; сон компьютера не отключает пиров.
+
+## Раньше: 0.5.0
 
 - **Контакты.** Платёж, присланный контактом, стоит в переписке с ним. Визитка — короткий текст `grinsight:contact?…`, передаётся текстом, файлом или QR-кодом, без сайта. Ключ сообщений (npub) можно перенести в другой кошелёк по паролю.
 - **Доска.** Непросмотренные ответы считаются на плитке доски, на её вкладке и у объявления; на Android приходит уведомление.
 - **Текст чётче** на Windows, Linux и macOS, а «Сверить код» открывает саму сверку.
-- **macOS:** 0.5.0 — последний выпуск для Mac с Intel; следующие — только для Apple silicon.
 
 ## Раньше: 0.4.9, 0.4.9A, 0.4.9B и 0.4.9C
 
@@ -41,7 +57,7 @@
 - **Обмен через OrkoSwap** (выключен по умолчанию). Вход с 2FA, стакан, лимитные ордера, которые можно снять, ввод и вывод обычными платежами кошелька. Связь с биржей идёт через Tor; кошелёк, работающий без Tor, ходит к ней напрямую только с отдельным разрешением. На время сделки деньги у биржи, это не атомарный обмен.
 - **Другие монеты** (выключены по умолчанию). Адреса для приёма TRON и Solana из тех же 24 слов.
 
-[Заметки к выпуску](Documents/RELEASE-0.5.0.md)
+[Заметки к выпуску](Documents/RELEASE-0.5.1G.md)
 
 ## Как пользоваться
 
@@ -54,9 +70,9 @@
 
 ## Что проверено, а что нет
 
-Проверено: автоматические тесты ядра, процесса цепи, доставки, доски и обмена; 201 тест окна и 260 проверок вёрстки; при сборке пакеты Windows и Linux (на Debian 10) проходят сценарий кошелька; подпись APK сверяется с прежними выпусками.
+Проверено: автоматические тесты ядра, процесса цепи, доставки, доски и обмена; 357 тестов окна с проверкой вёрстки; при сборке пакеты Windows и Linux (на Debian 10) проходят сценарий кошелька; обновление поверх 0.5.1 сохраняет профиль на Windows, Linux, Android и macOS; живой старт Mainnet от доказанной точки без средств и платёж в Testnet; подпись APK сверяется с прежними выпусками.
 
-Не проверено: независимого криптографического аудита человеком пока не было; APK не запускали на настоящем телефоне.
+Не проверено: независимого криптографического аудита человеком пока не было; мосты Tor на настоящем телефоне ARM64; GlauxMail между двумя настоящими сетями.
 
 [Как это работает](Documents/HOW_IT_WORKS_RU.md) · [Математика](Documents/MATHEMATICS_RU.md) · [RFC: доказательство истории, grin-rfcs #95](https://github.com/mimblewimble/grin-rfcs/pull/95) · [Приёмка и замеры 0.4.7A](Documents/BOOTSTRAP-0.4.7A-ACCEPT.md) · [Разбор безопасности 0.4.7A](Documents/RELEASE-0.4.7A-SECURITY.md)
 
