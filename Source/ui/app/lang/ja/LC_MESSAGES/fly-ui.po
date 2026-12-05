@@ -4827,9 +4827,6 @@ msgstr "過去24時間に取引はありません"
 msgid "Offer a direct GlauxMail channel"
 msgstr "GlauxMail の直接通信を提案"
 
-msgid "Only listings with proof of work are shown. The feed stays in memory. Images and links are not loaded."
-msgstr "作業証明がある掲載のみ表示します。一覧はメモリ内に留まり、画像とリンクは読み込みません。"
-
 #. runtime
 msgid "Order in progress"
 msgstr "注文を処理中"
@@ -5015,9 +5012,6 @@ msgstr "Tor を使わない場合、リレーが端末のアドレスを掲載�
 msgid "You get"
 msgstr "受け取り"
 
-msgid "Your reply"
-msgstr "あなたの返信"
-
 #. runtime
 msgid "Can we meet on Friday?"
 msgstr "金曜日に会えますか？"
@@ -5160,11 +5154,9 @@ msgstr "すべての場所"
 msgid "Atomic swap"
 msgstr "アトミックスワップ"
 
+#. runtime
 msgid "Bangkok"
 msgstr "バンコク"
-
-msgid "Berlin"
-msgstr "ベルリン"
 
 msgid "Both transfers go through or funds can return at the refund deadline."
 msgstr "両方の送金が成立します。成立しなければ返金期限に資金を取り戻せます。"
@@ -5178,9 +5170,6 @@ msgstr "取り消しを確認できませんでした"
 msgid "Category"
 msgstr "カテゴリ"
 
-msgid "China"
-msgstr "中国"
-
 msgid "Deposit"
 msgstr "入金"
 
@@ -5193,29 +5182,17 @@ msgstr "入金にはチェーン上の確認が必要です。注文の成立は
 msgid "Execution: watch partial fills. The remainder is cancelled at the deadline."
 msgstr "約定。部分約定を確認できます。残りは期限に取り消されます。"
 
-msgid "France"
-msgstr "フランス"
-
 msgid "Funds credited to OrkoSwap stay there until withdrawn."
 msgstr "OrkoSwap に入金された資金は出金まで取引所にあります。"
 
 msgid "Funds locked on-chain until swap or refund"
 msgstr "交換または返金までチェーン上でロック"
 
-msgid "Germany"
-msgstr "ドイツ"
-
 msgid "How long does it take?"
 msgstr "どのくらい待ちますか？"
 
 msgid "If OrkoSwap disappears, GrinSight cannot return funds held there."
 msgstr "OrkoSwap がなくなった場合、GrinSight は取引所の資金を取り戻せません。"
-
-msgid "Japan"
-msgstr "日本"
-
-msgid "Local spellings of a listed place use the same tag."
-msgstr "一覧の場所は、言語が異なっても同じタグを使います。"
 
 msgid "Offered fee: {} GRIN"
 msgstr "提示手数料：{} GRIN"
@@ -5229,14 +5206,8 @@ msgstr "注文。指値を決めます。成行注文はありません。"
 msgid "OrkoSwap → wallet"
 msgstr "OrkoSwap → ウォレット"
 
-msgid "Paris"
-msgstr "パリ"
-
 msgid "Place (optional)"
 msgstr "場所（任意）"
-
-msgid "Place tag: #{}"
-msgstr "場所タグ：#{}"
 
 msgid "Place: any"
 msgstr "場所：すべて"
@@ -5259,9 +5230,6 @@ msgstr "#{} を削除"
 msgid "Russia"
 msgstr "ロシア"
 
-msgid "Thailand"
-msgstr "タイ"
-
 msgid "The exchange is holding the funds now."
 msgstr "現在、取引所が資金を保管しています。"
 
@@ -5273,9 +5241,6 @@ msgstr "ウォレットは「この掲載内容と投稿者は第三者の確認
 
 msgid "The wallet computes proof of work before publishing. Time depends on the device."
 msgstr "掲載前にウォレットが作業証明を計算します。時間は端末によります。"
-
-msgid "Tokyo"
-msgstr "東京"
 
 msgid "Unfilled orders can be cancelled. Getting deposited funds back requires a withdrawal."
 msgstr "未約定分は取り消せます。入金した資金を戻すには出金が必要です。"
@@ -5331,9 +5296,6 @@ msgstr "保存済み"
 
 msgid "Extend"
 msgstr "延長"
-
-msgid "All listings"
-msgstr "すべての広告"
 
 msgid "My listing"
 msgstr "自分の広告"
@@ -6586,3 +6548,61 @@ msgstr "追加：{}。既にウォレットにあった：{}。"
 #. runtime
 msgid "Coinbase maturity needs headers from block {} or earlier. Wait {} blocks."
 msgstr "コインベースの成熟確認にはブロック {} 以前のヘッダーが必要です。{} ブロック待ってください。"
+
+msgid "Which service, in short"
+msgstr "どんなサービスか、短く"
+
+msgid "Show in full"
+msgstr "全文を表示"
+
+msgid "What you want to buy, in short"
+msgstr "買いたいもの、短く"
+
+msgid "Feed"
+msgstr "一覧"
+
+msgid "No replies yet."
+msgstr "まだ返信はありません。"
+
+msgid "Any"
+msgstr "どこでも"
+
+msgid "What you are trading, in short"
+msgstr "交換するもの、短く"
+
+msgid "What gets published"
+msgstr "公開される内容"
+
+msgid "Via Tor."
+msgstr "Tor 経由。"
+
+msgid "A key of its own, without your messaging key and grin1 address."
+msgstr "専用の鍵で公開し、メッセージ用の鍵と grin1 アドレスは含めません。"
+
+msgid "What you are selling, in short"
+msgstr "売るもの、短く"
+
+msgid "Which job, in short"
+msgstr "どんな仕事か、短く"
+
+msgid "Fold"
+msgstr "折りたたむ"
+
+msgid "via Tor"
+msgstr "Tor 経由"
+
+#. runtime
+msgid "Trading GRIN for BTC"
+msgstr "GRIN を BTC と交換"
+
+#. runtime
+msgid "Up to 1000 GRIN at the market rate. Meeting in person in Bangkok or a payment by turns: you first send a part, then I do. I answer in the evenings, write here. No exchanges, no third parties."
+msgstr "市場レートで最大 1000 GRIN。バンコクで対面、または分割払い：まずあなたが一部、次に私。夕方に返信します。ここに書いてください。取引所や仲介なし。"
+
+#. runtime
+msgid "Yes, after six."
+msgstr "はい、6時以降なら。"
+
+#. runtime
+msgid "delivered"
+msgstr "配信済み"

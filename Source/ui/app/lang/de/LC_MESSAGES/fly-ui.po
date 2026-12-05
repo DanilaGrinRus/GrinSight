@@ -4827,9 +4827,6 @@ msgstr "Keine Abschlüsse in den letzten 24 Stunden"
 msgid "Offer a direct GlauxMail channel"
 msgstr "Direkten GlauxMail-Kanal anbieten"
 
-msgid "Only listings with proof of work are shown. The feed stays in memory. Images and links are not loaded."
-msgstr "Nur Anzeigen mit Arbeitsnachweis werden gezeigt. Die Liste bleibt im Arbeitsspeicher. Bilder und Links werden nicht geladen."
-
 #. runtime
 msgid "Order in progress"
 msgstr "Auftrag wird ausgeführt"
@@ -5015,9 +5012,6 @@ msgstr "Ohne Tor kann das Relay die Adresse Ihres Geräts der Anzeige und ihren 
 msgid "You get"
 msgstr "Sie erhalten"
 
-msgid "Your reply"
-msgstr "Ihre Antwort"
-
 #. runtime
 msgid "Can we meet on Friday?"
 msgstr "Können wir uns am Freitag treffen?"
@@ -5160,11 +5154,9 @@ msgstr "Beliebiger Ort"
 msgid "Atomic swap"
 msgstr "Atomarer Tausch"
 
+#. runtime
 msgid "Bangkok"
 msgstr "Bangkok"
-
-msgid "Berlin"
-msgstr "Berlin"
 
 msgid "Both transfers go through or funds can return at the refund deadline."
 msgstr "Beide Übertragungen werden ausgeführt, sonst können die Mittel nach Ablauf der Frist zurückgeholt werden."
@@ -5178,9 +5170,6 @@ msgstr "Stornierung konnte nicht bestätigt werden"
 msgid "Category"
 msgstr "Kategorie"
 
-msgid "China"
-msgstr "China"
-
 msgid "Deposit"
 msgstr "Einzahlung"
 
@@ -5193,29 +5182,17 @@ msgstr "Einzahlungen brauchen eine Bestätigung in der Blockchain. Aufträge wer
 msgid "Execution: watch partial fills. The remainder is cancelled at the deadline."
 msgstr "Ausführung. Teilausführungen sind sichtbar. Der Rest wird zum Ablauf storniert."
 
-msgid "France"
-msgstr "Frankreich"
-
 msgid "Funds credited to OrkoSwap stay there until withdrawn."
 msgstr "Bei OrkoSwap gutgeschriebene Mittel bleiben bis zur Auszahlung dort."
 
 msgid "Funds locked on-chain until swap or refund"
 msgstr "Gelder bis zum Tausch oder zur Rückerstattung in der Blockchain gesperrt"
 
-msgid "Germany"
-msgstr "Deutschland"
-
 msgid "How long does it take?"
 msgstr "Wie lange dauert es?"
 
 msgid "If OrkoSwap disappears, GrinSight cannot return funds held there."
 msgstr "Fällt OrkoSwap aus, kann GrinSight die dort gehaltenen Mittel nicht zurückholen."
-
-msgid "Japan"
-msgstr "Japan"
-
-msgid "Local spellings of a listed place use the same tag."
-msgstr "Verschiedene Sprachformen eines gelisteten Orts verwenden denselben Tag."
 
 msgid "Offered fee: {} GRIN"
 msgstr "Angebotene Gebühr: {} GRIN"
@@ -5229,14 +5206,8 @@ msgstr "Auftrag. Sie bestimmen Ihr Limit. Es gibt keine Marktaufträge."
 msgid "OrkoSwap → wallet"
 msgstr "OrkoSwap → Wallet"
 
-msgid "Paris"
-msgstr "Paris"
-
 msgid "Place (optional)"
 msgstr "Ort (optional)"
-
-msgid "Place tag: #{}"
-msgstr "Orts-Tag: #{}"
 
 msgid "Place: any"
 msgstr "Ort: beliebig"
@@ -5259,9 +5230,6 @@ msgstr "#{} entfernen"
 msgid "Russia"
 msgstr "Russland"
 
-msgid "Thailand"
-msgstr "Thailand"
-
 msgid "The exchange is holding the funds now."
 msgstr "Das Geld liegt derzeit bei der Börse."
 
@@ -5273,9 +5241,6 @@ msgstr "Die Wallet ergänzt den Hinweis „Niemand hat diese Anzeige oder ihren 
 
 msgid "The wallet computes proof of work before publishing. Time depends on the device."
 msgstr "Die Wallet berechnet vor dem Veröffentlichen einen Arbeitsnachweis. Die Dauer hängt vom Gerät ab."
-
-msgid "Tokyo"
-msgstr "Tokio"
 
 msgid "Unfilled orders can be cancelled. Getting deposited funds back requires a withdrawal."
 msgstr "Nicht ausgeführte Aufträge können storniert werden. Eingezahlte Mittel erhalten Sie durch eine Auszahlung zurück."
@@ -5331,9 +5296,6 @@ msgstr "Gespeichert"
 
 msgid "Extend"
 msgstr "Verlängern"
-
-msgid "All listings"
-msgstr "Alle Anzeigen"
 
 msgid "My listing"
 msgstr "Meine Anzeige"
@@ -6586,3 +6548,61 @@ msgstr "Hinzugefügt: {}. Schon in der Wallet: {}."
 #. runtime
 msgid "Coinbase maturity needs headers from block {} or earlier. Wait {} blocks."
 msgstr "Für die Reife der Coinbase werden Header ab Block {} oder früher gebraucht. Warten Sie {} Blöcke."
+
+msgid "Which service, in short"
+msgstr "Welche Dienstleistung, kurz"
+
+msgid "Show in full"
+msgstr "Ganz anzeigen"
+
+msgid "What you want to buy, in short"
+msgstr "Was Sie kaufen möchten, kurz"
+
+msgid "Feed"
+msgstr "Alle"
+
+msgid "No replies yet."
+msgstr "Noch keine Antworten."
+
+msgid "Any"
+msgstr "Beliebig"
+
+msgid "What you are trading, in short"
+msgstr "Was Sie tauschen, kurz"
+
+msgid "What gets published"
+msgstr "Was veröffentlicht wird"
+
+msgid "Via Tor."
+msgstr "Über Tor."
+
+msgid "A key of its own, without your messaging key and grin1 address."
+msgstr "Ein eigener Schlüssel, ohne Ihren Nachrichtenschlüssel und Ihre grin1-Adresse."
+
+msgid "What you are selling, in short"
+msgstr "Was Sie verkaufen, kurz"
+
+msgid "Which job, in short"
+msgstr "Welche Arbeit, kurz"
+
+msgid "Fold"
+msgstr "Einklappen"
+
+msgid "via Tor"
+msgstr "über Tor"
+
+#. runtime
+msgid "Trading GRIN for BTC"
+msgstr "Tausche GRIN gegen BTC"
+
+#. runtime
+msgid "Up to 1000 GRIN at the market rate. Meeting in person in Bangkok or a payment by turns: you first send a part, then I do. I answer in the evenings, write here. No exchanges, no third parties."
+msgstr "Bis zu 1000 GRIN zum Marktkurs. Treffen in Bangkok oder Zahlung in Teilen: zuerst Sie einen Teil, dann ich. Ich antworte abends, schreiben Sie hier. Ohne Börsen und Vermittler."
+
+#. runtime
+msgid "Yes, after six."
+msgstr "Ja, nach sechs."
+
+#. runtime
+msgid "delivered"
+msgstr "zugestellt"

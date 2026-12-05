@@ -4827,9 +4827,6 @@ msgstr "过去 24 小时无成交"
 msgid "Offer a direct GlauxMail channel"
 msgstr "提议建立 GlauxMail 直连通道"
 
-msgid "Only listings with proof of work are shown. The feed stays in memory. Images and links are not loaded."
-msgstr "只显示具有工作量证明的公告。公告列表仅保存在内存中。不加载图片或链接。"
-
 #. runtime
 msgid "Order in progress"
 msgstr "委托正在执行"
@@ -5015,9 +5012,6 @@ msgstr "不使用 Tor 时，中继可将设备地址与公告及其回复关联�
 msgid "You get"
 msgstr "您收到"
 
-msgid "Your reply"
-msgstr "您的回复"
-
 #. runtime
 msgid "Can we meet on Friday?"
 msgstr "我们星期五能见面吗？"
@@ -5160,11 +5154,9 @@ msgstr "任意地点"
 msgid "Atomic swap"
 msgstr "原子交换"
 
+#. runtime
 msgid "Bangkok"
 msgstr "曼谷"
-
-msgid "Berlin"
-msgstr "柏林"
 
 msgid "Both transfers go through or funds can return at the refund deadline."
 msgstr "两笔转账同时完成，否则可在退款期限取回资金。"
@@ -5178,9 +5170,6 @@ msgstr "无法确认已取消"
 msgid "Category"
 msgstr "类别"
 
-msgid "China"
-msgstr "中国"
-
 msgid "Deposit"
 msgstr "充值"
 
@@ -5193,29 +5182,17 @@ msgstr "充值需要链上确认。成交时间取决于是否有匹配的订单
 msgid "Execution: watch partial fills. The remainder is cancelled at the deadline."
 msgstr "成交。可查看部分成交情况，未成交部分到期取消。"
 
-msgid "France"
-msgstr "法国"
-
 msgid "Funds credited to OrkoSwap stay there until withdrawn."
 msgstr "存入 OrkoSwap 的资金会留在交易所，直至提现。"
 
 msgid "Funds locked on-chain until swap or refund"
 msgstr "资金在链上锁定，直至交换或退款"
 
-msgid "Germany"
-msgstr "德国"
-
 msgid "How long does it take?"
 msgstr "需要等多久？"
 
 msgid "If OrkoSwap disappears, GrinSight cannot return funds held there."
 msgstr "如果 OrkoSwap 停止运营，GrinSight 无法取回存放在交易所的资金。"
-
-msgid "Japan"
-msgstr "日本"
-
-msgid "Local spellings of a listed place use the same tag."
-msgstr "列表中的地点在不同语言中使用同一标签。"
 
 msgid "Offered fee: {} GRIN"
 msgstr "报价手续费：{} GRIN"
@@ -5229,14 +5206,8 @@ msgstr "订单。设置限价。不支持市价单。"
 msgid "OrkoSwap → wallet"
 msgstr "OrkoSwap → 钱包"
 
-msgid "Paris"
-msgstr "巴黎"
-
 msgid "Place (optional)"
 msgstr "地点（可选）"
-
-msgid "Place tag: #{}"
-msgstr "地点标签：#{}"
 
 msgid "Place: any"
 msgstr "地点：任意"
@@ -5259,9 +5230,6 @@ msgstr "删除 #{}"
 msgid "Russia"
 msgstr "俄罗斯"
 
-msgid "Thailand"
-msgstr "泰国"
-
 msgid "The exchange is holding the funds now."
 msgstr "资金目前由交易所保管。"
 
@@ -5273,9 +5241,6 @@ msgstr "钱包会添加提示：“这条信息和发布者未经核验。”"
 
 msgid "The wallet computes proof of work before publishing. Time depends on the device."
 msgstr "钱包会在发布前计算工作量证明，耗时取决于设备。"
-
-msgid "Tokyo"
-msgstr "东京"
 
 msgid "Unfilled orders can be cancelled. Getting deposited funds back requires a withdrawal."
 msgstr "未成交的订单可以取消。已充值的资金需通过提现取回。"
@@ -5331,9 +5296,6 @@ msgstr "已保存"
 
 msgid "Extend"
 msgstr "延期"
-
-msgid "All listings"
-msgstr "全部广告"
 
 msgid "My listing"
 msgstr "我的广告"
@@ -6586,3 +6548,61 @@ msgstr "已添加：{}。钱包中已有：{}。"
 #. runtime
 msgid "Coinbase maturity needs headers from block {} or earlier. Wait {} blocks."
 msgstr "确认 coinbase 成熟需要区块 {} 或更早的区块头。请再等待 {} 个区块。"
+
+msgid "Which service, in short"
+msgstr "什么服务，简短说明"
+
+msgid "Show in full"
+msgstr "显示全文"
+
+msgid "What you want to buy, in short"
+msgstr "想买什么，简短说明"
+
+msgid "Feed"
+msgstr "全部"
+
+msgid "No replies yet."
+msgstr "还没有回复。"
+
+msgid "Any"
+msgstr "任意"
+
+msgid "What you are trading, in short"
+msgstr "交换什么，简短说明"
+
+msgid "What gets published"
+msgstr "会发布什么"
+
+msgid "Via Tor."
+msgstr "通过 Tor。"
+
+msgid "A key of its own, without your messaging key and grin1 address."
+msgstr "使用单独的密钥，不含您的消息密钥和 grin1 地址。"
+
+msgid "What you are selling, in short"
+msgstr "卖什么，简短说明"
+
+msgid "Which job, in short"
+msgstr "什么工作，简短说明"
+
+msgid "Fold"
+msgstr "收起"
+
+msgid "via Tor"
+msgstr "经由 Tor"
+
+#. runtime
+msgid "Trading GRIN for BTC"
+msgstr "GRIN 换 BTC"
+
+#. runtime
+msgid "Up to 1000 GRIN at the market rate. Meeting in person in Bangkok or a payment by turns: you first send a part, then I do. I answer in the evenings, write here. No exchanges, no third parties."
+msgstr "按市场价最多 1000 GRIN。在曼谷当面交易或分次付款：先由您付一部分，然后是我。晚上回复，请在这里留言。不经交易所和中间人。"
+
+#. runtime
+msgid "Yes, after six."
+msgstr "可以，六点以后。"
+
+#. runtime
+msgid "delivered"
+msgstr "已送达"

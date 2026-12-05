@@ -17,7 +17,7 @@ use std::{io, path::Path, time::Duration};
 use zeroize::{Zeroize, Zeroizing};
 
 mod places;
-pub use places::{has_wallet_reference, location_tag, valid_listing_tag};
+pub use places::{has_wallet_reference, location_tag, place_suggestions, valid_listing_tag};
 
 pub const MAX_FRAME: usize = 256 * 1024;
 pub const MAX_EVENT: usize = 8 * 1024;

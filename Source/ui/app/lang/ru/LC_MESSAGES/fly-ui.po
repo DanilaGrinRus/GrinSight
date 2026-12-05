@@ -2061,9 +2061,6 @@ msgstr "Сохранённых объявлений пока нет."
 msgid "Offer a direct GlauxMail channel"
 msgstr "Предложить прямой канал GlauxMail"
 
-msgid "Only listings with proof of work are shown. The feed stays in memory. Images and links are not loaded."
-msgstr "Показаны объявления с доказательством работы. Лента только в памяти. Картинки и ссылки не загружаются."
-
 msgid "OrkoSwap is a separate service. It uses Tor and holds funds during the deal."
 msgstr "OrkoSwap — отдельная служба. Подключается через Tor и держит средства на время сделки."
 
@@ -2199,9 +2196,6 @@ msgstr "Без Tor релей увидит адрес вашего устрой�
 msgid "You get"
 msgstr "Получаете"
 
-msgid "Your reply"
-msgstr "Ваш отклик"
-
 msgid "Next possible request"
 msgstr "Следующий запрос возможен через"
 
@@ -2301,9 +2295,6 @@ msgstr "Атомарный обмен"
 msgid "Bangkok"
 msgstr "Бангкок"
 
-msgid "Berlin"
-msgstr "Берлин"
-
 msgid "Both transfers go through or funds can return at the refund deadline."
 msgstr "Оба перевода проходят, иначе средства можно вернуть по истечении срока."
 
@@ -2315,9 +2306,6 @@ msgstr "Отмену не удалось подтвердить"
 
 msgid "Category"
 msgstr "Категория"
-
-msgid "China"
-msgstr "Китай"
 
 msgid "Deposit"
 msgstr "Ввод"
@@ -2331,29 +2319,17 @@ msgstr "Ввод ждёт подтверждения в цепи. Скорост
 msgid "Execution: watch partial fills. The remainder is cancelled at the deadline."
 msgstr "Исполнение. Частичное видно, остаток отменяется в срок."
 
-msgid "France"
-msgstr "Франция"
-
 msgid "Funds credited to OrkoSwap stay there until withdrawn."
 msgstr "Зачисленные в OrkoSwap деньги остаются там до вывода."
 
 msgid "Funds locked on-chain until swap or refund"
 msgstr "Деньги заперты в цепи до обмена или возврата"
 
-msgid "Germany"
-msgstr "Германия"
-
 msgid "How long does it take?"
 msgstr "Сколько ждать?"
 
 msgid "If OrkoSwap disappears, GrinSight cannot return funds held there."
 msgstr "Если OrkoSwap пропадёт, GrinSight не сможет вернуть деньги с биржи."
-
-msgid "Japan"
-msgstr "Япония"
-
-msgid "Local spellings of a listed place use the same tag."
-msgstr "Названия места из списка на разных языках дают одну метку."
 
 msgid "Moscow"
 msgstr "Москва"
@@ -2370,14 +2346,8 @@ msgstr "Заявка. Вы задаёте лимит. Рыночных заяв�
 msgid "OrkoSwap → wallet"
 msgstr "OrkoSwap → кошелёк"
 
-msgid "Paris"
-msgstr "Париж"
-
 msgid "Place (optional)"
 msgstr "Место, по желанию"
-
-msgid "Place tag: #{}"
-msgstr "Метка места: #{}"
 
 msgid "Place: any"
 msgstr "Место: любое"
@@ -2400,9 +2370,6 @@ msgstr "Убрать #{}"
 msgid "Russia"
 msgstr "Россия"
 
-msgid "Thailand"
-msgstr "Таиланд"
-
 msgid "The exchange is holding the funds now."
 msgstr "Деньги сейчас у биржи."
 
@@ -2414,9 +2381,6 @@ msgstr "Кошелёк добавит строку «Никто не прове�
 
 msgid "The wallet computes proof of work before publishing. Time depends on the device."
 msgstr "Перед публикацией кошелёк посчитает доказательство работы. Время зависит от устройства."
-
-msgid "Tokyo"
-msgstr "Токио"
 
 msgid "Unfilled orders can be cancelled. Getting deposited funds back requires a withdrawal."
 msgstr "Неисполненную часть заявки можно отменить. Зачисленные средства возвращаются через вывод."
@@ -2471,9 +2435,6 @@ msgstr "Сохранено"
 
 msgid "Extend"
 msgstr "Продлить"
-
-msgid "All listings"
-msgstr "Все объявления"
 
 msgid "My listing"
 msgstr "Моё объявление"
@@ -3272,3 +3233,45 @@ msgstr "Карточки контактов (grinsight:contact?…)"
 
 msgid "In the other wallet: “Settings” → “Recovery” → “Message key” → “Bring a key from another wallet”. Whoever has this key reads and writes messages as you; it moves no money."
 msgstr "В другом кошельке: «Настройки» → «Восстановление» → «Ключ для сообщений» → «Принести ключ из другого кошелька». Кто знает этот ключ, читает и пишет сообщения от вашего имени; деньги он не двигает."
+
+msgid "Which service, in short"
+msgstr "Какая услуга, коротко"
+
+msgid "Show in full"
+msgstr "Показать целиком"
+
+msgid "What you want to buy, in short"
+msgstr "Что хотите купить, коротко"
+
+msgid "Feed"
+msgstr "Лента"
+
+msgid "No replies yet."
+msgstr "Откликов пока нет."
+
+msgid "Any"
+msgstr "Любое"
+
+msgid "What you are trading, in short"
+msgstr "Что меняете, коротко"
+
+msgid "What gets published"
+msgstr "Что будет опубликовано"
+
+msgid "Via Tor."
+msgstr "Через Tor."
+
+msgid "A key of its own, without your messaging key and grin1 address."
+msgstr "Свой отдельный ключ, без вашего ключа сообщений и адреса grin1."
+
+msgid "What you are selling, in short"
+msgstr "Что продаёте, коротко"
+
+msgid "Which job, in short"
+msgstr "Какая работа, коротко"
+
+msgid "Fold"
+msgstr "Свернуть"
+
+msgid "via Tor"
+msgstr "через Tor"

@@ -195,6 +195,9 @@ export component TextBox inherits VerticalLayout {
     in property <bool> read-only: false;
     in-out property <string> text;
     in property <length> box-height: 140px;
+    // 0.5.2: words people write (a listing's description), in the window's
+    // own font; without it the box is for slatepack text, in a fixed font
+    in property <bool> prose: false;
     // the text can be saved to, or taken from, a file of the wallet's folder
     in property <bool> with-files: false;
     // the text to pass on can be shown as a QR code
@@ -294,8 +297,8 @@ export component TextBox inherits VerticalLayout {
             // Slatepack text and the 24 words: nothing for the keyboard to suggest or learn
             input-method-hints: { capitalization: CapitalizationMode.none, auto-correct: false, auto-complete: false };
             color: Theme.text;
-            font-family: "DejaVu Sans Mono";
-            font-size: 12px;
+            font-family: root.prose ? Settings.font-family : "DejaVu Sans Mono";
+            font-size: root.prose ? 14px : 12px;
             // Ctrl+V and its kin under a Cyrillic layout: the key gives «м», not "v"
             key-pressed(event) => {
                 if (event.modifiers.control && !event.modifiers.shift && !event.modifiers.alt) {

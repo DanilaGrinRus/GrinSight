@@ -65,6 +65,8 @@ export component ModulesWindow inherits Rectangle {
             }
             if Marketplace.modules-shown == 1: BoardPanel {
                 vertical-stretch: 1;
+                scrolls: true;
+                wide: modules-card.width >= 820px;
                 personal: Marketplace.tab == 2;
             }
             if Marketplace.modules-shown == 2: VerticalLayout {

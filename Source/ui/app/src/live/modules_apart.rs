@@ -387,6 +387,9 @@ fn forward(window: &ModulesApart) {
     a.on_canonical_location(move |p0| {
         main_app().map_or(Default::default(), |app| app.global::<Marketplace>().invoke_canonical_location(p0))
     });
+    a.on_place_suggestions(move |p0, p1| {
+        main_app().map_or(Default::default(), |app| app.global::<Marketplace>().invoke_place_suggestions(p0, p1))
+    });
     a.on_canonical_tag(move |p0| {
         main_app().map_or(Default::default(), |app| app.global::<Marketplace>().invoke_canonical_tag(p0))
     });

@@ -4827,9 +4827,6 @@ msgstr "최근 24시간 체결 없음"
 msgid "Offer a direct GlauxMail channel"
 msgstr "GlauxMail 직접 채널 제안"
 
-msgid "Only listings with proof of work are shown. The feed stays in memory. Images and links are not loaded."
-msgstr "작업 증명이 있는 게시글만 표시됩니다. 목록은 메모리에만 남습니다. 이미지와 링크는 불러오지 않습니다."
-
 #. runtime
 msgid "Order in progress"
 msgstr "주문 처리 중"
@@ -5015,9 +5012,6 @@ msgstr "Tor 없이 연결하면 릴레이가 기기 주소를 게시글과 답�
 msgid "You get"
 msgstr "받는 자산"
 
-msgid "Your reply"
-msgstr "내 답글"
-
 #. runtime
 msgid "Can we meet on Friday?"
 msgstr "금요일에 만날 수 있나요?"
@@ -5160,11 +5154,9 @@ msgstr "모든 장소"
 msgid "Atomic swap"
 msgstr "아토믹 스왑"
 
+#. runtime
 msgid "Bangkok"
 msgstr "방콕"
-
-msgid "Berlin"
-msgstr "베를린"
 
 msgid "Both transfers go through or funds can return at the refund deadline."
 msgstr "두 이체가 모두 완료되거나 환불 기한에 자금을 돌려받을 수 있습니다."
@@ -5178,9 +5170,6 @@ msgstr "취소를 확인하지 못했습니다"
 msgid "Category"
 msgstr "분류"
 
-msgid "China"
-msgstr "중국"
-
 msgid "Deposit"
 msgstr "입금"
 
@@ -5193,29 +5182,17 @@ msgstr "입금은 체인 확인이 필요합니다. 주문 체결은 매칭되�
 msgid "Execution: watch partial fills. The remainder is cancelled at the deadline."
 msgstr "체결. 일부 체결을 확인할 수 있습니다. 남은 주문은 기한에 취소됩니다."
 
-msgid "France"
-msgstr "프랑스"
-
 msgid "Funds credited to OrkoSwap stay there until withdrawn."
 msgstr "OrkoSwap에 입금된 자금은 출금할 때까지 거래소에 있습니다."
 
 msgid "Funds locked on-chain until swap or refund"
 msgstr "교환 또는 환불까지 체인에 잠김"
 
-msgid "Germany"
-msgstr "독일"
-
 msgid "How long does it take?"
 msgstr "얼마나 걸리나요?"
 
 msgid "If OrkoSwap disappears, GrinSight cannot return funds held there."
 msgstr "OrkoSwap이 사라지면 GrinSight는 거래소가 보관한 자금을 돌려드릴 수 없습니다."
-
-msgid "Japan"
-msgstr "일본"
-
-msgid "Local spellings of a listed place use the same tag."
-msgstr "목록에 있는 장소는 언어가 달라도 같은 태그를 사용합니다."
 
 msgid "Offered fee: {} GRIN"
 msgstr "제안 수수료: {} GRIN"
@@ -5229,14 +5206,8 @@ msgstr "주문. 가격 한도를 정합니다. 시장가 주문은 없습니다.
 msgid "OrkoSwap → wallet"
 msgstr "OrkoSwap → 지갑"
 
-msgid "Paris"
-msgstr "파리"
-
 msgid "Place (optional)"
 msgstr "장소(선택 사항)"
-
-msgid "Place tag: #{}"
-msgstr "장소 태그: #{}"
 
 msgid "Place: any"
 msgstr "장소: 모두"
@@ -5259,9 +5230,6 @@ msgstr "#{} 삭제"
 msgid "Russia"
 msgstr "러시아"
 
-msgid "Thailand"
-msgstr "태국"
-
 msgid "The exchange is holding the funds now."
 msgstr "현재 거래소가 자금을 보관하고 있습니다."
 
@@ -5273,9 +5241,6 @@ msgstr "지갑이 ‘이 게시글과 작성자는 확인되지 않았습니다�
 
 msgid "The wallet computes proof of work before publishing. Time depends on the device."
 msgstr "지갑은 게시하기 전에 작업 증명을 계산합니다. 시간은 기기에 따라 달라집니다."
-
-msgid "Tokyo"
-msgstr "도쿄"
 
 msgid "Unfilled orders can be cancelled. Getting deposited funds back requires a withdrawal."
 msgstr "미체결 주문은 취소할 수 있습니다. 입금한 자금을 돌려받으려면 출금하세요."
@@ -5331,9 +5296,6 @@ msgstr "저장됨"
 
 msgid "Extend"
 msgstr "연장"
-
-msgid "All listings"
-msgstr "모든 광고"
 
 msgid "My listing"
 msgstr "내 광고"
@@ -6586,3 +6548,61 @@ msgstr "추가됨: {}. 이미 지갑에 있음: {}."
 #. runtime
 msgid "Coinbase maturity needs headers from block {} or earlier. Wait {} blocks."
 msgstr "코인베이스 성숙 확인에는 블록 {} 이전의 헤더가 필요합니다. {}개 블록을 기다리세요."
+
+msgid "Which service, in short"
+msgstr "어떤 서비스인지 짧게"
+
+msgid "Show in full"
+msgstr "전체 보기"
+
+msgid "What you want to buy, in short"
+msgstr "사고 싶은 것을 짧게"
+
+msgid "Feed"
+msgstr "목록"
+
+msgid "No replies yet."
+msgstr "아직 답장이 없습니다."
+
+msgid "Any"
+msgstr "어디든"
+
+msgid "What you are trading, in short"
+msgstr "교환하려는 것을 짧게"
+
+msgid "What gets published"
+msgstr "게시되는 내용"
+
+msgid "Via Tor."
+msgstr "Tor를 통해."
+
+msgid "A key of its own, without your messaging key and grin1 address."
+msgstr "별도의 키로, 메시지 키와 grin1 주소 없이 게시됩니다."
+
+msgid "What you are selling, in short"
+msgstr "판매하는 것을 짧게"
+
+msgid "Which job, in short"
+msgstr "어떤 일인지 짧게"
+
+msgid "Fold"
+msgstr "접기"
+
+msgid "via Tor"
+msgstr "Tor 경유"
+
+#. runtime
+msgid "Trading GRIN for BTC"
+msgstr "GRIN을 BTC로 교환"
+
+#. runtime
+msgid "Up to 1000 GRIN at the market rate. Meeting in person in Bangkok or a payment by turns: you first send a part, then I do. I answer in the evenings, write here. No exchanges, no third parties."
+msgstr "시장 시세로 최대 1000 GRIN. 방콕에서 직접 만나거나 나눠서 지불: 먼저 당신이 일부, 그다음 제가. 저녁에 답합니다. 여기에 써 주세요. 거래소나 중개인 없이."
+
+#. runtime
+msgid "Yes, after six."
+msgstr "네, 6시 이후에요."
+
+#. runtime
+msgid "delivered"
+msgstr "전달됨"

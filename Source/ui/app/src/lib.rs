@@ -1769,6 +1769,50 @@ mod snapshot {
                 market.set_modules_open(true);
                 market.set_modules_view(1);
                 shot("modules-board")?;
+                // 0.5.2: the board in its window: the feed with its filters,
+                // the owner's listings, a reply thread and a new listing
+                market.set_tab(1);
+                market.set_feed(model(vec![
+                    ui::Listing {
+                        id: SharedString::from("02".repeat(32)),
+                        title: tr("Trading GRIN for BTC", "Меняю GRIN на BTC").into(),
+                        description: tr("Up to 1000 GRIN at the market rate. Meeting in person in Bangkok or a payment by turns: you first send a part, then I do. I answer in the evenings, write here. No exchanges, no third parties.",
+                            "До 1000 GRIN по рыночному курсу. Встреча в Бангкоке или оплата по частям: сначала вы часть, потом я. Отвечаю по вечерам, пишите сюда. Без бирж и посредников.").into(),
+                        category: "trade".into(),
+                        price: "".into(),
+                        place: tr("Bangkok", "Бангкок").into(),
+                        place_tag: "bangkok".into(),
+                        search: "grin btc".into(),
+                        ..Default::default()
+                    },
+                    ui::Listing {
+                        id: id.clone(),
+                        title: tr("Office lamp", "Настольная лампа").into(),
+                        description: tr("Working lamp with an adjustable arm.", "Рабочая лампа с регулируемой стойкой.").into(),
+                        category: "sell".into(),
+                        price: "0.50".into(),
+                        place: tr("Moscow", "Москва").into(),
+                        place_tag: "moscow".into(),
+                        search: "office lamp".into(),
+                        ..Default::default()
+                    },
+                ]));
+                shot("modules-feed")?;
+                market.set_tab(2);
+                shot("modules-mine")?;
+                market.set_compose(true);
+                shot("modules-compose")?;
+                market.set_compose(false);
+                market.set_thread_listing(id.clone());
+                market.set_thread_id(id.clone());
+                market.set_thread_title(tr("Office lamp", "Настольная лампа").into());
+                market.set_messages(model(vec![
+                    ui::BoardMessage { id: id.clone(), delivery: "".into(), text: tr("Can we meet on Friday?", "Можем встретиться в пятницу?").into(), kind: "text".into(), incoming: true, unseen: false, reviewed: false },
+                    ui::BoardMessage { id: SharedString::from("03".repeat(32)), delivery: tr("delivered", "доставлено").into(), text: tr("Yes, after six.", "Да, после шести.").into(), kind: "text".into(), incoming: false, unseen: false, reviewed: false },
+                ]));
+                shot("modules-thread")?;
+                market.invoke_close_thread();
+                market.set_tab(1);
                 market.set_modules_view(3);
                 shot("modules-swaps")?;
                 market.set_modules_open(false);

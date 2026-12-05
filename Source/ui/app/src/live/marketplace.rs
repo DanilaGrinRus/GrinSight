@@ -6,7 +6,7 @@ use crate::ui::{
     OrderDraft, OwnTradeRow, Settings,
 };
 use crate::{model, tr};
-use fly_paycore_board_pipe::{listing_body_limit, location_tag, valid_listing_tag};
+use fly_paycore_board_pipe::{listing_body_limit, location_tag, place_suggestions, valid_listing_tag};
 use fly_safe_display::{amount, foreign_line, foreign_text, parse_amount};
 use slint::{Model, SharedString};
 use std::cell::RefCell;
@@ -1463,6 +1463,10 @@ fn tag_values(tags: &str) -> impl Iterator<Item = &str> {
 pub(crate) fn wire_composer_helpers(app: &App) {
     let m = app.global::<Marketplace>();
     m.on_canonical_location(|place| location_tag(&place).unwrap_or_default().into());
+    // 0.5.2: the listed places, in the language of the window, as one types
+    m.on_place_suggestions(|language, typed| {
+        model(place_suggestions(&language, &typed, 6).into_iter().map(SharedString::from).collect())
+    });
     m.on_canonical_tag(|tag| canonical_tag(&tag).unwrap_or_default().into());
     m.on_tag_chips(|tags| model(tag_values(&tags).map(SharedString::from).collect()));
     m.on_add_tag(|tags, entry| {
