@@ -176,19 +176,14 @@ impl MaturityDetails {
     }
 
     fn rows(&self) -> impl Iterator<Item = Row> {
-        let wait = self.waiting.map(|(height, remaining, release)| {
+        // 0.5.2: Recovery no longer moves the start back: the wallet waits
+        let wait = self.waiting.map(|(height, remaining, _release)| {
             let height = spaced(height);
             let remaining = spaced(remaining);
-            let words = match release {
-                Some(release) => fill(tr(
-                    "Coinbase maturity needs headers from block {} or earlier. Return to the release checkpoint (block {}) in Settings, or wait {} blocks.",
-                    "Для проверки зрелости награды нужны заголовки с блока {} или раньше. В настройках можно вернуться к точке выпуска (блок {}) или подождать ещё {} блоков.",
-                ), &[&height, &spaced(release), &remaining]),
-                None => fill(tr(
-                    "Coinbase maturity needs headers from block {} or earlier. Start from the first block in Settings, or wait {} blocks.",
-                    "Для проверки зрелости награды нужны заголовки с блока {} или раньше. В настройках можно начать проверку с первого блока или подождать ещё {} блоков.",
-                ), &[&height, &remaining]),
-            };
+            let words = fill(tr(
+                "Coinbase maturity needs headers from block {} or earlier. Wait {} blocks.",
+                "Для проверки зрелости награды нужны заголовки с блока {} или раньше. Подождите ещё {} блоков.",
+            ), &[&height, &remaining]);
             row(tr("Coinbase maturity", "Зрелость награды"), words, 3)
         });
         let stopped = self.stopped_at.map(|height| row(
@@ -1568,19 +1563,19 @@ mod tests {
     }
 
     #[test]
-    fn maturity_details_offer_an_earlier_point_and_show_a_wallet_error() {
+    fn maturity_details_say_how_long_to_wait_and_show_a_wallet_error() {
         let details = MaturityDetails::read(&serde_json::json!({
             "coinbase_archive_wait":{"earliest_required":3200,"remaining":19,"release":3000},
             "coinbase_maturity_failure":3301
         }));
         let rows = details.rows().collect::<Vec<_>>();
-        assert!(rows.iter().any(|row| row.tone == 3 && row.value.contains("release checkpoint (block 3 000)") && row.value.contains("19 blocks")));
+        assert!(rows.iter().any(|row| row.tone == 3 && row.value.contains("3 200") && row.value.contains("Wait 19 blocks")));
         assert!(rows.iter().any(|row| row.tone == 2 && row.value.contains("3 301") && row.value.contains("Block synchronization stopped.")));
 
         let details = MaturityDetails::read(&serde_json::json!({
             "coinbase_archive_wait":{"earliest_required":3200,"remaining":19},
         }));
-        assert!(details.rows().any(|row| row.tone == 3 && row.value.contains("Start from the first block in Settings")));
+        assert!(details.rows().any(|row| row.tone == 3 && row.value.contains("Wait 19 blocks") && !row.value.contains("Settings")));
     }
 
     /// 0.4.6: the line about the history before the starting point.

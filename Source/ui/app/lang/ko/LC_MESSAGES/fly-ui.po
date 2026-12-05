@@ -50,9 +50,6 @@ msgstr "디스크 공간 부족으로 일시 중지"
 msgid "Need about {} GB, {} GB free"
 msgstr "약 {}GB 필요, {}GB 사용 가능"
 
-msgid "For this check, use Wi-Fi and keep the device plugged in if possible."
-msgstr "이 검사를 할 때는 가능하면 Wi-Fi에 연결하고 기기에 전원을 연결해 두세요."
-
 #. runtime
 msgid " · the search for your money is still running"
 msgstr " · 내 자금 검색이 아직 진행 중입니다"
@@ -386,9 +383,6 @@ msgstr "비밀번호 변경, 24개 단어 다시 보기, 이 컴퓨터에서 지
 
 msgid "Check"
 msgstr "확인"
-
-msgid "Check all headers from genesis and build your own checkpoint. On Mainnet the first pass can download about 1.7 GB and take tens of minutes. It locks the wallet; unlock it to begin. Progress is in Details."
-msgstr "genesis부터 모든 헤더를 확인하고 나만의 체크포인트를 만듭니다. Mainnet에서는 첫 실행에 약 1.7 GB를 내려받고 수십 분이 걸릴 수 있습니다. 지갑이 잠기며, 시작하려면 잠금을 해제하세요. 진행 상황은 ‘상세 정보’에 있습니다."
 
 #. runtime
 msgid "Check the address with the recipient another way."
@@ -1391,9 +1385,6 @@ msgstr "서명 중…"
 msgid "Spend it in this payment"
 msgstr "이 결제에 사용하기"
 
-msgid "Start a new check from genesis? The wallet will lock, ending pending signing sessions. Unlock to begin the download."
-msgstr "첫 블록부터 다시 검증할까요? 지갑이 잠기고 대기 중인 서명 세션이 끝납니다. 잠금을 해제하면 다운로드를 시작합니다."
-
 msgid "Start full output scan"
 msgstr "전체 출력 검사 시작"
 
@@ -2188,15 +2179,9 @@ msgstr "잠금 해제 중…"
 msgid "VERIFIED"
 msgstr "검증 완료"
 
-msgid "Verification and recovery"
-msgstr "검증 및 복구"
-
 #. runtime
 msgid "Verified header work"
 msgstr "검증된 헤더 작업량"
-
-msgid "Verify and lock"
-msgstr "확인 후 잠그기"
 
 msgid "Verify from the first block myself"
 msgstr "첫 블록부터 직접 확인"
@@ -3047,9 +3032,6 @@ msgstr "업데이트"
 msgid "Return to the release checkpoint"
 msgstr "릴리스 체크포인트로 돌아가기"
 
-msgid "Keep the current chain data in a backup and lock the wallet? Unlock to sync from the release checkpoint."
-msgstr "현재 체인 데이터를 백업하고 지갑을 잠글까요? 잠금을 해제하면 내장 체크포인트에서 동기화합니다."
-
 #. runtime
 msgid "Release checkpoint selected. Unlock to sync."
 msgstr "릴리스 체크포인트를 선택했습니다. 동기화하려면 잠금을 해제하세요."
@@ -3367,9 +3349,6 @@ msgstr "받는 금액 {} GRIN · 네트워크 수수료 {} GRIN"
 msgid "Network fee {} GRIN"
 msgstr "네트워크 수수료 {} GRIN"
 
-msgid "Compare this chain with another device. The file contains no wallet keys. An extension checks the same branch on both devices; it still relies on their common starting point."
-msgstr "다른 기기와 체인을 대조합니다. 파일에는 지갑 키가 없습니다. 확장점은 두 기기의 공통 시작점을 기준으로 분기를 대조합니다."
-
 #. runtime
 msgid "Comparison point at block {}. Your starting point and signing sessions stay as they are. The wallet will check that the chain passes through this block."
 msgstr "블록 {}을 대조 지점으로 설정합니다. 시작점과 서명 세션은 유지됩니다. 지갑은 체인이 이 블록을 거치는지 확인합니다."
@@ -3578,14 +3557,6 @@ msgid "Coinbase maturity"
 msgstr "블록 보상 성숙도"
 
 #. runtime
-msgid "Coinbase maturity needs headers from block {} or earlier. Return to the release checkpoint (block {}) in Settings, or wait {} blocks."
-msgstr "성숙도를 확인하려면 블록 {} 또는 그 이전부터의 헤더가 필요합니다. 설정에서 릴리스 체크포인트(블록 {})로 돌아가거나 {}블록을 기다리세요."
-
-#. runtime
-msgid "Coinbase maturity needs headers from block {} or earlier. Start from the first block in Settings, or wait {} blocks."
-msgstr "성숙도를 확인하려면 블록 {} 또는 그 이전부터의 헤더가 필요합니다. 설정에서 첫 블록부터 검증을 시작하거나 {}개 블록을 더 기다리세요."
-
-#. runtime
 msgid "A wallet error prevented the reward maturity check at block {}. Block synchronization stopped."
 msgstr "지갑 오류로 블록 {}의 보상 성숙도를 확인하지 못했습니다. 블록 동기화가 중지되었습니다."
 
@@ -3790,14 +3761,8 @@ msgstr "도움말"
 msgid "Choose a comparison point"
 msgstr "대조 지점 선택"
 
-msgid "Choose a file to compare chains. Your starting point and signing sessions stay as they are."
-msgstr "체인을 비교할 파일을 선택하세요. 시작점과 서명 세션은 유지됩니다."
-
 msgid "Use this comparison point"
 msgstr "이 대조 지점 사용"
-
-msgid "Archive the current chain data and start from the built-in point."
-msgstr "현재 체인 데이터를 보관하고 내장 지점부터 시작합니다."
 
 msgid "Starting points from files are now disabled. The wallet starts from its built-in checkpoint, from the first block, or from a point it made. Your previous starting point was moved to this folder."
 msgstr "파일에서 가져온 시작점은 이제 사용할 수 없습니다. 지갑은 내장 체크포인트, 첫 블록 또는 직접 만든 지점에서 시작합니다. 이전 시작점은 이 폴더로 이동했습니다."
@@ -3855,9 +3820,6 @@ msgstr "비교 결과를 확인할 수 없습니다. 세부 정보를 확인하�
 
 msgid "Make a starting point"
 msgstr "내 시작점 만들기"
-
-msgid "Save a starting point from the chain this wallet has verified. It takes effect on the next unlock."
-msgstr "지갑이 검증한 체인의 시작점을 저장합니다. 다음에 지갑을 열면 적용됩니다."
 
 #. runtime
 msgid "The archive did not assemble. Collecting it again (attempt {} of {})."
@@ -4151,9 +4113,6 @@ msgstr "연락처와 공통으로 사용하는 릴레이를 맨 앞에 넣으세
 msgid "Recovery"
 msgstr "복구"
 
-msgid "Recovery settings are unavailable in this session."
-msgstr "이 세션에서는 복구 설정을 사용할 수 없습니다."
-
 msgid "Relay connection"
 msgstr "릴레이 연결"
 
@@ -4174,9 +4133,6 @@ msgstr "지갑을 닫지 않고 Tor와 Nostr를 켜거나 끌 수 있습니다."
 
 msgid "Update settings are unavailable in this build."
 msgstr "이 빌드에서는 업데이트 설정을 사용할 수 없습니다."
-
-msgid "Verify again"
-msgstr "다시 확인"
 
 #. runtime
 msgid "Nostr settings could not be applied. Try again."
@@ -4266,9 +4222,6 @@ msgstr "m/0/0 아님"
 
 msgid "Hold for a second so you don't press it by accident"
 msgstr "실수로 누르지 않도록 1초간 길게 누르세요."
-
-msgid "The words matched in the conversation: the address is saved right. Whether it is the right person only a check over another channel shows."
-msgstr "대화에서 단어가 일치했습니다. 주소가 올바르게 저장되어 있습니다. 상대가 본인인지는 다른 채널에서 대조해야 확인할 수 있습니다."
 
 msgid "check code does not match — check the address"
 msgstr "확인 코드 불일치 — 주소를 확인하세요"
@@ -5957,9 +5910,6 @@ msgstr "이 키 사용"
 msgid "Your message key"
 msgstr "내 메시지 키"
 
-msgid "In the other wallet: “Password and words” → “Bring a key from another wallet”. Whoever has this key reads and writes messages as you; it moves no money."
-msgstr "다른 지갑에서: “비밀번호와 단어” → “다른 지갑의 키 가져오기”. 이 키를 가진 사람은 당신으로서 메시지를 읽고 쓸 수 있습니다. 돈은 옮기지 못합니다."
-
 msgid "Any program on this computer can read the clipboard. In a minute the wallet empties it if the key is still there."
 msgstr "이 컴퓨터의 어떤 프로그램이든 클립보드를 읽을 수 있습니다. 1분 후 키가 아직 있으면 지갑이 클립보드를 비웁니다."
 
@@ -6582,3 +6532,57 @@ msgstr "자동 확인을 통과했습니다. 확인하시겠습니까?"
 
 msgid "Make sure {} sent this link themselves. Then compare the six words — that gives “identity confirmed”."
 msgstr "{}이(가) 직접 이 링크를 보냈는지 확인하세요. 그런 다음 여섯 단어를 비교하면 「신원 확인됨」이 됩니다."
+
+msgid "The 24 words bring back the money. Your name for messages and your contacts they do not bring back: keep them here."
+msgstr "24개 단어로 자금은 되찾습니다. 메시지용 이름과 연락처는 되찾지 못하니 여기에서 보관하세요."
+
+msgid "Show the key to carry it to another wallet, or bring one from there"
+msgstr "키를 표시해 다른 지갑으로 옮기거나, 그곳에서 키를 가져오기"
+
+msgid "Bring the key from another wallet"
+msgstr "다른 지갑에서 키 가져오기"
+
+msgid "Contact book"
+msgstr "연락처 목록"
+
+msgid "Save the contact book…"
+msgstr "연락처 목록 저장…"
+
+msgid "One file with the cards of your contacts: names, message keys and wallet addresses. It holds nothing secret. The check marks are not in it: after bringing the book back, the wallets compare again."
+msgstr "연락처 카드를 한 파일에 담습니다: 이름, 메시지 키, 지갑 주소. 비밀은 들어 있지 않습니다. 확인 표시는 포함되지 않으므로, 목록을 되돌린 뒤 지갑이 다시 대조합니다."
+
+msgid "Bring a contact book"
+msgstr "연락처 목록 되돌리기"
+
+msgid "Paste the text of a saved book, or contact cards one a line. Contacts already in the wallet stay as they are."
+msgstr "저장한 목록의 텍스트나 연락처 카드를 한 줄에 하나씩 붙여 넣으세요. 이미 지갑에 있는 연락처는 그대로 둡니다."
+
+msgid "Contact cards (grinsight:contact?…)"
+msgstr "연락처 카드 (grinsight:contact?…)"
+
+msgid "In the other wallet: “Settings” → “Recovery” → “Message key” → “Bring a key from another wallet”. Whoever has this key reads and writes messages as you; it moves no money."
+msgstr "다른 지갑에서: 「설정」 → 「복구」 → 「메시지 키」 → 「다른 지갑에서 키 가져오기」. 이 키를 가진 사람은 당신으로서 메시지를 읽고 쓸 수 있지만, 자금은 옮기지 못합니다."
+
+#. runtime
+msgid "Line {}: the address is of the other network"
+msgstr "{}번째 줄: 다른 네트워크의 주소입니다"
+
+#. runtime
+msgid "Line {}: this is not a contact card"
+msgstr "{}번째 줄: 연락처 카드가 아닙니다"
+
+#. runtime
+msgid "There is no contact card in the text"
+msgstr "텍스트에 연락처 카드가 없습니다"
+
+#. runtime
+msgid "At most 500 contacts at once"
+msgstr "한 번에 최대 500개"
+
+#. runtime
+msgid "Added: {}. Already in the wallet: {}."
+msgstr "추가됨: {}. 이미 지갑에 있음: {}."
+
+#. runtime
+msgid "Coinbase maturity needs headers from block {} or earlier. Wait {} blocks."
+msgstr "코인베이스 성숙 확인에는 블록 {} 이전의 헤더가 필요합니다. {}개 블록을 기다리세요."

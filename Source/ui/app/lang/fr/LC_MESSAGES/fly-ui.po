@@ -50,9 +50,6 @@ msgstr "En pause faute d’espace disque"
 msgid "Need about {} GB, {} GB free"
 msgstr "Environ {} Go nécessaires, {} Go libres"
 
-msgid "For this check, use Wi-Fi and keep the device plugged in if possible."
-msgstr "Si possible, utilisez le Wi-Fi et branchez l’appareil pendant la vérification."
-
 #. runtime
 msgid " · the search for your money is still running"
 msgstr " · la recherche de votre argent est toujours en cours"
@@ -386,9 +383,6 @@ msgstr "Changer le mot de passe, revoir les 24 mots, supprimer le portefeuille d
 
 msgid "Check"
 msgstr "Vérifier"
-
-msgid "Check all headers from genesis and build your own checkpoint. On Mainnet the first pass can download about 1.7 GB and take tens of minutes. It locks the wallet; unlock it to begin. Progress is in Details."
-msgstr "Vérifiez tous les en-têtes depuis le bloc de genèse et créez votre propre point de contrôle. Sur Mainnet, le premier passage peut télécharger environ 1,7 Go et prendre plusieurs dizaines de minutes. Le portefeuille se verrouille. Déverrouillez-le pour commencer. Suivez la progression dans « Détails »."
 
 #. runtime
 msgid "Check the address with the recipient another way."
@@ -1391,9 +1385,6 @@ msgstr "Signature…"
 msgid "Spend it in this payment"
 msgstr "Le dépenser dans ce paiement"
 
-msgid "Start a new check from genesis? The wallet will lock, ending pending signing sessions. Unlock to begin the download."
-msgstr "Recommencer la vérification depuis le premier bloc ? Le portefeuille se verrouillera et mettra fin aux sessions de signature en cours. Déverrouillez-le pour lancer le téléchargement."
-
 msgid "Start full output scan"
 msgstr "Lancer l’analyse complète des sorties"
 
@@ -2188,15 +2179,9 @@ msgstr "Déverrouillage…"
 msgid "VERIFIED"
 msgstr "VÉRIFIÉ"
 
-msgid "Verification and recovery"
-msgstr "Vérification et récupération"
-
 #. runtime
 msgid "Verified header work"
 msgstr "Travail des en-têtes vérifié"
-
-msgid "Verify and lock"
-msgstr "Vérifier et verrouiller"
 
 msgid "Verify from the first block myself"
 msgstr "Vérifier moi-même depuis le premier bloc"
@@ -3047,9 +3032,6 @@ msgstr "Mises à jour"
 msgid "Return to the release checkpoint"
 msgstr "Revenir au point de contrôle intégré"
 
-msgid "Keep the current chain data in a backup and lock the wallet? Unlock to sync from the release checkpoint."
-msgstr "Sauvegarder les données actuelles de la chaîne et verrouiller le portefeuille ? Déverrouillez-le pour synchroniser depuis le point intégré."
-
 #. runtime
 msgid "Release checkpoint selected. Unlock to sync."
 msgstr "Point de contrôle intégré sélectionné. Déverrouillez pour synchroniser."
@@ -3367,9 +3349,6 @@ msgstr "Montant reçu {} GRIN · frais de réseau {} GRIN"
 msgid "Network fee {} GRIN"
 msgstr "Frais de réseau {} GRIN"
 
-msgid "Compare this chain with another device. The file contains no wallet keys. An extension checks the same branch on both devices; it still relies on their common starting point."
-msgstr "Comparez la chaîne avec un autre appareil. Le fichier ne contient aucune clé du portefeuille. Une extension vérifie la branche des deux appareils à partir de leur point de départ commun."
-
 #. runtime
 msgid "Comparison point at block {}. Your starting point and signing sessions stay as they are. The wallet will check that the chain passes through this block."
 msgstr "Point de comparaison au bloc {}. Le point de départ et les sessions de signature sont conservés. Le portefeuille vérifiera que la chaîne passe par ce bloc."
@@ -3578,14 +3557,6 @@ msgid "Coinbase maturity"
 msgstr "Maturité de la récompense de bloc"
 
 #. runtime
-msgid "Coinbase maturity needs headers from block {} or earlier. Return to the release checkpoint (block {}) in Settings, or wait {} blocks."
-msgstr "Le contrôle exige les en-têtes à partir du bloc {} ou d’un bloc antérieur. Revenez au point de contrôle de la version (bloc {}) dans les paramètres ou attendez {} blocs."
-
-#. runtime
-msgid "Coinbase maturity needs headers from block {} or earlier. Start from the first block in Settings, or wait {} blocks."
-msgstr "Le contrôle exige les en-têtes à partir du bloc {} ou d’un bloc antérieur. Dans les paramètres, démarrez depuis le premier bloc ou attendez encore {} blocs."
-
-#. runtime
 msgid "A wallet error prevented the reward maturity check at block {}. Block synchronization stopped."
 msgstr "Une erreur du portefeuille a empêché de vérifier la maturité de la récompense au bloc {}. La synchronisation des blocs s’est arrêtée."
 
@@ -3790,14 +3761,8 @@ msgstr "Aide"
 msgid "Choose a comparison point"
 msgstr "Choisir un point de comparaison"
 
-msgid "Choose a file to compare chains. Your starting point and signing sessions stay as they are."
-msgstr "Choisissez un fichier pour comparer les chaînes. Le point de départ et les signatures en cours sont conservés."
-
 msgid "Use this comparison point"
 msgstr "Utiliser ce point de comparaison"
-
-msgid "Archive the current chain data and start from the built-in point."
-msgstr "Archiver les données actuelles de la chaîne et repartir du point intégré."
 
 msgid "Starting points from files are now disabled. The wallet starts from its built-in checkpoint, from the first block, or from a point it made. Your previous starting point was moved to this folder."
 msgstr "Les points de départ fournis par fichier sont désactivés. Le portefeuille démarre depuis le point intégré, le premier bloc ou un point qu’il a créé. L’ancien point de départ a été déplacé dans ce dossier."
@@ -3855,9 +3820,6 @@ msgstr "Le résultat de la comparaison est inconnu. Consultez les détails."
 
 msgid "Make a starting point"
 msgstr "Créer son point de départ"
-
-msgid "Save a starting point from the chain this wallet has verified. It takes effect on the next unlock."
-msgstr "Enregistrez un point de départ de la chaîne vérifiée par ce portefeuille. Il sera utilisé au prochain déverrouillage."
 
 #. runtime
 msgid "The archive did not assemble. Collecting it again (attempt {} of {})."
@@ -4151,9 +4113,6 @@ msgstr "Indiquez en premier un relais commun à votre contact. Saisissez jusqu�
 msgid "Recovery"
 msgstr "Récupération"
 
-msgid "Recovery settings are unavailable in this session."
-msgstr "Les réglages de récupération sont indisponibles dans cette session."
-
 msgid "Relay connection"
 msgstr "Connexion aux relais"
 
@@ -4174,9 +4133,6 @@ msgstr "Vous pouvez activer ou désactiver Tor et Nostr sans fermer le portefeui
 
 msgid "Update settings are unavailable in this build."
 msgstr "Les réglages de mise à jour sont indisponibles dans cette version."
-
-msgid "Verify again"
-msgstr "Vérifier à nouveau"
 
 #. runtime
 msgid "Nostr settings could not be applied. Try again."
@@ -4266,9 +4222,6 @@ msgstr "hors de m/0/0"
 
 msgid "Hold for a second so you don't press it by accident"
 msgstr "Maintenez une seconde pour éviter un appui accidentel."
-
-msgid "The words matched in the conversation: the address is saved right. Whether it is the right person only a check over another channel shows."
-msgstr "Les mots concordent dans la conversation. L’adresse est correctement enregistrée. Pour confirmer l’identité de la personne, comparez les mots par un autre canal."
 
 msgid "check code does not match — check the address"
 msgstr "le code ne concorde pas — vérifiez l’adresse"
@@ -5957,9 +5910,6 @@ msgstr "Utiliser cette clé"
 msgid "Your message key"
 msgstr "Votre clé de messagerie"
 
-msgid "In the other wallet: “Password and words” → “Bring a key from another wallet”. Whoever has this key reads and writes messages as you; it moves no money."
-msgstr "Dans l’autre portefeuille : « Mot de passe et mots » → « Importer la clé d’un autre portefeuille ». Qui a cette clé lit et écrit des messages en votre nom ; elle ne déplace pas d’argent."
-
 msgid "Any program on this computer can read the clipboard. In a minute the wallet empties it if the key is still there."
 msgstr "Tout programme de cet ordinateur peut lire le presse-papiers. Dans une minute, le portefeuille le vide si la clé s’y trouve encore."
 
@@ -6582,3 +6532,57 @@ msgstr "La vérification automatique a réussi. La confirmez-vous ?"
 
 msgid "Make sure {} sent this link themselves. Then compare the six words — that gives “identity confirmed”."
 msgstr "Assurez-vous que {} a envoyé ce lien lui-même. Comparez ensuite les six mots — cela donne « identité confirmée »."
+
+msgid "The 24 words bring back the money. Your name for messages and your contacts they do not bring back: keep them here."
+msgstr "Les 24 mots rendent l’argent. Votre nom pour les messages et vos contacts, ils ne les rendent pas : gardez-les ici."
+
+msgid "Show the key to carry it to another wallet, or bring one from there"
+msgstr "Afficher la clé pour la porter dans un autre portefeuille, ou en apporter une de là-bas"
+
+msgid "Bring the key from another wallet"
+msgstr "Apporter la clé d’un autre portefeuille"
+
+msgid "Contact book"
+msgstr "Carnet de contacts"
+
+msgid "Save the contact book…"
+msgstr "Enregistrer le carnet de contacts…"
+
+msgid "One file with the cards of your contacts: names, message keys and wallet addresses. It holds nothing secret. The check marks are not in it: after bringing the book back, the wallets compare again."
+msgstr "Un fichier avec les cartes de vos contacts : noms, clés de messagerie et adresses de portefeuille. Il ne contient rien de secret. Les marques de vérification n’y sont pas : après le retour du carnet, les portefeuilles comparent de nouveau."
+
+msgid "Bring a contact book"
+msgstr "Rapporter un carnet de contacts"
+
+msgid "Paste the text of a saved book, or contact cards one a line. Contacts already in the wallet stay as they are."
+msgstr "Collez le texte d’un carnet enregistré, ou des cartes de contact, une par ligne. Les contacts déjà présents restent tels quels."
+
+msgid "Contact cards (grinsight:contact?…)"
+msgstr "Cartes de contact (grinsight:contact?…)"
+
+msgid "In the other wallet: “Settings” → “Recovery” → “Message key” → “Bring a key from another wallet”. Whoever has this key reads and writes messages as you; it moves no money."
+msgstr "Dans l’autre portefeuille : « Réglages » → « Récupération » → « Clé de messagerie » → « Apporter une clé d’un autre portefeuille ». Qui a cette clé lit et écrit des messages en votre nom ; elle ne déplace pas d’argent."
+
+#. runtime
+msgid "Line {}: the address is of the other network"
+msgstr "Ligne {} : l’adresse est de l’autre réseau"
+
+#. runtime
+msgid "Line {}: this is not a contact card"
+msgstr "Ligne {} : ce n’est pas une carte de contact"
+
+#. runtime
+msgid "There is no contact card in the text"
+msgstr "Le texte ne contient aucune carte de contact"
+
+#. runtime
+msgid "At most 500 contacts at once"
+msgstr "Au plus 500 contacts à la fois"
+
+#. runtime
+msgid "Added: {}. Already in the wallet: {}."
+msgstr "Ajoutés : {}. Déjà dans le portefeuille : {}."
+
+#. runtime
+msgid "Coinbase maturity needs headers from block {} or earlier. Wait {} blocks."
+msgstr "La maturité du coinbase exige les en-têtes depuis le bloc {} ou avant. Attendez {} blocs."

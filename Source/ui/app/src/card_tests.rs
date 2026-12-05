@@ -211,7 +211,7 @@ fn the_message_key_is_shown_and_brought_under_the_password() -> Result<(), Box<d
         let asked = asked.clone();
         app.on_import_key(move |password, nsec| asked.borrow_mut().push(format!("import {password} {nsec}")));
     }
-    app.set_sheet(7);
+    app.set_sheet(26);
     screen.paint(360);
     assert!(app.get_secret_on_screen());
     button(&app, "Use this key")?.invoke_accessible_default_action();
@@ -238,7 +238,7 @@ fn the_message_key_is_shown_and_brought_under_the_password() -> Result<(), Box<d
 
     // without a key of its own the wallet offers only to bring one
     app.set_identity_made(false);
-    app.set_sheet(7);
+    app.set_sheet(26);
     screen.paint(1280);
     assert!(button(&app, "Show the message key").is_err());
     button(&app, "Use this key")?;

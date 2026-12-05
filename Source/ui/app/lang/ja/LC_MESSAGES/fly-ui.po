@@ -50,9 +50,6 @@ msgstr "空き容量不足のため一時停止"
 msgid "Need about {} GB, {} GB free"
 msgstr "約 {} GB 必要、空き {} GB"
 
-msgid "For this check, use Wi-Fi and keep the device plugged in if possible."
-msgstr "この検証中は、できれば Wi-Fi に接続し、端末を電源につないでください。"
-
 #. runtime
 msgid " · the search for your money is still running"
 msgstr " · 資金の検索はまだ続いています"
@@ -386,9 +383,6 @@ msgstr "パスワードの変更、24 語の再表示、このパソコンから
 
 msgid "Check"
 msgstr "確認"
-
-msgid "Check all headers from genesis and build your own checkpoint. On Mainnet the first pass can download about 1.7 GB and take tens of minutes. It locks the wallet; unlock it to begin. Progress is in Details."
-msgstr "ジェネシスからすべてのヘッダーを確認し、自分のチェックポイントを作ります。Mainnet では初回に約 1.7 GB をダウンロードし、数十分かかることがあります。ウォレットはロックされます。開始するにはロックを解除してください。進捗は「詳細」に表示されます。"
 
 #. runtime
 msgid "Check the address with the recipient another way."
@@ -1391,9 +1385,6 @@ msgstr "署名中…"
 msgid "Spend it in this payment"
 msgstr "この支払いで使う"
 
-msgid "Start a new check from genesis? The wallet will lock, ending pending signing sessions. Unlock to begin the download."
-msgstr "最初のブロックから検証し直しますか？ウォレットがロックされ、進行中の署名セッションは終了します。ロックを解除するとダウンロードが始まります。"
-
 msgid "Start full output scan"
 msgstr "出力の全スキャンを開始"
 
@@ -2188,15 +2179,9 @@ msgstr "ロック解除中…"
 msgid "VERIFIED"
 msgstr "検証済み"
 
-msgid "Verification and recovery"
-msgstr "検証と復旧"
-
 #. runtime
 msgid "Verified header work"
 msgstr "検証済みのヘッダー作業量"
-
-msgid "Verify and lock"
-msgstr "確認してロック"
 
 msgid "Verify from the first block myself"
 msgstr "最初のブロックから自分で確認"
@@ -3047,9 +3032,6 @@ msgstr "更新"
 msgid "Return to the release checkpoint"
 msgstr "同梱のチェックポイントに戻る"
 
-msgid "Keep the current chain data in a backup and lock the wallet? Unlock to sync from the release checkpoint."
-msgstr "現在のチェーンデータをバックアップしてウォレットをロックしますか？ 解除すると同梱のチェックポイントから同期します。"
-
 #. runtime
 msgid "Release checkpoint selected. Unlock to sync."
 msgstr "同梱のチェックポイントを選択しました。ロックを解除すると同期が始まります。"
@@ -3367,9 +3349,6 @@ msgstr "受取額 {} GRIN · ネットワーク手数料 {} GRIN"
 msgid "Network fee {} GRIN"
 msgstr "ネットワーク手数料 {} GRIN"
 
-msgid "Compare this chain with another device. The file contains no wallet keys. An extension checks the same branch on both devices; it still relies on their common starting point."
-msgstr "他の端末とチェーンを照合します。ファイルにウォレットの鍵は含まれません。拡張点は両端末に共通する開始点を基に分岐を照合します。"
-
 #. runtime
 msgid "Comparison point at block {}. Your starting point and signing sessions stay as they are. The wallet will check that the chain passes through this block."
 msgstr "ブロック {} を照合点にします。開始点と署名セッションは維持されます。チェーンがこのブロックを通るか確認します。"
@@ -3578,14 +3557,6 @@ msgid "Coinbase maturity"
 msgstr "ブロック報酬の成熟"
 
 #. runtime
-msgid "Coinbase maturity needs headers from block {} or earlier. Return to the release checkpoint (block {}) in Settings, or wait {} blocks."
-msgstr "成熟の確認にはブロック {} 以前からのヘッダーが必要です。設定でリリースのチェックポイント（ブロック {}）に戻すか、あと {} ブロック待ってください。"
-
-#. runtime
-msgid "Coinbase maturity needs headers from block {} or earlier. Start from the first block in Settings, or wait {} blocks."
-msgstr "成熟の確認にはブロック {} 以前からのヘッダーが必要です。設定から最初のブロックでの検証を開始するか、あと {} ブロック待ってください。"
-
-#. runtime
 msgid "A wallet error prevented the reward maturity check at block {}. Block synchronization stopped."
 msgstr "ウォレットのエラーでブロック {} の報酬の成熟を確認できませんでした。ブロックの同期を停止しました。"
 
@@ -3790,14 +3761,8 @@ msgstr "ヘルプ"
 msgid "Choose a comparison point"
 msgstr "照合点を選ぶ"
 
-msgid "Choose a file to compare chains. Your starting point and signing sessions stay as they are."
-msgstr "チェーンを照合するファイルを選びます。開始点と署名セッションはそのままです。"
-
 msgid "Use this comparison point"
 msgstr "この照合点を使う"
-
-msgid "Archive the current chain data and start from the built-in point."
-msgstr "現在のチェーンデータを保存し、内蔵の開始点から始めます。"
 
 msgid "Starting points from files are now disabled. The wallet starts from its built-in checkpoint, from the first block, or from a point it made. Your previous starting point was moved to this folder."
 msgstr "ファイルから取得した開始点は無効になりました。ウォレットは内蔵のチェックポイント、最初のブロック、または自分で作った点から開始します。以前の開始点はこのフォルダーに移動しました。"
@@ -3855,9 +3820,6 @@ msgstr "照合の結果が不明です。詳細を確認してください。"
 
 msgid "Make a starting point"
 msgstr "自分の開始点を作成"
-
-msgid "Save a starting point from the chain this wallet has verified. It takes effect on the next unlock."
-msgstr "このウォレットが検証したチェーンの開始点を保存します。次回のロック解除から使われます。"
 
 #. runtime
 msgid "The archive did not assemble. Collecting it again (attempt {} of {})."
@@ -4151,9 +4113,6 @@ msgstr "連絡先と共通のリレーを先頭に置いてください。wss://
 msgid "Recovery"
 msgstr "復元"
 
-msgid "Recovery settings are unavailable in this session."
-msgstr "このセッションでは復元設定を使用できません。"
-
 msgid "Relay connection"
 msgstr "リレーへの接続"
 
@@ -4174,9 +4133,6 @@ msgstr "ウォレットを開いたまま、Tor と Nostr をオンまたはオ�
 
 msgid "Update settings are unavailable in this build."
 msgstr "このビルドでは更新設定を使用できません。"
-
-msgid "Verify again"
-msgstr "再確認する"
 
 #. runtime
 msgid "Nostr settings could not be applied. Try again."
@@ -4266,9 +4222,6 @@ msgstr "m/0/0 以外"
 
 msgid "Hold for a second so you don't press it by accident"
 msgstr "誤って押さないよう、1秒間長押ししてください。"
-
-msgid "The words matched in the conversation: the address is saved right. Whether it is the right person only a check over another channel shows."
-msgstr "チャットで単語が一致しました。アドレスは正しく保存されています。相手が本人かどうかは、別の手段で照合して確かめてください。"
 
 msgid "check code does not match — check the address"
 msgstr "確認コードが一致しません。アドレスを確認してください"
@@ -5957,9 +5910,6 @@ msgstr "この鍵を使う"
 msgid "Your message key"
 msgstr "あなたのメッセージ鍵"
 
-msgid "In the other wallet: “Password and words” → “Bring a key from another wallet”. Whoever has this key reads and writes messages as you; it moves no money."
-msgstr "もう一方のウォレットで「パスワードと単語」→「別のウォレットから鍵を持ち込む」。この鍵を持つ人はあなたとしてメッセージを読み書きできます。お金は動かせません。"
-
 msgid "Any program on this computer can read the clipboard. In a minute the wallet empties it if the key is still there."
 msgstr "このコンピューターのどのプログラムもクリップボードを読めます。1 分後、鍵がまだ残っていればウォレットが消去します。"
 
@@ -6582,3 +6532,57 @@ msgstr "自動確認に成功しました。確認しますか？"
 
 msgid "Make sure {} sent this link themselves. Then compare the six words — that gives “identity confirmed”."
 msgstr "{} 本人がこのリンクを送ったことを確かめてください。次に6つの単語を照合すると「本人確認済み」になります。"
+
+msgid "The 24 words bring back the money. Your name for messages and your contacts they do not bring back: keep them here."
+msgstr "24の単語で資金は戻ります。メッセージ用の名前と連絡先は戻らないので、ここで保存してください。"
+
+msgid "Show the key to carry it to another wallet, or bring one from there"
+msgstr "鍵を表示して別のウォレットへ移す、または別のウォレットから鍵を持ってくる"
+
+msgid "Bring the key from another wallet"
+msgstr "別のウォレットから鍵を持ってくる"
+
+msgid "Contact book"
+msgstr "連絡先帳"
+
+msgid "Save the contact book…"
+msgstr "連絡先帳を保存…"
+
+msgid "One file with the cards of your contacts: names, message keys and wallet addresses. It holds nothing secret. The check marks are not in it: after bringing the book back, the wallets compare again."
+msgstr "連絡先のカードを1つのファイルにまとめます：名前、メッセージ用の鍵、ウォレットアドレス。秘密は含みません。確認済みの印は含まれないため、戻した後にウォレットが再度照合します。"
+
+msgid "Bring a contact book"
+msgstr "連絡先帳を戻す"
+
+msgid "Paste the text of a saved book, or contact cards one a line. Contacts already in the wallet stay as they are."
+msgstr "保存した連絡先帳のテキスト、または連絡先カードを1行に1つ貼り付けてください。既にウォレットにある連絡先はそのままです。"
+
+msgid "Contact cards (grinsight:contact?…)"
+msgstr "連絡先カード (grinsight:contact?…)"
+
+msgid "In the other wallet: “Settings” → “Recovery” → “Message key” → “Bring a key from another wallet”. Whoever has this key reads and writes messages as you; it moves no money."
+msgstr "別のウォレットで：「設定」→「復元」→「メッセージ用の鍵」→「別のウォレットから鍵を持ってくる」。この鍵を持つ人はあなたとしてメッセージを読み書きできますが、資金は動かせません。"
+
+#. runtime
+msgid "Line {}: the address is of the other network"
+msgstr "{} 行目：アドレスが別のネットワークのものです"
+
+#. runtime
+msgid "Line {}: this is not a contact card"
+msgstr "{} 行目：連絡先カードではありません"
+
+#. runtime
+msgid "There is no contact card in the text"
+msgstr "テキストに連絡先カードがありません"
+
+#. runtime
+msgid "At most 500 contacts at once"
+msgstr "一度に最大500件まで"
+
+#. runtime
+msgid "Added: {}. Already in the wallet: {}."
+msgstr "追加：{}。既にウォレットにあった：{}。"
+
+#. runtime
+msgid "Coinbase maturity needs headers from block {} or earlier. Wait {} blocks."
+msgstr "コインベースの成熟確認にはブロック {} 以前のヘッダーが必要です。{} ブロック待ってください。"

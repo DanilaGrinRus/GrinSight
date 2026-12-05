@@ -1,7 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, Back, Wallets, WalletSlot, Words, OpCancel } from "theme.slint";
 import { Card, Btn, Chip, Heading, Muted, Logo, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, MenuItem, GrinSign, BtnKind, Segmented, Segment, ToggleChip, OpCancelLine, CountBadge } from "parts.slint";
-import { ChatPage, ChatBox, ChatRead, ChatWindow, OpsPage, SecuritySheet, PathLine, WalletPaths, WordsSheet, KeySheet, OwnSheet, TorSheet, ChatLine, OpLine, OperationGlyph, ContactCheckAction, ContactPhraseFeedback, ContactConfirmOffer } from "pages.slint";
+import { ChatPage, ChatBox, ChatRead, ChatWindow, OpsPage, SecuritySheet, MessageKeySheet, PathLine, WalletPaths, WordsSheet, KeySheet, OwnSheet, TorSheet, ChatLine, OpLine, OperationGlyph, ContactCheckAction, ContactPhraseFeedback, ContactConfirmOffer } from "pages.slint";
 import { NetworkTabs, AddressLine, CreatePage, RestorePage, SendSheet, SlateSheet, SignSheet, ReceiveSheet, IncomingSheet, InvoiceSheet, ReleaseSheet, ContactSheet, OutputsSheet, Sheet, TextBox, Field, QrView } from "flows.slint";
 import { ReleaseNews, ReleaseFlag, UpdatePhase, UpdateSheet, WalletActions, WalletReleaseLine } from "wallet-header.slint";
 import { WalletGuide, WalletGuideData } from "wallet-guide.slint";
@@ -317,23 +317,12 @@ component SettingsSheet inherits Sheet {
     callback check-access();
     in property <string> version;
     in property <bool> live;
-    in property <bool> file-available;
     in property <int> file-action;
     in property <bool> submitting;
     in property <string> feedback;
-    in property <bool> checkpoint-can-save;
-    in property <string> checkpoint-save-note;
-    in property <string> checkpoint-preview;
     in property <bool> checkpoint-has-waypoint;
     in property <bool> checkpoint-can-decline;
     in property <bool> checkpoint-can-retry;
-    in property <bool> own-point-source;
-    in property <bool> make-point-available;
-    in property <string> made-point-note;
-    in property <bool> made-point-good;
-    callback make-point();
-    callback confirm-checkpoint();
-    callback cancel-checkpoint();
     callback remove-waypoint();
     callback decline-transfer();
     callback retry-transfer();
@@ -342,18 +331,21 @@ component SettingsSheet inherits Sheet {
     in property <string> files-path;
     in property <string> guard-path;
     in property <bool> search-submitting;
-    callback choose-comparison();
-    callback save-checkpoint();
-    callback restore-release();
-    callback recheck-history();
+    // 0.5.2: recovery keeps what the 24 words do not bring back: the
+    // message key and the contact book
+    in property <bool> has-key;
+    in property <bool> book-busy;
+    in property <string> book-note;
+    in property <bool> book-good;
+    callback save-book();
+    callback add-book(string);
+    property <bool> book-adding;
+    property <string> book-text;
     property <int> confirmation: 0;
     property <bool> available: root.file-action == 0 && !root.submitting && !root.search-submitting && root.confirmation == 0;
     in property <bool> show-payments;
     private property <SettingsCategory> category: root.show-payments ? payments : appearance;
     private property <bool> narrow: root.width < 670px;
-    private property <bool> recovery-visible: root.live || root.file-action != 0 || root.submitting || root.feedback != ""
-        || root.checkpoint-export-result != ""
-        || root.confirmation != 0;
     title: @tr("Settings");
     card-width: 780px;
     row-spacing: 10px;
@@ -544,41 +536,38 @@ component SettingsSheet inherits Sheet {
                 }
             }
             if root.category == SettingsCategory.recovery: SettingsSection {
-                heading: @tr("Verification and recovery");
-                if !root.recovery-visible: Muted { text: @tr("Recovery settings are unavailable in this session."); }
-                if root.recovery-visible: Heading { text: @tr("Checkpoint"); font-size: 14px; }
-                if root.live && root.own-point-source && root.available: SettingsAction {
-                    label: @tr("Make a starting point");
-                    explanation: @tr("Save a starting point from the chain this wallet has verified. It takes effect on the next unlock.");
-                    action-enabled: root.make-point-available;
-                    run => { root.make-point(); }
+                heading: @tr("Recovery");
+                Muted { text: @tr("The 24 words bring back the money. Your name for messages and your contacts they do not bring back: keep them here."); }
+                Heading { text: @tr("Message key"); font-size: 14px; }
+                SettingsEntry {
+                    note: root.has-key ? @tr("Show the key to carry it to another wallet, or bring one from there")
+                        : @tr("Bring the key from another wallet");
+                    action: @tr("Message key");
+                    run => { root.open(26); }
                 }
-                if root.made-point-note != "": Text {
-                    text: root.made-point-note;
-                    color: root.made-point-good ? Theme.accent : Theme.warn;
-                    wrap: word-wrap;
+                Rectangle { height: 1px; background: Theme.line; }
+                Heading { text: @tr("Contact book"); font-size: 14px; }
+                SettingsAction {
+                    label: @tr("Save the contact book…");
+                    explanation: @tr("One file with the cards of your contacts: names, message keys and wallet addresses. It holds nothing secret. The check marks are not in it: after bringing the book back, the wallets compare again.");
+                    run => { root.save-book(); }
                 }
-                if root.live && root.file-available && root.available: SettingsAction {
-                    label: @tr("Choose a comparison point");
-                    explanation: @tr("Choose a file to compare chains. Your starting point and signing sessions stay as they are.");
-                    run => { root.choose-comparison(); }
+                if Files.export-kind == "book" && Files.export-note != "": Muted { text: Files.export-note; }
+                book-action := SettingsAction {
+                    label: @tr("Bring a contact book");
+                    explanation: @tr("Paste the text of a saved book, or contact cards one a line. Contacts already in the wallet stay as they are.");
+                    run => { root.book-adding = !root.book-adding; }
                 }
-                if root.live && root.file-available && root.available: SettingsAction {
-                    label: @tr("Save checkpoint to one file…");
-                    explanation: @tr("Compare this chain with another device. The file contains no wallet keys. An extension checks the same branch on both devices; it still relies on their common starting point.");
-                    action-enabled: root.checkpoint-can-save;
-                    run => { root.save-checkpoint(); }
+                if root.book-adding: TextBox { label: @tr("Contact cards (grinsight:contact?…)"); hint: "grinsight:contact?…"; text <=> root.book-text; box-height: 110px; }
+                if root.book-adding: HorizontalLayout {
+                    spacing: 8px;
+                    Btn { kind: primary; size: L; busy: root.book-busy; busy-text: @tr("Saving…"); text: @tr("Add these contacts"); horizontal-stretch: 1;
+                        clicked => { if (!root.book-busy) { root.add-book(root.book-text); } } }
+                    Btn { text: @tr("Cancel"); horizontal-stretch: 0; clicked => { root.book-adding = false; root.book-text = ""; } }
                 }
-                if root.live && root.file-available && root.checkpoint-save-note != "": Muted { text: root.checkpoint-save-note; }
-                if root.live && root.file-available && root.checkpoint-preview != "": VerticalLayout {
-                    spacing: 6px;
-                    Muted { text: root.checkpoint-preview; }
-                    HorizontalLayout {
-                        spacing: 8px;
-                        Btn { kind: primary; size: L; text: @tr("Use this comparison point"); horizontal-stretch: 1; clicked => { root.confirm-checkpoint(); } }
-                        Btn { text: @tr("Cancel"); horizontal-stretch: 0; clicked => { root.cancel-checkpoint(); } }
-                    }
-                }
+                if root.book-note != "": Text { text: root.book-note; color: root.book-good ? Theme.accent : Theme.warn; font-size: 14px; wrap: word-wrap; }
+                // what earlier versions left behind: shown only while it exists
+                if root.live && (root.checkpoint-has-waypoint || root.checkpoint-can-decline || root.checkpoint-can-retry): Rectangle { height: 1px; background: Theme.line; }
                 if root.live && root.available && root.checkpoint-has-waypoint: SettingsAction {
                     label: @tr("Remove comparison point");
                     explanation: @tr("Archive this comparison point? The wallet will stop checking this block against your other device.");
@@ -603,39 +592,20 @@ component SettingsSheet inherits Sheet {
                     accessible-role: text;
                     accessible-label: root.checkpoint-export-result;
                 }
-                if root.live && root.available: SettingsAction {
-                    label: @tr("Return to the release checkpoint");
-                    explanation: @tr("Archive the current chain data and start from the built-in point.");
-                    run => { root.confirmation = 4; }
-                }
-                if root.live && root.available: Rectangle { height: 1px; background: Theme.line; }
-                if root.live && root.available: Heading { text: @tr("Verify again"); font-size: 14px; }
-                if root.live && root.available: genesis-action := SettingsAction {
-                    label: @tr("Verify from the first block myself");
-                    explanation: @tr("Check all headers from genesis and build your own checkpoint. On Mainnet the first pass can download about 1.7 GB and take tens of minutes. It locks the wallet; unlock it to begin. Progress is in Details.");
-                    run => { root.confirmation = 2; }
-                }
                 if root.confirmation != 0: VerticalLayout {
                     spacing: 6px;
                     Muted { text: root.confirmation == 5 ? @tr("Archive this comparison point? The wallet will stop checking this block against your other device.")
-                        : root.confirmation == 6 ? @tr("Discard the saved index for the transfer file? You can still use the verified checkpoint on this device.")
-                        : root.confirmation == 4 ? @tr("Keep the current chain data in a backup and lock the wallet? Unlock to sync from the release checkpoint.")
-                        : @tr("Start a new check from genesis? The wallet will lock, ending pending signing sessions. Unlock to begin the download."); }
-                    if Device.phone && root.confirmation == 2: Muted {
-                        text: @tr("For this check, use Wi-Fi and keep the device plugged in if possible.");
-                    }
+                        : @tr("Discard the saved index for the transfer file? You can still use the verified checkpoint on this device."); }
                     HorizontalLayout {
                         spacing: 8px;
                         Btn {
                             kind: primary;
                             size: L;
-                            text: root.confirmation == 5 ? @tr("Remove comparison point") : root.confirmation == 6 ? @tr("Do not save the transfer file") : root.confirmation == 2 ? @tr("Verify and lock") : @tr("Return to the release checkpoint");
+                            text: root.confirmation == 5 ? @tr("Remove comparison point") : @tr("Do not save the transfer file");
                             horizontal-stretch: 1;
                             clicked => {
                                 if root.confirmation == 5 { root.remove-waypoint(); }
                                 else if root.confirmation == 6 { root.decline-transfer(); }
-                                else if root.confirmation == 2 { root.recheck-history(); }
-                                else if root.confirmation == 4 { root.restore-release(); }
                                 root.confirmation = 0;
                             }
                         }
@@ -4463,6 +4433,12 @@ export component App inherits Window {
     callback contacts-remove-all();
     callback contacts-add-list(string, string);
     in property <string> contacts-note;
+    // 0.5.2: the contact book, saved and brought back from Recovery
+    callback contacts-save-book();
+    callback contacts-add-book(string);
+    in property <bool> contact-book-busy;
+    in property <string> contact-book-note;
+    in property <bool> contact-book-good;
     // O70: a conversation in a window of its own (a computer only), and
     // why one did not open
     callback chat-apart(int);
@@ -4660,7 +4636,7 @@ export component App inherits Window {
     // password, making or restoring a wallet, the 24 words, the private key
     // of another coin, and the form that takes the exchange's password.
     out property <bool> secret-on-screen: root.page == 0 || root.page == 2 || root.page == 3
-        || ((root.page == 1 || root.page == 4 || root.page == 5) && (root.sheet == 7 || root.sheet == 8 || root.sheet == 25))
+        || ((root.page == 1 || root.page == 4 || root.page == 5) && (root.sheet == 7 || root.sheet == 8 || root.sheet == 25 || root.sheet == 26))
         || OtherCoins.key-network != "" || OtherCoins.private-key != ""
         || (root.page == 1 && Marketplace.exchange-open && Marketplace.exchange-code-form)
         || (root.page == 1 && Marketplace.exchange-open && !Marketplace.signed-in && Marketplace.exchange-ready && Marketplace.can-login)
@@ -5360,9 +5336,6 @@ export component App inherits Window {
             close => { root.sheet-closed(root.sheet); root.sheet = 0; }
             change(a, b, c) => { root.change-password(a, b, c); }
             words(p) => { root.show-words(p); }
-            has-key: root.identity-made;
-            key-show(p) => { root.show-key(p); }
-            key-import(p, k) => { root.import-key(p, k); }
             place-a: root.delete-place-a;
             place-b: root.delete-place-b;
             delete(p, a, b) => { root.delete-wallet(p, a, b); }
@@ -5375,6 +5348,15 @@ export component App inherits Window {
             card-width: 720px;
             copy-words => { root.copy-words(); }
             close => { root.words-closed(); root.sheet = 0; }
+        }
+        if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 26: MessageKeySheet {
+            busy: root.sheet-busy;
+            error: root.sheet-error;
+            done-note: root.security-note;
+            has-key: root.identity-made;
+            close => { root.sheet-closed(root.sheet); root.sheet = 16; }
+            key-show(p) => { root.show-key(p); }
+            key-import(p, k) => { root.import-key(p, k); }
         }
         // 0.5.0: the message key, shown like the words and dropped like them
         if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 25: KeySheet {
@@ -5413,19 +5395,9 @@ export component App inherits Window {
             show-payments: root.settings-show-payments;
             submitting: root.bootstrap-submitting;
             feedback: root.bootstrap-feedback;
-            checkpoint-can-save: root.checkpoint-can-save;
-            checkpoint-save-note: root.checkpoint-save-note;
-            checkpoint-preview: root.checkpoint-preview;
             checkpoint-has-waypoint: root.checkpoint-has-waypoint;
             checkpoint-can-decline: root.checkpoint-can-decline;
             checkpoint-can-retry: root.checkpoint-can-retry;
-            own-point-source: root.own-point-source;
-            make-point-available: root.verified-good && !root.point-busy;
-            made-point-note: root.point-note;
-            made-point-good: root.point-good;
-            make-point => { root.make-point(); }
-            confirm-checkpoint => { root.confirm-checkpoint(); }
-            cancel-checkpoint => { root.cancel-checkpoint(); }
             remove-waypoint => { root.remove-waypoint(); }
             decline-transfer => { root.decline-transfer(); }
             retry-transfer => { root.retry-transfer(); }
@@ -5433,13 +5405,14 @@ export component App inherits Window {
             checkpoint-export-success: root.checkpoint-export-success;
             files-path: root.files-path;
             guard-path: root.guard-path;
-            recheck-history => { root.choose-genesis(); }
-            restore-release => { root.restore-release(); }
-            file-available: root.checkpoint-files-available;
             file-action: root.checkpoint-file-action;
-            choose-comparison => { root.choose-comparison(); }
-            save-checkpoint => { root.save-checkpoint(); }
             search-submitting: root.search-submitting;
+            has-key: root.identity-made;
+            book-busy: root.contact-book-busy;
+            book-note: root.contact-book-note;
+            book-good: root.contact-book-good;
+            save-book => { root.contacts-save-book(); }
+            add-book(text) => { root.contacts-add-book(text); }
             open(n) => { root.settings-show-payments = false; root.sheet-error = ""; root.security-note = ""; root.sheet = n; }
             bridges => { root.open-tor(); }
             relays => { root.sheet = 20; }

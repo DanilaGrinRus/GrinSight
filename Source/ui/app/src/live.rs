@@ -2280,6 +2280,52 @@ fn contact_list(keys: &str, addresses: &str, testnet: bool) -> Result<Vec<Value>
     Ok(out)
 }
 
+/// 0.5.2: the contact book: the card of each Nostr contact, one a line.
+/// Public only; the owner's check marks stay out of it.
+fn contact_book(contacts: &[ContactRec], testnet: bool) -> String {
+    contacts
+        .iter()
+        .filter(|c| !c.glaux && !c.npub.is_empty())
+        .filter_map(|c| crate::contact_card::card_text(&c.raw_name, &c.npub, c.address.as_deref().unwrap_or(""), testnet))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// 0.5.2: the cards of a book (or any cards one a line) as contacts to add.
+fn book_list(text: &str, testnet: bool) -> Result<Vec<Value>, String> {
+    use crate::contact_card::{paste, Error};
+    let mut out = Vec::new();
+    for (line, row) in text.lines().map(str::trim).enumerate() {
+        if row.is_empty() {
+            continue;
+        }
+        let at = line.saturating_add(1).to_string();
+        let card = paste(row, testnet).map_err(|e| match e {
+            Error::OtherNetwork => fill(tr("Line {}: the address is of the other network", "Строка {}: адрес из другой сети"), &[&at]),
+            Error::Invalid => fill(tr("Line {}: this is not a contact card", "Строка {}: это не карточка контакта"), &[&at]),
+        })?;
+        let mut params = json!({ "npub": card.key });
+        if let Some(fields) = params.as_object_mut() {
+            if let Some(name) = card.name {
+                fields.insert("name".into(), json!(name));
+            }
+            if let Some(grin) = card.address.as_deref() {
+                let key = address(grin).ok().and_then(|a| key_of_address(&a))
+                    .ok_or_else(|| fill(tr("Line {}: this is not a contact card", "Строка {}: это не карточка контакта"), &[&at]))?;
+                fields.insert("address".into(), json!(hex(&key)));
+            }
+        }
+        out.push(params);
+    }
+    if out.is_empty() {
+        return Err(tr("There is no contact card in the text", "В тексте нет ни одной карточки контакта").into());
+    }
+    if out.len() > 500 {
+        return Err(tr("At most 500 contacts at once", "Не больше 500 контактов за раз").into());
+    }
+    Ok(out)
+}
+
 fn outgoing_action(row: &SendRow) -> OpRef {
     if row.invoice { return OpRef::None; }
     if row.state == "prepared" && !row.signed && !row.locked && !row.session_expired {
@@ -5253,6 +5299,74 @@ fn wire_more(app: &App) {
             },
         );
     });
+    // 0.5.2: the contact book from Recovery: saved where the owner chooses,
+    // brought back as cards; contacts the wallet has stay as they are
+    let weak = app.as_weak();
+    app.on_contacts_save_book(move || {
+        let Some(app) = weak.upgrade() else { return };
+        app.set_contact_book_note(SharedString::new());
+        let Some(testnet) = with(|f| f.testnet) else {
+            app.set_contact_book_good(false);
+            return app.set_contact_book_note(tr("Wallet network unavailable", "Сеть кошелька недоступна").into());
+        };
+        let book = with(|f| contact_book(&f.contacts, testnet));
+        app.global::<crate::ui::Files>().invoke_export("book".into(), book.into());
+    });
+    let weak = app.as_weak();
+    app.on_contacts_add_book(move |text| {
+        let Some(app) = weak.upgrade() else { return };
+        if app.get_contact_book_busy() { return; }
+        let fail = |app: &App, why: String| {
+            app.set_contact_book_good(false);
+            app.set_contact_book_note(why.into());
+        };
+        let Some(testnet) = with(|f| f.testnet) else { return fail(&app, tr("Wallet network unavailable", "Сеть кошелька недоступна").into()) };
+        let list = match book_list(&text, testnet) {
+            Ok(list) => list,
+            Err(why) => return fail(&app, why),
+        };
+        let Some(client) = client() else { return };
+        let taken = with(|f| f.contacts.len());
+        app.set_contact_book_busy(true);
+        app.set_contact_book_note(SharedString::new());
+        let name_format = tr("Contact {}", "Контакт {}");
+        spawn(
+            &app,
+            move || {
+                // one after another; the first the wallet refuses stops the rest
+                let (mut added, mut had) = (0usize, 0usize);
+                for (index, mut params) in list.into_iter().enumerate() {
+                    if let Some(fields) = params.as_object_mut() {
+                        if !fields.contains_key("name") {
+                            let number = taken.saturating_add(added).saturating_add(1);
+                            fields.insert("name".into(), json!(fill(name_format, &[&number.to_string()])));
+                        }
+                    }
+                    let result = client.call("paycore.contacts.add", params, QUICK).map_err(|e| (index, added, e))?;
+                    if result.get("added") == Some(&Value::Bool(true)) {
+                        added = added.saturating_add(1);
+                    } else {
+                        had = had.saturating_add(1);
+                    }
+                }
+                Ok::<_, (usize, usize, CallError)>((added, had))
+            },
+            move |app, out| {
+                app.set_contact_book_busy(false);
+                match out {
+                    Ok((added, had)) => {
+                        app.set_contact_book_good(true);
+                        app.set_contact_book_note(fill(tr("Added: {}. Already in the wallet: {}.", "Добавлено: {}. Уже были в кошельке: {}."), &[&added.to_string(), &had.to_string()]).into());
+                    }
+                    Err((index, added, e)) => {
+                        app.set_contact_book_good(false);
+                        app.set_contact_book_note(fill(tr("Contact {} of the list: {} Added before it: {}", "Контакт {} из списка: {} Добавлено до него: {}"), &[&index.saturating_add(1).to_string(), &say(&e), &added.to_string()]).into());
+                    }
+                }
+                refresh(app);
+            },
+        );
+    });
     let weak = app.as_weak();
     app.on_make_identity(move || {
         let Some(app) = weak.upgrade() else { return };
@@ -7287,6 +7401,29 @@ mod password_tests {
 }
 
 #[cfg(test)]
+mod book_tests {
+    use super::book_list;
+    const KEY: &str = "npub10xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqpkge6d";
+
+    #[test]
+    fn a_saved_book_comes_back_with_names_keys_and_addresses() -> Result<(), String> {
+        let grin = fly_safe_display::address_of_key(&[1; 32], false);
+        let card = crate::contact_card::card_text("Миша", KEY, &grin, false).ok_or("card")?;
+        let bare = crate::contact_card::card_text("Ann", KEY, "", false).ok_or("card")?;
+        let list = book_list(&format!("{card}\n\n  {bare}  \n"), false)?;
+        assert_eq!(list.len(), 2);
+        assert_eq!(list.first().and_then(|c| c.get("name")), Some(&serde_json::json!("Миша")));
+        assert_eq!(list.first().and_then(|c| c.get("address")), Some(&serde_json::json!(super::hex(&[1; 32]))));
+        assert!(list.get(1).is_some_and(|c| c.get("address").is_none()));
+        // a card of the other network, and a line that is no card, are named by their line
+        assert!(book_list(&card, true).is_err_and(|e| e.contains('1')));
+        assert!(book_list(&format!("{bare}\nhello"), false).is_err_and(|e| e.contains('2')));
+        assert!(book_list(" \n", false).is_err());
+        Ok(())
+    }
+}
+
+#[cfg(test)]
 mod option_tests {
     use super::*;
     use std::fs;
@@ -8461,15 +8598,18 @@ mod snapshot_tests {
         let sync = app.get(app.find("component SyncSheet").unwrap_or(0)..).unwrap_or_default();
         let sync = sync.get(..sync.find("\n}\n").unwrap_or(sync.len())).unwrap_or_default();
         let settings = app.split("component SettingsSheet inherits Sheet").nth(1).checked()?.split("\n}\n").next().checked()?;
-        let actions = ["recheck-history", "choose-comparison", "make-point", "save-checkpoint", "restore-release", "remove-waypoint", "decline-transfer", "retry-transfer"];
+        // 0.5.2: Recovery keeps the message key and the contact book; of the
+        // checkpoint tools only what earlier versions left behind is undone there
+        let actions = ["save-book", "remove-waypoint", "decline-transfer", "retry-transfer"];
         for action in actions {
             assert!(settings.contains(&format!("root.{action}()")));
             assert!(!sync.contains(action));
         }
-        assert!(!settings.contains("import-checkpoint"));
-        assert!(!settings.contains("rescan-outputs"));
-        assert_eq!(settings.matches("SettingsAction {").count(), actions.len());
-        assert_eq!(settings.matches("explanation: @tr(").count(), actions.len());
+        for gone in ["recheck-history", "choose-comparison", "make-point", "save-checkpoint", "restore-release", "import-checkpoint", "rescan-outputs"] {
+            assert!(!settings.contains(gone), "{gone} is back in Settings");
+        }
+        assert_eq!(settings.matches("SettingsAction {").count(), actions.len() + 1, "the actions and “Bring a contact book”");
+        assert_eq!(settings.matches("explanation: @tr(").count(), actions.len() + 1);
         Ok(())
     }
 

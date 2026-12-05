@@ -3,9 +3,6 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Language: ru\n"
 
-msgid "For this check, use Wi-Fi and keep the device plugged in if possible."
-msgstr "Для этой проверки лучше подключиться к Wi-Fi и поставить устройство на зарядку."
-
 msgid "24 words, separated by spaces"
 msgstr "24 слова через пробел"
 
@@ -924,29 +921,17 @@ msgstr "Переписка с ним тоже удалится. Платежи �
 msgid "Verify from the first block myself"
 msgstr "Проверить самостоятельно от первого блока"
 
-msgid "Verification and recovery"
-msgstr "Проверка и восстановление"
-
 msgid "Save checkpoint to one file…"
 msgstr "Сохранить точку в один файл…"
 
-msgid "Check all headers from genesis and build your own checkpoint. On Mainnet the first pass can download about 1.7 GB and take tens of minutes. It locks the wallet; unlock it to begin. Progress is in Details."
-msgstr "Проверить все заголовки от первого блока и создать собственную точку. На Mainnet первый проход может скачать около 1,7 ГБ и занять десятки минут. Кошелёк заблокируется. Войдите снова, чтобы начать. Ход проверки виден в разделе «Подробнее»."
-
 msgid "Search the archive for outputs belonging to this wallet, including older proof formats. It keeps the current chain checkpoint. The scan can download hundreds of MB or more. Keep the wallet unlocked and follow progress in Details."
 msgstr "Найти в архиве выходы этого кошелька, в том числе со старыми форматами доказательств. Стартовая точка цепи сохраняется. Объём загрузки может составить сотни МБ и больше. Оставьте кошелёк разблокированным. Ход поиска виден в разделе «Подробнее»."
-
-msgid "Start a new check from genesis? The wallet will lock, ending pending signing sessions. Unlock to begin the download."
-msgstr "Начать новую проверку от первого блока? Кошелёк заблокируется, и незавершённые сеансы подписи закончатся. Войдите снова, чтобы начать загрузку."
 
 msgid "Saving checkpoint…"
 msgstr "Сохранение контрольной точки…"
 
 msgid "Importing checkpoint…"
 msgstr "Импорт контрольной точки…"
-
-msgid "Verify and lock"
-msgstr "Начать проверку и заблокировать"
 
 msgid "Saving your startup choice…"
 msgstr "Сохраняем выбранный режим…"
@@ -1019,9 +1004,6 @@ msgstr "Обновления"
 
 msgid "Return to the release checkpoint"
 msgstr "Вернуться к точке выпуска"
-
-msgid "Keep the current chain data in a backup and lock the wallet? Unlock to sync from the release checkpoint."
-msgstr "Сохранить текущие данные цепи и заблокировать кошелёк? После входа синхронизация пойдёт от точки выпуска."
 
 msgid "SOCKS5 proxy (IP:port)"
 msgstr "Прокси SOCKS5 (IP:порт)"
@@ -1209,9 +1191,6 @@ msgstr "Автокомиссия"
 msgid "Grin multiplies the transaction weight by the network fee rate. Weight is 1 per input, 21 per output and 3 per kernel. The wallet uses that rate. “Fee from amount” deducts the fee from what the recipient gets. “Automatic fee” reduces the amount if the available outputs cannot cover the payment and fee."
 msgstr "Grin умножает вес транзакции на ставку сети. Каждый вход весит 1, выход — 21, ядро — 3. Кошелёк использует эту ставку. «Комиссия из суммы» вычитает комиссию из суммы получателя. «Автокомиссия» уменьшает сумму, если доступных выходов не хватает на платёж с комиссией."
 
-msgid "Compare this chain with another device. The file contains no wallet keys. An extension checks the same branch on both devices; it still relies on their common starting point."
-msgstr "Сверьте цепь с другим устройством. Файл не содержит ключей кошелька. Продолжение сверяет ветку на обоих устройствах и опирается на общую стартовую точку."
-
 msgid "Remove comparison point"
 msgstr "Убрать точку сверки"
 
@@ -1311,14 +1290,8 @@ msgstr "Помощь"
 msgid "Choose a comparison point"
 msgstr "Выбрать точку сверки"
 
-msgid "Choose a file to compare chains. Your starting point and signing sessions stay as they are."
-msgstr "Выберите файл для сверки цепей. Стартовая точка и сеансы подписи сохранятся."
-
 msgid "Use this comparison point"
 msgstr "Использовать эту точку сверки"
-
-msgid "Archive the current chain data and start from the built-in point."
-msgstr "Сохранить текущие данные цепи в архиве и начать со встроенной точки."
 
 msgid "Starting points from files are now disabled. The wallet starts from its built-in checkpoint, from the first block, or from a point it made. Your previous starting point was moved to this folder."
 msgstr "Стартовые точки из файлов больше не принимаются. Кошелёк начинает со встроенной точки, с первого блока или с точки, которую сделал сам. Прежняя точка перенесена в эту папку."
@@ -1328,9 +1301,6 @@ msgstr "Открыть папку"
 
 msgid "Make a starting point"
 msgstr "Сделать свою стартовую точку"
-
-msgid "Save a starting point from the chain this wallet has verified. It takes effect on the next unlock."
-msgstr "Сохраните стартовую точку из цепи, проверенной этим кошельком. Она будет использована при следующем входе."
 
 msgid "The archive did not assemble. Collecting it again (attempt {} of {})."
 msgstr "Не удалось собрать состояние архива. Собираем заново (попытка {} из {})."
@@ -1593,9 +1563,6 @@ msgstr "Укажите первым релей, который есть у ва�
 msgid "Recovery"
 msgstr "Восстановление"
 
-msgid "Recovery settings are unavailable in this session."
-msgstr "В этом сеансе настройки восстановления недоступны."
-
 msgid "Relay connection"
 msgstr "Подключение к релеям"
 
@@ -1616,9 +1583,6 @@ msgstr "Tor и Nostr можно включать и выключать, не з�
 
 msgid "Update settings are unavailable in this build."
 msgstr "В этой сборке настройки обновлений недоступны."
-
-msgid "Verify again"
-msgstr "Проверить снова"
 
 msgid "Use this if older payments are missing after restoring the wallet."
 msgstr "Запустите поиск, если после восстановления кошелька не видите старых платежей."
@@ -1691,9 +1655,6 @@ msgstr "не на m/0/0"
 
 msgid "Hold for a second so you don't press it by accident"
 msgstr "Удерживайте секунду — случайно не нажмёте"
-
-msgid "The words matched in the conversation: the address is saved right. Whether it is the right person only a check over another channel shows."
-msgstr "Слова совпали в переписке: адрес записан верно. Тот ли это человек, покажет только сверка по другому каналу."
 
 msgid "check code does not match — check the address"
 msgstr "код не совпал — проверьте адрес"
@@ -2982,9 +2943,6 @@ msgstr "Пользоваться этим ключом"
 msgid "Your message key"
 msgstr "Ваш ключ сообщений"
 
-msgid "In the other wallet: “Password and words” → “Bring a key from another wallet”. Whoever has this key reads and writes messages as you; it moves no money."
-msgstr "В другом кошельке: «Пароль и слова» → «Принести ключ из другого кошелька». Тот, у кого есть этот ключ, читает и пишет сообщения от вашего имени; деньги он не двигает."
-
 msgid "Any program on this computer can read the clipboard. In a minute the wallet empties it if the key is still there."
 msgstr "Буфер обмена может прочитать любая программа на этом компьютере. Через минуту кошелёк очистит его, если ключ всё ещё там."
 
@@ -3284,3 +3242,33 @@ msgstr "Автоматическая проверка прошла. Подтве
 
 msgid "Make sure {} sent this link themselves. Then compare the six words — that gives “identity confirmed”."
 msgstr "Убедитесь, что {} сам прислал эту ссылку. Затем сверьте шесть слов — это даёт «личность подтверждена»."
+
+msgid "The 24 words bring back the money. Your name for messages and your contacts they do not bring back: keep them here."
+msgstr "24 слова возвращают деньги. Ваше имя для сообщений и контакты они не возвращают — сохраните их здесь."
+
+msgid "Show the key to carry it to another wallet, or bring one from there"
+msgstr "Показать ключ, чтобы перенести его в другой кошелёк, или принести ключ оттуда"
+
+msgid "Bring the key from another wallet"
+msgstr "Принести ключ из другого кошелька"
+
+msgid "Contact book"
+msgstr "Книга контактов"
+
+msgid "Save the contact book…"
+msgstr "Сохранить книгу контактов…"
+
+msgid "One file with the cards of your contacts: names, message keys and wallet addresses. It holds nothing secret. The check marks are not in it: after bringing the book back, the wallets compare again."
+msgstr "Один файл с карточками ваших контактов: имена, ключи для сообщений и адреса кошельков. Секретов в нём нет. Отметок сверки в нём нет: после возврата книги кошельки сверятся заново."
+
+msgid "Bring a contact book"
+msgstr "Вернуть книгу контактов"
+
+msgid "Paste the text of a saved book, or contact cards one a line. Contacts already in the wallet stay as they are."
+msgstr "Вставьте текст сохранённой книги или карточки контактов, по одной в строке. Контакты, которые уже есть в кошельке, не меняются."
+
+msgid "Contact cards (grinsight:contact?…)"
+msgstr "Карточки контактов (grinsight:contact?…)"
+
+msgid "In the other wallet: “Settings” → “Recovery” → “Message key” → “Bring a key from another wallet”. Whoever has this key reads and writes messages as you; it moves no money."
+msgstr "В другом кошельке: «Настройки» → «Восстановление» → «Ключ для сообщений» → «Принести ключ из другого кошелька». Кто знает этот ключ, читает и пишет сообщения от вашего имени; деньги он не двигает."

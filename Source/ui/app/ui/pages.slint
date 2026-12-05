@@ -959,13 +959,6 @@ export component SecuritySheet inherits Sheet {
     in property <string> done-note;
     callback change(string, string, string);
     callback words(string);
-    // 0.5.0: the message key (npub) shown for the password, or brought from another wallet
-    in property <bool> has-key;
-    callback key-show(string);
-    callback key-import(string, string);
-    property <string> key-pw;
-    property <string> key-in;
-    property <string> key-in-pw;
     // deleting the wallet: the two places asked for, and the request (К187, О37)
     in property <int> place-a;
     in property <int> place-b;
@@ -1023,35 +1016,6 @@ export component SecuritySheet inherits Sheet {
             if (!root.busy) {
                 root.words(root.pw);
                 root.pw = "";
-            }
-        }
-    }
-    Rectangle { height: 1px; background: Theme.line; }
-    Heading { text: @tr("Message key"); }
-    Muted { text: @tr("Your name for messages and contact cards (npub). The 24 words do not bring it back: to keep it in another wallet, carry it there. It moves no money, but whoever has it reads and writes messages as you."); }
-    if root.has-key: Field { label: @tr("Password"); secret: true; text <=> root.key-pw; input-height: 42px; }
-    if root.has-key: Btn {
-        busy: root.busy;
-        text: @tr("Show the message key");
-        clicked => {
-            if (!root.busy) {
-                root.key-show(root.key-pw);
-                root.key-pw = "";
-            }
-        }
-    }
-    Heading { text: @tr("Bring a key from another wallet"); font-size: 15px; }
-    Muted { text: @tr("The key of this wallet is replaced by the one you bring. Contacts see you under it, and the check code has to be compared with each of them again. Do not keep using it in the other wallet."); }
-    Field { label: @tr("Message key of the other wallet (nsec1…)"); secret: true; text <=> root.key-in; input-height: 42px; }
-    Field { label: @tr("Password of this wallet"); secret: true; text <=> root.key-in-pw; input-height: 42px; }
-    Btn {
-        busy: root.busy;
-        text: @tr("Use this key");
-        clicked => {
-            if (!root.busy) {
-                root.key-import(root.key-in-pw, root.key-in);
-                root.key-in = "";
-                root.key-in-pw = "";
             }
         }
     }
@@ -1118,6 +1082,52 @@ export component SecuritySheet inherits Sheet {
     if root.done-note != "": Text { text: root.done-note; color: Theme.accent; font-size: 14px; wrap: word-wrap; }
 }
 
+// 0.5.2: the message key, kept with recovery: shown for the password, or
+// brought from another wallet. A page never captured, like the 24 words.
+export component MessageKeySheet inherits Sheet {
+    in property <bool> busy;
+    in property <string> error;
+    in property <string> done-note;
+    in property <bool> has-key;
+    callback key-show(string);
+    callback key-import(string, string);
+    property <string> key-pw;
+    property <string> key-in;
+    property <string> key-in-pw;
+    title: @tr("Message key");
+    row-spacing: 8px;
+    Muted { text: @tr("Your name for messages and contact cards (npub). The 24 words do not bring it back: to keep it in another wallet, carry it there. It moves no money, but whoever has it reads and writes messages as you."); }
+    if root.has-key: Field { label: @tr("Password"); secret: true; text <=> root.key-pw; input-height: 42px; }
+    if root.has-key: Btn {
+        busy: root.busy;
+        text: @tr("Show the message key");
+        clicked => {
+            if (!root.busy) {
+                root.key-show(root.key-pw);
+                root.key-pw = "";
+            }
+        }
+    }
+    Heading { text: @tr("Bring a key from another wallet"); font-size: 15px; }
+    Muted { text: @tr("The key of this wallet is replaced by the one you bring. Contacts see you under it, and the check code has to be compared with each of them again. Do not keep using it in the other wallet."); }
+    Field { label: @tr("Message key of the other wallet (nsec1…)"); secret: true; text <=> root.key-in; input-height: 42px; }
+    Field { label: @tr("Password of this wallet"); secret: true; text <=> root.key-in-pw; input-height: 42px; }
+    Btn {
+        busy: root.busy;
+        text: @tr("Use this key");
+        clicked => {
+            if (!root.busy) {
+                root.key-import(root.key-in-pw, root.key-in);
+                root.key-in = "";
+                root.key-in-pw = "";
+            }
+        }
+    }
+    if root.error != "": Text { text: root.error; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
+    if root.done-note != "": Text { text: root.done-note; color: Theme.accent; font-size: 14px; wrap: word-wrap; }
+    Btn { text: @tr("Done"); clicked => { root.close(); } }
+}
+
 // The words, shown on request; closing the window drops them.
 export component WordsSheet inherits Sheet {
     in property <[string]> words;
@@ -1157,7 +1167,7 @@ export component KeySheet inherits Sheet {
     property <bool> copied: false;
     callback copy-key();
     title: @tr("Your message key");
-    Muted { text: @tr("In the other wallet: “Password and words” → “Bring a key from another wallet”. Whoever has this key reads and writes messages as you; it moves no money."); }
+    Muted { text: @tr("In the other wallet: “Settings” → “Recovery” → “Message key” → “Bring a key from another wallet”. Whoever has this key reads and writes messages as you; it moves no money."); }
     Text {
         text: root.key;
         color: Theme.text;

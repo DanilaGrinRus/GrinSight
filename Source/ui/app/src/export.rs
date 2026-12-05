@@ -4,8 +4,8 @@
 //! window can be shown, the file goes to the user's Downloads folder and the
 //! window says where.
 //!
-//! What is saved is public: the card's text, or the picture of a text the
-//! window already shows. Nothing secret goes through here.
+//! What is saved is public: the card's text, the contact book (cards one a
+//! line), or the picture of a text the window already shows. Nothing secret goes through here.
 use std::path::{Path, PathBuf};
 
 /// What one export writes.
@@ -26,6 +26,8 @@ pub(crate) struct Export {
 const QR_ZOOM: usize = 8;
 /// The longest text taken for a file.
 const MAX_TEXT: usize = 16 * 1024;
+/// The longest contact book: 500 cards of at most 1 KB.
+const MAX_BOOK: usize = 512 * 1024;
 
 /// The bytes of an export: "card" is the card's text, "qr" the picture of
 /// the QR code of a text.
@@ -36,6 +38,17 @@ pub(crate) fn prepare(kind: &str, text: &str) -> Option<Export> {
             (!text.is_empty() && text.len() <= MAX_TEXT).then(|| Export {
                 bytes: format!("{text}\n").into_bytes(),
                 name: "grinsight-contact.txt",
+                ending: "txt",
+                mime: "text/plain",
+                kind_words: "Text",
+            })
+        }
+        // 0.5.2: the contact book: public cards, one a line
+        "book" => {
+            let text = text.trim();
+            (!text.is_empty() && text.len() <= MAX_BOOK).then(|| Export {
+                bytes: format!("{text}\n").into_bytes(),
+                name: "grinsight-contacts.txt",
                 ending: "txt",
                 mime: "text/plain",
                 kind_words: "Text",

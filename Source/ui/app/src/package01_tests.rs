@@ -334,8 +334,8 @@ fn output_rescan_is_by_the_balance_and_requires_confirmation() -> Result<(), Box
 }
 
 #[test]
-fn settings_can_make_a_point_only_from_a_supported_verified_start() -> Result<(), Box<dyn std::error::Error>> {
-    if !in_layout_test_process("package01_tests::settings_can_make_a_point_only_from_a_supported_verified_start")? {
+fn recovery_keeps_the_message_key_and_the_contact_book() -> Result<(), Box<dyn std::error::Error>> {
+    if !in_layout_test_process("package01_tests::recovery_keeps_the_message_key_and_the_contact_book")? {
         return Ok(());
     }
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
@@ -343,22 +343,42 @@ fn settings_can_make_a_point_only_from_a_supported_verified_start() -> Result<()
     let app = App::new()?;
     crate::set_language(&app, "en");
     app.set_live(true);
+    app.set_identity_made(true);
     app.set_page(1);
     app.set_sheet(16);
     app.show()?;
     window.set_size(PhysicalSize::new(1280, 960));
     button(&app, "Recovery")?.invoke_accessible_default_action();
-    let made = Rc::new(Cell::new(false));
-    let observed = made.clone();
-    app.on_make_point(move || observed.set(true));
-    assert!(button(&app, "Make a starting point").is_err());
-    app.set_own_point_source(true);
-    app.set_verified_good(false);
-    button(&app, "Make a starting point")?.invoke_accessible_default_action();
-    assert!(!made.get());
-    app.set_verified_good(true);
-    button(&app, "Make a starting point")?.invoke_accessible_default_action();
-    assert!(made.get());
+    // 0.5.2: the checkpoint tools of earlier versions are gone
+    for gone in ["Make a starting point", "Choose a comparison point", "Save checkpoint to one file…",
+        "Return to the release checkpoint", "Verify from the first block myself"] {
+        assert!(button(&app, gone).is_err(), "{gone} is still offered");
+    }
+    let saved = Rc::new(Cell::new(false));
+    let observed = saved.clone();
+    app.on_contacts_save_book(move || observed.set(true));
+    let added = Rc::new(RefCell::new(Vec::<String>::new()));
+    let observed = added.clone();
+    app.on_contacts_add_book(move |text| observed.borrow_mut().push(text.to_string()));
+    button(&app, "Save the contact book…")?.invoke_accessible_default_action();
+    assert!(saved.get());
+    assert!(button(&app, "Add these contacts").is_err());
+    button(&app, "Bring a contact book")?.invoke_accessible_default_action();
+    button(&app, "Add these contacts")?.invoke_accessible_default_action();
+    assert_eq!(*added.borrow(), [String::new()]);
+    app.set_contact_book_good(true);
+    app.set_contact_book_note("Added: 2. Already in the wallet: 1.".into());
+    assert!(ElementHandle::find_by_accessible_label(&app, "Added: 2. Already in the wallet: 1.").next().is_some());
+    // the message key moved here from "Password and words"
+    button(&app, "Message key")?.invoke_accessible_default_action();
+    assert_eq!(app.get_sheet(), 26);
+    assert!(app.get_secret_on_screen());
+    button(&app, "Show the message key")?;
+    button(&app, "Use this key")?;
+    button(&app, "Done")?.invoke_accessible_default_action();
+    assert_eq!(app.get_sheet(), 16);
+    app.set_sheet(7);
+    assert!(button(&app, "Show the message key").is_err());
     app.hide()?;
     Ok(())
 }
@@ -389,7 +409,7 @@ fn settings_and_security_scroll_vertically_with_the_close_button_pinned() -> Res
                 window.request_redraw();
                 window.draw_if_needed(|renderer| { renderer.render(&mut frame, stride); });
             };
-            for (sheet, last_id) in [(16, "SettingsSheet::genesis-action"), (7, "SecuritySheet::delete-button")] {
+            for (sheet, last_id) in [(16, "SettingsSheet::book-action"), (7, "SecuritySheet::delete-button")] {
                 app.set_sheet(sheet);
                 paint();
                 let panel = by_id(&app, "Sheet::panel")?;
@@ -733,25 +753,19 @@ fn update_menu_links_are_clickable_and_installation_is_disabled() -> Result<(), 
 }
 
 #[test]
-fn cancelled_export_result_remains_visible_under_save_in_settings() -> Result<(), Box<dyn std::error::Error>> {
+fn an_export_result_stays_visible_in_recovery() -> Result<(), Box<dyn std::error::Error>> {
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
     slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
     let app = App::new()?;
     crate::set_language(&app, "en");
     app.set_page(1);
     app.set_live(true);
-    app.set_checkpoint_files_available(true);
     app.show()?;
     window.set_size(PhysicalSize::new(1280, 1440));
     app.set_checkpoint_export_result("Save cancelled.".into());
     button(&app, "Settings")?.invoke_accessible_default_action();
     button(&app, "Recovery")?.invoke_accessible_default_action();
-    let save = button(&app, "Save checkpoint to one file…")?;
-    assert_eq!(save.accessible_enabled(), Some(false));
-    app.set_checkpoint_can_save(true);
-    assert_eq!(save.accessible_enabled(), Some(true));
-    let result = element(&app, "Save cancelled.", AccessibleRole::Text)?;
-    assert!(result.absolute_position().y > save.absolute_position().y);
+    element(&app, "Save cancelled.", AccessibleRole::Text)?;
     button(&app, "Close")?.invoke_accessible_default_action();
     button(&app, "Settings")?.invoke_accessible_default_action();
     button(&app, "Recovery")?.invoke_accessible_default_action();

@@ -50,9 +50,6 @@ msgstr "磁盘空间不足，已暂停"
 msgid "Need about {} GB, {} GB free"
 msgstr "约需 {} GB，剩余 {} GB"
 
-msgid "For this check, use Wi-Fi and keep the device plugged in if possible."
-msgstr "进行此项验证时，请尽量连接 Wi-Fi 并保持设备接通电源。"
-
 #. runtime
 msgid " · the search for your money is still running"
 msgstr " · 仍在查找您的资金"
@@ -386,9 +383,6 @@ msgstr "更改密码、再次查看 24 个词、从这台电脑删除钱包"
 
 msgid "Check"
 msgstr "验证"
-
-msgid "Check all headers from genesis and build your own checkpoint. On Mainnet the first pass can download about 1.7 GB and take tens of minutes. It locks the wallet; unlock it to begin. Progress is in Details."
-msgstr "从 genesis 开始检查所有区块头，并建立自己的检查点。在 Mainnet 上，首次检查可能下载约 1.7 GB，耗时数十分钟。钱包会被锁定；解锁后开始。进度见“详情”。"
 
 #. runtime
 msgid "Check the address with the recipient another way."
@@ -1391,9 +1385,6 @@ msgstr "正在签名…"
 msgid "Spend it in this payment"
 msgstr "在这笔付款中使用"
 
-msgid "Start a new check from genesis? The wallet will lock, ending pending signing sessions. Unlock to begin the download."
-msgstr "要从创世块重新验证吗？钱包将锁定并结束待处理的签名会话。解锁后开始下载。"
-
 msgid "Start full output scan"
 msgstr "开始完整扫描输出"
 
@@ -2188,15 +2179,9 @@ msgstr "正在解锁…"
 msgid "VERIFIED"
 msgstr "已验证"
 
-msgid "Verification and recovery"
-msgstr "验证与恢复"
-
 #. runtime
 msgid "Verified header work"
 msgstr "已验证的区块头工作量"
-
-msgid "Verify and lock"
-msgstr "验证并锁定"
 
 msgid "Verify from the first block myself"
 msgstr "自己从第一个区块开始验证"
@@ -3047,9 +3032,6 @@ msgstr "更新"
 msgid "Return to the release checkpoint"
 msgstr "返回内置检查点"
 
-msgid "Keep the current chain data in a backup and lock the wallet? Unlock to sync from the release checkpoint."
-msgstr "备份当前链数据并锁定钱包？解锁后将从内置检查点开始同步。"
-
 #. runtime
 msgid "Release checkpoint selected. Unlock to sync."
 msgstr "已选择内置检查点。请解锁以开始同步。"
@@ -3367,9 +3349,6 @@ msgstr "收款方获得 {} GRIN · 网络手续费 {} GRIN"
 msgid "Network fee {} GRIN"
 msgstr "网络手续费 {} GRIN"
 
-msgid "Compare this chain with another device. The file contains no wallet keys. An extension checks the same branch on both devices; it still relies on their common starting point."
-msgstr "与另一台设备核对链。文件不含钱包密钥。扩展点从两台设备的共同起点核对分支。"
-
 #. runtime
 msgid "Comparison point at block {}. Your starting point and signing sessions stay as they are. The wallet will check that the chain passes through this block."
 msgstr "在区块 {} 设置核对点。起点和签名会话保持不变。钱包会检查链是否经过此区块。"
@@ -3578,14 +3557,6 @@ msgid "Coinbase maturity"
 msgstr "区块奖励成熟度"
 
 #. runtime
-msgid "Coinbase maturity needs headers from block {} or earlier. Return to the release checkpoint (block {}) in Settings, or wait {} blocks."
-msgstr "检查成熟度需要从区块 {} 或更早开始的区块头。请在设置中返回发布版检查点（区块 {}），或再等待 {} 个区块。"
-
-#. runtime
-msgid "Coinbase maturity needs headers from block {} or earlier. Start from the first block in Settings, or wait {} blocks."
-msgstr "检查成熟度需要从区块 {} 或更早开始的区块头。请在设置中从第一个区块开始验证，或再等待 {} 个区块。"
-
-#. runtime
 msgid "A wallet error prevented the reward maturity check at block {}. Block synchronization stopped."
 msgstr "钱包发生错误，无法检查区块 {} 的奖励成熟度。区块同步已停止。"
 
@@ -3790,14 +3761,8 @@ msgstr "帮助"
 msgid "Choose a comparison point"
 msgstr "选择核对点"
 
-msgid "Choose a file to compare chains. Your starting point and signing sessions stay as they are."
-msgstr "选择用于比对链的文件。起点和签名会话将保留。"
-
 msgid "Use this comparison point"
 msgstr "使用此核对点"
-
-msgid "Archive the current chain data and start from the built-in point."
-msgstr "归档当前链数据并从内置点开始。"
 
 msgid "Starting points from files are now disabled. The wallet starts from its built-in checkpoint, from the first block, or from a point it made. Your previous starting point was moved to this folder."
 msgstr "文件起点现已停用。钱包从内置检查点、首个区块或自行创建的点启动。旧起点已移至此文件夹。"
@@ -3855,9 +3820,6 @@ msgstr "比对结果未知。请查看详情。"
 
 msgid "Make a starting point"
 msgstr "创建自己的起点"
-
-msgid "Save a starting point from the chain this wallet has verified. It takes effect on the next unlock."
-msgstr "保存钱包已验证的链上的起点。下次解锁时生效。"
 
 #. runtime
 msgid "The archive did not assemble. Collecting it again (attempt {} of {})."
@@ -4151,9 +4113,6 @@ msgstr "请将您与联系人共用的中继放在第一位。最多输入 5 个
 msgid "Recovery"
 msgstr "恢复"
 
-msgid "Recovery settings are unavailable in this session."
-msgstr "当前会话无法使用恢复设置。"
-
 msgid "Relay connection"
 msgstr "中继连接"
 
@@ -4174,9 +4133,6 @@ msgstr "无需关闭钱包即可开启或关闭 Tor 和 Nostr。"
 
 msgid "Update settings are unavailable in this build."
 msgstr "此版本无法使用更新设置。"
-
-msgid "Verify again"
-msgstr "再次检查"
 
 #. runtime
 msgid "Nostr settings could not be applied. Try again."
@@ -4266,9 +4222,6 @@ msgstr "不在 m/0/0"
 
 msgid "Hold for a second so you don't press it by accident"
 msgstr "请按住一秒，以免误触。"
-
-msgid "The words matched in the conversation: the address is saved right. Whether it is the right person only a check over another channel shows."
-msgstr "聊天中的单词一致，说明地址已正确保存。对方是否是本人，还需通过其他渠道核对。"
 
 msgid "check code does not match — check the address"
 msgstr "核对码不匹配，请检查地址"
@@ -5957,9 +5910,6 @@ msgstr "使用此密钥"
 msgid "Your message key"
 msgstr "您的消息密钥"
 
-msgid "In the other wallet: “Password and words” → “Bring a key from another wallet”. Whoever has this key reads and writes messages as you; it moves no money."
-msgstr "在另一个钱包中：“密码和单词”→“从另一个钱包带入密钥”。拥有此密钥的人可以以您的身份读写消息；它不能转移资金。"
-
 msgid "Any program on this computer can read the clipboard. In a minute the wallet empties it if the key is still there."
 msgstr "这台电脑上的任何程序都能读取剪贴板。一分钟后，如果密钥仍在剪贴板中，钱包会将其清空。"
 
@@ -6582,3 +6532,57 @@ msgstr "自动核对已通过。是否确认？"
 
 msgid "Make sure {} sent this link themselves. Then compare the six words — that gives “identity confirmed”."
 msgstr "请确认 {} 本人发送了此链接。然后核对六个词——即可得到“身份已确认”。"
+
+msgid "The 24 words bring back the money. Your name for messages and your contacts they do not bring back: keep them here."
+msgstr "24 个词能找回资金，但找不回您的消息身份和联系人：请在这里保存它们。"
+
+msgid "Show the key to carry it to another wallet, or bring one from there"
+msgstr "显示密钥以带到另一个钱包，或从那里带来密钥"
+
+msgid "Bring the key from another wallet"
+msgstr "从另一个钱包带来密钥"
+
+msgid "Contact book"
+msgstr "联系人簿"
+
+msgid "Save the contact book…"
+msgstr "保存联系人簿…"
+
+msgid "One file with the cards of your contacts: names, message keys and wallet addresses. It holds nothing secret. The check marks are not in it: after bringing the book back, the wallets compare again."
+msgstr "一个文件，包含联系人的名片：名称、消息密钥和钱包地址。其中不含任何机密。核对标记不在其中：恢复联系人簿后，钱包会重新核对。"
+
+msgid "Bring a contact book"
+msgstr "导入联系人簿"
+
+msgid "Paste the text of a saved book, or contact cards one a line. Contacts already in the wallet stay as they are."
+msgstr "粘贴已保存联系人簿的文本，或每行一张联系人名片。钱包中已有的联系人保持不变。"
+
+msgid "Contact cards (grinsight:contact?…)"
+msgstr "联系人名片 (grinsight:contact?…)"
+
+msgid "In the other wallet: “Settings” → “Recovery” → “Message key” → “Bring a key from another wallet”. Whoever has this key reads and writes messages as you; it moves no money."
+msgstr "在另一个钱包中：“设置” → “恢复” → “消息密钥” → “从另一个钱包带来密钥”。拥有此密钥的人可以以您的身份读写消息；它不能转移资金。"
+
+#. runtime
+msgid "Line {}: the address is of the other network"
+msgstr "第 {} 行：地址属于另一个网络"
+
+#. runtime
+msgid "Line {}: this is not a contact card"
+msgstr "第 {} 行：这不是联系人名片"
+
+#. runtime
+msgid "There is no contact card in the text"
+msgstr "文本中没有联系人名片"
+
+#. runtime
+msgid "At most 500 contacts at once"
+msgstr "一次最多 500 个联系人"
+
+#. runtime
+msgid "Added: {}. Already in the wallet: {}."
+msgstr "已添加：{}。钱包中已有：{}。"
+
+#. runtime
+msgid "Coinbase maturity needs headers from block {} or earlier. Wait {} blocks."
+msgstr "确认 coinbase 成熟需要区块 {} 或更早的区块头。请再等待 {} 个区块。"
