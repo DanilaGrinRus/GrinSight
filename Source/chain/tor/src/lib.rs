@@ -77,6 +77,8 @@ pub enum TorError {
     /// Tor did not reach the destination; what Tor said, in its own
     /// words, which name nothing of the destination.
     Connect(ErrorKind),
+    /// The caller cancelled its own operation.
+    Cancelled,
     /// The time ran out.
     Late,
     /// The listener on this computer could not be opened.
@@ -106,6 +108,7 @@ impl fmt::Display for TorError {
             TorError::Bootstrap => "Tor did not come up",
             TorError::BootstrapTimeout { progress, blockage } => return write!(f, "Tor bootstrap timed out ({progress}%, {blockage})"),
             TorError::Connect(kind) => return write!(f, "Tor did not reach the node ({kind})"),
+            TorError::Cancelled => "Tor operation was cancelled",
             TorError::Late => "Tor took too long",
             TorError::Local => "no listener could be opened on this computer",
             TorError::Bridges => "the Tor bridges cannot be used",
@@ -223,6 +226,22 @@ impl fmt::Debug for Tor {
     }
 }
 
+// Cancellation drops only this future. A published Tor client may have
+// other callers, whose connections and bootstrap must continue.
+async fn cancellable<T>(
+    cancelled: Option<&dyn Fn() -> bool>,
+    operation: impl std::future::Future<Output = Result<T, TorError>>,
+) -> Result<T, TorError> {
+    let Some(cancelled) = cancelled else { return operation.await };
+    tokio::select! {
+        biased;
+        () = async {
+            while !cancelled() { tokio::time::sleep(Duration::from_millis(25)).await; }
+        } => Err(TorError::Cancelled),
+        result = operation => result,
+    }
+}
+
 impl Tor {
     /// Bring Tor up, keeping its state under `data_dir`, and wait for it no
     /// longer than `within`. Blocks; not to be called from inside a Tokio
@@ -235,6 +254,11 @@ impl Tor {
     /// any: through them only, never directly. `program` is the pluggable
     /// transport program the bridges may need.
     pub fn start_through(data_dir: &Path, within: Duration, bridges: &TorBridges, program: &Path) -> Result<Tor, TorError> {
+        Self::start_through_cancellable(data_dir, within, bridges, program, None)
+    }
+
+    /// Start a private client and allow the caller to cancel bootstrap.
+    pub fn start_through_cancellable(data_dir: &Path, within: Duration, bridges: &TorBridges, program: &Path, cancelled: Option<&dyn Fn() -> bool>) -> Result<Tor, TorError> {
         let within = bounded(within)?;
         let deadline = std::time::Instant::now().checked_add(within).ok_or(TorError::Wait)?;
         // rustls has one provider for the whole process; Tor needs one
@@ -256,7 +280,7 @@ impl Tor {
         config.storage().cache_dir(CfgPath::new_literal(cache)).state_dir(CfgPath::new_literal(state));
         bridges.apply(&mut config, program).map_err(|_| TorError::Bridges)?;
         let config = config.build().map_err(|_| if bridges.is_empty() { TorError::Setup } else { TorError::Bridges })?;
-        let client = runtime.block_on(async {
+        let client = runtime.block_on(cancellable(cancelled, async {
             let deadline = tokio::time::Instant::from_std(deadline);
             let client = tokio::time::timeout_at(deadline, TorClient::builder().config(config).create_unbootstrapped_async())
                 .await.map_err(|_| TorError::Late)?.map_err(|_| TorError::Setup)?;
@@ -265,7 +289,7 @@ impl Tor {
                 TorError::BootstrapTimeout { progress, blockage }
             })?.map_err(|_| TorError::Bootstrap)?;
             Ok::<_, TorError>(client)
-        })?;
+        }))?;
         Ok(Tor {
             runtime,
             client,
@@ -274,28 +298,38 @@ impl Tor {
 
     /// Resolve a public name through Tor. A literal public IP needs no query.
     pub fn resolve(&self, host: &str, within: Duration) -> Result<Vec<IpAddr>, TorError> {
+        self.resolve_cancellable(host, within, None)
+    }
+
+    /// Resolve a public name with cancellation of this lookup.
+    pub fn resolve_cancellable(&self, host: &str, within: Duration, cancelled: Option<&dyn Fn() -> bool>) -> Result<Vec<IpAddr>, TorError> {
         let within = bounded(within)?;
         let host = destination(host, 1)?;
         if let Ok(ip) = host.parse::<IpAddr>() {
             return Ok(vec![ip]);
         }
         let client = self.client.clone();
-        self.runtime.block_on(async move {
+        self.runtime.block_on(cancellable(cancelled, async move {
             let addresses = tokio::time::timeout(within, client.resolve(&host))
                 .await
                 .map_err(|_| TorError::Late)?
                 .map_err(|e| TorError::Connect(e.kind()))?;
             Ok(addresses.into_iter().filter(|ip| public(*ip)).collect())
-        })
+        }))
     }
 
     /// Dial through Tor and return the caller's already-paired local socket.
     /// The transient listener is closed before the caller receives the socket.
     pub fn stream(&self, host: &str, port: u16, within: Duration) -> Result<std::net::TcpStream, TorError> {
+        self.stream_cancellable(host, port, within, None)
+    }
+
+    /// Open a paired stream with cancellation while dialing.
+    pub fn stream_cancellable(&self, host: &str, port: u16, within: Duration, cancelled: Option<&dyn Fn() -> bool>) -> Result<std::net::TcpStream, TorError> {
         let within = bounded(within)?;
         let target = destination(host, port)?;
         let client = self.client.clone();
-        let socket = self.runtime.block_on(async move {
+        let socket = self.runtime.block_on(cancellable(cancelled, async move {
             tokio::time::timeout(within, async move {
                 let mut stream = client.connect((target.as_str(), port)).await
                     .map_err(|e| TorError::Connect(e.kind()))?;
@@ -314,7 +348,7 @@ impl Tor {
                     }
                 }
             }).await.map_err(|_| TorError::Late)?
-        })?;
+        }))?;
         socket.set_nonblocking(false).map_err(|_| TorError::Local)?;
         Ok(socket)
     }
@@ -323,15 +357,20 @@ impl Tor {
     /// than `within`, and a listener on this computer for it. See
     /// [`Bridge`].
     pub fn bridge(&self, host: &str, port: u16, within: Duration) -> Result<Bridge, TorError> {
+        self.bridge_cancellable(host, port, within, None)
+    }
+
+    /// Open a bridge with cancellation while dialing.
+    pub fn bridge_cancellable(&self, host: &str, port: u16, within: Duration, cancelled: Option<&dyn Fn() -> bool>) -> Result<Bridge, TorError> {
         let within = bounded(within)?;
         let target = destination(host, port)?;
         let client = self.client.clone();
-        let stream = self.runtime.block_on(async move {
+        let stream = self.runtime.block_on(cancellable(cancelled, async move {
             tokio::time::timeout(within, client.connect((target.as_str(), port)))
                 .await
                 .map_err(|_| TorError::Late)?
                 .map_err(|e| TorError::Connect(e.kind()))
-        })?;
+        }))?;
         let listener = self.runtime.block_on(tokio::net::TcpListener::bind(SocketAddr::new(Ipv4Addr::LOCALHOST.into(), 0)));
         let listener = listener.map_err(|_| TorError::Local)?;
         let at = listener.local_addr().map_err(|_| TorError::Local)?;
@@ -360,6 +399,24 @@ pub struct Bridge {
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sender_shutdown_drops_a_pending_tor_operation() -> Result<(), Box<dyn std::error::Error>> {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_time().build()?;
+        let cancelled = AtomicBool::new(false);
+        let result = runtime.block_on(async {
+            let operation = async {
+                cancelled.store(true, Ordering::Release);
+                std::future::pending::<Result<(), TorError>>().await
+            };
+            tokio::time::timeout(Duration::from_secs(1),
+                cancellable(Some(&|| cancelled.load(Ordering::Acquire)), operation)).await
+        })?;
+        assert_eq!(result, Err(TorError::Cancelled));
+        assert!(!TorError::Cancelled.can_restart_client());
+        Ok(())
+    }
 
     #[test]
     fn what_tor_is_asked_for() {

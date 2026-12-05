@@ -28,10 +28,13 @@ use grin_core::pow::Difficulty;
 use grin_p2p::handshake::Handshake;
 use grin_p2p::types::NetAdapter;
 use grin_p2p::{Capabilities, Peer, PeerAddr};
-use std::net::{Ipv4Addr, SocketAddr, TcpStream};
+use std::io;
+use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpStream};
 use std::path::PathBuf;
-use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{sync_channel, SyncSender, TrySendError};
+use std::sync::{Arc, Mutex};
+use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 /// How long Tor is given to come up.
@@ -124,12 +127,12 @@ pub(crate) enum Dial {
 /// An address on this computer that leads to `host` at `port` - unless the
 /// owner switched Tor off: then the Tor that runs is let go and nothing is
 /// reached.
-fn open(dial: &mut Dial, off: &std::sync::atomic::AtomicBool, host: &str, port: u16) -> Result<SocketAddr, String> {
+fn open(dial: &mut Dial, off: &AtomicBool, stop: &Stop, host: &str, port: u16) -> Result<SocketAddr, String> {
     if off.load(std::sync::atomic::Ordering::SeqCst) {
         dial.rest();
         return Err(TOR_DOWN.to_string());
     }
-    dial.open(host, port)
+    dial.open(host, port, stop)
 }
 
 impl Dial {
@@ -165,7 +168,8 @@ impl Dial {
     }
 
     /// An address on this computer that leads to `host` at `port`.
-    fn open(&mut self, host: &str, port: u16) -> Result<SocketAddr, String> {
+    fn open(&mut self, host: &str, port: u16, stop: &Stop) -> Result<SocketAddr, String> {
+        stop.check()?;
         match self {
             Dial::Routed(_) => Err(TOR_DOWN.to_string()),
             Dial::Off => Err(TOR_DOWN.to_string()),
@@ -177,11 +181,12 @@ impl Dial {
                     // lines that are not bridge lines stop Tor here: it is never reached
                     // directly when the user asked for bridges
                     let chosen = fly_chain_tor::TorBridges::parse(bridges).map_err(|_| fly_chain_tor::TorError::Bridges.to_string())?;
-                    let started = fly_chain_tor::Tor::start_through(dir, chosen.bootstrap_timeout(START_WITHIN), &chosen, &fly_chain_tor::own_program());
+                    let started = fly_chain_tor::Tor::start_through_cancellable(dir, chosen.bootstrap_timeout(START_WITHIN), &chosen, &fly_chain_tor::own_program(), Some(&|| stop.stopped()));
                     *tor = Some(started.map_err(|e| e.to_string())?);
                 }
+                stop.check()?;
                 let tor = tor.as_ref().ok_or(TOR_DOWN)?;
-                tor.bridge(host, port, REACH_WITHIN).map(|bridge| bridge.at).map_err(|e| e.to_string())
+                tor.bridge_cancellable(host, port, REACH_WITHIN, Some(&|| stop.stopped())).map(|bridge| bridge.at).map_err(|e| e.to_string())
             }
             #[cfg(feature = "test-net")]
             Dial::Straight { up } => {
@@ -249,24 +254,108 @@ fn words(value: &serde_json::Value) -> String {
     value.to_string().chars().filter(|c| c.is_ascii_graphic() || *c == ' ').take(120).collect()
 }
 
-/// Start the thread. It takes jobs from the returned queue and tells the
-/// node's thread how each went.
-pub(crate) fn start(mut setup: Setup, events: SyncSender<Event>) -> Option<SyncSender<Job>> {
-    let (queue, jobs) = sync_channel::<Job>(QUEUE);
-    std::thread::Builder::new()
-        .name("fly-chain-send".into())
-        .spawn(move || work(&mut setup, &jobs, &events))
-        .ok()?;
-    Some(queue)
+/// One sender belongs to one node generation. Dropping it stops the current
+/// attempt and waits for the thread, also on early returns from startup.
+pub(crate) struct Worker {
+    queue: Option<SyncSender<Job>>,
+    stop: Arc<Stop>,
+    handle: Option<JoinHandle<()>>,
 }
 
-fn work(setup: &mut Setup, jobs: &Receiver<Job>, events: &SyncSender<Event>) {
-    while let Ok(job) = jobs.recv() {
-        let result = send(setup, &job);
-        if events.send(Event::Sent { key: job.key, result }).is_err() {
-            return;
+struct Stop {
+    process: Arc<AtomicBool>,
+    generation: AtomicBool,
+    socket: Mutex<Option<TcpStream>>,
+}
+
+impl Stop {
+    fn new(process: Arc<AtomicBool>) -> Self {
+        Self { process, generation: AtomicBool::new(false), socket: Mutex::new(None) }
+    }
+
+    fn stopped(&self) -> bool {
+        self.generation.load(Ordering::Acquire) || self.process.load(Ordering::Acquire)
+    }
+
+    fn check(&self) -> Result<(), String> {
+        if self.stopped() { Err("sender stopped".into()) } else { Ok(()) }
+    }
+
+    // Registration and cancellation share a lock: an opened socket cannot
+    // slip past shutdown between connection and the first protocol write.
+    fn track(&self, socket: TcpStream) -> io::Result<TcpStream> {
+        let mut active = self.socket.lock().unwrap_or_else(|e| e.into_inner());
+        if self.stopped() {
+            return Err(io::Error::new(io::ErrorKind::Interrupted, "sender stopped"));
+        }
+        #[cfg(not(target_os = "emscripten"))]
+        let guard = socket.try_clone()?;
+        #[cfg(target_os = "emscripten")]
+        let guard = fly_web_dial::again(&socket)?;
+        *active = Some(guard);
+        Ok(socket)
+    }
+
+    fn clear_socket(&self) {
+        self.socket.lock().unwrap_or_else(|e| e.into_inner()).take();
+    }
+
+    fn cancel(&self) {
+        self.generation.store(true, Ordering::Release);
+        if let Some(socket) = self.socket.lock().unwrap_or_else(|e| e.into_inner()).take() {
+            let _ = socket.shutdown(Shutdown::Both);
+            #[cfg(windows)]
+            fly_windows_socket::cancel_pending(&socket);
         }
     }
+}
+
+impl Worker {
+    pub(crate) fn enqueue(&self, job: Job) -> bool {
+        !self.stop.stopped() && self.queue.as_ref().is_some_and(|q| q.try_send(job).is_ok())
+    }
+
+    fn start(
+        events: SyncSender<Event>, process: Arc<AtomicBool>, origin: Arc<()>,
+        mut deliver: impl FnMut(&Job, &Arc<Stop>) -> Result<Way, String> + Send + 'static,
+    ) -> Option<Self> {
+        let (queue, jobs) = sync_channel::<Job>(QUEUE);
+        let stop = Arc::new(Stop::new(process));
+        let running = stop.clone();
+        let handle = thread::Builder::new().name("fly-chain-send".into()).spawn(move || {
+            while let Ok(job) = jobs.recv() {
+                if running.stopped() { break; }
+                let result = deliver(&job, &running);
+                running.clear_socket();
+                let mut event = Event::Sent { origin: origin.clone(), key: job.key, result };
+                while !running.stopped() {
+                    match events.try_send(event) {
+                        Ok(()) => break,
+                        Err(TrySendError::Disconnected(_)) => return,
+                        Err(TrySendError::Full(back)) => event = back,
+                    }
+                    // The node may be joining us instead of draining this inbox.
+                    thread::park_timeout(Duration::from_millis(10));
+                }
+            }
+        }).ok()?;
+        Some(Self { queue: Some(queue), stop, handle: Some(handle) })
+    }
+}
+
+impl Drop for Worker {
+    fn drop(&mut self) {
+        self.stop.cancel();
+        self.queue.take();
+        if let Some(handle) = self.handle.take() {
+            handle.thread().unpark();
+            let _ = handle.join();
+        }
+    }
+}
+
+pub(crate) fn start(mut setup: Setup, events: SyncSender<Event>, process: Arc<AtomicBool>, origin: Arc<()>) -> Option<Worker> {
+    Worker::start(events, process, origin, move |job, stop| send(&mut setup, job, stop))
 }
 
 /// The items of `list` starting at `turn`, around.
@@ -275,7 +364,7 @@ fn from_turn<T: Clone>(list: &[T], turn: usize) -> Vec<T> {
     list.iter().skip(at).chain(list.iter().take(at)).cloned().collect()
 }
 
-fn send(setup: &mut Setup, job: &Job) -> Result<Way, String> {
+fn send(setup: &mut Setup, job: &Job, stop: &Arc<Stop>) -> Result<Way, String> {
     if setup.off.load(std::sync::atomic::Ordering::SeqCst) {
         setup.dial.rest();
         return Err(TOR_DOWN.into());
@@ -288,9 +377,11 @@ fn send(setup: &mut Setup, job: &Job) -> Result<Way, String> {
         let mut order = own.to_vec();
         order.extend(from_turn(listed, job.turn).into_iter().take(TRIES));
         for source in &order {
+            stop.check()?;
+            let route = match &setup.dial { Dial::Routed(route) => Some(route.clone()), _ => None };
             let at = match setup.dial {
-                Dial::Routed(_) => None, // the asker's connector owns this route
-                _ => match open(&mut setup.dial, &setup.off, &source.host, source.port) {
+                Dial::Routed(_) => None,
+                _ => match open(&mut setup.dial, &setup.off, stop, &source.host, source.port) {
                     Ok(at) => Some(at),
                     Err(e) if e == TOR_DOWN => return Err(e),
                     Err(e) => {
@@ -300,7 +391,20 @@ fn send(setup: &mut Setup, job: &Job) -> Result<Way, String> {
                 },
             };
             let wait = if at.is_none() { REACH_WITHIN } else { CALL_WITHIN };
-            match asker.call_at(source, at.as_slice(), &body, wait).map_err(|e| e.to_string()).and_then(|answer| pushed(&answer)) {
+            stop.check()?;
+            let cancel = stop.clone();
+            let request = asker.clone().with_connector(move |source, within| {
+                let (socket, peer) = if let Some(route) = &route {
+                    route.source(source, within, Some(&|| cancel.stopped()))?
+                } else {
+                    let peer = at.ok_or_else(|| io::Error::other("missing bridge address"))?;
+                    (crate::net::connect(&peer, within)?, peer)
+                };
+                Ok((cancel.track(socket)?, peer))
+            });
+            let answer = request.call_at(source, &[], &body, wait);
+            stop.clear_socket();
+            match answer.map_err(|e| e.to_string()).and_then(|answer| pushed(&answer)) {
                 Ok(()) => {
                     return Ok(Way::Api {
                         host: source.host.clone(),
@@ -312,12 +416,19 @@ fn send(setup: &mut Setup, job: &Job) -> Result<Way, String> {
     }
     // the nodes of the network, by their own network code
     for to in from_turn(&job.nodes, job.turn).iter().take(TRIES) {
+        stop.check()?;
         let conn = match &setup.dial {
-            Dial::Routed(route) => route.connect(to, REACH_WITHIN).map_err(|error| error.to_string()),
-            _ => open(&mut setup.dial, &setup.off, &to.ip().to_string(), to.port())
-                .and_then(|at| crate::net::connect(&at, REACH_WITHIN).map_err(|_| "no connection".to_string())),
+            Dial::Routed(route) => route.connect_cancellable(to, REACH_WITHIN, Some(&|| stop.stopped())).map_err(|error| error.to_string()),
+            _ => open(&mut setup.dial, &setup.off, stop, &to.ip().to_string(), to.port())
+                .and_then(|at| {
+                    stop.check()?;
+                    crate::net::connect(&at, REACH_WITHIN).map_err(|_| "no connection".to_string())
+                }),
         };
-        match conn.and_then(|conn| stem(setup, conn, *to, &job.tx)) {
+        let result = conn.and_then(|conn| stop.track(conn).map_err(|e| e.to_string()))
+            .and_then(|conn| stem(setup, conn, *to, &job.tx, stop));
+        stop.clear_socket();
+        match result {
             Ok(()) => return Ok(Way::Network { to: *to }),
             Err(e) if e == TOR_DOWN => return Err(e),
             Err(e) => why = e,
@@ -327,15 +438,22 @@ fn send(setup: &mut Setup, job: &Job) -> Result<Way, String> {
 }
 
 /// Hand `tx` as a stem transaction to the node behind `at`.
-fn stem(setup: &Setup, conn: TcpStream, peer: SocketAddr, tx: &Transaction) -> Result<(), String> {
-    let _ = conn.set_read_timeout(Some(CALL_WITHIN));
+fn stem(setup: &Setup, conn: TcpStream, peer: SocketAddr, tx: &Transaction, stop: &Stop) -> Result<(), String> {
+    #[cfg(not(target_os = "emscripten"))]
+    {
+        conn.set_read_timeout(Some(CALL_WITHIN)).map_err(|e| e.to_string())?;
+        conn.set_write_timeout(Some(CALL_WITHIN)).map_err(|e| e.to_string())?;
+    }
     // this process listens nowhere; it says so
     let nowhere = PeerAddr(SocketAddr::new(Ipv4Addr::UNSPECIFIED.into(), 0));
     let peer = Peer::connect_to(conn, Capabilities::UNKNOWN, Difficulty::from_num(1), nowhere, PeerAddr(peer), &setup.handshake, setup.adapter.clone())
         .map_err(|_| "the node did not take the connection".to_string())?;
-    let sent = peer.send_stem_transaction(tx).map_err(|_| "the transaction could not be written".to_string());
-    // the network code writes on a thread of its own
-    std::thread::sleep(LINGER);
+    let sent = stop.check().and_then(|()| peer.send_stem_transaction(tx).map_err(|_| "the transaction could not be written".to_string()));
+    // The peer writes on a separate thread. Cancellation unparks this worker.
+    let began = std::time::Instant::now();
+    while sent.is_ok() && !stop.stopped() && began.elapsed() < LINGER {
+        thread::park_timeout(LINGER.saturating_sub(began.elapsed()));
+    }
     peer.stop("sent");
     sent
 }
@@ -344,6 +462,96 @@ fn stem(setup: &Setup, conn: TcpStream, peer: SocketAddr, tx: &Transaction) -> R
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 mod tests {
     use super::*;
+
+    fn job() -> Job {
+        Job { key: Vec::new(), tx: Box::new(Transaction::empty()), fluff: false, turn: 0, nodes: Vec::new() }
+    }
+
+    fn join_worker(worker: Worker) {
+        let (done, joined) = sync_channel(1);
+        thread::spawn(move || {
+            drop(worker);
+            done.send(()).unwrap();
+        });
+        joined.recv_timeout(Duration::from_secs(3)).expect("sender did not join");
+    }
+
+    #[test]
+    fn sender_shutdown_joins_an_idle_worker() {
+        // Drop of the closure proves thread exit even if no job was submitted.
+        let (lifetime, exited) = sync_channel::<()>(1);
+        let (events, _inbox) = sync_channel(1);
+        let worker = Worker::start(events, Arc::default(), Arc::new(()), move |_, _| {
+            let _ = &lifetime;
+            panic!("unexpected job")
+        }).unwrap();
+        join_worker(worker);
+        assert_eq!(exited.try_recv(), Err(std::sync::mpsc::TryRecvError::Disconnected));
+    }
+
+    #[test]
+    fn sender_shutdown_interrupts_active_socket_and_discards_queued_work() {
+        use std::io::Read;
+        use std::net::TcpListener;
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let address = listener.local_addr().unwrap();
+        let (started, waiting) = sync_channel(1);
+        let (events, inbox) = sync_channel(1);
+        let process = Arc::new(AtomicBool::new(false));
+        let worker = Worker::start(events, process.clone(), Arc::new(()), move |_, stop| {
+            let mut socket = stop.track(TcpStream::connect(address).unwrap()).unwrap();
+            socket.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+            started.send(()).unwrap();
+            let read = socket.read(&mut [0]);
+            assert!(matches!(read, Ok(0)) || read.is_err_and(|e| !matches!(e.kind(), io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock)));
+            Err("closed".into())
+        }).unwrap();
+        assert!(worker.enqueue(job()));
+        let (_peer, _) = listener.accept().unwrap();
+        waiting.recv_timeout(Duration::from_secs(3)).unwrap();
+        assert!(worker.enqueue(job()));
+        process.store(true, Ordering::Release);
+        assert!(!worker.enqueue(job()));
+        join_worker(worker);
+        assert!(waiting.try_recv().is_err());
+        assert!(inbox.try_recv().is_err());
+    }
+
+    #[test]
+    fn sender_shutdown_joins_even_with_full_event_inbox() {
+        let (events, inbox) = sync_channel(1);
+        let (started, ran) = sync_channel(1);
+        let origin = Arc::new(());
+        let worker = Worker::start(events, Arc::default(), origin.clone(), move |_, _| {
+            started.send(()).unwrap();
+            Ok(Way::Api { host: "fixture".into() })
+        }).unwrap();
+        // The first completion occupies the inbox; the second has nowhere to go.
+        assert!(worker.enqueue(job()));
+        ran.recv_timeout(Duration::from_secs(3)).unwrap();
+        assert!(worker.enqueue(job()));
+        ran.recv_timeout(Duration::from_secs(3)).unwrap();
+        assert!(worker.enqueue(job()));
+        join_worker(worker);
+        assert!(ran.try_recv().is_err());
+        assert!(matches!(inbox.try_recv(), Ok(Event::Sent { origin: delivered, result: Ok(_), .. }) if Arc::ptr_eq(&origin, &delivered)));
+        assert!(inbox.try_recv().is_err());
+    }
+
+    #[test]
+    fn sender_reports_completion_when_a_busy_inbox_resumes() {
+        let (events, inbox) = sync_channel(0);
+        let (started, ran) = sync_channel(1);
+        let origin = Arc::new(());
+        let worker = Worker::start(events, Arc::default(), origin.clone(), move |_, _| {
+            started.send(()).unwrap();
+            Ok(Way::Api { host: "fixture".into() })
+        }).unwrap();
+        assert!(worker.enqueue(job()));
+        ran.recv_timeout(Duration::from_secs(3)).unwrap();
+        assert!(matches!(inbox.recv_timeout(Duration::from_secs(3)), Ok(Event::Sent { origin: delivered, result: Ok(_), .. }) if Arc::ptr_eq(&origin, &delivered)));
+        join_worker(worker);
+    }
 
     #[test]
     fn the_answers_of_a_node() {
@@ -391,7 +599,7 @@ mod bridge_tests {
             assert!(std::fs::create_dir_all(&dir).is_ok());
             let mut dial = Dial::of(dir.clone(), chosen.to_string(), false);
             let began = Instant::now();
-            let got = dial.open("example.com", 80);
+            let got = dial.open("example.com", 80, &Stop::new(Arc::default()));
             assert_eq!(got, Err("the Tor bridges cannot be used".to_string()), "{chosen}");
             assert!(began.elapsed() < Duration::from_secs(5));
             // Tor was not started at all: it left nothing behind
@@ -402,7 +610,7 @@ mod bridge_tests {
         let dir = std::env::temp_dir().join(format!("fly-chain-send-off-{}", std::process::id()));
         assert!(std::fs::create_dir_all(&dir).is_ok());
         let mut off = Dial::of(dir.clone(), obfs4.to_string(), true);
-        assert_eq!(off.open("example.com", 80), Err(TOR_DOWN.to_string()));
+        assert_eq!(off.open("example.com", 80, &Stop::new(Arc::default())), Err(TOR_DOWN.to_string()));
         assert!(matches!(off, Dial::Off));
         assert!(!dir.join(fly_chain_tor::DIR).exists());
     }

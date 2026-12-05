@@ -20,6 +20,7 @@ chrono = "0.4"
 tempfile = "3.27"
 
 [target.'cfg(windows)'.dependencies]
+fly-windows-socket = { path = "windows-socket" }
 sysinfo = { version = "0.38.4", default-features = false, features = ["disk"] }
 
 [target.'cfg(all(unix, not(target_os = "emscripten")))'.dependencies]

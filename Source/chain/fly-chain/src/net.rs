@@ -68,6 +68,11 @@ impl Route {
     }
 
     pub(crate) fn connect(&self, to: &SocketAddr, within: Duration) -> io::Result<TcpStream> {
+        self.connect_cancellable(to, within, None)
+    }
+
+    pub(crate) fn connect_cancellable(&self, to: &SocketAddr, within: Duration, cancelled: Option<&dyn Fn() -> bool>) -> io::Result<TcpStream> {
+        if cancelled.is_some_and(|check| check()) { return Err(io::ErrorKind::Interrupted.into()); }
         match self {
             Self::Native => connect(to, within),
             #[cfg(feature = "test-net")]
@@ -77,7 +82,7 @@ impl Route {
             #[cfg(not(target_os = "emscripten"))]
             Self::Tor(route) => {
                 let host = to.ip().to_string();
-                route.stream(&host, to.port(), within)
+                route.stream(&host, to.port(), within, cancelled)
             }
         }
     }
@@ -104,7 +109,7 @@ impl Route {
             #[cfg(feature = "test-net")]
             Self::Loopback => Vec::new(),
             #[cfg(not(target_os = "emscripten"))]
-            Self::Tor(route) => route.resolve(host, _within).unwrap_or_default(),
+            Self::Tor(route) => route.resolve(host, _within, None).unwrap_or_default(),
         };
         ips.into_iter().take(MAX_FOUND).map(|ip| SocketAddr::new(ip, port)).collect()
     }
@@ -126,20 +131,20 @@ impl Route {
             return asker;
         }
         let route = self.clone();
-        asker.with_connector(move |source, within| route.source(source, within))
+        asker.with_connector(move |source, within| route.source(source, within, None))
     }
 
-    fn source(&self, source: &fly_chain_tips::Source, within: Duration) -> io::Result<(TcpStream, SocketAddr)> {
+    pub(crate) fn source(&self, source: &fly_chain_tips::Source, within: Duration, cancelled: Option<&dyn Fn() -> bool>) -> io::Result<(TcpStream, SocketAddr)> {
         let deadline = Instant::now().checked_add(within).ok_or_else(timeout)?;
         #[cfg(not(target_os = "emscripten"))]
         if let Self::Tor(route) = self {
-            let mut addresses = route.resolve(&source.host, remaining(deadline)?)?;
+            let mut addresses = route.resolve(&source.host, remaining(deadline)?, cancelled)?;
             addresses.sort_by_key(IpAddr::is_ipv6);
             let mut error = io::Error::other("Tor resolved no public address");
             for address in addresses.into_iter().take(MAX_FOUND) {
                 let to = SocketAddr::new(address, source.port);
                 let left = remaining(deadline)?.min(Duration::from_secs(15));
-                match self.connect(&to, left) {
+                match self.connect_cancellable(&to, left, cancelled) {
                     Ok(stream) => return Ok((stream, to)),
                     Err(failed) => error = failed,
                 }
@@ -148,7 +153,7 @@ impl Route {
         }
         let address = self.lookup(&source.host, Some(source.port)).into_iter().next()
             .ok_or_else(|| io::Error::other("route found no address"))?;
-        self.connect(&address, remaining(deadline)?).map(|stream| (stream, address))
+        self.connect_cancellable(&address, remaining(deadline)?, cancelled).map(|stream| (stream, address))
     }
 }
 
@@ -174,23 +179,23 @@ pub(crate) struct TorRoute {
 
 #[cfg(not(target_os = "emscripten"))]
 impl TorRoute {
-    fn stream(self: &Arc<Self>, host: &str, port: u16, within: Duration) -> io::Result<TcpStream> {
+    fn stream(self: &Arc<Self>, host: &str, port: u16, within: Duration, cancelled: Option<&dyn Fn() -> bool>) -> io::Result<TcpStream> {
         fly_chain_tor::destination(host, port).map_err(io::Error::other)?;
         let deadline = Instant::now().checked_add(within).ok_or_else(timeout)?;
-        let tor = self.client(deadline)?;
-        let result = tor.stream(host, port, remaining(deadline)?);
+        let tor = self.client(deadline, cancelled)?;
+        let result = tor.stream_cancellable(host, port, remaining(deadline)?, cancelled);
         self.record_result(&tor, result.as_ref().err().copied());
         result.map_err(io::Error::other)
     }
 
-    fn resolve(self: &Arc<Self>, host: &str, within: Duration) -> io::Result<Vec<IpAddr>> {
+    fn resolve(self: &Arc<Self>, host: &str, within: Duration, cancelled: Option<&dyn Fn() -> bool>) -> io::Result<Vec<IpAddr>> {
         let host = fly_chain_tor::destination(host, 1).map_err(io::Error::other)?;
         if let Ok(ip) = host.parse::<IpAddr>() {
             return Ok(vec![ip]);
         }
         let deadline = Instant::now().checked_add(within).ok_or_else(timeout)?;
-        let tor = self.client(deadline)?;
-        let result = tor.resolve(&host, remaining(deadline)?);
+        let tor = self.client(deadline, cancelled)?;
+        let result = tor.resolve_cancellable(&host, remaining(deadline)?, cancelled);
         self.record_result(&tor, result.as_ref().err().copied());
         result.map_err(io::Error::other)
     }
@@ -212,10 +217,11 @@ impl TorRoute {
         }
     }
 
-    fn client(self: &Arc<Self>, deadline: Instant) -> io::Result<Arc<fly_chain_tor::Tor>> {
+    fn client(self: &Arc<Self>, deadline: Instant, cancelled: Option<&dyn Fn() -> bool>) -> io::Result<Arc<fly_chain_tor::Tor>> {
         let bad = |_| io::Error::other("Tor route unavailable");
         let mut state = self.state.lock().map_err(bad)?;
         loop {
+            if cancelled.is_some_and(|check| check()) { return Err(io::ErrorKind::Interrupted.into()); }
             match &*state {
                 TorState::Ready { tor, .. } | TorState::Probe(tor) => return Ok(tor.clone()),
                 TorState::Failed(at, error) if at.elapsed() < Duration::from_secs(15) => return Err(io::Error::other(*error)),
@@ -228,7 +234,9 @@ impl TorRoute {
                 }
                 TorState::Starting => {}
             }
-            state = self.changed.wait_timeout(state, remaining(deadline)?)
+            let wait = remaining(deadline)?;
+            let wait = if cancelled.is_some() { wait.min(Duration::from_millis(25)) } else { wait };
+            state = self.changed.wait_timeout(state, wait)
                 .map_err(|_| io::Error::other("Tor route unavailable"))?.0;
         }
     }
@@ -336,6 +344,33 @@ mod tests {
         assert_eq!(lookup("127.0.0.1:3414", None), vec!["127.0.0.1:3414".parse::<SocketAddr>().unwrap_or_else(|_| unreachable!())]);
         assert_eq!(lookup("127.0.0.1", Some(13414)), vec!["127.0.0.1:13414".parse::<SocketAddr>().unwrap_or_else(|_| unreachable!())]);
         assert!(lookup("127.0.0.1", None).is_empty());
+    }
+
+    #[cfg(not(target_os = "emscripten"))]
+    #[test]
+    fn sender_shutdown_cancels_wait_for_shared_tor_bootstrap_without_resetting_it() -> Result<(), Box<dyn std::error::Error>> {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let root = tempfile::tempdir()?;
+        let selected = Route::tor_state(root.path().into(), None, Duration::from_secs(60), TorState::Starting);
+        let Route::Tor(route) = selected else { return Err("expected Tor".into()) };
+        let cancelled = Arc::new(AtomicBool::new(false));
+        let closed = cancelled.clone();
+        let (started, waiting) = std::sync::mpsc::sync_channel(1);
+        let (finished, done) = std::sync::mpsc::sync_channel(1);
+        let worker_route = route.clone();
+        let handle = std::thread::spawn(move || {
+            let result = worker_route.client(Instant::now() + Duration::from_secs(60), Some(&|| {
+                let _ = started.try_send(());
+                closed.load(Ordering::Acquire)
+            }));
+            let _ = finished.send(result.err().map(|error| error.kind()));
+        });
+        waiting.recv_timeout(Duration::from_secs(3))?;
+        cancelled.store(true, Ordering::Release);
+        assert_eq!(done.recv_timeout(Duration::from_secs(1))?, Some(io::ErrorKind::Interrupted));
+        handle.join().map_err(|_| "worker panicked")?;
+        assert!(matches!(*route.state.lock().map_err(|_| "Tor state poisoned")?, TorState::Starting));
+        Ok(())
     }
 
     #[cfg(not(target_os = "emscripten"))]

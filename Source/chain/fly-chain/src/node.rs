@@ -498,7 +498,7 @@ struct Node {
     /// What this build knows of the history before the starting point.
     past: Option<&'static str>,
     /// Where transactions to be sent through Tor are handed over.
-    sender: Option<SyncSender<crate::send::Job>>,
+    sender: Option<crate::send::Worker>,
     /// The owner's switch, shared with the thread that sends through Tor.
     tor_off: Arc<AtomicBool>,
     route: crate::net::Route,
@@ -1167,7 +1167,8 @@ impl Node {
                 self.tell_watch();
                 let _ = reply.try_send(answer);
             }
-            Event::Sent { key, result } => {
+            Event::Sent { origin, key, result } => {
+                if !Arc::ptr_eq(&origin, &self.discovery.origin) { return; }
                 self.refresh_post_gate();
                 let peers: Vec<SocketAddr> = self.control_links().map(|l| l.addr).collect();
                 let done = match result {
@@ -1858,7 +1859,7 @@ impl Node {
                         turn,
                         nodes,
                     };
-                    let queued = self.sender.as_ref().is_some_and(|sender| sender.try_send(job).is_ok());
+                    let queued = self.sender.as_ref().is_some_and(|sender| sender.enqueue(job));
                     if !queued {
                         let peers: Vec<SocketAddr> = self.control_links().map(|l| l.addr).collect();
                         let more = self.outbox.sent(&key, Err("the transaction could not be handed to the sending thread".to_string()), Instant::now(), &peers);
@@ -2588,6 +2589,7 @@ fn run_generation(
     };
     let handshake = Arc::new(Handshake::new(genesis, P2PConfig::default()));
     let tor_off = Arc::new(AtomicBool::new(settings.tor_off));
+    let discovery = Names::new(names, default_port, Instant::now());
     let sender = {
         let tips = crate::accept::Setup::for_posting(net, &settings.data_dir);
         // the user's own nodes first: a transaction goes to a third party
@@ -2605,11 +2607,11 @@ fn run_generation(
                 off: tor_off.clone(),
                 sources,
                 own: tips.own,
-                asker: tips.asker.map(|asker| settings.route.asker(asker)),
+                asker: tips.asker,
                 handshake: handshake.clone(),
                 adapter: adapter.clone(),
             },
-            events.clone(),
+            events.clone(), stop.clone(), discovery.origin.clone(),
         )
     };
     let past = if settings.point == crate::PointKind::ZeroRisk {
@@ -2664,7 +2666,7 @@ fn run_generation(
         transfer_run: None,
         history_rates: crate::bootstrap::peers::Rates::default(),
         retry_transfer: false,
-        discovery: Names::new(names, default_port, Instant::now()),
+        discovery,
         bulk_discovery_at: None,
         last_failure: None,
         remark: cursor_note,
@@ -2790,6 +2792,7 @@ fn run_generation(
                     problem: Some("checking a competing branch from genesis".into()),
                     ..View::default()
                 };
+                drop(node.sender.take());
                 let challenge = store.challenge(previous_work);
                 for link in &node.links {
                     link.peer.stop("checking a competing branch");
@@ -2832,6 +2835,7 @@ fn run_generation(
         }
         node.publish(&view);
     }
+    drop(node.sender.take());
     for link in &node.links {
         link.peer.stop("shutting down");
     }

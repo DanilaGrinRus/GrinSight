@@ -173,6 +173,8 @@ pub enum Event {
     },
     /// A try at sending a transaction through Tor ended.
     Sent {
+        /// Node generation that submitted this attempt.
+        origin: Arc<()>,
         /// The kernels of the transaction.
         key: Vec<[u8; 33]>,
         /// Which way it went, or why it did not.
