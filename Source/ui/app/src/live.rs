@@ -5165,7 +5165,10 @@ fn wire_more(app: &App) {
             return;
         }
         let (Some(key), Some(client)) = (with(|f| f.edit_key.clone()), client()) else { return };
-        if on && (contact_for_check(&app).is_none() || app.get_contact_code().is_empty()) {
+        // 0.5.2: after the automatic check matched (phase 2) the owner may
+        // confirm without showing the six words; otherwise they are compared
+        let matched = app.get_contact_edit_phrase() == 2;
+        if on && (contact_for_check(&app).is_none() || (app.get_contact_code().is_empty() && !matched)) {
             return;
         }
         app.set_sheet_error(SharedString::new());

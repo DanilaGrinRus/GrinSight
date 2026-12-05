@@ -372,7 +372,7 @@ component ChatPeople inherits Card {
 export component ContactPhraseFeedback inherits Text {
     in property <int> phrase;
     text: root.phrase == 1 ? @tr("Checking the phrase…")
-        : root.phrase == 2 ? @tr("keys agree · check code not compared")
+        : root.phrase == 2 ? @tr("details match · confirm it")
         : root.phrase == 3 ? @tr("check code does not match — check the address")
         : root.phrase == 4 ? @tr("The phrase check timed out")
         : root.phrase == 5 ? @tr("The phrase check is unavailable")
@@ -386,8 +386,36 @@ export component ContactPhraseFeedback inherits Text {
     accessible-label: root.text;
 }
 
+// 0.5.2: after the automatic check matched, the wallet offers the owner to
+// confirm it; "Later" puts it off for this contact until the app restarts
+export component ContactConfirmOffer inherits VerticalLayout {
+    in property <int> phrase;
+    in property <bool> checked;
+    in property <string> name;
+    callback confirm();
+    private property <string> later-for;
+    out property <bool> shown: root.phrase == 2 && !root.checked && root.later-for != root.name;
+    if root.shown: HorizontalLayout {
+        padding-bottom: 7px;
+        spacing: 8px;
+        Text {
+            text: @tr("The automatic check passed. Do you confirm it?");
+            color: Theme.text;
+            font-size: 13px;
+            wrap: word-wrap;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            min-width: 0px;
+        }
+        VerticalLayout { alignment: center; Btn { size: S; kind: primary; text: @tr("Confirm…"); clicked => { root.confirm(); } } }
+        VerticalLayout { alignment: center; Btn { size: S; text: @tr("Later"); clicked => { root.later-for = root.name; } } }
+    }
+}
+
 export component ContactCheckAction inherits Rectangle {
     in property <int> phrase;
+    // 0.5.2: the shield says what is known: details matched, or confirmed
+    in property <bool> checked;
     callback compare();
     private property <bool> active-result: root.phrase == 1 || root.phrase == 3;
     width: Device.phone ? 44px : 40px;
@@ -403,7 +431,8 @@ export component ContactCheckAction inherits Rectangle {
     }
     if !root.active-result: IconBtn {
         sign: Icons.shield;
-        says: @tr("Compare the check code");
+        says: root.checked ? @tr("identity confirmed") : root.phrase == 2 ? @tr("details match · confirm it") : @tr("Compare the check code");
+        ink: root.checked ? Theme.state-ok : root.phrase == 2 ? Theme.accent : transparent;
         clicked => { root.compare(); }
     }
 }
@@ -467,7 +496,7 @@ export component ChatPage inherits Rectangle {
                     Text { text: root.name; color: Theme.text; font-size: 16px; font-weight: 700; overflow: elide; }
                     if root.show-manual-check && root.mismatch: Text { text: "! " + @tr("check code does not match — check the address"); color: #FF786F; font-size: 12px; overflow: elide; }
                     if root.show-manual-check && root.checked && !root.mismatch: Text {
-                        text: "✓ " + @tr("check code compared");
+                        text: "✓ " + @tr("identity confirmed");
                         color: Theme.state-ok;
                         font-size: 12px;
                         overflow: elide;
@@ -478,7 +507,7 @@ export component ChatPage inherits Rectangle {
                 }
                 VerticalLayout { alignment: center; Btn { kind: tonal; text: root.small ? "GRIN" : @tr("Send GRIN"); accessible-label: @tr("Send GRIN"); clicked => { root.pay(); } } }
                 if !root.compact: VerticalLayout { alignment: center; Btn { text: @tr("Ask for GRIN"); clicked => { root.ask(); } } }
-                if !root.compact: VerticalLayout { alignment: center; ContactCheckAction { phrase: root.phrase; compare => { root.compare(); } } }
+                if !root.compact: VerticalLayout { alignment: center; ContactCheckAction { phrase: root.phrase; checked: root.checked; compare => { root.compare(); } } }
                 if !root.apart: VerticalLayout { alignment: center; IconBtn { sign: Icons.more; says: @tr("More"); clicked => { menu.show(); } } }
                 if !root.apart: VerticalLayout {
                     alignment: center;
@@ -514,7 +543,7 @@ export component ChatPage inherits Rectangle {
             spacing: 6px;
             Rectangle { horizontal-stretch: 1; }
             Btn { size: S; text: @tr("Ask for GRIN"); clicked => { root.ask(); } }
-            ContactCheckAction { phrase: root.phrase; compare => { root.compare(); } }
+            ContactCheckAction { phrase: root.phrase; checked: root.checked; compare => { root.compare(); } }
             if root.apart && !root.side-contacts: Btn {
                 size: S;
                 text: @tr("Contact list");
@@ -522,7 +551,15 @@ export component ChatPage inherits Rectangle {
                 clicked => { root.picker-open = !root.picker-open; }
             }
         }
-        if root.phrase != 0 && !(root.phrase == 2 && root.checked): VerticalLayout {
+        offer := ContactConfirmOffer {
+            phrase: root.phrase;
+            checked: root.checked;
+            name: root.name;
+            padding-left: root.small ? 10px : 16px;
+            padding-right: root.small ? 10px : 16px;
+            confirm => { root.compare(); }
+        }
+        if root.phrase != 0 && !(root.phrase == 2 && root.checked) && !offer.shown: VerticalLayout {
             padding-left: root.small ? 10px : 16px;
             padding-right: root.small ? 10px : 16px;
             padding-bottom: 7px;

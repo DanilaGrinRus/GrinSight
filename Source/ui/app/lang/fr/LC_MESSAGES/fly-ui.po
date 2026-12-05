@@ -4267,12 +4267,6 @@ msgstr "hors de m/0/0"
 msgid "Hold for a second so you don't press it by accident"
 msgstr "Maintenez une seconde pour éviter un appui accidentel."
 
-msgid "check code compared"
-msgstr "code comparé"
-
-msgid "keys agree · check code not compared"
-msgstr "clés concordantes · code non comparé"
-
 msgid "The words matched in the conversation: the address is saved right. Whether it is the right person only a check over another channel shows."
 msgstr "Les mots concordent dans la conversation. L’adresse est correctement enregistrée. Pour confirmer l’identité de la personne, comparez les mots par un autre canal."
 
@@ -4378,9 +4372,6 @@ msgstr "Adresse actuelle"
 
 msgid "Filled in from a contact card"
 msgstr "Rempli à partir d’une carte de contact"
-
-msgid "Make sure {} sent this link themselves. Then compare the six words — that gives “check code compared”."
-msgstr "Assurez-vous que {} vous a envoyé ce lien. Comparez ensuite les six mots pour marquer le code comme vérifié."
 
 msgid "My contact card"
 msgstr "Ma carte de contact"
@@ -6567,3 +6558,27 @@ msgstr "Point de contrôle intégré. La preuve à divulgation nulle de connaiss
 #. runtime
 msgid "The wallet keeps its previous folder: other wallet profiles share it. Nothing to do."
 msgstr "Le portefeuille garde son ancien dossier : d’autres profils le partagent. Rien à faire."
+
+msgid "identity confirmed"
+msgstr "identité confirmée"
+
+msgid "details match · confirm it"
+msgstr "coordonnées identiques · à confirmer"
+
+msgid "The automatic check passed"
+msgstr "La vérification automatique a réussi"
+
+msgid "The six words matched in the conversation: both wallets keep each other's details right. Confirm if you are sure this is the right person — you know them, or you compared the words over a call."
+msgstr "Les six mots concordent dans la conversation : chaque portefeuille garde correctement les coordonnées de l’autre. Confirmez si vous êtes sûr que c’est la bonne personne — vous la connaissez ou vous avez comparé les mots lors d’un appel."
+
+msgid "Confirm…"
+msgstr "Confirmer…"
+
+msgid "Later"
+msgstr "Plus tard"
+
+msgid "The automatic check passed. Do you confirm it?"
+msgstr "La vérification automatique a réussi. La confirmez-vous ?"
+
+msgid "Make sure {} sent this link themselves. Then compare the six words — that gives “identity confirmed”."
+msgstr "Assurez-vous que {} a envoyé ce lien lui-même. Comparez ensuite les six mots — cela donne « identité confirmée »."

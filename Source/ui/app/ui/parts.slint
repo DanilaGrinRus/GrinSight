@@ -534,6 +534,8 @@ export component IconBtn inherits Rectangle {
     in property <string> sign;
     in property <string> says;
     in property <bool> danger: false;
+    // a colour of its own for the sign when it tells a state (transparent: none)
+    in property <color> ink: transparent;
     in property <bool> enabled: true;
     callback clicked;
     out property <bool> hover: touch.has-hover;
@@ -553,7 +555,7 @@ export component IconBtn inherits Rectangle {
         y: (parent.height - self.height) / 2;
         sign: root.sign;
         size: 18px;
-        tint: !root.enabled ? Theme.muted : root.danger ? ButtonColors.danger : root.highlighted ? Theme.accent : Theme.text;
+        tint: !root.enabled ? Theme.muted : root.danger ? ButtonColors.danger : root.ink != transparent ? root.ink : root.highlighted ? Theme.accent : Theme.text;
     }
     focus := FocusScope {
         enabled: root.enabled;

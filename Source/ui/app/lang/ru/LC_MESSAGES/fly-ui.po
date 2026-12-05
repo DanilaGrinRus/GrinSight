@@ -1692,12 +1692,6 @@ msgstr "не на m/0/0"
 msgid "Hold for a second so you don't press it by accident"
 msgstr "Удерживайте секунду — случайно не нажмёте"
 
-msgid "check code compared"
-msgstr "код сверен"
-
-msgid "keys agree · check code not compared"
-msgstr "ключи сходятся · код не сверен"
-
 msgid "The words matched in the conversation: the address is saved right. Whether it is the right person only a check over another channel shows."
 msgstr "Слова совпали в переписке: адрес записан верно. Тот ли это человек, покажет только сверка по другому каналу."
 
@@ -1763,9 +1757,6 @@ msgstr "Текущий адрес"
 
 msgid "Filled in from a contact card"
 msgstr "Заполнено из визитки"
-
-msgid "Make sure {} sent this link themselves. Then compare the six words — that gives “check code compared”."
-msgstr "Убедитесь, что ссылку прислал(а) сам(а) {}. Затем сверьте шесть слов, чтобы появилась отметка «код сверен»."
 
 msgid "My contact card"
 msgstr "Моя визитка"
@@ -3269,3 +3260,27 @@ msgstr "Кнопка «Доска и биржа» открывает доску 
 
 msgid "OrkoSwap is a separate exchange service. It is reached over Tor and holds the funds during a deal: this is not an atomic swap. Have a look shows the market without an account. Make an account shows the exchange's address to open in Tor Browser. Sign in with your exchange account and a 2FA code; then you can trade, add funds and withdraw them."
 msgstr "OrkoSwap — отдельный сервис обмена. Связь с ним идёт через Tor, а на время сделки средства находятся у него: это не атомарный своп. «Посмотреть» показывает рынок без аккаунта. «Создать аккаунт» показывает адрес биржи, который нужно открыть в Tor Browser. Войдите с аккаунтом биржи и кодом 2FA — после этого можно торговать, пополнять и выводить средства."
+
+msgid "identity confirmed"
+msgstr "личность подтверждена"
+
+msgid "details match · confirm it"
+msgstr "реквизиты совпали · подтвердите"
+
+msgid "The automatic check passed"
+msgstr "Автоматическая проверка прошла"
+
+msgid "The six words matched in the conversation: both wallets keep each other's details right. Confirm if you are sure this is the right person — you know them, or you compared the words over a call."
+msgstr "Шесть слов совпали в переписке: оба кошелька верно хранят реквизиты друг друга. Подтвердите, если уверены, что это нужный человек — вы его знаете или сверили слова по звонку."
+
+msgid "Confirm…"
+msgstr "Подтвердить…"
+
+msgid "Later"
+msgstr "Позже"
+
+msgid "The automatic check passed. Do you confirm it?"
+msgstr "Автоматическая проверка прошла. Подтверждаете?"
+
+msgid "Make sure {} sent this link themselves. Then compare the six words — that gives “identity confirmed”."
+msgstr "Убедитесь, что {} сам прислал эту ссылку. Затем сверьте шесть слов — это даёт «личность подтверждена»."

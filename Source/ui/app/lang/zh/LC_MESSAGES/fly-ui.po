@@ -4267,12 +4267,6 @@ msgstr "不在 m/0/0"
 msgid "Hold for a second so you don't press it by accident"
 msgstr "请按住一秒，以免误触。"
 
-msgid "check code compared"
-msgstr "核对码已核对"
-
-msgid "keys agree · check code not compared"
-msgstr "密钥匹配 · 核对码尚未核对"
-
 msgid "The words matched in the conversation: the address is saved right. Whether it is the right person only a check over another channel shows."
 msgstr "聊天中的单词一致，说明地址已正确保存。对方是否是本人，还需通过其他渠道核对。"
 
@@ -4378,9 +4372,6 @@ msgstr "当前地址"
 
 msgid "Filled in from a contact card"
 msgstr "已从名片填写"
-
-msgid "Make sure {} sent this link themselves. Then compare the six words — that gives “check code compared”."
-msgstr "请确认链接确实由 {} 发来，再核对六个词以标记“校验码已核对”。"
 
 msgid "My contact card"
 msgstr "我的名片"
@@ -6567,3 +6558,27 @@ msgstr "内置检查点。其之前的历史由零知识证明覆盖。"
 #. runtime
 msgid "The wallet keeps its previous folder: other wallet profiles share it. Nothing to do."
 msgstr "钱包继续使用原来的文件夹：其他钱包配置文件也在使用它。无需任何操作。"
+
+msgid "identity confirmed"
+msgstr "身份已确认"
+
+msgid "details match · confirm it"
+msgstr "信息一致 · 请确认"
+
+msgid "The automatic check passed"
+msgstr "自动核对已通过"
+
+msgid "The six words matched in the conversation: both wallets keep each other's details right. Confirm if you are sure this is the right person — you know them, or you compared the words over a call."
+msgstr "六个词在对话中一致：双方钱包都正确保存了对方的信息。如果确定对方就是本人（你认识对方，或已通过通话核对这些词），请确认。"
+
+msgid "Confirm…"
+msgstr "确认…"
+
+msgid "Later"
+msgstr "稍后"
+
+msgid "The automatic check passed. Do you confirm it?"
+msgstr "自动核对已通过。是否确认？"
+
+msgid "Make sure {} sent this link themselves. Then compare the six words — that gives “identity confirmed”."
+msgstr "请确认 {} 本人发送了此链接。然后核对六个词——即可得到“身份已确认”。"

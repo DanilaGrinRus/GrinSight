@@ -1,7 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, Back, Wallets, WalletSlot, Words, OpCancel } from "theme.slint";
 import { Card, Btn, Chip, Heading, Muted, Logo, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, MenuItem, GrinSign, BtnKind, Segmented, Segment, ToggleChip, OpCancelLine, CountBadge } from "parts.slint";
-import { ChatPage, ChatBox, ChatRead, ChatWindow, OpsPage, SecuritySheet, PathLine, WalletPaths, WordsSheet, KeySheet, OwnSheet, TorSheet, ChatLine, OpLine, OperationGlyph, ContactCheckAction, ContactPhraseFeedback } from "pages.slint";
+import { ChatPage, ChatBox, ChatRead, ChatWindow, OpsPage, SecuritySheet, PathLine, WalletPaths, WordsSheet, KeySheet, OwnSheet, TorSheet, ChatLine, OpLine, OperationGlyph, ContactCheckAction, ContactPhraseFeedback, ContactConfirmOffer } from "pages.slint";
 import { NetworkTabs, AddressLine, CreatePage, RestorePage, SendSheet, SlateSheet, SignSheet, ReceiveSheet, IncomingSheet, InvoiceSheet, ReleaseSheet, ContactSheet, OutputsSheet, Sheet, TextBox, Field, QrView } from "flows.slint";
 import { ReleaseNews, ReleaseFlag, UpdatePhase, UpdateSheet, WalletActions, WalletReleaseLine } from "wallet-header.slint";
 import { WalletGuide, WalletGuideData } from "wallet-guide.slint";
@@ -2598,8 +2598,8 @@ component ContactState inherits Text {
     private property <bool> inconsistent: root.c.mismatch || root.c.phrase == 3;
     text: root.note != "" ? root.note
         : root.inconsistent ? @tr("check code does not match — check the address")
-        : root.c.checked ? (root.show-tick ? "✓ " : "") + @tr("check code compared")
-        : root.c.phrase == 2 ? @tr("keys agree · check code not compared")
+        : root.c.checked ? (root.show-tick ? "✓ " : "") + @tr("identity confirmed")
+        : root.c.phrase == 2 ? @tr("details match · confirm it")
         : root.c.traded ? @tr("you have paid them · check code not compared")
         : @tr("check code not compared");
     color: root.inconsistent ? #FF786F : root.note != "" ? Theme.warn : root.c.checked ? Theme.state-ok : Theme.muted;
@@ -2818,6 +2818,7 @@ component ConversationCard inherits Card {
                     alignment: center;
                     ContactCheckAction {
                         phrase: root.current.phrase;
+                        checked: root.current.checked;
                         compare => { root.compare(root.picked); }
                     }
                 }
@@ -2847,7 +2848,15 @@ component ConversationCard inherits Card {
                 }
             }
         }
-        if root.selected && root.current.phrase != 0 && !(root.current.phrase == 2 && root.current.checked): VerticalLayout {
+        if root.selected: ContactConfirmOffer {
+            phrase: root.current.phrase;
+            checked: root.current.checked;
+            name: root.chat-name;
+            padding-left: 18px;
+            padding-right: 14px;
+            confirm => { root.compare(root.picked); }
+        }
+        if root.selected && root.current.phrase != 0 && root.current.phrase != 2: VerticalLayout {
             padding-left: 18px;
             padding-right: 14px;
             padding-bottom: 7px;

@@ -1503,7 +1503,9 @@ fn comparing_the_check_code_opens_on_the_check_itself() -> Result<(), Box<dyn st
     // the check is the window: its name, the contact, the words, the mark
     assert!(seen("Compare the check code") && seen("Boris"));
     assert!(seen("amber – birch – cedar – delta – ember – frost"), "the six words are not in view");
-    assert!(seen("The words matched in the conversation: the address is saved right. Whether it is the right person only a check over another channel shows."));
+    // 0.5.2: the automatic check passed: the owner confirms it in one step
+    assert!(seen("The automatic check passed"));
+    assert!(button(&app, "Confirm").is_ok());
     assert!(button(&app, "Save").is_err(), "the form's button is in the way");
     for label in ["They are the same", "Words do not match", "Change the contact's details"] {
         let control = button(&app, label)?;

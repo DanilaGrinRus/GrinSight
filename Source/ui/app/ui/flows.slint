@@ -2200,7 +2200,7 @@ export component ContactSheet inherits Sheet {
     if root.card-filled: Heading { text: @tr("Filled in from a contact card"); font-size: 15px; wrap: word-wrap; }
     if root.name-shortened: Muted { text: @tr("The contact name was shortened to fit."); wrap: word-wrap; }
     if root.card-filled: Muted {
-        text: @tr("Make sure {} sent this link themselves. Then compare the six words — that gives “check code compared”.", root.name == "" ? @tr("the contact") : root.name);
+        text: @tr("Make sure {} sent this link themselves. Then compare the six words — that gives “identity confirmed”.", root.name == "" ? @tr("the contact") : root.name);
         wrap: word-wrap;
     }
     if root.duplicate != "": Muted { text: root.duplicate; wrap: word-wrap; }
@@ -2275,16 +2275,34 @@ export component ContactSheet inherits Sheet {
                 wrap: word-wrap;
             }
             if root.can-compare && root.checked && !root.mismatch-reported && root.phrase != 3: Text {
-                text: "✓ " + @tr("check code compared");
+                text: "✓ " + @tr("identity confirmed");
                 color: Theme.state-ok;
                 font-size: 13px;
                 font-weight: 700;
                 wrap: word-wrap;
             }
-            if root.can-compare && !root.checked && !root.mismatch-reported && root.phrase == 2: Muted {
-                text: @tr("The words matched in the conversation: the address is saved right. Whether it is the right person only a check over another channel shows.");
-                font-size: 13px;
-                min-width: 0px;
+            // 0.5.2: the automatic check passed; the owner confirms it in one step
+            if root.can-compare && !root.checked && !root.mismatch-reported && root.phrase == 2: Rectangle {
+                border-radius: Theme.corner(10px);
+                border-width: 1px;
+                border-color: Theme.accent;
+                background: Theme.soft;
+                VerticalLayout {
+                    padding: 10px;
+                    spacing: 6px;
+                    Text { text: @tr("The automatic check passed"); color: Theme.text; font-size: 14px; font-weight: 700; wrap: word-wrap; }
+                    Muted {
+                        text: @tr("The six words matched in the conversation: both wallets keep each other's details right. Confirm if you are sure this is the right person — you know them, or you compared the words over a call.");
+                        font-size: 13px;
+                        wrap: word-wrap;
+                    }
+                    auto-confirm := Btn {
+                        kind: primary;
+                        text: @tr("Confirm");
+                        enabled: !root.busy;
+                        clicked => { if (!root.busy) { root.mismatch-reported = false; root.check(true); } }
+                    }
+                }
             }
             if root.can-compare && root.peer-check-hint && !root.checked: ContactPeerHint {
                 contact-name: root.name;

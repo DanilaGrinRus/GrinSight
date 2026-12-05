@@ -867,7 +867,7 @@ fn conversation_compares_in_place_and_reports_the_phrase_result() -> Result<(), 
         app.on_contact_check(move |_| report.set(true));
 
         show_phase(0, true, false);
-        button(&app, "Compare the check code")?.invoke_accessible_default_action();
+        button(&app, "identity confirmed")?.invoke_accessible_default_action();
         assert_eq!(&*compared.borrow(), &[1]);
         assert_eq!(app.get_sheet(), 0);
         assert_eq!(app.get_page(), page);
@@ -880,12 +880,16 @@ fn conversation_compares_in_place_and_reports_the_phrase_result() -> Result<(), 
         assert_eq!(&*compared.borrow(), &[1]);
 
         show_phase(2, false, false);
-        let status = "keys agree · check code not compared";
-        assert!(ElementHandle::find_by_accessible_label(&app, status)
-            .any(|element| element.accessible_role() == Some(AccessibleRole::Text)));
-        assert!(!ElementHandle::find_by_accessible_label(&app, "✓ check code compared").any(|_| true));
-        button(&app, "Compare the check code")?.invoke_accessible_default_action();
+        // 0.5.2: the shield tells that the details matched, and the wallet
+        // offers to confirm the automatic check in one step
+        let status = "details match · confirm it";
+        assert!(!ElementHandle::find_by_accessible_label(&app, "✓ identity confirmed").any(|_| true));
+        button(&app, status)?.invoke_accessible_default_action();
         assert_eq!(&*compared.borrow(), &[1, 1]);
+        button(&app, "Confirm…")?.invoke_accessible_default_action();
+        assert_eq!(&*compared.borrow(), &[1, 1, 1]);
+        button(&app, "Later")?.invoke_accessible_default_action();
+        assert!(button(&app, "Confirm…").is_err());
         assert!(!edited.get());
 
         show_phase(3, false, false);
