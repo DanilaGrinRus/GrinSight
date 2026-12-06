@@ -1,6 +1,6 @@
 // The conversation with a contact, the list of all payments, and the
 // windows for the password and the words.
-import { Theme, Device, Settings, Words } from "theme.slint";
+import { Theme, Device, Settings, Words, Glaux } from "theme.slint";
 import { WordPad, WordSlot } from "word-pad.slint";
 import { Card, Btn, Choice, Chip, Heading, Muted, Logo, Ground, Ask, Explained, Icons, Icon, IconBtn, MenuItem, BtnKind, Segment, FilterChips, FilterChip, Stepper, ContactPeerHint, OpCancelLine } from "parts.slint";
 import { Field, Sheet, TextBox, PasswordAdvice, NetworkTabs, WalletCheckBox } from "flows.slint";
@@ -17,6 +17,7 @@ export struct ChatLine {
     warn: bool,
     // O75: 0 a message, 1 a payment to the contact (`text` says it, `state`
     // where it is), 2 the day the lines below it are of
+    // 0.5.2: 3 an invitation to a direct GlauxMail channel (`text` is the invitation)
     kind: int,
 }
 
@@ -229,6 +230,35 @@ export component ChatBox inherits VerticalLayout {
                                 spacing: 2px;
                                 Text { text: l.text; color: Theme.text; font-size: 13px; font-weight: 600; }
                                 if l.state != "": Text { text: l.state; color: l.warn ? Theme.warn : Theme.muted; font-size: 12px; }
+                            }
+                        }
+                    }
+                    // 0.5.2: an invitation to a direct channel, sent as a message
+                    if l.kind == 3: Rectangle {
+                        max-width: list.width * 0.9;
+                        border-radius: Theme.corner(12px);
+                        border-width: 1px;
+                        border-color: Theme.line;
+                        background: Theme.bg;
+                        VerticalLayout {
+                            padding: 10px;
+                            padding-left: 12px;
+                            padding-right: 12px;
+                            spacing: 6px;
+                            Text { text: l.mine ? @tr("You offered a direct GlauxMail channel") : @tr("Contact offers a direct channel"); color: Theme.text; font-size: 13px; font-weight: 600; wrap: word-wrap; }
+                            Text {
+                                text: l.mine ? @tr("When the contact accepts it and sends an invitation back, it appears here.")
+                                    : Glaux.available ? @tr("Without Tor and relays: your two wallets connect to each other.")
+                                    : @tr("Open this conversation in the main window to answer.");
+                                color: Theme.muted;
+                                font-size: 12px;
+                                wrap: word-wrap;
+                            }
+                            HorizontalLayout {
+                                spacing: 8px;
+                                alignment: start;
+                                if !l.mine && Glaux.available: Btn { size: S; kind: tonal; text: @tr("Review…"); min-width: 0px; clicked => { Glaux.offer-seen(l.text); } }
+                                VerticalLayout { alignment: center; Text { text: l.state != "" ? l.when + " · " + l.state : l.when; color: l.warn ? Theme.warn : Theme.muted; font-size: 12px; } }
                             }
                         }
                     }
@@ -507,6 +537,7 @@ export component ChatPage inherits Rectangle {
                 }
                 VerticalLayout { alignment: center; Btn { kind: tonal; text: root.small ? "GRIN" : @tr("Send GRIN"); accessible-label: @tr("Send GRIN"); clicked => { root.pay(); } } }
                 if !root.compact: VerticalLayout { alignment: center; Btn { text: @tr("Ask for GRIN"); clicked => { root.ask(); } } }
+                if !root.apart && Glaux.available && root.width >= 1080px: VerticalLayout { alignment: center; Btn { text: @tr("Direct channel"); clicked => { Glaux.channel-open(); } } }
                 if !root.compact: VerticalLayout { alignment: center; ContactCheckAction { phrase: root.phrase; checked: root.checked; compare => { root.compare(); } } }
                 if !root.apart: VerticalLayout { alignment: center; IconBtn { sign: Icons.more; says: @tr("More"); clicked => { menu.show(); } } }
                 if !root.apart: VerticalLayout {
@@ -529,6 +560,7 @@ export component ChatPage inherits Rectangle {
                         MenuItem { sign: Icons.ask; text: @tr("Ask for GRIN"); clicked => { root.ask(); } }
                         if root.phrase != 1: MenuItem { sign: Icons.shield; text: @tr("Compare the check code"); clicked => { menu.close(); root.compare(); } }
                         MenuItem { sign: Icons.edit; text: @tr("Change the contact's details"); clicked => { root.edit(); } }
+                        if Glaux.available: MenuItem { sign: Icons.relay; text: @tr("Direct channel…"); clicked => { menu.close(); Glaux.channel-open(); } }
                         Rectangle { height: 1px; background: Theme.line; }
                         MenuItem { sign: Icons.trash; text: @tr("Delete the contact…"); danger: true; clicked => { root.remove(); } }
                     }

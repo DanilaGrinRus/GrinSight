@@ -2805,6 +2805,7 @@ component ConversationCard inherits Card {
                         MenuItem { sign: Icons.ask; text: @tr("Ask for GRIN"); clicked => { InvoiceFor.name = root.chat-name; InvoiceFor.choose-current(); root.open(4); } }
                         if root.current.phrase != 1: MenuItem { sign: Icons.shield; text: @tr("Compare the check code"); clicked => { menu.close(); root.compare(root.picked); } }
                         MenuItem { sign: Icons.edit; text: @tr("Change the contact's details"); clicked => { root.edit(root.picked); } }
+                        if Glaux.available: MenuItem { sign: Icons.relay; text: @tr("Direct channel…"); clicked => { menu.close(); Glaux.channel-open(); } }
                         Rectangle { height: 1px; background: Theme.line; }
                         MenuItem { sign: Icons.close; text: @tr("Clear the conversation…"); clicked => { menu.close(); root.ask-clear(root.picked); } }
                         MenuItem { sign: Icons.trash; text: @tr("Delete the contact…"); danger: true; clicked => { root.ask-remove(root.picked); } }
@@ -2906,109 +2907,135 @@ component GlauxSheet inherits Sheet {
     property <bool> reviewed: root.peer-invite == Glaux.reviewed-invite && Glaux.check-code != "" && Glaux.reviewed-endpoint != "";
     changed added => { root.peer-name = ""; root.peer-invite = ""; }
     Muted { text: @tr("A direct connection between two wallets, without Tor or relays: your contact sees your IP address. The wallet finds an address your contact can reach and opens a port on your router if it allows that. Both wallets must be unlocked and online; locking the wallet closes the listener."); wrap: word-wrap; }
-    Text { text: !Glaux.known ? @tr("GlauxMail is unavailable") + " · " + @tr("Listener state unknown") : Glaux.enabled ? @tr("Listening") + (Glaux.auto ? "" : " · " + Glaux.listen) : @tr("Listener off"); color: !Glaux.known ? Theme.warn : Glaux.enabled ? Theme.state-ok : Theme.muted; wrap: word-wrap; }
-    if Glaux.enabled && Glaux.auto: Muted {
-        text: Glaux.reach == "searching" ? @tr("Looking for an address your contact can reach…")
-            : Glaux.reach == "public" ? @tr("Your address is open to contacts") + ": " + Glaux.advertise
-            : Glaux.reach == "router" ? @tr("Your router opened a port") + ": " + Glaux.advertise
-            : Glaux.reach == "ipv6" ? @tr("Public IPv6 address") + ": " + Glaux.advertise + ". " + @tr("Your router may still block calls from outside: try it with a contact.")
-            : Glaux.reach == "local" ? @tr("Only your local network") + ": " + Glaux.advertise + ". " + @tr("Contacts outside your network cannot reach you: allow UPnP or NAT-PMP on your router, or set the address by hand.")
-            : @tr("No address found. Set the address by hand.");
-        color: (Glaux.reach == "public" || Glaux.reach == "router") ? Theme.state-ok : Glaux.reach == "searching" ? Theme.muted : Theme.warn;
-        wrap: word-wrap;
-    }
-    if Glaux.enabled && Glaux.auto && Glaux.also != "": Muted {
-        text: @tr("Also in the invitation") + ": " + Glaux.also; wrap: word-wrap;
-    }
-    if Glaux.enabled && Glaux.auto: Muted {
-        text: @tr("Contacts in the same local network are found by themselves."); wrap: word-wrap;
-    }
-    if Glaux.enabled && Glaux.auto && Glaux.punch != "" && Glaux.punch != "off": Muted {
-        text: Glaux.punch == "ready" ? @tr("NAT punching is ready: when no address answers, the wallets agree over Nostr and connect directly over UDP") + " (" + Glaux.outside-udp + ")."
-            : Glaux.punch == "no_contacts" ? @tr("NAT punching is ready for contacts whose invitation was made by version 0.5.1 or later.")
-            : Glaux.punch == "no_signal" ? @tr("NAT punching waits for the Nostr connection.")
-            : Glaux.punch == "no_stun" ? @tr("No STUN server answered, so NAT punching is not available now.")
-            : @tr("NAT punching needs Nostr, which is switched off.");
-        color: Glaux.punch == "ready" || Glaux.punch == "no_contacts" ? Theme.muted : Theme.warn;
-        wrap: word-wrap;
-    }
-    if Glaux.enabled && Glaux.auto && Glaux.carrier-nat: Muted {
-        text: @tr("Your provider shares one outside address among many customers, so a port on your router does not help.");
-        color: Theme.warn; wrap: word-wrap;
-    }
-    if Glaux.inbox-issue == "inbox_read_retry": Muted { text: @tr("GlauxMail could not read an inbox file. It will retry."); color: Theme.warn; wrap: word-wrap; }
-    if Glaux.damaged-inbox: VerticalLayout {
-        spacing: 4px;
-        Muted { text: @tr("Some inbox files could not be verified. Archiving keeps a copy outside the delivery queue."); color: Theme.warn; wrap: word-wrap; }
-        Btn { text: @tr("Archive damaged messages"); clicked => { if (!Glaux.busy) { Glaux.archive-damaged(); } } }
-    }
-    if Glaux.problem != "" && Glaux.inbox-issue == "": Muted { text: Glaux.problem; color: Theme.warn; wrap: word-wrap; }
-    if Glaux.known && !Glaux.enabled: Btn { kind: primary; size: L; text: @tr("Enable listener"); clicked => { if (!Glaux.busy) { Glaux.configure(true, root.by-hand ? root.listen : "", root.by-hand ? root.advertised : ""); } } }
-    if !Glaux.known || Glaux.enabled: Btn { text: @tr("Stop listener"); clicked => { if (!Glaux.busy) { Glaux.configure(false, Glaux.auto ? "" : Glaux.listen, Glaux.auto ? "" : Glaux.advertise); } } }
-    if Glaux.known: ToggleChip {
-        text: @tr("Set the address by hand");
-        selected: root.by-hand;
-        min-width: 0px;
-        clicked => {
-            root.by-hand = !root.by-hand;
-            // Back to finding the address itself while it runs.
-            if (!root.by-hand && Glaux.enabled && !Glaux.auto && !Glaux.busy) { Glaux.configure(true, "", ""); }
+    // 0.5.2: three steps instead of one long page
+    property <int> step: 1;
+    init => { root.step = Glaux.enabled ? 2 : 1; }
+    Muted { text: @tr("Simpler: open a conversation with the contact and choose “Direct channel” — the wallets exchange invitations themselves. Here the same is done by hand, in three steps."); wrap: word-wrap; }
+    Segmented {
+        Row {
+            Segment { text: @tr("1 · Reception"); selected: root.step == 1; clicked => { root.step = 1; } }
+            Segment { text: Device.phone ? @tr("2 · Mine") : @tr("2 · My invitation"); selected: root.step == 2; clicked => { root.step = 2; } }
+            Segment { text: Device.phone ? @tr("3 · Contact’s") : @tr("3 · Contact’s invitation"); selected: root.step == 3; clicked => { root.step = 3; } }
         }
     }
-    if root.by-hand: Field { label: @tr("Listen address (numeric IP:port)"); hint: "0.0.0.0:3418"; text <=> root.listen; }
-    if root.by-hand: Field { label: @tr("Invitation address (required for a wildcard listen address)"); hint: "203.0.113.5:3418"; text <=> root.advertised; }
-    if root.by-hand && Glaux.enabled: Btn { kind: primary; text: @tr("Apply listener settings"); clicked => { if (!Glaux.busy) { Glaux.configure(true, root.listen, root.advertised); } } }
-    if root.by-hand: Field { label: @tr("Your STUN servers, host:port, comma-separated (empty: public ones)"); hint: "stun.example.org:3478"; text <=> root.stun-servers; }
-    if root.by-hand: Btn { text: @tr("Save STUN servers"); clicked => { if (!Glaux.busy) { Glaux.save-stun(root.stun-servers); } } }
-    if Settings.by-hand && Glaux.enabled: Btn { text: @tr("Allow delivery to contacts"); clicked => { Settings.by-hand = false; Settings.save(); } }
-    if Glaux.enabled: VerticalLayout {
-        spacing: 6px;
-        Muted { text: @tr("Invitation validity"); wrap: word-wrap; }
-        Segmented {
-            Row {
-                Segment { text: @tr("1 day"); selected: root.invite-days == 1; clicked => { root.invite-days = 1; } }
-                Segment { text: @tr("7 days"); selected: root.invite-days == 7; clicked => { root.invite-days = 7; } }
-                Segment { text: @tr("30 days"); selected: root.invite-days == 30; clicked => { root.invite-days = 30; } }
+    if root.step == 1: VerticalLayout {
+        spacing: 10px;
+        Muted { text: @tr("Turn on reception: your wallet starts answering at an address of this computer."); wrap: word-wrap; }
+        Text { text: !Glaux.known ? @tr("GlauxMail is unavailable") + " · " + @tr("Listener state unknown") : Glaux.enabled ? @tr("Listening") + (Glaux.auto ? "" : " · " + Glaux.listen) : @tr("Listener off"); color: !Glaux.known ? Theme.warn : Glaux.enabled ? Theme.state-ok : Theme.muted; wrap: word-wrap; }
+        if Glaux.enabled && Glaux.auto: Muted {
+            text: Glaux.reach == "searching" ? @tr("Looking for an address your contact can reach…")
+                : Glaux.reach == "public" ? @tr("Your address is open to contacts") + ": " + Glaux.advertise
+                : Glaux.reach == "router" ? @tr("Your router opened a port") + ": " + Glaux.advertise
+                : Glaux.reach == "ipv6" ? @tr("Public IPv6 address") + ": " + Glaux.advertise + ". " + @tr("Your router may still block calls from outside: try it with a contact.")
+                : Glaux.reach == "local" ? @tr("Only your local network") + ": " + Glaux.advertise + ". " + @tr("Contacts outside your network cannot reach you: allow UPnP or NAT-PMP on your router, or set the address by hand.")
+                : @tr("No address found. Set the address by hand.");
+            color: (Glaux.reach == "public" || Glaux.reach == "router") ? Theme.state-ok : Glaux.reach == "searching" ? Theme.muted : Theme.warn;
+            wrap: word-wrap;
+        }
+        if Glaux.enabled && Glaux.auto && Glaux.also != "": Muted {
+            text: @tr("Also in the invitation") + ": " + Glaux.also; wrap: word-wrap;
+        }
+        if Glaux.enabled && Glaux.auto: Muted {
+            text: @tr("Contacts in the same local network are found by themselves."); wrap: word-wrap;
+        }
+        if Glaux.enabled && Glaux.auto && Glaux.punch != "" && Glaux.punch != "off": Muted {
+            text: Glaux.punch == "ready" ? @tr("NAT punching is ready: when no address answers, the wallets agree over Nostr and connect directly over UDP") + " (" + Glaux.outside-udp + ")."
+                : Glaux.punch == "no_contacts" ? @tr("NAT punching is ready for contacts whose invitation was made by version 0.5.1 or later.")
+                : Glaux.punch == "no_signal" ? @tr("NAT punching waits for the Nostr connection.")
+                : Glaux.punch == "no_stun" ? @tr("No STUN server answered, so NAT punching is not available now.")
+                : @tr("NAT punching needs Nostr, which is switched off.");
+            color: Glaux.punch == "ready" || Glaux.punch == "no_contacts" ? Theme.muted : Theme.warn;
+            wrap: word-wrap;
+        }
+        if Glaux.enabled && Glaux.auto && Glaux.carrier-nat: Muted {
+            text: @tr("Your provider shares one outside address among many customers, so a port on your router does not help.");
+            color: Theme.warn; wrap: word-wrap;
+        }
+        if Glaux.inbox-issue == "inbox_read_retry": Muted { text: @tr("GlauxMail could not read an inbox file. It will retry."); color: Theme.warn; wrap: word-wrap; }
+        if Glaux.damaged-inbox: VerticalLayout {
+            spacing: 4px;
+            Muted { text: @tr("Some inbox files could not be verified. Archiving keeps a copy outside the delivery queue."); color: Theme.warn; wrap: word-wrap; }
+            Btn { text: @tr("Archive damaged messages"); clicked => { if (!Glaux.busy) { Glaux.archive-damaged(); } } }
+        }
+        if Glaux.problem != "" && Glaux.inbox-issue == "": Muted { text: Glaux.problem; color: Theme.warn; wrap: word-wrap; }
+        if Glaux.known && !Glaux.enabled: Btn { kind: primary; size: L; text: @tr("Enable listener"); clicked => { if (!Glaux.busy) { Glaux.configure(true, root.by-hand ? root.listen : "", root.by-hand ? root.advertised : ""); } } }
+        if !Glaux.known || Glaux.enabled: Btn { text: @tr("Stop listener"); clicked => { if (!Glaux.busy) { Glaux.configure(false, Glaux.auto ? "" : Glaux.listen, Glaux.auto ? "" : Glaux.advertise); } } }
+        if Glaux.known: ToggleChip {
+            text: @tr("Set the address by hand");
+            selected: root.by-hand;
+            min-width: 0px;
+            clicked => {
+                root.by-hand = !root.by-hand;
+                // Back to finding the address itself while it runs.
+                if (!root.by-hand && Glaux.enabled && !Glaux.auto && !Glaux.busy) { Glaux.configure(true, "", ""); }
             }
         }
+        if root.by-hand: Field { label: @tr("Listen address (numeric IP:port)"); hint: "0.0.0.0:3418"; text <=> root.listen; }
+        if root.by-hand: Field { label: @tr("Invitation address (required for a wildcard listen address)"); hint: "203.0.113.5:3418"; text <=> root.advertised; }
+        if root.by-hand && Glaux.enabled: Btn { kind: primary; text: @tr("Apply listener settings"); clicked => { if (!Glaux.busy) { Glaux.configure(true, root.listen, root.advertised); } } }
+        if root.by-hand: Field { label: @tr("Your STUN servers, host:port, comma-separated (empty: public ones)"); hint: "stun.example.org:3478"; text <=> root.stun-servers; }
+        if root.by-hand: Btn { text: @tr("Save STUN servers"); clicked => { if (!Glaux.busy) { Glaux.save-stun(root.stun-servers); } } }
+        if Settings.by-hand && Glaux.enabled: Btn { text: @tr("Allow delivery to contacts"); clicked => { Settings.by-hand = false; Settings.save(); } }
+        if Glaux.enabled: Btn { kind: primary; text: @tr("Next: my invitation"); min-width: 0px; clicked => { root.step = 2; } }
+    }
+    if root.step == 2: VerticalLayout {
+        spacing: 10px;
+        Muted { text: @tr("Make an invitation and pass it to the contact any way you like. It holds the address of your computer."); wrap: word-wrap; }
+        if !Glaux.enabled: Muted { text: @tr("Reception is off: turn it on in step 1 first."); color: Theme.warn; wrap: word-wrap; }
+        if Glaux.enabled: VerticalLayout {
+            spacing: 6px;
+            Muted { text: @tr("Invitation validity"); wrap: word-wrap; }
+            Segmented {
+                Row {
+                    Segment { text: @tr("1 day"); selected: root.invite-days == 1; clicked => { root.invite-days = 1; } }
+                    Segment { text: @tr("7 days"); selected: root.invite-days == 7; clicked => { root.invite-days = 7; } }
+                    Segment { text: @tr("30 days"); selected: root.invite-days == 30; clicked => { root.invite-days = 30; } }
+                }
+            }
+            Btn {
+                text: @tr("Create invitation");
+                enabled: !Glaux.busy;
+                min-width: 0px;
+                clicked => { Glaux.issue(root.invite-days); }
+            }
+        }
+        if Glaux.invite != "": TextBox { label: @tr("Your invitation"); read-only: true; text: Glaux.invite; box-height: 58px; }
+        if Glaux.invite != "" && Glaux.invite-expiry != "": Muted { text: @tr("Expires") + ": " + Glaux.invite-expiry + " UTC"; wrap: word-wrap; }
         Btn {
-            text: @tr("Create invitation");
-            enabled: !Glaux.busy;
+            text: @tr("My invitations");
             min-width: 0px;
-            clicked => { Glaux.issue(root.invite-days); }
+            enabled: !Glaux.busy;
+            clicked => {
+                root.listing-invitations = !root.listing-invitations;
+                if root.listing-invitations { Glaux.list-invitations(); }
+            }
         }
-    }
-    if Glaux.invite != "": TextBox { label: @tr("Your invitation"); read-only: true; text: Glaux.invite; box-height: 58px; }
-    if Glaux.invite != "" && Glaux.invite-expiry != "": Muted { text: @tr("Expires") + ": " + Glaux.invite-expiry + " UTC"; wrap: word-wrap; }
-    Btn {
-        text: @tr("My invitations");
-        min-width: 0px;
-        enabled: !Glaux.busy;
-        clicked => {
-            root.listing-invitations = !root.listing-invitations;
-            if root.listing-invitations { Glaux.list-invitations(); }
+        if root.listing-invitations: VerticalLayout {
+            spacing: 5px;
+            if Glaux.invitations.length == 0 && !Glaux.busy: Muted { text: @tr("No invitations to show."); wrap: word-wrap; }
+            for item in Glaux.invitations: Muted { text: item; wrap: word-wrap; }
         }
+        Btn { text: @tr("Next: contact’s invitation"); min-width: 0px; clicked => { root.step = 3; } }
     }
-    if root.listing-invitations: VerticalLayout {
-        spacing: 5px;
-        if Glaux.invitations.length == 0 && !Glaux.busy: Muted { text: @tr("No invitations to show."); wrap: word-wrap; }
-        for item in Glaux.invitations: Muted { text: item; wrap: word-wrap; }
+    if root.step == 3: VerticalLayout {
+        spacing: 10px;
+        Muted { text: @tr("Paste the invitation your contact sent you, check it and save. After that you can write and pay each other directly."); wrap: word-wrap; }
+        Field { label: @tr("Contact name"); text <=> root.peer-name; }
+        TextBox { label: @tr("Contact invitation"); text <=> root.peer-invite; box-height: 58px; }
+        Btn { text: @tr("Check invitation"); clicked => { if (!Glaux.busy) { Glaux.preview(root.peer-invite); } } }
+        if root.reviewed && Glaux.previous-endpoint != "": Muted {
+            text: @tr("Saved contact address") + ": " + Glaux.previous-endpoint; wrap: word-wrap;
+        }
+        if root.reviewed: Muted {
+            text: @tr("Address in the signed invitation") + ": " + Glaux.reviewed-endpoint; wrap: word-wrap;
+        }
+        if root.reviewed && Glaux.reviewed-without-expiry: Muted { text: @tr("No expiration"); wrap: word-wrap; }
+        if root.reviewed: Muted {
+            text: @tr("Compare this code with your contact using a separate channel before saving.") + " " + Glaux.check-code;
+            wrap: word-wrap;
+        }
+        if root.reviewed: Btn { text: @tr("Save GlauxMail contact"); clicked => { if (!Glaux.busy) { Glaux.add(root.peer-invite, root.peer-name); } } }
     }
-    Field { label: @tr("Contact name"); text <=> root.peer-name; }
-    TextBox { label: @tr("Contact invitation"); text <=> root.peer-invite; box-height: 58px; }
-    Btn { text: @tr("Check invitation"); clicked => { if (!Glaux.busy) { Glaux.preview(root.peer-invite); } } }
-    if root.reviewed && Glaux.previous-endpoint != "": Muted {
-        text: @tr("Saved contact address") + ": " + Glaux.previous-endpoint; wrap: word-wrap;
-    }
-    if root.reviewed: Muted {
-        text: @tr("Address in the signed invitation") + ": " + Glaux.reviewed-endpoint; wrap: word-wrap;
-    }
-    if root.reviewed && Glaux.reviewed-without-expiry: Muted { text: @tr("No expiration"); wrap: word-wrap; }
-    if root.reviewed: Muted {
-        text: @tr("Compare this code with your contact using a separate channel before saving.") + " " + Glaux.check-code;
-        wrap: word-wrap;
-    }
-    if root.reviewed: Btn { text: @tr("Save GlauxMail contact"); clicked => { if (!Glaux.busy) { Glaux.add(root.peer-invite, root.peer-name); } } }
     if Glaux.feedback != "": Muted { text: Glaux.feedback; wrap: word-wrap; }
 }
 
@@ -5138,6 +5165,51 @@ export component App inherits Window {
             unpick => { root.outs-unpick(); }
         }
         if (root.page == 1 || root.page == 4) && root.sheet == 18: GlauxSheet { close => { root.sheet = 0; } }
+        // 0.5.2: a direct channel offered from a conversation, and one offered to the owner
+        if (root.page == 1 || root.page == 4) && root.sheet == 0 && Glaux.channel-ask: Sheet {
+            title: @tr("Direct channel");
+            close => { Glaux.channel-ask = false; }
+            Muted { text: @tr("The wallet will send “{}” a GlauxMail invitation as a message of this conversation. When the contact accepts it and sends theirs back, you can write and pay each other directly, without Tor and relays.", Glaux.channel-name); wrap: word-wrap; }
+            if Glaux.enabled && Glaux.advertise != "": Text { text: @tr("The contact will see the address of your computer") + ": " + Glaux.advertise; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
+            if Glaux.enabled && Glaux.advertise == "": Muted { text: @tr("The wallet is still looking for an address your contact can reach. Try again in a few seconds."); wrap: word-wrap; }
+            if !Glaux.enabled: Text { text: @tr("GlauxMail reception is off. Turn it on first: the invitation holds the address at which your wallet answers."); color: Theme.warn; font-size: 14px; wrap: word-wrap; }
+            if Glaux.channel-note != "": Text { text: Glaux.channel-note; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                if Glaux.enabled: Btn { kind: primary; text: @tr("Send invitation"); min-width: 0px; enabled: Glaux.advertise != "" && !Glaux.busy; clicked => { Glaux.channel-send(); } }
+                if !Glaux.enabled: Btn { kind: primary; text: @tr("GlauxMail settings"); min-width: 0px; clicked => { Glaux.channel-ask = false; Glaux.open(); } }
+                Btn { text: @tr("Cancel"); min-width: 0px; clicked => { Glaux.channel-ask = false; } }
+            }
+        }
+        if (root.page == 1 || root.page == 4) && root.sheet == 0 && Glaux.offer-invite != "": Sheet {
+            title: @tr("Direct channel");
+            close => { Glaux.offer-invite = ""; }
+            Muted { text: @tr("“{}” offers a direct GlauxMail channel: messages and payments go between your two wallets, without Tor and relays.", Glaux.offer-name); wrap: word-wrap; }
+            if Glaux.busy && Glaux.offer-endpoint == "": Muted { text: @tr("Checking the invitation…"); wrap: word-wrap; }
+            if Glaux.offer-endpoint != "": Muted { text: @tr("Address in the signed invitation") + ": " + Glaux.offer-endpoint; wrap: word-wrap; }
+            if Glaux.offer-endpoint != "": Muted {
+                text: Glaux.offer-known ? @tr("This updates your GlauxMail contact “{}”.", Glaux.offer-save-name) : @tr("It will be saved as a separate contact “{}”.", Glaux.offer-save-name);
+                wrap: word-wrap;
+            }
+            if Glaux.offer-endpoint != "" && Glaux.enabled && Glaux.advertise != "": Choice {
+                text: @tr("Send my invitation back: the contact will see the address of my computer") + " (" + Glaux.advertise + ")";
+                chosen: Glaux.offer-reply;
+                clicked => { Glaux.offer-reply = !Glaux.offer-reply; }
+            }
+            if Glaux.offer-endpoint != "" && !(Glaux.enabled && Glaux.advertise != ""): Muted {
+                text: @tr("Your GlauxMail reception is off, so your invitation is not sent back. The channel works when both wallets listen: turn reception on in GlauxMail and choose “Direct channel” in this conversation.");
+                color: Theme.warn;
+                wrap: word-wrap;
+            }
+            if Glaux.offer-note != "": Text { text: Glaux.offer-note; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                Btn { kind: primary; text: @tr("Accept"); min-width: 0px; enabled: Glaux.offer-endpoint != "" && !Glaux.busy; clicked => { Glaux.offer-accept(Glaux.offer-reply && Glaux.enabled && Glaux.advertise != ""); } }
+                Btn { text: @tr("Not now"); min-width: 0px; clicked => { Glaux.offer-invite = ""; } }
+            }
+        }
         if root.page == 1 && root.sheet == 19: problems-sheet := Sheet {
             property <bool> report-open;
             // 0.5.1G: Logs, beside the report

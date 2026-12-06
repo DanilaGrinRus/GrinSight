@@ -333,4 +333,23 @@ export global Glaux {
     callback add(string, string);
     callback issue(int);
     callback list-invitations();
+    // 0.5.2: a direct channel through a conversation. The owner offers one
+    // (`channel-*`): the wallet sends its invitation as a message. One that
+    // came as a message is reviewed (`offer-*`) and can be answered with the
+    // owner's own.
+    in-out property <bool> channel-ask;
+    in-out property <string> channel-name;
+    in-out property <string> channel-note;
+    callback channel-open();
+    callback channel-send();
+    in-out property <string> offer-invite;
+    in-out property <string> offer-name;
+    in-out property <string> offer-key;
+    in-out property <string> offer-endpoint;
+    in-out property <bool> offer-known;
+    in-out property <string> offer-save-name;
+    in-out property <bool> offer-reply;
+    in-out property <string> offer-note;
+    callback offer-seen(string);
+    callback offer-accept(bool);
 }

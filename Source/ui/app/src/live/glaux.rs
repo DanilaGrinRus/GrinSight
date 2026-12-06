@@ -1,4 +1,4 @@
-use super::{client, foreign_line, json, refresh, say, spawn, tr, App, ComponentHandle, ContactRec, Value, QUICK, SIGN};
+use super::{client, foreign_line, json, refresh, say, spawn, tr, with, App, ComponentHandle, ContactRec, Value, NAME_CHARS, QUICK, SIGN};
 use crate::ui::{Glaux, Settings};
 use std::net::SocketAddr;
 
@@ -169,6 +169,9 @@ pub(super) fn clear(app: &App) {
     g.set_invite_expiry("".into());
     clear_review(app);
     g.set_feedback("".into());
+    g.set_channel_ask(false);
+    g.set_channel_note("".into());
+    clear_offer(app);
 }
 
 pub(super) fn can_deliver(app: &App, c: &ContactRec) -> bool {
@@ -255,7 +258,43 @@ fn error_message(error: &super::CallError) -> String {
                 "This contact’s encryption key changed. The wallet kept the saved key.",
                 "Ключ шифрования контакта изменился. Кошелёк сохранил прежний ключ.",
             ),
-            _ => return say(error),
+            // 0.5.2: every refusal of GlauxMail says why
+            "Enable the GlauxMail listener and set an invitation address" => tr(
+                "Turn on GlauxMail reception first: an invitation holds the address at which your wallet answers.",
+                "Сначала включите приём GlauxMail: в приглашении указан адрес, по которому отвечает ваш кошелёк.",
+            ),
+            "Set a listener address and a reachable invitation address" => tr(
+                "Give the listen address as IP:port and an invitation address your contact can reach.",
+                "Укажите адрес приёма в виде IP:порт и адрес для приглашения, до которого дозвонится контакт.",
+            ),
+            "GlauxMail needs permission to use a direct connection" => tr(
+                "GlauxMail needs your permission for a direct connection: turn on reception in the GlauxMail window.",
+                "GlauxMail нужно ваше разрешение на прямое соединение: включите приём в окне GlauxMail.",
+            ),
+            "Could not save GlauxMail settings" | "Could not open GlauxMail settings" | "Invalid GlauxMail settings" => tr(
+                "The GlauxMail settings file could not be read or saved. Check that the wallet’s folder can be written to.",
+                "Файл настроек GlauxMail не удалось прочитать или сохранить. Проверьте, что в папку кошелька можно писать.",
+            ),
+            "The GlauxMail encryption key is already used by another contact" => tr(
+                "This invitation’s encryption key already belongs to another of your contacts.",
+                "Ключ шифрования из этого приглашения уже принадлежит другому вашему контакту.",
+            ),
+            "Ask the contact for a new signed GlauxMail invitation" => tr(
+                "Ask your contact for a new signed GlauxMail invitation (glaux3).",
+                "Попросите у контакта новое подписанное приглашение GlauxMail (glaux3).",
+            ),
+            "Choose an invitation lifetime of 1, 7 or 30 days" => tr(
+                "Choose an invitation lifetime of 1, 7 or 30 days.",
+                "Выберите срок приглашения: 1, 7 или 30 дней.",
+            ),
+            _ => {
+                let said = say(error);
+                let shown = foreign_line(message, 160);
+                if said == tr("The wallet refused", "Кошелёк отказал") && !shown.text.is_empty() {
+                    return crate::fill(tr("GlauxMail refused: {}", "GlauxMail отказал: {}"), &[&shown.text]);
+                }
+                return said;
+            }
         };
         return detail.into();
     }
@@ -288,6 +327,7 @@ pub(super) fn wire(app: &App) {
     let g = app.global::<Glaux>();
     clear(app);
     g.set_available(true);
+    wire_channel(app);
     let weak = app.as_weak();
     g.on_open(move || {
         let Some(app) = weak.upgrade() else { return };
@@ -538,6 +578,194 @@ pub(super) fn wire(app: &App) {
     });
 }
 
+const EXISTING: &str = "Edit the existing GlauxMail contact to update its invitation";
+
+fn clear_offer(app: &App) {
+    let g = app.global::<Glaux>();
+    g.set_offer_invite("".into());
+    g.set_offer_name("".into());
+    g.set_offer_key("".into());
+    g.set_offer_endpoint("".into());
+    g.set_offer_known(false);
+    g.set_offer_save_name("".into());
+    g.set_offer_reply(false);
+    g.set_offer_note("".into());
+}
+
+/// The name a direct contact is saved under beside the Nostr contact it came from.
+fn direct_name(name: &str) -> String {
+    const MARK: &str = " · GlauxMail";
+    let room = NAME_CHARS.saturating_sub(MARK.chars().count());
+    let mut out: String = name.trim().chars().take(room).collect();
+    out.push_str(MARK);
+    out
+}
+
+/// A fresh invitation of the owner, as the wallet made and signed it.
+fn fresh_invite(c: &super::Client) -> Result<String, super::CallError> {
+    let reply = c.call("host.glaux.issue", json!({ "days": 7 }), QUICK)?;
+    match reply.get("invite").and_then(Value::as_str) {
+        Some(card) if (card.starts_with("glaux3:") || card.starts_with("glaux4:")) && signed_invite(card) => Ok(card.to_owned()),
+        _ => Err(super::CallError::Gone),
+    }
+}
+
+/// 0.5.2: a direct channel through a conversation. The owner's invitation
+/// goes as an ordinary message; one that came so is checked by the wallet
+/// and saved on the owner's word, and can be answered with the owner's own.
+fn wire_channel(app: &App) {
+    let g = app.global::<Glaux>();
+    let weak = app.as_weak();
+    g.on_channel_open(move || {
+        let Some(app) = weak.upgrade() else { return };
+        let g = app.global::<Glaux>();
+        if !g.get_available() { return; }
+        let Some(contact) = with(|f| f.chat.clone().and_then(|key| f.contacts.iter().find(|c| c.key == key).cloned())) else { return };
+        if contact.glaux {
+            // already a direct contact: its invitation is renewed in the GlauxMail window
+            open(&app, Some(&contact));
+            return;
+        }
+        g.set_channel_name(contact.shown.as_str().into());
+        g.set_channel_note("".into());
+        g.set_channel_ask(true);
+        refresh(&app);
+    });
+    let weak = app.as_weak();
+    g.on_channel_send(move || {
+        let Some(app) = weak.upgrade() else { return };
+        let g = app.global::<Glaux>();
+        if !g.get_enabled() || g.get_busy() || !g.get_channel_ask() { return; }
+        let Some(key) = with(|f| f.chat.clone()) else { return };
+        let Some(c) = client() else { return };
+        g.set_busy(true);
+        g.set_channel_note("".into());
+        spawn(
+            &app,
+            move || {
+                let card = fresh_invite(&c)?;
+                c.call("paycore.messages.send", json!({ "key": key, "text": card }), QUICK)
+            },
+            |app, result| {
+                let g = app.global::<Glaux>();
+                g.set_busy(false);
+                match result {
+                    Ok(_) => g.set_channel_ask(false),
+                    Err(super::CallError::Gone) => g.set_channel_note(tr("Invitation could not be verified.", "Приглашение не удалось проверить.").into()),
+                    Err(e) => g.set_channel_note(error_message(&e).into()),
+                }
+                refresh(app);
+            },
+        );
+    });
+    let weak = app.as_weak();
+    g.on_offer_seen(move |invite| {
+        let Some(app) = weak.upgrade() else { return };
+        let g = app.global::<Glaux>();
+        let invite = invite.trim().to_owned();
+        if !g.get_available() || g.get_busy() || !signed_invite(&invite) { return; }
+        let Some((shown, raw, direct)) = with(|f| {
+            let key = f.chat.clone()?;
+            let c = f.contacts.iter().find(|c| c.key == key)?;
+            let direct: Vec<(String, String)> = f.contacts.iter().filter(|c| c.glaux).map(|c| (c.key.clone(), c.raw_name.clone())).collect();
+            Some((c.shown.clone(), c.raw_name.clone(), direct))
+        }) else { return };
+        let Some(c) = client() else { return };
+        // the owner's invitation already went into this conversation: no second one by itself
+        let answered = slint::Model::iter(&app.get_chat_lines()).any(|l| l.kind == 3 && l.mine);
+        clear_offer(&app);
+        g.set_offer_invite(invite.as_str().into());
+        g.set_offer_name(shown.as_str().into());
+        g.set_offer_reply(!answered);
+        g.set_busy(true);
+        let asked = invite.clone();
+        spawn(
+            &app,
+            move || {
+                let first = c.call("host.glaux.preview", invitation_params(&invite, ""), QUICK);
+                if matches!(&first, Err(super::CallError::Rpc { message, .. }) if message == EXISTING) {
+                    for (key, name) in direct {
+                        if let Ok(reply) = c.call("host.glaux.preview", invitation_params(&invite, &key), QUICK) {
+                            return Ok((reply, key, name));
+                        }
+                    }
+                }
+                first.map(|reply| (reply, String::new(), direct_name(&raw)))
+            },
+            move |app, result| {
+                let g = app.global::<Glaux>();
+                g.set_busy(false);
+                if g.get_offer_invite().as_str() != asked.as_str() { return; }
+                match result {
+                    Ok((reply, expected, name)) => match Review::read(&reply, &expected) {
+                        Some(review) => {
+                            g.set_offer_key(review.key.into());
+                            g.set_offer_endpoint(review.endpoint.into());
+                            g.set_offer_known(!expected.is_empty());
+                            g.set_offer_save_name(foreign_line(&name, NAME_CHARS).text.into());
+                        }
+                        None => g.set_offer_note(tr("Invitation could not be verified.", "Приглашение не удалось проверить.").into()),
+                    },
+                    Err(e) => g.set_offer_note(error_message(&e).into()),
+                }
+            },
+        );
+    });
+    let weak = app.as_weak();
+    g.on_offer_accept(move |reply| {
+        let Some(app) = weak.upgrade() else { return };
+        let g = app.global::<Glaux>();
+        let (invite, key, endpoint) = (g.get_offer_invite().to_string(), g.get_offer_key().to_string(), g.get_offer_endpoint().to_string());
+        if g.get_busy() || !signed_invite(&invite) || key.is_empty() || endpoint.is_empty() { return; }
+        let known = g.get_offer_known();
+        let Some((chat, name)) = with(|f| {
+            let chat = f.chat.clone()?;
+            let name = if known {
+                f.contacts.iter().find(|c| c.key == key)?.raw_name.clone()
+            } else {
+                direct_name(&f.contacts.iter().find(|c| c.key == chat)?.raw_name)
+            };
+            Some((chat, name))
+        }) else { return };
+        let Some(c) = client() else { return };
+        let reply = reply && g.get_enabled();
+        let params = save_params(&invite, if known { key.as_str() } else { "" }, &name, &endpoint);
+        g.set_busy(true);
+        g.set_offer_note("".into());
+        spawn(
+            &app,
+            move || {
+                // saved first: what failed after it is said apart
+                c.call("host.glaux.add", params, QUICK).map_err(|e| (false, e))?;
+                if reply {
+                    let card = fresh_invite(&c).map_err(|e| (true, e))?;
+                    c.call("paycore.messages.send", json!({ "key": chat, "text": card }), QUICK).map_err(|e| (true, e))?;
+                }
+                Ok(())
+            },
+            move |app, result: Result<(), (bool, super::CallError)>| {
+                let g = app.global::<Glaux>();
+                g.set_busy(false);
+                match result {
+                    Ok(()) => {
+                        clear_offer(app);
+                        g.set_added(g.get_added().wrapping_add(1));
+                    }
+                    Err((true, e)) => {
+                        g.set_offer_endpoint("".into());
+                        g.set_offer_note(crate::fill(
+                            tr("The contact is saved, but your invitation was not sent back: {}", "Контакт сохранён, но ваше приглашение в ответ не отправлено: {}"),
+                            &[&error_message(&e)],
+                        ).into());
+                    }
+                    Err((false, e)) => g.set_offer_note(error_message(&e).into()),
+                }
+                refresh(app);
+            },
+        );
+    });
+}
+
 fn invitation_line(value: &Value) -> Option<slint::SharedString> {
     let issued = value.get("issued_at")?.as_u64()?;
     let expires = value.get("expires")?.as_u64()?;
@@ -735,5 +963,18 @@ mod tests {
         );
         assert!(Status::read(json!({"enabled":true,"listen":"invalid"})).is_none());
         assert!(Status::read(json!({"enabled":true,"listen":"127.0.0.1:3418","invite":"abc\ndef"})).is_none());
+    }
+
+    #[test]
+    fn an_invitation_in_a_conversation_is_a_card_and_a_direct_contact_has_a_name_of_its_own() {
+        let invite = format!("glaux4:{}", "A".repeat(80));
+        let line = super::super::chat_line(false, 1, &format!(" {invite}\n"), "", 1, false);
+        assert_eq!(line.kind, 3);
+        assert_eq!(line.text.as_str(), invite);
+        assert_eq!(super::super::chat_line(false, 1, "glaux4: come over", "", 1, false).kind, 0);
+        let name = direct_name(&"я".repeat(200));
+        assert!(name.ends_with(" · GlauxMail"));
+        assert_eq!(name.chars().count(), NAME_CHARS);
+        assert_eq!(direct_name(" Anna "), "Anna · GlauxMail");
     }
 }

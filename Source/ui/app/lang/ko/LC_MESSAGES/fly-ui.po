@@ -6739,3 +6739,137 @@ msgstr "메시지 키가 준비되었습니다. 게시판 주소록에 이름과
 
 msgid "Open the address book"
 msgstr "주소록 열기"
+
+msgid "Simpler: open a conversation with the contact and choose “Direct channel” — the wallets exchange invitations themselves. Here the same is done by hand, in three steps."
+msgstr "더 간단한 방법: 연락처와의 대화를 열고 ‘직접 채널’을 선택하면 지갑끼리 초대장을 알아서 교환합니다. 여기서는 같은 일을 세 단계로 직접 합니다."
+
+msgid "1 · Reception"
+msgstr "1 · 수신"
+
+msgid "2 · My invitation"
+msgstr "2 · 내 초대장"
+
+msgid "3 · Contact’s invitation"
+msgstr "3 · 상대의 초대장"
+
+msgid "Turn on reception: your wallet starts answering at an address of this computer."
+msgstr "수신을 켜면 지갑이 이 컴퓨터의 주소에서 응답하기 시작합니다."
+
+msgid "Next: my invitation"
+msgstr "다음: 내 초대장"
+
+msgid "Make an invitation and pass it to the contact any way you like. It holds the address of your computer."
+msgstr "초대장을 만들어 원하는 방법으로 상대에게 전달하세요. 초대장에는 내 컴퓨터의 주소가 들어 있습니다."
+
+msgid "Reception is off: turn it on in step 1 first."
+msgstr "수신이 꺼져 있습니다. 먼저 1단계에서 켜세요."
+
+msgid "Next: contact’s invitation"
+msgstr "다음: 상대의 초대장"
+
+msgid "Paste the invitation your contact sent you, check it and save. After that you can write and pay each other directly."
+msgstr "상대가 보낸 초대장을 붙여 넣고 확인한 뒤 저장하세요. 그러면 서로 직접 메시지와 결제를 주고받을 수 있습니다."
+
+msgid "Direct channel"
+msgstr "직접 채널"
+
+msgid "Direct channel…"
+msgstr "직접 채널…"
+
+msgid "The wallet will send “{}” a GlauxMail invitation as a message of this conversation. When the contact accepts it and sends theirs back, you can write and pay each other directly, without Tor and relays."
+msgstr "지갑이 이 대화의 메시지로 “{}”에게 GlauxMail 초대장을 보냅니다. 상대가 수락하고 자신의 초대장을 보내오면 Tor와 릴레이 없이 서로 직접 메시지와 결제를 주고받을 수 있습니다."
+
+msgid "The contact will see the address of your computer"
+msgstr "상대에게 내 컴퓨터의 주소가 보입니다"
+
+msgid "GlauxMail reception is off. Turn it on first: the invitation holds the address at which your wallet answers."
+msgstr "GlauxMail 수신이 꺼져 있습니다. 먼저 켜세요. 초대장에는 지갑이 응답하는 주소가 들어 있습니다."
+
+msgid "GlauxMail settings"
+msgstr "GlauxMail 설정"
+
+msgid "“{}” offers a direct GlauxMail channel: messages and payments go between your two wallets, without Tor and relays."
+msgstr "“{}”이(가) GlauxMail 직접 채널을 제안합니다. 메시지와 결제가 Tor와 릴레이 없이 두 지갑 사이를 직접 오갑니다."
+
+msgid "Checking the invitation…"
+msgstr "초대장 확인 중…"
+
+msgid "This updates your GlauxMail contact “{}”."
+msgstr "GlauxMail 연락처 “{}”이(가) 업데이트됩니다."
+
+msgid "It will be saved as a separate contact “{}”."
+msgstr "별도의 연락처 “{}”(으)로 저장됩니다."
+
+msgid "Send my invitation back: the contact will see the address of my computer"
+msgstr "내 초대장을 답장으로 보내기: 상대에게 내 컴퓨터의 주소가 보입니다"
+
+msgid "Your GlauxMail reception is off, so your invitation is not sent back. The channel works when both wallets listen: turn reception on in GlauxMail and choose “Direct channel” in this conversation."
+msgstr "GlauxMail 수신이 꺼져 있어 내 초대장은 답장으로 보내지지 않습니다. 채널은 두 지갑이 모두 수신할 때 작동합니다. GlauxMail에서 수신을 켜고 이 대화에서 ‘직접 채널’을 선택하세요."
+
+msgid "You offered a direct GlauxMail channel"
+msgstr "GlauxMail 직접 채널을 제안했습니다"
+
+msgid "When the contact accepts it and sends an invitation back, it appears here."
+msgstr "상대가 수락하고 초대장을 보내오면 여기에 표시됩니다."
+
+msgid "Without Tor and relays: your two wallets connect to each other."
+msgstr "Tor와 릴레이 없이 두 지갑이 서로 연결됩니다."
+
+msgid "Open this conversation in the main window to answer."
+msgstr "답하려면 기본 창에서 이 대화를 여세요."
+
+msgid "Review…"
+msgstr "확인…"
+
+#. runtime
+msgid "Turn on GlauxMail reception first: an invitation holds the address at which your wallet answers."
+msgstr "먼저 GlauxMail 수신을 켜세요. 초대장에는 지갑이 응답하는 주소가 들어 있습니다."
+
+#. runtime
+msgid "Give the listen address as IP:port and an invitation address your contact can reach."
+msgstr "수신 주소를 IP:포트 형식으로, 그리고 상대가 연결할 수 있는 초대 주소를 입력하세요."
+
+#. runtime
+msgid "GlauxMail needs your permission for a direct connection: turn on reception in the GlauxMail window."
+msgstr "GlauxMail에는 직접 연결 권한이 필요합니다. GlauxMail 창에서 수신을 켜세요."
+
+#. runtime
+msgid "The GlauxMail settings file could not be read or saved. Check that the wallet’s folder can be written to."
+msgstr "GlauxMail 설정 파일을 읽거나 저장할 수 없습니다. 지갑 폴더에 쓸 수 있는지 확인하세요."
+
+#. runtime
+msgid "This invitation’s encryption key already belongs to another of your contacts."
+msgstr "이 초대장의 암호화 키는 이미 다른 연락처의 것입니다."
+
+#. runtime
+msgid "Choose an invitation lifetime of 1, 7 or 30 days."
+msgstr "초대장 유효 기간을 1일, 7일, 30일 중에서 선택하세요."
+
+#. runtime
+msgid "GlauxMail refused: {}"
+msgstr "GlauxMail이 거부했습니다: {}"
+
+#. runtime
+msgid "The contact is saved, but your invitation was not sent back: {}"
+msgstr "연락처는 저장되었지만 내 초대장은 답장으로 보내지지 않았습니다: {}"
+
+#. runtime
+msgid "Honey from my own bees. I answer in the evening."
+msgstr "직접 기른 벌의 꿀. 저녁에 답합니다."
+
+#. runtime
+msgid "Shall we connect directly?"
+msgstr "직접 연결할까요?"
+
+#. runtime
+msgid "Anna · GlauxMail"
+msgstr "안나 · GlauxMail"
+
+msgid "2 · Mine"
+msgstr "2 · 내 것"
+
+msgid "3 · Contact’s"
+msgstr "3 · 상대"
+
+msgid "People"
+msgstr "사람들"

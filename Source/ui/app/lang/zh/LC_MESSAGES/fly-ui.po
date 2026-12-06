@@ -6739,3 +6739,137 @@ msgstr "消息密钥已就绪。您可以在公告板的通讯录里放上名字
 
 msgid "Open the address book"
 msgstr "打开通讯录"
+
+msgid "Simpler: open a conversation with the contact and choose “Direct channel” — the wallets exchange invitations themselves. Here the same is done by hand, in three steps."
+msgstr "更简单：打开与联系人的对话并选择“直连通道”，钱包会自行交换邀请。这里是手动完成同样的事，分三步。"
+
+msgid "1 · Reception"
+msgstr "1 · 接收"
+
+msgid "2 · My invitation"
+msgstr "2 · 我的邀请"
+
+msgid "3 · Contact’s invitation"
+msgstr "3 · 对方的邀请"
+
+msgid "Turn on reception: your wallet starts answering at an address of this computer."
+msgstr "开启接收：钱包将开始在这台电脑的地址上应答。"
+
+msgid "Next: my invitation"
+msgstr "下一步：我的邀请"
+
+msgid "Make an invitation and pass it to the contact any way you like. It holds the address of your computer."
+msgstr "创建邀请并用任意方式交给联系人。邀请中包含您电脑的地址。"
+
+msgid "Reception is off: turn it on in step 1 first."
+msgstr "接收已关闭：请先在第 1 步开启。"
+
+msgid "Next: contact’s invitation"
+msgstr "下一步：对方的邀请"
+
+msgid "Paste the invitation your contact sent you, check it and save. After that you can write and pay each other directly."
+msgstr "粘贴联系人发来的邀请，检查并保存。之后双方就可以直接通信和付款。"
+
+msgid "Direct channel"
+msgstr "直连通道"
+
+msgid "Direct channel…"
+msgstr "直连通道…"
+
+msgid "The wallet will send “{}” a GlauxMail invitation as a message of this conversation. When the contact accepts it and sends theirs back, you can write and pay each other directly, without Tor and relays."
+msgstr "钱包将在此对话中以消息形式向“{}”发送 GlauxMail 邀请。对方接受并回发自己的邀请后，双方即可直接通信和付款，无需 Tor 和中继。"
+
+msgid "The contact will see the address of your computer"
+msgstr "联系人将看到您电脑的地址"
+
+msgid "GlauxMail reception is off. Turn it on first: the invitation holds the address at which your wallet answers."
+msgstr "GlauxMail 接收已关闭。请先开启：邀请中包含钱包应答的地址。"
+
+msgid "GlauxMail settings"
+msgstr "GlauxMail 设置"
+
+msgid "“{}” offers a direct GlauxMail channel: messages and payments go between your two wallets, without Tor and relays."
+msgstr "“{}”提议建立 GlauxMail 直连通道：消息和付款在双方钱包之间直接往来，无需 Tor 和中继。"
+
+msgid "Checking the invitation…"
+msgstr "正在检查邀请…"
+
+msgid "This updates your GlauxMail contact “{}”."
+msgstr "这将更新您的 GlauxMail 联系人“{}”。"
+
+msgid "It will be saved as a separate contact “{}”."
+msgstr "它将保存为单独的联系人“{}”。"
+
+msgid "Send my invitation back: the contact will see the address of my computer"
+msgstr "回发我的邀请：联系人将看到我电脑的地址"
+
+msgid "Your GlauxMail reception is off, so your invitation is not sent back. The channel works when both wallets listen: turn reception on in GlauxMail and choose “Direct channel” in this conversation."
+msgstr "您的 GlauxMail 接收已关闭，因此不会回发您的邀请。双方钱包都在接收时通道才能工作：请在 GlauxMail 中开启接收，并在此对话中选择“直连通道”。"
+
+msgid "You offered a direct GlauxMail channel"
+msgstr "您已提议建立 GlauxMail 直连通道"
+
+msgid "When the contact accepts it and sends an invitation back, it appears here."
+msgstr "对方接受并回发邀请后，会显示在这里。"
+
+msgid "Without Tor and relays: your two wallets connect to each other."
+msgstr "无需 Tor 和中继：双方钱包直接相连。"
+
+msgid "Open this conversation in the main window to answer."
+msgstr "要回应，请在主窗口中打开此对话。"
+
+msgid "Review…"
+msgstr "查看…"
+
+#. runtime
+msgid "Turn on GlauxMail reception first: an invitation holds the address at which your wallet answers."
+msgstr "请先开启 GlauxMail 接收：邀请中包含钱包应答的地址。"
+
+#. runtime
+msgid "Give the listen address as IP:port and an invitation address your contact can reach."
+msgstr "请以 IP:端口 形式填写监听地址，并填写联系人可以连接的邀请地址。"
+
+#. runtime
+msgid "GlauxMail needs your permission for a direct connection: turn on reception in the GlauxMail window."
+msgstr "GlauxMail 需要您允许直接连接：请在 GlauxMail 窗口中开启接收。"
+
+#. runtime
+msgid "The GlauxMail settings file could not be read or saved. Check that the wallet’s folder can be written to."
+msgstr "无法读取或保存 GlauxMail 设置文件。请检查钱包文件夹是否可写。"
+
+#. runtime
+msgid "This invitation’s encryption key already belongs to another of your contacts."
+msgstr "此邀请的加密密钥已属于您的另一位联系人。"
+
+#. runtime
+msgid "Choose an invitation lifetime of 1, 7 or 30 days."
+msgstr "请选择 1、7 或 30 天的邀请有效期。"
+
+#. runtime
+msgid "GlauxMail refused: {}"
+msgstr "GlauxMail 已拒绝：{}"
+
+#. runtime
+msgid "The contact is saved, but your invitation was not sent back: {}"
+msgstr "联系人已保存，但您的邀请未能回发：{}"
+
+#. runtime
+msgid "Honey from my own bees. I answer in the evening."
+msgstr "自家蜜蜂的蜂蜜。我晚上回复。"
+
+#. runtime
+msgid "Shall we connect directly?"
+msgstr "我们直接连接吧？"
+
+#. runtime
+msgid "Anna · GlauxMail"
+msgstr "安娜 · GlauxMail"
+
+msgid "2 · Mine"
+msgstr "2 · 我的"
+
+msgid "3 · Contact’s"
+msgstr "3 · 对方"
+
+msgid "People"
+msgstr "联系人"

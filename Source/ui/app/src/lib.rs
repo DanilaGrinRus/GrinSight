@@ -1796,8 +1796,25 @@ mod snapshot {
                         search: "office lamp".into(),
                         ..Default::default()
                     },
+                    ui::Listing {
+                        id: SharedString::from("04".repeat(32)),
+                        title: tr("Anna", "Анна").into(),
+                        description: tr("Honey from my own bees. I answer in the evening.", "Мёд со своей пасеки. Отвечаю по вечерам.").into(),
+                        category: "people".into(),
+                        search: "anna".into(),
+                        ..Default::default()
+                    },
                 ]));
                 shot("modules-feed")?;
+                // 0.5.2: the address book of the board and a contact for it
+                market.set_people(true);
+                shot("modules-people")?;
+                market.set_compose_kind("people".into());
+                market.set_compose(true);
+                shot("modules-people-compose")?;
+                market.set_compose(false);
+                market.set_compose_kind("".into());
+                market.set_people(false);
                 market.set_tab(2);
                 shot("modules-mine")?;
                 market.set_compose(true);
@@ -1847,6 +1864,29 @@ mod snapshot {
                     glaux.set_also("[2a01:4f8:c0c:1::7]:41873".into());
                     glaux.set_punch("ready".into());
                     glaux.set_outside_udp("203.0.113.7:52011".into());
+                    // 0.5.2: a direct channel offered from a conversation, one that
+                    // came in it, and the invitation as a card of the conversation
+                    glaux.set_channel_name(tr("Anna", "Анна").into());
+                    glaux.set_channel_ask(true);
+                    shot("direct-offer-out")?;
+                    glaux.set_channel_ask(false);
+                    glaux.set_offer_invite("glaux4:sample".into());
+                    glaux.set_offer_name(tr("Anna", "Анна").into());
+                    glaux.set_offer_endpoint("198.51.100.24:41873".into());
+                    glaux.set_offer_save_name(tr("Anna · GlauxMail", "Анна · GlauxMail").into());
+                    glaux.set_offer_reply(true);
+                    shot("direct-offer-in")?;
+                    glaux.set_offer_invite("".into());
+                    let lines = app.get_chat_lines();
+                    app.set_chat_lines(model(vec![
+                        ui::ChatLine { mine: false, text: tr("Shall we connect directly?", "Соединимся напрямую?").into(), when: "18:02".into(), state: "".into(), warn: false, kind: 0 },
+                        ui::ChatLine { mine: false, text: "glaux4:sample".into(), when: "18:03".into(), state: "".into(), warn: false, kind: 3 },
+                        ui::ChatLine { mine: true, text: "glaux4:sample".into(), when: "18:04".into(), state: tr("Relay accepted the message", "Релей принял сообщение").into(), warn: false, kind: 3 },
+                    ]));
+                    app.set_page(4);
+                    shot("direct-chat")?;
+                    app.set_page(1);
+                    app.set_chat_lines(lines);
                     app.set_sheet(18);
                     shot("glaux-router")?;
                     glaux.set_reach("local".into());
@@ -1854,10 +1894,13 @@ mod snapshot {
                     glaux.set_also("".into());
                     glaux.set_carrier_nat(true);
                     shot("glaux-local")?;
+                    // opened anew with reception off: the first step
+                    app.set_sheet(0);
                     glaux.set_enabled(false);
                     glaux.set_auto(false);
                     glaux.set_carrier_nat(false);
                     glaux.set_listen("".into());
+                    app.set_sheet(18);
                     shot("glaux-off")?;
                     app.set_sheet(0);
                 }

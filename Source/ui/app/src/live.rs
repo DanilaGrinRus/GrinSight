@@ -3237,6 +3237,10 @@ fn chat_line(out: bool, at: u64, words: &str, state: &str, now: u64, glaux: bool
         (true, "expired") => (tr("not sent: the delivery window closed", "не отправлено: окно доставки закрылось"), true),
         (true, _) => (tr("waiting to be delivered", "ждёт доставки"), false),
     };
+    // 0.5.2: an invitation to a direct channel is a card of the conversation, not a line of letters
+    if glaux::signed_invite(words.trim()) {
+        return ChatLine { mine: out, text: words.trim().into(), when: when(at, now).into(), state: state.into(), warn, kind: 3 };
+    }
     let shown = foreign_text(words, MESSAGE_CHARS);
     let notice = text_notice(&shown);
     let label = match (state, notice) {

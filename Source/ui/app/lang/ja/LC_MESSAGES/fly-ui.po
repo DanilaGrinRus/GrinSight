@@ -6739,3 +6739,137 @@ msgstr "メッセージ鍵の準備ができました。掲示板のアドレス
 
 msgid "Open the address book"
 msgstr "アドレス帳を開く"
+
+msgid "Simpler: open a conversation with the contact and choose “Direct channel” — the wallets exchange invitations themselves. Here the same is done by hand, in three steps."
+msgstr "もっと簡単な方法：連絡先との会話を開き「直接チャネル」を選ぶと、ウォレット同士が招待を自動で交換します。ここでは同じことを手動で、3つのステップで行います。"
+
+msgid "1 · Reception"
+msgstr "1 · 受信"
+
+msgid "2 · My invitation"
+msgstr "2 · 自分の招待"
+
+msgid "3 · Contact’s invitation"
+msgstr "3 · 相手の招待"
+
+msgid "Turn on reception: your wallet starts answering at an address of this computer."
+msgstr "受信をオンにすると、ウォレットがこのコンピューターのアドレスで応答を始めます。"
+
+msgid "Next: my invitation"
+msgstr "次へ：自分の招待"
+
+msgid "Make an invitation and pass it to the contact any way you like. It holds the address of your computer."
+msgstr "招待を作成し、好きな方法で相手に渡してください。招待にはあなたのコンピューターのアドレスが含まれます。"
+
+msgid "Reception is off: turn it on in step 1 first."
+msgstr "受信がオフです。まずステップ1でオンにしてください。"
+
+msgid "Next: contact’s invitation"
+msgstr "次へ：相手の招待"
+
+msgid "Paste the invitation your contact sent you, check it and save. After that you can write and pay each other directly."
+msgstr "相手から届いた招待を貼り付け、確認して保存します。その後は直接メッセージや支払いをやり取りできます。"
+
+msgid "Direct channel"
+msgstr "直接チャネル"
+
+msgid "Direct channel…"
+msgstr "直接チャネル…"
+
+msgid "The wallet will send “{}” a GlauxMail invitation as a message of this conversation. When the contact accepts it and sends theirs back, you can write and pay each other directly, without Tor and relays."
+msgstr "ウォレットはこの会話のメッセージとして「{}」にGlauxMailの招待を送ります。相手が承認して自分の招待を返すと、Torやリレーなしで直接メッセージや支払いをやり取りできます。"
+
+msgid "The contact will see the address of your computer"
+msgstr "相手にあなたのコンピューターのアドレスが見えます"
+
+msgid "GlauxMail reception is off. Turn it on first: the invitation holds the address at which your wallet answers."
+msgstr "GlauxMailの受信がオフです。まずオンにしてください。招待にはウォレットが応答するアドレスが含まれます。"
+
+msgid "GlauxMail settings"
+msgstr "GlauxMailの設定"
+
+msgid "“{}” offers a direct GlauxMail channel: messages and payments go between your two wallets, without Tor and relays."
+msgstr "「{}」がGlauxMailの直接チャネルを提案しています。メッセージと支払いはTorやリレーを介さず、2つのウォレット間で直接やり取りされます。"
+
+msgid "Checking the invitation…"
+msgstr "招待を確認中…"
+
+msgid "This updates your GlauxMail contact “{}”."
+msgstr "GlauxMailの連絡先「{}」が更新されます。"
+
+msgid "It will be saved as a separate contact “{}”."
+msgstr "別の連絡先「{}」として保存されます。"
+
+msgid "Send my invitation back: the contact will see the address of my computer"
+msgstr "自分の招待を返信する：相手に自分のコンピューターのアドレスが見えます"
+
+msgid "Your GlauxMail reception is off, so your invitation is not sent back. The channel works when both wallets listen: turn reception on in GlauxMail and choose “Direct channel” in this conversation."
+msgstr "GlauxMailの受信がオフのため、あなたの招待は返信されません。チャネルは両方のウォレットが受信しているときに機能します。GlauxMailで受信をオンにし、この会話で「直接チャネル」を選んでください。"
+
+msgid "You offered a direct GlauxMail channel"
+msgstr "GlauxMailの直接チャネルを提案しました"
+
+msgid "When the contact accepts it and sends an invitation back, it appears here."
+msgstr "相手が承認して招待を返すと、ここに表示されます。"
+
+msgid "Without Tor and relays: your two wallets connect to each other."
+msgstr "Torやリレーなしで、2つのウォレットが直接つながります。"
+
+msgid "Open this conversation in the main window to answer."
+msgstr "返答するには、メインウィンドウでこの会話を開いてください。"
+
+msgid "Review…"
+msgstr "確認…"
+
+#. runtime
+msgid "Turn on GlauxMail reception first: an invitation holds the address at which your wallet answers."
+msgstr "まずGlauxMailの受信をオンにしてください。招待にはウォレットが応答するアドレスが含まれます。"
+
+#. runtime
+msgid "Give the listen address as IP:port and an invitation address your contact can reach."
+msgstr "受信アドレスをIP:ポートの形式で、また相手が到達できる招待用アドレスを指定してください。"
+
+#. runtime
+msgid "GlauxMail needs your permission for a direct connection: turn on reception in the GlauxMail window."
+msgstr "GlauxMailには直接接続の許可が必要です。GlauxMailウィンドウで受信をオンにしてください。"
+
+#. runtime
+msgid "The GlauxMail settings file could not be read or saved. Check that the wallet’s folder can be written to."
+msgstr "GlauxMailの設定ファイルを読み込みまたは保存できませんでした。ウォレットのフォルダーに書き込めるか確認してください。"
+
+#. runtime
+msgid "This invitation’s encryption key already belongs to another of your contacts."
+msgstr "この招待の暗号鍵は、すでに別の連絡先のものです。"
+
+#. runtime
+msgid "Choose an invitation lifetime of 1, 7 or 30 days."
+msgstr "招待の有効期間を1日、7日、30日から選んでください。"
+
+#. runtime
+msgid "GlauxMail refused: {}"
+msgstr "GlauxMailが拒否しました：{}"
+
+#. runtime
+msgid "The contact is saved, but your invitation was not sent back: {}"
+msgstr "連絡先は保存されましたが、あなたの招待は返信されませんでした：{}"
+
+#. runtime
+msgid "Honey from my own bees. I answer in the evening."
+msgstr "自家養蜂のはちみつ。返信は夕方になります。"
+
+#. runtime
+msgid "Shall we connect directly?"
+msgstr "直接つなぎませんか？"
+
+#. runtime
+msgid "Anna · GlauxMail"
+msgstr "アンナ · GlauxMail"
+
+msgid "2 · Mine"
+msgstr "2 · 自分"
+
+msgid "3 · Contact’s"
+msgstr "3 · 相手"
+
+msgid "People"
+msgstr "人々"

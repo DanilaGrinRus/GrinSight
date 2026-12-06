@@ -6739,3 +6739,137 @@ msgstr "Votre clé de messages est prête. Vous pouvez mettre un nom et quelques
 
 msgid "Open the address book"
 msgstr "Ouvrir le carnet d’adresses"
+
+msgid "Simpler: open a conversation with the contact and choose “Direct channel” — the wallets exchange invitations themselves. Here the same is done by hand, in three steps."
+msgstr "Plus simple : ouvrez la conversation avec le contact et choisissez « Canal direct » — les portefeuilles échangent eux-mêmes les invitations. Ici, la même chose se fait à la main, en trois étapes."
+
+msgid "1 · Reception"
+msgstr "1 · Réception"
+
+msgid "2 · My invitation"
+msgstr "2 · Mon invitation"
+
+msgid "3 · Contact’s invitation"
+msgstr "3 · Invitation du contact"
+
+msgid "Turn on reception: your wallet starts answering at an address of this computer."
+msgstr "Activez la réception : votre portefeuille répondra à une adresse de cet ordinateur."
+
+msgid "Next: my invitation"
+msgstr "Suivant : mon invitation"
+
+msgid "Make an invitation and pass it to the contact any way you like. It holds the address of your computer."
+msgstr "Créez une invitation et transmettez-la au contact par le moyen de votre choix. Elle contient l’adresse de votre ordinateur."
+
+msgid "Reception is off: turn it on in step 1 first."
+msgstr "La réception est désactivée : activez-la d’abord à l’étape 1."
+
+msgid "Next: contact’s invitation"
+msgstr "Suivant : invitation du contact"
+
+msgid "Paste the invitation your contact sent you, check it and save. After that you can write and pay each other directly."
+msgstr "Collez l’invitation envoyée par votre contact, vérifiez-la et enregistrez. Vous pourrez ensuite vous écrire et vous payer directement."
+
+msgid "Direct channel"
+msgstr "Canal direct"
+
+msgid "Direct channel…"
+msgstr "Canal direct…"
+
+msgid "The wallet will send “{}” a GlauxMail invitation as a message of this conversation. When the contact accepts it and sends theirs back, you can write and pay each other directly, without Tor and relays."
+msgstr "Le portefeuille enverra à « {} » une invitation GlauxMail sous forme de message dans cette conversation. Quand le contact l’acceptera et renverra la sienne, vous pourrez vous écrire et vous payer directement, sans Tor ni relais."
+
+msgid "The contact will see the address of your computer"
+msgstr "Le contact verra l’adresse de votre ordinateur"
+
+msgid "GlauxMail reception is off. Turn it on first: the invitation holds the address at which your wallet answers."
+msgstr "La réception GlauxMail est désactivée. Activez-la d’abord : l’invitation contient l’adresse à laquelle votre portefeuille répond."
+
+msgid "GlauxMail settings"
+msgstr "Réglages GlauxMail"
+
+msgid "“{}” offers a direct GlauxMail channel: messages and payments go between your two wallets, without Tor and relays."
+msgstr "« {} » propose un canal direct GlauxMail : les messages et les paiements passent entre vos deux portefeuilles, sans Tor ni relais."
+
+msgid "Checking the invitation…"
+msgstr "Vérification de l’invitation…"
+
+msgid "This updates your GlauxMail contact “{}”."
+msgstr "Cela met à jour votre contact GlauxMail « {} »."
+
+msgid "It will be saved as a separate contact “{}”."
+msgstr "Il sera enregistré comme contact distinct « {} »."
+
+msgid "Send my invitation back: the contact will see the address of my computer"
+msgstr "Renvoyer mon invitation : le contact verra l’adresse de mon ordinateur"
+
+msgid "Your GlauxMail reception is off, so your invitation is not sent back. The channel works when both wallets listen: turn reception on in GlauxMail and choose “Direct channel” in this conversation."
+msgstr "Votre réception GlauxMail est désactivée, votre invitation n’est donc pas renvoyée. Le canal fonctionne quand les deux portefeuilles écoutent : activez la réception dans GlauxMail et choisissez « Canal direct » dans cette conversation."
+
+msgid "You offered a direct GlauxMail channel"
+msgstr "Vous avez proposé un canal direct GlauxMail"
+
+msgid "When the contact accepts it and sends an invitation back, it appears here."
+msgstr "Quand le contact l’acceptera et renverra une invitation, elle apparaîtra ici."
+
+msgid "Without Tor and relays: your two wallets connect to each other."
+msgstr "Sans Tor ni relais : vos deux portefeuilles se connectent l’un à l’autre."
+
+msgid "Open this conversation in the main window to answer."
+msgstr "Ouvrez cette conversation dans la fenêtre principale pour répondre."
+
+msgid "Review…"
+msgstr "Examiner…"
+
+#. runtime
+msgid "Turn on GlauxMail reception first: an invitation holds the address at which your wallet answers."
+msgstr "Activez d’abord la réception GlauxMail : une invitation contient l’adresse à laquelle votre portefeuille répond."
+
+#. runtime
+msgid "Give the listen address as IP:port and an invitation address your contact can reach."
+msgstr "Indiquez l’adresse d’écoute sous la forme IP:port et une adresse d’invitation que votre contact peut joindre."
+
+#. runtime
+msgid "GlauxMail needs your permission for a direct connection: turn on reception in the GlauxMail window."
+msgstr "GlauxMail a besoin de votre autorisation pour une connexion directe : activez la réception dans la fenêtre GlauxMail."
+
+#. runtime
+msgid "The GlauxMail settings file could not be read or saved. Check that the wallet’s folder can be written to."
+msgstr "Le fichier de réglages GlauxMail n’a pas pu être lu ou enregistré. Vérifiez que le dossier du portefeuille est accessible en écriture."
+
+#. runtime
+msgid "This invitation’s encryption key already belongs to another of your contacts."
+msgstr "La clé de chiffrement de cette invitation appartient déjà à un autre de vos contacts."
+
+#. runtime
+msgid "Choose an invitation lifetime of 1, 7 or 30 days."
+msgstr "Choisissez une durée de validité de 1, 7 ou 30 jours."
+
+#. runtime
+msgid "GlauxMail refused: {}"
+msgstr "GlauxMail a refusé : {}"
+
+#. runtime
+msgid "The contact is saved, but your invitation was not sent back: {}"
+msgstr "Le contact est enregistré, mais votre invitation n’a pas été renvoyée : {}"
+
+#. runtime
+msgid "Honey from my own bees. I answer in the evening."
+msgstr "Miel de mes propres abeilles. Je réponds le soir."
+
+#. runtime
+msgid "Shall we connect directly?"
+msgstr "On se connecte directement ?"
+
+#. runtime
+msgid "Anna · GlauxMail"
+msgstr "Anna · GlauxMail"
+
+msgid "2 · Mine"
+msgstr "2 · La mienne"
+
+msgid "3 · Contact’s"
+msgstr "3 · Du contact"
+
+msgid "People"
+msgstr "Personnes"

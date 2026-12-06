@@ -3368,3 +3368,96 @@ msgstr "Ключ сообщений готов. Можно поместить и
 
 msgid "Open the address book"
 msgstr "Открыть адресную книгу"
+
+msgid "Simpler: open a conversation with the contact and choose “Direct channel” — the wallets exchange invitations themselves. Here the same is done by hand, in three steps."
+msgstr "Проще: откройте переписку с контактом и выберите «Прямой канал» — кошельки сами обменяются приглашениями. Здесь то же делается вручную, в три шага."
+
+msgid "1 · Reception"
+msgstr "1 · Приём"
+
+msgid "2 · My invitation"
+msgstr "2 · Моё приглашение"
+
+msgid "3 · Contact’s invitation"
+msgstr "3 · Приглашение контакта"
+
+msgid "Turn on reception: your wallet starts answering at an address of this computer."
+msgstr "Включите приём: кошелёк начнёт отвечать по адресу этого компьютера."
+
+msgid "Next: my invitation"
+msgstr "Дальше: моё приглашение"
+
+msgid "Make an invitation and pass it to the contact any way you like. It holds the address of your computer."
+msgstr "Создайте приглашение и передайте его контакту любым способом. В нём указан адрес вашего компьютера."
+
+msgid "Reception is off: turn it on in step 1 first."
+msgstr "Приём выключен: сначала включите его на шаге 1."
+
+msgid "Next: contact’s invitation"
+msgstr "Дальше: приглашение контакта"
+
+msgid "Paste the invitation your contact sent you, check it and save. After that you can write and pay each other directly."
+msgstr "Вставьте приглашение, которое прислал контакт, проверьте его и сохраните. После этого можно писать и платить друг другу напрямую."
+
+msgid "Direct channel"
+msgstr "Прямой канал"
+
+msgid "Direct channel…"
+msgstr "Прямой канал…"
+
+msgid "The wallet will send “{}” a GlauxMail invitation as a message of this conversation. When the contact accepts it and sends theirs back, you can write and pay each other directly, without Tor and relays."
+msgstr "Кошелёк отправит «{}» приглашение GlauxMail сообщением в этой переписке. Когда контакт примет его и пришлёт своё в ответ, вы сможете писать и платить друг другу напрямую, без Tor и релеев."
+
+msgid "The contact will see the address of your computer"
+msgstr "Контакт увидит адрес вашего компьютера"
+
+msgid "The wallet is still looking for an address your contact can reach. Try again in a few seconds."
+msgstr "Кошелёк ещё ищет адрес, по которому до вас дозвонится контакт. Попробуйте через несколько секунд."
+
+msgid "GlauxMail reception is off. Turn it on first: the invitation holds the address at which your wallet answers."
+msgstr "Приём GlauxMail выключен. Сначала включите его: в приглашении указан адрес, по которому отвечает ваш кошелёк."
+
+msgid "GlauxMail settings"
+msgstr "Настройки GlauxMail"
+
+msgid "“{}” offers a direct GlauxMail channel: messages and payments go between your two wallets, without Tor and relays."
+msgstr "«{}» предлагает прямой канал GlauxMail: сообщения и платежи идут между вашими кошельками, без Tor и релеев."
+
+msgid "Checking the invitation…"
+msgstr "Проверяем приглашение…"
+
+msgid "This updates your GlauxMail contact “{}”."
+msgstr "Это обновит ваш контакт GlauxMail «{}»."
+
+msgid "It will be saved as a separate contact “{}”."
+msgstr "Он сохранится отдельным контактом «{}»."
+
+msgid "Send my invitation back: the contact will see the address of my computer"
+msgstr "Отправить в ответ моё приглашение: контакт увидит адрес моего компьютера"
+
+msgid "Your GlauxMail reception is off, so your invitation is not sent back. The channel works when both wallets listen: turn reception on in GlauxMail and choose “Direct channel” in this conversation."
+msgstr "Приём GlauxMail у вас выключен, поэтому ваше приглашение в ответ не отправится. Канал работает, когда слушают оба кошелька: включите приём в GlauxMail и выберите «Прямой канал» в этой переписке."
+
+msgid "You offered a direct GlauxMail channel"
+msgstr "Вы предложили прямой канал GlauxMail"
+
+msgid "When the contact accepts it and sends an invitation back, it appears here."
+msgstr "Когда контакт примет его и пришлёт приглашение в ответ, оно появится здесь."
+
+msgid "Without Tor and relays: your two wallets connect to each other."
+msgstr "Без Tor и релеев: ваши кошельки соединяются друг с другом."
+
+msgid "Open this conversation in the main window to answer."
+msgstr "Чтобы ответить, откройте эту переписку в главном окне."
+
+msgid "Review…"
+msgstr "Посмотреть…"
+
+msgid "2 · Mine"
+msgstr "2 · Моё"
+
+msgid "3 · Contact’s"
+msgstr "3 · Контакта"
+
+msgid "People"
+msgstr "Люди"

@@ -488,8 +488,14 @@ fn glaux_settings_and_contact_delivery_work_with_tor_and_nostr_off() -> Result<(
     button(&app, "GlauxMail")?.invoke_accessible_default_action();
     paint();
     assert_eq!(app.get_sheet(), 18);
-    assert!(exists("Enable listener") && exists("Check invitation"));
-    assert!(!exists("Stop listener") && !exists("Save GlauxMail contact"));
+    // 0.5.2: three steps; with reception off the window opens at the first
+    assert!(exists("Enable listener") && !exists("Check invitation"));
+    button(&app, "3 · Contact’s invitation")?.invoke_accessible_default_action();
+    paint();
+    assert!(exists("Check invitation") && !exists("Save GlauxMail contact") && !exists("Enable listener"));
+    button(&app, "1 · Reception")?.invoke_accessible_default_action();
+    paint();
+    assert!(exists("Enable listener") && !exists("Stop listener"));
     g.set_known(false);
     paint();
     assert!(exists("Stop listener") && !exists("Enable listener") && !exists("Apply listener settings"));
@@ -509,7 +515,12 @@ fn glaux_settings_and_contact_delivery_work_with_tor_and_nostr_off() -> Result<(
     g.set_listen("127.0.0.1:3418".into());
     g.set_invite("test-invitation".into());
     paint();
-    assert!(exists("Stop listener") && exists("Copy"));
+    assert!(exists("Stop listener") && !exists("Copy"));
+    button(&app, "2 · My invitation")?.invoke_accessible_default_action();
+    paint();
+    assert!(exists("Copy") && exists("Create invitation"));
+    button(&app, "3 · Contact’s invitation")?.invoke_accessible_default_action();
+    paint();
     g.set_reviewed_invite("another invitation".into());
     g.set_check_code("ABCD EFGH".into());
     assert!(!exists("Save GlauxMail contact"), "receipt for different text must not enable saving");
