@@ -95,6 +95,7 @@ fn category(value: &str) -> Option<&'static str> {
         "trade" | "trading" | "swap" | "exchange" | "меняю" => Some("trade"),
         "service" | "services" | "услуги" => Some("services"),
         "job" | "jobs" | "work" | "работа" => Some("jobs"),
+        "people" | "contacts" | "люди" | "контакты" => Some("people"),
         _ => None,
     }
 }
@@ -2205,6 +2206,23 @@ mod tests {
             ..draft
         };
         assert!(draft_params(&draft, "en", true).is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn a_contact_for_the_address_book_is_a_listing_without_a_price() -> TestResult {
+        let draft = Draft {
+            title: "Anna",
+            text: "Sells honey, answers in the evening",
+            category: "people",
+            price: "",
+            place: "",
+            tags: "",
+            notifications: true,
+        };
+        let params = draft_params(&draft, "en", false).checked()?;
+        assert_eq!(field(&params, "category"), "people");
+        assert!(params.get("price").is_some_and(Value::is_null));
         Ok(())
     }
 

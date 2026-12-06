@@ -6703,3 +6703,39 @@ msgstr "Contacts ajoutés : {}. Déjà dans le portefeuille : {}. Messages de l�
 #. runtime
 msgid "I cleared our conversation history on my side."
 msgstr "J’ai effacé l’historique de notre conversation de mon côté."
+
+msgid "Address book"
+msgstr "Carnet d’adresses"
+
+msgid "Connect"
+msgstr "Contacter"
+
+msgid "Publish my contact"
+msgstr "Publier mon contact"
+
+msgid "My contact in the address book"
+msgstr "Mon contact dans le carnet"
+
+msgid "People who chose to be found. Nobody’s keys or addresses are shown here: “Connect” opens a private conversation, where each of you decides whether to send a contact card. Nobody checks who is behind a name: compare the check words before paying."
+msgstr "Des personnes qui ont choisi d’être trouvées. Aucune clé ni adresse n’est affichée ici : « Contacter » ouvre une conversation privée, où chacun décide d’envoyer ou non sa carte de contact. Personne ne vérifie qui se cache derrière un nom : comparez les mots de contrôle avant de payer."
+
+msgid "Others will see only the name and the words below. Your message key and wallet address are not published: you send your contact card yourself, in a private reply, to whom you choose."
+msgstr "Les autres ne verront que le nom et les mots ci-dessous. Votre clé de messages et votre adresse de portefeuille ne sont pas publiées : vous envoyez vous-même votre carte de contact, dans une réponse privée, à qui vous voulez."
+
+msgid "Name others will see"
+msgstr "Nom visible par les autres"
+
+msgid "A name or a nickname"
+msgstr "Un nom ou un pseudo"
+
+msgid "A few words about you"
+msgstr "Quelques mots sur vous"
+
+msgid "Let others find you?"
+msgstr "Permettre aux autres de vous trouver ?"
+
+msgid "Your message key is ready. You can put a name and a few words about yourself in the address book of the board, so that people can write to you. Your key and wallet address are not published: you send your contact card yourself, in a private reply."
+msgstr "Votre clé de messages est prête. Vous pouvez mettre un nom et quelques mots sur vous dans le carnet d’adresses du tableau, pour que l’on puisse vous écrire. Votre clé et votre adresse de portefeuille ne sont pas publiées : vous envoyez vous-même votre carte de contact, dans une réponse privée."
+
+msgid "Open the address book"
+msgstr "Ouvrir le carnet d’adresses"

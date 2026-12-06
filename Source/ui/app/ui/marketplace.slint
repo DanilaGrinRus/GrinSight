@@ -123,6 +123,12 @@ export global Marketplace {
     in-out property <string> publication-token;
     in-out property <string> feed-state;
     in-out property <int> tab;
+    // 0.5.2: the feed shows the address book: people who can be reached
+    in-out property <bool> people;
+    // the category a new listing opens with ("" the usual; "people" a contact)
+    in-out property <string> compose-kind;
+    // after a message key was made: offer to stand in the address book
+    in-out property <bool> people-offer;
     // 0.5.1 Прибор: the block in the right column shows the chat (0) or the
     // exchange (2). 0.5.2: the board (1) is a tab of it too, and opens from
     // there in a window of its own; swaps (3) have a tab that is not open yet.
@@ -536,7 +542,7 @@ component CategoryButtons inherits FilterChips {
 global BoardWords {
     pure public function category(value: string) -> string {
         return value == "sell" ? @tr("Selling") : value == "buy" ? @tr("Buying") : value == "trade" ? @tr("Trading")
-            : value == "services" ? @tr("Services") : value == "jobs" ? @tr("Jobs") : "";
+            : value == "services" ? @tr("Services") : value == "jobs" ? @tr("Jobs") : value == "people" ? @tr("Address book") : "";
     }
 }
 
@@ -642,7 +648,7 @@ component ListingCard inherits Rectangle {
         HorizontalLayout {
             spacing: 8px;
             MarketHeading { text: root.listing.title; horizontal-stretch: 1; }
-            MarketText {
+            if root.listing.category != "people": MarketText {
                 text: root.listing.price != "" ? root.listing.price + " GRIN" : @tr("Negotiable");
                 color: Theme.accent; wrap: no-wrap; horizontal-stretch: 0; font-weight: 600;
             }
@@ -688,7 +694,7 @@ component ListingCard inherits Rectangle {
         if !root.personal: HorizontalLayout {
             spacing: 6px;
             Btn {
-                text: @tr("Reply");
+                text: root.listing.category == "people" ? @tr("Connect") : @tr("Reply");
                 kind: BtnKind.tonal;
                 size: S;
                 min-width: 0px;
@@ -748,7 +754,7 @@ component BoardFilters inherits VerticalLayout {
     spacing: 6px;
     min-width: 0px;
     Field { hint: @tr("What are you looking for?"); text <=> root.search; input-height: 40px; }
-    if root.column: VerticalLayout {
+    if root.column && !Marketplace.people: VerticalLayout {
         spacing: 2px;
         MarketText { text: @tr("Category"); color: Theme.muted; font-size: 12px; }
         for item in [
@@ -770,7 +776,7 @@ component BoardFilters inherits VerticalLayout {
         chosen: Marketplace.others;
         clicked => { Marketplace.others = !Marketplace.others; Marketplace.reload-board(); }
     }
-    if !root.column: FilterChips {
+    if !root.column && !Marketplace.people: FilterChips {
         FilterChip { text: @tr("All"); selected: Marketplace.category == ""; clicked => { Marketplace.category = ""; } }
         FilterChip { text: @tr("Selling"); selected: Marketplace.category == "sell"; clicked => { Marketplace.category = "sell"; } }
         FilterChip { text: @tr("Buying"); selected: Marketplace.category == "buy"; clicked => { Marketplace.category = "buy"; } }
@@ -819,13 +825,19 @@ component BoardFeed inherits VerticalLayout {
     }
     if Marketplace.board-diag != "": MarketText { text: Marketplace.board-diag; color: Theme.muted; font-size: 12px; }
     for row in Marketplace.feed: VerticalLayout {
-        if (Marketplace.others || !row.external) && (Marketplace.category == "" || row.category == Marketplace.category)
+        if (Marketplace.others || !row.external)
+            && (Marketplace.people ? row.category == "people" : (row.category != "people" && (Marketplace.category == "" || row.category == Marketplace.category)))
             && Find.matches(row.search, root.search)
             && (root.place == "" || (root.place-tag != "" && row.place-tag == root.place-tag)
                 || Find.matches(row.place, root.place)): VerticalLayout {
             padding-bottom: 8px;
             ListingCard { listing: row; }
         }
+    }
+    if Marketplace.people && Marketplace.board-phase == "ready": MarketText {
+        text: @tr("People who chose to be found. Nobody’s keys or addresses are shown here: “Connect” opens a private conversation, where each of you decides whether to send a contact card. Nobody checks who is behind a name: compare the check words before paying.");
+        color: Theme.muted;
+        font-size: 12px;
     }
     if root.footnote: MarketText {
         text: @tr("We don't check listings or people.") + " " + @tr("The board holds no money and takes no part in the deal.");
@@ -867,7 +879,8 @@ export component BoardPanel inherits Card {
             Segmented {
                 row: 0; col: 0;
                 horizontal-stretch: Device.phone ? 1 : 0;
-                Segment { row: 0; col: 0; text: @tr("Feed"); selected: !root.personal; clicked => { Marketplace.pick(1); } }
+                Segment { row: 0; col: 0; text: @tr("Feed"); selected: !root.personal && !Marketplace.people; clicked => { Marketplace.people = false; Marketplace.pick(1); } }
+                Segment { row: 0; col: 2; text: @tr("Address book"); selected: !root.personal && Marketplace.people; clicked => { Marketplace.people = true; Marketplace.pick(1); } }
                 Segment {
                     row: 0; col: 1;
                     text: @tr("My listings") + (Marketplace.board-count);
@@ -893,14 +906,18 @@ export component BoardPanel inherits Card {
             }
             if Marketplace.board-enabled: Btn {
                 row: Device.phone ? 1 : 0; col: Device.phone ? 0 : 3;
-                text: @tr("New listing");
+                text: Marketplace.people && !root.personal ? @tr("Publish my contact") : @tr("New listing");
                 leading-icon: Icons.plus;
                 kind: BtnKind.primary;
                 size: S;
                 min-width: 0px;
                 horizontal-stretch: Device.phone ? 1 : 0;
                 enabled: Marketplace.board-phase == "ready" && !Marketplace.board-busy;
-                clicked => { Marketplace.publish-state = ""; Marketplace.publication-token = ""; Marketplace.compose = true; }
+                clicked => {
+                    Marketplace.publish-state = ""; Marketplace.publication-token = "";
+                    Marketplace.compose-kind = Marketplace.people && !root.personal ? "people" : "";
+                    Marketplace.compose = true;
+                }
             }
         }
         if !Marketplace.board-enabled: VerticalLayout {
@@ -1044,11 +1061,12 @@ export component ModuleConsent inherits Sheet {
 }
 
 export component BoardCompose inherits Sheet {
-    title: @tr("New listing");
+    title: Marketplace.compose-kind == "people" ? @tr("My contact in the address book") : @tr("New listing");
     card-width: 640px;
     private property <string> listing-title;
     private property <string> description;
-    private property <string> category: "sell";
+    private property <string> category: Marketplace.compose-kind == "people" ? "people" : "sell";
+    private property <bool> person: root.category == "people";
     private property <string> price;
     private property <bool> negotiable;
     private property <string> place;
@@ -1079,11 +1097,11 @@ export component BoardCompose inherits Sheet {
     footer-cancelled => { Marketplace.compose = false; }
     footer-enabled: Marketplace.board-phase == "ready" && root.listing-title != ""
         && root.description-count > 0 && root.description-count <= root.description-limit
-        && (root.negotiable || root.price != "") && (root.place == "" || root.place-tag != "")
+        && (root.person || root.negotiable || root.price != "") && (root.place == "" || root.place-tag != "")
         && root.tag-entry == "" && (!root.direct || root.confirmed);
     footer-action => {
         Marketplace.publish(root.listing-title, root.description, root.category,
-            root.negotiable ? "" : root.price, root.place, root.tags, root.notifications, root.direct && root.confirmed);
+            root.negotiable || root.person ? "" : root.price, root.place, root.person ? "" : root.tags, root.notifications, root.direct && root.confirmed);
         root.confirmed = false;
     }
     if Marketplace.publish-state == "working": VerticalLayout {
@@ -1102,10 +1120,15 @@ export component BoardCompose inherits Sheet {
     // 0.5.2: one column, in the order a listing is read
     if root.editing: VerticalLayout {
         spacing: 10px;
-        CategoryButtons { category <=> root.category; }
+        if !root.person: CategoryButtons { category <=> root.category; }
+        if root.person: MarketText {
+            text: @tr("Others will see only the name and the words below. Your message key and wallet address are not published: you send your contact card yourself, in a private reply, to whom you choose.");
+            color: Theme.muted;
+            font-size: 13px;
+        }
         Field {
-            label: @tr("Listing title");
-            hint: root.category == "sell" ? @tr("What you are selling, in short")
+            label: root.person ? @tr("Name others will see") : @tr("Listing title");
+            hint: root.person ? @tr("A name or a nickname") : root.category == "sell" ? @tr("What you are selling, in short")
                 : root.category == "buy" ? @tr("What you want to buy, in short")
                 : root.category == "trade" ? @tr("What you are trading, in short")
                 : root.category == "services" ? @tr("Which service, in short")
@@ -1113,7 +1136,7 @@ export component BoardCompose inherits Sheet {
             text <=> root.listing-title;
         }
         TextBox {
-            label: @tr("Description");
+            label: root.person ? @tr("A few words about you") : @tr("Description");
             prose: true;
             text <=> root.description;
             box-height: 120px;
@@ -1124,7 +1147,7 @@ export component BoardCompose inherits Sheet {
             font-size: 12px;
             horizontal-alignment: right;
         }
-        VerticalLayout {
+        if !root.person: VerticalLayout {
             spacing: 4px;
             MarketText { text: @tr("Price"); color: Theme.muted; font-size: 12px; font-weight: 600; }
             GridLayout {
@@ -1149,7 +1172,7 @@ export component BoardCompose inherits Sheet {
         }
         PlacePicker { place <=> root.place; }
         if root.place-tag == "" && root.place != "": MarketText { text: @tr("Use a listed place or one short tag without spaces."); color: Theme.warn; font-size: 13px; }
-        VerticalLayout {
+        if !root.person: VerticalLayout {
             spacing: 4px;
             HorizontalLayout {
                 MarketText { text: @tr("Your own hashtags"); color: Theme.muted; font-size: 12px; font-weight: 600; horizontal-stretch: 1; }
@@ -1383,6 +1406,34 @@ export component GlauxOfferConfirmation inherits Sheet {
         min-width: 0px;
         enabled: Marketplace.glaux-ready && !Marketplace.board-busy;
         clicked => { Marketplace.send-private("glaux_offer", ""); }
+    }
+}
+
+// 0.5.2: after a message key was made: an offer to stand in the address book
+export component PeopleOffer inherits Sheet {
+    title: @tr("Let others find you?");
+    close => { Marketplace.people-offer = false; }
+    MarketText {
+        text: @tr("Your message key is ready. You can put a name and a few words about yourself in the address book of the board, so that people can write to you. Your key and wallet address are not published: you send your contact card yourself, in a private reply.");
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        Btn {
+            text: @tr("Open the address book");
+            kind: BtnKind.primary;
+            min-width: 0px;
+            clicked => {
+                Marketplace.people-offer = false;
+                Marketplace.people = true;
+                Marketplace.pick(1);
+            }
+        }
+        Btn {
+            text: @tr("Not now");
+            min-width: 0px;
+            clicked => { Marketplace.people-offer = false; }
+        }
     }
 }
 

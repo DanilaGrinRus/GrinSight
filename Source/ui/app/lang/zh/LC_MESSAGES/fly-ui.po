@@ -6703,3 +6703,39 @@ msgstr "已添加联系人：{}。钱包中已有：{}。来自存档的消息�
 #. runtime
 msgid "I cleared our conversation history on my side."
 msgstr "我已清空我这边的对话记录。"
+
+msgid "Address book"
+msgstr "通讯录"
+
+msgid "Connect"
+msgstr "联系"
+
+msgid "Publish my contact"
+msgstr "发布我的联系方式"
+
+msgid "My contact in the address book"
+msgstr "通讯录中的我的联系方式"
+
+msgid "People who chose to be found. Nobody’s keys or addresses are shown here: “Connect” opens a private conversation, where each of you decides whether to send a contact card. Nobody checks who is behind a name: compare the check words before paying."
+msgstr "这些人选择让别人找到自己。这里不显示任何人的密钥或地址：“联系”会打开私密对话，是否发送联系人卡片由各自决定。没有人核实名字背后是谁：付款前请核对校验词。"
+
+msgid "Others will see only the name and the words below. Your message key and wallet address are not published: you send your contact card yourself, in a private reply, to whom you choose."
+msgstr "别人只会看到名字和下面的文字。您的消息密钥和钱包地址不会公开：联系人卡片由您自己在私密回复中发给您选择的人。"
+
+msgid "Name others will see"
+msgstr "别人看到的名字"
+
+msgid "A name or a nickname"
+msgstr "名字或昵称"
+
+msgid "A few words about you"
+msgstr "简单介绍一下自己"
+
+msgid "Let others find you?"
+msgstr "让别人找到您？"
+
+msgid "Your message key is ready. You can put a name and a few words about yourself in the address book of the board, so that people can write to you. Your key and wallet address are not published: you send your contact card yourself, in a private reply."
+msgstr "消息密钥已就绪。您可以在公告板的通讯录里放上名字和几句自我介绍，方便别人给您写信。密钥和钱包地址不会公开：联系人卡片由您自己在私密回复中发送。"
+
+msgid "Open the address book"
+msgstr "打开通讯录"

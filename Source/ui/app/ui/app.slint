@@ -10,7 +10,7 @@ import { MyContactCard } from "contact-card.slint";
 import { ModulesWindow, ModulesApart } from "modules.slint";
 import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
 import { OtherCoins, OtherCoinsError, OtherCoinsSheet } from "other-coins.slint";
-import { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, CommunicationTabs, CommDeck, SwapsPanel, ModuleSettings, ModuleConsent, BoardPanel, BoardCompose, BoardThread, BoardListingSheet, BoardActionConfirmation, GlauxOfferConfirmation } from "marketplace.slint";
+import { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, CommunicationTabs, CommDeck, SwapsPanel, ModuleSettings, ModuleConsent, BoardPanel, BoardCompose, BoardThread, BoardListingSheet, BoardActionConfirmation, GlauxOfferConfirmation, PeopleOffer } from "marketplace.slint";
 import { ExchangePanel, ExchangeSheet, ExchangeLoginSheet, ExchangeExplanationSheet, ExchangeProgressCard } from "exchange.slint";
 
 import "../fonts/Inter-Regular.otf";
@@ -5769,6 +5769,7 @@ export component App inherits Window {
             reading: root.board-thread-visible;
         }
         if root.page == 1 && !Marketplace.apart-open && Marketplace.glaux-confirm: GlauxOfferConfirmation {}
+        if root.sheet == 0 && Marketplace.people-offer && Marketplace.board-available && !Marketplace.compose && Marketplace.consent == 0: PeopleOffer {}
         if root.page == 1 && !Marketplace.apart-open && Marketplace.pending-action != "": BoardActionConfirmation {}
         if root.page == 1 && !Marketplace.apart-open && Marketplace.consent != 0: ModuleConsent {}
         if root.page == 1 && WalletGuideData.open: WalletGuide {

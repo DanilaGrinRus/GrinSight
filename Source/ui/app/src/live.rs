@@ -5256,7 +5256,11 @@ fn wire_more(app: &App) {
     app.on_make_identity(move || {
         let Some(app) = weak.upgrade() else { return };
         let Some(client) = client() else { return };
-        spawn(&app, move || client.call("paycore.identity.create", json!({}), QUICK), |app, _| refresh(app));
+        spawn(&app, move || client.call("paycore.identity.create", json!({}), QUICK), |app, out| {
+            refresh(app);
+            // 0.5.2: with a key to be written to, the address book of the board is offered once
+            if out.is_ok() { app.global::<crate::ui::Marketplace>().set_people_offer(true); }
+        });
     });
     let weak = app.as_weak();
     app.on_set_auto(move |on| {

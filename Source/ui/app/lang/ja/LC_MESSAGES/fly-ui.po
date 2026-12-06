@@ -6703,3 +6703,39 @@ msgstr "追加した連絡先：{}。既にあった：{}。アーカイブか�
 #. runtime
 msgid "I cleared our conversation history on my side."
 msgstr "こちら側の会話履歴を消去しました。"
+
+msgid "Address book"
+msgstr "アドレス帳"
+
+msgid "Connect"
+msgstr "連絡する"
+
+msgid "Publish my contact"
+msgstr "自分の連絡先を公開"
+
+msgid "My contact in the address book"
+msgstr "アドレス帳の自分の連絡先"
+
+msgid "People who chose to be found. Nobody’s keys or addresses are shown here: “Connect” opens a private conversation, where each of you decides whether to send a contact card. Nobody checks who is behind a name: compare the check words before paying."
+msgstr "見つけてもらうことを選んだ人たちです。鍵やアドレスはここには表示されません。「連絡する」で非公開の会話が開き、連絡先カードを送るかどうかはそれぞれが決めます。名前の背後に誰がいるかは誰も確認しません。支払う前に確認ワードを照合してください。"
+
+msgid "Others will see only the name and the words below. Your message key and wallet address are not published: you send your contact card yourself, in a private reply, to whom you choose."
+msgstr "他の人に見えるのは名前と下の言葉だけです。メッセージ鍵とウォレットアドレスは公開されません。連絡先カードは、あなたが選んだ相手に非公開の返信で自分で送ります。"
+
+msgid "Name others will see"
+msgstr "他の人に表示される名前"
+
+msgid "A name or a nickname"
+msgstr "名前またはニックネーム"
+
+msgid "A few words about you"
+msgstr "自己紹介をひとこと"
+
+msgid "Let others find you?"
+msgstr "他の人に見つけてもらいますか？"
+
+msgid "Your message key is ready. You can put a name and a few words about yourself in the address book of the board, so that people can write to you. Your key and wallet address are not published: you send your contact card yourself, in a private reply."
+msgstr "メッセージ鍵の準備ができました。掲示板のアドレス帳に名前と自己紹介を載せると、他の人があなたに書き込めます。鍵とウォレットアドレスは公開されません。連絡先カードは非公開の返信で自分で送ります。"
+
+msgid "Open the address book"
+msgstr "アドレス帳を開く"

@@ -6703,3 +6703,39 @@ msgstr "Kontakte hinzugefügt: {}. Schon in der Wallet: {}. Nachrichten aus dem 
 #. runtime
 msgid "I cleared our conversation history on my side."
 msgstr "Ich habe unseren Gesprächsverlauf auf meiner Seite geleert."
+
+msgid "Address book"
+msgstr "Adressbuch"
+
+msgid "Connect"
+msgstr "Verbinden"
+
+msgid "Publish my contact"
+msgstr "Meinen Kontakt veröffentlichen"
+
+msgid "My contact in the address book"
+msgstr "Mein Kontakt im Adressbuch"
+
+msgid "People who chose to be found. Nobody’s keys or addresses are shown here: “Connect” opens a private conversation, where each of you decides whether to send a contact card. Nobody checks who is behind a name: compare the check words before paying."
+msgstr "Menschen, die gefunden werden möchten. Schlüssel und Adressen werden hier nicht gezeigt: „Verbinden“ öffnet ein privates Gespräch, in dem jeder selbst entscheidet, ob er seine Kontaktkarte sendet. Niemand prüft, wer hinter einem Namen steht: Vergleichen Sie vor dem Bezahlen die Prüfwörter."
+
+msgid "Others will see only the name and the words below. Your message key and wallet address are not published: you send your contact card yourself, in a private reply, to whom you choose."
+msgstr "Andere sehen nur den Namen und die Worte unten. Ihr Nachrichtenschlüssel und Ihre Wallet-Adresse werden nicht veröffentlicht: Ihre Kontaktkarte senden Sie selbst, in einer privaten Antwort, an wen Sie möchten."
+
+msgid "Name others will see"
+msgstr "Name, den andere sehen"
+
+msgid "A name or a nickname"
+msgstr "Name oder Spitzname"
+
+msgid "A few words about you"
+msgstr "Ein paar Worte über Sie"
+
+msgid "Let others find you?"
+msgstr "Sollen andere Sie finden können?"
+
+msgid "Your message key is ready. You can put a name and a few words about yourself in the address book of the board, so that people can write to you. Your key and wallet address are not published: you send your contact card yourself, in a private reply."
+msgstr "Ihr Nachrichtenschlüssel ist bereit. Sie können einen Namen und ein paar Worte über sich ins Adressbuch der Tafel stellen, damit man Ihnen schreiben kann. Schlüssel und Wallet-Adresse werden nicht veröffentlicht: Ihre Kontaktkarte senden Sie selbst, in einer privaten Antwort."
+
+msgid "Open the address book"
+msgstr "Adressbuch öffnen"

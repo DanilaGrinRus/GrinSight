@@ -3332,3 +3332,39 @@ msgstr "С перепиской (сообщения и платежи в ней)
 
 msgid "Without a password anyone who gets the file reads the conversations."
 msgstr "Без пароля любой, кто получит файл, прочитает переписку."
+
+msgid "Address book"
+msgstr "Адресная книга"
+
+msgid "Connect"
+msgstr "Связаться"
+
+msgid "Publish my contact"
+msgstr "Опубликовать мой контакт"
+
+msgid "My contact in the address book"
+msgstr "Мой контакт в адресной книге"
+
+msgid "People who chose to be found. Nobody’s keys or addresses are shown here: “Connect” opens a private conversation, where each of you decides whether to send a contact card. Nobody checks who is behind a name: compare the check words before paying."
+msgstr "Люди, которые захотели, чтобы их нашли. Ничьи ключи и адреса здесь не показаны: «Связаться» открывает личную переписку, где каждый сам решает, отправлять ли карточку контакта. Никто не проверяет, кто стоит за именем: перед оплатой сверьте проверочные слова."
+
+msgid "Others will see only the name and the words below. Your message key and wallet address are not published: you send your contact card yourself, in a private reply, to whom you choose."
+msgstr "Другие увидят только имя и слова ниже. Ваш ключ сообщений и адрес кошелька не публикуются: карточку контакта вы отправляете сами, в личном ответе, тому, кому решите."
+
+msgid "Name others will see"
+msgstr "Имя, которое увидят другие"
+
+msgid "A name or a nickname"
+msgstr "Имя или ник"
+
+msgid "A few words about you"
+msgstr "Несколько слов о себе"
+
+msgid "Let others find you?"
+msgstr "Дать другим найти вас?"
+
+msgid "Your message key is ready. You can put a name and a few words about yourself in the address book of the board, so that people can write to you. Your key and wallet address are not published: you send your contact card yourself, in a private reply."
+msgstr "Ключ сообщений готов. Можно поместить имя и несколько слов о себе в адресную книгу доски, чтобы вам могли написать. Ключ и адрес кошелька не публикуются: карточку контакта вы отправляете сами, в личном ответе."
+
+msgid "Open the address book"
+msgstr "Открыть адресную книгу"

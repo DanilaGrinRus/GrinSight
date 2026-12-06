@@ -34,7 +34,7 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
 }
 
 fn category(tag: &str) -> Option<Category> {
-    [Category::Sell, Category::Buy, Category::Swap, Category::Services, Category::Work]
+    [Category::Sell, Category::Buy, Category::Swap, Category::Services, Category::Work, Category::People]
         .into_iter().find(|category| category.tag() == tag)
 }
 

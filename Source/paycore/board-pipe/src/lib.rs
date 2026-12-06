@@ -100,6 +100,10 @@ pub enum Category {
     Swap,
     Services,
     Work,
+    /// 0.5.2: a person who can be reached: the address book of the board.
+    /// The listing holds a name and a few words; contact details go only by
+    /// a private reply, when its owner sends them.
+    People,
 }
 
 impl Category {
@@ -110,6 +114,7 @@ impl Category {
             Self::Swap => "swap",
             Self::Services => "services",
             Self::Work => "work",
+            Self::People => "people",
         }
     }
 }
