@@ -378,6 +378,8 @@ pub(crate) fn history_row(f: &Facts) -> Option<Row> {
         "sequentially verified from network genesis" => (tr("Headers checked from genesis. Historical transactions were not replayed.", "Заголовки проверены от первого блока. Проверка истории транзакций не проводилась."), 1),
         "locally saved after sequential verification from genesis" => (tr("Started from this wallet’s compact point after its own header check from genesis.", "Запуск с компактной точки этого кошелька после собственной проверки заголовков от первого блока."), 1),
         "sampled" => (tr("Release starting point. History up to it was checked by sampling its work.", "Точка из выпуска. История до неё проверена выборкой по накопленной работе."), 1),
+        // 0.5.2: with an active ZeroRisk receipt the sample is not checked at all
+        "gated by ZeroRisk receipt" => (tr("Release starting point. The zero-knowledge proof covers the history: the wallet gets its tip once the chain reaches the proved block.", "Точка из выпуска. Историю покрывает доказательство с нулевым разглашением: вершина появится, когда цепь дойдёт до доказанного блока."), 1),
         "sampled to the program's point" => (
             tr("checked by sampling its work up to the program's point; from there checked by the wallet that made your point", "проверена выборкой работы до точки программы; дальше — кошельком, который сделал вашу точку"),
             1,

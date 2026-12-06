@@ -6618,3 +6618,7 @@ msgstr "公告板进程启动 {} 次，停止 {} 次（最近：{}）"
 
 msgid "Open the board in a window of its own"
 msgstr "在单独窗口中打开公告板"
+
+#. runtime
+msgid "Release starting point. The zero-knowledge proof covers the history: the wallet gets its tip once the chain reaches the proved block."
+msgstr "发行版起始点。历史由零知识证明覆盖：链到达已证明的区块后，钱包即获得顶端。"

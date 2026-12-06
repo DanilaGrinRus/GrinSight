@@ -6618,3 +6618,7 @@ msgstr "掲示板のプロセス：起動 {} 回、停止 {} 回（最後：{}�
 
 msgid "Open the board in a window of its own"
 msgstr "掲示板を別ウィンドウで開く"
+
+#. runtime
+msgid "Release starting point. The zero-knowledge proof covers the history: the wallet gets its tip once the chain reaches the proved block."
+msgstr "リリースの開始点。履歴はゼロ知識証明で裏付けられており、チェーンが証明済みブロックに達するとウォレットの先頭が決まります。"

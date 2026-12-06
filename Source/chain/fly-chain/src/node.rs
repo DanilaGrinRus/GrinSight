@@ -2339,6 +2339,32 @@ fn past_words(_chain: &HeaderChain) -> Option<&'static str> {
 
 /// The history before the starting point answered for every point of its work.
 pub const HISTORY_SAMPLED: &str = "history: sampled";
+/// The selected chain must reach the header proved by the ZeroRisk receipt
+/// before the wallet gets a tip; the sampled proof is not checked.
+pub const HISTORY_RECEIPT_GATED: &str = "history: gated by ZeroRisk receipt";
+
+/// What the status says of the history before the start. `sampled` runs the
+/// GSHP1 check and is called only when nothing stronger covers the start.
+fn past_for(
+    point: crate::PointKind,
+    autonomous: bool,
+    receipt_gates: bool,
+    sampled: impl FnOnce() -> Option<&'static str>,
+) -> Option<&'static str> {
+    if point == crate::PointKind::ZeroRisk {
+        Some("history: recursive receipt from network genesis")
+    } else if autonomous {
+        Some(if point == crate::PointKind::LocalGenesis {
+            "history: locally saved after sequential verification from genesis"
+        } else {
+            "history: sequentially verified from network genesis"
+        })
+    } else if receipt_gates && point.built_in() {
+        Some(HISTORY_RECEIPT_GATED)
+    } else {
+        sampled()
+    }
+}
 /// K202: the history up to the program's point answered by sampling; from
 /// there to the point in use the wallet that made it vouches.
 pub const HISTORY_EXTENDED: &str = "history: sampled to the program's point";
@@ -2620,17 +2646,7 @@ fn run_generation(
             events.clone(), stop.clone(), discovery.origin.clone(),
         )
     };
-    let past = if settings.point == crate::PointKind::ZeroRisk {
-        Some("history: recursive receipt from network genesis")
-    } else if autonomous.is_some() {
-        Some(if settings.point == crate::PointKind::LocalGenesis {
-            "history: locally saved after sequential verification from genesis"
-        } else {
-            "history: sequentially verified from network genesis"
-        })
-    } else {
-        past_words(&chain)
-    };
+    let past = past_for(settings.point, autonomous.is_some(), gpu_point.gates_tip(), || past_words(&chain));
     let waypoint = match crate::bootstrap::startup_waypoint(net, &settings.data_dir, &settings.record) {
         Ok(tip) => WaypointState::from(tip),
         Err(e) => {
@@ -2852,6 +2868,22 @@ fn run_generation(
 #[allow(clippy::unwrap_used, clippy::arithmetic_side_effects)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_active_receipt_skips_the_sampled_check() {
+        use crate::PointKind::*;
+        // the GSHP1 check must not run where the receipt or a stronger source covers the start
+        let ran = std::cell::Cell::new(false);
+        let never = || { ran.set(true); None };
+        assert_eq!(past_for(Release, false, true, never), Some(HISTORY_RECEIPT_GATED));
+        assert_eq!(past_for(ReleaseAfterRetirement, false, true, never), Some(HISTORY_RECEIPT_GATED));
+        // stronger sources still win
+        assert_eq!(past_for(Genesis, true, true, never), Some("history: sequentially verified from network genesis"));
+        assert!(!ran.get(), "GSHP1 was checked");
+        // without an active anchor the old path is kept
+        assert_eq!(past_for(Release, false, false, || Some(HISTORY_SAMPLED)), Some(HISTORY_SAMPLED));
+        assert_eq!(past_for(Own, false, true, || Some(HISTORY_SAMPLED)), Some(HISTORY_SAMPLED));
+    }
 
     #[test]
     fn pending_headers_keep_a_fresh_deadline_after_a_program_pause() {

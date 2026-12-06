@@ -6618,3 +6618,7 @@ msgstr "processus du tableau démarré {} fois, arrêté {} (dernière fois : {}
 
 msgid "Open the board in a window of its own"
 msgstr "Ouvrir le tableau dans une fenêtre à part"
+
+#. runtime
+msgid "Release starting point. The zero-knowledge proof covers the history: the wallet gets its tip once the chain reaches the proved block."
+msgstr "Point de départ de la version. La preuve à divulgation nulle de connaissance couvre l’historique : le portefeuille obtient son sommet dès que la chaîne atteint le bloc prouvé."

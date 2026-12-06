@@ -65,6 +65,15 @@ impl GpuPoint {
         !matches!(self, Self::Absent)
     }
 
+    /// A verified anchor gates the wallet tip; the sampled proof adds nothing.
+    pub(super) fn gates_tip(&self) -> bool {
+        #[cfg(not(target_os = "emscripten"))]
+        if matches!(self, Self::Active { .. }) {
+            return true;
+        }
+        false
+    }
+
     #[cfg(not(target_os = "emscripten"))]
     pub(super) fn anchor(&self) -> Option<&gpu_point::anchor::Anchor<'static>> {
         match self {

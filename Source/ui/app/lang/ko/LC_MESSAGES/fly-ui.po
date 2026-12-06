@@ -6618,3 +6618,7 @@ msgstr "게시판 프로세스 시작 {}회, 중지 {}회 (마지막: {})"
 
 msgid "Open the board in a window of its own"
 msgstr "게시판을 별도 창에서 열기"
+
+#. runtime
+msgid "Release starting point. The zero-knowledge proof covers the history: the wallet gets its tip once the chain reaches the proved block."
+msgstr "릴리스 시작점. 기록은 영지식 증명으로 뒷받침되며, 체인이 증명된 블록에 도달하면 지갑의 최신 블록이 정해집니다."

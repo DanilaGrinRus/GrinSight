@@ -6618,3 +6618,7 @@ msgstr "Board-Prozess {}-mal gestartet, {}-mal angehalten (zuletzt: {})"
 
 msgid "Open the board in a window of its own"
 msgstr "Das Board in einem eigenen Fenster öffnen"
+
+#. runtime
+msgid "Release starting point. The zero-knowledge proof covers the history: the wallet gets its tip once the chain reaches the proved block."
+msgstr "Startpunkt aus der Version. Der Zero-Knowledge-Beweis deckt die Geschichte ab: Die Wallet erhält ihre Spitze, sobald die Kette den bewiesenen Block erreicht."
