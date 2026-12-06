@@ -191,7 +191,7 @@ impl Fetch {
             state: None,
             block,
             header,
-            schedule: Schedule::new(),
+            schedule: Schedule::counted(&crate::schedule::ARCHIVE),
             ahead: BTreeMap::new(),
             output_peers: BTreeSet::new(),
             opened,
@@ -339,6 +339,11 @@ impl Fetch {
 
     pub(crate) fn outstanding(&self, addr: SocketAddr) -> usize {
         if self.fault { 0 } else { self.schedule.out_to(addr) }
+    }
+
+    /// Requests for pieces that are out now, to all peers.
+    pub(crate) fn in_flight(&self) -> usize {
+        self.schedule.out()
     }
 
     /// The requests to send now to the given peers.

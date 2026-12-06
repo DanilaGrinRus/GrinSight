@@ -197,6 +197,8 @@ pub struct View {
     pub(crate) bootstrap_power_active: bool,
     pub(crate) genesis_metrics: Option<Arc<crate::bootstrap::metrics::Metrics>>,
     pub(crate) sync_payload_bytes: u64,
+    /// 0.5.2: the lines of the measured stages so far, for the journal.
+    pub stage_lines: Arc<Vec<String>>,
     /// The state being collected, once it is known at which header.
     pub state: Option<StateView>,
     /// The blocks applied since the archive header, once the state is
@@ -466,6 +468,7 @@ impl Pending {
 }
 
 mod phases;
+mod stages;
 
 #[derive(Clone, Copy)]
 enum CachedArchive {
@@ -482,6 +485,7 @@ struct Node {
     opened_headers: fly_chain_headers::chain::Opened,
     gpu_point: zerorisk::GpuPoint,
     phases: phases::Phases,
+    stages: stages::Stages,
     /// Optional transfer migration has its own progress writer.
     transfer_view: SharedView,
     /// Profile root, also used when a local genesis tail has its own cache.
@@ -1095,6 +1099,9 @@ impl Node {
             }
             Event::AskOld { piece, since, reply } => {
                 let known = since.and_then(|since| self.leaves_after(since));
+                if self.follow.is_some() {
+                    self.old_search_measured(true);
+                }
                 let answer = match self.follow.as_ref().filter(|follow| self.gpu_basis_ready() && !self.waypoint.conflict() && follow.on_chain(&self.chain)) {
                     Some(follow) => self.old.ask(piece, known, Instant::now(), follow.live()),
                     None => Err(Unknown),
@@ -2282,6 +2289,7 @@ impl Node {
             bootstrap_power_active: false,
             genesis_metrics: None,
             sync_payload_bytes: self.tip.sync_bytes.load(Ordering::Relaxed),
+            stage_lines: self.stages.lines(),
             state: self.state_view(),
             blocks: self.blocks_view(),
             maturity_unknown_refusals: u64::from(self.maturity_failure.is_some()),
@@ -2300,11 +2308,37 @@ impl Node {
         }
     }
 
+    /// What the measured stages are told at this moment.
+    fn stage_look(&self, now: Instant) -> stages::Look {
+        stages::Look {
+            now,
+            bytes: self.tip.sync_bytes.load(Ordering::Relaxed),
+            peers: self.links.len(),
+            archive: self.fetch.as_ref().map(crate::state::Fetch::in_flight),
+            blocks: self.follow.as_ref().map(Follow::in_flight),
+            old: Some(self.old.in_flight()),
+        }
+    }
+
+    /// The wallet asks for its old outputs: the search is measured from the
+    /// first question, and the traffic is counted again for it.
+    fn old_search_measured(&mut self, active: bool) {
+        let look = self.stage_look(Instant::now());
+        if active && !self.stages.old_running() {
+            self.tip.sync_samples_done.store(false, Ordering::Relaxed);
+        }
+        self.stages.old_search(active, &look);
+    }
+
     fn publish(&mut self, view: &SharedView) {
         let mut fresh = self.current_view();
+        let look = self.stage_look(Instant::now());
+        self.stages.observe(&fresh, &look);
+        fresh.stage_lines = self.stages.lines();
         if !self.tip.sync_samples_done.load(Ordering::Relaxed) {
             self.phases.observe(&fresh, self.tip.sync_bytes.load(Ordering::Relaxed));
-            if self.phases.complete() {
+            // the traffic is counted while the search for old outputs is measured too
+            if self.phases.complete() && !self.stages.old_running() {
                 self.tip.sync_samples_done.store(true, Ordering::Relaxed);
             }
         }
@@ -2664,6 +2698,7 @@ fn run_generation(
         opened_headers: opened,
         gpu_point,
         phases: phases::Phases::new(phase_start),
+        stages: stages::Stages::new(phase_start),
         transfer_view,
         profile_root: settings.data_dir.clone(),
         retired_points: settings.retired_points,
@@ -2733,6 +2768,8 @@ fn run_generation(
         accept: Accept::open(settings.tips, &cache),
         history: History::default(),
     };
+    // the starting point and its files are open: from here the node talks to the network
+    node.stages.point_opened(Instant::now());
     node.gpu_point.advance(&node.chain, clock_ms() / 1000);
     node.refresh_waypoint();
     node.publish(&view);

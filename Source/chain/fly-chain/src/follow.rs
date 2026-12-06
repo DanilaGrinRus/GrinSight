@@ -249,6 +249,11 @@ impl Follow {
         self.queue.forget(addr);
     }
 
+    /// Requests for bodies of blocks that are out now, to all peers.
+    pub(crate) fn in_flight(&self) -> usize {
+        self.queue.in_flight()
+    }
+
     /// A single arrival processed to completion, used by synchronous callers.
     pub fn arrived(&mut self, from: SocketAddr, block: Block, chain: &HeaderChain) -> Got {
         if let Some(height) = self.maturity_failure() {

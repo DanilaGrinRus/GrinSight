@@ -3,7 +3,7 @@ name = "fly-windows-socket"
 version = "0.1.0"
 edition = "2021"
 publish = false
-description = "Cancel pending Winsock I/O during GrinSight shutdown"
+description = "Cancel pending Winsock I/O during GrinSight shutdown; the processor time of the process"
 
 [dependencies]
-windows-sys = { version = "0.61", features = ["Win32_System_IO"] }
+windows-sys = { version = "0.61", features = ["Win32_System_IO", "Win32_Foundation", "Win32_System_Threading"] }

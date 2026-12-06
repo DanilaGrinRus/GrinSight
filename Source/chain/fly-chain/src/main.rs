@@ -206,6 +206,7 @@ fn run_trial(args: &[String], goal: Goal) -> ExitCode {
     let mut feed = Feed::new(view.clone(), events);
     let mut old = OldRead::default();
     let mut last_traffic = None;
+    let mut stage_lines_shown = 0usize;
     let code = loop {
         std::thread::sleep(Duration::from_millis(250));
         let now = read();
@@ -214,6 +215,11 @@ fn run_trial(args: &[String], goal: Goal) -> ExitCode {
             println!("traffic: seconds={:.3} genesis_rx={rx} genesis_tx={tx} verified_header_bytes={verified} sync_payload_rx={sync} staged={staged}", began.elapsed().as_secs_f64());
             last_traffic = Some(Instant::now());
         }
+        // 0.5.2: the measured stages, each line once
+        for line in now.stage_lines.iter().skip(stage_lines_shown) {
+            println!("{line}");
+        }
+        stage_lines_shown = now.stage_lines.len();
         if let Some(failed) = &now.failed {
             println!("failed: {failed}");
             break 3;
@@ -353,6 +359,12 @@ fn run_trial(args: &[String], goal: Goal) -> ExitCode {
                     last.before,
                     since.elapsed().as_secs_f32()
                 );
+                // the search is over for the measured stages as well: its last line
+                let _ = feed.checkpoint_control(r#"{"action":"old_search_committed"}"#);
+                std::thread::sleep(Duration::from_millis(600));
+                for line in read().stage_lines.iter().skip(stage_lines_shown) {
+                    println!("{line}");
+                }
                 break 0;
             }
             if old.shown.is_none_or(|shown| shown.elapsed() >= Duration::from_secs(5)) {

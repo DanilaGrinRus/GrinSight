@@ -24,7 +24,7 @@ fly-windows-socket = { path = "windows-socket" }
 sysinfo = { version = "0.38.4", default-features = false, features = ["disk"] }
 
 [target.'cfg(all(unix, not(target_os = "emscripten")))'.dependencies]
-rustix = { version = "1.1.6", features = ["fs"] }
+rustix = { version = "1.1.6", features = ["fs", "time"] }
 
 # Tor is a program of its own on a computer; a page has none.
 [target.'cfg(not(target_os = "emscripten"))'.dependencies]

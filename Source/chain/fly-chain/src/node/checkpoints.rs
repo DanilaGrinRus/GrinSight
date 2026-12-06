@@ -274,6 +274,7 @@ impl Node {
                 let mut status = self.export_status()?;
                 if let Some(obj) = status.as_object_mut() {
                     obj.insert("sync_phases".into(), self.phases.report());
+                    obj.insert("sync_stages".into(), self.stages.report());
                     obj.insert("archive_storage_error".into(), json!(self.archive_storage_error));
                     if let Some(report) = header_recovery(self.opened_headers) {
                         obj.insert("header_recovery".into(), report);
@@ -299,6 +300,7 @@ impl Node {
             },
             Some("old_search_committed") => {
                 self.old.completed().map_err(|e| e.to_string())?;
+                self.old_search_measured(false);
                 json!({"cleared":true})
             }
             Some("retry_genesis_transfer") => {

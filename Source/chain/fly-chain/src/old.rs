@@ -225,6 +225,7 @@ impl Old {
         Self {
             cache: Some(cache::Cache::new(root)),
             large: true,
+            schedule: Schedule::counted(&crate::schedule::OLD),
             ..Self::new()
         }
     }
@@ -247,6 +248,11 @@ impl Old {
         self.schedule.out_to(addr)
     }
 
+    /// Rangeproof requests that are out now, to all peers.
+    pub(crate) fn in_flight(&self) -> usize {
+        self.schedule.out()
+    }
+
     /// How many pieces are held.
     pub fn held(&self) -> usize {
         self.held.len()
@@ -267,7 +273,7 @@ impl Old {
         if self.at.as_ref().is_some_and(|at| at.hash == hash) {
             return;
         }
-        self.schedule = Schedule::new();
+        self.schedule = Schedule::counted(&crate::schedule::OLD);
         self.answered.clear();
         self.large = self.cache.is_some();
         if let Some(cache) = &mut self.cache {
@@ -298,7 +304,7 @@ impl Old {
         self.held.clear();
         self.at = None;
         self.unspent = None;
-        self.schedule = Schedule::new();
+        self.schedule = Schedule::counted(&crate::schedule::OLD);
     }
 
     /// The requests to send now: `(peer, hash of the archive header,
