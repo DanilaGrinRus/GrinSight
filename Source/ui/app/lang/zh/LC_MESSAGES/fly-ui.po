@@ -6615,3 +6615,6 @@ msgstr "其他"
 #. runtime
 msgid "board process started {} times, stopped {} (last: {})"
 msgstr "公告板进程启动 {} 次，停止 {} 次（最近：{}）"
+
+msgid "Open the board in a window of its own"
+msgstr "在单独窗口中打开公告板"

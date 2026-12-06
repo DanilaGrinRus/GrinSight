@@ -6615,3 +6615,6 @@ msgstr "anderes"
 #. runtime
 msgid "board process started {} times, stopped {} (last: {})"
 msgstr "Board-Prozess {}-mal gestartet, {}-mal angehalten (zuletzt: {})"
+
+msgid "Open the board in a window of its own"
+msgstr "Das Board in einem eigenen Fenster öffnen"

@@ -124,10 +124,10 @@ export global Marketplace {
     in-out property <string> feed-state;
     in-out property <int> tab;
     // 0.5.1 Прибор: the block in the right column shows the chat (0) or the
-    // exchange (2). The board (1) and swaps (3) open in a window of their
-    // own, the modules window, from the Modules tile; the exchange is not there.
+    // exchange (2). 0.5.2: the board (1) is a tab of it too, and opens from
+    // there in a window of its own; swaps (3) have a tab that is not open yet.
     in-out property <int> panel;
-    out property <int> right: root.panel == 2 && root.has(2) ? 2 : 0;
+    out property <int> right: root.panel == 2 && root.has(2) ? 2 : root.panel == 1 && root.has(1) ? 1 : 0;
     in-out property <bool> modules-open;
     in-out property <int> modules-view: 1;
     out property <int> modules-shown: (root.modules-view == 1 || root.modules-view == 2 || root.modules-view == 3) && root.has(root.modules-view) ? root.modules-view
@@ -139,7 +139,7 @@ export global Marketplace {
     in-out property <bool> apart-capable;
     in-out property <bool> apart-open;
     callback open-apart();
-    out property <bool> board-shown: ((root.modules-open && !root.apart-capable) || root.apart-open) && root.modules-shown == 1;
+    out property <bool> board-shown: (((root.modules-open && !root.apart-capable) || root.apart-open) && root.modules-shown == 1) || root.right == 1;
     // 0.5.1: GRIN's last price at the exchange, for the tile on the main page
     in-out property <string> price-line;
     in-out property <bool> others;
@@ -452,9 +452,9 @@ export component CommunicationTabs inherits VerticalLayout {
 // exchange; the board and swaps are in the modules window.
 export component CommDeck inherits Rectangle {
     min-width: 0px;
-    // 0 chat, 2 exchange
+    // 0 chat, 1 board, 2 exchange
     out property <int> view: Marketplace.right;
-    out property <bool> tabbed: Marketplace.exchange-available;
+    out property <bool> tabbed: Marketplace.exchange-available || Marketplace.board-available;
     // what a panel leaves free at its top so the tabs do not cover it
     out property <length> room: root.tabbed ? legend.height / 2 + 6px : 0px;
     private property <bool> shown: Marketplace.board-shown;
@@ -478,6 +478,7 @@ export component CommDeck inherits Rectangle {
     }
     function choose(view: int) {
         Marketplace.panel = view;
+        if view == 1 && Marketplace.board-enabled { Marketplace.reload-board(); }
         if view == 2 && Marketplace.exchange-enabled { Marketplace.exchange-refresh(); }
     }
     VerticalLayout {
@@ -506,6 +507,17 @@ export component CommDeck inherits Rectangle {
                 text: @tr("Exchange service");
                 selected: root.view == 2;
                 clicked => { root.choose(2); }
+            }
+            if Marketplace.board-available: Segment {
+                text: @tr("Board") + Marketplace.board-count;
+                selected: root.view == 1;
+                clicked => { root.choose(1); }
+            }
+            // 0.5.2: atomic swaps have their place, not open yet
+            Segment {
+                text: @tr("Swaps");
+                enabled: false;
+                accessible-label: @tr("Swaps") + " · " + @tr("Coming soon");
             }
         }
     }
@@ -837,6 +849,8 @@ export component BoardPanel inherits Card {
     in property <length> tab-room;
     // 0.5.2: in the modules window the panel scrolls its own list
     in property <bool> scrolls;
+    // 0.5.2: in the block of the main page the board can go to a window of its own
+    in property <bool> detachable;
     private property <string> search;
     private property <string> place;
     private property <string> place-tag: Marketplace.canonical-location(root.place);
@@ -866,6 +880,16 @@ export component BoardPanel inherits Card {
                 row: 0; col: 2;
                 alignment: center;
                 MarketText { text: @tr("via Tor"); color: Theme.state-ok; font-size: 12px; wrap: no-wrap; }
+            }
+            if root.detachable && !Device.phone: IconBtn {
+                row: 0; col: 4;
+                sign: Icons.window;
+                says: @tr("Open the board in a window of its own");
+                clicked => {
+                    Marketplace.panel = 0;
+                    Marketplace.modules-view = 1;
+                    Marketplace.modules-open = true;
+                }
             }
             if Marketplace.board-enabled: Btn {
                 row: Device.phone ? 1 : 0; col: Device.phone ? 0 : 3;

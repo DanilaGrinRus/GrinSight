@@ -6615,3 +6615,6 @@ msgstr "その他"
 #. runtime
 msgid "board process started {} times, stopped {} (last: {})"
 msgstr "掲示板のプロセス：起動 {} 回、停止 {} 回（最後：{}）"
+
+msgid "Open the board in a window of its own"
+msgstr "掲示板を別ウィンドウで開く"

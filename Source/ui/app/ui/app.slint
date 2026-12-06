@@ -1711,15 +1711,7 @@ component PaymentDelivery inherits VerticalLayout {
             kind: Glaux.enabled && !Settings.by-hand ? BtnKind.tonal : BtnKind.outline;
             clicked => { Glaux.open(); }
         }
-        if root.with-modules && (Marketplace.board-available || Marketplace.exchange-available): price-tile := Btn {
-            text: @tr("Board and exchange");
-            accessible-label: @tr("Board and exchange");
-            size: M;
-            leading-icon: Icons.window;
-            min-width: 170px;
-            horizontal-stretch: 1;
-            clicked => { Marketplace.modules-open = true; }
-        }
+        // 0.5.2: the board moved to the tabs of the block beside the chat
         if !root.compact && !Glaux.available && !root.with-modules: Rectangle { horizontal-stretch: 0.01; }
     }
     HorizontalLayout {
@@ -3848,6 +3840,8 @@ component Dashboard inherits Rectangle {
                                     vertical-stretch: 1;
                                     personal: Marketplace.tab == 2;
                                     tab-room: comm-deck.room;
+                                    scrolls: true;
+                                    detachable: true;
                                 }
                                 if comm-deck.view == 2: ExchangePanel { vertical-stretch: 1; tab-room: comm-deck.room; wallet: root.balance; }
                                 if comm-deck.view == 3: SwapsPanel { vertical-stretch: 1; tab-room: comm-deck.room; }

@@ -6615,3 +6615,6 @@ msgstr "기타"
 #. runtime
 msgid "board process started {} times, stopped {} (last: {})"
 msgstr "게시판 프로세스 시작 {}회, 중지 {}회 (마지막: {})"
+
+msgid "Open the board in a window of its own"
+msgstr "게시판을 별도 창에서 열기"

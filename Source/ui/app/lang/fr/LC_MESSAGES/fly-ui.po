@@ -6615,3 +6615,6 @@ msgstr "autre"
 #. runtime
 msgid "board process started {} times, stopped {} (last: {})"
 msgstr "processus du tableau démarré {} fois, arrêté {} (dernière fois : {})"
+
+msgid "Open the board in a window of its own"
+msgstr "Ouvrir le tableau dans une fenêtre à part"

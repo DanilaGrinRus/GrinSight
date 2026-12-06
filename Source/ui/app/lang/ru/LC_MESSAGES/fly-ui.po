@@ -3272,3 +3272,6 @@ msgstr "Свернуть"
 
 msgid "via Tor"
 msgstr "через Tor"
+
+msgid "Open the board in a window of its own"
+msgstr "Открыть доску в отдельном окне"

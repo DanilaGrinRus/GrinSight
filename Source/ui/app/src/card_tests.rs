@@ -1906,12 +1906,16 @@ fn instrument_communication_sits_under_payments_with_tabs_on_its_frame() -> Resu
         .find(|e| e.absolute_position().x >= chat.absolute_position().x)
         .ok_or_else(|| TestFailure::new("no own-window button in the right block"))?;
     assert!(apart.absolute_position().x + apart.size().width <= chat.absolute_position().x + chat.size().width);
-    // the tabs straddle the top edge of the panel's frame; the board and swaps are not among them
+    // the tabs straddle the top edge of the panel's frame; 0.5.2: the board
+    // and the swaps that are not open yet are among them
     let exchange = tab("Exchange service")?;
     let edge = chat.absolute_position().y;
     assert!(exchange.absolute_position().y < edge && exchange.absolute_position().y + exchange.size().height > edge);
     assert!(exchange.size().height >= 28.);
-    assert!(tab("Swaps").is_err() && tab("Board").is_err());
+    let board = tab("Board")?;
+    assert!((board.absolute_position().y - exchange.absolute_position().y).abs() < 1.);
+    assert!(board.absolute_position().x >= exchange.absolute_position().x + exchange.size().width);
+    assert_eq!(tab("Swaps · Coming soon")?.accessible_enabled(), Some(false));
     assert_eq!(market.get_tab(), 0, "no board on screen, so its feed stops");
     exchange.invoke_accessible_default_action();
     screen.paint(1280);
@@ -1944,19 +1948,31 @@ fn instrument_communication_sits_under_payments_with_tabs_on_its_frame() -> Resu
     screen.paint(1280);
     element(&app, "Dashboard::deck-conversation")?;
 
-    // the price tile opens the modules window; the board in it runs the feed
+    // 0.5.2: the board is a tab of the block beside the exchange, and goes
+    // from there to a window of its own; swaps have a tab that is not open yet
     market.set_price_line("0.0213 USDT".into());
     screen.paint(1280);
-    button(&app, "Board and exchange")?.invoke_accessible_default_action();
+    assert!(button(&app, "Board and exchange").is_err(), "the board moved to the tabs");
+    let swaps = tab("Swaps · Coming soon")?;
+    assert_eq!(swaps.accessible_enabled(), Some(false));
+    ElementHandle::find_by_accessible_label(&app, "Board")
+        .find(|e| e.accessible_role() == Some(AccessibleRole::RadioButton))
+        .ok_or_else(|| TestFailure::new("no Board tab in the block"))?
+        .invoke_accessible_default_action();
+    screen.paint(1280);
+    assert_eq!(market.get_right(), 1);
+    assert_eq!(market.get_tab(), 1);
+    button(&app, "Open the board in a window of its own")?.invoke_accessible_default_action();
     screen.paint(1280);
     assert!(market.get_modules_open());
+    assert_eq!(market.get_right(), 0);
     let window = element(&app, "App::modules-window")?;
     assert!(window.size().width >= 1200.);
-    tab("Swaps")?.invoke_accessible_default_action();
+    element(&app, "ModulesWindow::modules-swaps")?.invoke_accessible_default_action();
     screen.paint(1280);
     assert!(ElementHandle::find_by_accessible_label(&app, "Coming soon").next().is_some());
     assert_eq!(market.get_tab(), 0);
-    tab("Board")?.invoke_accessible_default_action();
+    element(&app, "ModulesWindow::modules-board")?.invoke_accessible_default_action();
     screen.paint(1280);
     assert_eq!(market.get_tab(), 1);
     element(&app, "ModulesWindow::modules-close")?.invoke_accessible_default_action();
