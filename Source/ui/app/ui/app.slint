@@ -1,6 +1,6 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, Back, Wallets, WalletSlot, Words, OpCancel } from "theme.slint";
-import { Card, Btn, Chip, Heading, Muted, Logo, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, MenuItem, GrinSign, BtnKind, Segmented, Segment, ToggleChip, OpCancelLine, CountBadge } from "parts.slint";
+import { Card, Btn, Chip, Heading, Muted, Logo, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, MenuItem, GrinSign, BtnKind, Segmented, Segment, ToggleChip, OpCancelLine, CountBadge, Choice } from "parts.slint";
 import { ChatPage, ChatBox, ChatRead, ChatWindow, OpsPage, SecuritySheet, MessageKeySheet, PathLine, WalletPaths, WordsSheet, KeySheet, OwnSheet, TorSheet, ChatLine, OpLine, OperationGlyph, ContactCheckAction, ContactPhraseFeedback, ContactConfirmOffer } from "pages.slint";
 import { NetworkTabs, AddressLine, CreatePage, RestorePage, SendSheet, SlateSheet, SignSheet, ReceiveSheet, IncomingSheet, InvoiceSheet, ReleaseSheet, ContactSheet, OutputsSheet, Sheet, TextBox, Field, QrView } from "flows.slint";
 import { ReleaseNews, ReleaseFlag, UpdatePhase, UpdateSheet, WalletActions, WalletReleaseLine } from "wallet-header.slint";
@@ -2699,6 +2699,7 @@ component ConversationCard inherits Card {
     callback open(int);
     callback pay(int);
     callback ask-remove(int);
+    callback ask-clear(int);
     callback apart(int);
     callback edit(int);
     callback compare(int);
@@ -2805,6 +2806,7 @@ component ConversationCard inherits Card {
                         if root.current.phrase != 1: MenuItem { sign: Icons.shield; text: @tr("Compare the check code"); clicked => { menu.close(); root.compare(root.picked); } }
                         MenuItem { sign: Icons.edit; text: @tr("Change the contact's details"); clicked => { root.edit(root.picked); } }
                         Rectangle { height: 1px; background: Theme.line; }
+                        MenuItem { sign: Icons.close; text: @tr("Clear the conversation…"); clicked => { menu.close(); root.ask-clear(root.picked); } }
                         MenuItem { sign: Icons.trash; text: @tr("Delete the contact…"); danger: true; clicked => { root.ask-remove(root.picked); } }
                     }
                 }
@@ -3021,6 +3023,18 @@ component ContactsSheet inherits Sheet {
     callback remove-all();
     callback add-list(string, string);
     callback chat(int);
+    // 0.5.2: the book as a file: out with or without the conversations and
+    // the owner's own card, under a password of the file or without one
+    in property <bool> book-busy;
+    in property <string> book-note;
+    in property <bool> book-good;
+    callback export-book(bool, bool, string);
+    callback import-book(string, string);
+    property <int> book-mode;
+    property <bool> book-messages;
+    property <bool> book-self;
+    property <string> book-password;
+    property <string> book-text;
     property <int> asking: -1;
     property <bool> asking-all: false;
     property <bool> adding: false;
@@ -3076,6 +3090,51 @@ component ContactsSheet inherits Sheet {
     if root.adding: Btn { kind: primary; size: L; busy: root.busy; busy-text: @tr("Saving…"); text: @tr("Add these contacts"); clicked => { if (!root.busy) { root.add-list(root.keys, root.addresses); } } }
     if root.note != "": Muted { text: root.note; font-size: 12px; }
     if root.error != "": Text { text: root.error; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
+    if root.book-mode == 1: VerticalLayout {
+        spacing: 8px;
+        Heading { text: @tr("Save the address book"); font-size: 15px; }
+        Choice { text: @tr("With the conversations (messages and the payments among them)"); chosen: root.book-messages; clicked => { root.book-messages = !root.book-messages; } }
+        Choice { text: @tr("Include my own contact card"); chosen: root.book-self; clicked => { root.book-self = !root.book-self; } }
+        Field {
+            label: @tr("Password of the file (optional)");
+            help: @tr("Any password will do, even a simple one, or none at all. Without a password the file is plain text: whoever gets it reads everything in it. The password is the file’s own, not the wallet’s.");
+            secret: true;
+            text <=> root.book-password;
+            input-height: 42px;
+        }
+        if root.book-messages && root.book-password == "": Text { text: @tr("Without a password anyone who gets the file reads the conversations."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
+        HorizontalLayout {
+            spacing: 8px;
+            Btn {
+                kind: primary; busy: root.book-busy; busy-text: @tr("Saving…"); text: @tr("Save to a file…"); horizontal-stretch: 1;
+                clicked => { if (!root.book-busy) { root.export-book(root.book-messages, root.book-self, root.book-password); root.book-password = ""; } }
+            }
+            Btn { text: @tr("Cancel"); horizontal-stretch: 0; clicked => { root.book-mode = 0; root.book-password = ""; } }
+        }
+        if Files.export-kind == "book" && Files.export-note != "": Muted { text: Files.export-note; }
+    }
+    if root.book-mode == 2: VerticalLayout {
+        spacing: 8px;
+        Heading { text: @tr("Bring an address book"); font-size: 15px; }
+        Muted { text: @tr("Paste the text of the file, or take it from the wallet’s folder. Contacts the wallet has stay as they are; messages come back marked “from the archive”."); font-size: 12px; }
+        TextBox { label: @tr("Text of the book"); with-files: true; text <=> root.book-text; box-height: 110px; }
+        Field { label: @tr("Password of the file, if it has one"); secret: true; text <=> root.book-password; input-height: 42px; }
+        HorizontalLayout {
+            spacing: 8px;
+            Btn {
+                kind: primary; busy: root.book-busy; busy-text: @tr("Saving…"); text: @tr("Bring the book"); horizontal-stretch: 1;
+                clicked => { if (!root.book-busy) { root.import-book(root.book-text, root.book-password); root.book-password = ""; } }
+            }
+            Btn { text: @tr("Cancel"); horizontal-stretch: 0; clicked => { root.book-mode = 0; root.book-password = ""; root.book-text = ""; } }
+        }
+    }
+    if root.book-note != "": Text { text: root.book-note; color: root.book-good ? Theme.accent : Theme.warn; font-size: 14px; wrap: word-wrap; }
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        Btn { text: @tr("Save the book…"); clicked => { root.book-mode = root.book-mode == 1 ? 0 : 1; } }
+        Btn { text: @tr("Bring a book…"); clicked => { root.book-mode = root.book-mode == 2 ? 0 : 2; } }
+    }
     HorizontalLayout {
         spacing: 8px;
         alignment: start;
@@ -3590,6 +3649,7 @@ component Dashboard inherits Rectangle {
     callback contact-remove(int);
     // O75: deleting a contact is asked in a window of its own; a phone's "⋯"
     callback ask-remove(int);
+    callback ask-clear(int);
     callback contact-menu(int);
     callback contact-apart(int);
     callback contact-edit(int);
@@ -3865,6 +3925,7 @@ component Dashboard inherits Rectangle {
                                     open(n) => { root.open(n); }
                                     pay(i) => { root.contact-pay(i); }
                                     ask-remove(i) => { root.ask-remove(i); }
+                                    ask-clear(i) => { root.ask-clear(i); }
                                     edit(i) => { root.contact-edit(i); }
                                     compare(i) => { root.contact-compare(i); }
                                     peer-check-dismiss(i) => { root.peer-check-dismiss(i); }
@@ -3896,6 +3957,7 @@ component Dashboard inherits Rectangle {
                         open(n) => { root.open(n); }
                         pay(i) => { root.contact-pay(i); }
                         ask-remove(i) => { root.ask-remove(i); }
+                        ask-clear(i) => { root.ask-clear(i); }
                         edit(i) => { root.contact-edit(i); }
                         compare(i) => { root.contact-compare(i); }
                         peer-check-dismiss(i) => { root.peer-check-dismiss(i); }
@@ -4415,7 +4477,7 @@ export component App inherits Window {
         && Marketplace.consent == 0 && !WalletGuideData.open && !Help.open && !root.secret-covered;
     out property <bool> chat-pane-visible: root.sheet == 0 && !root.secret-covered
         && !Help.open && !ReleaseNews.menu-open && !ConnectionCheck.open && !Settings.choose-language
-        && !root.storage-check-open && root.menu-for < 0 && root.remove-asking < 0
+        && !root.storage-check-open && root.menu-for < 0 && root.remove-asking < 0 && root.clear-asking < 0
         && (root.page == 4 || (root.page == 1 && root.chat-inline
             && (Theme.instrument ? Marketplace.right == 0 : (!Marketplace.board-available || Marketplace.tab == 0))
             && !WalletGuideData.open && !Marketplace.modules-open && Marketplace.consent == 0
@@ -4428,8 +4490,10 @@ export component App inherits Window {
     callback contacts-add-list(string, string);
     in property <string> contacts-note;
     // 0.5.2: the contact book, saved and brought back from Recovery
-    callback contacts-save-book();
-    callback contacts-add-book(string);
+    // (with the conversations, with the owner's own card, the file's password or nothing)
+    callback contacts-save-book(bool, bool, string);
+    // (the text of a book, the file's password or nothing)
+    callback contacts-add-book(string, string);
     in property <bool> contact-book-busy;
     in property <string> contact-book-note;
     in property <bool> contact-book-good;
@@ -4446,6 +4510,10 @@ export component App inherits Window {
     // whose deletion is asked; the contact whose actions a phone shows
     in property <int> chat-index: -1;
     in-out property <int> remove-asking: -1;
+    // 0.5.2: the conversation with a contact cleared on this device
+    in-out property <int> clear-asking: -1;
+    in-out property <bool> clear-notify;
+    callback chat-clear(int, bool);
     in-out property <int> menu-for: -1;
     callback make-identity();
     callback set-auto(bool);
@@ -4622,6 +4690,7 @@ export component App inherits Window {
     // of another coin, and the form that takes the exchange's password.
     out property <bool> secret-on-screen: root.page == 0 || root.page == 2 || root.page == 3
         || ((root.page == 1 || root.page == 4 || root.page == 5) && (root.sheet == 7 || root.sheet == 8 || root.sheet == 25 || root.sheet == 26))
+        || (root.page == 1 && root.sheet == 14)
         || OtherCoins.key-network != "" || OtherCoins.private-key != ""
         || (root.page == 1 && Marketplace.exchange-open && Marketplace.exchange-code-form)
         || (root.page == 1 && Marketplace.exchange-open && !Marketplace.signed-in && Marketplace.exchange-ready && Marketplace.can-login)
@@ -4664,6 +4733,7 @@ export component App inherits Window {
         if root.page == 1 && root.sheet == 0 && Marketplace.modules-open { Marketplace.modules-open = false; return true; }
         if Settings.choose-language { Settings.choose-language = false; return true; }
         if root.remove-asking >= 0 { root.remove-asking = -1; return true; }
+        if root.clear-asking >= 0 { root.clear-asking = -1; return true; }
         if root.menu-for >= 0 { root.menu-for = -1; return true; }
         if root.back-exit-armed { return false; }
         Back.claim = 0;
@@ -4864,6 +4934,7 @@ export component App inherits Window {
             contact-pay(i) => { root.contact-pay(i); }
             contact-remove(i) => { root.contact-remove(i); }
             ask-remove(i) => { root.remove-asking = i; }
+            ask-clear(i) => { root.clear-notify = false; root.clear-asking = i; }
             contact-menu(i) => { root.menu-for = i; }
             contact-edit(i) => { root.contact-edit(i); }
             contact-compare(i) => { root.contact-compare(i); }
@@ -5198,6 +5269,11 @@ export component App inherits Window {
             renew(i) => { root.contact-edit(i); }
             remove-all => { root.contacts-remove-all(); }
             add-list(keys, addresses) => { root.contacts-add-list(keys, addresses); }
+            book-busy: root.contact-book-busy;
+            book-note: root.contact-book-note;
+            book-good: root.contact-book-good;
+            export-book(m, s, p) => { root.contacts-save-book(m, s, p); }
+            import-book(t, p) => { root.contacts-add-book(t, p); }
         }
         if (root.page == 1 || root.page == 4) && root.sheet == 13: OutputsSheet {
             can-close: !root.collect-busy;
@@ -5396,8 +5472,8 @@ export component App inherits Window {
             book-busy: root.contact-book-busy;
             book-note: root.contact-book-note;
             book-good: root.contact-book-good;
-            save-book => { root.contacts-save-book(); }
-            add-book(text) => { root.contacts-add-book(text); }
+            save-book => { root.contacts-save-book(false, false, ""); }
+            add-book(text) => { root.contacts-add-book(text, ""); }
             open(n) => { root.settings-show-payments = false; root.sheet-error = ""; root.security-note = ""; root.sheet = n; }
             bridges => { root.open-tor(); }
             relays => { root.sheet = 20; }
@@ -5513,6 +5589,7 @@ export component App inherits Window {
                         }
                     }
                     MenuItem { sign: Icons.edit; text: @tr("Change the contact's details"); clicked => { root.contact-edit(root.menu-for); root.menu-for = -1; } }
+                    MenuItem { sign: Icons.close; text: @tr("Clear the conversation…"); clicked => { root.clear-notify = false; root.clear-asking = root.menu-for; root.menu-for = -1; } }
                     MenuItem { sign: Icons.trash; text: @tr("Delete the contact…"); danger: true; clicked => { root.remove-asking = root.menu-for; root.menu-for = -1; } }
                     Rectangle { height: 8px; }
                     Btn { text: @tr("Cancel"); clicked => { root.menu-for = -1; } }
@@ -5549,6 +5626,38 @@ export component App inherits Window {
                                 }
                                 root.contact-remove(root.remove-asking);
                                 root.remove-asking = -1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if root.clear-asking >= 0 && root.clear-asking < root.contacts.length: Rectangle {
+            background: #000000b0;
+            TouchArea { clicked => { root.clear-asking = -1; } }
+            Card {
+                width: min(460px, root.width - 32px);
+                height: clear-words.preferred-height;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                TouchArea { }
+                clear-words := VerticalLayout {
+                    padding: 24px;
+                    spacing: 14px;
+                    Text { text: @tr("Clear the conversation with “{}”?", root.contacts[root.clear-asking].name); color: Theme.text; font-size: 18px; font-weight: 700; wrap: word-wrap; }
+                    Text { text: @tr("The messages are removed from this device only. The contact keeps theirs. The contact itself and the payments stay."); color: Theme.text; font-size: 15px; wrap: word-wrap; }
+                    Choice { text: @tr("Tell the contact that you cleared the history"); chosen: root.clear-notify; clicked => { root.clear-notify = !root.clear-notify; } }
+                    HorizontalLayout {
+                        alignment: end;
+                        spacing: 8px;
+                        Btn { text: @tr("Cancel"); clicked => { root.clear-asking = -1; } }
+                        Btn {
+                            danger-filled: true;
+                            kind: danger;
+                            text: @tr("Clear");
+                            clicked => {
+                                root.chat-clear(root.clear-asking, root.clear-notify);
+                                root.clear-asking = -1;
                             }
                         }
                     }

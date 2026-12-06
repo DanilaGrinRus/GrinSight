@@ -6483,20 +6483,12 @@ msgid "Line {}: the address is of the other network"
 msgstr "{} 行目：アドレスが別のネットワークのものです"
 
 #. runtime
-msgid "Line {}: this is not a contact card"
-msgstr "{} 行目：連絡先カードではありません"
-
-#. runtime
 msgid "There is no contact card in the text"
 msgstr "テキストに連絡先カードがありません"
 
 #. runtime
 msgid "At most 500 contacts at once"
 msgstr "一度に最大500件まで"
-
-#. runtime
-msgid "Added: {}. Already in the wallet: {}."
-msgstr "追加：{}。既にウォレットにあった：{}。"
 
 #. runtime
 msgid "Coinbase maturity needs headers from block {} or earlier. Wait {} blocks."
@@ -6622,3 +6614,92 @@ msgstr "掲示板を別ウィンドウで開く"
 #. runtime
 msgid "Release starting point. The zero-knowledge proof covers the history: the wallet gets its tip once the chain reaches the proved block."
 msgstr "リリースの開始点。履歴はゼロ知識証明で裏付けられており、チェーンが証明済みブロックに達するとウォレットの先頭が決まります。"
+
+msgid "Any password will do, even a simple one, or none at all. Without a password the file is plain text: whoever gets it reads everything in it. The password is the file’s own, not the wallet’s."
+msgstr "どんなパスワードでも構いません。簡単なものでも、なしでも可。パスワードなしではファイルは平文で、入手した人はすべて読めます。これはファイルのパスワードで、ウォレットのものではありません。"
+
+msgid "Bring a book…"
+msgstr "連絡先帳をインポート…"
+
+msgid "Bring an address book"
+msgstr "アドレス帳のインポート"
+
+msgid "Bring the book"
+msgstr "インポート"
+
+msgid "Clear the conversation with “{}”?"
+msgstr "「{}」との会話を消去しますか？"
+
+msgid "Clear the conversation…"
+msgstr "会話を消去…"
+
+msgid "Clear"
+msgstr "消去"
+
+msgid "Include my own contact card"
+msgstr "自分の連絡先カードも含める"
+
+msgid "Password of the file (optional)"
+msgstr "ファイルのパスワード（任意）"
+
+msgid "Password of the file, if it has one"
+msgstr "ファイルのパスワード（ある場合）"
+
+msgid "Paste the text of the file, or take it from the wallet’s folder. Contacts the wallet has stay as they are; messages come back marked “from the archive”."
+msgstr "ファイルのテキストを貼り付けるか、ウォレットのフォルダーから取り込みます。既存の連絡先はそのまま、メッセージは「アーカイブから」と表示されて戻ります。"
+
+msgid "Save the address book"
+msgstr "アドレス帳のエクスポート"
+
+msgid "Save the book…"
+msgstr "連絡先帳をエクスポート…"
+
+msgid "Save to a file…"
+msgstr "ファイルに保存…"
+
+msgid "Tell the contact that you cleared the history"
+msgstr "履歴を消去したことを相手に知らせる"
+
+msgid "Text of the book"
+msgstr "連絡先帳のテキスト"
+
+msgid "The messages are removed from this device only. The contact keeps theirs. The contact itself and the payments stay."
+msgstr "メッセージはこの端末からのみ削除されます。相手側には残ります。連絡先と支払いはそのままです。"
+
+msgid "With the conversations (messages and the payments among them)"
+msgstr "会話を含める（メッセージと支払い）"
+
+msgid "Without a password anyone who gets the file reads the conversations."
+msgstr "パスワードなしでは、ファイルを入手した人が会話を読めます。"
+
+#. runtime
+msgid "from the archive"
+msgstr "アーカイブから"
+
+#. runtime
+msgid "Line {}: this is not a line of a contact book"
+msgstr "{} 行目：連絡先帳の行ではありません"
+
+#. runtime
+msgid "The password of the file did not fit, or the file was changed"
+msgstr "ファイルのパスワードが合わないか、ファイルが変更されています"
+
+#. runtime
+msgid "This is not a sealed contact book"
+msgstr "封印された連絡先帳ではありません"
+
+#. runtime
+msgid "The book is too large"
+msgstr "連絡先帳が大きすぎます"
+
+#. runtime
+msgid "This book is sealed: enter the password of the file"
+msgstr "この連絡先帳は封印されています。ファイルのパスワードを入力してください"
+
+#. runtime
+msgid "Contacts added: {}. Already in the wallet: {}. Messages from the archive: {}."
+msgstr "追加した連絡先：{}。既にあった：{}。アーカイブからのメッセージ：{}。"
+
+#. runtime
+msgid "I cleared our conversation history on my side."
+msgstr "こちら側の会話履歴を消去しました。"

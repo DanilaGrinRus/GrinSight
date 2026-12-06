@@ -2026,6 +2026,45 @@ fn pending_hint_cannot_leave_after_the_owner_removes_the_mark_or_edits_the_addre
     Ok(())
 }
 
+/// 0.5.2: messages of an earlier conversation come back from the owner's
+/// contact book: shown by their time as from the archive, never sent, kept
+/// once; and a conversation can be cleared on this device.
+#[test]
+fn archived_messages_are_kept_once_and_a_conversation_can_be_cleared() -> TestResult {
+    let mut w = world(false)?;
+    let a = &mut w.a;
+    let bob = hex(&contact(2)?);
+    a.rpc("paycore.messages.send", json!({"key": bob, "text": "новое"}))?.checked()?;
+    let items = json!([
+        {"id": "11".repeat(32), "dir": "out", "at": 100, "text": "давно, от меня"},
+        {"id": "22".repeat(32), "dir": "in", "at": 50, "text": "ещё раньше, мне"},
+    ]);
+    let first = a.rpc("paycore.messages.archive", json!({"key": bob, "items": items}))?.checked()?;
+    assert_eq!((first.get("added").and_then(Value::as_u64), first.get("kept").and_then(Value::as_u64)), (Some(2), Some(0)));
+    let again = a.rpc("paycore.messages.archive", json!({"key": bob, "items": items}))?.checked()?;
+    assert_eq!((again.get("added").and_then(Value::as_u64), again.get("kept").and_then(Value::as_u64)), (Some(0), Some(2)));
+    let seals = a.post.0.borrow().seals;
+    a.rpc("paycore.delivery.pump", json!({}))?.checked()?;
+    assert_eq!(a.post.0.borrow().seals, seals, "an archived message was sealed");
+    a.restart()?;
+    let list = (*a.rpc("paycore.messages.list", json!({"key": bob}))?.checked()?.get("messages").checked()?).clone();
+    let seen: Vec<_> = list.as_array().checked()?.iter()
+        .map(|m| (m.get("text").and_then(Value::as_str).unwrap_or_default().to_owned(), m.get("state").and_then(Value::as_str).unwrap_or_default().to_owned())).collect();
+    assert_eq!(seen.first().map(|m| (m.0.as_str(), m.1.as_str())), Some(("ещё раньше, мне", "archived")));
+    assert_eq!(seen.get(1).map(|m| (m.0.as_str(), m.1.as_str())), Some(("давно, от меня", "archived")));
+    assert_eq!(seen.get(2).map(|m| m.0.as_str()), Some("новое"));
+    // someone who is not a contact gets nothing
+    assert!(a.rpc("paycore.messages.archive", json!({"key": "77".repeat(32), "items": items}))?.checked().is_err());
+
+    a.rpc("paycore.messages.clear", json!({"key": bob}))?.checked()?;
+    a.restart()?;
+    let list = (*a.rpc("paycore.messages.list", json!({"key": bob}))?.checked()?.get("messages").checked()?).clone();
+    assert!(list.as_array().checked()?.is_empty());
+    let contacts = a.rpc("paycore.contacts.list", json!({}))?.checked()?;
+    assert!(contacts.get("contacts").and_then(Value::as_array).is_some_and(|list| !list.is_empty()), "the contact stays");
+    Ok(())
+}
+
 /// K120–K122: words between contacts travel the same way as payments, are
 /// kept in the journal and are never taken for a slate.
 #[test]

@@ -6483,20 +6483,12 @@ msgid "Line {}: the address is of the other network"
 msgstr "Ligne {} : l’adresse est de l’autre réseau"
 
 #. runtime
-msgid "Line {}: this is not a contact card"
-msgstr "Ligne {} : ce n’est pas une carte de contact"
-
-#. runtime
 msgid "There is no contact card in the text"
 msgstr "Le texte ne contient aucune carte de contact"
 
 #. runtime
 msgid "At most 500 contacts at once"
 msgstr "Au plus 500 contacts à la fois"
-
-#. runtime
-msgid "Added: {}. Already in the wallet: {}."
-msgstr "Ajoutés : {}. Déjà dans le portefeuille : {}."
 
 #. runtime
 msgid "Coinbase maturity needs headers from block {} or earlier. Wait {} blocks."
@@ -6622,3 +6614,92 @@ msgstr "Ouvrir le tableau dans une fenêtre à part"
 #. runtime
 msgid "Release starting point. The zero-knowledge proof covers the history: the wallet gets its tip once the chain reaches the proved block."
 msgstr "Point de départ de la version. La preuve à divulgation nulle de connaissance couvre l’historique : le portefeuille obtient son sommet dès que la chaîne atteint le bloc prouvé."
+
+msgid "Any password will do, even a simple one, or none at all. Without a password the file is plain text: whoever gets it reads everything in it. The password is the file’s own, not the wallet’s."
+msgstr "N’importe quel mot de passe convient, même simple, ou aucun. Sans mot de passe le fichier est du texte brut : qui l’obtient lit tout. Le mot de passe est celui du fichier, pas du portefeuille."
+
+msgid "Bring a book…"
+msgstr "Importer un carnet…"
+
+msgid "Bring an address book"
+msgstr "Importer un carnet d’adresses"
+
+msgid "Bring the book"
+msgstr "Importer"
+
+msgid "Clear the conversation with “{}”?"
+msgstr "Effacer la conversation avec « {} » ?"
+
+msgid "Clear the conversation…"
+msgstr "Effacer la conversation…"
+
+msgid "Clear"
+msgstr "Effacer"
+
+msgid "Include my own contact card"
+msgstr "Inclure ma propre carte de contact"
+
+msgid "Password of the file (optional)"
+msgstr "Mot de passe du fichier (facultatif)"
+
+msgid "Password of the file, if it has one"
+msgstr "Mot de passe du fichier, s’il en a un"
+
+msgid "Paste the text of the file, or take it from the wallet’s folder. Contacts the wallet has stay as they are; messages come back marked “from the archive”."
+msgstr "Collez le texte du fichier ou prenez-le dans le dossier du portefeuille. Les contacts existants restent tels quels ; les messages reviennent marqués « de l’archive »."
+
+msgid "Save the address book"
+msgstr "Exporter le carnet d’adresses"
+
+msgid "Save the book…"
+msgstr "Exporter le carnet…"
+
+msgid "Save to a file…"
+msgstr "Enregistrer dans un fichier…"
+
+msgid "Tell the contact that you cleared the history"
+msgstr "Prévenir le contact que vous avez effacé l’historique"
+
+msgid "Text of the book"
+msgstr "Texte du carnet"
+
+msgid "The messages are removed from this device only. The contact keeps theirs. The contact itself and the payments stay."
+msgstr "Les messages ne sont supprimés que sur cet appareil. Le contact garde les siens. Le contact lui-même et les paiements restent."
+
+msgid "With the conversations (messages and the payments among them)"
+msgstr "Avec les conversations (messages et paiements)"
+
+msgid "Without a password anyone who gets the file reads the conversations."
+msgstr "Sans mot de passe, quiconque obtient le fichier lit les conversations."
+
+#. runtime
+msgid "from the archive"
+msgstr "de l’archive"
+
+#. runtime
+msgid "Line {}: this is not a line of a contact book"
+msgstr "Ligne {} : ce n’est pas une ligne de carnet de contacts"
+
+#. runtime
+msgid "The password of the file did not fit, or the file was changed"
+msgstr "Le mot de passe du fichier ne convient pas, ou le fichier a été modifié"
+
+#. runtime
+msgid "This is not a sealed contact book"
+msgstr "Ce n’est pas un carnet de contacts scellé"
+
+#. runtime
+msgid "The book is too large"
+msgstr "Le carnet est trop volumineux"
+
+#. runtime
+msgid "This book is sealed: enter the password of the file"
+msgstr "Ce carnet est scellé : saisissez le mot de passe du fichier"
+
+#. runtime
+msgid "Contacts added: {}. Already in the wallet: {}. Messages from the archive: {}."
+msgstr "Contacts ajoutés : {}. Déjà dans le portefeuille : {}. Messages de l’archive : {}."
+
+#. runtime
+msgid "I cleared our conversation history on my side."
+msgstr "J’ai effacé l’historique de notre conversation de mon côté."

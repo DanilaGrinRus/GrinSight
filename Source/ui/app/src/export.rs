@@ -26,8 +26,8 @@ pub(crate) struct Export {
 const QR_ZOOM: usize = 8;
 /// The longest text taken for a file.
 const MAX_TEXT: usize = 16 * 1024;
-/// The longest contact book: 500 cards of at most 1 KB.
-const MAX_BOOK: usize = 512 * 1024;
+/// The longest contact book: the cards, and with them the conversations.
+const MAX_BOOK: usize = 40 * 1024 * 1024;
 
 /// The bytes of an export: "card" is the card's text, "qr" the picture of
 /// the QR code of a text.

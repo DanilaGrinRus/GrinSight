@@ -6483,20 +6483,12 @@ msgid "Line {}: the address is of the other network"
 msgstr "{}번째 줄: 다른 네트워크의 주소입니다"
 
 #. runtime
-msgid "Line {}: this is not a contact card"
-msgstr "{}번째 줄: 연락처 카드가 아닙니다"
-
-#. runtime
 msgid "There is no contact card in the text"
 msgstr "텍스트에 연락처 카드가 없습니다"
 
 #. runtime
 msgid "At most 500 contacts at once"
 msgstr "한 번에 최대 500개"
-
-#. runtime
-msgid "Added: {}. Already in the wallet: {}."
-msgstr "추가됨: {}. 이미 지갑에 있음: {}."
 
 #. runtime
 msgid "Coinbase maturity needs headers from block {} or earlier. Wait {} blocks."
@@ -6622,3 +6614,92 @@ msgstr "게시판을 별도 창에서 열기"
 #. runtime
 msgid "Release starting point. The zero-knowledge proof covers the history: the wallet gets its tip once the chain reaches the proved block."
 msgstr "릴리스 시작점. 기록은 영지식 증명으로 뒷받침되며, 체인이 증명된 블록에 도달하면 지갑의 최신 블록이 정해집니다."
+
+msgid "Any password will do, even a simple one, or none at all. Without a password the file is plain text: whoever gets it reads everything in it. The password is the file’s own, not the wallet’s."
+msgstr "어떤 비밀번호든 됩니다. 간단해도 되고 없어도 됩니다. 비밀번호가 없으면 파일은 일반 텍스트라서 얻은 사람이 모두 읽을 수 있습니다. 이것은 지갑이 아니라 파일의 비밀번호입니다."
+
+msgid "Bring a book…"
+msgstr "목록 가져오기…"
+
+msgid "Bring an address book"
+msgstr "주소록 가져오기"
+
+msgid "Bring the book"
+msgstr "가져오기"
+
+msgid "Clear the conversation with “{}”?"
+msgstr "「{}」와의 대화를 지울까요?"
+
+msgid "Clear the conversation…"
+msgstr "대화 지우기…"
+
+msgid "Clear"
+msgstr "지우기"
+
+msgid "Include my own contact card"
+msgstr "내 연락처 카드 포함"
+
+msgid "Password of the file (optional)"
+msgstr "파일 비밀번호(선택)"
+
+msgid "Password of the file, if it has one"
+msgstr "파일 비밀번호(있는 경우)"
+
+msgid "Paste the text of the file, or take it from the wallet’s folder. Contacts the wallet has stay as they are; messages come back marked “from the archive”."
+msgstr "파일의 텍스트를 붙여 넣거나 지갑 폴더에서 가져오세요. 기존 연락처는 그대로이고, 메시지는 「보관본에서」 표시와 함께 돌아옵니다."
+
+msgid "Save the address book"
+msgstr "주소록 내보내기"
+
+msgid "Save the book…"
+msgstr "목록 내보내기…"
+
+msgid "Save to a file…"
+msgstr "파일로 저장…"
+
+msgid "Tell the contact that you cleared the history"
+msgstr "기록을 지웠다고 연락처에 알리기"
+
+msgid "Text of the book"
+msgstr "목록의 텍스트"
+
+msgid "The messages are removed from this device only. The contact keeps theirs. The contact itself and the payments stay."
+msgstr "메시지는 이 기기에서만 삭제됩니다. 상대방 쪽에는 남습니다. 연락처와 결제는 그대로입니다."
+
+msgid "With the conversations (messages and the payments among them)"
+msgstr "대화 포함(메시지와 결제)"
+
+msgid "Without a password anyone who gets the file reads the conversations."
+msgstr "비밀번호가 없으면 파일을 얻은 누구나 대화를 읽을 수 있습니다."
+
+#. runtime
+msgid "from the archive"
+msgstr "보관본에서"
+
+#. runtime
+msgid "Line {}: this is not a line of a contact book"
+msgstr "{}번째 줄: 연락처 목록의 줄이 아닙니다"
+
+#. runtime
+msgid "The password of the file did not fit, or the file was changed"
+msgstr "파일 비밀번호가 맞지 않거나 파일이 변경되었습니다"
+
+#. runtime
+msgid "This is not a sealed contact book"
+msgstr "봉인된 연락처 목록이 아닙니다"
+
+#. runtime
+msgid "The book is too large"
+msgstr "목록이 너무 큽니다"
+
+#. runtime
+msgid "This book is sealed: enter the password of the file"
+msgstr "이 목록은 봉인되어 있습니다. 파일 비밀번호를 입력하세요"
+
+#. runtime
+msgid "Contacts added: {}. Already in the wallet: {}. Messages from the archive: {}."
+msgstr "추가된 연락처: {}. 이미 있음: {}. 보관본 메시지: {}."
+
+#. runtime
+msgid "I cleared our conversation history on my side."
+msgstr "제 쪽에서 대화 기록을 지웠습니다."

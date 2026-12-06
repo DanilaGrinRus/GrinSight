@@ -3275,3 +3275,60 @@ msgstr "через Tor"
 
 msgid "Open the board in a window of its own"
 msgstr "Открыть доску в отдельном окне"
+
+msgid "Any password will do, even a simple one, or none at all. Without a password the file is plain text: whoever gets it reads everything in it. The password is the file’s own, not the wallet’s."
+msgstr "Подойдёт любой пароль, даже простой, или вообще никакого. Без пароля файл — обычный текст: кто его получит, прочитает всё. Это пароль файла, а не кошелька."
+
+msgid "Bring a book…"
+msgstr "Импорт книги…"
+
+msgid "Bring an address book"
+msgstr "Импорт адресной книги"
+
+msgid "Bring the book"
+msgstr "Импортировать"
+
+msgid "Clear the conversation with “{}”?"
+msgstr "Очистить переписку с «{}»?"
+
+msgid "Clear the conversation…"
+msgstr "Очистить переписку…"
+
+msgid "Clear"
+msgstr "Очистить"
+
+msgid "Include my own contact card"
+msgstr "Сохранить и мою карточку контакта"
+
+msgid "Password of the file (optional)"
+msgstr "Пароль файла (можно не задавать)"
+
+msgid "Password of the file, if it has one"
+msgstr "Пароль файла, если он есть"
+
+msgid "Paste the text of the file, or take it from the wallet’s folder. Contacts the wallet has stay as they are; messages come back marked “from the archive”."
+msgstr "Вставьте текст файла или возьмите его из папки кошелька. Контакты, которые уже есть, не меняются; сообщения вернутся с пометкой «из архива»."
+
+msgid "Save the address book"
+msgstr "Экспорт адресной книги"
+
+msgid "Save the book…"
+msgstr "Экспорт книги…"
+
+msgid "Save to a file…"
+msgstr "Сохранить в файл…"
+
+msgid "Tell the contact that you cleared the history"
+msgstr "Уведомить контакт, что вы очистили историю"
+
+msgid "Text of the book"
+msgstr "Текст книги"
+
+msgid "The messages are removed from this device only. The contact keeps theirs. The contact itself and the payments stay."
+msgstr "Сообщения удаляются только на этом устройстве. У контакта они остаются. Сам контакт и платежи сохраняются."
+
+msgid "With the conversations (messages and the payments among them)"
+msgstr "С перепиской (сообщения и платежи в ней)"
+
+msgid "Without a password anyone who gets the file reads the conversations."
+msgstr "Без пароля любой, кто получит файл, прочитает переписку."

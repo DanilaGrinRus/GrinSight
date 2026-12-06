@@ -67,6 +67,7 @@ mod glaux;
 mod glaux_transport;
 mod board;
 mod board_contact;
+mod book;
 mod board_identity;
 mod module_file;
 mod modules;
@@ -1546,7 +1547,7 @@ impl Host {
                 self.runner.as_ref().map(|wallet| wallet.other_addresses.as_ref()),
                 |pass| self.profile_for_session(pass));
         }
-        if method.starts_with("host.") && !["host.glaux.", "host.board.", "host.exchange."].iter().any(|prefix| method.starts_with(prefix)) {
+        if method.starts_with("host.") && !["host.glaux.", "host.board.", "host.exchange.", "host.book."].iter().any(|prefix| method.starts_with(prefix)) {
             return self.host_call(method, &id, line);
         }
         if identity_direct(method) {

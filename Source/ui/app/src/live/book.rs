@@ -1,0 +1,393 @@
+//! 0.5.2: the owner's contact book as a file, and back.
+//!
+//! The book is text, a line a thing: the cards of the contacts, optionally
+//! the owner's own card, and optionally the conversations - the messages and
+//! the payments shown among them. With a password the text is sealed by the
+//! wallet process in pieces; without one it is written as it is. Bringing a
+//! book back adds the contacts the wallet does not have and keeps the
+//! messages as "from the archive": they are shown, never sent.
+use super::*;
+use crate::contact_card::{card_text, nostr_public_key, paste, Error};
+
+const HEADER: &str = "grinsight-book 1";
+const SEALED: &str = "grinsight-book-sealed 1";
+/// The most text sealed in one request to the wallet process.
+const PIECE: usize = 90 * 1024;
+/// The most archived messages, and of their text, in one request.
+const BATCH: usize = 100;
+const BATCH_BYTES: usize = 120 * 1024;
+/// The largest book taken back.
+const MAX_BOOK: usize = 16 * 1024 * 1024;
+
+/// One line of a conversation in a book.
+#[derive(Debug, PartialEq, Eq)]
+struct Kept {
+    npub: String,
+    out: bool,
+    at: u64,
+    id: String,
+    text: String,
+}
+
+/// What a book holds.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Book {
+    cards: Vec<Value>,
+    messages: Vec<Kept>,
+    /// Payments of the conversations, kept as lines of them.
+    payments: Vec<Kept>,
+}
+
+/// An id for a line that has none of its own (a payment): the same for the
+/// same line, so that bringing a book twice keeps it once. Not a secret and
+/// not a proof of anything.
+fn line_id(npub: &str, out: bool, at: u64, text: &str) -> String {
+    let mut id = String::with_capacity(64);
+    for round in 0u64..4 {
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325 ^ round.wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        let mut eat = |bytes: &[u8]| for b in bytes { h = (h ^ u64::from(*b)).wrapping_mul(0x0000_0100_0000_01b3); };
+        eat(npub.as_bytes());
+        eat(&[u8::from(out)]);
+        eat(&at.to_le_bytes());
+        eat(text.as_bytes());
+        id.push_str(&format!("{h:016x}"));
+    }
+    id
+}
+
+fn kept_line(tag: char, m: &Kept) -> Option<String> {
+    let text = serde_json::to_string(&m.text).ok()?;
+    let dir = if m.out { 'o' } else { 'i' };
+    Some(match tag {
+        'm' => format!("m {} {dir} {} {} {text}", m.npub, m.at, m.id),
+        _ => format!("p {} {dir} {} {text}", m.npub, m.at),
+    })
+}
+
+fn read_kept(tag: char, rest: &str) -> Option<Kept> {
+    let mut parts = rest.splitn(if tag == 'm' { 5 } else { 4 }, ' ');
+    let npub = nostr_public_key(parts.next()?)?.0;
+    let out = match parts.next()? { "o" => true, "i" => false, _ => return None };
+    let at = parts.next()?.parse().ok()?;
+    let id = if tag == 'm' { Some(parts.next()?.to_owned()) } else { None };
+    let text: String = serde_json::from_str(parts.next()?).ok()?;
+    if text.is_empty() || id.as_ref().is_some_and(|id| hex32(id).is_none()) {
+        return None;
+    }
+    let id = id.unwrap_or_else(|| line_id(&npub, out, at, &text));
+    Some(Kept { npub, out, at, id, text })
+}
+
+/// The open text of a book as what it holds. A line that is not of a book
+/// is named by its number.
+fn read(text: &str, testnet: bool) -> Result<Book, String> {
+    let mut book = Book::default();
+    for (line, row) in text.lines().map(str::trim).enumerate() {
+        if row.is_empty() || row == HEADER {
+            continue;
+        }
+        let at = line.saturating_add(1).to_string();
+        let broken = || fill(tr("Line {}: this is not a line of a contact book", "Строка {}: это не строка книги контактов"), &[&at]);
+        if let Some(rest) = row.strip_prefix("m ") {
+            book.messages.push(read_kept('m', rest).ok_or_else(broken)?);
+            continue;
+        }
+        if let Some(rest) = row.strip_prefix("p ") {
+            book.payments.push(read_kept('p', rest).ok_or_else(broken)?);
+            continue;
+        }
+        let card = paste(row.strip_prefix("self ").unwrap_or(row), testnet).map_err(|e| match e {
+            Error::OtherNetwork => fill(tr("Line {}: the address is of the other network", "Строка {}: адрес из другой сети"), &[&at]),
+            Error::Invalid => broken(),
+        })?;
+        let mut params = json!({ "npub": card.key });
+        if let Some(fields) = params.as_object_mut() {
+            if let Some(name) = card.name {
+                fields.insert("name".into(), json!(name));
+            }
+            if let Some(grin) = card.address.as_deref() {
+                let key = address(grin).ok().and_then(|a| key_of_address(&a)).ok_or_else(broken)?;
+                fields.insert("address".into(), json!(hex(&key)));
+            }
+        }
+        book.cards.push(params);
+    }
+    if book.cards.is_empty() && book.messages.is_empty() && book.payments.is_empty() {
+        return Err(tr("There is no contact card in the text", "В тексте нет ни одной карточки контакта").into());
+    }
+    if book.cards.len() > 500 {
+        return Err(tr("At most 500 contacts at once", "Не больше 500 контактов за раз").into());
+    }
+    Ok(book)
+}
+
+/// Text cut into pieces of whole lines, none over [`PIECE`].
+fn pieces(text: &str) -> Vec<String> {
+    let mut out = vec![String::new()];
+    for line in text.lines() {
+        let last = out.last_mut().filter(|piece| piece.len().saturating_add(line.len()).saturating_add(1) <= PIECE);
+        match last {
+            Some(piece) => { piece.push_str(line); piece.push('\n'); }
+            None => out.push(format!("{line}\n")),
+        }
+    }
+    out.retain(|piece| !piece.is_empty());
+    out
+}
+
+fn seal(client: &Client, text: &str, password: &str) -> Result<String, CallError> {
+    let parts = pieces(text);
+    let mut out = String::from(SEALED);
+    out.push('\n');
+    for (index, part) in parts.iter().enumerate() {
+        let last = index.saturating_add(1) == parts.len();
+        let reply = client.call_secret("host.book.seal", json!({ "text": part, "index": index, "last": last }), "password", password, SLOW)?;
+        out.push_str(reply.get("piece").and_then(Value::as_str).ok_or(CallError::Gone)?);
+        out.push('\n');
+    }
+    Ok(out)
+}
+
+fn unseal(client: &Client, text: &str, password: &str) -> Result<String, CallError> {
+    let parts: Vec<&str> = text.lines().map(str::trim).filter(|line| !line.is_empty()).skip(1).collect();
+    let mut out = String::new();
+    for (index, part) in parts.iter().enumerate() {
+        let last = index.saturating_add(1) == parts.len();
+        let reply = client.call_secret("host.book.open", json!({ "piece": part, "index": index, "last": last }), "password", password, SLOW)?;
+        out.push_str(reply.get("text").and_then(Value::as_str).ok_or(CallError::Gone)?);
+    }
+    Ok(out)
+}
+
+fn book_words(error: &CallError) -> String {
+    match error {
+        CallError::Rpc { name, .. } if name == "book_password" => tr("The password of the file did not fit, or the file was changed", "Пароль файла не подошёл, или файл изменён").into(),
+        CallError::Rpc { name, .. } if name == "book_file" => tr("This is not a sealed contact book", "Это не запечатанная книга контактов").into(),
+        other => say(other),
+    }
+}
+
+fn fail(app: &App, why: String) {
+    app.set_contact_book_busy(false);
+    app.set_contact_book_good(false);
+    app.set_contact_book_note(why.into());
+}
+
+/// The archived messages of one contact, in requests the wallet takes.
+fn archive(client: &Client, key: &str, items: &[&Kept]) -> u64 {
+    let mut added = 0u64;
+    let mut batch: Vec<Value> = Vec::new();
+    let mut bytes = 0usize;
+    let mut send = |batch: &mut Vec<Value>| {
+        if batch.is_empty() { return; }
+        let reply = client.call("paycore.messages.archive", json!({ "key": key, "items": std::mem::take(batch) }), SLOW);
+        added = added.saturating_add(reply.ok().and_then(|r| r.get("added").and_then(Value::as_u64)).unwrap_or(0));
+    };
+    for m in items {
+        if batch.len() >= BATCH || bytes.saturating_add(m.text.len()) > BATCH_BYTES {
+            send(&mut batch);
+            bytes = 0;
+        }
+        bytes = bytes.saturating_add(m.text.len());
+        batch.push(json!({ "id": m.id, "dir": if m.out { "out" } else { "in" }, "at": m.at, "text": m.text }));
+    }
+    send(&mut batch);
+    added
+}
+
+pub(super) fn wire(app: &App) {
+    let weak = app.as_weak();
+    app.on_contacts_save_book(move |with_messages, with_self, password| {
+        let Some(app) = weak.upgrade() else { return };
+        if app.get_contact_book_busy() { return; }
+        app.set_contact_book_note(SharedString::new());
+        let Some(testnet) = with(|f| f.testnet) else { return fail(&app, tr("Wallet network unavailable", "Сеть кошелька недоступна").into()) };
+        let Some(client) = client() else { return };
+        let mut password = password.to_string();
+        // what the window knows now: the cards, and the payments of each conversation
+        let (contacts, payments) = with(|f| {
+            let contacts: Vec<(String, String, String)> = f.contacts.iter().filter(|c| !c.glaux && !c.npub.is_empty())
+                .filter_map(|c| Some((c.key.clone(), c.npub.clone(), card_text(&c.raw_name, &c.npub, c.address.as_deref().unwrap_or(""), testnet)?))).collect();
+            let payments: Vec<Kept> = if with_messages {
+                f.contacts.iter().filter(|c| !c.glaux && !c.npub.is_empty()).flat_map(|c| {
+                    f.plaques.get(&c.key).into_iter().flatten().map(|p| {
+                        let text = if p.state.is_empty() { p.text.clone() } else { format!("{} · {}", p.text, p.state) };
+                        Kept { npub: c.npub.clone(), out: !p.incoming, at: p.at, id: String::new(), text }
+                    })
+                }).collect()
+            } else { Vec::new() };
+            (contacts, payments)
+        });
+        let own = with_self.then(|| card_text(&app.get_wallet_name(), &app.get_phrase(), &app.get_address_full(), testnet)).flatten()
+            .filter(|_| app.get_identity_made());
+        if contacts.is_empty() && own.is_none() {
+            return fail(&app, tr("There is nothing to save", "Сохранять нечего").into());
+        }
+        app.set_contact_book_busy(true);
+        spawn(&app, move || {
+            let mut text = format!("{HEADER}\n");
+            if let Some(own) = own {
+                text.push_str(&format!("self {own}\n"));
+            }
+            for (_, _, card) in &contacts {
+                text.push_str(card);
+                text.push('\n');
+            }
+            if with_messages {
+                for (key, npub, _) in &contacts {
+                    let Ok(list) = client.call("paycore.messages.list", json!({ "key": key }), QUICK) else { continue };
+                    for m in list.get("messages").and_then(Value::as_array).into_iter().flatten() {
+                        let (Some(id), Some(dir), Some(at), Some(words)) = (m.get("id").and_then(Value::as_str), m.get("dir").and_then(Value::as_str),
+                            m.get("at").and_then(Value::as_u64), m.get("text").and_then(Value::as_str)) else { continue };
+                        // what was never delivered is not part of the conversation
+                        if m.get("state").and_then(Value::as_str) == Some("expired") { continue; }
+                        let kept = Kept { npub: npub.clone(), out: dir == "out", at, id: id.to_owned(), text: words.to_owned() };
+                        if let Some(line) = kept_line('m', &kept) { text.push_str(&line); text.push('\n'); }
+                    }
+                }
+                for p in &payments {
+                    if let Some(line) = kept_line('p', p) { text.push_str(&line); text.push('\n'); }
+                }
+            }
+            let out = if password.is_empty() { Ok(text) } else { seal(&client, &text, &password) };
+            password.zeroize();
+            out
+        }, |app, out| {
+            app.set_contact_book_busy(false);
+            match out {
+                Ok(text) => app.global::<crate::ui::Files>().invoke_export("book".into(), text.into()),
+                Err(e) => fail(app, book_words(&e)),
+            }
+        });
+    });
+    let weak = app.as_weak();
+    app.on_contacts_add_book(move |text, password| {
+        let Some(app) = weak.upgrade() else { return };
+        if app.get_contact_book_busy() { return; }
+        let Some(testnet) = with(|f| f.testnet) else { return fail(&app, tr("Wallet network unavailable", "Сеть кошелька недоступна").into()) };
+        if text.len() > MAX_BOOK {
+            return fail(&app, tr("The book is too large", "Книга слишком большая").into());
+        }
+        let sealed = text.trim_start().starts_with(SEALED);
+        if sealed && password.is_empty() {
+            return fail(&app, tr("This book is sealed: enter the password of the file", "Эта книга запечатана: введите пароль файла").into());
+        }
+        let Some(client) = client() else { return };
+        let (taken, with_payments) = with(|f| (f.contacts.len(), f.plaques.keys().cloned().collect::<std::collections::BTreeSet<_>>()));
+        let own = nostr_public_key(&app.get_phrase()).map(|(npub, _)| npub);
+        let text = text.to_string();
+        let mut password = password.to_string();
+        app.set_contact_book_busy(true);
+        app.set_contact_book_note(SharedString::new());
+        let name_format = tr("Contact {}", "Контакт {}");
+        spawn(&app, move || -> Result<(usize, usize, u64), String> {
+            let open = if sealed { unseal(&client, &text, &password).map_err(|e| book_words(&e)) } else { Ok(text) };
+            password.zeroize();
+            let book = read(&open?, testnet)?;
+            let (mut added, mut had) = (0usize, 0usize);
+            for (index, mut params) in book.cards.into_iter().enumerate() {
+                // the owner's own card of this very wallet is not a contact of it
+                if own.as_deref().is_some_and(|own| params.get("npub").and_then(Value::as_str) == Some(own)) { continue; }
+                if let Some(fields) = params.as_object_mut() {
+                    if !fields.contains_key("name") {
+                        let number = taken.saturating_add(added).saturating_add(1);
+                        fields.insert("name".into(), json!(fill(name_format, &[&number.to_string()])));
+                    }
+                }
+                let result = client.call("paycore.contacts.add", params, QUICK).map_err(|e| fill(
+                    tr("Contact {} of the list: {} Added before it: {}", "Контакт {} из списка: {} Добавлено до него: {}"),
+                    &[&index.saturating_add(1).to_string(), &say(&e), &added.to_string()]))?;
+                if result.get("added") == Some(&Value::Bool(true)) { added = added.saturating_add(1); } else { had = had.saturating_add(1); }
+            }
+            // the conversations: by contact, to the contacts the wallet has now
+            let mut by_contact: std::collections::BTreeMap<String, Vec<&Kept>> = std::collections::BTreeMap::new();
+            for m in &book.messages {
+                by_contact.entry(m.npub.clone()).or_default().push(m);
+            }
+            for p in &book.payments {
+                // a wallet that shows these payments itself does not need their lines
+                let key = nostr_public_key(&p.npub).map(|(_, key)| hex(&key)).unwrap_or_default();
+                if !with_payments.contains(&key) {
+                    by_contact.entry(p.npub.clone()).or_default().push(p);
+                }
+            }
+            let mut messages = 0u64;
+            for (npub, items) in &by_contact {
+                let Some((_, key)) = nostr_public_key(npub) else { continue };
+                messages = messages.saturating_add(archive(&client, &hex(&key), items));
+            }
+            Ok((added, had, messages))
+        }, |app, out| {
+            app.set_contact_book_busy(false);
+            match out {
+                Ok((added, had, messages)) => {
+                    app.set_contact_book_good(true);
+                    app.set_contact_book_note(fill(tr("Contacts added: {}. Already in the wallet: {}. Messages from the archive: {}.",
+                        "Контактов добавлено: {}. Уже были в кошельке: {}. Сообщений из архива: {}."),
+                        &[&added.to_string(), &had.to_string(), &messages.to_string()]).into());
+                }
+                Err(why) => fail(app, why),
+            }
+            refresh(app);
+        });
+    });
+    // 0.5.2: the conversation with a contact forgotten on this device; the
+    // contact may be told, by an ordinary message, that it was
+    let weak = app.as_weak();
+    app.on_chat_clear(move |index, notify| {
+        let Some(app) = weak.upgrade() else { return };
+        let Some(key) = usize::try_from(index).ok().and_then(|i| with(|f| f.contacts.get(i).map(|c| c.key.clone()))) else { return };
+        let Some(client) = client() else { return };
+        let words = tr("I cleared our conversation history on my side.", "Я очистил историю нашей переписки на своей стороне.");
+        spawn(&app, move || {
+            let done = client.call("paycore.messages.clear", json!({ "key": key }), QUICK);
+            if done.is_ok() && notify {
+                // best effort: the history is cleared whether or not this goes out
+                let _ = client.call("paycore.messages.send", json!({ "key": key, "text": words }), QUICK);
+            }
+            done
+        }, |app, out| {
+            if let Err(e) = out {
+                app.set_chat_error(say(&e).into());
+            }
+            refresh(app);
+        });
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    const KEY: &str = "npub10xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqpkge6d";
+
+    #[test]
+    fn a_book_with_conversations_reads_back_as_it_was_written() -> Result<(), String> {
+        let grin = fly_safe_display::address_of_key(&[1; 32], false);
+        let card = card_text("Миша", KEY, &grin, false).ok_or("card")?;
+        let said = Kept { npub: KEY.into(), out: true, at: 1_700_000_000, id: "ab".repeat(32), text: "первая строка\nвторая \"в кавычках\"".into() };
+        let paid = Kept { npub: KEY.into(), out: false, at: 1_700_000_100, id: String::new(), text: "Вы получили 5 GRIN · в блоке".into() };
+        let text = format!("{HEADER}\nself {card}\n{card}\n{}\n{}\n", kept_line('m', &said).ok_or("line")?, kept_line('p', &paid).ok_or("line")?);
+        let book = read(&text, false)?;
+        assert_eq!(book.cards.len(), 2, "the owner's card and the contact");
+        assert_eq!(book.messages, vec![said]);
+        let payment = book.payments.first().ok_or("payment")?;
+        assert_eq!((payment.text.as_str(), payment.out, payment.id.len()), ("Вы получили 5 GRIN · в блоке", false, 64));
+        assert_eq!(payment.id, line_id(KEY, false, 1_700_000_100, &paid.text), "the same line gets the same id");
+        // the plain list of cards of Recovery is a book too
+        assert_eq!(read(&card, false)?.cards.len(), 1);
+        assert!(read("m nonsense", false).is_err_and(|e| e.contains('1')));
+        assert!(read(&format!("{card}\np {KEY} x 5 \"a\""), false).is_err_and(|e| e.contains('2')));
+        Ok(())
+    }
+
+    #[test]
+    fn a_long_book_is_sealed_in_pieces_of_whole_lines() {
+        let line = "x".repeat(1000);
+        let text: String = (0..200).map(|_| format!("{line}\n")).collect();
+        let parts = pieces(&text);
+        assert!(parts.len() >= 3);
+        assert!(parts.iter().all(|part| part.len() <= PIECE && part.ends_with('\n')));
+        assert_eq!(parts.concat(), text);
+        assert!(pieces("").is_empty());
+    }
+}

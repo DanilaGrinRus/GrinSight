@@ -6483,20 +6483,12 @@ msgid "Line {}: the address is of the other network"
 msgstr "第 {} 行：地址属于另一个网络"
 
 #. runtime
-msgid "Line {}: this is not a contact card"
-msgstr "第 {} 行：这不是联系人名片"
-
-#. runtime
 msgid "There is no contact card in the text"
 msgstr "文本中没有联系人名片"
 
 #. runtime
 msgid "At most 500 contacts at once"
 msgstr "一次最多 500 个联系人"
-
-#. runtime
-msgid "Added: {}. Already in the wallet: {}."
-msgstr "已添加：{}。钱包中已有：{}。"
 
 #. runtime
 msgid "Coinbase maturity needs headers from block {} or earlier. Wait {} blocks."
@@ -6622,3 +6614,92 @@ msgstr "在单独窗口中打开公告板"
 #. runtime
 msgid "Release starting point. The zero-knowledge proof covers the history: the wallet gets its tip once the chain reaches the proved block."
 msgstr "发行版起始点。历史由零知识证明覆盖：链到达已证明的区块后，钱包即获得顶端。"
+
+msgid "Any password will do, even a simple one, or none at all. Without a password the file is plain text: whoever gets it reads everything in it. The password is the file’s own, not the wallet’s."
+msgstr "任何密码都可以，简单的也行，也可以不设。没有密码时文件是纯文本：拿到它的人能读到全部内容。这是文件自己的密码，不是钱包的。"
+
+msgid "Bring a book…"
+msgstr "导入联系人簿…"
+
+msgid "Bring an address book"
+msgstr "导入地址簿"
+
+msgid "Bring the book"
+msgstr "导入"
+
+msgid "Clear the conversation with “{}”?"
+msgstr "清空与“{}”的对话？"
+
+msgid "Clear the conversation…"
+msgstr "清空对话…"
+
+msgid "Clear"
+msgstr "清空"
+
+msgid "Include my own contact card"
+msgstr "包含我自己的名片"
+
+msgid "Password of the file (optional)"
+msgstr "文件密码（可选）"
+
+msgid "Password of the file, if it has one"
+msgstr "文件密码（如有）"
+
+msgid "Paste the text of the file, or take it from the wallet’s folder. Contacts the wallet has stay as they are; messages come back marked “from the archive”."
+msgstr "粘贴文件的文本，或从钱包文件夹中读取。钱包已有的联系人保持不变；消息会带着“来自存档”的标记回来。"
+
+msgid "Save the address book"
+msgstr "导出地址簿"
+
+msgid "Save the book…"
+msgstr "导出联系人簿…"
+
+msgid "Save to a file…"
+msgstr "保存到文件…"
+
+msgid "Tell the contact that you cleared the history"
+msgstr "通知对方您已清空记录"
+
+msgid "Text of the book"
+msgstr "联系人簿文本"
+
+msgid "The messages are removed from this device only. The contact keeps theirs. The contact itself and the payments stay."
+msgstr "消息仅从本设备删除，对方那里仍保留。联系人本身和付款记录不变。"
+
+msgid "With the conversations (messages and the payments among them)"
+msgstr "包含对话（消息及其中的付款）"
+
+msgid "Without a password anyone who gets the file reads the conversations."
+msgstr "没有密码时，任何拿到文件的人都能读到对话。"
+
+#. runtime
+msgid "from the archive"
+msgstr "来自存档"
+
+#. runtime
+msgid "Line {}: this is not a line of a contact book"
+msgstr "第 {} 行：这不是联系人簿的内容"
+
+#. runtime
+msgid "The password of the file did not fit, or the file was changed"
+msgstr "文件密码不对，或文件已被改动"
+
+#. runtime
+msgid "This is not a sealed contact book"
+msgstr "这不是加密的联系人簿"
+
+#. runtime
+msgid "The book is too large"
+msgstr "联系人簿太大"
+
+#. runtime
+msgid "This book is sealed: enter the password of the file"
+msgstr "此联系人簿已加密：请输入文件密码"
+
+#. runtime
+msgid "Contacts added: {}. Already in the wallet: {}. Messages from the archive: {}."
+msgstr "已添加联系人：{}。钱包中已有：{}。来自存档的消息：{}。"
+
+#. runtime
+msgid "I cleared our conversation history on my side."
+msgstr "我已清空我这边的对话记录。"

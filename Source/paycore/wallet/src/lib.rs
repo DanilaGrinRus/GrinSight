@@ -893,6 +893,25 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         }
     }
 
+    /// 0.5.2: keep a message of an earlier conversation, brought back from the
+    /// owner's contact book. `Ok(false)`: a message with this id is kept
+    /// already. It is never sent and never counted as received now.
+    pub fn message_archive(&mut self, with: [u8; 32], id: [u8; 32], out: bool, text: &str, at: u64) -> Result<bool, CoreError> {
+        match self.commit_plain(Event::MessageArchived { with: with.to_vec(), id: id.to_vec(), out, at, text: text.to_string() }) {
+            Ok(()) => Ok(true),
+            Err(CoreError::Conflict) => Ok(false),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// 0.5.2: forget the conversation with a contact on this device. Messages
+    /// still waiting for a relay go with it and are not sent.
+    pub fn conversation_clear(&mut self, key: [u8; 32]) -> Result<(), CoreError> {
+        self.commit_plain(Event::ConversationCleared { key: key.to_vec() })?;
+        self.received_in_session.remove(&key);
+        Ok(())
+    }
+
     /// Outgoing messages whose envelope still waits for a relay.
     pub fn message_pending(&self) -> Vec<[u8; 32]> {
         self.st
@@ -939,6 +958,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
                             at: m.at,
                             text: m.text.clone(),
                             state: match (m.out, m.state) {
+                                (_, state::ARCHIVED) => MessageState::Archived,
                                 (false, _) => MessageState::Received,
                                 (true, 1) => MessageState::RelayAccepted,
                                 (true, 2) => MessageState::Expired,
@@ -2990,6 +3010,8 @@ pub enum MessageState {
     RelayAccepted,
     /// Its delivery window closed before a relay accepted it.
     Expired,
+    /// 0.5.2: brought back from the owner's contact book; only shown.
+    Archived,
 }
 
 /// The wallet's transport identity, without its secret.

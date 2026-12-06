@@ -46,6 +46,10 @@ impl ProfileServices<HostBridge> for Modules {
                 serde_json::from_str(params)
                     .map_err(|_| crate::bad_params("params"))
                     .and_then(|params| self.board.call(bridge, method, params))
+            } else if let Some(method) = request.method.strip_prefix("host.book.") {
+                serde_json::from_str(params)
+                    .map_err(|_| crate::bad_params("params"))
+                    .and_then(|params: Value| crate::book::call(method, &params))
             } else if let Some(method) = request.method.strip_prefix("host.exchange.") {
                 #[cfg(feature = "exchange-orkoswap")]
                 {
