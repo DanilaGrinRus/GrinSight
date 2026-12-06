@@ -1,5 +1,5 @@
 //! One-shot, identity-free certificate-verified WSS reachability.
-use fly_nostr_research::nostr::tor_transport;
+use fly_nostr::nostr::tor_transport;
 use nostr_sdk::Url;
 use std::ffi::OsStr;
 use std::fs::File;

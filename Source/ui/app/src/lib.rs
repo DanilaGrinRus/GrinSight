@@ -715,7 +715,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
 /// The scripts that pack the Windows installer, the APK and the Linux and
 /// macOS packages read it here, so the window and the package it came in
 /// cannot name different versions.
-pub const APP_VERSION: &str = "0.5.1G";
+pub const APP_VERSION: &str = "0.5.2";
 
 /// Shows the synchronisation block and the troubles of this session.
 pub(crate) fn show_sync(app: &App, facts: &sync::Facts, journal: &sync::Journal) {
@@ -1743,6 +1743,8 @@ mod snapshot {
                 market.set_can_snapshot(true);
                 market.set_can_deposit(true);
                 market.set_can_withdraw(true);
+                market.set_deposit_open(true);
+                market.set_withdraw_open(true);
                 market.set_can_trade(true);
                 market.set_can_order(true);
                 market.set_can_orders(true);
@@ -1769,6 +1771,67 @@ mod snapshot {
                 market.set_modules_open(true);
                 market.set_modules_view(1);
                 shot("modules-board")?;
+                // 0.5.2: the board in its window: the feed with its filters,
+                // the owner's listings, a reply thread and a new listing
+                market.set_tab(1);
+                market.set_feed(model(vec![
+                    ui::Listing {
+                        id: SharedString::from("02".repeat(32)),
+                        title: tr("Trading GRIN for BTC", "Меняю GRIN на BTC").into(),
+                        description: tr("Up to 1000 GRIN at the market rate. Meeting in person in Bangkok or a payment by turns: you first send a part, then I do. I answer in the evenings, write here. No exchanges, no third parties.",
+                            "До 1000 GRIN по рыночному курсу. Встреча в Бангкоке или оплата по частям: сначала вы часть, потом я. Отвечаю по вечерам, пишите сюда. Без бирж и посредников.").into(),
+                        category: "trade".into(),
+                        price: "".into(),
+                        place: tr("Bangkok", "Бангкок").into(),
+                        place_tag: "bangkok".into(),
+                        search: "grin btc".into(),
+                        ..Default::default()
+                    },
+                    ui::Listing {
+                        id: id.clone(),
+                        title: tr("Office lamp", "Настольная лампа").into(),
+                        description: tr("Working lamp with an adjustable arm.", "Рабочая лампа с регулируемой стойкой.").into(),
+                        category: "sell".into(),
+                        price: "0.50".into(),
+                        place: tr("Moscow", "Москва").into(),
+                        place_tag: "moscow".into(),
+                        search: "office lamp".into(),
+                        ..Default::default()
+                    },
+                    ui::Listing {
+                        id: SharedString::from("04".repeat(32)),
+                        title: tr("Anna", "Анна").into(),
+                        description: tr("Honey from my own bees. I answer in the evening.", "Мёд со своей пасеки. Отвечаю по вечерам.").into(),
+                        category: "people".into(),
+                        search: "anna".into(),
+                        ..Default::default()
+                    },
+                ]));
+                shot("modules-feed")?;
+                // 0.5.2: the address book of the board and a contact for it
+                market.set_people(true);
+                shot("modules-people")?;
+                market.set_compose_kind("people".into());
+                market.set_compose(true);
+                shot("modules-people-compose")?;
+                market.set_compose(false);
+                market.set_compose_kind("".into());
+                market.set_people(false);
+                market.set_tab(2);
+                shot("modules-mine")?;
+                market.set_compose(true);
+                shot("modules-compose")?;
+                market.set_compose(false);
+                market.set_thread_listing(id.clone());
+                market.set_thread_id(id.clone());
+                market.set_thread_title(tr("Office lamp", "Настольная лампа").into());
+                market.set_messages(model(vec![
+                    ui::BoardMessage { id: id.clone(), delivery: "".into(), text: tr("Can we meet on Friday?", "Можем встретиться в пятницу?").into(), kind: "text".into(), incoming: true, unseen: false, reviewed: false },
+                    ui::BoardMessage { id: SharedString::from("03".repeat(32)), delivery: tr("delivered", "доставлено").into(), text: tr("Yes, after six.", "Да, после шести.").into(), kind: "text".into(), incoming: false, unseen: false, reviewed: false },
+                ]));
+                shot("modules-thread")?;
+                market.invoke_close_thread();
+                market.set_tab(1);
                 market.set_modules_view(3);
                 shot("modules-swaps")?;
                 market.set_modules_open(false);
@@ -1803,6 +1866,29 @@ mod snapshot {
                     glaux.set_also("[2a01:4f8:c0c:1::7]:41873".into());
                     glaux.set_punch("ready".into());
                     glaux.set_outside_udp("203.0.113.7:52011".into());
+                    // 0.5.2: a direct channel offered from a conversation, one that
+                    // came in it, and the invitation as a card of the conversation
+                    glaux.set_channel_name(tr("Anna", "Анна").into());
+                    glaux.set_channel_ask(true);
+                    shot("direct-offer-out")?;
+                    glaux.set_channel_ask(false);
+                    glaux.set_offer_invite("glaux4:sample".into());
+                    glaux.set_offer_name(tr("Anna", "Анна").into());
+                    glaux.set_offer_endpoint("198.51.100.24:41873".into());
+                    glaux.set_offer_save_name(tr("Anna · GlauxMail", "Анна · GlauxMail").into());
+                    glaux.set_offer_reply(true);
+                    shot("direct-offer-in")?;
+                    glaux.set_offer_invite("".into());
+                    let lines = app.get_chat_lines();
+                    app.set_chat_lines(model(vec![
+                        ui::ChatLine { mine: false, text: tr("Shall we connect directly?", "Соединимся напрямую?").into(), when: "18:02".into(), state: "".into(), warn: false, kind: 0 },
+                        ui::ChatLine { mine: false, text: "glaux4:sample".into(), when: "18:03".into(), state: "".into(), warn: false, kind: 3 },
+                        ui::ChatLine { mine: true, text: "glaux4:sample".into(), when: "18:04".into(), state: tr("Relay accepted the message", "Релей принял сообщение").into(), warn: false, kind: 3 },
+                    ]));
+                    app.set_page(4);
+                    shot("direct-chat")?;
+                    app.set_page(1);
+                    app.set_chat_lines(lines);
                     app.set_sheet(18);
                     shot("glaux-router")?;
                     glaux.set_reach("local".into());
@@ -1810,10 +1896,13 @@ mod snapshot {
                     glaux.set_also("".into());
                     glaux.set_carrier_nat(true);
                     shot("glaux-local")?;
+                    // opened anew with reception off: the first step
+                    app.set_sheet(0);
                     glaux.set_enabled(false);
                     glaux.set_auto(false);
                     glaux.set_carrier_nat(false);
                     glaux.set_listen("".into());
+                    app.set_sheet(18);
                     shot("glaux-off")?;
                     app.set_sheet(0);
                 }
@@ -3012,17 +3101,17 @@ mod scenario {
         app.set_sheet(0);
         run.check("closing drops the words from the window", app.get_words().row_count() == 0, "");
         // 0.5.0: the message key for the password; brought back into the same wallet it changes nothing
-        app.set_sheet(7);
+        app.set_sheet(26);
         app.invoke_show_key("wrong-scenario-password".into());
         run.pump(&app, SLOW, |a| !a.get_sheet_busy() && (a.get_sheet() == 25 || !a.get_sheet_error().is_empty()));
-        run.check("a wrong password shows no message key", app.get_sheet() == 7 && app.get_sheet_error() == "Пароль не подошёл", &app.get_sheet_error());
+        run.check("a wrong password shows no message key", app.get_sheet() == 26 && app.get_sheet_error() == "Пароль не подошёл", &app.get_sheet_error());
         app.set_sheet_error("".into());
         app.invoke_show_key(NEW_PASSWORD.into());
         run.pump(&app, SLOW, |a| !a.get_sheet_busy() && (a.get_sheet() == 25 || !a.get_sheet_error().is_empty()));
         let key = zeroize::Zeroizing::new(app.get_words_line().to_string());
         run.check("the message key is shown for the password", app.get_sheet() == 25 && key.starts_with("nsec1") && app.get_secret_on_screen(), &app.get_sheet_error());
         app.invoke_words_closed();
-        app.set_sheet(7);
+        app.set_sheet(26);
         run.check("closing drops the message key from the window", app.get_words_line().is_empty(), "");
         app.invoke_import_key(NEW_PASSWORD.into(), key.as_str().into());
         run.pump(&app, SLOW, |a| !a.get_sheet_busy() && (!a.get_sheet_error().is_empty() || !a.get_security_note().is_empty()));

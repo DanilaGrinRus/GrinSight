@@ -27,8 +27,6 @@ pub const NAME_CHARS: usize = 32;
 pub const NOTE_CHARS: usize = 140;
 /// Longest message shown in a conversation, in characters (О5).
 pub const MESSAGE_CHARS: usize = 2000;
-/// Longest reason from a node or a relay, in characters (О5).
-pub const REASON_CHARS: usize = 240;
 /// Most combining marks kept on one letter (О3).
 pub const MARKS_PER_LETTER: usize = 2;
 
@@ -255,11 +253,6 @@ pub struct Address {
 }
 
 impl Address {
-    /// Groups drawn stronger at the start: `grin1` and the first group.
-    pub const STRONG_FIRST: usize = 2;
-    /// Groups drawn stronger at the end.
-    pub const STRONG_LAST: usize = 2;
-
     /// Short form for lists only: six characters after `grin1`, «…», the
     /// last six. Never in the window where a payment is signed (О7).
     pub fn short(&self) -> String {

@@ -55,9 +55,7 @@ pub(super) fn reading_window(window: &slint::Window) -> bool {
 #[cfg(test)]
 #[test]
 fn background_or_replaced_activity_cannot_acknowledge_messages() {
-    let mut activity = Activity::default();
-    activity.resumed = true;
-    activity.surface = true;
+    let mut activity = Activity { resumed: true, surface: true, ..Activity::default() };
     assert!(!activity.reading());
     activity.focused = true;
     assert!(activity.reading());

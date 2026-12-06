@@ -37,6 +37,7 @@ mod modules_apart;
 pub(crate) use marketplace::wire_composer_helpers;
 mod other_coins;
 mod card_ui;
+mod book;
 mod contact_phrase;
 #[cfg(target_os = "android")]
 mod payment_notice;
@@ -637,9 +638,7 @@ struct Flow {
     lock_unconfirmed: bool,
     testnet: Option<bool>,
     /// Owner-reviewed comparison selection bound to this unlocked profile.
-    checkpoint_preview: Option<checkpoint::Selection>,
     retired_point_ack: Option<String>,
-    checkpoint_export_height: Option<u64>,
     /// The words of a wallet just made, until the user typed three back.
     phrase: Zeroizing<String>,
     backup_password: Zeroizing<String>,
@@ -807,8 +806,6 @@ fn end_session(app: Option<&App>) {
             f.block_coming = false;
             f.deferred = None;
             f.deferred_at = None;
-            f.checkpoint_export_height = None;
-            f.checkpoint_preview = None;
             f.retired_point_ack = None;
             f.refresh = RefreshState::Idle;
             f.open_after_refresh = false;
@@ -2648,7 +2645,6 @@ fn apply(app: &App, mut view: View) {
     }
     with(|f| {
         f.testnet = view.testnet;
-        f.checkpoint_export_height = view.sync.checkpoint.export_height();
         f.my_address = full;
         if let Ok(index) = usize::try_from(app.get_send_to()) {
             if app.get_sheet() == 1 && f.contacts.get(index).map(|c| (&c.key, c.glaux, c.needs_signed_invite)) != view.contacts.get(index).map(|c| (&c.key, c.glaux, c.needs_signed_invite)) {
@@ -2823,6 +2819,19 @@ fn apply(app: &App, mut view: View) {
             app.set_op_detail(next.and_then(|i| i.try_into().ok()).unwrap_or(-1));
         }
         app.set_all_ops(model(lines));
+        // 0.5.2: the terminal's own list: only the payments to OrkoSwap and from it
+        let funding: Vec<crate::ui::FundingRow> = ops
+            .iter()
+            .filter(|op| op.who.as_str() == "OrkoSwap")
+            .take(40)
+            .map(|op| crate::ui::FundingRow {
+                deposit: op.amount.starts_with('\u{2212}'),
+                amount: op.amount.trim_start_matches(['\u{2212}', '+']).into(),
+                state: op.sub.clone(),
+                cancelled: op.cancelled,
+            })
+            .collect();
+        app.global::<crate::ui::Marketplace>().set_funding_ops(model(funding));
         // the latest few on the main screen, each with the same way back to its text
         let latest: Vec<Op> = ops.iter().zip(refs.iter()).take(6).map(|(o, r)| Op { show: r.shows(), cancel: r.cancels(), ..o.clone() }).collect();
         // 0.5.0: a payment with a card of its own on the main screen is stopped from the card, not from its line too
@@ -3047,6 +3056,19 @@ pub(crate) fn when(at: u64, now: u64) -> String {
     }
 }
 
+/// 0.5.2: when a message or a payment of a conversation was, in the local
+/// time of this computer: the date and the time, the year only when it is
+/// not this one.
+pub(crate) fn chat_time(at: u64, now: u64) -> String {
+    use chrono::{Datelike, Local, TimeZone};
+    let local = |t: u64| i64::try_from(t).ok().and_then(|t| Local.timestamp_opt(t, 0).single());
+    match (local(at), local(now)) {
+        (Some(at), Some(now)) if at.year() == now.year() => at.format("%d.%m %H:%M").to_string(),
+        (Some(at), _) => at.format("%d.%m.%Y %H:%M").to_string(),
+        _ => civil_date(at),
+    }
+}
+
 /// The date of a moment, day.month.year (UTC).
 pub(crate) fn civil_date(at: u64) -> String {
     {
@@ -3213,7 +3235,7 @@ fn day_words(at: u64, now: u64) -> String {
 pub(crate) fn chat_view(lines: &[Said], pays: &[Plaque], now: u64, glaux: bool) -> Vec<ChatLine> {
     let mut events: Vec<(u64, ChatLine)> = lines.iter().map(|(out, at, words, state)| (*at, chat_line(*out, *at, words, state, now, glaux))).collect();
     for p in pays {
-        events.push((p.at, ChatLine { mine: !p.incoming, text: p.text.clone().into(), when: when(p.at, now).into(), state: p.state.clone().into(), warn: p.warn, kind: 1 }));
+        events.push((p.at, ChatLine { mine: !p.incoming, text: p.text.clone().into(), when: chat_time(p.at, now).into(), state: p.state.clone().into(), warn: p.warn, kind: 1 }));
     }
     // stable: messages of one moment keep their order
     events.sort_by_key(|(at, _)| *at);
@@ -3233,19 +3255,25 @@ pub(crate) fn chat_view(lines: &[Said], pays: &[Plaque], now: u64, glaux: bool) 
 /// `foreign_text` (О1–О5), the state honest (О10).
 fn chat_line(out: bool, at: u64, words: &str, state: &str, now: u64, glaux: bool) -> ChatLine {
     let (state, warn) = match (out, state) {
+        // 0.5.2: brought back from the owner's contact book
+        (_, "archived") => (tr("from the archive", "из архива"), false),
         (false, _) => ("", false),
         (true, "relay_accepted") if glaux => (tr("Contact’s wallet accepted the message", "Кошелёк контакта принял сообщение"), false),
         (true, "relay_accepted") => (tr("Relay accepted the message", "Релей принял сообщение"), false),
         (true, "expired") => (tr("not sent: the delivery window closed", "не отправлено: окно доставки закрылось"), true),
         (true, _) => (tr("waiting to be delivered", "ждёт доставки"), false),
     };
+    // 0.5.2: an invitation to a direct channel is a card of the conversation, not a line of letters
+    if glaux::signed_invite(words.trim()) {
+        return ChatLine { mine: out, text: words.trim().into(), when: chat_time(at, now).into(), state: state.into(), warn, kind: 3 };
+    }
     let shown = foreign_text(words, MESSAGE_CHARS);
     let notice = text_notice(&shown);
     let label = match (state, notice) {
         ("", text) | (text, "") => text.into(),
         _ => format!("{state} · {notice}").into(),
     };
-    ChatLine { mine: out, text: shown.text.into(), when: when(at, now).into(), state: label, warn: warn || !notice.is_empty(), kind: 0 }
+    ChatLine { mine: out, text: shown.text.into(), when: chat_time(at, now).into(), state: label, warn: warn || !notice.is_empty(), kind: 0 }
 }
 
 // ----- windows
@@ -5165,7 +5193,10 @@ fn wire_more(app: &App) {
             return;
         }
         let (Some(key), Some(client)) = (with(|f| f.edit_key.clone()), client()) else { return };
-        if on && (contact_for_check(&app).is_none() || app.get_contact_code().is_empty()) {
+        // 0.5.2: after the automatic check matched (phase 2) the owner may
+        // confirm without showing the six words; otherwise they are compared
+        let matched = app.get_contact_edit_phrase() == 2;
+        if on && (contact_for_check(&app).is_none() || (app.get_contact_code().is_empty() && !matched)) {
             return;
         }
         app.set_sheet_error(SharedString::new());
@@ -5250,11 +5281,16 @@ fn wire_more(app: &App) {
             },
         );
     });
+    book::wire(app);
     let weak = app.as_weak();
     app.on_make_identity(move || {
         let Some(app) = weak.upgrade() else { return };
         let Some(client) = client() else { return };
-        spawn(&app, move || client.call("paycore.identity.create", json!({}), QUICK), |app, _| refresh(app));
+        spawn(&app, move || client.call("paycore.identity.create", json!({}), QUICK), |app, out| {
+            refresh(app);
+            // 0.5.2: with a key to be written to, the address book of the board is offered once
+            if out.is_ok() { app.global::<crate::ui::Marketplace>().set_people_offer(true); }
+        });
     });
     let weak = app.as_weak();
     app.on_set_auto(move |on| {
@@ -5984,16 +6020,6 @@ fn restart_if_switched(app: &App) -> bool {
     true
 }
 
-fn finish_genesis_choice(app: &App, answer: Option<&Value>) {
-    app.set_bootstrap_submitting(false);
-    if answer.and_then(|v| v.get("scheduled")).and_then(Value::as_bool) == Some(true) {
-        with(|f| f.restart_after_lock = true);
-        app.invoke_leave();
-    } else {
-        app.set_bootstrap_feedback(tr("Could not confirm the startup choice. Try again after the wallet service is ready.", "Не удалось подтвердить выбор. Повторите, когда служба кошелька будет готова.").into());
-    }
-}
-
 fn finish_output_rescan(app: &App, answer: Option<&Value>) {
     app.set_search_submitting(false);
     if answer.and_then(|v| v.get("state")).and_then(Value::as_str) == Some("reading") {
@@ -6339,21 +6365,6 @@ fn wire_options(app: &App, notes: Notes) {
         app.set_search_feedback(SharedString::new());
         spawn(&app, move || client.call("paycore.search.start", json!({}), QUICK), |app, out| {
             finish_output_rescan(app, out.ok().as_ref());
-        });
-    });
-    let weak = app.as_weak();
-    app.on_choose_genesis(move || {
-        let Some(app) = weak.upgrade() else { return };
-        if app.get_bootstrap_submitting() || app.get_busy() || app.get_page() == 0 { return; }
-        let Some(client) = client() else {
-            finish_genesis_choice(&app, None);
-            return;
-        };
-        app.set_bootstrap_submitting(true);
-        app.set_bootstrap_feedback(SharedString::new());
-        checkpoint::clear_export_result(&app);
-        spawn(&app, move || client.call("paycore.chain.bootstrap_genesis", json!({}), QUICK), |app, out| {
-            finish_genesis_choice(app, out.ok().as_ref());
         });
     });
     // O66: the wallet's processes anew: the same road a switched part takes
@@ -7163,7 +7174,6 @@ impl Live {
             if let Some(app) = weak.upgrade() {
                 app.set_bootstrap_submitting(false);
                 app.set_checkpoint_file_action(0);
-                app.set_checkpoint_preview(SharedString::new());
                 checkpoint::show_status(&app, &checkpoint::Summary::default());
                 previous_chain::clear(&app);
                 app.set_bootstrap_feedback(SharedString::new());
@@ -8387,29 +8397,6 @@ mod snapshot_tests {
     }
 
     #[test]
-    fn genesis_choice_restarts_only_after_an_explicit_acknowledgement() -> Result<(), Box<dyn std::error::Error>> {
-        let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(
-            slint::platform::software_renderer::RepaintBufferType::NewBuffer,
-        );
-        slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
-        let app = App::new()?;
-        let locks = std::rc::Rc::new(std::cell::Cell::new(0));
-        let observed = locks.clone();
-        app.on_leave(move || observed.set(observed.get() + 1));
-        for wrong in [None, Some(json!({})), Some(json!({"scheduled": false})), Some(json!({"scheduled": "true"}))] {
-            app.set_bootstrap_submitting(true);
-            finish_genesis_choice(&app, wrong.as_ref());
-            assert!(!app.get_bootstrap_submitting());
-            assert!(!app.get_bootstrap_feedback().is_empty());
-            assert_eq!(locks.get(), 0);
-        }
-        finish_genesis_choice(&app, Some(&json!({"scheduled":true})));
-        assert_eq!(locks.get(), 1);
-        assert!(with(|f| std::mem::take(&mut f.restart_after_lock)));
-        Ok(())
-    }
-
-    #[test]
     fn old_outputs_rescan_acknowledgement_keeps_the_wallet_open() -> Result<(), Box<dyn std::error::Error>> {
         let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(
             slint::platform::software_renderer::RepaintBufferType::NewBuffer,
@@ -8458,15 +8445,18 @@ mod snapshot_tests {
         let sync = app.get(app.find("component SyncSheet").unwrap_or(0)..).unwrap_or_default();
         let sync = sync.get(..sync.find("\n}\n").unwrap_or(sync.len())).unwrap_or_default();
         let settings = app.split("component SettingsSheet inherits Sheet").nth(1).checked()?.split("\n}\n").next().checked()?;
-        let actions = ["recheck-history", "choose-comparison", "make-point", "save-checkpoint", "restore-release", "remove-waypoint", "decline-transfer", "retry-transfer"];
+        // 0.5.2: Recovery keeps the message key and the contact book; of the
+        // checkpoint tools only what earlier versions left behind is undone there
+        let actions = ["save-book", "remove-waypoint", "decline-transfer", "retry-transfer"];
         for action in actions {
             assert!(settings.contains(&format!("root.{action}()")));
             assert!(!sync.contains(action));
         }
-        assert!(!settings.contains("import-checkpoint"));
-        assert!(!settings.contains("rescan-outputs"));
-        assert_eq!(settings.matches("SettingsAction {").count(), actions.len());
-        assert_eq!(settings.matches("explanation: @tr(").count(), actions.len());
+        for gone in ["recheck-history", "choose-comparison", "make-point", "save-checkpoint", "restore-release", "import-checkpoint", "rescan-outputs"] {
+            assert!(!settings.contains(gone), "{gone} is back in Settings");
+        }
+        assert_eq!(settings.matches("SettingsAction {").count(), actions.len() + 1, "the actions and “Bring a contact book”");
+        assert_eq!(settings.matches("explanation: @tr(").count(), actions.len() + 1);
         Ok(())
     }
 
@@ -8670,6 +8660,10 @@ mod snapshot_tests {
         assert_eq!(view.get(2).map(|l| l.text.as_str() == tr("Today", "Сегодня")), Some(true));
         assert_eq!(day_words(9 * day + 5, now), tr("Yesterday", "Вчера"));
         assert_eq!(day_words(2 * day, now), "03.01.1970");
+        // 0.5.2: a message says its date and time, the year only for another year
+        let shown = chat_time(1_796_535_000, 1_796_540_000);
+        assert!(shown.len() == 11 && shown.as_bytes().get(2) == Some(&b'.') && shown.as_bytes().get(8) == Some(&b':'), "{shown}");
+        assert_eq!(chat_time(2 * day, 1_796_540_000).len(), 16);
 
         // 0.5.0: what the contact sent stands in the same conversation, on the contact's side
         let got = |slate: &str, from: &str, at: u64, auto: bool| ReceivedRow { slate_id: slate.into(), from: from.into(), value: 1_250_000_000, at, auto };

@@ -5,8 +5,8 @@ use crate::ui::{
     BoardMessage, ExchangeLine, ExchangeQuote, Glaux, Listing, Marketplace, OpenOrderRow,
     OrderDraft, OwnTradeRow, Settings,
 };
-use crate::{model, tr};
-use fly_paycore_board_pipe::{listing_body_limit, location_tag, valid_listing_tag};
+use crate::{fill, model, tr};
+use fly_paycore_board_pipe::{listing_body_limit, location_tag, place_suggestions, valid_listing_tag};
 use fly_safe_display::{amount, foreign_line, foreign_text, parse_amount};
 use slint::{Model, SharedString};
 use std::cell::RefCell;
@@ -33,6 +33,8 @@ struct State {
     market_details: BTreeMap<String, Value>,
     /// What no open order holds, by asset, as the exchange said last.
     free: BTreeMap<String, String>,
+    // 0.5.2: a deposit or withdrawal asked for while the exchange could not take it
+    pending_funding: Option<PendingFunding>,
     orders_asked_at: u64,
     balances_asked_at: u64,
 }
@@ -95,6 +97,7 @@ fn category(value: &str) -> Option<&'static str> {
         "trade" | "trading" | "swap" | "exchange" | "меняю" => Some("trade"),
         "service" | "services" | "услуги" => Some("services"),
         "job" | "jobs" | "work" | "работа" => Some("jobs"),
+        "people" | "contacts" | "люди" | "контакты" => Some("people"),
         _ => None,
     }
 }
@@ -210,6 +213,7 @@ fn show_board_status(app: &App, result: Result<Value, CallError>) {
         }
     } else { "loading" };
     m.set_feed_state(feed_state.into());
+    m.set_board_diag(if feed_state == "ready" { SharedString::new() } else { board_diag(reply.get("diag").unwrap_or(&Value::Null)).into() });
     m.set_unseen(if enabled { count(&reply, "unseen") } else { 0 });
     let route = match field(&reply, "route") {
         "tor" => "tor",
@@ -268,6 +272,46 @@ fn show_board_status(app: &App, result: Result<Value, CallError>) {
         m.set_compose(false);
         m.invoke_close_thread();
     }
+}
+
+/// 0.5.2: what the board process has been through, in one line, while the
+/// feed has not come: the owner can tell a feed that is on its way from one
+/// that is never asked for or keeps being interrupted.
+fn board_diag(diag: &Value) -> String {
+    let number = |name: &str| diag.get(name).and_then(Value::as_u64);
+    let mut parts: Vec<String> = Vec::new();
+    if diag.get("wanted").and_then(Value::as_bool) == Some(false) {
+        parts.push(tr("the feed has not been asked for yet", "ленту ещё не запрашивали").into());
+    }
+    if let (Some(job), Some(secs)) = (diag.get("job").and_then(Value::as_str), number("job_secs")) {
+        let what = match job {
+            "feed" => tr("the feed", "ленту"),
+            "inbox" => tr("replies", "отклики"),
+            "edit" => tr("a publication", "публикацию"),
+            "reply" => tr("a reply", "ответ"),
+            _ => tr("a request", "запрос"),
+        };
+        parts.push(fill(tr("waiting {} s for {}", "ждём {} с ответа на {}"), &[&secs.to_string(), what]));
+    }
+    if let (Some(feed), Some(secs)) = (diag.get("feed").and_then(Value::as_str), number("feed_secs")) {
+        let ago = secs.to_string();
+        parts.push(match feed.strip_prefix("ok ") {
+            Some(count) => fill(tr("last read: {} listings, {} s ago", "последнее чтение: {} объявл., {} с назад"), &[count, &ago]),
+            None if feed == "unavailable" => fill(tr("last read: no relay answered, {} s ago", "последнее чтение: ни одно реле не ответило, {} с назад"), &[&ago]),
+            None => fill(tr("last read: the board process stopped, {} s ago", "последнее чтение: процесс доски остановился, {} с назад"), &[&ago]),
+        });
+    }
+    let (restarts, pauses) = (number("restarts").unwrap_or(0), number("pauses").unwrap_or(0));
+    if restarts > 1 || pauses > 0 {
+        let why = match diag.get("last_pause").and_then(Value::as_str) {
+            Some("network") => tr("the network was set up anew", "сеть настраивалась заново"),
+            Some("settings") => tr("the settings changed", "изменились настройки"),
+            _ => tr("other", "другое"),
+        };
+        parts.push(fill(tr("board process started {} times, stopped {} (last: {})", "процесс доски запускался {} раз, останавливался {} (последний раз: {})"),
+            &[&restarts.to_string(), &pauses.to_string(), why]));
+    }
+    parts.join(" · ")
 }
 
 fn activity_state(value: &Value) -> &'static str {
@@ -859,6 +903,7 @@ fn show_exchange(app: &App, value: &Value) {
         .into(),
     );
     m.set_signed_in(signed_in);
+    m.set_exchange_direct_only(enabled && flag(value, "direct_only"));
     m.set_remembered_exchange_login(enabled && flag(value, "remembered"));
     m.set_exchange_logout_status(
         match field(value, "logout") {
@@ -883,6 +928,19 @@ fn show_exchange(app: &App, value: &Value) {
     );
     m.set_can_cancel_deposit(signed_in && flag(actions, "cancel_deposit"));
     m.set_can_withdraw(signed_in && flag(actions, "withdraw"));
+    // 0.5.2: the buttons that open a deposit or a withdrawal stay on the
+    // screen; they follow what does not change from one second to the next
+    let funding = value.get("funding").unwrap_or(&Value::Null);
+    m.set_deposit_open(signed_in && flag(funding, "deposit"));
+    m.set_withdraw_open(signed_in && flag(funding, "withdraw"));
+    m.set_funding_reason(
+        match field(funding, "reason") {
+            reason @ ("operation" | "offline" | "test_network" | "no_snapshot" | "closed" | "deposit_closed"
+            | "withdrawal_closed") if signed_in => reason,
+            _ => "",
+        }
+        .into(),
+    );
     m.set_can_order(signed_in && flag(actions, "order"));
     m.set_can_orders(signed_in && flag(actions, "orders"));
     m.set_can_trade(signed_in && flag(actions, "trade"));
@@ -1041,8 +1099,16 @@ fn show_exchange(app: &App, value: &Value) {
     m.set_price_line(if enabled { tile.into() } else { SharedString::new() });
     m.set_quotes(model(if enabled { quotes } else { Vec::new() }));
     m.set_exchange_status(model(if enabled { statuses } else { Vec::new() }));
+    let held: Vec<ExchangeLine> = balances
+        .iter()
+        .filter(|line| line.value.chars().any(|c| c.is_ascii_digit() && c != '0'))
+        .cloned()
+        .collect();
+    m.set_exchange_held(model(if signed_in { held } else { Vec::new() }));
     m.set_exchange_balances(model(if signed_in { balances } else { Vec::new() }));
     show_market(app);
+    // 0.5.2: a request that waited for the exchange goes now, if it can
+    send_pending_funding(app);
 }
 
 fn pair(value: &str) -> Option<(&str, &str)> {
@@ -1376,6 +1442,15 @@ fn configure(app: &App, which: &str, enabled: bool) {
         }
         // Reaching the exchange without Tor is allowed and taken back
         // apart from switching the exchange on.
+        // 0.5.2: only the exchange directly, whatever way the wallet goes
+        "exchange-direct-only" if m.get_exchange_enabled() => {
+            exchange_call(
+                app,
+                "host.exchange.configure",
+                json!({ "enabled": true, "confirmed": true, "direct_only": enabled }),
+                false,
+            );
+        }
         "exchange-direct" if m.get_exchange_enabled() => {
             exchange_call(
                 app,
@@ -1463,6 +1538,10 @@ fn tag_values(tags: &str) -> impl Iterator<Item = &str> {
 pub(crate) fn wire_composer_helpers(app: &App) {
     let m = app.global::<Marketplace>();
     m.on_canonical_location(|place| location_tag(&place).unwrap_or_default().into());
+    // 0.5.2: the listed places, in the language of the window, as one types
+    m.on_place_suggestions(|language, typed| {
+        model(place_suggestions(&language, &typed, 6).into_iter().map(SharedString::from).collect())
+    });
     m.on_canonical_tag(|tag| canonical_tag(&tag).unwrap_or_default().into());
     m.on_tag_chips(|tags| model(tag_values(&tags).map(SharedString::from).collect()));
     m.on_add_tag(|tags, entry| {
@@ -1752,8 +1831,117 @@ fn exchange_login(
     );
 }
 
+/// 0.5.2: a deposit or a withdrawal the exchange could not take when it was
+/// asked for. It goes at the first status that lets it; a withdrawal's 2FA
+/// code is good for a short while only, so an older one is dropped.
+enum PendingFunding {
+    Deposit { amount: String, all: bool },
+    Withdrawal { amount: String, code: Zeroizing<String>, at: std::time::Instant },
+}
+
+const PENDING_CODE_SECS: u64 = 25;
+
+fn pending_name(pending: Option<&PendingFunding>) -> &'static str {
+    match pending {
+        Some(PendingFunding::Deposit { .. }) => "deposit",
+        Some(PendingFunding::Withdrawal { .. }) => "withdrawal",
+        None => "",
+    }
+}
+
+/// Keeps a request the exchange cannot take now; true when kept.
+fn keep_funding(app: &App, action: &str, a: &str, b: &str, c: &str) -> bool {
+    let m = app.global::<Marketplace>();
+    if !m.get_exchange_enabled() || !m.get_signed_in() || m.get_funding_reason() == "test_network" {
+        return false;
+    }
+    let pending = match action {
+        "deposit_prepare" if !(m.get_exchange_ready() && m.get_can_deposit()) => {
+            PendingFunding::Deposit { amount: a.to_owned(), all: b == "all" }
+        }
+        "withdraw_prepare" if !(m.get_exchange_ready() && m.get_can_withdraw()) => PendingFunding::Withdrawal {
+            amount: a.to_owned(),
+            code: Zeroizing::new(c.to_owned()),
+            at: std::time::Instant::now(),
+        },
+        _ => return false,
+    };
+    m.set_funding_pending(pending_name(Some(&pending)).into());
+    m.set_exchange_error(SharedString::new());
+    STATE.with_borrow_mut(|state| state.pending_funding = Some(pending));
+    true
+}
+
+/// Sends the waiting request once the exchange can take it.
+fn send_pending_funding(app: &App) {
+    let m = app.global::<Marketplace>();
+    if !m.get_signed_in() {
+        STATE.with_borrow_mut(|state| state.pending_funding = None);
+        if !m.get_funding_pending().is_empty() { m.set_funding_pending(SharedString::new()); }
+        return;
+    }
+    let free = m.get_exchange_ready();
+    let pending = STATE.with_borrow_mut(|state| match &state.pending_funding {
+        Some(PendingFunding::Withdrawal { at, .. }) if at.elapsed().as_secs() > PENDING_CODE_SECS => {
+            state.pending_funding = None;
+            Err(())
+        }
+        Some(PendingFunding::Deposit { .. }) if free && m.get_can_deposit() => Ok(state.pending_funding.take()),
+        Some(PendingFunding::Withdrawal { .. }) if free && m.get_can_withdraw() => Ok(state.pending_funding.take()),
+        _ => Ok(None),
+    });
+    match pending {
+        Err(()) => m.set_funding_pending("expired".into()),
+        Ok(Some(PendingFunding::Deposit { amount, all })) => {
+            m.set_funding_pending(SharedString::new());
+            exchange_action(app, "deposit_prepare", &amount, if all { "all" } else { "" }, "");
+        }
+        Ok(Some(PendingFunding::Withdrawal { amount, code, .. })) => {
+            m.set_funding_pending(SharedString::new());
+            exchange_action(app, "withdraw_prepare", &amount, "", code.as_str());
+        }
+        Ok(None) => {}
+    }
+}
+
+/// 0.5.2: the amount for a share of what can be moved: the wallet's
+/// spendable GRIN for a deposit, the exchange's free GRIN for a withdrawal.
+fn funding_share(app: &App, kind: i32, typed: &str) -> SharedString {
+    const FULL: u64 = 100 * fly_safe_display::NANO;
+    let share = match parse_amount(typed) {
+        Ok(share) => share,
+        Err(fly_safe_display::AmountError::Zero) => 0,
+        Err(_) => return SharedString::new(),
+    };
+    if share > FULL {
+        return SharedString::new();
+    }
+    let available = if kind == 1 {
+        parse_amount(&app.get_balance()).unwrap_or_default()
+    } else {
+        STATE.with_borrow(|state| state.free.get("GRIN").and_then(|v| parse_amount(v).ok())).unwrap_or_default()
+    };
+    let value = u128::from(available)
+        .checked_mul(u128::from(share))
+        .and_then(|p| p.checked_div(u128::from(FULL)))
+        .and_then(|v| u64::try_from(v).ok())
+        .unwrap_or_default();
+    if value == 0 { "0".into() } else { amount(value).into() }
+}
+
 fn exchange_action(app: &App, action: &str, a: &str, b: &str, c: &str) {
     let m = app.global::<Marketplace>();
+    if action == "funding_pending_cancel" {
+        STATE.with_borrow_mut(|state| state.pending_funding = None);
+        m.set_funding_pending(SharedString::new());
+        return;
+    }
+    if keep_funding(app, action, a, b, c) {
+        return;
+    }
+    if matches!(action, "deposit_prepare" | "withdraw_prepare") && !m.get_funding_pending().is_empty() {
+        m.set_funding_pending(SharedString::new());
+    }
     if !m.get_exchange_enabled() || !m.get_exchange_ready() || !m.get_signed_in() {
         return;
     }
@@ -1769,7 +1957,7 @@ fn exchange_action(app: &App, action: &str, a: &str, b: &str, c: &str) {
             }
             (
                 "host.exchange.deposit_prepare",
-                json!({ "amount": amount(parsed).replace('\u{202f}', "") }),
+                json!({ "amount": amount(parsed).replace('\u{202f}', ""), "all": b == "all" }),
             )
         }
         "deposit_confirm" if m.get_can_confirm_deposit() => {
@@ -2023,6 +2211,10 @@ pub(super) fn wire(app: &App) {
             .into(),
         );
     });
+    let weak_share = app.as_weak();
+    m.on_funding_share(move |kind, typed| {
+        weak_share.upgrade().map(|app| funding_share(&app, kind, &typed)).unwrap_or_default()
+    });
     let weak = app.as_weak();
     m.on_exchange_refresh(move || {
         if let Some(app) = weak.upgrade() {
@@ -2160,6 +2352,23 @@ mod tests {
             ..draft
         };
         assert!(draft_params(&draft, "en", true).is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn a_contact_for_the_address_book_is_a_listing_without_a_price() -> TestResult {
+        let draft = Draft {
+            title: "Anna",
+            text: "Sells honey, answers in the evening",
+            category: "people",
+            price: "",
+            place: "",
+            tags: "",
+            notifications: true,
+        };
+        let params = draft_params(&draft, "en", false).checked()?;
+        assert_eq!(field(&params, "category"), "people");
+        assert!(params.get("price").is_some_and(Value::is_null));
         Ok(())
     }
 

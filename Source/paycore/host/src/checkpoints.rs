@@ -212,7 +212,7 @@ impl Host {
             .map_err(|_| fail(-32033, "checkpoint_export_unavailable", ""))?;
         if !matches!(
             offered.get("export_kind").and_then(Value::as_str),
-            Some("sampled" | "extended")
+            Some("sampled" | "extended" | "gspoint")
         ) {
             return Err(fail(-32033, "checkpoint_export_unavailable", ""));
         }
@@ -223,7 +223,7 @@ impl Host {
         let kind = out
             .get("kind")
             .and_then(Value::as_str)
-            .filter(|k| matches!(*k, "sampled" | "extended"))
+            .filter(|k| matches!(*k, "sampled" | "extended" | "gspoint"))
             .ok_or_else(refused)?;
         let height = out
             .get("height")
@@ -234,11 +234,15 @@ impl Host {
             .and_then(Value::as_str)
             .filter(|hash| hex_digest(hash))
             .ok_or_else(refused)?;
-        let samples = out
-            .get("samples")
-            .and_then(Value::as_u64)
-            .filter(|n| *n > 0)
-            .ok_or_else(refused)?;
+        // 0.5.2: a ZeroRisk point is a receipt, not a sample: it has no count
+        let samples = match kind {
+            "gspoint" => 0,
+            _ => out
+                .get("samples")
+                .and_then(Value::as_u64)
+                .filter(|n| *n > 0)
+                .ok_or_else(refused)?,
+        };
         Ok(json!({"exported":true,"height":height,"hash":hash,"samples":samples,"kind":kind}))
     }
 

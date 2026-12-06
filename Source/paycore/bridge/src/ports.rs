@@ -192,6 +192,11 @@ pub trait GlauxControl: Mailbox {
     fn set_stun(&mut self, _servers: &str) -> Result<(), String> {
         Err("GlauxMail STUN settings are unavailable".into())
     }
+    /// 0.5.2: let the listener run while the wallet goes through Tor, on the
+    /// owner's word that contacts may see this computer's address.
+    fn set_beside_tor(&mut self, _on: bool) -> Result<(), String> {
+        Err("GlauxMail cannot run beside Tor here".into())
+    }
     /// Configure the listener and the address included in invitations.
     fn configure(&mut self, enabled: bool, listen: &str, advertise: &str) -> Result<(), String>;
     /// Check an invitation and obtain its contact key, optional Grin address and comparison code.

@@ -21,6 +21,12 @@
 //! is in the state held here. Such a piece is given at once, without
 //! range proofs, and nobody is asked for anything: all a node can see is
 //! that the range proofs of the newest stretches are read.
+//!
+//! 0.5.2: a stretch where nothing that was there by the archive header is
+//! unspent now has nothing to find either: the state held here says so,
+//! and the piece is given at once, empty, without asking anybody. What is
+//! asked for is only where something can be found; which stretches those
+//! are follows from the public state, not from the wallet.
 mod cache;
 use crate::schedule::Schedule;
 use fly_chain_headers::hash_bytes;
@@ -98,6 +104,31 @@ struct At {
     hash: Hash,
     bitmap: Bitmap,
     pieces: u64,
+    /// For each piece, whether an output there by the archive header was
+    /// still unspent when the header was taken up: only those pieces have
+    /// range proofs to try. Blocks applied since only spend such outputs,
+    /// so a piece marked empty stays empty until blocks are taken back.
+    needed: Vec<bool>,
+}
+
+impl At {
+    fn needs(&self, piece: u64) -> bool {
+        usize::try_from(piece).ok().and_then(|i| self.needed.get(i)).copied().unwrap_or(true)
+    }
+}
+
+/// Which pieces of `pieces` at `header` hold an output that `live` has
+/// unspent and that was there by the header. `unspent` is in the order of
+/// the output MMR.
+fn needed_pieces(header: &BlockHeader, pieces: u64, unspent: &[(u64, [u8; 33], bool)]) -> Vec<bool> {
+    let size = header.output_mmr_size;
+    (0..pieces)
+        .map(|idx| {
+            let (first, last) = SegmentIdentifier { height: SEGMENT_HEIGHT, idx }.segment_pos_range(size);
+            let from = unspent.partition_point(|(pos, _, _)| *pos < first);
+            unspent.get(from).is_some_and(|(pos, _, _)| *pos <= last)
+        })
+        .collect()
 }
 
 /// Everything unspent after one block, in the order of the output MMR.
@@ -106,6 +137,14 @@ struct Unspent {
     at: Hash,
     /// Position, commitment, coinbase.
     all: Vec<(u64, [u8; 33], bool)>,
+}
+
+impl Unspent {
+    /// Those between the positions `first` and `last`, both included.
+    fn between(&self, first: u64, last: u64) -> Vec<(u64, [u8; 33], bool)> {
+        let from = self.all.partition_point(|(pos, _, _)| *pos < first);
+        self.all.get(from..).unwrap_or_default().iter().take_while(|(pos, _, _)| *pos <= last).copied().collect()
+    }
 }
 
 /// The pieces held for the wallet and the requests for more.
@@ -155,9 +194,24 @@ pub fn full_pieces(leaves: u64) -> u64 {
 
 /// The pieces to have asked for when the wallet asked for `piece` last, of
 /// `pieces`: that one and the next [`WINDOW`], less those that are held.
-fn ask_ahead(piece: u64, pieces: u64, held: impl Fn(u64) -> bool) -> Vec<u64> {
+/// 0.5.2: pieces that `skip` says need no asking (empty ones) are passed
+/// over and do not take a place in the window.
+fn ask_ahead(piece: u64, pieces: u64, held: impl Fn(u64) -> bool, skip: impl Fn(u64) -> bool) -> Vec<u64> {
     let end = piece.saturating_add(WINDOW).saturating_add(1).min(pieces);
-    (piece..end).filter(|idx| !held(*idx)).collect()
+    let mut out = Vec::new();
+    let mut idx = piece;
+    // the window is counted in pieces that are fetched, never past `end`
+    // plus the empty ones passed over on the way
+    let mut limit = end;
+    while idx < limit.min(pieces) {
+        if skip(idx) {
+            limit = limit.saturating_add(1);
+        } else if !held(idx) {
+            out.push(idx);
+        }
+        idx = idx.saturating_add(1);
+    }
+    out
 }
 
 impl Old {
@@ -171,6 +225,7 @@ impl Old {
         Self {
             cache: Some(cache::Cache::new(root)),
             large: true,
+            schedule: Schedule::counted(&crate::schedule::OLD),
             ..Self::new()
         }
     }
@@ -193,6 +248,11 @@ impl Old {
         self.schedule.out_to(addr)
     }
 
+    /// Rangeproof requests that are out now, to all peers.
+    pub(crate) fn in_flight(&self) -> usize {
+        self.schedule.out()
+    }
+
     /// How many pieces are held.
     pub fn held(&self) -> usize {
         self.held.len()
@@ -213,17 +273,21 @@ impl Old {
         if self.at.as_ref().is_some_and(|at| at.hash == hash) {
             return;
         }
-        self.schedule = Schedule::new();
+        self.schedule = Schedule::counted(&crate::schedule::OLD);
         self.answered.clear();
         self.large = self.cache.is_some();
         if let Some(cache) = &mut self.cache {
             let _ = cache.clear_except(Some(hash));
         }
-        self.at = live.bitmap_at(header.height).map(|bitmap| At {
-            pieces: rangeproof_segments(header),
-            header: header.clone(),
-            hash,
-            bitmap,
+        self.at = live.bitmap_at(header.height).map(|bitmap| {
+            let pieces = rangeproof_segments(header);
+            At {
+                needed: needed_pieces(header, pieces, &live.unspent_between(0, header.output_mmr_size)),
+                pieces,
+                header: header.clone(),
+                hash,
+                bitmap,
+            }
         });
     }
 
@@ -240,7 +304,7 @@ impl Old {
         self.held.clear();
         self.at = None;
         self.unspent = None;
-        self.schedule = Schedule::new();
+        self.schedule = Schedule::counted(&crate::schedule::OLD);
     }
 
     /// The requests to send now: `(peer, hash of the archive header,
@@ -260,7 +324,7 @@ impl Old {
         let start = piece.max(self.bare);
         let hash = at.hash;
         let mut wanted = Vec::new();
-        for idx in ask_ahead(start, at.pieces, |idx| self.held.contains_key(&idx)) {
+        for idx in ask_ahead(start, at.pieces, |idx| self.held.contains_key(&idx), |idx| !at.needs(idx)) {
             let single = SegmentIdentifier {
                 height: SEGMENT_HEIGHT,
                 idx,
@@ -270,7 +334,7 @@ impl Old {
                 continue;
             }
             let first = idx & !1;
-            let id = if self.large && first >= start && first.saturating_add(1) < at.pieces {
+            let id = if self.large && first >= start && first.saturating_add(1) < at.pieces && at.needs(first) && at.needs(first.saturating_add(1)) {
                 double
             } else {
                 single
@@ -364,7 +428,12 @@ impl Old {
         // been spent since the archive header is not among the unspent
         // any more, and its proof is dropped.
         let (first, last) = id.segment_pos_range(at.header.output_mmr_size);
-        let unspent = live.unspent_between(first, last);
+        let pieces = at.pieces;
+        let size = at.header.output_mmr_size;
+        let before = at.header.height;
+        // 0.5.2: the unspent outputs in MMR order, worked out once for each
+        // block applied rather than once for each segment that comes
+        let unspent = self.sorted_unspent(live).between(first, last);
         let mut proofs = proofs.into_iter().peekable();
         let mut outputs = Vec::new();
         for (pos, commit, coinbase) in unspent {
@@ -383,12 +452,12 @@ impl Old {
         let first_piece = if id.height == 12 { id.idx.saturating_mul(2) } else { id.idx };
         let count = if id.height == 12 { 2 } else { 1 };
         let mut outputs = outputs.into_iter().peekable();
-        for piece in (first_piece..first_piece.saturating_add(count)).take_while(|p| *p < at.pieces) {
+        for piece in (first_piece..first_piece.saturating_add(count)).take_while(|p| *p < pieces) {
             let single = SegmentIdentifier {
                 height: SEGMENT_HEIGHT,
                 idx: piece,
             };
-            let (_, end) = single.segment_pos_range(at.header.output_mmr_size);
+            let (_, end) = single.segment_pos_range(size);
             let mut part = Vec::new();
             while let Some(item) = outputs.next_if(|item| item.pos <= end) {
                 part.push(item);
@@ -396,12 +465,22 @@ impl Old {
             self.held.insert(
                 piece,
                 Piece {
-                    before: at.header.height,
+                    before,
                     outputs: part,
                 },
             );
         }
         Came::Taken
+    }
+
+    /// Everything unspent in `live`, in the order of the output MMR: kept
+    /// while no block is applied, worked out again after one.
+    fn sorted_unspent(&mut self, live: &Live) -> &Unspent {
+        let tip = live.header().hash();
+        if self.unspent.as_ref().is_some_and(|unspent| unspent.at != tip) {
+            self.unspent = None;
+        }
+        self.unspent.get_or_insert_with(|| Unspent { at: tip, all: live.unspent_between(0, u64::MAX) })
     }
 
     /// The wallet asks for `piece`. It is given if it is held: of its
@@ -425,6 +504,11 @@ impl Old {
         }
         if piece >= pieces {
             return Err(Unknown);
+        }
+        // nothing there by the archive header is unspent: nothing to find
+        if let Some(at) = self.at.as_ref().filter(|at| !at.needs(piece) && !self.held.contains_key(&piece)) {
+            let before = at.header.height;
+            self.held.insert(piece, Piece { before, outputs: Vec::new() });
         }
         if !self.held.contains_key(&piece) {
             let hash = self.at.as_ref().ok_or(Unknown)?.hash;
@@ -486,30 +570,18 @@ impl Old {
             idx: piece,
         };
         let (first, last) = id.segment_pos_range(at.header.output_mmr_size);
-        let tip = live.header().hash();
-        let unspent = match self.unspent.take().filter(|unspent| unspent.at == tip) {
-            Some(unspent) => unspent,
-            // the order of the output MMR, once for every block applied
-            None => Unspent {
-                at: tip,
-                all: live.unspent_between(0, u64::MAX),
-            },
-        };
-        let from = unspent.all.partition_point(|(pos, _, _)| *pos < first);
-        let outputs = unspent
-            .all
-            .get(from..)
-            .unwrap_or_default()
-            .iter()
-            .take_while(|(pos, _, _)| *pos <= last)
+        let (before, pieces) = (at.header.height, at.pieces);
+        let outputs = self
+            .sorted_unspent(live)
+            .between(first, last)
+            .into_iter()
             .map(|(pos, commit, coinbase)| OutputFact {
-                commit: *commit,
+                commit,
                 proof: Vec::new(),
-                pos: *pos,
-                coinbase: *coinbase,
+                pos,
+                coinbase,
             })
             .collect();
-        self.unspent = Some(unspent);
         let old = OldOutputs {
             outputs,
             bare: true,
@@ -517,9 +589,9 @@ impl Old {
                 height: live.header().height,
                 hash: hash_bytes(live.header()),
             },
-            before: at.header.height,
-            next: piece.checked_add(1).filter(|next| *next < at.pieces),
-            pieces: at.pieces,
+            before,
+            next: piece.checked_add(1).filter(|next| *next < pieces),
+            pieces,
         };
         old.answers_since(piece).then_some(old).ok_or(Unknown)
     }
@@ -535,13 +607,21 @@ mod tests {
     #[test]
     fn pieces_are_asked_for_a_window_ahead() {
         let none = |_| false;
-        assert_eq!(ask_ahead(0, 1000, none), (0..=WINDOW).collect::<Vec<u64>>());
-        assert_eq!(ask_ahead(500, 1000, none), (500..=500 + WINDOW).collect::<Vec<u64>>());
-        assert_eq!(ask_ahead(995, 1000, none), (995..1000).collect::<Vec<u64>>(), "not past the last");
-        assert_eq!(ask_ahead(1000, 1000, none), Vec::<u64>::new());
-        assert_eq!(ask_ahead(u64::MAX, u64::MAX, none), Vec::<u64>::new());
+        assert_eq!(ask_ahead(0, 1000, none, none), (0..=WINDOW).collect::<Vec<u64>>());
+        assert_eq!(ask_ahead(500, 1000, none, none), (500..=500 + WINDOW).collect::<Vec<u64>>());
+        assert_eq!(ask_ahead(995, 1000, none, none), (995..1000).collect::<Vec<u64>>(), "not past the last");
+        assert_eq!(ask_ahead(1000, 1000, none, none), Vec::<u64>::new());
+        assert_eq!(ask_ahead(u64::MAX, u64::MAX, none, none), Vec::<u64>::new());
         let held = |idx: u64| idx % 2 == 1;
-        assert_eq!(ask_ahead(10, 1000, held), (10..=10 + WINDOW).filter(|idx| idx % 2 == 0).collect::<Vec<u64>>());
+        assert_eq!(ask_ahead(10, 1000, held, none), (10..=10 + WINDOW).filter(|idx| idx % 2 == 0).collect::<Vec<u64>>());
+        // 0.5.2: empty pieces are passed over and the window reaches further
+        let empty = |idx: u64| idx % 2 == 1;
+        let asked = ask_ahead(10, 1000, none, empty);
+        assert_eq!(asked.len() as u64, WINDOW + 1, "the window counts fetched pieces: {asked:?}");
+        assert!(asked.iter().all(|idx| idx % 2 == 0));
+        let asked = ask_ahead(0, 1000, none, |idx| idx < 900);
+        assert_eq!(asked, (900..=900 + WINDOW).collect::<Vec<u64>>(), "a long empty stretch is skipped whole");
+        assert_eq!(ask_ahead(0, 1000, none, |_| true), Vec::<u64>::new());
     }
 
     /// The piece the wallet waits for goes to a second node once the first
@@ -565,6 +645,28 @@ mod tests {
         let mut schedule = Schedule::new();
         assert_eq!(asks(&mut schedule, t0, None, &[5], &[a]), vec![(a, 5)]);
         assert!(!asks(&mut schedule, later, None, &[5], &[a, b]).iter().any(|(_, idx)| *idx == 5));
+    }
+
+    /// 0.5.2: a piece is fetched only where an output that was there by the
+    /// archive header is unspent; one born after it is not a reason.
+    #[test]
+    fn only_pieces_with_old_unspent_outputs_are_needed() {
+        grin_core::global::set_local_chain_type(grin_core::global::ChainTypes::AutomatedTesting);
+        let mut header = BlockHeader::default();
+        // three full pieces and a begun fourth: 3 * 2048 + 10 leaves
+        let leaves: u64 = 3 * 2048 + 10;
+        header.output_mmr_size = pmmr::insertion_to_pmmr_index(leaves) + 1;
+        let pieces = rangeproof_segments(&header);
+        assert_eq!(pieces, 4);
+        let pos_of = |piece: u64| SegmentIdentifier { height: SEGMENT_HEIGHT, idx: piece }.segment_pos_range(header.output_mmr_size);
+        let (first_1, _) = pos_of(1);
+        let (_, last_3) = pos_of(3);
+        let unspent = vec![(first_1, [2; 33], false), (last_3, [3; 33], true)];
+        assert_eq!(needed_pieces(&header, pieces, &unspent), vec![false, true, false, true]);
+        assert_eq!(needed_pieces(&header, pieces, &[]), vec![false; 4]);
+        let at = At { header: header.clone(), hash: Hash::default(), bitmap: Bitmap::new(), pieces, needed: vec![false, true] };
+        assert!(!at.needs(0) && at.needs(1));
+        assert!(at.needs(9), "a piece beyond what was worked out is fetched");
     }
 
     /// A piece needs no range proofs for a wallet only if its whole

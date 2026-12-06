@@ -17,7 +17,7 @@ use std::{io, path::Path, time::Duration};
 use zeroize::{Zeroize, Zeroizing};
 
 mod places;
-pub use places::{has_wallet_reference, location_tag, valid_listing_tag};
+pub use places::{has_wallet_reference, location_tag, place_suggestions, valid_listing_tag};
 
 pub const MAX_FRAME: usize = 256 * 1024;
 pub const MAX_EVENT: usize = 8 * 1024;
@@ -100,6 +100,10 @@ pub enum Category {
     Swap,
     Services,
     Work,
+    /// 0.5.2: a person who can be reached: the address book of the board.
+    /// The listing holds a name and a few words; contact details go only by
+    /// a private reply, when its owner sends them.
+    People,
 }
 
 impl Category {
@@ -110,6 +114,7 @@ impl Category {
             Self::Swap => "swap",
             Self::Services => "services",
             Self::Work => "work",
+            Self::People => "people",
         }
     }
 }

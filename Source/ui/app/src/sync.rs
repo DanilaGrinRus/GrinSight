@@ -29,29 +29,58 @@ fn layout_notice_row(notice: Notice) -> Row {
             "Перенос папки кошелька приостановлен. Закройте другие копии и перезапустите GrinSight.",
         ),
         Notice::SharedGuards => tr(
-            "The previous folder also protects other wallet profiles. It stays in use.",
-            "Прежняя папка также защищает другие профили кошелька. Она остаётся в работе.",
+            "The wallet keeps its previous folder: other wallet profiles share it. Nothing to do.",
+            "Кошелёк остаётся в прежней папке: её используют и другие профили. Делать ничего не нужно.",
         ),
     };
-    row(tr("Wallet storage", "Файлы кошелька"), text.into(), 2)
+    // only a folder that could not be taken asks for something
+    let tone = if matches!(notice, Notice::SharedGuards) { 0 } else { 2 };
+    row(tr("Wallet storage", "Файлы кошелька"), text.into(), tone)
 }
 
 /// A historical first-arrival timeline, independent of the current verification verdict.
+/// 0.5.1G: said in seconds, the wallet first, then each stage of the run.
 pub(crate) fn phase_summary(value: &serde_json::Value) -> Option<String> {
     let phases = value.as_object()?;
-    let marks: Vec<_> = ["peer", "headers", "state", "blocks", "quorum", "wallet"].iter().map(|key| {
-        let mark = phases.get(*key)?;
-        let ms = mark.get("elapsed_ms")?.as_u64()?;
-        let bytes = mark.get("p2p_payload_bytes")?.as_u64()?;
-        let peers = mark.get("peers")?.as_u64()?;
-        Some(format!("{} / {} / {}", spaced(ms), spaced(bytes), spaced(peers)))
-    }).collect();
-    if marks.iter().all(Option::is_none) { return None; }
-    let shown: Vec<_> = marks.iter().map(|v|v.as_deref().unwrap_or("—")).collect();
-    Some(fill(tr(
-        "Elapsed ms / cumulative sync payload B / connected peers · First peer {} · Headers {} · State {} · Blocks {} · Quorum {} · Wallet ready {}",
-        "Мс от старта / байты данных синхронизации с начала / подключённые пиры · Первый пир {} · Заголовки {} · Состояние {} · Блоки {} · Кворум {} · Кошелёк готов {}",
-    ), &shown))
+    let mark = |key: &str| -> Option<(u64, u64, u64)> {
+        let mark = phases.get(key)?;
+        Some((mark.get("elapsed_ms")?.as_u64()?, mark.get("p2p_payload_bytes")?.as_u64()?, mark.get("peers")?.as_u64()?))
+    };
+    let stages = [
+        ("peer", tr("first peer", "первый пир")),
+        ("headers", tr("headers", "заголовки")),
+        ("state", tr("state", "состояние")),
+        ("blocks", tr("blocks", "блоки")),
+        ("quorum", tr("quorum", "кворум")),
+    ];
+    let wallet = mark("wallet");
+    if wallet.is_none() && stages.iter().all(|(key, _)| mark(key).is_none()) { return None; }
+    let seconds = |ms: u64| {
+        let tenths = ms.saturating_add(50) / 100;
+        format!("{}{}{} {}", tenths / 10, tr(".", ","), tenths % 10, tr("s", "с"))
+    };
+    let head = match wallet {
+        Some((ms, _, _)) => fill(tr("Wallet ready in {}", "Кошелёк готов за {}"), &[&seconds(ms)]),
+        None => tr("The wallet is not ready yet", "Кошелёк ещё не готов").to_owned(),
+    };
+    let mut line = head;
+    for (key, name) in stages {
+        line.push_str(" · ");
+        line.push_str(name);
+        line.push(' ');
+        line.push_str(&mark(key).map_or_else(|| "—".to_owned(), |(ms, _, _)| seconds(ms)));
+    }
+    let last = wallet.or_else(|| stages.iter().rev().find_map(|(key, _)| mark(key)));
+    if let Some((_, bytes, peers)) = last {
+        if bytes > 0 {
+            let kib = bytes.div_ceil(1024);
+            let size = if kib < 1024 { format!("{} {}", spaced(kib), tr("KB", "КБ")) }
+                else { format!("{}{}{} {}", kib / 1024, tr(".", ","), (kib % 1024).saturating_mul(10) / 1024, tr("MB", "МБ")) };
+            line.push_str(&fill(tr(" · data {}", " · данные {}"), &[&size]));
+        }
+        line.push_str(&fill(tr(" · peers {}", " · пиров {}"), &[&peers.to_string()]));
+    }
+    Some(line)
 }
 
 /// One of the wallet's helper processes as `host.status` describes it.
@@ -147,19 +176,14 @@ impl MaturityDetails {
     }
 
     fn rows(&self) -> impl Iterator<Item = Row> {
-        let wait = self.waiting.map(|(height, remaining, release)| {
+        // 0.5.2: Recovery no longer moves the start back: the wallet waits
+        let wait = self.waiting.map(|(height, remaining, _release)| {
             let height = spaced(height);
             let remaining = spaced(remaining);
-            let words = match release {
-                Some(release) => fill(tr(
-                    "Coinbase maturity needs headers from block {} or earlier. Return to the release checkpoint (block {}) in Settings, or wait {} blocks.",
-                    "Для проверки зрелости награды нужны заголовки с блока {} или раньше. В настройках можно вернуться к точке выпуска (блок {}) или подождать ещё {} блоков.",
-                ), &[&height, &spaced(release), &remaining]),
-                None => fill(tr(
-                    "Coinbase maturity needs headers from block {} or earlier. Start from the first block in Settings, or wait {} blocks.",
-                    "Для проверки зрелости награды нужны заголовки с блока {} или раньше. В настройках можно начать проверку с первого блока или подождать ещё {} блоков.",
-                ), &[&height, &remaining]),
-            };
+            let words = fill(tr(
+                "Coinbase maturity needs headers from block {} or earlier. Wait {} blocks.",
+                "Для проверки зрелости награды нужны заголовки с блока {} или раньше. Подождите ещё {} блоков.",
+            ), &[&height, &remaining]);
             row(tr("Coinbase maturity", "Зрелость награды"), words, 3)
         });
         let stopped = self.stopped_at.map(|height| row(
@@ -324,6 +348,10 @@ pub(crate) fn history_row(f: &Facts) -> Option<Row> {
     if !f.answered || f.chain.phase != "ready" {
         return None;
     }
+    // 0.5.1G: the zero-knowledge proof says more than a sample of the work
+    if let Some((words, tone)) = f.checkpoint.proof_words() {
+        return Some(row(tr("History before the starting point", "История до стартовой точки"), words, tone));
+    }
     if let Some(words) = f.checkpoint.sampled_history_words() {
         return Some(row(tr("History before the starting point", "История до стартовой точки"), words, 1));
     }
@@ -350,6 +378,8 @@ pub(crate) fn history_row(f: &Facts) -> Option<Row> {
         "sequentially verified from network genesis" => (tr("Headers checked from genesis. Historical transactions were not replayed.", "Заголовки проверены от первого блока. Проверка истории транзакций не проводилась."), 1),
         "locally saved after sequential verification from genesis" => (tr("Started from this wallet’s compact point after its own header check from genesis.", "Запуск с компактной точки этого кошелька после собственной проверки заголовков от первого блока."), 1),
         "sampled" => (tr("Release starting point. History up to it was checked by sampling its work.", "Точка из выпуска. История до неё проверена выборкой по накопленной работе."), 1),
+        // 0.5.2: with an active ZeroRisk receipt the sample is not checked at all
+        "gated by ZeroRisk receipt" => (tr("Release starting point. The zero-knowledge proof covers the history: the wallet gets its tip once the chain reaches the proved block.", "Точка из выпуска. Историю покрывает доказательство с нулевым разглашением: вершина появится, когда цепь дойдёт до доказанного блока."), 1),
         "sampled to the program's point" => (
             tr("checked by sampling its work up to the program's point; from there checked by the wallet that made your point", "проверена выборкой работы до точки программы; дальше — кошельком, который сделал вашу точку"),
             1,
@@ -405,8 +435,14 @@ pub(crate) fn rows(f: &Facts) -> Vec<Row> {
                 tr("Built-in checkpoint selected after the former start was archived.",
                     "Прежняя стартовая точка в архиве. Используется встроенная точка.").into(), 0));
         } else if detail.contains("built-in starting point: vouched for by the program") {
-            out.push(row(tr("Starting point", "Стартовая точка"),
-                tr("The program vouches for the built-in checkpoint.", "За встроенную стартовую точку ручается программа.").into(), 0));
+            out.push(if f.checkpoint.proved_height().is_some() {
+                row(tr("Starting point", "Стартовая точка"),
+                    tr("Built-in checkpoint. The zero-knowledge proof covers the history up to it.",
+                        "Встроенная точка. История до неё покрыта доказательством с нулевым разглашением.").into(), 1)
+            } else {
+                row(tr("Starting point", "Стартовая точка"),
+                    tr("The program vouches for the built-in checkpoint.", "За встроенную стартовую точку ручается программа.").into(), 0)
+            });
         } else if detail.contains("starting point made by this wallet from its verified chain") {
             out.push(row(tr("Starting point", "Стартовая точка"),
                 tr("Checkpoint made by this wallet from its verified chain.",
@@ -1529,19 +1565,19 @@ mod tests {
     }
 
     #[test]
-    fn maturity_details_offer_an_earlier_point_and_show_a_wallet_error() {
+    fn maturity_details_say_how_long_to_wait_and_show_a_wallet_error() {
         let details = MaturityDetails::read(&serde_json::json!({
             "coinbase_archive_wait":{"earliest_required":3200,"remaining":19,"release":3000},
             "coinbase_maturity_failure":3301
         }));
         let rows = details.rows().collect::<Vec<_>>();
-        assert!(rows.iter().any(|row| row.tone == 3 && row.value.contains("release checkpoint (block 3 000)") && row.value.contains("19 blocks")));
+        assert!(rows.iter().any(|row| row.tone == 3 && row.value.contains("3 200") && row.value.contains("Wait 19 blocks")));
         assert!(rows.iter().any(|row| row.tone == 2 && row.value.contains("3 301") && row.value.contains("Block synchronization stopped.")));
 
         let details = MaturityDetails::read(&serde_json::json!({
             "coinbase_archive_wait":{"earliest_required":3200,"remaining":19},
         }));
-        assert!(details.rows().any(|row| row.tone == 3 && row.value.contains("Start from the first block in Settings")));
+        assert!(details.rows().any(|row| row.tone == 3 && row.value.contains("Wait 19 blocks") && !row.value.contains("Settings")));
     }
 
     /// 0.4.6: the line about the history before the starting point.
@@ -2248,7 +2284,12 @@ mod tests {
 fn phase_details_distinguish_an_observed_zero_from_an_unreached_milestone() {
     let value = serde_json::json!({"peer":{"elapsed_ms":51,"p2p_payload_bytes":0,"peers":2},"wallet":null});
     let summary = phase_summary(&value);
-    assert!(summary.as_deref().is_some_and(|s|s.contains("51 / 0 / 2") && s.contains("—")));
+    assert!(summary.as_deref().is_some_and(|s| s.contains("not ready") && s.contains("first peer 0.1 s")
+        && s.contains("headers —") && s.contains("peers 2") && !s.contains("data")), "{summary:?}");
+    let ready = phase_summary(&serde_json::json!({"peer":{"elapsed_ms":11825,"p2p_payload_bytes":0,"peers":1},
+        "wallet":{"elapsed_ms":15350,"p2p_payload_bytes":3_500_000,"peers":4}}));
+    assert!(ready.as_deref().is_some_and(|s| s.starts_with("Wallet ready in 15.4 s") && s.contains("first peer 11.8 s")
+        && s.contains("data 3.3 MB") && s.contains("peers 4")), "{ready:?}");
     let facts = Facts { answered: true, sync_phases: summary.clone(), ..Facts::default() };
     assert!(rows(&facts).iter().any(|r| Some(&r.value) == summary.as_ref() && r.tone == 0));
     assert!(phase_summary(&serde_json::json!({"wallet":null})).is_none());

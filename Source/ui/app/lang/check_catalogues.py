@@ -44,9 +44,44 @@ def entries(lang):
     return result, runtime
 
 
+def sources_text():
+    """The window's sources as one text, to look a message up in."""
+    return "\n".join(source.read_text(encoding="utf8")
+                     for source in [*(APP / "ui").glob("*.slint"), *(APP / "src").rglob("*.rs")])
+
+
+def mentioned(key, text):
+    """A message is used while its text stands in a source, as written there."""
+    return json.dumps(key, ensure_ascii=False)[1:-1] in text or key in text
+
+
+def prune(unused):
+    """Removes catalogue entries no source mentions, in every language."""
+    for lang in ("ru", *LANGUAGES):
+        path = APP / "lang" / lang / "LC_MESSAGES" / "fly-ui.po"
+        raw = path.read_bytes().decode("utf8")
+        crlf = "\r\n" in raw
+        text = raw.replace("\r\n", "\n")
+        kept = []
+        for entry in text.split("\n\n"):
+            source = re.search(r"^msgid (.+)$", entry, re.M)
+            if source and json.loads(source[1]) in unused:
+                continue
+            kept.append(entry)
+        text = "\n\n".join(kept)
+        path.write_bytes((text.replace("\n", "\r\n") if crlf else text).encode("utf8"))
+
+
 def main():
     static_keys = keys(STATIC, (APP / "ui").glob("*.slint"))
     dynamic_keys = keys(DYNAMIC, (APP / "src").rglob("*.rs"))
+    # 0.5.2: a message no source mentions any more is dead; --prune drops it
+    text = sources_text()
+    unused = {key for lang in ("ru", *LANGUAGES) for key in entries(lang)[0] if not mentioned(key, text)}
+    if unused and "--prune" in sys.argv:
+        prune(unused)
+        print(f"pruned {len(unused)} unused messages")
+        unused = set()
     reference = None
     # English is the source. Russian uses a PO only for Slint and keeps its
     # runtime text next to the English text in Rust.
@@ -68,6 +103,8 @@ def main():
                 errors.append(("invalid spelling", key))
             if any(term in key and term not in value for term in VERBATIM):
                 errors.append(("lost literal", key))
+        for key in sorted(unused & translated.keys()):
+            errors.append(("unused", key))
         if errors:
             for issue, source in errors:
                 print(lang, issue, ascii(source), file=sys.stderr)

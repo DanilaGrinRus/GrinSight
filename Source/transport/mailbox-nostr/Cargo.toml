@@ -10,7 +10,7 @@ description = "The payment core's Mailbox port over the Nostr transport"
 [dependencies]
 fly-paycore-mailbox = { path = "../../paycore/mailbox" }
 fly-paycore-mailbox-pipe = { path = "../../paycore/mailbox-pipe" }
-fly-nostr-research = { path = "../nostr" }
+fly-nostr = { path = "../nostr" }
 fly-tor = { path = "../tor" }
 nostr-sdk = { version = "=0.44.1", default-features = false, features = ["nip44", "nip59"] }
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "time"] }
@@ -26,7 +26,7 @@ name = "fly-mailbox"
 path = "src/bin/fly-mailbox.rs"
 
 [dev-dependencies]
-fly-nostr-research = { path = "../nostr", features = ["loopback-testing"] }
+fly-nostr = { path = "../nostr", features = ["loopback-testing"] }
 tokio = { version = "1", features = ["macros", "rt", "net", "sync", "test-util"] }
 tokio-tungstenite = { version = "=0.26.2", features = ["handshake"] }
 futures-util = { version = "0.3", features = ["sink"] }

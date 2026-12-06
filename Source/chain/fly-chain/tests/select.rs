@@ -704,37 +704,3 @@ fn the_users_own_node_is_asked_but_is_no_voice() -> TestResult {
 
 #[path = "kit/autonomous_wallet.rs"]
 mod autonomous_wallet;
-
-
-/// Drives the real Windows Settings window with two independent, empty profiles.
-/// The Slint driver supplies filenames in place of the OS dialog only.
-#[cfg(windows)]
-#[test]
-#[ignore = "requires separately built layout-audit UI test binary and test host"]
-fn windows_settings_waypoint_on_two_test_wallets() -> TestResult {
-    use fly_chain_headers::proof;
-    let ui = std::env::var_os("FLY_TEST_CHECKPOINT_UI").checked()?;
-    let host = std::env::var_os("FLY_TEST_CHECKPOINT_HOST").checked()?;
-    let binary = std::env::var_os("FLY_TEST_CHAIN_EXEC").unwrap_or_else(|| std::ffi::OsString::from(FLY));
-    let world = World::new("settings-fixture")?;
-    let headers = world.source.read().checked()?.headers();
-    let sample = proof::build(&|height| headers.get(usize::try_from(height).ok()?).cloned(),
-        14, Net::Automated, proof::POINTS).checked()?;
-    std::fs::write(world.data.0.join("start.history"),proof::write(&sample,Net::Automated).checked()?).checked()?;
-    if let Some(suite) = std::env::var_os("FLY_TEST_CHECKPOINT_HOST_SUITE") {
-        let host_test = std::process::Command::new(suite)
-            .args(["--ignored","--exact","host_keeps_sampled_exports_without_installing_them_as_a_starting_point","--nocapture"])
-            .env("FLY_TEST_IMPORT_CHAIN",&binary).env("FLY_TEST_CHECKPOINT_FIXTURE",&world.data.0)
-            .output().checked()?;
-        assert!(host_test.status.success() && String::from_utf8_lossy(&host_test.stdout).contains("1 passed"),
-            "{} {}",String::from_utf8_lossy(&host_test.stdout),String::from_utf8_lossy(&host_test.stderr));
-    }
-    let done = std::process::Command::new(ui)
-        .args(["--ignored","--exact","live::checkpoint::windows_acceptance::two_profiles_use_the_same_verified_waypoint","--nocapture"])
-        .env("FLY_TEST_CHECKPOINT_HOST",host).env("FLY_TEST_CHECKPOINT_CHAIN",&binary)
-        .env("FLY_TEST_CHECKPOINT_FIXTURE",&world.data.0).env("FLY_TEST_CHECKPOINT_PEER",world.node.addr.to_string())
-        .output().checked()?;
-    assert!(done.status.success() && String::from_utf8_lossy(&done.stdout).contains("1 passed"),
-        "{} {}",String::from_utf8_lossy(&done.stdout),String::from_utf8_lossy(&done.stderr));
-    Ok(())
-}

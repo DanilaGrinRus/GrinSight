@@ -7,7 +7,7 @@ use checked::{Checked, TestFailure, TestResult};
 use std::{fmt, pin::Pin, sync::{Arc, Mutex}, task::{Context, Poll}, time::Duration};
 use async_wsocket::{ConnectionMode, Message};
 use futures_util::Sink;
-use fly_nostr_research::nostr::{verified_unwrap::unwrap_from_contact, wrapv3};
+use fly_nostr::nostr::{verified_unwrap::unwrap_from_contact, wrapv3};
 use nostr_sdk::{ClientBuilder, ClientMessage, Event, EventBuilder, JsonUtil, Keys, Kind, RelayMessage, Tag, Url,
     nostr::util::BoxedFuture, pool::{RelayPoolNotification, transport::{error::TransportError,
     websocket::{WebSocketSink, WebSocketStream, WebSocketTransport}}}};

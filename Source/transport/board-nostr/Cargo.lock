@@ -1365,7 +1365,7 @@ name = "fly-board-nostr"
 version = "0.1.0"
 dependencies = [
  "fly-board-pow",
- "fly-nostr-research",
+ "fly-nostr",
  "fly-paycore-board-pipe",
  "fly-tor",
  "futures-util",
@@ -1387,7 +1387,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "fly-nostr-research"
+name = "fly-nostr"
 version = "0.1.0"
 dependencies = [
  "async-wsocket",

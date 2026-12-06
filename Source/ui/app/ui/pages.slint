@@ -1,6 +1,6 @@
 // The conversation with a contact, the list of all payments, and the
 // windows for the password and the words.
-import { Theme, Device, Settings, Words } from "theme.slint";
+import { Theme, Device, Settings, Words, Glaux } from "theme.slint";
 import { WordPad, WordSlot } from "word-pad.slint";
 import { Card, Btn, Choice, Chip, Heading, Muted, Logo, Ground, Ask, Explained, Icons, Icon, IconBtn, MenuItem, BtnKind, Segment, FilterChips, FilterChip, Stepper, ContactPeerHint, OpCancelLine } from "parts.slint";
 import { Field, Sheet, TextBox, PasswordAdvice, NetworkTabs, WalletCheckBox } from "flows.slint";
@@ -17,6 +17,7 @@ export struct ChatLine {
     warn: bool,
     // O75: 0 a message, 1 a payment to the contact (`text` says it, `state`
     // where it is), 2 the day the lines below it are of
+    // 0.5.2: 3 an invitation to a direct GlauxMail channel (`text` is the invitation)
     kind: int,
 }
 
@@ -232,6 +233,35 @@ export component ChatBox inherits VerticalLayout {
                             }
                         }
                     }
+                    // 0.5.2: an invitation to a direct channel, sent as a message
+                    if l.kind == 3: Rectangle {
+                        max-width: list.width * 0.9;
+                        border-radius: Theme.corner(12px);
+                        border-width: 1px;
+                        border-color: Theme.line;
+                        background: Theme.bg;
+                        VerticalLayout {
+                            padding: 10px;
+                            padding-left: 12px;
+                            padding-right: 12px;
+                            spacing: 6px;
+                            Text { text: l.mine ? @tr("You offered a direct GlauxMail channel") : @tr("Contact offers a direct channel"); color: Theme.text; font-size: 13px; font-weight: 600; wrap: word-wrap; }
+                            Text {
+                                text: l.mine ? @tr("When the contact accepts it and sends an invitation back, it appears here.")
+                                    : Glaux.available ? @tr("Without Tor and relays: your two wallets connect to each other.")
+                                    : @tr("Open this conversation in the main window to answer.");
+                                color: Theme.muted;
+                                font-size: 12px;
+                                wrap: word-wrap;
+                            }
+                            HorizontalLayout {
+                                spacing: 8px;
+                                alignment: start;
+                                if !l.mine && Glaux.available: Btn { size: S; kind: tonal; text: @tr("Review…"); clicked => { Glaux.offer-seen(l.text); } }
+                                VerticalLayout { alignment: center; Text { text: l.state != "" ? l.when + " · " + l.state : l.when; color: l.warn ? Theme.warn : Theme.muted; font-size: 12px; } }
+                            }
+                        }
+                    }
                     if l.kind == 0: message-bubble := Rectangle {
                         max-width: list.width * 0.8;
                         border-top-left-radius: 14px;
@@ -372,7 +402,7 @@ component ChatPeople inherits Card {
 export component ContactPhraseFeedback inherits Text {
     in property <int> phrase;
     text: root.phrase == 1 ? @tr("Checking the phrase…")
-        : root.phrase == 2 ? @tr("keys agree · check code not compared")
+        : root.phrase == 2 ? @tr("details match · confirm it")
         : root.phrase == 3 ? @tr("check code does not match — check the address")
         : root.phrase == 4 ? @tr("The phrase check timed out")
         : root.phrase == 5 ? @tr("The phrase check is unavailable")
@@ -386,8 +416,36 @@ export component ContactPhraseFeedback inherits Text {
     accessible-label: root.text;
 }
 
+// 0.5.2: after the automatic check matched, the wallet offers the owner to
+// confirm it; "Later" puts it off for this contact until the app restarts
+export component ContactConfirmOffer inherits VerticalLayout {
+    in property <int> phrase;
+    in property <bool> checked;
+    in property <string> name;
+    callback confirm();
+    private property <string> later-for;
+    out property <bool> shown: root.phrase == 2 && !root.checked && root.later-for != root.name;
+    if root.shown: HorizontalLayout {
+        padding-bottom: 7px;
+        spacing: 8px;
+        Text {
+            text: @tr("The automatic check passed. Do you confirm it?");
+            color: Theme.text;
+            font-size: 13px;
+            wrap: word-wrap;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            min-width: 0px;
+        }
+        VerticalLayout { alignment: center; Btn { size: S; kind: primary; text: @tr("Confirm…"); clicked => { root.confirm(); } } }
+        VerticalLayout { alignment: center; Btn { size: S; text: @tr("Later"); clicked => { root.later-for = root.name; } } }
+    }
+}
+
 export component ContactCheckAction inherits Rectangle {
     in property <int> phrase;
+    // 0.5.2: the shield says what is known: details matched, or confirmed
+    in property <bool> checked;
     callback compare();
     private property <bool> active-result: root.phrase == 1 || root.phrase == 3;
     width: Device.phone ? 44px : 40px;
@@ -398,12 +456,12 @@ export component ContactCheckAction inherits Rectangle {
         accessible-label: root.phrase == 1 ? @tr("Checking the phrase…") : @tr("check code does not match — check the address");
         enabled: root.phrase != 1;
         ink: root.phrase == 1 ? Theme.muted : #FF786F;
-        min-width: 0px;
         clicked => { if root.phrase != 1 { root.compare(); } }
     }
     if !root.active-result: IconBtn {
         sign: Icons.shield;
-        says: @tr("Compare the check code");
+        says: root.checked ? @tr("identity confirmed") : root.phrase == 2 ? @tr("details match · confirm it") : @tr("Compare the check code");
+        ink: root.checked ? Theme.state-ok : root.phrase == 2 ? Theme.accent : transparent;
         clicked => { root.compare(); }
     }
 }
@@ -467,7 +525,7 @@ export component ChatPage inherits Rectangle {
                     Text { text: root.name; color: Theme.text; font-size: 16px; font-weight: 700; overflow: elide; }
                     if root.show-manual-check && root.mismatch: Text { text: "! " + @tr("check code does not match — check the address"); color: #FF786F; font-size: 12px; overflow: elide; }
                     if root.show-manual-check && root.checked && !root.mismatch: Text {
-                        text: "✓ " + @tr("check code compared");
+                        text: "✓ " + @tr("identity confirmed");
                         color: Theme.state-ok;
                         font-size: 12px;
                         overflow: elide;
@@ -478,7 +536,8 @@ export component ChatPage inherits Rectangle {
                 }
                 VerticalLayout { alignment: center; Btn { kind: tonal; text: root.small ? "GRIN" : @tr("Send GRIN"); accessible-label: @tr("Send GRIN"); clicked => { root.pay(); } } }
                 if !root.compact: VerticalLayout { alignment: center; Btn { text: @tr("Ask for GRIN"); clicked => { root.ask(); } } }
-                if !root.compact: VerticalLayout { alignment: center; ContactCheckAction { phrase: root.phrase; compare => { root.compare(); } } }
+                if !root.apart && Glaux.available && root.width >= 1080px: VerticalLayout { alignment: center; Btn { text: @tr("Direct channel"); clicked => { Glaux.channel-open(); } } }
+                if !root.compact: VerticalLayout { alignment: center; ContactCheckAction { phrase: root.phrase; checked: root.checked; compare => { root.compare(); } } }
                 if !root.apart: VerticalLayout { alignment: center; IconBtn { sign: Icons.more; says: @tr("More"); clicked => { menu.show(); } } }
                 if !root.apart: VerticalLayout {
                     alignment: center;
@@ -500,6 +559,7 @@ export component ChatPage inherits Rectangle {
                         MenuItem { sign: Icons.ask; text: @tr("Ask for GRIN"); clicked => { root.ask(); } }
                         if root.phrase != 1: MenuItem { sign: Icons.shield; text: @tr("Compare the check code"); clicked => { menu.close(); root.compare(); } }
                         MenuItem { sign: Icons.edit; text: @tr("Change the contact's details"); clicked => { root.edit(); } }
+                        if Glaux.available: MenuItem { sign: Icons.relay; text: @tr("Direct channel…"); clicked => { menu.close(); Glaux.channel-open(); } }
                         Rectangle { height: 1px; background: Theme.line; }
                         MenuItem { sign: Icons.trash; text: @tr("Delete the contact…"); danger: true; clicked => { root.remove(); } }
                     }
@@ -514,7 +574,7 @@ export component ChatPage inherits Rectangle {
             spacing: 6px;
             Rectangle { horizontal-stretch: 1; }
             Btn { size: S; text: @tr("Ask for GRIN"); clicked => { root.ask(); } }
-            ContactCheckAction { phrase: root.phrase; compare => { root.compare(); } }
+            ContactCheckAction { phrase: root.phrase; checked: root.checked; compare => { root.compare(); } }
             if root.apart && !root.side-contacts: Btn {
                 size: S;
                 text: @tr("Contact list");
@@ -522,7 +582,15 @@ export component ChatPage inherits Rectangle {
                 clicked => { root.picker-open = !root.picker-open; }
             }
         }
-        if root.phrase != 0 && !(root.phrase == 2 && root.checked): VerticalLayout {
+        offer := ContactConfirmOffer {
+            phrase: root.phrase;
+            checked: root.checked;
+            name: root.name;
+            padding-left: root.small ? 10px : 16px;
+            padding-right: root.small ? 10px : 16px;
+            confirm => { root.compare(); }
+        }
+        if root.phrase != 0 && !(root.phrase == 2 && root.checked) && !offer.shown: VerticalLayout {
             padding-left: root.small ? 10px : 16px;
             padding-right: root.small ? 10px : 16px;
             padding-bottom: 7px;
@@ -922,13 +990,6 @@ export component SecuritySheet inherits Sheet {
     in property <string> done-note;
     callback change(string, string, string);
     callback words(string);
-    // 0.5.0: the message key (npub) shown for the password, or brought from another wallet
-    in property <bool> has-key;
-    callback key-show(string);
-    callback key-import(string, string);
-    property <string> key-pw;
-    property <string> key-in;
-    property <string> key-in-pw;
     // deleting the wallet: the two places asked for, and the request (К187, О37)
     in property <int> place-a;
     in property <int> place-b;
@@ -986,35 +1047,6 @@ export component SecuritySheet inherits Sheet {
             if (!root.busy) {
                 root.words(root.pw);
                 root.pw = "";
-            }
-        }
-    }
-    Rectangle { height: 1px; background: Theme.line; }
-    Heading { text: @tr("Message key"); }
-    Muted { text: @tr("Your name for messages and contact cards (npub). The 24 words do not bring it back: to keep it in another wallet, carry it there. It moves no money, but whoever has it reads and writes messages as you."); }
-    if root.has-key: Field { label: @tr("Password"); secret: true; text <=> root.key-pw; input-height: 42px; }
-    if root.has-key: Btn {
-        busy: root.busy;
-        text: @tr("Show the message key");
-        clicked => {
-            if (!root.busy) {
-                root.key-show(root.key-pw);
-                root.key-pw = "";
-            }
-        }
-    }
-    Heading { text: @tr("Bring a key from another wallet"); font-size: 15px; }
-    Muted { text: @tr("The key of this wallet is replaced by the one you bring. Contacts see you under it, and the check code has to be compared with each of them again. Do not keep using it in the other wallet."); }
-    Field { label: @tr("Message key of the other wallet (nsec1…)"); secret: true; text <=> root.key-in; input-height: 42px; }
-    Field { label: @tr("Password of this wallet"); secret: true; text <=> root.key-in-pw; input-height: 42px; }
-    Btn {
-        busy: root.busy;
-        text: @tr("Use this key");
-        clicked => {
-            if (!root.busy) {
-                root.key-import(root.key-in-pw, root.key-in);
-                root.key-in = "";
-                root.key-in-pw = "";
             }
         }
     }
@@ -1081,6 +1113,52 @@ export component SecuritySheet inherits Sheet {
     if root.done-note != "": Text { text: root.done-note; color: Theme.accent; font-size: 14px; wrap: word-wrap; }
 }
 
+// 0.5.2: the message key, kept with recovery: shown for the password, or
+// brought from another wallet. A page never captured, like the 24 words.
+export component MessageKeySheet inherits Sheet {
+    in property <bool> busy;
+    in property <string> error;
+    in property <string> done-note;
+    in property <bool> has-key;
+    callback key-show(string);
+    callback key-import(string, string);
+    property <string> key-pw;
+    property <string> key-in;
+    property <string> key-in-pw;
+    title: @tr("Message key");
+    row-spacing: 8px;
+    Muted { text: @tr("Your name for messages and contact cards (npub). The 24 words do not bring it back: to keep it in another wallet, carry it there. It moves no money, but whoever has it reads and writes messages as you."); }
+    if root.has-key: Field { label: @tr("Password"); secret: true; text <=> root.key-pw; input-height: 42px; }
+    if root.has-key: Btn {
+        busy: root.busy;
+        text: @tr("Show the message key");
+        clicked => {
+            if (!root.busy) {
+                root.key-show(root.key-pw);
+                root.key-pw = "";
+            }
+        }
+    }
+    Heading { text: @tr("Bring a key from another wallet"); font-size: 15px; }
+    Muted { text: @tr("The key of this wallet is replaced by the one you bring. Contacts see you under it, and the check code has to be compared with each of them again. Do not keep using it in the other wallet."); }
+    Field { label: @tr("Message key of the other wallet (nsec1…)"); secret: true; text <=> root.key-in; input-height: 42px; }
+    Field { label: @tr("Password of this wallet"); secret: true; text <=> root.key-in-pw; input-height: 42px; }
+    Btn {
+        busy: root.busy;
+        text: @tr("Use this key");
+        clicked => {
+            if (!root.busy) {
+                root.key-import(root.key-in-pw, root.key-in);
+                root.key-in = "";
+                root.key-in-pw = "";
+            }
+        }
+    }
+    if root.error != "": Text { text: root.error; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
+    if root.done-note != "": Text { text: root.done-note; color: Theme.accent; font-size: 14px; wrap: word-wrap; }
+    Btn { text: @tr("Done"); clicked => { root.close(); } }
+}
+
 // The words, shown on request; closing the window drops them.
 export component WordsSheet inherits Sheet {
     in property <[string]> words;
@@ -1120,7 +1198,7 @@ export component KeySheet inherits Sheet {
     property <bool> copied: false;
     callback copy-key();
     title: @tr("Your message key");
-    Muted { text: @tr("In the other wallet: “Password and words” → “Bring a key from another wallet”. Whoever has this key reads and writes messages as you; it moves no money."); }
+    Muted { text: @tr("In the other wallet: “Settings” → “Recovery” → “Message key” → “Bring a key from another wallet”. Whoever has this key reads and writes messages as you; it moves no money."); }
     Text {
         text: root.key;
         color: Theme.text;

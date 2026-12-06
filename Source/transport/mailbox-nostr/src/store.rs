@@ -17,7 +17,7 @@ use zeroize::Zeroizing;
 /// Replies kept at once; more are refused, never replaced.
 pub const MAX_REPLIES: usize = 512;
 /// Largest stored reply: two keys, a deadline and one envelope.
-pub const MAX_REPLY_LEN: usize = 72 + fly_nostr_research::nostr::contact_session::MAX_ENVELOPE_JSON;
+pub const MAX_REPLY_LEN: usize = 72 + fly_nostr::nostr::contact_session::MAX_ENVELOPE_JSON;
 const NONCE_LEN: usize = 24;
 const TAG_LEN: usize = 16;
 const SUFFIX: &str = ".reply";

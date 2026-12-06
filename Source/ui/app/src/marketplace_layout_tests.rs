@@ -368,6 +368,8 @@ fn phone_terminal_keeps_closed_orders_disabled_and_fits_the_screen(
     m.set_signed_in(true);
     m.set_can_deposit(true);
     m.set_can_withdraw(true);
+    m.set_deposit_open(true);
+    m.set_withdraw_open(true);
     sample_book(&m);
     app.show()?;
     window.set_size(PhysicalSize::new(390, 844));
@@ -434,6 +436,15 @@ fn phone_terminal_keeps_closed_orders_disabled_and_fits_the_screen(
     m.invoke_exchange_at(1);
     paint();
     assert!(in_scroll(&app, "Deposit to OrkoSwap", button, &paint).is_ok());
+    // 0.5.2: the main screen's buttons open the small window, not the terminal
+    m.set_exchange_open(false);
+    m.invoke_funding_at(2);
+    paint();
+    assert!(!m.get_exchange_open());
+    assert!(in_scroll(&app, "Withdraw from OrkoSwap", button, &paint).is_ok());
+    assert!(app.get_secret_on_screen(), "the 2FA field closes the window to screenshots");
+    m.set_funding_form(0);
+    paint();
     app.hide()?;
     Ok(())
 }
@@ -457,6 +468,8 @@ fn wide_terminal_folds_the_book_and_the_trades() -> Result<(), Box<dyn std::erro
     m.set_signed_in(true);
     m.set_can_deposit(true);
     m.set_can_withdraw(true);
+    m.set_deposit_open(true);
+    m.set_withdraw_open(true);
     sample_book(&m);
     app.show()?;
     window.set_size(PhysicalSize::new(1360, 900));
@@ -1111,7 +1124,7 @@ fn the_phone_bar_picks_the_part_of_the_wallet_page() -> Result<(), Box<dyn std::
     button(&app, "More")?.invoke_accessible_default_action();
     paint();
     assert_eq!(app.get_phone_tab(), 3);
-    for name in ["Connection", "Details", "Problems", "Outputs", "Settings", "Help"] {
+    for name in ["Connection", "Details", "Problems", "Manage coins", "Settings", "Help"] {
         assert!(inside(&button(&app, name)?), "{name} leaves the screen");
     }
     button(&app, "My contact card")?;
@@ -1503,7 +1516,9 @@ fn comparing_the_check_code_opens_on_the_check_itself() -> Result<(), Box<dyn st
     // the check is the window: its name, the contact, the words, the mark
     assert!(seen("Compare the check code") && seen("Boris"));
     assert!(seen("amber – birch – cedar – delta – ember – frost"), "the six words are not in view");
-    assert!(seen("The words matched in the conversation: the address is saved right. Whether it is the right person only a check over another channel shows."));
+    // 0.5.2: the automatic check passed: the owner confirms it in one step
+    assert!(seen("The automatic check passed"));
+    assert!(button(&app, "Confirm").is_ok());
     assert!(button(&app, "Save").is_err(), "the form's button is in the way");
     for label in ["They are the same", "Words do not match", "Change the contact's details"] {
         let control = button(&app, label)?;
@@ -1624,7 +1639,7 @@ fn the_main_screen_of_a_phone_leads_to_its_other_windows() -> Result<(), Box<dyn
     assert!(button(&app, "Exchange service").is_err());
     assert!(button(&app, "Board").is_err());
     assert!(button(&app, "Exchange").is_err());
-    let alone = button(&app, "Outputs")?.size().width;
+    let alone = button(&app, "Manage coins")?.size().width;
     m.set_board_available(true);
     m.set_board_enabled(true);
     m.set_exchange_available(true);
@@ -1632,7 +1647,7 @@ fn the_main_screen_of_a_phone_leads_to_its_other_windows() -> Result<(), Box<dyn
         paint(width);
         let mut edge = 0.;
         let mut line = None;
-        for name in ["Exchange service", "Board", "Outputs", "Connection"] {
+        for name in ["Exchange service", "Board", "Manage coins", "Connection"] {
             let tile = button(&app, name)?;
             let (x, y) = (tile.absolute_position().x, tile.absolute_position().y);
             assert!(x >= edge && x + tile.size().width <= f32::from(u16::try_from(width).unwrap_or(390)), "{name} leaves its place at {width}");
@@ -1643,9 +1658,9 @@ fn the_main_screen_of_a_phone_leads_to_its_other_windows() -> Result<(), Box<dyn
         }
     }
     paint(390);
-    assert!(button(&app, "Outputs")?.size().width < alone, "four ways share the row two had");
+    assert!(button(&app, "Manage coins")?.size().width < alone, "four ways share the row two had");
     // the outputs and the connection: their windows
-    button(&app, "Outputs")?.invoke_accessible_default_action();
+    button(&app, "Manage coins")?.invoke_accessible_default_action();
     assert_eq!(app.get_sheet(), 13);
     app.set_sheet(0);
     paint(390);
@@ -1670,7 +1685,7 @@ fn the_main_screen_of_a_phone_leads_to_its_other_windows() -> Result<(), Box<dyn
     paint(390);
     assert_eq!(app.get_phone_tab(), 2);
     assert_ne!(m.get_tab(), 0);
-    assert!(button(&app, "Outputs").is_err(), "the ways belong to the main part only");
+    assert!(button(&app, "Manage coins").is_err(), "the ways belong to the main part only");
     app.hide()?;
     Ok(())
 }

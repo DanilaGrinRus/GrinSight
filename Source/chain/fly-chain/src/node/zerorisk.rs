@@ -65,6 +65,15 @@ impl GpuPoint {
         !matches!(self, Self::Absent)
     }
 
+    /// A verified anchor gates the wallet tip; the sampled proof adds nothing.
+    pub(super) fn gates_tip(&self) -> bool {
+        #[cfg(not(target_os = "emscripten"))]
+        if matches!(self, Self::Active { .. }) {
+            return true;
+        }
+        false
+    }
+
     #[cfg(not(target_os = "emscripten"))]
     pub(super) fn anchor(&self) -> Option<&gpu_point::anchor::Anchor<'static>> {
         match self {
@@ -390,6 +399,10 @@ mod tests {
         let reserve = profile.join(STORE).join("point-b.gspoint");
         assert_eq!(fs::read(&primary)?, RELEASE_RECEIPT);
         assert_eq!(fs::read(&reserve)?, RELEASE_RECEIPT);
+        // 0.5.2: what goes out for comparison is the stored receipt itself
+        let opened = open();
+        assert_eq!(opened.anchor().map(|anchor| anchor.stored_point().ok()), Some(Some(RELEASE_RECEIPT.to_vec())));
+        drop(opened);
         fs::write(&primary, b"damaged")?;
         assert_eq!(height(open()), Some(4_134_220));
         assert_eq!(fs::read(&primary)?, b"damaged");

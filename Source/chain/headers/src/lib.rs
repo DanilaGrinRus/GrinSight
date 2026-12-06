@@ -39,6 +39,7 @@ pub mod origin;
 pub mod peaks;
 pub mod rules;
 pub mod proof;
+pub mod hints;
 pub mod sample;
 #[cfg(feature = "testkit")]
 pub mod testkit;

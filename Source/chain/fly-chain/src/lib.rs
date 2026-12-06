@@ -137,7 +137,7 @@ pub fn point_from(chain: &fly_chain_headers::chain::HeaderChain, made: u64) -> R
         return Err("no starting point of your own is made from this chain: it began at a point the proof in this program does not reach; clear your own point first".to_string());
     }
     let tip = chain.tip().height;
-    let at = node::maturity_floor(node::archive_height(tip));
+    let at = node::checkpoint_height(tip);
     let record = match chain.record_at(at, made) {
         Ok(Some(record)) => record,
         Ok(None) => {

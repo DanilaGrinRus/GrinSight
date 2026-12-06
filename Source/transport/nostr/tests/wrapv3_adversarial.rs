@@ -5,7 +5,7 @@ mod checked;
 use checked::{Checked, TestFailure, TestResult};
 
 use base64::{engine::general_purpose::STANDARD, Engine};
-use fly_nostr_research::nostr::wrapv3;
+use fly_nostr::nostr::wrapv3;
 use nostr_sdk::{Event, EventBuilder, JsonUtil, Keys, Kind, PublicKey, Tag};
 
 fn conversation_key(sender: &Keys, receiver: &PublicKey) -> TestResult<[u8; 32]> {

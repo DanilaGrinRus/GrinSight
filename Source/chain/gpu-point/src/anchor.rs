@@ -2,7 +2,7 @@
 //! header is checked again against the same proof and normal Grin rules.
 use crate::{
     resume::{bad_point, VerifiedPoint},
-    store::{redirected, Store},
+    store::{equal_point, read_slot, redirected, Store, SLOTS},
 };
 use fly_chain_headers::{
     chain::{sync_directory, HeaderChain, TipInfo},
@@ -266,6 +266,20 @@ impl<'a> Anchor<'a> {
     /// boundary, independent of how far the local anchor advanced since.
     pub fn verified_start_record(&self) -> Option<Vec<u8>> {
         self.base.checkpoint_record()
+    }
+
+    /// The receipt this anchor rests on, byte for byte as the store keeps it.
+    /// The file verifies itself wherever it is opened; the headers after it
+    /// its reader checks alone.
+    pub fn stored_point(&self) -> io::Result<Vec<u8>> {
+        let root = self.path.parent().ok_or_else(|| io::Error::other("the anchor has no directory"))?;
+        for name in SLOTS {
+            let Ok(bytes) = read_slot(&root.join(name)) else { continue };
+            if VerifiedPoint::open(&bytes).is_ok_and(|point| equal_point(&point, &self.base)) {
+                return Ok(bytes);
+            }
+        }
+        Err(io::Error::new(io::ErrorKind::NotFound, "the stored point of this anchor cannot be read"))
     }
 
     /// One maintenance pass, after the caller has selected its branch.

@@ -188,7 +188,7 @@ impl BodyQueue {
         Self {
             dir: dir.into(),
             net,
-            schedule: Schedule::new(),
+            schedule: Schedule::counted(&crate::schedule::BLOCKS),
             requested_hashes: BTreeMap::new(),
             workers: None,
             wake: None,
@@ -233,6 +233,9 @@ impl BodyQueue {
     }
     pub(crate) fn outstanding(&self, who: SocketAddr) -> usize {
         self.schedule.out_to(who)
+    }
+    pub(crate) fn in_flight(&self) -> usize {
+        self.schedule.out()
     }
 
     fn remove(&mut self, height: u64) -> Option<Slot> {

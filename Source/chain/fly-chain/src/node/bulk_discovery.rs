@@ -1,5 +1,10 @@
 //! P2P discovery scoped to heavy data transfers. Named peers keep their own provenance.
 use super::{Candidate, Node, Try, BULK_PEERS};
+
+/// Addresses nodes advertised that are remembered for bulk data. 0.5.2: on
+/// a computer there is room for the twelve peers of the blocks and for
+/// those that do not answer.
+const REMEMBERED: usize = if cfg!(target_os = "android") { crate::bulk_peers::LIMIT } else { 48 };
 use grin_p2p::Capabilities;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -27,7 +32,7 @@ impl Node {
         addrs: Vec<SocketAddr>,
     ) {
         let now = Instant::now();
-        if self.target_peers(now) != BULK_PEERS
+        if self.target_peers(now) < BULK_PEERS
             || !self.links.iter().any(|link| {
                 !link.bulk_only && link.addr == from && Arc::ptr_eq(&link.discovery_ticket, ticket)
             })
@@ -38,7 +43,7 @@ impl Node {
             if self.candidates.iter().any(|c| c.addr == addr) {
                 continue;
             }
-            if self.candidates.iter().filter(|c| c.bulk_only).count() >= crate::bulk_peers::LIMIT {
+            if self.candidates.iter().filter(|c| c.bulk_only).count() >= REMEMBERED {
                 break;
             }
             self.candidates.push(Candidate::new(addr, true, now));
@@ -47,10 +52,10 @@ impl Node {
     pub(super) fn connect_available(&mut self, now: Instant) {
         // more peers, if there are too few
         let bulk_wanted =
-            self.target_peers(now) == BULK_PEERS && self.control_links().next().is_some();
+            self.target_peers(now) >= BULK_PEERS && self.control_links().next().is_some();
         if bulk_wanted {
             self.discover_bulk(now);
-            if self.links.len() == BULK_PEERS
+            if self.links.len() >= self.target_peers(now)
                 && self.control_links().count() > 1
                 && self
                     .candidates
@@ -117,8 +122,8 @@ impl Node {
 
     fn discover_bulk(&mut self, now: Instant) {
         let usable = self.links.iter().filter(|l| l.pibd).count();
-        if usable >= BULK_PEERS
-            || self.candidates.iter().filter(|c| c.bulk_only).count() >= crate::bulk_peers::LIMIT
+        if usable >= self.target_peers(now)
+            || self.candidates.iter().filter(|c| c.bulk_only).count() >= REMEMBERED
             || !discovery_due(&mut self.bulk_discovery_at, now, usable)
         {
             return;

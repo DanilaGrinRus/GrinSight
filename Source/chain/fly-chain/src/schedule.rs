@@ -8,7 +8,50 @@
 use grin_core::core::SegmentIdentifier;
 use std::collections::HashMap;
 use std::net::SocketAddr;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
+
+/// 0.5.2: what the requests of one kind of work came to, for the measurements
+/// of the stages of synchronisation: how many were repeated to a second peer
+/// and which peers answered. Counted for the life of the process; a stage
+/// takes the difference.
+pub struct Stats {
+    hedged: AtomicU64,
+    answered: Mutex<Vec<(SocketAddr, Instant)>>,
+}
+
+impl Stats {
+    const fn new() -> Self {
+        Self { hedged: AtomicU64::new(0), answered: Mutex::new(Vec::new()) }
+    }
+
+    /// Requests repeated to a second peer so far.
+    pub(crate) fn hedged(&self) -> u64 {
+        self.hedged.load(Ordering::Relaxed)
+    }
+
+    /// Peers whose answer was taken at `since` or later.
+    pub(crate) fn answered_since(&self, since: Instant) -> usize {
+        let list = self.answered.lock().unwrap_or_else(|e| e.into_inner());
+        list.iter().filter(|(_, at)| *at >= since).count()
+    }
+
+    fn answer(&self, from: SocketAddr, now: Instant) {
+        let mut list = self.answered.lock().unwrap_or_else(|e| e.into_inner());
+        match list.iter_mut().find(|(addr, _)| *addr == from) {
+            Some(known) => known.1 = now,
+            None => list.push((from, now)),
+        }
+    }
+}
+
+/// The requests for pieces of the archive.
+pub static ARCHIVE: Stats = Stats::new();
+/// The requests for bodies of blocks.
+pub static BLOCKS: Stats = Stats::new();
+/// The requests for rangeproofs of the search for old outputs.
+pub static OLD: Stats = Stats::new();
 
 /// Requests out to one peer at a time.
 pub const PER_PEER: usize = 4;
@@ -63,6 +106,8 @@ pub struct Schedule<K> {
     unreadable: Vec<(K, SocketAddr)>,
     /// When the requests were last looked at for their age.
     looked: Option<Instant>,
+    /// Where repeats and answers are counted, for a schedule that is measured.
+    stats: Option<&'static Stats>,
 }
 
 /// A gap this long between two looks means this program did not run (the
@@ -90,7 +135,13 @@ impl<K: Copy + PartialEq> Schedule<K> {
             deferred: Vec::new(),
             unreadable: Vec::new(),
             looked: None,
+            stats: None,
         }
+    }
+
+    /// A schedule whose repeats and answers are counted in `stats`.
+    pub(crate) fn counted(stats: &'static Stats) -> Schedule<K> {
+        Schedule { stats: Some(stats), ..Schedule::new() }
     }
 
     /// How many requests are out.
@@ -209,6 +260,9 @@ impl<K: Copy + PartialEq> Schedule<K> {
             at: now,
         });
         self.peers.entry(choice).or_default().last = Some(now);
+        if let Some(stats) = self.stats {
+            stats.hedged.fetch_add(1, Ordering::Relaxed);
+        }
         Some(choice)
     }
 
@@ -250,6 +304,9 @@ impl<K: Copy + PartialEq> Schedule<K> {
         peer.responses.push_back(now.saturating_duration_since(sent));
         peer.silent = 0;
         peer.stray = 0;
+        if let Some(stats) = self.stats {
+            stats.answer(from, now);
+        }
         true
     }
 

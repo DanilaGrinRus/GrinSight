@@ -16,10 +16,6 @@ pub(crate) fn arr33(b: &[u8]) -> Result<[u8; 33], CoreError> {
     b.try_into().map_err(|_| CoreError::Corrupt)
 }
 
-fn arr16(b: &[u8]) -> Result<[u8; 16], CoreError> {
-    b.try_into().map_err(|_| CoreError::Corrupt)
-}
-
 /// An output of this wallet seen in a verified block.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -327,6 +323,21 @@ pub(crate) enum Event {
         id: Vec<u8>,
         what: u8,
     },
+    /// 0.5.2: a message of an earlier conversation with a contact, brought
+    /// back from the owner's contact book. It was neither received nor is it
+    /// to be sent: it is only shown, marked as from the archive.
+    MessageArchived {
+        with: Vec<u8>,
+        id: Vec<u8>,
+        out: bool,
+        at: u64,
+        text: String,
+    },
+    /// 0.5.2: the owner cleared the conversation with a contact here. The
+    /// contact, its check mark and payments stay.
+    ConversationCleared {
+        key: Vec<u8>,
+    },
     /// Arming of a late-locked send: the reserve and the change path become
     /// durable in the same frame as the choice of S2.
     ArmedLate {
@@ -588,6 +599,9 @@ pub(crate) struct MessageRec {
 /// K122 (ред. 0.41): a conversation keeps `MAX_MESSAGES_PER_CONTACT`
 /// messages besides own messages still waiting for a relay (they are the
 /// delivery queue and never go here); the oldest of the others go.
+/// `MessageRec::state` of a message brought back from a contact book.
+pub(crate) const ARCHIVED: u8 = 3;
+
 fn trim_conversation(list: &mut Vec<MessageRec>) {
     let waiting = list.iter().filter(|r| r.waiting()).count();
     while list.len() > crate::MAX_MESSAGES_PER_CONTACT.saturating_add(waiting) {
@@ -1650,6 +1664,36 @@ impl State {
                     state: 0,
                 })
             }
+            Event::MessageArchived { with, id, out, at, text } => {
+                if id.len() != 32 {
+                    return Err(CoreError::Refused("message is not usable"));
+                }
+                self.message_push(with, MessageRec {
+                    id: id.clone(),
+                    out: *out,
+                    at: *at,
+                    text: text.clone(),
+                    envelope: None,
+                    expires_at: 0,
+                    state: ARCHIVED,
+                })?;
+                // it takes its place by its time among what is kept
+                let k = hex(with);
+                if let Some(list) = std::sync::Arc::make_mut(&mut self.conversations.0).get_mut(&k) {
+                    list.sort_by_key(|m| m.at);
+                }
+                Ok(())
+            }
+            Event::ConversationCleared { key } => {
+                let k = hex(key);
+                if key.len() != 32 || !self.contacts.contains_key(&k) {
+                    return Err(CoreError::Refused("not a contact"));
+                }
+                if self.conversations.0.contains_key(&k) {
+                    std::sync::Arc::make_mut(&mut self.conversations.0).remove(&k);
+                }
+                Ok(())
+            }
             Event::MessageNote { id, what } => {
                 if !matches!(*what, 1 | 2) {
                     return Err(CoreError::Corrupt);
@@ -2494,15 +2538,6 @@ impl State {
         Ok(())
     }
 
-    #[allow(dead_code)]
-    pub(crate) fn slate_of(&self, op: &OpId) -> Option<SlateId> {
-        self.sends.get(&hex(op)).map(|s| s.slate_id)
-    }
-
-    #[allow(dead_code)]
-    pub(crate) fn op16(b: &[u8]) -> Result<OpId, CoreError> {
-        arr16(b)
-    }
 }
 
 #[cfg(test)]

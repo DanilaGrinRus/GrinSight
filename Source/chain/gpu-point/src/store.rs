@@ -1,8 +1,8 @@
 //! The two verified GPU point generations owned by a local profile.
-use crate::anchor::{self, Anchor, PreparedHeaders};
+use crate::anchor::{self, Anchor};
 use crate::resume::{bad_point, VerifiedPoint, MAX_POINT_BYTES};
 use fly_chain_headers::{
-    chain::{sync_directory, TipInfo},
+    chain::sync_directory,
     hash_bytes,
 };
 use grin_core::core::BlockHeader;
@@ -13,7 +13,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const SLOTS: [&str; 2] = ["point-a.gspoint", "point-b.gspoint"];
+pub(crate) const SLOTS: [&str; 2] = ["point-a.gspoint", "point-b.gspoint"];
 const ANCHORS: [&str; 2] = ["anchor-a.log", "anchor-b.log"];
 const NEXT_ANCHORS: [&str; 2] = ["anchor-a-next.log", "anchor-b-next.log"];
 
@@ -64,7 +64,7 @@ pub(crate) fn redirected(metadata: &Metadata) -> bool {
     metadata.file_type().is_symlink()
 }
 
-fn read_slot(path: &Path) -> io::Result<Vec<u8>> {
+pub(crate) fn read_slot(path: &Path) -> io::Result<Vec<u8>> {
     let metadata = fs::symlink_metadata(path)?;
     if !metadata.is_file() || redirected(&metadata) {
         return Err(bad("GPU point path is not a regular file"));
@@ -79,7 +79,7 @@ fn read_slot(path: &Path) -> io::Result<Vec<u8>> {
     Ok(result)
 }
 
-fn equal_point(a: &VerifiedPoint, b: &VerifiedPoint) -> bool {
+pub(crate) fn equal_point(a: &VerifiedPoint, b: &VerifiedPoint) -> bool {
     let a = a.endpoint();
     let b = b.endpoint();
     a.height() == b.height()
@@ -292,41 +292,6 @@ impl Store {
             Some(file) => self.install_and_open(&read_slot(file)?, now, &mut observe),
             None => self.selected_anchor(now, &mut observe),
         }
-    }
-
-    /// Try both generations. A staged archive must match the selected tip.
-    pub fn stage_for_archive(
-        &mut self,
-        directory: &Path,
-        archive: &BlockHeader,
-        selected_tip: TipInfo,
-        now: u64,
-    ) -> io::Result<Option<PreparedHeaders>> {
-        let mut first_error = None;
-        for slot in self.ordered_slots(false)?.into_iter().flatten() {
-            let result = self
-                .journal_path(slot.index, &slot.point, false)
-                .and_then(|path| {
-                    Anchor::stage_replaying(
-                        path,
-                        slot.point,
-                        self.lock.clone(),
-                        directory,
-                        archive,
-                        now,
-                    )
-                });
-            match result {
-                Ok(Some(generation)) if generation.chain().tip() == selected_tip => {
-                    return Ok(Some(generation));
-                }
-                Ok(_) => {}
-                Err(error) => {
-                    first_error.get_or_insert(error);
-                }
-            }
-        }
-        first_error.map_or(Ok(None), Err)
     }
 
     fn replace(&self, index: usize, bytes: &[u8]) -> io::Result<()> {

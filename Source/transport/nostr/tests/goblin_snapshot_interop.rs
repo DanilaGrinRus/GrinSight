@@ -5,7 +5,7 @@
 mod checked;
 use checked::{Checked, TestFailure, TestResult};
 
-use fly_nostr_research::nostr::{protocol as fly_protocol, verified_unwrap, wrapv3 as fly_wrap};
+use fly_nostr::nostr::{protocol as fly_protocol, verified_unwrap, wrapv3 as fly_wrap};
 use goblin_codec_snapshot::{protocol as goblin_protocol, wrapv3 as goblin_wrapv3};
 use nostr_sdk::{EventBuilder, Keys, Kind, Tag};
 use sha2::{Digest, Sha256};

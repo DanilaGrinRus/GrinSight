@@ -66,7 +66,9 @@ const DELIVERY_SLICE: Duration = Duration::from_secs(2);
 /// does not keep the interface waiting.
 pub const MAX_CHAIN_STEPS: usize = 64;
 /// Most pieces of the old outputs read in one `paycore.chain.sync`.
-pub const MAX_OLD_PIECES: usize = 64;
+/// 0.5.2: empty pieces come at once, without the network, so a round may
+/// read many; the round's time budget still bounds it.
+pub const MAX_OLD_PIECES: usize = 256;
 /// Time one sync round may spend waiting for the next verified block or
 /// starting more work before returning to queued wallet requests.
 pub const CHAIN_SYNC_BUDGET: Duration = Duration::from_millis(300);
@@ -386,6 +388,7 @@ fn message_state_name(state: MessageState) -> &'static str {
         MessageState::Waiting => "waiting",
         MessageState::RelayAccepted => "relay_accepted",
         MessageState::Expired => "expired",
+        MessageState::Archived => "archived",
     }
 }
 
@@ -1529,6 +1532,36 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 let id = self.core.message_send(to, &text, at, &mut seal)?;
                 Ok(json!({ "id": hex(&id), "state": "waiting" }))
             }
+            // 0.5.2: messages of an earlier conversation, from the owner's
+            // contact book: kept and shown as from the archive, never sent
+            "paycore.messages.archive" => {
+                let with = p.bytes::<32>("key")?;
+                let items = p.0.get("items").and_then(Value::as_array).ok_or_else(|| bad_params("items"))?;
+                if items.len() > 200 {
+                    return Err(bad_params("items"));
+                }
+                let (mut added, mut kept) = (0u64, 0u64);
+                for item in items {
+                    let id = item.get("id").and_then(Value::as_str).and_then(unhex).and_then(|v| <[u8; 32]>::try_from(v).ok()).ok_or_else(|| bad_params("id"))?;
+                    let text = item.get("text").and_then(Value::as_str).ok_or_else(|| bad_params("text"))?;
+                    let at = item.get("at").and_then(Value::as_u64).ok_or_else(|| bad_params("at"))?;
+                    let out = match item.get("dir").and_then(Value::as_str) {
+                        Some("out") => true,
+                        Some("in") => false,
+                        _ => return Err(bad_params("dir")),
+                    };
+                    if text.starts_with(contact_phrase::PREFIX) {
+                        continue;
+                    }
+                    if self.core.message_archive(with, id, out, text, at)? { added = added.saturating_add(1); } else { kept = kept.saturating_add(1); }
+                }
+                Ok(json!({ "added": added, "kept": kept }))
+            }
+            "paycore.messages.clear" => {
+                let key = p.bytes::<32>("key")?;
+                self.core.conversation_clear(key)?;
+                Ok(json!({}))
+            }
             "paycore.messages.list" => {
                 let with = p.bytes::<32>("key")?;
                 let list: Vec<Value> = self
@@ -1615,6 +1648,10 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 let mailbox = self.mailboxes.glaux.as_mut().ok_or_else(no_mailbox)?;
                 if !p.0.contains_key("enabled") { return Err(bad_params("enabled")); }
                 let advertise = if p.0.contains_key("advertise") { p.text("advertise")? } else { "" };
+                // 0.5.2: the owner's consent to run beside Tor comes with the request that needs it
+                if p.0.contains_key("beside_tor") {
+                    mailbox.set_beside_tor(p.flag("beside_tor")?).map_err(|why| fail(-32035, "glaux_refused", &why))?;
+                }
                 mailbox.configure(p.flag("enabled")?, p.text("listen")?, advertise)
                     .map_err(|why| fail(-32035, "glaux_refused", &why))?;
                 Ok(mailbox.status())

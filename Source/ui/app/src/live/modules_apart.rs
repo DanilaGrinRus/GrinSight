@@ -31,6 +31,9 @@ struct Last {
     publish_state: SharedString,
     publication_token: SharedString,
     feed_state: SharedString,
+    board_diag: SharedString,
+    people: bool,
+    compose_kind: SharedString,
     tab: i32,
     panel: i32,
     modules_view: i32,
@@ -109,10 +112,15 @@ struct Last {
     quotes: ModelRc<ExchangeQuote>,
     exchange_status: ModelRc<ExchangeLine>,
     exchange_balances: ModelRc<ExchangeLine>,
+    exchange_held: ModelRc<ExchangeLine>,
     can_deposit: bool,
     can_confirm_deposit: bool,
     can_cancel_deposit: bool,
     can_withdraw: bool,
+    deposit_open: bool,
+    withdraw_open: bool,
+    funding_reason: SharedString,
+    funding_form: i32,
     can_order: bool,
     minimum_deposit: SharedString,
     withdraw_fee: SharedString,
@@ -173,6 +181,9 @@ fn meet(m: &Marketplace<'_>, a: &Marketplace<'_>, last: &mut Last) {
     meet!(m, a, last, publish_state, get_publish_state, set_publish_state);
     meet!(m, a, last, publication_token, get_publication_token, set_publication_token);
     meet!(m, a, last, feed_state, get_feed_state, set_feed_state);
+    meet!(m, a, last, board_diag, get_board_diag, set_board_diag);
+    meet!(m, a, last, people, get_people, set_people);
+    meet!(m, a, last, compose_kind, get_compose_kind, set_compose_kind);
     meet!(m, a, last, tab, get_tab, set_tab);
     meet!(m, a, last, panel, get_panel, set_panel);
     meet!(m, a, last, modules_view, get_modules_view, set_modules_view);
@@ -251,10 +262,15 @@ fn meet(m: &Marketplace<'_>, a: &Marketplace<'_>, last: &mut Last) {
     meet!(m, a, last, quotes, get_quotes, set_quotes);
     meet!(m, a, last, exchange_status, get_exchange_status, set_exchange_status);
     meet!(m, a, last, exchange_balances, get_exchange_balances, set_exchange_balances);
+    meet!(m, a, last, exchange_held, get_exchange_held, set_exchange_held);
     meet!(m, a, last, can_deposit, get_can_deposit, set_can_deposit);
     meet!(m, a, last, can_confirm_deposit, get_can_confirm_deposit, set_can_confirm_deposit);
     meet!(m, a, last, can_cancel_deposit, get_can_cancel_deposit, set_can_cancel_deposit);
     meet!(m, a, last, can_withdraw, get_can_withdraw, set_can_withdraw);
+    meet!(m, a, last, deposit_open, get_deposit_open, set_deposit_open);
+    meet!(m, a, last, withdraw_open, get_withdraw_open, set_withdraw_open);
+    meet!(m, a, last, funding_reason, get_funding_reason, set_funding_reason);
+    meet!(m, a, last, funding_form, get_funding_form, set_funding_form);
     meet!(m, a, last, can_order, get_can_order, set_can_order);
     meet!(m, a, last, minimum_deposit, get_minimum_deposit, set_minimum_deposit);
     meet!(m, a, last, withdraw_fee, get_withdraw_fee, set_withdraw_fee);
@@ -341,6 +357,9 @@ fn open(app: &App) {
         return;
     };
     let a = window.global::<Marketplace>();
+    // 0.5.2: a global is the window's own: without this every listing failed
+    // the filter of the feed here, and the window showed none
+    window.global::<crate::ui::Find>().on_matches(|name, part| name.to_lowercase().contains(part.trim().to_lowercase().as_str()));
     a.set_apart_capable(true);
     a.set_apart_open(true);
     a.set_modules_open(true);
@@ -386,6 +405,9 @@ fn forward(window: &ModulesApart) {
     });
     a.on_canonical_location(move |p0| {
         main_app().map_or(Default::default(), |app| app.global::<Marketplace>().invoke_canonical_location(p0))
+    });
+    a.on_place_suggestions(move |p0, p1| {
+        main_app().map_or(Default::default(), |app| app.global::<Marketplace>().invoke_place_suggestions(p0, p1))
     });
     a.on_canonical_tag(move |p0| {
         main_app().map_or(Default::default(), |app| app.global::<Marketplace>().invoke_canonical_tag(p0))
@@ -494,7 +516,14 @@ pub(super) fn wire(app: &App) {
     m.set_apart_open(false);
     let weak = app.as_weak();
     m.on_open_apart(move || {
-        if let Some(app) = weak.upgrade() { open(&app); }
+        // 0.5.1G: the request comes from a `changed` handler of the main
+        // window. Making and showing a window runs the change handlers again,
+        // and Slint stops the program when the handler still running is
+        // reached a second time; so the window opens right after it.
+        let weak = weak.clone();
+        Timer::single_shot(Duration::ZERO, move || {
+            if let Some(app) = weak.upgrade() { open(&app); }
+        });
     });
     TICK.with_borrow_mut(|tick| {
         if tick.is_some() { return; }
@@ -527,6 +556,177 @@ mod tests {
         }
     }
 
+    thread_local! {
+        static MADE: RefCell<Vec<Rc<MinimalSoftwareWindow>>> = const { RefCell::new(Vec::new()) };
+    }
+
+    /// Like `Windows`, and keeps every window it makes to draw it.
+    struct Drawn;
+
+    impl Platform for Drawn {
+        fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, slint::PlatformError> {
+            let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+            MADE.with_borrow_mut(|made| made.push(window.clone()));
+            Ok(window)
+        }
+    }
+
+    /// Runs the timers and `changed` handlers as the event loop does, then
+    /// draws every window that is on the screen.
+    fn frames(count: usize) {
+        use slint::platform::software_renderer::PremultipliedRgbaColor;
+        for _ in 0..count {
+            slint::platform::update_timers_and_animations();
+            let windows = MADE.with_borrow(Clone::clone);
+            for window in windows {
+                if !window.window().is_visible() { continue; }
+                let mut size = window.window().size();
+                if size.width == 0 || size.height == 0 {
+                    size = slint::PhysicalSize::new(1100, 780);
+                    window.set_size(size);
+                }
+                let width = size.width as usize;
+                let mut frame = vec![PremultipliedRgbaColor::default(); width * size.height as usize];
+                window.request_redraw();
+                window.draw_if_needed(|renderer| { renderer.render(&mut frame, width); });
+            }
+            std::thread::sleep(Duration::from_millis(25));
+        }
+    }
+
+    fn press(window: &impl ComponentHandle, label: &str) -> Result<(), Box<dyn std::error::Error>> {
+        use i_slint_backend_testing::{AccessibleRole, ElementHandle};
+        let button = ElementHandle::find_by_accessible_label(window, label)
+            .find(|e| matches!(e.accessible_role(), Some(AccessibleRole::Button | AccessibleRole::RadioButton | AccessibleRole::Tab)))
+            .ok_or_else(|| format!("no button {label:?}"))?;
+        button.invoke_accessible_default_action();
+        Ok(())
+    }
+
+    /// 0.5.1G: "Board and exchange" on the main page of a computer. The
+    /// window opens, every part of it is drawn while the timer brings the two
+    /// windows together, and nothing in it stops the wallet.
+    #[test]
+    fn board_and_exchange_opens_and_every_part_draws() -> Result<(), Box<dyn std::error::Error>> {
+        if !crate::package01_tests::in_layout_test_process("live::modules_apart::tests::board_and_exchange_opens_and_every_part_draws")? {
+            return Ok(());
+        }
+        slint::platform::set_platform(Box::new(Drawn))?;
+        let app = App::new()?;
+        super::super::marketplace::wire(&app);
+        wire(&app);
+        app.set_page(1);
+        app.set_live(true);
+        app.set_balance("24.137".into());
+        let m = app.global::<Marketplace>();
+        m.set_board_available(true);
+        m.set_exchange_available(true);
+        m.set_exchange_enabled(true);
+        m.set_price_line("0.0213 USDT".into());
+        app.show()?;
+        MADE.with_borrow(|made| made.iter().for_each(|w| w.set_size(slint::PhysicalSize::new(1280, 960))));
+        frames(3);
+        // the button does exactly this
+        if press(&app, "Board and exchange").is_err() { m.set_modules_open(true); }
+        frames(10);
+        let window = apart().ok_or("no window of its own")?;
+        let a = window.global::<Marketplace>();
+        assert!(a.get_modules_open() && m.get_apart_open());
+        // the tabs: the exchange, swaps, the board, the exchange again
+        for view in [2, 3, 1, 2] {
+            a.set_modules_view(view);
+            frames(8);
+            assert_eq!(m.get_modules_view(), view);
+        }
+        for (what, set) in [
+            ("sign in", (|a: &Marketplace<'_>| a.set_login_open(true)) as fn(&Marketplace<'_>)),
+            ("how it works", |a| { a.set_login_open(false); a.set_explain_open(true); }),
+            ("terminal", |a| { a.set_explain_open(false); a.set_exchange_open(true); }),
+            ("consent", |a| { a.set_exchange_open(false); a.set_consent(1); }),
+        ] {
+            eprintln!("sheet {what}");
+            set(&a);
+            frames(8);
+        }
+        a.set_consent(0);
+        a.set_modules_open(false);
+        frames(5);
+        assert!(apart().is_none() && !m.get_apart_open());
+        // and once more, as a second press does
+        if press(&app, "Board and exchange").is_err() { m.set_modules_open(true); }
+        frames(8);
+        assert!(apart().is_some());
+        Ok(())
+    }
+
+    /// 0.5.2: the window of its own is the board alone, and its feed shows
+    /// every listing the main window holds. GRINSIGHT_APART_SHOT names a
+    /// folder for its pictures.
+    #[test]
+    fn the_board_window_shows_the_feed() -> Result<(), Box<dyn std::error::Error>> {
+        if !crate::package01_tests::in_layout_test_process("live::modules_apart::tests::the_board_window_shows_the_feed")? {
+            return Ok(());
+        }
+        use i_slint_backend_testing::ElementHandle;
+        slint::platform::set_platform(Box::new(Drawn))?;
+        let app = App::new()?;
+        super::super::marketplace::wire(&app);
+        wire(&app);
+        app.global::<crate::ui::Find>().on_matches(|name, part| name.to_lowercase().contains(part.trim().to_lowercase().as_str()));
+        app.set_page(1);
+        app.set_live(true);
+        let m = app.global::<Marketplace>();
+        m.set_board_available(true);
+        m.set_board_enabled(true);
+        m.set_exchange_available(true);
+        m.set_board_phase("ready".into());
+        m.set_board_route("tor".into());
+        m.set_feed_state("ready".into());
+        m.set_category("".into());
+        let listing = |id: u8, title: &str, text: &str, category: &str, price: &str, place: &str| Listing {
+            id: format!("{id:02}").repeat(32).into(),
+            title: title.into(), description: text.into(), category: category.into(),
+            price: price.into(), place: place.into(), search: title.to_lowercase().into(),
+            ..Default::default()
+        };
+        m.set_feed(crate::model(vec![
+            listing(1, "Продам iPhone 17", "Новый, в плёнке. Встреча в центре.", "sell", "5.00", "Москва"),
+            listing(2, "Куплю велосипед", "Горный, размер M, недорого.", "buy", "", "Казань"),
+            listing(3, "Ремонт ноутбуков", "Чистка, замена термопасты, диагностика бесплатно.", "services", "1.50", ""),
+        ]));
+        app.show()?;
+        frames(3);
+        m.set_modules_view(2);
+        m.invoke_open_apart();
+        frames(10);
+        let window = apart().ok_or("no window of its own")?;
+        MADE.with_borrow(|made| made.iter().for_each(|w| w.set_size(slint::PhysicalSize::new(1100, 780))));
+        frames(8);
+        // the window speaks the main window's language, English or Russian here
+        // buttons only: the text inside a button carries the same label
+        let count = |labels: &[&str]| labels.iter().map(|label| ElementHandle::find_by_accessible_label(&window, label)
+            .filter(|e| matches!(e.accessible_role(), Some(i_slint_backend_testing::AccessibleRole::Button | i_slint_backend_testing::AccessibleRole::Tab | i_slint_backend_testing::AccessibleRole::RadioButton)))
+            .count()).sum::<usize>();
+        // every listing of the feed, and only the board: no exchange tab here
+        assert_eq!(count(&["Reply", "Откликнуться"]), 3);
+        assert_eq!(count(&["Exchange service", "Биржа"]), 0);
+        let shoot = |name: &str| -> Result<(), Box<dyn std::error::Error>> {
+            if let Some(dir) = std::env::var_os("GRINSIGHT_APART_SHOT") {
+                let made = MADE.with_borrow(Clone::clone);
+                let shown = made.iter().rev().find(|w| w.window().is_visible() && w.size().width == 1100).ok_or("no window to draw")?;
+                crate::snapshot::draw(shown, &std::path::Path::new(&dir).join(format!("{name}.bmp")))?;
+            }
+            Ok(())
+        };
+        shoot("board-window-feed")?;
+        // a search narrows it in the window too
+        m.set_category("sell".into());
+        frames(6);
+        assert_eq!(count(&["Reply", "Откликнуться"]), 1);
+        shoot("board-window-sell")?;
+        Ok(())
+    }
+
     fn apart() -> Option<ModulesApart> {
         OPEN.with_borrow(|open| open.as_ref().map(|o| o.window.clone_strong()))
     }
@@ -548,11 +748,16 @@ mod tests {
         m.set_board_enabled(true);
         m.set_feed(crate::model(vec![Listing { id: "one".into(), ..Default::default() }]));
         m.invoke_open_apart();
+        // the window opens right after the handler that asked for it
+        slint::platform::update_timers_and_animations();
         assert!(m.get_apart_open() && !m.get_modules_open());
         let window = apart().checked()?;
         let a = window.global::<Marketplace>();
         assert!(a.get_modules_open() && a.get_board_enabled());
         assert_eq!(a.get_feed().row_count(), 1);
+        // the feed of the window filters by the search with the main window's rule
+        let find = window.global::<crate::ui::Find>();
+        assert!(find.invoke_matches("Office lamp".into(), " LAMP ".into()) && !find.invoke_matches("Office lamp".into(), "chair".into()));
         // the owner picks a category in the window: the main window knows it
         // before the reload it asks for is handled there
         let seen = Rc::new(RefCell::new(String::new()));

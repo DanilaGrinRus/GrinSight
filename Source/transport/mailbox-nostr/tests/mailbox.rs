@@ -6,7 +6,7 @@ use checked::{Checked, TestFailure, TestResult};
 
 use fly_mailbox_nostr::store::{ReplyStore, StoreError, StoredReply, MAX_REPLIES};
 use fly_mailbox_nostr::{Connecting, Connector, NostrMailbox, Timing, SharedNote, RECONNECT_AFTER, RECONNECT_MAX};
-use fly_nostr_research::nostr::contact_session::{ContactSession, Note};
+use fly_nostr::nostr::contact_session::{ContactSession, Note};
 use fly_paycore_mailbox::{Mailbox, Published};
 use fly_paycore_mailbox_pipe::{serve, Config, PipeMailbox};
 use futures_util::{SinkExt, StreamExt};
@@ -750,7 +750,7 @@ fn the_reply_store_is_create_only_bounded_and_authenticated() -> TestResult {
 /// The session constructor used by these tests cannot leave the machine.
 #[test]
 fn the_test_connector_reaches_loopback_only() -> TestResult {
-    use fly_nostr_research::nostr::contact_session::SessionError;
+    use fly_nostr::nostr::contact_session::SessionError;
     let (alice, bob) = (Keys::generate(), Keys::generate());
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().checked()?;
     for relay in [
@@ -776,7 +776,7 @@ fn the_test_connector_reaches_loopback_only() -> TestResult {
 
 #[test]
 fn direct_chat_rejects_nonlocal_plaintext_and_onion_names_before_connecting() -> TestResult {
-    use fly_nostr_research::nostr::contact_session::SessionError;
+    use fly_nostr::nostr::contact_session::SessionError;
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().checked()?;
     let (a, b) = (Keys::generate(), Keys::generate());
     let note = Note::default();
@@ -1126,7 +1126,7 @@ async fn chat_travels_in_both_directions_through_a_local_socks5_proxy() -> TestR
     let (a, b) = tokio::join!(connect(alice.clone(), bob.public_key()), connect(bob.clone(), alice.public_key()));
     let (mut a, mut b) = (a.checked()?, b.checked()?);
     async fn transfer(keys: &Keys, other: PublicKey, tx: &mut ContactSession, rx: &mut ContactSession, text: &str) -> TestResult {
-        use fly_nostr_research::nostr::contact_session::{seal_chat, Publication};
+        use fly_nostr::nostr::contact_session::{seal_chat, Publication};
         let (id, json, until) = seal_chat(keys, other, text, Duration::from_secs(60)).await.checked()?.envelope();
         assert_eq!(tx.publish_envelope_noted(&json, until, Duration::from_secs(2), None).await.checked()?, Publication::RelayAccepted);
         let got = rx.receive_message(Duration::from_secs(2)).await.checked()?;

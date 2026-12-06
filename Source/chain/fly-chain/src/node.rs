@@ -52,6 +52,12 @@ pub const TARGET_PEERS: usize = 3;
 /// run of blocks, the old outputs. A node is asked no faster for it -
 /// there are more nodes to ask.
 pub const BULK_PEERS: usize = 8;
+/// 0.5.2: peers kept connected while the blocks catch up with the tip, on
+/// a computer. That stage was measured to wait on the nodes, not on the
+/// processor, and went about twice as fast with sixteen; the owner chose
+/// twelve. The archive did not go faster with more peers and the search for
+/// old outputs did not either, so those keep to [`BULK_PEERS`]; so does a phone.
+pub const BLOCK_PEERS: usize = if cfg!(target_os = "android") { 8 } else { 12 };
 /// Most addresses remembered from names and arguments.
 pub(crate) const MAX_CANDIDATES: usize = 64;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(8);
@@ -197,6 +203,8 @@ pub struct View {
     pub(crate) bootstrap_power_active: bool,
     pub(crate) genesis_metrics: Option<Arc<crate::bootstrap::metrics::Metrics>>,
     pub(crate) sync_payload_bytes: u64,
+    /// 0.5.2: the lines of the measured stages so far, for the journal.
+    pub stage_lines: Arc<Vec<String>>,
     /// The state being collected, once it is known at which header.
     pub state: Option<StateView>,
     /// The blocks applied since the archive header, once the state is
@@ -466,6 +474,7 @@ impl Pending {
 }
 
 mod phases;
+mod stages;
 
 #[derive(Clone, Copy)]
 enum CachedArchive {
@@ -482,6 +491,7 @@ struct Node {
     opened_headers: fly_chain_headers::chain::Opened,
     gpu_point: zerorisk::GpuPoint,
     phases: phases::Phases,
+    stages: stages::Stages,
     /// Optional transfer migration has its own progress writer.
     transfer_view: SharedView,
     /// Profile root, also used when a local genesis tail has its own cache.
@@ -577,6 +587,12 @@ struct Node {
 /// chain is `tip` high: so far below the tip, and on a round height.
 pub fn archive_height(tip: u64) -> u64 {
     archive_floor(tip.saturating_sub(u64::from(global::state_sync_threshold())))
+}
+
+/// Highest checkpoint that retains the headers needed to check coinbase
+/// maturity when applying blocks after the current archive.
+pub fn checkpoint_height(tip: u64) -> u64 {
+    maturity_floor(archive_height(tip))
 }
 
 pub(crate) fn archive_floor(height: u64) -> u64 {
@@ -1089,6 +1105,9 @@ impl Node {
             }
             Event::AskOld { piece, since, reply } => {
                 let known = since.and_then(|since| self.leaves_after(since));
+                if self.follow.is_some() {
+                    self.old_search_measured(true);
+                }
                 let answer = match self.follow.as_ref().filter(|follow| self.gpu_basis_ready() && !self.waypoint.conflict() && follow.on_chain(&self.chain)) {
                     Some(follow) => self.old.ask(piece, known, Instant::now(), follow.live()),
                     None => Err(Unknown),
@@ -1700,7 +1719,9 @@ impl Node {
         let collecting = self.fetch.as_ref().is_some_and(|fetch| !fetch.complete());
         let tip = self.chain.tip().height;
         let behind = self.follow.as_ref().is_some_and(|follow| follow.header().height.saturating_add(crate::follow::WINDOW) < tip);
-        if collecting || behind || self.old.wanted(now) || self.history_kernels.active(now) || self.transfer_run.is_some() {
+        if behind {
+            BLOCK_PEERS
+        } else if collecting || self.old.wanted(now) || self.history_kernels.active(now) || self.transfer_run.is_some() {
             BULK_PEERS
         } else {
             TARGET_PEERS
@@ -1763,6 +1784,8 @@ impl Node {
             return;
         }
         let mut able = self.able(now);
+        // the peers the blocks were caught up with stay connected: the search keeps to its eight
+        able.truncate(BULK_PEERS);
         able.retain(|addr|self.bulk_available(*addr,now));
         let mut failed = Vec::new();
         for (addr, block, id) in self.old.plan(now, &able) {
@@ -2276,6 +2299,7 @@ impl Node {
             bootstrap_power_active: false,
             genesis_metrics: None,
             sync_payload_bytes: self.tip.sync_bytes.load(Ordering::Relaxed),
+            stage_lines: self.stages.lines(),
             state: self.state_view(),
             blocks: self.blocks_view(),
             maturity_unknown_refusals: u64::from(self.maturity_failure.is_some()),
@@ -2294,11 +2318,37 @@ impl Node {
         }
     }
 
+    /// What the measured stages are told at this moment.
+    fn stage_look(&self, now: Instant) -> stages::Look {
+        stages::Look {
+            now,
+            bytes: self.tip.sync_bytes.load(Ordering::Relaxed),
+            peers: self.links.len(),
+            archive: self.fetch.as_ref().map(crate::state::Fetch::in_flight),
+            blocks: self.follow.as_ref().map(Follow::in_flight),
+            old: Some(self.old.in_flight()),
+        }
+    }
+
+    /// The wallet asks for its old outputs: the search is measured from the
+    /// first question, and the traffic is counted again for it.
+    fn old_search_measured(&mut self, active: bool) {
+        let look = self.stage_look(Instant::now());
+        if active && !self.stages.old_running() {
+            self.tip.sync_samples_done.store(false, Ordering::Relaxed);
+        }
+        self.stages.old_search(active, &look);
+    }
+
     fn publish(&mut self, view: &SharedView) {
         let mut fresh = self.current_view();
+        let look = self.stage_look(Instant::now());
+        self.stages.observe(&fresh, &look);
+        fresh.stage_lines = self.stages.lines();
         if !self.tip.sync_samples_done.load(Ordering::Relaxed) {
             self.phases.observe(&fresh, self.tip.sync_bytes.load(Ordering::Relaxed));
-            if self.phases.complete() {
+            // the traffic is counted while the search for old outputs is measured too
+            if self.phases.complete() && !self.stages.old_running() {
                 self.tip.sync_samples_done.store(true, Ordering::Relaxed);
             }
         }
@@ -2333,6 +2383,32 @@ fn past_words(_chain: &HeaderChain) -> Option<&'static str> {
 
 /// The history before the starting point answered for every point of its work.
 pub const HISTORY_SAMPLED: &str = "history: sampled";
+/// The selected chain must reach the header proved by the ZeroRisk receipt
+/// before the wallet gets a tip; the sampled proof is not checked.
+pub const HISTORY_RECEIPT_GATED: &str = "history: gated by ZeroRisk receipt";
+
+/// What the status says of the history before the start. `sampled` runs the
+/// GSHP1 check and is called only when nothing stronger covers the start.
+fn past_for(
+    point: crate::PointKind,
+    autonomous: bool,
+    receipt_gates: bool,
+    sampled: impl FnOnce() -> Option<&'static str>,
+) -> Option<&'static str> {
+    if point == crate::PointKind::ZeroRisk {
+        Some("history: recursive receipt from network genesis")
+    } else if autonomous {
+        Some(if point == crate::PointKind::LocalGenesis {
+            "history: locally saved after sequential verification from genesis"
+        } else {
+            "history: sequentially verified from network genesis"
+        })
+    } else if receipt_gates && point.built_in() {
+        Some(HISTORY_RECEIPT_GATED)
+    } else {
+        sampled()
+    }
+}
 /// K202: the history up to the program's point answered by sampling; from
 /// there to the point in use the wallet that made it vouches.
 pub const HISTORY_EXTENDED: &str = "history: sampled to the program's point";
@@ -2614,17 +2690,7 @@ fn run_generation(
             events.clone(), stop.clone(), discovery.origin.clone(),
         )
     };
-    let past = if settings.point == crate::PointKind::ZeroRisk {
-        Some("history: recursive receipt from network genesis")
-    } else if autonomous.is_some() {
-        Some(if settings.point == crate::PointKind::LocalGenesis {
-            "history: locally saved after sequential verification from genesis"
-        } else {
-            "history: sequentially verified from network genesis"
-        })
-    } else {
-        past_words(&chain)
-    };
+    let past = past_for(settings.point, autonomous.is_some(), gpu_point.gates_tip(), || past_words(&chain));
     let waypoint = match crate::bootstrap::startup_waypoint(net, &settings.data_dir, &settings.record) {
         Ok(tip) => WaypointState::from(tip),
         Err(e) => {
@@ -2642,6 +2708,7 @@ fn run_generation(
         opened_headers: opened,
         gpu_point,
         phases: phases::Phases::new(phase_start),
+        stages: stages::Stages::new(phase_start),
         transfer_view,
         profile_root: settings.data_dir.clone(),
         retired_points: settings.retired_points,
@@ -2711,6 +2778,8 @@ fn run_generation(
         accept: Accept::open(settings.tips, &cache),
         history: History::default(),
     };
+    // the starting point and its files are open: from here the node talks to the network
+    node.stages.point_opened(Instant::now());
     node.gpu_point.advance(&node.chain, clock_ms() / 1000);
     node.refresh_waypoint();
     node.publish(&view);
@@ -2846,6 +2915,22 @@ fn run_generation(
 #[allow(clippy::unwrap_used, clippy::arithmetic_side_effects)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_active_receipt_skips_the_sampled_check() {
+        use crate::PointKind::*;
+        // the GSHP1 check must not run where the receipt or a stronger source covers the start
+        let ran = std::cell::Cell::new(false);
+        let never = || { ran.set(true); None };
+        assert_eq!(past_for(Release, false, true, never), Some(HISTORY_RECEIPT_GATED));
+        assert_eq!(past_for(ReleaseAfterRetirement, false, true, never), Some(HISTORY_RECEIPT_GATED));
+        // stronger sources still win
+        assert_eq!(past_for(Genesis, true, true, never), Some("history: sequentially verified from network genesis"));
+        assert!(!ran.get(), "GSHP1 was checked");
+        // without an active anchor the old path is kept
+        assert_eq!(past_for(Release, false, false, || Some(HISTORY_SAMPLED)), Some(HISTORY_SAMPLED));
+        assert_eq!(past_for(Own, false, true, || Some(HISTORY_SAMPLED)), Some(HISTORY_SAMPLED));
+    }
 
     #[test]
     fn pending_headers_keep_a_fresh_deadline_after_a_program_pause() {
