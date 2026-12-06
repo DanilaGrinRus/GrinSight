@@ -1,27 +1,39 @@
 <p align="center"><b>English</b> · <a href="README.ru.md">Русский</a> · <a href="https://danilagrinrus.github.io/GrinSight/en/">Website</a> · <a href="https://t.me/grinsightwallet">Telegram</a></p>
 
-# GrinSight 0.5.1G
+# GrinSight 0.5.2
 
-A light Grin wallet that verifies the chain itself, on your device. It checks the headers and their proof of work, the history before its starting point (by sampling the accumulated work, after the FlyClient scheme), the state your coins depend on, and every new block. Public nodes of different operators confirm the tip. No full node of your own, and no change to Grin's consensus.
+A light Grin wallet that verifies the chain itself, on your device. It checks the headers and their proof of work, the history before its starting point (a zero-knowledge proof of the whole header history from the first block), the state your coins depend on, and every new block. Public nodes of different operators confirm the tip. No full node of your own, and no change to Grin's consensus.
 
 <p align="center">
-  <img src="site/shot-main-en.png" width="800" alt="GrinSight 0.5.1G main window in the Instrument theme, with sample data">
+  <img src="site/shot-main-en.png" width="800" alt="GrinSight 0.5.2 main window in the Instrument theme, with sample data">
 </p>
 
 ## Download
 
 | System | Package |
 |---|---|
-| Windows 10/11 x64 | [Installer](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.1G/GrinSight-0.5.1G-windows-x64-setup.exe) · [Portable](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.1G/GrinSight-0.5.1G-windows-x64-portable.exe) |
-| macOS 11+, Apple silicon | [DMG](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.1G/GrinSight-0.5.1G-macos-arm64.dmg) |
-| Linux x86_64, glibc 2.28+ | [.deb](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.1G/GrinSight-0.5.1G-linux-amd64.deb) · [.rpm](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.1G/GrinSight-0.5.1G-linux-x86_64.rpm) · [.tar.gz](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.1G/GrinSight-0.5.1G-linux-x86_64.tar.gz) |
-| Android 8+, arm64 | [APK](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.1G/GrinSight-0.5.1G-android-arm64.apk) |
+| Windows 10/11 x64 | [Installer](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.2/GrinSight-0.5.2-windows-x64-setup.exe) · [Portable](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.2/GrinSight-0.5.2-windows-x64-portable.exe) |
+| macOS 11+, Apple silicon | [DMG](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.2/GrinSight-0.5.2-macos-arm64.dmg) |
+| Linux x86_64, glibc 2.28+ | [.deb](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.2/GrinSight-0.5.2-linux-amd64.deb) · [.rpm](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.2/GrinSight-0.5.2-linux-x86_64.rpm) · [.tar.gz](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.2/GrinSight-0.5.2-linux-x86_64.tar.gz) |
+| Android 8+, arm64 | [APK](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.2/GrinSight-0.5.2-android-arm64.apk) |
 
-[All release files](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.1G) · [SHA256SUMS.txt](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.1G/SHA256SUMS.txt) · [SHA256SUMS.txt.sig](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.1G/SHA256SUMS.txt.sig) · [Source at the tag](https://github.com/DanilaGrinRus/GrinSight/archive/refs/tags/v0.5.1G.zip)
+[All release files](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.2) · [SHA256SUMS.txt](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.2/SHA256SUMS.txt) · [SHA256SUMS.txt.sig](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.2/SHA256SUMS.txt.sig) · [Source at the tag](https://github.com/DanilaGrinRus/GrinSight/archive/refs/tags/v0.5.2.zip)
 
 The packages carry no Microsoft or Apple certificate, so Windows warns about an unknown publisher. The SHA-256 list is signed with the author's Ed25519 key. In-app updates are off: install the new version over the old one, the wallet and its history stay. The APK has the same signature as earlier releases.
 
-## New in 0.5.1G
+## New in 0.5.2
+
+- **The exchange from the main screen.** "Add funds" and "Withdraw funds" open a small window over the main one instead of the terminal: the amount or a share of it (10 %, 25 %, a percentage, "Deposit all" with the network fee taken out of the sum), the steps of the transfer and its confirmation. The buttons no longer come and go: when a step cannot go now, the line under them says why. A request made while the exchange is busy goes at the first chance, and you still confirm it.
+- **OrkoSwap terminal.** My orders under the order book; "Deposits and withdrawals" as a list of their own. "Direct connection" next to the Tor lamp reaches only the exchange without Tor, after a confirmation; "Back to Tor" returns at once. "Make an account" opens a window with the exchange's .onion address and a Copy button.
+- **Board.** An address book of people who chose to be found: a name and a few words, no message key and no wallet address published; contacts are exchanged in the private reply. The board is a tab beside the exchange and opens in a window of its own with its feed. 117 places in seven languages.
+- **GlauxMail.** A direct channel from a conversation: the invitation goes as a message after you see which address the contact will learn. GlauxMail in three steps, every refusal says why, and it can run beside Tor if you agree.
+- **Contacts.** The contact book can be saved with its conversations, with a file password or without one, and brought back; a conversation can be cleared on this device. After the automatic contact check you confirm the identity yourself.
+- **Chain.** Twelve peers while the blocks catch up with the tip (about twice as fast in our measurement; a phone keeps eight). The search for old money skips empty stretches and passes over the state fewer times. The sampled history proof (GSHP1) left the build: the start is gated by the ZeroRisk receipt and the chain program is about 16 MB smaller. Every stage of synchronisation is measured in the chain journal.
+- **Interface.** "Manage coins" and "Find coins"; Sync details under Auto-receive; messages show their local date and time; buttons never wrap or cut their labels.
+
+A profile with archived or cleared conversations does not open in 0.5.1G and earlier.
+
+## Earlier: 0.5.1G
 
 - **A starting point with a proof.** A new Mainnet wallet starts at height 4,134,220. That point comes with a zero-knowledge proof (RISC Zero) of the whole header history from the first block, which the wallet checks itself on the device. The anchor then moves forward with verified headers and survives restarts and damaged copies.
 - **Tor.** WebTunnel bridges; bridge mode never falls back to plain Tor without asking; Snowflake gets up to 300 s for a cold start; the chain's Tor client restarts after repeated network errors.
@@ -57,7 +69,7 @@ The packages carry no Microsoft or Apple certificate, so Windows warns about an 
 - **Exchange through OrkoSwap** (off by default). 2FA sign-in, an order book, limit orders that can be cancelled, deposits and withdrawals as wallet payments. The exchange is reached over Tor; a wallet that works without Tor reaches it directly only with a permission of its own. Funds stay with the exchange during a deal; this is not an atomic swap.
 - **Other coins** (off by default). TRON and Solana receiving addresses from the same 24 words.
 
-[Release notes](Documents/RELEASE-0.5.1G.md)
+[Release notes](Documents/RELEASE-0.5.2.md)
 
 ## How to use it
 
@@ -70,7 +82,7 @@ The packages carry no Microsoft or Apple certificate, so Windows warns about an 
 
 ## Tested, and not
 
-Tested: automated tests of the core, the chain process, delivery, the board and the exchange; 357 window tests with the layout audit; at build time the Windows and Linux (Debian 10) packages pass the wallet scenario; an upgrade over 0.5.1 keeps the profile on Windows, Linux, Android and macOS; a live Mainnet start from the proven point without funds, and a Testnet payment; the APK signature is matched against earlier releases.
+Tested: automated tests of the core, the chain process, delivery, the board and the exchange; 266 window tests and 362 layout tests; at build time the Windows and Linux (Debian 10) packages pass the wallet scenario, the macOS package is built and checked on Apple silicon; the APK signature is matched against earlier releases.
 
 Not tested: no independent human cryptographic audit yet; Tor bridges on a real ARM64 phone; GlauxMail between two real networks.
 
