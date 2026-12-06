@@ -4995,9 +4995,6 @@ msgstr "Einzahlung abbrechen"
 msgid "Confirm deposit"
 msgstr "Einzahlung bestätigen"
 
-msgid "Deposits and withdrawals are unavailable in this build."
-msgstr "Ein- und Auszahlungen sind in dieser Version nicht verfügbar."
-
 #. runtime
 msgid "Fee"
 msgstr "Gebühr"
@@ -6889,3 +6886,69 @@ msgstr "Münzen verwalten"
 
 msgid "Find coins"
 msgstr "Münzen finden"
+
+msgid "Make an OrkoSwap account"
+msgstr "OrkoSwap-Konto anlegen"
+
+msgid "An ordinary browser does not open .onion addresses. Then come back and sign in here."
+msgstr "Ein gewöhnlicher Browser öffnet keine .onion-Adressen. Kommen Sie danach zurück und melden Sie sich hier an."
+
+msgid "A deposit or withdrawal is already in progress."
+msgstr "Eine Einzahlung oder Auszahlung läuft bereits."
+
+msgid "The exchange is not connected right now."
+msgstr "Die Börse ist gerade nicht verbunden."
+
+msgid "Deposits and withdrawals are off in the test network."
+msgstr "Im Testnetz sind Ein- und Auszahlungen aus."
+
+msgid "Exchange data is out of date. Refresh it."
+msgstr "Die Börsendaten sind veraltet. Aktualisieren Sie sie."
+
+msgid "OrkoSwap has closed GRIN deposits and withdrawals for now."
+msgstr "OrkoSwap hat GRIN-Ein- und Auszahlungen vorübergehend geschlossen."
+
+msgid "OrkoSwap has closed GRIN deposits for now."
+msgstr "OrkoSwap hat GRIN-Einzahlungen vorübergehend geschlossen."
+
+msgid "OrkoSwap has closed GRIN withdrawals for now."
+msgstr "OrkoSwap hat GRIN-Auszahlungen vorübergehend geschlossen."
+
+msgid "Deposits and withdrawals"
+msgstr "Ein- und Auszahlungen"
+
+msgid "No deposits or withdrawals from this wallet yet."
+msgstr "Von dieser Wallet gab es noch keine Ein- oder Auszahlungen."
+
+msgid "Open the terminal"
+msgstr "Terminal öffnen"
+
+msgid "Deposit all"
+msgstr "Alles einzahlen"
+
+msgid "Withdraw all"
+msgstr "Alles auszahlen"
+
+msgid "The exchange cannot take it right now. The wallet will send the request as soon as it can, then you confirm it."
+msgstr "Die Börse kann das gerade nicht annehmen. Die Wallet sendet die Anfrage, sobald es geht; danach bestätigen Sie sie."
+
+msgid "Cancel the request"
+msgstr "Anfrage abbrechen"
+
+msgid "The 2FA code grew too old while waiting. Enter a fresh one."
+msgstr "Der 2FA-Code ist beim Warten abgelaufen. Geben Sie einen neuen ein."
+
+msgid "Direct connection to the exchange"
+msgstr "Direkte Verbindung zur Börse"
+
+msgid "Only the exchange will be reached directly, without Tor. The wallet itself stays as it is."
+msgstr "Nur die Börse wird direkt, ohne Tor, erreicht. Die Wallet selbst bleibt, wie sie ist."
+
+msgid "You can go back to Tor at any time from the same place."
+msgstr "Sie können jederzeit an derselben Stelle zu Tor zurückkehren."
+
+msgid "Reach the exchange via Tor again"
+msgstr "Die Börse wieder über Tor erreichen"
+
+msgid "Reach only the exchange directly, without Tor"
+msgstr "Nur die Börse direkt, ohne Tor, erreichen"

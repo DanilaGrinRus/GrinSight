@@ -4995,9 +4995,6 @@ msgstr "取消充值"
 msgid "Confirm deposit"
 msgstr "确认充值"
 
-msgid "Deposits and withdrawals are unavailable in this build."
-msgstr "此构建版本不支持充值和提现。"
-
 #. runtime
 msgid "Fee"
 msgstr "手续费"
@@ -6889,3 +6886,69 @@ msgstr "管理币"
 
 msgid "Find coins"
 msgstr "查找币"
+
+msgid "Make an OrkoSwap account"
+msgstr "创建 OrkoSwap 账户"
+
+msgid "An ordinary browser does not open .onion addresses. Then come back and sign in here."
+msgstr "普通浏览器打不开 .onion 地址。之后回到这里登录。"
+
+msgid "A deposit or withdrawal is already in progress."
+msgstr "已有充值或提现在进行中。"
+
+msgid "The exchange is not connected right now."
+msgstr "交易所目前未连接。"
+
+msgid "Deposits and withdrawals are off in the test network."
+msgstr "测试网络中充值和提现已关闭。"
+
+msgid "Exchange data is out of date. Refresh it."
+msgstr "交易所数据已过期，请刷新。"
+
+msgid "OrkoSwap has closed GRIN deposits and withdrawals for now."
+msgstr "OrkoSwap 暂时关闭了 GRIN 充值和提现。"
+
+msgid "OrkoSwap has closed GRIN deposits for now."
+msgstr "OrkoSwap 暂时关闭了 GRIN 充值。"
+
+msgid "OrkoSwap has closed GRIN withdrawals for now."
+msgstr "OrkoSwap 暂时关闭了 GRIN 提现。"
+
+msgid "Deposits and withdrawals"
+msgstr "充值与提现"
+
+msgid "No deposits or withdrawals from this wallet yet."
+msgstr "此钱包尚无充值或提现。"
+
+msgid "Open the terminal"
+msgstr "打开交易终端"
+
+msgid "Deposit all"
+msgstr "全部充值"
+
+msgid "Withdraw all"
+msgstr "全部提现"
+
+msgid "The exchange cannot take it right now. The wallet will send the request as soon as it can, then you confirm it."
+msgstr "交易所现在无法受理。钱包会尽快发送请求，之后由您确认。"
+
+msgid "Cancel the request"
+msgstr "取消请求"
+
+msgid "The 2FA code grew too old while waiting. Enter a fresh one."
+msgstr "等待期间 2FA 验证码已过期，请输入新的验证码。"
+
+msgid "Direct connection to the exchange"
+msgstr "直接连接交易所"
+
+msgid "Only the exchange will be reached directly, without Tor. The wallet itself stays as it is."
+msgstr "只有交易所会不经 Tor 直接连接，钱包本身保持不变。"
+
+msgid "You can go back to Tor at any time from the same place."
+msgstr "您可以随时在同一位置切回 Tor。"
+
+msgid "Reach the exchange via Tor again"
+msgstr "重新通过 Tor 连接交易所"
+
+msgid "Reach only the exchange directly, without Tor"
+msgstr "仅交易所不经 Tor 直接连接"

@@ -4995,9 +4995,6 @@ msgstr "入金を取り消す"
 msgid "Confirm deposit"
 msgstr "入金を確認"
 
-msgid "Deposits and withdrawals are unavailable in this build."
-msgstr "このビルドでは入金と出金を利用できません。"
-
 #. runtime
 msgid "Fee"
 msgstr "手数料"
@@ -6889,3 +6886,69 @@ msgstr "コインの管理"
 
 msgid "Find coins"
 msgstr "コインを探す"
+
+msgid "Make an OrkoSwap account"
+msgstr "OrkoSwap アカウントを作成"
+
+msgid "An ordinary browser does not open .onion addresses. Then come back and sign in here."
+msgstr "通常のブラウザでは .onion アドレスは開けません。その後ここに戻ってサインインしてください。"
+
+msgid "A deposit or withdrawal is already in progress."
+msgstr "入金または出金がすでに進行中です。"
+
+msgid "The exchange is not connected right now."
+msgstr "現在、取引所に接続されていません。"
+
+msgid "Deposits and withdrawals are off in the test network."
+msgstr "テストネットワークでは入出金はできません。"
+
+msgid "Exchange data is out of date. Refresh it."
+msgstr "取引所のデータが古くなっています。更新してください。"
+
+msgid "OrkoSwap has closed GRIN deposits and withdrawals for now."
+msgstr "OrkoSwap は現在 GRIN の入出金を停止しています。"
+
+msgid "OrkoSwap has closed GRIN deposits for now."
+msgstr "OrkoSwap は現在 GRIN の入金を停止しています。"
+
+msgid "OrkoSwap has closed GRIN withdrawals for now."
+msgstr "OrkoSwap は現在 GRIN の出金を停止しています。"
+
+msgid "Deposits and withdrawals"
+msgstr "入金と出金"
+
+msgid "No deposits or withdrawals from this wallet yet."
+msgstr "このウォレットからの入出金はまだありません。"
+
+msgid "Open the terminal"
+msgstr "ターミナルを開く"
+
+msgid "Deposit all"
+msgstr "すべて入金"
+
+msgid "Withdraw all"
+msgstr "すべて出金"
+
+msgid "The exchange cannot take it right now. The wallet will send the request as soon as it can, then you confirm it."
+msgstr "取引所は今これを受け付けられません。ウォレットは可能になり次第リクエストを送信し、その後あなたが確認します。"
+
+msgid "Cancel the request"
+msgstr "リクエストを取り消す"
+
+msgid "The 2FA code grew too old while waiting. Enter a fresh one."
+msgstr "待機中に 2FA コードの有効期限が切れました。新しいコードを入力してください。"
+
+msgid "Direct connection to the exchange"
+msgstr "取引所への直接接続"
+
+msgid "Only the exchange will be reached directly, without Tor. The wallet itself stays as it is."
+msgstr "Tor を使わずに直接接続するのは取引所だけです。ウォレット自体はそのままです。"
+
+msgid "You can go back to Tor at any time from the same place."
+msgstr "同じ場所からいつでも Tor に戻せます。"
+
+msgid "Reach the exchange via Tor again"
+msgstr "再び Tor 経由で取引所に接続する"
+
+msgid "Reach only the exchange directly, without Tor"
+msgstr "取引所だけに Tor なしで直接接続する"

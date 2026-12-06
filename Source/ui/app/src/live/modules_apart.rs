@@ -112,10 +112,15 @@ struct Last {
     quotes: ModelRc<ExchangeQuote>,
     exchange_status: ModelRc<ExchangeLine>,
     exchange_balances: ModelRc<ExchangeLine>,
+    exchange_held: ModelRc<ExchangeLine>,
     can_deposit: bool,
     can_confirm_deposit: bool,
     can_cancel_deposit: bool,
     can_withdraw: bool,
+    deposit_open: bool,
+    withdraw_open: bool,
+    funding_reason: SharedString,
+    funding_form: i32,
     can_order: bool,
     minimum_deposit: SharedString,
     withdraw_fee: SharedString,
@@ -257,10 +262,15 @@ fn meet(m: &Marketplace<'_>, a: &Marketplace<'_>, last: &mut Last) {
     meet!(m, a, last, quotes, get_quotes, set_quotes);
     meet!(m, a, last, exchange_status, get_exchange_status, set_exchange_status);
     meet!(m, a, last, exchange_balances, get_exchange_balances, set_exchange_balances);
+    meet!(m, a, last, exchange_held, get_exchange_held, set_exchange_held);
     meet!(m, a, last, can_deposit, get_can_deposit, set_can_deposit);
     meet!(m, a, last, can_confirm_deposit, get_can_confirm_deposit, set_can_confirm_deposit);
     meet!(m, a, last, can_cancel_deposit, get_can_cancel_deposit, set_can_cancel_deposit);
     meet!(m, a, last, can_withdraw, get_can_withdraw, set_can_withdraw);
+    meet!(m, a, last, deposit_open, get_deposit_open, set_deposit_open);
+    meet!(m, a, last, withdraw_open, get_withdraw_open, set_withdraw_open);
+    meet!(m, a, last, funding_reason, get_funding_reason, set_funding_reason);
+    meet!(m, a, last, funding_form, get_funding_form, set_funding_form);
     meet!(m, a, last, can_order, get_can_order, set_can_order);
     meet!(m, a, last, minimum_deposit, get_minimum_deposit, set_minimum_deposit);
     meet!(m, a, last, withdraw_fee, get_withdraw_fee, set_withdraw_fee);

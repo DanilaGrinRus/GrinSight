@@ -4995,9 +4995,6 @@ msgstr "Annuler le dépôt"
 msgid "Confirm deposit"
 msgstr "Confirmer le dépôt"
 
-msgid "Deposits and withdrawals are unavailable in this build."
-msgstr "Les dépôts et retraits sont indisponibles dans cette version."
-
 #. runtime
 msgid "Fee"
 msgstr "Frais"
@@ -6889,3 +6886,69 @@ msgstr "Gérer les pièces"
 
 msgid "Find coins"
 msgstr "Trouver des pièces"
+
+msgid "Make an OrkoSwap account"
+msgstr "Créer un compte OrkoSwap"
+
+msgid "An ordinary browser does not open .onion addresses. Then come back and sign in here."
+msgstr "Un navigateur ordinaire n’ouvre pas les adresses .onion. Revenez ensuite vous connecter ici."
+
+msgid "A deposit or withdrawal is already in progress."
+msgstr "Un dépôt ou un retrait est déjà en cours."
+
+msgid "The exchange is not connected right now."
+msgstr "La plateforme n’est pas connectée pour le moment."
+
+msgid "Deposits and withdrawals are off in the test network."
+msgstr "Les dépôts et retraits sont désactivés sur le réseau de test."
+
+msgid "Exchange data is out of date. Refresh it."
+msgstr "Les données de la plateforme sont périmées. Actualisez-les."
+
+msgid "OrkoSwap has closed GRIN deposits and withdrawals for now."
+msgstr "OrkoSwap a temporairement fermé les dépôts et retraits de GRIN."
+
+msgid "OrkoSwap has closed GRIN deposits for now."
+msgstr "OrkoSwap a temporairement fermé les dépôts de GRIN."
+
+msgid "OrkoSwap has closed GRIN withdrawals for now."
+msgstr "OrkoSwap a temporairement fermé les retraits de GRIN."
+
+msgid "Deposits and withdrawals"
+msgstr "Dépôts et retraits"
+
+msgid "No deposits or withdrawals from this wallet yet."
+msgstr "Aucun dépôt ni retrait depuis ce portefeuille pour l’instant."
+
+msgid "Open the terminal"
+msgstr "Ouvrir le terminal"
+
+msgid "Deposit all"
+msgstr "Tout déposer"
+
+msgid "Withdraw all"
+msgstr "Tout retirer"
+
+msgid "The exchange cannot take it right now. The wallet will send the request as soon as it can, then you confirm it."
+msgstr "La plateforme ne peut pas l’accepter pour le moment. Le portefeuille enverra la demande dès que possible, puis vous la confirmerez."
+
+msgid "Cancel the request"
+msgstr "Annuler la demande"
+
+msgid "The 2FA code grew too old while waiting. Enter a fresh one."
+msgstr "Le code 2FA a expiré pendant l’attente. Saisissez-en un nouveau."
+
+msgid "Direct connection to the exchange"
+msgstr "Connexion directe à la plateforme"
+
+msgid "Only the exchange will be reached directly, without Tor. The wallet itself stays as it is."
+msgstr "Seule la plateforme sera jointe directement, sans Tor. Le portefeuille lui-même reste inchangé."
+
+msgid "You can go back to Tor at any time from the same place."
+msgstr "Vous pouvez revenir à Tor à tout moment au même endroit."
+
+msgid "Reach the exchange via Tor again"
+msgstr "Rejoindre de nouveau la plateforme via Tor"
+
+msgid "Reach only the exchange directly, without Tor"
+msgstr "Joindre uniquement la plateforme directement, sans Tor"

@@ -33,6 +33,8 @@ struct State {
     market_details: BTreeMap<String, Value>,
     /// What no open order holds, by asset, as the exchange said last.
     free: BTreeMap<String, String>,
+    // 0.5.2: a deposit or withdrawal asked for while the exchange could not take it
+    pending_funding: Option<PendingFunding>,
     orders_asked_at: u64,
     balances_asked_at: u64,
 }
@@ -901,6 +903,7 @@ fn show_exchange(app: &App, value: &Value) {
         .into(),
     );
     m.set_signed_in(signed_in);
+    m.set_exchange_direct_only(enabled && flag(value, "direct_only"));
     m.set_remembered_exchange_login(enabled && flag(value, "remembered"));
     m.set_exchange_logout_status(
         match field(value, "logout") {
@@ -925,6 +928,19 @@ fn show_exchange(app: &App, value: &Value) {
     );
     m.set_can_cancel_deposit(signed_in && flag(actions, "cancel_deposit"));
     m.set_can_withdraw(signed_in && flag(actions, "withdraw"));
+    // 0.5.2: the buttons that open a deposit or a withdrawal stay on the
+    // screen; they follow what does not change from one second to the next
+    let funding = value.get("funding").unwrap_or(&Value::Null);
+    m.set_deposit_open(signed_in && flag(funding, "deposit"));
+    m.set_withdraw_open(signed_in && flag(funding, "withdraw"));
+    m.set_funding_reason(
+        match field(funding, "reason") {
+            reason @ ("operation" | "offline" | "test_network" | "no_snapshot" | "closed" | "deposit_closed"
+            | "withdrawal_closed") if signed_in => reason,
+            _ => "",
+        }
+        .into(),
+    );
     m.set_can_order(signed_in && flag(actions, "order"));
     m.set_can_orders(signed_in && flag(actions, "orders"));
     m.set_can_trade(signed_in && flag(actions, "trade"));
@@ -1083,8 +1099,16 @@ fn show_exchange(app: &App, value: &Value) {
     m.set_price_line(if enabled { tile.into() } else { SharedString::new() });
     m.set_quotes(model(if enabled { quotes } else { Vec::new() }));
     m.set_exchange_status(model(if enabled { statuses } else { Vec::new() }));
+    let held: Vec<ExchangeLine> = balances
+        .iter()
+        .filter(|line| line.value.chars().any(|c| c.is_ascii_digit() && c != '0'))
+        .cloned()
+        .collect();
+    m.set_exchange_held(model(if signed_in { held } else { Vec::new() }));
     m.set_exchange_balances(model(if signed_in { balances } else { Vec::new() }));
     show_market(app);
+    // 0.5.2: a request that waited for the exchange goes now, if it can
+    send_pending_funding(app);
 }
 
 fn pair(value: &str) -> Option<(&str, &str)> {
@@ -1418,6 +1442,15 @@ fn configure(app: &App, which: &str, enabled: bool) {
         }
         // Reaching the exchange without Tor is allowed and taken back
         // apart from switching the exchange on.
+        // 0.5.2: only the exchange directly, whatever way the wallet goes
+        "exchange-direct-only" if m.get_exchange_enabled() => {
+            exchange_call(
+                app,
+                "host.exchange.configure",
+                json!({ "enabled": true, "confirmed": true, "direct_only": enabled }),
+                false,
+            );
+        }
         "exchange-direct" if m.get_exchange_enabled() => {
             exchange_call(
                 app,
@@ -1798,8 +1831,117 @@ fn exchange_login(
     );
 }
 
+/// 0.5.2: a deposit or a withdrawal the exchange could not take when it was
+/// asked for. It goes at the first status that lets it; a withdrawal's 2FA
+/// code is good for a short while only, so an older one is dropped.
+enum PendingFunding {
+    Deposit { amount: String, all: bool },
+    Withdrawal { amount: String, code: Zeroizing<String>, at: std::time::Instant },
+}
+
+const PENDING_CODE_SECS: u64 = 25;
+
+fn pending_name(pending: Option<&PendingFunding>) -> &'static str {
+    match pending {
+        Some(PendingFunding::Deposit { .. }) => "deposit",
+        Some(PendingFunding::Withdrawal { .. }) => "withdrawal",
+        None => "",
+    }
+}
+
+/// Keeps a request the exchange cannot take now; true when kept.
+fn keep_funding(app: &App, action: &str, a: &str, b: &str, c: &str) -> bool {
+    let m = app.global::<Marketplace>();
+    if !m.get_exchange_enabled() || !m.get_signed_in() || m.get_funding_reason() == "test_network" {
+        return false;
+    }
+    let pending = match action {
+        "deposit_prepare" if !(m.get_exchange_ready() && m.get_can_deposit()) => {
+            PendingFunding::Deposit { amount: a.to_owned(), all: b == "all" }
+        }
+        "withdraw_prepare" if !(m.get_exchange_ready() && m.get_can_withdraw()) => PendingFunding::Withdrawal {
+            amount: a.to_owned(),
+            code: Zeroizing::new(c.to_owned()),
+            at: std::time::Instant::now(),
+        },
+        _ => return false,
+    };
+    m.set_funding_pending(pending_name(Some(&pending)).into());
+    m.set_exchange_error(SharedString::new());
+    STATE.with_borrow_mut(|state| state.pending_funding = Some(pending));
+    true
+}
+
+/// Sends the waiting request once the exchange can take it.
+fn send_pending_funding(app: &App) {
+    let m = app.global::<Marketplace>();
+    if !m.get_signed_in() {
+        STATE.with_borrow_mut(|state| state.pending_funding = None);
+        if !m.get_funding_pending().is_empty() { m.set_funding_pending(SharedString::new()); }
+        return;
+    }
+    let free = m.get_exchange_ready();
+    let pending = STATE.with_borrow_mut(|state| match &state.pending_funding {
+        Some(PendingFunding::Withdrawal { at, .. }) if at.elapsed().as_secs() > PENDING_CODE_SECS => {
+            state.pending_funding = None;
+            Err(())
+        }
+        Some(PendingFunding::Deposit { .. }) if free && m.get_can_deposit() => Ok(state.pending_funding.take()),
+        Some(PendingFunding::Withdrawal { .. }) if free && m.get_can_withdraw() => Ok(state.pending_funding.take()),
+        _ => Ok(None),
+    });
+    match pending {
+        Err(()) => m.set_funding_pending("expired".into()),
+        Ok(Some(PendingFunding::Deposit { amount, all })) => {
+            m.set_funding_pending(SharedString::new());
+            exchange_action(app, "deposit_prepare", &amount, if all { "all" } else { "" }, "");
+        }
+        Ok(Some(PendingFunding::Withdrawal { amount, code, .. })) => {
+            m.set_funding_pending(SharedString::new());
+            exchange_action(app, "withdraw_prepare", &amount, "", code.as_str());
+        }
+        Ok(None) => {}
+    }
+}
+
+/// 0.5.2: the amount for a share of what can be moved: the wallet's
+/// spendable GRIN for a deposit, the exchange's free GRIN for a withdrawal.
+fn funding_share(app: &App, kind: i32, typed: &str) -> SharedString {
+    const FULL: u64 = 100 * fly_safe_display::NANO;
+    let share = match parse_amount(typed) {
+        Ok(share) => share,
+        Err(fly_safe_display::AmountError::Zero) => 0,
+        Err(_) => return SharedString::new(),
+    };
+    if share > FULL {
+        return SharedString::new();
+    }
+    let available = if kind == 1 {
+        parse_amount(&app.get_balance()).unwrap_or_default()
+    } else {
+        STATE.with_borrow(|state| state.free.get("GRIN").and_then(|v| parse_amount(v).ok())).unwrap_or_default()
+    };
+    let value = u128::from(available)
+        .checked_mul(u128::from(share))
+        .and_then(|p| p.checked_div(u128::from(FULL)))
+        .and_then(|v| u64::try_from(v).ok())
+        .unwrap_or_default();
+    if value == 0 { "0".into() } else { amount(value).into() }
+}
+
 fn exchange_action(app: &App, action: &str, a: &str, b: &str, c: &str) {
     let m = app.global::<Marketplace>();
+    if action == "funding_pending_cancel" {
+        STATE.with_borrow_mut(|state| state.pending_funding = None);
+        m.set_funding_pending(SharedString::new());
+        return;
+    }
+    if keep_funding(app, action, a, b, c) {
+        return;
+    }
+    if matches!(action, "deposit_prepare" | "withdraw_prepare") && !m.get_funding_pending().is_empty() {
+        m.set_funding_pending(SharedString::new());
+    }
     if !m.get_exchange_enabled() || !m.get_exchange_ready() || !m.get_signed_in() {
         return;
     }
@@ -1815,7 +1957,7 @@ fn exchange_action(app: &App, action: &str, a: &str, b: &str, c: &str) {
             }
             (
                 "host.exchange.deposit_prepare",
-                json!({ "amount": amount(parsed).replace('\u{202f}', "") }),
+                json!({ "amount": amount(parsed).replace('\u{202f}', ""), "all": b == "all" }),
             )
         }
         "deposit_confirm" if m.get_can_confirm_deposit() => {
@@ -2068,6 +2210,10 @@ pub(super) fn wire(app: &App) {
             )
             .into(),
         );
+    });
+    let weak_share = app.as_weak();
+    m.on_funding_share(move |kind, typed| {
+        weak_share.upgrade().map(|app| funding_share(&app, kind, &typed)).unwrap_or_default()
     });
     let weak = app.as_weak();
     m.on_exchange_refresh(move || {

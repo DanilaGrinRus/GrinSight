@@ -4995,9 +4995,6 @@ msgstr "입금 취소"
 msgid "Confirm deposit"
 msgstr "입금 확인"
 
-msgid "Deposits and withdrawals are unavailable in this build."
-msgstr "이 빌드에서는 입금과 출금을 사용할 수 없습니다."
-
 #. runtime
 msgid "Fee"
 msgstr "수수료"
@@ -6889,3 +6886,69 @@ msgstr "코인 관리"
 
 msgid "Find coins"
 msgstr "코인 찾기"
+
+msgid "Make an OrkoSwap account"
+msgstr "OrkoSwap 계정 만들기"
+
+msgid "An ordinary browser does not open .onion addresses. Then come back and sign in here."
+msgstr "일반 브라우저는 .onion 주소를 열지 못합니다. 그다음 여기로 돌아와 로그인하세요."
+
+msgid "A deposit or withdrawal is already in progress."
+msgstr "입금 또는 출금이 이미 진행 중입니다."
+
+msgid "The exchange is not connected right now."
+msgstr "지금 거래소에 연결되어 있지 않습니다."
+
+msgid "Deposits and withdrawals are off in the test network."
+msgstr "테스트 네트워크에서는 입출금이 꺼져 있습니다."
+
+msgid "Exchange data is out of date. Refresh it."
+msgstr "거래소 데이터가 오래되었습니다. 새로 고치세요."
+
+msgid "OrkoSwap has closed GRIN deposits and withdrawals for now."
+msgstr "OrkoSwap이 GRIN 입출금을 일시적으로 닫았습니다."
+
+msgid "OrkoSwap has closed GRIN deposits for now."
+msgstr "OrkoSwap이 GRIN 입금을 일시적으로 닫았습니다."
+
+msgid "OrkoSwap has closed GRIN withdrawals for now."
+msgstr "OrkoSwap이 GRIN 출금을 일시적으로 닫았습니다."
+
+msgid "Deposits and withdrawals"
+msgstr "입금 및 출금"
+
+msgid "No deposits or withdrawals from this wallet yet."
+msgstr "이 지갑에서 아직 입출금이 없습니다."
+
+msgid "Open the terminal"
+msgstr "터미널 열기"
+
+msgid "Deposit all"
+msgstr "전액 입금"
+
+msgid "Withdraw all"
+msgstr "전액 출금"
+
+msgid "The exchange cannot take it right now. The wallet will send the request as soon as it can, then you confirm it."
+msgstr "거래소가 지금은 받을 수 없습니다. 지갑이 가능한 즉시 요청을 보내고, 그다음 직접 확인합니다."
+
+msgid "Cancel the request"
+msgstr "요청 취소"
+
+msgid "The 2FA code grew too old while waiting. Enter a fresh one."
+msgstr "기다리는 동안 2FA 코드가 만료되었습니다. 새 코드를 입력하세요."
+
+msgid "Direct connection to the exchange"
+msgstr "거래소 직접 연결"
+
+msgid "Only the exchange will be reached directly, without Tor. The wallet itself stays as it is."
+msgstr "Tor 없이 직접 연결되는 것은 거래소뿐입니다. 지갑 자체는 그대로입니다."
+
+msgid "You can go back to Tor at any time from the same place."
+msgstr "같은 곳에서 언제든 Tor로 돌아갈 수 있습니다."
+
+msgid "Reach the exchange via Tor again"
+msgstr "다시 Tor를 통해 거래소에 연결"
+
+msgid "Reach only the exchange directly, without Tor"
+msgstr "거래소에만 Tor 없이 직접 연결"

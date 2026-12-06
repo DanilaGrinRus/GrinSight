@@ -13,6 +13,8 @@ pub(super) struct Deposit {
     pub amount: Amount,
     pub fee: u64,
     pub debit: u64,
+    // 0.5.2: the fee comes out of the entered sum (a deposit of everything)
+    pub all: bool,
 }
 
 #[derive(Clone, Copy, Deserialize, Serialize, Eq, PartialEq)]
@@ -111,15 +113,16 @@ pub(super) fn amount(nano: u64) -> Option<Amount> {
     format!("{whole}.{tail:09}").parse().ok()
 }
 
-pub(super) fn quote(bridge: &mut HostBridge, entered: Amount) -> Result<Deposit, HostFail> {
+pub(super) fn quote(bridge: &mut HostBridge, entered: Amount, all: bool) -> Result<Deposit, HostFail> {
     let request = nano(entered)
         .filter(|amount| *amount > 0)
         .ok_or_else(|| bad_params("amount"))?;
-    let quote = through_bridge(
-        bridge,
-        "paycore.send.quote",
-        json!({"amount":request.to_string()}),
-    )?;
+    let params = if all {
+        json!({"amount":request.to_string(),"amount_includes_fee":true})
+    } else {
+        json!({"amount":request.to_string()})
+    };
+    let quote = through_bridge(bridge, "paycore.send.quote", params)?;
     let read = |field| {
         quote
             .get(field)
@@ -129,13 +132,21 @@ pub(super) fn quote(bridge: &mut HostBridge, entered: Amount) -> Result<Deposit,
     };
     let fee = read("fee")?;
     let debit = read("debit")?;
-    if read("amount")? != request || request.checked_add(fee) != Some(debit) {
+    let sent = read("amount")?;
+    if all {
+        if debit != request || sent.checked_add(fee) != Some(debit) || sent == 0 {
+            return Err(bad_params("quote"));
+        }
+        return Ok(Deposit { amount: amount(sent).ok_or_else(|| bad_params("quote"))?, fee, debit, all });
+    }
+    if sent != request || request.checked_add(fee) != Some(debit) {
         return Err(bad_params("quote"));
     }
     Ok(Deposit {
         amount: entered,
         fee,
         debit,
+        all,
     })
 }
 
@@ -146,13 +157,17 @@ pub(super) fn prepare(
     let request = nano(quote.amount)
         .ok_or_else(|| bad_params("amount"))?
         .to_string();
-    let reply = through_bridge(
-        bridge,
-        "paycore.send.prepare",
+    let params = if quote.all {
+        json!({
+            "amount":quote.debit.to_string(), "amount_includes_fee":true,
+            "expected_amount":request, "expected_fee":quote.fee.to_string(),
+        })
+    } else {
         json!({
             "amount":request, "expected_amount":request, "expected_fee":quote.fee.to_string(),
-        }),
-    )?;
+        })
+    };
+    let reply = through_bridge(bridge, "paycore.send.prepare", params)?;
     let op = reply
         .get("op")
         .and_then(Value::as_str)

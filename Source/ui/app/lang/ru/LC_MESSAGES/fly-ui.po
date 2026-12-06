@@ -2202,9 +2202,6 @@ msgstr "Отменить ввод"
 msgid "Confirm deposit"
 msgstr "Подтвердить ввод"
 
-msgid "Deposits and withdrawals are unavailable in this build."
-msgstr "В этой сборке ввод и вывод недоступны."
-
 msgid "Listings stay active for 30 days."
 msgstr "Объявления действуют 30 дней."
 
@@ -3473,3 +3470,69 @@ msgstr "Управление монетами"
 
 msgid "Find coins"
 msgstr "Найти монеты"
+
+msgid "Make an OrkoSwap account"
+msgstr "Создать аккаунт OrkoSwap"
+
+msgid "An ordinary browser does not open .onion addresses. Then come back and sign in here."
+msgstr "Обычный браузер не открывает адреса .onion. Потом вернитесь и войдите здесь."
+
+msgid "A deposit or withdrawal is already in progress."
+msgstr "Уже идёт пополнение или вывод."
+
+msgid "The exchange is not connected right now."
+msgstr "Биржа сейчас не подключена."
+
+msgid "Deposits and withdrawals are off in the test network."
+msgstr "В тестовой сети пополнение и вывод выключены."
+
+msgid "Exchange data is out of date. Refresh it."
+msgstr "Данные биржи устарели. Обновите их."
+
+msgid "OrkoSwap has closed GRIN deposits and withdrawals for now."
+msgstr "OrkoSwap временно закрыл пополнение и вывод GRIN."
+
+msgid "OrkoSwap has closed GRIN deposits for now."
+msgstr "OrkoSwap временно закрыл пополнение GRIN."
+
+msgid "OrkoSwap has closed GRIN withdrawals for now."
+msgstr "OrkoSwap временно закрыл вывод GRIN."
+
+msgid "Deposits and withdrawals"
+msgstr "Пополнения и выводы"
+
+msgid "No deposits or withdrawals from this wallet yet."
+msgstr "С этого кошелька ещё не было пополнений и выводов."
+
+msgid "Open the terminal"
+msgstr "Открыть терминал"
+
+msgid "Deposit all"
+msgstr "Пополнить всё"
+
+msgid "Withdraw all"
+msgstr "Вывести всё"
+
+msgid "The exchange cannot take it right now. The wallet will send the request as soon as it can, then you confirm it."
+msgstr "Биржа сейчас не может принять запрос. Кошелёк отправит его при первой возможности, затем вы его подтвердите."
+
+msgid "Cancel the request"
+msgstr "Отменить запрос"
+
+msgid "The 2FA code grew too old while waiting. Enter a fresh one."
+msgstr "Пока запрос ждал, код 2FA устарел. Введите новый."
+
+msgid "Direct connection to the exchange"
+msgstr "Прямое подключение к бирже"
+
+msgid "Only the exchange will be reached directly, without Tor. The wallet itself stays as it is."
+msgstr "Напрямую, без Tor, будет подключаться только биржа. Сам кошелёк работает как прежде."
+
+msgid "You can go back to Tor at any time from the same place."
+msgstr "Вернуться на Tor можно в любой момент там же."
+
+msgid "Reach the exchange via Tor again"
+msgstr "Снова подключаться к бирже через Tor"
+
+msgid "Reach only the exchange directly, without Tor"
+msgstr "Подключаться только к бирже напрямую, без Tor"

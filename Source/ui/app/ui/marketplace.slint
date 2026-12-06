@@ -72,6 +72,15 @@ export struct MarketTrade {
 }
 
 // An order of the owner that still stands in the book.
+// 0.5.2: one deposit to the exchange or withdrawal from it, as the wallet
+// keeps it: its payment to OrkoSwap or from it
+export struct FundingRow {
+    deposit: bool,
+    amount: string,
+    state: string,
+    cancelled: bool,
+}
+
 export struct OpenOrderRow {
     id: string,
     market: string,
@@ -245,6 +254,28 @@ export global Marketplace {
     in-out property <bool> can-confirm-deposit;
     in-out property <bool> can-cancel-deposit;
     in-out property <bool> can-withdraw;
+    // 0.5.2: a deposit or a withdrawal can be opened (a request of a moment
+    // does not close it), and why not: "operation", "offline", "test_network",
+    // "no_snapshot", "closed", "deposit_closed", "withdrawal_closed"
+    in-out property <bool> deposit-open;
+    in-out property <bool> withdraw-open;
+    in-out property <string> funding-reason;
+    // 0.5.2: the wallet's own payments to OrkoSwap and from it, newest first
+    in-out property <[FundingRow]> funding-ops;
+    // 0.5.2: the small window of the main screen for one deposit (1) or
+    // withdrawal (2); 0 closed
+    in-out property <int> funding-form;
+    // 0.5.2: a deposit or withdrawal the owner asked for while the exchange could
+    // not take it: "deposit" or "withdrawal" waits and goes at the first chance;
+    // "expired": the 2FA code grew too old while it waited
+    in-out property <string> funding-pending;
+    // 0.5.2: the owner chose to reach only the exchange directly, without Tor
+    in-out property <bool> exchange-direct-only;
+    // 0.5.2: the balances at the exchange that are not zero, for the small panel
+    in-out property <[ExchangeLine]> exchange-held;
+    // 0.5.2: the amount for a share of what can be moved (1 a deposit, 2 a
+    // withdrawal); "" when the share is not one from 0 to 100
+    callback funding-share(int, string) -> string;
     in-out property <bool> can-order;
     in-out property <string> minimum-deposit;
     in-out property <string> withdraw-fee;
@@ -306,6 +337,13 @@ export global Marketplace {
 
     public function exchange() {
         root.exchange-at(0);
+    }
+
+    public function funding-at(form: int) {
+        if root.exchange-available && root.exchange-enabled && root.signed-in {
+            root.funding-form = form;
+            root.exchange-refresh();
+        }
     }
 
     public function exchange-at(focus: int) {
@@ -1043,7 +1081,8 @@ export component ModuleConsent inherits Sheet {
     changed which => { root.read = false; }
     title: root.which == 1 ? @tr("Enable classifieds")
         : root.which == 2 ? @tr("Enable exchange via OrkoSwap")
-        : root.which == 4 ? @tr("Reach the exchange without Tor") : @tr("Allow direct classifieds");
+        : root.which == 4 ? @tr("Reach the exchange without Tor")
+        : root.which == 5 ? @tr("Direct connection to the exchange") : @tr("Allow direct classifieds");
     close => { Marketplace.consent = 0; }
     if root.which == 1: VerticalLayout {
         spacing: 8px;
@@ -1066,14 +1105,22 @@ export component ModuleConsent inherits Sheet {
         MarketText { text: @tr("The wallet works without Tor now, so the exchange asks for this separately."); }
         MarketText { text: @tr("Without Tor, OrkoSwap and your internet provider see your device's address."); color: Theme.warn; }
     }
+    if root.which == 5: VerticalLayout {
+        spacing: 8px;
+        MarketText { text: @tr("Only the exchange will be reached directly, without Tor. The wallet itself stays as it is."); }
+        MarketText { text: @tr("Without Tor, OrkoSwap and your internet provider see your device's address."); color: Theme.warn; }
+        MarketText { text: @tr("You can go back to Tor at any time from the same place."); color: Theme.muted; }
+    }
     Choice { text: @tr("I have read this"); chosen: root.read; clicked => { root.read = !root.read; } }
     Btn {
-        text: root.which == 3 ? @tr("Allow direct classifieds") : root.which == 4 ? @tr("Allow without Tor") : @tr("Enable module");
+        text: root.which == 3 ? @tr("Allow direct classifieds") : root.which == 4 ? @tr("Allow without Tor")
+            : root.which == 5 ? @tr("Connect directly") : @tr("Enable module");
         kind: BtnKind.primary;
         enabled: root.read;
         clicked => {
             if root.read {
-                Marketplace.configure(root.which == 1 ? "board" : root.which == 2 ? "exchange" : root.which == 4 ? "exchange-direct" : "direct", true);
+                Marketplace.configure(root.which == 1 ? "board" : root.which == 2 ? "exchange" : root.which == 4 ? "exchange-direct"
+                    : root.which == 5 ? "exchange-direct-only" : "direct", true);
                 Marketplace.consent = 0;
             }
         }

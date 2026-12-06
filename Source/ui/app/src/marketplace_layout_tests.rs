@@ -368,6 +368,8 @@ fn phone_terminal_keeps_closed_orders_disabled_and_fits_the_screen(
     m.set_signed_in(true);
     m.set_can_deposit(true);
     m.set_can_withdraw(true);
+    m.set_deposit_open(true);
+    m.set_withdraw_open(true);
     sample_book(&m);
     app.show()?;
     window.set_size(PhysicalSize::new(390, 844));
@@ -434,6 +436,15 @@ fn phone_terminal_keeps_closed_orders_disabled_and_fits_the_screen(
     m.invoke_exchange_at(1);
     paint();
     assert!(in_scroll(&app, "Deposit to OrkoSwap", button, &paint).is_ok());
+    // 0.5.2: the main screen's buttons open the small window, not the terminal
+    m.set_exchange_open(false);
+    m.invoke_funding_at(2);
+    paint();
+    assert!(!m.get_exchange_open());
+    assert!(in_scroll(&app, "Withdraw from OrkoSwap", button, &paint).is_ok());
+    assert!(app.get_secret_on_screen(), "the 2FA field closes the window to screenshots");
+    m.set_funding_form(0);
+    paint();
     app.hide()?;
     Ok(())
 }
@@ -457,6 +468,8 @@ fn wide_terminal_folds_the_book_and_the_trades() -> Result<(), Box<dyn std::erro
     m.set_signed_in(true);
     m.set_can_deposit(true);
     m.set_can_withdraw(true);
+    m.set_deposit_open(true);
+    m.set_withdraw_open(true);
     sample_book(&m);
     app.show()?;
     window.set_size(PhysicalSize::new(1360, 900));

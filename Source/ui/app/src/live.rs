@@ -2819,6 +2819,19 @@ fn apply(app: &App, mut view: View) {
             app.set_op_detail(next.and_then(|i| i.try_into().ok()).unwrap_or(-1));
         }
         app.set_all_ops(model(lines));
+        // 0.5.2: the terminal's own list: only the payments to OrkoSwap and from it
+        let funding: Vec<crate::ui::FundingRow> = ops
+            .iter()
+            .filter(|op| op.who.as_str() == "OrkoSwap")
+            .take(40)
+            .map(|op| crate::ui::FundingRow {
+                deposit: op.amount.starts_with('\u{2212}'),
+                amount: op.amount.trim_start_matches(['\u{2212}', '+']).into(),
+                state: op.sub.clone(),
+                cancelled: op.cancelled,
+            })
+            .collect();
+        app.global::<crate::ui::Marketplace>().set_funding_ops(model(funding));
         // the latest few on the main screen, each with the same way back to its text
         let latest: Vec<Op> = ops.iter().zip(refs.iter()).take(6).map(|(o, r)| Op { show: r.shows(), cancel: r.cancels(), ..o.clone() }).collect();
         // 0.5.0: a payment with a card of its own on the main screen is stopped from the card, not from its line too

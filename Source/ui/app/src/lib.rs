@@ -1743,6 +1743,8 @@ mod snapshot {
                 market.set_can_snapshot(true);
                 market.set_can_deposit(true);
                 market.set_can_withdraw(true);
+                market.set_deposit_open(true);
+                market.set_withdraw_open(true);
                 market.set_can_trade(true);
                 market.set_can_order(true);
                 market.set_can_orders(true);

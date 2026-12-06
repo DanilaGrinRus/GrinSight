@@ -190,6 +190,9 @@ pub(super) struct Service {
     program: Option<PathBuf>,
     file: Option<ExchangeFile>,
     direct_grant: ModuleDirectGrant,
+    // 0.5.2: the owner chose to reach the exchange only directly, without Tor,
+    // whatever way the wallet itself goes; the wallet's own traffic is not touched
+    direct_only: ModuleDirectGrant,
     saved: Saved,
     damaged: bool,
     process: Process,
@@ -285,12 +288,17 @@ impl Service {
             crate::session::guard_path(places, &secrets.instance),
             "exchange-direct", &secrets.root, b"GrinSight exchange direct grant v1",
         );
+        let direct_only = ModuleDirectGrant::new(
+            crate::session::guard_path(places, &secrets.instance),
+            "exchange-direct-only", &secrets.root, b"GrinSight exchange direct only v1",
+        );
         Self {
             tor: places.tor.clone(),
             network: secrets.network,
             program: helper(),
             file,
             direct_grant,
+            direct_only,
             saved: saved.unwrap_or_default(),
             damaged,
             process: Process::Off,
@@ -381,6 +389,9 @@ impl Service {
         if self.damaged || !self.saved.enabled || self.program.is_none() {
             return None;
         }
+        if self.direct_only.allowed() {
+            return Some(Path::Direct);
+        }
         let route = self.tor.route()?;
         if route.way.uses_tor() {
             Some(Path::Tor(route.bridges))
@@ -392,7 +403,7 @@ impl Service {
     }
 
     fn direct_consent_missing(&self) -> bool {
-        !self.direct_grant.allowed() && self.tor.way() == Some(Way::Direct)
+        !self.direct_grant.allowed() && !self.direct_only.allowed() && self.tor.way() == Some(Way::Direct)
     }
 
     fn connection(&mut self) {
@@ -501,7 +512,7 @@ impl Service {
         };
         json!({
             "available":self.program.is_some() && !self.damaged,"enabled":self.saved.enabled,"phase":phase,
-            "reason":reason,"route":path,"direct_allowed":self.direct_grant.allowed(),
+            "reason":reason,"route":path,"direct_allowed":self.direct_grant.allowed(),"direct_only":self.direct_only.allowed(),
             "signed_in":self.signed_in,"busy":self.work.is_some(),"snapshot":self.snapshot,
             "remembered":self.saved.token.is_some(),"logout":self.logout.map(LogoutStatus::name),
             // the funds no order holds have a key of their own: the first key says whether
@@ -524,6 +535,10 @@ impl Service {
                         "order":self.trading_can_start() && self.saved.pending_order.is_none() && self.order.is_none(),
                         "confirm_order":draft.is_some() && self.trading_can_start(),
                         "orders":ready && self.signed_in},
+            // 0.5.2: whether a deposit or a withdrawal can be opened, apart from the
+            // work of a moment (the market is read again every minute, and the
+            // buttons must not come and go with it), and why not
+            "funding":self.funding(amount_min.is_some()),
         })
     }
 
@@ -702,6 +717,37 @@ impl Service {
             == Some("open")
     }
 
+    /// What opens a deposit or a withdrawal on the screen, and the reason when
+    /// it does not open. A request in flight is no reason: the step itself
+    /// still waits for it (see `funding_can_start`).
+    fn funding(&self, minimum_known: bool) -> Value {
+        let closed = if !self.signed_in {
+            Some("signed_out")
+        } else if self.network == crate::profile::Network::Test {
+            Some("test_network")
+        } else if self.route().is_none() || !matches!(self.process, Process::Ready(_)) {
+            Some("offline")
+        } else if self.deposit.is_some()
+            || self.offer.is_some()
+            || self.saved.movement.as_ref().is_some_and(funding::Movement::awaiting)
+        {
+            Some("operation")
+        } else if self.asset().is_none() {
+            Some("no_snapshot")
+        } else {
+            None
+        };
+        let deposit = closed.is_none() && self.asset_open("deposit") && minimum_known;
+        let withdraw = closed.is_none() && self.asset_open("withdrawal");
+        let reason = closed.unwrap_or(match (deposit, withdraw) {
+            (true, true) => "",
+            (false, false) => "closed",
+            (false, true) => "deposit_closed",
+            (true, false) => "withdrawal_closed",
+        });
+        json!({"deposit":deposit,"withdraw":withdraw,"reason":reason})
+    }
+
     fn funding_can_start(&self) -> bool {
         self.signed_in
             && self.route().is_some()
@@ -750,13 +796,18 @@ impl Service {
         let entered: Amount = field(params, "amount")?
             .parse()
             .map_err(|_| bad_params("amount"))?;
-        if self
-            .asset_amount("min_deposit")
-            .is_none_or(|minimum| entered < minimum)
-        {
+        // 0.5.2: "all": the wallet's whole spendable sum, the network fee
+        // taken out of it, as "Send all" does
+        let all = yes(params, "all");
+        let minimum = self.asset_amount("min_deposit");
+        if !all && minimum.is_none_or(|minimum| entered < minimum) {
             return Err(error("exchange_deposit_minimum"));
         }
-        self.deposit = Some(funding::quote(bridge, entered)?);
+        let quote = funding::quote(bridge, entered, all)?;
+        if minimum.is_none_or(|minimum| quote.amount < minimum) {
+            return Err(error("exchange_deposit_minimum"));
+        }
+        self.deposit = Some(quote);
         Ok(self.status())
     }
 
@@ -1041,9 +1092,14 @@ impl Service {
                     if direct == Some(true) {
                         self.direct_grant.set(true).map_err(|_| error("exchange_storage"))?;
                     }
+                    // 0.5.2: only the exchange, directly; the route changes below
+                    if let Some(only) = params.get("direct_only").and_then(Value::as_bool) {
+                        self.direct_only.set(only).map_err(|_| error("exchange_storage"))?;
+                    }
                 } else {
                     self.pause();
                     self.direct_grant.set(false).map_err(|_| error("exchange_storage"))?;
+                    self.direct_only.set(false).map_err(|_| error("exchange_storage"))?;
                     self.save(self.saved.with_token(false, None))?;
                 }
                 self.connection();

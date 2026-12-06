@@ -11,7 +11,7 @@ import { ModulesWindow, ModulesApart } from "modules.slint";
 import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
 import { OtherCoins, OtherCoinsError, OtherCoinsSheet } from "other-coins.slint";
 import { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, CommunicationTabs, CommDeck, SwapsPanel, ModuleSettings, ModuleConsent, BoardPanel, BoardCompose, BoardThread, BoardListingSheet, BoardActionConfirmation, GlauxOfferConfirmation, PeopleOffer } from "marketplace.slint";
-import { ExchangePanel, ExchangeSheet, ExchangeLoginSheet, ExchangeExplanationSheet, ExchangeProgressCard } from "exchange.slint";
+import { ExchangePanel, ExchangeSheet, ExchangeLoginSheet, ExchangeExplanationSheet, FundingSheet } from "exchange.slint";
 
 import "../fonts/Inter-Regular.otf";
 import "../fonts/WalletCJK.otf";
@@ -3926,7 +3926,6 @@ component Dashboard inherits Rectangle {
                                 payment: payment;
                                 action(op, which) => { root.contact-payment-action(op, which); }
                             }
-                            if Marketplace.exchange-enabled && Marketplace.exchange-operation != "": ExchangeProgressCard {}
                             if root.waiting.length == 0 && root.wait-note != "": Muted { text: root.wait-note; color: Theme.warn; wrap: word-wrap; }
                             if root.signed-notice != "" && root.wait-note == "": Muted { text: root.signed-notice; wrap: word-wrap; }
                             if root.waiting.length > 0: waiting-actions := WaitCard {
@@ -4103,7 +4102,6 @@ component Dashboard inherits Rectangle {
                     payment: payment;
                     action(op, which) => { root.contact-payment-action(op, which); }
                 }
-                if Marketplace.exchange-enabled && Marketplace.exchange-operation != "" && root.in-main: ExchangeProgressCard {}
                 if root.waiting.length > 0 && root.in-main: WaitCard { waiting: root.waiting; note: root.wait-note; narrow: true; act(i, yes) => { root.act(i, yes); } }
                 if root.waiting.length == 0 && root.wait-note != "" && root.in-main: Muted { text: root.wait-note; color: Theme.warn; wrap: word-wrap; }
                 if root.signed-notice != "" && root.wait-note == "" && root.in-main: Muted { text: root.signed-notice; wrap: word-wrap; }
@@ -4740,7 +4738,8 @@ export component App inherits Window {
         || OtherCoins.key-network != "" || OtherCoins.private-key != ""
         || (root.page == 1 && Marketplace.exchange-open && Marketplace.exchange-code-form)
         || (root.page == 1 && Marketplace.exchange-open && !Marketplace.signed-in && Marketplace.exchange-ready && Marketplace.can-login)
-        || (root.page == 1 && Marketplace.login-open && !Marketplace.signed-in);
+        || (root.page == 1 && Marketplace.login-open && !Marketplace.signed-in)
+        || (root.page == 1 && !Marketplace.exchange-open && Marketplace.funding-form == 2);
     private property <bool> screens-open: Settings.screenshots-allowed && !root.secret-on-screen;
     // The system has said that the window is closed to screenshots. Until it
     // has, a cover hides what must not be captured. The cover comes in the
@@ -5852,6 +5851,7 @@ export component App inherits Window {
         // 0.5.1G: with the modules in a window of their own, the exchange's windows are there
         // 0.5.2: the board's window of its own has no exchange: its sheets are here
         if root.page == 1 && Marketplace.exchange-enabled && Marketplace.exchange-open: ExchangeSheet { wallet: root.balance; }
+        if root.page == 1 && Marketplace.exchange-enabled && Marketplace.signed-in && !Marketplace.exchange-open && Marketplace.funding-form != 0: FundingSheet { wallet: root.balance; }
         if root.page == 1 && Marketplace.exchange-enabled && Marketplace.explain-open: ExchangeExplanationSheet {}
         if root.page == 1 && Marketplace.exchange-enabled && Marketplace.login-open && !Marketplace.signed-in: ExchangeLoginSheet {}
         // with the modules in a window of their own, the board's sheets are there
@@ -5863,7 +5863,7 @@ export component App inherits Window {
         if root.page == 1 && !Marketplace.apart-open && Marketplace.glaux-confirm: GlauxOfferConfirmation {}
         if root.sheet == 0 && Marketplace.people-offer && Marketplace.board-available && !Marketplace.compose && Marketplace.consent == 0: PeopleOffer {}
         if root.page == 1 && !Marketplace.apart-open && Marketplace.pending-action != "": BoardActionConfirmation {}
-        if root.page == 1 && Marketplace.consent != 0 && (!Marketplace.apart-open || Marketplace.consent == 2 || Marketplace.consent == 4): ModuleConsent {}
+        if root.page == 1 && Marketplace.consent != 0 && (!Marketplace.apart-open || Marketplace.consent == 2 || Marketplace.consent == 4 || Marketplace.consent == 5): ModuleConsent {}
         if root.page == 1 && WalletGuideData.open: WalletGuide {
             nostr-available: root.nostr-on;
             // 0.5.1: a topic of Help takes the owner to its place
