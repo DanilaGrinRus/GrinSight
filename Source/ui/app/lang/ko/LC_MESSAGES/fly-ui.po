@@ -6290,9 +6290,6 @@ msgstr "설정과 보안"
 msgid "Settings holds appearance, security, payments, recovery and updates. Keep the 24 words offline: they are the only way back to the money. The wallet asks for them only when you restore it."
 msgstr "설정에는 화면, 보안, 결제, 복구, 업데이트가 있습니다. 24개 단어는 오프라인에 보관하세요. 돈을 되찾는 유일한 방법입니다. 지갑은 복구할 때만 이 단어를 묻습니다."
 
-msgid "Find my outputs"
-msgstr "내 출력 찾기"
-
 msgid "Technical details"
 msgstr "기술 정보"
 
@@ -6618,9 +6615,6 @@ msgstr "릴리스 시작점. 기록은 영지식 증명으로 뒷받침되며, �
 msgid "Any password will do, even a simple one, or none at all. Without a password the file is plain text: whoever gets it reads everything in it. The password is the file’s own, not the wallet’s."
 msgstr "어떤 비밀번호든 됩니다. 간단해도 되고 없어도 됩니다. 비밀번호가 없으면 파일은 일반 텍스트라서 얻은 사람이 모두 읽을 수 있습니다. 이것은 지갑이 아니라 파일의 비밀번호입니다."
 
-msgid "Bring a book…"
-msgstr "목록 가져오기…"
-
 msgid "Bring an address book"
 msgstr "주소록 가져오기"
 
@@ -6650,12 +6644,6 @@ msgstr "파일의 텍스트를 붙여 넣거나 지갑 폴더에서 가져오세
 
 msgid "Save the address book"
 msgstr "주소록 내보내기"
-
-msgid "Save the book…"
-msgstr "목록 내보내기…"
-
-msgid "Save to a file…"
-msgstr "파일로 저장…"
 
 msgid "Tell the contact that you cleared the history"
 msgstr "기록을 지웠다고 연락처에 알리기"
@@ -6877,3 +6865,27 @@ msgstr "사람들"
 #. runtime
 msgid "ZeroRisk point"
 msgstr "ZeroRisk 지점"
+
+msgid "Save the book"
+msgstr "목록 내보내기"
+
+msgid "Bring a book"
+msgstr "목록 가져오기"
+
+msgid "Save to a file"
+msgstr "파일로 저장"
+
+msgid "The wallet goes through Tor. GlauxMail connects the two wallets directly: contacts who have your invitation will see this computer's IP address. The chain, the relays and payments to a grin1 address keep going through Tor."
+msgstr "지갑이 Tor를 통해 작동 중입니다. GlauxMail은 두 지갑을 직접 연결합니다. 내 초대장을 가진 연락처에게는 이 컴퓨터의 IP 주소가 보입니다. 체인, 릴레이, grin1 주소로의 결제는 계속 Tor를 거칩니다."
+
+msgid "I agree: contacts with my invitation see my IP address"
+msgstr "동의합니다: 내 초대장을 가진 연락처에게 내 IP 주소가 보입니다"
+
+msgid "Open the listing"
+msgstr "게시물 열기"
+
+msgid "Manage coins"
+msgstr "코인 관리"
+
+msgid "Find coins"
+msgstr "코인 찾기"

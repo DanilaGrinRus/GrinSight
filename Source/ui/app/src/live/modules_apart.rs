@@ -347,6 +347,9 @@ fn open(app: &App) {
         return;
     };
     let a = window.global::<Marketplace>();
+    // 0.5.2: a global is the window's own: without this every listing failed
+    // the filter of the feed here, and the window showed none
+    window.global::<crate::ui::Find>().on_matches(|name, part| name.to_lowercase().contains(part.trim().to_lowercase().as_str()));
     a.set_apart_capable(true);
     a.set_apart_open(true);
     a.set_modules_open(true);
@@ -646,6 +649,74 @@ mod tests {
         Ok(())
     }
 
+    /// 0.5.2: the window of its own is the board alone, and its feed shows
+    /// every listing the main window holds. GRINSIGHT_APART_SHOT names a
+    /// folder for its pictures.
+    #[test]
+    fn the_board_window_shows_the_feed() -> Result<(), Box<dyn std::error::Error>> {
+        if !crate::package01_tests::in_layout_test_process("live::modules_apart::tests::the_board_window_shows_the_feed")? {
+            return Ok(());
+        }
+        use i_slint_backend_testing::ElementHandle;
+        slint::platform::set_platform(Box::new(Drawn))?;
+        let app = App::new()?;
+        super::super::marketplace::wire(&app);
+        wire(&app);
+        app.global::<crate::ui::Find>().on_matches(|name, part| name.to_lowercase().contains(part.trim().to_lowercase().as_str()));
+        app.set_page(1);
+        app.set_live(true);
+        let m = app.global::<Marketplace>();
+        m.set_board_available(true);
+        m.set_board_enabled(true);
+        m.set_exchange_available(true);
+        m.set_board_phase("ready".into());
+        m.set_board_route("tor".into());
+        m.set_feed_state("ready".into());
+        m.set_category("".into());
+        let listing = |id: u8, title: &str, text: &str, category: &str, price: &str, place: &str| Listing {
+            id: format!("{id:02}").repeat(32).into(),
+            title: title.into(), description: text.into(), category: category.into(),
+            price: price.into(), place: place.into(), search: title.to_lowercase().into(),
+            ..Default::default()
+        };
+        m.set_feed(crate::model(vec![
+            listing(1, "Продам iPhone 17", "Новый, в плёнке. Встреча в центре.", "sell", "5.00", "Москва"),
+            listing(2, "Куплю велосипед", "Горный, размер M, недорого.", "buy", "", "Казань"),
+            listing(3, "Ремонт ноутбуков", "Чистка, замена термопасты, диагностика бесплатно.", "services", "1.50", ""),
+        ]));
+        app.show()?;
+        frames(3);
+        m.set_modules_view(2);
+        m.invoke_open_apart();
+        frames(10);
+        let window = apart().ok_or("no window of its own")?;
+        MADE.with_borrow(|made| made.iter().for_each(|w| w.set_size(slint::PhysicalSize::new(1100, 780))));
+        frames(8);
+        // the window speaks the main window's language, English or Russian here
+        // buttons only: the text inside a button carries the same label
+        let count = |labels: &[&str]| labels.iter().map(|label| ElementHandle::find_by_accessible_label(&window, label)
+            .filter(|e| matches!(e.accessible_role(), Some(i_slint_backend_testing::AccessibleRole::Button | i_slint_backend_testing::AccessibleRole::Tab | i_slint_backend_testing::AccessibleRole::RadioButton)))
+            .count()).sum::<usize>();
+        // every listing of the feed, and only the board: no exchange tab here
+        assert_eq!(count(&["Reply", "Откликнуться"]), 3);
+        assert_eq!(count(&["Exchange service", "Биржа"]), 0);
+        let shoot = |name: &str| -> Result<(), Box<dyn std::error::Error>> {
+            if let Some(dir) = std::env::var_os("GRINSIGHT_APART_SHOT") {
+                let made = MADE.with_borrow(Clone::clone);
+                let shown = made.iter().rev().find(|w| w.window().is_visible() && w.size().width == 1100).ok_or("no window to draw")?;
+                crate::snapshot::draw(shown, &std::path::Path::new(&dir).join(format!("{name}.bmp")))?;
+            }
+            Ok(())
+        };
+        shoot("board-window-feed")?;
+        // a search narrows it in the window too
+        m.set_category("sell".into());
+        frames(6);
+        assert_eq!(count(&["Reply", "Откликнуться"]), 1);
+        shoot("board-window-sell")?;
+        Ok(())
+    }
+
     fn apart() -> Option<ModulesApart> {
         OPEN.with_borrow(|open| open.as_ref().map(|o| o.window.clone_strong()))
     }
@@ -674,6 +745,9 @@ mod tests {
         let a = window.global::<Marketplace>();
         assert!(a.get_modules_open() && a.get_board_enabled());
         assert_eq!(a.get_feed().row_count(), 1);
+        // the feed of the window filters by the search with the main window's rule
+        let find = window.global::<crate::ui::Find>();
+        assert!(find.invoke_matches("Office lamp".into(), " LAMP ".into()) && !find.invoke_matches("Office lamp".into(), "chair".into()));
         // the owner picks a category in the window: the main window knows it
         // before the reload it asks for is handled there
         let seen = Rc::new(RefCell::new(String::new()));

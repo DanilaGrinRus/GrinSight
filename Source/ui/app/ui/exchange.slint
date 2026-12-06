@@ -63,7 +63,6 @@ component DirectAsk inherits VerticalLayout {
     }
     Btn {
         text: @tr("Allow without Tor");
-        min-width: 0px;
         enabled: !Marketplace.exchange-busy;
         clicked => { Marketplace.consent = 4; }
     }
@@ -71,7 +70,6 @@ component DirectAsk inherits VerticalLayout {
 
 component DirectStop inherits Btn {
     size: S;
-    min-width: 0px;
     text: @tr("Stop reaching the exchange without Tor");
     enabled: !Marketplace.exchange-busy;
     clicked => { Marketplace.configure("exchange-direct", false); }
@@ -126,7 +124,7 @@ export component ExchangeProgressCard inherits Card {
         MarketText { text: Marketplace.exchange-operation; color: Theme.muted; }
         if Marketplace.exchange-funds-held: MarketText { text: @tr("The exchange is holding the funds now."); color: Theme.warn; }
         if !Marketplace.exchange-funds-held: MarketText { text: @tr("Funds credited to OrkoSwap stay there until withdrawn."); color: Theme.muted; }
-        Btn { text: @tr("Details"); min-width: 0px; clicked => { Marketplace.exchange-at(3); } }
+        Btn { text: @tr("Details"); clicked => { Marketplace.exchange-at(3); } }
     }
 }
 
@@ -425,7 +423,6 @@ component OrderForm inherits Rectangle {
         Btn {
             text: (root.buy ? @tr("Buy {}", "GRIN") : @tr("Sell {}", "GRIN"));
             kind: BtnKind.primary;
-            min-width: 0px;
             enabled: Marketplace.can-trade && !Marketplace.has-draft && root.price != "" && root.quantity != "";
             background: !self.enabled ? Theme.disabled-bg : self.hovered ? root.side.brighter(0.08) : root.side;
             foreground: !self.enabled ? Theme.disabled-fg : root.buy ? #05140D : #2A0808;
@@ -463,14 +460,12 @@ component OrderNotes inherits VerticalLayout {
                 Btn {
                     text: @tr("Place the order");
                     kind: BtnKind.primary;
-                    min-width: 0px;
                     horizontal-stretch: 1;
                     enabled: Marketplace.can-confirm-order && !Marketplace.exchange-busy;
                     clicked => { Marketplace.exchange-action("order_confirm", Marketplace.order-draft-id, "", ""); }
                 }
                 Btn {
                     text: @tr("Change the order");
-                    min-width: 0px;
                     horizontal-stretch: 1;
                     clicked => { Marketplace.exchange-action("order_discard", Marketplace.order-draft-id, "", ""); }
                 }
@@ -581,7 +576,6 @@ export component AccountLink inherits VerticalLayout {
             alignment: center;
             Btn {
                 size: S;
-                min-width: 0px;
                 text: root.copied ? @tr("Copied") : @tr("Copy");
                 clicked => {
                     site-copy.select-all();
@@ -638,7 +632,6 @@ component FundsCard inherits Card {
             Btn {
                 text: @tr("Add funds");
                 kind: root.form == 1 ? BtnKind.tonal : BtnKind.primary;
-                min-width: 0px;
                 horizontal-stretch: 1;
                 enabled: Marketplace.can-deposit;
                 clicked => { root.form = root.form == 1 ? 0 : 1; }
@@ -646,7 +639,6 @@ component FundsCard inherits Card {
             Btn {
                 text: @tr("Withdraw funds");
                 kind: root.form == 2 ? BtnKind.tonal : BtnKind.outline;
-                min-width: 0px;
                 horizontal-stretch: 1;
                 enabled: Marketplace.can-withdraw;
                 clicked => { root.form = root.form == 2 ? 0 : 2; }
@@ -662,7 +654,6 @@ component FundsCard inherits Card {
             if Marketplace.minimum-deposit != "": MarketText { text: @tr("Minimum deposit") + " " + Marketplace.minimum-deposit + " GRIN"; color: Theme.muted; font-size: 13px; }
             Btn {
                 text: @tr("Deposit to OrkoSwap");
-                min-width: 0px;
                 enabled: !Marketplace.exchange-busy && root.deposit != "";
                 clicked => { Marketplace.exchange-action("deposit_prepare", root.deposit, "", ""); }
             }
@@ -674,7 +665,6 @@ component FundsCard inherits Card {
             Field { label: @tr("Fresh 2FA code"); secret: true; text <=> root.withdrawal-code; }
             Btn {
                 text: @tr("Withdraw from OrkoSwap");
-                min-width: 0px;
                 enabled: !Marketplace.exchange-busy && root.withdrawal != "" && root.withdrawal-code != "";
                 clicked => {
                     Marketplace.exchange-action("withdraw_prepare", root.withdrawal, "", root.withdrawal-code);
@@ -698,13 +688,11 @@ component FundsCard inherits Card {
             if Marketplace.can-confirm-deposit: Btn {
                 text: @tr("Confirm deposit");
                 kind: BtnKind.primary;
-                min-width: 0px;
                 enabled: !Marketplace.exchange-busy;
                 clicked => { Marketplace.exchange-action("deposit_confirm", "", "", ""); }
             }
             if Marketplace.can-cancel-deposit: Btn {
                 text: @tr("Cancel deposit");
-                min-width: 0px;
                 enabled: !Marketplace.exchange-busy;
                 clicked => { Marketplace.exchange-action("deposit_cancel", "", "", ""); }
             }
@@ -726,13 +714,11 @@ component FundsCard inherits Card {
             if Marketplace.can-confirm-withdraw: Btn {
                 text: @tr("Confirm withdrawal");
                 kind: BtnKind.primary;
-                min-width: 0px;
                 enabled: !Marketplace.exchange-busy;
                 clicked => { Marketplace.exchange-action("withdraw_confirm", "", "", ""); }
             }
             if Marketplace.can-cancel-withdraw: Btn {
                 text: @tr("Cancel withdrawal");
-                min-width: 0px;
                 enabled: !Marketplace.exchange-busy;
                 clicked => { Marketplace.exchange-action("withdraw_cancel", "", "", ""); }
             }
@@ -749,7 +735,6 @@ component FundsCard inherits Card {
             funds-sign-in := Btn {
                 text: @tr("Sign in to OrkoSwap");
                 kind: BtnKind.primary;
-                min-width: 0px;
                 enabled: !Marketplace.exchange-busy;
                 clicked => { Marketplace.login-open = true; }
             }
@@ -760,7 +745,6 @@ component FundsCard inherits Card {
             if Marketplace.signed-in: Btn {
                 text: @tr("Sign out of OrkoSwap");
                 size: S;
-                min-width: 0px;
                 horizontal-stretch: 1;
                 enabled: !Marketplace.exchange-busy;
                 clicked => { Marketplace.exchange-auth("logout"); }
@@ -768,7 +752,6 @@ component FundsCard inherits Card {
             Btn {
                 text: @tr("Forget exchange login");
                 size: S;
-                min-width: 0px;
                 horizontal-stretch: 1;
                 enabled: !Marketplace.exchange-busy;
                 clicked => { Marketplace.exchange-auth("forget"); }
@@ -819,7 +802,6 @@ export component ExchangeLoginSheet inherits Sheet {
     login-submit := Btn {
         text: Marketplace.exchange-busy ? @tr("Connecting…") : @tr("Sign in to OrkoSwap");
         kind: BtnKind.primary;
-        min-width: 0px;
         enabled: Marketplace.exchange-ready && Marketplace.can-login && !Marketplace.exchange-busy && root.user-name != "" && root.password != "";
         clicked => {
             Marketplace.exchange-login(root.user-name, root.password, root.otp, root.remember);
@@ -851,7 +833,6 @@ component Pane inherits Card {
             MarketHeading { text: root.title; vertical-alignment: center; horizontal-stretch: 1; }
             if root.foldable: Btn {
                 size: S;
-                min-width: 0px;
                 horizontal-stretch: 0;
                 text: root.folded ? @tr("Expand") : @tr("Collapse");
                 accessible-label: (root.folded ? @tr("Expand") : @tr("Collapse")) + ": " + root.title;
@@ -884,7 +865,6 @@ component OpenOrderLine inherits Rectangle {
         height: self.min-height;
         size: S;
         inset: 2px;
-        min-width: 0px;
         elide-label: true;
         text: @tr("Cancel");
         accessible-label: @tr("Cancel the order") + " " + root.order.id;
@@ -1001,7 +981,6 @@ export component ExchangePanel inherits Card {
         if !Marketplace.exchange-enabled: Btn {
             text: @tr("Enable exchange via OrkoSwap");
             kind: BtnKind.primary;
-            min-width: 0px;
             enabled: !Marketplace.exchange-busy;
             clicked => { Marketplace.consent = 2; }
         }
@@ -1011,7 +990,6 @@ export component ExchangePanel inherits Card {
             spacing: 8px;
             exchange-sign-in := Btn {
                 text: @tr("Sign in to OrkoSwap");
-                min-width: 0px;
                 horizontal-stretch: 1;
                 clicked => { Marketplace.login-open = true; }
             }
@@ -1019,7 +997,6 @@ export component ExchangePanel inherits Card {
                 text: @tr("Have a look");
                 accessible-label: @tr("Look at the market");
                 kind: BtnKind.primary;
-                min-width: 0px;
                 horizontal-stretch: 1;
                 clicked => { Marketplace.exchange-at(0); }
             }
@@ -1029,14 +1006,12 @@ export component ExchangePanel inherits Card {
             spacing: 8px;
             Btn {
                 text: @tr("Add funds");
-                min-width: 0px;
                 horizontal-stretch: 1;
                 enabled: Marketplace.can-deposit;
                 clicked => { Marketplace.exchange-at(1); }
             }
             Btn {
                 text: @tr("Withdraw funds");
-                min-width: 0px;
                 horizontal-stretch: 1;
                 enabled: Marketplace.can-withdraw;
                 clicked => { Marketplace.exchange-at(2); }
@@ -1044,7 +1019,6 @@ export component ExchangePanel inherits Card {
             Btn {
                 text: @tr("Trade");
                 kind: BtnKind.primary;
-                min-width: 0px;
                 horizontal-stretch: 1;
                 clicked => { Marketplace.exchange-at(0); }
             }
@@ -1101,7 +1075,7 @@ export component ExchangeSheet inherits Sheet {
         }
         VerticalLayout {
             alignment: center;
-            Btn { size: S; text: @tr("How it works"); min-width: 0px; clicked => { Marketplace.explain-open = true; } }
+            Btn { size: S; text: @tr("How it works"); clicked => { Marketplace.explain-open = true; } }
         }
     }
     if !root.wide: VerticalLayout {
@@ -1238,6 +1212,6 @@ export component ExchangeSheet inherits Sheet {
             TapeView { shown: 30; }
         }
         if root.part == 3: FundsCard { wallet: root.wallet; form <=> root.funds-form; }
-        if root.part == 3: Btn { size: S; text: @tr("How it works"); min-width: 0px; clicked => { Marketplace.explain-open = true; } }
+        if root.part == 3: Btn { size: S; text: @tr("How it works"); clicked => { Marketplace.explain-open = true; } }
     }
 }

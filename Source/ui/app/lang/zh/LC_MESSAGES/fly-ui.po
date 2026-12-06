@@ -6290,9 +6290,6 @@ msgstr "设置与安全"
 msgid "Settings holds appearance, security, payments, recovery and updates. Keep the 24 words offline: they are the only way back to the money. The wallet asks for them only when you restore it."
 msgstr "“设置”包含外观、安全、付款、恢复和更新。请离线保存 24 个单词：它们是找回资金的唯一途径。钱包只会在恢复时要求输入它们。"
 
-msgid "Find my outputs"
-msgstr "查找我的输出"
-
 msgid "Technical details"
 msgstr "技术详情"
 
@@ -6618,9 +6615,6 @@ msgstr "发行版起始点。历史由零知识证明覆盖：链到达已证明
 msgid "Any password will do, even a simple one, or none at all. Without a password the file is plain text: whoever gets it reads everything in it. The password is the file’s own, not the wallet’s."
 msgstr "任何密码都可以，简单的也行，也可以不设。没有密码时文件是纯文本：拿到它的人能读到全部内容。这是文件自己的密码，不是钱包的。"
 
-msgid "Bring a book…"
-msgstr "导入联系人簿…"
-
 msgid "Bring an address book"
 msgstr "导入地址簿"
 
@@ -6650,12 +6644,6 @@ msgstr "粘贴文件的文本，或从钱包文件夹中读取。钱包已有的
 
 msgid "Save the address book"
 msgstr "导出地址簿"
-
-msgid "Save the book…"
-msgstr "导出联系人簿…"
-
-msgid "Save to a file…"
-msgstr "保存到文件…"
 
 msgid "Tell the contact that you cleared the history"
 msgstr "通知对方您已清空记录"
@@ -6877,3 +6865,27 @@ msgstr "联系人"
 #. runtime
 msgid "ZeroRisk point"
 msgstr "ZeroRisk 起点"
+
+msgid "Save the book"
+msgstr "导出联系人簿"
+
+msgid "Bring a book"
+msgstr "导入联系人簿"
+
+msgid "Save to a file"
+msgstr "保存到文件"
+
+msgid "The wallet goes through Tor. GlauxMail connects the two wallets directly: contacts who have your invitation will see this computer's IP address. The chain, the relays and payments to a grin1 address keep going through Tor."
+msgstr "钱包正通过 Tor 运行。GlauxMail 会把两个钱包直接相连：持有您邀请的联系人将看到这台电脑的 IP 地址。链、中继以及向 grin1 地址的付款仍然走 Tor。"
+
+msgid "I agree: contacts with my invitation see my IP address"
+msgstr "我同意：持有我邀请的联系人可以看到我的 IP 地址"
+
+msgid "Open the listing"
+msgstr "打开信息"
+
+msgid "Manage coins"
+msgstr "管理币"
+
+msgid "Find coins"
+msgstr "查找币"

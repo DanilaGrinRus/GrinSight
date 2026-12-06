@@ -6290,9 +6290,6 @@ msgstr "Einstellungen und Sicherheit"
 msgid "Settings holds appearance, security, payments, recovery and updates. Keep the 24 words offline: they are the only way back to the money. The wallet asks for them only when you restore it."
 msgstr "Die Einstellungen enthalten Darstellung, Sicherheit, Zahlungen, Wiederherstellung und Updates. Bewahren Sie die 24 Wörter offline auf: Nur mit ihnen kommen Sie wieder an das Geld. Die Wallet fragt nur bei der Wiederherstellung danach."
 
-msgid "Find my outputs"
-msgstr "Eigene Ausgänge suchen"
-
 msgid "Technical details"
 msgstr "Technische Details"
 
@@ -6618,9 +6615,6 @@ msgstr "Startpunkt aus der Version. Der Zero-Knowledge-Beweis deckt die Geschich
 msgid "Any password will do, even a simple one, or none at all. Without a password the file is plain text: whoever gets it reads everything in it. The password is the file’s own, not the wallet’s."
 msgstr "Jedes Passwort ist möglich, auch ein einfaches, oder gar keines. Ohne Passwort ist die Datei reiner Text: Wer sie bekommt, liest alles darin. Das Passwort gehört zur Datei, nicht zur Wallet."
 
-msgid "Bring a book…"
-msgstr "Buch importieren…"
-
 msgid "Bring an address book"
 msgstr "Adressbuch importieren"
 
@@ -6650,12 +6644,6 @@ msgstr "Fügen Sie den Text der Datei ein oder nehmen Sie ihn aus dem Ordner der
 
 msgid "Save the address book"
 msgstr "Adressbuch exportieren"
-
-msgid "Save the book…"
-msgstr "Buch exportieren…"
-
-msgid "Save to a file…"
-msgstr "In Datei speichern…"
 
 msgid "Tell the contact that you cleared the history"
 msgstr "Dem Kontakt mitteilen, dass Sie den Verlauf geleert haben"
@@ -6877,3 +6865,27 @@ msgstr "Leute"
 #. runtime
 msgid "ZeroRisk point"
 msgstr "ZeroRisk-Punkt"
+
+msgid "Save the book"
+msgstr "Buch exportieren"
+
+msgid "Bring a book"
+msgstr "Buch importieren"
+
+msgid "Save to a file"
+msgstr "In Datei speichern"
+
+msgid "The wallet goes through Tor. GlauxMail connects the two wallets directly: contacts who have your invitation will see this computer's IP address. The chain, the relays and payments to a grin1 address keep going through Tor."
+msgstr "Das Wallet läuft über Tor. GlauxMail verbindet die beiden Wallets direkt: Kontakte mit Ihrer Einladung sehen die IP-Adresse dieses Computers. Die Chain, die Relays und Zahlungen an eine grin1-Adresse laufen weiter über Tor."
+
+msgid "I agree: contacts with my invitation see my IP address"
+msgstr "Einverstanden: Kontakte mit meiner Einladung sehen meine IP-Adresse"
+
+msgid "Open the listing"
+msgstr "Anzeige öffnen"
+
+msgid "Manage coins"
+msgstr "Münzen verwalten"
+
+msgid "Find coins"
+msgstr "Münzen finden"

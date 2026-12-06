@@ -3043,6 +3043,19 @@ pub(crate) fn when(at: u64, now: u64) -> String {
     }
 }
 
+/// 0.5.2: when a message or a payment of a conversation was, in the local
+/// time of this computer: the date and the time, the year only when it is
+/// not this one.
+pub(crate) fn chat_time(at: u64, now: u64) -> String {
+    use chrono::{Datelike, Local, TimeZone};
+    let local = |t: u64| i64::try_from(t).ok().and_then(|t| Local.timestamp_opt(t, 0).single());
+    match (local(at), local(now)) {
+        (Some(at), Some(now)) if at.year() == now.year() => at.format("%d.%m %H:%M").to_string(),
+        (Some(at), _) => at.format("%d.%m.%Y %H:%M").to_string(),
+        _ => civil_date(at),
+    }
+}
+
 /// The date of a moment, day.month.year (UTC).
 pub(crate) fn civil_date(at: u64) -> String {
     {
@@ -3209,7 +3222,7 @@ fn day_words(at: u64, now: u64) -> String {
 pub(crate) fn chat_view(lines: &[Said], pays: &[Plaque], now: u64, glaux: bool) -> Vec<ChatLine> {
     let mut events: Vec<(u64, ChatLine)> = lines.iter().map(|(out, at, words, state)| (*at, chat_line(*out, *at, words, state, now, glaux))).collect();
     for p in pays {
-        events.push((p.at, ChatLine { mine: !p.incoming, text: p.text.clone().into(), when: when(p.at, now).into(), state: p.state.clone().into(), warn: p.warn, kind: 1 }));
+        events.push((p.at, ChatLine { mine: !p.incoming, text: p.text.clone().into(), when: chat_time(p.at, now).into(), state: p.state.clone().into(), warn: p.warn, kind: 1 }));
     }
     // stable: messages of one moment keep their order
     events.sort_by_key(|(at, _)| *at);
@@ -3239,7 +3252,7 @@ fn chat_line(out: bool, at: u64, words: &str, state: &str, now: u64, glaux: bool
     };
     // 0.5.2: an invitation to a direct channel is a card of the conversation, not a line of letters
     if glaux::signed_invite(words.trim()) {
-        return ChatLine { mine: out, text: words.trim().into(), when: when(at, now).into(), state: state.into(), warn, kind: 3 };
+        return ChatLine { mine: out, text: words.trim().into(), when: chat_time(at, now).into(), state: state.into(), warn, kind: 3 };
     }
     let shown = foreign_text(words, MESSAGE_CHARS);
     let notice = text_notice(&shown);
@@ -3247,7 +3260,7 @@ fn chat_line(out: bool, at: u64, words: &str, state: &str, now: u64, glaux: bool
         ("", text) | (text, "") => text.into(),
         _ => format!("{state} · {notice}").into(),
     };
-    ChatLine { mine: out, text: shown.text.into(), when: when(at, now).into(), state: label, warn: warn || !notice.is_empty(), kind: 0 }
+    ChatLine { mine: out, text: shown.text.into(), when: chat_time(at, now).into(), state: label, warn: warn || !notice.is_empty(), kind: 0 }
 }
 
 // ----- windows
@@ -8634,6 +8647,10 @@ mod snapshot_tests {
         assert_eq!(view.get(2).map(|l| l.text.as_str() == tr("Today", "Сегодня")), Some(true));
         assert_eq!(day_words(9 * day + 5, now), tr("Yesterday", "Вчера"));
         assert_eq!(day_words(2 * day, now), "03.01.1970");
+        // 0.5.2: a message says its date and time, the year only for another year
+        let shown = chat_time(1_796_535_000, 1_796_540_000);
+        assert!(shown.len() == 11 && shown.as_bytes().get(2) == Some(&b'.') && shown.as_bytes().get(8) == Some(&b':'), "{shown}");
+        assert_eq!(chat_time(2 * day, 1_796_540_000).len(), 16);
 
         // 0.5.0: what the contact sent stands in the same conversation, on the contact's side
         let got = |slate: &str, from: &str, at: u64, auto: bool| ReceivedRow { slate_id: slate.into(), from: from.into(), value: 1_250_000_000, at, auto };

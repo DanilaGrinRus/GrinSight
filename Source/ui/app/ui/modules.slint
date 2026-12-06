@@ -1,11 +1,11 @@
-// 0.5.1: the modules in a window of their own: the board, the exchange and
-// swaps, chosen by tabs (0.5.1G: the exchange is back here). The switches of
-// the modules are in Settings. It opens from "Board and exchange" on the main
-// page and from anything that opens the board (a listing, a reply).
+// 0.5.1: the modules over the page: the board, the exchange and swaps, chosen
+// by tabs, where the wallet cannot make a window of its own. 0.5.2: a window
+// of its own on a computer is the board alone; it opens from the board's tab
+// beside the chat and from anything that opens the board (a listing, a reply).
 import { Theme, Device, Settings } from "theme.slint";
 import { Btn, Card, Segment } from "parts.slint";
 import { Marketplace, BoardPanel, SwapsPanel, BoardCompose, BoardListingSheet, BoardThread, BoardActionConfirmation, GlauxOfferConfirmation, ModuleConsent } from "marketplace.slint";
-import { ExchangePanel, ExchangeSheet, ExchangeLoginSheet, ExchangeExplanationSheet } from "exchange.slint";
+import { ExchangePanel } from "exchange.slint";
 
 export component ModulesWindow inherits Rectangle {
     in property <string> wallet;
@@ -28,10 +28,32 @@ export component ModulesWindow inherits Rectangle {
             if Marketplace.board-enabled { Marketplace.reload-board(); } else { Marketplace.consent = 1; }
         }
     }
+    // 0.5.2: in a window of its own only the board, in a column of a readable
+    // width; the exchange opens from its tab beside the chat
+    if root.apart && Marketplace.board-available: VerticalLayout {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        padding: 12px;
+        HorizontalLayout {
+            // the panel grows to its widest first; what is left goes to the sides
+            Rectangle { horizontal-stretch: 1; }
+            BoardPanel {
+                max-width: 1000px;
+                horizontal-stretch: 1000;
+                vertical-stretch: 1;
+                scrolls: true;
+                wide: false;
+                personal: Marketplace.tab == 2;
+            }
+            Rectangle { horizontal-stretch: 1; }
+        }
+    }
     if !root.apart: TouchArea { clicked => { Marketplace.modules-open = false; } }
-    modules-card := Card {
-        width: root.apart ? root.width - 16px : min(1180px, root.width - (Device.phone ? 0px : 24px));
-        height: root.height - (Device.phone ? 0px : root.apart ? 16px : 24px);
+    if !root.apart: modules-card := Card {
+        width: min(1180px, root.width - (Device.phone ? 0px : 24px));
+        height: root.height - (Device.phone ? 0px : 24px);
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
         clip: true;
@@ -83,7 +105,7 @@ export component ModulesWindow inherits Rectangle {
 // moves and sizes freely, apart from the main window. Its state is the main
 // window's: the wallet copies it both ways and passes every action on.
 export component ModulesApart inherits Window {
-    title: @tr("Board and exchange") + " · GrinSight";
+    title: @tr("Board") + " · GrinSight";
     icon: @image-url("../images/icon.png");
     preferred-width: 1100px;
     preferred-height: 780px;
@@ -102,10 +124,7 @@ export component ModulesApart inherits Window {
     }
     if Marketplace.glaux-confirm: GlauxOfferConfirmation {}
     if Marketplace.pending-action != "": BoardActionConfirmation {}
-    // 0.5.1G: the exchange opened here stays here: its terminal, the window
-    // that signs in, "How it works", and the consent a module asks for
-    if Marketplace.exchange-enabled && Marketplace.exchange-open: ExchangeSheet { wallet: Marketplace.wallet-balance; }
-    if Marketplace.exchange-enabled && Marketplace.explain-open: ExchangeExplanationSheet {}
-    if Marketplace.exchange-enabled && Marketplace.login-open && !Marketplace.signed-in: ExchangeLoginSheet {}
-    if Marketplace.consent != 0: ModuleConsent {}
+    // 0.5.2: the board's consents (1, 3) here; the exchange and its consents
+    // (2, 4) are in the main window
+    if Marketplace.consent == 1 || Marketplace.consent == 3: ModuleConsent {}
 }

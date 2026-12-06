@@ -1756,7 +1756,7 @@ export component OutputsSheet inherits Sheet {
     callback collect-do();
     callback collect-cancel();
     private property <bool> editable: !root.busy && root.plan == "";
-    title: @tr("Outputs");
+    title: @tr("Manage coins");
     card-width: 620px;
     close-icon: Device.phone;
     can-close: !root.busy;

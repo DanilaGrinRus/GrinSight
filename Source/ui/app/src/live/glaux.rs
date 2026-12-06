@@ -78,6 +78,8 @@ pub(super) struct Status {
     problem: String,
     inbox_issue: String,
     damaged_inbox: bool,
+    tor_route: bool,
+    beside_tor: bool,
 }
 
 impl Status {
@@ -121,6 +123,8 @@ impl Status {
                 .filter(|issue| matches!(*issue, "damaged_inbox" | "inbox_read_retry"))
                 .unwrap_or_default().to_owned(),
             damaged_inbox: reply.get("damaged_inbox").and_then(Value::as_bool) == Some(true),
+            tor_route: reply.get("tor_route").and_then(Value::as_bool) == Some(true),
+            beside_tor: reply.get("beside_tor").and_then(Value::as_bool) == Some(true),
         })
     }
 }
@@ -154,6 +158,8 @@ pub(super) fn show(app: &App, status: Option<&Status>) {
     g.set_problem(status.map_or("", |s| s.problem.as_str()).into());
     g.set_inbox_issue(status.map_or("", |s| s.inbox_issue.as_str()).into());
     g.set_damaged_inbox(status.is_some_and(|s| s.damaged_inbox));
+    g.set_tor_route(status.is_some_and(|s| s.tor_route));
+    g.set_beside_tor(status.is_some_and(|s| s.beside_tor));
 }
 
 pub(super) fn clear(app: &App) {
@@ -418,7 +424,7 @@ pub(super) fn wire(app: &App) {
         if enabled && !g.get_known() {
             return;
         }
-        let Some(params) = configure_params(enabled, &listen, &advertised) else {
+        let Some(mut params) = configure_params(enabled, &listen, &advertised) else {
             g.set_feedback(
                 tr(
                     "Enter numeric IP:port addresses. A wildcard listener needs a reachable invitation address.",
@@ -428,6 +434,15 @@ pub(super) fn wire(app: &App) {
             );
             return;
         };
+        // 0.5.2: through Tor the listener runs only on the owner's word
+        if enabled && g.get_tor_route() && !g.get_beside_tor() {
+            if !g.get_allow_beside_tor() {
+                return;
+            }
+            if let Some(object) = params.as_object_mut() {
+                object.insert("beside_tor".into(), true.into());
+            }
+        }
         let Some(c) = client() else { return };
         g.set_busy(true);
         g.set_feedback("".into());

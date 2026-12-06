@@ -257,7 +257,7 @@ export component ChatBox inherits VerticalLayout {
                             HorizontalLayout {
                                 spacing: 8px;
                                 alignment: start;
-                                if !l.mine && Glaux.available: Btn { size: S; kind: tonal; text: @tr("Review…"); min-width: 0px; clicked => { Glaux.offer-seen(l.text); } }
+                                if !l.mine && Glaux.available: Btn { size: S; kind: tonal; text: @tr("Review…"); clicked => { Glaux.offer-seen(l.text); } }
                                 VerticalLayout { alignment: center; Text { text: l.state != "" ? l.when + " · " + l.state : l.when; color: l.warn ? Theme.warn : Theme.muted; font-size: 12px; } }
                             }
                         }
@@ -456,7 +456,6 @@ export component ContactCheckAction inherits Rectangle {
         accessible-label: root.phrase == 1 ? @tr("Checking the phrase…") : @tr("check code does not match — check the address");
         enabled: root.phrase != 1;
         ink: root.phrase == 1 ? Theme.muted : #FF786F;
-        min-width: 0px;
         clicked => { if root.phrase != 1 { root.compare(); } }
     }
     if !root.active-result: IconBtn {

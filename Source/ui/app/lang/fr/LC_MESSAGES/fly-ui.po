@@ -6290,9 +6290,6 @@ msgstr "Réglages et sécurité"
 msgid "Settings holds appearance, security, payments, recovery and updates. Keep the 24 words offline: they are the only way back to the money. The wallet asks for them only when you restore it."
 msgstr "Les Réglages regroupent apparence, sécurité, paiements, restauration et mises à jour. Gardez les 24 mots hors ligne : ce sont le seul moyen de retrouver l’argent. Le portefeuille ne les demande que lors d’une restauration."
 
-msgid "Find my outputs"
-msgstr "Rechercher mes sorties"
-
 msgid "Technical details"
 msgstr "Détails techniques"
 
@@ -6618,9 +6615,6 @@ msgstr "Point de départ de la version. La preuve à divulgation nulle de connai
 msgid "Any password will do, even a simple one, or none at all. Without a password the file is plain text: whoever gets it reads everything in it. The password is the file’s own, not the wallet’s."
 msgstr "N’importe quel mot de passe convient, même simple, ou aucun. Sans mot de passe le fichier est du texte brut : qui l’obtient lit tout. Le mot de passe est celui du fichier, pas du portefeuille."
 
-msgid "Bring a book…"
-msgstr "Importer un carnet…"
-
 msgid "Bring an address book"
 msgstr "Importer un carnet d’adresses"
 
@@ -6650,12 +6644,6 @@ msgstr "Collez le texte du fichier ou prenez-le dans le dossier du portefeuille.
 
 msgid "Save the address book"
 msgstr "Exporter le carnet d’adresses"
-
-msgid "Save the book…"
-msgstr "Exporter le carnet…"
-
-msgid "Save to a file…"
-msgstr "Enregistrer dans un fichier…"
 
 msgid "Tell the contact that you cleared the history"
 msgstr "Prévenir le contact que vous avez effacé l’historique"
@@ -6877,3 +6865,27 @@ msgstr "Personnes"
 #. runtime
 msgid "ZeroRisk point"
 msgstr "Point ZeroRisk"
+
+msgid "Save the book"
+msgstr "Exporter le carnet"
+
+msgid "Bring a book"
+msgstr "Importer un carnet"
+
+msgid "Save to a file"
+msgstr "Enregistrer dans un fichier"
+
+msgid "The wallet goes through Tor. GlauxMail connects the two wallets directly: contacts who have your invitation will see this computer's IP address. The chain, the relays and payments to a grin1 address keep going through Tor."
+msgstr "Le portefeuille passe par Tor. GlauxMail relie les deux portefeuilles directement : les contacts qui ont votre invitation verront l’adresse IP de cet ordinateur. La chaîne, les relais et les paiements vers une adresse grin1 continuent de passer par Tor."
+
+msgid "I agree: contacts with my invitation see my IP address"
+msgstr "J’accepte : les contacts ayant mon invitation voient mon adresse IP"
+
+msgid "Open the listing"
+msgstr "Ouvrir l’annonce"
+
+msgid "Manage coins"
+msgstr "Gérer les pièces"
+
+msgid "Find coins"
+msgstr "Trouver des pièces"

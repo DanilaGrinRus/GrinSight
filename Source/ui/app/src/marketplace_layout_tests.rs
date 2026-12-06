@@ -1111,7 +1111,7 @@ fn the_phone_bar_picks_the_part_of_the_wallet_page() -> Result<(), Box<dyn std::
     button(&app, "More")?.invoke_accessible_default_action();
     paint();
     assert_eq!(app.get_phone_tab(), 3);
-    for name in ["Connection", "Details", "Problems", "Outputs", "Settings", "Help"] {
+    for name in ["Connection", "Details", "Problems", "Manage coins", "Settings", "Help"] {
         assert!(inside(&button(&app, name)?), "{name} leaves the screen");
     }
     button(&app, "My contact card")?;
@@ -1626,7 +1626,7 @@ fn the_main_screen_of_a_phone_leads_to_its_other_windows() -> Result<(), Box<dyn
     assert!(button(&app, "Exchange service").is_err());
     assert!(button(&app, "Board").is_err());
     assert!(button(&app, "Exchange").is_err());
-    let alone = button(&app, "Outputs")?.size().width;
+    let alone = button(&app, "Manage coins")?.size().width;
     m.set_board_available(true);
     m.set_board_enabled(true);
     m.set_exchange_available(true);
@@ -1634,7 +1634,7 @@ fn the_main_screen_of_a_phone_leads_to_its_other_windows() -> Result<(), Box<dyn
         paint(width);
         let mut edge = 0.;
         let mut line = None;
-        for name in ["Exchange service", "Board", "Outputs", "Connection"] {
+        for name in ["Exchange service", "Board", "Manage coins", "Connection"] {
             let tile = button(&app, name)?;
             let (x, y) = (tile.absolute_position().x, tile.absolute_position().y);
             assert!(x >= edge && x + tile.size().width <= f32::from(u16::try_from(width).unwrap_or(390)), "{name} leaves its place at {width}");
@@ -1645,9 +1645,9 @@ fn the_main_screen_of_a_phone_leads_to_its_other_windows() -> Result<(), Box<dyn
         }
     }
     paint(390);
-    assert!(button(&app, "Outputs")?.size().width < alone, "four ways share the row two had");
+    assert!(button(&app, "Manage coins")?.size().width < alone, "four ways share the row two had");
     // the outputs and the connection: their windows
-    button(&app, "Outputs")?.invoke_accessible_default_action();
+    button(&app, "Manage coins")?.invoke_accessible_default_action();
     assert_eq!(app.get_sheet(), 13);
     app.set_sheet(0);
     paint(390);
@@ -1672,7 +1672,7 @@ fn the_main_screen_of_a_phone_leads_to_its_other_windows() -> Result<(), Box<dyn
     paint(390);
     assert_eq!(app.get_phone_tab(), 2);
     assert_ne!(m.get_tab(), 0);
-    assert!(button(&app, "Outputs").is_err(), "the ways belong to the main part only");
+    assert!(button(&app, "Manage coins").is_err(), "the ways belong to the main part only");
     app.hide()?;
     Ok(())
 }

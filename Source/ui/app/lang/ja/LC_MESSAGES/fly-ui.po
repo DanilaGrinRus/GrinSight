@@ -6290,9 +6290,6 @@ msgstr "設定と安全"
 msgid "Settings holds appearance, security, payments, recovery and updates. Keep the 24 words offline: they are the only way back to the money. The wallet asks for them only when you restore it."
 msgstr "設定には表示、セキュリティ、支払い、復元、アップデートがあります。24 語はオフラインで保管してください。お金を取り戻す唯一の手段です。ウォレットがそれを尋ねるのは復元のときだけです。"
 
-msgid "Find my outputs"
-msgstr "自分の出力を検索"
-
 msgid "Technical details"
 msgstr "技術情報"
 
@@ -6618,9 +6615,6 @@ msgstr "リリースの開始点。履歴はゼロ知識証明で裏付けられ
 msgid "Any password will do, even a simple one, or none at all. Without a password the file is plain text: whoever gets it reads everything in it. The password is the file’s own, not the wallet’s."
 msgstr "どんなパスワードでも構いません。簡単なものでも、なしでも可。パスワードなしではファイルは平文で、入手した人はすべて読めます。これはファイルのパスワードで、ウォレットのものではありません。"
 
-msgid "Bring a book…"
-msgstr "連絡先帳をインポート…"
-
 msgid "Bring an address book"
 msgstr "アドレス帳のインポート"
 
@@ -6650,12 +6644,6 @@ msgstr "ファイルのテキストを貼り付けるか、ウォレットのフ
 
 msgid "Save the address book"
 msgstr "アドレス帳のエクスポート"
-
-msgid "Save the book…"
-msgstr "連絡先帳をエクスポート…"
-
-msgid "Save to a file…"
-msgstr "ファイルに保存…"
 
 msgid "Tell the contact that you cleared the history"
 msgstr "履歴を消去したことを相手に知らせる"
@@ -6877,3 +6865,27 @@ msgstr "人々"
 #. runtime
 msgid "ZeroRisk point"
 msgstr "ZeroRiskポイント"
+
+msgid "Save the book"
+msgstr "連絡先帳をエクスポート"
+
+msgid "Bring a book"
+msgstr "連絡先帳をインポート"
+
+msgid "Save to a file"
+msgstr "ファイルに保存"
+
+msgid "The wallet goes through Tor. GlauxMail connects the two wallets directly: contacts who have your invitation will see this computer's IP address. The chain, the relays and payments to a grin1 address keep going through Tor."
+msgstr "ウォレットはTor経由で動作しています。GlauxMailは2つのウォレットを直接つなぎます。あなたの招待を持つ連絡先には、このコンピューターのIPアドレスが見えます。チェーン、リレー、grin1アドレスへの支払いは引き続きTorを通ります。"
+
+msgid "I agree: contacts with my invitation see my IP address"
+msgstr "同意します：招待を持つ連絡先に自分のIPアドレスが見えます"
+
+msgid "Open the listing"
+msgstr "出品を開く"
+
+msgid "Manage coins"
+msgstr "コインの管理"
+
+msgid "Find coins"
+msgstr "コインを探す"

@@ -333,6 +333,11 @@ export global Glaux {
     callback add(string, string);
     callback issue(int);
     callback list-invitations();
+    // 0.5.2: the wallet goes through Tor; the owner agreed to run beside it
+    in-out property <bool> tor-route;
+    in-out property <bool> beside-tor;
+    // what the owner ticked before enabling the listener
+    in-out property <bool> allow-beside-tor;
     // 0.5.2: a direct channel through a conversation. The owner offers one
     // (`channel-*`): the wallet sends its invitation as a message. One that
     // came as a message is reviewed (`offer-*`) and can be answered with the

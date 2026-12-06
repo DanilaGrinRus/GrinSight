@@ -3111,9 +3111,6 @@ msgstr "Настройки и безопасность"
 msgid "Settings holds appearance, security, payments, recovery and updates. Keep the 24 words offline: they are the only way back to the money. The wallet asks for them only when you restore it."
 msgstr "В «Настройках» — оформление, безопасность, платежи, восстановление и обновления. Храните 24 слова не в сети: только по ним можно вернуть деньги. Кошелёк спрашивает их только при восстановлении."
 
-msgid "Find my outputs"
-msgstr "Найти свои выходы"
-
 msgid "Technical details"
 msgstr "Дополнительно"
 
@@ -3279,9 +3276,6 @@ msgstr "Открыть доску в отдельном окне"
 msgid "Any password will do, even a simple one, or none at all. Without a password the file is plain text: whoever gets it reads everything in it. The password is the file’s own, not the wallet’s."
 msgstr "Подойдёт любой пароль, даже простой, или вообще никакого. Без пароля файл — обычный текст: кто его получит, прочитает всё. Это пароль файла, а не кошелька."
 
-msgid "Bring a book…"
-msgstr "Импорт книги…"
-
 msgid "Bring an address book"
 msgstr "Импорт адресной книги"
 
@@ -3311,12 +3305,6 @@ msgstr "Вставьте текст файла или возьмите его и
 
 msgid "Save the address book"
 msgstr "Экспорт адресной книги"
-
-msgid "Save the book…"
-msgstr "Экспорт книги…"
-
-msgid "Save to a file…"
-msgstr "Сохранить в файл…"
 
 msgid "Tell the contact that you cleared the history"
 msgstr "Уведомить контакт, что вы очистили историю"
@@ -3461,3 +3449,27 @@ msgstr "3 · Контакта"
 
 msgid "People"
 msgstr "Люди"
+
+msgid "Save the book"
+msgstr "Экспорт книги"
+
+msgid "Bring a book"
+msgstr "Импорт книги"
+
+msgid "Save to a file"
+msgstr "Сохранить в файл"
+
+msgid "The wallet goes through Tor. GlauxMail connects the two wallets directly: contacts who have your invitation will see this computer's IP address. The chain, the relays and payments to a grin1 address keep going through Tor."
+msgstr "Кошелёк работает через Tor. GlauxMail соединяет два кошелька напрямую: контакты, у которых есть ваше приглашение, увидят IP-адрес этого компьютера. Цепь, релеи и платежи на адрес grin1 по-прежнему идут через Tor."
+
+msgid "I agree: contacts with my invitation see my IP address"
+msgstr "Согласен: контакты с моим приглашением увидят мой IP-адрес"
+
+msgid "Open the listing"
+msgstr "Открыть объявление"
+
+msgid "Manage coins"
+msgstr "Управление монетами"
+
+msgid "Find coins"
+msgstr "Найти монеты"

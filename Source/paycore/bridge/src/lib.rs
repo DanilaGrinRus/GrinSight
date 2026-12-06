@@ -1648,6 +1648,10 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 let mailbox = self.mailboxes.glaux.as_mut().ok_or_else(no_mailbox)?;
                 if !p.0.contains_key("enabled") { return Err(bad_params("enabled")); }
                 let advertise = if p.0.contains_key("advertise") { p.text("advertise")? } else { "" };
+                // 0.5.2: the owner's consent to run beside Tor comes with the request that needs it
+                if p.0.contains_key("beside_tor") {
+                    mailbox.set_beside_tor(p.flag("beside_tor")?).map_err(|why| fail(-32035, "glaux_refused", &why))?;
+                }
                 mailbox.configure(p.flag("enabled")?, p.text("listen")?, advertise)
                     .map_err(|why| fail(-32035, "glaux_refused", &why))?;
                 Ok(mailbox.status())

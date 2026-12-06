@@ -23,6 +23,8 @@ i-slint-backend-testing = "=1.19.0"
 ring = "=0.17.14"
 
 [dependencies]
+# 0.5.2: the local time of a message (already in the build, through Slint)
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 fly-safe-display = { path = "../safe-display" }
 fly-host-link = { path = "../host-link" }
 fly-paycore-board-pipe = { path = "../../paycore/board-pipe" }

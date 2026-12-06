@@ -47,6 +47,11 @@ struct Settings {
     /// The owner's own STUN servers; none means the public ones.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     stun: Option<Vec<String>>,
+    /// 0.5.2: the owner agreed that the listener runs while the wallet goes
+    /// through Tor: contacts with an invitation see this computer's address;
+    /// the chain, the relays and payments to a grin1 address keep to Tor.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    beside_tor: bool,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -283,7 +288,8 @@ impl Glaux {
     }
 
     fn may_connect(&self) -> bool {
-        self.connection.as_ref().and_then(|connection| connection.way()).is_none_or(|way| way == crate::connection::Way::Direct)
+        self.connection.as_ref().and_then(|connection| connection.way())
+            .is_none_or(|way| way == crate::connection::Way::Direct || self.settings.beside_tor)
     }
 
     fn refresh_offline_inbox(&mut self) {
@@ -595,7 +601,21 @@ impl GlauxControl for Glaux {
             "punch": self.punch_state(),
             "outside_udp": self.mailbox.as_ref().and_then(GlauxMailbox::punch).and_then(|p| p.outside()).map(|a| a.to_string()).unwrap_or_default(),
             "stun": self.settings.stun.as_ref().map(|own| own.join(", ")).unwrap_or_default(),
+            "beside_tor": self.settings.beside_tor,
+            "tor_route": self.connection.as_ref().and_then(|connection| connection.way())
+                .is_some_and(|way| way != crate::connection::Way::Direct),
         })
+    }
+    fn set_beside_tor(&mut self, on: bool) -> Result<(), String> {
+        let mut next = self.settings.clone();
+        next.beside_tor = on;
+        self.save(&next)?;
+        self.settings = next;
+        if !self.may_connect() {
+            self.mailbox = None;
+            self.sync_reach();
+        }
+        Ok(())
     }
     fn set_stun(&mut self, servers: &str) -> Result<(), String> {
         let own: Vec<String> = servers.split([',', ' ', '\n']).map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned).collect();
@@ -648,7 +668,7 @@ impl GlauxControl for Glaux {
         // Both addresses left empty: the wallet finds them itself. Turning
         // the listener off keeps that choice and its port.
         let next = if enabled && listen.trim().is_empty() && advertise.trim().is_empty() {
-            Settings { enabled, listen: Some(self.auto_port()?), advertise: None, auto: true, stun: self.settings.stun.clone() }
+            Settings { enabled, listen: Some(self.auto_port()?), advertise: None, auto: true, stun: self.settings.stun.clone(), beside_tor: self.settings.beside_tor }
         } else if !enabled && self.settings.auto {
             Settings { enabled, ..self.settings.clone() }
         } else {
@@ -659,7 +679,7 @@ impl GlauxControl for Glaux {
             {
                 return Err("Set a listener address and a reachable invitation address".into());
             }
-            Settings { enabled, listen, advertise, auto: false, stun: self.settings.stun.clone() }
+            Settings { enabled, listen, advertise, auto: false, stun: self.settings.stun.clone(), beside_tor: self.settings.beside_tor }
         };
         let (listen, auto) = (next.listen, next.auto);
         // Keep the extended Windows spelling for both sides of the rename.
@@ -1075,5 +1095,16 @@ mod invitation_tests {
         assert!(!bob.settings.auto && bob.reach.is_none());
         assert!(!fs::read_to_string(bob.dir.join(CONFIG)).checked()?.contains("auto"));
         Ok(())
+    }
+
+    /// 0.5.2: the consent to run beside Tor is kept only when given, so a
+    /// file without it still reads in earlier versions.
+    #[test]
+    fn the_consent_to_run_beside_tor_is_written_only_when_given() {
+        let off = serde_json::to_string(&super::Settings::default()).unwrap_or_default();
+        assert!(!off.contains("beside_tor"), "{off}");
+        let on: super::Settings = serde_json::from_str(r#"{"enabled":true,"listen":null,"advertise":null,"beside_tor":true}"#)
+            .unwrap_or_default();
+        assert!(on.beside_tor && on.enabled);
     }
 }

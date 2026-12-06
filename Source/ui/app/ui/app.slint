@@ -817,14 +817,14 @@ component RelayOptions inherits VerticalLayout {
             enabled: root.enabled;
             label: @tr("Payment relays");
             help: @tr("Put a relay you share with your contact first. Enter up to five wss:// addresses, separated by commas. Leave blank for the default.");
-            hint: "wss://relay.floonet.dev";
+            hint: "wss://relay.floonet.dev, wss://relay.damus.io, wss://nos.lol";
             text <=> root.payment-relays;
         }
         Field {
             enabled: root.enabled;
             label: @tr("Chat relays");
             help: @tr("For messages, use a relay you share with your contacts. Enter up to five wss:// addresses, separated by commas. Leave blank for the default.");
-            hint: "wss://relay.floonet.dev";
+            hint: "wss://relay.floonet.dev, wss://relay.damus.io, wss://nos.lol";
             text <=> root.chat-relays;
         }
         Rectangle { height: 1px; background: Theme.line; }
@@ -1706,13 +1706,13 @@ component PaymentDelivery inherits VerticalLayout {
             text: "GlauxMail";
             size: M;
             leading-icon: root.compact ? "" : Icons.send;
-            min-width: root.compact ? 0px : 140px;
-            horizontal-stretch: 1;
+            // 0.5.2: as wide as its word, like the choice beside it
+            horizontal-stretch: root.compact ? 1 : 0;
             kind: Glaux.enabled && !Settings.by-hand ? BtnKind.tonal : BtnKind.outline;
             clicked => { Glaux.open(); }
         }
         // 0.5.2: the board moved to the tabs of the block beside the chat
-        if !root.compact && !Glaux.available && !root.with-modules: Rectangle { horizontal-stretch: 0.01; }
+        if !root.compact: Rectangle { horizontal-stretch: 1; }
     }
     HorizontalLayout {
       spacing: 8px;
@@ -1983,7 +1983,7 @@ component PhoneWays inherits HorizontalLayout {
         count: Marketplace.unseen;
         clicked => { root.board(); }
     }
-    PhoneTile { sign: Icons.file-text; label: @tr("Outputs"); clicked => { root.open(13); } }
+    PhoneTile { sign: Icons.file-text; label: @tr("Manage coins"); clicked => { root.open(13); } }
     PhoneTile { sign: Icons.relay; label: @tr("Connection"); clicked => { root.connection(); } }
 }
 
@@ -2020,8 +2020,8 @@ component PhoneMore inherits VerticalLayout {
             PhoneRow { sign: Icons.relay; title: @tr("Connection"); note: root.connection-line; clicked => { root.connection(); } }
             PhoneRow { sign: Icons.find; title: @tr("Details"); note: @tr("How far the wallet has checked the network, and what its programs say"); clicked => { root.open(15); } }
             problems-row := PhoneRow { sign: "M 12 4 L 22 20 L 2 20 Z M 12 10 L 12 14 M 12 17 L 12 17.2"; title: @tr("Problems"); mark: root.active-problems > 0 ? "" + root.active-problems : ""; clicked => { root.problems(); } }
-            PhoneRow { sign: Icons.file-text; title: @tr("Outputs"); clicked => { root.open(13); } }
-            PhoneRow { sign: Icons.find; title: @tr("Find my outputs"); last: true; clicked => { root.open(22); } }
+            PhoneRow { sign: Icons.file-text; title: @tr("Manage coins"); clicked => { root.open(13); } }
+            PhoneRow { sign: Icons.find; title: @tr("Find coins"); last: true; clicked => { root.open(22); } }
         }
     }
     Card {
@@ -2102,7 +2102,7 @@ component BalanceCard inherits Card {
                 MoneyCell { label: @tr("maturing"); value: Money.maturing; ink: Money.has-maturing ? Theme.text : Theme.muted; }
                 if Money.has-kept: MoneyCell { label: @tr("not to be spent"); value: Money.kept; }
                 MoneyCell { label: @tr("in all"); value: Money.total; }
-                VerticalLayout { alignment: center; Btn { kind: text; size: S; text: @tr("Outputs"); horizontal-stretch: 0; clicked => { root.open(13); } } }
+                VerticalLayout { alignment: center; Btn { kind: text; size: S; text: @tr("Manage coins"); horizontal-stretch: 0; clicked => { root.open(13); } } }
             }
             Rectangle { height: 1px; background: Theme.line; }
             if Money.searching: Muted { text: @tr("The search for your money is still running: the amount can grow."); font-size: 13px; wrap: word-wrap; color: Theme.warn; }
@@ -2112,14 +2112,12 @@ component BalanceCard inherits Card {
             alignment: end;
             spacing: 4px;
             if !root.cells && !root.narrow: Muted { text: root.balance-note; font-size: 14px; wrap: no-wrap; vertical-alignment: center; overflow: elide; min-width: 0px; horizontal-stretch: 1; }
-            if !root.cells: Btn { kind: text; size: S; text: @tr("Outputs"); horizontal-stretch: 0; clicked => { root.open(13); } }
-            // The narrow balance already opens Sync details from its status heading.
-            if !root.narrow: Btn { kind: text; size: S; text: @tr("Sync details"); horizontal-stretch: 0; clicked => { root.open(15); } }
+            if !root.cells: Btn { kind: text; size: S; text: @tr("Manage coins"); horizontal-stretch: 0; clicked => { root.open(13); } }
+            // 0.5.2: Sync details moved to My details, under Auto-receive
             find-outputs := Btn {
                 kind: text;
                 size: S;
-                text: @tr("Find my outputs");
-                min-width: 0px;
+                text: @tr("Find coins");
                 link-arrow: !root.narrow;
                 horizontal-stretch: 0;
                 clicked => { root.open(22); }
@@ -2151,7 +2149,6 @@ component BalanceCard inherits Card {
                 text: @tr("Board and exchange");
                 accessible-label: @tr("Board and exchange");
                 size: L;
-                min-width: 0px;
                 horizontal-stretch: 1;
                 clicked => { Marketplace.modules-open = true; }
             }
@@ -2257,6 +2254,9 @@ component RequisitesCard inherits Card {
     callback network-settings();
     // 0.4.9A: the Tor and Nostr lamps open the connection window
     callback connection();
+    // 0.5.2: Sync details under Auto-receive, where the card has room for it
+    in property <bool> with-sync-link;
+    callback open-sync();
     property <bool> copied: false;
     property <bool> key-qr: false;
     property <bool> collapsed: !root.public-only && Settings.requisites-collapsed;
@@ -2461,6 +2461,11 @@ component RequisitesCard inherits Card {
                 max-width: root.auto-beside ? 170px : 10000px;
                 Text { text: @tr("Auto-receive"); color: Theme.text; font-size: 14px; wrap: word-wrap; }
                 if !root.collapsed && root.auto-receive != "": Muted { text: root.auto-receive; font-size: 13px; }
+                // 0.5.2: Sync details right under Auto-receive, in the same column
+                if root.with-sync-link: HorizontalLayout {
+                    alignment: start;
+                    Btn { kind: text; size: S; inset: 0px; text: @tr("Sync details"); horizontal-stretch: 0; clicked => { root.open-sync(); } }
+                }
             }
             // Прибор: the switch right by its word, the lamps at the right
             if root.auto-beside: VerticalLayout {
@@ -2918,6 +2923,8 @@ component GlauxSheet inherits Sheet {
             Segment { text: Device.phone ? @tr("3 · Contact’s") : @tr("3 · Contact’s invitation"); selected: root.step == 3; clicked => { root.step = 3; } }
         }
     }
+    // 0.5.2: what the last action came to, under the steps, not at the bottom
+    if Glaux.feedback != "": Text { text: Glaux.feedback; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
     if root.step == 1: VerticalLayout {
         spacing: 10px;
         Muted { text: @tr("Turn on reception: your wallet starts answering at an address of this computer."); wrap: word-wrap; }
@@ -2958,7 +2965,22 @@ component GlauxSheet inherits Sheet {
             Btn { text: @tr("Archive damaged messages"); clicked => { if (!Glaux.busy) { Glaux.archive-damaged(); } } }
         }
         if Glaux.problem != "" && Glaux.inbox-issue == "": Muted { text: Glaux.problem; color: Theme.warn; wrap: word-wrap; }
-        if Glaux.known && !Glaux.enabled: Btn { kind: primary; size: L; text: @tr("Enable listener"); clicked => { if (!Glaux.busy) { Glaux.configure(true, root.by-hand ? root.listen : "", root.by-hand ? root.advertised : ""); } } }
+        // 0.5.2: through Tor the listener runs beside it only on the owner's word
+        if Glaux.known && !Glaux.enabled && Glaux.tor-route && !Glaux.beside-tor: VerticalLayout {
+            spacing: 6px;
+            Text {
+                text: @tr("The wallet goes through Tor. GlauxMail connects the two wallets directly: contacts who have your invitation will see this computer's IP address. The chain, the relays and payments to a grin1 address keep going through Tor.");
+                color: Theme.warn;
+                font-size: 14px;
+                wrap: word-wrap;
+            }
+            Choice {
+                text: @tr("I agree: contacts with my invitation see my IP address");
+                chosen: Glaux.allow-beside-tor;
+                clicked => { Glaux.allow-beside-tor = !Glaux.allow-beside-tor; }
+            }
+        }
+        if Glaux.known && !Glaux.enabled: Btn { kind: primary; size: L; text: @tr("Enable listener"); enabled: !Glaux.busy && (!Glaux.tor-route || Glaux.beside-tor || Glaux.allow-beside-tor); clicked => { if (!Glaux.busy) { Glaux.configure(true, root.by-hand ? root.listen : "", root.by-hand ? root.advertised : ""); } } }
         if !Glaux.known || Glaux.enabled: Btn { text: @tr("Stop listener"); clicked => { if (!Glaux.busy) { Glaux.configure(false, Glaux.auto ? "" : Glaux.listen, Glaux.auto ? "" : Glaux.advertise); } } }
         if Glaux.known: ToggleChip {
             text: @tr("Set the address by hand");
@@ -2976,7 +2998,7 @@ component GlauxSheet inherits Sheet {
         if root.by-hand: Field { label: @tr("Your STUN servers, host:port, comma-separated (empty: public ones)"); hint: "stun.example.org:3478"; text <=> root.stun-servers; }
         if root.by-hand: Btn { text: @tr("Save STUN servers"); clicked => { if (!Glaux.busy) { Glaux.save-stun(root.stun-servers); } } }
         if Settings.by-hand && Glaux.enabled: Btn { text: @tr("Allow delivery to contacts"); clicked => { Settings.by-hand = false; Settings.save(); } }
-        if Glaux.enabled: Btn { kind: primary; text: @tr("Next: my invitation"); min-width: 0px; clicked => { root.step = 2; } }
+        if Glaux.enabled: Btn { kind: primary; text: @tr("Next: my invitation"); clicked => { root.step = 2; } }
     }
     if root.step == 2: VerticalLayout {
         spacing: 10px;
@@ -2995,7 +3017,6 @@ component GlauxSheet inherits Sheet {
             Btn {
                 text: @tr("Create invitation");
                 enabled: !Glaux.busy;
-                min-width: 0px;
                 clicked => { Glaux.issue(root.invite-days); }
             }
         }
@@ -3003,7 +3024,6 @@ component GlauxSheet inherits Sheet {
         if Glaux.invite != "" && Glaux.invite-expiry != "": Muted { text: @tr("Expires") + ": " + Glaux.invite-expiry + " UTC"; wrap: word-wrap; }
         Btn {
             text: @tr("My invitations");
-            min-width: 0px;
             enabled: !Glaux.busy;
             clicked => {
                 root.listing-invitations = !root.listing-invitations;
@@ -3015,7 +3035,7 @@ component GlauxSheet inherits Sheet {
             if Glaux.invitations.length == 0 && !Glaux.busy: Muted { text: @tr("No invitations to show."); wrap: word-wrap; }
             for item in Glaux.invitations: Muted { text: item; wrap: word-wrap; }
         }
-        Btn { text: @tr("Next: contact’s invitation"); min-width: 0px; clicked => { root.step = 3; } }
+        Btn { text: @tr("Next: contact’s invitation"); clicked => { root.step = 3; } }
     }
     if root.step == 3: VerticalLayout {
         spacing: 10px;
@@ -3036,7 +3056,6 @@ component GlauxSheet inherits Sheet {
         }
         if root.reviewed: Btn { text: @tr("Save GlauxMail contact"); clicked => { if (!Glaux.busy) { Glaux.add(root.peer-invite, root.peer-name); } } }
     }
-    if Glaux.feedback != "": Muted { text: Glaux.feedback; wrap: word-wrap; }
 }
 
 component ContactsSheet inherits Sheet {
@@ -3133,7 +3152,7 @@ component ContactsSheet inherits Sheet {
         HorizontalLayout {
             spacing: 8px;
             Btn {
-                kind: primary; busy: root.book-busy; busy-text: @tr("Saving…"); text: @tr("Save to a file…"); horizontal-stretch: 1;
+                kind: primary; busy: root.book-busy; busy-text: @tr("Saving…"); text: @tr("Save to a file"); horizontal-stretch: 1;
                 clicked => { if (!root.book-busy) { root.export-book(root.book-messages, root.book-self, root.book-password); root.book-password = ""; } }
             }
             Btn { text: @tr("Cancel"); horizontal-stretch: 0; clicked => { root.book-mode = 0; root.book-password = ""; } }
@@ -3159,8 +3178,8 @@ component ContactsSheet inherits Sheet {
     HorizontalLayout {
         spacing: 8px;
         alignment: start;
-        Btn { text: @tr("Save the book…"); clicked => { root.book-mode = root.book-mode == 1 ? 0 : 1; } }
-        Btn { text: @tr("Bring a book…"); clicked => { root.book-mode = root.book-mode == 2 ? 0 : 2; } }
+        Btn { text: @tr("Save the book"); clicked => { root.book-mode = root.book-mode == 1 ? 0 : 1; } }
+        Btn { text: @tr("Bring a book"); clicked => { root.book-mode = root.book-mode == 2 ? 0 : 2; } }
     }
     HorizontalLayout {
         spacing: 8px;
@@ -3283,15 +3302,13 @@ component LinkCard inherits Card {
             if root.tor-on: Btn {
                 size: S;
                 text: @tr("Tor bridges");
-                leading-icon: root.show-action-icons ? Icons.bridge : "";
-                min-width: 0px; preferred-width: 1px; horizontal-stretch: 1;
+                leading-icon: root.show-action-icons ? Icons.bridge : ""; preferred-width: 1px; horizontal-stretch: 1;
                 clicked => { root.bridges(); }
             }
             Btn {
                 size: S;
                 text: @tr("Nostr relays");
-                leading-icon: root.show-action-icons ? Icons.relay : "";
-                min-width: 0px; preferred-width: 1px; horizontal-stretch: 1;
+                leading-icon: root.show-action-icons ? Icons.relay : ""; preferred-width: 1px; horizontal-stretch: 1;
                 clicked => { root.relays(); }
             }
         }
@@ -3843,6 +3860,8 @@ component Dashboard inherits Rectangle {
                                     show-contact-card => { root.open(23); }
                                     network-settings => { root.tor-options(); }
                                     connection => { root.link-open = true; }
+                                    with-sync-link: true;
+                                    open-sync => { root.open(15); }
                                     set-auto(v) => { root.set-auto(v); }
                                 }
                                 RecentContacts {
@@ -4047,7 +4066,7 @@ component Dashboard inherits Rectangle {
                 if Device.phone && root.phone-tab == 0: HorizontalLayout {
                     spacing: 4px;
                     Btn { kind: text; size: S; text: @tr("Sync details"); horizontal-stretch: 1; clicked => { root.open(15); } }
-                    Btn { kind: text; size: S; text: @tr("Find my outputs"); horizontal-stretch: 1; clicked => { root.open(22); } }
+                    Btn { kind: text; size: S; text: @tr("Find coins"); horizontal-stretch: 1; clicked => { root.open(22); } }
                 }
                 if Device.phone && root.phone-tab == 0: HorizontalLayout {
                     spacing: 8px;
@@ -5177,9 +5196,9 @@ export component App inherits Window {
             HorizontalLayout {
                 spacing: 8px;
                 alignment: start;
-                if Glaux.enabled: Btn { kind: primary; text: @tr("Send invitation"); min-width: 0px; enabled: Glaux.advertise != "" && !Glaux.busy; clicked => { Glaux.channel-send(); } }
-                if !Glaux.enabled: Btn { kind: primary; text: @tr("GlauxMail settings"); min-width: 0px; clicked => { Glaux.channel-ask = false; Glaux.open(); } }
-                Btn { text: @tr("Cancel"); min-width: 0px; clicked => { Glaux.channel-ask = false; } }
+                if Glaux.enabled: Btn { kind: primary; text: @tr("Send invitation"); enabled: Glaux.advertise != "" && !Glaux.busy; clicked => { Glaux.channel-send(); } }
+                if !Glaux.enabled: Btn { kind: primary; text: @tr("GlauxMail settings"); clicked => { Glaux.channel-ask = false; Glaux.open(); } }
+                Btn { text: @tr("Cancel"); clicked => { Glaux.channel-ask = false; } }
             }
         }
         if (root.page == 1 || root.page == 4) && root.sheet == 0 && Glaux.offer-invite != "": Sheet {
@@ -5206,8 +5225,8 @@ export component App inherits Window {
             HorizontalLayout {
                 spacing: 8px;
                 alignment: start;
-                Btn { kind: primary; text: @tr("Accept"); min-width: 0px; enabled: Glaux.offer-endpoint != "" && !Glaux.busy; clicked => { Glaux.offer-accept(Glaux.offer-reply && Glaux.enabled && Glaux.advertise != ""); } }
-                Btn { text: @tr("Not now"); min-width: 0px; clicked => { Glaux.offer-invite = ""; } }
+                Btn { kind: primary; text: @tr("Accept"); enabled: Glaux.offer-endpoint != "" && !Glaux.busy; clicked => { Glaux.offer-accept(Glaux.offer-reply && Glaux.enabled && Glaux.advertise != ""); } }
+                Btn { text: @tr("Not now"); clicked => { Glaux.offer-invite = ""; } }
             }
         }
         if root.page == 1 && root.sheet == 19: problems-sheet := Sheet {
@@ -5831,9 +5850,10 @@ export component App inherits Window {
             }
         }
         // 0.5.1G: with the modules in a window of their own, the exchange's windows are there
-        if root.page == 1 && !Marketplace.apart-open && Marketplace.exchange-enabled && Marketplace.exchange-open: ExchangeSheet { wallet: root.balance; }
-        if root.page == 1 && !Marketplace.apart-open && Marketplace.exchange-enabled && Marketplace.explain-open: ExchangeExplanationSheet {}
-        if root.page == 1 && !Marketplace.apart-open && Marketplace.exchange-enabled && Marketplace.login-open && !Marketplace.signed-in: ExchangeLoginSheet {}
+        // 0.5.2: the board's window of its own has no exchange: its sheets are here
+        if root.page == 1 && Marketplace.exchange-enabled && Marketplace.exchange-open: ExchangeSheet { wallet: root.balance; }
+        if root.page == 1 && Marketplace.exchange-enabled && Marketplace.explain-open: ExchangeExplanationSheet {}
+        if root.page == 1 && Marketplace.exchange-enabled && Marketplace.login-open && !Marketplace.signed-in: ExchangeLoginSheet {}
         // with the modules in a window of their own, the board's sheets are there
         if root.page == 1 && !Marketplace.apart-open && Marketplace.board-enabled && Marketplace.compose: BoardCompose {}
         if root.page == 1 && root.sheet == 0 && !Marketplace.apart-open && Marketplace.board-enabled && Marketplace.detail-id != "" && Marketplace.thread-listing == "": BoardListingSheet {}
@@ -5843,7 +5863,7 @@ export component App inherits Window {
         if root.page == 1 && !Marketplace.apart-open && Marketplace.glaux-confirm: GlauxOfferConfirmation {}
         if root.sheet == 0 && Marketplace.people-offer && Marketplace.board-available && !Marketplace.compose && Marketplace.consent == 0: PeopleOffer {}
         if root.page == 1 && !Marketplace.apart-open && Marketplace.pending-action != "": BoardActionConfirmation {}
-        if root.page == 1 && !Marketplace.apart-open && Marketplace.consent != 0: ModuleConsent {}
+        if root.page == 1 && Marketplace.consent != 0 && (!Marketplace.apart-open || Marketplace.consent == 2 || Marketplace.consent == 4): ModuleConsent {}
         if root.page == 1 && WalletGuideData.open: WalletGuide {
             nostr-available: root.nostr-on;
             // 0.5.1: a topic of Help takes the owner to its place

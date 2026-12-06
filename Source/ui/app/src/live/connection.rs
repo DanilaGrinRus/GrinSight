@@ -15,6 +15,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, RwLock};
 use std::time::{Duration, Instant};
 
+/// What an empty relay field means: the relays the host uses by default.
+const DEFAULT_RELAYS: [&str; 3] = ["wss://relay.floonet.dev", "wss://relay.damus.io", "wss://nos.lol"];
+
 const MAX_PEERS: usize = 32;
 const MAX_PEER_BYTES: usize = 512;
 const MAX_PEER_INPUT: usize = MAX_PEERS * (MAX_PEER_BYTES + 2);
@@ -171,7 +174,9 @@ impl HostStatus {
                 for key in ["relay", "chat_relay"] {
                     let list = relay(key)?;
                     for url in list.split([',', '\n']).map(str::trim)
-                        .filter(|url| !url.is_empty()).chain(list.trim().is_empty().then_some(crate::DEFAULT_RELAY))
+                        .filter(|url| !url.is_empty())
+                        // empty: the relays the wallet uses by default (paycore host DEFAULT_RELAYS)
+                        .chain(DEFAULT_RELAYS.iter().copied().filter(|_| list.trim().is_empty()))
                     {
                         if !relays.iter().any(|seen| seen == url) {
                             relays.push(url.to_owned());
