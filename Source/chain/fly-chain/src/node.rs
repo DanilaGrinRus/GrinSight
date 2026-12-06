@@ -52,6 +52,12 @@ pub const TARGET_PEERS: usize = 3;
 /// run of blocks, the old outputs. A node is asked no faster for it -
 /// there are more nodes to ask.
 pub const BULK_PEERS: usize = 8;
+/// 0.5.2: peers kept connected while the blocks catch up with the tip, on
+/// a computer. That stage was measured to wait on the nodes, not on the
+/// processor, and went about twice as fast with sixteen; the owner chose
+/// twelve. The archive did not go faster with more peers and the search for
+/// old outputs did not either, so those keep to [`BULK_PEERS`]; so does a phone.
+pub const BLOCK_PEERS: usize = if cfg!(target_os = "android") { 8 } else { 12 };
 /// Most addresses remembered from names and arguments.
 pub(crate) const MAX_CANDIDATES: usize = 64;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(8);
@@ -1713,7 +1719,9 @@ impl Node {
         let collecting = self.fetch.as_ref().is_some_and(|fetch| !fetch.complete());
         let tip = self.chain.tip().height;
         let behind = self.follow.as_ref().is_some_and(|follow| follow.header().height.saturating_add(crate::follow::WINDOW) < tip);
-        if collecting || behind || self.old.wanted(now) || self.history_kernels.active(now) || self.transfer_run.is_some() {
+        if behind {
+            BLOCK_PEERS
+        } else if collecting || self.old.wanted(now) || self.history_kernels.active(now) || self.transfer_run.is_some() {
             BULK_PEERS
         } else {
             TARGET_PEERS
@@ -1776,6 +1784,8 @@ impl Node {
             return;
         }
         let mut able = self.able(now);
+        // the peers the blocks were caught up with stay connected: the search keeps to its eight
+        able.truncate(BULK_PEERS);
         able.retain(|addr|self.bulk_available(*addr,now));
         let mut failed = Vec::new();
         for (addr, block, id) in self.old.plan(now, &able) {

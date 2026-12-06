@@ -89,6 +89,11 @@ struct Trial {
     /// How many nodes to try segments of other heights on.
     nodes: usize,
     traffic: bool,
+    /// 0.5.2, for measurements: start the way the wallet's process does
+    /// (the ZeroRisk receipt, the wallet's choice of the starting point).
+    wallet: bool,
+    /// And fetch headers, state and blocks through Tor, as a wallet set so.
+    tor: bool,
     /// For a trial of collecting the state anew: how many blocks the
     /// archive header must be above the state, and the run goes on until
     /// the new state is in use.
@@ -100,6 +105,7 @@ fn trial_args(args: &[String]) -> Result<Trial, String> {
     #[cfg(feature = "header-proofs-probe")]
     let (mut rounds, mut sample) = (5u32, 0usize);
     let mut traffic = false;
+    let (mut wallet, mut tor) = (false, false);
     let mut roll_after = None;
     let mut it = args.iter();
     while let Some(name) = it.next() {
@@ -118,6 +124,9 @@ fn trial_args(args: &[String]) -> Result<Trial, String> {
             "--seconds" => seconds = value.parse().map_err(|_| "--seconds is a number".to_string())?,
             "--traffic" if value == "on" => traffic = true,
             "--traffic" if value == "off" => traffic = false,
+            "--as" if value == "wallet" => wallet = true,
+            "--sync" if value == "tor" => (wallet, tor) = (true, true),
+            "--sync" if value == "direct" => tor = false,
             "--roll-after" => roll_after = Some(value.parse().ok().filter(|n| *n > 0).ok_or("--roll-after is a number of blocks")?),
             "--steady" => steady = value.parse().map_err(|_| "--steady is a number".to_string())?,
             "--nodes" => nodes = value.parse().ok().filter(|n| (1..=8).contains(n)).ok_or("--nodes is a number from 1 to 8")?,
@@ -140,6 +149,8 @@ fn trial_args(args: &[String]) -> Result<Trial, String> {
         sample,
         nodes,
         traffic,
+        wallet,
+        tor,
         roll_after,
     })
 }
@@ -184,7 +195,13 @@ fn run_trial(args: &[String], goal: Goal) -> ExitCode {
     };
     let stop = Arc::new(AtomicBool::new(false));
     let genesis = trial.net.genesis_hash();
-    let (view, events, handle) = match fly_chain::start(trial.net, genesis, trial.data.clone(), trial.peers.clone(), fly_chain::Sending { roll_after: trial.roll_after, ..Default::default() }, stop.clone()) {
+    let sending = fly_chain::Sending { roll_after: trial.roll_after, sync_over_tor: trial.tor, ..Default::default() };
+    let started = if trial.wallet {
+        fly_chain::start_wallet(trial.net, genesis, trial.data.clone(), trial.peers.clone(), sending, None, stop.clone())
+    } else {
+        fly_chain::start(trial.net, genesis, trial.data.clone(), trial.peers.clone(), sending, stop.clone())
+    };
+    let (view, events, handle) = match started {
         Ok(started) => started,
         Err(why) => {
             eprintln!("fly-chain: {why}");
