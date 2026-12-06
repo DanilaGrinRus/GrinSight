@@ -19,7 +19,8 @@ chrono = { version = "0.4", optional = true }
 testkit = ["dep:chrono"]
 # The proof of the history before the starting point of mainnet
 # (points/main.history, about 8 MB) is compiled in and checked when the chain
-# is opened. Every product build of 0.4.6 has it (through fly-chain).
+# is opened. Product builds carried it from 0.4.6 to 0.5.1; from 0.5.2 it is
+# built only on request, for its tests and for making points/main.hints.
 history-proof = []
 
 [dev-dependencies]
@@ -28,6 +29,11 @@ getrandom = "0.2"
 [[test]]
 name = "headers"
 required-features = ["testkit"]
+
+# Makes points/main.hints from the proof of history (tools-release/make-genesis-hints.ps1).
+[[example]]
+name = "make_hints"
+required-features = ["history-proof"]
 
 [[example]]
 name = "genesis_bench"

@@ -2,7 +2,7 @@
 //! the verifier, which reads finished ranges in height order like any peer batch.
 use super::{peers::Pool, read_frame, write_frame};
 use crate::probe::{Session, Traffic};
-use fly_chain_headers::{baked_point, checkpoint, hash_bytes, proof, Net, MAX_HEADER_LEN};
+use fly_chain_headers::{baked_point, checkpoint, hash_bytes, hints, Net, MAX_HEADER_LEN};
 use grin_core::core::BlockHeader;
 use std::{
     collections::{HashMap, VecDeque},
@@ -78,27 +78,21 @@ impl Span {
     }
 }
 
+/// The parts of the way from genesis to the built-in point. 0.5.2: the
+/// heights and hashes come from a small file of their own instead of the
+/// sampled proof of history; they still prove nothing.
 fn baked_hints(net: Net) -> Option<Vec<Hint>> {
-    if net != Net::Main {
-        return None;
-    }
     let start = checkpoint::check(baked_point(net)?.record, net).ok()?;
-    let samples = proof::read(proof::baked_history(net)?, net)?;
     let end = Hint {
         height: start.height(),
         hash: start.hash(),
     };
-    if Hint::from(&samples.point) != end || samples.answers.len() != 420 {
-        return None;
-    }
-    let mut hints = Vec::with_capacity(421);
+    let mut hints: Vec<Hint> = hints::read(hints::baked(net)?)?
+        .into_iter()
+        .filter(|(height, _)| *height > 0 && *height < end.height)
+        .map(|(height, hash)| Hint { height, hash })
+        .collect();
     hints.push(end);
-    for sample in samples.answers {
-        let header = sample.run.last()?;
-        if header.height > 0 && header.height < end.height {
-            hints.push(Hint::from(header));
-        }
-    }
     Some(hints)
 }
 

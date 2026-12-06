@@ -28,6 +28,8 @@ pub(crate) struct Summary {
 pub(super) enum Kind {
     Sampled,
     Extended,
+    /// 0.5.2: the ZeroRisk receipt itself, a `.gspoint` file
+    Gspoint,
 }
 
 impl Kind {
@@ -35,6 +37,7 @@ impl Kind {
         match value {
             "sampled" => Some(Self::Sampled),
             "extended" => Some(Self::Extended),
+            "gspoint" => Some(Self::Gspoint),
             _ => None,
         }
     }
@@ -48,6 +51,7 @@ impl Kind {
                 "Extension of the starting point",
                 "Продолжение стартовой точки",
             ),
+            Self::Gspoint => tr("ZeroRisk point", "Точка ZeroRisk"),
         }
     }
 }

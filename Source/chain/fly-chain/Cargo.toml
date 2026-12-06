@@ -37,9 +37,11 @@ fly-update = { path = "../../update" }
 fly-web-dial = { path = "../../web/dial" }
 
 [features]
-# From 0.4.6 every product build carries the proof of history (the decision
-# of 26.11: one build, on the proof).
-default = ["history-proof"]
+# 0.5.2: the sampled proof of history (GSHP1, 8.3 MB) is no longer part of a
+# product build. The wallet's tip is gated by the ZeroRisk receipt; the start
+# from genesis is split by points/main.hints. From 0.4.6 to 0.5.1 the proof
+# was compiled in by default.
+default = []
 # Lets the program run on the network of automated tests, with a starting
 # point read from a file in its data directory. Never part of a product build.
 test-net = []

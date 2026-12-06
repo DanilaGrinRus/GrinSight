@@ -2,6 +2,9 @@
 //! keeps the proof of the program's point; a chain that began at a point the
 //! proof does not reach makes none. Real mainnet headers 4,115,500-4,115,600
 //! (`chain/headers/tests/mainnet/after-main-point.bin`).
+// 0.5.2: a product build carries no proof of history; the rule is kept for a
+// build made with it.
+#![cfg(feature = "history-proof")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing, clippy::arithmetic_side_effects, clippy::panic)]
 use fly_chain_headers::chain::HeaderChain;
 use fly_chain_headers::{baked_point, read_header, Net};

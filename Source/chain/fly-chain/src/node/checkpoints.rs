@@ -119,6 +119,55 @@ impl Node {
         }
     }
 
+    /// The height of the receipt the ZeroRisk anchor rests on and the time
+    /// of its header, where this chain keeps that header.
+    fn receipt_point(&self) -> Option<(u64, Option<u64>)> {
+        #[cfg(not(target_os = "emscripten"))]
+        if let Some(anchor) = self.gpu_point.anchor() {
+            let height = anchor.point().endpoint().height();
+            let start = self.chain.start();
+            let stamp = |h: &grin_core::core::BlockHeader| u64::try_from(h.timestamp.timestamp()).ok();
+            let created = if height == start.height() {
+                stamp(&start.anchor)
+            } else {
+                self.chain.header_at(height).ok().flatten().as_ref().and_then(stamp)
+            };
+            return Some((height, created));
+        }
+        None
+    }
+
+    /// 0.5.2: the active `.gspoint` goes out as it is kept. It verifies
+    /// itself where it is opened, so nothing of this chain is added to it.
+    fn export_receipt(
+        &self,
+        destination: &Path,
+        before_publish: impl FnOnce() -> io::Result<()>,
+    ) -> Result<Value, String> {
+        #[cfg(not(target_os = "emscripten"))]
+        if let Some(anchor) = self.gpu_point.anchor() {
+            let write = || -> io::Result<Value> {
+                let folder = destination.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+                if folder.canonicalize()?.starts_with(self.profile_root.canonicalize()?) {
+                    return Err(io::Error::new(io::ErrorKind::InvalidInput, "choose a destination outside the wallet chain directory"));
+                }
+                let bytes = anchor.stored_point()?;
+                let endpoint = anchor.point().endpoint();
+                let hash: String = endpoint.header_hash().iter().map(|b| format!("{b:02x}")).collect();
+                let mut staged = tempfile::NamedTempFile::new_in(folder)?;
+                io::Write::write_all(&mut staged, &bytes)?;
+                staged.as_file().sync_all()?;
+                before_publish()?;
+                staged.persist_noclobber(destination).map_err(|e| e.error)?;
+                fly_chain_headers::chain::sync_directory(folder)?;
+                Ok(json!({"kind":"gspoint","height":endpoint.height(),"hash":hash,"bytes":bytes.len()}))
+            };
+            return write().map_err(|e| e.to_string());
+        }
+        let _ = (destination, before_publish);
+        Err("no ZeroRisk point to export".into())
+    }
+
     fn export_status(&self) -> Result<Value, String> {
         let chain = &self.chain;
         let archive = archive_height(chain.tip().height);
@@ -137,6 +186,9 @@ impl Node {
                 "sampled",
                 reason,
             )
+        } else if let Some((height, created)) = self.receipt_point() {
+            // 0.5.2: the point for comparison is the ZeroRisk receipt itself
+            (Some(height), created, "gspoint", (!selected).then_some("unconfirmed"))
         } else {
             let reason = if !bootstrap::extension_proof_available(
                 chain.net(),
@@ -261,6 +313,7 @@ impl Node {
             Some("export") => {
                 let destination = checkpoint_path(data, "file_path")?;
                 if !self.point.autonomous()
+                    && self.receipt_point().is_none()
                     && !bootstrap::extension_proof_available(net, &self.profile_root, self.point)
                 {
                     return Err("no GSHP1 history proof for the active starting point".into());
@@ -280,6 +333,9 @@ impl Node {
                         Err(io::Error::other(crate::feed::POINT_UNSELECTED))
                     }
                 };
+                if !self.point.autonomous() && self.receipt_point().is_some() {
+                    return self.export_receipt(destination, before_publish).map(|v| v.to_string());
+                }
                 let published = if self.point.autonomous() {
                     bootstrap::pack_genesis_on(
                         net,

@@ -6873,3 +6873,7 @@ msgstr "3 · 相手"
 
 msgid "People"
 msgstr "人々"
+
+#. runtime
+msgid "ZeroRisk point"
+msgstr "ZeroRiskポイント"

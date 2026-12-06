@@ -6873,3 +6873,7 @@ msgstr "3 · 对方"
 
 msgid "People"
 msgstr "联系人"
+
+#. runtime
+msgid "ZeroRisk point"
+msgstr "ZeroRisk 起点"

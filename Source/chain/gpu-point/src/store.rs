@@ -13,7 +13,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const SLOTS: [&str; 2] = ["point-a.gspoint", "point-b.gspoint"];
+pub(crate) const SLOTS: [&str; 2] = ["point-a.gspoint", "point-b.gspoint"];
 const ANCHORS: [&str; 2] = ["anchor-a.log", "anchor-b.log"];
 const NEXT_ANCHORS: [&str; 2] = ["anchor-a-next.log", "anchor-b-next.log"];
 
@@ -64,7 +64,7 @@ pub(crate) fn redirected(metadata: &Metadata) -> bool {
     metadata.file_type().is_symlink()
 }
 
-fn read_slot(path: &Path) -> io::Result<Vec<u8>> {
+pub(crate) fn read_slot(path: &Path) -> io::Result<Vec<u8>> {
     let metadata = fs::symlink_metadata(path)?;
     if !metadata.is_file() || redirected(&metadata) {
         return Err(bad("GPU point path is not a regular file"));
@@ -79,7 +79,7 @@ fn read_slot(path: &Path) -> io::Result<Vec<u8>> {
     Ok(result)
 }
 
-fn equal_point(a: &VerifiedPoint, b: &VerifiedPoint) -> bool {
+pub(crate) fn equal_point(a: &VerifiedPoint, b: &VerifiedPoint) -> bool {
     let a = a.endpoint();
     let b = b.endpoint();
     a.height() == b.height()
