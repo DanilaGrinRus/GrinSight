@@ -1,3 +1,11 @@
+# GrinSight 0.5.2
+
+Deposits and withdrawals on OrkoSwap from a small window of the main screen, with shares and "Deposit all"; the buttons no longer vanish, and a request made while the exchange is busy goes at the first chance. A tidier terminal with a list of deposits and withdrawals and a Direct connection for the exchange alone. An address book on the board; a direct GlauxMail channel from a conversation; contact books saved with their conversations. Twelve peers while the blocks catch up; the search for old money skips empty stretches; the sampled history proof (GSHP1) left the program.
+
+[Release notes](RELEASE-0.5.2.md) · [Security check](RELEASE-0.5.2-SECURITY.md)
+
+---
+
 # GrinSight 0.5.1G
 
 A new Mainnet wallet starts at point 4,134,220. The whole header history to it is covered by a RISC Zero proof, which the wallet checks itself. Added: WebTunnel bridges, bridges on macOS (Apple silicon only), a card for every payment with its kernel ID, a separate "Board and exchange" window, entering the 24 words in cells, and Logs in Problems.

@@ -86,7 +86,7 @@
 
 Не проверено: независимого криптографического аудита человеком пока не было; мосты Tor на настоящем телефоне ARM64; GlauxMail между двумя настоящими сетями.
 
-[Как это работает](Documents/HOW_IT_WORKS_RU.md) · [Математика](Documents/MATHEMATICS_RU.md) · [RFC: доказательство истории, grin-rfcs #95](https://github.com/mimblewimble/grin-rfcs/pull/95) · [Приёмка и замеры 0.4.7A](Documents/BOOTSTRAP-0.4.7A-ACCEPT.md) · [Разбор безопасности 0.4.7A](Documents/RELEASE-0.4.7A-SECURITY.md)
+[Как это работает](Documents/HOW_IT_WORKS_RU.md) · [Математика](Documents/MATHEMATICS_RU.md) · [RFC: доказательство истории, grin-rfcs #95](https://github.com/mimblewimble/grin-rfcs/pull/95) · [Приёмка и замеры 0.4.7A](Documents/BOOTSTRAP-0.4.7A-ACCEPT.md) · [Проверка безопасности 0.5.2](Documents/RELEASE-0.5.2-SECURITY.md) · [Разбор безопасности 0.4.7A](Documents/RELEASE-0.4.7A-SECURITY.md)
 
 ## Лицензия
 
