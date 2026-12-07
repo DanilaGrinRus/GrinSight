@@ -7007,9 +7007,6 @@ msgstr "Paiements entrants"
 msgid "All ({})"
 msgstr "Tout ({})"
 
-msgid "Nothing incoming. Payments from contacts and requests to accept a payment appear here."
-msgstr "Rien en entrée. Les paiements des contacts et les demandes d’acceptation de paiement apparaissent ici."
-
 msgid "Replies to your listings: {}"
 msgstr "Réponses à vos annonces : {}"
 
@@ -7111,3 +7108,42 @@ msgstr "Après une restauration par les mots : le portefeuille demande la copie 
 #. runtime
 msgid "Replacing the copy on the relays with an empty one…"
 msgstr "Remplacement de la copie sur les relais par une copie vide…"
+
+msgid "Pay…"
+msgstr "Payer…"
+
+msgid "Send the request"
+msgstr "Envoyer la demande"
+
+msgid "The request goes into your conversation with {}. They see the amount and pay it or decline; you can cancel it until it is paid."
+msgstr "La demande arrive dans votre conversation avec {}. Le contact voit le montant et paie ou refuse ; vous pouvez l'annuler tant qu'elle n'est pas payée."
+
+#. runtime
+msgid "paid"
+msgstr "payée"
+
+#. runtime
+msgid "declined"
+msgstr "refusée"
+
+#. runtime
+msgid "waiting for payment"
+msgstr "en attente de paiement"
+
+#. runtime
+msgid "You asked for {} GRIN"
+msgstr "Vous avez demandé {} GRIN"
+
+#. runtime
+msgid "Asks you for {} GRIN"
+msgstr "Vous demande {} GRIN"
+
+msgid "Notifications"
+msgstr "Notifications"
+
+msgid "No notifications. Payments from contacts and their steps, requests for payment and replies to listings appear here."
+msgstr "Aucune notification. Les paiements des contacts et leurs étapes, les demandes de paiement et les réponses aux annonces apparaissent ici."
+
+#. runtime
+msgid "The invoice as you issued it. Pass it to whoever pays you and paste their answer below; or cancel it in the payments while it is not paid."
+msgstr "La facture telle que vous l'avez émise. Transmettez-la à celui qui paie et collez sa réponse ci-dessous ; ou annulez-la dans les paiements tant qu'elle n'est pas payée."

@@ -1176,6 +1176,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                             "reply_kept": self.core.incoming_reply(&id).is_some(),
                             // K200: the sender's text is kept and can be shown again
                             "request_kept": request.is_some(),
+                            // 0.5.2B: an invoice issued here, whose text can be shown again
+                            "invoice": self.core.issued_invoice(&id).is_some(),
                         })
                     })
                     .collect();
@@ -1992,6 +1994,11 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 let now = self.ports.clock.confirmed_time();
                 let (id, i1) = self.core.invoice_issue(amount, now)?;
                 Ok(json!({ "slate_id": hex(&id), "slate": self.slate_out(&i1)? }))
+            }
+            "paycore.invoice.text" => {
+                let id = p.bytes::<16>("slate_id")?;
+                let i1 = self.core.issued_invoice(&id).ok_or(CoreError::NotFound)?;
+                Ok(json!({ "slate": self.slate_out(&i1)? }))
             }
             "paycore.invoice.finalize" => {
                 let id = p.bytes::<16>("slate_id")?;

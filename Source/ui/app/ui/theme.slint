@@ -120,6 +120,8 @@ export global InvoiceFor {
     in-out property <string> name;
     in-out property <string> contact-key;
     in-out property <string> address;
+    // 0.5.2B: the contact can be asked in the conversation
+    in-out property <bool> by-chat;
     callback choose-current();
     callback issue(string);
 }

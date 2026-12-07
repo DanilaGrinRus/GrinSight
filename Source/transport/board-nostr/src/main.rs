@@ -66,6 +66,9 @@ struct Board {
     /// that does not answer in time keeps its listings for an hour, so one
     /// quick relay with few listings does not empty the board.
     answers: BTreeMap<(bool, RelayUrl), (Instant, Vec<Event>)>,
+    /// 0.5.2B: published events some relays have not yet taken: sent again
+    /// to those relays, more rarely each time, while the process runs.
+    resend: Vec<Resend>,
     delivered: BTreeSet<String>,
     inbox_before: BTreeMap<PublicKey, u64>,
     /// 0.5.2B: the copy of the contact book goes on a client of its own,
@@ -183,7 +186,7 @@ impl Board {
         let now = Instant::now();
         Ok(Self {
             config, read, interact, record, coordinate, pages: Vec::new(),
-            page_others: false, answers: BTreeMap::new(), delivered: BTreeSet::new(), inbox_before:BTreeMap::new(),
+            page_others: false, answers: BTreeMap::new(), resend: Vec::new(), delivered: BTreeSet::new(), inbox_before:BTreeMap::new(),
             tor, relays, backup: None,
             last_record_lookup: now.checked_sub(Duration::from_secs(600)).unwrap_or(now),
         })
@@ -239,6 +242,7 @@ impl Board {
 
     async fn feed(&mut self, others: bool, offset: Option<usize>) -> Response {
         if offset.is_none() {
+            self.resend_due().await;
             self.refresh_record().await;
             let now = Timestamp::now().as_secs();
             let filter = feed_filter(&self.config.route, &self.coordinate, others, now);
@@ -296,13 +300,54 @@ impl Board {
             None
         };
         self.interact.connect().await;
-        self.interact.wait_for_connection(LOOK_BUDGET).await;
+        // over Tor a circuit to each relay takes a while: a listing sent when
+        // only the first relay is up would reach only the readers of that one
+        let wait = match self.config.route { Route::Tor { .. } => FEED_BUDGET_TOR, Route::Direct => LOOK_BUDGET };
+        self.interact.wait_for_connection(wait).await;
         let deletion = match deletion {
-            Some(event) => Some(send(&self.interact, &event).await),
+            Some(event) => Some(self.send_everywhere(event).await),
             None => None,
         };
-        let status = send(&self.interact, &event).await;
+        let status = self.send_everywhere(event).await;
         Response::Published { status, deletion, listing: view }
+    }
+
+    /// 0.5.2B: sends to every relay; those that did not take the event are
+    /// tried again later. Accepted when at least one relay took it.
+    async fn send_everywhere(&mut self, event: Event) -> Delivery {
+        let relays: BTreeSet<RelayUrl> = self.interact.relays().await.into_keys().collect();
+        let taken = send_output(&self.interact, &event).await;
+        let status = if taken.is_empty() { Delivery::Unknown } else { Delivery::Accepted };
+        if taken.len() < relays.len() {
+            self.resend.retain(|item| item.event.id != event.id);
+            let now = Instant::now();
+            self.resend.push(Resend { event, taken, tries: 0, next: now.checked_add(RESEND_FIRST).unwrap_or(now) });
+            self.resend.truncate(MAX_RESEND);
+        }
+        status
+    }
+
+    /// 0.5.2B: one more try for published events some relays lack.
+    async fn resend_due(&mut self) {
+        let now = Instant::now();
+        if !self.resend.iter().any(|item| item.next <= now) { return; }
+        let relays: BTreeSet<RelayUrl> = self.interact.relays().await.into_keys().collect();
+        self.interact.connect().await;
+        let mut kept = Vec::new();
+        for mut item in std::mem::take(&mut self.resend) {
+            if item.next <= now {
+                let missing: Vec<RelayUrl> = relays.difference(&item.taken).cloned().collect();
+                if let Ok(Ok(output)) = tokio::time::timeout(WRITE_BUDGET, self.interact.send_event_to(missing, &item.event)).await {
+                    if output.val == item.event.id { item.taken.extend(output.success); }
+                }
+                item.tries = item.tries.saturating_add(1);
+                let later = RESEND_FIRST.checked_mul(u32::from(item.tries).saturating_add(1)).unwrap_or(RESEND_FIRST);
+                let time = Instant::now();
+                item.next = time.checked_add(later).unwrap_or(time);
+            }
+            if item.tries < RESEND_TRIES && relays.difference(&item.taken).next().is_some() { kept.push(item); }
+        }
+        self.resend = kept;
     }
 
     async fn prepare_reply(key: Key, recipient: String, listing: String, message: Message, ticket: String) -> Response {
@@ -612,6 +657,26 @@ fn valid_message(message: &Message) -> bool {
         MessageKind::GlauxOffer => fly_paycore_board_pipe::board_invite_format(&message.text),
     }
 }
+
+/// 0.5.2B: the relays that took an event.
+async fn send_output(client: &Client, event: &Event) -> BTreeSet<RelayUrl> {
+    match tokio::time::timeout(WRITE_BUDGET, client.send_event(event)).await {
+        Ok(Ok(output)) if output.val == event.id => output.success.into_iter().collect(),
+        _ => BTreeSet::new(),
+    }
+}
+
+/// 0.5.2B: a published event, the relays that took it, and its next try.
+struct Resend {
+    event: Event,
+    taken: BTreeSet<RelayUrl>,
+    tries: u8,
+    next: Instant,
+}
+
+const RESEND_FIRST: Duration = Duration::from_secs(120);
+const RESEND_TRIES: u8 = 8;
+const MAX_RESEND: usize = 32;
 
 async fn send(client: &Client, event: &Event) -> Delivery {
     match tokio::time::timeout(WRITE_BUDGET, client.send_event(event)).await {

@@ -1,7 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, Back, Wallets, WalletSlot, Words, OpCancel } from "theme.slint";
 import { Card, Btn, Chip, Heading, Muted, Logo, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, MenuItem, GrinSign, BtnKind, Segmented, Segment, ToggleChip, OpCancelLine, CountBadge, Choice } from "parts.slint";
-import { ChatPage, ChatBox, ChatRead, ChatWindow, OpsPage, SecuritySheet, MessageKeySheet, PathLine, WalletPaths, WordsSheet, KeySheet, OwnSheet, TorSheet, ChatLine, OpLine, OperationGlyph, ContactCheckAction, ContactPhraseFeedback, ContactConfirmOffer } from "pages.slint";
+import { ChatPage, ChatBox, ChatRead, PayRequest, ChatWindow, OpsPage, SecuritySheet, MessageKeySheet, PathLine, WalletPaths, WordsSheet, KeySheet, OwnSheet, TorSheet, ChatLine, OpLine, OperationGlyph, ContactCheckAction, ContactPhraseFeedback, ContactConfirmOffer } from "pages.slint";
 import { NetworkTabs, AddressLine, CreatePage, RestorePage, SendSheet, SlateSheet, SignSheet, ReceiveSheet, IncomingSheet, InvoiceSheet, ReleaseSheet, ContactSheet, OutputsSheet, Sheet, TextBox, Field, QrView } from "flows.slint";
 import { ReleaseNews, ReleaseFlag, UpdatePhase, UpdateSheet, WalletActions, WalletReleaseLine } from "wallet-header.slint";
 import { WalletGuide, WalletGuideData } from "wallet-guide.slint";
@@ -19,7 +19,7 @@ import "../fonts/Inter-SemiBold.otf";
 import "../fonts/DejaVuSansMono.ttf";
 import "../fonts/DejaVuSansMono-Bold.ttf";
 
-export { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, ChatLine, OpLine, ChatWindow, ChatRead, ModulesApart, ReleaseNews, UpdatePhase, WalletGuideData }
+export { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, ChatLine, OpLine, ChatWindow, ChatRead, PayRequest, ModulesApart, ReleaseNews, UpdatePhase, WalletGuideData }
 export { ConnectionCheck, ConnectionStage, SetupStage }
 export { Wallets, WalletSlot, Words, OpCancel }
 export { ContactPayment }
@@ -2896,11 +2896,11 @@ component ConversationCard inherits Card {
                         padding: 6px;
                         MenuItem { sign: Icons.send; text: @tr("Send GRIN to the contact"); clicked => { root.pay(root.picked); } }
                         MenuItem { sign: Icons.ask; text: @tr("Ask for GRIN"); clicked => { InvoiceFor.name = root.chat-name; InvoiceFor.choose-current(); root.open(4); } }
-                        if root.current.phrase != 1: MenuItem { sign: Icons.shield; text: @tr("Compare the check code"); clicked => { menu.close(); root.compare(root.picked); } }
+                        if root.current.phrase != 1: MenuItem { sign: Icons.shield; text: @tr("Compare the check code"); clicked => { root.compare(root.picked); menu.close(); } }
                         MenuItem { sign: Icons.edit; text: @tr("Change the contact's details"); clicked => { root.edit(root.picked); } }
-                        if Glaux.available: MenuItem { sign: Icons.relay; text: @tr("Direct channel…"); clicked => { menu.close(); Glaux.channel-open(); } }
+                        if Glaux.available: MenuItem { sign: Icons.relay; text: @tr("Direct channel…"); clicked => { Glaux.channel-open(); menu.close(); } }
                         Rectangle { height: 1px; background: Theme.line; }
-                        MenuItem { sign: Icons.close; text: @tr("Clear the conversation…"); clicked => { menu.close(); root.ask-clear(root.picked); } }
+                        MenuItem { sign: Icons.close; text: @tr("Clear the conversation…"); clicked => { root.ask-clear(root.picked); menu.close(); } }
                         MenuItem { sign: Icons.trash; text: @tr("Delete the contact…"); danger: true; clicked => { root.ask-remove(root.picked); } }
                     }
                 }
@@ -3699,6 +3699,8 @@ component IncomingRow inherits Rectangle {
 component IncomingBox inherits Card {
     in property <[Waiting]> waiting;
     in property <[ContactPayment]> payments;
+    // 0.5.2B: payments shown as cards with their steps under the block
+    in property <int> shown-below;
     in property <string> note;
     callback act(int, bool);
     callback all();
@@ -3713,7 +3715,7 @@ component IncomingBox inherits Card {
         HorizontalLayout {
             spacing: 8px;
             min-height: 28px;
-            VerticalLayout { alignment: center; horizontal-stretch: 1; Heading { text: @tr("Incoming payments"); font-size: 16px; } }
+            VerticalLayout { alignment: center; horizontal-stretch: 1; Heading { text: @tr("Notifications"); font-size: 16px; } }
             if root.waiting.length > 0: VerticalLayout { alignment: center; Chip { text: root.waiting.length; fg: #141000; fill: Theme.warn; height: 22px; } }
             if root.total > 3: incoming-all := Btn { size: S; kind: text; text: @tr("All ({})", root.total); clicked => { root.all(); } }
         }
@@ -3721,8 +3723,8 @@ component IncomingBox inherits Card {
         // room for three rows, whether or not they are there
         Rectangle {
             height: 3 * 44px + 2 * 4px;
-            if root.total == 0: Muted {
-                text: @tr("Nothing incoming. Payments from contacts and requests to accept a payment appear here.");
+            if root.total == 0 && root.shown-below == 0: Muted {
+                text: @tr("No notifications. Payments from contacts and their steps, requests for payment and replies to listings appear here.");
                 font-size: 13px;
                 wrap: word-wrap;
                 horizontal-alignment: center;
@@ -4247,10 +4249,19 @@ component Dashboard inherits Rectangle {
                             // (the older looks keep it for when something comes in)
                             if Theme.instrument || root.waiting.length + root.contact-payments.length > 0: waiting-actions := IncomingBox {
                                 waiting: root.waiting;
-                                payments: root.contact-payments;
+                                // 0.5.2B: a payment to or from a contact shows its steps in a card of its own below
+                                payments: Theme.instrument ? [] : root.contact-payments;
+                                shown-below: Theme.instrument ? root.contact-payments.length : 0;
                                 note: root.wait-note;
                                 act(i, yes) => { root.act(i, yes); }
                                 all => { root.incoming-all(); }
+                            }
+                            if Theme.instrument: VerticalLayout {
+                                spacing: 8px;
+                                for payment in root.contact-payments: ContactPaymentCard {
+                                    payment: payment;
+                                    action(op, which) => { root.contact-payment-action(op, which); }
+                                }
                             }
                             if root.signed-notice != "" && root.wait-note == "": Muted { text: root.signed-notice; wrap: word-wrap; }
                             // 0.4.9A Прибор: chat, board, exchange and swaps in one block,
@@ -5554,9 +5565,9 @@ export component App inherits Window {
         if (root.page == 1 || root.page == 4) && root.sheet == 18: GlauxSheet { close => { root.sheet = 0; } }
         // 0.5.2: a direct channel offered from a conversation, and one offered to the owner
         if root.page == 1 && root.sheet == 0 && root.incoming-open: Sheet {
-            title: @tr("Incoming payments");
+            title: @tr("Notifications");
             close => { root.incoming-open = false; }
-            if root.waiting.length == 0 && root.contact-payments.length == 0: Muted { text: @tr("Nothing incoming. Payments from contacts and requests to accept a payment appear here."); wrap: word-wrap; }
+            if root.waiting.length == 0 && root.contact-payments.length == 0: Muted { text: @tr("No notifications. Payments from contacts and their steps, requests for payment and replies to listings appear here."); wrap: word-wrap; }
             if root.waiting.length > 0: WaitCard {
                 waiting: root.waiting;
                 note: root.wait-note;

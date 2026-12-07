@@ -7007,9 +7007,6 @@ msgstr "收款"
 msgid "All ({})"
 msgstr "全部 ({})"
 
-msgid "Nothing incoming. Payments from contacts and requests to accept a payment appear here."
-msgstr "暂无收款。联系人的付款和收款确认请求会显示在这里。"
-
 msgid "Replies to your listings: {}"
 msgstr "您的信息收到的回复：{}"
 
@@ -7111,3 +7108,42 @@ msgstr "用助记词恢复后：钱包通过 Tor 向中继请求副本，并提�
 #. runtime
 msgid "Replacing the copy on the relays with an empty one…"
 msgstr "正在将中继上的副本替换为空副本…"
+
+msgid "Pay…"
+msgstr "支付…"
+
+msgid "Send the request"
+msgstr "发送请求"
+
+msgid "The request goes into your conversation with {}. They see the amount and pay it or decline; you can cancel it until it is paid."
+msgstr "请求会发到你与 {} 的对话中。对方看到金额后支付或拒绝；在支付之前你可以取消请求。"
+
+#. runtime
+msgid "paid"
+msgstr "已支付"
+
+#. runtime
+msgid "declined"
+msgstr "已拒绝"
+
+#. runtime
+msgid "waiting for payment"
+msgstr "等待支付"
+
+#. runtime
+msgid "You asked for {} GRIN"
+msgstr "你请求了 {} GRIN"
+
+#. runtime
+msgid "Asks you for {} GRIN"
+msgstr "向你请求 {} GRIN"
+
+msgid "Notifications"
+msgstr "通知"
+
+msgid "No notifications. Payments from contacts and their steps, requests for payment and replies to listings appear here."
+msgstr "没有通知。联系人的付款及其步骤、付款请求和对广告的回复会显示在这里。"
+
+#. runtime
+msgid "The invoice as you issued it. Pass it to whoever pays you and paste their answer below; or cancel it in the payments while it is not paid."
+msgstr "这是你开出的账单原文。把它交给付款人，并在下方粘贴对方的回复；在支付之前也可以在交易记录中取消。"

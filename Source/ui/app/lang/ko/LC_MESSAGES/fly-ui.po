@@ -7007,9 +7007,6 @@ msgstr "받는 결제"
 msgid "All ({})"
 msgstr "전체 ({})"
 
-msgid "Nothing incoming. Payments from contacts and requests to accept a payment appear here."
-msgstr "받는 항목이 없습니다. 연락처의 결제와 결제 수락 요청이 여기에 표시됩니다."
-
 msgid "Replies to your listings: {}"
 msgstr "내 게시물에 대한 답장: {}"
 
@@ -7111,3 +7108,42 @@ msgstr "단어로 복원한 후: 지갑이 Tor를 통해 릴레이에 사본을 
 #. runtime
 msgid "Replacing the copy on the relays with an empty one…"
 msgstr "릴레이의 사본을 빈 사본으로 바꾸는 중…"
+
+msgid "Pay…"
+msgstr "결제…"
+
+msgid "Send the request"
+msgstr "요청 보내기"
+
+msgid "The request goes into your conversation with {}. They see the amount and pay it or decline; you can cancel it until it is paid."
+msgstr "요청은 {}님과의 대화로 갑니다. 상대는 금액을 보고 결제하거나 거절합니다. 결제되기 전까지 요청을 취소할 수 있습니다."
+
+#. runtime
+msgid "paid"
+msgstr "결제됨"
+
+#. runtime
+msgid "declined"
+msgstr "거절됨"
+
+#. runtime
+msgid "waiting for payment"
+msgstr "결제 대기 중"
+
+#. runtime
+msgid "You asked for {} GRIN"
+msgstr "{} GRIN을 요청했습니다"
+
+#. runtime
+msgid "Asks you for {} GRIN"
+msgstr "{} GRIN을 요청합니다"
+
+msgid "Notifications"
+msgstr "알림"
+
+msgid "No notifications. Payments from contacts and their steps, requests for payment and replies to listings appear here."
+msgstr "알림이 없습니다. 연락처의 결제와 그 단계, 결제 요청, 광고 답장이 여기에 표시됩니다."
+
+#. runtime
+msgid "The invoice as you issued it. Pass it to whoever pays you and paste their answer below; or cancel it in the payments while it is not paid."
+msgstr "발행한 그대로의 청구서입니다. 지불하는 사람에게 전달하고 답장을 아래에 붙여 넣으세요. 결제되기 전에는 결제 목록에서 취소할 수 있습니다."

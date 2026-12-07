@@ -671,6 +671,10 @@ fn payments_through_json_only() -> TestResult {
 
     // invoice: B asks for 1 grin, A pays at most 1 grin
     let inv = rpc(&mut b, "paycore.invoice.issue", json!({"amount": GRIN}))?.checked()?;
+    // 0.5.2B: the issued invoice is given again as it was, while it is open
+    let again = rpc(&mut b, "paycore.invoice.text", json!({"slate_id": (*inv.get("slate_id").checked()?)}))?.checked()?;
+    assert_eq!(again.get("slate"), inv.get("slate"));
+    assert!(rpc(&mut a, "paycore.invoice.text", json!({"slate_id": (*inv.get("slate_id").checked()?)}))?.is_err(), "only the issuer has it");
     let too_much = rpc(
         &mut a,
         "paycore.invoice.pay",

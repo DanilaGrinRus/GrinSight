@@ -7007,9 +7007,6 @@ msgstr "受信中の支払い"
 msgid "All ({})"
 msgstr "すべて ({})"
 
-msgid "Nothing incoming. Payments from contacts and requests to accept a payment appear here."
-msgstr "受信中のものはありません。連絡先からの支払いと受け取りの確認はここに表示されます。"
-
 msgid "Replies to your listings: {}"
 msgstr "あなたの出品への返信: {}"
 
@@ -7111,3 +7108,42 @@ msgstr "単語から復元した後：ウォレットが Tor 経由でリレー�
 #. runtime
 msgid "Replacing the copy on the relays with an empty one…"
 msgstr "リレー上のコピーを空のものに置き換えています…"
+
+msgid "Pay…"
+msgstr "支払う…"
+
+msgid "Send the request"
+msgstr "リクエストを送る"
+
+msgid "The request goes into your conversation with {}. They see the amount and pay it or decline; you can cancel it until it is paid."
+msgstr "リクエストは {} との会話に届きます。相手は金額を見て支払うか断ります。支払われるまではリクエストを取り消せます。"
+
+#. runtime
+msgid "paid"
+msgstr "支払い済み"
+
+#. runtime
+msgid "declined"
+msgstr "断られました"
+
+#. runtime
+msgid "waiting for payment"
+msgstr "支払い待ち"
+
+#. runtime
+msgid "You asked for {} GRIN"
+msgstr "{} GRIN をリクエストしました"
+
+#. runtime
+msgid "Asks you for {} GRIN"
+msgstr "{} GRIN を求めています"
+
+msgid "Notifications"
+msgstr "通知"
+
+msgid "No notifications. Payments from contacts and their steps, requests for payment and replies to listings appear here."
+msgstr "通知はありません。連絡先からの支払いとその段階、支払いリクエスト、広告への返信がここに表示されます。"
+
+#. runtime
+msgid "The invoice as you issued it. Pass it to whoever pays you and paste their answer below; or cancel it in the payments while it is not paid."
+msgstr "発行したままの請求書です。支払う人に渡し、その返答を下に貼り付けてください。支払われるまでは支払い一覧で取り消せます。"
