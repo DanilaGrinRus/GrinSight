@@ -390,6 +390,17 @@ pub struct Timing {
     pub events: u64,
 }
 
+/// A refusal of the key ledger: a failed random generator stays [`CoreError::Rng`].
+fn ledger_error(e: fly_paycore_keys::ledger::LedgerError) -> CoreError {
+    match e {
+        fly_paycore_keys::ledger::LedgerError::Rng => CoreError::Rng,
+        fly_paycore_keys::ledger::LedgerError::TooManyBranches => {
+            CoreError::Refused("this wallet opened the most branches it may")
+        }
+        _ => CoreError::Corrupt,
+    }
+}
+
 fn random16() -> Result<[u8; 16], CoreError> {
     let mut b = [0u8; 16];
     getrandom::getrandom(&mut b).map_err(|_| CoreError::Rng)?;
@@ -498,7 +509,8 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         };
         let recovered = opened.guard.recovery_required();
         if recovered {
-            let branch = core.st.branch.fresh_branch().map_err(|_| CoreError::Rng)?;
+            let seen = core.st.branches_on_chain();
+            let branch = core.st.branch.fresh_branch_avoiding(&seen).map_err(ledger_error)?;
             let ev = Event::Recovery { branch };
             let body = ev.encode()?;
             core.store.commit_recovery(&body)?;
@@ -1150,7 +1162,24 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             spent: a.inputs.iter().map(|c| c.0.to_vec()).collect(),
             kernels: a.kernels.iter().map(|c| c.0.to_vec()).collect(),
             v_delta: a.v_delta.clone(),
-        })
+        })?;
+        self.leave_a_branch_used_elsewhere()
+    }
+
+    /// K7 across copies of one seed. Two devices restored from the same words,
+    /// or an earlier install, draw their branches at random and may (with
+    /// probability about 2^-31 per pair) meet on one. When a verified output
+    /// shows an index of the current branch that this journal has not handed
+    /// out, the wallet moves to a new random branch that no output found on
+    /// the chain uses, before it hands out another path.
+    fn leave_a_branch_used_elsewhere(&mut self) -> Result<(), CoreError> {
+        if !self.st.current_branch_used_elsewhere() {
+            return Ok(());
+        }
+        let seen = self.st.branches_on_chain();
+        let branch = self.st.branch.fresh_branch_avoiding(&seen).map_err(ledger_error)?;
+        self.commit_sealed(Event::BranchMove { branch })?;
+        Ok(())
     }
 
     /// Undo every block above `height` (a reorg of at most [`R_UNDO`] blocks).
@@ -1257,6 +1286,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             at_hash: p.at.1.to_vec(),
             found,
         })?;
+        self.leave_a_branch_used_elsewhere()?;
         Ok(own)
     }
 

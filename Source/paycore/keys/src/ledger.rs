@@ -148,6 +148,17 @@ impl BranchState {
         random_branch(&self.branches)
     }
 
+    /// A random branch identifier that neither this journal nor any output in
+    /// `seen` (branches found on the chain for this seed) uses.
+    pub fn fresh_branch_avoiding(&self, seen: &[u32]) -> Result<u32, LedgerError> {
+        if self.branches.len() >= MAX_BRANCHES {
+            return Err(LedgerError::TooManyBranches);
+        }
+        let mut taken = self.branches.clone();
+        taken.extend_from_slice(seen);
+        random_branch(&taken)
+    }
+
     /// Record that a branch was opened (for a layer that embeds the ledger
     /// in its own frames).
     pub fn note_branch(&mut self, branch: u32) -> Result<(), LedgerError> {

@@ -1,6 +1,7 @@
 //! Wallet state and the single function that changes it.
 use crate::{Balance, CoreError, OpId, SendPricing, SlateId, R_UNDO};
 use fly_paycore_keys::ledger::BranchState;
+use fly_paycore_keys::path::{classify, KeyPath};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -10,6 +11,14 @@ pub(crate) fn hex(b: &[u8]) -> String {
         s.push_str(&format!("{:02x}", x));
     }
     s
+}
+
+/// The path class of an output's key identifier, as found in its range proof.
+fn own_path(key_id: &[u8]) -> Option<KeyPath> {
+    if key_id.len() != grin_keychain::IDENTIFIER_SIZE {
+        return None;
+    }
+    classify(&grin_keychain::Identifier::from_bytes(key_id))
 }
 
 pub(crate) fn arr33(b: &[u8]) -> Result<[u8; 33], CoreError> {
@@ -433,6 +442,13 @@ pub(crate) enum Event {
     /// K198: the owner's agreement to the direct way for one signed payment.
     Direct {
         op: OpId,
+    },
+    /// K7 across copies of one seed: a verified output already used an
+    /// index of the current branch that this journal had not handed out
+    /// (another device, or an earlier install restored from the words).
+    /// Paths come from this new branch from now on.
+    BranchMove {
+        branch: u32,
     },
 }
 
@@ -878,6 +894,36 @@ impl State {
     }
 
     /// Whether `ev` is acceptable in this state, without changing it.
+    /// Branches of this account that outputs of this seed found on the
+    /// chain use, whoever handed them out.
+    pub(crate) fn branches_on_chain(&self) -> Vec<u32> {
+        let mut seen: Vec<u32> = self
+            .outputs
+            .values()
+            .filter_map(|o| match own_path(&o.key_id) {
+                Some(KeyPath::Branch { account, branch, .. }) if account == self.account => Some(branch),
+                _ => None,
+            })
+            .collect();
+        seen.sort_unstable();
+        seen.dedup();
+        seen
+    }
+
+    /// K7 across copies of one seed: an output found on the chain at an
+    /// index of the current branch that this journal has not handed out yet.
+    /// Handing that index out here would repeat a key already on the chain.
+    pub(crate) fn current_branch_used_elsewhere(&self) -> bool {
+        let Some((current, next)) = self.branch.peek() else {
+            return false;
+        };
+        self.outputs.values().any(|o| {
+            matches!(own_path(&o.key_id),
+                Some(KeyPath::Branch { account, branch, index })
+                    if account == self.account && branch == current && index >= next)
+        })
+    }
+
     pub(crate) fn clone_check(&self, ev: &Event) -> Result<(), CoreError> {
         self.clone().apply(ev)
     }
@@ -1349,6 +1395,10 @@ impl State {
                     .note_branch(*branch)
                     .map_err(|_| CoreError::Corrupt)
             }
+            Event::BranchMove { branch } => self
+                .branch
+                .note_branch(*branch)
+                .map_err(|_| CoreError::Corrupt),
             Event::Recovery { branch } => {
                 self.branch
                     .note_branch(*branch)

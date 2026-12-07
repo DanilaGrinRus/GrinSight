@@ -4409,3 +4409,77 @@ fn invoice_cutoff_guards_new_signatures_and_preserves_signed_replies() -> TestRe
     assert_eq!((core.journal_tail(), issuer.journal_tail(), core.signatures_made(), issuer.signatures_made()), before);
     Ok(())
 }
+
+
+/// Give `seed` one output of `value` on `path`, in a new block.
+fn mint_at(chain: &mut Chain, wallets: &mut [&mut C], seed: u8, path: KeyPath, value: u64) -> TestResult<Commitment> {
+    let k = kc(seed)?;
+    let b = ProofBuilder::new(&k);
+    let key = path.to_identifier();
+    let commit = k.commit(value, &key, SwitchCommitmentType::Regular).checked()?;
+    let rp = proof::create(&k, &b, value, &key, SwitchCommitmentType::Regular, commit, None).checked()?;
+    let mut a = Advance::default();
+    chain.pos = chain.pos.checked_add(1).checked()?;
+    a.outputs.push((commit, rp, chain.pos, false));
+    chain.block(&mut a)?;
+    for w in wallets.iter_mut() {
+        w.chain_advance(&a).checked()?;
+    }
+    Ok(commit)
+}
+
+/// Audit item 3: two devices on one seed, or a restore from the words on a
+/// clean device. Each copy opens its own random branch. Outputs another copy
+/// made on its own branch do not disturb this one, and an output at an index
+/// this journal already handed out does not move it either.
+#[test]
+fn two_devices_on_one_seed_get_different_branches() -> TestResult {
+    net();
+    let first = Sim::new();
+    let mut a = create(&first, 1)?;
+    let second = Sim::new();
+    let mut b = create(&second, 1)?;
+    let mut chain = Chain::new();
+    chain.empty(&mut [&mut a, &mut b], 1)?;
+    let a_branch = a.branches().current().checked()?;
+    let b_branch = b.branches().current().checked()?;
+    assert_ne!(a_branch, b_branch);
+    // device A hands out index 0 of its branch; that output reaches the chain
+    a.invoice_issue(GRIN, None).checked()?;
+    assert_eq!(a.branches().peek(), Some((a_branch, 1)));
+    mint_at(&mut chain, &mut [&mut a, &mut b], 1, KeyPath::Branch { account: 0, branch: a_branch, index: 0 }, GRIN)?;
+    // both stay where they are, and B's next path is not one on the chain
+    assert_eq!(a.branches().current(), Some(a_branch));
+    assert_eq!(b.branches().current(), Some(b_branch));
+    assert_ne!(b.branches().peek().map(|(branch, _)| branch), Some(a_branch));
+    Ok(())
+}
+
+/// Audit item 3, planted collision: an output at an index of the current
+/// branch that this journal has not handed out appears on the chain, as if a
+/// restored copy had drawn the same branch. The wallet moves to a new branch
+/// that avoids every branch on the chain, the move survives reopening, and
+/// the next path is new.
+#[test]
+fn a_planted_output_on_the_current_branch_moves_the_wallet() -> TestResult {
+    net();
+    let sim = Sim::new();
+    let mut b = create(&sim, 1)?;
+    let mut chain = Chain::new();
+    let (branch, next) = b.branches().peek().checked()?;
+    let planted = KeyPath::Branch { account: 0, branch, index: next.checked_add(3).checked()? };
+    mint_at(&mut chain, &mut [&mut b], 1, planted, GRIN)?;
+    let moved = b.branches().current().checked()?;
+    assert_ne!(moved, branch, "the branch used elsewhere is left");
+    assert_eq!(b.branches().branches(), &[branch, moved]);
+    assert_eq!(b.branches().peek(), Some((moved, 0)));
+    // the next invoice takes its key from the new branch
+    b.invoice_issue(GRIN, None).checked()?;
+    assert_eq!(b.branches().peek(), Some((moved, 1)));
+    drop(b);
+    assert!(journal_event(&sim, "BranchMove")?.is_some());
+    let (b, report) = open(&sim, 1)?;
+    assert!(!report.recovered);
+    assert_eq!(b.branches().current(), Some(moved), "the move is in the journal");
+    Ok(())
+}
