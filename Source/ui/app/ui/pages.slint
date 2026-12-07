@@ -53,7 +53,7 @@ export component OperationGlyph inherits Rectangle {
     in property <bool> incoming;
     in property <bool> cancelled;
     in property <int> tone;
-    private property <color> ink: root.cancelled ? Theme.muted : root.tone == 2 ? Theme.warn : root.incoming ? Theme.state-ok : Theme.accent;
+    private property <color> ink: root.cancelled ? Theme.muted : root.tone == 2 ? Theme.warn : root.incoming ? Theme.state-ok : Theme.outgoing;
     width: 30px;
     height: 30px;
     border-radius: Theme.corner(8px);

@@ -138,11 +138,26 @@ export global Marketplace {
     in-out property <string> compose-kind;
     // after a message key was made: offer to stand in the address book
     in-out property <bool> people-offer;
+    // 0.5.2: whether a contact of this wallet stands in the address book:
+    // "" not asked yet, "checking", "yes", "no", "error"
+    in-out property <string> own-contact;
+    callback check-own-contact();
+    // My details, "Publish my contact": the board is asked first, so that
+    // a contact is not published twice
+    public function publish-contact() {
+        root.people = true;
+        if root.own-contact == "yes" { root.pick(2); return; }
+        if !root.board-enabled || root.board-phase != "ready" || root.board-busy { root.pick(1); return; }
+        root.own-contact = "checking";
+        root.check-own-contact();
+    }
     // 0.5.1 Прибор: the block in the right column shows the chat (0) or the
     // exchange (2). 0.5.2: the board (1) is a tab of it too, and opens from
     // there in a window of its own; swaps (3) have a tab that is not open yet.
     in-out property <int> panel;
-    out property <int> right: root.panel == 2 && root.has(2) ? 2 : root.panel == 1 && root.has(1) ? 1 : 0;
+    // 0.5.2: the block keeps the chat alone; the exchange and the board open
+    // in windows of their own from the buttons by GlauxMail
+    out property <int> right: 0;
     in-out property <bool> modules-open;
     in-out property <int> modules-view: 1;
     out property <int> modules-shown: (root.modules-view == 1 || root.modules-view == 2 || root.modules-view == 3) && root.has(root.modules-view) ? root.modules-view
@@ -498,7 +513,8 @@ export component CommDeck inherits Rectangle {
     min-width: 0px;
     // 0 chat, 1 board, 2 exchange
     out property <int> view: Marketplace.right;
-    out property <bool> tabbed: Marketplace.exchange-available || Marketplace.board-available;
+    // 0.5.2: no tabs: the block holds the chat
+    out property <bool> tabbed: false;
     // what a panel leaves free at its top so the tabs do not cover it
     out property <length> room: root.tabbed ? legend.height / 2 + 6px : 0px;
     private property <bool> shown: Marketplace.board-shown;
@@ -930,6 +946,9 @@ export component BoardPanel inherits Card {
     private property <string> place-tag: Marketplace.canonical-location(root.place);
     // the filters at the side: the owner of the panel knows its width
     in property <bool> wide;
+    // 0.5.2: in the narrow block of the main page the action goes under
+    // the tabs, so that the window button keeps its place
+    private property <bool> stacked: Device.phone || (root.detachable && !root.wide);
     min-width: 0px;
     VerticalLayout {
         spacing: 10px;
@@ -967,12 +986,12 @@ export component BoardPanel inherits Card {
                 }
             }
             if Marketplace.board-enabled: Btn {
-                row: Device.phone ? 1 : 0; col: Device.phone ? 0 : 3;
+                row: root.stacked ? 1 : 0; col: root.stacked ? 0 : 3;
                 text: Marketplace.people && !root.personal ? @tr("Publish my contact") : @tr("New listing");
                 leading-icon: Icons.plus;
                 kind: BtnKind.primary;
                 size: S;
-                horizontal-stretch: Device.phone ? 1 : 0;
+                horizontal-stretch: root.stacked ? 1 : 0;
                 enabled: Marketplace.board-phase == "ready" && !Marketplace.board-busy;
                 clicked => {
                     Marketplace.publish-state = ""; Marketplace.publication-token = "";
@@ -1470,21 +1489,34 @@ export component GlauxOfferConfirmation inherits Sheet {
 
 // 0.5.2: after a message key was made: an offer to stand in the address book
 export component PeopleOffer inherits Sheet {
-    title: @tr("Let others find you?");
+    title: @tr("Do you want to publish your contact?");
     close => { Marketplace.people-offer = false; }
     MarketText {
         text: @tr("Your message key is ready. You can put a name and a few words about yourself in the address book of the board, so that people can write to you. Your key and wallet address are not published: you send your contact card yourself, in a private reply.");
+    }
+    MarketText {
+        text: @tr("You can do it later too: Board, Address book, Publish my contact.");
+        color: Theme.muted;
+        font-size: 13px;
     }
     HorizontalLayout {
         spacing: 8px;
         alignment: start;
         Btn {
-            text: @tr("Open the address book");
+            text: @tr("Publish my contact");
             kind: BtnKind.primary;
             clicked => {
                 Marketplace.people-offer = false;
                 Marketplace.people = true;
-                Marketplace.pick(1);
+                if Marketplace.board-enabled && Marketplace.board-phase == "ready" && !Marketplace.board-busy {
+                    Marketplace.publish-state = "";
+                    Marketplace.publication-token = "";
+                    Marketplace.compose-kind = "people";
+                    Marketplace.compose = true;
+                } else {
+                    // the board is off: its consent first, then the address book
+                    Marketplace.pick(1);
+                }
             }
         }
         Btn {

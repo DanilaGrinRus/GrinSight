@@ -70,11 +70,13 @@ pub(crate) fn tokens(text: &str) -> Vec<String> {
 /// from the first cell, wherever they were pasted. Words beyond the last
 /// cell are not kept.
 pub(crate) fn spread(cells: &[String], at: usize, text: &str) -> Vec<String> {
-    let mut out: Vec<String> = (0..COUNT).map(|i| cells.get(i).cloned().unwrap_or_default()).collect();
+    // 0.5.2: as many cells as the form has: 12, 18 or 24
+    let count = cells.len().clamp(1, COUNT);
+    let mut out: Vec<String> = (0..count).map(|i| cells.get(i).cloned().unwrap_or_default()).collect();
     let words = tokens(text);
-    let at = at.min(COUNT - 1);
-    // a whole list (24 words, or the 12 of an older wallet) starts at the first cell
-    let from = if words.len() >= COUNT || words.len() == 12 { 0 } else { at };
+    let at = at.min(count.saturating_sub(1));
+    // a whole list (as many words as cells, or a list of 12, 18 or 24) starts at the first cell
+    let from = if words.len() >= count || whole(words.len()) { 0 } else { at };
     if words.is_empty() {
         if let Some(cell) = out.get_mut(at) { cell.clear(); }
     }
@@ -82,6 +84,17 @@ pub(crate) fn spread(cells: &[String], at: usize, text: &str) -> Vec<String> {
         *cell = word;
     }
     out
+}
+
+/// 0.5.2: a wallet is written with 12, 18 or 24 words.
+pub(crate) fn whole(count: usize) -> bool {
+    matches!(count, 12 | 18 | 24)
+}
+
+/// 0.5.2: the cells for a wallet of `count` words, keeping what was typed.
+pub(crate) fn resized(cells: &[String], count: usize) -> Vec<String> {
+    let count = if whole(count) { count } else { COUNT };
+    (0..count).map(|i| cells.get(i).cloned().unwrap_or_default()).collect()
 }
 
 /// The cells as one line, in their order.
@@ -102,9 +115,14 @@ pub(crate) fn wire(app: &App) {
     words.on_spread(|cells, at, text| {
         let cells: Vec<String> = cells.iter().map(|cell| cell.to_string()).collect();
         // a cell below the first: the form is emptied
-        let Ok(at) = usize::try_from(at) else { return lines(vec![SharedString::new(); COUNT]) };
+        let Ok(at) = usize::try_from(at) else { return lines(vec![SharedString::new(); cells.len().clamp(1, COUNT)]) };
         lines(spread(&cells, at, &text).into_iter().map(SharedString::from).collect())
     });
+    words.on_resized(|cells, count| {
+        let cells: Vec<String> = cells.iter().map(|cell| cell.to_string()).collect();
+        lines(resized(&cells, usize::try_from(count).unwrap_or(COUNT)).into_iter().map(SharedString::from).collect())
+    });
+    words.on_listed(|text| i32::try_from(tokens(&text).len()).unwrap_or(0));
     words.on_joined(|cells| {
         let cells: Vec<String> = cells.iter().map(|cell| cell.to_string()).collect();
         joined(&cells).into()
@@ -148,6 +166,23 @@ mod tests {
         assert_eq!(cells.get(22..), Some(&["one".to_string(), "two".to_string()][..]));
         assert_eq!(at(&spread(&cells, 3, "  "), 3), "");
         assert_eq!(cells.len(), COUNT);
+    }
+
+    /// 0.5.2: a form of 12 or 18 cells keeps its size, and a pasted list
+    /// of its length fills it from the first cell.
+    #[test]
+    fn a_form_of_twelve_or_eighteen_cells_keeps_its_size() {
+        for count in [12, 18] {
+            let empty = vec![String::new(); count];
+            let all: Vec<&str> = list().take(count).collect();
+            let cells = spread(&empty, 5, &all.join(" "));
+            assert_eq!(cells.len(), count);
+            assert_eq!(joined(&cells), all.join(" "));
+            assert_eq!(spread(&cells, 3, "").len(), count);
+        }
+        let kept = resized(&["a".to_string(), "b".to_string()], 18);
+        assert_eq!((kept.len(), kept.first().map(String::as_str)), (18, Some("a")));
+        assert_eq!(resized(&[], 7).len(), COUNT);
     }
 
     /// The list is the wallet's: 2048 small-letter words in their order, and

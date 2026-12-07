@@ -1259,7 +1259,7 @@ fn on_a_phone_wallet_words_are_typed_on_the_wallets_own_keys() -> Result<(), Box
     // restoring: the 24 words one by one on the same keys
     app.set_page(3);
     paint();
-    assert!(input(&app, "24 words, separated by spaces").is_err());
+    assert!(input(&app, "The words, separated by spaces").is_err());
     assert!(ElementHandle::find_by_accessible_label(&app, "0 / 24").next().is_some());
     let keys_at = button(&app, "q")?.absolute_position().y;
     for key in ["z", "o"] {
@@ -1300,7 +1300,7 @@ fn on_a_phone_wallet_words_are_typed_on_the_wallets_own_keys() -> Result<(), Box
     assert!(ElementHandle::find_by_accessible_label(&app, "0 / 24").next().is_some());
     // the phone's keyboard stays available for those who paste, and says what it costs
     tap("Type or paste with the phone's keyboard")?;
-    input(&app, "24 words, separated by spaces")?;
+    input(&app, "The words, separated by spaces")?;
     assert!(button(&app, "q").is_err());
     tap("Use the wallet's own keys")?;
     button(&app, "q")?;
@@ -1352,7 +1352,7 @@ fn on_a_computer_pasted_words_take_their_numbered_places() -> Result<(), Box<dyn
         });
     };
     paint();
-    assert!(input(&app, "24 words, separated by spaces").is_err(), "one box for all the words");
+    assert!(input(&app, "The words, separated by spaces").is_err(), "one box for all the words");
     for n in 1..=24 {
         input(&app, &format!("Word No. {n}"))?;
     }
