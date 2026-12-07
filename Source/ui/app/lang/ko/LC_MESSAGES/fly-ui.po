@@ -440,6 +440,7 @@ msgstr "확인 코드 대조"
 msgid "Confirmation"
 msgstr "확인"
 
+#. runtime
 msgid "Connection"
 msgstr "연결"
 
@@ -454,6 +455,7 @@ msgstr "연락처 {}"
 msgid "Contact {} of the list: {} Added before it: {}"
 msgstr "목록의 연락처 {}: {} 그 앞에 추가됨: {}"
 
+#. runtime
 msgid "Contacts"
 msgstr "연락처"
 
@@ -1049,6 +1051,7 @@ msgstr "이 텍스트를 지불할 사람에게 보내세요. 아래에 응답�
 msgid "Password"
 msgstr "비밀번호"
 
+#. runtime
 msgid "Password and words"
 msgstr "비밀번호와 단어"
 
@@ -1107,6 +1110,7 @@ msgstr "Nostr에서 나를 찾는 문구"
 msgid "Preparing…"
 msgstr "준비 중…"
 
+#. runtime
 msgid "Problems"
 msgstr "문제"
 
@@ -1123,6 +1127,7 @@ msgstr "읽는 중…"
 msgid "Ready to use"
 msgstr "사용 준비 완료"
 
+#. runtime
 msgid "Receive"
 msgstr "받기"
 
@@ -1239,6 +1244,7 @@ msgstr "예전 자금 찾기"
 msgid "Search the archive for outputs belonging to this wallet, including older proof formats. It keeps the current chain checkpoint. The scan can download hundreds of MB or more. Keep the wallet unlocked and follow progress in Details."
 msgstr "오래된 증명 형식을 포함해 아카이브에서 이 지갑의 출력을 찾습니다. 현재 체인 체크포인트는 유지됩니다. 검색 중 수백 MB 이상 내려받을 수 있습니다. 잠금을 해제한 채 상세 정보에서 진행 상황을 확인하세요."
 
+#. runtime
 msgid "Send"
 msgstr "보내기"
 
@@ -3002,6 +3008,7 @@ msgstr "닫기"
 msgid "Relay accepted the message"
 msgstr "릴레이가 메시지를 수락했습니다"
 
+#. runtime
 msgid "Updates"
 msgstr "업데이트"
 
@@ -3614,6 +3621,7 @@ msgstr "Nostr 릴레이"
 msgid "Open conversation with {}"
 msgstr "{} 연락처와의 대화 열기"
 
+#. runtime
 msgid "Payments"
 msgstr "거래 내역"
 
@@ -4017,6 +4025,7 @@ msgstr "보낸 결제"
 msgid "Canceled"
 msgstr "취소됨"
 
+#. runtime
 msgid "Appearance"
 msgstr "모양"
 
@@ -4047,6 +4056,7 @@ msgstr "결제 릴레이"
 msgid "Put a relay you share with your contact first. Enter up to five wss:// addresses, separated by commas. Leave blank for the default."
 msgstr "연락처와 공통으로 사용하는 릴레이를 맨 앞에 넣으세요. wss:// 주소를 쉼표로 구분하여 최대 5개까지 입력하세요. 비워 두면 기본 릴레이를 사용합니다."
 
+#. runtime
 msgid "Recovery"
 msgstr "복구"
 
@@ -4056,6 +4066,7 @@ msgstr "릴레이 연결"
 msgid "Release details"
 msgstr "릴리스 세부 정보"
 
+#. runtime
 msgid "Security"
 msgstr "보안"
 
@@ -4133,6 +4144,7 @@ msgstr "사용 안 함"
 msgid "Take small ones with payments"
 msgstr "작은 출력도 사용"
 
+#. runtime
 msgid "Lock the wallet"
 msgstr "지갑 잠그기"
 
@@ -4254,6 +4266,7 @@ msgstr "현재 주소"
 msgid "Filled in from a contact card"
 msgstr "연락처 카드에서 자동 입력"
 
+#. runtime
 msgid "My contact card"
 msgstr "내 연락처 카드"
 
@@ -4534,6 +4547,7 @@ msgstr "자산"
 msgid "Atomic swap GRIN ↔ BTC"
 msgstr "GRIN ↔ BTC 아토믹 스왑"
 
+#. runtime
 msgid "Board"
 msgstr "게시판"
 
@@ -4629,6 +4643,7 @@ msgstr "모듈 활성화"
 msgid "Enable the listener and enter an invitation address first."
 msgstr "먼저 수신기를 켜고 초대 주소를 입력하세요."
 
+#. runtime
 msgid "Exchange"
 msgstr "교환"
 
@@ -5395,6 +5410,7 @@ msgstr "내 주소"
 msgid "Paste a text"
 msgstr "텍스트 붙여넣기"
 
+#. runtime
 msgid "Invoice"
 msgstr "청구서"
 
@@ -6841,6 +6857,7 @@ msgstr "게시물 열기"
 msgid "Manage coins"
 msgstr "코인 관리"
 
+#. runtime
 msgid "Find coins"
 msgstr "코인 찾기"
 
@@ -7025,12 +7042,6 @@ msgstr "지갑 {} 열기"
 msgid "Command"
 msgstr "명령"
 
-msgid "pay Anna 1.5 · invoice for 2 GRIN · find coins"
-msgstr "Anna에게 1.5 보내기 · 2 GRIN 청구 · 코인 찾기"
-
-msgid "Understood:"
-msgstr "이해함:"
-
 msgid "Everything"
 msgstr "전체"
 
@@ -7064,3 +7075,228 @@ msgstr "거래소 열기"
 #. runtime
 msgid "open settings"
 msgstr "설정 열기"
+
+msgid "Find or do: pay Anna 1.5, Tor, relays, theme…"
+msgstr "찾기 또는 실행: pay Anna 1.5, Tor, 릴레이, 테마…"
+
+msgid "Find or do"
+msgstr "찾기 또는 실행"
+
+msgid "Type what you need, in your own words"
+msgstr "필요한 것을 편하게 입력하세요"
+
+msgid "pay Anna 1.5"
+msgstr "pay Anna 1.5"
+
+msgid "opens Send with the contact and the sum"
+msgstr "연락처와 금액이 채워진 '보내기'를 엽니다"
+
+msgid "invoice for 2 GRIN"
+msgstr "invoice for 2 GRIN"
+
+msgid "opens Receive with an invoice for the sum"
+msgstr "해당 금액의 청구서가 담긴 '받기'를 엽니다"
+
+msgid "a contact: pay or write"
+msgstr "연락처: 보내기 또는 메시지"
+
+msgid "Tor"
+msgstr "Tor"
+
+msgid "a setting or a window: Tor, relays, theme, words, coins, updates…"
+msgstr "설정 또는 창: Tor, 릴레이, 테마, 단어, 코인, 업데이트…"
+
+msgid "Nothing is sent from this line: each command opens its window, where you check it. Enter opens the first result, the arrows choose, Esc closes."
+msgstr "이 줄에서는 아무것도 전송되지 않습니다. 각 명령은 확인할 창을 엽니다. Enter는 첫 결과, 화살표는 선택, Esc는 닫기입니다."
+
+msgid "Nothing found"
+msgstr "찾은 항목 없음"
+
+msgid "Try a word like: pay, invoice, Tor, relays, theme, words, coins, board, exchange."
+msgstr "이런 단어를 입력해 보세요: pay, invoice, Tor, 릴레이, 테마, 단어, 코인, 게시판, 거래소."
+
+msgid "Getting started"
+msgstr "시작하기"
+
+msgid "Start"
+msgstr "시작"
+
+msgid "Messages and board"
+msgstr "메시지와 게시판"
+
+msgid "Tor hides your address"
+msgstr "Tor가 주소를 숨깁니다"
+
+msgid "The wallet reaches the network through Tor, so nodes and relays don't see the address of your device. Where Tor is blocked, bridges help."
+msgstr "지갑은 Tor를 통해 네트워크에 연결하므로 노드와 릴레이는 기기의 주소를 볼 수 없습니다. Tor가 차단된 곳에서는 브리지가 도움이 됩니다."
+
+msgid "Now the wallet works without Tor."
+msgstr "지금 지갑은 Tor 없이 작동합니다."
+
+msgid "Messages and the board go through Nostr"
+msgstr "메시지와 게시판은 Nostr를 거칩니다"
+
+msgid "Conversations with contacts and the board use Nostr relays: servers anyone can run. Messages to contacts are encrypted; listings on the board are public."
+msgstr "연락처와의 대화와 게시판은 누구나 운영할 수 있는 서버인 Nostr 릴레이를 사용합니다. 연락처에게 보내는 메시지는 암호화되고, 게시판 글은 공개됩니다."
+
+msgid "Classifieds are on."
+msgstr "게시판이 켜져 있습니다."
+
+msgid "First the wallet needs a message key: with it, people can write to you."
+msgstr "먼저 메시지 키가 필요합니다. 이 키가 있어야 다른 사람이 연락할 수 있습니다."
+
+msgid "The exchange is not available in this version."
+msgstr "이 버전에서는 거래소를 사용할 수 없습니다."
+
+msgid "The exchange is on."
+msgstr "거래소가 켜져 있습니다."
+
+msgid "The board and the exchange can be turned off at any time in Settings, Connection."
+msgstr "게시판과 거래소는 언제든 설정의 연결에서 끌 수 있습니다."
+
+msgid "All set"
+msgstr "준비 완료"
+
+msgid "through Tor"
+msgstr "Tor 경유"
+
+msgid "without Tor"
+msgstr "Tor 없이"
+
+msgid "Everything else is in the line at the top: type what you need, a payment, Tor, relays, theme. Just start typing, or press Ctrl F."
+msgstr "나머지는 모두 위쪽 줄에서: 보내기, Tor, 릴레이, 테마 등 필요한 것을 입력하세요. 바로 입력하거나 Ctrl F를 누르세요."
+
+msgid "Don't show this at start"
+msgstr "시작할 때 다시 보지 않기"
+
+#. runtime
+msgid "opens the window to check it"
+msgstr "확인 창을 엽니다"
+
+#. runtime
+msgid "pay"
+msgstr "보내기"
+
+#. runtime
+msgid "write"
+msgstr "메시지"
+
+#. runtime
+msgid "GlauxMail"
+msgstr "GlauxMail"
+
+#. runtime
+msgid "Relays"
+msgstr "릴레이"
+
+#. runtime
+msgid "Tor and bridges"
+msgstr "Tor와 브리지"
+
+#. runtime
+msgid "Sync and checks"
+msgstr "동기화와 검증"
+
+#. runtime
+msgid "My coins"
+msgstr "내 코인"
+
+#. runtime
+msgid "All settings"
+msgstr "모든 설정"
+
+#. runtime
+msgid "a payment to a contact or by Slatepack"
+msgstr "연락처에게 또는 Slatepack으로 보내기"
+
+#. runtime
+msgid "your address and an invoice"
+msgstr "내 주소와 청구서"
+
+#. runtime
+msgid "ask for a sum"
+msgstr "금액 요청"
+
+#. runtime
+msgid "the people you pay and write to"
+msgstr "보내고 대화하는 사람들"
+
+#. runtime
+msgid "what you give to others"
+msgstr "다른 사람에게 주는 정보"
+
+#. runtime
+msgid "the key of your conversations"
+msgstr "대화의 키"
+
+#. runtime
+msgid "how messages are delivered"
+msgstr "메시지 전달 방식"
+
+#. runtime
+msgid "servers for messages and the board"
+msgstr "메시지와 게시판용 서버"
+
+#. runtime
+msgid "obfs4, snowflake, your own Tor"
+msgstr "obfs4, snowflake, 내 Tor"
+
+#. runtime
+msgid "Tor or direct, blocked networks"
+msgstr "Tor 또는 직접, 차단된 네트워크"
+
+#. runtime
+msgid "headers, the ZeroRisk receipt, nodes"
+msgstr "헤더, ZeroRisk 영수증, 노드"
+
+#. runtime
+msgid "theme, colour, language, font"
+msgstr "테마, 색상, 언어, 글꼴"
+
+#. runtime
+msgid "screenshots and protection"
+msgstr "스크린샷과 보호"
+
+#. runtime
+msgid "change the password, show the words"
+msgstr "비밀번호 변경, 단어 보기"
+
+#. runtime
+msgid "by hand, signing replies by itself"
+msgstr "수동, 회신 자동 서명"
+
+#. runtime
+msgid "the message key and the contact book"
+msgstr "메시지 키와 연락처 목록"
+
+#. runtime
+msgid "the version and new releases"
+msgstr "버전과 새 릴리스"
+
+#. runtime
+msgid "the outputs of the wallet"
+msgstr "지갑의 출력"
+
+#. runtime
+msgid "look through the chain for lost coins"
+msgstr "체인에서 잃어버린 코인 찾기"
+
+#. runtime
+msgid "listings and the address book"
+msgstr "게시글과 주소록"
+
+#. runtime
+msgid "GRIN for BTC and USDT"
+msgstr "GRIN과 BTC·USDT 교환"
+
+#. runtime
+msgid "what went wrong and how to fix it"
+msgstr "무엇이 잘못됐고 어떻게 고치는지"
+
+#. runtime
+msgid "every setting in one window"
+msgstr "모든 설정을 한 창에서"
+
+#. runtime
+msgid "or switch to another one"
+msgstr "또는 다른 지갑으로 전환"

@@ -440,6 +440,7 @@ msgstr "確認コードを照合"
 msgid "Confirmation"
 msgstr "確認"
 
+#. runtime
 msgid "Connection"
 msgstr "接続"
 
@@ -454,6 +455,7 @@ msgstr "連絡先 {}"
 msgid "Contact {} of the list: {} Added before it: {}"
 msgstr "リストの連絡先 {}：{} これより前に追加済み：{}"
 
+#. runtime
 msgid "Contacts"
 msgstr "連絡先"
 
@@ -1049,6 +1051,7 @@ msgstr "このテキストを支払う人に渡してください。下に返信
 msgid "Password"
 msgstr "パスワード"
 
+#. runtime
 msgid "Password and words"
 msgstr "パスワードと単語"
 
@@ -1107,6 +1110,7 @@ msgstr "Nostr であなたを見つけるためのフレーズ"
 msgid "Preparing…"
 msgstr "準備中…"
 
+#. runtime
 msgid "Problems"
 msgstr "問題"
 
@@ -1123,6 +1127,7 @@ msgstr "読み込み中…"
 msgid "Ready to use"
 msgstr "使用できます"
 
+#. runtime
 msgid "Receive"
 msgstr "受け取る"
 
@@ -1239,6 +1244,7 @@ msgstr "古い資金の検索"
 msgid "Search the archive for outputs belonging to this wallet, including older proof formats. It keeps the current chain checkpoint. The scan can download hundreds of MB or more. Keep the wallet unlocked and follow progress in Details."
 msgstr "古い証明形式も含め、アーカイブからこのウォレットに属する出力を探します。チェーンのチェックポイントは維持します。スキャンは数百 MB 以上をダウンロードする場合があります。ロックを解除したまま「詳細」で進行状況を確認してください。"
 
+#. runtime
 msgid "Send"
 msgstr "送る"
 
@@ -3002,6 +3008,7 @@ msgstr "非表示"
 msgid "Relay accepted the message"
 msgstr "リレーがメッセージを受け付けました"
 
+#. runtime
 msgid "Updates"
 msgstr "更新"
 
@@ -3614,6 +3621,7 @@ msgstr "Nostrリレー"
 msgid "Open conversation with {}"
 msgstr "{} との会話を開く"
 
+#. runtime
 msgid "Payments"
 msgstr "取引"
 
@@ -4017,6 +4025,7 @@ msgstr "送金"
 msgid "Canceled"
 msgstr "キャンセル済み"
 
+#. runtime
 msgid "Appearance"
 msgstr "外観"
 
@@ -4047,6 +4056,7 @@ msgstr "支払い用リレー"
 msgid "Put a relay you share with your contact first. Enter up to five wss:// addresses, separated by commas. Leave blank for the default."
 msgstr "連絡先と共通のリレーを先頭に置いてください。wss:// アドレスをコンマ区切りで最大 5 件入力できます。空欄の場合は既定のリレーを使います。"
 
+#. runtime
 msgid "Recovery"
 msgstr "復元"
 
@@ -4056,6 +4066,7 @@ msgstr "リレーへの接続"
 msgid "Release details"
 msgstr "リリースの詳細"
 
+#. runtime
 msgid "Security"
 msgstr "セキュリティ"
 
@@ -4133,6 +4144,7 @@ msgstr "使わない"
 msgid "Take small ones with payments"
 msgstr "小さな出力も使う"
 
+#. runtime
 msgid "Lock the wallet"
 msgstr "ウォレットをロック"
 
@@ -4254,6 +4266,7 @@ msgstr "現在のアドレス"
 msgid "Filled in from a contact card"
 msgstr "連絡先カードから入力済み"
 
+#. runtime
 msgid "My contact card"
 msgstr "自分の連絡先カード"
 
@@ -4534,6 +4547,7 @@ msgstr "資産"
 msgid "Atomic swap GRIN ↔ BTC"
 msgstr "GRIN ↔ BTC アトミックスワップ"
 
+#. runtime
 msgid "Board"
 msgstr "掲示板"
 
@@ -4629,6 +4643,7 @@ msgstr "モジュールを有効にする"
 msgid "Enable the listener and enter an invitation address first."
 msgstr "先に受信を有効にして、招待用のアドレスを入力してください。"
 
+#. runtime
 msgid "Exchange"
 msgstr "交換"
 
@@ -5395,6 +5410,7 @@ msgstr "自分のアドレス"
 msgid "Paste a text"
 msgstr "テキストを貼り付け"
 
+#. runtime
 msgid "Invoice"
 msgstr "請求書"
 
@@ -6841,6 +6857,7 @@ msgstr "出品を開く"
 msgid "Manage coins"
 msgstr "コインの管理"
 
+#. runtime
 msgid "Find coins"
 msgstr "コインを探す"
 
@@ -7025,12 +7042,6 @@ msgstr "ウォレット {} を開く"
 msgid "Command"
 msgstr "コマンド"
 
-msgid "pay Anna 1.5 · invoice for 2 GRIN · find coins"
-msgstr "Anna に 1.5 支払う · 2 GRIN を請求 · コインを探す"
-
-msgid "Understood:"
-msgstr "理解:"
-
 msgid "Everything"
 msgstr "すべて"
 
@@ -7064,3 +7075,228 @@ msgstr "取引所を開く"
 #. runtime
 msgid "open settings"
 msgstr "設定を開く"
+
+msgid "Find or do: pay Anna 1.5, Tor, relays, theme…"
+msgstr "検索・操作: pay Anna 1.5、Tor、リレー、テーマ…"
+
+msgid "Find or do"
+msgstr "検索・操作"
+
+msgid "Type what you need, in your own words"
+msgstr "必要なことを自分の言葉で入力してください"
+
+msgid "pay Anna 1.5"
+msgstr "pay Anna 1.5"
+
+msgid "opens Send with the contact and the sum"
+msgstr "連絡先と金額を入れた「送金」を開きます"
+
+msgid "invoice for 2 GRIN"
+msgstr "invoice for 2 GRIN"
+
+msgid "opens Receive with an invoice for the sum"
+msgstr "その金額の請求書を入れた「受け取り」を開きます"
+
+msgid "a contact: pay or write"
+msgstr "連絡先: 支払う・メッセージを書く"
+
+msgid "Tor"
+msgstr "Tor"
+
+msgid "a setting or a window: Tor, relays, theme, words, coins, updates…"
+msgstr "設定や画面: Tor、リレー、テーマ、単語、コイン、更新…"
+
+msgid "Nothing is sent from this line: each command opens its window, where you check it. Enter opens the first result, the arrows choose, Esc closes."
+msgstr "この行から送金されることはありません。各コマンドは確認用の画面を開きます。Enter で最初の結果、矢印で選択、Esc で閉じます。"
+
+msgid "Nothing found"
+msgstr "見つかりません"
+
+msgid "Try a word like: pay, invoice, Tor, relays, theme, words, coins, board, exchange."
+msgstr "次のような語を試してください: pay、invoice、Tor、リレー、テーマ、単語、コイン、掲示板、取引所。"
+
+msgid "Getting started"
+msgstr "はじめに"
+
+msgid "Start"
+msgstr "始める"
+
+msgid "Messages and board"
+msgstr "メッセージと掲示板"
+
+msgid "Tor hides your address"
+msgstr "Tor があなたのアドレスを隠します"
+
+msgid "The wallet reaches the network through Tor, so nodes and relays don't see the address of your device. Where Tor is blocked, bridges help."
+msgstr "ウォレットは Tor 経由でネットワークに接続するため、ノードやリレーに端末のアドレスは見えません。Tor が遮断されている場所ではブリッジが役立ちます。"
+
+msgid "Now the wallet works without Tor."
+msgstr "現在、ウォレットは Tor なしで動作しています。"
+
+msgid "Messages and the board go through Nostr"
+msgstr "メッセージと掲示板は Nostr を通ります"
+
+msgid "Conversations with contacts and the board use Nostr relays: servers anyone can run. Messages to contacts are encrypted; listings on the board are public."
+msgstr "連絡先との会話と掲示板は Nostr リレー（誰でも運営できるサーバー）を使います。連絡先へのメッセージは暗号化され、掲示板の掲載は公開されます。"
+
+msgid "Classifieds are on."
+msgstr "掲示板はオンです。"
+
+msgid "First the wallet needs a message key: with it, people can write to you."
+msgstr "まずメッセージ鍵が必要です。これがあると他の人があなたに連絡できます。"
+
+msgid "The exchange is not available in this version."
+msgstr "このバージョンでは取引所を利用できません。"
+
+msgid "The exchange is on."
+msgstr "取引所はオンです。"
+
+msgid "The board and the exchange can be turned off at any time in Settings, Connection."
+msgstr "掲示板と取引所はいつでも「設定」の「接続」でオフにできます。"
+
+msgid "All set"
+msgstr "準備完了"
+
+msgid "through Tor"
+msgstr "Tor 経由"
+
+msgid "without Tor"
+msgstr "Tor なし"
+
+msgid "Everything else is in the line at the top: type what you need, a payment, Tor, relays, theme. Just start typing, or press Ctrl F."
+msgstr "その他はすべて上の行から: 支払い、Tor、リレー、テーマなど必要なことを入力してください。そのまま入力するか Ctrl F を押してください。"
+
+msgid "Don't show this at start"
+msgstr "起動時に表示しない"
+
+#. runtime
+msgid "opens the window to check it"
+msgstr "確認画面を開きます"
+
+#. runtime
+msgid "pay"
+msgstr "支払う"
+
+#. runtime
+msgid "write"
+msgstr "メッセージ"
+
+#. runtime
+msgid "GlauxMail"
+msgstr "GlauxMail"
+
+#. runtime
+msgid "Relays"
+msgstr "リレー"
+
+#. runtime
+msgid "Tor and bridges"
+msgstr "Tor とブリッジ"
+
+#. runtime
+msgid "Sync and checks"
+msgstr "同期と検証"
+
+#. runtime
+msgid "My coins"
+msgstr "自分のコイン"
+
+#. runtime
+msgid "All settings"
+msgstr "すべての設定"
+
+#. runtime
+msgid "a payment to a contact or by Slatepack"
+msgstr "連絡先への支払い、または Slatepack で"
+
+#. runtime
+msgid "your address and an invoice"
+msgstr "自分のアドレスと請求書"
+
+#. runtime
+msgid "ask for a sum"
+msgstr "金額を請求する"
+
+#. runtime
+msgid "the people you pay and write to"
+msgstr "支払い・連絡する相手"
+
+#. runtime
+msgid "what you give to others"
+msgstr "他の人に渡す情報"
+
+#. runtime
+msgid "the key of your conversations"
+msgstr "会話の鍵"
+
+#. runtime
+msgid "how messages are delivered"
+msgstr "メッセージの届け方"
+
+#. runtime
+msgid "servers for messages and the board"
+msgstr "メッセージと掲示板のサーバー"
+
+#. runtime
+msgid "obfs4, snowflake, your own Tor"
+msgstr "obfs4、snowflake、自分の Tor"
+
+#. runtime
+msgid "Tor or direct, blocked networks"
+msgstr "Tor か直接か、遮断されたネットワーク"
+
+#. runtime
+msgid "headers, the ZeroRisk receipt, nodes"
+msgstr "ヘッダー、ZeroRisk の証明、ノード"
+
+#. runtime
+msgid "theme, colour, language, font"
+msgstr "テーマ、色、言語、フォント"
+
+#. runtime
+msgid "screenshots and protection"
+msgstr "スクリーンショットと保護"
+
+#. runtime
+msgid "change the password, show the words"
+msgstr "パスワード変更、単語の表示"
+
+#. runtime
+msgid "by hand, signing replies by itself"
+msgstr "手動、返信の自動署名"
+
+#. runtime
+msgid "the message key and the contact book"
+msgstr "メッセージ鍵と連絡先帳"
+
+#. runtime
+msgid "the version and new releases"
+msgstr "バージョンと新しいリリース"
+
+#. runtime
+msgid "the outputs of the wallet"
+msgstr "ウォレットのアウトプット"
+
+#. runtime
+msgid "look through the chain for lost coins"
+msgstr "チェーンから失われたコインを探す"
+
+#. runtime
+msgid "listings and the address book"
+msgstr "掲載とアドレス帳"
+
+#. runtime
+msgid "GRIN for BTC and USDT"
+msgstr "GRIN と BTC・USDT の交換"
+
+#. runtime
+msgid "what went wrong and how to fix it"
+msgstr "問題点と直し方"
+
+#. runtime
+msgid "every setting in one window"
+msgstr "すべての設定を 1 つの画面で"
+
+#. runtime
+msgid "or switch to another one"
+msgstr "または別のウォレットに切り替え"

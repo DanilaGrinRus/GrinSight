@@ -8,7 +8,8 @@ import { WalletGuide, WalletGuideData } from "wallet-guide.slint";
 import { ConnectionCheck, ConnectionCheckSheet, ConnectionStage, SetupStage, ConnectionReturnOffer, ConnectionSetupCard, LoginConnectionQuestion } from "connection.slint";
 import { MyContactCard } from "contact-card.slint";
 import { ModulesWindow, ModulesApart } from "modules.slint";
-import { Commands, FlowRail, CommandLine, WaitTile, WayTile, FeedRow, NoteRow, FilterPill } from "flow.slint";
+import { Welcome, WelcomeSheet } from "welcome.slint";
+import { Commands, CommandHit, CommandPanel, FlowRail, CommandLine, WaitTile, WayTile, FeedRow, NoteRow, FilterPill } from "flow.slint";
 import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
 import { OtherCoins, OtherCoinsError, OtherCoinsSheet } from "other-coins.slint";
 import { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, CommunicationTabs, CommDeck, SwapsPanel, ModuleSettings, ModuleConsent, BoardPanel, BoardCompose, BoardThread, BoardListingSheet, BoardActionConfirmation, GlauxOfferConfirmation, PeopleOffer } from "marketplace.slint";
@@ -24,7 +25,7 @@ export { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find,
 export { ConnectionCheck, ConnectionStage, SetupStage }
 export { Wallets, WalletSlot, Words, OpCancel }
 export { ContactPayment }
-export { Commands }
+export { Commands, CommandHit, Welcome }
 export { OtherCoins, OtherCoinsError }
 export { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft }
 
@@ -347,6 +348,17 @@ component SettingsSheet inherits Sheet {
     property <bool> available: root.file-action == 0 && !root.submitting && !root.search-submitting && root.confirmation == 0;
     in property <bool> show-payments;
     private property <SettingsCategory> category: root.show-payments ? payments : appearance;
+    // 0.5.2A: the line asked for one part of the settings
+    init => {
+        if Commands.settings-pane >= 0 {
+            root.category = Commands.settings-pane == 1 ? SettingsCategory.security
+                : Commands.settings-pane == 2 ? SettingsCategory.network
+                : Commands.settings-pane == 3 ? SettingsCategory.payments
+                : Commands.settings-pane == 4 ? SettingsCategory.recovery
+                : Commands.settings-pane == 5 ? SettingsCategory.updates : SettingsCategory.appearance;
+        }
+        Commands.settings-pane = -1;
+    }
     private property <bool> narrow: root.width < 670px;
     title: @tr("Settings");
     card-width: 780px;
@@ -4009,11 +4021,24 @@ component Dashboard inherits Rectangle {
                 VerticalLayout { alignment: center; horizontal-stretch: 1; flow-command := CommandLine { } }
                 VerticalLayout {
                     alignment: center;
-                    HorizontalLayout {
-                        spacing: 8px;
-                        VerticalLayout { alignment: center; Rectangle { width: 8px; height: 8px; border-radius: 4px; background: root.verified-good ? Theme.text : Theme.warn; } }
-                        Text { text: root.verified-chip; color: root.verified-good ? Theme.muted : Theme.warn; font-size: 13px; vertical-alignment: center; }
-                        if root.network != "": VerticalLayout { alignment: center; Chip { text: root.network; fg: Theme.muted; fill: Theme.soft; height: 22px; } }
+                    // 0.5.2A: the state of the checks opens Sync, where it is told in full
+                    flow-status := Rectangle {
+                        border-radius: 8px;
+                        background: flow-status-area.has-hover ? Theme.soft : transparent;
+                        accessible-role: button;
+                        accessible-label: root.verified-chip;
+                        accessible-action-default => { root.open(15); }
+                        HorizontalLayout {
+                            padding-left: 8px;
+                            padding-right: 8px;
+                            padding-top: 4px;
+                            padding-bottom: 4px;
+                            spacing: 8px;
+                            VerticalLayout { alignment: center; Rectangle { width: 8px; height: 8px; border-radius: 4px; background: root.verified-good ? Theme.text : Theme.warn; } }
+                            Text { text: root.verified-chip; color: root.verified-good ? Theme.muted : Theme.warn; font-size: 13px; vertical-alignment: center; }
+                            if root.network != "": VerticalLayout { alignment: center; Chip { text: root.network; fg: Theme.muted; fill: Theme.soft; height: 22px; } }
+                        }
+                        flow-status-area := TouchArea { mouse-cursor: pointer; clicked => { root.open(15); } }
                     }
                 }
                 VerticalLayout {
@@ -4214,6 +4239,17 @@ component Dashboard inherits Rectangle {
                 }
             }
         }
+    }
+    // 0.5.2A: what the line finds, over the stream; a press beside it closes it
+    if root.flow && Commands.open: TouchArea {
+        y: 76px;
+        height: parent.height - 76px;
+        clicked => { Commands.open = false; }
+    }
+    if root.flow && Commands.open: CommandPanel {
+        x: 108px;
+        y: 68px;
+        width: min(640px, root.width - 132px);
     }
     VerticalLayout {
         visible: !root.flow;
@@ -4848,6 +4884,8 @@ export component App inherits Window {
         root.storage-checking = false;
         if root.page != 1 { WalletGuideData.open = false; Marketplace.modules-open = false; }
         if root.page != 1 && root.page != 4 { root.send-form-left(); }
+        // 0.5.2A: the first wallet opened after the start shows the first window
+        if root.page == 1 && Welcome.armed && Theme.flow && !Settings.welcome-done { Welcome.armed = false; Welcome.step = 0; Welcome.open = true; }
     }
     in property <bool> short-password;
     in-out property <string> login-error;
@@ -5414,11 +5452,13 @@ export component App inherits Window {
                         || root.menu-for >= 0 || root.remove-asking >= 0 || root.clear-asking >= 0 {
                         return root.back-pressed() ? accept : reject;
                     }
+                    if Commands.open { Commands.open = false; Commands.text = ""; return accept; }
                     return reject;
                 }
                 if event.modifiers.control && !event.modifiers.shift && !event.modifiers.alt
                     && root.sheet == 0 && !Help.open && Theme.flow
-                    && (event.text == "k" || event.text == "K" || event.text == "\u{0b}") {
+                    && (event.text == "k" || event.text == "K" || event.text == "\u{0b}" || event.text == "л" || event.text == "Л"
+                        || event.text == "f" || event.text == "F" || event.text == "\u{06}" || event.text == "а" || event.text == "А") {
                     Commands.focus-ask += 1;
                     return accept;
                 }
@@ -5434,6 +5474,18 @@ export component App inherits Window {
                         return accept;
                     }
                 }
+            }
+            reject
+        }
+        // 0.5.2A «Лента»: a sign typed while nothing else is written starts the line
+        key-pressed(event) => {
+            if !Device.phone && root.page == 1 && root.sheet == 0 && Theme.flow && !Help.open && !WalletGuideData.open
+                && !Marketplace.modules-open && !Welcome.open && !root.incoming-open
+                && !event.modifiers.control && !event.modifiers.alt && !event.modifiers.meta && Commands.printable(event.text) {
+                Commands.text += event.text;
+                Commands.selected = 0;
+                Commands.focus-ask += 1;
+                return accept;
             }
             reject
         }
@@ -6461,7 +6513,14 @@ export component App inherits Window {
             reading: root.board-thread-visible;
         }
         if root.page == 1 && !Marketplace.apart-open && Marketplace.glaux-confirm: GlauxOfferConfirmation {}
-        if root.sheet == 0 && Marketplace.people-offer && Marketplace.board-available && !Marketplace.compose && Marketplace.consent == 0: PeopleOffer {}
+        if root.sheet == 0 && Marketplace.people-offer && Marketplace.board-available && !Marketplace.compose && Marketplace.consent == 0 && !Theme.flow: PeopleOffer {}
+        // 0.5.2A «Лента»: the first window leads through Tor, Nostr, the board and the exchange
+        if root.page == 1 && root.sheet == 0 && Theme.flow && Welcome.open && !Marketplace.compose && Marketplace.consent == 0 && !ConnectionCheck.open: WelcomeSheet {
+            has-key: root.identity-made;
+            tor-bridges => { root.open-tor(); }
+            relays => { root.sheet = 20; }
+            make-key => { root.make-identity(); }
+        }
         if root.page == 1 && !Marketplace.apart-open && Marketplace.pending-action != "": BoardActionConfirmation {}
         if root.page == 1 && Marketplace.consent != 0 && (!Marketplace.apart-open || Marketplace.consent == 2 || Marketplace.consent == 4 || Marketplace.consent == 5): ModuleConsent {}
         if root.page == 1 && WalletGuideData.open: WalletGuide {

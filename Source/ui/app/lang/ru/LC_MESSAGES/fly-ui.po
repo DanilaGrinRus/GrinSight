@@ -3609,14 +3609,104 @@ msgstr "Открыть кошелёк {}"
 msgid "Command"
 msgstr "Команда"
 
-msgid "pay Anna 1.5 · invoice for 2 GRIN · find coins"
-msgstr "заплатить Ане 1.5 · счёт на 2 GRIN · найти монеты"
-
-msgid "Understood:"
-msgstr "Понял:"
-
 msgid "Everything"
 msgstr "Всё"
 
 msgid "No operations yet"
 msgstr "Операций пока нет"
+
+msgid "Find or do: pay Anna 1.5, Tor, relays, theme…"
+msgstr "Найти или сделать: заплатить Ане 1.5, Tor, релеи, тема…"
+
+msgid "Find or do"
+msgstr "Найти или сделать"
+
+msgid "Type what you need, in your own words"
+msgstr "Напишите своими словами, что нужно"
+
+msgid "pay Anna 1.5"
+msgstr "заплатить Ане 1.5"
+
+msgid "opens Send with the contact and the sum"
+msgstr "откроет «Отправить» с контактом и суммой"
+
+msgid "invoice for 2 GRIN"
+msgstr "счёт на 2 GRIN"
+
+msgid "opens Receive with an invoice for the sum"
+msgstr "откроет «Получить» со счётом на сумму"
+
+msgid "Anna"
+msgstr "Аня"
+
+msgid "a contact: pay or write"
+msgstr "контакт: заплатить или написать"
+
+msgid "Tor"
+msgstr "Tor"
+
+msgid "a setting or a window: Tor, relays, theme, words, coins, updates…"
+msgstr "настройка или окно: Tor, релеи, тема, слова, монеты, обновления…"
+
+msgid "Nothing is sent from this line: each command opens its window, where you check it. Enter opens the first result, the arrows choose, Esc closes."
+msgstr "Из этой строки ничего не отправляется: каждая команда открывает своё окно, где вы всё проверяете. Enter — первый результат, стрелки — выбор, Esc — закрыть."
+
+msgid "Nothing found"
+msgstr "Ничего не найдено"
+
+msgid "Try a word like: pay, invoice, Tor, relays, theme, words, coins, board, exchange."
+msgstr "Попробуйте слово: заплатить, счёт, Tor, релеи, тема, слова, монеты, доска, биржа."
+
+msgid "Getting started"
+msgstr "Начало работы"
+
+msgid "Start"
+msgstr "Начать"
+
+msgid "Messages and board"
+msgstr "Сообщения и доска"
+
+msgid "Tor hides your address"
+msgstr "Tor скрывает ваш адрес"
+
+msgid "The wallet reaches the network through Tor, so nodes and relays don't see the address of your device. Where Tor is blocked, bridges help."
+msgstr "Кошелёк выходит в сеть через Tor, поэтому узлы и релеи не видят адрес вашего устройства. Где Tor заблокирован, помогают мосты."
+
+msgid "Now the wallet works without Tor."
+msgstr "Сейчас кошелёк работает без Tor."
+
+msgid "Messages and the board go through Nostr"
+msgstr "Сообщения и доска идут через Nostr"
+
+msgid "Conversations with contacts and the board use Nostr relays: servers anyone can run. Messages to contacts are encrypted; listings on the board are public."
+msgstr "Переписка с контактами и доска используют релеи Nostr — серверы, которые может держать любой. Сообщения контактам шифруются, объявления на доске видны всем."
+
+msgid "Classifieds are on."
+msgstr "Доска объявлений включена."
+
+msgid "First the wallet needs a message key: with it, people can write to you."
+msgstr "Сначала кошельку нужен ключ сообщений: с ним вам смогут писать."
+
+msgid "The exchange is not available in this version."
+msgstr "В этой версии биржи нет."
+
+msgid "The exchange is on."
+msgstr "Биржа включена."
+
+msgid "The board and the exchange can be turned off at any time in Settings, Connection."
+msgstr "Доску и биржу можно выключить в любой момент: Настройки, Подключение."
+
+msgid "All set"
+msgstr "Всё готово"
+
+msgid "through Tor"
+msgstr "через Tor"
+
+msgid "without Tor"
+msgstr "без Tor"
+
+msgid "Everything else is in the line at the top: type what you need, a payment, Tor, relays, theme. Just start typing, or press Ctrl F."
+msgstr "Всё остальное — в строке сверху: напишите, что нужно, — платёж, Tor, релеи, тема. Просто начните печатать или нажмите Ctrl F."
+
+msgid "Don't show this at start"
+msgstr "Больше не показывать при запуске"

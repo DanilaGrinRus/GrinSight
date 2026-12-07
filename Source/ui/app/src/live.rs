@@ -9181,6 +9181,103 @@ fn contact_names() -> Vec<String> {
     with(|f| f.contacts.iter().map(|c| c.raw_name.clone()).collect())
 }
 
+/// 0.5.2A: what the line finds for the words: the command it read first,
+/// then the contact it names, then the places of the wallet.
+fn command_hits(text: &str) -> Vec<crate::ui::CommandHit> {
+    use crate::commands::Command;
+    let hit = |title: String, note: &str, id: String| crate::ui::CommandHit { title: title.into(), note: note.into(), id: id.into() };
+    let names = contact_names();
+    let mut hits = Vec::new();
+    let read = crate::commands::parse(text, &names);
+    if let Some(command) = &read {
+        let says = crate::commands::describe(command, &names, |en, ru| tr(en, ru).to_string());
+        hits.push(hit(says, tr("opens the window to check it", "откроет окно для проверки"), "run".into()));
+    }
+    if !matches!(read, Some(Command::Pay { .. } | Command::Invoice { .. })) {
+        if let Some((i, name)) = crate::commands::named(text, &names).and_then(|i| names.get(i).map(|n| (i, n.clone()))) {
+            hits.push(hit(name.clone(), tr("pay", "заплатить"), format!("pay:{i}")));
+            hits.push(hit(name, tr("write", "написать"), format!("chat:{i}")));
+        }
+    }
+    let shown = read.as_ref().map_or("", crate::commands::place_of);
+    for place in crate::commands::places(text).into_iter().filter(|p| p.id != shown) {
+        if hits.len() >= 8 {
+            break;
+        }
+        hits.push(hit(place.title.to_string(), place.note, place.id.to_string()));
+    }
+    hits
+}
+
+/// 0.5.2A: one of the line's finds, picked: the window it names opens, or
+/// the part of the settings; a command opens its window to check it.
+fn pick_place(app: &App, id: &str) {
+    let commands = app.global::<crate::ui::Commands>();
+    if id == "run" {
+        let text = commands.get_text();
+        commands.set_open(false);
+        run_command(app, &text);
+        return;
+    }
+    if app.get_page() != 1 || app.get_sheet() != 0 || app.get_sheet_busy() {
+        return;
+    }
+    commands.set_open(false);
+    commands.set_text(SharedString::new());
+    commands.set_selected(0);
+    app.set_sheet_error(SharedString::new());
+    let modules = |view: i32| {
+        let m = app.global::<crate::ui::Marketplace>();
+        m.set_modules_view(view);
+        m.set_modules_open(true);
+    };
+    let settings = |pane: i32| {
+        commands.set_settings_pane(pane);
+        app.set_sheet(16);
+    };
+    if let Some(i) = id.strip_prefix("pay:").and_then(|i| i.parse::<i32>().ok()) {
+        app.invoke_contact_pay(i);
+        return;
+    }
+    if let Some(i) = id.strip_prefix("chat:").and_then(|i| i.parse::<i32>().ok()) {
+        app.invoke_open_chat(i);
+        return;
+    }
+    match id {
+        "send" => {
+            app.set_send_to(-1);
+            app.set_sheet(1);
+        }
+        "receive" | "invoice" => {
+            app.global::<crate::ui::InvoiceFor>().set_name(SharedString::new());
+            commands.set_invoice_amount(SharedString::new());
+            app.set_sheet(4);
+        }
+        "contacts" => app.set_sheet(14),
+        "my-contact" => app.set_sheet(23),
+        "message-key" => app.set_sheet(26),
+        "glaux" => app.global::<crate::ui::Glaux>().invoke_open(),
+        "relays" => app.set_sheet(20),
+        "tor" => app.invoke_open_tor(),
+        "sync" => app.set_sheet(15),
+        "password" => app.set_sheet(7),
+        "coins" => app.set_sheet(13),
+        "find-coins" => app.set_sheet(22),
+        "problems" => app.set_sheet(19),
+        "board" => modules(1),
+        "exchange" => modules(2),
+        "appearance" => settings(0),
+        "security" => settings(1),
+        "connection" => settings(2),
+        "payments" => settings(3),
+        "recovery" => settings(4),
+        "updates" => settings(5),
+        "settings" => settings(-1),
+        "lock" => app.invoke_leave(),
+        _ => {}
+    }
+}
+
 /// 0.5.2A «Лента»: the line of plain commands and the wallets on the rail.
 fn wire_commands(app: &App) {
     let commands = app.global::<crate::ui::Commands>();
@@ -9190,6 +9287,24 @@ fn wire_commands(app: &App) {
             .map(|command| crate::commands::describe(&command, &names, |en, ru| tr(en, ru).to_string()))
             .unwrap_or_default()
             .into()
+    });
+    commands.on_printable(|text| crate::commands::printable(&text));
+    commands.on_search(|text| model(command_hits(&text)));
+    let weak = app.as_weak();
+    commands.on_pick(move |id| {
+        if let Some(app) = weak.upgrade() {
+            pick_place(&app, &id);
+        }
+    });
+    let weak = app.as_weak();
+    commands.on_enter(move || {
+        let Some(app) = weak.upgrade() else { return };
+        let commands = app.global::<crate::ui::Commands>();
+        let hits = command_hits(&commands.get_text());
+        let chosen = usize::try_from(commands.get_selected()).unwrap_or(0).min(hits.len().saturating_sub(1));
+        if let Some(hit) = hits.get(chosen) {
+            pick_place(&app, &hit.id);
+        }
     });
     let weak = app.as_weak();
     commands.on_run(move |text| {
@@ -9219,6 +9334,7 @@ fn run_command(app: &App, text: &str) {
         return;
     }
     let commands = app.global::<crate::ui::Commands>();
+    commands.set_open(false);
     commands.set_text(SharedString::new());
     app.set_sheet_error(SharedString::new());
     let modules = |view: i32| {

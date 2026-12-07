@@ -370,7 +370,7 @@ const UI_FIELDS: &[&str] = &[
     "lang", "theme", "direct", "delivery", "tor", "nostr", "received", "history-hidden",
     "gather", "requisites", "problems", "tor_blocked", "auto-finalize-contacts",
     "connection_way", "connection_checked", "direct_consent", "direct_no_ask", "direct_launches",
-    "other-coins", "look", "tint", "screenshots", "first-steps",
+    "other-coins", "look", "tint", "screenshots", "first-steps", "welcome",
 ];
 
 fn parse_ui_preferences(text: &str) -> UiPreferences {
@@ -430,6 +430,7 @@ fn ui_preferences(app: &App) -> UiPreferences {
     if settings.get_problems_collapsed() { values.insert("problems", "collapsed".into()); }
     if settings.get_other_coins_enabled() { values.insert("other-coins", "on".into()); }
     if settings.get_first_steps_hidden() { values.insert("first-steps", "hidden".into()); }
+    if settings.get_welcome_done() { values.insert("welcome", "done".into()); }
     if let Some(word) = screenshots_word(settings.get_screenshots_allowed(), cfg!(target_os = "android")) {
         values.insert("screenshots", word.into());
     }
@@ -643,6 +644,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
                 "auto-finalize-contacts=off" => app.global::<Settings>().set_auto_finalize_contacts(false),
                 "other-coins=on" => app.global::<Settings>().set_other_coins_enabled(true),
                 "first-steps=hidden" => app.global::<Settings>().set_first_steps_hidden(true),
+                "welcome=done" => app.global::<Settings>().set_welcome_done(true),
                 "screenshots=on" => screenshots = Some("on"),
                 "screenshots=off" => screenshots = Some("off"),
                 "requisites=collapsed" => app.global::<Settings>().set_requisites_collapsed(true),
@@ -1231,11 +1233,14 @@ fn run_window(args: &Args) {
     };
     app.global::<Device>().set_phone(cfg!(target_os = "android"));
     app.global::<Device>().set_windows_font(cfg!(windows));
-    let _back_focus = cfg!(target_os = "android").then(|| keep_back_focus(&app));
+    // 0.5.2A: on the desktop too, so the keys of the line always reach it
+    let _back_focus = Some(keep_back_focus(&app));
     crate::sync::set_layout_notice(args.layout_notice);
     let network_settings = wire_settings(&app, settings_path(args));
     // 0.5.2A «Лента»: this build shows the main screen as one stream
     app.global::<Theme>().set_flow(true);
+    // and the first wallet opened shows the first window, unless closed for good
+    app.global::<ui::Welcome>().set_armed(true);
     let _release_watch = release_news::install(&app, args);
     let _update_watch = updates::wire(&app, args);
     if args.update_failed {

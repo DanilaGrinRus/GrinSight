@@ -127,9 +127,176 @@ pub(crate) fn describe(command: &Command, names: &[String], tr: impl Fn(&'static
     }
 }
 
+use crate::tr;
+/// 0.5.2A: a place of the wallet the line opens by a word: a window or a
+/// part of the settings. `id` is what the line runs when it is picked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Place {
+    pub(crate) id: &'static str,
+    pub(crate) title: &'static str,
+    pub(crate) note: &'static str,
+    words: &'static [&'static str],
+}
+
+fn place(id: &'static str, title: &'static str, note: &'static str, words: &'static [&'static str]) -> Place {
+    Place { id, title, note, words }
+}
+
+/// Every place, in the order the line shows them when they fit alike. The
+/// words are beginnings, in Russian and English; the titles count too.
+fn every_place() -> Vec<Place> {
+    vec![
+        place("send", tr("Send", "Отправить"), tr("a payment to a contact or by Slatepack", "платёж контакту или через Slatepack"),
+            &["отправ", "заплат", "оплат", "перевед", "перевод", "платеж", "send", "pay", "transfer"]),
+        place("receive", tr("Receive", "Получить"), tr("your address and an invoice", "ваш адрес и счёт"),
+            &["получ", "принят", "адрес", "receive", "address", "qr"]),
+        place("invoice", tr("Invoice", "Выставить счёт"), tr("ask for a sum", "попросить сумму"),
+            &["счет", "выстав", "запрос", "invoice", "request", "bill"]),
+        place("contacts", tr("Contacts", "Контакты"), tr("the people you pay and write to", "кому вы платите и пишете"),
+            &["контакт", "люди", "друз", "contact", "people", "friend"]),
+        place("my-contact", tr("My contact card", "Моя визитка"), tr("what you give to others", "что вы даёте другим"),
+            &["визит", "карточ", "реквизит", "card", "details"]),
+        place("message-key", tr("Message key", "Ключ сообщений"), tr("the key of your conversations", "ключ вашей переписки"),
+            &["ключ", "key", "шифр", "encrypt"]),
+        place("glaux", tr("GlauxMail", "GlauxMail"), tr("how messages are delivered", "как доставляются сообщения"),
+            &["glaux", "глаукс", "почт", "mail", "достав", "deliver"]),
+        place("relays", tr("Relays", "Релеи"), tr("servers for messages and the board", "серверы для сообщений и доски"),
+            &["реле", "релей", "relay", "nostr", "ностр", "сервер", "server"]),
+        place("tor", tr("Tor and bridges", "Tor и мосты"), tr("obfs4, snowflake, your own Tor", "obfs4, snowflake, свой Tor"),
+            &["tor", "тор", "мост", "bridge", "obfs", "snowflake", "webtunnel", "onion", "онион", "аноним", "anonym"]),
+        place("connection", tr("Connection", "Подключение"), tr("Tor or direct, blocked networks", "Tor или напрямую, блокировки"),
+            &["подключ", "соедин", "связь", "connect", "сеть", "network", "напрям", "direct", "прокси", "proxy", "интернет", "internet", "блокиров"]),
+        place("sync", tr("Sync and checks", "Синхронизация и проверка"), tr("headers, the ZeroRisk receipt, nodes", "заголовки, квитанция ZeroRisk, узлы"),
+            &["синхр", "sync", "провер", "check", "verif", "цепоч", "chain", "узел", "узлы", "node", "заголов", "header", "блок", "block", "zerorisk", "квитанц", "receipt", "статус", "status", "догоня"]),
+        place("appearance", tr("Appearance", "Внешний вид"), tr("theme, colour, language, font", "тема, цвет, язык, шрифт"),
+            &["тема", "темн", "theme", "цвет", "color", "colour", "язык", "language", "шрифт", "font", "вид", "appear", "оформ", "dark", "светл", "light"]),
+        place("security", tr("Security", "Безопасность"), tr("screenshots and protection", "скриншоты и защита"),
+            &["безопас", "security", "скрин", "screenshot", "защит", "protect"]),
+        place("password", tr("Password and words", "Пароль и слова"), tr("change the password, show the words", "сменить пароль, показать слова"),
+            &["парол", "password", "слова", "words", "seed", "сид", "фраз", "phrase", "мнемон", "mnemonic", "backup", "бэкап", "резерв"]),
+        place("payments", tr("Payments", "Платежи"), tr("by hand, signing replies by itself", "вручную, автоподпись ответов"),
+            &["платеж", "payment", "вручн", "hand", "slatepack", "слейтпак", "автопод", "auto", "подпис", "sign"]),
+        place("recovery", tr("Recovery", "Восстановление"), tr("the message key and the contact book", "ключ сообщений и книга контактов"),
+            &["восстанов", "recover", "restore", "книг", "book", "экспорт", "export", "импорт", "import"]),
+        place("updates", tr("Updates", "Обновления"), tr("the version and new releases", "версия и новые выпуски"),
+            &["обнов", "update", "верси", "version", "выпуск", "release"]),
+        place("coins", tr("My coins", "Мои монеты"), tr("the outputs of the wallet", "выходы кошелька"),
+            &["монет", "coin", "output", "выход", "utxo"]),
+        place("find-coins", tr("Find coins", "Найти монеты"), tr("look through the chain for lost coins", "поиск потерянных монет в цепочке"),
+            &["найти", "найди", "монет", "поиск", "искать", "scan", "скан", "find", "потер", "lost"]),
+        place("board", tr("Board", "Доска объявлений"), tr("listings and the address book", "объявления и адресная книга"),
+            &["доск", "объявл", "board", "listing", "classified", "продат", "купит", "sell", "buy"]),
+        place("exchange", tr("Exchange", "Биржа"), tr("GRIN for BTC and USDT", "GRIN за BTC и USDT"),
+            &["бирж", "exchange", "orko", "орко", "обмен", "swap", "своп", "btc", "usdt", "биткоин", "bitcoin"]),
+        place("problems", tr("Problems", "Проблемы"), tr("what went wrong and how to fix it", "что не так и как исправить"),
+            &["проблем", "problem", "ошибк", "error", "issue", "сбой", "неполад"]),
+        place("settings", tr("All settings", "Все настройки"), tr("every setting in one window", "все настройки в одном окне"),
+            &["настро", "settings", "параметр", "option", "prefer"]),
+        place("lock", tr("Lock the wallet", "Заблокировать кошелёк"), tr("or switch to another one", "или перейти на другой"),
+            &["заблок", "lock", "выйти", "logout", "закры", "кошел", "wallet"]),
+    ]
+}
+
+/// Little words that point to nothing on their own.
+const STOP: &[&str] = &["на", "в", "во", "и", "к", "по", "с", "со", "за", "для", "мой", "мои", "моя", "мне", "я", "где", "как",
+    "открыть", "открой", "показать", "покажи", "to", "for", "the", "a", "an", "my", "me", "of", "open", "show", "where", "how"];
+
+fn fits(word: &str, keys: &[&str]) -> bool {
+    keys.iter().any(|key| key.starts_with(word) || (key.chars().count() >= 3 && word.starts_with(key)))
+}
+
+/// The places a few words point to, the best first; a sum or a lone
+/// letter points to nothing.
+pub(crate) fn places(text: &str) -> Vec<Place> {
+    let all = words(text);
+    let asked: Vec<&str> = all.iter().map(String::as_str)
+        .filter(|w| w.chars().count() >= 2 && amount(w).is_none() && !STOP.contains(w)).collect();
+    if asked.is_empty() {
+        return Vec::new();
+    }
+    let mut found: Vec<(usize, usize, Place)> = every_place().into_iter().enumerate().filter_map(|(i, p)| {
+        let title = p.title.to_lowercase().replace('ё', "е");
+        let score = asked.iter().filter(|w| fits(w, p.words) || (w.chars().count() >= 3 && title.contains(*w))).count();
+        (score > 0).then_some((score, i, p))
+    }).collect();
+    found.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+    found.into_iter().map(|(_, _, p)| p).collect()
+}
+
+/// The contact the words name, when one of them names exactly one.
+pub(crate) fn named(text: &str, names: &[String]) -> Option<usize> {
+    words(text).iter().find_map(|w| contact(w, names))
+}
+
+/// The place a command read from the line stands for: the line shows it once.
+pub(crate) fn place_of(command: &Command) -> &'static str {
+    match command {
+        Command::Pay { .. } => "send",
+        Command::Invoice { .. } => "invoice",
+        Command::Receive => "receive",
+        Command::FindCoins => "find-coins",
+        Command::Board => "board",
+        Command::Exchange => "exchange",
+        Command::Settings => "settings",
+    }
+}
+
+/// A key that types a letter, a digit or a sign, not a key of its own
+/// (arrows, F-keys and the like come as private characters): the line
+/// takes it when nothing else is being written.
+pub(crate) fn printable(text: &str) -> bool {
+    let mut chars = text.chars();
+    matches!((chars.next(), chars.next()), (Some(c), None)
+        if !c.is_control() && !c.is_whitespace() && !('\u{E000}'..='\u{F8FF}').contains(&c))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn ids(text: &str) -> Vec<&'static str> {
+        places(text).into_iter().map(|p| p.id).collect()
+    }
+
+    #[test]
+    fn the_line_finds_the_places_of_the_wallet_by_a_word() {
+        assert_eq!(ids("tor").first(), Some(&"tor"));
+        assert_eq!(ids("мосты").first(), Some(&"tor"));
+        assert_eq!(ids("релеи").first(), Some(&"relays"));
+        assert_eq!(ids("relays").first(), Some(&"relays"));
+        assert_eq!(ids("тема").first(), Some(&"appearance"));
+        assert_eq!(ids("сменить пароль").first(), Some(&"password"));
+        assert_eq!(ids("слова").first(), Some(&"password"));
+        assert_eq!(ids("синхронизация").first(), Some(&"sync"));
+        assert_eq!(ids("найти монеты").first(), Some(&"find-coins"));
+        assert!(ids("найти монеты").contains(&"coins"));
+        assert_eq!(ids("открыть настройки").first(), Some(&"settings"));
+    }
+
+    #[test]
+    fn a_sum_or_a_little_word_finds_nothing() {
+        assert!(ids("1.5").is_empty());
+        assert!(ids("на").is_empty());
+        assert!(ids("").is_empty());
+        assert!(ids("ж").is_empty());
+    }
+
+    #[test]
+    fn every_place_has_its_own_id() {
+        let all = every_place();
+        let mut seen: Vec<&str> = all.iter().map(|p| p.id).collect();
+        seen.sort_unstable();
+        seen.dedup();
+        assert_eq!(seen.len(), all.len());
+        assert_eq!(named("Ане", &names()), Some(0));
+        assert_eq!(place_of(&Command::Board), "board");
+    }
+
+    #[test]
+    fn only_a_typed_sign_goes_to_the_line() {
+        assert!(printable("a") && printable("л") && printable("7") && printable("?"));
+        assert!(!printable("") && !printable(" ") && !printable("\u{1b}") && !printable("\t") && !printable("\u{f700}") && !printable("ab"));
+    }
 
     fn names() -> Vec<String> {
         ["Аня", "Павел", "Борис", "«Кофейня»"].iter().map(|s| s.to_string()).collect()

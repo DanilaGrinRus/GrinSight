@@ -440,6 +440,7 @@ msgstr "核对校验码"
 msgid "Confirmation"
 msgstr "确认"
 
+#. runtime
 msgid "Connection"
 msgstr "连接"
 
@@ -454,6 +455,7 @@ msgstr "联系人 {}"
 msgid "Contact {} of the list: {} Added before it: {}"
 msgstr "列表中的联系人 {}：{} 此前已添加：{}"
 
+#. runtime
 msgid "Contacts"
 msgstr "联系人"
 
@@ -1049,6 +1051,7 @@ msgstr "把这段文本交给付款人。将回复粘贴到下方，钱包会对
 msgid "Password"
 msgstr "密码"
 
+#. runtime
 msgid "Password and words"
 msgstr "密码和词语"
 
@@ -1107,6 +1110,7 @@ msgstr "在 Nostr 中找到您的短语"
 msgid "Preparing…"
 msgstr "正在准备…"
 
+#. runtime
 msgid "Problems"
 msgstr "问题"
 
@@ -1123,6 +1127,7 @@ msgstr "正在读取…"
 msgid "Ready to use"
 msgstr "可以使用"
 
+#. runtime
 msgid "Receive"
 msgstr "收款"
 
@@ -1239,6 +1244,7 @@ msgstr "查找旧资金"
 msgid "Search the archive for outputs belonging to this wallet, including older proof formats. It keeps the current chain checkpoint. The scan can download hundreds of MB or more. Keep the wallet unlocked and follow progress in Details."
 msgstr "在归档中查找属于此钱包的输出，包括使用旧证明格式的输出。当前链检查点会保留。扫描可能下载数百 MB 或更多数据。请保持钱包解锁，并在详情中查看进度。"
 
+#. runtime
 msgid "Send"
 msgstr "发送"
 
@@ -3002,6 +3008,7 @@ msgstr "隐藏"
 msgid "Relay accepted the message"
 msgstr "中继已接受消息"
 
+#. runtime
 msgid "Updates"
 msgstr "更新"
 
@@ -3614,6 +3621,7 @@ msgstr "Nostr 中继"
 msgid "Open conversation with {}"
 msgstr "打开与 {} 的对话"
 
+#. runtime
 msgid "Payments"
 msgstr "交易"
 
@@ -4017,6 +4025,7 @@ msgstr "付款"
 msgid "Canceled"
 msgstr "已取消"
 
+#. runtime
 msgid "Appearance"
 msgstr "外观"
 
@@ -4047,6 +4056,7 @@ msgstr "支付中继"
 msgid "Put a relay you share with your contact first. Enter up to five wss:// addresses, separated by commas. Leave blank for the default."
 msgstr "请将您与联系人共用的中继放在第一位。最多输入 5 个 wss:// 地址，用逗号分隔。留空则使用默认中继。"
 
+#. runtime
 msgid "Recovery"
 msgstr "恢复"
 
@@ -4056,6 +4066,7 @@ msgstr "中继连接"
 msgid "Release details"
 msgstr "版本详情"
 
+#. runtime
 msgid "Security"
 msgstr "安全"
 
@@ -4133,6 +4144,7 @@ msgstr "不花费"
 msgid "Take small ones with payments"
 msgstr "顺带小额输出"
 
+#. runtime
 msgid "Lock the wallet"
 msgstr "锁定钱包"
 
@@ -4254,6 +4266,7 @@ msgstr "当前地址"
 msgid "Filled in from a contact card"
 msgstr "已从名片填写"
 
+#. runtime
 msgid "My contact card"
 msgstr "我的名片"
 
@@ -4534,6 +4547,7 @@ msgstr "资产"
 msgid "Atomic swap GRIN ↔ BTC"
 msgstr "GRIN ↔ BTC 原子交换"
 
+#. runtime
 msgid "Board"
 msgstr "公告板"
 
@@ -4629,6 +4643,7 @@ msgstr "启用模块"
 msgid "Enable the listener and enter an invitation address first."
 msgstr "请先启用监听并输入邀请地址。"
 
+#. runtime
 msgid "Exchange"
 msgstr "兑换"
 
@@ -5395,6 +5410,7 @@ msgstr "我的地址"
 msgid "Paste a text"
 msgstr "粘贴文本"
 
+#. runtime
 msgid "Invoice"
 msgstr "账单"
 
@@ -6841,6 +6857,7 @@ msgstr "打开信息"
 msgid "Manage coins"
 msgstr "管理币"
 
+#. runtime
 msgid "Find coins"
 msgstr "查找币"
 
@@ -7025,12 +7042,6 @@ msgstr "打开钱包 {}"
 msgid "Command"
 msgstr "命令"
 
-msgid "pay Anna 1.5 · invoice for 2 GRIN · find coins"
-msgstr "付给 Anna 1.5 · 2 GRIN 账单 · 查找币"
-
-msgid "Understood:"
-msgstr "理解为："
-
 msgid "Everything"
 msgstr "全部"
 
@@ -7064,3 +7075,228 @@ msgstr "打开交易所"
 #. runtime
 msgid "open settings"
 msgstr "打开设置"
+
+msgid "Find or do: pay Anna 1.5, Tor, relays, theme…"
+msgstr "查找或执行：pay Anna 1.5、Tor、中继、主题…"
+
+msgid "Find or do"
+msgstr "查找或执行"
+
+msgid "Type what you need, in your own words"
+msgstr "用自己的话输入您需要的内容"
+
+msgid "pay Anna 1.5"
+msgstr "pay Anna 1.5"
+
+msgid "opens Send with the contact and the sum"
+msgstr "打开已填好联系人和金额的“发送”"
+
+msgid "invoice for 2 GRIN"
+msgstr "invoice for 2 GRIN"
+
+msgid "opens Receive with an invoice for the sum"
+msgstr "打开带有该金额账单的“接收”"
+
+msgid "a contact: pay or write"
+msgstr "联系人：付款或写信"
+
+msgid "Tor"
+msgstr "Tor"
+
+msgid "a setting or a window: Tor, relays, theme, words, coins, updates…"
+msgstr "设置或窗口：Tor、中继、主题、助记词、币、更新…"
+
+msgid "Nothing is sent from this line: each command opens its window, where you check it. Enter opens the first result, the arrows choose, Esc closes."
+msgstr "此行不会直接发送任何内容：每条命令都会打开相应窗口供您核对。Enter 打开第一个结果，方向键选择，Esc 关闭。"
+
+msgid "Nothing found"
+msgstr "未找到"
+
+msgid "Try a word like: pay, invoice, Tor, relays, theme, words, coins, board, exchange."
+msgstr "试试这些词：pay、invoice、Tor、中继、主题、助记词、币、公告板、交易所。"
+
+msgid "Getting started"
+msgstr "开始使用"
+
+msgid "Start"
+msgstr "开始"
+
+msgid "Messages and board"
+msgstr "消息与公告板"
+
+msgid "Tor hides your address"
+msgstr "Tor 隐藏您的地址"
+
+msgid "The wallet reaches the network through Tor, so nodes and relays don't see the address of your device. Where Tor is blocked, bridges help."
+msgstr "钱包通过 Tor 连接网络，因此节点和中继看不到您设备的地址。在 Tor 被封锁的地方，网桥可以帮忙。"
+
+msgid "Now the wallet works without Tor."
+msgstr "钱包当前未使用 Tor。"
+
+msgid "Messages and the board go through Nostr"
+msgstr "消息和公告板经由 Nostr 传递"
+
+msgid "Conversations with contacts and the board use Nostr relays: servers anyone can run. Messages to contacts are encrypted; listings on the board are public."
+msgstr "与联系人的对话和公告板使用 Nostr 中继，即任何人都能运行的服务器。发给联系人的消息是加密的，公告板上的信息是公开的。"
+
+msgid "Classifieds are on."
+msgstr "公告板已开启。"
+
+msgid "First the wallet needs a message key: with it, people can write to you."
+msgstr "钱包首先需要一个消息密钥：有了它，别人才能给您写信。"
+
+msgid "The exchange is not available in this version."
+msgstr "此版本不提供交易所。"
+
+msgid "The exchange is on."
+msgstr "交易所已开启。"
+
+msgid "The board and the exchange can be turned off at any time in Settings, Connection."
+msgstr "公告板和交易所可随时在“设置 › 连接”中关闭。"
+
+msgid "All set"
+msgstr "一切就绪"
+
+msgid "through Tor"
+msgstr "经由 Tor"
+
+msgid "without Tor"
+msgstr "不经 Tor"
+
+msgid "Everything else is in the line at the top: type what you need, a payment, Tor, relays, theme. Just start typing, or press Ctrl F."
+msgstr "其他一切都在顶部的输入行：输入您需要的内容，如付款、Tor、中继、主题。直接开始输入，或按 Ctrl F。"
+
+msgid "Don't show this at start"
+msgstr "启动时不再显示"
+
+#. runtime
+msgid "opens the window to check it"
+msgstr "打开窗口进行核对"
+
+#. runtime
+msgid "pay"
+msgstr "付款"
+
+#. runtime
+msgid "write"
+msgstr "写信"
+
+#. runtime
+msgid "GlauxMail"
+msgstr "GlauxMail"
+
+#. runtime
+msgid "Relays"
+msgstr "中继"
+
+#. runtime
+msgid "Tor and bridges"
+msgstr "Tor 与网桥"
+
+#. runtime
+msgid "Sync and checks"
+msgstr "同步与验证"
+
+#. runtime
+msgid "My coins"
+msgstr "我的币"
+
+#. runtime
+msgid "All settings"
+msgstr "全部设置"
+
+#. runtime
+msgid "a payment to a contact or by Slatepack"
+msgstr "付款给联系人或通过 Slatepack"
+
+#. runtime
+msgid "your address and an invoice"
+msgstr "您的地址和账单"
+
+#. runtime
+msgid "ask for a sum"
+msgstr "请求一笔金额"
+
+#. runtime
+msgid "the people you pay and write to"
+msgstr "您付款和联系的人"
+
+#. runtime
+msgid "what you give to others"
+msgstr "您提供给他人的信息"
+
+#. runtime
+msgid "the key of your conversations"
+msgstr "您的对话密钥"
+
+#. runtime
+msgid "how messages are delivered"
+msgstr "消息如何送达"
+
+#. runtime
+msgid "servers for messages and the board"
+msgstr "用于消息和公告板的服务器"
+
+#. runtime
+msgid "obfs4, snowflake, your own Tor"
+msgstr "obfs4、snowflake、自己的 Tor"
+
+#. runtime
+msgid "Tor or direct, blocked networks"
+msgstr "Tor 或直连、受封锁的网络"
+
+#. runtime
+msgid "headers, the ZeroRisk receipt, nodes"
+msgstr "区块头、ZeroRisk 凭证、节点"
+
+#. runtime
+msgid "theme, colour, language, font"
+msgstr "主题、颜色、语言、字体"
+
+#. runtime
+msgid "screenshots and protection"
+msgstr "截图与保护"
+
+#. runtime
+msgid "change the password, show the words"
+msgstr "更改密码、查看助记词"
+
+#. runtime
+msgid "by hand, signing replies by itself"
+msgstr "手动、自动签署回复"
+
+#. runtime
+msgid "the message key and the contact book"
+msgstr "消息密钥和通讯录"
+
+#. runtime
+msgid "the version and new releases"
+msgstr "版本和新版本"
+
+#. runtime
+msgid "the outputs of the wallet"
+msgstr "钱包的输出"
+
+#. runtime
+msgid "look through the chain for lost coins"
+msgstr "在链上查找丢失的币"
+
+#. runtime
+msgid "listings and the address book"
+msgstr "信息和通讯录"
+
+#. runtime
+msgid "GRIN for BTC and USDT"
+msgstr "GRIN 兑换 BTC 和 USDT"
+
+#. runtime
+msgid "what went wrong and how to fix it"
+msgstr "出了什么问题以及如何解决"
+
+#. runtime
+msgid "every setting in one window"
+msgstr "所有设置集中在一个窗口"
+
+#. runtime
+msgid "or switch to another one"
+msgstr "或切换到另一个钱包"
