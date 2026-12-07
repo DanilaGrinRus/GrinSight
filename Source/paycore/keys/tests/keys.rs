@@ -6,7 +6,7 @@ use checked::{Checked, TestFailure, TestResult};
 use fly_paycore_keys::ledger::{
     BranchState, IssueRefused, LedgerError, PathLedger, LEGACY_RESERVED, MAX_TAG_LEN,
 };
-use fly_paycore_keys::path::{classify, KeyPath, STATELESS_MARKER};
+use fly_paycore_keys::path::{classify, KeyPath, RngError, STATELESS_MARKER};
 use fly_paycore_keys::scan::{origin, rewind, Origin};
 use fly_paycore_store::sim::{DataLoss, Fault, Reboot, Sim, SimDir, SimGuard};
 use fly_paycore_store::{GuardCheck, Identity, RootKey};
@@ -644,5 +644,48 @@ fn legacy_paths_are_never_issued_and_never_shadow_a_branch() -> TestResult {
         let id = KeyPath::Branch { account: 0, branch: b, index }.to_identifier();
         assert_ne!(k.commit(7, &id, SwitchCommitmentType::Regular).checked()?, legacy_commit);
     }
+    Ok(())
+}
+
+/// Audit item 5: with a failing or stuck generator both kinds of new path
+/// are refused with an RNG error. There is no fallback path and no counter.
+#[test]
+fn a_failing_generator_is_refused_without_a_fallback() -> TestResult {
+    // stateless paths
+    assert_eq!(KeyPath::stateless_with(0, |_| Err(RngError)), Err(RngError));
+    let all_ones = KeyPath::stateless_with(0, |b| {
+        b.fill(0xff);
+        Ok(())
+    })
+    .checked()?;
+    assert_eq!(all_ones, KeyPath::stateless(0, (1 << 27) - 1, 0x7fff_ffff, 0x7fff_ffff).checked()?);
+
+    // branches: a generator that fails
+    let mut st = BranchState::default();
+    assert!(matches!(st.fresh_branch_with(&[], |_| Err(LedgerError::Rng)), Err(LedgerError::Rng)));
+    // a generator stuck on a branch this journal already opened
+    let open = 0x1234_5678u32;
+    st.note_branch(open).checked()?;
+    let stuck = |v: u32| move |b: &mut [u8; 4]| {
+        *b = v.to_le_bytes();
+        Ok::<(), LedgerError>(())
+    };
+    assert!(matches!(st.fresh_branch_with(&[], stuck(open)), Err(LedgerError::Rng)));
+    // stuck in the range of legacy indices
+    assert!(matches!(st.fresh_branch_with(&[], stuck(7)), Err(LedgerError::Rng)));
+    // stuck on a branch seen on the chain
+    let seen = 0x2000_0000u32;
+    assert!(matches!(st.fresh_branch_with(&[seen], stuck(seen)), Err(LedgerError::Rng)));
+    // the same value, not taken, is accepted as drawn
+    assert_eq!(st.fresh_branch_with(&[], stuck(seen)).checked()?, seen);
+    // a value that cannot be used first, a good one next: the good one, not a counter
+    let mut draws = [7u32, open, seen].into_iter();
+    let next = st
+        .fresh_branch_with(&[], |b| {
+            *b = draws.next().ok_or(LedgerError::Rng)?.to_le_bytes();
+            Ok(())
+        })
+        .checked()?;
+    assert_eq!(next, seen);
     Ok(())
 }

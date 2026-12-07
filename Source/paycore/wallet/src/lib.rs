@@ -456,7 +456,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             timing: Timing::default(),
             gather: 0,
         };
-        let branch = core.st.branch.fresh_branch().map_err(|_| CoreError::Rng)?;
+        let branch = core.st.branch.fresh_branch().map_err(ledger_error)?;
         core.commit_sealed(Event::Init { account, branch, archive_conflict_undo: true, archive_instances: true })?;
         Ok(core)
     }
@@ -520,7 +520,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             core.st.apply(&ev)?;
         } else if core.st.branch.current().is_none() {
             // creation did not get as far as its first frame
-            let branch = core.st.branch.fresh_branch().map_err(|_| CoreError::Rng)?;
+            let branch = core.st.branch.fresh_branch().map_err(ledger_error)?;
             let account = core.st.account;
             core.commit_sealed(Event::Init { account, branch, archive_conflict_undo: true, archive_instances: true })?;
         }
@@ -3322,5 +3322,17 @@ mod repeated_commitment {
         assert_eq!(core.refuse_known_commitment(&stateless, GRIN), Err(CoreError::RepeatedCommitment));
         assert_eq!(core.refuse_known_commitment(&stateless, 3_000_000_000), Ok(()));
         Ok(())
+    }
+
+    /// Audit item 5: a failed generator of the key ledger reaches the caller
+    /// as `CoreError::Rng`, the same error the stateless path gives.
+    #[test]
+    fn a_failed_generator_is_an_rng_error() {
+        assert_eq!(ledger_error(fly_paycore_keys::ledger::LedgerError::Rng), CoreError::Rng);
+        let st = fly_paycore_keys::ledger::BranchState::default();
+        let refused = st.fresh_branch_with(&[], |_| Err(fly_paycore_keys::ledger::LedgerError::Rng));
+        assert_eq!(refused.map_err(ledger_error), Err(CoreError::Rng));
+        let stateless = KeyPath::stateless_with(0, |_| Err(fly_paycore_keys::path::RngError));
+        assert_eq!(stateless.map_err(|_| CoreError::Rng), Err(CoreError::Rng));
     }
 }

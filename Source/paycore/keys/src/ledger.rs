@@ -142,21 +142,30 @@ impl BranchState {
 
     /// A random branch identifier this journal has not used.
     pub fn fresh_branch(&self) -> Result<u32, LedgerError> {
-        if self.branches.len() >= MAX_BRANCHES {
-            return Err(LedgerError::TooManyBranches);
-        }
-        random_branch(&self.branches)
+        self.fresh_branch_avoiding(&[])
     }
 
     /// A random branch identifier that neither this journal nor any output in
     /// `seen` (branches found on the chain for this seed) uses.
     pub fn fresh_branch_avoiding(&self, seen: &[u32]) -> Result<u32, LedgerError> {
+        self.fresh_branch_with(seen, os_random)
+    }
+
+    /// [`BranchState::fresh_branch_avoiding`] with the given generator. A
+    /// failing generator, or one that keeps giving values that cannot be
+    /// used, is [`LedgerError::Rng`]: there is no fallback branch and no
+    /// counter.
+    pub fn fresh_branch_with(
+        &self,
+        seen: &[u32],
+        fill: impl FnMut(&mut [u8; 4]) -> Result<(), LedgerError>,
+    ) -> Result<u32, LedgerError> {
         if self.branches.len() >= MAX_BRANCHES {
             return Err(LedgerError::TooManyBranches);
         }
         let mut taken = self.branches.clone();
         taken.extend_from_slice(seen);
-        random_branch(&taken)
+        random_branch(&taken, fill)
     }
 
     /// Record that a branch was opened (for a layer that embeds the ledger
@@ -291,13 +300,20 @@ pub struct PathLedger<D: Dir, G: Guard> {
     state: BranchState,
 }
 
-fn random_branch(taken: &[u32]) -> Result<u32, LedgerError> {
+fn os_random(b: &mut [u8; 4]) -> Result<(), LedgerError> {
+    getrandom::getrandom(b).map_err(|_| LedgerError::Rng)
+}
+
+fn random_branch(
+    taken: &[u32],
+    mut fill: impl FnMut(&mut [u8; 4]) -> Result<(), LedgerError>,
+) -> Result<u32, LedgerError> {
     // 32 bits from the operating system; a value this journal already used,
     // or one in the legacy range, is drawn again. Sixteen consecutive repeats
     // do not happen with a working generator, and there is no fallback.
     for _ in 0..16 {
         let mut b = [0u8; 4];
-        getrandom::getrandom(&mut b).map_err(|_| LedgerError::Rng)?;
+        fill(&mut b)?;
         let v = u32::from_le_bytes(b);
         if v >= LEGACY_RESERVED && !taken.contains(&v) {
             return Ok(v);
@@ -359,7 +375,7 @@ impl<D: Dir, G: Guard> PathLedger<D, G> {
         if self.state.branches.len() >= MAX_BRANCHES {
             return Err(LedgerError::TooManyBranches);
         }
-        let branch = random_branch(&self.state.branches)?;
+        let branch = self.state.fresh_branch()?;
         let body = branch.to_le_bytes();
         if recovery {
             self.store.commit_recovery(&body)?;
