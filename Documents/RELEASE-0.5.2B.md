@@ -2,7 +2,7 @@
 
 ## What is new since 0.5.2A
 
-- **Two views in one program.** Settings → Appearance → Interface. The Instrument panel, the stable view, is on by default: everything you need, one click away. The Feed, marked "in active testing", is a compact, smart design: events in one stream under their day, the chain check's progress under the balance, a line that finds and does, the board in two or three columns, the exchange in a window of its own. A phone stays on the Instrument panel.
+- **Two approaches in one program.** Settings → Appearance → Interface. The Instrument panel, the stable one, is on by default: everything you need, one click away. The Feed, marked "in active testing", is a compact, smart design: events in one stream under their day, the chain check's progress under the balance, a line that finds and does, the board in two or three columns, the exchange in a window of its own. A phone stays on the Instrument panel.
 - **Ask for GRIN in the conversation.** The request goes into the conversation as a card: the payer pays it in the ordinary send window or declines; the one who asked can cancel it until it is paid. A payment of that amount from the payer marks it paid.
 - **Notifications.** "Incoming" is now "Notifications"; on the Instrument panel a payment to or from a contact shows its steps in a card of its own again. An incoming payment or an issued invoice that is not yet in a block can be given up from its line, and an issued invoice's text can be shown again.
 - **Keys never repeat** (audit of the key paths):
@@ -31,7 +31,7 @@ Not tested: restoring a GrinSight seed in grin-wallet or Grim on testnet and spe
 
 ## Что нового с 0.5.2A
 
-- **Два вида в одной программе.** «Настройки → Внешний вид → Интерфейс». «Приборная панель», стабильный вид, включена сразу: всё необходимое — в один клик. «Лента» с пометкой «в активном тестировании» — компактный умный дизайн: события одной лентой по дням, ход проверки цепи под балансом, строка, которая находит и делает, доска в две-три колонки, обмен своим окном. На телефоне остаётся «Приборная панель».
+- **Два подхода в одной программе.** «Настройки → Внешний вид → Интерфейс». «Приборная панель», стабильный подход, включена сразу: всё необходимое — в один клик. «Лента» с пометкой «в активном тестировании» — компактный умный дизайн: события одной лентой по дням, ход проверки цепи под балансом, строка, которая находит и делает, доска в две-три колонки, обмен своим окном. На телефоне остаётся «Приборная панель».
 - **Попросить GRIN в переписке.** Просьба приходит в переписку карточкой: плательщик платит её обычным окном отправки или отклоняет, а тот, кто попросил, может отменить её, пока она не оплачена. Платёж этой суммы от плательщика отмечает её оплаченной.
 - **Уведомления.** «Входящие» стали «Уведомлениями»; в «Приборной панели» платёж контакту или от контакта снова показывает свои этапы отдельной карточкой. Входящий платёж или выставленный счёт, ещё не попавший в блок, можно отменить из его строки, а текст выставленного счёта — показать снова.
 - **Ключи не повторяются** (аудит путей ключей):

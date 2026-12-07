@@ -146,7 +146,7 @@ footer{margin-top:80px;border-top:1px solid var(--line);background:var(--card)}
 }
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 
-/* 0.5.2B: two faces of one wallet. The two screens lean towards each other
+/* 0.5.2B: two approaches, one wallet. The two screens lean towards each other
    like the pages of an open book; a ruler marks the instrument, a dotted
    spine marks the feed. Pointing at one straightens it. */
 .views .stage{position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:40px;perspective:1300px;padding:12px 0 8px}
