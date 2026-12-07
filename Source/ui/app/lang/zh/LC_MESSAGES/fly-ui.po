@@ -63,13 +63,6 @@ msgid "2 h ago"
 msgstr "2 小时前"
 
 #. runtime
-msgid "24 words (or 12) separated by spaces are needed"
-msgstr "请输入 24 个或 12 个恢复词，用空格分隔。"
-
-msgid "24 words, separated by spaces"
-msgstr "24 个恢复词，用空格分隔"
-
-#. runtime
 msgid "A"
 msgstr "A"
 
@@ -378,9 +371,6 @@ msgstr "更改联系人的详细信息"
 msgid "Change the password"
 msgstr "更改密码"
 
-msgid "Change the password, see the 24 words again, delete the wallet from this computer"
-msgstr "更改密码、再次查看 24 个词、从这台电脑删除钱包"
-
 msgid "Check"
 msgstr "验证"
 
@@ -579,9 +569,6 @@ msgstr "翡翠"
 msgid "Enter a password"
 msgstr "请输入密码"
 
-msgid "Enter your 24 recovery words in their original order, with one space between words. For example: apple river stone …"
-msgstr "请按原顺序输入 24 个恢复词，每两个词之间用一个空格分隔。例如 apple river stone …"
-
 msgid "Every output a payment spends adds to its fee, and a wallet restored from the words shows each as a line of its own in other programs. You can make one output of many: the wallet pays itself, for a fee. It is one transaction in the chain, and whoever looks at the chain sees from it that these outputs had one owner."
 msgstr "付款花费的输出越多，手续费越高。在其他程序中用恢复词恢复钱包后，每个输出会单独占一行。您可支付手续费向自己转账，将多个输出合并为一个。链上只记一笔交易，查看者可看出这些输出曾属于同一人。"
 
@@ -680,9 +667,6 @@ msgstr "如何连接 Tor"
 
 msgid "How far the wallet has checked the network, and what its programs say"
 msgstr "钱包的网络验证进度和各组件状态"
-
-msgid "I wrote down all 24 words"
-msgstr "我已写下全部 24 个词"
 
 msgid "I wrote the words down"
 msgstr "我已写下这些词"
@@ -4118,12 +4102,6 @@ msgstr "请直接覆盖安装当前版本。如果先卸载 GrinSight，此手�
 msgid "Open release page"
 msgstr "打开版本页面"
 
-msgid "The password opens the wallet on this computer. If you forget it, only the 24 words shown next will bring the wallet back."
-msgstr "密码用于在这台电脑上打开钱包。如果忘记密码，只有接下来显示的 24 个词能找回钱包。"
-
-msgid "The password opens the wallet on this phone. If you forget it, only the 24 words shown next will bring the wallet back."
-msgstr "密码用于在这部手机上打开钱包。如果忘记密码，只有接下来显示的 24 个词能找回钱包。"
-
 msgid "Write the words on paper in order and keep them away from the computer. Whoever knows these words controls the money. We show them once and never keep them in plain form."
 msgstr "请按顺序把这些词抄在纸上，并与电脑分开保存。知道这些词的人就能动用资金。我们只显示一次，绝不以明文保存。"
 
@@ -4138,9 +4116,6 @@ msgstr "这部手机的密码"
 
 msgid "The wallet and everything it keeps are removed from this phone. After that only your 24 words bring the money back. To show that you have them, type the two words with these numbers."
 msgstr "钱包及其保存的所有数据都将从这部手机上删除。之后只有您的 24 个词能找回资金。为证明您有这些词，请输入以下编号的两个词。"
-
-msgid "Change the password, see the 24 words again, delete the wallet from this phone"
-msgstr "更改密码、再次查看 24 个词、从这部手机删除钱包"
 
 #. runtime
 msgid "Select spendable outputs."
@@ -5715,9 +5690,6 @@ msgstr "再按一次返回键退出钱包"
 msgid "Allow screenshots"
 msgstr "允许截屏"
 
-msgid "The 24 words and the password pages stay protected."
-msgstr "24 个助记词和密码页面仍受保护。"
-
 msgid "Links open in the system browser and use its network settings."
 msgstr "链接会在系统浏览器中打开，并使用浏览器的网络设置。"
 
@@ -5759,9 +5731,6 @@ msgstr "钱包的词表中没有以此开头的单词。"
 
 msgid "Erase"
 msgstr "删除"
-
-msgid "24 words, in their order"
-msgstr "24 个单词，按顺序"
 
 msgid "Erase the last word"
 msgstr "删除最后一个单词"
@@ -6311,9 +6280,6 @@ msgstr "最迟发现于区块"
 msgid "Clear the words"
 msgstr "清空单词"
 
-msgid "You can paste all 24 words at once into any cell: they take their places by themselves."
-msgstr "可以把全部 24 个单词一次粘贴到任意格子里，它们会自动排好顺序。"
-
 msgid "Make an account"
 msgstr "创建账户"
 
@@ -6441,9 +6407,6 @@ msgstr "自动核对已通过。是否确认？"
 
 msgid "Make sure {} sent this link themselves. Then compare the six words — that gives “identity confirmed”."
 msgstr "请确认 {} 本人发送了此链接。然后核对六个词——即可得到“身份已确认”。"
-
-msgid "The 24 words bring back the money. Your name for messages and your contacts they do not bring back: keep them here."
-msgstr "24 个词能找回资金，但找不回您的消息身份和联系人：请在这里保存它们。"
 
 msgid "Show the key to carry it to another wallet, or bring one from there"
 msgstr "显示密钥以带到另一个钱包，或从那里带来密钥"
@@ -6716,14 +6679,8 @@ msgstr "名字或昵称"
 msgid "A few words about you"
 msgstr "简单介绍一下自己"
 
-msgid "Let others find you?"
-msgstr "让别人找到您？"
-
 msgid "Your message key is ready. You can put a name and a few words about yourself in the address book of the board, so that people can write to you. Your key and wallet address are not published: you send your contact card yourself, in a private reply."
 msgstr "消息密钥已就绪。您可以在公告板的通讯录里放上名字和几句自我介绍，方便别人给您写信。密钥和钱包地址不会公开：联系人卡片由您自己在私密回复中发送。"
-
-msgid "Open the address book"
-msgstr "打开通讯录"
 
 msgid "Simpler: open a conversation with the contact and choose “Direct channel” — the wallets exchange invitations themselves. Here the same is done by hand, in three steps."
 msgstr "更简单：打开与联系人的对话并选择“直连通道”，钱包会自行交换邀请。这里是手动完成同样的事，分三步。"
@@ -6952,3 +6909,109 @@ msgstr "重新通过 Tor 连接交易所"
 
 msgid "Reach only the exchange directly, without Tor"
 msgstr "仅交易所不经 Tor 直接连接"
+
+msgid "Number of words"
+msgstr "单词数量"
+
+msgid "12 words"
+msgstr "12 个单词"
+
+msgid "18 words"
+msgstr "18 个单词"
+
+msgid "24 words"
+msgstr "24 个单词"
+
+msgid "Your recovery words"
+msgstr "您的恢复词"
+
+msgid "The password opens the wallet on this phone. If you forget it, only the words shown next will bring the wallet back."
+msgstr "密码用于在此手机上打开钱包。如果忘记密码，只有接下来显示的单词能找回钱包。"
+
+msgid "The password opens the wallet on this computer. If you forget it, only the words shown next will bring the wallet back."
+msgstr "密码用于在此电脑上打开钱包。如果忘记密码，只有接下来显示的单词能找回钱包。"
+
+msgid "I wrote down all the words"
+msgstr "我已写下所有单词"
+
+msgid "The words, in their order"
+msgstr "按顺序填写单词"
+
+msgid "You can paste all the words at once into any cell: they take their places by themselves."
+msgstr "可以一次把所有单词粘贴到任意格子里，它们会自动归位。"
+
+msgid "The words, separated by spaces"
+msgstr "以空格分隔的单词"
+
+msgid "Enter your 12, 18 or 24 recovery words in their original order, with one space between words. For example: apple river stone …"
+msgstr "按原始顺序输入 12、18 或 24 个恢复词，单词之间用一个空格分隔。例如：apple river stone …"
+
+msgid "Change the password, see the words again, delete the wallet from this phone"
+msgstr "更改密码、再次查看单词、从此手机删除钱包"
+
+msgid "Change the password, see the words again, delete the wallet from this computer"
+msgstr "更改密码、再次查看单词、从此电脑删除钱包"
+
+msgid "The words and the password pages stay protected."
+msgstr "单词和密码页面仍受保护。"
+
+msgid "The recovery words bring back the money. Your name for messages and your contacts they do not bring back: keep them here."
+msgstr "恢复词可以找回资金，但找不回您的消息名称和联系人：请在这里保存它们。"
+
+#. runtime
+msgid "12, 18 or 24 words separated by spaces are needed"
+msgstr "需要以空格分隔的 12、18 或 24 个单词"
+
+msgid "Do you want to publish your contact?"
+msgstr "要发布您的联系方式吗？"
+
+msgid "You can do it later too: Board, Address book, Publish my contact."
+msgstr "之后也可以：公告板 › 通讯录 › “发布我的联系方式”。"
+
+msgid "Not every wallet can find and add up outputs kept outside the main account, so this move is for compatibility. For privacy, though, keeping coins on separate outputs is better."
+msgstr "并非所有钱包都能找到并合计主账户之外的输出，因此此转移是为了兼容。不过从隐私角度看，把币分开存放在不同输出上更好。"
+
+msgid "Always send by hand"
+msgstr "始终手动发送"
+
+msgid "Every payment is a Slatepack text you pass on yourself; the wallet delivers none by itself. Receiving does not change."
+msgstr "每笔付款都是您自己传递的 Slatepack 文本，钱包不会自行发送。收款不受影响。"
+
+msgid "First steps"
+msgstr "入门步骤"
+
+msgid "Write down the recovery words"
+msgstr "抄写恢复词"
+
+msgid "Create"
+msgstr "创建"
+
+msgid "Receive your first payment"
+msgstr "接收第一笔付款"
+
+msgid "Your contact is already in the address book of the board."
+msgstr "您的联系方式已在公告板的通讯录中。"
+
+msgid "The board did not answer: try again."
+msgstr "公告板没有响应：请重试。"
+
+msgid "Checking the board…"
+msgstr "正在检查公告板…"
+
+msgid "Show my contact"
+msgstr "查看我的联系方式"
+
+msgid "Incoming payments"
+msgstr "收款"
+
+msgid "All ({})"
+msgstr "全部 ({})"
+
+msgid "Nothing incoming. Payments from contacts and requests to accept a payment appear here."
+msgstr "暂无收款。联系人的付款和收款确认请求会显示在这里。"
+
+msgid "Replies to your listings: {}"
+msgstr "您的信息收到的回复：{}"
+
+msgid "No new replies to your listings"
+msgstr "您的信息没有新回复"

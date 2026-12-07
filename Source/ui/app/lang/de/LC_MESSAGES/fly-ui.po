@@ -63,13 +63,6 @@ msgid "2 h ago"
 msgstr "vor 2 Std."
 
 #. runtime
-msgid "24 words (or 12) separated by spaces are needed"
-msgstr "Geben Sie 24 oder 12 Wörter ein, durch Leerzeichen getrennt."
-
-msgid "24 words, separated by spaces"
-msgstr "24 Wörter, durch Leerzeichen getrennt"
-
-#. runtime
 msgid "A"
 msgstr "A"
 
@@ -378,9 +371,6 @@ msgstr "Kontaktdaten ändern"
 msgid "Change the password"
 msgstr "Das Passwort ändern"
 
-msgid "Change the password, see the 24 words again, delete the wallet from this computer"
-msgstr "Passwort ändern, die 24 Wörter erneut anzeigen oder die Wallet von diesem Computer löschen"
-
 msgid "Check"
 msgstr "Prüfen"
 
@@ -579,9 +569,6 @@ msgstr "Smaragd"
 msgid "Enter a password"
 msgstr "Passwort eingeben"
 
-msgid "Enter your 24 recovery words in their original order, with one space between words. For example: apple river stone …"
-msgstr "Geben Sie die 24 Wiederherstellungswörter in der ursprünglichen Reihenfolge ein, jeweils mit einem Leerzeichen dazwischen. Beispiel: apple river stone …"
-
 msgid "Every output a payment spends adds to its fee, and a wallet restored from the words shows each as a line of its own in other programs. You can make one output of many: the wallet pays itself, for a fee. It is one transaction in the chain, and whoever looks at the chain sees from it that these outputs had one owner."
 msgstr "Jeder für eine Zahlung verwendete Ausgang erhöht die Gebühr. In anderen Programmen zeigt eine aus den Wörtern wiederhergestellte Wallet jeden Ausgang als eigene Zeile. Sie können mehrere Ausgänge zu einem zusammenfassen. Dazu zahlt die Wallet gegen eine Gebühr an sich selbst. In der Kette ist es eine Transaktion, an der man erkennt, dass die Ausgänge derselben Person gehörten."
 
@@ -680,9 +667,6 @@ msgstr "Wie Tor erreicht wird"
 
 msgid "How far the wallet has checked the network, and what its programs say"
 msgstr "Fortschritt der Netzwerkprüfung und Status der Programmkomponenten"
-
-msgid "I wrote down all 24 words"
-msgstr "Ich habe alle 24 Wörter aufgeschrieben"
 
 msgid "I wrote the words down"
 msgstr "Ich habe die Wörter aufgeschrieben"
@@ -4118,12 +4102,6 @@ msgstr "Installieren Sie sie über diese Version. Wenn Sie GrinSight zuerst dein
 msgid "Open release page"
 msgstr "Release-Seite öffnen"
 
-msgid "The password opens the wallet on this computer. If you forget it, only the 24 words shown next will bring the wallet back."
-msgstr "Das Passwort öffnet die Wallet auf diesem Computer. Wenn Sie es vergessen, bringen nur die 24 Wörter, die gleich angezeigt werden, die Wallet zurück."
-
-msgid "The password opens the wallet on this phone. If you forget it, only the 24 words shown next will bring the wallet back."
-msgstr "Das Passwort öffnet die Wallet auf diesem Telefon. Wenn Sie es vergessen, bringen nur die 24 Wörter, die gleich angezeigt werden, die Wallet zurück."
-
 msgid "Write the words on paper in order and keep them away from the computer. Whoever knows these words controls the money. We show them once and never keep them in plain form."
 msgstr "Schreiben Sie die Wörter der Reihe nach auf Papier und bewahren Sie sie getrennt vom Computer auf. Wer diese Wörter kennt, verfügt über das Geld. Wir zeigen sie einmal und speichern sie nie im Klartext."
 
@@ -4138,9 +4116,6 @@ msgstr "Passwort für dieses Telefon"
 
 msgid "The wallet and everything it keeps are removed from this phone. After that only your 24 words bring the money back. To show that you have them, type the two words with these numbers."
 msgstr "Die Wallet und alles, was sie speichert, wird von diesem Telefon gelöscht. Danach bringen nur Ihre 24 Wörter das Geld zurück. Um zu zeigen, dass Sie sie haben, geben Sie die beiden Wörter mit diesen Nummern ein."
-
-msgid "Change the password, see the 24 words again, delete the wallet from this phone"
-msgstr "Passwort ändern, die 24 Wörter erneut ansehen, die Wallet von diesem Telefon löschen"
 
 #. runtime
 msgid "Select spendable outputs."
@@ -5715,9 +5690,6 @@ msgstr "Erneut „Zurück“ drücken, um das Wallet zu verlassen"
 msgid "Allow screenshots"
 msgstr "Screenshots erlauben"
 
-msgid "The 24 words and the password pages stay protected."
-msgstr "Die 24 Wörter und die Passwortseiten bleiben geschützt."
-
 msgid "Links open in the system browser and use its network settings."
 msgstr "Links öffnen sich im Systembrowser und verwenden dessen Netzwerkeinstellungen."
 
@@ -5759,9 +5731,6 @@ msgstr "In der Liste des Wallets beginnt kein Wort so."
 
 msgid "Erase"
 msgstr "Löschen"
-
-msgid "24 words, in their order"
-msgstr "24 Wörter in ihrer Reihenfolge"
 
 msgid "Erase the last word"
 msgstr "Letztes Wort löschen"
@@ -6311,9 +6280,6 @@ msgstr "Bis zu diesem Block erkannt"
 msgid "Clear the words"
 msgstr "Wörter leeren"
 
-msgid "You can paste all 24 words at once into any cell: they take their places by themselves."
-msgstr "Sie können alle 24 Wörter auf einmal in ein beliebiges Feld einfügen: Sie ordnen sich selbst ein."
-
 msgid "Make an account"
 msgstr "Konto anlegen"
 
@@ -6441,9 +6407,6 @@ msgstr "Die automatische Prüfung war erfolgreich. Bestätigen Sie sie?"
 
 msgid "Make sure {} sent this link themselves. Then compare the six words — that gives “identity confirmed”."
 msgstr "Stellen Sie sicher, dass {} diesen Link selbst gesendet hat. Vergleichen Sie dann die sechs Wörter – das ergibt „Identität bestätigt“."
-
-msgid "The 24 words bring back the money. Your name for messages and your contacts they do not bring back: keep them here."
-msgstr "Die 24 Wörter bringen das Geld zurück. Ihren Namen für Nachrichten und Ihre Kontakte bringen sie nicht zurück: Bewahren Sie diese hier auf."
 
 msgid "Show the key to carry it to another wallet, or bring one from there"
 msgstr "Den Schlüssel zeigen, um ihn in eine andere Wallet zu bringen, oder einen von dort holen"
@@ -6716,14 +6679,8 @@ msgstr "Name oder Spitzname"
 msgid "A few words about you"
 msgstr "Ein paar Worte über Sie"
 
-msgid "Let others find you?"
-msgstr "Sollen andere Sie finden können?"
-
 msgid "Your message key is ready. You can put a name and a few words about yourself in the address book of the board, so that people can write to you. Your key and wallet address are not published: you send your contact card yourself, in a private reply."
 msgstr "Ihr Nachrichtenschlüssel ist bereit. Sie können einen Namen und ein paar Worte über sich ins Adressbuch der Tafel stellen, damit man Ihnen schreiben kann. Schlüssel und Wallet-Adresse werden nicht veröffentlicht: Ihre Kontaktkarte senden Sie selbst, in einer privaten Antwort."
-
-msgid "Open the address book"
-msgstr "Adressbuch öffnen"
 
 msgid "Simpler: open a conversation with the contact and choose “Direct channel” — the wallets exchange invitations themselves. Here the same is done by hand, in three steps."
 msgstr "Einfacher: Öffnen Sie die Unterhaltung mit dem Kontakt und wählen Sie „Direkter Kanal“ – die Wallets tauschen die Einladungen selbst aus. Hier geschieht dasselbe von Hand, in drei Schritten."
@@ -6952,3 +6909,109 @@ msgstr "Die Börse wieder über Tor erreichen"
 
 msgid "Reach only the exchange directly, without Tor"
 msgstr "Nur die Börse direkt, ohne Tor, erreichen"
+
+msgid "Number of words"
+msgstr "Anzahl der Wörter"
+
+msgid "12 words"
+msgstr "12 Wörter"
+
+msgid "18 words"
+msgstr "18 Wörter"
+
+msgid "24 words"
+msgstr "24 Wörter"
+
+msgid "Your recovery words"
+msgstr "Ihre Wiederherstellungswörter"
+
+msgid "The password opens the wallet on this phone. If you forget it, only the words shown next will bring the wallet back."
+msgstr "Das Passwort öffnet die Wallet auf diesem Telefon. Wenn Sie es vergessen, bringen nur die als Nächstes gezeigten Wörter die Wallet zurück."
+
+msgid "The password opens the wallet on this computer. If you forget it, only the words shown next will bring the wallet back."
+msgstr "Das Passwort öffnet die Wallet auf diesem Computer. Wenn Sie es vergessen, bringen nur die als Nächstes gezeigten Wörter die Wallet zurück."
+
+msgid "I wrote down all the words"
+msgstr "Ich habe alle Wörter aufgeschrieben"
+
+msgid "The words, in their order"
+msgstr "Die Wörter in ihrer Reihenfolge"
+
+msgid "You can paste all the words at once into any cell: they take their places by themselves."
+msgstr "Sie können alle Wörter auf einmal in ein beliebiges Feld einfügen: Sie verteilen sich von selbst."
+
+msgid "The words, separated by spaces"
+msgstr "Die Wörter, durch Leerzeichen getrennt"
+
+msgid "Enter your 12, 18 or 24 recovery words in their original order, with one space between words. For example: apple river stone …"
+msgstr "Geben Sie Ihre 12, 18 oder 24 Wiederherstellungswörter in der ursprünglichen Reihenfolge ein, mit einem Leerzeichen dazwischen. Zum Beispiel: apple river stone …"
+
+msgid "Change the password, see the words again, delete the wallet from this phone"
+msgstr "Passwort ändern, die Wörter erneut ansehen, die Wallet von diesem Telefon löschen"
+
+msgid "Change the password, see the words again, delete the wallet from this computer"
+msgstr "Passwort ändern, die Wörter erneut ansehen, die Wallet von diesem Computer löschen"
+
+msgid "The words and the password pages stay protected."
+msgstr "Die Seiten der Wörter und des Passworts bleiben geschützt."
+
+msgid "The recovery words bring back the money. Your name for messages and your contacts they do not bring back: keep them here."
+msgstr "Die Wiederherstellungswörter bringen das Geld zurück. Ihren Namen für Nachrichten und Ihre Kontakte bringen sie nicht zurück: Bewahren Sie sie hier auf."
+
+#. runtime
+msgid "12, 18 or 24 words separated by spaces are needed"
+msgstr "12, 18 oder 24 Wörter, durch Leerzeichen getrennt, sind nötig"
+
+msgid "Do you want to publish your contact?"
+msgstr "Möchten Sie Ihren Kontakt veröffentlichen?"
+
+msgid "You can do it later too: Board, Address book, Publish my contact."
+msgstr "Das geht auch später: Pinnwand, Adressbuch, „Meinen Kontakt veröffentlichen“."
+
+msgid "Not every wallet can find and add up outputs kept outside the main account, so this move is for compatibility. For privacy, though, keeping coins on separate outputs is better."
+msgstr "Nicht jede Wallet kann Ausgaben außerhalb des Hauptkontos finden und zusammenzählen; dieser Umzug dient daher der Kompatibilität. Für die Privatsphäre ist es jedoch besser, Münzen auf getrennten Ausgaben zu halten."
+
+msgid "Always send by hand"
+msgstr "Immer von Hand senden"
+
+msgid "Every payment is a Slatepack text you pass on yourself; the wallet delivers none by itself. Receiving does not change."
+msgstr "Jede Zahlung ist ein Slatepack-Text, den Sie selbst weitergeben; die Wallet stellt keine selbst zu. Der Empfang ändert sich nicht."
+
+msgid "First steps"
+msgstr "Erste Schritte"
+
+msgid "Write down the recovery words"
+msgstr "Wiederherstellungswörter aufschreiben"
+
+msgid "Create"
+msgstr "Erstellen"
+
+msgid "Receive your first payment"
+msgstr "Erste Zahlung empfangen"
+
+msgid "Your contact is already in the address book of the board."
+msgstr "Ihr Kontakt steht bereits im Adressbuch des Boards."
+
+msgid "The board did not answer: try again."
+msgstr "Das Board hat nicht geantwortet: Versuchen Sie es erneut."
+
+msgid "Checking the board…"
+msgstr "Board wird geprüft…"
+
+msgid "Show my contact"
+msgstr "Meinen Kontakt zeigen"
+
+msgid "Incoming payments"
+msgstr "Eingehende Zahlungen"
+
+msgid "All ({})"
+msgstr "Alle ({})"
+
+msgid "Nothing incoming. Payments from contacts and requests to accept a payment appear here."
+msgstr "Nichts Eingehendes. Zahlungen von Kontakten und Anfragen, eine Zahlung anzunehmen, erscheinen hier."
+
+msgid "Replies to your listings: {}"
+msgstr "Antworten auf Ihre Anzeigen: {}"
+
+msgid "No new replies to your listings"
+msgstr "Keine neuen Antworten auf Ihre Anzeigen"

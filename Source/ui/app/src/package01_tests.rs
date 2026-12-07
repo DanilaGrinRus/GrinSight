@@ -209,7 +209,7 @@ fn phone_login_and_contact_actions_stay_in_their_rows() -> Result<(), Box<dyn st
     let options = button(&app, "Hide options")?;
     let restore = button(&app, "Restore from words")?;
     assert_eq!(options.size().height, restore.size().height);
-    for label in ["Theme: Cyan", "EN"] {
+    for label in ["Theme: B/W", "EN"] {
         let control = button(&app, label)?;
         assert_eq!(control.size().height, 44.);
         assert!(control.absolute_position().y + control.size().height < restore.absolute_position().y);
@@ -286,7 +286,7 @@ fn output_rescan_is_by_the_balance_and_requires_confirmation() -> Result<(), Box
         window.set_size(PhysicalSize::new(u32::from(width), 800));
         for language in ["en", "ru", "de", "fr", "ja", "ko", "zh"] {
             crate::set_language(&app, language);
-            let action = by_id(&app, "BalanceCard::find-outputs")?;
+            let action = by_id(&app, "FindCoinsLink::find-outputs")?;
             let x = action.absolute_position().x;
             assert!(x >= 0. && x + action.size().width <= f32::from(width), "{language} at {width}px");
         }
@@ -305,7 +305,7 @@ fn output_rescan_is_by_the_balance_and_requires_confirmation() -> Result<(), Box
     button(&app, "Recovery")?.invoke_accessible_default_action();
     assert!(button(&app, "Rescan old wallet outputs").is_err());
     app.set_sheet(0);
-    by_id(&app, "BalanceCard::find-outputs")?.invoke_accessible_default_action();
+    by_id(&app, "FindCoinsLink::find-outputs")?.invoke_accessible_default_action();
     assert_eq!(app.get_sheet(), 22);
     assert_eq!(started.get(), 0);
     app.set_live(false);

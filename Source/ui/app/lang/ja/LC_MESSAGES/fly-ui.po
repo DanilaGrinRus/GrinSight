@@ -63,13 +63,6 @@ msgid "2 h ago"
 msgstr "2時間前"
 
 #. runtime
-msgid "24 words (or 12) separated by spaces are needed"
-msgstr "24 語または 12 語を空白で区切って入力してください。"
-
-msgid "24 words, separated by spaces"
-msgstr "24個の復元用単語（スペース区切り）"
-
-#. runtime
 msgid "A"
 msgstr "A"
 
@@ -378,9 +371,6 @@ msgstr "連絡先の詳細を変更"
 msgid "Change the password"
 msgstr "パスワードを変更"
 
-msgid "Change the password, see the 24 words again, delete the wallet from this computer"
-msgstr "パスワードの変更、24 語の再表示、このパソコンからのウォレット削除"
-
 msgid "Check"
 msgstr "確認"
 
@@ -579,9 +569,6 @@ msgstr "エメラルド"
 msgid "Enter a password"
 msgstr "パスワードを入力"
 
-msgid "Enter your 24 recovery words in their original order, with one space between words. For example: apple river stone …"
-msgstr "復元用の 24 語を元の順番で、単語の間を半角スペース 1 つで区切って入力してください。例: apple river stone …"
-
 msgid "Every output a payment spends adds to its fee, and a wallet restored from the words shows each as a line of its own in other programs. You can make one output of many: the wallet pays itself, for a fee. It is one transaction in the chain, and whoever looks at the chain sees from it that these outputs had one owner."
 msgstr "支払いに使う出力が多いほど手数料が増えます。他のプログラムで復元用の単語から復元したウォレットでは、出力がそれぞれ別の行に表示されます。出力は手数料を払って自分に送金し、1 件にまとめられます。チェーン上では 1 件の取引になり、これらの出力が同じ所有者のものだったことが分かります。"
 
@@ -680,9 +667,6 @@ msgstr "Tor へのアクセス方法"
 
 msgid "How far the wallet has checked the network, and what its programs say"
 msgstr "ウォレットがネットワークをどこまで検証したかと、各プログラムの状態"
-
-msgid "I wrote down all 24 words"
-msgstr "24 語をすべて書き留めました"
 
 msgid "I wrote the words down"
 msgstr "単語を書き留めました"
@@ -4118,12 +4102,6 @@ msgstr "このバージョンに上書きしてインストールしてくださ
 msgid "Open release page"
 msgstr "リリースページを開く"
 
-msgid "The password opens the wallet on this computer. If you forget it, only the 24 words shown next will bring the wallet back."
-msgstr "パスワードはこのパソコンでウォレットを開くためのものです。忘れた場合、ウォレットを取り戻せるのは次に表示される 24 語だけです。"
-
-msgid "The password opens the wallet on this phone. If you forget it, only the 24 words shown next will bring the wallet back."
-msgstr "パスワードはこのスマートフォンでウォレットを開くためのものです。忘れた場合、ウォレットを取り戻せるのは次に表示される 24 語だけです。"
-
 msgid "Write the words on paper in order and keep them away from the computer. Whoever knows these words controls the money. We show them once and never keep them in plain form."
 msgstr "単語を順番どおり紙に書き写し、パソコンとは別の場所に保管してください。この単語を知っている人は誰でも資金を動かせます。表示は一度だけで、平文では保存しません。"
 
@@ -4138,9 +4116,6 @@ msgstr "このスマートフォン用のパスワード"
 
 msgid "The wallet and everything it keeps are removed from this phone. After that only your 24 words bring the money back. To show that you have them, type the two words with these numbers."
 msgstr "ウォレットとその中のすべてがこのスマートフォンから削除されます。その後は 24 語だけが資金を取り戻せます。単語を持っていることを示すため、指定された番号の 2 語を入力してください。"
-
-msgid "Change the password, see the 24 words again, delete the wallet from this phone"
-msgstr "パスワードの変更、24 語の再表示、このスマートフォンからのウォレット削除"
 
 #. runtime
 msgid "Select spendable outputs."
@@ -5715,9 +5690,6 @@ msgstr "もう一度「戻る」を押すとウォレットを終了します"
 msgid "Allow screenshots"
 msgstr "スクリーンショットを許可"
 
-msgid "The 24 words and the password pages stay protected."
-msgstr "24 個の単語とパスワードの画面は引き続き保護されます。"
-
 msgid "Links open in the system browser and use its network settings."
 msgstr "リンクはシステムブラウザーで開き、そのネットワーク設定が使われます。"
 
@@ -5759,9 +5731,6 @@ msgstr "ウォレットの単語リストに、この文字で始まる単語は
 
 msgid "Erase"
 msgstr "消す"
-
-msgid "24 words, in their order"
-msgstr "24 個の単語（順番どおり）"
 
 msgid "Erase the last word"
 msgstr "最後の単語を消す"
@@ -6311,9 +6280,6 @@ msgstr "このブロックまでに検出"
 msgid "Clear the words"
 msgstr "単語を消去"
 
-msgid "You can paste all 24 words at once into any cell: they take their places by themselves."
-msgstr "24語をまとめてどの欄に貼り付けても、自動で順番どおりに並びます。"
-
 msgid "Make an account"
 msgstr "アカウントを作成"
 
@@ -6441,9 +6407,6 @@ msgstr "自動確認に成功しました。確認しますか？"
 
 msgid "Make sure {} sent this link themselves. Then compare the six words — that gives “identity confirmed”."
 msgstr "{} 本人がこのリンクを送ったことを確かめてください。次に6つの単語を照合すると「本人確認済み」になります。"
-
-msgid "The 24 words bring back the money. Your name for messages and your contacts they do not bring back: keep them here."
-msgstr "24の単語で資金は戻ります。メッセージ用の名前と連絡先は戻らないので、ここで保存してください。"
 
 msgid "Show the key to carry it to another wallet, or bring one from there"
 msgstr "鍵を表示して別のウォレットへ移す、または別のウォレットから鍵を持ってくる"
@@ -6716,14 +6679,8 @@ msgstr "名前またはニックネーム"
 msgid "A few words about you"
 msgstr "自己紹介をひとこと"
 
-msgid "Let others find you?"
-msgstr "他の人に見つけてもらいますか？"
-
 msgid "Your message key is ready. You can put a name and a few words about yourself in the address book of the board, so that people can write to you. Your key and wallet address are not published: you send your contact card yourself, in a private reply."
 msgstr "メッセージ鍵の準備ができました。掲示板のアドレス帳に名前と自己紹介を載せると、他の人があなたに書き込めます。鍵とウォレットアドレスは公開されません。連絡先カードは非公開の返信で自分で送ります。"
-
-msgid "Open the address book"
-msgstr "アドレス帳を開く"
 
 msgid "Simpler: open a conversation with the contact and choose “Direct channel” — the wallets exchange invitations themselves. Here the same is done by hand, in three steps."
 msgstr "もっと簡単な方法：連絡先との会話を開き「直接チャネル」を選ぶと、ウォレット同士が招待を自動で交換します。ここでは同じことを手動で、3つのステップで行います。"
@@ -6952,3 +6909,109 @@ msgstr "再び Tor 経由で取引所に接続する"
 
 msgid "Reach only the exchange directly, without Tor"
 msgstr "取引所だけに Tor なしで直接接続する"
+
+msgid "Number of words"
+msgstr "単語の数"
+
+msgid "12 words"
+msgstr "12 語"
+
+msgid "18 words"
+msgstr "18 語"
+
+msgid "24 words"
+msgstr "24 語"
+
+msgid "Your recovery words"
+msgstr "復元用の単語"
+
+msgid "The password opens the wallet on this phone. If you forget it, only the words shown next will bring the wallet back."
+msgstr "パスワードはこの電話でウォレットを開きます。忘れた場合、次に表示される単語だけがウォレットを取り戻せます。"
+
+msgid "The password opens the wallet on this computer. If you forget it, only the words shown next will bring the wallet back."
+msgstr "パスワードはこのコンピューターでウォレットを開きます。忘れた場合、次に表示される単語だけがウォレットを取り戻せます。"
+
+msgid "I wrote down all the words"
+msgstr "すべての単語を書き留めました"
+
+msgid "The words, in their order"
+msgstr "単語を順番どおりに"
+
+msgid "You can paste all the words at once into any cell: they take their places by themselves."
+msgstr "すべての単語を一度に任意の欄へ貼り付けられます。自動的に正しい位置に入ります。"
+
+msgid "The words, separated by spaces"
+msgstr "スペースで区切った単語"
+
+msgid "Enter your 12, 18 or 24 recovery words in their original order, with one space between words. For example: apple river stone …"
+msgstr "12、18 または 24 個の復元用単語を元の順番で、間に空白を 1 つ入れて入力してください。例：apple river stone …"
+
+msgid "Change the password, see the words again, delete the wallet from this phone"
+msgstr "パスワードの変更、単語の再表示、この電話からのウォレット削除"
+
+msgid "Change the password, see the words again, delete the wallet from this computer"
+msgstr "パスワードの変更、単語の再表示、このコンピューターからのウォレット削除"
+
+msgid "The words and the password pages stay protected."
+msgstr "単語とパスワードのページは保護されたままです。"
+
+msgid "The recovery words bring back the money. Your name for messages and your contacts they do not bring back: keep them here."
+msgstr "復元用の単語でお金は戻ります。メッセージ用の名前と連絡先は戻らないので、ここに保存してください。"
+
+#. runtime
+msgid "12, 18 or 24 words separated by spaces are needed"
+msgstr "スペースで区切った 12、18 または 24 語が必要です"
+
+msgid "Do you want to publish your contact?"
+msgstr "連絡先を公開しますか？"
+
+msgid "You can do it later too: Board, Address book, Publish my contact."
+msgstr "後からでもできます：掲示板 › アドレス帳 › 「連絡先を公開」。"
+
+msgid "Not every wallet can find and add up outputs kept outside the main account, so this move is for compatibility. For privacy, though, keeping coins on separate outputs is better."
+msgstr "主アカウント外の出力を見つけて合算できないウォレットもあるため、この移動は互換性のためのものです。ただしプライバシーの面では、コインを別々の出力に保つほうが望ましいです。"
+
+msgid "Always send by hand"
+msgstr "常に手動で送金する"
+
+msgid "Every payment is a Slatepack text you pass on yourself; the wallet delivers none by itself. Receiving does not change."
+msgstr "すべての支払いは自分で渡す Slatepack テキストになり、ウォレットは自動で届けません。受け取りは変わりません。"
+
+msgid "First steps"
+msgstr "はじめの一歩"
+
+msgid "Write down the recovery words"
+msgstr "復元用の単語を書き留める"
+
+msgid "Create"
+msgstr "作成"
+
+msgid "Receive your first payment"
+msgstr "最初の支払いを受け取る"
+
+msgid "Your contact is already in the address book of the board."
+msgstr "あなたの連絡先はすでに掲示板のアドレス帳にあります。"
+
+msgid "The board did not answer: try again."
+msgstr "掲示板から応答がありません。もう一度お試しください。"
+
+msgid "Checking the board…"
+msgstr "掲示板を確認中…"
+
+msgid "Show my contact"
+msgstr "自分の連絡先を表示"
+
+msgid "Incoming payments"
+msgstr "受信中の支払い"
+
+msgid "All ({})"
+msgstr "すべて ({})"
+
+msgid "Nothing incoming. Payments from contacts and requests to accept a payment appear here."
+msgstr "受信中のものはありません。連絡先からの支払いと受け取りの確認はここに表示されます。"
+
+msgid "Replies to your listings: {}"
+msgstr "あなたの出品への返信: {}"
+
+msgid "No new replies to your listings"
+msgstr "出品への新しい返信はありません"

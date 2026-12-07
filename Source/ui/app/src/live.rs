@@ -5288,7 +5288,8 @@ fn wire_more(app: &App) {
         let Some(client) = client() else { return };
         spawn(&app, move || client.call("paycore.identity.create", json!({}), QUICK), |app, out| {
             refresh(app);
-            // 0.5.2: with a key to be written to, the address book of the board is offered once
+            // 0.5.2: with a key to be written to, a question whether to publish
+            // the contact; the board opens only if the owner says yes
             if out.is_ok() { app.global::<crate::ui::Marketplace>().set_people_offer(true); }
         });
     });
@@ -5566,20 +5567,32 @@ fn sync_own_at(profile: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Two different places among the 24 words, new each time: which words a
+/// 0.5.2: how many words the open wallet has (12, 18 or 24), as the host
+/// said when it opened the wallet.
+static WORD_COUNT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(24);
+
+fn remember_word_count(answer: &Value) {
+    if let Some(count) = answer.get("word_count").and_then(Value::as_u64).filter(|n| matches!(n, 12 | 18 | 24)) {
+        WORD_COUNT.store(count, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+/// Two different places among the wallet's words, new each time: which words a
 /// person has to type to delete the wallet. Not a secret, only not always
 /// the same two, so they are taken from the clock.
 fn delete_places(app: &App) {
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos());
-    let (a, b) = two_places(nanos);
+    let (a, b) = two_places(nanos, u32::try_from(WORD_COUNT.load(std::sync::atomic::Ordering::Relaxed)).unwrap_or(24));
     app.set_delete_place_a(a);
     app.set_delete_place_b(b);
 }
 
-/// Two different numbers from 1 to 24 out of one number.
-fn two_places(from: u32) -> (i32, i32) {
-    let first = from % 24;
-    let second = (first.saturating_add(1).saturating_add((from / 24) % 23)) % 24;
+/// Two different numbers from 1 to `count` out of one number.
+fn two_places(from: u32, count: u32) -> (i32, i32) {
+    let count = count.max(2);
+    let first = from.checked_rem(count).unwrap_or(0);
+    let turn = from.checked_div(count).unwrap_or(0).checked_rem(count.saturating_sub(1)).unwrap_or(0);
+    let second = first.saturating_add(1).saturating_add(turn).checked_rem(count).unwrap_or(0);
     (i32::try_from(first.saturating_add(1)).unwrap_or(1), i32::try_from(second.saturating_add(1)).unwrap_or(2))
 }
 
@@ -6537,7 +6550,7 @@ fn take_mnemonic(mut answer: Value) -> Zeroizing<String> {
 
 fn show_backup(app: &App, words: Zeroizing<String>, password: Zeroizing<String>) {
     let shown: Vec<SharedString> = words.split_whitespace().map(SharedString::from).collect();
-    if shown.len() != 24 {
+    if !crate::words::whole(shown.len()) {
         let error = tr("The wallet sent no words", "Кошелёк не прислал слова").into();
         if app.get_page() == 0 {
             app.set_login_error(error);
@@ -6556,6 +6569,8 @@ fn show_backup(app: &App, words: Zeroizing<String>, password: Zeroizing<String>)
     });
     app.set_flow_error(SharedString::new());
     app.set_has_profile(true);
+    // 0.5.2: a wallet whose words were just shown opens with its first steps
+    app.global::<crate::ui::Settings>().set_first_steps_due(true);
     app.set_create_step(1);
     app.set_page(2);
 }
@@ -6589,8 +6604,8 @@ fn login_on_client(client: &Client, retry_lock: bool, backup_only: bool, passwor
             client.call_secret("host.unlock", json!(null), "password", &password, SLOW)
         });
     match opened {
-        Ok(_) => Ok(LoginOutcome::Unlocked(client.call("host.status", json!({}), QUICK).ok()
-            .and_then(|receipt| receipt.get("connection").and_then(connection::HostStatus::read)))),
+        Ok(answer) => { remember_word_count(&answer); Ok(LoginOutcome::Unlocked(client.call("host.status", json!({}), QUICK).ok()
+            .and_then(|receipt| receipt.get("connection").and_then(connection::HostStatus::read)))) }
         Err(CallError::Rpc { name, .. }) if name == "backup_pending" => resume()
             .map(|answer| LoginOutcome::ShowBackup(take_mnemonic(answer), password)),
         Err(e) => Err(e),
@@ -6642,13 +6657,15 @@ fn wire_create(app: &App) {
         }
         let Some(client) = client() else { return };
         let network = if app.get_testnet() { "test" } else { "main" };
+        // 0.5.2: 12, 18 or 24 words
+        let words = match app.get_new_word_count() { count @ (12 | 18 | 24) => count, _ => 24 };
         app.set_busy(true);
         spawn(
             &app,
             move || {
                 client.call_secret(
                     "host.profile.create",
-                    json!({ "network": network, "allow_short_password": allow_short, "require_backup_confirmation": true }),
+                    json!({ "network": network, "allow_short_password": allow_short, "require_backup_confirmation": true, "word_count": words }),
                     "password",
                     &first,
                     SLOW,
@@ -6723,7 +6740,7 @@ fn wire_create(app: &App) {
         let problem = password_problem(&first, &second, allow_short);
         second.zeroize();
         let count = words.split_whitespace().count();
-        let problem = problem.or(if count == 24 || count == 12 { None } else { Some(tr("24 words (or 12) separated by spaces are needed", "Нужно 24 слова (или 12) через пробел")) });
+        let problem = problem.or(if crate::words::whole(count) { None } else { Some(tr("12, 18 or 24 words separated by spaces are needed", "Нужно 12, 18 или 24 слова через пробел")) });
         if let Some(problem) = problem {
             first.zeroize();
             words.zeroize();
@@ -7067,6 +7084,7 @@ impl Live {
                     match opened {
                         Ok(LoginOutcome::Unlocked(status)) => {
                             with(|f| f.lock_unconfirmed = false);
+                            delete_places(app);
                             app.set_login_note(SharedString::new());
                             open_after_refresh(app, status);
                         }
@@ -9013,14 +9031,20 @@ mod snapshot_tests {
             && at("paycore.wallet.chain_status") < at("paycore.chain.checkpoint_control"), "{asked:?}");
     }
 
-    /// The two words asked for are always two different ones among the 24.
+    /// The two words asked for are always two different ones among the
+    /// wallet's words: 24, and 12 or 18 since 0.5.2.
     #[test]
     fn the_two_words_asked_for_are_different_and_among_the_24() {
         let mut seen = std::collections::BTreeSet::new();
         for from in (0..5000u32).chain([u32::MAX, u32::MAX - 1, 999_999_999]) {
-            let (a, b) = super::two_places(from);
+            let (a, b) = super::two_places(from, 24);
             assert!((1..=24).contains(&a) && (1..=24).contains(&b) && a != b, "{from}: {a} {b}");
             seen.insert((a, b));
+            for count in [12, 18] {
+                let (a, b) = super::two_places(from, count);
+                let top = i32::try_from(count).unwrap_or(0);
+                assert!((1..=top).contains(&a) && (1..=top).contains(&b) && a != b, "{from} of {count}: {a} {b}");
+            }
         }
         // not always the same two
         assert!(seen.len() > 400, "{}", seen.len());

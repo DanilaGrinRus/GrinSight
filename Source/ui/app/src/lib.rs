@@ -369,7 +369,7 @@ const UI_FIELDS: &[&str] = &[
     "lang", "theme", "direct", "delivery", "tor", "nostr", "received", "history-hidden",
     "gather", "requisites", "problems", "tor_blocked", "auto-finalize-contacts",
     "connection_way", "connection_checked", "direct_consent", "direct_no_ask", "direct_launches",
-    "other-coins", "look", "tint", "screenshots",
+    "other-coins", "look", "tint", "screenshots", "first-steps",
 ];
 
 fn parse_ui_preferences(text: &str) -> UiPreferences {
@@ -428,6 +428,7 @@ fn ui_preferences(app: &App) -> UiPreferences {
     if gather() { values.insert("gather", "on".into()); }
     if settings.get_problems_collapsed() { values.insert("problems", "collapsed".into()); }
     if settings.get_other_coins_enabled() { values.insert("other-coins", "on".into()); }
+    if settings.get_first_steps_hidden() { values.insert("first-steps", "hidden".into()); }
     if let Some(word) = screenshots_word(settings.get_screenshots_allowed(), cfg!(target_os = "android")) {
         values.insert("screenshots", word.into());
     }
@@ -640,6 +641,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
                 "delivery=hand" => app.global::<Settings>().set_by_hand(true),
                 "auto-finalize-contacts=off" => app.global::<Settings>().set_auto_finalize_contacts(false),
                 "other-coins=on" => app.global::<Settings>().set_other_coins_enabled(true),
+                "first-steps=hidden" => app.global::<Settings>().set_first_steps_hidden(true),
                 "screenshots=on" => screenshots = Some("on"),
                 "screenshots=off" => screenshots = Some("off"),
                 "requisites=collapsed" => app.global::<Settings>().set_requisites_collapsed(true),
@@ -715,7 +717,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
 /// The scripts that pack the Windows installer, the APK and the Linux and
 /// macOS packages read it here, so the window and the package it came in
 /// cannot name different versions.
-pub const APP_VERSION: &str = "0.5.2";
+pub const APP_VERSION: &str = "0.5.2A";
 
 /// Shows the synchronisation block and the troubles of this session.
 pub(crate) fn show_sync(app: &App, facts: &sync::Facts, journal: &sync::Journal) {
@@ -1626,7 +1628,8 @@ mod snapshot {
 
         app.show().map_err(|e| e.to_string())?;
         live::wire_composer_helpers(app);
-        app.global::<Theme>().set_name(ThemeName::Ice);
+        // 0.5.2: the wallet draws only Прибор now, in its tints
+        app.global::<Theme>().set_name(ThemeName::Instrument);
         let market = app.global::<ui::Marketplace>();
         let id = SharedString::from("01".repeat(32));
         for language in ["en", "ru"] {
@@ -1691,6 +1694,9 @@ mod snapshot {
                 market.set_personal(model(vec![ui::Listing { own: true, notifications: true, unseen: 2, ..listing }]));
                 market.set_unseen(2);
                 market.set_external_count(4);
+                // the main screen as it opens, nothing on top of it
+                market.set_tab(0);
+                shot("home")?;
                 market.set_tab(1);
                 shot("dashboard")?;
                 app.window().dispatch_event(WindowEvent::PointerScrolled {
@@ -1945,7 +1951,7 @@ mod snapshot {
                 market.set_can_login(false);
                 market.set_exchange_focus(0);
                 market.set_exchange_open(false);
-                app.global::<Theme>().set_name(ThemeName::Ice);
+                app.global::<Theme>().set_name(ThemeName::Instrument);
                 market.set_tab(0);
                 market.set_exchange_operation(tr("Checking order outcome", "Проверяем исход заявки").into());
                 market.set_exchange_direction("deposit".into());

@@ -660,11 +660,10 @@ component FundingShares inherits HorizontalLayout {
     in-out property <string> share;
     callback chosen(string);
     spacing: 6px;
-    alignment: start;
     Field {
         input-label: @tr("Percentage of available funds");
         suffix: "%";
-        width: 78px;
+        width: 64px;
         input-height: Device.phone ? 44px : 36px;
         mono: true;
         text <=> root.share;
@@ -674,6 +673,7 @@ component FundingShares inherits HorizontalLayout {
     Btn { text: "25%"; size: S; accessible-label: @tr("Use {}% of available funds", 25); clicked => { root.share = "25"; root.chosen("25"); } }
     Btn {
         size: S;
+        horizontal-stretch: 1;
         text: root.kind == 1 ? @tr("Deposit all") : @tr("Withdraw all");
         clicked => { root.share = "100"; root.chosen("100"); }
     }
@@ -884,8 +884,8 @@ component FundsCard inherits Card {
             }
             if !Marketplace.remembered-exchange-login: AccountLink {}
         }
-        if Marketplace.signed-in || Marketplace.remembered-exchange-login: HorizontalLayout {
-            spacing: 4px;
+        if Marketplace.signed-in || Marketplace.remembered-exchange-login: VerticalLayout {
+            spacing: 0px;
             alignment: start;
             if Marketplace.signed-in: Btn {
                 text: @tr("Sign out of OrkoSwap");
@@ -915,7 +915,7 @@ component FundsCard inherits Card {
         MarketText {
             text: @tr("OrkoSwap learns your account, email, amounts and on-chain output. If you withdraw to a grin1 address, it also learns that address.");
             color: Theme.muted;
-            font-size: 11px;
+            font-size: 12px;
         }
     }
 }
@@ -1031,7 +1031,7 @@ component SideCell inherits VerticalLayout {
     alignment: center;
     spacing: 0px;
     MarketText { text: root.buy ? @tr("Buy") : @tr("Sell"); color: root.buy ? Deal.buy : Deal.sell; font-size: 12px; wrap: no-wrap; overflow: elide; }
-    MarketText { text: root.market; color: Theme.muted; font-size: 11px; wrap: no-wrap; overflow: elide; }
+    MarketText { text: root.market; color: Theme.muted; font-size: 12px; wrap: no-wrap; overflow: elide; }
 }
 
 component OpenOrderLine inherits Rectangle {
@@ -1124,7 +1124,7 @@ component FundingLine inherits Rectangle {
                 wrap: no-wrap;
                 overflow: elide;
             }
-            MarketText { text: root.item.state; color: Theme.muted; font-size: 11px; wrap: no-wrap; overflow: elide; }
+            MarketText { text: root.item.state; color: Theme.muted; font-size: 12px; wrap: no-wrap; overflow: elide; }
         }
         Num {
             text: (root.item.deposit ? "\u{2212}" : "+") + root.item.amount;
@@ -1432,7 +1432,7 @@ export component ExchangeSheet inherits Sheet {
                         padding-bottom: 8px;
                         spacing: 4px;
                         BookView { shown: 5; brief: true; pickable: true; picked(price) => { root.take(price); } }
-                        MarketText { text: @tr("Tap a price to put it into the order."); color: Theme.muted; font-size: 11px; }
+                        MarketText { text: @tr("Tap a price to put it into the order."); color: Theme.muted; font-size: 12px; }
                     }
                 }
             }

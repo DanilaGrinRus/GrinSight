@@ -362,6 +362,54 @@ fn feed_pages(
     Ok(items)
 }
 
+/// 0.5.2: My details, "Publish my contact". The board is asked for the
+/// listings of this wallet first; a contact that stands there already is
+/// shown, not published a second time.
+fn check_own_contact(app: &App) {
+    let m = app.global::<Marketplace>();
+    let Some(c) = client() else {
+        m.set_own_contact("error".into());
+        return;
+    };
+    if !m.get_board_enabled() || m.get_board_phase() != "ready" {
+        m.set_own_contact("".into());
+        return;
+    }
+    spawn(
+        app,
+        move || feed_pages(&c, false, "mine", "my_listings", 120),
+        move |app, reply| {
+            let m = app.global::<Marketplace>();
+            if !m.get_board_enabled() {
+                m.set_own_contact("".into());
+                return;
+            }
+            match reply {
+                Ok(items) => {
+                    if published_contact(&items) {
+                        m.set_own_contact("yes".into());
+                        m.set_personal(model(items));
+                    } else {
+                        m.set_own_contact("no".into());
+                        if m.get_board_phase() == "ready" && !m.get_board_busy() {
+                            m.set_people(true);
+                            m.set_publish_state("".into());
+                            m.set_publication_token("".into());
+                            m.set_compose_kind("people".into());
+                            m.set_compose(true);
+                        }
+                    }
+                }
+                Err(_) => m.set_own_contact("error".into()),
+            }
+        },
+    );
+}
+
+fn published_contact(items: &[Listing]) -> bool {
+    items.iter().any(|row| row.category == "people" && !row.archived && !row.sold)
+}
+
 fn load_feed(app: &App) {
     let Some(c) = client() else { return };
     let m = app.global::<Marketplace>();
@@ -1308,6 +1356,7 @@ pub(super) fn clear(app: &App) {
     let m = app.global::<Marketplace>();
     m.set_board_available(false);
     m.set_board_enabled(false);
+    m.set_own_contact("".into());
     m.set_reply_notice("".into());
     m.set_board_route("offline".into());
     m.set_board_phase("off".into());
@@ -2088,6 +2137,12 @@ pub(super) fn wire(app: &App) {
         }
     });
     let weak = app.as_weak();
+    m.on_check_own_contact(move || {
+        if let Some(app) = weak.upgrade() {
+            check_own_contact(&app);
+        }
+    });
+    let weak = app.as_weak();
     m.on_reload_board(move || {
         if let Some(app) = weak.upgrade() {
             load_feed(&app);
@@ -2103,6 +2158,10 @@ pub(super) fn wire(app: &App) {
             || !direct_confirmation(&m, confirmed)
         {
             return;
+        }
+        // the answer of the board decides again at the next "Publish my contact"
+        if kind == "people" {
+            m.set_own_contact("".into());
         }
         let draft = Draft {
             title: &title,

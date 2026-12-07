@@ -576,7 +576,9 @@ fn collapsed_details_keep_copy_qr_delivery_and_the_known_auto_switch() -> Result
             app.set_phone_tab(0);
             screen.paint(width);
         }
-        element(&app, "PaymentDelivery::manual-delivery")?.invoke_accessible_default_action();
+        // 0.5.2: "always by hand" lives in Settings, Payments
+        app.global::<Settings>().set_by_hand(true);
+        let _ = app.global::<Settings>().invoke_save();
         assert!(app.global::<Settings>().get_by_hand());
         assert!(!app.get_contact_delivery());
         if width == 360 {
@@ -613,7 +615,7 @@ fn collapsed_details_keep_copy_qr_delivery_and_the_known_auto_switch() -> Result
             reopened.set_phone_tab(0);
             screen.paint(width);
         }
-        element(&reopened, "PaymentDelivery::network-delivery")?.invoke_accessible_default_action();
+        reopened.global::<Settings>().set_by_hand(false);
         assert!(!reopened.global::<Settings>().get_by_hand());
         assert!(reopened.get_contact_delivery());
         reopened.hide()?;
@@ -746,19 +748,16 @@ fn details_delivery_and_help_fit_with_the_seven_languages() -> Result<(), Box<dy
             let x = problems.absolute_position().x;
             assert!(x >= 0. && x + problems.size().width <= f32::from(width));
             assert!(problems.accessible_label().is_some_and(|label| label.ends_with("12")));
-            let delivery = element(&app, "RequisitesCard::network-delivery")?;
-            let copy = element(&app, "RequisitesCard::manual-delivery")?;
+            // 0.5.2: no Tor / By hand choice beside GlauxMail any more
+            assert!(element(&app, "RequisitesCard::network-delivery").is_err());
             let glaux = button(&app, "GlauxMail")?;
             let minimum = if width == 360 { 44. } else { 36. };
-            for control in [&delivery, &copy, &glaux] {
+            for control in [&glaux] {
                 let x = control.absolute_position().x;
                 assert!(x >= 0. && x + control.size().width <= f32::from(width), "{lang}: delivery button escapes a {width}px window");
                 assert!(control.size().height >= minimum, "{lang}: delivery button is smaller than {minimum}px");
             }
-            assert!((copy.size().width - delivery.size().width).abs() <= 1., "{lang}: segment widths differ");
             assert_eq!(glaux.accessible_role(), Some(AccessibleRole::Button));
-            assert_eq!(delivery.accessible_checked(), Some(true));
-            assert_eq!(copy.accessible_checked(), Some(false));
             element(&app, "RequisitesCard::requisites-help")?.invoke_accessible_default_action();
             screen.paint(width);
             let help = app.global::<Help>();
@@ -1885,11 +1884,6 @@ fn instrument_communication_sits_under_payments_with_tabs_on_its_frame() -> Resu
     }).collect()));
     screen.paint(1280);
     // 0.5.1: one block, under the payments: the chat and the exchange
-    let tab = |label: &str| -> TestResult<ElementHandle> {
-        ElementHandle::find_by_accessible_label(&app, label)
-            .find(|e| matches!(e.accessible_role(), Some(AccessibleRole::RadioButton | AccessibleRole::Button)))
-            .ok_or_else(|| TestFailure::new(format_args!("no tab {label:?}")))
-    };
     let deck = element(&app, "Dashboard::comm-deck")?;
     let ops = element(&app, "Dashboard::operations")?;
     assert!((deck.absolute_position().x - ops.absolute_position().x).abs() < 1.);
@@ -1906,20 +1900,21 @@ fn instrument_communication_sits_under_payments_with_tabs_on_its_frame() -> Resu
         .find(|e| e.absolute_position().x >= chat.absolute_position().x)
         .ok_or_else(|| TestFailure::new("no own-window button in the right block"))?;
     assert!(apart.absolute_position().x + apart.size().width <= chat.absolute_position().x + chat.size().width);
-    // the tabs straddle the top edge of the panel's frame; 0.5.2: the board
-    // and the swaps that are not open yet are among them
-    let exchange = tab("Exchange service")?;
-    let edge = chat.absolute_position().y;
-    assert!(exchange.absolute_position().y < edge && exchange.absolute_position().y + exchange.size().height > edge);
-    assert!(exchange.size().height >= 28.);
-    let board = tab("Board")?;
+    // 0.5.2: no tabs on the block: the exchange and the board are buttons by
+    // GlauxMail, in the row of the delivery, and open windows of their own
+    assert!(ElementHandle::find_by_accessible_label(&app, "Swaps · Coming soon").next().is_none(), "no tabs on the block");
+    let exchange = element(&app, "PaymentDelivery::exchange-window-button")?;
+    let board = element(&app, "PaymentDelivery::board-window-button")?;
     assert!((board.absolute_position().y - exchange.absolute_position().y).abs() < 1.);
     assert!(board.absolute_position().x >= exchange.absolute_position().x + exchange.size().width);
-    assert_eq!(tab("Swaps · Coming soon")?.accessible_enabled(), Some(false));
+    // in the left column, by GlauxMail, not on the block of the chat
+    assert!(exchange.absolute_position().x + exchange.size().width <= chat.absolute_position().x);
     assert_eq!(market.get_tab(), 0, "no board on screen, so its feed stops");
     exchange.invoke_accessible_default_action();
     screen.paint(1280);
-    assert!(element(&app, "Dashboard::deck-conversation").is_err());
+    assert!(market.get_modules_open());
+    assert_eq!(market.get_modules_shown(), 2);
+    element(&app, "Dashboard::deck-conversation")?;
     button(&app, "Enable exchange via OrkoSwap")?;
     // 0.5.1: before signing in there is no Trade; Sign in opens the small
     // window, closed to screenshots, which goes away once signed in
@@ -1944,27 +1939,20 @@ fn instrument_communication_sits_under_payments_with_tabs_on_its_frame() -> Resu
     market.set_signed_in(false);
     market.set_exchange_enabled(false);
     screen.paint(1280);
-    tab("Chat")?.invoke_accessible_default_action();
+    element(&app, "ModulesWindow::modules-close")?.invoke_accessible_default_action();
     screen.paint(1280);
+    assert!(!market.get_modules_open());
     element(&app, "Dashboard::deck-conversation")?;
 
-    // 0.5.2: the board is a tab of the block beside the exchange, and goes
-    // from there to a window of its own; swaps have a tab that is not open yet
+    // 0.5.2: the board opens in the modules window from its button
     market.set_price_line("0.0213 USDT".into());
     screen.paint(1280);
-    assert!(button(&app, "Board and exchange").is_err(), "the board moved to the tabs");
-    let swaps = tab("Swaps · Coming soon")?;
-    assert_eq!(swaps.accessible_enabled(), Some(false));
-    ElementHandle::find_by_accessible_label(&app, "Board")
-        .find(|e| e.accessible_role() == Some(AccessibleRole::RadioButton))
-        .ok_or_else(|| TestFailure::new("no Board tab in the block"))?
-        .invoke_accessible_default_action();
-    screen.paint(1280);
-    assert_eq!(market.get_right(), 1);
-    assert_eq!(market.get_tab(), 1);
-    button(&app, "Open the board in a window of its own")?.invoke_accessible_default_action();
+    assert!(button(&app, "Board and exchange").is_err(), "one button for each module");
+    element(&app, "PaymentDelivery::board-window-button")?.invoke_accessible_default_action();
     screen.paint(1280);
     assert!(market.get_modules_open());
+    assert_eq!(market.get_modules_shown(), 1);
+    assert_eq!(market.get_tab(), 1);
     assert_eq!(market.get_right(), 0);
     let window = element(&app, "App::modules-window")?;
     assert!(window.size().width >= 1200.);
@@ -2156,6 +2144,11 @@ fn cancelling_a_contact_payment_asks_first() -> Result<(), Box<dyn std::error::E
         ..Default::default()
     };
     app.set_contact_payments(crate::model(vec![payment("first")]));
+    screen.paint(1280);
+    // 0.5.2: the block of incoming payments keeps short rows; the payment
+    // with its actions is in the window of the whole list
+    assert!(button(&app, "Cancel the payment").is_err());
+    app.set_incoming_open(true);
     screen.paint(1280);
     assert!(button(&app, "Yes").is_err());
     button(&app, "Cancel the payment")?.invoke_accessible_default_action();

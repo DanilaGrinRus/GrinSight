@@ -205,6 +205,9 @@ struct HostParams {
     network: Option<String>,
     #[serde(default)]
     words: Option<Secret>,
+    /// 0.5.2 `host.profile.create`: 12, 18 or 24 words; 24 when not said.
+    #[serde(default)]
+    word_count: Option<u8>,
     #[serde(default)]
     reset_guard: Option<bool>,
     /// `host.tor`: Tor off (`true`) or on.
@@ -744,6 +747,22 @@ fn random<const N: usize>() -> Result<Zeroizing<[u8; N]>, HostFail> {
     Ok(bytes)
 }
 
+/// 0.5.2: a new seed for 12, 18 or 24 words: 16, 24 or 32 bytes of entropy,
+/// as grin-wallet keeps them. 24 words when nothing is said.
+fn new_seed(words: Option<u8>) -> Result<Zeroizing<Vec<u8>>, HostFail> {
+    Ok(match words.unwrap_or(24) {
+        12 => Zeroizing::new(random::<16>()?.to_vec()),
+        18 => Zeroizing::new(random::<24>()?.to_vec()),
+        24 => Zeroizing::new(random::<32>()?.to_vec()),
+        _ => return Err(bad_params("word_count")),
+    })
+}
+
+/// How many words a seed of this length is written with.
+fn word_count(seed: &[u8]) -> usize {
+    seed.len().saturating_mul(3) / 4
+}
+
 fn password(p: &Option<Secret>, name: &str) -> Result<Zeroizing<Vec<u8>>, HostFail> {
     match p {
         Some(Secret(text)) if !text.is_empty() && text.len() <= profile::MAX_PASSWORD_LEN => {
@@ -1277,6 +1296,7 @@ impl Host {
         let network = secrets.network;
         let instance = secrets.instance;
         let other_addresses = other_coins::at_unlock(&secrets.seed);
+        let words = word_count(&secrets.seed);
         let reset = p.reset_guard.unwrap_or(false);
         let (places, setup, report, out) = (self.places.clone(), self.setup, self.report.clone(), self.out.clone());
         let chain_report = self.chain_report.clone();
@@ -1313,6 +1333,7 @@ impl Host {
                     "guard": guard_name(opened.guard),
                     "guard_key": origin_name(opened.guard_key),
                     "recovered": opened.recovered,
+                    "word_count": words,
                 }))
             }
             (_, Some(Err(why))) => Err(why.into()),
@@ -1381,10 +1402,10 @@ impl Host {
                 &self.places,
                 self.runner.as_ref().map(|wallet| &wallet.instance),
             )),
-            "host.profile.create" => match random::<32>() {
+            "host.profile.create" => match new_seed(p.word_count) {
                 Ok(seed) => {
-                    let made = self.make_profile(&p, Zeroizing::new(seed.to_vec()), false);
-                    match made.and_then(|()| phrase_answer(id, seed.as_ref())) {
+                    let made = self.make_profile(&p, seed.clone(), false);
+                    match made.and_then(|()| phrase_answer(id, &seed)) {
                         Ok(line) => return line,
                         Err(e) => Err(e),
                     }

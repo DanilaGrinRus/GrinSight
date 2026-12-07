@@ -239,7 +239,8 @@ fn decode(plain: &[u8], network: Network) -> Option<Secrets> {
     // Completed profiles retain the original encoding and can be opened by older builds.
     let backup_pending = match flags {
         [] => false,
-        [1] if *seed_len == 32 => true,
+        // 0.5.2: a new wallet of 12 or 18 words waits for its backup too
+        [1] => true,
         _ => return None,
     };
     Some(Secrets {

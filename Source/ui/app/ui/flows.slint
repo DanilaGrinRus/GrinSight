@@ -798,6 +798,19 @@ component ShortPasswordChoice inherits VerticalLayout {
     }
 }
 
+// 0.5.2: how many words a wallet is written with: 12, 18 or 24.
+component WordCountChoice inherits VerticalLayout {
+    in-out property <int> count: 24;
+    in property <bool> enabled: true;
+    spacing: 6px;
+    Muted { text: @tr("Number of words"); font-size: 12px; font-weight: 600; }
+    Segmented {
+        Segment { row: 0; col: 0; text: @tr("12 words"); selected: root.count == 12; enabled: root.enabled; clicked => { root.count = 12; } }
+        Segment { row: 0; col: 1; text: @tr("18 words"); selected: root.count == 18; enabled: root.enabled; clicked => { root.count = 18; } }
+        Segment { row: 0; col: 2; text: @tr("24 words"); selected: root.count == 24; enabled: root.enabled; clicked => { root.count = 24; } }
+    }
+}
+
 // Create a wallet: password → the words → three of them back.
 export component CreatePage inherits Rectangle {
     in property <int> step;
@@ -806,6 +819,8 @@ export component CreatePage inherits Rectangle {
     in property <bool> busy;
     in-out property <string> error;
     in property <[int]> ask;
+    // 0.5.2: 12, 18 or 24 words for the new wallet
+    in-out property <int> word-count: 24;
     callback make(string, string, bool);
     callback check(string, string, string);
     callback back();
@@ -834,13 +849,13 @@ export component CreatePage inherits Rectangle {
             spacing: 14px;
             HorizontalLayout { alignment: center; Logo { width: 48px; height: 54px; } }
             Text {
-                text: step == 0 ? @tr("New wallet") : step == 1 ? @tr("Your 24 words") : @tr("Let's check the words are written down");
+                text: step == 0 ? @tr("New wallet") : step == 1 ? @tr("Your recovery words") : @tr("Let's check the words are written down");
                 color: Theme.text; font-size: Device.phone && step == 2 ? 22px : 26px; font-weight: 700; horizontal-alignment: center; wrap: Device.phone ? word-wrap : no-wrap;
             }
             if step == 0: Muted {
                 text: (root.testnet ? @tr("Testnet. ") : @tr("Mainnet. ")) + (Device.phone
-                    ? @tr("The password opens the wallet on this phone. If you forget it, only the 24 words shown next will bring the wallet back.")
-                    : @tr("The password opens the wallet on this computer. If you forget it, only the 24 words shown next will bring the wallet back."));
+                    ? @tr("The password opens the wallet on this phone. If you forget it, only the words shown next will bring the wallet back.")
+                    : @tr("The password opens the wallet on this computer. If you forget it, only the words shown next will bring the wallet back."));
                 horizontal-alignment: center;
             }
             if step == 0: VerticalLayout {
@@ -859,6 +874,7 @@ export component CreatePage inherits Rectangle {
                     enabled: !root.busy;
                     checked <=> root.allow-short-password;
                 }
+                WordCountChoice { count <=> root.word-count; enabled: !root.busy; }
             }
             if step == 0: Btn {
                 kind: primary;
@@ -897,7 +913,7 @@ export component CreatePage inherits Rectangle {
                 }
             }
             if step == 1 && Device.phone: WalletCheckBox {
-                text: @tr("I wrote down all 24 words");
+                text: @tr("I wrote down all the words");
                 accessible-label: @tr("I wrote the words down");
                 checked <=> root.written;
             }
@@ -916,7 +932,7 @@ export component CreatePage inherits Rectangle {
                     accessible-label: @tr("I wrote the words down");
                     TouchArea { clicked => { root.written = !root.written; } }
                 }
-                Text { text: @tr("I wrote down all 24 words"); color: Theme.text; font-size: 14px; vertical-alignment: center; }
+                Text { text: @tr("I wrote down all the words"); color: Theme.text; font-size: 14px; vertical-alignment: center; }
             }
             if step == 1: Btn { enabled: root.written; kind: primary; size: L; text: @tr("Next"); clicked => { if (root.written) { root.check("", "", ""); } } }
 
@@ -1014,6 +1030,8 @@ component WordCell inherits HorizontalLayout {
 // from the first cell; numbers and commas in it are dropped.
 export component WordGrid inherits VerticalLayout {
     in-out property <[string]> cells;
+    // 0.5.2: 12, 18 or 24
+    in-out property <int> count: 24;
     in property <bool> enabled: true;
     property <int> cols: root.width >= 460px ? 4 : 3;
     property <int> focus-at: -1;
@@ -1021,9 +1039,9 @@ export component WordGrid inherits VerticalLayout {
     property <int> filled: Words.apart(Words.joined(root.cells)).length;
     spacing: 8px;
     HorizontalLayout {
-        Muted { text: @tr("24 words, in their order"); font-size: 12px; font-weight: 600; vertical-alignment: center; }
+        Muted { text: @tr("The words, in their order"); font-size: 12px; font-weight: 600; vertical-alignment: center; }
         Rectangle { horizontal-stretch: 1; }
-        Muted { text: root.filled + " / 24"; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+        Muted { text: root.filled + " / " + root.count; font-size: 12px; font-weight: 600; vertical-alignment: center; }
         if root.filled > 0: Btn {
             kind: text;
             size: S;
@@ -1033,7 +1051,7 @@ export component WordGrid inherits VerticalLayout {
             clicked => { root.cells = Words.spread(root.cells, -1, ""); root.focus-at = 0; root.focus-ask += 1; }
         }
     }
-    Muted { text: @tr("You can paste all 24 words at once into any cell: they take their places by themselves."); font-size: 12px; wrap: word-wrap; }
+    Muted { text: @tr("You can paste all the words at once into any cell: they take their places by themselves."); font-size: 12px; wrap: word-wrap; }
     GridLayout {
         spacing: 6px;
         for w[i] in root.cells: WordCell {
@@ -1044,13 +1062,22 @@ export component WordGrid inherits VerticalLayout {
             enabled: root.enabled;
             focus-at: root.focus-at;
             focus-ask: root.focus-ask;
-            put(text) => { root.cells = Words.spread(root.cells, i, text); }
-            next => { if i < 23 { root.focus-at = i + 1; root.focus-ask += 1; } }
+            put(text) => {
+                // 0.5.2: a whole list of another length sets the number of words by itself
+                let listed = Words.listed(text);
+                if (listed == 12 || listed == 18 || listed == 24) && listed != root.count {
+                    root.count = listed;
+                    root.cells = Words.spread(Words.resized(root.cells, listed), 0, text);
+                } else {
+                    root.cells = Words.spread(root.cells, i, text);
+                }
+            }
+            next => { if i < root.count - 1 { root.focus-at = i + 1; root.focus-ask += 1; } }
         }
     }
 }
 
-// Restore a wallet from its 24 words.
+// Restore a wallet from its 12, 18 or 24 words.
 export component RestorePage inherits Rectangle {
     in property <bool> testnet;
     in property <bool> busy;
@@ -1069,6 +1096,9 @@ export component RestorePage inherits Rectangle {
     // 0.5.1G: the numbered cells of a computer; the words are their line
     property <[string]> cells: ["", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""];
     changed cells => { root.words = Words.joined(root.cells); }
+    // 0.5.2: 12, 18 or 24 words
+    property <int> count: 24;
+    changed count => { root.cells = Words.resized(root.cells, root.count); }
     Ground { }
     restore-scroll := ScrollView {
         // scrolls on a small screen and when the keyboard is up
@@ -1087,31 +1117,33 @@ export component RestorePage inherits Rectangle {
                 text: (root.testnet ? @tr("Testnet. ") : @tr("Mainnet. ")) + @tr("After unlocking, the wallet finds its money in the chain by itself — this can take a while.");
                 horizontal-alignment: center;
             }
+            WordCountChoice { count <=> root.count; enabled: !root.busy; }
             if !root.own-keys && !Device.phone: restore-grid := WordGrid {
                 enabled: !root.busy;
                 cells <=> root.cells;
+                count <=> root.count;
             }
             if !root.own-keys && Device.phone: TextBox {
-                label: @tr("24 words, separated by spaces");
+                label: @tr("The words, separated by spaces");
                 hint: "apple river stone …";
-                help-text: @tr("Enter your 24 recovery words in their original order, with one space between words. For example: apple river stone …");
+                help-text: @tr("Enter your 12, 18 or 24 recovery words in their original order, with one space between words. For example: apple river stone …");
                 text <=> root.words;
                 box-height: 110px;
             }
             if !root.own-keys && Device.phone: Muted { text: @tr("The phone's keyboard sees what is typed and may remember it."); color: Theme.warn; font-size: 12px; wrap: word-wrap; }
             if !root.own-keys && Device.phone: HorizontalLayout { alignment: start; Btn { size: S; text: @tr("Use the wallet's own keys"); clicked => { root.words = ""; root.typing = ""; root.own-keys = true; } } }
             if root.own-keys: HorizontalLayout {
-                Muted { text: @tr("24 words, in their order"); font-size: 12px; font-weight: 600; }
+                Muted { text: @tr("The words, in their order"); font-size: 12px; font-weight: 600; }
                 Rectangle { horizontal-stretch: 1; }
-                Muted { text: root.entered.length + " / 24"; font-size: 12px; font-weight: 600; }
+                Muted { text: root.entered.length + " / " + root.count; font-size: 12px; font-weight: 600; }
             }
-            if root.own-keys && root.entered.length < 24: WordSlot {
+            if root.own-keys && root.entered.length < root.count: WordSlot {
                 label: @tr("Word No. ") + (root.entered.length + 1);
                 hint: @tr("word");
                 text: root.typing;
                 active: true;
             }
-            if root.own-keys && root.entered.length < 24: WordPad {
+            if root.own-keys && root.entered.length < root.count: WordPad {
                 enabled: !root.busy;
                 typed: root.typing;
                 letter(key) => { root.typing = root.typing + key; }
@@ -1140,7 +1172,7 @@ export component RestorePage inherits Rectangle {
             if root.own-keys: HorizontalLayout {
                 alignment: start;
                 spacing: 8px;
-                if root.entered.length == 24: Btn { size: S; enabled: !root.busy; text: @tr("Erase the last word"); clicked => { root.words = Words.fewer(root.words); } }
+                if root.entered.length >= root.count: Btn { size: S; enabled: !root.busy; text: @tr("Erase the last word"); clicked => { root.words = Words.fewer(root.words); } }
                 Btn { size: S; enabled: !root.busy; text: @tr("Type or paste with the phone's keyboard"); clicked => { root.typing = ""; root.own-keys = false; } }
             }
             r1 := Field { label: @tr("New password"); hint: Device.phone ? @tr("Password for this phone") : @tr("Password for this computer"); secret: true; text <=> root.pw1; accepted => { r2.focus-it(); } }
@@ -1848,6 +1880,12 @@ export component OutputsSheet inherits Sheet {
             text: @tr("Move to main account (m/0/0)");
             enabled: root.editable && root.picked-count > 0;
             clicked => { root.collect-picked-ask(); }
+        }
+        // 0.5.2: why the main account, and what it costs
+        Muted {
+            text: @tr("Not every wallet can find and add up outputs kept outside the main account, so this move is for compatibility. For privacy, though, keeping coins on separate outputs is better.");
+            font-size: 12px;
+            wrap: word-wrap;
         }
         if root.picked-count == 0: Muted { text: @tr("Select outputs"); font-size: 12px; }
         Btn { text: @tr("Collect all into one"); enabled: root.editable; clicked => { root.collect-ask(); } }

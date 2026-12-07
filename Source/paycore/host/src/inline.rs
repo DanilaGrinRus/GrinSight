@@ -238,6 +238,7 @@ impl Inline {
         }
         crate::ready_for_unlock(&secrets)?;
         let reset = p.reset_guard.unwrap_or(false);
+        let words = crate::word_count(&secrets.seed);
         let (bridge, opened) = session::open(&secrets, &self.places, &self.setup, reset, &Default::default(), &self.chain_report)?;
         self.open = Some(Open {
             bridge,
@@ -251,6 +252,7 @@ impl Inline {
             "guard": guard_name(opened.guard),
             "guard_key": origin_name(opened.guard_key),
             "recovered": opened.recovered,
+            "word_count": words,
         }))
     }
 
@@ -266,10 +268,10 @@ impl Inline {
                 &self.places,
                 self.open.as_ref().map(|wallet| &wallet.instance),
             )),
-            "host.profile.create" => match random::<32>() {
+            "host.profile.create" => match crate::new_seed(p.word_count) {
                 Ok(seed) => {
-                    let made = self.make_profile(&p, Zeroizing::new(seed.to_vec()), false);
-                    match made.and_then(|()| phrase_answer(id, seed.as_ref())) {
+                    let made = self.make_profile(&p, seed.clone(), false);
+                    match made.and_then(|()| phrase_answer(id, &seed)) {
                         Ok(line) => return line,
                         Err(e) => Err(e),
                     }
@@ -452,6 +454,26 @@ mod tests {
             && row.get("path") == Some(&json!(selected.to_string_lossy()))));
         assert!(!selected.exists());
         assert!(moved.is_dir());
+        Ok(())
+    }
+
+    /// 0.5.2: a new wallet has 12, 18 or 24 words; its backup waits as with
+    /// 24, and the open wallet says how many words it has.
+    #[test]
+    fn a_new_wallet_has_twelve_eighteen_or_twenty_four_words() -> Result<(), Box<dyn std::error::Error>> {
+        let root = tempfile::tempdir()?;
+        for count in [12u64, 18, 24] {
+            let name = format!("w{count}");
+            let mut host = Inline::new(quick(), &root.path().join(&name), &root.path().join(format!("{name}-guard")))?;
+            let password = "synthetic-wallet-password-of-words";
+            let made = call(&mut host, "host.profile.create", json!({"password": password, "network": "test", "word_count": count}));
+            let words = made.pointer("/result/mnemonic").and_then(Value::as_str).ok_or("mnemonic")?;
+            assert_eq!(u64::try_from(words.split(' ').count())?, count);
+            let opened = call(&mut host, "host.unlock", json!({"password": password}));
+            assert_eq!(opened.pointer("/result/word_count").and_then(Value::as_u64), Some(count));
+        }
+        let mut host = Inline::new(quick(), &root.path().join("w7"), &root.path().join("w7-guard"))?;
+        assert_eq!(kind(&call(&mut host, "host.profile.create", json!({"password": "synthetic-wallet-password-of-words", "network": "test", "word_count": 7}))), "invalid_params");
         Ok(())
     }
 

@@ -3,12 +3,6 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Language: ru\n"
 
-msgid "24 words, separated by spaces"
-msgstr "24 слова через пробел"
-
-msgid "Enter your 24 recovery words in their original order, with one space between words. For example: apple river stone …"
-msgstr "Введите 24 слова в исходном порядке, разделяя их пробелами. Пример ввода: apple river stone …"
-
 msgid "CHECKING"
 msgstr "ПРОВЕРЯЕТСЯ"
 
@@ -332,9 +326,6 @@ msgstr "Читаю…"
 
 msgid "I wrote the words down"
 msgstr "Я записал слова"
-
-msgid "I wrote down all 24 words"
-msgstr "Я записал(а) все 24 слова"
 
 msgid "paste the BEGINSLATEPACK… ENDSLATEPACK. text here"
 msgstr "вставьте сюда текст BEGINSLATEPACK… ENDSLATEPACK."
@@ -863,9 +854,6 @@ msgstr "Мосты — там, где Tor блокируют"
 
 msgid "How far the wallet has checked the network, and what its programs say"
 msgstr "Насколько кошелёк проверил сеть и что говорят его программы"
-
-msgid "Change the password, see the 24 words again, delete the wallet from this computer"
-msgstr "Сменить пароль, посмотреть 24 слова ещё раз, удалить кошелёк с этого компьютера"
 
 msgid "Any program on this computer can read the clipboard. In a minute the wallet empties it if the words are still there; the clipboard history of Windows (Win+V) it cannot empty."
 msgstr "Буфер обмена может прочитать любая программа на этом компьютере. Через минуту кошелёк очистит его, если слова ещё там; журнал буфера Windows (Win+V) он очистить не может."
@@ -1599,12 +1587,6 @@ msgstr "Сверка контрольной фразы недоступна"
 msgid "Both wallets need a Nostr key and a Grin address. Save the contact’s two details before checking."
 msgstr "У обоих кошельков должны быть ключ Nostr и адрес Grin. Перед сверкой сохраните оба реквизита контакта."
 
-msgid "The password opens the wallet on this computer. If you forget it, only the 24 words shown next will bring the wallet back."
-msgstr "Пароль открывает кошелёк на этом компьютере. Если его забыть, кошелёк вернут только 24 слова, которые появятся дальше."
-
-msgid "The password opens the wallet on this phone. If you forget it, only the 24 words shown next will bring the wallet back."
-msgstr "Пароль открывает кошелёк на этом телефоне. Если его забыть, кошелёк вернут только 24 слова, которые появятся дальше."
-
 msgid "Write the words on paper in order and keep them away from the computer. Whoever knows these words controls the money. We show them once and never keep them in plain form."
 msgstr "Перепишите слова на бумагу по порядку и храните отдельно от компьютера. Кто знает эти слова, распоряжается деньгами. Мы покажем их один раз и не сохраним в открытом виде."
 
@@ -1619,9 +1601,6 @@ msgstr "Пароль для этого телефона"
 
 msgid "The wallet and everything it keeps are removed from this phone. After that only your 24 words bring the money back. To show that you have them, type the two words with these numbers."
 msgstr "Кошелёк и всё, что он хранит, будет удалено с этого телефона. После этого деньги вернут только ваши 24 слова. Чтобы подтвердить, что они у вас есть, введите два слова с этими номерами."
-
-msgid "Change the password, see the 24 words again, delete the wallet from this phone"
-msgstr "Сменить пароль, посмотреть 24 слова ещё раз, удалить кошелёк с этого телефона"
 
 msgid "Fewer confirmations"
 msgstr "Меньше подтверждений"
@@ -2805,9 +2784,6 @@ msgstr "Нажмите «Назад» ещё раз, чтобы выйти из 
 msgid "Allow screenshots"
 msgstr "Разрешить снимки экрана"
 
-msgid "The 24 words and the password pages stay protected."
-msgstr "24 слова и страницы с паролем остаются защищёнными."
-
 msgid "Links open in the system browser and use its network settings."
 msgstr "Ссылки открываются в системном браузере с его настройками сети."
 
@@ -2855,9 +2831,6 @@ msgstr "В списке кошелька нет слова с таким нач�
 
 msgid "Erase"
 msgstr "Стереть"
-
-msgid "24 words, in their order"
-msgstr "24 слова по порядку"
 
 msgid "Erase the last word"
 msgstr "Стереть последнее слово"
@@ -3132,9 +3105,6 @@ msgstr "Обнаружено к блоку"
 msgid "Clear the words"
 msgstr "Очистить слова"
 
-msgid "You can paste all 24 words at once into any cell: they take their places by themselves."
-msgstr "Можно вставить все 24 слова сразу в любую клетку: они сами встанут по местам."
-
 msgid "Make an account"
 msgstr "Создать аккаунт"
 
@@ -3194,9 +3164,6 @@ msgstr "Автоматическая проверка прошла. Подтве
 
 msgid "Make sure {} sent this link themselves. Then compare the six words — that gives “identity confirmed”."
 msgstr "Убедитесь, что {} сам прислал эту ссылку. Затем сверьте шесть слов — это даёт «личность подтверждена»."
-
-msgid "The 24 words bring back the money. Your name for messages and your contacts they do not bring back: keep them here."
-msgstr "24 слова возвращают деньги. Ваше имя для сообщений и контакты они не возвращают — сохраните их здесь."
 
 msgid "Show the key to carry it to another wallet, or bring one from there"
 msgstr "Показать ключ, чтобы перенести его в другой кошелёк, или принести ключ оттуда"
@@ -3345,14 +3312,8 @@ msgstr "Имя или ник"
 msgid "A few words about you"
 msgstr "Несколько слов о себе"
 
-msgid "Let others find you?"
-msgstr "Дать другим найти вас?"
-
 msgid "Your message key is ready. You can put a name and a few words about yourself in the address book of the board, so that people can write to you. Your key and wallet address are not published: you send your contact card yourself, in a private reply."
 msgstr "Ключ сообщений готов. Можно поместить имя и несколько слов о себе в адресную книгу доски, чтобы вам могли написать. Ключ и адрес кошелька не публикуются: карточку контакта вы отправляете сами, в личном ответе."
-
-msgid "Open the address book"
-msgstr "Открыть адресную книгу"
 
 msgid "Simpler: open a conversation with the contact and choose “Direct channel” — the wallets exchange invitations themselves. Here the same is done by hand, in three steps."
 msgstr "Проще: откройте переписку с контактом и выберите «Прямой канал» — кошельки сами обменяются приглашениями. Здесь то же делается вручную, в три шага."
@@ -3536,3 +3497,105 @@ msgstr "Снова подключаться к бирже через Tor"
 
 msgid "Reach only the exchange directly, without Tor"
 msgstr "Подключаться только к бирже напрямую, без Tor"
+
+msgid "Number of words"
+msgstr "Количество слов"
+
+msgid "12 words"
+msgstr "12 слов"
+
+msgid "18 words"
+msgstr "18 слов"
+
+msgid "24 words"
+msgstr "24 слова"
+
+msgid "Your recovery words"
+msgstr "Ваши слова для восстановления"
+
+msgid "The password opens the wallet on this phone. If you forget it, only the words shown next will bring the wallet back."
+msgstr "Пароль открывает кошелёк на этом телефоне. Если вы его забудете, вернуть кошелёк смогут только слова, которые будут показаны дальше."
+
+msgid "The password opens the wallet on this computer. If you forget it, only the words shown next will bring the wallet back."
+msgstr "Пароль открывает кошелёк на этом компьютере. Если вы его забудете, вернуть кошелёк смогут только слова, которые будут показаны дальше."
+
+msgid "I wrote down all the words"
+msgstr "Я записал все слова"
+
+msgid "The words, in their order"
+msgstr "Слова по порядку"
+
+msgid "You can paste all the words at once into any cell: they take their places by themselves."
+msgstr "Можно вставить все слова сразу в любую клетку: они сами встанут по местам."
+
+msgid "The words, separated by spaces"
+msgstr "Слова через пробел"
+
+msgid "Enter your 12, 18 or 24 recovery words in their original order, with one space between words. For example: apple river stone …"
+msgstr "Введите 12, 18 или 24 слова для восстановления в исходном порядке, через один пробел. Например: apple river stone …"
+
+msgid "Change the password, see the words again, delete the wallet from this phone"
+msgstr "Сменить пароль, снова посмотреть слова, удалить кошелёк с этого телефона"
+
+msgid "Change the password, see the words again, delete the wallet from this computer"
+msgstr "Сменить пароль, снова посмотреть слова, удалить кошелёк с этого компьютера"
+
+msgid "The words and the password pages stay protected."
+msgstr "Страницы слов и пароля остаются защищёнными."
+
+msgid "The recovery words bring back the money. Your name for messages and your contacts they do not bring back: keep them here."
+msgstr "Слова для восстановления возвращают деньги. Ваше имя для сообщений и контакты они не вернут: сохраните их здесь."
+
+msgid "Do you want to publish your contact?"
+msgstr "Хотите опубликовать свой контакт?"
+
+msgid "You can do it later too: Board, Address book, Publish my contact."
+msgstr "Это можно сделать и позже: Доска, Адресная книга, «Опубликовать мой контакт»."
+
+msgid "Not every wallet can find and add up outputs kept outside the main account, so this move is for compatibility. For privacy, though, keeping coins on separate outputs is better."
+msgstr "К сожалению, не все кошельки умеют находить и складывать выходы вне основного счёта, поэтому этот перенос нужен для совместимости. Однако с точки зрения приватности хранить монеты на разных выходах предпочтительнее."
+
+msgid "Always send by hand"
+msgstr "Всегда отправлять вручную"
+
+msgid "Every payment is a Slatepack text you pass on yourself; the wallet delivers none by itself. Receiving does not change."
+msgstr "Каждый платёж — текст Slatepack, который вы передаёте сами; кошелёк ничего не доставляет сам. Приём не меняется."
+
+msgid "First steps"
+msgstr "Первые шаги"
+
+msgid "Write down the recovery words"
+msgstr "Записать слова восстановления"
+
+msgid "Create"
+msgstr "Создать"
+
+msgid "Receive your first payment"
+msgstr "Получить первый платёж"
+
+msgid "Your contact is already in the address book of the board."
+msgstr "Ваш контакт уже есть в адресной книге доски."
+
+msgid "The board did not answer: try again."
+msgstr "Доска не ответила: попробуйте ещё раз."
+
+msgid "Checking the board…"
+msgstr "Проверяем доску…"
+
+msgid "Show my contact"
+msgstr "Показать мой контакт"
+
+msgid "Incoming payments"
+msgstr "Входящие"
+
+msgid "All ({})"
+msgstr "Все ({})"
+
+msgid "Nothing incoming. Payments from contacts and requests to accept a payment appear here."
+msgstr "Входящих нет. Здесь появятся платежи от контактов и запросы на приём платежа."
+
+msgid "Replies to your listings: {}"
+msgstr "Отклики на ваши объявления: {}"
+
+msgid "No new replies to your listings"
+msgstr "Новых откликов на объявления нет"
