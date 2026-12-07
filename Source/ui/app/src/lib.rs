@@ -1665,6 +1665,27 @@ mod snapshot {
                 commands.set_open(false);
                 commands.set_text("".into());
                 shot("home")?;
+                // 0.5.2B: the feed by days, and the chain being checked
+                let gauge = app.global::<ui::Gauge>();
+                let line = |who: &str, amount: &str, incoming: bool, day: &str| ui::OpLine {
+                    who: who.into(), sub: tr("in a block", "в блоке").into(), amount: amount.into(),
+                    incoming, day: day.into(), block: "4 134 300".into(), ..Default::default()
+                };
+                let (way, today, earlier) = (tr("Under way", "В пути"), tr("Today", "Сегодня"), tr("Yesterday", "Вчера"));
+                app.set_all_ops(model(vec![
+                    line(tr("Anna", "Аня"), "−0.50", false, way),
+                    line(tr("Pavel", "Павел"), "+2.00", true, today),
+                    line(tr("Incoming", "Входящий"), "+0.06", true, today),
+                    line("«Coffee»", "−1.20", false, earlier),
+                ]));
+                gauge.set_shown(true);
+                gauge.set_from("4 134 220".into());
+                gauge.set_to("4 196 870".into());
+                gauge.set_at(0.62);
+                gauge.set_good(true);
+                shot("feed")?;
+                gauge.set_shown(false);
+                app.set_all_ops(model(Vec::new()));
                 commands.set_open(true);
                 shot("line-help")?;
                 commands.set_text(if language == "ru" { "мосты" } else { "tor" }.into());

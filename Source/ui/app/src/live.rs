@@ -2806,8 +2806,19 @@ fn apply(app: &App, mut view: View) {
         app.set_ops_hidden(i32::try_from(all.saturating_sub(order.len())).unwrap_or(i32::MAX));
         let ops: Vec<Op> = order.iter().filter_map(|at| ops.get(*at).cloned()).collect();
         let refs: Vec<OpRef> = order.iter().filter_map(|at| refs.get(*at).cloned()).collect();
-        let lines: Vec<_> = order.iter().filter_map(|&at| details.get(at).cloned()).zip(&ops).zip(&refs)
-            .map(|((line, op), reference)| OpLine {
+        // 0.5.2B: the day of each line, from its block (a minute a block back from now)
+        let now = unix_now();
+        let day_of = |time: u64| -> SharedString {
+            if time == u64::MAX { return tr("Under way", "В пути").into(); }
+            match view.history_tip {
+                Some(tip) if time <= tip => day_words(now.saturating_sub(tip.saturating_sub(time).saturating_mul(60)), now).into(),
+                _ => SharedString::new(),
+            }
+        };
+        let days: Vec<SharedString> = order.iter().map(|&at| times.get(at).map_or_else(SharedString::new, |t| day_of(*t))).collect();
+        let lines: Vec<_> = order.iter().filter_map(|&at| details.get(at).cloned()).zip(&ops).zip(&refs).zip(&days)
+            .map(|(((line, op), reference), day)| OpLine {
+                day: day.clone(),
                 who: op.who.clone(),
                 sub: op.sub.clone(),
                 amount: op.amount.clone(),

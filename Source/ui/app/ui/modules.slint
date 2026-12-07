@@ -30,7 +30,20 @@ export component ModulesWindow inherits Rectangle {
     }
     // 0.5.2: in a window of its own only the board, in a column of a readable
     // width; the exchange opens from its tab beside the chat
-    if root.apart && Marketplace.board-available: VerticalLayout {
+    // 0.5.2B «Лента»: the exchange, when it was opened into this window
+    if root.apart && Theme.flow && Marketplace.modules-view == 2 && Marketplace.exchange-available: VerticalLayout {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        padding: 12px;
+        HorizontalLayout {
+            Rectangle { horizontal-stretch: 1; }
+            ExchangePanel { max-width: 1000px; horizontal-stretch: 1000; vertical-stretch: 1; wallet: Marketplace.wallet-balance; }
+            Rectangle { horizontal-stretch: 1; }
+        }
+    }
+    if root.apart && Marketplace.board-available && !(Theme.flow && Marketplace.modules-view == 2 && Marketplace.exchange-available): VerticalLayout {
         x: 0px;
         y: 0px;
         width: root.width;
@@ -106,7 +119,7 @@ export component ModulesWindow inherits Rectangle {
 // moves and sizes freely, apart from the main window. Its state is the main
 // window's: the wallet copies it both ways and passes every action on.
 export component ModulesApart inherits Window {
-    title: @tr("Board") + " · GrinSight";
+    title: (Theme.flow && Marketplace.modules-view == 2 ? @tr("Exchange service") : @tr("Board")) + " · GrinSight";
     icon: @image-url("../images/icon.png");
     preferred-width: 1100px;
     preferred-height: 780px;

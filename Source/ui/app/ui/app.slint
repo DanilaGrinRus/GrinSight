@@ -4183,6 +4183,31 @@ component Dashboard inherits Rectangle {
                                 if root.incoming != "": Chip { text: root.incoming; height: 24px; }
                                 if Marketplace.price-line != "": Muted { text: "≈ " + Marketplace.price-line; wrap: no-wrap; vertical-alignment: center; }
                             }
+                            // 0.5.2B: while the chain is being checked, how far it is, in the stream itself
+                            if Gauge.shown && Gauge.at < 1: flow-sync := Rectangle {
+                                height: 34px;
+                                max-width: 520px;
+                                accessible-role: button;
+                                accessible-label: @tr("Chain checked") + " " + Gauge.from + " – " + Gauge.to;
+                                accessible-value: Gauge.at;
+                                accessible-action-default => { root.open(15); }
+                                VerticalLayout {
+                                    spacing: 6px;
+                                    alignment: center;
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        Text { text: @tr("Chain checked"); color: Theme.muted; font-size: 12px; horizontal-stretch: 1; }
+                                        Text { text: Gauge.from + " – " + Gauge.to; color: Gauge.good ? Theme.muted : Theme.warn; font-size: 12px; font-family: "DejaVu Sans Mono"; }
+                                    }
+                                    Rectangle {
+                                        height: 3px;
+                                        border-radius: 2px;
+                                        background: Theme.line-strong;
+                                        Rectangle { x: 0px; width: parent.width * max(0, min(1, Gauge.at)); height: parent.height; border-radius: 2px; background: Gauge.good ? Theme.text : Theme.warn; }
+                                    }
+                                }
+                                TouchArea { mouse-cursor: pointer; clicked => { root.open(15); } }
+                            }
                         }
                         VerticalLayout {
                             row: root.flow-stack ? 1 : 0;
@@ -4247,11 +4272,24 @@ component Dashboard inherits Rectangle {
                                 action: Marketplace.unseen > 0 ? @tr("Open") : "";
                                 clicked => { Marketplace.modules-view = 1; Marketplace.modules-open = true; Marketplace.pick(2); }
                             }
-                            for line[i] in root.all-lines: FeedRow {
-                                visible: root.flow-kind == 0 || (root.flow-kind == 1 && !line.incoming) || (root.flow-kind == 2 && line.incoming);
-                                height: self.visible ? 58px : 0px;
-                                line: line;
-                                open => { root.detail(i); }
+                            // 0.5.2B: the lines of one day under its name, in the whole feed
+                            for line[i] in root.all-lines: VerticalLayout {
+                                private property <bool> shown: root.flow-kind == 0 || (root.flow-kind == 1 && !line.incoming) || (root.flow-kind == 2 && line.incoming);
+                                if root.flow-kind == 0 && line.day != "" && (i == 0 || root.all-lines[i - 1].day != line.day): Text {
+                                    height: 34px;
+                                    text: line.day;
+                                    color: Theme.muted;
+                                    font-size: 12px;
+                                    font-weight: 600;
+                                    vertical-alignment: bottom;
+                                    accessible-role: text;
+                                }
+                                FeedRow {
+                                    visible: parent.shown;
+                                    height: parent.shown ? 58px : 0px;
+                                    line: line;
+                                    open => { root.detail(i); }
+                                }
                             }
                             if root.all-lines.length == 0 && root.flow-kind != 4: VerticalLayout {
                                 padding-top: 24px;
@@ -4929,15 +4967,18 @@ component Dashboard inherits Rectangle {
 
 export component App inherits Window {
     // 0.5.1: on a computer the modules open in a window of the system
+    // 0.5.2B «Лента»: the exchange too, to keep beside the wallet
+    private property <bool> apart-view: Marketplace.modules-view == 1
+        || (Theme.flow && Marketplace.modules-view == 2 && Marketplace.exchange-available);
     private property <bool> modules-wanted: Marketplace.modules-open;
     changed modules-wanted => {
-        if Marketplace.modules-open && Marketplace.apart-capable && Marketplace.modules-view == 1 { Marketplace.open-apart(); }
+        if Marketplace.modules-open && Marketplace.apart-capable && root.apart-view { Marketplace.open-apart(); }
     }
     // 0.5.2A: the window of its own holds the board alone; the exchange and
     // swaps open over the page, and the board's tab there moves to that window
     private property <int> modules-chosen: Marketplace.modules-view;
     changed modules-chosen => {
-        if Marketplace.modules-open && Marketplace.apart-capable && Marketplace.modules-view == 1 { Marketplace.open-apart(); }
+        if Marketplace.modules-open && Marketplace.apart-capable && root.apart-view { Marketplace.open-apart(); }
     }
     title: "GrinSight";
     icon: @image-url("../images/icon.png");
@@ -6567,7 +6608,7 @@ export component App inherits Window {
             }
         }
         // 0.5.1: the board, the exchange and swaps in a window of their own
-        if root.page == 1 && root.sheet == 0 && Marketplace.modules-open && (!Marketplace.apart-capable || Marketplace.modules-view != 1): modules-window := ModulesWindow { wallet: root.balance; }
+        if root.page == 1 && root.sheet == 0 && Marketplace.modules-open && (!Marketplace.apart-capable || !root.apart-view): modules-window := ModulesWindow { wallet: root.balance; }
         if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 0
             && Marketplace.board-enabled && Marketplace.reply-notice != "": board-reply-notice := Card {
             width: min(420px, parent.width - 24px);

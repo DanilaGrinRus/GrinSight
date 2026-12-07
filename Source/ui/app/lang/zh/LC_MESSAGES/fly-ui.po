@@ -7447,3 +7447,7 @@ msgstr "稳定版"
 
 msgid "In active testing"
 msgstr "测试中"
+
+#. runtime
+msgid "Under way"
+msgstr "进行中"

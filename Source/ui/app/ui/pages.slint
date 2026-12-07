@@ -53,6 +53,9 @@ export struct OpLine {
     cancelled: bool,
     // An unsigned payment which the owner can cancel.
     cancel: bool,
+    // 0.5.2B: the day it belongs to, as the feed groups it ("Today", a date,
+    // "Under way" for one not in a block yet)
+    day: string,
 }
 
 export struct ChatPeer {

@@ -7447,3 +7447,7 @@ msgstr "안정판"
 
 msgid "In active testing"
 msgstr "테스트 중"
+
+#. runtime
+msgid "Under way"
+msgstr "진행 중"

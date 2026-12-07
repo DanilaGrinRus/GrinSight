@@ -7447,3 +7447,7 @@ msgstr "Stable"
 
 msgid "In active testing"
 msgstr "En test actif"
+
+#. runtime
+msgid "Under way"
+msgstr "En cours"
