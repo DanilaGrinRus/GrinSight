@@ -7451,3 +7451,7 @@ msgstr "テスト中"
 #. runtime
 msgid "Under way"
 msgstr "進行中"
+
+#. runtime
+msgid "Stopped: this key and amount would repeat an output the wallet already has. Nothing was made or sent. This should not happen: please report it."
+msgstr "停止しました: この鍵とこの金額では、ウォレットが既に持つアウトプットが繰り返されます。何も作成・送信されていません。本来起きないことです。ご報告ください。"

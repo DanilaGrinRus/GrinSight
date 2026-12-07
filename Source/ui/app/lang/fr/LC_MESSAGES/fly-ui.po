@@ -7451,3 +7451,7 @@ msgstr "En test actif"
 #. runtime
 msgid "Under way"
 msgstr "En cours"
+
+#. runtime
+msgid "Stopped: this key and amount would repeat an output the wallet already has. Nothing was made or sent. This should not happen: please report it."
+msgstr "Arrêté : cette clé avec ce montant répéterait une sortie que le portefeuille possède déjà. Rien n'a été créé ni envoyé. Cela ne devrait pas arriver : merci de le signaler."

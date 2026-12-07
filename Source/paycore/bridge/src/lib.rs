@@ -198,6 +198,7 @@ impl From<CoreError> for Fail {
             CoreError::Corrupt => fail(-32022, "corrupt", ""),
             CoreError::Rng => fail(-32023, "rng", ""),
             CoreError::Build => fail(-32024, "build", ""),
+            CoreError::RepeatedCommitment => fail(-32025, "repeated_commitment", ""),
         }
     }
 }

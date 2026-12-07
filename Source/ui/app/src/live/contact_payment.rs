@@ -16,7 +16,7 @@ pub(super) struct Retry {
 pub(super) fn prepare_definitely_refused(error: &CallError) -> bool {
     matches!(error, CallError::Rpc { name, .. } if matches!(name.as_str(),
         "invalid_params" | "refused" | "not_found" | "insufficient_funds"
-        | "fee_consumes_amount" | "fee_shortfall" | "send_quote_changed"
+        | "fee_consumes_amount" | "fee_shortfall" | "send_quote_changed" | "repeated_commitment"
         | "no_mailbox" | "transport_starting" | "rng" | "build" | "locked" | "busy"))
 }
 

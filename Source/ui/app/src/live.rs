@@ -1019,6 +1019,7 @@ fn say(err: &CallError) -> String {
                 |missing| fill(tr("Need {} GRIN more to cover the amount and the fee", "Не хватает {} GRIN, чтобы покрыть сумму и комиссию"), &[&amount(missing)]),
             ),
             "send_quote_changed" => tr("The payment amounts changed. Review the new fee before sending.", "Суммы платежа изменились. Проверьте новую комиссию перед отправкой.").into(),
+            "repeated_commitment" => tr("Stopped: this key and amount would repeat an output the wallet already has. Nothing was made or sent. This should not happen: please report it.", "Остановлено: этот ключ с этой суммой повторил бы выход, который у кошелька уже есть. Ничего не создано и не отправлено. Такого быть не должно — сообщите, пожалуйста.").into(),
             "bad_slate" => tr("The text failed the check: it is another payment or it is damaged", "Текст не прошёл проверку: это не тот платёж или он повреждён").into(),
             "codec" => tr("This is not Slatepack text this wallet can read", "Это не текст Slatepack, который может прочитать этот кошелёк").into(),
             "refused" => refused(message).into(),

@@ -117,6 +117,9 @@ pub enum CoreError {
     SendQuoteChanged,
     /// A cryptographic or transaction-building step failed.
     Build,
+    /// The output this key and amount would make is already one of the
+    /// wallet's outputs; it is not made a second time.
+    RepeatedCommitment,
 }
 
 impl From<CommitError> for CoreError {
@@ -563,6 +566,24 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             .check_issue(self.st.account, &path)
             .map_err(|_| CoreError::Refused("this key path may not be handed out"))?;
         Ok((branch, index))
+    }
+
+    /// Audit item 4: the same key and the same amount make the same
+    /// commitment, and a repeated commitment is a replay hazard. Before a key
+    /// path is used for an output the wallet computes that output and refuses
+    /// when it is already one of the wallet's outputs. Those are every output
+    /// of this seed found in verified blocks and by the search for old
+    /// outputs, so a match on the chain is caught as soon as the wallet has
+    /// seen it. The refusal is an error, never a silent repeat.
+    fn refuse_known_commitment(&self, key_id: &Identifier, amount: u64) -> Result<(), CoreError> {
+        let commit = self
+            .keychain
+            .commit(amount, key_id, SwitchCommitmentType::Regular)
+            .map_err(|_| CoreError::Build)?;
+        if self.st.outputs.contains_key(&state::hex(&commit.0)) {
+            return Err(CoreError::RepeatedCommitment);
+        }
+        Ok(())
     }
 
     /// Commit an event that unlocks nothing, then apply it.
@@ -1651,6 +1672,9 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         }
         let (branch, index) = if late { (0, 0) } else { (branch, index) };
         let op = match how.intent { Some((id, _)) => id, None => random16()? };
+        if picked.change > 0 {
+            self.refuse_known_commitment(&change_path.to_identifier(), picked.change)?;
+        }
         let built = slates::build_s1(
             &self.keychain,
             &self.account_id(),
@@ -2228,6 +2252,9 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
                 .keychain
                 .commit(picked.change, &id, SwitchCommitmentType::Regular)
                 .map_err(|_| CoreError::Build)?;
+            if self.st.outputs.contains_key(&state::hex(&commit.0)) {
+                return Err(CoreError::RepeatedCommitment);
+            }
             Some((id.to_bytes().to_vec(), picked.change, commit.0.to_vec()))
         } else {
             None
@@ -2343,6 +2370,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             index,
         };
         let key_id = path.to_identifier();
+        self.refuse_known_commitment(&key_id, parsed.amount)?;
         let built = slates::build_s2(&self.keychain, &self.account_id(), &parsed, &key_id)?;
         let rec = DraftRec {
             slate_id: parsed.slate_id,
@@ -2413,6 +2441,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             .branch
             .check_issue(self.st.account, &path)
             .map_err(|_| CoreError::Refused("this key path may not be handed out"))?;
+        self.refuse_known_commitment(&path.to_identifier(), parsed.amount)?;
         Ok(slates::build_s2(
             &self.keychain,
             &self.account_id(),
@@ -2718,6 +2747,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             index,
         }
         .to_identifier();
+        self.refuse_known_commitment(&key_id, amount)?;
         let built = slates::build_i1(&self.keychain, &self.account_id(), amount, &key_id, tip)?;
         let rec = DraftRec {
             slate_id: built.slate_id,
@@ -2926,6 +2956,9 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             return Err(CoreError::Refused("the fee is higher than agreed"));
         }
         self.require_signable_inputs(picked.inputs.iter().map(|input| &input.commit))?;
+        if picked.change > 0 {
+            self.refuse_known_commitment(&change_id, picked.change)?;
+        }
         Self::require_current(&mut still_current)?;
         let built = slates::build_i2(
             &self.keychain,
@@ -3224,4 +3257,70 @@ pub enum Broadcast {
     Rejected,
     /// No answer: it may or may not have been accepted.
     Unknown,
+}
+
+/// Audit item 4: a planted output with the commitment the next key and
+/// amount would make stops the wallet with a clear error.
+#[cfg(test)]
+mod repeated_commitment {
+    use super::*;
+    use fly_paycore_store::sim::{Sim, SimDir, SimGuard};
+
+    const GRIN: u64 = 1_000_000_000;
+
+    fn wallet(sim: &Sim) -> Result<Core<SimDir, SimGuard, ExtKeychain>, String> {
+        grin_core::global::set_local_chain_type(grin_core::global::ChainTypes::AutomatedTesting);
+        let keychain = ExtKeychain::from_seed(&[1; 32], true).map_err(|e| format!("{e:?}"))?;
+        let id = Identity { network: 2, genesis: [7; 32], instance: [9; 16] };
+        let mut core = Core::create(sim.dir(), sim.guard(), &RootKey::new([0x42; 32]), id, keychain, 0, 3)
+            .map_err(|e| format!("{e:?}"))?;
+        core.chain_advance(&Advance { height: 1, hash: [1; 32], ..Advance::default() })
+            .map_err(|e| format!("{e:?}"))?;
+        Ok(core)
+    }
+
+    fn plant(core: &mut Core<SimDir, SimGuard, ExtKeychain>, key_id: &Identifier, value: u64) -> Result<(), String> {
+        let commit = core
+            .keychain
+            .commit(value, key_id, SwitchCommitmentType::Regular)
+            .map_err(|e| format!("{e:?}"))?;
+        let rec = state::OutputRec {
+            commit: commit.0.to_vec(),
+            key_id: key_id.to_bytes().to_vec(),
+            value,
+            coinbase: false,
+            height: 1,
+            pos: 1,
+            bound: false,
+            spent: None,
+            old: false,
+        };
+        core.st.outputs.insert(state::hex(&commit.0), rec);
+        Ok(())
+    }
+
+    #[test]
+    fn a_planted_match_is_refused_and_nothing_is_written() -> Result<(), String> {
+        let sim = Sim::new();
+        let mut core = wallet(&sim)?;
+        let (branch, index) = core.st.branch.peek().ok_or("no branch")?;
+        let next = KeyPath::Branch { account: 0, branch, index }.to_identifier();
+        plant(&mut core, &next, GRIN)?;
+        let drafts = core.st.drafts.len();
+        // the invoice would make exactly the planted output
+        assert_eq!(core.invoice_issue(GRIN, None).err(), Some(CoreError::RepeatedCommitment));
+        // nothing was handed out: the same path is still next, no draft
+        assert_eq!(core.st.branch.peek(), Some((branch, index)));
+        assert_eq!(core.st.drafts.len(), drafts);
+        // another amount makes another commitment and goes through
+        core.invoice_issue(2_000_000_000, None).map_err(|e| format!("{e:?}"))?;
+        assert_ne!(core.st.branch.peek(), Some((branch, index)));
+
+        // the same check covers a stateless key
+        let stateless = KeyPath::stateless_random(0).map_err(|e| format!("{e:?}"))?.to_identifier();
+        plant(&mut core, &stateless, GRIN)?;
+        assert_eq!(core.refuse_known_commitment(&stateless, GRIN), Err(CoreError::RepeatedCommitment));
+        assert_eq!(core.refuse_known_commitment(&stateless, 3_000_000_000), Ok(()));
+        Ok(())
+    }
 }
