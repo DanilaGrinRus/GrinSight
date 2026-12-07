@@ -702,7 +702,7 @@ fn branch_budget_and_width() -> TestResult {
     for _ in 0..BRANCH_BUDGET {
         let b = st.fresh_branch().checked()?;
         // a non-hardened component, outside the legacy range
-        assert!(b <= BRANCH_MASK && b >= LEGACY_RESERVED);
+        assert!((LEGACY_RESERVED..=BRANCH_MASK).contains(&b));
         st.note_branch(b).checked()?;
     }
     assert!(!st.budget_exceeded(), "100 branches are within the budget");
