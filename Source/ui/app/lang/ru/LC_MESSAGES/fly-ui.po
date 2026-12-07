@@ -3611,3 +3611,39 @@ msgstr "Взять новое имя"
 
 msgid "Keep"
 msgstr "Оставить"
+
+msgid "A copy on Nostr"
+msgstr "Копия в Nostr"
+
+msgid "A sealed copy of the contact cards on Nostr relays: after a restore from the words, they come back. No messages, no message key."
+msgstr "Зашифрованная копия визиток контактов на релеях Nostr: после восстановления по словам они вернутся. Без переписки и без ключа сообщений."
+
+msgid "The copy is sealed with keys made from your words and goes through Tor. Relays see one key that now and then writes one sealed record of one size; they cannot read it. Whoever has your words can read it, as they can take your money."
+msgstr "Копия шифруется ключами из ваших слов и уходит через Tor. Релеи видят один ключ, который время от времени пишет одну зашифрованную запись одного размера; прочитать её они не могут. Тот, у кого есть ваши слова, прочитает её — как может забрать и деньги."
+
+msgid "Turn the copy on"
+msgstr "Включить копию"
+
+msgid "The copy holds contacts that are not in the book: {}."
+msgstr "В копии есть контакты, которых нет в книге: {}."
+
+msgid "Bring them back"
+msgstr "Вернуть их"
+
+msgid "Look for a copy on Nostr"
+msgstr "Найти копию в Nostr"
+
+msgid "After a restore from the words: the wallet asks the relays for the copy through Tor and offers what the book lacks."
+msgstr "После восстановления по словам: кошелёк спрашивает копию у релеев через Tor и предлагает то, чего нет в книге."
+
+msgid "Turning the copy off replaces it on the relays with an empty one and asks them to delete it. The book on this device stays as it is."
+msgstr "Выключение заменит копию на релеях пустой и попросит их её удалить. Книга на этом устройстве останется как есть."
+
+msgid "The copy holds contacts that are not in the book: they will be gone with it."
+msgstr "В копии есть контакты, которых нет в книге: они пропадут вместе с ней."
+
+msgid "Turn the copy off"
+msgstr "Выключить копию"
+
+msgid "After a restore from the words: the wallet asks the relays for the copy through Tor and offers what the book lacks. A contact removed from the book stays in the copy and can be offered again."
+msgstr "После восстановления по словам: кошелёк запросит копию у релеев через Tor и предложит то, чего нет в книге. Удалённый из книги контакт остаётся в копии и может быть предложен снова."

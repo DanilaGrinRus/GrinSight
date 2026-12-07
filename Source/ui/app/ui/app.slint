@@ -341,6 +341,8 @@ component SettingsSheet inherits Sheet {
     callback add-book(string);
     property <bool> book-adding;
     property <string> book-text;
+    property <bool> backup-asking;
+    property <bool> backup-leaving;
     property <int> confirmation: 0;
     property <bool> available: root.file-action == 0 && !root.submitting && !root.search-submitting && root.confirmation == 0;
     in property <bool> show-payments;
@@ -585,6 +587,51 @@ component SettingsSheet inherits Sheet {
                     Btn { text: @tr("Cancel"); horizontal-stretch: 0; clicked => { root.book-adding = false; root.book-text = ""; } }
                 }
                 if root.book-note != "": Text { text: root.book-note; color: root.book-good ? Theme.accent : Theme.warn; font-size: 14px; wrap: word-wrap; }
+                // 0.5.2B: a sealed copy of the cards on Nostr, which the words bring back
+                if Marketplace.backup-available: Rectangle { height: 1px; background: Theme.line; }
+                if Marketplace.backup-available: HorizontalLayout {
+                    spacing: 8px;
+                    Heading { text: @tr("A copy on Nostr"); font-size: 14px; horizontal-stretch: 1; vertical-alignment: center; }
+                    ToggleChip {
+                        text: Marketplace.backup-on ? @tr("On") : @tr("Off");
+                        selected: Marketplace.backup-on;
+                        accessible-label: @tr("A copy on Nostr");
+                        clicked => {
+                            if Marketplace.backup-on { root.backup-leaving = true; root.backup-asking = false; } else { root.backup-asking = true; root.backup-leaving = false; }
+                        }
+                    }
+                }
+                if Marketplace.backup-available: Muted { text: @tr("A sealed copy of the contact cards on Nostr relays: after a restore from the words, they come back. No messages, no message key."); wrap: word-wrap; }
+                if Marketplace.backup-available && root.backup-asking: VerticalLayout {
+                    spacing: 8px;
+                    Muted { text: @tr("The copy is sealed with keys made from your words and goes through Tor. Relays see one key that now and then writes one sealed record of one size; they cannot read it. Whoever has your words can read it, as they can take your money."); wrap: word-wrap; }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Btn { kind: primary; text: @tr("Turn the copy on"); clicked => { root.backup-asking = false; Marketplace.backup("on", true); } }
+                        Btn { text: @tr("Cancel"); clicked => { root.backup-asking = false; } }
+                    }
+                }
+                if Marketplace.backup-available && root.backup-leaving: VerticalLayout {
+                    spacing: 8px;
+                    Muted { text: @tr("Turning the copy off replaces it on the relays with an empty one and asks them to delete it. The book on this device stays as it is."); wrap: word-wrap; }
+                    if Marketplace.backup-found > 0: Text { text: @tr("The copy holds contacts that are not in the book: they will be gone with it."); color: Theme.warn; font-size: 14px; wrap: word-wrap; }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Btn { kind: primary; text: @tr("Turn the copy off"); clicked => { root.backup-leaving = false; Marketplace.backup("off", true); } }
+                        Btn { text: @tr("Cancel"); clicked => { root.backup-leaving = false; } }
+                    }
+                }
+                if Marketplace.backup-available && Marketplace.backup-note != "": Muted { text: Marketplace.backup-note; wrap: word-wrap; }
+                if Marketplace.backup-available && Marketplace.backup-found > 0: HorizontalLayout {
+                    spacing: 8px;
+                    Muted { text: @tr("The copy holds contacts that are not in the book: {}.", Marketplace.backup-found); wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+                    Btn { kind: primary; text: @tr("Bring them back"); clicked => { Marketplace.backup("restore", false); } }
+                }
+                if Marketplace.backup-available: SettingsAction {
+                    label: @tr("Look for a copy on Nostr");
+                    explanation: @tr("After a restore from the words: the wallet asks the relays for the copy through Tor and offers what the book lacks. A contact removed from the book stays in the copy and can be offered again.");
+                    run => { Marketplace.backup("look", false); }
+                }
                 // what earlier versions left behind: shown only while it exists
                 if root.live && (root.checkpoint-has-waypoint || root.checkpoint-can-decline || root.checkpoint-can-retry): Rectangle { height: 1px; background: Theme.line; }
                 if root.live && root.available && root.checkpoint-has-waypoint: SettingsAction {

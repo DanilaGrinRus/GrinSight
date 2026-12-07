@@ -8473,8 +8473,10 @@ mod snapshot_tests {
         for gone in ["recheck-history", "choose-comparison", "make-point", "save-checkpoint", "restore-release", "import-checkpoint", "rescan-outputs"] {
             assert!(!settings.contains(gone), "{gone} is back in Settings");
         }
-        assert_eq!(settings.matches("SettingsAction {").count(), actions.len() + 1, "the actions and “Bring a contact book”");
-        assert_eq!(settings.matches("explanation: @tr(").count(), actions.len() + 1);
+        // 0.5.2B: and "Look for a copy on Nostr"
+        assert!(settings.contains("Marketplace.backup(\"look\", false)"));
+        assert_eq!(settings.matches("SettingsAction {").count(), actions.len() + 2, "the actions, “Bring a contact book” and the copy on Nostr");
+        assert_eq!(settings.matches("explanation: @tr(").count(), actions.len() + 2);
         Ok(())
     }
 

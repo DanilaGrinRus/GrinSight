@@ -7027,3 +7027,87 @@ msgstr "Prendre le nouveau nom"
 
 msgid "Keep"
 msgstr "Garder"
+
+msgid "A copy on Nostr"
+msgstr "Une copie sur Nostr"
+
+msgid "A sealed copy of the contact cards on Nostr relays: after a restore from the words, they come back. No messages, no message key."
+msgstr "Une copie scellée des cartes de contact sur des relais Nostr : après une restauration par les mots, elles reviennent. Sans messages ni clé de messages."
+
+msgid "The copy is sealed with keys made from your words and goes through Tor. Relays see one key that now and then writes one sealed record of one size; they cannot read it. Whoever has your words can read it, as they can take your money."
+msgstr "La copie est scellée avec des clés tirées de vos mots et passe par Tor. Les relais voient une clé qui écrit de temps en temps un enregistrement scellé de taille fixe ; ils ne peuvent pas le lire. Qui a vos mots peut le lire, comme il peut prendre votre argent."
+
+msgid "Turn the copy on"
+msgstr "Activer la copie"
+
+msgid "The copy holds contacts that are not in the book: {}."
+msgstr "La copie contient des contacts absents du carnet : {}."
+
+msgid "Bring them back"
+msgstr "Les restaurer"
+
+msgid "Look for a copy on Nostr"
+msgstr "Chercher une copie sur Nostr"
+
+msgid "After a restore from the words: the wallet asks the relays for the copy through Tor and offers what the book lacks."
+msgstr "Après une restauration par les mots : le portefeuille demande la copie aux relais via Tor et propose ce qui manque au carnet."
+
+#. runtime
+msgid "The copy was last written {}."
+msgstr "La copie a été écrite pour la dernière fois {}."
+
+#. runtime
+msgid "No copy written yet."
+msgstr "Aucune copie écrite pour l’instant."
+
+#. runtime
+msgid "The book changed: the copy is written within a few hours."
+msgstr "Le carnet a changé : la copie sera écrite dans les prochaines heures."
+
+#. runtime
+msgid "Looking for a copy…"
+msgstr "Recherche d’une copie…"
+
+#. runtime
+msgid "Writing the copy…"
+msgstr "Écriture de la copie…"
+
+#. runtime
+msgid "A copy written {} was found."
+msgstr "Une copie écrite {} a été trouvée."
+
+#. runtime
+msgid "No copy was found on the relays."
+msgstr "Aucune copie trouvée sur les relais."
+
+#. runtime
+msgid "A copy was found, but it does not open with these words."
+msgstr "Une copie a été trouvée, mais elle ne s’ouvre pas avec ces mots."
+
+#. runtime
+msgid "The relays did not answer: the wallet tries again later."
+msgstr "Les relais n’ont pas répondu : le portefeuille réessaiera plus tard."
+
+#. runtime
+msgid "The copy goes through Tor only: switch the connection back to Tor."
+msgstr "La copie passe uniquement par Tor : repassez la connexion par Tor."
+
+#. runtime
+msgid "Too many contacts for one copy."
+msgstr "Trop de contacts pour une seule copie."
+
+msgid "Turning the copy off replaces it on the relays with an empty one and asks them to delete it. The book on this device stays as it is."
+msgstr "Désactiver la copie la remplace sur les relais par une copie vide et leur demande de la supprimer. Le carnet sur cet appareil reste tel quel."
+
+msgid "The copy holds contacts that are not in the book: they will be gone with it."
+msgstr "La copie contient des contacts absents du carnet : ils disparaîtront avec elle."
+
+msgid "Turn the copy off"
+msgstr "Désactiver la copie"
+
+msgid "After a restore from the words: the wallet asks the relays for the copy through Tor and offers what the book lacks. A contact removed from the book stays in the copy and can be offered again."
+msgstr "Après une restauration par les mots : le portefeuille demande la copie aux relais via Tor et propose ce qui manque au carnet. Un contact retiré du carnet reste dans la copie et peut être proposé à nouveau."
+
+#. runtime
+msgid "Replacing the copy on the relays with an empty one…"
+msgstr "Remplacement de la copie sur les relais par une copie vide…"

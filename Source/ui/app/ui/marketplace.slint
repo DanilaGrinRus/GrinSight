@@ -329,6 +329,12 @@ export global Marketplace {
     // 0.5.2B: new names of linked people, and the answer to one
     in-out property <[ContactUpdate]> contact-updates;
     callback contact-update(string, bool);
+    // 0.5.2B: the sealed copy of the contact book on Nostr
+    in-out property <bool> backup-on;
+    in-out property <bool> backup-available;
+    in-out property <string> backup-note;
+    in-out property <int> backup-found;
+    callback backup(string, bool);
     callback thread-open(string, string);
     callback thread-choose(int);
     callback edit-reply(string);

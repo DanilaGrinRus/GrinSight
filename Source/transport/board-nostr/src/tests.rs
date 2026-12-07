@@ -327,3 +327,20 @@ fn a_published_contact_carries_grinsight_and_its_own_tags() -> Result<(), Box<dy
     }, &AtomicBool::new(false)).is_none());
     Ok(())
 }
+
+#[test]
+fn a_copy_of_the_book_is_ours_only_with_its_author_and_d() -> Result<(), Box<dyn std::error::Error>> {
+    let keys = Keys::generate();
+    let other = Keys::generate();
+    let d = "0123456789abcdef0123456789abcdef";
+    let event = |by: &Keys, tags: Vec<Tag>, at: u64| EventBuilder::new(RECORD_KIND, "AQ==").tags(tags)
+        .custom_created_at(Timestamp::from_secs(at)).sign_with_keys(by);
+    let good = event(&keys, vec![Tag::parse(["d", d])?], NOW)?;
+    assert!(backup_event(&good, &keys.public_key(), d, NOW));
+    assert!(!backup_event(&event(&other, vec![Tag::parse(["d", d])?], NOW)?, &keys.public_key(), d, NOW));
+    assert!(!backup_event(&event(&keys, vec![Tag::parse(["d", "ffff"])?], NOW)?, &keys.public_key(), d, NOW));
+    assert!(!backup_event(&event(&keys, vec![Tag::parse(["d", d])?, Tag::parse(["t", "x"])?], NOW)?, &keys.public_key(), d, NOW));
+    assert!(!backup_event(&event(&keys, vec![Tag::parse(["d", d])?], NOW.saturating_add(3600))?, &keys.public_key(), d, NOW));
+    assert!(backup_d(d) && !backup_d("grinsight-book") && !backup_d(&d.to_uppercase()));
+    Ok(())
+}

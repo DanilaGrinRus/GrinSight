@@ -7027,3 +7027,87 @@ msgstr "新しい名前を使う"
 
 msgid "Keep"
 msgstr "そのまま"
+
+msgid "A copy on Nostr"
+msgstr "Nostr 上のコピー"
+
+msgid "A sealed copy of the contact cards on Nostr relays: after a restore from the words, they come back. No messages, no message key."
+msgstr "連絡先カードを暗号化して Nostr リレーに保存します。単語から復元すると戻ってきます。メッセージとメッセージ鍵は含みません。"
+
+msgid "The copy is sealed with keys made from your words and goes through Tor. Relays see one key that now and then writes one sealed record of one size; they cannot read it. Whoever has your words can read it, as they can take your money."
+msgstr "コピーはあなたの単語から作った鍵で暗号化され、Tor 経由で送られます。リレーに見えるのは、ときどき同じサイズの暗号化レコードを書く 1 つの鍵だけで、中身は読めません。あなたの単語を持つ人は、お金を取れるのと同じように読めます。"
+
+msgid "Turn the copy on"
+msgstr "コピーをオンにする"
+
+msgid "The copy holds contacts that are not in the book: {}."
+msgstr "コピーには連絡先帳にない連絡先があります: {}。"
+
+msgid "Bring them back"
+msgstr "戻す"
+
+msgid "Look for a copy on Nostr"
+msgstr "Nostr でコピーを探す"
+
+msgid "After a restore from the words: the wallet asks the relays for the copy through Tor and offers what the book lacks."
+msgstr "単語から復元した後に: ウォレットが Tor 経由でリレーにコピーを問い合わせ、連絡先帳にないものを提案します。"
+
+#. runtime
+msgid "The copy was last written {}."
+msgstr "コピーの最終書き込み: {}。"
+
+#. runtime
+msgid "No copy written yet."
+msgstr "まだコピーは書き込まれていません。"
+
+#. runtime
+msgid "The book changed: the copy is written within a few hours."
+msgstr "連絡先帳が変わりました。数時間以内にコピーが書き込まれます。"
+
+#. runtime
+msgid "Looking for a copy…"
+msgstr "コピーを探しています…"
+
+#. runtime
+msgid "Writing the copy…"
+msgstr "コピーを書き込んでいます…"
+
+#. runtime
+msgid "A copy written {} was found."
+msgstr "{} に書き込まれたコピーが見つかりました。"
+
+#. runtime
+msgid "No copy was found on the relays."
+msgstr "リレーにコピーはありませんでした。"
+
+#. runtime
+msgid "A copy was found, but it does not open with these words."
+msgstr "コピーは見つかりましたが、この単語では開けません。"
+
+#. runtime
+msgid "The relays did not answer: the wallet tries again later."
+msgstr "リレーが応答しませんでした。後でもう一度試します。"
+
+#. runtime
+msgid "The copy goes through Tor only: switch the connection back to Tor."
+msgstr "コピーは Tor 経由でのみ送られます。接続を Tor に戻してください。"
+
+#. runtime
+msgid "Too many contacts for one copy."
+msgstr "1 つのコピーには連絡先が多すぎます。"
+
+msgid "Turning the copy off replaces it on the relays with an empty one and asks them to delete it. The book on this device stays as it is."
+msgstr "オフにすると、リレー上のコピーを空のものに置き換え、削除を依頼します。この端末のアドレス帳はそのままです。"
+
+msgid "The copy holds contacts that are not in the book: they will be gone with it."
+msgstr "コピーにはアドレス帳にない連絡先があります。コピーと一緒に失われます。"
+
+msgid "Turn the copy off"
+msgstr "コピーをオフにする"
+
+msgid "After a restore from the words: the wallet asks the relays for the copy through Tor and offers what the book lacks. A contact removed from the book stays in the copy and can be offered again."
+msgstr "単語から復元した後：ウォレットが Tor 経由でリレーにコピーを要求し、アドレス帳にないものを提案します。アドレス帳から削除した連絡先はコピーに残り、再び提案されることがあります。"
+
+#. runtime
+msgid "Replacing the copy on the relays with an empty one…"
+msgstr "リレー上のコピーを空のものに置き換えています…"

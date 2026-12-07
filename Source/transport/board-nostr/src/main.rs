@@ -14,8 +14,8 @@ compile_error!("The board loopback test transport requires a debug build");
 
 use fly_nostr::nostr::{tor_transport, verified_unwrap::unwrap_verified_sender};
 use fly_paycore_board_pipe::{
-    Config, Delivery, Edit, ErrorCode, Key, Listing, Message, MessageKind, Request, Response, Route,
-    MAX_EVENT, MAX_FEED, PAGE_SIZE, REPLY_WINDOW, WIDE_SECS,
+    BackupCopy, Config, Delivery, Edit, ErrorCode, Key, Listing, Message, MessageKind, Request, Response, Route,
+    MAX_BACKUP, MAX_EVENT, MAX_FEED, PAGE_SIZE, REPLY_WINDOW, WIDE_SECS,
 };
 use nostr_sdk::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -62,6 +62,11 @@ struct Board {
     page_others: bool,
     delivered: BTreeSet<String>,
     inbox_before: BTreeMap<PublicKey, u64>,
+    /// 0.5.2B: the copy of the contact book goes on a client of its own,
+    /// through Tor streams isolated from the board's, made when first needed.
+    tor: Option<fly_tor::SharedTor>,
+    relays: Vec<String>,
+    backup: Option<Client>,
 }
 
 struct ListingEdit {
@@ -173,6 +178,7 @@ impl Board {
         Ok(Self {
             config, read, interact, record, coordinate, pages: Vec::new(),
             page_others: false, delivered: BTreeSet::new(), inbox_before:BTreeMap::new(),
+            tor, relays, backup: None,
             last_record_lookup: now.checked_sub(Duration::from_secs(600)).unwrap_or(now),
         })
     }
@@ -367,6 +373,82 @@ impl Board {
         Response::Empty
     }
 
+    /// 0.5.2B: the client of the copy, made on first use: its own relay
+    /// connections, its own Tor circuits, larger events than the board's.
+    async fn backup_client(&mut self) -> Client {
+        if let Some(client) = &self.backup {
+            return client.clone();
+        }
+        let isolated = self.tor.as_ref().map(fly_tor::SharedTor::isolated);
+        let made = backup_client(isolated.as_ref());
+        for relay in &self.relays {
+            let _ = made.add_relay(relay.as_str()).await;
+        }
+        made.connect().await;
+        self.backup = Some(made.clone());
+        made
+    }
+
+    async fn backup_read(&mut self, key: &Key, d: &str) -> Response {
+        let Some(keys) = keys(key) else { return error(ErrorCode::BadRequest) };
+        if !backup_d(d) { return error(ErrorCode::BadRequest); }
+        let client = self.backup_client().await;
+        client.wait_for_connection(LOOK_BUDGET).await;
+        let author = keys.public_key();
+        let filter = Filter::new().kind(RECORD_KIND).author(author).identifier(d.to_owned()).limit(10);
+        // As the feed: no copy is an answer only when a relay finished its
+        // stored events; a pool fetch would take failures for no copy.
+        let mut reads = tokio::task::JoinSet::new();
+        for relay in client.relays().await.into_values() {
+            reads.spawn(read_relay_feed(relay, filter.clone(), FEED_BUDGET_TOR));
+        }
+        let mut events = Events::new(&filter);
+        let mut completed = false;
+        while let Some(result) = reads.join_next().await {
+            if let Ok(Some(page)) = result {
+                completed = true;
+                for event in page { events.insert(event); }
+            }
+        }
+        if !completed { return error(ErrorCode::Unavailable); }
+        let now = Timestamp::now().as_secs();
+        let mut copies: Vec<BackupCopy> = events.into_iter()
+            .filter(|event| backup_event(event, &author, d, now))
+            .map(|event| BackupCopy { content: event.content.clone(), created_at: event.created_at.as_secs() })
+            .collect();
+        copies.sort_by_key(|copy| std::cmp::Reverse(copy.created_at));
+        copies.dedup();
+        copies.truncate(5);
+        Response::Backups { copies }
+    }
+
+    async fn backup_write(&mut self, key: &Key, d: &str, content: String, created_at: u64, forget: bool) -> Response {
+        let Some(keys) = keys(key) else { return error(ErrorCode::BadRequest) };
+        let now = Timestamp::now().as_secs();
+        if !backup_d(d) || content.len() > MAX_BACKUP || created_at > now.saturating_add(600) {
+            return error(ErrorCode::BadRequest);
+        }
+        let Ok(tag) = Tag::parse(["d", d]) else { return error(ErrorCode::BadRequest) };
+        let Ok(event) = EventBuilder::new(RECORD_KIND, content).tags([tag])
+            .custom_created_at(Timestamp::from_secs(created_at)).sign_with_keys(&keys) else {
+            return error(ErrorCode::BadRequest);
+        };
+        let client = self.backup_client().await;
+        client.wait_for_connection(LOOK_BUDGET).await;
+        let status = send(&client, &event).await;
+        if forget && status == Delivery::Accepted {
+            let coordinate = format!("30078:{}:{d}", keys.public_key().to_hex());
+            let tags = [Tag::parse(["a", &coordinate]), Tag::parse(["k", "30078"])];
+            if let [Ok(a), Ok(k)] = tags {
+                if let Ok(deletion) = EventBuilder::new(Kind::EventDeletion, "").tags([a, k])
+                    .custom_created_at(Timestamp::from_secs(created_at)).sign_with_keys(&keys) {
+                    let _ = send(&client, &deletion).await;
+                }
+            }
+        }
+        Response::BackupWritten { status }
+    }
+
     async fn handle(&mut self, request: Request) -> Response {
         match request {
             Request::Feed { others, offset } => self.feed(others, offset).await,
@@ -397,6 +479,12 @@ impl Board {
                 self.refresh_record().await;
                 Response::BoardRecord { record: self.record.as_json() }
             }
+            // the copy goes through Tor only, whatever the window asks
+            Request::BackupRead { .. } | Request::BackupWrite { .. }
+                if !matches!(self.config.route, Route::Tor { .. }) || self.tor.is_none() => error(ErrorCode::Unavailable),
+            Request::BackupRead { key, d } => self.backup_read(&key, &d).await,
+            Request::BackupWrite { key, d, content, created_at, forget, direct_confirmed: _ } =>
+                self.backup_write(&key, &d, content, created_at, forget).await,
         }
     }
 }
@@ -466,6 +554,35 @@ fn collect_listings(events: impl Iterator<Item = Event>, coordinate: &str, other
     });
     items.truncate(MAX_FEED);
     items
+}
+
+/// 0.5.2B: the client of the copy of the contact book.
+fn backup_client(tor: Option<&fly_tor::SharedTor>) -> Client {
+    let mut limits = nostr_sdk::pool::RelayLimits::default();
+    limits.messages.max_size = Some(65_536);
+    limits.events.max_size = Some(60_000);
+    let builder = ClientBuilder::new().opts(
+        ClientOptions::new().automatic_authentication(false).relay_limits(limits),
+    );
+    match tor {
+        Some(tor) => builder.websocket_transport(tor_transport::TorWebSocketTransport::new(tor.clone())).build(),
+        None => builder.build(),
+    }
+}
+
+/// 0.5.2B: a `d` tag of a copy: 32 lowercase hex characters.
+fn backup_d(d: &str) -> bool {
+    d.len() == 32 && d.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// 0.5.2B: an event is a copy of ours: its kind, author and only `d` tag,
+/// a signature that holds, no time far ahead and no more than its size.
+fn backup_event(event: &Event, author: &PublicKey, d: &str, now: u64) -> bool {
+    let tags: Vec<_> = event.tags.iter().map(Tag::as_slice).collect();
+    event.kind == RECORD_KIND && event.pubkey == *author && event.content.len() <= MAX_BACKUP
+        && event.created_at.as_secs() <= now.saturating_add(600)
+        && matches!(tags.as_slice(), [[name, value]] if name == "d" && value == d)
+        && event.verify().is_ok()
 }
 
 fn keys(key: &Key) -> Option<Keys> {
