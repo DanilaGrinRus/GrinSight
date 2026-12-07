@@ -7024,9 +7024,6 @@ msgstr "받는 결제"
 msgid "All ({})"
 msgstr "전체 ({})"
 
-msgid "Nothing incoming. Payments from contacts and requests to accept a payment appear here."
-msgstr "받는 항목이 없습니다. 연락처의 결제와 결제 수락 요청이 여기에 표시됩니다."
-
 msgid "Replies to your listings: {}"
 msgstr "내 게시물에 대한 답장: {}"
 
@@ -7303,3 +7300,138 @@ msgstr "또는 다른 지갑으로 전환"
 
 msgid "The exchange"
 msgstr "거래소"
+
+msgid "Your contact is found by #grinsight, and by the hashtags you add: a city, what you do."
+msgstr "내 연락처는 #grinsight와 직접 추가한 해시태그(도시, 하는 일)로 찾을 수 있습니다."
+
+msgid "{} is now called “{}” on the board"
+msgstr "{} 님의 게시판 이름이 이제 “{}”입니다"
+
+msgid "Use the new name"
+msgstr "새 이름 사용"
+
+msgid "Keep"
+msgstr "유지"
+
+msgid "A copy on Nostr"
+msgstr "Nostr 사본"
+
+msgid "A sealed copy of the contact cards on Nostr relays: after a restore from the words, they come back. No messages, no message key."
+msgstr "연락처 카드의 암호화된 사본을 Nostr 릴레이에 둡니다. 단어로 복원하면 되돌아옵니다. 메시지와 메시지 키는 포함되지 않습니다."
+
+msgid "The copy is sealed with keys made from your words and goes through Tor. Relays see one key that now and then writes one sealed record of one size; they cannot read it. Whoever has your words can read it, as they can take your money."
+msgstr "사본은 단어로 만든 키로 암호화되어 Tor로 전송됩니다. 릴레이에는 가끔 같은 크기의 암호화된 기록을 쓰는 키 하나만 보이며 내용은 읽을 수 없습니다. 단어를 가진 사람은 돈을 가져갈 수 있듯이 이것도 읽을 수 있습니다."
+
+msgid "Turn the copy on"
+msgstr "사본 켜기"
+
+msgid "The copy holds contacts that are not in the book: {}."
+msgstr "사본에 연락처 목록에 없는 연락처가 있습니다: {}."
+
+msgid "Bring them back"
+msgstr "되돌리기"
+
+msgid "Look for a copy on Nostr"
+msgstr "Nostr에서 사본 찾기"
+
+msgid "After a restore from the words: the wallet asks the relays for the copy through Tor and offers what the book lacks."
+msgstr "단어로 복원한 뒤: 지갑이 Tor를 통해 릴레이에 사본을 요청하고 목록에 없는 것을 제안합니다."
+
+#. runtime
+msgid "The copy was last written {}."
+msgstr "사본 마지막 저장: {}."
+
+#. runtime
+msgid "No copy written yet."
+msgstr "아직 저장된 사본이 없습니다."
+
+#. runtime
+msgid "The book changed: the copy is written within a few hours."
+msgstr "목록이 바뀌었습니다. 몇 시간 안에 사본이 저장됩니다."
+
+#. runtime
+msgid "Looking for a copy…"
+msgstr "사본을 찾는 중…"
+
+#. runtime
+msgid "Writing the copy…"
+msgstr "사본 저장 중…"
+
+#. runtime
+msgid "A copy written {} was found."
+msgstr "{}에 저장된 사본을 찾았습니다."
+
+#. runtime
+msgid "No copy was found on the relays."
+msgstr "릴레이에 사본이 없습니다."
+
+#. runtime
+msgid "A copy was found, but it does not open with these words."
+msgstr "사본을 찾았지만 이 단어로는 열 수 없습니다."
+
+#. runtime
+msgid "The relays did not answer: the wallet tries again later."
+msgstr "릴레이가 응답하지 않았습니다. 나중에 다시 시도합니다."
+
+#. runtime
+msgid "The copy goes through Tor only: switch the connection back to Tor."
+msgstr "사본은 Tor로만 전송됩니다. 연결을 Tor로 되돌리세요."
+
+#. runtime
+msgid "Too many contacts for one copy."
+msgstr "사본 하나에 담기에는 연락처가 너무 많습니다."
+
+msgid "Turning the copy off replaces it on the relays with an empty one and asks them to delete it. The book on this device stays as it is."
+msgstr "끄면 릴레이의 사본을 빈 사본으로 바꾸고 삭제를 요청합니다. 이 기기의 연락처는 그대로 남습니다."
+
+msgid "The copy holds contacts that are not in the book: they will be gone with it."
+msgstr "사본에 연락처 목록에 없는 연락처가 있습니다. 사본과 함께 사라집니다."
+
+msgid "Turn the copy off"
+msgstr "사본 끄기"
+
+msgid "After a restore from the words: the wallet asks the relays for the copy through Tor and offers what the book lacks. A contact removed from the book stays in the copy and can be offered again."
+msgstr "단어로 복원한 후: 지갑이 Tor를 통해 릴레이에 사본을 요청하고 목록에 없는 것을 제안합니다. 목록에서 삭제한 연락처는 사본에 남아 다시 제안될 수 있습니다."
+
+#. runtime
+msgid "Replacing the copy on the relays with an empty one…"
+msgstr "릴레이의 사본을 빈 사본으로 바꾸는 중…"
+
+msgid "Pay…"
+msgstr "결제…"
+
+msgid "Send the request"
+msgstr "요청 보내기"
+
+msgid "The request goes into your conversation with {}. They see the amount and pay it or decline; you can cancel it until it is paid."
+msgstr "요청은 {}님과의 대화로 갑니다. 상대는 금액을 보고 결제하거나 거절합니다. 결제되기 전까지 요청을 취소할 수 있습니다."
+
+#. runtime
+msgid "paid"
+msgstr "결제됨"
+
+#. runtime
+msgid "declined"
+msgstr "거절됨"
+
+#. runtime
+msgid "waiting for payment"
+msgstr "결제 대기 중"
+
+#. runtime
+msgid "You asked for {} GRIN"
+msgstr "{} GRIN을 요청했습니다"
+
+#. runtime
+msgid "Asks you for {} GRIN"
+msgstr "{} GRIN을 요청합니다"
+
+msgid "Notifications"
+msgstr "알림"
+
+msgid "No notifications. Payments from contacts and their steps, requests for payment and replies to listings appear here."
+msgstr "알림이 없습니다. 연락처의 결제와 그 단계, 결제 요청, 광고 답장이 여기에 표시됩니다."
+
+#. runtime
+msgid "The invoice as you issued it. Pass it to whoever pays you and paste their answer below; or cancel it in the payments while it is not paid."
+msgstr "발행한 그대로의 청구서입니다. 지불하는 사람에게 전달하고 답장을 아래에 붙여 넣으세요. 결제되기 전에는 결제 목록에서 취소할 수 있습니다."

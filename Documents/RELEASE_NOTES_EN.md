@@ -1,3 +1,11 @@
+# GrinSight 0.5.2A
+
+One main screen, the Instrument design in four tints with black and white by default: the conversation on the right, the exchange and the board in windows of their own, and an Incoming block that is always under the payments. Wallets of 12, 18 or 24 words; the wallet offers to publish your contact on the board after a message key; Ctrl+S, Ctrl+R and Esc. The chain and the keys are those of 0.5.2.
+
+[Release notes](RELEASE-0.5.2A.md)
+
+---
+
 # GrinSight 0.5.2
 
 Deposits and withdrawals on OrkoSwap from a small window of the main screen, with shares and "Deposit all"; the buttons no longer vanish, and a request made while the exchange is busy goes at the first chance. A tidier terminal with a list of deposits and withdrawals and a Direct connection for the exchange alone. An address book on the board; a direct GlauxMail channel from a conversation; contact books saved with their conversations. Twelve peers while the blocks catch up; the search for old money skips empty stretches; the sampled history proof (GSHP1) left the program.

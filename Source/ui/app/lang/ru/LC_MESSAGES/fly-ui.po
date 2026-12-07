@@ -3591,9 +3591,6 @@ msgstr "Входящие"
 msgid "All ({})"
 msgstr "Все ({})"
 
-msgid "Nothing incoming. Payments from contacts and requests to accept a payment appear here."
-msgstr "Входящих нет. Здесь появятся платежи от контактов и запросы на приём платежа."
-
 msgid "Replies to your listings: {}"
 msgstr "Отклики на ваши объявления: {}"
 
@@ -3713,3 +3710,66 @@ msgstr "Больше не показывать при запуске"
 
 msgid "The exchange"
 msgstr "Биржа"
+
+msgid "Your contact is found by #grinsight, and by the hashtags you add: a city, what you do."
+msgstr "Ваш контакт находят по #grinsight и по хештегам, которые вы добавите: город, чем вы занимаетесь."
+
+msgid "{} is now called “{}” on the board"
+msgstr "{} теперь называется на доске «{}»"
+
+msgid "Use the new name"
+msgstr "Взять новое имя"
+
+msgid "Keep"
+msgstr "Оставить"
+
+msgid "A copy on Nostr"
+msgstr "Копия в Nostr"
+
+msgid "A sealed copy of the contact cards on Nostr relays: after a restore from the words, they come back. No messages, no message key."
+msgstr "Зашифрованная копия визиток контактов на релеях Nostr: после восстановления по словам они вернутся. Без переписки и без ключа сообщений."
+
+msgid "The copy is sealed with keys made from your words and goes through Tor. Relays see one key that now and then writes one sealed record of one size; they cannot read it. Whoever has your words can read it, as they can take your money."
+msgstr "Копия шифруется ключами из ваших слов и уходит через Tor. Релеи видят один ключ, который время от времени пишет одну зашифрованную запись одного размера; прочитать её они не могут. Тот, у кого есть ваши слова, прочитает её — как может забрать и деньги."
+
+msgid "Turn the copy on"
+msgstr "Включить копию"
+
+msgid "The copy holds contacts that are not in the book: {}."
+msgstr "В копии есть контакты, которых нет в книге: {}."
+
+msgid "Bring them back"
+msgstr "Вернуть их"
+
+msgid "Look for a copy on Nostr"
+msgstr "Найти копию в Nostr"
+
+msgid "After a restore from the words: the wallet asks the relays for the copy through Tor and offers what the book lacks."
+msgstr "После восстановления по словам: кошелёк спрашивает копию у релеев через Tor и предлагает то, чего нет в книге."
+
+msgid "Turning the copy off replaces it on the relays with an empty one and asks them to delete it. The book on this device stays as it is."
+msgstr "Выключение заменит копию на релеях пустой и попросит их её удалить. Книга на этом устройстве останется как есть."
+
+msgid "The copy holds contacts that are not in the book: they will be gone with it."
+msgstr "В копии есть контакты, которых нет в книге: они пропадут вместе с ней."
+
+msgid "Turn the copy off"
+msgstr "Выключить копию"
+
+msgid "After a restore from the words: the wallet asks the relays for the copy through Tor and offers what the book lacks. A contact removed from the book stays in the copy and can be offered again."
+msgstr "После восстановления по словам: кошелёк запросит копию у релеев через Tor и предложит то, чего нет в книге. Удалённый из книги контакт остаётся в копии и может быть предложен снова."
+
+msgid "Pay…"
+msgstr "Оплатить…"
+
+msgid "Send the request"
+msgstr "Отправить запрос"
+
+msgid "The request goes into your conversation with {}. They see the amount and pay it or decline; you can cancel it until it is paid."
+msgstr "Запрос уйдёт в ваш разговор с {}. Контакт увидит сумму и оплатит или откажется; вы можете отменить запрос, пока он не оплачен."
+
+msgid "Notifications"
+msgstr "Уведомления"
+
+msgid "No notifications. Payments from contacts and their steps, requests for payment and replies to listings appear here."
+msgstr "Уведомлений нет. Здесь появятся платежи от контактов и их этапы, запросы платежа и отклики на объявления."

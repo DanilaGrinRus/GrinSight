@@ -2537,6 +2537,13 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         (!d.s1.is_empty()).then(|| d.s1.clone())
     }
 
+    /// 0.5.2B: an invoice this wallet issued (I1), as it is kept, while it
+    /// is not given up: to be handed to the payer again. Reads only.
+    pub fn issued_invoice(&self, slate_id: &SlateId) -> Option<Vec<u8>> {
+        let d = self.st.drafts.get(&state::hex(slate_id))?;
+        d.invoice.clone().filter(|_| !d.abandoned && d.kernel_height.is_none())
+    }
+
     /// The reply this wallet made to an incoming payment (S2), as it is
     /// kept: to be handed to the sender again (K191). Reads only.
     pub fn incoming_reply(&self, slate_id: &SlateId) -> Option<Vec<u8>> {

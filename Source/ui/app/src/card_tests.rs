@@ -935,7 +935,7 @@ fn the_newest_message_is_in_view_after_each_new_line() -> Result<(), Box<dyn std
     app.set_chat_name("Харли".into());
     app.set_chat_can_write(true);
     let message = |i: usize| crate::ui::ChatLine {
-        mine: i % 2 == 0, text: format!("message {i}").into(), when: "now".into(), state: "".into(), warn: false, kind: 0,
+        mine: i % 2 == 0, text: format!("message {i}").into(), when: "now".into(), state: "".into(), warn: false, kind: 0, link: Default::default(),
     };
     let mut lines: Vec<_> = (0..14).map(message).collect();
     app.set_chat_lines(crate::model(lines.clone()));
@@ -1053,7 +1053,7 @@ fn a_long_word_does_not_move_chat_or_history_off_screen() -> Result<(), Box<dyn 
         app.set_chat_name(long.clone().into());
         app.set_chat_can_write(true);
         let message = |text: &str| crate::ui::ChatLine {
-            mine: true, text: text.into(), when: "now".into(), state: "".into(), warn: false, kind: 0,
+            mine: true, text: text.into(), when: "now".into(), state: "".into(), warn: false, kind: 0, link: Default::default(),
         };
         app.set_chat_lines(crate::model(vec![message(&long), message("Still here")]));
         screen.paint(width);

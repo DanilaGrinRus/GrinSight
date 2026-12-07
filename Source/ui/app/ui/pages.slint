@@ -18,7 +18,18 @@ export struct ChatLine {
     // O75: 0 a message, 1 a payment to the contact (`text` says it, `state`
     // where it is), 2 the day the lines below it are of
     // 0.5.2: 3 an invitation to a direct GlauxMail channel (`text` is the invitation)
+    // 0.5.2B: 4 a request for GRIN still open, 5 one paid, declined or
+    // cancelled (`text` says it, `state` where it is, `link` is the request)
     kind: int,
+    link: string,
+}
+
+// 0.5.2B: the answers to a request for GRIN in a conversation; the program
+// knows whose conversation it is.
+export global PayRequest {
+    callback pay(string);
+    callback decline(string);
+    callback cancel(string);
 }
 
 export struct OpLine {
@@ -258,6 +269,33 @@ export component ChatBox inherits VerticalLayout {
                                 spacing: 8px;
                                 alignment: start;
                                 if !l.mine && Glaux.available: Btn { size: S; kind: tonal; text: @tr("Review…"); clicked => { Glaux.offer-seen(l.text); } }
+                                VerticalLayout { alignment: center; Text { text: l.state != "" ? l.when + " · " + l.state : l.when; color: l.warn ? Theme.warn : Theme.muted; font-size: 12px; } }
+                            }
+                        }
+                    }
+                    // 0.5.2B: a request for GRIN: the payer pays or declines, the one who asked can cancel
+                    if l.kind == 4 || l.kind == 5: Rectangle {
+                        max-width: list.width * 0.9;
+                        border-radius: Theme.corner(12px);
+                        border-width: 1px;
+                        border-color: l.kind == 4 && !l.mine ? Theme.accent : Theme.line;
+                        background: Theme.bg;
+                        VerticalLayout {
+                            padding: 10px;
+                            padding-left: 12px;
+                            padding-right: 12px;
+                            spacing: 6px;
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Icon { sign: Icons.ask; size: 16px; tint: l.kind == 4 ? Theme.accent : Theme.muted; }
+                                Text { text: l.text; color: Theme.text; font-size: 14px; font-weight: 700; wrap: word-wrap; horizontal-stretch: 1; }
+                            }
+                            HorizontalLayout {
+                                spacing: 8px;
+                                alignment: start;
+                                if l.kind == 4 && !l.mine: Btn { size: S; kind: primary; text: @tr("Pay…"); clicked => { PayRequest.pay(l.link); } }
+                                if l.kind == 4 && !l.mine: Btn { size: S; text: @tr("Decline"); clicked => { PayRequest.decline(l.link); } }
+                                if l.kind == 4 && l.mine: Btn { size: S; text: @tr("Cancel the request"); clicked => { PayRequest.cancel(l.link); } }
                                 VerticalLayout { alignment: center; Text { text: l.state != "" ? l.when + " · " + l.state : l.when; color: l.warn ? Theme.warn : Theme.muted; font-size: 12px; } }
                             }
                         }
@@ -557,9 +595,9 @@ export component ChatPage inherits Rectangle {
                         padding: 6px;
                         MenuItem { sign: Icons.send; text: @tr("Send GRIN to the contact"); clicked => { root.pay(); } }
                         MenuItem { sign: Icons.ask; text: @tr("Ask for GRIN"); clicked => { root.ask(); } }
-                        if root.phrase != 1: MenuItem { sign: Icons.shield; text: @tr("Compare the check code"); clicked => { menu.close(); root.compare(); } }
+                        if root.phrase != 1: MenuItem { sign: Icons.shield; text: @tr("Compare the check code"); clicked => { root.compare(); menu.close(); } }
                         MenuItem { sign: Icons.edit; text: @tr("Change the contact's details"); clicked => { root.edit(); } }
-                        if Glaux.available: MenuItem { sign: Icons.relay; text: @tr("Direct channel…"); clicked => { menu.close(); Glaux.channel-open(); } }
+                        if Glaux.available: MenuItem { sign: Icons.relay; text: @tr("Direct channel…"); clicked => { Glaux.channel-open(); menu.close(); } }
                         Rectangle { height: 1px; background: Theme.line; }
                         MenuItem { sign: Icons.trash; text: @tr("Delete the contact…"); danger: true; clicked => { root.remove(); } }
                     }

@@ -7024,9 +7024,6 @@ msgstr "收款"
 msgid "All ({})"
 msgstr "全部 ({})"
 
-msgid "Nothing incoming. Payments from contacts and requests to accept a payment appear here."
-msgstr "暂无收款。联系人的付款和收款确认请求会显示在这里。"
-
 msgid "Replies to your listings: {}"
 msgstr "您的信息收到的回复：{}"
 
@@ -7303,3 +7300,138 @@ msgstr "或切换到另一个钱包"
 
 msgid "The exchange"
 msgstr "交易所"
+
+msgid "Your contact is found by #grinsight, and by the hashtags you add: a city, what you do."
+msgstr "别人可以通过 #grinsight 以及您添加的话题标签（城市、职业）找到您的联系方式。"
+
+msgid "{} is now called “{}” on the board"
+msgstr "{} 在公告板上的名字现在是“{}”"
+
+msgid "Use the new name"
+msgstr "使用新名字"
+
+msgid "Keep"
+msgstr "保留"
+
+msgid "A copy on Nostr"
+msgstr "Nostr 上的副本"
+
+msgid "A sealed copy of the contact cards on Nostr relays: after a restore from the words, they come back. No messages, no message key."
+msgstr "联系人名片的加密副本存放在 Nostr 中继上：用助记词恢复后它们会回来。不含消息和消息密钥。"
+
+msgid "The copy is sealed with keys made from your words and goes through Tor. Relays see one key that now and then writes one sealed record of one size; they cannot read it. Whoever has your words can read it, as they can take your money."
+msgstr "副本用由您的助记词生成的密钥加密，并经由 Tor 发送。中继只看到一个密钥不时写入一条大小固定的加密记录，无法读取。拥有您助记词的人可以读取它，正如他能拿走您的钱。"
+
+msgid "Turn the copy on"
+msgstr "开启副本"
+
+msgid "The copy holds contacts that are not in the book: {}."
+msgstr "副本中有通讯录里没有的联系人：{}。"
+
+msgid "Bring them back"
+msgstr "恢复它们"
+
+msgid "Look for a copy on Nostr"
+msgstr "在 Nostr 上查找副本"
+
+msgid "After a restore from the words: the wallet asks the relays for the copy through Tor and offers what the book lacks."
+msgstr "用助记词恢复后：钱包经由 Tor 向中继请求副本，并提供通讯录中缺少的联系人。"
+
+#. runtime
+msgid "The copy was last written {}."
+msgstr "副本最近一次写入：{}。"
+
+#. runtime
+msgid "No copy written yet."
+msgstr "尚未写入副本。"
+
+#. runtime
+msgid "The book changed: the copy is written within a few hours."
+msgstr "通讯录已更改：副本将在几小时内写入。"
+
+#. runtime
+msgid "Looking for a copy…"
+msgstr "正在查找副本…"
+
+#. runtime
+msgid "Writing the copy…"
+msgstr "正在写入副本…"
+
+#. runtime
+msgid "A copy written {} was found."
+msgstr "找到一份写于 {} 的副本。"
+
+#. runtime
+msgid "No copy was found on the relays."
+msgstr "中继上没有找到副本。"
+
+#. runtime
+msgid "A copy was found, but it does not open with these words."
+msgstr "找到了副本，但这些助记词无法打开它。"
+
+#. runtime
+msgid "The relays did not answer: the wallet tries again later."
+msgstr "中继没有响应：钱包稍后会重试。"
+
+#. runtime
+msgid "The copy goes through Tor only: switch the connection back to Tor."
+msgstr "副本只经由 Tor 发送：请把连接切回 Tor。"
+
+#. runtime
+msgid "Too many contacts for one copy."
+msgstr "联系人太多，一份副本放不下。"
+
+msgid "Turning the copy off replaces it on the relays with an empty one and asks them to delete it. The book on this device stays as it is."
+msgstr "关闭后，中继上的副本会被替换为空副本，并请求中继删除它。本设备上的通讯录保持不变。"
+
+msgid "The copy holds contacts that are not in the book: they will be gone with it."
+msgstr "副本中有通讯录里没有的联系人：它们将随副本一起消失。"
+
+msgid "Turn the copy off"
+msgstr "关闭副本"
+
+msgid "After a restore from the words: the wallet asks the relays for the copy through Tor and offers what the book lacks. A contact removed from the book stays in the copy and can be offered again."
+msgstr "用助记词恢复后：钱包通过 Tor 向中继请求副本，并提供通讯录中缺少的内容。从通讯录删除的联系人仍保留在副本中，可能会再次被提供。"
+
+#. runtime
+msgid "Replacing the copy on the relays with an empty one…"
+msgstr "正在将中继上的副本替换为空副本…"
+
+msgid "Pay…"
+msgstr "支付…"
+
+msgid "Send the request"
+msgstr "发送请求"
+
+msgid "The request goes into your conversation with {}. They see the amount and pay it or decline; you can cancel it until it is paid."
+msgstr "请求会发到你与 {} 的对话中。对方看到金额后支付或拒绝；在支付之前你可以取消请求。"
+
+#. runtime
+msgid "paid"
+msgstr "已支付"
+
+#. runtime
+msgid "declined"
+msgstr "已拒绝"
+
+#. runtime
+msgid "waiting for payment"
+msgstr "等待支付"
+
+#. runtime
+msgid "You asked for {} GRIN"
+msgstr "你请求了 {} GRIN"
+
+#. runtime
+msgid "Asks you for {} GRIN"
+msgstr "向你请求 {} GRIN"
+
+msgid "Notifications"
+msgstr "通知"
+
+msgid "No notifications. Payments from contacts and their steps, requests for payment and replies to listings appear here."
+msgstr "没有通知。联系人的付款及其步骤、付款请求和对广告的回复会显示在这里。"
+
+#. runtime
+msgid "The invoice as you issued it. Pass it to whoever pays you and paste their answer below; or cancel it in the payments while it is not paid."
+msgstr "这是你开出的账单原文。把它交给付款人，并在下方粘贴对方的回复；在支付之前也可以在交易记录中取消。"

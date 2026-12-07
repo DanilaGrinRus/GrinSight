@@ -37,6 +37,8 @@ struct State {
     pending_funding: Option<PendingFunding>,
     orders_asked_at: u64,
     balances_asked_at: u64,
+    /// 0.5.2B: when the state of the copy of the book was last asked.
+    backup_at: u64,
 }
 
 thread_local! {
@@ -117,8 +119,9 @@ fn listing(value: &Value) -> Option<Listing> {
     let mut search = format!("{title} {description} {place}");
     let tags = value.get("tags").and_then(Value::as_array);
     for tag in tags.into_iter().flatten().take(8).filter_map(Value::as_str) {
-        search.push(' ');
-        search.push_str(&foreign_line(tag, 32).text);
+        let tag = foreign_line(tag, 32).text;
+        // 0.5.2B: found by "design" and by "#design" alike
+        search.push_str(&format!(" {tag} #{tag}"));
     }
     let price = parse_amount(field(value, "price"))
         .ok()
@@ -456,7 +459,99 @@ fn load_feed(app: &App) {
                     }
                     m.set_feed(model(feed));
                 }
+                load_contact_updates(app);
             }
+        },
+    );
+}
+
+/// 0.5.2B: the new names of people the owner took as contacts from the
+/// address book; asked after the feed, which holds the people as they are now.
+fn load_contact_updates(app: &App) {
+    let Some(c) = client() else { return };
+    if !app.global::<Marketplace>().get_board_enabled() {
+        return;
+    }
+    spawn(
+        app,
+        move || c.call("host.board.contact_updates", json!({}), QUICK),
+        |app, reply| {
+            let rows: Vec<crate::ui::ContactUpdate> = reply.ok().as_ref()
+                .and_then(|value| value.get("updates")).and_then(Value::as_array).into_iter().flatten()
+                .filter_map(|row| {
+                    let key = field(row, "key");
+                    (key.len() == 64 && key.bytes().all(|b| b.is_ascii_hexdigit())).then(|| crate::ui::ContactUpdate {
+                        key: key.into(),
+                        name: foreign_line(field(row, "name"), 40).text.into(),
+                        now: foreign_line(field(row, "now"), 120).text.into(),
+                    })
+                })
+                .take(20)
+                .collect();
+            app.global::<Marketplace>().set_contact_updates(model(rows));
+        },
+    );
+}
+
+/// 0.5.2B: the state of the copy of the contact book, in the owner's words.
+fn backup_note(state: &str, saved_at: u64, found_at: u64) -> String {
+    let date = |at: u64| if at == 0 { String::new() } else { utc_time(at) };
+    match state {
+        "idle" | "saved" if saved_at > 0 => tr("The copy was last written {}.", "Копия последний раз записана {}.").replace("{}", &date(saved_at)),
+        "idle" | "saved" => tr("No copy written yet.", "Копия ещё не записана.").to_owned(),
+        "waiting" => tr("The book changed: the copy is written within a few hours.", "Книга изменилась: копия запишется в ближайшие часы.").to_owned(),
+        "looking" => tr("Looking for a copy…", "Ищем копию…").to_owned(),
+        "writing" => tr("Writing the copy…", "Записываем копию…").to_owned(),
+        "erasing" => tr("Replacing the copy on the relays with an empty one…", "Заменяем копию на релеях пустой…").to_owned(),
+        "off" => String::new(),
+        "found" => tr("A copy written {} was found.", "Найдена копия, записанная {}.").replace("{}", &date(found_at)),
+        "none" => tr("No copy was found on the relays.", "На релеях копии нет.").to_owned(),
+        "unreadable" => tr("A copy was found, but it does not open with these words.", "Копия есть, но этими словами она не открывается.").to_owned(),
+        "failed" => tr("The relays did not answer: the wallet tries again later.", "Релеи не ответили: кошелёк попробует позже.").to_owned(),
+        "tor" => tr("The copy goes through Tor only: switch the connection back to Tor.", "Копия ходит только через Tor: верните подключение через Tor.").to_owned(),
+        "too_many" => tr("Too many contacts for one copy.", "Слишком много контактов для одной копии.").to_owned(),
+        _ => String::new(),
+    }
+}
+
+fn show_backup(app: &App, value: &Value) {
+    let m = app.global::<Marketplace>();
+    m.set_backup_available(true);
+    m.set_backup_on(flag(value, "enabled"));
+    let at = |name: &str| value.get(name).and_then(Value::as_u64).unwrap_or(0);
+    m.set_backup_note(backup_note(field(value, "state"), at("saved_at"), at("found_at")).into());
+    m.set_backup_found(i32::try_from(at("found")).unwrap_or(0));
+}
+
+/// 0.5.2B: an action on the copy, or only its state.
+fn backup_call(app: &App, action: &str, confirmed: bool) {
+    let Some(c) = client() else { return };
+    let params = json!({ "action": action, "confirmed": confirmed });
+    let changes = action != "status";
+    spawn(
+        app,
+        move || c.call("host.board.backup", params, QUICK),
+        move |app, reply| match reply {
+            Ok(value) => {
+                show_backup(app, &value);
+                if changes {
+                    super::refresh(app);
+                }
+            }
+            Err(_) => app.global::<Marketplace>().set_backup_available(false),
+        },
+    );
+}
+
+fn contact_update(app: &App, key: &str, accept: bool) {
+    let Some(c) = client() else { return };
+    let params = json!({ "key": key, "accept": accept });
+    spawn(
+        app,
+        move || c.call("host.board.contact_update", params, QUICK),
+        |app, _| {
+            super::refresh(app);
+            load_contact_updates(app);
         },
     );
 }
@@ -1315,6 +1410,12 @@ pub(super) fn tick(app: &App) {
         |app, (board, exchange)| {
             STATE.with_borrow_mut(|state| state.status_pending = false);
             show_board_status(app, board);
+            // 0.5.2B: the copy of the book, once a minute: its state, and its turn to be written
+            let now = unix_now();
+            if now.saturating_sub(STATE.with_borrow(|state| state.backup_at)) >= 60 {
+                STATE.with_borrow_mut(|state| state.backup_at = now);
+                backup_call(app, "status", false);
+            }
             let m = app.global::<Marketplace>();
             match exchange {
                 Ok(exchange) => show_exchange(app, &exchange),
@@ -1577,7 +1678,7 @@ struct Draft<'a> {
 fn canonical_tag(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
     let tag = trimmed.strip_prefix('#').unwrap_or(trimmed).to_lowercase();
-    (valid_listing_tag(&tag) && tag != "grin" && category(&tag).is_none()).then_some(tag)
+    (valid_listing_tag(&tag) && tag != "grin" && tag != "grinsight" && category(&tag).is_none()).then_some(tag)
 }
 
 fn tag_values(tags: &str) -> impl Iterator<Item = &str> {
@@ -2187,6 +2288,18 @@ pub(super) fn wire(app: &App) {
             board_call(&app, "host.board.publish", params, true);
         } else {
             m.set_board_error("invalid_listing".into());
+        }
+    });
+    let weak = app.as_weak();
+    m.on_backup(move |action, confirmed| {
+        if let Some(app) = weak.upgrade() {
+            backup_call(&app, &action, confirmed);
+        }
+    });
+    let weak = app.as_weak();
+    m.on_contact_update(move |key, accept| {
+        if let Some(app) = weak.upgrade() {
+            contact_update(&app, &key, accept);
         }
     });
     let weak = app.as_weak();

@@ -7024,9 +7024,6 @@ msgstr "Eingehende Zahlungen"
 msgid "All ({})"
 msgstr "Alle ({})"
 
-msgid "Nothing incoming. Payments from contacts and requests to accept a payment appear here."
-msgstr "Nichts Eingehendes. Zahlungen von Kontakten und Anfragen, eine Zahlung anzunehmen, erscheinen hier."
-
 msgid "Replies to your listings: {}"
 msgstr "Antworten auf Ihre Anzeigen: {}"
 
@@ -7303,3 +7300,138 @@ msgstr "oder zu einer anderen wechseln"
 
 msgid "The exchange"
 msgstr "Börse"
+
+msgid "Your contact is found by #grinsight, and by the hashtags you add: a city, what you do."
+msgstr "Ihr Kontakt ist unter #grinsight zu finden und unter den Hashtags, die Sie hinzufügen: eine Stadt, was Sie tun."
+
+msgid "{} is now called “{}” on the board"
+msgstr "{} heißt auf dem Board jetzt „{}“"
+
+msgid "Use the new name"
+msgstr "Neuen Namen übernehmen"
+
+msgid "Keep"
+msgstr "Behalten"
+
+msgid "A copy on Nostr"
+msgstr "Eine Kopie auf Nostr"
+
+msgid "A sealed copy of the contact cards on Nostr relays: after a restore from the words, they come back. No messages, no message key."
+msgstr "Eine versiegelte Kopie der Kontaktkarten auf Nostr-Relays: Nach einer Wiederherstellung aus den Wörtern kommen sie zurück. Ohne Nachrichten, ohne Nachrichtenschlüssel."
+
+msgid "The copy is sealed with keys made from your words and goes through Tor. Relays see one key that now and then writes one sealed record of one size; they cannot read it. Whoever has your words can read it, as they can take your money."
+msgstr "Die Kopie wird mit Schlüsseln aus Ihren Wörtern versiegelt und geht über Tor. Relays sehen einen Schlüssel, der ab und zu einen versiegelten Eintrag gleicher Größe schreibt; lesen können sie ihn nicht. Wer Ihre Wörter hat, kann ihn lesen, so wie er Ihr Geld nehmen kann."
+
+msgid "Turn the copy on"
+msgstr "Kopie einschalten"
+
+msgid "The copy holds contacts that are not in the book: {}."
+msgstr "Die Kopie enthält Kontakte, die nicht im Buch stehen: {}."
+
+msgid "Bring them back"
+msgstr "Zurückholen"
+
+msgid "Look for a copy on Nostr"
+msgstr "Kopie auf Nostr suchen"
+
+msgid "After a restore from the words: the wallet asks the relays for the copy through Tor and offers what the book lacks."
+msgstr "Nach einer Wiederherstellung aus den Wörtern: Die Wallet fragt die Relays über Tor nach der Kopie und bietet an, was im Buch fehlt."
+
+#. runtime
+msgid "The copy was last written {}."
+msgstr "Die Kopie wurde zuletzt {} geschrieben."
+
+#. runtime
+msgid "No copy written yet."
+msgstr "Noch keine Kopie geschrieben."
+
+#. runtime
+msgid "The book changed: the copy is written within a few hours."
+msgstr "Das Buch hat sich geändert: Die Kopie wird in den nächsten Stunden geschrieben."
+
+#. runtime
+msgid "Looking for a copy…"
+msgstr "Suche nach einer Kopie…"
+
+#. runtime
+msgid "Writing the copy…"
+msgstr "Kopie wird geschrieben…"
+
+#. runtime
+msgid "A copy written {} was found."
+msgstr "Eine Kopie vom {} wurde gefunden."
+
+#. runtime
+msgid "No copy was found on the relays."
+msgstr "Auf den Relays wurde keine Kopie gefunden."
+
+#. runtime
+msgid "A copy was found, but it does not open with these words."
+msgstr "Eine Kopie wurde gefunden, lässt sich mit diesen Wörtern aber nicht öffnen."
+
+#. runtime
+msgid "The relays did not answer: the wallet tries again later."
+msgstr "Die Relays haben nicht geantwortet: Die Wallet versucht es später erneut."
+
+#. runtime
+msgid "The copy goes through Tor only: switch the connection back to Tor."
+msgstr "Die Kopie geht nur über Tor: Stellen Sie die Verbindung wieder auf Tor."
+
+#. runtime
+msgid "Too many contacts for one copy."
+msgstr "Zu viele Kontakte für eine Kopie."
+
+msgid "Turning the copy off replaces it on the relays with an empty one and asks them to delete it. The book on this device stays as it is."
+msgstr "Beim Ausschalten wird die Kopie auf den Relays durch eine leere ersetzt und deren Löschung angefragt. Das Buch auf diesem Gerät bleibt unverändert."
+
+msgid "The copy holds contacts that are not in the book: they will be gone with it."
+msgstr "Die Kopie enthält Kontakte, die nicht im Buch sind: Sie gehen mit ihr verloren."
+
+msgid "Turn the copy off"
+msgstr "Kopie ausschalten"
+
+msgid "After a restore from the words: the wallet asks the relays for the copy through Tor and offers what the book lacks. A contact removed from the book stays in the copy and can be offered again."
+msgstr "Nach einer Wiederherstellung aus den Wörtern: Die Wallet fragt die Relays über Tor nach der Kopie und bietet an, was im Buch fehlt. Ein aus dem Buch entfernter Kontakt bleibt in der Kopie und kann erneut angeboten werden."
+
+#. runtime
+msgid "Replacing the copy on the relays with an empty one…"
+msgstr "Die Kopie auf den Relays wird durch eine leere ersetzt…"
+
+msgid "Pay…"
+msgstr "Bezahlen…"
+
+msgid "Send the request"
+msgstr "Anfrage senden"
+
+msgid "The request goes into your conversation with {}. They see the amount and pay it or decline; you can cancel it until it is paid."
+msgstr "Die Anfrage geht in Ihr Gespräch mit {}. Der Kontakt sieht den Betrag und bezahlt oder lehnt ab; Sie können die Anfrage zurückziehen, bis sie bezahlt ist."
+
+#. runtime
+msgid "paid"
+msgstr "bezahlt"
+
+#. runtime
+msgid "declined"
+msgstr "abgelehnt"
+
+#. runtime
+msgid "waiting for payment"
+msgstr "wartet auf Zahlung"
+
+#. runtime
+msgid "You asked for {} GRIN"
+msgstr "Sie haben um {} GRIN gebeten"
+
+#. runtime
+msgid "Asks you for {} GRIN"
+msgstr "Bittet Sie um {} GRIN"
+
+msgid "Notifications"
+msgstr "Benachrichtigungen"
+
+msgid "No notifications. Payments from contacts and their steps, requests for payment and replies to listings appear here."
+msgstr "Keine Benachrichtigungen. Hier erscheinen Zahlungen von Kontakten und ihre Schritte, Zahlungsanfragen und Antworten auf Anzeigen."
+
+#. runtime
+msgid "The invoice as you issued it. Pass it to whoever pays you and paste their answer below; or cancel it in the payments while it is not paid."
+msgstr "Die Rechnung, wie Sie sie ausgestellt haben. Geben Sie sie dem Zahler und fügen Sie seine Antwort unten ein; oder stornieren Sie sie in den Zahlungen, solange sie nicht bezahlt ist."

@@ -1067,11 +1067,13 @@ export component WordGrid inherits VerticalLayout {
     Muted { text: @tr("You can paste all the words at once into any cell: they take their places by themselves."); font-size: 12px; wrap: word-wrap; }
     GridLayout {
         spacing: 6px;
-        for w[i] in root.cells: WordCell {
+        // the cells are counted, not taken from the words: a typed letter
+        // changes the words, and cells made anew would lose the cursor
+        for i in root.count: WordCell {
             col: mod(i, root.cols);
             row: floor(i / root.cols);
             index: i;
-            word: w;
+            word: root.cells[i];
             enabled: root.enabled;
             focus-at: root.focus-at;
             focus-ask: root.focus-ask;
@@ -2047,7 +2049,8 @@ export component ReceiveSheet inherits Sheet {
         Segment { row: 0; col: 1; text: "Slatepack"; selected: root.standard; clicked => { root.standard = true; } }
     }
     if root.show-invoice && root.request: Muted {
-        text: InvoiceFor.address == "" ? @tr("Add a wallet address to this contact or choose Slatepack.") : @tr("Send the request to this contact. They finish the payment after your reply.");
+        text: InvoiceFor.by-chat ? @tr("The request goes into your conversation with {}. They see the amount and pay it or decline; you can cancel it until it is paid.", InvoiceFor.name)
+            : InvoiceFor.address == "" ? @tr("Add a wallet address to this contact or choose Slatepack.") : @tr("Send the request to this contact. They finish the payment after your reply.");
         wrap: word-wrap;
     }
     if root.show-invoice && !root.request: Muted {
@@ -2059,12 +2062,12 @@ export component ReceiveSheet inherits Sheet {
     if root.show-invoice && !Device.phone: HorizontalLayout {
         spacing: 8px;
         Field { hint: @tr("amount to ask for, GRIN"); mono: true; text <=> root.asked; horizontal-stretch: 1; input-height: Theme.instrument ? 52px : 46px; input-font-size: Theme.instrument ? 22px : 15px; }
-        VerticalLayout { alignment: end; Btn { kind: Theme.instrument ? BtnKind.primary : BtnKind.tonal; text: root.request ? @tr("Create request") : @tr("Make an invoice"); enabled: !root.busy && (!root.request || InvoiceFor.address != ""); clicked => { root.create(); } } }
+        VerticalLayout { alignment: end; Btn { kind: Theme.instrument ? BtnKind.primary : BtnKind.tonal; text: root.request && InvoiceFor.by-chat ? @tr("Send the request") : root.request ? @tr("Create request") : @tr("Make an invoice"); enabled: !root.busy && (!root.request || InvoiceFor.by-chat || InvoiceFor.address != ""); clicked => { root.create(); } } }
     }
     if root.show-invoice && Device.phone: VerticalLayout {
         spacing: 6px;
         Field { hint: @tr("amount to ask for, GRIN"); mono: true; text <=> root.asked; }
-        Btn { kind: Theme.instrument ? BtnKind.primary : BtnKind.tonal; text: root.request ? @tr("Create request") : @tr("Make an invoice"); enabled: !root.busy && (!root.request || InvoiceFor.address != ""); clicked => { root.create(); } }
+        Btn { kind: Theme.instrument ? BtnKind.primary : BtnKind.tonal; text: root.request && InvoiceFor.by-chat ? @tr("Send the request") : root.request ? @tr("Create request") : @tr("Make an invoice"); enabled: !root.busy && (!root.request || InvoiceFor.by-chat || InvoiceFor.address != ""); clicked => { root.create(); } }
     }
     if root.show-invoice && !root.request && InvoiceFor.name != "": Muted { text: @tr("Keep the wallet unlocked until you paste their reply and finish the invoice."); font-size: 12px; wrap: word-wrap; }
 }

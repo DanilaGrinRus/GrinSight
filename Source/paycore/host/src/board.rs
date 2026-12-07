@@ -27,8 +27,13 @@ const MAX_THREADS: usize = 50;
 const MAX_STORE: usize = 16 * 1024 * 1024;
 const INBOX_POLL: Duration = Duration::from_secs(8);
 const FEED_POLL: Duration = Duration::from_secs(45);
+const FEED_RETRY: Duration = Duration::from_secs(10);
 const RESTART: Duration = Duration::from_secs(10);
 const DOMAIN: &[u8] = b"GrinSight classifieds v1";
+/// 0.5.2B: an own contact is renewed when it has less than this left.
+const RENEW_AHEAD: u64 = 3 * 24 * 3600;
+/// 0.5.2B: and tried at most this often, whatever the answer was.
+const RENEW_EVERY: Duration = Duration::from_secs(3600);
 
 #[derive(Clone, Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -41,7 +46,87 @@ struct Saved {
     own: BTreeMap<String, Own>,
     favorites: BTreeMap<String, Favorite>,
     hidden: BTreeSet<String>,
+    /// 0.5.2B: contacts taken from a person of the address book, by the key
+    /// of the contact. Not written while empty: a file without it reads as before.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    links: BTreeMap<String, Link>,
+    /// 0.5.2B: the copy of the contact book on Nostr. Not written while it
+    /// was never switched on.
+    #[serde(default, skip_serializing_if = "BackupState::untouched")]
+    backup: BackupState,
 }
+
+#[derive(Clone, Default, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct BackupState {
+    enabled: bool,
+    /// The number of the last copy written, and its time on the relays.
+    seq: u64,
+    created: u64,
+    /// A hash of the cards last written: a copy is written again only
+    /// when the book changed.
+    written: String,
+    /// Switched off, and the last copy not yet replaced by an empty one.
+    #[serde(default)]
+    forget: bool,
+    /// When a changed book is to be written, in unix seconds; 0 for none.
+    #[serde(default)]
+    due: u64,
+}
+
+impl BackupState {
+    fn untouched(&self) -> bool { !self.enabled && !self.forget && self.seq == 0 }
+}
+
+/// 0.5.2B: a changed book is written after a random wait of one to six
+/// hours, so that the time of a copy does not follow the conversation that
+/// changed the book.
+const BACKUP_WAIT_MIN: u64 = 3600;
+const BACKUP_WAIT_SPREAD: u64 = 5 * 3600;
+
+/// 0.5.2B: what a read of the copies is for.
+enum BackupRead {
+    /// The owner looks for a copy: its cards the book lacks are offered.
+    Offer,
+    /// A copy is about to be written: the cards of the book, to be joined
+    /// with those of the newest copy, and their hash.
+    Merge { cards: Vec<crate::backup::Card>, hash: String },
+}
+
+/// 0.5.2B: the copy as the window sees it.
+#[derive(Default)]
+struct BackupView {
+    state: &'static str,
+    /// Cards of the newest copy that the book lacks, and when it was written.
+    found: Vec<crate::backup::Card>,
+    found_at: u64,
+    /// Looked at the relays once this session, before anything is written.
+    looked: bool,
+    /// The highest number of a copy seen this session: an older answer is
+    /// a relay's failure, not the copy.
+    seen_seq: u64,
+    /// A copy this build cannot open: nothing is written over it.
+    unreadable: bool,
+    /// The last failure: the next try waits ten minutes.
+    tried: Option<Instant>,
+    /// When the queued job was queued: given up after ten minutes.
+    queued_at: Option<Instant>,
+    /// The cards of the book as the window last told them, and their hash.
+    cards: Option<(Vec<crate::backup::Card>, String)>,
+}
+
+/// 0.5.2B: the person of the address book a contact came from, and the name
+/// last offered from there, so that a refused name is not offered again.
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Link {
+    listing: String,
+    #[serde(default)]
+    offered: String,
+}
+
+/// 0.5.2B: the most contacts followed on the board.
+const MAX_LINKS: usize = 200;
 
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -119,6 +204,8 @@ struct Activity {
 }
 
 enum Job {
+    BackupRead(BackupRead),
+    BackupWrite { seq: u64, created: u64, hash: String, forget: bool },
     Feed { others: bool, first: bool },
     Edit { id: String, edit: Edit },
     PrepareReply { id: String, thread: String, message: Message, ticket: String, direct_confirmed: bool },
@@ -145,6 +232,7 @@ fn job_name(job: &Job) -> &'static str {
         Job::PrepareReply { .. } | Job::DeliverReply { .. } => "reply",
         Job::Inbox { .. } => "inbox",
         Job::Done => "done",
+        Job::BackupRead(_) | Job::BackupWrite { .. } => "backup",
     }
 }
 
@@ -182,6 +270,30 @@ pub(super) struct Service {
     next_inbox: Instant,
     last_background_was_inbox: bool,
     diag: Diag,
+    next_renew: Instant,
+    /// 0.5.2B: the keys of the copy, from the seed; never written anywhere.
+    backup_keys: Option<crate::backup::Keys>,
+    backup_queued: Option<(Job, Request)>,
+    backup: BackupView,
+}
+
+/// 0.5.2B: the own published contact that has less than three days left:
+/// not withdrawn, sent once already, not waiting for a publication.
+fn renewal_due(own: &BTreeMap<String, Own>, time: u64) -> Option<String> {
+    own.iter().find(|(_, entry)| entry.draft.category == fly_paycore_board_pipe::Category::People
+        && !entry.archived && !entry.publication_pending && !entry.view.event_id.is_empty()
+        && entry.view.expires_at.saturating_sub(time) < RENEW_AHEAD)
+        .map(|(id, _)| id.clone())
+}
+
+/// 0.5.2B: the contacts of the wallet by key: the name and the address.
+fn contact_names(list: &Value) -> BTreeMap<String, (String, Option<String>)> {
+    list.get("contacts").and_then(Value::as_array).into_iter().flatten().filter_map(|contact| {
+        let key = contact.get("key").and_then(Value::as_str)?;
+        let name = contact.get("name").and_then(Value::as_str).unwrap_or_default();
+        let address = contact.get("address").and_then(Value::as_str).filter(|a| !a.is_empty()).map(str::to_owned);
+        Some((key.to_owned(), (name.to_owned(), address)))
+    }).collect()
 }
 
 pub(super) fn directory(profile: &Path, instance: &[u8; 16]) -> PathBuf {
@@ -309,7 +421,9 @@ impl Service {
             in_flight: None, queued: None, pending_done: VecDeque::new(), activity: None,
             feed: [Vec::new(), Vec::new()], feed_read: [None; 2], next_feed: [time; 2], wanted_feed: [false; 2],
             page: None, selected_scope: false, inbox_cursors: [0; 3], inbox_slot: 0, next_inbox: time,
-            last_background_was_inbox: false, diag: Diag::default(),
+            last_background_was_inbox: false, diag: Diag::default(), next_renew: time,
+            backup_keys: crate::backup::derive(&secrets.seed, secrets.network), backup_queued: None,
+            backup: BackupView::default(),
         }
     }
 
@@ -322,7 +436,7 @@ impl Service {
     }
 
     fn config(&self) -> Option<Config> {
-        if self.damaged || !self.saved.enabled || self.program.is_none() { return None; }
+        if self.damaged || !(self.saved.enabled || self.backup_wanted()) || self.program.is_none() { return None; }
         let route = self.tor.route()?;
         let route = match route.way {
             way if way.uses_tor() => Route::Tor { bridges: route.bridges },
@@ -365,6 +479,9 @@ impl Service {
         self.active_config = None;
         if let Some(activity) = &mut self.activity {
             if activity.state == "working" { activity.state = "unknown"; }
+        }
+        if matches!(self.backup.state, "looking" | "writing" | "erasing") && self.backup_queued.is_none() {
+            self.backup_failed();
         }
     }
 
@@ -803,6 +920,8 @@ impl Service {
         };
         let selectable = |message: &&mut Chat| message.incoming && message.id == message_id
             && message.kind != MessageKind::Text && kind.is_none_or(|kind| message.kind == kind);
+        let person = self.saved.favorites.get(id)
+            .is_some_and(|item| item.view.category == Some(fly_paycore_board_pipe::Category::People));
         let mut saved = self.saved.clone();
         let message = if let Some(own) = saved.own.get_mut(id) {
             own.threads.iter_mut().filter(|(key, _)| thread.is_none_or(|thread| thread == *key))
@@ -821,8 +940,53 @@ impl Service {
             through_bridge(bridge, "host.glaux.add", json!({"invite":message.text,"name":name,"endpoint":endpoint}))
         } else { Ok(json!({})) }?;
         message.reviewed = true;
+        if person && kind == Some(MessageKind::ContactCard) {
+            if let Some(key) = result.get("key").and_then(Value::as_str).filter(|key| hash_bytes(key).is_some()) {
+                if saved.links.len() < MAX_LINKS || saved.links.contains_key(key) {
+                    saved.links.insert(key.to_owned(), Link { listing: id.to_owned(), offered: String::new() });
+                }
+            }
+        }
         self.store(saved)?;
         Ok(result)
+    }
+
+    /// 0.5.2B: the names the linked people now have on the board, where they
+    /// differ from the contact's and were not refused before.
+    fn contact_updates(&self, bridge: &mut HostBridge) -> Result<Value, HostFail> {
+        if self.saved.links.is_empty() { return Ok(json!({"updates":[]})); }
+        let names = contact_names(&through_bridge(bridge, "paycore.contacts.list", json!({}))?);
+        let fresh = |listing: &str| self.feed.iter().flatten()
+            .find(|item| item.id == listing && item.category == Some(fly_paycore_board_pipe::Category::People));
+        let updates: Vec<_> = self.saved.links.iter().filter_map(|(key, link)| {
+            let (name, _) = names.get(key)?;
+            let now = &fresh(&link.listing)?.title;
+            (now != name && *now != link.offered && !now.trim().is_empty())
+                .then(|| json!({"key":key, "name":name, "now":now}))
+        }).collect();
+        Ok(json!({"updates":updates}))
+    }
+
+    /// 0.5.2B: the owner's answer to a name offered from the board: the new
+    /// name goes to the contact, or is not offered again.
+    fn contact_update(&mut self, bridge: &mut HostBridge, params: &Value) -> Result<Value, HostFail> {
+        let key = text(params, "key")?.to_owned();
+        let accept = field(params, "accept").ok_or_else(|| bad_params("accept"))?;
+        let link = self.saved.links.get(&key).ok_or_else(|| bad_params("key"))?;
+        let now = self.feed.iter().flatten()
+            .find(|item| item.id == link.listing && item.category == Some(fly_paycore_board_pipe::Category::People))
+            .map(|item| item.title.clone()).ok_or_else(|| bad_params("listing"))?;
+        if accept {
+            let names = contact_names(&through_bridge(bridge, "paycore.contacts.list", json!({}))?);
+            let (_, address) = names.get(&key).ok_or_else(|| bad_params("key"))?;
+            let mut change = json!({"key":key, "name":now});
+            if let (Some(address), Some(map)) = (address, change.as_object_mut()) { map.insert("address".into(), json!(address)); }
+            through_bridge(bridge, "paycore.contacts.set", change)?;
+        }
+        let mut saved = self.saved.clone();
+        if let Some(link) = saved.links.get_mut(&key) { link.offered = now; }
+        self.store(saved)?;
+        Ok(json!({}))
     }
 
     pub(super) fn call(&mut self, bridge: &mut HostBridge, method: &str, params: Value) -> Result<Value, HostFail> {
@@ -854,6 +1018,9 @@ impl Service {
                 Ok(json!({}))
             }
             "forget" if self.saved.enabled => self.forget(&params),
+            "contact_updates" if self.saved.enabled => self.contact_updates(bridge),
+            "backup" => self.backup_call(bridge, &params),
+            "contact_update" if self.saved.enabled => self.contact_update(bridge, &params),
             "notifications" if self.saved.enabled => {
                 let mut saved = self.saved.clone();
                 let own = saved.own.get_mut(text(&params, "id")?).ok_or_else(|| bad_params("listing"))?;
@@ -867,6 +1034,10 @@ impl Service {
 
     fn next_job(&mut self) -> Option<(Job, Request)> {
         if let Some(user) = self.queued.take() { return Some(user); }
+        if self.backup_queued.is_some() && self.backup_ready() {
+            self.backup.queued_at = None;
+            return self.backup_queued.take();
+        }
         if let Some(id) = self.pending_done.pop_front() { return Some((Job::Done, Request::Done { id })); }
         let time = Instant::now();
         // A slow or multi-page feed and an overdue inbox each get a turn.
@@ -987,6 +1158,10 @@ impl Service {
 
     fn response(&mut self, job: Job, response: Response) -> Option<String> {
         match (job, response) {
+            (Job::BackupRead(purpose), Response::Backups { copies }) => self.backup_read(purpose, &copies),
+            (Job::BackupWrite { seq, created, hash, forget }, Response::BackupWritten { status }) =>
+                self.backup_written(seq, created, hash, forget, status),
+            (Job::BackupRead(_) | Job::BackupWrite { .. }, _) => self.backup_failed(),
             (Job::Feed { others,first }, Response::Feed { listings,next }) if self.selected_scope == others => {
                 let index = usize::from(others);
                 if let Some(state) = self.feed_read.get_mut(index) { *state = Some(true); }
@@ -1004,6 +1179,11 @@ impl Service {
             (Job::Feed {others, ..}, Response::Error {..}) => {
                 self.diag.feed = Some((Instant::now(), "unavailable".to_owned()));
                 if let Some(state) = self.feed_read.get_mut(usize::from(others)) { *state = Some(false); }
+                // 0.5.2B: no relay answered in time: asked again soon, not in 45 seconds
+                let time = Instant::now();
+                if let Some(at) = self.next_feed.get_mut(usize::from(others)) {
+                    *at = time.checked_add(FEED_RETRY).unwrap_or(time);
+                }
             }
             (Job::Edit { id,edit }, Response::Published { status,deletion,listing }) =>
                 self.published(&id,edit,listing,status,deletion),
@@ -1068,8 +1248,304 @@ impl Service {
         None
     }
 
+    /// 0.5.2B: the owner's published contact lives 30 days like a listing;
+    /// the wallet renews it before then, through Tor only: going direct
+    /// needs the owner's word each time.
+    fn renew_contact(&mut self) {
+        let time = Instant::now();
+        if time < self.next_renew || !matches!(self.process, Process::Ready(_)) || self.queued.is_some()
+            || self.in_flight.is_some() || self.activity.as_ref().is_some_and(|work| work.state == "working")
+            || !matches!(self.active_config.as_ref().map(|config| &config.route), Some(Route::Tor { .. })) {
+            return;
+        }
+        let Some(id) = renewal_due(&self.saved.own, now()) else { return };
+        self.next_renew = time.checked_add(RENEW_EVERY).unwrap_or(time);
+        let _ = self.queue_edit("extend", id, false);
+    }
+
+    /// 0.5.2B: whether the board process is wanted for the copy: switched
+    /// on, an erase owed to the relays, or a look asked for.
+    fn backup_wanted(&self) -> bool {
+        self.backup_keys.is_some() && (self.saved.backup.enabled || self.saved.backup.forget
+            || self.backup_queued.is_some() || matches!(self.backup.state, "looking" | "writing" | "erasing"))
+    }
+
+    /// 0.5.2B: the copy goes through Tor only, on a process that is up.
+    fn backup_ready(&self) -> bool {
+        matches!(self.process, Process::Ready(_))
+            && matches!(self.active_config.as_ref().map(|config| &config.route), Some(Route::Tor { .. }))
+    }
+
+    /// 0.5.2B: the cards of the book, as a copy holds them.
+    fn book_cards(bridge: &mut HostBridge) -> Result<Vec<crate::backup::Card>, HostFail> {
+        let list = through_bridge(bridge, "paycore.contacts.list", json!({}))?;
+        let mut cards: Vec<crate::backup::Card> = contact_names(&list).into_iter()
+            .map(|(k, (n, a))| crate::backup::Card { n: n.chars().take(40).collect(), k, a: a.unwrap_or_default() })
+            .filter(crate::backup::valid_card).collect();
+        cards.sort_by(|a, b| a.k.cmp(&b.k));
+        Ok(cards)
+    }
+
+    fn cards_hash(cards: &[crate::backup::Card]) -> String {
+        let text = serde_json::to_vec(cards).unwrap_or_default();
+        hex(&Sha256::digest(&text))
+    }
+
+    /// 0.5.2B: the newest copy that opens, of those the relays returned.
+    fn newest_copy(&self, copies: &[fly_paycore_board_pipe::BackupCopy]) -> Option<(crate::backup::Plain, u64)> {
+        let keys = self.backup_keys.as_ref()?;
+        copies.iter().filter_map(|copy| crate::backup::open(keys, &copy.content).map(|plain| (plain, copy.created_at)))
+            .max_by_key(|(plain, created)| (plain.seq, *created))
+    }
+
+    fn backup_failed(&mut self) {
+        self.backup.state = "failed";
+        self.backup.tried = Some(Instant::now());
+    }
+
+    fn backup_read(&mut self, purpose: BackupRead, copies: &[fly_paycore_board_pipe::BackupCopy]) {
+        let newest = self.newest_copy(copies);
+        if let Some((plain, _)) = &newest {
+            self.backup.seen_seq = self.backup.seen_seq.max(plain.seq);
+        }
+        match purpose {
+            BackupRead::Offer => {
+                self.backup.looked = true;
+                match newest {
+                    Some((plain, _)) => {
+                        self.backup.found_at = plain.at;
+                        self.backup.found = plain.cards;
+                        self.backup.state = "found";
+                    }
+                    None if copies.is_empty() => {
+                        self.backup.found.clear();
+                        self.backup.state = "none";
+                    }
+                    None => {
+                        // a copy this build cannot open is never written over
+                        self.backup.found.clear();
+                        self.backup.unreadable = true;
+                        self.backup.state = "unreadable";
+                    }
+                }
+            }
+            BackupRead::Merge { cards, hash } => {
+                // write only over what was read: a copy that does not open, a
+                // missing copy where one was written or seen, or an older one
+                // than seen this session are a relay's failure, not a copy
+                let known = self.saved.backup.seq > 0 || self.backup.seen_seq > 0;
+                let (remote_cards, remote_seq, remote_created) = match &newest {
+                    Some((plain, created)) => (plain.cards.clone(), plain.seq, *created),
+                    None => (Vec::new(), 0, 0),
+                };
+                if (!copies.is_empty() && newest.is_none()) || self.backup.unreadable {
+                    self.backup.unreadable = true;
+                    self.backup.state = "unreadable";
+                    return;
+                }
+                if (newest.is_none() && known) || remote_seq < self.backup.seen_seq {
+                    self.backup_failed();
+                    return;
+                }
+                // a fresh book never takes away what the copy holds
+                let (all, _) = crate::backup::merge(&cards, &remote_cards);
+                let seq = self.saved.backup.seq.max(remote_seq).max(self.backup.seen_seq).saturating_add(1);
+                let time = now();
+                let created = time.max(self.saved.backup.created.saturating_add(1)).max(remote_created.saturating_add(1))
+                    .min(time.saturating_add(600));
+                let plain = crate::backup::Plain { v: 1, seq, at: time, cards: all };
+                let Some(request) = self.backup_write_request(&plain, created, false) else {
+                    self.backup.state = "too_many";
+                    return;
+                };
+                self.backup.state = "writing";
+                self.backup_queued = Some((Job::BackupWrite { seq, created, hash, forget: false }, request));
+                self.backup.queued_at = Some(Instant::now());
+            }
+        }
+    }
+
+    fn backup_written(&mut self, seq: u64, created: u64, hash: String, forget: bool, status: Delivery) {
+        if status != Delivery::Accepted {
+            self.backup_failed();
+            return;
+        }
+        let mut saved = self.saved.clone();
+        saved.backup.seq = seq;
+        saved.backup.created = created;
+        if forget {
+            saved.backup.forget = false;
+            saved.backup.written = String::new();
+        } else {
+            saved.backup.written = hash;
+            saved.backup.due = 0;
+        }
+        self.backup.seen_seq = self.backup.seen_seq.max(seq);
+        if self.store(saved).is_err() {
+            self.backup_failed();
+        } else {
+            self.backup.state = if forget { "off" } else { "saved" };
+        }
+    }
+
+    fn backup_read_request(&self) -> Option<Request> {
+        let keys = self.backup_keys.as_ref()?;
+        Some(Request::BackupRead { key: Key(*keys.sign), d: keys.d.clone() })
+    }
+
+    fn backup_write_request(&self, plain: &crate::backup::Plain, created: u64, forget: bool) -> Option<Request> {
+        let keys = self.backup_keys.as_ref()?;
+        let content = crate::backup::seal(keys, plain)?;
+        Some(Request::BackupWrite { key: Key(*keys.sign), d: keys.d.clone(), content, created_at: created, forget, direct_confirmed: false })
+    }
+
+    /// 0.5.2B: the next thing the copy needs, from what is saved and what
+    /// the window last told of the book; run from `poll` and from the window.
+    fn backup_step(&mut self) {
+        if let Some(at) = self.backup.queued_at {
+            if at.elapsed() > Duration::from_secs(600) {
+                // a job that could not start in ten minutes is given up and tried again later
+                self.backup_queued = None;
+                self.backup.queued_at = None;
+                self.backup_failed();
+            }
+        }
+        if self.backup_queued.is_some() || self.backup_keys.is_none()
+            || matches!(self.in_flight, Some(Job::BackupRead(_) | Job::BackupWrite { .. })) {
+            return;
+        }
+        if !self.saved.backup.enabled && !self.saved.backup.forget {
+            return;
+        }
+        if !self.backup_ready() {
+            if matches!(self.active_config.as_ref().map(|config| &config.route), Some(Route::Direct)) {
+                self.backup.state = "tor";
+            }
+            return;
+        }
+        if self.backup.tried.is_some_and(|at| at.elapsed() < Duration::from_secs(600)) {
+            return;
+        }
+        self.backup.tried = None;
+        if self.saved.backup.forget {
+            // an empty copy in place of the last one, then a request to delete it
+            let seq = self.saved.backup.seq.max(self.backup.seen_seq).saturating_add(1);
+            let time = now();
+            let created = time.max(self.saved.backup.created.saturating_add(1)).min(time.saturating_add(600));
+            let empty = crate::backup::Plain { v: 1, seq, at: time, cards: Vec::new() };
+            if let Some(request) = self.backup_write_request(&empty, created, true) {
+                self.backup.state = "erasing";
+                self.backup_queued = Some((Job::BackupWrite { seq, created, hash: String::new(), forget: true }, request));
+                self.backup.queued_at = Some(Instant::now());
+            }
+            return;
+        }
+        if !self.backup.looked {
+            // once a session, before anything is written: a look at the copy
+            if let Some(read) = self.backup_read_request() {
+                self.backup.state = "looking";
+                self.backup_queued = Some((Job::BackupRead(BackupRead::Offer), read));
+                self.backup.queued_at = Some(Instant::now());
+            }
+            return;
+        }
+        let due = self.saved.backup.due;
+        let Some((cards, hash)) = self.backup.cards.clone() else { return };
+        if self.backup.unreadable || due == 0 || now() < due || hash == self.saved.backup.written {
+            return;
+        }
+        if let Some(read) = self.backup_read_request() {
+            self.backup.state = "writing";
+            self.backup_queued = Some((Job::BackupRead(BackupRead::Merge { cards, hash }), read));
+            self.backup.queued_at = Some(Instant::now());
+        }
+    }
+
+    /// 0.5.2B: the window's actions on the copy, and its state. The window
+    /// also tells the cards of the book, which a later write takes.
+    fn backup_call(&mut self, bridge: &mut HostBridge, params: &Value) -> Result<Value, HostFail> {
+        let action = params.get("action").and_then(Value::as_str).unwrap_or("status");
+        if self.backup_keys.is_none() { return Err(module_error("backup_unavailable")); }
+        self.advance_connection();
+        match action {
+            "on" if flag(params, "confirmed") => {
+                let mut saved = self.saved.clone();
+                saved.backup.enabled = true;
+                saved.backup.forget = false;
+                self.store(saved)?;
+                self.backup.looked = false;
+                self.backup.tried = None;
+                self.backup.state = "looking";
+            }
+            "off" if flag(params, "confirmed") => {
+                let mut saved = self.saved.clone();
+                saved.backup.enabled = false;
+                saved.backup.forget = true;
+                saved.backup.due = 0;
+                self.store(saved)?;
+                if matches!(self.backup_queued, Some((Job::BackupRead(_), _))) {
+                    self.backup_queued = None;
+                    self.backup.queued_at = None;
+                }
+                self.backup.tried = None;
+                self.backup.state = "erasing";
+            }
+            "look" if self.backup_queued.is_none() => {
+                if let Some(read) = self.backup_read_request() {
+                    self.backup.state = "looking";
+                    self.backup.tried = None;
+                    self.backup_queued = Some((Job::BackupRead(BackupRead::Offer), read));
+                    self.backup.queued_at = Some(Instant::now());
+                }
+            }
+            "restore" => {
+                let book = Self::book_cards(bridge)?;
+                let missing: Vec<_> = self.backup.found.iter().filter(|card| !book.iter().any(|known| known.k == card.k)).cloned().collect();
+                for card in &missing {
+                    let mut add = json!({"key":card.k, "name":card.n});
+                    if let (false, Some(map)) = (card.a.is_empty(), add.as_object_mut()) { map.insert("address".into(), json!(card.a)); }
+                    through_bridge(bridge, "paycore.contacts.add", add)?;
+                }
+                self.backup.found.clear();
+                if self.backup.state == "found" { self.backup.state = ""; }
+            }
+            _ => {}
+        }
+        let cards = Self::book_cards(bridge)?;
+        let hash = Self::cards_hash(&cards);
+        if self.saved.backup.enabled && self.saved.backup.due == 0 && hash != self.saved.backup.written {
+            // a changed book: written after a random wait, so that the time of
+            // the copy does not follow the conversation that changed the book
+            let mut spread = [0u8; 8];
+            let _ = getrandom::getrandom(&mut spread);
+            let wait = BACKUP_WAIT_MIN.saturating_add(u64::from_le_bytes(spread).checked_rem(BACKUP_WAIT_SPREAD).unwrap_or(0));
+            let mut saved = self.saved.clone();
+            saved.backup.due = now().saturating_add(wait);
+            self.store(saved)?;
+        }
+        let found = self.backup.found.iter().filter(|card| !cards.iter().any(|known| known.k == card.k)).count();
+        self.backup.cards = Some((cards, hash));
+        self.backup_step();
+        self.start_job();
+        let state = match self.backup.state {
+            "" if self.saved.backup.forget => "erasing",
+            "" | "saved" if self.saved.backup.enabled && self.saved.backup.due > 0 => "waiting",
+            "" if self.saved.backup.enabled => "idle",
+            "" => "off",
+            state => state,
+        };
+        Ok(json!({
+            "enabled": self.saved.backup.enabled,
+            "state": state,
+            "saved_at": self.saved.backup.created,
+            "found": found, "found_at": self.backup.found_at,
+        }))
+    }
+
     pub(super) fn poll(&mut self) -> Vec<String> {
         self.advance_connection();
+        self.renew_contact();
+        self.backup_step();
         let result = match (&mut self.process, &self.in_flight) {
             (Process::Ready(link), Some(_)) => link.poll(),
             _ => None,

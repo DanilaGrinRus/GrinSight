@@ -296,3 +296,51 @@ async fn reply_wrap_exposes_only_recipient_and_binds_thread_and_sender() -> Resu
     assert!(unwrap_verified_sender(&Keys::generate(),&wrap).await.is_err());
     Ok(())
 }
+
+#[test]
+fn a_published_contact_carries_grinsight_and_its_own_tags() -> Result<(), Box<dyn std::error::Error>> {
+    let key = Keys::generate();
+    let person = Draft {
+        title: "Anna".into(), text: "Synthetic person".into(), category: Category::People,
+        price: None, location: Some("Berlin".into()), tags: vec!["design".into(), "tea".into()],
+    };
+    let event = listing::build(listing::Publication {
+        key:&key,identifier:"person",coordinate:BOARD,draft:&person,locale:"en",
+        created_at:NOW,published_at:NOW,sold:false,
+    }, &AtomicBool::new(false)).ok_or_else(err)?;
+    let tags: Vec<String> = event.tags.iter().map(Tag::as_slice)
+        .filter_map(|parts| match parts { [name, value, ..] if name == "t" => Some(value.clone()), _ => None }).collect();
+    for wanted in ["people", "grin", "grinsight", "design", "tea"] {
+        assert!(tags.iter().any(|tag| tag == wanted), "{wanted} in {tags:?}");
+    }
+    let read = listing::read(&event, BOARD, NOW.saturating_add(1)).ok_or_else(err)?;
+    assert!(!read.tags.iter().any(|tag| tag == "grinsight" || tag == "grin"));
+    assert!(read.tags.iter().any(|tag| tag == "design"));
+    // a listing is not a person: no #grinsight on it, and nobody may claim it by hand
+    let sale = read_listing(&key, "sale", NOW, false)?;
+    assert!(!sale.tags.iter().map(Tag::as_slice).any(|parts| parts.get(1).is_some_and(|v| v == "grinsight")));
+    let mut claimed = draft();
+    claimed.tags = vec!["grinsight".into()];
+    assert!(listing::build(listing::Publication {
+        key:&key,identifier:"claim",coordinate:BOARD,draft:&claimed,locale:"en",
+        created_at:NOW,published_at:NOW,sold:false,
+    }, &AtomicBool::new(false)).is_none());
+    Ok(())
+}
+
+#[test]
+fn a_copy_of_the_book_is_ours_only_with_its_author_and_d() -> Result<(), Box<dyn std::error::Error>> {
+    let keys = Keys::generate();
+    let other = Keys::generate();
+    let d = "0123456789abcdef0123456789abcdef";
+    let event = |by: &Keys, tags: Vec<Tag>, at: u64| EventBuilder::new(RECORD_KIND, "AQ==").tags(tags)
+        .custom_created_at(Timestamp::from_secs(at)).sign_with_keys(by);
+    let good = event(&keys, vec![Tag::parse(["d", d])?], NOW)?;
+    assert!(backup_event(&good, &keys.public_key(), d, NOW));
+    assert!(!backup_event(&event(&other, vec![Tag::parse(["d", d])?], NOW)?, &keys.public_key(), d, NOW));
+    assert!(!backup_event(&event(&keys, vec![Tag::parse(["d", "ffff"])?], NOW)?, &keys.public_key(), d, NOW));
+    assert!(!backup_event(&event(&keys, vec![Tag::parse(["d", d])?, Tag::parse(["t", "x"])?], NOW)?, &keys.public_key(), d, NOW));
+    assert!(!backup_event(&event(&keys, vec![Tag::parse(["d", d])?], NOW.saturating_add(3600))?, &keys.public_key(), d, NOW));
+    assert!(backup_d(d) && !backup_d("grinsight-book") && !backup_d(&d.to_uppercase()));
+    Ok(())
+}

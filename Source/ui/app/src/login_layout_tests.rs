@@ -547,3 +547,69 @@ fn glaux_settings_and_contact_delivery_work_with_tor_and_nostr_off() -> Result<(
     assert!(exists("By hand — I pass the Slatepack text on myself"));
     Ok(())
 }
+
+/// 0.5.2B: a word is typed into its cell letter by letter, and a space
+/// takes the cursor to the next cell: no click between the letters.
+#[test]
+fn the_word_cells_keep_the_cursor_while_typing() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("login_layout_tests::the_word_cells_keep_the_cursor_while_typing")? {
+        return Ok(());
+    }
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    crate::words::wire(&app);
+    app.set_page(3);
+    app.show()?;
+    window.set_size(PhysicalSize::new(1100, 900));
+    let paint = || {
+        slint::platform::update_timers_and_animations();
+        let mut frame = vec![PremultipliedRgbaColor::default(); 1100 * 900];
+        window.request_redraw();
+        window.draw_if_needed(|renderer| { renderer.render(&mut frame, 1100); });
+    };
+    paint();
+    let cell = |number: usize| {
+        ElementHandle::find_by_accessible_label(&app, &format!("Word No. {number}"))
+            .find(|field| field.accessible_role() == Some(AccessibleRole::TextInput))
+            .ok_or_else(|| TestFailure::new(format_args!("expected the cell of word {number}")))
+    };
+    let first = cell(1)?;
+    let at = first.absolute_position();
+    let size = first.size();
+    let middle = LogicalPosition::new(at.x + size.width / 2., at.y + size.height / 2.);
+    app.window().dispatch_event(WindowEvent::PointerPressed { position: middle, button: slint::platform::PointerEventButton::Left });
+    app.window().dispatch_event(WindowEvent::PointerReleased { position: middle, button: slint::platform::PointerEventButton::Left });
+    paint();
+    let mut seen = Vec::new();
+    for letter in "abandon ability".chars() {
+        let text = slint::SharedString::from(letter.to_string());
+        app.window().dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+        app.window().dispatch_event(WindowEvent::KeyReleased { text });
+        paint();
+        seen.push(format!("{}|{}", cell(1)?.accessible_value().unwrap_or_default(), cell(2)?.accessible_value().unwrap_or_default()));
+    }
+    // the same keys into an ordinary field, to tell the cells from the test's own keys
+    let field = ElementHandle::find_by_accessible_label(&app, "New password")
+        .find(|field| field.accessible_role() == Some(AccessibleRole::TextInput))
+        .ok_or_else(|| TestFailure::new("expected the password field"))?;
+    let fat = field.absolute_position();
+    let fsize = field.size();
+    let fmiddle = LogicalPosition::new(fat.x + fsize.width / 2., fat.y + fsize.height / 2.);
+    app.window().dispatch_event(WindowEvent::PointerPressed { position: fmiddle, button: slint::platform::PointerEventButton::Left });
+    app.window().dispatch_event(WindowEvent::PointerReleased { position: fmiddle, button: slint::platform::PointerEventButton::Left });
+    paint();
+    for letter in "xyz".chars() {
+        let text = slint::SharedString::from(letter.to_string());
+        app.window().dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+        app.window().dispatch_event(WindowEvent::KeyReleased { text });
+        paint();
+    }
+    let typed = field.accessible_value().unwrap_or_default().chars().count();
+    assert_eq!(seen.last().map(String::as_str), Some("abandon|ability"), "{seen:?} at {at:?} {size:?}; password field got {typed} at {fat:?}");
+    assert_eq!(cell(1)?.accessible_value().as_deref(), Some("abandon"));
+    assert_eq!(cell(2)?.accessible_value().as_deref(), Some("ability"));
+    app.hide()?;
+    Ok(())
+}

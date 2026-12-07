@@ -1,7 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, Back, Wallets, WalletSlot, Words, OpCancel } from "theme.slint";
 import { Card, Btn, Chip, Heading, Muted, Logo, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, MenuItem, GrinSign, BtnKind, Segmented, Segment, ToggleChip, OpCancelLine, CountBadge, Choice } from "parts.slint";
-import { ChatPage, ChatBox, ChatRead, ChatWindow, OpsPage, SecuritySheet, MessageKeySheet, PathLine, WalletPaths, WordsSheet, KeySheet, OwnSheet, TorSheet, ChatLine, OpLine, OperationGlyph, ContactCheckAction, ContactPhraseFeedback, ContactConfirmOffer } from "pages.slint";
+import { ChatPage, ChatBox, ChatRead, PayRequest, ChatWindow, OpsPage, SecuritySheet, MessageKeySheet, PathLine, WalletPaths, WordsSheet, KeySheet, OwnSheet, TorSheet, ChatLine, OpLine, OperationGlyph, ContactCheckAction, ContactPhraseFeedback, ContactConfirmOffer } from "pages.slint";
 import { NetworkTabs, AddressLine, CreatePage, RestorePage, SendSheet, SlateSheet, SignSheet, ReceiveSheet, IncomingSheet, InvoiceSheet, ReleaseSheet, ContactSheet, OutputsSheet, Sheet, TextBox, Field, QrView } from "flows.slint";
 import { ReleaseNews, ReleaseFlag, UpdatePhase, UpdateSheet, WalletActions, WalletReleaseLine } from "wallet-header.slint";
 import { WalletGuide, WalletGuideData } from "wallet-guide.slint";
@@ -21,7 +21,7 @@ import "../fonts/Inter-SemiBold.otf";
 import "../fonts/DejaVuSansMono.ttf";
 import "../fonts/DejaVuSansMono-Bold.ttf";
 
-export { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, ChatLine, OpLine, ChatWindow, ChatRead, ModulesApart, ReleaseNews, UpdatePhase, WalletGuideData }
+export { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, ChatLine, OpLine, ChatWindow, ChatRead, PayRequest, ModulesApart, ReleaseNews, UpdatePhase, WalletGuideData }
 export { ConnectionCheck, ConnectionStage, SetupStage }
 export { Wallets, WalletSlot, Words, OpCancel }
 export { ContactPayment }
@@ -344,6 +344,8 @@ component SettingsSheet inherits Sheet {
     callback add-book(string);
     property <bool> book-adding;
     property <string> book-text;
+    property <bool> backup-asking;
+    property <bool> backup-leaving;
     property <int> confirmation: 0;
     property <bool> available: root.file-action == 0 && !root.submitting && !root.search-submitting && root.confirmation == 0;
     in property <bool> show-payments;
@@ -622,6 +624,51 @@ component SettingsSheet inherits Sheet {
                     Btn { text: @tr("Cancel"); horizontal-stretch: 0; clicked => { root.book-adding = false; root.book-text = ""; } }
                 }
                 if root.book-note != "": Text { text: root.book-note; color: root.book-good ? Theme.accent : Theme.warn; font-size: 14px; wrap: word-wrap; }
+                // 0.5.2B: a sealed copy of the cards on Nostr, which the words bring back
+                if Marketplace.backup-available: Rectangle { height: 1px; background: Theme.line; }
+                if Marketplace.backup-available: HorizontalLayout {
+                    spacing: 8px;
+                    Heading { text: @tr("A copy on Nostr"); font-size: 14px; horizontal-stretch: 1; vertical-alignment: center; }
+                    ToggleChip {
+                        text: Marketplace.backup-on ? @tr("On") : @tr("Off");
+                        selected: Marketplace.backup-on;
+                        accessible-label: @tr("A copy on Nostr");
+                        clicked => {
+                            if Marketplace.backup-on { root.backup-leaving = true; root.backup-asking = false; } else { root.backup-asking = true; root.backup-leaving = false; }
+                        }
+                    }
+                }
+                if Marketplace.backup-available: Muted { text: @tr("A sealed copy of the contact cards on Nostr relays: after a restore from the words, they come back. No messages, no message key."); wrap: word-wrap; }
+                if Marketplace.backup-available && root.backup-asking: VerticalLayout {
+                    spacing: 8px;
+                    Muted { text: @tr("The copy is sealed with keys made from your words and goes through Tor. Relays see one key that now and then writes one sealed record of one size; they cannot read it. Whoever has your words can read it, as they can take your money."); wrap: word-wrap; }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Btn { kind: primary; text: @tr("Turn the copy on"); clicked => { root.backup-asking = false; Marketplace.backup("on", true); } }
+                        Btn { text: @tr("Cancel"); clicked => { root.backup-asking = false; } }
+                    }
+                }
+                if Marketplace.backup-available && root.backup-leaving: VerticalLayout {
+                    spacing: 8px;
+                    Muted { text: @tr("Turning the copy off replaces it on the relays with an empty one and asks them to delete it. The book on this device stays as it is."); wrap: word-wrap; }
+                    if Marketplace.backup-found > 0: Text { text: @tr("The copy holds contacts that are not in the book: they will be gone with it."); color: Theme.warn; font-size: 14px; wrap: word-wrap; }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Btn { kind: primary; text: @tr("Turn the copy off"); clicked => { root.backup-leaving = false; Marketplace.backup("off", true); } }
+                        Btn { text: @tr("Cancel"); clicked => { root.backup-leaving = false; } }
+                    }
+                }
+                if Marketplace.backup-available && Marketplace.backup-note != "": Muted { text: Marketplace.backup-note; wrap: word-wrap; }
+                if Marketplace.backup-available && Marketplace.backup-found > 0: HorizontalLayout {
+                    spacing: 8px;
+                    Muted { text: @tr("The copy holds contacts that are not in the book: {}.", Marketplace.backup-found); wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+                    Btn { kind: primary; text: @tr("Bring them back"); clicked => { Marketplace.backup("restore", false); } }
+                }
+                if Marketplace.backup-available: SettingsAction {
+                    label: @tr("Look for a copy on Nostr");
+                    explanation: @tr("After a restore from the words: the wallet asks the relays for the copy through Tor and offers what the book lacks. A contact removed from the book stays in the copy and can be offered again.");
+                    run => { Marketplace.backup("look", false); }
+                }
                 // what earlier versions left behind: shown only while it exists
                 if root.live && (root.checkpoint-has-waypoint || root.checkpoint-can-decline || root.checkpoint-can-retry): Rectangle { height: 1px; background: Theme.line; }
                 if root.live && root.available && root.checkpoint-has-waypoint: SettingsAction {
@@ -2886,11 +2933,11 @@ component ConversationCard inherits Card {
                         padding: 6px;
                         MenuItem { sign: Icons.send; text: @tr("Send GRIN to the contact"); clicked => { root.pay(root.picked); } }
                         MenuItem { sign: Icons.ask; text: @tr("Ask for GRIN"); clicked => { InvoiceFor.name = root.chat-name; InvoiceFor.choose-current(); root.open(4); } }
-                        if root.current.phrase != 1: MenuItem { sign: Icons.shield; text: @tr("Compare the check code"); clicked => { menu.close(); root.compare(root.picked); } }
+                        if root.current.phrase != 1: MenuItem { sign: Icons.shield; text: @tr("Compare the check code"); clicked => { root.compare(root.picked); menu.close(); } }
                         MenuItem { sign: Icons.edit; text: @tr("Change the contact's details"); clicked => { root.edit(root.picked); } }
-                        if Glaux.available: MenuItem { sign: Icons.relay; text: @tr("Direct channel…"); clicked => { menu.close(); Glaux.channel-open(); } }
+                        if Glaux.available: MenuItem { sign: Icons.relay; text: @tr("Direct channel…"); clicked => { Glaux.channel-open(); menu.close(); } }
                         Rectangle { height: 1px; background: Theme.line; }
-                        MenuItem { sign: Icons.close; text: @tr("Clear the conversation…"); clicked => { menu.close(); root.ask-clear(root.picked); } }
+                        MenuItem { sign: Icons.close; text: @tr("Clear the conversation…"); clicked => { root.ask-clear(root.picked); menu.close(); } }
                         MenuItem { sign: Icons.trash; text: @tr("Delete the contact…"); danger: true; clicked => { root.ask-remove(root.picked); } }
                     }
                 }
@@ -3167,6 +3214,13 @@ component ContactsSheet inherits Sheet {
     property <string> search;
     title: @tr("All contacts");
     card-width: 620px;
+    // 0.5.2B: people of the address book who changed their name there
+    for u in Marketplace.contact-updates: HorizontalLayout {
+        spacing: 8px;
+        Muted { text: @tr("{} is now called “{}” on the board", u.name, u.now); wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+        Btn { size: S; text: @tr("Use the new name"); clicked => { Marketplace.contact-update(u.key, true); } }
+        Btn { size: S; kind: BtnKind.text; text: @tr("Keep"); clicked => { Marketplace.contact-update(u.key, false); } }
+    }
     if root.contacts.length == 0: Muted { text: @tr("No contacts yet"); }
     if root.contacts.length > 0: Field {
         label: @tr("Find a contact");
@@ -3682,6 +3736,8 @@ component IncomingRow inherits Rectangle {
 component IncomingBox inherits Card {
     in property <[Waiting]> waiting;
     in property <[ContactPayment]> payments;
+    // 0.5.2B: payments shown as cards with their steps under the block
+    in property <int> shown-below;
     in property <string> note;
     callback act(int, bool);
     callback all();
@@ -3696,7 +3752,7 @@ component IncomingBox inherits Card {
         HorizontalLayout {
             spacing: 8px;
             min-height: 28px;
-            VerticalLayout { alignment: center; horizontal-stretch: 1; Heading { text: @tr("Incoming payments"); font-size: 16px; } }
+            VerticalLayout { alignment: center; horizontal-stretch: 1; Heading { text: @tr("Notifications"); font-size: 16px; } }
             if root.waiting.length > 0: VerticalLayout { alignment: center; Chip { text: root.waiting.length; fg: #141000; fill: Theme.warn; height: 22px; } }
             if root.total > 3: incoming-all := Btn { size: S; kind: text; text: @tr("All ({})", root.total); clicked => { root.all(); } }
         }
@@ -3704,8 +3760,8 @@ component IncomingBox inherits Card {
         // room for three rows, whether or not they are there
         Rectangle {
             height: 3 * 44px + 2 * 4px;
-            if root.total == 0: Muted {
-                text: @tr("Nothing incoming. Payments from contacts and requests to accept a payment appear here.");
+            if root.total == 0 && root.shown-below == 0: Muted {
+                text: @tr("No notifications. Payments from contacts and their steps, requests for payment and replies to listings appear here.");
                 font-size: 13px;
                 wrap: word-wrap;
                 horizontal-alignment: center;
@@ -4504,10 +4560,19 @@ component Dashboard inherits Rectangle {
                             // (the older looks keep it for when something comes in)
                             if Theme.instrument || root.waiting.length + root.contact-payments.length > 0: waiting-actions := IncomingBox {
                                 waiting: root.waiting;
-                                payments: root.contact-payments;
+                                // 0.5.2B: a payment to or from a contact shows its steps in a card of its own below
+                                payments: Theme.instrument ? [] : root.contact-payments;
+                                shown-below: Theme.instrument ? root.contact-payments.length : 0;
                                 note: root.wait-note;
                                 act(i, yes) => { root.act(i, yes); }
                                 all => { root.incoming-all(); }
+                            }
+                            if Theme.instrument: VerticalLayout {
+                                spacing: 8px;
+                                for payment in root.contact-payments: ContactPaymentCard {
+                                    payment: payment;
+                                    action(op, which) => { root.contact-payment-action(op, which); }
+                                }
                             }
                             if root.signed-notice != "" && root.wait-note == "": Muted { text: root.signed-notice; wrap: word-wrap; }
                             // 0.4.9A Прибор: chat, board, exchange and swaps in one block,
@@ -5833,9 +5898,9 @@ export component App inherits Window {
         if (root.page == 1 || root.page == 4) && root.sheet == 18: GlauxSheet { close => { root.sheet = 0; } }
         // 0.5.2: a direct channel offered from a conversation, and one offered to the owner
         if root.page == 1 && root.sheet == 0 && root.incoming-open: Sheet {
-            title: @tr("Incoming payments");
+            title: @tr("Notifications");
             close => { root.incoming-open = false; }
-            if root.waiting.length == 0 && root.contact-payments.length == 0: Muted { text: @tr("Nothing incoming. Payments from contacts and requests to accept a payment appear here."); wrap: word-wrap; }
+            if root.waiting.length == 0 && root.contact-payments.length == 0: Muted { text: @tr("No notifications. Payments from contacts and their steps, requests for payment and replies to listings appear here."); wrap: word-wrap; }
             if root.waiting.length > 0: WaitCard {
                 waiting: root.waiting;
                 note: root.wait-note;

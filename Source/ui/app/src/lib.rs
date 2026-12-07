@@ -125,9 +125,9 @@ fn fill_sample_sheets(app: &App) {
         when: when.into(),
         state: state.into(),
         warn,
-        kind: 0,
+        kind: 0, link: Default::default(),
     };
-    let mark = |kind: i32, text: &str, state: &str| ChatLine { mine: true, text: text.into(), when: SharedString::new(), state: state.into(), warn: false, kind };
+    let mark = |kind: i32, text: &str, state: &str| ChatLine { mine: true, text: text.into(), when: SharedString::new(), state: state.into(), warn: false, kind, link: Default::default() };
     app.set_chat_lines(model(vec![
         mark(2, tr("Today", "Сегодня"), ""),
         line(false, tr("Hi! Can you send 0.5 for lunch?\nhttps://example.com — a link is shown as text only", "Привет! Скинешь 0.5 за обед?\nhttps://example.com — ссылка только текстом"), tr("2 h ago", "2 ч назад"), "", false),
@@ -720,7 +720,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
 /// The scripts that pack the Windows installer, the APK and the Linux and
 /// macOS packages read it here, so the window and the package it came in
 /// cannot name different versions.
-pub const APP_VERSION: &str = "0.5.2A";
+pub const APP_VERSION: &str = "0.5.2B";
 
 /// Shows the synchronisation block and the troubles of this session.
 pub(crate) fn show_sync(app: &App, facts: &sync::Facts, journal: &sync::Journal) {
@@ -890,7 +890,7 @@ fn sample_journal() -> sync::Journal {
 }
 
 /// A made-up address of the right form, for the sample screens only.
-const SAMPLE_ADDRESS: &str = "grin16ftxnj66xzq76xgk2958h5jy0qjgmwafcchw2ujts6thug24msxj6pathw";
+pub(crate) const SAMPLE_ADDRESS: &str = "grin16ftxnj66xzq76xgk2958h5jy0qjgmwafcchw2ujts6thug24msxj6pathw";
 
 fn name(text: &str) -> SharedString {
     foreign_line(text, NAME_CHARS).text.into()
@@ -1950,9 +1950,9 @@ mod snapshot {
                     glaux.set_offer_invite("".into());
                     let lines = app.get_chat_lines();
                     app.set_chat_lines(model(vec![
-                        ui::ChatLine { mine: false, text: tr("Shall we connect directly?", "Соединимся напрямую?").into(), when: "18:02".into(), state: "".into(), warn: false, kind: 0 },
-                        ui::ChatLine { mine: false, text: "glaux4:sample".into(), when: "18:03".into(), state: "".into(), warn: false, kind: 3 },
-                        ui::ChatLine { mine: true, text: "glaux4:sample".into(), when: "18:04".into(), state: tr("Relay accepted the message", "Релей принял сообщение").into(), warn: false, kind: 3 },
+                        ui::ChatLine { mine: false, text: tr("Shall we connect directly?", "Соединимся напрямую?").into(), when: "18:02".into(), state: "".into(), warn: false, kind: 0, link: Default::default() },
+                        ui::ChatLine { mine: false, text: "glaux4:sample".into(), when: "18:03".into(), state: "".into(), warn: false, kind: 3, link: Default::default() },
+                        ui::ChatLine { mine: true, text: "glaux4:sample".into(), when: "18:04".into(), state: tr("Relay accepted the message", "Релей принял сообщение").into(), warn: false, kind: 3, link: Default::default() },
                     ]));
                     app.set_page(4);
                     shot("direct-chat")?;
@@ -2412,7 +2412,7 @@ mod snapshot {
             if long_message {
                 let long = "242".repeat(100);
                 let message = |text: String| ChatLine {
-                    mine: true, text: text.into(), when: "12:00".into(), state: SharedString::new(), warn: false, kind: 0,
+                    mine: true, text: text.into(), when: "12:00".into(), state: SharedString::new(), warn: false, kind: 0, link: Default::default(),
                 };
                 let mut example = contacts;
                 if let Some(contact) = example.first_mut() { contact.name = long.clone().into(); }
