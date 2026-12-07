@@ -7015,3 +7015,15 @@ msgstr "您的信息收到的回复：{}"
 
 msgid "No new replies to your listings"
 msgstr "您的信息没有新回复"
+
+msgid "Your contact is found by #grinsight, and by the hashtags you add: a city, what you do."
+msgstr "别人可以通过 #grinsight 以及您添加的话题标签（城市、职业）找到您的联系方式。"
+
+msgid "{} is now called “{}” on the board"
+msgstr "{} 在公告板上的名字现在是“{}”"
+
+msgid "Use the new name"
+msgstr "使用新名字"
+
+msgid "Keep"
+msgstr "保留"

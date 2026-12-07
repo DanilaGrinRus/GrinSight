@@ -7015,3 +7015,15 @@ msgstr "あなたの出品への返信: {}"
 
 msgid "No new replies to your listings"
 msgstr "出品への新しい返信はありません"
+
+msgid "Your contact is found by #grinsight, and by the hashtags you add: a city, what you do."
+msgstr "あなたの連絡先は #grinsight と、追加したハッシュタグ（街、仕事など）で見つかります。"
+
+msgid "{} is now called “{}” on the board"
+msgstr "{} は掲示板で「{}」という名前になりました"
+
+msgid "Use the new name"
+msgstr "新しい名前を使う"
+
+msgid "Keep"
+msgstr "そのまま"

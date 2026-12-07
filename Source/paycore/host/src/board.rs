@@ -29,6 +29,10 @@ const INBOX_POLL: Duration = Duration::from_secs(8);
 const FEED_POLL: Duration = Duration::from_secs(45);
 const RESTART: Duration = Duration::from_secs(10);
 const DOMAIN: &[u8] = b"GrinSight classifieds v1";
+/// 0.5.2B: an own contact is renewed when it has less than this left.
+const RENEW_AHEAD: u64 = 3 * 24 * 3600;
+/// 0.5.2B: and tried at most this often, whatever the answer was.
+const RENEW_EVERY: Duration = Duration::from_secs(3600);
 
 #[derive(Clone, Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -41,7 +45,24 @@ struct Saved {
     own: BTreeMap<String, Own>,
     favorites: BTreeMap<String, Favorite>,
     hidden: BTreeSet<String>,
+    /// 0.5.2B: contacts taken from a person of the address book, by the key
+    /// of the contact. Not written while empty: a file without it reads as before.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    links: BTreeMap<String, Link>,
 }
+
+/// 0.5.2B: the person of the address book a contact came from, and the name
+/// last offered from there, so that a refused name is not offered again.
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Link {
+    listing: String,
+    #[serde(default)]
+    offered: String,
+}
+
+/// 0.5.2B: the most contacts followed on the board.
+const MAX_LINKS: usize = 200;
 
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -182,6 +203,26 @@ pub(super) struct Service {
     next_inbox: Instant,
     last_background_was_inbox: bool,
     diag: Diag,
+    next_renew: Instant,
+}
+
+/// 0.5.2B: the own published contact that has less than three days left:
+/// not withdrawn, sent once already, not waiting for a publication.
+fn renewal_due(own: &BTreeMap<String, Own>, time: u64) -> Option<String> {
+    own.iter().find(|(_, entry)| entry.draft.category == fly_paycore_board_pipe::Category::People
+        && !entry.archived && !entry.publication_pending && !entry.view.event_id.is_empty()
+        && entry.view.expires_at.saturating_sub(time) < RENEW_AHEAD)
+        .map(|(id, _)| id.clone())
+}
+
+/// 0.5.2B: the contacts of the wallet by key: the name and the address.
+fn contact_names(list: &Value) -> BTreeMap<String, (String, Option<String>)> {
+    list.get("contacts").and_then(Value::as_array).into_iter().flatten().filter_map(|contact| {
+        let key = contact.get("key").and_then(Value::as_str)?;
+        let name = contact.get("name").and_then(Value::as_str).unwrap_or_default();
+        let address = contact.get("address").and_then(Value::as_str).filter(|a| !a.is_empty()).map(str::to_owned);
+        Some((key.to_owned(), (name.to_owned(), address)))
+    }).collect()
 }
 
 pub(super) fn directory(profile: &Path, instance: &[u8; 16]) -> PathBuf {
@@ -309,7 +350,7 @@ impl Service {
             in_flight: None, queued: None, pending_done: VecDeque::new(), activity: None,
             feed: [Vec::new(), Vec::new()], feed_read: [None; 2], next_feed: [time; 2], wanted_feed: [false; 2],
             page: None, selected_scope: false, inbox_cursors: [0; 3], inbox_slot: 0, next_inbox: time,
-            last_background_was_inbox: false, diag: Diag::default(),
+            last_background_was_inbox: false, diag: Diag::default(), next_renew: time,
         }
     }
 
@@ -803,6 +844,8 @@ impl Service {
         };
         let selectable = |message: &&mut Chat| message.incoming && message.id == message_id
             && message.kind != MessageKind::Text && kind.is_none_or(|kind| message.kind == kind);
+        let person = self.saved.favorites.get(id)
+            .is_some_and(|item| item.view.category == Some(fly_paycore_board_pipe::Category::People));
         let mut saved = self.saved.clone();
         let message = if let Some(own) = saved.own.get_mut(id) {
             own.threads.iter_mut().filter(|(key, _)| thread.is_none_or(|thread| thread == *key))
@@ -821,8 +864,53 @@ impl Service {
             through_bridge(bridge, "host.glaux.add", json!({"invite":message.text,"name":name,"endpoint":endpoint}))
         } else { Ok(json!({})) }?;
         message.reviewed = true;
+        if person && kind == Some(MessageKind::ContactCard) {
+            if let Some(key) = result.get("key").and_then(Value::as_str).filter(|key| hash_bytes(key).is_some()) {
+                if saved.links.len() < MAX_LINKS || saved.links.contains_key(key) {
+                    saved.links.insert(key.to_owned(), Link { listing: id.to_owned(), offered: String::new() });
+                }
+            }
+        }
         self.store(saved)?;
         Ok(result)
+    }
+
+    /// 0.5.2B: the names the linked people now have on the board, where they
+    /// differ from the contact's and were not refused before.
+    fn contact_updates(&self, bridge: &mut HostBridge) -> Result<Value, HostFail> {
+        if self.saved.links.is_empty() { return Ok(json!({"updates":[]})); }
+        let names = contact_names(&through_bridge(bridge, "paycore.contacts.list", json!({}))?);
+        let fresh = |listing: &str| self.feed.iter().flatten()
+            .find(|item| item.id == listing && item.category == Some(fly_paycore_board_pipe::Category::People));
+        let updates: Vec<_> = self.saved.links.iter().filter_map(|(key, link)| {
+            let (name, _) = names.get(key)?;
+            let now = &fresh(&link.listing)?.title;
+            (now != name && *now != link.offered && !now.trim().is_empty())
+                .then(|| json!({"key":key, "name":name, "now":now}))
+        }).collect();
+        Ok(json!({"updates":updates}))
+    }
+
+    /// 0.5.2B: the owner's answer to a name offered from the board: the new
+    /// name goes to the contact, or is not offered again.
+    fn contact_update(&mut self, bridge: &mut HostBridge, params: &Value) -> Result<Value, HostFail> {
+        let key = text(params, "key")?.to_owned();
+        let accept = field(params, "accept").ok_or_else(|| bad_params("accept"))?;
+        let link = self.saved.links.get(&key).ok_or_else(|| bad_params("key"))?;
+        let now = self.feed.iter().flatten()
+            .find(|item| item.id == link.listing && item.category == Some(fly_paycore_board_pipe::Category::People))
+            .map(|item| item.title.clone()).ok_or_else(|| bad_params("listing"))?;
+        if accept {
+            let names = contact_names(&through_bridge(bridge, "paycore.contacts.list", json!({}))?);
+            let (_, address) = names.get(&key).ok_or_else(|| bad_params("key"))?;
+            let mut change = json!({"key":key, "name":now});
+            if let (Some(address), Some(map)) = (address, change.as_object_mut()) { map.insert("address".into(), json!(address)); }
+            through_bridge(bridge, "paycore.contacts.set", change)?;
+        }
+        let mut saved = self.saved.clone();
+        if let Some(link) = saved.links.get_mut(&key) { link.offered = now; }
+        self.store(saved)?;
+        Ok(json!({}))
     }
 
     pub(super) fn call(&mut self, bridge: &mut HostBridge, method: &str, params: Value) -> Result<Value, HostFail> {
@@ -854,6 +942,8 @@ impl Service {
                 Ok(json!({}))
             }
             "forget" if self.saved.enabled => self.forget(&params),
+            "contact_updates" if self.saved.enabled => self.contact_updates(bridge),
+            "contact_update" if self.saved.enabled => self.contact_update(bridge, &params),
             "notifications" if self.saved.enabled => {
                 let mut saved = self.saved.clone();
                 let own = saved.own.get_mut(text(&params, "id")?).ok_or_else(|| bad_params("listing"))?;
@@ -1068,8 +1158,24 @@ impl Service {
         None
     }
 
+    /// 0.5.2B: the owner's published contact lives 30 days like a listing;
+    /// the wallet renews it before then, through Tor only: going direct
+    /// needs the owner's word each time.
+    fn renew_contact(&mut self) {
+        let time = Instant::now();
+        if time < self.next_renew || !matches!(self.process, Process::Ready(_)) || self.queued.is_some()
+            || self.in_flight.is_some() || self.activity.as_ref().is_some_and(|work| work.state == "working")
+            || !matches!(self.active_config.as_ref().map(|config| &config.route), Some(Route::Tor { .. })) {
+            return;
+        }
+        let Some(id) = renewal_due(&self.saved.own, now()) else { return };
+        self.next_renew = time.checked_add(RENEW_EVERY).unwrap_or(time);
+        let _ = self.queue_edit("extend", id, false);
+    }
+
     pub(super) fn poll(&mut self) -> Vec<String> {
         self.advance_connection();
+        self.renew_contact();
         let result = match (&mut self.process, &self.in_flight) {
             (Process::Ready(link), Some(_)) => link.poll(),
             _ => None,

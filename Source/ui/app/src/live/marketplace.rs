@@ -117,8 +117,9 @@ fn listing(value: &Value) -> Option<Listing> {
     let mut search = format!("{title} {description} {place}");
     let tags = value.get("tags").and_then(Value::as_array);
     for tag in tags.into_iter().flatten().take(8).filter_map(Value::as_str) {
-        search.push(' ');
-        search.push_str(&foreign_line(tag, 32).text);
+        let tag = foreign_line(tag, 32).text;
+        // 0.5.2B: found by "design" and by "#design" alike
+        search.push_str(&format!(" {tag} #{tag}"));
     }
     let price = parse_amount(field(value, "price"))
         .ok()
@@ -456,7 +457,49 @@ fn load_feed(app: &App) {
                     }
                     m.set_feed(model(feed));
                 }
+                load_contact_updates(&app);
             }
+        },
+    );
+}
+
+/// 0.5.2B: the new names of people the owner took as contacts from the
+/// address book; asked after the feed, which holds the people as they are now.
+fn load_contact_updates(app: &App) {
+    let Some(c) = client() else { return };
+    if !app.global::<Marketplace>().get_board_enabled() {
+        return;
+    }
+    spawn(
+        app,
+        move || c.call("host.board.contact_updates", json!({}), QUICK),
+        |app, reply| {
+            let rows: Vec<crate::ui::ContactUpdate> = reply.ok().as_ref()
+                .and_then(|value| value.get("updates")).and_then(Value::as_array).into_iter().flatten()
+                .filter_map(|row| {
+                    let key = field(row, "key");
+                    (key.len() == 64 && key.bytes().all(|b| b.is_ascii_hexdigit())).then(|| crate::ui::ContactUpdate {
+                        key: key.into(),
+                        name: foreign_line(field(row, "name"), 40).text.into(),
+                        now: foreign_line(field(row, "now"), 120).text.into(),
+                    })
+                })
+                .take(20)
+                .collect();
+            app.global::<Marketplace>().set_contact_updates(model(rows));
+        },
+    );
+}
+
+fn contact_update(app: &App, key: &str, accept: bool) {
+    let Some(c) = client() else { return };
+    let params = json!({ "key": key, "accept": accept });
+    spawn(
+        app,
+        move || c.call("host.board.contact_update", params, QUICK),
+        |app, _| {
+            super::refresh(app);
+            load_contact_updates(app);
         },
     );
 }
@@ -1577,7 +1620,7 @@ struct Draft<'a> {
 fn canonical_tag(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
     let tag = trimmed.strip_prefix('#').unwrap_or(trimmed).to_lowercase();
-    (valid_listing_tag(&tag) && tag != "grin" && category(&tag).is_none()).then_some(tag)
+    (valid_listing_tag(&tag) && tag != "grin" && tag != "grinsight" && category(&tag).is_none()).then_some(tag)
 }
 
 fn tag_values(tags: &str) -> impl Iterator<Item = &str> {
@@ -2187,6 +2230,12 @@ pub(super) fn wire(app: &App) {
             board_call(&app, "host.board.publish", params, true);
         } else {
             m.set_board_error("invalid_listing".into());
+        }
+    });
+    let weak = app.as_weak();
+    m.on_contact_update(move |key, accept| {
+        if let Some(app) = weak.upgrade() {
+            contact_update(&app, &key, accept);
         }
     });
     let weak = app.as_weak();

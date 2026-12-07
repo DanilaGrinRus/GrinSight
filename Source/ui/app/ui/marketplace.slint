@@ -21,6 +21,13 @@ export struct Listing {
     unseen: int,
 }
 
+// 0.5.2B: a person of the address book who now has another name there
+export struct ContactUpdate {
+    key: string,
+    name: string,
+    now: string,
+}
+
 export struct BoardMessage {
     id: string,
     delivery: string,
@@ -319,6 +326,9 @@ export global Marketplace {
     pure callback char-count(string) -> int;
     pure callback body-limit(string) -> int;
     callback board-action(string, string, bool);
+    // 0.5.2B: new names of linked people, and the answer to one
+    in-out property <[ContactUpdate]> contact-updates;
+    callback contact-update(string, bool);
     callback thread-open(string, string);
     callback thread-choose(int);
     callback edit-reply(string);
@@ -1187,7 +1197,7 @@ export component BoardCompose inherits Sheet {
         && root.tag-entry == "" && (!root.direct || root.confirmed);
     footer-action => {
         Marketplace.publish(root.listing-title, root.description, root.category,
-            root.negotiable || root.person ? "" : root.price, root.place, root.person ? "" : root.tags, root.notifications, root.direct && root.confirmed);
+            root.negotiable || root.person ? "" : root.price, root.place, root.tags, root.notifications, root.direct && root.confirmed);
         root.confirmed = false;
     }
     if Marketplace.publish-state == "working": VerticalLayout {
@@ -1258,8 +1268,10 @@ export component BoardCompose inherits Sheet {
         }
         PlacePicker { place <=> root.place; }
         if root.place-tag == "" && root.place != "": MarketText { text: @tr("Use a listed place or one short tag without spaces."); color: Theme.warn; font-size: 13px; }
-        if !root.person: VerticalLayout {
+        // 0.5.2B: a person gets #grinsight by itself and up to five of their own
+        VerticalLayout {
             spacing: 4px;
+            if root.person: MarketText { text: @tr("Your contact is found by #grinsight, and by the hashtags you add: a city, what you do."); color: Theme.muted; font-size: 12px; }
             HorizontalLayout {
                 MarketText { text: @tr("Your own hashtags"); color: Theme.muted; font-size: 12px; font-weight: 600; horizontal-stretch: 1; }
                 MarketText { text: @tr("{} of 5", root.tag-items.length); color: Theme.muted; font-size: 12px; horizontal-stretch: 0; }

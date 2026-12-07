@@ -3130,6 +3130,13 @@ component ContactsSheet inherits Sheet {
     property <string> search;
     title: @tr("All contacts");
     card-width: 620px;
+    // 0.5.2B: people of the address book who changed their name there
+    for u in Marketplace.contact-updates: HorizontalLayout {
+        spacing: 8px;
+        Muted { text: @tr("{} is now called “{}” on the board", u.name, u.now); wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+        Btn { size: S; text: @tr("Use the new name"); clicked => { Marketplace.contact-update(u.key, true); } }
+        Btn { size: S; kind: BtnKind.text; text: @tr("Keep"); clicked => { Marketplace.contact-update(u.key, false); } }
+    }
     if root.contacts.length == 0: Muted { text: @tr("No contacts yet"); }
     if root.contacts.length > 0: Field {
         label: @tr("Find a contact");

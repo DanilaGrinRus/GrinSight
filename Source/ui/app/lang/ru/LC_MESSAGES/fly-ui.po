@@ -3599,3 +3599,15 @@ msgstr "Отклики на ваши объявления: {}"
 
 msgid "No new replies to your listings"
 msgstr "Новых откликов на объявления нет"
+
+msgid "Your contact is found by #grinsight, and by the hashtags you add: a city, what you do."
+msgstr "Ваш контакт находят по #grinsight и по хештегам, которые вы добавите: город, чем вы занимаетесь."
+
+msgid "{} is now called “{}” on the board"
+msgstr "{} теперь называется на доске «{}»"
+
+msgid "Use the new name"
+msgstr "Взять новое имя"
+
+msgid "Keep"
+msgstr "Оставить"

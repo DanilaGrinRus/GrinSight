@@ -15,6 +15,9 @@ const MAX_TITLE: usize = 120;
 const MAX_TEXT: usize = MAX_LISTING_TEXT;
 const MAX_TAGS: usize = 16;
 const CLOCK_GRACE: u64 = 3600;
+/// 0.5.2B: every published contact carries this tag, so that the people
+/// of GrinSight can be found by it, here and in other Nostr programs.
+pub(crate) const PEOPLE_TAG: &str = "grinsight";
 
 pub(crate) fn display(raw: &str, max: usize) -> String {
     raw.chars()
@@ -65,7 +68,7 @@ pub(crate) fn build(input: Publication<'_>, cancelled: &AtomicBool) -> Option<Ev
     if !is_identifier(identifier) || draft.title.is_empty() || draft.title.chars().count() > MAX_TITLE
         || draft.text.is_empty() || draft.text.chars().count() > MAX_TEXT || draft.tags.len() > 5
         || draft.price.as_ref().is_some_and(|price| !valid_price(price))
-        || draft.tags.iter().any(|tag| !valid_listing_tag(tag) || category(tag).is_some() || tag == "grin")
+        || draft.tags.iter().any(|tag| !valid_listing_tag(tag) || category(tag).is_some() || tag == "grin" || tag == PEOPLE_TAG)
         || has_wallet_reference(&draft.title) || has_wallet_reference(&draft.text)
     {
         return None;
@@ -88,6 +91,9 @@ pub(crate) fn build(input: Publication<'_>, cancelled: &AtomicBool) -> Option<Ev
     push("a", coordinate);
     push("t", draft.category.tag());
     push("t", "grin");
+    if draft.category == Category::People {
+        push("t", PEOPLE_TAG);
+    }
     if let Some(location) = draft.location.as_deref().filter(|s| !s.trim().is_empty()) {
         let safe = oneline(location, MAX_TITLE);
         if has_wallet_reference(&safe) || location.chars().count() > MAX_TITLE {
@@ -167,7 +173,7 @@ pub(crate) fn read(event: &Event, coordinate: &str, now: u64) -> Option<Listing>
         _ => return None,
     };
     let cat = tags.iter().find_map(|tag| category(tag));
-    tags.retain(|tag| *tag != "grin");
+    tags.retain(|tag| *tag != "grin" && *tag != PEOPLE_TAG);
     let author = event.pubkey.to_hex();
     let id_hash = Sha256::digest(serde_json::to_vec(&[author.as_str(), id]).ok()?);
     let location = value(event, "location").map(|raw| oneline(raw, MAX_TITLE));

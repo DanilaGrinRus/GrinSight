@@ -7015,3 +7015,15 @@ msgstr "Réponses à vos annonces : {}"
 
 msgid "No new replies to your listings"
 msgstr "Aucune nouvelle réponse à vos annonces"
+
+msgid "Your contact is found by #grinsight, and by the hashtags you add: a city, what you do."
+msgstr "Votre contact se trouve par #grinsight et par les hashtags que vous ajoutez : une ville, ce que vous faites."
+
+msgid "{} is now called “{}” on the board"
+msgstr "{} s’appelle maintenant « {} » sur le tableau"
+
+msgid "Use the new name"
+msgstr "Prendre le nouveau nom"
+
+msgid "Keep"
+msgstr "Garder"
