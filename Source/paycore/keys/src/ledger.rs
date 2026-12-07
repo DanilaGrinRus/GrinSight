@@ -25,6 +25,25 @@ pub const MAX_BRANCHES: usize = 4096;
 /// Branch count from which [`PathLedger::branch_budget_exceeded`] reports true
 /// (Level 5: collision risk budget of k <= 100 branches per seed).
 pub const BRANCH_BUDGET: usize = 100;
+/// New branches are never drawn below this value. Sequential legacy keys
+/// `m/a/0/n` live in this range, and the key `m/a/0/B` of a legacy index `B`
+/// is also the parent of branch `B`: keeping the two apart keeps every
+/// branch parent from being a key grin-wallet may hand out for a coin.
+pub const LEGACY_RESERVED: u32 = 0x1_0000;
+
+/// Why a path may not be handed out now.
+#[derive(Debug, PartialEq, Eq)]
+pub enum IssueRefused {
+    /// Legacy paths `m/a/0/n` are only recognised and spent, never handed out.
+    Legacy,
+    /// The legacy index equals a branch this journal opened: that key is the
+    /// parent of the branch.
+    LegacyIsBranchParent,
+    /// A branch path that is not the next one of the current branch.
+    NotNext,
+    /// A path of another account.
+    OtherAccount,
+}
 
 /// Why the ledger refused.
 #[derive(Debug)]
@@ -87,6 +106,38 @@ impl BranchState {
             return None;
         }
         Some((branch, self.next_index))
+    }
+
+    /// Check that `path` may be handed out now by a journal of `account`.
+    ///
+    /// A branch path must be the next one of the current branch; a stateless
+    /// path is always new; a legacy path is never handed out.
+    pub fn check_issue(&self, account: u32, path: &KeyPath) -> Result<(), IssueRefused> {
+        if path.account() != account {
+            return Err(IssueRefused::OtherAccount);
+        }
+        match *path {
+            KeyPath::Branch { branch, index, .. } => {
+                if self.peek() == Some((branch, index)) {
+                    Ok(())
+                } else {
+                    Err(IssueRefused::NotNext)
+                }
+            }
+            KeyPath::Stateless { .. } => Ok(()),
+            KeyPath::Legacy { .. } => Err(IssueRefused::Legacy),
+        }
+    }
+
+    /// The rule a legacy index would have to pass if handing out legacy paths
+    /// were ever allowed again: it must not equal a branch this journal
+    /// opened. [`BranchState::check_issue`] refuses every legacy path today.
+    pub fn check_legacy_index(&self, index: u32) -> Result<(), IssueRefused> {
+        if self.branches.contains(&index) {
+            Err(IssueRefused::LegacyIsBranchParent)
+        } else {
+            Ok(())
+        }
     }
 
     /// A random branch identifier this journal has not used.
@@ -230,14 +281,14 @@ pub struct PathLedger<D: Dir, G: Guard> {
 }
 
 fn random_branch(taken: &[u32]) -> Result<u32, LedgerError> {
-    // 32 bits from the operating system; a value this journal already used is
-    // drawn again. Sixteen consecutive repeats do not happen with a working
-    // generator.
+    // 32 bits from the operating system; a value this journal already used,
+    // or one in the legacy range, is drawn again. Sixteen consecutive repeats
+    // do not happen with a working generator, and there is no fallback.
     for _ in 0..16 {
         let mut b = [0u8; 4];
         getrandom::getrandom(&mut b).map_err(|_| LedgerError::Rng)?;
         let v = u32::from_le_bytes(b);
-        if !taken.contains(&v) {
+        if v >= LEGACY_RESERVED && !taken.contains(&v) {
             return Ok(v);
         }
     }

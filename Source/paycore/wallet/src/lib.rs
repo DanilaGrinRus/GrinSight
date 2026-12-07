@@ -540,6 +540,19 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         Ok(sealed)
     }
 
+    /// K7: the `(branch, index)` the next output key gets, checked against
+    /// the issuing rules of the key ledger: the next index of the current
+    /// branch, never a legacy path `m/a/0/n`.
+    fn next_branch_path(&self) -> Result<(u32, u32), CoreError> {
+        let (branch, index) = self.st.branch.peek().ok_or(CoreError::Refused("branch exhausted"))?;
+        let path = KeyPath::Branch { account: self.st.account, branch, index };
+        self.st
+            .branch
+            .check_issue(self.st.account, &path)
+            .map_err(|_| CoreError::Refused("this key path may not be handed out"))?;
+        Ok((branch, index))
+    }
+
     /// Commit an event that unlocks nothing, then apply it.
     fn commit_plain(&mut self, ev: Event) -> Result<(), CoreError> {
         let began = std::time::Instant::now();
@@ -1589,11 +1602,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
                 }
             }
         }
-        let (branch, index) = self
-            .st
-            .branch
-            .peek()
-            .ok_or(CoreError::Refused("branch exhausted"))?;
+        let (branch, index) = self.next_branch_path()?;
         let change_path = KeyPath::Branch {
             account: self.st.account,
             branch,
@@ -2177,11 +2186,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         let picked = self
             .st
             .select_inputs_fixed_fee(rec.amount, rec.fee, self.maturity)?;
-        let (branch, index) = self
-            .st
-            .branch
-            .peek()
-            .ok_or(CoreError::Refused("branch exhausted"))?;
+        let (branch, index) = self.next_branch_path()?;
         let change = if picked.change > 0 {
             let id = KeyPath::Branch {
                 account: self.st.account,
@@ -2301,11 +2306,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         if self.st.open_drafts() >= MAX_OPEN_DRAFTS {
             return Err(CoreError::Refused("too many open drafts"));
         }
-        let (branch, index) = self
-            .st
-            .branch
-            .peek()
-            .ok_or(CoreError::Refused("branch exhausted"))?;
+        let (branch, index) = self.next_branch_path()?;
         let path = KeyPath::Branch {
             account: self.st.account,
             branch,
@@ -2378,6 +2379,10 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             return Err(CoreError::Refused("amount below the configured minimum"));
         }
         let path = KeyPath::stateless_random(self.st.account).map_err(|_| CoreError::Rng)?;
+        self.st
+            .branch
+            .check_issue(self.st.account, &path)
+            .map_err(|_| CoreError::Refused("this key path may not be handed out"))?;
         Ok(slates::build_s2(
             &self.keychain,
             &self.account_id(),
@@ -2676,11 +2681,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         if self.st.open_drafts() >= MAX_OPEN_DRAFTS {
             return Err(CoreError::Refused("too many open drafts"));
         }
-        let (branch, index) = self
-            .st
-            .branch
-            .peek()
-            .ok_or(CoreError::Refused("branch exhausted"))?;
+        let (branch, index) = self.next_branch_path()?;
         let key_id = KeyPath::Branch {
             account: self.st.account,
             branch,
@@ -2883,11 +2884,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             .tip
             .clone()
             .ok_or(CoreError::Refused("chain state unknown"))?;
-        let (branch, index) = self
-            .st
-            .branch
-            .peek()
-            .ok_or(CoreError::Refused("branch exhausted"))?;
+        let (branch, index) = self.next_branch_path()?;
         let change_id = KeyPath::Branch {
             account: self.st.account,
             branch,

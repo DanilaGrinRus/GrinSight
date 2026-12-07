@@ -3,7 +3,9 @@
 mod checked;
 use checked::{Checked, TestFailure, TestResult};
 
-use fly_paycore_keys::ledger::{BranchState, LedgerError, PathLedger, MAX_TAG_LEN};
+use fly_paycore_keys::ledger::{
+    BranchState, IssueRefused, LedgerError, PathLedger, LEGACY_RESERVED, MAX_TAG_LEN,
+};
 use fly_paycore_keys::path::{classify, KeyPath, STATELESS_MARKER};
 use fly_paycore_keys::scan::{origin, rewind, Origin};
 use fly_paycore_store::sim::{DataLoss, Fault, Reboot, Sim, SimDir, SimGuard};
@@ -588,5 +590,59 @@ fn inconsistent_journal_content_is_refused() -> TestResult {
     }
     let ok = BranchState::decode(&[0, 0, 0, 0, 0, 0, 0, 0]).checked()?;
     assert_eq!(BranchState::decode(&ok.encode()).checked()?, ok);
+    Ok(())
+}
+
+/// Audit item 2: the node `m/a/0/B` is both the parent of branch `B` and the
+/// legacy key with index `B`. Legacy paths are never handed out (case 1); if
+/// that ever changed, an index equal to an open branch is refused (case 2).
+#[test]
+fn legacy_paths_are_never_issued_and_never_shadow_a_branch() -> TestResult {
+    let sim = Sim::new();
+    let mut ledger = create(&sim).checked()?;
+    ledger.issue(0, b"first").checked()?;
+    let st = ledger.state().clone();
+    let branch = st.current().checked()?;
+    // a new branch is never drawn in the range of sequential legacy indices
+    assert!(branch >= LEGACY_RESERVED);
+    for _ in 0..2000 {
+        assert!(st.fresh_branch().checked()? >= LEGACY_RESERVED);
+    }
+    // case 1: a legacy path is refused whatever its index
+    for index in [0, 1, LEGACY_RESERVED - 1, branch, u32::MAX] {
+        assert_eq!(
+            st.check_issue(0, &KeyPath::Legacy { account: 0, index }),
+            Err(IssueRefused::Legacy)
+        );
+    }
+    // case 2: the rule a legacy index would have to pass
+    assert_eq!(st.check_legacy_index(branch), Err(IssueRefused::LegacyIsBranchParent));
+    assert_eq!(st.check_legacy_index(0), Ok(()));
+    // only the next path of the current branch may be handed out
+    let (b, i) = st.peek().checked()?;
+    assert_eq!(i, 1);
+    assert_eq!(st.check_issue(0, &KeyPath::Branch { account: 0, branch: b, index: i }), Ok(()));
+    assert_eq!(
+        st.check_issue(0, &KeyPath::Branch { account: 0, branch: b, index: 0 }),
+        Err(IssueRefused::NotNext)
+    );
+    assert_eq!(
+        st.check_issue(0, &KeyPath::Branch { account: 0, branch: b.wrapping_add(1), index: i }),
+        Err(IssueRefused::NotNext)
+    );
+    assert_eq!(
+        st.check_issue(1, &KeyPath::Branch { account: 0, branch: b, index: i }),
+        Err(IssueRefused::OtherAccount)
+    );
+    assert_eq!(st.check_issue(0, &KeyPath::stateless_random(0).checked()?), Ok(()));
+    // The shared node is a parent key, not an output key: the legacy output
+    // at index B and the branch outputs under B never share a commitment.
+    let k = ExtKeychain::from_seed(&[1; 32], true).checked()?;
+    let legacy = KeyPath::Legacy { account: 0, index: b }.to_identifier();
+    let legacy_commit = k.commit(7, &legacy, SwitchCommitmentType::Regular).checked()?;
+    for index in [0, 1, 2] {
+        let id = KeyPath::Branch { account: 0, branch: b, index }.to_identifier();
+        assert_ne!(k.commit(7, &id, SwitchCommitmentType::Regular).checked()?, legacy_commit);
+    }
     Ok(())
 }
