@@ -1,3 +1,11 @@
+# GrinSight 0.5.2B
+
+Two views in one program: the Instrument panel, stable and on by default, and the Feed, a compact, smart design in active testing. Requests for GRIN in the conversation, Notifications with a payment's steps, giving up an unsigned incoming payment. Keys never repeat after a restore or on a second device, and invoices issued during the search for earlier coins are checked again. Contacts on Nostr with #grinsight, renewal and a sealed copy of the contact book. The node names itself GrinSight over Tor.
+
+[Release notes](RELEASE-0.5.2B.md)
+
+---
+
 # GrinSight 0.5.2A
 
 One main screen, the Instrument design in four tints with black and white by default: the conversation on the right, the exchange and the board in windows of their own, and an Incoming block that is always under the payments. Wallets of 12, 18 or 24 words; the wallet offers to publish your contact on the board after a message key; Ctrl+S, Ctrl+R and Esc. The chain and the keys are those of 0.5.2.

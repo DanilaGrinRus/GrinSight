@@ -1,27 +1,35 @@
 <p align="center"><b>English</b> · <a href="README.ru.md">Русский</a> · <a href="https://danilagrinrus.github.io/GrinSight/en/">Website</a> · <a href="https://t.me/grinsightwallet">Telegram</a></p>
 
-# GrinSight 0.5.2A
+# GrinSight 0.5.2B
 
 A light Grin wallet that verifies the chain itself, on your device. It checks the headers and their proof of work, the history before its starting point (a zero-knowledge proof of the whole header history from the first block), the state your coins depend on, and every new block. Public nodes of different operators confirm the tip. No full node of your own, and no change to Grin's consensus.
 
 <p align="center">
-  <img src="site/shot-main-en.png" width="800" alt="GrinSight 0.5.2A main window in the Instrument theme, with sample data">
+  <img src="site/shot-main-en.png" width="800" alt="GrinSight 0.5.2B main window in the Instrument theme, with sample data">
 </p>
 
 ## Download
 
 | System | Package |
 |---|---|
-| Windows 10/11 x64 | [Installer](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.2A/GrinSight-0.5.2A-windows-x64-setup.exe) · [Portable](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.2A/GrinSight-0.5.2A-windows-x64-portable.exe) |
-| macOS 11+, Apple silicon | [DMG](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.2A/GrinSight-0.5.2A-macos-arm64.dmg) |
-| Linux x86_64, glibc 2.28+ | [.deb](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.2A/GrinSight-0.5.2A-linux-amd64.deb) · [.rpm](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.2A/GrinSight-0.5.2A-linux-x86_64.rpm) · [.tar.gz](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.2A/GrinSight-0.5.2A-linux-x86_64.tar.gz) |
-| Android 8+, arm64 | [APK](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.2A/GrinSight-0.5.2A-android-arm64.apk) |
+| Windows 10/11 x64 | [Installer](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.2B/GrinSight-0.5.2B-windows-x64-setup.exe) · [Portable](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.2B/GrinSight-0.5.2B-windows-x64-portable.exe) |
+| macOS 11+, Apple silicon | [DMG](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.2B/GrinSight-0.5.2B-macos-arm64.dmg) |
+| Linux x86_64, glibc 2.28+ | [.deb](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.2B/GrinSight-0.5.2B-linux-amd64.deb) · [.rpm](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.2B/GrinSight-0.5.2B-linux-x86_64.rpm) · [.tar.gz](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.2B/GrinSight-0.5.2B-linux-x86_64.tar.gz) |
+| Android 8+, arm64 | [APK](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.2B/GrinSight-0.5.2B-android-arm64.apk) |
 
-[All release files](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.2A) · [SHA256SUMS.txt](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.2A/SHA256SUMS.txt) · [SHA256SUMS.txt.sig](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.2A/SHA256SUMS.txt.sig) · [Source at the tag](https://github.com/DanilaGrinRus/GrinSight/archive/refs/tags/v0.5.2A.zip)
+[All release files](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.2B) · [SHA256SUMS.txt](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.2B/SHA256SUMS.txt) · [SHA256SUMS.txt.sig](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.2B/SHA256SUMS.txt.sig) · [Source at the tag](https://github.com/DanilaGrinRus/GrinSight/archive/refs/tags/v0.5.2B.zip)
 
 The packages carry no Microsoft or Apple certificate, so Windows warns about an unknown publisher. The SHA-256 list is signed with the author's Ed25519 key. In-app updates are off: install the new version over the old one, the wallet and its history stay. The APK has the same signature as earlier releases.
 
-## New in 0.5.2A
+## New in 0.5.2B
+
+- **Two views in one program.** Instrument panel, the stable one, is on by default: everything you need, one click away. Feed, marked "in active testing", is a compact, smart design: events in one stream by day, the chain check's progress under the balance, a line that finds and does, the board in two or three columns and the exchange in a window of its own. Settings → Appearance → Interface; a phone stays on the Instrument panel.
+- **Ask for GRIN in the conversation.** The request reaches the contact as a card: they pay it or decline, and you can cancel it until it is paid. Incoming is now Notifications, and the card with a payment's steps is back. An unsigned incoming payment can be given up and an invoice's text shown again.
+- **Keys never repeat.** After a restore from the words, and on a second device, the wallet hands out no key path already on the chain and makes no output that repeats a known commitment. Invoices issued before the search for earlier coins ends are checked again; one whose key is taken is cancelled, and you are told. More than 100 key branches bring a warning in Problems.
+- **Contacts on Nostr.** A published contact carries #grinsight and up to five tags of its own and renews itself over Tor. If you wish, the contact book is kept on relays, sealed, and brought back after a restore.
+- **Board and network.** A slow relay no longer hides other listings, and yours reaches every relay. Over Tor the wallet's node introduces itself to peers as GrinSight. Typing the recovery words keeps the cursor in its cell.
+
+## Earlier: 0.5.2A
 
 - **One main screen, Instrument.** The main screen is the Instrument design, in four tints; black and white is the default. The right block keeps the conversation alone: the exchange and the board open in windows of their own, from the buttons next to GlauxMail.
 - **Incoming.** A block under the payments that is always there: three short rows (what waits for you first, then the payments of your contacts on their way), the whole list in a window, and one line when your listings have replies. The payments' column is a little wider, and the columns grow with the window up to a limit.
@@ -77,7 +85,7 @@ A profile with archived or cleared conversations does not open in 0.5.1G and ear
 - **Exchange through OrkoSwap** (off by default). 2FA sign-in, an order book, limit orders that can be cancelled, deposits and withdrawals as wallet payments. The exchange is reached over Tor; a wallet that works without Tor reaches it directly only with a permission of its own. Funds stay with the exchange during a deal; this is not an atomic swap.
 - **Other coins** (off by default). TRON and Solana receiving addresses from the same 24 words.
 
-[Release notes](Documents/RELEASE-0.5.2A.md)
+[Release notes](Documents/RELEASE-0.5.2B.md)
 
 ## How to use it
 
@@ -90,7 +98,7 @@ A profile with archived or cleared conversations does not open in 0.5.1G and ear
 
 ## Tested, and not
 
-Tested: automated tests of the core, the chain process, delivery, the board and the exchange; 266 window tests and 362 layout tests; at build time the Windows and Linux (Debian 10) packages pass the wallet scenario, the macOS package is built and checked on Apple silicon; the APK signature is matched against earlier releases.
+Tested: automated tests of the core, the chain process, delivery, the board and the exchange; 277 window tests and 375 layout tests; at build time the Windows and Linux (Debian 10) packages pass the wallet scenario, the macOS package is built and checked on Apple silicon; the APK signature is matched against earlier releases.
 
 Not tested: no independent human cryptographic audit yet; Tor bridges on a real ARM64 phone; GlauxMail between two real networks.
 
