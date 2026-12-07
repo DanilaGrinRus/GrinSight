@@ -40,11 +40,12 @@ export component ModulesWindow inherits Rectangle {
             // the panel grows to its widest first; what is left goes to the sides
             Rectangle { horizontal-stretch: 1; }
             BoardPanel {
-                max-width: 1000px;
+                // 0.5.2A «Лента»: a wide window gets the filters at the side
+                max-width: Theme.flow ? 1400px : 1000px;
                 horizontal-stretch: 1000;
                 vertical-stretch: 1;
                 scrolls: true;
-                wide: false;
+                wide: Theme.flow && root.width >= 900px;
                 personal: Marketplace.tab == 2;
             }
             Rectangle { horizontal-stretch: 1; }

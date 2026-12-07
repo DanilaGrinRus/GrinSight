@@ -502,6 +502,8 @@ fn collapsed_details_keep_copy_qr_delivery_and_the_known_auto_switch() -> Result
         std::fs::write(&path, format!("lang={lang}\nrequisites=expanded\n"))?;
         let app = screen.open(width)?;
         crate::wire_settings(&app, Some(path.clone()));
+        // the «Лента» build turns the stream on with the settings; this is about the cards
+        app.global::<crate::ui::Theme>().set_flow(false);
         if width == 360 {
             app.set_phone_tab(3);
         }

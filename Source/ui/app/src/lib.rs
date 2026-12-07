@@ -662,8 +662,6 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
         }
     }
     app.global::<Theme>().set_name(ThemeName::Instrument);
-    // 0.5.2A «Лента»: this build shows the main screen as one stream
-    app.global::<Theme>().set_flow(true);
     if let Some(chosen) = look_tint.or(tint) {
         app.global::<Theme>().set_tint(chosen);
     }
@@ -1236,6 +1234,8 @@ fn run_window(args: &Args) {
     let _back_focus = cfg!(target_os = "android").then(|| keep_back_focus(&app));
     crate::sync::set_layout_notice(args.layout_notice);
     let network_settings = wire_settings(&app, settings_path(args));
+    // 0.5.2A «Лента»: this build shows the main screen as one stream
+    app.global::<Theme>().set_flow(true);
     let _release_watch = release_news::install(&app, args);
     let _update_watch = updates::wire(&app, args);
     if args.update_failed {

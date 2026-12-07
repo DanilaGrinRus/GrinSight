@@ -4794,7 +4794,13 @@ export component App inherits Window {
     // 0.5.1: on a computer the modules open in a window of the system
     private property <bool> modules-wanted: Marketplace.modules-open;
     changed modules-wanted => {
-        if Marketplace.modules-open && Marketplace.apart-capable { Marketplace.open-apart(); }
+        if Marketplace.modules-open && Marketplace.apart-capable && Marketplace.modules-view == 1 { Marketplace.open-apart(); }
+    }
+    // 0.5.2A: the window of its own holds the board alone; the exchange and
+    // swaps open over the page, and the board's tab there moves to that window
+    private property <int> modules-chosen: Marketplace.modules-view;
+    changed modules-chosen => {
+        if Marketplace.modules-open && Marketplace.apart-capable && Marketplace.modules-view == 1 { Marketplace.open-apart(); }
     }
     title: "GrinSight";
     icon: @image-url("../images/icon.png");
@@ -6408,7 +6414,7 @@ export component App inherits Window {
             }
         }
         // 0.5.1: the board, the exchange and swaps in a window of their own
-        if root.page == 1 && root.sheet == 0 && Marketplace.modules-open && !Marketplace.apart-capable: modules-window := ModulesWindow { wallet: root.balance; }
+        if root.page == 1 && root.sheet == 0 && Marketplace.modules-open && (!Marketplace.apart-capable || Marketplace.modules-view != 1): modules-window := ModulesWindow { wallet: root.balance; }
         if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 0
             && Marketplace.board-enabled && Marketplace.reply-notice != "": board-reply-notice := Card {
             width: min(420px, parent.width - 24px);

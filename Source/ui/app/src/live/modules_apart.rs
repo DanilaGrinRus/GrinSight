@@ -300,6 +300,7 @@ fn sync() {
         let ours = open.window.global::<Theme>();
         if ours.get_name() != theme.get_name() { ours.set_name(theme.get_name()); }
         if ours.get_tint() != theme.get_tint() { ours.set_tint(theme.get_tint()); }
+        if ours.get_flow() != theme.get_flow() { ours.set_flow(theme.get_flow()); }
         let language = app.global::<Settings>().get_language();
         if open.window.global::<Settings>().get_language() != language {
             open.window.global::<Settings>().set_language(language);
@@ -653,7 +654,8 @@ mod tests {
         frames(5);
         assert!(apart().is_none() && !m.get_apart_open());
         // and once more, as a second press does
-        if press(&app, "Board and exchange").is_err() { m.set_modules_open(true); }
+        // 0.5.2A: the window of its own is the board's
+        if press(&app, "Board and exchange").is_err() { m.set_modules_view(1); m.set_modules_open(true); }
         frames(8);
         assert!(apart().is_some());
         Ok(())

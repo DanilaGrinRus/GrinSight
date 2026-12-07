@@ -43,7 +43,7 @@ fn amount(word: &str) -> Option<String> {
         return None;
     }
     let value = if part.is_empty() { whole.to_string() } else { format!("{whole}.{part}") };
-    (value.trim_start_matches('0').trim_start_matches('.').trim_matches('0') != "").then_some(value)
+    (!value.trim_start_matches('0').trim_start_matches('.').trim_matches('0').is_empty()).then_some(value)
 }
 
 fn plain(name: &str) -> String {
