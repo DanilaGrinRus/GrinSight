@@ -27,7 +27,7 @@ use grin_core::core::BlockHeader;
 use grin_core::global;
 use grin_core::pow::Difficulty;
 use grin_p2p::handshake::Handshake;
-use grin_p2p::{Capabilities, P2PConfig, Peer, PeerAddr};
+use grin_p2p::{Capabilities, Peer, PeerAddr};
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -2663,7 +2663,7 @@ fn run_generation(
         };
         (names, port)
     };
-    let handshake = Arc::new(Handshake::new(genesis, P2PConfig::default()));
+    let handshake = Arc::new(crate::handshake(genesis));
     let tor_off = Arc::new(AtomicBool::new(settings.tor_off));
     let discovery = Names::new(names, default_port, Instant::now());
     let sender = {

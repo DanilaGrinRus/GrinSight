@@ -35,7 +35,6 @@ use grin_core::core::{BlockHeader, OutputIdentifier, Segment, SegmentIdentifier}
 use grin_core::pow;
 use grin_core::pow::Difficulty;
 use grin_core::ser::{self, ProtocolVersion};
-use grin_p2p::handshake::Handshake;
 #[cfg(feature = "header-proofs-probe")]
 use grin_p2p::header_proof::{verify_header_proofs_with_pow, verify_memberships};
 use grin_p2p::msg::{
@@ -45,7 +44,7 @@ use grin_p2p::msg::{
 #[cfg(feature = "header-proofs-probe")]
 use grin_p2p::msg::{GetHeaderProofs, HeaderProofItem, HeaderProofs};
 use grin_util::secp::pedersen::RangeProof;
-use grin_p2p::{Capabilities, P2PConfig, PeerAddr};
+use grin_p2p::{Capabilities, PeerAddr};
 #[cfg(feature = "header-proofs-probe")]
 use grin_p2p::MAX_HEADER_PROOF_ITEMS;
 use std::io::{self,Read,Write};
@@ -313,7 +312,7 @@ impl Session {
         let began = Instant::now();
         let mut conn = route.connect(&addr, within).map_err(|e| format!("no connection ({})", e.kind()))?;
         let genesis = Hash::from_vec(&genesis);
-        let handshake = Handshake::new(genesis, P2PConfig::default());
+        let handshake = crate::handshake(genesis);
         let nowhere = PeerAddr(SocketAddr::new(Ipv4Addr::UNSPECIFIED.into(), 0));
         let work = Difficulty::from_num(work.max(1));
         let info = handshake
@@ -343,7 +342,7 @@ impl Session {
             total_difficulty: work,
             sender_addr: nowhere,
             receiver_addr: info.addr,
-            user_agent: msg::user_agent(),
+            user_agent: handshake.agent_for(route.is_tor()),
         }, version).unwrap_or(0);
         let received = frame_size(&Shake {
             version: info.version,

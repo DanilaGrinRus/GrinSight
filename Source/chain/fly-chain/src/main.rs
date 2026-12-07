@@ -1038,8 +1038,7 @@ fn tor_peer_line(to: &std::net::SocketAddr, height: u64, agent: &str, elapsed: D
 fn run_tor(args: &[String]) -> ExitCode {
     use fly_chain::adapter::{Adapter, OurTip, Watch};
     use grin_core::pow::Difficulty;
-    use grin_p2p::handshake::Handshake;
-    use grin_p2p::{Capabilities, P2PConfig, Peer, PeerAddr};
+    use grin_p2p::{Capabilities, Peer, PeerAddr};
     use std::net::{Ipv4Addr, SocketAddr};
     use std::sync::atomic::AtomicUsize;
     use std::sync::Mutex;
@@ -1108,7 +1107,7 @@ fn run_tor(args: &[String]) -> ExitCode {
         Arc::new(AtomicUsize::new(0)),
         Arc::new(Mutex::new(Watch::default())),
     ));
-    let handshake = Handshake::new(grin_core::core::hash::Hash::from_vec(&trial.net.genesis_hash()), P2PConfig::default());
+    let handshake = fly_chain::handshake(grin_core::core::hash::Hash::from_vec(&trial.net.genesis_hash()));
     let mut network = 0usize;
     let mut tried = 0usize;
     for to in nodes.iter().take(8) {

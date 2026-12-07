@@ -67,6 +67,9 @@ pub struct Handshake {
 	config: P2PConfig,
 	protocol_version: ProtocolVersion,
 	tracker: Arc<Tracker>,
+	/// GrinSight: the name given on a stream through a local proxy (Tor);
+	/// a direct stream always gives the plain Grin name.
+	proxied_agent: Option<String>,
 }
 
 impl Handshake {
@@ -79,6 +82,22 @@ impl Handshake {
 			config,
 			protocol_version: ProtocolVersion::local(),
 			tracker: Arc::new(Tracker::new()),
+			proxied_agent: None,
+		}
+	}
+
+	/// GrinSight: the name to give on a stream whose socket peer is a local
+	/// proxy rather than the node itself (a Tor stream).
+	pub fn with_proxied_agent(mut self, agent: String) -> Handshake {
+		self.proxied_agent = Some(agent);
+		self
+	}
+
+	/// GrinSight: the name this side gives on a stream to `peer_addr`.
+	pub fn agent_for(&self, proxied: bool) -> String {
+		match (&self.proxied_agent, proxied) {
+			(Some(agent), true) => agent.clone(),
+			_ => user_agent(),
 		}
 	}
 
@@ -123,6 +142,9 @@ impl Handshake {
 
 		// prepare the first part of the handshake
 		let nonce = self.next_nonce();
+		// GrinSight: a stream through a local proxy (Tor) is not connected to
+		// the node's own address; only there the proxied name is given
+		let proxied = conn.peer_addr().map_or(false, |socket| socket != peer_addr.0);
 
 		let hand = Hand {
 			version: self.protocol_version,
@@ -132,7 +154,7 @@ impl Handshake {
 			total_difficulty,
 			sender_addr: self_addr,
 			receiver_addr: peer_addr,
-			user_agent: user_agent().to_string(),
+			user_agent: self.agent_for(proxied),
 		};
 
 		// write and read the handshake response

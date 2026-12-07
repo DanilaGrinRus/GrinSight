@@ -56,6 +56,22 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
+/// 0.5.2B: the program's version, as the node names itself through Tor:
+/// "MW/Grin 5.5.2 GrinSight/0.5.2B". Kept equal to the window's version by a
+/// test of the window.
+pub const GRINSIGHT_VERSION: &str = "0.5.2B";
+
+/// 0.5.2B: the name the node gives through Tor; a direct connection gives the
+/// plain Grin name, so that an address is not tied to a GrinSight wallet.
+pub fn tor_agent() -> String {
+    format!("{} GrinSight/{GRINSIGHT_VERSION}", grin_p2p::msg::user_agent())
+}
+
+/// 0.5.2B: the handshake of this program: GrinSight through Tor, Grin directly.
+pub fn handshake(genesis: grin_core::core::hash::Hash) -> grin_p2p::handshake::Handshake {
+    grin_p2p::handshake::Handshake::new(genesis, grin_p2p::types::P2PConfig::default()).with_proxied_agent(tor_agent())
+}
+
 /// Name of the file a test build reads its starting point from.
 pub const TEST_START_FILE: &str = "start.json";
 /// Optional test-only counterpart to the origin compiled into a release.
@@ -526,5 +542,21 @@ mod startup_tests {
         assert_eq!(start(Net::Test, &ambiguous)?.1, None);
         assert_eq!(fs::read(&old)?, record);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod agent_tests {
+    /// 0.5.2B: through Tor the node names itself GrinSight; directly it gives
+    /// the plain Grin name and nothing else.
+    #[test]
+    fn the_node_names_itself_grinsight_only_through_tor() {
+        let plain = grin_p2p::msg::user_agent();
+        assert!(plain.starts_with("MW/Grin "), "{plain}");
+        let agent = super::tor_agent();
+        assert_eq!(agent, format!("{plain} GrinSight/{}", super::GRINSIGHT_VERSION));
+        let handshake = super::handshake(grin_core::core::hash::Hash::from_vec(&[0; 32]));
+        assert_eq!(handshake.agent_for(true), agent);
+        assert_eq!(handshake.agent_for(false), plain);
     }
 }
