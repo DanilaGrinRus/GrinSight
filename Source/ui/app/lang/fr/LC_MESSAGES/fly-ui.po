@@ -7435,3 +7435,15 @@ msgstr "Aucune notification. Les paiements des contacts et leurs étapes, les de
 #. runtime
 msgid "The invoice as you issued it. Pass it to whoever pays you and paste their answer below; or cancel it in the payments while it is not paid."
 msgstr "La facture telle que vous l'avez émise. Transmettez-la à celui qui paie et collez sa réponse ci-dessous ; ou annulez-la dans les paiements tant qu'elle n'est pas payée."
+
+msgid "Interface"
+msgstr "Interface"
+
+msgid "Stream"
+msgstr "Flux"
+
+msgid "Stable"
+msgstr "Stable"
+
+msgid "In active testing"
+msgstr "En test actif"

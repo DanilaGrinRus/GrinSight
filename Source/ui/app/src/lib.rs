@@ -370,7 +370,7 @@ const UI_FIELDS: &[&str] = &[
     "lang", "theme", "direct", "delivery", "tor", "nostr", "received", "history-hidden",
     "gather", "requisites", "problems", "tor_blocked", "auto-finalize-contacts",
     "connection_way", "connection_checked", "direct_consent", "direct_no_ask", "direct_launches",
-    "other-coins", "look", "tint", "screenshots", "first-steps", "welcome",
+    "other-coins", "look", "tint", "screenshots", "first-steps", "welcome", "interface",
 ];
 
 fn parse_ui_preferences(text: &str) -> UiPreferences {
@@ -420,6 +420,8 @@ fn ui_preferences(app: &App) -> UiPreferences {
         // starts once on Прибор and may pick an old theme again
         ("look", theme_word(app.global::<Theme>().get_name()).into()),
         ("tint", tint_word(app.global::<Theme>().get_tint()).into()),
+        // 0.5.2B: Прибор, the stable interface, or Лента, in active testing
+        ("interface", if app.global::<Theme>().get_flow() { "flow" } else { "instrument" }.into()),
         ("delivery", if settings.get_by_hand() { "hand" } else { "tor" }.into()),
         ("auto-finalize-contacts", if settings.get_auto_finalize_contacts() { "on" } else { "off" }.into()),
         ("requisites", if settings.get_requisites_collapsed() { "collapsed" } else { "expanded" }.into()),
@@ -624,6 +626,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
     let mut tint: Option<ui::Tint> = None;
     let mut network_policy = NetworkPolicy::default();
     let mut screenshots: Option<&'static str> = None;
+    let mut flow = false;
     if let Some(text) = path.as_ref().and_then(|p| std::fs::read_to_string(p).ok()) {
         network_policy = NetworkPolicy::from_saved(&parse_ui_preferences(&text));
         for line in text.lines().take(32) {
@@ -645,6 +648,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
                 "other-coins=on" => app.global::<Settings>().set_other_coins_enabled(true),
                 "first-steps=hidden" => app.global::<Settings>().set_first_steps_hidden(true),
                 "welcome=done" => app.global::<Settings>().set_welcome_done(true),
+                "interface=flow" => flow = true,
                 "screenshots=on" => screenshots = Some("on"),
                 "screenshots=off" => screenshots = Some("off"),
                 "requisites=collapsed" => app.global::<Settings>().set_requisites_collapsed(true),
@@ -664,6 +668,8 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
         }
     }
     app.global::<Theme>().set_name(ThemeName::Instrument);
+    // 0.5.2B: Лента only on a computer, and only when the owner chose it
+    app.global::<Theme>().set_flow(flow && !cfg!(target_os = "android"));
     if let Some(chosen) = look_tint.or(tint) {
         app.global::<Theme>().set_tint(chosen);
     }
@@ -1237,9 +1243,8 @@ fn run_window(args: &Args) {
     let _back_focus = Some(keep_back_focus(&app));
     crate::sync::set_layout_notice(args.layout_notice);
     let network_settings = wire_settings(&app, settings_path(args));
-    // 0.5.2A «Лента»: this build shows the main screen as one stream
-    app.global::<Theme>().set_flow(true);
-    // and the first wallet opened shows the first window, unless closed for good
+    // 0.5.2B: the interface is the owner's choice (wire_settings); with Лента
+    // the first wallet opened shows the first window, unless closed for good
     app.global::<ui::Welcome>().set_armed(true);
     let _release_watch = release_news::install(&app, args);
     let _update_watch = updates::wire(&app, args);

@@ -7435,3 +7435,15 @@ msgstr "Keine Benachrichtigungen. Hier erscheinen Zahlungen von Kontakten und ih
 #. runtime
 msgid "The invoice as you issued it. Pass it to whoever pays you and paste their answer below; or cancel it in the payments while it is not paid."
 msgstr "Die Rechnung, wie Sie sie ausgestellt haben. Geben Sie sie dem Zahler und fügen Sie seine Antwort unten ein; oder stornieren Sie sie in den Zahlungen, solange sie nicht bezahlt ist."
+
+msgid "Interface"
+msgstr "Oberfläche"
+
+msgid "Stream"
+msgstr "Stream"
+
+msgid "Stable"
+msgstr "Stabil"
+
+msgid "In active testing"
+msgstr "In aktiver Erprobung"

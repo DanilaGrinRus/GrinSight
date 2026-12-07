@@ -384,6 +384,33 @@ mod tests {
         Ok(())
     }
 
+    /// 0.5.2B: the built-in point is accepted only as it is: a changed byte
+    /// in the result, in the proof or in the context is refused, whoever
+    /// made the file. This is the check itself, not a comparison of files.
+    #[cfg(not(target_os = "emscripten"))]
+    #[test]
+    fn a_changed_byte_anywhere_in_the_built_in_point_is_refused() -> Result<(), Box<dyn Error>> {
+        use gpu_point::resume::{PointError, VerifiedPoint};
+        Net::Main.enter();
+        let point = VerifiedPoint::open(RELEASE_RECEIPT).map_err(|e| e.to_string())?;
+        assert_eq!(point.tip().height, 4_134_220);
+        let length = usize::try_from(u32::from_be_bytes(RELEASE_RECEIPT.get(8..12).ok_or("short")?.try_into()?))?;
+        // the point: tag (8), length (4), the receipt (tag 8, journal, proof), the context
+        let journal_hash = 12 + 8 + 8 + 32 + 112 + 8 + 4;
+        let proof_middle = 12 + length / 2;
+        let context = 12 + length + 40;
+        for (at, what) in [(journal_hash, "result"), (proof_middle, "proof"), (context, "context")] {
+            let mut changed = RELEASE_RECEIPT.to_vec();
+            *changed.get_mut(at).ok_or("offset")? ^= 1;
+            let opened = VerifiedPoint::open(&changed);
+            match what {
+                "context" => assert!(opened.is_err(), "a changed {what} was accepted"),
+                _ => assert!(matches!(opened, Err(PointError::Proof(_))), "a changed {what} was not refused by the proof"),
+            }
+        }
+        Ok(())
+    }
+
     #[cfg(not(target_os = "emscripten"))]
     #[test]
     fn release_receipt_bootstraps_both_generations_only_once() -> Result<(), Box<dyn Error>> {

@@ -3773,3 +3773,15 @@ msgstr "Уведомления"
 
 msgid "No notifications. Payments from contacts and their steps, requests for payment and replies to listings appear here."
 msgstr "Уведомлений нет. Здесь появятся платежи от контактов и их этапы, запросы платежа и отклики на объявления."
+
+msgid "Interface"
+msgstr "Интерфейс"
+
+msgid "Stream"
+msgstr "Лента"
+
+msgid "Stable"
+msgstr "Стабильный"
+
+msgid "In active testing"
+msgstr "В активном тестировании"

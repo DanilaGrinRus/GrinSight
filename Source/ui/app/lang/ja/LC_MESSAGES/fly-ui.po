@@ -7435,3 +7435,15 @@ msgstr "通知はありません。連絡先からの支払いとその段階、
 #. runtime
 msgid "The invoice as you issued it. Pass it to whoever pays you and paste their answer below; or cancel it in the payments while it is not paid."
 msgstr "発行したままの請求書です。支払う人に渡し、その返答を下に貼り付けてください。支払われるまでは支払い一覧で取り消せます。"
+
+msgid "Interface"
+msgstr "インターフェース"
+
+msgid "Stream"
+msgstr "ストリーム"
+
+msgid "Stable"
+msgstr "安定版"
+
+msgid "In active testing"
+msgstr "テスト中"

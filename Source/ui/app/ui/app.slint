@@ -403,6 +403,30 @@ component SettingsSheet inherits Sheet {
             alignment: start;
             if root.category == SettingsCategory.appearance: SettingsSection {
                 heading: @tr("Appearance");
+                // 0.5.2B: two interfaces in one program; Прибор is the stable one
+                if !Device.phone: Muted { text: @tr("Interface"); font-weight: 600; }
+                if !Device.phone: HorizontalLayout {
+                    spacing: 8px;
+                    for f[i] in [false, true]: Rectangle {
+                        height: 60px;
+                        horizontal-stretch: 1;
+                        border-radius: Theme.corner(12px);
+                        background: Theme.card;
+                        border-width: 1px;
+                        border-color: Theme.flow == f ? Theme.text : Theme.line;
+                        accessible-role: button;
+                        accessible-label: i == 0 ? @tr("Instrument") + " · " + @tr("Stable") : @tr("Stream") + " · " + @tr("In active testing");
+                        accessible-checked: Theme.flow == f;
+                        accessible-action-default => { Theme.flow = f; Settings.save(); }
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 3px;
+                            Text { text: i == 0 ? @tr("Instrument") : @tr("Stream"); color: Theme.text; font-size: 14px; font-weight: 600; horizontal-alignment: center; }
+                            Text { text: i == 0 ? @tr("Stable") : @tr("In active testing"); color: i == 0 ? Theme.muted : Theme.warn; font-size: 12px; horizontal-alignment: center; }
+                        }
+                        TouchArea { mouse-cursor: pointer; clicked => { Theme.flow = f; Settings.save(); } }
+                    }
+                }
                 HorizontalLayout {
                     spacing: 8px;
                     // 0.4.9A: Прибор is the only theme; its colour is the choice
