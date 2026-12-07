@@ -45,6 +45,7 @@ mod mobile_visibility;
 mod screen_guard;
 mod wallets;
 mod words;
+mod commands;
 #[cfg(test)]
 mod keys_tests;
 #[cfg(all(test, feature = "layout-audit"))]
@@ -661,6 +662,8 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
         }
     }
     app.global::<Theme>().set_name(ThemeName::Instrument);
+    // 0.5.2A «Лента»: this build shows the main screen as one stream
+    app.global::<Theme>().set_flow(true);
     if let Some(chosen) = look_tint.or(tint) {
         app.global::<Theme>().set_tint(chosen);
     }
@@ -1630,6 +1633,9 @@ mod snapshot {
         live::wire_composer_helpers(app);
         // 0.5.2: the wallet draws only Прибор now, in its tints
         app.global::<Theme>().set_name(ThemeName::Instrument);
+        // 0.5.2A «Лента»: this build draws the stream, in black and white
+        app.global::<Theme>().set_flow(true);
+        app.global::<Theme>().set_tint(ui::Tint::Mono);
         let market = app.global::<ui::Marketplace>();
         let id = SharedString::from("01".repeat(32));
         for language in ["en", "ru"] {

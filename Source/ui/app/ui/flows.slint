@@ -815,6 +815,8 @@ component WordCountChoice inherits VerticalLayout {
 export component CreatePage inherits Rectangle {
     in property <int> step;
     in property <[string]> words;
+    // 0.5.2A «Лента»: the words were uncovered
+    property <bool> revealed;
     in property <bool> testnet;
     in property <bool> busy;
     in-out property <string> error;
@@ -909,6 +911,17 @@ export component CreatePage inherits Rectangle {
                         spacing: 6px;
                         Text { text: (i + 1) + "."; color: Theme.muted; font-size: 13px; width: 26px; horizontal-alignment: right; }
                         Text { text: w; color: Theme.text; font-family: "DejaVu Sans Mono"; font-size: 15px; font-weight: 700; }
+                    }
+                }
+                // 0.5.2A «Лента»: the words stay covered until the owner asks for them
+                if Theme.flow && !root.revealed: Rectangle {
+                    background: Theme.bg.with-alpha(0.92);
+                    border-radius: Theme.corner(18px);
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 12px;
+                        Text { text: @tr("Make sure nobody sees the screen"); color: Theme.muted; font-size: 14px; horizontal-alignment: center; }
+                        HorizontalLayout { alignment: center; reveal-words := Btn { kind: primary; text: @tr("Show the words"); clicked => { root.revealed = true; } } }
                     }
                 }
             }
@@ -1363,6 +1376,30 @@ export component SendSheet inherits Sheet {
     private property <bool> compact: Theme.instrument && root.selected-delivery && !root.retrying && !root.all-options && !root.choosing;
     // `to`: a contact's number, -2 an address over Tor, -1 by hand
     title: @tr("Send");
+    // 0.5.2A «Лента»: whom to, one press: the first contacts as pills
+    if Theme.flow && !root.by-hand && !root.retrying && root.contacts.length > 0: VerticalLayout {
+        spacing: 8px;
+        Text { text: @tr("To"); color: Theme.muted; font-size: 13px; font-weight: 600; }
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            for name[i] in root.contacts: Rectangle {
+                visible: i < 5;
+                width: i < 5 ? pill.preferred-width + 30px : 0px;
+                height: 40px;
+                border-radius: 20px;
+                background: root.to == i ? Theme.text : transparent;
+                border-width: root.to == i ? 0px : 1px;
+                border-color: Theme.line-strong;
+                accessible-role: button;
+                accessible-label: name;
+                accessible-checked: root.to == i;
+                accessible-action-default => { root.choose-contact(i); }
+                pill := Text { text: name; color: root.to == i ? Theme.bg : Theme.text; font-size: 14px; horizontal-alignment: center; vertical-alignment: center; overflow: elide; }
+                TouchArea { mouse-cursor: pointer; enabled: !root.busy; clicked => { root.choose-contact(i); } }
+            }
+        }
+    }
     if !Theme.instrument: Muted { text: @tr("Payment delivery"); font-size: 12px; font-weight: 600; }
     // Прибор: the three ways side by side, the chosen contact under them
     if Theme.instrument && !root.retrying && !root.compact: route-bar := Segmented {
@@ -1509,8 +1546,8 @@ export component SendSheet inherits Sheet {
         label: root.includes-fee ? @tr("Amount including fee, GRIN") : @tr("Amount, GRIN");
         hint: @tr("for example 1.5");
         mono: true;
-        input-height: Theme.instrument ? 58px : 46px;
-        input-font-size: Theme.instrument ? 28px : 15px;
+        input-height: Theme.flow ? 76px : Theme.instrument ? 58px : 46px;
+        input-font-size: Theme.flow ? 44px : Theme.instrument ? 28px : 15px;
         read-only: root.busy;
         text <=> root.amount;
         filter-edit(value) => {
@@ -1976,11 +2013,13 @@ export component ReceiveSheet inherits Sheet {
     callback read(string);
     // O64: ask for GRIN - an invoice made here, to pass on as text
     callback invoice(string);
+    // 0.5.2A: a sum the line of commands asked for
+    in property <string> preset;
     property <string> text;
-    property <string> asked;
+    property <string> asked: root.preset;
     title: InvoiceFor.name != "" ? @tr("Ask for GRIN: {}", InvoiceFor.name) : @tr("Receive");
     // Прибор: one of three at a time - the address, a text you were sent, an invoice
-    property <int> tab: InvoiceFor.name != "" ? 2 : 0;
+    property <int> tab: InvoiceFor.name != "" || root.preset != "" ? 2 : 0;
     private property <bool> show-address: Theme.instrument ? root.tab == 0 : InvoiceFor.name == "";
     private property <bool> show-paste: !Theme.instrument || root.tab == 1;
     private property <bool> show-invoice: !Theme.instrument || root.tab == 2;

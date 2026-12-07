@@ -7015,3 +7015,52 @@ msgstr "Antworten auf Ihre Anzeigen: {}"
 
 msgid "No new replies to your listings"
 msgstr "Keine neuen Antworten auf Ihre Anzeigen"
+
+msgid "Make sure nobody sees the screen"
+msgstr "Achten Sie darauf, dass niemand den Bildschirm sieht"
+
+msgid "Open wallet {}"
+msgstr "Wallet {} öffnen"
+
+msgid "Command"
+msgstr "Befehl"
+
+msgid "pay Anna 1.5 · invoice for 2 GRIN · find coins"
+msgstr "Anna 1.5 zahlen · Rechnung über 2 GRIN · Münzen finden"
+
+msgid "Understood:"
+msgstr "Verstanden:"
+
+msgid "Everything"
+msgstr "Alles"
+
+msgid "No operations yet"
+msgstr "Noch keine Vorgänge"
+
+#. runtime
+msgid "send"
+msgstr "senden"
+
+#. runtime
+msgid "invoice for"
+msgstr "Rechnung über"
+
+#. runtime
+msgid "show my address"
+msgstr "meine Adresse zeigen"
+
+#. runtime
+msgid "find coins"
+msgstr "Münzen finden"
+
+#. runtime
+msgid "open the board"
+msgstr "Board öffnen"
+
+#. runtime
+msgid "open the exchange"
+msgstr "Börse öffnen"
+
+#. runtime
+msgid "open settings"
+msgstr "Einstellungen öffnen"

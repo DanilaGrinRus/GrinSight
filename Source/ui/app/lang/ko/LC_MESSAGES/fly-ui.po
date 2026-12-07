@@ -7015,3 +7015,52 @@ msgstr "내 게시물에 대한 답장: {}"
 
 msgid "No new replies to your listings"
 msgstr "내 게시물에 새 답장이 없습니다"
+
+msgid "Make sure nobody sees the screen"
+msgstr "아무도 화면을 보고 있지 않은지 확인하세요"
+
+msgid "Open wallet {}"
+msgstr "지갑 {} 열기"
+
+msgid "Command"
+msgstr "명령"
+
+msgid "pay Anna 1.5 · invoice for 2 GRIN · find coins"
+msgstr "Anna에게 1.5 보내기 · 2 GRIN 청구 · 코인 찾기"
+
+msgid "Understood:"
+msgstr "이해함:"
+
+msgid "Everything"
+msgstr "전체"
+
+msgid "No operations yet"
+msgstr "아직 거래가 없습니다"
+
+#. runtime
+msgid "send"
+msgstr "보내기"
+
+#. runtime
+msgid "invoice for"
+msgstr "청구"
+
+#. runtime
+msgid "show my address"
+msgstr "내 주소 보기"
+
+#. runtime
+msgid "find coins"
+msgstr "코인 찾기"
+
+#. runtime
+msgid "open the board"
+msgstr "게시판 열기"
+
+#. runtime
+msgid "open the exchange"
+msgstr "거래소 열기"
+
+#. runtime
+msgid "open settings"
+msgstr "설정 열기"

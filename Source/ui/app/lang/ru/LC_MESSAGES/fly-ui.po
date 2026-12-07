@@ -3599,3 +3599,24 @@ msgstr "Отклики на ваши объявления: {}"
 
 msgid "No new replies to your listings"
 msgstr "Новых откликов на объявления нет"
+
+msgid "Make sure nobody sees the screen"
+msgstr "Убедитесь, что экран никто не видит"
+
+msgid "Open wallet {}"
+msgstr "Открыть кошелёк {}"
+
+msgid "Command"
+msgstr "Команда"
+
+msgid "pay Anna 1.5 · invoice for 2 GRIN · find coins"
+msgstr "заплатить Ане 1.5 · счёт на 2 GRIN · найти монеты"
+
+msgid "Understood:"
+msgstr "Понял:"
+
+msgid "Everything"
+msgstr "Всё"
+
+msgid "No operations yet"
+msgstr "Операций пока нет"

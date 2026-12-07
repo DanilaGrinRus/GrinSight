@@ -728,6 +728,8 @@ struct Flow {
     /// The owner switched a part on or off in an open wallet (O42): once
     /// the wallet is locked its process is started anew without that part.
     restart_after_lock: bool,
+    /// 0.5.2A: the wallet the rail asked for; it opens once this one is locked
+    switch_to: Option<u32>,
     network_settings: crate::NetworkSettings,
     applied_network: Option<crate::NetworkConfiguration>,
     network_retry: Option<NetworkRetry>,
@@ -7014,6 +7016,7 @@ impl Live {
         other_coins::wire(app);
         wire_options(app, notes.clone());
         wire_wallets(app, notes.clone());
+        wire_commands(app);
         own_notes(app);
         wire_tor(app);
         connection::wire(app, status.get("connection").and_then(connection::HostStatus::read));
@@ -7240,7 +7243,9 @@ impl Live {
                     }
                     if receipt.is_ok() {
                         with(|f| f.lock_unconfirmed = false);
+                        switch_after_lock(app);
                     } else {
+                        with(|f| f.switch_to = None);
                         app.set_login_error(unavailable.into());
                     }
                     app.global::<crate::ui::ReleaseNews>().invoke_update_lock_result(receipt.is_ok());
@@ -9169,4 +9174,98 @@ mod gauge_tests {
         // a young chain and a wallet ahead of the chosen tip stay on the scale
         assert_eq!(gauge(10, 12, 11), (0, 11, 1.0));
     }
+}
+
+/// 0.5.2A «Лента»: the names of the contacts, in the order of the list.
+fn contact_names() -> Vec<String> {
+    with(|f| f.contacts.iter().map(|c| c.raw_name.clone()).collect())
+}
+
+/// 0.5.2A «Лента»: the line of plain commands and the wallets on the rail.
+fn wire_commands(app: &App) {
+    let commands = app.global::<crate::ui::Commands>();
+    commands.on_guess(|text| {
+        let names = contact_names();
+        crate::commands::parse(&text, &names)
+            .map(|command| crate::commands::describe(&command, &names, |en, ru| tr(en, ru).to_string()))
+            .unwrap_or_default()
+            .into()
+    });
+    let weak = app.as_weak();
+    commands.on_run(move |text| {
+        if let Some(app) = weak.upgrade() {
+            run_command(&app, &text);
+        }
+    });
+    let weak = app.as_weak();
+    commands.on_switch_wallet(move |number| {
+        let Some(app) = weak.upgrade() else { return };
+        if app.get_page() != 1 || app.get_busy() {
+            return;
+        }
+        let Ok(number) = u32::try_from(number) else { return };
+        // the open wallet locks first; the chosen one then asks for its password
+        with(|f| f.switch_to = Some(number));
+        app.invoke_leave();
+    });
+}
+
+/// What the line asked for: the window that checks it opens, filled in.
+fn run_command(app: &App, text: &str) {
+    use crate::commands::Command;
+    let names = contact_names();
+    let Some(command) = crate::commands::parse(text, &names) else { return };
+    if app.get_page() != 1 || app.get_sheet() != 0 || app.get_sheet_busy() {
+        return;
+    }
+    let commands = app.global::<crate::ui::Commands>();
+    commands.set_text(SharedString::new());
+    app.set_sheet_error(SharedString::new());
+    let modules = |view: i32| {
+        let m = app.global::<crate::ui::Marketplace>();
+        m.set_modules_view(view);
+        m.set_modules_open(true);
+    };
+    match command {
+        Command::Pay { to, amount } => {
+            match to.and_then(|i| i32::try_from(i).ok()) {
+                Some(i) => app.invoke_contact_pay(i),
+                None => {
+                    app.set_send_to(-1);
+                    app.set_sheet(1);
+                }
+            }
+            if let Some(amount) = amount {
+                app.set_send_amount(amount.into());
+            }
+        }
+        Command::Invoice { amount, .. } => {
+            app.global::<crate::ui::InvoiceFor>().set_name(SharedString::new());
+            commands.set_invoice_amount(amount.unwrap_or_default().into());
+            app.set_sheet(4);
+        }
+        Command::Receive => {
+            app.global::<crate::ui::InvoiceFor>().set_name(SharedString::new());
+            app.set_sheet(4);
+        }
+        Command::FindCoins => app.set_sheet(22),
+        Command::Board => modules(1),
+        Command::Exchange => modules(2),
+        Command::Settings => app.set_sheet(16),
+    }
+}
+
+/// 0.5.2A: after a lock asked for by the rail, the chosen wallet: another
+/// one opens on the page of the password, 0 makes room for a new one.
+fn switch_after_lock(app: &App) -> bool {
+    let Some(number) = with(|f| f.switch_to.take()) else { return false };
+    let Some(notes) = with(|f| f.notes.clone()) else { return false };
+    if number == 0 {
+        if let Some(free) = crate::wallets::first().and_then(|first| crate::wallets::free(&first)) {
+            open_wallet(app, free, &notes);
+        }
+    } else {
+        open_wallet(app, number, &notes);
+    }
+    true
 }

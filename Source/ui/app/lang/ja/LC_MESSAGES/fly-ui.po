@@ -7015,3 +7015,52 @@ msgstr "あなたの出品への返信: {}"
 
 msgid "No new replies to your listings"
 msgstr "出品への新しい返信はありません"
+
+msgid "Make sure nobody sees the screen"
+msgstr "画面を誰にも見られていないことを確認してください"
+
+msgid "Open wallet {}"
+msgstr "ウォレット {} を開く"
+
+msgid "Command"
+msgstr "コマンド"
+
+msgid "pay Anna 1.5 · invoice for 2 GRIN · find coins"
+msgstr "Anna に 1.5 支払う · 2 GRIN を請求 · コインを探す"
+
+msgid "Understood:"
+msgstr "理解:"
+
+msgid "Everything"
+msgstr "すべて"
+
+msgid "No operations yet"
+msgstr "まだ取引はありません"
+
+#. runtime
+msgid "send"
+msgstr "送金"
+
+#. runtime
+msgid "invoice for"
+msgstr "請求"
+
+#. runtime
+msgid "show my address"
+msgstr "自分のアドレスを表示"
+
+#. runtime
+msgid "find coins"
+msgstr "コインを探す"
+
+#. runtime
+msgid "open the board"
+msgstr "掲示板を開く"
+
+#. runtime
+msgid "open the exchange"
+msgstr "取引所を開く"
+
+#. runtime
+msgid "open settings"
+msgstr "設定を開く"

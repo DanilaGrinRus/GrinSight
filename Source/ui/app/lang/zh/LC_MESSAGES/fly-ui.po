@@ -7015,3 +7015,52 @@ msgstr "您的信息收到的回复：{}"
 
 msgid "No new replies to your listings"
 msgstr "您的信息没有新回复"
+
+msgid "Make sure nobody sees the screen"
+msgstr "请确认没有人能看到屏幕"
+
+msgid "Open wallet {}"
+msgstr "打开钱包 {}"
+
+msgid "Command"
+msgstr "命令"
+
+msgid "pay Anna 1.5 · invoice for 2 GRIN · find coins"
+msgstr "付给 Anna 1.5 · 2 GRIN 账单 · 查找币"
+
+msgid "Understood:"
+msgstr "理解为："
+
+msgid "Everything"
+msgstr "全部"
+
+msgid "No operations yet"
+msgstr "暂无交易"
+
+#. runtime
+msgid "send"
+msgstr "发送"
+
+#. runtime
+msgid "invoice for"
+msgstr "账单"
+
+#. runtime
+msgid "show my address"
+msgstr "显示我的地址"
+
+#. runtime
+msgid "find coins"
+msgstr "查找币"
+
+#. runtime
+msgid "open the board"
+msgstr "打开公告板"
+
+#. runtime
+msgid "open the exchange"
+msgstr "打开交易所"
+
+#. runtime
+msgid "open settings"
+msgstr "打开设置"

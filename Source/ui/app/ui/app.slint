@@ -8,6 +8,7 @@ import { WalletGuide, WalletGuideData } from "wallet-guide.slint";
 import { ConnectionCheck, ConnectionCheckSheet, ConnectionStage, SetupStage, ConnectionReturnOffer, ConnectionSetupCard, LoginConnectionQuestion } from "connection.slint";
 import { MyContactCard } from "contact-card.slint";
 import { ModulesWindow, ModulesApart } from "modules.slint";
+import { Commands, FlowRail, CommandLine, WaitTile, WayTile, FeedRow, NoteRow, FilterPill } from "flow.slint";
 import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
 import { OtherCoins, OtherCoinsError, OtherCoinsSheet } from "other-coins.slint";
 import { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, CommunicationTabs, CommDeck, SwapsPanel, ModuleSettings, ModuleConsent, BoardPanel, BoardCompose, BoardThread, BoardListingSheet, BoardActionConfirmation, GlauxOfferConfirmation, PeopleOffer } from "marketplace.slint";
@@ -23,6 +24,7 @@ export { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find,
 export { ConnectionCheck, ConnectionStage, SetupStage }
 export { Wallets, WalletSlot, Words, OpCancel }
 export { ContactPayment }
+export { Commands }
 export { OtherCoins, OtherCoinsError }
 export { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft }
 
@@ -390,8 +392,31 @@ component SettingsSheet inherits Sheet {
                 HorizontalLayout {
                     spacing: 8px;
                     // 0.4.9A: Прибор is the only theme; its colour is the choice
-                    AppearanceOption { label: @tr("Colour"); value: Theme.tint-label; choose => { Theme.next(); Settings.save(); } }
+                    if !Theme.flow: AppearanceOption { label: @tr("Colour"); value: Theme.tint-label; choose => { Theme.next(); Settings.save(); } }
                     AppearanceOption { label: @tr("Language"); value: Settings.language.to-uppercase(); choose => { Settings.choose-language = true; } }
+                }
+                // 0.5.2A «Лента»: the colours as tiles, B/W first
+                if Theme.flow: HorizontalLayout {
+                    spacing: 8px;
+                    for t[i] in [Tint.mono, Tint.cyan, Tint.honey, Tint.emerald]: Rectangle {
+                        height: 64px;
+                        horizontal-stretch: 1;
+                        border-radius: Theme.corner(12px);
+                        background: Theme.card;
+                        border-width: 1px;
+                        border-color: Theme.tint == t ? Theme.text : Theme.line;
+                        accessible-role: button;
+                        accessible-label: i == 0 ? @tr("B/W") : i == 1 ? @tr("Cyan") : i == 2 ? @tr("Honey") : @tr("Emerald");
+                        accessible-checked: Theme.tint == t;
+                        accessible-action-default => { Theme.tint = t; Settings.save(); }
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 6px;
+                            HorizontalLayout { alignment: center; Rectangle { width: 20px; height: 20px; border-radius: 10px; background: i == 0 ? #ECEDEE : i == 1 ? #6FE0FF : i == 2 ? #FFC61A : #3DDC97; } }
+                            Text { text: i == 0 ? @tr("B/W") : i == 1 ? @tr("Cyan") : i == 2 ? @tr("Honey") : @tr("Emerald"); color: Theme.text; font-size: 12px; horizontal-alignment: center; }
+                        }
+                        TouchArea { mouse-cursor: pointer; clicked => { Theme.tint = t; Settings.save(); } }
+                    }
                 }
                 Rectangle { height: 1px; background: Theme.line; }
                 HorizontalLayout {
@@ -3950,10 +3975,248 @@ component Dashboard inherits Rectangle {
     // 0.5.2 Прибор: the payments' column a little wider
     private property <length> network-width: max(314px, (root.deck-width - root.deck-gap) * (Theme.instrument ? 0.44 : 0.40));
     private property <length> balance-width: root.deck-width - root.deck-gap - root.network-width;
+    // 0.5.2A «Лента»: the stream instead of the cards, on a computer
+    private property <bool> flow: Theme.flow && !Device.phone && !root.narrow;
+    in-out property <int> flow-kind: 0;
 
 
     Ground { }
+    // 0.5.2A «Лента»: the main screen as one stream, on a computer
+    if root.flow: HorizontalLayout {
+        width: parent.width;
+        height: parent.height;
+        flow-rail := FlowRail {
+            board-news: Marketplace.unseen > 0;
+            wallet => { root.flow-kind = 0; }
+            people => { root.open(14); }
+            board => { Marketplace.modules-view = 1; Marketplace.modules-open = true; }
+            exchange => {
+                Marketplace.modules-view = 2;
+                Marketplace.modules-open = true;
+                if Marketplace.exchange-enabled { Marketplace.exchange-refresh(); }
+            }
+            settings => { root.open(16); }
+            lock => { root.leave(); }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            min-width: 0px;
+            HorizontalLayout {
+                height: 76px;
+                padding-left: 32px;
+                padding-right: 24px;
+                spacing: 16px;
+                VerticalLayout { alignment: center; horizontal-stretch: 1; flow-command := CommandLine { } }
+                VerticalLayout {
+                    alignment: center;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        VerticalLayout { alignment: center; Rectangle { width: 8px; height: 8px; border-radius: 4px; background: root.verified-good ? Theme.text : Theme.warn; } }
+                        Text { text: root.verified-chip; color: root.verified-good ? Theme.muted : Theme.warn; font-size: 13px; vertical-alignment: center; }
+                        if root.network != "": VerticalLayout { alignment: center; Chip { text: root.network; fg: Theme.muted; fill: Theme.soft; height: 22px; } }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    WalletActions {
+                        version: root.app-version;
+                        version-in-header: true;
+                        compact: true;
+                        show-problems: root.active-problems > 0;
+                        show-help: true;
+                        active-problems: root.active-problems;
+                        problems => { root.open(19); }
+                        settings => { root.open(16); }
+                        lock => { root.leave(); }
+                    }
+                }
+            }
+            Rectangle { height: 1px; background: Theme.line; }
+            HorizontalLayout {
+                vertical-stretch: 1;
+                min-height: 0px;
+                // the money, what waits, and the feed
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                    padding-left: 40px;
+                    padding-right: 40px;
+                    padding-top: 28px;
+                    padding-bottom: 20px;
+                    spacing: 24px;
+                    HorizontalLayout {
+                        spacing: 32px;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            min-width: 0px;
+                            spacing: 6px;
+                            Muted { text: @tr("Available"); }
+                            HorizontalLayout {
+                                spacing: 12px;
+                                alignment: start;
+                                flow-balance := Text {
+                                    text: root.balance;
+                                    color: Theme.text;
+                                    font-family: "DejaVu Sans Mono";
+                                    font-size: 64px;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                                VerticalLayout { alignment: center; GrinSign { size: 34px; tint: Theme.muted; } }
+                            }
+                            HorizontalLayout {
+                                spacing: 14px;
+                                alignment: start;
+                                Muted { text: root.balance-note; wrap: no-wrap; overflow: elide; vertical-alignment: center; }
+                                if root.incoming != "": Chip { text: root.incoming; height: 24px; }
+                                if Marketplace.price-line != "": Muted { text: "≈ " + Marketplace.price-line; wrap: no-wrap; vertical-alignment: center; }
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: end;
+                            HorizontalLayout {
+                                spacing: 10px;
+                                flow-send := Btn { kind: primary; size: L; text: @tr("Send"); leading-icon: Icons.outgoing-payment; clicked => { root.open(1); } }
+                                flow-receive := Btn { size: L; text: @tr("Receive"); leading-icon: Icons.incoming-payment; clicked => { InvoiceFor.name = ""; root.open(4); } }
+                            }
+                        }
+                    }
+                    // what waits for the owner, and payments of contacts on their way
+                    if root.waiting.length + root.contact-payments.length > 0: VerticalLayout {
+                        spacing: 10px;
+                        HorizontalLayout {
+                            Text { text: @tr("Waiting for you") + " · " + (root.waiting.length + root.contact-payments.length); color: Theme.muted; font-size: 13px; font-weight: 600; horizontal-stretch: 1; vertical-alignment: center; }
+                            if root.waiting.length + root.contact-payments.length > 2: Btn { size: S; kind: text; text: @tr("All ({})", root.waiting.length + root.contact-payments.length); clicked => { root.incoming-all(); } }
+                        }
+                        HorizontalLayout {
+                            spacing: 12px;
+                            for w[i] in root.waiting: WaitTile {
+                                visible: i < 2;
+                                horizontal-stretch: i < 2 ? 1 : 0;
+                                max-width: i < 2 ? 100000px : 0px;
+                                who: w.who;
+                                what: w.what;
+                                action: w.action;
+                                second: w.second;
+                                act(yes) => { root.act(i, yes); }
+                            }
+                            for p[i] in root.contact-payments: WayTile {
+                                visible: root.waiting.length + i < 2;
+                                horizontal-stretch: root.waiting.length + i < 2 ? 1 : 0;
+                                max-width: root.waiting.length + i < 2 ? 100000px : 0px;
+                                payment: p;
+                                open => { root.incoming-all(); }
+                            }
+                            if root.waiting.length + root.contact-payments.length == 1: Rectangle { horizontal-stretch: 1; }
+                        }
+                    }
+                    // the feed: everything, filtered by kind
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text { text: @tr("Feed"); color: Theme.muted; font-size: 13px; font-weight: 600; horizontal-stretch: 1; vertical-alignment: center; }
+                        FilterPill { text: @tr("Everything"); on: root.flow-kind == 0; clicked => { root.flow-kind = 0; } }
+                        FilterPill { text: @tr("Incoming"); on: root.flow-kind == 2; clicked => { root.flow-kind = 2; } }
+                        FilterPill { text: @tr("Outgoing"); on: root.flow-kind == 1; clicked => { root.flow-kind = 1; } }
+                        if Marketplace.board-available: FilterPill { text: @tr("Board"); on: root.flow-kind == 4; clicked => { root.flow-kind = 4; } }
+                    }
+                    flow-feed := ScrollView {
+                        vertical-stretch: 1;
+                        min-height: 120px;
+                        horizontal-scrollbar-policy: always-off;
+                        VerticalLayout {
+                            alignment: start;
+                            if Marketplace.board-available && (root.flow-kind == 0 || root.flow-kind == 4): NoteRow {
+                                title: Marketplace.unseen > 0 ? @tr("Replies to your listings: {}", Marketplace.unseen) : @tr("No new replies to your listings");
+                                sub: @tr("Board");
+                                attention: Marketplace.unseen > 0;
+                                action: Marketplace.unseen > 0 ? @tr("Open") : "";
+                                clicked => { Marketplace.modules-view = 1; Marketplace.modules-open = true; Marketplace.pick(2); }
+                            }
+                            for line[i] in root.all-lines: FeedRow {
+                                visible: root.flow-kind == 0 || (root.flow-kind == 1 && !line.incoming) || (root.flow-kind == 2 && line.incoming);
+                                height: self.visible ? 58px : 0px;
+                                line: line;
+                                open => { root.detail(i); }
+                            }
+                            if root.all-lines.length == 0 && root.flow-kind != 4: VerticalLayout {
+                                padding-top: 24px;
+                                spacing: 10px;
+                                alignment: start;
+                                Muted { text: @tr("No operations yet"); }
+                                HorizontalLayout { alignment: start; Btn { size: S; kind: tonal; text: @tr("Receive your first payment"); clicked => { InvoiceFor.name = ""; root.open(4); } } }
+                            }
+                        }
+                    }
+                }
+                Rectangle { width: 1px; background: Theme.line; }
+                // the people, and the conversation with the chosen one
+                VerticalLayout {
+                    width: 360px;
+                    padding: 20px;
+                    spacing: 12px;
+                    HorizontalLayout {
+                        Text { text: @tr("People"); color: Theme.muted; font-size: 13px; font-weight: 600; horizontal-stretch: 1; vertical-alignment: center; }
+                        flow-add-contact := IconBtn { sign: Icons.plus; says: @tr("Add a contact"); clicked => { root.open(6); } }
+                    }
+                    for c[i] in root.contacts: Rectangle {
+                        visible: i < 5;
+                        height: i < 5 ? 52px : 0px;
+                        border-radius: 12px;
+                        background: root.picked-at-start == i || person.has-hover ? Theme.card : transparent;
+                        accessible-role: button;
+                        accessible-label: c.name;
+                        accessible-action-default => { root.chat(i); }
+                        HorizontalLayout {
+                            padding-left: 8px;
+                            padding-right: 8px;
+                            spacing: 12px;
+                            VerticalLayout { alignment: center; Avatar { letter: c.initial; side: 36px; } }
+                            VerticalLayout {
+                                alignment: center;
+                                horizontal-stretch: 1;
+                                min-width: 0px;
+                                Text { text: c.name; color: Theme.text; font-size: 14px; font-weight: 600; overflow: elide; }
+                                Text { text: c.last; color: c.attention ? Theme.warn : Theme.muted; font-size: 12px; overflow: elide; }
+                            }
+                            if c.unread > 0: VerticalLayout { alignment: center; CountBadge { count: c.unread; } }
+                        }
+                        person := TouchArea { mouse-cursor: pointer; clicked => { root.chat(i); } double-clicked => { root.chat(i); } }
+                    }
+                    if root.contacts.length > 5: HorizontalLayout { alignment: start; Btn { size: S; kind: text; text: @tr("All contacts") + " · " + root.contacts.length; clicked => { root.open(14); } } }
+                    flow-conversation := ConversationCard {
+                        vertical-stretch: 1;
+                        clip-top: 0px;
+                        clip-bottom: 100000px;
+                        titled: false;
+                        picked: root.picked-at-start;
+                        contacts: root.contacts;
+                        chat-name: root.chat-name;
+                        chat-note: root.chat-note;
+                        chat-lines: root.chat-lines;
+                        chat-busy: root.chat-busy;
+                        chat-sent: root.chat-sent;
+                        chat-key: root.chat-key;
+                        chat-error: root.chat-error;
+                        chat-can-write: root.chat-can-write;
+                        apart-note: root.apart-note;
+                        open(n) => { root.open(n); }
+                        pay(i) => { root.contact-pay(i); }
+                        ask-remove(i) => { root.ask-remove(i); }
+                        ask-clear(i) => { root.ask-clear(i); }
+                        edit(i) => { root.contact-edit(i); }
+                        compare(i) => { root.contact-compare(i); }
+                        peer-check-dismiss(i) => { root.peer-check-dismiss(i); }
+                        peer-check-compare(i) => { root.peer-check-compare(i); }
+                        select-contact(i) => { root.chat(i); }
+                        apart(i) => { root.contact-apart(i); }
+                        chat-send(t) => { root.chat-send(t); }
+                    }
+                }
+            }
+        }
+    }
     VerticalLayout {
+        visible: !root.flow;
         width: min(parent.width, 1440px);
         height: parent.height - (Device.phone ? 86px : 0px);
         x: (parent.width - self.width) / 2;
@@ -5148,6 +5411,12 @@ export component App inherits Window {
                     return reject;
                 }
                 if event.modifiers.control && !event.modifiers.shift && !event.modifiers.alt
+                    && root.sheet == 0 && !Help.open && Theme.flow
+                    && (event.text == "k" || event.text == "K" || event.text == "\u{0b}") {
+                    Commands.focus-ask += 1;
+                    return accept;
+                }
+                if event.modifiers.control && !event.modifiers.shift && !event.modifiers.alt
                     && root.sheet == 0 && !Help.open {
                     if event.text == "s" || event.text == "S" || event.text == "\u{13}" {
                         root.quick-sheet(1);
@@ -5764,7 +6033,8 @@ export component App inherits Window {
             busy: root.sheet-busy;
             error: root.sheet-error;
             card-width: 640px;
-            close => { InvoiceFor.name = ""; root.sheet-closed(root.sheet); root.sheet = 0; }
+            preset: Commands.invoice-amount;
+            close => { InvoiceFor.name = ""; Commands.invoice-amount = ""; root.sheet-closed(root.sheet); root.sheet = 0; }
             read(t) => { root.receive-read(t); }
             invoice(a) => { root.invoice-make(a); }
         }
