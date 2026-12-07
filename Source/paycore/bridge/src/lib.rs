@@ -1024,6 +1024,9 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 "tip_height": self.core.tip_height(),
                 "auto_receive_since": self.core.auto_receive_since(),
                 "auto_receive_error": self.auto_receive_failure.as_ref().map(|(_, error)| &error.reason),
+                // key branches this journal opened, and whether that is above the risk budget
+                "branches": self.core.branches().branches().len(),
+                "branch_budget_exceeded": self.core.branch_budget_exceeded(),
             })),
             "paycore.balance" => Ok(self.balance_json()),
             "paycore.address" => {

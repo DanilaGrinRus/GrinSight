@@ -31,6 +31,11 @@ pub const BRANCH_BUDGET: usize = 100;
 /// branch parent from being a key grin-wallet may hand out for a coin.
 pub const LEGACY_RESERVED: u32 = 0x1_0000;
 
+/// New branches take 31 random bits: `m/a/0/branch/index` stays a
+/// non-hardened path. Branches drawn by earlier versions with bit 31 set
+/// are still recognised, spent and continued.
+pub const BRANCH_MASK: u32 = 0x7fff_ffff;
+
 /// Why a path may not be handed out now.
 #[derive(Debug, PartialEq, Eq)]
 pub enum IssueRefused {
@@ -97,6 +102,13 @@ impl BranchState {
     /// Index the next issued path will get.
     pub fn next_index(&self) -> u32 {
         self.next_index
+    }
+
+    /// Whether this journal opened more branches than the risk budget
+    /// [`BRANCH_BUDGET`] allows. The owner is told; paths are still handed
+    /// out up to [`MAX_BRANCHES`].
+    pub fn budget_exceeded(&self) -> bool {
+        self.branches.len() > BRANCH_BUDGET
     }
 
     /// The `(branch, index)` the next issued path will have.
@@ -308,13 +320,16 @@ fn random_branch(
     taken: &[u32],
     mut fill: impl FnMut(&mut [u8; 4]) -> Result<(), LedgerError>,
 ) -> Result<u32, LedgerError> {
-    // 32 bits from the operating system; a value this journal already used,
+    // 31 bits from the operating system; a value this journal already used,
     // or one in the legacy range, is drawn again. Sixteen consecutive repeats
     // do not happen with a working generator, and there is no fallback.
     for _ in 0..16 {
         let mut b = [0u8; 4];
         fill(&mut b)?;
-        let v = u32::from_le_bytes(b);
+        // 31 bits: the branch stays a non-hardened component like every
+        // other index of the path, and k branches drawn for one seed meet
+        // with probability about k^2 / 2^32 (birthday bound over 2^31).
+        let v = u32::from_le_bytes(b) & BRANCH_MASK;
         if v >= LEGACY_RESERVED && !taken.contains(&v) {
             return Ok(v);
         }
@@ -426,6 +441,6 @@ impl<D: Dir, G: Guard> PathLedger<D, G> {
 
     /// Whether this journal opened more branches than the risk budget allows.
     pub fn branch_budget_exceeded(&self) -> bool {
-        self.state.branches.len() > BRANCH_BUDGET
+        self.state.budget_exceeded()
     }
 }

@@ -1103,7 +1103,13 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         self.store.tail()
     }
 
-    /// Branch state.
+    /// Whether this wallet opened more key branches than the risk budget
+    /// (`BRANCH_BUDGET`, 100) allows; the window warns the owner.
+    pub fn branch_budget_exceeded(&self) -> bool {
+        self.st.branch.budget_exceeded()
+    }
+
+    /// Branch state of the key ledger.
     pub fn branches(&self) -> &BranchState {
         &self.st.branch
     }

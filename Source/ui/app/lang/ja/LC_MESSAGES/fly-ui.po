@@ -7455,3 +7455,11 @@ msgstr "進行中"
 #. runtime
 msgid "Stopped: this key and amount would repeat an output the wallet already has. Nothing was made or sent. This should not happen: please report it."
 msgstr "停止しました: この鍵とこの金額では、ウォレットが既に持つアウトプットが繰り返されます。何も作成・送信されていません。本来起きないことです。ご報告ください。"
+
+#. runtime
+msgid "This wallet has opened many key branches"
+msgstr "このウォレットは多くの鍵ブランチを開きました"
+
+#. runtime
+msgid "More than 100 key branches were opened: after restores from the words, rollbacks of the wallet files or copies on other devices. Each new branch adds a very small chance that a key repeats. Payments still work. When convenient, move the money to a wallet made from new words."
+msgstr "100を超える鍵ブランチが開かれました。単語からの復元、ウォレットファイルの巻き戻し、他の端末でのコピーによるものです。新しいブランチごとに、鍵が繰り返されるごく小さな確率が増えます。支払いは引き続き使えます。都合のよいときに、新しい単語で作ったウォレットへ資金を移してください。"

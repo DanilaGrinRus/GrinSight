@@ -7455,3 +7455,11 @@ msgstr "진행 중"
 #. runtime
 msgid "Stopped: this key and amount would repeat an output the wallet already has. Nothing was made or sent. This should not happen: please report it."
 msgstr "중지됨: 이 키와 이 금액은 지갑에 이미 있는 출력을 반복하게 됩니다. 아무것도 만들거나 보내지 않았습니다. 일어나서는 안 되는 일이니 알려 주세요."
+
+#. runtime
+msgid "This wallet has opened many key branches"
+msgstr "이 지갑은 많은 키 분기를 열었습니다"
+
+#. runtime
+msgid "More than 100 key branches were opened: after restores from the words, rollbacks of the wallet files or copies on other devices. Each new branch adds a very small chance that a key repeats. Payments still work. When convenient, move the money to a wallet made from new words."
+msgstr "100개가 넘는 키 분기가 열렸습니다. 단어로 복원하거나, 지갑 파일을 되돌리거나, 다른 기기에 복사했기 때문입니다. 새 분기마다 키가 반복될 아주 작은 확률이 늘어납니다. 결제는 계속 됩니다. 편할 때 새 단어로 만든 지갑으로 돈을 옮기세요."

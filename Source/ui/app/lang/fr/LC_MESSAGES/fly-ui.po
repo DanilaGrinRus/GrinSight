@@ -7455,3 +7455,11 @@ msgstr "En cours"
 #. runtime
 msgid "Stopped: this key and amount would repeat an output the wallet already has. Nothing was made or sent. This should not happen: please report it."
 msgstr "Arrêté : cette clé avec ce montant répéterait une sortie que le portefeuille possède déjà. Rien n'a été créé ni envoyé. Cela ne devrait pas arriver : merci de le signaler."
+
+#. runtime
+msgid "This wallet has opened many key branches"
+msgstr "Ce portefeuille a ouvert beaucoup de branches de clés"
+
+#. runtime
+msgid "More than 100 key branches were opened: after restores from the words, rollbacks of the wallet files or copies on other devices. Each new branch adds a very small chance that a key repeats. Payments still work. When convenient, move the money to a wallet made from new words."
+msgstr "Plus de 100 branches de clés ont été ouvertes : après des restaurations depuis les mots, des retours en arrière des fichiers du portefeuille ou des copies sur d'autres appareils. Chaque nouvelle branche augmente une très faible probabilité qu'une clé se répète. Les paiements fonctionnent toujours. Quand cela vous convient, transférez l'argent vers un portefeuille créé avec de nouveaux mots."

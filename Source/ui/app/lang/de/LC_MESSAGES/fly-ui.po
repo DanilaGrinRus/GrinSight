@@ -7455,3 +7455,11 @@ msgstr "Unterwegs"
 #. runtime
 msgid "Stopped: this key and amount would repeat an output the wallet already has. Nothing was made or sent. This should not happen: please report it."
 msgstr "Angehalten: Dieser Schlüssel mit diesem Betrag würde einen Ausgang wiederholen, den die Wallet schon hat. Nichts wurde erstellt oder gesendet. Das sollte nicht passieren – bitte melden Sie es."
+
+#. runtime
+msgid "This wallet has opened many key branches"
+msgstr "Diese Wallet hat viele Schlüsselzweige geöffnet"
+
+#. runtime
+msgid "More than 100 key branches were opened: after restores from the words, rollbacks of the wallet files or copies on other devices. Each new branch adds a very small chance that a key repeats. Payments still work. When convenient, move the money to a wallet made from new words."
+msgstr "Mehr als 100 Schlüsselzweige wurden geöffnet: nach Wiederherstellungen aus den Wörtern, Rücksetzungen der Wallet-Dateien oder Kopien auf anderen Geräten. Jeder neue Zweig erhöht eine sehr kleine Wahrscheinlichkeit, dass sich ein Schlüssel wiederholt. Zahlungen funktionieren weiter. Verschieben Sie das Geld bei Gelegenheit in eine Wallet mit neuen Wörtern."

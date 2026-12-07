@@ -4,7 +4,8 @@ mod checked;
 use checked::{Checked, TestFailure, TestResult};
 
 use fly_paycore_keys::ledger::{
-    BranchState, IssueRefused, LedgerError, PathLedger, LEGACY_RESERVED, MAX_TAG_LEN,
+    BranchState, IssueRefused, LedgerError, PathLedger, BRANCH_BUDGET, BRANCH_MASK, LEGACY_RESERVED,
+    MAX_BRANCHES, MAX_TAG_LEN,
 };
 use fly_paycore_keys::path::{classify, KeyPath, RngError, STATELESS_MARKER};
 use fly_paycore_keys::scan::{origin, rewind, Origin};
@@ -687,5 +688,35 @@ fn a_failing_generator_is_refused_without_a_fallback() -> TestResult {
         })
         .checked()?;
     assert_eq!(next, seen);
+    Ok(())
+}
+
+/// Audit item 7: the branch budget and the hard stop, 31-bit branches, and
+/// the moment the budget counts as exceeded.
+#[test]
+fn branch_budget_and_width() -> TestResult {
+    assert_eq!(BRANCH_BUDGET, 100);
+    assert_eq!(MAX_BRANCHES, 4096);
+    assert_eq!(BRANCH_MASK, 0x7fff_ffff);
+    let mut st = BranchState::default();
+    for _ in 0..BRANCH_BUDGET {
+        let b = st.fresh_branch().checked()?;
+        // a non-hardened component, outside the legacy range
+        assert!(b <= BRANCH_MASK && b >= LEGACY_RESERVED);
+        st.note_branch(b).checked()?;
+    }
+    assert!(!st.budget_exceeded(), "100 branches are within the budget");
+    let b = st.fresh_branch().checked()?;
+    st.note_branch(b).checked()?;
+    assert!(st.budget_exceeded(), "the 101st branch exceeds it");
+    // a branch drawn by an earlier version with bit 31 set is still taken
+    st.note_branch(0x8000_1234).checked()?;
+    // the hard stop
+    let mut full = BranchState::default();
+    for b in 0..MAX_BRANCHES {
+        full.note_branch(u32::try_from(b).checked()?.wrapping_add(LEGACY_RESERVED)).checked()?;
+    }
+    assert!(matches!(full.fresh_branch(), Err(LedgerError::TooManyBranches)));
+    assert!(full.note_branch(1).is_err());
     Ok(())
 }
