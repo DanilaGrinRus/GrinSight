@@ -7463,3 +7463,15 @@ msgstr "Diese Wallet hat viele Schlüsselzweige geöffnet"
 #. runtime
 msgid "More than 100 key branches were opened: after restores from the words, rollbacks of the wallet files or copies on other devices. Each new branch adds a very small chance that a key repeats. Payments still work. When convenient, move the money to a wallet made from new words."
 msgstr "Mehr als 100 Schlüsselzweige wurden geöffnet: nach Wiederherstellungen aus den Wörtern, Rücksetzungen der Wallet-Dateien oder Kopien auf anderen Geräten. Jeder neue Zweig erhöht eine sehr kleine Wahrscheinlichkeit, dass sich ein Schlüssel wiederholt. Zahlungen funktionieren weiter. Verschieben Sie das Geld bei Gelegenheit in eine Wallet mit neuen Wörtern."
+
+#. runtime
+msgid "cancelled: its key is already used by another copy of this wallet. Issue it again."
+msgstr "storniert: sein Schlüssel wird schon von einer anderen Kopie dieser Wallet verwendet. Stellen Sie sie neu aus."
+
+#. runtime
+msgid "not in a block yet · checked again once the wallet has found its earlier coins"
+msgstr "noch in keinem Block · wird erneut geprüft, sobald die Wallet ihre früheren Coins gefunden hat"
+
+#. runtime
+msgid "The wallet is still looking for its earlier coins after a restore. This invoice will be checked again; if its key turns out to be in use already, the invoice is cancelled and you are told in Notifications."
+msgstr "Die Wallet sucht nach einer Wiederherstellung noch ihre früheren Coins. Diese Rechnung wird erneut geprüft; ist ihr Schlüssel schon belegt, wird die Rechnung storniert und Sie erfahren es unter Benachrichtigungen."

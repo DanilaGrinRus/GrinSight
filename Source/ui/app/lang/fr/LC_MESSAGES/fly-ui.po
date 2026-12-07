@@ -7463,3 +7463,15 @@ msgstr "Ce portefeuille a ouvert beaucoup de branches de clés"
 #. runtime
 msgid "More than 100 key branches were opened: after restores from the words, rollbacks of the wallet files or copies on other devices. Each new branch adds a very small chance that a key repeats. Payments still work. When convenient, move the money to a wallet made from new words."
 msgstr "Plus de 100 branches de clés ont été ouvertes : après des restaurations depuis les mots, des retours en arrière des fichiers du portefeuille ou des copies sur d'autres appareils. Chaque nouvelle branche augmente une très faible probabilité qu'une clé se répète. Les paiements fonctionnent toujours. Quand cela vous convient, transférez l'argent vers un portefeuille créé avec de nouveaux mots."
+
+#. runtime
+msgid "cancelled: its key is already used by another copy of this wallet. Issue it again."
+msgstr "annulé : sa clé est déjà utilisée par une autre copie de ce portefeuille. Émettez-le à nouveau."
+
+#. runtime
+msgid "not in a block yet · checked again once the wallet has found its earlier coins"
+msgstr "pas encore dans un bloc · revérifié dès que le portefeuille aura trouvé ses pièces antérieures"
+
+#. runtime
+msgid "The wallet is still looking for its earlier coins after a restore. This invoice will be checked again; if its key turns out to be in use already, the invoice is cancelled and you are told in Notifications."
+msgstr "Après une restauration, le portefeuille cherche encore ses pièces antérieures. Cette facture sera revérifiée ; si sa clé est déjà utilisée, la facture est annulée et vous en êtes informé dans les Notifications."

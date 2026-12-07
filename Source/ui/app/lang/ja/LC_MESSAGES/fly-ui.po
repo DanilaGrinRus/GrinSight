@@ -7463,3 +7463,15 @@ msgstr "このウォレットは多くの鍵ブランチを開きました"
 #. runtime
 msgid "More than 100 key branches were opened: after restores from the words, rollbacks of the wallet files or copies on other devices. Each new branch adds a very small chance that a key repeats. Payments still work. When convenient, move the money to a wallet made from new words."
 msgstr "100を超える鍵ブランチが開かれました。単語からの復元、ウォレットファイルの巻き戻し、他の端末でのコピーによるものです。新しいブランチごとに、鍵が繰り返されるごく小さな確率が増えます。支払いは引き続き使えます。都合のよいときに、新しい単語で作ったウォレットへ資金を移してください。"
+
+#. runtime
+msgid "cancelled: its key is already used by another copy of this wallet. Issue it again."
+msgstr "取り消し: その鍵はこのウォレットの別のコピーで既に使われています。もう一度発行してください。"
+
+#. runtime
+msgid "not in a block yet · checked again once the wallet has found its earlier coins"
+msgstr "まだブロックにありません · ウォレットが以前のコインを見つけた後に再確認されます"
+
+#. runtime
+msgid "The wallet is still looking for its earlier coins after a restore. This invoice will be checked again; if its key turns out to be in use already, the invoice is cancelled and you are told in Notifications."
+msgstr "復元後、ウォレットはまだ以前のコインを探しています。この請求は再確認されます。鍵が既に使われていた場合は請求が取り消され、「通知」でお知らせします。"

@@ -1172,6 +1172,10 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                             "amount": value.to_string(),
                             "fee": fee,
                             "abandoned": abandoned,
+                            // its key is already used on the chain: cancelled, the owner is told
+                            "key_reused": self.core.incoming_key_reused(&id),
+                            // handed out while the search for old outputs runs: checked again
+                            "rechecking": !abandoned && self.core.old_search_running(),
                             "session_expired": self.core.invoice_session_expired(&id),
                             "signature_unknown": self.core.invoice_signature_unknown(&id),
                             "kernel_height": self.core.incoming_kernel_height(&id),
@@ -1997,7 +2001,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 let amount = p.amount("amount")?;
                 let now = self.ports.clock.confirmed_time();
                 let (id, i1) = self.core.invoice_issue(amount, now)?;
-                Ok(json!({ "slate_id": hex(&id), "slate": self.slate_out(&i1)? }))
+                Ok(json!({ "slate_id": hex(&id), "slate": self.slate_out(&i1)?, "rechecked": self.core.old_search_running() }))
             }
             "paycore.invoice.text" => {
                 let id = p.bytes::<16>("slate_id")?;

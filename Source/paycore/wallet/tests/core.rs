@@ -4483,3 +4483,33 @@ fn a_planted_output_on_the_current_branch_moves_the_wallet() -> TestResult {
     assert_eq!(b.branches().current(), Some(moved), "the move is in the journal");
     Ok(())
 }
+
+/// Recheck after a restore: an open invoice whose key an output on the
+/// chain already uses with another commitment is cancelled and marked, and
+/// stays so after reopening. An output with exactly the invoice's
+/// commitment is the payment itself and cancels nothing.
+#[test]
+fn an_invoice_whose_key_appears_on_chain_is_cancelled() -> TestResult {
+    net();
+    let sim = Sim::new();
+    let mut core = create(&sim, 1)?;
+    let mut chain = Chain::new();
+    chain.empty(&mut [&mut core], 1)?;
+    let (branch, first) = core.branches().peek().checked()?;
+    let (reused, _) = core.invoice_issue(GRIN, None).checked()?;
+    let (paid, _) = core.invoice_issue(GRIN, None).checked()?;
+    // another copy of the seed used the first key for another amount
+    mint_at(&mut chain, &mut [&mut core], 1, KeyPath::Branch { account: 0, branch, index: first }, 3 * GRIN)?;
+    // the second invoice's own output: the payment, not a reuse
+    let second = first.checked_add(1).checked()?;
+    mint_at(&mut chain, &mut [&mut core], 1, KeyPath::Branch { account: 0, branch, index: second }, GRIN)?;
+    assert!(core.incoming_key_reused(&reused));
+    assert!(!core.incoming_key_reused(&paid));
+    let state = |c: &C, id| c.incomings().into_iter().find(|(s, _, _)| *s == id).map(|(_, _, abandoned)| abandoned);
+    assert_eq!(state(&core, reused), Some(true), "the reused invoice is cancelled");
+    assert_eq!(state(&core, paid), Some(false));
+    drop(core);
+    let (core, _) = open(&sim, 1)?;
+    assert!(core.incoming_key_reused(&reused) && !core.incoming_key_reused(&paid));
+    Ok(())
+}

@@ -7463,3 +7463,15 @@ msgstr "이 지갑은 많은 키 분기를 열었습니다"
 #. runtime
 msgid "More than 100 key branches were opened: after restores from the words, rollbacks of the wallet files or copies on other devices. Each new branch adds a very small chance that a key repeats. Payments still work. When convenient, move the money to a wallet made from new words."
 msgstr "100개가 넘는 키 분기가 열렸습니다. 단어로 복원하거나, 지갑 파일을 되돌리거나, 다른 기기에 복사했기 때문입니다. 새 분기마다 키가 반복될 아주 작은 확률이 늘어납니다. 결제는 계속 됩니다. 편할 때 새 단어로 만든 지갑으로 돈을 옮기세요."
+
+#. runtime
+msgid "cancelled: its key is already used by another copy of this wallet. Issue it again."
+msgstr "취소됨: 이 키는 이미 이 지갑의 다른 사본에서 사용되었습니다. 다시 발행하세요."
+
+#. runtime
+msgid "not in a block yet · checked again once the wallet has found its earlier coins"
+msgstr "아직 블록에 없음 · 지갑이 이전 코인을 찾으면 다시 확인됩니다"
+
+#. runtime
+msgid "The wallet is still looking for its earlier coins after a restore. This invoice will be checked again; if its key turns out to be in use already, the invoice is cancelled and you are told in Notifications."
+msgstr "복원 후 지갑이 아직 이전 코인을 찾고 있습니다. 이 청구서는 다시 확인되며, 키가 이미 사용 중이면 청구서가 취소되고 알림에서 알려 드립니다."

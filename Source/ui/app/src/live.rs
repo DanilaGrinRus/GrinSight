@@ -368,6 +368,10 @@ struct IncomingRow {
     orkoswap: bool,
     fee: Option<u64>,
     abandoned: bool,
+    /// Its key is already used by an output on the chain: it was cancelled.
+    key_reused: bool,
+    /// Handed out while the wallet still looks for its earlier coins.
+    rechecking: bool,
     session_expired: bool,
     signature_unknown: bool,
     status: String,
@@ -534,6 +538,9 @@ fn incoming_words(row: &IncomingRow, tip: Option<u64>, k_conf: u64, catching_up:
     if row.signature_unknown && row.kernel_height.is_none() {
         return (tr("Check this invoice. Its signing result is unknown.", "Требуется проверка счёта. Исход подписи неизвестен.").into(), 2);
     }
+    if row.key_reused && row.kernel_height.is_none() {
+        return (tr("cancelled: its key is already used by another copy of this wallet. Issue it again.", "отменён: его ключ уже использован другой копией этого кошелька. Выставьте заново.").into(), 2);
+    }
     if row.abandoned && row.kernel_height.is_none() {
         return (tr("abandoned", "брошен").into(), 0);
     }
@@ -549,6 +556,7 @@ fn incoming_words(row: &IncomingRow, tip: Option<u64>, k_conf: u64, catching_up:
         ("confirmed", None) => (tr("received", "получено").into(), 1),
         ("preliminary", Some(have)) if have < k_conf => (fill(tr("in a block · confirmations: {} of {}", "в блоке · подтверждений: {} из {}"), &[&crate::sync::spaced(have), &crate::sync::spaced(k_conf)]), 2),
         ("preliminary", _) => (tr("preliminary", "предварительно").into(), 2),
+        _ if row.rechecking => (tr("not in a block yet · checked again once the wallet has found its earlier coins", "ещё не в блоке · будет перепроверен, когда кошелёк найдёт прежние монеты").into(), 2),
         _ => (tr("not in a block yet", "ещё не в блоке").into(), 2),
     }
 }
@@ -1674,6 +1682,8 @@ fn gather_from(
                 orkoswap: inc.get("service").and_then(Value::as_str) == Some("OrkoSwap"),
                 fee: inc.get("fee").and_then(Value::as_str).and_then(|s| s.parse().ok()),
                 abandoned: inc.get("abandoned").and_then(Value::as_bool).unwrap_or(false),
+                key_reused: inc.get("key_reused").and_then(Value::as_bool) == Some(true),
+                rechecking: inc.get("rechecking").and_then(Value::as_bool) == Some(true),
                 session_expired: inc.get("session_expired").and_then(Value::as_bool) == Some(true),
                 signature_unknown: inc.get("signature_unknown").and_then(Value::as_bool) == Some(true),
                 status: text(inc, "status").unwrap_or_default(),
@@ -5176,12 +5186,18 @@ fn wire_more(app: &App) {
         spawn(&app, move || client.call("paycore.invoice.issue", json!({ "amount": value.to_string() }), QUICK), |app, out| {
             app.set_sheet_busy(false);
             let made = out.as_ref().ok().and_then(|v| Some((text(v, "slate_id")?, text(v, "slate").filter(|t| !t.is_empty())?)));
+            let rechecked = out.as_ref().ok().and_then(|v| v.get("rechecked")).and_then(Value::as_bool) == Some(true);
             match (made, out) {
                 (Some((id, slate)), _) => {
                     refresh(app);
                     let payer = app.global::<crate::ui::InvoiceFor>().get_name();
                     let title = if payer.is_empty() { tr("Invoice to pass on", "Счёт для передачи").to_string() } else { fill(tr("Invoice: {}", "Счёт: {}"), &[payer.as_str()]) };
-                    show_out(app, &title, tr("Pass this text to whoever pays you. Paste their answer below: the wallet checks it against this invoice and signs its part. The money is yours when the payment is in a block.", "Передайте этот текст тому, кто платит. Его ответ вставьте ниже: кошелёк сверит его с этим счётом и подпишет свою часть. Деньги ваши, когда платёж попадёт в блок."), &slate, true);
+                    let mut about = tr("Pass this text to whoever pays you. Paste their answer below: the wallet checks it against this invoice and signs its part. The money is yours when the payment is in a block.", "Передайте этот текст тому, кто платит. Его ответ вставьте ниже: кошелёк сверит его с этим счётом и подпишет свою часть. Деньги ваши, когда платёж попадёт в блок.").to_string();
+                    if rechecked {
+                        about.push(' ');
+                        about.push_str(tr("The wallet is still looking for its earlier coins after a restore. This invoice will be checked again; if its key turns out to be in use already, the invoice is cancelled and you are told in Notifications.", "Кошелёк ещё ищет прежние монеты после восстановления. Этот счёт будет перепроверен; если его ключ окажется уже занят, счёт отменится, а в «Уведомлениях» появится сообщение."));
+                    }
+                    show_out(app, &title, &about, &slate, true);
                     with(|f| {
                         f.send = None;
                         f.issued = Some(id);
@@ -8098,6 +8114,12 @@ mod chip_tests {
 
     #[test]
     fn an_expired_invoice_is_not_shown_as_received_until_the_chain_confirms_it() {
+        // a key already used on the chain, and a recheck still to come
+        let reused = IncomingRow { key_reused: true, abandoned: true, ..Default::default() };
+        assert_eq!(incoming_words(&reused, Some(15), 3, false), (tr("cancelled: its key is already used by another copy of this wallet. Issue it again.", "отменён: его ключ уже использован другой копией этого кошелька. Выставьте заново.").to_string(), 2));
+        let later = IncomingRow { rechecking: true, status: "waiting".into(), ..Default::default() };
+        let said = incoming_words(&later, Some(15), 3, false).0;
+        assert!(said.contains("earlier coins") || said.contains("прежние монеты"), "{said}");
         let mut row = IncomingRow { session_expired: true, ..Default::default() };
         let (waiting, status) = incoming_words(&row, Some(15), 3, false);
         assert!(waiting.contains("Check the payment"));

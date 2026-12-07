@@ -231,6 +231,11 @@ pub(crate) struct DraftRec {
     pub branch: u32,
     pub index: u32,
     pub abandoned: bool,
+    /// The key of this draft turned out to be used by an output already on
+    /// the chain (another copy of the seed, or an earlier install). An open
+    /// draft is cancelled; the owner is told.
+    #[serde(default)]
+    pub key_reused: bool,
     pub kernel_height: Option<u64>,
     pub bound: bool,
     /// Spend of the bound output instance, retained if a new instance
@@ -449,6 +454,12 @@ pub(crate) enum Event {
     /// Paths come from this new branch from now on.
     BranchMove {
         branch: u32,
+    },
+    /// An output on the chain uses the key of this draft with another
+    /// commitment: the draft is cancelled if it can still be (not bound, no
+    /// I2 chosen for signing, no kernel seen) and marked in any case.
+    DraftKeyReused {
+        slate_id: SlateId,
     },
 }
 
@@ -908,6 +919,24 @@ impl State {
         seen.sort_unstable();
         seen.dedup();
         seen
+    }
+
+    /// Open drafts whose key an output found on the chain already uses with
+    /// another commitment. Found by the recheck after outputs arrive, which
+    /// matters most while the search for old outputs is still running after
+    /// a restore: paths handed out then are checked again here.
+    pub(crate) fn drafts_with_reused_key(&self) -> Vec<SlateId> {
+        self.drafts
+            .values()
+            .filter(|d| !d.key_reused && !d.abandoned && !d.bound && d.kernel_height.is_none())
+            .filter(|d| self.outputs.values().any(|o| o.key_id == d.key_id && o.commit != d.commit))
+            .map(|d| d.slate_id)
+            .collect()
+    }
+
+    /// Whether the search for old outputs is still under way.
+    pub(crate) fn old_search_running(&self) -> bool {
+        self.old.as_ref().is_some_and(|search| search.next.is_some())
     }
 
     /// K7 across copies of one seed: an output found on the chain at an
@@ -1394,6 +1423,15 @@ impl State {
                 self.branch
                     .note_branch(*branch)
                     .map_err(|_| CoreError::Corrupt)
+            }
+            Event::DraftKeyReused { slate_id } => {
+                let d = self.drafts.get_mut(&hex(slate_id)).ok_or(CoreError::NotFound)?;
+                d.key_reused = true;
+                if !d.bound && d.armed.is_none() && d.kernel_height.is_none() {
+                    d.abandoned = true;
+                    d.s1.clear();
+                }
+                Ok(())
             }
             Event::BranchMove { branch } => self
                 .branch

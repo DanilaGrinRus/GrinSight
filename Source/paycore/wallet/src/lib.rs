@@ -1190,7 +1190,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             kernels: a.kernels.iter().map(|c| c.0.to_vec()).collect(),
             v_delta: a.v_delta.clone(),
         })?;
-        self.leave_a_branch_used_elsewhere()
+        self.after_outputs_found()
     }
 
     /// K7 across copies of one seed. Two devices restored from the same words,
@@ -1199,6 +1199,28 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     /// shows an index of the current branch that this journal has not handed
     /// out, the wallet moves to a new random branch that no output found on
     /// the chain uses, before it hands out another path.
+    /// What the wallet rechecks whenever outputs of its seed were found:
+    /// open drafts whose key is already used, then the current branch.
+    fn after_outputs_found(&mut self) -> Result<(), CoreError> {
+        for slate_id in self.st.drafts_with_reused_key() {
+            self.commit_plain(Event::DraftKeyReused { slate_id })?;
+            self.invoice_contexts.remove(&slate_id);
+        }
+        self.leave_a_branch_used_elsewhere()
+    }
+
+    /// Whether the key of this draft turned out to be used by an output
+    /// already on the chain; the draft was cancelled if it still could be.
+    pub fn incoming_key_reused(&self, slate_id: &SlateId) -> bool {
+        self.st.drafts.get(&state::hex(slate_id)).is_some_and(|d| d.key_reused)
+    }
+
+    /// Whether the search for old outputs is still under way: paths handed
+    /// out now are checked again when it finds outputs.
+    pub fn old_search_running(&self) -> bool {
+        self.st.old_search_running()
+    }
+
     fn leave_a_branch_used_elsewhere(&mut self) -> Result<(), CoreError> {
         if !self.st.current_branch_used_elsewhere() {
             return Ok(());
@@ -1313,7 +1335,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             at_hash: p.at.1.to_vec(),
             found,
         })?;
-        self.leave_a_branch_used_elsewhere()?;
+        self.after_outputs_found()?;
         Ok(own)
     }
 
@@ -2394,6 +2416,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             branch,
             index,
             abandoned: false,
+            key_reused: false,
             kernel_height: None,
             bound: false,
             bound_spent: None,
@@ -2771,6 +2794,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             branch,
             index,
             abandoned: false,
+            key_reused: false,
             kernel_height: None,
             bound: false,
             bound_spent: None,
