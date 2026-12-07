@@ -27,6 +27,7 @@ const MAX_THREADS: usize = 50;
 const MAX_STORE: usize = 16 * 1024 * 1024;
 const INBOX_POLL: Duration = Duration::from_secs(8);
 const FEED_POLL: Duration = Duration::from_secs(45);
+const FEED_RETRY: Duration = Duration::from_secs(10);
 const RESTART: Duration = Duration::from_secs(10);
 const DOMAIN: &[u8] = b"GrinSight classifieds v1";
 /// 0.5.2B: an own contact is renewed when it has less than this left.
@@ -1178,6 +1179,11 @@ impl Service {
             (Job::Feed {others, ..}, Response::Error {..}) => {
                 self.diag.feed = Some((Instant::now(), "unavailable".to_owned()));
                 if let Some(state) = self.feed_read.get_mut(usize::from(others)) { *state = Some(false); }
+                // 0.5.2B: no relay answered in time: asked again soon, not in 45 seconds
+                let time = Instant::now();
+                if let Some(at) = self.next_feed.get_mut(usize::from(others)) {
+                    *at = time.checked_add(FEED_RETRY).unwrap_or(time);
+                }
             }
             (Job::Edit { id,edit }, Response::Published { status,deletion,listing }) =>
                 self.published(&id,edit,listing,status,deletion),

@@ -1054,11 +1054,13 @@ export component WordGrid inherits VerticalLayout {
     Muted { text: @tr("You can paste all the words at once into any cell: they take their places by themselves."); font-size: 12px; wrap: word-wrap; }
     GridLayout {
         spacing: 6px;
-        for w[i] in root.cells: WordCell {
+        // the cells are counted, not taken from the words: a typed letter
+        // changes the words, and cells made anew would lose the cursor
+        for i in root.count: WordCell {
             col: mod(i, root.cols);
             row: floor(i / root.cols);
             index: i;
-            word: w;
+            word: root.cells[i];
             enabled: root.enabled;
             focus-at: root.focus-at;
             focus-ask: root.focus-ask;

@@ -33,6 +33,8 @@ const LOOK_BUDGET: Duration = Duration::from_secs(5);
 /// that was just added takes longer than five seconds to come up.
 const FEED_BUDGET_TOR: Duration = Duration::from_secs(20);
 const WRITE_BUDGET: Duration = Duration::from_secs(7);
+/// 0.5.2B: how long a relay's last answer to the feed stands in for it.
+const ANSWER_KEPT: Duration = Duration::from_secs(3600);
 const MAX_REPLY: usize = 4096;
 const MAX_RELAYS: usize = 16;
 
@@ -60,6 +62,10 @@ struct Board {
     last_record_lookup: Instant,
     pages: Vec<Listing>,
     page_others: bool,
+    /// 0.5.2B: each relay's last full answer to the feed, by scope: a relay
+    /// that does not answer in time keeps its listings for an hour, so one
+    /// quick relay with few listings does not empty the board.
+    answers: BTreeMap<(bool, RelayUrl), (Instant, Vec<Event>)>,
     delivered: BTreeSet<String>,
     inbox_before: BTreeMap<PublicKey, u64>,
     /// 0.5.2B: the copy of the contact book goes on a client of its own,
@@ -177,7 +183,7 @@ impl Board {
         let now = Instant::now();
         Ok(Self {
             config, read, interact, record, coordinate, pages: Vec::new(),
-            page_others: false, delivered: BTreeSet::new(), inbox_before:BTreeMap::new(),
+            page_others: false, answers: BTreeMap::new(), delivered: BTreeSet::new(), inbox_before:BTreeMap::new(),
             tor, relays, backup: None,
             last_record_lookup: now.checked_sub(Duration::from_secs(600)).unwrap_or(now),
         })
@@ -240,20 +246,23 @@ impl Board {
             // must complete its subscription before an empty feed is authoritative.
             let mut reads = tokio::task::JoinSet::new();
             let budget = match self.config.route { Route::Tor { .. } => FEED_BUDGET_TOR, Route::Direct => LOOK_BUDGET };
-            for relay in self.read.relays().await.into_values() {
+            let relays = self.read.relays().await;
+            for (url, relay) in relays.clone() {
                 let query = filter.clone();
-                reads.spawn(read_relay_feed(relay, query, budget));
+                reads.spawn(async move { (url, read_relay_feed(relay, query, budget).await) });
             }
-            let mut events = Events::new(&filter);
             let mut completed = false;
             while let Some(result) = reads.join_next().await {
-                if let Ok(Some(page)) = result {
+                if let Ok((url, Some(page))) = result {
                     completed = true;
-                    for event in page { events.insert(event); }
+                    self.answers.insert((others, url), (Instant::now(), page.into_iter().collect()));
                 }
             }
             if !completed { return error(ErrorCode::Unavailable); }
-            self.pages = collect_listings(events.into_iter(), &self.coordinate, others, now);
+            self.answers.retain(|(_, url), (at, _)| relays.contains_key(url) && at.elapsed() < ANSWER_KEPT);
+            let events = self.answers.iter().filter(|((scope, _), _)| *scope == others)
+                .flat_map(|(_, (_, page))| page.iter().cloned());
+            self.pages = collect_listings(events, &self.coordinate, others, now);
             self.page_others = others;
         }
         let from = offset.unwrap_or_default();
@@ -505,6 +514,8 @@ async fn read_relay_feed(relay: Relay, filter: Filter, budget: Duration) -> Opti
     let id = SubscriptionId::generate();
     let mut notices = relay.notifications();
     let result = tokio::time::timeout(budget, async {
+        // a relay still connecting (a Tor circuit) is waited for within the budget
+        relay.wait_for_connection(budget).await;
         relay.subscribe_with_id(id.clone(), filter.clone(), SubscribeOptions::default()).await.ok()?;
         let mut events = Events::new(&filter);
         loop {
