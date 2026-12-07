@@ -1630,6 +1630,58 @@ mod snapshot {
         Ok(())
     }
 
+    /// 0.5.2A «Лента»: the main screen, the help and the finds of the line and
+    /// the four steps of the first window, in four languages and three widths.
+    fn flow_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path) -> Result<(), String> {
+        app.show().map_err(|e| e.to_string())?;
+        live::wire_composer_helpers(app);
+        live::wire_commands(app);
+        app.global::<Theme>().set_name(ThemeName::Instrument);
+        app.global::<Theme>().set_flow(true);
+        app.global::<Theme>().set_tint(ui::Tint::Mono);
+        app.global::<Device>().set_phone(false);
+        let market = app.global::<ui::Marketplace>();
+        market.set_board_available(true);
+        market.set_exchange_available(true);
+        let commands = app.global::<ui::Commands>();
+        let welcome = app.global::<ui::Welcome>();
+        for language in ["en", "ru", "de", "ja"] {
+            set_language(app, language);
+            fill_sample(app);
+            app.set_sheet(0);
+            app.set_page(1);
+            for (width, height) in [(900, 760), (WIDTH, HEIGHT), (1440, 900)] {
+                window.set_size(PhysicalSize::new(width, height));
+                let shot = |name: &str| {
+                    slint::platform::update_timers_and_animations();
+                    draw(window, &dir.join(format!("flow-{language}-{width}-{name}.bmp")))
+                };
+                welcome.set_open(false);
+                commands.set_open(false);
+                commands.set_text("".into());
+                shot("home")?;
+                commands.set_open(true);
+                shot("line-help")?;
+                commands.set_text(if language == "ru" { "мосты" } else { "tor" }.into());
+                shot("line-tor")?;
+                commands.set_text(if language == "ru" { "заплатить 1.5" } else { "pay 1.5" }.into());
+                shot("line-pay")?;
+                commands.set_text("zzz".into());
+                shot("line-nothing")?;
+                commands.set_open(false);
+                commands.set_text("".into());
+                welcome.set_open(true);
+                for (step, name) in [(0, "welcome-1"), (1, "welcome-2"), (2, "welcome-3"), (3, "welcome-4")] {
+                    welcome.set_step(step);
+                    shot(name)?;
+                }
+                welcome.set_open(false);
+                welcome.set_step(0);
+            }
+        }
+        Ok(())
+    }
+
     fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path) -> Result<(), String> {
         use slint::platform::WindowEvent;
         use slint::LogicalPosition;
@@ -2054,6 +2106,9 @@ mod snapshot {
         }
         if std::env::var("GRINSIGHT_SNAPSHOT_SETUP").as_deref() == Ok("1") {
             return setup_screens(&app, &window, dir);
+        }
+        if std::env::var("GRINSIGHT_SNAPSHOT_FLOW").as_deref() == Ok("1") {
+            return flow_screens(&app, &window, dir);
         }
         if std::env::var("GRINSIGHT_SNAPSHOT_MARKETPLACE").as_deref() == Ok("1") {
             return marketplace_screens(&app, &window, dir);

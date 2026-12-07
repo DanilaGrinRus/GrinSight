@@ -9279,7 +9279,7 @@ fn pick_place(app: &App, id: &str) {
 }
 
 /// 0.5.2A «Лента»: the line of plain commands and the wallets on the rail.
-fn wire_commands(app: &App) {
+pub(crate) fn wire_commands(app: &App) {
     let commands = app.global::<crate::ui::Commands>();
     commands.on_guess(|text| {
         let names = contact_names();

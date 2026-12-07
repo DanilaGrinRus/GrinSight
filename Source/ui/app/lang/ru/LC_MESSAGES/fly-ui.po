@@ -3710,3 +3710,6 @@ msgstr "Всё остальное — в строке сверху: напиши
 
 msgid "Don't show this at start"
 msgstr "Больше не показывать при запуске"
+
+msgid "The exchange"
+msgstr "Биржа"

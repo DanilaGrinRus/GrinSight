@@ -7300,3 +7300,6 @@ msgstr "모든 설정을 한 창에서"
 #. runtime
 msgid "or switch to another one"
 msgstr "또는 다른 지갑으로 전환"
+
+msgid "The exchange"
+msgstr "거래소"

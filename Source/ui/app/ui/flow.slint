@@ -162,6 +162,8 @@ export component CommandLine inherits HorizontalLayout {
     spacing: 14px;
     Rectangle {
         max-width: 640px;
+        preferred-width: 640px;
+        min-width: 220px;
         horizontal-stretch: 1;
         height: 48px;
         border-radius: 12px;
@@ -189,9 +191,13 @@ export component CommandLine inherits HorizontalLayout {
                     width: parent.width;
                     height: parent.height;
                     // the arrows choose in the list, Esc closes it
-                    key-pressed(event) => {
-                        if event.text == Key.Escape && (Commands.open || Commands.text != "") {
+                    // before the text field: it would take the arrows itself
+                    capture-key-pressed(event) => {
+                        if event.text == Key.Escape && Commands.open {
                             Commands.open = false;
+                            return accept;
+                        }
+                        if event.text == Key.Escape && Commands.text != "" {
                             Commands.text = "";
                             return accept;
                         }
@@ -241,6 +247,7 @@ export component CommandLine inherits HorizontalLayout {
 export component CommandPanel inherits Rectangle {
     private property <[CommandHit]> found: Commands.search(Commands.text);
     private property <int> chosen: min(Commands.selected, max(0, root.found.length - 1));
+    private property <bool> wide: root.width >= 520px;
     background: Theme.card;
     border-radius: 14px;
     border-width: 1px;
@@ -266,20 +273,34 @@ export component CommandPanel inherits Rectangle {
                 height: max(40px, row.preferred-height);
                 border-radius: 8px;
                 background: example-area.has-hover ? Theme.soft : transparent;
-                row := HorizontalLayout {
+                row := GridLayout {
                     padding-left: 10px;
                     padding-right: 10px;
                     padding-top: 6px;
                     padding-bottom: 6px;
-                    spacing: 14px;
+                    spacing: 8px;
                     Rectangle {
-                        width: 180px;
+                        row: 0;
+                        col: 0;
+                        min-width: root.wide ? 180px : 0px;
+                        max-width: root.wide ? 180px : 100000px;
+                        horizontal-stretch: root.wide ? 0 : 1;
+                        height: 30px;
                         border-radius: 6px;
                         border-width: 1px;
                         border-color: Theme.line-strong;
-                        Text { text: example.line; color: Theme.text; font-size: 13px; font-family: "DejaVu Sans Mono"; overflow: elide; width: parent.width - 16px; vertical-alignment: center; }
+                        Text { x: 8px; text: example.line; color: Theme.text; font-size: 13px; font-family: "DejaVu Sans Mono"; overflow: elide; width: parent.width - 16px; height: parent.height; vertical-alignment: center; }
                     }
-                    Text { text: example.says; color: Theme.muted; font-size: 13px; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
+                    Text {
+                        row: root.wide ? 0 : 1;
+                        col: root.wide ? 1 : 0;
+                        text: example.says;
+                        color: Theme.muted;
+                        font-size: 13px;
+                        wrap: word-wrap;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
                 }
                 example-area := TouchArea { mouse-cursor: pointer; clicked => { Commands.text = example.line; Commands.selected = 0; } }
             }

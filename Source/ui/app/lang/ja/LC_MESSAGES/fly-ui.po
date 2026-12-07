@@ -7300,3 +7300,6 @@ msgstr "すべての設定を 1 つの画面で"
 #. runtime
 msgid "or switch to another one"
 msgstr "または別のウォレットに切り替え"
+
+msgid "The exchange"
+msgstr "取引所"

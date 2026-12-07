@@ -7300,3 +7300,6 @@ msgstr "alle Einstellungen in einem Fenster"
 #. runtime
 msgid "or switch to another one"
 msgstr "oder zu einer anderen wechseln"
+
+msgid "The exchange"
+msgstr "Börse"

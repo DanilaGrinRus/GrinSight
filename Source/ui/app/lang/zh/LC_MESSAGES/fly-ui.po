@@ -7300,3 +7300,6 @@ msgstr "所有设置集中在一个窗口"
 #. runtime
 msgid "or switch to another one"
 msgstr "或切换到另一个钱包"
+
+msgid "The exchange"
+msgstr "交易所"

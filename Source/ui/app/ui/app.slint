@@ -3990,11 +3990,16 @@ component Dashboard inherits Rectangle {
     // 0.5.2A «Лента»: the stream instead of the cards, on a computer
     private property <bool> flow: Theme.flow && !Device.phone && !root.narrow;
     in-out property <int> flow-kind: 0;
+    // 0.5.2A: a narrow stream puts Send and Receive under the balance
+    private property <bool> flow-stack: root.width < 1120px;
 
 
     Ground { }
     // 0.5.2A «Лента»: the main screen as one stream, on a computer
-    if root.flow: HorizontalLayout {
+    if root.flow: Rectangle {
+        width: parent.width;
+        height: parent.height;
+        HorizontalLayout {
         width: parent.width;
         height: parent.height;
         flow-rail := FlowRail {
@@ -4069,9 +4074,11 @@ component Dashboard inherits Rectangle {
                     padding-top: 28px;
                     padding-bottom: 20px;
                     spacing: 24px;
-                    HorizontalLayout {
-                        spacing: 32px;
+                    GridLayout {
+                        spacing: 20px;
                         VerticalLayout {
+                            row: 0;
+                            col: 0;
                             horizontal-stretch: 1;
                             min-width: 0px;
                             spacing: 6px;
@@ -4098,9 +4105,12 @@ component Dashboard inherits Rectangle {
                             }
                         }
                         VerticalLayout {
+                            row: root.flow-stack ? 1 : 0;
+                            col: root.flow-stack ? 0 : 1;
                             alignment: end;
                             HorizontalLayout {
                                 spacing: 10px;
+                                alignment: start;
                                 flow-send := Btn { kind: primary; size: L; text: @tr("Send"); leading-icon: Icons.outgoing-payment; clicked => { root.open(1); } }
                                 flow-receive := Btn { size: L; text: @tr("Receive"); leading-icon: Icons.incoming-payment; clicked => { InvoiceFor.name = ""; root.open(4); } }
                             }
@@ -4239,17 +4249,19 @@ component Dashboard inherits Rectangle {
                 }
             }
         }
-    }
-    // 0.5.2A: what the line finds, over the stream; a press beside it closes it
-    if root.flow && Commands.open: TouchArea {
-        y: 76px;
-        height: parent.height - 76px;
-        clicked => { Commands.open = false; }
-    }
-    if root.flow && Commands.open: CommandPanel {
-        x: 108px;
-        y: 68px;
-        width: min(640px, root.width - 132px);
+        }
+        // 0.5.2A: what the line finds, over the stream and right under the
+        // line, as wide as its field; a press beside it closes it
+        if Commands.open: TouchArea {
+            y: flow-command.absolute-position.y - root.absolute-position.y + flow-command.height;
+            height: parent.height - self.y;
+            clicked => { Commands.open = false; }
+        }
+        if Commands.open: CommandPanel {
+            x: flow-command.absolute-position.x - root.absolute-position.x;
+            y: flow-command.absolute-position.y - root.absolute-position.y + flow-command.height + 6px;
+            width: min(max(460px, min(640px, flow-command.width)), root.width - self.x - 16px);
+        }
     }
     VerticalLayout {
         visible: !root.flow;
@@ -5452,7 +5464,7 @@ export component App inherits Window {
                         || root.menu-for >= 0 || root.remove-asking >= 0 || root.clear-asking >= 0 {
                         return root.back-pressed() ? accept : reject;
                     }
-                    if Commands.open { Commands.open = false; Commands.text = ""; return accept; }
+                    if Commands.open { Commands.open = false; return accept; }
                     return reject;
                 }
                 if event.modifiers.control && !event.modifiers.shift && !event.modifiers.alt
