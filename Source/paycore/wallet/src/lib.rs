@@ -2658,6 +2658,13 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             .collect()
     }
 
+    /// 0.5.2B-ref: money of these words spent in blocks by no payment of this
+    /// wallet (the same words in grin-wallet or another copy): by block,
+    /// newest first, as (block, value, outputs).
+    pub fn spent_elsewhere(&self) -> Vec<(u64, u64, u64)> {
+        self.st.spent_elsewhere()
+    }
+
     /// The block the wallet stood at when an outgoing payment was
     /// prepared: its place in time among the operations.
     pub fn send_made_height(&self, op: &OpId) -> Option<u64> {

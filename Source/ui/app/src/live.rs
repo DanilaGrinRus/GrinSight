@@ -473,10 +473,22 @@ fn found_words(row: &FoundRow, tip: Option<u64>, k_conf: u64, catching_up: bool)
         return (fill(tr("in a block · the wallet is catching up with the tip · {}", "в блоке · кошелёк догоняет вершину · {}"), &[kind]), 0);
     }
     match confirmations(Some(row.height), tip) {
-        Some(have) if have >= k_conf.max(1) => (fill(tr("received · confirmations: {} · {}", "получено · подтверждений: {} · {}"), &[&crate::sync::spaced(have), kind]), 1),
+        // 0.5.2B-ref: deep enough, the block says more than a count; that no
+        // record stands for it is told in the details, not on every line
+        Some(have) if have >= k_conf.max(1) && row.coinbase => (fill(tr("a block reward · in block {}", "награда за блок · в блоке {}"), &[&crate::sync::spaced(row.height)]), 1),
+        Some(have) if have >= k_conf.max(1) => (fill(tr("received · in block {}", "получено · в блоке {}"), &[&crate::sync::spaced(row.height)]), 1),
         Some(have) => (fill(tr("in a block · confirmations: {} of {} · {}", "в блоке · подтверждений: {} из {} · {}"), &[&crate::sync::spaced(have), &crate::sync::spaced(k_conf.max(1)), kind]), 2),
         None => (fill(tr("in a block · {}", "в блоке · {}"), &[kind]), 2),
     }
+}
+
+/// 0.5.2B-ref: an amount padded after its last digit to nine places, so
+/// that in a monospaced column the points stand one under another. Nothing
+/// is rounded: the spaces only take the place of digits that are not there.
+fn aligned_amount(text: &str) -> String {
+    let places = text.find('.').map_or(usize::MAX, |at| text.len().saturating_sub(at.saturating_add(1)));
+    let pad = if places == usize::MAX { 10 } else { 9usize.saturating_sub(places) };
+    format!("{text}{}", " ".repeat(pad))
 }
 
 /// Whether the owner hid an operation in this window (O50): one that
@@ -554,7 +566,8 @@ fn incoming_words(row: &IncomingRow, tip: Option<u64>, k_conf: u64, catching_up:
     }
     let have = confirmations(row.kernel_height, tip);
     match (row.status.as_str(), have) {
-        ("confirmed", Some(have)) => (fill(tr("received · confirmations: {}", "получено · подтверждений: {}"), &[&crate::sync::spaced(have)]), 1),
+        // 0.5.2B-ref: the block instead of a count that only grows
+        ("confirmed", Some(_)) => (fill(tr("received · in block {}", "получено · в блоке {}"), &[&crate::sync::spaced(row.kernel_height.unwrap_or_default())]), 1),
         ("confirmed", None) => (tr("received", "получено").into(), 1),
         ("preliminary", Some(have)) if have < k_conf => (fill(tr("in a block · confirmations: {} of {}", "в блоке · подтверждений: {} из {}"), &[&crate::sync::spaced(have), &crate::sync::spaced(k_conf)]), 2),
         ("preliminary", _) => (tr("preliminary", "предварительно").into(), 2),
@@ -999,6 +1012,8 @@ fn outgoing_caption(row: &SendRow, tip: Option<u64>) -> (String, i32) {
         Some(_) if row.kernel_height_bound => fill(tr("found by the search for old money · in the chain by block {}", "найдено поиском давних денег · в цепи к блоку {}"), &[&crate::sync::spaced(row.kernel_height.unwrap_or_default())]),
         Some(have) if row.kernel_from_history =>
             fill(tr("Kernel proved in history · confirmations: {}", "Ядро доказано по истории · подтверждений: {}"), &[&crate::sync::spaced(have)]),
+        // 0.5.2B-ref: past the first ten, the block instead of the count
+        Some(have) if have >= 10 => fill(tr("in block {}", "в блоке {}"), &[&crate::sync::spaced(row.kernel_height.unwrap_or_default())]),
         Some(have) => fill(tr("in a block · confirmations: {}", "в блоке · подтверждений: {}"), &[&crate::sync::spaced(have)]),
         _ if row.kernel_history_reading =>
             tr("Checking payment in kernel history…", "Ищем подтверждение платежа в истории…").to_string(),
@@ -1338,6 +1353,8 @@ struct View {
     received: Vec<ReceivedRow>,
     /// Own money that came with no record of a payment.
     found: Vec<FoundRow>,
+    /// 0.5.2B-ref: money of these words spent elsewhere: (block, value, outputs).
+    spent_elsewhere: Vec<(u64, u64, u64)>,
     /// The wallet's unspent outputs (K195), and what is marked "not to be spent".
     outputs: Vec<OutRow>,
     /// 0.5.2B-ref: new outputs take the standard keys m/0/0/n now.
@@ -1460,6 +1477,7 @@ struct HistoryCache {
     incoming: Vec<IncomingRow>,
     received: Vec<ReceivedRow>,
     found: Vec<FoundRow>,
+    spent_elsewhere: Vec<(u64, u64, u64)>,
     tip: Option<u64>,
     confirmations: u64,
 }
@@ -1468,13 +1486,14 @@ impl HistoryCache {
     fn update(cache: &mut Option<Self>, view: &mut View) {
         if view.history_loaded {
             *cache = Some(Self { sends: view.sends.clone(), incoming: view.incoming.clone(),
-                received: view.received.clone(), found: view.found.clone(),
+                received: view.received.clone(), found: view.found.clone(), spent_elsewhere: view.spent_elsewhere.clone(),
                 tip: view.history_tip, confirmations: view.k_conf });
         } else if let Some(saved) = cache {
             view.sends.clone_from(&saved.sends);
             view.incoming.clone_from(&saved.incoming);
             view.received.clone_from(&saved.received);
             view.found.clone_from(&saved.found);
+            view.spent_elsewhere.clone_from(&saved.spent_elsewhere);
             view.history_tip = saved.tip;
             view.history_at_tip = Some(false);
             view.k_conf = saved.confirmations;
@@ -1736,6 +1755,13 @@ fn gather_from(
                 by_search: found.get("by_search").and_then(Value::as_bool) == Some(true),
                 coinbase: found.get("coinbase").and_then(Value::as_bool) == Some(true),
             });
+        }
+        for spent in h.get("spent_elsewhere").and_then(Value::as_array).into_iter().flatten() {
+            view.spent_elsewhere.push((
+                spent.get("height").and_then(Value::as_u64).unwrap_or(0),
+                nano(field(spent, "amount")),
+                spent.get("outputs").and_then(Value::as_u64).unwrap_or(0),
+            ));
         }
     }
     let contacts = call("paycore.contacts.list", json!({})).and_then(|mut reply| {
@@ -2825,6 +2851,22 @@ fn apply(app: &App, mut view: View) {
                 ..Default::default()
             });
         }
+        // 0.5.2B-ref: what the same words spent elsewhere (grin-wallet, another
+        // copy): one line a block, so that money does not leave without a trace
+        for &(height, value, outputs) in &view.spent_elsewhere {
+            refs.push(OpRef::None);
+            ops.push(Op {
+                who: tr("Spent outside GrinSight", "Потрачено вне GrinSight").into(),
+                sub: fill(tr("in block {} · outputs: {}", "в блоке {} · выходов: {}"), &[&crate::sync::spaced(height), &outputs.to_string()]).into(),
+                amount: format!("−{}", amount(value)).into(),
+                tone: 1,
+                show: false,
+                cancel: false,
+                cancelled: false,
+            });
+            times.push(op_time(Some(height), None, false));
+            details.push(OpLine { block: crate::sync::spaced(height).into(), incoming: false, ..Default::default() });
+        }
         f.history_tip = view.history_tip;
         // the newest on top, whatever kind it is (O49)
         let mut order: Vec<usize> = (0..ops.len()).collect();
@@ -2851,6 +2893,8 @@ fn apply(app: &App, mut view: View) {
                 who: op.who.clone(),
                 sub: op.sub.clone(),
                 amount: op.amount.clone(),
+                // 0.5.2B-ref: the points of the amounts in one column
+                feed_amount: aligned_amount(&op.amount).into(),
                 tone: op.tone,
                 cancelled: op.cancelled,
                 cancel: reference.cancels(),
@@ -8860,7 +8904,7 @@ mod snapshot_tests {
         let pays = all.get("k").cloned().unwrap_or_default();
         assert_eq!(pays.len(), 1, "a cancelled one and one to nobody are not shown");
         assert_eq!(pays.first().map(|p| p.at), Some(now - 10 * 60), "ten blocks back, a minute a block");
-        assert!(pays.first().is_some_and(|p| p.state.contains("11") && !p.warn), "the block it is in counts");
+        assert!(pays.first().is_some_and(|p| p.state.contains("990") && !p.warn), "a deep payment names its block");
         assert!(all.get("j").is_some_and(|p| p.first().is_some_and(|p| p.at == now && p.warn)), "under way: now, and not yet in a block");
         let view = chat_view(&lines, &pays, now, false);
         let kinds: Vec<i32> = view.iter().map(|l| l.kind).collect();
@@ -9306,7 +9350,7 @@ mod payment_line_tests {
         assert_eq!(confirmations(Some(100), None), None);
         let row = |status: &str, kernel: Option<u64>| IncomingRow { value: 5, status: status.into(), slate_id: "a".into(), kernel_height: kernel, ..IncomingRow::default() };
         assert_eq!(incoming_words(&row("preliminary", Some(100)), Some(102), 10, false), ("in a block · confirmations: 3 of 10".into(), 2));
-        assert_eq!(incoming_words(&row("confirmed", Some(100)), Some(111), 10, false), ("received · confirmations: 12".into(), 1));
+        assert_eq!(incoming_words(&row("confirmed", Some(100)), Some(111), 10, false), ("received · in block 100".into(), 1));
         assert_eq!(incoming_words(&row("confirmed", None), Some(111), 10, false), ("received".into(), 1));
         assert_eq!(incoming_words(&row("preliminary", None), Some(111), 10, false), ("preliminary".into(), 2));
         assert_eq!(incoming_words(&row("not_confirmed", Some(100)), Some(111), 10, false), ("not in a block yet".into(), 2));
@@ -9320,9 +9364,9 @@ mod payment_line_tests {
         // O49: money with no payment record has its words, and every
         // operation its place in time
         let found = |height: u64, by_search: bool, coinbase: bool| FoundRow { value: 5, height, by_search, coinbase, ..FoundRow::default() };
-        assert_eq!(found_words(&found(100, false, false), Some(111), 10, false), ("received · confirmations: 12 · no payment record".into(), 1));
+        assert_eq!(found_words(&found(100, false, false), Some(111), 10, false), ("received · in block 100".into(), 1));
         assert_eq!(found_words(&found(100, false, false), Some(102), 10, false), ("in a block · confirmations: 3 of 10 · no payment record".into(), 2));
-        assert_eq!(found_words(&found(100, false, true), Some(111), 10, false), ("received · confirmations: 12 · a block reward".into(), 1));
+        assert_eq!(found_words(&found(100, false, true), Some(111), 10, false), ("a block reward · in block 100".into(), 1));
         assert_eq!(found_words(&found(100, false, false), Some(102), 10, true), ("in a block · the wallet is catching up with the tip · no payment record".into(), 0));
         assert_eq!(found_words(&found(100, true, false), Some(111), 10, false), ("found by the search for old money · in the chain by block 100".into(), 1));
         assert_eq!(found_words(&found(100, false, false), None, 10, false), ("in a block · no payment record".into(), 2));
@@ -9341,7 +9385,7 @@ mod payment_line_tests {
         let expired = IncomingRow { abandoned: true, ..row("not_confirmed", None) };
         assert_eq!(incoming_words(&expired, Some(111), 10, false), ("abandoned".into(), 0));
         let mined_late = IncomingRow { abandoned: true, ..row("confirmed", Some(100)) };
-        assert_eq!(incoming_words(&mined_late, Some(111), 10, false), ("received · confirmations: 12".into(), 1));
+        assert_eq!(incoming_words(&mined_late, Some(111), 10, false), ("received · in block 100".into(), 1));
     }
 }
 

@@ -36,6 +36,8 @@ export struct OpLine {
     who: string,
     sub: string,
     amount: string,
+    // 0.5.2B-ref: the amount padded to nine places, for a column of points
+    feed-amount: string,
     tone: int,
     // the payment's text can be shown again
     show: bool,

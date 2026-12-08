@@ -2695,14 +2695,6 @@ msgid "received"
 msgstr "수신됨"
 
 #. runtime
-msgid "received · confirmations: {}"
-msgstr "수신됨 · 확인: {}"
-
-#. runtime
-msgid "received · confirmations: {} · {}"
-msgstr "수신됨 · 확인: {} · {}"
-
-#. runtime
 msgid "replied to the payment of {} GRIN — your signature is needed"
 msgstr "— {} GRIN 결제에 답장이 왔습니다. 서명이 필요합니다"
 
@@ -7518,3 +7510,26 @@ msgstr "Tor 꺼짐"
 #. runtime
 msgid "Pavel"
 msgstr "파벨"
+
+msgid "Wallets"
+msgstr "지갑"
+
+#. runtime
+msgid "received · in block {}"
+msgstr "받음 · 블록 {}"
+
+#. runtime
+msgid "a block reward · in block {}"
+msgstr "블록 보상 · 블록 {}"
+
+#. runtime
+msgid "in block {}"
+msgstr "블록 {}"
+
+#. runtime
+msgid "Spent outside GrinSight"
+msgstr "GrinSight 밖에서 사용됨"
+
+#. runtime
+msgid "in block {} · outputs: {}"
+msgstr "블록 {} · 출력: {}"

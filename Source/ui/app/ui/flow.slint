@@ -133,6 +133,8 @@ export component FlowRail inherits Rectangle {
         // the wallets of this computer: the open one light; another locks this one
         if Wallets.available: VerticalLayout {
             spacing: 6px;
+            // 0.5.2B-ref: the numbers said nothing by themselves: they are wallets
+            Text { text: @tr("Wallets"); color: Theme.muted; font-size: 10px; font-weight: 600; horizontal-alignment: center; overflow: elide; }
             for slot in Wallets.list: HorizontalLayout {
                 alignment: center;
                 WalletSquare {
@@ -447,7 +449,7 @@ export component FeedRow inherits Rectangle {
             Text { text: root.line.who; color: Theme.text; font-size: 14px; font-weight: 600; overflow: elide; }
             Text { text: root.line.sub; color: Theme.muted; font-size: 13px; overflow: elide; }
         }
-        VerticalLayout { alignment: center; Text { text: root.line.amount; color: Theme.text; font-size: 14px; font-family: "DejaVu Sans Mono"; } }
+        VerticalLayout { alignment: center; Text { text: root.line.feed-amount != "" ? root.line.feed-amount : root.line.amount; color: Theme.text; font-size: 14px; font-family: "DejaVu Sans Mono"; } }
     }
     touch := TouchArea { mouse-cursor: pointer; clicked => { root.open(); } }
 }

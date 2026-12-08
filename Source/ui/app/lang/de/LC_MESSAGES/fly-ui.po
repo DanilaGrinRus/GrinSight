@@ -2695,14 +2695,6 @@ msgid "received"
 msgstr "empfangen"
 
 #. runtime
-msgid "received · confirmations: {}"
-msgstr "empfangen · Bestätigungen: {}"
-
-#. runtime
-msgid "received · confirmations: {} · {}"
-msgstr "empfangen · Bestätigungen: {} · {}"
-
-#. runtime
 msgid "replied to the payment of {} GRIN — your signature is needed"
 msgstr "hat auf die Zahlung von {} GRIN geantwortet — Ihre Signatur ist nötig"
 
@@ -7518,3 +7510,26 @@ msgstr "Tor aus"
 #. runtime
 msgid "Pavel"
 msgstr "Pavel"
+
+msgid "Wallets"
+msgstr "Wallets"
+
+#. runtime
+msgid "received · in block {}"
+msgstr "empfangen · in Block {}"
+
+#. runtime
+msgid "a block reward · in block {}"
+msgstr "Blockbelohnung · in Block {}"
+
+#. runtime
+msgid "in block {}"
+msgstr "in Block {}"
+
+#. runtime
+msgid "Spent outside GrinSight"
+msgstr "Außerhalb von GrinSight ausgegeben"
+
+#. runtime
+msgid "in block {} · outputs: {}"
+msgstr "in Block {} · Ausgaben: {}"

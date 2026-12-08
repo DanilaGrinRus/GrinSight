@@ -1454,6 +1454,24 @@ impl State {
         found
     }
 
+    /// 0.5.2B-ref: own outputs spent in a block by no payment of this
+    /// wallet: the same words used elsewhere (grin-wallet, another copy).
+    /// By the block that spent them: (height, value, outputs), newest first.
+    pub(crate) fn spent_elsewhere(&self) -> Vec<(u64, u64, u64)> {
+        let ours = |commit: &Vec<u8>| self.sends.values().any(|s| s.inputs.iter().any(|i| i == commit));
+        let mut by_block: BTreeMap<u64, (u64, u64)> = BTreeMap::new();
+        for o in self.outputs.values() {
+            if let Some(height) = o.spent {
+                if !ours(&o.commit) {
+                    let at = by_block.entry(height).or_insert((0, 0));
+                    at.0 = at.0.saturating_add(o.value);
+                    at.1 = at.1.saturating_add(1);
+                }
+            }
+        }
+        by_block.into_iter().rev().map(|(h, (v, n))| (h, v, n)).collect()
+    }
+
     pub(crate) fn unrecorded_row(&self, commit: &[u8; 33], chain: ChainState) -> Option<Row> {
         let o = self.outputs.get(&hex(commit))?;
         if o.bound {

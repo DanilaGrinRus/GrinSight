@@ -2695,14 +2695,6 @@ msgid "received"
 msgstr "受取済み"
 
 #. runtime
-msgid "received · confirmations: {}"
-msgstr "受取済み · 確認：{}"
-
-#. runtime
-msgid "received · confirmations: {} · {}"
-msgstr "受取済み · 確認：{} · {}"
-
-#. runtime
 msgid "replied to the payment of {} GRIN — your signature is needed"
 msgstr "— {} GRIN の支払いに返信がありました。署名が必要です"
 
@@ -7518,3 +7510,26 @@ msgstr "Tor オフ"
 #. runtime
 msgid "Pavel"
 msgstr "パーヴェル"
+
+msgid "Wallets"
+msgstr "ウォレット"
+
+#. runtime
+msgid "received · in block {}"
+msgstr "受け取り済み · ブロック {}"
+
+#. runtime
+msgid "a block reward · in block {}"
+msgstr "ブロック報酬 · ブロック {}"
+
+#. runtime
+msgid "in block {}"
+msgstr "ブロック {}"
+
+#. runtime
+msgid "Spent outside GrinSight"
+msgstr "GrinSight の外で使用"
+
+#. runtime
+msgid "in block {} · outputs: {}"
+msgstr "ブロック {} · 出力: {}"

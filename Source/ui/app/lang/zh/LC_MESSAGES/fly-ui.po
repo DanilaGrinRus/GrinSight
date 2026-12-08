@@ -2695,14 +2695,6 @@ msgid "received"
 msgstr "已收到"
 
 #. runtime
-msgid "received · confirmations: {}"
-msgstr "已收到 · 确认：{}"
-
-#. runtime
-msgid "received · confirmations: {} · {}"
-msgstr "已收到 · 确认：{} · {}"
-
-#. runtime
 msgid "replied to the payment of {} GRIN — your signature is needed"
 msgstr "— 已回复 {} GRIN 的付款，需要您签名"
 
@@ -7518,3 +7510,26 @@ msgstr "Tor 已关"
 #. runtime
 msgid "Pavel"
 msgstr "帕维尔"
+
+msgid "Wallets"
+msgstr "钱包"
+
+#. runtime
+msgid "received · in block {}"
+msgstr "已收到 · 区块 {}"
+
+#. runtime
+msgid "a block reward · in block {}"
+msgstr "区块奖励 · 区块 {}"
+
+#. runtime
+msgid "in block {}"
+msgstr "区块 {}"
+
+#. runtime
+msgid "Spent outside GrinSight"
+msgstr "在 GrinSight 之外花费"
+
+#. runtime
+msgid "in block {} · outputs: {}"
+msgstr "区块 {} · 输出：{}"

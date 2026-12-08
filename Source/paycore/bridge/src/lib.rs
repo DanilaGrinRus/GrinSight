@@ -1208,8 +1208,15 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                         })
                     })
                     .collect();
+                // 0.5.2B-ref: what the same words spent elsewhere, by block
+                let spent_elsewhere: Vec<Value> = self
+                    .core
+                    .spent_elsewhere()
+                    .into_iter()
+                    .map(|(height, value, outputs)| json!({ "height": height, "amount": value.to_string(), "outputs": outputs }))
+                    .collect();
                 let k_conf = basis.k_conf;
-                Ok(json!({ "sends": sends, "incoming": incoming, "found": found, "at_tip": basis.state == fly_paycore_wallet::ChainState::AtTip, "k_conf": k_conf, "gather": self.core.gathers(), "tip_height": self.core.tip_height() }))
+                Ok(json!({ "sends": sends, "incoming": incoming, "found": found, "spent_elsewhere": spent_elsewhere, "at_tip": basis.state == fly_paycore_wallet::ChainState::AtTip, "k_conf": k_conf, "gather": self.core.gathers(), "tip_height": self.core.tip_height() }))
             }
             "paycore.history.download_kernel" => {
                 let op = p.bytes::<16>("op")?;

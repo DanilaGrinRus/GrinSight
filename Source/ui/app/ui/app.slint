@@ -2970,7 +2970,13 @@ component ConversationCard inherits Card {
     in property <bool> titled: !(Theme.instrument && Marketplace.board-available);
     // room left at the top for the tabs on the frame (CommDeck)
     in property <length> tab-room;
-    min-height: 390px;
+    // 0.5.2B-ref: in the feed layout an unchosen conversation is one quiet line,
+    // not a big empty card beside the people it asks to choose from
+    in property <bool> compact-empty;
+    private property <bool> quiet: root.compact-empty && !root.selected && root.contacts.length > 0;
+    min-height: root.quiet ? 0px : 390px;
+    background: root.quiet ? transparent : Theme.card;
+    border-width: root.quiet ? 0px : 1px;
     clip: true;
     VerticalLayout {
         spacing: 4px;
@@ -2983,7 +2989,16 @@ component ConversationCard inherits Card {
         if root.apart-note != "": Text {
             text: root.apart-note; color: Theme.warn; font-size: 14px; wrap: word-wrap;
         }
-        if !root.selected: VerticalLayout {
+        if root.quiet: HorizontalLayout {
+            padding-left: 8px;
+            padding-top: 8px;
+            Muted {
+                text: @tr("Choose a contact to open the conversation.");
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+        }
+        if !root.selected && !root.quiet: VerticalLayout {
             vertical-stretch: 1;
             alignment: center;
             padding: 28px;
@@ -4252,10 +4267,18 @@ component Dashboard inherits Rectangle {
                 padding-right: 24px;
                 spacing: 16px;
                 VerticalLayout { alignment: center; horizontal-stretch: 1; flow-command := CommandLine { } }
+                // 0.5.2B-ref: what is left of the width stays here, so the checks,
+                // the network and Tor sit together on the right and keep their place
+                Rectangle { horizontal-stretch: 1; min-width: 0px; }
                 VerticalLayout {
                     alignment: center;
+                    horizontal-stretch: 0;
                     // 0.5.2A: the state of the checks opens Sync, where it is told in full
                     flow-status := Rectangle {
+                        horizontal-stretch: 0;
+                        // 0.5.2B-ref: a new block or a check changes the words, not the place
+                        // of Tor and the buttons beside them
+                        min-width: 230px;
                         border-radius: 8px;
                         background: flow-status-area.has-hover ? Theme.soft : transparent;
                         accessible-role: button;
@@ -4267,9 +4290,10 @@ component Dashboard inherits Rectangle {
                             padding-top: 4px;
                             padding-bottom: 4px;
                             spacing: 8px;
+                            alignment: end;
                             VerticalLayout { alignment: center; Rectangle { width: 8px; height: 8px; border-radius: 4px; background: root.verified-good ? Theme.state-ok : Theme.warn; } }
-                            Text { text: root.verified-chip; color: root.verified-good ? Theme.muted : Theme.warn; font-size: 13px; vertical-alignment: center; }
-                            if root.network != "": VerticalLayout { alignment: center; Chip { text: root.network; fg: Theme.muted; fill: Theme.soft; height: 22px; } }
+                            Text { text: root.verified-chip; color: root.verified-good ? Theme.muted : Theme.warn; font-size: 13px; vertical-alignment: center; horizontal-stretch: 0; }
+                            if root.network != "": VerticalLayout { alignment: center; horizontal-stretch: 0; Chip { text: root.network; fg: Theme.muted; fill: Theme.soft; height: 22px; } }
                         }
                         flow-status-area := TouchArea { mouse-cursor: pointer; clicked => { root.open(15); } }
                     }
@@ -4444,6 +4468,8 @@ component Dashboard inherits Rectangle {
                         horizontal-scrollbar-policy: always-off;
                         VerticalLayout {
                             alignment: start;
+                            // 0.5.2B-ref: the scrollbar runs beside the amounts, not over them
+                            padding-right: 16px;
                             if Marketplace.board-available && (Marketplace.unseen > 0 || root.flow-kind == 4) && (root.flow-kind == 0 || root.flow-kind == 4): NoteRow {
                                 title: Marketplace.unseen > 0 ? @tr("Replies to your listings: {}", Marketplace.unseen) : @tr("No new replies to your listings");
                                 sub: @tr("Board");
@@ -4482,9 +4508,10 @@ component Dashboard inherits Rectangle {
                 }
                 Rectangle { width: 1px; background: Theme.line; }
                 // the people, and the conversation with the chosen one.
-                // 0.5.2B-ref: wider, with the window: 420 to 600 px
+                // 0.5.2B-ref: wider, with the window: 420 to 600 px; in a small window
+                // 300 px, so that what waits for you still fits beside it
                 VerticalLayout {
-                    width: max(420px, min(600px, root.width * 0.34));
+                    width: root.width < 1100px ? 300px : max(420px, min(600px, root.width * 0.34));
                     padding: 20px;
                     spacing: 12px;
                     HorizontalLayout {
@@ -4517,7 +4544,8 @@ component Dashboard inherits Rectangle {
                     }
                     if root.contacts.length > 5: HorizontalLayout { alignment: start; Btn { size: S; kind: text; text: @tr("All contacts") + " · " + root.contacts.length; clicked => { root.open(14); } } }
                     flow-conversation := ConversationCard {
-                        vertical-stretch: 1;
+                        compact-empty: true;
+                        vertical-stretch: (root.picked-at-start >= 0 && root.picked-at-start < root.contacts.length) || root.contacts.length == 0 ? 1 : 0;
                         clip-top: 0px;
                         clip-bottom: 100000px;
                         titled: false;
@@ -4544,6 +4572,7 @@ component Dashboard inherits Rectangle {
                         apart(i) => { root.contact-apart(i); }
                         chat-send(t) => { root.chat-send(t); }
                     }
+                    if !((root.picked-at-start >= 0 && root.picked-at-start < root.contacts.length) || root.contacts.length == 0): Rectangle { vertical-stretch: 1; }
                 }
             }
         }

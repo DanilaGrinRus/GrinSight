@@ -407,3 +407,31 @@ fn outputs_seen_only_by_grinsight_are_spent_first() -> TestResult {
     assert!(a.standard_keys_ready());
     Ok(())
 }
+
+/// 0.5.2B-ref: money of these words spent by no payment of this wallet (the
+/// same words in grin-wallet) is listed by its block; money its own payments
+/// spent is not.
+#[test]
+fn money_spent_elsewhere_is_listed_by_block() -> TestResult {
+    let (sa, sb) = (Sim::new(), Sim::new());
+    let (mut a, mut b, mut chain) = pair(&sa, &sb)?;
+    assert!(a.spent_elsewhere().is_empty());
+    // its own payment: not listed
+    let p = a.send_prepare(GRIN, 0, None, false).checked()?;
+    let s2 = b.receive_draft(&p.s1, None).checked()?;
+    let fin = a.send_finalize(&p.op, &s2).checked()?;
+    chain.mine(&mut [&mut a, &mut b], &fin.tx)?;
+    assert!(a.spent_elsewhere().is_empty(), "its own payment is not spent elsewhere");
+    // two outputs spent in one block by a transaction this wallet never made
+    let left: Vec<([u8; 33], u64)> = a.unspent().into_iter().filter(|(_, v)| *v == 3 * GRIN || *v == 4 * GRIN).collect();
+    assert_eq!(left.len(), 2);
+    let mut spend = Advance::default();
+    spend.inputs = left.iter().map(|(c, _)| grin_util::secp::pedersen::Commitment::from_vec(c.to_vec())).collect();
+    chain.block(&mut spend)?;
+    a.chain_advance(&spend).checked()?;
+    assert_eq!(a.spent_elsewhere(), [(chain.height, 7 * GRIN, 2)]);
+    drop(a);
+    let (a, _) = open(&sa, 1)?;
+    assert_eq!(a.spent_elsewhere(), [(chain.height, 7 * GRIN, 2)]);
+    Ok(())
+}
