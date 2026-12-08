@@ -581,17 +581,48 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         Ok(sealed)
     }
 
-    /// K7: the `(branch, index)` the next output key gets, checked against
-    /// the issuing rules of the key ledger: the next index of the current
-    /// branch, never a legacy path `m/a/0/n`.
-    fn next_branch_path(&self) -> Result<(u32, u32), CoreError> {
-        let (branch, index) = self.st.branch.peek().ok_or(CoreError::Refused("branch exhausted"))?;
-        let path = KeyPath::Branch { account: self.st.account, branch, index };
+    /// K7: the path the next output key gets, with the `(branch, index)` its
+    /// record carries, checked against the issuing rules of the key ledger.
+    ///
+    /// Once the counter of the standard paths is known, the next `m/a/0/n`,
+    /// recorded as branch [`state::STANDARD_BRANCH`] (0, never drawn): the
+    /// keys grin-wallet uses, so its scan finds them. While it is not known (a
+    /// journal of an earlier version, a restore whose search is not over), the
+    /// next index of the random branch, as before. A known but used-up counter
+    /// is a refusal, never a fallback.
+    fn next_key_path(&self) -> Result<(u32, u32, KeyPath), CoreError> {
+        let account = self.st.account;
+        let (branch, index, path) = if self.st.branch.legacy_next().is_some() {
+            let index = self
+                .st
+                .branch
+                .peek_legacy()
+                .ok_or(CoreError::Refused("the standard keys m/0/0/n are used up"))?;
+            (state::STANDARD_BRANCH, index, KeyPath::Legacy { account, index })
+        } else {
+            let (branch, index) = self.st.branch.peek().ok_or(CoreError::Refused("branch exhausted"))?;
+            (branch, index, KeyPath::Branch { account, branch, index })
+        };
         self.st
             .branch
-            .check_issue(self.st.account, &path)
+            .check_issue(account, &path)
             .map_err(|_| CoreError::Refused("this key path may not be handed out"))?;
-        Ok((branch, index))
+        Ok((branch, index, path))
+    }
+
+    /// Make the counter of the standard keys `m/0/0/n` known, or move it up:
+    /// new outputs take `m/0/0/next` and on from now on. Refused while the
+    /// search for old outputs is not over: until then the wallet does not
+    /// know which of these keys were handed out before. A lower value than the
+    /// counter has changes nothing.
+    pub fn standard_keys_from(&mut self, next: u32) -> Result<(), CoreError> {
+        if self.st.old_search_running() {
+            return Err(CoreError::Refused("the search for old outputs is not over"));
+        }
+        if next > fly_paycore_keys::ledger::LEGACY_RESERVED {
+            return Err(CoreError::Refused("the standard keys m/0/0/n end at 65535"));
+        }
+        self.commit_sealed(Event::LegacyCounter { next }).map(|_| ())
     }
 
     /// Audit item 4: the same key and the same amount make the same
@@ -1711,12 +1742,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
                 }
             }
         }
-        let (branch, index) = self.next_branch_path()?;
-        let change_path = KeyPath::Branch {
-            account: self.st.account,
-            branch,
-            index,
-        };
+        let (branch, index, change_path) = self.next_key_path()?;
         let (quote, mut picked) = self.price_send(amount, &how, None)?;
         if how.expected.is_some_and(|shown| shown != (quote.amount, quote.fee)) {
             return Err(CoreError::SendQuoteChanged);
@@ -2298,14 +2324,9 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         let picked = self
             .st
             .select_inputs_fixed_fee(rec.amount, rec.fee, self.maturity)?;
-        let (branch, index) = self.next_branch_path()?;
+        let (branch, index, change_path) = self.next_key_path()?;
         let change = if picked.change > 0 {
-            let id = KeyPath::Branch {
-                account: self.st.account,
-                branch,
-                index,
-            }
-            .to_identifier();
+            let id = change_path.to_identifier();
             let commit = self
                 .keychain
                 .commit(picked.change, &id, SwitchCommitmentType::Regular)
@@ -2421,12 +2442,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         if self.st.open_drafts() >= MAX_OPEN_DRAFTS {
             return Err(CoreError::Refused("too many open drafts"));
         }
-        let (branch, index) = self.next_branch_path()?;
-        let path = KeyPath::Branch {
-            account: self.st.account,
-            branch,
-            index,
-        };
+        let (branch, index, path) = self.next_key_path()?;
         let key_id = path.to_identifier();
         self.refuse_known_commitment(&key_id, parsed.amount)?;
         let built = slates::build_s2(&self.keychain, &self.account_id(), &parsed, &key_id)?;
@@ -2801,13 +2817,8 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         if self.st.open_drafts() >= MAX_OPEN_DRAFTS {
             return Err(CoreError::Refused("too many open drafts"));
         }
-        let (branch, index) = self.next_branch_path()?;
-        let key_id = KeyPath::Branch {
-            account: self.st.account,
-            branch,
-            index,
-        }
-        .to_identifier();
+        let (branch, index, path) = self.next_key_path()?;
+        let key_id = path.to_identifier();
         self.refuse_known_commitment(&key_id, amount)?;
         let built = slates::build_i1(&self.keychain, &self.account_id(), amount, &key_id, tip)?;
         let rec = DraftRec {
@@ -3006,13 +3017,8 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             .tip
             .clone()
             .ok_or(CoreError::Refused("chain state unknown"))?;
-        let (branch, index) = self.next_branch_path()?;
-        let change_id = KeyPath::Branch {
-            account: self.st.account,
-            branch,
-            index,
-        }
-        .to_identifier();
+        let (branch, index, change_path) = self.next_key_path()?;
+        let change_id = change_path.to_identifier();
         let picked = self.st.select_inputs(parsed.amount, None, self.maturity)?;
         if picked.fee > max_fee {
             return Err(CoreError::Refused("the fee is higher than agreed"));

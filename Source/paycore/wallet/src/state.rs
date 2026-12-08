@@ -13,6 +13,23 @@ pub(crate) fn hex(b: &[u8]) -> String {
     s
 }
 
+/// The branch a record carries for a standard path `m/a/0/index`: branch 0
+/// is never drawn (branches start at `LEGACY_RESERVED`), and a journal of an
+/// earlier version, which has no counter of standard paths, refuses such a
+/// record as corrupt instead of reading it wrongly.
+pub(crate) const STANDARD_BRANCH: u32 = 0;
+
+/// Record that the path of a new output was handed out: a standard path when
+/// the record carries [`STANDARD_BRANCH`], else the next index of the branch.
+fn note_path(branch: &mut BranchState, at: u32, index: u32) -> Result<(), CoreError> {
+    if at == STANDARD_BRANCH {
+        branch.note_legacy_issued(index)
+    } else {
+        branch.note_issued(at, index)
+    }
+    .map_err(|_| CoreError::Corrupt)
+}
+
 /// The path class of an output's key identifier, as found in its range proof.
 fn own_path(key_id: &[u8]) -> Option<KeyPath> {
     if key_id.len() != grin_keychain::IDENTIFIER_SIZE {
@@ -454,6 +471,11 @@ pub(crate) enum Event {
     /// Paths come from this new branch from now on.
     BranchMove {
         branch: u32,
+    },
+    /// The counter of the standard paths `m/a/0/n` is known to be at least
+    /// `next`: set after the search for old outputs, never lowered.
+    LegacyCounter {
+        next: u32,
     },
     /// An output on the chain uses the key of this draft with another
     /// commitment: the draft is cancelled if it can still be (not bound, no
@@ -1437,10 +1459,17 @@ impl State {
                 .branch
                 .note_branch(*branch)
                 .map_err(|_| CoreError::Corrupt),
+            Event::LegacyCounter { next } => self
+                .branch
+                .legacy_raise(*next)
+                .map_err(|_| CoreError::Corrupt),
             Event::Recovery { branch } => {
                 self.branch
                     .note_branch(*branch)
                     .map_err(|_| CoreError::Corrupt)?;
+                // what was handed out of m/a/0/n before the rollback or move is
+                // not known until the search for old outputs is over
+                self.branch.legacy_forget();
                 // K15: nothing prepared before the rollback may be signed
                 for s in self.sends.values_mut() {
                     s.locked = true;
@@ -1546,9 +1575,7 @@ impl State {
                         return Err(CoreError::Refused("input not available"));
                     }
                 }
-                self.branch
-                    .note_issued(rec.branch, rec.index)
-                    .map_err(|_| CoreError::Corrupt)?;
+                note_path(&mut self.branch, rec.branch, rec.index)?;
                 self.sends.insert(key, (**rec).clone());
                 Ok(())
             }
@@ -1850,9 +1877,7 @@ impl State {
                 if out != Some(total) {
                     return Err(CoreError::Corrupt);
                 }
-                self.branch
-                    .note_issued(*branch, *index)
-                    .map_err(|_| CoreError::Corrupt)?;
+                note_path(&mut self.branch, *branch, *index)?;
                 let s = self.sends.get_mut(&key).ok_or(CoreError::NotFound)?;
                 s.inputs = inputs.clone();
                 s.change = change.clone();
@@ -1913,9 +1938,7 @@ impl State {
                         return Err(CoreError::Refused("input not available"));
                     }
                 }
-                self.branch
-                    .note_issued(rec.branch, rec.index)
-                    .map_err(|_| CoreError::Corrupt)?;
+                note_path(&mut self.branch, rec.branch, rec.index)?;
                 self.sends.insert(key, (**rec).clone());
                 Ok(())
             }
@@ -1960,9 +1983,7 @@ impl State {
                 if self.drafts.contains_key(&key) {
                     return Err(CoreError::Conflict);
                 }
-                self.branch
-                    .note_issued(rec.branch, rec.index)
-                    .map_err(|_| CoreError::Corrupt)?;
+                note_path(&mut self.branch, rec.branch, rec.index)?;
                 self.drafts.insert(key, (**rec).clone());
                 Ok(())
             }
