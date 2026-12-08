@@ -1,4 +1,14 @@
-//! The instance branch and its counter, kept in the journal.
+//! The instance branch and its counter, kept in the journal, and the
+//! counter of the standard paths `m/a/0/n` of grin-wallet.
+//!
+//! A standard path is handed out the same way, with a [`Sealed`] receipt, but
+//! its counter is not random: after a restore from the words or from an older
+//! copy it would start again where the copy left off. So the counter is
+//! *unknown* until the wallet says what was handed out before ([`BranchState::
+//! legacy_raise`], after the search for old outputs), it is forgotten again
+//! when a rollback or move is detected ([`KIND_RECOVERY`]), and while it is
+//! unknown no standard path is handed out at all. It never goes down, and it
+//! stops at [`LEGACY_RESERVED`]: above that begin the parents of branches.
 //!
 //! A path `m/a/0/branch/index` is handed out together with a [`Sealed`]
 //! receipt: the journal frame recording it is durable and the tail guard
@@ -17,6 +27,16 @@ use fly_paycore_store::{
 pub const KIND_BRANCH_OPEN: u8 = 0x10;
 /// Frame kind: a path was handed out. Body: branch id, index, account, tag.
 pub const KIND_PATH_ISSUED: u8 = 0x11;
+/// Frame kind: a standard path `m/a/0/n` was handed out. Body: index,
+/// account, tag.
+pub const KIND_LEGACY_ISSUED: u8 = 0x12;
+/// Frame kind: the counter of standard paths is known to be at least this.
+/// Body: the next index.
+pub const KIND_LEGACY_RAISE: u8 = 0x13;
+/// Paths `m/a/0/n` the counter jumps over after a restore: keys handed out
+/// before it for payments not yet in a block (step 3 of the move to the
+/// standard keys).
+pub const LEGACY_MARGIN: u32 = 1000;
 /// Longest caller tag stored with an issued path.
 pub const MAX_TAG_LEN: usize = 64;
 /// Branches one journal will open before refusing. The specification budgets
@@ -39,8 +59,15 @@ pub const BRANCH_MASK: u32 = 0x7fff_ffff;
 /// Why a path may not be handed out now.
 #[derive(Debug, PartialEq, Eq)]
 pub enum IssueRefused {
-    /// Legacy paths `m/a/0/n` are only recognised and spent, never handed out.
-    Legacy,
+    /// The counter of standard paths `m/a/0/n` is not known: a journal of
+    /// an earlier version, or a restore whose search for old outputs is not
+    /// over. Nothing is handed out until it is.
+    CounterUnknown,
+    /// A standard path that is not the next one of the counter.
+    LegacyNotNext,
+    /// The counter reached [`LEGACY_RESERVED`]: the next index would be the
+    /// parent of a branch.
+    LegacyExhausted,
     /// The legacy index equals a branch this journal opened: that key is the
     /// parent of the branch.
     LegacyIsBranchParent,
@@ -67,6 +94,10 @@ pub enum LedgerError {
     TooManyBranches,
     /// The tag is longer than [`MAX_TAG_LEN`].
     TagTooLong,
+    /// The counter of standard paths is not known yet.
+    CounterUnknown,
+    /// The counter of standard paths reached [`LEGACY_RESERVED`].
+    LegacyExhausted,
 }
 
 impl From<OpenError> for LedgerError {
@@ -80,12 +111,24 @@ impl From<CommitError> for LedgerError {
     }
 }
 
-/// Branch state: every branch this journal ever opened, oldest first, and the
-/// next free index of the last one.
+/// Branch state: every branch this journal ever opened, oldest first, the
+/// next free index of the last one, and the next standard index `m/a/0/n`
+/// once it is known.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct BranchState {
     branches: Vec<u32>,
     next_index: u32,
+    /// `None`: not known; no standard path may be handed out. At most
+    /// [`LEGACY_RESERVED`], which means exhausted.
+    legacy_next: Option<u32>,
+}
+
+/// The counter after the search for old outputs: past the highest standard
+/// index found on the chain, and [`LEGACY_MARGIN`] further for keys handed
+/// out before the restore whose payments are not in a block yet.
+pub fn legacy_after_search(highest_found: Option<u32>) -> u32 {
+    let past = highest_found.map_or(0, |h| h.saturating_add(1));
+    past.saturating_add(LEGACY_MARGIN).min(LEGACY_RESERVED)
 }
 
 impl BranchState {
@@ -120,10 +163,24 @@ impl BranchState {
         Some((branch, self.next_index))
     }
 
+    /// The counter of standard paths `m/a/0/n`: `None` while unknown;
+    /// [`LEGACY_RESERVED`] when exhausted.
+    pub fn legacy_next(&self) -> Option<u32> {
+        self.legacy_next
+    }
+
+    /// The standard index the next issued path will get, if one may be
+    /// handed out now.
+    pub fn peek_legacy(&self) -> Option<u32> {
+        let index = self.legacy_next?;
+        (index < LEGACY_RESERVED && self.check_legacy_index(index).is_ok()).then_some(index)
+    }
+
     /// Check that `path` may be handed out now by a journal of `account`.
     ///
     /// A branch path must be the next one of the current branch; a stateless
-    /// path is always new; a legacy path is never handed out.
+    /// path is always new; a standard path must be the next of a known,
+    /// unexhausted counter and must not be the parent of a branch.
     pub fn check_issue(&self, account: u32, path: &KeyPath) -> Result<(), IssueRefused> {
         if path.account() != account {
             return Err(IssueRefused::OtherAccount);
@@ -137,13 +194,22 @@ impl BranchState {
                 }
             }
             KeyPath::Stateless { .. } => Ok(()),
-            KeyPath::Legacy { .. } => Err(IssueRefused::Legacy),
+            KeyPath::Legacy { index, .. } => {
+                let next = self.legacy_next.ok_or(IssueRefused::CounterUnknown)?;
+                if next >= LEGACY_RESERVED {
+                    return Err(IssueRefused::LegacyExhausted);
+                }
+                if index != next {
+                    return Err(IssueRefused::LegacyNotNext);
+                }
+                self.check_legacy_index(index)
+            }
         }
     }
 
-    /// The rule a legacy index would have to pass if handing out legacy paths
-    /// were ever allowed again: it must not equal a branch this journal
-    /// opened. [`BranchState::check_issue`] refuses every legacy path today.
+    /// A standard index must not equal a branch this journal opened: the key
+    /// `m/a/0/B` is the parent of branch `B`. New branches are drawn at or
+    /// above [`LEGACY_RESERVED`]; the check stands for anything older.
     pub fn check_legacy_index(&self, index: u32) -> Result<(), IssueRefused> {
         if self.branches.contains(&index) {
             Err(IssueRefused::LegacyIsBranchParent)
@@ -191,6 +257,34 @@ impl BranchState {
         self.issued(branch, index)
     }
 
+    /// Record that the standard path `m/a/0/index` was handed out: only the
+    /// one [`BranchState::peek_legacy`] names.
+    pub fn note_legacy_issued(&mut self, index: u32) -> Result<(), LedgerError> {
+        if self.peek_legacy() != Some(index) {
+            return Err(LedgerError::Corrupt);
+        }
+        self.legacy_next = Some(index.checked_add(1).ok_or(LedgerError::Corrupt)?);
+        Ok(())
+    }
+
+    /// The counter of standard paths is at least `next` (at most
+    /// [`LEGACY_RESERVED`]). An unknown counter becomes known; a known one
+    /// never goes down.
+    pub fn legacy_raise(&mut self, next: u32) -> Result<(), LedgerError> {
+        if next > LEGACY_RESERVED {
+            return Err(LedgerError::Corrupt);
+        }
+        self.legacy_next = Some(self.legacy_next.map_or(next, |now| now.max(next)));
+        Ok(())
+    }
+
+    /// Forget the counter of standard paths: a rollback or move was found,
+    /// and what was handed out before is not known until the search for old
+    /// outputs is over.
+    pub fn legacy_forget(&mut self) {
+        self.legacy_next = None;
+    }
+
     fn open_branch(&mut self, branch: u32) -> Result<(), LedgerError> {
         if self.branches.contains(&branch) || self.branches.len() >= MAX_BRANCHES {
             return Err(LedgerError::Corrupt);
@@ -219,6 +313,26 @@ impl BranchState {
                     return Err(LedgerError::Corrupt);
                 }
                 self.open_branch(branch)?;
+                if frame.kind == KIND_RECOVERY {
+                    self.legacy_forget();
+                }
+                Ok(true)
+            }
+            KIND_LEGACY_ISSUED => {
+                let index = r.u32().ok_or(LedgerError::Corrupt)?;
+                let _account = r.u32().ok_or(LedgerError::Corrupt)?;
+                if r.len() > MAX_TAG_LEN {
+                    return Err(LedgerError::Corrupt);
+                }
+                self.note_legacy_issued(index)?;
+                Ok(true)
+            }
+            KIND_LEGACY_RAISE => {
+                let next = r.u32().ok_or(LedgerError::Corrupt)?;
+                if !r.is_empty() {
+                    return Err(LedgerError::Corrupt);
+                }
+                self.legacy_raise(next)?;
                 Ok(true)
             }
             KIND_PATH_ISSUED => {
@@ -248,6 +362,11 @@ impl BranchState {
             out.extend_from_slice(&b.to_le_bytes());
         }
         out.extend_from_slice(&self.next_index.to_le_bytes());
+        // absent while unknown: a state of an earlier version encodes to the
+        // same bytes (golden journals)
+        if let Some(next) = self.legacy_next {
+            out.extend_from_slice(&next.to_le_bytes());
+        }
         out
     }
 
@@ -265,6 +384,9 @@ impl BranchState {
             s.open_branch(r.u32().ok_or(LedgerError::Corrupt)?)?;
         }
         s.next_index = r.u32().ok_or(LedgerError::Corrupt)?;
+        if !r.is_empty() {
+            s.legacy_raise(r.u32().ok_or(LedgerError::Corrupt)?)?;
+        }
         if !r.is_empty() {
             return Err(LedgerError::Corrupt);
         }
@@ -397,7 +519,12 @@ impl<D: Dir, G: Guard> PathLedger<D, G> {
         } else {
             self.store.commit_sealed(KIND_BRANCH_OPEN, &body)?;
         }
-        self.state.open_branch(branch)
+        self.state.open_branch(branch)?;
+        if recovery {
+            // as replaying the recovery frame does
+            self.state.legacy_forget();
+        }
+        Ok(())
     }
 
     /// Hand out the next path of the current branch for `account`. `tag` is
@@ -427,6 +554,36 @@ impl<D: Dir, G: Guard> PathLedger<D, G> {
             },
             sealed,
         })
+    }
+
+    /// Hand out the next standard path `m/account/0/n`. Refused while the
+    /// counter is unknown or exhausted; the path is returned only with the
+    /// receipt of its durable, guarded frame.
+    pub fn issue_legacy(&mut self, account: u32, tag: &[u8]) -> Result<Issued, LedgerError> {
+        if tag.len() > MAX_TAG_LEN {
+            return Err(LedgerError::TagTooLong);
+        }
+        let index = match self.state.legacy_next {
+            None => return Err(LedgerError::CounterUnknown),
+            Some(_) => self.state.peek_legacy().ok_or(LedgerError::LegacyExhausted)?,
+        };
+        let mut body = Vec::with_capacity(8usize.saturating_add(tag.len()));
+        body.extend_from_slice(&index.to_le_bytes());
+        body.extend_from_slice(&account.to_le_bytes());
+        body.extend_from_slice(tag);
+        let sealed = self.store.commit_sealed(KIND_LEGACY_ISSUED, &body)?;
+        self.state.note_legacy_issued(index)?;
+        Ok(Issued { path: KeyPath::Legacy { account, index }, sealed })
+    }
+
+    /// Make the counter of standard paths known, or move it up: at least
+    /// `next` from now on.
+    pub fn legacy_raise(&mut self, next: u32) -> Result<Sealed, LedgerError> {
+        let mut check = self.state.clone();
+        check.legacy_raise(next)?;
+        let sealed = self.store.commit_sealed(KIND_LEGACY_RAISE, &next.to_le_bytes())?;
+        self.state = check;
+        Ok(sealed)
     }
 
     /// Fold the journal into a snapshot and start a new generation.

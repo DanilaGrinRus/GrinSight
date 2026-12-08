@@ -375,6 +375,24 @@ pub struct Core<D: Dir, G: Guard, K: Keychain> {
     gather: usize,
 }
 
+/// The wallet state a snapshot and the frames after it make: the single
+/// path from files to state, shared by [`Core::open`] and the golden-journal
+/// check.
+fn replay(snapshot: Option<&[u8]>, frames: &[fly_paycore_store::Frame]) -> Result<State, CoreError> {
+    let mut st = match snapshot {
+        Some(s) => State::decode(s)?,
+        None => State::new(0),
+    };
+    for f in frames {
+        if f.kind != KIND_EVENT && f.kind != KIND_RECOVERY {
+            return Err(CoreError::Corrupt);
+        }
+        let ev = Event::decode(&f.body)?;
+        st.apply(&ev)?;
+    }
+    Ok(st)
+}
+
 /// Where the time of following the chain went since the journal was
 /// opened. A measurement and nothing else: no decision reads it, it is not
 /// written anywhere, and it says nothing about what the wallet holds.
@@ -484,17 +502,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         coinbase_maturity: u64,
     ) -> Result<(Self, OpenReport), CoreError> {
         let opened = Store::open_locked(locked, guard, root, id)?;
-        let mut st = match opened.snapshot {
-            Some(s) => State::decode(&s)?,
-            None => State::new(0),
-        };
-        for f in &opened.frames {
-            if f.kind != KIND_EVENT && f.kind != KIND_RECOVERY {
-                return Err(CoreError::Corrupt);
-            }
-            let ev = Event::decode(&f.body)?;
-            st.apply(&ev)?;
-        }
+        let st = replay(opened.snapshot.as_deref().map(Vec::as_slice), &opened.frames)?;
         let mut core = Core {
             store: opened.store,
             network: id.network,
@@ -543,6 +551,24 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
                 recovered,
             },
         ))
+    }
+
+    /// Golden journal (step 0 of the move to `m/0/0/n`): the state a journal
+    /// replays to, encoded, with nothing written by the wallet. Unlike
+    /// [`Core::open`] it commits no frame of its own (no recovery, no end of
+    /// a signing session), so the bytes depend on the files alone. A later
+    /// version must turn a journal written by 0.5.2B into the same bytes.
+    #[doc(hidden)]
+    pub fn replay_state(dir: D, guard: G, root: &RootKey, id: Identity) -> Result<Vec<u8>, CoreError> {
+        let opened = Store::open(dir, guard, root, id)?;
+        replay(opened.snapshot.as_deref().map(Vec::as_slice), &opened.frames)?.encode()
+    }
+
+    /// Golden journal: the state of this open wallet, encoded as a snapshot
+    /// would be. For tests only; it holds the transport identity's secret.
+    #[doc(hidden)]
+    pub fn state_bytes(&self) -> Result<Vec<u8>, CoreError> {
+        self.st.encode()
     }
 
     /// Commit an event that unlocks a disclosure, then apply it.

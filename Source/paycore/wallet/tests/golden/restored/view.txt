@@ -1,0 +1,6 @@
+balance Balance { spendable: 0, reserved: 4000000000, immature: 0, kept: 0 }
+unspent [("086a2fe123702536334d50402d93afc235039358738ac957702f9bc383c8dbb273", 4000000000)]
+tip Some((4, [4, 0, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4]))
+sends [([82, 46, 47, 218, 104, 255, 32, 24, 77, 231, 32, 180, 213, 140, 71, 43], Prepared, 1000000000, 23000000)]
+incomings []
+branches BranchState { branches: [1089723366, 478761156], next_index: 1 }
