@@ -2237,6 +2237,12 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             }
         }
         self.at_tip = at_tip && self.chain_sync_tail.is_none();
+        // At the top of the chain with the search over the wallet knows which
+        // standard keys m/0/0/n its words were given: from here on new
+        // outputs take them (a wallet of 0.5.2B, a restore, a rollback).
+        if self.at_tip {
+            self.core.standard_keys_settle()?;
+        }
         // The journal is folded as it grows (5.5, K118): every block writes
         // a frame, and a journal never folded would grow without end and in
         // the end be too long to open.

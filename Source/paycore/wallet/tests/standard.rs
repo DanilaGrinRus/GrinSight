@@ -67,15 +67,23 @@ impl Chain {
         a.hash = fixture_hash(self.height);
         Ok(())
     }
-    /// Plain outputs for `seed`, on standard paths far above what the tests
-    /// hand out (as grin-wallet would have made them).
+    /// Plain outputs for `seed` on stateless paths: they move no counter.
     fn fund(&mut self, wallets: &mut [&mut C], seed: u8, values: &[u64]) -> TestResult {
+        let mut keys = vec![];
+        for _ in values {
+            self.legacy = self.legacy.checked_add(1).checked()?;
+            keys.push(KeyPath::stateless(0, self.legacy, 7, 7).checked()?);
+        }
+        self.fund_on(wallets, seed, values, &keys)
+    }
+    /// Outputs for `seed` on the given paths (a standard index: the same
+    /// words used in grin-wallet or on another device).
+    fn fund_on(&mut self, wallets: &mut [&mut C], seed: u8, values: &[u64], keys: &[KeyPath]) -> TestResult {
         let k = kc(seed)?;
         let b = ProofBuilder::new(&k);
         let mut a = Advance::default();
-        for v in values {
-            let key = KeyPath::Legacy { account: 0, index: 50_000 + self.legacy }.to_identifier();
-            self.legacy = self.legacy.checked_add(1).checked()?;
+        for (v, path) in values.iter().zip(keys) {
+            let key = path.to_identifier();
             let commit = k.commit(*v, &key, SwitchCommitmentType::Regular).checked()?;
             let rp = proof::create(&k, &b, *v, &key, SwitchCommitmentType::Regular, commit, None).checked()?;
             self.pos = self.pos.checked_add(1).checked()?;
@@ -311,5 +319,59 @@ fn used_up_standard_keys_are_refused() -> TestResult {
     assert!(matches!(b.invoice_issue(GRIN, None), Err(CoreError::Refused(_))));
     assert_eq!(b.journal_tail(), tail, "a refusal writes nothing");
     assert_eq!(b.branches().next_index(), branch_next, "no fallback to the branch");
+    Ok(())
+}
+
+/// A wallet of 0.5.2B (no counter) or a restore: at the top of the chain,
+/// with no search under way, the counter starts past the highest standard
+/// key of the seed seen, with the margin; while the search runs it waits.
+#[test]
+fn the_counter_settles_past_what_the_words_were_given() -> TestResult {
+    let (sa, sb) = (Sim::new(), Sim::new());
+    let (mut a, mut b, mut chain) = pair(&sa, &sb)?;
+    // nothing standard seen: the margin alone
+    assert!(b.standard_keys_settle().checked()?);
+    assert_eq!(b.branches().legacy_next(), Some(legacy_after_search(None)));
+    assert!(!b.standard_keys_settle().checked()?, "once only");
+
+    // grin-wallet gave these words m/0/0/7 and m/0/0/41 (spent or not, both count)
+    chain.fund_on(&mut [&mut a], 1, &[GRIN, GRIN], &[std_path(7), std_path(41)])?;
+    a.old_search_start().checked()?;
+    assert!(!a.standard_keys_settle().checked()?, "not while the search runs");
+    assert_eq!(a.branches().legacy_next(), None);
+    let fresh = Sim::new();
+    let mut c = create(&fresh, 1)?;
+    let mut chain2 = Chain::new();
+    assert!(!c.standard_keys_settle().checked()?, "no tip yet");
+    chain2.fund_on(&mut [&mut c], 1, &[GRIN, GRIN], &[std_path(7), std_path(41)])?;
+    assert!(c.standard_keys_settle().checked()?);
+    assert_eq!(c.branches().legacy_next(), Some(42 + fly_paycore_keys::ledger::LEGACY_MARGIN));
+    drop(c);
+    let (c, _) = open(&fresh, 1)?;
+    assert_eq!(c.branches().legacy_next(), Some(42 + fly_paycore_keys::ledger::LEGACY_MARGIN));
+    Ok(())
+}
+
+/// The same words hand out standard keys elsewhere: an output on the chain
+/// at or above the counter moves it past that key, with the margin. Own
+/// outputs, below the counter, move nothing.
+#[test]
+fn standard_keys_used_elsewhere_move_the_counter() -> TestResult {
+    let (sa, sb) = (Sim::new(), Sim::new());
+    let (mut a, mut b, mut chain) = pair(&sa, &sb)?;
+    a.standard_keys_from(0).checked()?;
+    b.standard_keys_from(0).checked()?;
+    let p = a.send_prepare(GRIN, 0, None, false).checked()?;
+    let s2 = b.receive_draft(&p.s1, None).checked()?;
+    let fin = a.send_finalize(&p.op, &s2).checked()?;
+    chain.mine(&mut [&mut a, &mut b], &fin.tx)?;
+    assert_eq!(a.branches().legacy_next(), Some(1), "its own change moves nothing");
+    // another device with the same words used m/0/0/1 and m/0/0/5
+    chain.fund_on(&mut [&mut a], 1, &[GRIN, GRIN], &[std_path(1), std_path(5)])?;
+    assert_eq!(a.branches().legacy_next(), Some(legacy_after_search(Some(5))));
+    let p = a.send_prepare(GRIN, 0, None, false).checked()?;
+    let s2 = b.receive_draft(&p.s1, None).checked()?;
+    let fin = a.send_finalize(&p.op, &s2).checked()?;
+    assert_eq!(paths(&fin.tx, 1)?, [std_path(legacy_after_search(Some(5)))]);
     Ok(())
 }

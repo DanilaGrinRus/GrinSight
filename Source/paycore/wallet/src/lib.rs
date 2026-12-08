@@ -1265,7 +1265,37 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             self.commit_plain(Event::DraftKeyReused { slate_id })?;
             self.invoice_contexts.remove(&slate_id);
         }
-        self.leave_a_branch_used_elsewhere()
+        self.leave_a_branch_used_elsewhere()?;
+        self.pass_standard_keys_used_elsewhere()
+    }
+
+    /// The same words handed out standard keys elsewhere (grin-wallet, another
+    /// device): the counter goes past the highest found, with the margin, as
+    /// after a search.
+    fn pass_standard_keys_used_elsewhere(&mut self) -> Result<(), CoreError> {
+        let Some(highest) = self.st.standard_index_used_elsewhere() else {
+            return Ok(());
+        };
+        let next = fly_paycore_keys::ledger::legacy_after_search(Some(highest));
+        self.commit_sealed(Event::LegacyCounter { next })?;
+        Ok(())
+    }
+
+    /// Make the counter of standard keys known once the wallet knows what
+    /// its words were given before: it has a tip, the caller has followed
+    /// the chain up to the top, and no search for old outputs is under way.
+    /// The counter then starts past the highest standard key of the seed seen
+    /// so far, spent or not, with the margin for keys handed out before for
+    /// payments not yet in a block. `true` if it was set now. A wallet made
+    /// from new words is given its counter at creation instead
+    /// ([`Core::standard_keys_from`] with 0).
+    pub fn standard_keys_settle(&mut self) -> Result<bool, CoreError> {
+        if self.st.branch.legacy_next().is_some() || self.st.old_search_running() || self.st.tip.is_none() {
+            return Ok(false);
+        }
+        let next = fly_paycore_keys::ledger::legacy_after_search(self.st.highest_standard_index());
+        self.commit_sealed(Event::LegacyCounter { next })?;
+        Ok(true)
     }
 
     /// Whether the key of this draft turned out to be used by an output

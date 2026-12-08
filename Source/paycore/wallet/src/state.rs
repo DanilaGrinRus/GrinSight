@@ -961,6 +961,26 @@ impl State {
         self.old.as_ref().is_some_and(|search| search.next.is_some())
     }
 
+    /// The highest standard index `m/a/0/n` of this account among every
+    /// output of the seed the wallet has seen, spent ones included.
+    pub(crate) fn highest_standard_index(&self) -> Option<u32> {
+        self.outputs
+            .values()
+            .filter_map(|o| match own_path(&o.key_id) {
+                Some(KeyPath::Legacy { account, index }) if account == self.account => Some(index),
+                _ => None,
+            })
+            .max()
+    }
+
+    /// K7 for standard paths across copies of one seed: an output on the
+    /// chain at a standard index this journal has not handed out yet (the
+    /// same words in grin-wallet or on another device).
+    pub(crate) fn standard_index_used_elsewhere(&self) -> Option<u32> {
+        let next = self.branch.legacy_next()?;
+        self.highest_standard_index().filter(|h| *h >= next)
+    }
+
     /// K7 across copies of one seed: an output found on the chain at an
     /// index of the current branch that this journal has not handed out yet.
     /// Handing that index out here would repeat a key already on the chain.
