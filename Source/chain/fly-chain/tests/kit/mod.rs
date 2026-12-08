@@ -371,6 +371,57 @@ fn forward_frame(input: &mut TcpStream, output: &mut TcpStream, version: Protoco
     Ok(header.msg_type)
 }
 
+/// The bytes of one message, as a node would send it.
+pub fn frame(kind: Type, message: &impl Writeable) -> TestResult<Vec<u8>> {
+    let mut out = Vec::new();
+    encode_frame(&mut out, kind, message, ProtocolVersion::local())?;
+    Ok(out)
+}
+
+/// What a fixture in front of a node saw and how it behaves.
+pub struct Front {
+    /// The address the wallet is given in place of the node's.
+    pub addr: SocketAddr,
+    /// Connections made to it.
+    pub accepted: Arc<AtomicUsize>,
+    /// Connections the wallet's side ended.
+    pub closed: Arc<AtomicUsize>,
+    /// From the moment this is set nothing more from the node reaches the
+    /// wallet; the connection stays open.
+    pub mute: Arc<AtomicBool>,
+}
+
+fn in_front_of(mut wallet: TcpStream, node: SocketAddr, inject: &[u8], mute: Arc<AtomicBool>, closed: Arc<AtomicUsize>) -> TestResult {
+    global::set_local_chain_type(ChainTypes::AutomatedTesting);
+    let version = ProtocolVersion::local();
+    let mut to_node = TcpStream::connect(node).checked()?;
+    assert_eq!(forward_frame(&mut wallet, &mut to_node, version)?, Type::Hand);
+    assert_eq!(forward_frame(&mut to_node, &mut wallet, version)?, Type::Shake);
+    wallet.write_all(inject).checked()?;
+    let mut from_wallet = wallet.try_clone().checked()?;
+    let mut node_side = to_node.try_clone().checked()?;
+    std::thread::spawn(move || {
+        let _ = io::copy(&mut from_wallet, &mut node_side);
+        closed.fetch_add(1, Ordering::Relaxed);
+        let _ = node_side.shutdown(Shutdown::Both);
+    });
+    let mut buffer = [0u8; 16 * 1024];
+    loop {
+        let read = match to_node.read(&mut buffer) {
+            Ok(0) | Err(_) => break,
+            Ok(read) => read,
+        };
+        if mute.load(Ordering::Relaxed) {
+            continue;
+        }
+        if wallet.write_all(buffer.get(..read).checked()?).is_err() {
+            break;
+        }
+    }
+    let _ = wallet.shutdown(Shutdown::Both);
+    Ok(())
+}
+
 fn relay_header_proof_pair(
     listener: TcpListener,
     address: SocketAddr,
@@ -517,6 +568,32 @@ impl Node {
             std::thread::sleep(Duration::from_millis(50));
         });
         Ok(Node { addr, served, peers })
+    }
+    /// An address in front of this node for the wallet to connect to. Each
+    /// connection reaches the node; right after the handshake `inject` is
+    /// written to the wallet as if the node had sent it, and from then on
+    /// everything is passed both ways until `mute` is set.
+    pub fn in_front(&self, inject: Vec<u8>) -> TestResult<Front> {
+        let listener = TcpListener::bind("127.0.0.1:0").checked()?;
+        let front = Front {
+            addr: listener.local_addr().checked()?,
+            accepted: Arc::new(AtomicUsize::new(0)),
+            closed: Arc::new(AtomicUsize::new(0)),
+            mute: Arc::new(AtomicBool::new(false)),
+        };
+        let (accepted, closed, mute, node) = (front.accepted.clone(), front.closed.clone(), front.mute.clone(), self.addr);
+        std::thread::spawn(move || {
+            for wallet in listener.incoming().flatten() {
+                accepted.fetch_add(1, Ordering::Relaxed);
+                let (inject, closed, mute) = (inject.clone(), closed.clone(), mute.clone());
+                std::thread::spawn(move || {
+                    if let Err(err) = in_front_of(wallet, node, &inject, mute, closed) {
+                        eprintln!("fixture in front of a node: {err}");
+                    }
+                });
+            }
+        });
+        Ok(front)
     }
     /// Pass a transaction on to everybody connected, as a node does with
     /// one it holds.
