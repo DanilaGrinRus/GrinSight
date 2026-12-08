@@ -3439,6 +3439,10 @@ fn live_a_restored_wallet_finds_its_outputs() -> TestResult {
         Err(e) => return Err(TestFailure::new(format_args!("recovery refused: {}", e.get_or_null("message").as_str().unwrap_or("?")))),
     }
     h.ok("host.unlock", json!({"password": password}))?;
+    // 0.5.2B: the chain process starts only once a connection is chosen; this live test goes
+    // direct, as its script says (public nodes see this computer's address)
+    let direct = h.ok("host.connection", json!({"action": "direct", "consent": true}))?;
+    assert_eq!(direct.get_or_null("way"), "direct");
     assert_eq!((*h.ok("paycore.search.status", json!({}))?.get_or_null("state")), "reading", "a restored profile searches");
     if let Some(seed) = seed_dir.filter(|dir| dir.join("headers.dat").exists()) {
         wait_for("the chain directory", || has_chain_directory(&t.0.join("p")))?;
