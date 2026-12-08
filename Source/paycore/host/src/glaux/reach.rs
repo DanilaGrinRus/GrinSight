@@ -248,7 +248,7 @@ fn open_port(local: Ipv4Addr, port: u16, old: Option<Opened>, stop: &AtomicBool)
     // Renew the port already opened, the same way it was opened.
     match old {
         Some(Opened::Upnp { control, service, external, lease }) => {
-            if let Some(found) = upnp_add(&control, &service, local, port, external, lease) {
+            if let Ok(found) = upnp_add(&control, &service, local, port, external, lease) {
                 return Some(found);
             }
         }
@@ -300,20 +300,30 @@ fn upnp_open(control: &str, service: &str, local: Ipv4Addr, port: u16) -> Option
     tries.extend(random_port());
     tries.extend(random_port());
     for external in tries {
-        for lease in [LEASE, 0] {
-            match upnp_add(control, service, local, port, external, lease) {
-                Some(found) => return Some(found),
-                None if lease == LEASE => continue,
-                None => break,
+        match upnp_add(control, service, local, port, external, LEASE) {
+            Ok(found) => return Some(found),
+            // 0.5.2B-ref: a mapping without an end is asked for only from a router
+            // that says it keeps no other kind. Before, any refusal was answered
+            // with a permanent request, which stays on the router if the wallet
+            // is killed before it can close the port.
+            Err(code) if code == ONLY_PERMANENT => {
+                if let Ok(found) = upnp_add(control, service, local, port, external, 0) {
+                    return Some(found);
+                }
             }
+            Err(_) => {}
         }
     }
     None
 }
 
+/// UPnP error 725, OnlyPermanentLeasesSupported.
+const ONLY_PERMANENT: &str = "725";
+
+/// Opens the port; the error is the router's UPnP error code, empty when it gave none.
 fn upnp_add(
     control: &str, service: &str, local: Ipv4Addr, port: u16, external: u16, lease: u32,
-) -> Option<(SocketAddrV4, Opened)> {
+) -> Result<(SocketAddrV4, Opened), String> {
     let args = format!(
         "<NewRemoteHost></NewRemoteHost><NewExternalPort>{external}</NewExternalPort>\
 <NewProtocol>TCP</NewProtocol><NewInternalPort>{port}</NewInternalPort>\
@@ -321,16 +331,18 @@ fn upnp_add(
 <NewPortMappingDescription>{DESCRIPTION}</NewPortMappingDescription>\
 <NewLeaseDuration>{lease}</NewLeaseDuration>"
     );
-    soap(control, service, "AddPortMapping", &args).ok()?;
-    let reply = soap(control, service, "GetExternalIPAddress", "").ok()?;
-    let ip: Ipv4Addr = element(&reply, "NewExternalIPAddress")?.trim().parse().ok()?;
+    soap(control, service, "AddPortMapping", &args).map_err(|refused| refused.to_string())?;
+    let reply = soap(control, service, "GetExternalIPAddress", "").map_err(|_| String::new())?;
+    let ip: Ipv4Addr = element(&reply, "NewExternalIPAddress")
+        .and_then(|ip| ip.trim().parse().ok())
+        .ok_or_else(String::new)?;
     let opened = Opened::Upnp {
         control: control.to_owned(),
         service: service.to_owned(),
         external,
         lease,
     };
-    Some((SocketAddrV4::new(ip, external), opened))
+    Ok((SocketAddrV4::new(ip, external), opened))
 }
 
 fn ssdp_search(local: Ipv4Addr, stop: &AtomicBool) -> Vec<(Ipv4Addr, String)> {
@@ -714,6 +726,8 @@ eth0\t00000000\t0101A8C0\t0003\n";
             (200, "<root><service><serviceType>urn:schemas-upnp-org:service:WANIPConnection:1</serviceType><controlURL>/ctl</controlURL></service></root>".into())
         } else if text.contains("#AddPortMapping") && text.contains(&format!("<NewExternalPort>{taken}<")) {
             (500, "<s:Fault><detail><UPnPError><errorCode>718</errorCode></UPnPError></detail></s:Fault>".into())
+        } else if taken == 725 && text.contains("#AddPortMapping") && !text.contains("<NewLeaseDuration>0<") {
+            (500, "<s:Fault><detail><UPnPError><errorCode>725</errorCode></UPnPError></detail></s:Fault>".into())
         } else if text.contains("#AddPortMapping") || text.contains("#DeletePortMapping") {
             (200, "<ok/>".into())
         } else {
@@ -774,6 +788,22 @@ eth0\t00000000\t0101A8C0\t0003\n";
         let log = seen.lock().map_err(|_| "router log")?;
         assert!(log.iter().any(|r| r.contains("<NewInternalClient>192.168.1.20<")));
         assert!(log.last().checked()?.contains("#DeletePortMapping"));
+        Ok(())
+    }
+
+    #[test]
+    fn a_permanent_mapping_is_asked_only_of_a_router_that_keeps_no_other() -> TestResult {
+        // This router refuses every limited lease with error 725.
+        let (location, seen) = fake_router(725)?;
+        let (control, service) = gateway_service(&location, Ipv4Addr::LOCALHOST).checked()?;
+        let (_, opened) = upnp_open(&control, &service, Ipv4Addr::new(192, 168, 1, 20), 3418).checked()?;
+        assert!(matches!(opened, Opened::Upnp { lease: 0, .. }));
+        // The other router refuses a taken number with 718: no permanent request follows.
+        let (location, seen_taken) = fake_router(3418)?;
+        let (control, service) = gateway_service(&location, Ipv4Addr::LOCALHOST).checked()?;
+        upnp_open(&control, &service, Ipv4Addr::new(192, 168, 1, 20), 3418).checked()?;
+        assert!(seen.lock().map_err(|_| "router log")?.iter().any(|r| r.contains("<NewLeaseDuration>0<")));
+        assert!(!seen_taken.lock().map_err(|_| "router log")?.iter().any(|r| r.contains("<NewLeaseDuration>0<")));
         Ok(())
     }
 }

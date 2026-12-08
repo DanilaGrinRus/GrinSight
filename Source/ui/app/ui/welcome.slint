@@ -87,7 +87,7 @@ export component WelcomeSheet inherits Sheet {
     if Welcome.step == 0: VerticalLayout {
         spacing: 12px;
         MarketHeading { text: @tr("Tor hides your address"); }
-        MarketText { text: @tr("The wallet reaches the network through Tor, so nodes and relays don't see the address of your device. Where Tor is blocked, bridges help."); }
+        MarketText { text: @tr("Payments and messages go through Tor, so relays and the nodes that take your transactions don't see the address of your device. Blocks are downloaded directly unless you turn on Tor for the chain in Settings. Where Tor is blocked, bridges help."); }
         if ConnectionCheck.available && ConnectionCheck.status != "": MarketText { text: ConnectionCheck.status; color: Theme.muted; }
         if ConnectionCheck.direct-active: VerticalLayout {
             spacing: 8px;

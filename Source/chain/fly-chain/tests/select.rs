@@ -692,7 +692,10 @@ fn the_users_own_node_is_asked_but_is_no_voice() -> TestResult {
     wait_for("the own node to be asked", || Ok(mine.asked.load(Ordering::SeqCst) >= 1))?;
     wait_for("the blocks at the tip", || Ok(at_tip_unselected(&mut chain, world.tip(40)?).is_some()))?;
     std::thread::sleep(Duration::from_secs(3));
-    wait_for("the verdict", || Ok(chain.problem().is_some_and(|text| text.contains("(4 answered, 3 needed, 3 named it)"))))?;
+    // 0.5.2B-ref: the own node's answer is not one of the answers the list needs:
+    // three listed operators answered (one of them a block behind), three nodes
+    // named the tip (two listed and the own one).
+    wait_for("the verdict", || Ok(chain.problem().is_some_and(|text| text.contains("(3 answered, 3 needed, 3 named it)"))))?;
     assert!(at_tip_unselected(&mut chain, world.tip(40)?).is_some(), "three named it, and no two of them are independent");
     let text = chain.problem().checked()?;
     assert!(text.contains("1 line(s) of own-nodes.txt name no node"), "{text}");

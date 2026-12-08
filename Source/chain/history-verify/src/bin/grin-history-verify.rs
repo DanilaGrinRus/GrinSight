@@ -14,7 +14,7 @@ fn main() -> ExitCode {
         eprintln!("usage: grin-history-verify <receipt.gsz | point.gspoint>");
         return ExitCode::from(2);
     };
-    let limit = grin_history_verify::MAX_CONTAINER_BYTES as u64 + 1 << 20;
+    let limit = grin_history_verify::MAX_CONTAINER_BYTES as u64 + (1 << 20);
     let mut bytes = Vec::new();
     if let Err(e) = File::open(path).and_then(|f| f.take(limit + 1).read_to_end(&mut bytes)) {
         eprintln!("cannot read {}: {e}", path.to_string_lossy());

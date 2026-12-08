@@ -6845,8 +6845,8 @@ msgstr "导入联系人簿"
 msgid "Save to a file"
 msgstr "保存到文件"
 
-msgid "The wallet goes through Tor. GlauxMail connects the two wallets directly: contacts who have your invitation will see this computer's IP address. The chain, the relays and payments to a grin1 address keep going through Tor."
-msgstr "钱包正通过 Tor 运行。GlauxMail 会把两个钱包直接相连：持有您邀请的联系人将看到这台电脑的 IP 地址。链、中继以及向 grin1 地址的付款仍然走 Tor。"
+msgid "The wallet goes through Tor. GlauxMail connects the two wallets directly: contacts who have your invitation will see this computer's IP address. Relays, sending transactions and payments to a grin1 address keep going through Tor."
+msgstr "钱包正通过 Tor 运行。GlauxMail 会把两个钱包直接相连：持有您邀请的联系人将看到这台电脑的 IP 地址。中继、交易的发送以及向 grin1 地址的付款仍然走 Tor。"
 
 msgid "I agree: contacts with my invitation see my IP address"
 msgstr "我同意：持有我邀请的联系人可以看到我的 IP 地址"
@@ -7124,8 +7124,8 @@ msgstr "消息与公告板"
 msgid "Tor hides your address"
 msgstr "Tor 隐藏您的地址"
 
-msgid "The wallet reaches the network through Tor, so nodes and relays don't see the address of your device. Where Tor is blocked, bridges help."
-msgstr "钱包通过 Tor 连接网络，因此节点和中继看不到您设备的地址。在 Tor 被封锁的地方，网桥可以帮忙。"
+msgid "Payments and messages go through Tor, so relays and the nodes that take your transactions don't see the address of your device. Blocks are downloaded directly unless you turn on Tor for the chain in Settings. Where Tor is blocked, bridges help."
+msgstr "付款和消息通过 Tor 发送，因此中继和接收您交易的节点看不到您设备的地址。区块直接下载，除非您在设置中为链开启 Tor。在 Tor 被封锁的地方，网桥可以帮忙。"
 
 msgid "Now the wallet works without Tor."
 msgstr "钱包当前未使用 Tor。"

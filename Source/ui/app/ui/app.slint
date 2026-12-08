@@ -1160,6 +1160,71 @@ component LoginNetworkDescription inherits OptionRow {
     note: root.fixed-network ? @tr("The network was chosen when the wallet was made") : @tr("For a new wallet");
 }
 
+// 0.5.2B-ref: one row of the chooser: the number in a square (filled for the
+// wallet this page opens), the name with the network under it, and a mark.
+component WalletRow inherits Rectangle {
+    in property <string> label;
+    in property <string> name;
+    in property <string> detail;
+    in property <string> says;
+    in property <bool> current;
+    in property <bool> enabled: true;
+    in property <bool> testnet;
+    in property <bool> adding;
+    callback clicked;
+    height: 52px;
+    border-radius: Theme.corner(12px);
+    background: root.current ? Theme.soft : touch.has-hover && root.enabled ? Theme.card : transparent;
+    border-width: 1px;
+    border-color: root.current ? Theme.line-strong : touch.has-hover && root.enabled ? Theme.line-strong : Theme.line;
+    opacity: root.enabled || root.current ? 1 : 0.5;
+    accessible-role: button;
+    accessible-label: root.says;
+    accessible-enabled: root.enabled && !root.current;
+    accessible-action-default => { if root.enabled && !root.current { root.clicked(); } }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 14px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 32px;
+                height: 32px;
+                border-radius: Theme.corner(9px);
+                background: root.current ? Theme.text : transparent;
+                border-width: root.current ? 0px : 1px;
+                border-color: root.adding ? Theme.line : Theme.line-strong;
+                Text {
+                    text: root.label;
+                    color: root.current ? Theme.bg : Theme.text;
+                    font-size: 14px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                if root.testnet: Rectangle { x: parent.width - 9px; y: 1px; width: 8px; height: 8px; border-radius: 4px; background: Theme.state-busy; }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 2px;
+            Text { text: root.name; color: Theme.text; font-size: 14px; font-weight: 600; overflow: elide; }
+            if root.detail != "": Text { text: root.detail; color: Theme.muted; font-size: 12px; overflow: elide; }
+        }
+        if root.current: VerticalLayout {
+            alignment: center;
+            Text { text: "✓"; color: Theme.state-ok; font-size: 15px; font-weight: 700; }
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled && !root.current;
+        mouse-cursor: self.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
 // 0.4.9C: which wallet the page of the password opens, and the way to the
 // others: each is listed with its number and network; a new one gets the
 // next free number and is then created or restored as the first was.
@@ -1176,17 +1241,22 @@ component WalletChooser inherits VerticalLayout {
         VerticalLayout {
             padding: 8px;
             spacing: 6px;
-            for slot in Wallets.list: Btn {
-                enabled: root.enabled && !slot.current && !slot.unavailable;
-                kind: slot.current ? BtnKind.tonal : BtnKind.outline;
-                text: @tr("Wallet {}", slot.number) + " · " + (slot.unavailable ? @tr("This profile is unavailable") : slot.testnet ? "Testnet" : "Mainnet") + (slot.current ? " ✓" : "");
-                accessible-label: self.text;
+            for slot in Wallets.list: WalletRow {
+                enabled: root.enabled && !slot.unavailable;
+                current: slot.current;
+                testnet: slot.testnet && !slot.unavailable;
+                label: slot.number;
+                name: @tr("Wallet {}", slot.number);
+                detail: slot.unavailable ? @tr("This profile is unavailable") : slot.testnet ? "Testnet" : "Mainnet";
+                says: @tr("Wallet {}", slot.number) + " · " + (slot.unavailable ? @tr("This profile is unavailable") : slot.testnet ? "Testnet" : "Mainnet") + (slot.current ? " ✓" : "");
                 clicked => { Wallets.pick(slot.number); }
             }
-            if Wallets.can-add: Btn {
+            if Wallets.can-add: WalletRow {
                 enabled: root.enabled;
-                leading-icon: Icons.plus;
-                text: @tr("New wallet");
+                adding: true;
+                label: "+";
+                name: @tr("New wallet");
+                says: @tr("New wallet");
                 clicked => { Wallets.add(); }
             }
             Muted { text: @tr("Each wallet has its own password and its own 24 words. The others stay on this device, locked."); font-size: 12px; wrap: word-wrap; }
@@ -3118,7 +3188,7 @@ component GlauxSheet inherits Sheet {
         if Glaux.known && !Glaux.enabled && Glaux.tor-route && !Glaux.beside-tor: VerticalLayout {
             spacing: 6px;
             Text {
-                text: @tr("The wallet goes through Tor. GlauxMail connects the two wallets directly: contacts who have your invitation will see this computer's IP address. The chain, the relays and payments to a grin1 address keep going through Tor.");
+                text: @tr("The wallet goes through Tor. GlauxMail connects the two wallets directly: contacts who have your invitation will see this computer's IP address. Relays, sending transactions and payments to a grin1 address keep going through Tor.");
                 color: Theme.warn;
                 font-size: 14px;
                 wrap: word-wrap;
@@ -3785,6 +3855,10 @@ component IncomingBox inherits Card {
         Rectangle {
             height: 3 * 44px + 2 * 4px;
             if root.total == 0 && root.shown-below == 0: Muted {
+                // 0.5.2B-ref: without a width the text keeps its one-line width and
+                // runs out of the card; the card's width makes it wrap.
+                width: parent.width;
+                height: parent.height;
                 text: @tr("No notifications. Payments from contacts and their steps, requests for payment and replies to listings appear here.");
                 font-size: 13px;
                 wrap: word-wrap;

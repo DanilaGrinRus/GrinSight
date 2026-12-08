@@ -3,7 +3,7 @@
 // money with Send and Receive, what waits for the owner, one feed of
 // everything that happened, and the people with the conversation.
 import { Theme, Settings, Wallets, WalletSlot } from "theme.slint";
-import { Btn, BtnKind, BtnSize, Icon, Icons, Muted } from "parts.slint";
+import { Btn, BtnKind, BtnSize, Icon, Icons, Logo, Muted } from "parts.slint";
 import { OpLine, OperationGlyph } from "pages.slint";
 import { ContactPayment } from "contact-payment.slint";
 
@@ -113,13 +113,8 @@ export component FlowRail inherits Rectangle {
         alignment: start;
         HorizontalLayout {
             alignment: center;
-            Rectangle {
-                width: 36px;
-                height: 36px;
-                border-radius: 10px;
-                background: Theme.text;
-                Text { text: "G"; color: Theme.bg; font-size: 16px; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; }
-            }
+            // 0.5.2B-ref: the program's own mark instead of the placeholder letter.
+            Logo { width: 36px; height: 36px; }
         }
         Rectangle { height: 14px; }
         HorizontalLayout { alignment: center; RailButton { sign: FlowSigns.wallet; says: @tr("Wallet"); current: !root.people-shown; clicked => { root.wallet(); } } }

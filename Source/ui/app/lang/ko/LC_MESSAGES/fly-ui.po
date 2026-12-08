@@ -6845,8 +6845,8 @@ msgstr "목록 가져오기"
 msgid "Save to a file"
 msgstr "파일로 저장"
 
-msgid "The wallet goes through Tor. GlauxMail connects the two wallets directly: contacts who have your invitation will see this computer's IP address. The chain, the relays and payments to a grin1 address keep going through Tor."
-msgstr "지갑이 Tor를 통해 작동 중입니다. GlauxMail은 두 지갑을 직접 연결합니다. 내 초대장을 가진 연락처에게는 이 컴퓨터의 IP 주소가 보입니다. 체인, 릴레이, grin1 주소로의 결제는 계속 Tor를 거칩니다."
+msgid "The wallet goes through Tor. GlauxMail connects the two wallets directly: contacts who have your invitation will see this computer's IP address. Relays, sending transactions and payments to a grin1 address keep going through Tor."
+msgstr "지갑이 Tor를 통해 작동 중입니다. GlauxMail은 두 지갑을 직접 연결합니다. 내 초대장을 가진 연락처에게는 이 컴퓨터의 IP 주소가 보입니다. 릴레이, 거래 전송, grin1 주소로의 결제는 계속 Tor를 거칩니다."
 
 msgid "I agree: contacts with my invitation see my IP address"
 msgstr "동의합니다: 내 초대장을 가진 연락처에게 내 IP 주소가 보입니다"
@@ -7124,8 +7124,8 @@ msgstr "메시지와 게시판"
 msgid "Tor hides your address"
 msgstr "Tor가 주소를 숨깁니다"
 
-msgid "The wallet reaches the network through Tor, so nodes and relays don't see the address of your device. Where Tor is blocked, bridges help."
-msgstr "지갑은 Tor를 통해 네트워크에 연결하므로 노드와 릴레이는 기기의 주소를 볼 수 없습니다. Tor가 차단된 곳에서는 브리지가 도움이 됩니다."
+msgid "Payments and messages go through Tor, so relays and the nodes that take your transactions don't see the address of your device. Blocks are downloaded directly unless you turn on Tor for the chain in Settings. Where Tor is blocked, bridges help."
+msgstr "결제와 메시지는 Tor를 통해 전송되므로 릴레이와 거래를 받는 노드는 기기의 주소를 볼 수 없습니다. 설정에서 체인에 Tor를 켜지 않으면 블록은 직접 내려받습니다. Tor가 차단된 곳에서는 브리지가 도움이 됩니다."
 
 msgid "Now the wallet works without Tor."
 msgstr "지금 지갑은 Tor 없이 작동합니다."

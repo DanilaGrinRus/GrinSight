@@ -6845,8 +6845,8 @@ msgstr "Importer un carnet"
 msgid "Save to a file"
 msgstr "Enregistrer dans un fichier"
 
-msgid "The wallet goes through Tor. GlauxMail connects the two wallets directly: contacts who have your invitation will see this computer's IP address. The chain, the relays and payments to a grin1 address keep going through Tor."
-msgstr "Le portefeuille passe par Tor. GlauxMail relie les deux portefeuilles directement : les contacts qui ont votre invitation verront l’adresse IP de cet ordinateur. La chaîne, les relais et les paiements vers une adresse grin1 continuent de passer par Tor."
+msgid "The wallet goes through Tor. GlauxMail connects the two wallets directly: contacts who have your invitation will see this computer's IP address. Relays, sending transactions and payments to a grin1 address keep going through Tor."
+msgstr "Le portefeuille passe par Tor. GlauxMail relie les deux portefeuilles directement : les contacts qui ont votre invitation verront l’adresse IP de cet ordinateur. Les relais, l’envoi des transactions et les paiements vers une adresse grin1 continuent de passer par Tor."
 
 msgid "I agree: contacts with my invitation see my IP address"
 msgstr "J’accepte : les contacts ayant mon invitation voient mon adresse IP"
@@ -7124,8 +7124,8 @@ msgstr "Messages et tableau"
 msgid "Tor hides your address"
 msgstr "Tor cache votre adresse"
 
-msgid "The wallet reaches the network through Tor, so nodes and relays don't see the address of your device. Where Tor is blocked, bridges help."
-msgstr "Le portefeuille accède au réseau via Tor : les nœuds et les relais ne voient pas l’adresse de votre appareil. Là où Tor est bloqué, les ponts aident."
+msgid "Payments and messages go through Tor, so relays and the nodes that take your transactions don't see the address of your device. Blocks are downloaded directly unless you turn on Tor for the chain in Settings. Where Tor is blocked, bridges help."
+msgstr "Les paiements et les messages passent par Tor : les relais et les nœuds qui reçoivent vos transactions ne voient pas l'adresse de votre appareil. Les blocs sont téléchargés directement tant que vous n'activez pas Tor pour la chaîne dans les réglages. Là où Tor est bloqué, les ponts aident."
 
 msgid "Now the wallet works without Tor."
 msgstr "Le portefeuille fonctionne actuellement sans Tor."

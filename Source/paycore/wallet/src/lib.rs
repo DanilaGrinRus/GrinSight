@@ -842,7 +842,9 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         if now == on {
             return Ok(());
         }
-        self.commit_plain(Event::ContactChecked { key: key.to_vec(), on })
+        // 0.5.2B-ref: under the tail guard, so that an older copy of the journal
+        // cannot bring an unchecked contact back as checked, or take the mark off.
+        self.commit_sealed(Event::ContactChecked { key: key.to_vec(), on }).map(|_| ())
     }
 
     /// Remove a contact. Refused while a payment delivered to it waits for
@@ -1566,7 +1568,9 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         }
         // whether the output is there to be marked is decided where the
         // event is applied; a refusal there writes nothing
-        self.commit_plain(Event::Keep { commit: commit.to_vec(), on })
+        // 0.5.2B-ref: under the tail guard: an older copy of the journal must not
+        // silently take "not to be spent" off an output.
+        self.commit_sealed(Event::Keep { commit: commit.to_vec(), on }).map(|_| ())
     }
 
     /// Late lock: build S1 without reserving anything. Inputs, change and the
@@ -2490,7 +2494,9 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
                 "unattended receive needs authenticated range proofs",
             ));
         }
-        self.commit_plain(Event::AutoReceive { on })
+        // 0.5.2B-ref: under the tail guard: an older copy of the journal must not
+        // switch unattended receive back on.
+        self.commit_sealed(Event::AutoReceive { on }).map(|_| ())
     }
 
     /// Whether the owner has ever switched unattended receive on or off.

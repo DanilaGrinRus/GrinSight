@@ -32,6 +32,9 @@ pub mod store;
 #[cfg(all(test, feature = "testkit"))]
 #[path = "../../../test-support/checked.rs"]
 mod checked;
+// `testkit` can force assembly failures and mines test chains: never in a release build.
+#[cfg(all(feature = "testkit", not(test), not(debug_assertions)))]
+compile_error!("fly-chain-state: the `testkit` feature is not allowed in a release build");
 #[cfg(feature = "testkit")]
 pub mod testkit;
 

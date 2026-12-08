@@ -6845,8 +6845,8 @@ msgstr "Buch importieren"
 msgid "Save to a file"
 msgstr "In Datei speichern"
 
-msgid "The wallet goes through Tor. GlauxMail connects the two wallets directly: contacts who have your invitation will see this computer's IP address. The chain, the relays and payments to a grin1 address keep going through Tor."
-msgstr "Das Wallet läuft über Tor. GlauxMail verbindet die beiden Wallets direkt: Kontakte mit Ihrer Einladung sehen die IP-Adresse dieses Computers. Die Chain, die Relays und Zahlungen an eine grin1-Adresse laufen weiter über Tor."
+msgid "The wallet goes through Tor. GlauxMail connects the two wallets directly: contacts who have your invitation will see this computer's IP address. Relays, sending transactions and payments to a grin1 address keep going through Tor."
+msgstr "Das Wallet läuft über Tor. GlauxMail verbindet die beiden Wallets direkt: Kontakte mit Ihrer Einladung sehen die IP-Adresse dieses Computers. Die Relays, das Senden von Transaktionen und Zahlungen an eine grin1-Adresse laufen weiter über Tor."
 
 msgid "I agree: contacts with my invitation see my IP address"
 msgstr "Einverstanden: Kontakte mit meiner Einladung sehen meine IP-Adresse"
@@ -7124,8 +7124,8 @@ msgstr "Nachrichten und Board"
 msgid "Tor hides your address"
 msgstr "Tor verbirgt Ihre Adresse"
 
-msgid "The wallet reaches the network through Tor, so nodes and relays don't see the address of your device. Where Tor is blocked, bridges help."
-msgstr "Die Wallet erreicht das Netz über Tor, daher sehen Knoten und Relays die Adresse Ihres Geräts nicht. Wo Tor gesperrt ist, helfen Brücken."
+msgid "Payments and messages go through Tor, so relays and the nodes that take your transactions don't see the address of your device. Blocks are downloaded directly unless you turn on Tor for the chain in Settings. Where Tor is blocked, bridges help."
+msgstr "Zahlungen und Nachrichten laufen über Tor, daher sehen Relays und die Knoten, die Ihre Transaktionen annehmen, die Adresse Ihres Geräts nicht. Blöcke werden direkt geladen, solange Sie Tor für die Kette nicht in den Einstellungen einschalten. Wo Tor blockiert ist, helfen Brücken."
 
 msgid "Now the wallet works without Tor."
 msgstr "Die Wallet arbeitet gerade ohne Tor."

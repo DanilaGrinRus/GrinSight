@@ -6845,8 +6845,8 @@ msgstr "連絡先帳をインポート"
 msgid "Save to a file"
 msgstr "ファイルに保存"
 
-msgid "The wallet goes through Tor. GlauxMail connects the two wallets directly: contacts who have your invitation will see this computer's IP address. The chain, the relays and payments to a grin1 address keep going through Tor."
-msgstr "ウォレットはTor経由で動作しています。GlauxMailは2つのウォレットを直接つなぎます。あなたの招待を持つ連絡先には、このコンピューターのIPアドレスが見えます。チェーン、リレー、grin1アドレスへの支払いは引き続きTorを通ります。"
+msgid "The wallet goes through Tor. GlauxMail connects the two wallets directly: contacts who have your invitation will see this computer's IP address. Relays, sending transactions and payments to a grin1 address keep going through Tor."
+msgstr "ウォレットはTor経由で動作しています。GlauxMailは2つのウォレットを直接つなぎます。あなたの招待を持つ連絡先には、このコンピューターのIPアドレスが見えます。リレー、取引の送信、grin1アドレスへの支払いは引き続きTorを通ります。"
 
 msgid "I agree: contacts with my invitation see my IP address"
 msgstr "同意します：招待を持つ連絡先に自分のIPアドレスが見えます"
@@ -7124,8 +7124,8 @@ msgstr "メッセージと掲示板"
 msgid "Tor hides your address"
 msgstr "Tor があなたのアドレスを隠します"
 
-msgid "The wallet reaches the network through Tor, so nodes and relays don't see the address of your device. Where Tor is blocked, bridges help."
-msgstr "ウォレットは Tor 経由でネットワークに接続するため、ノードやリレーに端末のアドレスは見えません。Tor が遮断されている場所ではブリッジが役立ちます。"
+msgid "Payments and messages go through Tor, so relays and the nodes that take your transactions don't see the address of your device. Blocks are downloaded directly unless you turn on Tor for the chain in Settings. Where Tor is blocked, bridges help."
+msgstr "支払いとメッセージは Tor を通るため、リレーや取引を受け取るノードには端末のアドレスが見えません。設定でチェーンにも Tor を使うようにしない限り、ブロックは直接ダウンロードされます。Tor が遮断されている場所ではブリッジが役立ちます。"
 
 msgid "Now the wallet works without Tor."
 msgstr "現在、ウォレットは Tor なしで動作しています。"

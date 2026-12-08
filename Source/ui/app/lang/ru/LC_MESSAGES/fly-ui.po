@@ -3417,8 +3417,8 @@ msgstr "Импорт книги"
 msgid "Save to a file"
 msgstr "Сохранить в файл"
 
-msgid "The wallet goes through Tor. GlauxMail connects the two wallets directly: contacts who have your invitation will see this computer's IP address. The chain, the relays and payments to a grin1 address keep going through Tor."
-msgstr "Кошелёк работает через Tor. GlauxMail соединяет два кошелька напрямую: контакты, у которых есть ваше приглашение, увидят IP-адрес этого компьютера. Цепь, релеи и платежи на адрес grin1 по-прежнему идут через Tor."
+msgid "The wallet goes through Tor. GlauxMail connects the two wallets directly: contacts who have your invitation will see this computer's IP address. Relays, sending transactions and payments to a grin1 address keep going through Tor."
+msgstr "Кошелёк работает через Tor. GlauxMail соединяет два кошелька напрямую: контакты, у которых есть ваше приглашение, увидят IP-адрес этого компьютера. Релеи, отправка транзакций и платежи на адрес grin1 по-прежнему идут через Tor."
 
 msgid "I agree: contacts with my invitation see my IP address"
 msgstr "Согласен: контакты с моим приглашением увидят мой IP-адрес"
@@ -3666,8 +3666,8 @@ msgstr "Сообщения и доска"
 msgid "Tor hides your address"
 msgstr "Tor скрывает ваш адрес"
 
-msgid "The wallet reaches the network through Tor, so nodes and relays don't see the address of your device. Where Tor is blocked, bridges help."
-msgstr "Кошелёк выходит в сеть через Tor, поэтому узлы и релеи не видят адрес вашего устройства. Где Tor заблокирован, помогают мосты."
+msgid "Payments and messages go through Tor, so relays and the nodes that take your transactions don't see the address of your device. Blocks are downloaded directly unless you turn on Tor for the chain in Settings. Where Tor is blocked, bridges help."
+msgstr "Платежи и сообщения идут через Tor, поэтому релеи и узлы, принимающие ваши транзакции, не видят адрес вашего устройства. Блоки загружаются напрямую, пока вы не включите Tor для цепи в настройках. Где Tor заблокирован, помогают мосты."
 
 msgid "Now the wallet works without Tor."
 msgstr "Сейчас кошелёк работает без Tor."

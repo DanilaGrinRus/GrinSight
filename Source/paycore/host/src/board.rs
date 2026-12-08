@@ -296,6 +296,12 @@ fn contact_names(list: &Value) -> BTreeMap<String, (String, Option<String>)> {
     }).collect()
 }
 
+/// Whether another contact already goes by this name (letter case and outer spaces aside).
+fn taken_by_another(names: &BTreeMap<String, (String, Option<String>)>, key: &str, name: &str) -> bool {
+    let wanted = name.trim().to_lowercase();
+    names.iter().any(|(other, (taken, _))| other != key && taken.trim().to_lowercase() == wanted)
+}
+
 pub(super) fn directory(profile: &Path, instance: &[u8; 16]) -> PathBuf {
     profile.join(format!("board-{}", hex(instance)))
 }
@@ -961,7 +967,10 @@ impl Service {
         let updates: Vec<_> = self.saved.links.iter().filter_map(|(key, link)| {
             let (name, _) = names.get(key)?;
             let now = &fresh(&link.listing)?.title;
-            (now != name && *now != link.offered && !now.trim().is_empty())
+            // 0.5.2B-ref: the author of a listing chooses its title. A title that is
+            // the name of another contact is never offered: accepting it would
+            // make two contacts look alike in the list the owner pays from.
+            (now != name && *now != link.offered && !now.trim().is_empty() && !taken_by_another(&names, key, now))
                 .then(|| json!({"key":key, "name":name, "now":now}))
         }).collect();
         Ok(json!({"updates":updates}))
@@ -979,6 +988,9 @@ impl Service {
         if accept {
             let names = contact_names(&through_bridge(bridge, "paycore.contacts.list", json!({}))?);
             let (_, address) = names.get(&key).ok_or_else(|| bad_params("key"))?;
+            if taken_by_another(&names, &key, &now) {
+                return Err(bad_params("name"));
+            }
             let mut change = json!({"key":key, "name":now});
             if let (Some(address), Some(map)) = (address, change.as_object_mut()) { map.insert("address".into(), json!(address)); }
             through_bridge(bridge, "paycore.contacts.set", change)?;
