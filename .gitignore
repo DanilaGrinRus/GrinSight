@@ -10,7 +10,7 @@ Source/UI/flutter_app/build/
 key.properties
 local.properties
 
-/build-047A-*/
+/build-*/
 
 # Offline Cargo sets prepared by Source/tools-audit/release-cargo-sources.py
 /Source/vendor-crates/
