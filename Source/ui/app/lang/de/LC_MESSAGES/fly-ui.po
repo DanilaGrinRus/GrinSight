@@ -7081,9 +7081,6 @@ msgstr "Erste Schritte"
 msgid "Start"
 msgstr "Loslegen"
 
-msgid "Messages and board"
-msgstr "Nachrichten und Board"
-
 msgid "Tor hides your address"
 msgstr "Tor verbirgt Ihre Adresse"
 
@@ -7092,12 +7089,6 @@ msgstr "Zahlungen und Nachrichten laufen über Tor, daher sehen Relays und die K
 
 msgid "Now the wallet works without Tor."
 msgstr "Die Wallet arbeitet gerade ohne Tor."
-
-msgid "Messages and the board go through Nostr"
-msgstr "Nachrichten und das Board laufen über Nostr"
-
-msgid "Conversations with contacts and the board use Nostr relays: servers anyone can run. Messages to contacts are encrypted; listings on the board are public."
-msgstr "Unterhaltungen mit Kontakten und das Board nutzen Nostr-Relays: Server, die jeder betreiben kann. Nachrichten an Kontakte sind verschlüsselt, Anzeigen auf dem Board sind öffentlich."
 
 msgid "Classifieds are on."
 msgstr "Kleinanzeigen sind eingeschaltet."
@@ -7498,9 +7489,6 @@ msgstr "die Netzprüfung fehlt"
 msgid "Where is the first window?"
 msgstr "Wo ist das erste Fenster?"
 
-msgid "Getting started opens by itself once, the first time a wallet is opened. It leads through the connection, messages, the board and the exchange. Open it again here."
-msgstr "„Erste Schritte“ öffnet sich einmal von selbst, beim ersten Öffnen einer Wallet. Es führt durch Verbindung, Nachrichten, Brett und Börse. Hier können Sie es wieder öffnen."
-
 msgid "Tor on"
 msgstr "Tor an"
 
@@ -7533,3 +7521,45 @@ msgstr "Außerhalb von GrinSight ausgegeben"
 #. runtime
 msgid "in block {} · outputs: {}"
 msgstr "in Block {} · Ausgaben: {}"
+
+msgid "Messages"
+msgstr "Nachrichten"
+
+msgid "key ready"
+msgstr "Schlüssel bereit"
+
+msgid "no key yet"
+msgstr "noch kein Schlüssel"
+
+msgid "This window opens again from Help."
+msgstr "Dieses Fenster öffnet sich später über „Hilfe“."
+
+msgid "Step {} of {}"
+msgstr "Schritt {} von {}"
+
+msgid "Messages go through Nostr"
+msgstr "Nachrichten laufen über Nostr"
+
+msgid "Conversations with contacts use Nostr relays: servers anyone can run. Messages are encrypted: a relay sees that a message is there, not what it says."
+msgstr "Unterhaltungen mit Kontakten laufen über Nostr-Relays: Server, die jeder betreiben kann. Nachrichten sind verschlüsselt: Ein Relay sieht, dass es eine Nachricht gibt, aber nicht, was darin steht."
+
+msgid "People write to you with it. It does not show your wallet address."
+msgstr "Damit schreibt man Ihnen. Ihre Wallet-Adresse zeigt er nicht."
+
+msgid "Listings to buy and sell for Grin. You can skip this and turn it on later in Settings."
+msgstr "Anzeigen zum Kaufen und Verkaufen gegen Grin. Sie können das überspringen und später in den Einstellungen einschalten."
+
+msgid "Listings on the board are public."
+msgstr "Anzeigen auf dem Brett sind öffentlich."
+
+msgid "A separate module to exchange Grin for other coins. You can skip this."
+msgstr "Ein eigenes Modul, um Grin gegen andere Coins zu tauschen. Sie können das überspringen."
+
+msgid "We cannot know who uses this or where. Check the exchange and trading laws of your country yourself."
+msgstr "Wir können nicht wissen, wer das wo nutzt. Prüfen Sie die Börsen- und Handelsgesetze Ihres Landes selbst."
+
+msgid "Skip"
+msgstr "Überspringen"
+
+msgid "Getting started opens by itself once, when a new or restored wallet is first opened. It leads through the connection, messages, the board and the exchange. Open it again here."
+msgstr "„Erste Schritte“ öffnet sich einmal von selbst, wenn eine neue oder wiederhergestellte Wallet zum ersten Mal geöffnet wird. Es führt durch Verbindung, Nachrichten, Brett und Börse. Hier können Sie es wieder öffnen."

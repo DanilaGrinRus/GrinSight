@@ -1,15 +1,17 @@
 // 0.5.2A «Лента»: the first window of a wallet. A short way through the
-// connection, the messages and the board on Nostr, the exchange and the
-// owner's contact; each step says what it means and changes nothing
-// without a press. "Don't show at start" keeps it closed for good.
-import { Theme, Settings } from "theme.slint";
-import { Btn, BtnKind, Choice, ToggleChip } from "parts.slint";
-import { Sheet } from "flows.slint";
+// connection, the messages, the board, the exchange; each step says what it
+// means and changes nothing without a press.
+// 0.5.2B-ref: one size for every step, centred on the window; the steps on
+// the left with their state; a footer that stays in its place. It opens once
+// a wallet has been created or restored, and from Help.
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Btn, BtnKind, BtnSize, Icon, Icons, IconBtn, ToggleChip } from "parts.slint";
 import { ConnectionCheck } from "connection.slint";
 import { Marketplace, MarketText, MarketHeading } from "marketplace.slint";
 
 export global Welcome {
-    // set when the app starts; the first wallet opened then shows it once
+    // set when a wallet has been created or restored: the next wallet opened shows it
     in-out property <bool> armed;
     in-out property <bool> open;
     in-out property <int> step;
@@ -18,40 +20,119 @@ export global Welcome {
 component WelcomeStep inherits Rectangle {
     in property <int> number;
     in property <string> text;
+    in property <string> state;
     in property <bool> current;
     in property <bool> passed;
     callback clicked;
-    height: 36px;
-    horizontal-stretch: 1;
-    border-radius: 10px;
-    background: root.current ? Theme.text : area.has-hover ? Theme.soft : transparent;
-    border-width: root.current ? 0px : 1px;
-    border-color: Theme.line-strong;
+    height: 52px;
+    border-radius: Theme.corner(12px);
+    background: root.current ? Theme.soft : area.has-hover ? Theme.card : transparent;
     accessible-role: tab;
     accessible-label: root.text;
+    accessible-description: root.state;
     accessible-action-default => { root.clicked(); }
     HorizontalLayout {
         padding-left: 10px;
         padding-right: 10px;
-        spacing: 8px;
-        alignment: center;
-        Text { text: "\{root.number}"; color: root.current ? Theme.bg : Theme.muted; font-size: 13px; font-weight: 700; vertical-alignment: center; }
-        Text { text: root.text; color: root.current ? Theme.bg : Theme.text; font-size: 13px; vertical-alignment: center; overflow: elide; }
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 28px;
+                height: 28px;
+                border-radius: 14px;
+                background: root.current ? Theme.accent : transparent;
+                border-width: root.current ? 0px : 1px;
+                border-color: root.passed ? Theme.state-ok : Theme.line-strong;
+                if !root.passed || root.current: Text {
+                    width: parent.width;
+                    height: parent.height;
+                    text: "\{root.number}";
+                    color: root.current ? Theme.on-accent : Theme.muted;
+                    font-size: 13px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                if root.passed && !root.current: Icon { x: 6px; y: 6px; sign: Icons.tick; size: 16px; tint: Theme.state-ok; }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            min-width: 0px;
+            spacing: 1px;
+            Text { text: root.text; color: Theme.text; font-size: 14px; font-weight: 600; overflow: elide; }
+            if root.state != "": Text { text: root.state; color: Theme.muted; font-size: 12px; overflow: elide; }
+        }
     }
     area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
-component WelcomeLine inherits HorizontalLayout {
+// a box with a tick: what the owner has read before a module can be switched on
+component WelcomeConsent inherits Rectangle {
+    in property <string> text;
+    in-out property <bool> checked;
+    min-height: max(48px, caption.preferred-height + 24px);
+    border-radius: Theme.corner(12px);
+    border-width: 1px;
+    border-color: root.checked ? Theme.accent : Theme.line-strong;
+    background: consent-area.has-hover ? Theme.soft : Theme.card;
+    accessible-role: checkbox;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-label: root.text;
+    accessible-action-default => { root.checked = !root.checked; }
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 20px;
+                height: 20px;
+                border-radius: 6px;
+                background: root.checked ? Theme.accent : transparent;
+                border-width: root.checked ? 0px : 2px;
+                border-color: Theme.muted;
+                if root.checked: Icon { x: 2px; y: 2px; sign: Icons.tick; size: 16px; tint: Theme.on-accent; }
+            }
+        }
+        caption := Text { text: root.text; color: Theme.text; font-size: 14px; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
+    }
+    consent-area := TouchArea { mouse-cursor: pointer; clicked => { root.checked = !root.checked; } }
+}
+
+component WelcomeBullet inherits HorizontalLayout {
+    in property <string> text;
+    in property <color> ink: Theme.text;
+    spacing: 10px;
+    Text { text: "•"; color: Theme.muted; font-size: 14px; }
+    MarketText { text: root.text; color: root.ink; horizontal-stretch: 1; }
+}
+
+// one line of the summary at the end, with the way back to its step
+component WelcomeLine inherits Rectangle {
     in property <string> label;
     in property <string> state;
     in property <bool> good;
-    spacing: 10px;
-    VerticalLayout { alignment: center; Rectangle { width: 8px; height: 8px; border-radius: 4px; background: root.good ? Theme.text : Theme.warn; } }
-    MarketText { text: root.label; horizontal-stretch: 1; vertical-alignment: center; }
-    MarketText { text: root.state; color: Theme.muted; vertical-alignment: center; }
+    callback change();
+    min-height: 52px;
+    background: Theme.card;
+    HorizontalLayout {
+        padding-left: 18px;
+        padding-right: 8px;
+        spacing: 12px;
+        VerticalLayout { alignment: center; Rectangle { width: 8px; height: 8px; border-radius: 4px; background: root.good ? Theme.state-ok : Theme.muted; } }
+        MarketText { text: root.label; horizontal-stretch: 1; vertical-alignment: center; }
+        MarketText { text: root.state; color: Theme.muted; vertical-alignment: center; }
+        VerticalLayout { alignment: center; Btn { text: @tr("Change"); kind: BtnKind.text; size: BtnSize.S; link-arrow: false; clicked => { root.change(); } } }
+    }
+    Rectangle { x: 0px; y: parent.height - 1px; width: parent.width; height: 1px; background: Theme.line; }
 }
 
-export component WelcomeSheet inherits Sheet {
+export component WelcomeSheet inherits Rectangle {
     in property <bool> has-key;
     callback tor-bridges();
     callback relays();
@@ -59,162 +140,315 @@ export component WelcomeSheet inherits Sheet {
     private property <bool> board-read;
     private property <bool> direct-read;
     private property <bool> exchange-read;
-    private property <int> last: 3;
+    private property <int> last: 4;
     private property <bool> through-tor: !ConnectionCheck.direct-active;
-    title: @tr("Getting started");
-    card-width: 720px;
-    row-spacing: 14px;
-    close => { Welcome.open = false; }
-    footer-label: Welcome.step < root.last ? @tr("Next") : @tr("Start");
-    footer-action => {
-        if Welcome.step < root.last { Welcome.step += 1; } else { Welcome.open = false; }
-    }
-    footer-cancel: Welcome.step > 0 ? @tr("Back") : "";
-    footer-cancel-danger: false;
-    footer-cancelled => { Welcome.step = max(0, Welcome.step - 1); }
-
-    HorizontalLayout {
-        spacing: 8px;
-        for name[i] in [@tr("Connection"), @tr("Messages and board"), @tr("The exchange"), @tr("Done")]: WelcomeStep {
-            number: i + 1;
-            text: name;
-            current: Welcome.step == i;
-            passed: Welcome.step > i;
-            clicked => { Welcome.step = i; }
-        }
-    }
-
-    if Welcome.step == 0: VerticalLayout {
-        spacing: 12px;
-        MarketHeading { text: @tr("Tor hides your address"); }
-        MarketText { text: @tr("Payments and messages go through Tor, so relays and the nodes that take your transactions don't see the address of your device. Blocks are downloaded directly unless you turn on Tor for the chain in Settings. Where Tor is blocked, bridges help."); }
-        if ConnectionCheck.available && ConnectionCheck.status != "": MarketText { text: ConnectionCheck.status; color: Theme.muted; }
-        if ConnectionCheck.direct-active: VerticalLayout {
-            spacing: 8px;
-            MarketText { text: @tr("Now the wallet works without Tor."); color: Theme.warn; }
-            HorizontalLayout { alignment: start; Btn { text: @tr("Back to Tor"); kind: BtnKind.primary; enabled: !ConnectionCheck.busy; clicked => { ConnectionCheck.return-tor(); } } }
-        }
-        if ConnectionCheck.available: HorizontalLayout {
-            spacing: 8px;
-            MarketText { text: @tr("Start with bridges where Tor is blocked"); horizontal-stretch: 1; vertical-alignment: center; }
-            ToggleChip {
-                text: ConnectionCheck.blocked ? @tr("On") : @tr("Off");
-                selected: ConnectionCheck.blocked;
-                accessible-label: @tr("Start with bridges where Tor is blocked");
-                horizontal-stretch: 0;
-                clicked => { ConnectionCheck.choose(!ConnectionCheck.blocked, false); }
-            }
-        }
+    // the steps go on the left where there is room; otherwise the step is said above
+    private property <bool> side: card.width >= 640px;
+    private property <[string]> names: [@tr("Connection"), @tr("Messages"), @tr("Classifieds"), @tr("The exchange"), @tr("Done")];
+    private property <[string]> states: [
+        root.through-tor ? @tr("through Tor") : @tr("without Tor"),
+        root.has-key ? @tr("key ready") : @tr("no key yet"),
+        Marketplace.board-enabled ? @tr("On") : @tr("Off"),
+        Marketplace.exchange-enabled ? @tr("On") : @tr("Off"),
+        "",
+    ];
+    // the app behind is dimmed and takes no presses while this is open
+    background: #05060899;
+    TouchArea { }
+    card := Rectangle {
+        // one size for every step, centred on the window itself
+        width: min(760px, root.width - 24px);
+        height: min(560px, root.height - 24px);
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        background: Theme.bg;
+        border-radius: Theme.corner(20px);
+        border-width: 1px;
+        border-color: Theme.line-strong;
+        clip: true;
+        accessible-role: groupbox;
+        accessible-label: @tr("Getting started");
         HorizontalLayout {
-            spacing: 8px;
-            alignment: start;
-            if ConnectionCheck.available: Btn { text: @tr("Check the connection"); enabled: !ConnectionCheck.busy; clicked => { ConnectionCheck.begin(); } }
-            Btn { text: @tr("Tor bridges"); clicked => { root.tor-bridges(); } }
-        }
-    }
+            if root.side: Rectangle {
+                width: 220px;
+                background: Theme.card;
+                VerticalLayout {
+                    padding: 14px;
+                    padding-top: 24px;
+                    spacing: 4px;
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-bottom: 18px;
+                        Text { text: @tr("Getting started"); color: Theme.text; font-size: 15px; font-weight: 700; }
+                    }
+                    for name[i] in root.names: WelcomeStep {
+                        number: i + 1;
+                        text: name;
+                        state: root.states[i];
+                        current: Welcome.step == i;
+                        passed: Welcome.step > i;
+                        clicked => { Welcome.step = i; }
+                    }
+                    Rectangle { vertical-stretch: 1; }
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        Text { text: @tr("This window opens again from Help."); color: Theme.muted; font-size: 12px; wrap: word-wrap; }
+                    }
+                }
+                Rectangle { x: parent.width - 1px; y: 0px; width: 1px; height: parent.height; background: Theme.line; }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                min-width: 0px;
+                HorizontalLayout {
+                    padding-left: 32px;
+                    padding-right: 20px;
+                    padding-top: 18px;
+                    Text {
+                        text: root.side ? @tr("Step {} of {}", Welcome.step + 1, root.last + 1) : @tr("Step {} of {}", Welcome.step + 1, root.last + 1) + " · " + root.names[Welcome.step];
+                        color: Theme.muted;
+                        font-size: 12px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    welcome-close := IconBtn { sign: Icons.close; says: @tr("Close"); clicked => { Welcome.open = false; } }
+                }
+                welcome-scroll := ScrollView {
+                    vertical-stretch: 1;
+                    horizontal-scrollbar-policy: always-off;
+                    content-width: self.visible-width;
+                    content-height: max(self.visible-height, welcome-body.preferred-height);
+                    welcome-body := VerticalLayout {
+                        width: welcome-scroll.visible-width;
+                        padding-left: 32px;
+                        padding-right: 32px;
+                        padding-top: 10px;
+                        padding-bottom: 16px;
+                        spacing: 14px;
+                        alignment: start;
 
-    if Welcome.step == 1: VerticalLayout {
-        spacing: 12px;
-        MarketHeading { text: @tr("Messages and the board go through Nostr"); }
-        MarketText { text: @tr("Conversations with contacts and the board use Nostr relays: servers anyone can run. Messages to contacts are encrypted; listings on the board are public."); }
-        HorizontalLayout { alignment: start; Btn { text: @tr("Nostr relays"); clicked => { root.relays(); } } }
-        if Marketplace.board-available: VerticalLayout {
-            spacing: 10px;
-            Rectangle { height: 1px; background: Theme.line; }
-            MarketHeading { text: @tr("Classifieds"); }
-            if !Marketplace.board-enabled: VerticalLayout {
-                spacing: 8px;
-                MarketText { text: @tr("We don't check listings or people."); }
-                MarketText { text: @tr("The board holds no money and takes no part in the deal."); }
-                MarketText { text: @tr("Without Tor, the relay sees your device's address."); color: Theme.warn; }
-                Choice { text: @tr("I have read this"); chosen: root.board-read; clicked => { root.board-read = !root.board-read; } }
-                HorizontalLayout {
-                    alignment: start;
-                    Btn {
-                        text: @tr("Enable classifieds");
-                        kind: BtnKind.primary;
-                        enabled: root.board-read && !Marketplace.board-busy;
-                        clicked => { Marketplace.configure("board", true); }
-                    }
-                }
-            }
-            if Marketplace.board-enabled && Marketplace.board-phase == "ready": MarketText { text: @tr("Classifieds are on."); }
-            if Marketplace.board-enabled && Marketplace.board-phase == "starting": MarketText { text: @tr("Connecting…"); color: Theme.muted; }
-            if Marketplace.board-enabled && Marketplace.board-phase == "consent": VerticalLayout {
-                spacing: 8px;
-                MarketText { text: @tr("Classifieds need separate permission to connect directly."); }
-                MarketText { text: @tr("Without Tor, the relay will see your device's address next to the listing and its replies."); color: Theme.warn; }
-                Choice { text: @tr("I have read this"); chosen: root.direct-read; clicked => { root.direct-read = !root.direct-read; } }
-                HorizontalLayout {
-                    alignment: start;
-                    Btn {
-                        text: @tr("Allow direct classifieds");
-                        enabled: root.direct-read && !Marketplace.board-busy;
-                        clicked => { Marketplace.configure("direct", true); }
-                    }
-                }
-            }
-            if Marketplace.board-error != "": MarketText { text: Marketplace.error-text(Marketplace.board-error); color: Theme.warn; }
-            if Marketplace.board-enabled: VerticalLayout {
-                spacing: 8px;
-                Rectangle { height: 1px; background: Theme.line; }
-                MarketHeading { text: @tr("My contact in the address book"); }
-                if root.has-key: MarketText { text: @tr("Your message key is ready. You can put a name and a few words about yourself in the address book of the board, so that people can write to you. Your key and wallet address are not published: you send your contact card yourself, in a private reply."); }
-                if !root.has-key: MarketText { text: @tr("First the wallet needs a message key: with it, people can write to you."); }
-                HorizontalLayout {
-                    spacing: 8px;
-                    alignment: start;
-                    if !root.has-key: Btn { text: @tr("Create a message key"); kind: BtnKind.primary; clicked => { root.make-key(); } }
-                    if root.has-key: Btn {
-                        text: @tr("Publish my contact");
-                        kind: BtnKind.primary;
-                        enabled: Marketplace.board-phase == "ready" && !Marketplace.board-busy;
-                        clicked => {
-                            Marketplace.people = true;
-                            Marketplace.publish-state = "";
-                            Marketplace.publication-token = "";
-                            Marketplace.compose-kind = "people";
-                            Marketplace.compose = true;
+                        if Welcome.step == 0: VerticalLayout {
+                            spacing: 14px;
+                            MarketHeading { text: @tr("Tor hides your address"); font-size: 22px; }
+                            MarketText { text: @tr("Payments and messages go through Tor, so relays and the nodes that take your transactions don't see the address of your device. Blocks are downloaded directly unless you turn on Tor for the chain in Settings. Where Tor is blocked, bridges help."); color: Theme.muted; }
+                            Rectangle {
+                                border-radius: Theme.corner(14px);
+                                border-width: 1px;
+                                border-color: Theme.line-strong;
+                                background: Theme.card;
+                                HorizontalLayout {
+                                    padding: 16px;
+                                    spacing: 14px;
+                                    VerticalLayout { alignment: center; Rectangle { width: 10px; height: 10px; border-radius: 5px; background: root.through-tor ? Theme.state-ok : Theme.warn; } }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        horizontal-stretch: 1;
+                                        spacing: 2px;
+                                        MarketText { text: root.through-tor ? @tr("through Tor") : @tr("Now the wallet works without Tor."); color: root.through-tor ? Theme.text : Theme.warn; font-weight: 600; }
+                                        if ConnectionCheck.available && ConnectionCheck.status != "": MarketText { text: ConnectionCheck.status; color: Theme.muted; font-size: 13px; }
+                                    }
+                                    if ConnectionCheck.direct-active: VerticalLayout { alignment: center; Btn { text: @tr("Back to Tor"); kind: BtnKind.primary; enabled: !ConnectionCheck.busy; clicked => { ConnectionCheck.return-tor(); } } }
+                                    if ConnectionCheck.available && !ConnectionCheck.direct-active: VerticalLayout { alignment: center; Btn { text: @tr("Check the connection"); enabled: !ConnectionCheck.busy; clicked => { ConnectionCheck.begin(); } } }
+                                }
+                            }
+                            if ConnectionCheck.available: HorizontalLayout {
+                                spacing: 12px;
+                                MarketText { text: @tr("Start with bridges where Tor is blocked"); horizontal-stretch: 1; vertical-alignment: center; }
+                                ToggleChip {
+                                    text: ConnectionCheck.blocked ? @tr("On") : @tr("Off");
+                                    selected: ConnectionCheck.blocked;
+                                    accessible-label: @tr("Start with bridges where Tor is blocked");
+                                    horizontal-stretch: 0;
+                                    clicked => { ConnectionCheck.choose(!ConnectionCheck.blocked, false); }
+                                }
+                            }
+                            HorizontalLayout { alignment: start; Btn { text: @tr("Tor bridges"); kind: BtnKind.text; clicked => { root.tor-bridges(); } } }
+                        }
+
+                        if Welcome.step == 1: VerticalLayout {
+                            spacing: 14px;
+                            MarketHeading { text: @tr("Messages go through Nostr"); font-size: 22px; }
+                            MarketText { text: @tr("Conversations with contacts use Nostr relays: servers anyone can run. Messages are encrypted: a relay sees that a message is there, not what it says."); color: Theme.muted; }
+                            Rectangle {
+                                border-radius: Theme.corner(14px);
+                                border-width: 1px;
+                                border-color: Theme.line-strong;
+                                background: Theme.card;
+                                VerticalLayout {
+                                    padding: 16px;
+                                    spacing: 10px;
+                                    HorizontalLayout {
+                                        spacing: 10px;
+                                        MarketText { text: @tr("Message key"); font-weight: 600; horizontal-stretch: 1; }
+                                        if root.has-key: Icon { sign: Icons.tick; size: 18px; tint: Theme.state-ok; }
+                                    }
+                                    MarketText { text: root.has-key ? @tr("key ready") : @tr("People write to you with it. It does not show your wallet address."); color: Theme.muted; font-size: 13px; }
+                                    if !root.has-key: HorizontalLayout { alignment: start; Btn { text: @tr("Create a message key"); kind: BtnKind.primary; clicked => { root.make-key(); } } }
+                                }
+                            }
+                            HorizontalLayout { alignment: start; Btn { text: @tr("Nostr relays"); kind: BtnKind.text; clicked => { root.relays(); } } }
+                        }
+
+                        if Welcome.step == 2: VerticalLayout {
+                            spacing: 14px;
+                            MarketHeading { text: @tr("Classifieds"); font-size: 22px; }
+                            if !Marketplace.board-available: MarketText { text: @tr("The board is not reachable yet: waiting for Nostr."); color: Theme.muted; }
+                            if Marketplace.board-available: VerticalLayout {
+                                spacing: 12px;
+                                MarketText { text: @tr("Listings to buy and sell for Grin. You can skip this and turn it on later in Settings."); color: Theme.muted; }
+                                if !Marketplace.board-enabled: VerticalLayout {
+                                    spacing: 12px;
+                                    VerticalLayout {
+                                        spacing: 6px;
+                                        WelcomeBullet { text: @tr("We don't check listings or people."); }
+                                        WelcomeBullet { text: @tr("The board holds no money and takes no part in the deal."); }
+                                        WelcomeBullet { text: @tr("Listings on the board are public."); }
+                                        WelcomeBullet { text: @tr("Without Tor, the relay sees your device's address."); ink: Theme.warn; }
+                                    }
+                                    WelcomeConsent { text: @tr("I have read this"); checked <=> root.board-read; }
+                                    HorizontalLayout {
+                                        alignment: start;
+                                        Btn {
+                                            text: @tr("Enable classifieds");
+                                            kind: BtnKind.primary;
+                                            enabled: root.board-read && !Marketplace.board-busy;
+                                            clicked => { Marketplace.configure("board", true); }
+                                        }
+                                    }
+                                }
+                                if Marketplace.board-enabled && Marketplace.board-phase == "ready": MarketText { text: @tr("Classifieds are on."); }
+                                if Marketplace.board-enabled && Marketplace.board-phase == "starting": MarketText { text: @tr("Connecting…"); color: Theme.muted; }
+                                if Marketplace.board-enabled && Marketplace.board-phase == "consent": VerticalLayout {
+                                    spacing: 10px;
+                                    MarketText { text: @tr("Classifieds need separate permission to connect directly."); }
+                                    MarketText { text: @tr("Without Tor, the relay will see your device's address next to the listing and its replies."); color: Theme.warn; }
+                                    WelcomeConsent { text: @tr("I have read this"); checked <=> root.direct-read; }
+                                    HorizontalLayout {
+                                        alignment: start;
+                                        Btn {
+                                            text: @tr("Allow direct classifieds");
+                                            enabled: root.direct-read && !Marketplace.board-busy;
+                                            clicked => { Marketplace.configure("direct", true); }
+                                        }
+                                    }
+                                }
+                                if Marketplace.board-error != "": MarketText { text: Marketplace.error-text(Marketplace.board-error); color: Theme.warn; }
+                                if Marketplace.board-enabled: VerticalLayout {
+                                    spacing: 10px;
+                                    Rectangle { height: 1px; background: Theme.line; }
+                                    MarketHeading { text: @tr("My contact in the address book"); }
+                                    if root.has-key: MarketText { text: @tr("Your message key is ready. You can put a name and a few words about yourself in the address book of the board, so that people can write to you. Your key and wallet address are not published: you send your contact card yourself, in a private reply."); }
+                                    if !root.has-key: MarketText { text: @tr("First the wallet needs a message key: with it, people can write to you."); }
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        alignment: start;
+                                        if !root.has-key: Btn { text: @tr("Create a message key"); kind: BtnKind.primary; clicked => { root.make-key(); } }
+                                        if root.has-key: Btn {
+                                            text: @tr("Publish my contact");
+                                            kind: BtnKind.primary;
+                                            enabled: Marketplace.board-phase == "ready" && !Marketplace.board-busy;
+                                            clicked => {
+                                                Marketplace.people = true;
+                                                Marketplace.publish-state = "";
+                                                Marketplace.publication-token = "";
+                                                Marketplace.compose-kind = "people";
+                                                Marketplace.compose = true;
+                                            }
+                                        }
+                                    }
+                                    MarketText { text: @tr("You can do it later too: Board, Address book, Publish my contact."); color: Theme.muted; font-size: 13px; }
+                                }
+                            }
+                        }
+
+                        if Welcome.step == 3: VerticalLayout {
+                            spacing: 14px;
+                            MarketHeading { text: @tr("Exchange via OrkoSwap"); font-size: 22px; }
+                            if !Marketplace.exchange-available: MarketText { text: @tr("The exchange is not available in this version."); color: Theme.muted; }
+                            if Marketplace.exchange-available && !Marketplace.exchange-enabled: VerticalLayout {
+                                spacing: 12px;
+                                MarketText { text: @tr("A separate module to exchange Grin for other coins. You can skip this."); color: Theme.muted; }
+                                VerticalLayout {
+                                    spacing: 6px;
+                                    WelcomeBullet { text: @tr("During the deal, the funds are held by the exchange. This is not an atomic swap."); }
+                                    WelcomeBullet { text: @tr("We have not confirmed an independent audit of OrkoSwap."); }
+                                    WelcomeBullet { text: @tr("We cannot know who uses this or where. Check the exchange and trading laws of your country yourself."); ink: Theme.warn; }
+                                }
+                                WelcomeConsent { text: @tr("I have read this"); checked <=> root.exchange-read; }
+                                HorizontalLayout {
+                                    alignment: start;
+                                    Btn {
+                                        text: @tr("Enable module");
+                                        kind: BtnKind.primary;
+                                        enabled: root.exchange-read && !Marketplace.exchange-busy;
+                                        clicked => { Marketplace.configure("exchange", true); }
+                                    }
+                                }
+                            }
+                            if Marketplace.exchange-available && Marketplace.exchange-enabled: MarketText { text: @tr("The exchange is on."); }
+                            if Marketplace.exchange-error != "": MarketText { text: Marketplace.error-text(Marketplace.exchange-error); color: Theme.warn; }
+                            MarketText { text: @tr("The board and the exchange can be turned off at any time in Settings, Connection."); color: Theme.muted; font-size: 13px; }
+                        }
+
+                        if Welcome.step == 4: VerticalLayout {
+                            spacing: 14px;
+                            MarketHeading { text: @tr("All set"); font-size: 22px; }
+                            Rectangle {
+                                border-radius: Theme.corner(14px);
+                                border-width: 1px;
+                                border-color: Theme.line-strong;
+                                clip: true;
+                                VerticalLayout {
+                                    WelcomeLine { label: @tr("Connection"); state: root.states[0]; good: root.through-tor; change => { Welcome.step = 0; } }
+                                    WelcomeLine { label: @tr("Messages"); state: root.states[1]; good: root.has-key; change => { Welcome.step = 1; } }
+                                    if Marketplace.board-available: WelcomeLine { label: @tr("Classifieds"); state: root.states[2]; good: Marketplace.board-enabled; change => { Welcome.step = 2; } }
+                                    if Marketplace.exchange-available: WelcomeLine { label: @tr("The exchange"); state: root.states[3]; good: Marketplace.exchange-enabled; change => { Welcome.step = 3; } }
+                                }
+                            }
+                            Rectangle {
+                                border-radius: Theme.corner(12px);
+                                border-width: 1px;
+                                border-color: Theme.line-strong;
+                                background: Theme.soft;
+                                HorizontalLayout {
+                                    padding: 14px;
+                                    spacing: 14px;
+                                    VerticalLayout {
+                                        alignment: start;
+                                        Rectangle {
+                                            border-radius: 6px;
+                                            border-width: 1px;
+                                            border-color: Theme.accent;
+                                            HorizontalLayout { padding-left: 7px; padding-right: 7px; padding-top: 3px; padding-bottom: 3px; Text { text: "Ctrl F"; color: Theme.accent; font-size: 12px; font-family: "DejaVu Sans Mono"; } }
+                                        }
+                                    }
+                                    MarketText { text: @tr("Everything else is in the line at the top: type what you need, a payment, Tor, relays, theme. Just start typing, or press Ctrl F."); horizontal-stretch: 1; }
+                                }
+                            }
                         }
                     }
                 }
-                MarketText { text: @tr("You can do it later too: Board, Address book, Publish my contact."); color: Theme.muted; font-size: 13px; }
-            }
-        }
-    }
-
-    if Welcome.step == 2: VerticalLayout {
-        spacing: 12px;
-        MarketHeading { text: @tr("Exchange via OrkoSwap"); }
-        if !Marketplace.exchange-available: MarketText { text: @tr("The exchange is not available in this version."); color: Theme.muted; }
-        if Marketplace.exchange-available && !Marketplace.exchange-enabled: VerticalLayout {
-            spacing: 8px;
-            MarketText { text: @tr("During the deal, the funds are held by the exchange. This is not an atomic swap."); }
-            MarketText { text: @tr("We have not confirmed an independent audit of OrkoSwap."); }
-            MarketText { text: @tr("We do not and cannot know who will use this and in which jurisdiction. The exchange and trading laws in your country are your responsibility."); color: Theme.warn; }
-            Choice { text: @tr("I have read this"); chosen: root.exchange-read; clicked => { root.exchange-read = !root.exchange-read; } }
-            HorizontalLayout {
-                alignment: start;
-                Btn {
-                    text: @tr("Enable module");
-                    kind: BtnKind.primary;
-                    enabled: root.exchange-read && !Marketplace.exchange-busy;
-                    clicked => { Marketplace.configure("exchange", true); }
+                Rectangle { height: 1px; background: Theme.line; }
+                // the footer stays in its place on every step
+                HorizontalLayout {
+                    padding-left: 24px;
+                    padding-right: 20px;
+                    padding-top: 14px;
+                    padding-bottom: 16px;
+                    spacing: 10px;
+                    if Welcome.step == 2 || Welcome.step == 3: Btn { text: @tr("Skip"); kind: BtnKind.text; link-arrow: false; clicked => { Welcome.step += 1; } }
+                    Rectangle { horizontal-stretch: 1; }
+                    if Welcome.step > 0: Btn { text: @tr("Back"); clicked => { Welcome.step = max(0, Welcome.step - 1); } }
+                    welcome-next := Btn {
+                        text: Welcome.step < root.last ? @tr("Next") : @tr("Start");
+                        kind: BtnKind.primary;
+                        min-width: 140px;
+                        clicked => { if Welcome.step < root.last { Welcome.step += 1; } else { Welcome.open = false; } }
+                    }
                 }
             }
         }
-        if Marketplace.exchange-available && Marketplace.exchange-enabled: MarketText { text: @tr("The exchange is on."); }
-        if Marketplace.exchange-error != "": MarketText { text: Marketplace.error-text(Marketplace.exchange-error); color: Theme.warn; }
-        MarketText { text: @tr("The board and the exchange can be turned off at any time in Settings, Connection."); color: Theme.muted; font-size: 13px; }
-    }
-
-    if Welcome.step == 3: VerticalLayout {
-        spacing: 12px;
-        MarketHeading { text: @tr("All set"); }
-        WelcomeLine { label: @tr("Connection"); state: root.through-tor ? @tr("through Tor") : @tr("without Tor"); good: root.through-tor; }
-        if Marketplace.board-available: WelcomeLine { label: @tr("Classifieds"); state: Marketplace.board-enabled ? @tr("On") : @tr("Off"); good: true; }
-        if Marketplace.exchange-available: WelcomeLine { label: @tr("The exchange"); state: Marketplace.exchange-enabled ? @tr("On") : @tr("Off"); good: true; }
-        Rectangle { height: 1px; background: Theme.line; }
-        MarketText { text: @tr("Everything else is in the line at the top: type what you need, a payment, Tor, relays, theme. Just start typing, or press Ctrl F."); }
     }
 }

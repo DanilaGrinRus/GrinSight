@@ -7081,9 +7081,6 @@ msgstr "开始使用"
 msgid "Start"
 msgstr "开始"
 
-msgid "Messages and board"
-msgstr "消息与公告板"
-
 msgid "Tor hides your address"
 msgstr "Tor 隐藏您的地址"
 
@@ -7092,12 +7089,6 @@ msgstr "付款和消息通过 Tor 发送，因此中继和接收您交易的节�
 
 msgid "Now the wallet works without Tor."
 msgstr "钱包当前未使用 Tor。"
-
-msgid "Messages and the board go through Nostr"
-msgstr "消息和公告板经由 Nostr 传递"
-
-msgid "Conversations with contacts and the board use Nostr relays: servers anyone can run. Messages to contacts are encrypted; listings on the board are public."
-msgstr "与联系人的对话和公告板使用 Nostr 中继，即任何人都能运行的服务器。发给联系人的消息是加密的，公告板上的信息是公开的。"
 
 msgid "Classifieds are on."
 msgstr "公告板已开启。"
@@ -7498,9 +7489,6 @@ msgstr "缺少网络检查组件"
 msgid "Where is the first window?"
 msgstr "第一个窗口在哪里？"
 
-msgid "Getting started opens by itself once, the first time a wallet is opened. It leads through the connection, messages, the board and the exchange. Open it again here."
-msgstr "“开始使用”只会在首次打开钱包时自动出现一次，介绍连接、消息、公告板和交易所。可以在这里再次打开。"
-
 msgid "Tor on"
 msgstr "Tor 已开"
 
@@ -7533,3 +7521,45 @@ msgstr "在 GrinSight 之外花费"
 #. runtime
 msgid "in block {} · outputs: {}"
 msgstr "区块 {} · 输出：{}"
+
+msgid "Messages"
+msgstr "消息"
+
+msgid "key ready"
+msgstr "密钥已就绪"
+
+msgid "no key yet"
+msgstr "尚无密钥"
+
+msgid "This window opens again from Help."
+msgstr "之后可在“帮助”中再次打开此窗口。"
+
+msgid "Step {} of {}"
+msgstr "第 {} 步，共 {} 步"
+
+msgid "Messages go through Nostr"
+msgstr "消息经由 Nostr 传递"
+
+msgid "Conversations with contacts use Nostr relays: servers anyone can run. Messages are encrypted: a relay sees that a message is there, not what it says."
+msgstr "与联系人的对话经由 Nostr 中继：任何人都可以运行的服务器。消息经过加密：中继只看到有一条消息，看不到内容。"
+
+msgid "People write to you with it. It does not show your wallet address."
+msgstr "别人凭它给你发消息。它不会显示你的钱包地址。"
+
+msgid "Listings to buy and sell for Grin. You can skip this and turn it on later in Settings."
+msgstr "用 Grin 买卖的公告。可以跳过，以后在设置中开启。"
+
+msgid "Listings on the board are public."
+msgstr "公告板上的公告是公开的。"
+
+msgid "A separate module to exchange Grin for other coins. You can skip this."
+msgstr "一个单独的模块，用于把 Grin 兑换成其他币。可以跳过。"
+
+msgid "We cannot know who uses this or where. Check the exchange and trading laws of your country yourself."
+msgstr "我们无法知道谁在何处使用它。请自行查明你所在国家关于交易所和交易的法律。"
+
+msgid "Skip"
+msgstr "跳过"
+
+msgid "Getting started opens by itself once, when a new or restored wallet is first opened. It leads through the connection, messages, the board and the exchange. Open it again here."
+msgstr "“开始使用”会在新建或恢复的钱包首次打开时自动出现一次，介绍连接、消息、公告板和交易所。可以在这里再次打开。"

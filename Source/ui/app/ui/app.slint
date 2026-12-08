@@ -5235,12 +5235,11 @@ export component App inherits Window {
         root.storage-checking = false;
         if root.page != 1 { WalletGuideData.open = false; Marketplace.modules-open = false; }
         if root.page != 1 && root.page != 4 { root.send-form-left(); }
-        // 0.5.2A: the first wallet opened after the start shows the first window.
-        // 0.5.2B-ref: once in all: it is marked as shown when it opens, and after
-        // that it is found in Help ("Getting started")
-        if root.page == 1 && Welcome.armed && Theme.flow && !Settings.welcome-done {
+        // 0.5.2B-ref: the first window opens once a wallet has been created or
+        // restored (live.rs arms it), when that wallet is opened; after that it
+        // is found in Help ("Where is the first window?")
+        if root.page == 1 && Welcome.armed && Theme.flow {
             Welcome.armed = false; Welcome.step = 0; Welcome.open = true;
-            Settings.welcome-done = true; Settings.save();
         }
     }
     in property <bool> short-password;
@@ -6881,6 +6880,11 @@ export component App inherits Window {
         if root.sheet == 0 && Marketplace.people-offer && Marketplace.board-available && !Marketplace.compose && Marketplace.consent == 0 && !Theme.flow: PeopleOffer {}
         // 0.5.2A «Лента»: the first window leads through Tor, Nostr, the board and the exchange
         if root.page == 1 && root.sheet == 0 && Theme.flow && Welcome.open && !Marketplace.compose && Marketplace.consent == 0 && !ConnectionCheck.open: WelcomeSheet {
+            // the whole window: the card is centred on it, not on a part of it
+            x: 0px;
+            y: 0px;
+            width: root.width;
+            height: root.height;
             has-key: root.identity-made;
             tor-bridges => { root.open-tor(); }
             relays => { root.sheet = 20; }

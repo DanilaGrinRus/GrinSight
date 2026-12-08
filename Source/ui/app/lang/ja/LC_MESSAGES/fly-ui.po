@@ -7081,9 +7081,6 @@ msgstr "はじめに"
 msgid "Start"
 msgstr "始める"
 
-msgid "Messages and board"
-msgstr "メッセージと掲示板"
-
 msgid "Tor hides your address"
 msgstr "Tor があなたのアドレスを隠します"
 
@@ -7092,12 +7089,6 @@ msgstr "支払いとメッセージは Tor を通るため、リレーや取引�
 
 msgid "Now the wallet works without Tor."
 msgstr "現在、ウォレットは Tor なしで動作しています。"
-
-msgid "Messages and the board go through Nostr"
-msgstr "メッセージと掲示板は Nostr を通ります"
-
-msgid "Conversations with contacts and the board use Nostr relays: servers anyone can run. Messages to contacts are encrypted; listings on the board are public."
-msgstr "連絡先との会話と掲示板は Nostr リレー（誰でも運営できるサーバー）を使います。連絡先へのメッセージは暗号化され、掲示板の掲載は公開されます。"
 
 msgid "Classifieds are on."
 msgstr "掲示板はオンです。"
@@ -7498,9 +7489,6 @@ msgstr "ネットワーク検査がありません"
 msgid "Where is the first window?"
 msgstr "最初の画面はどこですか？"
 
-msgid "Getting started opens by itself once, the first time a wallet is opened. It leads through the connection, messages, the board and the exchange. Open it again here."
-msgstr "「はじめに」はウォレットを初めて開いたときに一度だけ自動で開きます。接続、メッセージ、掲示板、取引所を案内します。ここからもう一度開けます。"
-
 msgid "Tor on"
 msgstr "Tor オン"
 
@@ -7533,3 +7521,45 @@ msgstr "GrinSight の外で使用"
 #. runtime
 msgid "in block {} · outputs: {}"
 msgstr "ブロック {} · 出力: {}"
+
+msgid "Messages"
+msgstr "メッセージ"
+
+msgid "key ready"
+msgstr "鍵の準備完了"
+
+msgid "no key yet"
+msgstr "鍵はまだありません"
+
+msgid "This window opens again from Help."
+msgstr "この画面は後で「ヘルプ」から開けます。"
+
+msgid "Step {} of {}"
+msgstr "ステップ {}/{}"
+
+msgid "Messages go through Nostr"
+msgstr "メッセージは Nostr を通ります"
+
+msgid "Conversations with contacts use Nostr relays: servers anyone can run. Messages are encrypted: a relay sees that a message is there, not what it says."
+msgstr "連絡先との会話は Nostr リレーを通ります。リレーは誰でも運営できるサーバーです。メッセージは暗号化され、リレーにはメッセージがあることしか分かりません。"
+
+msgid "People write to you with it. It does not show your wallet address."
+msgstr "この鍵であなたにメッセージが届きます。ウォレットのアドレスは見えません。"
+
+msgid "Listings to buy and sell for Grin. You can skip this and turn it on later in Settings."
+msgstr "Grin で売り買いする掲示です。スキップして、後で設定からオンにできます。"
+
+msgid "Listings on the board are public."
+msgstr "掲示板の掲示は公開されます。"
+
+msgid "A separate module to exchange Grin for other coins. You can skip this."
+msgstr "Grin を他のコインと交換する別のモジュールです。スキップできます。"
+
+msgid "We cannot know who uses this or where. Check the exchange and trading laws of your country yourself."
+msgstr "誰がどこで使うかは私たちには分かりません。取引所と取引に関するお住まいの国の法律はご自身で確認してください。"
+
+msgid "Skip"
+msgstr "スキップ"
+
+msgid "Getting started opens by itself once, when a new or restored wallet is first opened. It leads through the connection, messages, the board and the exchange. Open it again here."
+msgstr "「はじめに」は、新しく作成または復元したウォレットを初めて開いたときに一度だけ自動で開きます。接続、メッセージ、掲示板、取引所を案内します。ここからもう一度開けます。"

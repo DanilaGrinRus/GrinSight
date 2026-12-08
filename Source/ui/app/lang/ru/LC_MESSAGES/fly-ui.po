@@ -2140,7 +2140,7 @@ msgid "Turning notifications off keeps replies in this listing’s conversation.
 msgstr "При выключенных уведомлениях отклики остаются в переписке объявления."
 
 msgid "We do not and cannot know who will use this and in which jurisdiction. The exchange and trading laws in your country are your responsibility."
-msgstr "Мы понятия не имеем и иметь не можем, кто и в какой юрисдикции этим будет пользоваться. Законы о бирже и обмене в вашей стране — ваша забота."
+msgstr "Мы не знаем и не можем знать, кто и в какой юрисдикции этим пользуется. Законы о бирже и обмене в вашей стране вы проверяете сами."
 
 msgid "We don't check listings or people."
 msgstr "Объявления и людей мы не проверяем."
@@ -3651,9 +3651,6 @@ msgstr "Начало работы"
 msgid "Start"
 msgstr "Начать"
 
-msgid "Messages and board"
-msgstr "Сообщения и доска"
-
 msgid "Tor hides your address"
 msgstr "Tor скрывает ваш адрес"
 
@@ -3662,12 +3659,6 @@ msgstr "Платежи и сообщения идут через Tor, поэто
 
 msgid "Now the wallet works without Tor."
 msgstr "Сейчас кошелёк работает без Tor."
-
-msgid "Messages and the board go through Nostr"
-msgstr "Сообщения и доска идут через Nostr"
-
-msgid "Conversations with contacts and the board use Nostr relays: servers anyone can run. Messages to contacts are encrypted; listings on the board are public."
-msgstr "Переписка с контактами и доска используют релеи Nostr — серверы, которые может держать любой. Сообщения контактам шифруются, объявления на доске видны всем."
 
 msgid "Classifieds are on."
 msgstr "Доска объявлений включена."
@@ -3816,9 +3807,6 @@ msgstr "Доска пока недоступна: ждём Nostr."
 msgid "Where is the first window?"
 msgstr "Где первое окно?"
 
-msgid "Getting started opens by itself once, the first time a wallet is opened. It leads through the connection, messages, the board and the exchange. Open it again here."
-msgstr "«Начало работы» открывается само один раз, при первом входе в кошелёк. Там подключение, сообщения, доска и биржа. Открыть его снова можно здесь."
-
 msgid "Tor on"
 msgstr "Tor вкл."
 
@@ -3827,3 +3815,45 @@ msgstr "Tor выкл."
 
 msgid "Wallets"
 msgstr "Кошельки"
+
+msgid "Messages"
+msgstr "Сообщения"
+
+msgid "key ready"
+msgstr "ключ готов"
+
+msgid "no key yet"
+msgstr "ключа ещё нет"
+
+msgid "This window opens again from Help."
+msgstr "Это окно потом открывается из «Помощи»."
+
+msgid "Step {} of {}"
+msgstr "Шаг {} из {}"
+
+msgid "Messages go through Nostr"
+msgstr "Сообщения идут через Nostr"
+
+msgid "Conversations with contacts use Nostr relays: servers anyone can run. Messages are encrypted: a relay sees that a message is there, not what it says."
+msgstr "Переписка с контактами идёт через релеи Nostr — серверы, которые может держать любой. Сообщения шифруются: релей видит, что письмо есть, но не что в нём."
+
+msgid "People write to you with it. It does not show your wallet address."
+msgstr "По нему вам пишут. Адрес кошелька он не показывает."
+
+msgid "Listings to buy and sell for Grin. You can skip this and turn it on later in Settings."
+msgstr "Объявления о покупке и продаже за Grin. Можно пропустить и включить позже в настройках."
+
+msgid "Listings on the board are public."
+msgstr "Объявления на доске видны всем."
+
+msgid "A separate module to exchange Grin for other coins. You can skip this."
+msgstr "Отдельный модуль для обмена Grin на другие монеты. Можно пропустить."
+
+msgid "We cannot know who uses this or where. Check the exchange and trading laws of your country yourself."
+msgstr "Мы не знаем и не можем знать, кто и где этим пользуется. Законы о бирже и обмене в вашей стране вы проверяете сами."
+
+msgid "Skip"
+msgstr "Пропустить"
+
+msgid "Getting started opens by itself once, when a new or restored wallet is first opened. It leads through the connection, messages, the board and the exchange. Open it again here."
+msgstr "«Начало работы» открывается само один раз — при первом входе в новый или восстановленный кошелёк. Там подключение, сообщения, доска и биржа. Открыть его снова можно здесь."

@@ -1249,9 +1249,8 @@ fn run_window(args: &Args) {
     let _back_focus = Some(keep_back_focus(&app));
     crate::sync::set_layout_notice(args.layout_notice);
     let network_settings = wire_settings(&app, settings_path(args));
-    // 0.5.2B: the interface is the owner's choice (wire_settings); with Лента
-    // the first wallet opened shows the first window, unless closed for good
-    app.global::<ui::Welcome>().set_armed(true);
+    // 0.5.2B-ref: the first window is armed by the creation or the restoring of
+    // a wallet (live.rs), not by the start of the program
     let _release_watch = release_news::install(&app, args);
     let _update_watch = updates::wire(&app, args);
     if args.update_failed {
@@ -1703,7 +1702,7 @@ mod snapshot {
                 commands.set_open(false);
                 commands.set_text("".into());
                 welcome.set_open(true);
-                for (step, name) in [(0, "welcome-1"), (1, "welcome-2"), (2, "welcome-3"), (3, "welcome-4")] {
+                for (step, name) in [(0, "welcome-1"), (1, "welcome-2"), (2, "welcome-3"), (3, "welcome-4"), (4, "welcome-5")] {
                     welcome.set_step(step);
                     shot(name)?;
                 }

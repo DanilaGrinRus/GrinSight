@@ -7081,9 +7081,6 @@ msgstr "시작하기"
 msgid "Start"
 msgstr "시작"
 
-msgid "Messages and board"
-msgstr "메시지와 게시판"
-
 msgid "Tor hides your address"
 msgstr "Tor가 주소를 숨깁니다"
 
@@ -7092,12 +7089,6 @@ msgstr "결제와 메시지는 Tor를 통해 전송되므로 릴레이와 거래
 
 msgid "Now the wallet works without Tor."
 msgstr "지금 지갑은 Tor 없이 작동합니다."
-
-msgid "Messages and the board go through Nostr"
-msgstr "메시지와 게시판은 Nostr를 거칩니다"
-
-msgid "Conversations with contacts and the board use Nostr relays: servers anyone can run. Messages to contacts are encrypted; listings on the board are public."
-msgstr "연락처와의 대화와 게시판은 누구나 운영할 수 있는 서버인 Nostr 릴레이를 사용합니다. 연락처에게 보내는 메시지는 암호화되고, 게시판 글은 공개됩니다."
 
 msgid "Classifieds are on."
 msgstr "게시판이 켜져 있습니다."
@@ -7498,9 +7489,6 @@ msgstr "네트워크 검사 구성 요소가 없습니다"
 msgid "Where is the first window?"
 msgstr "첫 화면은 어디에 있나요?"
 
-msgid "Getting started opens by itself once, the first time a wallet is opened. It leads through the connection, messages, the board and the exchange. Open it again here."
-msgstr "“시작하기”는 지갑을 처음 열 때 한 번만 자동으로 열립니다. 연결, 메시지, 게시판, 거래소를 안내합니다. 여기에서 다시 열 수 있습니다."
-
 msgid "Tor on"
 msgstr "Tor 켜짐"
 
@@ -7533,3 +7521,45 @@ msgstr "GrinSight 밖에서 사용됨"
 #. runtime
 msgid "in block {} · outputs: {}"
 msgstr "블록 {} · 출력: {}"
+
+msgid "Messages"
+msgstr "메시지"
+
+msgid "key ready"
+msgstr "키 준비됨"
+
+msgid "no key yet"
+msgstr "아직 키 없음"
+
+msgid "This window opens again from Help."
+msgstr "이 창은 나중에 ‘도움말’에서 다시 열 수 있습니다."
+
+msgid "Step {} of {}"
+msgstr "{}/{}단계"
+
+msgid "Messages go through Nostr"
+msgstr "메시지는 Nostr를 통해 전달됩니다"
+
+msgid "Conversations with contacts use Nostr relays: servers anyone can run. Messages are encrypted: a relay sees that a message is there, not what it says."
+msgstr "연락처와의 대화는 Nostr 릴레이를 거칩니다. 릴레이는 누구나 운영할 수 있는 서버입니다. 메시지는 암호화되어 릴레이는 메시지가 있다는 것만 보고 내용은 보지 못합니다."
+
+msgid "People write to you with it. It does not show your wallet address."
+msgstr "이 키로 다른 사람이 메시지를 보냅니다. 지갑 주소는 드러나지 않습니다."
+
+msgid "Listings to buy and sell for Grin. You can skip this and turn it on later in Settings."
+msgstr "Grin으로 사고파는 광고입니다. 건너뛰고 나중에 설정에서 켤 수 있습니다."
+
+msgid "Listings on the board are public."
+msgstr "게시판의 광고는 공개됩니다."
+
+msgid "A separate module to exchange Grin for other coins. You can skip this."
+msgstr "Grin을 다른 코인으로 교환하는 별도 모듈입니다. 건너뛸 수 있습니다."
+
+msgid "We cannot know who uses this or where. Check the exchange and trading laws of your country yourself."
+msgstr "누가 어디서 이것을 쓰는지 저희는 알 수 없습니다. 거래소와 거래에 관한 해당 국가의 법률은 직접 확인하세요."
+
+msgid "Skip"
+msgstr "건너뛰기"
+
+msgid "Getting started opens by itself once, when a new or restored wallet is first opened. It leads through the connection, messages, the board and the exchange. Open it again here."
+msgstr "“시작하기”는 새로 만들거나 복구한 지갑을 처음 열 때 한 번만 자동으로 열립니다. 연결, 메시지, 게시판, 거래소를 안내합니다. 여기에서 다시 열 수 있습니다."

@@ -6943,6 +6943,8 @@ fn wire_create(app: &App) {
                             app.set_flow_error(SharedString::new());
                             app.set_login_error(SharedString::new());
                             note(app, "Wallet created. Unlock it with the password.", "Кошелёк создан. Войдите паролем.");
+                            // 0.5.2B-ref: the new wallet shows the first window when it is opened
+                            app.global::<crate::ui::Welcome>().set_armed(true);
                             app.set_page(0);
                         }
                         Err(e) => app.set_flow_error(say(&e).into()),
@@ -6994,6 +6996,8 @@ fn wire_create(app: &App) {
                         app.set_has_profile(true);
                         app.set_login_error(SharedString::new());
                         note(app, "Wallet restored. Unlock it with the password — it then finds its money in the chain.", "Кошелёк восстановлен. Войдите паролем — после входа он найдёт свои деньги в цепи.");
+                        // 0.5.2B-ref: the restored wallet shows the first window when it is opened
+                        app.global::<crate::ui::Welcome>().set_armed(true);
                         app.set_page(0);
                     }
                     Err(e) => app.set_flow_error(say(&e).into()),
