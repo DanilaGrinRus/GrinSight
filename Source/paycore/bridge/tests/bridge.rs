@@ -88,7 +88,7 @@ fn wallet(seed: u8, rp_authenticated: bool) -> TestResult<Wallet> {
         genesis: [7; 32],
         instance: [seed; 16],
     };
-    let core = Core::create(
+    let mut core = Core::create(
         sim.dir(),
         sim.guard(),
         &RootKey::new([0x42; 32]),
@@ -98,6 +98,8 @@ fn wallet(seed: u8, rp_authenticated: bool) -> TestResult<Wallet> {
         3,
     )
     .checked()?;
+    // a wallet of new words, as the host makes it: the standard keys m/0/0/n from 0
+    core.standard_keys_from(0).checked()?;
     let posted = Rc::new(RefCell::new(Vec::new()));
     let answer = Rc::new(RefCell::new(Broadcast::Accepted));
     let selected = TipRef::default();

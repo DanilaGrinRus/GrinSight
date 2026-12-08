@@ -479,6 +479,29 @@ export component Muted inherits Text {
     wrap: word-wrap;
 }
 
+// 0.5.2B-ref: the four steps of a payment as four bars, one element for both
+// interfaces. Green: made. Orange: going on now. Grey: ahead. Red: the payment
+// stopped at this step. The step is always said in words next to the bar.
+export component StepBar inherits HorizontalLayout {
+    // 1..4: the step going on now; 0: nothing to show
+    in property <int> step;
+    // all four are made
+    in property <bool> done;
+    // stopped at `step`: cancelled or expired
+    in property <bool> broken;
+    in property <length> thick: 4px;
+    in property <length> gap: 6px;
+    spacing: root.gap;
+    height: root.thick;
+    for i in 4: Rectangle {
+        horizontal-stretch: 1;
+        border-radius: root.thick / 2;
+        background: root.done || i + 1 < root.step ? Theme.state-ok
+            : i + 1 == root.step ? (root.broken ? #E5534B : Theme.warn)
+            : Theme.line-strong;
+    }
+}
+
 export component Logo inherits Image {
     source: @image-url("../images/icon.png");
     image-fit: contain;

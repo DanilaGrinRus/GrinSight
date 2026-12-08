@@ -2250,6 +2250,28 @@ pub(super) fn wire(app: &App) {
             load_feed(&app);
         }
     });
+    // 0.5.2B-ref: asked from the list of contacts, whatever tab of the board is
+    // open: the listings are read anew, then the names are compared again
+    let weak = app.as_weak();
+    m.on_refresh_names(move || {
+        let Some(app) = weak.upgrade() else { return };
+        let m = app.global::<Marketplace>();
+        if !m.get_board_enabled() || m.get_names_busy() { return; }
+        let Some(c) = client() else { return };
+        let others = m.get_others();
+        m.set_names_busy(true);
+        spawn(
+            &app,
+            move || feed_pages(&c, others, "public", "listings", 500).is_ok(),
+            |app, _read| {
+                let m = app.global::<Marketplace>();
+                m.set_names_busy(false);
+                m.set_names_asked(true);
+                load_contact_updates(app);
+                load_feed(app);
+            },
+        );
+    });
     let weak = app.as_weak();
     m.on_publish(move |title, text, kind, price, place, tags, notifications, confirmed| {
         let Some(app) = weak.upgrade() else { return };

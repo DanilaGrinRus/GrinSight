@@ -961,6 +961,12 @@ impl State {
         self.old.as_ref().is_some_and(|search| search.next.is_some())
     }
 
+    /// Whether this output is on a standard path `m/a/0/n` of this account:
+    /// one grin-wallet finds with the same words.
+    pub(crate) fn is_standard(&self, o: &OutputRec) -> bool {
+        matches!(own_path(&o.key_id), Some(KeyPath::Legacy { account, .. }) if account == self.account)
+    }
+
     /// The highest standard index `m/a/0/n` of this account among every
     /// output of the seed the wallet has seen, spent ones included.
     pub(crate) fn highest_standard_index(&self) -> Option<u32> {
@@ -1277,7 +1283,16 @@ impl State {
             }
         };
         let mut pool: Vec<&OutputRec> = self.outputs.values().filter(|o| usable(o)).collect();
-        pool.sort_by(|a, b| b.value.cmp(&a.value).then(a.commit.cmp(&b.commit)));
+        // Outputs other wallets cannot see (branches, stateless receive) go
+        // first, the largest first among them; then the standard ones
+        // `m/0/0/n`. Payments thus move a wallet of 0.5.2B onto the standard
+        // keys by themselves: the change comes back on one.
+        pool.sort_by(|a, b| {
+            self.is_standard(a)
+                .cmp(&self.is_standard(b))
+                .then(b.value.cmp(&a.value))
+                .then(a.commit.cmp(&b.commit))
+        });
         let mut chosen: Vec<OutputRec> = Vec::new();
         if let Some(x) = old {
             let shared =

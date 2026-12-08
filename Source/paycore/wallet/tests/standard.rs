@@ -375,3 +375,35 @@ fn standard_keys_used_elsewhere_move_the_counter() -> TestResult {
     assert_eq!(paths(&fin.tx, 1)?, [std_path(legacy_after_search(Some(5)))]);
     Ok(())
 }
+
+/// Step 4: the wallet's own choice of inputs spends first what other
+/// wallets cannot see, the largest first, and the standard outputs last;
+/// the outputs list says which are which.
+#[test]
+fn outputs_seen_only_by_grinsight_are_spent_first() -> TestResult {
+    let (sa, sb) = (Sim::new(), Sim::new());
+    let (mut a, mut b, mut chain) = pair(&sa, &sb)?;
+    // pair() gave a three stateless outputs (5, 4, 3) and b one; add a large standard one to a
+    chain.fund_on(&mut [&mut a, &mut b], 1, &[20 * GRIN], &[std_path(9)])?;
+    chain.empty(&mut [&mut a, &mut b], MATURITY)?;
+    a.standard_keys_from(0).checked()?;
+    b.standard_keys_settle().checked()?;
+    let standard: Vec<_> = a.outputs().into_iter().filter(|o| o.main_account == Some(true)).map(|o| o.value).collect();
+    assert_eq!(standard, [20 * GRIN]);
+    assert_eq!(a.outputs().iter().filter(|o| o.main_account == Some(false)).count(), 3);
+    // 6 GRIN: the stateless 5 and 4, not the standard 20 that alone would do
+    let p = a.send_prepare(6 * GRIN, 0, None, false).checked()?;
+    let held: Vec<u64> = a.outputs().into_iter().filter(|o| o.reserved).map(|o| o.value).collect();
+    assert_eq!(held, [5 * GRIN, 4 * GRIN]);
+    let s2 = b.receive_draft(&p.s1, None).checked()?;
+    let fin = a.send_finalize(&p.op, &s2).checked()?;
+    chain.mine(&mut [&mut a, &mut b], &fin.tx)?;
+    chain.empty(&mut [&mut a, &mut b], MATURITY)?;
+    // the change came back on m/0/0/0; the stateless 3 goes before the standard ones
+    let p = a.send_prepare(GRIN, 0, None, false).checked()?;
+    let held: Vec<(u64, Option<bool>)> = a.outputs().into_iter().filter(|o| o.reserved).map(|o| (o.value, o.main_account)).collect();
+    assert_eq!(held, [(3 * GRIN, Some(false))]);
+    a.send_cancel(&p.op).checked()?;
+    assert!(a.standard_keys_ready());
+    Ok(())
+}

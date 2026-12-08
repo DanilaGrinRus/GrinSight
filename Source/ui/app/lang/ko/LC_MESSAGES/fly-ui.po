@@ -4154,12 +4154,6 @@ msgstr "출력을 선택하세요"
 msgid "Collect all into one"
 msgstr "모두 하나로 합치기"
 
-msgid "Move to main account (m/0/0)"
-msgstr "기본 계정으로 옮기기 (m/0/0)"
-
-msgid "not on m/0/0"
-msgstr "m/0/0 아님"
-
 msgid "Hold for a second so you don't press it by accident"
 msgstr "실수로 누르지 않도록 1초간 길게 누르세요."
 
@@ -6985,9 +6979,6 @@ msgstr "연락처를 공개하시겠습니까?"
 msgid "You can do it later too: Board, Address book, Publish my contact."
 msgstr "나중에도 할 수 있습니다: 게시판 › 주소록 › ‘내 연락처 공개’."
 
-msgid "Not every wallet can find and add up outputs kept outside the main account, so this move is for compatibility. For privacy, though, keeping coins on separate outputs is better."
-msgstr "모든 지갑이 기본 계정 밖의 출력을 찾아 합산할 수 있는 것은 아니어서 이 이동은 호환성을 위한 것입니다. 다만 개인정보 보호 측면에서는 코인을 여러 출력에 나눠 두는 편이 더 좋습니다."
-
 msgid "Always send by hand"
 msgstr "항상 수동으로 보내기"
 
@@ -7475,3 +7466,33 @@ msgstr "아직 블록에 없음 · 지갑이 이전 코인을 찾으면 다시 �
 #. runtime
 msgid "The wallet is still looking for its earlier coins after a restore. This invoice will be checked again; if its key turns out to be in use already, the invoice is cancelled and you are told in Notifications."
 msgstr "복원 후 지갑이 아직 이전 코인을 찾고 있습니다. 이 청구서는 다시 확인되며, 키가 이미 사용 중이면 청구서가 취소되고 알림에서 알려 드립니다."
+
+msgid "The open wallet locks first. Then this one opens with its password."
+msgstr "열려 있는 지갑이 먼저 잠깁니다. 그다음 이 지갑이 자신의 비밀번호로 열립니다."
+
+msgid "Ask the board again"
+msgstr "게시판 다시 조회"
+
+msgid "The board was read again: no contact has a new name there."
+msgstr "게시판을 다시 읽었습니다. 그곳에서 이름을 바꾼 연락처가 없습니다."
+
+msgid "On the way"
+msgstr "진행 중"
+
+msgid "Outputs seen only in GrinSight: {}. Move them to the standard wallet paths: other wallets may be incompatible with them."
+msgstr "GrinSight에서만 보이는 출력: {}. 지갑 표준 경로로 옮기세요. 다른 지갑과 호환되지 않을 수 있습니다."
+
+msgid "only in GrinSight"
+msgstr "GrinSight에서만"
+
+msgid "The move becomes possible once the wallet has followed the chain to the top and finished looking for old outputs."
+msgstr "지갑이 체인을 최신 블록까지 따라가고 이전 출력 검색을 마치면 옮길 수 있습니다."
+
+msgid "Move to the standard wallet paths (m/0/0/n)"
+msgstr "지갑 표준 경로로 옮기기 (m/0/0/n)"
+
+msgid "Move the selected to the standard wallet paths (m/0/0/n)"
+msgstr "선택한 출력을 지갑 표준 경로로 옮기기 (m/0/0/n)"
+
+msgid "Other wallets, grin-wallet among them, find only the standard paths m/0/0/n. Payments spend the other outputs first, so they move by themselves; this moves them now, in one transaction. For privacy, though, keeping coins on separate outputs is better."
+msgstr "grin-wallet을 포함한 다른 지갑은 표준 경로 m/0/0/n만 찾습니다. 결제는 다른 출력을 먼저 사용하므로 그 출력들은 저절로 옮겨지고, 이 버튼은 한 번의 트랜잭션으로 지금 옮깁니다. 다만 개인정보 보호 측면에서는 코인을 여러 출력에 나눠 두는 편이 더 좋습니다."

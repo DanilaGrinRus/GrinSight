@@ -1623,12 +1623,6 @@ msgstr "Выберите выходы"
 msgid "Collect all into one"
 msgstr "Собрать всё в один"
 
-msgid "Move to main account (m/0/0)"
-msgstr "Перенести на основной счёт (m/0/0)"
-
-msgid "not on m/0/0"
-msgstr "не на m/0/0"
-
 msgid "Hold for a second so you don't press it by accident"
 msgstr "Удерживайте секунду — случайно не нажмёте"
 
@@ -3552,9 +3546,6 @@ msgstr "Хотите опубликовать свой контакт?"
 msgid "You can do it later too: Board, Address book, Publish my contact."
 msgstr "Это можно сделать и позже: Доска, Адресная книга, «Опубликовать мой контакт»."
 
-msgid "Not every wallet can find and add up outputs kept outside the main account, so this move is for compatibility. For privacy, though, keeping coins on separate outputs is better."
-msgstr "К сожалению, не все кошельки умеют находить и складывать выходы вне основного счёта, поэтому этот перенос нужен для совместимости. Однако с точки зрения приватности хранить монеты на разных выходах предпочтительнее."
-
 msgid "Always send by hand"
 msgstr "Всегда отправлять вручную"
 
@@ -3785,3 +3776,33 @@ msgstr "Стабильный"
 
 msgid "In active testing"
 msgstr "В активном тестировании"
+
+msgid "The open wallet locks first. Then this one opens with its password."
+msgstr "Сначала запирается открытый кошелёк. Затем этот открывается своим паролем."
+
+msgid "Ask the board again"
+msgstr "Спросить доску заново"
+
+msgid "The board was read again: no contact has a new name there."
+msgstr "Доска прочитана заново: новых имён у контактов там нет."
+
+msgid "On the way"
+msgstr "В пути"
+
+msgid "Outputs seen only in GrinSight: {}. Move them to the standard wallet paths: other wallets may be incompatible with them."
+msgstr "Выходов, видных только в GrinSight: {}. Перенесите их на стандартные пути кошельков — возможна несовместимость с другими кошельками."
+
+msgid "only in GrinSight"
+msgstr "только в GrinSight"
+
+msgid "The move becomes possible once the wallet has followed the chain to the top and finished looking for old outputs."
+msgstr "Перенос станет возможен, когда кошелёк дойдёт до вершины цепи и закончит поиск старых выходов."
+
+msgid "Move to the standard wallet paths (m/0/0/n)"
+msgstr "Перенести на стандартные пути кошельков (m/0/0/n)"
+
+msgid "Move the selected to the standard wallet paths (m/0/0/n)"
+msgstr "Перенести выбранные на стандартные пути кошельков (m/0/0/n)"
+
+msgid "Other wallets, grin-wallet among them, find only the standard paths m/0/0/n. Payments spend the other outputs first, so they move by themselves; this moves them now, in one transaction. For privacy, though, keeping coins on separate outputs is better."
+msgstr "Другие кошельки, в том числе grin-wallet, находят только стандартные пути m/0/0/n. Платежи сначала тратят остальные выходы, так что те переносятся сами; эта кнопка переносит их сразу, одной транзакцией. Но для приватности лучше держать монеты на отдельных выходах."

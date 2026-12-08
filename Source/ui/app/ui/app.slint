@@ -1,8 +1,8 @@
 import { ScrollView } from "std-widgets.slint";
-import { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, Back, Wallets, WalletSlot, Words, OpCancel } from "theme.slint";
-import { Card, Btn, Chip, Heading, Muted, Logo, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, MenuItem, GrinSign, BtnKind, Segmented, Segment, ToggleChip, OpCancelLine, CountBadge, Choice } from "parts.slint";
+import { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, Back, Wallets, WalletSlot, Words, OpCancel, WaitStep, WaitSteps } from "theme.slint";
+import { Card, Btn, Chip, Heading, Muted, Logo, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, MenuItem, GrinSign, BtnKind, Segmented, Segment, ToggleChip, OpCancelLine, CountBadge, Choice, StepBar } from "parts.slint";
 import { ChatPage, ChatBox, ChatRead, PayRequest, ChatWindow, OpsPage, SecuritySheet, MessageKeySheet, PathLine, WalletPaths, WordsSheet, KeySheet, OwnSheet, TorSheet, ChatLine, OpLine, OperationGlyph, ContactCheckAction, ContactPhraseFeedback, ContactConfirmOffer } from "pages.slint";
-import { NetworkTabs, AddressLine, CreatePage, RestorePage, SendSheet, SlateSheet, SignSheet, ReceiveSheet, IncomingSheet, InvoiceSheet, ReleaseSheet, ContactSheet, OutputsSheet, Sheet, TextBox, Field, QrView } from "flows.slint";
+import { NetworkTabs, AddressLine, CreatePage, RestorePage, SendSheet, SlateSheet, SignSheet, ReceiveSheet, IncomingSheet, InvoiceSheet, ReleaseSheet, ContactSheet, OutputsSheet, StandardKeys, Sheet, TextBox, Field, QrView } from "flows.slint";
 import { ReleaseNews, ReleaseFlag, UpdatePhase, UpdateSheet, WalletActions, WalletReleaseLine } from "wallet-header.slint";
 import { WalletGuide, WalletGuideData } from "wallet-guide.slint";
 import { ConnectionCheck, ConnectionCheckSheet, ConnectionStage, SetupStage, ConnectionReturnOffer, ConnectionSetupCard, LoginConnectionQuestion } from "connection.slint";
@@ -23,8 +23,9 @@ import "../fonts/DejaVuSansMono-Bold.ttf";
 
 export { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, ChatLine, OpLine, ChatWindow, ChatRead, PayRequest, ModulesApart, ReleaseNews, UpdatePhase, WalletGuideData }
 export { ConnectionCheck, ConnectionStage, SetupStage }
-export { Wallets, WalletSlot, Words, OpCancel }
+export { Wallets, WalletSlot, Words, OpCancel, WaitStep, WaitSteps }
 export { ContactPayment }
+export { StandardKeys }
 export { Commands, CommandHit, Welcome }
 export { OtherCoins, OtherCoinsError }
 export { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft }
@@ -1262,6 +1263,31 @@ component WalletChooser inherits VerticalLayout {
             Muted { text: @tr("Each wallet has its own password and its own 24 words. The others stay on this device, locked."); font-size: 12px; wrap: word-wrap; }
             if Wallets.failed: Text { text: @tr("The other wallet could not be opened."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
         }
+    }
+}
+
+// 0.5.2B-ref: another wallet chosen in the feed: its password is asked here,
+// over the feed, instead of sending the owner to the page of the password.
+component WalletSwitchSheet inherits Sheet {
+    in property <int> number;
+    in property <bool> busy;
+    private property <string> password;
+    callback go(string);
+    title: @tr("Wallet {}", root.number);
+    card-width: 440px;
+    Muted { text: @tr("The open wallet locks first. Then this one opens with its password."); wrap: word-wrap; }
+    Field {
+        label: @tr("Password");
+        secret: true;
+        text <=> root.password;
+        input-height: 42px;
+        accepted => { if root.password != "" && !root.busy { root.go(root.password); root.password = ""; } }
+    }
+    Btn {
+        kind: primary;
+        enabled: root.password != "" && !root.busy;
+        text: @tr("Open");
+        clicked => { root.go(root.password); root.password = ""; }
     }
 }
 
@@ -3308,6 +3334,21 @@ component ContactsSheet inherits Sheet {
     property <string> search;
     title: @tr("All contacts");
     card-width: 620px;
+    // 0.5.2B-ref: the two things the owner can ask for again from here: the
+    // copy of the cards kept on Nostr relays, and the board with its names
+    if Marketplace.backup-available || Marketplace.board-enabled: HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        if Marketplace.backup-available: Btn { size: S; text: @tr("Look for a copy on Nostr"); clicked => { Marketplace.backup("look", false); } }
+        if Marketplace.board-enabled: Btn { size: S; enabled: !Marketplace.names-busy; text: @tr("Ask the board again"); clicked => { Marketplace.refresh-names(); } }
+    }
+    if Marketplace.backup-available && Marketplace.backup-note != "": Muted { text: Marketplace.backup-note; wrap: word-wrap; }
+    if Marketplace.backup-available && Marketplace.backup-found > 0: HorizontalLayout {
+        spacing: 8px;
+        Muted { text: @tr("The copy holds contacts that are not in the book: {}.", Marketplace.backup-found); wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+        Btn { size: S; kind: primary; text: @tr("Bring them back"); clicked => { Marketplace.backup("restore", false); } }
+    }
+    if Marketplace.board-enabled && Marketplace.names-asked && !Marketplace.names-busy && Marketplace.contact-updates.length == 0: Muted { text: @tr("The board was read again: no contact has a new name there."); wrap: word-wrap; }
     // 0.5.2B: people of the address book who changed their name there
     for u in Marketplace.contact-updates: HorizontalLayout {
         spacing: 8px;
@@ -3802,6 +3843,9 @@ component IncomingRow inherits Rectangle {
     in property <string> action;
     in property <string> second;
     in property <bool> waits;
+    in property <int> step;
+    in property <bool> step-done;
+    in property <bool> step-broken;
     callback act(bool);
     callback open();
     height: 44px;
@@ -3809,6 +3853,16 @@ component IncomingRow inherits Rectangle {
     background: Theme.bg;
     border-width: root.waits ? 1px : 0px;
     border-color: Theme.warn.with-alpha(0.5);
+    if root.step > 0: StepBar {
+        x: 10px;
+        y: parent.height - 5px;
+        width: parent.width - 20px;
+        step: root.step;
+        done: root.step-done;
+        broken: root.step-broken;
+        thick: 3px;
+        gap: 6px;
+    }
     TouchArea { mouse-cursor: root.waits ? MouseCursor.default : MouseCursor.pointer; clicked => { if !root.waits { root.open(); } } }
     HorizontalLayout {
         padding-left: 10px;
@@ -3878,6 +3932,8 @@ component IncomingBox inherits Card {
                         action: w.action;
                         second: w.second;
                         waits: true;
+                        step: WaitSteps.list[i].step;
+                        step-broken: WaitSteps.list[i].broken;
                         act(yes) => { root.act(i, yes); }
                     }
                 }
@@ -3890,6 +3946,9 @@ component IncomingBox inherits Card {
                         who: p.who;
                         what: p.warning != "" ? p.warning : p.status;
                         amount: p.amount;
+                        step: p.step > 0 ? p.step : p.nostr-direct ? 1 : p.send-direct || p.cancel-expired ? 3 : 0;
+                        step-done: p.step == 4;
+                        step-broken: p.cancel-expired;
                         open => { root.all(); }
                     }
                 }
@@ -4193,7 +4252,7 @@ component Dashboard inherits Rectangle {
                             padding-top: 4px;
                             padding-bottom: 4px;
                             spacing: 8px;
-                            VerticalLayout { alignment: center; Rectangle { width: 8px; height: 8px; border-radius: 4px; background: root.verified-good ? Theme.text : Theme.warn; } }
+                            VerticalLayout { alignment: center; Rectangle { width: 8px; height: 8px; border-radius: 4px; background: root.verified-good ? Theme.state-ok : Theme.warn; } }
                             Text { text: root.verified-chip; color: root.verified-good ? Theme.muted : Theme.warn; font-size: 13px; vertical-alignment: center; }
                             if root.network != "": VerticalLayout { alignment: center; Chip { text: root.network; fg: Theme.muted; fill: Theme.soft; height: 22px; } }
                         }
@@ -4244,9 +4303,10 @@ component Dashboard inherits Rectangle {
                                     text: root.balance;
                                     color: Theme.text;
                                     font-family: "DejaVu Sans Mono";
-                                    font-size: 64px;
+                                    // 0.5.2B-ref: a sum of money is never cut with dots: a long
+                                    // one is set smaller instead
+                                    font-size: self.text.character-count > 14 ? 36px : self.text.character-count > 10 ? 48px : 64px;
                                     vertical-alignment: center;
-                                    overflow: elide;
                                 }
                                 VerticalLayout { alignment: center; GrinSign { size: 34px; tint: Theme.muted; } }
                             }
@@ -4296,11 +4356,13 @@ component Dashboard inherits Rectangle {
                         }
                     }
                     // what waits for the owner, and payments of contacts on their way
-                    if root.waiting.length + root.contact-payments.length > 0: VerticalLayout {
+                    // 0.5.2B-ref: two blocks instead of one: what waits for the owner's
+                    // move, and payments on their way, where the move is somebody else's
+                    if root.waiting.length > 0: VerticalLayout {
                         spacing: 10px;
                         HorizontalLayout {
-                            Text { text: @tr("Waiting for you") + " · " + (root.waiting.length + root.contact-payments.length); color: Theme.muted; font-size: 13px; font-weight: 600; horizontal-stretch: 1; vertical-alignment: center; }
-                            if root.waiting.length + root.contact-payments.length > 2: Btn { size: S; kind: text; text: @tr("All ({})", root.waiting.length + root.contact-payments.length); clicked => { root.incoming-all(); } }
+                            Text { text: @tr("Waiting for you") + " · " + root.waiting.length; color: Theme.muted; font-size: 13px; font-weight: 600; horizontal-stretch: 1; vertical-alignment: center; }
+                            if root.waiting.length > 2: Btn { size: S; kind: text; text: @tr("All ({})", root.waiting.length); clicked => { root.incoming-all(); } }
                         }
                         HorizontalLayout {
                             spacing: 12px;
@@ -4312,19 +4374,30 @@ component Dashboard inherits Rectangle {
                                 what: w.what;
                                 action: w.action;
                                 second: w.second;
+                                at: WaitSteps.list[i];
                                 act(yes) => { root.act(i, yes); }
                             }
+                            if root.waiting.length == 1: Rectangle { horizontal-stretch: 1; }
+                        }
+                    }
+                    if root.contact-payments.length > 0: VerticalLayout {
+                        spacing: 10px;
+                        HorizontalLayout {
+                            Text { text: @tr("On the way") + " · " + root.contact-payments.length; color: Theme.muted; font-size: 13px; font-weight: 600; horizontal-stretch: 1; vertical-alignment: center; }
+                            if root.contact-payments.length > 2: Btn { size: S; kind: text; text: @tr("All ({})", root.contact-payments.length); clicked => { root.incoming-all(); } }
+                        }
+                        HorizontalLayout {
+                            spacing: 12px;
                             for p[i] in root.contact-payments: WayTile {
-                                visible: root.waiting.length + i < 2;
-                                horizontal-stretch: root.waiting.length + i < 2 ? 1 : 0;
-                                max-width: root.waiting.length + i < 2 ? 100000px : 0px;
+                                visible: i < 2;
+                                horizontal-stretch: i < 2 ? 1 : 0;
+                                max-width: i < 2 ? 100000px : 0px;
                                 payment: p;
                                 open => { root.incoming-all(); }
                             }
-                            if root.waiting.length + root.contact-payments.length == 1: Rectangle { horizontal-stretch: 1; }
+                            if root.contact-payments.length == 1: Rectangle { horizontal-stretch: 1; }
                         }
                     }
-                    // the feed: everything, filtered by kind
                     HorizontalLayout {
                         spacing: 8px;
                         Text { text: @tr("Feed"); color: Theme.muted; font-size: 13px; font-weight: 600; horizontal-stretch: 1; vertical-alignment: center; }
@@ -4339,7 +4412,7 @@ component Dashboard inherits Rectangle {
                         horizontal-scrollbar-policy: always-off;
                         VerticalLayout {
                             alignment: start;
-                            if Marketplace.board-available && (root.flow-kind == 0 || root.flow-kind == 4): NoteRow {
+                            if Marketplace.board-available && (Marketplace.unseen > 0 || root.flow-kind == 4) && (root.flow-kind == 0 || root.flow-kind == 4): NoteRow {
                                 title: Marketplace.unseen > 0 ? @tr("Replies to your listings: {}", Marketplace.unseen) : @tr("No new replies to your listings");
                                 sub: @tr("Board");
                                 attention: Marketplace.unseen > 0;
@@ -6036,6 +6109,12 @@ export component App inherits Window {
         }
         if (root.page == 1 || root.page == 4) && root.sheet == 18: GlauxSheet { close => { root.sheet = 0; } }
         // 0.5.2: a direct channel offered from a conversation, and one offered to the owner
+        if root.page == 1 && root.sheet == 0 && Commands.switch-ask > 0: WalletSwitchSheet {
+            number: Commands.switch-ask;
+            busy: root.busy;
+            close => { Commands.switch-ask = 0; }
+            go(password) => { Commands.switch-wallet-with(Commands.switch-ask, password); }
+        }
         if root.page == 1 && root.sheet == 0 && root.incoming-open: Sheet {
             title: @tr("Notifications");
             close => { root.incoming-open = false; }

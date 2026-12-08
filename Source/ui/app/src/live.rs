@@ -707,6 +707,8 @@ struct Flow {
     /// payment that is being prepared (O51).
     outputs: Vec<OutRow>,
     picked: std::collections::BTreeSet<String>,
+    /// 0.5.2B-ref: new outputs take the standard keys m/0/0/n now.
+    standard_ready: bool,
     /// The block the wallet stood at when its history was last read.
     history_tip: Option<u64>,
     /// When this wallet was opened, and how many seconds later it first
@@ -744,6 +746,8 @@ struct Flow {
     restart_after_lock: bool,
     /// 0.5.2A: the wallet the rail asked for; it opens once this one is locked
     switch_to: Option<u32>,
+    /// 0.5.2B-ref: the password typed over the feed for the wallet in `switch_to`.
+    switch_password: Zeroizing<String>,
     network_settings: crate::NetworkSettings,
     applied_network: Option<crate::NetworkConfiguration>,
     network_retry: Option<NetworkRetry>,
@@ -1334,6 +1338,8 @@ struct View {
     found: Vec<FoundRow>,
     /// The wallet's unspent outputs (K195), and what is marked "not to be spent".
     outputs: Vec<OutRow>,
+    /// 0.5.2B-ref: new outputs take the standard keys m/0/0/n now.
+    standard_ready: bool,
     kept: u64,
     /// Confirmations after which an incoming payment is "received", as the wallet goes by.
     k_conf: u64,
@@ -1707,6 +1713,7 @@ fn gather_from(
             });
         }
         if let Ok(o) = call("paycore.outputs.list", json!({})) {
+            view.standard_ready = o.get("standard_ready").and_then(Value::as_bool) == Some(true);
             for out in o.get("outputs").and_then(Value::as_array).into_iter().flatten() {
                 view.outputs.push(OutRow {
                     commit: text(out, "commit").unwrap_or_default(),
@@ -2439,6 +2446,11 @@ fn show_outputs(app: &App) {
         (lines, (!chosen.is_empty()).then(|| amount(sum)), chosen.iter().any(|o| o.kept), chosen.len())
     });
     app.set_outs(model(lines));
+    // 0.5.2B-ref: how many unspent outputs other wallets cannot see
+    let (hidden, ready) = with(|f| (f.outputs.iter().filter(|o| o.main_account == Some(false)).count(), f.standard_ready));
+    let standard = app.global::<crate::ui::StandardKeys>();
+    standard.set_hidden(i32::try_from(hidden).unwrap_or(i32::MAX));
+    standard.set_ready(ready);
     app.set_picked_sum(sum.unwrap_or_default().into());
     app.set_picked_kept(marked);
     app.set_picked_count(i32::try_from(picked_count).unwrap_or(i32::MAX));
@@ -2560,6 +2572,7 @@ fn apply(app: &App, mut view: View) {
                 && !f.outputs.iter().any(|old| old.commit == o.commit && old.kept == o.kept)
         });
         f.outputs = view.outputs.clone();
+        f.standard_ready = view.standard_ready;
         f.picked.len() != before || marks_changed
     });
     if changed {
@@ -2951,8 +2964,26 @@ fn apply(app: &App, mut view: View) {
                 }
             })
             .collect();
+        // 0.5.2B-ref: where each waiting item stands among the four steps of a
+        // payment (sent or offered, the reply, the signature, the block), for the bar
+        // under it; what is not a payment has no bar.
+        let steps: Vec<crate::ui::WaitStep> = waits
+            .iter()
+            .map(|w| {
+                let (step, broken) = match w {
+                    Wait::Incoming(_) => (1, false),
+                    Wait::Reply(_) | Wait::Sent(_) => (2, false),
+                    Wait::Sign(_) => (3, false),
+                    Wait::Locked { .. } => (3, true),
+                    Wait::Unsent(_) => (4, false),
+                    Wait::Point(_) | Wait::KernelHistory { .. } => (0, false),
+                };
+                crate::ui::WaitStep { step, broken }
+            })
+            .collect();
         f.waits = waits;
         app.set_waiting(model(rows));
+        app.global::<crate::ui::WaitSteps>().set_list(model(steps));
         app.set_glaux_contacts(model(f.contacts.iter().map(|c| c.glaux).collect()));
         app.set_needs_signed_invite(model(f.contacts.iter().map(|c| c.needs_signed_invite).collect()));
         app.set_contact_names(model(f.contacts.iter().map(|c| SharedString::from(c.shown.as_str())).collect()));
@@ -5086,6 +5117,24 @@ fn wire_more(app: &App) {
     let for_selected = app.as_weak();
     app.on_collect_picked_ask(move || {
         if let Some(app) = for_selected.upgrade() {
+            // 0.5.2B-ref: nothing selected - every output seen only in GrinSight
+            // that the wallet may spend by its own choice
+            let filled = with(|f| {
+                if !f.picked.is_empty() {
+                    return false;
+                }
+                let hidden: Vec<String> = f
+                    .outputs
+                    .iter()
+                    .filter(|o| o.main_account == Some(false) && o.state == "spendable" && !o.kept)
+                    .map(|o| o.commit.clone())
+                    .collect();
+                f.picked.extend(hidden);
+                !f.picked.is_empty()
+            });
+            if filled {
+                show_outputs(&app);
+            }
             ask_collect(&app, true);
         }
     });
@@ -6379,6 +6428,14 @@ fn show_wallets(app: &App) {
 /// where no wallet is open. If the other cannot be started, the choice goes
 /// back to the wallet that was there.
 fn open_wallet(app: &App, number: u32, notes: &Notes) {
+    open_wallet_with(app, number, notes, Zeroizing::new(String::new()));
+}
+
+/// 0.5.2B-ref: `password` is the one typed over the feed for the chosen wallet;
+/// when the wallet's process is up it is entered at once, so the owner is not
+/// left on the page of the password. Empty: the page asks, as before. It is
+/// used for this opening only and dropped on every other way out.
+fn open_wallet_with(app: &App, number: u32, notes: &Notes, password: Zeroizing<String>) {
     if app.get_page() != 0 || app.get_busy() {
         return;
     }
@@ -6429,6 +6486,9 @@ fn open_wallet(app: &App, number: u32, notes: &Notes) {
                 }
                 wallets.set_open(false);
                 show_wallets(app);
+                if !none && !password.is_empty() {
+                    app.invoke_enter(password.as_str().into());
+                }
             }
             Err(_) => {
                 with(|f| {
@@ -7354,7 +7414,7 @@ impl Live {
                         with(|f| f.lock_unconfirmed = false);
                         switch_after_lock(app);
                     } else {
-                        with(|f| f.switch_to = None);
+                        with(|f| { f.switch_to = None; f.switch_password = Zeroizing::new(String::new()); });
                         app.set_login_error(unavailable.into());
                     }
                     app.global::<crate::ui::ReleaseNews>().invoke_update_lock_result(receipt.is_ok());
@@ -9437,7 +9497,20 @@ pub(crate) fn wire_commands(app: &App) {
         }
         let Ok(number) = u32::try_from(number) else { return };
         // the open wallet locks first; the chosen one then asks for its password
-        with(|f| f.switch_to = Some(number));
+        with(|f| { f.switch_to = Some(number); f.switch_password = Zeroizing::new(String::new()); });
+        app.invoke_leave();
+    });
+    // 0.5.2B-ref: the same with the password of the chosen wallet typed over the feed
+    let weak = app.as_weak();
+    commands.on_switch_wallet_with(move |number, password| {
+        let Some(app) = weak.upgrade() else { return };
+        let password = Zeroizing::new(password.to_string());
+        app.global::<crate::ui::Commands>().set_switch_ask(0);
+        if app.get_page() != 1 || app.get_busy() || password.is_empty() {
+            return;
+        }
+        let Some(number) = u32::try_from(number).ok().filter(|number| *number > 0) else { return };
+        with(|f| { f.switch_to = Some(number); f.switch_password = password; });
         app.invoke_leave();
     });
 }
@@ -9491,8 +9564,14 @@ fn run_command(app: &App, text: &str) {
 /// 0.5.2A: after a lock asked for by the rail, the chosen wallet: another
 /// one opens on the page of the password, 0 makes room for a new one.
 fn switch_after_lock(app: &App) -> bool {
+    // the password goes with this switch only: taken out whatever follows
+    let password = with(|f| std::mem::take(&mut f.switch_password));
     let Some(number) = with(|f| f.switch_to.take()) else { return false };
     let Some(notes) = with(|f| f.notes.clone()) else { return false };
+    if number != 0 && !password.is_empty() {
+        open_wallet_with(app, number, &notes, password);
+        return true;
+    }
     if number == 0 {
         if let Some(free) = crate::wallets::first().and_then(|first| crate::wallets::free(&first)) {
             open_wallet(app, free, &notes);

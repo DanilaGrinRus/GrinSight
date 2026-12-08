@@ -4154,12 +4154,6 @@ msgstr "请选择输出"
 msgid "Collect all into one"
 msgstr "合并为一个输出"
 
-msgid "Move to main account (m/0/0)"
-msgstr "转到主账户 (m/0/0)"
-
-msgid "not on m/0/0"
-msgstr "不在 m/0/0"
-
 msgid "Hold for a second so you don't press it by accident"
 msgstr "请按住一秒，以免误触。"
 
@@ -6985,9 +6979,6 @@ msgstr "要发布您的联系方式吗？"
 msgid "You can do it later too: Board, Address book, Publish my contact."
 msgstr "之后也可以：公告板 › 通讯录 › “发布我的联系方式”。"
 
-msgid "Not every wallet can find and add up outputs kept outside the main account, so this move is for compatibility. For privacy, though, keeping coins on separate outputs is better."
-msgstr "并非所有钱包都能找到并合计主账户之外的输出，因此此转移是为了兼容。不过从隐私角度看，把币分开存放在不同输出上更好。"
-
 msgid "Always send by hand"
 msgstr "始终手动发送"
 
@@ -7475,3 +7466,33 @@ msgstr "尚未进入区块 · 钱包找到先前的币后将再次检查"
 #. runtime
 msgid "The wallet is still looking for its earlier coins after a restore. This invoice will be checked again; if its key turns out to be in use already, the invoice is cancelled and you are told in Notifications."
 msgstr "恢复后，钱包仍在查找先前的币。此账单将被再次检查；若其密钥已被使用，账单将被取消，并在“通知”中告知您。"
+
+msgid "The open wallet locks first. Then this one opens with its password."
+msgstr "已打开的钱包会先锁定，然后用此钱包的密码将其打开。"
+
+msgid "Ask the board again"
+msgstr "重新查询公告板"
+
+msgid "The board was read again: no contact has a new name there."
+msgstr "已重新读取公告板：没有联系人在那里更改名称。"
+
+msgid "On the way"
+msgstr "进行中"
+
+msgid "Outputs seen only in GrinSight: {}. Move them to the standard wallet paths: other wallets may be incompatible with them."
+msgstr "仅在 GrinSight 中可见的输出：{}。请将其转到钱包的标准路径——其他钱包可能与其不兼容。"
+
+msgid "only in GrinSight"
+msgstr "仅在 GrinSight 中"
+
+msgid "The move becomes possible once the wallet has followed the chain to the top and finished looking for old outputs."
+msgstr "钱包沿链同步到最新区块并完成旧输出搜索后，才能转移。"
+
+msgid "Move to the standard wallet paths (m/0/0/n)"
+msgstr "转到钱包的标准路径 (m/0/0/n)"
+
+msgid "Move the selected to the standard wallet paths (m/0/0/n)"
+msgstr "将所选转到钱包的标准路径 (m/0/0/n)"
+
+msgid "Other wallets, grin-wallet among them, find only the standard paths m/0/0/n. Payments spend the other outputs first, so they move by themselves; this moves them now, in one transaction. For privacy, though, keeping coins on separate outputs is better."
+msgstr "其他钱包（包括 grin-wallet）只能找到标准路径 m/0/0/n。付款会优先花费其他输出，因此它们会自行转移；此操作则立即转移，一笔交易完成。不过从隐私角度看，把币分开存放在不同输出上更好。"

@@ -315,6 +315,11 @@ export global Marketplace {
 
     callback configure(string, bool);
     callback reload-board();
+    // 0.5.2B-ref: the owner asks the board again, from the list of contacts: the
+    // listings are read anew and the names of linked people compared once more
+    callback refresh-names();
+    in-out property <bool> names-busy;
+    in-out property <bool> names-asked;
     callback publish(string, string, string, string, string, string, bool, bool);
     pure callback canonical-location(string) -> string;
     // 0.5.2: listed places for what is typed, named in the window's language

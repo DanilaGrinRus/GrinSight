@@ -4154,12 +4154,6 @@ msgstr "出力を選択してください"
 msgid "Collect all into one"
 msgstr "すべてを1つにまとめる"
 
-msgid "Move to main account (m/0/0)"
-msgstr "メインアカウントへ移す（m/0/0）"
-
-msgid "not on m/0/0"
-msgstr "m/0/0 以外"
-
 msgid "Hold for a second so you don't press it by accident"
 msgstr "誤って押さないよう、1秒間長押ししてください。"
 
@@ -6985,9 +6979,6 @@ msgstr "連絡先を公開しますか？"
 msgid "You can do it later too: Board, Address book, Publish my contact."
 msgstr "後からでもできます：掲示板 › アドレス帳 › 「連絡先を公開」。"
 
-msgid "Not every wallet can find and add up outputs kept outside the main account, so this move is for compatibility. For privacy, though, keeping coins on separate outputs is better."
-msgstr "主アカウント外の出力を見つけて合算できないウォレットもあるため、この移動は互換性のためのものです。ただしプライバシーの面では、コインを別々の出力に保つほうが望ましいです。"
-
 msgid "Always send by hand"
 msgstr "常に手動で送金する"
 
@@ -7475,3 +7466,33 @@ msgstr "まだブロックにありません · ウォレットが以前のコ�
 #. runtime
 msgid "The wallet is still looking for its earlier coins after a restore. This invoice will be checked again; if its key turns out to be in use already, the invoice is cancelled and you are told in Notifications."
 msgstr "復元後、ウォレットはまだ以前のコインを探しています。この請求は再確認されます。鍵が既に使われていた場合は請求が取り消され、「通知」でお知らせします。"
+
+msgid "The open wallet locks first. Then this one opens with its password."
+msgstr "開いているウォレットを先にロックし、その後このウォレットをそのパスワードで開きます。"
+
+msgid "Ask the board again"
+msgstr "掲示板を再取得"
+
+msgid "The board was read again: no contact has a new name there."
+msgstr "掲示板を読み直しました。そこで名前が変わった連絡先はありません。"
+
+msgid "On the way"
+msgstr "進行中"
+
+msgid "Outputs seen only in GrinSight: {}. Move them to the standard wallet paths: other wallets may be incompatible with them."
+msgstr "GrinSight でのみ見える出力：{}。ウォレットの標準パスへ移してください。ほかのウォレットとは互換性がない可能性があります。"
+
+msgid "only in GrinSight"
+msgstr "GrinSight でのみ"
+
+msgid "The move becomes possible once the wallet has followed the chain to the top and finished looking for old outputs."
+msgstr "ウォレットがチェーンを最新ブロックまでたどり、古い出力の検索を終えると移せるようになります。"
+
+msgid "Move to the standard wallet paths (m/0/0/n)"
+msgstr "ウォレットの標準パスへ移す（m/0/0/n）"
+
+msgid "Move the selected to the standard wallet paths (m/0/0/n)"
+msgstr "選択した出力をウォレットの標準パスへ移す（m/0/0/n）"
+
+msgid "Other wallets, grin-wallet among them, find only the standard paths m/0/0/n. Payments spend the other outputs first, so they move by themselves; this moves them now, in one transaction. For privacy, though, keeping coins on separate outputs is better."
+msgstr "grin-wallet を含むほかのウォレットは標準パス m/0/0/n しか見つけません。支払いはほかの出力から先に使うため、それらは自然に移ります。このボタンは 1 回のトランザクションで今すぐ移します。ただしプライバシーの面では、コインを別々の出力に保つほうが望ましいです。"

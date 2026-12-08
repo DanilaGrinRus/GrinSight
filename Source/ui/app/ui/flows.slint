@@ -1807,6 +1807,13 @@ component OutputPick inherits Rectangle {
     }
 }
 
+// 0.5.2B-ref: the outputs other wallets cannot see (a branch m/0/0/b/i or a
+// stateless path), and whether new outputs take the standard keys m/0/0/n yet.
+export global StandardKeys {
+    in property <int> hidden;
+    in property <bool> ready;
+}
+
 // The wallet's unspent outputs and the owner's marks on them (O51).
 export component OutputsSheet inherits Sheet {
     in property <[OutLine]> outs;
@@ -1861,8 +1868,8 @@ export component OutputsSheet inherits Sheet {
                 alignment: center;
                 horizontal-stretch: 1;
                 output-amount := Text { text: o.amount; color: o.kept || o.held ? Theme.muted : Theme.text; font-family: "DejaVu Sans Mono"; font-size: 14px; font-weight: 700; }
-                Muted { text: (o.state != "" ? o.state + " · " : "") + @tr("block ") + o.block + (o.account == 1 ? " · m/0/0" : ""); font-size: 12px; wrap: word-wrap; }
-                if o.account == 2: Text { text: @tr("not on m/0/0"); color: Theme.warn; font-size: 12px; wrap: word-wrap; }
+                Muted { text: (o.state != "" ? o.state + " · " : "") + @tr("block ") + o.block + (o.account == 1 ? " · m/0/0/n" : ""); font-size: 12px; wrap: word-wrap; }
+                if o.account == 2: Text { text: @tr("only in GrinSight"); color: Theme.warn; font-size: 12px; wrap: word-wrap; }
             }
             if !o.held: VerticalLayout {
                 alignment: center;
@@ -1908,6 +1915,17 @@ export component OutputsSheet inherits Sheet {
     if root.error != "": Text { text: root.error; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
     if root.plan == "": VerticalLayout {
         spacing: 6px;
+        if StandardKeys.hidden > 0: Text {
+            text: @tr("Outputs seen only in GrinSight: {}. Move them to the standard wallet paths: other wallets may be incompatible with them.", StandardKeys.hidden);
+            color: Theme.warn;
+            font-size: 13px;
+            wrap: word-wrap;
+        }
+        if StandardKeys.hidden > 0 && !StandardKeys.ready: Muted {
+            text: @tr("The move becomes possible once the wallet has followed the chain to the top and finished looking for old outputs.");
+            font-size: 12px;
+            wrap: word-wrap;
+        }
         HorizontalLayout {
             spacing: 6px;
             Muted { text: @tr("{} selected · {} GRIN", root.picked-count, root.picked-count > 0 ? root.picked-sum : "0.00"); horizontal-stretch: 1; wrap: word-wrap; vertical-alignment: center; }
@@ -1916,13 +1934,14 @@ export component OutputsSheet inherits Sheet {
         Btn {
             kind: primary;
             size: L;
-            text: @tr("Move to main account (m/0/0)");
-            enabled: root.editable && root.picked-count > 0;
+            text: root.picked-count > 0 ? @tr("Move the selected to the standard wallet paths (m/0/0/n)") : @tr("Move to the standard wallet paths (m/0/0/n)");
+            // with nothing selected: every output seen only in GrinSight that can be spent
+            enabled: root.editable && StandardKeys.ready && (root.picked-count > 0 || StandardKeys.hidden > 0);
             clicked => { root.collect-picked-ask(); }
         }
-        // 0.5.2: why the main account, and what it costs
+        // 0.5.2B-ref: why the standard paths, and what the move costs
         Muted {
-            text: @tr("Not every wallet can find and add up outputs kept outside the main account, so this move is for compatibility. For privacy, though, keeping coins on separate outputs is better.");
+            text: @tr("Other wallets, grin-wallet among them, find only the standard paths m/0/0/n. Payments spend the other outputs first, so they move by themselves; this moves them now, in one transaction. For privacy, though, keeping coins on separate outputs is better.");
             font-size: 12px;
             wrap: word-wrap;
         }

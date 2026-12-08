@@ -298,7 +298,10 @@ pub struct OwnOutput {
     pub immature: bool,
     /// Marked "not to be spent" by the owner.
     pub kept: bool,
-    /// Whether the known output key descends from m/0/0.
+    /// Whether the output key is a standard path `m/0/0/n`, the one
+    /// grin-wallet and other wallets find with the same words. `false`: a
+    /// branch `m/0/0/b/i` or a stateless path, seen only by GrinSight.
+    /// `None`: the key is not of a known class.
     pub main_account: Option<bool>,
 }
 
@@ -1281,6 +1284,14 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         Ok(())
     }
 
+    /// Whether new outputs take the standard keys `m/0/0/n` now. Until
+    /// then (a restore or a wallet of 0.5.2B before the chain is followed to
+    /// the top and the search is over) they come from a branch, and moving
+    /// outputs onto the standard keys has to wait.
+    pub fn standard_keys_ready(&self) -> bool {
+        self.st.branch.legacy_next().is_some()
+    }
+
     /// Make the counter of standard keys known once the wallet knows what
     /// its words were given before: it has a tip, the caller has followed
     /// the chain up to the top, and no search for old outputs is under way.
@@ -1638,7 +1649,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
                 let main_account = (o.key_id.len() == IDENTIFIER_SIZE)
                     .then(|| Identifier::from_bytes(&o.key_id))
                     .and_then(|id| fly_paycore_keys::path::classify(&id))
-                    .map(|path| matches!(path, KeyPath::Branch { account: 0, .. } | KeyPath::Legacy { account: 0, .. }));
+                    .map(|path| matches!(path, KeyPath::Legacy { account: 0, .. }));
                 OwnOutput {
                     commit: o.commit.clone(), value: o.value, height: o.height,
                     old: o.old, coinbase: o.coinbase, reserved, immature, kept, main_account,

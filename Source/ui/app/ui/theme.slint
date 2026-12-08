@@ -95,6 +95,17 @@ export global Wallets {
     callback refresh();
 }
 
+// 0.5.2B-ref: where each waiting item stands among the four steps of a payment,
+// in the order of the list of waiting items. `step` 0: not a payment, no bar.
+export struct WaitStep {
+    step: int,
+    broken: bool,
+}
+
+export global WaitSteps {
+    in-out property <[WaitStep]> list;
+}
+
 export global Gauge {
     in-out property <bool> shown: false;
     in-out property <string> from;

@@ -1052,7 +1052,9 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                         })
                     })
                     .collect();
-                Ok(json!({ "outputs": list, "tip_height": self.core.tip_height() }))
+                // 0.5.2B-ref step 4: new outputs (and a move) take m/0/0/n only once
+                // the wallet knows which of those keys its words were given
+                Ok(json!({ "outputs": list, "tip_height": self.core.tip_height(), "standard_ready": self.core.standard_keys_ready() }))
             }
             "paycore.outputs.keep" => {
                 let commit = p.bytes::<33>("commit")?;

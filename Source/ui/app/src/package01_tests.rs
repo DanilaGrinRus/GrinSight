@@ -108,14 +108,26 @@ fn one_output_enables_the_move_review() -> Result<(), Box<dyn std::error::Error>
     app.on_collect_picked_ask(move || count.set(count.get().saturating_add(1)));
     app.show()?;
     window.set_size(PhysicalSize::new(1280, 800));
-    let move_output = || button(&app, "Move to main account (m/0/0)");
-    assert_eq!(move_output()?.accessible_enabled(), Some(false));
-    app.set_picked_count(1);
-    app.set_picked_sum("5.00".into());
-    let action = move_output()?;
+    // 0.5.2B-ref: the move goes to the standard keys m/0/0/n
+    let standard = app.global::<crate::ui::StandardKeys>();
+    let move_all = || button(&app, "Move to the standard wallet paths (m/0/0/n)");
+    assert_eq!(move_all()?.accessible_enabled(), Some(false), "nothing to move");
+    // outputs seen only here, but the counter of standard keys is not known yet
+    standard.set_hidden(2);
+    assert_eq!(move_all()?.accessible_enabled(), Some(false), "not before the counter is known");
+    standard.set_ready(true);
+    let action = move_all()?;
     assert_eq!(action.accessible_enabled(), Some(true));
     action.invoke_accessible_default_action();
     assert_eq!(calls.get(), 1);
+    // a selection is moved as it is
+    standard.set_hidden(0);
+    app.set_picked_count(1);
+    app.set_picked_sum("5.00".into());
+    let action = button(&app, "Move the selected to the standard wallet paths (m/0/0/n)")?;
+    assert_eq!(action.accessible_enabled(), Some(true));
+    action.invoke_accessible_default_action();
+    assert_eq!(calls.get(), 2);
     app.hide()?;
     Ok(())
 }

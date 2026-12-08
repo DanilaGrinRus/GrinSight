@@ -2,8 +2,8 @@
 // with the wallets of this computer, a line that takes plain commands, the
 // money with Send and Receive, what waits for the owner, one feed of
 // everything that happened, and the people with the conversation.
-import { Theme, Settings, Wallets, WalletSlot } from "theme.slint";
-import { Btn, BtnKind, BtnSize, Icon, Icons, Logo, Muted } from "parts.slint";
+import { Theme, Settings, Wallets, WalletSlot, WaitStep } from "theme.slint";
+import { Btn, BtnKind, BtnSize, Icon, Icons, Logo, Muted, StepBar } from "parts.slint";
 import { OpLine, OperationGlyph } from "pages.slint";
 import { ContactPayment } from "contact-payment.slint";
 
@@ -18,6 +18,10 @@ export global Commands {
     // another wallet of this computer, from the open one: it locks and the
     // chosen one asks for its password
     callback switch-wallet(int);
+    // 0.5.2B-ref: the wallet whose password is asked over the feed (0: none), and
+    // the answer: the open wallet locks and the chosen one opens with the password
+    in-out property <int> switch-ask;
+    callback switch-wallet-with(int, string);
     // Ctrl+K asks the line for the focus
     in-out property <int> focus-ask;
     // a sum the line asked an invoice for; the Receive window opens with it
@@ -136,7 +140,7 @@ export component FlowRail inherits Rectangle {
                     says: slot.current ? @tr("Wallet {}", slot.number) : @tr("Open wallet {}", slot.number);
                     current: slot.current;
                     testnet: slot.testnet;
-                    clicked => { if !slot.current { Commands.switch-wallet(slot.number); } }
+                    clicked => { if !slot.current { Commands.switch-ask = slot.number; } }
                 }
             }
             if Wallets.can-add: HorizontalLayout {
@@ -362,6 +366,7 @@ export component WaitTile inherits Rectangle {
     in property <string> what;
     in property <string> action;
     in property <string> second;
+    in property <WaitStep> at;
     callback act(bool);
     border-radius: 14px;
     background: Theme.card;
@@ -373,6 +378,7 @@ export component WaitTile inherits Rectangle {
         spacing: 12px;
         Text { text: root.who; color: Theme.text; font-size: 15px; font-weight: 600; overflow: elide; }
         Text { text: root.what; color: Theme.muted; font-size: 13px; wrap: word-wrap; }
+        if root.at.step > 0: StepBar { step: root.at.step; broken: root.at.broken; thick: 3px; gap: 4px; }
         HorizontalLayout {
             spacing: 8px;
             alignment: start;
@@ -403,10 +409,14 @@ export component WayTile inherits Rectangle {
             Text { text: root.payment.who; color: Theme.text; font-size: 15px; font-weight: 600; overflow: elide; horizontal-stretch: 1; }
             Text { text: root.payment.amount; color: Theme.text; font-size: 17px; font-family: "DejaVu Sans Mono"; }
         }
-        HorizontalLayout {
-            spacing: 4px;
-            height: 4px;
-            for i in 4: Rectangle { border-radius: 2px; horizontal-stretch: 1; background: i < root.payment.step ? Theme.text : Theme.line-strong; }
+        // step 0 with a way out offered: not delivered (1) or signed and not sent (3);
+        // an expired signing session stopped at the owner's signature (3)
+        StepBar {
+            step: root.payment.step > 0 ? root.payment.step : root.payment.nostr-direct ? 1 : root.payment.send-direct || root.payment.cancel-expired ? 3 : 0;
+            done: root.payment.step == 4;
+            broken: root.payment.cancel-expired;
+            thick: 3px;
+            gap: 4px;
         }
         Text { text: root.payment.warning != "" ? root.payment.warning : root.payment.status; color: root.payment.warning != "" ? Theme.warn : Theme.muted; font-size: 13px; wrap: word-wrap; }
     }
@@ -436,7 +446,7 @@ export component FeedRow inherits Rectangle {
             Text { text: root.line.who; color: Theme.text; font-size: 14px; font-weight: 600; overflow: elide; }
             Text { text: root.line.sub; color: Theme.muted; font-size: 13px; overflow: elide; }
         }
-        VerticalLayout { alignment: center; Text { text: root.line.amount; color: root.line.incoming ? Theme.text : Theme.muted; font-size: 14px; font-family: "DejaVu Sans Mono"; } }
+        VerticalLayout { alignment: center; Text { text: root.line.amount; color: Theme.text; font-size: 14px; font-family: "DejaVu Sans Mono"; } }
     }
     touch := TouchArea { mouse-cursor: pointer; clicked => { root.open(); } }
 }

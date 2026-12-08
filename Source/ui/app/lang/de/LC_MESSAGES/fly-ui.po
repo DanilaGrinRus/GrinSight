@@ -4154,12 +4154,6 @@ msgstr "Ausgänge auswählen"
 msgid "Collect all into one"
 msgstr "Alle zu einem zusammenfassen"
 
-msgid "Move to main account (m/0/0)"
-msgstr "Auf Hauptkonto verschieben (m/0/0)"
-
-msgid "not on m/0/0"
-msgstr "nicht auf m/0/0"
-
 msgid "Hold for a second so you don't press it by accident"
 msgstr "Eine Sekunde gedrückt halten – so tippen Sie nicht versehentlich."
 
@@ -6985,9 +6979,6 @@ msgstr "Möchten Sie Ihren Kontakt veröffentlichen?"
 msgid "You can do it later too: Board, Address book, Publish my contact."
 msgstr "Das geht auch später: Pinnwand, Adressbuch, „Meinen Kontakt veröffentlichen“."
 
-msgid "Not every wallet can find and add up outputs kept outside the main account, so this move is for compatibility. For privacy, though, keeping coins on separate outputs is better."
-msgstr "Nicht jede Wallet kann Ausgaben außerhalb des Hauptkontos finden und zusammenzählen; dieser Umzug dient daher der Kompatibilität. Für die Privatsphäre ist es jedoch besser, Münzen auf getrennten Ausgaben zu halten."
-
 msgid "Always send by hand"
 msgstr "Immer von Hand senden"
 
@@ -7475,3 +7466,33 @@ msgstr "noch in keinem Block · wird erneut geprüft, sobald die Wallet ihre fr�
 #. runtime
 msgid "The wallet is still looking for its earlier coins after a restore. This invoice will be checked again; if its key turns out to be in use already, the invoice is cancelled and you are told in Notifications."
 msgstr "Die Wallet sucht nach einer Wiederherstellung noch ihre früheren Coins. Diese Rechnung wird erneut geprüft; ist ihr Schlüssel schon belegt, wird die Rechnung storniert und Sie erfahren es unter Benachrichtigungen."
+
+msgid "The open wallet locks first. Then this one opens with its password."
+msgstr "Zuerst wird das geöffnete Wallet gesperrt. Dann öffnet sich dieses mit seinem Passwort."
+
+msgid "Ask the board again"
+msgstr "Board erneut abfragen"
+
+msgid "The board was read again: no contact has a new name there."
+msgstr "Das Board wurde erneut gelesen: Kein Kontakt hat dort einen neuen Namen."
+
+msgid "On the way"
+msgstr "Unterwegs"
+
+msgid "Outputs seen only in GrinSight: {}. Move them to the standard wallet paths: other wallets may be incompatible with them."
+msgstr "Nur in GrinSight sichtbare Ausgänge: {}. Verschieben Sie sie auf die Standardpfade der Wallets – andere Wallets sind mit ihnen womöglich nicht kompatibel."
+
+msgid "only in GrinSight"
+msgstr "nur in GrinSight"
+
+msgid "The move becomes possible once the wallet has followed the chain to the top and finished looking for old outputs."
+msgstr "Das Verschieben ist möglich, sobald die Wallet der Kette bis zur Spitze gefolgt ist und die Suche nach alten Ausgängen beendet hat."
+
+msgid "Move to the standard wallet paths (m/0/0/n)"
+msgstr "Auf die Standardpfade der Wallets verschieben (m/0/0/n)"
+
+msgid "Move the selected to the standard wallet paths (m/0/0/n)"
+msgstr "Ausgewählte auf die Standardpfade der Wallets verschieben (m/0/0/n)"
+
+msgid "Other wallets, grin-wallet among them, find only the standard paths m/0/0/n. Payments spend the other outputs first, so they move by themselves; this moves them now, in one transaction. For privacy, though, keeping coins on separate outputs is better."
+msgstr "Andere Wallets, darunter grin-wallet, finden nur die Standardpfade m/0/0/n. Zahlungen geben zuerst die übrigen Ausgänge aus, sodass diese von selbst umziehen; dies verschiebt sie sofort, in einer Transaktion. Für die Privatsphäre ist es jedoch besser, Münzen auf getrennten Ausgängen zu halten."
