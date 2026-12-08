@@ -2762,10 +2762,6 @@ msgid "test"
 msgstr "テスト"
 
 #. runtime
-msgid "the chain is checked to block {} · your old money is still being looked for: the amount can grow, sending opens when the search ends"
-msgstr "ブロック {} までチェーンを検証済み · 過去の資金を検索中です。残高が増えることがあり、検索が終わると送信できます。"
-
-#. runtime
 msgid "the chain is still being checked"
 msgstr "チェーンはまだチェック中です"
 
@@ -2778,10 +2774,6 @@ msgid "the numbers for asking public nodes ran out: no tip is confirmed"
 msgstr "公共のノードに問い合わせる数は尽きました ヒントは確認できません"
 
 #. runtime
-msgid "the part that checks the network is missing: nothing is known about the chain"
-msgstr "ネットワーク検証のためのプログラムが見つからず、チェーンの状態は不明です"
-
-#. runtime
 msgid "the time is not confirmed yet"
 msgstr "時刻はまだ確認できていません。"
 
@@ -2792,14 +2784,6 @@ msgstr "時刻は未確認です。公開ノードが報告した時刻が一致
 #. runtime
 msgid "the time is not confirmed: too few public nodes answered"
 msgstr "時刻は未確認です。応答した公開ノードの数が足りません。"
-
-#. runtime
-msgid "the wallet is at block {} of {} · {} to go. Sending opens at the tip"
-msgstr "ウォレットはブロック {} / {} · 残り {}。先端に達すると送信できます。"
-
-#. runtime
-msgid "the wallet is at block {} · the tip is not chosen yet: waiting for the network check and public nodes. Sending opens at the tip"
-msgstr "ウォレットはブロック {} · 先端は未選択です。ネットワーク検証と公開ノードを待っています。先端に達すると送信できます。"
 
 #. runtime
 msgid "the wallet said nothing about the chain"
@@ -5762,10 +5746,6 @@ msgid "NEW BLOCK"
 msgstr "新しいブロック"
 
 #. runtime
-msgid "A new block is being added: a few seconds. Payments can be prepared and signed as usual."
-msgstr "新しいブロックを追加しています（数秒）。支払いはいつもどおり作成・署名できます。"
-
-#. runtime
 msgid "The block took longer than expected, so nothing was signed. Agree again."
 msgstr "ブロックの追加に予想より時間がかかったため、署名は行われませんでした。もう一度確認してください。"
 
@@ -7154,9 +7134,6 @@ msgstr "Tor なし"
 msgid "Everything else is in the line at the top: type what you need, a payment, Tor, relays, theme. Just start typing, or press Ctrl F."
 msgstr "その他はすべて上の行から: 支払い、Tor、リレー、テーマなど必要なことを入力してください。そのまま入力するか Ctrl F を押してください。"
 
-msgid "Don't show this at start"
-msgstr "起動時に表示しない"
-
 #. runtime
 msgid "opens the window to check it"
 msgstr "確認画面を開きます"
@@ -7496,3 +7473,48 @@ msgstr "選択した出力をウォレットの標準パスへ移す（m/0/0/n�
 
 msgid "Other wallets, grin-wallet among them, find only the standard paths m/0/0/n. Payments spend the other outputs first, so they move by themselves; this moves them now, in one transaction. For privacy, though, keeping coins on separate outputs is better."
 msgstr "grin-wallet を含むほかのウォレットは標準パス m/0/0/n しか見つけません。支払いはほかの出力から先に使うため、それらは自然に移ります。このボタンは 1 回のトランザクションで今すぐ移します。ただしプライバシーの面では、コインを別々の出力に保つほうが望ましいです。"
+
+msgid "key {}"
+msgstr "鍵 {}"
+
+msgid "The board is not reachable yet: it needs the message service (Nostr). It opens here by itself once that is connected."
+msgstr "掲示板にはまだ接続できません。メッセージサービス（Nostr）が必要です。接続されるとここに自動で開きます。"
+
+msgid "The board is not reachable yet: waiting for Nostr."
+msgstr "掲示板にはまだ接続できません。Nostr を待っています。"
+
+#. runtime
+msgid "a new block is being added"
+msgstr "新しいブロックを追加しています"
+
+#. runtime
+msgid "block {} · looking for earlier money · sending after that"
+msgstr "ブロック {} · 以前の資金を探しています · 送信はその後"
+
+#. runtime
+msgid "block {} · waiting for the tip"
+msgstr "ブロック {} · 先端を待っています"
+
+#. runtime
+msgid "block {} of {} · {} to go"
+msgstr "ブロック {} / {} · 残り {}"
+
+#. runtime
+msgid "the network checker is missing"
+msgstr "ネットワーク検査がありません"
+
+msgid "Where is the first window?"
+msgstr "最初の画面はどこですか？"
+
+msgid "Getting started opens by itself once, the first time a wallet is opened. It leads through the connection, messages, the board and the exchange. Open it again here."
+msgstr "「はじめに」はウォレットを初めて開いたときに一度だけ自動で開きます。接続、メッセージ、掲示板、取引所を案内します。ここからもう一度開けます。"
+
+msgid "Tor on"
+msgstr "Tor オン"
+
+msgid "Tor off"
+msgstr "Tor オフ"
+
+#. runtime
+msgid "Pavel"
+msgstr "パーヴェル"

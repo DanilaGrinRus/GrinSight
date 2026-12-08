@@ -1433,7 +1433,7 @@ fn output_selection_stays_compact_and_separate_from_the_spending_mark() -> Resul
             ("3.40", false, false, false),
         ].into_iter().map(|(amount, free, kept, picked)| crate::ui::OutLine {
             amount: amount.into(), block: "41".into(), state: "".into(), free, kept, picked,
-            account: 0, held: !free,
+            account: 0, held: !free, key: "".into(),
         }).collect());
         let selection = Rc::new(Cell::new(None));
         let observe = selection.clone();

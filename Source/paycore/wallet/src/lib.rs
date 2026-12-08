@@ -303,6 +303,9 @@ pub struct OwnOutput {
     /// branch `m/0/0/b/i` or a stateless path, seen only by GrinSight.
     /// `None`: the key is not of a known class.
     pub main_account: Option<bool>,
+    /// The `n` of a standard path `m/0/0/n`: the key number other wallets
+    /// show for it too.
+    pub key_index: Option<u32>,
 }
 
 /// Fingerprint of the canonical JSON preparation parameters under a client intent id.
@@ -1646,13 +1649,17 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             .unspent_outputs(self.maturity)
             .into_iter()
             .map(|(o, reserved, immature, kept)| {
-                let main_account = (o.key_id.len() == IDENTIFIER_SIZE)
+                let path = (o.key_id.len() == IDENTIFIER_SIZE)
                     .then(|| Identifier::from_bytes(&o.key_id))
-                    .and_then(|id| fly_paycore_keys::path::classify(&id))
-                    .map(|path| matches!(path, KeyPath::Legacy { account: 0, .. }));
+                    .and_then(|id| fly_paycore_keys::path::classify(&id));
+                let main_account = path.map(|path| matches!(path, KeyPath::Legacy { account: 0, .. }));
+                let key_index = match path {
+                    Some(KeyPath::Legacy { account: 0, index }) => Some(index),
+                    _ => None,
+                };
                 OwnOutput {
                     commit: o.commit.clone(), value: o.value, height: o.height,
-                    old: o.old, coinbase: o.coinbase, reserved, immature, kept, main_account,
+                    old: o.old, coinbase: o.coinbase, reserved, immature, kept, main_account, key_index,
                 }
             })
             .collect()

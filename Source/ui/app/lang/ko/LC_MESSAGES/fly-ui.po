@@ -2762,10 +2762,6 @@ msgid "test"
 msgstr "테스트"
 
 #. runtime
-msgid "the chain is checked to block {} · your old money is still being looked for: the amount can grow, sending opens when the search ends"
-msgstr "블록 {}까지 체인 검증 완료 · 이전 자금을 찾는 중입니다. 금액이 늘어날 수 있으며 검색이 끝나면 보낼 수 있습니다."
-
-#. runtime
 msgid "the chain is still being checked"
 msgstr "체인을 아직 확인하는 중입니다"
 
@@ -2778,10 +2774,6 @@ msgid "the numbers for asking public nodes ran out: no tip is confirmed"
 msgstr "공공 노드에 질문하는 숫자가 다 떨어졌습니다: 팁이 확인되지 않았습니다"
 
 #. runtime
-msgid "the part that checks the network is missing: nothing is known about the chain"
-msgstr "네트워크를 검증하는 구성 요소가 없어 체인 상태를 알 수 없습니다"
-
-#. runtime
 msgid "the time is not confirmed yet"
 msgstr "시간이 아직 확인되지 않았습니다."
 
@@ -2792,14 +2784,6 @@ msgstr "시간 미확인: 공개 노드들이 보고한 시간이 일치하지 �
 #. runtime
 msgid "the time is not confirmed: too few public nodes answered"
 msgstr "시간 미확인: 응답한 공개 노드가 너무 적습니다."
-
-#. runtime
-msgid "the wallet is at block {} of {} · {} to go. Sending opens at the tip"
-msgstr "지갑은 블록 {} / {} · {}개 남음. 최신 블록까지 따라잡으면 보낼 수 있습니다."
-
-#. runtime
-msgid "the wallet is at block {} · the tip is not chosen yet: waiting for the network check and public nodes. Sending opens at the tip"
-msgstr "지갑은 블록 {}에 있습니다 · 최신 블록을 아직 선택하지 않았습니다. 네트워크 검증과 공개 노드를 기다립니다. 최신 블록까지 따라잡으면 보낼 수 있습니다."
 
 #. runtime
 msgid "the wallet said nothing about the chain"
@@ -5762,10 +5746,6 @@ msgid "NEW BLOCK"
 msgstr "새 블록"
 
 #. runtime
-msgid "A new block is being added: a few seconds. Payments can be prepared and signed as usual."
-msgstr "새 블록을 추가하는 중입니다(몇 초). 결제는 평소처럼 준비하고 서명할 수 있습니다."
-
-#. runtime
 msgid "The block took longer than expected, so nothing was signed. Agree again."
 msgstr "블록 추가가 예상보다 오래 걸려 서명하지 않았습니다. 다시 확인하세요."
 
@@ -7154,9 +7134,6 @@ msgstr "Tor 없이"
 msgid "Everything else is in the line at the top: type what you need, a payment, Tor, relays, theme. Just start typing, or press Ctrl F."
 msgstr "나머지는 모두 위쪽 줄에서: 보내기, Tor, 릴레이, 테마 등 필요한 것을 입력하세요. 바로 입력하거나 Ctrl F를 누르세요."
 
-msgid "Don't show this at start"
-msgstr "시작할 때 다시 보지 않기"
-
 #. runtime
 msgid "opens the window to check it"
 msgstr "확인 창을 엽니다"
@@ -7496,3 +7473,48 @@ msgstr "선택한 출력을 지갑 표준 경로로 옮기기 (m/0/0/n)"
 
 msgid "Other wallets, grin-wallet among them, find only the standard paths m/0/0/n. Payments spend the other outputs first, so they move by themselves; this moves them now, in one transaction. For privacy, though, keeping coins on separate outputs is better."
 msgstr "grin-wallet을 포함한 다른 지갑은 표준 경로 m/0/0/n만 찾습니다. 결제는 다른 출력을 먼저 사용하므로 그 출력들은 저절로 옮겨지고, 이 버튼은 한 번의 트랜잭션으로 지금 옮깁니다. 다만 개인정보 보호 측면에서는 코인을 여러 출력에 나눠 두는 편이 더 좋습니다."
+
+msgid "key {}"
+msgstr "키 {}"
+
+msgid "The board is not reachable yet: it needs the message service (Nostr). It opens here by itself once that is connected."
+msgstr "게시판에 아직 연결할 수 없습니다. 메시지 서비스(Nostr)가 필요합니다. 연결되면 여기에서 자동으로 열립니다."
+
+msgid "The board is not reachable yet: waiting for Nostr."
+msgstr "게시판에 아직 연결할 수 없습니다. Nostr를 기다리는 중입니다."
+
+#. runtime
+msgid "a new block is being added"
+msgstr "새 블록을 추가하는 중"
+
+#. runtime
+msgid "block {} · looking for earlier money · sending after that"
+msgstr "블록 {} · 이전 자금을 찾는 중 · 그 후 송금 가능"
+
+#. runtime
+msgid "block {} · waiting for the tip"
+msgstr "블록 {} · 최신 블록 대기 중"
+
+#. runtime
+msgid "block {} of {} · {} to go"
+msgstr "블록 {} / {} · {} 남음"
+
+#. runtime
+msgid "the network checker is missing"
+msgstr "네트워크 검사 구성 요소가 없습니다"
+
+msgid "Where is the first window?"
+msgstr "첫 화면은 어디에 있나요?"
+
+msgid "Getting started opens by itself once, the first time a wallet is opened. It leads through the connection, messages, the board and the exchange. Open it again here."
+msgstr "“시작하기”는 지갑을 처음 열 때 한 번만 자동으로 열립니다. 연결, 메시지, 게시판, 거래소를 안내합니다. 여기에서 다시 열 수 있습니다."
+
+msgid "Tor on"
+msgstr "Tor 켜짐"
+
+msgid "Tor off"
+msgstr "Tor 꺼짐"
+
+#. runtime
+msgid "Pavel"
+msgstr "파벨"

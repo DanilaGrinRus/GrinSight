@@ -3696,9 +3696,6 @@ msgstr "без Tor"
 msgid "Everything else is in the line at the top: type what you need, a payment, Tor, relays, theme. Just start typing, or press Ctrl F."
 msgstr "Всё остальное — в строке сверху: напишите, что нужно, — платёж, Tor, релеи, тема. Просто начните печатать или нажмите Ctrl F."
 
-msgid "Don't show this at start"
-msgstr "Больше не показывать при запуске"
-
 msgid "The exchange"
 msgstr "Биржа"
 
@@ -3806,3 +3803,24 @@ msgstr "Перенести выбранные на стандартные пут
 
 msgid "Other wallets, grin-wallet among them, find only the standard paths m/0/0/n. Payments spend the other outputs first, so they move by themselves; this moves them now, in one transaction. For privacy, though, keeping coins on separate outputs is better."
 msgstr "Другие кошельки, в том числе grin-wallet, находят только стандартные пути m/0/0/n. Платежи сначала тратят остальные выходы, так что те переносятся сами; эта кнопка переносит их сразу, одной транзакцией. Но для приватности лучше держать монеты на отдельных выходах."
+
+msgid "key {}"
+msgstr "ключ {}"
+
+msgid "The board is not reachable yet: it needs the message service (Nostr). It opens here by itself once that is connected."
+msgstr "Доска пока недоступна: ей нужна служба сообщений (Nostr). Она откроется здесь сама, когда соединение появится."
+
+msgid "The board is not reachable yet: waiting for Nostr."
+msgstr "Доска пока недоступна: ждём Nostr."
+
+msgid "Where is the first window?"
+msgstr "Где первое окно?"
+
+msgid "Getting started opens by itself once, the first time a wallet is opened. It leads through the connection, messages, the board and the exchange. Open it again here."
+msgstr "«Начало работы» открывается само один раз, при первом входе в кошелёк. Там подключение, сообщения, доска и биржа. Открыть его снова можно здесь."
+
+msgid "Tor on"
+msgstr "Tor вкл."
+
+msgid "Tor off"
+msgstr "Tor выкл."

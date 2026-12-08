@@ -2762,10 +2762,6 @@ msgid "test"
 msgstr "test"
 
 #. runtime
-msgid "the chain is checked to block {} · your old money is still being looked for: the amount can grow, sending opens when the search ends"
-msgstr "Chaîne vérifiée jusqu’au bloc {} · la recherche d’anciens fonds continue. Le montant peut augmenter. Vous pourrez envoyer un paiement à la fin de la recherche."
-
-#. runtime
 msgid "the chain is still being checked"
 msgstr "la chaîne est encore en cours de vérification"
 
@@ -2778,10 +2774,6 @@ msgid "the numbers for asking public nodes ran out: no tip is confirmed"
 msgstr "Les numéros pour demander des nœuds publics sont épuisés: aucun indice n'est confirmé"
 
 #. runtime
-msgid "the part that checks the network is missing: nothing is known about the chain"
-msgstr "La partie qui vérifie le réseau est manquante: rien n'est connu sur la chaîne"
-
-#. runtime
 msgid "the time is not confirmed yet"
 msgstr "L’heure n’est pas encore confirmée."
 
@@ -2792,14 +2784,6 @@ msgstr "Heure non confirmée : les nœuds publics indiquent des heures différen
 #. runtime
 msgid "the time is not confirmed: too few public nodes answered"
 msgstr "Heure non confirmée : trop peu de nœuds publics ont répondu."
-
-#. runtime
-msgid "the wallet is at block {} of {} · {} to go. Sending opens at the tip"
-msgstr "Portefeuille au bloc {} sur {} · {} restants. L’envoi est disponible au sommet de la chaîne."
-
-#. runtime
-msgid "the wallet is at block {} · the tip is not chosen yet: waiting for the network check and public nodes. Sending opens at the tip"
-msgstr "Portefeuille au bloc {} · le sommet de la chaîne n’est pas encore choisi. En attente de la vérification du réseau et des nœuds publics. L’envoi est disponible au sommet de la chaîne."
 
 #. runtime
 msgid "the wallet said nothing about the chain"
@@ -5762,10 +5746,6 @@ msgid "NEW BLOCK"
 msgstr "NOUVEAU BLOC"
 
 #. runtime
-msgid "A new block is being added: a few seconds. Payments can be prepared and signed as usual."
-msgstr "Un nouveau bloc est en cours d'ajout : quelques secondes. Les paiements se préparent et se signent comme d'habitude."
-
-#. runtime
 msgid "The block took longer than expected, so nothing was signed. Agree again."
 msgstr "Le bloc a mis plus de temps que prévu : rien n’a été signé. Confirmez à nouveau."
 
@@ -7154,9 +7134,6 @@ msgstr "sans Tor"
 msgid "Everything else is in the line at the top: type what you need, a payment, Tor, relays, theme. Just start typing, or press Ctrl F."
 msgstr "Tout le reste se trouve dans la ligne du haut : tapez ce qu’il vous faut, un paiement, Tor, relais, thème. Commencez simplement à taper ou appuyez sur Ctrl F."
 
-msgid "Don't show this at start"
-msgstr "Ne plus afficher au démarrage"
-
 #. runtime
 msgid "opens the window to check it"
 msgstr "ouvre la fenêtre pour vérifier"
@@ -7496,3 +7473,48 @@ msgstr "Transférer la sélection vers les chemins standard des portefeuilles (m
 
 msgid "Other wallets, grin-wallet among them, find only the standard paths m/0/0/n. Payments spend the other outputs first, so they move by themselves; this moves them now, in one transaction. For privacy, though, keeping coins on separate outputs is better."
 msgstr "Les autres portefeuilles, dont grin-wallet, ne trouvent que les chemins standard m/0/0/n. Les paiements dépensent d’abord les autres sorties, qui se transfèrent ainsi d’elles-mêmes ; ceci les transfère tout de suite, en une transaction. Pour la confidentialité, il vaut toutefois mieux garder les pièces sur des sorties séparées."
+
+msgid "key {}"
+msgstr "clé {}"
+
+msgid "The board is not reachable yet: it needs the message service (Nostr). It opens here by itself once that is connected."
+msgstr "Le tableau n’est pas encore joignable : il a besoin du service de messages (Nostr). Il s’ouvrira ici tout seul dès que la connexion sera établie."
+
+msgid "The board is not reachable yet: waiting for Nostr."
+msgstr "Le tableau n’est pas encore joignable : en attente de Nostr."
+
+#. runtime
+msgid "a new block is being added"
+msgstr "un nouveau bloc est en cours d’ajout"
+
+#. runtime
+msgid "block {} · looking for earlier money · sending after that"
+msgstr "bloc {} · recherche de l’argent antérieur · envoi ensuite"
+
+#. runtime
+msgid "block {} · waiting for the tip"
+msgstr "bloc {} · en attente du sommet"
+
+#. runtime
+msgid "block {} of {} · {} to go"
+msgstr "bloc {} sur {} · encore {}"
+
+#. runtime
+msgid "the network checker is missing"
+msgstr "la vérification du réseau manque"
+
+msgid "Where is the first window?"
+msgstr "Où est la première fenêtre ?"
+
+msgid "Getting started opens by itself once, the first time a wallet is opened. It leads through the connection, messages, the board and the exchange. Open it again here."
+msgstr "« Premiers pas » s’ouvre tout seul une fois, à la première ouverture d’un portefeuille. Il passe par la connexion, les messages, le tableau et l’échange. Vous pouvez le rouvrir ici."
+
+msgid "Tor on"
+msgstr "Tor activé"
+
+msgid "Tor off"
+msgstr "Tor désactivé"
+
+#. runtime
+msgid "Pavel"
+msgstr "Pavel"

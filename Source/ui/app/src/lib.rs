@@ -144,12 +144,17 @@ fn fill_sample_sheets(app: &App) {
     app.set_op_contacts(model(vec![name(tr("Anna", "Аня"))]));
     let out = |value: u64, block: &str, state: &str, free: bool, kept: bool, account: i32| ui::OutLine {
         amount: amount(value).into(), block: block.into(), state: state.into(), free, kept, picked: false, account, held: !free,
+        // 0.5.2B-ref: a standard key shows its number
+        key: if account == 1 { "7".into() } else { SharedString::new() },
     };
     app.set_outs(model(vec![
         out(20 * NANO, "4 117 902", "", true, true, 1),
         out(4 * NANO + 137_000_000, "4 118 590", "", true, false, 2),
         out(NANO / 2, "4 118 611", tr("held by a payment under way", "занят платежом в пути"), false, false, 0),
     ]));
+    // 0.5.2B-ref: one output of the sample is seen only by GrinSight
+    app.global::<ui::StandardKeys>().set_hidden(1);
+    app.global::<ui::StandardKeys>().set_ready(true);
     app.set_identity_made(true);
     app.set_ask(model(vec![3, 11, 20]));
 }

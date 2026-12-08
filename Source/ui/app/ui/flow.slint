@@ -382,8 +382,9 @@ export component WaitTile inherits Rectangle {
         HorizontalLayout {
             spacing: 8px;
             alignment: start;
-            Btn { kind: primary; size: S; text: root.action; clicked => { root.act(true); } }
-            if root.second != "": Btn { size: S; text: root.second; clicked => { root.act(false); } }
+            // 0.5.2B-ref: the owner's move, at full size
+            Btn { kind: primary; size: M; min-width: 120px; text: root.action; clicked => { root.act(true); } }
+            if root.second != "": Btn { size: M; min-width: 120px; text: root.second; clicked => { root.act(false); } }
         }
     }
 }

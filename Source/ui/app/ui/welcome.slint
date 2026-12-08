@@ -217,13 +217,4 @@ export component WelcomeSheet inherits Sheet {
         Rectangle { height: 1px; background: Theme.line; }
         MarketText { text: @tr("Everything else is in the line at the top: type what you need, a payment, Tor, relays, theme. Just start typing, or press Ctrl F."); }
     }
-
-    Choice {
-        text: @tr("Don't show this at start");
-        chosen: Settings.welcome-done;
-        clicked => {
-            Settings.welcome-done = !Settings.welcome-done;
-            Settings.save();
-        }
-    }
 }

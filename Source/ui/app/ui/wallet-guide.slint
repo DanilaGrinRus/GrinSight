@@ -12,7 +12,7 @@ export struct GuideTopic {
     answer: string,
     action: string,
     // >0 a sheet of the main window; -1 the modules window, -2 the
-    // exchange, -3 GlauxMail; 0 nothing to show
+    // exchange, -3 GlauxMail, -4 the first window; 0 nothing to show
     go: int,
     shown: bool,
 }
@@ -86,6 +86,13 @@ export global WalletGuideData {
             answer: @tr("Settings holds appearance, security, payments, recovery and updates. Keep the 24 words offline: they are the only way back to the money. The wallet asks for them only when you restore it."),
             action: @tr("Settings"), go: 16, shown: true,
         },
+        // 0.5.2B-ref: the first window opens once; after that it is here
+        {
+            title: @tr("Where is the first window?"),
+            answer: @tr("Getting started opens by itself once, the first time a wallet is opened. It leads through the connection, messages, the board and the exchange. Open it again here."),
+            action: @tr("Getting started"), go: -4, shown: Theme.flow,
+        }
+
     ];
 }
 

@@ -815,6 +815,10 @@ component WordCountChoice inherits VerticalLayout {
 export component CreatePage inherits Rectangle {
     in property <int> step;
     in property <[string]> words;
+    // 0.5.2B-ref: the words as one line, for the clipboard (as in the words window)
+    in property <string> line;
+    property <bool> copied: false;
+    callback copy-words();
     // 0.5.2A «Лента»: the words were uncovered
     property <bool> revealed;
     in property <bool> testnet;
@@ -925,6 +929,15 @@ export component CreatePage inherits Rectangle {
                     }
                 }
             }
+            // 0.5.2B-ref: the same button as in the words window, once the words are shown
+            if step == 1 && !Device.phone && root.line != "" && (!Theme.flow || root.revealed): HorizontalLayout {
+                alignment: center;
+                Btn {
+                    text: root.copied ? @tr("Copied") : @tr("Copy the words");
+                    clicked => { root.copy-words(); root.copied = true; }
+                }
+            }
+            if step == 1 && root.copied: Text { text: @tr("Any program on this computer can read the clipboard. In a minute the wallet empties it if the words are still there; the clipboard history of Windows (Win+V) it cannot empty."); color: Theme.warn; font-size: 14px; wrap: word-wrap; horizontal-alignment: center; }
             if step == 1 && Device.phone: WalletCheckBox {
                 text: @tr("I wrote down all the words");
                 accessible-label: @tr("I wrote the words down");
@@ -1868,7 +1881,7 @@ export component OutputsSheet inherits Sheet {
                 alignment: center;
                 horizontal-stretch: 1;
                 output-amount := Text { text: o.amount; color: o.kept || o.held ? Theme.muted : Theme.text; font-family: "DejaVu Sans Mono"; font-size: 14px; font-weight: 700; }
-                Muted { text: (o.state != "" ? o.state + " · " : "") + @tr("block ") + o.block + (o.account == 1 ? " · m/0/0/n" : ""); font-size: 12px; wrap: word-wrap; }
+                Muted { text: (o.state != "" ? o.state + " · " : "") + @tr("block ") + o.block + (o.key != "" ? " · " + @tr("key {}", o.key) : ""); font-size: 12px; wrap: word-wrap; }
                 if o.account == 2: Text { text: @tr("only in GrinSight"); color: Theme.warn; font-size: 12px; wrap: word-wrap; }
             }
             if !o.held: VerticalLayout {

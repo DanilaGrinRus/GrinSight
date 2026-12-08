@@ -1049,6 +1049,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                             "state": if o.reserved { "reserved" } else if o.immature { "immature" } else { "spendable" },
                             "kept": o.kept,
                             "main_account": o.main_account,
+                            "key_index": o.key_index,
                         })
                     })
                     .collect();

@@ -298,8 +298,10 @@ export struct OutLine {
     state: string,
     // it can be chosen for a payment now
     free: bool,
-    // 0 unknown, 1 main account, 2 a different derivation path
+    // 0 unknown, 1 a standard key m/0/0/n, 2 seen only by GrinSight
     account: int,
+    // 0.5.2B-ref: the key number n of a standard key, as text; empty otherwise
+    key: string,
     // reserved by a pending payment
     held: bool,
     // marked "not to be spent" by the owner

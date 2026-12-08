@@ -2762,10 +2762,6 @@ msgid "test"
 msgstr "测试"
 
 #. runtime
-msgid "the chain is checked to block {} · your old money is still being looked for: the amount can grow, sending opens when the search ends"
-msgstr "链已验证至区块 {} · 仍在查找旧资金，金额可能增加，查找结束后可发送。"
-
-#. runtime
 msgid "the chain is still being checked"
 msgstr "链仍在检查中"
 
@@ -2778,10 +2774,6 @@ msgid "the numbers for asking public nodes ran out: no tip is confirmed"
 msgstr "询问公共节点的数量已用尽:没有提示被确认"
 
 #. runtime
-msgid "the part that checks the network is missing: nothing is known about the chain"
-msgstr "缺少验证网络的组件，链状态未知"
-
-#. runtime
 msgid "the time is not confirmed yet"
 msgstr "时间尚未确认"
 
@@ -2792,14 +2784,6 @@ msgstr "时间未确认：公共节点给出的时间不一致"
 #. runtime
 msgid "the time is not confirmed: too few public nodes answered"
 msgstr "时间未确认：响应的公共节点数量不足"
-
-#. runtime
-msgid "the wallet is at block {} of {} · {} to go. Sending opens at the tip"
-msgstr "钱包处于区块 {} / {} · 还剩 {} 个。到达链尖后可发送。"
-
-#. runtime
-msgid "the wallet is at block {} · the tip is not chosen yet: waiting for the network check and public nodes. Sending opens at the tip"
-msgstr "钱包处于区块 {} · 链尖尚未选定，正在等待网络验证和公共节点。到达链尖后可发送。"
 
 #. runtime
 msgid "the wallet said nothing about the chain"
@@ -5762,10 +5746,6 @@ msgid "NEW BLOCK"
 msgstr "新区块"
 
 #. runtime
-msgid "A new block is being added: a few seconds. Payments can be prepared and signed as usual."
-msgstr "正在加入新区块：只需几秒。付款可照常准备和签名。"
-
-#. runtime
 msgid "The block took longer than expected, so nothing was signed. Agree again."
 msgstr "区块加入耗时超出预期，因此未签名。请再次确认。"
 
@@ -7154,9 +7134,6 @@ msgstr "不经 Tor"
 msgid "Everything else is in the line at the top: type what you need, a payment, Tor, relays, theme. Just start typing, or press Ctrl F."
 msgstr "其他一切都在顶部的输入行：输入您需要的内容，如付款、Tor、中继、主题。直接开始输入，或按 Ctrl F。"
 
-msgid "Don't show this at start"
-msgstr "启动时不再显示"
-
 #. runtime
 msgid "opens the window to check it"
 msgstr "打开窗口进行核对"
@@ -7496,3 +7473,48 @@ msgstr "将所选转到钱包的标准路径 (m/0/0/n)"
 
 msgid "Other wallets, grin-wallet among them, find only the standard paths m/0/0/n. Payments spend the other outputs first, so they move by themselves; this moves them now, in one transaction. For privacy, though, keeping coins on separate outputs is better."
 msgstr "其他钱包（包括 grin-wallet）只能找到标准路径 m/0/0/n。付款会优先花费其他输出，因此它们会自行转移；此操作则立即转移，一笔交易完成。不过从隐私角度看，把币分开存放在不同输出上更好。"
+
+msgid "key {}"
+msgstr "密钥 {}"
+
+msgid "The board is not reachable yet: it needs the message service (Nostr). It opens here by itself once that is connected."
+msgstr "公告板暂时无法访问：它需要消息服务（Nostr）。连接建立后会自动在这里打开。"
+
+msgid "The board is not reachable yet: waiting for Nostr."
+msgstr "公告板暂时无法访问：正在等待 Nostr。"
+
+#. runtime
+msgid "a new block is being added"
+msgstr "正在添加新区块"
+
+#. runtime
+msgid "block {} · looking for earlier money · sending after that"
+msgstr "区块 {} · 正在查找以前的资金 · 之后才能发送"
+
+#. runtime
+msgid "block {} · waiting for the tip"
+msgstr "区块 {} · 等待最新区块"
+
+#. runtime
+msgid "block {} of {} · {} to go"
+msgstr "区块 {} / {} · 还剩 {}"
+
+#. runtime
+msgid "the network checker is missing"
+msgstr "缺少网络检查组件"
+
+msgid "Where is the first window?"
+msgstr "第一个窗口在哪里？"
+
+msgid "Getting started opens by itself once, the first time a wallet is opened. It leads through the connection, messages, the board and the exchange. Open it again here."
+msgstr "“开始使用”只会在首次打开钱包时自动出现一次，介绍连接、消息、公告板和交易所。可以在这里再次打开。"
+
+msgid "Tor on"
+msgstr "Tor 已开"
+
+msgid "Tor off"
+msgstr "Tor 已关"
+
+#. runtime
+msgid "Pavel"
+msgstr "帕维尔"

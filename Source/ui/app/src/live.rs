@@ -429,6 +429,8 @@ struct OutRow {
     state: String,
     kept: bool,
     main_account: Option<bool>,
+    /// 0.5.2B-ref: the n of a standard key m/0/0/n.
+    key_index: Option<u32>,
 }
 
 /// What holds an output back from being spent, in words (O51); nothing
@@ -1722,6 +1724,7 @@ fn gather_from(
                     state: text(out, "state").unwrap_or_default(),
                     kept: out.get("kept").and_then(Value::as_bool) == Some(true),
                     main_account: out.get("main_account").and_then(Value::as_bool),
+                    key_index: out.get("key_index").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok()),
                 });
             }
         }
@@ -1989,26 +1992,26 @@ pub(crate) fn chain_chip(chain: Option<(&str, Option<u64>, Option<u64>)>, config
         Some(("behind" | "unknown", _, _)) if coming && configured && !searching => (
             tr("NEW BLOCK", "НОВЫЙ БЛОК"),
             true,
-            tr("A new block is being added: a few seconds. Payments can be prepared and signed as usual.", "Добавляется новый блок: несколько секунд. Платежи можно готовить и подписывать как обычно.").into(),
+            tr("a new block is being added", "добавляется новый блок").into(),
         ),
         Some(("at_tip", tip, _)) if searching => (
             tr("SEARCHING", "ИДЁТ ПОИСК"),
             false,
-            fill(tr("the chain is checked to block {} · your old money is still being looked for: the amount can grow, sending opens when the search ends", "Цепь проверена до блока {}. Баланс может вырасти. Отправка после поиска."), &[&block(tip)]),
+            fill(tr("block {} · looking for earlier money · sending after that", "блок {} · ищем прежние деньги · отправка после поиска"), &[&block(tip)]),
         ),
         Some(("at_tip", tip, _)) => (tr("VERIFIED", "ПРОВЕРЕНО"), true, fill(tr("Block {} confirmed by public nodes", "Блок {} подтверждён публичными нодами"), &[&block(tip)])),
         // behind, and the tip to catch up with is not chosen yet
         Some(("behind", tip, None)) => (
             tr("CATCHING UP", "ДОГОНЯЕТ"),
             false,
-            fill(tr("the wallet is at block {} · the tip is not chosen yet: waiting for the network check and public nodes. Sending opens at the tip", "кошелёк на блоке {} · вершина ещё не выбрана: ждём проверку сети и публичные ноды. Отправка откроется на вершине"), &[&block(tip)]),
+            fill(tr("block {} · waiting for the tip", "блок {} · ждём вершину"), &[&block(tip)]),
         ),
         Some(("behind", tip, Some(selected))) => (
             tr("CATCHING UP", "ДОГОНЯЕТ"),
             false,
-            fill(tr("the wallet is at block {} of {} · {} to go. Sending opens at the tip", "кошелёк на блоке {} из {} · осталось {}. Отправка откроется на вершине"), &[&block(tip), &selected.to_string(), &selected.saturating_sub(tip.unwrap_or(0)).to_string()]),
+            fill(tr("block {} of {} · {} to go", "блок {} из {} · осталось {}"), &[&block(tip), &selected.to_string(), &selected.saturating_sub(tip.unwrap_or(0)).to_string()]),
         ),
-        Some(_) if !configured => (tr("NO CHAIN", "НЕТ ЦЕПИ"), false, tr("the part that checks the network is missing: nothing is known about the chain", "нет части программы, которая проверяет сеть: о цепи ничего не известно").into()),
+        Some(_) if !configured => (tr("NO CHAIN", "НЕТ ЦЕПИ"), false, tr("the network checker is missing", "нет проверки сети").into()),
         Some(_) => (tr("CHECKING", "ПРОВЕРЯЕТСЯ"), false, tr("the chain is still being checked", "цепь ещё проверяется").into()),
         None => (tr("NO DATA", "НЕТ ДАННЫХ"), false, tr("the wallet said nothing about the chain", "кошелёк не ответил о цепи").into()),
     }
@@ -2434,6 +2437,7 @@ fn show_outputs(app: &App) {
                 held: o.state == "reserved",
                 kept: o.kept,
                 picked: f.picked.contains(&o.commit),
+                key: o.key_index.map(|n| n.to_string()).unwrap_or_default().into(),
                 account: match o.main_account {
                     None => 0,
                     Some(true) => 1,
@@ -6705,6 +6709,7 @@ fn new_password_minimum() -> &'static str {
 
 fn wipe_words(app: &App) {
     app.set_words(model(Vec::new()));
+    app.set_words_line(SharedString::new());
     with(|f| {
         f.phrase.zeroize();
         f.backup_password.zeroize();
@@ -6731,6 +6736,8 @@ fn show_backup(app: &App, words: Zeroizing<String>, password: Zeroizing<String>)
         return;
     }
     let ask = three_of(shown.len());
+    // 0.5.2B-ref: "Copy the words" on the page of a new wallet too
+    app.set_words_line(shown.iter().map(|w| w.as_str()).collect::<Vec<_>>().join(" ").into());
     app.set_words(model(shown));
     app.set_ask(model(ask.iter().map(|n| i32::try_from(*n).unwrap_or(1)).collect()));
     with(|f| {
@@ -6858,6 +6865,8 @@ fn wire_create(app: &App) {
         if app.get_page() != 2 || app.get_busy() { return; }
         if app.get_create_step() == 1 {
             app.set_flow_error(SharedString::new());
+            // the words leave the window with their page
+            app.set_words_line(SharedString::new());
             app.set_create_step(2);
             return;
         }
@@ -7960,7 +7969,7 @@ mod chip_tests {
         let app = App::new()?;
         wire_more(&app);
         let marked = |commit: &str| OutRow {
-            commit: commit.into(), value: 1, height: 1, state: "spendable".into(), kept: true, main_account: None,
+            commit: commit.into(), value: 1, height: 1, state: "spendable".into(), kept: true, main_account: None, key_index: None,
         };
         let first = marked("aa");
         let second = marked("bb");
@@ -8008,7 +8017,7 @@ mod chip_tests {
         wire_more(&app);
         with(|f| {
             f.outputs = vec![OutRow {
-                commit: "aa".into(), value: 1, height: 1, state: "spendable".into(), kept: false, main_account: None,
+                commit: "aa".into(), value: 1, height: 1, state: "spendable".into(), kept: false, main_account: None, key_index: None,
             }];
             f.picked.clear();
         });
@@ -8035,7 +8044,7 @@ mod chip_tests {
         // O51: what the owner marked is said first
         assert_eq!(held_line(1_000_000_000, 0, 5_000_000_000), "5.00 GRIN marked “not to be spent” · 1.00 GRIN held by a payment under way");
         // O51, K195: the choice for a payment, as the wallet is asked
-        let out = |commit: &str, state: &str, kept: bool| OutRow { commit: commit.into(), value: 1, height: 1, state: state.into(), kept, main_account: None };
+        let out = |commit: &str, state: &str, kept: bool| OutRow { commit: commit.into(), value: 1, height: 1, state: state.into(), kept, main_account: None, key_index: None };
         let outs = [out("aa", "spendable", false), out("bb", "spendable", true), out("cc", "reserved", false)];
         let pick = |names: &[&str]| names.iter().map(|n| (*n).to_string()).collect::<std::collections::BTreeSet<String>>();
         assert_eq!(chosen_params(&outs, &pick(&[]), true), Ok(None), "nothing chosen: the wallet chooses");
@@ -8137,7 +8146,7 @@ mod chip_tests {
 
         let (chip, good, line) = chain_chip(Some(("behind", Some(100), Some(101))), true, false, true);
         assert_eq!((chip, good), ("NEW BLOCK", true));
-        assert!(line.contains("Payments can be prepared and signed as usual"), "{line}");
+        assert!(line.contains("a new block is being added"), "{line}");
         assert_eq!(chain_chip(Some(("unknown", Some(100), None)), true, false, true).0, "NEW BLOCK");
         // the tip is the tip; a search for old money still closes sending and says so
         assert_eq!(chain_chip(Some(("at_tip", Some(101), Some(101))), true, false, true).0, "VERIFIED");
@@ -8247,10 +8256,10 @@ mod chip_tests {
         assert!(line.contains("4120636") && line.contains("confirmed by public nodes"));
         let (chip, good, line) = chain_chip(Some(("at_tip", Some(4_120_636), Some(4_120_636))), true, true, false);
         assert_eq!((chip, good), ("SEARCHING", false));
-        assert!(line.contains("4120636") && line.contains("sending opens when the search ends"));
+        assert!(line.contains("4120636") && line.contains("looking for earlier money"));
         let (chip, good, line) = chain_chip(Some(("behind", Some(4_120_636), None)), true, true, false);
         assert_eq!((chip, good), ("CATCHING UP", false));
-        assert!(line.contains("block 4120636") && line.contains("the tip is not chosen yet") && !line.contains("—"));
+        assert!(line.contains("block 4120636") && line.contains("waiting for the tip") && !line.contains("—"));
         let (chip, good, line) = chain_chip(Some(("behind", Some(4_118_023), Some(4_120_705))), true, false, false);
         assert_eq!((chip, good), ("CATCHING UP", false));
         assert!(line.contains("4118023 of 4120705") && line.contains("2682 to go"));

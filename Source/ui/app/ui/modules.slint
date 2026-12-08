@@ -3,7 +3,7 @@
 // of its own on a computer is the board alone; it opens from the board's tab
 // beside the chat and from anything that opens the board (a listing, a reply).
 import { Theme, Device, Settings } from "theme.slint";
-import { Btn, Card, Segment } from "parts.slint";
+import { Btn, Card, Segment, Muted } from "parts.slint";
 import { Marketplace, BoardPanel, SwapsPanel, BoardCompose, BoardListingSheet, BoardThread, BoardActionConfirmation, GlauxOfferConfirmation, ModuleConsent } from "marketplace.slint";
 import { ExchangePanel } from "exchange.slint";
 
@@ -64,6 +64,17 @@ export component ModulesWindow inherits Rectangle {
             Rectangle { horizontal-stretch: 1; }
         }
     }
+    // 0.5.2B-ref: the board has not answered yet (the message service is still
+    // connecting): the window says so instead of standing empty
+    if root.apart && !Marketplace.board-available && !(Theme.flow && Marketplace.modules-view == 2 && Marketplace.exchange-available): VerticalLayout {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        padding: 24px;
+        alignment: center;
+        Muted { text: @tr("The board is not reachable yet: it needs the message service (Nostr). It opens here by itself once that is connected."); wrap: word-wrap; horizontal-alignment: center; }
+    }
     if !root.apart: TouchArea { clicked => { Marketplace.modules-open = false; } }
     if !root.apart: modules-card := Card {
         width: min(1180px, root.width - (Device.phone ? 0px : 24px));
@@ -98,6 +109,12 @@ export component ModulesWindow inherits Rectangle {
                     horizontal-stretch: 0;
                     clicked => { Marketplace.modules-open = false; }
                 }
+            }
+            // 0.5.2B-ref: nothing to show yet: say why, and keep the Close button its own size
+            if Marketplace.modules-shown < 1: VerticalLayout {
+                vertical-stretch: 1;
+                alignment: center;
+                Muted { text: @tr("The board is not reachable yet: it needs the message service (Nostr). It opens here by itself once that is connected."); wrap: word-wrap; horizontal-alignment: center; }
             }
             if Marketplace.modules-shown == 1: BoardPanel {
                 vertical-stretch: 1;
