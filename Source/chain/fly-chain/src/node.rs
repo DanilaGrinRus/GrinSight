@@ -73,6 +73,9 @@ const PING_EVERY: Duration = Duration::from_secs(10);
 const SILENT_AFTER: Duration = Duration::from_secs(60);
 /// The same on the network of automated tests, so that its tests wait less.
 const SILENT_AFTER_TEST_NET: Duration = Duration::from_secs(25);
+/// A gap between two looks at the connections that means this program was
+/// not running in between, in milliseconds.
+const STOOD_STILL_MS: u64 = 5_000;
 const RETRY_FIRST: Duration = Duration::from_secs(5);
 const RETRY_MAX: Duration = Duration::from_secs(300);
 const TICK: Duration = Duration::from_millis(200);
@@ -508,6 +511,8 @@ struct Node {
     preview_worker: Option<thread::JoinHandle<()>>,
     waypoint: WaypointState,
     fork_probe: Option<(SocketAddr, ForkProbe)>,
+    /// When the connections were last looked over (`adapter::heard_clock`).
+    house_kept: u64,
     recovery: Option<(SocketAddr, u64)>,
     switched_from: Option<(SocketAddr, u64)>,
     switch_retry: Option<(SocketAddr, Instant, Duration)>,
@@ -1011,6 +1016,8 @@ impl Node {
             }
             Event::Connected { addr, peer, ticket, heard } => {
                 let now = Instant::now();
+                // the time the handshake took is not silence
+                heard.store(crate::adapter::heard_clock(), Ordering::Relaxed);
                 match peer {
                     Ok(peer) => {
                         let (work, height) = (peer.info.total_difficulty().to_num(), peer.info.height());
@@ -2014,6 +2021,16 @@ impl Node {
         let quiet = if cfg!(feature = "test-net") && self.chain.net() == Net::Automated { SILENT_AFTER_TEST_NET } else { SILENT_AFTER };
         let quiet = u64::try_from(quiet.as_millis()).unwrap_or(u64::MAX);
         let heard_now = crate::adapter::heard_clock();
+        // this program itself stood still - the device slept, or a long
+        // piece of work kept it from sending its pings: that is not the
+        // nodes' silence, and they are given their time anew
+        if heard_now.saturating_sub(self.house_kept) >= STOOD_STILL_MS {
+            for link in &self.links {
+                link.heard.store(heard_now, Ordering::Relaxed);
+            }
+        }
+        self.house_kept = heard_now;
+        // anything a node sent counts (`Adapter::hear`), not only its pings
         let silent: Vec<SocketAddr> = self.links.iter()
             .filter(|l| heard_now.saturating_sub(l.heard.load(Ordering::Relaxed)) >= quiet)
             .map(|l| l.addr)
@@ -2736,6 +2753,7 @@ fn run_generation(
         preview_worker: None,
         waypoint,
         fork_probe: None,
+        house_kept: crate::adapter::heard_clock(),
         recovery: None,
         switched_from: None,
         switch_retry: None,

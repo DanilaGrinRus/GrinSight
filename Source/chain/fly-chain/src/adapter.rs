@@ -241,7 +241,7 @@ pub struct Adapter {
     tip: Arc<OurTip>,
     waiting: Arc<AtomicUsize>,
     watch: Arc<Mutex<Watch>>,
-    /// When the node of this connection last answered a ping or sent one.
+    /// When the node of this connection last sent anything that was read.
     pub(crate) heard: Arc<AtomicU64>,
 }
 
@@ -311,6 +311,11 @@ impl Adapter {
     }
     /// Pass an event on. A full queue drops it: a peer that floods is not
     /// allowed to fill the memory, and whatever was dropped is asked for again.
+    /// Anything a node sends - a ping, its answer, a header, a piece -
+    /// says it is there.
+    fn hear(&self) {
+        self.heard.store(heard_clock(), Ordering::Relaxed);
+    }
     fn tell(&self, event: Event) {
         let _ = self.events.try_send(event);
     }
@@ -328,6 +333,7 @@ impl ChainAdapter for Adapter {
         Ok(self.tip.height.load(Ordering::Relaxed))
     }
     fn transaction_received(&self, tx: core::Transaction, stem: bool) -> Result<bool, chain::Error> {
+        self.hear();
         // A transaction a node passes on is in its pool. Only one that
         // holds a kernel of the wallet's own is of any interest here; a
         // stem transaction is somebody's on its way and says nothing.
@@ -369,9 +375,11 @@ impl ChainAdapter for Adapter {
         answer.recv_timeout(std::time::Duration::from_secs(2)).ok()?
     }
     fn tx_kernel_received(&self, _: Hash, _: &PeerInfo) -> Result<bool, chain::Error> {
+        self.hear();
         Ok(true)
     }
     fn block_received(&self, block: core::Block, peer: &PeerInfo, _: chain::Options) -> Result<bool, chain::Error> {
+        self.hear();
         self.count_payload(&block, peer.version);
         // its header first, as news about the chain; then the block itself,
         // unless too much is waiting already
@@ -390,6 +398,7 @@ impl ChainAdapter for Adapter {
         Ok(true)
     }
     fn compact_block_received(&self, block: core::CompactBlock, peer: &PeerInfo) -> Result<bool, chain::Error> {
+        self.hear();
         self.count_payload(&block, peer.version);
         if self.bulk_only { return Ok(true); }
         self.tell(Event::Headers {
@@ -399,6 +408,7 @@ impl ChainAdapter for Adapter {
         Ok(true)
     }
     fn header_received(&self, header: core::BlockHeader, peer: &PeerInfo) -> Result<bool, chain::Error> {
+        self.hear();
         self.count_payload(&header, peer.version);
         if self.bulk_only { return Ok(true); }
         self.tell(Event::Headers {
@@ -408,6 +418,7 @@ impl ChainAdapter for Adapter {
         Ok(true)
     }
     fn headers_received(&self, headers: &[core::BlockHeader], peer: &PeerInfo) -> Result<bool, chain::Error> {
+        self.hear();
         for header in headers { self.count_payload(header, peer.version); }
         if let Some((_, ticket, _)) = &self.connection {
             self.tell(Event::HeaderReply {
@@ -462,11 +473,13 @@ impl ChainAdapter for Adapter {
         not_served()
     }
     fn receive_bitmap_segment(&self, block: Hash, output_root: Hash, segment: Segment<BitmapChunk>, peer: &PeerInfo) -> Result<bool, chain::Error> {
+        self.hear();
         self.count_payload(&segment, peer.version);
         self.tell_segment(peer, block, Arrived::Bitmap { output_root, segment });
         Ok(true)
     }
     fn receive_output_segment(&self, block: Hash, _bitmap_root: Hash, segment: Segment<OutputIdentifier>, peer: &PeerInfo) -> Result<bool, chain::Error> {
+        self.hear();
         self.count_payload(&segment, peer.version);
         // the root of the bitmap the peer names is not used: the bitmap
         // collected here has its own, bound to the header
@@ -474,11 +487,13 @@ impl ChainAdapter for Adapter {
         Ok(true)
     }
     fn receive_rangeproof_segment(&self, block: Hash, segment: Segment<RangeProof>, peer: &PeerInfo) -> Result<bool, chain::Error> {
+        self.hear();
         self.count_payload(&segment, peer.version);
         self.tell_segment(peer, block, Arrived::Rangeproof(segment));
         Ok(true)
     }
     fn receive_kernel_segment(&self, block: Hash, segment: Segment<TxKernel>, peer: &PeerInfo) -> Result<bool, chain::Error> {
+        self.hear();
         self.count_payload(&segment, peer.version);
         self.tell_segment(peer, block, Arrived::Kernel(segment));
         Ok(true)
@@ -493,6 +508,7 @@ impl NetAdapter for Adapter {
         Vec::new()
     }
     fn peer_addrs_received(&self, addrs: Vec<PeerAddr>) {
+        self.hear();
         if self.bulk_only { return; }
         let Some((from,ticket,local_fixture)) = &self.connection else { return };
         if ticket.swap(false, Ordering::AcqRel) {
@@ -501,8 +517,7 @@ impl NetAdapter for Adapter {
         }
     }
     fn peer_difficulty(&self, addr: PeerAddr, work: Difficulty, height: u64) {
-        // a ping or the answer to one: the node is there
-        self.heard.store(heard_clock(), Ordering::Relaxed);
+        self.hear();
         if self.bulk_only { return; }
         self.tell(Event::Seen {
             from: addr.0,
