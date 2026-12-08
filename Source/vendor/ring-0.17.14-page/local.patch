@@ -1,0 +1,15 @@
+diff -ruN a2/ring-0.17.14-page/src/rand.rs b2/ring-0.17.14-page/src/rand.rs
+--- a2/ring-0.17.14-page/src/rand.rs
++++ b2/ring-0.17.14-page/src/rand.rs
+@@ -155,6 +155,11 @@
+         target_arch = "wasm32",
+         any(
+             target_os = "wasi",
++            // GrinSight: the web wallet's module (wasm32-unknown-emscripten).
++            // There `getrandom` asks the browser (crypto.getRandomValues)
++            // through the module's C library; this copy differs from
++            // ring 0.17.14 in this line alone.
++            target_os = "emscripten",
+             all(target_os = "unknown", feature = "wasm32_unknown_unknown_js")
+         )
+     ),
