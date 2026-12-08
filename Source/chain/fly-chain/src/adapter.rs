@@ -72,6 +72,8 @@ pub enum Event {
         peer: Result<Arc<grin_p2p::Peer>, String>,
         /// Reply permission for address discovery on this connection.
         ticket: Arc<AtomicBool>,
+        /// When the node last answered on this connection (see [`heard_clock`]).
+        heard: Arc<AtomicU64>,
     },
     /// Addresses supplied in reply to our request on one specific connection.
     Advertised {
@@ -239,6 +241,15 @@ pub struct Adapter {
     tip: Arc<OurTip>,
     waiting: Arc<AtomicUsize>,
     watch: Arc<Mutex<Watch>>,
+    /// When the node of this connection last answered a ping or sent one.
+    pub(crate) heard: Arc<AtomicU64>,
+}
+
+/// Milliseconds since this process first asked: the clock of `heard`.
+pub(crate) fn heard_clock() -> u64 {
+    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    let start = *START.get_or_init(std::time::Instant::now);
+    u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX)
 }
 
 /// What the wallet's own transactions need of the network code, kept by
@@ -259,7 +270,7 @@ impl Adapter {
     /// `waiting` counts the segments in the queue: whoever takes one out
     /// counts it down.
     pub fn new(net: Net, events: SyncSender<Event>, tip: Arc<OurTip>, waiting: Arc<AtomicUsize>, watch: Arc<Mutex<Watch>>) -> Adapter {
-        Adapter { net, events, tip, waiting, watch, connection: None, bulk_only: false }
+        Adapter { net, events, tip, waiting, watch, connection: None, bulk_only: false, heard: Arc::new(AtomicU64::new(0)) }
     }
     fn count_payload<T: grin_core::ser::Writeable>(&self, value: &T, version: grin_core::ser::ProtocolVersion) {
         if self.tip.sync_samples_done.load(Ordering::Relaxed) {
@@ -280,7 +291,8 @@ impl Adapter {
         }
     }
     pub(crate) fn connection(&self, addr: SocketAddr, ticket: Arc<AtomicBool>, bulk_only: bool, local_fixture: bool) -> Adapter {
-        Adapter { connection: Some((addr,ticket,local_fixture)), bulk_only, ..self.clone() }
+        let heard = Arc::new(AtomicU64::new(heard_clock()));
+        Adapter { connection: Some((addr,ticket,local_fixture)), bulk_only, heard, ..self.clone() }
     }
     /// Pass a segment on, unless too many are waiting already: then it is
     /// dropped, and asked for again when its time is up.
@@ -489,6 +501,8 @@ impl NetAdapter for Adapter {
         }
     }
     fn peer_difficulty(&self, addr: PeerAddr, work: Difficulty, height: u64) {
+        // a ping or the answer to one: the node is there
+        self.heard.store(heard_clock(), Ordering::Relaxed);
         if self.bulk_only { return; }
         self.tell(Event::Seen {
             from: addr.0,

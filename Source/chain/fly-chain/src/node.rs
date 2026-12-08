@@ -30,7 +30,7 @@ use grin_p2p::handshake::Handshake;
 use grin_p2p::{Capabilities, Peer, PeerAddr};
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -67,6 +67,12 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 /// does not say which piece is the last.
 const REPLY_IDLE: Duration = Duration::from_secs(2);
 const PING_EVERY: Duration = Duration::from_secs(10);
+/// A connection over which the node has said nothing for this long - not
+/// even an answer to the pings sent every `PING_EVERY` - is left, whatever
+/// stopped it, and another node is taken.
+const SILENT_AFTER: Duration = Duration::from_secs(60);
+/// The same on the network of automated tests, so that its tests wait less.
+const SILENT_AFTER_TEST_NET: Duration = Duration::from_secs(25);
 const RETRY_FIRST: Duration = Duration::from_secs(5);
 const RETRY_MAX: Duration = Duration::from_secs(300);
 const TICK: Duration = Duration::from_millis(200);
@@ -414,6 +420,8 @@ struct Link {
     work: u64,
     height: u64,
     last_ping: Instant,
+    /// When the node last answered on this connection (`adapter::heard_clock`).
+    heard: Arc<AtomicU64>,
     detached: u32,
     /// Not asked before this moment.
     rest_until: Instant,
@@ -975,6 +983,7 @@ impl Node {
         let ticket = Arc::new(AtomicBool::new(false));
         let local_fixture = cfg!(feature = "test-net") && self.chain.net() == Net::Automated;
         let adapter = Arc::new(self.adapter.connection(addr, ticket.clone(), bulk_only, local_fixture));
+        let heard = adapter.heard.clone();
         let (events, handshake) = (self.events.clone(), self.handshake.clone());
         let route = self.route.clone();
         let work = self.our_work().max(1);
@@ -988,7 +997,7 @@ impl Node {
                         .map(Arc::new)
                         .map_err(|e| handshake_error(&e).to_string())
                 });
-            let _ = events.send(Event::Connected { addr, peer, ticket });
+            let _ = events.send(Event::Connected { addr, peer, ticket, heard });
         });
         if let Some(c) = self.candidate(addr) {
             c.state = if spawned.is_ok() { Try::Pending } else { Try::Idle };
@@ -1000,7 +1009,7 @@ impl Node {
             Event::Resolved { origin, addrs } => {
                 self.discovery.answered(&origin, addrs, &mut self.candidates, Instant::now());
             }
-            Event::Connected { addr, peer, ticket } => {
+            Event::Connected { addr, peer, ticket, heard } => {
                 let now = Instant::now();
                 match peer {
                     Ok(peer) => {
@@ -1023,6 +1032,7 @@ impl Node {
                             work,
                             height,
                             last_ping: now,
+                            heard,
                             detached: 0,
                             rest_until: now,
                             fruitless: 0,
@@ -1999,6 +2009,17 @@ impl Node {
         let gone: Vec<SocketAddr> = self.links.iter().filter(|l| !l.peer.is_connected()).map(|l| l.addr).collect();
         for addr in gone {
             self.leave(addr, false, "the connection ended");
+        }
+        // connections that stay open and say nothing, not even to a ping
+        let quiet = if cfg!(feature = "test-net") && self.chain.net() == Net::Automated { SILENT_AFTER_TEST_NET } else { SILENT_AFTER };
+        let quiet = u64::try_from(quiet.as_millis()).unwrap_or(u64::MAX);
+        let heard_now = crate::adapter::heard_clock();
+        let silent: Vec<SocketAddr> = self.links.iter()
+            .filter(|l| heard_now.saturating_sub(l.heard.load(Ordering::Relaxed)) >= quiet)
+            .map(|l| l.addr)
+            .collect();
+        for addr in silent {
+            self.leave(addr, false, "the node has said nothing for too long");
         }
         self.discover(now);
         // the request that is out: answered in full, or not at all
