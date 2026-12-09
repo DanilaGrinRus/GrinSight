@@ -1,9 +1,10 @@
 # GrinSight v0.2: build and test the payment core and the chain process on Windows.
-# Run from any folder:  powershell -ExecutionPolicy Bypass -File C:\DHW\GrinFlySight\core-v0.2\run-windows-tests.ps1
+# Run from any folder:  powershell -ExecutionPolicy Bypass -File C:\DHW\GrinSight\repo\Source\scripts\live\run-windows-tests.ps1
 # Writes one log next to this script. Changes nothing outside C:\DHW\GrinFlySight\core-v0.2; temporary files go to target\test-tmp
 # (one probe file is created and removed in the shell's own TEMP).
 $ErrorActionPreference = 'Continue'
-$root = Split-Path -Parent $MyInvocation.MyCommand.Path
+# the script lives in Source\scripts\live: the root is Source, two folders up
+$root = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path))
 $stamp = Get-Date -Format 'yyyyMMdd-HHmm'
 $log = Join-Path $root "windows-tests-$stamp.log"
 $env:CARGO_TARGET_DIR = Join-Path $root 'target'

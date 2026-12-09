@@ -1,10 +1,11 @@
 # GrinSight: the Tor process for payments to an address answers itself through the Tor network.
 # THIS ONE USES THE NETWORK: it brings up Tor, announces an onion service of a key made for this run
 # (no wallet, no funds) and posts one request to it. Run from any folder:
-#   powershell -ExecutionPolicy Bypass -File C:\DHW\GrinFlySight\core-v0.2\run-live-onion-test.ps1
+#   powershell -ExecutionPolicy Bypass -File C:\DHW\GrinSight\repo\Source\scripts\live\run-live-onion-test.ps1
 # Builds offline from vendor-crates. Writes one log next to this script.
 $ErrorActionPreference = 'Continue'
-$root = Split-Path -Parent $MyInvocation.MyCommand.Path
+# the script lives in Source\scripts\live: the root is Source, two folders up
+$root = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path))
 $stamp = Get-Date -Format 'yyyyMMdd-HHmm'
 $log = Join-Path $root "live-onion-test-$stamp.log"
 $env:CARGO_TARGET_DIR = Join-Path $root 'target'

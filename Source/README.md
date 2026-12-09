@@ -2,7 +2,7 @@
 
 Версия этой рабочей копии указана в `APP_VERSION` в [коде интерфейса](ui/app/src/lib.rs). Актуальные спецификации платежей и интерфейса находятся в [docs](docs), проектные решения — в [Documents](../Documents).
 
-Проверки на Windows запускают `run-windows-tests.ps1` и `run-transport-tests.ps1`. Сборочные команды платформ находятся в `build-windows-release.ps1`, `build-linux.sh`, `build-android.ps1` и `build-macos.sh`.
+Проверки на Windows запускают `scripts/live/run-windows-tests.ps1` и `scripts/live/run-transport-tests.ps1`. Все прогоны на живых сетях (`run-live-*.ps1`) лежат там же, в `scripts/live/`; сборочные скрипты остаются в корне `Source`. Сборочные команды платформ находятся в `build-windows-release.ps1`, `build-linux.sh`, `build-android.ps1` и `build-macos.sh`.
 
 Сборка Android UI ищет локальные архивы Skia для arm64 и x86_64 в `C:\DHW\.toolchain\android-skia\0.157.0`. Корень кэша можно задать через `-SkiaCacheDirectory` или `GRINSIGHT_ANDROID_SKIA_CACHE`. Имена и контрольные суммы закреплены в [скрипте подготовки Skia](stage-android-skia.ps1). Проверка обоих архивов проходит до компиляции. Для шага упаковки отдельно проверяется Tor Expert Bundle.
 

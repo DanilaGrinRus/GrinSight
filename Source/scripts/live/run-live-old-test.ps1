@@ -7,10 +7,10 @@
 # No wallet, no keys, no funds are involved, and nothing is sent to the chain. Nothing of what is read is
 # kept on disk. The starting points are DEVELOPMENT points: nobody vouches for them.
 #
-# Run from any folder:   powershell -ExecutionPolicy Bypass -File C:\DHW\GrinFlySight\core-v0.2\run-live-old-test.ps1
+# Run from any folder:   powershell -ExecutionPolicy Bypass -File C:\DHW\GrinSight\repo\Source\scripts\live\run-live-old-test.ps1
 #                        (Mainnet only: the smaller download)
-# The test network:      ... -File C:\DHW\GrinFlySight\core-v0.2\run-live-old-test.ps1 -Network test
-# Nodes of your own:     ... -File C:\DHW\GrinFlySight\core-v0.2\run-live-old-test.ps1 -Network main -Peer 192.168.1.5:3414,10.0.0.7:3414
+# The test network:      ... -File C:\DHW\GrinSight\repo\Source\scripts\live\run-live-old-test.ps1 -Network test
+# Nodes of your own:     ... -File C:\DHW\GrinSight\repo\Source\scripts\live\run-live-old-test.ps1 -Network main -Peer 192.168.1.5:3414,10.0.0.7:3414
 #                        With -Peer ONLY the named nodes are used: the seed names of the network are not asked.
 # From an empty disk:    ... -Fresh    Headers, state and blocks are fetched anew into a directory of this run
 #                        (target\live-fresh\...), so that every stage is measured; target\live-headers is
@@ -22,7 +22,8 @@ param([ValidateSet('both', 'test', 'main')][string]$Network = 'main', [string[]]
 $ErrorActionPreference = 'Continue'
 # started with -File, PowerShell hands "a,b" over as one text: take it apart
 $Peer = @($Peer | ForEach-Object { "$_" -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
-$root = Split-Path -Parent $MyInvocation.MyCommand.Path
+# the script lives in Source\scripts\live: the root is Source, two folders up
+$root = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path))
 $stamp = Get-Date -Format 'yyyyMMdd-HHmm'
 $log = Join-Path $root "live-old-test-$stamp.log"
 $env:CARGO_TARGET_DIR = Join-Path $root 'target'

@@ -21,7 +21,7 @@
 # give that height.
 #
 # Run from any folder:
-#   powershell -ExecutionPolicy Bypass -File C:\DHW\GrinFlySight\core-v0.2\run-live-segments-test.ps1
+#   powershell -ExecutionPolicy Bypass -File C:\DHW\GrinSight\repo\Source\scripts\live\run-live-segments-test.ps1
 # The test network:  ... -Network test        (it can run while another live test is going on the main
 #                    network, and the other way round: the two networks have different nodes)
 # Nodes of your own: ... -Peer 34.29.132.45:3414
@@ -32,7 +32,8 @@ param([ValidateSet('test', 'main')][string]$Network = 'main', [string[]]$Peer = 
 $ErrorActionPreference = 'Continue'
 # started with -File, PowerShell hands "a,b" over as one text: take it apart
 $Peer = @($Peer | ForEach-Object { "$_" -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
-$root = Split-Path -Parent $MyInvocation.MyCommand.Path
+# the script lives in Source\scripts\live: the root is Source, two folders up
+$root = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path))
 $stamp = Get-Date -Format 'yyyyMMdd-HHmm'
 $log = Join-Path $root "live-segments-test-$stamp.log"
 $env:CARGO_TARGET_DIR = Join-Path $root 'target-proofs'

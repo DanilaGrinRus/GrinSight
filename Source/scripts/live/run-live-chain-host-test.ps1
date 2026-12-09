@@ -4,13 +4,14 @@
 # collects the state and applies the blocks; the wallet - a throw-away profile created for this run, with
 # nothing in it - follows the chain block by block to the tip. No funds are involved, nothing is sent.
 #
-# Run from any folder:  powershell -ExecutionPolicy Bypass -File C:\DHW\GrinFlySight\core-v0.2\run-live-chain-host-test.ps1
+# Run from any folder:  powershell -ExecutionPolicy Bypass -File C:\DHW\GrinSight\repo\Source\scripts\live\run-live-chain-host-test.ps1
 # Builds the chain program first. Uses the vendored crates; downloads nothing. Writes one log next to this
 # script. If target\live-headers\test holds the files of an earlier live run (headers, state, blocks), a
 # copy of them is put into the chain process's own directory inside the throw-away profile: the program
 # trusts none of them and checks each again, and it saves some ten minutes of downloading.
 $ErrorActionPreference = 'Continue'
-$root = Split-Path -Parent $MyInvocation.MyCommand.Path
+# the script lives in Source\scripts\live: the root is Source, two folders up
+$root = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path))
 $stamp = Get-Date -Format 'yyyyMMdd-HHmm'
 $log = Join-Path $root "live-chain-host-test-$stamp.log"
 $env:CARGO_TARGET_DIR = Join-Path $root 'target'

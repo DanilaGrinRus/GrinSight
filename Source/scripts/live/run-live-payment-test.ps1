@@ -17,7 +17,7 @@
 # ordinary Grin peer: those nodes see this computer's address. The transaction itself goes through Tor: the
 # node it is given to sees a Tor exit, not this computer. Tor keeps its state in the chain directory (tor\).
 #
-# Run from any folder:   powershell -ExecutionPolicy Bypass -File C:\DHW\GrinFlySight\core-v0.2\run-live-payment-test.ps1 -Network test
+# Run from any folder:   powershell -ExecutionPolicy Bypass -File C:\DHW\GrinSight\repo\Source\scripts\live\run-live-payment-test.ps1 -Network test
 # Another amount:        ... -Amount 250000000     (in nanogrin; 100000000 - a tenth of a grin - by default)
 # Nodes of your own:     ... -Peer 192.168.1.5:13414
 # As the product runs:   ... -Release  (the wallet process built optimized; the first build takes a few minutes)
@@ -31,7 +31,8 @@ param([Parameter(Mandatory = $true)][ValidateSet('test', 'main')][string]$Networ
 $ErrorActionPreference = 'Continue'
 # started with -File, PowerShell hands "a,b" over as one text: take it apart
 $Peer = @($Peer | ForEach-Object { "$_" -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
-$root = Split-Path -Parent $MyInvocation.MyCommand.Path
+# the script lives in Source\scripts\live: the root is Source, two folders up
+$root = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path))
 $stamp = Get-Date -Format 'yyyyMMdd-HHmm'
 $log = Join-Path $root "live-payment-test-$stamp.log"
 $env:CARGO_TARGET_DIR = Join-Path $root 'target'

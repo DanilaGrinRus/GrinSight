@@ -20,9 +20,9 @@
 # In the data directory, tips.state keeps the number of the last asking, the confirmed time and unsettled
 # claims between runs.
 #
-# Run from any folder:   powershell -ExecutionPolicy Bypass -File C:\DHW\GrinFlySight\core-v0.2\run-live-select-test.ps1
-# One network only:      ... -File C:\DHW\GrinFlySight\core-v0.2\run-live-select-test.ps1 -Network main      (or test)
-# A node of your own:    ... -File C:\DHW\GrinFlySight\core-v0.2\run-live-select-test.ps1 -Network test -Peer 192.168.1.5:13414
+# Run from any folder:   powershell -ExecutionPolicy Bypass -File C:\DHW\GrinSight\repo\Source\scripts\live\run-live-select-test.ps1
+# One network only:      ... -File C:\DHW\GrinSight\repo\Source\scripts\live\run-live-select-test.ps1 -Network main      (or test)
+# A node of your own:    ... -File C:\DHW\GrinSight\repo\Source\scripts\live\run-live-select-test.ps1 -Network test -Peer 192.168.1.5:13414
 #                        (with one node only, the sign "nodes of fewer than three networks" is up: every new
 #                        tip is then asked about, which is what the program should do)
 # Builds the program first (a few minutes if it was not built before). Uses the vendored crates; downloads
@@ -30,7 +30,8 @@
 # same directory the other live tests use), so what they collected is not fetched again.
 param([ValidateSet('both', 'test', 'main')][string]$Network = 'both', [string[]]$Peer = @(), [int]$Seconds = 1800)
 $ErrorActionPreference = 'Continue'
-$root = Split-Path -Parent $MyInvocation.MyCommand.Path
+# the script lives in Source\scripts\live: the root is Source, two folders up
+$root = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path))
 $stamp = Get-Date -Format 'yyyyMMdd-HHmm'
 $log = Join-Path $root "live-select-test-$stamp.log"
 $env:CARGO_TARGET_DIR = Join-Path $root 'target'

@@ -1,10 +1,11 @@
 # GrinSight: Tor comes up through bridges (obfs4, then Snowflake) and a page comes back.
 # THIS ONE USES THE NETWORK and, the first time, DOWNLOADS the official Tor Expert Bundle
 # (see get-tor-bridge-programs.ps1). No wallet, no funds. Run from any folder:
-#   powershell -ExecutionPolicy Bypass -File C:\DHW\GrinFlySight\core-v0.2\run-live-bridges-test.ps1
+#   powershell -ExecutionPolicy Bypass -File C:\DHW\GrinSight\repo\Source\scripts\live\run-live-bridges-test.ps1
 # Builds offline from vendor-crates. Writes one log next to this script.
 $ErrorActionPreference = 'Continue'
-$root = Split-Path -Parent $MyInvocation.MyCommand.Path
+# the script lives in Source\scripts\live: the root is Source, two folders up
+$root = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path))
 $stamp = Get-Date -Format 'yyyyMMdd-HHmm'
 $log = Join-Path $root "live-bridges-test-$stamp.log"
 $env:CARGO_TARGET_DIR = Join-Path $root 'target'

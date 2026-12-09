@@ -4,15 +4,16 @@
 # No wallet, no keys, no funds are involved, and nothing is sent to the chain.
 # The starting points are DEVELOPMENT points: nobody vouches for them.
 #
-# Run from any folder:   powershell -ExecutionPolicy Bypass -File C:\DHW\GrinFlySight\core-v0.2\run-live-headers-test.ps1
-# One network only:      ... -File C:\DHW\GrinFlySight\core-v0.2\run-live-headers-test.ps1 -Network test      (or main)
-# A node of your own:    ... -File C:\DHW\GrinFlySight\core-v0.2\run-live-headers-test.ps1 -Network test -Peer 192.168.1.5:13414
+# Run from any folder:   powershell -ExecutionPolicy Bypass -File C:\DHW\GrinSight\repo\Source\scripts\live\run-live-headers-test.ps1
+# One network only:      ... -File C:\DHW\GrinSight\repo\Source\scripts\live\run-live-headers-test.ps1 -Network test      (or main)
+# A node of your own:    ... -File C:\DHW\GrinSight\repo\Source\scripts\live\run-live-headers-test.ps1 -Network test -Peer 192.168.1.5:13414
 # Builds the program first (a few minutes if it was not built before). Uses the vendored crates; downloads
 # nothing. Writes one log next to this script. The verified headers are kept in target\live-headers, so a
 # second run shows what a restart finds ("opened: kept=...").
 param([ValidateSet('both', 'test', 'main')][string]$Network = 'both', [string[]]$Peer = @(), [int]$Seconds = 600)
 $ErrorActionPreference = 'Continue'
-$root = Split-Path -Parent $MyInvocation.MyCommand.Path
+# the script lives in Source\scripts\live: the root is Source, two folders up
+$root = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path))
 $stamp = Get-Date -Format 'yyyyMMdd-HHmm'
 $log = Join-Path $root "live-headers-test-$stamp.log"
 $env:CARGO_TARGET_DIR = Join-Path $root 'target'

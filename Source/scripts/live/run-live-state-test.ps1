@@ -1,23 +1,25 @@
-# GrinSight v0.2: the chain process follows the real networks with BLOCKS, from the collected state to the tip.
+# GrinSight v0.2: the chain process collects the STATE of the real networks at the nodes' archive header.
 # THIS ONE USES THE NETWORK. It connects DIRECTLY (not through Tor) to public Grin nodes, as an ordinary
 # Grin peer: those nodes see this computer's address. It asks for block headers and for the segments of the
 # state (the bitmap of unspent outputs, the unspent outputs, the ends of two more trees): a few thousand
-# small requests on Mainnet - and then for every block from that state to the tip, some three thousand of
-# them. No wallet, no keys, no funds are involved, and nothing
+# small requests on Mainnet, some megabytes in all. No wallet, no keys, no funds are involved, and nothing
 # is sent to the chain. The starting points are DEVELOPMENT points: nobody vouches for them.
 #
-# Run from any folder:   powershell -ExecutionPolicy Bypass -File C:\DHW\GrinFlySight\core-v0.2\run-live-blocks-test.ps1
-# One network only:      ... -File C:\DHW\GrinFlySight\core-v0.2\run-live-blocks-test.ps1 -Network test      (or main)
-# A node of your own:    ... -File C:\DHW\GrinFlySight\core-v0.2\run-live-blocks-test.ps1 -Network test -Peer 192.168.1.5:13414
+# Run from any folder:   powershell -ExecutionPolicy Bypass -File C:\DHW\GrinSight\repo\Source\scripts\live\run-live-state-test.ps1
+# One network only:      ... -File C:\DHW\GrinSight\repo\Source\scripts\live\run-live-state-test.ps1 -Network test      (or main)
+# A node of your own:    ... -File C:\DHW\GrinSight\repo\Source\scripts\live\run-live-state-test.ps1 -Network test -Peer 192.168.1.5:13414
+# From an empty disk:    ... -Fresh    Headers and state are fetched anew into a directory of this run
+#                        (target\live-fresh\...), so that the collection is measured; target\live-headers is left as it is.
 # Builds the program first (a few minutes if it was not built before). Uses the vendored crates; downloads
-# nothing. Writes one log next to this script. Headers, state and blocks are kept in target\live-headers (the
-# same directory the other live tests use), so what they collected is not fetched again, and a second run
-# shows what a restart finds ("blocks: ... kept=...").
-param([ValidateSet('both', 'test', 'main')][string]$Network = 'both', [string[]]$Peer = @(), [int]$Seconds = 3600, [int]$RollAfter = 0)
+# nothing. Writes one log next to this script. Headers and state are kept in target\live-headers (the same
+# directory the header test uses), so a second run shows what a restart finds ("state: ... kept=...") and
+# goes on where the first one stopped.
+param([ValidateSet('both', 'test', 'main')][string]$Network = 'both', [string[]]$Peer = @(), [int]$Seconds = 1800, [switch]$Fresh)
 $ErrorActionPreference = 'Continue'
-$root = Split-Path -Parent $MyInvocation.MyCommand.Path
+# the script lives in Source\scripts\live: the root is Source, two folders up
+$root = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path))
 $stamp = Get-Date -Format 'yyyyMMdd-HHmm'
-$log = Join-Path $root "live-blocks-test-$stamp.log"
+$log = Join-Path $root "live-state-test-$stamp.log"
 $env:CARGO_TARGET_DIR = Join-Path $root 'target'
 $env:RUST_BACKTRACE = '0'
 $scratch = Join-Path $env:CARGO_TARGET_DIR 'test-tmp'
@@ -49,13 +51,10 @@ if ($code -ne 0 -or -not (Test-Path $exe)) {
 $summary = @()
 $nets = if ($Network -eq 'both') { @('test', 'main') } else { @($Network) }
 foreach ($net in $nets) {
-    $data = Join-Path $env:CARGO_TARGET_DIR "live-headers\$net"
+    $data = if ($Fresh) { Join-Path $env:CARGO_TARGET_DIR "live-fresh\$net-$stamp" } else { Join-Path $env:CARGO_TARGET_DIR "live-headers\$net" }
     New-Item -ItemType Directory -Force -Path $data | Out-Null
-    $arguments = @('blocks', '--network', $net, '--data', $data, '--seconds', "$Seconds")
+    $arguments = @('state', '--network', $net, '--data', $data, '--seconds', "$Seconds")
     foreach ($p in $Peer) { $arguments += @('--peer', $p) }
-    # a trial of collecting the state anew: the archive block need be only this many blocks above the state
-    # (a week's worth otherwise), and the run goes on until the new state is in use
-    if ($RollAfter -gt 0) { $arguments += @('--roll-after', "$RollAfter") }
     Say "=== $net ==="
     $started = Get-Date
     & $exe @arguments 2>&1 | ForEach-Object { Say "$_" }
@@ -63,15 +62,15 @@ foreach ($net in $nets) {
     $secs = [int]((Get-Date) - $started).TotalSeconds
     Say "exit=$code seconds=$secs"
     # since 0.4.9B the state in use, with its blocks, may live in a folder of its own
-    $file = @($data, (Join-Path $data 'rolled-archive-v1'), (Join-Path $data 'staged-archive-v1')) | ForEach-Object { Join-Path $_ 'blocks.dat' } |
+    $file = @($data, (Join-Path $data 'rolled-archive-v1'), (Join-Path $data 'staged-archive-v1')) | ForEach-Object { Join-Path $_ 'state.dat' } |
         Where-Object { Test-Path $_ } | Sort-Object { (Get-Item $_).LastWriteTimeUtc } | Select-Object -Last 1
     $size = if ($file) { (Get-Item $file).Length } else { 0 }
-    $summary += "$net exit=$code seconds=$secs blocks_file_bytes=$size"
+    $summary += "$net exit=$code seconds=$secs state_file_bytes=$size"
 }
 Say "=== summary ==="
 $summary | ForEach-Object { Say $_ }
 # read the log to the end first: writing into it while it is being read would never finish
-$lines = @(Select-String -Path $log -Pattern '^(start|opened|synced|state|blocks|rolled|applied|timeout|failed):' | ForEach-Object { $_.Line })
+$lines = @(Select-String -Path $log -Pattern '^(start|opened|synced|state|collected|timeout|failed):' | ForEach-Object { $_.Line })
 $lines | ForEach-Object { Say $_ }
 Say "finished $(Get-Date -Format s)"
 Write-Host ""

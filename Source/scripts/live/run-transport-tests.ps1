@@ -1,10 +1,11 @@
 # GrinSight v0.2: build and test the working copy of the message transport on Windows.
-# Run from any folder:  powershell -ExecutionPolicy Bypass -File C:\DHW\GrinFlySight\core-v0.2\run-transport-tests.ps1
+# Run from any folder:  powershell -ExecutionPolicy Bypass -File C:\DHW\GrinSight\repo\Source\scripts\live\run-transport-tests.ps1
 # The first build is long (the Tor client is compiled). Uses the vendored crates
 # configured in this checkout. Writes one log next to this script.
 # Temporary files go to target-transport\test-tmp (one probe file is created and removed in the shell's own TEMP).
 $ErrorActionPreference = 'Continue'
-$root = Split-Path -Parent $MyInvocation.MyCommand.Path
+# the script lives in Source\scripts\live: the root is Source, two folders up
+$root = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path))
 $stamp = Get-Date -Format 'yyyyMMdd-HHmm'
 $log = Join-Path $root "transport-tests-$stamp.log"
 $env:CARGO_TARGET_DIR = Join-Path $root 'target-transport'

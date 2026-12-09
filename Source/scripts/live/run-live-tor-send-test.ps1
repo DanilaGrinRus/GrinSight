@@ -13,13 +13,14 @@
 #   network: <address> height=... agent=... seconds=... a node of the network took a connection through Tor
 #   summary: tor=up api=N/M network=N/2 seconds=...
 #
-# Run from any folder:   powershell -ExecutionPolicy Bypass -File C:\DHW\GrinFlySight\core-v0.2\run-live-tor-send-test.ps1
+# Run from any folder:   powershell -ExecutionPolicy Bypass -File C:\DHW\GrinSight\repo\Source\scripts\live\run-live-tor-send-test.ps1
 # One network only:      ... -Network main      (or test)
 # Builds the program first (a few minutes the first time: Tor is a large piece of code). Uses the vendored
 # crates; downloads no code. Writes one log next to this script.
 param([ValidateSet('both', 'test', 'main')][string]$Network = 'both')
 $ErrorActionPreference = 'Continue'
-$root = Split-Path -Parent $MyInvocation.MyCommand.Path
+# the script lives in Source\scripts\live: the root is Source, two folders up
+$root = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path))
 $stamp = Get-Date -Format 'yyyyMMdd-HHmm'
 $log = Join-Path $root "live-tor-send-test-$stamp.log"
 $env:CARGO_TARGET_DIR = Join-Path $root 'target'

@@ -22,7 +22,7 @@
 # networks differ. When a node has moved to another network, the list has to be corrected.
 #
 # Run from any folder:
-#   powershell -ExecutionPolicy Bypass -File C:\DHW\GrinFlySight\core-v0.2\run-live-tips-test.ps1
+#   powershell -ExecutionPolicy Bypass -File C:\DHW\GrinSight\repo\Source\scripts\live\run-live-tips-test.ps1
 # The test network:        ... -Network test
 # A node of your own too:  ... -Own https://node.example:3413
 # Wait longer per node:    ... -Within 40          (20 seconds by default)
@@ -32,7 +32,8 @@ param([ValidateSet('test', 'main')][string]$Network = 'main', [string[]]$Own = @
 $ErrorActionPreference = 'Continue'
 # started with -File, PowerShell hands "a,b" over as one text: take it apart
 $Own = @($Own | ForEach-Object { "$_" -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
-$root = Split-Path -Parent $MyInvocation.MyCommand.Path
+# the script lives in Source\scripts\live: the root is Source, two folders up
+$root = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path))
 # seconds in the name: two runs of this script, one for each network, take less than a minute together
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $log = Join-Path $root "live-tips-test-$stamp.log"

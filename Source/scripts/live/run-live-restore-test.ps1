@@ -16,7 +16,7 @@
 # peer: those nodes see this computer's address, and that it reads all range proofs - not which outputs
 # are yours.
 #
-# Run from any folder:   powershell -ExecutionPolicy Bypass -File C:\DHW\GrinFlySight\core-v0.2\run-live-restore-test.ps1 -Network test
+# Run from any folder:   powershell -ExecutionPolicy Bypass -File C:\DHW\GrinSight\repo\Source\scripts\live\run-live-restore-test.ps1 -Network test
 #                        ... -Network main     for a phrase of the main network
 # Nodes of your own:     ... -Network main -Peer 192.168.1.5:3414,10.0.0.7:3414
 #                        With -Peer ONLY the named nodes are used: the seed names of the network are not asked.
@@ -34,7 +34,8 @@ param([Parameter(Mandatory = $true)][ValidateSet('test', 'main')][string]$Networ
 $ErrorActionPreference = 'Continue'
 # started with -File, PowerShell hands "a,b" over as one text: take it apart
 $Peer = @($Peer | ForEach-Object { "$_" -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
-$root = Split-Path -Parent $MyInvocation.MyCommand.Path
+# the script lives in Source\scripts\live: the root is Source, two folders up
+$root = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path))
 $stamp = Get-Date -Format 'yyyyMMdd-HHmm'
 $log = Join-Path $root "live-restore-test-$stamp.log"
 $env:CARGO_TARGET_DIR = Join-Path $root 'target'
