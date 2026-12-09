@@ -1,0 +1,153 @@
+//! Receiving: drafts, receiving without state, automatic receiving.
+//! Methods of `Core`, moved out of lib.rs unchanged (0.5.3).
+
+use super::*;
+
+impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
+    /// Receive with a draft (the user approved this payment): the record,
+    /// the height R and a fresh branch path are durable before S2 is returned.
+    /// `confirmed_time` is seconds of confirmed time, if the clock is confirmed.
+    pub fn receive_draft(
+        &mut self,
+        s1: &[u8],
+        confirmed_time: Option<u64>,
+    ) -> Result<Vec<u8>, CoreError> {
+        let parsed = slates::parse_s1(s1, self.tip_height())?;
+        self.receive_parsed_draft(s1, parsed, confirmed_time, None)
+    }
+
+    pub(crate) fn receive_parsed_draft(&mut self, s1: &[u8], parsed: slates::ParsedS1, confirmed_time: Option<u64>, request_id: Option<[u8; 32]>) -> Result<Vec<u8>, CoreError> {
+        let key = state::hex(&parsed.slate_id);
+        if let Some(id) = request_id {
+            if self.st.drafts.values().any(|d| d.request_id == Some(id) && d.slate_id != parsed.slate_id) {
+                return Err(CoreError::Conflict);
+            }
+        }
+        if let Some(d) = self.st.drafts.get(&key) {
+            // same request again: the same bytes, no new signature
+            return if d.s1_fp == sha(s1).to_vec() && request_id.is_none_or(|id| d.request_id == Some(id)) {
+                Ok(d.s2.clone())
+            } else {
+                Err(CoreError::Conflict)
+            };
+        }
+        let (tip, _) = self
+            .st
+            .tip
+            .clone()
+            .ok_or(CoreError::Refused("chain state unknown"))?;
+        if self.st.open_drafts() >= MAX_OPEN_DRAFTS {
+            return Err(CoreError::Refused("too many open drafts"));
+        }
+        let (branch, index, path) = self.next_key_path()?;
+        let key_id = path.to_identifier();
+        self.refuse_known_commitment(&key_id, parsed.amount)?;
+        let built = slates::build_s2(&self.keychain, &self.account_id(), &parsed, &key_id)?;
+        let rec = DraftRec {
+            slate_id: parsed.slate_id,
+            request_id,
+            s1_fp: sha(s1).to_vec(),
+            s1: s1.to_vec(),
+            s2: built.s2.clone(),
+            key_id: key_id.to_bytes().to_vec(),
+            commit: built.commit.to_vec(),
+            value: parsed.amount,
+            excess: built.excess.to_vec(),
+            r_height: tip,
+            binding_interrupted: false,
+            created: confirmed_time,
+            branch,
+            index,
+            abandoned: false,
+            key_reused: false,
+            kernel_height: None,
+            bound: false,
+            bound_spent: None,
+            invoice: None,
+            legacy_context: (),
+            session_expired: false,
+            armed: None,
+            fin: None,
+        };
+        // S2 exists only in memory until this returns
+        self.commit_sealed(Event::Draft(Box::new(rec)))?;
+        Ok(built.s2)
+    }
+
+    /// Abandon a draft. Its path stays used; a payment that still arrives is
+    /// found by the scan without automatic binding.
+    pub fn draft_abandon(&mut self, slate_id: &SlateId) -> Result<(), CoreError> {
+        self.commit_plain(Event::DraftAbandon {
+            slate_id: *slate_id,
+        })?;
+        self.invoice_contexts.remove(slate_id);
+        Ok(())
+    }
+
+    /// Abandon drafts older than seven days of confirmed time. Without a
+    /// confirmed clock nothing expires.
+    pub fn drafts_expire(&mut self, confirmed_time: Option<u64>) -> Result<usize, CoreError> {
+        let now = match confirmed_time {
+            Some(t) => t,
+            None => return Ok(0),
+        };
+        let old = self.st.expired_drafts(now, DRAFT_TTL_SECS);
+        for id in &old {
+            self.draft_abandon(id)?;
+        }
+        Ok(old.len())
+    }
+
+    /// Receive without state (unattended receive, grin-wallet issue 844).
+    /// Writes nothing. Only available while unattended receive is switched on.
+    pub fn receive_stateless(&self, s1: &[u8], min_amount: u64) -> Result<Vec<u8>, CoreError> {
+        if self.st.auto_receive.is_none() {
+            return Err(CoreError::Refused("unattended receive is off"));
+        }
+        let parsed = slates::parse_s1(s1, self.st.tip.as_ref().map(|t| t.0))?;
+        if parsed.amount < min_amount {
+            return Err(CoreError::Refused("amount below the configured minimum"));
+        }
+        let path = KeyPath::stateless_random(self.st.account).map_err(|_| CoreError::Rng)?;
+        self.st
+            .branch
+            .check_issue(self.st.account, &path)
+            .map_err(|_| CoreError::Refused("this key path may not be handed out"))?;
+        self.refuse_known_commitment(&path.to_identifier(), parsed.amount)?;
+        Ok(slates::build_s2(
+            &self.keychain,
+            &self.account_id(),
+            &parsed,
+            &path.to_identifier(),
+        )?
+        .s2)
+    }
+
+    /// Switch unattended receive on or off. Switching on records the height
+    /// from which wallet completeness rests on scanning (`LocalThenScan`).
+    /// `rp_authenticated` must be true: without authenticated range proofs
+    /// the outputs could not be found.
+    pub fn set_auto_receive(&mut self, on: bool, rp_authenticated: bool) -> Result<(), CoreError> {
+        if on && !rp_authenticated {
+            return Err(CoreError::Refused(
+                "unattended receive needs authenticated range proofs",
+            ));
+        }
+        // 0.5.2B-ref: under the tail guard: an older copy of the journal must not
+        // switch unattended receive back on.
+        self.commit_sealed(Event::AutoReceive { on }).map(|_| ())
+    }
+
+    /// Whether the owner has ever switched unattended receive on or off.
+    pub fn auto_receive_chosen(&self) -> bool {
+        self.st.auto_receive_chosen
+    }
+
+    /// Height from which completeness rests on scanning, if unattended
+    /// receive is on.
+    pub fn auto_receive_since(&self) -> Option<u64> {
+        self.st.auto_receive
+    }
+
+    // ----- statuses ------------------------------------------------------
+}
