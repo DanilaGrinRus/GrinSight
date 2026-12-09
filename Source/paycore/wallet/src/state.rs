@@ -1,6 +1,7 @@
 //! Wallet state and the single function that changes it.
 use crate::{Balance, CoreError, OpId, SendPricing, SlateId, R_UNDO};
 use fly_paycore_keys::ledger::BranchState;
+use fly_paycore_keys::path::{classify, KeyPath};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -10,6 +11,31 @@ pub(crate) fn hex(b: &[u8]) -> String {
         s.push_str(&format!("{:02x}", x));
     }
     s
+}
+
+/// The branch a record carries for a standard path `m/a/0/index`: branch 0
+/// is never drawn (branches start at `LEGACY_RESERVED`), and a journal of an
+/// earlier version, which has no counter of standard paths, refuses such a
+/// record as corrupt instead of reading it wrongly.
+pub(crate) const STANDARD_BRANCH: u32 = 0;
+
+/// Record that the path of a new output was handed out: a standard path when
+/// the record carries [`STANDARD_BRANCH`], else the next index of the branch.
+fn note_path(branch: &mut BranchState, at: u32, index: u32) -> Result<(), CoreError> {
+    if at == STANDARD_BRANCH {
+        branch.note_legacy_issued(index)
+    } else {
+        branch.note_issued(at, index)
+    }
+    .map_err(|_| CoreError::Corrupt)
+}
+
+/// The path class of an output's key identifier, as found in its range proof.
+fn own_path(key_id: &[u8]) -> Option<KeyPath> {
+    if key_id.len() != grin_keychain::IDENTIFIER_SIZE {
+        return None;
+    }
+    classify(&grin_keychain::Identifier::from_bytes(key_id))
 }
 
 pub(crate) fn arr33(b: &[u8]) -> Result<[u8; 33], CoreError> {
@@ -222,6 +248,11 @@ pub(crate) struct DraftRec {
     pub branch: u32,
     pub index: u32,
     pub abandoned: bool,
+    /// The key of this draft turned out to be used by an output already on
+    /// the chain (another copy of the seed, or an earlier install). An open
+    /// draft is cancelled; the owner is told.
+    #[serde(default)]
+    pub key_reused: bool,
     pub kernel_height: Option<u64>,
     pub bound: bool,
     /// Spend of the bound output instance, retained if a new instance
@@ -433,6 +464,24 @@ pub(crate) enum Event {
     /// K198: the owner's agreement to the direct way for one signed payment.
     Direct {
         op: OpId,
+    },
+    /// K7 across copies of one seed: a verified output already used an
+    /// index of the current branch that this journal had not handed out
+    /// (another device, or an earlier install restored from the words).
+    /// Paths come from this new branch from now on.
+    BranchMove {
+        branch: u32,
+    },
+    /// The counter of the standard paths `m/a/0/n` is known to be at least
+    /// `next`: set after the search for old outputs, never lowered.
+    LegacyCounter {
+        next: u32,
+    },
+    /// An output on the chain uses the key of this draft with another
+    /// commitment: the draft is cancelled if it can still be (not bound, no
+    /// I2 chosen for signing, no kernel seen) and marked in any case.
+    DraftKeyReused {
+        slate_id: SlateId,
     },
 }
 
@@ -878,6 +927,80 @@ impl State {
     }
 
     /// Whether `ev` is acceptable in this state, without changing it.
+    /// Branches of this account that outputs of this seed found on the
+    /// chain use, whoever handed them out.
+    pub(crate) fn branches_on_chain(&self) -> Vec<u32> {
+        let mut seen: Vec<u32> = self
+            .outputs
+            .values()
+            .filter_map(|o| match own_path(&o.key_id) {
+                Some(KeyPath::Branch { account, branch, .. }) if account == self.account => Some(branch),
+                _ => None,
+            })
+            .collect();
+        seen.sort_unstable();
+        seen.dedup();
+        seen
+    }
+
+    /// Open drafts whose key an output found on the chain already uses with
+    /// another commitment. Found by the recheck after outputs arrive, which
+    /// matters most while the search for old outputs is still running after
+    /// a restore: paths handed out then are checked again here.
+    pub(crate) fn drafts_with_reused_key(&self) -> Vec<SlateId> {
+        self.drafts
+            .values()
+            .filter(|d| !d.key_reused && !d.abandoned && !d.bound && d.kernel_height.is_none())
+            .filter(|d| self.outputs.values().any(|o| o.key_id == d.key_id && o.commit != d.commit))
+            .map(|d| d.slate_id)
+            .collect()
+    }
+
+    /// Whether the search for old outputs is still under way.
+    pub(crate) fn old_search_running(&self) -> bool {
+        self.old.as_ref().is_some_and(|search| search.next.is_some())
+    }
+
+    /// Whether this output is on a standard path `m/a/0/n` of this account:
+    /// one grin-wallet finds with the same words.
+    pub(crate) fn is_standard(&self, o: &OutputRec) -> bool {
+        matches!(own_path(&o.key_id), Some(KeyPath::Legacy { account, .. }) if account == self.account)
+    }
+
+    /// The highest standard index `m/a/0/n` of this account among every
+    /// output of the seed the wallet has seen, spent ones included.
+    pub(crate) fn highest_standard_index(&self) -> Option<u32> {
+        self.outputs
+            .values()
+            .filter_map(|o| match own_path(&o.key_id) {
+                Some(KeyPath::Legacy { account, index }) if account == self.account => Some(index),
+                _ => None,
+            })
+            .max()
+    }
+
+    /// K7 for standard paths across copies of one seed: an output on the
+    /// chain at a standard index this journal has not handed out yet (the
+    /// same words in grin-wallet or on another device).
+    pub(crate) fn standard_index_used_elsewhere(&self) -> Option<u32> {
+        let next = self.branch.legacy_next()?;
+        self.highest_standard_index().filter(|h| *h >= next)
+    }
+
+    /// K7 across copies of one seed: an output found on the chain at an
+    /// index of the current branch that this journal has not handed out yet.
+    /// Handing that index out here would repeat a key already on the chain.
+    pub(crate) fn current_branch_used_elsewhere(&self) -> bool {
+        let Some((current, next)) = self.branch.peek() else {
+            return false;
+        };
+        self.outputs.values().any(|o| {
+            matches!(own_path(&o.key_id),
+                Some(KeyPath::Branch { account, branch, index })
+                    if account == self.account && branch == current && index >= next)
+        })
+    }
+
     pub(crate) fn clone_check(&self, ev: &Event) -> Result<(), CoreError> {
         self.clone().apply(ev)
     }
@@ -1160,7 +1283,16 @@ impl State {
             }
         };
         let mut pool: Vec<&OutputRec> = self.outputs.values().filter(|o| usable(o)).collect();
-        pool.sort_by(|a, b| b.value.cmp(&a.value).then(a.commit.cmp(&b.commit)));
+        // Outputs other wallets cannot see (branches, stateless receive) go
+        // first, the largest first among them; then the standard ones
+        // `m/0/0/n`. Payments thus move a wallet of 0.5.2B onto the standard
+        // keys by themselves: the change comes back on one.
+        pool.sort_by(|a, b| {
+            self.is_standard(a)
+                .cmp(&self.is_standard(b))
+                .then(b.value.cmp(&a.value))
+                .then(a.commit.cmp(&b.commit))
+        });
         let mut chosen: Vec<OutputRec> = Vec::new();
         if let Some(x) = old {
             let shared =
@@ -1322,6 +1454,24 @@ impl State {
         found
     }
 
+    /// 0.5.2B-ref: own outputs spent in a block by no payment of this
+    /// wallet: the same words used elsewhere (grin-wallet, another copy).
+    /// By the block that spent them: (height, value, outputs), newest first.
+    pub(crate) fn spent_elsewhere(&self) -> Vec<(u64, u64, u64)> {
+        let ours = |commit: &Vec<u8>| self.sends.values().any(|s| s.inputs.iter().any(|i| i == commit));
+        let mut by_block: BTreeMap<u64, (u64, u64)> = BTreeMap::new();
+        for o in self.outputs.values() {
+            if let Some(height) = o.spent {
+                if !ours(&o.commit) {
+                    let at = by_block.entry(height).or_insert((0, 0));
+                    at.0 = at.0.saturating_add(o.value);
+                    at.1 = at.1.saturating_add(1);
+                }
+            }
+        }
+        by_block.into_iter().rev().map(|(h, (v, n))| (h, v, n)).collect()
+    }
+
     pub(crate) fn unrecorded_row(&self, commit: &[u8; 33], chain: ChainState) -> Option<Row> {
         let o = self.outputs.get(&hex(commit))?;
         if o.bound {
@@ -1349,10 +1499,30 @@ impl State {
                     .note_branch(*branch)
                     .map_err(|_| CoreError::Corrupt)
             }
+            Event::DraftKeyReused { slate_id } => {
+                let d = self.drafts.get_mut(&hex(slate_id)).ok_or(CoreError::NotFound)?;
+                d.key_reused = true;
+                if !d.bound && d.armed.is_none() && d.kernel_height.is_none() {
+                    d.abandoned = true;
+                    d.s1.clear();
+                }
+                Ok(())
+            }
+            Event::BranchMove { branch } => self
+                .branch
+                .note_branch(*branch)
+                .map_err(|_| CoreError::Corrupt),
+            Event::LegacyCounter { next } => self
+                .branch
+                .legacy_raise(*next)
+                .map_err(|_| CoreError::Corrupt),
             Event::Recovery { branch } => {
                 self.branch
                     .note_branch(*branch)
                     .map_err(|_| CoreError::Corrupt)?;
+                // what was handed out of m/a/0/n before the rollback or move is
+                // not known until the search for old outputs is over
+                self.branch.legacy_forget();
                 // K15: nothing prepared before the rollback may be signed
                 for s in self.sends.values_mut() {
                     s.locked = true;
@@ -1458,9 +1628,7 @@ impl State {
                         return Err(CoreError::Refused("input not available"));
                     }
                 }
-                self.branch
-                    .note_issued(rec.branch, rec.index)
-                    .map_err(|_| CoreError::Corrupt)?;
+                note_path(&mut self.branch, rec.branch, rec.index)?;
                 self.sends.insert(key, (**rec).clone());
                 Ok(())
             }
@@ -1762,9 +1930,7 @@ impl State {
                 if out != Some(total) {
                     return Err(CoreError::Corrupt);
                 }
-                self.branch
-                    .note_issued(*branch, *index)
-                    .map_err(|_| CoreError::Corrupt)?;
+                note_path(&mut self.branch, *branch, *index)?;
                 let s = self.sends.get_mut(&key).ok_or(CoreError::NotFound)?;
                 s.inputs = inputs.clone();
                 s.change = change.clone();
@@ -1825,9 +1991,7 @@ impl State {
                         return Err(CoreError::Refused("input not available"));
                     }
                 }
-                self.branch
-                    .note_issued(rec.branch, rec.index)
-                    .map_err(|_| CoreError::Corrupt)?;
+                note_path(&mut self.branch, rec.branch, rec.index)?;
                 self.sends.insert(key, (**rec).clone());
                 Ok(())
             }
@@ -1872,9 +2036,7 @@ impl State {
                 if self.drafts.contains_key(&key) {
                     return Err(CoreError::Conflict);
                 }
-                self.branch
-                    .note_issued(rec.branch, rec.index)
-                    .map_err(|_| CoreError::Corrupt)?;
+                note_path(&mut self.branch, rec.branch, rec.index)?;
                 self.drafts.insert(key, (**rec).clone());
                 Ok(())
             }

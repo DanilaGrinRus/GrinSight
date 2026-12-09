@@ -14,8 +14,8 @@ compile_error!("The board loopback test transport requires a debug build");
 
 use fly_nostr::nostr::{tor_transport, verified_unwrap::unwrap_verified_sender};
 use fly_paycore_board_pipe::{
-    Config, Delivery, Edit, ErrorCode, Key, Listing, Message, MessageKind, Request, Response, Route,
-    MAX_EVENT, MAX_FEED, PAGE_SIZE, REPLY_WINDOW, WIDE_SECS,
+    BackupCopy, Config, Delivery, Edit, ErrorCode, Key, Listing, Message, MessageKind, Request, Response, Route,
+    MAX_BACKUP, MAX_EVENT, MAX_FEED, PAGE_SIZE, REPLY_WINDOW, WIDE_SECS,
 };
 use nostr_sdk::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -33,6 +33,8 @@ const LOOK_BUDGET: Duration = Duration::from_secs(5);
 /// that was just added takes longer than five seconds to come up.
 const FEED_BUDGET_TOR: Duration = Duration::from_secs(20);
 const WRITE_BUDGET: Duration = Duration::from_secs(7);
+/// 0.5.2B: how long a relay's last answer to the feed stands in for it.
+const ANSWER_KEPT: Duration = Duration::from_secs(3600);
 const MAX_REPLY: usize = 4096;
 const MAX_RELAYS: usize = 16;
 
@@ -60,8 +62,20 @@ struct Board {
     last_record_lookup: Instant,
     pages: Vec<Listing>,
     page_others: bool,
+    /// 0.5.2B: each relay's last full answer to the feed, by scope: a relay
+    /// that does not answer in time keeps its listings for an hour, so one
+    /// quick relay with few listings does not empty the board.
+    answers: BTreeMap<(bool, RelayUrl), (Instant, Vec<Event>)>,
+    /// 0.5.2B: published events some relays have not yet taken: sent again
+    /// to those relays, more rarely each time, while the process runs.
+    resend: Vec<Resend>,
     delivered: BTreeSet<String>,
     inbox_before: BTreeMap<PublicKey, u64>,
+    /// 0.5.2B: the copy of the contact book goes on a client of its own,
+    /// through Tor streams isolated from the board's, made when first needed.
+    tor: Option<fly_tor::SharedTor>,
+    relays: Vec<String>,
+    backup: Option<Client>,
 }
 
 struct ListingEdit {
@@ -172,7 +186,8 @@ impl Board {
         let now = Instant::now();
         Ok(Self {
             config, read, interact, record, coordinate, pages: Vec::new(),
-            page_others: false, delivered: BTreeSet::new(), inbox_before:BTreeMap::new(),
+            page_others: false, answers: BTreeMap::new(), resend: Vec::new(), delivered: BTreeSet::new(), inbox_before:BTreeMap::new(),
+            tor, relays, backup: None,
             last_record_lookup: now.checked_sub(Duration::from_secs(600)).unwrap_or(now),
         })
     }
@@ -227,6 +242,7 @@ impl Board {
 
     async fn feed(&mut self, others: bool, offset: Option<usize>) -> Response {
         if offset.is_none() {
+            self.resend_due().await;
             self.refresh_record().await;
             let now = Timestamp::now().as_secs();
             let filter = feed_filter(&self.config.route, &self.coordinate, others, now);
@@ -234,20 +250,23 @@ impl Board {
             // must complete its subscription before an empty feed is authoritative.
             let mut reads = tokio::task::JoinSet::new();
             let budget = match self.config.route { Route::Tor { .. } => FEED_BUDGET_TOR, Route::Direct => LOOK_BUDGET };
-            for relay in self.read.relays().await.into_values() {
+            let relays = self.read.relays().await;
+            for (url, relay) in relays.clone() {
                 let query = filter.clone();
-                reads.spawn(read_relay_feed(relay, query, budget));
+                reads.spawn(async move { (url, read_relay_feed(relay, query, budget).await) });
             }
-            let mut events = Events::new(&filter);
             let mut completed = false;
             while let Some(result) = reads.join_next().await {
-                if let Ok(Some(page)) = result {
+                if let Ok((url, Some(page))) = result {
                     completed = true;
-                    for event in page { events.insert(event); }
+                    self.answers.insert((others, url), (Instant::now(), page.into_iter().collect()));
                 }
             }
             if !completed { return error(ErrorCode::Unavailable); }
-            self.pages = collect_listings(events.into_iter(), &self.coordinate, others, now);
+            self.answers.retain(|(_, url), (at, _)| relays.contains_key(url) && at.elapsed() < ANSWER_KEPT);
+            let events = self.answers.iter().filter(|((scope, _), _)| *scope == others)
+                .flat_map(|(_, (_, page))| page.iter().cloned());
+            self.pages = collect_listings(events, &self.coordinate, others, now);
             self.page_others = others;
         }
         let from = offset.unwrap_or_default();
@@ -281,13 +300,54 @@ impl Board {
             None
         };
         self.interact.connect().await;
-        self.interact.wait_for_connection(LOOK_BUDGET).await;
+        // over Tor a circuit to each relay takes a while: a listing sent when
+        // only the first relay is up would reach only the readers of that one
+        let wait = match self.config.route { Route::Tor { .. } => FEED_BUDGET_TOR, Route::Direct => LOOK_BUDGET };
+        self.interact.wait_for_connection(wait).await;
         let deletion = match deletion {
-            Some(event) => Some(send(&self.interact, &event).await),
+            Some(event) => Some(self.send_everywhere(event).await),
             None => None,
         };
-        let status = send(&self.interact, &event).await;
+        let status = self.send_everywhere(event).await;
         Response::Published { status, deletion, listing: view }
+    }
+
+    /// 0.5.2B: sends to every relay; those that did not take the event are
+    /// tried again later. Accepted when at least one relay took it.
+    async fn send_everywhere(&mut self, event: Event) -> Delivery {
+        let relays: BTreeSet<RelayUrl> = self.interact.relays().await.into_keys().collect();
+        let taken = send_output(&self.interact, &event).await;
+        let status = if taken.is_empty() { Delivery::Unknown } else { Delivery::Accepted };
+        if taken.len() < relays.len() {
+            self.resend.retain(|item| item.event.id != event.id);
+            let now = Instant::now();
+            self.resend.push(Resend { event, taken, tries: 0, next: now.checked_add(RESEND_FIRST).unwrap_or(now) });
+            self.resend.truncate(MAX_RESEND);
+        }
+        status
+    }
+
+    /// 0.5.2B: one more try for published events some relays lack.
+    async fn resend_due(&mut self) {
+        let now = Instant::now();
+        if !self.resend.iter().any(|item| item.next <= now) { return; }
+        let relays: BTreeSet<RelayUrl> = self.interact.relays().await.into_keys().collect();
+        self.interact.connect().await;
+        let mut kept = Vec::new();
+        for mut item in std::mem::take(&mut self.resend) {
+            if item.next <= now {
+                let missing: Vec<RelayUrl> = relays.difference(&item.taken).cloned().collect();
+                if let Ok(Ok(output)) = tokio::time::timeout(WRITE_BUDGET, self.interact.send_event_to(missing, &item.event)).await {
+                    if output.val == item.event.id { item.taken.extend(output.success); }
+                }
+                item.tries = item.tries.saturating_add(1);
+                let later = RESEND_FIRST.checked_mul(u32::from(item.tries).saturating_add(1)).unwrap_or(RESEND_FIRST);
+                let time = Instant::now();
+                item.next = time.checked_add(later).unwrap_or(time);
+            }
+            if item.tries < RESEND_TRIES && relays.difference(&item.taken).next().is_some() { kept.push(item); }
+        }
+        self.resend = kept;
     }
 
     async fn prepare_reply(key: Key, recipient: String, listing: String, message: Message, ticket: String) -> Response {
@@ -367,6 +427,82 @@ impl Board {
         Response::Empty
     }
 
+    /// 0.5.2B: the client of the copy, made on first use: its own relay
+    /// connections, its own Tor circuits, larger events than the board's.
+    async fn backup_client(&mut self) -> Client {
+        if let Some(client) = &self.backup {
+            return client.clone();
+        }
+        let isolated = self.tor.as_ref().map(fly_tor::SharedTor::isolated);
+        let made = backup_client(isolated.as_ref());
+        for relay in &self.relays {
+            let _ = made.add_relay(relay.as_str()).await;
+        }
+        made.connect().await;
+        self.backup = Some(made.clone());
+        made
+    }
+
+    async fn backup_read(&mut self, key: &Key, d: &str) -> Response {
+        let Some(keys) = keys(key) else { return error(ErrorCode::BadRequest) };
+        if !backup_d(d) { return error(ErrorCode::BadRequest); }
+        let client = self.backup_client().await;
+        client.wait_for_connection(LOOK_BUDGET).await;
+        let author = keys.public_key();
+        let filter = Filter::new().kind(RECORD_KIND).author(author).identifier(d.to_owned()).limit(10);
+        // As the feed: no copy is an answer only when a relay finished its
+        // stored events; a pool fetch would take failures for no copy.
+        let mut reads = tokio::task::JoinSet::new();
+        for relay in client.relays().await.into_values() {
+            reads.spawn(read_relay_feed(relay, filter.clone(), FEED_BUDGET_TOR));
+        }
+        let mut events = Events::new(&filter);
+        let mut completed = false;
+        while let Some(result) = reads.join_next().await {
+            if let Ok(Some(page)) = result {
+                completed = true;
+                for event in page { events.insert(event); }
+            }
+        }
+        if !completed { return error(ErrorCode::Unavailable); }
+        let now = Timestamp::now().as_secs();
+        let mut copies: Vec<BackupCopy> = events.into_iter()
+            .filter(|event| backup_event(event, &author, d, now))
+            .map(|event| BackupCopy { content: event.content.clone(), created_at: event.created_at.as_secs() })
+            .collect();
+        copies.sort_by_key(|copy| std::cmp::Reverse(copy.created_at));
+        copies.dedup();
+        copies.truncate(5);
+        Response::Backups { copies }
+    }
+
+    async fn backup_write(&mut self, key: &Key, d: &str, content: String, created_at: u64, forget: bool) -> Response {
+        let Some(keys) = keys(key) else { return error(ErrorCode::BadRequest) };
+        let now = Timestamp::now().as_secs();
+        if !backup_d(d) || content.len() > MAX_BACKUP || created_at > now.saturating_add(600) {
+            return error(ErrorCode::BadRequest);
+        }
+        let Ok(tag) = Tag::parse(["d", d]) else { return error(ErrorCode::BadRequest) };
+        let Ok(event) = EventBuilder::new(RECORD_KIND, content).tags([tag])
+            .custom_created_at(Timestamp::from_secs(created_at)).sign_with_keys(&keys) else {
+            return error(ErrorCode::BadRequest);
+        };
+        let client = self.backup_client().await;
+        client.wait_for_connection(LOOK_BUDGET).await;
+        let status = send(&client, &event).await;
+        if forget && status == Delivery::Accepted {
+            let coordinate = format!("30078:{}:{d}", keys.public_key().to_hex());
+            let tags = [Tag::parse(["a", &coordinate]), Tag::parse(["k", "30078"])];
+            if let [Ok(a), Ok(k)] = tags {
+                if let Ok(deletion) = EventBuilder::new(Kind::EventDeletion, "").tags([a, k])
+                    .custom_created_at(Timestamp::from_secs(created_at)).sign_with_keys(&keys) {
+                    let _ = send(&client, &deletion).await;
+                }
+            }
+        }
+        Response::BackupWritten { status }
+    }
+
     async fn handle(&mut self, request: Request) -> Response {
         match request {
             Request::Feed { others, offset } => self.feed(others, offset).await,
@@ -397,6 +533,12 @@ impl Board {
                 self.refresh_record().await;
                 Response::BoardRecord { record: self.record.as_json() }
             }
+            // the copy goes through Tor only, whatever the window asks
+            Request::BackupRead { .. } | Request::BackupWrite { .. }
+                if !matches!(self.config.route, Route::Tor { .. }) || self.tor.is_none() => error(ErrorCode::Unavailable),
+            Request::BackupRead { key, d } => self.backup_read(&key, &d).await,
+            Request::BackupWrite { key, d, content, created_at, forget, direct_confirmed: _ } =>
+                self.backup_write(&key, &d, content, created_at, forget).await,
         }
     }
 }
@@ -417,6 +559,8 @@ async fn read_relay_feed(relay: Relay, filter: Filter, budget: Duration) -> Opti
     let id = SubscriptionId::generate();
     let mut notices = relay.notifications();
     let result = tokio::time::timeout(budget, async {
+        // a relay still connecting (a Tor circuit) is waited for within the budget
+        relay.wait_for_connection(budget).await;
         relay.subscribe_with_id(id.clone(), filter.clone(), SubscribeOptions::default()).await.ok()?;
         let mut events = Events::new(&filter);
         loop {
@@ -468,6 +612,35 @@ fn collect_listings(events: impl Iterator<Item = Event>, coordinate: &str, other
     items
 }
 
+/// 0.5.2B: the client of the copy of the contact book.
+fn backup_client(tor: Option<&fly_tor::SharedTor>) -> Client {
+    let mut limits = nostr_sdk::pool::RelayLimits::default();
+    limits.messages.max_size = Some(65_536);
+    limits.events.max_size = Some(60_000);
+    let builder = ClientBuilder::new().opts(
+        ClientOptions::new().automatic_authentication(false).relay_limits(limits),
+    );
+    match tor {
+        Some(tor) => builder.websocket_transport(tor_transport::TorWebSocketTransport::new(tor.clone())).build(),
+        None => builder.build(),
+    }
+}
+
+/// 0.5.2B: a `d` tag of a copy: 32 lowercase hex characters.
+fn backup_d(d: &str) -> bool {
+    d.len() == 32 && d.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// 0.5.2B: an event is a copy of ours: its kind, author and only `d` tag,
+/// a signature that holds, no time far ahead and no more than its size.
+fn backup_event(event: &Event, author: &PublicKey, d: &str, now: u64) -> bool {
+    let tags: Vec<_> = event.tags.iter().map(Tag::as_slice).collect();
+    event.kind == RECORD_KIND && event.pubkey == *author && event.content.len() <= MAX_BACKUP
+        && event.created_at.as_secs() <= now.saturating_add(600)
+        && matches!(tags.as_slice(), [[name, value]] if name == "d" && value == d)
+        && event.verify().is_ok()
+}
+
 fn keys(key: &Key) -> Option<Keys> {
     Some(Keys::new(SecretKey::from_slice(&key.0).ok()?))
 }
@@ -484,6 +657,26 @@ fn valid_message(message: &Message) -> bool {
         MessageKind::GlauxOffer => fly_paycore_board_pipe::board_invite_format(&message.text),
     }
 }
+
+/// 0.5.2B: the relays that took an event.
+async fn send_output(client: &Client, event: &Event) -> BTreeSet<RelayUrl> {
+    match tokio::time::timeout(WRITE_BUDGET, client.send_event(event)).await {
+        Ok(Ok(output)) if output.val == event.id => output.success.into_iter().collect(),
+        _ => BTreeSet::new(),
+    }
+}
+
+/// 0.5.2B: a published event, the relays that took it, and its next try.
+struct Resend {
+    event: Event,
+    taken: BTreeSet<RelayUrl>,
+    tries: u8,
+    next: Instant,
+}
+
+const RESEND_FIRST: Duration = Duration::from_secs(120);
+const RESEND_TRIES: u8 = 8;
+const MAX_RESEND: usize = 32;
 
 async fn send(client: &Client, event: &Event) -> Delivery {
     match tokio::time::timeout(WRITE_BUDGET, client.send_event(event)).await {

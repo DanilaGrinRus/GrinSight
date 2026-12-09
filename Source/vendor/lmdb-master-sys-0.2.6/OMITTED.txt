@@ -1,0 +1,2 @@
+./tests/fixtures/testdb-32/data.mdb
+./tests/fixtures/testdb-32/lock.mdb

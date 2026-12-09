@@ -502,6 +502,8 @@ fn collapsed_details_keep_copy_qr_delivery_and_the_known_auto_switch() -> Result
         std::fs::write(&path, format!("lang={lang}\nrequisites=expanded\n"))?;
         let app = screen.open(width)?;
         crate::wire_settings(&app, Some(path.clone()));
+        // the «Лента» build turns the stream on with the settings; this is about the cards
+        app.global::<crate::ui::Theme>().set_flow(false);
         if width == 360 {
             app.set_phone_tab(3);
         }
@@ -933,7 +935,7 @@ fn the_newest_message_is_in_view_after_each_new_line() -> Result<(), Box<dyn std
     app.set_chat_name("Харли".into());
     app.set_chat_can_write(true);
     let message = |i: usize| crate::ui::ChatLine {
-        mine: i % 2 == 0, text: format!("message {i}").into(), when: "now".into(), state: "".into(), warn: false, kind: 0,
+        mine: i % 2 == 0, text: format!("message {i}").into(), when: "now".into(), state: "".into(), warn: false, kind: 0, link: Default::default(),
     };
     let mut lines: Vec<_> = (0..14).map(message).collect();
     app.set_chat_lines(crate::model(lines.clone()));
@@ -1051,7 +1053,7 @@ fn a_long_word_does_not_move_chat_or_history_off_screen() -> Result<(), Box<dyn 
         app.set_chat_name(long.clone().into());
         app.set_chat_can_write(true);
         let message = |text: &str| crate::ui::ChatLine {
-            mine: true, text: text.into(), when: "now".into(), state: "".into(), warn: false, kind: 0,
+            mine: true, text: text.into(), when: "now".into(), state: "".into(), warn: false, kind: 0, link: Default::default(),
         };
         app.set_chat_lines(crate::model(vec![message(&long), message("Still here")]));
         screen.paint(width);
@@ -1431,7 +1433,7 @@ fn output_selection_stays_compact_and_separate_from_the_spending_mark() -> Resul
             ("3.40", false, false, false),
         ].into_iter().map(|(amount, free, kept, picked)| crate::ui::OutLine {
             amount: amount.into(), block: "41".into(), state: "".into(), free, kept, picked,
-            account: 0, held: !free,
+            account: 0, held: !free, key: "".into(),
         }).collect());
         let selection = Rc::new(Cell::new(None));
         let observe = selection.clone();

@@ -366,6 +366,11 @@ fn verify_for(
     })
 }
 
+// The test key below must never reach a program that people run: a release
+// build with `testkit` switched on is refused at compile time.
+#[cfg(all(feature = "testkit", not(test), not(debug_assertions)))]
+compile_error!("fly-update: the `testkit` feature (test signing key) is not allowed in a release build");
+
 #[cfg(any(test, feature = "testkit"))]
 pub mod testkit {
     //! Published test vector for local fixtures, independent of the release key.

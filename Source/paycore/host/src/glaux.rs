@@ -455,7 +455,10 @@ impl Glaux {
             }
         }
         let digest = digest.finalize();
-        Ok(digest.chunks_exact(2).take(3).map(hex).collect::<Vec<_>>().join("-"))
+        // Six groups, 96 bits. With three groups (48 bits, before 0.5.2B-ref) someone
+        // replacing both invitations could find keys giving both sides one code in
+        // about 2^24 tries. Both wallets must run this version for the codes to match.
+        Ok(digest.chunks_exact(2).take(6).map(hex).collect::<Vec<_>>().join("-"))
     }
 
     fn start(&self, listen: SocketAddr, auto: bool) -> Result<GlauxMailbox, String> {

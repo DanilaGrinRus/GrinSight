@@ -88,7 +88,7 @@ fn wallet(seed: u8, rp_authenticated: bool) -> TestResult<Wallet> {
         genesis: [7; 32],
         instance: [seed; 16],
     };
-    let core = Core::create(
+    let mut core = Core::create(
         sim.dir(),
         sim.guard(),
         &RootKey::new([0x42; 32]),
@@ -98,6 +98,8 @@ fn wallet(seed: u8, rp_authenticated: bool) -> TestResult<Wallet> {
         3,
     )
     .checked()?;
+    // a wallet of new words, as the host makes it: the standard keys m/0/0/n from 0
+    core.standard_keys_from(0).checked()?;
     let posted = Rc::new(RefCell::new(Vec::new()));
     let answer = Rc::new(RefCell::new(Broadcast::Accepted));
     let selected = TipRef::default();
@@ -671,6 +673,10 @@ fn payments_through_json_only() -> TestResult {
 
     // invoice: B asks for 1 grin, A pays at most 1 grin
     let inv = rpc(&mut b, "paycore.invoice.issue", json!({"amount": GRIN}))?.checked()?;
+    // 0.5.2B: the issued invoice is given again as it was, while it is open
+    let again = rpc(&mut b, "paycore.invoice.text", json!({"slate_id": (*inv.get("slate_id").checked()?)}))?.checked()?;
+    assert_eq!(again.get("slate"), inv.get("slate"));
+    assert!(rpc(&mut a, "paycore.invoice.text", json!({"slate_id": (*inv.get("slate_id").checked()?)}))?.is_err(), "only the issuer has it");
     let too_much = rpc(
         &mut a,
         "paycore.invoice.pay",

@@ -300,6 +300,7 @@ fn sync() {
         let ours = open.window.global::<Theme>();
         if ours.get_name() != theme.get_name() { ours.set_name(theme.get_name()); }
         if ours.get_tint() != theme.get_tint() { ours.set_tint(theme.get_tint()); }
+        if ours.get_flow() != theme.get_flow() { ours.set_flow(theme.get_flow()); }
         let language = app.global::<Settings>().get_language();
         if open.window.global::<Settings>().get_language() != language {
             open.window.global::<Settings>().set_language(language);

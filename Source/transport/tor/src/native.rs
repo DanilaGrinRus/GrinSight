@@ -118,6 +118,13 @@ fn domain(host: &str, port: u16) -> Result<String, TorError> {
 }
 
 impl SharedTor {
+    /// 0.5.2B: the same Tor, with streams that never share a circuit with
+    /// the streams of this handle: for traffic that must not be linked to
+    /// the rest by a relay that sees both.
+    pub fn isolated(&self) -> SharedTor {
+        SharedTor { client: self.client.isolated_client() }
+    }
+
     /// Bootstrap one embedded Arti client. Failure or timeout is returned; no
     /// fallback connection is attempted. Must run inside a Tokio runtime.
     pub async fn bootstrap(fly_data_root: &Path, timeout: Duration) -> Result<Self, TorError> {

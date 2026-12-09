@@ -305,7 +305,10 @@ impl Peer {
 	/// We support broadcast of lightweight tx kernel hash
 	/// so track known txs by kernel hash.
 	pub fn send_transaction(&self, tx: &core::Transaction) -> Result<bool, Error> {
-		let kernel = &tx.kernels()[0];
+		let kernel = match tx.kernels().first() {
+			Some(kernel) => kernel,
+			None => return Ok(false),
+		};
 
 		if self
 			.info
@@ -540,8 +543,9 @@ impl ChainAdapter for TrackingAdapter {
 		// Otherwise we fail to handle the subsequent fluff or embargo expiration
 		// correctly.
 		if !stem {
-			let kernel = &tx.kernels()[0];
-			self.push_recv(kernel.hash());
+			if let Some(kernel) = tx.kernels().first() {
+				self.push_recv(kernel.hash());
+			}
 		}
 		self.adapter.transaction_received(tx, stem)
 	}

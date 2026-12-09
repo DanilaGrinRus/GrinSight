@@ -88,6 +88,11 @@ fn read_context(
     if !raw.is_empty() || headers.first().is_none_or(|header| header.height != first) {
         return Err(PointError::Context);
     }
+    // A Grin header hash covers only the proof of work; the other fields are
+    // bound to it by the PoW itself. Check it for every context header.
+    for header in headers.iter().filter(|header| header.height > 0) {
+        grin_core::pow::verify_size(header).map_err(|_| PointError::Context)?;
+    }
 
     // At a non-genesis boundary the oldest header supplies the preceding
     // cumulative work for the next row. Its own difficulty is dropped from

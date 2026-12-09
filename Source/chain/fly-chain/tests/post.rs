@@ -461,6 +461,11 @@ struct Start {
 }
 
 fn program(tag: &str, source: &Arc<RwLock<Source>>, nodes: &[&Node], public: &[&Public], start: Start) -> TestResult<(Temp, PipeChain)> {
+    let addrs: Vec<SocketAddr> = nodes.iter().map(|node| node.addr).collect();
+    program_at(tag, source, &addrs, public, start)
+}
+
+fn program_at(tag: &str, source: &Arc<RwLock<Source>>, nodes: &[SocketAddr], public: &[&Public], start: Start) -> TestResult<(Temp, PipeChain)> {
     let t = Temp::new(tag)?;
     let record = TestChain::from_headers(source.read().checked()?.headers()).record(14);
     std::fs::write(t.0.join(TEST_START_FILE), record).checked()?;
@@ -483,7 +488,7 @@ fn program(tag: &str, source: &Arc<RwLock<Source>>, nodes: &[&Node], public: &[&
         network: 3,
         genesis: Net::Automated.genesis_hash(),
         data_dir: t.0.to_str().checked()?.to_string(),
-        peers: nodes.iter().map(|node| node.addr.to_string()).collect(),
+        peers: nodes.iter().map(|node| node.to_string()).collect(),
         start_timeout_secs: 30,
         direct_post: start.direct,
         tor_off: start.tor_off,
@@ -1153,5 +1158,57 @@ fn the_users_own_node_comes_first() -> TestResult {
     assert_eq!(chain.post(&bytes(&other)?), Posted::Unknown);
     wait_for("a listed public node", || Ok(one.count()? + two.count()? == 1))?;
     assert_eq!(mine.count()?, 2);
+    Ok(())
+}
+
+/// A node passes on a transaction that is not a usable one. Its connection
+/// carries on: the chain is followed over it, and what the node passes on
+/// next still reaches the wallet.
+#[test]
+fn an_unusable_transaction_from_a_node_keeps_its_connection() -> TestResult {
+    let source = chain_with_funds();
+    let a = Node::with_state(&source)?;
+    global::set_local_chain_type(ChainTypes::AutomatedTesting);
+    let front = a.in_front(kit::frame(grin_p2p::msg::Type::Transaction, &Transaction::empty())?)?;
+    let (_t, mut chain) = program_at("unusable", &source, &[front.addr], &[], Start::default())?;
+    global::set_local_chain_type(ChainTypes::AutomatedTesting);
+    assert!(front.accepted.load(std::sync::atomic::Ordering::Relaxed) >= 1);
+    let tx = Source::spend_paid(41, FEE);
+    assert_eq!(chain.post(&bytes(&tx)?), Posted::Unknown);
+    wait_for("the stem", || Ok(a.stems()? == 1))?;
+    a.relay(&tx)?;
+    wait_for("the wallet to be told", || Ok(chain.post(&bytes(&tx)?) == Posted::Accepted))?;
+    Ok(())
+}
+
+/// A connection that stays open but over which the node says nothing any
+/// more - for whatever reason, here a fixture that stops passing on what the
+/// node sends once the chain is followed - is closed by the wallet, and the
+/// wallet goes on with the other node.
+#[test]
+fn a_connection_that_falls_silent_is_left() -> TestResult {
+    use std::sync::atomic::Ordering::Relaxed;
+    let source = chain_with_funds();
+    let (a, b) = (Node::with_state(&source)?, Node::with_state(&source)?);
+    global::set_local_chain_type(ChainTypes::AutomatedTesting);
+    let front = a.in_front(Vec::new())?;
+    let (_t, mut chain) = program_at("silent", &source, &[front.addr, b.addr], &[], Start::default())?;
+    global::set_local_chain_type(ChainTypes::AutomatedTesting);
+    wait_for("a connection through the fixture", || Ok(front.accepted.load(Relaxed) >= 1))?;
+    // nothing is asked of anybody now: only the pings would notice
+    std::thread::sleep(Duration::from_secs(2));
+    let closed_before = front.closed.load(Relaxed);
+    front.mute.store(true, Relaxed);
+    let muted = Instant::now();
+    while front.closed.load(Relaxed) == closed_before {
+        assert!(muted.elapsed() < Duration::from_secs(55), "the silent connection was never left");
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    // the wallet still follows the network through the other node
+    let tx = Source::spend_paid(41, FEE);
+    assert_eq!(chain.post(&bytes(&tx)?), Posted::Unknown);
+    wait_for("the stem", || Ok(a.stems()? + b.stems()? == 1))?;
+    b.relay(&tx)?;
+    wait_for("the wallet to be told", || Ok(chain.post(&bytes(&tx)?) == Posted::Accepted))?;
     Ok(())
 }

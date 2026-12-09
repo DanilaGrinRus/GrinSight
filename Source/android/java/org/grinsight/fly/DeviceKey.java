@@ -60,6 +60,19 @@ final class DeviceKey {
                     return kept;
                 }
             }
+            // A sealed file that did not open is set aside, not overwritten: it is
+            // the only trace of the key the profile was bound to, and what to tell
+            // the owner depends on whether it was there.
+            if (file.isFile()) {
+                File aside = new File(dir, FILE + ".unopened-" + System.currentTimeMillis());
+                try {
+                    Files.move(file.toPath(), aside.toPath(), StandardCopyOption.ATOMIC_MOVE);
+                    Log.w(TAG, "guard: the saved device key did not open and was set aside");
+                } catch (IOException | RuntimeException kept) {
+                    Log.w(TAG, "guard: the saved device key did not open and could not be set aside");
+                    return null;
+                }
+            }
             byte[] made = make(store, file);
             Log.i(TAG, "guard: a device key is made");
             return made;

@@ -520,6 +520,11 @@ pub(crate) fn create(
         .map_err(|_| other("the journal could not be created"))?;
     if restored {
         core.old_search_start().map_err(|_| other("the journal could not be written"))?;
+    } else {
+        // New words: nothing was ever handed out under them, so the
+        // standard keys m/0/0/n start at 0. Restored words get their
+        // counter after the search (`standard_keys_settle`).
+        core.standard_keys_from(0).map_err(|_| other("the journal could not be written"))?;
     }
     if let Some(after_create) = setup.after_create {
         after_create(&mut core, &keychain, extra).map_err(Fail::Other)?;

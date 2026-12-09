@@ -440,6 +440,7 @@ msgstr "Comparer le code de vérification"
 msgid "Confirmation"
 msgstr "Confirmation"
 
+#. runtime
 msgid "Connection"
 msgstr "Connexion"
 
@@ -454,6 +455,7 @@ msgstr "Contact {}"
 msgid "Contact {} of the list: {} Added before it: {}"
 msgstr "Contact {} de la liste : {} Ajouté avant lui : {}"
 
+#. runtime
 msgid "Contacts"
 msgstr "Contacts"
 
@@ -1049,6 +1051,7 @@ msgstr "Passez ce texte à celui qui vous paie et collez sa réponse ci-dessous 
 msgid "Password"
 msgstr "Mot de passe"
 
+#. runtime
 msgid "Password and words"
 msgstr "Mot de passe et mots"
 
@@ -1107,6 +1110,7 @@ msgstr "Phrase pour vous trouver dans Nostr"
 msgid "Preparing…"
 msgstr "Préparation…"
 
+#. runtime
 msgid "Problems"
 msgstr "Problèmes"
 
@@ -1123,6 +1127,7 @@ msgstr "Lecture…"
 msgid "Ready to use"
 msgstr "Prêt à utiliser"
 
+#. runtime
 msgid "Receive"
 msgstr "Recevoir"
 
@@ -1239,6 +1244,7 @@ msgstr "Recherche d’anciens fonds"
 msgid "Search the archive for outputs belonging to this wallet, including older proof formats. It keeps the current chain checkpoint. The scan can download hundreds of MB or more. Keep the wallet unlocked and follow progress in Details."
 msgstr "Cherchez dans l’archive les sorties de ce portefeuille, y compris celles qui utilisent des formats de preuve plus anciens. Le point de contrôle actuel est conservé. L’analyse peut télécharger des centaines de Mo ou plus. Gardez le portefeuille déverrouillé et suivez la progression dans « Détails »."
 
+#. runtime
 msgid "Send"
 msgstr "Envoyer"
 
@@ -2689,14 +2695,6 @@ msgid "received"
 msgstr "reçu"
 
 #. runtime
-msgid "received · confirmations: {}"
-msgstr "reçu · confirmations : {}"
-
-#. runtime
-msgid "received · confirmations: {} · {}"
-msgstr "reçu · confirmations : {} · {}"
-
-#. runtime
 msgid "replied to the payment of {} GRIN — your signature is needed"
 msgstr "a répondu au paiement de {} GRIN — votre signature est nécessaire"
 
@@ -2756,10 +2754,6 @@ msgid "test"
 msgstr "test"
 
 #. runtime
-msgid "the chain is checked to block {} · your old money is still being looked for: the amount can grow, sending opens when the search ends"
-msgstr "Chaîne vérifiée jusqu’au bloc {} · la recherche d’anciens fonds continue. Le montant peut augmenter. Vous pourrez envoyer un paiement à la fin de la recherche."
-
-#. runtime
 msgid "the chain is still being checked"
 msgstr "la chaîne est encore en cours de vérification"
 
@@ -2772,10 +2766,6 @@ msgid "the numbers for asking public nodes ran out: no tip is confirmed"
 msgstr "Les numéros pour demander des nœuds publics sont épuisés: aucun indice n'est confirmé"
 
 #. runtime
-msgid "the part that checks the network is missing: nothing is known about the chain"
-msgstr "La partie qui vérifie le réseau est manquante: rien n'est connu sur la chaîne"
-
-#. runtime
 msgid "the time is not confirmed yet"
 msgstr "L’heure n’est pas encore confirmée."
 
@@ -2786,14 +2776,6 @@ msgstr "Heure non confirmée : les nœuds publics indiquent des heures différen
 #. runtime
 msgid "the time is not confirmed: too few public nodes answered"
 msgstr "Heure non confirmée : trop peu de nœuds publics ont répondu."
-
-#. runtime
-msgid "the wallet is at block {} of {} · {} to go. Sending opens at the tip"
-msgstr "Portefeuille au bloc {} sur {} · {} restants. L’envoi est disponible au sommet de la chaîne."
-
-#. runtime
-msgid "the wallet is at block {} · the tip is not chosen yet: waiting for the network check and public nodes. Sending opens at the tip"
-msgstr "Portefeuille au bloc {} · le sommet de la chaîne n’est pas encore choisi. En attente de la vérification du réseau et des nœuds publics. L’envoi est disponible au sommet de la chaîne."
 
 #. runtime
 msgid "the wallet said nothing about the chain"
@@ -3002,6 +2984,7 @@ msgstr "Masquer"
 msgid "Relay accepted the message"
 msgstr "Le relais a accepté le message"
 
+#. runtime
 msgid "Updates"
 msgstr "Mises à jour"
 
@@ -3614,6 +3597,7 @@ msgstr "Relais Nostr"
 msgid "Open conversation with {}"
 msgstr "Ouvrir la conversation avec {}"
 
+#. runtime
 msgid "Payments"
 msgstr "Paiements"
 
@@ -4017,6 +4001,7 @@ msgstr "Envoi"
 msgid "Canceled"
 msgstr "Annulés"
 
+#. runtime
 msgid "Appearance"
 msgstr "Apparence"
 
@@ -4047,6 +4032,7 @@ msgstr "Relais de paiement"
 msgid "Put a relay you share with your contact first. Enter up to five wss:// addresses, separated by commas. Leave blank for the default."
 msgstr "Indiquez en premier un relais commun à votre contact. Saisissez jusqu’à cinq adresses wss:// séparées par des virgules. Laissez le champ vide pour utiliser les relais par défaut."
 
+#. runtime
 msgid "Recovery"
 msgstr "Récupération"
 
@@ -4056,6 +4042,7 @@ msgstr "Connexion aux relais"
 msgid "Release details"
 msgstr "Détails de la version"
 
+#. runtime
 msgid "Security"
 msgstr "Sécurité"
 
@@ -4133,6 +4120,7 @@ msgstr "Ne pas dépenser"
 msgid "Take small ones with payments"
 msgstr "Inclure les petites"
 
+#. runtime
 msgid "Lock the wallet"
 msgstr "Verrouiller le portefeuille"
 
@@ -4141,12 +4129,6 @@ msgstr "Sélectionnez des sorties"
 
 msgid "Collect all into one"
 msgstr "Tout regrouper en une sortie"
-
-msgid "Move to main account (m/0/0)"
-msgstr "Transférer vers le compte principal (m/0/0)"
-
-msgid "not on m/0/0"
-msgstr "hors de m/0/0"
 
 msgid "Hold for a second so you don't press it by accident"
 msgstr "Maintenez une seconde pour éviter un appui accidentel."
@@ -4254,6 +4236,7 @@ msgstr "Adresse actuelle"
 msgid "Filled in from a contact card"
 msgstr "Rempli à partir d’une carte de contact"
 
+#. runtime
 msgid "My contact card"
 msgstr "Ma carte de contact"
 
@@ -4534,6 +4517,7 @@ msgstr "Actif"
 msgid "Atomic swap GRIN ↔ BTC"
 msgstr "Échange atomique GRIN ↔ BTC"
 
+#. runtime
 msgid "Board"
 msgstr "Annonces"
 
@@ -4629,6 +4613,7 @@ msgstr "Activer le module"
 msgid "Enable the listener and enter an invitation address first."
 msgstr "Activez d’abord l’écouteur et renseignez une adresse d’invitation."
 
+#. runtime
 msgid "Exchange"
 msgstr "Échanger"
 
@@ -5395,6 +5380,7 @@ msgstr "Mon adresse"
 msgid "Paste a text"
 msgstr "Coller un texte"
 
+#. runtime
 msgid "Invoice"
 msgstr "Facture"
 
@@ -5750,10 +5736,6 @@ msgstr "Un nouveau bloc est en cours d'ajout. Vous pouvez valider maintenant : l
 #. runtime
 msgid "NEW BLOCK"
 msgstr "NOUVEAU BLOC"
-
-#. runtime
-msgid "A new block is being added: a few seconds. Payments can be prepared and signed as usual."
-msgstr "Un nouveau bloc est en cours d'ajout : quelques secondes. Les paiements se préparent et se signent comme d'habitude."
 
 #. runtime
 msgid "The block took longer than expected, so nothing was signed. Agree again."
@@ -6829,8 +6811,8 @@ msgstr "Importer un carnet"
 msgid "Save to a file"
 msgstr "Enregistrer dans un fichier"
 
-msgid "The wallet goes through Tor. GlauxMail connects the two wallets directly: contacts who have your invitation will see this computer's IP address. The chain, the relays and payments to a grin1 address keep going through Tor."
-msgstr "Le portefeuille passe par Tor. GlauxMail relie les deux portefeuilles directement : les contacts qui ont votre invitation verront l’adresse IP de cet ordinateur. La chaîne, les relais et les paiements vers une adresse grin1 continuent de passer par Tor."
+msgid "The wallet goes through Tor. GlauxMail connects the two wallets directly: contacts who have your invitation will see this computer's IP address. Relays, sending transactions and payments to a grin1 address keep going through Tor."
+msgstr "Le portefeuille passe par Tor. GlauxMail relie les deux portefeuilles directement : les contacts qui ont votre invitation verront l’adresse IP de cet ordinateur. Les relais, l’envoi des transactions et les paiements vers une adresse grin1 continuent de passer par Tor."
 
 msgid "I agree: contacts with my invitation see my IP address"
 msgstr "J’accepte : les contacts ayant mon invitation voient mon adresse IP"
@@ -6841,6 +6823,7 @@ msgstr "Ouvrir l’annonce"
 msgid "Manage coins"
 msgstr "Gérer les pièces"
 
+#. runtime
 msgid "Find coins"
 msgstr "Trouver des pièces"
 
@@ -6968,9 +6951,6 @@ msgstr "Voulez-vous publier votre contact ?"
 msgid "You can do it later too: Board, Address book, Publish my contact."
 msgstr "Vous pourrez aussi le faire plus tard : Tableau, Carnet d’adresses, « Publier mon contact »."
 
-msgid "Not every wallet can find and add up outputs kept outside the main account, so this move is for compatibility. For privacy, though, keeping coins on separate outputs is better."
-msgstr "Tous les portefeuilles ne savent pas trouver et additionner les sorties hors du compte principal : ce transfert sert donc à la compatibilité. Pour la confidentialité, il vaut toutefois mieux garder les pièces sur des sorties séparées."
-
 msgid "Always send by hand"
 msgstr "Toujours envoyer à la main"
 
@@ -7007,11 +6987,579 @@ msgstr "Paiements entrants"
 msgid "All ({})"
 msgstr "Tout ({})"
 
-msgid "Nothing incoming. Payments from contacts and requests to accept a payment appear here."
-msgstr "Rien en entrée. Les paiements des contacts et les demandes d’acceptation de paiement apparaissent ici."
-
 msgid "Replies to your listings: {}"
 msgstr "Réponses à vos annonces : {}"
 
 msgid "No new replies to your listings"
 msgstr "Aucune nouvelle réponse à vos annonces"
+
+msgid "Make sure nobody sees the screen"
+msgstr "Assurez-vous que personne ne voit l’écran"
+
+msgid "Open wallet {}"
+msgstr "Ouvrir le portefeuille {}"
+
+msgid "Command"
+msgstr "Commande"
+
+msgid "Everything"
+msgstr "Tout"
+
+msgid "No operations yet"
+msgstr "Aucune opération pour l’instant"
+
+#. runtime
+msgid "send"
+msgstr "envoyer"
+
+#. runtime
+msgid "invoice for"
+msgstr "facture de"
+
+#. runtime
+msgid "show my address"
+msgstr "afficher mon adresse"
+
+#. runtime
+msgid "find coins"
+msgstr "trouver des pièces"
+
+#. runtime
+msgid "open the board"
+msgstr "ouvrir le tableau"
+
+#. runtime
+msgid "open the exchange"
+msgstr "ouvrir la bourse"
+
+#. runtime
+msgid "open settings"
+msgstr "ouvrir les réglages"
+
+msgid "Find or do: pay Anna 1.5, Tor, relays, theme…"
+msgstr "Trouver ou faire : pay Anna 1.5, Tor, relais, thème…"
+
+msgid "Find or do"
+msgstr "Trouver ou faire"
+
+msgid "Type what you need, in your own words"
+msgstr "Écrivez avec vos mots ce qu’il vous faut"
+
+msgid "pay Anna 1.5"
+msgstr "pay Anna 1.5"
+
+msgid "opens Send with the contact and the sum"
+msgstr "ouvre « Envoyer » avec le contact et le montant"
+
+msgid "invoice for 2 GRIN"
+msgstr "invoice for 2 GRIN"
+
+msgid "opens Receive with an invoice for the sum"
+msgstr "ouvre « Recevoir » avec une facture du montant"
+
+msgid "a contact: pay or write"
+msgstr "un contact : payer ou écrire"
+
+msgid "Tor"
+msgstr "Tor"
+
+msgid "a setting or a window: Tor, relays, theme, words, coins, updates…"
+msgstr "un réglage ou une fenêtre : Tor, relais, thème, mots, pièces, mises à jour…"
+
+msgid "Nothing is sent from this line: each command opens its window, where you check it. Enter opens the first result, the arrows choose, Esc closes."
+msgstr "Rien n’est envoyé depuis cette ligne : chaque commande ouvre sa fenêtre, où vous la vérifiez. Entrée ouvre le premier résultat, les flèches choisissent, Échap ferme."
+
+msgid "Nothing found"
+msgstr "Rien trouvé"
+
+msgid "Try a word like: pay, invoice, Tor, relays, theme, words, coins, board, exchange."
+msgstr "Essayez un mot comme : pay, invoice, Tor, relais, thème, mots, pièces, tableau, bourse."
+
+msgid "Getting started"
+msgstr "Premiers pas"
+
+msgid "Start"
+msgstr "Commencer"
+
+msgid "Tor hides your address"
+msgstr "Tor cache votre adresse"
+
+msgid "Payments and messages go through Tor, so relays and the nodes that take your transactions don't see the address of your device. Blocks are downloaded directly unless you turn on Tor for the chain in Settings. Where Tor is blocked, bridges help."
+msgstr "Les paiements et les messages passent par Tor : les relais et les nœuds qui reçoivent vos transactions ne voient pas l'adresse de votre appareil. Les blocs sont téléchargés directement tant que vous n'activez pas Tor pour la chaîne dans les réglages. Là où Tor est bloqué, les ponts aident."
+
+msgid "Now the wallet works without Tor."
+msgstr "Le portefeuille fonctionne actuellement sans Tor."
+
+msgid "Classifieds are on."
+msgstr "Les petites annonces sont activées."
+
+msgid "First the wallet needs a message key: with it, people can write to you."
+msgstr "Le portefeuille a d’abord besoin d’une clé de messages : grâce à elle, on peut vous écrire."
+
+msgid "The exchange is not available in this version."
+msgstr "La bourse n’est pas disponible dans cette version."
+
+msgid "The exchange is on."
+msgstr "La bourse est activée."
+
+msgid "The board and the exchange can be turned off at any time in Settings, Connection."
+msgstr "Le tableau et la bourse peuvent être désactivés à tout moment dans Réglages, Connexion."
+
+msgid "All set"
+msgstr "Tout est prêt"
+
+msgid "through Tor"
+msgstr "via Tor"
+
+msgid "without Tor"
+msgstr "sans Tor"
+
+msgid "Everything else is in the line at the top: type what you need, a payment, Tor, relays, theme. Just start typing, or press Ctrl F."
+msgstr "Tout le reste se trouve dans la ligne du haut : tapez ce qu’il vous faut, un paiement, Tor, relais, thème. Commencez simplement à taper ou appuyez sur Ctrl F."
+
+#. runtime
+msgid "opens the window to check it"
+msgstr "ouvre la fenêtre pour vérifier"
+
+#. runtime
+msgid "pay"
+msgstr "payer"
+
+#. runtime
+msgid "write"
+msgstr "écrire"
+
+#. runtime
+msgid "GlauxMail"
+msgstr "GlauxMail"
+
+#. runtime
+msgid "Relays"
+msgstr "Relais"
+
+#. runtime
+msgid "Tor and bridges"
+msgstr "Tor et ponts"
+
+#. runtime
+msgid "Sync and checks"
+msgstr "Synchronisation et vérifications"
+
+#. runtime
+msgid "My coins"
+msgstr "Mes pièces"
+
+#. runtime
+msgid "All settings"
+msgstr "Tous les réglages"
+
+#. runtime
+msgid "a payment to a contact or by Slatepack"
+msgstr "un paiement à un contact ou par Slatepack"
+
+#. runtime
+msgid "your address and an invoice"
+msgstr "votre adresse et une facture"
+
+#. runtime
+msgid "ask for a sum"
+msgstr "demander un montant"
+
+#. runtime
+msgid "the people you pay and write to"
+msgstr "les personnes que vous payez et à qui vous écrivez"
+
+#. runtime
+msgid "what you give to others"
+msgstr "ce que vous donnez aux autres"
+
+#. runtime
+msgid "the key of your conversations"
+msgstr "la clé de vos conversations"
+
+#. runtime
+msgid "how messages are delivered"
+msgstr "comment les messages sont livrés"
+
+#. runtime
+msgid "servers for messages and the board"
+msgstr "serveurs pour les messages et le tableau"
+
+#. runtime
+msgid "obfs4, snowflake, your own Tor"
+msgstr "obfs4, snowflake, votre propre Tor"
+
+#. runtime
+msgid "Tor or direct, blocked networks"
+msgstr "Tor ou direct, réseaux bloqués"
+
+#. runtime
+msgid "headers, the ZeroRisk receipt, nodes"
+msgstr "en-têtes, le reçu ZeroRisk, nœuds"
+
+#. runtime
+msgid "theme, colour, language, font"
+msgstr "thème, couleur, langue, police"
+
+#. runtime
+msgid "screenshots and protection"
+msgstr "captures d’écran et protection"
+
+#. runtime
+msgid "change the password, show the words"
+msgstr "changer le mot de passe, afficher les mots"
+
+#. runtime
+msgid "by hand, signing replies by itself"
+msgstr "à la main, signer les réponses tout seul"
+
+#. runtime
+msgid "the message key and the contact book"
+msgstr "la clé des messages et le carnet de contacts"
+
+#. runtime
+msgid "the version and new releases"
+msgstr "la version et les nouvelles versions"
+
+#. runtime
+msgid "the outputs of the wallet"
+msgstr "les sorties du portefeuille"
+
+#. runtime
+msgid "look through the chain for lost coins"
+msgstr "chercher dans la chaîne des pièces perdues"
+
+#. runtime
+msgid "listings and the address book"
+msgstr "annonces et carnet d’adresses"
+
+#. runtime
+msgid "GRIN for BTC and USDT"
+msgstr "GRIN contre BTC et USDT"
+
+#. runtime
+msgid "what went wrong and how to fix it"
+msgstr "ce qui ne va pas et comment le corriger"
+
+#. runtime
+msgid "every setting in one window"
+msgstr "tous les réglages dans une fenêtre"
+
+#. runtime
+msgid "or switch to another one"
+msgstr "ou passer à un autre"
+
+msgid "The exchange"
+msgstr "Bourse"
+
+msgid "Your contact is found by #grinsight, and by the hashtags you add: a city, what you do."
+msgstr "Votre contact se trouve par #grinsight et par les hashtags que vous ajoutez : une ville, ce que vous faites."
+
+msgid "{} is now called “{}” on the board"
+msgstr "{} s’appelle maintenant « {} » sur le tableau"
+
+msgid "Use the new name"
+msgstr "Prendre le nouveau nom"
+
+msgid "Keep"
+msgstr "Garder"
+
+msgid "A copy on Nostr"
+msgstr "Une copie sur Nostr"
+
+msgid "A sealed copy of the contact cards on Nostr relays: after a restore from the words, they come back. No messages, no message key."
+msgstr "Une copie scellée des cartes de contact sur des relais Nostr : après une restauration par les mots, elles reviennent. Sans messages ni clé de messages."
+
+msgid "The copy is sealed with keys made from your words and goes through Tor. Relays see one key that now and then writes one sealed record of one size; they cannot read it. Whoever has your words can read it, as they can take your money."
+msgstr "La copie est scellée avec des clés tirées de vos mots et passe par Tor. Les relais voient une clé qui écrit de temps en temps un enregistrement scellé de taille fixe ; ils ne peuvent pas le lire. Qui a vos mots peut le lire, comme il peut prendre votre argent."
+
+msgid "Turn the copy on"
+msgstr "Activer la copie"
+
+msgid "The copy holds contacts that are not in the book: {}."
+msgstr "La copie contient des contacts absents du carnet : {}."
+
+msgid "Bring them back"
+msgstr "Les restaurer"
+
+msgid "Look for a copy on Nostr"
+msgstr "Chercher une copie sur Nostr"
+
+msgid "After a restore from the words: the wallet asks the relays for the copy through Tor and offers what the book lacks."
+msgstr "Après une restauration par les mots : le portefeuille demande la copie aux relais via Tor et propose ce qui manque au carnet."
+
+#. runtime
+msgid "The copy was last written {}."
+msgstr "La copie a été écrite pour la dernière fois {}."
+
+#. runtime
+msgid "No copy written yet."
+msgstr "Aucune copie écrite pour l’instant."
+
+#. runtime
+msgid "The book changed: the copy is written within a few hours."
+msgstr "Le carnet a changé : la copie sera écrite dans les prochaines heures."
+
+#. runtime
+msgid "Looking for a copy…"
+msgstr "Recherche d’une copie…"
+
+#. runtime
+msgid "Writing the copy…"
+msgstr "Écriture de la copie…"
+
+#. runtime
+msgid "A copy written {} was found."
+msgstr "Une copie écrite {} a été trouvée."
+
+#. runtime
+msgid "No copy was found on the relays."
+msgstr "Aucune copie trouvée sur les relais."
+
+#. runtime
+msgid "A copy was found, but it does not open with these words."
+msgstr "Une copie a été trouvée, mais elle ne s’ouvre pas avec ces mots."
+
+#. runtime
+msgid "The relays did not answer: the wallet tries again later."
+msgstr "Les relais n’ont pas répondu : le portefeuille réessaiera plus tard."
+
+#. runtime
+msgid "The copy goes through Tor only: switch the connection back to Tor."
+msgstr "La copie passe uniquement par Tor : repassez la connexion par Tor."
+
+#. runtime
+msgid "Too many contacts for one copy."
+msgstr "Trop de contacts pour une seule copie."
+
+msgid "Turning the copy off replaces it on the relays with an empty one and asks them to delete it. The book on this device stays as it is."
+msgstr "Désactiver la copie la remplace sur les relais par une copie vide et leur demande de la supprimer. Le carnet sur cet appareil reste tel quel."
+
+msgid "The copy holds contacts that are not in the book: they will be gone with it."
+msgstr "La copie contient des contacts absents du carnet : ils disparaîtront avec elle."
+
+msgid "Turn the copy off"
+msgstr "Désactiver la copie"
+
+msgid "After a restore from the words: the wallet asks the relays for the copy through Tor and offers what the book lacks. A contact removed from the book stays in the copy and can be offered again."
+msgstr "Après une restauration par les mots : le portefeuille demande la copie aux relais via Tor et propose ce qui manque au carnet. Un contact retiré du carnet reste dans la copie et peut être proposé à nouveau."
+
+#. runtime
+msgid "Replacing the copy on the relays with an empty one…"
+msgstr "Remplacement de la copie sur les relais par une copie vide…"
+
+msgid "Pay…"
+msgstr "Payer…"
+
+msgid "Send the request"
+msgstr "Envoyer la demande"
+
+msgid "The request goes into your conversation with {}. They see the amount and pay it or decline; you can cancel it until it is paid."
+msgstr "La demande arrive dans votre conversation avec {}. Le contact voit le montant et paie ou refuse ; vous pouvez l'annuler tant qu'elle n'est pas payée."
+
+#. runtime
+msgid "paid"
+msgstr "payée"
+
+#. runtime
+msgid "declined"
+msgstr "refusée"
+
+#. runtime
+msgid "waiting for payment"
+msgstr "en attente de paiement"
+
+#. runtime
+msgid "You asked for {} GRIN"
+msgstr "Vous avez demandé {} GRIN"
+
+#. runtime
+msgid "Asks you for {} GRIN"
+msgstr "Vous demande {} GRIN"
+
+msgid "Notifications"
+msgstr "Notifications"
+
+msgid "No notifications. Payments from contacts and their steps, requests for payment and replies to listings appear here."
+msgstr "Aucune notification. Les paiements des contacts et leurs étapes, les demandes de paiement et les réponses aux annonces apparaissent ici."
+
+#. runtime
+msgid "The invoice as you issued it. Pass it to whoever pays you and paste their answer below; or cancel it in the payments while it is not paid."
+msgstr "La facture telle que vous l'avez émise. Transmettez-la à celui qui paie et collez sa réponse ci-dessous ; ou annulez-la dans les paiements tant qu'elle n'est pas payée."
+
+msgid "Interface"
+msgstr "Interface"
+
+msgid "Stream"
+msgstr "Flux"
+
+msgid "Stable"
+msgstr "Stable"
+
+msgid "In active testing"
+msgstr "En test actif"
+
+#. runtime
+msgid "Under way"
+msgstr "En cours"
+
+#. runtime
+msgid "Stopped: this key and amount would repeat an output the wallet already has. Nothing was made or sent. This should not happen: please report it."
+msgstr "Arrêté : cette clé avec ce montant répéterait une sortie que le portefeuille possède déjà. Rien n'a été créé ni envoyé. Cela ne devrait pas arriver : merci de le signaler."
+
+#. runtime
+msgid "This wallet has opened many key branches"
+msgstr "Ce portefeuille a ouvert beaucoup de branches de clés"
+
+#. runtime
+msgid "More than 100 key branches were opened: after restores from the words, rollbacks of the wallet files or copies on other devices. Each new branch adds a very small chance that a key repeats. Payments still work. When convenient, move the money to a wallet made from new words."
+msgstr "Plus de 100 branches de clés ont été ouvertes : après des restaurations depuis les mots, des retours en arrière des fichiers du portefeuille ou des copies sur d'autres appareils. Chaque nouvelle branche augmente une très faible probabilité qu'une clé se répète. Les paiements fonctionnent toujours. Quand cela vous convient, transférez l'argent vers un portefeuille créé avec de nouveaux mots."
+
+#. runtime
+msgid "cancelled: its key is already used by another copy of this wallet. Issue it again."
+msgstr "annulé : sa clé est déjà utilisée par une autre copie de ce portefeuille. Émettez-le à nouveau."
+
+#. runtime
+msgid "not in a block yet · checked again once the wallet has found its earlier coins"
+msgstr "pas encore dans un bloc · revérifié dès que le portefeuille aura trouvé ses pièces antérieures"
+
+#. runtime
+msgid "The wallet is still looking for its earlier coins after a restore. This invoice will be checked again; if its key turns out to be in use already, the invoice is cancelled and you are told in Notifications."
+msgstr "Après une restauration, le portefeuille cherche encore ses pièces antérieures. Cette facture sera revérifiée ; si sa clé est déjà utilisée, la facture est annulée et vous en êtes informé dans les Notifications."
+
+msgid "The open wallet locks first. Then this one opens with its password."
+msgstr "Le portefeuille ouvert se verrouille d'abord. Celui-ci s'ouvre ensuite avec son mot de passe."
+
+msgid "Ask the board again"
+msgstr "Interroger à nouveau le tableau"
+
+msgid "The board was read again: no contact has a new name there."
+msgstr "Le tableau a été relu : aucun contact n'y a de nouveau nom."
+
+msgid "On the way"
+msgstr "En cours"
+
+msgid "Outputs seen only in GrinSight: {}. Move them to the standard wallet paths: other wallets may be incompatible with them."
+msgstr "Sorties visibles seulement dans GrinSight : {}. Transférez-les vers les chemins standard des portefeuilles : d’autres portefeuilles risquent de ne pas être compatibles avec elles."
+
+msgid "only in GrinSight"
+msgstr "seulement dans GrinSight"
+
+msgid "The move becomes possible once the wallet has followed the chain to the top and finished looking for old outputs."
+msgstr "Le transfert sera possible quand le portefeuille aura suivi la chaîne jusqu’au sommet et fini de chercher les anciennes sorties."
+
+msgid "Move to the standard wallet paths (m/0/0/n)"
+msgstr "Transférer vers les chemins standard des portefeuilles (m/0/0/n)"
+
+msgid "Move the selected to the standard wallet paths (m/0/0/n)"
+msgstr "Transférer la sélection vers les chemins standard des portefeuilles (m/0/0/n)"
+
+msgid "Other wallets, grin-wallet among them, find only the standard paths m/0/0/n. Payments spend the other outputs first, so they move by themselves; this moves them now, in one transaction. For privacy, though, keeping coins on separate outputs is better."
+msgstr "Les autres portefeuilles, dont grin-wallet, ne trouvent que les chemins standard m/0/0/n. Les paiements dépensent d’abord les autres sorties, qui se transfèrent ainsi d’elles-mêmes ; ceci les transfère tout de suite, en une transaction. Pour la confidentialité, il vaut toutefois mieux garder les pièces sur des sorties séparées."
+
+msgid "key {}"
+msgstr "clé {}"
+
+msgid "The board is not reachable yet: it needs the message service (Nostr). It opens here by itself once that is connected."
+msgstr "Le tableau n’est pas encore joignable : il a besoin du service de messages (Nostr). Il s’ouvrira ici tout seul dès que la connexion sera établie."
+
+msgid "The board is not reachable yet: waiting for Nostr."
+msgstr "Le tableau n’est pas encore joignable : en attente de Nostr."
+
+#. runtime
+msgid "a new block is being added"
+msgstr "un nouveau bloc est en cours d’ajout"
+
+#. runtime
+msgid "block {} · looking for earlier money · sending after that"
+msgstr "bloc {} · recherche de l’argent antérieur · envoi ensuite"
+
+#. runtime
+msgid "block {} · waiting for the tip"
+msgstr "bloc {} · en attente du sommet"
+
+#. runtime
+msgid "block {} of {} · {} to go"
+msgstr "bloc {} sur {} · encore {}"
+
+#. runtime
+msgid "the network checker is missing"
+msgstr "la vérification du réseau manque"
+
+msgid "Where is the first window?"
+msgstr "Où est la première fenêtre ?"
+
+msgid "Tor on"
+msgstr "Tor activé"
+
+msgid "Tor off"
+msgstr "Tor désactivé"
+
+#. runtime
+msgid "Pavel"
+msgstr "Pavel"
+
+msgid "Wallets"
+msgstr "Portefeuilles"
+
+#. runtime
+msgid "received · in block {}"
+msgstr "reçu · dans le bloc {}"
+
+#. runtime
+msgid "a block reward · in block {}"
+msgstr "récompense de bloc · dans le bloc {}"
+
+#. runtime
+msgid "in block {}"
+msgstr "dans le bloc {}"
+
+#. runtime
+msgid "Spent outside GrinSight"
+msgstr "Dépensé hors de GrinSight"
+
+#. runtime
+msgid "in block {} · outputs: {}"
+msgstr "dans le bloc {} · sorties : {}"
+
+msgid "Messages"
+msgstr "Messages"
+
+msgid "key ready"
+msgstr "clé prête"
+
+msgid "no key yet"
+msgstr "pas encore de clé"
+
+msgid "This window opens again from Help."
+msgstr "Cette fenêtre se rouvre depuis l’Aide."
+
+msgid "Step {} of {}"
+msgstr "Étape {} sur {}"
+
+msgid "Messages go through Nostr"
+msgstr "Les messages passent par Nostr"
+
+msgid "Conversations with contacts use Nostr relays: servers anyone can run. Messages are encrypted: a relay sees that a message is there, not what it says."
+msgstr "Les conversations avec vos contacts passent par des relais Nostr : des serveurs que chacun peut tenir. Les messages sont chiffrés : un relais voit qu’un message existe, pas ce qu’il dit."
+
+msgid "People write to you with it. It does not show your wallet address."
+msgstr "On vous écrit grâce à elle. Elle ne montre pas l’adresse de votre portefeuille."
+
+msgid "Listings to buy and sell for Grin. You can skip this and turn it on later in Settings."
+msgstr "Des annonces pour acheter et vendre en Grin. Vous pouvez passer cette étape et l’activer plus tard dans les Réglages."
+
+msgid "Listings on the board are public."
+msgstr "Les annonces du tableau sont publiques."
+
+msgid "A separate module to exchange Grin for other coins. You can skip this."
+msgstr "Un module à part pour échanger des Grin contre d’autres monnaies. Vous pouvez passer cette étape."
+
+msgid "We cannot know who uses this or where. Check the exchange and trading laws of your country yourself."
+msgstr "Nous ne pouvons pas savoir qui l’utilise ni où. Vérifiez vous-même les lois sur les échanges et le commerce de votre pays."
+
+msgid "Skip"
+msgstr "Passer"
+
+msgid "Getting started opens by itself once, when a new or restored wallet is first opened. It leads through the connection, messages, the board and the exchange. Open it again here."
+msgstr "« Premiers pas » s’ouvre tout seul une fois, à la première ouverture d’un portefeuille nouveau ou restauré. Il passe par la connexion, les messages, le tableau et l’échange. Vous pouvez le rouvrir ici."

@@ -1,11 +1,12 @@
 # Documents
 
-**Current (0.5.2A)**
+**Current (0.5.2B)**
 
 | Document | What it is |
 | --- | --- |
 | [HOW_IT_WORKS_EN.md](HOW_IT_WORKS_EN.md) · [RU](HOW_IT_WORKS_RU.md) | The programs of the wallet, the ZeroRisk start, keys, how to use it, where the wallet lives |
 | [MATHEMATICS_EN.md](MATHEMATICS_EN.md) · [RU](MATHEMATICS_RU.md) | What is checked, in what order, and what is taken on trust |
+| [RELEASE-0.5.2B.md](RELEASE-0.5.2B.md) | What is new in 0.5.2B, what was tested and what was not |
 | [RELEASE-0.5.2A.md](RELEASE-0.5.2A.md) | What is new in 0.5.2A, what was tested and what was not |
 | [RELEASE-0.5.2.md](RELEASE-0.5.2.md) | What is new in 0.5.2, what was tested and what was not |
 | [RELEASE-0.5.2-SECURITY.md](RELEASE-0.5.2-SECURITY.md) | Dependencies of the 0.5.2 programs against the RustSec database |

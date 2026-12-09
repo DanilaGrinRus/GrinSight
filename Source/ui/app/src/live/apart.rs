@@ -126,6 +126,26 @@ pub(crate) fn open(app: &App, index: i32) -> Opened {
         let (Some(app), Some(key), Some(window)) = (main.upgrade(), key_of(&sender), target_window.upgrade()) else { return };
         send(&app, &window, key, words.to_string());
     });
+    // 0.5.2B: a request for GRIN in this window's conversation
+    let asks = id.clone();
+    let main = app.as_weak();
+    window.global::<crate::ui::PayRequest>().on_pay(move |link| {
+        let (Some(app), Some(key)) = (main.upgrade(), key_of(&asks)) else { return };
+        super::payment_request::pay(&app, &key, &link);
+        if app.get_sheet() == 1 { let _ = app.show(); }
+    });
+    let asks = id.clone();
+    let main = app.as_weak();
+    window.global::<crate::ui::PayRequest>().on_decline(move |link| {
+        let (Some(app), Some(key)) = (main.upgrade(), key_of(&asks)) else { return };
+        super::payment_request::answer(&app, key, &link, "declined");
+    });
+    let asks = id.clone();
+    let main = app.as_weak();
+    window.global::<crate::ui::PayRequest>().on_cancel(move |link| {
+        let (Some(app), Some(key)) = (main.upgrade(), key_of(&asks)) else { return };
+        super::payment_request::answer(&app, key, &link, "cancelled");
+    });
     let payer = id.clone();
     let main = app.as_weak();
     window.on_pay(move || {

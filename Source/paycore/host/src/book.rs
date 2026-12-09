@@ -15,7 +15,12 @@ use zeroize::Zeroizing;
 /// The most text in one piece.
 pub(crate) const MAX_PIECE: usize = 96 * 1024;
 const MAX_PASSWORD: usize = 512;
-const LOG_N: u8 = 15;
+/// The work factor of pieces written now: the same as the profile's.
+const LOG_N: u8 = 17;
+/// The work factor of three-part pieces written before 0.5.2B-ref; still read.
+const OLD_LOG_N: u8 = 15;
+/// The mark that opens a piece sealed with [`LOG_N`].
+const MARK: &str = "n17";
 const TAG: &[u8] = b"grinsight-book-1";
 
 fn refused(name: &'static str) -> HostFail {
@@ -33,11 +38,11 @@ fn unhex(text: &str) -> Option<Vec<u8>> {
     text.as_bytes().chunks(2).map(|pair| u8::from_str_radix(std::str::from_utf8(pair).ok()?, 16).ok()).collect()
 }
 
-fn key(password: &str, salt: &[u8]) -> Result<Zeroizing<[u8; 32]>, HostFail> {
+fn key(password: &str, salt: &[u8], log_n: u8) -> Result<Zeroizing<[u8; 32]>, HostFail> {
     if password.is_empty() || password.len() > MAX_PASSWORD {
         return Err(bad_params("password"));
     }
-    let params = scrypt::Params::new(LOG_N, 8, 1).map_err(|_| refused("book_seal"))?;
+    let params = scrypt::Params::new(log_n, 8, 1).map_err(|_| refused("book_seal"))?;
     let mut key = Zeroizing::new([0u8; 32]);
     scrypt::scrypt(password.as_bytes(), salt, &params, key.as_mut()).map_err(|_| refused("book_seal"))?;
     Ok(key)
@@ -57,15 +62,22 @@ fn seal(text: &str, index: u64, last: bool, password: &str) -> Result<String, Ho
     let (mut salt, mut nonce) = ([0u8; 16], [0u8; 24]);
     getrandom::getrandom(&mut salt).map_err(|_| refused("book_seal"))?;
     getrandom::getrandom(&mut nonce).map_err(|_| refused("book_seal"))?;
-    let key = key(password, &salt)?;
+    let key = key(password, &salt, LOG_N)?;
     let sealed = XChaCha20Poly1305::new(key.as_ref().into())
         .encrypt(XNonce::from_slice(&nonce), Payload { msg: text.as_bytes(), aad: &bound(index, last) })
         .map_err(|_| refused("book_seal"))?;
-    Ok(format!("{}.{}.{}", hex(&salt), hex(&nonce), hex(&sealed)))
+    Ok(format!("{MARK}.{}.{}.{}", hex(&salt), hex(&nonce), hex(&sealed)))
 }
 
 fn open(piece: &str, index: u64, last: bool, password: &str) -> Result<Zeroizing<String>, HostFail> {
-    let mut parts = piece.trim().split('.');
+    // Four parts opening with the mark: the present work factor. Three parts: a
+    // file written by an earlier version, read with the factor it was sealed with.
+    let piece = piece.trim();
+    let (log_n, rest) = match piece.strip_prefix(MARK).and_then(|rest| rest.strip_prefix('.')) {
+        Some(rest) => (LOG_N, rest),
+        None => (OLD_LOG_N, piece),
+    };
+    let mut parts = rest.split('.');
     let (Some(salt), Some(nonce), Some(sealed), None) = (parts.next(), parts.next(), parts.next(), parts.next()) else {
         return Err(refused("book_file"));
     };
@@ -74,7 +86,7 @@ fn open(piece: &str, index: u64, last: bool, password: &str) -> Result<Zeroizing
     if salt.len() != 16 || nonce.len() != 24 || sealed.len() > MAX_PIECE.saturating_add(64) {
         return Err(refused("book_file"));
     }
-    let key = key(password, &salt)?;
+    let key = key(password, &salt, log_n)?;
     // a wrong password and a changed piece look the same, and are said so
     let plain = XChaCha20Poly1305::new(key.as_ref().into())
         .decrypt(XNonce::from_slice(&nonce), Payload { msg: sealed.as_slice(), aad: &bound(index, last) })
@@ -110,6 +122,15 @@ mod tests {
         assert!(open("zz.zz.zz", 0, true, "1").is_err());
         assert!(seal("x", 0, true, "").is_err(), "an open book is not sealed here");
         assert_ne!(piece, seal("контакты и слова", 1, false, "1").map_err(|_| "seal")?);
+        assert!(piece.starts_with("n17."));
+        // a piece of an earlier version: three parts, the earlier work factor
+        let (salt, nonce) = ([7u8; 16], [9u8; 24]);
+        let old_key = key("1", &salt, OLD_LOG_N).map_err(|_| "key")?;
+        let sealed = XChaCha20Poly1305::new(old_key.as_ref().into())
+            .encrypt(XNonce::from_slice(&nonce), Payload { msg: "прежняя".as_bytes(), aad: &bound(0, true) })
+            .map_err(|_| "old seal")?;
+        let old = format!("{}.{}.{}", hex(&salt), hex(&nonce), hex(&sealed));
+        assert_eq!(open(&old, 0, true, "1").map_err(|_| "old open")?.as_str(), "прежняя");
         Ok(())
     }
 }

@@ -133,6 +133,8 @@ pub(crate) struct Facts {
     /// A failed write when trying to enable unattended receive by default.
     pub auto_receive_error: String,
     pub wallet_info_answered: bool,
+    /// The wallet opened more key branches than the risk budget allows.
+    pub branch_budget_exceeded: bool,
     /// The Tor process for payments to and from the wallet's address, as
     /// `paycore.onion.status` describes it: `phase` is `none`, `starting`,
     /// `up`, `listening` or `failed`.
@@ -1059,6 +1061,8 @@ pub(crate) enum Kind {
     DeliveryDown,
     DeliveryProblem,
     AutoReceiveSetup,
+    /// More key branches than the risk budget (100) were opened.
+    BranchBudget,
     /// Tor for the wallet's address does not work.
     AddressTor,
     /// A payment sent to an address through Tor did not get through.
@@ -1174,6 +1178,9 @@ pub(crate) fn troubles(f: &Facts) -> Vec<Trouble> {
     if !f.auto_receive_error.is_empty() {
         out.push(one(Kind::AutoReceiveSetup, &f.auto_receive_error));
     }
+    if f.branch_budget_exceeded {
+        out.push(one(Kind::BranchBudget, ""));
+    }
     if !f.tor_off && f.onion.configured && f.onion.phase == "failed" {
         out.push(one(Kind::AddressTor, &f.onion.problem));
     }
@@ -1253,6 +1260,10 @@ pub(crate) fn words(kind: Kind) -> (&'static str, &'static str) {
             tr("Message delivery is hindered", "Доставке сообщений что-то мешает"),
             tr("The delivery server or Tor does not answer. Sending is retried; a payment can go by hand meanwhile.", "Не отвечает сервер доставки или Tor. Отправка повторяется; платёж пока можно передать вручную."),
         ),
+        Kind::BranchBudget => (
+            tr("This wallet has opened many key branches", "Кошелёк открыл много ветвей ключей"),
+            tr("More than 100 key branches were opened: after restores from the words, rollbacks of the wallet files or copies on other devices. Each new branch adds a very small chance that a key repeats. Payments still work. When convenient, move the money to a wallet made from new words.", "Открыто больше 100 ветвей ключей: после восстановлений по словам, откатов файлов кошелька или копий на других устройствах. Каждая новая ветвь немного повышает очень малый шанс повтора ключа. Платежи работают. Когда будет удобно, переведите деньги в кошелёк с новыми словами."),
+        ),
         Kind::AutoReceiveSetup => (
             tr("Automatic receive could not be enabled", "Не удалось включить автоприём"),
             tr("The wallet could not save the setting. Check access to the wallet files. Incoming payments can still be approved manually.", "Кошелёк не смог сохранить настройку. Проверьте доступ к файлам кошелька. Входящие платежи можно принять вручную."),
@@ -1323,7 +1334,7 @@ impl Journal {
             Kind::AnchorStorage => facts.answered && facts.checkpoint.gpu_storage_failure.is_some(),
             Kind::ArchiveStorage => facts.answered && facts.checkpoint.archive_storage_failure.is_some(),
             Kind::ContactsRead => facts.contacts_read.is_some(),
-            Kind::AutoReceiveSetup => facts.answered && facts.wallet_info_answered,
+            Kind::AutoReceiveSetup | Kind::BranchBudget => facts.answered && facts.wallet_info_answered,
             Kind::NotSent => facts.answered && facts.chain.phase == "ready",
             Kind::DeliveryProblem => facts.answered && (facts.nostr_off || !facts.transport.configured
                 || facts.transport.phase == "ready"),
@@ -1813,10 +1824,22 @@ mod tests {
         assert_eq!(troubles(&f), vec![Trouble { kind: Kind::AutoReceiveSetup, detail: f.auto_receive_error }]);
     }
 
+    /// Audit item 7: above the branch budget the owner sees a warning.
+    #[test]
+    fn too_many_key_branches_are_a_trouble() {
+        let mut f = at_tip();
+        f.transport = Part::default();
+        assert!(troubles(&f).is_empty());
+        f.branch_budget_exceeded = true;
+        assert_eq!(troubles(&f), vec![Trouble { kind: Kind::BranchBudget, detail: String::new() }]);
+        let (what, help) = words(Kind::BranchBudget);
+        assert!(what.contains("branches") && help.contains("100"));
+    }
+
     /// Every trouble has a name and a line of help, in both languages.
     #[test]
     fn every_trouble_has_help() {
-        for kind in [Kind::NoAnswer, Kind::NoChain, Kind::ChainDown, Kind::NotSent, Kind::DeliveryDown, Kind::DeliveryProblem, Kind::AutoReceiveSetup] {
+        for kind in [Kind::NoAnswer, Kind::NoChain, Kind::ChainDown, Kind::NotSent, Kind::DeliveryDown, Kind::DeliveryProblem, Kind::AutoReceiveSetup, Kind::BranchBudget] {
             let (what, help) = words(kind);
             assert!(!what.is_empty() && help.len() > 20 && help.ends_with('.'), "{kind:?}");
         }

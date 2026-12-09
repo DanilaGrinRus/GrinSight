@@ -215,20 +215,34 @@ impl Generation {
         if groups.len() < self.least_groups || self.sources.is_empty() {
             return Verdict::List;
         }
+        // Half of the listed sources have to answer. The user's own nodes are
+        // asked and may confirm or claim more work, but they are neither in the
+        // half that is needed nor in the answers that make it up: four own nodes
+        // that are down must not make the tip harder to confirm, and own nodes
+        // that are up must not stand in for the operators of the list.
+        let listed = |index: usize| {
+            self.sources.get(index).is_some_and(|source| source.asn.is_some() && !source.group.is_empty())
+        };
         let mut answered = 0usize;
         let mut confirming: Vec<usize> = Vec::new();
         for (index, seen) in self.seen.iter().enumerate() {
             match seen {
                 Some(Seen::InTime(Class::Ahead, _)) => return Verdict::Ahead,
                 Some(Seen::InTime(Class::Confirms, _)) => {
-                    answered = answered.saturating_add(1);
+                    if listed(index) {
+                        answered = answered.saturating_add(1);
+                    }
                     confirming.push(index);
                 }
-                Some(Seen::InTime(Class::Behind, _)) => answered = answered.saturating_add(1),
+                Some(Seen::InTime(Class::Behind, _)) => {
+                    if listed(index) {
+                        answered = answered.saturating_add(1);
+                    }
+                }
                 Some(Seen::InTime(Class::Aside, _) | Seen::Late(..) | Seen::Failed) | None => {}
             }
         }
-        let needed = self.sources.len().div_ceil(2);
+        let needed = (0..self.sources.len()).filter(|index| listed(*index)).count().div_ceil(2);
         let mut pair = None;
         for (place, first) in confirming.iter().enumerate() {
             for second in confirming.iter().skip(place.saturating_add(1)) {
@@ -356,7 +370,8 @@ mod tests {
         g.record(0, confirms(), now);
         g.record(5, confirms(), now);
         g.record(1, behind(), now);
-        assert_eq!(g.verdict(), no_quorum(3, 2));
+        // The own node's answer is not one of the three the list needs.
+        assert_eq!(g.verdict(), no_quorum(2, 2));
         g.record(2, confirms(), now);
         assert_eq!(g.verdict(), Verdict::Confirmed { by: (0, 2) });
     }

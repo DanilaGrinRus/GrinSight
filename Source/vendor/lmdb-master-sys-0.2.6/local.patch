@@ -1,0 +1,15 @@
+diff -ruN a2/lmdb-master-sys-0.2.6/build.rs b2/lmdb-master-sys-0.2.6/build.rs
+--- a2/lmdb-master-sys-0.2.6/build.rs
++++ b2/lmdb-master-sys-0.2.6/build.rs
+@@ -136,8 +136,9 @@
+         .flag_if_supported("-Wuninitialized");
+ 
+     // On Windows, link explicitly advapi32 for security functions
+-    #[cfg(target_os = "windows")]
+-    println!("cargo:rustc-link-lib=advapi32");
++    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
++        println!("cargo:rustc-link-lib=advapi32");
++    }
+ 
+     if cfg!(feature = "posix-sem") {
+         builder.define("MDB_USE_POSIX_SEM", None);

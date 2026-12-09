@@ -12,6 +12,7 @@ pub(super) fn for_contact(app: &App, key: &str) -> bool {
     let selected = app.global::<crate::ui::InvoiceFor>();
     selected.set_contact_key(key.into());
     selected.set_address(contact.as_ref().and_then(|c| c.address.clone()).unwrap_or_default().into());
+    selected.set_by_chat(contact.as_ref().is_some_and(|c| super::glaux::can_chat(app, c)));
     if let Some(contact) = contact {
         selected.set_name(contact.shown.into());
         true
@@ -34,6 +35,14 @@ pub(super) fn wire(app: &App) {
         let selected = app.global::<crate::ui::InvoiceFor>();
         let key = selected.get_contact_key().to_string();
         let payer = selected.get_address().to_string();
+        // 0.5.2B: a contact one writes to is asked in the conversation
+        if !selected.get_name().is_empty() && by_chat(&app, &key) {
+            match parse_amount(&typed) {
+                Ok(value) => ask_in_chat(&app, key, value),
+                Err(e) => sheet_error(&app, amount_error(e)),
+            }
+            return;
+        }
         if selected.get_name().is_empty() || address(&payer).is_err()
             || !with(|f| f.contacts.iter().any(|c| c.key == key && c.address.as_deref() == Some(payer.as_str()))) {
             return sheet_error(&app, tr("Add a wallet address to this contact or choose Slatepack.", "Добавьте контакту адрес кошелька или выберите Slatepack."));
@@ -213,3 +222,173 @@ mod tests {
 }
 
 
+
+// 0.5.2B: asking a contact for GRIN in the conversation. The request is a
+// message of its own form; the payer sees a card with the amount and pays it
+// from the ordinary send window, or declines; the one who asked can cancel
+// it until it is paid. A payment of the same amount from the payer after the
+// request marks it paid. Older wallets show the request as a line of text.
+const ASK: &str = "grinsight:ask?v=1&";
+const ANSWER: &str = "grinsight:ask-answer?v=1&";
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Ask {
+    pub(crate) id: String,
+    pub(crate) value: u64,
+}
+
+fn pairs(rest: &str) -> Option<HashMap<&str, &str>> {
+    let mut map = HashMap::new();
+    for pair in rest.split('&') {
+        let (name, value) = pair.split_once('=')?;
+        if map.insert(name, value).is_some() { return None; }
+    }
+    Some(map)
+}
+
+fn is_id(id: &str) -> bool {
+    id.len() == 16 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+pub(crate) fn read_ask(text: &str) -> Option<Ask> {
+    let map = pairs(text.trim().strip_prefix(ASK)?)?;
+    let id = *map.get("id")?;
+    let value = map.get("a")?.parse::<u64>().ok().filter(|v| *v > 0)?;
+    (is_id(id) && map.len() == 2).then(|| Ask { id: id.to_owned(), value })
+}
+
+/// An answer to a request: its id and "declined" or "cancelled".
+pub(crate) fn read_answer(text: &str) -> Option<(String, &'static str)> {
+    let map = pairs(text.trim().strip_prefix(ANSWER)?)?;
+    let id = *map.get("id")?;
+    let said = match *map.get("s")? { "declined" => "declined", "cancelled" => "cancelled", _ => return None };
+    (is_id(id) && map.len() == 2).then(|| (id.to_owned(), said))
+}
+
+fn ask_link(id: &str, value: u64) -> String { format!("{ASK}id={id}&a={value}") }
+fn answer_link(id: &str, said: &str) -> String { format!("{ANSWER}id={id}&s={said}") }
+
+fn new_id(key: &str, value: u64) -> String {
+    use std::hash::BuildHasher;
+    let state = std::collections::hash_map::RandomState::new();
+    format!("{:016x}", state.hash_one((key, value, std::time::SystemTime::now(), std::process::id())))
+}
+
+/// The exact amount for the send window: no rounding.
+pub(crate) fn exact(value: u64) -> String {
+    let whole = value / 1_000_000_000;
+    let part = value % 1_000_000_000;
+    if part == 0 { return whole.to_string(); }
+    let digits = format!("{part:09}");
+    format!("{whole}.{}", digits.trim_end_matches('0'))
+}
+
+/// Whether a contact can be asked in the conversation.
+pub(super) fn by_chat(app: &App, key: &str) -> bool {
+    with(|f| f.contacts.iter().find(|c| c.key == key).cloned()).is_some_and(|c| super::glaux::can_chat(app, &c))
+}
+
+fn send_line(app: &App, key: String, text: String, done: impl FnOnce(&App, Result<Value, CallError>) + Send + 'static) {
+    let Some(client) = client() else { return };
+    spawn(app, move || client.call("paycore.messages.send", json!({ "key": key, "text": text }), QUICK), move |app, out| {
+        note_command(app, crate::sync::Kind::MessageSend, &out);
+        if out.is_ok() { refresh(app); }
+        done(app, out);
+    });
+}
+
+/// The request goes to the contact as a message; the window closes on the
+/// conversation, where the request stands as a card.
+pub(super) fn ask_in_chat(app: &App, key: String, value: u64) {
+    app.set_sheet_busy(true);
+    let link = ask_link(&new_id(&key, value), value);
+    send_line(app, key, link, |app, out| {
+        app.set_sheet_busy(false);
+        match out {
+            Ok(_) => close_sheet(app),
+            Err(e) => sheet_error(app, say_chat(&e)),
+        }
+    });
+}
+
+/// The payer declines, or the one who asked cancels: a short answer goes
+/// into the conversation and the card says so on both sides.
+pub(super) fn answer(app: &App, key: String, link: &str, said: &'static str) {
+    let Some(ask) = read_ask(link) else { return };
+    send_line(app, key, answer_link(&ask.id, said), |app, out| {
+        if let Err(e) = out { app.set_chat_error(say_chat(&e).into()); }
+    });
+}
+
+/// The payer agrees: the ordinary send window opens on the contact with
+/// the amount; the payment is checked and signed there as any other.
+pub(super) fn pay(app: &App, key: &str, link: &str) {
+    let Some(ask) = read_ask(link) else { return };
+    if app.get_sheet() != 0 || app.get_sheet_busy() { return; }
+    let Some(index) = with(|f| f.contacts.iter().position(|c| c.key == key)).and_then(|i| i32::try_from(i).ok()) else { return };
+    app.set_page(1);
+    app.invoke_contact_pay(index);
+    if app.get_sheet() == 1 {
+        app.set_send_amount(exact(ask.value).into());
+    }
+}
+
+pub(super) fn wire_asks(app: &App) {
+    let weak = app.as_weak();
+    app.global::<crate::ui::PayRequest>().on_pay(move |link| {
+        let Some(app) = weak.upgrade() else { return };
+        let Some(key) = with(|f| f.chat.clone()) else { return };
+        pay(&app, &key, &link);
+    });
+    let weak = app.as_weak();
+    app.global::<crate::ui::PayRequest>().on_decline(move |link| {
+        let Some(app) = weak.upgrade() else { return };
+        let Some(key) = with(|f| f.chat.clone()) else { return };
+        answer(&app, key, &link, "declined");
+    });
+    let weak = app.as_weak();
+    app.global::<crate::ui::PayRequest>().on_cancel(move |link| {
+        let Some(app) = weak.upgrade() else { return };
+        let Some(key) = with(|f| f.chat.clone()) else { return };
+        answer(&app, key, &link, "cancelled");
+    });
+}
+
+#[cfg(test)]
+mod ask_tests {
+    use super::*;
+
+    #[test]
+    fn a_request_and_its_answers_read_back_and_nothing_else_does() {
+        let link = ask_link("0123456789abcdef", 100_000_000);
+        assert_eq!(read_ask(&link), Some(Ask { id: "0123456789abcdef".into(), value: 100_000_000 }));
+        assert_eq!(read_answer(&answer_link("0123456789abcdef", "cancelled")), Some(("0123456789abcdef".into(), "cancelled")));
+        for bad in ["grinsight:ask?v=1&id=0123&a=5", "grinsight:ask?v=1&id=0123456789abcdef&a=0",
+            "grinsight:ask?v=1&id=0123456789abcdef&a=5&x=1", "grinsight:ask?v=2&id=0123456789abcdef&a=5", "hello"] {
+            assert_eq!(read_ask(bad), None, "{bad}");
+        }
+        assert_eq!(read_answer("grinsight:ask-answer?v=1&id=0123456789abcdef&s=paid"), None);
+        assert_eq!(exact(100_000_000), "0.1");
+        assert_eq!(exact(1_234_567_891), "1.234567891");
+        assert_eq!(exact(5_000_000_000), "5");
+        assert_ne!(new_id("a", 1), new_id("a", 1));
+    }
+
+    #[test]
+    fn the_card_of_a_request_says_where_it_stands() {
+        let ask = |id: &str| ask_link(id, 100_000_000);
+        let line = |out: bool, at: u64, text: String| (out, at, text, String::new());
+        let (a, b, c, d) = ("aaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbb", "cccccccccccccccc", "dddddddddddddddd");
+        let lines = vec![
+            line(true, 100, ask(a)), line(true, 110, ask(b)), line(false, 120, ask(c)), line(true, 130, ask(d)),
+            // the payer declines b; the payer cannot cancel d, nor the asker decline c
+            line(false, 140, answer_link(b, "declined")), line(false, 150, answer_link(d, "cancelled")),
+            line(false, 160, answer_link(c, "declined")),
+        ];
+        let paid = Plaque { at: 200, text: String::new(), state: String::new(), warn: false, incoming: true, value: 100_000_000 };
+        let view = chat_view(&lines, &[paid], 1_000, false);
+        let cards: Vec<(i32, String)> = view.iter().filter(|l| l.kind >= 4).map(|l| (l.kind, l.state.to_string())).collect();
+        assert_eq!(cards, vec![(5, "paid".into()), (5, "declined".into()), (4, String::new()), (4, "waiting for payment".into())]);
+        assert!(!view.iter().any(|l| l.text.contains("ask-answer")), "answers are not lines of their own");
+    }
+}

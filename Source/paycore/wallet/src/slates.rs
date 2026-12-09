@@ -968,3 +968,42 @@ pub(crate) fn slatepack_decode(
     from_json(&json)?;
     Ok(json)
 }
+
+/// A slate from the other side is read through its compact V4 form, whose
+/// transaction is rebuilt here: it is either missing or holds exactly one
+/// kernel, whatever the sender wrote. libwallet's finalization indexes that
+/// kernel; with either form it ends in an error, never a panic.
+#[cfg(test)]
+mod received_kernels {
+    use super::*;
+    use grin_keychain::ExtKeychain;
+
+    fn read(edit: impl Fn(&mut serde_json::Map<String, serde_json::Value>)) -> Result<Slate, String> {
+        grin_core::global::set_local_chain_type(grin_core::global::ChainTypes::AutomatedTesting);
+        let mut slate = Slate::blank(2, false);
+        slate.state = SlateState::Standard2;
+        let json = to_json(&slate).map_err(|e| format!("{e:?}"))?;
+        let mut value: serde_json::Value = serde_json::from_slice(&json).map_err(|e| e.to_string())?;
+        let map = value.as_object_mut().ok_or("not an object")?;
+        edit(map);
+        let bytes = serde_json::to_vec(&value).map_err(|e| e.to_string())?;
+        from_json(&bytes).map_err(|e| format!("{e:?}"))
+    }
+
+    #[test]
+    fn a_received_slate_has_no_transaction_or_exactly_one_kernel() -> Result<(), String> {
+        let keychain = ExtKeychain::from_random_seed(true).map_err(|e| format!("{e:?}"))?;
+        let forms = [
+            ("without commitments", read(|m| { m.remove("coms"); })?),
+            ("with an empty list of commitments", read(|m| { m.insert("coms".into(), serde_json::json!([])); })?),
+        ];
+        for (what, slate) in forms {
+            let kernels = slate.tx.as_ref().map(|tx| tx.kernels().len());
+            assert!(matches!(kernels, None | Some(1)), "{what}: {kernels:?} kernels");
+            let mut slate = slate;
+            let finalized = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| slate.finalize(&keychain)));
+            assert!(matches!(finalized, Ok(Err(_))), "{what}: finalization must fail with an error");
+        }
+        Ok(())
+    }
+}

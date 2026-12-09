@@ -1623,12 +1623,6 @@ msgstr "Выберите выходы"
 msgid "Collect all into one"
 msgstr "Собрать всё в один"
 
-msgid "Move to main account (m/0/0)"
-msgstr "Перенести на основной счёт (m/0/0)"
-
-msgid "not on m/0/0"
-msgstr "не на m/0/0"
-
 msgid "Hold for a second so you don't press it by accident"
 msgstr "Удерживайте секунду — случайно не нажмёте"
 
@@ -2146,7 +2140,7 @@ msgid "Turning notifications off keeps replies in this listing’s conversation.
 msgstr "При выключенных уведомлениях отклики остаются в переписке объявления."
 
 msgid "We do not and cannot know who will use this and in which jurisdiction. The exchange and trading laws in your country are your responsibility."
-msgstr "Мы понятия не имеем и иметь не можем, кто и в какой юрисдикции этим будет пользоваться. Законы о бирже и обмене в вашей стране — ваша забота."
+msgstr "Мы не знаем и не можем знать, кто и в какой юрисдикции этим пользуется. Законы о бирже и обмене в вашей стране вы проверяете сами."
 
 msgid "We don't check listings or people."
 msgstr "Объявления и людей мы не проверяем."
@@ -3417,8 +3411,8 @@ msgstr "Импорт книги"
 msgid "Save to a file"
 msgstr "Сохранить в файл"
 
-msgid "The wallet goes through Tor. GlauxMail connects the two wallets directly: contacts who have your invitation will see this computer's IP address. The chain, the relays and payments to a grin1 address keep going through Tor."
-msgstr "Кошелёк работает через Tor. GlauxMail соединяет два кошелька напрямую: контакты, у которых есть ваше приглашение, увидят IP-адрес этого компьютера. Цепь, релеи и платежи на адрес grin1 по-прежнему идут через Tor."
+msgid "The wallet goes through Tor. GlauxMail connects the two wallets directly: contacts who have your invitation will see this computer's IP address. Relays, sending transactions and payments to a grin1 address keep going through Tor."
+msgstr "Кошелёк работает через Tor. GlauxMail соединяет два кошелька напрямую: контакты, у которых есть ваше приглашение, увидят IP-адрес этого компьютера. Релеи, отправка транзакций и платежи на адрес grin1 по-прежнему идут через Tor."
 
 msgid "I agree: contacts with my invitation see my IP address"
 msgstr "Согласен: контакты с моим приглашением увидят мой IP-адрес"
@@ -3552,9 +3546,6 @@ msgstr "Хотите опубликовать свой контакт?"
 msgid "You can do it later too: Board, Address book, Publish my contact."
 msgstr "Это можно сделать и позже: Доска, Адресная книга, «Опубликовать мой контакт»."
 
-msgid "Not every wallet can find and add up outputs kept outside the main account, so this move is for compatibility. For privacy, though, keeping coins on separate outputs is better."
-msgstr "К сожалению, не все кошельки умеют находить и складывать выходы вне основного счёта, поэтому этот перенос нужен для совместимости. Однако с точки зрения приватности хранить монеты на разных выходах предпочтительнее."
-
 msgid "Always send by hand"
 msgstr "Всегда отправлять вручную"
 
@@ -3591,11 +3582,278 @@ msgstr "Входящие"
 msgid "All ({})"
 msgstr "Все ({})"
 
-msgid "Nothing incoming. Payments from contacts and requests to accept a payment appear here."
-msgstr "Входящих нет. Здесь появятся платежи от контактов и запросы на приём платежа."
-
 msgid "Replies to your listings: {}"
 msgstr "Отклики на ваши объявления: {}"
 
 msgid "No new replies to your listings"
 msgstr "Новых откликов на объявления нет"
+
+msgid "Make sure nobody sees the screen"
+msgstr "Убедитесь, что экран никто не видит"
+
+msgid "Open wallet {}"
+msgstr "Открыть кошелёк {}"
+
+msgid "Command"
+msgstr "Команда"
+
+msgid "Everything"
+msgstr "Всё"
+
+msgid "No operations yet"
+msgstr "Операций пока нет"
+
+msgid "Find or do: pay Anna 1.5, Tor, relays, theme…"
+msgstr "Найти или сделать: заплатить Ане 1.5, Tor, релеи, тема…"
+
+msgid "Find or do"
+msgstr "Найти или сделать"
+
+msgid "Type what you need, in your own words"
+msgstr "Напишите своими словами, что нужно"
+
+msgid "pay Anna 1.5"
+msgstr "заплатить Ане 1.5"
+
+msgid "opens Send with the contact and the sum"
+msgstr "откроет «Отправить» с контактом и суммой"
+
+msgid "invoice for 2 GRIN"
+msgstr "счёт на 2 GRIN"
+
+msgid "opens Receive with an invoice for the sum"
+msgstr "откроет «Получить» со счётом на сумму"
+
+msgid "Anna"
+msgstr "Аня"
+
+msgid "a contact: pay or write"
+msgstr "контакт: заплатить или написать"
+
+msgid "Tor"
+msgstr "Tor"
+
+msgid "a setting or a window: Tor, relays, theme, words, coins, updates…"
+msgstr "настройка или окно: Tor, релеи, тема, слова, монеты, обновления…"
+
+msgid "Nothing is sent from this line: each command opens its window, where you check it. Enter opens the first result, the arrows choose, Esc closes."
+msgstr "Из этой строки ничего не отправляется: каждая команда открывает своё окно, где вы всё проверяете. Enter — первый результат, стрелки — выбор, Esc — закрыть."
+
+msgid "Nothing found"
+msgstr "Ничего не найдено"
+
+msgid "Try a word like: pay, invoice, Tor, relays, theme, words, coins, board, exchange."
+msgstr "Попробуйте слово: заплатить, счёт, Tor, релеи, тема, слова, монеты, доска, биржа."
+
+msgid "Getting started"
+msgstr "Начало работы"
+
+msgid "Start"
+msgstr "Начать"
+
+msgid "Tor hides your address"
+msgstr "Tor скрывает ваш адрес"
+
+msgid "Payments and messages go through Tor, so relays and the nodes that take your transactions don't see the address of your device. Blocks are downloaded directly unless you turn on Tor for the chain in Settings. Where Tor is blocked, bridges help."
+msgstr "Платежи и сообщения идут через Tor, поэтому релеи и узлы, принимающие ваши транзакции, не видят адрес вашего устройства. Блоки загружаются напрямую, пока вы не включите Tor для цепи в настройках. Где Tor заблокирован, помогают мосты."
+
+msgid "Now the wallet works without Tor."
+msgstr "Сейчас кошелёк работает без Tor."
+
+msgid "Classifieds are on."
+msgstr "Доска объявлений включена."
+
+msgid "First the wallet needs a message key: with it, people can write to you."
+msgstr "Сначала кошельку нужен ключ сообщений: с ним вам смогут писать."
+
+msgid "The exchange is not available in this version."
+msgstr "В этой версии биржи нет."
+
+msgid "The exchange is on."
+msgstr "Биржа включена."
+
+msgid "The board and the exchange can be turned off at any time in Settings, Connection."
+msgstr "Доску и биржу можно выключить в любой момент: Настройки, Подключение."
+
+msgid "All set"
+msgstr "Всё готово"
+
+msgid "through Tor"
+msgstr "через Tor"
+
+msgid "without Tor"
+msgstr "без Tor"
+
+msgid "Everything else is in the line at the top: type what you need, a payment, Tor, relays, theme. Just start typing, or press Ctrl F."
+msgstr "Всё остальное — в строке сверху: напишите, что нужно, — платёж, Tor, релеи, тема. Просто начните печатать или нажмите Ctrl F."
+
+msgid "The exchange"
+msgstr "Биржа"
+
+msgid "Your contact is found by #grinsight, and by the hashtags you add: a city, what you do."
+msgstr "Ваш контакт находят по #grinsight и по хештегам, которые вы добавите: город, чем вы занимаетесь."
+
+msgid "{} is now called “{}” on the board"
+msgstr "{} теперь называется на доске «{}»"
+
+msgid "Use the new name"
+msgstr "Взять новое имя"
+
+msgid "Keep"
+msgstr "Оставить"
+
+msgid "A copy on Nostr"
+msgstr "Копия в Nostr"
+
+msgid "A sealed copy of the contact cards on Nostr relays: after a restore from the words, they come back. No messages, no message key."
+msgstr "Зашифрованная копия визиток контактов на релеях Nostr: после восстановления по словам они вернутся. Без переписки и без ключа сообщений."
+
+msgid "The copy is sealed with keys made from your words and goes through Tor. Relays see one key that now and then writes one sealed record of one size; they cannot read it. Whoever has your words can read it, as they can take your money."
+msgstr "Копия шифруется ключами из ваших слов и уходит через Tor. Релеи видят один ключ, который время от времени пишет одну зашифрованную запись одного размера; прочитать её они не могут. Тот, у кого есть ваши слова, прочитает её — как может забрать и деньги."
+
+msgid "Turn the copy on"
+msgstr "Включить копию"
+
+msgid "The copy holds contacts that are not in the book: {}."
+msgstr "В копии есть контакты, которых нет в книге: {}."
+
+msgid "Bring them back"
+msgstr "Вернуть их"
+
+msgid "Look for a copy on Nostr"
+msgstr "Найти копию в Nostr"
+
+msgid "After a restore from the words: the wallet asks the relays for the copy through Tor and offers what the book lacks."
+msgstr "После восстановления по словам: кошелёк спрашивает копию у релеев через Tor и предлагает то, чего нет в книге."
+
+msgid "Turning the copy off replaces it on the relays with an empty one and asks them to delete it. The book on this device stays as it is."
+msgstr "Выключение заменит копию на релеях пустой и попросит их её удалить. Книга на этом устройстве останется как есть."
+
+msgid "The copy holds contacts that are not in the book: they will be gone with it."
+msgstr "В копии есть контакты, которых нет в книге: они пропадут вместе с ней."
+
+msgid "Turn the copy off"
+msgstr "Выключить копию"
+
+msgid "After a restore from the words: the wallet asks the relays for the copy through Tor and offers what the book lacks. A contact removed from the book stays in the copy and can be offered again."
+msgstr "После восстановления по словам: кошелёк запросит копию у релеев через Tor и предложит то, чего нет в книге. Удалённый из книги контакт остаётся в копии и может быть предложен снова."
+
+msgid "Pay…"
+msgstr "Оплатить…"
+
+msgid "Send the request"
+msgstr "Отправить запрос"
+
+msgid "The request goes into your conversation with {}. They see the amount and pay it or decline; you can cancel it until it is paid."
+msgstr "Запрос уйдёт в ваш разговор с {}. Контакт увидит сумму и оплатит или откажется; вы можете отменить запрос, пока он не оплачен."
+
+msgid "Notifications"
+msgstr "Уведомления"
+
+msgid "No notifications. Payments from contacts and their steps, requests for payment and replies to listings appear here."
+msgstr "Уведомлений нет. Здесь появятся платежи от контактов и их этапы, запросы платежа и отклики на объявления."
+
+msgid "Interface"
+msgstr "Интерфейс"
+
+msgid "Stream"
+msgstr "Лента"
+
+msgid "Stable"
+msgstr "Стабильный"
+
+msgid "In active testing"
+msgstr "В активном тестировании"
+
+msgid "The open wallet locks first. Then this one opens with its password."
+msgstr "Сначала запирается открытый кошелёк. Затем этот открывается своим паролем."
+
+msgid "Ask the board again"
+msgstr "Спросить доску заново"
+
+msgid "The board was read again: no contact has a new name there."
+msgstr "Доска прочитана заново: новых имён у контактов там нет."
+
+msgid "On the way"
+msgstr "В пути"
+
+msgid "Outputs seen only in GrinSight: {}. Move them to the standard wallet paths: other wallets may be incompatible with them."
+msgstr "Выходов, видных только в GrinSight: {}. Перенесите их на стандартные пути кошельков — возможна несовместимость с другими кошельками."
+
+msgid "only in GrinSight"
+msgstr "только в GrinSight"
+
+msgid "The move becomes possible once the wallet has followed the chain to the top and finished looking for old outputs."
+msgstr "Перенос станет возможен, когда кошелёк дойдёт до вершины цепи и закончит поиск старых выходов."
+
+msgid "Move to the standard wallet paths (m/0/0/n)"
+msgstr "Перенести на стандартные пути кошельков (m/0/0/n)"
+
+msgid "Move the selected to the standard wallet paths (m/0/0/n)"
+msgstr "Перенести выбранные на стандартные пути кошельков (m/0/0/n)"
+
+msgid "Other wallets, grin-wallet among them, find only the standard paths m/0/0/n. Payments spend the other outputs first, so they move by themselves; this moves them now, in one transaction. For privacy, though, keeping coins on separate outputs is better."
+msgstr "Другие кошельки, в том числе grin-wallet, находят только стандартные пути m/0/0/n. Платежи сначала тратят остальные выходы, так что те переносятся сами; эта кнопка переносит их сразу, одной транзакцией. Но для приватности лучше держать монеты на отдельных выходах."
+
+msgid "key {}"
+msgstr "ключ {}"
+
+msgid "The board is not reachable yet: it needs the message service (Nostr). It opens here by itself once that is connected."
+msgstr "Доска пока недоступна: ей нужна служба сообщений (Nostr). Она откроется здесь сама, когда соединение появится."
+
+msgid "The board is not reachable yet: waiting for Nostr."
+msgstr "Доска пока недоступна: ждём Nostr."
+
+msgid "Where is the first window?"
+msgstr "Где первое окно?"
+
+msgid "Tor on"
+msgstr "Tor вкл."
+
+msgid "Tor off"
+msgstr "Tor выкл."
+
+msgid "Wallets"
+msgstr "Кошельки"
+
+msgid "Messages"
+msgstr "Сообщения"
+
+msgid "key ready"
+msgstr "ключ готов"
+
+msgid "no key yet"
+msgstr "ключа ещё нет"
+
+msgid "This window opens again from Help."
+msgstr "Это окно потом открывается из «Помощи»."
+
+msgid "Step {} of {}"
+msgstr "Шаг {} из {}"
+
+msgid "Messages go through Nostr"
+msgstr "Сообщения идут через Nostr"
+
+msgid "Conversations with contacts use Nostr relays: servers anyone can run. Messages are encrypted: a relay sees that a message is there, not what it says."
+msgstr "Переписка с контактами идёт через релеи Nostr — серверы, которые может держать любой. Сообщения шифруются: релей видит, что письмо есть, но не что в нём."
+
+msgid "People write to you with it. It does not show your wallet address."
+msgstr "По нему вам пишут. Адрес кошелька он не показывает."
+
+msgid "Listings to buy and sell for Grin. You can skip this and turn it on later in Settings."
+msgstr "Объявления о покупке и продаже за Grin. Можно пропустить и включить позже в настройках."
+
+msgid "Listings on the board are public."
+msgstr "Объявления на доске видны всем."
+
+msgid "A separate module to exchange Grin for other coins. You can skip this."
+msgstr "Отдельный модуль для обмена Grin на другие монеты. Можно пропустить."
+
+msgid "We cannot know who uses this or where. Check the exchange and trading laws of your country yourself."
+msgstr "Мы не знаем и не можем знать, кто и где этим пользуется. Законы о бирже и обмене в вашей стране вы проверяете сами."
+
+msgid "Skip"
+msgstr "Пропустить"
+
+msgid "Getting started opens by itself once, when a new or restored wallet is first opened. It leads through the connection, messages, the board and the exchange. Open it again here."
+msgstr "«Начало работы» открывается само один раз — при первом входе в новый или восстановленный кошелёк. Там подключение, сообщения, доска и биржа. Открыть его снова можно здесь."

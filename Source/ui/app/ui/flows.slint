@@ -815,6 +815,12 @@ component WordCountChoice inherits VerticalLayout {
 export component CreatePage inherits Rectangle {
     in property <int> step;
     in property <[string]> words;
+    // 0.5.2B-ref: the words as one line, for the clipboard (as in the words window)
+    in property <string> line;
+    property <bool> copied: false;
+    callback copy-words();
+    // 0.5.2A «Лента»: the words were uncovered
+    property <bool> revealed;
     in property <bool> testnet;
     in property <bool> busy;
     in-out property <string> error;
@@ -911,7 +917,27 @@ export component CreatePage inherits Rectangle {
                         Text { text: w; color: Theme.text; font-family: "DejaVu Sans Mono"; font-size: 15px; font-weight: 700; }
                     }
                 }
+                // 0.5.2A «Лента»: the words stay covered until the owner asks for them
+                if Theme.flow && !root.revealed: Rectangle {
+                    background: Theme.bg.with-alpha(0.92);
+                    border-radius: Theme.corner(18px);
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 12px;
+                        Text { text: @tr("Make sure nobody sees the screen"); color: Theme.muted; font-size: 14px; horizontal-alignment: center; }
+                        HorizontalLayout { alignment: center; reveal-words := Btn { kind: primary; text: @tr("Show the words"); clicked => { root.revealed = true; } } }
+                    }
+                }
             }
+            // 0.5.2B-ref: the same button as in the words window, once the words are shown
+            if step == 1 && !Device.phone && root.line != "" && (!Theme.flow || root.revealed): HorizontalLayout {
+                alignment: center;
+                Btn {
+                    text: root.copied ? @tr("Copied") : @tr("Copy the words");
+                    clicked => { root.copy-words(); root.copied = true; }
+                }
+            }
+            if step == 1 && root.copied: Text { text: @tr("Any program on this computer can read the clipboard. In a minute the wallet empties it if the words are still there; the clipboard history of Windows (Win+V) it cannot empty."); color: Theme.warn; font-size: 14px; wrap: word-wrap; horizontal-alignment: center; }
             if step == 1 && Device.phone: WalletCheckBox {
                 text: @tr("I wrote down all the words");
                 accessible-label: @tr("I wrote the words down");
@@ -1054,11 +1080,13 @@ export component WordGrid inherits VerticalLayout {
     Muted { text: @tr("You can paste all the words at once into any cell: they take their places by themselves."); font-size: 12px; wrap: word-wrap; }
     GridLayout {
         spacing: 6px;
-        for w[i] in root.cells: WordCell {
+        // the cells are counted, not taken from the words: a typed letter
+        // changes the words, and cells made anew would lose the cursor
+        for i in root.count: WordCell {
             col: mod(i, root.cols);
             row: floor(i / root.cols);
             index: i;
-            word: w;
+            word: root.cells[i];
             enabled: root.enabled;
             focus-at: root.focus-at;
             focus-ask: root.focus-ask;
@@ -1363,6 +1391,30 @@ export component SendSheet inherits Sheet {
     private property <bool> compact: Theme.instrument && root.selected-delivery && !root.retrying && !root.all-options && !root.choosing;
     // `to`: a contact's number, -2 an address over Tor, -1 by hand
     title: @tr("Send");
+    // 0.5.2A «Лента»: whom to, one press: the first contacts as pills
+    if Theme.flow && !root.by-hand && !root.retrying && root.contacts.length > 0: VerticalLayout {
+        spacing: 8px;
+        Text { text: @tr("To"); color: Theme.muted; font-size: 13px; font-weight: 600; }
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            for name[i] in root.contacts: Rectangle {
+                visible: i < 5;
+                width: i < 5 ? pill.preferred-width + 30px : 0px;
+                height: 40px;
+                border-radius: 20px;
+                background: root.to == i ? Theme.text : transparent;
+                border-width: root.to == i ? 0px : 1px;
+                border-color: Theme.line-strong;
+                accessible-role: button;
+                accessible-label: name;
+                accessible-checked: root.to == i;
+                accessible-action-default => { root.choose-contact(i); }
+                pill := Text { text: name; color: root.to == i ? Theme.bg : Theme.text; font-size: 14px; horizontal-alignment: center; vertical-alignment: center; overflow: elide; }
+                TouchArea { mouse-cursor: pointer; enabled: !root.busy; clicked => { root.choose-contact(i); } }
+            }
+        }
+    }
     if !Theme.instrument: Muted { text: @tr("Payment delivery"); font-size: 12px; font-weight: 600; }
     // Прибор: the three ways side by side, the chosen contact under them
     if Theme.instrument && !root.retrying && !root.compact: route-bar := Segmented {
@@ -1509,8 +1561,8 @@ export component SendSheet inherits Sheet {
         label: root.includes-fee ? @tr("Amount including fee, GRIN") : @tr("Amount, GRIN");
         hint: @tr("for example 1.5");
         mono: true;
-        input-height: Theme.instrument ? 58px : 46px;
-        input-font-size: Theme.instrument ? 28px : 15px;
+        input-height: Theme.flow ? 76px : Theme.instrument ? 58px : 46px;
+        input-font-size: Theme.flow ? 44px : Theme.instrument ? 28px : 15px;
         read-only: root.busy;
         text <=> root.amount;
         filter-edit(value) => {
@@ -1768,6 +1820,13 @@ component OutputPick inherits Rectangle {
     }
 }
 
+// 0.5.2B-ref: the outputs other wallets cannot see (a branch m/0/0/b/i or a
+// stateless path), and whether new outputs take the standard keys m/0/0/n yet.
+export global StandardKeys {
+    in property <int> hidden;
+    in property <bool> ready;
+}
+
 // The wallet's unspent outputs and the owner's marks on them (O51).
 export component OutputsSheet inherits Sheet {
     in property <[OutLine]> outs;
@@ -1822,8 +1881,8 @@ export component OutputsSheet inherits Sheet {
                 alignment: center;
                 horizontal-stretch: 1;
                 output-amount := Text { text: o.amount; color: o.kept || o.held ? Theme.muted : Theme.text; font-family: "DejaVu Sans Mono"; font-size: 14px; font-weight: 700; }
-                Muted { text: (o.state != "" ? o.state + " · " : "") + @tr("block ") + o.block + (o.account == 1 ? " · m/0/0" : ""); font-size: 12px; wrap: word-wrap; }
-                if o.account == 2: Text { text: @tr("not on m/0/0"); color: Theme.warn; font-size: 12px; wrap: word-wrap; }
+                Muted { text: (o.state != "" ? o.state + " · " : "") + @tr("block ") + o.block + (o.key != "" ? " · " + @tr("key {}", o.key) : ""); font-size: 12px; wrap: word-wrap; }
+                if o.account == 2: Text { text: @tr("only in GrinSight"); color: Theme.warn; font-size: 12px; wrap: word-wrap; }
             }
             if !o.held: VerticalLayout {
                 alignment: center;
@@ -1869,6 +1928,17 @@ export component OutputsSheet inherits Sheet {
     if root.error != "": Text { text: root.error; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
     if root.plan == "": VerticalLayout {
         spacing: 6px;
+        if StandardKeys.hidden > 0: Text {
+            text: @tr("Outputs seen only in GrinSight: {}. Move them to the standard wallet paths: other wallets may be incompatible with them.", StandardKeys.hidden);
+            color: Theme.warn;
+            font-size: 13px;
+            wrap: word-wrap;
+        }
+        if StandardKeys.hidden > 0 && !StandardKeys.ready: Muted {
+            text: @tr("The move becomes possible once the wallet has followed the chain to the top and finished looking for old outputs.");
+            font-size: 12px;
+            wrap: word-wrap;
+        }
         HorizontalLayout {
             spacing: 6px;
             Muted { text: @tr("{} selected · {} GRIN", root.picked-count, root.picked-count > 0 ? root.picked-sum : "0.00"); horizontal-stretch: 1; wrap: word-wrap; vertical-alignment: center; }
@@ -1877,13 +1947,14 @@ export component OutputsSheet inherits Sheet {
         Btn {
             kind: primary;
             size: L;
-            text: @tr("Move to main account (m/0/0)");
-            enabled: root.editable && root.picked-count > 0;
+            text: root.picked-count > 0 ? @tr("Move the selected to the standard wallet paths (m/0/0/n)") : @tr("Move to the standard wallet paths (m/0/0/n)");
+            // with nothing selected: every output seen only in GrinSight that can be spent
+            enabled: root.editable && StandardKeys.ready && (root.picked-count > 0 || StandardKeys.hidden > 0);
             clicked => { root.collect-picked-ask(); }
         }
-        // 0.5.2: why the main account, and what it costs
+        // 0.5.2B-ref: why the standard paths, and what the move costs
         Muted {
-            text: @tr("Not every wallet can find and add up outputs kept outside the main account, so this move is for compatibility. For privacy, though, keeping coins on separate outputs is better.");
+            text: @tr("Other wallets, grin-wallet among them, find only the standard paths m/0/0/n. Payments spend the other outputs first, so they move by themselves; this moves them now, in one transaction. For privacy, though, keeping coins on separate outputs is better.");
             font-size: 12px;
             wrap: word-wrap;
         }
@@ -1976,11 +2047,13 @@ export component ReceiveSheet inherits Sheet {
     callback read(string);
     // O64: ask for GRIN - an invoice made here, to pass on as text
     callback invoice(string);
+    // 0.5.2A: a sum the line of commands asked for
+    in property <string> preset;
     property <string> text;
-    property <string> asked;
+    property <string> asked: root.preset;
     title: InvoiceFor.name != "" ? @tr("Ask for GRIN: {}", InvoiceFor.name) : @tr("Receive");
     // Прибор: one of three at a time - the address, a text you were sent, an invoice
-    property <int> tab: InvoiceFor.name != "" ? 2 : 0;
+    property <int> tab: InvoiceFor.name != "" || root.preset != "" ? 2 : 0;
     private property <bool> show-address: Theme.instrument ? root.tab == 0 : InvoiceFor.name == "";
     private property <bool> show-paste: !Theme.instrument || root.tab == 1;
     private property <bool> show-invoice: !Theme.instrument || root.tab == 2;
@@ -2008,7 +2081,8 @@ export component ReceiveSheet inherits Sheet {
         Segment { row: 0; col: 1; text: "Slatepack"; selected: root.standard; clicked => { root.standard = true; } }
     }
     if root.show-invoice && root.request: Muted {
-        text: InvoiceFor.address == "" ? @tr("Add a wallet address to this contact or choose Slatepack.") : @tr("Send the request to this contact. They finish the payment after your reply.");
+        text: InvoiceFor.by-chat ? @tr("The request goes into your conversation with {}. They see the amount and pay it or decline; you can cancel it until it is paid.", InvoiceFor.name)
+            : InvoiceFor.address == "" ? @tr("Add a wallet address to this contact or choose Slatepack.") : @tr("Send the request to this contact. They finish the payment after your reply.");
         wrap: word-wrap;
     }
     if root.show-invoice && !root.request: Muted {
@@ -2020,12 +2094,12 @@ export component ReceiveSheet inherits Sheet {
     if root.show-invoice && !Device.phone: HorizontalLayout {
         spacing: 8px;
         Field { hint: @tr("amount to ask for, GRIN"); mono: true; text <=> root.asked; horizontal-stretch: 1; input-height: Theme.instrument ? 52px : 46px; input-font-size: Theme.instrument ? 22px : 15px; }
-        VerticalLayout { alignment: end; Btn { kind: Theme.instrument ? BtnKind.primary : BtnKind.tonal; text: root.request ? @tr("Create request") : @tr("Make an invoice"); enabled: !root.busy && (!root.request || InvoiceFor.address != ""); clicked => { root.create(); } } }
+        VerticalLayout { alignment: end; Btn { kind: Theme.instrument ? BtnKind.primary : BtnKind.tonal; text: root.request && InvoiceFor.by-chat ? @tr("Send the request") : root.request ? @tr("Create request") : @tr("Make an invoice"); enabled: !root.busy && (!root.request || InvoiceFor.by-chat || InvoiceFor.address != ""); clicked => { root.create(); } } }
     }
     if root.show-invoice && Device.phone: VerticalLayout {
         spacing: 6px;
         Field { hint: @tr("amount to ask for, GRIN"); mono: true; text <=> root.asked; }
-        Btn { kind: Theme.instrument ? BtnKind.primary : BtnKind.tonal; text: root.request ? @tr("Create request") : @tr("Make an invoice"); enabled: !root.busy && (!root.request || InvoiceFor.address != ""); clicked => { root.create(); } }
+        Btn { kind: Theme.instrument ? BtnKind.primary : BtnKind.tonal; text: root.request && InvoiceFor.by-chat ? @tr("Send the request") : root.request ? @tr("Create request") : @tr("Make an invoice"); enabled: !root.busy && (!root.request || InvoiceFor.by-chat || InvoiceFor.address != ""); clicked => { root.create(); } }
     }
     if root.show-invoice && !root.request && InvoiceFor.name != "": Muted { text: @tr("Keep the wallet unlocked until you paste their reply and finish the invoice."); font-size: 12px; wrap: word-wrap; }
 }

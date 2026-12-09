@@ -112,6 +112,10 @@ enum OpRef {
     /// A payment this wallet signed: its final text is kept (K191).
     /// `waiting`: signed and not in a block yet.
     Signed { op: String, waiting: bool },
+    /// 0.5.2B: an incoming payment or a request not in a block yet: it can be
+    /// given up; `reply`: the reply made to it is kept and can be shown;
+    /// `invoice`: an invoice issued here, whose text can be shown again.
+    Waiting { slate: String, reply: bool, invoice: bool },
     None,
 }
 
@@ -119,11 +123,11 @@ impl OpRef {
     /// Whether the line has a text to show again: only then the sign for
     /// it is drawn.
     fn shows(&self) -> bool {
-        !matches!(self, OpRef::None)
+        !matches!(self, OpRef::None | OpRef::Waiting { reply: false, invoice: false, .. })
     }
 
     fn cancels(&self) -> bool {
-        matches!(self, OpRef::Send(_))
+        matches!(self, OpRef::Send(_) | OpRef::Waiting { .. })
     }
 }
 
@@ -364,6 +368,10 @@ struct IncomingRow {
     orkoswap: bool,
     fee: Option<u64>,
     abandoned: bool,
+    /// Its key is already used by an output on the chain: it was cancelled.
+    key_reused: bool,
+    /// Handed out while the wallet still looks for its earlier coins.
+    rechecking: bool,
     session_expired: bool,
     signature_unknown: bool,
     status: String,
@@ -375,6 +383,8 @@ struct IncomingRow {
     reply_kept: bool,
     /// K200: the sender's text is kept by the wallet.
     request_kept: bool,
+    /// 0.5.2B: an invoice issued here; its text can be shown again.
+    invoice: bool,
     /// The block the wallet stood at when it was answered.
     made: Option<u64>,
     /// 0.5.0: the contact whose delivery brought it, where the wallet process noted one.
@@ -419,6 +429,8 @@ struct OutRow {
     state: String,
     kept: bool,
     main_account: Option<bool>,
+    /// 0.5.2B-ref: the n of a standard key m/0/0/n.
+    key_index: Option<u32>,
 }
 
 /// What holds an output back from being spent, in words (O51); nothing
@@ -461,10 +473,22 @@ fn found_words(row: &FoundRow, tip: Option<u64>, k_conf: u64, catching_up: bool)
         return (fill(tr("in a block · the wallet is catching up with the tip · {}", "в блоке · кошелёк догоняет вершину · {}"), &[kind]), 0);
     }
     match confirmations(Some(row.height), tip) {
-        Some(have) if have >= k_conf.max(1) => (fill(tr("received · confirmations: {} · {}", "получено · подтверждений: {} · {}"), &[&crate::sync::spaced(have), kind]), 1),
+        // 0.5.2B-ref: deep enough, the block says more than a count; that no
+        // record stands for it is told in the details, not on every line
+        Some(have) if have >= k_conf.max(1) && row.coinbase => (fill(tr("a block reward · in block {}", "награда за блок · в блоке {}"), &[&crate::sync::spaced(row.height)]), 1),
+        Some(have) if have >= k_conf.max(1) => (fill(tr("received · in block {}", "получено · в блоке {}"), &[&crate::sync::spaced(row.height)]), 1),
         Some(have) => (fill(tr("in a block · confirmations: {} of {} · {}", "в блоке · подтверждений: {} из {} · {}"), &[&crate::sync::spaced(have), &crate::sync::spaced(k_conf.max(1)), kind]), 2),
         None => (fill(tr("in a block · {}", "в блоке · {}"), &[kind]), 2),
     }
+}
+
+/// 0.5.2B-ref: an amount padded after its last digit to nine places, so
+/// that in a monospaced column the points stand one under another. Nothing
+/// is rounded: the spaces only take the place of digits that are not there.
+fn aligned_amount(text: &str) -> String {
+    let places = text.find('.').map_or(usize::MAX, |at| text.len().saturating_sub(at.saturating_add(1)));
+    let pad = if places == usize::MAX { 10 } else { 9usize.saturating_sub(places) };
+    format!("{text}{}", " ".repeat(pad))
 }
 
 /// Whether the owner hid an operation in this window (O50): one that
@@ -528,6 +552,9 @@ fn incoming_words(row: &IncomingRow, tip: Option<u64>, k_conf: u64, catching_up:
     if row.signature_unknown && row.kernel_height.is_none() {
         return (tr("Check this invoice. Its signing result is unknown.", "Требуется проверка счёта. Исход подписи неизвестен.").into(), 2);
     }
+    if row.key_reused && row.kernel_height.is_none() {
+        return (tr("cancelled: its key is already used by another copy of this wallet. Issue it again.", "отменён: его ключ уже использован другой копией этого кошелька. Выставьте заново.").into(), 2);
+    }
     if row.abandoned && row.kernel_height.is_none() {
         return (tr("abandoned", "брошен").into(), 0);
     }
@@ -539,10 +566,12 @@ fn incoming_words(row: &IncomingRow, tip: Option<u64>, k_conf: u64, catching_up:
     }
     let have = confirmations(row.kernel_height, tip);
     match (row.status.as_str(), have) {
-        ("confirmed", Some(have)) => (fill(tr("received · confirmations: {}", "получено · подтверждений: {}"), &[&crate::sync::spaced(have)]), 1),
+        // 0.5.2B-ref: the block instead of a count that only grows
+        ("confirmed", Some(_)) => (fill(tr("received · in block {}", "получено · в блоке {}"), &[&crate::sync::spaced(row.kernel_height.unwrap_or_default())]), 1),
         ("confirmed", None) => (tr("received", "получено").into(), 1),
         ("preliminary", Some(have)) if have < k_conf => (fill(tr("in a block · confirmations: {} of {}", "в блоке · подтверждений: {} из {}"), &[&crate::sync::spaced(have), &crate::sync::spaced(k_conf)]), 2),
         ("preliminary", _) => (tr("preliminary", "предварительно").into(), 2),
+        _ if row.rechecking => (tr("not in a block yet · checked again once the wallet has found its earlier coins", "ещё не в блоке · будет перепроверен, когда кошелёк найдёт прежние монеты").into(), 2),
         _ => (tr("not in a block yet", "ещё не в блоке").into(), 2),
     }
 }
@@ -693,6 +722,8 @@ struct Flow {
     /// payment that is being prepared (O51).
     outputs: Vec<OutRow>,
     picked: std::collections::BTreeSet<String>,
+    /// 0.5.2B-ref: new outputs take the standard keys m/0/0/n now.
+    standard_ready: bool,
     /// The block the wallet stood at when its history was last read.
     history_tip: Option<u64>,
     /// When this wallet was opened, and how many seconds later it first
@@ -728,6 +759,10 @@ struct Flow {
     /// The owner switched a part on or off in an open wallet (O42): once
     /// the wallet is locked its process is started anew without that part.
     restart_after_lock: bool,
+    /// 0.5.2A: the wallet the rail asked for; it opens once this one is locked
+    switch_to: Option<u32>,
+    /// 0.5.2B-ref: the password typed over the feed for the wallet in `switch_to`.
+    switch_password: Zeroizing<String>,
     network_settings: crate::NetworkSettings,
     applied_network: Option<crate::NetworkConfiguration>,
     network_retry: Option<NetworkRetry>,
@@ -977,6 +1012,8 @@ fn outgoing_caption(row: &SendRow, tip: Option<u64>) -> (String, i32) {
         Some(_) if row.kernel_height_bound => fill(tr("found by the search for old money · in the chain by block {}", "найдено поиском давних денег · в цепи к блоку {}"), &[&crate::sync::spaced(row.kernel_height.unwrap_or_default())]),
         Some(have) if row.kernel_from_history =>
             fill(tr("Kernel proved in history · confirmations: {}", "Ядро доказано по истории · подтверждений: {}"), &[&crate::sync::spaced(have)]),
+        // 0.5.2B-ref: past the first ten, the block instead of the count
+        Some(have) if have >= 10 => fill(tr("in block {}", "в блоке {}"), &[&crate::sync::spaced(row.kernel_height.unwrap_or_default())]),
         Some(have) => fill(tr("in a block · confirmations: {}", "в блоке · подтверждений: {}"), &[&crate::sync::spaced(have)]),
         _ if row.kernel_history_reading =>
             tr("Checking payment in kernel history…", "Ищем подтверждение платежа в истории…").to_string(),
@@ -1011,6 +1048,7 @@ fn say(err: &CallError) -> String {
                 |missing| fill(tr("Need {} GRIN more to cover the amount and the fee", "Не хватает {} GRIN, чтобы покрыть сумму и комиссию"), &[&amount(missing)]),
             ),
             "send_quote_changed" => tr("The payment amounts changed. Review the new fee before sending.", "Суммы платежа изменились. Проверьте новую комиссию перед отправкой.").into(),
+            "repeated_commitment" => tr("Stopped: this key and amount would repeat an output the wallet already has. Nothing was made or sent. This should not happen: please report it.", "Остановлено: этот ключ с этой суммой повторил бы выход, который у кошелька уже есть. Ничего не создано и не отправлено. Такого быть не должно — сообщите, пожалуйста.").into(),
             "bad_slate" => tr("The text failed the check: it is another payment or it is damaged", "Текст не прошёл проверку: это не тот платёж или он повреждён").into(),
             "codec" => tr("This is not Slatepack text this wallet can read", "Это не текст Slatepack, который может прочитать этот кошелёк").into(),
             "refused" => refused(message).into(),
@@ -1315,8 +1353,12 @@ struct View {
     received: Vec<ReceivedRow>,
     /// Own money that came with no record of a payment.
     found: Vec<FoundRow>,
+    /// 0.5.2B-ref: money of these words spent elsewhere: (block, value, outputs).
+    spent_elsewhere: Vec<(u64, u64, u64)>,
     /// The wallet's unspent outputs (K195), and what is marked "not to be spent".
     outputs: Vec<OutRow>,
+    /// 0.5.2B-ref: new outputs take the standard keys m/0/0/n now.
+    standard_ready: bool,
     kept: u64,
     /// Confirmations after which an incoming payment is "received", as the wallet goes by.
     k_conf: u64,
@@ -1435,6 +1477,7 @@ struct HistoryCache {
     incoming: Vec<IncomingRow>,
     received: Vec<ReceivedRow>,
     found: Vec<FoundRow>,
+    spent_elsewhere: Vec<(u64, u64, u64)>,
     tip: Option<u64>,
     confirmations: u64,
 }
@@ -1443,13 +1486,14 @@ impl HistoryCache {
     fn update(cache: &mut Option<Self>, view: &mut View) {
         if view.history_loaded {
             *cache = Some(Self { sends: view.sends.clone(), incoming: view.incoming.clone(),
-                received: view.received.clone(), found: view.found.clone(),
+                received: view.received.clone(), found: view.found.clone(), spent_elsewhere: view.spent_elsewhere.clone(),
                 tip: view.history_tip, confirmations: view.k_conf });
         } else if let Some(saved) = cache {
             view.sends.clone_from(&saved.sends);
             view.incoming.clone_from(&saved.incoming);
             view.received.clone_from(&saved.received);
             view.found.clone_from(&saved.found);
+            view.spent_elsewhere.clone_from(&saved.spent_elsewhere);
             view.history_tip = saved.tip;
             view.history_at_tip = Some(false);
             view.k_conf = saved.confirmations;
@@ -1469,6 +1513,7 @@ fn gather_from(
     view.sync.nostr_off = crate::nostr_off();
     if let Ok(info) = call("paycore.info", json!({})) {
         view.sync.wallet_info_answered = matches!(info.get("auto_receive_error"), Some(Value::Null | Value::String(_)));
+        view.sync.branch_budget_exceeded = info.get("branch_budget_exceeded").and_then(Value::as_bool).unwrap_or(false);
         view.sync.auto_receive_error = text(&info, "auto_receive_error")
             .map(|reason| foreign_line(&reason, 160).text).unwrap_or_default();
         view.auto_on = match info.get("auto_receive_since") {
@@ -1664,6 +1709,8 @@ fn gather_from(
                 orkoswap: inc.get("service").and_then(Value::as_str) == Some("OrkoSwap"),
                 fee: inc.get("fee").and_then(Value::as_str).and_then(|s| s.parse().ok()),
                 abandoned: inc.get("abandoned").and_then(Value::as_bool).unwrap_or(false),
+                key_reused: inc.get("key_reused").and_then(Value::as_bool) == Some(true),
+                rechecking: inc.get("rechecking").and_then(Value::as_bool) == Some(true),
                 session_expired: inc.get("session_expired").and_then(Value::as_bool) == Some(true),
                 signature_unknown: inc.get("signature_unknown").and_then(Value::as_bool) == Some(true),
                 status: text(inc, "status").unwrap_or_default(),
@@ -1672,6 +1719,7 @@ fn gather_from(
                 kernel_excess: text(inc, "kernel_excess"),
                 reply_kept: inc.get("reply_kept").and_then(Value::as_bool) == Some(true),
                 request_kept: inc.get("request_kept").and_then(Value::as_bool) == Some(true),
+                invoice: inc.get("invoice").and_then(Value::as_bool) == Some(true),
                 made: inc.get("made_height").and_then(Value::as_u64),
                 from: text(inc, "from"),
             });
@@ -1686,6 +1734,7 @@ fn gather_from(
             });
         }
         if let Ok(o) = call("paycore.outputs.list", json!({})) {
+            view.standard_ready = o.get("standard_ready").and_then(Value::as_bool) == Some(true);
             for out in o.get("outputs").and_then(Value::as_array).into_iter().flatten() {
                 view.outputs.push(OutRow {
                     commit: text(out, "commit").unwrap_or_default(),
@@ -1694,6 +1743,7 @@ fn gather_from(
                     state: text(out, "state").unwrap_or_default(),
                     kept: out.get("kept").and_then(Value::as_bool) == Some(true),
                     main_account: out.get("main_account").and_then(Value::as_bool),
+                    key_index: out.get("key_index").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok()),
                 });
             }
         }
@@ -1705,6 +1755,13 @@ fn gather_from(
                 by_search: found.get("by_search").and_then(Value::as_bool) == Some(true),
                 coinbase: found.get("coinbase").and_then(Value::as_bool) == Some(true),
             });
+        }
+        for spent in h.get("spent_elsewhere").and_then(Value::as_array).into_iter().flatten() {
+            view.spent_elsewhere.push((
+                spent.get("height").and_then(Value::as_u64).unwrap_or(0),
+                nano(field(spent, "amount")),
+                spent.get("outputs").and_then(Value::as_u64).unwrap_or(0),
+            ));
         }
     }
     let contacts = call("paycore.contacts.list", json!({})).and_then(|mut reply| {
@@ -1961,26 +2018,26 @@ pub(crate) fn chain_chip(chain: Option<(&str, Option<u64>, Option<u64>)>, config
         Some(("behind" | "unknown", _, _)) if coming && configured && !searching => (
             tr("NEW BLOCK", "НОВЫЙ БЛОК"),
             true,
-            tr("A new block is being added: a few seconds. Payments can be prepared and signed as usual.", "Добавляется новый блок: несколько секунд. Платежи можно готовить и подписывать как обычно.").into(),
+            tr("a new block is being added", "добавляется новый блок").into(),
         ),
         Some(("at_tip", tip, _)) if searching => (
             tr("SEARCHING", "ИДЁТ ПОИСК"),
             false,
-            fill(tr("the chain is checked to block {} · your old money is still being looked for: the amount can grow, sending opens when the search ends", "Цепь проверена до блока {}. Баланс может вырасти. Отправка после поиска."), &[&block(tip)]),
+            fill(tr("block {} · looking for earlier money · sending after that", "блок {} · ищем прежние деньги · отправка после поиска"), &[&block(tip)]),
         ),
         Some(("at_tip", tip, _)) => (tr("VERIFIED", "ПРОВЕРЕНО"), true, fill(tr("Block {} confirmed by public nodes", "Блок {} подтверждён публичными нодами"), &[&block(tip)])),
         // behind, and the tip to catch up with is not chosen yet
         Some(("behind", tip, None)) => (
             tr("CATCHING UP", "ДОГОНЯЕТ"),
             false,
-            fill(tr("the wallet is at block {} · the tip is not chosen yet: waiting for the network check and public nodes. Sending opens at the tip", "кошелёк на блоке {} · вершина ещё не выбрана: ждём проверку сети и публичные ноды. Отправка откроется на вершине"), &[&block(tip)]),
+            fill(tr("block {} · waiting for the tip", "блок {} · ждём вершину"), &[&block(tip)]),
         ),
         Some(("behind", tip, Some(selected))) => (
             tr("CATCHING UP", "ДОГОНЯЕТ"),
             false,
-            fill(tr("the wallet is at block {} of {} · {} to go. Sending opens at the tip", "кошелёк на блоке {} из {} · осталось {}. Отправка откроется на вершине"), &[&block(tip), &selected.to_string(), &selected.saturating_sub(tip.unwrap_or(0)).to_string()]),
+            fill(tr("block {} of {} · {} to go", "блок {} из {} · осталось {}"), &[&block(tip), &selected.to_string(), &selected.saturating_sub(tip.unwrap_or(0)).to_string()]),
         ),
-        Some(_) if !configured => (tr("NO CHAIN", "НЕТ ЦЕПИ"), false, tr("the part that checks the network is missing: nothing is known about the chain", "нет части программы, которая проверяет сеть: о цепи ничего не известно").into()),
+        Some(_) if !configured => (tr("NO CHAIN", "НЕТ ЦЕПИ"), false, tr("the network checker is missing", "нет проверки сети").into()),
         Some(_) => (tr("CHECKING", "ПРОВЕРЯЕТСЯ"), false, tr("the chain is still being checked", "цепь ещё проверяется").into()),
         None => (tr("NO DATA", "НЕТ ДАННЫХ"), false, tr("the wallet said nothing about the chain", "кошелёк не ответил о цепи").into()),
     }
@@ -2406,6 +2463,7 @@ fn show_outputs(app: &App) {
                 held: o.state == "reserved",
                 kept: o.kept,
                 picked: f.picked.contains(&o.commit),
+                key: o.key_index.map(|n| n.to_string()).unwrap_or_default().into(),
                 account: match o.main_account {
                     None => 0,
                     Some(true) => 1,
@@ -2418,6 +2476,11 @@ fn show_outputs(app: &App) {
         (lines, (!chosen.is_empty()).then(|| amount(sum)), chosen.iter().any(|o| o.kept), chosen.len())
     });
     app.set_outs(model(lines));
+    // 0.5.2B-ref: how many unspent outputs other wallets cannot see
+    let (hidden, ready) = with(|f| (f.outputs.iter().filter(|o| o.main_account == Some(false)).count(), f.standard_ready));
+    let standard = app.global::<crate::ui::StandardKeys>();
+    standard.set_hidden(i32::try_from(hidden).unwrap_or(i32::MAX));
+    standard.set_ready(ready);
     app.set_picked_sum(sum.unwrap_or_default().into());
     app.set_picked_kept(marked);
     app.set_picked_count(i32::try_from(picked_count).unwrap_or(i32::MAX));
@@ -2539,6 +2602,7 @@ fn apply(app: &App, mut view: View) {
                 && !f.outputs.iter().any(|old| old.commit == o.commit && old.kept == o.kept)
         });
         f.outputs = view.outputs.clone();
+        f.standard_ready = view.standard_ready;
         f.picked.len() != before || marks_changed
     });
     if changed {
@@ -2743,7 +2807,11 @@ fn apply(app: &App, mut view: View) {
                 continue;
             }
             // the reply made to it is kept by the wallet and can be shown again
-            refs.push(if !row.abandoned && row.reply_kept { OpRef::Reply(row.slate_id.clone()) } else { OpRef::None });
+            // 0.5.2B: not in a block yet: the wait can be given up (a payment
+            // that still comes is found by the scan all the same)
+            refs.push(if !row.abandoned && row.kernel_height.is_none() && !row.slate_id.is_empty() {
+                OpRef::Waiting { slate: row.slate_id.clone(), reply: row.reply_kept, invoice: row.invoice }
+            } else if !row.abandoned && row.reply_kept { OpRef::Reply(row.slate_id.clone()) } else { OpRef::None });
             let (label, tone) = incoming_words(row, view.history_tip, view.k_conf, history_catching_up);
             // 0.5.0: a payment a contact delivered carries the contact's name
             let sender = row.from.as_deref().and_then(|key| contact_name(&f.contacts, key)).filter(|name| !name.is_empty());
@@ -2783,6 +2851,22 @@ fn apply(app: &App, mut view: View) {
                 ..Default::default()
             });
         }
+        // 0.5.2B-ref: what the same words spent elsewhere (grin-wallet, another
+        // copy): one line a block, so that money does not leave without a trace
+        for &(height, value, outputs) in &view.spent_elsewhere {
+            refs.push(OpRef::None);
+            ops.push(Op {
+                who: tr("Spent outside GrinSight", "Потрачено вне GrinSight").into(),
+                sub: fill(tr("in block {} · outputs: {}", "в блоке {} · выходов: {}"), &[&crate::sync::spaced(height), &outputs.to_string()]).into(),
+                amount: format!("−{}", amount(value)).into(),
+                tone: 1,
+                show: false,
+                cancel: false,
+                cancelled: false,
+            });
+            times.push(op_time(Some(height), None, false));
+            details.push(OpLine { block: crate::sync::spaced(height).into(), incoming: false, ..Default::default() });
+        }
         f.history_tip = view.history_tip;
         // the newest on top, whatever kind it is (O49)
         let mut order: Vec<usize> = (0..ops.len()).collect();
@@ -2793,11 +2877,24 @@ fn apply(app: &App, mut view: View) {
         app.set_ops_hidden(i32::try_from(all.saturating_sub(order.len())).unwrap_or(i32::MAX));
         let ops: Vec<Op> = order.iter().filter_map(|at| ops.get(*at).cloned()).collect();
         let refs: Vec<OpRef> = order.iter().filter_map(|at| refs.get(*at).cloned()).collect();
-        let lines: Vec<_> = order.iter().filter_map(|&at| details.get(at).cloned()).zip(&ops).zip(&refs)
-            .map(|((line, op), reference)| OpLine {
+        // 0.5.2B: the day of each line, from its block (a minute a block back from now)
+        let now = unix_now();
+        let day_of = |time: u64| -> SharedString {
+            if time == u64::MAX { return tr("Under way", "В пути").into(); }
+            match view.history_tip {
+                Some(tip) if time <= tip => day_words(now.saturating_sub(tip.saturating_sub(time).saturating_mul(60)), now).into(),
+                _ => SharedString::new(),
+            }
+        };
+        let days: Vec<SharedString> = order.iter().map(|&at| times.get(at).map_or_else(SharedString::new, |t| day_of(*t))).collect();
+        let lines: Vec<_> = order.iter().filter_map(|&at| details.get(at).cloned()).zip(&ops).zip(&refs).zip(&days)
+            .map(|(((line, op), reference), day)| OpLine {
+                day: day.clone(),
                 who: op.who.clone(),
                 sub: op.sub.clone(),
                 amount: op.amount.clone(),
+                // 0.5.2B-ref: the points of the amounts in one column
+                feed_amount: aligned_amount(&op.amount).into(),
                 tone: op.tone,
                 cancelled: op.cancelled,
                 cancel: reference.cancels(),
@@ -2915,8 +3012,26 @@ fn apply(app: &App, mut view: View) {
                 }
             })
             .collect();
+        // 0.5.2B-ref: where each waiting item stands among the four steps of a
+        // payment (sent or offered, the reply, the signature, the block), for the bar
+        // under it; what is not a payment has no bar.
+        let steps: Vec<crate::ui::WaitStep> = waits
+            .iter()
+            .map(|w| {
+                let (step, broken) = match w {
+                    Wait::Incoming(_) => (1, false),
+                    Wait::Reply(_) | Wait::Sent(_) => (2, false),
+                    Wait::Sign(_) => (3, false),
+                    Wait::Locked { .. } => (3, true),
+                    Wait::Unsent(_) => (4, false),
+                    Wait::Point(_) | Wait::KernelHistory { .. } => (0, false),
+                };
+                crate::ui::WaitStep { step, broken }
+            })
+            .collect();
         f.waits = waits;
         app.set_waiting(model(rows));
+        app.global::<crate::ui::WaitSteps>().set_list(model(steps));
         app.set_glaux_contacts(model(f.contacts.iter().map(|c| c.glaux).collect()));
         app.set_needs_signed_invite(model(f.contacts.iter().map(|c| c.needs_signed_invite).collect()));
         app.set_contact_names(model(f.contacts.iter().map(|c| SharedString::from(c.shown.as_str())).collect()));
@@ -3106,6 +3221,8 @@ pub(crate) struct Plaque {
     warn: bool,
     /// 0.5.0: a payment from the contact stands on the contact's side.
     incoming: bool,
+    /// 0.5.2B: the amount, to tell a request it answers.
+    value: u64,
 }
 
 /// The payments to contacts, per contact key (O75).
@@ -3124,7 +3241,7 @@ fn plaques(sends: &[SendRow], tip: Option<u64>, now: u64) -> std::collections::B
         let confirmed = row.state == "confirmed";
         let (state, _) = outgoing_caption(row, tip);
         let text = fill(tr("You sent {} GRIN", "Вы отправили {} GRIN"), &[&amount(row.amount)]);
-        out.entry(key.clone()).or_default().push(Plaque { at, text, state, warn: !confirmed, incoming: false });
+        out.entry(key.clone()).or_default().push(Plaque { at, text, state, warn: !confirmed, incoming: false, value: row.amount });
     }
     out
 }
@@ -3153,7 +3270,7 @@ fn received_plaques(out: &mut std::collections::BTreeMap<String, Vec<Plaque>>, r
             _ => got.at.min(now),
         };
         let text = fill(tr("You received {} GRIN", "Вы получили {} GRIN"), &[&amount(got.value)]);
-        out.entry(got.from.clone()).or_default().push(Plaque { at, text, state, warn, incoming: true });
+        out.entry(got.from.clone()).or_default().push(Plaque { at, text, state, warn, incoming: true, value: got.value });
     }
 }
 
@@ -3233,9 +3350,38 @@ fn day_words(at: u64, now: u64) -> String {
 /// The whole conversation for the screen (O75): the messages, the payments
 /// to the contact among them by time, and a line for each day.
 pub(crate) fn chat_view(lines: &[Said], pays: &[Plaque], now: u64, glaux: bool) -> Vec<ChatLine> {
-    let mut events: Vec<(u64, ChatLine)> = lines.iter().map(|(out, at, words, state)| (*at, chat_line(*out, *at, words, state, now, glaux))).collect();
+    // 0.5.2B: the answers to requests are not lines of their own: the card
+    // of the request says them. Only the payer declines, only the asker cancels.
+    let answers: Vec<(bool, String, &str)> = lines.iter()
+        .filter_map(|(out, _, words, _)| payment_request::read_answer(words).map(|(id, said)| (*out, id, said))).collect();
+    let mut used = vec![false; pays.len()];
+    let mut events: Vec<(u64, ChatLine)> = Vec::with_capacity(lines.len());
+    for (out, at, words, state) in lines {
+        if payment_request::read_answer(words).is_some() { continue; }
+        let Some(ask) = payment_request::read_ask(words) else {
+            events.push((*at, chat_line(*out, *at, words, state, now, glaux)));
+            continue;
+        };
+        let answered = |said: &str| answers.iter().any(|(by, id, s)| *id == ask.id && *s == said && (*by == *out) == (said == "cancelled"));
+        // paid: a payment of the amount from the payer to the one who asked, after the request
+        let paid = pays.iter().enumerate().find(|(i, p)| !used.get(*i).copied().unwrap_or(true)
+            && p.value == ask.value && p.incoming == *out && p.at.saturating_add(600) >= *at).map(|(i, _)| i);
+        let (kind, said) = if let Some(i) = paid {
+            if let Some(mark) = used.get_mut(i) { *mark = true; }
+            (5, tr("paid", "оплачен"))
+        } else if answered("cancelled") {
+            (5, tr("cancelled", "отменён"))
+        } else if answered("declined") {
+            (5, tr("declined", "отклонён"))
+        } else {
+            (4, if *out { tr("waiting for payment", "ждёт оплаты") } else { "" })
+        };
+        let text = if *out { fill(tr("You asked for {} GRIN", "Вы попросили {} GRIN"), &[&amount(ask.value)]) }
+            else { fill(tr("Asks you for {} GRIN", "Просит у вас {} GRIN"), &[&amount(ask.value)]) };
+        events.push((*at, ChatLine { mine: *out, text: text.into(), when: chat_time(*at, now).into(), state: said.into(), warn: false, kind, link: words.trim().into() }));
+    }
     for p in pays {
-        events.push((p.at, ChatLine { mine: !p.incoming, text: p.text.clone().into(), when: chat_time(p.at, now).into(), state: p.state.clone().into(), warn: p.warn, kind: 1 }));
+        events.push((p.at, ChatLine { mine: !p.incoming, text: p.text.clone().into(), when: chat_time(p.at, now).into(), state: p.state.clone().into(), warn: p.warn, kind: 1, link: Default::default() }));
     }
     // stable: messages of one moment keep their order
     events.sort_by_key(|(at, _)| *at);
@@ -3244,7 +3390,7 @@ pub(crate) fn chat_view(lines: &[Said], pays: &[Plaque], now: u64, glaux: bool) 
     for (at, line) in events {
         if last_day != Some(at / 86_400) {
             last_day = Some(at / 86_400);
-            out.push(ChatLine { mine: false, text: day_words(at, now).into(), when: SharedString::new(), state: SharedString::new(), warn: false, kind: 2 });
+            out.push(ChatLine { mine: false, text: day_words(at, now).into(), when: SharedString::new(), state: SharedString::new(), warn: false, kind: 2, link: Default::default() });
         }
         out.push(line);
     }
@@ -3265,7 +3411,7 @@ fn chat_line(out: bool, at: u64, words: &str, state: &str, now: u64, glaux: bool
     };
     // 0.5.2: an invitation to a direct channel is a card of the conversation, not a line of letters
     if glaux::signed_invite(words.trim()) {
-        return ChatLine { mine: out, text: words.trim().into(), when: chat_time(at, now).into(), state: state.into(), warn, kind: 3 };
+        return ChatLine { mine: out, text: words.trim().into(), when: chat_time(at, now).into(), state: state.into(), warn, kind: 3, link: Default::default() };
     }
     let shown = foreign_text(words, MESSAGE_CHARS);
     let notice = text_notice(&shown);
@@ -3273,7 +3419,7 @@ fn chat_line(out: bool, at: u64, words: &str, state: &str, now: u64, glaux: bool
         ("", text) | (text, "") => text.into(),
         _ => format!("{state} · {notice}").into(),
     };
-    ChatLine { mine: out, text: shown.text.into(), when: chat_time(at, now).into(), state: label, warn: warn || !notice.is_empty(), kind: 0 }
+    ChatLine { mine: out, text: shown.text.into(), when: chat_time(at, now).into(), state: label, warn: warn || !notice.is_empty(), kind: 0, link: Default::default() }
 }
 
 // ----- windows
@@ -4121,6 +4267,7 @@ fn install_rest(app: &App) {
     });
 
     payment_request::wire(app);
+    payment_request::wire_asks(app);
     // receive by text
     let weak = app.as_weak();
     app.on_receive_read(move |typed| {
@@ -4372,6 +4519,21 @@ fn install_rest(app: &App) {
 /// Lets a payment go: cancels it, or - `release` - gives up one locked
 /// after a restore. `listed`: asked from «Ждут вас», where no window is
 /// open to show a refusal in; it is written above the list instead.
+/// 0.5.2B: an incoming payment or a request is no longer waited for. The
+/// wallet keeps its key: a payment that still comes is found by the scan.
+fn give_up_incoming(app: &App, slate: String) {
+    app.global::<crate::ui::OpCancel>().set_error(SharedString::new());
+    let Some(client) = client() else { return };
+    spawn(app, move || client.call("paycore.receive.abandon", json!({ "slate_id": slate }), QUICK), |app, out| match out {
+        Ok(_) => refresh(app),
+        Err(e) => {
+            let note: SharedString = say(&e).into();
+            app.global::<crate::ui::OpCancel>().set_error(note.clone());
+            app.set_wait_note(note);
+        }
+    });
+}
+
 fn cancel_op(app: &App, op: String, release: bool, listed: bool) {
     app.global::<crate::ui::OpCancel>().set_error(SharedString::new());
     let Some(client) = client() else { return };
@@ -4857,6 +5019,26 @@ fn wire_more(app: &App) {
     app.on_op_show(move |index| {
         let Some(app) = weak.upgrade() else { return };
         let Some(row) = usize::try_from(index).ok().and_then(|i| with(|f| f.op_rows.get(i).cloned())) else { return };
+        let row = match row {
+            // 0.5.2B: the invoice as it was issued, to pass on again; its answer is pasted below it
+            OpRef::Waiting { slate, invoice: true, .. } => {
+                let Some(client) = client() else { return };
+                let id = slate.clone();
+                spawn(&app, move || client.call("paycore.invoice.text", json!({ "slate_id": slate }), QUICK), move |app, out| {
+                    match out.ok().and_then(|v| text(&v, "slate")).filter(|t| !t.is_empty()) {
+                        Some(text) => {
+                            app.set_page(1);
+                            show_out(app, tr("Invoice to pass on", "Счёт для передачи"), tr("The invoice as you issued it. Pass it to whoever pays you and paste their answer below; or cancel it in the payments while it is not paid.", "Счёт таким, каким вы его выставили. Передайте его тому, кто платит, и вставьте его ответ ниже; или отмените счёт в операциях, пока он не оплачен."), &text, true);
+                            with(|f| { f.send = None; f.issued = Some(id); });
+                        }
+                        None => app.set_wait_note(tr("The wallet did not give the invoice's text", "Кошелёк не выдал текст счёта").into()),
+                    }
+                });
+                return;
+            }
+            OpRef::Waiting { slate, reply: true, .. } => OpRef::Reply(slate),
+            other => other,
+        };
         match row {
             OpRef::Send(op) => {
                 // the reply is pasted and the payment signed on the main screen
@@ -4886,7 +5068,7 @@ fn wire_more(app: &App) {
                 show_out(&app, tr("Reply to the sender", "Ответ отправителю"), tr("The reply you made to this payment, if the sender lost it.", "Ваш ответ на этот платёж, если отправитель его потерял."), &reply, false);
                 offer_request(&app, other);
             }
-            OpRef::None => {}
+            OpRef::Waiting { .. } | OpRef::None => {}
         }
     });
     // 0.4.9C: a payment that is not finished is stopped from its own line
@@ -4894,8 +5076,10 @@ fn wire_more(app: &App) {
     app.global::<crate::ui::OpCancel>().on_run(move |index| {
         let Some(app) = weak.upgrade() else { return };
         let Some(row) = usize::try_from(index).ok().and_then(|i| with(|f| f.op_rows.get(i).cloned())) else { return };
-        if let OpRef::Send(op) = row {
-            cancel_op(&app, op, false, true);
+        match row {
+            OpRef::Send(op) => cancel_op(&app, op, false, true),
+            OpRef::Waiting { slate, .. } => give_up_incoming(&app, slate),
+            _ => {}
         }
     });
     let weak = app.as_weak();
@@ -4981,6 +5165,24 @@ fn wire_more(app: &App) {
     let for_selected = app.as_weak();
     app.on_collect_picked_ask(move || {
         if let Some(app) = for_selected.upgrade() {
+            // 0.5.2B-ref: nothing selected - every output seen only in GrinSight
+            // that the wallet may spend by its own choice
+            let filled = with(|f| {
+                if !f.picked.is_empty() {
+                    return false;
+                }
+                let hidden: Vec<String> = f
+                    .outputs
+                    .iter()
+                    .filter(|o| o.main_account == Some(false) && o.state == "spendable" && !o.kept)
+                    .map(|o| o.commit.clone())
+                    .collect();
+                f.picked.extend(hidden);
+                !f.picked.is_empty()
+            });
+            if filled {
+                show_outputs(&app);
+            }
             ask_collect(&app, true);
         }
     });
@@ -5081,12 +5283,18 @@ fn wire_more(app: &App) {
         spawn(&app, move || client.call("paycore.invoice.issue", json!({ "amount": value.to_string() }), QUICK), |app, out| {
             app.set_sheet_busy(false);
             let made = out.as_ref().ok().and_then(|v| Some((text(v, "slate_id")?, text(v, "slate").filter(|t| !t.is_empty())?)));
+            let rechecked = out.as_ref().ok().and_then(|v| v.get("rechecked")).and_then(Value::as_bool) == Some(true);
             match (made, out) {
                 (Some((id, slate)), _) => {
                     refresh(app);
                     let payer = app.global::<crate::ui::InvoiceFor>().get_name();
                     let title = if payer.is_empty() { tr("Invoice to pass on", "Счёт для передачи").to_string() } else { fill(tr("Invoice: {}", "Счёт: {}"), &[payer.as_str()]) };
-                    show_out(app, &title, tr("Pass this text to whoever pays you. Paste their answer below: the wallet checks it against this invoice and signs its part. The money is yours when the payment is in a block.", "Передайте этот текст тому, кто платит. Его ответ вставьте ниже: кошелёк сверит его с этим счётом и подпишет свою часть. Деньги ваши, когда платёж попадёт в блок."), &slate, true);
+                    let mut about = tr("Pass this text to whoever pays you. Paste their answer below: the wallet checks it against this invoice and signs its part. The money is yours when the payment is in a block.", "Передайте этот текст тому, кто платит. Его ответ вставьте ниже: кошелёк сверит его с этим счётом и подпишет свою часть. Деньги ваши, когда платёж попадёт в блок.").to_string();
+                    if rechecked {
+                        about.push(' ');
+                        about.push_str(tr("The wallet is still looking for its earlier coins after a restore. This invoice will be checked again; if its key turns out to be in use already, the invoice is cancelled and you are told in Notifications.", "Кошелёк ещё ищет прежние монеты после восстановления. Этот счёт будет перепроверен; если его ключ окажется уже занят, счёт отменится, а в «Уведомлениях» появится сообщение."));
+                    }
+                    show_out(app, &title, &about, &slate, true);
                     with(|f| {
                         f.send = None;
                         f.issued = Some(id);
@@ -6268,6 +6476,14 @@ fn show_wallets(app: &App) {
 /// where no wallet is open. If the other cannot be started, the choice goes
 /// back to the wallet that was there.
 fn open_wallet(app: &App, number: u32, notes: &Notes) {
+    open_wallet_with(app, number, notes, Zeroizing::new(String::new()));
+}
+
+/// 0.5.2B-ref: `password` is the one typed over the feed for the chosen wallet;
+/// when the wallet's process is up it is entered at once, so the owner is not
+/// left on the page of the password. Empty: the page asks, as before. It is
+/// used for this opening only and dropped on every other way out.
+fn open_wallet_with(app: &App, number: u32, notes: &Notes, password: Zeroizing<String>) {
     if app.get_page() != 0 || app.get_busy() {
         return;
     }
@@ -6318,6 +6534,9 @@ fn open_wallet(app: &App, number: u32, notes: &Notes) {
                 }
                 wallets.set_open(false);
                 show_wallets(app);
+                if !none && !password.is_empty() {
+                    app.invoke_enter(password.as_str().into());
+                }
             }
             Err(_) => {
                 with(|f| {
@@ -6534,6 +6753,7 @@ fn new_password_minimum() -> &'static str {
 
 fn wipe_words(app: &App) {
     app.set_words(model(Vec::new()));
+    app.set_words_line(SharedString::new());
     with(|f| {
         f.phrase.zeroize();
         f.backup_password.zeroize();
@@ -6560,6 +6780,8 @@ fn show_backup(app: &App, words: Zeroizing<String>, password: Zeroizing<String>)
         return;
     }
     let ask = three_of(shown.len());
+    // 0.5.2B-ref: "Copy the words" on the page of a new wallet too
+    app.set_words_line(shown.iter().map(|w| w.as_str()).collect::<Vec<_>>().join(" ").into());
     app.set_words(model(shown));
     app.set_ask(model(ask.iter().map(|n| i32::try_from(*n).unwrap_or(1)).collect()));
     with(|f| {
@@ -6687,6 +6909,8 @@ fn wire_create(app: &App) {
         if app.get_page() != 2 || app.get_busy() { return; }
         if app.get_create_step() == 1 {
             app.set_flow_error(SharedString::new());
+            // the words leave the window with their page
+            app.set_words_line(SharedString::new());
             app.set_create_step(2);
             return;
         }
@@ -6719,6 +6943,8 @@ fn wire_create(app: &App) {
                             app.set_flow_error(SharedString::new());
                             app.set_login_error(SharedString::new());
                             note(app, "Wallet created. Unlock it with the password.", "Кошелёк создан. Войдите паролем.");
+                            // 0.5.2B-ref: the new wallet shows the first window when it is opened
+                            app.global::<crate::ui::Welcome>().set_armed(true);
                             app.set_page(0);
                         }
                         Err(e) => app.set_flow_error(say(&e).into()),
@@ -6770,6 +6996,8 @@ fn wire_create(app: &App) {
                         app.set_has_profile(true);
                         app.set_login_error(SharedString::new());
                         note(app, "Wallet restored. Unlock it with the password — it then finds its money in the chain.", "Кошелёк восстановлен. Войдите паролем — после входа он найдёт свои деньги в цепи.");
+                        // 0.5.2B-ref: the restored wallet shows the first window when it is opened
+                        app.global::<crate::ui::Welcome>().set_armed(true);
                         app.set_page(0);
                     }
                     Err(e) => app.set_flow_error(say(&e).into()),
@@ -7014,6 +7242,7 @@ impl Live {
         other_coins::wire(app);
         wire_options(app, notes.clone());
         wire_wallets(app, notes.clone());
+        wire_commands(app);
         own_notes(app);
         wire_tor(app);
         connection::wire(app, status.get("connection").and_then(connection::HostStatus::read));
@@ -7240,7 +7469,9 @@ impl Live {
                     }
                     if receipt.is_ok() {
                         with(|f| f.lock_unconfirmed = false);
+                        switch_after_lock(app);
                     } else {
+                        with(|f| { f.switch_to = None; f.switch_password = Zeroizing::new(String::new()); });
                         app.set_login_error(unavailable.into());
                     }
                     app.global::<crate::ui::ReleaseNews>().invoke_update_lock_result(receipt.is_ok());
@@ -7786,7 +8017,7 @@ mod chip_tests {
         let app = App::new()?;
         wire_more(&app);
         let marked = |commit: &str| OutRow {
-            commit: commit.into(), value: 1, height: 1, state: "spendable".into(), kept: true, main_account: None,
+            commit: commit.into(), value: 1, height: 1, state: "spendable".into(), kept: true, main_account: None, key_index: None,
         };
         let first = marked("aa");
         let second = marked("bb");
@@ -7834,7 +8065,7 @@ mod chip_tests {
         wire_more(&app);
         with(|f| {
             f.outputs = vec![OutRow {
-                commit: "aa".into(), value: 1, height: 1, state: "spendable".into(), kept: false, main_account: None,
+                commit: "aa".into(), value: 1, height: 1, state: "spendable".into(), kept: false, main_account: None, key_index: None,
             }];
             f.picked.clear();
         });
@@ -7861,7 +8092,7 @@ mod chip_tests {
         // O51: what the owner marked is said first
         assert_eq!(held_line(1_000_000_000, 0, 5_000_000_000), "5.00 GRIN marked “not to be spent” · 1.00 GRIN held by a payment under way");
         // O51, K195: the choice for a payment, as the wallet is asked
-        let out = |commit: &str, state: &str, kept: bool| OutRow { commit: commit.into(), value: 1, height: 1, state: state.into(), kept, main_account: None };
+        let out = |commit: &str, state: &str, kept: bool| OutRow { commit: commit.into(), value: 1, height: 1, state: state.into(), kept, main_account: None, key_index: None };
         let outs = [out("aa", "spendable", false), out("bb", "spendable", true), out("cc", "reserved", false)];
         let pick = |names: &[&str]| names.iter().map(|n| (*n).to_string()).collect::<std::collections::BTreeSet<String>>();
         assert_eq!(chosen_params(&outs, &pick(&[]), true), Ok(None), "nothing chosen: the wallet chooses");
@@ -7963,7 +8194,7 @@ mod chip_tests {
 
         let (chip, good, line) = chain_chip(Some(("behind", Some(100), Some(101))), true, false, true);
         assert_eq!((chip, good), ("NEW BLOCK", true));
-        assert!(line.contains("Payments can be prepared and signed as usual"), "{line}");
+        assert!(line.contains("a new block is being added"), "{line}");
         assert_eq!(chain_chip(Some(("unknown", Some(100), None)), true, false, true).0, "NEW BLOCK");
         // the tip is the tip; a search for old money still closes sending and says so
         assert_eq!(chain_chip(Some(("at_tip", Some(101), Some(101))), true, false, true).0, "VERIFIED");
@@ -8000,6 +8231,12 @@ mod chip_tests {
 
     #[test]
     fn an_expired_invoice_is_not_shown_as_received_until_the_chain_confirms_it() {
+        // a key already used on the chain, and a recheck still to come
+        let reused = IncomingRow { key_reused: true, abandoned: true, ..Default::default() };
+        assert_eq!(incoming_words(&reused, Some(15), 3, false), (tr("cancelled: its key is already used by another copy of this wallet. Issue it again.", "отменён: его ключ уже использован другой копией этого кошелька. Выставьте заново.").to_string(), 2));
+        let later = IncomingRow { rechecking: true, status: "waiting".into(), ..Default::default() };
+        let said = incoming_words(&later, Some(15), 3, false).0;
+        assert!(said.contains("earlier coins") || said.contains("прежние монеты"), "{said}");
         let mut row = IncomingRow { session_expired: true, ..Default::default() };
         let (waiting, status) = incoming_words(&row, Some(15), 3, false);
         assert!(waiting.contains("Check the payment"));
@@ -8067,10 +8304,10 @@ mod chip_tests {
         assert!(line.contains("4120636") && line.contains("confirmed by public nodes"));
         let (chip, good, line) = chain_chip(Some(("at_tip", Some(4_120_636), Some(4_120_636))), true, true, false);
         assert_eq!((chip, good), ("SEARCHING", false));
-        assert!(line.contains("4120636") && line.contains("sending opens when the search ends"));
+        assert!(line.contains("4120636") && line.contains("looking for earlier money"));
         let (chip, good, line) = chain_chip(Some(("behind", Some(4_120_636), None)), true, true, false);
         assert_eq!((chip, good), ("CATCHING UP", false));
-        assert!(line.contains("block 4120636") && line.contains("the tip is not chosen yet") && !line.contains("—"));
+        assert!(line.contains("block 4120636") && line.contains("waiting for the tip") && !line.contains("—"));
         let (chip, good, line) = chain_chip(Some(("behind", Some(4_118_023), Some(4_120_705))), true, false, false);
         assert_eq!((chip, good), ("CATCHING UP", false));
         assert!(line.contains("4118023 of 4120705") && line.contains("2682 to go"));
@@ -8473,8 +8710,10 @@ mod snapshot_tests {
         for gone in ["recheck-history", "choose-comparison", "make-point", "save-checkpoint", "restore-release", "import-checkpoint", "rescan-outputs"] {
             assert!(!settings.contains(gone), "{gone} is back in Settings");
         }
-        assert_eq!(settings.matches("SettingsAction {").count(), actions.len() + 1, "the actions and “Bring a contact book”");
-        assert_eq!(settings.matches("explanation: @tr(").count(), actions.len() + 1);
+        // 0.5.2B: and "Look for a copy on Nostr"
+        assert!(settings.contains("Marketplace.backup(\"look\", false)"));
+        assert_eq!(settings.matches("SettingsAction {").count(), actions.len() + 2, "the actions, “Bring a contact book” and the copy on Nostr");
+        assert_eq!(settings.matches("explanation: @tr(").count(), actions.len() + 2);
         Ok(())
     }
 
@@ -8669,7 +8908,7 @@ mod snapshot_tests {
         let pays = all.get("k").cloned().unwrap_or_default();
         assert_eq!(pays.len(), 1, "a cancelled one and one to nobody are not shown");
         assert_eq!(pays.first().map(|p| p.at), Some(now - 10 * 60), "ten blocks back, a minute a block");
-        assert!(pays.first().is_some_and(|p| p.state.contains("11") && !p.warn), "the block it is in counts");
+        assert!(pays.first().is_some_and(|p| p.state.contains("990") && !p.warn), "a deep payment names its block");
         assert!(all.get("j").is_some_and(|p| p.first().is_some_and(|p| p.at == now && p.warn)), "under way: now, and not yet in a block");
         let view = chat_view(&lines, &pays, now, false);
         let kinds: Vec<i32> = view.iter().map(|l| l.kind).collect();
@@ -9115,7 +9354,7 @@ mod payment_line_tests {
         assert_eq!(confirmations(Some(100), None), None);
         let row = |status: &str, kernel: Option<u64>| IncomingRow { value: 5, status: status.into(), slate_id: "a".into(), kernel_height: kernel, ..IncomingRow::default() };
         assert_eq!(incoming_words(&row("preliminary", Some(100)), Some(102), 10, false), ("in a block · confirmations: 3 of 10".into(), 2));
-        assert_eq!(incoming_words(&row("confirmed", Some(100)), Some(111), 10, false), ("received · confirmations: 12".into(), 1));
+        assert_eq!(incoming_words(&row("confirmed", Some(100)), Some(111), 10, false), ("received · in block 100".into(), 1));
         assert_eq!(incoming_words(&row("confirmed", None), Some(111), 10, false), ("received".into(), 1));
         assert_eq!(incoming_words(&row("preliminary", None), Some(111), 10, false), ("preliminary".into(), 2));
         assert_eq!(incoming_words(&row("not_confirmed", Some(100)), Some(111), 10, false), ("not in a block yet".into(), 2));
@@ -9129,9 +9368,9 @@ mod payment_line_tests {
         // O49: money with no payment record has its words, and every
         // operation its place in time
         let found = |height: u64, by_search: bool, coinbase: bool| FoundRow { value: 5, height, by_search, coinbase, ..FoundRow::default() };
-        assert_eq!(found_words(&found(100, false, false), Some(111), 10, false), ("received · confirmations: 12 · no payment record".into(), 1));
+        assert_eq!(found_words(&found(100, false, false), Some(111), 10, false), ("received · in block 100".into(), 1));
         assert_eq!(found_words(&found(100, false, false), Some(102), 10, false), ("in a block · confirmations: 3 of 10 · no payment record".into(), 2));
-        assert_eq!(found_words(&found(100, false, true), Some(111), 10, false), ("received · confirmations: 12 · a block reward".into(), 1));
+        assert_eq!(found_words(&found(100, false, true), Some(111), 10, false), ("a block reward · in block 100".into(), 1));
         assert_eq!(found_words(&found(100, false, false), Some(102), 10, true), ("in a block · the wallet is catching up with the tip · no payment record".into(), 0));
         assert_eq!(found_words(&found(100, true, false), Some(111), 10, false), ("found by the search for old money · in the chain by block 100".into(), 1));
         assert_eq!(found_words(&found(100, false, false), None, 10, false), ("in a block · no payment record".into(), 2));
@@ -9150,7 +9389,7 @@ mod payment_line_tests {
         let expired = IncomingRow { abandoned: true, ..row("not_confirmed", None) };
         assert_eq!(incoming_words(&expired, Some(111), 10, false), ("abandoned".into(), 0));
         let mined_late = IncomingRow { abandoned: true, ..row("confirmed", Some(100)) };
-        assert_eq!(incoming_words(&mined_late, Some(111), 10, false), ("received · confirmations: 12".into(), 1));
+        assert_eq!(incoming_words(&mined_late, Some(111), 10, false), ("received · in block 100".into(), 1));
     }
 }
 
@@ -9168,5 +9407,313 @@ mod gauge_tests {
         assert!((share - 0.5).abs() < 1e-6);
         // a young chain and a wallet ahead of the chosen tip stay on the scale
         assert_eq!(gauge(10, 12, 11), (0, 11, 1.0));
+    }
+}
+
+/// 0.5.2A «Лента»: the names of the contacts, in the order of the list.
+fn contact_names() -> Vec<String> {
+    with(|f| f.contacts.iter().map(|c| c.raw_name.clone()).collect())
+}
+
+/// 0.5.2A: what the line finds for the words: the command it read first,
+/// then the contact it names, then the places of the wallet.
+fn command_hits(text: &str) -> Vec<crate::ui::CommandHit> {
+    use crate::commands::Command;
+    let hit = |title: String, note: &str, id: String| crate::ui::CommandHit { title: title.into(), note: note.into(), id: id.into() };
+    let names = contact_names();
+    let mut hits = Vec::new();
+    let read = crate::commands::parse(text, &names);
+    if let Some(command) = &read {
+        let says = crate::commands::describe(command, &names, |en, ru| tr(en, ru).to_string());
+        hits.push(hit(says, tr("opens the window to check it", "откроет окно для проверки"), "run".into()));
+    }
+    if !matches!(read, Some(Command::Pay { .. } | Command::Invoice { .. })) {
+        if let Some((i, name)) = crate::commands::named(text, &names).and_then(|i| names.get(i).map(|n| (i, n.clone()))) {
+            hits.push(hit(name.clone(), tr("pay", "заплатить"), format!("pay:{i}")));
+            hits.push(hit(name, tr("write", "написать"), format!("chat:{i}")));
+        }
+    }
+    let shown = read.as_ref().map_or("", crate::commands::place_of);
+    for place in crate::commands::places(text).into_iter().filter(|p| p.id != shown) {
+        if hits.len() >= 8 {
+            break;
+        }
+        hits.push(hit(place.title.to_string(), place.note, place.id.to_string()));
+    }
+    hits
+}
+
+/// 0.5.2A: one of the line's finds, picked: the window it names opens, or
+/// the part of the settings; a command opens its window to check it.
+fn pick_place(app: &App, id: &str) {
+    let commands = app.global::<crate::ui::Commands>();
+    if id == "run" {
+        let text = commands.get_text();
+        commands.set_open(false);
+        run_command(app, &text);
+        return;
+    }
+    if app.get_page() != 1 || app.get_sheet() != 0 || app.get_sheet_busy() {
+        return;
+    }
+    commands.set_open(false);
+    commands.set_text(SharedString::new());
+    commands.set_selected(0);
+    app.set_sheet_error(SharedString::new());
+    let modules = |view: i32| {
+        let m = app.global::<crate::ui::Marketplace>();
+        m.set_modules_view(view);
+        m.set_modules_open(true);
+    };
+    let settings = |pane: i32| {
+        commands.set_settings_pane(pane);
+        app.set_sheet(16);
+    };
+    if let Some(i) = id.strip_prefix("pay:").and_then(|i| i.parse::<i32>().ok()) {
+        app.invoke_contact_pay(i);
+        return;
+    }
+    if let Some(i) = id.strip_prefix("chat:").and_then(|i| i.parse::<i32>().ok()) {
+        app.invoke_open_chat(i);
+        return;
+    }
+    match id {
+        "send" => {
+            app.set_send_to(-1);
+            app.set_sheet(1);
+        }
+        "receive" | "invoice" => {
+            app.global::<crate::ui::InvoiceFor>().set_name(SharedString::new());
+            commands.set_invoice_amount(SharedString::new());
+            app.set_sheet(4);
+        }
+        "contacts" => app.set_sheet(14),
+        "my-contact" => app.set_sheet(23),
+        "message-key" => app.set_sheet(26),
+        "glaux" => app.global::<crate::ui::Glaux>().invoke_open(),
+        "relays" => app.set_sheet(20),
+        "tor" => app.invoke_open_tor(),
+        "sync" => app.set_sheet(15),
+        "password" => app.set_sheet(7),
+        "coins" => app.set_sheet(13),
+        "find-coins" => app.set_sheet(22),
+        "problems" => app.set_sheet(19),
+        "board" => modules(1),
+        "exchange" => modules(2),
+        "appearance" => settings(0),
+        "security" => settings(1),
+        "connection" => settings(2),
+        "payments" => settings(3),
+        "recovery" => settings(4),
+        "updates" => settings(5),
+        "settings" => settings(-1),
+        "lock" => app.invoke_leave(),
+        _ => {}
+    }
+}
+
+/// 0.5.2A «Лента»: the line of plain commands and the wallets on the rail.
+pub(crate) fn wire_commands(app: &App) {
+    let commands = app.global::<crate::ui::Commands>();
+    commands.on_guess(|text| {
+        let names = contact_names();
+        crate::commands::parse(&text, &names)
+            .map(|command| crate::commands::describe(&command, &names, |en, ru| tr(en, ru).to_string()))
+            .unwrap_or_default()
+            .into()
+    });
+    commands.on_printable(|text| crate::commands::printable(&text));
+    commands.on_search(|text| model(command_hits(&text)));
+    let weak = app.as_weak();
+    commands.on_pick(move |id| {
+        if let Some(app) = weak.upgrade() {
+            pick_place(&app, &id);
+        }
+    });
+    let weak = app.as_weak();
+    commands.on_enter(move || {
+        let Some(app) = weak.upgrade() else { return };
+        let commands = app.global::<crate::ui::Commands>();
+        let hits = command_hits(&commands.get_text());
+        let chosen = usize::try_from(commands.get_selected()).unwrap_or(0).min(hits.len().saturating_sub(1));
+        if let Some(hit) = hits.get(chosen) {
+            pick_place(&app, &hit.id);
+        }
+    });
+    let weak = app.as_weak();
+    commands.on_run(move |text| {
+        if let Some(app) = weak.upgrade() {
+            run_command(&app, &text);
+        }
+    });
+    let weak = app.as_weak();
+    commands.on_switch_wallet(move |number| {
+        let Some(app) = weak.upgrade() else { return };
+        if app.get_page() != 1 || app.get_busy() {
+            return;
+        }
+        let Ok(number) = u32::try_from(number) else { return };
+        // the open wallet locks first; the chosen one then asks for its password
+        with(|f| { f.switch_to = Some(number); f.switch_password = Zeroizing::new(String::new()); });
+        app.invoke_leave();
+    });
+    // 0.5.2B-ref: the same with the password of the chosen wallet typed over the feed
+    let weak = app.as_weak();
+    commands.on_switch_wallet_with(move |number, password| {
+        let Some(app) = weak.upgrade() else { return };
+        let password = Zeroizing::new(password.to_string());
+        app.global::<crate::ui::Commands>().set_switch_ask(0);
+        if app.get_page() != 1 || app.get_busy() || password.is_empty() {
+            return;
+        }
+        let Some(number) = u32::try_from(number).ok().filter(|number| *number > 0) else { return };
+        with(|f| { f.switch_to = Some(number); f.switch_password = password; });
+        app.invoke_leave();
+    });
+}
+
+/// What the line asked for: the window that checks it opens, filled in.
+fn run_command(app: &App, text: &str) {
+    use crate::commands::Command;
+    let names = contact_names();
+    let Some(command) = crate::commands::parse(text, &names) else { return };
+    if app.get_page() != 1 || app.get_sheet() != 0 || app.get_sheet_busy() {
+        return;
+    }
+    let commands = app.global::<crate::ui::Commands>();
+    commands.set_open(false);
+    commands.set_text(SharedString::new());
+    app.set_sheet_error(SharedString::new());
+    let modules = |view: i32| {
+        let m = app.global::<crate::ui::Marketplace>();
+        m.set_modules_view(view);
+        m.set_modules_open(true);
+    };
+    match command {
+        Command::Pay { to, amount } => {
+            match to.and_then(|i| i32::try_from(i).ok()) {
+                Some(i) => app.invoke_contact_pay(i),
+                None => {
+                    app.set_send_to(-1);
+                    app.set_sheet(1);
+                }
+            }
+            if let Some(amount) = amount {
+                app.set_send_amount(amount.into());
+            }
+        }
+        Command::Invoice { amount, .. } => {
+            app.global::<crate::ui::InvoiceFor>().set_name(SharedString::new());
+            commands.set_invoice_amount(amount.unwrap_or_default().into());
+            app.set_sheet(4);
+        }
+        Command::Receive => {
+            app.global::<crate::ui::InvoiceFor>().set_name(SharedString::new());
+            app.set_sheet(4);
+        }
+        Command::FindCoins => app.set_sheet(22),
+        Command::Board => modules(1),
+        Command::Exchange => modules(2),
+        Command::Settings => app.set_sheet(16),
+    }
+}
+
+/// 0.5.2A: after a lock asked for by the rail, the chosen wallet: another
+/// one opens on the page of the password, 0 makes room for a new one.
+fn switch_after_lock(app: &App) -> bool {
+    // the password goes with this switch only: taken out whatever follows
+    let password = with(|f| std::mem::take(&mut f.switch_password));
+    let Some(number) = with(|f| f.switch_to.take()) else { return false };
+    let Some(notes) = with(|f| f.notes.clone()) else { return false };
+    if number != 0 && !password.is_empty() {
+        open_wallet_with(app, number, &notes, password);
+        return true;
+    }
+    if number == 0 {
+        if let Some(free) = crate::wallets::first().and_then(|first| crate::wallets::free(&first)) {
+            open_wallet(app, free, &notes);
+        }
+    } else {
+        open_wallet(app, number, &notes);
+    }
+    true
+}
+
+#[cfg(all(test, feature = "layout-audit"))]
+mod mini_compare_tests {
+    use super::*;
+    use i_slint_backend_testing::{AccessibleRole, ElementHandle};
+    use slint::platform::software_renderer::{MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType};
+
+    /// 0.5.2B: the check code is compared from the conversation on the main
+    /// screen as from its own window.
+    #[test]
+    fn the_check_code_opens_from_the_conversation_on_the_main_screen() -> Result<(), Box<dyn std::error::Error>> {
+        if !crate::package01_tests::in_layout_test_process("live::mini_compare_tests::the_check_code_opens_from_the_conversation_on_the_main_screen")? {
+            return Ok(());
+        }
+        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+        let app = App::new()?;
+        crate::set_language(&app, "en");
+        wire_more(&app);
+        app.set_page(1);
+        app.set_live(true);
+        app.set_nostr_on(true);
+        app.set_identity_made(true);
+        app.set_address_full(crate::SAMPLE_ADDRESS.into());
+        let npub = "npub10xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqpkge6d";
+        apply(&app, View {
+            contacts_known: true,
+            contacts: vec![ContactRec {
+                key: "alice".into(), npub: npub.into(), shown: "Alice".into(), raw_name: "Alice".into(),
+                glaux: false, needs_signed_invite: false, address: Some(crate::SAMPLE_ADDRESS.into()),
+                checked: false, phrase: contact_phrase::Phrase::Idle,
+            }],
+            ..Default::default()
+        });
+        app.set_chat_picked_at_start(0);
+        app.show()?;
+        window.set_size(slint::PhysicalSize::new(1400, 1000));
+        let paint = || {
+            slint::platform::update_timers_and_animations();
+            let mut frame = vec![PremultipliedRgbaColor::default(); 1400 * 1000];
+            window.request_redraw();
+            window.draw_if_needed(|renderer| { renderer.render(&mut frame, 1400); });
+        };
+        paint();
+        let labels: Vec<String> = ElementHandle::find_by_accessible_label(&app, "Compare the check code")
+            .map(|e| format!("{:?}", e.accessible_role())).collect();
+        let mut seen = vec![format!("buttons {labels:?}")];
+        if let Some(button) = ElementHandle::find_by_accessible_label(&app, "Compare the check code")
+            .find(|e| e.accessible_role() == Some(AccessibleRole::Button)) {
+            button.invoke_accessible_default_action();
+            paint();
+            seen.push(format!("button: sheet {} comparing {}", app.get_sheet(), app.get_contact_comparing()));
+            app.set_sheet(0);
+            paint();
+        }
+        // the narrow conversation of Прибор has it under ⋯
+        let more = ElementHandle::find_by_accessible_label(&app, "More").find(|e| e.accessible_role() == Some(AccessibleRole::Button));
+        seen.push(format!("more {}", more.is_some()));
+        if let Some(more) = more {
+            more.invoke_accessible_default_action();
+            paint();
+            if let Some(item) = ElementHandle::find_by_accessible_label(&app, "Compare the check code")
+                .find(|e| e.accessible_role() == Some(AccessibleRole::Button)) {
+                item.invoke_accessible_default_action();
+                paint();
+                seen.push(format!("button: sheet {} comparing {}", app.get_sheet(), app.get_contact_comparing()));
+                app.set_sheet(0);
+                paint();
+            }
+        }
+        app.invoke_contact_compare(0);
+        paint();
+        seen.push(format!("callback: sheet {} comparing {} busy {} sheet_busy {}", app.get_sheet(), app.get_contact_comparing(), app.get_busy(), app.get_sheet_busy()));
+        assert!(app.get_sheet() == 6 && app.get_contact_comparing(), "{seen:?}");
+        assert!(seen.iter().any(|line| line == "button: sheet 6 comparing true"), "{seen:?}");
+        app.hide()?;
+        Ok(())
     }
 }

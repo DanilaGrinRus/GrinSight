@@ -198,6 +198,7 @@ impl From<CoreError> for Fail {
             CoreError::Corrupt => fail(-32022, "corrupt", ""),
             CoreError::Rng => fail(-32023, "rng", ""),
             CoreError::Build => fail(-32024, "build", ""),
+            CoreError::RepeatedCommitment => fail(-32025, "repeated_commitment", ""),
         }
     }
 }
@@ -1023,6 +1024,9 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 "tip_height": self.core.tip_height(),
                 "auto_receive_since": self.core.auto_receive_since(),
                 "auto_receive_error": self.auto_receive_failure.as_ref().map(|(_, error)| &error.reason),
+                // key branches this journal opened, and whether that is above the risk budget
+                "branches": self.core.branches().branches().len(),
+                "branch_budget_exceeded": self.core.branch_budget_exceeded(),
             })),
             "paycore.balance" => Ok(self.balance_json()),
             "paycore.address" => {
@@ -1045,10 +1049,13 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                             "state": if o.reserved { "reserved" } else if o.immature { "immature" } else { "spendable" },
                             "kept": o.kept,
                             "main_account": o.main_account,
+                            "key_index": o.key_index,
                         })
                     })
                     .collect();
-                Ok(json!({ "outputs": list, "tip_height": self.core.tip_height() }))
+                // 0.5.2B-ref step 4: new outputs (and a move) take m/0/0/n only once
+                // the wallet knows which of those keys its words were given
+                Ok(json!({ "outputs": list, "tip_height": self.core.tip_height(), "standard_ready": self.core.standard_keys_ready() }))
             }
             "paycore.outputs.keep" => {
                 let commit = p.bytes::<33>("commit")?;
@@ -1168,6 +1175,10 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                             "amount": value.to_string(),
                             "fee": fee,
                             "abandoned": abandoned,
+                            // its key is already used on the chain: cancelled, the owner is told
+                            "key_reused": self.core.incoming_key_reused(&id),
+                            // handed out while the search for old outputs runs: checked again
+                            "rechecking": !abandoned && self.core.old_search_running(),
                             "session_expired": self.core.invoice_session_expired(&id),
                             "signature_unknown": self.core.invoice_signature_unknown(&id),
                             "kernel_height": self.core.incoming_kernel_height(&id),
@@ -1176,6 +1187,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                             "reply_kept": self.core.incoming_reply(&id).is_some(),
                             // K200: the sender's text is kept and can be shown again
                             "request_kept": request.is_some(),
+                            // 0.5.2B: an invoice issued here, whose text can be shown again
+                            "invoice": self.core.issued_invoice(&id).is_some(),
                         })
                     })
                     .collect();
@@ -1195,8 +1208,15 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                         })
                     })
                     .collect();
+                // 0.5.2B-ref: what the same words spent elsewhere, by block
+                let spent_elsewhere: Vec<Value> = self
+                    .core
+                    .spent_elsewhere()
+                    .into_iter()
+                    .map(|(height, value, outputs)| json!({ "height": height, "amount": value.to_string(), "outputs": outputs }))
+                    .collect();
                 let k_conf = basis.k_conf;
-                Ok(json!({ "sends": sends, "incoming": incoming, "found": found, "at_tip": basis.state == fly_paycore_wallet::ChainState::AtTip, "k_conf": k_conf, "gather": self.core.gathers(), "tip_height": self.core.tip_height() }))
+                Ok(json!({ "sends": sends, "incoming": incoming, "found": found, "spent_elsewhere": spent_elsewhere, "at_tip": basis.state == fly_paycore_wallet::ChainState::AtTip, "k_conf": k_conf, "gather": self.core.gathers(), "tip_height": self.core.tip_height() }))
             }
             "paycore.history.download_kernel" => {
                 let op = p.bytes::<16>("op")?;
@@ -1991,7 +2011,12 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 let amount = p.amount("amount")?;
                 let now = self.ports.clock.confirmed_time();
                 let (id, i1) = self.core.invoice_issue(amount, now)?;
-                Ok(json!({ "slate_id": hex(&id), "slate": self.slate_out(&i1)? }))
+                Ok(json!({ "slate_id": hex(&id), "slate": self.slate_out(&i1)?, "rechecked": self.core.old_search_running() }))
+            }
+            "paycore.invoice.text" => {
+                let id = p.bytes::<16>("slate_id")?;
+                let i1 = self.core.issued_invoice(&id).ok_or(CoreError::NotFound)?;
+                Ok(json!({ "slate": self.slate_out(&i1)? }))
             }
             "paycore.invoice.finalize" => {
                 let id = p.bytes::<16>("slate_id")?;
@@ -2222,6 +2247,12 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             }
         }
         self.at_tip = at_tip && self.chain_sync_tail.is_none();
+        // At the top of the chain with the search over the wallet knows which
+        // standard keys m/0/0/n its words were given: from here on new
+        // outputs take them (a wallet of 0.5.2B, a restore, a rollback).
+        if self.at_tip {
+            self.core.standard_keys_settle()?;
+        }
         // The journal is folded as it grows (5.5, K118): every block writes
         // a frame, and a journal never folded would grow without end and in
         // the end be too long to open.

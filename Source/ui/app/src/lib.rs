@@ -45,6 +45,7 @@ mod mobile_visibility;
 mod screen_guard;
 mod wallets;
 mod words;
+mod commands;
 #[cfg(test)]
 mod keys_tests;
 #[cfg(all(test, feature = "layout-audit"))]
@@ -124,9 +125,9 @@ fn fill_sample_sheets(app: &App) {
         when: when.into(),
         state: state.into(),
         warn,
-        kind: 0,
+        kind: 0, link: Default::default(),
     };
-    let mark = |kind: i32, text: &str, state: &str| ChatLine { mine: true, text: text.into(), when: SharedString::new(), state: state.into(), warn: false, kind };
+    let mark = |kind: i32, text: &str, state: &str| ChatLine { mine: true, text: text.into(), when: SharedString::new(), state: state.into(), warn: false, kind, link: Default::default() };
     app.set_chat_lines(model(vec![
         mark(2, tr("Today", "Сегодня"), ""),
         line(false, tr("Hi! Can you send 0.5 for lunch?\nhttps://example.com — a link is shown as text only", "Привет! Скинешь 0.5 за обед?\nhttps://example.com — ссылка только текстом"), tr("2 h ago", "2 ч назад"), "", false),
@@ -143,12 +144,17 @@ fn fill_sample_sheets(app: &App) {
     app.set_op_contacts(model(vec![name(tr("Anna", "Аня"))]));
     let out = |value: u64, block: &str, state: &str, free: bool, kept: bool, account: i32| ui::OutLine {
         amount: amount(value).into(), block: block.into(), state: state.into(), free, kept, picked: false, account, held: !free,
+        // 0.5.2B-ref: a standard key shows its number
+        key: if account == 1 { "7".into() } else { SharedString::new() },
     };
     app.set_outs(model(vec![
         out(20 * NANO, "4 117 902", "", true, true, 1),
         out(4 * NANO + 137_000_000, "4 118 590", "", true, false, 2),
         out(NANO / 2, "4 118 611", tr("held by a payment under way", "занят платежом в пути"), false, false, 0),
     ]));
+    // 0.5.2B-ref: one output of the sample is seen only by GrinSight
+    app.global::<ui::StandardKeys>().set_hidden(1);
+    app.global::<ui::StandardKeys>().set_ready(true);
     app.set_identity_made(true);
     app.set_ask(model(vec![3, 11, 20]));
 }
@@ -369,7 +375,7 @@ const UI_FIELDS: &[&str] = &[
     "lang", "theme", "direct", "delivery", "tor", "nostr", "received", "history-hidden",
     "gather", "requisites", "problems", "tor_blocked", "auto-finalize-contacts",
     "connection_way", "connection_checked", "direct_consent", "direct_no_ask", "direct_launches",
-    "other-coins", "look", "tint", "screenshots", "first-steps",
+    "other-coins", "look", "tint", "screenshots", "first-steps", "welcome", "interface",
 ];
 
 fn parse_ui_preferences(text: &str) -> UiPreferences {
@@ -419,6 +425,8 @@ fn ui_preferences(app: &App) -> UiPreferences {
         // starts once on Прибор and may pick an old theme again
         ("look", theme_word(app.global::<Theme>().get_name()).into()),
         ("tint", tint_word(app.global::<Theme>().get_tint()).into()),
+        // 0.5.2B: Прибор, the stable interface, or Лента, in active testing
+        ("interface", if app.global::<Theme>().get_flow() { "flow" } else { "instrument" }.into()),
         ("delivery", if settings.get_by_hand() { "hand" } else { "tor" }.into()),
         ("auto-finalize-contacts", if settings.get_auto_finalize_contacts() { "on" } else { "off" }.into()),
         ("requisites", if settings.get_requisites_collapsed() { "collapsed" } else { "expanded" }.into()),
@@ -429,6 +437,7 @@ fn ui_preferences(app: &App) -> UiPreferences {
     if settings.get_problems_collapsed() { values.insert("problems", "collapsed".into()); }
     if settings.get_other_coins_enabled() { values.insert("other-coins", "on".into()); }
     if settings.get_first_steps_hidden() { values.insert("first-steps", "hidden".into()); }
+    if settings.get_welcome_done() { values.insert("welcome", "done".into()); }
     if let Some(word) = screenshots_word(settings.get_screenshots_allowed(), cfg!(target_os = "android")) {
         values.insert("screenshots", word.into());
     }
@@ -622,6 +631,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
     let mut tint: Option<ui::Tint> = None;
     let mut network_policy = NetworkPolicy::default();
     let mut screenshots: Option<&'static str> = None;
+    let mut flow = false;
     if let Some(text) = path.as_ref().and_then(|p| std::fs::read_to_string(p).ok()) {
         network_policy = NetworkPolicy::from_saved(&parse_ui_preferences(&text));
         for line in text.lines().take(32) {
@@ -642,6 +652,8 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
                 "auto-finalize-contacts=off" => app.global::<Settings>().set_auto_finalize_contacts(false),
                 "other-coins=on" => app.global::<Settings>().set_other_coins_enabled(true),
                 "first-steps=hidden" => app.global::<Settings>().set_first_steps_hidden(true),
+                "welcome=done" => app.global::<Settings>().set_welcome_done(true),
+                "interface=flow" => flow = true,
                 "screenshots=on" => screenshots = Some("on"),
                 "screenshots=off" => screenshots = Some("off"),
                 "requisites=collapsed" => app.global::<Settings>().set_requisites_collapsed(true),
@@ -661,6 +673,8 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
         }
     }
     app.global::<Theme>().set_name(ThemeName::Instrument);
+    // 0.5.2B: Лента only on a computer, and only when the owner chose it
+    app.global::<Theme>().set_flow(flow && !cfg!(target_os = "android"));
     if let Some(chosen) = look_tint.or(tint) {
         app.global::<Theme>().set_tint(chosen);
     }
@@ -717,7 +731,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
 /// The scripts that pack the Windows installer, the APK and the Linux and
 /// macOS packages read it here, so the window and the package it came in
 /// cannot name different versions.
-pub const APP_VERSION: &str = "0.5.2A";
+pub const APP_VERSION: &str = "0.5.2C";
 
 /// Shows the synchronisation block and the troubles of this session.
 pub(crate) fn show_sync(app: &App, facts: &sync::Facts, journal: &sync::Journal) {
@@ -855,6 +869,7 @@ fn sample_facts() -> sync::Facts {
         history_read: Some(true),
         contacts_read: Some(true),
         wallet_info_answered: true,
+        branch_budget_exceeded: false,
         chain: sync::Part { problem: "headers verified to 4118626 from a release starting point: public nodes of two operators named it when it was made (4115520); blocks applied to the tip, 4118626; the tip is confirmed by public nodes".into(), ..part("ready") },
         checkpoint: Default::default(),
         transport: part("ready"),
@@ -887,7 +902,7 @@ fn sample_journal() -> sync::Journal {
 }
 
 /// A made-up address of the right form, for the sample screens only.
-const SAMPLE_ADDRESS: &str = "grin16ftxnj66xzq76xgk2958h5jy0qjgmwafcchw2ujts6thug24msxj6pathw";
+pub(crate) const SAMPLE_ADDRESS: &str = "grin16ftxnj66xzq76xgk2958h5jy0qjgmwafcchw2ujts6thug24msxj6pathw";
 
 fn name(text: &str) -> SharedString {
     foreign_line(text, NAME_CHARS).text.into()
@@ -1230,9 +1245,12 @@ fn run_window(args: &Args) {
     };
     app.global::<Device>().set_phone(cfg!(target_os = "android"));
     app.global::<Device>().set_windows_font(cfg!(windows));
-    let _back_focus = cfg!(target_os = "android").then(|| keep_back_focus(&app));
+    // 0.5.2A: on the desktop too, so the keys of the line always reach it
+    let _back_focus = Some(keep_back_focus(&app));
     crate::sync::set_layout_notice(args.layout_notice);
     let network_settings = wire_settings(&app, settings_path(args));
+    // 0.5.2B-ref: the first window is armed by the creation or the restoring of
+    // a wallet (live.rs), not by the start of the program
     let _release_watch = release_news::install(&app, args);
     let _update_watch = updates::wire(&app, args);
     if args.update_failed {
@@ -1622,6 +1640,79 @@ mod snapshot {
         Ok(())
     }
 
+    /// 0.5.2A «Лента»: the main screen, the help and the finds of the line and
+    /// the four steps of the first window, in four languages and three widths.
+    fn flow_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path) -> Result<(), String> {
+        app.show().map_err(|e| e.to_string())?;
+        live::wire_composer_helpers(app);
+        live::wire_commands(app);
+        app.global::<Theme>().set_name(ThemeName::Instrument);
+        app.global::<Theme>().set_flow(true);
+        app.global::<Theme>().set_tint(ui::Tint::Mono);
+        app.global::<Device>().set_phone(false);
+        let market = app.global::<ui::Marketplace>();
+        market.set_board_available(true);
+        market.set_exchange_available(true);
+        let commands = app.global::<ui::Commands>();
+        let welcome = app.global::<ui::Welcome>();
+        for language in ["en", "ru", "de", "ja"] {
+            set_language(app, language);
+            fill_sample(app);
+            app.set_sheet(0);
+            app.set_page(1);
+            for (width, height) in [(900, 760), (WIDTH, HEIGHT), (1440, 900)] {
+                window.set_size(PhysicalSize::new(width, height));
+                let shot = |name: &str| {
+                    slint::platform::update_timers_and_animations();
+                    draw(window, &dir.join(format!("flow-{language}-{width}-{name}.bmp")))
+                };
+                welcome.set_open(false);
+                commands.set_open(false);
+                commands.set_text("".into());
+                shot("home")?;
+                // 0.5.2B: the feed by days, and the chain being checked
+                let gauge = app.global::<ui::Gauge>();
+                let line = |who: &str, amount: &str, incoming: bool, day: &str| ui::OpLine {
+                    who: who.into(), sub: tr("in a block", "в блоке").into(), amount: amount.into(),
+                    incoming, day: day.into(), block: "4 134 300".into(), ..Default::default()
+                };
+                let (way, today, earlier) = (tr("Under way", "В пути"), tr("Today", "Сегодня"), tr("Yesterday", "Вчера"));
+                app.set_all_ops(model(vec![
+                    line(tr("Anna", "Аня"), "−0.50", false, way),
+                    line(tr("Pavel", "Павел"), "+2.00", true, today),
+                    line(tr("Incoming", "Входящий"), "+0.06", true, today),
+                    line("«Coffee»", "−1.20", false, earlier),
+                ]));
+                gauge.set_shown(true);
+                gauge.set_from("4 134 220".into());
+                gauge.set_to("4 196 870".into());
+                gauge.set_at(0.62);
+                gauge.set_good(true);
+                shot("feed")?;
+                gauge.set_shown(false);
+                app.set_all_ops(model(Vec::new()));
+                commands.set_open(true);
+                shot("line-help")?;
+                commands.set_text(if language == "ru" { "мосты" } else { "tor" }.into());
+                shot("line-tor")?;
+                commands.set_text(if language == "ru" { "заплатить 1.5" } else { "pay 1.5" }.into());
+                shot("line-pay")?;
+                commands.set_text("zzz".into());
+                shot("line-nothing")?;
+                commands.set_open(false);
+                commands.set_text("".into());
+                welcome.set_open(true);
+                for (step, name) in [(0, "welcome-1"), (1, "welcome-2"), (2, "welcome-3"), (3, "welcome-4"), (4, "welcome-5")] {
+                    welcome.set_step(step);
+                    shot(name)?;
+                }
+                welcome.set_open(false);
+                welcome.set_step(0);
+            }
+        }
+        Ok(())
+    }
+
     fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path) -> Result<(), String> {
         use slint::platform::WindowEvent;
         use slint::LogicalPosition;
@@ -1630,6 +1721,9 @@ mod snapshot {
         live::wire_composer_helpers(app);
         // 0.5.2: the wallet draws only Прибор now, in its tints
         app.global::<Theme>().set_name(ThemeName::Instrument);
+        // 0.5.2A «Лента»: this build draws the stream, in black and white
+        app.global::<Theme>().set_flow(true);
+        app.global::<Theme>().set_tint(ui::Tint::Mono);
         let market = app.global::<ui::Marketplace>();
         let id = SharedString::from("01".repeat(32));
         for language in ["en", "ru"] {
@@ -1887,9 +1981,9 @@ mod snapshot {
                     glaux.set_offer_invite("".into());
                     let lines = app.get_chat_lines();
                     app.set_chat_lines(model(vec![
-                        ui::ChatLine { mine: false, text: tr("Shall we connect directly?", "Соединимся напрямую?").into(), when: "18:02".into(), state: "".into(), warn: false, kind: 0 },
-                        ui::ChatLine { mine: false, text: "glaux4:sample".into(), when: "18:03".into(), state: "".into(), warn: false, kind: 3 },
-                        ui::ChatLine { mine: true, text: "glaux4:sample".into(), when: "18:04".into(), state: tr("Relay accepted the message", "Релей принял сообщение").into(), warn: false, kind: 3 },
+                        ui::ChatLine { mine: false, text: tr("Shall we connect directly?", "Соединимся напрямую?").into(), when: "18:02".into(), state: "".into(), warn: false, kind: 0, link: Default::default() },
+                        ui::ChatLine { mine: false, text: "glaux4:sample".into(), when: "18:03".into(), state: "".into(), warn: false, kind: 3, link: Default::default() },
+                        ui::ChatLine { mine: true, text: "glaux4:sample".into(), when: "18:04".into(), state: tr("Relay accepted the message", "Релей принял сообщение").into(), warn: false, kind: 3, link: Default::default() },
                     ]));
                     app.set_page(4);
                     shot("direct-chat")?;
@@ -2043,6 +2137,9 @@ mod snapshot {
         }
         if std::env::var("GRINSIGHT_SNAPSHOT_SETUP").as_deref() == Ok("1") {
             return setup_screens(&app, &window, dir);
+        }
+        if std::env::var("GRINSIGHT_SNAPSHOT_FLOW").as_deref() == Ok("1") {
+            return flow_screens(&app, &window, dir);
         }
         if std::env::var("GRINSIGHT_SNAPSHOT_MARKETPLACE").as_deref() == Ok("1") {
             return marketplace_screens(&app, &window, dir);
@@ -2346,7 +2443,7 @@ mod snapshot {
             if long_message {
                 let long = "242".repeat(100);
                 let message = |text: String| ChatLine {
-                    mine: true, text: text.into(), when: "12:00".into(), state: SharedString::new(), warn: false, kind: 0,
+                    mine: true, text: text.into(), when: "12:00".into(), state: SharedString::new(), warn: false, kind: 0, link: Default::default(),
                 };
                 let mut example = contacts;
                 if let Some(contact) = example.first_mut() { contact.name = long.clone().into(); }
@@ -3302,6 +3399,9 @@ mod version_tests {
             assert!(part == "0" || !part.starts_with('0'), "{APP_VERSION}");
         }
         let line = format!("pub const APP_VERSION: &str = \"{APP_VERSION}\";");
+        // 0.5.2B: the node gives the same version through Tor
+        let chain = include_str!("../../../chain/fly-chain/src/lib.rs");
+        assert!(chain.contains(&format!("pub const GRINSIGHT_VERSION: &str = \"{APP_VERSION}\";")), "fly-chain GRINSIGHT_VERSION");
         assert_eq!(include_str!("lib.rs").lines().filter(|l| *l == line).count(), 1);
     }
 

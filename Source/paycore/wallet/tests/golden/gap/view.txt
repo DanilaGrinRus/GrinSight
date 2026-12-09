@@ -1,0 +1,6 @@
+balance Balance { spendable: 0, reserved: 0, immature: 0, kept: 0 }
+unspent []
+tip Some((54, [170, 170, 170, 170, 170, 170, 170, 170, 170, 170, 170, 170, 170, 170, 170, 170, 170, 170, 170, 170, 170, 170, 170, 170, 170, 170, 170, 170, 170, 170, 170, 170]))
+sends []
+incomings []
+branches BranchState { branches: [211001397], next_index: 0 }

@@ -117,6 +117,9 @@ pub enum CoreError {
     SendQuoteChanged,
     /// A cryptographic or transaction-building step failed.
     Build,
+    /// The output this key and amount would make is already one of the
+    /// wallet's outputs; it is not made a second time.
+    RepeatedCommitment,
 }
 
 impl From<CommitError> for CoreError {
@@ -295,8 +298,14 @@ pub struct OwnOutput {
     pub immature: bool,
     /// Marked "not to be spent" by the owner.
     pub kept: bool,
-    /// Whether the known output key descends from m/0/0.
+    /// Whether the output key is a standard path `m/0/0/n`, the one
+    /// grin-wallet and other wallets find with the same words. `false`: a
+    /// branch `m/0/0/b/i` or a stateless path, seen only by GrinSight.
+    /// `None`: the key is not of a known class.
     pub main_account: Option<bool>,
+    /// The `n` of a standard path `m/0/0/n`: the key number other wallets
+    /// show for it too.
+    pub key_index: Option<u32>,
 }
 
 /// Fingerprint of the canonical JSON preparation parameters under a client intent id.
@@ -372,6 +381,24 @@ pub struct Core<D: Dir, G: Guard, K: Keychain> {
     gather: usize,
 }
 
+/// The wallet state a snapshot and the frames after it make: the single
+/// path from files to state, shared by [`Core::open`] and the golden-journal
+/// check.
+fn replay(snapshot: Option<&[u8]>, frames: &[fly_paycore_store::Frame]) -> Result<State, CoreError> {
+    let mut st = match snapshot {
+        Some(s) => State::decode(s)?,
+        None => State::new(0),
+    };
+    for f in frames {
+        if f.kind != KIND_EVENT && f.kind != KIND_RECOVERY {
+            return Err(CoreError::Corrupt);
+        }
+        let ev = Event::decode(&f.body)?;
+        st.apply(&ev)?;
+    }
+    Ok(st)
+}
+
 /// Where the time of following the chain went since the journal was
 /// opened. A measurement and nothing else: no decision reads it, it is not
 /// written anywhere, and it says nothing about what the wallet holds.
@@ -388,6 +415,17 @@ pub struct Timing {
     pub apply: std::time::Duration,
     /// Chain events written.
     pub events: u64,
+}
+
+/// A refusal of the key ledger: a failed random generator stays [`CoreError::Rng`].
+fn ledger_error(e: fly_paycore_keys::ledger::LedgerError) -> CoreError {
+    match e {
+        fly_paycore_keys::ledger::LedgerError::Rng => CoreError::Rng,
+        fly_paycore_keys::ledger::LedgerError::TooManyBranches => {
+            CoreError::Refused("this wallet opened the most branches it may")
+        }
+        _ => CoreError::Corrupt,
+    }
 }
 
 fn random16() -> Result<[u8; 16], CoreError> {
@@ -442,7 +480,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             timing: Timing::default(),
             gather: 0,
         };
-        let branch = core.st.branch.fresh_branch().map_err(|_| CoreError::Rng)?;
+        let branch = core.st.branch.fresh_branch().map_err(ledger_error)?;
         core.commit_sealed(Event::Init { account, branch, archive_conflict_undo: true, archive_instances: true })?;
         Ok(core)
     }
@@ -470,17 +508,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         coinbase_maturity: u64,
     ) -> Result<(Self, OpenReport), CoreError> {
         let opened = Store::open_locked(locked, guard, root, id)?;
-        let mut st = match opened.snapshot {
-            Some(s) => State::decode(&s)?,
-            None => State::new(0),
-        };
-        for f in &opened.frames {
-            if f.kind != KIND_EVENT && f.kind != KIND_RECOVERY {
-                return Err(CoreError::Corrupt);
-            }
-            let ev = Event::decode(&f.body)?;
-            st.apply(&ev)?;
-        }
+        let st = replay(opened.snapshot.as_deref().map(Vec::as_slice), &opened.frames)?;
         let mut core = Core {
             store: opened.store,
             network: id.network,
@@ -498,14 +526,15 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         };
         let recovered = opened.guard.recovery_required();
         if recovered {
-            let branch = core.st.branch.fresh_branch().map_err(|_| CoreError::Rng)?;
+            let seen = core.st.branches_on_chain();
+            let branch = core.st.branch.fresh_branch_avoiding(&seen).map_err(ledger_error)?;
             let ev = Event::Recovery { branch };
             let body = ev.encode()?;
             core.store.commit_recovery(&body)?;
             core.st.apply(&ev)?;
         } else if core.st.branch.current().is_none() {
             // creation did not get as far as its first frame
-            let branch = core.st.branch.fresh_branch().map_err(|_| CoreError::Rng)?;
+            let branch = core.st.branch.fresh_branch().map_err(ledger_error)?;
             let account = core.st.account;
             core.commit_sealed(Event::Init { account, branch, archive_conflict_undo: true, archive_instances: true })?;
         }
@@ -530,6 +559,24 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         ))
     }
 
+    /// Golden journal (step 0 of the move to `m/0/0/n`): the state a journal
+    /// replays to, encoded, with nothing written by the wallet. Unlike
+    /// [`Core::open`] it commits no frame of its own (no recovery, no end of
+    /// a signing session), so the bytes depend on the files alone. A later
+    /// version must turn a journal written by 0.5.2B into the same bytes.
+    #[doc(hidden)]
+    pub fn replay_state(dir: D, guard: G, root: &RootKey, id: Identity) -> Result<Vec<u8>, CoreError> {
+        let opened = Store::open(dir, guard, root, id)?;
+        replay(opened.snapshot.as_deref().map(Vec::as_slice), &opened.frames)?.encode()
+    }
+
+    /// Golden journal: the state of this open wallet, encoded as a snapshot
+    /// would be. For tests only; it holds the transport identity's secret.
+    #[doc(hidden)]
+    pub fn state_bytes(&self) -> Result<Vec<u8>, CoreError> {
+        self.st.encode()
+    }
+
     /// Commit an event that unlocks a disclosure, then apply it.
     fn commit_sealed(&mut self, ev: Event) -> Result<Sealed, CoreError> {
         // reject before writing anything the state machine would not accept
@@ -538,6 +585,68 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         let sealed = self.store.commit_sealed(KIND_EVENT, &body)?;
         self.st.apply(&ev)?;
         Ok(sealed)
+    }
+
+    /// K7: the path the next output key gets, with the `(branch, index)` its
+    /// record carries, checked against the issuing rules of the key ledger.
+    ///
+    /// Once the counter of the standard paths is known, the next `m/a/0/n`,
+    /// recorded as branch [`state::STANDARD_BRANCH`] (0, never drawn): the
+    /// keys grin-wallet uses, so its scan finds them. While it is not known (a
+    /// journal of an earlier version, a restore whose search is not over), the
+    /// next index of the random branch, as before. A known but used-up counter
+    /// is a refusal, never a fallback.
+    fn next_key_path(&self) -> Result<(u32, u32, KeyPath), CoreError> {
+        let account = self.st.account;
+        let (branch, index, path) = if self.st.branch.legacy_next().is_some() {
+            let index = self
+                .st
+                .branch
+                .peek_legacy()
+                .ok_or(CoreError::Refused("the standard keys m/0/0/n are used up"))?;
+            (state::STANDARD_BRANCH, index, KeyPath::Legacy { account, index })
+        } else {
+            let (branch, index) = self.st.branch.peek().ok_or(CoreError::Refused("branch exhausted"))?;
+            (branch, index, KeyPath::Branch { account, branch, index })
+        };
+        self.st
+            .branch
+            .check_issue(account, &path)
+            .map_err(|_| CoreError::Refused("this key path may not be handed out"))?;
+        Ok((branch, index, path))
+    }
+
+    /// Make the counter of the standard keys `m/0/0/n` known, or move it up:
+    /// new outputs take `m/0/0/next` and on from now on. Refused while the
+    /// search for old outputs is not over: until then the wallet does not
+    /// know which of these keys were handed out before. A lower value than the
+    /// counter has changes nothing.
+    pub fn standard_keys_from(&mut self, next: u32) -> Result<(), CoreError> {
+        if self.st.old_search_running() {
+            return Err(CoreError::Refused("the search for old outputs is not over"));
+        }
+        if next > fly_paycore_keys::ledger::LEGACY_RESERVED {
+            return Err(CoreError::Refused("the standard keys m/0/0/n end at 65535"));
+        }
+        self.commit_sealed(Event::LegacyCounter { next }).map(|_| ())
+    }
+
+    /// Audit item 4: the same key and the same amount make the same
+    /// commitment, and a repeated commitment is a replay hazard. Before a key
+    /// path is used for an output the wallet computes that output and refuses
+    /// when it is already one of the wallet's outputs. Those are every output
+    /// of this seed found in verified blocks and by the search for old
+    /// outputs, so a match on the chain is caught as soon as the wallet has
+    /// seen it. The refusal is an error, never a silent repeat.
+    fn refuse_known_commitment(&self, key_id: &Identifier, amount: u64) -> Result<(), CoreError> {
+        let commit = self
+            .keychain
+            .commit(amount, key_id, SwitchCommitmentType::Regular)
+            .map_err(|_| CoreError::Build)?;
+        if self.st.outputs.contains_key(&state::hex(&commit.0)) {
+            return Err(CoreError::RepeatedCommitment);
+        }
+        Ok(())
     }
 
     /// Commit an event that unlocks nothing, then apply it.
@@ -796,7 +905,9 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         if now == on {
             return Ok(());
         }
-        self.commit_plain(Event::ContactChecked { key: key.to_vec(), on })
+        // 0.5.2B-ref: under the tail guard, so that an older copy of the journal
+        // cannot bring an unchecked contact back as checked, or take the mark off.
+        self.commit_sealed(Event::ContactChecked { key: key.to_vec(), on }).map(|_| ())
     }
 
     /// Remove a contact. Refused while a payment delivered to it waits for
@@ -1057,7 +1168,13 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         self.store.tail()
     }
 
-    /// Branch state.
+    /// Whether this wallet opened more key branches than the risk budget
+    /// (`BRANCH_BUDGET`, 100) allows; the window warns the owner.
+    pub fn branch_budget_exceeded(&self) -> bool {
+        self.st.branch.budget_exceeded()
+    }
+
+    /// Branch state of the key ledger.
     pub fn branches(&self) -> &BranchState {
         &self.st.branch
     }
@@ -1137,7 +1254,84 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             spent: a.inputs.iter().map(|c| c.0.to_vec()).collect(),
             kernels: a.kernels.iter().map(|c| c.0.to_vec()).collect(),
             v_delta: a.v_delta.clone(),
-        })
+        })?;
+        self.after_outputs_found()
+    }
+
+    /// K7 across copies of one seed. Two devices restored from the same words,
+    /// or an earlier install, draw their branches at random and may (with
+    /// probability about 2^-31 per pair) meet on one. When a verified output
+    /// shows an index of the current branch that this journal has not handed
+    /// out, the wallet moves to a new random branch that no output found on
+    /// the chain uses, before it hands out another path.
+    /// What the wallet rechecks whenever outputs of its seed were found:
+    /// open drafts whose key is already used, then the current branch.
+    fn after_outputs_found(&mut self) -> Result<(), CoreError> {
+        for slate_id in self.st.drafts_with_reused_key() {
+            self.commit_plain(Event::DraftKeyReused { slate_id })?;
+            self.invoice_contexts.remove(&slate_id);
+        }
+        self.leave_a_branch_used_elsewhere()?;
+        self.pass_standard_keys_used_elsewhere()
+    }
+
+    /// The same words handed out standard keys elsewhere (grin-wallet, another
+    /// device): the counter goes past the highest found, with the margin, as
+    /// after a search.
+    fn pass_standard_keys_used_elsewhere(&mut self) -> Result<(), CoreError> {
+        let Some(highest) = self.st.standard_index_used_elsewhere() else {
+            return Ok(());
+        };
+        let next = fly_paycore_keys::ledger::legacy_after_search(Some(highest));
+        self.commit_sealed(Event::LegacyCounter { next })?;
+        Ok(())
+    }
+
+    /// Whether new outputs take the standard keys `m/0/0/n` now. Until
+    /// then (a restore or a wallet of 0.5.2B before the chain is followed to
+    /// the top and the search is over) they come from a branch, and moving
+    /// outputs onto the standard keys has to wait.
+    pub fn standard_keys_ready(&self) -> bool {
+        self.st.branch.legacy_next().is_some()
+    }
+
+    /// Make the counter of standard keys known once the wallet knows what
+    /// its words were given before: it has a tip, the caller has followed
+    /// the chain up to the top, and no search for old outputs is under way.
+    /// The counter then starts past the highest standard key of the seed seen
+    /// so far, spent or not, with the margin for keys handed out before for
+    /// payments not yet in a block. `true` if it was set now. A wallet made
+    /// from new words is given its counter at creation instead
+    /// ([`Core::standard_keys_from`] with 0).
+    pub fn standard_keys_settle(&mut self) -> Result<bool, CoreError> {
+        if self.st.branch.legacy_next().is_some() || self.st.old_search_running() || self.st.tip.is_none() {
+            return Ok(false);
+        }
+        let next = fly_paycore_keys::ledger::legacy_after_search(self.st.highest_standard_index());
+        self.commit_sealed(Event::LegacyCounter { next })?;
+        Ok(true)
+    }
+
+    /// Whether the key of this draft turned out to be used by an output
+    /// already on the chain; the draft was cancelled if it still could be.
+    pub fn incoming_key_reused(&self, slate_id: &SlateId) -> bool {
+        self.st.drafts.get(&state::hex(slate_id)).is_some_and(|d| d.key_reused)
+    }
+
+    /// Whether the search for old outputs is still under way: paths handed
+    /// out now are checked again when it finds outputs.
+    pub fn old_search_running(&self) -> bool {
+        self.st.old_search_running()
+    }
+
+    fn leave_a_branch_used_elsewhere(&mut self) -> Result<(), CoreError> {
+        if !self.st.current_branch_used_elsewhere() {
+            return Ok(());
+        }
+        let seen = self.st.branches_on_chain();
+        let branch = self.st.branch.fresh_branch_avoiding(&seen).map_err(ledger_error)?;
+        self.commit_sealed(Event::BranchMove { branch })?;
+        Ok(())
     }
 
     /// Undo every block above `height` (a reorg of at most [`R_UNDO`] blocks).
@@ -1244,6 +1438,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             at_hash: p.at.1.to_vec(),
             found,
         })?;
+        self.after_outputs_found()?;
         Ok(own)
     }
 
@@ -1454,13 +1649,17 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             .unspent_outputs(self.maturity)
             .into_iter()
             .map(|(o, reserved, immature, kept)| {
-                let main_account = (o.key_id.len() == IDENTIFIER_SIZE)
+                let path = (o.key_id.len() == IDENTIFIER_SIZE)
                     .then(|| Identifier::from_bytes(&o.key_id))
-                    .and_then(|id| fly_paycore_keys::path::classify(&id))
-                    .map(|path| matches!(path, KeyPath::Branch { account: 0, .. } | KeyPath::Legacy { account: 0, .. }));
+                    .and_then(|id| fly_paycore_keys::path::classify(&id));
+                let main_account = path.map(|path| matches!(path, KeyPath::Legacy { account: 0, .. }));
+                let key_index = match path {
+                    Some(KeyPath::Legacy { account: 0, index }) => Some(index),
+                    _ => None,
+                };
                 OwnOutput {
                     commit: o.commit.clone(), value: o.value, height: o.height,
-                    old: o.old, coinbase: o.coinbase, reserved, immature, kept, main_account,
+                    old: o.old, coinbase: o.coinbase, reserved, immature, kept, main_account, key_index,
                 }
             })
             .collect()
@@ -1474,7 +1673,9 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         }
         // whether the output is there to be marked is decided where the
         // event is applied; a refusal there writes nothing
-        self.commit_plain(Event::Keep { commit: commit.to_vec(), on })
+        // 0.5.2B-ref: under the tail guard: an older copy of the journal must not
+        // silently take "not to be spent" off an output.
+        self.commit_sealed(Event::Keep { commit: commit.to_vec(), on }).map(|_| ())
     }
 
     /// Late lock: build S1 without reserving anything. Inputs, change and the
@@ -1589,16 +1790,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
                 }
             }
         }
-        let (branch, index) = self
-            .st
-            .branch
-            .peek()
-            .ok_or(CoreError::Refused("branch exhausted"))?;
-        let change_path = KeyPath::Branch {
-            account: self.st.account,
-            branch,
-            index,
-        };
+        let (branch, index, change_path) = self.next_key_path()?;
         let (quote, mut picked) = self.price_send(amount, &how, None)?;
         if how.expected.is_some_and(|shown| shown != (quote.amount, quote.fee)) {
             return Err(CoreError::SendQuoteChanged);
@@ -1612,6 +1804,9 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         }
         let (branch, index) = if late { (0, 0) } else { (branch, index) };
         let op = match how.intent { Some((id, _)) => id, None => random16()? };
+        if picked.change > 0 {
+            self.refuse_known_commitment(&change_path.to_identifier(), picked.change)?;
+        }
         let built = slates::build_s1(
             &self.keychain,
             &self.account_id(),
@@ -2177,22 +2372,16 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         let picked = self
             .st
             .select_inputs_fixed_fee(rec.amount, rec.fee, self.maturity)?;
-        let (branch, index) = self
-            .st
-            .branch
-            .peek()
-            .ok_or(CoreError::Refused("branch exhausted"))?;
+        let (branch, index, change_path) = self.next_key_path()?;
         let change = if picked.change > 0 {
-            let id = KeyPath::Branch {
-                account: self.st.account,
-                branch,
-                index,
-            }
-            .to_identifier();
+            let id = change_path.to_identifier();
             let commit = self
                 .keychain
                 .commit(picked.change, &id, SwitchCommitmentType::Regular)
                 .map_err(|_| CoreError::Build)?;
+            if self.st.outputs.contains_key(&state::hex(&commit.0)) {
+                return Err(CoreError::RepeatedCommitment);
+            }
             Some((id.to_bytes().to_vec(), picked.change, commit.0.to_vec()))
         } else {
             None
@@ -2301,17 +2490,9 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         if self.st.open_drafts() >= MAX_OPEN_DRAFTS {
             return Err(CoreError::Refused("too many open drafts"));
         }
-        let (branch, index) = self
-            .st
-            .branch
-            .peek()
-            .ok_or(CoreError::Refused("branch exhausted"))?;
-        let path = KeyPath::Branch {
-            account: self.st.account,
-            branch,
-            index,
-        };
+        let (branch, index, path) = self.next_key_path()?;
         let key_id = path.to_identifier();
+        self.refuse_known_commitment(&key_id, parsed.amount)?;
         let built = slates::build_s2(&self.keychain, &self.account_id(), &parsed, &key_id)?;
         let rec = DraftRec {
             slate_id: parsed.slate_id,
@@ -2329,6 +2510,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             branch,
             index,
             abandoned: false,
+            key_reused: false,
             kernel_height: None,
             bound: false,
             bound_spent: None,
@@ -2378,6 +2560,11 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             return Err(CoreError::Refused("amount below the configured minimum"));
         }
         let path = KeyPath::stateless_random(self.st.account).map_err(|_| CoreError::Rng)?;
+        self.st
+            .branch
+            .check_issue(self.st.account, &path)
+            .map_err(|_| CoreError::Refused("this key path may not be handed out"))?;
+        self.refuse_known_commitment(&path.to_identifier(), parsed.amount)?;
         Ok(slates::build_s2(
             &self.keychain,
             &self.account_id(),
@@ -2397,7 +2584,9 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
                 "unattended receive needs authenticated range proofs",
             ));
         }
-        self.commit_plain(Event::AutoReceive { on })
+        // 0.5.2B-ref: under the tail guard: an older copy of the journal must not
+        // switch unattended receive back on.
+        self.commit_sealed(Event::AutoReceive { on }).map(|_| ())
     }
 
     /// Whether the owner has ever switched unattended receive on or off.
@@ -2469,6 +2658,13 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             .collect()
     }
 
+    /// 0.5.2B-ref: money of these words spent in blocks by no payment of this
+    /// wallet (the same words in grin-wallet or another copy): by block,
+    /// newest first, as (block, value, outputs).
+    pub fn spent_elsewhere(&self) -> Vec<(u64, u64, u64)> {
+        self.st.spent_elsewhere()
+    }
+
     /// The block the wallet stood at when an outgoing payment was
     /// prepared: its place in time among the operations.
     pub fn send_made_height(&self, op: &OpId) -> Option<u64> {
@@ -2535,6 +2731,13 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     pub fn incoming_request(&self, slate_id: &SlateId) -> Option<Vec<u8>> {
         let d = self.st.drafts.get(&state::hex(slate_id))?;
         (!d.s1.is_empty()).then(|| d.s1.clone())
+    }
+
+    /// 0.5.2B: an invoice this wallet issued (I1), as it is kept, while it
+    /// is not given up: to be handed to the payer again. Reads only.
+    pub fn issued_invoice(&self, slate_id: &SlateId) -> Option<Vec<u8>> {
+        let d = self.st.drafts.get(&state::hex(slate_id))?;
+        d.invoice.clone().filter(|_| !d.abandoned && d.kernel_height.is_none())
     }
 
     /// The reply this wallet made to an incoming payment (S2), as it is
@@ -2669,17 +2872,9 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         if self.st.open_drafts() >= MAX_OPEN_DRAFTS {
             return Err(CoreError::Refused("too many open drafts"));
         }
-        let (branch, index) = self
-            .st
-            .branch
-            .peek()
-            .ok_or(CoreError::Refused("branch exhausted"))?;
-        let key_id = KeyPath::Branch {
-            account: self.st.account,
-            branch,
-            index,
-        }
-        .to_identifier();
+        let (branch, index, path) = self.next_key_path()?;
+        let key_id = path.to_identifier();
+        self.refuse_known_commitment(&key_id, amount)?;
         let built = slates::build_i1(&self.keychain, &self.account_id(), amount, &key_id, tip)?;
         let rec = DraftRec {
             slate_id: built.slate_id,
@@ -2697,6 +2892,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             branch,
             index,
             abandoned: false,
+            key_reused: false,
             kernel_height: None,
             bound: false,
             bound_spent: None,
@@ -2876,22 +3072,16 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             .tip
             .clone()
             .ok_or(CoreError::Refused("chain state unknown"))?;
-        let (branch, index) = self
-            .st
-            .branch
-            .peek()
-            .ok_or(CoreError::Refused("branch exhausted"))?;
-        let change_id = KeyPath::Branch {
-            account: self.st.account,
-            branch,
-            index,
-        }
-        .to_identifier();
+        let (branch, index, change_path) = self.next_key_path()?;
+        let change_id = change_path.to_identifier();
         let picked = self.st.select_inputs(parsed.amount, None, self.maturity)?;
         if picked.fee > max_fee {
             return Err(CoreError::Refused("the fee is higher than agreed"));
         }
         self.require_signable_inputs(picked.inputs.iter().map(|input| &input.commit))?;
+        if picked.change > 0 {
+            self.refuse_known_commitment(&change_id, picked.change)?;
+        }
         Self::require_current(&mut still_current)?;
         let built = slates::build_i2(
             &self.keychain,
@@ -3190,4 +3380,82 @@ pub enum Broadcast {
     Rejected,
     /// No answer: it may or may not have been accepted.
     Unknown,
+}
+
+/// Audit item 4: a planted output with the commitment the next key and
+/// amount would make stops the wallet with a clear error.
+#[cfg(test)]
+mod repeated_commitment {
+    use super::*;
+    use fly_paycore_store::sim::{Sim, SimDir, SimGuard};
+
+    const GRIN: u64 = 1_000_000_000;
+
+    fn wallet(sim: &Sim) -> Result<Core<SimDir, SimGuard, ExtKeychain>, String> {
+        grin_core::global::set_local_chain_type(grin_core::global::ChainTypes::AutomatedTesting);
+        let keychain = ExtKeychain::from_seed(&[1; 32], true).map_err(|e| format!("{e:?}"))?;
+        let id = Identity { network: 2, genesis: [7; 32], instance: [9; 16] };
+        let mut core = Core::create(sim.dir(), sim.guard(), &RootKey::new([0x42; 32]), id, keychain, 0, 3)
+            .map_err(|e| format!("{e:?}"))?;
+        core.chain_advance(&Advance { height: 1, hash: [1; 32], ..Advance::default() })
+            .map_err(|e| format!("{e:?}"))?;
+        Ok(core)
+    }
+
+    fn plant(core: &mut Core<SimDir, SimGuard, ExtKeychain>, key_id: &Identifier, value: u64) -> Result<(), String> {
+        let commit = core
+            .keychain
+            .commit(value, key_id, SwitchCommitmentType::Regular)
+            .map_err(|e| format!("{e:?}"))?;
+        let rec = state::OutputRec {
+            commit: commit.0.to_vec(),
+            key_id: key_id.to_bytes().to_vec(),
+            value,
+            coinbase: false,
+            height: 1,
+            pos: 1,
+            bound: false,
+            spent: None,
+            old: false,
+        };
+        core.st.outputs.insert(state::hex(&commit.0), rec);
+        Ok(())
+    }
+
+    #[test]
+    fn a_planted_match_is_refused_and_nothing_is_written() -> Result<(), String> {
+        let sim = Sim::new();
+        let mut core = wallet(&sim)?;
+        let (branch, index) = core.st.branch.peek().ok_or("no branch")?;
+        let next = KeyPath::Branch { account: 0, branch, index }.to_identifier();
+        plant(&mut core, &next, GRIN)?;
+        let drafts = core.st.drafts.len();
+        // the invoice would make exactly the planted output
+        assert_eq!(core.invoice_issue(GRIN, None).err(), Some(CoreError::RepeatedCommitment));
+        // nothing was handed out: the same path is still next, no draft
+        assert_eq!(core.st.branch.peek(), Some((branch, index)));
+        assert_eq!(core.st.drafts.len(), drafts);
+        // another amount makes another commitment and goes through
+        core.invoice_issue(2_000_000_000, None).map_err(|e| format!("{e:?}"))?;
+        assert_ne!(core.st.branch.peek(), Some((branch, index)));
+
+        // the same check covers a stateless key
+        let stateless = KeyPath::stateless_random(0).map_err(|e| format!("{e:?}"))?.to_identifier();
+        plant(&mut core, &stateless, GRIN)?;
+        assert_eq!(core.refuse_known_commitment(&stateless, GRIN), Err(CoreError::RepeatedCommitment));
+        assert_eq!(core.refuse_known_commitment(&stateless, 3_000_000_000), Ok(()));
+        Ok(())
+    }
+
+    /// Audit item 5: a failed generator of the key ledger reaches the caller
+    /// as `CoreError::Rng`, the same error the stateless path gives.
+    #[test]
+    fn a_failed_generator_is_an_rng_error() {
+        assert_eq!(ledger_error(fly_paycore_keys::ledger::LedgerError::Rng), CoreError::Rng);
+        let st = fly_paycore_keys::ledger::BranchState::default();
+        let refused = st.fresh_branch_with(&[], |_| Err(fly_paycore_keys::ledger::LedgerError::Rng));
+        assert_eq!(refused.map_err(ledger_error), Err(CoreError::Rng));
+        let stateless = KeyPath::stateless_with(0, |_| Err(fly_paycore_keys::path::RngError));
+        assert_eq!(stateless.map_err(|_| CoreError::Rng), Err(CoreError::Rng));
+    }
 }

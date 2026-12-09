@@ -65,6 +65,7 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 mod glaux;
 mod glaux_transport;
+mod backup;
 mod board;
 mod board_contact;
 mod book;

@@ -216,7 +216,32 @@ pub enum Request {
         id: String,
     },
     BoardRecord,
+    /// 0.5.2B: the owner's sealed copy of the contact book, kind 30078 under
+    /// its own key and `d` tag, on a connection of its own: read the copies,
+    /// write one, or write an empty one and ask the relays to delete it.
+    BackupRead {
+        key: Key,
+        d: String,
+    },
+    BackupWrite {
+        key: Key,
+        d: String,
+        content: String,
+        created_at: u64,
+        forget: bool,
+        direct_confirmed: bool,
+    },
 }
+
+/// 0.5.2B: one copy of the contact book a relay returned: still sealed.
+#[derive(Clone, Deserialize, Eq, PartialEq, Serialize)]
+pub struct BackupCopy {
+    pub content: String,
+    pub created_at: u64,
+}
+
+/// 0.5.2B: the most bytes of the content of a copy.
+pub const MAX_BACKUP: usize = 48 * 1024;
 
 #[derive(Clone, Copy, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -257,6 +282,13 @@ pub enum Response {
     Empty,
     BoardRecord {
         record: String,
+    },
+    /// 0.5.2B: the copies found, newest first.
+    Backups {
+        copies: Vec<BackupCopy>,
+    },
+    BackupWritten {
+        status: Delivery,
     },
     Error {
         code: ErrorCode,

@@ -56,8 +56,10 @@ pub(super) fn verify(journal: &[u8], proof: &[u8]) -> Result<VerifiedEndpoint, V
     if receipt.journal.bytes != journal {
         return Err(VerifyError::ReceiptJournal);
     }
-    receipt
-        .verify(RECURSIVE_IMAGE)
+    // The proof system stops on some malformed receipts instead of returning
+    // an error: a receipt it cannot read is refused like one it rejects.
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| receipt.verify(RECURSIVE_IMAGE)))
+        .map_err(|_| VerifyError::Proof)?
         .map_err(|_| VerifyError::Proof)?;
     Ok(endpoint)
 }
