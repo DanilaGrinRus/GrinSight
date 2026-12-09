@@ -216,7 +216,9 @@ fn a_node_with_bent_proofs_is_caught() -> TestResult {
     let plain = Node::start(&source.read().checked()?.headers())?;
     let run = proofs(&data("noproofs", &source, 14)?, &[plain.addr], 60)?;
     assert_eq!(run.code, 0, "{}", run.out);
-    assert!(run.out.contains("header_proofs=no") && !run.out.contains("answered="), "{}", run.out);
+    // no proof line: "answered=" as a field of its own, not the stage lines' "peers_answered="
+    let asked_lines = run.out.lines().filter(|line| line.split_whitespace().any(|word| word.starts_with("answered="))).count();
+    assert!(run.out.contains("header_proofs=no") && asked_lines == 0, "{}", run.out);
     assert_eq!(plain.served.header_proofs_asked.load(Ordering::Relaxed), 0);
     Ok(())
 }
