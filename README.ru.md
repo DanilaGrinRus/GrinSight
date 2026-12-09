@@ -1,31 +1,41 @@
 <p align="center"><a href="README.md">English</a> · <b>Русский</b> · <a href="https://danilagrinrus.github.io/GrinSight/">Сайт</a> · <a href="https://t.me/grinsightwallet">Telegram</a></p>
 
-# GrinSight 0.5.2B
+# GrinSight 0.5.2C
 
 Лёгкий кошелёк Grin, который сам проверяет цепь на вашем устройстве. Он проверяет заголовки и доказательство работы, историю до точки старта (доказательством с нулевым разглашением всей истории заголовков от первого блока), состояние, от которого зависят ваши монеты, и каждый новый блок. Вершину подтверждают публичные ноды разных операторов. Своя полная нода не нужна, консенсус Grin не меняется.
 
 <p align="center">
-  <img src="site/shot-main-ru.png" width="800" alt="Главное окно GrinSight 0.5.2B в теме «Прибор», учебные данные">
+  <img src="site/shot-main-ru.png" width="800" alt="Главное окно GrinSight 0.5.2C в теме «Прибор», учебные данные">
 </p>
 
 ## Скачать
 
 | Система | Пакет |
 |---|---|
-| Windows 10/11 x64 | [Установщик](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.2B/GrinSight-0.5.2B-windows-x64-setup.exe) · [Переносная версия](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.2B/GrinSight-0.5.2B-windows-x64-portable.exe) |
-| macOS 11+, Apple silicon | [DMG](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.2B/GrinSight-0.5.2B-macos-arm64.dmg) |
-| Linux x86_64, glibc 2.28+ | [.deb](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.2B/GrinSight-0.5.2B-linux-amd64.deb) · [.rpm](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.2B/GrinSight-0.5.2B-linux-x86_64.rpm) · [.tar.gz](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.2B/GrinSight-0.5.2B-linux-x86_64.tar.gz) |
-| Android 8+, arm64 | [APK](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.2B/GrinSight-0.5.2B-android-arm64.apk) |
+| Windows 10/11 x64 | [Установщик](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.2C/GrinSight-0.5.2C-windows-x64-setup.exe) · [Переносная версия](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.2C/GrinSight-0.5.2C-windows-x64-portable.exe) |
+| macOS 11+, Apple silicon | [DMG](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.2C/GrinSight-0.5.2C-macos-arm64.dmg) |
+| Linux x86_64, glibc 2.28+ | [.deb](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.2C/GrinSight-0.5.2C-linux-amd64.deb) · [.rpm](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.2C/GrinSight-0.5.2C-linux-x86_64.rpm) · [.tar.gz](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.2C/GrinSight-0.5.2C-linux-x86_64.tar.gz) |
+| Android 8+, arm64 | [APK](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.2C/GrinSight-0.5.2C-android-arm64.apk) |
 
-[Все файлы выпуска](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.2B) · [SHA256SUMS.txt](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.2B/SHA256SUMS.txt) · [SHA256SUMS.txt.sig](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.2B/SHA256SUMS.txt.sig) · [Исходники тега](https://github.com/DanilaGrinRus/GrinSight/archive/refs/tags/v0.5.2B.zip)
+[Все файлы выпуска](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.2C) · [SHA256SUMS.txt](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.2C/SHA256SUMS.txt) · [SHA256SUMS.txt.sig](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.5.2C/SHA256SUMS.txt.sig) · [Исходники тега](https://github.com/DanilaGrinRus/GrinSight/archive/refs/tags/v0.5.2C.zip)
 
 Пакеты не подписаны сертификатами Microsoft и Apple, поэтому Windows покажет «неизвестный издатель». Список SHA-256 подписан ключом Ed25519 автора. Встроенное обновление отключено: ставьте новую версию поверх старой, кошелёк и история сохранятся. Подпись APK та же, что у прежних выпусков.
 
-## Что нового в 0.5.2B
+## Что нового в 0.5.2C
+
+0.5.2C — первый публичный выпуск после 0.5.2A. В нём то, что готовилось как 0.5.2B, и сверх того:
+
+- **Стандартные ключи grin-wallet.** Новые выходы получают путь `m/0/0/n`, как в grin-wallet, поэтому одни и те же слова показывают одни и те же монеты в обоих кошельках. Счётчик этого пути выставляется при создании кошелька, после поиска прежних монет при восстановлении и за последним номером, который по цепи уже использован в другом месте. Выходы на других путях тратятся первыми, а кнопка в списке выходов сразу переводит их на стандартные пути.
+- **Деньги, потраченные в другом месте.** Если те же слова тратят монеты в другой программе, в ленте появляется одна строка на блок: «Потрачено вне GrinSight».
+- **Новое первое окно.** Открывается один раз, после создания или восстановления кошелька: подключение, сообщения, доска и биржа, с их состоянием слева; потом оно в «Помощи».
+- **Лента.** Суммы выровнены по точке, у платежей глубоко в цепи — «в блоке N», состояние цепи, сеть и Tor вместе в шапке, тихая строка, пока переписка не выбрана, подпись «Кошельки» у 1/2/+.
+- **Мелочи.** «Скопировать слова» при создании кошелька, номера ключей у выходов, короче строка состояния цепи, крупнее «Принять» и «Отклонить», шире переписка, Tor вкл./выкл. в шапке «Ленты», доска и ваш контакт видны, пока подключается Nostr.
+
+## Ещё нового с 0.5.2A (готовилось как 0.5.2B)
 
 - **Два подхода в одной программе.** «Приборная панель» — стабильный вид и включена сразу: всё необходимое — в один клик. «Лента» с пометкой «в активном тестировании» — компактный умный дизайн: события одной лентой по дням, ход проверки цепи под балансом, строка, которая находит и делает, доска в две-три колонки и обмен своим окном. «Настройки → Внешний вид → Интерфейс»; на телефоне остаётся «Приборная панель».
 - **Попросить GRIN в переписке.** Просьба приходит контакту карточкой: он платит или отклоняет, а вы можете отменить её, пока она не оплачена. «Входящие» стали «Уведомлениями», вернулась карточка с этапами платежа. Неподписанный входящий платёж можно отменить, а текст счёта — показать ещё раз.
-- **Ключи не повторяются.** После восстановления по словам и на втором устройстве кошелёк не выдаёт путь ключа, который уже есть в цепи, и не создаёт выход, повторяющий известный commitment. Счета, выставленные до конца поиска прежних монет, перепроверяются; если ключ занят, счёт отменяется с уведомлением. Больше 100 веток ключей — предупреждение в «Неполадках».
+- **Ключи не повторяются.** После восстановления по словам и на втором устройстве кошелёк не создаёт выход, повторяющий известный commitment. Счета, выставленные до конца поиска прежних монет, перепроверяются; если ключ занят, счёт отменяется с уведомлением. Больше 100 веток ключей — предупреждение в «Неполадках».
 - **Контакты в Nostr.** Опубликованный контакт несёт #grinsight и до пяти своих хештегов и сам продлевается через Tor. По желанию книга контактов хранится на релеях в зашифрованном виде и возвращается после восстановления.
 - **Доска и сеть.** Медленный релей больше не прячет чужие объявления, а ваше доходит до всех релеев. Через Tor нода кошелька представляется соседям как GrinSight. При вводе слов восстановления курсор остаётся в клетке.
 
@@ -85,7 +95,7 @@
 - **Обмен через OrkoSwap** (выключен по умолчанию). Вход с 2FA, стакан, лимитные ордера, которые можно снять, ввод и вывод обычными платежами кошелька. Связь с биржей идёт через Tor; кошелёк, работающий без Tor, ходит к ней напрямую только с отдельным разрешением. На время сделки деньги у биржи, это не атомарный обмен.
 - **Другие монеты** (выключены по умолчанию). Адреса для приёма TRON и Solana из тех же 24 слов.
 
-[Заметки к выпуску](Documents/RELEASE-0.5.2B.md)
+[Заметки к выпуску](Documents/RELEASE-0.5.2C.md)
 
 ## Как пользоваться
 
