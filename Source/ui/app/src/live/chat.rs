@@ -1,0 +1,276 @@
+//! Times and dates, notices and plaques, read marks and the lines of a conversation.
+
+use super::*;
+
+/// Seconds of this computer's clock, for showing times only.
+pub(crate) fn unix_now() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
+/// When something happened, in words: minutes and hours while recent, the
+/// date (UTC) after a day.
+pub(crate) fn when(at: u64, now: u64) -> String {
+    let ago = now.saturating_sub(at);
+    if ago < 60 {
+        tr("just now", "только что").to_string()
+    } else if ago < 3600 {
+        fill(tr("{} min ago", "{} мин назад"), &[&(ago / 60).to_string()])
+    } else if ago < 86_400 {
+        fill(tr("{} h ago", "{} ч назад"), &[&(ago / 3600).to_string()])
+    } else {
+        civil_date(at)
+    }
+}
+
+/// 0.5.2: when a message or a payment of a conversation was, in the local
+/// time of this computer: the date and the time, the year only when it is
+/// not this one.
+pub(crate) fn chat_time(at: u64, now: u64) -> String {
+    use chrono::{Datelike, Local, TimeZone};
+    let local = |t: u64| i64::try_from(t).ok().and_then(|t| Local.timestamp_opt(t, 0).single());
+    match (local(at), local(now)) {
+        (Some(at), Some(now)) if at.year() == now.year() => at.format("%d.%m %H:%M").to_string(),
+        (Some(at), _) => at.format("%d.%m.%Y %H:%M").to_string(),
+        _ => civil_date(at),
+    }
+}
+
+/// The date of a moment, day.month.year (UTC).
+pub(crate) fn civil_date(at: u64) -> String {
+    {
+        // days since 1970 to a civil date (Howard Hinnant's algorithm)
+        let z = i64::try_from(at / 86_400).unwrap_or(0).saturating_add(719_468);
+        let era = z.div_euclid(146_097);
+        let doe = z.saturating_sub(era.saturating_mul(146_097));
+        let yoe = (doe.saturating_sub(doe / 1460).saturating_add(doe / 36_524).saturating_sub(doe / 146_096)) / 365;
+        let doy = doe.saturating_sub(yoe.saturating_mul(365).saturating_add(yoe / 4).saturating_sub(yoe / 100));
+        let mp = (doy.saturating_mul(5).saturating_add(2)) / 153;
+        let d = doy.saturating_sub((mp.saturating_mul(153).saturating_add(2)) / 5).saturating_add(1);
+        let m = if mp < 10 { mp.saturating_add(3) } else { mp.saturating_sub(9) };
+        let y = yoe.saturating_add(era.saturating_mul(400)).saturating_add(i64::from(m <= 2));
+        format!("{d:02}.{m:02}.{y}")
+    }
+}
+
+pub(super) fn text_notice(shown: &fly_safe_display::Shown) -> &'static str {
+    match (shown.changed, shown.mixed_scripts) {
+        (false, false) => "",
+        (true, false) => tr("Text adjusted", "Текст изменён"),
+        (false, true) => tr("Look-alike letters", "Похожие буквы"),
+        (true, true) => tr("Text adjusted · look-alike letters", "Текст изменён · похожие буквы"),
+    }
+}
+
+/// O75: a payment to a contact, shown in the conversation with it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Plaque {
+    /// When, as near as the wallet can say: the time of its block, counted
+    /// back from now a minute a block; one under way is now.
+    pub(super) at: u64,
+    pub(super) text: String,
+    pub(super) state: String,
+    pub(super) warn: bool,
+    /// 0.5.0: a payment from the contact stands on the contact's side.
+    pub(super) incoming: bool,
+    /// 0.5.2B: the amount, to tell a request it answers.
+    pub(super) value: u64,
+}
+
+/// The payments to contacts, per contact key (O75).
+pub(super) fn plaques(sends: &[SendRow], tip: Option<u64>, now: u64) -> std::collections::BTreeMap<String, Vec<Plaque>> {
+    let mut out: std::collections::BTreeMap<String, Vec<Plaque>> = std::collections::BTreeMap::new();
+    for row in sends {
+        let Some(key) = &row.to else { continue };
+        if matches!(row.state.as_str(), "cancelled" | "expired") {
+            continue;
+        }
+        let block = row.exact_kernel_height().or(row.made);
+        let at = match (block, tip) {
+            (Some(h), Some(tip)) => now.saturating_sub(tip.saturating_sub(h).saturating_mul(60)),
+            _ => now,
+        };
+        let confirmed = row.state == "confirmed";
+        let (state, _) = outgoing_caption(row, tip);
+        let text = fill(tr("You sent {} GRIN", "Вы отправили {} GRIN"), &[&amount(row.amount)]);
+        out.entry(key.clone()).or_default().push(Plaque { at, text, state, warn: !confirmed, incoming: false, value: row.amount });
+    }
+    out
+}
+
+/// 0.5.0: the payments contacts delivered, per contact key, added to the
+/// payments made to them. One the wallet has a record of says where it
+/// stands; one taken by unattended receive has no record and says only that.
+/// A payment that was let go without reaching a block is not shown.
+pub(super) fn received_plaques(out: &mut std::collections::BTreeMap<String, Vec<Plaque>>, received: &[ReceivedRow], incoming: &[IncomingRow],
+    tip: Option<u64>, k_conf: u64, catching_up: bool, now: u64) {
+    for got in received {
+        if got.from.is_empty() || got.value == 0 {
+            continue;
+        }
+        let row = incoming.iter().find(|row| row.slate_id == got.slate_id);
+        if row.is_some_and(|row| row.abandoned && row.kernel_height.is_none()) {
+            continue;
+        }
+        let (state, warn) = match row {
+            Some(row) => (incoming_words(row, tip, k_conf, catching_up).0, row.kernel_height.is_none()),
+            None if got.auto => (tr("accepted automatically", "принят автоматически").to_string(), false),
+            None => (String::new(), false),
+        };
+        let at = match (row.and_then(|row| row.kernel_height), tip) {
+            (Some(h), Some(tip)) => now.saturating_sub(tip.saturating_sub(h).saturating_mul(60)),
+            _ => got.at.min(now),
+        };
+        let text = fill(tr("You received {} GRIN", "Вы получили {} GRIN"), &[&amount(got.value)]);
+        out.entry(got.from.clone()).or_default().push(Plaque { at, text, state, warn, incoming: true, value: got.value });
+    }
+}
+
+#[derive(Default)]
+pub(super) struct ReadMark {
+    pub(super) summary: u64,
+    pub(super) displayed: u64,
+}
+
+impl ReadMark {
+    pub(super) fn acknowledge(&mut self, count: u64) -> bool {
+        if count <= self.displayed { return false; }
+        self.displayed = count;
+        true
+    }
+}
+
+/// The summary and the displayed message list are separate RPC snapshots.
+/// A list can be newer than the last summary, or older than the next one.
+pub(super) fn unread(seen: &mut std::collections::BTreeMap<String, ReadMark>, key: &str, count: u64) -> i32 {
+    let mark = seen.entry(key.to_string()).or_default();
+    if count < mark.summary { mark.displayed = 0; }
+    mark.summary = count;
+    i32::try_from(count.saturating_sub(mark.displayed)).unwrap_or(i32::MAX)
+}
+
+pub(super) fn pending_read(viewport: &crate::ui::ChatRead<'_>, key: &str, received: Option<u64>) {
+    let seen = with(|f| f.seen.get(key).map_or(0, |mark| mark.displayed));
+    viewport.set_key(key.into());
+    viewport.set_watermark(received.filter(|&count| count > seen).map(|count| count.to_string()).unwrap_or_default().into());
+}
+
+pub(super) fn acknowledge_display(app: &App, viewport: &crate::ui::ChatRead<'_>, key: &str, watermark: &str) {
+    use slint::Model;
+    if viewport.get_key().as_str() != key || viewport.get_watermark().as_str() != watermark { return; }
+    let Ok(count) = watermark.parse::<u64>() else { return };
+    viewport.set_watermark(SharedString::new());
+    let update = with(|f| {
+        let index = f.contacts.iter().position(|c| c.key == key)?;
+        let mark = f.seen.entry(key.to_owned()).or_default();
+        if !mark.acknowledge(count) { return None; }
+        Some((index, i32::try_from(mark.summary.saturating_sub(mark.displayed)).unwrap_or(i32::MAX)))
+    });
+    if let Some((index, unread)) = update {
+        let rows = app.get_contacts();
+        if let Some(mut row) = rows.row_data(index) {
+            row.unread = unread;
+            rows.set_row_data(index, row);
+            app.set_unread_contacts(rows.iter().map(|c| c.unread).fold(0i32, i32::saturating_add));
+        }
+    }
+}
+
+pub(super) fn wire_chat_reader(app: &App) {
+    let weak = app.as_weak();
+    app.global::<crate::ui::ChatRead>().on_displayed(move |key, watermark| {
+        let Some(app) = weak.upgrade() else { return };
+        if app.get_chat_pane_visible() && crate::mobile_visibility::reading_window(app.window())
+            && with(|f| f.chat.as_deref() == Some(key.as_str())) {
+            acknowledge_display(&app, &app.global::<crate::ui::ChatRead>(), key.as_str(), watermark.as_str());
+        }
+    });
+}
+
+/// The day of a moment, for the line over a day's messages (O75).
+pub(super) fn day_words(at: u64, now: u64) -> String {
+    let (day, today) = (at / 86_400, now / 86_400);
+    if day == today {
+        tr("Today", "Сегодня").to_string()
+    } else if today.checked_sub(1) == Some(day) {
+        tr("Yesterday", "Вчера").to_string()
+    } else {
+        civil_date(at)
+    }
+}
+
+/// The whole conversation for the screen (O75): the messages, the payments
+/// to the contact among them by time, and a line for each day.
+pub(crate) fn chat_view(lines: &[Said], pays: &[Plaque], now: u64, glaux: bool) -> Vec<ChatLine> {
+    // 0.5.2B: the answers to requests are not lines of their own: the card
+    // of the request says them. Only the payer declines, only the asker cancels.
+    let answers: Vec<(bool, String, &str)> = lines.iter()
+        .filter_map(|(out, _, words, _)| payment_request::read_answer(words).map(|(id, said)| (*out, id, said))).collect();
+    let mut used = vec![false; pays.len()];
+    let mut events: Vec<(u64, ChatLine)> = Vec::with_capacity(lines.len());
+    for (out, at, words, state) in lines {
+        if payment_request::read_answer(words).is_some() { continue; }
+        let Some(ask) = payment_request::read_ask(words) else {
+            events.push((*at, chat_line(*out, *at, words, state, now, glaux)));
+            continue;
+        };
+        let answered = |said: &str| answers.iter().any(|(by, id, s)| *id == ask.id && *s == said && (*by == *out) == (said == "cancelled"));
+        // paid: a payment of the amount from the payer to the one who asked, after the request
+        let paid = pays.iter().enumerate().find(|(i, p)| !used.get(*i).copied().unwrap_or(true)
+            && p.value == ask.value && p.incoming == *out && p.at.saturating_add(600) >= *at).map(|(i, _)| i);
+        let (kind, said) = if let Some(i) = paid {
+            if let Some(mark) = used.get_mut(i) { *mark = true; }
+            (5, tr("paid", "оплачен"))
+        } else if answered("cancelled") {
+            (5, tr("cancelled", "отменён"))
+        } else if answered("declined") {
+            (5, tr("declined", "отклонён"))
+        } else {
+            (4, if *out { tr("waiting for payment", "ждёт оплаты") } else { "" })
+        };
+        let text = if *out { fill(tr("You asked for {} GRIN", "Вы попросили {} GRIN"), &[&amount(ask.value)]) }
+            else { fill(tr("Asks you for {} GRIN", "Просит у вас {} GRIN"), &[&amount(ask.value)]) };
+        events.push((*at, ChatLine { mine: *out, text: text.into(), when: chat_time(*at, now).into(), state: said.into(), warn: false, kind, link: words.trim().into() }));
+    }
+    for p in pays {
+        events.push((p.at, ChatLine { mine: !p.incoming, text: p.text.clone().into(), when: chat_time(p.at, now).into(), state: p.state.clone().into(), warn: p.warn, kind: 1, link: Default::default() }));
+    }
+    // stable: messages of one moment keep their order
+    events.sort_by_key(|(at, _)| *at);
+    let mut out = Vec::with_capacity(events.len().saturating_add(4));
+    let mut last_day: Option<u64> = None;
+    for (at, line) in events {
+        if last_day != Some(at / 86_400) {
+            last_day = Some(at / 86_400);
+            out.push(ChatLine { mine: false, text: day_words(at, now).into(), when: SharedString::new(), state: SharedString::new(), warn: false, kind: 2, link: Default::default() });
+        }
+        out.push(line);
+    }
+    out
+}
+
+/// One line of a conversation for the screen (О9): the words through
+/// `foreign_text` (О1–О5), the state honest (О10).
+pub(super) fn chat_line(out: bool, at: u64, words: &str, state: &str, now: u64, glaux: bool) -> ChatLine {
+    let (state, warn) = match (out, state) {
+        // 0.5.2: brought back from the owner's contact book
+        (_, "archived") => (tr("from the archive", "из архива"), false),
+        (false, _) => ("", false),
+        (true, "relay_accepted") if glaux => (tr("Contact’s wallet accepted the message", "Кошелёк контакта принял сообщение"), false),
+        (true, "relay_accepted") => (tr("Relay accepted the message", "Релей принял сообщение"), false),
+        (true, "expired") => (tr("not sent: the delivery window closed", "не отправлено: окно доставки закрылось"), true),
+        (true, _) => (tr("waiting to be delivered", "ждёт доставки"), false),
+    };
+    // 0.5.2: an invitation to a direct channel is a card of the conversation, not a line of letters
+    if glaux::signed_invite(words.trim()) {
+        return ChatLine { mine: out, text: words.trim().into(), when: chat_time(at, now).into(), state: state.into(), warn, kind: 3, link: Default::default() };
+    }
+    let shown = foreign_text(words, MESSAGE_CHARS);
+    let notice = text_notice(&shown);
+    let label = match (state, notice) {
+        ("", text) | (text, "") => text.into(),
+        _ => format!("{state} · {notice}").into(),
+    };
+    ChatLine { mine: out, text: shown.text.into(), when: chat_time(at, now).into(), state: label, warn: warn || !notice.is_empty(), kind: 0, link: Default::default() }
+}
+
+// ----- windows

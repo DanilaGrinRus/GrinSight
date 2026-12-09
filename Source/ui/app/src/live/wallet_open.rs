@@ -1,0 +1,564 @@
+//! Several wallets, opening one, the options window, passwords, words and creating a wallet.
+
+use super::*;
+
+/// 0.4.9C: the wallets on this device, for the list at the page of the password.
+pub(super) fn show_wallets(app: &App) {
+    let Some(first) = crate::wallets::first() else { return };
+    let current = with(|f| f.profile.clone());
+    let here = |number: u32| crate::wallets::folder(&first, number) == current;
+    let rows: Vec<crate::ui::WalletSlot> = crate::wallets::list(&first).iter().map(|slot| crate::ui::WalletSlot {
+        number: i32::try_from(slot.number).unwrap_or(0),
+        testnet: slot.network.as_deref() == Some("test"),
+        unavailable: slot.network.is_none(),
+        current: here(slot.number),
+    }).collect();
+    let wallets = app.global::<crate::ui::Wallets>();
+    let number = (1..=crate::wallets::MOST).find(|number| here(*number)).unwrap_or(1);
+    wallets.set_current(i32::try_from(number).unwrap_or(1));
+    // the network of a wallet that exists was chosen when it was made
+    if app.get_page() == 0 {
+        if let Some(slot) = rows.iter().find(|slot| slot.current && !slot.unavailable) {
+            app.set_testnet(slot.testnet);
+        }
+    }
+    wallets.set_list(model(rows));
+    wallets.set_can_add(crate::wallets::free(&first).is_some_and(|free| !here(free)));
+    wallets.set_available(true);
+}
+
+/// Open another wallet: the wallet process is started again on its folder,
+/// as it is for another network choice. Only from the page of the password,
+/// where no wallet is open. If the other cannot be started, the choice goes
+/// back to the wallet that was there.
+pub(super) fn open_wallet(app: &App, number: u32, notes: &Notes) {
+    open_wallet_with(app, number, notes, Zeroizing::new(String::new()));
+}
+
+/// 0.5.2B-ref: `password` is the one typed over the feed for the chosen wallet;
+/// when the wallet's process is up it is entered at once, so the owner is not
+/// left on the page of the password. Empty: the page asks, as before. It is
+/// used for this opening only and dropped on every other way out.
+pub(super) fn open_wallet_with(app: &App, number: u32, notes: &Notes, password: Zeroizing<String>) {
+    if app.get_page() != 0 || app.get_busy() {
+        return;
+    }
+    let Some(first) = crate::wallets::first() else { return };
+    let Some(profile) = crate::wallets::folder(&first, number) else { return };
+    if with(|f| f.profile.as_deref() == Some(profile.as_path())) {
+        return;
+    }
+    let wallets = app.global::<crate::ui::Wallets>();
+    let before = u32::try_from(wallets.get_current()).unwrap_or(1);
+    let settings = with(|f| f.network_settings.clone());
+    let Ok(latest) = settings.read() else { return wallets.set_failed(true) };
+    if crate::wallets::choose(&first, number).is_err() {
+        return wallets.set_failed(true);
+    }
+    wallets.set_failed(false);
+    let previous = with(|f| {
+        let previous = (f.base_args.clone(), f.profile.clone());
+        crate::wallets::point(&mut f.base_args, &profile);
+        f.profile = Some(profile.clone());
+        previous
+    });
+    let launch = HostLaunch::prepare(app, latest.configuration.policy, notes.clone());
+    app.set_busy(true);
+    spawn(app, move || {
+        let (host, connection) = launch.start(&latest.configuration)?;
+        let status = host.client().call("host.status", json!({}), QUICK).map_err(|e| e.to_string())?;
+        Ok::<_, String>((host, connection, status, latest.configuration))
+    }, move |app, restarted| {
+        app.set_busy(false);
+        let wallets = app.global::<crate::ui::Wallets>();
+        match restarted {
+            Ok((host, connection, status, configuration)) => {
+                install_host(host);
+                if let Some(connection) = connection { connection::update(app, connection); }
+                publish_network(app, configuration);
+                let none = status.get("profile").and_then(Value::as_str) == Some("none");
+                app.set_has_profile(!none);
+                app.set_storage_shared(status.get("profile_storage_shared").and_then(Value::as_bool).unwrap_or(false));
+                app.set_short_password(status.get("short_password").and_then(Value::as_bool).unwrap_or(false));
+                app.set_login_error(SharedString::new());
+                if !none {
+                    app.set_login_note(SharedString::new());
+                } else if cfg!(target_os = "android") {
+                    note(app, "There is no wallet on this phone yet.", "На этом телефоне кошелька ещё нет.");
+                } else {
+                    note(app, "There is no wallet on this computer yet.", "На этом компьютере кошелька ещё нет.");
+                }
+                wallets.set_open(false);
+                show_wallets(app);
+                if !none && !password.is_empty() {
+                    app.invoke_enter(password.as_str().into());
+                }
+            }
+            Err(_) => {
+                with(|f| {
+                    f.base_args = previous.0;
+                    f.profile = previous.1;
+                });
+                let _ = crate::wallets::choose(&first, before);
+                wallets.set_failed(true);
+                show_wallets(app);
+            }
+        }
+    });
+}
+
+pub(super) fn wire_wallets(app: &App, notes: Notes) {
+    let wallets = app.global::<crate::ui::Wallets>();
+    let weak = app.as_weak();
+    wallets.on_refresh(move || { if let Some(app) = weak.upgrade() { show_wallets(&app); } });
+    let weak = app.as_weak();
+    let pick_notes = notes.clone();
+    wallets.on_pick(move |number| {
+        if let (Some(app), Ok(number)) = (weak.upgrade(), u32::try_from(number)) { open_wallet(&app, number, &pick_notes); }
+    });
+    let weak = app.as_weak();
+    wallets.on_add(move || {
+        let Some(app) = weak.upgrade() else { return };
+        if let Some(free) = crate::wallets::first().and_then(|first| crate::wallets::free(&first)) { open_wallet(&app, free, &notes); }
+    });
+    show_wallets(app);
+}
+
+pub(super) fn wire_options(app: &App, notes: Notes) {
+    checkpoint::wire(app);
+    previous_chain::wire(app);
+    wire_relay_route(app);
+    let weak = app.as_weak();
+    let retry_notes = notes.clone();
+    app.global::<crate::ui::Settings>().on_retry_save(move || {
+        let Some(app) = weak.upgrade() else { return };
+        if app.get_busy() || app.get_sheet_busy() { return; }
+        match with(|f| f.network_retry) {
+            Some(NetworkRetry::Save(change)) => change_network(&app, &retry_notes, change),
+            Some(NetworkRetry::Apply) => switch_part(&app, &retry_notes),
+            Some(NetworkRetry::Nostr) => retry_nostr(&app),
+            None => { app.global::<crate::ui::Settings>().invoke_save(); }
+        }
+    });
+    let weak = app.as_weak();
+    app.on_rescan_outputs(move || {
+        let Some(app) = weak.upgrade() else { return };
+        if app.get_page() != 1 || app.get_busy() || app.get_search_active() ||
+            app.get_search_submitting() || app.get_bootstrap_submitting() || app.get_checkpoint_file_action() != 0 { return; }
+        let Some(client) = client() else {
+            finish_output_rescan(&app, None);
+            return;
+        };
+        app.set_search_submitting(true);
+        app.set_search_feedback(SharedString::new());
+        spawn(&app, move || client.call("paycore.search.start", json!({}), QUICK), |app, out| {
+            finish_output_rescan(app, out.ok().as_ref());
+        });
+    });
+    // O66: the wallet's processes anew: the same road a switched part takes
+    let weak = app.as_weak();
+    app.on_restart_wallet(move || {
+        let Some(app) = weak.upgrade() else { return };
+        if app.get_busy() {
+            return;
+        }
+        with(|f| f.restart_after_lock = true);
+        app.invoke_leave();
+    });
+    let weak = app.as_weak();
+    let for_tor = notes.clone();
+    app.on_switch_tor(move |on| {
+        let Some(app) = weak.upgrade() else { return };
+        if connection::managed() {
+            if on { connection::back_to_tor(&app); } else { connection::request_direct(&app); }
+        } else {
+            change_network(&app, &for_tor, NetworkChange::Tor(on));
+        }
+    });
+    let weak = app.as_weak();
+    let for_nostr = notes.clone();
+    app.on_switch_nostr(move |on| {
+        let Some(app) = weak.upgrade() else { return };
+        change_network(&app, &for_nostr, NetworkChange::Nostr(on));
+    });
+    let weak = app.as_weak();
+    app.on_direct_changed(move |on| {
+        let Some(app) = weak.upgrade() else { return };
+        if connection::managed() {
+            if on { connection::request_direct(&app); } else { connection::back_to_tor(&app); }
+        } else {
+            change_network(&app, &notes, NetworkChange::Direct(on));
+        }
+    });
+    let weak = app.as_weak();
+    app.on_make_point(move || {
+        let Some(app) = weak.upgrade() else { return };
+        if app.get_point_busy() || !app.get_own_point_source() {
+            return;
+        }
+        let Some(client) = client() else { return };
+        app.set_point_busy(true);
+        app.set_point_note(SharedString::new());
+        spawn(&app, move || client.call("host.make_own_point", json!({}), QUICK), |app, out| {
+            app.set_point_busy(false);
+            let kept = match out {
+                Ok(answer) => saved_point_height(&answer).ok_or_else(|| {
+                    tr("Could not confirm that the wallet saved its starting point. Check Details and try again.",
+                        "Сохранение своей точки не подтверждено. Проверьте «Подробнее» и повторите.").to_string()
+                }),
+                Err(err) => Err(say(&err)),
+            };
+            app.set_point_good(kept.is_ok());
+            match kept {
+                Ok(height) => {
+                    own_notes(app);
+                    let block = crate::sync::spaced(height);
+                    app.set_point_note(point_made_words(&block).into());
+                    // kept for the offer under "Waiting for you" and for another language
+                    with(|f| f.point_made = Some(block));
+                    refresh(app);
+                }
+                Err(why) => app.set_point_note(why.into()),
+            }
+        });
+    });
+    let weak = app.as_weak();
+    app.on_open_own(move || {
+        let Some(app) = weak.upgrade() else { return };
+        let dir = own_dir();
+        let read = |name: &str| dir.as_ref().and_then(|d| std::fs::read_to_string(d.join(name)).ok()).unwrap_or_default();
+        app.set_own_nodes_text(read(OWN_NODES).into());
+        app.set_sheet_error(SharedString::new());
+        app.set_security_note(SharedString::new());
+        app.set_sheet(9);
+    });
+    let weak = app.as_weak();
+    app.on_save_own(move |nodes| {
+        let Some(app) = weak.upgrade() else { return };
+        let Some(dir) = own_dir() else {
+            return app.set_sheet_error(tr("No profile folder", "Нет папки профиля").into());
+        };
+        let nodes = match check_nodes(&nodes) {
+            Ok(n) => n,
+            Err(e) => return app.set_sheet_error(e.into()),
+        };
+        let _ = std::fs::create_dir_all(&dir);
+        {
+            let at = dir.join(OWN_NODES);
+            let body = &nodes;
+            let done = if body.is_empty() {
+                if at.exists() { std::fs::remove_file(&at) } else { Ok(()) }
+            } else {
+                std::fs::write(&at, body)
+            };
+            if done.is_err() {
+                return app.set_sheet_error(tr("The file could not be written", "Файл не записался").into());
+            }
+        }
+        if sync_own_files().is_err() {
+            return app.set_sheet_error(tr("Chain options could not be applied", "Не удалось применить настройки цепи").into());
+        }
+        crate::fill_common(&app);
+        own_notes(&app);
+        app.set_sheet_error(SharedString::new());
+        app.set_security_note(tr("Saved. It takes effect at the next unlock.", "Сохранено. Начнёт действовать при следующем входе.").into());
+    });
+}
+
+// ----- creating and restoring
+
+/// Three different word numbers (1–24) to ask back. Not a secret: it only
+/// makes the user look at the paper.
+pub(super) fn three_of(count: usize) -> [usize; 3] {
+    use std::hash::{BuildHasher, Hasher};
+    let mut picked: Vec<usize> = Vec::with_capacity(3);
+    let state = std::collections::hash_map::RandomState::new();
+    let mut salt = 0u64;
+    while picked.len() < 3 && count >= 3 {
+        let mut h = state.build_hasher();
+        h.write_u64(salt);
+        salt = salt.wrapping_add(1);
+        let n = usize::try_from(h.finish().checked_rem(u64::try_from(count).unwrap_or(24)).unwrap_or(0)).unwrap_or(0).saturating_add(1);
+        if !picked.contains(&n) {
+            picked.push(n);
+        }
+    }
+    picked.sort_unstable();
+    [picked.first().copied().unwrap_or(1), picked.get(1).copied().unwrap_or(2), picked.get(2).copied().unwrap_or(3)]
+}
+
+pub(super) fn password_problem(first: &str, second: &str, allow_short: bool) -> Option<&'static str> {
+    if first != second {
+        return Some(tr("The passwords differ", "Пароли не совпали"));
+    }
+    if first.is_empty() {
+        return Some(tr("Enter a password", "Введите пароль"));
+    }
+    if first.len() > 1024 {
+        return Some(tr("The password is too long", "Пароль слишком длинный"));
+    }
+    if !allow_short && first.chars().count() < 12 {
+        return Some(new_password_minimum());
+    }
+    None
+}
+
+pub(super) fn new_password_minimum() -> &'static str {
+    tr("Use at least twelve characters for the new password.", "Для нового пароля нужно не меньше двенадцати символов.")
+}
+
+pub(super) fn wipe_words(app: &App) {
+    app.set_words(model(Vec::new()));
+    app.set_words_line(SharedString::new());
+    with(|f| {
+        f.phrase.zeroize();
+        f.backup_password.zeroize();
+        f.ask = [0; 3];
+    });
+}
+
+pub(super) fn take_mnemonic(mut answer: Value) -> Zeroizing<String> {
+    match answer.get_mut("mnemonic").map(Value::take) {
+        Some(Value::String(words)) => Zeroizing::new(words),
+        _ => Zeroizing::new(String::new()),
+    }
+}
+
+pub(super) fn show_backup(app: &App, words: Zeroizing<String>, password: Zeroizing<String>) {
+    let shown: Vec<SharedString> = words.split_whitespace().map(SharedString::from).collect();
+    if !crate::words::whole(shown.len()) {
+        let error = tr("The wallet sent no words", "Кошелёк не прислал слова").into();
+        if app.get_page() == 0 {
+            app.set_login_error(error);
+        } else {
+            app.set_flow_error(error);
+        }
+        return;
+    }
+    let ask = three_of(shown.len());
+    // 0.5.2B-ref: "Copy the words" on the page of a new wallet too
+    app.set_words_line(shown.iter().map(|w| w.as_str()).collect::<Vec<_>>().join(" ").into());
+    app.set_words(model(shown));
+    app.set_ask(model(ask.iter().map(|n| i32::try_from(*n).unwrap_or(1)).collect()));
+    with(|f| {
+        f.phrase = words;
+        f.backup_password = password;
+        f.ask = ask;
+    });
+    app.set_flow_error(SharedString::new());
+    app.set_has_profile(true);
+    // 0.5.2: a wallet whose words were just shown opens with its first steps
+    app.global::<crate::ui::Settings>().set_first_steps_due(true);
+    app.set_create_step(1);
+    app.set_page(2);
+}
+
+pub(super) enum LoginOutcome {
+    Unlocked(Option<connection::HostStatus>),
+    ChainOptionsBlocked,
+    ShowBackup(Zeroizing<String>, Zeroizing<String>),
+}
+
+pub(super) fn login_on_client(client: &Client, retry_lock: bool, backup_only: bool, password: Zeroizing<String>, notes: &Notes) -> Result<LoginOutcome, CallError> {
+    let resume = || client.call_secret("host.profile.resume_backup", json!({}), "password", &password, SLOW);
+    if backup_only {
+        let result = enter_after_lock(retry_lock,
+            || client.call("host.lock", json!({}), SLOW).map(|_| ()), resume);
+        return match result {
+            Ok(answer) => Ok(LoginOutcome::ShowBackup(take_mnemonic(answer), password)),
+            Err(CallError::Rpc { name, .. }) if name == "backup_not_pending" => Ok(LoginOutcome::ChainOptionsBlocked),
+            Err(e) => Err(e),
+        };
+    }
+    let opened = enter_after_lock(retry_lock,
+        || client.call("host.lock", json!({}), SLOW).map(|_| ()),
+        || {
+            // Notes left in the reader by the previous opening cannot start a new check.
+            if let Ok(mut queued) = notes.lock() {
+                for note in queued.iter_mut() {
+                    note.in_opening = false;
+                }
+            }
+            client.call_secret("host.unlock", json!(null), "password", &password, SLOW)
+        });
+    match opened {
+        Ok(answer) => { remember_word_count(&answer); Ok(LoginOutcome::Unlocked(client.call("host.status", json!({}), QUICK).ok()
+            .and_then(|receipt| receipt.get("connection").and_then(connection::HostStatus::read)))) }
+        Err(CallError::Rpc { name, .. }) if name == "backup_pending" => resume()
+            .map(|answer| LoginOutcome::ShowBackup(take_mnemonic(answer), password)),
+        Err(e) => Err(e),
+    }
+}
+
+pub(super) fn wire_create(app: &App) {
+    let weak = app.as_weak();
+    app.on_go_create(move || {
+        if let Some(app) = weak.upgrade() {
+            app.set_flow_error(SharedString::new());
+            app.set_create_step(0);
+            app.set_page(2);
+        }
+    });
+    let weak = app.as_weak();
+    app.on_go_restore(move || {
+        if let Some(app) = weak.upgrade() {
+            app.set_flow_error(SharedString::new());
+            app.set_page(3);
+        }
+    });
+    let weak = app.as_weak();
+    app.on_back_to_login(move || {
+        let Some(app) = weak.upgrade() else { return };
+        if app.get_busy() { return; }
+        if app.get_page() == 2 && app.get_create_step() == 2 {
+            // «Показать слова ещё раз»
+            app.set_create_step(1);
+            return;
+        }
+        wipe_words(&app);
+        app.set_page(0);
+    });
+
+    let weak = app.as_weak();
+    app.on_make(move |first, second, allow_short| {
+        let Some(app) = weak.upgrade() else { return };
+        if app.get_page() != 2 || app.get_create_step() != 0 || app.get_busy() {
+            return;
+        }
+        let first = Zeroizing::new(first.to_string());
+        let mut second = second.to_string();
+        let problem = password_problem(&first, &second, allow_short);
+        second.zeroize();
+        if let Some(problem) = problem {
+            app.set_flow_error(problem.into());
+            return;
+        }
+        let Some(client) = client() else { return };
+        let network = if app.get_testnet() { "test" } else { "main" };
+        // 0.5.2: 12, 18 or 24 words
+        let words = match app.get_new_word_count() { count @ (12 | 18 | 24) => count, _ => 24 };
+        app.set_busy(true);
+        spawn(
+            &app,
+            move || {
+                client.call_secret(
+                    "host.profile.create",
+                    json!({ "network": network, "allow_short_password": allow_short, "require_backup_confirmation": true, "word_count": words }),
+                    "password",
+                    &first,
+                    SLOW,
+                ).map(|answer| (take_mnemonic(answer), first))
+            },
+            move |app, out| {
+                app.set_busy(false);
+                match out {
+                    Ok((words, password)) => show_backup(app, words, password),
+                    Err(e) => app.set_flow_error(say(&e).into()),
+                }
+            },
+        );
+    });
+
+    let weak = app.as_weak();
+    app.on_check(move |a, b, c| {
+        let Some(app) = weak.upgrade() else { return };
+        if app.get_page() != 2 || app.get_busy() { return; }
+        if app.get_create_step() == 1 {
+            app.set_flow_error(SharedString::new());
+            // the words leave the window with their page
+            app.set_words_line(SharedString::new());
+            app.set_create_step(2);
+            return;
+        }
+        if app.get_create_step() != 2 { return; }
+        let typed = [a.trim(), b.trim(), c.trim()];
+        let wrong = with(|f| {
+            let words: Vec<&str> = f.phrase.split_whitespace().collect();
+            f.ask.iter().zip(typed).find(|(n, typed)| {
+                !words.get(n.saturating_sub(1)).is_some_and(|word| word.eq_ignore_ascii_case(typed))
+            }).map(|(n, _)| *n)
+        });
+        match wrong {
+            Some(n) => app.set_flow_error(fill(tr("Word No. {} does not match. Check your copy or look at the words again.", "Слово № {} не совпало. Сверьтесь с записью или посмотрите слова ещё раз."), &[&n.to_string()]).into()),
+            None => {
+                let Some(client) = client() else { return };
+                let (password, numbered) = with(|f| {
+                    let [first, second, third] = f.ask;
+                    let [a, b, c] = typed;
+                    (f.backup_password.clone(), Zeroizing::new(format!("{first} {a} {second} {b} {third} {c}")))
+                });
+                app.set_busy(true);
+                spawn(&app, move || client.call_secrets(
+                    "host.profile.complete_backup", json!({}),
+                    &[("password", &password), ("words", &numbered)], SLOW,
+                ), |app, result| {
+                    app.set_busy(false);
+                    match result {
+                        Ok(_) => {
+                            wipe_words(app);
+                            app.set_flow_error(SharedString::new());
+                            app.set_login_error(SharedString::new());
+                            note(app, "Wallet created. Unlock it with the password.", "Кошелёк создан. Войдите паролем.");
+                            // 0.5.2B-ref: the new wallet shows the first window when it is opened
+                            app.global::<crate::ui::Welcome>().set_armed(true);
+                            app.set_page(0);
+                        }
+                        Err(e) => app.set_flow_error(say(&e).into()),
+                    }
+                });
+            }
+        }
+    });
+
+    let weak = app.as_weak();
+    app.on_restore(move |words, first, second, allow_short| {
+        let Some(app) = weak.upgrade() else { return };
+        if app.get_page() != 3 || app.get_busy() {
+            return;
+        }
+        let mut words = Zeroizing::new(words.split_whitespace().collect::<Vec<_>>().join(" "));
+        let mut first = first.to_string();
+        let mut second = second.to_string();
+        let problem = password_problem(&first, &second, allow_short);
+        second.zeroize();
+        let count = words.split_whitespace().count();
+        let problem = problem.or(if crate::words::whole(count) { None } else { Some(tr("12, 18 or 24 words separated by spaces are needed", "Нужно 12, 18 или 24 слова через пробел")) });
+        if let Some(problem) = problem {
+            first.zeroize();
+            words.zeroize();
+            app.set_flow_error(problem.into());
+            return;
+        }
+        let Some(client) = client() else { return };
+        let network = if app.get_testnet() { "test" } else { "main" };
+        app.set_busy(true);
+        spawn(
+            &app,
+            move || {
+                let done = client.call_secrets(
+                    "host.profile.restore",
+                    json!({ "network": network, "allow_short_password": allow_short }),
+                    &[("password", &first), ("mnemonic", &words)],
+                    SLOW,
+                );
+                first.zeroize();
+                words.zeroize();
+                done
+            },
+            move |app, out| {
+                app.set_busy(false);
+                match out {
+                    Ok(_) => {
+                        app.set_has_profile(true);
+                        app.set_login_error(SharedString::new());
+                        note(app, "Wallet restored. Unlock it with the password — it then finds its money in the chain.", "Кошелёк восстановлен. Войдите паролем — после входа он найдёт свои деньги в цепи.");
+                        // 0.5.2B-ref: the restored wallet shows the first window when it is opened
+                        app.global::<crate::ui::Welcome>().set_armed(true);
+                        app.set_page(0);
+                    }
+                    Err(e) => app.set_flow_error(say(&e).into()),
+                }
+            },
+        );
+    });
+}
